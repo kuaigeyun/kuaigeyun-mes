@@ -2904,17 +2904,24 @@ export default {
   'app.kuaiems.menu.group.mold': '模具管理',
   'app.kuaiems.menu.group.tool': '工装管理',
   'app.kuaiems.menu.group.equipment-basic-data': '设备资料',
-  'app.kuaiems.menu.group.equipment-docs': '设备单据',
+  'app.kuaiems.menu.group.equipment-docs-inspection': '点检巡检',
+  'app.kuaiems.menu.group.equipment-docs-maintenance': '保养维护',
+  'app.kuaiems.menu.group.equipment-docs-repair': '报修维修',
+  'app.kuaiems.menu.group.equipment-docs-operations': '设备事务',
   'app.kuaiems.menu.group.equipment-reports': '设备报表',
   'app.kuaiems.menu.group.mold-basic-data': '模具资料',
-  'app.kuaiems.menu.group.mold-docs': '模具单据',
+  'app.kuaiems.menu.group.mold-docs-lending': '借还试模',
+  'app.kuaiems.menu.group.mold-docs-maintenance': '保养维修',
+  'app.kuaiems.menu.group.mold-docs-disposal': '处置检定',
   'app.kuaiems.menu.group.mold-reports': '模具报表',
   'app.kuaiems.menu.group.tool-basic-data': '工装资料',
-  'app.kuaiems.menu.group.tool-docs': '工装单据',
+  'app.kuaiems.menu.group.tool-docs-lending': '工装借还',
+  'app.kuaiems.menu.group.tool-docs-maintenance': '保养维修',
+  'app.kuaiems.menu.group.tool-docs-disposal': '处置检定',
   'app.kuaiems.menu.group.tool-reports': '工装报表',
   'app.kuaiems.menu.group.measuring-instrument': '计量器具',
   'app.kuaiems.menu.group.measuring-instrument-basic-data': '计量资料',
-  'app.kuaiems.menu.group.measuring-instrument-docs': '计量单据',
+  'app.kuaiems.menu.group.measuring-instrument-docs-calibration': '检定业务',
   'app.kuaiems.menu.group.measuring-instrument-reports': '计量报表',
   'app.kuaizhizao.menu.measuring-instruments.ledger': '计量器具台账',
   'app.kuaizhizao.menu.measuring-instruments.calibrations': '校准记录',
@@ -10762,7 +10769,7 @@ export default {
   'app.kuaizhizao.menu.equipment-management.tool-reports': '工装报表',
   'app.kuaizhizao.menu.equipment-management.equipment': '设备台账',
   'app.kuaizhizao.menu.equipment-management.equipment-faults': '报修维修',
-  'app.kuaizhizao.menu.equipment-management.maintenance-plans': '维护保养',
+  'app.kuaizhizao.menu.equipment-management.maintenance-plans': '维护保养计划',
   'app.kuaizhizao.menu.equipment-management.maintenance-reminders': '维护提醒',
   'app.kuaizhizao.menu.equipment-management.molds': '模具台账',
   'app.kuaizhizao.menu.equipment-management.molds-calibration': '模具校准',
@@ -10859,7 +10866,7 @@ export default {
   'app.kuaizhizao.menu.app-management.flow-data-generate': '流程造数',
   'app.kuaizhizao.flowDataGenerate.pageTitle': '运维造数（制造流程 / 设备点检保养）',
   'app.kuaizhizao.flowDataGenerate.pageHint':
-    '先选择目标组织，再选择该组织下已审核且未下推需求计算的销售订单或销售预测；自动串起需求计算→工单→采购/补库→领料→报工→成品检→入库→出库；各单可指定操作用户，或按该单据角色随机取人；业务时间按间隔随机并严格先后，同时写入操作日志。',
+    '先选择目标组织，再选择该组织下已审核且未下推需求计算的销售订单或销售预测；先做数据预检并自选需完工的工单物料，可并行完成生产链；自动串起需求计算→工单→采购/补库→领料→报工→成品检→入库→出库。业务流转任一步失败即整轮失败，不再跳过。',
   'app.kuaizhizao.flowDataGenerate.tenantCard': '① 选择组织',
   'app.kuaizhizao.flowDataGenerate.tenantLabel': '目标组织',
   'app.kuaizhizao.flowDataGenerate.tenantPlaceholder': '请选择要造数的组织',
@@ -10895,7 +10902,71 @@ export default {
   'app.kuaizhizao.flowDataGenerate.min': '最小',
   'app.kuaizhizao.flowDataGenerate.max': '最大',
   'app.kuaizhizao.flowDataGenerate.preview': '预览时间线',
+  'app.kuaizhizao.flowDataGenerate.precheck': '数据预检',
+  'app.kuaizhizao.flowDataGenerate.precheckCard': '预检结果',
+  'app.kuaizhizao.flowDataGenerate.precheckOk': '预检通过，可自选工单后执行',
+  'app.kuaizhizao.flowDataGenerate.precheckOkDetail':
+    '预检通过：自制件候选 {{candidates}} 项，警告 {{warnings}} 条，可勾选后执行',
+  'app.kuaizhizao.flowDataGenerate.precheckHasErrors': '预检未通过，请按错误修改后再执行',
+  'app.kuaizhizao.flowDataGenerate.precheckHasErrorsDetail':
+    '预检未通过：错误 {{errors}} 条，警告 {{warnings}} 条，请修改后再执行',
+  'app.kuaizhizao.flowDataGenerate.precheckFail': '预检失败',
+  'app.kuaizhizao.flowDataGenerate.precheckRequired': '请先点击「数据预检」',
+  'app.kuaizhizao.flowDataGenerate.precheckBlockExecute': '预检未通过，禁止执行',
+  'app.kuaizhizao.flowDataGenerate.precheckFirstHint': '请先做数据预检，再勾选需完工的自制件工单。',
+  'app.kuaizhizao.flowDataGenerate.blockingCodes': '拦截编码',
+  'app.kuaizhizao.flowDataGenerate.allowSkipIqc': '来料检失败允许直入库',
+  'app.kuaizhizao.flowDataGenerate.allowSkipIqcHint':
+    '默认关闭：来料检建单失败整轮中断。开启后才允许旁路为采购直入库。',
+  'app.kuaizhizao.flowDataGenerate.repairMaterialIds': '修复物料ID',
+  'app.kuaizhizao.flowDataGenerate.repairMaterialIdsTitle': '按编码+名称修复物料 ID？',
+  'app.kuaizhizao.flowDataGenerate.repairMaterialIdsConfirm':
+    '将按单据行上的物料编码与名称匹配当前主数据，回写失效的物料 ID，并同步更新行上编码/名称快照。名称不一致时不会自动修复。',
+  'app.kuaizhizao.flowDataGenerate.repairMaterialIdsHint':
+    '发现 {{count}} 行物料 ID 失效，可按「编码+名称」一键修复后重新预检',
+  'app.kuaizhizao.flowDataGenerate.repairMaterialIdsOk':
+    '已修复 {{repaired}} 行物料 ID，未能匹配 {{failed}} 行',
+  'app.kuaizhizao.flowDataGenerate.repairMaterialIdsFail': '未能修复，{{failed}} 行匹配失败',
+  'app.kuaizhizao.flowDataGenerate.repairMaterialIdsNone': '没有需要修复的物料 ID',
+  'app.kuaizhizao.flowDataGenerate.repairMaterialIdsError': '修复物料 ID 失败',
+  'app.kuaizhizao.flowDataGenerate.workOrderSelectCard': '工单自选与并行完成',
+  'app.kuaizhizao.flowDataGenerate.workOrderSelectHint':
+    '预检后勾选需走生产链完工的自制件；未勾选的工单仍会下推，但不自动领料/报工/入库。多张勾选时可并行推进业务时刻。',
+  'app.kuaizhizao.flowDataGenerate.workOrderSelectRequired': '请至少勾选一张需完工的工单物料',
+  'app.kuaizhizao.flowDataGenerate.parallelWorkOrders': '工单并行完成',
+  'app.kuaizhizao.flowDataGenerate.parallelWorkOrdersHint': '多工单生产链并行，共用时间锚点后各自推进',
+  'app.kuaizhizao.flowDataGenerate.parallelGroupCard': '数量并行组（报工）',
+  'app.kuaizhizao.flowDataGenerate.parallelGroupHint':
+    '填写每组件数范围（如 1–3）：订单数量会拆成多组，同工序各组按报工间隔错开；不填则走下方报工分批。',
+  'app.kuaizhizao.flowDataGenerate.parallelGroupMin': '每组最少',
+  'app.kuaizhizao.flowDataGenerate.parallelGroupMax': '每组最多',
+  'app.kuaizhizao.flowDataGenerate.flowEndAt': '流程结束时间（可选）',
+  'app.kuaizhizao.flowDataGenerate.flowEndAtHint':
+    '与时间锚点组成时间窗：点「预览」会推算并回填各步骤间隔；改分批/工作时段后再预览可看新的完成时刻。',
+  'app.kuaizhizao.flowDataGenerate.estimatedFinish': '预估完成时刻：{{time}}',
+  'app.kuaizhizao.flowDataGenerate.intervalsFilled': '已按起止时间回填步骤间隔，可微调后再次预览',
+  'app.kuaizhizao.flowDataGenerate.candidateNotReady': '未就绪',
+  'app.kuaizhizao.flowDataGenerate.noWorkOrderCandidates': '源单无自制件候选，将只走采购/发货等步骤',
   'app.kuaizhizao.flowDataGenerate.execute': '确认执行',
+  'app.kuaizhizao.flowDataGenerate.resume': '继续未完成',
+  'app.kuaizhizao.flowDataGenerate.resumeHint':
+    '上一轮在业务流转中失败（run {{runId}}…），单据已保留。修好问题后点「继续未完成」从检查点接着跑。',
+  'app.kuaizhizao.flowDataGenerate.resumeConfirmTitle': '继续未完成的造数？',
+  'app.kuaizhizao.flowDataGenerate.resumeConfirmContent':
+    '将在组织「{{tenant}}」下续跑 run {{runId}}…：跳过已完成的需求计算/下推/入库/工单/出库，只补剩余步骤。',
+  'app.kuaizhizao.flowDataGenerate.resumeOk': '续跑完成',
+  'app.kuaizhizao.flowDataGenerate.resumeMissing': '没有可续跑的 run_id',
+  'app.kuaizhizao.flowDataGenerate.revert': '撤回本轮数据',
+  'app.kuaizhizao.flowDataGenerate.revertHint':
+    '将软删 run {{runId}}… 已写入的单据并尝试撤回需求计算。库存已过账的下游可能清理失败，请人工核对。',
+  'app.kuaizhizao.flowDataGenerate.revertConfirmTitle': '撤回本轮造数数据？',
+  'app.kuaizhizao.flowDataGenerate.revertConfirmContent':
+    '确认撤回 run {{runId}}… 已写入的全部单据？此操作不可恢复（软删）。',
+  'app.kuaizhizao.flowDataGenerate.revertOk': '已撤回 {{count}} 条记录',
+  'app.kuaizhizao.flowDataGenerate.revertFail': '撤回失败',
+  'app.kuaizhizao.flowDataGenerate.revertMissing': '没有可撤回的 run_id（请先执行或续跑产生 run）',
+  'app.kuaizhizao.flowDataGenerate.executeFailResumable':
+    '造数未通过，单据已保留，可点「继续未完成」续跑',
   'app.kuaizhizao.flowDataGenerate.previewOk': '预览成功',
   'app.kuaizhizao.flowDataGenerate.previewFail': '预览失败',
   'app.kuaizhizao.flowDataGenerate.executeOk': '全流程造数完成',
@@ -10907,9 +10978,9 @@ export default {
   'app.kuaizhizao.flowDataGenerate.executeProgressWaiting': '任务已提交，正在排队…',
   'app.kuaizhizao.flowDataGenerate.confirmTitle': '确认生成全流程数据？',
   'app.kuaizhizao.flowDataGenerate.confirmContent':
-    '将按真实业务服务创建/审核/过账单据。单张工单或采购单失败将跳过该条并继续其余写入；仅需求计算/下推失败时撤销本轮。请确认销售订单、BOM、工艺与仓库配置正确。',
+    '将按真实业务服务创建/审核/过账单据。业务流转任一步失败即整轮失败（不再跳过）；需求计算/下推失败时撤销本轮。请先预检并确认 BOM、工艺与仓库配置正确。',
   'app.kuaizhizao.flowDataGenerate.confirmContentWithTenant':
-    '将在组织「{{tenant}}」下按真实业务服务创建/审核/过账单据。单张工单或采购单失败将跳过该条并继续其余写入；仅需求计算/下推失败时撤销本轮。执行时间可能较长，页面会显示进度条，请勿关闭。',
+    '将在组织「{{tenant}}」下按真实业务服务创建/审核/过账单据。业务流转任一步失败即整轮失败（不再跳过）；需求计算/下推失败时撤销本轮。失败后可「继续未完成」。执行时间可能较长，页面会显示进度条，请勿关闭。',
   'app.kuaizhizao.flowDataGenerate.previewCard': '预览时间线',
   'app.kuaizhizao.flowDataGenerate.previewSummary': '订单 {{order}} 仓库 {{warehouse}}',
   'app.kuaizhizao.flowDataGenerate.previewMaterial': '工艺物料 {{code}}',
@@ -10927,6 +10998,7 @@ export default {
   'app.kuaizhizao.flowDataGenerate.step.demand_computation': '需求计算/工单',
   'app.kuaizhizao.flowDataGenerate.step.purchase': '采购订单',
   'app.kuaizhizao.flowDataGenerate.step.incoming_inspection': '来料检验',
+  'app.kuaizhizao.flowDataGenerate.step.outsource': '委外发料/收货',
   'app.kuaizhizao.flowDataGenerate.step.inventory_topup': '缺料补库',
   'app.kuaizhizao.flowDataGenerate.step.production_picking': '生产领料',
   'app.kuaizhizao.flowDataGenerate.step.reporting': '工序报工',
@@ -10936,7 +11008,7 @@ export default {
   'app.kuaizhizao.flowDataGenerate.step.shipment_delivery': '发货/出库',
   'app.kuaizhizao.flowDataGenerate.operatorCard': '各步骤操作用户',
   'app.kuaizhizao.flowDataGenerate.operatorHint':
-    '默认按该步骤预设角色随机取激活用户；也可指定人员、按部门随机、按工作小组随机、按工序派工/默认人员，或统一用当前登录用户。池内无人时回退当前用户。工序报工在随机类模式下会按批次轮换操作人池；「按工序指定人员」则按各工单工序派工解析。',
+    '默认按该步骤预设角色随机取激活用户；也可指定人员、按部门随机、按工作小组随机、按工序派工/默认人员，或统一用当前登录用户。随机类池空时预检与执行硬失败（不再回退当前用户）。工序报工在随机类模式下会按批次轮换操作人池；「按工序指定人员」则按各工单工序派工解析。',
   'app.kuaizhizao.flowDataGenerate.reportingBatchCard': '工序报工分批',
   'app.kuaizhizao.flowDataGenerate.reportingBatchHint':
     '每道工序将数量拆成多批报工：同工序批次用步骤间隔；跨工序按「须完上道/可跳转」与标准工时推进时刻。操作人从报工角色池轮换。批次数在最小～最大之间随机，且不超过工单数量。',
@@ -10976,7 +11048,7 @@ export default {
   'app.kuaizhizao.equipmentOpsGenerate.equipmentPlaceholder': '从所选点检单/保养计划设备中多选',
   'app.kuaizhizao.equipmentOpsGenerate.equipmentRequired': '请选择设备',
   'app.kuaizhizao.equipmentOpsGenerate.equipmentFromPlansHint':
-    '候选项随上方点检单与保养计划变化；点检侧取模板单设备，保养侧取计划绑定设备。',
+    '候选项与后端一致：点检仅模板单设备（不按方案扩设备）；保养取计划设备，无明细时并入方案绑定设备。',
   'app.kuaizhizao.equipmentOpsGenerate.selectAllEquipment': '全选',
   'app.kuaizhizao.equipmentOpsGenerate.clearEquipment': '清空',
   'app.kuaizhizao.equipmentOpsGenerate.equipmentBoundCount': '可选 {{count}} 台',
@@ -11012,10 +11084,19 @@ export default {
   'app.kuaizhizao.equipmentOpsGenerate.operatorTeamPlaceholder': '选择工作小组',
   'app.kuaizhizao.equipmentOpsGenerate.operatorTeamRequired': '请选择工作小组',
   'app.kuaizhizao.equipmentOpsGenerate.operatorRolePlaceholder': '可选：指定角色码（空则用步骤默认角色）',
-  'app.kuaizhizao.equipmentOpsGenerate.useWorkSchedule': '钳到工作时段',
+  'app.kuaizhizao.equipmentOpsGenerate.useWorkSchedule': '按工作日与时段生成',
+  'app.kuaizhizao.equipmentOpsGenerate.useWorkScheduleHint':
+    '开启后仅在勾选工作日生成；发生时刻钳在上班～下班之间，非工作日不生成。',
   'app.kuaizhizao.equipmentOpsGenerate.weekdays': '工作日',
   'app.kuaizhizao.equipmentOpsGenerate.startTime': '上班时间',
   'app.kuaizhizao.equipmentOpsGenerate.endTime': '下班时间',
+  'app.kuaizhizao.equipmentOpsGenerate.precheckHasErrors': '预检未通过，禁止执行',
+  'app.kuaizhizao.equipmentOpsGenerate.precheckBlockExecute':
+    '预检未通过（无可生成单据或全为 B/C 跳过），请修改后重试',
+  'app.kuaizhizao.equipmentOpsGenerate.runtimeApproxHint':
+    '以下保养计划为运行类周期，造数将按每天近似展开',
+  'app.kuaizhizao.equipmentOpsGenerate.operatorFallbackHint':
+    '以下步骤主数据未指定人员，执行将回退当前用户',
   'app.kuaizhizao.equipmentOpsGenerate.weekday.monday': '周一',
   'app.kuaizhizao.equipmentOpsGenerate.weekday.tuesday': '周二',
   'app.kuaizhizao.equipmentOpsGenerate.weekday.wednesday': '周三',
@@ -12315,6 +12396,9 @@ export default {
   'app.kuaizhizao.purchaseRequisition.createSubmitPending': '采购申请已创建并提交审核',
   'app.kuaizhizao.purchaseRequisition.saveSubmitFailed':
     '保存成功，但提交失败：{{message}}。您可在列表中点击「提交审核」重试。',
+  'app.kuaizhizao.purchaseRequisition.submitFailedWithReason': '提交失败：{{message}}',
+  'app.kuaizhizao.purchaseRequisition.savedDraftSubmitLater':
+    '已保存为草稿，可在此页或列表中继续提交审核',
   'app.kuaizhizao.purchaseRequisition.loadDetailFailed': '加载详情失败',
   'app.kuaizhizao.purchaseOrder.entityName': '采购订单',
   'app.kuaizhizao.purchaseOrder.col.supplierAndOrder': '供应商 / 订单',
@@ -18341,7 +18425,15 @@ export default {
   'app.kuaizhizao.maintenancePlan.form.maintenanceScheme': '保养方案',
   'app.kuaizhizao.maintenancePlan.form.selectMaintenanceScheme': '请选择保养方案',
   'app.kuaizhizao.maintenancePlan.form.paramsFromScheme': '类型与周期取自方案：{{params}}',
-  'app.kuaizhizao.maintenancePlan.form.paramsFromSchemeHint': '设备、维护类型与周期取自保养方案及其设备绑定',
+  'app.kuaizhizao.maintenancePlan.form.paramsFromSchemeHint': '维护类型与周期取自保养方案；设备从方案绑定预载，可在下方取消勾选',
+  'app.kuaizhizao.maintenancePlan.form.planEquipmentScope': '本计划设备范围',
+  'app.kuaizhizao.maintenancePlan.form.planEquipmentScopeHint':
+    '选择保养方案后自动列出该方案在设备台账已绑定的设备，默认全选；取消勾选仅影响本计划，不会解绑方案。',
+  'app.kuaizhizao.maintenancePlan.form.planEquipmentEmpty':
+    '该方案暂无绑定设备，请先在设备台账详情绑定保养方案后再建计划。',
+  'app.kuaizhizao.maintenancePlan.form.reloadEquipmentFromScheme': '按方案重新载入',
+  'app.kuaizhizao.maintenancePlan.form.planEquipmentSelectedCount': '已选 {{count}} 台',
+  'app.kuaizhizao.maintenancePlan.form.equipmentRequired': '请至少选择一台设备',
   'app.kuaizhizao.maintenancePlan.form.executedItems': '已执行保养项',
   'app.kuaizhizao.maintenancePlan.action.execute': '执行',
   'app.kuaizhizao.maintenancePlan.section.basicInfo': '基本信息',
@@ -18613,7 +18705,11 @@ export default {
   'app.kuaizhizao.sparePart.lifecycle.normal': '正常',
   'app.kuaizhizao.sparePart.lifecycle.suggestionRestock': '补货/领用控制',
   'app.kuaizhizao.equipmentOps.schemeBindings.title': '点检方案绑定',
+  'app.kuaizhizao.equipmentOps.schemeBindings.titleSpotAndMaintenance': '点检与保养方案绑定',
+  'app.kuaizhizao.equipmentOps.schemeBindings.spotCheck': '点检方案',
+  'app.kuaizhizao.equipmentOps.schemeBindings.maintenance': '保养方案',
   'app.kuaizhizao.equipmentOps.schemeBindings.selectSchemes': '选择绑定的点检方案',
+  'app.kuaizhizao.equipmentOps.schemeBindings.selectMaintenanceSchemes': '选择绑定的保养方案',
   'app.kuaizhizao.equipmentOps.schemeBindings.saveSuccess': '方案绑定已保存',
   'app.kuaizhizao.equipmentOps.inspectionItem.title': '点检项',
   'app.kuaizhizao.equipmentOps.inspectionItem.create': '新建点检项',
@@ -31485,6 +31581,10 @@ export default {
     '修复客户领取和分配报编码重复',
   'pages.dashboard.updateLog.entries.customer-pool-claim-tenant-row-r01.description':
     '客户表同一数字编号在多个组织各有一行。领取、分配按编号更新时会改到其他组织，触发客户编码唯一约束。现只更新当前组织的这一行。',
+  'pages.dashboard.updateLog.entries.data-backup-restore-id-align-r01.title':
+    '修复数据备份恢复后关联 ID 对不上',
+  'pages.dashboard.updateLog.entries.data-backup-restore-id-align-r01.description':
+    '同租户恢复时不再把即将覆盖的旧 UUID 误判为冲突并整批重排；主键避让时同步改写无正式外键、但列名无歧义的整型/UUID 引用列，避免单据与主数据对不上号。',
   'pages.dashboard.updateLog.entries.trace-report-pdf-error-tail-r01.title':
     '导出追溯报告失败时显示可操作原因',
   'pages.dashboard.updateLog.entries.trace-report-pdf-error-tail-r01.description':
@@ -44209,6 +44309,70 @@ export default {
     '试流单研发项目支持关联或手填代号',
   'pages.dashboard.updateLog.entries.kuaiplm-trial-flow-project-ref-r01.description':
     '新建试流单时研发项目与产品固件、样品加工一致：可从列表选择项目，也可直接手填项目代号（无需先建项目档案）。',
+  'pages.dashboard.updateLog.entries.approval-pending-wecom-push-r01.title':
+    '审批待办同步推送企业微信',
+  'pages.dashboard.updateLog.entries.approval-pending-wecom-push-r01.description':
+    '单据提交进入审批、驳回、转交等审批类站内信发出后，若已配置启用的企微推送渠道，审批人会额外收到企业微信应用消息（含待办跳转链接）；须绑定企微账号且 Taskiq 正常处理推送任务。',
+  'pages.dashboard.updateLog.entries.purchase-requisition-save-submit-branch-r01.title':
+    '采购申请保存并提交可选审批分支',
+  'pages.dashboard.updateLog.entries.purchase-requisition-save-submit-branch-r01.description':
+    '新建页点保存并提交时，与列表提交审核一致，先选择「是否总经理特批」等发起人分支再提交，不再出现保存成功但提交失败的黄色提示。',
+  'pages.dashboard.updateLog.entries.purchase-requisition-auto-name-r01.title':
+    '采购申请名称改为自动生成',
+  'pages.dashboard.updateLog.entries.purchase-requisition-auto-name-r01.description':
+    '新建与编辑采购申请不再填写申请名称，保存时按申请编号生成「采购申请-单号」；列表与详情仍展示名称字段。',
+  'pages.dashboard.updateLog.entries.org-master-data-audit-write-backfill-r01.title':
+    '组织主数据列表补全操作人姓名',
+  'pages.dashboard.updateLog.entries.org-master-data-audit-write-backfill-r01.description':
+    '部门/职位/角色/账户在创建、编辑、加载预设、导入与企微同步时写入操作人快照；core_users 历史账户迁移回填创建人姓名，账户列表更新时间列可显示操作人。',
+  'pages.dashboard.updateLog.entries.system-user-mgmt-audit-fields-api-r01.title':
+    '修复用户管理列表审计时间为空',
+  'pages.dashboard.updateLog.entries.system-user-mgmt-audit-fields-api-r01.description':
+    '部门树、职位与账户列表接口补齐审计时间与人名；创建/预设/导入/同步写入操作人快照，历史无主数据行按组织管理员回填姓名。',
+  'pages.dashboard.updateLog.entries.system-user-mgmt-list-audit-column-r01.title':
+    '用户管理列表合并创建与更新时间列',
+  'pages.dashboard.updateLog.entries.system-user-mgmt-list-audit-column-r01.description':
+    '部门、职位、账户管理列表与业务单据一致，将创建时间与更新时间合并为一列，上为人名、下为时间，优先展示最近更新。',
+  'pages.dashboard.updateLog.entries.drawing-balloon-sheet-lines-audit-r01.title':
+    '修复图纸气泡标注加载报错',
+  'pages.dashboard.updateLog.entries.drawing-balloon-sheet-lines-audit-r01.description':
+    '特性行表补齐与模型一致的审计字段，打开或保存气泡标注单时不再出现 updated_by 列不存在的数据库错误。',
+  'pages.dashboard.updateLog.entries.kuaiems-menu-functional-groups-r01.title':
+    '快设备侧栏按资料、业务分组与报表重组',
+  'pages.dashboard.updateLog.entries.kuaiems-menu-functional-groups-r01.description':
+    '设备管理下原「设备单据」拆为点检巡检、保养维护、报修维修、设备事务；模具、工装、计量器具同步按借还、保养维修、处置检定或检定业务分组，与各自资料、报表并列，便于按职能查找菜单。',
+  'pages.dashboard.updateLog.entries.maintenance-plan-equipment-preload-r01.title':
+    '保养计划创建时可预载方案设备并排除',
+  'pages.dashboard.updateLog.entries.maintenance-plan-equipment-preload-r01.description':
+    '新建或编辑保养计划时，选择保养方案后自动列出台账已绑定设备并默认全选，可取消勾选仅影响本计划；设备台账详情增加保养方案绑定；历史计划按方案绑定回填设备范围。',
+  'pages.dashboard.updateLog.entries.approval-condition-advance-not-pinned-r01.title':
+    '是否总经理特批按提交时决定自动分流',
+  'pages.dashboard.updateLog.entries.approval-condition-advance-not-pinned-r01.description':
+    '「是否总经理特批」在提交时选定；二级上级通过后按该决定自动走总经理或采购副总。总经理节点撤回本级后仍保留提交选边并本级重审；缺选边不再卡死在条件节点。',
+  'pages.dashboard.updateLog.entries.approval-recall-gm-branch-disconnect-r01.title':
+    '条件分支节点撤回本级后流程不再断开',
+  'pages.dashboard.updateLog.entries.approval-recall-gm-branch-disconnect-r01.description':
+    '在「总经理(特殊情况)」撤回本级时保留提交时的「是否总经理特批」选边，按原决定继续；审核概况缺选边不再报错成未绑定。',
+  'pages.dashboard.updateLog.entries.approval-nodes-overview-passed-not-waiting-r01.title':
+    '审核执行记录已过节点不再显示待到达',
+  'pages.dashboard.updateLog.entries.approval-nodes-overview-passed-not-waiting-r01.description':
+    '流程已离开的审批节点（含仅有提交/撤回等执行史）在节点概况中显示为已通过，不再误标「待到达」。',
+  'pages.dashboard.updateLog.entries.dashboard-todo-purchase-requisition-assignee-only-r01.title':
+    '工作台采购申请待办仅显示本人待审',
+  'pages.dashboard.updateLog.entries.dashboard-todo-purchase-requisition-assignee-only-r01.description':
+    '采购申请待审核改由审批任务指派承载；有查看权限不再看到全租户待审单。已处理完的待办（任务非 pending）不会留在待办事项里。',
+  'pages.dashboard.updateLog.entries.purchase-requisition-list-audit-enrich-422-r01.title':
+    '采购申请列表不再因审批选边校验空白',
+  'pages.dashboard.updateLog.entries.purchase-requisition-list-audit-enrich-422-r01.description':
+    '列表嵌入审核门控时，单条缺「是否总经理特批」等选边不再把整页打成 422；前端不再误显示暂无数据（菜单角标仍有数字）。',
+  'pages.dashboard.updateLog.entries.unitable-reset-clear-search-params-r01.title':
+    '列表点重置后真正清空筛选',
+  'pages.dashboard.updateLog.entries.unitable-reset-clear-search-params-r01.description':
+    '重置不再回退到表单残留条件；避免钉住看似未选中却仍按旧生命周期/关键词筛成空表（同角色一人正常一人空白）。',
+  'pages.dashboard.updateLog.entries.purchase-requisition-lifecycle-pin-mode-a-r01.title':
+    '采购申请草稿驳回钉住可筛出单据',
+  'pages.dashboard.updateLog.entries.purchase-requisition-lifecycle-pin-mode-a-r01.description':
+    '开启审核后生命周期主轴不展示草稿/驳回；钉住「草稿」「已驳回」改为按单据状态筛选，不再因阶段名为「—」导致列表空白（菜单角标仍有数字）。',
   'pages.dashboard.updateLog.entries.audit-recall-keep-initiator-branch-r01.title':
     '二级撤销审核后仍可再审',
   'pages.dashboard.updateLog.entries.audit-recall-keep-initiator-branch-r01.description':
