@@ -44,6 +44,50 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'purchase-inquiry-vendor-system-pdf-r01',
+    date: '2026-10-20',
+    type: 'feature',
+    titleKey:
+      'pages.dashboard.updateLog.entries.purchase-inquiry-vendor-system-pdf-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-inquiry-vendor-system-pdf-r01.description',
+  },
+  {
+    id: 'purchase-inquiry-attachment-upload-r01',
+    date: '2026-10-19',
+    type: 'fix',
+    titleKey:
+      'pages.dashboard.updateLog.entries.purchase-inquiry-attachment-upload-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-inquiry-attachment-upload-r01.description',
+  },
+  {
+    id: 'purchase-inquiry-attach-approval-tabs-r01',
+    date: '2026-10-19',
+    type: 'feature',
+    titleKey:
+      'pages.dashboard.updateLog.entries.purchase-inquiry-attach-approval-tabs-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-inquiry-attach-approval-tabs-r01.description',
+  },
+  {
+    id: 'purchase-inquiry-demand-party-commercial-r01',
+    date: '2026-10-19',
+    type: 'feature',
+    titleKey:
+      'pages.dashboard.updateLog.entries.purchase-inquiry-demand-party-commercial-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-inquiry-demand-party-commercial-r01.description',
+  },
+  {
+    id: 'customer-pool-claim-tenant-row-r01',
+    date: '2026-10-19',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.customer-pool-claim-tenant-row-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.customer-pool-claim-tenant-row-r01.description',
+  },
+  {
     id: 'kuaiplm-design-docs-optional-project-title-first-r01',
     date: '2026-10-19',
     type: 'improvement',

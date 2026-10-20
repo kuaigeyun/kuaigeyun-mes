@@ -47,6 +47,7 @@ from .finance_misc_categories.finance_misc_categories import router as finance_m
 from .other_incomes.other_incomes import router as other_incomes_router
 from .other_expenses.other_expenses import router as other_expenses_router
 from .purchase_inquiries.purchase_inquiries import router as purchase_inquiry_router
+from .purchase_demand_parties.purchase_demand_parties import router as purchase_demand_party_router
 from .material_calls.material_calls import router as material_call_router
 
 from .demands.demands import router as demand_router
@@ -193,6 +194,7 @@ router.include_router(finance_misc_categories_router)
 router.include_router(other_incomes_router)
 router.include_router(other_expenses_router)
 router.include_router(purchase_inquiry_router)
+router.include_router(purchase_demand_party_router)
 router.include_router(material_call_router)
 
 router.include_router(demand_router)  # 统一需求管理（新设计）
