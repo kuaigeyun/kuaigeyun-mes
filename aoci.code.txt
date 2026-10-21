@@ -1109,6 +1109,8 @@ config-center-ops.md[SO2T]: F:config center ops | R:- | A:3 control points | S:c
 900_20261019163000_drawing_balloon_sheet_lines_audit.py[OB5T]: F:图纸气泡特性行补齐BaseModel审计列created_by/updated_by及姓名 | R:- | A:upgrade,downgrade | S:ADD COLUMN IF NOT EXISTS；downgrade按列DROP
 901_20261019170000_org_master_data_audit_operator_backfill.py[OB5T]: F:部门/职位/角色审计人回填：补姓名或按租户管理员填created_by | R:- | A:upgrade,downgrade | S:仅created_by为空时用is_tenant_admin补快照；有ID无名时从core_users补姓名
 902_20261019173000_core_users_audit_operator_backfill.py[OB5T]: F:core_users审计人回填：补姓名；管理员自指；其余空created_by跟租户管理员 | R:code:riveredge-backend/migrations/models/901_20261019170000_org_master_data_audit_operator_backfill.py | A:upgrade,downgrade | S:租户管理员自填id；非管理员空created_by才跟管理员且排除自身
+903_20261020120000_work_order_mrp_bom_snapshot.py[PC5T]: F:工单表增加MRP下推BOM版本快照列 | R:code:riveredge-backend/src/apps/kuaizhizao/models/work_order.py | A:upgrade,downgrade | S:ADD bom_id/bom_version/material_bom_versions/product_bom_version；IF NOT EXISTS
+904_20261021100000_kuaiai_assistant_conversations.py[PC5T]: F:创建KU-AI助手对话历史表 | R:code:riveredge-backend/src/core/models/kuaiai_assistant_conversation.py | A:upgrade,downgrade | S:core_kuaiai_assistant_conversations；唯一(tenant_id,user_id,uuid)；messages JSONB
 
 ===D:/kuaigeyun-pro/kuaigeyun/riveredge-backend/scripts/===
 pack_sensitive_words.py[XC3T]: F:敏感词打包脚本 | R:code:riveredge-backend/pyproject.toml | A:lexicon pack | S:gh mirror fallback; 90L
@@ -1194,7 +1196,7 @@ manifest.json[FC7M]: F:快质量应用清单 | R:code:riveredge-backend/src/apps
 __init__.py[AC1T]: F:API包导出 | R:code:riveredge-backend/src/apps/kuaizhizao/api/router.py | A:router | S:统一导出router; 各子路由在router.py挂载
 _document_print_access.py[AC2T]: F:单据打印鉴权 | R:code:riveredge-backend/src/apps/kuaizhizao/api/_kuaizhizao_route_access.py | A:ensure_document_print_access | S:16单据类型映射权限模块; 不支持类型报400; 仅验证不查数据
 _kuaizhizao_route_access.py[AC8L]: F:路由action解析 | R:code:riveredge-backend/src/apps/kuaizhizao/api/router.py | A:resolve_kuaizhizao_module_action | S:子路径action唯一真源不回落core; 7种audit-only模块approve/reject走audit
-management.py[EB7L]: F:应用管理API | R:code:riveredge-backend/src/apps/kuaizhizao/services/reset_data_service.py | A:ResetDataService | S:数据重置(二次确认token300s)+流程数据生成; 324行
+management.py[EB7L]: F:快制造应用管理API（数据重置+流程造数） | R:code:riveredge-backend/src/apps/kuaizhizao/services/flow_data_generate_service.py,code:riveredge-backend/src/apps/kuaizhizao/services/reset_data_service.py | A:FlowGenerateRequest,preview/execute | S:造数请求须带sim_mode与scenarios；真实模式服务端清空flow_end_at并忽略allow_skip_iqc
 router.py[EC8M]: F:快格轻制造主路由 | R:- | A:router | S:聚合所有子路由; 模块名目录复数与主文件一致; 251行
 routes_config.py[EC2T]: F:配置辅助路由 | R:code:riveredge-backend/src/apps/kuaizhizao/services/kuaizhizao_notification_rule_presets.py | A:load_kuaizhizao_notification_rule_presets | S:消息提醒规则预设加载; 39行
 routes_mobile.py[EC4S]: F:移动端H5聚合API | R:code:riveredge-backend/src/apps/kuaizhizao/services/mobile_home_service.py | A:fetch_mobile_home_bootstrap | S:企微工作台; 首页bootstrap/待审批; 127行
@@ -1390,7 +1392,7 @@ sales_opportunities.py[EA4S]: F:销售商机API | R:code:riveredge-backend/src/a
 sales_order_changes.py[EA5M]: F:销售变更单API | R:code:riveredge-backend/src/apps/kuaizhizao/services/sales_order_change_service.py | A:SalesOrderChangeService | S:变更CRUD+影响预览; 模块sales-order-change; 234行
 
 ===D:/kuaigeyun-pro/kuaigeyun/riveredge-backend/src/apps/kuaizhizao/api/sales_orders/===
-sales_orders.py[EB9L]: F:销售订单API | R:code:riveredge-backend/src/apps/kuaizhizao/services/sales_order_service.py | A:SalesOrderService | S:订单CRUD+行/提醒/OCR/交付项目推; 2285行
+sales_orders.py[EB9L]: F:销售订单API：CRUD/行/提醒/OCR/下推交付 | R:code:riveredge-backend/src/apps/kuaizhizao/services/sales_order_service.py | A:SalesOrderService | S:订单能力门禁与下推入口经服务层；直推可带BOM版本参数
 
 ===D:/kuaigeyun-pro/kuaigeyun/riveredge-backend/src/apps/kuaizhizao/api/sales_reviews/===
 __init__.py[AC1T]: F:订单评审API包 | R:code:riveredge-backend/src/apps/kuaizhizao/api/router.py | A:- | S:文档字符串壳; 子模块由router.py显式导入挂载
@@ -1636,7 +1638,7 @@ stocktaking.py[PC7M]: F:库存盘点单 | R:code:riveredge-backend/src/apps/kuai
 supplier_evaluation.py[PC8M]: F:供应商评价 | R:code:riveredge-backend/src/apps/master_data/models/supplier.py | A:SupplierEvalTemplate | S:R-03; 模板+分档双版本; 等级按min降序匹配; 233行
 tool.py[PC5M]: F:工装主数据 | R:code:riveredge-backend/src/apps/master_data/models/equipment.py | A:Tool | S:夹具/治具/检具/刀具; 唯一键租户+编码; 170行
 tool_ops.py[PC8M]: F:工装维保扩展 | R:code:riveredge-backend/src/apps/kuaizhizao/models/tool.py | A:ToolMaintenanceItem | S:保养项/方案/维修单; 软删除; 360行
-work_order.py[PC7M]: F:工单 | R:code:riveredge-backend/src/apps/kuaizhizao/models/sales_order.py | A:WorkOrder | S:MTS/MTO双模式; 生产核心单据; 唯一键租户+编码; 213行
+work_order.py[PC7S]: F:工单模型：MTS/MTO与MRP下推BOM快照字段 | R:code:riveredge-backend/src/apps/kuaizhizao/utils/mrp_bom_snapshot.py,code:riveredge-backend/migrations/models/903_20261020120000_work_order_mrp_bom_snapshot.py | A:WorkOrder | S:唯一键租户+编码；bom_id/bom_version/material_bom_versions/product_bom_version锁定下推BOM
 work_order_group.py[PC3T]: F:工单组 | R:code:riveredge-backend/src/apps/kuaizhizao/models/work_order.py | A:WorkOrderGroup | S:一次需求计算产生的成品/半成品/委外工单集合; 63行
 work_order_operation.py[PC7M]: F:工单工序 | R:code:riveredge-backend/src/apps/kuaizhizao/models/work_order.py | A:WorkOrderOperation | S:工序顺序+计划时间; 报工/质检入口; 唯一键租户+工单+工序; 209行
 work_order_score.py[PC2T]: F:工单打分快照 | R:code:riveredge-backend/src/apps/kuaizhizao/models/work_order.py | A:WorkOrderScore | S:排程/备料双场景; 等级带A/B/C; 权重配置版本; 39行
@@ -1770,7 +1772,7 @@ traceability_schemas.py[CB4S]: F:追溯管理Schema | R:code:riveredge-backend/s
 visual_scheduling.py[CB8M]: F:可视排产API Schema | R:code:riveredge-backend/src/apps/kuaizhizao/api/visual_scheduling.py | A:VisualSchedulingScanRequest | S:负荷窗口默认14天上限90; 432行
 warehouse.py[CB9L]: F:仓储管理Schema | R:code:riveredge-backend/src/apps/kuaizhizao/models/warehouse.py | A:DocumentLineMaterialPreview | S:入库Hub+出库Hub+四族退货能力; 1850行
 wave_picking.py[CB1T]: F:波次拣货Schema | R:code:riveredge-backend/src/apps/kuaizhizao/models/wave_picking.py | A:WavePickingGenerateRequest | S:多领料单合并; 22行
-work_order.py[CB9L]: F:工单Schema | R:code:riveredge-backend/src/apps/kuaizhizao/models/work_order.py | A:WorkOrderBase | S:工单能力; 赋值校验; 1072行
+work_order.py[CB9L]: F:工单Schema：创建更新与BOM快照字段校验 | R:code:riveredge-backend/src/apps/kuaizhizao/models/work_order.py | A:WorkOrderBase | S:含bom快照字段序列化；赋值校验与能力字段对齐模型
 work_order_group.py[CB2T]: F:工单组Schema | R:code:riveredge-backend/src/apps/kuaizhizao/models/work_order_group.py | A:WorkOrderGroupMemberResponse | S:双类型成员; 51行
 work_order_score.py[CB2T]: F:工单综合打分Schema | R:code:riveredge-backend/src/apps/kuaizhizao/services/work_order_score_service.py | A:WorkOrderScoreBreakdownItem | S:归一化0-100; 加权; 71行
 work_order_sync.py[CB3S]: F:生产工单同步绑定Schema | R:code:riveredge-backend/src/apps/kuaizhizao/models/work_order_sync_binding.py | A:WorkOrderSyncBindingOut | S:匹配键code; 默认15分钟; 94行
@@ -1818,7 +1820,7 @@ delivery_process_template_service.py[DB8L]: F:交付流程模板服务 | R:code:
 delivery_project_alert_service.py[DB6M]: F:交付节点预警服务 | R:code:riveredge-backend/src/apps/kuaizhizao/services/kuaizhizao_business_notification.py | A:DeliveryProjectAlertService | S:临期/逾期/里程碑三类预警; 去重; 256行
 delivery_project_service.py[DB9L]: F:交付项目服务 | R:code:riveredge-backend/src/apps/kuaizhizao/models/delivery_project.py | A:DeliveryProjectService | S:销售订单下推交付项目; 甘特/看板/日程; 节点任务参与; 3314行
 demand_change_event_service.py[DB7M]: F:需求变更事件服务 | R:code:riveredge-backend/src/apps/kuaizhizao/models/demand_change_event.py | A:DemandChangeEventService | S:事件→影响分析→重算任务; 自动建任务; 335行
-demand_computation_service.py[DB9L]: F:统一需求计算服务 | R:- | A:DemandComputationService | S:MRP+LRP合并运算; 八来源类型; 冻结计划订单保留; 6920行
+demand_computation_service.py[DB9L]: F:统一需求计算服务（MRP/LRP与创建后自动化投递） | R:code:riveredge-backend/src/apps/kuaizhizao/workflows/functions/demand_computation_automation_workflow.py,code:riveredge-backend/src/infra/services/business_config_service.py,code:riveredge-backend/src/apps/kuaizhizao/utils/mrp_bom_snapshot.py | A:DemandComputationService,enqueue_demand_computation_automation | S:创建后仅auto_execute或auto_push开启才enqueue；冻结计划订单保留；computation_params含BOM版本
 demand_replan_impact_service.py[DB6M]: F:需求重算影响分析 | R:code:riveredge-backend/src/apps/kuaizhizao/models/demand_change_event.py | A:DemandReplanImpactService | S:事件→受影响对象集; 冻结窗口7天; 风险审批; 304行
 demand_replanning_orchestrator_service.py[DB6M]: F:需求重算编排服务 | R:code:riveredge-backend/src/apps/kuaizhizao/services/demand_computation_service.py | A:DemandReplanningOrchestratorService | S:净变更/全量再生双模式; 阈值50; 高风险需审批; 225行
 demand_service.py[DB9L]: F:统一需求管理服务 | R:code:riveredge-backend/src/apps/kuaizhizao/models/demand.py | A:DemandService | S:销售预测/销售订单双类型; 下推需求计算; 计划维度同步; 2202行
@@ -1856,7 +1858,7 @@ fai_balloon_ocr_service.py[SB5L]: F:FAI 图纸气泡 OCR（自研）  路径：O
 feishu_work_order_push_service.py[SB5S]: F:业务适配：生产工单 → 飞书 IM 通知（P3 私有协议样板）。  profile: feishu_im_notify 连接器：feishu（app_id... | R:- | A:FeishuWorkOrderPushService | S:151L
 fifo_policy.py[SB5T]: F:仓储先进先出（FIFO/FEFO）判定策略。 | R:- | A:normalize_fifo_mode,resolve_fifo_settings,batch_fifo_sort_key,is_batch_before... | S:82L; 仓储先进先出（FIFO/FEFO）判定策略。
 first_pass_yield_service.py[SB5L]: F:工序直通率（First Pass Yield）计算服务。  口径：首次报工（rework_order_id 为空）的合格数量 / 首次报工数量； 返工报工... | R:- | A:_to_float,compute_first_pass_yield_rate,_empty_qty_bucket,_add_record_quantit... | S:430L
-flow_data_generate_service.py[SB5L]: F:按销售订单生成制造全流程演示数据（运维造数）。 | R:- | A:IntervalConfig,ReportingBatchConfig,StepOperatorConfig,TimelineEntry,FlowGene... | S:1895L; 按销售订单生成制造全流程演示数据（运维造数）。
+flow_data_generate_service.py[DB7L]: F:流程造数服务；委托flow_sim时钟/场景/Kit预检执行MES链 | R:code:riveredge-backend/src/apps/kuaizhizao/services/flow_sim/engine.py,code:riveredge-backend/src/apps/kuaizhizao/services/flow_sim/kit.py,code:riveredge-backend/src/apps/kuaizhizao/services/flow_sim/clock.py | A:FlowDataGenerateService,FlowGenerateRequest | S:真实模式禁止截止窗压缩与跳过IQC；步骤真源为场景并集，旧勾选base_steps不得覆盖
 freight_bill_service.py[SB5L]: F:快制造运费单服务 | R:- | A:FreightBillService | S:405L; 快制造运费单服务
 freight_order_service.py[SB5L]: F:快制造货运单服务 | R:- | A:extract_phone_last4,_clean_phone,_first_phone,_first_phone_last4,_shipment_no... | S:830L; 快制造货运单服务
 html_to_pdf_engine.py[SB5T]: F:HTML → PDF：仅在本模块的子进程里启动 Chromium。  API worker 通过 `python -m apps.kuaizhizao.s... | R:- | A:_cli | S:39L
@@ -1872,7 +1874,7 @@ inventory_analysis_service.py[SB5M]: F:库存分析业务服务模块  提供库
 inventory_service.py[SB5L]: F:统一库存服务  为领料、退料、入库、出库、盘点、调拨、组装、拆解等业务提供统一的库存增减接口。  业务逻辑： - 主仓（normal/wip，如原材料仓、... | R:- | A:InventoryService | S:1808L
 inventory_sync_service.py[SB5L]: F:即时库存从数据接口/数据集同步服务。 | R:- | A:InventorySyncService | S:592L; 即时库存从数据接口/数据集同步服务。
 inventory_threshold_resolver.py[SB5M]: F:库存阈值唯一解析：预警规则（作用域覆盖）→ 物料 defaults → 无阈值。  供即时库存角标与预警引擎共用，禁止平行维护两套绝对数量真源。 | R:- | A:EffectiveThreshold,_to_decimal,material_stock_thresholds,_normalize_rule_mate... | S:297L
-inventory_transfer_service.py[SB5L]: F:库存调拨业务服务模块  提供库存调拨单相关的业务逻辑处理，包括调拨单创建、执行、库存更新等。  Author: Luigi Lu Date: 2026-0... | R:- | A:InventoryTransferService | S:887L
+inventory_transfer_service.py[SB5L]: F:库存调拨服务：创建执行与库存更新 | R:- | A:InventoryTransferService | S:调拨确认过账更新库存；撤回/删除走单据动作策略
 inventory_verify_reminder_service.py[SB5M]: F:库存验证开单/月末完成提醒（INF-03 / R-07）。 | R:- | A:_month_entity_id,_parse_verify_month,_site_wall_clock_utc,InventoryVerifyRemi... | S:285L; 库存验证开单/月末完成提醒（INF-03 / R-07）。
 kingdee_engineering_bom_push_service.py[SB5M]: F:业务适配：工程 BOM → 金蝶工程 BOM（ENG_BOM）。  source_id = 版本组内最小 BOM 行 id（与 list_bom_grou... | R:- | A:_to_float,engineering_bom_push_skip_reason,build_kingdee_eng_bom_model,Kingde... | S:286L
 kingdee_inventory_push_service.py[SB5M]: F:业务适配：物料批次库存 → 金蝶其他入库单（STK_MISCELLANEOUS）。  说明：STK_Inventory 多为查询态，不可 Save；回写库... | R:- | A:material_batch_push_skip_reason,_to_float,_date_string,_compact_text,_resolve... | S:367L
@@ -1926,7 +1928,7 @@ packing_binding_service.py[SB5L]: F:装箱打包绑定业务服务  分箱剩余
 partner_material_price_trend_service.py[SB5L]: F:客商物料价格趋势查询服务。 | R:- | A:_clamp_limit,_aggregate_prices,_build_trend_points,PartnerMaterialPriceTrendS... | S:555L; 客商物料价格趋势查询服务。
 print_service.py[SB5L]: F:单据打印服务模块  提供业务单据的打印功能，支持使用打印模板渲染单据。  Author: Luigi Lu Date: 2025-01-01 | R:- | A:_resolve_sales_contract_type_label,_resolve_print_dictionary_label,_parse_loc... | S:2791L
 print_template_presets.py[SB5T]: F:加载快制造打印模板预设到租户。  约定：库内 PrintTemplate.content 为版式唯一真源。 预设在「租户尚无该 code」时创建。  升级... | R:- | A:_upgrade_non_visual_builtin_preset,load_kuaizhizao_print_template_presets | S:73L
-production_control_service.py[SB5L]: F:生产计划管控塔服务模块  提供全局层面的生产计划分析逻辑，包括齐套性分析、分车间负荷分析、交期风险追踪等。 | R:- | A:ProductionControlService | S:645L
+production_control_service.py[SB5L]: F:生产计划管控塔：齐套/车间负荷/交期风险 | R:- | A:ProductionControlService | S:全局分析只读聚合；不改写工单状态
 production_cost_service.py[SB5L]: F:生产成本核算服务模块  提供基于物料来源类型的生产成本核算功能，支持自制件、虚拟件、配置件的成本核算。  Author: Luigi Lu Date: 2... | R:- | A:ProductionCostService | S:626L
 production_daily_service.py[SB5L]: F:生产日报服务（R-13）：模板驱动录入与汇总。 | R:- | A:_normalize_field_schema,_validate_field_values,ProductionDailyTemplateService... | S:479L; 生产日报服务（R-13）：模板驱动录入与汇总。
 purchase_arrival_delay_service.py[SB5M]: F:采购到货延期填报服务 | R:- | A:PurchaseArrivalDelayService | S:322L; 采购到货延期填报服务
@@ -1939,7 +1941,7 @@ purchase_order_sync_service.py[SB5L]: F:采购订单从数据接口/数据集同
 purchase_order_terms_service.py[SB5S]: F:采购订单付款里程碑（参照销售订单收款计划）。 | R:- | A:PurchaseOrderTermsService | S:124L; 采购订单付款里程碑（参照销售订单收款计划）。
 purchase_po_line_impact_service.py[SB5M]: F:采购订单行影响总成解析（MRP/PR 溯源 + 工单组 + 销售需求明细）。 | R:- | A:_norm_source_key,PurchasePoLineImpactService | S:284L; 采购订单行影响总成解析（MRP/PR 溯源 + 工单组 + 销售需求明细）。
 purchase_requisition_service.py[SB5L]: F:采购申请服务：申请单CRUD、审核、下推与行价草稿逻辑 | R:- | A:PurchaseRequisitionService | S:-
-purchase_service.py[SB5L]: F:采购订单服务  提供采购订单相关的业务逻辑处理。  Author: Luigi Lu Date: 2025-12-30 | R:- | A:_is_purchase_requisition_source_type,PurchaseService | S:3457L
+purchase_service.py[DB7L]: F:采购订单领域服务（申请必填与审核自动化） | R:code:riveredge-backend/src/infra/services/business_config_service.py | A:PurchaseService | S:require_purchase_requisition开启时无申请源禁止建PO；自动化下推目标随该开关在PR与PO间切换
 qms_clause_link_service.py[SB5S]: F:体系文件/内审与条款多对多关联 | R:- | A:_validate_clause_ids,replace_document_clauses,replace_audit_clauses,replace_r... | S:182L; 体系文件/内审与条款多对多关联
 qms_iso_clause_preset.py[SB5T]: F:条款预置（兼容旧 import 路径） | R:- | A:- | S:8L; 条款预置（兼容旧 import 路径）
 qms_iso_clause_service.py[SB5L]: F:条款目录服务 | R:- | A:QmsIsoClauseService | S:411L; 条款目录服务
@@ -1975,7 +1977,7 @@ sales_order_change_service.py[SB5L]: F:销售变更单服务 | R:- | A:SalesOrde
 sales_order_code_sync.py[SB6M]: F:销售订单下游检测与改号快照同步 | R:code:riveredge-backend/src/apps/kuaizhizao/models/document_relation.py | A:list_sales_order_active_downstream_documents,sales_order_downstream_by_ids,format_sales_order_downstream_labels | S:FK无采购字段时须DocumentRelation补采购订单申请；demand节点不计入删除拦截但子树继续下钻
 sales_order_ocr_service.py[SB5T]: F:销售订单 OCR 智能录单  DeepSeek 官方对话 API 仅支持文本，不支持 image_url。 流程：OCR 视觉端点提取单据文本 → Dee... | R:- | A:SalesOrderOcrService | S:69L
 sales_order_purchase_push.py[SB5L]: F:销售订单直推采购申请 / 采购订单（按单外购捷径）。  数量按销售明细订单量减已下推占用，不做库存净需求；占用仅计 source_type=sales_o... | R:- | A:_is_sales_order_source,require_purchase_requisition_for_tenant,batch_pushed_p... | S:617L
-sales_order_service.py[DB8L]: F:销售订单服务：CRUD下推与反审删除下游门禁 | R:code:riveredge-backend/src/apps/kuaizhizao/services/sales_order_code_sync.py,code:riveredge-backend/src/apps/kuaizhizao/services/demand_service.py | A:SalesOrderService,_assert_sales_order_capability_for_order,revoke_sales_order_approval,delete_sales_order | S:delete/revoke有下游时列单号并要求先反审删下游；撤审时撤回需求计算沿用未执行级联删逻辑
+sales_order_service.py[DB8L]: F:销售订单服务：CRUD下推与反审删除下游门禁 | R:code:riveredge-backend/src/apps/kuaizhizao/services/sales_order_code_sync.py,code:riveredge-backend/src/apps/kuaizhizao/services/demand_service.py | A:SalesOrderService,_assert_sales_order_capability_for_order,revoke_sales_order_approval,delete_sales_order | S:delete/revoke有下游时列单号并要求先反审删下游；直推BOM版本写入下游工单快照
 sales_order_sync_service.py[SB5L]: F:销售订单从数据接口/数据集同步服务。 | R:- | A:SalesOrderSyncService | S:934L; 销售订单从数据接口/数据集同步服务。
 sales_order_terms_service.py[SB5S]: F:销售订单条款与收款里程碑（与框架合同共用条款目录）。 | R:- | A:SalesOrderTermsService | S:192L; 销售订单条款与收款里程碑（与框架合同共用条款目录）。
 sales_review_service.py[SB5L]: F:订单评审服务：CRUD、下达/撤回、部门意见、驳回、下推销售订单。 | R:- | A:_audit_update_kwargs,SalesReviewService | S:1015L; 订单评审服务：CRUD、下达/撤回、部门意见、驳回、下推销售订单。
@@ -2010,7 +2012,7 @@ tool_status_service.py[SB5T]: F:工装状态解析服务：根据在途业务单
 visual_scheduling_service.py[SB5L]: F:可视排产服务：冲突检测、资源负荷、拖拽校验（只读，不写回计划）。 | R:- | A:_parse_dt,_intervals_overlap,_schedule_minute,_operation_start_before_prev_st... | S:1892L; 可视排产服务：冲突检测、资源负荷、拖拽校验（只读，不写回计划）。
 warehouse_dashboard_service.py[SB5L]: F:仓储看板汇总：库存统计、库存金额、待办、最近入出库。  数量口径与即时库存（inventory_helper）一致：主仓合格批次 + 线边仓； 金额单价与... | R:- | A:_inventory_statistics_core,_iso,_first_purchase_item_labels,_first_sales_item... | S:497L
 warehouse_list_core.py[SB5M]: F:仓储管理列表查询：排序白名单、keyword、日期区间。 | R:- | A:sort_inventory_report_rows,apply_warehouse_doc_list_filters,apply_warehouse_r... | S:358L; 仓储管理列表查询：排序白名单、keyword、日期区间。
-warehouse_service.py[DB8L]: F:仓储服务：出入库确认撤回与下游门禁 | R:code:riveredge-backend/src/apps/kuaizhizao/services/document_action_policy/types.py | A:SalesDeliveryService.withdraw_delivery_confirmation,FinishedGoodsReceiptService.withdraw_receipt_confirmation | S:销售出库撤回对齐删除：非待发送送货单或已确认退货禁撤；成品入库撤回卡装箱绑定与工单产品已出库
+warehouse_service.py[DB8L]: F:仓储服务：出入库确认撤回与下游门禁 | R:code:riveredge-backend/src/apps/kuaizhizao/services/document_action_policy/types.py | A:SalesDeliveryService.withdraw_delivery_confirmation,FinishedGoodsReceiptService.withdraw_receipt_confirmation | S:销售出库撤回对齐删除；成品入库撤回卡装箱绑定与工单产品已出库
 warehouse_wo_outsource_pull_service.py[SB5L]: F:工单/委外开口行取单：列表与按行建单。 | R:- | A:encode_header_material_id,decode_header_material_id,_match_material_keyword,_... | S:1176L; 工单/委外开口行取单：列表与按行建单。
 wave_picking_service.py[SB5T]: F:波次拣货服务 (Wave Picking Service)  用于将多张叫料单/领料单合并为一张“波次拣货单”，并按照物料库位进行最优化动线排序。 解决车... | R:- | A:WavePickingService | S:95L
 work_order_group_service.py[SB5L]: F:工单组服务：创建工单组、按需求行 BOM 树下推成员工单。 | R:- | A:WorkOrderGroupService | S:871L; 工单组服务：创建工单组、按需求行 BOM 树下推成员工单。
@@ -2019,7 +2021,7 @@ work_order_mobile_kpi.py[SB5T]: F:手机工作台工单 KPI：单次聚合，不
 work_order_operation_steps.py[SB5T]: F:工单工序步骤摘要：与运营看板 / 工单列表「工序列」共用同一套 status / progress 口径。 | R:- | A:map_work_order_operation_step_status,build_work_order_operation_steps | S:54L
 work_order_readiness_service.py[SB5M]: F:工单齐套率持久化服务  - 计算口径与 get_work_order_kitting_analysis / 库位与叫料弹窗一致 - 结果写入 work_o... | R:- | A:_fixed_rate_for_status,_needs_bom_readiness,persist_kitting_analysis_result,W... | S:266L
 work_order_score_service.py[SB5L]: F:工单综合打分服务  规则加权分 + CR 交期项，支持排程 / 备料不同权重 profile。 | R:- | A:WorkOrderScoreService | S:639L
-work_order_service.py[DB8L]: F:工单服务：下达撤回删除与下游硬校验 | R:code:riveredge-backend/src/apps/kuaizhizao/services/document_action_policy/work_order.py | A:WorkOrderService,delete_work_order,revoke_work_order,_assert_work_order_revoke_no_downstream | S:删除与撤回下达共用_assert_work_order_revoke_no_downstream；有报工领退料入库委外则禁删
+work_order_service.py[DB8L]: F:工单服务：下达撤回删除与MRP BOM快照落库 | R:code:riveredge-backend/src/apps/kuaizhizao/services/document_action_policy/work_order.py,code:riveredge-backend/src/apps/kuaizhizao/utils/mrp_bom_snapshot.py | A:WorkOrderService,delete_work_order,revoke_work_order,_assert_work_order_revoke_no_downstream | S:删撤共用下游硬校验；MRP下推写入bom快照字段
 work_order_sync_service.py[SB5L]: F:生产工单从数据接口/数据集同步服务（表头行，无明细分组）。 | R:- | A:normalize_work_order_push_sync_mode,normalize_work_order_binding_sync_directi... | S:503L; 生产工单从数据接口/数据集同步服务（表头行，无明细分组）。
 work_order_tracking_service.py[SB5L]: F:工单批号/序列号追踪服务  追踪模式由物料主数据 batch_managed / serial_managed 驱动； 工单层负责计划值（开单/下达占号）... | R:- | A:WorkOrderTrackingService | S:532L
 work_order_tree_service.py[SB5M]: F:工单列表树形子行：拆分工单 / 返工单 / 工序委外单挂在原工单下 | R:- | A:_split_child_response,_rework_child_response,_outsource_child_response,WorkOr... | S:243L; 工单列表树形子行：拆分工单 / 返工单 / 工序委外单挂在原工单下
@@ -2111,7 +2113,7 @@ serial_match.py[SB5T]: F:序列号 JSON 字段匹配工具（与入库明细存�
 service.py[SB5S]: F:追溯服务门面：标识解析 → 事件采集 → 图谱组装 → 报告 | R:- | A:TraceabilityService | S:148L; 追溯服务门面：标识解析 → 事件采集 → 图谱组装 → 报告
 
 ===D:/kuaigeyun-pro/kuaigeyun/riveredge-backend/src/apps/kuaizhizao/utils/===
-bom_helper.py[DB5L]: F:BOM辅助工具模块  提供调用master_data APP的BOM API的辅助函数。  Author: Luigi Lu Date: 2025-01-01 | R:- | A:bom_item_base_quantity,bom_component_lines_filter,bom_line_unit_quantity,bom_... | S:423L
+bom_helper.py[DB5L]: F:BOM辅助：按物料取BOM与用量换算 | R:code:riveredge-backend/src/apps/kuaizhizao/utils/mrp_bom_snapshot.py | A:get_bom_by_material_id,bom_item_base_quantity,bom_component_lines_filter | S:支持指定version或默认BOM；供MRP展开与工单快照复用
 column_filters.py[DB5M]: F:列表/报表共用 column_filters 契约。  前端高级搜索唯一序列化为 JSON：[{field, op, value?, value_to?}... | R:- | A:parse_column_filters_param,normalize_status_token,is_status_field,expand_stat... | S:227L
 customer_follow_up_plan.py[DB5T]: F:客户跟进计划状态判定（销售中心 KPI 与列表逾期徽章共用）。 | R:- | A:follow_up_plan_flags | S:27L; 客户跟进计划状态判定（销售中心 KPI 与列表逾期徽章共用）。
 forecast_consumption.py[DB5M]: F:预测冲销：销售订单数量冲抵同物料、窗口期内的销售预测未消耗量。 | R:- | A:_d,forecast_open_quantity,_in_consume_window,allocate_forecast_consumption,ne... | S:224L; 预测冲销：销售订单数量冲抵同物料、窗口期内的销售预测未消耗量。
@@ -2132,7 +2134,7 @@ outsource_operation_helper.py[DB5T]: F:委外工序展示：物料 source_config
 outsource_settlement_helpers.py[DB5T]: F:委外结算共享常量与数量口径。 | R:- | A:receipt_base_qty | S:26L; 委外结算共享常量与数量口径。
 outsource_work_order_state.py[DB5T]: F:委外工单状态流转辅助（执行中自动进入、收货满量结案）。 | R:- | A:_dec,apply_outsource_work_order_execution_start,resolve_outsource_work_order_... | S:85L; 委外工单状态流转辅助（执行中自动进入、收货满量结案）。
 over_qty_tolerance.py[DB5S]: F:物料超收/超发容差解析（物料覆盖组织默认）。 | R:- | A:max_allowed,_optional_pct,OverQtyToleranceResolver,max_remaining_after_tolera... | S:116L; 物料超收/超发容差解析（物料覆盖组织默认）。
-picking_posting.py[DB5M]: F:生产领料过账口径：正式发料 (GI) vs 线边备料转移（主仓→线边）。  线边备料单 / 补料申请 = 仅备料转移，不算工单耗用。 生产领料单确认 = ... | R:- | A:is_staging_transfer_picking_notes,filter_gi_picking_ids,exclude_staging_picki... | S:274L
+picking_posting.py[DB5M]: F:生产领料过账口径：正式发料GI vs 线边备料转移 | R:- | A:is_staging_transfer_picking_notes,filter_gi_picking_ids,exclude_staging_picking_ids | S:线边备料/补料仅转移不算工单耗用；生产领料确认才计GI
 purchase_arrival_warning.py[DB5S]: F:采购到货预警等级计算（行级 required_date + 未收数量，站点日历日）。 | R:- | A:compute_warning_level,compute_day_offset,line_has_open_receipt,po_status_excl... | S:129L
 purchase_return_qty.py[DB5S]: F:采购退货数量按采购订单行汇总（含 purchase_order_item_id 缺失时的回落匹配）。 | R:- | A:_purchase_return_qty_by_po_item_ids,confirmed_returned_qty_by_purchase_order_... | S:135L
 rework_order_constants.py[DB5T]: F:返工单路线模式与状态常量（唯一真源）。 | R:- | A:- | S:30L; 返工单路线模式与状态常量（唯一真源）。
@@ -2149,18 +2151,20 @@ work_order_group_bom_tree.py[DB5M]: F:需求行 BOM 生产树：供 MRP 存储�
 work_order_operation_scheduling.py[DB5M]: F:工单工序计划时间：有交期锚点时倒排，否则从开始时间正排。  未维护工序工时时各工序共用同一时刻（对齐班次起点）；有工时才按净工时推算。 厂级工作时段真源：... | R:- | A:has_operation_hours,operation_total_hours,normalize_schedule_anchor,build_ope... | S:253L
 working_time.py[DB5L]: F:厂级工作时段：在工作日 + 每日工作窗口（含加班）内累加净工时，得到墙钟起止。  节假日、工作时段、加班窗口唯一真源：绩效工作日历（WorkCalenda... | R:- | A:_naive_time,_parse_hhmm,_combine,_normalize_for_work_math,_export_work_result... | S:717L
 price_settlement_helpers.py[AB5T]: F:月结定价辅助（开源真源；轻财务包 re-export）。 | R:- | A:is_monthly_settlement_method,derive_price_settlement_status,derive_provisional_unit_price | S:-
+mrp_bom_snapshot.py[DB6S]: F:MRP下推工单BOM版本快照解析与落库 | R:code:riveredge-backend/src/apps/kuaizhizao/utils/bom_helper.py,code:riveredge-backend/src/apps/kuaizhizao/models/work_order.py,code:riveredge-backend/src/apps/kuaizhizao/models/demand_computation.py | A:resolve_mrp_version_for_material,computation_params_to_bom_params,apply_mrp_bom_snapshot_to_work_order | S:与MRP展开一致：物料级优先全局；无参数则(None,True)走默认最新
 
 ===D:/kuaigeyun-pro/kuaigeyun/riveredge-backend/src/apps/kuaizhizao/workflows/===
 __init__.py[DB5T]: F:Implements __init__.py | R:- | A:- | S:4L
 
 ===D:/kuaigeyun-pro/kuaigeyun/riveredge-backend/src/apps/kuaizhizao/workflows/functions/===
-__init__.py[DB5T]: F:kuaizhizao 工作流函数入口。 | R:- | A:- | S:47L; kuaizhizao 工作流函数入口。
+__init__.py[MW5T]: F:kuaizhizao工作流函数包导出 | R:code:riveredge-backend/src/apps/kuaizhizao/workflows/functions/demand_computation_automation_workflow.py | A:demand_computation_auto_run_function,enqueue_demand_computation_automation | S:须导出需求计算自动化供创建路径enqueue与Taskiq注册发现
 delivery_delay_notification_workflow.py[DB5T]: F:销售/采购交期延误提醒异步工作流（Taskiq）。 | R:- | A:run_delivery_delay_notification_scheduler,delivery_delay_notification_checker... | S:52L; 销售/采购交期延误提醒异步工作流（Taskiq）。
 equipment_supervision_workflow.py[DB5T]: F:设备点检/保养督促异步工作流（Taskiq 事件处理器）。 | R:- | A:run_equipment_supervision_scheduler,equipment_supervision_checker_function | S:53L; 设备点检/保养督促异步工作流（Taskiq 事件处理器）。
 exception_detection_workflow.py[DB5S]: F:异常自动检测异步工作流（Taskiq 事件处理器）。 | R:- | A:run_exception_detection_for_tenant,run_exception_detection_scheduler,exceptio... | S:159L; 异常自动检测异步工作流（Taskiq 事件处理器）。
 exception_process_workflow.py[DB5S]: F:异常处理流程工作流函数。 | R:- | A:exception_process_workflow_function,exception_process_step_transition_workflo... | S:102L; 异常处理流程工作流函数。
 maintenance_reminder_workflow.py[DB5T]: F:设备维护提醒异步工作流（Taskiq 事件处理器）。 | R:- | A:run_maintenance_reminder_scheduler,maintenance_reminder_checker_function | S:74L; 设备维护提醒异步工作流（Taskiq 事件处理器）。
 work_order_score_workflow.py[DB5S]: F:工单综合打分定时/事件重算工作流 | R:- | A:run_work_order_score_scheduler,work_order_score_recalc_worker,work_order_scor... | S:106L; 工单综合打分定时/事件重算工作流
+demand_computation_automation_workflow.py[MW6S]: F:需求计算创建后自动执行并下推采购 | R:code:riveredge-backend/src/apps/kuaizhizao/services/demand_computation_service.py,code:riveredge-backend/src/infra/services/business_config_service.py,code:riveredge-backend/src/apps/kuaizhizao/services/document_push_pull_service.py | A:enqueue_demand_computation_automation,demand_computation_auto_run_function | S:双开关皆关返回skipped；require_purchase_requisition决定下推PR或PO；失败写入notes不抛死任务
 
 ===D:/kuaigeyun-pro/kuaigeyun/riveredge-backend/src/apps/master_data/===
 __init__.py[DB5T]: F:Implements __init__.py | R:- | A:- | S:8L
@@ -2413,6 +2417,7 @@ runtime_config.py[DB5T]: F:AI 运行时配置：应用连接器选用行 + KU-AI
 stats_service.py[DB5M]: F:AI 审计日志聚合统计（只读）。 | R:- | A:AiStatsService | S:146L; AI 审计日志聚合统计（只读）。
 structured_draft.py[DB5S]: F:OCR / 自然语言 → JSON 结构化草稿（统一 LLM 路径）。 | R:- | A:DraftProfile,StructuredDraftService | S:175L; OCR / 自然语言 → JSON 结构化草稿（统一 LLM 路径）。
 tool_registry.py[DB5S]: F:AI 工具注册表：OpenAI function schema + RBAC 包装执行。 | R:- | A:RegisteredTool,ToolRegistry | S:112L
+kuaiai_conversation_service.py[DA6M]: F:KU-AI助手对话历史CRUD与消息校验 | R:code:riveredge-backend/src/core/models/kuaiai_assistant_conversation.py,code:riveredge-backend/src/core/ai/schemas/kuaiai_conversation.py | A:KuaiaiConversationService | S:每用户最多80会话；单会话消息≤500；角色仅user/assistant/system；租户+用户隔离
 
 ===D:/kuaigeyun-pro/kuaigeyun/riveredge-backend/src/core/ai/schemas/===
 __init__.py[XC1T]: F:Implements __init__.py | R:- | A:- | S:1L
@@ -2421,6 +2426,7 @@ context.py[DB5T]: F:KU-AI 业务上下文契约。 | R:- | A:AiBusinessContext |
 draft.py[DB5T]: F:结构化草稿（OCR / NL → JSON）契约。 | R:- | A:StructuredDraftRequest,StructuredDraftResult | S:23L; 结构化草稿（OCR / NL → JSON）契约。
 jobs.py[DB5T]: F:AI 异步任务契约。 | R:- | A:AiJobCreateRequest,AiJobStatusResponse | S:21L; AI 异步任务契约。
 stats.py[DB5T]: F:AI 统计与审计契约。 | R:- | A:AiCapabilityStat,AiDayStat,AiStatsOverviewResponse,AiAuditLogItem,AiAuditLogL... | S:50L; AI 统计与审计契约。
+kuaiai_conversation.py[CA5T]: F:KU-AI对话历史API Schema | R:code:riveredge-backend/src/core/ai/kuaiai_conversation_service.py | A:KuAiStoredMessageSchema,KuAiConversationDetailSchema,KuAiConversationCreateBody | S:spoken_at为站点墙钟串；import items最多80
 
 ===D:/kuaigeyun-pro/kuaigeyun/riveredge-backend/src/core/api/===
 __init__.py[IB5T]: F:系统级 API 路由模块  包含所有系统级功能的 API 路由定义。 | R:- | A:- | S:25L; 系统级 API 路由模块  包含所有系统级功能的 API 路由定义。
@@ -2429,7 +2435,7 @@ __init__.py[IB5T]: F:系统级 API 路由模块  包含所有系统级功能的 
 policies.py[IB5T]: F:Implements policies.py | R:- | A:_to_policy_response,list_policies,create_policy,update_policy,delete_policy | S:81L
 
 ===D:/kuaigeyun-pro/kuaigeyun/riveredge-backend/src/core/api/ai/===
-router.py[IB5M]: F:RiverEdge AI Runtime 网关  统一入口：/api/v1/core/ai/* | R:- | A:AiIntegrationStatusResponse,get_ai_status,ai_chat_completions,ai_draft_struct... | S:210L
+router.py[IB6M]: F:Core AI网关：chat与KU-AI会话历史路由 | R:code:riveredge-backend/src/core/ai/kuaiai_conversation_service.py,code:riveredge-backend/src/core/ai/schemas/kuaiai_conversation.py | A:list_kuaiai_conversations,create_kuaiai_conversation,upsert_kuaiai_conversation,ai_chat_completions | S:/conversations*走KuaiaiConversationService；须AiAuth
 
 ===D:/kuaigeyun-pro/kuaigeyun/riveredge-backend/src/core/api/apis/===
 apis.py[IB5L]: F:接口管理 API 路由  提供接口的 CRUD 操作和接口测试功能。 | R:- | A:model_to_response,create_api,list_apis,list_api_categories,create_api_categor... | S:667L; 接口管理 API 路由  提供接口的 CRUD 操作和接口测试功能。
@@ -2729,7 +2735,7 @@ permission_contract.py[DB5T]: F:系统权限契约（RBAC 唯一真源）  权�
 permission_modules.py[DB5T]: F:权限模块配置  定义权限的模块分组及资源归属，与前端 permission-modules 配置同步。 供权限元数据接口使用。 | R:- | A:- | S:53L
 pro_app_catalog.py[DB5T]: F:PRO 应用清单（许可证适用范围唯一真源）。  与前端 proAppCatalog.ts 的 PRO_APP_CODES 保持一致。 | R:- | A:resolve_application_sort_order,normalize_license_scope,is_valid_license_scope | S:59L
 scheduled_job_registry.py[DB5T]: F:租户级内置定时任务目录（唯一真源）。  业务配置「定时任务」Tab 展示并可编辑 cron/启用；执行由 ScheduledTask + schedule... | R:- | A:ScheduledJobPreset,get_preset | S:98L
-system_dictionaries.py[DB5L]: F:系统字典定义配置模块  定义所有系统字典及其字典项的配置，用于租户初始化时自动创建。  Author: Luigi Lu Date: 2026-01-16 | R:- | A:- | S:751L
+system_dictionaries.py[DB5L]: F:系统字典定义：租户初始化自动创建字典项 | R:- | A:- | S:字典码与项为初始化真源；业务勿另起硬编码枚举旁路
 system_menu_config.py[DB5T]: F:系统级菜单真源配置（用于落库同步）。 | R:- | A:- | S:99L; 系统级菜单真源配置（用于落库同步）。
 open_api_presets.py[AB5T]: F:开放 API 预置应用（产品级固定名称与 grants，勿写租户定制名）。 | R:- | A:- | S:-
 
@@ -2837,6 +2843,7 @@ user_data_scope_binding.py[PB5T]: F:用户数据范围绑定（合作方/外协�
 user_preference.py[PB5T]: F:用户偏好模型模块  定义用户偏好数据模型，用于用户偏好设置管理。 | R:- | A:UserPreference | S:47L; 用户偏好模型模块  定义用户偏好数据模型，用于用户偏好设置管理。
 user_role.py[PB5T]: F:用户-角色关联模型模块  定义用户和角色的多对多关联关系。 | R:- | A:UserRole | S:55L; 用户-角色关联模型模块  定义用户和角色的多对多关联关系。
 working_hours_config.py[PB5T]: F:工作时间段配置数据模型模块  定义工作时间段配置数据模型，用于配置组织的工作时间段，支持计算排除非工作时间的耗时。  Author: Luigi Lu D... | R:- | A:WorkingHoursConfig | S:82L
+kuaiai_assistant_conversation.py[PA5T]: F:KU-AI助手会话ORM：租户用户隔离消息JSON | R:code:riveredge-backend/migrations/models/904_20261021100000_kuaiai_assistant_conversations.py | A:KuaiaiAssistantConversation | S:表core_kuaiai_assistant_conversations；unique(tenant_id,user_id,uuid)
 
 ===D:/kuaigeyun-pro/kuaigeyun/riveredge-backend/src/core/schemas/===
 __init__.py[DB5L]: F:系统级数据验证模块（Pydantic Schema）  包含所有系统级功能的 Schema 定义，用于请求/响应数据验证。 | R:- | A:- | S:434L
@@ -2952,7 +2959,7 @@ approval_data_scope.py[SB5S]: F:审批待办人对业务单据的数据可见性
 approval_document_view.py[SB5L]: F:Implements approval_document_view.py | R:- | A:- | S:1045L
 approval_edit_guard.py[SB5S]: F:审核中改单守卫：当前审批人 + 节点开关 + 变更留痕。 | R:- | A:ApprovalEditGuard | S:149L; 审核中改单守卫：当前审批人 + 节点开关 + 变更留痕。
 approval_history_service.py[SB5T]: F:审批历史记录服务模块  提供审批历史记录的业务逻辑处理。 | R:- | A:ApprovalHistoryService | S:70L; 审批历史记录服务模块  提供审批历史记录的业务逻辑处理。
-approval_instance_service.py[SB7L]: F:审批实例服务：启动/同意/驳回/转交及站内信与企微推送联动 | R:code:riveredge-backend/src/core/services/messaging/approval_wecom_push_service.py | A:ApprovalInstanceService | S:统一入口start_approval/get_approval_status；企微推送走approval_wecom_push_service
+approval_instance_service.py[SB7L]: F:审批实例服务：启动/同意/驳回/转交及站内信企微推送 | R:code:riveredge-backend/src/core/services/messaging/approval_wecom_push_service.py | A:ApprovalInstanceService | S:统一入口start_approval/get_approval_status；企微推送走approval_wecom_push_service
 approval_process_service.py[SB5L]: F:审批流程管理服务模块  提供审批流程的 CRUD 操作。 | R:- | A:_registry_canonical_names,ApprovalProcessService | S:445L; 审批流程管理服务模块  提供审批流程的 CRUD 操作。
 approval_timeout_service.py[SB5T]: F:审批任务超时扫描与升级。 | R:- | A:ApprovalTimeoutService | S:64L; 审批任务超时扫描与升级。
 audit_binding_service.py[SB5L]: F:审核单据绑定服务  manifest.audit 声明「哪些单据可审核」；AuditDocumentBinding 为运行时唯一真源（开关 + 流程 FK... | R:- | A:AuditBindingService | S:483L
@@ -3241,10 +3248,10 @@ script_service.py[SB5M]: F:脚本管理服务模块  提供脚本的 CRUD 操作
 ===D:/kuaigeyun-pro/kuaigeyun/riveredge-backend/src/core/services/system/===
 backup_download_service.py[SB5T]: F:备份下载鉴权服务  与文件预览一致：先通过带 Authorization 的 API 换取短效 download_token， 再由浏览器 / 下载管理器... | R:- | A:BackupDownloadService | S:97L
 backup_storage.py[SB5T]: F:数据备份文件目录与路径解析  备份 zip 存于本机磁盘，路径解析不依赖进程 cwd，避免 API / Worker 工作目录不一致导致「文件已丢失」。 | R:- | A:_default_backup_dir,resolve_data_backup_dir,_is_under_dir,store_backup_file_p... | S:76L
-data_backup_jobs.py[SB5L]: F:数据备份与恢复任务实现（同步/异步工具函数）  供后台事件处理器调用：asyncpg CSV 导出、打包 zip、恢复（租户 CSV / 全量 pg_re... | R:- | A:BackupProgressReporter,resolve_pg_client_bin,_is_platform_level_table,resolve... | S:1914L
+data_backup_jobs.py[RR8L]: F:备份恢复任务：CSV/zip导出与serial主键避让 | R:- | A:_remap_import_plan_serial_ids_if_needed,_append_serial_sequence_resets,_serial_id_pk_tables | S:恢复前按MAX(id)偏移serial主键并改写整型FK；COPY后setval；撞车按最新MAX重算不得静默跳过
 data_backup_service.py[SB5L]: F:数据备份服务模块  提供数据备份的创建、查询、删除和恢复功能。 | R:- | A:DataBackupService | S:486L; 数据备份服务模块  提供数据备份的创建、查询、删除和恢复功能。
 effective_home_service.py[SB5T]: F:UniTabs / 登录落地页：按优先级解析当前用户有效首页。 | R:- | A:EffectiveHomeResult,EffectiveHomeService | S:84L; UniTabs / 登录落地页：按优先级解析当前用户有效首页。
-installed_feature_scope.py[SB5M]: F:按租户已安装且可见的应用代码，过滤系统管理类列表（编码规则页面、自定义字段、打印模板等）。  与 ApplicationService.get_insta... | R:- | A:invalidate_installed_application_codes_cache,get_installed_application_codes,... | S:373L
+installed_feature_scope.py[SB5M]: F:按租户已安装可见应用过滤系统管理列表范围 | R:- | A:invalidate_installed_application_codes_cache,get_installed_application_codes | S:编码规则/自定义字段/打印模板等列表须过此过滤；缓存失效走invalidate
 language_service.py[SB5L]: F:语言管理服务模块  提供语言的 CRUD 操作和翻译管理。 | R:- | A:LanguageService | S:526L; 语言管理服务模块  提供语言的 CRUD 操作和翻译管理。
 menu_service.py[SB5L]: F:菜单服务模块  提供菜单的 CRUD 操作和树形结构管理。 | R:- | A:ManifestMenuSortIndex,MenuService | S:2074L; 菜单服务模块  提供菜单的 CRUD 操作和树形结构管理。
 menu_takeover_service.py[SB5L]: F:菜单接管服务  启用 consumer 应用时抑制 source 应用对应菜单；禁用时恢复（仅恢复由接管抑制的项）。 | R:- | A:MenuTakeoverService | S:590L
@@ -3431,8 +3438,8 @@ exceptions.py[DB5M]: F:统一异常处理模块  定义所有业务异常类和�
 
 ===D:/kuaigeyun-pro/kuaigeyun/riveredge-backend/src/infra/infrastructure/database/===
 __init__.py[DB5T]: F:数据库模块  提供数据库连接、配置和同步功能 | R:- | A:- | S:14L; 数据库模块  提供数据库连接、配置和同步功能
-database.py[DB5L]: F:数据库连接和配置模块  配置 Tortoise ORM 数据库连接 使用 Tortoise ORM 官方推荐的 register_tortoise 方式自... | R:- | A:_is_aerich_migration_process,_int_env,get_dynamic_tortoise_config,_merge_plug... | S:816L
-dynamic_config_service.py[DB5M]: F:动态数据库配置服务模块  提供动态生成Tortoise ORM配置的功能，不再依赖硬编码的应用模型列表。 通过查询数据库中活跃的应用来动态决定需要加载的模... | R:- | A:DynamicDatabaseConfigService | S:325L
+database.py[DB5L]: F:Tortoise ORM连接与动态模型配置入口 | R:code:riveredge-backend/src/infra/infrastructure/database/dynamic_config_service.py | A:get_dynamic_tortoise_config,_merge_plugin_models,_is_aerich_migration_process | S:aerich迁移进程走特殊配置；应用模型由动态服务合并
+dynamic_config_service.py[DB5M]: F:动态生成Tortoise配置：按活跃应用加载模型 | R:code:riveredge-backend/src/infra/infrastructure/database/database.py | A:DynamicDatabaseConfigService | S:不硬编码全量应用模型列表；查库活跃应用决定加载集
 plugin_orm.py[DB5T]: F:可选应用 ORM 发现（仅依赖 apps/*/orm_models.py，禁止依赖 core）。  放在 infra 层，避免 database 冷启动时... | R:- | A:discover_plugin_orm_modules | S:47L
 
 ===D:/kuaigeyun-pro/kuaigeyun/riveredge-backend/src/infra/infrastructure/http/===
@@ -3481,7 +3488,7 @@ user.py[DB5S]: F:用户 Schema 模块  定义用户相关的 Pydantic Schema，�
 auth_service.py[SB5L]: F:认证服务模块  提供用户认证相关的业务逻辑，包括注册、登录、Token 刷新等功能 | R:- | A:AuthService | S:1642L
 biometric_service.py[SB5S]: F:生物识别服务模块  实现 WebAuthn 注册和验证逻辑。 | R:- | A:BiometricService | S:144L; 生物识别服务模块  实现 WebAuthn 注册和验证逻辑。
 build_provenance_service.py[SB5M]: F:构建来源判定服务  根据部署元数据与 Gitee commit API 返回构建来源状态（软标识，不阻断业务）。 | R:- | A:_normalize_to_iso_utc,_try_git_short_sha_from_worktree,_try_git_remote_from_w... | S:276L
-business_config_service.py[SB5L]: F:业务配置服务模块 | R:- | A:BusinessConfigService,strip_deprecated_parameters,coerce_finance_parameter_dict,validate_parameter_write | S:1741行;与源码摘要对齐
+business_config_service.py[FC7L]: F:业务配置服务（含planning采购自动化三开关） | R:code:riveredge-frontend/src/pages/system/config-center/configTree.ts | A:BusinessConfigService,auto_execute_computation_on_create,auto_push_purchase_on_computation_complete | S:planning三开关为自动化真源；业务侧不得另起默认绕过租户配置读取
 face_template_service.py[SB5M]: F:工位人脸特征模板：录入与比对（仅存 descriptor） | R:- | A:_as_vector,_cosine_similarity,FaceTemplateService | S:230L; 工位人脸特征模板：录入与比对（仅存 descriptor）
 industry_template_service.py[SB5L]: F:行业模板服务模块  提供行业模板相关的业务逻辑处理。  Author: Luigi Lu Date: 2025-01-15 | R:- | A:IndustryTemplateService | S:419L
 infra_superadmin_auth_service.py[SB5S]: F:平台超级管理员认证服务模块  提供平台超级管理员认证相关的业务逻辑处理。 平台超级管理员是平台唯一的，独立于租户系统。 | R:- | A:InfraSuperAdminAuthService | S:100L
@@ -3639,7 +3646,7 @@ uni-table-search-pagination.mjs[OU5T]: F:/** * 通用表格服务端搜索分页
 uni-table-selection.mjs[OU5S]: F:/** * Real-browser regression for UniTable's controlled-selection feedback lo... | R:- | A:- | S:158L
 
 ===D:/kuaigeyun-pro/kuaigeyun/riveredge-frontend/src/===
-app.tsx[EU5L]: F:使用 routes 中的路由配置 | R:- | A:- | S:932L; 使用 routes 中的路由配置
+app.tsx[EU5L]: F:前端应用壳：路由布局与全局Provider | R:- | A:- | S:使用routes配置；全局样式与鉴权入口在此装配
 first-paint.css[DU5T]: F:html, body { margin: 0; padding: 0; height: 100%; box-sizing: border-box; } * { | R:- | A:- | S:17L
 global.less[DU5L]: F:全局样式与登录社交按钮等覆盖 | R:- | A:- | S:登录页局部样式优先 pages/login/index.less；禁止左侧装饰色条。工作台日历顶栏 .dashboard-cwc-top 不设 background 过渡，避免天气晚到时整卡渐变闪一下。
 index.html[DU5M]: F:<!doctype html> <html lang="zh-CN"> <head> <meta charset="UTF-8" /> <link rel... | R:- | A:- | S:209L
@@ -4183,7 +4190,7 @@ DocumentTimingDetailDrawer.tsx[EU5M]: F:Implements DocumentTimingDetailDrawer.ts
 index.tsx[EU5M]: F:余量列（同车辆「车型」）：禁止全表 KeepWidth，否则右固定前 filler 留巨空白 | R:- | A:- | S:278L
 
 ===D:/kuaigeyun-pro/kuaigeyun/riveredge-frontend/src/apps/kuaizhizao/pages/app-management/flow-data-generate/===
-index.tsx[EU5L]: F:确保请求头落到所选组织 | R:- | A:- | S:1022L; 确保请求头落到所选组织
+index.tsx[EU6L]: F:流程造数页：sim_mode与场景多选UI | R:code:riveredge-frontend/src/apps/kuaizhizao/services/flow-data-generate.ts | A:FlowDataGeneratePage | S:real不提交flow_end_at与allow_skip_iqc；scenarios必选非空否则前端拦截
 EquipmentOpsGeneratePanel.tsx[EU6L]: F:Frontend module EquipmentOpsGeneratePanel.tsx | R:- | A:EquipmentOpsGeneratePanelProps | S:-
 
 ===D:/kuaigeyun-pro/kuaigeyun/riveredge-frontend/src/apps/kuaizhizao/pages/dashboard/===
@@ -4771,7 +4778,7 @@ WorkOrderBatchPickingModal.tsx[EU5S]: F:Implements WorkOrderBatchPickingModal.ts
 WorkOrderPushToKingdeeModal.tsx[EU5S]: F:Hub 未激活推送 Tab / 独立 Modal 未打开：不挂载面板，避免列表页误打 profiles/apis | R:- | A:- | S:184L
 WorkOrderSyncFromSourceModal.tsx[EU5T]: F:Implements WorkOrderSyncFromSourceModal.tsx | R:- | A:- | S:19L
 detail-kiosk.tsx[EU5M]: F:报工 Modal | R:- | A:- | S:257L; 报工 Modal
-index.tsx[EU5L]: F:纯 CSS 圆环：避免每行挂载 antd Progress（低配机列表卡顿主因） | R:- | A:- | S:11767L
+index.tsx[EU5L]: F:工单列表页：进度环与下推/下达操作 | R:code:riveredge-frontend/src/apps/kuaizhizao/pages/production-execution/work-orders/components/WorkOrderDetailDrawer.tsx | A:- | S:纯CSS圆环避免每行挂载antd Progress；行缓存走onTableDataChange
 kiosk.tsx[EU5L]: F:选中状态 | R:- | A:- | S:1555L; 选中状态
 workOrderCreateOperations.ts[EU5T]: F:Implements workOrderCreateOperations.ts | R:- | A:- | S:76L
 workOrderListGroupTree.ts[EU5M]: F:仅拆分子行可回退主工单工序；返工/委外等保持自身（可空） | R:- | A:- | S:253L; 仅拆分子行可回退主工单工序；返工/委外等保持自身（可空）
@@ -4799,7 +4806,7 @@ ReportingParameterForm.tsx[EU5S]: F:Implements ReportingParameterForm.tsx | R:- 
 WorkOrderCompleteTrackingModal.tsx[EU5T]: F:Implements WorkOrderCompleteTrackingModal.tsx | R:- | A:- | S:89L
 WorkOrderCreateDndList.tsx[EU5S]: F:Implements WorkOrderCreateDndList.tsx | R:- | A:- | S:187L
 WorkOrderDetailDndOperations.tsx[EU5M]: F:Implements WorkOrderDetailDndOperations.tsx | R:- | A:- | S:284L
-WorkOrderDetailDrawer.tsx[EU5L]: F:Implements WorkOrderDetailDrawer.tsx | R:- | A:- | S:554L
+WorkOrderDetailDrawer.tsx[EU5L]: F:工单详情抽屉：基本信息与BOM快照展示 | R:- | A:WorkOrderDetailDrawer | S:走DetailDrawerTemplate契约；可展示product_bom_version等快照
 WorkOrderEsopSidebar.tsx[EU5M]: F:Implements WorkOrderEsopSidebar.tsx | R:- | A:- | S:343L
 WorkOrderKittingPanel.tsx[EU5S]: F:Implements WorkOrderKittingPanel.tsx | R:- | A:- | S:182L
 WorkOrderMaterialMovementsPanel.tsx[EU5M]: F:左栏以 BOM 目录为准（即使尚无履历事件），再并入履历中出现的物料 | R:- | A:- | S:399L; 左栏以 BOM 目录为准（即使尚无履历事件），再并入履历中出现的物料
@@ -5041,7 +5048,7 @@ index.tsx[EU5L]: F:eslint-disable-next-line react-hooks/exhaustive-deps | R:- | 
 ===D:/kuaigeyun-pro/kuaigeyun/riveredge-frontend/src/apps/kuaizhizao/pages/sales-management/sales-orders/===
 SalesOrderDocumentPushPanel.tsx[EU5M]: F:ignore | R:- | A:- | S:239L; ignore
 SalesOrderSyncFromSourceModal.tsx[EU5T]: F:Implements SalesOrderSyncFromSourceModal.tsx | R:- | A:- | S:20L
-index.tsx[EU5L]: F:无维护记录或无 lookup 权限时不覆盖已填汇率 | R:- | A:- | S:7266L; 无维护记录或无 lookup 权限时不覆盖已填汇率
+index.tsx[EU5L]: F:销售订单列表：新建编辑下推与直推BOM版本 | R:code:riveredge-frontend/src/apps/kuaizhizao/components/direct-push-bom-version/DirectPushBomVersionFields.tsx,code:riveredge-frontend/src/apps/kuaizhizao/services/sales-order.ts | A:- | S:无维护记录或无lookup权限时不覆盖已填汇率；直推带BOM版本字段
 salesOrderListExport.ts[EU5M]: F:Implements salesOrderListExport.ts | R:- | A:- | S:291L
 salesOrderSyncConfig.ts[EU5T]: F:Implements salesOrderSyncConfig.ts | R:- | A:- | S:92L
 salesOrderSyncFields.ts[EU5T]: F:Implements salesOrderSyncFields.ts | R:- | A:- | S:32L
@@ -5209,7 +5216,7 @@ OutboundOutsourcePullEntryPage.tsx[EU5L]: F:Implements OutboundOutsourcePullEntr
 OutboundQuickPullModals.tsx[EU5L]: F:Implements OutboundQuickPullModals.tsx | R:- | A:- | S:1112L
 OutboundSalesOrderPullEntryPage.tsx[EU5L]: F:备注已在下推创建时写入，避免 update 覆盖掉来源说明 | R:- | A:- | S:470L; 备注已在下推创建时写入，避免 update 覆盖掉来源说明
 OutboundSerialPickerField.tsx[EU5M]: F:Implements OutboundSerialPickerField.tsx | R:- | A:- | S:208L
-OutboundWorkOrderPullEntryPage.tsx[EU5L]: F:选仓后：本次发料仍为 0 时填可领数量（非 BOM 总需求，避免把已领部分再发一次） | R:- | A:- | S:1098L
+OutboundWorkOrderPullEntryPage.tsx[EU5L]: F:工单拉取生产领料录入页 | R:- | A:- | S:选仓后本次发料仍为0时填可领数量（非BOM总需求）
 index.tsx[EU5L]: F:ignore | R:- | A:- | S:1829L; ignore
 outboundBatchAllocation.ts[EU5S]: F:Implements outboundBatchAllocation.ts | R:- | A:- | S:129L
 outboundConfirmInventoryOptions.ts[EU5M]: F:report_service 主仓行：id = 1000000 + MaterialBatch.id；线边 >= 2_000_000 | R:- | A:- | S:294L
@@ -5283,7 +5290,7 @@ equipmentAcceptance.ts[EU5T]: F:Implements equipmentAcceptance.ts | R:- | A:- | 
 equipmentLineRebind.ts[EU5T]: F:Implements equipmentLineRebind.ts | R:- | A:- | S:24L
 equipmentOps.ts[EU5T]: F:Implements equipmentOps.ts | R:- | A:- | S:61L
 fai-order.ts[EU5S]: F:Implements fai-order.ts | R:- | A:- | S:142L
-flow-data-generate.ts[EU5M]: F:Implements flow-data-generate.ts | R:- | A:- | S:156L
+flow-data-generate.ts[IU5L]: F:流程造数API客户端类型与请求封装 | R:code:riveredge-backend/src/apps/kuaizhizao/api/management.py | A:FlowGenerateRequest,FlowSimMode | S:sim_mode仅允许real|fill；scenarios空数组由后端默认展开全链路
 index.ts[EU5T]: F:导出各个API模块 | R:- | A:- | S:34L; 导出各个API模块
 initial-data.ts[EU5M]: F:Implements initial-data.ts | R:- | A:- | S:201L
 install-execution.ts[EU5M]: F:Implements install-execution.ts | R:- | A:- | S:258L
@@ -5325,7 +5332,7 @@ sales-forecast.ts[EU5M]: F:Implements sales-forecast.ts | R:- | A:- | S:300L
 sales-opportunity.ts[EU5T]: F:Implements sales-opportunity.ts | R:- | A:- | S:78L
 sales-order-change.ts[EU5S]: F:Implements sales-order-change.ts | R:- | A:- | S:150L
 sales-order-ocr.ts[EU5T]: F:Implements sales-order-ocr.ts | R:- | A:- | S:54L
-sales-order.ts[EU5L]: F:新增指标 | R:- | A:- | S:1185L; 新增指标
+sales-order.ts[EU5L]: F:销售订单前端API与下推载荷 | R:- | A:- | S:直推/下推可附带bom_version与material_bom_versions
 sales-return.ts[EU5T]: F:Implements sales-return.ts | R:- | A:- | S:89L
 sales-review.ts[EU5M]: F:Implements sales-review.ts | R:- | A:- | S:275L
 sales.ts[EU5M]: F:导出销售预测API（重新导出，方便使用） | R:- | A:- | S:208L; 导出销售预测API（重新导出，方便使用）
@@ -5843,9 +5850,12 @@ index.ts[EU5T]: F:Implements index.ts | R:- | A:- | S:1L
 
 ===D:/kuaigeyun-pro/kuaigeyun/riveredge-frontend/src/components/ai-assistant/===
 AiAssistantMarkdown.tsx[EU5T]: F:Implements AiAssistantMarkdown.tsx | R:- | A:- | S:38L
-KuAiLottieMark.tsx[EU5T]: F:Implements KuAiLottieMark.tsx | R:- | A:- | S:50L
-index.less[DU5L]: F:/* AI 问答弹窗：右下角固定、无遮罩，右侧与底部各 16px 间距，参考 SQLBot 智能客服 */ @keyframes riveredgeAiP... | R:- | A:- | S:703L
-index.tsx[EU5L]: F:生命周期约定：Portal 常驻 + ai-qa-modal-hidden 隐藏；禁止 if (!open) return null，避免卸载触发全局样式... | R:- | A:- | S:827L
+KuAiLottieMark.tsx[EU5T]: F:KU-AI助手Lottie角标组件 | R:code:riveredge-frontend/src/components/ai-assistant/index.tsx | A:KuAiLottieMark | S:浮层/标签页共用品牌动效标记
+index.less[DU5L]: F:AI问答弹窗与历史侧栏样式 | R:code:.cursor/rules/no-person-name-box.mdc | A:- | S:发言人.ai-qa-history-card-speaker无框；时间可用轻量tag；禁左侧装饰色条
+index.tsx[EU6L]: F:KU-AI助手：浮层对话与服务端会话持久化 | R:code:riveredge-frontend/src/components/ai-assistant/kuAiConversationApi.ts,code:riveredge-frontend/src/components/ai-assistant/kuAiConversationStore.ts,code:riveredge-frontend/src/constants/kuaiaiAssistantTab.ts | A:- | S:Portal常驻+hidden禁卸载；会话CRUD走remote API；继续对话才置顶
+kuAiConversationApi.ts[EU5T]: F:KU-AI会话远程API：列表详情增改删导入 | R:code:riveredge-frontend/src/components/ai-assistant/kuAiConversationStore.ts,code:riveredge-frontend/src/components/ai-assistant/kuAiMessageMeta.ts | A:fetchKuAiConversationList,upsertKuAiConversationRemote,upsertKuAiConversationKeepalive | S:BASE=/core/ai/conversations；keepalive用于页面卸载落库
+kuAiConversationStore.ts[EU5S]: F:KU-AI会话本地缓存与置顶规则 | R:code:riveredge-frontend/src/components/ai-assistant/kuAiConversationApi.ts | A:moveKuAiConversationToFront,shouldMoveKuAiThreadToFrontOnPersist,listKuAiConversationsFromLocal | S:禁止按updatedAt全表重排；仅消息变长的继续对话才置顶；最多80条
+kuAiMessageMeta.ts[EU5S]: F:KU-AI消息元数据：发言人时刻与指纹 | R:code:riveredge-frontend/src/components/ai-assistant/kuAiConversationStore.ts | A:serializeKuAiMessagesForApi,kuAiConversationMessagesFingerprint,buildKuAiStoredMessagesFromChat | S:spoken_at用站点墙钟；切换会话灌详情不因指纹变化误置顶
 
 ===D:/kuaigeyun-pro/kuaigeyun/riveredge-frontend/src/components/ai-draft/===
 AiFieldAssist.tsx[EU5T]: F:Implements AiFieldAssist.tsx | R:- | A:- | S:68L
@@ -5870,8 +5880,8 @@ CadPreviewLoading.tsx[EU5T]: F:Implements CadPreviewLoading.tsx | R:- | A:- | S:
 index.tsx[EU5M]: F:弹窗 destroyOnHidden 后父级 formRef 可能仍指向已销毁实例；ProForm 子树内优先用 useFormInstance | R:- | A:- | S:355L
 
 ===D:/kuaigeyun-pro/kuaigeyun/riveredge-frontend/src/components/code-rule-component-builder/===
-ComponentConfigModal.tsx[EU5M]: F:Implements ComponentConfigModal.tsx | R:- | A:- | S:214L
-index.tsx[EU5L]: F:同步value变化到内部state | R:- | A:- | S:502L; 同步value变化到内部state
+ComponentConfigModal.tsx[EU5M]: F:编码规则组件配置弹窗 | R:code:riveredge-frontend/src/components/code-rule-component-builder/index.tsx | A:ComponentConfigModal | S:编辑单段规则组件属性；随父构建器提交
+index.tsx[EU5L]: F:编码规则组件构建器：段序编辑与预览 | R:- | A:- | S:同步value变化到内部state；段配置经ComponentConfigModal
 
 ===D:/kuaigeyun-pro/kuaigeyun/riveredge-frontend/src/components/common/===
 SimpleSparkline.tsx[EU5T]: F:Implements SimpleSparkline.tsx | R:- | A:- | S:17L
@@ -6481,7 +6491,7 @@ types.ts[EU5T]: F:Implements types.ts | R:- | A:- | S:16L
 utils.ts[EU5T]: F:Implements utils.ts | R:- | A:- | S:89L
 
 ===D:/kuaigeyun-pro/kuaigeyun/riveredge-frontend/src/components/uni-material-select/===
-index.tsx[EU5L]: F:分组等过滤条件变化时立刻清空旧选项，避免仍展示上一轮「全部物料」 | R:- | A:- | S:693L; 分组等过滤条件变化时立刻清空旧选项，避免仍展示上一轮「全部物料」
+index.tsx[EU5L]: F:统一物料选择器：搜索过滤与快速新建 | R:- | A:- | S:分组等过滤变化时立刻清空旧选项，避免展示上一轮全部物料
 materialSelectOption.tsx[EU5S]: F:Implements materialSelectOption.tsx | R:- | A:- | S:149L
 
 ===D:/kuaigeyun-pro/kuaigeyun/riveredge-frontend/src/components/uni-preview/===
@@ -6640,6 +6650,7 @@ loginQuickProviders.ts[FU5T]: F:前端快捷登录渠道 id 与展示序 | R:cod
 siteAssets.ts[EU5T]: F:Implements siteAssets.ts | R:- | A:- | S:31L
 statusBadges.ts[EU5T]: F:Implements statusBadges.ts | R:- | A:- | S:73L
 version.ts[EU5T]: F:Implements version.ts | R:- | A:- | S:2L
+kuaiaiAssistantTab.ts[FC5T]: F:KU-AI对话独立标签页路由常量 | R:code:riveredge-frontend/src/components/ai-assistant/index.tsx | A:KUAIAI_ASSISTANT_TAB_PATH | S:path=/apps/kuaiai/chat；UniTabs新开Tab非浮层覆盖
 
 ===D:/kuaigeyun-pro/kuaigeyun/riveredge-frontend/src/contexts/===
 AiContext.tsx[EU5S]: F:Implements AiContext.tsx | R:- | A:- | S:109L
@@ -6684,7 +6695,7 @@ useResizeBus.ts[EU5T]: F:单订阅失败不影响其他 | R:- | A:- | S:52L; 单
 useResourcePermissions.ts[EU5S]: F:/infra/* 无 manifest 资源码：仅平台管理员可展示操作按钮（后端 infra API 强校验） | R:- | A:- | S:111L
 useRouteSoftRefresh.ts[EU5T]: F:Implements useRouteSoftRefresh.ts | R:- | A:- | S:48L
 useSiteLogoUrl.ts[EU5S]: F:quota / private mode | R:- | A:- | S:143L; quota / private mode
-useSiteSettingQuery.ts[EU5T]: F:Implements useSiteSettingQuery.ts | R:- | A:- | S:45L
+useSiteSettingQuery.ts[EU5T]: F:站点设置React Query钩子 | R:- | A:useSiteSettingQuery | S:时区等站点配置唯一前端读取入口；禁止业务页另猜时区
 useSubmitShortcut.ts[EU5T]: F:Implements useSubmitShortcut.ts | R:- | A:- | S:14L
 useTenantEffectiveHomePath.ts[EU5T]: F:Implements useTenantEffectiveHomePath.ts | R:- | A:- | S:46L
 useToolbarSyncPushFlags.ts[EU5S]: F:ignore | R:- | A:- | S:116L; ignore
@@ -6748,11 +6759,11 @@ zh-CN.ts[EU5L]: F:Implements zh-CN.ts | R:- | A:- | S:543L
 zh-Hant.ts[EU5L]: F:Implements zh-Hant.ts | R:- | A:- | S:537L
 
 ===D:/kuaigeyun-pro/kuaigeyun/riveredge-frontend/src/locales/generated/systemDictionary/===
-en-US.ts[EU5L]: F:Implements en-US.ts | R:- | A:- | S:689L
+en-US.ts[FL5L]: F:系统字典英文文案（脚本生成勿手改） | R:code:riveredge-backend/src/core/config/system_dictionaries.py,code:riveredge-frontend/src/locales/generated/systemDictionary/zh-CN.ts | A:systemDictionaryenUS | S:由generate_system_dictionary_locale.py生成；改字典定义后重跑脚本
 ja-JP.ts[EU5L]: F:Implements ja-JP.ts | R:- | A:- | S:605L
 lo-LA.ts[EU5L]: F:Implements lo-LA.ts | R:- | A:- | S:605L
 vi-VN.ts[EU5L]: F:Implements vi-VN.ts | R:- | A:- | S:605L
-zh-CN.ts[EU5L]: F:Implements zh-CN.ts | R:- | A:- | S:689L
+zh-CN.ts[FL5L]: F:系统字典简体中文文案（脚本生成勿手改） | R:code:riveredge-backend/src/core/config/system_dictionaries.py,code:riveredge-frontend/src/locales/generated/systemDictionary/en-US.ts | A:systemDictionaryzhCN | S:由generate_system_dictionary_locale.py生成；改字典定义后重跑脚本
 zh-Hant.ts[EU5L]: F:Implements zh-Hant.ts | R:- | A:- | S:605L
 
 ===D:/kuaigeyun-pro/kuaigeyun/riveredge-frontend/src/locales/help-pages/===
@@ -6936,7 +6947,7 @@ index.tsx[EU5L]: F:去除未使用的 Text, Paragraph | R:- | A:- | S:937L; 去�
 AuditSettingsPanel.tsx[EU5L]: F:Implements AuditSettingsPanel.tsx | R:- | A:- | S:391L
 TenantInitDataPanel.tsx[EU5M]: F:Implements TenantInitDataPanel.tsx | R:- | A:- | S:244L
 WorkOrderScoreProfilesPanel.tsx[EU5M]: F:Implements WorkOrderScoreProfilesPanel.tsx | R:- | A:- | S:230L
-configTree.ts[EU5L]: F:—— 工单 —— | R:- | A:- | S:905行;与源码摘要对齐
+configTree.ts[FC6L]: F:配置中心参数树：四大类与模块菜单映射 | R:code:riveredge-backend/src/infra/services/business_config_service.py | A:CONFIG_TREE,ParamMeta | S:planning自动化三键sourcePath须与parameters.planning.*后端契约一字对齐
 index.tsx[EU5L]: F:兼容历史链接：tab=flow 归并到 parameters | R:- | A:- | S:688L; 兼容历史链接：tab=flow 归并到 parameters
 
 ===D:/kuaigeyun-pro/kuaigeyun/riveredge-frontend/src/pages/system/custom-fields/list/===
@@ -6959,8 +6970,8 @@ analysis.tsx[EU5T]: F:Implements analysis.tsx | R:- | A:- | S:1L
 dashboardCardSurface.ts[EU5T]: F:Implements dashboardCardSurface.ts | R:- | A:- | S:10L
 dashboardTopBarTheme.ts[EU5T]: F:Implements dashboardTopBarTheme.ts | R:- | A:- | S:39L
 index.tsx[EU5L]: F:克制色：浅底 + 同系文字，避免高饱和色块 | R:- | A:- | S:980L; 克制色：浅底 + 同系文字，避免高饱和色块
-platformUpdateLog.ts[FD5L]: F:工作台通用更新目录：合并定制日志并按安装应用筛选 | R:code:riveredge-frontend/src/pages/system/dashboard/platformUpdateLogDedicated.ts | A:PLATFORM_UPDATE_LOG_GENERAL,getRecentPlatformUpdates | S:用户可见改动插GENERAL头部；须同步zh-CN entries键；勿写客户公司名
-platformUpdateLogDedicated.ts[EU5L]: F:Implements platformUpdateLogDedicated.ts | R:- | A:- | S:1076行;与源码摘要对齐
+platformUpdateLog.ts[FD5L]: F:工作台通用更新目录：合并定制日志并按安装应用筛选 | R:code:riveredge-frontend/src/pages/system/dashboard/platformUpdateLogDedicated.ts | A:PLATFORM_UPDATE_LOG_GENERAL,getRecentPlatformUpdates | S:用户可见改动插GENERAL头部并同步zh-CN entries；勿写客户公司名或造数工具专属
+platformUpdateLogDedicated.ts[FD5L]: F:定制应用专属平台更新日志条目 | R:code:riveredge-frontend/src/pages/system/dashboard/platformUpdateLog.ts | A:PLATFORM_UPDATE_LOG_DEDICATED | S:须scope=dedicated+dedicatedAppCode；仅已安装启用该应用时可见；同步zh-CN
 
 ===D:/kuaigeyun-pro/kuaigeyun/riveredge-frontend/src/pages/system/dashboard/analysis/===
 BusinessBoardPage.tsx[EU5L]: F:没有亮色边框和切角，只有深色打底 | R:- | A:- | S:2105L; 没有亮色边框和切角，只有深色打底
@@ -7185,7 +7196,7 @@ index.tsx[EU5M]: F:Implements index.tsx | R:- | A:- | S:269L
 UserFormModal.tsx[EU5L]: F:编辑时显式传 null：Select 清空后表单值为 undefined，JSON 会省略字段导致后端不更新 | R:- | A:- | S:773L
 
 ===D:/kuaigeyun-pro/kuaigeyun/riveredge-frontend/src/pages/system/users/list/===
-index.tsx[EU5L]: F:账户列表：CRUD详情抽屉与审计列展示更新人/时间 | R:code:riveredge-frontend/src/apps/kuaizhizao/pages/shared/documentAuditColumns.ts | A:- | S:审计姓名读后端快照字段；禁止前端拼操作人
+index.tsx[EU5L]: F:账户列表：CRUD详情抽屉与审计列 | R:code:riveredge-frontend/src/apps/kuaizhizao/pages/shared/documentAuditColumns.ts | A:- | S:审计姓名读后端快照字段；禁止前端拼操作人；人名展示禁胶囊框
 
 ===D:/kuaigeyun-pro/kuaigeyun/riveredge-frontend/src/pages/system/users/===
 userFormReferenceOptions.ts[EU5S]: F:Implements userFormReferenceOptions.ts | R:- | A:- | S:145L
@@ -7226,7 +7237,7 @@ dataDictionaryCache.ts[EU5S]: F:Implements dataDictionaryCache.ts | R:- | A:- | 
 dataQuality.ts[EU5S]: F:Implements dataQuality.ts | R:- | A:- | S:125L
 dataSource.ts[EU5M]: F:Implements dataSource.ts | R:- | A:- | S:227L
 dataset.ts[EU5M]: F:Implements dataset.ts | R:- | A:- | S:210L
-deepseekChat.ts[EU5S]: F:ignore parse errors | R:- | A:- | S:126L; ignore parse errors
+deepseekChat.ts[IU5S]: F:DeepSeek对话集成：状态/流式代理与think剥离 | R:code:riveredge-frontend/src/components/ai-assistant/index.tsx | A:KuaiDeepSeekChatProvider,stripAssistantThinkContent,getChatIntegrationStatus,buildKuaiChatAuthHeaders | S:Key与开关走站点设置后端代理；不依赖kuaiai专业包
 department.ts[EU5M]: F:Implements department.ts | R:- | A:- | S:249L
 displayContract.ts[EU5S]: F:Implements displayContract.ts | R:- | A:- | S:136L
 documentRelations.ts[EU5T]: F:Implements documentRelations.ts | R:- | A:- | S:58L
@@ -7299,7 +7310,7 @@ kuaiaiCatalog.ts[AB6T]: F:Service module kuaiaiCatalog.ts | R:- | A:executeAiAct
 uniAudit.ts[AB6T]: F:Service module uniAudit.ts | R:- | A:fetchSubmitInitiatorRequirements,fetchSubmitInitiatorNodes,SubmitInitiatorNodeHint,SubmitInitiatorBranchHint | S:-
 
 ===D:/kuaigeyun-pro/kuaigeyun/riveredge-frontend/src/stores/===
-configStore.ts[EU5M]: F:安全与会话 | R:- | A:- | S:307L; 安全与会话
+configStore.ts[EC5M]: F:站点配置Zustand：安全会话UI与timezone | R:code:riveredge-frontend/src/hooks/useSiteSettingQuery.ts,code:riveredge-frontend/src/utils/appShellSessionInit.ts | A:useConfigStore,fetchConfigs,hydrateFromSettings,ensureTimezoneFromPlatform | S:force刷新忽略已初始化短路；缺timezone时从公开平台设置补齐
 globalStore.ts[EU5T]: F:偏好 / 主题 / i18n 由 BasicLayout.performLogout 清理。 | R:- | A:- | S:99L
 index.ts[EU5T]: F:Implements index.ts | R:- | A:- | S:15L
 listPageRefreshStore.ts[EU5T]: F:Implements listPageRefreshStore.ts | R:- | A:- | S:25L
@@ -7335,7 +7346,7 @@ lunar-javascript.d.ts[EU5T]: F:Implements lunar-javascript.d.ts | R:- | A:- | S:
 ===D:/kuaigeyun-pro/kuaigeyun/riveredge-frontend/src/utils/===
 activityUtils.ts[EU5S]: F:忽略 localStorage 写入失败（隐私模式等） | R:- | A:- | S:114L; 忽略 localStorage 写入失败（隐私模式等）
 antdAppApis.tsx[EU5T]: F:useLayoutEffect：在浏览器首次绘制前完成注册，首屏请求的错误提示即可使用正确实例 | R:- | A:- | S:35L
-appShellSessionInit.ts[EU5S]: F:同一会话可复用进行中的拉取；换租户后 key 变了，不得接上已被 cancelQueries 打成 CancelledError 的旧 Promise | R:- | A:- | S:147L
+appShellSessionInit.ts[EU5S]: F:应用壳会话初始化：主题语言偏好拉取 | R:code:riveredge-frontend/src/stores/configStore.ts,code:riveredge-frontend/src/stores/themeStore.ts | A:applyAppShellFromLocalCache,abandonAppShellRefreshInFlight,refreshAppShellFromCloud | S:同会话复用inFlight；换租户后abandon旧Promise，勿接上CancelledError
 appSolarIcons.ts[EU5T]: F:Implements appSolarIcons.ts | R:- | A:- | S:84L
 applyTenantSwitch.ts[EU5T]: F:标签会话/本地标签缓存按租户隔离；切换时清掉，避免上一组织打开的质检等页签残留 | R:- | A:- | S:71L; 标签会话/本地标签缓存按租户隔离；切换时清掉，避免上一组织打开的质检等页签残留
 auditMode.ts[EU5S]: F:Implements auditMode.ts | R:- | A:- | S:114L
@@ -7349,7 +7360,7 @@ chunkedBulkImport.tsx[EU5L]: F:发请求前先刷新进度，避免首批长时�
 clearSessionQueries.ts[EU5T]: F:Implements clearSessionQueries.ts | R:- | A:- | S:29L
 clientChannel.ts[EU5T]: F:Implements clientChannel.ts | R:- | A:- | S:70L
 clipboard.ts[EU5T]: F:Implements clipboard.ts | R:- | A:- | S:40L
-codeRuleComponent.ts[EU5M]: F:如果没有表达式，返回默认的自动计数组件 | R:- | A:- | S:257L; 如果没有表达式，返回默认的自动计数组件
+codeRuleComponent.ts[EU5M]: F:编码规则组件与表达式互转及预览 | R:code:riveredge-frontend/src/components/code-rule-component-builder/index.tsx | A:CodeRuleComponentService,customCodeRuleDateFormatToExpression,customCodeRuleDateFormatToDayjs | S:日期格式转换顺序对齐后端；预览时刻用站点时区dayjs；无表达式回退默认自动计数
 codeRulePage.ts[EU5T]: F:先从默认配置获取 | R:- | A:- | S:76L; 先从默认配置获取
 codeRulePageDisplay.ts[EU5T]: F:Implements codeRulePageDisplay.ts | R:- | A:- | S:9L
 codeRulePageI18n.ts[EU5T]: F:Implements codeRulePageI18n.ts | R:- | A:- | S:39L
@@ -7550,17 +7561,18 @@ mobile-bottom-action-bar.mdc[XV6T]: F:手机端底栏按钮契约（禁止旁路
 mobile-cjk-text-clip.mdc[XV6T]: F:手机端中文末字禁止裁切 | R:- | A:- | S:Agent must follow; zero-tolerance rules apply when named
 multi-tab-list-template.mdc[XV6T]: F:MultiTabListPageTemplate Tab 标签 | R:- | A:- | S:Agent must follow; zero-tolerance rules apply when named
 no-batch-codemod.mdc[XV6T]: F:严禁脚本批量修改（硬拦截） | R:- | A:- | S:Hard contract; do not bypass with patches/compat/fallback
-no-fallback-patches.mdc[XV6T]: F:四禁硬拦截：补丁 / 兼容 / 映射 / 兜底 | R:- | A:- | S:Hard contract; do not bypass with patches/compat/fallback
+no-fallback-patches.mdc[XV6T]: F:五禁硬拦截：补丁/兼容/映射/兜底/猜测，只修真源 | R:code:.cursor/rules/no-speculative-shortcuts.mdc,code:.cursor/rules/no-batch-codemod.mdc | A:- | S:违反即停手；禁止读侧补数据、alias map、空catch兜底、未核实真源就试数值
 no-left-accent-bars.mdc[XV6T]: F:禁止左侧装饰色条（零容忍） | R:- | A:- | S:Hard contract; do not bypass with patches/compat/fallback
 no-middle-dot-separator.mdc[XV6T]: F:禁止间隔号「·」分隔符（零容忍） | R:- | A:- | S:Hard contract; do not bypass with patches/compat/fallback
-no-speculative-shortcuts.mdc[XV6T]: F:禁止投机取巧 | R:- | A:- | S:Hard contract; do not bypass with patches/compat/fallback
+no-speculative-shortcuts.mdc[XV6T]: F:禁止延时/epoch/强制remount等投机取巧，须根因修复 | R:code:.cursor/rules/no-fallback-patches.mdc | A:- | S:禁setTimeout碰运气、generationRef掩盖竞态、dedupe掩盖双实例；失败须暴露
 permission-contract.mdc[XV6T]: F:系统权限契约（禁止旁路） | R:- | A:- | S:Hard contract; do not bypass with patches/compat/fallback
 platform-update-log.mdc[XV6T]: F:平台更新日志（必做） | R:- | A:- | S:Agent must follow; zero-tolerance rules apply when named
 timezone-contract.mdc[XV6T]: F:系统时区契约（唯一真源） | R:- | A:- | S:Hard contract; do not bypass with patches/compat/fallback
 unitable-list-contract.mdc[XV6T]: F:UniTable 列表布局契约 | R:- | A:- | S:Hard contract; do not bypass with patches/compat/fallback
-unitable-list-stabilize.mdc[XV6T]: F:UniTable 列表跨页改造（流程锁） | R:- | A:- | S:Agent must follow; zero-tolerance rules apply when named
+unitable-list-stabilize.mdc[XV6T]: F:UniTable跨页改造流程锁：禁批量与子代理并行 | R:code:.cursor/rules/no-batch-codemod.mdc,code:.cursor/rules/no-fallback-patches.mdc | A:- | S:下一页只认manifest navigation；连续改时逐页手工；稀疏页业务列不堆叠
 unitable-row-cache.mdc[XV6T]: F:UniTable 列表行缓存契约 | R:- | A:- | S:Agent must follow; zero-tolerance rules apply when named
 model-audit-write.mdc[SC6T]: F:BaseModel审计字段写入硬契约：创建/更新必须落created_by与updated_by及姓名快照 | R:code:riveredge-backend/src/core/utils/model_audit.py | A:- | S:禁止列表或Schema层join/-冒充已落库审计人；真源为load_audit_fields_*
+no-person-name-box.mdc[XV6T]: F:人名/发言人展示禁止胶囊框徽章框描边圈住姓名 | R:code:riveredge-frontend/src/components/ai-assistant/index.less,code:.cursor/rules/no-left-accent-bars.mdc | A:- | S:指人字段禁Tag/Badge/pill；纯文字+可选图标；时间状态仍可用filled徽章
 
 ===D:/kuaigeyun-pro/kuaigeyun/riveredge-backend/src/apps/kuaioa/utils/===
 
@@ -7582,7 +7594,7 @@ apis.py[EB6L]: F:接口管理 API 路由 提供接口的 CRUD 操作和接口测
 
 ===D:/kuaigeyun-pro/kuaigeyun/riveredge-backend/src/apps/kuaiconnect/api/application_connections/===
 __init__.py[AB3T]: F:应用连接 API 模块 | R:- | A:- | S:-
-application_connections.py[EB6M]: F:快连接应用连接API：仅处理预置应用连接器类型的IntegrationConfig | R:code:riveredge-backend/src/core/api/application_connections/application_connections.py | A:router,_to_response,create_application_connection,list_application_connections | S:-
+application_connections.py[EB6M]: F:快连接应用连接API：仅处理预置应用连接器类型的IntegrationConfig | R:code:riveredge-backend/src/core/config/integration_type_spec.py,code:riveredge-backend/src/core/services/integration/integration_config_service.py | A:router,_to_response,create_application_connection,list_application_connections | S:APPLICATION_TYPES=APPLICATION_CONNECTOR_TYPES；非预置类型拒绝
 
 ===D:/kuaigeyun-pro/kuaigeyun/riveredge-backend/src/apps/kuaiconnect/api/data_sources/===
 data_sources.py[EB6M]: F:数据源管理 API 路由（兼容层） 统一后委托 IntegrationConfig 实现，仅处理 type 为 postgresql、mysql、mongodb、api 的记录。 | R:- | A:router,_ic_to_ds_response,create_data_source,list_data_sources | S:-
@@ -7700,9 +7712,10 @@ index.tsx[EU6L]: F:Frontend module index.tsx | R:- | A:- | S:-
 
 ===D:/kuaigeyun-pro/kuaigeyun/riveredge-frontend/src/apps/kuaiconnect/pages/data-sources/===
 DataSourceConnectorMarket.tsx[EU6S]: F:Frontend module DataSourceConnectorMarket.tsx | R:- | A:DataSourceConnectorMarketProps | S:-
-DatabaseBrandIcon.tsx[EU6T]: F:Frontend module DatabaseBrandIcon.tsx | R:- | A:- | S:-
+DatabaseBrandIcon.tsx[EU5T]: F:数据库连接器品牌图标（离线iconify子集） | R:code:riveredge-frontend/src/apps/kuaiconnect/pages/data-sources/databaseBrandColors.ts | A:DatabaseBrandIcon | S:颜色取自本页databaseBrandColors；未知类型回退DatabaseOutlined
 card-view.tsx[EU6L]: F:Frontend module card-view.tsx | R:- | A:- | S:-
 connectors.tsx[EU6L]: F:Frontend module connectors.tsx | R:- | A:getConnectorDefinitionByType,getDataSourceTypeTagColor,getDataSourceTypeDisplay,getDataSourceTypeSelectOptions | S:-
+databaseBrandColors.ts[FC5T]: F:数据库连接器品牌色映射表 | R:code:riveredge-frontend/src/apps/kuaiconnect/pages/data-sources/DatabaseBrandIcon.tsx | A:DATABASE_BRAND_COLORS,getDatabaseBrandColor | S:key为连接器id/数据源type；与BrandIcon共用本文件非系统页再导出
 
 ===D:/kuaigeyun-pro/kuaigeyun/riveredge-frontend/src/apps/kuaiconnect/pages/data-sources/list/===
 index.tsx[EU6L]: F:Frontend module index.tsx | R:- | A:- | S:-
@@ -7891,3 +7904,23 @@ MaterialHealthAssistantTrigger.tsx[EU6T]: F:Frontend module MaterialHealthAssist
 
 ===D:/kuaigeyun-pro/kuaigeyun/riveredge-frontend/src/patches/===
 isolatedRcDialog.tsx[EU6T]: F:Frontend module isolatedRcDialog.tsx | R:- | A:- | S:-
+
+===D:/kuaigeyun-pro/kuaigeyun/riveredge-backend/src/apps/kuaizhizao/services/flow_sim/===
+__init__.py[DB6T]: F:flow_sim包出口：时钟/模式/场景/Kit预检 | R:code:riveredge-backend/src/apps/kuaizhizao/services/flow_sim/clock.py,code:riveredge-backend/src/apps/kuaizhizao/services/flow_sim/modes.py,code:riveredge-backend/src/apps/kuaizhizao/services/flow_sim/scenarios.py | A:BusinessClock,SimMode,SCENARIO_DEFS,precheck_simulation_kit | S:real禁止flow_end_at压缩与强制简易质检；fill才允许时间窗均摊与allow_skip_iqc
+clock.py[KB6M]: F:单一业务时钟：间隔推进与工作时段钳制 | R:code:riveredge-backend/src/core/utils/timezone_utils.py,code:riveredge-backend/src/apps/kuaizhizao/services/flow_sim/modes.py | A:BusinessClock,IntervalSpec,BusinessClock.build | S:allow_budget=false时强制deadline与remaining_events为None；业务时刻严格递增且禁止整秒落点
+engine.py[AB6S]: F:薄编排引擎：模式门禁、时钟工厂、场景步骤映射 | R:code:riveredge-backend/src/apps/kuaizhizao/services/flow_sim/clock.py,code:riveredge-backend/src/apps/kuaizhizao/services/flow_sim/modes.py,code:riveredge-backend/src/apps/kuaizhizao/services/flow_sim/scenarios.py | A:build_clock,apply_mode_gates,map_steps_for_scenarios | S:map_steps故意忽略base_steps；real清空flow_end_at且allow_skip_iqc恒为False
+kit.py[DB6S]: F:仿真物料包硬预检（BOM/工艺/标准工时） | R:code:riveredge-backend/src/apps/kuaizhizao/services/flow_sim/modes.py,code:riveredge-backend/src/apps/master_data/services/material_service.py | A:KitPrecheckResult,precheck_simulation_kit | S:real缺BOM或工艺标准工时为blocking失败；fill仅warnings不阻断
+modes.py[FC5T]: F:仿真模式real/fill门禁谓词 | R:- | A:SimMode,normalize_sim_mode,is_budget_time_allowed,is_allow_skip_iqc_effective | S:real忽略allow_skip_iqc；is_force_simple_allowed恒False禁止靠mode暗示简易质检
+scenarios.py[DB5T]: F:造数场景ID、全链路顺序与步骤键并集 | R:code:riveredge-backend/src/apps/kuaizhizao/services/flow_sim/steps/__init__.py | A:ScenarioId,FULL_CHAIN_SCENARIOS,SCENARIO_DEFS,resolve_scenario_ids | S:空列表默认全链路；full/all/全链路别名展开为FULL_CHAIN_SCENARIOS五段
+
+===D:/kuaigeyun-pro/kuaigeyun/riveredge-backend/src/apps/kuaizhizao/services/flow_sim/steps/===
+__init__.py[DB5T]: F:场景→步骤目录聚合出口 | R:code:riveredge-backend/src/apps/kuaizhizao/services/flow_sim/steps/mrp_push.py,code:riveredge-backend/src/apps/kuaizhizao/services/flow_sim/steps/wo_complete.py,code:riveredge-backend/src/apps/kuaizhizao/services/flow_sim/scenarios.py | A:SCENARIO_STEP_CATALOG | S:目录键必须与ScenarioId一致；实际业务调用仍在FlowDataGenerateService
+mrp_push.py[DB4T]: F:mrp_push场景步骤声明（需求计算） | R:code:riveredge-backend/src/apps/kuaizhizao/services/demand_computation_service.py | A:MRP_PUSH_STEPS | S:仅声明demand_computation；采购下推不走入库开关
+owo_fulfill.py[DB4T]: F:owo_fulfill场景步骤声明（委外发料收货） | R:- | A:OWO_FULFILL_STEPS | S:一步key=outsource覆盖发料与收货
+purchase_inbound.py[DB4T]: F:purchase_inbound场景步骤声明（审PO/IQC/入库） | R:- | A:PURCHASE_INBOUND_STEPS | S:序：审PO→来料检→入库确认
+ship.py[DB4T]: F:ship场景步骤声明（发货出库） | R:- | A:SHIP_STEPS | S:key=shipment_delivery绑定发货与出库
+wo_complete.py[DB4T]: F:wo_complete场景步骤声明（工单完工链） | R:- | A:WO_COMPLETE_STEPS | S:六步固定：补库→领料→报工→检→入
+
+===D:/kuaigeyun-pro/kuaigeyun/riveredge-frontend/src/apps/kuaizhizao/components/direct-push-bom-version/===
+DirectPushBomVersionFields.tsx[EU5S]: F:直推BOM版本选择：全局或按物料表 | R:code:riveredge-frontend/src/apps/kuaizhizao/components/direct-push-bom-version/loadDirectPushBomMaterials.ts | A:DirectPushBomVersionFields | S:enabled且无物料行时全局输入；有物料时表内选版本写入material_bom_versions
+loadDirectPushBomMaterials.ts[EU5T]: F:直推BOM物料去重并拉取可选版本 | R:code:riveredge-frontend/src/apps/kuaizhizao/components/direct-push-bom-version/DirectPushBomVersionFields.tsx | A:loadDirectPushBomMaterials,buildDirectPushBomPayload | S:bomApi.getByMaterial；空版本载荷返回undefined；有物料级时可不带全局

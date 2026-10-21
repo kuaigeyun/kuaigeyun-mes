@@ -52,6 +52,33 @@ export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
       'pages.dashboard.updateLog.entries.kuaioa-attendance-line-roster-r01.description',
   },
   {
+    id: 'planning-procurement-automation-r01',
+    date: '2026-10-21',
+    type: 'feature',
+    titleKey:
+      'pages.dashboard.updateLog.entries.planning-procurement-automation-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.planning-procurement-automation-r01.description',
+  },
+  {
+    id: 'flow-generate-preview-precheck-timeout-r01',
+    date: '2026-10-21',
+    type: 'fix',
+    titleKey:
+      'pages.dashboard.updateLog.entries.flow-generate-preview-precheck-timeout-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.flow-generate-preview-precheck-timeout-r01.description',
+  },
+  {
+    id: 'data-backup-restore-unique-dedupe-r01',
+    date: '2026-10-20',
+    type: 'fix',
+    titleKey:
+      'pages.dashboard.updateLog.entries.data-backup-restore-unique-dedupe-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.data-backup-restore-unique-dedupe-r01.description',
+  },
+  {
     id: 'attendance-fill-viewport-height-r02',
     date: '2026-10-21',
     type: 'improvement',
