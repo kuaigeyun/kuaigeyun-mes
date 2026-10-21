@@ -294,7 +294,6 @@ export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
     descriptionKey:
       'pages.dashboard.updateLog.entries.mrp-work-order-bom-snapshot-r01.description',
   },
-  },
   {
     id: 'antd-charts-vite-prebundle-504-r01',
     date: '2026-10-20',
