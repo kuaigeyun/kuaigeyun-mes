@@ -2,7 +2,7 @@
 
 ===D:/kuaigeyun-pro/kuaigeyun/===
 .gitattributes[XV1T]: F:git LF lock | R:- | A:eol=lf | S:no autocrlf; bytes-stable; 5L
-.gitignore[XV3M]: F:repo ignore与Cursor/AOCI正式资产白名单 | R:- | A:py+node+env+build | S:.cursor放行memory/**与rules/**;勿整夹忽略.aoci/
+.gitignore[XV3M]: F:repo ignore 与 Cursor/AOCI 正式资产白名单 | R:- | A:py+node+env+build | S:.cursor放行memory/**与rules/**;勿整夹忽略.aoci/;本机助手按文件名忽略
 AGENTS.md[SV2S]: F:agent+AOCI contract | R:- | A:aoci managed block | S:cognition loop rules; 103L
 LICENSE[SV1S]: F:Apache 2.0 | R:- | A:Apache-2.0 | S:211L
 README.md[SG6M]: F:产品总览与体验接入入口 | R:- | A:MES platform | S:在线演示建议 Gitee 快捷登录；勿写免注册；仅供预览勿生产
@@ -1152,7 +1152,7 @@ manifest.json[FC7M]: F:快质量应用清单 | R:code:riveredge-backend/src/apps
 __init__.py[AC1T]: F:API包导出 | R:code:riveredge-backend/src/apps/kuaizhizao/api/router.py | A:router | S:统一导出router; 各子路由在router.py挂载
 _document_print_access.py[AC2T]: F:单据打印鉴权 | R:code:riveredge-backend/src/apps/kuaizhizao/api/_kuaizhizao_route_access.py | A:ensure_document_print_access | S:16单据类型映射权限模块; 不支持类型报400; 仅验证不查数据
 _kuaizhizao_route_access.py[AC8L]: F:路由action解析 | R:code:riveredge-backend/src/apps/kuaizhizao/api/router.py | A:resolve_kuaizhizao_module_action | S:子路径action唯一真源不回落core; 7种audit-only模块approve/reject走audit
-management.py[EB6M]: F:快制造应用管理 API（数据重置等运维入口） | R:code:riveredge-backend/src/apps/kuaizhizao/services/reset_data_service.py | A:reset endpoints | S:流程造数已移出仓库；勿再挂 flow_data_generate 路由
+management.py[EB6M]: F:快制造应用管理 API（数据重置等运维入口） | R:code:riveredge-backend/src/apps/kuaizhizao/services/reset_data_service.py | A:reset_app_data | S:流程造数模块仅本机存在（gitignored），try/except 挂 _local_flow_generate 路由；勿改成顶层硬 import，否则无该文件的环境构建失败
 router.py[EC8M]: F:快格轻制造主路由 | R:- | A:router | S:聚合所有子路由; 模块名目录复数与主文件一致; 251行
 routes_config.py[EC2T]: F:配置辅助路由 | R:code:riveredge-backend/src/apps/kuaizhizao/services/kuaizhizao_notification_rule_presets.py | A:load_kuaizhizao_notification_rule_presets | S:消息提醒规则预设加载; 39行
 routes_mobile.py[EC4S]: F:移动端H5聚合API | R:code:riveredge-backend/src/apps/kuaizhizao/services/mobile_home_service.py | A:fetch_mobile_home_bootstrap | S:企微工作台; 首页bootstrap/待审批; 127行
@@ -1393,7 +1393,7 @@ data_scope_setup.py[DB7S]: F:快制造数据范围资源画像注册 | R:code:ri
 
 ===D:/kuaigeyun-pro/kuaigeyun/riveredge-backend/src/apps/kuaizhizao/===
 bootstrap.py[AC2T]: F:快制造启动注册 | R:code:riveredge-backend/src/apps/kuaizhizao/authorization/data_scope_setup.py | A:register | S:注册数据范围+引用展示provider; 11行
-manifest.json[FC8L]: F:快制造应用清单 | R:- | A:manifest | S:菜单树+权限码; 6071行
+manifest.json[FC8L]: F:快制造应用清单（菜单树、权限码、模块引用） | R:- | A:manifest | S:权限码须与前端同名 manifest 同步；app-management:flow-generate 对应本机造数页
 orm_models.py[PC4S]: F:ORM模块注册 | R:code:riveredge-backend/src/apps/kuaizhizao/models/work_order.py | A:ORM_MODEL_MODULES | S:运行时按应用中心启用状态加载; 180行
 
 ===D:/kuaigeyun-pro/kuaigeyun/riveredge-backend/src/apps/kuaizhizao/constants/===
@@ -3753,9 +3753,9 @@ useKuaizhizaoPrintModal.tsx[EU5T]: F:Implements useKuaizhizaoPrintModal.tsx | R:
 useWarehouseLocationOptions.ts[EU5T]: F:Implements useWarehouseLocationOptions.ts | R:- | A:- | S:83L
 
 ===D:/kuaigeyun-pro/kuaigeyun/riveredge-frontend/src/apps/kuaizhizao/===
-index.tsx[EU5L]: F:计划管理页面 | R:- | A:- | S:835L; 计划管理页面
+index.tsx[EU5L]: F:快制造应用路由表：各页面 lazy 注册，含本机造数页条件注册 | R:code:riveredge-frontend/src/apps/kuaizhizao/manifest.json | A:KuaizhizaoApp | S:flow-data-generate 用 import.meta.glob 探测，目录被 gitignore 时 loader 为空则不注册路由，勿写死 import
 inventorySyncConfig.ts[EU5T]: F:Implements inventorySyncConfig.ts | R:- | A:- | S:74L
-manifest.json[FC5L]: F:root keys: code, name, version, description, icon, author, market_category, i... | R:- | A:- | S:5985L
+manifest.json[FC5L]: F:快制造前端应用清单（菜单、权限码与路由元数据） | R:code:riveredge-backend/src/apps/kuaizhizao/manifest.json | A:- | S:权限码须与后端 manifest 同步；reset-data/flow-generate 属应用管理入口权限
 routePrefetch.ts[EU5T]: F:Implements routePrefetch.ts | R:- | A:- | S:91L
 financeManagementRoutes.tsx[EU6S]: F:Frontend module financeManagementRoutes.tsx | R:- | A:FinanceManagementRoutes,KuaicaiwuFinanceLegacyRedirect | S:-
 

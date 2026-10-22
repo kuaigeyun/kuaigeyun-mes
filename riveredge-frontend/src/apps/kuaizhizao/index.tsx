@@ -48,6 +48,12 @@ const RollingSchedulingPage = lazy(() => import('./pages/plan-management/rolling
 const ProductionControlTower = lazy(() => import('./pages/plan-management/production-plans/ProductionControlTower'));
 const MESDashboard = lazy(() => import('./pages/dashboard'));
 const TimeconfigPage = lazy(() => import('./pages/timeconfig'));
+// 流程造数：本机页面存在时才注册路由（目录 gitignore，其它环境无此页）
+const _flowDataGenerateModules = import.meta.glob('./pages/app-management/flow-data-generate/index.tsx');
+const _flowDataGenerateLoader = _flowDataGenerateModules['./pages/app-management/flow-data-generate/index.tsx'];
+const FlowDataGeneratePage = _flowDataGenerateLoader
+  ? lazy(_flowDataGenerateLoader as () => Promise<{ default: React.ComponentType<any> }>)
+  : null;
 // 生产执行页面
 const ManufacturingDashboardPage = lazy(() => import('./pages/production-execution/dashboard'));
 const WorkOrdersPage = lazy(() => import('./pages/production-execution/work-orders'));
@@ -852,6 +858,13 @@ const KuaizhizaoApp: React.FC = () => {
 
       {/* 详情抽屉时间显示：不进菜单，仅地址栏 /apps/kuaizhizao/timeconfig */}
       <Route path="timeconfig" element={withPageSuspense(TimeconfigPage)} />
+      {/* 流程造数：不进菜单，仅手输 /apps/kuaizhizao/app-management/flow-data-generate */}
+      {FlowDataGeneratePage ? (
+        <Route
+          path="app-management/flow-data-generate"
+          element={withPageSuspense(FlowDataGeneratePage)}
+        />
+      ) : null}
       {/* 默认路由 - 应用首页 */}
       <Route path="" element={withPageSuspense(MESDashboard)} />
       </Routes>

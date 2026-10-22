@@ -182,6 +182,10 @@ riveredge-adapt/
 riveredge-backend/src/apps/kuaizhizao/services/flow_data_generate_service.py
 riveredge-backend/src/apps/kuaizhizao/services/flow_sim/
 riveredge-backend/src/apps/kuaizhizao/services/equipment_ops_data_generate_service.py
+riveredge-backend/src/apps/kuaizhizao/api/_local_flow_generate.py
+riveredge-backend/src/apps/kuaizhizao/api/_extract_mgmt.py
+riveredge-backend/src/apps/kuaizhizao/api/_build_local_flow.py
+riveredge-backend/src/apps/kuaizhizao/api/_check_local_flow.py
 riveredge-frontend/src/apps/kuaizhizao/services/flow-data-generate.ts
 riveredge-frontend/src/apps/kuaizhizao/services/equipment-ops-data-generate.ts
 riveredge-frontend/src/apps/kuaizhizao/pages/app-management/flow-data-generate/
