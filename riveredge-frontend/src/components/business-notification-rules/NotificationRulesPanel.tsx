@@ -16,7 +16,11 @@ import { getBusinessConfig, batchUpdateProcessParameters } from '../../services/
 import { getMessageConfigList, type MessageConfig } from '../../services/messageConfig';
 import { getMessageTemplateList, type MessageTemplate } from '../../services/messageTemplate';
 import { getUserList, type User } from '../../services/user';
-import { getInstalledApplicationList } from '../../services/application';
+import {
+  getInstalledApplicationList,
+  installedApplicationsQueryKey,
+} from '../../services/application';
+import { getTenantId } from '../../utils/auth';
 import {
   CORE_NOTIFICATION_RECIPIENT_SCOPES,
   isRecommendedNotificationAction,
@@ -80,7 +84,6 @@ const { Content } = Layout;
 const { Text, Paragraph } = Typography;
 
 const BUSINESS_CONFIG_QUERY_KEY = ['businessConfig'] as const;
-const INSTALLED_APPS_QUERY_KEY = ['installedApplications', { is_active: true }] as const;
 
 export type NotificationRulesPanelProps = {
   /** 为 false 时不渲染区块标题（外层 Tab 已展示页面名时） */
@@ -119,7 +122,7 @@ export const NotificationRulesPanel: React.FC<NotificationRulesPanelProps> = ({ 
   }, []);
 
   const { data: installedApps } = useQuery({
-    queryKey: INSTALLED_APPS_QUERY_KEY,
+    queryKey: installedApplicationsQueryKey(getTenantId()),
     queryFn: () => getInstalledApplicationList({ is_active: true }),
     staleTime: 60_000,
   });

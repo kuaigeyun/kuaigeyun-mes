@@ -44,6 +44,60 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'quotation-delete-series-latest-heal-r01',
+    date: '2026-10-22',
+    type: 'fix',
+    titleKey:
+      'pages.dashboard.updateLog.entries.quotation-delete-series-latest-heal-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.quotation-delete-series-latest-heal-r01.description',
+  },
+  {
+    id: 'kuaizhizao-finance-api-companion-r01',
+    date: '2026-10-22',
+    type: 'fix',
+    titleKey:
+      'pages.dashboard.updateLog.entries.kuaizhizao-finance-api-companion-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.kuaizhizao-finance-api-companion-r01.description',
+  },
+  {
+    id: 'installed-apps-list-timeout-r01',
+    date: '2026-10-22',
+    type: 'fix',
+    titleKey:
+      'pages.dashboard.updateLog.entries.installed-apps-list-timeout-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.installed-apps-list-timeout-r01.description',
+  },
+  {
+    id: 'document-push-kuaiconnect-gate-r01',
+    date: '2026-10-22',
+    type: 'improvement',
+    titleKey:
+      'pages.dashboard.updateLog.entries.document-push-kuaiconnect-gate-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.document-push-kuaiconnect-gate-r01.description',
+  },
+  {
+    id: 'inbound-sync-kuaiconnect-gate-r01',
+    date: '2026-10-22',
+    type: 'improvement',
+    titleKey:
+      'pages.dashboard.updateLog.entries.inbound-sync-kuaiconnect-gate-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.inbound-sync-kuaiconnect-gate-r01.description',
+  },
+  {
+    id: 'inventory-sync-binding-sync-direction-r01',
+    date: '2026-10-22',
+    type: 'fix',
+    titleKey:
+      'pages.dashboard.updateLog.entries.inventory-sync-binding-sync-direction-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.inventory-sync-binding-sync-direction-r01.description',
+  },
+  {
     id: 'host-pro-orm-gate-batch-r01',
     date: '2026-10-22',
     type: 'fix',

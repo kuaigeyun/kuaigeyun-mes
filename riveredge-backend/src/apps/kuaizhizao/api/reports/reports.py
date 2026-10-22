@@ -816,8 +816,11 @@ async def export_domain_report(
 async def get_inventory_sync_binding(
     tenant_id: Annotated[int, Depends(get_current_tenant)],
 ):
-    from apps.kuaizhizao.services.inventory_sync_service import InventorySyncService
-    return await InventorySyncService().get_binding(tenant_id)
+    from apps.common.inbound_sync_gate import inbound_sync_service
+
+    return await inbound_sync_service(
+        "inventory_sync_service", "InventorySyncService"
+    ).get_binding(tenant_id)
 
 
 @router.put(
@@ -828,9 +831,12 @@ async def put_inventory_sync_binding(
     body: InventorySyncBindingUpsert,
     tenant_id: Annotated[int, Depends(get_current_tenant)],
 ):
-    from apps.kuaizhizao.services.inventory_sync_service import InventorySyncService
+    from apps.common.inbound_sync_gate import inbound_sync_service
+
     try:
-        return await InventorySyncService().upsert_binding(tenant_id, body)
+        return await inbound_sync_service(
+            "inventory_sync_service", "InventorySyncService"
+        ).upsert_binding(tenant_id, body)
     except ValidationError as e:
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(e))
 
@@ -845,13 +851,15 @@ async def sync_inventory_from_source(
     tenant_id: Annotated[int, Depends(get_current_tenant)],
     stream: bool = Query(False, description="为 true 时以 NDJSON 流式返回进度"),
 ):
-    from apps.kuaizhizao.services.inventory_sync_service import InventorySyncService
+    from apps.common.inbound_sync_gate import inbound_sync_service
+
+    svc = inbound_sync_service("inventory_sync_service", "InventorySyncService")
     try:
         if stream:
             from core.services.data.sync_progress_stream import stream_sync_ndjson
             return await stream_sync_ndjson(
-                lambda: InventorySyncService().sync_from_source(tenant_id, current_user, body)
+                lambda: svc.sync_from_source(tenant_id, current_user, body)
             )
-        return await InventorySyncService().sync_from_source(tenant_id, current_user, body)
+        return await svc.sync_from_source(tenant_id, current_user, body)
     except ValidationError as e:
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(e))

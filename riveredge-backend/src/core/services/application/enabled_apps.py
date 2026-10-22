@@ -126,6 +126,35 @@ def expand_requires_apps(codes: set[str]) -> set[str]:
     return result
 
 
+# 宿主启用且伴生包已 compose 时，进程须挂载伴生 ORM/API。
+# 不要求伴生在应用中心 is_active；侧栏/已启用列表仍只认库内启用态。
+# 例：快制造财务管理调用 /apps/kuaicaiwu/*，未启用轻财务也须可用。
+RUNTIME_API_COMPANIONS: dict[str, tuple[str, ...]] = {
+    "kuaizhizao": ("kuaicaiwu",),
+}
+
+
+def apply_runtime_api_companions(enabled: set[str]) -> set[str]:
+    """宿主启用集上叠加已组装的 API/ORM 伴生应用编码。"""
+    from apps.common.optional_pro import pro_app_available
+
+    out = set(enabled)
+    for host, companions in RUNTIME_API_COMPANIONS.items():
+        if host not in out:
+            continue
+        for companion in companions:
+            if companion in out:
+                continue
+            if pro_app_available(companion):
+                out.add(companion)
+    return out
+
+
+def runtime_companions_for_host(host_code: str) -> tuple[str, ...]:
+    """返回宿主启用后应挂载的伴生 app code（仅配置表，不含磁盘探测）。"""
+    return RUNTIME_API_COMPANIONS.get(str(host_code or "").strip(), ())
+
+
 async def resolve_enabled_app_codes(*, tenant_id: int | None = None) -> frozenset[str]:
     """查询应用中心已安装且启用的应用（含 requires_apps 闭包）。失败抛错，不回落磁盘扫描。
 
@@ -186,17 +215,17 @@ async def resolve_enabled_app_codes(*, tenant_id: int | None = None) -> frozense
             "请先在应用中心安装并启用至少一个应用。"
         )
 
-    expanded = expand_requires_apps(codes)
+    expanded = apply_runtime_api_companions(expand_requires_apps(codes))
     if tenant_id is None:
         _CACHE = frozenset(expanded)
         logger.info(
-            "启用应用集（全租户并集，含 requires_apps 闭包）: {}",
+            "启用应用集（全租户并集，含 requires_apps 闭包与 API 伴生）: {}",
             sorted(_CACHE),
         )
         return _CACHE
 
     logger.info(
-        "启用应用集（租户 {}，含 requires_apps 闭包）: {}",
+        "启用应用集（租户 {}，含 requires_apps 闭包与 API 伴生）: {}",
         tenant_id,
         sorted(expanded),
     )

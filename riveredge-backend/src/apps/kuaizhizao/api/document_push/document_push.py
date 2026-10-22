@@ -11,7 +11,6 @@ from typing import Any, Dict, List, Optional
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field
 
-from apps.kuaizhizao.services.document_push_service import DocumentPushService
 from core.api.deps import get_current_tenant, get_current_user
 from infra.exceptions.exceptions import BusinessLogicError, ValidationError
 from infra.models.user import User
@@ -20,6 +19,12 @@ router = APIRouter(
     prefix="/document-push",
     tags=["App - Kuaige Zhizao - Document Push (External)"],
 )
+
+
+def _document_push_service():
+    from apps.common.document_push_gate import document_push_service
+
+    return document_push_service()
 
 
 class DocumentPushTargetBody(BaseModel):
@@ -71,7 +76,10 @@ async def list_document_push_profiles(
     tenant_id: int = Depends(get_current_tenant),
 ) -> List[DocumentPushProfileOut]:
     _ = current_user, tenant_id
-    return [DocumentPushProfileOut(**item) for item in DocumentPushService().list_profiles()]
+    return [
+        DocumentPushProfileOut(**item)
+        for item in _document_push_service().list_profiles()
+    ]
 
 
 @router.post("", summary="Push document to external system")
@@ -84,7 +92,7 @@ async def push_document_external(
         targets_payload = None
         if body.targets:
             targets_payload = [t.model_dump() for t in body.targets]
-        return await DocumentPushService().push(
+        return await _document_push_service().push(
             tenant_id=tenant_id,
             acting_user_id=int(getattr(current_user, "id", 0) or 0),
             source_type=body.source_type,

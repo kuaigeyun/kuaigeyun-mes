@@ -1,7 +1,7 @@
 {
   "version": 1,
   "created_at": "2026-10-07T06:04:21Z",
-  "updated_at": "2026-10-22T08:38:47Z",
+  "updated_at": "2026-10-22T12:17:45Z",
   "files": {
     ".cursor/rules/ai-memory.mdc": {
       "role": "index",
@@ -227,9 +227,9 @@
     },
     "aoci.code.txt": {
       "role": "index",
-      "sha256": "ed41c4a3573f94709b949462a2154aad49f599eb7f264f7af665a78c3fffad03",
-      "size": 940532,
-      "normalized_sha256": "ed41c4a3573f94709b949462a2154aad49f599eb7f264f7af665a78c3fffad03"
+      "sha256": "84e9f56aefcdeb6f90de539ef0afc091515c80d02f157cf3850fb7f4a147a3e4",
+      "size": 953238,
+      "normalized_sha256": "84e9f56aefcdeb6f90de539ef0afc091515c80d02f157cf3850fb7f4a147a3e4"
     },
     "aoci.meta.txt": {
       "role": "index",
@@ -6647,6 +6647,12 @@
       "size": 791,
       "normalized_sha256": "5d3b7e9e9c7a549a1d7bc1335e617a792908fcaade7b63d79f39784958a258a8"
     },
+    "riveredge-backend/migrations/models/912_20261022170000_inventory_sync_binding_sync_direction.py": {
+      "role": "index",
+      "sha256": "cc32f5e6954c929c0399bc0019b5c0dafef5e60db6cf6483c756d0663f3937f5",
+      "size": 902,
+      "normalized_sha256": "cc32f5e6954c929c0399bc0019b5c0dafef5e60db6cf6483c756d0663f3937f5"
+    },
     "riveredge-backend/migrations/models/91_20260216000002_create_invoice_tables.py": {
       "role": "index",
       "sha256": "99f58fe952fcc0c8926106203f420b5ce31251a3668881c8b85dbba7ccd44496",
@@ -6795,11 +6801,23 @@
       "size": 2265,
       "normalized_sha256": "37f0bff1ea07fdb190e8498ea7e74ee9a2c5c5cbcbf6b0a5ec685dd47c70a3de"
     },
+    "riveredge-backend/src/apps/common/document_push_gate.py": {
+      "role": "index",
+      "sha256": "77fba1405620e3aef867521b652eddaaa4a9c3f6b71a1384183b721a2d3a5d8b",
+      "size": 705,
+      "normalized_sha256": "77fba1405620e3aef867521b652eddaaa4a9c3f6b71a1384183b721a2d3a5d8b"
+    },
+    "riveredge-backend/src/apps/common/inbound_sync_gate.py": {
+      "role": "index",
+      "sha256": "b340b15ef52c7f576aa1c7c8c6495375240d20f886c8c41a53f905424b01ce35",
+      "size": 706,
+      "normalized_sha256": "b340b15ef52c7f576aa1c7c8c6495375240d20f886c8c41a53f905424b01ce35"
+    },
     "riveredge-backend/src/apps/common/optional_pro.py": {
       "role": "index",
-      "sha256": "7ccb0e2dcc1df5ded53b9febdb18d653beabaac709c40943a8642794698fa995",
+      "sha256": "ae37ad4a56311cfec7bc90e23a870f0c3e59de3435d8c5a72344228ebe160e79",
       "size": 4405,
-      "normalized_sha256": "7ccb0e2dcc1df5ded53b9febdb18d653beabaac709c40943a8642794698fa995"
+      "normalized_sha256": "ae37ad4a56311cfec7bc90e23a870f0c3e59de3435d8c5a72344228ebe160e79"
     },
     "riveredge-backend/src/apps/ind_electronics/__init__.py": {
       "role": "index",
@@ -8120,6 +8138,12 @@
       "size": 511,
       "normalized_sha256": "1301c08e1548789d1828994d1884cc194a166890d23fd405cb149864d7237c9a"
     },
+    "riveredge-backend/src/apps/kuaiconnect/__init__.py": {
+      "role": "index",
+      "sha256": "e4fc2304ad778d31988afb3dc2ecbce691441235cc63150f41cce207eb15fa63",
+      "size": 29,
+      "normalized_sha256": "2e3da5a18e136c91ab2657db0f72ced3ee685c2077e43efdf4a2035839bcfe6e"
+    },
     "riveredge-backend/src/apps/kuaiconnect/api/apis/apis.py": {
       "role": "index",
       "sha256": "a20389813d7a3e7ab3e4cd6574e20a4eca0c4ab0c04f9dea658ac18aee47348b",
@@ -8155,6 +8179,186 @@
       "sha256": "01638933351cfc581065078043fe210f3a05e798add3ce1a0465009498e2079d",
       "size": 267,
       "normalized_sha256": "01638933351cfc581065078043fe210f3a05e798add3ce1a0465009498e2079d"
+    },
+    "riveredge-backend/src/apps/kuaiconnect/services/__init__.py": {
+      "role": "index",
+      "sha256": "8a9a12deb12bfad16820cd8973b4e2f82fd1e19a863863acacb1a9c760d4793e",
+      "size": 36,
+      "normalized_sha256": "571714f87a04793c4121fd353a15443abf4db0a59ba88bc741a92efb7e94524c"
+    },
+    "riveredge-backend/src/apps/kuaiconnect/services/document_push/__init__.py": {
+      "role": "index",
+      "sha256": "2da996768ebb8a8fc905d057020f5b76802413eceb89a40f75736465a525391d",
+      "size": 67,
+      "normalized_sha256": "28993a6d5d9b268eb157334a1a68ccda5e6c85d93b979c5bdc08103b9a5a9fcd"
+    },
+    "riveredge-backend/src/apps/kuaiconnect/services/document_push/document_push_service.py": {
+      "role": "index",
+      "sha256": "b1fe4d7b25afdf7bafabb060e53184b2e521019af7213c49cf3dc67bd1097b14",
+      "size": 33981,
+      "normalized_sha256": "8cc1a2b1e874df5c8f7e80b957243040c45dc5099ffc524ad95eeee409576c81"
+    },
+    "riveredge-backend/src/apps/kuaiconnect/services/document_push/feishu_work_order_push_service.py": {
+      "role": "index",
+      "sha256": "f1923296f3dfa178810ea4978571a46d9ad2253c26c1b90ab36bf0951c201ae0",
+      "size": 6236,
+      "normalized_sha256": "bd9b86ac390cc5c41fa10efafa870784991d61c890b22b6e94b9e7a8da7c9b10"
+    },
+    "riveredge-backend/src/apps/kuaiconnect/services/document_push/kingdee_engineering_bom_push_service.py": {
+      "role": "index",
+      "sha256": "bd7b87315698f63f9c8e6aea23506a5050a4105a2217303765d426741329e26d",
+      "size": 10425,
+      "normalized_sha256": "2a22761e21053525af0856f0c7a12a184a8cd7a584b95286f2660ced76523265"
+    },
+    "riveredge-backend/src/apps/kuaiconnect/services/document_push/kingdee_inventory_push_service.py": {
+      "role": "index",
+      "sha256": "f71858035a6649de21ba5a61b020a1d86c0ac419ec400b47af1e0227fcba7cf5",
+      "size": 13648,
+      "normalized_sha256": "7b8a46720616b954f32258b4274b47e9b6f4872262c5c22fd8fe4df831e42ad1"
+    },
+    "riveredge-backend/src/apps/kuaiconnect/services/document_push/kingdee_material_push_service.py": {
+      "role": "index",
+      "sha256": "c346ab9535f871d2d204d16f6d38874d7117b113fa432144646e6c3ff5bd2eb3",
+      "size": 9836,
+      "normalized_sha256": "9b116463ff9115232e56755f4bf7e14e2820a01997b645fc8f1706ab27374a5e"
+    },
+    "riveredge-backend/src/apps/kuaiconnect/services/document_push/kingdee_process_operation_push_service.py": {
+      "role": "index",
+      "sha256": "e211d44e17d7455bfa68d75820118d18f68d6b29da616cd59bb33e82007a782c",
+      "size": 8091,
+      "normalized_sha256": "db9ced8eff6fc78840b27c187bdde29b5dca427c853436003a8b6804891f443a"
+    },
+    "riveredge-backend/src/apps/kuaiconnect/services/document_push/kingdee_production_order_push_service.py": {
+      "role": "index",
+      "sha256": "6937410fb2b55b27f4017755949951021443c198076d57ad8819676033b28648",
+      "size": 14388,
+      "normalized_sha256": "9a03de44d340e00a12a64b5a7d39b26c9d504fd0880ebbe0890d862673dd4b62"
+    },
+    "riveredge-backend/src/apps/kuaiconnect/services/document_push/kingdee_production_report_push_service.py": {
+      "role": "index",
+      "sha256": "ce91b13c2d2676034c5a22de2c3ee9e6bf455008c14d03e30747f5f7860ba3cb",
+      "size": 21822,
+      "normalized_sha256": "084cd0d725f36c412d05c4a29650063f582bee72e26d1416cb3e764a2624d447"
+    },
+    "riveredge-backend/src/apps/kuaiconnect/services/document_push/kingdee_purchase_order_push_service.py": {
+      "role": "index",
+      "sha256": "3dfccc53b07a9d4cd3f96734cac3b1c018a4eb0fd34463c4a7b9d7a1032ff767",
+      "size": 13144,
+      "normalized_sha256": "55d37e94afbd674efa9f6c7b839881fff0df413798777a3fd5e06d8e36af0658"
+    },
+    "riveredge-backend/src/apps/kuaiconnect/services/document_push/kingdee_sales_order_push_service.py": {
+      "role": "index",
+      "sha256": "e8e8090b6d24ec80041456edb326f1539b1c7410ceb9b8d3464592dee245fe38",
+      "size": 18472,
+      "normalized_sha256": "da9d301cc96a92c2bf49a8528f648298ea274abcde831c50c5df0a39c3cd3cd4"
+    },
+    "riveredge-backend/src/apps/kuaiconnect/services/document_push/oa_document_push_service.py": {
+      "role": "index",
+      "sha256": "716b86f860b3b3c02a09c14689b3b703b2ca4da759c84ad2af6ab13e2f2173de",
+      "size": 8245,
+      "normalized_sha256": "9d7d3dd4492b10b459a70bc22abba50b480f9fa38973f6276c6cf73741c55570"
+    },
+    "riveredge-backend/src/apps/kuaiconnect/services/inbound_sync/__init__.py": {
+      "role": "index",
+      "sha256": "829833a4fd927c6010b77f00adde0a854d3e0eca6919b426b79b3739e62906c6",
+      "size": 74,
+      "normalized_sha256": "c02ef5470f8dac030110f961c4f554385f03c2b1d725f81f5497e942539238b1"
+    },
+    "riveredge-backend/src/apps/kuaiconnect/services/inbound_sync/customer_sync_service.py": {
+      "role": "index",
+      "sha256": "79a353bb40b10b8c649525e28d2a1a45aaabb1be9dc5629c2cb43463b5ac4816",
+      "size": 13044,
+      "normalized_sha256": "cfd2894e8886541dcbb03d81bd916363351c26d542c3b97ae10b05d512c1ea73"
+    },
+    "riveredge-backend/src/apps/kuaiconnect/services/inbound_sync/engineering_bom_sync_service.py": {
+      "role": "index",
+      "sha256": "dd9a3553cf9b82bd2d0acd34231496651ea205975e311d99dd5b50b5a2d55e94",
+      "size": 12882,
+      "normalized_sha256": "887186128e2d6284f15c74df275a6741d295f68688c6dfc8ddafe51353e5e5ba"
+    },
+    "riveredge-backend/src/apps/kuaiconnect/services/inbound_sync/external_sync_scheduler.py": {
+      "role": "index",
+      "sha256": "1daf87f0ed27c75a416230936c9e5e9d0b595903f9cd35703dbfc5e65618742a",
+      "size": 13294,
+      "normalized_sha256": "d1a157e32fce77a8a561b1bfbac494b9e211840993eba471e09e39a17baa11ae"
+    },
+    "riveredge-backend/src/apps/kuaiconnect/services/inbound_sync/inventory_sync_service.py": {
+      "role": "index",
+      "sha256": "e29dbbd49ee20a85674999825d7f812ff0c206b221b9e9d84b776625c1ae1634",
+      "size": 22801,
+      "normalized_sha256": "3073244a78719e385c6d3f05d1b5c09331c0c0adfe484e2674f59c16c9efc5bd"
+    },
+    "riveredge-backend/src/apps/kuaiconnect/services/inbound_sync/master_data_sync_common.py": {
+      "role": "index",
+      "sha256": "8acc120b3a8e9ff55b9e59ed52797d04413e46e3644576a1f1437194fa2a37be",
+      "size": 24760,
+      "normalized_sha256": "90388a036330314b6f2835e6cc969d2ecf055593aa42f35493d3fbf67a0032dd"
+    },
+    "riveredge-backend/src/apps/kuaiconnect/services/inbound_sync/material_group_sync_service.py": {
+      "role": "index",
+      "sha256": "b90f54d75cc7a9f0972ebff656b2aaa0e9b5704fe9f69144f193955ce7acd56e",
+      "size": 11926,
+      "normalized_sha256": "390e5093a2eca2c6e2c75bb3f8f684768ab96808707cc1ddfb9ed47c65f1c42b"
+    },
+    "riveredge-backend/src/apps/kuaiconnect/services/inbound_sync/material_sync_service.py": {
+      "role": "index",
+      "sha256": "dc85db363c6d57b50de4eb355532a5e379067d62762f68ee48146bacbee9e8fe",
+      "size": 26720,
+      "normalized_sha256": "8cbdef580be45c41161548492eb751b527032924a17a70975313a6397deb75a5"
+    },
+    "riveredge-backend/src/apps/kuaiconnect/services/inbound_sync/operation_sync_service.py": {
+      "role": "index",
+      "sha256": "d6602d8aaaef5a19cb95d37f433a16e18ded7f772248997b7f556339993deeff",
+      "size": 10052,
+      "normalized_sha256": "dfa2f589135de08f93d37e01ac8ad4f41c9084bb83795a3805885308448f3260"
+    },
+    "riveredge-backend/src/apps/kuaiconnect/services/inbound_sync/purchase_order_sync_service.py": {
+      "role": "index",
+      "sha256": "d5d649819c8d75532ed7bb00328e845095ae0c1392a43b2a4947fd295f059067",
+      "size": 23979,
+      "normalized_sha256": "775e235918859980481119a36dd1e883354dc9c8f260d4d645ba93721598fac0"
+    },
+    "riveredge-backend/src/apps/kuaiconnect/services/inbound_sync/reporting_sync_service.py": {
+      "role": "index",
+      "sha256": "19ff36106373b92e7861692a978a2c4362a3bce40d16e92ad847e153c775aad1",
+      "size": 14882,
+      "normalized_sha256": "c4809b81918babff41c0c89823f6f92d484dbbc51090aff247ce056ab1f027d2"
+    },
+    "riveredge-backend/src/apps/kuaiconnect/services/inbound_sync/sales_order_sync_service.py": {
+      "role": "index",
+      "sha256": "fb930b7ca16010230151c5a98f2c7673bcaf5a2d79f50b158cd47b6455e9f26d",
+      "size": 40715,
+      "normalized_sha256": "0e1ca9f226b145867455f4ec52c0a936480badbb7e3da47893585a65676b5840"
+    },
+    "riveredge-backend/src/apps/kuaiconnect/services/inbound_sync/supplier_sync_service.py": {
+      "role": "index",
+      "sha256": "9c97ed57e422d1a790159db24f779a64ff231452253664bbdda106dd51767ca4",
+      "size": 13030,
+      "normalized_sha256": "40dfbe418e235a2eed939b26af5c5c89c22b9dc347663e4641457215f6e319c8"
+    },
+    "riveredge-backend/src/apps/kuaiconnect/services/inbound_sync/sync_binding_sources.py": {
+      "role": "index",
+      "sha256": "879ef944cd212989ed1bc644bfb8ff6899cfec087e3ef7d59deba9e3cfc8ea5f",
+      "size": 12401,
+      "normalized_sha256": "fb43218f0cdc955f748f49784a7abe11fda34ac3968b86a24ceb2df3e3676bd2"
+    },
+    "riveredge-backend/src/apps/kuaiconnect/services/inbound_sync/unit_sync_service.py": {
+      "role": "index",
+      "sha256": "3fe1ce7fa3a06e11d41432b82f08672406fe3fe562503702ddf0680bfa8903ac",
+      "size": 11928,
+      "normalized_sha256": "7eb31bde534742535670721be6b7b965763c088e01d27c23ceb3d954bdb4ae7f"
+    },
+    "riveredge-backend/src/apps/kuaiconnect/services/inbound_sync/warehouse_sync_service.py": {
+      "role": "index",
+      "sha256": "59c5a90c7155888dcb7e10b552eb083218036f1e582b55c28a8097811b26bb63",
+      "size": 9717,
+      "normalized_sha256": "e160b688b1a27ce7fdb8f5c452f61f9d7d55927709c37a9ccadc9149ec248128"
+    },
+    "riveredge-backend/src/apps/kuaiconnect/services/inbound_sync/work_order_sync_service.py": {
+      "role": "index",
+      "sha256": "89588c22856bd1e4e0c724414b86acafc1f7f02c8c32e893cdc814e8049fda4a",
+      "size": 21523,
+      "normalized_sha256": "5e4be11471cad6e025f74a46260677c0dbbded116112c47570f9aa31689b97f6"
     },
     "riveredge-backend/src/apps/kuaiems/__init__.py": {
       "role": "index",
@@ -10001,9 +10205,9 @@
     },
     "riveredge-backend/src/apps/kuaizhizao/api/document_push/document_push.py": {
       "role": "index",
-      "sha256": "f2c1c1e8b2c7269703757cd2c87f7d8c956330300a0aa14ef88c4bffe26bffa8",
-      "size": 3991,
-      "normalized_sha256": "527cabeba0f33eeb67003edf487432a442b717ae2e0f643fe7e17ea73ac26df7"
+      "sha256": "d916af5c657a42439fd2849993072f85176411afe2c8599df2a1a1c65e1fe408",
+      "size": 4085,
+      "normalized_sha256": "dd118aa64e84cea3936bfd75e333d48e5dcd41ca7c512caeb8f7a8c9d712762b"
     },
     "riveredge-backend/src/apps/kuaizhizao/api/document_push_pull/__init__.py": {
       "role": "index",
@@ -10355,9 +10559,9 @@
     },
     "riveredge-backend/src/apps/kuaizhizao/api/productions/reporting.py": {
       "role": "index",
-      "sha256": "6070dc532063001437aab6505329799d3dcbc65d8a2f0ad793ba0616ac046c74",
-      "size": 45076,
-      "normalized_sha256": "6070dc532063001437aab6505329799d3dcbc65d8a2f0ad793ba0616ac046c74"
+      "sha256": "efaa2a835739d25273e7c39b00848a6d17b4ae30b95c3179ba857fb4dd16f16d",
+      "size": 45143,
+      "normalized_sha256": "efaa2a835739d25273e7c39b00848a6d17b4ae30b95c3179ba857fb4dd16f16d"
     },
     "riveredge-backend/src/apps/kuaizhizao/api/productions/rework_position_plan_templates.py": {
       "role": "index",
@@ -10385,9 +10589,9 @@
     },
     "riveredge-backend/src/apps/kuaizhizao/api/productions/work_orders.py": {
       "role": "index",
-      "sha256": "54a00c721446b21f664b1c9cfef90bfb16d927070dda93dd1649b682f5104fa6",
-      "size": 101765,
-      "normalized_sha256": "54a00c721446b21f664b1c9cfef90bfb16d927070dda93dd1649b682f5104fa6"
+      "sha256": "24cf7de63eac679d9ccfccb35482211341b21c2abb1abb45f8068df7f12a7fad",
+      "size": 101835,
+      "normalized_sha256": "24cf7de63eac679d9ccfccb35482211341b21c2abb1abb45f8068df7f12a7fad"
     },
     "riveredge-backend/src/apps/kuaizhizao/api/purchase_arrival/purchase_arrival.py": {
       "role": "index",
@@ -10425,9 +10629,9 @@
     },
     "riveredge-backend/src/apps/kuaizhizao/api/purchases/purchases.py": {
       "role": "index",
-      "sha256": "920779ebcdaf21c8dd22221ecb41bb18305ef9a6e522e7b5b5150b14b307133d",
-      "size": 49808,
-      "normalized_sha256": "920779ebcdaf21c8dd22221ecb41bb18305ef9a6e522e7b5b5150b14b307133d"
+      "sha256": "db983dd675bc013c48af2459964aa3355d443e0509f8d2ad7ddb049bbbb66334",
+      "size": 49871,
+      "normalized_sha256": "db983dd675bc013c48af2459964aa3355d443e0509f8d2ad7ddb049bbbb66334"
     },
     "riveredge-backend/src/apps/kuaizhizao/api/quotations/quotations.py": {
       "role": "index",
@@ -10448,9 +10652,9 @@
     },
     "riveredge-backend/src/apps/kuaizhizao/api/reports/reports.py": {
       "role": "index",
-      "sha256": "6dbb7653bf8698037f92b1d7eb88d623a423385c12cb349c5de54c520d084ffb",
-      "size": 36419,
-      "normalized_sha256": "6dbb7653bf8698037f92b1d7eb88d623a423385c12cb349c5de54c520d084ffb"
+      "sha256": "4a51aadb8b9f750d1709799b4da0bc59f2c5bacde75921a93bb9aa0bf2d57dc8",
+      "size": 36543,
+      "normalized_sha256": "4a51aadb8b9f750d1709799b4da0bc59f2c5bacde75921a93bb9aa0bf2d57dc8"
     },
     "riveredge-backend/src/apps/kuaizhizao/api/rolling_schedules/rolling_schedules.py": {
       "role": "index",
@@ -10513,9 +10717,9 @@
     },
     "riveredge-backend/src/apps/kuaizhizao/api/sales_orders/sales_orders.py": {
       "role": "index",
-      "sha256": "6df2d549e4d867e780bcf332e6f47b60e21f50f152390862e8e1767dadd4f3f6",
-      "size": 99036,
-      "normalized_sha256": "6df2d549e4d867e780bcf332e6f47b60e21f50f152390862e8e1767dadd4f3f6"
+      "sha256": "ab3ce0f666138a0e49dadca7fd6398c5e7395dda4f9bc07f190ea84d410d327f",
+      "size": 99094,
+      "normalized_sha256": "ab3ce0f666138a0e49dadca7fd6398c5e7395dda4f9bc07f190ea84d410d327f"
     },
     "riveredge-backend/src/apps/kuaizhizao/api/sales_reviews/__init__.py": {
       "role": "index",
@@ -13179,9 +13383,9 @@
     },
     "riveredge-backend/src/apps/kuaizhizao/services/document_push_service.py": {
       "role": "index",
-      "sha256": "d2217b41466f37acba0b198393ae71d83b6f6e579f5c0f731d875377a9675c1b",
-      "size": 33816,
-      "normalized_sha256": "6519a05f67650cc63debc2b7a6c769d4cc8a467af53e2a5b289de02a004b85ce"
+      "sha256": "99fec411994edfbf370b6ba3a65835f2677e6f2c6e98da69ff97b6e4584fe850",
+      "size": 193,
+      "normalized_sha256": "99fec411994edfbf370b6ba3a65835f2677e6f2c6e98da69ff97b6e4584fe850"
     },
     "riveredge-backend/src/apps/kuaizhizao/services/document_relation_new_service.py": {
       "role": "index",
@@ -13347,9 +13551,9 @@
     },
     "riveredge-backend/src/apps/kuaizhizao/services/feishu_work_order_push_service.py": {
       "role": "index",
-      "sha256": "e0b71f57595d91939cf250864ad33901aba58c2b12b705df852102e097d1ea90",
-      "size": 6221,
-      "normalized_sha256": "e00cb2b89581d7bfc89b2a43d17c57aa4bfa23ed0dfba8cf5c38f94665d470ec"
+      "sha256": "347c1a64986771e1bb44c8c2a355caa2e63b5861b1daa8bc0fcc6ca868b48c7a",
+      "size": 211,
+      "normalized_sha256": "347c1a64986771e1bb44c8c2a355caa2e63b5861b1daa8bc0fcc6ca868b48c7a"
     },
     "riveredge-backend/src/apps/kuaizhizao/services/fifo_policy.py": {
       "role": "index",
@@ -13527,9 +13731,9 @@
     },
     "riveredge-backend/src/apps/kuaizhizao/services/inventory_sync_service.py": {
       "role": "index",
-      "sha256": "1b84bfeac6764cc6396e004d5b896c77c1cfd4dc63ecb720c131717bc3a4af09",
-      "size": 22194,
-      "normalized_sha256": "1b84bfeac6764cc6396e004d5b896c77c1cfd4dc63ecb720c131717bc3a4af09"
+      "sha256": "b4f1709b007a2c6b3b77f3757355aacf25421a8a424dbb3e161967927403670e",
+      "size": 233,
+      "normalized_sha256": "8d96e83803b632e4a0d307f0649462b10c860d6edfa89627db5a0248e85f2a0f"
     },
     "riveredge-backend/src/apps/kuaizhizao/services/inventory_threshold_resolver.py": {
       "role": "index",
@@ -13551,51 +13755,51 @@
     },
     "riveredge-backend/src/apps/kuaizhizao/services/kingdee_engineering_bom_push_service.py": {
       "role": "index",
-      "sha256": "bd7b87315698f63f9c8e6aea23506a5050a4105a2217303765d426741329e26d",
-      "size": 10425,
-      "normalized_sha256": "2a22761e21053525af0856f0c7a12a184a8cd7a584b95286f2660ced76523265"
+      "sha256": "dca085a4ecb52e44ed6a88e186479197924d4db999490956ba8dcdb0cedef4de",
+      "size": 223,
+      "normalized_sha256": "dca085a4ecb52e44ed6a88e186479197924d4db999490956ba8dcdb0cedef4de"
     },
     "riveredge-backend/src/apps/kuaizhizao/services/kingdee_inventory_push_service.py": {
       "role": "index",
-      "sha256": "f71858035a6649de21ba5a61b020a1d86c0ac419ec400b47af1e0227fcba7cf5",
-      "size": 13648,
-      "normalized_sha256": "7b8a46720616b954f32258b4274b47e9b6f4872262c5c22fd8fe4df831e42ad1"
+      "sha256": "f68c34ce65ef0f49adbd3a3208196d2a01ede5a0eaac874ee3baa33ce16f33ff",
+      "size": 211,
+      "normalized_sha256": "f68c34ce65ef0f49adbd3a3208196d2a01ede5a0eaac874ee3baa33ce16f33ff"
     },
     "riveredge-backend/src/apps/kuaizhizao/services/kingdee_material_push_service.py": {
       "role": "index",
-      "sha256": "c346ab9535f871d2d204d16f6d38874d7117b113fa432144646e6c3ff5bd2eb3",
-      "size": 9836,
-      "normalized_sha256": "9b116463ff9115232e56755f4bf7e14e2820a01997b645fc8f1706ab27374a5e"
+      "sha256": "5f5bef75e658766f05ccc7c0ba59ae14eeaa2f462bfde8d7306d1204aca24360",
+      "size": 209,
+      "normalized_sha256": "5f5bef75e658766f05ccc7c0ba59ae14eeaa2f462bfde8d7306d1204aca24360"
     },
     "riveredge-backend/src/apps/kuaizhizao/services/kingdee_process_operation_push_service.py": {
       "role": "index",
-      "sha256": "e211d44e17d7455bfa68d75820118d18f68d6b29da616cd59bb33e82007a782c",
-      "size": 8091,
-      "normalized_sha256": "db9ced8eff6fc78840b27c187bdde29b5dca427c853436003a8b6804891f443a"
+      "sha256": "8e65848a471b3e54e41a648e02c7eb17f1c7fa20dff1d690ea6154331d61b500",
+      "size": 227,
+      "normalized_sha256": "8e65848a471b3e54e41a648e02c7eb17f1c7fa20dff1d690ea6154331d61b500"
     },
     "riveredge-backend/src/apps/kuaizhizao/services/kingdee_production_order_push_service.py": {
       "role": "index",
-      "sha256": "6937410fb2b55b27f4017755949951021443c198076d57ad8819676033b28648",
-      "size": 14388,
-      "normalized_sha256": "9a03de44d340e00a12a64b5a7d39b26c9d504fd0880ebbe0890d862673dd4b62"
+      "sha256": "0ab1f4763a0c6dd581c3b37399f381072c41af8eca0707517001ca6e95f9d9fa",
+      "size": 225,
+      "normalized_sha256": "0ab1f4763a0c6dd581c3b37399f381072c41af8eca0707517001ca6e95f9d9fa"
     },
     "riveredge-backend/src/apps/kuaizhizao/services/kingdee_production_report_push_service.py": {
       "role": "index",
-      "sha256": "93d591c41d621d6779d375eca27a7eab6ce668b5e489e52e867660a2c9bbb94c",
-      "size": 21290,
-      "normalized_sha256": "93d591c41d621d6779d375eca27a7eab6ce668b5e489e52e867660a2c9bbb94c"
+      "sha256": "d86147336017f512c79b94cd8a3f669881ddbfa0a3f4ccbd4d5ccb084639d429",
+      "size": 227,
+      "normalized_sha256": "d86147336017f512c79b94cd8a3f669881ddbfa0a3f4ccbd4d5ccb084639d429"
     },
     "riveredge-backend/src/apps/kuaizhizao/services/kingdee_purchase_order_push_service.py": {
       "role": "index",
-      "sha256": "3dfccc53b07a9d4cd3f96734cac3b1c018a4eb0fd34463c4a7b9d7a1032ff767",
-      "size": 13144,
-      "normalized_sha256": "55d37e94afbd674efa9f6c7b839881fff0df413798777a3fd5e06d8e36af0658"
+      "sha256": "f10b1684073641437581b8183d229daf39daa4fef9b5449359b9f51ebaf8e7e0",
+      "size": 221,
+      "normalized_sha256": "f10b1684073641437581b8183d229daf39daa4fef9b5449359b9f51ebaf8e7e0"
     },
     "riveredge-backend/src/apps/kuaizhizao/services/kingdee_sales_order_push_service.py": {
       "role": "index",
-      "sha256": "e8e8090b6d24ec80041456edb326f1539b1c7410ceb9b8d3464592dee245fe38",
-      "size": 18472,
-      "normalized_sha256": "da9d301cc96a92c2bf49a8528f648298ea274abcde831c50c5df0a39c3cd3cd4"
+      "sha256": "ef22222c313cf30b0322e5839b0f9da5b95526fa0cd1f117e5799f06a63657f9",
+      "size": 215,
+      "normalized_sha256": "ef22222c313cf30b0322e5839b0f9da5b95526fa0cd1f117e5799f06a63657f9"
     },
     "riveredge-backend/src/apps/kuaizhizao/services/kuaizhizao_approval_scope.py": {
       "role": "index",
@@ -13749,9 +13953,9 @@
     },
     "riveredge-backend/src/apps/kuaizhizao/services/oa_document_push_service.py": {
       "role": "index",
-      "sha256": "716b86f860b3b3c02a09c14689b3b703b2ca4da759c84ad2af6ab13e2f2173de",
-      "size": 8245,
-      "normalized_sha256": "9d7d3dd4492b10b459a70bc22abba50b480f9fa38973f6276c6cf73741c55570"
+      "sha256": "87ad82a6f42b538b57abc70b09b5db71f68edf3f225354c5fe2d651c7520d33f",
+      "size": 199,
+      "normalized_sha256": "87ad82a6f42b538b57abc70b09b5db71f68edf3f225354c5fe2d651c7520d33f"
     },
     "riveredge-backend/src/apps/kuaizhizao/services/operation_jump_rules.py": {
       "role": "index",
@@ -13983,9 +14187,9 @@
     },
     "riveredge-backend/src/apps/kuaizhizao/services/purchase_order_sync_service.py": {
       "role": "index",
-      "sha256": "39951d857b284bb95054bd8ea5686fb1efb4abeca81df1a79e4a76e6f0d66f5f",
-      "size": 23403,
-      "normalized_sha256": "39951d857b284bb95054bd8ea5686fb1efb4abeca81df1a79e4a76e6f0d66f5f"
+      "sha256": "855fff3b25abe14a183b45b698e9bc7629af6c2756dd87062a41c18b4a79fecf",
+      "size": 251,
+      "normalized_sha256": "d8da652c72bf6eea12b2f52e4286a2491146c23896bc741d755e502cf523d5ff"
     },
     "riveredge-backend/src/apps/kuaizhizao/services/purchase_order_terms_service.py": {
       "role": "index",
@@ -14151,9 +14355,9 @@
     },
     "riveredge-backend/src/apps/kuaizhizao/services/quotation_service.py": {
       "role": "index",
-      "sha256": "c17086125c1792a85ce74bd39f5c5c261c7525cedb64fa24bf50f0e5e279d7e3",
-      "size": 114963,
-      "normalized_sha256": "c17086125c1792a85ce74bd39f5c5c261c7525cedb64fa24bf50f0e5e279d7e3"
+      "sha256": "25fda7177e0b926df585f6f5d13326aa1ef838b2b96add7578e20de69cbb19c4",
+      "size": 118951,
+      "normalized_sha256": "25fda7177e0b926df585f6f5d13326aa1ef838b2b96add7578e20de69cbb19c4"
     },
     "riveredge-backend/src/apps/kuaizhizao/services/receipt_notice_service.py": {
       "role": "index",
@@ -14187,15 +14391,15 @@
     },
     "riveredge-backend/src/apps/kuaizhizao/services/reporting_service.py": {
       "role": "index",
-      "sha256": "19cbdd309bff36d99bc5a63ed953b548a4057ad2848a481aadd2641c32958dbc",
-      "size": 174176,
-      "normalized_sha256": "19cbdd309bff36d99bc5a63ed953b548a4057ad2848a481aadd2641c32958dbc"
+      "sha256": "f459f824e072acd37d8f39d7f7839f62a5d03ea78ee3301ca4f8ac03870ea217",
+      "size": 174812,
+      "normalized_sha256": "f459f824e072acd37d8f39d7f7839f62a5d03ea78ee3301ca4f8ac03870ea217"
     },
     "riveredge-backend/src/apps/kuaizhizao/services/reporting_sync_service.py": {
       "role": "index",
-      "sha256": "08b7275cd208ac5d06a39d66ebe41b13a0748a6c3d2f88c8ce1cce9a17de37e4",
-      "size": 14849,
-      "normalized_sha256": "aa07d32c3204238da192d10e017d8ec3b53534635359ae2baef2905b522497de"
+      "sha256": "989f9e42eb4394e08a7cd366e053febb65415732459be396ba85b395d3e88a5c",
+      "size": 233,
+      "normalized_sha256": "3a72302ac5756b43d46c1811f71bc8a9170998b5bfd0dc477b7c84f7588d46be"
     },
     "riveredge-backend/src/apps/kuaizhizao/services/reset_data_service.py": {
       "role": "index",
@@ -14277,9 +14481,9 @@
     },
     "riveredge-backend/src/apps/kuaizhizao/services/sales_order_sync_service.py": {
       "role": "index",
-      "sha256": "186ae011b711528424f3413296f9648c1a1b4c32bcbbd24508246c2b8d34bbe1",
-      "size": 39750,
-      "normalized_sha256": "186ae011b711528424f3413296f9648c1a1b4c32bcbbd24508246c2b8d34bbe1"
+      "sha256": "237295f40153912b5a11b3c8adaf1137d092afc87fb653194cbde5d9c8001f13",
+      "size": 239,
+      "normalized_sha256": "6c6aef4fb7db5d4f2f3e34e25baf1525f12f743f66f0a068c3e456e0d227a02d"
     },
     "riveredge-backend/src/apps/kuaizhizao/services/sales_order_terms_service.py": {
       "role": "index",
@@ -14607,9 +14811,9 @@
     },
     "riveredge-backend/src/apps/kuaizhizao/services/work_order_sync_service.py": {
       "role": "index",
-      "sha256": "4416e80506ec2f560c40e1a9de396b6cfe53f23d05c237af2aa7d0c7727527cf",
-      "size": 21420,
-      "normalized_sha256": "d6750ed196eff332d386a130965bcf27d2eabae7eb1412c69ffb27daf316d98f"
+      "sha256": "3fe503c1622088b1a313b713ce81a4c1370cc252293c009b458bb9a27db52caa",
+      "size": 235,
+      "normalized_sha256": "44d4e554d198d791ac5c32f29586c3b1d0a799c68074997ad4fee3767c912af2"
     },
     "riveredge-backend/src/apps/kuaizhizao/services/work_order_tracking_service.py": {
       "role": "index",
@@ -14985,9 +15189,9 @@
     },
     "riveredge-backend/src/apps/master_data/api/material.py": {
       "role": "index",
-      "sha256": "9cc5f0091aa9362b899329d146217f9802a9f2eb7b6cdb2b4741b5d5b4abc79b",
-      "size": 103148,
-      "normalized_sha256": "5eb03910b1ac49ae4cad2053f3ed768a11075c192cd5805167947b1640b30c42"
+      "sha256": "af86f35339ede6dfe8cadd53335daddb66923eb8866df806a43b2546c6dbd1b7",
+      "size": 103293,
+      "normalized_sha256": "c6e7fb98e82af335c7a4d9358f7c6015acb9e0f3d0a1bc54e1be3314799fb604"
     },
     "riveredge-backend/src/apps/master_data/api/material_market_prices.py": {
       "role": "index",
@@ -15009,9 +15213,9 @@
     },
     "riveredge-backend/src/apps/master_data/api/process.py": {
       "role": "index",
-      "sha256": "acd6d7e3f738ac7d41754c87edb50b7c05769b9feb6adb48e2598d874e79a2cc",
-      "size": 73325,
-      "normalized_sha256": "acd6d7e3f738ac7d41754c87edb50b7c05769b9feb6adb48e2598d874e79a2cc"
+      "sha256": "459230eeec1da4611a5f2c18c9ccfe4dec090efffd8ad25041b78e77234796f6",
+      "size": 73373,
+      "normalized_sha256": "459230eeec1da4611a5f2c18c9ccfe4dec090efffd8ad25041b78e77234796f6"
     },
     "riveredge-backend/src/apps/master_data/api/product.py": {
       "role": "index",
@@ -15027,15 +15231,15 @@
     },
     "riveredge-backend/src/apps/master_data/api/supply_chain.py": {
       "role": "index",
-      "sha256": "f060dcddf8484271b5bad00702e4da414f28b1ea329c976e15b22af9106c5b8c",
-      "size": 22685,
-      "normalized_sha256": "f060dcddf8484271b5bad00702e4da414f28b1ea329c976e15b22af9106c5b8c"
+      "sha256": "37695a024de427eebf18c2c226d462c1f8c802d1d7fcc972f7f4e1f574b5d701",
+      "size": 22791,
+      "normalized_sha256": "37695a024de427eebf18c2c226d462c1f8c802d1d7fcc972f7f4e1f574b5d701"
     },
     "riveredge-backend/src/apps/master_data/api/units.py": {
       "role": "index",
-      "sha256": "ea8b32cf4b5ae40eb0a9ee085909f81ac2fb095e99feb9bda385ffbdce6218da",
-      "size": 11883,
-      "normalized_sha256": "a87eee7d241f0a42ca2f903b4ab0239ed9558961bc657c39022a4956a57919f6"
+      "sha256": "539b04113e426bdd76615362e3738d79c3380c6ff3326dc5ed31afe8ee007b9b",
+      "size": 11931,
+      "normalized_sha256": "0d40d6c9515bb83ac4dc62a5c14b400bf86d0c1d748696c4bc068e5d09ae8208"
     },
     "riveredge-backend/src/apps/master_data/api/validation.py": {
       "role": "index",
@@ -15045,9 +15249,9 @@
     },
     "riveredge-backend/src/apps/master_data/api/warehouse.py": {
       "role": "index",
-      "sha256": "a16ab093091567aee4dd8fbac0570760e2f3e3a7bffdd8c52e9e2859896ebddc",
-      "size": 28072,
-      "normalized_sha256": "628574ca63ef76a46aa138cff7f2242ac18803677c0f0435f966ae87bda08ea2"
+      "sha256": "d50aa70525f946b8f5e365033ecae61bb4d49128a1fca6fcfcd357d8f1494e24",
+      "size": 28127,
+      "normalized_sha256": "f2dc43d0e5ecc9ce9263c9a761dcd3789c2ccdb035430f97032e78d8b3bd392f"
     },
     "riveredge-backend/src/apps/master_data/authorization/data_scope_setup.py": {
       "role": "index",
@@ -15799,9 +16003,9 @@
     },
     "riveredge-backend/src/apps/master_data/services/customer_sync_service.py": {
       "role": "index",
-      "sha256": "3c2a77ea5b721baa02b6d5df06d14673b9b6d043c39a4f0d66dd0b75bd4cafa4",
-      "size": 13011,
-      "normalized_sha256": "5f0765d11f51e54eacb3cabf1c2cb44f7f5c12b90865846b9040a067d36e3c37"
+      "sha256": "9bdf46cdaead685d25749ea71111867906e8c44d4c252c484f19a3f782e45dc9",
+      "size": 229,
+      "normalized_sha256": "84d5abdda69bddbfe8361cb31cdccdeeae68a3a492a953891a9ed931d2082fb8"
     },
     "riveredge-backend/src/apps/master_data/services/drawing_change_service.py": {
       "role": "index",
@@ -15865,9 +16069,9 @@
     },
     "riveredge-backend/src/apps/master_data/services/engineering_bom_sync_service.py": {
       "role": "index",
-      "sha256": "d133eb8f36bc7fccd711386384e0f9684c7cca70ce963c4640b41eab8cae4d10",
-      "size": 12849,
-      "normalized_sha256": "e51f5b7e2ab4517de5da5e3e85e26c07a257b1ec548c971eccc22ee9d5f0b42b"
+      "sha256": "0dd45885931f27276f90c2e35c89fd2e9f66e2437aaa4c3e2b4cc1f8927f78a2",
+      "size": 255,
+      "normalized_sha256": "249bb4cc4bc259a6c6f2109cf85304dbe3a62552eb5dc86b6f20f2285db13deb"
     },
     "riveredge-backend/src/apps/master_data/services/engineering_change_audit.py": {
       "role": "index",
@@ -15901,9 +16105,9 @@
     },
     "riveredge-backend/src/apps/master_data/services/master_data_sync_common.py": {
       "role": "index",
-      "sha256": "0d5afe3b6171a2d29f2c55f5329e4e0978e0489a4abcdc1fd053d9233a582d0c",
-      "size": 24049,
-      "normalized_sha256": "0d5afe3b6171a2d29f2c55f5329e4e0978e0489a4abcdc1fd053d9233a582d0c"
+      "sha256": "a8828f909b096438726b58347a55477efbb3a415fa8a28a6de614a993873b50a",
+      "size": 162,
+      "normalized_sha256": "a8828f909b096438726b58347a55477efbb3a415fa8a28a6de614a993873b50a"
     },
     "riveredge-backend/src/apps/master_data/services/material_batch_service.py": {
       "role": "index",
@@ -15931,9 +16135,9 @@
     },
     "riveredge-backend/src/apps/master_data/services/material_group_sync_service.py": {
       "role": "index",
-      "sha256": "87aacd792ddd313a528ac802909aeb808e3f1b2e8aa8fb556cc4496eace2eac7",
-      "size": 11584,
-      "normalized_sha256": "87aacd792ddd313a528ac802909aeb808e3f1b2e8aa8fb556cc4496eace2eac7"
+      "sha256": "f0d75f88b788e24e3cbeb1fa6cab7b0f87bf48a89ecd37e13df7989da3083f71",
+      "size": 251,
+      "normalized_sha256": "9d2ade94021131619d4139bf88907cfd0d486fe7870a6c64d70b3784cb6fc1a3"
     },
     "riveredge-backend/src/apps/master_data/services/material_health_service.py": {
       "role": "index",
@@ -15985,15 +16189,15 @@
     },
     "riveredge-backend/src/apps/master_data/services/material_sync_service.py": {
       "role": "index",
-      "sha256": "032ea2586355c1504456ef1cc186fa0cbf38ec7b17c16d523b3c35f8a62cd7b6",
-      "size": 26015,
-      "normalized_sha256": "032ea2586355c1504456ef1cc186fa0cbf38ec7b17c16d523b3c35f8a62cd7b6"
+      "sha256": "12eee4bed2b975b998ca9d3390607c7e75bff231a6b00cb08cac525910d92be3",
+      "size": 229,
+      "normalized_sha256": "e504d01cb22dcc2c9ca4b3540968deb104b68746cf7ccb90aaf6ddbe6da03c2d"
     },
     "riveredge-backend/src/apps/master_data/services/operation_sync_service.py": {
       "role": "index",
-      "sha256": "7c2e8cf576ff8bec8ff32d57d2e207e568a28e1179244dc9bed105f7b93d8928",
-      "size": 10019,
-      "normalized_sha256": "1577e4d27e24a92ef7c34e0d39a852c92861b4cdbc5cc769904628f5dee82325"
+      "sha256": "f603c7789ef4cf1655a9acde8592ccbb64274cfbeada3d40b04682145dd736f2",
+      "size": 233,
+      "normalized_sha256": "3db670551b6faddf44eca59daa0e28847b1ce873419e6cdf280ec5f9b610f092"
     },
     "riveredge-backend/src/apps/master_data/services/partner_price_book_service.py": {
       "role": "index",
@@ -16075,9 +16279,9 @@
     },
     "riveredge-backend/src/apps/master_data/services/supplier_sync_service.py": {
       "role": "index",
-      "sha256": "ed2753eed56753ae3f2df7f9c597cf82bcbe81495e1c3bfe552205cbbb85ca83",
-      "size": 12703,
-      "normalized_sha256": "ed2753eed56753ae3f2df7f9c597cf82bcbe81495e1c3bfe552205cbbb85ca83"
+      "sha256": "cc4c58ae346897d337330ed83d2e1527925d8aefc938d2bf5aff5677bdbe6426",
+      "size": 229,
+      "normalized_sha256": "4fe70a771c7ccca41e36f323d5f0098d437882b1df9f5588906c3aebe34f85d3"
     },
     "riveredge-backend/src/apps/master_data/services/supply_chain_service.py": {
       "role": "index",
@@ -16087,9 +16291,9 @@
     },
     "riveredge-backend/src/apps/master_data/services/sync_association_service.py": {
       "role": "index",
-      "sha256": "74585279d0f3c88c76a5863191f6ddb00be6193e8e0ba1073ff0b708946fb44a",
-      "size": 20812,
-      "normalized_sha256": "006aa9e1cb08546b675b393047072953bc71ab151ea84c3fedaed96974dab387"
+      "sha256": "fd4f012e94ebaaba33899601c9b6bed194447f9469b9fd40f6dc75d5632f6dcc",
+      "size": 21032,
+      "normalized_sha256": "d4f69f28a0f94f896e40e0a92b11034f63b82a076d0b3978c671ce5a44fe1435"
     },
     "riveredge-backend/src/apps/master_data/services/unit_service.py": {
       "role": "index",
@@ -16099,9 +16303,9 @@
     },
     "riveredge-backend/src/apps/master_data/services/unit_sync_service.py": {
       "role": "index",
-      "sha256": "22fbcaca2e6789dca84fa1aabacda425b4b2d9c1fd51f3ff631f92c905752ca3",
-      "size": 11581,
-      "normalized_sha256": "22fbcaca2e6789dca84fa1aabacda425b4b2d9c1fd51f3ff631f92c905752ca3"
+      "sha256": "1848bef9801af1584a188efcbcf0d8dd6bb7fbc3998bdeff86bb0e3b3c110abf",
+      "size": 229,
+      "normalized_sha256": "50449c664e583cf1d82ab65823316783acad4ef50adcbc609c47bafda2ae3e07"
     },
     "riveredge-backend/src/apps/master_data/services/validation_service.py": {
       "role": "index",
@@ -16117,9 +16321,9 @@
     },
     "riveredge-backend/src/apps/master_data/services/warehouse_sync_service.py": {
       "role": "index",
-      "sha256": "db28b08459e3ec3e4df0ba9121d234b894df0c3b011ff6edaf346c706988db98",
-      "size": 9684,
-      "normalized_sha256": "b998eeae30fbdecdc448d4795c84f9721d100fbece3630ab87ddf995ef644638"
+      "sha256": "9752600daa810e8a3d957322c7a975b47c543d3651a6ced349043b9b0c55e8a5",
+      "size": 233,
+      "normalized_sha256": "a0205b979812c3d5c6016a69bca65861a858a77da4bb32970fafe130c895a9b0"
     },
     "riveredge-backend/src/apps/master_data/services/work_calendar_service.py": {
       "role": "index",
@@ -16382,9 +16586,9 @@
     },
     "riveredge-backend/src/core/api/applications/applications.py": {
       "role": "index",
-      "sha256": "22f39b6593f51832071c9372c82b31e93d856201525f5ff7e32bb422974936ed",
-      "size": 46146,
-      "normalized_sha256": "22f39b6593f51832071c9372c82b31e93d856201525f5ff7e32bb422974936ed"
+      "sha256": "28e2ba9aeee698cbafd7df976a7be794c8245690ac8b7e3246ed08f420fca321",
+      "size": 47263,
+      "normalized_sha256": "28e2ba9aeee698cbafd7df976a7be794c8245690ac8b7e3246ed08f420fca321"
     },
     "riveredge-backend/src/core/api/approval_processes/__init__.py": {
       "role": "index",
@@ -18504,9 +18708,9 @@
     },
     "riveredge-backend/src/core/services/application/application_registry_service.py": {
       "role": "index",
-      "sha256": "5b9ef2ff2ceb8f9b38fbba1fb089fd2a61a30ae045adb0d766c46878de3bb1c3",
-      "size": 18877,
-      "normalized_sha256": "5b9ef2ff2ceb8f9b38fbba1fb089fd2a61a30ae045adb0d766c46878de3bb1c3"
+      "sha256": "8c4ad015b15e673d28537eb00d510c3e36b39a05a3a5a1cdcce09104a981b59a",
+      "size": 22251,
+      "normalized_sha256": "8c4ad015b15e673d28537eb00d510c3e36b39a05a3a5a1cdcce09104a981b59a"
     },
     "riveredge-backend/src/core/services/application/application_route_manager.py": {
       "role": "index",
@@ -18516,15 +18720,15 @@
     },
     "riveredge-backend/src/core/services/application/application_service.py": {
       "role": "index",
-      "sha256": "c917e4a2091c8c583c652a1f265794dfd1c20623b29adfd25d9c67b7fd684d8f",
-      "size": 106366,
-      "normalized_sha256": "c917e4a2091c8c583c652a1f265794dfd1c20623b29adfd25d9c67b7fd684d8f"
+      "sha256": "9677fbcc6602badb1b565de30ec1eac9d843f3ab2c0806e8c9cc08904cb7f7a7",
+      "size": 108641,
+      "normalized_sha256": "9677fbcc6602badb1b565de30ec1eac9d843f3ab2c0806e8c9cc08904cb7f7a7"
     },
     "riveredge-backend/src/core/services/application/enabled_apps.py": {
       "role": "index",
-      "sha256": "10df4030604ec17b305d5bcd9f967341d98711cf2719a49e00ef99271132df73",
-      "size": 8164,
-      "normalized_sha256": "10df4030604ec17b305d5bcd9f967341d98711cf2719a49e00ef99271132df73"
+      "sha256": "f3a541c46f955fd57cb1bcc7f8aa869bde566babde80d25d298515a80ef2fe62",
+      "size": 9346,
+      "normalized_sha256": "f3a541c46f955fd57cb1bcc7f8aa869bde566babde80d25d298515a80ef2fe62"
     },
     "riveredge-backend/src/core/services/application/industry_extension_runtime_service.py": {
       "role": "index",
@@ -19004,15 +19208,15 @@
     },
     "riveredge-backend/src/core/services/data/external_sync_scheduler.py": {
       "role": "index",
-      "sha256": "6aad5c37a9383ae7ce5b8b73da2335faf0f5bec752bded0f65bd823bcf8d29ba",
-      "size": 13174,
-      "normalized_sha256": "c41990644994930dc358b376d56649122db34174b6ee9158d1bb84c0a02d5b1c"
+      "sha256": "4afd9b17699d7c8885f6c411b451213a295ec0b84b5600287872855f9edb1caf",
+      "size": 165,
+      "normalized_sha256": "24264f0045c6b13b206bf966102167e2e2c603ea956a6bf0c13d7c59262ef0d1"
     },
     "riveredge-backend/src/core/services/data/sync_binding_sources.py": {
       "role": "index",
-      "sha256": "13a3243c4950f3da2d11fdb37cf82d88c8b8e3ee9f98812b0ba37f3db32a6dcd",
-      "size": 12075,
-      "normalized_sha256": "13a3243c4950f3da2d11fdb37cf82d88c8b8e3ee9f98812b0ba37f3db32a6dcd"
+      "sha256": "8f3517fe01d7ac5aa26a9dc70c75c3810ef7c8b952929f4b234ca4fb443affd6",
+      "size": 159,
+      "normalized_sha256": "8f3517fe01d7ac5aa26a9dc70c75c3810ef7c8b952929f4b234ca4fb443affd6"
     },
     "riveredge-backend/src/core/services/data/sync_from_source_fetch.py": {
       "role": "index",
@@ -19295,9 +19499,9 @@
     },
     "riveredge-backend/src/core/services/integration/document_push_silent.py": {
       "role": "index",
-      "sha256": "c82ba59969cf6e18cb107ca6f478c11e049e6c83fe8ef5ee24d4a0e555bcfbd8",
-      "size": 4495,
-      "normalized_sha256": "8e55759560f709af093cf53ea9f9939b5724b91948674647f78938df18ea62f5"
+      "sha256": "cfb1f42c817cb31b3f795811e9824d7104cf7b8586897b77ff512609a6cdaf86",
+      "size": 4805,
+      "normalized_sha256": "7c85f3f3d795ddc67edc7bfe49d0d29a7c0d4efc9650e972f90c9747180235ad"
     },
     "riveredge-backend/src/core/services/integration/document_push_slo.py": {
       "role": "index",
@@ -19948,9 +20152,9 @@
     },
     "riveredge-backend/src/core/services/scheduling/scheduled_job_handlers.py": {
       "role": "index",
-      "sha256": "85cd3ab2ffb5fe783cdfa8ca37a76af247f0888e629f37bfdceabdc620957a8f",
-      "size": 4954,
-      "normalized_sha256": "b0ae615c7a22c609488697362ab507ee290eb641f0ef22f918f7341fd0cf7ec0"
+      "sha256": "8864a30f448d20671c7d233294d2999a93757782d64501c0da0a578e282c490f",
+      "size": 5179,
+      "normalized_sha256": "b5c4c560f1f1e70914b0c62f5f53ead46769cf298ce96878b9a397ba04c81cfc"
     },
     "riveredge-backend/src/core/services/scheduling/scheduled_job_preset_service.py": {
       "role": "index",
@@ -20174,9 +20378,9 @@
     },
     "riveredge-backend/src/core/tasks/taskiq_app.py": {
       "role": "index",
-      "sha256": "b004929e7a843b320fe19f60f18f3818b70b35bce954047c0917c40596ddf4fe",
-      "size": 14650,
-      "normalized_sha256": "b004929e7a843b320fe19f60f18f3818b70b35bce954047c0917c40596ddf4fe"
+      "sha256": "b0d80d9d3d454bd6950809317478584ad1888ca981c8527a1337e6fee2d8400c",
+      "size": 14940,
+      "normalized_sha256": "b0d80d9d3d454bd6950809317478584ad1888ca981c8527a1337e6fee2d8400c"
     },
     "riveredge-backend/src/core/tasks/worker_bootstrap.py": {
       "role": "index",
@@ -21141,9 +21345,9 @@
     },
     "riveredge-backend/src/infra/services/license_center_service.py": {
       "role": "index",
-      "sha256": "295149ad8aa030cdffc9771821aeb2023e22da8e3ad24f2525efcdb27b834673",
-      "size": 14800,
-      "normalized_sha256": "5b928fb4edeb24f1f1ab97f4f92b217b3443ef523a6b93b9679d98852b717af0"
+      "sha256": "228644cac5cb036a09ff8191d2579167f11412b64e3608550249afc27802254c",
+      "size": 14608,
+      "normalized_sha256": "228644cac5cb036a09ff8191d2579167f11412b64e3608550249afc27802254c"
     },
     "riveredge-backend/src/infra/services/login_brute_force_guard.py": {
       "role": "index",
@@ -34347,9 +34551,9 @@
     },
     "riveredge-frontend/src/components/business-notification-rules/NotificationRulesPanel.tsx": {
       "role": "index",
-      "sha256": "3c0c26ac70066f6e1acf80a1edf64bb0294a13889b8c6b0aed14c98c90e1aafa",
-      "size": 43351,
-      "normalized_sha256": "3c0c26ac70066f6e1acf80a1edf64bb0294a13889b8c6b0aed14c98c90e1aafa"
+      "sha256": "f0315dcd3c10322264785f37ebaf9069a5fb18cd3b5a3b27d6b16a4b319ce648",
+      "size": 43365,
+      "normalized_sha256": "f0315dcd3c10322264785f37ebaf9069a5fb18cd3b5a3b27d6b16a4b319ce648"
     },
     "riveredge-frontend/src/components/business-notification-rules/coreNotificationRules.ts": {
       "role": "index",
@@ -36645,9 +36849,9 @@
     },
     "riveredge-frontend/src/components/uni-im/UniImCreateGroupModal.tsx": {
       "role": "index",
-      "sha256": "cbf75418ad60a424e71e928e88b7c2705301ced1dfc66273598fc6e4c55b3f91",
-      "size": 5148,
-      "normalized_sha256": "1ef9d0a159ed53346c04be7a188116ec7c3ef1206bb8569fb07864556834b162"
+      "sha256": "aaefee4070bd162126b7b3acb641fef8f095614314f17b736d52d630e5437c99",
+      "size": 5080,
+      "normalized_sha256": "aaefee4070bd162126b7b3acb641fef8f095614314f17b736d52d630e5437c99"
     },
     "riveredge-frontend/src/components/uni-im/UniImDock.tsx": {
       "role": "index",
@@ -36657,9 +36861,9 @@
     },
     "riveredge-frontend/src/components/uni-im/UniImGroupSettingsModal.tsx": {
       "role": "index",
-      "sha256": "3e11111a05255ebcb959b08b43dfc8baa3f7ff247d7ba718f04563da6fa1224c",
-      "size": 5130,
-      "normalized_sha256": "ba35785fbc51ef5d737236c8f23642ff1c49adade6000b8f5ff64f400ad21f49"
+      "sha256": "1d213627c50fe2cff49595ece17f41d03a14ecb71d7433c31fb3f979a79c22f1",
+      "size": 5043,
+      "normalized_sha256": "1d213627c50fe2cff49595ece17f41d03a14ecb71d7433c31fb3f979a79c22f1"
     },
     "riveredge-frontend/src/components/uni-im/UniImHeaderButton.tsx": {
       "role": "index",
@@ -37665,9 +37869,9 @@
     },
     "riveredge-frontend/src/hooks/useKuaiaiEntryAvailable.ts": {
       "role": "index",
-      "sha256": "d438c245f559d1d4c99a30c8e83c3cf678bd7240e69109127c9a3fdc958bf0e3",
-      "size": 1139,
-      "normalized_sha256": "d438c245f559d1d4c99a30c8e83c3cf678bd7240e69109127c9a3fdc958bf0e3"
+      "sha256": "2e4aab116e10809d554ad76ce2a4268775ade1af1cb61192fddff84c6e0886f8",
+      "size": 1351,
+      "normalized_sha256": "2e4aab116e10809d554ad76ce2a4268775ade1af1cb61192fddff84c6e0886f8"
     },
     "riveredge-frontend/src/hooks/useKuaiiotDeviceRealtime.ts": {
       "role": "index",
@@ -37803,9 +38007,9 @@
     },
     "riveredge-frontend/src/hooks/useToolbarSyncPushFlags.ts": {
       "role": "index",
-      "sha256": "91d803c0e1534315e38fd94ad9d0de42181f27d63793064f3cb0f6c4e75775bd",
-      "size": 4355,
-      "normalized_sha256": "7f733c8b14ddb7c682d0fe7f22d1ca1faa72e3c151cccae069702dd38783b48b"
+      "sha256": "bcd22a8b7f7d447b6da30396d8b4d982ce22273fdea30a044990df9be4710391",
+      "size": 5133,
+      "normalized_sha256": "bcd22a8b7f7d447b6da30396d8b4d982ce22273fdea30a044990df9be4710391"
     },
     "riveredge-frontend/src/hooks/useTouchScreen.ts": {
       "role": "index",
@@ -37869,9 +38073,9 @@
     },
     "riveredge-frontend/src/layouts/BasicLayout.tsx": {
       "role": "index",
-      "sha256": "5aac7f7f533fe603ced711c86a86e40608e056f67b715678f5f0e1ec6bcb1be2",
-      "size": 158119,
-      "normalized_sha256": "5aac7f7f533fe603ced711c86a86e40608e056f67b715678f5f0e1ec6bcb1be2"
+      "sha256": "88fea39e148af0439cc9b23f7aaae0f951c6d706d5b8aa794af1349534a30f70",
+      "size": 158109,
+      "normalized_sha256": "88fea39e148af0439cc9b23f7aaae0f951c6d706d5b8aa794af1349534a30f70"
     },
     "riveredge-frontend/src/layouts/basicLayout/KuaiconnectLockedPopoverContent.tsx": {
       "role": "index",
@@ -38775,9 +38979,9 @@
     },
     "riveredge-frontend/src/pages/system/dashboard/DashboardUpdateLogModal.tsx": {
       "role": "index",
-      "sha256": "db206340e80c4b8a52dc812f09250bbd36d00175bb729132cc3809550f8c8034",
-      "size": 19390,
-      "normalized_sha256": "45774299a91be7ed5644380f3d6cf497940587723ea14d19ec82d6e4f71e058a"
+      "sha256": "733156fdffc61443bc0ec3f616f42c87cb450e588edf974763562f4e835a0698",
+      "size": 18479,
+      "normalized_sha256": "733156fdffc61443bc0ec3f616f42c87cb450e588edf974763562f4e835a0698"
     },
     "riveredge-frontend/src/pages/system/dashboard/DashboardUsageTipsCarousel.tsx": {
       "role": "index",
@@ -38907,9 +39111,9 @@
     },
     "riveredge-frontend/src/pages/system/dashboard/platformUpdateLog.ts": {
       "role": "index",
-      "sha256": "6d5fdd3654468c065c658fef176ba60463679716c9314502fe266b98371caef4",
-      "size": 620212,
-      "normalized_sha256": "6d5fdd3654468c065c658fef176ba60463679716c9314502fe266b98371caef4"
+      "sha256": "213a03ee5ad37ccae8fe167d7115b0d684e7c27bef7da32272098612ce1cebec",
+      "size": 622082,
+      "normalized_sha256": "213a03ee5ad37ccae8fe167d7115b0d684e7c27bef7da32272098612ce1cebec"
     },
     "riveredge-frontend/src/pages/system/dashboard/platformUpdateLogDedicated.ts": {
       "role": "index",
@@ -39495,15 +39699,15 @@
     },
     "riveredge-frontend/src/routes/AppRoutes.tsx": {
       "role": "index",
-      "sha256": "a2b36123d1921926fc2056cdbd2235592bf8825bedb64ef986431f25354c7a41",
-      "size": 15377,
-      "normalized_sha256": "a2b36123d1921926fc2056cdbd2235592bf8825bedb64ef986431f25354c7a41"
+      "sha256": "41e7708c693096fee44a82c90713d97239360267779d118d9852215aae463fde",
+      "size": 15203,
+      "normalized_sha256": "41e7708c693096fee44a82c90713d97239360267779d118d9852215aae463fde"
     },
     "riveredge-frontend/src/routes/KuaiconnectRouteGate.tsx": {
       "role": "index",
-      "sha256": "4b8d413faffa09e8e8805acb8a86694dd52e13b7b0fc603adaee19af6158a4ab",
-      "size": 1135,
-      "normalized_sha256": "4b8d413faffa09e8e8805acb8a86694dd52e13b7b0fc603adaee19af6158a4ab"
+      "sha256": "880550add70a98d3926d99e3a6c63051bee2e955086c0b62389b078f1b749676",
+      "size": 1154,
+      "normalized_sha256": "880550add70a98d3926d99e3a6c63051bee2e955086c0b62389b078f1b749676"
     },
     "riveredge-frontend/src/routes/SystemRoutes.tsx": {
       "role": "index",
@@ -39543,9 +39747,9 @@
     },
     "riveredge-frontend/src/services/application.ts": {
       "role": "index",
-      "sha256": "3d2ddda555a17ac62fc6f087d093ea2321db8e639369edd476026fca26db35e6",
-      "size": 13553,
-      "normalized_sha256": "3d2ddda555a17ac62fc6f087d093ea2321db8e639369edd476026fca26db35e6"
+      "sha256": "e080a39d1ca7391fde4c0ae02c1077809475a46e84b9ab21bca4b30c6b7016f0",
+      "size": 14561,
+      "normalized_sha256": "e080a39d1ca7391fde4c0ae02c1077809475a46e84b9ab21bca4b30c6b7016f0"
     },
     "riveredge-frontend/src/services/applicationConnection.ts": {
       "role": "index",

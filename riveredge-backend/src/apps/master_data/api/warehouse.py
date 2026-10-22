@@ -68,10 +68,13 @@ warehouse_sync_service = None
 
 
 def _warehouse_sync_service():
-    from apps.master_data.services.warehouse_sync_service import WarehouseSyncService
+    from apps.common.inbound_sync_gate import inbound_sync_service
+
     global warehouse_sync_service
     if warehouse_sync_service is None:
-        warehouse_sync_service = WarehouseSyncService()
+        warehouse_sync_service = inbound_sync_service(
+            "warehouse_sync_service", "WarehouseSyncService"
+        )
     return warehouse_sync_service
 
 

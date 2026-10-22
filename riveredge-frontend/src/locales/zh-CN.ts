@@ -31590,6 +31590,30 @@ export default {
   'pages.dashboard.updateLogTab.all': '全部',
   'pages.dashboard.updateLogTab.dedicated': '定制',
   'pages.dashboard.updateLog.badge.dedicated': '定制',
+  'pages.dashboard.updateLog.entries.quotation-delete-series-latest-heal-r01.title':
+    '删除报价最新版后可继续下推与修订',
+  'pages.dashboard.updateLog.entries.quotation-delete-series-latest-heal-r01.description':
+    '软删系列最新报价单时会卸下「最新版」标记并自动晋升上一存活版本；详情与下推前也会自愈历史脏数据，避免删除后再新建/修订时提示非最新版而无法下推销售订单。',
+  'pages.dashboard.updateLog.entries.kuaizhizao-finance-api-companion-r01.title':
+    '未启用轻财务时快制造财务管理仍可正常调用',
+  'pages.dashboard.updateLog.entries.kuaizhizao-finance-api-companion-r01.description':
+    '快制造已启用且已组装轻财务后端包时，财务相关 API 与数据模型随宿主自动挂载，无需在应用中心单独启用轻财务；启用轻财务后仍可按菜单接管展示完整财务侧栏。',
+  'pages.dashboard.updateLog.entries.installed-apps-list-timeout-r01.title':
+    '应用启用列表不再因并发请求超时',
+  'pages.dashboard.updateLog.entries.installed-apps-list-timeout-r01.description':
+    '壳层多处拉取已启用应用时已统一缓存键并合并同参请求；服务端对启用列表与 PRO 激活态加短缓存并对并发请求合并计算，启停应用后自动失效，避免并行打满连接导致超时。',
+  'pages.dashboard.updateLog.entries.document-push-kuaiconnect-gate-r01.title':
+    '外推推送随快连接启用，未开通时推送入口隐藏',
+  'pages.dashboard.updateLog.entries.document-push-kuaiconnect-gate-r01.description':
+    '金蝶、OA、飞书等外部系统外推已迁入快连接；未安装或未启用时推送 Tab 与无感外推关闭，系统内下推仍可用，避免未开通专业包时误触外推服务。',
+  'pages.dashboard.updateLog.entries.inbound-sync-kuaiconnect-gate-r01.title':
+    '外部同步随快连接启用，未开通时列表仍可正常打开',
+  'pages.dashboard.updateLog.entries.inbound-sync-kuaiconnect-gate-r01.description':
+    '主数据与快制造的从源同步已迁入快连接；未安装或未启用快连接时同步入口隐藏、接口明确提示，避免拖垮销售订单等主流程。',
+  'pages.dashboard.updateLog.entries.inventory-sync-binding-sync-direction-r01.title':
+    '即时库存页不再因缺少同步方向字段报错',
+  'pages.dashboard.updateLog.entries.inventory-sync-binding-sync-direction-r01.description':
+    '部分环境即时库存同步绑定表在早期建表后未带上 sync_direction；已补迁移回填该列，打开即时库存查询与同步配置不再提示字段不存在。',
   'pages.dashboard.updateLog.entries.host-pro-orm-gate-batch-r01.title':
     '未启用专业包时宿主模块不再误触财务与办公 ORM',
   'pages.dashboard.updateLog.entries.host-pro-orm-gate-batch-r01.description':

@@ -76,8 +76,8 @@ def require_pro_orm(app_code: str) -> None:
     label = app.replace("_", "-")
     if pro_app_available(app):
         raise BusinessLogicError(
-            f"专业包应用「{label}」已组装但未启用或 ORM 未就绪，无法使用该功能。"
-            "请在应用中心启用该应用并等待服务就绪后再试。"
+            f"专业包应用「{label}」已组装但 ORM 未就绪，无法使用该功能。"
+            "请确认宿主应用（如快制造）已启用，或重启服务后再试。"
         )
     raise BusinessLogicError(
         f"当前环境未安装专业包应用「{label}」，无法使用该功能。"

@@ -267,10 +267,17 @@ async def run_event_pipeline(
 @task(schedule=[{"cron": "* * * * *"}])
 async def reporting_kingdee_push_retry_tick() -> dict:
     """每分钟重试到期的未推送成功金蝶生产汇报单（退避 1m/5m/30m/2h/8h，超限置 dead）。"""
-    from apps.kuaizhizao.services.kingdee_production_report_push_service import (
-        KingdeeProductionReportPushService,
-    )
+    from apps.common.optional_pro import pro_orm_ready
 
+    if not pro_orm_ready("kuaiconnect"):
+        return {"success": True, "skipped": True, "reason": "kuaiconnect_not_ready"}
+
+    from apps.common.document_push_gate import load_document_push_attr
+
+    KingdeeProductionReportPushService = load_document_push_attr(
+        "kingdee_production_report_push_service",
+        "KingdeeProductionReportPushService",
+    )
     return await KingdeeProductionReportPushService().retry_due_pushes()
 
 

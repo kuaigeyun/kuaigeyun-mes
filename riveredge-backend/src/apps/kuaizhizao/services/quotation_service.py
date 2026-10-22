@@ -1301,6 +1301,18 @@ class QuotationService:
             if not quotation:
                 raise NotFoundError(f"报价单不存在: {quotation_id}")
 
+        series = (
+            quotation.quotation_series_code or quotation.quotation_code or ""
+        ).strip()
+        if series:
+            healed = await self._heal_series_live_latest(tenant_id, series)
+            if healed and healed.id == quotation.id:
+                quotation = healed
+            else:
+                quotation = await Quotation.get(
+                    tenant_id=tenant_id, id=quotation_id, deleted_at__isnull=True
+                )
+
         items = None
         if include_items:
             items = await QuotationItem.filter(
@@ -1926,12 +1938,8 @@ class QuotationService:
         if not series:
             raise BusinessLogicError("报价系列编码缺失，无法修订")
 
-        latest = await Quotation.get_or_none(
-            tenant_id=tenant_id,
-            quotation_series_code=series,
-            is_latest_in_series=True,
-            deleted_at__isnull=True,
-        )
+        # 删除最新版后可能无人继承 latest；先自愈再解析
+        latest = await self._heal_series_live_latest(tenant_id, series)
         if not latest:
             raise BusinessLogicError("未找到该系列的最新版本报价单")
         if latest.id != src.id:
@@ -2103,6 +2111,56 @@ class QuotationService:
 
         return await self.get_quotation_by_id(tenant_id, new_row.id, include_items=True)
 
+    @staticmethod
+    async def _heal_series_live_latest(
+        tenant_id: int,
+        series: str,
+        *,
+        exclude_quotation_id: Optional[int] = None,
+    ) -> Optional[Quotation]:
+        """
+        保证系列在存活行中至多有一个 is_latest_in_series=True。
+        软删最新版后若无人继承，按 version_no/id 晋升上一存活版，并卸掉已删行上的 latest 标记。
+        """
+        series = (series or "").strip()
+        if not series:
+            return None
+        await Quotation.filter(
+            tenant_id=tenant_id,
+            quotation_series_code=series,
+            deleted_at__isnull=False,
+            is_latest_in_series=True,
+        ).update(is_latest_in_series=False)
+        live_q = Quotation.filter(
+            tenant_id=tenant_id,
+            quotation_series_code=series,
+            deleted_at__isnull=True,
+        )
+        if exclude_quotation_id is not None:
+            live_q = live_q.exclude(id=exclude_quotation_id)
+        latest = await live_q.filter(is_latest_in_series=True).order_by(
+            "-version_no", "-id"
+        ).first()
+        if latest:
+            # 若误有多条 latest，只保留最高版本
+            await Quotation.filter(
+                tenant_id=tenant_id,
+                quotation_series_code=series,
+                deleted_at__isnull=True,
+                is_latest_in_series=True,
+            ).exclude(id=latest.id).update(is_latest_in_series=False)
+            return latest
+        candidate = await live_q.order_by("-version_no", "-id").first()
+        if not candidate:
+            return None
+        await Quotation.filter(id=candidate.id).update(
+            is_latest_in_series=True,
+            superseded_by_id=None,
+        )
+        candidate.is_latest_in_series = True
+        candidate.superseded_by_id = None
+        return candidate
+
     async def delete_quotation(
         self,
         tenant_id: int,
@@ -2135,10 +2193,22 @@ class QuotationService:
             conversion_downstream_missing=conv_missing,
             contract_downstream_missing=contract_missing,
         )
+        series = (
+            quotation.quotation_series_code or quotation.quotation_code or ""
+        ).strip()
         now = resolve_business_datetime()
-        await Quotation.filter(
-            id=quotation_id, tenant_id=tenant_id
-        ).update(deleted_at=now)
+        async with in_transaction():
+            # 软删最新版时必须卸 latest，否则系列无人可下推/修订
+            await Quotation.filter(id=quotation_id, tenant_id=tenant_id).update(
+                deleted_at=now,
+                is_latest_in_series=False,
+            )
+            if series:
+                await self._heal_series_live_latest(
+                    tenant_id,
+                    series,
+                    exclude_quotation_id=quotation_id,
+                )
 
     async def _load_quotation_push_context(
         self,
@@ -2159,6 +2229,17 @@ class QuotationService:
         )
         if not quotation:
             raise NotFoundError(f"报价单不存在: {quotation_id}")
+        series = (
+            quotation.quotation_series_code or quotation.quotation_code or ""
+        ).strip()
+        if series:
+            healed = await self._heal_series_live_latest(tenant_id, series)
+            if healed and healed.id == quotation.id:
+                quotation = healed
+            else:
+                quotation = await Quotation.get(
+                    tenant_id=tenant_id, id=quotation_id, deleted_at__isnull=True
+                )
         conv_missing = await self._quotation_conversion_downstream_missing(
             tenant_id, quotation
         )
@@ -2335,6 +2416,17 @@ class QuotationService:
         )
         if not quotation:
             raise NotFoundError(f"报价单不存在: {quotation_id}")
+        series = (
+            quotation.quotation_series_code or quotation.quotation_code or ""
+        ).strip()
+        if series:
+            healed = await self._heal_series_live_latest(tenant_id, series)
+            if healed and healed.id == quotation.id:
+                quotation = healed
+            else:
+                quotation = await Quotation.get(
+                    tenant_id=tenant_id, id=quotation_id, deleted_at__isnull=True
+                )
         conv_missing = await self._quotation_conversion_downstream_missing(
             tenant_id, quotation
         )
@@ -2352,7 +2444,12 @@ class QuotationService:
             contract_downstream_missing=contract_missing,
             sales_review_downstream_missing=review_missing,
         )
-        if quotation.sales_order_id:
+        # 与 capability 真源一致：已接受不因 sales_order_id 残留硬拦；仅有效关联才拒绝
+        from apps.kuaizhizao.services.document_action_policy.quotation import (
+            _has_live_sales_order_link,
+        )
+
+        if _has_live_sales_order_link(quotation, conv_missing):
             raise BusinessLogicError("该报价单已关联销售订单，无法重复转换")
         items = await QuotationItem.filter(
             tenant_id=tenant_id, quotation_id=quotation_id

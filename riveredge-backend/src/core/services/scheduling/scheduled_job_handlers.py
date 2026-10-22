@@ -91,7 +91,13 @@ async def _customer_pool_recycle(tenant_id: int, _cfg: Dict[str, Any]) -> Dict[s
 
 
 async def _external_master_data_sync(tenant_id: int, _cfg: Dict[str, Any]) -> Dict[str, Any]:
-    from core.services.data.external_sync_scheduler import ExternalSyncSchedulerService
+    from apps.common.optional_pro import pro_orm_ready
+
+    if not pro_orm_ready("kuaiconnect"):
+        return {"success": True, "skipped": True, "reason": "kuaiconnect_not_ready"}
+    from apps.kuaiconnect.services.inbound_sync.external_sync_scheduler import (
+        ExternalSyncSchedulerService,
+    )
 
     stats = await ExternalSyncSchedulerService.run_due_syncs_for_tenant(tenant_id)
     return {"success": True, "stats": stats}

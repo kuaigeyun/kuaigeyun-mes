@@ -4,7 +4,7 @@
 提供应用的 CRUD 操作和安装/卸载功能。
 """
 
-from typing import Optional, List, Dict, Any, Set
+from typing import Optional, List, Dict, Any, Set, Tuple
 from fastapi import APIRouter, Depends, HTTPException, status, Query
 import hashlib
 import hmac
@@ -231,9 +231,28 @@ async def _migrate_pro_activation_registry_codes(tenant_id: int, registry: Dict[
     return registry
 
 
+_ACTIVATED_PRO_CODES_TTL_SEC = 8.0
+_activated_pro_codes_cache: Dict[int, Tuple[float, Set[str]]] = {}
+
+
+def invalidate_activated_pro_codes_cache(tenant_id: Optional[int] = None) -> None:
+    """PRO 激活/撤销后丢弃短缓存。"""
+    if tenant_id is None:
+        _activated_pro_codes_cache.clear()
+        return
+    _activated_pro_codes_cache.pop(int(tenant_id), None)
+
+
 async def _get_activated_pro_codes(tenant_id: int) -> Set[str]:
     """已激活的 PRO 应用 code（含 code 重命名迁移与许可证中心激活）。"""
+    import time
     from core.config.app_code_renames import canonicalize_app_code
+
+    cache_key = int(tenant_id)
+    now = time.monotonic()
+    cached = _activated_pro_codes_cache.get(cache_key)
+    if cached and now - cached[0] < _ACTIVATED_PRO_CODES_TTL_SEC:
+        return set(cached[1])
 
     registry = await _load_pro_activation_registry(tenant_id)
     registry = await _migrate_pro_activation_registry_codes(tenant_id, registry)
@@ -262,6 +281,7 @@ async def _get_activated_pro_codes(tenant_id: int) -> Set[str]:
         normalized = canonicalize_app_code(str(row.get("app_code") or ""))
         if normalized:
             codes.add(normalized)
+    _activated_pro_codes_cache[cache_key] = (time.monotonic(), set(codes))
     return codes
 
 
@@ -463,6 +483,7 @@ async def list_installed_applications(
     @param tenant_id: 当前组织ID（依赖注入）
     @return: 已安装的应用列表
     """
+    _ = auth
     applications = await ApplicationService.get_installed_applications(
         tenant_id=tenant_id,
         is_active=is_active,
@@ -836,6 +857,12 @@ async def enable_application(
         app_code = application.get("code") or application.get("uuid")
         if app_code:
             await ApplicationRegistryService.register_single_app(app_code)
+            from core.services.application.enabled_apps import runtime_companions_for_host
+            from apps.common.optional_pro import pro_app_available
+
+            for companion in runtime_companions_for_host(str(app_code)):
+                if pro_app_available(companion):
+                    await ApplicationRegistryService.register_single_app(companion)
 
         return ApplicationResponse.model_validate(_application_response_dict(application, pro_info))
     except NotFoundError as e:
@@ -900,6 +927,7 @@ async def activate_pro_application(
         "activated_at": to_api_isoformat(now_utc()),
     }
     await _save_pro_activation_registry(tenant_id, registry)
+    invalidate_activated_pro_codes_cache(tenant_id)
 
     activated_codes = await _get_activated_pro_codes(tenant_id)
     pro_info = _enrich_app_with_pro_info(app, activated_codes)

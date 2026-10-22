@@ -38,4 +38,5 @@ standard: 真源在 pro 仓；主仓 gitignore + 占位；`scan_pro_oss_layout.p
 ## 扩展
 
 - 组装后财务 API 仍走 `/apps/kuaicaiwu/*`（须 compose kuaicaiwu 后端）
+- **未启用轻财务**：快制造启用且包在盘时由 `RUNTIME_API_COMPANIONS` 伴生挂 ORM/API（见 `features/kuaizhizao-finance-api-companion.md`）；侧栏仍只在启用轻财务后做菜单接管
 - 生产带财务/研发：部署前 `compose` 链入 pro，再跑 migrate；纯开源可不 compose，migrate 应能通过

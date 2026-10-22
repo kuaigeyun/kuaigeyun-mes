@@ -1231,20 +1231,35 @@ class ReportingService(AppBaseService[ReportingRecord]):
     ) -> None:
         """审核通过后外推：唯一入口 DocumentPushService（禁止直连金蝶服务）。"""
         try:
-            from apps.kuaizhizao.services.document_push_service import (
-                RPT_KD_PROFILE,
-                DocumentPushService,
-            )
-            from apps.kuaizhizao.services.kingdee_production_report_push_service import (
-                KingdeeProductionReportPushService,
+            from apps.common.optional_pro import pro_orm_ready
+
+            if not pro_orm_ready("kuaiconnect"):
+                logger.info(
+                    "报工审核通过后外推跳过：快连接未就绪 tenant_id={} record_id={}",
+                    tenant_id,
+                    getattr(record, "id", None),
+                )
+                return
+
+            from apps.common.document_push_gate import (
+                document_push_service,
+                load_document_push_attr,
             )
 
-            result = await DocumentPushService().push(
+            rpt_profile = load_document_push_attr(
+                "document_push_service", "RPT_KD_PROFILE"
+            )
+            KingdeeProductionReportPushService = load_document_push_attr(
+                "kingdee_production_report_push_service",
+                "KingdeeProductionReportPushService",
+            )
+
+            result = await document_push_service().push(
                 tenant_id=tenant_id,
                 acting_user_id=int(acting_user_id),
                 source_type="reporting_record",
                 source_id=int(record.id),
-                target_profile=RPT_KD_PROFILE,
+                target_profile=rpt_profile,
             )
             # fail_on_error：业务配置要求失败则阻断审核成功路径
             if isinstance(result, dict) and not result.get("success") and not result.get("skipped"):
@@ -1288,9 +1303,13 @@ class ReportingService(AppBaseService[ReportingRecord]):
         if record.status != "approved":
             raise BusinessLogicError("仅已审核通过的报工记录可重推外部生产汇报单")
 
-        from apps.kuaizhizao.services.document_push_service import (
-            RPT_KD_PROFILE,
-            DocumentPushService,
+        from apps.common.document_push_gate import (
+            document_push_service,
+            load_document_push_attr,
+        )
+
+        rpt_profile = load_document_push_attr(
+            "document_push_service", "RPT_KD_PROFILE"
         )
 
         await ReportingRecord.filter(id=record_id).update(
@@ -1299,12 +1318,12 @@ class ReportingService(AppBaseService[ReportingRecord]):
             kingdee_push_next_at=None,
             kingdee_push_last_error=None,
         )
-        return await DocumentPushService().push(
+        return await document_push_service().push(
             tenant_id=tenant_id,
             acting_user_id=int(acting_user_id),
             source_type="reporting_record",
             source_id=int(record_id),
-            target_profile=RPT_KD_PROFILE,
+            target_profile=rpt_profile,
         )
 
     async def create_reporting_record(
