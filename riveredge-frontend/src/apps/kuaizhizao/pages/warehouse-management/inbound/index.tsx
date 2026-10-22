@@ -19,6 +19,7 @@ import {
   CheckCircleOutlined,
   DeleteOutlined,
   RollbackOutlined,
+  PlusOutlined,
 } from '@ant-design/icons';
 import { UniTable, type UniTableRequestMeta } from '../../../../../components/uni-table';
 import {
@@ -36,7 +37,7 @@ import {
 import { buildHubMergedCustomFieldColumns } from '../../../../../components/custom-fields/hubCustomFieldListColumns';
 import { ListPageTemplate, MODAL_CONFIG, DRAWER_CONFIG, WAREHOUSE_DETAIL_TABLE_STYLES } from '../../../../../components/layout-templates';
 import { LinkedDocumentCodesFromFields } from '../../../../../components/linked-document-code';
-import { UniPullLoadButton } from '../../../../../components/uni-pull';
+import { UniPullCreateToolbar, UniPullLoadButton } from '../../../../../components/uni-pull';
 import { useResourcePermissions } from '../../../../../hooks/useResourcePermissions';
 import { useGlobalStore } from '../../../../../stores';
 import { UniTableDetailHeader } from '../../../../../components/uni-table-detail/UniTableDetail';
@@ -121,6 +122,7 @@ import { fetchPurchaseReceiptIqcEnsure } from './inboundPurchaseIqcGate';
 import { pullPaymentApplicationFromPurchaseReceipt } from '../../../services/payment-application';
 import { PurchaseReceiptIqcReviewModal } from './PurchaseReceiptIqcReviewModal';
 import PurchaseReceiptEditModal from './PurchaseReceiptEditModal';
+import PurchaseReceiptCreateModal from './PurchaseReceiptCreateModal';
 import OtherInboundEditModal from './OtherInboundEditModal';
 import { fetchCustomerMaterialIqcEnsure } from './inboundCustomerMaterialIqcGate';
 import { CustomerMaterialIqcReviewModal } from './CustomerMaterialIqcReviewModal';
@@ -606,11 +608,6 @@ const InboundPage: React.FC<InboundHubPageProps> = ({
       ),
     [hubScopedReceiptTypes],
   );
-  const handleCreate = useCallback(() => {
-    quickPullRef.current?.open(defaultInboundQuickPullKey);
-  }, [defaultInboundQuickPullKey]);
-  useNewShortcut(handleCreate);
-
   const handleReceiptTypeFilterChange = useCallback((value: string) => {
     const next = value || 'all';
     // 同步写入 ref，避免 setState 后立刻 reload 仍读到旧筛选值
@@ -640,7 +637,25 @@ const InboundPage: React.FC<InboundHubPageProps> = ({
     [t],
   );
   const inboundPerms = useResourcePermissions(permissionResource);
+  const [purchaseReceiptCreateOpen, setPurchaseReceiptCreateOpen] = useState(false);
+  const enablePurchaseBlankCreate = fixedReceiptType === 'purchase' && inboundPerms.canCreate;
+
+  const handleCreate = useCallback(() => {
+    if (enablePurchaseBlankCreate) {
+      setPurchaseReceiptCreateOpen(true);
+      return;
+    }
+    quickPullRef.current?.open(defaultInboundQuickPullKey);
+  }, [enablePurchaseBlankCreate, defaultInboundQuickPullKey]);
+  useNewShortcut(handleCreate);
+
+  const purchaseCreateButtonLabel = useMemo(
+    () => withSingleNewShortcutHint(t('app.kuaizhizao.warehouseInbound.createPurchaseReceipt')),
+    [t],
+  );
+
   const paymentApplicationPerms = useResourcePermissions('kuaizhizao:payment-application');
+  const purchaseReturnPerms = useResourcePermissions('kuaizhizao:purchase-return');
   const currentUser = useCurrentUser();
   const packingBindingPerms = useResourcePermissions('kuaizhizao:production-execution-packing-binding');
   const invalidateMenuBadgeCounts = useInvalidateMenuBadgeCounts();
@@ -2141,6 +2156,28 @@ const InboundPage: React.FC<InboundHubPageProps> = ({
             </Button>,
           );
         }
+        if (
+          record.receipt_type === 'purchase' &&
+          posted &&
+          record.id &&
+          purchaseReturnPerms.canCreate &&
+          record.capabilities?.push_purchase_return?.allowed === true
+        ) {
+          nodes.push(
+            <Button
+              {...rowActionKind('execute')}
+              {...rowActionLabelKeep()}
+              key="purchase-return"
+              onClick={() => {
+                navigate(
+                  `/apps/kuaizhizao/purchase-management/purchase-returns?pullPurchaseReceiptId=${record.id}`,
+                );
+              }}
+            >
+              {t('app.kuaizhizao.warehouseInbound.action.pushPurchaseReturn')}
+            </Button>,
+          );
+        }
         return nodes;
       },
     },
@@ -2152,6 +2189,8 @@ const InboundPage: React.FC<InboundHubPageProps> = ({
     inboundPerms,
     packingBindingPerms.canRead,
     showAmount,
+    paymentApplicationPerms.canCreate,
+    purchaseReturnPerms.canCreate,
   ],
   );
 
@@ -2528,8 +2567,21 @@ const InboundPage: React.FC<InboundHubPageProps> = ({
           listRowsRef.current = next;
         }}
         toolBarRender={() => {
-          if (!inboundPullMenuSpecs.length) return [];
+          if (!inboundPullMenuSpecs.length && !enablePurchaseBlankCreate) return [];
           const pullMenuItems = buildKuaizhizaoPullCreateMenuItems(t, inboundPullMenuSpecs);
+          if (enablePurchaseBlankCreate && inboundPullMenuSpecs.length) {
+            return [
+              <UniPullCreateToolbar
+                key="inbound-purchase-blank-create"
+                compactKey="inbound-purchase-blank-create"
+                createIcon={<PlusOutlined />}
+                createLabel={purchaseCreateButtonLabel}
+                onCreate={handleCreate}
+                menuItems={pullMenuItems}
+              />,
+            ];
+          }
+          if (!inboundPullMenuSpecs.length) return [];
           return [
             <UniPullLoadButton
               key="inbound-pull-load"
@@ -3091,6 +3143,14 @@ const InboundPage: React.FC<InboundHubPageProps> = ({
         navigate={navigate}
         onCancel={handleFqcReviewCancel}
         onContinue={() => void handleFqcReviewContinue()}
+      />
+      <PurchaseReceiptCreateModal
+        open={purchaseReceiptCreateOpen}
+        onClose={() => setPurchaseReceiptCreateOpen(false)}
+        onSuccess={() => {
+          invalidateMenuBadgeCounts();
+          actionRef.current?.reload();
+        }}
       />
       <PurchaseReceiptEditModal
         open={editModalRecord?.receipt_type === 'purchase'}

@@ -25,6 +25,18 @@ from apps.kuaizhizao.services.payment_application_service import PaymentApplicat
 from infra.exceptions.exceptions import NotFoundError, BusinessLogicError, ValidationError
 
 
+def prepayment_application_base_amount(order: Any) -> Decimal:
+    """付款申请自采购订单取单：有预付计划用预付额，否则用订单总额。"""
+    prepay = Decimal(str(getattr(order, "prepayment_amount", 0) or 0))
+    if prepay > 0:
+        return prepay
+    return Decimal(str(getattr(order, "total_amount", 0) or 0))
+
+
+def compute_prepayment_application_remaining(order: Any, reserved: Decimal) -> Decimal:
+    return max(Decimal("0"), prepayment_application_base_amount(order) - reserved)
+
+
 class PaymentApplicationPullService:
     def __init__(self) -> None:
         self._apps = PaymentApplicationService()
@@ -86,9 +98,8 @@ class PaymentApplicationPullService:
         prepay_map = await _order_prepayment_linked_by_ids(
             tenant_id, [purchase_order_id], source_type="purchase_order", target_type="payment"
         )
-        amount = Decimal(str(order.prepayment_amount or 0))
         reserved = await self._sum_prepayment_application_reserved(tenant_id, purchase_order_id)
-        max_push = max(Decimal("0"), amount - reserved)
+        max_push = compute_prepayment_application_remaining(order, reserved)
         require_app = await BusinessConfigService().get_finance_require_payment_application(
             tenant_id
         )

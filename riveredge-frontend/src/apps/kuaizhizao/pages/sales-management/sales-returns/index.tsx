@@ -121,8 +121,10 @@ import { mapAttachmentsToUploadList, normalizeDocumentAttachments } from '../../
 import { buildKuaizhizaoPullCreateMenuItems, resolveKuaizhizaoDocumentAction } from '../../../constants/documentActionRegistry';
 import { useKuaizhizaoPrintModal } from '../../../hooks/useKuaizhizaoPrintModal';
 import { formatBusinessDateOnly, formatDateTime, formatQuantity, formatAmount } from '../../../../../utils/format';
+import { useNumericPrecision } from '../../../../../hooks/useNumericPrecision';
 import type { SalesReturnDeliveryPullLine, SalesReturnOrderPullLine } from '../../../services/warehouse-execution';
-import { QuantityWithUnitDisplay } from '../../../../../components/quantity-with-unit';
+import { QuantityWithUnitDisplay, buildDocumentLineDualQuantityFormColumns } from '../../../../../components/quantity-with-unit';
+import { pickDocumentLineDualQuantityFields } from '../../../../../utils/materialDualQuantity';
 import { extractProTableSort } from '../../../../../utils/tableQueryKey';
 import { formDateRangeFormItemProps } from '../../../../../utils/formDate';
 import { useImportDictionaryOptions } from '../../../../../hooks/useImportDictionaryOptions';
@@ -355,6 +357,7 @@ function getImportRowValue(row: Record<string, unknown>, keys: string[]) {
 
 const SalesReturnsPage: React.FC = () => {
   const { t, i18n } = useTranslation();
+  const { quantity: quantityDecimals } = useNumericPrecision();
   const { openPrint, PrintModal } = useKuaizhizaoPrintModal();
   const pullFromSalesOrderAction = resolveKuaizhizaoDocumentAction(t, 'sales_return.pull_from_sales_order');
   const pullFromSalesDeliveryAction = resolveKuaizhizaoDocumentAction(t, 'sales_return.pull_from_sales_delivery');
@@ -903,6 +906,7 @@ const SalesReturnsPage: React.FC = () => {
         partner_material_code: it.partner_material_code ?? undefined,
         partner_material_name: it.partner_material_name ?? undefined,
         material_unit: it.material_unit || t('app.kuaizhizao.salesReturn.defaultUnit'),
+        ...pickDocumentLineDualQuantityFields(it as Record<string, unknown>),
         return_quantity: qty,
         unit_price: price,
         total_amount: total,
@@ -2257,6 +2261,19 @@ const SalesReturnsPage: React.FC = () => {
                     },
                     ...buildDocumentDetailSpecModelFormColumns(t),
                     ...buildDocumentDetailPartnerMaterialFormColumns(t, 'customer'),
+                    ...buildDocumentLineDualQuantityFormColumns({
+                      t,
+                      getForm: () => formRef.current,
+                      quantityField: 'return_quantity',
+                      unitField: 'material_unit',
+                      scenario: 'sale',
+                      quantityDecimals,
+                      unitWidth: DOCUMENT_DETAIL_COL_WIDTH.unit,
+                      quantityWidth: DOCUMENT_DETAIL_COL_WIDTH.quantity + 80,
+                      controlSize: DOCUMENT_DETAIL_CONTROL_SIZE,
+                      unitColumnSpread: DOCUMENT_DETAIL_TEXT_COL,
+                      quantityColumnSpread: DOCUMENT_DETAIL_NUM_COL,
+                    }),
                     {
                       title: t('app.kuaizhizao.salesReturn.batchNumber'),
                       dataIndex: 'batch_number',
@@ -2324,17 +2341,6 @@ const SalesReturnsPage: React.FC = () => {
                             allowClear
                             disabled={!selectedWarehouseId}
                           />
-                        </AntForm.Item>
-                      ),
-                    },
-                    {
-                      title: t('app.kuaizhizao.salesReturn.returnQuantity'),
-                      dataIndex: 'return_quantity',
-                      width: DOCUMENT_DETAIL_COL_WIDTH.quantity,
-                      ...DOCUMENT_DETAIL_NUM_COL,
-                      render: (_: unknown, __: unknown, index: number) => (
-                        <AntForm.Item name={[index, 'return_quantity']} noStyle>
-                          <InputNumber size={DOCUMENT_DETAIL_CONTROL_SIZE} style={{ width: '100%' }} min={1} />
                         </AntForm.Item>
                       ),
                     },

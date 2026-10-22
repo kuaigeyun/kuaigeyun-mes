@@ -32,6 +32,8 @@ import { UniLifecycle, UniLifecycleStepper } from '../../../../../components/uni
 import { warehouseApi as masterDataWarehouseApi } from '../../../../master-data/services/warehouse';
 import DocumentAttachmentsField from '../../../components/DocumentAttachmentsField';
 import { DocumentLineUnitSelect } from '../../../../../components/quantity-with-unit';
+import { DocumentLineDualQuantityFormCell } from '../../../../../components/quantity-with-unit/documentLineDualQuantityColumn';
+import { pickDocumentLineDualQuantityFields } from '../../../../../utils/materialDualQuantity';
 import { normalizeDocumentAttachments } from '../../../utils/documentAttachments';
 import { rowActionKind, rowActionLabelKeep } from '../../../../../components/uni-action';
 import { ActionConfirmPopconfirm } from '../../../../../components/action-confirm';
@@ -579,6 +581,7 @@ const MaterialBorrowsPage: React.FC = () => {
           material_code: it.material_code || '',
           material_name: it.material_name || '',
           material_unit: it.material_unit || '',
+          ...pickDocumentLineDualQuantityFields(it as Record<string, unknown>),
           location_code: it.location_code || undefined,
           borrow_quantity: Number(it.borrow_quantity) || 0,
           warehouse_id: values.warehouse_id,
@@ -963,11 +966,29 @@ const MaterialBorrowsPage: React.FC = () => {
                   {
                     title: t('common.quantity'),
                     dataIndex: 'borrow_quantity',
-                    width: 100,
+                    width: 180,
                     align: 'right' as const,
                     render: (_: any, __: any, index: number) => (
-                      <AntForm.Item name={[index, 'borrow_quantity']} rules={[{ required: true, message: t('app.kuaizhizao.warehouseOutbound.field.required') }, { type: 'number', min: 0.01, message: '>0' }]} style={{ margin: 0 }}>
-                        <InputNumber placeholder={t('common.quantity')} min={0} precision={quantityDecimals} style={{ width: '100%' }} size="small" />
+                      <AntForm.Item
+                        noStyle
+                        shouldUpdate={(prev, curr) => prev?.items?.[index]?.material_id !== curr?.items?.[index]?.material_id}
+                      >
+                        {({ getFieldValue }) => {
+                          const materialId = getFieldValue(['items', index, 'material_id']);
+                          if (!formRef.current) return null;
+                          return (
+                            <DocumentLineDualQuantityFormCell
+                              form={formRef.current}
+                              listName="items"
+                              rowIndex={index}
+                              quantityField="borrow_quantity"
+                              unitField="material_unit"
+                              scenario="purchase"
+                              quantityPrecision={quantityDecimals}
+                              materialId={materialId}
+                            />
+                          );
+                        }}
                       </AntForm.Item>
                     ),
                   },

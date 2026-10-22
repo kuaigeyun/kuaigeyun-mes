@@ -2596,7 +2596,7 @@ async def apply_plan_outsource_inspection(
 )
 async def revoke_conduct_outsource_inspection(
     inspection_id: int,
-    _auth=_OSQC_EXECUTE,
+    _auth=_OSQC_UPDATE,
     current_user: User = Depends(get_current_user),
     tenant_id: int = Depends(get_current_tenant),
 ) -> OutsourceInspectionResponse:
@@ -2767,7 +2767,7 @@ async def apply_plan_quality_patrol(
 )
 async def revoke_conduct_quality_patrol(
     inspection_id: int,
-    _auth=_PATROL_EXECUTE,
+    _auth=_PATROL_UPDATE,
     current_user: User = Depends(get_current_user),
     tenant_id: int = Depends(get_current_tenant),
 ) -> QualityPatrolResponse:

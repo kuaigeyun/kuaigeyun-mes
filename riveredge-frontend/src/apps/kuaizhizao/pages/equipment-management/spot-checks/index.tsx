@@ -25,6 +25,7 @@ import { withSingleNewShortcutHint } from '../../../../../utils/globalNewShortcu
 import {
   buildDetailDrawerEditExtra,
   EquipmentMasterDetailDrawer,
+  FormModalLinesTableScroll,
   MasterDataLinesTable,
   useEquipmentDetailDrawer,
 } from '../shared/equipmentMasterDataDetail';
@@ -990,7 +991,7 @@ const SpotChecksPage: React.FC = () => {
         onFinish={handleSubmit}
         isEdit={isEdit}
         loading={submitting}
-        width={screens.md ? MODAL_CONFIG.LARGE_WIDTH : Math.min(360, window.innerWidth - 24)}
+        width={screens.md ? MODAL_CONFIG.EXTRA_LARGE_WIDTH : Math.min(360, window.innerWidth - 24)}
         formRef={formRef}
         initialValues={formInitialValues}
         grid={false}
@@ -1096,15 +1097,16 @@ const SpotChecksPage: React.FC = () => {
           </div>
         ) : (
           previewLines.length > 0 && (
-            <Table
-              size="small"
-              rowKey={(r) => String(r.line_no ?? r.item_id)}
-              columns={lineColumns}
-              dataSource={previewLines}
-              pagination={false}
-              style={{ marginTop: 16 }}
-              scroll={{ x: 1100 }}
-            />
+            <FormModalLinesTableScroll style={{ marginTop: 16 }}>
+              <Table
+                size="small"
+                rowKey={(r) => String(r.line_no ?? r.item_id)}
+                columns={lineColumns}
+                dataSource={previewLines}
+                pagination={false}
+                scroll={{ x: 'max-content' }}
+              />
+            </FormModalLinesTableScroll>
           )
         )}
         <Row gutter={16} style={{ marginTop: 16 }}>

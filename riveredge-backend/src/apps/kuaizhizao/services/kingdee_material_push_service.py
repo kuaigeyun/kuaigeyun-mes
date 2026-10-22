@@ -72,6 +72,9 @@ def build_kingdee_bd_material_model(
         model["FMaterialGroup"] = {"FNumber": group_number}
     if unit_number:
         model["FBaseUnitId"] = {"FNumber": unit_number}
+    inv_category = str(getattr(material, "inventory_category", None) or "").strip()
+    if inv_category:
+        model["FCategoryID"] = {"FNumber": inv_category}
 
     default_field_map = {
         "create_org_number": "FCreateOrgId.FNumber",

@@ -21,6 +21,7 @@ from core.services.authorization.data_scope_service import DataScopeService
 from infra.models.user import User
 from tortoise.exceptions import IntegrityError
 from infra.exceptions.exceptions import ValidationError, BusinessLogicError, NotFoundError
+from apps.kuaizhizao.api.pull_query_params import PullQueryDateFrom, PullQueryDateTo
 
 from apps.kuaizhizao.services.warehouse_service import (
     ProductionPickingService,
@@ -41,6 +42,7 @@ from apps.kuaizhizao.services.semi_finished_goods_receipt_service import SemiFin
 from apps.kuaizhizao.services.inventory_analysis_service import InventoryAnalysisService
 from apps.kuaizhizao.services.inventory_alert_service import InventoryAlertRuleService, InventoryAlertService
 from apps.kuaizhizao.services.packing_binding_service import PackingBindingService, PACKING_BINDING_SORTABLE_FIELDS
+from apps.kuaizhizao.services.packing_profile_service import PackingProfileService
 from apps.kuaizhizao.services.customer_material_registration_service import (
     BarcodeMappingRuleService,
     CustomerMaterialRegistrationService,
@@ -58,6 +60,7 @@ from apps.kuaizhizao.services.warehouse_wo_outsource_pull_service import (
 batching_order_service = BatchingOrderService()
 batching_center_service = BatchingCenterService()
 packing_binding_service = PackingBindingService()
+packing_profile_service = PackingProfileService()
 inventory_alert_rule_service = InventoryAlertRuleService()
 inventory_alert_service = InventoryAlertService()
 inventory_analysis_service = InventoryAnalysisService()
@@ -97,6 +100,7 @@ from apps.kuaizhizao.schemas.warehouse import (
     ProductionReturnPreviewResponse,
     SalesOrderReturnPreviewResponse,
     SalesDeliveryReturnPreviewResponse,
+    PurchaseReceiptReturnPreviewResponse,
     CustomerOutboundBatchOption,
     PurchaseReceiptCreate,
     PurchaseReceiptUpdate,
@@ -160,6 +164,15 @@ from apps.kuaizhizao.schemas.packing_binding import (
     PackingBindingStatisticsResponse,
     PackingBindingTaskPoolResponse,
     PackingSourceRemainingResponse,
+    PackingSessionOpenRequest,
+    PackingSessionScanRequest,
+    PackingNestPalletRequest,
+    PackingConsumeRequest,
+    PackingConsumeResponse,
+    PackingProfileResponse,
+    PackingProfileUpdate,
+    PackingCartonizationSuggestRequest,
+    PackingCartonizationSuggestResponse,
 )
 from apps.kuaizhizao.schemas.customer_material_registration import (
     BarcodeMappingRuleCreate,
@@ -738,6 +751,8 @@ async def list_production_picking_work_order_pull_lines(
     keyword: Optional[str] = Query(None, description="物料编码/名称/规格"),
     work_order_id: Optional[int] = Query(None, description="来源工单"),
     pullable_only: bool = Query(True),
+    date_from: PullQueryDateFrom = None,
+    date_to: PullQueryDateTo = None,
     current_user: User = Depends(get_current_user),
     tenant_id: int = Depends(get_current_tenant),
 ):
@@ -749,6 +764,8 @@ async def list_production_picking_work_order_pull_lines(
             keyword=keyword,
             work_order_id=work_order_id,
             pullable_only=pullable_only,
+            date_from=date_from,
+            date_to=date_to,
         )
     except BusinessLogicError as e:
         raise HTTPException(status_code=http_status.HTTP_400_BAD_REQUEST, detail=str(e))
@@ -990,6 +1007,8 @@ async def list_production_return_picking_item_pull_lines(
     keyword: Optional[str] = Query(None, description="物料编码/名称/规格"),
     work_order_id: Optional[int] = Query(None, description="来源工单"),
     pullable_only: bool = Query(True),
+    date_from: PullQueryDateFrom = None,
+    date_to: PullQueryDateTo = None,
     current_user: User = Depends(get_current_user),
     tenant_id: int = Depends(get_current_tenant),
 ):
@@ -1001,6 +1020,8 @@ async def list_production_return_picking_item_pull_lines(
             keyword=keyword,
             work_order_id=work_order_id,
             pullable_only=pullable_only,
+            date_from=date_from,
+            date_to=date_to,
         )
     except BusinessLogicError as e:
         raise HTTPException(status_code=http_status.HTTP_400_BAD_REQUEST, detail=str(e))
@@ -2021,6 +2042,8 @@ async def list_finished_goods_work_order_pull_lines(
     keyword: Optional[str] = Query(None, description="物料编码/名称/规格"),
     work_order_id: Optional[int] = Query(None, description="来源工单"),
     pullable_only: bool = Query(True),
+    date_from: PullQueryDateFrom = None,
+    date_to: PullQueryDateTo = None,
     current_user: User = Depends(get_current_user),
     tenant_id: int = Depends(get_current_tenant),
 ):
@@ -2032,6 +2055,8 @@ async def list_finished_goods_work_order_pull_lines(
             keyword=keyword,
             work_order_id=work_order_id,
             pullable_only=pullable_only,
+            date_from=date_from,
+            date_to=date_to,
         )
     except BusinessLogicError as e:
         raise HTTPException(status_code=http_status.HTTP_400_BAD_REQUEST, detail=str(e))
@@ -2705,6 +2730,169 @@ async def seal_packing_binding(
         tenant_id=tenant_id,
         binding_id=binding_id,
     )
+
+
+@router.post(
+    "/packing-bindings/session/open",
+    response_model=PackingBindingResponse,
+    summary="Open packing session (allocate box HU)",
+)
+async def open_packing_session(
+    body: PackingSessionOpenRequest,
+    current_user: User = Depends(get_current_user),
+    tenant_id: int = Depends(get_current_tenant),
+) -> PackingBindingResponse:
+    return await packing_binding_service.open_packing_session(
+        tenant_id=tenant_id,
+        source_type=body.source_type,
+        source_id=body.source_id,
+        product_id=body.product_id,
+        source_line_id=body.source_line_id,
+        bound_by=current_user.id,
+        box_no=body.box_no,
+        packing_material_id=body.packing_material_id,
+        packing_material_code=body.packing_material_code,
+        packing_material_name=body.packing_material_name,
+    )
+
+
+@router.post(
+    "/packing-bindings/{binding_id}/session/scan",
+    response_model=PackingBindingResponse,
+    summary="Scan serial into open packing box",
+)
+async def scan_packing_session(
+    binding_id: int,
+    body: PackingSessionScanRequest,
+    current_user: User = Depends(get_current_user),
+    tenant_id: int = Depends(get_current_tenant),
+) -> PackingBindingResponse:
+    return await packing_binding_service.scan_into_packing_session(
+        tenant_id=tenant_id,
+        binding_id=binding_id,
+        serial_number=body.serial_number,
+        quantity=body.quantity,
+        scanned_by=current_user.id,
+    )
+
+
+@router.post(
+    "/packing-bindings/lines/{line_id}/unbind",
+    response_model=PackingBindingResponse,
+    summary="Unbind packing line (audit trail)",
+)
+async def unbind_packing_line(
+    line_id: int,
+    current_user: User = Depends(get_current_user),
+    tenant_id: int = Depends(get_current_tenant),
+) -> PackingBindingResponse:
+    return await packing_binding_service.unbind_packing_line(
+        tenant_id=tenant_id,
+        line_id=line_id,
+        operator_id=current_user.id,
+    )
+
+
+@router.post(
+    "/packing-bindings/pallets/nest",
+    response_model=List[PackingBindingListResponse],
+    summary="Nest sealed cartons on pallet",
+)
+async def nest_packing_pallet(
+    body: PackingNestPalletRequest,
+    current_user: User = Depends(get_current_user),
+    tenant_id: int = Depends(get_current_tenant),
+) -> List[PackingBindingListResponse]:
+    return await packing_binding_service.nest_boxes_on_pallet(
+        tenant_id=tenant_id,
+        pallet_no=body.pallet_no,
+        box_nos=body.box_nos,
+    )
+
+
+@router.get(
+    "/packing-bindings/resolve-box/{box_no}",
+    response_model=PackingBindingResponse,
+    summary="Resolve box HU by box number",
+)
+async def resolve_packing_box(
+    box_no: str,
+    current_user: User = Depends(get_current_user),
+    tenant_id: int = Depends(get_current_tenant),
+) -> PackingBindingResponse:
+    return await packing_binding_service.resolve_box(tenant_id=tenant_id, box_no=box_no)
+
+
+@router.post(
+    "/packing-bindings/consume",
+    response_model=PackingConsumeResponse,
+    summary="Consume sealed box or serial for source document",
+)
+async def consume_packing_hu(
+    body: PackingConsumeRequest,
+    current_user: User = Depends(get_current_user),
+    tenant_id: int = Depends(get_current_tenant),
+) -> PackingConsumeResponse:
+    result = await packing_binding_service.consume_packing_hu(
+        tenant_id=tenant_id,
+        source_type=body.source_type,
+        source_id=body.source_id,
+        box_nos=body.box_nos,
+        serial_numbers=body.serial_numbers,
+        operator_id=current_user.id,
+    )
+    return PackingConsumeResponse.model_validate(result)
+
+
+@router.get(
+    "/packing-profiles",
+    response_model=List[PackingProfileResponse],
+    summary="List packing profiles",
+)
+async def list_packing_profiles(
+    current_user: User = Depends(get_current_user),
+    tenant_id: int = Depends(get_current_tenant),
+) -> List[PackingProfileResponse]:
+    await packing_profile_service.ensure_tenant_default_profile(tenant_id)
+    rows = await packing_profile_service.list_profiles(tenant_id)
+    return [PackingProfileResponse.model_validate(r) for r in rows]
+
+
+@router.put(
+    "/packing-profiles/{profile_id}",
+    response_model=PackingProfileResponse,
+    summary="Update packing profile",
+)
+async def update_packing_profile(
+    profile_id: int,
+    body: PackingProfileUpdate,
+    current_user: User = Depends(get_current_user),
+    tenant_id: int = Depends(get_current_tenant),
+) -> PackingProfileResponse:
+    data = body.model_dump(exclude_unset=True)
+    row = await packing_profile_service.update_profile(tenant_id, profile_id, data)
+    return PackingProfileResponse.model_validate(row)
+
+
+@router.post(
+    "/packing-profiles/suggest-cartonization",
+    response_model=PackingCartonizationSuggestResponse,
+    summary="Suggest box count from profile capacity",
+)
+async def suggest_packing_cartonization(
+    body: PackingCartonizationSuggestRequest,
+    current_user: User = Depends(get_current_user),
+    tenant_id: int = Depends(get_current_tenant),
+) -> PackingCartonizationSuggestResponse:
+    profile = await packing_profile_service.get_effective_profile(
+        tenant_id, material_id=body.material_id
+    )
+    result = packing_profile_service.suggest_cartonization(
+        profile,
+        line_count=body.line_count,
+        total_quantity=body.total_quantity,
+    )
+    return PackingCartonizationSuggestResponse.model_validate(result)
 
 
 @router.get("/packing-bindings/{binding_id}", response_model=PackingBindingResponse, summary="Get packing binding")
@@ -3723,6 +3911,8 @@ async def list_sales_delivery_sales_order_pull_lines(
     keyword: Optional[str] = Query(None, description="物料编码/名称/规格"),
     sales_order_id: Optional[int] = Query(None, description="来源销售订单"),
     pullable_only: bool = Query(True, description="仅剩余可出库量大于 0"),
+    date_from: PullQueryDateFrom = None,
+    date_to: PullQueryDateTo = None,
     current_user: User = Depends(get_current_user),
     tenant_id: int = Depends(get_current_tenant),
 ):
@@ -3734,6 +3924,8 @@ async def list_sales_delivery_sales_order_pull_lines(
             keyword=keyword,
             sales_order_id=sales_order_id,
             pullable_only=pullable_only,
+            date_from=date_from,
+            date_to=date_to,
         )
     except BusinessLogicError as e:
         raise HTTPException(status_code=http_status.HTTP_400_BAD_REQUEST, detail=str(e))
@@ -3802,6 +3994,8 @@ async def list_sales_delivery_shipment_notice_pull_lines(
     keyword: Optional[str] = Query(None, description="物料编码/名称/规格"),
     notice_id: Optional[int] = Query(None, description="来源发货通知"),
     pullable_only: bool = Query(True, description="仅剩余可出库量大于 0"),
+    date_from: PullQueryDateFrom = None,
+    date_to: PullQueryDateTo = None,
     current_user: User = Depends(get_current_user),
     tenant_id: int = Depends(get_current_tenant),
 ):
@@ -3813,6 +4007,8 @@ async def list_sales_delivery_shipment_notice_pull_lines(
             keyword=keyword,
             notice_id=notice_id,
             pullable_only=pullable_only,
+            date_from=date_from,
+            date_to=date_to,
         )
     except BusinessLogicError as e:
         raise HTTPException(status_code=http_status.HTTP_400_BAD_REQUEST, detail=str(e))
@@ -3867,6 +4063,8 @@ async def list_outsource_issue_work_order_pull_lines(
     keyword: Optional[str] = Query(None, description="物料编码/名称/规格"),
     outsource_work_order_id: Optional[int] = Query(None, description="来源委外工单"),
     pullable_only: bool = Query(True),
+    date_from: PullQueryDateFrom = None,
+    date_to: PullQueryDateTo = None,
     current_user: User = Depends(get_current_user),
     tenant_id: int = Depends(get_current_tenant),
 ):
@@ -3878,6 +4076,8 @@ async def list_outsource_issue_work_order_pull_lines(
             keyword=keyword,
             outsource_work_order_id=outsource_work_order_id,
             pullable_only=pullable_only,
+            date_from=date_from,
+            date_to=date_to,
         )
     except BusinessLogicError as e:
         raise HTTPException(status_code=http_status.HTTP_400_BAD_REQUEST, detail=str(e))
@@ -3927,6 +4127,8 @@ async def list_outsource_inbound_pull_lines(
     keyword: Optional[str] = Query(None, description="物料编码/名称/规格"),
     outsource_work_order_id: Optional[int] = Query(None, description="来源委外工单"),
     pullable_only: bool = Query(True),
+    date_from: PullQueryDateFrom = None,
+    date_to: PullQueryDateTo = None,
     current_user: User = Depends(get_current_user),
     tenant_id: int = Depends(get_current_tenant),
 ):
@@ -3939,6 +4141,8 @@ async def list_outsource_inbound_pull_lines(
             keyword=keyword,
             outsource_work_order_id=outsource_work_order_id,
             pullable_only=pullable_only,
+            date_from=date_from,
+            date_to=date_to,
         )
     except (BusinessLogicError, ValidationError) as e:
         raise HTTPException(status_code=http_status.HTTP_400_BAD_REQUEST, detail=str(e))
@@ -4474,6 +4678,8 @@ async def list_sales_return_sales_order_pull_lines(
     keyword: Optional[str] = Query(None, description="物料编码/名称/规格"),
     sales_order_id: Optional[int] = Query(None, description="来源销售订单"),
     pullable_only: bool = Query(True, description="仅剩余可退量大于 0"),
+    date_from: PullQueryDateFrom = None,
+    date_to: PullQueryDateTo = None,
     current_user: User = Depends(get_current_user),
     tenant_id: int = Depends(get_current_tenant),
 ):
@@ -4485,6 +4691,8 @@ async def list_sales_return_sales_order_pull_lines(
             keyword=keyword,
             sales_order_id=sales_order_id,
             pullable_only=pullable_only,
+            date_from=date_from,
+            date_to=date_to,
         )
     except BusinessLogicError as e:
         raise HTTPException(status_code=http_status.HTTP_400_BAD_REQUEST, detail=str(e))
@@ -4539,6 +4747,8 @@ async def list_sales_return_sales_delivery_pull_lines(
     keyword: Optional[str] = Query(None, description="物料编码/名称/规格"),
     sales_delivery_id: Optional[int] = Query(None, description="来源销售出库单"),
     pullable_only: bool = Query(True, description="仅剩余可退量大于 0"),
+    date_from: PullQueryDateFrom = None,
+    date_to: PullQueryDateTo = None,
     current_user: User = Depends(get_current_user),
     tenant_id: int = Depends(get_current_tenant),
 ):
@@ -4550,6 +4760,8 @@ async def list_sales_return_sales_delivery_pull_lines(
             keyword=keyword,
             sales_delivery_id=sales_delivery_id,
             pullable_only=pullable_only,
+            date_from=date_from,
+            date_to=date_to,
         )
     except BusinessLogicError as e:
         raise HTTPException(status_code=http_status.HTTP_400_BAD_REQUEST, detail=str(e))
@@ -4913,6 +5125,8 @@ async def list_purchase_receipt_purchase_order_pull_lines(
     keyword: Optional[str] = Query(None, description="物料编码/名称/规格"),
     order_id: Optional[int] = Query(None, description="来源采购订单"),
     pullable_only: bool = Query(True, description="仅剩余可入库量大于 0"),
+    date_from: PullQueryDateFrom = None,
+    date_to: PullQueryDateTo = None,
     current_user: User = Depends(get_current_user),
     tenant_id: int = Depends(get_current_tenant),
 ):
@@ -4924,6 +5138,8 @@ async def list_purchase_receipt_purchase_order_pull_lines(
             keyword=keyword,
             order_id=order_id,
             pullable_only=pullable_only,
+            date_from=date_from,
+            date_to=date_to,
         )
     except BusinessLogicError as e:
         raise HTTPException(status_code=http_status.HTTP_400_BAD_REQUEST, detail=str(e))
@@ -4990,6 +5206,8 @@ async def list_purchase_receipt_receipt_notice_pull_lines(
     keyword: Optional[str] = Query(None, description="物料编码/名称/规格"),
     notice_id: Optional[int] = Query(None, description="来源收货通知"),
     pullable_only: bool = Query(True, description="仅剩余可入库量大于 0"),
+    date_from: PullQueryDateFrom = None,
+    date_to: PullQueryDateTo = None,
     current_user: User = Depends(get_current_user),
     tenant_id: int = Depends(get_current_tenant),
 ):
@@ -5001,6 +5219,8 @@ async def list_purchase_receipt_receipt_notice_pull_lines(
             keyword=keyword,
             notice_id=notice_id,
             pullable_only=pullable_only,
+            date_from=date_from,
+            date_to=date_to,
         )
     except BusinessLogicError as e:
         raise HTTPException(status_code=http_status.HTTP_400_BAD_REQUEST, detail=str(e))
@@ -5426,6 +5646,177 @@ async def list_purchase_returns(
 
 
 @router.get(
+    "/purchase-returns/purchase-receipt-return-preview",
+    response_model=PurchaseReceiptReturnPreviewResponse,
+    summary="Preview purchase return from purchase receipt",
+    dependencies=[Depends(require_read_or_display("kuaizhizao:purchase-receipt"))],
+)
+async def get_purchase_receipt_return_preview(
+    purchase_receipt_id: int = Query(..., description="采购入库单ID"),
+    current_user: User = Depends(get_current_user),
+    tenant_id: int = Depends(get_current_tenant),
+):
+    await _assert_purchase_receipt_visible(
+        tenant_id=tenant_id,
+        current_user=current_user,
+        receipt_id=purchase_receipt_id,
+    )
+    try:
+        return await PurchaseReturnService().get_purchase_receipt_return_preview(
+            tenant_id=tenant_id,
+            purchase_receipt_id=purchase_receipt_id,
+        )
+    except NotFoundError as e:
+        raise HTTPException(status_code=http_status.HTTP_404_NOT_FOUND, detail=str(e))
+    except (BusinessLogicError, ValidationError) as e:
+        raise HTTPException(status_code=http_status.HTTP_400_BAD_REQUEST, detail=str(e))
+
+
+@router.get(
+    "/purchase-returns/purchase-receipt-pull-lines",
+    summary="Open purchase receipt lines for purchase return pull",
+    dependencies=[Depends(require_read_or_display("kuaizhizao:purchase-receipt"))],
+)
+async def list_purchase_return_purchase_receipt_pull_lines(
+    skip: int = Query(0, ge=0),
+    limit: int = Query(20, ge=1, le=100),
+    keyword: Optional[str] = Query(None, description="物料编码/名称/规格"),
+    purchase_receipt_id: Optional[int] = Query(None, description="来源采购入库单"),
+    pullable_only: bool = Query(True, description="仅剩余可退量大于 0"),
+    date_from: PullQueryDateFrom = None,
+    date_to: PullQueryDateTo = None,
+    current_user: User = Depends(get_current_user),
+    tenant_id: int = Depends(get_current_tenant),
+):
+    if purchase_receipt_id is not None:
+        await _assert_purchase_receipt_visible(
+            tenant_id=tenant_id,
+            current_user=current_user,
+            receipt_id=int(purchase_receipt_id),
+        )
+    try:
+        return await PurchaseReturnService().list_purchase_receipt_pull_lines(
+            tenant_id=tenant_id,
+            skip=skip,
+            limit=limit,
+            keyword=keyword,
+            purchase_receipt_id=purchase_receipt_id,
+            pullable_only=pullable_only,
+            date_from=date_from,
+            date_to=date_to,
+        )
+    except BusinessLogicError as e:
+        raise HTTPException(status_code=http_status.HTTP_400_BAD_REQUEST, detail=str(e))
+
+
+@router.post(
+    "/purchase-returns/pull-from-purchase-receipt",
+    response_model=PurchaseReturnResponse,
+    summary="Push purchase return from purchase receipt",
+    dependencies=[Depends(require_permission_codes("kuaizhizao:purchase-return:create"))],
+)
+async def pull_purchase_return_from_purchase_receipt(
+    request: Dict[str, Any] = Body(...),
+    current_user: User = Depends(get_current_user),
+    tenant_id: int = Depends(get_current_tenant),
+):
+    purchase_receipt_id = request.get("purchase_receipt_id")
+    warehouse_id = request.get("warehouse_id")
+    warehouse_name = request.get("warehouse_name")
+    return_quantities_raw = request.get("return_quantities")
+    return_quantities = None
+    if isinstance(return_quantities_raw, dict):
+        return_quantities = {}
+        for k, v in return_quantities_raw.items():
+            try:
+                return_quantities[int(k)] = float(v)
+            except (TypeError, ValueError):
+                continue
+
+    if not purchase_receipt_id:
+        raise ValidationError("必须提供采购入库单ID")
+    if not warehouse_id:
+        raise ValidationError("必须提供退货仓库ID")
+    await _assert_purchase_receipt_visible(
+        tenant_id=tenant_id,
+        current_user=current_user,
+        receipt_id=int(purchase_receipt_id),
+    )
+    return await PurchaseReturnService().pull_from_purchase_receipt(
+        tenant_id=tenant_id,
+        purchase_receipt_id=int(purchase_receipt_id),
+        created_by=current_user.id,
+        warehouse_id=int(warehouse_id),
+        warehouse_name=warehouse_name,
+        return_quantities=return_quantities,
+    )
+
+
+@router.post(
+    "/purchase-returns/pull-from-purchase-receipt-items",
+    summary="Create purchase returns from purchase receipt lines",
+    dependencies=[Depends(require_permission_codes("kuaizhizao:purchase-return:create"))],
+)
+async def pull_purchase_returns_from_purchase_receipt_items(
+    request: Dict[str, Any] = Body(...),
+    current_user: User = Depends(get_current_user),
+    tenant_id: int = Depends(get_current_tenant),
+):
+    raw_ids = request.get("selected_item_ids")
+    if not isinstance(raw_ids, list) or not raw_ids:
+        raise HTTPException(status_code=http_status.HTTP_400_BAD_REQUEST, detail="请至少选择一条可退货采购入库明细")
+    try:
+        selected_ids = [int(v) for v in raw_ids]
+    except (TypeError, ValueError):
+        raise HTTPException(status_code=http_status.HTTP_400_BAD_REQUEST, detail="明细ID格式无效")
+    line_batches: Dict[int, str] = {}
+    raw_line_batches = request.get("line_batches")
+    if isinstance(raw_line_batches, dict):
+        for k, v in raw_line_batches.items():
+            try:
+                item_key = int(k)
+            except (TypeError, ValueError):
+                continue
+            batch_val = str(v or "").strip()
+            if item_key > 0 and batch_val:
+                line_batches[item_key] = batch_val
+    line_warehouses: Dict[int, int] = {}
+    raw_line_wh = request.get("line_warehouses")
+    if isinstance(raw_line_wh, dict):
+        for k, v in raw_line_wh.items():
+            try:
+                item_key = int(k)
+                wh_val = int(v)
+            except (TypeError, ValueError):
+                continue
+            if item_key > 0 and wh_val > 0:
+                line_warehouses[item_key] = wh_val
+    from apps.kuaizhizao.models.purchase_receipt_item import PurchaseReceiptItem
+
+    source_items = await PurchaseReceiptItem.filter(tenant_id=tenant_id, id__in=selected_ids).only(
+        "receipt_id"
+    )
+    for rid in {int(i.receipt_id) for i in source_items}:
+        await _assert_purchase_receipt_visible(
+            tenant_id=tenant_id,
+            current_user=current_user,
+            receipt_id=rid,
+        )
+    try:
+        return await PurchaseReturnService().create_purchase_returns_from_purchase_receipt_items(
+            tenant_id=tenant_id,
+            item_ids=selected_ids,
+            created_by=current_user.id,
+            line_batches=line_batches or None,
+            line_warehouses=line_warehouses or None,
+        )
+    except NotFoundError as e:
+        raise HTTPException(status_code=http_status.HTTP_404_NOT_FOUND, detail=str(e))
+    except (BusinessLogicError, ValidationError) as e:
+        raise HTTPException(status_code=http_status.HTTP_400_BAD_REQUEST, detail=str(e))
+
+
+@router.get(
     "/purchase-returns/purchase-order-pull-lines",
     summary="Open purchase order lines for purchase return pull",
     dependencies=[Depends(require_read_or_display("kuaizhizao:purchase-order"))],
@@ -5436,6 +5827,8 @@ async def list_purchase_return_purchase_order_pull_lines(
     keyword: Optional[str] = Query(None, description="物料编码/名称/规格"),
     order_id: Optional[int] = Query(None, description="来源采购订单"),
     pullable_only: bool = Query(True, description="仅剩余可退量大于 0"),
+    date_from: PullQueryDateFrom = None,
+    date_to: PullQueryDateTo = None,
     current_user: User = Depends(get_current_user),
     tenant_id: int = Depends(get_current_tenant),
 ):
@@ -5447,6 +5840,8 @@ async def list_purchase_return_purchase_order_pull_lines(
             keyword=keyword,
             order_id=order_id,
             pullable_only=pullable_only,
+            date_from=date_from,
+            date_to=date_to,
         )
     except BusinessLogicError as e:
         raise HTTPException(status_code=http_status.HTTP_400_BAD_REQUEST, detail=str(e))

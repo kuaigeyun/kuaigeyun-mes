@@ -57,6 +57,12 @@ class OtherIncomeCreate(BaseSchema):
     project_name: Optional[str] = None
     notes: Optional[str] = None
     attachments: Optional[List[Any]] = None
+    revenue_recognition: Optional[str] = Field(
+        None,
+        max_length=32,
+        description="立账策略（应收确认时点）",
+        alias="revenueRecognition",
+    )
     lines: List[OtherVoucherLineInput]
 
     @field_validator("lines")
@@ -81,6 +87,11 @@ class OtherIncomeUpdate(BaseSchema):
     project_name: Optional[str] = None
     notes: Optional[str] = None
     attachments: Optional[List[Any]] = None
+    revenue_recognition: Optional[str] = Field(
+        None,
+        max_length=32,
+        alias="revenueRecognition",
+    )
     lines: Optional[List[OtherVoucherLineInput]] = None
 
 
@@ -99,6 +110,12 @@ class OtherExpenseCreate(BaseSchema):
     project_name: Optional[str] = None
     notes: Optional[str] = None
     attachments: Optional[List[Any]] = None
+    payable_recognition: Optional[str] = Field(
+        None,
+        max_length=32,
+        description="立账策略（应付确认时点）",
+        alias="payableRecognition",
+    )
     lines: List[OtherVoucherLineInput]
 
     @field_validator("lines")
@@ -123,6 +140,11 @@ class OtherExpenseUpdate(BaseSchema):
     project_name: Optional[str] = None
     notes: Optional[str] = None
     attachments: Optional[List[Any]] = None
+    payable_recognition: Optional[str] = Field(
+        None,
+        max_length=32,
+        alias="payableRecognition",
+    )
     lines: Optional[List[OtherVoucherLineInput]] = None
 
 
@@ -158,6 +180,11 @@ class OtherIncomeResponse(BaseSchema):
     project_name: Optional[str] = None
     notes: Optional[str] = None
     attachments: Optional[List[Any]] = None
+    revenue_recognition: Optional[str] = Field(
+        None,
+        max_length=32,
+        alias="revenueRecognition",
+    )
     created_at: Optional[datetime] = None
     updated_at: Optional[datetime] = None
     created_by_name: Optional[str] = None
@@ -192,6 +219,11 @@ class OtherExpenseResponse(BaseSchema):
     project_name: Optional[str] = None
     notes: Optional[str] = None
     attachments: Optional[List[Any]] = None
+    payable_recognition: Optional[str] = Field(
+        None,
+        max_length=32,
+        alias="payableRecognition",
+    )
     created_at: Optional[datetime] = None
     updated_at: Optional[datetime] = None
     created_by_name: Optional[str] = None

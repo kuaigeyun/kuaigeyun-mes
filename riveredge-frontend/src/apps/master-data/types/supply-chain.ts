@@ -17,7 +17,8 @@ export interface PartnerInvoiceAndExtendedFields {
   legalRepresentative?: string;
   enterpriseTypeCode?: string;
   paymentTermsDays?: number | string | null;
-  settlementMethodCode?: string;
+  defaultPaymentMethodCode?: string;
+  settlementTermsCode?: string;
   financeContactName?: string;
   financeContactPhone?: string;
   financeContactEmail?: string;

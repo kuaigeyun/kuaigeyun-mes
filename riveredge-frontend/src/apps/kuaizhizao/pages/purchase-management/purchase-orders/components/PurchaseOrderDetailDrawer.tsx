@@ -28,6 +28,11 @@ import {
 import { CustomFieldsDetailSection, hasCustomFieldsDetailContent } from '../../../../../../components/custom-fields';
 import { WarehouseTraceBriefPrimaryActions } from '../../../warehouse-management/WarehouseTraceBriefFooter';
 import { getPurchaseOrderLifecycle } from '../../../../utils/purchaseOrderLifecycle';
+import { payableLedgerRecognitionLabel } from '../../../../../../utils/documentLedgerRecognition';
+import {
+  partnerDefaultPaymentMethodLabel,
+  partnerSettlementTermsLabel,
+} from '../../../../../master-data/utils/partner-static-labels';
 import { formatOrderChangeStatusLabel } from '../../../../utils/orderChangeLifecycle';
 import { type PurchaseOrder, type PurchaseOrderItem } from '../../../../services/purchase';
 import { listPurchaseOrderChangesByOrder, type PurchaseOrderChange } from '../../../../services/purchase-order-change';
@@ -248,7 +253,55 @@ export const PurchaseOrderDetailDrawer: React.FC<PurchaseOrderDetailDrawerProps>
                 t,
               ) || '—',
           },
+          {
+            title: t('app.kuaizhizao.purchaseOrder.paymentMethod'),
+            dataIndex: 'payment_method_code',
+            render: (_, entity) =>
+              partnerDefaultPaymentMethodLabel(
+                t,
+                (entity as { payment_method_code?: string }).payment_method_code,
+              ),
+          },
+          {
+            title: t('app.kuaizhizao.purchaseOrder.settlementTerms'),
+            dataIndex: 'settlement_terms_code',
+            render: (_, entity) =>
+              partnerSettlementTermsLabel(
+                t,
+                (entity as { settlement_terms_code?: string }).settlement_terms_code,
+              ),
+          },
+          {
+            title: t('app.kuaizhizao.purchaseOrder.paymentCycle'),
+            dataIndex: 'payment_terms_days',
+            render: (_, entity) => {
+              const days = (entity as { payment_terms_days?: number | null }).payment_terms_days;
+              if (days != null && Number.isFinite(Number(days))) {
+                return t('app.kuaizhizao.purchaseOrder.paymentCycleDaysValue', { days: Number(days) });
+              }
+              return '-';
+            },
+          },
+          {
+            title: t('field.document.ledgerRecognition'),
+            dataIndex: 'payable_recognition',
+            key: 'payable_recognition',
+            render: (_, entity) =>
+              payableLedgerRecognitionLabel(
+                t,
+                (entity as { payable_recognition?: string; payableRecognition?: string }).payable_recognition ??
+                  (entity as { payableRecognition?: string }).payableRecognition,
+              ),
+          },
           { title: t('app.kuaizhizao.purchaseOrder.form.currency'), dataIndex: 'currency', key: 'currency_code' },
+          {
+            title: t('app.kuaizhizao.purchaseOrder.form.exchangeRate'),
+            dataIndex: 'exchange_rate',
+            render: (_, entity) => {
+              const rate = (entity as { exchange_rate?: number | null }).exchange_rate;
+              return rate != null && Number.isFinite(Number(rate)) ? Number(rate) : '-';
+            },
+          },
           {
             title: t('app.kuaizhizao.purchaseOrder.col.orderAmount'),
             dataIndex: 'total_amount',
@@ -505,7 +558,7 @@ export const PurchaseOrderDetailDrawer: React.FC<PurchaseOrderDetailDrawerProps>
                   width: col.width,
                   ellipsis: true,
                 })),
-                { title: t('common.remark'), dataIndex: 'notes', width: 120, ellipsis: true },
+                { title: t('app.kuaizhizao.purchaseOrder.form.lineNotes'), dataIndex: 'notes', width: 120, ellipsis: true },
                 {
                   title: t('app.kuaizhizao.purchaseOrder.col.inspectionRequired'),
                   dataIndex: 'inspection_required',

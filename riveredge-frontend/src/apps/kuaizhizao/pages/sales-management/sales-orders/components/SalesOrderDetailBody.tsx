@@ -16,6 +16,7 @@ import {
   documentCurrencyTitleVars,
   resolveDocumentCurrencyInputPrefix,
 } from '../../../../utils/documentCurrencyDisplay';
+import { revenueLedgerRecognitionLabel } from '../../../../../../utils/documentLedgerRecognition';
 import { AmountDisplay } from '../../../../../../components/permission';
 import { KUAIZHIZAO_SALES_ORDER_FIELD_RESOURCE as SO } from '../../../../constants/fieldPermissionResources';
 import { MaterialUnitLabel } from '../../../../../../components/material-unit-label';
@@ -33,6 +34,10 @@ import {
   buildPartnerMaterialLineColumns,
 } from '../../shared/materialLineColumns';
 import { alignDescriptionColumns } from '../../shared/documentFieldAlignment';
+import {
+  partnerDefaultPaymentMethodLabel,
+  partnerSettlementTermsLabel,
+} from '../../../../../master-data/utils/partner-static-labels';
 import { OrderPaymentMilestonesReadOnly } from '../../shared/orderPaymentMilestonesFields';
 import { useResourcePermissions } from '../../../../../../hooks/useResourcePermissions';
 import {
@@ -55,7 +60,6 @@ export interface SalesOrderDetailBodyProps {
   order: SalesOrder;
   trackingRefreshKey?: number;
   shippingMethodOptions?: Array<{ label: string; value: string }>;
-  paymentTermsOptions?: Array<{ label: string; value: string }>;
   feeTypeOptions?: any[];
   customFields?: CustomField[];
   customFieldValues?: Record<string, any>;
@@ -67,7 +71,6 @@ interface SalesOrderDetailContextValue {
   tracking: ReturnType<typeof useDocumentTracking>;
   feeTypeOptions: any[];
   shippingMethodOptions: Array<{ label: string; value: string }>;
-  paymentTermsOptions: Array<{ label: string; value: string }>;
   handlePrintSalesOrder: () => Promise<void>;
   customFields: CustomField[];
   customFieldValues: Record<string, any>;
@@ -88,7 +91,6 @@ export const SalesOrderDetailProvider: React.FC<
   auditRequired,
   trackingRefreshKey = 0,
   shippingMethodOptions: shippingProp,
-  paymentTermsOptions: paymentProp,
   feeTypeOptions: feeProp,
   customFields: customFieldsProp = [],
   customFieldValues: customFieldValuesProp = {},
@@ -100,12 +102,10 @@ export const SalesOrderDetailProvider: React.FC<
 
   const [internalFee, setInternalFee] = useState<any[]>([]);
   const [internalShipping, setInternalShipping] = useState<Array<{ label: string; value: string }>>([]);
-  const [internalPayment, setInternalPayment] = useState<Array<{ label: string; value: string }>>([]);
   const tracking = useDocumentTracking(order?.id ? 'sales_order' : undefined, order?.id, trackingRefreshKey);
 
   const feeTypeOptions = feeProp ?? internalFee;
   const shippingMethodOptions = shippingProp ?? internalShipping;
-  const paymentTermsOptions = paymentProp ?? internalPayment;
 
   useEffect(() => {
     let cancelled = false;
@@ -140,30 +140,13 @@ export const SalesOrderDetailProvider: React.FC<
           })(),
         );
       }
-      if (paymentProp === undefined) {
-        tasks.push(
-          (async () => {
-            try {
-              const dict = await getDataDictionaryByCode('PAYMENT_TERMS');
-              const items = await getDictionaryItemList(dict.uuid, true);
-              if (!cancelled) {
-                setInternalPayment(
-                  items.sort((a, b) => a.sort_order - b.sort_order).map((it) => ({ label: it.label, value: it.value })),
-                );
-              }
-            } catch {
-              if (!cancelled) setInternalPayment([]);
-            }
-          })(),
-        );
-      }
       await Promise.all(tasks);
     };
     load();
     return () => {
       cancelled = true;
     };
-  }, [feeProp, shippingProp, paymentProp]);
+  }, [feeProp, shippingProp]);
 
   const handlePrintSalesOrder = useCallback(() => {
     if (order.id == null) return;
@@ -182,7 +165,6 @@ export const SalesOrderDetailProvider: React.FC<
       tracking,
       feeTypeOptions,
       shippingMethodOptions,
-      paymentTermsOptions,
       handlePrintSalesOrder,
       customFields: customFieldsProp,
       customFieldValues: customFieldValuesProp,
@@ -193,7 +175,6 @@ export const SalesOrderDetailProvider: React.FC<
       tracking,
       feeTypeOptions,
       shippingMethodOptions,
-      paymentTermsOptions,
       handlePrintSalesOrder,
       customFieldsProp,
       customFieldValuesProp,
@@ -277,7 +258,6 @@ export const SalesOrderDetailBasicPane: React.FC = () => {
   const {
     order,
     shippingMethodOptions,
-    paymentTermsOptions,
     handlePrintSalesOrder,
     customFields,
     customFieldValues,
@@ -343,12 +323,44 @@ export const SalesOrderDetailBasicPane: React.FC = () => {
             '-',
         },
         {
-          title: t('app.kuaizhizao.salesOrder.paymentTerms'),
-          dataIndex: 'payment_terms',
+          title: t('app.kuaizhizao.salesOrder.paymentMethod'),
+          dataIndex: 'payment_method_code',
           render: (_, record) =>
-            paymentTermsOptions.find((o) => o.value === record.payment_terms)?.label ??
-            record.payment_terms ??
-            '-',
+            partnerDefaultPaymentMethodLabel(
+              t,
+              (record as { payment_method_code?: string }).payment_method_code,
+            ),
+        },
+        {
+          title: t('app.kuaizhizao.salesOrder.settlementTerms'),
+          dataIndex: 'settlement_terms_code',
+          render: (_, record) =>
+            partnerSettlementTermsLabel(
+              t,
+              (record as { settlement_terms_code?: string }).settlement_terms_code,
+            ),
+        },
+        {
+          title: t('app.kuaizhizao.salesOrder.paymentCycle'),
+          dataIndex: 'payment_terms_days',
+          render: (_, record) => {
+            const days = (record as { payment_terms_days?: number | null }).payment_terms_days;
+            if (days != null && Number.isFinite(Number(days))) {
+              return t('app.kuaizhizao.salesOrder.paymentCycleDaysValue', { days: Number(days) });
+            }
+            return record.payment_terms ?? '-';
+          },
+        },
+        {
+          title: t('field.document.ledgerRecognition'),
+          dataIndex: 'revenue_recognition',
+          key: 'revenue_recognition',
+          render: (_, record) =>
+            revenueLedgerRecognitionLabel(
+              t,
+              (record as { revenue_recognition?: string; revenueRecognition?: string }).revenue_recognition ??
+                (record as { revenueRecognition?: string }).revenueRecognition,
+            ),
         },
         {
           title: t('app.kuaizhizao.quotation.form.currency'),
@@ -413,7 +425,7 @@ export const SalesOrderDetailBasicPane: React.FC = () => {
           ),
         },
       ] as ProDescriptionsItemProps<SalesOrder>[]),
-    [t, shippingMethodOptions, paymentTermsOptions, handlePrintSalesOrder, messageApi, orderMoneyPrefix],
+    [t, shippingMethodOptions, handlePrintSalesOrder, messageApi, orderMoneyPrefix],
   );
 
   const noteColumns = useMemo(

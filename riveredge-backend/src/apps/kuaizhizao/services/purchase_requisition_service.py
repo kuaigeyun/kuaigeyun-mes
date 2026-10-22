@@ -35,6 +35,7 @@ from apps.kuaizhizao.schemas.purchase_requisition import (
 )
 from apps.kuaizhizao.schemas.purchase import PurchaseOrderCreate, PurchaseOrderItemCreate
 from apps.kuaizhizao.services.purchase_service import PurchaseService
+from apps.kuaizhizao.utils.document_source_types import is_purchase_requisition_source_type
 from apps.kuaizhizao.utils.material_source_helper import (
     SOURCE_TYPE_BUY,
     resolve_material_purchase_line_unit_price,
@@ -81,6 +82,138 @@ class PurchaseRequisitionService(AppBaseService[PurchaseRequisition]):
     async def _generate_requisition_code(self, tenant_id: int) -> str:
         """生成采购申请编码"""
         return await self.generate_code(tenant_id, "PURCHASE_REQUISITION_CODE", prefix="CGSQ")
+
+    async def _po_items_by_requisition_item_ids(
+        self, tenant_id: int, req_item_ids: List[int]
+    ) -> Dict[int, PurchaseOrderItem]:
+        """按申请行 id 反查采购订单明细（认 purchase_requisition / PurchaseRequisition）。"""
+        if not req_item_ids:
+            return {}
+        po_items = await PurchaseOrderItem.filter(
+            tenant_id=tenant_id,
+            source_id__in=req_item_ids,
+        ).all()
+        po_item_by_source: Dict[int, PurchaseOrderItem] = {}
+        for pi in po_items:
+            if not is_purchase_requisition_source_type(getattr(pi, "source_type", None)):
+                continue
+            sid = int(pi.source_id or 0)
+            if sid <= 0:
+                continue
+            existing = po_item_by_source.get(sid)
+            if existing is None or pi.id > existing.id:
+                po_item_by_source[sid] = pi
+        return po_item_by_source
+
+    async def _heal_requisition_links_from_downstream(
+        self,
+        tenant_id: int,
+        requisition_id: int,
+        all_items: List[PurchaseRequisitionItem],
+    ) -> Dict[int, PurchaseOrderItem]:
+        """
+        自愈申请行 ↔ 采购订单行：
+        1) POI.source_id = 申请行 id
+        2) 头 source / 仍缺链时，按同单物料对齐未挂链行（修复编辑 PO 丢 source 的历史数据）
+        """
+        req_item_ids = [int(i.id) for i in all_items]
+        po_item_by_source = await self._po_items_by_requisition_item_ids(
+            tenant_id, req_item_ids
+        )
+
+        for it in all_items:
+            target = po_item_by_source.get(int(it.id))
+            if target and (
+                not it.purchase_order_id
+                or int(it.purchase_order_item_id or 0) != int(target.id)
+            ):
+                await it.update_from_dict({
+                    "purchase_order_id": target.order_id,
+                    "purchase_order_item_id": target.id,
+                }).save()
+                it.purchase_order_id = target.order_id
+                it.purchase_order_item_id = target.id
+
+        # 未挂链，或头链仍在但 purchase_order_item_id 已随 PO 删建失效
+        needs_material_heal: List[PurchaseRequisitionItem] = []
+        for it in all_items:
+            if not it.purchase_order_id:
+                needs_material_heal.append(it)
+                continue
+            poi_id = int(it.purchase_order_item_id or 0)
+            if poi_id <= 0:
+                needs_material_heal.append(it)
+                continue
+            if not await PurchaseOrderItem.exists(tenant_id=tenant_id, id=poi_id):
+                needs_material_heal.append(it)
+
+        if not needs_material_heal:
+            return po_item_by_source
+
+        pos = await PurchaseOrder.filter(
+            tenant_id=tenant_id,
+            source_id=requisition_id,
+            deleted_at__isnull=True,
+        ).all()
+        linked_pos = [
+            po for po in pos
+            if is_purchase_requisition_source_type(getattr(po, "source_type", None))
+        ]
+        if not linked_pos:
+            return po_item_by_source
+
+        from collections import defaultdict
+
+        used_poi_ids = {int(pi.id) for pi in po_item_by_source.values()}
+        poi_pool: Dict[int, List[PurchaseOrderItem]] = defaultdict(list)
+        for po in linked_pos:
+            for poi in await PurchaseOrderItem.filter(
+                tenant_id=tenant_id, order_id=po.id
+            ).all():
+                if int(poi.id) in used_poi_ids:
+                    continue
+                # 已挂其它申请行来源的明细不可被物料对齐抢走
+                if is_purchase_requisition_source_type(
+                    getattr(poi, "source_type", None)
+                ) and int(poi.source_id or 0) > 0:
+                    continue
+                poi_pool[int(poi.material_id or 0)].append(poi)
+
+        for it in needs_material_heal:
+            bucket = poi_pool.get(int(it.material_id or 0)) or []
+            # 优先在已挂的采购单上找同行物料
+            if it.purchase_order_id:
+                preferred = [
+                    p for p in bucket if int(p.order_id) == int(it.purchase_order_id)
+                ]
+                if preferred:
+                    target = preferred[0]
+                    bucket.remove(target)
+                elif bucket:
+                    target = bucket.pop(0)
+                else:
+                    continue
+            else:
+                if not bucket:
+                    continue
+                target = bucket.pop(0)
+            await it.update_from_dict({
+                "purchase_order_id": target.order_id,
+                "purchase_order_item_id": target.id,
+            }).save()
+            it.purchase_order_id = target.order_id
+            it.purchase_order_item_id = target.id
+            # 回写行源，避免下次编辑/自愈再丢
+            if not target.source_id or not is_purchase_requisition_source_type(
+                getattr(target, "source_type", None)
+            ):
+                await target.update_from_dict({
+                    "source_type": "purchase_requisition",
+                    "source_id": int(it.id),
+                }).save()
+            po_item_by_source[int(it.id)] = target
+
+        return po_item_by_source
 
     async def create_requisition(
         self,
@@ -211,22 +344,26 @@ class PurchaseRequisitionService(AppBaseService[PurchaseRequisition]):
                     await i.update_from_dict(repaired_fields).save()
                 d["converted_quantity_draft"] = Decimal(0)
                 d["converted_quantity_confirmed"] = Decimal(0)
-                if i.purchase_order_id and i.purchase_order_item_id:
+                if i.purchase_order_id:
                     po = await PurchaseOrder.get_or_none(tenant_id=tenant_id, id=i.purchase_order_id)
-                    po_item = (
-                        await PurchaseOrderItem.get_or_none(
+                    po_item = None
+                    if po and i.purchase_order_item_id:
+                        po_item = await PurchaseOrderItem.get_or_none(
                             tenant_id=tenant_id, id=i.purchase_order_item_id
                         )
-                        if po
-                        else None
-                    )
                     if po and po_item:
                         qty = po_item.ordered_quantity or Decimal(0)
                         if is_draft_status(po.status):
                             d["converted_quantity_draft"] = qty
                         elif po.status in LEGACY_AUDITED_VALUES:
                             d["converted_quantity_confirmed"] = qty
-                    elif clear_orphan:
+                    elif clear_orphan and po and not po_item and i.purchase_order_item_id:
+                        # PO 仍在、仅明细被删建：保留头链，丢掉失效 item 指针（后续自愈重挂）
+                        await i.update_from_dict({"purchase_order_item_id": None}).save()
+                        i.purchase_order_item_id = None
+                        d["purchase_order_item_id"] = None
+                        cleared = True
+                    elif clear_orphan and not po:
                         await i.update_from_dict({
                             "purchase_order_id": None,
                             "purchase_order_item_id": None,
@@ -251,37 +388,17 @@ class PurchaseRequisitionService(AppBaseService[PurchaseRequisition]):
         all_items = await PurchaseRequisitionItem.filter(
             tenant_id=tenant_id, requisition_id=requisition_id
         ).all()
-        req_item_ids = [i.id for i in all_items]
 
-        # 自愈链接：以 PurchaseOrderItem.source_type/source_id 作为权威来源反查
-        # 避免历史数据/异常路径导致 requisition_item.purchase_order_id 被清空但下游 PO 仍存在
-        po_items_back = (
-            await PurchaseOrderItem.filter(
-                tenant_id=tenant_id,
-                source_type="PurchaseRequisition",
-                source_id__in=req_item_ids,
-            ).all()
-            if req_item_ids
-            else []
+        before_links = {
+            int(it.id): (it.purchase_order_id, it.purchase_order_item_id) for it in all_items
+        }
+        po_item_by_source = await self._heal_requisition_links_from_downstream(
+            tenant_id, requisition_id, all_items
         )
-        po_item_by_source: Dict[int, PurchaseOrderItem] = {}
-        for pi in po_items_back:
-            existing = po_item_by_source.get(pi.source_id)
-            # 多次转单时取最新一条（id 最大）
-            if existing is None or pi.id > existing.id:
-                po_item_by_source[pi.source_id] = pi
-
-        healed = False
-        for it in all_items:
-            target = po_item_by_source.get(it.id)
-            if target and not it.purchase_order_id:
-                await it.update_from_dict({
-                    "purchase_order_id": target.order_id,
-                    "purchase_order_item_id": target.id,
-                }).save()
-                it.purchase_order_id = target.order_id
-                it.purchase_order_item_id = target.id
-                healed = True
+        healed = any(
+            before_links.get(int(it.id)) != (it.purchase_order_id, it.purchase_order_item_id)
+            for it in all_items
+        )
 
         # 若有自愈，重建明细响应
         if healed:
@@ -597,38 +714,16 @@ class PurchaseRequisitionService(AppBaseService[PurchaseRequisition]):
         self, tenant_id: int, req: PurchaseRequisition
     ) -> None:
         """重新计算并保存采购申请的转单状态：
-        - 自愈断开的链接（PurchaseOrderItem.source_id 反查）
+        - 自愈断开的链接（POI.source_id / 头 source+物料）
         - 在「已通过/已确认/已审核/转单」语义区间内回写 PARTIAL_CONVERTED/FULL_CONVERTED
         草稿/待审核/驳回 等状态保持不变。
         """
         all_items = await PurchaseRequisitionItem.filter(
             tenant_id=tenant_id, requisition_id=req.id
         ).all()
-        req_item_ids = [i.id for i in all_items]
-        po_items_back = (
-            await PurchaseOrderItem.filter(
-                tenant_id=tenant_id,
-                source_type="PurchaseRequisition",
-                source_id__in=req_item_ids,
-            ).all()
-            if req_item_ids
-            else []
+        po_item_by_source = await self._heal_requisition_links_from_downstream(
+            tenant_id, int(req.id), all_items
         )
-        po_item_by_source: Dict[int, PurchaseOrderItem] = {}
-        for pi in po_items_back:
-            existing = po_item_by_source.get(pi.source_id)
-            if existing is None or pi.id > existing.id:
-                po_item_by_source[pi.source_id] = pi
-
-        for it in all_items:
-            target = po_item_by_source.get(it.id)
-            if target and not it.purchase_order_id:
-                await it.update_from_dict({
-                    "purchase_order_id": target.order_id,
-                    "purchase_order_item_id": target.id,
-                }).save()
-                it.purchase_order_id = target.order_id
-                it.purchase_order_item_id = target.id
 
         converted_ids = {it.id for it in all_items if it.purchase_order_id} | set(po_item_by_source.keys())
         has_any = len(converted_ids) > 0

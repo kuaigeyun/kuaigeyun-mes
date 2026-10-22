@@ -311,6 +311,7 @@ class InboundHubCapabilities(BaseModel):
     update: ActionCapability
     print: ActionCapability
     push_payment_application: Optional[ActionCapability] = None
+    push_purchase_return: Optional[ActionCapability] = None
 
 
 class OutboundHubCapabilities(BaseModel):
@@ -608,9 +609,12 @@ CAPABILITY_REASON_MESSAGES: dict[str, str] = {
     "purchase_order.push_prepayment.already_exists": "该采购订单已关联预付付款单",
     "purchase_order.push_prepayment.require_application": "组织已启用「预付款须走付款申请」，请下推付款申请单",
     "purchase_order.push_payment_application.not_audited": "只有已审核或已确认的采购单才能下推付款申请",
-    "purchase_order.push_payment_application.no_amount": "采购单未填写预付款金额或无可请款预付额度",
+    "purchase_order.push_payment_application.no_amount": "采购单无可请款额度或额度已用尽",
     "purchase_receipt.push_payment_application.not_posted": "仅已过账的采购入库可下推付款申请",
     "purchase_receipt.push_payment_application.no_open_amount": "该入库应付无可请款余额",
+    "purchase_receipt.push_purchase_return.not_posted": "仅已入库的采购入库单可下推采购退货",
+    "purchase_receipt.push_purchase_return.no_lines": "采购入库单无可退货明细",
+    "purchase_receipt.push_purchase_return.no_returnable": "采购入库单可退数量已全部占用",
     "payment_application.pull_from_purchase_order.no_amount": "该采购订单预付请款额度已用尽",
     "payment.pull_from_payment_application.not_allowed": "付款申请单不可取单生成付款（须已批准且有余额）",
     "payment_application.update.not_allowed": "当前状态不可编辑付款申请",
@@ -786,6 +790,7 @@ CAPABILITY_REASON_MESSAGES: dict[str, str] = {
     "exception_process.cancel.already_finished": "该异常处理流程已结束，无法取消",
     "packing_binding.deleted": "装箱绑定记录已删除",
     "packing_binding.sealed": "装箱已封箱，不可修改或删除",
+    "packing_binding.consumed": "装箱已核销，不可修改或删除",
     "inbound_hub.confirm.not_pending": "当前状态不可确认入库",
     "inbound_hub.confirm.use_single_preview": "委外退料/退货请使用单行确认预览",
     "inbound_hub.update.not_allowed": "当前状态不可编辑",

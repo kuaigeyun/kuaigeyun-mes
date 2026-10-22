@@ -96,6 +96,9 @@ const ToolMaintenanceSchemesPage: React.FC = () => {
   const [modalVisible, setModalVisible] = useState(false);
   const [isEdit, setIsEdit] = useState(false);
   const [current, setCurrent] = useState<MaintenanceScheme | null>(null);
+  const [formInitialValues, setFormInitialValues] = useState<Record<string, unknown> | undefined>(
+    undefined,
+  );
   const [itemOptions, setItemOptions] = useState<{ label: string; value: number }[]>([]);
   const [itemQuickCreateOpen, setItemQuickCreateOpen] = useState(false);
   const itemQuickCreateTargetRef = useRef<'bulk' | number | null>(null);
@@ -158,10 +161,13 @@ const ToolMaintenanceSchemesPage: React.FC = () => {
   const handleCreate = () => {
     setIsEdit(false);
     setCurrent(null);
+    setFormInitialValues({
+      is_active: true,
+      trigger_type: 'usage_count',
+      lines: [{ sort_order: 0 }],
+    });
     setModalVisible(true);
     void loadItemOptions();
-    formRef.current?.resetFields();
-    formRef.current?.setFieldsValue({ is_active: true, trigger_type: 'usage_count', lines: [{ sort_order: 0 }] });
   };
   useNewShortcut(handleCreate);
 
@@ -171,9 +177,7 @@ const ToolMaintenanceSchemesPage: React.FC = () => {
       const loaded = await maintenanceSchemesApi.get(record.id);
       setIsEdit(true);
       setCurrent(loaded);
-      setModalVisible(true);
-      void loadItemOptions();
-      formRef.current?.setFieldsValue({
+      setFormInitialValues({
         ...loaded,
         trigger_type:
           loaded.trigger_type === 'count' ? 'usage_count' : loaded.trigger_type,
@@ -182,6 +186,8 @@ const ToolMaintenanceSchemesPage: React.FC = () => {
           sort_order: l.sort_order ?? i,
         })),
       });
+      setModalVisible(true);
+      void loadItemOptions();
     } catch (error: unknown) {
       messageApi.error(error instanceof Error ? error.message : t('common.loadFailed'));
     }
@@ -450,9 +456,13 @@ const ToolMaintenanceSchemesPage: React.FC = () => {
       <FormModalTemplate
         title={isEdit ? t(`${P}.editModal`) : t(`${P}.createModal`)}
         open={modalVisible}
-        onClose={() => setModalVisible(false)}
+        onClose={() => {
+          setModalVisible(false);
+          setFormInitialValues(undefined);
+        }}
         onFinish={handleSubmit}
         isEdit={isEdit}
+        initialValues={formInitialValues}
         width={MODAL_CONFIG.LARGE_WIDTH}
         formRef={formRef}
         grid={false}

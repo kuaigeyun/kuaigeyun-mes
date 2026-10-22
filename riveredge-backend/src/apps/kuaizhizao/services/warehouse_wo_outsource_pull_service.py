@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections import defaultdict
 from decimal import Decimal
+from datetime import date
 from typing import Any, Dict, List, Optional, Tuple
 
 from infra.exceptions.exceptions import BusinessLogicError, NotFoundError, ValidationError
@@ -74,16 +75,26 @@ class WarehouseWoOutsourcePullService:
         keyword: Optional[str] = None,
         work_order_id: Optional[int] = None,
         pullable_only: bool = True,
+        date_from: Optional[date] = None,
+        date_to: Optional[date] = None,
     ) -> Dict[str, Any]:
         from apps.kuaizhizao.services.document_action_policy.work_order import (
             derive_work_order_capabilities,
         )
         from apps.kuaizhizao.services.warehouse_service import FinishedGoodsReceiptService
+        from apps.kuaizhizao.utils.pull_query_date_filter import apply_pull_query_document_date_filter
         from apps.master_data.models.material import Material
 
         query = WorkOrder.filter(tenant_id=tenant_id, deleted_at__isnull=True)
         if work_order_id is not None:
             query = query.filter(id=int(work_order_id))
+        query = apply_pull_query_document_date_filter(
+            query,
+            field="planned_start_date",
+            kind="datetime",
+            date_from=date_from,
+            date_to=date_to,
+        )
         orders = await query.only(
             "id", "code", "status", "is_frozen", "product_id", "product_code",
             "product_name", "quantity",
@@ -201,6 +212,8 @@ class WarehouseWoOutsourcePullService:
         keyword: Optional[str] = None,
         work_order_id: Optional[int] = None,
         pullable_only: bool = True,
+        date_from: Optional[date] = None,
+        date_to: Optional[date] = None,
     ) -> Dict[str, Any]:
         from apps.kuaizhizao.services.document_action_policy.work_order import (
             derive_work_order_capabilities,
@@ -208,10 +221,18 @@ class WarehouseWoOutsourcePullService:
         from apps.kuaizhizao.services.warehouse_service import (
             PRODUCTION_RETURN_PICKING_ELIGIBLE_STATUSES,
         )
+        from apps.kuaizhizao.utils.pull_query_date_filter import apply_pull_query_document_date_filter
 
         wo_query = WorkOrder.filter(tenant_id=tenant_id, deleted_at__isnull=True)
         if work_order_id is not None:
             wo_query = wo_query.filter(id=int(work_order_id))
+        wo_query = apply_pull_query_document_date_filter(
+            wo_query,
+            field="planned_start_date",
+            kind="datetime",
+            date_from=date_from,
+            date_to=date_to,
+        )
         orders = await wo_query.only("id", "code", "status", "is_frozen")
         order_by_id = {int(o.id): o for o in orders}
         if not order_by_id:
@@ -441,15 +462,25 @@ class WarehouseWoOutsourcePullService:
         keyword: Optional[str] = None,
         work_order_id: Optional[int] = None,
         pullable_only: bool = True,
+        date_from: Optional[date] = None,
+        date_to: Optional[date] = None,
     ) -> Dict[str, Any]:
         from apps.kuaizhizao.services.document_action_policy.work_order import (
             derive_work_order_capabilities,
         )
         from apps.kuaizhizao.services.warehouse_service import ProductionPickingService
+        from apps.kuaizhizao.utils.pull_query_date_filter import apply_pull_query_document_date_filter
 
         query = WorkOrder.filter(tenant_id=tenant_id, deleted_at__isnull=True)
         if work_order_id is not None:
             query = query.filter(id=int(work_order_id))
+        query = apply_pull_query_document_date_filter(
+            query,
+            field="planned_start_date",
+            kind="datetime",
+            date_from=date_from,
+            date_to=date_to,
+        )
         orders = await query.all()
         if not orders:
             return {"data": [], "total": 0}
@@ -583,16 +614,26 @@ class WarehouseWoOutsourcePullService:
         keyword: Optional[str] = None,
         outsource_work_order_id: Optional[int] = None,
         pullable_only: bool = True,
+        date_from: Optional[date] = None,
+        date_to: Optional[date] = None,
     ) -> Dict[str, Any]:
         from apps.kuaizhizao.models.outsource_work_order import OutsourceWorkOrder
         from apps.kuaizhizao.services.document_action_policy.outsource_work_order import (
             derive_outsource_work_order_capabilities,
         )
         from apps.kuaizhizao.services.outsource_material_issue_service import OutsourceMaterialIssueService
+        from apps.kuaizhizao.utils.pull_query_date_filter import apply_pull_query_document_date_filter
 
         query = OutsourceWorkOrder.filter(tenant_id=tenant_id, deleted_at__isnull=True)
         if outsource_work_order_id is not None:
             query = query.filter(id=int(outsource_work_order_id))
+        query = apply_pull_query_document_date_filter(
+            query,
+            field="planned_start_date",
+            kind="datetime",
+            date_from=date_from,
+            date_to=date_to,
+        )
         orders = await query.all()
         if not orders:
             return {"data": [], "total": 0}
@@ -734,6 +775,8 @@ class WarehouseWoOutsourcePullService:
         keyword: Optional[str] = None,
         outsource_work_order_id: Optional[int] = None,
         pullable_only: bool = True,
+        date_from: Optional[date] = None,
+        date_to: Optional[date] = None,
     ) -> Dict[str, Any]:
         if pull_type == "outsource_receipt":
             return await self._list_outsource_receipt_lines(
@@ -743,6 +786,8 @@ class WarehouseWoOutsourcePullService:
                 keyword=keyword,
                 outsource_work_order_id=outsource_work_order_id,
                 pullable_only=pullable_only,
+                date_from=date_from,
+                date_to=date_to,
             )
         if pull_type == "outsource_material_return":
             return await self._list_outsource_material_return_lines(
@@ -752,6 +797,8 @@ class WarehouseWoOutsourcePullService:
                 keyword=keyword,
                 outsource_work_order_id=outsource_work_order_id,
                 pullable_only=pullable_only,
+                date_from=date_from,
+                date_to=date_to,
             )
         if pull_type == "outsource_product_return":
             return await self._list_outsource_product_return_lines(
@@ -761,6 +808,8 @@ class WarehouseWoOutsourcePullService:
                 keyword=keyword,
                 outsource_work_order_id=outsource_work_order_id,
                 pullable_only=pullable_only,
+                date_from=date_from,
+                date_to=date_to,
             )
         raise ValidationError("不支持的委外入库取单类型")
 
@@ -773,15 +822,25 @@ class WarehouseWoOutsourcePullService:
         keyword: Optional[str],
         outsource_work_order_id: Optional[int],
         pullable_only: bool,
+        date_from: Optional[date] = None,
+        date_to: Optional[date] = None,
     ) -> Dict[str, Any]:
         from apps.kuaizhizao.models.outsource_work_order import OutsourceWorkOrder
         from apps.kuaizhizao.services.document_action_policy.outsource_work_order import (
             derive_outsource_work_order_capabilities,
         )
+        from apps.kuaizhizao.utils.pull_query_date_filter import apply_pull_query_document_date_filter
 
         query = OutsourceWorkOrder.filter(tenant_id=tenant_id, deleted_at__isnull=True)
         if outsource_work_order_id is not None:
             query = query.filter(id=int(outsource_work_order_id))
+        query = apply_pull_query_document_date_filter(
+            query,
+            field="planned_start_date",
+            kind="datetime",
+            date_from=date_from,
+            date_to=date_to,
+        )
         orders = await query.all()
         lines: List[Dict[str, Any]] = []
         for owo in orders:
@@ -823,16 +882,26 @@ class WarehouseWoOutsourcePullService:
         keyword: Optional[str],
         outsource_work_order_id: Optional[int],
         pullable_only: bool,
+        date_from: Optional[date] = None,
+        date_to: Optional[date] = None,
     ) -> Dict[str, Any]:
         from apps.kuaizhizao.models.outsource_work_order import OutsourceMaterialIssue, OutsourceWorkOrder
         from apps.kuaizhizao.services.document_action_policy.outsource_work_order import (
             derive_outsource_work_order_capabilities,
         )
         from apps.kuaizhizao.services.outsource_material_return_service import OutsourceMaterialReturnService
+        from apps.kuaizhizao.utils.pull_query_date_filter import apply_pull_query_document_date_filter
 
         query = OutsourceWorkOrder.filter(tenant_id=tenant_id, deleted_at__isnull=True)
         if outsource_work_order_id is not None:
             query = query.filter(id=int(outsource_work_order_id))
+        query = apply_pull_query_document_date_filter(
+            query,
+            field="planned_start_date",
+            kind="datetime",
+            date_from=date_from,
+            date_to=date_to,
+        )
         orders = await query.all()
         order_by_id = {int(o.id): o for o in orders}
         if not order_by_id:
@@ -898,16 +967,26 @@ class WarehouseWoOutsourcePullService:
         keyword: Optional[str],
         outsource_work_order_id: Optional[int],
         pullable_only: bool,
+        date_from: Optional[date] = None,
+        date_to: Optional[date] = None,
     ) -> Dict[str, Any]:
         from apps.kuaizhizao.models.outsource_work_order import OutsourceMaterialReceipt, OutsourceWorkOrder
         from apps.kuaizhizao.services.document_action_policy.outsource_work_order import (
             derive_outsource_work_order_capabilities,
         )
         from apps.kuaizhizao.services.outsource_product_return_service import OutsourceProductReturnService
+        from apps.kuaizhizao.utils.pull_query_date_filter import apply_pull_query_document_date_filter
 
         query = OutsourceWorkOrder.filter(tenant_id=tenant_id, deleted_at__isnull=True)
         if outsource_work_order_id is not None:
             query = query.filter(id=int(outsource_work_order_id))
+        query = apply_pull_query_document_date_filter(
+            query,
+            field="planned_start_date",
+            kind="datetime",
+            date_from=date_from,
+            date_to=date_to,
+        )
         orders = await query.all()
         order_by_id = {int(o.id): o for o in orders}
         if not order_by_id:

@@ -15,7 +15,8 @@ import {
   partnerEnterpriseTypeLabel,
   partnerInvoiceTypeLabel,
   partnerRevenueRecognitionOverrideLabel,
-  partnerSettlementMethodLabel,
+  partnerDefaultPaymentMethodLabel,
+  partnerSettlementTermsLabel,
   partnerTaxpayerTypeLabel,
 } from '../utils/partner-static-labels';
 import { renderMasterActiveTag } from '../utils/masterListPresentation';
@@ -254,9 +255,14 @@ export const CustomerDetailDrawer: React.FC<CustomerDetailDrawerProps> = ({
             : '—',
       },
       {
-        title: t('field.partner.settlementMethod'),
-        dataIndex: 'settlementMethodCode',
-        render: (_, record) => partnerSettlementMethodLabel(t, record.settlementMethodCode),
+        title: t('field.partner.defaultPaymentMethod'),
+        dataIndex: 'defaultPaymentMethodCode',
+        render: (_, record) => partnerDefaultPaymentMethodLabel(t, record.defaultPaymentMethodCode),
+      },
+      {
+        title: t('field.partner.settlementTerms'),
+        dataIndex: 'settlementTermsCode',
+        render: (_, record) => partnerSettlementTermsLabel(t, record.settlementTermsCode),
       },
       { title: t('field.partner.deliveryContactName'), dataIndex: 'deliveryContactName' },
       { title: t('field.partner.deliveryContactPhone'), dataIndex: 'deliveryContactPhone' },

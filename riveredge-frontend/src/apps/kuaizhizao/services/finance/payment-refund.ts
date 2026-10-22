@@ -1,4 +1,5 @@
 import { apiRequest } from '../../../../services/api';
+import type { FinancePullCandidateListParams } from './financePullListParams';
 import type { DocumentPushPreview } from '../../../kuaizhizao/services/purchase-requisition';
 import type { PaymentListParams, PaymentVoucher } from './payment';
 
@@ -60,7 +61,7 @@ export const paymentRefundService = {
 
   cancel: (id: number) => apiRequest<PaymentVoucher>(`${API}/${id}/cancel`, { method: 'POST' }),
 
-  listPullCandidates: (params?: { skip?: number; limit?: number; keyword?: string }) =>
+  listPullCandidates: (params?: FinancePullCandidateListParams) =>
     apiRequest<{ data: PaymentRefundPullCandidate[]; total: number; success: boolean }>(
       `${API}/pull-candidates/payments`,
       { method: 'GET', params },

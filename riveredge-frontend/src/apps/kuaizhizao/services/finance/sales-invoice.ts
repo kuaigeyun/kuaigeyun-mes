@@ -1,4 +1,5 @@
 import { apiRequest } from '../../../../services/api';
+import type { FinancePullCandidateListParams } from './financePullListParams';
 import type { DocumentPushPreview } from '../../../kuaizhizao/services/purchase-requisition';
 import type { SalesInvoice, SalesInvoiceListParams } from '../../types/finance/sales-invoice';
 
@@ -36,12 +37,12 @@ export const salesInvoiceService = {
       params,
     }),
 
-  listSalesOrderPullCandidates: async (params?: { skip?: number; limit?: number; keyword?: string }) =>
+  listSalesOrderPullCandidates: async (params?: FinancePullCandidateListParams) =>
     apiRequest<{ data: SalesInvoicePullCandidate[]; total: number; success: boolean }>(
       '/apps/kuaicaiwu/sales-invoices/pull-candidates/sales-orders',
       { method: 'GET', params },
     ),
-  listSalesDeliveryPullCandidates: async (params?: { skip?: number; limit?: number; keyword?: string }) =>
+  listSalesDeliveryPullCandidates: async (params?: FinancePullCandidateListParams) =>
     apiRequest<{ data: SalesInvoicePullCandidate[]; total: number; success: boolean }>(
       '/apps/kuaicaiwu/sales-invoices/pull-candidates/sales-deliveries',
       { method: 'GET', params },
@@ -55,7 +56,7 @@ export const salesInvoiceService = {
       `/apps/kuaicaiwu/sales-invoices/from-sales-delivery/${deliveryId}/pull-preview`,
       { method: 'GET' },
     ),
-  listReceivablePullCandidates: async (params?: { skip?: number; limit?: number; keyword?: string }) =>
+  listReceivablePullCandidates: async (params?: FinancePullCandidateListParams) =>
     apiRequest<{ data: SalesInvoicePullCandidate[]; total: number; success: boolean }>(
       '/apps/kuaicaiwu/sales-invoices/pull-candidates/receivables',
       { method: 'GET', params },

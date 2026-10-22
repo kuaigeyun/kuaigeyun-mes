@@ -1,4 +1,5 @@
 import { apiRequest } from '../../../../services/api';
+import type { FinancePullCandidateListParams } from './financePullListParams';
 import type { DocumentPushPreview } from '../../../kuaizhizao/services/purchase-requisition';
 import { Receivable, ReceivableCreateData, ReceivableListParams, ReceiptRecordCreate } from '../../types/finance/receivable';
 
@@ -43,13 +44,13 @@ export const receivableService = {
     });
   },
 
-  listSalesOrderPullCandidates: async (params?: { skip?: number; limit?: number; keyword?: string }) =>
+  listSalesOrderPullCandidates: async (params?: FinancePullCandidateListParams) =>
     apiRequest<{ data: ReceivablePullCandidate[]; total: number; success: boolean }>(
       `${RECEIVABLE_API}/pull-candidates/sales-orders`,
       { method: 'GET', params },
     ),
 
-  listSalesDeliveryPullCandidates: async (params?: { skip?: number; limit?: number; keyword?: string }) =>
+  listSalesDeliveryPullCandidates: async (params?: FinancePullCandidateListParams) =>
     apiRequest<{ data: ReceivablePullCandidate[]; total: number; success: boolean }>(
       `${RECEIVABLE_API}/pull-candidates/sales-deliveries`,
       { method: 'GET', params },

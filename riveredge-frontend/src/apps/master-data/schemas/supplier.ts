@@ -129,6 +129,10 @@ const supplierBusinessFields: FieldConfig[] = [
         value: 'on_purchase_invoice',
       },
       {
+        labelKey: 'pages.system.configCenter.param.finance_payable_recognition_opt_on_partner_statement',
+        value: 'on_partner_statement',
+      },
+      {
         labelKey: 'pages.system.configCenter.param.finance_payable_recognition_opt_manual',
         value: 'manual',
       },

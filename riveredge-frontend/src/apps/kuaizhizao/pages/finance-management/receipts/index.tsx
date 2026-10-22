@@ -29,10 +29,7 @@ import {
 import { UniPullCreateToolbar } from '../../../../../components/uni-pull';
 import {
   UniPullQueryModal,
-  filterByPullScope,
-  paginatePullRows,
   renderPullQueryReviewStatus,
-  UNI_PULL_QUERY_MAX_FETCH_LIMIT,
   useUniPullQuery,
 } from '../../../../../components/uni-pull-query';
 import dayjs from 'dayjs';
@@ -89,6 +86,8 @@ import { canCorrectFinanceVoucher, canCreateRefundFromVoucher, isFinanceVoucherC
 import { RECEIPT_REFUND_RESOURCE } from '../../../services/finance/receipt-refund';
 type PullReceivableCandidate = ReceiptPullCandidate;
 
+import { loadFinancePullCandidatePage } from '../shared/loadFinancePullCandidatePage';
+
 const R = 'app.kuaicaiwu.receipt';
 const RECEIPT_RESOURCE = 'kuaicaiwu:receipt';
 
@@ -100,7 +99,7 @@ const ReceiptsPage: React.FC = () => {
   const [pullPreviewOpen, setPullPreviewOpen] = useState(false);
   const [pullPreviewLoading, setPullPreviewLoading] = useState(false);
   const [pullPreviewData, setPullPreviewData] = useState<ReceiptPullPreview | null>(null);
-  const [pullPreviewSourceId, setPullPreviewSourceId] = useState<number | null>(null);
+  const [pullPreviewSourceIds, setPullPreviewSourceIds] = useState<number[]>([]);
   const [pullForm] = Form.useForm();
   const pullFromReceivableCloseRef = useRef<(() => void) | null>(null);
   const [pullSubmitting, setPullSubmitting] = useState(false);
@@ -246,20 +245,35 @@ const ReceiptsPage: React.FC = () => {
 
   const resetPullPreview = () => {
     setPullPreviewOpen(false);
-    setPullPreviewSourceId(null);
+    setPullPreviewSourceIds([]);
     setPullPreviewData(null);
     pullForm.resetFields();
   };
 
-  const openPullPreview = async (receivableId: number) => {
+  const openPullPreview = async (sourceIdsInput: number | number[]) => {
+    const sourceIds = (Array.isArray(sourceIdsInput) ? sourceIdsInput : [sourceIdsInput])
+      .map((id) => Number(id))
+      .filter((id) => Number.isFinite(id) && id > 0);
+    if (!sourceIds.length) return;
+
     setPullPreviewOpen(true);
     setPullPreviewLoading(true);
     setPullPreviewData(null);
-    setPullPreviewSourceId(receivableId);
+    setPullPreviewSourceIds(sourceIds);
     try {
-      const data = await receiptService.previewPullFromReceivable(receivableId);
+      const data =
+        sourceIds.length === 1
+          ? await receiptService.previewPullFromReceivable(sourceIds[0])
+          : await receiptService.previewPullFromReceivables(sourceIds);
       setPullPreviewData(data);
-      const maxPush = Number(data.items?.[0]?.max_push_quantity ?? 0);
+      const maxPush =
+        Number(
+          data.max_push_total ??
+            (data.items || []).reduce(
+              (sum, row) => sum + Number(row.max_push_quantity ?? 0),
+              0,
+            ),
+        ) || 0;
       pullForm.setFieldsValue({
         source_code: data.source_code,
         customer_id: data.customer_id,
@@ -298,20 +312,18 @@ const ReceiptsPage: React.FC = () => {
 
   const pullFromReceivableQuery = useUniPullQuery<PullReceivableCandidate>({
     rowKey: 'id',
-    selectionType: 'radio',
+    selectionType: 'checkbox',
     scopeOptions: pullQueryScopeOptions,
     defaultScope: 'pullable',
     isRowDisabled: (record) => !isPullReceiptSelectable(record),
-    loadData: async ({ keyword, page, pageSize, scope }) => {
+    loadData: async (params) => {
       try {
-        const res = await receiptService.listReceivablePullCandidates({
-          skip: 0,
-          limit: UNI_PULL_QUERY_MAX_FETCH_LIMIT,
-          keyword: keyword.trim() || undefined,
-        });
-        const rows = res.data || [];
-        const filtered = filterByPullScope(rows, scope, isPullReceiptSelectable);
-        return paginatePullRows(filtered, page, pageSize);
+        return await loadFinancePullCandidatePage(
+          params,
+          params.scope,
+          isPullReceiptSelectable,
+          (api) => receiptService.listReceivablePullCandidates(api),
+        );
       } catch (e: any) {
         messageApi.error(
           e?.response?.data?.detail?.message || e?.response?.data?.detail || e?.message || t(`${R}.loadSourceFailed`),
@@ -320,13 +332,26 @@ const ReceiptsPage: React.FC = () => {
       }
     },
     onConfirm: async (keys, rows) => {
-      const selected = rows.find((x) => String(x.id) === String(keys[0]));
-      if (!selected?.id) {
+      const selectedIds = rows
+        .filter((x) => keys.some((k) => String(k) === String(x.id)))
+        .map((x) => Number(x.id))
+        .filter((id) => Number.isFinite(id) && id > 0);
+      if (!selectedIds.length) {
         messageApi.warning(t(`${R}.selectSource`, { label: pullFromReceivableAction.sourceLabel }));
         return;
       }
+      const customerIds = new Set(
+        rows
+          .filter((x) => selectedIds.includes(Number(x.id)))
+          .map((x) => Number(x.customer_id ?? 0))
+          .filter((id) => id > 0),
+      );
+      if (customerIds.size > 1) {
+        messageApi.warning(t(`${R}.sameCustomerRequired`));
+        return;
+      }
       pullFromReceivableCloseRef.current?.();
-      await openPullPreview(selected.id);
+      await openPullPreview(selectedIds);
     },
   });
   pullFromReceivableCloseRef.current = pullFromReceivableQuery.closeModal;
@@ -339,7 +364,7 @@ const ReceiptsPage: React.FC = () => {
   }, [location.state, location.pathname, navigate]);
 
   const handlePullCreateSubmit = async (values: any) => {
-    if (!pullPreviewData || !pullPreviewSourceId) return false;
+    if (!pullPreviewData || !pullPreviewSourceIds.length) return false;
     if (pullPreviewData.has_blocking_issues) return false;
     try {
       assertBankAccountForPaymentMethod(values.payment_method, values.bank_account_id, t);
@@ -347,7 +372,14 @@ const ReceiptsPage: React.FC = () => {
       messageApi.warning((e as Error).message);
       return false;
     }
-    const maxPush = Number(pullPreviewData.items?.[0]?.max_push_quantity ?? 0);
+    const maxPush =
+      Number(
+        pullPreviewData.max_push_total ??
+          (pullPreviewData.items || []).reduce(
+            (sum, row) => sum + Number(row.max_push_quantity ?? 0),
+            0,
+          ),
+      ) || 0;
     const totalAmount = Number(values.total_amount) || 0;
     if (totalAmount <= 0) {
       messageApi.warning(t(`${R}.amountRequired`));
@@ -363,7 +395,8 @@ const ReceiptsPage: React.FC = () => {
         customer_id: Number(pullPreviewData.customer_id || 0),
         customer_name: pullPreviewData.customer_name || '',
         source_type: 'receivable',
-        source_id: pullPreviewSourceId,
+        source_id: pullPreviewSourceIds[0],
+        source_ids: pullPreviewSourceIds,
         total_amount: totalAmount,
         receipt_date: formatDateTime(values.receipt_date || dayjs(), 'YYYY-MM-DD'),
         payment_method: values.payment_method,
@@ -1056,6 +1089,7 @@ const ReceiptsPage: React.FC = () => {
         scopeOptions={pullFromReceivableQuery.scopeOptions}
         scope={pullFromReceivableQuery.scope}
         onScopeChange={pullFromReceivableQuery.handleScopeChange}
+        pullQuery={pullFromReceivableQuery.pullQuery}
         okText={t('common.next')}
       />
 
@@ -1150,7 +1184,7 @@ const ReceiptsPage: React.FC = () => {
             ) : null}
             {!pullPreviewData.has_blocking_issues && pullPreviewMaxPush > 0 ? (
               <ProForm
-                key={`pull-receipt-${pullPreviewSourceId}`}
+                key={`pull-receipt-${pullPreviewSourceIds.join('-')}`}
                 form={pullForm}
                 submitter={false}
                 onFinish={handlePullCreateSubmit}

@@ -5,6 +5,29 @@
 import { apiRequest } from '../../../services/api';
 import type { SalesReturnListParams, SalesReturnListResult } from './sales-return';
 
+export type PurchaseReceiptReturnPullLine = {
+  id: number;
+  purchase_receipt_id: number;
+  receipt_code?: string;
+  purchase_order_id?: number;
+  purchase_order_code?: string;
+  supplier_id?: number;
+  supplier_name?: string;
+  material_id?: number;
+  material_code?: string;
+  material_name?: string;
+  material_spec?: string | null;
+  unit?: string;
+  suggested_quantity?: number;
+  pushed_quantity?: number;
+  remaining_quantity?: number;
+  required_date?: string | null;
+  warehouse_id?: number | null;
+  warehouse_name?: string | null;
+  requires_batch_number?: boolean;
+  suggested_batch_number?: string | null;
+};
+
 export type PurchaseReturnPullLine = {
   id: number;
   order_id: number;
@@ -564,6 +587,8 @@ export const warehouseApi = {
       skip?: number;
       limit?: number;
       keyword?: string;
+      date_from?: string;
+      date_to?: string;
       sales_order_id?: number;
       pullable_only?: boolean;
     }): Promise<{ data: SalesDeliveryOrderPullLine[]; total: number }> =>
@@ -743,6 +768,42 @@ export const warehouseApi = {
       apiRequest('/apps/kuaizhizao/purchase-returns/purchase-order-pull-lines', {
         method: 'GET',
         params,
+      }),
+    listPurchaseReceiptPullLines: async (params: {
+      skip?: number;
+      limit?: number;
+      keyword?: string;
+      purchase_receipt_id?: number;
+      pullable_only?: boolean;
+    }): Promise<{ data: PurchaseReceiptReturnPullLine[]; total: number }> =>
+      apiRequest('/apps/kuaizhizao/purchase-returns/purchase-receipt-pull-lines', {
+        method: 'GET',
+        params,
+      }),
+    pullFromPurchaseReceiptItems: async (
+      selectedItemIds: number[],
+      options?: {
+        lineBatches?: Record<number, string>;
+        lineWarehouses?: Record<number, number>;
+      },
+    ): Promise<{
+      success: boolean;
+      message: string;
+      return_id?: number;
+      return_code?: string;
+      returns?: Array<{ return_id: number; return_code: string }>;
+    }> =>
+      apiRequest('/apps/kuaizhizao/purchase-returns/pull-from-purchase-receipt-items', {
+        method: 'POST',
+        data: {
+          selected_item_ids: selectedItemIds,
+          ...(options?.lineBatches && Object.keys(options.lineBatches).length
+            ? { line_batches: options.lineBatches }
+            : {}),
+          ...(options?.lineWarehouses && Object.keys(options.lineWarehouses).length > 0
+            ? { line_warehouses: options.lineWarehouses }
+            : {}),
+        },
       }),
     pullFromPurchaseOrderItems: async (
       selectedItemIds: number[],

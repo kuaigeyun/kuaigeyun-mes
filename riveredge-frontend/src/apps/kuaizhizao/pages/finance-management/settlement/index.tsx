@@ -245,13 +245,33 @@ const SettlementPage: React.FC = () => {
     setSelectedReceipt(null);
     setArPreviewData(null);
     setSettleAmount(0);
-  }, []);
+    setFocusReceiptId(null);
+    setFocusReceiptCode('');
+    setSearchParams(
+      (prev) => {
+        const next = new URLSearchParams(prev);
+        next.delete('receiptId');
+        return next;
+      },
+      { replace: true },
+    );
+  }, [setSearchParams]);
 
   const dismissApPreview = useCallback(() => {
     setSelectedPayment(null);
     setApPreviewData(null);
     setSettleAmount(0);
-  }, []);
+    setFocusPaymentId(null);
+    setFocusPaymentCode('');
+    setSearchParams(
+      (prev) => {
+        const next = new URLSearchParams(prev);
+        next.delete('paymentId');
+        return next;
+      },
+      { replace: true },
+    );
+  }, [setSearchParams]);
 
   const clearFocusContext = useCallback(() => {
     setFocusSupplierId(null);

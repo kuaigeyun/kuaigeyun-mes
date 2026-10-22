@@ -558,6 +558,14 @@ class SalesOrderSyncService:
             "salesman_name": self._optional_str(header.get("salesman_name")),
             "notes": self._optional_str(header.get("notes")),
             "shipping_address": self._optional_str(header.get("shipping_address")),
+            "payment_method_code": self._optional_str(header.get("payment_method_code")),
+            "settlement_terms_code": self._optional_str(header.get("settlement_terms_code")),
+            "payment_terms_days": (
+                int(header["payment_terms_days"])
+                if header.get("payment_terms_days") not in (None, "")
+                and str(header.get("payment_terms_days")).strip().isdigit()
+                else None
+            ),
             "payment_terms": self._optional_str(header.get("payment_terms")),
             "status": DemandStatus.DRAFT,
         }
@@ -695,7 +703,11 @@ class SalesOrderSyncService:
         partner_settlement_method = None
         customer = customer_by_id.get(int(order_dict["customer_id"]))
         if customer:
-            partner_settlement_method = customer.settlement_method_code
+            from apps.master_data.config.partner_settlement_codes import (
+                partner_settlement_terms_for_pricing,
+            )
+
+            partner_settlement_method = partner_settlement_terms_for_pricing(customer)
             if not order_dict.get("salesman_id") and customer.salesman_id:
                 order_dict["salesman_id"] = customer.salesman_id
                 order_dict["salesman_name"] = customer.salesman_name
@@ -790,7 +802,11 @@ class SalesOrderSyncService:
         partner_settlement_method = None
         customer = customer_by_id.get(int(customer_id)) if customer_id else None
         if customer:
-            partner_settlement_method = customer.settlement_method_code
+            from apps.master_data.config.partner_settlement_codes import (
+                partner_settlement_terms_for_pricing,
+            )
+
+            partner_settlement_method = partner_settlement_terms_for_pricing(customer)
             if not upd.get("salesman_id") and not existing.salesman_id and customer.salesman_id:
                 upd["salesman_id"] = customer.salesman_id
                 upd["salesman_name"] = customer.salesman_name

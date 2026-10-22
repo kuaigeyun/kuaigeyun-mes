@@ -60,9 +60,23 @@ class SalesOrder(BaseModel):
     # 物流信息
     shipping_address = fields.TextField(null=True, description="收货地址")
     shipping_method = fields.CharField(max_length=50, null=True, description="发货方式")
-    payment_terms = fields.CharField(max_length=100, null=True, description="付款条件")
+    payment_method_code = fields.CharField(
+        max_length=50, null=True, description="付款方式（现金/转账/承兑等）"
+    )
+    settlement_terms_code = fields.CharField(
+        max_length=50, null=True, description="结算方式（预付/账期/货到付款等）"
+    )
+    payment_terms_days = fields.IntField(null=True, description="付款周期（天），对齐客商付款账期")
+    payment_terms = fields.CharField(
+        max_length=100, null=True, description="付款周期（历史字典码，新单以 payment_terms_days 为准）"
+    )
     currency_code = fields.CharField(max_length=20, null=True, default="CNY", description="币种（如 CNY 人民币）")
     exchange_rate = fields.DecimalField(max_digits=8, decimal_places=4, default=1, description="汇率（相对本位币）")
+    revenue_recognition = fields.CharField(
+        max_length=32,
+        default="on_shipment",
+        description="立账策略（应收确认时点，单据真源）",
+    )
 
     contract_id = fields.IntField(null=True, description="关联销售合同ID")
     contract_code = fields.CharField(max_length=50, null=True, description="关联销售合同编码")

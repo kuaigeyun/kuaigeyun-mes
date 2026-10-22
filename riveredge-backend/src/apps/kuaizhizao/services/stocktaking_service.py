@@ -779,6 +779,7 @@ class StocktakingService(AppBaseService[Stocktaking]):
                         material_id=int(item.material_id),
                         difference_quantity=item.difference_quantity,
                         unit_price=item.unit_price,
+                        warehouse_id=getattr(item, "warehouse_id", None),
                     )
             except Exception as cost_e:
                 import logging

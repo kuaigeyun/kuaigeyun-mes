@@ -36,7 +36,7 @@ keywords: payment-application, payment_application, 付款申请, PayableOpenAmo
 
 ## 踩坑
 
-1. **从采购订单预付取单**：`pullable` 只认 `capabilities.push_payment_application.allowed`；申请金额列只展示 `prepayment_amount`（禁止用 `total_amount` 冒充，否则「全部单据」看起来有金额却选不了）。
+1. **从采购订单取单**：`pullable` 只认 `capabilities.push_payment_application.allowed`；可请款真源 `prepayment_application_base_amount`（有预付节点用 `prepayment_amount`，否则 `total_amount`）− 已占用申请；列表/预览/enricher 须同源 `compute_prepayment_application_remaining`；金额列展示 base（预付或订单总额），禁止用与 cap 无关的字段冒充。
 2. **预览门禁**：`PaymentApplicationPullService.preview_from_purchase_order` 必须用 `push_payment_application` + `require_payment_application` + remaining，禁止误用 `push_prepayment`（组织开启「预付款须走付款申请」时后者恒否）。
 3. **状态列**：取单弹窗用 `renderPullQueryDocStatus`，禁止裸显 `CONFIRMED`。
 4. **不可选行**：`UniPullQueryModal.onDisabledRowClick` + `purchaseOrderCapabilityReasonMessage` 提示原因。

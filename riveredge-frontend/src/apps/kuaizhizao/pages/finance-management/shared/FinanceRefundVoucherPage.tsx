@@ -29,12 +29,10 @@ import {
 } from '../../../utils/financeFormLayout';
 import {
   UniPullQueryModal,
-  filterByPullScope,
-  paginatePullRows,
   renderPullQueryReviewStatus,
-  UNI_PULL_QUERY_MAX_FETCH_LIMIT,
   useUniPullQuery,
 } from '../../../../../components/uni-pull-query';
+import { loadFinancePullCandidatePage } from './loadFinancePullCandidatePage';
 import { UniPullLoadButton } from '../../../../../components/uni-pull';
 import { buildKuaicaiwuPullCreateMenuItems, getKuaicaiwuDocumentAction } from '../../../constants/financeDocumentActionRegistry';
 import { getStatusDisplay } from '../../../constants/documentStatus';
@@ -312,16 +310,14 @@ const FinanceRefundVoucherPage: React.FC<Props> = ({ mode, columnPersistenceId }
     scopeOptions: pullQueryScopeOptions,
     defaultScope: 'pullable',
     isRowDisabled: (record) => !isPullSelectable(record),
-    loadData: async ({ keyword, page, pageSize, scope }) => {
+    loadData: async (params) => {
       try {
-        const res = await cfg.listPullCandidates({
-          skip: 0,
-          limit: UNI_PULL_QUERY_MAX_FETCH_LIMIT,
-          keyword: keyword.trim() || undefined,
-        });
-        const rows = res.data || [];
-        const filtered = filterByPullScope(rows, scope, isPullSelectable);
-        return paginatePullRows(filtered, page, pageSize);
+        return await loadFinancePullCandidatePage(
+          params,
+          params.scope,
+          isPullSelectable,
+          (api) => cfg.listPullCandidates(api),
+        );
       } catch (e) {
         messageApi.error(getApiErrorMessage(e, t(`${NS}.loadSourceFailed`)));
         return { data: [], total: 0 };
@@ -860,6 +856,7 @@ const FinanceRefundVoucherPage: React.FC<Props> = ({ mode, columnPersistenceId }
         scopeOptions={pullQuery.scopeOptions}
         scope={pullQuery.scope}
         onScopeChange={pullQuery.handleScopeChange}
+        pullQuery={pullQuery.pullQuery}
         okText={t('common.next')}
       />
 

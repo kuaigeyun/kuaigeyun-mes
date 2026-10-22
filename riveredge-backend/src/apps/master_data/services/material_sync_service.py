@@ -59,6 +59,7 @@ MATERIAL_SYNC_EXTRA_SCALAR_FIELDS = frozenset(
         "brand",
         "model",
         "texture",
+        "inventory_category",
         "barcode",
         "source_type",
         "is_active",
@@ -117,6 +118,15 @@ def _coerce_material_extra_value(
         return cell_optional_decimal(raw)
     if field_name in MATERIAL_SYNC_INT_FIELDS:
         return cell_optional_int(raw)
+    if field_name == "inventory_category":
+        from apps.master_data.constants.material_inventory_category import (
+            require_canonical_material_inventory_category_optional,
+        )
+
+        text = cell_str(raw)
+        if not text:
+            return None
+        return require_canonical_material_inventory_category_optional(text)
     if field_name == "source_type":
         text = cell_str(raw)
         if conversion_entries:

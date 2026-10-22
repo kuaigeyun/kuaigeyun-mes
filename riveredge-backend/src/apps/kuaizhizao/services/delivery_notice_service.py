@@ -8,7 +8,7 @@ Date: 2026-02-19
 """
 
 from typing import List, Dict, Any, Optional
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 from tortoise.transactions import in_transaction
 from tortoise.expressions import Q
@@ -151,17 +151,27 @@ class DeliveryNoticeService(AppBaseService[DeliveryNotice]):
         keyword: Optional[str] = None,
         sales_delivery_id: Optional[int] = None,
         pullable_only: bool = True,
+        date_from: Optional[date] = None,
+        date_to: Optional[date] = None,
     ) -> Dict[str, Any]:
         """开口销售出库行：可转送货单的剩余明细。"""
         from apps.kuaizhizao.services.document_action_policy.sales_delivery import (
             _CANCELLED,
         )
 
+        from apps.kuaizhizao.utils.pull_query_date_filter import apply_pull_query_document_date_filter
         from apps.kuaizhizao.utils.sales_delivery_helper import sales_delivery_reference_date_str
 
         delivery_query = SalesDelivery.filter(tenant_id=tenant_id, deleted_at__isnull=True)
         if sales_delivery_id is not None:
             delivery_query = delivery_query.filter(id=int(sales_delivery_id))
+        delivery_query = apply_pull_query_document_date_filter(
+            delivery_query,
+            field="delivery_time",
+            kind="datetime",
+            date_from=date_from,
+            date_to=date_to,
+        )
         deliveries = await delivery_query.only(
             "id",
             "delivery_code",

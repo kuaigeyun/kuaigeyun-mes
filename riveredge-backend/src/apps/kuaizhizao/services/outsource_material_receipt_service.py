@@ -339,12 +339,27 @@ class OutsourceMaterialReceiptService(AppBaseService[OutsourceMaterialReceipt]):
                     qualified_quantity=receipt_data.qualified_quantity,
                     quantity=receipt_data.quantity,
                 )
+                from apps.kuaizhizao.services.document_recognition import resolve_payable_for_downstream
+
+                mr_fields_set = getattr(receipt_data, "model_fields_set", set()) or set()
+                provided_mr_pay = (
+                    getattr(receipt_data, "payable_recognition", None)
+                    if "payable_recognition" in mr_fields_set
+                    else None
+                )
+                receipt_payable_recognition = await resolve_payable_for_downstream(
+                    tenant_id,
+                    locked_work_order.supplier_id,
+                    upstream=locked_work_order,
+                    provided=provided_mr_pay,
+                )
                 material_receipt = await OutsourceMaterialReceipt.create(
                     tenant_id=tenant_id,
                     uuid=str(uuid.uuid4()),
                     code=code,
                     outsource_work_order_id=receipt_data.outsource_work_order_id,
                     outsource_work_order_code=receipt_data.outsource_work_order_code,
+                    payable_recognition=receipt_payable_recognition,
                     quantity=receipt_data.quantity,
                     qualified_quantity=receipt_data.qualified_quantity,
                     unqualified_quantity=receipt_data.unqualified_quantity,
@@ -575,10 +590,13 @@ class OutsourceMaterialReceiptService(AppBaseService[OutsourceMaterialReceipt]):
             record_finance_accounting_event,
         )
 
-        _sup_id = getattr(outsource_work_order, "supplier_id", None)
-        if not await self.business_config_service.should_auto_generate_payable_on_purchase_receipt(
-            tenant_id, int(_sup_id) if _sup_id is not None else None
-        ):
+        from apps.kuaizhizao.services.document_recognition import (
+            payable_recognition_from_doc,
+            should_auto_payable_on_purchase_receipt,
+        )
+
+        receipt_strategy = payable_recognition_from_doc(material_receipt)
+        if not should_auto_payable_on_purchase_receipt(receipt_strategy):
             return
 
         total_amount = Decimal(str(material_receipt.total_amount or 0))

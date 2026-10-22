@@ -13,6 +13,9 @@ from apps.kuaizhizao.constants import DocumentStatus, ReviewStatus
 from apps.kuaizhizao.models.mixins.document_line_partner_material import (
     DocumentLinePartnerMaterialSnapshotMixin,
 )
+from apps.kuaizhizao.models.mixins.document_line_dual_quantity import (
+    DocumentLineDualQuantityMixin,
+)
 from decimal import Decimal
 
 
@@ -77,6 +80,18 @@ class PurchaseOrder(BaseModel):
     # 币种和汇率
     currency = fields.CharField(max_length=10, default="CNY", description="币种")
     exchange_rate = fields.DecimalField(max_digits=8, decimal_places=4, default=1, description="汇率")
+    payment_method_code = fields.CharField(
+        max_length=50, null=True, description="付款方式（现金/转账/承兑等）"
+    )
+    settlement_terms_code = fields.CharField(
+        max_length=50, null=True, description="结算方式（预付/账期/货到付款等）"
+    )
+    payment_terms_days = fields.IntField(null=True, description="付款周期（天），对齐供应商付款账期")
+    payable_recognition = fields.CharField(
+        max_length=32,
+        default="on_receipt",
+        description="立账策略（应付确认时点，单据真源）",
+    )
 
     # 订单状态
     status = fields.CharField(max_length=20, default=DocumentStatus.DRAFT.value, description="订单状态")
@@ -119,7 +134,11 @@ class PurchaseOrder(BaseModel):
         exclude = ["deleted_at"]
 
 
-class PurchaseOrderItem(DocumentLinePartnerMaterialSnapshotMixin, BaseModel):
+class PurchaseOrderItem(
+    DocumentLinePartnerMaterialSnapshotMixin,
+    DocumentLineDualQuantityMixin,
+    BaseModel,
+):
     """
     采购订单行
 

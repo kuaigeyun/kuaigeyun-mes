@@ -31,6 +31,11 @@ class SalesReturn(BaseModel):
     # 客户信息
     customer_id = fields.IntField(description="客户ID")
     customer_name = fields.CharField(max_length=200, description="客户名称")
+    revenue_recognition = fields.CharField(
+        max_length=32,
+        default="on_shipment",
+        description="立账策略（应收确认时点，单据真源）",
+    )
 
     # 退货信息
     warehouse_id = fields.IntField(description="退货入库仓库ID")

@@ -165,13 +165,26 @@ class SalesOrderBase(BaseSchema):
     # 物流信息
     shipping_address: Optional[str] = Field(None, description="收货地址")
     shipping_method: Optional[str] = Field(None, max_length=50, description="发货方式")
-    payment_terms: Optional[str] = Field(None, max_length=100, description="付款条件")
+    payment_method_code: Optional[str] = Field(
+        None, max_length=50, description="付款方式（现金/转账/承兑等）"
+    )
+    settlement_terms_code: Optional[str] = Field(
+        None, max_length=50, description="结算方式（预付/账期/货到付款等）"
+    )
+    payment_terms_days: Optional[int] = Field(None, ge=0, description="付款周期（天）")
+    payment_terms: Optional[str] = Field(None, max_length=100, description="付款周期（历史）")
     contract_id: Optional[int] = Field(None, description="关联销售合同ID")
     contract_code: Optional[str] = Field(None, max_length=50, description="关联销售合同编码")
     is_release_order: bool = Field(False, description="是否为框架合同释放单")
     currency_code: Optional[str] = Field("CNY", max_length=20, description="币种代码（默认 CNY）")
     exchange_rate: Decimal = Field(default=Decimal("1"), gt=0, description="汇率（1 外币 = N 本位币）")
-    
+    revenue_recognition: Optional[str] = Field(
+        None,
+        max_length=32,
+        description="立账策略（应收确认时点）",
+        alias="revenueRecognition",
+    )
+
     prepayment_amount: Optional[Decimal] = Field(None, ge=0, description="预收款金额")
     prepayment_bank_account_id: Optional[int] = Field(None, description="预收款银行账户ID")
 
@@ -185,6 +198,30 @@ class SalesOrderBase(BaseSchema):
     # 费用信息
     fee_details: Optional[List[dict]] = Field(None, description="费用明细 (JSON)")
     total_fee_amount: Decimal = Field(Decimal("0"), ge=0, description="总费用金额")
+
+    @field_validator("payment_method_code", mode="before")
+    @classmethod
+    def validate_payment_method_code(cls, v):
+        from apps.master_data.config.partner_settlement_codes import coerce_partner_payment_method_code
+
+        if v is None or (isinstance(v, str) and not str(v).strip()):
+            return None
+        coerced = coerce_partner_payment_method_code(v)
+        if coerced is None:
+            raise ValueError("无效的付款方式")
+        return coerced
+
+    @field_validator("settlement_terms_code", mode="before")
+    @classmethod
+    def validate_settlement_terms_code(cls, v):
+        from apps.master_data.config.partner_settlement_codes import coerce_partner_settlement_terms_code
+
+        if v is None or (isinstance(v, str) and not str(v).strip()):
+            return None
+        coerced = coerce_partner_settlement_terms_code(v)
+        if coerced is None:
+            raise ValueError("无效的结算方式")
+        return coerced
 
 
 class SalesOrderCreate(SalesOrderBase):
@@ -227,6 +264,9 @@ class SalesOrderUpdate(BaseSchema):
     salesman_name: Optional[str] = Field(None, max_length=100)
     shipping_address: Optional[str] = None
     shipping_method: Optional[str] = Field(None, max_length=50)
+    payment_method_code: Optional[str] = Field(None, max_length=50)
+    settlement_terms_code: Optional[str] = Field(None, max_length=50)
+    payment_terms_days: Optional[int] = Field(None, ge=0)
     payment_terms: Optional[str] = Field(None, max_length=100)
     currency_code: Optional[str] = Field(None, max_length=20)
     exchange_rate: Optional[Decimal] = Field(None, gt=0)
@@ -238,6 +278,30 @@ class SalesOrderUpdate(BaseSchema):
     contract_terms: Optional[List[SalesContractTermSnapshot]] = None
     items: Optional[List[SalesOrderItemCreate]] = None
     payment_milestones: Optional[List[SalesOrderMilestoneCreate]] = None
+
+    @field_validator("payment_method_code", mode="before")
+    @classmethod
+    def validate_payment_method_code(cls, v):
+        from apps.master_data.config.partner_settlement_codes import coerce_partner_payment_method_code
+
+        if v is None or (isinstance(v, str) and not str(v).strip()):
+            return None
+        coerced = coerce_partner_payment_method_code(v)
+        if coerced is None:
+            raise ValueError("无效的付款方式")
+        return coerced
+
+    @field_validator("settlement_terms_code", mode="before")
+    @classmethod
+    def validate_settlement_terms_code(cls, v):
+        from apps.master_data.config.partner_settlement_codes import coerce_partner_settlement_terms_code
+
+        if v is None or (isinstance(v, str) and not str(v).strip()):
+            return None
+        coerced = coerce_partner_settlement_terms_code(v)
+        if coerced is None:
+            raise ValueError("无效的结算方式")
+        return coerced
 
 
 class SalesOrderResponse(SalesOrderBase):

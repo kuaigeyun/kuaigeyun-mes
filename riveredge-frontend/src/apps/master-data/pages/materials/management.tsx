@@ -327,7 +327,8 @@ import { batchRuleApi, serialRuleApi } from '../../services/batchSerialRules'
 import { materialUnitApi } from '../../services/material-unit'
 import { SecureImage } from '../../../../components/secure-image'
 import FilePreviewModal from '../../../../components/file-preview'
-import { getFileByUuid, getFileDownloadUrlWithToken } from '../../../../services/file'
+import { getFileByUuid } from '../../../../services/file'
+import { getFileExt } from '../../../../utils/filePreviewKind'
 import { importInChunks, importInChunksViaPerItemCreate } from '../../../../utils/chunkedBulkImport';
 import {
   buildMaterialImportColumnIndex,
@@ -425,12 +426,13 @@ function normalizeMaterialAttachmentExt(raw: string): string {
   return raw.trim().toLowerCase().replace(/^\./, '')
 }
 
-/** 列表首列附件：图片走缩略图，PDF/DWG 等显示图标并可预览 */
+/** 列表首列附件：图片走缩略图；PDF/DWG 等显示图标；点击统一走 FilePreviewModal（与文件管理一致） */
 const MaterialAttachmentThumb: React.FC<{ fileUuid: string; alt?: string }> = ({ fileUuid, alt }) => {
   const { t } = useTranslation()
   const [ext, setExt] = useState<string | null>(null)
   const [previewOpen, setPreviewOpen] = useState(false)
   const [fileName, setFileName] = useState<string>('')
+  const [fileType, setFileType] = useState<string | undefined>()
 
   useEffect(() => {
     let cancelled = false
@@ -443,8 +445,9 @@ const MaterialAttachmentThumb: React.FC<{ fileUuid: string; alt?: string }> = ({
           name.lastIndexOf('.') >= 0
             ? normalizeMaterialAttachmentExt(name.slice(name.lastIndexOf('.') + 1))
             : ''
-        setExt(fromField || fromName || '')
+        setExt(fromField || fromName || getFileExt(name) || '')
         setFileName(name)
+        setFileType(f.file_type || undefined)
       })
       .catch(() => {
         // 元数据失败时保持 null，继续按图片缩略图尝试加载
@@ -454,32 +457,52 @@ const MaterialAttachmentThumb: React.FC<{ fileUuid: string; alt?: string }> = ({
     }
   }, [fileUuid])
 
+  const previewModal = (
+    <FilePreviewModal
+      open={previewOpen}
+      onClose={() => setPreviewOpen(false)}
+      fileUuid={fileUuid}
+      fileName={fileName || alt || fileUuid}
+      fileType={fileType}
+      fileExtension={ext || (fileName ? getFileExt(fileName) : undefined)}
+      title={fileName || alt || t('app.master-data.materials.openAttachment')}
+      width="calc(100vw - 32px)"
+      height="calc(100vh - 32px)"
+    />
+  )
+
   // 仅已知非图片扩展名才切文件图标；未知/空扩展名仍走 SecureImage（与改前列表行为一致）
   const showAsFileIcon = ext !== null && ext !== '' && MATERIAL_NON_IMAGE_EXT.has(ext)
   if (!showAsFileIcon) {
     return (
-      <SecureImage
-        fileUuid={fileUuid}
-        alt={alt || ''}
-        width={40}
-        height={40}
-        lazyLoad
-        thumbSize={64}
-      />
+      <>
+        <Tooltip title={t('app.master-data.materials.openAttachment')}>
+          <Button
+            type="link"
+            size="small"
+            style={{
+              padding: 0,
+              height: 40,
+              width: 40,
+              display: 'inline-flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+            }}
+            onClick={() => setPreviewOpen(true)}
+          >
+            <SecureImage
+              fileUuid={fileUuid}
+              alt={alt || ''}
+              width={40}
+              height={40}
+              lazyLoad
+              thumbSize={64}
+            />
+          </Button>
+        </Tooltip>
+        {previewModal}
+      </>
     )
-  }
-
-  const open = async () => {
-    if (ext === 'pdf') {
-      setPreviewOpen(true)
-      return
-    }
-    try {
-      const url = await getFileDownloadUrlWithToken(fileUuid)
-      window.open(url, '_blank', 'noopener,noreferrer')
-    } catch {
-      /* ignore */
-    }
   }
 
   return (
@@ -496,23 +519,10 @@ const MaterialAttachmentThumb: React.FC<{ fileUuid: string; alt?: string }> = ({
               <FileOutlined style={{ fontSize: 22 }} />
             )
           }
-          onClick={open}
+          onClick={() => setPreviewOpen(true)}
         />
       </Tooltip>
-
-      {ext === 'pdf' ? (
-        <FilePreviewModal
-          open={previewOpen}
-          onClose={() => setPreviewOpen(false)}
-          fileUuid={fileUuid}
-          fileName={fileName || alt || 'PDF'}
-          fileType="application/pdf"
-          fileExtension="pdf"
-          title={t('app.master-data.materials.openAttachment')}
-          width="calc(100vw - 32px)"
-          height="calc(100vh - 32px)"
-        />
-      ) : null}
+      {previewModal}
     </>
   )
 }
@@ -575,6 +585,8 @@ function buildMaterialEditFormValues(material: Material): Record<string, unknown
     brand: material.brand,
     model: material.model,
     texture: material.texture ?? (material as any).texture,
+    inventoryCategory:
+      (material as any).inventoryCategory ?? (material as any).inventory_category ?? undefined,
     weight: Number(material.weight ?? (material as any).weight ?? 0) || undefined,
     volume: Number(material.volume ?? (material as any).volume ?? 0) || undefined,
     barcode: material.barcode ?? (material as any).barcode,
@@ -2416,7 +2428,12 @@ const MaterialsManagementPage: React.FC = () => {
             field: 'unit',
             required: true,
             labelKey: 'app.master-data.materials.importUnits.unit',
-            aliases: ['辅助单位', '单位'],
+            aliases: ['副单位', '辅助单位', '单位'],
+          },
+          {
+            field: 'conversionType',
+            labelKey: 'app.master-data.materials.importUnits.conversionType',
+            aliases: ['换算类型'],
           },
           {
             field: 'numerator',

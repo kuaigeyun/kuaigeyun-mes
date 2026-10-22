@@ -456,7 +456,12 @@ export const UniMaterialSelect: React.FC<UniMaterialSelectProps> = ({
   ): Promise<Material | undefined> => {
     let selected =
       currentData.find((m) => Number((m as any).id) === Number(val)) ?? undefined;
-    if (selected) return selected;
+    if (selected) {
+      const hasVariantMeta =
+        (selected as Material).variantManaged !== undefined ||
+        (selected as Material).variant_managed !== undefined;
+      if (hasVariantMeta) return selected;
+    }
 
     try {
       const items = await resolveReferenceDisplay({

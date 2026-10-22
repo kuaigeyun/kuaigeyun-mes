@@ -91,14 +91,19 @@ export interface MaterialCodeAlias {
   isPrimary: boolean;
 }
 
+/** 副单位换算类型：fixed=固定换算；floating=无固定换算（单据手工双录） */
+export type MaterialUnitConversionType = 'fixed' | 'floating';
+
 // 多单位管理类型定义
 export interface MaterialUnit {
-  /** 单位名称 */
+  /** 副单位名称 */
   unit: string;
-  /** 换算分子（相对于基础单位，如1吨=1000kg，则numerator=1000，denominator=1） */
-  numerator: number;
-  /** 换算分母（相对于基础单位，如1kg=1000g，则numerator=1，denominator=1000） */
-  denominator: number;
+  /** 换算类型；缺省 fixed */
+  conversionType?: MaterialUnitConversionType;
+  /** 固定换算：分子（1 副单位 = numerator/denominator 主单位） */
+  numerator?: number;
+  /** 固定换算：分母 */
+  denominator?: number;
   /** 使用场景（purchase/sale/production/inventory） */
   scenarios?: string[];
 }
@@ -136,6 +141,8 @@ export interface Material {
   brand?: string;
   model?: string;
   texture?: string;
+  inventoryCategory?: string;
+  inventory_category?: string;
   weight?: number;
   volume?: number;
   barcode?: string;
@@ -301,6 +308,7 @@ export interface MaterialCreate {
   brand?: string;
   model?: string;
   texture?: string;
+  inventoryCategory?: string;
   isActive?: boolean;
   // 编号映射
   departmentCodes?: DepartmentCodeMapping[]; // 部门编号列表
@@ -335,6 +343,7 @@ export interface MaterialUpdate {
   brand?: string;
   model?: string;
   texture?: string;
+  inventoryCategory?: string;
   isActive?: boolean;
   // 编号映射
   departmentCodes?: DepartmentCodeMapping[]; // 部门编号列表

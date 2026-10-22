@@ -15,6 +15,7 @@ import {
   Table,
   DatePicker,
   Select,
+  Radio,
   Descriptions,
   Divider,
 } from 'antd';
@@ -98,6 +99,7 @@ const PartnerStatementsPage: React.FC = () => {
   });
   const [partnerOptions, setPartnerOptions] = useState<{ label: string; value: number }[]>([]);
   const [createForm] = ProForm.useForm();
+  const [ledgerPostingMode, setLedgerPostingMode] = useState<'immediate' | 'by_invoice'>('immediate');
   const { message: messageApi } = App.useApp();
   const statementPerms = useResourcePermissions(PARTNER_STATEMENT_RESOURCE);
   const { t } = useTranslation();
@@ -151,6 +153,7 @@ const PartnerStatementsPage: React.FC = () => {
     const month = dayjs().subtract(1, 'month');
     setDateRange([month.startOf('month'), month.endOf('month')]);
     createForm.resetFields();
+    setLedgerPostingMode('immediate');
   };
 
   const handlePreview = async () => {
@@ -208,6 +211,7 @@ const PartnerStatementsPage: React.FC = () => {
         end_date: periodRange.end.format('YYYY-MM-DD'),
         attachments: normalizeDocumentAttachments(createForm.getFieldValue('attachments')),
         line_amounts: buildLineAmountPayload(selectedLines),
+        ledger_posting_mode: ledgerPostingMode,
       });
       messageApi.success(t(`${PS}.generateSuccess`));
       setCreateOpen(false);
@@ -666,6 +670,21 @@ const PartnerStatementsPage: React.FC = () => {
               placeholder={[t(`${PS}.startDate`), t(`${PS}.endDate`)]}
             />
           </Space>
+          <div>
+            <Typography.Text>{t(`${PS}.ledgerPostingMode`)}</Typography.Text>
+            <Radio.Group
+              style={{ marginTop: 8 }}
+              value={ledgerPostingMode}
+              onChange={(e) => setLedgerPostingMode(e.target.value)}
+              options={[
+                { label: t(`${PS}.ledgerPostingMode.immediate`), value: 'immediate' },
+                { label: t(`${PS}.ledgerPostingMode.byInvoice`), value: 'by_invoice' },
+              ]}
+            />
+            <Typography.Paragraph type="secondary" style={{ marginTop: 8, marginBottom: 0, fontSize: 12 }}>
+              {t(`${PS}.ledgerPostingModeHint`)}
+            </Typography.Paragraph>
+          </div>
 
           {preview ? (
             <>

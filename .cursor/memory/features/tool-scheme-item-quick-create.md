@@ -52,6 +52,7 @@ standard: FormListDetailTable.bulkAdd.quickCreate + UniDropdown 行内 quickCrea
 
 - 快速新建弹窗 zIndex 须高于方案 FormModal 与批量选择弹窗（`MODAL_NESTED_ABOVE_PARENT_OFFSET * 2`）。
 - 异步保存后写回目标用 ref，勿只靠 state 闭包。
+- `FormModalTemplate` 开 `destroyOnHidden`：编辑/新建须 `formInitialValues` + `initialValues`，打开瞬间 `setFieldsValue` 无效（对齐点检方案、设备保养方案）。
 
 ## 关联
 

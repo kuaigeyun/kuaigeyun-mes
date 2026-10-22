@@ -29,6 +29,7 @@ import {
   buildQualityInspectionListQuantityResultColumns,
 } from '../components/qualityTableColumns';
 import {
+  DetailDrawerActions,
   DetailDrawerTemplate,
   DRAWER_CONFIG,
   FormModalTemplate,
@@ -63,6 +64,8 @@ import { withSingleNewShortcutHint } from '../../../../../utils/globalNewShortcu
 import { alignProColumns, SALES_DOC_LIST_FIELD_RANK } from '../../sales-management/shared/documentFieldAlignment';
 import { buildDocumentAuditColumns } from '../../shared/documentAuditColumns';
 import { UniAuditBatchMenuButton, createUniAuditBatchHandlers } from '../../../../../components/uni-batch';
+import { UniWorkflowActions } from '../../../../../components/uni-workflow-actions';
+import { qualityInspectionRowGates } from '../../../../../hooks/useDocumentCapabilities';
 import {
   filterDeletableQualityInspectionRecords,
   filterRevokeConductQualityInspectionRecords,
@@ -75,6 +78,7 @@ import {
   resolveQualityInspectionListParams,
 } from '../../../utils/qualityInspectionListCore';
 import {
+  qualityInspectionUniAuditProps,
   renderQualityDocStatusTag,
   renderQualityQualityStatusTag,
 } from '../components/qualityMeta';
@@ -111,7 +115,7 @@ const QualityPatrolPage: React.FC = () => {
   const [quickPlanModalOpen, setQuickPlanModalOpen] = useState(false);
 
   const patrolPerms = useResourcePermissions(RESOURCE);
-  const { canRead, canCreate, canDelete, canExecute, canApprove } = patrolPerms;
+  const { canRead, canCreate, canDelete, canUpdate } = patrolPerms;
   const patrolAuditEnabled = useAuditRequired('quality_patrol', false);
   const selectedRecordsForBatch = useMemo(
     () =>
@@ -204,6 +208,33 @@ const QualityPatrolPage: React.FC = () => {
     }
   }, [message, reload, selectedRecordsForBatch, t]);
 
+  const executeRevokeConduct = useCallback(
+    async (row: QualityPatrolRow) => {
+      try {
+        await qualityApi.qualityPatrol.revokeConduct(row.id);
+        message.success(t('app.kuaizhizao.quality.common.messages.revokeConductSuccess'));
+        if (detailRow?.id != null && String(detailRow.id) === String(row.id)) {
+          const detail = await qualityApi.qualityPatrol.get(row.id);
+          setDetailRow(detail as QualityPatrolRow);
+        }
+        reload();
+      } catch (e: any) {
+        message.error(e?.message || t('app.kuaizhizao.quality.common.messages.revokeConductFailed'));
+      }
+    },
+    [detailRow?.id, message, reload, t],
+  );
+
+  const refreshDetailIfOpen = useCallback(async () => {
+    if (detailRow?.id == null) return;
+    try {
+      const detail = await qualityApi.qualityPatrol.get(detailRow.id);
+      setDetailRow(detail as QualityPatrolRow);
+    } catch {
+      /* keep current */
+    }
+  }, [detailRow?.id]);
+
   const openDetail = useCallback(
     async (row: QualityPatrolRow) => {
       setDetailOpen(true);
@@ -289,10 +320,11 @@ const QualityPatrolPage: React.FC = () => {
         key: 'option',
         fixed: 'right',
         render: (_, row) => {
-          const caps = row.capabilities || {};
+          const gates = qualityInspectionRowGates(row, patrolPerms, patrolPerms, t);
           const actions: React.ReactNode[] = [
             <Button
               key="view"
+              {...rowActionKind('read')}
               type="link"
               size="small"
               icon={<EyeOutlined />}
@@ -301,13 +333,15 @@ const QualityPatrolPage: React.FC = () => {
               {t('common.detail')}
             </Button>,
           ];
-          if (canExecute && caps.conduct?.allowed !== false) {
+          if (gates.conduct.allowed) {
             actions.push(
               <Button
                 key="conduct"
                 {...rowActionKind('execute')}
                 type="link"
                 size="small"
+                disabled={gates.conduct.disabled}
+                title={gates.conduct.title}
                 onClick={() => {
                   setConductRow(row);
                   setConductOpen(true);
@@ -317,7 +351,25 @@ const QualityPatrolPage: React.FC = () => {
               </Button>,
             );
           }
-          if (canExecute && caps.revoke_conduct?.allowed) {
+          actions.push(
+            <UniWorkflowActions
+              {...rowActionKind('skip')}
+              key="wf"
+              record={row}
+              {...qualityInspectionUniAuditProps({
+                entityType: 'quality_patrol',
+                resourcePrefix: RESOURCE,
+                entityName: t('app.kuaizhizao.quality.common.entity.qualityPatrol', {
+                  defaultValue: '质量巡检单',
+                }),
+                onSuccess: () => {
+                  reload();
+                  void refreshDetailIfOpen();
+                },
+              })}
+            />,
+          );
+          if (gates.revokeConduct.allowed) {
             actions.push(
               <ActionConfirmPopconfirm
                 key="revoke-conduct"
@@ -325,18 +377,15 @@ const QualityPatrolPage: React.FC = () => {
                 description={t('app.kuaizhizao.quality.common.actions.revokeConductConfirmContent', {
                   code: row.inspection_code || row.id,
                 })}
-                onConfirm={async () => {
-                  await qualityApi.qualityPatrol.revokeConduct(row.id);
-                  message.success(t('app.kuaizhizao.quality.common.messages.revokeConductSuccess'));
-                  reload();
-                }}
+                onConfirm={() => executeRevokeConduct(row)}
               >
                 <Button
+                  {...rowActionKind('update')}
                   type="link"
                   size="small"
                   icon={<RollbackOutlined />}
-                  disabled={caps.revoke_conduct?.disabled}
-                  title={caps.revoke_conduct?.title}
+                  disabled={gates.revokeConduct.disabled}
+                  title={gates.revokeConduct.title}
                   onClick={(e) => e.stopPropagation()}
                 >
                   {t('app.kuaizhizao.quality.common.actions.revokeConduct')}
@@ -344,26 +393,7 @@ const QualityPatrolPage: React.FC = () => {
               </ActionConfirmPopconfirm>,
             );
           }
-          if (canApprove && caps.approve?.allowed) {
-            actions.push(
-              <ActionConfirmPopconfirm
-                key="approve"
-                title={t('app.kuaizhizao.quality.common.approveConfirm', {
-                  defaultValue: '确认审核通过？',
-                })}
-                onConfirm={async () => {
-                  await qualityApi.qualityPatrol.approve(row.id, { approve: true });
-                  message.success(t('common.success'));
-                  reload();
-                }}
-              >
-                <Button type="link" size="small">
-                  {t('common.approve', { defaultValue: '审核' })}
-                </Button>
-              </ActionConfirmPopconfirm>,
-            );
-          }
-          if (canDelete && caps.delete?.allowed !== false) {
+          if (gates.delete.allowed) {
             actions.push(
               <ActionConfirmPopconfirm
                 key="delete"
@@ -374,7 +404,15 @@ const QualityPatrolPage: React.FC = () => {
                   reload();
                 }}
               >
-                <Button type="link" size="small" danger icon={<DeleteOutlined />}>
+                <Button
+                  {...rowActionKind('delete')}
+                  type="link"
+                  size="small"
+                  danger
+                  icon={<DeleteOutlined />}
+                  disabled={gates.delete.disabled}
+                  title={gates.delete.title}
+                >
                   {t('common.delete')}
                 </Button>
               </ActionConfirmPopconfirm>,
@@ -385,7 +423,16 @@ const QualityPatrolPage: React.FC = () => {
       },
     ];
     return alignProColumns(cols, SALES_DOC_LIST_FIELD_RANK);
-  }, [t, auditCol, openDetail, canExecute, canApprove, canDelete, message, reload]);
+  }, [
+    t,
+    auditCol,
+    openDetail,
+    patrolPerms,
+    executeRevokeConduct,
+    message,
+    reload,
+    refreshDetailIfOpen,
+  ]);
 
   const handleCreate = async (values: Record<string, any>) => {
     setCreateSubmitting(true);
@@ -530,18 +577,23 @@ const QualityPatrolPage: React.FC = () => {
           })
         }
         toolBarActionsAfterDelete={[
-          <ActionConfirmPopconfirm
-            key="revoke-conduct-batch"
-            title={t('app.kuaizhizao.quality.common.actions.revokeConductConfirmTitle')}
-            description={t('app.kuaizhizao.quality.common.messages.revokeConductBatchConfirm', {
-              count: filterRevokeConductQualityInspectionRecords(selectedRecordsForBatch).length,
-            })}
-            onConfirm={() => executeBatchRevokeConduct()}
-          >
-            <Button icon={<RollbackOutlined />} onClick={(e) => e.stopPropagation()}>
-              {t('app.kuaizhizao.quality.common.actions.revokeConduct')}
-            </Button>
-          </ActionConfirmPopconfirm>,
+          ...(canUpdate
+            ? [
+                <ActionConfirmPopconfirm
+                  key="revoke-conduct-batch"
+                  title={t('app.kuaizhizao.quality.common.actions.revokeConductConfirmTitle')}
+                  description={t('app.kuaizhizao.quality.common.messages.revokeConductBatchConfirm', {
+                    count: filterRevokeConductQualityInspectionRecords(selectedRecordsForBatch)
+                      .length,
+                  })}
+                  onConfirm={() => executeBatchRevokeConduct()}
+                >
+                  <Button icon={<RollbackOutlined />} onClick={(e) => e.stopPropagation()}>
+                    {t('app.kuaizhizao.quality.common.actions.revokeConduct')}
+                  </Button>
+                </ActionConfirmPopconfirm>,
+              ]
+            : []),
           <UniAuditBatchMenuButton
             key="quality-patrol-batch-menu"
             selectedRowKeys={selectedRowKeys}
@@ -772,6 +824,69 @@ const QualityPatrolPage: React.FC = () => {
         title={detailRow?.inspection_code || t('app.kuaizhizao.menu.quality-management.quality-patrol')}
         width={DRAWER_CONFIG.HALF_WIDTH}
         loading={detailLoading}
+        extra={
+          detailRow ? (
+            <DetailDrawerActions>
+              {(() => {
+                const gates = qualityInspectionRowGates(detailRow, patrolPerms, patrolPerms, t);
+                return (
+                  <>
+                    {gates.conduct.allowed ? (
+                      <Button
+                        {...rowActionKind('execute')}
+                        type="primary"
+                        size="small"
+                        disabled={gates.conduct.disabled}
+                        title={gates.conduct.title}
+                        onClick={() => {
+                          setConductRow(detailRow);
+                          setConductOpen(true);
+                        }}
+                      >
+                        {t('app.kuaizhizao.quality.common.conduct', { defaultValue: '检验' })}
+                      </Button>
+                    ) : null}
+                    <UniWorkflowActions
+                      {...rowActionKind('skip')}
+                      record={detailRow}
+                      {...qualityInspectionUniAuditProps({
+                        entityType: 'quality_patrol',
+                        resourcePrefix: RESOURCE,
+                        entityName: t('app.kuaizhizao.quality.common.entity.qualityPatrol', {
+                          defaultValue: '质量巡检单',
+                        }),
+                        onSuccess: () => {
+                          reload();
+                          void refreshDetailIfOpen();
+                        },
+                      })}
+                    />
+                    {gates.revokeConduct.allowed ? (
+                      <ActionConfirmPopconfirm
+                        title={t('app.kuaizhizao.quality.common.actions.revokeConductConfirmTitle')}
+                        description={t(
+                          'app.kuaizhizao.quality.common.actions.revokeConductConfirmContent',
+                          { code: detailRow.inspection_code || detailRow.id },
+                        )}
+                        onConfirm={() => executeRevokeConduct(detailRow)}
+                      >
+                        <Button
+                          {...rowActionKind('update')}
+                          size="small"
+                          icon={<RollbackOutlined />}
+                          disabled={gates.revokeConduct.disabled}
+                          title={gates.revokeConduct.title}
+                        >
+                          {t('app.kuaizhizao.quality.common.actions.revokeConduct')}
+                        </Button>
+                      </ActionConfirmPopconfirm>
+                    ) : null}
+                  </>
+                );
+              })()}
+            </DetailDrawerActions>
+          ) : null
+        }
         basic={
           detailRow ? (
             <Descriptions column={2} size="small">

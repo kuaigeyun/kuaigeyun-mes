@@ -41,6 +41,7 @@ export interface PurchaseReturn {
   review_remarks?: string;
   return_reason?: string;
   return_type?: string;
+  replenish?: boolean;
   status?: string;
   total_quantity?: number;
   total_amount?: number;
@@ -61,8 +62,27 @@ export interface PurchaseReturn {
   items?: PurchaseReturnItem[];
 }
 
+export interface PurchaseReturnFinanceBlueOffset {
+  payable_id: number;
+  payable_code: string;
+  offset_amount: number;
+}
+
+export interface PurchaseReturnFinanceOutcome {
+  return_amount: number;
+  blue_offset_total: number;
+  refund_remainder: number;
+  needs_payment_refund: boolean;
+  no_blue_payable: boolean;
+  red_payable_id?: number | null;
+  red_payable_code?: string | null;
+  settlement_codes: string[];
+  blue_offsets: PurchaseReturnFinanceBlueOffset[];
+}
+
 export interface PurchaseReturnDetail extends PurchaseReturn {
   items?: PurchaseReturnItem[];
+  finance_outcome?: PurchaseReturnFinanceOutcome | null;
 }
 
 export interface PurchaseReturnItem {

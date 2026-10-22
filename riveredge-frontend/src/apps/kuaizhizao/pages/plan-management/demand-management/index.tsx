@@ -37,6 +37,8 @@ import {
 import { getApiErrorMessage } from '../../../../../utils/errorHandler';
 import { demandPushCapabilityReasonMessage } from '../../../../../hooks/useDocumentCapabilities';
 import { UniMaterialSelect } from '../../../../../components/uni-material-select';
+import { buildDocumentLineDualQuantityFormColumns } from '../../../../../components/quantity-with-unit';
+import { pickDocumentLineDualQuantityFields } from '../../../../../utils/materialDualQuantity';
 import { UniTableDetail } from '../../../../../components/uni-table-detail';
 import { UniMaterialBatchPicker } from '../../../../../components/uni-material-batch-picker';
 import type { Material } from '../../../../master-data/types/material';
@@ -272,6 +274,7 @@ const DemandManagementPage: React.FC = () => {
         material_code: it.material_code || '',
         material_name: it.material_name || '',
         material_unit: it.material_unit || 'PCS',
+        ...pickDocumentLineDualQuantityFields(it as Record<string, unknown>),
         required_quantity: Number(it.required_quantity) || 0,
         delivery_date: it.delivery_date ? formatDateTimeValue(it.delivery_date, 'YYYY-MM-DD') : undefined,
       })).filter((it: any) => it.material_id && it.required_quantity > 0);
@@ -972,30 +975,20 @@ const DemandManagementPage: React.FC = () => {
             <AntForm.Item name={[index, 'material_name']} hidden>
               <Input />
             </AntForm.Item>
-            <AntForm.Item name={[index, 'material_unit']} hidden>
-              <Input />
-            </AntForm.Item>
           </>
         ),
       },
-      {
-        title: t('common.quantity'),
-        dataIndex: 'required_quantity',
-        width: 110,
-        align: 'right' as const,
-        render: (_: unknown, __: unknown, index: number) => (
-          <AntForm.Item
-            name={[index, 'required_quantity']}
-            rules={[
-              { required: true, message: t('common.required') },
-              { type: 'number', min: 0.0001, message: t('app.kuaizhizao.salesOrder.quantityMinHint') },
-            ]}
-            style={{ margin: 0 }}
-          >
-            <InputNumber placeholder={t('common.quantity')} min={0} precision={4} style={{ width: '100%' }} size="small" />
-          </AntForm.Item>
-        ),
-      },
+      ...buildDocumentLineDualQuantityFormColumns({
+        t,
+        getForm: () => createPlanFormRef.current,
+        quantityField: 'required_quantity',
+        unitField: 'material_unit',
+        scenario: 'sale',
+        quantityDecimals: 4,
+        unitWidth: 88,
+        quantityWidth: 180,
+        controlSize: 'small',
+      }),
       {
         title: t('app.kuaizhizao.planReports.colRequirementDate'),
         dataIndex: 'delivery_date',

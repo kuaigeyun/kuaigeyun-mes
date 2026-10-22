@@ -1076,6 +1076,9 @@ class SalesOrderService:
             "salesman_name": getattr(order, "salesman_name", None),
             "shipping_address": order.shipping_address,
             "shipping_method": order.shipping_method,
+            "payment_method_code": getattr(order, "payment_method_code", None),
+            "settlement_terms_code": getattr(order, "settlement_terms_code", None),
+            "payment_terms_days": getattr(order, "payment_terms_days", None),
             "payment_terms": order.payment_terms,
             "contract_id": getattr(order, "contract_id", None),
             "contract_code": getattr(order, "contract_code", None),
@@ -2005,7 +2008,11 @@ class SalesOrderService:
                 from apps.master_data.models.customer import Customer
                 customer = await Customer.get_or_none(id=order_dict["customer_id"], deleted_at__isnull=True)
                 if customer:
-                    partner_settlement_method = customer.settlement_method_code
+                    from apps.master_data.config.partner_settlement_codes import (
+                        partner_settlement_terms_for_pricing,
+                    )
+
+                    partner_settlement_method = partner_settlement_terms_for_pricing(customer)
                     if not order_dict.get("salesman_id") and customer.salesman_id:
                         order_dict["salesman_id"] = customer.salesman_id
                         order_dict["salesman_name"] = customer.salesman_name
@@ -2014,6 +2021,14 @@ class SalesOrderService:
                 order_dict["salesman_id"] = created_by
                 if not order_dict.get("salesman_name"):
                     order_dict["salesman_name"] = operator_name
+
+            from apps.kuaizhizao.services.document_recognition import ensure_revenue_recognition_on_create
+
+            order_dict["revenue_recognition"] = await ensure_revenue_recognition_on_create(
+                tenant_id,
+                order_dict.get("customer_id"),
+                order_dict.get("revenue_recognition"),
+            )
 
             order = await SalesOrder.create(tenant_id=tenant_id, **order_dict)
 
@@ -3147,6 +3162,9 @@ class SalesOrderService:
             "salesman_name": order.salesman_name,
             "shipping_address": order.shipping_address,
             "shipping_method": order.shipping_method,
+            "payment_method_code": getattr(order, "payment_method_code", None),
+            "settlement_terms_code": getattr(order, "settlement_terms_code", None),
+            "payment_terms_days": getattr(order, "payment_terms_days", None),
             "payment_terms": order.payment_terms,
             "notes": order.notes,
         }
@@ -3263,6 +3281,18 @@ class SalesOrderService:
             # status/review_status 由工作流控制，禁止通过 update 修改，确保二者始终同步
             upd.pop("status", None)
             upd.pop("review_status", None)
+
+            if "customer_id" in upd and int(upd.get("customer_id") or 0) != int(order.customer_id or 0):
+                if "revenue_recognition" not in sales_order_data.model_fields_set:
+                    from apps.kuaizhizao.services.document_recognition import (
+                        ensure_revenue_recognition_on_create,
+                    )
+
+                    upd["revenue_recognition"] = await ensure_revenue_recognition_on_create(
+                        tenant_id,
+                        upd.get("customer_id"),
+                        None,
+                    )
 
             old_code = (order.order_code or "").strip()
             code_changed = False
@@ -3422,7 +3452,12 @@ class SalesOrderService:
             "customer_contact": "客户联系人", "customer_phone": "客户电话",
             "total_quantity": "总数量", "total_amount": "总金额", "price_type": "价格类型",
             "discount_amount": "优惠金额", "salesman_name": "销售员", "shipping_address": "收货地址",
-            "shipping_method": "发货方式", "payment_terms": "付款条件", "notes": "备注",
+            "shipping_method": "发货方式",
+            "payment_method_code": "付款方式",
+            "settlement_terms_code": "结算方式",
+            "payment_terms_days": "付款周期（天）",
+            "payment_terms": "付款周期",
+            "notes": "备注",
         }
         if upd:
             for k in upd:
@@ -4441,7 +4476,11 @@ class SalesOrderService:
                 salesman_name=order.salesman_name,
                 shipping_address=order.shipping_address,
                 shipping_method=order.shipping_method,
-                payment_terms=order.payment_terms,
+                payment_terms=(
+                    f"{int(order.payment_terms_days)}天"
+                    if getattr(order, "payment_terms_days", None) is not None
+                    else order.payment_terms
+                ),
                 notes=order.notes,
                 source_type="sales_order",
                 source_id=sales_order_id,
@@ -4510,7 +4549,11 @@ class SalesOrderService:
         demand.salesman_name = order.salesman_name
         demand.shipping_address = order.shipping_address
         demand.shipping_method = order.shipping_method
-        demand.payment_terms = order.payment_terms
+        demand.payment_terms = (
+            f"{int(order.payment_terms_days)}天"
+            if getattr(order, "payment_terms_days", None) is not None
+            else order.payment_terms
+        )
         demand.notes = order.notes
         demand.source_type = "sales_order"
         demand.source_id = sales_order_id

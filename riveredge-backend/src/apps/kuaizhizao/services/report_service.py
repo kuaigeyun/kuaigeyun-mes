@@ -271,6 +271,19 @@ class ReportService:
             resource="kuaizhizao:purchase-order",
         )
 
+    async def _scoped_purchase_receipt_query(self, tenant_id: int, current_user: Optional[Any] = None):
+        from apps.kuaizhizao.models.purchase_receipt import PurchaseReceipt
+
+        query = PurchaseReceipt.filter(tenant_id=tenant_id, deleted_at__isnull=True)
+        if current_user is None:
+            return query
+        return await DataScopeService.apply(
+            query,
+            tenant_id=tenant_id,
+            user=current_user,
+            resource="kuaizhizao:inbound",
+        )
+
     async def _scoped_work_order_query(self, tenant_id: int, current_user: Optional[Any] = None):
         from apps.kuaizhizao.models.work_order import WorkOrder
 
@@ -2057,6 +2070,223 @@ class ReportService:
             },
         }
 
+    _PURCHASE_RECEIPT_REPORT_STATUSES = frozenset(
+        {"已入库", "已完成", "completed", "COMPLETED"},
+    )
+
+    async def _get_purchase_receipt_detail(
+        self,
+        tenant_id: int,
+        date_start: Optional[datetime] = None,
+        date_end: Optional[datetime] = None,
+        supplier_id: Optional[int] = None,
+        *,
+        skip: int = 0,
+        limit: int = 100,
+        supplier_keyword: Optional[str] = None,
+        current_user: Optional[Any] = None,
+    ) -> Dict[str, Any]:
+        """采购入库单明细表（行级，仅已过账入库）"""
+        from apps.kuaizhizao.models.purchase_receipt import PurchaseReceipt
+        from apps.kuaizhizao.models.purchase_receipt_item import PurchaseReceiptItem
+
+        rq = await self._scoped_purchase_receipt_query(tenant_id=tenant_id, current_user=current_user)
+        rq = rq.filter(status__in=list(self._PURCHASE_RECEIPT_REPORT_STATUSES))
+        if date_start:
+            rq = rq.filter(receipt_time__gte=date_start)
+        if date_end:
+            rq = rq.filter(receipt_time__lte=date_end)
+        if supplier_id:
+            rq = rq.filter(supplier_id=supplier_id)
+        supplier_kw = str(supplier_keyword or "").strip()
+        if supplier_kw:
+            rq = rq.filter(supplier_name__icontains=supplier_kw)
+
+        receipt_ids = await rq.values_list("id", flat=True)
+        if not receipt_ids:
+            return {"data": [], "total": 0, "success": True, "summary": {"total_quantity": 0, "total_amount": 0}}
+
+        item_q = PurchaseReceiptItem.filter(
+            tenant_id=tenant_id,
+            receipt_id__in=list(receipt_ids),
+            deleted_at__isnull=True,
+        )
+        total = await item_q.count()
+        rows = await item_q.order_by("-id").values(
+            "id",
+            "receipt_id",
+            "material_code",
+            "material_name",
+            "material_spec",
+            "material_unit",
+            "receipt_quantity",
+            "unit_price",
+            "total_amount",
+            "batch_number",
+            "warehouse_name",
+        )
+        rids = list({r["receipt_id"] for r in rows})
+        rmap: Dict[Any, Dict[str, Any]] = {}
+        if rids:
+            for h in await PurchaseReceipt.filter(id__in=rids).values(
+                "id",
+                "receipt_code",
+                "supplier_id",
+                "supplier_name",
+                "warehouse_name",
+                "receipt_time",
+                "purchase_order_code",
+                "status",
+                "receiver_name",
+            ):
+                rmap[h["id"]] = h
+        code_map = await self._supplier_code_map(
+            tenant_id, [h.get("supplier_id") for h in rmap.values()]
+        )
+        item_ids = [int(r["id"]) for r in rows]
+        finance_occ: Dict[int, Dict[str, float]] = {}
+        if item_ids:
+            from apps.kuaicaiwu.services.purchase_receipt_line_finance_occupancy_service import (
+                PurchaseReceiptLineFinanceOccupancyService,
+            )
+
+            finance_occ = await PurchaseReceiptLineFinanceOccupancyService().sums_by_receipt_item_ids(
+                tenant_id, item_ids
+            )
+        items = []
+        for r in rows:
+            head = rmap.get(r["receipt_id"], {})
+            receipt_time = head.get("receipt_time")
+            sid = head.get("supplier_id")
+            line_wh = (r.get("warehouse_name") or "").strip()
+            head_wh = (head.get("warehouse_name") or "").strip()
+            items.append({
+                "id": r["id"],
+                "receipt_id": r["receipt_id"],
+                "material_code": r.get("material_code"),
+                "material_name": r.get("material_name"),
+                "material_spec": r.get("material_spec"),
+                "material_unit": r.get("material_unit"),
+                "batch_number": r.get("batch_number"),
+                "receipt_code": head.get("receipt_code"),
+                "supplier_code": code_map.get(int(sid), "") if sid is not None else "",
+                "supplier_name": head.get("supplier_name"),
+                "warehouse_name": line_wh or head_wh,
+                "receipt_date": to_api_isoformat(receipt_time.date()) if receipt_time else None,
+                "purchase_order_code": head.get("purchase_order_code"),
+                "status": head.get("status") or "",
+                "receiver_name": head.get("receiver_name") or "",
+                "quantity": float(r.get("receipt_quantity") or 0),
+                "unit_price": float(r.get("unit_price") or 0),
+                "amount": float(r.get("total_amount") or 0),
+                **finance_occ.get(int(r["id"]), {}),
+            })
+        agg = await self._aggregate_sums(
+            item_q,
+            {"total_qty": "receipt_quantity", "total_amt": "total_amount"},
+        )
+        return self._wrap_report_payload({
+            "data": items,
+            "total": total,
+            "success": True,
+            "summary": {
+                "total_quantity": float(agg.get("total_qty") or 0),
+                "total_amount": float(agg.get("total_amt") or 0),
+                "line_count": total,
+            },
+        })
+
+    async def _get_material_purchase_summary(
+        self,
+        tenant_id: int,
+        date_start: Optional[datetime] = None,
+        date_end: Optional[datetime] = None,
+        supplier_id: Optional[int] = None,
+        *,
+        skip: int = 0,
+        limit: int = 100,
+        supplier_keyword: Optional[str] = None,
+        current_user: Optional[Any] = None,
+    ) -> Dict[str, Any]:
+        """存货采购汇总表（按物料汇总已入库数量与金额）"""
+        from apps.kuaizhizao.models.purchase_receipt import PurchaseReceipt
+        from apps.kuaizhizao.models.purchase_receipt_item import PurchaseReceiptItem
+        from tortoise.functions import Count, Sum
+
+        rq = await self._scoped_purchase_receipt_query(tenant_id=tenant_id, current_user=current_user)
+        rq = rq.filter(status__in=list(self._PURCHASE_RECEIPT_REPORT_STATUSES))
+        if date_start:
+            rq = rq.filter(receipt_time__gte=date_start)
+        if date_end:
+            rq = rq.filter(receipt_time__lte=date_end)
+        if supplier_id:
+            rq = rq.filter(supplier_id=supplier_id)
+        supplier_kw = str(supplier_keyword or "").strip()
+        if supplier_kw:
+            rq = rq.filter(supplier_name__icontains=supplier_kw)
+
+        receipt_ids = await rq.values_list("id", flat=True)
+        if not receipt_ids:
+            return {"data": [], "total": 0, "success": True, "summary": {"total_quantity": 0, "total_amount": 0}}
+
+        item_q = PurchaseReceiptItem.filter(
+            tenant_id=tenant_id,
+            receipt_id__in=list(receipt_ids),
+            deleted_at__isnull=True,
+        )
+        grouped = item_q.annotate(
+            total_qty=Sum("receipt_quantity"),
+            total_amt=Sum("total_amount"),
+            receipt_count=Count("id"),
+        ).group_by("material_id", "material_code", "material_name", "material_spec", "material_unit")
+
+        group_keys = await grouped.values("material_id")
+        total_groups = len(group_keys)
+        rows_raw = await grouped.values(
+            "material_id",
+            "material_code",
+            "material_name",
+            "material_spec",
+            "material_unit",
+            "total_qty",
+            "total_amt",
+            "receipt_count",
+        )
+        rows = sorted(
+            rows_raw,
+            key=lambda r: float(r.get("total_amt") or 0),
+            reverse=True,
+        )
+        all_agg = await self._aggregate_sums(
+            item_q,
+            {"grand_qty": "receipt_quantity", "grand_amt": "total_amount"},
+        )
+        grand_amt = float(all_agg.get("grand_amt") or 0)
+        items = [
+            {
+                "material_code": r["material_code"],
+                "material_name": r["material_name"],
+                "material_spec": r["material_spec"],
+                "unit": r["material_unit"],
+                "total_quantity": float(r["total_qty"] or 0),
+                "total_amount": float(r["total_amt"] or 0),
+                "receipt_count": int(r.get("receipt_count") or 0),
+                "amount_share": self._amount_share(float(r["total_amt"] or 0), grand_amt),
+                "avg_price": float(r["total_amt"] or 0) / float(r["total_qty"]) if r["total_qty"] else 0,
+            }
+            for r in rows
+        ]
+        return self._wrap_report_payload({
+            "data": items,
+            "total": total_groups,
+            "success": True,
+            "summary": {
+                "material_count": total_groups,
+                "total_quantity": float(all_agg.get("grand_qty") or 0),
+                "total_amount": grand_amt,
+            },
+        })
+
     async def _get_sales_forecast_vs_actual(
         self,
         tenant_id: int,
@@ -3622,6 +3852,29 @@ class ReportService:
                 "total": total,
                 "summary": {"quantity": float(agg[0]["total_qty"] or 0) if agg else 0.0},
             })
+
+        if report_type in ["purchase-receipt-detail", "purchase_receipt_detail", "receipt_detail"]:
+            return await self._get_purchase_receipt_detail(
+                tenant_id,
+                date_start,
+                date_end,
+                supplier_id,
+                skip=skip,
+                limit=limit,
+                supplier_keyword=supplier_kw,
+                current_user=current_user,
+            )
+        if report_type in ["material-purchase-summary", "material_purchase_summary"]:
+            return await self._get_material_purchase_summary(
+                tenant_id,
+                date_start,
+                date_end,
+                supplier_id,
+                skip=skip,
+                limit=limit,
+                supplier_keyword=supplier_kw,
+                current_user=current_user,
+            )
 
         scoped_po_query = await self._scoped_purchase_order_query(
             tenant_id=tenant_id,

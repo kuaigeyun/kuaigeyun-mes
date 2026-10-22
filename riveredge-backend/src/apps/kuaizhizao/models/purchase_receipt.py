@@ -25,6 +25,11 @@ class PurchaseReceipt(BaseModel):
     purchase_order_code = fields.CharField(max_length=50, description="采购订单编码")
     supplier_id = fields.IntField(description="供应商ID")
     supplier_name = fields.CharField(max_length=200, description="供应商名称")
+    payable_recognition = fields.CharField(
+        max_length=32,
+        default="on_receipt",
+        description="立账策略（应付确认时点，单据真源）",
+    )
 
     # 入库信息
     warehouse_id = fields.IntField(description="入库仓库ID")

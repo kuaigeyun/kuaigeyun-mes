@@ -26,7 +26,11 @@ export const CUSTOMER_SYNC_AVAILABLE_TARGET_FIELDS: SyncTargetField[] = [
   { value: 'invoice_bank_account', labelKey: 'app.master-data.customers.syncField.invoiceBankAccount' },
   { value: 'legal_representative', labelKey: 'app.master-data.customers.syncField.legalRepresentative' },
   { value: 'payment_terms_days', labelKey: 'app.master-data.customers.syncField.paymentTermsDays' },
-  { value: 'settlement_method_code', labelKey: 'app.master-data.customers.syncField.settlementMethodCode' },
+  {
+    value: 'default_payment_method_code',
+    labelKey: 'app.master-data.customers.syncField.defaultPaymentMethodCode',
+  },
+  { value: 'settlement_terms_code', labelKey: 'app.master-data.customers.syncField.settlementTermsCode' },
   { value: 'finance_contact_name', labelKey: 'app.master-data.customers.syncField.financeContactName' },
   { value: 'finance_contact_phone', labelKey: 'app.master-data.customers.syncField.financeContactPhone' },
   { value: 'delivery_contact_name', labelKey: 'app.master-data.customers.syncField.deliveryContactName' },

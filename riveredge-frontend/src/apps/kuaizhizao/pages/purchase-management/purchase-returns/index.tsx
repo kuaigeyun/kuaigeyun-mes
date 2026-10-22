@@ -12,7 +12,7 @@ import type { TFunction } from 'i18next';
 import { rowActionKind, rowActionLabelKeep, rowActionCreateRefund } from '../../../../../components/uni-action';
 import { ActionConfirmPopconfirm } from '../../../../../components/action-confirm';
 import { useInvalidateMenuBadgeCounts } from '../../../../../hooks/useInvalidateMenuBadgeCounts';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   paymentRefundService,
   PAYMENT_REFUND_RESOURCE,
@@ -29,6 +29,7 @@ import {
 } from '@ant-design/pro-components';
 import {
   App,
+  Alert,
   Button,
   Table,
   Typography,
@@ -55,7 +56,7 @@ import {
   UniPullQueryModal,
   isPullableScope,
   renderPullCapabilityTag,
-  renderPullQueryDocStatus,
+  toUniPullQueryHttpParams,
   useUniPullQuery,
 } from '../../../../../components/uni-pull-query';
 import {
@@ -72,6 +73,7 @@ import {
   DetailDrawerTemplate,
   FormModalTemplate,
   DetailDrawerActions,
+  DetailDrawerSection,
   MODAL_CONFIG,
   DRAWER_CONFIG,
   useDetailDrawerDescriptionItems,
@@ -81,6 +83,9 @@ const LazyUniImport = lazy(() =>
   import('../../../../../components/uni-import').then((m) => ({ default: m.UniImport })),
 );
 import { UniTableDetail } from '../../../../../components/uni-table-detail';
+import { buildDocumentLineDualQuantityFormColumns } from '../../../../../components/quantity-with-unit';
+import { pickDocumentLineDualQuantityFields } from '../../../../../utils/materialDualQuantity';
+import { useNumericPrecision } from '../../../../../hooks/useNumericPrecision';
 import {
   DOCUMENT_DETAIL_COL_WIDTH,
   DOCUMENT_DETAIL_CONTROL_SIZE,
@@ -101,9 +106,12 @@ import { WarehouseTraceBriefPrimaryActions } from '../../warehouse-management/Wa
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { buildKuaizhizaoPullCreateMenuItems, resolveKuaizhizaoDocumentAction } from '../../../constants/documentActionRegistry';
-import { qualityApi, warehouseApi } from '../../../services/production';
+import { warehouseApi } from '../../../services/production';
 import { listPurchaseOrders } from '../../../services/purchase';
-import type { PurchaseReturnPullLine } from '../../../services/warehouse-execution';
+import type {
+  PurchaseReceiptReturnPullLine,
+  PurchaseReturnPullLine,
+} from '../../../services/warehouse-execution';
 import type { PurchaseReturn, PurchaseReturnDetail, PurchaseReturnItem } from '../../../services/purchase-return';
 import type { PurchaseReturnListParams } from '../../../services/purchase-return';
 import { useResourcePermissions } from '../../../../../hooks/useResourcePermissions';
@@ -303,30 +311,16 @@ function getImportRowValue(row: Record<string, unknown>, keys: string[]) {
   return undefined;
 }
 
-type PullIncomingInspectionCandidate = {
-  id: number;
-  inspection_code?: string;
-  purchase_receipt_code?: string;
-  supplier_name?: string;
-  material_name?: string;
-  status?: string;
-  quality_status?: string;
-  unqualified_quantity?: number;
-  updated_at?: string;
-  capabilities?: {
-    push_purchase_return?: { allowed?: boolean; reason?: string | null };
-  };
-};
-
 const PurchaseReturnsPage: React.FC = () => {
   const { t, i18n } = useTranslation();
-  const pullFromPurchaseOrderAction = resolveKuaizhizaoDocumentAction(t, 'purchase_return.pull_from_purchase_order');
-  const pullFromIncomingInspectionAction = resolveKuaizhizaoDocumentAction(
+  const pullFromPurchaseReceiptAction = resolveKuaizhizaoDocumentAction(
     t,
-    'purchase_return.pull_from_incoming_inspection',
+    'purchase_return.pull_from_purchase_receipt',
   );
+  const pullFromPurchaseOrderAction = resolveKuaizhizaoDocumentAction(t, 'purchase_return.pull_from_purchase_order');
   const { message: messageApi, modal: modalApi } = App.useApp();
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
   const { token } = theme.useToken();
   const purchaseReturnDetailDrawerZIndex = token.zIndexPopupBase;
   const defaultUnit = t('app.kuaizhizao.purchaseReturn.defaultUnit');
@@ -417,7 +411,15 @@ const PurchaseReturnsPage: React.FC = () => {
   const pullSourceOrderIdRef = useRef<number | undefined>(undefined);
   const [pullSourceOrderId, setPullSourceOrderId] = useState<number | undefined>();
   const [pullSourceOrderOptions, setPullSourceOrderOptions] = useState<Array<{ value: number; label: string }>>([]);
+  const pullSourceReceiptIdRef = useRef<number | undefined>(undefined);
+  const [pullSourceReceiptId, setPullSourceReceiptId] = useState<number | undefined>();
+  const [pullSourceReceiptOptions, setPullSourceReceiptOptions] = useState<
+    Array<{ value: number; label: string }>
+  >([]);
   const [poPullLineBatch, setPoPullLineBatch] = useState<Record<number, string>>({});
+  const [prPullLineBatch, setPrPullLineBatch] = useState<Record<number, string>>({});
+  const [prPullLineWh, setPrPullLineWh] = useState<Record<number, number>>({});
+  const [prPullBatchWarehouseId, setPrPullBatchWarehouseId] = useState<number | undefined>();
   const [poPullWarehouseOptions, setPoPullWarehouseOptions] = useState<Array<{ label: string; value: number }>>([]);
   const [poPullLineWh, setPoPullLineWh] = useState<Record<number, number>>({});
   const [poPullBatchWarehouseId, setPoPullBatchWarehouseId] = useState<number | undefined>();
@@ -442,6 +444,7 @@ const PurchaseReturnsPage: React.FC = () => {
   const [importModalVisible, setImportModalVisible] = useState(false);
   const [materialPickerOpen, setMaterialPickerOpen] = useState(false);
   const formRef = useRef<ProFormInstance>(null);
+  const { quantity: quantityDecimals } = useNumericPrecision();
 
   const {
     customFields: purchaseReturnFormCustomFields,
@@ -611,8 +614,19 @@ const PurchaseReturnsPage: React.FC = () => {
 
   const executeConfirm = async (record: PurchaseReturn) => {
     try {
-          await warehouseApi.purchaseReturn.confirm(String(record.id));
+          const confirmed = await warehouseApi.purchaseReturn.confirm(String(record.id));
           messageApi.success(t('app.kuaizhizao.purchaseReturn.confirmSuccess'));
+          const outcome = (confirmed as PurchaseReturnDetail)?.finance_outcome;
+          if (outcome?.needs_payment_refund && outcome.refund_remainder > 0) {
+            messageApi.warning(
+              t('app.kuaizhizao.purchaseReturn.financeOutcome.confirmRefundHint', {
+                amount: outcome.refund_remainder,
+              }),
+              8,
+            );
+          } else if (outcome?.no_blue_payable) {
+            messageApi.warning(t('app.kuaizhizao.purchaseReturn.financeOutcome.noBluePayableHint'), 8);
+          }
           invalidatePurchaseReturnStatistics();
           if (returnDetail?.id === record.id) {
             const fresh = await warehouseApi.purchaseReturn.get(String(record.id));
@@ -642,12 +656,6 @@ const PurchaseReturnsPage: React.FC = () => {
   const createButtonLabel = useMemo(
     () => withSingleNewShortcutHint(t('app.kuaizhizao.purchaseReturn.create')),
     [t],
-  );
-
-  const isPullPurchaseReturnSourceSelectable = useCallback(
-    (record: { capabilities?: { push_purchase_return?: { allowed?: boolean } } }) =>
-      record.capabilities?.push_purchase_return?.allowed === true,
-    [],
   );
 
   const pullDocumentScopeOptions = useMemo(
@@ -703,12 +711,11 @@ const PurchaseReturnsPage: React.FC = () => {
           setPoPullWarehouseOptions([]);
         });
     },
-    loadData: async ({ keyword, page, pageSize, scope }) => {
+    loadData: async (params) => {
+      const { scope } = params;
       try {
         const listRes = await warehouseApi.purchaseReturn.listPurchaseOrderPullLines({
-          skip: (page - 1) * pageSize,
-          limit: pageSize,
-          keyword: keyword.trim() || undefined,
+          ...toUniPullQueryHttpParams(params),
           order_id: pullSourceOrderIdRef.current,
           pullable_only: isPullableScope(scope),
         });
@@ -858,70 +865,213 @@ const PurchaseReturnsPage: React.FC = () => {
     });
   }, [pullFromPurchaseOrderQuery.open, pullFromPurchaseOrderQuery.dataSource]);
 
-  const pullFromIncomingInspectionQuery = useUniPullQuery<PullIncomingInspectionCandidate>({
+  const pullFromPurchaseReceiptQuery = useUniPullQuery<PurchaseReceiptReturnPullLine>({
     rowKey: 'id',
     selectionType: 'checkbox',
     scopeOptions: pullDocumentScopeOptions,
     defaultScope: 'pullable',
-    loadData: async ({ keyword, page, pageSize, scope }) => {
-      try {
-        const response = await qualityApi.incomingInspection.list({
-          skip: (page - 1) * pageSize,
-          limit: pageSize,
-          keyword: keyword.trim() || undefined,
+    onOpen: () => {
+      void warehouseApi.purchaseReceipt
+        .list({ skip: 0, limit: 100, status: '已入库' })
+        .then((res) => {
+          const list = Array.isArray(res) ? res : (res as { data?: unknown[] })?.data ?? [];
+          setPullSourceReceiptOptions(
+            (Array.isArray(list) ? list : [])
+              .filter((row: { id?: number; receipt_code?: string }) => row.id != null && row.receipt_code)
+              .map((row: { id: number; receipt_code: string }) => ({
+                value: row.id,
+                label: String(row.receipt_code),
+              })),
+          );
+        })
+        .catch((error: unknown) => {
+          messageApi.error(getApiErrorMessage(error, t('app.kuaizhizao.purchaseReturn.pull.loadSourceFailed')));
+          setPullSourceReceiptOptions([]);
         });
-        const list = Array.isArray(response)
-          ? response
-          : (response as { data?: unknown[]; items?: unknown[] })?.data
-            ?? (response as { items?: unknown[] })?.items
-            ?? [];
-        const rows = (Array.isArray(list) ? list : []) as PullIncomingInspectionCandidate[];
-        const filtered = isPullableScope(scope)
-          ? rows.filter((row) => isPullPurchaseReturnSourceSelectable(row))
-          : rows;
-        return { data: filtered, total: Number((response as { total?: number })?.total ?? filtered.length) };
-      } catch (e: any) {
-        messageApi.error(e?.message || t('app.kuaizhizao.quality.common.messages.loadListFailed'));
+      void masterWarehouseApi
+        .list({ is_active: true, limit: 500 })
+        .then((whRes) => {
+          const whList = Array.isArray(whRes) ? whRes : (whRes as { items?: unknown[] })?.items ?? [];
+          setPoPullWarehouseOptions(
+            (Array.isArray(whList) ? whList : []).map((w) => {
+              const row = w as { id: number; code?: string; name?: string };
+              const label = `${row.code || ''} ${row.name || ''}`.trim() || String(row.id);
+              return { label, value: row.id };
+            }),
+          );
+        })
+        .catch((error: unknown) => {
+          messageApi.error(getApiErrorMessage(error, t('app.kuaizhizao.purchaseReturn.pull.loadWarehouseFailed')));
+          setPoPullWarehouseOptions([]);
+        });
+    },
+    loadData: async (params) => {
+      const { scope } = params;
+      try {
+        const listRes = await warehouseApi.purchaseReturn.listPurchaseReceiptPullLines({
+          ...toUniPullQueryHttpParams(params),
+          purchase_receipt_id: pullSourceReceiptIdRef.current,
+          pullable_only: isPullableScope(scope),
+        });
+        return { data: listRes?.data ?? [], total: listRes?.total ?? 0 };
+      } catch (error: unknown) {
+        messageApi.error(getApiErrorMessage(error, t('app.kuaizhizao.purchaseOrder.listFailed')));
         return { data: [], total: 0 };
       }
     },
-    isRowDisabled: (record) => !isPullPurchaseReturnSourceSelectable(record),
+    isRowDisabled: (record) => !isPullLineSelectable(record),
     onConfirm: async (_keys, rows) => {
-      const selectedIds = rows
-        .filter((row) => isPullPurchaseReturnSourceSelectable(row))
-        .map((row) => Number(row.id))
-        .filter((id) => id > 0);
+      const selectedRows = rows.filter((row) => isPullLineSelectable(row));
+      const selectedIds = selectedRows.map((row) => Number(row.id)).filter((id) => id > 0);
       if (!selectedIds.length) {
         messageApi.warning(t('app.kuaizhizao.purchaseReturn.pull.selectLinesFirst'));
         return;
       }
-      try {
-        for (const inspectionId of selectedIds) {
-          await qualityApi.incomingInspection.pushToPurchaseReturn(String(inspectionId));
+      const lineBatches: Record<number, string> = {};
+      const lineWarehouses: Record<number, number> = {};
+      for (const row of selectedRows) {
+        const id = Number(row.id);
+        if (!(id > 0)) continue;
+        const batch =
+          String(prPullLineBatch[id] || row.suggested_batch_number || '').trim() || undefined;
+        if (row.requires_batch_number && !batch) {
+          messageApi.error(
+            t('app.kuaizhizao.purchaseReturn.pull.batchRequired', {
+              material: row.material_name || row.material_code || '-',
+            }),
+          );
+          return;
         }
+        if (batch) lineBatches[id] = batch;
+        const wh =
+          prPullLineWh[id] ??
+          (row.warehouse_id != null && Number(row.warehouse_id) > 0
+            ? Number(row.warehouse_id)
+            : undefined);
+        if (wh == null || !(wh > 0)) {
+          messageApi.error(
+            t('app.kuaizhizao.purchaseReturn.pull.selectWarehouseForMaterial', {
+              material: row.material_code || row.material_name || '-',
+            }),
+          );
+          return;
+        }
+        lineWarehouses[id] = wh;
+      }
+      try {
+        const res = await warehouseApi.purchaseReturn.pullFromPurchaseReceiptItems(selectedIds, {
+          lineBatches,
+          lineWarehouses,
+        });
         messageApi.success(
-          t('app.kuaizhizao.shipmentNotice.createFromSourceSuccess', {
-            source: pullFromIncomingInspectionAction.sourceLabel,
-            target: pullFromIncomingInspectionAction.targetLabel,
-          }),
+          res.message ||
+            t('app.kuaizhizao.shipmentNotice.createFromSourceSuccess', {
+              source: pullFromPurchaseReceiptAction.sourceLabel,
+              target: pullFromPurchaseReceiptAction.targetLabel,
+            }),
         );
-        pullFromIncomingInspectionQuery.closeModal();
+        pullFromPurchaseReceiptQuery.closeModal();
+        setPrPullLineBatch({});
+        setPrPullLineWh({});
+        setPrPullBatchWarehouseId(undefined);
+        pullSourceReceiptIdRef.current = undefined;
+        setPullSourceReceiptId(undefined);
         invalidatePurchaseReturnStatistics();
         invalidateMenuBadgeCounts();
-    actionRef.current?.reload();
+        actionRef.current?.reload();
       } catch (error: unknown) {
         messageApi.error(
           getApiErrorMessage(
             error,
             t('app.kuaizhizao.shipmentNotice.createFromSourceFailed', {
-              source: pullFromIncomingInspectionAction.sourceLabel,
-              target: pullFromIncomingInspectionAction.targetLabel,
+              source: pullFromPurchaseReceiptAction.sourceLabel,
+              target: pullFromPurchaseReceiptAction.targetLabel,
             }),
           ),
         );
       }
     },
   });
+
+  useEffect(() => {
+    const raw = searchParams.get('pullPurchaseReceiptId');
+    const id = raw ? Number(raw) : NaN;
+    if (!Number.isFinite(id) || id <= 0) return;
+    pullSourceReceiptIdRef.current = id;
+    setPullSourceReceiptId(id);
+    pullFromPurchaseReceiptQuery.openModal();
+    const next = new URLSearchParams(searchParams);
+    next.delete('pullPurchaseReceiptId');
+    setSearchParams(next, { replace: true });
+  }, []);
+
+  useEffect(() => {
+    if (!pullFromPurchaseReceiptQuery.open) return;
+    const rows = pullFromPurchaseReceiptQuery.dataSource;
+    if (!rows.length) return;
+    setPrPullLineWh((prev) => {
+      let changed = false;
+      const next = { ...prev };
+      for (const row of rows) {
+        const id = Number(row.id);
+        if (!(id > 0) || next[id] != null) continue;
+        const suggested = Number(row.warehouse_id);
+        if (Number.isFinite(suggested) && suggested > 0) {
+          next[id] = suggested;
+          changed = true;
+        }
+      }
+      return changed ? next : prev;
+    });
+  }, [pullFromPurchaseReceiptQuery.open, pullFromPurchaseReceiptQuery.dataSource]);
+
+  useEffect(() => {
+    if (!pullFromPurchaseReceiptQuery.open) return;
+    const rows = pullFromPurchaseReceiptQuery.dataSource;
+    if (!rows.length) return;
+    setPrPullLineBatch((prev) => {
+      let changed = false;
+      const next = { ...prev };
+      for (const row of rows) {
+        const id = Number(row.id);
+        if (!(id > 0) || next[id]) continue;
+        const suggested = String(row.suggested_batch_number || '').trim();
+        if (suggested) {
+          next[id] = suggested;
+          changed = true;
+        }
+      }
+      return changed ? next : prev;
+    });
+  }, [pullFromPurchaseReceiptQuery.open, pullFromPurchaseReceiptQuery.dataSource]);
+
+  const applyPrPullBatchWarehouse = useCallback(
+    (warehouseId: number) => {
+      setPrPullBatchWarehouseId(warehouseId);
+      const targetIds =
+        pullFromPurchaseReceiptQuery.selectedRowKeys.length > 0
+          ? pullFromPurchaseReceiptQuery.selectedRowKeys.map((k) => Number(k)).filter((id) => id > 0)
+          : pullFromPurchaseReceiptQuery.dataSource.map((row) => Number(row.id)).filter((id) => id > 0);
+      if (!targetIds.length) {
+        messageApi.warning(t('app.kuaizhizao.purchaseReturn.pull.batchWarehouseNoLines'));
+        return;
+      }
+      setPrPullLineWh((prev) => {
+        const next = { ...prev };
+        for (const id of targetIds) next[id] = warehouseId;
+        return next;
+      });
+      messageApi.success(
+        t('app.kuaizhizao.purchaseReturn.pull.batchWarehouseApplied', { count: targetIds.length }),
+      );
+    },
+    [
+      messageApi,
+      pullFromPurchaseReceiptQuery.dataSource,
+      pullFromPurchaseReceiptQuery.selectedRowKeys,
+      t,
+    ],
+  );
 
   const handleEdit = async (record: PurchaseReturn) => {
     if (record.capabilities?.update?.allowed !== true) {
@@ -941,6 +1091,7 @@ const PurchaseReturnsPage: React.FC = () => {
         return_time: detail.return_time ? dayjs(detail.return_time) : dayjs(),
         return_reason: detail.return_reason,
         return_type: detail.return_type,
+        replenish: detail.replenish === true,
         shipping_method: detail.shipping_method,
         notes: detail.notes,
         attachments: mapAttachmentsToUploadList(detail.attachments),
@@ -1002,6 +1153,7 @@ const PurchaseReturnsPage: React.FC = () => {
         material_name: it.material_name || '',
         material_spec: it.material_spec ?? undefined,
         material_unit: it.material_unit || defaultUnit,
+        ...pickDocumentLineDualQuantityFields(it as Record<string, unknown>),
         return_quantity: qty,
         unit_price: price,
         total_amount: total,
@@ -1034,6 +1186,7 @@ const PurchaseReturnsPage: React.FC = () => {
           return_time: returnTime,
           return_reason: standardValues.return_reason ?? null,
           return_type: standardValues.return_type ?? detail.return_type ?? '质量问题',
+          replenish: Boolean(standardValues.replenish),
           shipping_method: standardValues.shipping_method ?? null,
           tracking_number: detail.tracking_number ?? null,
           shipping_address: detail.shipping_address ?? null,
@@ -1296,6 +1449,11 @@ const PurchaseReturnsPage: React.FC = () => {
         { title: t('app.kuaizhizao.purchaseReturn.colWarehouse'), dataIndex: 'warehouse_name' },
         { title: t('app.kuaizhizao.purchaseReturn.returnReason'), dataIndex: 'return_reason' },
         { title: t('app.kuaizhizao.purchaseReturn.returnType'), dataIndex: 'return_type' },
+        {
+          title: t('app.kuaizhizao.purchaseReturn.replenish'),
+          dataIndex: 'replenish',
+          render: (_, r) => (r.replenish ? t('common.yes') : t('common.no')),
+        },
         { title: t('app.kuaizhizao.purchaseReturn.totalQuantity'), dataIndex: 'total_quantity', render: formatQuantity },
         {
           title: t('app.kuaizhizao.purchaseReturn.totalAmount'),
@@ -1754,6 +1912,19 @@ const PurchaseReturnsPage: React.FC = () => {
       },
       ...buildDocumentDetailSpecModelFormColumns(t),
       ...buildDocumentDetailPartnerMaterialFormColumns(t, 'supplier'),
+      ...buildDocumentLineDualQuantityFormColumns({
+        t,
+        getForm: () => formRef.current,
+        quantityField: 'return_quantity',
+        unitField: 'material_unit',
+        scenario: 'purchase',
+        quantityDecimals,
+        unitWidth: DOCUMENT_DETAIL_COL_WIDTH.unit,
+        quantityWidth: DOCUMENT_DETAIL_COL_WIDTH.quantity + 80,
+        controlSize: DOCUMENT_DETAIL_CONTROL_SIZE,
+        unitColumnSpread: DOCUMENT_DETAIL_TEXT_COL,
+        quantityColumnSpread: DOCUMENT_DETAIL_NUM_COL,
+      }),
       {
         title: t('app.kuaizhizao.purchaseReturn.batchNumber'),
         dataIndex: 'batch_number',
@@ -1786,17 +1957,6 @@ const PurchaseReturnsPage: React.FC = () => {
         ),
       },
       {
-        title: t('app.kuaizhizao.purchaseReturn.returnQuantity'),
-        dataIndex: 'return_quantity',
-        width: DOCUMENT_DETAIL_COL_WIDTH.quantity,
-        ...DOCUMENT_DETAIL_NUM_COL,
-        render: (_: unknown, __: unknown, index: number) => (
-          <AntForm.Item name={[index, 'return_quantity']} noStyle>
-            <InputNumber size={DOCUMENT_DETAIL_CONTROL_SIZE} style={{ width: '100%' }} min={1} />
-          </AntForm.Item>
-        ),
-      },
-      {
         title: t('app.kuaizhizao.purchaseReturn.unitPrice'),
         dataIndex: 'unit_price',
         width: DOCUMENT_DETAIL_COL_WIDTH.unitPrice,
@@ -1808,7 +1968,7 @@ const PurchaseReturnsPage: React.FC = () => {
         ),
       },
     ],
-    [locationOptions, selectedWarehouseId, t, i18n.language],
+    [locationOptions, selectedWarehouseId, quantityDecimals, t, i18n.language],
   );
 
   const detailItemColumns = useMemo(
@@ -1995,30 +2155,134 @@ const PurchaseReturnsPage: React.FC = () => {
     [t, i18n.language, poPullLineBatch, poPullLineWh, poPullWarehouseOptions],
   );
 
-  const pullIncomingInspectionColumns = useMemo<ProColumns<PullIncomingInspectionCandidate>[]>(
+  const pullPurchaseReceiptColumns = useMemo<ProColumns<PurchaseReceiptReturnPullLine>[]>(
     () => [
-      { title: t('app.kuaizhizao.quality.common.columns.inspectionCode'), dataIndex: 'inspection_code', width: 180, ellipsis: true },
-      { title: t('app.kuaizhizao.purchaseReturn.colPurchaseReceiptCode'), dataIndex: 'purchase_receipt_code', width: 180, ellipsis: true },
-      { title: t('app.kuaizhizao.receiptNotice.supplier'), dataIndex: 'supplier_name', width: 180, ellipsis: true },
-      { title: t('app.kuaizhizao.purchaseOrder.col.materialName'), dataIndex: 'material_name', ellipsis: true },
-      { title: t('app.kuaizhizao.quality.common.columns.unqualifiedQty'), dataIndex: 'unqualified_quantity', width: 120, align: 'right', render: (v) => formatQuantity(v) },
       {
-        title: t('app.kuaizhizao.quality.common.columns.qualityStatus'),
-        dataIndex: 'quality_status',
-        width: 100,
-        align: 'center' as const,
-        render: (v) => renderPullQueryDocStatus(t, v),
+        title: t('app.kuaizhizao.purchaseReturn.colPurchaseReceiptCode'),
+        dataIndex: 'receipt_code',
+        width: 136,
+        ellipsis: true,
       },
       {
-        title: t('app.kuaizhizao.quality.common.columns.inspectionStatus'),
-        dataIndex: 'status',
-        width: 100,
-        align: 'center' as const,
-        render: (v) => renderPullQueryDocStatus(t, v),
+        title: t('app.kuaizhizao.salesOrder.materialCode'),
+        dataIndex: 'material_code',
+        width: 120,
+        ellipsis: true,
       },
-      { title: t('common.updatedAt'), dataIndex: 'updated_at', width: 180, render: (v) => (v ? formatDateTime(v, 'YYYY-MM-DD HH:mm:ss') : '-') },
+      {
+        title: t('app.kuaizhizao.salesOrder.materialName'),
+        dataIndex: 'material_name',
+        width: 200,
+        ellipsis: true,
+        render: (_: unknown, record: PurchaseReceiptReturnPullLine) => (
+          <MaterialStackedCell
+            material_name={record.material_name}
+            material_code={record.material_code}
+            material_spec={record.material_spec}
+          />
+        ),
+      },
+      {
+        title: t('app.kuaizhizao.purchaseReturn.pull.warehouseColumn'),
+        key: 'warehouse',
+        width: 136,
+        render: (_: unknown, record: PurchaseReceiptReturnPullLine) => (
+          <Select
+            style={{ width: '100%', minWidth: 118 }}
+            size="small"
+            showSearch
+            optionFilterProp="label"
+            placeholder={t('app.kuaizhizao.purchaseReturn.pull.selectWarehouse')}
+            value={prPullLineWh[record.id]}
+            options={poPullWarehouseOptions}
+            status={!prPullLineWh[record.id] && !record.warehouse_id ? 'error' : undefined}
+            onClick={(e) => e.stopPropagation()}
+            onChange={(value) => {
+              const nextId = Number(value);
+              if (!(Number.isFinite(nextId) && nextId > 0)) return;
+              setPrPullLineWh((prev) => ({ ...prev, [record.id]: nextId }));
+            }}
+          />
+        ),
+      },
+      {
+        title: t('common.quantity'),
+        dataIndex: 'suggested_quantity',
+        width: 88,
+        align: 'right',
+        render: (v) => formatQuantity(v),
+      },
+      {
+        title: t('app.kuaizhizao.salesOrder.colShippedQty'),
+        dataIndex: 'pushed_quantity',
+        width: 88,
+        align: 'right',
+        render: (v) => formatQuantity(v),
+      },
+      {
+        title: t('app.kuaizhizao.salesOrder.colShippableQty'),
+        dataIndex: 'remaining_quantity',
+        width: 88,
+        align: 'right',
+        render: (v) => formatQuantity(v),
+      },
+      {
+        title: t('app.kuaizhizao.purchaseReturn.import.batchNumber'),
+        key: 'batch_number',
+        dataIndex: 'suggested_batch_number',
+        width: 132,
+        render: (_: unknown, record: PurchaseReceiptReturnPullLine) => {
+          const current = prPullLineBatch[record.id] ?? record.suggested_batch_number ?? undefined;
+          if (!record.requires_batch_number) {
+            return current || '-';
+          }
+          return (
+            <Input
+              size="small"
+              allowClear={!record.requires_batch_number}
+              placeholder={t('app.kuaizhizao.purchaseReturn.pull.selectBatch')}
+              value={current || undefined}
+              status={record.requires_batch_number && !current ? 'error' : undefined}
+              onClick={(e) => e.stopPropagation()}
+              onChange={(e) => {
+                const next = String(e.target.value || '').trim();
+                setPrPullLineBatch((prev) => {
+                  const copy = { ...prev };
+                  if (next) copy[record.id] = next;
+                  else delete copy[record.id];
+                  return copy;
+                });
+              }}
+            />
+          );
+        },
+      },
+      {
+        title: t('app.kuaizhizao.receiptNotice.supplier'),
+        dataIndex: 'supplier_name',
+        width: 120,
+        ellipsis: true,
+      },
+      {
+        title: t('app.kuaizhizao.purchaseReturn.pull.receiptDateColumn'),
+        dataIndex: 'required_date',
+        width: 100,
+        render: (v) => (v ? formatBusinessDateOnly(String(v)) : '-'),
+      },
+      {
+        title: t('app.kuaizhizao.purchaseReturn.pull.gateStatus'),
+        key: 'convert_status',
+        width: 96,
+        align: 'center',
+        render: (_: unknown, record: PurchaseReceiptReturnPullLine) =>
+          renderPullCapabilityTag(
+            Number(record.remaining_quantity ?? 0) > 0,
+            t('app.kuaizhizao.purchaseReturn.pull.canCreate'),
+            t('app.kuaizhizao.purchaseRequisition.pull.cannotCreate'),
+          ),
+      },
     ],
-    [t, i18n.language],
+    [t, i18n.language, prPullLineBatch, prPullLineWh, poPullWarehouseOptions],
   );
 
   const detailTableColumns: ProColumns<PurchaseReturnItemRow>[] = useMemo(
@@ -2209,14 +2473,14 @@ const PurchaseReturnsPage: React.FC = () => {
               onCreate={handleCreate}
               menuItems={buildKuaizhizaoPullCreateMenuItems(t, [
                 {
+                  key: 'pull-from-purchase-receipt',
+                  actionKey: 'purchase_return.pull_from_purchase_receipt',
+                  onClick: pullFromPurchaseReceiptQuery.openModal,
+                },
+                {
                   key: 'pull-from-purchase-order',
                   actionKey: 'purchase_return.pull_from_purchase_order',
                   onClick: pullFromPurchaseOrderQuery.openModal,
-                },
-                {
-                  key: 'pull-from-incoming-inspection',
-                  actionKey: 'purchase_return.pull_from_incoming_inspection',
-                  onClick: pullFromIncomingInspectionQuery.openModal,
                 },
               ])}
             />,
@@ -2494,6 +2758,22 @@ const PurchaseReturnsPage: React.FC = () => {
           />
         </Row>
 
+        <Row gutter={16}>
+          <Col span={8}>
+            <ProFormSelect
+              name="replenish"
+              label={t('app.kuaizhizao.purchaseReturn.replenish')}
+              tooltip={t('app.kuaizhizao.purchaseReturn.replenishHint')}
+              options={[
+                { label: t('common.no'), value: false },
+                { label: t('common.yes'), value: true },
+              ]}
+              initialValue={false}
+              rules={[{ required: true, message: t('app.kuaizhizao.purchaseReturn.replenishRequired') }]}
+            />
+          </Col>
+        </Row>
+
         <DocumentDetailTableStyles />
         <UniTableDetail
           name="items"
@@ -2540,6 +2820,7 @@ const PurchaseReturnsPage: React.FC = () => {
       </FormModalTemplate>
 
       <UniPullQueryModal<PurchaseReturnPullLine>
+        pullQuery={pullFromPurchaseOrderQuery.pullQuery}
         open={pullFromPurchaseOrderQuery.open}
         title={pullFromPurchaseOrderAction.label}
         onCancel={pullFromPurchaseOrderQuery.closeModal}
@@ -2615,36 +2896,81 @@ const PurchaseReturnsPage: React.FC = () => {
         tableScroll={{ x: 1304, y: 360 }}
       />
 
-      <UniPullQueryModal<PullIncomingInspectionCandidate>
-        open={pullFromIncomingInspectionQuery.open}
-        title={pullFromIncomingInspectionAction.label}
-        onCancel={pullFromIncomingInspectionQuery.closeModal}
-        onOk={pullFromIncomingInspectionQuery.handleConfirm}
+      <UniPullQueryModal<PurchaseReceiptReturnPullLine>
+        pullQuery={pullFromPurchaseReceiptQuery.pullQuery}
+        open={pullFromPurchaseReceiptQuery.open}
+        title={pullFromPurchaseReceiptAction.label}
+        onCancel={pullFromPurchaseReceiptQuery.closeModal}
+        onOk={pullFromPurchaseReceiptQuery.handleConfirm}
         rowKey="id"
-        columns={pullIncomingInspectionColumns}
-        dataSource={pullFromIncomingInspectionQuery.dataSource}
-        loading={pullFromIncomingInspectionQuery.loading}
-        confirmLoading={pullFromIncomingInspectionQuery.confirmLoading}
-        selectionType={pullFromIncomingInspectionQuery.selectionType}
-        selectedRowKeys={pullFromIncomingInspectionQuery.selectedRowKeys}
-        selectedRows={pullFromIncomingInspectionQuery.selectedRows}
-        onSelectedRowKeysChange={pullFromIncomingInspectionQuery.handleSelectedRowKeysChange}
-        isRowDisabled={pullFromIncomingInspectionQuery.isRowDisabled}
-        searchDraft={pullFromIncomingInspectionQuery.searchDraft}
-        onSearchDraftChange={pullFromIncomingInspectionQuery.setSearchDraft}
-        onSearchApply={pullFromIncomingInspectionQuery.handleSearchApply}
-        onSearchClear={pullFromIncomingInspectionQuery.handleSearchClear}
-        appliedKeyword={pullFromIncomingInspectionQuery.appliedKeyword}
+        columns={pullPurchaseReceiptColumns}
+        dataSource={pullFromPurchaseReceiptQuery.dataSource}
+        loading={pullFromPurchaseReceiptQuery.loading}
+        confirmLoading={pullFromPurchaseReceiptQuery.confirmLoading}
+        selectionType={pullFromPurchaseReceiptQuery.selectionType}
+        selectedRowKeys={pullFromPurchaseReceiptQuery.selectedRowKeys}
+        selectedRows={pullFromPurchaseReceiptQuery.selectedRows}
+        onSelectedRowKeysChange={pullFromPurchaseReceiptQuery.handleSelectedRowKeysChange}
+        isRowDisabled={pullFromPurchaseReceiptQuery.isRowDisabled}
+        searchDraft={pullFromPurchaseReceiptQuery.searchDraft}
+        onSearchDraftChange={pullFromPurchaseReceiptQuery.setSearchDraft}
+        onSearchApply={pullFromPurchaseReceiptQuery.handleSearchApply}
+        onSearchClear={pullFromPurchaseReceiptQuery.handleSearchClear}
+        appliedKeyword={pullFromPurchaseReceiptQuery.appliedKeyword}
         searchPlaceholder={t('app.kuaizhizao.purchaseReturn.pull.searchPlaceholder')}
-        getRowLabel={(row) => [row.inspection_code, row.material_name].filter(Boolean).join(' ')}
-        page={pullFromIncomingInspectionQuery.page}
-        pageSize={pullFromIncomingInspectionQuery.pageSize}
-        total={pullFromIncomingInspectionQuery.total}
-        onPageChange={pullFromIncomingInspectionQuery.handlePageChange}
-        scopeOptions={pullFromIncomingInspectionQuery.scopeOptions}
-        scope={pullFromIncomingInspectionQuery.scope}
-        onScopeChange={pullFromIncomingInspectionQuery.handleScopeChange}
+        filterExtra={(
+          <>
+            <Select
+              allowClear
+              showSearch
+              optionFilterProp="label"
+              placeholder={t('app.kuaizhizao.purchaseReturn.pull.receiptSourceDocPlaceholder')}
+              style={{ width: 220, flexShrink: 0 }}
+              value={pullSourceReceiptId}
+              options={pullSourceReceiptOptions}
+              onChange={(value) => {
+                const nextId = Number(value);
+                const next = Number.isFinite(nextId) && nextId > 0 ? nextId : undefined;
+                pullSourceReceiptIdRef.current = next;
+                setPullSourceReceiptId(next);
+                pullFromPurchaseReceiptQuery.handleSelectedRowKeysChange([], []);
+                pullFromPurchaseReceiptQuery.handleSearchApply(pullFromPurchaseReceiptQuery.appliedKeyword);
+              }}
+            />
+            <Select
+              allowClear
+              showSearch
+              optionFilterProp="label"
+              placeholder={t('app.kuaizhizao.purchaseReturn.pull.batchWarehousePlaceholder')}
+              style={{ width: 180, flexShrink: 0 }}
+              value={prPullBatchWarehouseId}
+              options={poPullWarehouseOptions}
+              onChange={(value) => {
+                if (value == null) {
+                  setPrPullBatchWarehouseId(undefined);
+                  return;
+                }
+                const nextId = Number(value);
+                if (Number.isFinite(nextId) && nextId > 0) {
+                  applyPrPullBatchWarehouse(nextId);
+                }
+              }}
+            />
+          </>
+        )}
+        getRowLabel={(row) =>
+          [row.receipt_code, row.material_code].filter(Boolean).join(' ')
+        }
+        page={pullFromPurchaseReceiptQuery.page}
+        pageSize={pullFromPurchaseReceiptQuery.pageSize}
+        total={pullFromPurchaseReceiptQuery.total}
+        onPageChange={pullFromPurchaseReceiptQuery.handlePageChange}
+        scopeOptions={pullFromPurchaseReceiptQuery.scopeOptions}
+        scope={pullFromPurchaseReceiptQuery.scope}
+        onScopeChange={pullFromPurchaseReceiptQuery.handleScopeChange}
         okText={t('app.kuaizhizao.purchaseReturn.pull.ok')}
+        footerHint={t('app.kuaizhizao.purchaseReturn.pull.warehouseHint')}
+        tableScroll={{ x: 1304, y: 360 }}
       />
 
       <UniMaterialBatchPicker
@@ -2805,6 +3131,120 @@ const PurchaseReturnsPage: React.FC = () => {
                 style={{ marginTop: 16 }}
                 items={timeconfigBasicItems1}
               />
+              {returnDetail.status === '已退货' && returnDetail.finance_outcome ? (
+                <DetailDrawerSection
+                  title={t('app.kuaizhizao.purchaseReturn.financeOutcome.sectionTitle')}
+                  style={{ marginTop: 16 }}
+                >
+                  {returnDetail.finance_outcome.no_blue_payable ? (
+                    <Alert
+                      type="warning"
+                      showIcon
+                      style={{ marginBottom: 12 }}
+                      title={t('app.kuaizhizao.purchaseReturn.financeOutcome.noBluePayableHint')}
+                    />
+                  ) : null}
+                  {returnDetail.finance_outcome.needs_payment_refund ? (
+                    <Alert
+                      type="info"
+                      showIcon
+                      style={{ marginBottom: 12 }}
+                      title={t('app.kuaizhizao.purchaseReturn.financeOutcome.refundAlertTitle')}
+                      description={t('app.kuaizhizao.purchaseReturn.financeOutcome.refundAlertDesc', {
+                        amount: returnDetail.finance_outcome.refund_remainder,
+                      })}
+                      action={
+                        paymentRefundPerms.canCreate ? (
+                          <Button
+                            {...rowActionCreateRefund('create')}
+                            size="small"
+                            type="primary"
+                            onClick={() => void handleCreateRefund(returnDetail)}
+                          />
+                        ) : undefined
+                      }
+                    />
+                  ) : null}
+                  <Descriptions
+                    column={1}
+                    size="small"
+                    items={[
+                      {
+                        key: 'return_amount',
+                        label: t('app.kuaizhizao.purchaseReturn.financeOutcome.returnAmount'),
+                        children: returnDetail.finance_outcome.return_amount,
+                      },
+                      {
+                        key: 'blue_offset',
+                        label: t('app.kuaizhizao.purchaseReturn.financeOutcome.blueOffsetTotal'),
+                        children: returnDetail.finance_outcome.blue_offset_total,
+                      },
+                      ...(returnDetail.finance_outcome.red_payable_code
+                        ? [
+                            {
+                              key: 'red_payable',
+                              label: t('app.kuaizhizao.purchaseReturn.financeOutcome.redPayable'),
+                              children: returnDetail.finance_outcome.red_payable_id ? (
+                                <Typography.Link
+                                  onClick={() =>
+                                    navigate(
+                                      `/apps/kuaicaiwu/finance-management/payables/${returnDetail.finance_outcome!.red_payable_id}`,
+                                    )
+                                  }
+                                >
+                                  {returnDetail.finance_outcome.red_payable_code}
+                                </Typography.Link>
+                              ) : (
+                                returnDetail.finance_outcome.red_payable_code
+                              ),
+                            },
+                          ]
+                        : []),
+                      ...(returnDetail.finance_outcome.settlement_codes?.length
+                        ? [
+                            {
+                              key: 'settlements',
+                              label: t('app.kuaizhizao.purchaseReturn.financeOutcome.settlements'),
+                              children: returnDetail.finance_outcome.settlement_codes.join('、'),
+                            },
+                          ]
+                        : []),
+                      ...(returnDetail.finance_outcome.blue_offsets?.length
+                        ? [
+                            {
+                              key: 'blue_lines',
+                              label: t('app.kuaizhizao.purchaseReturn.financeOutcome.bluePayables'),
+                              children: (
+                                <Space orientation="vertical" size={4}>
+                                  {returnDetail.finance_outcome.blue_offsets.map((line) => (
+                                    <span key={line.payable_id}>
+                                      <Typography.Link
+                                        onClick={() =>
+                                          navigate(
+                                            `/apps/kuaicaiwu/finance-management/payables/${line.payable_id}`,
+                                          )
+                                        }
+                                      >
+                                        {line.payable_code}
+                                      </Typography.Link>
+                                      {' '}
+                                      {t('app.kuaizhizao.purchaseReturn.financeOutcome.offsetAmountLabel', {
+                                        amount: line.offset_amount,
+                                      })}
+                                    </span>
+                                  ))}
+                                </Space>
+                              ),
+                            },
+                          ]
+                        : []),
+                    ]}
+                  />
+                  <Typography.Paragraph type="secondary" style={{ marginTop: 8, marginBottom: 0 }}>
+                    {t('app.kuaizhizao.purchaseReturn.financeOutcome.paymentDocNote')}
+                  </Typography.Paragraph>
+                </DetailDrawerSection>
+              ) : null}
             </>
           ) : null
         }

@@ -9,6 +9,8 @@ from __future__ import annotations
 from decimal import Decimal
 from typing import Any, Dict, Optional
 
+from apps.master_data.constants.material_conversion_type import is_floating_aux_unit_row
+
 MaterialScenario = str  # purchase | sale | production | inventory
 
 
@@ -69,12 +71,23 @@ def resolve_material_scenario_unit(material: Any, scenario: MaterialScenario) ->
     return base_unit
 
 
-def resolve_unit_to_base_factor(material: Any, unit_name: Optional[str]) -> Decimal:
+def resolve_unit_to_base_factor(
+    material: Any,
+    unit_name: Optional[str],
+    *,
+    line_conversion_rate: Any = None,
+) -> Optional[Decimal]:
     """
-    业务单位 -> 基础单位换算因子。
+    业务单位 -> 主单位换算因子。
 
-    1 个业务单位 = factor × 1 个基础单位（与物料表单分子/分母一致）。
+    1 个业务单位 = factor × 1 个主单位（与物料表单分子/分母一致）。
+    无固定换算的副单位须传入 line_conversion_rate；否则返回 None。
     """
+    if line_conversion_rate is not None:
+        rate = _decimal(line_conversion_rate)
+        if rate > 0:
+            return rate
+
     if not unit_name:
         return Decimal("1")
     base_unit = str(getattr(material, "base_unit", None) or "").strip()
@@ -82,8 +95,8 @@ def resolve_unit_to_base_factor(material: Any, unit_name: Optional[str]) -> Deci
     if not target or not base_unit or target == base_unit:
         return Decimal("1")
 
-    units_cfg = getattr(material, "units", None)
-    if not isinstance(units_cfg, dict):
+    units_cfg = _parse_material_units_cfg(getattr(material, "units", None))
+    if not units_cfg:
         return Decimal("1")
     units = units_cfg.get("units")
     if not isinstance(units, list):
@@ -94,14 +107,16 @@ def resolve_unit_to_base_factor(material: Any, unit_name: Optional[str]) -> Deci
             continue
         if str(unit_cfg.get("unit", "")).strip() != target:
             continue
+        if is_floating_aux_unit_row(unit_cfg):
+            return None
         try:
             numerator = _decimal(unit_cfg.get("numerator", 1) or 1)
             denominator = _decimal(unit_cfg.get("denominator", 1) or 1)
             if numerator <= 0 or denominator <= 0:
-                return Decimal("1")
+                return None
             return numerator / denominator
         except Exception:
-            return Decimal("1")
+            return None
     return Decimal("1")
 
 
@@ -110,14 +125,23 @@ def convert_to_base_quantity(
     quantity: Any,
     *,
     from_unit: Optional[str] = None,
+    line_conversion_rate: Any = None,
 ) -> Decimal:
     qty = _decimal(quantity)
     if qty <= 0:
         return qty
     unit_name = from_unit or resolve_material_scenario_unit(material, "production")
-    factor = resolve_unit_to_base_factor(material, unit_name)
-    if factor <= 0:
-        factor = Decimal("1")
+    factor = resolve_unit_to_base_factor(
+        material,
+        unit_name,
+        line_conversion_rate=line_conversion_rate,
+    )
+    if factor is None or factor <= 0:
+        from infra.exceptions.exceptions import ValidationError
+
+        raise ValidationError(
+            f"副单位「{unit_name}」为无固定换算，须提供行换算率后再折算主单位数量"
+        )
     return qty * factor
 
 
@@ -137,7 +161,7 @@ def convert_unit_price_to_base(
         return Decimal("0")
     unit_name = from_unit or resolve_material_scenario_unit(material, "purchase")
     factor = resolve_unit_to_base_factor(material, unit_name)
-    if factor <= 0 or factor == Decimal("1"):
+    if factor is None or factor <= 0 or factor == Decimal("1"):
         return unit_price
     return unit_price / factor
 
@@ -161,7 +185,7 @@ def convert_from_base_quantity(
     if not unit_name or unit_name == base_unit:
         return qty
     factor = resolve_unit_to_base_factor(material, unit_name)
-    if factor <= 0:
+    if factor is None or factor <= 0:
         return qty
     return qty / factor
 

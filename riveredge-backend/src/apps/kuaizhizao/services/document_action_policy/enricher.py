@@ -272,15 +272,18 @@ def enrich_inbound_hub_list_capabilities(
     item_previews: Optional[Dict[int, List[Dict[str, Any]]]] = None,
     quantity_units: Optional[Dict[int, Optional[str]]] = None,
     push_payment_application_open: Optional[Dict[int, bool]] = None,
+    push_purchase_return_open: Optional[Dict[int, bool]] = None,
 ) -> List[T]:
     out: List[T] = []
     for record, resp in zip(records, responses):
         rid = int(getattr(record, "id", 0) or 0)
         payable_open = bool((push_payment_application_open or {}).get(rid))
+        return_open = bool((push_purchase_return_open or {}).get(rid))
         caps = derive_inbound_hub_capabilities(
             record,
             receipt_type=receipt_type,
             payable_request_open=payable_open,
+            purchase_return_open=return_open,
         )
         update: Dict[str, Any] = {"capabilities": caps}
         if item_counts is not None:
@@ -809,14 +812,17 @@ async def purchase_requisition_linked_po_by_ids(
         else:
             unchecked_item_ids.append(iid)
     if unchecked_item_ids:
-        linked_sources = await PurchaseOrderItem.filter(
+        from apps.kuaizhizao.utils.document_source_types import is_purchase_requisition_source_type
+
+        candidate_pois = await PurchaseOrderItem.filter(
             tenant_id=tenant_id,
-            source_type="PurchaseRequisition",
             source_id__in=unchecked_item_ids,
             deleted_at__isnull=True,
-        ).values_list("source_id", flat=True)
-        for source_id in linked_sources:
-            rid = item_to_req.get(int(source_id))
+        ).all()
+        for poi in candidate_pois:
+            if not is_purchase_requisition_source_type(getattr(poi, "source_type", None)):
+                continue
+            rid = item_to_req.get(int(poi.source_id or 0))
             if rid is not None:
                 linked[rid] = True
     return linked
@@ -1217,6 +1223,7 @@ async def enrich_purchase_order_detail_capabilities(
     from infra.services.business_config_service import BusinessConfigService
     from apps.kuaizhizao.services.payment_application_pull_service import (
         PaymentApplicationPullService,
+        compute_prepayment_application_remaining,
     )
 
     order_id = int(order.id)
@@ -1239,8 +1246,9 @@ async def enrich_purchase_order_detail_capabilities(
     reserved_map = await PaymentApplicationPullService().prepayment_reserved_by_order_ids(
         tenant_id, [order_id]
     )
-    prepay_amount = Decimal(str(getattr(order, "prepayment_amount", 0) or 0))
-    prepay_remaining = max(Decimal("0"), prepay_amount - reserved_map.get(order_id, Decimal("0")))
+    prepay_remaining = compute_prepayment_application_remaining(
+        order, reserved_map.get(order_id, Decimal("0"))
+    )
     return enrich_purchase_order_capabilities_on_response(
         order,
         response,
@@ -1286,6 +1294,7 @@ async def enrich_purchase_order_list_capabilities(
     from infra.services.business_config_service import BusinessConfigService
     from apps.kuaizhizao.services.payment_application_pull_service import (
         PaymentApplicationPullService,
+        compute_prepayment_application_remaining,
     )
 
     require_app = await BusinessConfigService().get_finance_require_payment_application(tenant_id)
@@ -1296,8 +1305,9 @@ async def enrich_purchase_order_list_capabilities(
     out: List[T] = []
     for order_model, resp in zip(orders, responses):
         oid = int(getattr(order_model, "id", 0) or 0)
-        prepay_amount = Decimal(str(getattr(order_model, "prepayment_amount", 0) or 0))
-        prepay_remaining = max(Decimal("0"), prepay_amount - reserved_map.get(oid, Decimal("0")))
+        prepay_remaining = compute_prepayment_application_remaining(
+            order_model, reserved_map.get(oid, Decimal("0"))
+        )
         caps = derive_purchase_order_capabilities(
             order_model,
             has_items=items_map.get(oid, True),

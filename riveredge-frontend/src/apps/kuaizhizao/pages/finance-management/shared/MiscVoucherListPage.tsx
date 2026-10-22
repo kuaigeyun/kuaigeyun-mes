@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ActionType, ProColumns, ProFormInstance } from '@ant-design/pro-components';
 import {
+  ProForm,
   ProFormDatePicker,
   ProFormDependency,
   ProFormSelect,
@@ -12,7 +13,7 @@ import { useLinkedDocumentDetail } from '../../../../../components/linked-docume
 import type { FormListFieldData } from 'antd/es/form/FormList';
 import dayjs from 'dayjs';
 import { useTranslation } from 'react-i18next';
-import { rowActionKind } from '../../../../../components/uni-action';
+import { rowActionKind, rowActionLabelKeep } from '../../../../../components/uni-action';
 import {
   DetailDrawerTemplate,
   DRAWER_CONFIG,
@@ -62,6 +63,14 @@ import {
   loadUserFormReferenceOptions,
   type DocumentFormSelectOption,
 } from '../../../../../utils/documentFormReferenceLoad';
+import { useQuery } from '@tanstack/react-query';
+import { getBusinessConfig } from '../../../../../services/businessConfig';
+import {
+  buildPayableLedgerRecognitionOptions,
+  buildRevenueLedgerRecognitionOptions,
+  orgFinancePayableDefault,
+  orgFinanceRevenueDefault,
+} from '../../../../../utils/documentLedgerRecognition';
 
 type VoucherKind = 'income' | 'expense';
 type AuditEntityType = 'other_income' | 'other_expense';
@@ -329,6 +338,27 @@ export const MiscVoucherListPage: React.FC<MiscVoucherListPageProps> = ({
     setCategories(Array.isArray(cats) ? cats : []);
   }, [catKind]);
 
+  const { data: financeBusinessConfig } = useQuery({
+    queryKey: ['businessConfigFinanceRecognition', kind],
+    queryFn: getBusinessConfig,
+    staleTime: 60_000,
+  });
+  const ledgerRecognitionOptions = useMemo(
+    () =>
+      kind === 'income'
+        ? buildRevenueLedgerRecognitionOptions(t)
+        : buildPayableLedgerRecognitionOptions(t),
+    [kind, t],
+  );
+  const orgLedgerRecognitionDefault = useMemo(
+    () =>
+      kind === 'income'
+        ? orgFinanceRevenueDefault(financeBusinessConfig)
+        : orgFinancePayableDefault(financeBusinessConfig),
+    [financeBusinessConfig, kind],
+  );
+  const ledgerRecognitionFieldName = kind === 'income' ? 'revenue_recognition' : 'payable_recognition';
+
   const counterpartyKindOptions = useMemo(
     () =>
       COUNTERPARTY_KINDS.map((value) => ({
@@ -397,6 +427,12 @@ export const MiscVoucherListPage: React.FC<MiscVoucherListPageProps> = ({
           payment_method: full.payment_method,
           bank_account_id: full.bank_account_id,
           notes: full.notes,
+          revenue_recognition:
+            (full as { revenue_recognition?: string; revenueRecognition?: string }).revenue_recognition ??
+            (full as { revenueRecognition?: string }).revenueRecognition,
+          payable_recognition:
+            (full as { payable_recognition?: string; payableRecognition?: string }).payable_recognition ??
+            (full as { payableRecognition?: string }).payableRecognition,
           lines: (full.lines ?? []).length
             ? (full.lines ?? []).map((l) => ({
                 category_code: l.category_code,
@@ -485,6 +521,9 @@ export const MiscVoucherListPage: React.FC<MiscVoucherListPageProps> = ({
       bank_account_id: values.bank_account_id,
       notes: values.notes,
       lines,
+      ...(kind === 'income'
+        ? { revenue_recognition: values.revenue_recognition }
+        : { payable_recognition: values.payable_recognition }),
     };
     if (editing) {
       await service.update(editing.id, payload);
@@ -716,7 +755,13 @@ export const MiscVoucherListPage: React.FC<MiscVoucherListPageProps> = ({
                     description={t(`${i18nPrefix}.unconfirmDesc`, { code })}
                     onConfirm={() => void runAction(t(`${i18nPrefix}.unconfirm`), () => service.unconfirm(row.id))}
                   >
-                    <Button {...rowActionKind('revoke')} onClick={(e) => e.stopPropagation()} />
+                    <Button
+                      {...rowActionKind('revoke')}
+                      {...rowActionLabelKeep()}
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      {t(`${i18nPrefix}.unconfirm`)}
+                    </Button>
                   </ActionConfirmPopconfirm>,
                 );
               }
@@ -728,7 +773,7 @@ export const MiscVoucherListPage: React.FC<MiscVoucherListPageProps> = ({
                     description={t(`${i18nPrefix}.voidDesc`, { code })}
                     onConfirm={() => void runAction(t('app.kuaicaiwu.common.void'), () => service.cancel(row.id))}
                   >
-                    <Button {...rowActionKind('revoke')} onClick={(e) => e.stopPropagation()} />
+                    <Button {...rowActionKind('obsolete')} onClick={(e) => e.stopPropagation()} />
                   </ActionConfirmPopconfirm>,
                 );
               }
@@ -968,6 +1013,18 @@ export const MiscVoucherListPage: React.FC<MiscVoucherListPageProps> = ({
             );
           }}
         </ProFormDependency>
+        <Row gutter={16}>
+          <Col span={12}>
+            <ProForm.Item
+              name={ledgerRecognitionFieldName}
+              label={t('field.document.ledgerRecognition')}
+              initialValue={orgLedgerRecognitionDefault}
+              rules={[{ required: true, message: t('field.document.ledgerRecognitionRequired') }]}
+            >
+              <UniDropdown options={ledgerRecognitionOptions} style={{ width: '100%' }} />
+            </ProForm.Item>
+          </Col>
+        </Row>
         <UniTableDetail
           name="lines"
           title={t(`${i18nPrefix}.linesTitle`)}

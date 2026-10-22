@@ -809,3 +809,37 @@ export function resolveBankTransactionListParams(
 
   return params;
 }
+
+/** 轻财务列表表尾合计：对指定数值字段求和 */
+export function sumNumericFieldsFromRows(
+  rows: readonly Record<string, unknown>[],
+  fields: readonly string[],
+): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const field of fields) {
+    out[field] = rows.reduce((acc, row) => {
+      const v = row[field];
+      const n = typeof v === 'number' ? v : Number(v);
+      return acc + (Number.isFinite(n) ? n : 0);
+    }, 0);
+  }
+  return out;
+}
+
+export const PAYABLE_LIST_AMOUNT_SUMMARY_FIELDS = [
+  'total_amount',
+  'paid_amount',
+  'remaining_amount',
+] as const;
+
+export const RECEIVABLE_LIST_AMOUNT_SUMMARY_FIELDS = [
+  'total_amount',
+  'received_amount',
+  'remaining_amount',
+] as const;
+
+export const PAYMENT_LIST_AMOUNT_SUMMARY_FIELDS = [
+  'total_amount',
+  'settled_amount',
+  'unsettled_amount',
+] as const;

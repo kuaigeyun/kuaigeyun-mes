@@ -22,6 +22,7 @@ import {
   ActionType,
   ProColumns,
   ProDescriptionsItemProps,
+  ProForm,
   ProFormText,
   ProFormSelect,
   ProFormDatePicker,
@@ -76,6 +77,13 @@ import { DocumentTrackingTimelineBody, useDocumentTracking } from '../../../../.
 import { WarehouseTraceBriefPrimaryActions } from '../../warehouse-management/WarehouseTraceBriefFooter';
 import { searchReferenceDisplayAll, resolveReferenceDisplay, formatReferenceDisplayLabel } from '../../../../../utils/referenceDisplay';
 import dayjs from 'dayjs';
+import { useQuery } from '@tanstack/react-query';
+import { getBusinessConfig } from '../../../../../services/businessConfig';
+import {
+  buildPayableLedgerRecognitionOptions,
+  orgFinancePayableDefault,
+  resolvePayableRecognitionFromPartner,
+} from '../../../../../utils/documentLedgerRecognition';
 import { AmountDisplay } from '../../../../../components/permission';
 import { KUAIZHIZAO_OUTSOURCE_WORK_ORDER_FIELD_RESOURCE as OO } from '../../../constants/fieldPermissionResources';
 import { useTranslation } from 'react-i18next';
@@ -250,6 +258,19 @@ export const OutsourceWorkOrdersTable: React.FC = () => {
   const highlightOpenedRef = useRef(false);
   const { t } = useTranslation();
   const { quantity: quantityDecimals, price: priceDecimals } = useNumericPrecision();
+  const { data: financeBusinessConfig } = useQuery({
+    queryKey: ['businessConfigFinanceRecognition'],
+    queryFn: getBusinessConfig,
+    staleTime: 60_000,
+  });
+  const payableLedgerRecognitionOptions = useMemo(
+    () => buildPayableLedgerRecognitionOptions(t),
+    [t],
+  );
+  const orgPayableDefault = useMemo(
+    () => orgFinancePayableDefault(financeBusinessConfig),
+    [financeBusinessConfig],
+  );
   const pushToInboundAction = resolveKuaizhizaoDocumentAction(t, 'inbound.pull_from_outsource_work_order');
   const pushToOutboundAction = resolveKuaizhizaoDocumentAction(t, 'outbound.pull_from_outsource_work_order');
   const { message: messageApi, modal } = App.useApp();
@@ -1951,7 +1972,25 @@ export const OutsourceWorkOrdersTable: React.FC = () => {
             disabled: isEdit,
             optionFilterProp: 'label',
             style: { width: '100%' },
+            onChange: (value: number) => {
+              const sup = supplierList.find((s) => Number(s.id) === Number(value));
+              if (sup) {
+                formRef.current?.setFieldValue(
+                  'payable_recognition',
+                  resolvePayableRecognitionFromPartner(sup as Record<string, unknown>, orgPayableDefault),
+                );
+              }
+            },
           }}
+        />
+        <ProFormSelect
+          name="payable_recognition"
+          label={t('field.document.ledgerRecognition')}
+          colProps={{ span: 12 }}
+          options={payableLedgerRecognitionOptions}
+          initialValue={orgPayableDefault}
+          rules={[{ required: true, message: t('field.document.ledgerRecognitionRequired') }]}
+          fieldProps={{ style: { width: '100%' } }}
         />
         {selectedMaterialSourceInfo && (
           /* 裸 Col：避免 ProFormItem colProps 与栅格行错位导致左侧裁切 */

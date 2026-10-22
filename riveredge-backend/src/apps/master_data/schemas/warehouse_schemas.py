@@ -8,18 +8,8 @@ from pydantic import BaseModel, Field, validator, model_validator, ConfigDict
 from typing import Optional, List, Literal
 from datetime import datetime
 
-# 仓库类型枚举（制造业最佳实践）
-WAREHOUSE_TYPE_CHOICES = (
-    "normal",       # 普通仓
-    "line_side",    # 线边仓
-    "wip",          # 在制品仓
-    "outsourcing",  # 委外仓
-    "consignment",  # 寄售仓
-    "vmi",          # VMI仓
-    "defect",       # 不良品仓
-    "scrap",        # 报废品仓
-    "quarantine",   # 待检仓
-)
+from apps.master_data.constants.warehouse_type import WAREHOUSE_TYPE_CHOICES
+
 WarehouseType = Literal[
     "normal",
     "line_side",
@@ -30,6 +20,7 @@ WarehouseType = Literal[
     "defect",
     "scrap",
     "quarantine",
+    "gift",
 ]
 
 class WarehouseBase(BaseModel):

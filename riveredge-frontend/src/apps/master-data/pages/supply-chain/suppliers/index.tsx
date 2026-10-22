@@ -51,7 +51,8 @@ import {
   partnerEnterpriseTypeLabel,
   partnerInvoiceTypeLabel,
   partnerPayableRecognitionOverrideLabel,
-  partnerSettlementMethodLabel,
+  partnerDefaultPaymentMethodLabel,
+  partnerSettlementTermsLabel,
   partnerTaxpayerTypeLabel,
 } from '../../../utils/partner-static-labels';
 import { importInChunksViaPerItemCreate } from '../../../../../utils/chunkedBulkImport';
@@ -67,11 +68,15 @@ import {
 import {
   buildPartnerEnterpriseTypeImportOptions,
   buildPartnerInvoiceTypeImportOptions,
+  buildPartnerDefaultPaymentMethodImportOptions,
   buildPartnerSettlementMethodImportOptions,
+  buildPartnerSettlementTermsImportOptions,
   buildPartnerTaxpayerTypeImportOptions,
+  parsePartnerDefaultPaymentMethodImport,
   parsePartnerEnterpriseTypeImport,
   parsePartnerInvoiceTypeImport,
-  parsePartnerSettlementMethodImport,
+  parsePartnerSettlementTermsImport,
+  splitLegacyPartnerSettlementMethodImport,
   parsePartnerTaxpayerTypeImport,
 } from '../../../utils/partner-static-labels';
 import {
@@ -190,7 +195,21 @@ const SuppliersPage: React.FC = () => {
           { field: 'legalRepresentative', labelKey: 'field.partner.legalRepresentative' },
           { field: 'enterpriseTypeCode', labelKey: 'field.partner.enterpriseType' , options: buildPartnerEnterpriseTypeImportOptions(t) },
           { field: 'paymentTermsDays', labelKey: 'field.partner.paymentTermsDays' },
-          { field: 'settlementMethodCode', labelKey: 'field.partner.settlementMethod' , options: buildPartnerSettlementMethodImportOptions(t) },
+          {
+            field: 'defaultPaymentMethodCode',
+            labelKey: 'field.partner.defaultPaymentMethod',
+            options: buildPartnerDefaultPaymentMethodImportOptions(t),
+          },
+          {
+            field: 'settlementTermsCode',
+            labelKey: 'field.partner.settlementTerms',
+            options: buildPartnerSettlementTermsImportOptions(t),
+          },
+          {
+            field: 'settlementMethodCode',
+            labelKey: 'field.partner.settlementMethodLegacy',
+            options: buildPartnerSettlementMethodImportOptions(t),
+          },
           { field: 'paymentAccountName', labelKey: 'field.supplier.paymentAccountName', aliases: ['户名'] },
           { field: 'paymentBankName', labelKey: 'field.supplier.paymentBankName', aliases: ['开户银行'] },
           { field: 'paymentBankAccount', labelKey: 'field.supplier.paymentBankAccount', aliases: ['银行账号', '付款银行账号'] },
@@ -210,7 +229,7 @@ const SuppliersPage: React.FC = () => {
           t('app.master-data.suppliers.importExample.address'),
           '是',
           '', '', '', '', '', '', '', '',
-          '', '', '', '', '', '', '', '', '', '', '', '', '',
+          '', '', '', '', '', '', '', '', '', '', '', '', '', '', '',
         ],
       ),
     [t, i18n.language, dictLabelMaps],
@@ -510,7 +529,19 @@ const SuppliersPage: React.FC = () => {
           legalRepresentative: cellAt('legalRepresentative') || undefined,
           enterpriseTypeCode: parsePartnerEnterpriseTypeImport(cellAt('enterpriseTypeCode'), t),
           paymentTermsDays: parseNum(cellAt('paymentTermsDays')),
-          settlementMethodCode: parsePartnerSettlementMethodImport(cellAt('settlementMethodCode'), t),
+          ...(() => {
+            const legacy = splitLegacyPartnerSettlementMethodImport(cellAt('settlementMethodCode'), t);
+            const defaultPaymentMethodCode =
+              parsePartnerDefaultPaymentMethodImport(cellAt('defaultPaymentMethodCode'), t) ??
+              legacy.defaultPaymentMethodCode;
+            const settlementTermsCode =
+              parsePartnerSettlementTermsImport(cellAt('settlementTermsCode'), t) ??
+              legacy.settlementTermsCode;
+            return {
+              ...(defaultPaymentMethodCode ? { defaultPaymentMethodCode } : {}),
+              ...(settlementTermsCode ? { settlementTermsCode } : {}),
+            };
+          })(),
           settlementAccounts: (() => {
             const accountName = cellAt('paymentAccountName') || undefined;
             const bankName = cellAt('paymentBankName') || undefined;
@@ -1042,9 +1073,14 @@ const SuppliersPage: React.FC = () => {
         r.paymentTermsDays != null && r.paymentTermsDays !== '' ? String(r.paymentTermsDays) : '—',
     },
     {
-      title: t('field.partner.settlementMethod'),
-      dataIndex: 'settlementMethodCode',
-      render: (_, r) => partnerSettlementMethodLabel(t, r.settlementMethodCode),
+      title: t('field.partner.defaultPaymentMethod'),
+      dataIndex: 'defaultPaymentMethodCode',
+      render: (_, r) => partnerDefaultPaymentMethodLabel(t, r.defaultPaymentMethodCode),
+    },
+    {
+      title: t('field.partner.settlementTerms'),
+      dataIndex: 'settlementTermsCode',
+      render: (_, r) => partnerSettlementTermsLabel(t, r.settlementTermsCode),
     },
     { title: t('field.partner.deliveryContactName'), dataIndex: 'deliveryContactName' },
     { title: t('field.partner.deliveryContactPhone'), dataIndex: 'deliveryContactPhone' },

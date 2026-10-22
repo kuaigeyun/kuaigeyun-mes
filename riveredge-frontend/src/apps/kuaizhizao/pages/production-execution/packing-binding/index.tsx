@@ -67,6 +67,10 @@ import {
   PackingBindingQrcodePreviewModal,
   type PackingBindingQrcodePreviewItem,
 } from './PackingBindingQrcodePreviewModal';
+import {
+  PackingBindingScanSessionModal,
+  type PackingScanSessionSource,
+} from './PackingBindingScanSessionModal';
 
 const LazyQRCodeGenerator = lazy(() =>
   import('../../../../../components/qrcode/QRCodeGenerator').then((m) => ({ default: m.QRCodeGenerator })),
@@ -376,6 +380,8 @@ const PackingBindingPage: React.FC = () => {
   }, [messageApi]);
 
   const [localStats, setLocalStats] = useState({ total: 0, scan: 0, manual: 0 });
+  const [scanSessionOpen, setScanSessionOpen] = useState(false);
+  const [scanSessionSource, setScanSessionSource] = useState<PackingScanSessionSource | null>(null);
   const [taskPoolVisible, setTaskPoolVisible] = useState(false);
   const [taskPoolLoading, setTaskPoolLoading] = useState(false);
   const [taskPool, setTaskPool] = useState<PackingTaskPoolResult>({
@@ -543,6 +549,38 @@ const PackingBindingPage: React.FC = () => {
       setCreateSourceLoading(false);
     }
   }, [closeCreateModal, getErrorMessage, messageApi, packingBindingPerms.canCreate, packingBindingPerms.canRead, t]);
+
+  const openScanSessionFromSource = useCallback(
+    async (sourceType: PackingBindingSourceType, sourceId: number) => {
+      if (!packingBindingPerms.canCreate) {
+        messageApi.error(t('app.kuaizhizao.packingBinding.noCreatePermission'));
+        return;
+      }
+      try {
+        const remaining = await packingBindingApi.sourceRemaining({
+          source_type: sourceType,
+          source_id: sourceId,
+        });
+        const line = (remaining?.lines || []).find((l) => Number(l.remaining_quantity) > 0);
+        if (!line) {
+          messageApi.warning(t('app.kuaizhizao.packingBinding.noBindableItems'));
+          return;
+        }
+        setScanSessionSource({
+          source_type: sourceType,
+          source_id: sourceId,
+          source_line_id: line.source_line_id,
+          product_id: line.product_id,
+          product_code: line.product_code,
+          product_name: line.product_name,
+        });
+        setScanSessionOpen(true);
+      } catch (error: unknown) {
+        messageApi.error(getErrorMessage(error, 'app.kuaizhizao.packingBinding.loadSourceFailed'));
+      }
+    },
+    [getErrorMessage, messageApi, packingBindingPerms.canCreate, t],
+  );
 
   useEffect(() => {
     void refreshLocalStats();
@@ -1469,28 +1507,45 @@ const PackingBindingPage: React.FC = () => {
       {
         title: t('common.actions'),
         dataIndex: 'actions',
-        width: 120,
+        width: 200,
         fixed: 'right' as const,
         render: (_: unknown, row: PackingTaskPoolItem) => (
-          <Button
-            {...rowActionKind('execute')}
-            {...rowActionLabelKeep()}
-            type="link"
-            size="small"
-            disabled={!packingBindingPerms.canCreate}
-            onClick={() =>
-              void openCreateFromSource(
-                row.source_type === 'finished_goods_receipt' ? 'finished_goods_receipt' : 'sales_delivery',
-                row.id,
-              )
-            }
-          >
-            {t('app.kuaizhizao.packingBinding.actionGoBind')}
-          </Button>
+          <Space size={4}>
+            <Button
+              {...rowActionKind('execute')}
+              {...rowActionLabelKeep()}
+              type="link"
+              size="small"
+              disabled={!packingBindingPerms.canCreate}
+              onClick={() =>
+                void openScanSessionFromSource(
+                  row.source_type === 'finished_goods_receipt' ? 'finished_goods_receipt' : 'sales_delivery',
+                  row.id,
+                )
+              }
+            >
+              {t('app.kuaizhizao.packingBinding.actionScanSession')}
+            </Button>
+            <Button
+              {...rowActionKind('execute')}
+              {...rowActionLabelKeep()}
+              type="link"
+              size="small"
+              disabled={!packingBindingPerms.canCreate}
+              onClick={() =>
+                void openCreateFromSource(
+                  row.source_type === 'finished_goods_receipt' ? 'finished_goods_receipt' : 'sales_delivery',
+                  row.id,
+                )
+              }
+            >
+              {t('app.kuaizhizao.packingBinding.actionGoBind')}
+            </Button>
+          </Space>
         ),
       },
     ],
-    [openCreateFromSource, packingBindingPerms.canCreate, t],
+    [openCreateFromSource, openScanSessionFromSource, packingBindingPerms.canCreate, t],
   );
 
   const timeconfigBasicItems = useDetailDrawerDescriptionItems(
@@ -1848,6 +1903,22 @@ const PackingBindingPage: React.FC = () => {
               }
             : undefined
         }
+      />
+
+      <PackingBindingScanSessionModal
+        open={scanSessionOpen}
+        source={scanSessionSource}
+        onClose={() => {
+          setScanSessionOpen(false);
+          setScanSessionSource(null);
+        }}
+        onCompleted={() => {
+          void refreshLocalStats();
+          actionRef.current?.reload();
+          if (taskPoolVisible) {
+            void openTaskPool();
+          }
+        }}
       />
 
       <Modal

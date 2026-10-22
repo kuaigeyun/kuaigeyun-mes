@@ -48,6 +48,11 @@ class OtherIncome(BaseModel):
 
     notes = fields.TextField(null=True, description="备注")
     attachments = fields.JSONField(null=True, description="附件")
+    revenue_recognition = fields.CharField(
+        max_length=32,
+        default="on_shipment",
+        description="立账策略（应收确认时点，单据真源）",
+    )
     deleted_at = fields.DatetimeField(null=True, description="删除时间")
 
 
@@ -111,6 +116,11 @@ class OtherExpense(BaseModel):
 
     notes = fields.TextField(null=True, description="备注")
     attachments = fields.JSONField(null=True, description="附件")
+    payable_recognition = fields.CharField(
+        max_length=32,
+        default="on_receipt",
+        description="立账策略（应付确认时点，单据真源）",
+    )
     deleted_at = fields.DatetimeField(null=True, description="删除时间")
 
 

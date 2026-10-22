@@ -1,8 +1,24 @@
 import { apiRequest } from '../../../../services/api';
+import type { FinancePullCandidateListParams } from './financePullListParams';
 import type { DocumentPushPreview } from '../../../kuaizhizao/services/purchase-requisition';
 import { Payable, PayableCreateData, PayableListParams, PaymentRecordCreate } from '../../types/finance/payable';
 
 const PAYABLE_API = '/apps/kuaicaiwu/payables';
+
+export type PayablePullReceiptDetailLine = {
+  line_no: number;
+  purchase_receipt_item_id: number;
+  material_code: string;
+  material_name: string;
+  material_spec?: string | null;
+  unit: string;
+  quantity: number;
+  unit_price: number;
+  amount: number;
+  occupied_amount: number;
+  max_push_amount: number;
+  max_push_quantity: number;
+};
 
 export type PayablePullPreview = DocumentPushPreview & {
   source_type?: 'purchase_order' | 'purchase_receipt';
@@ -10,6 +26,12 @@ export type PayablePullPreview = DocumentPushPreview & {
   supplier_name?: string;
   purchase_order_id?: number | null;
   purchase_order_code?: string | null;
+  detail_lines?: PayablePullReceiptDetailLine[];
+};
+
+export type PullPurchaseReceiptLinePayload = {
+  purchase_receipt_item_id: number;
+  amount: number;
 };
 
 export type PayablePullCandidate = {
@@ -43,13 +65,13 @@ export const payableService = {
     });
   },
 
-  listPurchaseOrderPullCandidates: async (params?: { skip?: number; limit?: number; keyword?: string }) =>
+  listPurchaseOrderPullCandidates: async (params?: FinancePullCandidateListParams) =>
     apiRequest<{ data: PayablePullCandidate[]; total: number; success: boolean }>(
       `${PAYABLE_API}/pull-candidates/purchase-orders`,
       { method: 'GET', params },
     ),
 
-  listPurchaseReceiptPullCandidates: async (params?: { skip?: number; limit?: number; keyword?: string }) =>
+  listPurchaseReceiptPullCandidates: async (params?: FinancePullCandidateListParams) =>
     apiRequest<{ data: PayablePullCandidate[]; total: number; success: boolean }>(
       `${PAYABLE_API}/pull-candidates/purchase-receipts`,
       { method: 'GET', params },

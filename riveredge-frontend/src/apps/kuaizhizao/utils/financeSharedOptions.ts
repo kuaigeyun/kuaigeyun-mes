@@ -223,6 +223,7 @@ export function buildPartnerStatementStatusEnum(t: TFunction) {
     Confirmed: { text: t('app.kuaicaiwu.partnerStatement.status.confirmed') },
     Sent: { text: t('app.kuaicaiwu.partnerStatement.status.sent') },
     Disputed: { text: t('app.kuaicaiwu.partnerStatement.status.disputed') },
+    LedgerPosted: { text: t('app.kuaicaiwu.partnerStatement.status.ledgerPosted') },
   };
 }
 

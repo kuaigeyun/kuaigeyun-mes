@@ -1,4 +1,5 @@
 import { apiRequest } from '../../../../services/api';
+import type { FinancePullCandidateListParams } from './financePullListParams';
 import type { DocumentPushPreview } from '../../../kuaizhizao/services/purchase-requisition';
 import type { ReceiptListParams, ReceiptVoucher } from './receipt';
 
@@ -60,7 +61,7 @@ export const receiptRefundService = {
 
   cancel: (id: number) => apiRequest<ReceiptVoucher>(`${API}/${id}/cancel`, { method: 'POST' }),
 
-  listPullCandidates: (params?: { skip?: number; limit?: number; keyword?: string }) =>
+  listPullCandidates: (params?: FinancePullCandidateListParams) =>
     apiRequest<{ data: ReceiptRefundPullCandidate[]; total: number; success: boolean }>(
       `${API}/pull-candidates/receipts`,
       { method: 'GET', params },

@@ -91,6 +91,7 @@ export interface InboundHubOrder {
     delete?: { allowed?: boolean; reason?: string };
     update?: { allowed?: boolean; reason?: string };
     push_payment_application?: { allowed?: boolean; reason?: string };
+    push_purchase_return?: { allowed?: boolean; reason?: string };
   };
   [key: string]: unknown;
 }

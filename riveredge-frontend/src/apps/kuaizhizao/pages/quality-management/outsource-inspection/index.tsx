@@ -27,6 +27,7 @@ import {
   buildQualityInspectionPartnerStackedColumn,
 } from '../components/qualityTableColumns';
 import {
+  DetailDrawerActions,
   DetailDrawerTemplate,
   DRAWER_CONFIG,
   FormModalTemplate,
@@ -55,6 +56,8 @@ import { withSingleNewShortcutHint } from '../../../../../utils/globalNewShortcu
 import { alignProColumns, SALES_DOC_LIST_FIELD_RANK } from '../../sales-management/shared/documentFieldAlignment';
 import { buildDocumentAuditColumns } from '../../shared/documentAuditColumns';
 import { UniAuditBatchMenuButton, createUniAuditBatchHandlers } from '../../../../../components/uni-batch';
+import { UniWorkflowActions } from '../../../../../components/uni-workflow-actions';
+import { qualityInspectionRowGates } from '../../../../../hooks/useDocumentCapabilities';
 import {
   filterDeletableQualityInspectionRecords,
   filterRevokeConductQualityInspectionRecords,
@@ -69,6 +72,7 @@ import {
 import {
   getQualityInspectionResultValueEnum,
   getQualityQualityStatusValueEnum,
+  qualityInspectionUniAuditProps,
   renderQualityDocStatusTag,
   renderQualityQualityStatusTag,
 } from '../components/qualityMeta';
@@ -103,7 +107,7 @@ const OutsourceInspectionPage: React.FC = () => {
   const [conductSubmitting, setConductSubmitting] = useState(false);
 
   const osqcPerms = useResourcePermissions(RESOURCE);
-  const { canRead, canCreate, canDelete, canExecute, canApprove } = osqcPerms;
+  const { canRead, canCreate, canDelete, canUpdate } = osqcPerms;
   const { enabled: stageEnabled } = useQualityStageCreateEnabled('osqc');
   const osqcAuditEnabled = useAuditRequired('outsource_inspection', false);
   const selectedRecordsForBatch = useMemo(
@@ -142,6 +146,23 @@ const OutsourceInspectionPage: React.FC = () => {
     }
   }, [message, reload, selectedRecordsForBatch, t]);
 
+  const executeRevokeConduct = useCallback(
+    async (row: OutsourceInspectionRow) => {
+      try {
+        await qualityApi.outsourceInspection.revokeConduct(row.id);
+        message.success(t('app.kuaizhizao.quality.common.messages.revokeConductSuccess'));
+        if (detailRow?.id != null && String(detailRow.id) === String(row.id)) {
+          const detail = await qualityApi.outsourceInspection.get(row.id);
+          setDetailRow(detail as OutsourceInspectionRow);
+        }
+        reload();
+      } catch (e: any) {
+        message.error(e?.message || t('app.kuaizhizao.quality.common.messages.revokeConductFailed'));
+      }
+    },
+    [detailRow?.id, message, reload, t],
+  );
+
   const openDetail = useCallback(
     async (row: OutsourceInspectionRow) => {
       setDetailOpen(true);
@@ -158,6 +179,16 @@ const OutsourceInspectionPage: React.FC = () => {
     },
     [message, t],
   );
+
+  const refreshDetailIfOpen = useCallback(async () => {
+    if (detailRow?.id == null) return;
+    try {
+      const detail = await qualityApi.outsourceInspection.get(detailRow.id);
+      setDetailRow(detail as OutsourceInspectionRow);
+    } catch {
+      /* keep current */
+    }
+  }, [detailRow?.id]);
 
   const isPullSelectable = useCallback((row: ReceiptPullCandidate) => row.can_pull !== false, []);
 
@@ -287,10 +318,11 @@ const OutsourceInspectionPage: React.FC = () => {
         key: 'option',
         fixed: 'right',
         render: (_, row) => {
-          const caps = row.capabilities || {};
+          const gates = qualityInspectionRowGates(row, osqcPerms, osqcPerms, t);
           const actions: React.ReactNode[] = [
             <Button
               key="view"
+              {...rowActionKind('read')}
               type="link"
               size="small"
               icon={<EyeOutlined />}
@@ -299,13 +331,15 @@ const OutsourceInspectionPage: React.FC = () => {
               {t('common.detail')}
             </Button>,
           ];
-          if (canExecute && caps.conduct?.allowed !== false) {
+          if (gates.conduct.allowed) {
             actions.push(
               <Button
                 key="conduct"
                 {...rowActionKind('execute')}
                 type="link"
                 size="small"
+                disabled={gates.conduct.disabled}
+                title={gates.conduct.title}
                 onClick={() => {
                   setConductRow(row);
                   setConductOpen(true);
@@ -315,26 +349,49 @@ const OutsourceInspectionPage: React.FC = () => {
               </Button>,
             );
           }
-          if (canApprove && caps.approve?.allowed) {
+          actions.push(
+            <UniWorkflowActions
+              {...rowActionKind('skip')}
+              key="wf"
+              record={row}
+              {...qualityInspectionUniAuditProps({
+                entityType: 'outsource_inspection',
+                resourcePrefix: RESOURCE,
+                entityName: t('app.kuaizhizao.quality.common.entity.outsourceInspection', {
+                  defaultValue: '委外检验单',
+                }),
+                onSuccess: () => {
+                  reload();
+                  void refreshDetailIfOpen();
+                },
+              })}
+            />,
+          );
+          if (gates.revokeConduct.allowed) {
             actions.push(
               <ActionConfirmPopconfirm
-                key="approve"
-                title={t('app.kuaizhizao.quality.common.approveConfirm', {
-                  defaultValue: '确认审核通过？',
+                key="revoke-conduct"
+                title={t('app.kuaizhizao.quality.common.actions.revokeConductConfirmTitle')}
+                description={t('app.kuaizhizao.quality.common.actions.revokeConductConfirmContent', {
+                  code: row.inspection_code || row.id,
                 })}
-                onConfirm={async () => {
-                  await qualityApi.outsourceInspection.approve(row.id, { approve: true });
-                  message.success(t('common.success'));
-                  reload();
-                }}
+                onConfirm={() => executeRevokeConduct(row)}
               >
-                <Button type="link" size="small">
-                  {t('common.approve', { defaultValue: '审核' })}
+                <Button
+                  {...rowActionKind('update')}
+                  type="link"
+                  size="small"
+                  icon={<RollbackOutlined />}
+                  disabled={gates.revokeConduct.disabled}
+                  title={gates.revokeConduct.title}
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  {t('app.kuaizhizao.quality.common.actions.revokeConduct')}
                 </Button>
               </ActionConfirmPopconfirm>,
             );
           }
-          if (canDelete && caps.delete?.allowed !== false) {
+          if (gates.delete.allowed) {
             actions.push(
               <ActionConfirmPopconfirm
                 key="delete"
@@ -345,7 +402,15 @@ const OutsourceInspectionPage: React.FC = () => {
                   reload();
                 }}
               >
-                <Button type="link" size="small" danger icon={<DeleteOutlined />}>
+                <Button
+                  {...rowActionKind('delete')}
+                  type="link"
+                  size="small"
+                  danger
+                  icon={<DeleteOutlined />}
+                  disabled={gates.delete.disabled}
+                  title={gates.delete.title}
+                >
                   {t('common.delete')}
                 </Button>
               </ActionConfirmPopconfirm>,
@@ -356,7 +421,16 @@ const OutsourceInspectionPage: React.FC = () => {
       },
     ];
     return alignProColumns(cols, SALES_DOC_LIST_FIELD_RANK);
-  }, [t, auditCol, openDetail, canExecute, canApprove, canDelete, message, reload]);
+  }, [
+    t,
+    auditCol,
+    openDetail,
+    osqcPerms,
+    executeRevokeConduct,
+    message,
+    reload,
+    refreshDetailIfOpen,
+  ]);
 
   const handleConductSubmit = async (values: Record<string, any>) => {
     if (!conductRow?.id) return;
@@ -456,18 +530,23 @@ const OutsourceInspectionPage: React.FC = () => {
           t('app.kuaizhizao.quality.outsource.messages.deleteConfirm', { count })
         }
         toolBarActionsAfterDelete={[
-          <ActionConfirmPopconfirm
-            key="revoke-conduct-batch"
-            title={t('app.kuaizhizao.quality.common.actions.revokeConductConfirmTitle')}
-            description={t('app.kuaizhizao.quality.common.messages.revokeConductBatchConfirm', {
-              count: filterRevokeConductQualityInspectionRecords(selectedRecordsForBatch).length,
-            })}
-            onConfirm={() => executeBatchRevokeConduct()}
-          >
-            <Button icon={<RollbackOutlined />} onClick={(e) => e.stopPropagation()}>
-              {t('app.kuaizhizao.quality.common.actions.revokeConduct')}
-            </Button>
-          </ActionConfirmPopconfirm>,
+          ...(canUpdate
+            ? [
+                <ActionConfirmPopconfirm
+                  key="revoke-conduct-batch"
+                  title={t('app.kuaizhizao.quality.common.actions.revokeConductConfirmTitle')}
+                  description={t('app.kuaizhizao.quality.common.messages.revokeConductBatchConfirm', {
+                    count: filterRevokeConductQualityInspectionRecords(selectedRecordsForBatch)
+                      .length,
+                  })}
+                  onConfirm={() => executeBatchRevokeConduct()}
+                >
+                  <Button icon={<RollbackOutlined />} onClick={(e) => e.stopPropagation()}>
+                    {t('app.kuaizhizao.quality.common.actions.revokeConduct')}
+                  </Button>
+                </ActionConfirmPopconfirm>,
+              ]
+            : []),
           <UniAuditBatchMenuButton
             key="outsource-inspection-batch-menu"
             selectedRowKeys={selectedRowKeys}
@@ -534,6 +613,69 @@ const OutsourceInspectionPage: React.FC = () => {
         }}
         size={DRAWER_CONFIG.HALF_WIDTH}
         loading={detailLoading && !detailRow}
+        extra={
+          detailRow ? (
+            <DetailDrawerActions>
+              {(() => {
+                const gates = qualityInspectionRowGates(detailRow, osqcPerms, osqcPerms, t);
+                return (
+                  <>
+                    {gates.conduct.allowed ? (
+                      <Button
+                        {...rowActionKind('execute')}
+                        type="primary"
+                        size="small"
+                        disabled={gates.conduct.disabled}
+                        title={gates.conduct.title}
+                        onClick={() => {
+                          setConductRow(detailRow);
+                          setConductOpen(true);
+                        }}
+                      >
+                        {t('app.kuaizhizao.quality.common.conduct', { defaultValue: '检验' })}
+                      </Button>
+                    ) : null}
+                    <UniWorkflowActions
+                      {...rowActionKind('skip')}
+                      record={detailRow}
+                      {...qualityInspectionUniAuditProps({
+                        entityType: 'outsource_inspection',
+                        resourcePrefix: RESOURCE,
+                        entityName: t('app.kuaizhizao.quality.common.entity.outsourceInspection', {
+                          defaultValue: '委外检验单',
+                        }),
+                        onSuccess: () => {
+                          reload();
+                          void refreshDetailIfOpen();
+                        },
+                      })}
+                    />
+                    {gates.revokeConduct.allowed ? (
+                      <ActionConfirmPopconfirm
+                        title={t('app.kuaizhizao.quality.common.actions.revokeConductConfirmTitle')}
+                        description={t(
+                          'app.kuaizhizao.quality.common.actions.revokeConductConfirmContent',
+                          { code: detailRow.inspection_code || detailRow.id },
+                        )}
+                        onConfirm={() => executeRevokeConduct(detailRow)}
+                      >
+                        <Button
+                          {...rowActionKind('update')}
+                          size="small"
+                          icon={<RollbackOutlined />}
+                          disabled={gates.revokeConduct.disabled}
+                          title={gates.revokeConduct.title}
+                        >
+                          {t('app.kuaizhizao.quality.common.actions.revokeConduct')}
+                        </Button>
+                      </ActionConfirmPopconfirm>
+                    ) : null}
+                  </>
+                );
+              })()}
+            </DetailDrawerActions>
+          ) : null
+        }
         basic={
           detailRow ? (
             <Descriptions column={2} size="small">

@@ -73,7 +73,8 @@ def _customer_display_row(entity: Any) -> dict[str, Any]:
         salesman_id=getattr(entity, "salesman_id", None),
         salesman_name=getattr(entity, "salesman_name", None),
         payment_terms_days=getattr(entity, "payment_terms_days", None),
-        settlement_method_code=getattr(entity, "settlement_method_code", None),
+        default_payment_method_code=getattr(entity, "default_payment_method_code", None),
+        settlement_terms_code=getattr(entity, "settlement_terms_code", None),
     )
 
 
@@ -298,6 +299,8 @@ class _MaterialDisplayProvider:
                     "main_code": r.main_code,
                     "group_id": r.group_id,
                     "images": r.images,
+                    "variant_managed": r.variant_managed,
+                    "variant_attributes": r.variant_attributes,
                 }
                 for r in rows
             ],
@@ -338,6 +341,8 @@ class _MaterialDisplayProvider:
                 "main_code": r.main_code,
                 "group_id": r.group_id,
                 "images": r.images,
+                "variant_managed": r.variant_managed,
+                "variant_attributes": r.variant_attributes,
             }
             for r in rows
         ]

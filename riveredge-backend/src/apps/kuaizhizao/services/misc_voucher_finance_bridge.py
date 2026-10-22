@@ -36,6 +36,14 @@ class MiscVoucherFinanceBridge:
         if total <= 0:
             raise ValidationError("其他费用收入合计须大于 0")
 
+        from apps.kuaizhizao.services.document_recognition import (
+            revenue_recognition_from_doc,
+            should_auto_receivable_on_misc_voucher_approve,
+        )
+
+        if not should_auto_receivable_on_misc_voucher_approve(revenue_recognition_from_doc(head)):
+            return 0, ""
+
         existing = await Receivable.get_or_none(
             tenant_id=tenant_id,
             source_type=RECEIVABLE_SOURCE_OTHER_INCOME,
@@ -106,6 +114,14 @@ class MiscVoucherFinanceBridge:
         total = Decimal(str(head.total_amount or 0))
         if total <= 0:
             raise ValidationError("其他费用支出合计须大于 0")
+
+        from apps.kuaizhizao.services.document_recognition import (
+            payable_recognition_from_doc,
+            should_auto_payable_on_misc_voucher_approve,
+        )
+
+        if not should_auto_payable_on_misc_voucher_approve(payable_recognition_from_doc(head)):
+            return 0, ""
 
         existing = await Payable.get_or_none(
             tenant_id=tenant_id,

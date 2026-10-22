@@ -337,6 +337,8 @@ const PurchaseOrderQueryPage = lazy(() => import('./pages/purchase-management/re
 const PurchaseOrderProgressPage = lazy(() => import('./pages/purchase-management/reports/PurchaseOrderProgress'));
 const SupplierDeliverySummaryPage = lazy(() => import('./pages/purchase-management/reports/SupplierDeliverySummary'));
 const PurchaseReconciliationPage = lazy(() => import('./pages/purchase-management/reports/PurchaseReconciliation'));
+const PurchaseReceiptDetailPage = lazy(() => import('./pages/purchase-management/reports/PurchaseReceiptDetail'));
+const MaterialPurchaseSummaryPage = lazy(() => import('./pages/purchase-management/reports/MaterialPurchaseSummary'));
 
 // 生产执行报表
 const WorkOrderQueryPage = lazy(() => import('./pages/production-execution/reports/WorkOrderQuery'));
@@ -795,6 +797,8 @@ const KuaizhizaoApp: React.FC = () => {
       {/* 采购管理报表 */}
       <Route path="purchase-management/reports/purchase-requisition-tracking" element={withPageSuspense(PurchaseRequisitionTrackingPage)} />
       <Route path="purchase-management/reports/purchase-order-query" element={withPageSuspense(PurchaseOrderQueryPage)} />
+      <Route path="purchase-management/reports/purchase-receipt-detail" element={withPageSuspense(PurchaseReceiptDetailPage)} />
+      <Route path="purchase-management/reports/material-purchase-summary" element={withPageSuspense(MaterialPurchaseSummaryPage)} />
       <Route path="purchase-management/reports/purchase-order-progress" element={withPageSuspense(PurchaseOrderProgressPage)} />
       <Route path="purchase-management/reports/supplier-delivery-summary" element={withPageSuspense(SupplierDeliverySummaryPage)} />
       <Route path="purchase-management/reports/purchase-reconciliation" element={withPageSuspense(PurchaseReconciliationPage)} />

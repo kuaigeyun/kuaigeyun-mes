@@ -30,6 +30,12 @@ Grep 建议：在 `.cursor/memory/` 搜任务里的组件名、权限码、`sour
 | 工位工时计时、暂停含停机、多次报工翻倍 | `features/station-work-hours-timer.md` |
 | 工序暂停与 PC/移动对齐、停机原因码 | `features/station-pause-cross-client.md` |
 | 生产入库待入库筛出退料、待退料混入 | `features/inbound-hub-pending-excludes-returns.md` |
+| 工单分批入库、可下推未扣已入库、成品入库预览数量 | `features/work-order-inbound-batch-pushable-qty.md` |
+| 装箱绑定、扫箱封箱、HU、箱托 ASN、序列号占用、packing session | `features/packing-binding-standard-flow.md` |
+| 采购入库独立建单、只能取单、空白采购入库 | `features/purchase-receipt-blank-create.md` |
+| 采购退货从入库单取单、pullPurchaseReceiptId、下推采购退货 | `features/purchase-return-pull-from-receipt.md` |
+| 采购入库行应付收票付款占用、FIFO、明细表财务列 | `features/purchase-receipt-line-finance-occupancy.md` |
+| 采购退货应付冲减、finance_outcome、确认失败回滚 | `features/purchase-return-ap-offset.md` |
 | 返工单起始工序不显示、返工报工起始工序 | `features/rework-order-start-operation-display.md` |
 | 生产工单二次拆分、列表看不到子单、拆分子单进度串、拆分完工进度 0% | `features/work-order-nested-split-list-tree.md` |
 | 需求计算 BOM 版本、下推工单 BOM 不一致、MRP 齐套版本 | `features/mrp-work-order-bom-snapshot.md` |
@@ -41,6 +47,11 @@ Grep 建议：在 `.cursor/memory/` 搜任务里的组件名、权限码、`sour
 | AOCI blocked orphan、gitignore pro 应用、maintain 无 candidates | `features/aoci-safe-inventory-orphan.md` |
 | 架构、调用链、D/E 边界、PC/Mobile/Station | `principles/mes-vault-index.md` → Vault `architecture-map.md` |
 | 即时库存同步、batch_no 非空、无批号 | `features/inventory-sync-empty-batch-no.md` |
+| 单据头立账策略、revenue_recognition、payable_recognition、立账策略 | `features/document-ledger-recognition.md` |
+| 客商默认付款方式、结算条款、settlementTermsCode、原结算方式拆分 | `features/partner-settlement-fields-split.md` |
+| 销售订单付款方式、结算方式、付款周期、payment_method_code、settlement_terms_code | `features/sales-order-payment-method-cycle.md` |
+| 采购订单付款方式、结算方式、付款周期、applySupplierFormFields | `features/purchase-order-settlement-fields.md` |
+| 赠品仓库、warehouse_type=gift、只计数量不计成本 | `features/warehouse-type-gift-quantity-only.md` |
 | 同步/推送 Hub、外推、DocumentPush、preferIds、`:sync` / `:push` | `features/sync-push-hub-master-data.md` |
 | SyncFromSource、多源映射、只补缺字段、match_key 合并 | `features/sync-from-source-multi-source-merge.md` |
 | 通知仓库 504、服务器暂时不可用、NestedTransaction 死锁 | `features/notify-warehouse-nested-tx-deadlock.md` |
@@ -48,6 +59,7 @@ Grep 建议：在 `.cursor/memory/` 搜任务里的组件名、权限码、`sour
 | 企业微信、消息提醒推企微、push wecom、站内信不进企微 | `features/wecom-push-from-pc-messages.md` |
 | 单位/物料同步串扰、单位写成物料编码、query_measureunits | `features/unit-material-sync-decouple.md` |
 | 单位显示成编码、库存/工单见吨(T)、MaterialUnitLabel、单位名称 | `features/material-unit-display-name.md` |
+| 多单位 主副单位 无固定换算 浮动 conversionType 双数量 | `features/material-dual-unit-floating-conversion.md` |
 | 来源类型转换没生效、FErpClsID、source_type 仍 Buy | `features/sync-material-source-type-conversion.md` |
 | BOM 自制件下拉空、mainMaterialScope make 找不到 | `features/bom-main-material-make-scope.md` |
 | 物料分组空拉、BD_MATERIALGROUP、FormId 名对体错 | `features/sync-material-group-empty-pull.md` |
@@ -113,6 +125,7 @@ Grep 建议：在 `.cursor/memory/` 搜任务里的组件名、权限码、`sour
 | 采购合计取舍、单价 0.195 合计 0.20、DocumentAmountSummary | `features/document-amount-summary-precision.md` |
 | 数值精度、数量/单价/金额小数位、0–6、configTree max | `features/numeric-precision-decimal-places-6.md` |
 | 往来对账单下推付款申请/采购收票、开票日期 | `features/partner-statement-push-invoice-date.md` |
+| 按对账单立账 on_partner_statement、审核立账 | `features/partner-statement-ledger-posting.md` |
 | 采购收票预览、开票明细、进项发票源单物料 | `features/purchase-invoice-pull-detail-lines.md` |
 | 选物料 403、仅回显加载物料列表失败、UniMaterialSelect | `features/uni-material-select-reference-display.md` |
 | 单据明细客户料号、伙伴料号、material_model、document_line_material_snapshot | `features/document-line-partner-material-snapshot.md` |
@@ -147,6 +160,7 @@ Grep 建议：在 `.cursor/memory/` 搜任务里的组件名、权限码、`sour
 | 点检计划已拆除、DJJH、勿再实现计划层、造数改选点检单 | `features/equipment-spot-check-plan.md` |
 | 应用初始化缓慢、首次组织引导、消息模板预设、失败重试 | `features/tenant-bootstrap-initialization.md` |
 | 保养计划方案真源、设备绑定、维护类型周期 | `features/maintenance-plan-scheme-bind.md` |
+| 备品备件库存调整、库位、现存量、stock-adjust | `features/spare-part-inventory-single-location.md` |
 | 移动/工位点检跟绑定、保养执行带计划方案 | `features/equip-ops-scheme-bind-clients.md` |
 | 审核反审核、空壳待审、writeback_failure、revoke_noop | `features/pc-audit-unreview-empty-pending.md` |
 | 终审撤销回到上一级、终审人无审核按钮、撤销应留终审人待办可再审 | `features/audit-revoke-reopen-final-node.md` |
@@ -155,6 +169,9 @@ Grep 建议：在 `.cursor/memory/` 搜任务里的组件名、权限码、`sour
 | 驳回上一级、驳回到制单人、reject_target、reject_options | `features/audit-reject-targets.md` |
 | 采购订单采购员空白、不含税金额不能改、金额单价互算 | `features/purchase-order-buyer-amount-edit.md` |
 | 采购申请到货日带入行、行到货日必填、required_date | `features/purchase-requisition-line-delivery-carry.md` |
+| 采购申请下推进度消失、改采购单后变已通过、FULL_CONVERTED | `features/purchase-requisition-push-progress-heal.md` |
+| 图纸管理下载、反查发放借阅集成、操作列更多 | `features/drawing-mgmt-integrate-download.md` |
+| 检验单已检后无法编辑撤销、委外锁死、出货巡检撤回 | `features/quality-inspection-revoke-edit.md` |
 | 采购申请有权限列表空、角标有数、钉住草稿已驳回无单 | `features/purchase-requisition-lifecycle-pin-mode-a.md` |
 | 确认入库加载确认预览失败、仓库回显、loadConfirmPreviewFailed | `features/inbound-confirm-preview-warehouse-display.md` |
 | 可审人有委托无审核按钮、点审核误报没有权限、列表态未补齐待办、按钮提示待办人仍是上一节点、条件分支未确认就进特批 | `features/audit-hub-approve-button-visible.md` |
@@ -195,6 +212,8 @@ Grep 建议：在 `.cursor/memory/` 搜任务里的组件名、权限码、`sour
 
 | slug | 标题 | domain | 状态 |
 |------|------|--------|------|
+| `features/work-order-inbound-batch-pushable-qty.md` | 工单分批成品入库可下推扣已入库 | kuaizhizao-warehouse | 已交付 |
+| `features/packing-binding-standard-flow.md` | 装箱绑定 HU 标准流程与会话 API | kuaizhizao-production | 已交付 |
 | `features/kuaioa-annual-payroll-stats-import.md` | 年度工资统计车间联动与月度工资导入 | kuaioa-hr | 已交付 |
 | `features/app-enable-disable-perf.md` | 应用启用/禁用增量权限同步 | core-platform | 已交付 |
 | `features/funide-oa-rd-electronics-structure-menu.md` | 定制研发电子/结构菜单 | funide-oa | 已交付 |
@@ -210,6 +229,7 @@ Grep 建议：在 `.cursor/memory/` 搜任务里的组件名、权限码、`sour
 | `features/equipment-ops-data-generate.md` | 设备点检保养造数与点检单导入 | kuaizhizao-ops | 已交付 |
 | `features/equipment-spot-check-plan.md` | 点检计划整层拆除（迁移 887；造数改 spot_check_ids） | kuaizhizao-ops | 已拆除 |
 | `features/maintenance-plan-scheme-bind.md` | 保养计划绑定保养方案 | kuaizhizao-ops | 已交付 |
+| `features/spare-part-inventory-single-location.md` | 备品备件单库位调整与现存量汇总 | kuaizhizao-ops | 已交付 |
 | `features/equip-ops-scheme-bind-clients.md` | 移动/工位点检保养方案绑定对齐 | kuaizhizao-ops | 已交付 |
 | `features/user-preference-atomic-merge.md` | 用户偏好 JSON 原子深合并 | system | 已交付 |
 | `features/permission-display-echo.md` | 权限回显 display 矩阵与鉴权 | rbac | 已交付 |
@@ -222,6 +242,9 @@ Grep 建议：在 `.cursor/memory/` 搜任务里的组件名、权限码、`sour
 | `features/uni-material-select-reference-display.md` | 物料选择器走 reference-display | rbac | 已交付 |
 | `features/supplier-select-dropdown.md` | 供应商可搜索下拉 SupplierSelectDropdown | master-data | 已交付 |
 | `features/partner-settlement-accounts.md` | 客户/供应商多收付款账户 JSON | master-data | 已交付 |
+| `features/sales-order-payment-method-cycle.md` | 销售订单付款方式+付款周期 | kuaizhizao-sales | 已交付 |
+| `features/purchase-order-settlement-fields.md` | 采购订单付款方式+结算+账期天数 | kuaizhizao-purchase | 已交付 |
+| `features/warehouse-type-gift-quantity-only.md` | 赠品仓只计数量不计成本 | master-data | 已交付 |
 | `features/sales-order-form-material-preload.md` | 销售订单表单物料按需缓存 | master-data-ui | 已交付 |
 | `features/frontend-perf-baseline.md` | 前端性能基线与优化主线 | frontend-perf | 有效 |
 | `features/sales-order-detail-api-perf.md` | 销售订单详情接口并行取数 | kuaizhizao-sales | 已交付 |
@@ -246,6 +269,7 @@ Grep 建议：在 `.cursor/memory/` 搜任务里的组件名、权限码、`sour
 | `features/wecom-push-from-pc-messages.md` | PC 业务消息提醒推企业微信（user_id 解析） | messaging | 已交付 |
 | `features/unit-material-sync-decouple.md` | 单位/物料同步别名与写入前去重拆开 | sync-from-source | 已交付 |
 | `features/material-unit-display-name.md` | 用户可见单位一律显示目录名称 | materialUnitDisplay / MaterialUnitLabel | 已交付 |
+| `features/material-dual-unit-floating-conversion.md` | 主/副单位、固定/无固定换算、单据双数量 | MaterialUnitsEditor / DocumentLineDualQuantity | 已交付 |
 | `features/sync-material-source-type-conversion.md` | 物料来源类型转换依赖 FieldKeys | sync-from-source | 已交付 |
 | `features/bom-main-material-make-scope.md` | BOM 主物料自制件下拉须服务端滤 Make | master-data-ui | 已交付 |
 | `features/sync-material-group-empty-pull.md` | 物料分组空拉与 FormId/createorg | sync-from-source | 已交付 |
@@ -305,6 +329,9 @@ Grep 建议：在 `.cursor/memory/` 搜任务里的组件名、权限码、`sour
 | `features/audit-reject-targets.md` | 驳回上一级/制单人 reject_target | approval, UniAudit | 已交付 |
 | `features/purchase-order-buyer-amount-edit.md` | 采购订单采购员默认与金额单价互算 | mes-purchase | 已交付 |
 | `features/purchase-requisition-line-delivery-carry.md` | 采购申请表头到货日带入行且行必填 | mes-purchase | 已交付 |
+| `features/purchase-requisition-push-progress-heal.md` | 采购申请下推进度因改 PO 丢源自愈 | mes-purchase | 已交付 |
+| `features/drawing-mgmt-integrate-download.md` | 图纸管理集成下载反查发放借阅 | master-data | 已交付 |
+| `features/quality-inspection-revoke-edit.md` | 检验单已检后反审与撤回检验 | kuaizhizao-quality | 已交付 |
 | `features/purchase-requisition-lifecycle-pin-mode-a.md` | 采购申请 Mode A 钉住草稿/驳回筛空 | mes-purchase | 已交付 |
 | `features/inbound-confirm-preview-warehouse-display.md` | 入库确认预览仓库走回显不拦确认 | mes-warehouse | 已交付 |
 | `features/modal-portal-click-isolation.md` | Modal Portal 点击不穿透底层 | modal / portal | 已交付 |

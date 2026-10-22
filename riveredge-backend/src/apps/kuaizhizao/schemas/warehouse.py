@@ -19,6 +19,9 @@ from apps.kuaizhizao.services.document_action_policy.types import (
     InboundHubCapabilities,
     OutboundHubCapabilities,
 )
+from apps.kuaizhizao.schemas.document_line_dual_quantity import (
+    DocumentLineDualQuantitySchemaMixin,
+)
 
 
 class DocumentLineMaterialPreview(BaseSchema):
@@ -349,6 +352,8 @@ class InboundCreatePreviewLine(BaseSchema):
     """入库/退货创建 — 预览明细行"""
     sales_order_item_id: Optional[int] = Field(None, description="销售订单明细ID")
     sales_delivery_item_id: Optional[int] = Field(None, description="销售出库明细ID")
+    purchase_order_item_id: Optional[int] = Field(None, description="采购订单明细ID")
+    purchase_receipt_item_id: Optional[int] = Field(None, description="采购入库明细ID")
     picking_item_id: Optional[int] = Field(None, description="领料单明细ID")
     material_id: int = Field(..., description="物料ID")
     material_code: str = Field(..., max_length=50, description="物料编码")
@@ -394,6 +399,20 @@ class SalesOrderReturnPreviewResponse(BaseSchema):
     """销售退货 — 订单预览"""
     sales_order_id: int = Field(..., description="销售订单ID")
     sales_order_code: str = Field(..., description="销售订单编码")
+    lines: List[InboundCreatePreviewLine] = Field(default_factory=list, description="预览明细")
+    message: Optional[str] = Field(None, description="提示信息")
+
+
+class PurchaseReceiptReturnPreviewResponse(BaseSchema):
+    """采购退货 — 入库单预览"""
+    purchase_receipt_id: int = Field(..., description="采购入库单ID")
+    purchase_receipt_code: str = Field(..., description="采购入库单编码")
+    supplier_id: Optional[int] = Field(None, description="供应商ID")
+    supplier_name: Optional[str] = Field(None, description="供应商名称")
+    warehouse_id: Optional[int] = Field(None, description="入库仓库ID")
+    warehouse_name: Optional[str] = Field(None, description="入库仓库名称")
+    purchase_order_id: Optional[int] = Field(None, description="采购订单ID")
+    purchase_order_code: Optional[str] = Field(None, description="采购订单编码")
     lines: List[InboundCreatePreviewLine] = Field(default_factory=list, description="预览明细")
     message: Optional[str] = Field(None, description="提示信息")
 
@@ -682,6 +701,12 @@ class SalesDeliveryBase(BaseSchema):
     
     customer_id: int = Field(..., description="客户ID")
     customer_name: str = Field(..., max_length=200, description="客户名称")
+    revenue_recognition: Optional[str] = Field(
+        None,
+        max_length=32,
+        description="立账策略（应收确认时点）",
+        alias="revenueRecognition",
+    )
     warehouse_id: int = Field(..., description="出库仓库ID")
     warehouse_name: str = Field(..., max_length=100, description="出库仓库名称")
     delivery_time: Optional[datetime] = Field(None, description="实际出库时间")
@@ -862,8 +887,14 @@ class PurchaseReceiptBase(BaseSchema):
     receipt_code: Optional[str] = Field(None, max_length=50, description="入库单编码（可选，不提供则自动生成）")
     purchase_order_id: int = Field(0, description="采购订单ID（手动创建时为0）")
     purchase_order_code: str = Field("", max_length=50, description="采购订单编码（手动创建时为空）")
-    supplier_id: int = Field(..., description="供应商ID")
-    supplier_name: str = Field(..., max_length=200, description="供应商名称")
+    supplier_id: int = Field(0, description="供应商ID（无供应商时为0）")
+    supplier_name: str = Field("", max_length=200, description="供应商名称（无供应商时为空）")
+    payable_recognition: Optional[str] = Field(
+        None,
+        max_length=32,
+        description="立账策略（应付确认时点）",
+        alias="payableRecognition",
+    )
     warehouse_id: int = Field(..., description="入库仓库ID")
     warehouse_name: str = Field(..., max_length=100, description="入库仓库名称")
     receipt_time: Optional[datetime] = Field(None, description="实际入库时间")
@@ -885,7 +916,7 @@ class PurchaseReceiptBase(BaseSchema):
 
 # === 采购入库单明细 ===
 
-class PurchaseReceiptItemBase(BaseSchema):
+class PurchaseReceiptItemBase(DocumentLineDualQuantitySchemaMixin, BaseSchema):
     """采购入库单明细基础schema"""
     purchase_order_item_id: int = Field(0, description="采购订单明细ID（手动创建时为0）")
     receipt_notice_item_id: Optional[int] = Field(None, description="收货通知明细ID")
@@ -1007,6 +1038,12 @@ class SalesReturnBase(BaseSchema):
     
     customer_id: int = Field(..., description="客户ID")
     customer_name: str = Field(..., max_length=200, description="客户名称")
+    revenue_recognition: Optional[str] = Field(
+        None,
+        max_length=32,
+        description="立账策略（应收确认时点）",
+        alias="revenueRecognition",
+    )
     warehouse_id: int = Field(..., description="退货入库仓库ID")
     warehouse_name: str = Field(..., max_length=100, description="退货入库仓库名称")
     return_time: Optional[datetime] = Field(None, description="实际退货时间")
@@ -1082,7 +1119,7 @@ class SalesReturnListPaginatedResponse(BaseSchema):
 
 # === 销售退货单明细 ===
 
-class SalesReturnItemBase(BaseSchema):
+class SalesReturnItemBase(DocumentLineDualQuantitySchemaMixin, BaseSchema):
     """销售退货单明细基础schema"""
     # 关联原销售出库单明细 / 销售订单行
     sales_delivery_item_id: Optional[int] = Field(None, description="销售出库单明细ID")
@@ -1152,6 +1189,12 @@ class PurchaseReturnBase(BaseSchema):
     
     supplier_id: int = Field(..., description="供应商ID")
     supplier_name: str = Field(..., max_length=200, description="供应商名称")
+    payable_recognition: Optional[str] = Field(
+        None,
+        max_length=32,
+        description="立账策略（应付确认时点）",
+        alias="payableRecognition",
+    )
     warehouse_id: int = Field(..., description="退货出库仓库ID")
     warehouse_name: str = Field(..., max_length=100, description="退货出库仓库名称")
     return_time: Optional[datetime] = Field(None, description="实际退货时间")
@@ -1166,7 +1209,11 @@ class PurchaseReturnBase(BaseSchema):
     # 退货原因
     return_reason: Optional[str] = Field(None, max_length=200, description="退货原因")
     return_type: str = Field("质量问题", max_length=20, description="退货类型（质量问题/供应商取消/其他）")
-    
+    replenish: bool = Field(
+        False,
+        description="是否补货（是则采购订单可再次下推采购入库）",
+    )
+
     status: str = Field("待退货", max_length=20, description="退货状态")
     total_quantity: float = Field(0, ge=0, description="总退货数量")
     total_amount: float = Field(0, ge=0, description="总金额")
@@ -1188,6 +1235,31 @@ class PurchaseReturnUpdate(PurchaseReturnBase):
     items: Optional[List["PurchaseReturnItemCreate"]] = Field(None, description="退货明细列表")
 
 
+class PurchaseReturnFinanceBlueOffset(BaseSchema):
+    """采购退货冲减的蓝字应付行。"""
+
+    payable_id: int = Field(..., description="蓝字应付ID")
+    payable_code: str = Field(..., description="蓝字应付单号")
+    offset_amount: float = Field(..., ge=0, description="本次冲减金额")
+
+
+class PurchaseReturnFinanceOutcome(BaseSchema):
+    """采购退货确认后的应付冲减与付款退款提示。"""
+
+    return_amount: float = Field(0, ge=0, description="退货金额")
+    blue_offset_total: float = Field(0, ge=0, description="已冲减蓝字应付合计")
+    refund_remainder: float = Field(0, ge=0, description="超出未结、须走付款退款的金额")
+    needs_payment_refund: bool = Field(False, description="是否建议发起付款退款")
+    no_blue_payable: bool = Field(False, description="未关联到可冲减的蓝字应付")
+    red_payable_id: Optional[int] = Field(None, description="红字冲减应付ID")
+    red_payable_code: Optional[str] = Field(None, description="红字冲减应付单号")
+    settlement_codes: List[str] = Field(default_factory=list, description="抵减核销单号")
+    blue_offsets: List[PurchaseReturnFinanceBlueOffset] = Field(
+        default_factory=list,
+        description="按蓝字应付拆分的冲减明细",
+    )
+
+
 class PurchaseReturnResponse(PurchaseReturnBase):
     """采购退货单响应schema"""
     id: int = Field(..., description="退货单ID")
@@ -1207,6 +1279,10 @@ class PurchaseReturnResponse(PurchaseReturnBase):
         description="退货明细（详情接口始终返回；列表仅 include_items 时填充）",
     )
     lifecycle: Optional[dict] = Field(None, description="生命周期（后端计算，供 UniLifecycle/Stepper 展示）")
+    finance_outcome: Optional[PurchaseReturnFinanceOutcome] = Field(
+        None,
+        description="已退货单的应付冲减结果（仅详情/确认后返回）",
+    )
 
     class Config:
         from_attributes = True
@@ -1221,7 +1297,7 @@ class PurchaseReturnListPaginatedResponse(BaseSchema):
 
 # === 采购退货单明细 ===
 
-class PurchaseReturnItemBase(BaseSchema):
+class PurchaseReturnItemBase(DocumentLineDualQuantitySchemaMixin, BaseSchema):
     """采购退货单明细基础schema"""
     # 关联原采购入库单明细 / 采购订单行
     purchase_receipt_item_id: Optional[int] = Field(None, description="采购入库单明细ID")
@@ -1365,7 +1441,7 @@ class OtherInboundListResponse(OtherInboundResponse):
 
 # === 其他入库单明细 ===
 
-class OtherInboundItemBase(BaseSchema):
+class OtherInboundItemBase(DocumentLineDualQuantitySchemaMixin, BaseSchema):
     """其他入库单明细基础schema"""
     material_id: int = Field(..., description="物料ID")
     material_code: str = Field(..., max_length=50, description="物料编码")
@@ -1496,7 +1572,7 @@ class OtherOutboundListResponse(OtherOutboundResponse):
 
 # === 其他出库单明细 ===
 
-class OtherOutboundItemBase(BaseSchema):
+class OtherOutboundItemBase(DocumentLineDualQuantitySchemaMixin, BaseSchema):
     """其他出库单明细基础schema"""
     material_id: int = Field(..., description="物料ID")
     material_code: str = Field(..., max_length=50, description="物料编码")
@@ -1613,7 +1689,7 @@ class MaterialBorrowListResponse(MaterialBorrowResponse):
 # === 借料单明细 ===
 
 
-class MaterialBorrowItemBase(BaseSchema):
+class MaterialBorrowItemBase(DocumentLineDualQuantitySchemaMixin, BaseSchema):
     """借料单明细基础schema"""
     material_id: int = Field(..., description="物料ID")
     material_code: str = Field(..., max_length=50, description="物料编码")
@@ -1729,7 +1805,7 @@ class MaterialReturnListResponse(MaterialReturnResponse):
 # === 还料单明细 ===
 
 
-class MaterialReturnItemBase(BaseSchema):
+class MaterialReturnItemBase(DocumentLineDualQuantitySchemaMixin, BaseSchema):
     """还料单明细基础schema"""
     borrow_item_id: Optional[int] = Field(None, description="借料单明细ID")
     material_id: int = Field(..., description="物料ID")

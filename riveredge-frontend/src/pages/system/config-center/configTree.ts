@@ -98,7 +98,7 @@ const MASTER_DATA_PARAMETER_CATEGORY: ConfigCategory = {
       sourcePath: 'parameters.master_data.drawing_max_upload_size_mb',
       type: 'number',
       min: 1,
-      max: 100,
+      max: 200,
     },
   ],
 };
@@ -586,6 +586,9 @@ export const PARAMETER_CATEGORIES: ConfigCategory[] = [
       selectOptions: [
         { value: 'on_shipment', labelKey: 'pages.system.configCenter.param.finance_revenue_recognition_opt_on_shipment' },
         { value: 'on_invoice', labelKey: 'pages.system.configCenter.param.finance_revenue_recognition_opt_on_invoice' },
+        { value: 'on_milestone', labelKey: 'pages.system.configCenter.param.finance_revenue_recognition_opt_on_milestone' },
+        { value: 'mixed', labelKey: 'pages.system.configCenter.param.finance_revenue_recognition_opt_mixed' },
+        { value: 'on_partner_statement', labelKey: 'pages.system.configCenter.param.finance_revenue_recognition_opt_on_partner_statement' },
         { value: 'manual', labelKey: 'pages.system.configCenter.param.finance_revenue_recognition_opt_manual' },
       ],
     },
@@ -599,6 +602,7 @@ export const PARAMETER_CATEGORIES: ConfigCategory[] = [
       selectOptions: [
         { value: 'on_receipt', labelKey: 'pages.system.configCenter.param.finance_payable_recognition_opt_on_receipt' },
         { value: 'on_purchase_invoice', labelKey: 'pages.system.configCenter.param.finance_payable_recognition_opt_on_purchase_invoice' },
+        { value: 'on_partner_statement', labelKey: 'pages.system.configCenter.param.finance_payable_recognition_opt_on_partner_statement' },
         { value: 'manual', labelKey: 'pages.system.configCenter.param.finance_payable_recognition_opt_manual' },
       ],
     },

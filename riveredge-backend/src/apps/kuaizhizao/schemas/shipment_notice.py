@@ -15,6 +15,9 @@ from typing import Optional, List
 
 from pydantic import Field
 from core.schemas.base import BaseSchema
+from apps.kuaizhizao.schemas.document_line_dual_quantity import (
+    DocumentLineDualQuantitySchemaMixin,
+)
 
 from apps.kuaizhizao.services.document_action_policy.types import ShipmentNoticeCapabilities
 
@@ -118,7 +121,7 @@ class ShipmentNoticeListPaginatedResponse(BaseSchema):
 
 # === 发货通知单明细 ===
 
-class ShipmentNoticeItemBase(BaseSchema):
+class ShipmentNoticeItemBase(DocumentLineDualQuantitySchemaMixin, BaseSchema):
     """发货通知单明细基础schema"""
     material_id: int = Field(..., description="物料ID")
     material_code: str = Field(..., max_length=50, description="物料编码")

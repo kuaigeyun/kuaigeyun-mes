@@ -43,9 +43,19 @@ import { resolvePartnerStatementVoucherTarget } from '../../../utils/financeVouc
 import { getAntdModal } from '../../../../../utils/antdAppApis';
 import { pullPaymentApplicationFromReconciliation } from '../../../services/payment-application';
 import { purchaseInvoiceService } from '../../../services/finance/purchase-invoice';
+import { salesInvoiceService } from '../../../services/finance/sales-invoice';
 
 const PS = 'app.kuaicaiwu.partnerStatement';
 const PARTNER_STATEMENT_RESOURCE = 'kuaicaiwu:partner-statement';
+
+function collectSalesDeliveryStatementLines(lines: PartnerStatementLine[]): PartnerStatementLine[] {
+  return lines.filter((ln) => {
+    if (String(ln.doc_type || '').trim() !== '销售出库') return false;
+    if (ln.doc_id == null) return false;
+    if Number(ln.tree_level ?? 0) > 0) return false;
+    return Number(ln.statement_amount ?? ln.debit ?? 0) > 0;
+  });
+}
 
 function collectPayableStatementLines(lines: PartnerStatementLine[]): PartnerStatementLine[] {
   return lines.filter((ln) => {
@@ -68,6 +78,7 @@ const PartnerStatementDetailPage: React.FC = () => {
   const statementPerms = useResourcePermissions(PARTNER_STATEMENT_RESOURCE);
   const paymentApplicationPerms = useResourcePermissions('kuaizhizao:payment-application');
   const purchaseInvoicePerms = useResourcePermissions('kuaicaiwu:purchase-invoice');
+  const salesInvoicePerms = useResourcePermissions('kuaicaiwu:sales-invoice');
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const printRef = useRef<HTMLDivElement>(null);
@@ -85,7 +96,12 @@ const PartnerStatementDetailPage: React.FC = () => {
   const [exporting, setExporting] = useState<'xlsx' | 'pdf' | null>(null);
   const [pushingPaymentApp, setPushingPaymentApp] = useState(false);
   const [pushingInvoice, setPushingInvoice] = useState(false);
+  const [pushingSalesInvoice, setPushingSalesInvoice] = useState(false);
+  const [postingLedger, setPostingLedger] = useState(false);
   const [mergeInvoiceOpen, setMergeInvoiceOpen] = useState(false);
+  const [mergeInvoiceMode, setMergeInvoiceMode] = useState<'merge_purchase_invoice' | 'merge_sales_invoice'>(
+    'merge_purchase_invoice',
+  );
   const [mergeInvoiceSources, setMergeInvoiceSources] = useState<MergeFinanceSourceRow[]>([]);
   const { cache: lineDetailCache, loadLineDetail, clearCache: clearLineDetailCache } = usePartnerStatementInboundDetail();
 
@@ -218,6 +234,35 @@ const PartnerStatementDetailPage: React.FC = () => {
     }
   };
 
+  const handlePostLedger = () => {
+    if (!data) return;
+    if (linesDirty) {
+      message.warning(t(`${PS}.detail.saveLinesBeforeConfirm`));
+      return;
+    }
+    const modeLabel =
+      data.ledger_posting_mode === 'by_invoice'
+        ? t(`${PS}.ledgerPostingMode.byInvoice`)
+        : t(`${PS}.ledgerPostingMode.immediate`);
+    getAntdModal().confirm({
+      title: t(`${PS}.detail.postLedgerTitle`),
+      content: t(`${PS}.detail.postLedgerContent`, { mode: modeLabel }),
+      onOk: async () => {
+        setPostingLedger(true);
+        try {
+          await partnerStatementService.postLedger(data.id);
+          message.success(t(`${PS}.detail.postLedgerSuccess`));
+          await load();
+        } catch (e: unknown) {
+          const err = e as { message?: string };
+          message.error(err.message || t(`${PS}.detail.postLedgerFailed`));
+        } finally {
+          setPostingLedger(false);
+        }
+      },
+    });
+  };
+
   const handleConfirm = () => {
     if (!data) return;
     if (linesDirty) {
@@ -318,8 +363,13 @@ const PartnerStatementDetailPage: React.FC = () => {
 
   const canPushDownstream =
     !!data &&
-    data.partner_type === 'Supplier' &&
-    (data.status === 'Confirmed' || data.status === 'Sent');
+    (data.status === 'Confirmed' || data.status === 'Sent' || data.status === 'LedgerPosted');
+
+  const canPostLedger =
+    !!data &&
+    !data.ledger_posted_at &&
+    (data.status === 'Confirmed' || data.status === 'Sent') &&
+    statementPerms.canAction('audit');
 
   const handlePushPaymentApplication = useCallback(async () => {
     if (!data) return;
@@ -398,6 +448,7 @@ const PartnerStatementDetailPage: React.FC = () => {
         message.warning(t(`${PS}.detail.purchaseInvoiceNoEligible`));
         return;
       }
+      setMergeInvoiceMode('merge_purchase_invoice');
       setMergeInvoiceSources(sources);
       setMergeInvoiceOpen(true);
     } catch (e: unknown) {
@@ -408,9 +459,60 @@ const PartnerStatementDetailPage: React.FC = () => {
     }
   }, [data, localLines, t]);
 
+  const handlePushSalesInvoice = useCallback(async () => {
+    if (!data) return;
+    if (data.partner_type !== 'Customer') {
+      message.warning(t(`${PS}.detail.pushSupplierOnly`));
+      return;
+    }
+    if (!canPushDownstream) {
+      message.warning(t(`${PS}.detail.pushNeedConfirmed`));
+      return;
+    }
+    const deliveryLines = collectSalesDeliveryStatementLines(localLines);
+    if (!deliveryLines.length) {
+      message.warning(t(`${PS}.detail.pushSelectDelivery`));
+      return;
+    }
+    setPushingSalesInvoice(true);
+    try {
+      const sources: MergeFinanceSourceRow[] = [];
+      for (const ln of deliveryLines) {
+        const deliveryId = Number(ln.doc_id);
+        const preview = await salesInvoiceService.previewPullFromSalesDelivery(deliveryId);
+        if (preview.has_blocking_issues) {
+          continue;
+        }
+        const pushable = Number(preview.items?.[0]?.max_push_quantity ?? 0);
+        const stmtAmt = linePushAmount(ln);
+        const amount = Math.min(stmtAmt, pushable > 0 ? pushable : stmtAmt);
+        if (!(amount > 0)) continue;
+        sources.push({
+          id: deliveryId,
+          code: String(ln.doc_code || deliveryId),
+          partnerId: Number(data.partner_id),
+          partnerName: String(data.partner_name || ''),
+          availableAmount: amount,
+        });
+      }
+      if (!sources.length) {
+        message.warning(t(`${PS}.detail.salesInvoiceNoEligible`));
+        return;
+      }
+      setMergeInvoiceMode('merge_sales_invoice');
+      setMergeInvoiceSources(sources);
+      setMergeInvoiceOpen(true);
+    } catch (e: unknown) {
+      const err = e as { message?: string };
+      message.error(err.message || t(`${PS}.detail.purchaseInvoiceFailed`));
+    } finally {
+      setPushingSalesInvoice(false);
+    }
+  }, [canPushDownstream, data, localLines, t]);
+
   const pushMenuItems = useMemo(() => {
     const items: Array<{ key: string; label: string; disabled?: boolean; onClick: () => void }> = [];
-    if (paymentApplicationPerms.canCreate) {
+    if (data?.partner_type === 'Supplier' && paymentApplicationPerms.canCreate) {
       items.push({
         key: 'payment-application',
         label: t(`${PS}.detail.pushPaymentApplication`),
@@ -418,7 +520,15 @@ const PartnerStatementDetailPage: React.FC = () => {
         onClick: () => void handlePushPaymentApplication(),
       });
     }
-    if (purchaseInvoicePerms.canCreate) {
+    if (data?.partner_type === 'Customer' && salesInvoicePerms.canCreate) {
+      items.push({
+        key: 'sales-invoice',
+        label: t(`${PS}.detail.pushSalesInvoice`),
+        disabled: pushingSalesInvoice,
+        onClick: () => void handlePushSalesInvoice(),
+      });
+    }
+    if (data?.partner_type === 'Supplier' && purchaseInvoicePerms.canCreate) {
       items.push({
         key: 'purchase-invoice',
         label: t(`${PS}.detail.pushPurchaseInvoice`),
@@ -429,11 +539,15 @@ const PartnerStatementDetailPage: React.FC = () => {
     return items;
   }, [
     handlePushPaymentApplication,
+    data?.partner_type,
     handlePushPurchaseInvoice,
+    handlePushSalesInvoice,
     paymentApplicationPerms.canCreate,
     purchaseInvoicePerms.canCreate,
+    salesInvoicePerms.canCreate,
     pushingInvoice,
     pushingPaymentApp,
+    pushingSalesInvoice,
     t,
   ]);
 
@@ -445,7 +559,12 @@ const PartnerStatementDetailPage: React.FC = () => {
     Confirmed: 'processing',
     Sent: 'success',
     Disputed: 'warning',
+    LedgerPosted: 'success',
   };
+  const ledgerModeLabel =
+    data?.ledger_posting_mode === 'by_invoice'
+      ? t(`${PS}.ledgerPostingMode.byInvoice`)
+      : t(`${PS}.ledgerPostingMode.immediate`);
 
   const pageActions = data ? (
     <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, justifyItems: 'center', justifyContent: 'space-between', width: '100%' }}>
@@ -461,12 +580,17 @@ const PartnerStatementDetailPage: React.FC = () => {
           <Button type="primary" onClick={handleConfirm}>{t(`${PS}.detail.internalConfirm`)}</Button>
           ) : null
         ) : null}
-        {data.status === 'Confirmed' && statementPerms.canUpdate ? (
+        {canPostLedger ? (
+          <Button type="primary" loading={postingLedger} onClick={handlePostLedger}>
+            {t(`${PS}.detail.postLedger`)}
+          </Button>
+        ) : null}
+        {(data.status === 'Confirmed' || data.status === 'LedgerPosted') && statementPerms.canUpdate ? (
           <Button type="primary" onClick={handleMarkSent}>{t(`${PS}.detail.markSent`)}</Button>
         ) : null}
         {canPushDownstream && pushMenuItems.length > 0 ? (
           <Dropdown menu={{ items: pushMenuItems }} trigger={['click']}>
-            <Button loading={pushingPaymentApp || pushingInvoice}>
+            <Button loading={pushingPaymentApp || pushingInvoice || pushingSalesInvoice}>
               {t('components.uniPush.push')} <DownOutlined />
             </Button>
           </Dropdown>
@@ -536,6 +660,12 @@ const PartnerStatementDetailPage: React.FC = () => {
                 ? t(`${PS}.partnerType.customer`)
                 : t(`${PS}.partnerType.supplier`)}
             </Descriptions.Item>
+            <Descriptions.Item label={t(`${PS}.ledgerPostingMode`)}>{ledgerModeLabel}</Descriptions.Item>
+            {data.ledger_posted_at ? (
+              <Descriptions.Item label={t(`${PS}.detail.ledgerPostedAt`)}>
+                {formatDateTime(data.ledger_posted_at, 'YYYY-MM-DD HH:mm')}
+              </Descriptions.Item>
+            ) : null}
             {(snap as any).finance_contact_name ? (
               <Descriptions.Item label={t(`${PS}.detail.financeContact`)} span={2}>
                 {(snap as any).finance_contact_name} {(snap as any).finance_contact_phone || ''}
@@ -580,7 +710,7 @@ const PartnerStatementDetailPage: React.FC = () => {
       )}
       <MergeFinanceDocsModal
         open={mergeInvoiceOpen}
-        mode="merge_purchase_invoice"
+        mode={mergeInvoiceMode}
         sources={mergeInvoiceSources}
         onOpenChange={setMergeInvoiceOpen}
       />

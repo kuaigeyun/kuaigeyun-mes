@@ -147,18 +147,19 @@ export function usePaymentApplicationPullMenus({ onCreated, onOpenPayablePull }:
         const rows: PullRow[] = items.map((o) => {
           const cap = o.capabilities?.push_payment_application;
           const prepay = Number(o.prepayment_amount ?? 0);
+          const orderTotal = Number(o.total_amount ?? 0);
+          const displayAmount = prepay > 0 ? prepay : orderTotal;
           const reasonCode = cap?.reason ? String(cap.reason) : '';
           return {
             id: Number(o.id),
             code: String(o.order_code ?? o.id),
             partnerName: String(o.supplier_name ?? ''),
-            // 仅展示预付额度，禁止用订单总额冒充可请款（否则「全部单据」上看似有金额却选不了）
-            amount: prepay > 0 ? prepay : undefined,
+            amount: displayAmount > 0 ? displayAmount : undefined,
             status: String(o.status ?? o.review_status ?? ''),
             pullable: cap?.allowed === true,
             disableReason: reasonCode
               ? purchaseOrderCapabilityReasonMessage(reasonCode, t)
-              : t('app.kuaizhizao.paymentApplication.pullFromPoNeedPrepay'),
+              : t('app.kuaizhizao.paymentApplication.pullFromPoNotSelectable'),
           };
         });
         return paginatePullRows(filterByPullScope(rows, scope, isPullable), page, pageSize);
