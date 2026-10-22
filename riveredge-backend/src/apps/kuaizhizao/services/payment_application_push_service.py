@@ -11,8 +11,7 @@ from typing import List, Optional
 from tortoise.transactions import in_transaction
 
 from apps.common.audit_actor import apply_create_audit
-from apps.kuaicaiwu.models.payment import Payment
-from apps.kuaicaiwu.services.payment_pull_service import PaymentPullService
+from apps.common.optional_pro import import_pro_attr
 from apps.kuaizhizao.models.payment_application import PaymentApplication, PaymentApplicationLine
 from apps.kuaizhizao.schemas.payment_application import PushPaymentApplicationToPaymentRequest
 from apps.kuaizhizao.services.document_action_policy.payment_application import (
@@ -24,10 +23,26 @@ from infra.exceptions.exceptions import NotFoundError, BusinessLogicError, Valid
 from infra.models.user import User
 
 
+def _Payment():
+    return import_pro_attr("apps.kuaicaiwu.models.payment", "Payment")
+
+
+def _payment_pull_service():
+    cls = import_pro_attr(
+        "apps.kuaicaiwu.services.payment_pull_service", "PaymentPullService"
+    )
+    return cls()
+
+
 class PaymentApplicationPushService:
     def __init__(self) -> None:
         self._app_svc = PaymentApplicationService()
-        self._payment_pull = PaymentPullService()
+        self._payment_pull = None
+
+    def _ensure_payment_pull(self):
+        if self._payment_pull is None:
+            self._payment_pull = _payment_pull_service()
+        return self._payment_pull
 
     async def push_to_payment(
         self,
@@ -71,8 +86,12 @@ class PaymentApplicationPushService:
         settlement_type = "prepayment" if prepay_lines else "normal"
         total = sum(amt for _, amt in (prepay_lines or pay_lines))
 
-        from apps.kuaicaiwu.services.finance_voucher_codes import allocate_payment_code
-        from apps.kuaicaiwu.services.bank_account_service import BankAccountService
+        allocate_payment_code = import_pro_attr(
+            "apps.kuaicaiwu.services.finance_voucher_codes", "allocate_payment_code"
+        )
+        BankAccountService = import_pro_attr(
+            "apps.kuaicaiwu.services.bank_account_service", "BankAccountService"
+        )
 
         payment_method = (
             data.payment_method
@@ -107,7 +126,7 @@ class PaymentApplicationPushService:
                 "require_payment_voucher": bool(getattr(app, "require_payment_voucher", False)),
             }
             apply_create_audit(payload, current_user)
-            payment = await Payment.create(**payload)
+            payment = await _Payment().create(**payload)
 
             from apps.kuaizhizao.services.document_relation_new_service import DocumentRelationNewService
             from apps.kuaizhizao.schemas.document_relation import DocumentRelationCreate
@@ -130,9 +149,10 @@ class PaymentApplicationPushService:
             )
 
             line_payments: List[tuple[int, Decimal]] = []
+            payment_pull = self._ensure_payment_pull()
             if settlement_type == "normal":
                 for line, amt in pay_lines:
-                    await self._payment_pull.create_pull_relation(
+                    await payment_pull.create_pull_relation(
                         tenant_id=tenant_id,
                         source_type="payable",
                         source_id=int(line.payable_id),
@@ -193,7 +213,7 @@ class PaymentApplicationPushService:
         lines = await PaymentApplicationLine.filter(
             tenant_id=tenant_id, application_id=app_id
         ).all()
-        payment = await Payment.get_or_none(tenant_id=tenant_id, id=payment_id)
+        payment = await _Payment().get_or_none(tenant_id=tenant_id, id=payment_id)
         if not payment:
             return
         pay_total = Decimal(str(payment.total_amount or 0))

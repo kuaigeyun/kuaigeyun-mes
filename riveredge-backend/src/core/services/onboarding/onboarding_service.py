@@ -773,10 +773,9 @@ class OnboardingService:
             logger.warning(f"上线助手业务流程校验失败: {e}")
 
         try:
+            from apps.common.optional_pro import pro_orm_ready
             from apps.kuaizhizao.models.purchase_receipt import PurchaseReceipt
             from apps.kuaizhizao.models.work_order import WorkOrder
-            from apps.kuaicaiwu.models.receivable import Receivable
-            from apps.kuaicaiwu.models.payable import Payable
 
             initial_inventory_count = await PurchaseReceipt.filter(
                 tenant_id=tenant_id,
@@ -788,17 +787,24 @@ class OnboardingService:
                 name__icontains="期初在制品",
                 deleted_at__isnull=True,
             ).count()
-            initial_receivable_count = await Receivable.filter(
-                tenant_id=tenant_id,
-                notes__icontains="期初应收",
-                deleted_at__isnull=True,
-            ).count()
-            initial_payable_count = await Payable.filter(
-                tenant_id=tenant_id,
-                notes__icontains="期初应付",
-                deleted_at__isnull=True,
-            ).count()
-            initial_receivable_payable_count = initial_receivable_count >= 1 or initial_payable_count >= 1
+            initial_receivable_payable_count = False
+            if pro_orm_ready("kuaicaiwu"):
+                from apps.kuaicaiwu.models.receivable import Receivable
+                from apps.kuaicaiwu.models.payable import Payable
+
+                initial_receivable_count = await Receivable.filter(
+                    tenant_id=tenant_id,
+                    notes__icontains="期初应收",
+                    deleted_at__isnull=True,
+                ).count()
+                initial_payable_count = await Payable.filter(
+                    tenant_id=tenant_id,
+                    notes__icontains="期初应付",
+                    deleted_at__isnull=True,
+                ).count()
+                initial_receivable_payable_count = (
+                    initial_receivable_count >= 1 or initial_payable_count >= 1
+                )
 
             check_results.update({
                 "initial_inventory_count": initial_inventory_count >= 1,

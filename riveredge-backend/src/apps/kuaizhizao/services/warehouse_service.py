@@ -6,6 +6,7 @@
 Author: Luigi Lu
 Date: 2025-12-30
 """
+from apps.common.optional_pro import require_pro_orm
 
 from apps.kuaizhizao.utils.stock_posting import (
     reuse_or_begin_transaction,
@@ -204,10 +205,14 @@ def _build_purchase_receipt_item_response(item: Any) -> PurchaseReceiptItemRespo
         "tenant_id": int(getattr(item, "tenant_id")),
         "receipt_id": int(getattr(item, "receipt_id")),
         "purchase_order_item_id": int(getattr(item, "purchase_order_item_id", 0) or 0),
+        "receipt_notice_item_id": getattr(item, "receipt_notice_item_id", None),
         "material_id": int(getattr(item, "material_id")),
         "material_code": str(getattr(item, "material_code", "") or ""),
         "material_name": str(getattr(item, "material_name", "") or ""),
         "material_spec": getattr(item, "material_spec", None),
+        "material_model": getattr(item, "material_model", None),
+        "partner_material_code": getattr(item, "partner_material_code", None),
+        "partner_material_name": getattr(item, "partner_material_name", None),
         "material_unit": str(getattr(item, "material_unit", "") or ""),
         "receipt_quantity": float(getattr(item, "receipt_quantity", 0) or 0),
         "unit_price": float(getattr(item, "unit_price", 0) or 0),
@@ -2726,6 +2731,12 @@ class ProductionPickingService(AppBaseService[ProductionPicking]):
                     load_work_order_material_call_extra_map,
                     resolve_work_order_pick_cap,
                     resolve_work_order_pick_limit,
+                    skip_work_order_pick_limit_for_non_bom_extra,
+                )
+                from infra.services.business_config_service import BusinessConfigService
+
+                allow_non_bom_production_issue = await BusinessConfigService().get_allow_non_bom_production_issue(
+                    tenant_id
                 )
                 from apps.kuaizhizao.utils.over_qty_tolerance import OverQtyToleranceResolver
                 from apps.kuaizhizao.utils.mrp_quantity import mrp_qty
@@ -2847,6 +2858,12 @@ class ProductionPickingService(AppBaseService[ProductionPicking]):
                                     mat_id
                                 )
                                 call_extra = call_extra_map.get(mat_id, Decimal(0))
+                                if skip_work_order_pick_limit_for_non_bom_extra(
+                                    allowed_bom,
+                                    call_extra,
+                                    allow_non_bom_production_issue=allow_non_bom_production_issue,
+                                ):
+                                    continue
                                 allowed = resolve_work_order_pick_cap(
                                     allowed_bom,
                                     over_issue_ratio,
@@ -3475,6 +3492,19 @@ class ProductionPickingService(AppBaseService[ProductionPicking]):
         from apps.kuaizhizao.utils.over_qty_tolerance import OverQtyToleranceResolver
         from apps.kuaizhizao.utils.picking_posting import resolve_work_order_pick_limit
 
+        from infra.services.business_config_service import BusinessConfigService
+
+        allow_non_bom = await BusinessConfigService().get_allow_non_bom_production_issue(tenant_id)
+        non_pick_bom_material_ids: set[int] = set()
+        for item in kitting.items or []:
+            if not is_pick_list_material(
+                getattr(item, "issue_method", None),
+                getattr(item, "source_type", None),
+            ):
+                mid = int(getattr(item, "material_id", 0) or 0)
+                if mid > 0:
+                    non_pick_bom_material_ids.add(mid)
+
         tolerance_resolver = OverQtyToleranceResolver(tenant_id)
         max_by_material: Dict[int, Decimal] = {}
         meta_by_material: Dict[int, Dict[str, str]] = {}
@@ -3563,19 +3593,47 @@ class ProductionPickingService(AppBaseService[ProductionPicking]):
                         or ""
                     )
                     label = f"{code} {name}".strip() if name else str(code)
-                    raise BusinessLogicError(
-                        f"物料 {label}（ID {material_id}）不在工单可领料范围内："
-                        f"仅 BOM 中发料方式为「事前领料(pick)」的物料可领；"
-                        f"倒冲/不发料不进领料单。请确认该物料来源与发料方式后重试"
+                    if material_id in non_pick_bom_material_ids:
+                        raise BusinessLogicError(
+                            f"物料 {label}（ID {material_id}）在 BOM 中为倒冲/不发料，"
+                            f"不可通过生产领料单发放"
+                        )
+                    if not allow_non_bom:
+                        raise BusinessLogicError(
+                            f"物料 {label}（ID {material_id}）不在工单可领料范围内："
+                            f"仅 BOM 中发料方式为「事前领料(pick)」的物料可领；"
+                            f"倒冲/不发料不进领料单。请确认该物料来源与发料方式后重试"
+                        )
+                    from apps.master_data.models.material import Material
+
+                    mat = await Material.get_or_none(
+                        tenant_id=tenant_id, id=material_id, deleted_at__isnull=True
                     )
-                issued_so_far = issued_by_material.get(material_id, Decimal("0"))
-                if issued_so_far + issue_qty > max_qty:
-                    code = str(getattr(line, "material_code", "") or line.get("material_code", "") or material_id)
-                    raise BusinessLogicError(
-                        f"领料数量超过可领数量：{code}（可领 {float(max_qty)}，"
-                        f"本单已计 {float(issued_so_far)}，本行 {float(issue_qty)}）"
+                    if not mat:
+                        raise NotFoundError(f"物料不存在: {material_id}")
+                    meta_by_material.setdefault(
+                        material_id,
+                        {
+                            "material_code": str(getattr(mat, "main_code", "") or ""),
+                            "material_name": str(getattr(mat, "name", "") or ""),
+                            "material_unit": str(getattr(mat, "base_unit", "") or "个"),
+                        },
                     )
-                issued_by_material[material_id] = issued_so_far + issue_qty
+                    issued_so_far = issued_by_material.get(material_id, Decimal("0"))
+                    issued_by_material[material_id] = issued_so_far + issue_qty
+                else:
+                    issued_so_far = issued_by_material.get(material_id, Decimal("0"))
+                    if issued_so_far + issue_qty > max_qty:
+                        code = str(
+                            getattr(line, "material_code", "")
+                            or line.get("material_code", "")
+                            or material_id
+                        )
+                        raise BusinessLogicError(
+                            f"领料数量超过可领数量：{code}（可领 {float(max_qty)}，"
+                            f"本单已计 {float(issued_so_far)}，本行 {float(issue_qty)}）"
+                        )
+                    issued_by_material[material_id] = issued_so_far + issue_qty
 
                 line_wh_id = getattr(line, "warehouse_id", None)
                 if line_wh_id is None and isinstance(line, dict):
@@ -5076,7 +5134,17 @@ class FinishedGoodsReceiptService(AppBaseService[FinishedGoodsReceipt]):
                 from apps.kuaizhizao.models.finished_goods_receipt_item import FinishedGoodsReceiptItem
                 from apps.master_data.models.material import Material
                 from apps.kuaizhizao.services.batch_serial_helper import ensure_batch_no_for_item
+                from apps.kuaizhizao.utils.document_line_material_snapshot import (
+                    enrich_line_dicts_with_partner_snapshots,
+                    resolve_customer_id_for_finished_goods_receipt,
+                    snapshot_kwargs_for_orm,
+                )
+
                 location_required, _ = await _get_warehouse_policy_flags(tenant_id)
+                customer_id = await resolve_customer_id_for_finished_goods_receipt(
+                    tenant_id,
+                    sales_order_id=receipt_data.sales_order_id,
+                )
 
                 for item_data in items:
                     material = await Material.get_or_none(
@@ -5100,14 +5168,27 @@ class FinishedGoodsReceiptService(AppBaseService[FinishedGoodsReceipt]):
                         material_label=getattr(item_data, "material_name", None) or getattr(item_data, "material_code", "未知物料"),
                     )
 
+                    line_payload = {
+                        "material_id": item_data.material_id,
+                        "material_spec": getattr(item_data, "material_spec", None),
+                    }
+                    enriched = await enrich_line_dicts_with_partner_snapshots(
+                        tenant_id,
+                        partner_type="customer" if customer_id else None,
+                        partner_id=customer_id,
+                        lines=[line_payload],
+                    )
+                    snap = snapshot_kwargs_for_orm(enriched[0])
+
                     await FinishedGoodsReceiptItem.create(
                         tenant_id=tenant_id,
                         receipt_id=receipt.id,
                         material_id=item_data.material_id,
                         material_code=item_data.material_code,
                         material_name=item_data.material_name,
-                        material_spec=getattr(item_data, 'material_spec', None),
+                        material_spec=getattr(item_data, 'material_spec', None) or enriched[0].get("material_spec"),
                         material_unit=item_data.material_unit,
+                        **snap,
                         receipt_quantity=item_data.receipt_quantity,
                         qualified_quantity=item_data.qualified_quantity,
                         unqualified_quantity=item_data.unqualified_quantity,
@@ -5430,6 +5511,7 @@ class FinishedGoodsReceiptService(AppBaseService[FinishedGoodsReceipt]):
                     operator_id=receiver_id,
                     operator_name=receiver_name,
                 )
+                require_pro_orm("kuaicaiwu")
                 from apps.kuaicaiwu.services.inventory_cost_service import InventoryCostService
                 await InventoryCostService().apply_finished_goods_receipt_cost(
                     tenant_id, receipt_id, receipt.work_order_id
@@ -6522,6 +6604,24 @@ class SalesDeliveryService(AppBaseService[SalesDelivery]):
                     
                     so_line_id = getattr(item_data, "sales_order_item_id", None)
                     sn_line_id = getattr(item_data, "shipment_notice_item_id", None)
+                    from apps.kuaizhizao.utils.document_line_material_snapshot import (
+                        partner_snapshot_fields_from_source_line,
+                    )
+                    line_snap: Dict[str, Optional[str]] = {}
+                    if sn_line_id:
+                        sn_it = await ShipmentNoticeItem.get_or_none(
+                            tenant_id=tenant_id, id=int(sn_line_id)
+                        )
+                        if sn_it:
+                            line_snap = partner_snapshot_fields_from_source_line(sn_it)
+                    elif so_line_id:
+                        from apps.kuaizhizao.models.sales_order_item import SalesOrderItem
+
+                        so_it = await SalesOrderItem.get_or_none(
+                            tenant_id=tenant_id, id=int(so_line_id)
+                        )
+                        if so_it:
+                            line_snap = partner_snapshot_fields_from_source_line(so_it)
                     await SalesDeliveryItem.create(
                         tenant_id=tenant_id,
                         delivery_id=delivery.id,
@@ -6532,6 +6632,7 @@ class SalesDeliveryService(AppBaseService[SalesDelivery]):
                         material_name=item_data.material_name,
                         material_spec=getattr(item_data, 'material_spec', None),
                         material_unit=item_data.material_unit,
+                        **line_snap,
                         delivery_quantity=item_data.delivery_quantity,
                         unit_price=item_data.unit_price,
                         total_amount=item_data.total_amount,
@@ -8742,6 +8843,7 @@ class SalesDeliveryService(AppBaseService[SalesDelivery]):
             sales_delivery_id=delivery_id,
         )
 
+        require_pro_orm("kuaicaiwu")
         from apps.kuaicaiwu.services.credit_limit_service import CreditLimitService
 
         await CreditLimitService().validate_customer_exposure(
@@ -8875,6 +8977,7 @@ class SalesDeliveryService(AppBaseService[SalesDelivery]):
                 items = await SalesDeliveryItem.filter(
                     tenant_id=tenant_id, delivery_id=delivery_id
                 ).all()
+                require_pro_orm("kuaicaiwu")
                 from apps.kuaicaiwu.services.inventory_cost_service import InventoryCostService
                 await InventoryCostService().apply_sales_delivery_outbound_costs(tenant_id, items)
                 material_ids = list({it.material_id for it in items if getattr(it, "material_id", None)})
@@ -8977,11 +9080,14 @@ class SalesDeliveryService(AppBaseService[SalesDelivery]):
         ):
             return updated_delivery
         try:
+            require_pro_orm("kuaicaiwu")
             from apps.kuaicaiwu.services.finance_service import ReceivableService
+            require_pro_orm("kuaicaiwu")
             from apps.kuaicaiwu.schemas.finance import ReceivableCreate
             from apps.kuaizhizao.models.sales_order import SalesOrder
             from apps.kuaizhizao.services.contract_milestone_billing_service import ContractMilestoneBillingService
 
+            require_pro_orm("kuaicaiwu")
             from apps.kuaicaiwu.services.receivable_pull_service import ReceivablePullService
 
             receivable_service = ReceivableService()
@@ -9034,6 +9140,7 @@ class SalesDeliveryService(AppBaseService[SalesDelivery]):
                 preview=pull_preview,
             )
             total_amount = Decimal(str(pull_plan["ar_total"]))
+            require_pro_orm("kuaicaiwu")
             from apps.kuaicaiwu.services.finance_due_date import resolve_partner_due_date
 
             biz_date = to_site_date(resolve_business_datetime())
@@ -9060,6 +9167,7 @@ class SalesDeliveryService(AppBaseService[SalesDelivery]):
                 created_by=confirmed_by,
             )
             try:
+                require_pro_orm("kuaicaiwu")
                 from apps.kuaicaiwu.services.finance_integration_hooks import (
                     link_finance_document_relation,
                     record_finance_accounting_event,
@@ -9475,6 +9583,10 @@ class PurchaseReceiptService(AppBaseService[PurchaseReceipt]):
                 # 批号管理物料：未填写批号时自动生成
                 from apps.master_data.models.material import Material
                 from apps.kuaizhizao.services.batch_serial_helper import ensure_batch_no_for_item
+                from apps.kuaizhizao.utils.document_line_material_snapshot import (
+                    enrich_line_dicts_with_partner_snapshots,
+                    snapshot_kwargs_for_orm,
+                )
                 material = await Material.get_or_none(tenant_id=tenant_id, id=item_data.material_id, deleted_at__isnull=True)
                 if not material:
                     raise ValidationError(f"物料不存在: {item_data.material_id}")
@@ -9524,6 +9636,24 @@ class PurchaseReceiptService(AppBaseService[PurchaseReceipt]):
                 item_dict["qualified_quantity"] = resolved_qualified_qty
                 item_dict["unqualified_quantity"] = resolved_unqualified_qty
                 item_dict["quality_status"] = resolved_quality_status
+
+                # 写路径快照：规格/型号 + 供应商料号（与成品入库一致）
+                snap_supplier_id = int(supplier_id or 0) or None
+                enriched = await enrich_line_dicts_with_partner_snapshots(
+                    tenant_id,
+                    partner_type="supplier" if snap_supplier_id else None,
+                    partner_id=snap_supplier_id,
+                    lines=[{
+                        "material_id": item_data.material_id,
+                        "material_spec": item_dict.get("material_spec"),
+                        "material_model": item_dict.get("material_model"),
+                        "partner_material_code": item_dict.get("partner_material_code"),
+                        "partner_material_name": item_dict.get("partner_material_name"),
+                    }],
+                )
+                if not str(item_dict.get("material_spec") or "").strip():
+                    item_dict["material_spec"] = enriched[0].get("material_spec")
+                item_dict.update(snapshot_kwargs_for_orm(enriched[0]))
                 
                 await PurchaseReceiptItem.create(**item_dict)
                 
@@ -10072,6 +10202,9 @@ class PurchaseReceiptService(AppBaseService[PurchaseReceipt]):
                 if header_wh_id is None:
                     header_wh_id = line_wh_id
                     header_wh_name = line_wh_name
+                from apps.kuaizhizao.utils.document_line_material_snapshot import (
+                    partner_snapshot_fields_from_source_line,
+                )
                 receipt_items.append(
                     PurchaseReceiptItemCreate(
                         purchase_order_item_id=int(item.purchase_order_item_id or 0),
@@ -10090,6 +10223,7 @@ class PurchaseReceiptService(AppBaseService[PurchaseReceipt]):
                         warehouse_name=line_wh_name,
                         location_id=loc_id,
                         location_code=loc_code,
+                        **partner_snapshot_fields_from_source_line(item),
                     )
                 )
             if not receipt_items or header_wh_id is None:
@@ -10305,6 +10439,10 @@ class PurchaseReceiptService(AppBaseService[PurchaseReceipt]):
 
                     from apps.master_data.models.material import Material
                     from apps.kuaizhizao.services.batch_serial_helper import ensure_batch_no_for_item
+                    from apps.kuaizhizao.utils.document_line_material_snapshot import (
+                        enrich_line_dicts_with_partner_snapshots,
+                        snapshot_kwargs_for_orm,
+                    )
 
                     material = await Material.get_or_none(
                         tenant_id=tenant_id,
@@ -10340,6 +10478,24 @@ class PurchaseReceiptService(AppBaseService[PurchaseReceipt]):
                     item_dict["quality_status"] = resolved_quality_status
                     if auto_batch_no is not None:
                         item_dict["batch_number"] = auto_batch_no
+
+                    snap_supplier_id = int(supplier_id or 0) or None
+                    enriched = await enrich_line_dicts_with_partner_snapshots(
+                        tenant_id,
+                        partner_type="supplier" if snap_supplier_id else None,
+                        partner_id=snap_supplier_id,
+                        lines=[{
+                            "material_id": getattr(item_data, "material_id", None),
+                            "material_spec": item_dict.get("material_spec"),
+                            "material_model": item_dict.get("material_model"),
+                            "partner_material_code": item_dict.get("partner_material_code"),
+                            "partner_material_name": item_dict.get("partner_material_name"),
+                        }],
+                    )
+                    if not str(item_dict.get("material_spec") or "").strip():
+                        item_dict["material_spec"] = enriched[0].get("material_spec")
+                    item_dict.update(snapshot_kwargs_for_orm(enriched[0]))
+
                     await PurchaseReceiptItem.create(**item_dict)
                     total_quantity += qty
                     total_amount += line_amount
@@ -10502,7 +10658,9 @@ class PurchaseReceiptService(AppBaseService[PurchaseReceipt]):
                         tenant_id, receipt_po_id, confirmed_by
                     )
                 else:
+                    require_pro_orm("kuaicaiwu")
                     from apps.kuaicaiwu.services.finance_service import PayableService
+                    require_pro_orm("kuaicaiwu")
                     from apps.kuaicaiwu.schemas.finance import PayableCreate
 
                     payable_service = PayableService()
@@ -10510,6 +10668,7 @@ class PurchaseReceiptService(AppBaseService[PurchaseReceipt]):
                     # 创建应付单
                     total_amount = Decimal(str(receipt_for_payable.total_amount or 0))
                     if total_amount > 0:
+                        require_pro_orm("kuaicaiwu")
                         from apps.kuaicaiwu.services.finance_due_date import resolve_partner_due_date
 
                         biz_date = to_site_date(resolve_business_datetime())
@@ -10537,6 +10696,7 @@ class PurchaseReceiptService(AppBaseService[PurchaseReceipt]):
                             created_by=confirmed_by
                         )
                         try:
+                            require_pro_orm("kuaicaiwu")
                             from apps.kuaicaiwu.services.finance_integration_hooks import (
                                 link_finance_document_relation,
                                 record_finance_accounting_event,
@@ -10857,6 +11017,7 @@ class PurchaseReceiptService(AppBaseService[PurchaseReceipt]):
                     operator_id=receiver_id,
                     operator_name=receiver_name,
                 )
+                require_pro_orm("kuaicaiwu")
                 from apps.kuaicaiwu.services.inventory_cost_service import InventoryCostService
                 await InventoryCostService().on_purchase_receipt_confirmed(tenant_id, receipt_id)
                 # #region agent log
@@ -10931,6 +11092,7 @@ class PurchaseReceiptService(AppBaseService[PurchaseReceipt]):
                 raise BusinessLogicError("只有已入库状态的采购入库单才能撤回入库")
 
             # 先清理自动生成的应付：有付款/发票则拒绝撤回，避免库存已冲而应付悬空
+            require_pro_orm("kuaicaiwu")
             from apps.kuaicaiwu.services.finance_integration_hooks import (
                 cleanup_payables_for_purchase_receipt,
             )
@@ -11047,6 +11209,7 @@ class PurchaseReceiptService(AppBaseService[PurchaseReceipt]):
             if ins_count > 0:
                 raise BusinessLogicError("已存在关联的来料检验单，请先处理检验单后再删除入库单")
 
+            require_pro_orm("kuaicaiwu")
             from apps.kuaicaiwu.services.finance_integration_hooks import (
                 cleanup_payables_for_purchase_receipt,
             )
@@ -13372,6 +13535,7 @@ class SalesReturnService(AppBaseService[SalesReturn]):
                 raise
 
             try:
+                require_pro_orm("kuaicaiwu")
                 from apps.kuaicaiwu.services.inventory_cost_service import InventoryCostService
                 await InventoryCostService().on_sales_return_confirmed(tenant_id, return_id)
             except Exception as cost_e:
@@ -13390,7 +13554,9 @@ class SalesReturnService(AppBaseService[SalesReturn]):
         total_amount = float(synced_amount if synced_amount > 0 else (ret_obj.total_amount or 0))
         cust_id = int(ret_obj.customer_id) if ret_obj.customer_id else None
         try:
+            require_pro_orm("kuaicaiwu")
             from apps.kuaicaiwu.services.finance_service import ReceivableService
+            require_pro_orm("kuaicaiwu")
             from apps.kuaicaiwu.schemas.finance import ReceivableCreate
 
             if (
@@ -13400,6 +13566,7 @@ class SalesReturnService(AppBaseService[SalesReturn]):
                     tenant_id, cust_id
                 )
             ):
+                require_pro_orm("kuaicaiwu")
                 from apps.kuaicaiwu.services.finance_due_date import resolve_partner_due_date
 
                 receivable_service = ReceivableService()
@@ -13440,6 +13607,7 @@ class SalesReturnService(AppBaseService[SalesReturn]):
                         created_by=confirmed_by,
                         submit_review=False,
                     )
+                    require_pro_orm("kuaicaiwu")
                     from apps.kuaicaiwu.models.receivable import Receivable as ReceivableModel
 
                     await ReceivableModel.filter(tenant_id=tenant_id, id=receivable.id).update(
@@ -13451,6 +13619,7 @@ class SalesReturnService(AppBaseService[SalesReturn]):
                         tenant_id, int(receivable.id)
                     )
                 try:
+                    require_pro_orm("kuaicaiwu")
                     from apps.kuaicaiwu.services.finance_integration_hooks import (
                         link_finance_document_relation,
                         record_finance_accounting_event,
@@ -13495,6 +13664,7 @@ class SalesReturnService(AppBaseService[SalesReturn]):
 
         if total_amount > 0:
             try:
+                require_pro_orm("kuaicaiwu")
                 from apps.kuaicaiwu.services.return_open_balance_offset_service import (
                     ReturnOpenBalanceOffsetService,
                 )
@@ -13650,6 +13820,7 @@ class SalesReturnService(AppBaseService[SalesReturn]):
             assert_sales_return_capability(return_obj, "withdraw")
 
             try:
+                require_pro_orm("kuaicaiwu")
                 from apps.kuaicaiwu.services.return_open_balance_offset_service import (
                     ReturnOpenBalanceOffsetService,
                 )
@@ -15108,6 +15279,7 @@ class PurchaseReturnService(AppBaseService[PurchaseReturn]):
                 raise BusinessLogicError(str(inv_e) or "采购退货确认失败：库存扣减异常")
 
             try:
+                require_pro_orm("kuaicaiwu")
                 from apps.kuaicaiwu.services.inventory_cost_service import InventoryCostService
                 await InventoryCostService().on_purchase_return_confirmed(tenant_id, return_id)
             except Exception as cost_e:
@@ -15124,7 +15296,9 @@ class PurchaseReturnService(AppBaseService[PurchaseReturn]):
         total_amount = float(ret_obj.total_amount or 0)
         supplier_id = int(ret_obj.supplier_id) if ret_obj.supplier_id else None
         try:
+            require_pro_orm("kuaicaiwu")
             from apps.kuaicaiwu.services.finance_service import PayableService
+            require_pro_orm("kuaicaiwu")
             from apps.kuaicaiwu.schemas.finance import PayableCreate
 
             if (
@@ -15134,6 +15308,7 @@ class PurchaseReturnService(AppBaseService[PurchaseReturn]):
                     tenant_id, supplier_id
                 )
             ):
+                require_pro_orm("kuaicaiwu")
                 from apps.kuaicaiwu.services.finance_due_date import resolve_partner_due_date
 
                 payable_service = PayableService()
@@ -15162,6 +15337,7 @@ class PurchaseReturnService(AppBaseService[PurchaseReturn]):
                     created_by=confirmed_by,
                 )
                 try:
+                    require_pro_orm("kuaicaiwu")
                     from apps.kuaicaiwu.services.finance_integration_hooks import (
                         link_finance_document_relation,
                         record_finance_accounting_event,
@@ -15200,6 +15376,7 @@ class PurchaseReturnService(AppBaseService[PurchaseReturn]):
 
         if total_amount > 0:
             try:
+                require_pro_orm("kuaicaiwu")
                 from apps.kuaicaiwu.services.return_open_balance_offset_service import (
                     ReturnOpenBalanceOffsetService,
                 )
@@ -15341,6 +15518,7 @@ class PurchaseReturnService(AppBaseService[PurchaseReturn]):
             assert_purchase_return_capability(return_obj, "withdraw")
 
             try:
+                require_pro_orm("kuaicaiwu")
                 from apps.kuaicaiwu.services.return_open_balance_offset_service import (
                     ReturnOpenBalanceOffsetService,
                 )
@@ -15943,12 +16121,14 @@ class OtherInboundService(AppBaseService[OtherInbound]):
                 raise
 
             try:
+                require_pro_orm("kuaicaiwu")
                 from apps.kuaicaiwu.services.inventory_cost_service import InventoryCostService
                 await InventoryCostService().on_other_inbound_confirmed(tenant_id, inbound_id)
             except Exception as cost_e:
                 logger.warning("其他入库确认-成本处理失败: %s", cost_e)
 
             try:
+                require_pro_orm("kuaicaiwu")
                 from apps.kuaicaiwu.services.finance_integration_hooks import (
                     record_finance_accounting_event,
                 )
@@ -16502,6 +16682,7 @@ class OtherOutboundService(AppBaseService[OtherOutbound]):
                 raise
 
             try:
+                require_pro_orm("kuaicaiwu")
                 from apps.kuaicaiwu.services.inventory_cost_service import InventoryCostService
                 fresh_items = await OtherOutboundItem.filter(
                     tenant_id=tenant_id, outbound_id=outbound_id
@@ -16512,6 +16693,7 @@ class OtherOutboundService(AppBaseService[OtherOutbound]):
                 raise BusinessLogicError(f"出库成本回写失败: {cost_e}")
 
             try:
+                require_pro_orm("kuaicaiwu")
                 from apps.kuaicaiwu.services.finance_integration_hooks import (
                     record_finance_accounting_event,
                 )

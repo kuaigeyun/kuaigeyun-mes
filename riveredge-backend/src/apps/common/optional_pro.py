@@ -9,15 +9,80 @@ from typing import Any, Optional
 
 from infra.exceptions.exceptions import BusinessLogicError
 
-_PRO_APPS = frozenset({"kuaicaiwu", "kuaiplm", "kuaioa", "kuaipd"})
+_PRO_APPS = frozenset(
+    {
+        "kuaicaiwu",
+        "kuaiplm",
+        "kuaioa",
+        "kuaipd",
+        "kuaiai",
+        "kuaiiot",
+        "kuaireport",
+        "kuaiconnect",
+    }
+)
+_PRO_APP_PREFIXES = ("ind_", "spoke_")
+
+
+def _normalize_pro_app(app_code: str) -> str:
+    return (app_code or "").strip().replace("-", "_")
+
+
+def _is_known_pro_app(app: str) -> bool:
+    if app in _PRO_APPS:
+        return True
+    return any(app.startswith(p) for p in _PRO_APP_PREFIXES)
 
 
 def pro_app_available(app_code: str) -> bool:
     """专业包应用源码是否可导入（compose / 安装后为 True）。"""
-    mod = (app_code or "").strip().replace("-", "_")
+    mod = _normalize_pro_app(app_code)
     if not mod:
         return False
     return importlib.util.find_spec(f"apps.{mod}") is not None
+
+
+def pro_orm_ready(app_code: str) -> bool:
+    """专业包可导入，且其 Tortoise 模型已绑定 default 连接。
+
+    磁盘已 compose 但应用中心未启用（或 ORM 未按启用集重建）时，
+    ``pro_app_available`` 仍为 True，直接 ``Model.filter`` 会报
+    ``default_connection ... cannot be None``。列表/只读增强须用本函数门禁。
+    """
+    if not pro_app_available(app_code):
+        return False
+    from tortoise import Tortoise
+
+    if not getattr(Tortoise, "_inited", False):
+        return False
+    pkg = _normalize_pro_app(app_code)
+    prefix = f"apps.{pkg}."
+    for app_models in (Tortoise.apps or {}).values():
+        for model in app_models.values():
+            module_name = getattr(model, "__module__", "") or ""
+            if not (module_name == f"apps.{pkg}" or module_name.startswith(prefix)):
+                continue
+            meta = getattr(model, "_meta", None)
+            if meta is not None and getattr(meta, "default_connection", None) is not None:
+                return True
+    return False
+
+
+def require_pro_orm(app_code: str) -> None:
+    """写路径门禁：专业包 ORM 未就绪时明确报错，禁止继续查库。"""
+    app = _normalize_pro_app(app_code)
+    if pro_orm_ready(app):
+        return
+    label = app.replace("_", "-")
+    if pro_app_available(app):
+        raise BusinessLogicError(
+            f"专业包应用「{label}」已组装但未启用或 ORM 未就绪，无法使用该功能。"
+            "请在应用中心启用该应用并等待服务就绪后再试。"
+        )
+    raise BusinessLogicError(
+        f"当前环境未安装专业包应用「{label}」，无法使用该功能。"
+        "请通过扩展应用/compose 安装后再试。"
+    )
 
 
 def import_pro_module(module_path: str) -> ModuleType:
@@ -30,7 +95,7 @@ def import_pro_module(module_path: str) -> ModuleType:
         raise ValueError(f"invalid pro module path: {module_path!r}")
     parts = path.split(".")
     app = parts[1] if len(parts) > 1 else ""
-    if app not in _PRO_APPS:
+    if not _is_known_pro_app(app):
         raise ValueError(f"not a known pro app module: {module_path!r}")
     try:
         return importlib.import_module(path)
@@ -55,7 +120,7 @@ def try_import_pro_module(module_path: str) -> Optional[ModuleType]:
     path = (module_path or "").strip()
     parts = path.split(".")
     app = parts[1] if len(parts) > 1 else ""
-    if app not in _PRO_APPS or not pro_app_available(app):
+    if not _is_known_pro_app(app) or not pro_app_available(app):
         return None
     try:
         return importlib.import_module(path)

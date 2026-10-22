@@ -325,6 +325,10 @@ REGISTRY_PARAM_CONTROL_META: Dict[str, Dict[str, Any]] = {
     "parameters.sales.require_audit_before_print": {"type": "boolean"},
     "parameters.sales.require_shipment_notice_before_delivery": {"type": "boolean"},
     "parameters.planning.auto_push_sales_to_computation_on_approve": {"type": "boolean"},
+    "parameters.planning.auto_execute_computation_on_create": {"type": "boolean"},
+    "parameters.planning.auto_push_purchase_on_computation_complete": {"type": "boolean"},
+    "parameters.procurement.auto_approve_purchase_order_on_create": {"type": "boolean"},
+    "parameters.procurement.auto_push_receipt_notice_on_approve": {"type": "boolean"},
     "parameters.sales.contract_expiry_alert_days": {"type": "number", "min": 1, "max": 365},
     "parameters.sales.contract_auto_close_on_full_release": {"type": "boolean"},
     "parameters.sales.contract_milestone_required": {"type": "boolean"},
@@ -515,6 +519,7 @@ PARAMETER_KEYS = {
     "parameters.warehouse.auto_outbound",
     "parameters.warehouse.allow_negative_inventory",
     "parameters.warehouse.over_issue_allowance_ratio",
+    "parameters.warehouse.allow_non_bom_production_issue",
     "parameters.purchase.tolerance_percentage",
     "parameters.purchase.price_fluctuation_limit_percent",
     "parameters.quality.incoming_inspection",
@@ -548,6 +553,10 @@ PARAMETER_KEYS = {
     "parameters.sales.contract_auto_close_on_full_release",
     "parameters.sales.sales_review",
     "parameters.planning.auto_push_sales_to_computation_on_approve",
+    "parameters.planning.auto_execute_computation_on_create",
+    "parameters.planning.auto_push_purchase_on_computation_complete",
+    "parameters.procurement.auto_approve_purchase_order_on_create",
+    "parameters.procurement.auto_push_receipt_notice_on_approve",
     "parameters.procurement.arrival_imminent_days",
     "parameters.automation.push_default_mode",
     "parameters.master_data.drawing_max_upload_size_mb",
@@ -600,6 +609,7 @@ IMPLEMENTED_PARAMETER_KEYS = {
     "parameters.warehouse.auto_outbound",
     "parameters.warehouse.allow_negative_inventory",
     "parameters.warehouse.over_issue_allowance_ratio",
+    "parameters.warehouse.allow_non_bom_production_issue",
     "parameters.purchase.tolerance_percentage",
     "parameters.purchase.price_fluctuation_limit_percent",
     "parameters.quality.incoming_inspection",
@@ -633,6 +643,10 @@ IMPLEMENTED_PARAMETER_KEYS = {
     "parameters.sales.contract_auto_close_on_full_release",
     "parameters.sales.sales_review",
     "parameters.planning.auto_push_sales_to_computation_on_approve",
+    "parameters.planning.auto_execute_computation_on_create",
+    "parameters.planning.auto_push_purchase_on_computation_complete",
+    "parameters.procurement.auto_approve_purchase_order_on_create",
+    "parameters.procurement.auto_push_receipt_notice_on_approve",
     "parameters.automation.push_default_mode",
     "parameters.master_data.drawing_max_upload_size_mb",
     "parameters.kuaiplm.lab_request_delegate_dept_uuids",
@@ -863,6 +877,7 @@ DEFAULT_PARAMETERS: Dict[str, Dict[str, Any]] = {
         "auto_outbound": True,
         "allow_negative_inventory": False,
         "over_issue_allowance_ratio": 0,
+        "allow_non_bom_production_issue": False,
         "kingdee_inventory_push": {
             "enabled": False,
             "form_id": "STK_Miscellaneous",
@@ -931,9 +946,13 @@ DEFAULT_PARAMETERS: Dict[str, Dict[str, Any]] = {
         "require_supplier_qualification": False,
         "require_purchase_order_change_confirm": False,
         "arrival_imminent_days": 3,
+        "auto_approve_purchase_order_on_create": False,
+        "auto_push_receipt_notice_on_approve": False,
     },
     "planning": {
         "auto_push_sales_to_computation_on_approve": False,
+        "auto_execute_computation_on_create": False,
+        "auto_push_purchase_on_computation_complete": False,
     },
     "automation": {
         "push_default_mode": "confirm",
@@ -1271,6 +1290,16 @@ class BusinessConfigService:
             return Decimal("1")
         return ratio
 
+    async def get_allow_non_bom_production_issue(self, tenant_id: int) -> bool:
+        """生产领料是否允许添加 BOM 外主数据物料（默认关）。"""
+        config = await self.get_business_config(tenant_id)
+        raw = (
+            config.get("parameters", {})
+            .get("warehouse", {})
+            .get("allow_non_bom_production_issue", False)
+        )
+        return bool(raw)
+
     async def get_price_decimal_places(self, tenant_id: int) -> int:
         """单价小数位（默认 2，上限 4，对齐采购单价 Decimal 字段）。"""
         return await self._get_decimal_places_param(
@@ -1476,6 +1505,51 @@ class BusinessConfigService:
             config["parameters"]
             .get("planning", {})
             .get("auto_push_sales_to_computation_on_approve", False)
+        )
+
+    async def auto_execute_computation_on_create(self, tenant_id: int) -> bool:
+        """需求计算创建后是否自动执行（组织级开关，默认关闭）。"""
+        config = await self.get_business_config(tenant_id)
+        return bool(
+            config["parameters"]
+            .get("planning", {})
+            .get("auto_execute_computation_on_create", False)
+        )
+
+    async def auto_push_purchase_on_computation_complete(self, tenant_id: int) -> bool:
+        """需求计算完成后是否自动下推采购件（组织级开关，默认关闭）。"""
+        config = await self.get_business_config(tenant_id)
+        return bool(
+            config["parameters"]
+            .get("planning", {})
+            .get("auto_push_purchase_on_computation_complete", False)
+        )
+
+    async def auto_approve_purchase_order_on_create(self, tenant_id: int) -> bool:
+        """采购订单创建后是否自动审核通过（组织级开关，默认关闭）。"""
+        config = await self.get_business_config(tenant_id)
+        return bool(
+            config["parameters"]
+            .get("procurement", {})
+            .get("auto_approve_purchase_order_on_create", False)
+        )
+
+    async def auto_push_receipt_notice_on_approve(self, tenant_id: int) -> bool:
+        """采购订单审核通过后是否自动下推收货通知（组织级开关，默认关闭）。"""
+        config = await self.get_business_config(tenant_id)
+        return bool(
+            config["parameters"]
+            .get("procurement", {})
+            .get("auto_push_receipt_notice_on_approve", False)
+        )
+
+    async def require_purchase_requisition(self, tenant_id: int) -> bool:
+        """是否必须先采购申请再下采购订单。"""
+        config = await self.get_business_config(tenant_id)
+        return bool(
+            config["parameters"]
+            .get("procurement", {})
+            .get("require_purchase_requisition", False)
         )
 
     async def get_push_default_mode(self, tenant_id: int) -> str:

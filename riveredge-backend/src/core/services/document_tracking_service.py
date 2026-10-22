@@ -44,12 +44,6 @@ def _get_model_registry() -> Dict[str, tuple]:
     from apps.kuaizhizao.models.receipt_notice import ReceiptNotice
     from apps.kuaizhizao.models.sales_return import SalesReturn
     from apps.kuaizhizao.models.delivery_notice import DeliveryNotice
-    from apps.kuaicaiwu.models.receivable import Receivable
-    from apps.kuaicaiwu.models.payable import Payable
-    from apps.kuaicaiwu.models.invoice import Invoice
-    from apps.kuaicaiwu.models.receipt import Receipt
-    from apps.kuaicaiwu.models.payment import Payment
-    from apps.kuaicaiwu.models.purchase_invoice import PurchaseInvoice
     from apps.kuaizhizao.models.equipment import Equipment
     from apps.kuaizhizao.models.equipment_fault import EquipmentFault
     from apps.kuaizhizao.models.maintenance_plan import MaintenancePlan
@@ -58,7 +52,9 @@ def _get_model_registry() -> Dict[str, tuple]:
     from apps.kuaizhizao.models.tool import Tool
     from apps.master_data.models.performance import Holiday, Skill
     from apps.master_data.models.employee_performance import PerformanceSummary
-    return {
+    from apps.common.optional_pro import pro_orm_ready
+
+    registry = {
         "demand": (Demand, "demand_code"),
         "sales_order": (SalesOrder, "order_code"),
         "work_order": (WorkOrder, "code"),
@@ -89,12 +85,6 @@ def _get_model_registry() -> Dict[str, tuple]:
         "packing_binding": (PackingBinding, "uuid"),
         "receipt_notice": (ReceiptNotice, "notice_code"),
         "sales_return": (SalesReturn, "return_code"),
-        "receivable": (Receivable, "receivable_code"),
-        "payable": (Payable, "payable_code"),
-        "sales_invoice": (Invoice, "invoice_code"),
-        "receipt": (Receipt, "receipt_code"),
-        "payment": (Payment, "payment_code"),
-        "purchase_invoice": (PurchaseInvoice, "invoice_code"),
         "equipment": (Equipment, "code"),
         "equipment_fault": (EquipmentFault, "fault_no"),
         "maintenance_plan": (MaintenancePlan, "plan_no"),
@@ -105,6 +95,23 @@ def _get_model_registry() -> Dict[str, tuple]:
         "performance_holiday": (Holiday, "name"),
         "performance_summary": (PerformanceSummary, "period"),
     }
+    if pro_orm_ready("kuaicaiwu"):
+        from apps.kuaicaiwu.models.receivable import Receivable
+        from apps.kuaicaiwu.models.payable import Payable
+        from apps.kuaicaiwu.models.invoice import Invoice
+        from apps.kuaicaiwu.models.receipt import Receipt
+        from apps.kuaicaiwu.models.payment import Payment
+        from apps.kuaicaiwu.models.purchase_invoice import PurchaseInvoice
+
+        registry.update({
+            "receivable": (Receivable, "receivable_code"),
+            "payable": (Payable, "payable_code"),
+            "sales_invoice": (Invoice, "invoice_code"),
+            "receipt": (Receipt, "receipt_code"),
+            "payment": (Payment, "payment_code"),
+            "purchase_invoice": (PurchaseInvoice, "invoice_code"),
+        })
+    return registry
 
 DOCUMENT_MODEL_REGISTRY = _get_model_registry
 

@@ -343,6 +343,17 @@ export default {
   'ui.aiAssistant.title': 'KU-AI',
   'ui.aiAssistant.beta': '测试版',
   'ui.aiAssistant.newChat': '新对话',
+  'ui.aiAssistant.openAssistantTab': '在新标签页打开',
+  'ui.aiAssistant.tabTitle': 'KU-AI 对话',
+  'ui.aiAssistant.newConversationTitle': '新对话',
+  'ui.aiAssistant.historySidebar': '对话记录',
+  'ui.aiAssistant.historyRecent': '最近',
+  'ui.aiAssistant.historyEmpty': '暂无历史对话',
+  'ui.aiAssistant.historyRequiresLogin': '登录后对话记录将保存到账号（云端）',
+  'ui.aiAssistant.historyLoadFailedTitle': '无法加载对话记录',
+  'ui.aiAssistant.historyLoadFailed': '加载对话失败：{{message}}',
+  'ui.aiAssistant.historySaveFailed': '保存对话失败：{{message}}',
+  'ui.aiAssistant.deleteConversationConfirm': '确定删除这条对话记录？',
   'ui.aiAssistant.ariaLabel': 'AI 助手',
   'ui.aiAssistant.welcomeHi': '你好',
   'ui.aiAssistant.welcomeTitle': '我是 KU-AI 助手',
@@ -4205,9 +4216,13 @@ export default {
   'app.kuaioa.attendance.restRegister': '休息登记',
   'app.kuaioa.attendance.nightRegister': '夜班登记',
   'app.kuaioa.attendance.restRegisterCreate': '新建休息登记',
+  'app.kuaioa.attendance.restRegisterEdit': '编辑休息登记',
   'app.kuaioa.attendance.nightRegisterCreate': '新建夜班登记',
+  'app.kuaioa.attendance.nightRegisterEdit': '编辑夜班登记',
   'app.kuaioa.attendance.restRegisterHint':
     '新建时选择车间与休息日期区间，写入对应月度考勤草稿（标记√）。可不选人员表示区间内全员。',
+  'app.kuaioa.attendance.registerDeleteHint':
+    '将回滚对应月度考勤草稿中的休息/夜班标记；若相关考勤单已提交则无法删除。',
   'app.kuaioa.attendance.nightRegisterHint':
     '新建时选择车间与夜班日期区间，写入夜班模板考勤草稿（标记☆）。可不选人员表示区间内全员。',
   'app.kuaioa.attendance.workshopRequired': '请填写车间',
@@ -4354,12 +4369,13 @@ export default {
   'app.kuaioa.welfare.amountTotal': '金额合计',
   'app.kuaioa.annualStats.title': '年度工资统计',
   'app.kuaioa.annualStats.hint':
-    '默认按当年已确认工资结算汇总。输入姓名或工号后点查询：有结算则显示全年金额，无结算也会列出该员工（金额为 0）。月工资为应发小计。',
+    '按当年已确认工资结算汇总。先选车间可联动人员下拉；也可批量导入 1～12 月应发工资（写入对应月结算单并确认）。月工资为应发小计。',
   'app.kuaioa.annualStats.namePlaceholder': '姓名或工号',
+  'app.kuaioa.annualStats.employeePlaceholder': '选择人员（随车间联动）',
   'app.kuaioa.annualStats.emptyYear':
-    '该年没有已确认的工资结算。请先完成工资结算并确认，或输入姓名查询员工档案。',
+    '该年没有已确认的工资结算。请先完成工资结算并确认，或使用导入写入月度工资，或选择人员查询。',
   'app.kuaioa.annualStats.emptyName':
-    '没有匹配的员工姓名或工号，请核对档案后重试。',
+    '没有匹配的员工，请核对档案或调整车间筛选后重试。',
   'app.kuaioa.annualStats.yearInvalid': '请输入有效年份',
   'app.kuaioa.annualStats.unit': '单位',
   'app.kuaioa.annualStats.seq': '序号',
@@ -4372,6 +4388,13 @@ export default {
   'app.kuaioa.annualStats.annualWage': '1-12月工资统计',
   'app.kuaioa.annualStats.balanceTotal': '结余总工资',
   'app.kuaioa.annualStats.exportFileName': '工资统计表',
+  'app.kuaioa.annualStats.importTemplateName': '年度工资明细导入',
+  'app.kuaioa.annualStats.importWorkshopRequired': '缺少车间（请填行内车间、筛选车间或档案车间）',
+  'app.kuaioa.annualStats.importAmountInvalid': '月份金额格式无效',
+  'app.kuaioa.annualStats.importAmountNegative': '月份金额不能为负',
+  'app.kuaioa.annualStats.importNoMonth': '请至少填写一列月份工资',
+  'app.kuaioa.annualStats.importSuccess':
+    '已导入 {{lines}} 条月度工资，涉及 {{settlements}} 张结算单并已确认',
   'app.kuaioa.personalPayroll.title': '个人工资明细',
   'app.kuaioa.personalPayroll.hint': '按已确认结算汇总每月工资金额、支出金额与结余金额。',
   'app.kuaioa.personalPayroll.needEmployee': '请选择员工与年份',
@@ -4382,7 +4405,7 @@ export default {
   'app.kuaioa.personalPayroll.exportFileName': '个人工资明细',
   'app.kuaioa.movement.title': '入离职明细',
   'app.kuaioa.movement.hint':
-    '按入职日或离职日落在所选月份统计。可在本页办理入职登记、临时工登记、离职登记。',
+    '按入职日或离职日落在所选月份统计。可在本页办理入职登记、临时工登记、离职登记；登记须选择人员接收人，提交后向其发送站内通知。',
   'app.kuaioa.movement.typeLabel': '类型',
   'app.kuaioa.movement.type.hire': '入职',
   'app.kuaioa.movement.type.leave': '离职',
@@ -4397,6 +4420,10 @@ export default {
   'app.kuaioa.movement.hireSuccess': '入职登记成功',
   'app.kuaioa.movement.tempSuccess': '临时工登记成功',
   'app.kuaioa.movement.leaveSuccess': '离职登记成功',
+  'app.kuaioa.movement.recipient': '人员接收人',
+  'app.kuaioa.movement.recipientRequired': '请选择人员接收人',
+  'app.kuaioa.movement.recipientHirePlaceholder': '选择车间主任或部门负责人',
+  'app.kuaioa.movement.recipientLeavePlaceholder': '选择人事或车间主任',
   'app.kuaioa.postSubsidy.createButton': '新建岗位补贴',
   'app.kuaioa.postSubsidy.code': '补贴单号',
   'app.kuaioa.postSubsidy.itemName': '补贴项目',
@@ -7637,6 +7664,9 @@ export default {
   'app.haoligo.equipment.documents.colFinishedProductCode': '成品编码',
   'app.haoligo.equipment.documents.colFinishedProductName': '成品名称',
   'app.haoligo.equipment.documents.colPlannedQty': '计划数量',
+  'app.haoligo.equipment.documents.colProductionDepartment': '生产部门',
+  'app.haoligo.equipment.documents.searchByProductionDepartment': '按照生产部门查询',
+  'app.haoligo.equipment.documents.searchByProductionDepartmentPh': '输入生产部门',
   'app.haoligo.equipment.documents.colCompletedQty': '完成数量',
   'app.haoligo.equipment.documents.formStartupAt': '开机时间',
   'app.haoligo.equipment.documents.formCompletedAt': '完工时间',
@@ -7659,13 +7689,13 @@ export default {
   'app.haoligo.equipment.documents.outputWorkOrderRequired': '请先填写制令单号',
   'app.haoligo.equipment.documents.outputWorkOrderPh': '选填；不填写时可只选设备并录入产量',
   'app.haoligo.equipment.documents.outputWorkOrderTooltip':
-    '选填。填写制令单号后点右侧「带出」可从数据集拉取成品代号、成品名称与计划数量；不绑定制令时可直接选择设备并填写完成数量。',
+    '选填。填写制令单号后点右侧「带出」可从数据集拉取成品代号、成品名称、计划数量与生产部门；不绑定制令时可直接选择设备并填写完成数量。',
   'app.haoligo.equipment.documents.outputPrefilledPlaceholder': '由「带出」填入',
   'app.haoligo.equipment.documents.outputProductFieldPh': '选填，可手工填写或由「带出」填入',
   'app.haoligo.equipment.documents.outputPrefilledFieldTooltip':
     '选填；填写制令单号后点「带出」自动填入，也可手工填写。',
   'app.haoligo.equipment.settings.outputDatasetIntro':
-    '配置用于「设备产出单」按制令单号查询的数据集及列映射（成品代号、成品名称、计划数量，与模具领用单一致）；保存后在产出单弹窗点「带出」。在列表工具栏点击「数据集」进行配置。',
+    '配置用于「设备产出单」按制令单号查询的数据集及列映射（成品代号、成品名称、计划数量、生产部门）；保存后在产出单弹窗点「带出」。在列表工具栏点击「数据集」进行配置。',
   'app.haoligo.equipment.settings.outputDatasetSelect': '数据集',
   'app.haoligo.equipment.settings.outputDatasetSelectPh': '选择数据集',
   'app.haoligo.equipment.settings.workOrderParamKey': '制令单号 SQL 参数名',
@@ -7674,6 +7704,7 @@ export default {
   'app.haoligo.equipment.settings.finishedProductCodeColumn': '成品编码列（可选）',
   'app.haoligo.equipment.settings.finishedProductNameColumn': '成品名称列（可选）',
   'app.haoligo.equipment.settings.plannedQtyColumn': '计划数量列（可选）',
+  'app.haoligo.equipment.settings.productionDepartmentColumn': '生产部门列（可选）',
   'app.haoligo.equipment.settings.clearBinding': '清除配置',
   'app.haoligo.equipment.updateSuccess': '已保存',
   'app.haoligo.equipment.createSuccess': '已创建',
@@ -10931,7 +10962,9 @@ export default {
   'app.kuaizhizao.flowDataGenerate.repairMaterialIdsError': '修复物料 ID 失败',
   'app.kuaizhizao.flowDataGenerate.workOrderSelectCard': '工单自选与并行完成',
   'app.kuaizhizao.flowDataGenerate.workOrderSelectHint':
-    '预检后勾选需走生产链完工的自制件；未勾选的工单仍会下推，但不自动领料/报工/入库。多张勾选时可并行推进业务时刻。',
+    '预检后勾选需走生产链完工的自制件（含 BOM 下级自制件）；未勾选的工单仍会下推，但不自动领料/报工/入库。多张勾选时可并行推进业务时刻。',
+  'app.kuaizhizao.flowDataGenerate.bomLevelRoot': '成品',
+  'app.kuaizhizao.flowDataGenerate.bomLevelTag': '下级 L{{level}}',
   'app.kuaizhizao.flowDataGenerate.workOrderSelectRequired': '请至少勾选一张需完工的工单物料',
   'app.kuaizhizao.flowDataGenerate.parallelWorkOrders': '工单并行完成',
   'app.kuaizhizao.flowDataGenerate.parallelWorkOrdersHint': '多工单生产链并行，共用时间锚点后各自推进',
@@ -10943,6 +10976,26 @@ export default {
   'app.kuaizhizao.flowDataGenerate.flowEndAt': '流程结束时间（可选）',
   'app.kuaizhizao.flowDataGenerate.flowEndAtHint':
     '与时间锚点组成时间窗：点「预览」会推算并回填各步骤间隔；改分批/工作时段后再预览可看新的完成时刻。',
+  'app.kuaizhizao.flowDataGenerate.simMode': '仿真模式',
+  'app.kuaizhizao.flowDataGenerate.simModeHint':
+    '真实模式按标准工时与工作时段推进，禁止时间窗压缩与质检旁路；填数模式才允许快速压缩与旁路。',
+  'app.kuaizhizao.flowDataGenerate.simModeReal': '真实仿真',
+  'app.kuaizhizao.flowDataGenerate.simModeFill': '快速填数',
+  'app.kuaizhizao.flowDataGenerate.scenarios': '造数场景',
+  'app.kuaizhizao.flowDataGenerate.scenariosHint':
+    '场景为步骤真源（不再另勾生成步骤）；可只跑一段，全选即一键全链路。单段采购/工单/委外须先跑过「需求计算与下推」或续跑。',
+  'app.kuaizhizao.flowDataGenerate.scenariosRequired': '请至少勾选一个造数场景',
+  'app.kuaizhizao.flowDataGenerate.scenario.mrp_push': '需求计算与下推',
+  'app.kuaizhizao.flowDataGenerate.scenario.purchase_inbound': '采购审核入库',
+  'app.kuaizhizao.flowDataGenerate.scenario.owo_fulfill': '委外发料收货',
+  'app.kuaizhizao.flowDataGenerate.scenario.wo_complete': '工单生产链完工',
+  'app.kuaizhizao.flowDataGenerate.scenario.ship': '发货出库',
+  'app.kuaizhizao.flowDataGenerate.flowEndAt': '流程结束时间（可选）',
+  'app.kuaizhizao.flowDataGenerate.flowEndAtHint':
+    '仅填数模式：与时间锚点组成时间窗，预览会推算并回填各步骤间隔。',
+  'app.kuaizhizao.flowDataGenerate.flowEndAtRealHint':
+    '真实模式不使用结束时间压缩；流程结束时刻由标准工时自然推完。',
+  'app.kuaizhizao.flowDataGenerate.flowEndAtDisabled': '真实模式已禁用（请改用填数模式）',
   'app.kuaizhizao.flowDataGenerate.estimatedFinish': '预估完成时刻：{{time}}',
   'app.kuaizhizao.flowDataGenerate.intervalsFilled': '已按起止时间回填步骤间隔，可微调后再次预览',
   'app.kuaizhizao.flowDataGenerate.candidateNotReady': '未就绪',
@@ -13893,6 +13946,7 @@ export default {
   'app.kuaizhizao.workOrder.colProduct': '产品',
   'app.kuaizhizao.workOrder.colProductCode': '产品编号',
   'app.kuaizhizao.workOrder.colProductName': '产品名称',
+  'app.kuaizhizao.workOrder.colProductBomVersion': 'BOM版本',
   'app.kuaizhizao.workOrder.colProductWorkOrder': '产品/工单',
   'app.kuaizhizao.workOrder.colProductWorkOrderCode': '产品 / 工单编号',
   'app.kuaizhizao.workOrder.colProductionMode': '生产模式',
@@ -17999,6 +18053,9 @@ export default {
   'app.kuaizhizao.warehouseOutbound.entry.fillOutboundQty': '请至少填写一行出库数量',
   'app.kuaizhizao.warehouseOutbound.entry.fillIssueQty': '请至少填写一行本次发料数量',
   'app.kuaizhizao.warehouseOutbound.entry.batchSetLineWarehouse': '批量设置出库仓库',
+  'app.kuaizhizao.warehouseOutbound.entry.addNonBomMaterial': '添加物料',
+  'app.kuaizhizao.warehouseOutbound.entry.addNonBomMaterialTitle': '添加 BOM 外物料',
+  'app.kuaizhizao.warehouseOutbound.entry.nonBomMaterialDuplicate': '该物料已在领料明细中',
   'app.kuaizhizao.warehouseOutbound.entry.batchWarehouseApplied': '已将 {{count}} 行出库仓库设置为同一仓库',
   'app.kuaizhizao.warehouseOutbound.entry.serialCountMismatch': '物料 {{material}} 须选择 {{required}} 个序列号，当前 {{actual}} 个',
   'app.kuaizhizao.warehouseOutbound.entry.outsourceIssueCreated': '委外发料单已创建',
@@ -19258,6 +19315,7 @@ export default {
   'app.kuaizhizao.toolOps.return.col.manufactureQty': '生产数量',
   'app.kuaizhizao.toolOps.return.col.usageCount': '使用次数',
   'app.kuaizhizao.toolOps.return.form.borrow': '领用单',
+  'app.kuaizhizao.toolOps.return.toolRequired': '请选择有效的领用单以确定工装',
   'app.kuaizhizao.toolOps.maintenance.title': '工装保养单',
   'app.kuaizhizao.toolOps.maintenance.create': '新建保养单',
   'app.kuaizhizao.toolOps.maintenance.createModal': '新建保养单',
@@ -19275,6 +19333,7 @@ export default {
   'app.kuaizhizao.toolOps.maintenance.col.executor': '执行人',
   'app.kuaizhizao.toolOps.maintenance.form.tool': '工装',
   'app.kuaizhizao.toolOps.maintenance.form.scheme': '保养方案',
+  'app.kuaizhizao.toolOps.maintenance.schemeRequired': '请选择保养方案',
   'app.kuaizhizao.toolOps.maintenance.form.rejectReason': '驳回原因',
   'app.kuaizhizao.toolOps.maintenance.action.approve': '批准',
   'app.kuaizhizao.toolOps.maintenance.action.reject': '驳回',
@@ -19303,6 +19362,7 @@ export default {
   'app.kuaizhizao.toolOps.repair.col.completionResult': '完修结果',
   'app.kuaizhizao.toolOps.repair.form.tool': '工装',
   'app.kuaizhizao.toolOps.repair.form.scheme': '维修方案',
+  'app.kuaizhizao.toolOps.repair.schemeRequired': '请选择维修方案',
   'app.kuaizhizao.toolOps.repair.form.rejectReason': '驳回原因',
   'app.kuaizhizao.toolOps.repair.action.approve': '批准',
   'app.kuaizhizao.toolOps.repair.action.reject': '驳回',
@@ -26947,6 +27007,9 @@ export default {
   'pages.system.configCenter.param.warehouse_over_issue_allowance_ratio': '允许超发比例',
   'pages.system.configCenter.param.warehouse_over_issue_allowance_ratio_desc':
     '相对可下推/可领基准允许超出的比例（0-1，0.20 表示可超 20%）；为组织默认，物料主数据非空时按物料覆盖。为 0 时禁止超发（仅允许数量精度步长内误差；补料须走补料申请）。',
+  'pages.system.configCenter.param.warehouse_allow_non_bom_production_issue': '生产领料允许 BOM 外物料',
+  'pages.system.configCenter.param.warehouse_allow_non_bom_production_issue_desc':
+    '开启后，从工单取单开生产领料时可手工添加不在 BOM 内的主数据物料，确认时不按 BOM 配方与补料额度拦截（仍受库存与负库存规则约束）。倒冲/不发料物料仍不可通过领料单发放。',
   'pages.system.configCenter.param.warehouse_fifo_mode': '先进先出判定方式',
   'pages.system.configCenter.param.warehouse_fifo_mode_desc': '出库扣减库存时，按何种规则确定优先出库批次',
   'pages.system.configCenter.param.warehouse_fifo_mode_opt_batch_id': '按批号入库顺序',
@@ -26993,6 +27056,18 @@ export default {
   'pages.system.configCenter.param.sales_require_contract_before_order_desc': '已废弃并自动剥离：框架合同与单次订单已合并，开启无效且禁止再写入。',
   'pages.system.configCenter.param.planning_auto_push_sales_to_computation_on_approve': '审核通过自动下推需求计算',
   'pages.system.configCenter.param.planning_auto_push_sales_to_computation_on_approve_desc': '销售订单/销售预测审核通过后，自动下推到需求计算（默认关闭）。',
+  'pages.system.configCenter.param.planning_auto_execute_computation_on_create': '创建后自动执行需求计算',
+  'pages.system.configCenter.param.planning_auto_execute_computation_on_create_desc':
+    '需求计算创建（含销售订单自动下推）后，由后台任务自动执行 MRP（默认关闭）。',
+  'pages.system.configCenter.param.planning_auto_push_purchase_on_computation_complete': '计算完成后自动下推采购',
+  'pages.system.configCenter.param.planning_auto_push_purchase_on_computation_complete_desc':
+    '需求计算执行成功后，自动下推采购件：未开「必须采购申请」时下推采购订单，已开则下推采购申请（默认关闭）。',
+  'pages.system.configCenter.param.procurement_auto_approve_purchase_order_on_create': '创建后自动审核采购订单',
+  'pages.system.configCenter.param.procurement_auto_approve_purchase_order_on_create_desc':
+    '采购订单创建后自动提交并审核通过；草稿且无供应商时跳过并记备注（默认关闭）。',
+  'pages.system.configCenter.param.procurement_auto_push_receipt_notice_on_approve': '审核通过自动下推收货通知',
+  'pages.system.configCenter.param.procurement_auto_push_receipt_notice_on_approve_desc':
+    '采购订单审核通过（或无需审核直接确认）后，自动下推收货通知单（默认关闭）。',
   'pages.system.configCenter.param.sales_require_shipment_notice_before_delivery': '出库前须发货通知',
   'pages.system.configCenter.param.sales_require_shipment_notice_before_delivery_desc':
     '开启后禁止销售订单直连出库；须先下推发货通知，再从发货通知生成销售出库单。',
@@ -27134,6 +27209,7 @@ export default {
   'app.kuaizhizao.quality.common.columns.workshop': '车间',
   'app.kuaizhizao.quality.common.columns.workstation': '工位',
   'app.kuaizhizao.quality.common.columns.materialSpec': '规格',
+  'app.kuaizhizao.quality.common.columns.materialModel': '型号',
   'app.kuaizhizao.quality.common.columns.inspectionNotes': '检验备注',
   'app.kuaizhizao.quality.common.actions.inspect': '检验',
   'app.kuaizhizao.quality.common.actions.createDefect': '创建不合格品记录',
@@ -31581,6 +31657,230 @@ export default {
     '修复客户领取和分配报编码重复',
   'pages.dashboard.updateLog.entries.customer-pool-claim-tenant-row-r01.description':
     '客户表同一数字编号在多个组织各有一行。领取、分配按编号更新时会改到其他组织，触发客户编码唯一约束。现只更新当前组织的这一行。',
+  'pages.dashboard.updateLog.entries.host-pro-orm-gate-batch-r01.title':
+    '未启用专业包时宿主模块不再误触财务与办公 ORM',
+  'pages.dashboard.updateLog.entries.host-pro-orm-gate-batch-r01.description':
+    '报表对账、单据跟踪、审批加载/回调、提醒注册、菜单扩展与行业种子等宿主调用点统一经 pro_orm_ready / require_pro_orm / pro_app_available 门禁；专业包未安装或未启用时跳过或明确报错，避免 default_connection 与 ImportError 拖垮主流程。',
+  'pages.dashboard.updateLog.entries.sales-order-list-pro-orm-ready-r01.title':
+    '销售订单列表不再因轻财务 ORM 未注册而失败',
+  'pages.dashboard.updateLog.entries.sales-order-list-pro-orm-ready-r01.description':
+    '专业包仅组装未启用时，列表开票/收款进度改为检测 Tortoise 模型是否已绑定连接；未就绪则跳过财务增强，避免 default_connection 报错导致整表加载失败。',
+  'pages.dashboard.updateLog.entries.kuaizhizao-oss-no-pro-route-register-r01.title':
+    '未装专业包时快制造接口可正常注册',
+  'pages.dashboard.updateLog.entries.kuaizhizao-oss-no-pro-route-register-r01.description':
+    '付款申请与其他收支等模块不再在导入阶段硬依赖轻财务包；仅拉取主仓、未 compose 专业仓时，即时库存等报表接口不再因整棵路由注册失败而 404。',
+  'pages.dashboard.updateLog.entries.purchase-receipt-spec-model-snapshot-r01.title':
+    '采购入库明细显示规格与型号',
+  'pages.dashboard.updateLog.entries.purchase-receipt-spec-model-snapshot-r01.description':
+    '采购入库创建/更新时写入物料规格与型号快照，详情接口返回型号字段；历史空缺行已按物料档案回填，打开明细即可看到规格型号。',
+  'pages.dashboard.updateLog.entries.uni-audit-reject-confirm-modal-r01.title':
+    '审核驳回落点改为点击驳回后再选择',
+  'pages.dashboard.updateLog.entries.uni-audit-reject-confirm-modal-r01.description':
+    '审核弹窗底栏不再常驻「驳回落点」选项；点击驳回后弹出确认框，再选择驳回到上一级或制单人并填写原因。',
+  'pages.dashboard.updateLog.entries.tool-calibration-tool-id-r01.title':
+    '工装校准新建提交 tool_id 必填',
+  'pages.dashboard.updateLog.entries.tool-calibration-tool-id-r01.description':
+    '新建工装校准记录时工装下拉改为提交数字 ID（tool_id），与后端契约一致，避免界面已选工装仍报 tool_id 必填。',
+  'pages.dashboard.updateLog.entries.tool-maintenance-repair-preview-scheme-r01.title':
+    '工装保养/维修单未选方案不再误报预览失败',
+  'pages.dashboard.updateLog.entries.tool-maintenance-repair-preview-scheme-r01.description':
+    '新建保养单或维修单时须先选方案再预览行；仅选工装时若已绑定唯一方案则自动带出，否则清空预览行不报错，与设备点检一致。',
+  'pages.dashboard.updateLog.entries.kuaioa-living-payout-permission-split-r01.title':
+    '生活费发放表权限与预支独立',
+  'pages.dashboard.updateLog.entries.kuaioa-living-payout-permission-split-r01.description':
+    '生活费发放表改为独立权限码（查看/导出），与生活费预支分开勾选；原先共用预支权限导致矩阵联动勾选。',
+  'pages.dashboard.updateLog.entries.tool-return-tool-id-required-r01.title':
+    '工装归还单保存提示 tool_id 必填',
+  'pages.dashboard.updateLog.entries.tool-return-tool-id-required-r01.description':
+    '新建归还单时按所选领用单带回工装 ID 并提交；领用单下拉改为显示单号而非 undefined，与模具归还一致。',
+  'pages.dashboard.updateLog.entries.kuaioa-employee-movement-recipient-r01.title':
+    '入离职登记可选人员接收人并通知',
+  'pages.dashboard.updateLog.entries.kuaioa-employee-movement-recipient-r01.description':
+    '入职、临时工、离职登记须选择人员接收人（如车间主任、部门负责人或人事）；提交后向其发送站内通知，列表展示接收人姓名。',
+  'pages.dashboard.updateLog.entries.kuaioa-leave-attendance-work-injury-r01.title':
+    '请假回写考勤与工伤类型',
+  'pages.dashboard.updateLog.entries.kuaioa-leave-attendance-work-injury-r01.description':
+    '事假病假等审批通过后扣减月度考勤出勤，出差不回写考勤；免审或提交即自动通过时也会补写；请假类型新增工伤。',
+  'pages.dashboard.updateLog.entries.tool-borrow-work-order-select-r01.title':
+    '工装领用单工单号改为下拉选择',
+  'pages.dashboard.updateLog.entries.tool-borrow-work-order-select-r01.description':
+    '新建或编辑工装领用单时，工单号与模具领用一致改为可选的生产工单下拉（已下达/进行中），保存时写入来源工单编号与 ID。',
+  'pages.dashboard.updateLog.entries.tool-scheme-item-quick-create-r01.title':
+    '工装保养/维修方案支持快速新建保养项与维修项',
+  'pages.dashboard.updateLog.entries.tool-scheme-item-quick-create-r01.description':
+    '编辑保养方案或维修方案时，可在添加项目多选框与行内下拉中快速新建保养项/维修项，保存后自动纳入当前方案，无需先离开去主数据页建档。',
+  'pages.dashboard.updateLog.entries.kuaioa-leave-auto-approve-revoke-r01.title':
+    '请假出差自动通过后可撤销审核回草稿',
+  'pages.dashboard.updateLog.entries.kuaioa-leave-auto-approve-revoke-r01.description':
+    '自动通过或已审通过的请假出差可撤销审核回草稿并作废审批实例；撤回提交仅作用于待审；撤销时回滚未提交考勤上的请假标记；auto_pass 无终审人时有撤销权限即可反审。',
+  'pages.dashboard.updateLog.entries.uni-audit-submit-flow-preview-minheight-r01.title':
+    '提交审核弹窗流程图预览高度过小',
+  'pages.dashboard.updateLog.entries.uni-audit-submit-flow-preview-minheight-r01.description':
+    '提交等动作确认弹窗为流程图预览容器增加最小高度，避免父级未定高时流程画布缩成一小块难以查看。',
+  'pages.dashboard.updateLog.entries.kuaioa-annual-payroll-workshop-import-r01.title':
+    '年度工资统计支持车间联动人员与月度工资导入',
+  'pages.dashboard.updateLog.entries.kuaioa-annual-payroll-workshop-import-r01.description':
+    '选择车间后人员下拉仅显示该车间员工；提供 1～12 月应发工资宽表导入，写入对应车间月度结算单并确认后纳入年度汇总。',
+  'pages.dashboard.updateLog.entries.kuaioa-attendance-day-register-actions-r01.title':
+    '休息与夜班登记补齐详情编辑删除与批量删除',
+  'pages.dashboard.updateLog.entries.kuaioa-attendance-day-register-actions-r01.description':
+    '休息登记、夜班登记列表增加操作列与多选批量删除：详情抽屉、编辑重写草稿日格、删除并回滚草稿标记；相关月度考勤单已提交时不可撤销。',
+  'pages.dashboard.updateLog.entries.kuaioa-employee-search-select-filters-r01.title':
+    '员工档案列表支持车间部门用工类型快捷筛选',
+  'pages.dashboard.updateLog.entries.kuaioa-employee-search-select-filters-r01.description':
+    '人事基础员工档案在模糊搜索前增加所属车间、部门、用工类型下拉，点选即筛；重置一并清空；部门筛选同步后端精确过滤。',
+  'pages.dashboard.updateLog.entries.quality-inspection-header-spec-model-r01.title':
+    '检验单头与详情展示物料规格与型号',
+  'pages.dashboard.updateLog.entries.quality-inspection-header-spec-model-r01.description':
+    '来料、过程、成品、出货、委外与质量巡检的检验弹窗「检验信息」及详情抽屉增加规格、型号；新建检验单从物料主数据写入快照，历史单迁移后按物料回填。',
+  'pages.dashboard.updateLog.entries.document-partner-material-columns-rollout-r01.title':
+    '销售采购单据明细补齐客户与供应商料号品名',
+  'pages.dashboard.updateLog.entries.document-partner-material-columns-rollout-r01.description':
+    '销售合同、销售预测、发货通知、销售退货、报价列表明细，以及采购订单、采购申请、采购退货等 Form 与详情在备注前展示伙伴料号品名；选料按价本与编号映射回填；销售合同保存写入行快照。',
+  'pages.dashboard.updateLog.entries.quotation-partner-material-columns-r01.title':
+    '报价单明细展示客户料号与客户品名',
+  'pages.dashboard.updateLog.entries.quotation-partner-material-columns-r01.description':
+    '报价单新建编辑与详情明细在备注前增加客户料号、客户品名只读列；选料后按客户编号映射与客户价本解析自动回填。',
+  'pages.dashboard.updateLog.entries.document-material-line-form-standard-r01.title':
+    '有物料明细的单据统一规格型号选料逻辑',
+  'pages.dashboard.updateLog.entries.document-material-line-form-standard-r01.description':
+    '销售采购等单据明细选料统一回填规格与型号、列序规格在前型号在后、空值占位一致；选料组件在缺字段时自动补全主数据快照。',
+  'pages.dashboard.updateLog.entries.document-line-spec-before-model-r01.title':
+    '单据明细规格列统一排在型号列之前',
+  'pages.dashboard.updateLog.entries.document-line-spec-before-model-r01.description':
+    '销售采购等单据明细、列表与详情抽屉中，凡同时展示规格与型号时，列序统一为规格在前、型号在后，与库存与主数据列表一致。',
+  'pages.dashboard.updateLog.entries.sales-order-line-material-spec-fill-r01.title':
+    '销售订单选产品后自动带出型号规格',
+  'pages.dashboard.updateLog.entries.sales-order-line-material-spec-fill-r01.description':
+    '修复新建或编辑销售订单时在明细行选择产品后，型号与规格未写入当前行的问题；选料后按需拉取物料详情补齐型号，批量选商品同样带出型号规格。',
+  'pages.dashboard.updateLog.entries.document-line-partner-material-model-spec-r01.title':
+    '销售采购单据明细展示客户料号与型号规格',
+  'pages.dashboard.updateLog.entries.document-line-partner-material-model-spec-r01.description':
+    '销售与采购链路单据明细保存伙伴料号品名及型号规格快照；销售订单、采购订单、报价、成品入库等明细与列表可查看型号、规格与客户或供应商料号品名。',
+  'pages.dashboard.updateLog.entries.partner-price-book-quick-partner-filter-r01.title':
+    '价格本列表可按客户名称快速筛选',
+  'pages.dashboard.updateLog.entries.partner-price-book-quick-partner-filter-r01.description':
+    '客户/供应商价格本列表在模糊搜索前增加名称下拉；选项仅展示价格本中已有数据的客户或供应商，无数据的不出现。',
+  'pages.dashboard.updateLog.entries.partner-price-book-bulk-alias-fields-r01.title':
+    '批量登记价格本可填客户料号与品名',
+  'pages.dashboard.updateLog.entries.partner-price-book-bulk-alias-fields-r01.description':
+    '客户/供应商价格本批量登记明细增加客户料号与客户品名，并可同步写入物料编号映射。',
+  'pages.dashboard.updateLog.entries.kuaiplm-prototype-build-sheet-optional-project-r01.title':
+    '样机制作书关联项目可选可手填',
+  'pages.dashboard.updateLog.entries.kuaiplm-prototype-build-sheet-optional-project-r01.description':
+    '新建样机制作书时关联项目不再强制从列表选择，可下拉选研发项目、手填项目代号或留空，与试流单等项目字段一致。',
+  'pages.dashboard.updateLog.entries.kuaizhizao-inventory-transfer-batch-inbound-date-r01.title':
+    '调拨执行批号物料不再误报缺入库日期',
+  'pages.dashboard.updateLog.entries.kuaizhizao-inventory-transfer-batch-inbound-date-r01.description':
+    '执行调拨时调入仓入库会带上调出批次的入库日期；若无则使用调拨单上的调拨日期，与已填业务日期一致。',
+  'pages.dashboard.updateLog.entries.kuaizhizao-non-bom-production-picking-r01.title':
+    '生产领料可添加 BOM 外物料',
+  'pages.dashboard.updateLog.entries.kuaizhizao-non-bom-production-picking-r01.description':
+    '配置中心新增「生产领料允许 BOM 外物料」（默认关）。开启后从工单取单开领料时可手工添加主数据物料，创建与确认不再按 BOM 配方与补料额度拦截；倒冲/不发料仍不可领料。',
+  'pages.dashboard.updateLog.entries.kuaizhizao-mrp-push-buy-line-resolve-r01.title':
+    'MRP 下推采购单勾选明细报错修复',
+  'pages.dashboard.updateLog.entries.kuaizhizao-mrp-push-buy-line-resolve-r01.description':
+    '修复预览显示可下推但确认时报「所选明细均不可下推」：采购单下推不再把采购明细 id 误用于工单粒度校验；同一物料多条采购明细时按物料汇总判定；预览行绑定有建议量的明细 id。',
+  'pages.dashboard.updateLog.entries.kuaiai-bubble-avatar-static-r14.title':
+    'KU-AI 对话气泡助手头像放大',
+  'pages.dashboard.updateLog.entries.kuaiai-bubble-avatar-static-r14.description':
+    'AI 回复气泡旁机器人改为与顶栏一致的 54px 静态首帧 Lottie，头像与气泡正文间距加至约 32px，不再循环播放。',
+  'pages.dashboard.updateLog.entries.kuaiai-history-radius-token-r13.title':
+    'KU-AI 最近列表圆角跟随系统',
+  'pages.dashboard.updateLog.entries.kuaiai-history-radius-token-r13.description':
+    '对话侧栏会话卡片圆角改为使用 Ant Design 的 borderRadiusLG 令牌，与站点圆角设置一致。',
+  'pages.dashboard.updateLog.entries.site-timezone-bootstrap-r01.title':
+    '登录后站点时区未下发修复',
+  'pages.dashboard.updateLog.entries.site-timezone-bootstrap-r01.description':
+    '部分租户登录后站点 settings 尚未写入 timezone 即进入业务页导致报错；壳层拉取站点设置后会从平台公开配置补齐 configs.timezone，并在时区就绪前短暂等待再渲染页面。',
+  'pages.dashboard.updateLog.entries.kuaiai-history-list-order-lock-r12.title':
+    'KU-AI 最近列表切换不重排',
+  'pages.dashboard.updateLog.entries.kuaiai-history-list-order-lock-r12.description':
+    '取消按 updatedAt 整表排序；仅在新消息条数变长（继续对话）时把该会话移到最前。修复切换会话时旧消息误写入新会话标题、侧栏两条显示成同一标题，数秒后才恢复的问题。',
+  'pages.dashboard.updateLog.entries.kuaiai-conversation-refresh-restore-r11.title':
+    'KU-AI 刷新后对话恢复修复',
+  'pages.dashboard.updateLog.entries.kuaiai-conversation-refresh-restore-r11.description':
+    '修复刷新后左侧有标题、右侧无气泡：详情就绪后再挂载聊天区，并在拉取服务端消息后写入 useXChat 缓存（避免 SDK 按会话键复用空消息）；列表拉取需等租户就绪。',
+  'pages.dashboard.updateLog.entries.kuaiai-history-order-on-chat-r10.title':
+    'KU-AI 最近对话切换不置顶',
+  'pages.dashboard.updateLog.entries.kuaiai-history-order-on-chat-r10.description':
+    '仅切换左侧会话时保持列表顺序不变；有新消息并保存成功后才按最近活跃置顶。',
+  'pages.dashboard.updateLog.entries.kuaiai-conversation-ui-trim-r09.title':
+    'KU-AI 对话界面精简',
+  'pages.dashboard.updateLog.entries.kuaiai-conversation-ui-trim-r09.description':
+    '对话按账号隔离，侧栏卡片与气泡下方不再展示询问人与时间，仅保留会话标题与消息正文。',
+  'pages.dashboard.updateLog.entries.kuaiai-conversation-cloud-bootstrap-r08.title':
+    'KU-AI 跨浏览器对话同步说明与加载修复',
+  'pages.dashboard.updateLog.entries.kuaiai-conversation-cloud-bootstrap-r08.description':
+    '对话列表改为等当前登录用户就绪后再从服务端拉取，优先打开已有内容的会话；侧栏补充同一组织与账号下跨浏览器同步说明。',
+  'pages.dashboard.updateLog.entries.kuaiai-conversation-persist-flush-r07.title':
+    'KU-AI 对话刷新后丢失修复',
+  'pages.dashboard.updateLog.entries.kuaiai-conversation-persist-flush-r07.description':
+    '对话内容改为回复完成后立即写入服务端，用户提问在生成过程中也会保存；关闭或刷新页面前增加 keepalive 落库，避免仅停留在内存或未等延迟保存。',
+  'pages.dashboard.updateLog.entries.kuaiai-history-sidebar-cards-r06.title':
+    'KU-AI 对话列表卡片化',
+  'pages.dashboard.updateLog.entries.kuaiai-history-sidebar-cards-r06.description':
+    '标签页左侧最近对话改为小卡片展示，发言人与时间以图标胶囊标签区分，选中态四周描边高亮。',
+  'pages.dashboard.updateLog.entries.batch-rule-custom-date-preview-r01.title':
+    '批号规则自定义日期预览修复',
+  'pages.dashboard.updateLog.entries.batch-rule-custom-date-preview-r01.description':
+    '提交日期选「自定义格式」（如仅 MM）时，编号预览与保存表达式与后端一致；配置弹窗内改格式时预览即时更新。',
+  'pages.dashboard.updateLog.entries.kuaiai-assistant-conversation-message-meta-r05.title':
+    'KU-AI 对话记录发言人与时间',
+  'pages.dashboard.updateLog.entries.kuaiai-assistant-conversation-message-meta-r05.description':
+    '每条消息保存发言显示名与站点墙钟时刻，聊天气泡与左侧最近列表均可查看；历史数据在下次对话保存后自动补齐。',
+  'pages.dashboard.updateLog.entries.kuaiai-assistant-conversation-history-db-r04.title':
+    'KU-AI 对话记录改为账号云端保存',
+  'pages.dashboard.updateLog.entries.kuaiai-assistant-conversation-history-db-r04.description':
+    '标签页助手会话写入服务端数据库，换浏览器或换电脑登录同一账号可恢复；首次打开会自动导入本机此前仅保存在浏览器里的历史。',
+  'pages.dashboard.updateLog.entries.kuaiai-assistant-conversation-history-r03.title':
+    'KU-AI 标签页保留对话记录',
+  'pages.dashboard.updateLog.entries.kuaiai-assistant-conversation-history-r03.description':
+    '全屏标签页左侧展示最近对话列表，支持新建与删除；按租户与用户本地保存，切换会话可恢复历史消息。',
+  'pages.dashboard.updateLog.entries.kuaiai-assistant-chat-tab-r02.title':
+    'KU-AI 全屏改为独立标签页',
+  'pages.dashboard.updateLog.entries.kuaiai-assistant-chat-tab-r02.description':
+    '点击全屏会新开 UniTabs 标签 /apps/kuaiai/chat，不再覆盖当前业务页；标签标题为 KU-AI 对话。',
+  'pages.dashboard.updateLog.entries.kuaiai-assistant-unitab-fullscreen-r01.title':
+    'KU-AI 对话框支持内容区全屏',
+  'pages.dashboard.updateLog.entries.kuaiai-assistant-unitab-fullscreen-r01.description':
+    '悬浮助手全屏改为新开 UniTabs 标签页 /apps/kuaiai/chat，在内容区 16px 留白内对话，无流光外框。',
+  'pages.dashboard.updateLog.entries.kuaiai-chat-403-client-channel-r01.title':
+    '修复 KU-AI 对话请求 403',
+  'pages.dashboard.updateLog.entries.kuaiai-chat-403-client-channel-r01.description':
+    '悬浮助手发消息走独立 fetch，未带 PC 客户端渠道头会被写门禁拒绝；已与 apiRequest 统一携带 X-Client-Channel。',
+  'pages.dashboard.updateLog.entries.kuaiai-settings-remove-ocr-workbuddy-pro-r03.title':
+    'KU-AI 模型设置页移除 OCR 与 WorkBuddy 表单',
+  'pages.dashboard.updateLog.entries.kuaiai-settings-remove-ocr-workbuddy-pro-r03.description':
+    'Pro 真源已去掉模型设置中的 OCR 与 WorkBuddy 配置块（改在应用连接器维护）；避免 workspace 组装后旧页面再次覆盖本地删除。',
+  'pages.dashboard.updateLog.entries.lab-request-material-quick-create-dist-r01.title':
+    '修复实验委托单物料下拉缺少快速新增',
+  'pages.dashboard.updateLog.entries.lab-request-material-quick-create-dist-r01.description':
+    '委托单物料选择恢复「快速新增物料」入口，并避免 fieldProps 覆盖下拉底栏；本地开发或重新构建前端后即可在下拉底部看到该按钮。',
+  'pages.dashboard.updateLog.entries.rd-deliverable-type-dictionary-r01.title':
+    '研发交付物类型改由数据字典维护',
+  'pages.dashboard.updateLog.entries.rd-deliverable-type-dictionary-r01.description':
+    '交付物类型迁入系统字典 RD_DELIVERABLE_TYPE；新建或编辑时可在下拉底部快速新增类型，列表与详情统一读字典标签，内置类型码与签核发放逻辑不变。',
+  'pages.dashboard.updateLog.entries.lab-request-material-quick-create-r01.title':
+    '实验委托单物料支持快速新增',
+  'pages.dashboard.updateLog.entries.lab-request-material-quick-create-r01.description':
+    '新建或编辑委托单时，物料下拉底部提供「快速新增物料」，与销售订单等单据一致，保存后可直接选中新建物料。',
+  'pages.dashboard.updateLog.entries.user-detail-roles-wrap-qr-r01.title':
+    '修复用户详情多角色被二维码遮挡',
+  'pages.dashboard.updateLog.entries.user-detail-roles-wrap-qr-r01.description':
+    '用户详情基本信息中角色徽章改为自动换行，并限制在字段列宽度内，避免多角色时横向溢出盖住右侧员工二维码。',
+  'pages.dashboard.updateLog.entries.antd-charts-vite-prebundle-504-r01.title':
+    '修复平台看板图表加载失败',
+  'pages.dashboard.updateLog.entries.antd-charts-vite-prebundle-504-r01.description':
+    '开发态将图表库纳入 Vite 预构建，避免冷启动按需打包超时导致看板白屏；图表懒加载失败时只降级图表区，不再拖垮整页。',
+  'pages.dashboard.updateLog.entries.planning-procurement-automation-r01.title':
+    '业务自动化：需求计算执行与采购下推',
+  'pages.dashboard.updateLog.entries.planning-procurement-automation-r01.description':
+    '配置中心「业务自动化」新增需求计算创建后自动执行、完成后自动下推采购，以及采购管理自动审核与下推收货通知；默认关闭，须先采购申请时改推采购申请。',
+  'pages.dashboard.updateLog.entries.data-backup-restore-unique-dedupe-r01.title':
+    '修复数据备份恢复撞编码规则唯一约束',
+  'pages.dashboard.updateLog.entries.data-backup-restore-unique-dedupe-r01.description':
+    '租户恢复时若备份内存在多条未删除的同编码规则等 live 唯一键重复，导入前自动去重保留最后一行，避免 COPY 报 uidx_*_live 失败整单回滚。',
   'pages.dashboard.updateLog.entries.data-backup-restore-id-align-r01.title':
     '修复数据备份恢复后关联 ID 对不上',
   'pages.dashboard.updateLog.entries.data-backup-restore-id-align-r01.description':
@@ -32383,6 +32683,10 @@ export default {
     '表单保存失败会提示原因',
   'pages.dashboard.updateLog.entries.form-modal-save-error-visible-r01.description':
     '新建编辑弹窗保存时，接口校验失败会弹出具体原因，不再出现点了保存却没有任何提示。',
+  'pages.dashboard.updateLog.entries.funide-oa-rd-dashboard-structure-drawings-r01.title':
+    '研发看板增加 2D/3D/模具图入口',
+  'pages.dashboard.updateLog.entries.funide-oa-rd-dashboard-structure-drawings-r01.description':
+    '福尼特OA 研发看板快捷入口与项目工作台协同事项增加 2D图、3D图、模具图及DFM，与文控资料菜单同页；从项目进入时按项目筛选交付物列表。',
   'pages.dashboard.updateLog.entries.funide-oa-trial-flow-profile-tenant-import-r01.title':
     '试流单表单配置加载修复',
   'pages.dashboard.updateLog.entries.funide-oa-trial-flow-profile-tenant-import-r01.description':
@@ -32407,6 +32711,14 @@ export default {
     '图档发放保存需填写部门与使用人',
   'pages.dashboard.updateLog.entries.funide-oa-drawing-distribution-party-r01.description':
     '图纸下发的新建图档发放补回部门与使用人。这两项是发放单必填，缺了保存会被拒绝且之前没有提示。',
+  'pages.dashboard.updateLog.entries.kuaioa-attendance-line-roster-r01.title':
+    '月度考勤按产线拉人空白',
+  'pages.dashboard.updateLog.entries.kuaioa-attendance-line-roster-r01.description':
+    '考勤单填写产线后，名单改为按产线匹配员工（兼容编码+名称与纯名称），不再被车间名不一致卡成空白；草稿单可点「刷新名单」补人。',
+  'pages.dashboard.updateLog.entries.attendance-fill-viewport-height-r02.title':
+    '月度考勤填报表体铺满剩余高度',
+  'pages.dashboard.updateLog.entries.attendance-fill-viewport-height-r02.description':
+    '填报页表托盘占满标签内容区剩余高度，表体限高按托盘与横向滚动条实测，消除表底大块留白；页外仍只留一档 16px 间距。',
   'pages.dashboard.updateLog.entries.attendance-fill-bottom-gap-r01.title':
     '月度考勤填报表底只留一档间距',
   'pages.dashboard.updateLog.entries.attendance-fill-bottom-gap-r01.description':
@@ -32767,10 +33079,30 @@ export default {
     '订单跟踪顶栏模糊搜索不生效',
   'pages.dashboard.updateLog.entries.haoligo-order-tracking-fuzzy-search-r01.description':
     '列表请求误从 params 取 keyword，而 UniTable 模糊词在 searchFormValues；已改为 pickListSearchKeyword，搜订单号等可正确过滤。',
+  'pages.dashboard.updateLog.entries.haoligo-output-record-prod-dept-list-r01.title':
+    '产出单列表生产部门列与筛选',
+  'pages.dashboard.updateLog.entries.haoligo-output-record-prod-dept-list-r01.description':
+    '注塑机/设备产出单列表将生产部门列排在设备前，并增加「按照生产部门查询」筛选。',
+  'pages.dashboard.updateLog.entries.haoligo-output-record-production-dept-r01.title':
+    '产出单扫码带出生产部门',
+  'pages.dashboard.updateLog.entries.haoligo-output-record-production-dept-r01.description':
+    '注塑机产出单与设备产出单在扫码或「带出」制令单时，同步带出制令单生产部门；数据集配置可映射生产部门列；手机端同步。',
+  'pages.dashboard.updateLog.entries.haoligo-order-tracking-workflow-r01.title':
+    '订单跟踪发货付款与排产拆分',
+  'pages.dashboard.updateLog.entries.haoligo-order-tracking-workflow-r01.description':
+    '取消行内「价格/生产/财务」：新建含合同金额与附件并提交生产选人；排产与完成分开更新；「发货信息跟踪」支持分批明细；「付款信息跟踪」提交财务后由财务填开票。',
+  'pages.dashboard.updateLog.entries.haoligo-monthly-ledger-submit-finance-r01.title':
+    '月度工厂台账提交财务选人',
+  'pages.dashboard.updateLog.entries.haoligo-monthly-ledger-submit-finance-r01.description':
+    '销售填完后点「提交财务」多选接收人并通知；财务账号看到已提交单据后点「开票信息」填写发票号、金额与时间。',
+  'pages.dashboard.updateLog.entries.haoligo-monthly-ledger-uninvoiced-calc-r01.title':
+    '月度工厂台账开票总数与未开票自动计算',
+  'pages.dashboard.updateLog.entries.haoligo-monthly-ledger-uninvoiced-calc-r01.description':
+    '「本月开票明细」改为「本月开票总数」；未开票总数=本月发货总数−本月开票总数，表单只读自动回填，保存时后端同步重算。',
   'pages.dashboard.updateLog.entries.haoligo-monthly-ledger-invoice-fields-r01.title':
     '月度工厂台账补齐开票明细与发票号',
   'pages.dashboard.updateLog.entries.haoligo-monthly-ledger-invoice-fields-r01.description':
-    '销售新建/编辑可填本月开票明细、未开票总数并上传开票明细 Excel；财务跟踪改为下载该 Excel，不再录入未开票总数，并增加发票号。',
+    '销售新建/编辑可填本月开票总数、未开票总数并上传开票明细 Excel；财务跟踪改为下载该 Excel，不再录入未开票总数，并增加发票号。',
   'pages.dashboard.updateLog.entries.haoligo-order-tracking-list-route-r01.title':
     '订单跟踪列表接口误挂路由导致整页无数据',
   'pages.dashboard.updateLog.entries.haoligo-order-tracking-list-route-r01.description':
@@ -42446,6 +42778,10 @@ export default {
   'app.kuaizhizao.salesOrder.returnWarehouseIdPlaceholder': '退货仓库ID',
   'app.kuaizhizao.salesOrder.returnWarehouseNamePlaceholder': '退货仓库名称（可选）',
   'app.kuaizhizao.salesOrder.returnQty': '退货数量',
+  'app.kuaizhizao.salesOrder.directPushBomSectionTitle': 'BOM 版本（可选）',
+  'app.kuaizhizao.salesOrder.directPushBomSectionHint':
+    '与需求计算一致：可为本单产品指定 BOM 版本；留空则各物料使用默认版本。下推后将锁定到工单。',
+  'app.kuaizhizao.salesOrder.directPushBomLoading': '正在加载 BOM 版本…',
   'app.kuaizhizao.salesOrder.pushModeLabel': '下推模式：',
   'app.kuaizhizao.salesOrder.pushModeDraft': '草稿下推',
   'app.kuaizhizao.salesOrder.pushModeConfirm': '正式下推',
@@ -43108,6 +43444,7 @@ export default {
   'app.kuaioa.formBusinessType.review_sheet': '评审单',
   'app.kuaioa.formBusinessType.material_issue': '领料单',
   'app.kuaioa.leave.type.annual': '年假',
+  'app.kuaioa.leave.type.work_injury': '工伤',
   'app.kuaioa.leave.type.business_trip': '出差',
   'app.kuaioa.leave.type.personal': '事假',
   'app.kuaioa.leave.type.sick': '病假',
@@ -44290,6 +44627,8 @@ export default {
   'components.uniAudit.rejectTargetHint': '请选择驳回落点',
   'components.uniAudit.rejectTargetPrevious': '驳回到上一级',
   'components.uniAudit.rejectTargetSubmitter': '驳回到制单人',
+  'components.uniAudit.rejectConfirmTitle': '确认驳回',
+  'components.uniAudit.rejectConfirmOk': '确认驳回',
   'components.uniAudit.rejectReasonPlaceholder': '请输入驳回原因（可选）',
   'components.uniAudit.transfer': '转交',
   'components.uniAudit.addSign': '加签',
@@ -44309,6 +44648,18 @@ export default {
     '试流单研发项目支持关联或手填代号',
   'pages.dashboard.updateLog.entries.kuaiplm-trial-flow-project-ref-r01.description':
     '新建试流单时研发项目与产品固件、样品加工一致：可从列表选择项目，也可直接手填项目代号（无需先建项目档案）。',
+  'pages.dashboard.updateLog.entries.mrp-work-order-bom-snapshot-r01.title':
+    '需求计算下推工单锁定 BOM 版本',
+  'pages.dashboard.updateLog.entries.mrp-work-order-bom-snapshot-r01.description':
+    '从需求计算下推生产工单时，将计算所用的全局/按物料 BOM 版本写入工单并在齐套、缺料与领料上限展开中沿用；工单详情展示成品 BOM 版本。已下推的历史工单不受影响，需重新下推或手工对齐。',
+  'pages.dashboard.updateLog.entries.approval-previous-approver-bridge-r01.title':
+    '修复「上一节点人员」分支在首审即报错',
+  'pages.dashboard.updateLog.entries.approval-previous-approver-bridge-r01.description':
+    '条件分支设为上一节点人员选择时，若中间还有空审批人自动跳过的节点，现由当前有人的审批节点先选分支再审核通过，不再在首审推进时提示禁止默认跳转。',
+  'pages.dashboard.updateLog.entries.sales-direct-push-bom-r01.title':
+    '销售订单直推工单可选 BOM 版本',
+  'pages.dashboard.updateLog.entries.sales-direct-push-bom-r01.description':
+    '销售订单直推工单预览在启用多版本 BOM 时可按订单行产品指定 BOM 版本，下推后写入工单快照，与需求计算下推一致用于齐套与领料展开。',
   'pages.dashboard.updateLog.entries.approval-pending-wecom-push-r01.title':
     '审批待办同步推送企业微信',
   'pages.dashboard.updateLog.entries.approval-pending-wecom-push-r01.description':

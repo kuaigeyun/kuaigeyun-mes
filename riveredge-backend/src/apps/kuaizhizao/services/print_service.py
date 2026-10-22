@@ -6,6 +6,7 @@
 Author: Luigi Lu
 Date: 2025-01-01
 """
+from apps.common.optional_pro import require_pro_orm
 
 import base64
 import html as html_lib
@@ -1195,6 +1196,7 @@ class DocumentPrintService:
             )
 
         elif document_type == "finance_payment":
+            require_pro_orm("kuaicaiwu")
             from apps.kuaicaiwu.models.payment import Payment as FinancePayment
 
             document = await FinancePayment.get_or_none(
@@ -1914,6 +1916,7 @@ class DocumentPrintService:
     ) -> Dict[str, Any]:
         """格式化快财务付款单打印数据（朴素黑白）"""
         from core.utils.amount_precision import format_business_amount
+        require_pro_orm("kuaicaiwu")
         from apps.kuaicaiwu.services.finance_voucher_enrichment import (
             _list_payment_pull_source_docs,
         )
@@ -1948,6 +1951,7 @@ class DocumentPrintService:
 
         bank_label = ""
         if getattr(payment, "bank_account_id", None):
+            require_pro_orm("kuaicaiwu")
             from apps.kuaicaiwu.models.bank_account import BankAccount
 
             acct = await BankAccount.get_or_none(

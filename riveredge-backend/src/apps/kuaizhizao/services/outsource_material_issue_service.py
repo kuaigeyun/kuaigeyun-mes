@@ -8,6 +8,7 @@
 Author: Auto (AI Assistant)
 Date: 2026-01-16
 """
+from apps.common.optional_pro import require_pro_orm
 
 import uuid
 from datetime import datetime
@@ -502,6 +503,7 @@ class OutsourceMaterialIssueService(AppBaseService[OutsourceMaterialIssue]):
         # 获取完成人信息
         user_info = await self.get_user_info(completed_by)
 
+        require_pro_orm("kuaicaiwu")
         from apps.kuaicaiwu.services.inventory_cost_service import InventoryCostService
 
         unit_cost = await InventoryCostService().get_material_unit_cost_or_zero(

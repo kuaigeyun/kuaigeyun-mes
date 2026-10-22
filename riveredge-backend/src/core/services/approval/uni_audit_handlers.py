@@ -727,6 +727,8 @@ async def _dispatch_receivable(
     user_id: int,
     reason: Optional[str],
 ) -> Any:
+    from apps.common.optional_pro import require_pro_orm
+    require_pro_orm('kuaicaiwu')
     from apps.kuaicaiwu.services.finance_service import ReceivableService
 
     svc = ReceivableService()
@@ -753,6 +755,8 @@ async def _dispatch_payable(
     user_id: int,
     reason: Optional[str],
 ) -> Any:
+    from apps.common.optional_pro import require_pro_orm
+    require_pro_orm('kuaicaiwu')
     from apps.kuaicaiwu.services.finance_service import PayableService
 
     svc = PayableService()
@@ -779,6 +783,8 @@ async def _dispatch_purchase_invoice(
     user_id: int,
     reason: Optional[str],
 ) -> Any:
+    from apps.common.optional_pro import require_pro_orm
+    require_pro_orm('kuaicaiwu')
     from apps.kuaicaiwu.services.finance_service import PurchaseInvoiceService
 
     svc = PurchaseInvoiceService()
@@ -902,6 +908,8 @@ async def _dispatch_product_firmware(
     user_id: int,
     reason: Optional[str],
 ) -> Any:
+    from apps.common.optional_pro import require_pro_orm
+    require_pro_orm('kuaiplm')
     from apps.kuaiplm.services.product_firmware_service import ProductFirmwareService
 
     svc = ProductFirmwareService()
@@ -925,6 +933,8 @@ async def _dispatch_lab_request(
     user_id: int,
     reason: Optional[str],
 ) -> Any:
+    from apps.common.optional_pro import require_pro_orm
+    require_pro_orm('kuaiplm')
     from apps.kuaiplm.schemas.lab_request import LabRequestRejectRequest
     from apps.kuaiplm.services.lab_request_service import LabRequestService
 
@@ -954,6 +964,8 @@ async def _dispatch_production_file(
     user_id: int,
     reason: Optional[str],
 ) -> Any:
+    from apps.common.optional_pro import require_pro_orm
+    require_pro_orm('kuaiplm')
     from apps.kuaiplm.services.production_file_service import ProductionFileService
 
     svc = ProductionFileService()
@@ -1005,6 +1017,8 @@ async def _dispatch_trial_flow(
     user_id: int,
     reason: Optional[str],
 ) -> Any:
+    from apps.common.optional_pro import require_pro_orm
+    require_pro_orm('kuaiplm')
     from apps.kuaiplm.services.trial_flow_service import TrialFlowService
 
     svc = TrialFlowService()
@@ -1102,6 +1116,8 @@ async def _dispatch_engineering_change(
     user_id: int,
     reason: Optional[str],
 ) -> Any:
+    from apps.common.optional_pro import require_pro_orm
+    require_pro_orm('kuaiplm')
     from apps.kuaiplm.services.engineering_change_service import EngineeringChangeService
 
     svc = EngineeringChangeService()
@@ -1125,6 +1141,8 @@ async def _dispatch_sample_process(
     user_id: int,
     reason: Optional[str],
 ) -> Any:
+    from apps.common.optional_pro import require_pro_orm
+    require_pro_orm('kuaiplm')
     from apps.kuaiplm.services.sample_process_service import SampleProcessService
 
     svc = SampleProcessService()
@@ -1148,6 +1166,8 @@ async def _dispatch_prototype_build_sheet(
     user_id: int,
     reason: Optional[str],
 ) -> Any:
+    from apps.common.optional_pro import require_pro_orm
+    require_pro_orm('kuaiplm')
     from apps.kuaiplm.services.prototype_build_sheet_service import PrototypeBuildSheetService
 
     svc = PrototypeBuildSheetService()
@@ -1201,6 +1221,8 @@ async def _dispatch_rd_deliverable(
     user_id: int,
     reason: Optional[str],
 ) -> Any:
+    from apps.common.optional_pro import require_pro_orm
+    require_pro_orm('kuaiplm')
     from apps.kuaiplm.models.rd_project import RdProjectDeliverable
     from apps.kuaiplm.services.rd_project_service import RdProjectService
 
@@ -1236,6 +1258,8 @@ async def _dispatch_material_review(
     user_id: int,
     reason: Optional[str],
 ) -> Any:
+    from apps.common.optional_pro import require_pro_orm
+    require_pro_orm('kuaiplm')
     from apps.kuaiplm.services.material_review_service import MaterialReviewService
 
     svc = MaterialReviewService()
@@ -1259,6 +1283,8 @@ async def _dispatch_bom_collaboration(
     user_id: int,
     reason: Optional[str],
 ) -> Any:
+    from apps.common.optional_pro import require_pro_orm
+    require_pro_orm('kuaiplm')
     from apps.kuaiplm.services.bom_collaboration_service import BomCollaborationService
 
     svc = BomCollaborationService()
@@ -1282,6 +1308,8 @@ async def _dispatch_project_proposal(
     user_id: int,
     reason: Optional[str],
 ) -> Any:
+    from apps.common.optional_pro import require_pro_orm
+    require_pro_orm('kuaiplm')
     from apps.kuaiplm.services.project_proposal_service import ProjectProposalService
 
     svc = ProjectProposalService()
@@ -1305,6 +1333,8 @@ async def _dispatch_mold_sample(
     user_id: int,
     reason: Optional[str],
 ) -> Any:
+    from apps.common.optional_pro import require_pro_orm
+    require_pro_orm('kuaiplm')
     from apps.kuaiplm.services.mold_sample_order_service import MoldSampleOrderService
 
     svc = MoldSampleOrderService()
@@ -1436,6 +1466,8 @@ async def _dispatch_kuaioa_form_request(
     user_id: int,
     reason: Optional[str],
 ) -> Any:
+    from apps.common.optional_pro import require_pro_orm
+    require_pro_orm('kuaioa')
     from apps.kuaioa.services.form_service import FormRequestService, apply_form_request_decision
 
     svc = FormRequestService()
@@ -1460,6 +1492,8 @@ async def _dispatch_kuaioa_asset_purchase(
     user_id: int,
     reason: Optional[str],
 ) -> Any:
+    from apps.common.optional_pro import require_pro_orm
+    require_pro_orm('kuaioa')
     from apps.kuaioa.services.asset_service import AssetPurchaseService, apply_asset_purchase_decision
 
     svc = AssetPurchaseService()
@@ -1486,6 +1520,7 @@ def _make_kuaioa_dispatch(
     revoke_method: str,
     decision_import: str,
     decision_fn: str,
+    withdraw_method: Optional[str] = None,
 ):
     async def dispatch(
         action: str,
@@ -1535,6 +1570,9 @@ def _make_kuaioa_dispatch(
             if result is not None:
                 return result
             return await get_fn(tenant_id, entity_id)
+        if action == "withdraw":
+            method = withdraw_method or revoke_method
+            return await getattr(svc, method)(tenant_id, entity_id, user_id)
         if action == "revoke":
             return await getattr(svc, revoke_method)(tenant_id, entity_id, user_id)
         _unsupported(entity_key, action)
@@ -1549,6 +1587,7 @@ _dispatch_kuaioa_leave = _make_kuaioa_dispatch(
     get_method="get_request",
     submit_method="submit_request",
     revoke_method="revoke_request",
+    withdraw_method="withdraw_request",
     decision_import="apps.kuaioa.services.leave_service",
     decision_fn="apply_leave_request_decision",
 )

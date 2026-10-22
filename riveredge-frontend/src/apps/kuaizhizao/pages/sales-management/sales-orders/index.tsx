@@ -68,6 +68,15 @@ import {
   SALES_DOC_LIST_FIELD_RANK,
 } from '../shared/documentFieldAlignment';
 import {
+  buildDocumentMaterialLineExtensionColumns,
+  buildPartnerMaterialLineColumns,
+} from '../shared/materialLineColumns';
+import {
+  buildDocumentDetailPartnerMaterialFormColumns,
+  buildDocumentDetailSpecModelFormColumns,
+  withMaterialLineFillMapping,
+} from '../shared/materialLineFormDetail';
+import {
   DOCUMENT_LINE_MATERIALS_COLUMN_WIDTH_FLAGS,
   renderDocumentLineMaterialsPreview,
 } from '../shared/documentLineMaterialsPreview';
@@ -78,6 +87,16 @@ import {
   ratioToPushProgressPercent,
 } from '../shared/DocumentPushProgressBar';
 import { collectSalesOrderPushDocuments } from '../shared/pushProgress';
+import {
+  DirectPushBomVersionFields,
+  type DirectPushBomMaterialRow,
+  type DirectPushBomParams,
+} from '../../../components/direct-push-bom-version/DirectPushBomVersionFields';
+import {
+  buildDirectPushBomPayload,
+  defaultMaterialBomVersionsFromRows,
+  loadDirectPushBomMaterials,
+} from '../../../components/direct-push-bom-version/loadDirectPushBomMaterials';
 import { applyCustomerFormFields } from '../shared/applyCustomerFormFields';
 import {
   SalesOrderPaymentMilestonesFields,
@@ -823,7 +842,7 @@ const SalesOrdersPage: React.FC = () => {
     invoice: true,
   };
   // 与 UniTable viewTypes 同步：table=订单维度；其余视图键（明细表格、帮助）走明细数据维度
-  const salesOrderListPersistenceId = 'apps.kuaizhizao.pages.sales-management.sales-orders-width-v1';
+  const salesOrderListPersistenceId = 'apps.kuaizhizao.pages.sales-management.sales-orders-width-v2';
   const [viewTypeState, setViewTypeState] = useState<'table' | 'detailTable' | 'help'>(() =>
     readPersistedUniTableViewType(salesOrderListPersistenceId, 'table', [
       'table',
@@ -1948,6 +1967,9 @@ const SalesOrdersPage: React.FC = () => {
   const [workCenterListLoading, setWorkCenterListLoading] = useState(false);
   const [workOrderPushMode, setWorkOrderPushMode] = useState<'draft' | 'confirm'>('draft');
   const [workOrderGranularity, setWorkOrderGranularity] = useState<'grouped' | 'peer_group'>('grouped');
+  const [workOrderBomParams, setWorkOrderBomParams] = useState<DirectPushBomParams>({});
+  const [workOrderBomMaterials, setWorkOrderBomMaterials] = useState<DirectPushBomMaterialRow[]>([]);
+  const [workOrderBomMaterialsLoading, setWorkOrderBomMaterialsLoading] = useState(false);
   const [pushShipmentNoticeWarehouseOptions, setPushShipmentNoticeWarehouseOptions] = useState<Array<{ label: string; value: number }>>([]);
   const [pushShipmentNoticeLineWh, setPushShipmentNoticeLineWh] = useState<Record<number, number>>({});
   const [pushReturnLineBatch, setPushReturnLineBatch] = useState<Record<number, string>>({});
@@ -1990,6 +2012,9 @@ const SalesOrdersPage: React.FC = () => {
     setWorkOrderSelectedWorkCenters({});
     setWorkOrderPushMode('draft');
     setWorkOrderGranularity('grouped');
+    setWorkOrderBomParams({});
+    setWorkOrderBomMaterials([]);
+    setWorkOrderBomMaterialsLoading(false);
     setPushShipmentNoticeWarehouseOptions([]);
     setPushShipmentNoticeLineWh({});
     setPushReturnLineBatch({});
@@ -2048,6 +2073,18 @@ const SalesOrdersPage: React.FC = () => {
           if (res.target_type === 'work_order') {
             const defaultMode = res.push_mode_default === 'confirm' ? 'confirm' : 'draft';
             setWorkOrderPushMode(defaultMode);
+            if (res.bom_multi_version_allowed) {
+              setWorkOrderBomMaterialsLoading(true);
+              void loadDirectPushBomMaterials(rows as PushPreviewResponse['items'])
+                .then((loaded) => {
+                  setWorkOrderBomMaterials(loaded);
+                  const defaults = defaultMaterialBomVersionsFromRows(loaded);
+                  if (Object.keys(defaults).length > 0) {
+                    setWorkOrderBomParams({ material_bom_versions: defaults });
+                  }
+                })
+                .finally(() => setWorkOrderBomMaterialsLoading(false));
+            }
           }
           if (res.target_type === 'shipment_notice' || res.target_type === 'sales_delivery' || res.target_type === 'sales_return') {
             void masterWarehouseApi.list({ is_active: true, limit: 500 }).then((whRes) => {
@@ -2157,6 +2194,7 @@ const SalesOrdersPage: React.FC = () => {
           messageApi.warning(t('app.kuaizhizao.salesOrder.masterDataMissingForConfirmPush'));
           return;
         }
+        const bomPayload = buildDirectPushBomPayload(workOrderBomParams);
         await pushPreviewAction.doPush({
           push_mode: workOrderPushMode,
           work_order_granularity: workOrderGranularity,
@@ -2164,6 +2202,7 @@ const SalesOrdersPage: React.FC = () => {
           selected_quantities: selectedQuantities,
           selected_work_centers: selectedWorkCenters,
           selected_item_remarks: selectedItemRemarks,
+          ...bomPayload,
         });
       } else if (pushPreviewData.target_type === 'shipment_notice') {
         const rows = (pushPreviewData.items || []).filter((row: any) => Number(row?.item_id) > 0);
@@ -3486,11 +3525,13 @@ const SalesOrdersPage: React.FC = () => {
       const rowFromMaterial = (m: Material, pricing: (typeof priced)[number]) => {
         const mainCode = m.mainCode ?? m.code ?? '';
         const st = m.sourceType ?? (m as any).source_type;
+        const snap = pricing.material as Material;
         return {
           material_id: m.id,
           material_code: mainCode,
           material_name: m.name ?? '',
-          material_spec: m.specification ?? '',
+          material_spec: snap.specification ?? m.specification ?? '',
+          material_model: snap.model ?? m.model ?? '',
           material_unit: m.baseUnit ?? '',
           required_quantity: 1,
           delivery_date: coerceFormDate(formRef.current?.getFieldValue('delivery_date')) ?? undefined,
@@ -4335,6 +4376,7 @@ const SalesOrdersPage: React.FC = () => {
       dataIndex: 'material_spec',
       hideInTable: true,
     },
+    ...buildDocumentMaterialLineExtensionColumns(t, 'customer'),
     {
       title: t('common.unit'),
       dataIndex: 'material_unit',
@@ -4481,6 +4523,13 @@ const SalesOrdersPage: React.FC = () => {
           />
         );
       },
+    },
+    ...buildPartnerMaterialLineColumns(t, 'customer'),
+    {
+      title: t('common.remark'),
+      dataIndex: 'notes',
+      width: 120,
+      ellipsis: true,
     },
     {
       title: t('app.kuaizhizao.salesOrder.lifecycle'),
@@ -4927,15 +4976,13 @@ const SalesOrdersPage: React.FC = () => {
                                 <div style={{ flex: 1, minWidth: 200 }}>
                                   <UniMaterialSelect
                                     name={[index, 'material_id']}
+                                    listFieldKey={index}
+                                    listFieldName="items"
                                     label=""
                                     placeholder={t('app.kuaizhizao.salesOrder.selectMaterial')}
                                     required
                                     size={DOCUMENT_DETAIL_CONTROL_SIZE}
-                                    fillMapping={{
-                                      material_code: 'mainCode',
-                                      material_name: 'name',
-                                      material_spec: 'specification',
-                                    }}
+                                    fillMapping={withMaterialLineFillMapping()}
                                     fallbackOption={fallback}
                                     formItemProps={{ style: { margin: 0 } }}
                                     showQuickCreate
@@ -4992,17 +5039,7 @@ const SalesOrdersPage: React.FC = () => {
                           />
                         ) : null,
                     },
-                    {
-                      title: t('app.kuaizhizao.salesOrder.spec'),
-                      dataIndex: 'material_spec',
-                      width: DOCUMENT_DETAIL_COL_WIDTH.spec,
-                      ...DOCUMENT_DETAIL_TEXT_COL,
-                      render: (_: any, __: any, index: number) => (
-                        <AntForm.Item name={[index, 'material_spec']} style={{ margin: 0 }}>
-                          <Input placeholder={t('app.kuaizhizao.salesOrder.spec')} size={DOCUMENT_DETAIL_CONTROL_SIZE} />
-                        </AntForm.Item>
-                      ),
-                    },
+                    ...buildDocumentDetailSpecModelFormColumns(t),
                     {
                       title: t('common.unit'),
                       dataIndex: 'material_unit',
@@ -5408,6 +5445,7 @@ const SalesOrdersPage: React.FC = () => {
                         </AntForm.Item>
                       ),
                     },
+                    ...buildDocumentDetailPartnerMaterialFormColumns(t, 'customer'),
                     {
                       title: t('common.remark'),
                       dataIndex: 'notes',
@@ -6560,6 +6598,20 @@ const SalesOrdersPage: React.FC = () => {
                 style={{ marginBottom: 8 }}
                 title={t('app.kuaizhizao.salesOrder.masterDataMissingAlert')}
               />
+            ) : null}
+            {pushPreviewData.target_type === 'work_order' && pushPreviewData.bom_multi_version_allowed ? (
+              workOrderBomMaterialsLoading ? (
+                <div style={{ marginBottom: 12 }}>
+                  <Spin size="small" /> {t('app.kuaizhizao.salesOrder.directPushBomLoading')}
+                </div>
+              ) : (
+                <DirectPushBomVersionFields
+                  enabled
+                  materials={workOrderBomMaterials}
+                  value={workOrderBomParams}
+                  onChange={setWorkOrderBomParams}
+                />
+              )
             ) : null}
             {pushPreviewData.target_type === 'work_order' && pushPreviewData.items?.length > 0 ? (
               <Table

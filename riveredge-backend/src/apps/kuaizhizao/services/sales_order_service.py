@@ -31,12 +31,22 @@ from apps.master_data.models.customer import Customer
 from apps.master_data.models.process import ProcessRoute
 from apps.kuaizhizao.schemas.quote import QuoteBreakdownResponse, QuoteItemResponse
 from apps.kuaizhizao.models.sales_order_item import SalesOrderItem
+from apps.kuaizhizao.utils.document_line_material_snapshot import (
+    enrich_line_dicts_with_partner_snapshots,
+    partner_snapshot_fields_from_source_line,
+    snapshot_kwargs_for_orm,
+)
 from apps.kuaizhizao.models.work_order import WorkOrder
 from apps.kuaizhizao.models.demand import Demand
 from apps.kuaizhizao.models.demand_item import DemandItem
 from apps.kuaizhizao.models.sales_delivery import SalesDelivery
 from apps.kuaizhizao.models.sales_delivery_item import SalesDeliveryItem
-from apps.common.optional_pro import import_pro_attr, import_pro_module, pro_app_available
+from apps.common.optional_pro import (
+    import_pro_attr,
+    import_pro_module,
+    pro_app_available,
+    pro_orm_ready,
+)
 from apps.kuaizhizao.models.shipment_notice import ShipmentNotice
 from apps.kuaizhizao.models.shipment_notice_item import ShipmentNoticeItem
 from apps.kuaizhizao.models.state_transition import StateTransitionLog
@@ -84,7 +94,7 @@ class SalesOrderService:
 
     @staticmethod
     async def _tenant_base_currency(tenant_id: int) -> str:
-        if not pro_app_available("kuaicaiwu"):
+        if not pro_orm_ready("kuaicaiwu"):
             return ""
         GlSettingsService = import_pro_attr(
             "apps.kuaicaiwu.services.gl.settings_service", "GlSettingsService"
@@ -639,7 +649,7 @@ class SalesOrderService:
         invoiced_by_order: Dict[int, Decimal] = defaultdict(lambda: Decimal("0"))
         received_by_order: Dict[int, Decimal] = defaultdict(lambda: Decimal("0"))
 
-        if pro_app_available("kuaicaiwu"):
+        if pro_orm_ready("kuaicaiwu"):
             Invoice = import_pro_attr("apps.kuaicaiwu.models.invoice", "Invoice")
             Receivable = import_pro_attr("apps.kuaicaiwu.models.receivable", "Receivable")
             source_types = import_pro_module("apps.kuaicaiwu.constants.finance_source_types")
@@ -1178,6 +1188,9 @@ class SalesOrderService:
                     material_code=_material_val(it, "material_code", "code"),
                     material_name=_material_val(it, "material_name", "name", 200),
                     material_spec=_material_val(it, "material_spec", "spec", 200),
+                    material_model=(getattr(it, "material_model", None) or None),
+                    partner_material_code=(getattr(it, "partner_material_code", None) or None),
+                    partner_material_name=(getattr(it, "partner_material_name", None) or None),
                     material_unit=_material_val(it, "material_unit", "unit"),
                     required_quantity=it.order_quantity if getattr(it, "order_quantity", None) is not None else Decimal("0"),
                     delivery_date=getattr(it, "delivery_date", date.today()),
@@ -1333,7 +1346,7 @@ class SalesOrderService:
             )
         remaining_wo = order_total - pushed_wo_qty
         invoice_remainder = Decimal("0")
-        if pro_app_available("kuaicaiwu"):
+        if pro_orm_ready("kuaicaiwu"):
             SalesInvoiceService = import_pro_attr(
                 "apps.kuaicaiwu.services.sales_invoice_service", "SalesInvoiceService"
             )
@@ -1624,7 +1637,7 @@ class SalesOrderService:
         customer_name: Optional[str],
         order_total_amount: Decimal,
     ) -> None:
-        if not pro_app_available("kuaicaiwu"):
+        if not pro_orm_ready("kuaicaiwu"):
             return
         CreditLimitService = import_pro_attr(
             "apps.kuaicaiwu.services.credit_limit_service", "CreditLimitService"
@@ -2029,6 +2042,13 @@ class SalesOrderService:
                 subtotal += row["_item_amount"]
                 item_rows.append(row)
 
+            item_rows = await enrich_line_dicts_with_partner_snapshots(
+                tenant_id,
+                partner_type="customer",
+                partner_id=int(order_dict.get("customer_id") or 0) or None,
+                lines=item_rows,
+            )
+
             discount = Decimal(str(getattr(sales_order_data, "discount_amount", None) or 0))
             # 仅调用方显式传入 total_amount 时才整单覆盖；省略（含旧默认 0）按明细汇总
             provided_total = (
@@ -2068,6 +2088,7 @@ class SalesOrderService:
                         material_name=row["material_name"],
                         material_spec=row["material_spec"],
                         material_unit=row["material_unit"],
+                        **snapshot_kwargs_for_orm(row),
                         order_quantity=row["order_quantity"],
                         delivered_quantity=row["delivered_quantity"],
                         remaining_quantity=row["remaining_quantity"],
@@ -2248,7 +2269,6 @@ class SalesOrderService:
         from apps.kuaizhizao.services.sales_order_code_sync import (
             sales_order_downstream_by_ids,
         )
-        from apps.kuaicaiwu.services.sales_invoice_service import SalesInvoiceService
         from apps.kuaizhizao.services.sales_order_purchase_push import (
             batch_has_purchasable_remaining,
             require_purchase_requisition_for_tenant,
@@ -2272,6 +2292,16 @@ class SalesOrderService:
                 tenant_id, [order], order_to_deliveries
             )
             return finance_map.get(sales_order_id, {})
+
+        async def _load_invoice_remainder_one() -> Decimal:
+            if not pro_orm_ready("kuaicaiwu"):
+                return Decimal("0")
+            SalesInvoiceService = import_pro_attr(
+                "apps.kuaicaiwu.services.sales_invoice_service", "SalesInvoiceService"
+            )
+            return await SalesInvoiceService().resolve_sales_order_invoice_remainder(
+                tenant_id, order
+            )
 
         (
             demand,
@@ -2302,7 +2332,7 @@ class SalesOrderService:
             self._pushed_work_orders_by_sales_order(tenant_id, [sales_order_id]),
             SalesOrderTermsService.load_payment_milestones(tenant_id, sales_order_id),
             sales_order_downstream_by_ids(tenant_id, [sales_order_id]),
-            SalesInvoiceService().resolve_sales_order_invoice_remainder(tenant_id, order),
+            _load_invoice_remainder_one(),
             batch_has_purchasable_remaining(tenant_id, {int(order.id): capability_items}),
             _order_prepayment_linked_by_ids(
                 tenant_id,
@@ -2878,7 +2908,7 @@ class SalesOrderService:
             )
 
         async def _load_invoice_remainder() -> Dict[int, Decimal]:
-            if not pro_app_available("kuaicaiwu"):
+            if not pro_orm_ready("kuaicaiwu"):
                 return {}
             SalesInvoiceService = import_pro_attr(
                 "apps.kuaicaiwu.services.sales_invoice_service", "SalesInvoiceService"
@@ -3315,6 +3345,12 @@ class SalesOrderService:
                     total_qty += row["order_quantity"]
                     subtotal += row["_item_amount"]
                     item_rows.append(row)
+                item_rows = await enrich_line_dicts_with_partner_snapshots(
+                    tenant_id,
+                    partner_type="customer",
+                    partner_id=int(getattr(order, "customer_id", None) or 0) or None,
+                    lines=item_rows,
+                )
                 discount = Decimal(str(getattr(sales_order_data, "discount_amount", None) or 0))
                 provided_total = (
                     sales_order_data.total_amount
@@ -3353,6 +3389,7 @@ class SalesOrderService:
                             material_name=row["material_name"],
                             material_spec=row["material_spec"],
                             material_unit=row["material_unit"],
+                            **snapshot_kwargs_for_orm(row),
                             order_quantity=row["order_quantity"],
                             delivered_quantity=row["delivered_quantity"],
                             remaining_quantity=row["remaining_quantity"],
@@ -3604,7 +3641,7 @@ class SalesOrderService:
                 tenant_id, sales_order_id, submitted_by
             )
             order_row = await SalesOrder.get(tenant_id=tenant_id, id=sales_order_id)
-            if pro_app_available("kuaicaiwu"):
+            if pro_orm_ready("kuaicaiwu"):
                 ensure_prepayment_receipt_for_sales_order = import_pro_attr(
                     "apps.kuaicaiwu.services.finance_integration_hooks",
                     "ensure_prepayment_receipt_for_sales_order",
@@ -3773,7 +3810,7 @@ class SalesOrderService:
                     side_effect_errors.append(msg)
                     return None
 
-            if pro_app_available("kuaicaiwu"):
+            if pro_orm_ready("kuaicaiwu"):
                 ensure_prepayment_receipt_for_sales_order = import_pro_attr(
                     "apps.kuaicaiwu.services.finance_integration_hooks",
                     "ensure_prepayment_receipt_for_sales_order",
@@ -4544,6 +4581,8 @@ class SalesOrderService:
         selected_item_remarks: Optional[Dict[int, str]] = None,
         work_order_granularity: Optional[str] = None,
         push_mode: Optional[str] = None,
+        bom_version: Optional[str] = None,
+        material_bom_versions: Optional[Dict[Any, Any]] = None,
     ) -> Dict[str, Any]:
         """
         直推销售订单到工单（跳过需求计算）。
@@ -4635,6 +4674,25 @@ class SalesOrderService:
         raw_granularity = (work_order_granularity or "").strip().lower()
         if raw_granularity not in ("grouped", "peer_group"):
             raw_granularity = "grouped"
+
+        bom_multi_allowed = await self.business_config_service.get_bom_multi_version_allowed(
+            tenant_id
+        )
+        bom_params: Dict[str, Any] = {}
+        if bom_multi_allowed:
+            from apps.kuaizhizao.utils.mrp_bom_snapshot import normalize_material_bom_versions
+
+            mbv = normalize_material_bom_versions(material_bom_versions)
+            if bom_version and str(bom_version).strip():
+                bom_params["bom_version"] = str(bom_version).strip()
+            if mbv:
+                bom_params["material_bom_versions"] = mbv
+
+        seed_material_ids = {
+            int(getattr(it, "material_id", 0) or 0)
+            for it in items
+            if getattr(it, "material_id", None)
+        }
 
         from datetime import datetime
         from apps.kuaizhizao.services.work_order_service import WorkOrderService
@@ -4732,11 +4790,19 @@ class SalesOrderService:
             else:
                 line_remarks = (getattr(it, "notes", None) or "").strip() or None
 
+            from apps.kuaizhizao.utils.mrp_bom_snapshot import resolve_mrp_version_for_material
+
+            root_version, root_use_default = resolve_mrp_version_for_material(
+                bom_params or None,
+                material_id,
+                seed_material_ids=seed_material_ids,
+            )
             bom = await get_bom_by_material_id(
                 tenant_id=tenant_id,
                 material_id=it.material_id,
                 only_approved=True,
-                use_default=True,
+                version=root_version,
+                use_default=root_use_default if not root_version else False,
             )
             material_row = await Material.get_or_none(
                 tenant_id=tenant_id, id=material_id, deleted_at__isnull=True
@@ -4766,16 +4832,24 @@ class SalesOrderService:
                     cfg_selections = getattr(it, "configurable_selections", None)
                     if cfg_selections and isinstance(cfg_selections, dict):
                         cfg_selections = {k: int(v) if v is not None else v for k, v in cfg_selections.items()}
-                    requirements = await expand_bom_with_source_control(
+                    expand_kw: Dict[str, Any] = dict(
                         tenant_id=tenant_id,
                         material_id=it.material_id,
                         required_quantity=qty,
                         only_approved=True,
-                        use_default_bom=True,
                         variant_attributes=variant_attrs,
                         configurable_selections=cfg_selections,
                         flatten_intermediate_subassemblies=True,
                     )
+                    if bom_params:
+                        expand_kw["bom_version"] = bom_params.get("bom_version")
+                        expand_kw["use_default_bom"] = False
+                        expand_kw["material_bom_versions"] = bom_params.get(
+                            "material_bom_versions"
+                        )
+                    else:
+                        expand_kw["use_default_bom"] = True
+                    requirements = await expand_bom_with_source_control(**expand_kw)
                     for req in requirements:
                         st = req.get("source_type")
                         if st in (SOURCE_TYPE_MAKE, SOURCE_TYPE_OUTSOURCE, SOURCE_TYPE_CONFIGURE):
@@ -4824,6 +4898,14 @@ class SalesOrderService:
                 delivery_date=info.get("earliest_delivery"),
                 today=to_site_date(resolve_business_datetime()),
             )
+            from apps.kuaizhizao.utils.mrp_bom_snapshot import build_bom_snapshot_from_params
+
+            bom_snap = await build_bom_snapshot_from_params(
+                tenant_id,
+                bom_params or None,
+                int(info["material_id"]),
+                seed_material_ids=seed_material_ids,
+            )
             wo_data = WorkOrderCreate(
                 code_rule="WORK_ORDER_CODE",
                 product_id=info["material_id"],
@@ -4839,6 +4921,10 @@ class SalesOrderService:
                 planned_start_date=planned_start_date,
                 planned_end_date=planned_end_date,
                 remarks=custom_remarks or default_remarks,
+                bom_id=bom_snap.get("bom_id"),
+                bom_version=bom_snap.get("bom_version"),
+                material_bom_versions=bom_snap.get("material_bom_versions"),
+                product_bom_version=bom_snap.get("product_bom_version"),
             )
             wo = await work_order_service.create_work_order(
                 tenant_id=tenant_id,
@@ -5173,6 +5259,7 @@ class SalesOrderService:
             preview_items.append(
                 {
                     "item_id": item_id,
+                    "material_id": mid,
                     "material_code": material_code,
                     "material_name": material_name,
                     "quantity": float(qty),
@@ -5200,6 +5287,9 @@ class SalesOrderService:
             "items": preview_items,
             "has_blocking_issues": has_blocking_issues,
             "push_mode_default": await self.business_config_service.get_push_default_mode(tenant_id),
+            "bom_multi_version_allowed": await self.business_config_service.get_bom_multi_version_allowed(
+                tenant_id
+            ),
             "tip": (
                 "确认后将按所选数量下推工单；系统会按 BOM 展开成品/半成品工单。"
                 "仓库现存量供参考；「其他销售占用」为除本单外有效销售订单未交付量（锁单口径），"
@@ -6067,6 +6157,7 @@ class SalesOrderService:
                     material_name=it.material_name or "",
                     material_spec=it.material_spec,
                     material_unit=it.material_unit or "",
+                    **partner_snapshot_fields_from_source_line(it),
                     notice_quantity=qty,
                     unit_price=it.unit_price or Decimal("0"),
                     total_amount=amt,
@@ -6303,6 +6394,7 @@ class SalesOrderService:
                         material_name=it.material_name or "",
                         material_spec=it.material_spec,
                         material_unit=it.material_unit or "",
+                        **partner_snapshot_fields_from_source_line(it),
                         notice_quantity=qty,
                         unit_price=it.unit_price or Decimal("0"),
                         total_amount=amt,

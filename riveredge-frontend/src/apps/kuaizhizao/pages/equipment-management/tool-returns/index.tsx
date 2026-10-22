@@ -9,7 +9,7 @@ import {
   ProFormSelect,
   ProFormTextArea,
 } from '@ant-design/pro-components';
-import { App, Button, Modal, Row, Col } from 'antd';
+import { App, Button, Row, Col } from 'antd';
 import dayjs from 'dayjs';
 import { EQUIPMENT_DATE_FIELD_PROPS } from '../../../utils/equipmentFormFieldProps';
 import { UniTable } from '../../../../../components/uni-table';
@@ -23,6 +23,7 @@ import { formatDateTime } from '../../../../../utils/format';
 import { formDateRangeFormItemProps } from '../../../../../utils/formDate';
 import { alignProColumns, SALES_DOC_LIST_FIELD_RANK } from '../../sales-management/shared/documentFieldAlignment';
 import { buildDocumentAuditColumns } from '../../shared/documentAuditColumns';
+import { getApiErrorMessage } from '../../../../../utils/errorHandler';
 import {
   normalizeEquipmentListResponse,
   resolveAssetWorkflowListParams,
@@ -32,7 +33,6 @@ import {
   EquipmentMasterDetailDrawer,
   useEquipmentDetailDrawer,
 } from '../shared/equipmentMasterDataDetail';
-import { getAntdModal } from '../../../../../utils/antdAppApis';
 import { buildDocumentListHelpViewConfig, DOCUMENT_LIST_HELP_KEYS } from '../../../../../components/page-help-wiki';
 import { ActionConfirmPopconfirm } from '../../../../../components/action-confirm';
 
@@ -42,9 +42,11 @@ const RESOURCE = 'kuaizhizao:tool-return';
 
 interface ToolReturn {
   id?: number;
+  document_no?: string;
   return_no?: string;
   borrow_id?: number;
   borrow_no?: string;
+  borrow_document_no?: string;
   tool_id?: number;
   tool_code?: string;
   tool_name?: string;
@@ -55,6 +57,12 @@ interface ToolReturn {
   updated_at?: string;
 }
 
+type BorrowOption = {
+  label: string;
+  value: number;
+  toolId: number;
+};
+
 const ToolReturnsPage: React.FC = () => {
   const { t } = useTranslation();
   const { message: messageApi } = App.useApp();
@@ -64,27 +72,37 @@ const ToolReturnsPage: React.FC = () => {
   const [modalVisible, setModalVisible] = useState(false);
   const [isEdit, setIsEdit] = useState(false);
   const [current, setCurrent] = useState<ToolReturn | null>(null);
-  const [borrowOptions, setBorrowOptions] = useState<{ label: string; value: number }[]>([]);
+  const [submitting, setSubmitting] = useState(false);
+  const [borrowOptions, setBorrowOptions] = useState<BorrowOption[]>([]);
+  const [formInitialValues, setFormInitialValues] = useState<Record<string, unknown> | undefined>();
   const { open: detailVisible, loading: detailLoading, detail, openDetail, closeDetail } =
     useEquipmentDetailDrawer<ToolReturn>();
 
-  const loadBorrowOptions = async () => {
+  const loadBorrowOptions = async (): Promise<BorrowOption[]> => {
     const res = await borrowsApi.listOutstanding({ limit: 500 });
-    setBorrowOptions(
-      (res.items ?? []).map((b: { id: number; borrow_no: string; tool_name?: string }) => ({
-        label: `${b.borrow_no} - ${b.tool_name ?? ''}`,
+    const options = (res.items ?? []).map(
+      (b: {
+        id: number;
+        document_no?: string;
+        borrow_no?: string;
+        tool_name?: string;
+        tool_id?: number;
+      }) => ({
+        label: `${b.document_no ?? b.borrow_no ?? b.id} - ${b.tool_name ?? ''}`.trim(),
         value: b.id,
-      })),
+        toolId: Number(b.tool_id),
+      }),
     );
+    setBorrowOptions(options);
+    return options;
   };
 
   const handleCreate = () => {
     setIsEdit(false);
     setCurrent(null);
+    setFormInitialValues({ return_date: dayjs(), usage_count: 1 });
     setModalVisible(true);
     void loadBorrowOptions();
-    formRef.current?.resetFields();
-    formRef.current?.setFieldsValue({ return_date: dayjs(), usage_count: 1 });
   };
   useNewShortcut(handleCreate);
 
@@ -95,51 +113,87 @@ const ToolReturnsPage: React.FC = () => {
 
   const handleEdit = async (record: ToolReturn) => {
     if (!record.id) return;
-    const detail = await returnsApi.get(record.id);
-    setIsEdit(true);
-    setCurrent(detail);
-    setModalVisible(true);
-    void loadBorrowOptions();
-    formRef.current?.setFieldsValue({
-      borrow_id: detail.borrow_id,
-      return_date: detail.return_date ? dayjs(detail.return_date) : dayjs(),
-      manufacture_qty: detail.manufacture_qty,
-      usage_count: detail.usage_count,
-      remark: detail.remark,
-    });
+    try {
+      const loaded = await returnsApi.get(record.id);
+      setIsEdit(true);
+      setCurrent(loaded);
+      await loadBorrowOptions();
+      setFormInitialValues({
+        borrow_id: loaded.borrow_id,
+        tool_id: loaded.tool_id,
+        return_date: loaded.return_date ? dayjs(loaded.return_date) : dayjs(),
+        manufacture_qty: loaded.manufacture_qty,
+        usage_count: loaded.usage_count,
+        remark: loaded.remark,
+      });
+      setModalVisible(true);
+    } catch (error: unknown) {
+      messageApi.error(getApiErrorMessage(error, t(`${P}.listFailed`)));
+    }
   };
 
-  const handleDelete = async (keys: React.Key[]) => {
-    for (const id of keys) {
-          await returnsApi.delete(Number(id));
-        }
-    messageApi.success(t('common.batchDeleteSuccess', { count: keys.length }));
-    actionRef.current?.reload();
+  const executeDelete = async (keys: React.Key[]) => {
+    try {
+      for (const id of keys) {
+        await returnsApi.delete(Number(id));
+      }
+      messageApi.success(t('common.batchDeleteSuccess', { count: keys.length }));
+      actionRef.current?.reload();
+    } catch (error: unknown) {
+      messageApi.error(getApiErrorMessage(error, t('common.operationFailed')));
+    }
   };
 
   const handleSubmit = async (values: Record<string, unknown>) => {
+    const borrowId = Number(values.borrow_id);
+    const toolIdFromOption = borrowOptions.find((o) => o.value === borrowId)?.toolId;
+    const toolId = Number(values.tool_id ?? toolIdFromOption);
+    if (!Number.isFinite(toolId) || toolId <= 0) {
+      messageApi.error(t(`${P}.toolRequired`));
+      return;
+    }
     const payload = {
-      borrow_id: values.borrow_id,
+      tool_id: toolId,
+      borrow_id: Number.isFinite(borrowId) ? borrowId : undefined,
       return_date: (values.return_date as dayjs.Dayjs)?.format('YYYY-MM-DD'),
-      manufacture_qty: values.manufacture_qty,
-      usage_count: values.usage_count,
+      usage_count: Number(values.usage_count) || 1,
       remark: values.remark,
     };
-    if (isEdit && current?.id) {
-      await returnsApi.update(current.id, payload);
-      messageApi.success(t('common.updateSuccess'));
-    } else {
-      await returnsApi.create(payload);
-      messageApi.success(t('common.createSuccess'));
+    setSubmitting(true);
+    try {
+      if (isEdit && current?.id) {
+        await returnsApi.update(current.id, {
+          return_date: payload.return_date,
+          usage_count: payload.usage_count,
+          remark: payload.remark,
+        });
+        messageApi.success(t('common.updateSuccess'));
+      } else {
+        await returnsApi.create(payload);
+        messageApi.success(t('common.createSuccess'));
+      }
+      setModalVisible(false);
+      setFormInitialValues(undefined);
+      actionRef.current?.reload();
+    } catch (error: unknown) {
+      messageApi.error(getApiErrorMessage(error, t('common.operationFailed')));
+    } finally {
+      setSubmitting(false);
     }
-    setModalVisible(false);
-    actionRef.current?.reload();
   };
 
   const detailColumns: ProDescriptionsItemProps<ToolReturn>[] = useMemo(
     () => [
-      { title: t(`${P}.col.returnNo`), dataIndex: 'return_no' },
-      { title: t(`${P}.col.borrowNo`), dataIndex: 'borrow_no' },
+      {
+        title: t(`${P}.col.returnNo`),
+        dataIndex: 'document_no',
+        render: (_, r) => r.document_no ?? r.return_no ?? '-',
+      },
+      {
+        title: t(`${P}.col.borrowNo`),
+        dataIndex: 'borrow_document_no',
+        render: (_, r) => r.borrow_document_no ?? r.borrow_no ?? '-',
+      },
       { title: t(`${P}.col.tool`), dataIndex: 'tool_name' },
       {
         title: t(`${P}.col.returnDate`),
@@ -172,7 +226,7 @@ const ToolReturnsPage: React.FC = () => {
       },
       {
         title: t(`${P}.col.returnNo`),
-        dataIndex: 'return_no',
+        dataIndex: 'document_no',
         width: 160,
         minWidth: 160,
         uniTableKeepWidth: true,
@@ -181,11 +235,14 @@ const ToolReturnsPage: React.FC = () => {
         fixed: 'left',
         sorter: true,
         search: { order: 30 } as ProColumns['search'],
-        render: (_, r) => (r.return_no != null && r.return_no !== '' ? String(r.return_no) : '-'),
+        render: (_, r) => {
+          const no = r.document_no ?? r.return_no;
+          return no != null && no !== '' ? String(no) : '-';
+        },
       },
       {
         title: t(`${P}.col.borrowNo`),
-        dataIndex: 'borrow_no',
+        dataIndex: 'borrow_document_no',
         width: 130,
         minWidth: 130,
         uniTableKeepWidth: true,
@@ -193,7 +250,10 @@ const ToolReturnsPage: React.FC = () => {
         ellipsis: true,
         sorter: true,
         hideInSearch: true,
-        render: (_, r) => (r.borrow_no != null && r.borrow_no !== '' ? String(r.borrow_no) : '-'),
+        render: (_, r) => {
+          const no = r.borrow_document_no ?? r.borrow_no;
+          return no != null && no !== '' ? String(no) : '-';
+        },
       },
       {
         title: t(`${P}.col.tool`),
@@ -273,18 +333,23 @@ const ToolReturnsPage: React.FC = () => {
               </Button>
             )}
             {perms.canDelete && (
-              <ActionConfirmPopconfirm title={t('common.deleteTitle')} onConfirm={() => record.id && void executeDelete([record.id])}>
-              <Button
-                {...rowActionKind('delete')}
-                type="link"
-                size="small"
-                danger
-                onClick={(e) => e.stopPropagation()}
+              <ActionConfirmPopconfirm
+                title={t('common.deleteTitle')}
+                onConfirm={() => {
+                  if (record.id) void executeDelete([record.id]);
+                }}
               >
-                {t('common.delete')}
-              </Button>
-            </ActionConfirmPopconfirm>
-          )}
+                <Button
+                  {...rowActionKind('delete')}
+                  type="link"
+                  size="small"
+                  danger
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  {t('common.delete')}
+                </Button>
+              </ActionConfirmPopconfirm>
+            )}
           </>
         ),
       },
@@ -326,8 +391,7 @@ const ToolReturnsPage: React.FC = () => {
           showDeleteButton={perms.canDelete}
           deleteConfirmTitle={t('common.batchDeleteTitle')}
           deleteConfirmDescription={(count) => t('common.batchDeleteContent', { count: count })}
-          
-          onDelete={handleDelete}
+          onDelete={executeDelete}
           enableRowSelection={perms.canDelete}
         />
       </ListPageTemplate>
@@ -336,7 +400,7 @@ const ToolReturnsPage: React.FC = () => {
         open={detailVisible}
         loading={detailLoading}
         detail={detail}
-        title={`${t('common.detail')}${detail?.return_no ? ` - ${detail.return_no}` : ''}`}
+        title={`${t('common.detail')}${detail?.document_no ?? detail?.return_no ? ` - ${detail.document_no ?? detail.return_no}` : ''}`}
         onClose={closeDetail}
         basicColumns={detailColumns}
         extra={buildDetailDrawerEditExtra(t, Boolean(detail && perms.canUpdate), () => {
@@ -349,11 +413,16 @@ const ToolReturnsPage: React.FC = () => {
       <FormModalTemplate
         title={isEdit ? t(`${P}.editModal`) : t(`${P}.createModal`)}
         open={modalVisible}
-        onClose={() => setModalVisible(false)}
+        onClose={() => {
+          setModalVisible(false);
+          setFormInitialValues(undefined);
+        }}
         onFinish={handleSubmit}
         isEdit={isEdit}
+        loading={submitting}
         width={MODAL_CONFIG.STANDARD_WIDTH}
         formRef={formRef}
+        initialValues={formInitialValues}
         grid={false}
       >
         <Row gutter={16}>
@@ -365,7 +434,14 @@ const ToolReturnsPage: React.FC = () => {
               rules={[{ required: true }]}
               showSearch
               disabled={isEdit}
+              fieldProps={{
+                onChange: (value: number) => {
+                  const toolId = borrowOptions.find((o) => o.value === value)?.toolId;
+                  formRef.current?.setFieldsValue({ tool_id: toolId });
+                },
+              }}
             />
+            <ProFormDigit name="tool_id" hidden />
           </Col>
           <Col span={12}>
             <ProFormDatePicker
@@ -379,7 +455,12 @@ const ToolReturnsPage: React.FC = () => {
             <ProFormDigit name="manufacture_qty" label={t(`${P}.col.manufactureQty`)} min={0} />
           </Col>
           <Col span={12}>
-            <ProFormDigit name="usage_count" label={t(`${P}.col.usageCount`)} min={1} rules={[{ required: true }]} />
+            <ProFormDigit
+              name="usage_count"
+              label={t(`${P}.col.usageCount`)}
+              min={1}
+              rules={[{ required: true }]}
+            />
           </Col>
           <Col span={24}>
             <ProFormTextArea name="remark" label={t('common.remark')} fieldProps={{ rows: 2 }} />

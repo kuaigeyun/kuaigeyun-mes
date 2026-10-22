@@ -184,8 +184,11 @@ export const UniMaterialSelect: React.FC<UniMaterialSelectProps> = ({
     style: fieldPropsStyle,
     getPopupContainer: fieldPropsGetPopupContainer,
     mode: fieldPropsMode,
+    quickCreate: _fieldQuickCreate,
+    advancedSearch: _fieldAdvancedSearch,
+    popupRender: _fieldPopupRender,
     ...restFieldProps
-  } = (fieldProps || {}) as Partial<SelectProps>;
+  } = (fieldProps || {}) as Partial<SelectProps & { quickCreate?: unknown; advancedSearch?: unknown }>;
   const form = Form.useFormInstance();
   const [materialModalVisible, setMaterialModalVisible] = useState(false);
 
@@ -512,8 +515,27 @@ export const UniMaterialSelect: React.FC<UniMaterialSelectProps> = ({
     }
 
     const singleVal = typeof val === 'number' ? val : uniMaterialSelectValueFromEvent(val);
-    const selectedMaterial =
+    let selectedMaterial =
       singleVal != null ? await resolveSelectedMaterial(singleVal, opt, data) : undefined;
+
+    if (selectedMaterial && fillMapping && singleVal != null) {
+      const needsLineSnapshot =
+        'material_spec' in fillMapping ||
+        'material_model' in fillMapping ||
+        Object.values(fillMapping).some((f) => f === 'specification' || f === 'model');
+      if (needsLineSnapshot) {
+        const specField = fillMapping.material_spec ?? 'specification';
+        const modelField = fillMapping.material_model ?? 'model';
+        const specVal = getMaterialField(selectedMaterial as any, specField);
+        const modelVal = getMaterialField(selectedMaterial as any, modelField);
+        const specMissing = specVal == null || String(specVal).trim() === '';
+        const modelMissing = modelVal == null || String(modelVal).trim() === '';
+        if (specMissing || modelMissing) {
+          const enriched = await resolveSelectedMaterial(singleVal, opt, []);
+          if (enriched) selectedMaterial = enriched;
+        }
+      }
+    }
 
     if (selectedMaterial && fillMapping && form) {
       const isListContext = listFieldKey !== undefined && listFieldKey !== null;
@@ -621,6 +643,8 @@ export const UniMaterialSelect: React.FC<UniMaterialSelectProps> = ({
       optionRender={optionRender}
       listItemHeight={MATERIAL_SELECT_OPTION_ITEM_HEIGHT}
       popupMatchSelectWidth={480}
+      {...restFieldProps}
+      mode={isMultiple ? 'multiple' : undefined}
       quickCreate={effectiveQuickCreate}
       advancedSearch={
         showAdvancedSearch
@@ -689,8 +713,6 @@ export const UniMaterialSelect: React.FC<UniMaterialSelectProps> = ({
             }
           : undefined
       }
-      {...restFieldProps}
-      mode={isMultiple ? 'multiple' : undefined}
     />
   );
 

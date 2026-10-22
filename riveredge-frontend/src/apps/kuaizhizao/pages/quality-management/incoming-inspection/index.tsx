@@ -161,6 +161,7 @@ import {
   buildIncomingInspectionExportColumns,
   mapIncomingInspectionExportRows,
 } from '../components/qualityInspectionExport';
+import { InspectionConductInfoCard } from '../components/InspectionConductInfoCard';
 import { importExcelMatrixInChunks } from '../../../../../utils/chunkedBulkImport';
 import { todaySiteDateString } from '../../../../../utils/format';
 import { getApiErrorMessage } from '../../../../../utils/errorHandler';
@@ -183,6 +184,7 @@ interface IncomingInspection {
   material_code?: string;
   material_name?: string;
   material_spec?: string;
+  material_model?: string;
   material_unit?: string;
   inspection_quantity?: number;
   qualified_quantity?: number;
@@ -1839,23 +1841,7 @@ const IncomingInspectionPage: React.FC = () => {
       >
         {currentInspection ? (
           <Col span={24}>
-            <Card title={t('app.kuaizhizao.quality.common.sections.inspectionInfo')} size="small" style={{ marginBottom: 8 }}>
-              <Row gutter={16}>
-                <Col span={8}>
-                  <strong>{t('app.kuaizhizao.quality.common.label.materialCode')}：</strong>{currentInspection.material_code}
-                </Col>
-                <Col span={8}>
-                  <strong>{t('app.kuaizhizao.quality.common.label.materialName')}：</strong>{currentInspection.material_name}
-                </Col>
-                <Col span={8}>
-                  <strong>{t('app.kuaizhizao.quality.common.label.inspectionQty')}：</strong>
-                  {formatQuantityWithUnit(
-                    currentInspection.inspection_quantity,
-                    currentInspection.material_unit,
-                  )}
-                </Col>
-              </Row>
-            </Card>
+            <InspectionConductInfoCard inspection={currentInspection as Record<string, unknown>} />
           </Col>
         ) : null}
         <InspectionTemplateConductFields
