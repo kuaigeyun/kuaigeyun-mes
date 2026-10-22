@@ -119,3 +119,12 @@ async def reset_app_data(
     except Exception as e:
         logger.exception(f"重置快制造数据失败: {e}")
         return {"success": False, "message": str(e)}
+
+
+# 流程造数 / 设备运维造数：本机 gitignored 模块存在时挂载，缺文件时不影响仓库构建
+try:
+    from apps.kuaizhizao.api._local_flow_generate import router as _flow_generate_router
+
+    router.include_router(_flow_generate_router)
+except ImportError:
+    pass
