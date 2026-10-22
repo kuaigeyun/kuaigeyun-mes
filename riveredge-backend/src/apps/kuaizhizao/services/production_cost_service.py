@@ -6,6 +6,7 @@
 Author: Luigi Lu
 Date: 2026-01-16
 """
+from apps.common.optional_pro import require_pro_orm
 
 import uuid
 from datetime import datetime, date
@@ -532,6 +533,7 @@ class ProductionCostService:
         Returns:
             tuple[Decimal, List[Dict[str, Any]]]: (加工成本, 成本明细)
         """
+        require_pro_orm("kuaicaiwu")
         from apps.kuaicaiwu.services.cost_service import CostCalculationService
 
         total_cost = Decimal(0)
@@ -602,6 +604,7 @@ class ProductionCostService:
         labor_cost: Decimal
     ) -> tuple[Decimal, List[Dict[str, Any]]]:
         """计算制造费用（统一走 CostCalculationService 规则口径）。"""
+        require_pro_orm("kuaicaiwu")
         from apps.kuaicaiwu.services.cost_service import CostCalculationService
 
         calc_svc = CostCalculationService()
@@ -621,6 +624,7 @@ class ProductionCostService:
         tenant_id: int,
         material: Material
     ) -> Decimal:
+        require_pro_orm("kuaicaiwu")
         from apps.kuaicaiwu.services.inventory_cost_service import InventoryCostService
 
         return await InventoryCostService().require_material_unit_cost(tenant_id, material.id)

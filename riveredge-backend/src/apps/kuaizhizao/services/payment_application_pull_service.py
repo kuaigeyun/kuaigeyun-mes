@@ -7,7 +7,7 @@ from __future__ import annotations
 from decimal import Decimal
 from typing import Any, Dict, List, Optional
 
-from apps.kuaicaiwu.models.payable import Payable
+from apps.common.optional_pro import import_pro_attr
 from apps.kuaizhizao.models.purchase_order import PurchaseOrder
 from apps.kuaizhizao.schemas.payment_application import (
     PaymentApplicationCreate,
@@ -23,6 +23,10 @@ from apps.kuaizhizao.services.document_action_policy.enricher import (
 from apps.kuaizhizao.services.payable_open_amount_service import PayableOpenAmountService
 from apps.kuaizhizao.services.payment_application_service import PaymentApplicationService
 from infra.exceptions.exceptions import NotFoundError, BusinessLogicError, ValidationError
+
+
+def _Payable():
+    return import_pro_attr("apps.kuaicaiwu.models.payable", "Payable")
 
 
 class PaymentApplicationPullService:
@@ -172,7 +176,7 @@ class PaymentApplicationPullService:
         payable_ids = {int(r.target_id) for r in rels if r.target_id}
         if not payable_ids:
             return result
-        payables = await Payable.filter(
+        payables = await _Payable().filter(
             tenant_id=tenant_id, id__in=list(payable_ids), deleted_at__isnull=True
         ).all()
         payable_by_id = {int(p.id): p for p in payables}
@@ -187,7 +191,7 @@ class PaymentApplicationPullService:
                 result[rid] = True
         return result
 
-    async def _payable_for_receipt(self, tenant_id: int, receipt_id: int) -> Payable:
+    async def _payable_for_receipt(self, tenant_id: int, receipt_id: int):
         from apps.kuaizhizao.models.document_relation import DocumentRelation
 
         rel = await DocumentRelation.filter(
@@ -198,7 +202,7 @@ class PaymentApplicationPullService:
         ).first()
         if not rel or not rel.target_id:
             raise BusinessLogicError("该入库单尚未生成应付单，请先确认入库或创建应付")
-        payable = await Payable.get_or_none(
+        payable = await _Payable().get_or_none(
             tenant_id=tenant_id, id=int(rel.target_id), deleted_at__isnull=True
         )
         if not payable:
@@ -256,7 +260,7 @@ class PaymentApplicationPullService:
             if amount <= 0 or not doc_id:
                 raise ValidationError("对账行金额或单据无效")
             if doc_type == "payable":
-                payable = await Payable.get_or_none(
+                payable = await _Payable().get_or_none(
                     tenant_id=tenant_id, id=doc_id, deleted_at__isnull=True
                 )
                 if not payable or int(payable.supplier_id) != supplier_id:
@@ -280,7 +284,7 @@ class PaymentApplicationPullService:
         if not lines:
             raise ValidationError("无有效对账行")
         supplier_name = lines[0].payable_code or ""
-        payable0 = await Payable.get(id=int(lines[0].payable_id))
+        payable0 = await _Payable().get(id=int(lines[0].payable_id))
         create = PaymentApplicationCreate(
             supplier_id=supplier_id,
             supplier_name=str(payable0.supplier_name or supplier_name),
@@ -299,7 +303,7 @@ class PaymentApplicationPullService:
     ) -> Dict[str, Any]:
         approved_reviews = ("已审核", "APPROVED", "审核通过")
         query = (
-            Payable.filter(
+            _Payable().filter(
                 tenant_id=tenant_id,
                 supplier_id=supplier_id,
                 deleted_at__isnull=True,

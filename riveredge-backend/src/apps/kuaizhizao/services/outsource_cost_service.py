@@ -6,6 +6,7 @@
 Author: Luigi Lu
 Date: 2026-01-16
 """
+from apps.common.optional_pro import require_pro_orm
 
 import uuid
 from datetime import datetime, date
@@ -458,6 +459,7 @@ class OutsourceCostService:
         tenant_id: int,
         material: Material
     ) -> Decimal:
+        require_pro_orm("kuaicaiwu")
         from apps.kuaicaiwu.services.inventory_cost_service import InventoryCostService
 
         return await InventoryCostService().require_material_unit_cost(tenant_id, material.id)

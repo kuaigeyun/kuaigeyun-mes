@@ -31590,6 +31590,18 @@ export default {
   'pages.dashboard.updateLogTab.all': '全部',
   'pages.dashboard.updateLogTab.dedicated': '定制',
   'pages.dashboard.updateLog.badge.dedicated': '定制',
+  'pages.dashboard.updateLog.entries.host-pro-orm-gate-batch-r01.title':
+    '未启用专业包时宿主模块不再误触财务与办公 ORM',
+  'pages.dashboard.updateLog.entries.host-pro-orm-gate-batch-r01.description':
+    '报表对账、单据跟踪、审批加载/回调、提醒注册、菜单扩展与行业种子等宿主调用点统一经 pro_orm_ready / require_pro_orm / pro_app_available 门禁；专业包未安装或未启用时跳过或明确报错，避免 default_connection 与 ImportError 拖垮主流程。',
+  'pages.dashboard.updateLog.entries.sales-order-list-pro-orm-ready-r01.title':
+    '销售订单列表不再因轻财务 ORM 未注册而失败',
+  'pages.dashboard.updateLog.entries.sales-order-list-pro-orm-ready-r01.description':
+    '专业包仅组装未启用时，列表开票/收款进度改为检测 Tortoise 模型是否已绑定连接；未就绪则跳过财务增强，避免 default_connection 报错导致整表加载失败。',
+  'pages.dashboard.updateLog.entries.kuaizhizao-oss-no-pro-route-register-r01.title':
+    '未装专业包时快制造接口可正常注册',
+  'pages.dashboard.updateLog.entries.kuaizhizao-oss-no-pro-route-register-r01.description':
+    '付款申请与其他收支等模块不再在导入阶段硬依赖轻财务包；仅拉取主仓、未 compose 专业仓时，即时库存等报表接口不再因整棵路由注册失败而 404。',
   'pages.dashboard.updateLog.entries.purchase-receipt-spec-model-snapshot-r01.title':
     '采购入库明细显示规格与型号',
   'pages.dashboard.updateLog.entries.purchase-receipt-spec-model-snapshot-r01.description':

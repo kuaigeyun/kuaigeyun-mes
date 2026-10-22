@@ -12,7 +12,7 @@ from tortoise.expressions import Q
 from tortoise.transactions import in_transaction
 
 from apps.common.base_service import AppBaseService
-from apps.kuaicaiwu.models.payable import Payable
+from apps.common.optional_pro import import_pro_attr
 from apps.kuaizhizao.constants import ReviewStatus, is_draft_status, is_pending_review_status
 from apps.kuaizhizao.models.payment_application import PaymentApplication, PaymentApplicationLine
 from apps.kuaizhizao.schemas.payment_application import (
@@ -41,6 +41,10 @@ PAYMENT_APPLICATION_SORTABLE = frozenset({
     "created_at",
     "updated_at",
 })
+
+
+def _Payable():
+    return import_pro_attr("apps.kuaicaiwu.models.payable", "Payable")
 
 
 class PaymentApplicationService(AppBaseService[PaymentApplication]):
@@ -76,7 +80,7 @@ class PaymentApplicationService(AppBaseService[PaymentApplication]):
             if line_kind != "prepayment":
                 if not payable_id:
                     raise ValidationError(f"第 {idx} 行须关联应付单")
-                payable = await Payable.get_or_none(
+                payable = await _Payable().get_or_none(
                     tenant_id=tenant_id, id=int(payable_id), deleted_at__isnull=True
                 )
                 if not payable:
@@ -173,7 +177,7 @@ class PaymentApplicationService(AppBaseService[PaymentApplication]):
             for idx, item in enumerate(data.items, start=1):
                 max_amt = item.request_amount
                 if item.payable_id:
-                    payable = await Payable.get(id=int(item.payable_id))
+                    payable = await _Payable().get(id=int(item.payable_id))
                     max_amt = await self._open_amount.max_request_for_payable(tenant_id, payable)
                 await PaymentApplicationLine.create(
                     tenant_id=tenant_id,
@@ -296,7 +300,7 @@ class PaymentApplicationService(AppBaseService[PaymentApplication]):
                 for idx, item in enumerate(items, start=1):
                     max_amt = item["request_amount"]
                     if item.get("payable_id"):
-                        payable = await Payable.get(id=int(item["payable_id"]))
+                        payable = await _Payable().get(id=int(item["payable_id"]))
                         max_amt = await self._open_amount.max_request_for_payable(
                             tenant_id, payable, exclude_application_id=application_id
                         )

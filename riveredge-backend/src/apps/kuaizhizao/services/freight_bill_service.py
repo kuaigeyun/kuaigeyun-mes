@@ -1,4 +1,5 @@
 """快制造运费单服务"""
+from apps.common.optional_pro import require_pro_orm
 
 from decimal import Decimal
 from typing import Any, Dict, List, Optional
@@ -225,9 +226,13 @@ class FreightBillService(AppBaseService):
         carrier = await LogisticsCarrier.get_or_none(id=bill.carrier_id, tenant_id=tenant_id, deleted_at__isnull=True)
         if not carrier or not carrier.supplier_id:
             raise BusinessLogicError("承运商未关联轻财务供应商，无法推送应付单")
+        require_pro_orm("kuaicaiwu")
         from apps.kuaicaiwu.schemas.finance import PayableCreate
+        require_pro_orm("kuaicaiwu")
         from apps.kuaicaiwu.services.finance_due_date import resolve_partner_due_date
+        require_pro_orm("kuaicaiwu")
         from apps.kuaicaiwu.services.finance_service import PayableService
+        require_pro_orm("kuaicaiwu")
         from apps.kuaicaiwu.services.finance_integration_hooks import (
             link_finance_document_relation,
             record_finance_accounting_event,

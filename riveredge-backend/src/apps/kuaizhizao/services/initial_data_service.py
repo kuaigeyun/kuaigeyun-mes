@@ -20,7 +20,7 @@ from apps.kuaizhizao.models.purchase_receipt_item import PurchaseReceiptItem
 from apps.kuaizhizao.models.work_order import WorkOrder
 from apps.kuaizhizao.models.work_order_operation import WorkOrderOperation
 from apps.kuaizhizao.models.launch_countdown import LaunchCountdown
-from apps.common.optional_pro import import_pro_attr, pro_app_available
+from apps.common.optional_pro import import_pro_attr, pro_orm_ready
 from apps.kuaizhizao.models.finished_goods_receipt import FinishedGoodsReceipt
 from apps.kuaizhizao.models.sales_delivery import SalesDelivery
 from apps.master_data.models.material import Material
@@ -749,9 +749,10 @@ class InitialDataService:
         if missing_fields:
             raise ValidationError(f"缺少必填字段：{', '.join(missing_fields)}")
 
-        if not pro_app_available("kuaicaiwu"):
+        if not pro_orm_ready("kuaicaiwu"):
             raise ValidationError(
-                "当前环境未安装轻财务专业包，无法导入期初应收应付。请通过扩展应用/compose 安装后再试。"
+                "当前环境未安装或未启用轻财务专业包，无法导入期初应收应付。"
+                "请 compose 专业仓并在应用中心启用轻财务后再试。"
             )
         Receivable = import_pro_attr("apps.kuaicaiwu.models.receivable", "Receivable")
         Payable = import_pro_attr("apps.kuaicaiwu.models.payable", "Payable")

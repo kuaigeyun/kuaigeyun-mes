@@ -44,6 +44,33 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'host-pro-orm-gate-batch-r01',
+    date: '2026-10-22',
+    type: 'fix',
+    titleKey:
+      'pages.dashboard.updateLog.entries.host-pro-orm-gate-batch-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.host-pro-orm-gate-batch-r01.description',
+  },
+  {
+    id: 'sales-order-list-pro-orm-ready-r01',
+    date: '2026-10-22',
+    type: 'fix',
+    titleKey:
+      'pages.dashboard.updateLog.entries.sales-order-list-pro-orm-ready-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.sales-order-list-pro-orm-ready-r01.description',
+  },
+  {
+    id: 'kuaizhizao-oss-no-pro-route-register-r01',
+    date: '2026-10-22',
+    type: 'fix',
+    titleKey:
+      'pages.dashboard.updateLog.entries.kuaizhizao-oss-no-pro-route-register-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.kuaizhizao-oss-no-pro-route-register-r01.description',
+  },
+  {
     id: 'kuaioa-attendance-line-roster-r01',
     date: '2026-10-21',
     type: 'fix',

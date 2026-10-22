@@ -113,6 +113,10 @@ async def customer_received_by_customer_id(
     """按客户汇总已收款（kuaicaiwu Receivable.received_amount）。"""
     if not customer_ids:
         return {}
+    from apps.common.optional_pro import pro_orm_ready
+
+    if not pro_orm_ready("kuaicaiwu"):
+        return {}
     try:
         from apps.kuaicaiwu.models.receivable import Receivable
 
@@ -142,8 +146,7 @@ async def build_customer_sales_reconciliation(
     limit: int = 100,
 ) -> Dict[str, Any]:
     """客户销售对账：订单/退货行 + 应收已收未收。"""
-    from apps.kuaicaiwu.models.receivable import Receivable
-    from apps.kuaicaiwu.constants.finance_source_types import RECEIVABLE_SOURCE_SALES_DELIVERY
+    from apps.common.optional_pro import pro_orm_ready
     from apps.kuaizhizao.models.sales_delivery import SalesDelivery
 
     order_codes = [str(o.get("order_code") or "") for o in orders if o.get("order_code")]
@@ -159,8 +162,10 @@ async def build_customer_sales_reconciliation(
                 order_id_by_code[code] = int(row["id"])
 
     receivable_by_order: Dict[str, Dict[str, float]] = {}
-    if order_codes:
+    if order_codes and pro_orm_ready("kuaicaiwu"):
         try:
+            from apps.kuaicaiwu.models.receivable import Receivable
+            from apps.kuaicaiwu.constants.finance_source_types import RECEIVABLE_SOURCE_SALES_DELIVERY
             from apps.kuaicaiwu.models.invoice import Invoice
 
             inv_rows = await Invoice.filter(
@@ -259,38 +264,48 @@ async def product_profit_map(
     """物料 ID → 毛利（出库 revenue - cost）。"""
     if not material_ids:
         return {}
-    try:
-        from apps.kuaicaiwu.services.management_report_service import ManagementReportService
-        from apps.kuaizhizao.models.sales_delivery import SalesDelivery
-        from apps.kuaizhizao.models.sales_delivery_item import SalesDeliveryItem
+    from apps.common.optional_pro import pro_orm_ready
+    from apps.kuaizhizao.models.sales_delivery import SalesDelivery
+    from apps.kuaizhizao.models.sales_delivery_item import SalesDeliveryItem
 
-        days = 365
-        if date_start and date_end:
-            days = max(1, (date_end.date() - date_start.date()).days + 1)
-        svc = ManagementReportService()
-        margin_rows = await svc._aggregate_delivery_margin_rows(tenant_id, days=min(days, 365), group_by="product")
-        return {int(r["product_id"]): float(r.get("gross_margin") or 0) for r in margin_rows if r.get("product_id")}
-    except Exception as exc:
-        logger.warning("product_profit_map fallback delivery items: {}", exc)
-        dq = SalesDelivery.filter(tenant_id=tenant_id, deleted_at__isnull=True).exclude(
-            status__in=["待出库", "CANCELLED", "已取消"]
-        )
-        if date_start:
-            dq = dq.filter(delivery_time__gte=date_start)
-        if date_end:
-            dq = dq.filter(delivery_time__lte=date_end)
-        dids = await dq.values_list("id", flat=True)
-        if not dids:
-            return {}
-        profit: Dict[int, float] = {}
-        for row in await SalesDeliveryItem.filter(tenant_id=tenant_id, delivery_id__in=list(dids)).values(
-            "material_id", "total_amount", "unit_cost", "delivery_quantity"
-        ):
-            mid = int(row["material_id"])
-            rev = float(row.get("total_amount") or 0)
-            cost = float(row.get("unit_cost") or 0) * float(row.get("delivery_quantity") or 0)
-            profit[mid] = profit.get(mid, 0.0) + (rev - cost)
-        return profit
+    if pro_orm_ready("kuaicaiwu"):
+        try:
+            from apps.kuaicaiwu.services.management_report_service import ManagementReportService
+
+            days = 365
+            if date_start and date_end:
+                days = max(1, (date_end.date() - date_start.date()).days + 1)
+            svc = ManagementReportService()
+            margin_rows = await svc._aggregate_delivery_margin_rows(
+                tenant_id, days=min(days, 365), group_by="product"
+            )
+            return {
+                int(r["product_id"]): float(r.get("gross_margin") or 0)
+                for r in margin_rows
+                if r.get("product_id")
+            }
+        except Exception as exc:
+            logger.warning("product_profit_map finance path failed, fallback delivery items: {}", exc)
+
+    dq = SalesDelivery.filter(tenant_id=tenant_id, deleted_at__isnull=True).exclude(
+        status__in=["待出库", "CANCELLED", "已取消"]
+    )
+    if date_start:
+        dq = dq.filter(delivery_time__gte=date_start)
+    if date_end:
+        dq = dq.filter(delivery_time__lte=date_end)
+    dids = await dq.values_list("id", flat=True)
+    if not dids:
+        return {}
+    profit: Dict[int, float] = {}
+    for row in await SalesDeliveryItem.filter(tenant_id=tenant_id, delivery_id__in=list(dids)).values(
+        "material_id", "total_amount", "unit_cost", "delivery_quantity"
+    ):
+        mid = int(row["material_id"])
+        rev = float(row.get("total_amount") or 0)
+        cost = float(row.get("unit_cost") or 0) * float(row.get("delivery_quantity") or 0)
+        profit[mid] = profit.get(mid, 0.0) + (rev - cost)
+    return profit
 
 
 def execution_overdue_fields(delivery_date: Any, remaining_qty: float) -> Dict[str, Any]:
@@ -1222,11 +1237,17 @@ async def build_purchase_reconciliation(
     order_ids: Optional[List[int]] = None,
 ) -> Dict[str, Any]:
     """采购对账：PO + 入库 + 发票 + 应付已付。"""
-    from apps.kuaicaiwu.models.payable import Payable
-    from apps.kuaicaiwu.models.purchase_invoice import PurchaseInvoice
+    from apps.common.optional_pro import pro_orm_ready
     from apps.kuaizhizao.models.purchase_order import PurchaseOrder
     from apps.kuaizhizao.models.purchase_receipt import PurchaseReceipt
     from apps.kuaizhizao.services.report_service import ReportService
+
+    finance_ready = pro_orm_ready("kuaicaiwu")
+    Payable = None
+    PurchaseInvoice = None
+    if finance_ready:
+        from apps.kuaicaiwu.models.payable import Payable
+        from apps.kuaicaiwu.models.purchase_invoice import PurchaseInvoice
 
     pq = PurchaseOrder.filter(tenant_id=tenant_id, deleted_at__isnull=True)
     if order_ids is not None:
@@ -1283,7 +1304,7 @@ async def build_purchase_reconciliation(
 
     invoiced_by_po: Dict[int, float] = {}
     payable_ids_by_po: Dict[int, set] = {}
-    if all_po_ids:
+    if all_po_ids and finance_ready and PurchaseInvoice is not None and Payable is not None:
         for inv in await PurchaseInvoice.filter(
             tenant_id=tenant_id,
             purchase_order_id__in=all_po_ids,
@@ -1309,7 +1330,7 @@ async def build_purchase_reconciliation(
 
     paid_map: Dict[int, float] = {}
     all_payable_ids = {i for ids in payable_ids_by_po.values() for i in ids}
-    if all_payable_ids:
+    if all_payable_ids and finance_ready and Payable is not None:
         for p in await Payable.filter(
             id__in=list(all_payable_ids),
             deleted_at__isnull=True,
