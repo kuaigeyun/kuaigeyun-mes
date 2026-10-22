@@ -7177,7 +7177,7 @@ antd6-api.mdc[XV6T]: F:Ant Design 6 API（禁止再写 v5） | R:- | A:- | S:Age
 detail-drawer-contract.mdc[XV6T]: F:业务类单据详情抽屉 | R:- | A:- | S:Hard contract; do not bypass with patches/compat/fallback
 form-modal-detail-table-contract.mdc[XV6T]: F:FormModal 栅格与明细表布局契约（零容忍） | R:- | A:- | S:Hard contract; do not bypass with patches/compat/fallback
 generic-product-no-customer-brand.mdc[XV6T]: F:通用产品优先 / 禁止客户公司名 | R:- | A:- | S:Hard contract; do not bypass with patches/compat/fallback
-git-push-sop.mdc[XV6T]: F:开发环境推送 SOP（Gitee / develop） | R:- | A:- | S:Agent must follow; zero-tolerance rules apply when named
+git-push-sop.mdc[XV6T]: F:开发环境推送 SOP：按改动分流（仅 PC 前端源变更才构建 dist）、AOCI 先于 commit、develop 分叉整理与推送后核对 | R:code:.cursor/rules/build-push-aoci.mdc,code:fast-deploy/build.web.sh | A:- | S:日常须带 BUILD_WEB_SKIP_HISTORY_REWRITE=1；除 dist 类目录外未 commit 即拒绝（filter-repo 会冲掉源码）；写权限用组织账号 kuaigeyun+私人令牌；一律以 @{upstream} 为准
 i18n-zh-cn-only.mdc[XV6T]: F:i18n 默认仅简体中文 | R:- | A:- | S:Agent must follow; zero-tolerance rules apply when named
 kuaizhizao-report-contract.mdc[XV6T]: F:快制造系统自带报表 | R:- | A:- | S:Hard contract; do not bypass with patches/compat/fallback
 master-data-detail-drawer-contract.mdc[XV6T]: F:基础资料详情抽屉 | R:- | A:- | S:Hard contract; do not bypass with patches/compat/fallback

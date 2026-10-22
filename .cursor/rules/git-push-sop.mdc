@@ -5,27 +5,30 @@ alwaysApply: true
 
 # 开发环境推送 SOP（Gitee / develop）
 
-当前仓库是 **开发环境**。远程：`https://gitee.com/kuaigeyun/kuaigeyun.git`。日常分支：**`develop`**。未经用户明确要求，不要推 `main`/`master`，不要 `--force`。
+当前仓库是 **开发环境**。远程：`https://gitee.com/kuaigeyun/kuaigeyun.git`（`origin` 与 `kuaigeyun` 同库）。日常分支：**`develop`**。未经用户明确要求，不要推 `main`/`master`，不要手写 `--force`。
+
+**先分流再决定构建**：是否跑前端构建只看改动落点，见 `build-push-aoci.mdc`。禁止「每次推送都 build.web」。
 
 ## 每次推送前
 
 1. 确认分支是 `develop`：`git status -sb`
-2. `git fetch origin`
+2. `git fetch origin`（或 `git fetch "$(git rev-parse --abbrev-ref '@{upstream}' | cut -d/ -f1)"`）
 3. 只提交用户明确要提交的业务改动。默认 **不要** 提交：
    - `报工.md`、`报工思路.md`、`报工新思路.md`、`文件路径.md`
    - `.logs/`、`.env`、密钥、私人令牌
-   - 无必要的 `.idea/` 配置
+   - 无必要的 `.idea/` 配置、`pytest-of-*` 等测试产物
 4. 语言包冲突时禁止整文件 Accept Theirs。保留本功能的 `app.ind-relay.autoReport.*` 等 key，再合入对方新增文案。
 
 ## 检查「要推上去的提交」
 
 ```bash
-git log --oneline origin/develop..HEAD
-git rev-list --count origin/develop..HEAD
+git log --oneline '@{upstream}'..HEAD
+git rev-list --count '@{upstream}'..HEAD
 ```
 
 - 条数应约等于 **本次自己的提交数**（通常 1～3 条）。
 - 若出现十几条别人的 `chore: build-web sync`、`fix(mobile)` 等：说明本地历史和远程分叉了，**禁止直接 Push**。
+- 一律以 `@{upstream}` 为准（不写死 `origin`，本仓 develop 上游可能是 `origin/develop` 或 `kuaigeyun/develop`）。
 
 ## 分叉时整理（禁止把旧克隆历史推上去）
 
@@ -39,34 +42,32 @@ git cherry-pick <自己的提交哈希，从旧到新>
 ```
 
 3. 空 cherry-pick（`语言包` 已包含在前序提交里）用 `git cherry-pick --skip`
-4. 再确认 `origin/develop..HEAD` 只有自己的提交后才允许推
+4. 再确认 `@{upstream}..HEAD` 只有自己的提交后才允许推
 
-## 推送前必须构建前端
+## 要不要构建前端（分流）
 
-开发环境 **`develop` 推送前必须构建前端** 并带上 `riveredge-frontend/dist`。生产机靠 Git 里的 dist 部署，不在服务器构建。
+| 改动落点 | 动作 |
+|----------|------|
+| 仅后端 / `fast-deploy/` / 迁移 / 记忆库 / rules | **只源码 push**，不构建 |
+| `riveredge-frontend/src` 等 PC 产物源 | 源码先 commit → `BUILD_WEB_SKIP_HISTORY_REWRITE=1 ./fast-deploy/build.web.sh` |
+| 移动端 UI / 工位包 | 走 `build.mobile.web.sh` / `npm run pack`（见 `build-push-aoci.mdc`） |
 
-顺序：源码先 commit 且历史已干净 → 再构建 → 由构建脚本推送。不要先 `git push` 再构建。
+只有需要 Web 产物时才构建，且顺序固定：**源码 commit（含 AOCI 正式资产）→ 构建 → 由脚本提交并推送 `riveredge-frontend/dist`**。不要先 `git push` 再构建。
 
-官方入口（仓库根目录、**Git Bash**）：
+日常 Windows（Git Bash）：
 
 ```bash
-./fast-deploy/build.web.sh
+BUILD_WEB_SKIP_HISTORY_REWRITE=1 ./fast-deploy/build.web.sh
 ```
 
-脚本会：落后则 `pull --no-rebase` → 校验除 dist 外工作区干净 → `npm run sync:libredwg` + `npm run build:16g` → 只提交 `riveredge-frontend/dist`（`chore: build-web sync`）→ 再合一次上游 → 推送。
-
-硬性要求：
-
-- 除 `riveredge-frontend/dist` 外必须已 commit，否则 filter-repo 会冲掉本地源码
-- 不要手写 `git push --force`；构建脚本内部的 lease 推送才允许
-- 构建失败或 dist 无 `index.html` / `login.html` 时禁止推送
-- 用户只说「推送」且有前端改动（含 locales、tsx、前端配置）时，助手必须先走本脚本，不能只 push 源码
-
-应急才允许：`BUILD_WEB_SKIP_HISTORY_REWRITE=1`（须用户明确同意）
+- 脚本会：落后则 `pull --no-rebase` → 校验除 dist 外工作区干净 → `npm run sync:libredwg` + `npm run build:16g` → 只提交 `riveredge-frontend/dist`（`chore: build-web sync`）→ 再合一次上游 → 推送。
+- 不带 `BUILD_WEB_SKIP_HISTORY_REWRITE=1` 会跑 git-filter-repo 瘦身历史并用 `--force-with-lease` 推送，**只在用户明确同意的历史瘦身时使用**。
+- 硬性要求：除 `riveredge-frontend/dist`（及 `dist-blue|green|live`、`.perf`）外必须已 commit；构建失败或缺 `index.html` / `login.html` 时禁止推送。
+- 纯后端改动若跑脚本会因「dist 无变化」退出，本就无需构建。
 
 ## 推送后核对
 
-`git status -sb` 应为 `## develop...origin/develop`（无 ahead/behind）
+`git status -sb` 应为 `## develop...<upstream>`（无 ahead/behind）。
 
 ## 认证（本机）
 
@@ -75,4 +76,8 @@ git cherry-pick <自己的提交哈希，从旧到新>
 
 ## 助手约束
 
-用户说「推送 / 提交并推送」时：先跑本 SOP 检查历史，条数异常则整理；源码提交后再执行 `./fast-deploy/build.web.sh`，并说明将推哪些源码提交 + 一条 build-web。
+用户说「推送 / 提交并推送」时：
+
+1. 先跑本 SOP 检查将要推的提交，条数异常则整理
+2. 按 `build-push-aoci.mdc` 判断是否需要产物构建（后端/部署/记忆库 → 只源码 push）
+3. 需要构建时，源码提交后再执行 `build.web.sh`，并说明将推哪些源码提交 + 一条 build-web

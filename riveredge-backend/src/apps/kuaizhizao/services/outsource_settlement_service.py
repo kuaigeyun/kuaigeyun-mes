@@ -1,5 +1,4 @@
 """委外结算服务：按委外收货行结算加工费，支持扣款、红字、应付与成本调差。"""
-from apps.common.optional_pro import require_pro_orm
 
 from __future__ import annotations
 
@@ -11,6 +10,7 @@ from tortoise.expressions import Q
 from tortoise.transactions import in_transaction
 
 from apps.common.audit_actor import apply_create_audit, apply_update_audit
+from apps.common.optional_pro import require_pro_orm
 from apps.kuaizhizao.models.outsource_settlement import OutsourceSettlement, OutsourceSettlementItem
 from apps.kuaizhizao.models.outsource_work_order import (
     OutsourceMaterialReceipt,

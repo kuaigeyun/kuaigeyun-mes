@@ -1,7 +1,7 @@
 {
   "version": 1,
   "created_at": "2026-10-07T06:04:21Z",
-  "updated_at": "2026-10-22T07:48:52Z",
+  "updated_at": "2026-10-22T08:38:47Z",
   "files": {
     ".cursor/rules/ai-memory.mdc": {
       "role": "index",
@@ -65,9 +65,9 @@
     },
     ".cursor/rules/git-push-sop.mdc": {
       "role": "index",
-      "sha256": "73e2643c248b696ecd42a9d7993e5db23e9e3b28278937f04201c6ba5b99de5a",
-      "size": 3441,
-      "normalized_sha256": "73e2643c248b696ecd42a9d7993e5db23e9e3b28278937f04201c6ba5b99de5a"
+      "sha256": "42270f58acf87a810bb7b3b898eda55942b9c0453b2dd0684f6873056cf7017d",
+      "size": 4265,
+      "normalized_sha256": "42270f58acf87a810bb7b3b898eda55942b9c0453b2dd0684f6873056cf7017d"
     },
     ".cursor/rules/i18n-zh-cn-only.mdc": {
       "role": "index",
@@ -227,9 +227,9 @@
     },
     "aoci.code.txt": {
       "role": "index",
-      "sha256": "3830ea734cd5d32bea81c797e1e08c81bdbd6c17fe0aed803951d69de1a70874",
-      "size": 940217,
-      "normalized_sha256": "3830ea734cd5d32bea81c797e1e08c81bdbd6c17fe0aed803951d69de1a70874"
+      "sha256": "ed41c4a3573f94709b949462a2154aad49f599eb7f264f7af665a78c3fffad03",
+      "size": 940532,
+      "normalized_sha256": "ed41c4a3573f94709b949462a2154aad49f599eb7f264f7af665a78c3fffad03"
     },
     "aoci.meta.txt": {
       "role": "index",
@@ -13863,9 +13863,9 @@
     },
     "riveredge-backend/src/apps/kuaizhizao/services/outsource_settlement_service.py": {
       "role": "index",
-      "sha256": "5a92ef419799574e8dde964d52847d26027f407a1f5158a7fe26ea36ed924ab3",
+      "sha256": "5e238671a087596a56abe9edeb7505f683e9af813e6d4c2c00e8858d96fc39cc",
       "size": 47671,
-      "normalized_sha256": "9c72b1dcbe679ef602b22098f31b6deae03fd2fa5bd6b1881cfc4d6c9f843b84"
+      "normalized_sha256": "102ae6bd4676b81ab56b3c76fd1c6288beb75c0e99f90a1469b48d7e5ec84871"
     },
     "riveredge-backend/src/apps/kuaizhizao/services/outsource_work_order_service.py": {
       "role": "index",
