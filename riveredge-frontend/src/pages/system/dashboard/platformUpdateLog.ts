@@ -485,6 +485,87 @@ export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
       'pages.dashboard.updateLog.entries.purchase-receipt-blank-create-r01.description',
   },
   {
+    id: 'quotation-delete-series-latest-heal-r01',
+    date: '2026-10-22',
+    type: 'fix',
+    titleKey:
+      'pages.dashboard.updateLog.entries.quotation-delete-series-latest-heal-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.quotation-delete-series-latest-heal-r01.description',
+  },
+  {
+    id: 'kuaizhizao-finance-api-companion-r01',
+    date: '2026-10-22',
+    type: 'fix',
+    titleKey:
+      'pages.dashboard.updateLog.entries.kuaizhizao-finance-api-companion-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.kuaizhizao-finance-api-companion-r01.description',
+  },
+  {
+    id: 'installed-apps-list-timeout-r01',
+    date: '2026-10-22',
+    type: 'fix',
+    titleKey:
+      'pages.dashboard.updateLog.entries.installed-apps-list-timeout-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.installed-apps-list-timeout-r01.description',
+  },
+  {
+    id: 'document-push-kuaiconnect-gate-r01',
+    date: '2026-10-22',
+    type: 'improvement',
+    titleKey:
+      'pages.dashboard.updateLog.entries.document-push-kuaiconnect-gate-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.document-push-kuaiconnect-gate-r01.description',
+  },
+  {
+    id: 'inbound-sync-kuaiconnect-gate-r01',
+    date: '2026-10-22',
+    type: 'improvement',
+    titleKey:
+      'pages.dashboard.updateLog.entries.inbound-sync-kuaiconnect-gate-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.inbound-sync-kuaiconnect-gate-r01.description',
+  },
+  {
+    id: 'inventory-sync-binding-sync-direction-r01',
+    date: '2026-10-22',
+    type: 'fix',
+    titleKey:
+      'pages.dashboard.updateLog.entries.inventory-sync-binding-sync-direction-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.inventory-sync-binding-sync-direction-r01.description',
+  },
+  {
+    id: 'host-pro-orm-gate-batch-r01',
+    date: '2026-10-22',
+    type: 'fix',
+    titleKey:
+      'pages.dashboard.updateLog.entries.host-pro-orm-gate-batch-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.host-pro-orm-gate-batch-r01.description',
+  },
+  {
+    id: 'sales-order-list-pro-orm-ready-r01',
+    date: '2026-10-22',
+    type: 'fix',
+    titleKey:
+      'pages.dashboard.updateLog.entries.sales-order-list-pro-orm-ready-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.sales-order-list-pro-orm-ready-r01.description',
+  },
+  {
+    id: 'kuaizhizao-oss-no-pro-route-register-r01',
+    date: '2026-10-22',
+    type: 'fix',
+    titleKey:
+      'pages.dashboard.updateLog.entries.kuaizhizao-oss-no-pro-route-register-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.kuaizhizao-oss-no-pro-route-register-r01.description',
+  },
+  {
     id: 'kuaioa-attendance-line-roster-r01',
     date: '2026-10-21',
     type: 'fix',
@@ -500,15 +581,6 @@ export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
       'pages.dashboard.updateLog.entries.planning-procurement-automation-r01.title',
     descriptionKey:
       'pages.dashboard.updateLog.entries.planning-procurement-automation-r01.description',
-  },
-  {
-    id: 'flow-generate-preview-precheck-timeout-r01',
-    date: '2026-10-21',
-    type: 'fix',
-    titleKey:
-      'pages.dashboard.updateLog.entries.flow-generate-preview-precheck-timeout-r01.title',
-    descriptionKey:
-      'pages.dashboard.updateLog.entries.flow-generate-preview-precheck-timeout-r01.description',
   },
   {
     id: 'data-backup-restore-unique-dedupe-r01',

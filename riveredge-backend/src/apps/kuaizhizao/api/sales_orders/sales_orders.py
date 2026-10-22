@@ -64,14 +64,17 @@ from apps.kuaizhizao.schemas.sales_order_sync import (
     SalesOrderSyncFromSourceOut,
     SalesOrderSyncFromSourceRequest,
 )
-from apps.kuaizhizao.services.sales_order_sync_service import SalesOrderSyncService
-
 # 初始化服务实例
 sales_order_service = SalesOrderService()
 delivery_project_service = DeliveryProjectService()
-sales_order_sync_service = SalesOrderSyncService()
 milestone_billing_service = ContractMilestoneBillingService()
 document_relation_service = DocumentRelationNewService()
+
+
+def _sales_order_sync_service():
+    from apps.common.inbound_sync_gate import inbound_sync_service
+
+    return inbound_sync_service("sales_order_sync_service", "SalesOrderSyncService")
 
 # 创建路由
 router = APIRouter(
@@ -743,7 +746,7 @@ async def get_sales_order_sync_binding(
     tenant_id: int = Depends(get_current_tenant),
     _auth: object = Depends(require_permission_codes("kuaizhizao:sales-order:read")),
 ):
-    return await sales_order_sync_service.get_binding(tenant_id)
+    return await _sales_order_sync_service().get_binding(tenant_id)
 
 
 @router.put("/sync-binding", response_model=SalesOrderSyncBindingOut, summary="保存销售订单同步绑定配置")
@@ -754,7 +757,7 @@ async def put_sales_order_sync_binding(
     _auth: object = Depends(require_permission_codes("kuaizhizao:sales-order:update")),
 ):
     try:
-        return await sales_order_sync_service.upsert_binding(tenant_id, body)
+        return await _sales_order_sync_service().upsert_binding(tenant_id, body)
     except ValidationError as e:
         raise _http_exception_with_trace(http_status.HTTP_422_UNPROCESSABLE_ENTITY, str(e), "/sales-orders/sync-binding", tenant_id)
 
@@ -768,17 +771,18 @@ async def sync_sales_orders_from_source(
     stream: bool = Query(False, description="为 true 时以 NDJSON 流式返回进度"),
 ):
     try:
+        svc = _sales_order_sync_service()
         if stream:
             from core.services.data.sync_progress_stream import stream_sync_ndjson
 
             return await stream_sync_ndjson(
-                lambda: sales_order_sync_service.sync_from_source(
+                lambda: svc.sync_from_source(
                     tenant_id=tenant_id,
                     user_id=current_user.id,
                     request=body,
                 )
             )
-        return await sales_order_sync_service.sync_from_source(
+        return await svc.sync_from_source(
             tenant_id=tenant_id,
             user_id=current_user.id,
             request=body,

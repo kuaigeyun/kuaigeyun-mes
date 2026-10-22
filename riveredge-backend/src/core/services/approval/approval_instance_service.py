@@ -1649,6 +1649,8 @@ class ApprovalInstanceService:
                 tenant_id, et, entity_id
             )
         if et == "payable":
+            from apps.common.optional_pro import require_pro_orm
+            require_pro_orm('kuaicaiwu')
             from apps.kuaicaiwu.models.payable import Payable
 
             row = await Payable.get_or_none(
@@ -1663,6 +1665,8 @@ class ApprovalInstanceService:
                 return "rejected"
             return None
         if et == "receivable":
+            from apps.common.optional_pro import require_pro_orm
+            require_pro_orm('kuaicaiwu')
             from apps.kuaicaiwu.models.receivable import Receivable
 
             row = await Receivable.get_or_none(
@@ -1677,6 +1681,8 @@ class ApprovalInstanceService:
                 return "rejected"
             return None
         if et == "purchase_invoice":
+            from apps.common.optional_pro import require_pro_orm
+            require_pro_orm('kuaicaiwu')
             from apps.kuaicaiwu.models.purchase_invoice import PurchaseInvoice
 
             row = await PurchaseInvoice.get_or_none(
@@ -4915,6 +4921,8 @@ class ApprovalInstanceService:
                 logger.info(f"报价单 {entity_id} 审批回调完成: {approval_instance.status}")
 
             async def _handle_kuaioa_form_request() -> None:
+                from apps.common.optional_pro import require_pro_orm
+                require_pro_orm('kuaioa')
                 from apps.kuaioa.services.form_service import apply_form_request_decision
 
                 approved = approval_instance.status == "approved"
@@ -4924,6 +4932,8 @@ class ApprovalInstanceService:
                 logger.info(f"轻办公申请单 {entity_id} 审批回调完成: {approval_instance.status}")
 
             async def _handle_kuaioa_leave() -> None:
+                from apps.common.optional_pro import require_pro_orm
+                require_pro_orm('kuaioa')
                 from apps.kuaioa.services.leave_service import apply_leave_request_decision
 
                 if not entity_id:
@@ -4935,6 +4945,8 @@ class ApprovalInstanceService:
                 logger.info(f"请假出差 {entity_id} 审批回调完成: {approval_instance.status}")
 
             async def _handle_kuaioa_asset_purchase() -> None:
+                from apps.common.optional_pro import require_pro_orm
+                require_pro_orm('kuaioa')
                 from apps.kuaioa.services.asset_service import apply_asset_purchase_decision
 
                 approved = approval_instance.status == "approved"
@@ -4944,6 +4956,8 @@ class ApprovalInstanceService:
                 logger.info(f"固定资产采买 {entity_id} 审批回调完成: {approval_instance.status}")
 
             async def _handle_kuaioa_dept_training_application() -> None:
+                from apps.common.optional_pro import require_pro_orm
+                require_pro_orm('kuaioa')
                 from apps.kuaioa.services.training_workflow_service import (
                     apply_dept_training_application_decision,
                 )
@@ -4957,6 +4971,8 @@ class ApprovalInstanceService:
                 )
 
             async def _handle_kuaioa_training_plan() -> None:
+                from apps.common.optional_pro import require_pro_orm
+                require_pro_orm('kuaioa')
                 from apps.kuaioa.services.training_workflow_service import (
                     apply_training_plan_decision,
                 )
@@ -4970,6 +4986,8 @@ class ApprovalInstanceService:
                 )
 
             async def _handle_kuaioa_special_work_qualification() -> None:
+                from apps.common.optional_pro import require_pro_orm
+                require_pro_orm('kuaioa')
                 from apps.kuaioa.services.training_workflow_service import (
                     apply_special_work_qualification_decision,
                 )
@@ -5019,6 +5037,8 @@ class ApprovalInstanceService:
                 logger.info(f"生产领料 {entity_id} 审批回调完成: {approval_instance.status}")
 
             async def _handle_payable() -> None:
+                from apps.common.optional_pro import require_pro_orm
+                require_pro_orm('kuaicaiwu')
                 from apps.kuaicaiwu.services.finance_service import PayableService
 
                 service = PayableService()
@@ -5037,6 +5057,8 @@ class ApprovalInstanceService:
                 logger.info(f"应付单 {entity_id} 审批回调完成: {approval_instance.status}")
 
             async def _handle_receivable() -> None:
+                from apps.common.optional_pro import require_pro_orm
+                require_pro_orm('kuaicaiwu')
                 from apps.kuaicaiwu.services.finance_service import ReceivableService
 
                 service = ReceivableService()
@@ -5055,6 +5077,8 @@ class ApprovalInstanceService:
                 logger.info(f"应收单 {entity_id} 审批回调完成: {approval_instance.status}")
 
             async def _handle_purchase_invoice() -> None:
+                from apps.common.optional_pro import require_pro_orm
+                require_pro_orm('kuaicaiwu')
                 from apps.kuaicaiwu.services.finance_service import PurchaseInvoiceService
 
                 service = PurchaseInvoiceService()
@@ -5073,6 +5097,8 @@ class ApprovalInstanceService:
                 logger.info(f"采购发票 {entity_id} 审批回调完成: {approval_instance.status}")
 
             async def _handle_product_firmware() -> None:
+                from apps.common.optional_pro import require_pro_orm
+                require_pro_orm('kuaiplm')
                 from apps.kuaiplm.services.product_firmware_service import ProductFirmwareService
                 from infra.models.user import User
 
@@ -5089,6 +5115,8 @@ class ApprovalInstanceService:
                 logger.info(f"产品固件 {entity_id} 审批回调完成: {approval_instance.status}")
 
             async def _handle_lab_request() -> None:
+                from apps.common.optional_pro import require_pro_orm
+                require_pro_orm('kuaiplm')
                 from apps.kuaiplm.schemas.lab_request import LabRequestRejectRequest
                 from apps.kuaiplm.services.lab_request_service import LabRequestService
                 from infra.models.user import User
@@ -5111,6 +5139,8 @@ class ApprovalInstanceService:
                 logger.info(f"实验委托 {entity_id} 审批回调完成: {approval_instance.status}")
 
             async def _handle_production_file() -> None:
+                from apps.common.optional_pro import require_pro_orm
+                require_pro_orm('kuaiplm')
                 from apps.kuaiplm.services.production_file_service import ProductionFileService
                 from infra.models.user import User
 
@@ -5127,6 +5157,8 @@ class ApprovalInstanceService:
                 logger.info(f"生产文件 {entity_id} 审批回调完成: {approval_instance.status}")
 
             async def _handle_trial_flow() -> None:
+                from apps.common.optional_pro import require_pro_orm
+                require_pro_orm('kuaiplm')
                 from apps.kuaiplm.services.trial_flow_service import TrialFlowService
                 from infra.models.user import User
 
@@ -5171,6 +5203,8 @@ class ApprovalInstanceService:
                 logger.info(f"质量投诉 {entity_id} 审批回调完成: {approval_instance.status}")
 
             async def _handle_engineering_change() -> None:
+                from apps.common.optional_pro import require_pro_orm
+                require_pro_orm('kuaiplm')
                 from apps.kuaiplm.services.engineering_change_service import EngineeringChangeService
                 from infra.models.user import User
 
@@ -5187,6 +5221,8 @@ class ApprovalInstanceService:
                 logger.info(f"工程变更 {entity_id} 审批回调完成: {approval_instance.status}")
 
             async def _handle_sample_process() -> None:
+                from apps.common.optional_pro import require_pro_orm
+                require_pro_orm('kuaiplm')
                 from apps.kuaiplm.services.sample_process_service import SampleProcessService
                 from infra.models.user import User
 
@@ -5203,6 +5239,8 @@ class ApprovalInstanceService:
                 logger.info(f"样品加工申请 {entity_id} 审批回调完成: {approval_instance.status}")
 
             async def _handle_prototype_build_sheet() -> None:
+                from apps.common.optional_pro import require_pro_orm
+                require_pro_orm('kuaiplm')
                 from apps.kuaiplm.services.prototype_build_sheet_service import (
                     PrototypeBuildSheetService,
                 )
@@ -5221,6 +5259,8 @@ class ApprovalInstanceService:
                 logger.info(f"样机制作书 {entity_id} 审批回调完成: {approval_instance.status}")
 
             async def _handle_rd_deliverable() -> None:
+                from apps.common.optional_pro import require_pro_orm
+                require_pro_orm('kuaiplm')
                 from apps.kuaiplm.services.rd_project_service import RdProjectService
                 from infra.models.user import User
 
@@ -5268,6 +5308,8 @@ class ApprovalInstanceService:
                 logger.info(f"体系文件 {entity_id} 审批回调完成: {approval_instance.status}")
 
             async def _handle_material_review() -> None:
+                from apps.common.optional_pro import require_pro_orm
+                require_pro_orm('kuaiplm')
                 from apps.kuaiplm.services.material_review_service import MaterialReviewService
                 from infra.models.user import User
 
@@ -5284,6 +5326,8 @@ class ApprovalInstanceService:
                 logger.info(f"物料评审 {entity_id} 审批回调完成: {approval_instance.status}")
 
             async def _handle_bom_collaboration() -> None:
+                from apps.common.optional_pro import require_pro_orm
+                require_pro_orm('kuaiplm')
                 from apps.kuaiplm.services.bom_collaboration_service import BomCollaborationService
                 from infra.models.user import User
 
@@ -5300,6 +5344,8 @@ class ApprovalInstanceService:
                 logger.info(f"BOM 协同 {entity_id} 审批回调完成: {approval_instance.status}")
 
             async def _handle_project_proposal() -> None:
+                from apps.common.optional_pro import require_pro_orm
+                require_pro_orm('kuaiplm')
                 from apps.kuaiplm.services.project_proposal_service import ProjectProposalService
                 from infra.models.user import User
 
@@ -5316,6 +5362,8 @@ class ApprovalInstanceService:
                 logger.info(f"项目建议书 {entity_id} 审批回调完成: {approval_instance.status}")
 
             async def _handle_mold_sample() -> None:
+                from apps.common.optional_pro import require_pro_orm
+                require_pro_orm('kuaiplm')
                 from apps.kuaiplm.services.mold_sample_order_service import MoldSampleOrderService
                 from infra.models.user import User
 

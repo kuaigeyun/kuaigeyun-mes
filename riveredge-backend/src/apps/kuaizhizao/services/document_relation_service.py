@@ -36,6 +36,8 @@ from apps.kuaizhizao.models.purchase_return import PurchaseReturn
 from apps.kuaizhizao.models.demand_computation import DemandComputation
 from apps.kuaizhizao.models.incoming_inspection import IncomingInspection
 
+from apps.common.optional_pro import pro_orm_ready
+
 try:
     from apps.kuaicaiwu.models.payable import Payable
     from apps.kuaicaiwu.models.receivable import Receivable
@@ -48,11 +50,20 @@ try:
         PAYABLE_SOURCE_PURCHASE_INVOICE,
         RECEIVABLE_SOURCE_SALES_INVOICE,
     )
-    _KUAICAIWU_AVAILABLE = True
+    _KUAICAIWU_IMPORTABLE = True
 except ImportError:  # 开源仓未 compose 轻财务
     Payable = Receivable = Invoice = PurchaseInvoice = Receipt = Payment = SettlementRecord = None  # type: ignore
     PAYABLE_SOURCE_PURCHASE_INVOICE = RECEIVABLE_SOURCE_SALES_INVOICE = ""
-    _KUAICAIWU_AVAILABLE = False
+    _KUAICAIWU_IMPORTABLE = False
+
+
+def _kuaicaiwu_orm_ok() -> bool:
+    """包可 import 且 Tortoise 已绑定连接；未启用轻财务时跳过财务关联分支。"""
+    return bool(_KUAICAIWU_IMPORTABLE and pro_orm_ready("kuaicaiwu"))
+
+
+# 兼容旧名：仅表示源码可导入，查库须再用 _kuaicaiwu_orm_ok()
+_KUAICAIWU_AVAILABLE = _KUAICAIWU_IMPORTABLE
 from apps.kuaizhizao.models.process_inspection import ProcessInspection
 from apps.kuaizhizao.models.finished_goods_inspection import FinishedGoodsInspection
 from apps.kuaizhizao.models.rework_order import ReworkOrder
@@ -1141,6 +1152,8 @@ class DocumentRelationService:
         payable_id: int
     ) -> List[Dict[str, Any]]:
         """获取应付单的上游单据（采购入库单 / 采购发票）"""
+        if not _kuaicaiwu_orm_ok():
+            return []
         payable = await Payable.get_or_none(tenant_id=tenant_id, id=payable_id)
         if not payable:
             return []
@@ -1216,6 +1229,8 @@ class DocumentRelationService:
         payable_id: int,
     ) -> List[Dict[str, Any]]:
         """应付单下游：核销记录中的付款单"""
+        if not _kuaicaiwu_orm_ok():
+            return []
         payable = await Payable.get_or_none(tenant_id=tenant_id, id=payable_id)
         if not payable:
             return []
@@ -1575,6 +1590,8 @@ class DocumentRelationService:
         delivery_id: int
     ) -> List[Dict[str, Any]]:
         """获取销售出库单的下游单据（应收单、送货单）"""
+        if not _kuaicaiwu_orm_ok():
+            return []
         downstream = []
 
         # 查找关联的送货单
@@ -1594,7 +1611,7 @@ class DocumentRelationService:
             })
 
         # 通过source_type和source_id查找应收单（需轻财务）
-        if _KUAICAIWU_AVAILABLE and Receivable is not None:
+        if _kuaicaiwu_orm_ok() and Receivable is not None:
             receivables = await Receivable.filter(
                 tenant_id=tenant_id,
                 source_type="销售出库",
@@ -1639,6 +1656,8 @@ class DocumentRelationService:
         receivable_id: int
     ) -> List[Dict[str, Any]]:
         """获取应收单的上游单据（销售出库单 / 销项发票→销售订单等）"""
+        if not _kuaicaiwu_orm_ok():
+            return []
         receivable = await Receivable.get_or_none(tenant_id=tenant_id, id=receivable_id)
         if not receivable:
             return []
@@ -1707,6 +1726,8 @@ class DocumentRelationService:
         receivable_id: int,
     ) -> List[Dict[str, Any]]:
         """应收单下游：关联销项发票、核销产生的收款单"""
+        if not _kuaicaiwu_orm_ok():
+            return []
         receivable = await Receivable.get_or_none(tenant_id=tenant_id, id=receivable_id)
         if not receivable:
             return []
@@ -1795,6 +1816,8 @@ class DocumentRelationService:
         invoice_id: int,
     ) -> List[Dict[str, Any]]:
         """销项发票上游：蓝字原票、关联表、来源销售订单号"""
+        if not _kuaicaiwu_orm_ok():
+            return []
         inv = await Invoice.get_or_none(
             tenant_id=tenant_id, id=invoice_id, category="OUT"
         )
@@ -1855,6 +1878,8 @@ class DocumentRelationService:
         invoice_id: int,
     ) -> List[Dict[str, Any]]:
         """销项发票下游：应收单、红字发票、关联表下推目标"""
+        if not _kuaicaiwu_orm_ok():
+            return []
         inv = await Invoice.get_or_none(
             tenant_id=tenant_id, id=invoice_id, category="OUT"
         )
@@ -1927,6 +1952,8 @@ class DocumentRelationService:
         receipt_id: int,
     ) -> List[Dict[str, Any]]:
         """收款单上游：核销记录中的应收单等借方单据"""
+        if not _kuaicaiwu_orm_ok():
+            return []
         rc = await Receipt.get_or_none(
             tenant_id=tenant_id, id=receipt_id, deleted_at__isnull=True
         )
@@ -1966,6 +1993,8 @@ class DocumentRelationService:
         payment_id: int,
     ) -> List[Dict[str, Any]]:
         """付款单上游：核销记录中的应付单"""
+        if not _kuaicaiwu_orm_ok():
+            return []
         pv = await Payment.get_or_none(
             tenant_id=tenant_id, id=payment_id, deleted_at__isnull=True
         )
@@ -2005,6 +2034,8 @@ class DocumentRelationService:
         invoice_id: int,
     ) -> List[Dict[str, Any]]:
         """采购发票上游：采购订单、关联表来源单据"""
+        if not _kuaicaiwu_orm_ok():
+            return []
         pinv = await PurchaseInvoice.get_or_none(
             tenant_id=tenant_id, id=invoice_id, deleted_at__isnull=True
         )
@@ -2048,6 +2079,8 @@ class DocumentRelationService:
         invoice_id: int,
     ) -> List[Dict[str, Any]]:
         """采购发票下游：应付单、关联表目标单据"""
+        if not _kuaicaiwu_orm_ok():
+            return []
         pinv = await PurchaseInvoice.get_or_none(
             tenant_id=tenant_id, id=invoice_id, deleted_at__isnull=True
         )
@@ -2250,6 +2283,8 @@ class DocumentRelationService:
         order_id: int
     ) -> List[Dict[str, Any]]:
         """获取销售订单的下游单据（需求计算、工单、销售出库单）"""
+        if not _kuaicaiwu_orm_ok():
+            return []
         import asyncio
 
         async def _demand_computation() -> List[Dict[str, Any]]:
@@ -2309,7 +2344,7 @@ class DocumentRelationService:
             so = await SalesOrder.get_or_none(
                 tenant_id=tenant_id, id=order_id, deleted_at__isnull=True
             )
-            if not (_KUAICAIWU_AVAILABLE and Invoice is not None and so and (so.order_code or "").strip()):
+            if not (_kuaicaiwu_orm_ok() and Invoice is not None and so and (so.order_code or "").strip()):
                 return []
             oc = so.order_code.strip()
             invs = await Invoice.filter(
@@ -3549,7 +3584,7 @@ class DocumentRelationService:
                 "created_at": to_api_isoformat(receipt.created_at) if receipt.created_at else None
             })
 
-        if _KUAICAIWU_AVAILABLE and PurchaseInvoice is not None:
+        if _kuaicaiwu_orm_ok() and PurchaseInvoice is not None:
             pinvs = await PurchaseInvoice.filter(
                 tenant_id=tenant_id,
                 purchase_order_id=order_id,
@@ -3576,7 +3611,7 @@ class DocumentRelationService:
         downstream = []
 
         # 通过source_type和source_id查找应付单（需轻财务）
-        if _KUAICAIWU_AVAILABLE and Payable is not None:
+        if _kuaicaiwu_orm_ok() and Payable is not None:
             payables = await Payable.filter(
                 tenant_id=tenant_id,
                 source_type="采购入库",

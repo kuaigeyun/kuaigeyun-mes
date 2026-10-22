@@ -17,7 +17,11 @@ import { Alert, Button } from 'antd';
 import { AlertTriangle, CircleX, Lightbulb, Search } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useQuery } from '@tanstack/react-query';
-import { getInstalledApplicationList, scanPlugins } from '../services/application';
+import {
+  getInstalledApplicationList,
+  installedApplicationsQueryKey,
+  scanPlugins,
+} from '../services/application';
 import { loadPlugin } from '../utils/pluginLoader';
 import { getToken, getTenantId } from '../utils/auth';
 import { resolvePostLoginHomePath } from '../utils/tenantHomePath';
@@ -33,11 +37,6 @@ function KuaicaiwuFinancePathRedirect() {
     location.pathname.replace('/apps/kuaicaiwu/finance-management', '/apps/kuaizhizao/finance-management') +
     location.search;
   return <Navigate to={next} replace />;
-}
-
-/** 须含 tenantId：切换组织后不得复用上一组织的已启用列表 */
-function installedAppsQueryKey(tenantId: string | null) {
-  return ['installedApplications', { is_active: true, tenantId }] as const;
 }
 
 /**
@@ -271,7 +270,7 @@ const AppRoutes: React.FC = () => {
   }, [tenantId]);
 
   const { data: applications = [], isLoading: loading, error, refetch } = useQuery({
-    queryKey: installedAppsQueryKey(tenantId),
+    queryKey: installedApplicationsQueryKey(tenantId),
     queryFn: async () => {
       let apps = await getInstalledApplicationList({ is_active: true });
       if (apps.length === 0 && !hasScanned) {

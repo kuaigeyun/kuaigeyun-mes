@@ -19,7 +19,7 @@ from apps.kuaizhizao.models.finished_goods_receipt import FinishedGoodsReceipt
 from apps.kuaizhizao.models.sales_delivery import SalesDelivery
 from apps.kuaizhizao.models.work_order import WorkOrder
 from apps.common.base_service import AppBaseService
-from apps.common.optional_pro import import_pro_attr, pro_app_available
+from apps.common.optional_pro import import_pro_attr, pro_orm_ready
 from infra.exceptions.exceptions import ValidationError
 from core.utils.timezone_utils import today_site_str, to_api_isoformat
 
@@ -372,7 +372,7 @@ class DataCompensationService:
         failure_count = 0
         errors = []
 
-        if not pro_app_available("kuaicaiwu"):
+        if not pro_orm_ready("kuaicaiwu"):
             return {
                 "success_count": 0,
                 "failure_count": 0,

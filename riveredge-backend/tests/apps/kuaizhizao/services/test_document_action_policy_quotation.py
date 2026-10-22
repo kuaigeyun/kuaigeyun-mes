@@ -93,6 +93,37 @@ def test_accepted_with_stale_sales_order_id_still_allows_convert():
     assert caps.convert_to_contract.allowed
 
 
+def test_not_latest_in_series_blocks_convert_order():
+    """删除最新修订版后若未晋升上一版，旧版 is_latest=False 会阻断下推。"""
+    caps = derive_quotation_capabilities(
+        _q(
+            status="已接受",
+            review_status="审核通过",
+            is_latest_in_series=False,
+            superseded_by_id=88,
+        ),
+        audit_required=True,
+    )
+    assert not caps.convert_to_order.allowed
+    assert caps.convert_to_order.reason == "quotation.convert_order.not_latest"
+    assert not caps.convert_to_sales_review.allowed
+    assert caps.convert_to_sales_review.reason == "quotation.convert_sales_review.not_latest"
+
+
+def test_latest_after_promote_allows_convert():
+    caps = derive_quotation_capabilities(
+        _q(
+            status="已接受",
+            review_status="审核通过",
+            is_latest_in_series=True,
+            superseded_by_id=None,
+        ),
+        audit_required=True,
+    )
+    assert caps.convert_to_order.allowed
+    assert caps.create_revision.allowed
+
+
 def test_linked_contract_blocks_convert_order():
     caps = derive_quotation_capabilities(
         _q(status="已接受", review_status="审核通过", contract_id=99),

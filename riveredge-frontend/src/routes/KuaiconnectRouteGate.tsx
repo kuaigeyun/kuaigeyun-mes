@@ -4,7 +4,10 @@
 import React from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { getTenantId } from '../utils/auth';
-import { getInstalledApplicationList } from '../services/application';
+import {
+  getInstalledApplicationList,
+  installedApplicationsQueryKey,
+} from '../services/application';
 import { isKuaiconnectReady } from '../utils/kuaiconnectAccess';
 import ProUpgradePrompt from '../components/pro-upgrade-prompt';
 import PageSkeleton from '../components/page-skeleton';
@@ -12,7 +15,7 @@ import PageSkeleton from '../components/page-skeleton';
 const KuaiconnectRouteGate: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const tenantId = getTenantId();
   const { data, isLoading, isError } = useQuery({
-    queryKey: ['installedApplications', { is_active: true, tenantId }],
+    queryKey: installedApplicationsQueryKey(tenantId),
     queryFn: () => getInstalledApplicationList({ is_active: true }),
     staleTime: 60 * 1000,
   });

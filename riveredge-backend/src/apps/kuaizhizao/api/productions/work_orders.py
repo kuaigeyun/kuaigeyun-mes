@@ -27,7 +27,6 @@ from apps.kuaizhizao.schemas.work_order_sync import (
     WorkOrderSyncFromSourceRequest,
 )
 from apps.kuaizhizao.services.work_order_service import WorkOrderService
-from apps.kuaizhizao.services.work_order_sync_service import WorkOrderSyncService
 from apps.kuaizhizao.services.station_service import StationService
 from apps.kuaizhizao.schemas.station import (
     StationOperationDocumentsResponse,
@@ -127,7 +126,10 @@ router = APIRouter(
     dependencies=[Depends(require_kuaizhizao_work_order_access())],
 )
 
-work_order_sync_service = WorkOrderSyncService()
+def _work_order_sync_service():
+    from apps.common.inbound_sync_gate import inbound_sync_service
+
+    return inbound_sync_service("work_order_sync_service", "WorkOrderSyncService")
 
 
 @router.get(
@@ -140,7 +142,7 @@ async def get_work_order_sync_binding(
     tenant_id: int = Depends(get_current_tenant),
     _auth: object = Depends(require_permission_codes("kuaizhizao:work-order:read")),
 ):
-    return await work_order_sync_service.get_binding(tenant_id)
+    return await _work_order_sync_service().get_binding(tenant_id)
 
 
 @router.put(
@@ -155,7 +157,7 @@ async def put_work_order_sync_binding(
     _auth: object = Depends(require_permission_codes("kuaizhizao:work-order:update")),
 ):
     try:
-        return await work_order_sync_service.upsert_binding(tenant_id, body)
+        return await _work_order_sync_service().upsert_binding(tenant_id, body)
     except ValidationError as e:
         raise HTTPException(status_code=http_status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(e))
 
@@ -171,7 +173,7 @@ async def get_work_order_push_binding(
     _auth: object = Depends(require_permission_codes("kuaizhizao:work-order:read")),
 ):
     _ = current_user
-    return await work_order_sync_service.get_push_binding(tenant_id)
+    return await _work_order_sync_service().get_push_binding(tenant_id)
 
 
 @router.put(
@@ -187,7 +189,7 @@ async def put_work_order_push_binding(
 ):
     _ = current_user
     try:
-        return await work_order_sync_service.upsert_push_binding(tenant_id, body)
+        return await _work_order_sync_service().upsert_push_binding(tenant_id, body)
     except ValidationError as e:
         raise HTTPException(status_code=http_status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(e))
 
@@ -224,7 +226,7 @@ async def list_work_order_push_candidates(
                 prefer.append(int(part))
             except ValueError:
                 continue
-    return await work_order_sync_service.list_push_candidates(
+    return await _work_order_sync_service().list_push_candidates(
         tenant_id,
         keyword=keyword,
         skip=skip,
@@ -245,7 +247,7 @@ async def sync_work_orders_from_source(
     _auth: object = Depends(require_permission_codes("kuaizhizao:work-order:create")),
 ):
     try:
-        return await work_order_sync_service.sync_from_source(
+        return await _work_order_sync_service().sync_from_source(
             tenant_id=tenant_id,
             user_id=current_user.id,
             request=body,

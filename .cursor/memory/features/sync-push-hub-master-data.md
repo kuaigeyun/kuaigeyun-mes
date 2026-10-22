@@ -54,9 +54,11 @@ standard: 销售订单 SyncPushHub + DocumentPushBatchPanel
 | 权限 hook | `riveredge-frontend/src/hooks/useToolbarSyncPushFlags.ts` |
 | FE manifest | `riveredge-frontend/src/apps/master-data/manifest.json` |
 | BE manifest | `riveredge-backend/src/apps/master_data/manifest.json` |
-| Push 服务 | `riveredge-backend/src/apps/kuaizhizao/services/document_push_service.py` |
+| Push 服务真源 | `apps/kuaiconnect/services/document_push/`（pro + 宿主镜像）；门禁 `apps/common/document_push_gate.py` |
+| 宿主 shim | `kuaizhizao/services/document_push_service.py` 等薄再导出（勿写业务） |
 | 就绪映射 | `riveredge-backend/src/core/services/integration/document_push_readiness.py` |
-| 物料/BOM/工序 Push | `kingdee_material_push_service.py` / `kingdee_engineering_bom_push_service.py` / `kingdee_process_operation_push_service.py`（同 apps 下） |
+| 物料/BOM/工序 Push | 同包 `kingdee_material_push_service.py` / `kingdee_engineering_bom_push_service.py` / `kingdee_process_operation_push_service.py` |
+| 迁仓笔记 | `features/document-push-kuaiconnect.md` |
 | 预设 | `riveredge-backend/src/core/services/integration/kingdee_galaxy_api_presets.py` |
 | BOM sync | `engineering_bom_sync_service.py` + material.py `/bom/sync-binding` |
 | 工序 sync | `operation_sync_service.py` + process.py `/operations/sync-binding` |

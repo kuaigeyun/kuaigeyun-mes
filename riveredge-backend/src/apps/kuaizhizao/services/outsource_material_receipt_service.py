@@ -8,6 +8,7 @@
 Author: Auto (AI Assistant)
 Date: 2026-01-16
 """
+from apps.common.optional_pro import require_pro_orm
 
 import asyncio
 import uuid
@@ -503,6 +504,7 @@ class OutsourceMaterialReceiptService(AppBaseService[OutsourceMaterialReceipt]):
         """委外收货成本暂估异步执行，不阻塞 HTTP 响应。"""
 
         async def _run() -> None:
+            require_pro_orm("kuaicaiwu")
             from apps.kuaicaiwu.services.inventory_cost_service import InventoryCostService
 
             try:
@@ -582,9 +584,13 @@ class OutsourceMaterialReceiptService(AppBaseService[OutsourceMaterialReceipt]):
         created_by: int,
     ) -> None:
         """委外收货确认后自动生成应付单（策略与采购入库一致：按入库/收货确认）。"""
+        require_pro_orm("kuaicaiwu")
         from apps.kuaicaiwu.constants.finance_source_types import PAYABLE_SOURCE_OUTSOURCE_RECEIPT
+        require_pro_orm("kuaicaiwu")
         from apps.kuaicaiwu.services.finance_service import PayableService
+        require_pro_orm("kuaicaiwu")
         from apps.kuaicaiwu.schemas.finance import PayableCreate
+        require_pro_orm("kuaicaiwu")
         from apps.kuaicaiwu.services.finance_integration_hooks import (
             link_finance_document_relation,
             record_finance_accounting_event,
@@ -604,6 +610,7 @@ class OutsourceMaterialReceiptService(AppBaseService[OutsourceMaterialReceipt]):
             return
 
         try:
+            require_pro_orm("kuaicaiwu")
             from apps.kuaicaiwu.services.finance_due_date import resolve_partner_due_date
 
             payable_service = PayableService()

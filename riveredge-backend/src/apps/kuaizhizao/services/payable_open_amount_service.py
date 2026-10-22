@@ -5,12 +5,15 @@
 from __future__ import annotations
 
 from decimal import Decimal
-from typing import Dict, List, Optional
+from typing import Any, Dict, List, Optional
 
-from apps.kuaicaiwu.models.payment import Payment
-from apps.kuaicaiwu.models.payable import Payable
+from apps.common.optional_pro import import_pro_attr
 from apps.kuaizhizao.models.document_relation import DocumentRelation
 from apps.kuaizhizao.models.payment_application import PaymentApplication, PaymentApplicationLine
+
+
+def _Payment():
+    return import_pro_attr("apps.kuaicaiwu.models.payment", "Payment")
 
 
 class PayableOpenAmountService:
@@ -38,9 +41,9 @@ class PayableOpenAmountService:
                 payment_by_payable.setdefault(int(rel.source_id), []).append(int(rel.target_id))
 
         all_payment_ids = {pid for ids in payment_by_payable.values() for pid in ids}
-        payment_map: Dict[int, Payment] = {}
+        payment_map: Dict[int, Any] = {}
         if all_payment_ids:
-            rows = await Payment.filter(
+            rows = await _Payment().filter(
                 tenant_id=tenant_id,
                 id__in=list(all_payment_ids),
                 deleted_at__isnull=True,
@@ -98,7 +101,7 @@ class PayableOpenAmountService:
     async def max_request_for_payable(
         self,
         tenant_id: int,
-        payable: Payable,
+        payable: Any,
         *,
         exclude_application_id: Optional[int] = None,
     ) -> Decimal:

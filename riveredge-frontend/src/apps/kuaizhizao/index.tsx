@@ -48,8 +48,6 @@ const RollingSchedulingPage = lazy(() => import('./pages/plan-management/rolling
 const ProductionControlTower = lazy(() => import('./pages/plan-management/production-plans/ProductionControlTower'));
 const MESDashboard = lazy(() => import('./pages/dashboard'));
 const TimeconfigPage = lazy(() => import('./pages/timeconfig'));
-const FlowDataGeneratePage = lazy(() => import('./pages/app-management/flow-data-generate'));
-
 // 生产执行页面
 const ManufacturingDashboardPage = lazy(() => import('./pages/production-execution/dashboard'));
 const WorkOrdersPage = lazy(() => import('./pages/production-execution/work-orders'));
@@ -858,8 +856,6 @@ const KuaizhizaoApp: React.FC = () => {
 
       {/* 详情抽屉时间显示：不进菜单，仅地址栏 /apps/kuaizhizao/timeconfig */}
       <Route path="timeconfig" element={withPageSuspense(TimeconfigPage)} />
-      {/* 流程造数：不进菜单/应用中心，仅手输地址 /apps/kuaizhizao/app-management/flow-data-generate */}
-      <Route path="app-management/flow-data-generate" element={withPageSuspense(FlowDataGeneratePage)} />
       {/* 默认路由 - 应用首页 */}
       <Route path="" element={withPageSuspense(MESDashboard)} />
       </Routes>

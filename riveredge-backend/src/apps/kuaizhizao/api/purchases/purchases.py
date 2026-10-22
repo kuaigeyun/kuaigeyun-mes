@@ -41,7 +41,6 @@ from apps.kuaizhizao.services.purchase_service import PurchaseService
 from apps.kuaizhizao.services.contract_milestone_billing_service import ContractMilestoneBillingService
 
 milestone_billing_service = ContractMilestoneBillingService()
-from apps.kuaizhizao.services.purchase_order_sync_service import PurchaseOrderSyncService
 from apps.kuaizhizao.services.purchase_inquiry_service import PurchaseInquiryService
 from apps.kuaizhizao.services.purchase_cost_service import PurchaseCostService
 from apps.kuaizhizao.services.print_service import DocumentPrintService
@@ -57,7 +56,10 @@ router = APIRouter(
     dependencies=[Depends(require_kuaizhizao_module_access("purchase-order"))],
 )
 
-purchase_order_sync_service = PurchaseOrderSyncService()
+def _purchase_order_sync_service():
+    from apps.common.inbound_sync_gate import inbound_sync_service
+
+    return inbound_sync_service("purchase_order_sync_service", "PurchaseOrderSyncService")
 
 
 @router.get(
@@ -70,7 +72,7 @@ async def get_purchase_order_sync_binding(
     tenant_id: int = Depends(get_current_tenant),
     _auth: object = Depends(require_permission_codes("kuaizhizao:purchase-order:read")),
 ):
-    return await purchase_order_sync_service.get_binding(tenant_id)
+    return await _purchase_order_sync_service().get_binding(tenant_id)
 
 
 @router.put(
@@ -85,7 +87,7 @@ async def put_purchase_order_sync_binding(
     _auth: object = Depends(require_permission_codes("kuaizhizao:purchase-order:update")),
 ):
     try:
-        return await purchase_order_sync_service.upsert_binding(tenant_id, body)
+        return await _purchase_order_sync_service().upsert_binding(tenant_id, body)
     except ValidationError as e:
         raise HTTPException(status_code=http_status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(e))
 
@@ -101,7 +103,7 @@ async def get_purchase_order_push_binding(
     _auth: object = Depends(require_permission_codes("kuaizhizao:purchase-order:read")),
 ):
     _ = current_user
-    return await purchase_order_sync_service.get_push_binding(tenant_id)
+    return await _purchase_order_sync_service().get_push_binding(tenant_id)
 
 
 @router.put(
@@ -116,7 +118,7 @@ async def put_purchase_order_push_binding(
     _auth: object = Depends(require_permission_codes("kuaizhizao:purchase-order:update")),
 ):
     _ = current_user
-    return await purchase_order_sync_service.upsert_push_binding(tenant_id, body)
+    return await _purchase_order_sync_service().upsert_push_binding(tenant_id, body)
 
 
 @router.post(
@@ -131,7 +133,7 @@ async def sync_purchase_orders_from_source(
     _auth: object = Depends(require_permission_codes("kuaizhizao:purchase-order:create")),
 ):
     try:
-        return await purchase_order_sync_service.sync_from_source(
+        return await _purchase_order_sync_service().sync_from_source(
             tenant_id=tenant_id,
             user_id=current_user.id,
             request=body,

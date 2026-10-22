@@ -6,6 +6,7 @@
 Author: Luigi Lu
 Date: 2026-01-16
 """
+from apps.common.optional_pro import require_pro_orm
 
 import uuid
 from datetime import datetime, date
@@ -428,6 +429,7 @@ class PurchaseCostService:
         Returns:
             tuple[Decimal, List[Dict[str, Any]]]: (采购价格, 价格明细)
         """
+        require_pro_orm("kuaicaiwu")
         from apps.kuaicaiwu.services.inventory_cost_service import InventoryCostService
 
         unit_price = await InventoryCostService().require_material_unit_cost(tenant_id, material.id)
@@ -469,6 +471,7 @@ class PurchaseCostService:
         Returns:
             tuple[Decimal, List[Dict[str, Any]]]: (采购费用, 费用明细)
         """
+        require_pro_orm("kuaicaiwu")
         from apps.kuaicaiwu.models.cost_rule import CostRule
         
         total_fee = Decimal(0)

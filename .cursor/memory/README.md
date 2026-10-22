@@ -53,6 +53,11 @@ Grep 建议：在 `.cursor/memory/` 搜任务里的组件名、权限码、`sour
 | 采购订单付款方式、结算方式、付款周期、applySupplierFormFields | `features/purchase-order-settlement-fields.md` |
 | 赠品仓库、warehouse_type=gift、只计数量不计成本 | `features/warehouse-type-gift-quantity-only.md` |
 | 同步/推送 Hub、外推、DocumentPush、preferIds、`:sync` / `:push` | `features/sync-push-hub-master-data.md` |
+| 入站同步迁快连接、inbound_sync、无快连接隐藏同步 Tab、sync-from-source 门禁 | `features/inbound-sync-kuaiconnect.md` |
+| 外推 DocumentPush 迁快连接、document_push_gate、无快连接隐藏推送 Tab | `features/document-push-kuaiconnect.md` |
+| 未启用轻财务财务 404、RUNTIME_API_COMPANIONS、快制造伴生挂载 | `features/kuaizhizao-finance-api-companion.md` |
+| 报价单删除后无法下推、非最新版、is_latest_in_series、修订版 | `features/quotation-delete-series-latest-heal.md` |
+| 已启用应用列表超时、installedApplications、/applications/installed 并发 | `features/installed-apps-list-timeout.md` |
 | SyncFromSource、多源映射、只补缺字段、match_key 合并 | `features/sync-from-source-multi-source-merge.md` |
 | 通知仓库 504、服务器暂时不可用、NestedTransaction 死锁 | `features/notify-warehouse-nested-tx-deadlock.md` |
 | BOM 外领料、allow_non_bom_production_issue、工单取单加料 | `features/non-bom-production-picking.md` |
@@ -144,7 +149,7 @@ Grep 建议：在 `.cursor/memory/` 搜任务里的组件名、权限码、`sour
 | 销售订单列表慢、菜单销售订单徽章不显示 | `features/sales-order-list-perf-menu-badge.md` |
 | 全链路追踪很慢、附件中心很慢、trace/attachment-center | `features/document-trace-attach-perf.md` |
 | 工作台待办、dashboard todos、无权限仍见待办 | `features/dashboard-todo-rbac-filter.md` |
-| 开源无专业包崩溃、kuaicaiwu ImportError、销售采购订单列表 500、infra_license_keys、业务蓝图 graph、IKKZ4P、IKL5HM | `features/oss-pro-decouple-startup.md` |
+| 开源无专业包崩溃、kuaicaiwu ImportError、销售采购订单列表 500、default_connection Invoice、pro_orm_ready、infra_license_keys、业务蓝图 graph、IKKZ4P、IKL5HM | `features/oss-pro-decouple-startup.md` |
 | 设备状态实时、MQTT 无感、external_device_id 绑定、台账 status 联动 | `features/kuaiiot-device-status-realtime.md` |
 | 指令设备 ID、command_device_id、清零报文 device_id | `features/iot-line-clear-mqtt.md` + `kuaiiot-device-status-realtime.md` |
 | 产线清零、zscl 清 0、发送型 MQTT、command_code t0/c0/z0、报工后自动清零 | `features/iot-line-clear-mqtt.md` |
@@ -155,9 +160,7 @@ Grep 建议：在 `.cursor/memory/` 搜任务里的组件名、权限码、`sour
 | 运营看板、参观模式、visit_mode、手填指标 | `features/business-board-visit-mode.md` |
 | 价格本批量登记、bulk、partner-price-book | `features/partner-price-book-bulk-register.md` |
 | 简易/加强密码、password_mode、强制改密、站点登录密码策略 | `features/tenant-password-policy.md` |
-| 流程造数、sim_mode、场景段、BusinessClock、Kit 预检、操作用户、质检旁路、flow-generate job | `features/flow-data-generate-operator-modes.md` |
-| 设备点检造数、保养执行造数、点检单导入 | `features/equipment-ops-data-generate.md` |
-| 点检计划已拆除、DJJH、勿再实现计划层、造数改选点检单 | `features/equipment-spot-check-plan.md` |
+| 点检计划已拆除、DJJH、勿再实现计划层 | `features/equipment-spot-check-plan.md` |
 | 应用初始化缓慢、首次组织引导、消息模板预设、失败重试 | `features/tenant-bootstrap-initialization.md` |
 | 保养计划方案真源、设备绑定、维护类型周期 | `features/maintenance-plan-scheme-bind.md` |
 | 备品备件库存调整、库位、现存量、stock-adjust | `features/spare-part-inventory-single-location.md` |
@@ -225,9 +228,7 @@ Grep 建议：在 `.cursor/memory/` 搜任务里的组件名、权限码、`sour
 | `features/kuaiai-insights-in-hub.md` | KU-AI 调用分析并入能力矩阵 | kuaiai | 已交付 |
 | `features/kuaiai-pulse-offline.md` | KU-AI 异常感知下线 | kuaiai | 已交付 |
 | `features/kuaiai-trust-offline.md` | KU-AI 信任中心下线 | kuaiai | 已交付 |
-| `features/flow-data-generate-operator-modes.md` | 流程造数步骤操作用户模式 | kuaizhizao-ops | 已交付 |
-| `features/equipment-ops-data-generate.md` | 设备点检保养造数与点检单导入 | kuaizhizao-ops | 已交付 |
-| `features/equipment-spot-check-plan.md` | 点检计划整层拆除（迁移 887；造数改 spot_check_ids） | kuaizhizao-ops | 已拆除 |
+| `features/equipment-spot-check-plan.md` | 点检计划整层拆除（迁移 887） | kuaizhizao-ops | 已拆除 |
 | `features/maintenance-plan-scheme-bind.md` | 保养计划绑定保养方案 | kuaizhizao-ops | 已交付 |
 | `features/spare-part-inventory-single-location.md` | 备品备件单库位调整与现存量汇总 | kuaizhizao-ops | 已交付 |
 | `features/equip-ops-scheme-bind-clients.md` | 移动/工位点检保养方案绑定对齐 | kuaizhizao-ops | 已交付 |
@@ -249,6 +250,7 @@ Grep 建议：在 `.cursor/memory/` 搜任务里的组件名、权限码、`sour
 | `features/frontend-perf-baseline.md` | 前端性能基线与优化主线 | frontend-perf | 有效 |
 | `features/sales-order-detail-api-perf.md` | 销售订单详情接口并行取数 | kuaizhizao-sales | 已交付 |
 | `features/sales-order-list-perf-menu-badge.md` | 销售订单列表并行取数与菜单徽章 DataScope | kuaizhizao-sales | 已交付 |
+| `features/quotation-delete-series-latest-heal.md` | 报价删除最新版后系列 latest 自愈 | kuaizhizao-sales | 已交付 |
 | `features/document-trace-attach-perf.md` | 全链路与附件中心取数加速 | kuaizhizao-trace | 已交付 |
 | `features/dashboard-todo-rbac-filter.md` | 工作台待办按单据 :read 过滤 | rbac | 已交付 |
 | `features/oss-pro-decouple-startup.md` | 开源仓无专业包可独立启动 | deploy | 已交付 |
@@ -263,6 +265,10 @@ Grep 建议：在 `.cursor/memory/` 搜任务里的组件名、权限码、`sour
 | `features/mrp-work-order-bom-snapshot.md` | MRP 下推工单 BOM 版本快照 | mes-plan | 已交付 |
 | `features/inventory-sync-empty-batch-no.md` | 即时库存同步空批号落空串 | sync-from-source | 已交付 |
 | `features/sync-push-hub-master-data.md` | 物料/BOM/工序 SyncPushHub + 外推 | sync-push | 已交付 |
+| `features/inbound-sync-kuaiconnect.md` | 入站同步迁快连接 + FE/BE 门禁 | sync-push | 已交付 |
+| `features/document-push-kuaiconnect.md` | 外推 DocumentPush 迁快连接 + FE/BE 门禁 | sync-push | 已交付 |
+| `features/kuaizhizao-finance-api-companion.md` | 快制造启用时伴生挂载轻财务 ORM/API | finance | 已交付 |
+| `features/installed-apps-list-timeout.md` | 已启用应用列表超时：FE key/inflight + BE TTL/singleflight | core-platform | 已交付 |
 | `features/sync-from-source-multi-source-merge.md` | 入站多源：只补缺字段 + 匹配键合并 | sync-from-source | 已交付 |
 | `features/notify-warehouse-nested-tx-deadlock.md` | 通知仓库 Nested 事务死锁修复 | kuaizhizao-warehouse | 已交付 |
 | `features/non-bom-production-picking.md` | 生产领料 BOM 外物料组织开关 | kuaizhizao-warehouse | 已交付 |

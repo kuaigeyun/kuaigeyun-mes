@@ -41,7 +41,12 @@ from apps.kuaizhizao.models.demand import Demand
 from apps.kuaizhizao.models.demand_item import DemandItem
 from apps.kuaizhizao.models.sales_delivery import SalesDelivery
 from apps.kuaizhizao.models.sales_delivery_item import SalesDeliveryItem
-from apps.common.optional_pro import import_pro_attr, import_pro_module, pro_app_available
+from apps.common.optional_pro import (
+    import_pro_attr,
+    import_pro_module,
+    pro_app_available,
+    pro_orm_ready,
+)
 from apps.kuaizhizao.models.shipment_notice import ShipmentNotice
 from apps.kuaizhizao.models.shipment_notice_item import ShipmentNoticeItem
 from apps.kuaizhizao.models.state_transition import StateTransitionLog
@@ -89,7 +94,7 @@ class SalesOrderService:
 
     @staticmethod
     async def _tenant_base_currency(tenant_id: int) -> str:
-        if not pro_app_available("kuaicaiwu"):
+        if not pro_orm_ready("kuaicaiwu"):
             return ""
         GlSettingsService = import_pro_attr(
             "apps.kuaicaiwu.services.gl.settings_service", "GlSettingsService"
@@ -644,7 +649,7 @@ class SalesOrderService:
         invoiced_by_order: Dict[int, Decimal] = defaultdict(lambda: Decimal("0"))
         received_by_order: Dict[int, Decimal] = defaultdict(lambda: Decimal("0"))
 
-        if pro_app_available("kuaicaiwu"):
+        if pro_orm_ready("kuaicaiwu"):
             Invoice = import_pro_attr("apps.kuaicaiwu.models.invoice", "Invoice")
             Receivable = import_pro_attr("apps.kuaicaiwu.models.receivable", "Receivable")
             source_types = import_pro_module("apps.kuaicaiwu.constants.finance_source_types")
@@ -1344,7 +1349,7 @@ class SalesOrderService:
             )
         remaining_wo = order_total - pushed_wo_qty
         invoice_remainder = Decimal("0")
-        if pro_app_available("kuaicaiwu"):
+        if pro_orm_ready("kuaicaiwu"):
             SalesInvoiceService = import_pro_attr(
                 "apps.kuaicaiwu.services.sales_invoice_service", "SalesInvoiceService"
             )
@@ -1635,7 +1640,7 @@ class SalesOrderService:
         customer_name: Optional[str],
         order_total_amount: Decimal,
     ) -> None:
-        if not pro_app_available("kuaicaiwu"):
+        if not pro_orm_ready("kuaicaiwu"):
             return
         CreditLimitService = import_pro_attr(
             "apps.kuaicaiwu.services.credit_limit_service", "CreditLimitService"
@@ -2279,7 +2284,6 @@ class SalesOrderService:
         from apps.kuaizhizao.services.sales_order_code_sync import (
             sales_order_downstream_by_ids,
         )
-        from apps.kuaicaiwu.services.sales_invoice_service import SalesInvoiceService
         from apps.kuaizhizao.services.sales_order_purchase_push import (
             batch_has_purchasable_remaining,
             require_purchase_requisition_for_tenant,
@@ -2303,6 +2307,16 @@ class SalesOrderService:
                 tenant_id, [order], order_to_deliveries
             )
             return finance_map.get(sales_order_id, {})
+
+        async def _load_invoice_remainder_one() -> Decimal:
+            if not pro_orm_ready("kuaicaiwu"):
+                return Decimal("0")
+            SalesInvoiceService = import_pro_attr(
+                "apps.kuaicaiwu.services.sales_invoice_service", "SalesInvoiceService"
+            )
+            return await SalesInvoiceService().resolve_sales_order_invoice_remainder(
+                tenant_id, order
+            )
 
         (
             demand,
@@ -2333,7 +2347,7 @@ class SalesOrderService:
             self._pushed_work_orders_by_sales_order(tenant_id, [sales_order_id]),
             SalesOrderTermsService.load_payment_milestones(tenant_id, sales_order_id),
             sales_order_downstream_by_ids(tenant_id, [sales_order_id]),
-            SalesInvoiceService().resolve_sales_order_invoice_remainder(tenant_id, order),
+            _load_invoice_remainder_one(),
             batch_has_purchasable_remaining(tenant_id, {int(order.id): capability_items}),
             _order_prepayment_linked_by_ids(
                 tenant_id,
@@ -2909,7 +2923,7 @@ class SalesOrderService:
             )
 
         async def _load_invoice_remainder() -> Dict[int, Decimal]:
-            if not pro_app_available("kuaicaiwu"):
+            if not pro_orm_ready("kuaicaiwu"):
                 return {}
             SalesInvoiceService = import_pro_attr(
                 "apps.kuaicaiwu.services.sales_invoice_service", "SalesInvoiceService"
@@ -3662,7 +3676,7 @@ class SalesOrderService:
                 tenant_id, sales_order_id, submitted_by
             )
             order_row = await SalesOrder.get(tenant_id=tenant_id, id=sales_order_id)
-            if pro_app_available("kuaicaiwu"):
+            if pro_orm_ready("kuaicaiwu"):
                 ensure_prepayment_receipt_for_sales_order = import_pro_attr(
                     "apps.kuaicaiwu.services.finance_integration_hooks",
                     "ensure_prepayment_receipt_for_sales_order",
@@ -3831,7 +3845,7 @@ class SalesOrderService:
                     side_effect_errors.append(msg)
                     return None
 
-            if pro_app_available("kuaicaiwu"):
+            if pro_orm_ready("kuaicaiwu"):
                 ensure_prepayment_receipt_for_sales_order = import_pro_attr(
                     "apps.kuaicaiwu.services.finance_integration_hooks",
                     "ensure_prepayment_receipt_for_sales_order",

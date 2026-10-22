@@ -6,6 +6,7 @@
 Author: Luigi Lu
 Date: 2025-12-30
 """
+from apps.common.optional_pro import require_pro_orm
 
 import json
 from datetime import datetime, date, time
@@ -198,9 +199,9 @@ class PurchaseService(AppBaseService[PurchaseOrder]):
         operator_id: int,
     ) -> None:
         """订单进入已确认后：按预付金额幂等生成预付付款单（供预收预付余额消费）。"""
-        from apps.common.optional_pro import import_pro_attr, pro_app_available
+        from apps.common.optional_pro import import_pro_attr, pro_orm_ready
 
-        if not pro_app_available("kuaicaiwu"):
+        if not pro_orm_ready("kuaicaiwu"):
             return
         ensure_prepayment_payment_for_purchase_order = import_pro_attr(
             "apps.kuaicaiwu.services.finance_integration_hooks",
@@ -461,6 +462,7 @@ class PurchaseService(AppBaseService[PurchaseOrder]):
 
         async def _invoice_exists() -> bool:
             try:
+                require_pro_orm("kuaicaiwu")
                 from apps.kuaicaiwu.models.invoice import Invoice
             except Exception:
                 return False

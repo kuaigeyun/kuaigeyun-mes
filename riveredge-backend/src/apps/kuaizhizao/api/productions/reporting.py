@@ -22,7 +22,6 @@ from infra.exceptions.exceptions import ValidationError, BusinessLogicError, Not
 from infra.services.business_config_service import BusinessConfigService
 
 from apps.kuaizhizao.services.reporting_service import ReportingService, REPORTING_SORTABLE_FIELDS
-from apps.kuaizhizao.services.reporting_sync_service import ReportingSyncService
 from apps.kuaizhizao.services.scrap_record_service import ScrapRecordService
 from apps.kuaizhizao.services.defect_record_service import DefectRecordService
 from apps.kuaizhizao.services.material_binding_service import MaterialBindingService
@@ -66,10 +65,16 @@ from apps.kuaizhizao.schemas.material_binding import (
 
 # 初始化服务实例
 reporting_service = ReportingService()
-reporting_sync_service = ReportingSyncService()
 scrap_record_service = ScrapRecordService()
 defect_record_service = DefectRecordService()
 material_binding_service = MaterialBindingService()
+
+
+def _reporting_sync_service():
+    from apps.common.inbound_sync_gate import inbound_sync_service
+
+    return inbound_sync_service("reporting_sync_service", "ReportingSyncService")
+
 
 router = APIRouter(tags=["App - Kuaige Zhizao - Production Execution"])
 
@@ -172,7 +177,7 @@ async def get_reporting_sync_binding(
     tenant_id: int = Depends(get_current_tenant),
 ) -> ReportingSyncBindingOut:
     _ = current_user
-    return await reporting_sync_service.get_binding(tenant_id)
+    return await _reporting_sync_service().get_binding(tenant_id)
 
 
 @router.put(
@@ -187,7 +192,7 @@ async def upsert_reporting_sync_binding(
 ) -> ReportingSyncBindingOut:
     _ = current_user
     try:
-        return await reporting_sync_service.upsert_binding(tenant_id, body)
+        return await _reporting_sync_service().upsert_binding(tenant_id, body)
     except ValidationError as e:
         raise _http_exception_with_trace(400, str(e), "/reporting/sync-binding", tenant_id)
 
@@ -214,7 +219,7 @@ async def sync_reporting_from_source(
                     request=body,
                 )
             )
-        return await reporting_sync_service.sync_from_source(
+        return await _reporting_sync_service().sync_from_source(
             tenant_id=tenant_id,
             user_id=current_user.id,
             request=body,
@@ -237,7 +242,7 @@ async def list_reporting_sync_history(
     tenant_id: int = Depends(get_current_tenant),
 ) -> ReportingSyncHistoryListResponse:
     _ = current_user
-    return await reporting_sync_service.list_sync_history(
+    return await _reporting_sync_service().list_sync_history(
         tenant_id=tenant_id,
         skip=skip,
         limit=limit,

@@ -1513,11 +1513,14 @@ class MenuService:
             and cache_key_suffix == NAV_TREE_CACHE_SUFFIX
             and ApplicationService.is_manifest_deployed_on_node("kuaioa")
         ):
-            from apps.kuaioa.services.form_template_menu_extension import (
-                append_mounted_form_template_menus,
-            )
+            from apps.common.optional_pro import pro_app_available
 
-            await append_mounted_form_template_menus(tenant_id, root_menus)
+            if pro_app_available("kuaioa"):
+                from apps.kuaioa.services.form_template_menu_extension import (
+                    append_mounted_form_template_menus,
+                )
+
+                await append_mounted_form_template_menus(tenant_id, root_menus)
 
         if is_active is not None:
             if cache_key_suffix == NAV_TREE_CACHE_SUFFIX:

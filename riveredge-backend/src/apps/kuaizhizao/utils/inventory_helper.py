@@ -7,6 +7,7 @@
 Author: Luigi Lu
 Date: 2025-01-01
 """
+from apps.common.optional_pro import require_pro_orm
 
 from datetime import date, datetime
 from typing import Optional, Dict, Any, List, Iterable, Tuple
@@ -164,6 +165,7 @@ async def compute_tenant_inventory_dashboard_metrics(tenant_id: int) -> Dict[str
     """
     仓储看板 / 运营看板库存 KPI 唯一真源：总 SKU、总数量、在库批次数、总库存金额。
     """
+    require_pro_orm("kuaicaiwu")
     from apps.kuaicaiwu.services.inventory_cost_service import InventoryCostService
     from apps.master_data.models.material import Material
 

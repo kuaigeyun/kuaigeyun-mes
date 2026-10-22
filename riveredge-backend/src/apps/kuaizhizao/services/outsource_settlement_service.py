@@ -10,6 +10,7 @@ from tortoise.expressions import Q
 from tortoise.transactions import in_transaction
 
 from apps.common.audit_actor import apply_create_audit, apply_update_audit
+from apps.common.optional_pro import require_pro_orm
 from apps.kuaizhizao.models.outsource_settlement import OutsourceSettlement, OutsourceSettlementItem
 from apps.kuaizhizao.models.outsource_work_order import (
     OutsourceMaterialReceipt,
@@ -334,11 +335,13 @@ class OutsourceSettlementService:
         settlement: OutsourceSettlement,
         items: List[OutsourceSettlementItem],
     ) -> List[OutsourceSettlementPayableLink]:
+        require_pro_orm("kuaicaiwu")
         from apps.kuaicaiwu.constants.finance_source_types import (
             PAYABLE_SOURCE_OUTSOURCE_RECEIPT,
             PAYABLE_SOURCE_OUTSOURCE_SETTLEMENT,
             PAYABLE_SOURCE_OUTSOURCE_SETTLEMENT_CREDIT,
         )
+        require_pro_orm("kuaicaiwu")
         from apps.kuaicaiwu.models.payable import Payable
         receipt_ids = [
             int(i.outsource_material_receipt_id)
@@ -713,6 +716,7 @@ class OutsourceSettlementService:
         *,
         reverse: bool = False,
     ) -> None:
+        require_pro_orm("kuaicaiwu")
         from apps.kuaicaiwu.services.inventory_cost_service import InventoryCostService
 
         cost_svc = InventoryCostService()
@@ -810,6 +814,7 @@ class OutsourceSettlementService:
             )
             payable_code = None
             if payable_id:
+                require_pro_orm("kuaicaiwu")
                 from apps.kuaicaiwu.models.payable import Payable
 
                 payable = await Payable.get_or_none(tenant_id=tenant_id, id=payable_id)
@@ -974,7 +979,9 @@ class OutsourceSettlementService:
             tenant_id, receipt_ids
         )
 
+        require_pro_orm("kuaicaiwu")
         from apps.kuaicaiwu.constants.finance_source_types import PAYABLE_SOURCE_OUTSOURCE_SETTLEMENT
+        require_pro_orm("kuaicaiwu")
         from apps.kuaicaiwu.models.payable import Payable
 
         settlement_payables = await Payable.filter(

@@ -5,10 +5,12 @@
 使用直接的 asyncpg 连接，避免 Tortoise ORM 配置问题。
 """
 
+import asyncio
 import hashlib
 import json
 import os
 import re
+import time
 from copy import deepcopy
 from pathlib import Path
 from typing import Optional, List, Dict, Any, Set, Tuple
@@ -35,6 +37,27 @@ ApplicationDict = Dict[str, Any]
 _PLACEHOLDER_APP_CODES = {"kuaicrm", "kuaipdm", "kuaichain"}
 _BASE_APP_CODES = frozenset({"master-data"})
 _PRO_ACTIVATION_REGISTRY_KEY = "pro_app_activation_registry"
+
+# 壳层多 hook 并发打 /installed 时吸收重复查询（秒）
+_INSTALLED_LIST_CACHE_TTL_SEC = 8.0
+_PACKAGE_CONTROLS_CACHE_TTL_SEC = 60.0
+_installed_list_cache: Dict[Tuple[int, Optional[bool]], Tuple[float, List[ApplicationDict]]] = {}
+_package_controls_cache: Dict[int, Tuple[float, Dict[str, Any]]] = {}
+_installed_list_inflight: Dict[
+    Tuple[int, Optional[bool]], "asyncio.Future[List[ApplicationDict]]"
+] = {}
+
+
+def invalidate_installed_applications_list_cache(tenant_id: Optional[int] = None) -> None:
+    """安装/启停/卸载后丢弃已启用列表短缓存。"""
+    if tenant_id is None:
+        _installed_list_cache.clear()
+        _package_controls_cache.clear()
+        return
+    for key in list(_installed_list_cache.keys()):
+        if key[0] == tenant_id:
+            _installed_list_cache.pop(key, None)
+    _package_controls_cache.pop(tenant_id, None)
 
 
 class ApplicationService:
@@ -179,10 +202,18 @@ class ApplicationService:
 
     @staticmethod
     async def _resolve_package_controls(tenant_id: int) -> Dict[str, Any]:
+        now = time.monotonic()
+        cached = _package_controls_cache.get(tenant_id)
+        if cached and now - cached[0] < _PACKAGE_CONTROLS_CACHE_TTL_SEC:
+            return cached[1]
         tenant = await Tenant.get_or_none(id=tenant_id)
         if not tenant:
-            return {"allow_pro_apps": False, "allowed_app_codes": []}
-        return await PackageService().get_effective_package_config_for_plan(tenant.plan)
+            empty = {"allow_pro_apps": False, "allowed_app_codes": []}
+            _package_controls_cache[tenant_id] = (now, empty)
+            return empty
+        controls = await PackageService().get_effective_package_config_for_plan(tenant.plan)
+        _package_controls_cache[tenant_id] = (now, controls)
+        return controls
 
     @staticmethod
     async def _is_app_allowed_by_package(tenant_id: int, app_code: str) -> bool:
@@ -833,6 +864,7 @@ class ApplicationService:
         )
 
         invalidate_installed_application_codes_cache(tenant_id)
+        invalidate_installed_applications_list_cache(tenant_id)
         
         # 自动同步应用菜单配置到菜单管理（批量扫描时可关闭，改由「一键同步菜单」或清单同步接口写入）
         app_code = str(application.get("code") or "")
@@ -902,6 +934,7 @@ class ApplicationService:
 
         clear_enabled_apps_cache()
         invalidate_installed_application_codes_cache(tenant_id)
+        invalidate_installed_applications_list_cache(tenant_id)
 
         app_code = str(application.get("code") or "")
         from core.services.system.menu_takeover_service import MenuTakeoverService
@@ -1048,6 +1081,7 @@ class ApplicationService:
 
         clear_enabled_apps_cache()
         invalidate_installed_application_codes_cache(tenant_id)
+        invalidate_installed_applications_list_cache(tenant_id)
         PermissionRegistryService.invalidate_definitions_cache(tenant_id)
         
         if is_industry_module_app_code(app_code):
@@ -1246,6 +1280,7 @@ class ApplicationService:
 
         clear_enabled_apps_cache()
         invalidate_installed_application_codes_cache(tenant_id)
+        invalidate_installed_applications_list_cache(tenant_id)
         PermissionRegistryService.invalidate_definitions_cache(tenant_id)
 
         from core.services.system.menu_service import MenuService
@@ -1309,23 +1344,58 @@ class ApplicationService:
         Returns:
             List[ApplicationDict]: 已安装的应用列表
         """
-        # ⚠️ 关键修复：先创建数据库连接
+        cache_key = (int(tenant_id), is_active)
+        now = time.monotonic()
+        cached = _installed_list_cache.get(cache_key)
+        if cached and now - cached[0] < _INSTALLED_LIST_CACHE_TTL_SEC:
+            # 浅拷贝外层列表，避免调用方原地改污染缓存
+            return [dict(row) for row in cached[1]]
+
+        loop = asyncio.get_running_loop()
+        fut: asyncio.Future[List[ApplicationDict]] = loop.create_future()
+        existing = _installed_list_inflight.setdefault(cache_key, fut)
+        if existing is not fut:
+            rows = await existing
+            return [dict(row) for row in rows]
+        try:
+            result = await ApplicationService._load_installed_applications_uncached(
+                tenant_id=tenant_id,
+                is_active=is_active,
+            )
+            snapshot = [dict(row) for row in result]
+            _installed_list_cache[cache_key] = (time.monotonic(), snapshot)
+            fut.set_result(snapshot)
+            return [dict(row) for row in snapshot]
+        except Exception as exc:
+            if not fut.done():
+                fut.set_exception(exc)
+            raise
+        finally:
+            if _installed_list_inflight.get(cache_key) is fut:
+                _installed_list_inflight.pop(cache_key, None)
+
+    @staticmethod
+    async def _load_installed_applications_uncached(
+        tenant_id: int,
+        is_active: Optional[bool] = None,
+    ) -> List[ApplicationDict]:
+        # 先查列表并归还连接，再调用会自行 acquire 的绑定/白名单/requires 补齐。
+        # 禁止在持有池连接时嵌套 get_db_connection：并发下易把 RIVEREDGE_DB_POOL_MAX 打满卡住至超时。
+        excluded_codes = list(_PLACEHOLDER_APP_CODES)
         conn = await get_db_connection()
         try:
-            excluded_codes = list(_PLACEHOLDER_APP_CODES)
-            # 动态获取停用应用列表：查询数据库中 is_active=False 的应用
-            disabled_apps_result = await conn.fetch("""
+            disabled_apps_result = await conn.fetch(
+                """
                 SELECT code FROM core_applications
                 WHERE tenant_id = $1
                   AND is_installed = TRUE
                   AND is_active = FALSE
                   AND deleted_at IS NULL
-            """, tenant_id)
+                """,
+                tenant_id,
+            )
+            disabled_apps = {row["code"] for row in disabled_apps_result}
 
-            disabled_apps = {row['code'] for row in disabled_apps_result}
-
-            # 构建基础 SQL 查询
-            # ⚠️ 关键修复：处理 disabled_apps 为空的情况
             if disabled_apps:
                 base_sql = """
                     SELECT * FROM core_applications
@@ -1334,8 +1404,11 @@ class ApplicationService:
                       AND deleted_at IS NULL
                       AND code NOT IN ({})
                       AND code <> ALL(${}::text[])
-                """.format(','.join(['${}'.format(i + 2) for i in range(len(disabled_apps))]), len(disabled_apps) + 2)
-                params = [tenant_id] + list(disabled_apps) + [excluded_codes]
+                """.format(
+                    ",".join(["${}".format(i + 2) for i in range(len(disabled_apps))]),
+                    len(disabled_apps) + 2,
+                )
+                params: list = [tenant_id] + list(disabled_apps) + [excluded_codes]
             else:
                 base_sql = """
                     SELECT * FROM core_applications
@@ -1346,40 +1419,34 @@ class ApplicationService:
                 """
                 params = [tenant_id, excluded_codes]
 
-            # 如果指定了 is_active，添加过滤条件
             if is_active is not None:
                 base_sql = base_sql.rstrip() + f"\n                  AND is_active = ${len(params) + 1}"
                 params.append(is_active)
 
-            # 添加排序
             final_sql = base_sql + "\n                ORDER BY sort_order, id"
-
-            # 执行查询
             rows = await conn.fetch(final_sql, *params)
-
-            # 转换为字典列表
-            result = []
-            for row in rows:
-                result.append(dict(row))
-
-            bound = await ApplicationDedicatedBindingService.fetch_bound_codes_for_tenant(tenant_id)
-            globally_bound = await ApplicationDedicatedBindingService.fetch_globally_bound_app_codes()
-            await ApplicationService.reconcile_is_dedicated_with_manifest(tenant_id, result)
-            result = await ApplicationService._filter_apps_by_package_whitelist(tenant_id, result)
-            result = ApplicationService._filter_dedicated_for_viewer(
-                result,
-                bound_codes=bound,
-                globally_bound_codes=globally_bound,
-            )
-            # 定制壳菜单深链到 requires_apps（如 haoligo→kuaioa）：启用列表必须含依赖应用，
-            # 否则前端 AppRoutes 不注册 /apps/kuaioa/*，人事等内容区纯白。
-            if is_active is True:
-                result = await ApplicationService._ensure_requires_apps_in_installed_list(
-                    tenant_id, result
-                )
-            return result
+            result = [dict(row) for row in rows]
         finally:
             await conn.close()
+
+        bound, globally_bound = await asyncio.gather(
+            ApplicationDedicatedBindingService.fetch_bound_codes_for_tenant(tenant_id),
+            ApplicationDedicatedBindingService.fetch_globally_bound_app_codes(),
+        )
+        await ApplicationService.reconcile_is_dedicated_with_manifest(tenant_id, result)
+        result = await ApplicationService._filter_apps_by_package_whitelist(tenant_id, result)
+        result = ApplicationService._filter_dedicated_for_viewer(
+            result,
+            bound_codes=bound,
+            globally_bound_codes=globally_bound,
+        )
+        # 定制壳菜单深链到 requires_apps（如 haoligo→kuaioa）：启用列表必须含依赖应用，
+        # 否则前端 AppRoutes 不注册 /apps/kuaioa/*，人事等内容区纯白。
+        if is_active is True:
+            result = await ApplicationService._ensure_requires_apps_in_installed_list(
+                tenant_id, result
+            )
+        return result
     
     @staticmethod
     async def _ensure_requires_apps_in_installed_list(
@@ -1404,38 +1471,23 @@ class ApplicationService:
         if not missing:
             return applications
 
+        # GET 列表只读补齐：并回「已安装且已启用、但被专用绑定等过滤掉」的依赖。
+        # 禁止在 list 接口上 install/enable（会拖慢 / 并发打满连接池导致前端 15s 超时）。
+        # 依赖拉起仍走 enable_application → _ensure_required_apps_active。
         for code in missing:
             try:
                 row = await ApplicationService.get_application_by_code(tenant_id, code)
-                if not row:
-                    # 清单中无记录时从 manifest 注册（仍须再安装/启用）
-                    row = await ApplicationService.ensure_application_registered_from_manifest(
-                        tenant_id, code
-                    )
-                if not row:
-                    logger.warning(
-                        "requires_apps 依赖 {} 未在租户 {} 应用清单中找到，跳过补齐",
-                        code,
+                if not row or not row.get("is_installed") or not row.get("is_active"):
+                    logger.debug(
+                        "requires_apps 依赖未在启用列表中且未启用，跳过 list 补齐 tenant_id={} code={}",
                         tenant_id,
+                        code,
                     )
                     continue
-                uuid = str(row.get("uuid") or "")
-                if not uuid:
-                    continue
-                if not row.get("is_installed"):
-                    await ApplicationService.install_application(
-                        tenant_id, uuid, sync_menus_after_install=False
-                    )
-                if not row.get("is_active"):
-                    # enable 会递归 requires，并写入 is_active
-                    row = await ApplicationService.enable_application(tenant_id, uuid)
-                else:
-                    row = await ApplicationService.get_application_by_code(tenant_id, code)
-                if row and row.get("is_active"):
-                    code_now = str(row.get("code") or "")
-                    if code_now and code_now not in present:
-                        applications.append(row)
-                        present.add(code_now)
+                code_now = str(row.get("code") or "")
+                if code_now and code_now not in present:
+                    applications.append(row)
+                    present.add(code_now)
             except Exception as e:  # noqa: BLE001 — 列表接口不可因单个依赖失败而整体 500
                 logger.warning(
                     "补齐 requires_apps 失败 tenant_id={} code={}: {}",
