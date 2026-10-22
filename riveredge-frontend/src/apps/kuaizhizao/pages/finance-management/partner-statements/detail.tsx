@@ -52,7 +52,7 @@ function collectSalesDeliveryStatementLines(lines: PartnerStatementLine[]): Part
   return lines.filter((ln) => {
     if (String(ln.doc_type || '').trim() !== '销售出库') return false;
     if (ln.doc_id == null) return false;
-    if Number(ln.tree_level ?? 0) > 0) return false;
+      if (Number(ln.tree_level ?? 0) > 0) return false;
     return Number(ln.statement_amount ?? ln.debit ?? 0) > 0;
   });
 }
