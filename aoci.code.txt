@@ -1130,63 +1130,9 @@ optional_pro.py[AB5T]: F:可选专业包导入（开源主仓无 compose 时不�
 ===D:/kuaigeyun-pro/kuaigeyun/riveredge-backend/src/apps/industry_pack/===
 manifest.json[FG2T]: F:行业包索引清单 | R:code:riveredge-backend/src/apps/ind_relay/services/changeover_lookup.py | A:pack registry | S:all industry packs; 28L
 
-===D:/kuaigeyun-pro/kuaigeyun/riveredge-backend/src/apps/kuaicaiwu/===
-
-===D:/kuaigeyun-pro/kuaigeyun/riveredge-backend/src/apps/kuaicaiwu/api/===
-
-===D:/kuaigeyun-pro/kuaigeyun/riveredge-backend/src/apps/kuaicaiwu/api/finance/===
-
-===D:/kuaigeyun-pro/kuaigeyun/riveredge-backend/src/apps/kuaicaiwu/constants/===
-
-===D:/kuaigeyun-pro/kuaigeyun/riveredge-backend/src/apps/kuaicaiwu/models/===
-
-===D:/kuaigeyun-pro/kuaigeyun/riveredge-backend/src/apps/kuaicaiwu/reference_display/===
-
-===D:/kuaigeyun-pro/kuaigeyun/riveredge-backend/src/apps/kuaicaiwu/schemas/===
-
-===D:/kuaigeyun-pro/kuaigeyun/riveredge-backend/src/apps/kuaicaiwu/services/===
-
-===D:/kuaigeyun-pro/kuaigeyun/riveredge-backend/src/apps/kuaicaiwu/services/gl/===
-
-===D:/kuaigeyun-pro/kuaigeyun/riveredge-backend/src/apps/kuaicaiwu/services/tax/===
-
-===D:/kuaigeyun-pro/kuaigeyun/riveredge-backend/src/apps/kuaicaiwu/utils/===
-
 ===D:/kuaigeyun-pro/kuaigeyun/riveredge-backend/src/apps/kuaiems/===
 __init__.py[AC1T]: F:快设备应用壳 | R:- | A:- | S:单行docstring; 业务代码在kuaizhizao
 manifest.json[FC5L]: F:快设备应用清单：菜单权限与设备/模具/工装/计量导航声明 | R:code:riveredge-frontend/src/apps/kuaiems/manifest.json | A:- | S:菜单多指向kuaizhizao设备管理路由；前后端manifest须同改同同步
-
-===D:/kuaigeyun-pro/kuaigeyun/riveredge-backend/src/apps/kuaiiot/edge-agent/===
-
-===D:/kuaigeyun-pro/kuaigeyun/riveredge-backend/src/apps/kuaiiot/edge-agent/tools/===
-
-===D:/kuaigeyun-pro/kuaigeyun/riveredge-backend/src/apps/kuaioa/api/===
-
-===D:/kuaigeyun-pro/kuaigeyun/riveredge-backend/src/apps/kuaioa/constants/===
-
-===D:/kuaigeyun-pro/kuaigeyun/riveredge-backend/src/apps/kuaioa/===
-
-===D:/kuaigeyun-pro/kuaigeyun/riveredge-backend/src/apps/kuaioa/models/===
-
-===D:/kuaigeyun-pro/kuaigeyun/riveredge-backend/src/apps/kuaioa/schemas/===
-
-===D:/kuaigeyun-pro/kuaigeyun/riveredge-backend/src/apps/kuaioa/services/===
-
-===D:/kuaigeyun-pro/kuaigeyun/riveredge-backend/src/apps/kuaipd/===
-
-===D:/kuaigeyun-pro/kuaigeyun/riveredge-backend/src/apps/kuaiplm/===
-
-===D:/kuaigeyun-pro/kuaigeyun/riveredge-backend/src/apps/kuaiplm/api/===
-
-===D:/kuaigeyun-pro/kuaigeyun/riveredge-backend/src/apps/kuaiplm/constants/===
-
-===D:/kuaigeyun-pro/kuaigeyun/riveredge-backend/src/apps/kuaiplm/models/===
-
-===D:/kuaigeyun-pro/kuaigeyun/riveredge-backend/src/apps/kuaiplm/schemas/===
-
-===D:/kuaigeyun-pro/kuaigeyun/riveredge-backend/src/apps/kuaiplm/services/===
-
-===D:/kuaigeyun-pro/kuaigeyun/riveredge-backend/src/apps/kuaiplm/utils/===
 
 ===D:/kuaigeyun-pro/kuaigeyun/riveredge-backend/src/apps/kuaiqms/===
 __init__.py[AC1T]: F:快质量应用壳 | R:code:riveredge-backend/src/apps/kuaiqms/manifest.json | A:- | S:业务代码在kuaizhizao; 本包仅薄壳注册
@@ -1858,7 +1804,6 @@ fai_balloon_ocr_service.py[SB5L]: F:FAI 图纸气泡 OCR（自研）  路径：O
 feishu_work_order_push_service.py[SB5S]: F:业务适配：生产工单 → 飞书 IM 通知（P3 私有协议样板）。  profile: feishu_im_notify 连接器：feishu（app_id... | R:- | A:FeishuWorkOrderPushService | S:151L
 fifo_policy.py[SB5T]: F:仓储先进先出（FIFO/FEFO）判定策略。 | R:- | A:normalize_fifo_mode,resolve_fifo_settings,batch_fifo_sort_key,is_batch_before... | S:82L; 仓储先进先出（FIFO/FEFO）判定策略。
 first_pass_yield_service.py[SB5L]: F:工序直通率（First Pass Yield）计算服务。  口径：首次报工（rework_order_id 为空）的合格数量 / 首次报工数量； 返工报工... | R:- | A:_to_float,compute_first_pass_yield_rate,_empty_qty_bucket,_add_record_quantit... | S:430L
-flow_data_generate_service.py[DB7L]: F:流程造数服务；委托flow_sim时钟/场景/Kit预检执行MES链 | R:code:riveredge-backend/src/apps/kuaizhizao/services/flow_sim/engine.py,code:riveredge-backend/src/apps/kuaizhizao/services/flow_sim/kit.py,code:riveredge-backend/src/apps/kuaizhizao/services/flow_sim/clock.py | A:FlowDataGenerateService,FlowGenerateRequest | S:真实模式禁止截止窗压缩与跳过IQC；步骤真源为场景并集，旧勾选base_steps不得覆盖
 freight_bill_service.py[SB5L]: F:快制造运费单服务 | R:- | A:FreightBillService | S:405L; 快制造运费单服务
 freight_order_service.py[SB5L]: F:快制造货运单服务 | R:- | A:extract_phone_last4,_clean_phone,_first_phone,_first_phone_last4,_shipment_no... | S:830L; 快制造货运单服务
 html_to_pdf_engine.py[SB5T]: F:HTML → PDF：仅在本模块的子进程里启动 Chromium。  API worker 通过 `python -m apps.kuaizhizao.s... | R:- | A:_cli | S:39L
@@ -2027,7 +1972,6 @@ work_order_tracking_service.py[SB5L]: F:工单批号/序列号追踪服务  追�
 work_order_tree_service.py[SB5M]: F:工单列表树形子行：拆分工单 / 返工单 / 工序委外单挂在原工单下 | R:- | A:_split_child_response,_rework_child_response,_outsource_child_response,WorkOr... | S:243L; 工单列表树形子行：拆分工单 / 返工单 / 工序委外单挂在原工单下
 dashboard_todo_permission.py[AB6T]: F:工作台待办按单据模块 :read 权限过滤（与列表页鉴权码对齐）。 | R:- | A:_normalize,resolve_todo_prefix,resolve_allowed_todo_prefixes,is_todo_id_allowed | S:-
 drawing_balloon_sheet_service.py[AB6M]: F:图纸气泡标注单服务 | R:- | A:_opt_float,_dec,assert_drawing_balloon_pro_access,DrawingBalloonSheetService | S:Business service; check call sites before changing signatures
-equipment_ops_data_generate_service.py[AB6L]: F:设备点检单 / 保养执行运维造数（按点检单模板 / 保养计划）。 | R:- | A:_parse_ops_operator,_parse_id_list,parse_equipment_ops_generate_request,_iter_named_cycle_dates | S:Business service; check call sites before changing signatures
 finance_misc_category_service.py[AB6S]: F:收支类别主数据服务 | R:- | A:FinanceMiscCategoryService | S:Business service; check call sites before changing signatures
 misc_voucher_finance_bridge.py[AB6M]: F:其他费用收支 → 应收/应付 写路径（审核挂账、确认收付款）。 | R:- | A:MiscVoucherFinanceBridge | S:Business service; check call sites before changing signatures
 misc_voucher_posting_service.py[AB6M]: F:其他收支确认过账：经应收/应付拉单生成收付款并确认（银行流水由收付款过账写入）。 | R:- | A:MiscVoucherPostingService | S:Business service; check call sites before changing signatures
@@ -2399,10 +2343,6 @@ __init__.py[DB5T]: F:Implements __init__.py | R:- | A:- | S:3L
 
 ===D:/kuaigeyun-pro/kuaigeyun/riveredge-backend/src/apps/master_data/workflows/functions/===
 __init__.py[DB5T]: F:Implements __init__.py | R:- | A:- | S:3L
-
-===D:/kuaigeyun-pro/kuaigeyun/riveredge-backend/src/apps/spoke_wheel/api/===
-
-===D:/kuaigeyun-pro/kuaigeyun/riveredge-backend/src/apps/spoke_wheel/===
 
 ===D:/kuaigeyun-pro/kuaigeyun/riveredge-backend/src/core/ai/===
 __init__.py[XC1T]: F:Implements __init__.py | R:- | A:- | S:1L
@@ -3658,54 +3598,6 @@ main.tsx[EU5S]: F:同步卸首屏占位并标记 boot 已开始（须在 mountAp
 queryClient.ts[EU5T]: F:Implements queryClient.ts | R:- | A:- | S:15L
 vite-env.d.ts[EU5T]: F:/ <reference types="vite/client" /> | R:- | A:- | S:11L; / <reference types="vite/client" />
 
-===D:/kuaigeyun-pro/kuaigeyun/riveredge-frontend/src/apps/ind-electronics/===
-
-===D:/kuaigeyun-pro/kuaigeyun/riveredge-frontend/src/apps/ind-electronics/pages/esd/===
-
-===D:/kuaigeyun-pro/kuaigeyun/riveredge-frontend/src/apps/ind-electronics/pages/home/===
-
-===D:/kuaigeyun-pro/kuaigeyun/riveredge-frontend/src/apps/ind-electronics/pages/label-oem/===
-
-===D:/kuaigeyun-pro/kuaigeyun/riveredge-frontend/src/apps/ind-electronics/pages/packing-asn/===
-
-===D:/kuaigeyun-pro/kuaigeyun/riveredge-frontend/src/apps/ind-electronics/services/===
-
-===D:/kuaigeyun-pro/kuaigeyun/riveredge-frontend/src/apps/ind-foreign-trade/===
-
-===D:/kuaigeyun-pro/kuaigeyun/riveredge-frontend/src/apps/ind-foreign-trade/pages/dashboard/===
-
-===D:/kuaigeyun-pro/kuaigeyun/riveredge-frontend/src/apps/ind-foreign-trade/pages/export-customers/===
-
-===D:/kuaigeyun-pro/kuaigeyun/riveredge-frontend/src/apps/ind-foreign-trade/pages/follow-ups/===
-
-===D:/kuaigeyun-pro/kuaigeyun/riveredge-frontend/src/apps/ind-foreign-trade/pages/inquiry-import/===
-
-===D:/kuaigeyun-pro/kuaigeyun/riveredge-frontend/src/apps/ind-foreign-trade/services/===
-
-===D:/kuaigeyun-pro/kuaigeyun/riveredge-frontend/src/apps/ind-foreign-trade/utils/===
-
-===D:/kuaigeyun-pro/kuaigeyun/riveredge-frontend/src/apps/ind-mold/===
-
-===D:/kuaigeyun-pro/kuaigeyun/riveredge-frontend/src/apps/ind-mold/pages/material-arrivals/===
-
-===D:/kuaigeyun-pro/kuaigeyun/riveredge-frontend/src/apps/ind-mold/pages/program-sheets/===
-
-===D:/kuaigeyun-pro/kuaigeyun/riveredge-frontend/src/apps/ind-mold/services/===
-
-===D:/kuaigeyun-pro/kuaigeyun/riveredge-frontend/src/apps/ind-relay/===
-
-===D:/kuaigeyun-pro/kuaigeyun/riveredge-frontend/src/apps/ind-relay/pages/auto-report/===
-
-===D:/kuaigeyun-pro/kuaigeyun/riveredge-frontend/src/apps/ind-relay/pages/changeover/===
-
-===D:/kuaigeyun-pro/kuaigeyun/riveredge-frontend/src/apps/ind-relay/pages/home/===
-
-===D:/kuaigeyun-pro/kuaigeyun/riveredge-frontend/src/apps/ind-relay/pages/line-capacity/===
-
-===D:/kuaigeyun-pro/kuaigeyun/riveredge-frontend/src/apps/ind-relay/pages/line-output/===
-
-===D:/kuaigeyun-pro/kuaigeyun/riveredge-frontend/src/apps/ind-relay/services/===
-
 ===D:/kuaigeyun-pro/kuaigeyun/riveredge-frontend/src/apps/industry-pack/===
 index.tsx[EU5T]: F:Implements index.tsx | R:- | A:- | S:24L
 manifest.json[FC5T]: F:root keys: code, name, version, description, icon, entry_point, route_path | R:- | A:- | S:9L
@@ -3713,280 +3605,12 @@ manifest.json[FC5T]: F:root keys: code, name, version, description, icon, entry_
 ===D:/kuaigeyun-pro/kuaigeyun/riveredge-frontend/src/apps/industry-pack/pages/home/===
 index.tsx[EU5T]: F:Implements index.tsx | R:- | A:- | S:18L
 
-===D:/kuaigeyun-pro/kuaigeyun/riveredge-frontend/src/apps/kuaicaiwu/components/===
-
-===D:/kuaigeyun-pro/kuaigeyun/riveredge-frontend/src/apps/kuaicaiwu/constants/===
-
-===D:/kuaigeyun-pro/kuaigeyun/riveredge-frontend/src/apps/kuaicaiwu/===
-
-===D:/kuaigeyun-pro/kuaigeyun/riveredge-frontend/src/apps/kuaicaiwu/pages/cost-management/===
-
-===D:/kuaigeyun-pro/kuaigeyun/riveredge-frontend/src/apps/kuaicaiwu/pages/cost-management/cost-calculations/components/===
-
-===D:/kuaigeyun-pro/kuaigeyun/riveredge-frontend/src/apps/kuaicaiwu/pages/cost-management/cost-calculations/===
-
-===D:/kuaigeyun-pro/kuaigeyun/riveredge-frontend/src/apps/kuaicaiwu/pages/cost-management/cost-comparison/===
-
-===D:/kuaigeyun-pro/kuaigeyun/riveredge-frontend/src/apps/kuaicaiwu/pages/cost-management/cost-details/===
-
-===D:/kuaigeyun-pro/kuaigeyun/riveredge-frontend/src/apps/kuaicaiwu/pages/cost-management/cost-optimization/===
-
-===D:/kuaigeyun-pro/kuaigeyun/riveredge-frontend/src/apps/kuaicaiwu/pages/cost-management/cost-report/===
-
-===D:/kuaigeyun-pro/kuaigeyun/riveredge-frontend/src/apps/kuaicaiwu/pages/cost-management/cost-rules/components/===
-
-===D:/kuaigeyun-pro/kuaigeyun/riveredge-frontend/src/apps/kuaicaiwu/pages/cost-management/cost-rules/===
-
-===D:/kuaigeyun-pro/kuaigeyun/riveredge-frontend/src/apps/kuaicaiwu/pages/cost-management/monthly-settlement/===
-
-===D:/kuaigeyun-pro/kuaigeyun/riveredge-frontend/src/apps/kuaicaiwu/pages/cost-management/outsource-cost/===
-
-===D:/kuaigeyun-pro/kuaigeyun/riveredge-frontend/src/apps/kuaicaiwu/pages/cost-management/production-cost/===
-
-===D:/kuaigeyun-pro/kuaigeyun/riveredge-frontend/src/apps/kuaicaiwu/pages/cost-management/purchase-cost/===
-
-===D:/kuaigeyun-pro/kuaigeyun/riveredge-frontend/src/apps/kuaicaiwu/pages/cost-management/quality-cost/===
-
-===D:/kuaigeyun-pro/kuaigeyun/riveredge-frontend/src/apps/kuaicaiwu/pages/cost-management/standard-costs/===
-
-===D:/kuaigeyun-pro/kuaigeyun/riveredge-frontend/src/apps/kuaicaiwu/pages/finance-management/bank-accounts/===
-
-===D:/kuaigeyun-pro/kuaigeyun/riveredge-frontend/src/apps/kuaicaiwu/pages/finance-management/dashboard/===
-
-===D:/kuaigeyun-pro/kuaigeyun/riveredge-frontend/src/apps/kuaicaiwu/pages/finance-management/document-reconciliation/===
-
-===D:/kuaigeyun-pro/kuaigeyun/riveredge-frontend/src/apps/kuaicaiwu/pages/finance-management/notes-payable/===
-
-===D:/kuaigeyun-pro/kuaigeyun/riveredge-frontend/src/apps/kuaicaiwu/pages/finance-management/notes-receivable/===
-
-===D:/kuaigeyun-pro/kuaigeyun/riveredge-frontend/src/apps/kuaicaiwu/pages/finance-management/partner-statements/===
-
-===D:/kuaigeyun-pro/kuaigeyun/riveredge-frontend/src/apps/kuaicaiwu/pages/finance-management/payables/===
-
-===D:/kuaigeyun-pro/kuaigeyun/riveredge-frontend/src/apps/kuaicaiwu/pages/finance-management/payment-refunds/===
-
-===D:/kuaigeyun-pro/kuaigeyun/riveredge-frontend/src/apps/kuaicaiwu/pages/finance-management/payments/===
-
-===D:/kuaigeyun-pro/kuaigeyun/riveredge-frontend/src/apps/kuaicaiwu/pages/finance-management/prepayments/===
-
-===D:/kuaigeyun-pro/kuaigeyun/riveredge-frontend/src/apps/kuaicaiwu/pages/finance-management/price-settlement/===
-
-===D:/kuaigeyun-pro/kuaigeyun/riveredge-frontend/src/apps/kuaicaiwu/pages/finance-management/purchase-invoices/===
-
-===D:/kuaigeyun-pro/kuaigeyun/riveredge-frontend/src/apps/kuaicaiwu/pages/finance-management/receipt-refunds/===
-
-===D:/kuaigeyun-pro/kuaigeyun/riveredge-frontend/src/apps/kuaicaiwu/pages/finance-management/receipts/===
-
-===D:/kuaigeyun-pro/kuaigeyun/riveredge-frontend/src/apps/kuaicaiwu/pages/finance-management/receivables/===
-
-===D:/kuaigeyun-pro/kuaigeyun/riveredge-frontend/src/apps/kuaicaiwu/pages/finance-management/sales-invoices/===
-
-===D:/kuaigeyun-pro/kuaigeyun/riveredge-frontend/src/apps/kuaicaiwu/pages/finance-management/settlement/===
-
-===D:/kuaigeyun-pro/kuaigeyun/riveredge-frontend/src/apps/kuaicaiwu/pages/finance-management/shared/===
-
-===D:/kuaigeyun-pro/kuaigeyun/riveredge-frontend/src/apps/kuaicaiwu/pages/fixed-assets/assets/===
-
-===D:/kuaigeyun-pro/kuaigeyun/riveredge-frontend/src/apps/kuaicaiwu/pages/fixed-assets/changes/===
-
-===D:/kuaigeyun-pro/kuaigeyun/riveredge-frontend/src/apps/kuaicaiwu/pages/fixed-assets/depreciation-adjustments/===
-
-===D:/kuaigeyun-pro/kuaigeyun/riveredge-frontend/src/apps/kuaicaiwu/pages/fixed-assets/depreciation-runs/===
-
-===D:/kuaigeyun-pro/kuaigeyun/riveredge-frontend/src/apps/kuaicaiwu/pages/fixed-assets/disposals/===
-
-===D:/kuaigeyun-pro/kuaigeyun/riveredge-frontend/src/apps/kuaicaiwu/pages/fixed-assets/masters/===
-
-===D:/kuaigeyun-pro/kuaigeyun/riveredge-frontend/src/apps/kuaicaiwu/pages/fixed-assets/period-close/===
-
-===D:/kuaigeyun-pro/kuaigeyun/riveredge-frontend/src/apps/kuaicaiwu/pages/fixed-assets/reports/depreciation-detail/===
-
-===D:/kuaigeyun-pro/kuaigeyun/riveredge-frontend/src/apps/kuaicaiwu/pages/fixed-assets/reports/depreciation-summary/===
-
-===D:/kuaigeyun-pro/kuaigeyun/riveredge-frontend/src/apps/kuaicaiwu/pages/gl-management/books/===
-
-===D:/kuaigeyun-pro/kuaigeyun/riveredge-frontend/src/apps/kuaicaiwu/pages/gl-management/cashier/===
-
-===D:/kuaigeyun-pro/kuaigeyun/riveredge-frontend/src/apps/kuaicaiwu/pages/gl-management/chart-of-accounts/===
-
-===D:/kuaigeyun-pro/kuaigeyun/riveredge-frontend/src/apps/kuaicaiwu/pages/gl-management/exchange-rates/===
-
-===D:/kuaigeyun-pro/kuaigeyun/riveredge-frontend/src/apps/kuaicaiwu/pages/gl-management/financial-statements/===
-
-===D:/kuaigeyun-pro/kuaigeyun/riveredge-frontend/src/apps/kuaicaiwu/pages/gl-management/opening-balances/===
-
-===D:/kuaigeyun-pro/kuaigeyun/riveredge-frontend/src/apps/kuaicaiwu/pages/gl-management/period-close/===
-
-===D:/kuaigeyun-pro/kuaigeyun/riveredge-frontend/src/apps/kuaicaiwu/pages/gl-management/settings/===
-
-===D:/kuaigeyun-pro/kuaigeyun/riveredge-frontend/src/apps/kuaicaiwu/pages/gl-management/vouchers/===
-
-===D:/kuaigeyun-pro/kuaigeyun/riveredge-frontend/src/apps/kuaicaiwu/pages/tax-management/input-certification/===
-
-===D:/kuaigeyun-pro/kuaigeyun/riveredge-frontend/src/apps/kuaicaiwu/pages/tax-management/settings/===
-
-===D:/kuaigeyun-pro/kuaigeyun/riveredge-frontend/src/apps/kuaicaiwu/pages/tax-management/vat-ledger/===
-
-===D:/kuaigeyun-pro/kuaigeyun/riveredge-frontend/src/apps/kuaicaiwu/services/===
-
-===D:/kuaigeyun-pro/kuaigeyun/riveredge-frontend/src/apps/kuaicaiwu/services/cost/===
-
-===D:/kuaigeyun-pro/kuaigeyun/riveredge-frontend/src/apps/kuaicaiwu/services/finance/===
-
-===D:/kuaigeyun-pro/kuaigeyun/riveredge-frontend/src/apps/kuaicaiwu/services/fixed-assets/===
-
-===D:/kuaigeyun-pro/kuaigeyun/riveredge-frontend/src/apps/kuaicaiwu/services/gl/===
-
-===D:/kuaigeyun-pro/kuaigeyun/riveredge-frontend/src/apps/kuaicaiwu/services/statistics/===
-
-===D:/kuaigeyun-pro/kuaigeyun/riveredge-frontend/src/apps/kuaicaiwu/types/finance/===
-
-===D:/kuaigeyun-pro/kuaigeyun/riveredge-frontend/src/apps/kuaicaiwu/types/===
-
-===D:/kuaigeyun-pro/kuaigeyun/riveredge-frontend/src/apps/kuaicaiwu/utils/===
-
 ===D:/kuaigeyun-pro/kuaigeyun/riveredge-frontend/src/apps/kuaiems/===
 index.tsx[EU5T]: F:Implements index.tsx | R:- | A:- | S:23L
 manifest.json[FC5L]: F:快设备前端应用清单：与后端同构的菜单权限与导航 | R:code:riveredge-backend/src/apps/kuaiems/manifest.json | A:- | S:前后端manifest须同改；菜单同步后角色才能勾选新权限
 
 ===D:/kuaigeyun-pro/kuaigeyun/riveredge-frontend/src/apps/kuaiems/pages/home/===
 index.tsx[EU5T]: F:Implements index.tsx | R:- | A:- | S:18L
-
-===D:/kuaigeyun-pro/kuaigeyun/riveredge-frontend/src/apps/kuaioa/components/===
-
-===D:/kuaigeyun-pro/kuaigeyun/riveredge-frontend/src/apps/kuaioa/constants/===
-
-===D:/kuaigeyun-pro/kuaigeyun/riveredge-frontend/src/apps/kuaioa/===
-
-===D:/kuaigeyun-pro/kuaigeyun/riveredge-frontend/src/apps/kuaioa/pages/admin/announcements/===
-
-===D:/kuaigeyun-pro/kuaigeyun/riveredge-frontend/src/apps/kuaioa/pages/admin/seal/===
-
-===D:/kuaigeyun-pro/kuaigeyun/riveredge-frontend/src/apps/kuaioa/pages/approval/form-requests/===
-
-===D:/kuaigeyun-pro/kuaigeyun/riveredge-frontend/src/apps/kuaioa/pages/approval/form-templates/===
-
-===D:/kuaigeyun-pro/kuaigeyun/riveredge-frontend/src/apps/kuaioa/pages/assets/purchases/===
-
-===D:/kuaigeyun-pro/kuaigeyun/riveredge-frontend/src/apps/kuaioa/pages/assets/registry/===
-
-===D:/kuaigeyun-pro/kuaigeyun/riveredge-frontend/src/apps/kuaioa/pages/collaboration/concession/===
-
-===D:/kuaigeyun-pro/kuaigeyun/riveredge-frontend/src/apps/kuaioa/pages/collaboration/process-deviation/===
-
-===D:/kuaigeyun-pro/kuaigeyun/riveredge-frontend/src/apps/kuaioa/pages/collaboration/special-price/===
-
-===D:/kuaigeyun-pro/kuaigeyun/riveredge-frontend/src/apps/kuaioa/pages/compliance/licenses/===
-
-===D:/kuaigeyun-pro/kuaigeyun/riveredge-frontend/src/apps/kuaioa/pages/forms/mounted/===
-
-===D:/kuaigeyun-pro/kuaigeyun/riveredge-frontend/src/apps/kuaioa/pages/hr/annual-payroll-stats/===
-
-===D:/kuaigeyun-pro/kuaigeyun/riveredge-frontend/src/apps/kuaioa/pages/hr/attendance-analysis/===
-
-===D:/kuaigeyun-pro/kuaigeyun/riveredge-frontend/src/apps/kuaioa/pages/hr/attendance-daily/===
-
-===D:/kuaigeyun-pro/kuaigeyun/riveredge-frontend/src/apps/kuaioa/pages/hr/attendance/===
-
-===D:/kuaigeyun-pro/kuaigeyun/riveredge-frontend/src/apps/kuaioa/pages/hr/dept-training-applications/===
-
-===D:/kuaigeyun-pro/kuaigeyun/riveredge-frontend/src/apps/kuaioa/pages/hr/employee-movements/===
-
-===D:/kuaigeyun-pro/kuaigeyun/riveredge-frontend/src/apps/kuaioa/pages/hr/employees/===
-
-===D:/kuaigeyun-pro/kuaigeyun/riveredge-frontend/src/apps/kuaioa/pages/hr/leave/===
-
-===D:/kuaigeyun-pro/kuaigeyun/riveredge-frontend/src/apps/kuaioa/pages/hr/living-advances/===
-
-===D:/kuaigeyun-pro/kuaigeyun/riveredge-frontend/src/apps/kuaioa/pages/hr/living-payout/===
-
-===D:/kuaigeyun-pro/kuaigeyun/riveredge-frontend/src/apps/kuaioa/pages/hr/minimum-wage/===
-
-===D:/kuaigeyun-pro/kuaigeyun/riveredge-frontend/src/apps/kuaioa/pages/hr/payroll-settlements/===
-
-===D:/kuaigeyun-pro/kuaigeyun/riveredge-frontend/src/apps/kuaioa/pages/hr/personal-payroll/===
-
-===D:/kuaigeyun-pro/kuaigeyun/riveredge-frontend/src/apps/kuaioa/pages/hr/post-subsidies/===
-
-===D:/kuaigeyun-pro/kuaigeyun/riveredge-frontend/src/apps/kuaioa/pages/hr/rewards/===
-
-===D:/kuaigeyun-pro/kuaigeyun/riveredge-frontend/src/apps/kuaioa/pages/hr/special-work-qualifications/===
-
-===D:/kuaigeyun-pro/kuaigeyun/riveredge-frontend/src/apps/kuaioa/pages/hr/training-plans/===
-
-===D:/kuaigeyun-pro/kuaigeyun/riveredge-frontend/src/apps/kuaioa/pages/hr/training-records/===
-
-===D:/kuaigeyun-pro/kuaigeyun/riveredge-frontend/src/apps/kuaioa/pages/hr/training-templates/===
-
-===D:/kuaigeyun-pro/kuaigeyun/riveredge-frontend/src/apps/kuaioa/pages/hr/welfare-batches/===
-
-===D:/kuaigeyun-pro/kuaigeyun/riveredge-frontend/src/apps/kuaioa/pages/hr/work-licenses/===
-
-===D:/kuaigeyun-pro/kuaigeyun/riveredge-frontend/src/apps/kuaioa/pages/workbench/===
-
-===D:/kuaigeyun-pro/kuaigeyun/riveredge-frontend/src/apps/kuaioa/puck/===
-
-===D:/kuaigeyun-pro/kuaigeyun/riveredge-frontend/src/apps/kuaioa/services/===
-
-===D:/kuaigeyun-pro/kuaigeyun/riveredge-frontend/src/apps/kuaioa/utils/===
-
-===D:/kuaigeyun-pro/kuaigeyun/riveredge-frontend/src/apps/kuaipd/===
-
-===D:/kuaigeyun-pro/kuaigeyun/riveredge-frontend/src/apps/kuaipd/pages/home/===
-
-===D:/kuaigeyun-pro/kuaigeyun/riveredge-frontend/src/apps/kuaiplm/components/===
-
-===D:/kuaigeyun-pro/kuaigeyun/riveredge-frontend/src/apps/kuaiplm/===
-
-===D:/kuaigeyun-pro/kuaigeyun/riveredge-frontend/src/apps/kuaiplm/pages/annual-lab-plans/===
-
-===D:/kuaigeyun-pro/kuaigeyun/riveredge-frontend/src/apps/kuaiplm/pages/bom-collaborations/===
-
-===D:/kuaigeyun-pro/kuaigeyun/riveredge-frontend/src/apps/kuaiplm/pages/change-management/===
-
-===D:/kuaigeyun-pro/kuaigeyun/riveredge-frontend/src/apps/kuaiplm/pages/dashboard/===
-
-===D:/kuaigeyun-pro/kuaigeyun/riveredge-frontend/src/apps/kuaiplm/pages/engineering-changes/===
-
-===D:/kuaigeyun-pro/kuaigeyun/riveredge-frontend/src/apps/kuaiplm/pages/gate-templates/===
-
-===D:/kuaigeyun-pro/kuaigeyun/riveredge-frontend/src/apps/kuaiplm/pages/knowledge-base/===
-
-===D:/kuaigeyun-pro/kuaigeyun/riveredge-frontend/src/apps/kuaiplm/pages/lab-judgment-rules/===
-
-===D:/kuaigeyun-pro/kuaigeyun/riveredge-frontend/src/apps/kuaiplm/pages/lab-requests/===
-
-===D:/kuaigeyun-pro/kuaigeyun/riveredge-frontend/src/apps/kuaiplm/pages/material-reviews/===
-
-===D:/kuaigeyun-pro/kuaigeyun/riveredge-frontend/src/apps/kuaiplm/pages/mold-sample-orders/===
-
-===D:/kuaigeyun-pro/kuaigeyun/riveredge-frontend/src/apps/kuaiplm/pages/pending-inbox/===
-
-===D:/kuaigeyun-pro/kuaigeyun/riveredge-frontend/src/apps/kuaiplm/pages/phase2/design-reviews/===
-
-===D:/kuaigeyun-pro/kuaigeyun/riveredge-frontend/src/apps/kuaiplm/pages/phase2/fmea/===
-
-===D:/kuaigeyun-pro/kuaigeyun/riveredge-frontend/src/apps/kuaiplm/pages/phase2/requirements/===
-
-===D:/kuaigeyun-pro/kuaigeyun/riveredge-frontend/src/apps/kuaiplm/pages/product-firmwares/===
-
-===D:/kuaigeyun-pro/kuaigeyun/riveredge-frontend/src/apps/kuaiplm/pages/production-files/===
-
-===D:/kuaigeyun-pro/kuaigeyun/riveredge-frontend/src/apps/kuaiplm/pages/project-proposals/===
-
-===D:/kuaigeyun-pro/kuaigeyun/riveredge-frontend/src/apps/kuaiplm/pages/prototype-build-sheets/===
-
-===D:/kuaigeyun-pro/kuaigeyun/riveredge-frontend/src/apps/kuaiplm/pages/rd-deliverables/===
-
-===D:/kuaigeyun-pro/kuaigeyun/riveredge-frontend/src/apps/kuaiplm/pages/rd-projects/===
-
-===D:/kuaigeyun-pro/kuaigeyun/riveredge-frontend/src/apps/kuaiplm/pages/sample-process-applications/===
-
-===D:/kuaigeyun-pro/kuaigeyun/riveredge-frontend/src/apps/kuaiplm/pages/trial-flows/===
-
-===D:/kuaigeyun-pro/kuaigeyun/riveredge-frontend/src/apps/kuaiplm/services/===
-
-===D:/kuaigeyun-pro/kuaigeyun/riveredge-frontend/src/apps/kuaiplm/utils/===
 
 ===D:/kuaigeyun-pro/kuaigeyun/riveredge-frontend/src/apps/kuaiqms/===
 index.tsx[EU5T]: F:Implements index.tsx | R:- | A:- | S:23L
@@ -4188,10 +3812,6 @@ index.tsx[EU5M]: F:Implements index.tsx | R:- | A:- | S:370L
 ===D:/kuaigeyun-pro/kuaigeyun/riveredge-frontend/src/apps/kuaizhizao/pages/analysis-center/document-timing/===
 DocumentTimingDetailDrawer.tsx[EU5M]: F:Implements DocumentTimingDetailDrawer.tsx | R:- | A:- | S:247L
 index.tsx[EU5M]: F:余量列（同车辆「车型」）：禁止全表 KeepWidth，否则右固定前 filler 留巨空白 | R:- | A:- | S:278L
-
-===D:/kuaigeyun-pro/kuaigeyun/riveredge-frontend/src/apps/kuaizhizao/pages/app-management/flow-data-generate/===
-index.tsx[EU6L]: F:流程造数页：sim_mode与场景多选UI | R:code:riveredge-frontend/src/apps/kuaizhizao/services/flow-data-generate.ts | A:FlowDataGeneratePage | S:real不提交flow_end_at与allow_skip_iqc；scenarios必选非空否则前端拦截
-EquipmentOpsGeneratePanel.tsx[EU6L]: F:Frontend module EquipmentOpsGeneratePanel.tsx | R:- | A:EquipmentOpsGeneratePanelProps | S:-
 
 ===D:/kuaigeyun-pro/kuaigeyun/riveredge-frontend/src/apps/kuaizhizao/pages/dashboard/===
 index.tsx[EU5M]: F:1. 获取基础统计 | R:- | A:- | S:276L; 1. 获取基础统计
@@ -5290,7 +4910,6 @@ equipmentAcceptance.ts[EU5T]: F:Implements equipmentAcceptance.ts | R:- | A:- | 
 equipmentLineRebind.ts[EU5T]: F:Implements equipmentLineRebind.ts | R:- | A:- | S:24L
 equipmentOps.ts[EU5T]: F:Implements equipmentOps.ts | R:- | A:- | S:61L
 fai-order.ts[EU5S]: F:Implements fai-order.ts | R:- | A:- | S:142L
-flow-data-generate.ts[IU5L]: F:流程造数API客户端类型与请求封装 | R:code:riveredge-backend/src/apps/kuaizhizao/api/management.py | A:FlowGenerateRequest,FlowSimMode | S:sim_mode仅允许real|fill；scenarios空数组由后端默认展开全链路
 index.ts[EU5T]: F:导出各个API模块 | R:- | A:- | S:34L; 导出各个API模块
 initial-data.ts[EU5M]: F:Implements initial-data.ts | R:- | A:- | S:201L
 install-execution.ts[EU5M]: F:Implements install-execution.ts | R:- | A:- | S:258L
@@ -5347,7 +4966,6 @@ warehouse-dashboard.ts[EU5T]: F:Implements warehouse-dashboard.ts | R:- | A:- | 
 warehouse-execution.ts[EU5L]: F:Implements warehouse-execution.ts | R:- | A:- | S:970L
 work-order.ts[EU5L]: F:Implements work-order.ts | R:- | A:- | S:755L
 drawing-balloon-sheet.ts[AB6T]: F:Service module drawing-balloon-sheet.ts | R:- | A:DrawingBalloonSheetLine,DrawingBalloonSheet,drawingBalloonSheetApi | S:-
-equipment-ops-data-generate.ts[AB6S]: F:Service module equipment-ops-data-generate.ts | R:- | A:listEquipmentOpsBoundEquipment,previewEquipmentOpsGenerate,executeEquipmentOpsGenerate,EquipmentOpsOperatorMode | S:Business service; check call sites before changing signatures
 kuaiplm-rd-project-api.ts[AB6T]: F:Service module kuaiplm-rd-project-api.ts | R:- | A:listRdProjects,ProjectType,RdProjectListParams,RdProjectListItem | S:-
 management-report.ts[AB6T]: F:Service module management-report.ts | R:- | A:FinancialKPIs,QualityLossAnalysis,WIPValuation,managementReportService | S:-
 payment-application.ts[AB6S]: F:Service module payment-application.ts | R:- | A:listPaymentApplications,getPaymentApplication,createPaymentApplication,updatePaymentApplication | S:Business service; check call sites before changing signatures
@@ -5791,12 +5409,6 @@ variantComboImport.ts[EU5S]: F:Implements variantComboImport.ts | R:- | A:- | S:
 flattenDepartmentTreeOptions.ts[EU6T]: F:Frontend module flattenDepartmentTreeOptions.ts | R:- | A:flattenDepartmentTreeOptions,DepartmentPickerOption | S:-
 plmDeepLinks.ts[EU6T]: F:Frontend module plmDeepLinks.ts | R:- | A:buildDrawingChangeCreateUrl | S:-
 projectRefLabel.ts[EU6T]: F:Frontend module projectRefLabel.ts | R:- | A:formatProjectRefLabel,resolveProjectRefPick | S:-
-
-===D:/kuaigeyun-pro/kuaigeyun/riveredge-frontend/src/apps/spoke-wheel/===
-
-===D:/kuaigeyun-pro/kuaigeyun/riveredge-frontend/src/apps/spoke-wheel/pages/assembly-debug/===
-
-===D:/kuaigeyun-pro/kuaigeyun/riveredge-frontend/src/apps/spoke-wheel/services/===
 
 ===D:/kuaigeyun-pro/kuaigeyun/riveredge-frontend/src/assets/geo/===
 world.json[FC5T]: F:root keys: type, crs, features | R:- | A:- | S:1L; root keys: type, crs, features
@@ -7574,8 +7186,6 @@ unitable-row-cache.mdc[XV6T]: F:UniTable 列表行缓存契约 | R:- | A:- | S:A
 model-audit-write.mdc[SC6T]: F:BaseModel审计字段写入硬契约：创建/更新必须落created_by与updated_by及姓名快照 | R:code:riveredge-backend/src/core/utils/model_audit.py | A:- | S:禁止列表或Schema层join/-冒充已落库审计人；真源为load_audit_fields_*
 no-person-name-box.mdc[XV6T]: F:人名/发言人展示禁止胶囊框徽章框描边圈住姓名 | R:code:riveredge-frontend/src/components/ai-assistant/index.less,code:.cursor/rules/no-left-accent-bars.mdc | A:- | S:指人字段禁Tag/Badge/pill；纯文字+可选图标；时间状态仍可用filled徽章
 
-===D:/kuaigeyun-pro/kuaigeyun/riveredge-backend/src/apps/kuaioa/utils/===
-
 ===D:/kuaigeyun-pro/kuaigeyun/riveredge-frontend/src/apps/kuaizhizao/pages/finance-management/shared/===
 MiscVoucherListPage.tsx[AU6L]: F:其他费用收入/支出共享列表+FormModal+DetailDrawer | R:code:riveredge-frontend/src/apps/kuaizhizao/pages/finance-management/other-incomes/index.tsx,code:riveredge-frontend/src/apps/kuaizhizao/pages/finance-management/other-expenses/index.tsx | A:明细类别 MiscCategoryQuickSelect 走 UniDropdown+QuickCreateModal | S:行缓存仅 onTableDataChange；UniTable 标准工具栏与三桶列；禁止 request 写 tableRowsRef
 FinanceNotesPage.tsx[EU6L]: F:Frontend module FinanceNotesPage.tsx | R:- | A:- | S:-
@@ -7904,22 +7514,6 @@ MaterialHealthAssistantTrigger.tsx[EU6T]: F:Frontend module MaterialHealthAssist
 
 ===D:/kuaigeyun-pro/kuaigeyun/riveredge-frontend/src/patches/===
 isolatedRcDialog.tsx[EU6T]: F:Frontend module isolatedRcDialog.tsx | R:- | A:- | S:-
-
-===D:/kuaigeyun-pro/kuaigeyun/riveredge-backend/src/apps/kuaizhizao/services/flow_sim/===
-__init__.py[DB6T]: F:flow_sim包出口：时钟/模式/场景/Kit预检 | R:code:riveredge-backend/src/apps/kuaizhizao/services/flow_sim/clock.py,code:riveredge-backend/src/apps/kuaizhizao/services/flow_sim/modes.py,code:riveredge-backend/src/apps/kuaizhizao/services/flow_sim/scenarios.py | A:BusinessClock,SimMode,SCENARIO_DEFS,precheck_simulation_kit | S:real禁止flow_end_at压缩与强制简易质检；fill才允许时间窗均摊与allow_skip_iqc
-clock.py[KB6M]: F:单一业务时钟：间隔推进与工作时段钳制 | R:code:riveredge-backend/src/core/utils/timezone_utils.py,code:riveredge-backend/src/apps/kuaizhizao/services/flow_sim/modes.py | A:BusinessClock,IntervalSpec,BusinessClock.build | S:allow_budget=false时强制deadline与remaining_events为None；业务时刻严格递增且禁止整秒落点
-engine.py[AB6S]: F:薄编排引擎：模式门禁、时钟工厂、场景步骤映射 | R:code:riveredge-backend/src/apps/kuaizhizao/services/flow_sim/clock.py,code:riveredge-backend/src/apps/kuaizhizao/services/flow_sim/modes.py,code:riveredge-backend/src/apps/kuaizhizao/services/flow_sim/scenarios.py | A:build_clock,apply_mode_gates,map_steps_for_scenarios | S:map_steps故意忽略base_steps；real清空flow_end_at且allow_skip_iqc恒为False
-kit.py[DB6S]: F:仿真物料包硬预检（BOM/工艺/标准工时） | R:code:riveredge-backend/src/apps/kuaizhizao/services/flow_sim/modes.py,code:riveredge-backend/src/apps/master_data/services/material_service.py | A:KitPrecheckResult,precheck_simulation_kit | S:real缺BOM或工艺标准工时为blocking失败；fill仅warnings不阻断
-modes.py[FC5T]: F:仿真模式real/fill门禁谓词 | R:- | A:SimMode,normalize_sim_mode,is_budget_time_allowed,is_allow_skip_iqc_effective | S:real忽略allow_skip_iqc；is_force_simple_allowed恒False禁止靠mode暗示简易质检
-scenarios.py[DB5T]: F:造数场景ID、全链路顺序与步骤键并集 | R:code:riveredge-backend/src/apps/kuaizhizao/services/flow_sim/steps/__init__.py | A:ScenarioId,FULL_CHAIN_SCENARIOS,SCENARIO_DEFS,resolve_scenario_ids | S:空列表默认全链路；full/all/全链路别名展开为FULL_CHAIN_SCENARIOS五段
-
-===D:/kuaigeyun-pro/kuaigeyun/riveredge-backend/src/apps/kuaizhizao/services/flow_sim/steps/===
-__init__.py[DB5T]: F:场景→步骤目录聚合出口 | R:code:riveredge-backend/src/apps/kuaizhizao/services/flow_sim/steps/mrp_push.py,code:riveredge-backend/src/apps/kuaizhizao/services/flow_sim/steps/wo_complete.py,code:riveredge-backend/src/apps/kuaizhizao/services/flow_sim/scenarios.py | A:SCENARIO_STEP_CATALOG | S:目录键必须与ScenarioId一致；实际业务调用仍在FlowDataGenerateService
-mrp_push.py[DB4T]: F:mrp_push场景步骤声明（需求计算） | R:code:riveredge-backend/src/apps/kuaizhizao/services/demand_computation_service.py | A:MRP_PUSH_STEPS | S:仅声明demand_computation；采购下推不走入库开关
-owo_fulfill.py[DB4T]: F:owo_fulfill场景步骤声明（委外发料收货） | R:- | A:OWO_FULFILL_STEPS | S:一步key=outsource覆盖发料与收货
-purchase_inbound.py[DB4T]: F:purchase_inbound场景步骤声明（审PO/IQC/入库） | R:- | A:PURCHASE_INBOUND_STEPS | S:序：审PO→来料检→入库确认
-ship.py[DB4T]: F:ship场景步骤声明（发货出库） | R:- | A:SHIP_STEPS | S:key=shipment_delivery绑定发货与出库
-wo_complete.py[DB4T]: F:wo_complete场景步骤声明（工单完工链） | R:- | A:WO_COMPLETE_STEPS | S:六步固定：补库→领料→报工→检→入
 
 ===D:/kuaigeyun-pro/kuaigeyun/riveredge-frontend/src/apps/kuaizhizao/components/direct-push-bom-version/===
 DirectPushBomVersionFields.tsx[EU5S]: F:直推BOM版本选择：全局或按物料表 | R:code:riveredge-frontend/src/apps/kuaizhizao/components/direct-push-bom-version/loadDirectPushBomMaterials.ts | A:DirectPushBomVersionFields | S:enabled且无物料行时全局输入；有物料时表内选版本写入material_bom_versions
