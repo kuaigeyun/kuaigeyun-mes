@@ -1681,9 +1681,11 @@ class ApprovalInstanceService:
                 return "rejected"
             return None
         if et == "purchase_invoice":
-            from apps.common.optional_pro import require_pro_orm
-            require_pro_orm('kuaicaiwu')
-            from apps.kuaicaiwu.models.purchase_invoice import PurchaseInvoice
+            from apps.common.optional_pro import finance_orm_ready
+            from apps.kuaizhizao.finance.models.purchase_invoice import PurchaseInvoice
+
+            if not finance_orm_ready():
+                return None
 
             row = await PurchaseInvoice.get_or_none(
                 tenant_id=tenant_id, id=entity_id, deleted_at__isnull=True
@@ -5077,10 +5079,10 @@ class ApprovalInstanceService:
                 logger.info(f"应收单 {entity_id} 审批回调完成: {approval_instance.status}")
 
             async def _handle_purchase_invoice() -> None:
-                from apps.common.optional_pro import require_pro_orm
-                require_pro_orm('kuaicaiwu')
-                from apps.kuaicaiwu.services.finance_service import PurchaseInvoiceService
+                from apps.common.optional_pro import require_finance_orm
+                from apps.kuaizhizao.finance.services.finance_service import PurchaseInvoiceService
 
+                require_finance_orm()
                 service = PurchaseInvoiceService()
                 if approval_instance.status == "approved":
                     await service.approve_invoice(

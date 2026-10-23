@@ -724,11 +724,10 @@ async def _load_payable(tenant_id: int, entity_id: int) -> Any:
 
 
 async def _load_purchase_invoice(tenant_id: int, entity_id: int) -> Any:
-    from apps.common.optional_pro import require_pro_orm
+    from apps.common.optional_pro import require_finance_orm
+    from apps.kuaizhizao.finance.services.finance_service import PurchaseInvoiceService
 
-    require_pro_orm("kuaicaiwu")
-    from apps.kuaicaiwu.services.finance_service import PurchaseInvoiceService
-
+    require_finance_orm()
     return await PurchaseInvoiceService().get_purchase_invoice_by_id(tenant_id, entity_id)
 
 

@@ -95,13 +95,15 @@ def _get_model_registry() -> Dict[str, tuple]:
         "performance_holiday": (Holiday, "name"),
         "performance_summary": (PerformanceSummary, "period"),
     }
-    if pro_orm_ready("kuaicaiwu"):
-        from apps.kuaicaiwu.models.receivable import Receivable
-        from apps.kuaicaiwu.models.payable import Payable
-        from apps.kuaicaiwu.models.invoice import Invoice
-        from apps.kuaicaiwu.models.receipt import Receipt
-        from apps.kuaicaiwu.models.payment import Payment
-        from apps.kuaicaiwu.models.purchase_invoice import PurchaseInvoice
+    from apps.common.optional_pro import finance_orm_ready
+
+    if finance_orm_ready():
+        from apps.kuaizhizao.finance.models.invoice import Invoice
+        from apps.kuaizhizao.finance.models.payable import Payable
+        from apps.kuaizhizao.finance.models.payment import Payment
+        from apps.kuaizhizao.finance.models.purchase_invoice import PurchaseInvoice
+        from apps.kuaizhizao.finance.models.receipt import Receipt
+        from apps.kuaizhizao.finance.models.receivable import Receivable
 
         registry.update({
             "receivable": (Receivable, "receivable_code"),

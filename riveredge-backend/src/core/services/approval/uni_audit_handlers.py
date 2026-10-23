@@ -809,9 +809,10 @@ async def _dispatch_purchase_invoice(
     user_id: int,
     reason: Optional[str],
 ) -> Any:
-    from apps.common.optional_pro import require_pro_orm
-    require_pro_orm('kuaicaiwu')
-    from apps.kuaicaiwu.services.finance_service import PurchaseInvoiceService
+    from apps.common.optional_pro import require_finance_orm
+    from apps.kuaizhizao.finance.services.finance_service import PurchaseInvoiceService
+
+    require_finance_orm()
 
     svc = PurchaseInvoiceService()
     if action == "submit":

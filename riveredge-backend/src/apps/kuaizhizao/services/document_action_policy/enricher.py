@@ -1007,18 +1007,15 @@ async def _purchase_order_invoice_by_ids(tenant_id: int, order_ids: List[int]) -
     """True = 可开票余额已用尽（阻断再下推发票）；与进项加载剩余口径一致。"""
     from decimal import Decimal
 
-    from apps.common.optional_pro import import_pro_attr, pro_orm_ready
+    from apps.common.optional_pro import finance_orm_ready
+    from apps.kuaizhizao.finance.services.purchase_invoice_pull_service import PurchaseInvoicePullService
     from apps.kuaizhizao.models.purchase_order import PurchaseOrder
 
     if not order_ids:
         return {}
-    # 无轻财务或 ORM 未注册：视为不可再下推发票（阻断），避免列表 default_connection 500
-    if not pro_orm_ready("kuaicaiwu"):
+    # 财务管理 ORM 未注册：视为不可再下推发票（阻断），避免未绑定模型查库 500
+    if not finance_orm_ready():
         return {oid: True for oid in order_ids}
-    PurchaseInvoicePullService = import_pro_attr(
-        "apps.kuaicaiwu.services.purchase_invoice_pull_service",
-        "PurchaseInvoicePullService",
-    )
     result: dict[int, bool] = {oid: True for oid in order_ids}
     rows = await PurchaseOrder.filter(tenant_id=tenant_id, id__in=order_ids).values(
         "id", "order_code", "total_amount"

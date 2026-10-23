@@ -42,6 +42,56 @@ def pro_app_available(app_code: str) -> bool:
     return importlib.util.find_spec(f"apps.{mod}") is not None
 
 
+def host_finance_orm_ready() -> bool:
+    """快制造宿主财务管理（apps.kuaizhizao.finance）Tortoise 已绑定 default 连接。"""
+    from tortoise import Tortoise
+
+    if not getattr(Tortoise, "_inited", False):
+        return False
+    prefix = "apps.kuaizhizao.finance.models."
+    for app_models in (Tortoise.apps or {}).values():
+        for model in app_models.values():
+            module_name = getattr(model, "__module__", "") or ""
+            if not module_name.startswith(prefix):
+                continue
+            meta = getattr(model, "_meta", None)
+            if meta is not None and getattr(meta, "default_connection", None) is not None:
+                return True
+    return False
+
+
+def finance_orm_ready() -> bool:
+    """应收应付/收付款/发票等财务管理 ORM 可查（宿主真源；兼容旧版仍注册在 kuaicaiwu 的部署）。"""
+    if host_finance_orm_ready():
+        return True
+    if not pro_app_available("kuaicaiwu"):
+        return False
+    from tortoise import Tortoise
+
+    if not getattr(Tortoise, "_inited", False):
+        return False
+    legacy_prefix = "apps.kuaicaiwu.models."
+    finance_markers = (
+        "payable",
+        "receivable",
+        "purchase_invoice",
+        "payment",
+        "receipt",
+    )
+    for app_models in (Tortoise.apps or {}).values():
+        for model in app_models.values():
+            module_name = getattr(model, "__module__", "") or ""
+            if not module_name.startswith(legacy_prefix):
+                continue
+            tail = module_name[len(legacy_prefix) :]
+            if tail.split(".")[0] not in finance_markers:
+                continue
+            meta = getattr(model, "_meta", None)
+            if meta is not None and getattr(meta, "default_connection", None) is not None:
+                return True
+    return False
+
+
 def pro_orm_ready(app_code: str) -> bool:
     """专业包可导入，且其 Tortoise 模型已绑定 default 连接。
 
@@ -66,6 +116,16 @@ def pro_orm_ready(app_code: str) -> bool:
             if meta is not None and getattr(meta, "default_connection", None) is not None:
                 return True
     return False
+
+
+def require_finance_orm() -> None:
+    """写路径门禁：宿主财务管理 ORM 未就绪时明确报错。"""
+    if finance_orm_ready():
+        return
+    raise BusinessLogicError(
+        "财务管理 ORM 未就绪，无法使用该功能。"
+        "请确认快制造已启用，或重启服务后再试。"
+    )
 
 
 def require_pro_orm(app_code: str) -> None:

@@ -1237,17 +1237,17 @@ async def build_purchase_reconciliation(
     order_ids: Optional[List[int]] = None,
 ) -> Dict[str, Any]:
     """采购对账：PO + 入库 + 发票 + 应付已付。"""
-    from apps.common.optional_pro import pro_orm_ready
+    from apps.common.optional_pro import finance_orm_ready
     from apps.kuaizhizao.models.purchase_order import PurchaseOrder
     from apps.kuaizhizao.models.purchase_receipt import PurchaseReceipt
     from apps.kuaizhizao.services.report_service import ReportService
 
-    finance_ready = pro_orm_ready("kuaicaiwu")
+    finance_ready = finance_orm_ready()
     Payable = None
     PurchaseInvoice = None
     if finance_ready:
-        from apps.kuaicaiwu.models.payable import Payable
-        from apps.kuaicaiwu.models.purchase_invoice import PurchaseInvoice
+        from apps.kuaizhizao.finance.models.payable import Payable
+        from apps.kuaizhizao.finance.models.purchase_invoice import PurchaseInvoice
 
     pq = PurchaseOrder.filter(tenant_id=tenant_id, deleted_at__isnull=True)
     if order_ids is not None:

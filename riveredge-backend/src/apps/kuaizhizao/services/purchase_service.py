@@ -461,18 +461,15 @@ class PurchaseService(AppBaseService[PurchaseOrder]):
             return response.buyer_name
 
         async def _invoice_exists() -> bool:
-            try:
-                require_pro_orm("kuaicaiwu")
-                from apps.kuaicaiwu.models.invoice import Invoice
-            except Exception:
+            from apps.common.optional_pro import finance_orm_ready
+            from apps.kuaizhizao.finance.models.purchase_invoice import PurchaseInvoice
+
+            if not finance_orm_ready():
                 return False
-            code = (order.order_code or "").strip()
-            if not code:
-                return False
-            return await Invoice.filter(
+            return await PurchaseInvoice.filter(
                 tenant_id=tenant_id,
-                category="IN",
-                source_document_code=code,
+                purchase_order_id=order_id,
+                deleted_at__isnull=True,
             ).exists()
 
         (
@@ -2516,15 +2513,13 @@ class PurchaseService(AppBaseService[PurchaseOrder]):
     ) -> Dict[str, Any]:
         from decimal import Decimal
 
-        from apps.common.optional_pro import import_pro_attr, import_pro_module
+        from apps.kuaizhizao.finance.services import finance_tax
+        from apps.kuaizhizao.finance.services.purchase_invoice_pull_service import (
+            PurchaseInvoicePullService,
+        )
 
-        finance_tax = import_pro_module("apps.kuaicaiwu.services.finance_tax")
         money_to_json_float = finance_tax.money_to_json_float
         quantize_money = finance_tax.quantize_money
-        PurchaseInvoicePullService = import_pro_attr(
-            "apps.kuaicaiwu.services.purchase_invoice_pull_service",
-            "PurchaseInvoicePullService",
-        )
 
         order_model = await PurchaseOrder.get_or_none(tenant_id=tenant_id, id=order_id)
         if not order_model:
@@ -3784,21 +3779,17 @@ class PurchaseService(AppBaseService[PurchaseOrder]):
         """
         from decimal import Decimal
 
-        from apps.common.optional_pro import import_pro_attr, import_pro_module
-
-        finance_schemas = import_pro_module("apps.kuaicaiwu.schemas.finance")
-        PurchaseInvoiceCreate = finance_schemas.PurchaseInvoiceCreate
-        PurchaseInvoiceService = import_pro_attr(
-            "apps.kuaicaiwu.services.finance_service", "PurchaseInvoiceService"
+        from apps.kuaizhizao.finance.schemas import finance as finance_schemas
+        from apps.kuaizhizao.finance.services import finance_tax
+        from apps.kuaizhizao.finance.services.finance_service import PurchaseInvoiceService
+        from apps.kuaizhizao.finance.services.purchase_invoice_pull_service import (
+            PurchaseInvoicePullService,
         )
-        finance_tax = import_pro_module("apps.kuaicaiwu.services.finance_tax")
+
+        PurchaseInvoiceCreate = finance_schemas.PurchaseInvoiceCreate
         money_exceeds_max = finance_tax.money_exceeds_max
         quantize_money = finance_tax.quantize_money
         resolve_invoice_amounts_for_create = finance_tax.resolve_invoice_amounts_for_create
-        PurchaseInvoicePullService = import_pro_attr(
-            "apps.kuaicaiwu.services.purchase_invoice_pull_service",
-            "PurchaseInvoicePullService",
-        )
 
         order = await self.get_purchase_order_by_id(tenant_id, order_id)
         order_items = await PurchaseOrderItem.filter(tenant_id=tenant_id, order_id=order_id).all()
