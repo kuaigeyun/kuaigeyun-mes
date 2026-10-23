@@ -31872,6 +31872,10 @@ export default {
     '快研发侧栏仅保留图纸管理入口',
   'pages.dashboard.updateLog.entries.kuaiplm-drawing-menu-flatten-r01.description':
     '移除已并入图纸管理页的图纸反查、发放、借阅独立菜单，并取消图纸管理二级分组，工艺数据下直接显示图纸管理。',
+  'pages.dashboard.updateLog.entries.deploy-wizard-prod-dist-source-r01.title':
+    '部署向导可选 dist 拉取或本机构建',
+  'pages.dashboard.updateLog.entries.deploy-wizard-prod-dist-source-r01.description':
+    '生产环境向导增加静态前端来源：从 kuaigeyun-dist 拉取（推荐）或本机构建；选项写入 deploy.env，update 与蓝绿同步逻辑一致。',
   'pages.dashboard.updateLog.entries.payable-pull-receipt-material-unit-r01.title':
     '修复按入库单生成应付报错',
   'pages.dashboard.updateLog.entries.payable-pull-receipt-material-unit-r01.description':

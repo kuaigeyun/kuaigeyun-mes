@@ -41,7 +41,8 @@ standard: 先按 code-push-routing 分流；有 PC 前端改动才 build.web；�
 | 仅后端/deploy/记忆库 | `git push`（生产再 `deploy.sh update`） | **不**跑 `build.web.sh` |
 | Web 构建并推送 dist | `BUILD_WEB_SKIP_HISTORY_REWRITE=1 ./fast-deploy/build.web.sh`（Windows 用 Git Bash） | 推 **kuaigeyun-dist**（仓根即产物）；主仓 **不**再 commit dist |
 | 部署机装/同步 Web dist | `./fast-deploy/deploy.sh install-web-dist` | 同级 clone `../kuaigeyun-dist` → `riveredge-frontend/dist` |
-| 部署机消费 dist | `./fast-deploy/deploy.sh update`（prod） | 默认 `WEB_DIST_SYNC_ON_UPDATE=1` 拉 dist 仓；`cmd_ensure_frontend_dist` 跳过 npm |
+| 部署机消费 dist | `./fast-deploy/deploy.sh update`（prod） | 向导选 **dist 仓拉取** 时 `WEB_DIST_SYNC_ON_UPDATE=1`；选 **本机构建** 时 `ALLOW_SERVER_BUILD=1` 且 update 不拉 dist 仓 |
+| 向导生产前端来源 | 选生产模式后第二步 | `PROD_WEB_DIST_SOURCE=dist_repo|local_build` 写入 `deploy.env` |
 | 应急：主仓内 dist（旧） | `BUILD_WEB_LEGACY_MAIN_DIST=1 ./fast-deploy/build.web.sh` | 需 `git-filter-repo`；不推荐 |
 | 部署机强制本机构建 | `ALLOW_SERVER_BUILD=1` + `deploy.sh build` | 弱机不推荐；`npm run build`（非 `build:16g`） |
 | 移动端 H5 本地构建 | `./fast-deploy/build.mobile.web.sh` | `riveredge-app/mobile` → `web-dist`，默认不进主仓 |
