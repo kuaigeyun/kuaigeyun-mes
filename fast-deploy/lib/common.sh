@@ -7539,6 +7539,22 @@ write_web_dist_meta_json() {
 EOF
 }
 
+# dist 仓未配置 user.* 时，用主仓最近一次提交作者（-c 单次生效，不写 dist 仓 git config）
+_web_dist_git_commit_author_args() {
+    local git_path="$1"
+    if _git_cmd -C "$git_path" config --get user.email >/dev/null 2>&1; then
+        return 0
+    fi
+    local root="${PROJECT_ROOT:-}"
+    [ -n "$root" ] && [ -d "$root/.git" ] || return 0
+    local main_git name email
+    main_git="$(_git_native_path "$root")"
+    name="$(_git_cmd -C "$main_git" log -1 --format=%an 2>/dev/null || true)"
+    email="$(_git_cmd -C "$main_git" log -1 --format=%ae 2>/dev/null || true)"
+    [ -n "$email" ] || return 0
+    WEB_DIST_COMMIT_AUTHOR_ARGS=(-c "user.name=${name:-Web Dist Publish}" -c "user.email=${email}")
+}
+
 # 发版机：将 riveredge-frontend/dist 发布到 kuaigeyun-dist 仓根（方案 A）
 publish_web_dist_to_repo() {
     local web_dist_dir="$1" source_branch="$2" source_commit_full="$3" source_commit_short="$4" user_msg="$5"
@@ -7596,7 +7612,9 @@ EOF
         log_error "dist 仓无变化，未提交（源码未影响前端产物？）"
         return 1
     fi
-    _git_cmd -C "$git_path" commit -m "$commit_msg" || return 1
+    WEB_DIST_COMMIT_AUTHOR_ARGS=()
+    _web_dist_git_commit_author_args "$git_path"
+    _git_cmd -C "$git_path" "${WEB_DIST_COMMIT_AUTHOR_ARGS[@]}" commit -m "$commit_msg" || return 1
     local clean_url auth_url
     clean_url="$(_git_strip_auth_url "$url")"
     auth_url="$(_git_auth_url "$clean_url" "$token")"

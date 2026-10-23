@@ -11,6 +11,7 @@
 # 环境变量：
 #   BUILD_WEB_SKIP_PULL=1           跳过「落后则自动 merge 拉取」（仅调试）
 #   BUILD_WEB_SKIP_DIST_PUBLISH=1   只构建不推 dist 仓（本地验证）
+#   BUILD_WEB_SKIP_NPM_BUILD=1      跳过 npm（沿用已有 riveredge-frontend/dist，仅发布 dist 仓）
 #   BUILD_WEB_LEGACY_MAIN_DIST=1    旧行为：filter-repo + 在主仓提交 dist（不推荐）
 
 set -euo pipefail
@@ -82,15 +83,18 @@ if [ "${BUILD_WEB_LEGACY_MAIN_DIST:-0}" = "1" ]; then
   build_web_strip_dist_from_history
 fi
 
-cd "$PROJECT_ROOT/riveredge-frontend"
-SYNC_START=$SECONDS
-npm run sync:libredwg
-echo "sync:libredwg 耗时 $((SECONDS - SYNC_START))s"
-BUILD_START=$SECONDS
-npm run build:16g
-echo "vite build:16g 耗时 $((SECONDS - BUILD_START))s"
-
 WEB_DIST="$PROJECT_ROOT/riveredge-frontend/dist"
+if [ "${BUILD_WEB_SKIP_NPM_BUILD:-0}" = "1" ]; then
+  echo "BUILD_WEB_SKIP_NPM_BUILD=1：跳过 npm，使用已有 ${WEB_DIST}"
+else
+  cd "$PROJECT_ROOT/riveredge-frontend"
+  SYNC_START=$SECONDS
+  npm run sync:libredwg
+  echo "sync:libredwg 耗时 $((SECONDS - SYNC_START))s"
+  BUILD_START=$SECONDS
+  npm run build:16g
+  echo "vite build:16g 耗时 $((SECONDS - BUILD_START))s"
+fi
 test -f "$WEB_DIST/index.html"
 test -f "$WEB_DIST/login.html"
 
