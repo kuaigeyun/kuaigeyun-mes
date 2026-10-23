@@ -1,1 +1,0 @@
-# Core scripts package

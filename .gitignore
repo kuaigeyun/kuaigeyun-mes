@@ -147,7 +147,11 @@ Build.web.sh
 
 bin/
 deploy/
-scripts/
+# 仅忽略仓库根 scripts/（勿写 scripts/，会误伤 core/api/scripts 等产品包）
+/scripts/
+# 各 app 下一次性运维脚本（入库真源：riveredge-backend/scripts/ 白名单）
+riveredge-backend/src/core/scripts/
+riveredge-backend/src/apps/*/scripts/
 # 前端业务页：infra 脚本管理（勿被根目录 scripts/ 规则误伤）
 !riveredge-frontend/scripts/
 # 前端业务页：infra 脚本管理（勿被根目录 scripts/ 规则误伤）
@@ -165,6 +169,7 @@ riveredge-backend/scripts/*
 !riveredge-backend/scripts/scan_document_action_bypass.py
 !riveredge-backend/scripts/scan_finance_host_orm_imports.py
 !riveredge-backend/scripts/scan_finance_management_orm_registry.py
+!riveredge-backend/scripts/scan_tracked_gitignore_drift.py
 
 # 部署面板脚本（勿被根目录 scripts/ 规则误伤）
 riveredge-panel/
