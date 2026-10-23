@@ -32,4 +32,4 @@ cd riveredge-backend && python scripts/scan_finance_management_orm_registry.py -
 ## 踩坑
 
 - 创建销项发票写 `AccountingEvent`：须在 management 清单注册 `accounting_event`。
-- 主仓不跟踪 `kuaicaiwu/`；勿在主仓做 re-export/shim，Pro 仓自行对齐总账 import。
+- 主仓不跟踪 `kuaicaiwu/`、不跟踪 `.aoci/`（整目录在 kuaigeyun-aoci）；勿在主仓做 re-export/shim，Pro 仓自行对齐总账 import。

@@ -14,10 +14,11 @@ alwaysApply: true
 - `aoci.txt`、`aoci.meta.txt`、`aoci.code.txt`（及未来同类 volume）
 - `.aoci/` 中治理资产：`config.json`、`baseline.json`、`curation.json`、`.gitignore`（及可选 `database-baseline.json`）
 
-**仍留在主仓 Git 的 AOCI 相关：**
+**仍留在主仓 Git 的 AOCI 相关（仅此，禁止出现 `.aoci/` 目录项）：**
 
 - `AGENTS.md` 中 `<!-- aoci:begin -->`…`<!-- aoci:end -->` 块（接入契约，非索引正文）
-- `.aoci/.gitignore`（运行时边界说明；正式 config 等从 AOCI 仓 install 覆盖）
+
+**主仓 Git 不得跟踪** `.aoci/` 下任何文件（含 `.gitignore`）；边界与治理 JSON 只在 **kuaigeyun-aoci**，由 `install-aoci` 覆盖到工作区。
 
 ## 勿提交（本地运行时）
 

@@ -15,10 +15,7 @@ FORBIDDEN_PREFIXES = (
     "aoci.txt",
     "aoci.meta.txt",
     "aoci.code.txt",
-    ".aoci/baseline.json",
-    ".aoci/config.json",
-    ".aoci/curation.json",
-    ".aoci/database-baseline.json",
+    ".aoci/",
     "riveredge-frontend/dist/",
     "riveredge-backend/src/apps/kuaicaiwu/",
     "riveredge-frontend/src/apps/kuaicaiwu/",
@@ -40,9 +37,6 @@ FORBIDDEN_EXACT = frozenset(
     }
 )
 
-ALLOW_TRACKED_UNDER_AOCI = frozenset({".aoci/.gitignore"})
-
-
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--fail-on", choices=("high", "medium", "low"), default="high")
@@ -61,8 +55,6 @@ def main() -> int:
     hits: list[str] = []
     for path in tracked:
         norm = path.replace("\\", "/")
-        if norm in ALLOW_TRACKED_UNDER_AOCI:
-            continue
         if norm in FORBIDDEN_EXACT:
             hits.append(norm)
             continue
