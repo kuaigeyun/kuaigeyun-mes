@@ -9,6 +9,7 @@ import {
   loadPullSourceReferenceOptions,
   loadPullWarehouseReferenceOptions,
   renderPullCapabilityTag,
+  toUniPullQueryHttpParams,
   useUniPullQuery,
 } from '../../../../../components/uni-pull-query';
 import { MaterialStackedCell } from '../../../../../components/uni-table/stackedPrimaryColumn';
@@ -177,12 +178,11 @@ const InboundQuickPullModals = forwardRef<InboundQuickPullModalsRef, InboundQuic
             setPoPullWarehouseOptions([]);
           });
       },
-      loadData: async ({ keyword, page, pageSize, scope }) => {
+      loadData: async (params) => {
+        const { scope } = params;
         try {
           const listRes = await warehouseApi.purchaseReceipt.listPurchaseOrderPullLines({
-            skip: (page - 1) * pageSize,
-            limit: pageSize,
-            keyword: keyword.trim() || undefined,
+            ...toUniPullQueryHttpParams(params),
             order_id: pullSourceOrderIdRef.current,
             pullable_only: isPullableScope(scope),
           });
@@ -309,12 +309,11 @@ const InboundQuickPullModals = forwardRef<InboundQuickPullModalsRef, InboundQuic
             setPullSourceNoticeOptions([]);
           });
       },
-      loadData: async ({ keyword, page, pageSize, scope }) => {
+      loadData: async (params) => {
+        const { scope } = params;
         try {
           const listRes = await warehouseApi.purchaseReceipt.listReceiptNoticePullLines({
-            skip: (page - 1) * pageSize,
-            limit: pageSize,
-            keyword: keyword.trim() || undefined,
+            ...toUniPullQueryHttpParams(params),
             notice_id: pullSourceNoticeIdRef.current,
             pullable_only: isPullableScope(scope),
           });
@@ -377,12 +376,11 @@ const InboundQuickPullModals = forwardRef<InboundQuickPullModalsRef, InboundQuic
             setPullSourceWorkOrderOptions([]);
           });
       },
-      loadData: async ({ keyword, page, pageSize, scope }) => {
+      loadData: async (params) => {
+        const { scope } = params;
         try {
           const listRes = await warehouseApi.finishedGoodsReceipt.listWorkOrderPullLines({
-            skip: (page - 1) * pageSize,
-            limit: pageSize,
-            keyword: keyword.trim() || undefined,
+            ...toUniPullQueryHttpParams(params),
             work_order_id: pullSourceWorkOrderIdRef.current,
             pullable_only: isPullableScope(scope),
           });
@@ -445,12 +443,11 @@ const InboundQuickPullModals = forwardRef<InboundQuickPullModalsRef, InboundQuic
             setPullSourceWorkOrderOptions([]);
           });
       },
-      loadData: async ({ keyword, page, pageSize, scope }) => {
+      loadData: async (params) => {
+        const { scope } = params;
         try {
           const listRes = await warehouseApi.productionReturn.listPickingItemPullLines({
-            skip: (page - 1) * pageSize,
-            limit: pageSize,
-            keyword: keyword.trim() || undefined,
+            ...toUniPullQueryHttpParams(params),
             work_order_id: pullSourceReturnWorkOrderIdRef.current,
             pullable_only: isPullableScope(scope),
           });
@@ -513,12 +510,11 @@ const InboundQuickPullModals = forwardRef<InboundQuickPullModalsRef, InboundQuic
             setPullSourceSalesOrderOptions([]);
           });
       },
-      loadData: async ({ keyword, page, pageSize, scope }) => {
+      loadData: async (params) => {
+        const { scope } = params;
         try {
           const listRes = await warehouseApi.salesReturn.listSalesOrderPullLines({
-            skip: (page - 1) * pageSize,
-            limit: pageSize,
-            keyword: keyword.trim() || undefined,
+            ...toUniPullQueryHttpParams(params),
             sales_order_id: pullSourceSalesOrderIdRef.current,
             pullable_only: isPullableScope(scope),
           });
@@ -584,13 +580,12 @@ const InboundQuickPullModals = forwardRef<InboundQuickPullModalsRef, InboundQuic
       onClose: () => {
         setOutsourcePullType('outsource_receipt');
       },
-      loadData: async ({ keyword, page, pageSize, scope }) => {
+      loadData: async (params) => {
+        const { scope } = params;
         try {
           const listRes = await warehouseApi.outsourceInbound.listPullLines({
             pull_type: outsourcePullTypeRef.current,
-            skip: (page - 1) * pageSize,
-            limit: pageSize,
-            keyword: keyword.trim() || undefined,
+            ...toUniPullQueryHttpParams(params),
             outsource_work_order_id: pullSourceOutsourceIdRef.current,
             pullable_only: isPullableScope(scope),
           });
@@ -647,12 +642,10 @@ const InboundQuickPullModals = forwardRef<InboundQuickPullModalsRef, InboundQuic
       selectionType: 'checkbox',
       scopeOptions: pullDocumentScopeOptions,
       defaultScope: 'pullable',
-      loadData: async ({ keyword, page, pageSize, scope }) => {
+      loadData: async (params) => {
         try {
           const response = await qualityApi.finishedGoodsInspection.list({
-            skip: (page - 1) * pageSize,
-            limit: pageSize,
-            keyword: keyword.trim() || undefined,
+            ...toUniPullQueryHttpParams(params),
           });
           const list = Array.isArray(response)
             ? response
@@ -721,12 +714,10 @@ const InboundQuickPullModals = forwardRef<InboundQuickPullModalsRef, InboundQuic
       selectionType: 'checkbox',
       scopeOptions: pullDocumentScopeOptions,
       defaultScope: 'pullable',
-      loadData: async ({ keyword, page, pageSize, scope }) => {
+      loadData: async (params) => {
         try {
           const response = await qualityApi.incomingInspection.list({
-            skip: (page - 1) * pageSize,
-            limit: pageSize,
-            keyword: keyword.trim() || undefined,
+            ...toUniPullQueryHttpParams(params),
           });
           const list = Array.isArray(response)
             ? response
@@ -1289,6 +1280,7 @@ const InboundQuickPullModals = forwardRef<InboundQuickPullModalsRef, InboundQuic
       <>
         <UniPullQueryModal<PullPurchaseOrderCandidate>
           title={pullFromPurchaseOrderAction.label}
+          pullQuery={pullFromPurchaseOrderQuery.pullQuery}
           open={pullFromPurchaseOrderQuery.open}
           onCancel={pullFromPurchaseOrderQuery.closeModal}
           onOk={pullFromPurchaseOrderQuery.handleConfirm}
@@ -1363,6 +1355,7 @@ const InboundQuickPullModals = forwardRef<InboundQuickPullModalsRef, InboundQuic
 
         <UniPullQueryModal<PullReceiptNoticeCandidate>
           title={pullFromReceiptNoticeAction.label}
+          pullQuery={pullFromReceiptNoticeQuery.pullQuery}
           open={pullFromReceiptNoticeQuery.open}
           onCancel={() => {
             if (pullFromReceiptNoticeQuery.confirmLoading) return;
@@ -1417,6 +1410,7 @@ const InboundQuickPullModals = forwardRef<InboundQuickPullModalsRef, InboundQuic
 
         <UniPullQueryModal<PullWorkOrderCandidate>
           title={pullFromWorkOrderAction.label}
+          pullQuery={pullFromWorkOrderQuery.pullQuery}
           open={pullFromWorkOrderQuery.open}
           onCancel={pullFromWorkOrderQuery.closeModal}
           onOk={pullFromWorkOrderQuery.handleConfirm}
@@ -1468,6 +1462,7 @@ const InboundQuickPullModals = forwardRef<InboundQuickPullModalsRef, InboundQuic
 
         <UniPullQueryModal<PullProductionReturnCandidate>
           title={pullFromProductionReturnAction.label}
+          pullQuery={pullFromProductionReturnQuery.pullQuery}
           open={pullFromProductionReturnQuery.open}
           onCancel={pullFromProductionReturnQuery.closeModal}
           onOk={pullFromProductionReturnQuery.handleConfirm}
@@ -1519,6 +1514,7 @@ const InboundQuickPullModals = forwardRef<InboundQuickPullModalsRef, InboundQuic
 
         <UniPullQueryModal<PullSalesOrderCandidate>
           title={pullFromSalesOrderAction.label}
+          pullQuery={pullFromSalesOrderQuery.pullQuery}
           open={pullFromSalesOrderQuery.open}
           onCancel={pullFromSalesOrderQuery.closeModal}
           onOk={pullFromSalesOrderQuery.handleConfirm}
@@ -1570,6 +1566,7 @@ const InboundQuickPullModals = forwardRef<InboundQuickPullModalsRef, InboundQuic
 
         <UniPullQueryModal<PullOutsourceWoCandidate>
           title={pullFromOutsourceWorkOrderAction.label}
+          pullQuery={pullFromOutsourceWorkOrderQuery.pullQuery}
           open={pullFromOutsourceWorkOrderQuery.open}
           onCancel={pullFromOutsourceWorkOrderQuery.closeModal}
           onOk={pullFromOutsourceWorkOrderQuery.handleConfirm}
@@ -1634,6 +1631,7 @@ const InboundQuickPullModals = forwardRef<InboundQuickPullModalsRef, InboundQuic
 
         <UniPullQueryModal<PullFinishedGoodsInspectionCandidate>
           title={pullFromFinishedGoodsInspectionAction.label}
+          pullQuery={pullFromFinishedGoodsInspectionQuery.pullQuery}
           open={pullFromFinishedGoodsInspectionQuery.open}
           onCancel={pullFromFinishedGoodsInspectionQuery.closeModal}
           onOk={pullFromFinishedGoodsInspectionQuery.handleConfirm}
@@ -1666,6 +1664,7 @@ const InboundQuickPullModals = forwardRef<InboundQuickPullModalsRef, InboundQuic
 
         <UniPullQueryModal<PullIncomingInspectionCandidate>
           title={pullFromIncomingInspectionAction.label}
+          pullQuery={pullFromIncomingInspectionQuery.pullQuery}
           open={pullFromIncomingInspectionQuery.open}
           onCancel={pullFromIncomingInspectionQuery.closeModal}
           onOk={pullFromIncomingInspectionQuery.handleConfirm}

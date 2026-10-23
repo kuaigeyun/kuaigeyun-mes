@@ -1,4 +1,5 @@
 import { apiRequest } from '../../../../services/api';
+import type { FinancePullCandidateListParams } from './financePullListParams';
 import type { DocumentPushPreview } from '../../../kuaizhizao/services/purchase-requisition';
 
 export interface ReceiptListParams {
@@ -51,10 +52,12 @@ export interface ReceiptVoucher {
 
 export type ReceiptPullPreview = DocumentPushPreview & {
   source_type?: 'receivable';
+  source_ids?: number[];
   customer_id?: number;
   customer_name?: string;
   receivable_id?: number | null;
   receivable_code?: string | null;
+  max_push_total?: number;
 };
 
 export type ReceiptPullCandidate = {
@@ -62,6 +65,7 @@ export type ReceiptPullCandidate = {
   code: string;
   receivable_code?: string;
   customer_name?: string;
+  customer_id?: number;
   source_status?: string;
   review_status?: string;
   source_date?: string;
@@ -83,9 +87,10 @@ export type ReceiptCreateData = {
   attachments?: unknown;
   source_type?: 'receivable';
   source_id?: number;
+  source_ids?: number[];
 };
 
-const RECEIPT_API = '/apps/kuaicaiwu/receipts';
+const RECEIPT_API = '/apps/kuaizhizao/receipts';
 
 export const receiptService = {
   create: (data: ReceiptCreateData) =>
@@ -138,7 +143,7 @@ export const receiptService = {
     });
   },
 
-  listReceivablePullCandidates: async (params?: { skip?: number; limit?: number; keyword?: string }) =>
+  listReceivablePullCandidates: async (params?: FinancePullCandidateListParams) =>
     apiRequest<{ data: ReceiptPullCandidate[]; total: number; success: boolean }>(
       `${RECEIPT_API}/pull-candidates/receivables`,
       { method: 'GET', params },
@@ -148,4 +153,10 @@ export const receiptService = {
     apiRequest<ReceiptPullPreview>(`${RECEIPT_API}/from-receivable/${receivableId}/pull-preview`, {
       method: 'GET',
     }),
+
+  previewPullFromReceivables: async (receivableIds: number[]) =>
+    apiRequest<ReceiptPullPreview>(
+      `${RECEIPT_API}/from-receivables/pull-preview?receivable_ids=${receivableIds.join(',')}`,
+      { method: 'GET' },
+    ),
 };

@@ -44,6 +44,785 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'inspection-plan-first-ipqc-quick-create-r01',
+    date: '2026-10-23',
+    type: 'improvement',
+    titleKey:
+      'pages.dashboard.updateLog.entries.inspection-plan-first-ipqc-quick-create-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.inspection-plan-first-ipqc-quick-create-r01.description',
+  },
+  {
+    id: 'process-inspection-conduct-reopen-prefill-r01',
+    date: '2026-10-23',
+    type: 'fix',
+    titleKey:
+      'pages.dashboard.updateLog.entries.process-inspection-conduct-reopen-prefill-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.process-inspection-conduct-reopen-prefill-r01.description',
+  },
+  {
+    id: 'demand-computation-precheck-mark-failed-r01',
+    date: '2026-10-23',
+    type: 'fix',
+    titleKey:
+      'pages.dashboard.updateLog.entries.demand-computation-precheck-mark-failed-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.demand-computation-precheck-mark-failed-r01.description',
+  },
+  {
+    id: 'reminder-dispatch-max-attempts-orphan-tenant-r01',
+    date: '2026-10-23',
+    type: 'fix',
+    titleKey:
+      'pages.dashboard.updateLog.entries.reminder-dispatch-max-attempts-orphan-tenant-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.reminder-dispatch-max-attempts-orphan-tenant-r01.description',
+  },
+  {
+    id: 'sales-order-submit-auto-push-computation-r01',
+    date: '2026-10-23',
+    type: 'fix',
+    titleKey:
+      'pages.dashboard.updateLog.entries.sales-order-submit-auto-push-computation-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.sales-order-submit-auto-push-computation-r01.description',
+  },
+  {
+    id: 'kuaiconnect-services-init-syntax-r01',
+    date: '2026-10-23',
+    type: 'fix',
+    titleKey:
+      'pages.dashboard.updateLog.entries.kuaiconnect-services-init-syntax-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.kuaiconnect-services-init-syntax-r01.description',
+  },
+  {
+    id: 'sales-invoice-push-accounting-event-orm-r01',
+    date: '2026-10-23',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.sales-invoice-push-accounting-event-orm-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.sales-invoice-push-accounting-event-orm-r01.description',
+  },
+  {
+    id: 'deploy-wizard-prod-dist-source-r01',
+    date: '2026-10-23',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.deploy-wizard-prod-dist-source-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.deploy-wizard-prod-dist-source-r01.description',
+  },
+  {
+    id: 'payable-pull-receipt-material-unit-r01',
+    date: '2026-10-23',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.payable-pull-receipt-material-unit-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.payable-pull-receipt-material-unit-r01.description',
+  },
+  {
+    id: 'purchase-return-confirm-finance-outcome-r01',
+    date: '2026-10-23',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-return-confirm-finance-outcome-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-return-confirm-finance-outcome-r01.description',
+  },
+  {
+    id: 'purchase-return-receipt-pull-qty-r01',
+    date: '2026-10-23',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-return-receipt-pull-qty-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.purchase-return-receipt-pull-qty-r01.description',
+  },
+  {
+    id: 'payment-application-po-prepay-no-payable-r01',
+    date: '2026-10-23',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.payment-application-po-prepay-no-payable-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.payment-application-po-prepay-no-payable-r01.description',
+  },
+  {
+    id: 'purchase-order-finance-import-pro-host-r01',
+    date: '2026-10-23',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-order-finance-import-pro-host-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-order-finance-import-pro-host-r01.description',
+  },
+  {
+    id: 'purchase-order-bank-account-display-host-r01',
+    date: '2026-10-23',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-order-bank-account-display-host-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-order-bank-account-display-host-r01.description',
+  },
+  {
+    id: 'warehouse-finance-host-orm-sweep-r01',
+    date: '2026-10-23',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.warehouse-finance-host-orm-sweep-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.warehouse-finance-host-orm-sweep-r01.description',
+  },
+  {
+    id: 'payment-application-payable-orm-host-r01',
+    date: '2026-10-23',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.payment-application-payable-orm-host-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.payment-application-payable-orm-host-r01.description',
+  },
+  {
+    id: 'purchase-order-finance-orm-host-r01',
+    date: '2026-10-23',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-order-finance-orm-host-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-order-finance-orm-host-r01.description',
+  },
+  {
+    id: 'payment-application-edit-form-empty-r01',
+    date: '2026-10-23',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.payment-application-edit-form-empty-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.payment-application-edit-form-empty-r01.description',
+  },
+  {
+    id: 'payment-application-revoke-audit-2026-10-23',
+    date: '2026-10-23',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.payment-application-revoke-audit-2026-10-23.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.payment-application-revoke-audit-2026-10-23.description',
+  },
+  {
+    id: 'kuaiconnect-init-syntax-approve-fix-2026-10-23',
+    date: '2026-10-23',
+    type: 'fix',
+    titleKey:
+      'pages.dashboard.updateLog.entries.kuaiconnect-init-syntax-approve-fix-2026-10-23.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.kuaiconnect-init-syntax-approve-fix-2026-10-23.description',
+  },
+  {
+    id: 'kuaiplm-rd-no-funide-hard-import-2026-10-23',
+    date: '2026-10-23',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.kuaiplm-rd-no-funide-hard-import-2026-10-23.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.kuaiplm-rd-no-funide-hard-import-2026-10-23.description',
+  },
+  {
+    id: 'kuaizhizao-finance-host-takeover-2026-10-23',
+    date: '2026-10-23',
+    type: 'major',
+    titleKey: 'pages.dashboard.updateLog.entries.kuaizhizao-finance-host-takeover-2026-10-23.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.kuaizhizao-finance-host-takeover-2026-10-23.description',
+  },
+  {
+    id: 'document-form-page-restore-outer-card-r01',
+    date: '2026-10-23',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.document-form-page-restore-outer-card-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.document-form-page-restore-outer-card-r01.description',
+  },
+  {
+    id: 'unitab-close-flash-stays-r01',
+    date: '2026-10-23',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.unitab-close-flash-stays-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.unitab-close-flash-stays-r01.description',
+  },
+  {
+    id: 'kuaizhizao-api-404-menu-badge-import-r01',
+    date: '2026-10-23',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.kuaizhizao-api-404-menu-badge-import-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.kuaizhizao-api-404-menu-badge-import-r01.description',
+  },
+  {
+    id: 'finance-merge-pull-receipt-payable-invoice-r01',
+    date: '2026-10-23',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.finance-merge-pull-receipt-payable-invoice-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.finance-merge-pull-receipt-payable-invoice-r01.description',
+  },
+  {
+    id: 'payment-pull-from-application-api-r01',
+    date: '2026-10-23',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.payment-pull-from-application-api-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.payment-pull-from-application-api-r01.description',
+  },
+  {
+    id: 'menu-badge-counts-perf-r01',
+    date: '2026-10-23',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.menu-badge-counts-perf-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.menu-badge-counts-perf-r01.description',
+  },
+  {
+    id: 'purchase-receipt-detail-report-occupancy-r01',
+    date: '2026-10-23',
+    type: 'fix',
+    titleKey:
+      'pages.dashboard.updateLog.entries.purchase-receipt-detail-report-occupancy-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-receipt-detail-report-occupancy-r01.description',
+  },
+  {
+    id: 'unitab-close-wrong-tab-r01',
+    date: '2026-10-23',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.unitab-close-wrong-tab-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.unitab-close-wrong-tab-r01.description',
+  },
+  {
+    id: 'purchase-return-edit-quantity-submit-r01',
+    date: '2026-10-23',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-return-edit-quantity-submit-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-return-edit-quantity-submit-r01.description',
+  },
+  {
+    id: 'drawing-list-clearance-default-r01',
+    date: '2026-10-22',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.drawing-list-clearance-default-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.drawing-list-clearance-default-r01.description',
+  },
+  {
+    id: 'kuaizhizao-api-router-load-fix-r01',
+    date: '2026-10-22',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.kuaizhizao-api-router-load-fix-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.kuaizhizao-api-router-load-fix-r01.description',
+  },
+  {
+    id: 'finance-pull-candidate-date-filter-r02',
+    date: '2026-10-22',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.finance-pull-candidate-date-filter-r02.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.finance-pull-candidate-date-filter-r02.description',
+  },
+  {
+    id: 'master-data-drawings-toolbar-simplify-r01',
+    date: '2026-10-22',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.master-data-drawings-toolbar-simplify-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.master-data-drawings-toolbar-simplify-r01.description',
+  },
+  {
+    id: 'kuaiplm-design-process-menu-split-r01',
+    date: '2026-10-22',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.kuaiplm-design-process-menu-split-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.kuaiplm-design-process-menu-split-r01.description',
+  },
+  {
+    id: 'kuaiplm-process-menu-peer-sync-r01',
+    date: '2026-10-22',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.kuaiplm-process-menu-peer-sync-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.kuaiplm-process-menu-peer-sync-r01.description',
+  },
+  {
+    id: 'finance-pull-multi-receivable-receipt-r01',
+    date: '2026-10-22',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.finance-pull-multi-receivable-receipt-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.finance-pull-multi-receivable-receipt-r01.description',
+  },
+  {
+    id: 'kuaiplm-drawing-menu-flatten-r01',
+    date: '2026-10-22',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.kuaiplm-drawing-menu-flatten-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.kuaiplm-drawing-menu-flatten-r01.description',
+  },
+  {
+    id: 'finance-pull-multi-payable-payment-r01',
+    date: '2026-10-22',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.finance-pull-multi-payable-payment-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.finance-pull-multi-payable-payment-r01.description',
+  },
+  {
+    id: 'uni-pull-query-date-filter-r01',
+    date: '2026-10-22',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.uni-pull-query-date-filter-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.uni-pull-query-date-filter-r01.description',
+  },
+  {
+    id: 'purchase-receipt-finance-merge-backfill-r04',
+    date: '2026-10-22',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-receipt-finance-merge-backfill-r04.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.purchase-receipt-finance-merge-backfill-r04.description',
+  },
+  {
+    id: 'purchase-invoice-from-payable-receipt-lines-r03',
+    date: '2026-10-22',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-invoice-from-payable-receipt-lines-r03.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.purchase-invoice-from-payable-receipt-lines-r03.description',
+  },
+  {
+    id: 'purchase-receipt-finance-pull-lines-r02',
+    date: '2026-10-22',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-receipt-finance-pull-lines-r02.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.purchase-receipt-finance-pull-lines-r02.description',
+  },
+  {
+    id: 'purchase-receipt-line-finance-occ-r01',
+    date: '2026-10-22',
+    type: 'feature',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-receipt-line-finance-occ-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.purchase-receipt-line-finance-occ-r01.description',
+  },
+  {
+    id: 'purchase-receipt-reports-r01',
+    date: '2026-10-22',
+    type: 'feature',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-receipt-reports-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.purchase-receipt-reports-r01.description',
+  },
+  {
+    id: 'purchase-return-pull-from-receipt-r01',
+    date: '2026-10-22',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-return-pull-from-receipt-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.purchase-return-pull-from-receipt-r01.description',
+  },
+  {
+    id: 'purchase-return-replenish-po-receipt-r01',
+    date: '2026-10-22',
+    type: 'feature',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-return-replenish-po-receipt-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-return-replenish-po-receipt-r01.description',
+  },
+  {
+    id: 'purchase-return-ap-offset-hardening-r01',
+    date: '2026-10-22',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-return-ap-offset-hardening-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-return-ap-offset-hardening-r01.description',
+  },
+  {
+    id: 'packing-binding-hu-standard-r01',
+    date: '2026-10-22',
+    type: 'feature',
+    titleKey: 'pages.dashboard.updateLog.entries.packing-binding-hu-standard-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.packing-binding-hu-standard-r01.description',
+  },
+  {
+    id: 'ar-ap-unpaid-tab-exclude-cash-refund-r01',
+    date: '2026-10-22',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.ar-ap-unpaid-tab-exclude-cash-refund-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.ar-ap-unpaid-tab-exclude-cash-refund-r01.description',
+  },
+  {
+    id: 'payable-list-amount-summary-r01',
+    date: '2026-10-22',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.payable-list-amount-summary-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.payable-list-amount-summary-r01.description',
+  },
+  {
+    id: 'settlement-preview-modal-dismiss-r01',
+    date: '2026-10-22',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.settlement-preview-modal-dismiss-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.settlement-preview-modal-dismiss-r01.description',
+  },
+  {
+    id: 'purchase-requisition-code-edit-save-r01',
+    date: '2026-10-22',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-requisition-code-edit-save-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-requisition-code-edit-save-r01.description',
+  },
+  {
+    id: 'route-patrol-edit-lines-horizontal-scroll-r01',
+    date: '2026-10-22',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.route-patrol-edit-lines-horizontal-scroll-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.route-patrol-edit-lines-horizontal-scroll-r01.description',
+  },
+  {
+    id: 'spare-part-stock-adjust-single-location-r01',
+    date: '2026-10-22',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.spare-part-stock-adjust-single-location-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.spare-part-stock-adjust-single-location-r01.description',
+  },
+  {
+    id: 'ops-scheme-edit-form-initial-values-r01',
+    date: '2026-10-22',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.ops-scheme-edit-form-initial-values-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.ops-scheme-edit-form-initial-values-r01.description',
+  },
+  {
+    id: 'tool-ops-item-quick-create-i18n-r01',
+    date: '2026-10-22',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.tool-ops-item-quick-create-i18n-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.tool-ops-item-quick-create-i18n-r01.description',
+  },
+  {
+    id: 'misc-voucher-list-void-action-label-r01',
+    date: '2026-10-22',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.misc-voucher-list-void-action-label-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.misc-voucher-list-void-action-label-r01.description',
+  },
+  {
+    id: 'quality-inspection-revoke-edit-all-r01',
+    date: '2026-10-22',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.quality-inspection-revoke-edit-all-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.quality-inspection-revoke-edit-all-r01.description',
+  },
+  {
+    id: 'payment-application-po-without-milestone-r01',
+    date: '2026-10-22',
+    type: 'fix',
+    titleKey:
+      'pages.dashboard.updateLog.entries.payment-application-po-without-milestone-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.payment-application-po-without-milestone-r01.description',
+  },
+  {
+    id: 'work-order-inbound-batch-pushable-qty-r01',
+    date: '2026-10-22',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.work-order-inbound-batch-pushable-qty-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.work-order-inbound-batch-pushable-qty-r01.description',
+  },
+  {
+    id: 'drawing-more-menu-group-icons-r01',
+    date: '2026-10-22',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.drawing-more-menu-group-icons-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.drawing-more-menu-group-icons-r01.description',
+  },
+
+  {
+    id: 'drawing-list-three-bucket-r01',
+    date: '2026-10-22',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.drawing-list-three-bucket-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.drawing-list-three-bucket-r01.description',
+  },
+  {
+    id: 'drawing-list-name-code-stack-r01',
+    date: '2026-10-22',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.drawing-list-name-code-stack-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.drawing-list-name-code-stack-r01.description',
+  },
+  {
+    id: 'drawing-mgmt-integrate-download-r01',
+    date: '2026-10-22',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.drawing-mgmt-integrate-download-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.drawing-mgmt-integrate-download-r01.description',
+  },
+  {
+    id: 'sales-order-milestones-terms-in-lines-r01',
+    date: '2026-10-22',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.sales-order-milestones-terms-in-lines-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.sales-order-milestones-terms-in-lines-r01.description',
+  },
+  {
+    id: 'drawing-upload-size-cap-200mb-r01',
+    date: '2026-10-22',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.drawing-upload-size-cap-200mb-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.drawing-upload-size-cap-200mb-r01.description',
+  },
+  {
+    id: 'warehouse-type-gift-qty-only-r01',
+    date: '2026-10-22',
+    type: 'feature',
+    titleKey: 'pages.dashboard.updateLog.entries.warehouse-type-gift-qty-only-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.warehouse-type-gift-qty-only-r01.description',
+  },
+  {
+    id: 'purchase-order-milestones-in-lines-r01',
+    date: '2026-10-22',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-order-milestones-in-lines-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-order-milestones-in-lines-r01.description',
+  },
+  {
+    id: 'purchase-order-settlement-fields-r01',
+    date: '2026-10-22',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-order-settlement-fields-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-order-settlement-fields-r01.description',
+  },
+  {
+    id: 'sales-order-payment-cycle-from-customer-days-r01',
+    date: '2026-10-22',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.sales-order-payment-cycle-from-customer-days-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.sales-order-payment-cycle-from-customer-days-r01.description',
+  },
+  {
+    id: 'document-form-page-no-outer-card-r01',
+    date: '2026-10-22',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.document-form-page-no-outer-card-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.document-form-page-no-outer-card-r01.description',
+  },
+  {
+    id: 'sales-order-form-row3-grid-r01',
+    date: '2026-10-22',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.sales-order-form-row3-grid-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.sales-order-form-row3-grid-r01.description',
+  },
+  {
+    id: 'sales-order-header-five-col-r01',
+    date: '2026-10-22',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.sales-order-header-five-col-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.sales-order-header-five-col-r01.description',
+  },
+  {
+    id: 'sales-order-settlement-terms-carry-r01',
+    date: '2026-10-22',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.sales-order-settlement-terms-carry-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.sales-order-settlement-terms-carry-r01.description',
+  },
+  {
+    id: 'gl-opening-balance-hierarchy-r01',
+    date: '2026-10-22',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.gl-opening-balance-hierarchy-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.gl-opening-balance-hierarchy-r01.description',
+  },
+  {
+    id: 'sales-order-payment-method-cycle-r01',
+    date: '2026-10-22',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.sales-order-payment-method-cycle-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.sales-order-payment-method-cycle-r01.description',
+  },
+  {
+    id: 'order-line-variant-attrs-display-r01',
+    date: '2026-10-22',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.order-line-variant-attrs-display-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.order-line-variant-attrs-display-r01.description',
+  },
+  {
+    id: 'partner-settlement-net-terms-only-r01',
+    date: '2026-10-22',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.partner-settlement-net-terms-only-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.partner-settlement-net-terms-only-r01.description',
+  },
+  {
+    id: 'partner-settlement-terms-manufacturing-r01',
+    date: '2026-10-22',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.partner-settlement-terms-manufacturing-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.partner-settlement-terms-manufacturing-r01.description',
+  },
+  {
+    id: 'partner-settlement-terms-label-r01',
+    date: '2026-10-22',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.partner-settlement-terms-label-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.partner-settlement-terms-label-r01.description',
+  },
+  {
+    id: 'partner-settlement-fields-split-r01',
+    date: '2026-10-22',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.partner-settlement-fields-split-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.partner-settlement-fields-split-r01.description',
+  },
+  {
+    id: 'document-ledger-recognition-r01',
+    date: '2026-10-22',
+    type: 'feature',
+    titleKey: 'pages.dashboard.updateLog.entries.document-ledger-recognition-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.document-ledger-recognition-r01.description',
+  },
+  {
+    id: 'finance-partner-statement-ledger-r01',
+    date: '2026-10-22',
+    type: 'feature',
+    titleKey: 'pages.dashboard.updateLog.entries.finance-partner-statement-ledger-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.finance-partner-statement-ledger-r01.description',
+  },
+  {
+    id: 'document-dual-qty-quotation-sales-r01',
+    date: '2026-10-22',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.document-dual-qty-quotation-sales-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.document-dual-qty-quotation-sales-r01.description',
+  },
+  {
+    id: 'material-fixed-dual-qty-sync-r01',
+    date: '2026-10-22',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.material-fixed-dual-qty-sync-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.material-fixed-dual-qty-sync-r01.description',
+  },
+  {
+    id: 'material-unit-role-badge-r01',
+    date: '2026-10-22',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.material-unit-role-badge-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.material-unit-role-badge-r01.description',
+  },
+  {
+    id: 'material-dual-unit-floating-conversion-r01',
+    date: '2026-10-22',
+    type: 'feature',
+    titleKey: 'pages.dashboard.updateLog.entries.material-dual-unit-floating-conversion-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.material-dual-unit-floating-conversion-r01.description',
+  },
+  {
+    id: 'material-inventory-category-field-r01',
+    date: '2026-10-22',
+    type: 'feature',
+    titleKey: 'pages.dashboard.updateLog.entries.material-inventory-category-field-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.material-inventory-category-field-r01.description',
+  },
+  {
+    id: 'material-list-attachment-file-preview-r01',
+    date: '2026-10-22',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.material-list-attachment-file-preview-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.material-list-attachment-file-preview-r01.description',
+  },
+  {
+    id: 'purchase-receipt-blank-supplier-optional-r01',
+    date: '2026-10-22',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-receipt-blank-supplier-optional-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-receipt-blank-supplier-optional-r01.description',
+  },
+  {
+    id: 'purchase-receipt-blank-create-r01',
+    date: '2026-10-22',
+    type: 'feature',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-receipt-blank-create-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-receipt-blank-create-r01.description',
+  },
+  {
+    id: 'quotation-delete-series-latest-heal-r01',
+    date: '2026-10-22',
+    type: 'fix',
+    titleKey:
+      'pages.dashboard.updateLog.entries.quotation-delete-series-latest-heal-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.quotation-delete-series-latest-heal-r01.description',
+  },
+  {
+    id: 'kuaizhizao-finance-api-companion-r01',
+    date: '2026-10-22',
+    type: 'fix',
+    titleKey:
+      'pages.dashboard.updateLog.entries.kuaizhizao-finance-api-companion-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.kuaizhizao-finance-api-companion-r01.description',
+  },
+  {
+    id: 'installed-apps-list-timeout-r01',
+    date: '2026-10-22',
+    type: 'fix',
+    titleKey:
+      'pages.dashboard.updateLog.entries.installed-apps-list-timeout-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.installed-apps-list-timeout-r01.description',
+  },
+  {
+    id: 'document-push-kuaiconnect-gate-r01',
+    date: '2026-10-22',
+    type: 'improvement',
+    titleKey:
+      'pages.dashboard.updateLog.entries.document-push-kuaiconnect-gate-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.document-push-kuaiconnect-gate-r01.description',
+  },
+  {
+    id: 'inbound-sync-kuaiconnect-gate-r01',
+    date: '2026-10-22',
+    type: 'improvement',
+    titleKey:
+      'pages.dashboard.updateLog.entries.inbound-sync-kuaiconnect-gate-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.inbound-sync-kuaiconnect-gate-r01.description',
+  },
+  {
+    id: 'inventory-sync-binding-sync-direction-r01',
+    date: '2026-10-22',
+    type: 'fix',
+    titleKey:
+      'pages.dashboard.updateLog.entries.inventory-sync-binding-sync-direction-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.inventory-sync-binding-sync-direction-r01.description',
+  },
+  {
     id: 'host-pro-orm-gate-batch-r01',
     date: '2026-10-22',
     type: 'fix',

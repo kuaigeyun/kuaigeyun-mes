@@ -53,7 +53,7 @@ export interface BankTransactionListParams {
   sort_order?: string;
 }
 
-const API = '/apps/kuaicaiwu/bank-accounts';
+const API = '/apps/kuaizhizao/bank-accounts';
 
 export const bankAccountService = {
   list: async (params?: BankAccountListParams) => {

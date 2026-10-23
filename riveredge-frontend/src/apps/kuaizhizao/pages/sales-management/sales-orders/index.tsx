@@ -34,6 +34,7 @@ const LazyUniImport = lazy(() =>
 );
 import { MaterialUnitSelect } from '../../../../../components/material-unit-select';
 import { DocumentLineUnitSelect } from '../../../../../components/quantity-with-unit';
+import { DocumentLineDualQuantityFormCell } from '../../../../../components/quantity-with-unit/documentLineDualQuantityColumn';
 import { resolveMaterialScenarioUnit } from '../../../../../utils/materialScenarioUnit';
 import { DictionarySelect } from '../../../../../components/dictionary-select';
 import { MaterialUnitLabel } from '../../../../../components/material-unit-label';
@@ -98,6 +99,19 @@ import {
   loadDirectPushBomMaterials,
 } from '../../../components/direct-push-bom-version/loadDirectPushBomMaterials';
 import { applyCustomerFormFields } from '../shared/applyCustomerFormFields';
+import {
+  partnerPaymentMethodSelectOptions,
+  partnerSettlementTermsSelectOptions,
+  parsePartnerDefaultPaymentMethodImport,
+  parsePartnerSettlementTermsImport,
+  buildPartnerDefaultPaymentMethodImportOptions,
+  buildPartnerSettlementTermsImportOptions,
+} from '../../../../master-data/utils/partner-static-labels';
+import { getBusinessConfig } from '../../../../../services/businessConfig';
+import {
+  buildRevenueLedgerRecognitionOptions,
+  orgFinanceRevenueDefault,
+} from '../../../../../utils/documentLedgerRecognition';
 import {
   SalesOrderPaymentMilestonesFields,
   SalesOrderContractTermsFields,
@@ -518,21 +532,13 @@ const convertUnitPriceByPriceType = (
   return fromCents(unitPriceCents);
 };
 
-/** 数据字典未配置时的下拉兜底（与常见 SHIPPING_METHOD / PAYMENT_TERMS 取值兼容） */
+/** 数据字典未配置时的发货方式下拉兜底 */
 function getDefaultShippingMethodOptions(t: (key: string) => string) {
   return [
     { label: t('app.kuaizhizao.salesOrder.defaultShipping.express'), value: 'EXPRESS' },
     { label: t('app.kuaizhizao.salesOrder.defaultShipping.logistics'), value: 'LOGISTICS' },
     { label: t('app.kuaizhizao.salesOrder.defaultShipping.selfPickup'), value: 'SELF_PICKUP' },
     { label: t('app.kuaizhizao.salesOrder.defaultShipping.dedicated'), value: 'DEDICATED' },
-  ];
-}
-function getDefaultPaymentTermsOptions(t: (key: string) => string) {
-  return [
-    { label: t('app.kuaizhizao.salesOrder.defaultPayment.prepaid'), value: 'PREPAID' },
-    { label: t('app.kuaizhizao.salesOrder.defaultPayment.cod'), value: 'COD' },
-    { label: t('app.kuaizhizao.salesOrder.defaultPayment.net30'), value: 'NET30' },
-    { label: t('app.kuaizhizao.salesOrder.defaultPayment.net60'), value: 'NET60' },
   ];
 }
 
@@ -616,6 +622,19 @@ const SalesOrdersPage: React.FC = () => {
     const fromGl = (glBookSettings?.base_currency as string | undefined)?.trim();
     return fromGl || defaultSalesOrderCurrency;
   }, [glBookSettings, defaultSalesOrderCurrency]);
+  const { data: financeBusinessConfig } = useQuery({
+    queryKey: ['businessConfigFinanceRecognition'],
+    queryFn: getBusinessConfig,
+    staleTime: 60_000,
+  });
+  const orgRevenueRecognitionDefault = useMemo(
+    () => orgFinanceRevenueDefault(financeBusinessConfig),
+    [financeBusinessConfig],
+  );
+  const revenueLedgerRecognitionOptions = useMemo(
+    () => buildRevenueLedgerRecognitionOptions(t),
+    [t],
+  );
   const { openPrint, PrintModal } = useKuaizhizaoPrintModal();
   const pullFromQuotationAction = resolveKuaizhizaoDocumentAction(t, 'sales_order.pull_from_quotation');
   const pullFromSalesContractAction = resolveKuaizhizaoDocumentAction(t, 'sales_order.pull_from_sales_contract');
@@ -950,8 +969,11 @@ const SalesOrdersPage: React.FC = () => {
     [salesOrderLineUnitOptions],
   );
 
-  /** 付款条件字典选项（数据字典 PAYMENT_TERMS） */
-  const [paymentTermsOptions, setPaymentTermsOptions] = useState<Array<{ label: string; value: string }>>([]);
+  const salesOrderPaymentMethodOptions = useMemo(() => partnerPaymentMethodSelectOptions(t), [t]);
+  const salesOrderSettlementTermsOptions = useMemo(
+    () => partnerSettlementTermsSelectOptions(t),
+    [t],
+  );
   const [bankAccountOptions, setBankAccountOptions] = useState<Array<{ label: string; value: number }>>([]);
 
   /** 物料缓存：按选中/编辑行按需写入，禁止进页预拉全量（原先最多 2000 条串行 display-search 会卡死新建页） */
@@ -1025,8 +1047,8 @@ const SalesOrdersPage: React.FC = () => {
   }, [isFormPage]);
 
   /**
-   * 发货方式 / 付款条件：走字典 TTL 缓存，与表单内 DictionarySelect 共用同一请求，避免重复串行打接口。
-   * 列表导入/条款绑定亦依赖这两份 options，故不限 isFormPage。
+   * 发货方式：走字典 TTL 缓存，与表单内 DictionarySelect 共用同一请求。
+   * 付款周期已改为客商账期天数，不再加载 PAYMENT_TERMS。
    */
   React.useEffect(() => {
     let cancelled = false;
@@ -1043,21 +1065,7 @@ const SalesOrdersPage: React.FC = () => {
         messageApi.info(t('app.kuaizhizao.salesOrder.shippingMethodDictFallback'));
       }
     };
-    const loadPaymentTerms = async () => {
-      try {
-        const items = await getDictionaryItemsCached('PAYMENT_TERMS', {
-          hostResource: 'kuaizhizao:sales-order',
-        });
-        if (cancelled) return;
-        setPaymentTermsOptions(items.map((it) => ({ label: it.label, value: it.value })));
-      } catch {
-        if (cancelled) return;
-        setPaymentTermsOptions(getDefaultPaymentTermsOptions(t));
-        messageApi.info(t('app.kuaizhizao.salesOrder.paymentTermsDictFallback'));
-      }
-    };
     void loadShippingMethod();
-    void loadPaymentTerms();
     return () => {
       cancelled = true;
     };
@@ -1076,21 +1084,27 @@ const SalesOrdersPage: React.FC = () => {
       Object.fromEntries(opts.map((o) => [o.value, o.label]));
     return {
       dictionaryLabelsByCode: {
-        PAYMENT_TERMS: fromOptions(paymentTermsOptions),
         SHIPPING_METHOD: fromOptions(shippingMethodOptions),
         CURRENCY: salesOrderImportDict.packs.CURRENCY?.labelByCode,
       },
       formatDate: (value) => formatBusinessDateOnly(value as string, ''),
     };
-  }, [paymentTermsOptions, shippingMethodOptions, salesOrderImportDict.packs]);
+  }, [shippingMethodOptions, salesOrderImportDict.packs]);
 
   const syncOrderTermsPreview = useCallback(
     (templates: SalesContractTermSnapshot[], placeholderValues: Record<string, string>) => {
       const raw = (formRef.current?.getFieldsValue(true) ?? {}) as Record<string, unknown>;
+      const daysRaw = raw.payment_terms_days;
+      const days =
+        daysRaw != null && daysRaw !== '' && Number.isFinite(Number(daysRaw))
+          ? Math.trunc(Number(daysRaw))
+          : undefined;
       // 订单表头无 contract_date：用 order_date 供 {@contract_date} 绑定
+      // {@payment_terms} 条款占位：用付款周期天数文案（不再走 PAYMENT_TERMS 字典）
       const formValues = {
         ...raw,
         contract_date: raw.contract_date ?? raw.order_date,
+        payment_terms: days != null ? `${days}天` : raw.payment_terms,
       };
       const requestedFields = extractFieldBindingsFromTerms(templates);
       const fieldBindings = resolveContractTermFieldBindings(
@@ -1162,8 +1176,10 @@ const SalesOrdersPage: React.FC = () => {
       }
 
       if (!termTemplateTerms.length || !termFieldBindingKeys.length) return;
-      const affectsBindings = Object.keys(changedValues).some((key) =>
-        termFieldBindingKeys.includes(key),
+      const affectsBindings = Object.keys(changedValues).some(
+        (key) =>
+          termFieldBindingKeys.includes(key) ||
+          (key === 'payment_terms_days' && termFieldBindingKeys.includes('payment_terms')),
       );
       if (!affectsBindings) return;
       syncOrderTermsPreview(termTemplateTerms, termPlaceholderValues);
@@ -1175,7 +1191,6 @@ const SalesOrdersPage: React.FC = () => {
     if (!termTemplateTerms.length) return;
     syncOrderTermsPreview(termTemplateTerms, termPlaceholderValues);
   }, [
-    paymentTermsOptions,
     shippingMethodOptions,
     salesOrderImportDict.packs,
     termTemplateTerms,
@@ -1425,6 +1440,10 @@ const SalesOrdersPage: React.FC = () => {
       const salesmanName = data.salesman_name;
       const formData = {
         ...data,
+        revenue_recognition:
+          (data as { revenue_recognition?: string; revenueRecognition?: string }).revenue_recognition ??
+          (data as { revenueRecognition?: string }).revenueRecognition ??
+          orgRevenueRecognitionDefault,
         items,
         customer_id: customerId,
         salesman_id: salesmanId,
@@ -3281,7 +3300,10 @@ const SalesOrdersPage: React.FC = () => {
         [t('app.kuaizhizao.salesOrder.salesman')]: 'salesman_name',
         [t('app.kuaizhizao.salesOrder.shippingAddress')]: 'shipping_address',
         [t('app.kuaizhizao.salesOrder.shippingMethod')]: 'shipping_method',
-        [t('app.kuaizhizao.salesOrder.paymentTerms')]: 'payment_terms',
+        [t('app.kuaizhizao.salesOrder.paymentMethod')]: 'payment_method_code',
+        [t('app.kuaizhizao.salesOrder.settlementTerms')]: 'settlement_terms_code',
+        [t('app.kuaizhizao.salesOrder.paymentCycle')]: 'payment_terms_days',
+        [t('app.kuaizhizao.salesOrder.paymentTerms')]: 'payment_terms_days',
         [t('app.kuaizhizao.quotation.form.currency')]: 'currency_code',
         [t('app.kuaizhizao.salesOrder.priceType')]: 'price_type',
         [t('common.remark')]: 'notes',
@@ -3319,8 +3341,13 @@ const SalesOrdersPage: React.FC = () => {
             }
             else if (fieldName === 'shipping_method') {
               salesOrder[fieldName] = parseImportOptionCell(value, shippingMethodOptions);
-            } else if (fieldName === 'payment_terms') {
-              salesOrder[fieldName] = parseImportOptionCell(value, paymentTermsOptions);
+            } else if (fieldName === 'payment_method_code') {
+              salesOrder[fieldName] = parsePartnerDefaultPaymentMethodImport(value, t);
+            } else if (fieldName === 'settlement_terms_code') {
+              salesOrder[fieldName] = parsePartnerSettlementTermsImport(value, t);
+            } else if (fieldName === 'payment_terms_days') {
+              const digits = value.replace(/\D/g, '');
+              salesOrder[fieldName] = digits ? parseInt(digits, 10) : undefined;
             } else if (fieldName === 'currency_code') {
               salesOrder[fieldName] = salesOrderImportDict.parseDict('CURRENCY', value);
             } else if (fieldName === 'price_type') {
@@ -3922,12 +3949,14 @@ const SalesOrdersPage: React.FC = () => {
       undefined,
       undefined,
       importDropdownLabelsFromOptions(shippingMethodOptions),
-      importDropdownLabelsFromOptions(paymentTermsOptions),
+      buildPartnerDefaultPaymentMethodImportOptions(t),
+      buildPartnerSettlementTermsImportOptions(t),
+      undefined,
       salesOrderImportDict.CURRENCY,
       buildImportPriceTypeOptions(t),
       undefined,
     ],
-    [shippingMethodOptions, paymentTermsOptions, salesOrderImportDict, t],
+    [shippingMethodOptions, salesOrderImportDict, t],
   );
 
   const salesOrderHighlightOverdueToolbar = useMemo(
@@ -4734,8 +4763,9 @@ const SalesOrdersPage: React.FC = () => {
       <DetailDrawerSection titleAccent title={t('app.uniDetail.sectionBasic')}>
         <div className="document-form-untitled-groups">
           <div className="document-form-untitled-group">
-      <Row gutter={16}>
-        <Col span={6}>
+      {/* 一行 5 格：单格 flex=1，双格 flex=2；币种/汇率合占 1 格 */}
+      <Row gutter={16} wrap={false}>
+        <Col flex="1 1 0" style={{ minWidth: 0 }}>
           <CodeField
             pageCode="kuaizhizao-sales-order"
             name="order_code"
@@ -4747,7 +4777,7 @@ const SalesOrdersPage: React.FC = () => {
             lockedReason={formEditOrder?.order_code_locked_reason}
           />
         </Col>
-        <Col span={6}>
+        <Col flex="1 1 0" style={{ minWidth: 0 }}>
           <ProForm.Item
             name="customer_id"
             label={t('app.kuaizhizao.salesOrder.customerName')}
@@ -4763,16 +4793,16 @@ const SalesOrdersPage: React.FC = () => {
                 applyCustomerFormFields(formRef, c as Record<string, unknown> | null, {
                   users,
                   customerList: customers as unknown as Array<Record<string, unknown>>,
-                  paymentTermsOptions,
+                  orgRevenueRecognitionDefault,
                 });
               }}
             />
           </ProForm.Item>
         </Col>
-        <Col span={6}>
+        <Col flex="1 1 0" style={{ minWidth: 0 }}>
           <SalesOrderSalesmanField userList={users} loading={usersLoading} />
         </Col>
-        <Col span={6}>
+        <Col flex="1 1 0" style={{ minWidth: 0 }}>
           <ProFormDatePicker
             name="order_date"
             label={t('app.kuaizhizao.salesOrder.orderDate')}
@@ -4792,11 +4822,7 @@ const SalesOrdersPage: React.FC = () => {
             }}
           />
         </Col>
-      </Row>
-          </div>
-          <div className="document-form-untitled-group">
-      <Row gutter={16}>
-        <Col span={6}>
+        <Col flex="1 1 0" style={{ minWidth: 0 }}>
           <ProFormDatePicker
             name="delivery_date"
             label={t('app.kuaizhizao.salesOrder.deliveryDate')}
@@ -4829,7 +4855,105 @@ const SalesOrdersPage: React.FC = () => {
             })}
           />
         </Col>
-        <Col span={6}>
+      </Row>
+      <Row gutter={16} wrap={false} style={{ marginTop: 0 }}>
+        <Col flex="1 1 0" style={{ minWidth: 0 }}>
+          <ProForm.Item
+            name="revenue_recognition"
+            label={t('field.document.ledgerRecognition')}
+            initialValue={orgRevenueRecognitionDefault}
+            rules={[{ required: true, message: t('field.document.ledgerRecognitionRequired') }]}
+          >
+            <UniDropdown options={revenueLedgerRecognitionOptions} style={{ width: '100%' }} />
+          </ProForm.Item>
+        </Col>
+        <Col flex="1 1 0" style={{ minWidth: 0 }}>
+          <ProForm.Item
+            name="settlement_terms_code"
+            label={t('app.kuaizhizao.salesOrder.settlementTerms')}
+          >
+            <UniDropdown
+              allowClear
+              showSearch
+              optionFilterProp="label"
+              options={salesOrderSettlementTermsOptions}
+              placeholder={t('app.kuaizhizao.salesOrder.selectSettlementTerms')}
+              style={{ width: '100%' }}
+            />
+          </ProForm.Item>
+        </Col>
+        <Col flex="1 1 0" style={{ minWidth: 0 }}>
+          <ProFormDigit
+            name="payment_terms_days"
+            label={t('app.kuaizhizao.salesOrder.paymentCycle')}
+            placeholder={t('app.kuaizhizao.salesOrder.paymentCycleDaysPlaceholder')}
+            min={0}
+            fieldProps={{ precision: 0, style: { width: '100%' } }}
+            tooltip={t('app.kuaizhizao.salesOrder.paymentCycleDaysHint')}
+          />
+        </Col>
+        <Col flex="1 1 0" style={{ minWidth: 0 }}>
+          <ProForm.Item
+            name="payment_method_code"
+            label={t('app.kuaizhizao.salesOrder.paymentMethod')}
+          >
+            <UniDropdown
+              allowClear
+              showSearch
+              optionFilterProp="label"
+              options={salesOrderPaymentMethodOptions}
+              placeholder={t('app.kuaizhizao.salesOrder.selectPaymentMethod')}
+              style={{ width: '100%' }}
+            />
+          </ProForm.Item>
+        </Col>
+        <Col flex="1 1 0" style={{ minWidth: 0 }}>
+          <Row gutter={8} wrap={false}>
+            <Col flex="1 1 0" style={{ minWidth: 0 }}>
+              <DictionarySelect
+                dictionaryCode="CURRENCY"
+                name="currency_code"
+                label={t('app.kuaizhizao.quotation.form.currency')}
+                placeholder={t('app.kuaizhizao.quotation.form.selectCurrency')}
+                formRef={formRef}
+                hostResource="kuaizhizao:sales-order"
+                initialValue={defaultSalesOrderCurrency}
+                valueEqualsLabel={false}
+                onChange={() => {
+                  void applyExchangeRateFromTable();
+                }}
+              />
+            </Col>
+            <Col flex="1 1 0" style={{ minWidth: 0 }}>
+              <ProFormDependency name={['currency_code']}>
+                {({ currency_code }) => {
+                  const code = String(currency_code ?? salesOrderBaseCurrency).trim().toUpperCase();
+                  const isBaseCurrency = code === salesOrderBaseCurrency.trim().toUpperCase();
+                  return (
+                    <ProFormDigit
+                      name="exchange_rate"
+                      label={t('app.kuaizhizao.salesOrder.exchangeRate')}
+                      tooltip={t('app.kuaizhizao.salesOrder.exchangeRateHint')}
+                      initialValue={1}
+                      min={0.0001}
+                      max={9999.9999}
+                      fieldProps={{ precision: 4, disabled: isBaseCurrency }}
+                      rules={
+                        isBaseCurrency
+                          ? []
+                          : [{ required: true, message: t('app.kuaizhizao.salesOrder.exchangeRateRequired') }]
+                      }
+                    />
+                  );
+                }}
+              </ProFormDependency>
+            </Col>
+          </Row>
+        </Col>
+      </Row>
+      {/* 与上行同为 5 个 flex=1 槽（4 道 gutter）；收货地址占第 4–5 格，避免 flex=2 少一列导致竖线错位 */}
+      <Row gutter={16} wrap={false}>
+        <Col flex="1 1 0" style={{ minWidth: 0 }}>
           <DictionarySelect
             dictionaryCode="SHIPPING_METHOD"
             name="shipping_method"
@@ -4840,81 +4964,30 @@ const SalesOrdersPage: React.FC = () => {
             valueEqualsLabel={false}
           />
         </Col>
-        <Col span={6}>
-          <DictionarySelect
-            dictionaryCode="PAYMENT_TERMS"
-            name="payment_terms"
-            label={t('app.kuaizhizao.salesOrder.paymentTerms')}
-            placeholder={t('app.kuaizhizao.salesOrder.selectPaymentTerms')}
-            formRef={formRef}
-            hostResource="kuaizhizao:sales-order"
-            valueEqualsLabel={false}
-          />
-        </Col>
-        <Col span={3}>
-          <DictionarySelect
-            dictionaryCode="CURRENCY"
-            name="currency_code"
-            label={t('app.kuaizhizao.quotation.form.currency')}
-            placeholder={t('app.kuaizhizao.quotation.form.selectCurrency')}
-            formRef={formRef}
-            hostResource="kuaizhizao:sales-order"
-            initialValue={defaultSalesOrderCurrency}
-            valueEqualsLabel={false}
-            onChange={() => {
-              void applyExchangeRateFromTable();
-            }}
-          />
-        </Col>
-        <Col span={3}>
-          <ProFormDependency name={['currency_code']}>
-            {({ currency_code }) => {
-              const code = String(currency_code ?? salesOrderBaseCurrency).trim().toUpperCase();
-              const isBaseCurrency = code === salesOrderBaseCurrency.trim().toUpperCase();
-              return (
-                <ProFormDigit
-                  name="exchange_rate"
-                  label={t('app.kuaizhizao.salesOrder.exchangeRate')}
-                  tooltip={t('app.kuaizhizao.salesOrder.exchangeRateHint')}
-                  initialValue={1}
-                  min={0.0001}
-                  max={9999.9999}
-                  fieldProps={{ precision: 4, disabled: isBaseCurrency }}
-                  rules={
-                    isBaseCurrency
-                      ? []
-                      : [{ required: true, message: t('app.kuaizhizao.salesOrder.exchangeRateRequired') }]
-                  }
-                />
-              );
-            }}
-          </ProFormDependency>
-        </Col>
-      </Row>
-          </div>
-          <div className="document-form-untitled-group">
-      <Row gutter={16}>
-        <Col span={6}>
+        <Col flex="1 1 0" style={{ minWidth: 0 }}>
           <ProFormText
             name="customer_contact"
             label={salesCommonFormLabels.contact}
             placeholder={t('app.kuaizhizao.salesOrder.contactPlaceholder')}
           />
         </Col>
-        <Col span={6}>
+        <Col flex="1 1 0" style={{ minWidth: 0 }}>
           <ProFormText
             name="customer_phone"
             label={salesCommonFormLabels.phone}
             placeholder={t('app.kuaizhizao.salesOrder.phonePlaceholder')}
           />
         </Col>
-        <Col span={12}>
-          <ProFormText
-            name="shipping_address"
-            label={t('app.kuaizhizao.salesOrder.shippingAddress')}
-            placeholder={t('app.kuaizhizao.salesOrder.shippingAddressPlaceholder')}
-          />
+        <Col flex="1 1 0" style={{ minWidth: 0 }}>
+          <div style={{ width: 'calc(200% + 16px)' }}>
+            <ProFormText
+              name="shipping_address"
+              label={t('app.kuaizhizao.salesOrder.shippingAddress')}
+              placeholder={t('app.kuaizhizao.salesOrder.shippingAddressPlaceholder')}
+            />
+          </div>
         </Col>
+        <Col flex="1 1 0" style={{ minWidth: 0 }} aria-hidden />
       </Row>
           </div>
           <CustomFieldsFormSection
@@ -5070,26 +5143,31 @@ const SalesOrdersPage: React.FC = () => {
                     {
                       title: t('common.quantity'),
                       dataIndex: 'required_quantity',
-                      width: DOCUMENT_DETAIL_COL_WIDTH.quantity,
+                      width: DOCUMENT_DETAIL_COL_WIDTH.quantity + 80,
                       ...DOCUMENT_DETAIL_NUM_COL,
                       render: (_: any, __: any, index: number) => (
                         <AntForm.Item
-                          name={[index, 'required_quantity']}
-                          rules={buildNumericFormRules('quantity', t, {
-                            required: true,
-                            min: 0.01,
-                            minMessage: t('app.kuaizhizao.salesOrder.quantityMinHint'),
-                          })}
-                          style={{ margin: 0 }}
+                          noStyle
+                          shouldUpdate={(prev: any, curr: any) =>
+                            prev?.items?.[index]?.material_id !== curr?.items?.[index]?.material_id
+                          }
                         >
-                          <InputNumber
-                            placeholder={t('common.quantity')}
-                            min={0}
-                            max={salesOrderQtyMax}
-                            precision={quantityDecimals}
-                            style={{ width: '100%' }}
-                            size={DOCUMENT_DETAIL_CONTROL_SIZE}
-                          />
+                          {({ getFieldValue }) => {
+                            const materialId = getFieldValue(['items', index, 'material_id']);
+                            if (!formRef.current) return null;
+                            return (
+                              <DocumentLineDualQuantityFormCell
+                                form={formRef.current}
+                                listName="items"
+                                rowIndex={index}
+                                quantityField="required_quantity"
+                                unitField="material_unit"
+                                scenario="sale"
+                                quantityPrecision={quantityDecimals}
+                                materialId={materialId}
+                              />
+                            );
+                          }}
                         </AntForm.Item>
                       ),
                     },
@@ -5541,32 +5619,41 @@ const SalesOrdersPage: React.FC = () => {
           )}
         </AntForm.Item>
 
+        {/* 与费用明细同为明细区内子表：Form.Item 标签 + 虚线添加，不再单独 Card 板块 */}
+        <AntForm.Item
+          label={t('app.kuaizhizao.salesOrder.paymentPlan')}
+          colon={false}
+          style={{ marginBottom: 24 }}
+        >
+          <SalesOrderPaymentMilestonesFields
+            formRef={formRef}
+            t={t}
+            amountDecimals={amountDecimals}
+            bankAccountOptions={bankAccountOptions}
+          />
+        </AntForm.Item>
+
+        <AntForm.Item
+          label={t('app.kuaizhizao.salesOrder.termsSection')}
+          colon={false}
+          style={{ marginBottom: 24 }}
+        >
+          <SalesOrderContractTermsFields
+            termGroupOptions={termGroupOptions}
+            termsPreview={termsPreview}
+            onTermGroupChange={(groupId) => void applyOrderTermGroupPreview(groupId)}
+            t={t}
+            termPlaceholderKeys={termPlaceholderKeys}
+            termPlaceholderValues={termPlaceholderValues}
+            onTermPlaceholderChange={handleOrderTermPlaceholderChange}
+          />
+        </AntForm.Item>
+
           <ProFormTextArea
             name="notes"
             label={t('common.remark')}
             placeholder={t('app.kuaizhizao.salesOrder.notesPlaceholder')}
           />
-      </DetailDrawerSection>
-
-      <DetailDrawerSection titleAccent title={t('app.kuaizhizao.salesOrder.paymentPlan')}>
-        <SalesOrderPaymentMilestonesFields
-          formRef={formRef}
-          t={t}
-          amountDecimals={amountDecimals}
-          bankAccountOptions={bankAccountOptions}
-        />
-      </DetailDrawerSection>
-
-      <DetailDrawerSection titleAccent title={t('app.kuaizhizao.salesOrder.termsSection')}>
-        <SalesOrderContractTermsFields
-          termGroupOptions={termGroupOptions}
-          termsPreview={termsPreview}
-          onTermGroupChange={(groupId) => void applyOrderTermGroupPreview(groupId)}
-          t={t}
-          termPlaceholderKeys={termPlaceholderKeys}
-          termPlaceholderValues={termPlaceholderValues}
-          onTermPlaceholderChange={handleOrderTermPlaceholderChange}
-        />
       </DetailDrawerSection>
 
       <DetailDrawerSection titleAccent title={t('app.uniDetail.sectionAttachments')} marginBottom={0}>
@@ -5996,9 +6083,6 @@ const SalesOrdersPage: React.FC = () => {
                 auditEnabled,
                 dictionaryLabels: {
                   CURRENCY: salesOrderImportDict.packs.CURRENCY?.labelByCode,
-                  PAYMENT_TERMS: Object.fromEntries(
-                    paymentTermsOptions.map((o) => [o.value, o.label]),
-                  ),
                   SHIPPING_METHOD: Object.fromEntries(
                     shippingMethodOptions.map((o) => [o.value, o.label]),
                   ),
@@ -6094,7 +6178,9 @@ const SalesOrdersPage: React.FC = () => {
             t('app.kuaizhizao.salesOrder.salesman'),
             t('app.kuaizhizao.salesOrder.shippingAddress'),
             t('app.kuaizhizao.salesOrder.shippingMethod'),
-            t('app.kuaizhizao.salesOrder.paymentTerms'),
+            t('app.kuaizhizao.salesOrder.paymentMethod'),
+            t('app.kuaizhizao.salesOrder.settlementTerms'),
+            t('app.kuaizhizao.salesOrder.paymentCycle'),
             t('app.kuaizhizao.quotation.form.currency'),
             t('app.kuaizhizao.salesOrder.priceType'),
             t('common.remark'),
@@ -6106,6 +6192,8 @@ const SalesOrdersPage: React.FC = () => {
             '2026-01-31',
             '',
             t('app.kuaizhizao.salesOrder.importExampleCustomer'),
+            '',
+            '',
             '',
             '',
             '',
@@ -6129,7 +6217,9 @@ const SalesOrdersPage: React.FC = () => {
             [t('app.kuaizhizao.salesOrder.salesman')]: 'salesman_name',
             [t('app.kuaizhizao.salesOrder.shippingAddress')]: 'shipping_address',
             [t('app.kuaizhizao.salesOrder.shippingMethod')]: 'shipping_method',
-            [t('app.kuaizhizao.salesOrder.paymentTerms')]: 'payment_terms',
+            [t('app.kuaizhizao.salesOrder.paymentMethod')]: 'payment_method_code',
+            [t('app.kuaizhizao.salesOrder.settlementTerms')]: 'settlement_terms_code',
+            [t('app.kuaizhizao.salesOrder.paymentCycle')]: 'payment_terms_days',
             [t('app.kuaizhizao.quotation.form.currency')]: 'currency_code',
             [t('app.kuaizhizao.salesOrder.priceType')]: 'price_type',
             [t('common.remark')]: 'notes',
@@ -6153,7 +6243,6 @@ const SalesOrdersPage: React.FC = () => {
         auditRequired={auditEnabled}
         trackingRefreshKey={trackingRefreshKey}
         shippingMethodOptions={shippingMethodOptions}
-        paymentTermsOptions={paymentTermsOptions}
         feeTypeOptions={feeTypeOptions}
         customFields={salesOrderListCustomFields}
         customFieldValues={salesOrderDetailCustomFieldValues}

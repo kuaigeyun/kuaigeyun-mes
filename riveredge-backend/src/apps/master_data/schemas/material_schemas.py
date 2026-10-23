@@ -13,6 +13,9 @@ from apps.master_data.constants.material_source_type import (
     is_canonical_material_source_type,
     normalize_material_source_type,
 )
+from apps.master_data.constants.material_inventory_category import (
+    require_canonical_material_inventory_category_optional,
+)
 
 
 class InspectionStagePolicySchema(BaseModel):
@@ -184,6 +187,12 @@ class MaterialBase(BaseModel):
     brand: Optional[str] = Field(None, max_length=100, description="品牌")
     model: Optional[str] = Field(None, max_length=100, description="型号")
     texture: Optional[str] = Field(None, max_length=100, description="材质（如：钢、塑料、铝合金等）")
+    inventory_category: Optional[str] = Field(
+        None,
+        alias="inventoryCategory",
+        max_length=32,
+        description="存货类别（系统预置编码，如 CHLB01_SYS）",
+    )
     images: Optional[List[str]] = Field(None, description="物料附件文件 UUID 列表（图片、PDF、DWG 等）")
     weight: Optional[Decimal] = Field(None, ge=0, description="重量 (kg)")
     volume: Optional[Decimal] = Field(None, ge=0, description="体积 (m³)")
@@ -273,6 +282,10 @@ class MaterialBase(BaseModel):
             return None
         return normalize_material_source_type(raw)
 
+    @validator("inventory_category")
+    def normalize_inventory_category_optional(cls, v):
+        return require_canonical_material_inventory_category_optional(v)
+
 
 class MaterialCreate(MaterialBase):
     """创建物料 Schema（来源类型必填且须为规范值）"""
@@ -321,6 +334,12 @@ class MaterialUpdate(BaseModel):
     brand: Optional[str] = Field(None, max_length=100, description="品牌")
     model: Optional[str] = Field(None, max_length=100, description="型号")
     texture: Optional[str] = Field(None, max_length=100, description="材质")
+    inventory_category: Optional[str] = Field(
+        None,
+        alias="inventoryCategory",
+        max_length=32,
+        description="存货类别（系统预置编码）",
+    )
     images: Optional[List[str]] = Field(None, description="物料附件文件 UUID 列表（图片、PDF、DWG 等）")
     weight: Optional[Decimal] = Field(None, ge=0, description="重量 (kg)")
     volume: Optional[Decimal] = Field(None, ge=0, description="体积 (m³)")

@@ -1,4 +1,5 @@
 import { apiRequest } from '../../../../services/api';
+import type { FinancePullCandidateListParams } from './financePullListParams';
 import type { DocumentPushPreview } from '../../../kuaizhizao/services/purchase-requisition';
 
 export interface PaymentListParams {
@@ -60,17 +61,20 @@ export interface PaymentVoucher {
 
 export type PaymentPullPreview = DocumentPushPreview & {
   source_type?: 'payable' | 'payment_application';
+  source_ids?: number[];
   supplier_id?: number;
   supplier_name?: string;
   payable_id?: number | null;
   payable_code?: string | null;
   require_payment_voucher?: boolean;
+  max_push_total?: number;
 };
 
 export type PaymentPullCandidate = {
   id: number;
   code: string;
   payable_code?: string;
+  supplier_id?: number;
   supplier_name?: string;
   source_status?: string;
   review_status?: string;
@@ -94,9 +98,10 @@ export type PaymentCreateData = {
   attachments?: unknown;
   source_type?: 'payable' | 'payment_application';
   source_id?: number;
+  source_ids?: number[];
 };
 
-const PAYMENT_API = '/apps/kuaicaiwu/payments';
+const PAYMENT_API = '/apps/kuaizhizao/payments';
 
 export const paymentService = {
   create: (data: PaymentCreateData) =>
@@ -149,7 +154,7 @@ export const paymentService = {
     });
   },
 
-  listPayablePullCandidates: async (params?: { skip?: number; limit?: number; keyword?: string }) =>
+  listPayablePullCandidates: async (params?: FinancePullCandidateListParams) =>
     apiRequest<{ data: PaymentPullCandidate[]; total: number; success: boolean }>(
       `${PAYMENT_API}/pull-candidates/payables`,
       { method: 'GET', params },
@@ -159,6 +164,12 @@ export const paymentService = {
     apiRequest<PaymentPullPreview>(`${PAYMENT_API}/from-payable/${payableId}/pull-preview`, {
       method: 'GET',
     }),
+
+  previewPullFromPayables: async (payableIds: number[]) =>
+    apiRequest<PaymentPullPreview>(
+      `${PAYMENT_API}/from-payables/pull-preview?payable_ids=${payableIds.join(',')}`,
+      { method: 'GET' },
+    ),
 
   listPaymentApplicationPullCandidates: async (params?: {
     skip?: number;

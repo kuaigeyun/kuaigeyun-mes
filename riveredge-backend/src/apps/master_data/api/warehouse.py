@@ -68,10 +68,13 @@ warehouse_sync_service = None
 
 
 def _warehouse_sync_service():
-    from apps.master_data.services.warehouse_sync_service import WarehouseSyncService
+    from apps.common.inbound_sync_gate import inbound_sync_service
+
     global warehouse_sync_service
     if warehouse_sync_service is None:
-        warehouse_sync_service = WarehouseSyncService()
+        warehouse_sync_service = inbound_sync_service(
+            "warehouse_sync_service", "WarehouseSyncService"
+        )
     return warehouse_sync_service
 
 
@@ -144,7 +147,10 @@ async def list_warehouses(
     skip: int = Query(0, ge=0, description="跳过数量"),
     limit: int = Query(100, ge=1, le=1000, description="限制数量"),
     is_active: Optional[bool] = Query(None, description="是否启用"),
-    warehouse_type: Optional[str] = Query(None, description="仓库类型（normal/line_side/wip/outsourcing/consignment/vmi/defect/scrap/quarantine）"),
+    warehouse_type: Optional[str] = Query(
+        None,
+        description="仓库类型（normal/line_side/wip/outsourcing/consignment/vmi/defect/scrap/quarantine/gift）",
+    ),
     keyword: Optional[str] = Query(None, description="关键词（编码或名称模糊匹配）"),
     code: Optional[str] = Query(None, description="仓库编码（模糊匹配）"),
     name: Optional[str] = Query(None, description="仓库名称（模糊匹配）"),

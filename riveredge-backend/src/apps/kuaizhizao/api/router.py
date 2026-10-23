@@ -125,6 +125,9 @@ from .logistics.freight_bills import router as freight_bills_router
 # 导入应用中心管理路由
 from .management import router as management_router
 from .routes_mobile import router as mobile_router
+from apps.kuaizhizao.finance.api.finance_management_router import (
+    router as finance_management_router,
+)
 
 # 创建主路由
 router = APIRouter(tags=["App - Kuaige Zhizao - MES"])
@@ -191,6 +194,7 @@ router.include_router(purchase_router)
 router.include_router(purchase_requisition_router)
 router.include_router(payment_application_router)
 router.include_router(finance_misc_categories_router)
+router.include_router(finance_management_router)
 router.include_router(other_incomes_router)
 router.include_router(other_expenses_router)
 router.include_router(purchase_inquiry_router)

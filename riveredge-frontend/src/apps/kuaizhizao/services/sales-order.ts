@@ -64,6 +64,13 @@ export interface SalesOrder {
   salesman_name?: string;
   shipping_address?: string;
   shipping_method?: string;
+  /** 付款方式：cash / bank_transfer / bank_acceptance / commercial_acceptance / other */
+  payment_method_code?: string;
+  /** 结算方式：prepaid / net_terms / cod 等（与客商同码表） */
+  settlement_terms_code?: string;
+  /** 付款周期（天），对齐客商付款账期 */
+  payment_terms_days?: number | null;
+  /** @deprecated 历史 PAYMENT_TERMS 码，新单以 payment_terms_days 为准 */
   payment_terms?: string;
   /** 币种代码（默认 CNY） */
   currency_code?: string;

@@ -7,7 +7,7 @@ from __future__ import annotations
 from decimal import Decimal
 from typing import Any, Dict, List, Optional
 
-from apps.common.optional_pro import import_pro_attr
+from apps.kuaizhizao.finance.models.payable import Payable
 from apps.kuaizhizao.models.purchase_order import PurchaseOrder
 from apps.kuaizhizao.schemas.payment_application import (
     PaymentApplicationCreate,
@@ -25,8 +25,16 @@ from apps.kuaizhizao.services.payment_application_service import PaymentApplicat
 from infra.exceptions.exceptions import NotFoundError, BusinessLogicError, ValidationError
 
 
-def _Payable():
-    return import_pro_attr("apps.kuaicaiwu.models.payable", "Payable")
+def prepayment_application_base_amount(order: Any) -> Decimal:
+    """付款申请自采购订单取单：有预付计划用预付额，否则用订单总额。"""
+    prepay = Decimal(str(getattr(order, "prepayment_amount", 0) or 0))
+    if prepay > 0:
+        return prepay
+    return Decimal(str(getattr(order, "total_amount", 0) or 0))
+
+
+def compute_prepayment_application_remaining(order: Any, reserved: Decimal) -> Decimal:
+    return max(Decimal("0"), prepayment_application_base_amount(order) - reserved)
 
 
 class PaymentApplicationPullService:
@@ -90,9 +98,8 @@ class PaymentApplicationPullService:
         prepay_map = await _order_prepayment_linked_by_ids(
             tenant_id, [purchase_order_id], source_type="purchase_order", target_type="payment"
         )
-        amount = Decimal(str(order.prepayment_amount or 0))
         reserved = await self._sum_prepayment_application_reserved(tenant_id, purchase_order_id)
-        max_push = max(Decimal("0"), amount - reserved)
+        max_push = compute_prepayment_application_remaining(order, reserved)
         require_app = await BusinessConfigService().get_finance_require_payment_application(
             tenant_id
         )
@@ -176,7 +183,7 @@ class PaymentApplicationPullService:
         payable_ids = {int(r.target_id) for r in rels if r.target_id}
         if not payable_ids:
             return result
-        payables = await _Payable().filter(
+        payables = await Payable.filter(
             tenant_id=tenant_id, id__in=list(payable_ids), deleted_at__isnull=True
         ).all()
         payable_by_id = {int(p.id): p for p in payables}
@@ -202,7 +209,7 @@ class PaymentApplicationPullService:
         ).first()
         if not rel or not rel.target_id:
             raise BusinessLogicError("该入库单尚未生成应付单，请先确认入库或创建应付")
-        payable = await _Payable().get_or_none(
+        payable = await Payable.get_or_none(
             tenant_id=tenant_id, id=int(rel.target_id), deleted_at__isnull=True
         )
         if not payable:
@@ -260,7 +267,7 @@ class PaymentApplicationPullService:
             if amount <= 0 or not doc_id:
                 raise ValidationError("对账行金额或单据无效")
             if doc_type == "payable":
-                payable = await _Payable().get_or_none(
+                payable = await Payable.get_or_none(
                     tenant_id=tenant_id, id=doc_id, deleted_at__isnull=True
                 )
                 if not payable or int(payable.supplier_id) != supplier_id:
@@ -284,7 +291,7 @@ class PaymentApplicationPullService:
         if not lines:
             raise ValidationError("无有效对账行")
         supplier_name = lines[0].payable_code or ""
-        payable0 = await _Payable().get(id=int(lines[0].payable_id))
+        payable0 = await Payable.get(id=int(lines[0].payable_id))
         create = PaymentApplicationCreate(
             supplier_id=supplier_id,
             supplier_name=str(payable0.supplier_name or supplier_name),
@@ -303,7 +310,7 @@ class PaymentApplicationPullService:
     ) -> Dict[str, Any]:
         approved_reviews = ("已审核", "APPROVED", "审核通过")
         query = (
-            _Payable().filter(
+            Payable.filter(
                 tenant_id=tenant_id,
                 supplier_id=supplier_id,
                 deleted_at__isnull=True,
@@ -389,20 +396,31 @@ class PaymentApplicationPullService:
             raise NotFoundError(f"付款申请单不存在: {application_id}")
         remaining = Decimal(str(app.remaining_amount or 0))
         allowed = str(app.status) in ("已批准", "部分付款") and remaining > 0
+        code = str(app.application_code or application_id)
+        pushable = float(remaining)
         return {
             "target_type": "payment",
             "source_type": "payment_application",
             "source_id": application_id,
-            "source_code": app.application_code,
-            "supplier_id": app.supplier_id,
-            "supplier_name": app.supplier_name,
+            "source_code": code,
+            "summary": (
+                f"将从付款申请 {code} 创建付款单（可付款 ¥{pushable:,.2f}）"
+                if allowed
+                else f"付款申请 {code} 当前不可加载付款单"
+            ),
             "items": [
                 {
                     "item_id": application_id,
-                    "source_code": app.application_code,
-                    "max_push_quantity": float(remaining),
+                    "source_code": code,
+                    "supplier_name": str(getattr(app, "supplier_name", "") or ""),
+                    "max_push_quantity": pushable,
                 }
             ],
             "has_blocking_issues": not allowed,
             "blocking_reason": None if allowed else "payment.pull_from_payment_application.not_allowed",
+            "tip": "付款金额不可超过申请单待付余额；确认过账后回写申请单已付金额。",
+            "supplier_id": app.supplier_id,
+            "supplier_name": app.supplier_name,
+            "max_push_total": pushable,
+            "require_payment_voucher": bool(getattr(app, "require_payment_voucher", False)),
         }

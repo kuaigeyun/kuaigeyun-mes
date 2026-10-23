@@ -452,21 +452,33 @@
                 "permission": "kuaizhizao:purchase-management-reports-purchase-order-query:read"
               },
               {
+                "title": "app.kuaizhizao.menu.reports.purchase-receipt-detail",
+                "path": "/apps/kuaizhizao/purchase-management/reports/purchase-receipt-detail",
+                "sort_order": 3,
+                "permission": "kuaizhizao:purchase-management-reports-purchase-receipt-detail:read"
+              },
+              {
+                "title": "app.kuaizhizao.menu.reports.material-purchase-summary",
+                "path": "/apps/kuaizhizao/purchase-management/reports/material-purchase-summary",
+                "sort_order": 4,
+                "permission": "kuaizhizao:purchase-management-reports-material-purchase-summary:read"
+              },
+              {
                 "title": "app.kuaizhizao.menu.reports.purchase-order-progress",
                 "path": "/apps/kuaizhizao/purchase-management/reports/purchase-order-progress",
-                "sort_order": 3,
+                "sort_order": 5,
                 "permission": "kuaizhizao:purchase-management-reports-purchase-order-progress:read"
               },
               {
                 "title": "app.kuaizhizao.menu.reports.supplier-delivery-summary",
                 "path": "/apps/kuaizhizao/purchase-management/reports/supplier-delivery-summary",
-                "sort_order": 4,
+                "sort_order": 6,
                 "permission": "kuaizhizao:purchase-management-reports-supplier-delivery-summary:read"
               },
               {
                 "title": "app.kuaizhizao.menu.reports.purchase-reconciliation",
                 "path": "/apps/kuaizhizao/purchase-management/reports/purchase-reconciliation",
-                "sort_order": 5,
+                "sort_order": 7,
                 "permission": "kuaizhizao:purchase-management-reports-purchase-reconciliation:read"
               }
             ]
@@ -494,6 +506,7 @@
           {
             "title": "app.kuaizhizao.menu.production-execution.work-orders",
             "path": "/apps/kuaizhizao/production-execution/work-orders",
+            "icon": "fileText",
             "sort_order": 1,
             "meta": {
               "node": "work_order",
@@ -514,6 +527,7 @@
           {
             "title": "app.kuaizhizao.menu.production-execution.reporting",
             "path": "/apps/kuaizhizao/production-execution/reporting",
+            "icon": "clipboardList",
             "sort_order": 3,
             "meta": {
               "module": "production"
@@ -820,13 +834,13 @@
               {
                 "title": "app.kuaizhizao.menu.warehouse-management.inbound",
                 "path": "/apps/kuaizhizao/warehouse-management/inbound",
+                "icon": "arrow-down-to-line",
                 "permission": "kuaizhizao:inbound:read",
                 "sort_order": 1,
                 "meta": {
                   "node": "inbound",
                   "module": "warehouse"
-                },
-                "icon": "arrow-down-to-line"
+                }
               },
               {
                 "title": "app.kuaizhizao.menu.warehouse-management.other-inbound",
@@ -866,13 +880,13 @@
               {
                 "title": "app.kuaizhizao.menu.warehouse-management.outbound",
                 "path": "/apps/kuaizhizao/warehouse-management/outbound",
+                "icon": "arrow-up-from-line",
                 "permission": "kuaizhizao:outbound:read",
                 "sort_order": 1,
                 "meta": {
                   "node": "outbound",
                   "module": "warehouse"
-                },
-                "icon": "arrow-up-from-line"
+                }
               },
               {
                 "title": "app.kuaizhizao.menu.warehouse-management.other-outbound",
@@ -923,9 +937,9 @@
               {
                 "title": "app.kuaizhizao.menu.warehouse-management.inventory-transfer",
                 "path": "/apps/kuaizhizao/warehouse-management/inventory-transfer",
+                "icon": "arrow-left-right",
                 "permission": "kuaizhizao:warehouse-management-inventory-transfer:read",
-                "sort_order": 2,
-                "icon": "arrow-left-right"
+                "sort_order": 2
               },
               {
                 "title": "app.kuaizhizao.menu.warehouse-management.assembly-orders",
@@ -951,9 +965,9 @@
               {
                 "title": "app.kuaizhizao.menu.warehouse-management.inventory",
                 "path": "/apps/kuaizhizao/warehouse-management/inventory",
+                "icon": "boxes",
                 "permission": "kuaizhizao:warehouse-management-inventory:read",
-                "sort_order": 1,
-                "icon": "boxes"
+                "sort_order": 1
               },
               {
                 "title": "app.kuaizhizao.menu.warehouse-management.batch-inventory-query",
@@ -1000,9 +1014,9 @@
               {
                 "title": "app.kuaizhizao.menu.warehouse-management.inventory-alert",
                 "path": "/apps/kuaizhizao/warehouse-management/inventory-alert",
+                "icon": "alert-triangle",
                 "permission": "kuaizhizao:warehouse-management-inventory-alert:read",
-                "sort_order": 8,
-                "icon": "alert-triangle"
+                "sort_order": 8
               },
               {
                 "title": "app.kuaizhizao.menu.warehouse-management.barcode-mapping-rules",
@@ -1240,10 +1254,16 @@
             "sort_order": 15
           },
           {
+            "title": "app.kuaicaiwu.menu.finance-management.exchange-rates",
+            "path": "/apps/kuaizhizao/finance-management/exchange-rates",
+            "permission": "kuaizhizao:exchange-rate:read",
+            "sort_order": 16
+          },
+          {
             "title": "app.kuaicaiwu.menu.finance-management.finance-misc-categories",
             "path": "/apps/kuaizhizao/finance-management/finance-misc-categories",
             "permission": "kuaicaiwu:finance-misc-category:read",
-            "sort_order": 16
+            "sort_order": 17
           }
         ]
       }
@@ -1338,17 +1358,6 @@
       ],
       "data_scope_key": "kuaizhizao:purchase-order"
     },
-    "payment-application": {
-      "permission_prefix": "kuaizhizao:payment-application",
-      "display_fields": [
-        "id",
-        "uuid",
-        "code",
-        "name",
-        "label"
-      ],
-      "data_scope_key": "kuaizhizao:payment-application"
-    },
     "purchase-requisition": {
       "permission_prefix": "kuaizhizao:purchase-requisition",
       "display_fields": [
@@ -1359,6 +1368,17 @@
         "label"
       ],
       "data_scope_key": "kuaizhizao:purchase-requisition"
+    },
+    "payment-application": {
+      "permission_prefix": "kuaizhizao:payment-application",
+      "display_fields": [
+        "id",
+        "uuid",
+        "code",
+        "name",
+        "label"
+      ],
+      "data_scope_key": "kuaizhizao:payment-application"
     },
     "purchase-inquiry": {
       "permission_prefix": "kuaizhizao:purchase-inquiry",
@@ -1734,6 +1754,17 @@
       ],
       "data_scope_key": null
     },
+    "quality-management-outsource-inspection": {
+      "permission_prefix": "kuaizhizao:quality-management-outsource-inspection",
+      "display_fields": [
+        "id",
+        "uuid",
+        "code",
+        "name",
+        "label"
+      ],
+      "data_scope_key": null
+    },
     "quality-management-quality-patrol": {
       "permission_prefix": "kuaizhizao:quality-management-quality-patrol",
       "display_fields": [
@@ -1747,17 +1778,6 @@
     },
     "quality-management-drawing-balloon-sheets": {
       "permission_prefix": "kuaizhizao:quality-management-drawing-balloon-sheets",
-      "display_fields": [
-        "id",
-        "uuid",
-        "code",
-        "name",
-        "label"
-      ],
-      "data_scope_key": null
-    },
-    "quality-management-outsource-inspection": {
-      "permission_prefix": "kuaizhizao:quality-management-outsource-inspection",
       "display_fields": [
         "id",
         "uuid",
@@ -2075,6 +2095,22 @@
       "master-data:warehouse:warehouse",
       "kuaicaiwu:bank-account"
     ],
+    "purchase-order-change": [
+      "master-data:supply-chain:supplier",
+      "master-data:material"
+    ],
+    "purchase-arrival-warning": [
+      "master-data:supply-chain:supplier",
+      "master-data:material"
+    ],
+    "purchase-arrival-delay": [
+      "master-data:supply-chain:supplier",
+      "master-data:material"
+    ],
+    "purchase-requisition": [
+      "master-data:supply-chain:supplier",
+      "master-data:material"
+    ],
     "payment-application": [
       "master-data:supply-chain:supplier",
       "kuaicaiwu:payable"
@@ -2255,6 +2291,8 @@
     "kuaizhizao:after-sales-ticket:export",
     "kuaizhizao:after-sales-ticket:print",
     "kuaizhizao:after-sales-ticket:close",
+    "kuaizhizao:app-management:reset-data",
+    "kuaizhizao:app-management:flow-generate",
     "kuaizhizao:customer-follow-up:read",
     "kuaizhizao:customer-follow-up:create",
     "kuaizhizao:customer-follow-up:delete",
@@ -2412,6 +2450,8 @@
     "kuaizhizao:equipment-acceptance:audit",
     "kuaizhizao:equipment-acceptance:reject",
     "kuaizhizao:equipment-acceptance:print",
+    "kuaizhizao:equipment-board-visit:read",
+    "kuaizhizao:equipment-board-visit:display",
     "kuaizhizao:equipment-calibration:read",
     "kuaizhizao:equipment-calibration:create",
     "kuaizhizao:equipment-calibration:delete",
@@ -3342,6 +3382,12 @@
     "kuaizhizao:purchase-management-reports-purchase-order-query:read",
     "kuaizhizao:purchase-management-reports-purchase-order-query:export",
     "kuaizhizao:purchase-management-reports-purchase-order-query:print",
+    "kuaizhizao:purchase-management-reports-purchase-receipt-detail:read",
+    "kuaizhizao:purchase-management-reports-purchase-receipt-detail:export",
+    "kuaizhizao:purchase-management-reports-purchase-receipt-detail:print",
+    "kuaizhizao:purchase-management-reports-material-purchase-summary:read",
+    "kuaizhizao:purchase-management-reports-material-purchase-summary:export",
+    "kuaizhizao:purchase-management-reports-material-purchase-summary:print",
     "kuaizhizao:purchase-management-reports-purchase-reconciliation:read",
     "kuaizhizao:purchase-management-reports-purchase-reconciliation:export",
     "kuaizhizao:purchase-management-reports-purchase-reconciliation:print",
@@ -3369,6 +3415,7 @@
     "kuaizhizao:purchase-order-change:audit",
     "kuaizhizao:purchase-order-change:print",
     "kuaizhizao:purchase-order-change:execute",
+    "kuaizhizao:purchase-order-price-trend:read",
     "kuaizhizao:purchase-order:read",
     "kuaizhizao:purchase-order:create",
     "kuaizhizao:purchase-order:delete",
@@ -3382,6 +3429,18 @@
     "kuaizhizao:purchase-order:execute",
     "kuaizhizao:purchase-order:sync",
     "kuaizhizao:purchase-order:push",
+    "kuaizhizao:purchase-requisition:read",
+    "kuaizhizao:purchase-requisition:create",
+    "kuaizhizao:purchase-requisition:delete",
+    "kuaizhizao:purchase-requisition:update",
+    "kuaizhizao:purchase-requisition:import",
+    "kuaizhizao:purchase-requisition:export",
+    "kuaizhizao:purchase-requisition:submit",
+    "kuaizhizao:purchase-requisition:revoke",
+    "kuaizhizao:purchase-requisition:approve",
+    "kuaizhizao:purchase-requisition:audit",
+    "kuaizhizao:purchase-requisition:reject",
+    "kuaizhizao:purchase-requisition:print",
     "kuaizhizao:payment-application:read",
     "kuaizhizao:payment-application:create",
     "kuaizhizao:payment-application:delete",
@@ -3395,6 +3454,10 @@
     "kuaizhizao:payment-application:reject",
     "kuaizhizao:payment-application:print",
     "kuaizhizao:payment-application:push",
+    "kuaizhizao:exchange-rate:read",
+    "kuaizhizao:exchange-rate:create",
+    "kuaizhizao:exchange-rate:update",
+    "kuaizhizao:exchange-rate:delete",
     "kuaicaiwu:finance-misc-category:read",
     "kuaicaiwu:finance-misc-category:create",
     "kuaicaiwu:finance-misc-category:update",
@@ -3421,18 +3484,6 @@
     "kuaicaiwu:other-expense:revoke",
     "kuaicaiwu:other-expense:export",
     "kuaicaiwu:other-expense:print",
-    "kuaizhizao:purchase-requisition:read",
-    "kuaizhizao:purchase-requisition:create",
-    "kuaizhizao:purchase-requisition:delete",
-    "kuaizhizao:purchase-requisition:update",
-    "kuaizhizao:purchase-requisition:import",
-    "kuaizhizao:purchase-requisition:export",
-    "kuaizhizao:purchase-requisition:submit",
-    "kuaizhizao:purchase-requisition:revoke",
-    "kuaizhizao:purchase-requisition:approve",
-    "kuaizhizao:purchase-requisition:audit",
-    "kuaizhizao:purchase-requisition:reject",
-    "kuaizhizao:purchase-requisition:print",
     "kuaizhizao:purchase-return:read",
     "kuaizhizao:purchase-return:create",
     "kuaizhizao:purchase-return:delete",
@@ -3777,6 +3828,7 @@
     "kuaizhizao:sales-order-change:audit",
     "kuaizhizao:sales-order-change:print",
     "kuaizhizao:sales-order-change:execute",
+    "kuaizhizao:sales-order-price-trend:read",
     "kuaizhizao:sales-order:read",
     "kuaizhizao:sales-order:create",
     "kuaizhizao:sales-order:delete",
@@ -4253,6 +4305,7 @@
     "kuaizhizao:work-order:sync",
     "kuaizhizao:work-order:push",
     "kuaizhizao:work-order:assign",
+    "kuaizhizao:work-order:execute",
     "kuaizhizao:work-order:confirm_adjustment"
   ],
   "audit": [
@@ -4490,6 +4543,44 @@
       "config_section": "quality_inspection"
     },
     {
+      "node_key": "rework_order_inventory_verify",
+      "entity_type": "rework_order",
+      "resource": "kuaizhizao:rework-order",
+      "name": "库存验证返工审核",
+      "template": "inventory_verify",
+      "config_category": "production",
+      "config_section": "production_work",
+      "business_type": "inventory_verify"
+    },
+    {
+      "node_key": "rework_order",
+      "entity_type": "rework_order",
+      "resource": "kuaizhizao:rework-order",
+      "name": "返工单会签审核",
+      "template": "simple",
+      "config_category": "production",
+      "config_section": "production_work",
+      "business_type": "multi_signoff"
+    },
+    {
+      "node_key": "work_order",
+      "entity_type": "work_order",
+      "resource": "kuaizhizao:work-order",
+      "name": "生产工单审核",
+      "template": "simple",
+      "config_category": "production",
+      "config_section": "production_work"
+    },
+    {
+      "node_key": "production_picking",
+      "entity_type": "production_picking",
+      "resource": "kuaizhizao:inbound",
+      "name": "生产领料审核",
+      "template": "simple",
+      "config_category": "warehouse",
+      "config_section": "warehouse_picking"
+    },
+    {
       "node_key": "supplier_evaluation",
       "entity_type": "supplier_evaluation",
       "resource": "kuaizhizao:supplier-eval",
@@ -4497,6 +4588,56 @@
       "template": "simple",
       "config_category": "quality",
       "config_section": "quality_inspection"
+    },
+    {
+      "node_key": "quality_complaint_iqc_incoming",
+      "entity_type": "quality_complaint",
+      "resource": "kuaizhizao:quality-complaint",
+      "name": "质量投诉审核",
+      "template": "complaint_iqc",
+      "config_category": "quality",
+      "config_section": "quality_complaint",
+      "business_type": "iqc_incoming"
+    },
+    {
+      "node_key": "quality_complaint_line_incoming",
+      "entity_type": "quality_complaint",
+      "resource": "kuaizhizao:quality-complaint",
+      "name": "质量投诉审核产线来料",
+      "template": "complaint_line",
+      "config_category": "quality",
+      "config_section": "quality_complaint",
+      "business_type": "line_incoming"
+    },
+    {
+      "node_key": "quality_complaint_pqc",
+      "entity_type": "quality_complaint",
+      "resource": "kuaizhizao:quality-complaint",
+      "name": "质量投诉审核PQC",
+      "template": "complaint_pqc",
+      "config_category": "quality",
+      "config_section": "quality_complaint",
+      "business_type": "pqc"
+    },
+    {
+      "node_key": "quality_complaint_oqc",
+      "entity_type": "quality_complaint",
+      "resource": "kuaizhizao:quality-complaint",
+      "name": "质量投诉审核OQC",
+      "template": "complaint_oqc",
+      "config_category": "quality",
+      "config_section": "quality_complaint",
+      "business_type": "oqc"
+    },
+    {
+      "node_key": "quality_complaint_customer",
+      "entity_type": "quality_complaint",
+      "resource": "kuaizhizao:quality-complaint",
+      "name": "质量投诉审核客户",
+      "template": "complaint_customer",
+      "config_category": "quality",
+      "config_section": "quality_complaint",
+      "business_type": "customer"
     },
     {
       "node_key": "qms_system_document",
@@ -5248,6 +5389,18 @@
       "module_icon": "tool",
       "auto_generate": true,
       "rule_code": "FAI_ORDER_CODE",
+      "allow_manual_edit": true
+    },
+    {
+      "page_code": "kuaizhizao-quality-drawing-balloon-sheet",
+      "page_name": "图纸气泡标注",
+      "page_path": "/apps/kuaizhizao/quality-management/drawing-balloon-sheets",
+      "code_field": "sheet_code",
+      "code_field_label": "标注单编码",
+      "module": "快制造",
+      "module_icon": "tool",
+      "auto_generate": true,
+      "rule_code": "DRAWING_BALLOON_SHEET_CODE",
       "allow_manual_edit": true
     },
     {
@@ -6196,14 +6349,16 @@
                 "label": "我的工单",
                 "icon": "file",
                 "route": "/mes?my=1",
-                "permission": "kuaizhizao:work-order:read"
+                "permission": "kuaizhizao:work-order:read",
+                "badge_key": "my_work_order"
               },
               {
                 "key": "work-orders",
                 "label": "全部工单",
                 "icon": "list",
                 "route": "/mes",
-                "permission": "kuaizhizao:work-order:read"
+                "permission": "kuaizhizao:work-order:read",
+                "badge_key": "work_order"
               },
               {
                 "key": "reporting-history",
@@ -6217,14 +6372,16 @@
                 "label": "报工审核",
                 "icon": "check",
                 "route": "/mes/reporting-approve",
-                "permission": "kuaizhizao:production-execution-reporting:approve"
+                "permission": "kuaizhizao:production-execution-reporting:approve",
+                "badge_key": "reporting_record"
               },
               {
                 "key": "packing-binding",
                 "label": "装箱绑定",
                 "icon": "inbox",
                 "route": "/mes/packing",
-                "permission": "kuaizhizao:production-execution-packing-binding:read"
+                "permission": "kuaizhizao:production-execution-packing-binding:read",
+                "badge_key": "packing_binding"
               },
               {
                 "key": "exception-report",
@@ -6246,6 +6403,11 @@
                   "kuaizhizao:production-execution-material-shortage-exceptions:read",
                   "kuaizhizao:production-execution-delivery-delay-exceptions:read",
                   "kuaizhizao:production-execution-quality-exceptions:read"
+                ],
+                "badge_key": [
+                  "material_shortage_exception",
+                  "delivery_delay_exception",
+                  "quality_exception"
                 ]
               },
               {
@@ -6274,63 +6436,72 @@
                 "label": "生产领料",
                 "icon": "export",
                 "route": "/wms/pickings",
-                "permission": "kuaizhizao:inbound:read"
+                "permission": "kuaizhizao:inbound:read",
+                "badge_key": "production_picking"
               },
               {
                 "key": "returns",
                 "label": "生产退料",
                 "icon": "rollback",
                 "route": "/wms/returns",
-                "permission": "kuaizhizao:inbound:read"
+                "permission": "kuaizhizao:inbound:read",
+                "badge_key": "production_return"
               },
               {
                 "key": "fg-receipts",
                 "label": "成品入库",
                 "icon": "inbox",
                 "route": "/wms/receipts",
-                "permission": "kuaizhizao:inbound:read"
+                "permission": "kuaizhizao:inbound:read",
+                "badge_key": "finished_goods_receipt"
               },
               {
                 "key": "purchase-receipts",
                 "label": "采购收货",
                 "icon": "shopping",
                 "route": "/wms/purchase-receipts",
-                "permission": "kuaizhizao:inbound:read"
+                "permission": "kuaizhizao:inbound:read",
+                "badge_key": "inbound"
               },
               {
                 "key": "sales-deliveries",
                 "label": "销售出库",
                 "icon": "truck",
                 "route": "/wms/sales-deliveries",
-                "permission": "kuaizhizao:outbound:read"
+                "permission": "kuaizhizao:outbound:read",
+                "badge_key": "sales_delivery"
               },
               {
                 "key": "delivery-notices",
                 "label": "送货单",
                 "icon": "file",
                 "route": "/wms/delivery-notices",
-                "permission": "kuaizhizao:delivery-notice:read"
+                "permission": "kuaizhizao:delivery-notice:read",
+                "badge_key": "delivery_notice"
               },
               {
                 "key": "other-inbound",
                 "label": "其它入库",
                 "icon": "plus-square",
                 "route": "/wms/other-inbounds",
-                "permission": "kuaizhizao:other-inbound:read"
+                "permission": "kuaizhizao:other-inbound:read",
+                "badge_key": "other_inbound"
               },
               {
                 "key": "other-outbound",
                 "label": "其它出库",
                 "icon": "minus-square",
                 "route": "/wms/other-outbounds",
-                "permission": "kuaizhizao:other-outbound:read"
+                "permission": "kuaizhizao:other-outbound:read",
+                "badge_key": "other_outbound"
               },
               {
                 "key": "stocktaking",
                 "label": "移动盘点",
                 "icon": "audit",
                 "route": "/wms/stocktaking",
-                "permission": "kuaizhizao:warehouse-management-stocktaking:read"
+                "permission": "kuaizhizao:warehouse-management-stocktaking:read",
+                "badge_key": "stocktaking"
               },
               {
                 "key": "inventory-query",
@@ -6344,14 +6515,16 @@
                 "label": "调拨确认",
                 "icon": "swap",
                 "route": "/wms/transfers",
-                "permission": "kuaizhizao:warehouse-management-inventory-transfer:read"
+                "permission": "kuaizhizao:warehouse-management-inventory-transfer:read",
+                "badge_key": "inventory_transfer"
               },
               {
                 "key": "inventory-alerts",
                 "label": "库存预警",
                 "icon": "bell",
                 "route": "/wms/alerts",
-                "permission": "kuaizhizao:warehouse-management-inventory-alert:read"
+                "permission": "kuaizhizao:warehouse-management-inventory-alert:read",
+                "badge_key": "inventory_alert"
               }
             ]
           }
@@ -6372,35 +6545,40 @@
                   "kuaizhizao:quality-management-process-inspection:read",
                   "kuaizhizao:quality-management-incoming-inspection:read",
                   "kuaizhizao:quality-management-finished-goods-inspection:read"
-                ]
+                ],
+                "badge_key": "quality_inspection"
               },
               {
                 "key": "process-scan",
                 "label": "过程检验",
                 "icon": "scan",
                 "route": "/quality/process",
-                "permission": "kuaizhizao:quality-management-process-inspection:read"
+                "permission": "kuaizhizao:quality-management-process-inspection:read",
+                "badge_key": "process_inspection"
               },
               {
                 "key": "incoming",
                 "label": "来料检验",
                 "icon": "shopping",
                 "route": "/quality/incoming",
-                "permission": "kuaizhizao:quality-management-incoming-inspection:read"
+                "permission": "kuaizhizao:quality-management-incoming-inspection:read",
+                "badge_key": "incoming_inspection"
               },
               {
                 "key": "finished",
                 "label": "成品检验",
                 "icon": "inbox",
                 "route": "/quality/finished",
-                "permission": "kuaizhizao:quality-management-finished-goods-inspection:read"
+                "permission": "kuaizhizao:quality-management-finished-goods-inspection:read",
+                "badge_key": "finished_goods_inspection"
               },
               {
                 "key": "oqc",
                 "label": "出库检验",
                 "icon": "check-circle",
                 "route": "/quality/oqc",
-                "permission": "kuaizhizao:quality-management-oqc-inspection:read"
+                "permission": "kuaizhizao:quality-management-oqc-inspection:read",
+                "badge_key": "oqc_inspection"
               },
               {
                 "key": "nonconforming",
@@ -6431,7 +6609,8 @@
                 "label": "设备点检",
                 "icon": "check",
                 "route": "/equipment/spot-checks",
-                "permission": "kuaizhizao:equipment-spot-check:read"
+                "permission": "kuaizhizao:equipment-spot-check:read",
+                "badge_key": "equipment_inspection"
               },
               {
                 "key": "line-rebinds",
@@ -6452,28 +6631,32 @@
                 "label": "报修维修",
                 "icon": "warning",
                 "route": "/equipment/faults",
-                "permission": "kuaizhizao:equipment-fault:read"
+                "permission": "kuaizhizao:equipment-fault:read",
+                "badge_key": "equipment_fault"
               },
               {
                 "key": "repairs",
                 "label": "维修台账",
                 "icon": "tool",
                 "route": "/equipment/repairs",
-                "permission": "kuaizhizao:equipment-fault:read"
+                "permission": "kuaizhizao:equipment-fault:read",
+                "badge_key": "equipment_repair"
               },
               {
                 "key": "maintenance-executions",
                 "label": "保养执行记录",
                 "icon": "maintain",
                 "route": "/equipment/maintenance-executions",
-                "permission": "kuaizhizao:maintenance-plan:read"
+                "permission": "kuaizhizao:maintenance-plan:read",
+                "badge_key": "maintenance_execution"
               },
               {
                 "key": "maintenance-reminders",
                 "label": "维护提醒",
                 "icon": "bell",
                 "route": "/equipment/maintenance-reminders",
-                "permission": "kuaizhizao:maintenance-reminder:read"
+                "permission": "kuaizhizao:maintenance-reminder:read",
+                "badge_key": "maintenance_reminder"
               }
             ]
           }
@@ -6497,7 +6680,8 @@
                 "label": "模具领用",
                 "icon": "export",
                 "route": "/mold/borrows",
-                "permission": "kuaizhizao:mold-borrow:read"
+                "permission": "kuaizhizao:mold-borrow:read",
+                "badge_key": "mold_borrow"
               },
               {
                 "key": "mold-returns",
@@ -6511,14 +6695,16 @@
                 "label": "模具保养",
                 "icon": "maintain",
                 "route": "/mold/maintenances",
-                "permission": "kuaizhizao:mold-maintenance:read"
+                "permission": "kuaizhizao:mold-maintenance:read",
+                "badge_key": "mold_maintenance"
               },
               {
                 "key": "mold-repairs",
                 "label": "模具维修",
                 "icon": "tool",
                 "route": "/mold/repairs",
-                "permission": "kuaizhizao:mold-repair:read"
+                "permission": "kuaizhizao:mold-repair:read",
+                "badge_key": "mold_repair"
               },
               {
                 "key": "mold-reminders",
@@ -6542,28 +6728,32 @@
                 "label": "采购申请",
                 "icon": "file",
                 "route": "/docs/purchase-requisitions",
-                "permission": "kuaizhizao:purchase-requisition:read"
+                "permission": "kuaizhizao:purchase-requisition:read",
+                "badge_key": "purchase_requisition"
               },
               {
                 "key": "purchase-arrival-delays",
                 "label": "采购到货延误",
                 "icon": "clock-circle",
                 "route": "/docs/purchase-arrival-delays",
-                "permission": "kuaizhizao:purchase-arrival-warning:read"
+                "permission": "kuaizhizao:purchase-arrival-warning:read",
+                "badge_key": "purchase_arrival_warning"
               },
               {
                 "key": "receipt-notices",
                 "label": "收货通知单",
                 "icon": "inbox",
                 "route": "/wms/receipt-notices",
-                "permission": "kuaizhizao:receipt-notice:read"
+                "permission": "kuaizhizao:receipt-notice:read",
+                "badge_key": "receipt_notice"
               },
               {
                 "key": "shipment-notices",
                 "label": "发货通知单",
                 "icon": "export",
                 "route": "/wms/shipment-notices",
-                "permission": "kuaizhizao:shipment-notice:read"
+                "permission": "kuaizhizao:shipment-notice:read",
+                "badge_key": "shipment_notice"
               }
             ]
           }

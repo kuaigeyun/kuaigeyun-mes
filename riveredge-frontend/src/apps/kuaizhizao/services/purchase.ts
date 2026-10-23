@@ -146,6 +146,10 @@ export interface PurchaseOrder {
   net_amount?: number;
   currency?: string;
   exchange_rate?: number;
+  payment_method_code?: string | null;
+  settlement_terms_code?: string | null;
+  payment_terms_days?: number | null;
+  payable_recognition?: string | null;
   status?: string;
   source_type?: string;
   source_id?: number;

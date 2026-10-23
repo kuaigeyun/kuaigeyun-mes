@@ -1478,20 +1478,59 @@ wizard_detect_system() {
     wizard_say_ok "项目路径: ${PROJECT_ROOT}"
 }
 
+wizard_apply_prod_web_dist_source() {
+    local source=$1
+    case "$source" in
+        local_build)
+            set_deploy_env_value PROD_WEB_DIST_SOURCE local_build
+            set_deploy_env_value ALLOW_SERVER_BUILD 1
+            set_deploy_env_value WEB_DIST_SYNC_ON_UPDATE 0
+            ;;
+        *)
+            set_deploy_env_value PROD_WEB_DIST_SOURCE dist_repo
+            set_deploy_env_value ALLOW_SERVER_BUILD 0
+            set_deploy_env_value WEB_DIST_SYNC_ON_UPDATE 1
+            ;;
+    esac
+}
+
 wizard_ask_mode() {
     if [ "${WIZARD_MODE_LOCKED:-0}" = "1" ]; then
         return 0
     fi
+    load_deploy_env
+    local current hint choice
+    current="$(read_deploy_env_value PROD_WEB_DIST_SOURCE || true)"
+    if [ -z "$current" ]; then
+        if [ "$(read_deploy_env_value ALLOW_SERVER_BUILD || echo 0)" = "1" ]; then
+            current=local_build
+        else
+            current=dist_repo
+        fi
+    fi
+    hint=$([ "$current" = "local_build" ] && echo "2" || echo "1")
+
     wizard_say "请选择本次部署模式："
-    echo "    1) 生产环境 — 构建静态前端 + Caddy 反代"
-    echo "    2) 开发环境 — Vite 热重载 + 后端 reload"
-    local choice
-    read -rp "$(echo -e "${WIZARD_CYAN}RiverEdge${WIZARD_RESET} ${WIZARD_DIM}›${WIZARD_RESET} 输入 1 或 2 [默认 1]: ")" choice
-    case "${choice:-1}" in
-        2|dev) export DEPLOY_MODE=dev ;;
-        *) export DEPLOY_MODE=prod ;;
+    echo "    1) 生产环境 — 拉取已发布静态前端 + Caddy 反代"
+    echo "    2) 生产环境 — 本机构建静态前端 + Caddy 反代（内存占用高）"
+    echo "    3) 开发环境 — Vite 热重载 + 后端 reload"
+    read -rp "$(echo -e "${WIZARD_CYAN}RiverEdge${WIZARD_RESET} ${WIZARD_DIM}›${WIZARD_RESET} 输入 1、2 或 3 [默认 ${hint}]: ")" choice
+    case "${choice:-$hint}" in
+        3|dev)
+            export DEPLOY_MODE=dev
+            wizard_say_ok "已选择: 开发模式"
+            ;;
+        2|local|build)
+            export DEPLOY_MODE=prod
+            wizard_apply_prod_web_dist_source local_build
+            wizard_say_ok "已选择: 生产模式（本机构建静态前端）"
+            ;;
+        *)
+            export DEPLOY_MODE=prod
+            wizard_apply_prod_web_dist_source dist_repo
+            wizard_say_ok "已选择: 生产模式（拉取已发布静态前端）"
+            ;;
     esac
-    wizard_say_ok "已选择: $([ "$DEPLOY_MODE" = "dev" ] && echo "开发模式" || echo "生产模式")"
 }
 
 wizard_report_component() {
@@ -2049,12 +2088,22 @@ wizard_deploy_app() {
         return 0
     fi
 
-    wizard_say "生产模式：迁移 → 构建（如需）→ 启动服务"
+    load_deploy_env
+    if [ "$(read_deploy_env_value ALLOW_SERVER_BUILD || echo 0)" = "1" ]; then
+        wizard_say "生产模式：迁移 → 本机构建前端 → 启动服务"
+    else
+        wizard_say "生产模式：迁移 → 拉取已发布静态前端 → 启动服务"
+    fi
     wizard_say "详细日志: ${log}"
     echo ""
 
     wizard_run_deploy_step migrate "执行数据库迁移" "$log" cmd_migrate || return 1
-    wizard_run_deploy_step ensure_dist "检查 Web dist（有则跳过构建）" "$log" cmd_ensure_frontend_dist || return 1
+    if [ "$(read_deploy_env_value ALLOW_SERVER_BUILD || echo 0)" = "1" ]; then
+        wizard_run_deploy_step build "本机构建静态前端" "$log" cmd_build || return 1
+    else
+        wizard_run_deploy_step sync_dist "拉取已发布静态前端" "$log" sync_web_dist_from_repo || return 1
+        wizard_run_deploy_step ensure_dist "检查 Web dist" "$log" cmd_ensure_frontend_dist || return 1
+    fi
     wizard_run_deploy_step release_meta "记录发版信息" "$log" record_deploy_release_metadata || return 1
     wizard_run_deploy_step start_prod "启动生产服务（后端 + Worker + Caddy）" "$log" cmd_start_prod || return 1
 }

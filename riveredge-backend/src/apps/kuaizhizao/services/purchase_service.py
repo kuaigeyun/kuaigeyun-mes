@@ -37,10 +37,7 @@ from apps.kuaizhizao.schemas.purchase import (
 )
 
 
-def _is_purchase_requisition_source_type(source_type: Optional[str]) -> bool:
-    """兼容 PurchaseRequisition / purchase_requisition 等写法。"""
-    key = (source_type or "").strip().lower().replace("_", "")
-    return key in {"purchaserequest", "purchaserequisition"}
+from apps.kuaizhizao.utils.document_source_types import is_purchase_requisition_source_type as _is_purchase_requisition_source_type
 from apps.kuaizhizao.constants import DocumentStatus, ReviewStatus, LEGACY_AUDITED_VALUES, is_draft_status, is_pending_review_status
 from infra.services.business_config_service import BusinessConfigService
 from apps.kuaizhizao.services.document_action_policy.enricher import (
@@ -202,14 +199,13 @@ class PurchaseService(AppBaseService[PurchaseOrder]):
         operator_id: int,
     ) -> None:
         """订单进入已确认后：按预付金额幂等生成预付付款单（供预收预付余额消费）。"""
-        from apps.common.optional_pro import import_pro_attr, pro_orm_ready
-
-        if not pro_orm_ready("kuaicaiwu"):
-            return
-        ensure_prepayment_payment_for_purchase_order = import_pro_attr(
-            "apps.kuaicaiwu.services.finance_integration_hooks",
-            "ensure_prepayment_payment_for_purchase_order",
+        from apps.common.optional_pro import finance_orm_ready
+        from apps.kuaizhizao.finance.services.finance_integration_hooks import (
+            ensure_prepayment_payment_for_purchase_order,
         )
+
+        if not finance_orm_ready():
+            return
         await ensure_prepayment_payment_for_purchase_order(
             tenant_id=tenant_id,
             order_id=int(order.id),
@@ -317,12 +313,26 @@ class PurchaseService(AppBaseService[PurchaseOrder]):
 
             await self._resolve_buyer_fields(order_dict)
 
+            from apps.kuaizhizao.services.document_recognition import ensure_payable_recognition_on_create
+
+            order_dict["payable_recognition"] = await ensure_payable_recognition_on_create(
+                tenant_id,
+                order_dict.get("supplier_id"),
+                order_dict.get("payable_recognition"),
+            )
+
             order = await PurchaseOrder.create(**order_dict)
 
             # 创建订单明细
             total_quantity = Decimal(0)
             total_amount = Decimal(0)
-            partner_settlement_method = supplier.settlement_method_code if supplier else None
+            from apps.master_data.config.partner_settlement_codes import (
+                partner_settlement_terms_for_pricing,
+            )
+
+            partner_settlement_method = (
+                partner_settlement_terms_for_pricing(supplier) if supplier else None
+            )
 
             for item_data in order_data.items:
                 # 验证物料
@@ -450,18 +460,15 @@ class PurchaseService(AppBaseService[PurchaseOrder]):
             return response.buyer_name
 
         async def _invoice_exists() -> bool:
-            try:
-                require_pro_orm("kuaicaiwu")
-                from apps.kuaicaiwu.models.invoice import Invoice
-            except Exception:
+            from apps.common.optional_pro import finance_orm_ready
+            from apps.kuaizhizao.finance.models.purchase_invoice import PurchaseInvoice
+
+            if not finance_orm_ready():
                 return False
-            code = (order.order_code or "").strip()
-            if not code:
-                return False
-            return await Invoice.filter(
+            return await PurchaseInvoice.filter(
                 tenant_id=tenant_id,
-                category="IN",
-                source_document_code=code,
+                purchase_order_id=order_id,
+                deleted_at__isnull=True,
             ).exists()
 
         (
@@ -1167,6 +1174,20 @@ class PurchaseService(AppBaseService[PurchaseOrder]):
 
             await self._resolve_buyer_fields(update_dict)
 
+            if "supplier_id" in update_dict and int(update_dict.get("supplier_id") or 0) != int(
+                order.supplier_id or 0
+            ):
+                if "payable_recognition" not in order_data.model_fields_set:
+                    from apps.kuaizhizao.services.document_recognition import (
+                        ensure_payable_recognition_on_create,
+                    )
+
+                    update_dict["payable_recognition"] = await ensure_payable_recognition_on_create(
+                        tenant_id,
+                        update_dict.get("supplier_id"),
+                        None,
+                    )
+
             next_supplier_id = update_dict.get("supplier_id", order.supplier_id)
             next_status = update_dict.get("status", order.status)
             if int(next_supplier_id or 0) > 0 and next_status != DocumentStatus.DRAFT.value:
@@ -1195,14 +1216,30 @@ class PurchaseService(AppBaseService[PurchaseOrder]):
                         id=supplier_id_for_items,
                     )
                     if supplier_for_items:
-                        partner_settlement_method = supplier_for_items.settlement_method_code
+                        from apps.master_data.config.partner_settlement_codes import (
+                            partner_settlement_terms_for_pricing,
+                        )
 
-                # 删除原有明细
+                        partner_settlement_method = partner_settlement_terms_for_pricing(
+                            supplier_for_items
+                        )
+
+                # 删建明细前快照行来源，避免编辑保存冲掉申请行回写/自愈真源
+                from collections import defaultdict
+
+                existing_items = await PurchaseOrderItem.filter(
+                    tenant_id=tenant_id, order_id=order_id
+                ).all()
+                existing_by_id = {int(it.id): it for it in existing_items}
+                existing_by_material: Dict[int, List[PurchaseOrderItem]] = defaultdict(list)
+                for it in existing_items:
+                    existing_by_material[int(it.material_id or 0)].append(it)
+
                 await PurchaseOrderItem.filter(tenant_id=tenant_id, order_id=order_id).delete()
 
-                # 重新创建明细
                 total_quantity = Decimal(0)
                 total_amount = Decimal(0)
+                remount_req_item_ids: List[int] = []
 
                 for item_data in order_data.items:
                     material = await Material.get_or_none(tenant_id=tenant_id, id=item_data.material_id)
@@ -1221,6 +1258,7 @@ class PurchaseService(AppBaseService[PurchaseOrder]):
                     outstanding_quantity = ordered_qty
 
                     item_dict = item_data.model_dump()
+                    item_dict.pop("id", None)
                     item_dict["ordered_quantity"] = ordered_qty
                     item_dict["outstanding_quantity"] = outstanding_quantity
                     if not str(item_dict.get("material_name") or "").strip():
@@ -1229,6 +1267,43 @@ class PurchaseService(AppBaseService[PurchaseOrder]):
                         item_dict["material_code"] = str(
                             material.main_code or getattr(material, "code", None) or ""
                         )[:50]
+
+                    prev: Optional[PurchaseOrderItem] = None
+                    prev_id = getattr(item_data, "id", None)
+                    if prev_id is not None and int(prev_id) in existing_by_id:
+                        prev = existing_by_id.pop(int(prev_id))
+                        mid_key = int(prev.material_id or 0)
+                        bucket = existing_by_material.get(mid_key) or []
+                        if prev in bucket:
+                            bucket.remove(prev)
+                    else:
+                        mid_key = int(item_dict.get("material_id") or 0)
+                        bucket = existing_by_material.get(mid_key) or []
+                        if bucket:
+                            prev = bucket.pop(0)
+                            existing_by_id.pop(int(prev.id), None)
+
+                    if prev is not None:
+                        for lineage_key in (
+                            "source_type",
+                            "source_id",
+                            "demand_computation_item_id",
+                            "work_order_id",
+                            "work_order_code",
+                        ):
+                            if item_dict.get(lineage_key) in (None, ""):
+                                item_dict[lineage_key] = getattr(prev, lineage_key, None)
+                        # 前端编辑常把已收数量写成 0；有旧行时保留执行量
+                        if Decimal(str(item_dict.get("received_quantity") or 0)) == 0 and prev.received_quantity:
+                            item_dict["received_quantity"] = prev.received_quantity
+                            item_dict["outstanding_quantity"] = quantize_business_quantity(
+                                max(
+                                    Decimal(0),
+                                    Decimal(str(ordered_qty)) - Decimal(str(prev.received_quantity or 0)),
+                                ),
+                                quantity_decimal_places,
+                            )
+
                     self._apply_purchase_item_price_settlement(
                         item_dict,
                         unit_price=item_data.unit_price,
@@ -1240,7 +1315,7 @@ class PurchaseService(AppBaseService[PurchaseOrder]):
                         'tenant_id': tenant_id,
                         'order_id': order.id,
                         'total_price': total_price,
-                        'outstanding_quantity': outstanding_quantity,
+                        'outstanding_quantity': item_dict.get("outstanding_quantity", outstanding_quantity),
                         'updated_by': updated_by
                     })
 
@@ -1265,7 +1340,20 @@ class PurchaseService(AppBaseService[PurchaseOrder]):
                             operator_id=updated_by,
                             operator_name=operator_name
                         )
-                    await PurchaseOrderItem.create(**item_dict)
+                    created_item = await PurchaseOrderItem.create(**item_dict)
+
+                    src_type = item_dict.get("source_type")
+                    src_id = int(item_dict.get("source_id") or 0)
+                    if _is_purchase_requisition_source_type(src_type) and src_id > 0:
+                        from apps.kuaizhizao.models.purchase_requisition import PurchaseRequisitionItem
+
+                        await PurchaseRequisitionItem.filter(
+                            tenant_id=tenant_id, id=src_id
+                        ).update(
+                            purchase_order_id=order_id,
+                            purchase_order_item_id=int(created_item.id),
+                        )
+                        remount_req_item_ids.append(src_id)
 
                     total_quantity += ordered_qty
                     total_amount += total_price
@@ -1281,6 +1369,25 @@ class PurchaseService(AppBaseService[PurchaseOrder]):
                     'net_amount': net_amount,
                     'updated_by': updated_by
                 }).save()
+
+                if remount_req_item_ids:
+                    from apps.kuaizhizao.models.purchase_requisition import PurchaseRequisition
+                    from apps.kuaizhizao.services.purchase_requisition_service import (
+                        PurchaseRequisitionService,
+                    )
+
+                    req_ids = await PurchaseRequisitionItem.filter(
+                        tenant_id=tenant_id, id__in=remount_req_item_ids
+                    ).values_list("requisition_id", flat=True)
+                    unique_req_ids = sorted({int(rid) for rid in req_ids if rid})
+                    if unique_req_ids:
+                        pr_svc = PurchaseRequisitionService()
+                        for rid in unique_req_ids:
+                            req = await PurchaseRequisition.get_or_none(
+                                tenant_id=tenant_id, id=rid, deleted_at__isnull=True
+                            )
+                            if req:
+                                await pr_svc._recalc_conversion_status(tenant_id, req)
 
             if order_data.payment_milestones is not None:
                 from apps.kuaizhizao.services.purchase_order_terms_service import PurchaseOrderTermsService
@@ -2405,15 +2512,13 @@ class PurchaseService(AppBaseService[PurchaseOrder]):
     ) -> Dict[str, Any]:
         from decimal import Decimal
 
-        from apps.common.optional_pro import import_pro_attr, import_pro_module
+        from apps.kuaizhizao.finance.services import finance_tax
+        from apps.kuaizhizao.finance.services.purchase_invoice_pull_service import (
+            PurchaseInvoicePullService,
+        )
 
-        finance_tax = import_pro_module("apps.kuaicaiwu.services.finance_tax")
         money_to_json_float = finance_tax.money_to_json_float
         quantize_money = finance_tax.quantize_money
-        PurchaseInvoicePullService = import_pro_attr(
-            "apps.kuaicaiwu.services.purchase_invoice_pull_service",
-            "PurchaseInvoicePullService",
-        )
 
         order_model = await PurchaseOrder.get_or_none(tenant_id=tenant_id, id=order_id)
         if not order_model:
@@ -2519,7 +2624,7 @@ class PurchaseService(AppBaseService[PurchaseOrder]):
         """下推预付付款单预览。"""
         from apps.common.optional_pro import import_pro_module
 
-        finance_tax = import_pro_module("apps.kuaicaiwu.services.finance_tax")
+        from apps.kuaizhizao.finance.services import finance_tax
         money_to_json_float = finance_tax.money_to_json_float
         quantize_money = finance_tax.quantize_money
         from apps.kuaizhizao.services.document_action_policy.enricher import (
@@ -2584,16 +2689,13 @@ class PurchaseService(AppBaseService[PurchaseOrder]):
         notes: Optional[str] = None,
     ) -> Dict[str, Any]:
         """从采购订单下推预付付款单。"""
-        from apps.common.optional_pro import import_pro_attr, import_pro_module
-
-        Payment = import_pro_attr("apps.kuaicaiwu.models.payment", "Payment")
-        ensure_prepayment_payment_for_purchase_order = import_pro_attr(
-            "apps.kuaicaiwu.services.finance_integration_hooks",
-            "ensure_prepayment_payment_for_purchase_order",
+        from apps.kuaizhizao.finance.models.payment import Payment
+        from apps.kuaizhizao.finance.services import finance_tax
+        from apps.kuaizhizao.finance.services.finance_integration_hooks import (
+            ensure_prepayment_payment_for_purchase_order,
         )
-        quantize_money = import_pro_module(
-            "apps.kuaicaiwu.services.finance_tax"
-        ).quantize_money
+
+        quantize_money = finance_tax.quantize_money
         from apps.kuaizhizao.services.document_action_policy.enricher import (
             _order_prepayment_linked_by_ids,
         )
@@ -3673,21 +3775,17 @@ class PurchaseService(AppBaseService[PurchaseOrder]):
         """
         from decimal import Decimal
 
-        from apps.common.optional_pro import import_pro_attr, import_pro_module
-
-        finance_schemas = import_pro_module("apps.kuaicaiwu.schemas.finance")
-        PurchaseInvoiceCreate = finance_schemas.PurchaseInvoiceCreate
-        PurchaseInvoiceService = import_pro_attr(
-            "apps.kuaicaiwu.services.finance_service", "PurchaseInvoiceService"
+        from apps.kuaizhizao.finance.schemas import finance as finance_schemas
+        from apps.kuaizhizao.finance.services import finance_tax
+        from apps.kuaizhizao.finance.services.finance_service import PurchaseInvoiceService
+        from apps.kuaizhizao.finance.services.purchase_invoice_pull_service import (
+            PurchaseInvoicePullService,
         )
-        finance_tax = import_pro_module("apps.kuaicaiwu.services.finance_tax")
+
+        PurchaseInvoiceCreate = finance_schemas.PurchaseInvoiceCreate
         money_exceeds_max = finance_tax.money_exceeds_max
         quantize_money = finance_tax.quantize_money
         resolve_invoice_amounts_for_create = finance_tax.resolve_invoice_amounts_for_create
-        PurchaseInvoicePullService = import_pro_attr(
-            "apps.kuaicaiwu.services.purchase_invoice_pull_service",
-            "PurchaseInvoicePullService",
-        )
 
         order = await self.get_purchase_order_by_id(tenant_id, order_id)
         order_items = await PurchaseOrderItem.filter(tenant_id=tenant_id, order_id=order_id).all()

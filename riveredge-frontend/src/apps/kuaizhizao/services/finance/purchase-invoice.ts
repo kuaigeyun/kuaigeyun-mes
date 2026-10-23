@@ -1,4 +1,5 @@
 import { apiRequest } from '../../../../services/api';
+import type { FinancePullCandidateListParams } from './financePullListParams';
 import type { DocumentPushPreview } from '../../../kuaizhizao/services/purchase-requisition';
 import {
   PurchaseInvoice,
@@ -6,11 +7,12 @@ import {
   PurchaseInvoiceCreateData,
 } from '../../types/finance/purchase-invoice';
 
-const PURCHASE_INVOICE_API = '/apps/kuaicaiwu/purchase-invoices';
+const PURCHASE_INVOICE_API = '/apps/kuaizhizao/purchase-invoices';
 
 /** 收票预览：源单物料明细（对照开票内容，只读） */
 export type PurchaseInvoicePullDetailLine = {
   line_no: number;
+  purchase_receipt_item_id: number;
   material_code: string;
   material_name: string;
   material_spec?: string | null;
@@ -18,6 +20,9 @@ export type PurchaseInvoicePullDetailLine = {
   quantity: number;
   unit_price: number;
   amount: number;
+  occupied_amount: number;
+  max_push_amount: number;
+  max_push_quantity: number;
 };
 
 export type PurchaseInvoicePullPreview = DocumentPushPreview & {
@@ -30,8 +35,11 @@ export type PurchaseInvoicePullPreview = DocumentPushPreview & {
   payable_code?: string;
   /** 同时付款上限（应付剩余可付） */
   remaining_settle_amount?: number;
+  max_push_total?: number;
   /** 源单物料明细，便于确认本次开票对应内容 */
   detail_lines?: PurchaseInvoicePullDetailLine[];
+  /** 应付来源为采购入库时关联的入库单 ID */
+  purchase_receipt_id?: number | null;
 };
 
 export type PurchaseInvoicePullCandidate = {
@@ -40,6 +48,7 @@ export type PurchaseInvoicePullCandidate = {
   order_code?: string;
   receipt_code?: string;
   supplier_name?: string;
+  supplier_id?: number;
   source_status?: string;
   source_date?: string;
   amount?: number;
@@ -90,13 +99,13 @@ export const purchaseInvoiceService = {
     });
   },
 
-  listPurchaseOrderPullCandidates: async (params?: { skip?: number; limit?: number; keyword?: string }) =>
+  listPurchaseOrderPullCandidates: async (params?: FinancePullCandidateListParams) =>
     apiRequest<{ data: PurchaseInvoicePullCandidate[]; total: number; success: boolean }>(
       `${PURCHASE_INVOICE_API}/pull-candidates/purchase-orders`,
       { method: 'GET', params },
     ),
 
-  listPurchaseReceiptPullCandidates: async (params?: { skip?: number; limit?: number; keyword?: string }) =>
+  listPurchaseReceiptPullCandidates: async (params?: FinancePullCandidateListParams) =>
     apiRequest<{ data: PurchaseInvoicePullCandidate[]; total: number; success: boolean }>(
       `${PURCHASE_INVOICE_API}/pull-candidates/purchase-receipts`,
       { method: 'GET', params },
@@ -114,7 +123,7 @@ export const purchaseInvoiceService = {
       { method: 'GET' },
     ),
 
-  listPayablePullCandidates: async (params?: { skip?: number; limit?: number; keyword?: string }) =>
+  listPayablePullCandidates: async (params?: FinancePullCandidateListParams) =>
     apiRequest<{ data: PurchaseInvoicePullCandidate[]; total: number; success: boolean }>(
       `${PURCHASE_INVOICE_API}/pull-candidates/payables`,
       { method: 'GET', params },
@@ -123,6 +132,12 @@ export const purchaseInvoiceService = {
   previewPullFromPayable: async (payableId: number) =>
     apiRequest<PurchaseInvoicePullPreview>(
       `${PURCHASE_INVOICE_API}/from-payable/${payableId}/pull-preview`,
+      { method: 'GET' },
+    ),
+
+  previewPullFromPayables: async (payableIds: number[]) =>
+    apiRequest<PurchaseInvoicePullPreview>(
+      `${PURCHASE_INVOICE_API}/from-payables/pull-preview?payable_ids=${payableIds.join(',')}`,
       { method: 'GET' },
     ),
 };

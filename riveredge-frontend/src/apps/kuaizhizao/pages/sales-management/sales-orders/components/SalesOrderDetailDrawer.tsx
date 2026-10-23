@@ -39,7 +39,6 @@ export type SalesOrderDetailDrawerProps = {
   auditRequired: boolean;
   trackingRefreshKey?: number;
   shippingMethodOptions?: Array<{ label: string; value: string }>;
-  paymentTermsOptions?: Array<{ label: string; value: string }>;
   feeTypeOptions?: unknown[];
   customFields?: CustomField[];
   customFieldValues?: Record<string, unknown>;
@@ -65,7 +64,6 @@ export const SalesOrderDetailDrawer: React.FC<SalesOrderDetailDrawerProps> = ({
   auditRequired,
   trackingRefreshKey = 0,
   shippingMethodOptions,
-  paymentTermsOptions,
   feeTypeOptions,
   customFields,
   customFieldValues,
@@ -114,7 +112,6 @@ export const SalesOrderDetailDrawer: React.FC<SalesOrderDetailDrawerProps> = ({
       auditRequired,
       trackingRefreshKey,
       shippingMethodOptions,
-      paymentTermsOptions,
       feeTypeOptions: feeTypeOptions as any[],
       customFields,
       customFieldValues,
@@ -124,7 +121,6 @@ export const SalesOrderDetailDrawer: React.FC<SalesOrderDetailDrawerProps> = ({
       auditRequired,
       trackingRefreshKey,
       shippingMethodOptions,
-      paymentTermsOptions,
       feeTypeOptions,
       customFields,
       customFieldValues,

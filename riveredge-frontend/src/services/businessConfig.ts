@@ -56,14 +56,14 @@ export async function getBusinessConfig(): Promise<BusinessConfig> {
 }
 
 /** 平台文件上传硬上限（与后端 infra MAX_FILE_SIZE 默认一致，单位 MB） */
-export const PLATFORM_MAX_UPLOAD_SIZE_MB = 100;
+export const PLATFORM_MAX_UPLOAD_SIZE_MB = 200;
 
-/** 图纸主文件/附件上传大小上限（MB，默认 100） */
+/** 图纸主文件/附件上传大小上限（MB，默认 100，可配至平台硬上限） */
 export function resolveDrawingMaxUploadSizeMb(
   config: BusinessConfig | null | undefined,
 ): number {
   const raw = config?.parameters?.master_data?.drawing_max_upload_size_mb;
-  let mb = PLATFORM_MAX_UPLOAD_SIZE_MB;
+  let mb = 100;
   if (raw != null) {
     const parsed = Number(raw);
     if (Number.isFinite(parsed)) {

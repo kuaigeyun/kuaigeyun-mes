@@ -1,4 +1,5 @@
 import { apiRequest } from '../../../../services/api';
+import type { FinancePullCandidateListParams } from './financePullListParams';
 import type { DocumentPushPreview } from '../../../kuaizhizao/services/purchase-requisition';
 import type { SalesInvoice, SalesInvoiceListParams } from '../../types/finance/sales-invoice';
 
@@ -31,38 +32,38 @@ export type SalesInvoicePullCandidate = {
 
 export const salesInvoiceService = {
   list: (params: SalesInvoiceListParams) =>
-    apiRequest<{ items: SalesInvoice[]; total: number }>('/apps/kuaicaiwu/sales-invoices', {
+    apiRequest<{ items: SalesInvoice[]; total: number }>('/apps/kuaizhizao/sales-invoices', {
       method: 'GET',
       params,
     }),
 
-  listSalesOrderPullCandidates: async (params?: { skip?: number; limit?: number; keyword?: string }) =>
+  listSalesOrderPullCandidates: async (params?: FinancePullCandidateListParams) =>
     apiRequest<{ data: SalesInvoicePullCandidate[]; total: number; success: boolean }>(
-      '/apps/kuaicaiwu/sales-invoices/pull-candidates/sales-orders',
+      '/apps/kuaizhizao/sales-invoices/pull-candidates/sales-orders',
       { method: 'GET', params },
     ),
-  listSalesDeliveryPullCandidates: async (params?: { skip?: number; limit?: number; keyword?: string }) =>
+  listSalesDeliveryPullCandidates: async (params?: FinancePullCandidateListParams) =>
     apiRequest<{ data: SalesInvoicePullCandidate[]; total: number; success: boolean }>(
-      '/apps/kuaicaiwu/sales-invoices/pull-candidates/sales-deliveries',
+      '/apps/kuaizhizao/sales-invoices/pull-candidates/sales-deliveries',
       { method: 'GET', params },
     ),
   previewPullFromSalesOrder: async (orderId: number) =>
-    apiRequest<SalesInvoicePullPreview>(`/apps/kuaicaiwu/sales-invoices/from-sales-order/${orderId}/pull-preview`, {
+    apiRequest<SalesInvoicePullPreview>(`/apps/kuaizhizao/sales-invoices/from-sales-order/${orderId}/pull-preview`, {
       method: 'GET',
     }),
   previewPullFromSalesDelivery: async (deliveryId: number) =>
     apiRequest<SalesInvoicePullPreview>(
-      `/apps/kuaicaiwu/sales-invoices/from-sales-delivery/${deliveryId}/pull-preview`,
+      `/apps/kuaizhizao/sales-invoices/from-sales-delivery/${deliveryId}/pull-preview`,
       { method: 'GET' },
     ),
-  listReceivablePullCandidates: async (params?: { skip?: number; limit?: number; keyword?: string }) =>
+  listReceivablePullCandidates: async (params?: FinancePullCandidateListParams) =>
     apiRequest<{ data: SalesInvoicePullCandidate[]; total: number; success: boolean }>(
-      '/apps/kuaicaiwu/sales-invoices/pull-candidates/receivables',
+      '/apps/kuaizhizao/sales-invoices/pull-candidates/receivables',
       { method: 'GET', params },
     ),
   previewPullFromReceivable: async (receivableId: number) =>
     apiRequest<SalesInvoicePullPreview>(
-      `/apps/kuaicaiwu/sales-invoices/from-receivable/${receivableId}/pull-preview`,
+      `/apps/kuaizhizao/sales-invoices/from-receivable/${receivableId}/pull-preview`,
       { method: 'GET' },
     ),
 };

@@ -8,7 +8,9 @@ from datetime import date
 from decimal import Decimal
 from typing import Optional
 
-from apps.common.optional_pro import import_pro_module
+from apps.kuaizhizao.finance.constants import finance_source_types as finance_source_types_module
+from apps.kuaizhizao.finance.schemas import finance as finance_schema_module
+from apps.kuaizhizao.finance.services import finance_service as finance_service_module
 from apps.kuaizhizao.models.sales_contract import SalesContract
 from apps.kuaizhizao.models.sales_contract_milestone import SalesContractMilestone
 from apps.kuaizhizao.models.purchase_order import PurchaseOrder
@@ -28,9 +30,8 @@ class ContractMilestoneBillingService:
     def _ensure_finance(self) -> None:
         if self._receivable_service is not None:
             return
-        svc = import_pro_module("apps.kuaicaiwu.services.finance_service")
-        self._receivable_service = svc.ReceivableService()
-        self._payable_service = svc.PayableService()
+        self._receivable_service = finance_service_module.ReceivableService()
+        self._payable_service = finance_service_module.PayableService()
 
     @property
     def receivable_service(self):
@@ -44,11 +45,11 @@ class ContractMilestoneBillingService:
 
     @staticmethod
     def _finance_schemas():
-        return import_pro_module("apps.kuaicaiwu.schemas.finance")
+        return finance_schema_module
 
     @staticmethod
     def _finance_source_types():
-        return import_pro_module("apps.kuaicaiwu.constants.finance_source_types")
+        return finance_source_types_module
 
     async def resolve_contract_billing_mode(
         self, tenant_id: int, customer_id: Optional[int], contract: SalesContract

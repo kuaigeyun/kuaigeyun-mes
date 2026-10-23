@@ -152,6 +152,10 @@ const MoldMaintenanceSchemesPage: React.FC = () => {
 
   const [current, setCurrent] = useState<MaintenanceScheme | null>(null);
 
+  const [formInitialValues, setFormInitialValues] = useState<Record<string, unknown> | undefined>(
+    undefined,
+  );
+
   const [itemOptions, setItemOptions] = useState<{ label: string; value: number }[]>([]);
 
   const {
@@ -212,13 +216,15 @@ const MoldMaintenanceSchemesPage: React.FC = () => {
 
     setCurrent(null);
 
+    setFormInitialValues({
+      is_active: true,
+      trigger_type: 'usage_count',
+      lines: [{ sort_order: 0 }],
+    });
+
     setModalVisible(true);
 
     void loadItemOptions();
-
-    formRef.current?.resetFields();
-
-    formRef.current?.setFieldsValue({ is_active: true, trigger_type: 'usage_count', lines: [{ sort_order: 0 }] });
 
   };
 
@@ -238,11 +244,7 @@ const MoldMaintenanceSchemesPage: React.FC = () => {
 
       setCurrent(loaded);
 
-      setModalVisible(true);
-
-      void loadItemOptions();
-
-      formRef.current?.setFieldsValue({
+      setFormInitialValues({
 
         ...loaded,
 
@@ -258,6 +260,10 @@ const MoldMaintenanceSchemesPage: React.FC = () => {
         })),
 
       });
+
+      setModalVisible(true);
+
+      void loadItemOptions();
 
     } catch (error: unknown) {
 
@@ -706,11 +712,16 @@ const MoldMaintenanceSchemesPage: React.FC = () => {
 
         open={modalVisible}
 
-        onClose={() => setModalVisible(false)}
+        onClose={() => {
+          setModalVisible(false);
+          setFormInitialValues(undefined);
+        }}
 
         onFinish={handleSubmit}
 
         isEdit={isEdit}
+
+        initialValues={formInitialValues}
 
         width={MODAL_CONFIG.LARGE_WIDTH}
 

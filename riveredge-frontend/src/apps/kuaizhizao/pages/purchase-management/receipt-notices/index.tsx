@@ -132,7 +132,8 @@ import {
 } from '../../../components/DocumentAttachmentsReadonly';
 import { mapAttachmentsToUploadList, normalizeDocumentAttachments } from '../../../utils/documentAttachments';
 import { formatBusinessDateOnly, formatDateTime, formatQuantity, formatPrice, formatAmount } from '../../../../../utils/format';
-import { QuantityWithUnitDisplay } from '../../../../../components/quantity-with-unit';
+import { QuantityWithUnitDisplay, buildDocumentLineDualQuantityFormColumns } from '../../../../../components/quantity-with-unit';
+import { pickDocumentLineDualQuantityFields } from '../../../../../utils/materialDualQuantity';
 import { withSingleNewShortcutHint } from '../../../../../utils/globalNewShortcut';
 interface ReceiptNoticeDetail extends ReceiptNotice {
   items?: { id?: number; material_code: string; material_name: string; material_unit: string; notice_quantity: number; unit_price?: number; total_amount?: number }[];
@@ -1095,34 +1096,17 @@ const ReceiptNoticesPage: React.FC = () => {
           </AntForm.Item>
         ),
       },
-      {
-        title: t('common.unit'),
-        dataIndex: 'material_unit',
-        width: 80,
-        render: (_: any, __: any, index: number) => (
-          <AntForm.Item name={[index, 'material_unit']} style={{ margin: 0 }}>
-            <Input placeholder={t('common.unit')} size="small" />
-          </AntForm.Item>
-        ),
-      },
-      {
-        title: t('common.quantity'),
-        dataIndex: 'notice_quantity',
-        width: 100,
-        align: 'right' as const,
-        render: (_: any, __: any, index: number) => (
-          <AntForm.Item
-            name={[index, 'notice_quantity']}
-            rules={[
-              { required: true, message: t('common.required') },
-              { type: 'number', min: 0.01, message: t('app.kuaizhizao.shipmentNotice.quantityPositive') },
-            ]}
-            style={{ margin: 0 }}
-          >
-            <InputNumber placeholder={t('common.quantity')} min={0} precision={quantityDecimals} style={{ width: '100%' }} size="small" />
-          </AntForm.Item>
-        ),
-      },
+      ...buildDocumentLineDualQuantityFormColumns({
+        t,
+        getForm: () => createFormRef.current,
+        quantityField: 'notice_quantity',
+        unitField: 'material_unit',
+        scenario: 'purchase',
+        quantityDecimals,
+        unitWidth: 80,
+        quantityWidth: 180,
+        controlSize: 'small',
+      }),
       {
         title: t('app.kuaizhizao.shipmentNotice.import.unitPrice'),
         dataIndex: 'unit_price',
@@ -1362,6 +1346,7 @@ const ReceiptNoticesPage: React.FC = () => {
           material_code: it.material_code,
           material_name: it.material_name,
           material_unit: it.material_unit || defaultUnit,
+          ...pickDocumentLineDualQuantityFields(it as Record<string, unknown>),
           notice_quantity: Number(it.notice_quantity) || 0,
           unit_price: it.unit_price || 0,
         })),

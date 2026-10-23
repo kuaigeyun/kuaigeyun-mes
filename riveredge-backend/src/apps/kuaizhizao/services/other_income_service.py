@@ -93,6 +93,18 @@ class OtherIncomeService(AppBaseService[OtherIncome]):
         total, line_rows = await self._sum_and_validate_lines(tenant_id, data.lines)
         user = await self.get_user_info(created_by)
         code = (data.income_code or await allocate_other_income_code(tenant_id)).strip().upper()
+        from apps.kuaizhizao.services.document_recognition import ensure_revenue_recognition_on_create
+
+        customer_id = (
+            int(data.counterparty_id)
+            if (data.counterparty_kind or "").lower() == "customer" and data.counterparty_id
+            else None
+        )
+        revenue_recognition = await ensure_revenue_recognition_on_create(
+            tenant_id,
+            customer_id,
+            getattr(data, "revenue_recognition", None),
+        )
         async with in_transaction():
             head = await OtherIncome.create(
                 tenant_id=tenant_id,
@@ -112,6 +124,7 @@ class OtherIncomeService(AppBaseService[OtherIncome]):
                 project_name=data.project_name,
                 notes=data.notes,
                 attachments=data.attachments,
+                revenue_recognition=revenue_recognition,
                 created_by=created_by,
                 created_by_name=user["name"],
                 updated_by=created_by,

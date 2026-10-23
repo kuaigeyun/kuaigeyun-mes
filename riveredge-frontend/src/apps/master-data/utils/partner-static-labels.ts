@@ -35,14 +35,51 @@ const ENTERPRISE_TYPE_KEYS: Record<string, string> = {
   other: 'field.partner.enterpriseType.other',
 };
 
-const SETTLEMENT_KEYS: Record<string, string> = {
+const PAYMENT_METHOD_KEYS: Record<string, string> = {
   cash: 'field.partner.settlementMethod.cash',
   bank_transfer: 'field.partner.settlementMethod.bankTransfer',
   bank_acceptance: 'field.partner.settlementMethod.bankAcceptance',
   commercial_acceptance: 'field.partner.settlementMethod.commercialAcceptance',
-  monthly: 'field.partner.settlementMethod.monthly',
-  prepaid: 'field.partner.settlementMethod.prepaid',
   other: 'field.partner.settlementMethod.other',
+};
+
+const SETTLEMENT_TERMS_KEYS: Record<string, string> = {
+  prepaid: 'field.partner.settlementMethod.prepaid',
+  pay_before_ship: 'field.partner.settlementMethod.payBeforeShip',
+  spot: 'field.partner.settlementMethod.spot',
+  cod: 'field.partner.settlementMethod.cod',
+  net_terms: 'field.partner.settlementMethod.netTerms',
+  /** @deprecated 库内历史值，展示仍可读 */
+  monthly: 'field.partner.settlementMethod.monthly',
+  bimonthly: 'field.partner.settlementMethod.bimonthly',
+  quarterly: 'field.partner.settlementMethod.quarterly',
+  installment: 'field.partner.settlementMethod.installment',
+  progress: 'field.partner.settlementMethod.progress',
+};
+
+const SETTLEMENT_TERMS_CN_ALIASES: Record<string, string> = {
+  月结: 'net_terms',
+  双月结: 'net_terms',
+  季结: 'net_terms',
+  季度结: 'net_terms',
+  预付款: 'prepaid',
+  预付: 'prepaid',
+  款到发货: 'pay_before_ship',
+  先款后货: 'pay_before_ship',
+  现款现货: 'spot',
+  货到付款: 'cod',
+  账期结算: 'net_terms',
+  账期: 'net_terms',
+  分期付款: 'installment',
+  分期: 'installment',
+  进度款: 'progress',
+  按进度: 'progress',
+};
+
+/** @deprecated 拆分前合并码表，仅用于旧 Excel 导入列「结算方式」解析 */
+const LEGACY_SETTLEMENT_KEYS: Record<string, string> = {
+  ...PAYMENT_METHOD_KEYS,
+  ...SETTLEMENT_TERMS_KEYS,
 };
 
 function mapLabel(t: TFunction, map: Record<string, string>, code?: string | null): string {
@@ -82,8 +119,8 @@ export const PARTNER_TAXPAYER_TYPE_IMPORT_OPTIONS = Object.keys(TAXPAYER_TYPE_KE
 /** @deprecated 请用 buildPartnerEnterpriseTypeImportOptions(t) */
 export const PARTNER_ENTERPRISE_TYPE_IMPORT_OPTIONS = Object.keys(ENTERPRISE_TYPE_KEYS);
 
-/** @deprecated 请用 buildPartnerSettlementMethodImportOptions(t) */
-export const PARTNER_SETTLEMENT_METHOD_IMPORT_OPTIONS = Object.keys(SETTLEMENT_KEYS);
+/** @deprecated 请用 buildPartnerDefaultPaymentMethodImportOptions(t) */
+export const PARTNER_SETTLEMENT_METHOD_IMPORT_OPTIONS = Object.keys(LEGACY_SETTLEMENT_KEYS);
 
 export function buildPartnerInvoiceTypeImportOptions(t: TFunction): string[] {
   return buildImportOptions(t, INVOICE_TYPE_KEYS);
@@ -97,8 +134,17 @@ export function buildPartnerEnterpriseTypeImportOptions(t: TFunction): string[] 
   return buildImportOptions(t, ENTERPRISE_TYPE_KEYS);
 }
 
+export function buildPartnerDefaultPaymentMethodImportOptions(t: TFunction): string[] {
+  return buildImportOptions(t, PAYMENT_METHOD_KEYS);
+}
+
+export function buildPartnerSettlementTermsImportOptions(t: TFunction): string[] {
+  return buildImportOptions(t, SETTLEMENT_TERMS_KEYS);
+}
+
+/** @deprecated 旧模板单列「结算方式」 */
 export function buildPartnerSettlementMethodImportOptions(t: TFunction): string[] {
-  return buildImportOptions(t, SETTLEMENT_KEYS);
+  return buildImportOptions(t, LEGACY_SETTLEMENT_KEYS);
 }
 
 export function parsePartnerInvoiceTypeImport(raw?: string | null, t?: TFunction): string | undefined {
@@ -125,12 +171,48 @@ export function parsePartnerEnterpriseTypeImport(raw?: string | null, t?: TFunct
   return parseStaticImport(raw, t, ENTERPRISE_TYPE_KEYS);
 }
 
+export function parsePartnerDefaultPaymentMethodImport(raw?: string | null, t?: TFunction): string | undefined {
+  if (!t) {
+    const v = String(raw ?? '').trim();
+    return v && v in PAYMENT_METHOD_KEYS ? v : undefined;
+  }
+  return parseStaticImport(raw, t, PAYMENT_METHOD_KEYS);
+}
+
+export function parsePartnerSettlementTermsImport(raw?: string | null, t?: TFunction): string | undefined {
+  const trimmed = String(raw ?? '').trim();
+  if (!trimmed) return undefined;
+  const fromCn = SETTLEMENT_TERMS_CN_ALIASES[trimmed];
+  if (fromCn) return fromCn;
+  const lowered = trimmed.toLowerCase();
+  if (lowered in SETTLEMENT_TERMS_KEYS) return lowered;
+  if (!t) return undefined;
+  return parseStaticImport(raw, t, SETTLEMENT_TERMS_KEYS);
+}
+
+/** 旧导入列：解析为 { defaultPaymentMethodCode?, settlementTermsCode? } */
+export function splitLegacyPartnerSettlementMethodImport(
+  raw?: string | null,
+  t?: TFunction,
+): { defaultPaymentMethodCode?: string; settlementTermsCode?: string } {
+  const code = parsePartnerSettlementMethodImport(raw, t);
+  if (!code) return {};
+  if (code in SETTLEMENT_TERMS_KEYS) {
+    return { settlementTermsCode: code };
+  }
+  if (code in PAYMENT_METHOD_KEYS) {
+    return { defaultPaymentMethodCode: code };
+  }
+  return {};
+}
+
+/** @deprecated 旧单列解析，优先匹配付款方式再匹配结算条款 */
 export function parsePartnerSettlementMethodImport(raw?: string | null, t?: TFunction): string | undefined {
   if (!t) {
     const v = String(raw ?? '').trim();
     return v || undefined;
   }
-  return parseStaticImport(raw, t, SETTLEMENT_KEYS);
+  return parseStaticImport(raw, t, LEGACY_SETTLEMENT_KEYS);
 }
 
 export function partnerInvoiceTypeLabel(t: TFunction, code?: string | null): string {
@@ -145,8 +227,48 @@ export function partnerEnterpriseTypeLabel(t: TFunction, code?: string | null): 
   return mapLabel(t, ENTERPRISE_TYPE_KEYS, code);
 }
 
+export function partnerDefaultPaymentMethodLabel(t: TFunction, code?: string | null): string {
+  return mapLabel(t, PAYMENT_METHOD_KEYS, code);
+}
+
+/** 单据头付款方式下拉（与客商默认付款方式同码表） */
+export function partnerPaymentMethodSelectOptions(
+  t: TFunction,
+): Array<{ label: string; value: string }> {
+  return Object.keys(PAYMENT_METHOD_KEYS).map((value) => ({
+    value,
+    label: mapLabel(t, PAYMENT_METHOD_KEYS, value),
+  }));
+}
+
+/** 单据头结算方式下拉（与客商结算方式同码表；不含历史 monthly 等） */
+export function partnerSettlementTermsSelectOptions(
+  t: TFunction,
+): Array<{ label: string; value: string }> {
+  const current = [
+    'prepaid',
+    'pay_before_ship',
+    'spot',
+    'cod',
+    'net_terms',
+    'installment',
+    'progress',
+  ];
+  return current.map((value) => ({
+    value,
+    label: mapLabel(t, SETTLEMENT_TERMS_KEYS, value),
+  }));
+}
+
+export function partnerSettlementTermsLabel(t: TFunction, code?: string | null): string {
+  return mapLabel(t, SETTLEMENT_TERMS_KEYS, code);
+}
+
+/** @deprecated 使用 partnerDefaultPaymentMethodLabel / partnerSettlementTermsLabel */
 export function partnerSettlementMethodLabel(t: TFunction, code?: string | null): string {
-  return mapLabel(t, SETTLEMENT_KEYS, code);
+  if (code == null || code === '') return '—';
+  if (code in SETTLEMENT_TERMS_KEYS) return partnerSettlementTermsLabel(t, code);
+  return partnerDefaultPaymentMethodLabel(t, code);
 }
 
 /** 客户主数据 — 应收确认覆盖（空=跟随组织） */
@@ -155,6 +277,13 @@ export function partnerRevenueRecognitionOverrideLabel(t: TFunction, code?: stri
   if (code === 'on_shipment') return t('pages.system.configCenter.param.finance_revenue_recognition_opt_on_shipment');
   if (code === 'on_invoice') return t('pages.system.configCenter.param.finance_revenue_recognition_opt_on_invoice');
   if (code === 'manual') return t('pages.system.configCenter.param.finance_revenue_recognition_opt_manual');
+  if (code === 'on_partner_statement') {
+    return t('pages.system.configCenter.param.finance_revenue_recognition_opt_on_partner_statement');
+  }
+  if (code === 'on_milestone') {
+    return t('pages.system.configCenter.param.finance_revenue_recognition_opt_on_milestone');
+  }
+  if (code === 'mixed') return t('pages.system.configCenter.param.finance_revenue_recognition_opt_mixed');
   return code;
 }
 
@@ -166,5 +295,8 @@ export function partnerPayableRecognitionOverrideLabel(t: TFunction, code?: stri
     return t('pages.system.configCenter.param.finance_payable_recognition_opt_on_purchase_invoice');
   }
   if (code === 'manual') return t('pages.system.configCenter.param.finance_payable_recognition_opt_manual');
+  if (code === 'on_partner_statement') {
+    return t('pages.system.configCenter.param.finance_payable_recognition_opt_on_partner_statement');
+  }
   return code;
 }

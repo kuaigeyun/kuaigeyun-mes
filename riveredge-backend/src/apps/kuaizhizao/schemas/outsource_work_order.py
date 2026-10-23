@@ -48,6 +48,12 @@ class OutsourceWorkOrderBase(BaseModel):
     planned_end_date: Optional[datetime] = Field(None, description="计划结束时间")
     remarks: Optional[str] = Field(None, description="备注")
     attachments: Optional[List[dict]] = Field(None, description="附件列表")
+    payable_recognition: Optional[str] = Field(
+        None,
+        max_length=32,
+        description="立账策略（应付确认时点）",
+        alias="payableRecognition",
+    )
 
 
 class OutsourceWorkOrderCreate(OutsourceWorkOrderBase):
@@ -272,6 +278,12 @@ class OutsourceMaterialReceiptBase(BaseModel):
     status: str = Field("draft", description="状态")
     received_at: Optional[datetime] = Field(None, description="收货时间")
     remarks: Optional[str] = Field(None, description="备注")
+    payable_recognition: Optional[str] = Field(
+        None,
+        max_length=32,
+        description="立账策略（应付确认时点）",
+        alias="payableRecognition",
+    )
 
 
 class OutsourceMaterialReceiptCreate(OutsourceMaterialReceiptBase):

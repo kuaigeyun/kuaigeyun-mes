@@ -155,7 +155,10 @@ import { CODE_FONT_FAMILY } from '../constants/fonts';
 import { clearSessionScopedQueries } from '../utils/clearSessionQueries';
 import { swallowRequestCancellation } from '../utils/requestCancellation';
 import { prefetchNumericPrecision } from '../hooks/useNumericPrecision';
-import { getInstalledApplicationList } from '../services/application';
+import {
+  getInstalledApplicationList,
+  installedApplicationsQueryKey,
+} from '../services/application';
 import {
   isDataCenterSystemPath,
   isKuaiconnectReady,
@@ -1464,10 +1467,7 @@ export default function BasicLayout({ children }: { children: React.ReactNode })
   }, []);
 
   const { data: installedApps } = useQuery({
-    queryKey: [
-      'installedApplications',
-      { is_active: true, tenantId: tenantIdStrForHome },
-    ],
+    queryKey: installedApplicationsQueryKey(tenantIdStrForHome),
     queryFn: () => getInstalledApplicationList({ is_active: true }),
     ...layoutShellQueryOptions,
     staleTime: 5 * 60 * 1000,

@@ -43,8 +43,8 @@ class FileService:
     
     # 文件上传目录（从配置读取，默认 ./uploads）
     UPLOAD_DIR = getattr(settings, "FILE_UPLOAD_DIR", "./uploads")
-    # 最大文件大小（默认 100MB）
-    MAX_FILE_SIZE = getattr(settings, "MAX_FILE_SIZE", 100 * 1024 * 1024)
+    # 最大文件大小（默认 200MB，与 infra MAX_FILE_SIZE 一致）
+    MAX_FILE_SIZE = getattr(settings, "MAX_FILE_SIZE", 200 * 1024 * 1024)
     
     # 安全白名单：只允许常见的非执行类文件
     ALLOWED_EXTENSIONS = {

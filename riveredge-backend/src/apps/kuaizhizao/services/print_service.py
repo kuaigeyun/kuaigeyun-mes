@@ -1197,7 +1197,7 @@ class DocumentPrintService:
 
         elif document_type == "finance_payment":
             require_pro_orm("kuaicaiwu")
-            from apps.kuaicaiwu.models.payment import Payment as FinancePayment
+            from apps.kuaizhizao.finance.models.payment import Payment as FinancePayment
 
             document = await FinancePayment.get_or_none(
                 tenant_id=tenant_id, id=document_id, deleted_at__isnull=True
@@ -1917,7 +1917,7 @@ class DocumentPrintService:
         """格式化快财务付款单打印数据（朴素黑白）"""
         from core.utils.amount_precision import format_business_amount
         require_pro_orm("kuaicaiwu")
-        from apps.kuaicaiwu.services.finance_voucher_enrichment import (
+        from apps.kuaizhizao.finance.services.finance_voucher_enrichment import (
             _list_payment_pull_source_docs,
         )
         from infra.services.business_config_service import BusinessConfigService
@@ -1952,7 +1952,7 @@ class DocumentPrintService:
         bank_label = ""
         if getattr(payment, "bank_account_id", None):
             require_pro_orm("kuaicaiwu")
-            from apps.kuaicaiwu.models.bank_account import BankAccount
+            from apps.kuaizhizao.finance.models.bank_account import BankAccount
 
             acct = await BankAccount.get_or_none(
                 tenant_id=payment.tenant_id,

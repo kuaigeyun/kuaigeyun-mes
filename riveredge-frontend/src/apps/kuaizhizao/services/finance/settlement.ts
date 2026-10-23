@@ -2,7 +2,7 @@ import { apiRequest } from '../../../../services/api';
 import type { DocumentPushPreview } from '../../../kuaizhizao/services/purchase-requisition';
 import { SettlementRecord } from '../../types/finance/settlement';
 
-const SETTLEMENT_API = '/apps/kuaicaiwu/settlement';
+const SETTLEMENT_API = '/apps/kuaizhizao/settlement';
 
 export type SettlementPreview = DocumentPushPreview & {
   business_type?: 'receivable' | 'payable';

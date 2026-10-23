@@ -42,11 +42,9 @@ import { ThemedSegmented } from '../../../../../components/themed-segmented';
 import { UniPullCreateToolbar } from '../../../../../components/uni-pull';
 import {
   UniPullQueryModal,
-  filterByPullScope,
-  paginatePullRows,
-  UNI_PULL_QUERY_MAX_FETCH_LIMIT,
   useUniPullQuery,
 } from '../../../../../components/uni-pull-query';
+import { loadFinancePullCandidatePage } from '../shared/loadFinancePullCandidatePage';
 import { getChineseInvoiceLifecycle } from '../../../utils/financeLifecycle';
 import {
   buildReviewStatusEnum,
@@ -262,16 +260,14 @@ const SalesInvoicesPage: React.FC = () => {
     scopeOptions: pullQueryScopeOptions,
     defaultScope: 'pullable',
     isRowDisabled: (record) => !isPullSalesInvoiceSelectable(record),
-    loadData: async ({ keyword, page, pageSize, scope }) => {
+    loadData: async (params) => {
       try {
-        const res = await salesInvoiceService.listSalesOrderPullCandidates({
-          skip: 0,
-          limit: UNI_PULL_QUERY_MAX_FETCH_LIMIT,
-          keyword: keyword.trim() || undefined,
-        });
-        const rows = res?.data ?? [];
-        const filtered = filterByPullScope(rows, scope, isPullSalesInvoiceSelectable);
-        return paginatePullRows(filtered, page, pageSize);
+        return await loadFinancePullCandidatePage(
+          params,
+          params.scope,
+          isPullSalesInvoiceSelectable,
+          (api) => salesInvoiceService.listSalesOrderPullCandidates(api),
+        );
       } catch (e: unknown) {
         messageApi.error(resolveApiErrorMessage(e, t(`${P}.loadSourceFailed`)));
         return { data: [], total: 0 };
@@ -295,16 +291,14 @@ const SalesInvoicesPage: React.FC = () => {
     scopeOptions: pullQueryScopeOptions,
     defaultScope: 'pullable',
     isRowDisabled: (record) => !isPullSalesInvoiceSelectable(record),
-    loadData: async ({ keyword, page, pageSize, scope }) => {
+    loadData: async (params) => {
       try {
-        const res = await salesInvoiceService.listSalesDeliveryPullCandidates({
-          skip: 0,
-          limit: UNI_PULL_QUERY_MAX_FETCH_LIMIT,
-          keyword: keyword.trim() || undefined,
-        });
-        const rows = res?.data ?? [];
-        const filtered = filterByPullScope(rows, scope, isPullSalesInvoiceSelectable);
-        return paginatePullRows(filtered, page, pageSize);
+        return await loadFinancePullCandidatePage(
+          params,
+          params.scope,
+          isPullSalesInvoiceSelectable,
+          (api) => salesInvoiceService.listSalesDeliveryPullCandidates(api),
+        );
       } catch (e: unknown) {
         messageApi.error(resolveApiErrorMessage(e, t(`${P}.loadSourceFailed`)));
         return { data: [], total: 0 };
@@ -328,16 +322,14 @@ const SalesInvoicesPage: React.FC = () => {
     scopeOptions: pullQueryScopeOptions,
     defaultScope: 'pullable',
     isRowDisabled: (record) => !isPullSalesInvoiceSelectable(record),
-    loadData: async ({ keyword, page, pageSize, scope }) => {
+    loadData: async (params) => {
       try {
-        const res = await salesInvoiceService.listReceivablePullCandidates({
-          skip: 0,
-          limit: UNI_PULL_QUERY_MAX_FETCH_LIMIT,
-          keyword: keyword.trim() || undefined,
-        });
-        const rows = res?.data ?? [];
-        const filtered = filterByPullScope(rows, scope, isPullSalesInvoiceSelectable);
-        return paginatePullRows(filtered, page, pageSize);
+        return await loadFinancePullCandidatePage(
+          params,
+          params.scope,
+          isPullSalesInvoiceSelectable,
+          (api) => salesInvoiceService.listReceivablePullCandidates(api),
+        );
       } catch (e: unknown) {
         messageApi.error(resolveApiErrorMessage(e, t(`${P}.loadSourceFailed`)));
         return { data: [], total: 0 };
@@ -1054,6 +1046,7 @@ const SalesInvoicesPage: React.FC = () => {
         scopeOptions={pullFromSalesOrderQuery.scopeOptions}
         scope={pullFromSalesOrderQuery.scope}
         onScopeChange={pullFromSalesOrderQuery.handleScopeChange}
+        pullQuery={pullFromSalesOrderQuery.pullQuery}
         okText={t('common.next')}
       />
 
@@ -1087,6 +1080,7 @@ const SalesInvoicesPage: React.FC = () => {
         scopeOptions={pullFromSalesDeliveryQuery.scopeOptions}
         scope={pullFromSalesDeliveryQuery.scope}
         onScopeChange={pullFromSalesDeliveryQuery.handleScopeChange}
+        pullQuery={pullFromSalesDeliveryQuery.pullQuery}
         okText={t('common.next')}
       />
 
@@ -1120,6 +1114,7 @@ const SalesInvoicesPage: React.FC = () => {
         scopeOptions={pullFromReceivableQuery.scopeOptions}
         scope={pullFromReceivableQuery.scope}
         onScopeChange={pullFromReceivableQuery.handleScopeChange}
+        pullQuery={pullFromReceivableQuery.pullQuery}
         okText={t('common.next')}
       />
 

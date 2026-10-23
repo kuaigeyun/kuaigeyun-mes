@@ -22,6 +22,7 @@ _PRO_APPS = frozenset(
     }
 )
 _PRO_APP_PREFIXES = ("ind_", "spoke_")
+_HOST_FINANCE_MODULE_PREFIX = "apps.kuaizhizao.finance."
 
 
 def _normalize_pro_app(app_code: str) -> str:
@@ -40,6 +41,66 @@ def pro_app_available(app_code: str) -> bool:
     if not mod:
         return False
     return importlib.util.find_spec(f"apps.{mod}") is not None
+
+
+def host_finance_orm_ready() -> bool:
+    """快制造宿主财务管理 ORM 已就绪：FINANCE_MANAGEMENT 清单内每个模块均已注册并绑定连接。"""
+    from tortoise import Tortoise
+
+    from apps.kuaizhizao.finance.orm_models_finance_management import (
+        FINANCE_MANAGEMENT_ORM_MODEL_MODULES,
+    )
+
+    if not getattr(Tortoise, "_inited", False):
+        return False
+
+    bound_modules: set[str] = set()
+    prefix = "apps.kuaizhizao.finance.models."
+    for app_models in (Tortoise.apps or {}).values():
+        for model in app_models.values():
+            module_name = getattr(model, "__module__", "") or ""
+            if not module_name.startswith(prefix):
+                continue
+            meta = getattr(model, "_meta", None)
+            if meta is not None and getattr(meta, "default_connection", None) is not None:
+                bound_modules.add(module_name)
+
+    for required in FINANCE_MANAGEMENT_ORM_MODEL_MODULES:
+        if required not in bound_modules:
+            return False
+    return bool(FINANCE_MANAGEMENT_ORM_MODEL_MODULES)
+
+
+def finance_orm_ready() -> bool:
+    """应收应付/收付款/发票等财务管理 ORM 可查（宿主真源；兼容旧版仍注册在 kuaicaiwu 的部署）。"""
+    if host_finance_orm_ready():
+        return True
+    if not pro_app_available("kuaicaiwu"):
+        return False
+    from tortoise import Tortoise
+
+    if not getattr(Tortoise, "_inited", False):
+        return False
+    legacy_prefix = "apps.kuaicaiwu.models."
+    finance_markers = (
+        "payable",
+        "receivable",
+        "purchase_invoice",
+        "payment",
+        "receipt",
+    )
+    for app_models in (Tortoise.apps or {}).values():
+        for model in app_models.values():
+            module_name = getattr(model, "__module__", "") or ""
+            if not module_name.startswith(legacy_prefix):
+                continue
+            tail = module_name[len(legacy_prefix) :]
+            if tail.split(".")[0] not in finance_markers:
+                continue
+            meta = getattr(model, "_meta", None)
+            if meta is not None and getattr(meta, "default_connection", None) is not None:
+                return True
+    return False
 
 
 def pro_orm_ready(app_code: str) -> bool:
@@ -68,6 +129,16 @@ def pro_orm_ready(app_code: str) -> bool:
     return False
 
 
+def require_finance_orm() -> None:
+    """写路径门禁：宿主财务管理 ORM 未就绪时明确报错。"""
+    if finance_orm_ready():
+        return
+    raise BusinessLogicError(
+        "财务管理 ORM 未就绪，无法使用该功能。"
+        "请确认快制造已启用，或重启服务后再试。"
+    )
+
+
 def require_pro_orm(app_code: str) -> None:
     """写路径门禁：专业包 ORM 未就绪时明确报错，禁止继续查库。"""
     app = _normalize_pro_app(app_code)
@@ -76,8 +147,8 @@ def require_pro_orm(app_code: str) -> None:
     label = app.replace("_", "-")
     if pro_app_available(app):
         raise BusinessLogicError(
-            f"专业包应用「{label}」已组装但未启用或 ORM 未就绪，无法使用该功能。"
-            "请在应用中心启用该应用并等待服务就绪后再试。"
+            f"专业包应用「{label}」已组装但 ORM 未就绪，无法使用该功能。"
+            "请确认宿主应用（如快制造）已启用，或重启服务后再试。"
         )
     raise BusinessLogicError(
         f"当前环境未安装专业包应用「{label}」，无法使用该功能。"
@@ -85,14 +156,26 @@ def require_pro_orm(app_code: str) -> None:
     )
 
 
+def _is_host_finance_module(path: str) -> bool:
+    return (path or "").startswith(_HOST_FINANCE_MODULE_PREFIX)
+
+
 def import_pro_module(module_path: str) -> ModuleType:
     """
-    导入专业包模块。
+    导入专业包模块，或快制造宿主财务管理（apps.kuaizhizao.finance.*）。
     缺失时抛 BusinessLogicError（明确能力缺口），禁止静默降级为假实现。
     """
     path = (module_path or "").strip()
     if not path.startswith("apps."):
         raise ValueError(f"invalid pro module path: {module_path!r}")
+    if _is_host_finance_module(path):
+        require_finance_orm()
+        try:
+            return importlib.import_module(path)
+        except ImportError as exc:
+            raise BusinessLogicError(
+                "快制造财务管理模块加载失败，请确认快制造已启用并重启服务后再试。"
+            ) from exc
     parts = path.split(".")
     app = parts[1] if len(parts) > 1 else ""
     if not _is_known_pro_app(app):
@@ -118,6 +201,13 @@ def import_pro_attr(module_path: str, attr: str) -> Any:
 def try_import_pro_module(module_path: str) -> Optional[ModuleType]:
     """仅用于「无专业包则跳过该分支」的只读探测；不得用于掩盖业务错误。"""
     path = (module_path or "").strip()
+    if _is_host_finance_module(path):
+        if not finance_orm_ready():
+            return None
+        try:
+            return importlib.import_module(path)
+        except ImportError:
+            return None
     parts = path.split(".")
     app = parts[1] if len(parts) > 1 else ""
     if not _is_known_pro_app(app) or not pro_app_available(app):

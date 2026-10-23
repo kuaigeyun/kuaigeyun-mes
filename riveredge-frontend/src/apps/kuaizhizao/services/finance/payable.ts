@@ -1,15 +1,39 @@
 import { apiRequest } from '../../../../services/api';
+import type { FinancePullCandidateListParams } from './financePullListParams';
 import type { DocumentPushPreview } from '../../../kuaizhizao/services/purchase-requisition';
 import { Payable, PayableCreateData, PayableListParams, PaymentRecordCreate } from '../../types/finance/payable';
 
-const PAYABLE_API = '/apps/kuaicaiwu/payables';
+const PAYABLE_API = '/apps/kuaizhizao/payables';
+
+export type PayablePullReceiptDetailLine = {
+  line_no: number;
+  purchase_receipt_item_id: number;
+  material_code: string;
+  material_name: string;
+  material_spec?: string | null;
+  unit: string;
+  quantity: number;
+  unit_price: number;
+  amount: number;
+  occupied_amount: number;
+  max_push_amount: number;
+  max_push_quantity: number;
+};
 
 export type PayablePullPreview = DocumentPushPreview & {
   source_type?: 'purchase_order' | 'purchase_receipt';
+  source_ids?: number[];
   supplier_id?: number;
   supplier_name?: string;
   purchase_order_id?: number | null;
   purchase_order_code?: string | null;
+  max_push_total?: number;
+  detail_lines?: PayablePullReceiptDetailLine[];
+};
+
+export type PullPurchaseReceiptLinePayload = {
+  purchase_receipt_item_id: number;
+  amount: number;
 };
 
 export type PayablePullCandidate = {
@@ -18,6 +42,7 @@ export type PayablePullCandidate = {
   order_code?: string;
   receipt_code?: string;
   supplier_name?: string;
+  supplier_id?: number;
   source_status?: string;
   source_date?: string;
   amount?: number;
@@ -43,13 +68,13 @@ export const payableService = {
     });
   },
 
-  listPurchaseOrderPullCandidates: async (params?: { skip?: number; limit?: number; keyword?: string }) =>
+  listPurchaseOrderPullCandidates: async (params?: FinancePullCandidateListParams) =>
     apiRequest<{ data: PayablePullCandidate[]; total: number; success: boolean }>(
       `${PAYABLE_API}/pull-candidates/purchase-orders`,
       { method: 'GET', params },
     ),
 
-  listPurchaseReceiptPullCandidates: async (params?: { skip?: number; limit?: number; keyword?: string }) =>
+  listPurchaseReceiptPullCandidates: async (params?: FinancePullCandidateListParams) =>
     apiRequest<{ data: PayablePullCandidate[]; total: number; success: boolean }>(
       `${PAYABLE_API}/pull-candidates/purchase-receipts`,
       { method: 'GET', params },
@@ -64,6 +89,12 @@ export const payableService = {
     apiRequest<PayablePullPreview>(`${PAYABLE_API}/from-purchase-receipt/${receiptId}/pull-preview`, {
       method: 'GET',
     }),
+
+  previewPullFromPurchaseReceipts: async (receiptIds: number[]) =>
+    apiRequest<PayablePullPreview>(
+      `${PAYABLE_API}/from-purchase-receipts/pull-preview?receipt_ids=${receiptIds.join(',')}`,
+      { method: 'GET' },
+    ),
 
   getPayable: (id: number) => {
     return apiRequest<Payable>(`${PAYABLE_API}/${id}`, {

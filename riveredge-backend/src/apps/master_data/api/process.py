@@ -272,10 +272,13 @@ operation_sync_service = None
 
 
 def _operation_sync_service():
+    from apps.common.inbound_sync_gate import inbound_sync_service
+
     global operation_sync_service
     if operation_sync_service is None:
-        from apps.master_data.services.operation_sync_service import OperationSyncService
-        operation_sync_service = OperationSyncService()
+        operation_sync_service = inbound_sync_service(
+            "operation_sync_service", "OperationSyncService"
+        )
     return operation_sync_service
 
 

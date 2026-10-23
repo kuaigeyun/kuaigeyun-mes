@@ -13,6 +13,12 @@ export type {
 } from './UniPullQuerySelectionBar';
 export { useUniPullQuery } from './useUniPullQuery';
 export {
+  normalizePullLineListResponse,
+  toUniPullQueryHttpParams,
+  wrapPullLineLoadData,
+} from './uniPullQueryHttpParams';
+export type { UniPullQueryHttpListParams } from './uniPullQueryHttpParams';
+export {
   PULL_SOURCE_REFERENCE,
   loadPullSourceReferenceOptions,
   loadPullWarehouseReferenceOptions,

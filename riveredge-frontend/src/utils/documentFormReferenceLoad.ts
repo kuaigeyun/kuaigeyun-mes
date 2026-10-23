@@ -238,8 +238,15 @@ export function referenceDisplayItemsToMaterials(items: ReferenceDisplayItem[]):
         base_unit: baseUnit,
         units,
         source_type: extra.source_type as string | undefined,
+        sourceType: (extra.source_type ?? extra.sourceType) as string | undefined,
         group_id: extra.group_id as number | undefined,
         images: extra.images,
+        variantManaged: !!(extra.variant_managed ?? extra.variantManaged),
+        variant_managed: extra.variant_managed as boolean | undefined,
+        variantAttributes: (extra.variant_attributes ?? extra.variantAttributes) as
+          | Material['variantAttributes']
+          | undefined,
+        variant_attributes: extra.variant_attributes as Material['variantAttributes'] | undefined,
       } as Material;
     });
 }

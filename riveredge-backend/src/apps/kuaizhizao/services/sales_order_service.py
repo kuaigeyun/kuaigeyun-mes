@@ -42,6 +42,7 @@ from apps.kuaizhizao.models.demand_item import DemandItem
 from apps.kuaizhizao.models.sales_delivery import SalesDelivery
 from apps.kuaizhizao.models.sales_delivery_item import SalesDeliveryItem
 from apps.common.optional_pro import (
+    finance_orm_ready,
     import_pro_attr,
     import_pro_module,
     pro_app_available,
@@ -649,10 +650,10 @@ class SalesOrderService:
         invoiced_by_order: Dict[int, Decimal] = defaultdict(lambda: Decimal("0"))
         received_by_order: Dict[int, Decimal] = defaultdict(lambda: Decimal("0"))
 
-        if pro_orm_ready("kuaicaiwu"):
-            Invoice = import_pro_attr("apps.kuaicaiwu.models.invoice", "Invoice")
-            Receivable = import_pro_attr("apps.kuaicaiwu.models.receivable", "Receivable")
-            source_types = import_pro_module("apps.kuaicaiwu.constants.finance_source_types")
+        if finance_orm_ready():
+            Invoice = import_pro_attr("apps.kuaizhizao.finance.models.invoice", "Invoice")
+            Receivable = import_pro_attr("apps.kuaizhizao.finance.models.receivable", "Receivable")
+            source_types = import_pro_module("apps.kuaizhizao.finance.constants.finance_source_types")
 
             if code_to_order_id:
                 invoice_rows = await Invoice.filter(
@@ -1081,6 +1082,9 @@ class SalesOrderService:
             "salesman_name": getattr(order, "salesman_name", None),
             "shipping_address": order.shipping_address,
             "shipping_method": order.shipping_method,
+            "payment_method_code": getattr(order, "payment_method_code", None),
+            "settlement_terms_code": getattr(order, "settlement_terms_code", None),
+            "payment_terms_days": getattr(order, "payment_terms_days", None),
             "payment_terms": order.payment_terms,
             "contract_id": getattr(order, "contract_id", None),
             "contract_code": getattr(order, "contract_code", None),
@@ -1346,9 +1350,9 @@ class SalesOrderService:
             )
         remaining_wo = order_total - pushed_wo_qty
         invoice_remainder = Decimal("0")
-        if pro_orm_ready("kuaicaiwu"):
+        if finance_orm_ready():
             SalesInvoiceService = import_pro_attr(
-                "apps.kuaicaiwu.services.sales_invoice_service", "SalesInvoiceService"
+                "apps.kuaizhizao.finance.services.sales_invoice_service", "SalesInvoiceService"
             )
             invoice_remainder = await SalesInvoiceService().resolve_sales_order_invoice_remainder(
                 tenant_id, order
@@ -1637,10 +1641,10 @@ class SalesOrderService:
         customer_name: Optional[str],
         order_total_amount: Decimal,
     ) -> None:
-        if not pro_orm_ready("kuaicaiwu"):
+        if not finance_orm_ready():
             return
         CreditLimitService = import_pro_attr(
-            "apps.kuaicaiwu.services.credit_limit_service", "CreditLimitService"
+            "apps.kuaizhizao.finance.services.credit_limit_service", "CreditLimitService"
         )
         await CreditLimitService().validate_customer_exposure(
             tenant_id=tenant_id,
@@ -2010,7 +2014,11 @@ class SalesOrderService:
                 from apps.master_data.models.customer import Customer
                 customer = await Customer.get_or_none(id=order_dict["customer_id"], deleted_at__isnull=True)
                 if customer:
-                    partner_settlement_method = customer.settlement_method_code
+                    from apps.master_data.config.partner_settlement_codes import (
+                        partner_settlement_terms_for_pricing,
+                    )
+
+                    partner_settlement_method = partner_settlement_terms_for_pricing(customer)
                     if not order_dict.get("salesman_id") and customer.salesman_id:
                         order_dict["salesman_id"] = customer.salesman_id
                         order_dict["salesman_name"] = customer.salesman_name
@@ -2019,6 +2027,14 @@ class SalesOrderService:
                 order_dict["salesman_id"] = created_by
                 if not order_dict.get("salesman_name"):
                     order_dict["salesman_name"] = operator_name
+
+            from apps.kuaizhizao.services.document_recognition import ensure_revenue_recognition_on_create
+
+            order_dict["revenue_recognition"] = await ensure_revenue_recognition_on_create(
+                tenant_id,
+                order_dict.get("customer_id"),
+                order_dict.get("revenue_recognition"),
+            )
 
             order = await SalesOrder.create(tenant_id=tenant_id, **order_dict)
 
@@ -2294,10 +2310,10 @@ class SalesOrderService:
             return finance_map.get(sales_order_id, {})
 
         async def _load_invoice_remainder_one() -> Decimal:
-            if not pro_orm_ready("kuaicaiwu"):
+            if not finance_orm_ready():
                 return Decimal("0")
             SalesInvoiceService = import_pro_attr(
-                "apps.kuaicaiwu.services.sales_invoice_service", "SalesInvoiceService"
+                "apps.kuaizhizao.finance.services.sales_invoice_service", "SalesInvoiceService"
             )
             return await SalesInvoiceService().resolve_sales_order_invoice_remainder(
                 tenant_id, order
@@ -2908,10 +2924,10 @@ class SalesOrderService:
             )
 
         async def _load_invoice_remainder() -> Dict[int, Decimal]:
-            if not pro_orm_ready("kuaicaiwu"):
+            if not finance_orm_ready():
                 return {}
             SalesInvoiceService = import_pro_attr(
-                "apps.kuaicaiwu.services.sales_invoice_service", "SalesInvoiceService"
+                "apps.kuaizhizao.finance.services.sales_invoice_service", "SalesInvoiceService"
             )
             return await SalesInvoiceService().batch_sales_order_invoice_remainder(
                 tenant_id, orders
@@ -3161,6 +3177,9 @@ class SalesOrderService:
             "salesman_name": order.salesman_name,
             "shipping_address": order.shipping_address,
             "shipping_method": order.shipping_method,
+            "payment_method_code": getattr(order, "payment_method_code", None),
+            "settlement_terms_code": getattr(order, "settlement_terms_code", None),
+            "payment_terms_days": getattr(order, "payment_terms_days", None),
             "payment_terms": order.payment_terms,
             "notes": order.notes,
         }
@@ -3277,6 +3296,18 @@ class SalesOrderService:
             # status/review_status 由工作流控制，禁止通过 update 修改，确保二者始终同步
             upd.pop("status", None)
             upd.pop("review_status", None)
+
+            if "customer_id" in upd and int(upd.get("customer_id") or 0) != int(order.customer_id or 0):
+                if "revenue_recognition" not in sales_order_data.model_fields_set:
+                    from apps.kuaizhizao.services.document_recognition import (
+                        ensure_revenue_recognition_on_create,
+                    )
+
+                    upd["revenue_recognition"] = await ensure_revenue_recognition_on_create(
+                        tenant_id,
+                        upd.get("customer_id"),
+                        None,
+                    )
 
             old_code = (order.order_code or "").strip()
             code_changed = False
@@ -3436,7 +3467,12 @@ class SalesOrderService:
             "customer_contact": "客户联系人", "customer_phone": "客户电话",
             "total_quantity": "总数量", "total_amount": "总金额", "price_type": "价格类型",
             "discount_amount": "优惠金额", "salesman_name": "销售员", "shipping_address": "收货地址",
-            "shipping_method": "发货方式", "payment_terms": "付款条件", "notes": "备注",
+            "shipping_method": "发货方式",
+            "payment_method_code": "付款方式",
+            "settlement_terms_code": "结算方式",
+            "payment_terms_days": "付款周期（天）",
+            "payment_terms": "付款周期",
+            "notes": "备注",
         }
         if upd:
             for k in upd:
@@ -3641,29 +3677,68 @@ class SalesOrderService:
                 tenant_id, sales_order_id, submitted_by
             )
             order_row = await SalesOrder.get(tenant_id=tenant_id, id=sales_order_id)
-            if pro_orm_ready("kuaicaiwu"):
+            side_effect_errors: List[str] = []
+            if finance_orm_ready():
                 ensure_prepayment_receipt_for_sales_order = import_pro_attr(
-                    "apps.kuaicaiwu.services.finance_integration_hooks",
+                    "apps.kuaizhizao.finance.services.finance_integration_hooks",
                     "ensure_prepayment_receipt_for_sales_order",
                 )
-                await ensure_prepayment_receipt_for_sales_order(
-                    tenant_id=tenant_id,
-                    order_id=sales_order_id,
-                    order_code=order_row.order_code,
-                    customer_id=order_row.customer_id,
-                    customer_name=order_row.customer_name,
-                    prepayment_amount=order_row.prepayment_amount,
-                    prepayment_bank_account_id=order_row.prepayment_bank_account_id,
-                    operator_id=submitted_by,
-                )
-                from apps.kuaizhizao.services.contract_milestone_billing_service import (
-                    ContractMilestoneBillingService,
-                )
+                try:
+                    await ensure_prepayment_receipt_for_sales_order(
+                        tenant_id=tenant_id,
+                        order_id=sales_order_id,
+                        order_code=order_row.order_code,
+                        customer_id=order_row.customer_id,
+                        customer_name=order_row.customer_name,
+                        prepayment_amount=order_row.prepayment_amount,
+                        prepayment_bank_account_id=order_row.prepayment_bank_account_id,
+                        operator_id=submitted_by,
+                    )
+                except Exception as exc:
+                    side_effect_errors.append(f"prepayment_receipt: {exc}")
+                    logger.warning(
+                        "销售订单 %s 提交自动确认后预收副作用失败: %s",
+                        sales_order_id,
+                        exc,
+                    )
+                try:
+                    from apps.kuaizhizao.services.contract_milestone_billing_service import (
+                        ContractMilestoneBillingService,
+                    )
 
-                await ContractMilestoneBillingService().auto_generate_receivables_for_sales_order(
-                    tenant_id, sales_order_id, submitted_by
+                    await ContractMilestoneBillingService().auto_generate_receivables_for_sales_order(
+                        tenant_id, sales_order_id, submitted_by
+                    )
+                except Exception as exc:
+                    side_effect_errors.append(f"auto_generate_receivables: {exc}")
+                    logger.warning(
+                        "销售订单 %s 提交自动确认后应收副作用失败: %s",
+                        sales_order_id,
+                        exc,
+                    )
+            # 与 approve_sales_order 一致：无审核提交=已确认，须走业务自动化下推需求计算
+            auto_push_result = await self._try_auto_push_order_to_computation(
+                tenant_id=tenant_id,
+                sales_order_id=sales_order_id,
+                operator_id=submitted_by,
+            )
+            if isinstance(auto_push_result, dict) and auto_push_result.get("success") is False:
+                side_effect_errors.append(
+                    f"auto_push_computation: {auto_push_result.get('message')}"
                 )
-            return await self.get_sales_order_by_id(tenant_id, sales_order_id)
+            result = await self.get_sales_order_by_id(tenant_id, sales_order_id)
+            out = result.model_dump()
+            if auto_push_result:
+                out["auto_computation"] = auto_push_result
+            if side_effect_errors:
+                note = "[审核后副作用待补偿] " + " | ".join(side_effect_errors)
+                prev = (order_row.review_remarks or "").strip()
+                merged = f"{prev}\n{note}".strip() if prev else note
+                await SalesOrder.filter(tenant_id=tenant_id, id=sales_order_id).update(
+                    review_remarks=merged[:2000],
+                )
+                out["review_remarks"] = merged[:2000]
+            return SalesOrderResponse(**out)
 
         from core.services.approval.approval_instance_service import ApprovalInstanceService
         instance = await ApprovalInstanceService.start_approval_for_node(
@@ -3810,9 +3885,9 @@ class SalesOrderService:
                     side_effect_errors.append(msg)
                     return None
 
-            if pro_orm_ready("kuaicaiwu"):
+            if finance_orm_ready():
                 ensure_prepayment_receipt_for_sales_order = import_pro_attr(
-                    "apps.kuaicaiwu.services.finance_integration_hooks",
+                    "apps.kuaizhizao.finance.services.finance_integration_hooks",
                     "ensure_prepayment_receipt_for_sales_order",
                 )
                 await _run_side(
@@ -4455,7 +4530,11 @@ class SalesOrderService:
                 salesman_name=order.salesman_name,
                 shipping_address=order.shipping_address,
                 shipping_method=order.shipping_method,
-                payment_terms=order.payment_terms,
+                payment_terms=(
+                    f"{int(order.payment_terms_days)}天"
+                    if getattr(order, "payment_terms_days", None) is not None
+                    else order.payment_terms
+                ),
                 notes=order.notes,
                 source_type="sales_order",
                 source_id=sales_order_id,
@@ -4524,7 +4603,11 @@ class SalesOrderService:
         demand.salesman_name = order.salesman_name
         demand.shipping_address = order.shipping_address
         demand.shipping_method = order.shipping_method
-        demand.payment_terms = order.payment_terms
+        demand.payment_terms = (
+            f"{int(order.payment_terms_days)}天"
+            if getattr(order, "payment_terms_days", None) is not None
+            else order.payment_terms
+        )
         demand.notes = order.notes
         demand.source_type = "sales_order"
         demand.source_id = sales_order_id
@@ -6637,7 +6720,7 @@ class SalesOrderService:
             raise BusinessLogicError("订单无计费金额，无法下推销售发票")
 
         SalesInvoiceService = import_pro_attr(
-            "apps.kuaicaiwu.services.sales_invoice_service", "SalesInvoiceService"
+            "apps.kuaizhizao.finance.services.sales_invoice_service", "SalesInvoiceService"
         )
         invoice_svc = SalesInvoiceService()
         invoice_preview_items = await invoice_svc._build_preview_items_for_sales_order(
@@ -6693,7 +6776,7 @@ class SalesOrderService:
         self, tenant_id: int, sales_order_id: int
     ) -> Dict[str, Any]:
         """下推预收收款单预览。"""
-        finance_tax = import_pro_module("apps.kuaicaiwu.services.finance_tax")
+        finance_tax = import_pro_module("apps.kuaizhizao.finance.services.finance_tax")
         money_to_json_float = finance_tax.money_to_json_float
         quantize_money = finance_tax.quantize_money
         from apps.kuaizhizao.services.document_action_policy.enricher import (
@@ -6755,13 +6838,13 @@ class SalesOrderService:
         notes: Optional[str] = None,
     ) -> Dict[str, Any]:
         """从销售订单下推预收收款单。"""
-        Receipt = import_pro_attr("apps.kuaicaiwu.models.receipt", "Receipt")
+        Receipt = import_pro_attr("apps.kuaizhizao.finance.models.receipt", "Receipt")
         ensure_prepayment_receipt_for_sales_order = import_pro_attr(
-            "apps.kuaicaiwu.services.finance_integration_hooks",
+            "apps.kuaizhizao.finance.services.finance_integration_hooks",
             "ensure_prepayment_receipt_for_sales_order",
         )
         quantize_money = import_pro_module(
-            "apps.kuaicaiwu.services.finance_tax"
+            "apps.kuaizhizao.finance.services.finance_tax"
         ).quantize_money
 
         order = await SalesOrder.get_or_none(
@@ -6952,7 +7035,7 @@ class SalesOrderService:
         await self._assert_sales_order_capability_for_order(tenant_id, order, "push_invoice")
 
         SalesInvoiceService = import_pro_attr(
-            "apps.kuaicaiwu.services.sales_invoice_service", "SalesInvoiceService"
+            "apps.kuaizhizao.finance.services.sales_invoice_service", "SalesInvoiceService"
         )
         invoice_remainder = await SalesInvoiceService().resolve_sales_order_invoice_remainder(
             tenant_id, order
@@ -6977,9 +7060,9 @@ class SalesOrderService:
             raise BusinessLogicError("订单无计费金额，无法下推销售发票")
 
         InvoiceService = import_pro_attr(
-            "apps.kuaicaiwu.services.invoice_service", "InvoiceService"
+            "apps.kuaizhizao.finance.services.invoice_service", "InvoiceService"
         )
-        invoice_schemas = import_pro_module("apps.kuaicaiwu.schemas.invoice")
+        invoice_schemas = import_pro_module("apps.kuaizhizao.finance.schemas.invoice")
         InvoiceCreate = invoice_schemas.InvoiceCreate
         InvoiceItemCreate = invoice_schemas.InvoiceItemCreate
 

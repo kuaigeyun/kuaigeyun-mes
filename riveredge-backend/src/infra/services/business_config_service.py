@@ -61,18 +61,23 @@ def coerce_finance_parameter_dict(finance: Dict[str, Any]) -> Dict[str, Any]:
     Enforce mutual exclusion between shipment/receipt-based AR/AP and invoice-based generation.
     Persisted settings may contain stale booleans; readers should always merge through this.
     """
+    from core.config.finance_recognition import (
+        PAYABLE_RECOGNITION_VALUES,
+        REVENUE_RECOGNITION_VALUES,
+    )
+
     fin = dict(finance or {})
     rev = str(fin.get("revenue_recognition") or "on_shipment").strip()
-    if rev not in ("on_shipment", "on_invoice", "on_milestone", "mixed", "manual"):
+    if rev not in REVENUE_RECOGNITION_VALUES:
         rev = "on_shipment"
     fin["revenue_recognition"] = rev
-    if rev in ("on_shipment", "on_milestone", "mixed", "manual"):
+    if rev in ("on_shipment", "on_milestone", "mixed", "manual", "on_partner_statement"):
         fin["auto_generate_receivable_from_sales_invoice"] = False
     pay = str(fin.get("payable_recognition") or "on_receipt").strip()
-    if pay not in ("on_receipt", "on_purchase_invoice", "manual"):
+    if pay not in PAYABLE_RECOGNITION_VALUES:
         pay = "on_receipt"
     fin["payable_recognition"] = pay
-    if pay in ("on_receipt", "manual"):
+    if pay in ("on_receipt", "manual", "on_partner_statement"):
         fin["auto_generate_payable_from_purchase_invoice"] = False
     return fin
 
@@ -346,7 +351,7 @@ REGISTRY_PARAM_CONTROL_META: Dict[str, Dict[str, Any]] = {
             },
         ],
     },
-    "parameters.master_data.drawing_max_upload_size_mb": {"type": "number", "min": 1, "max": 100},
+    "parameters.master_data.drawing_max_upload_size_mb": {"type": "number", "min": 1, "max": 200},
     "parameters.warehouse.fifo_mode": {
         "type": "select",
         "options": [
@@ -1387,10 +1392,12 @@ class BusinessConfigService:
 
     async def resolve_revenue_recognition(self, tenant_id: int, customer_id: Optional[int]) -> str:
         """有效应收确认策略：客户覆盖非空则用覆盖，否则用组织 finance.revenue_recognition（已 coerce）。"""
+        from core.config.finance_recognition import REVENUE_RECOGNITION_VALUES
+
         config = await self.get_business_config(tenant_id)
         fin = config["parameters"].get("finance", {}) or {}
         org_rev = str(fin.get("revenue_recognition") or "on_shipment").strip()
-        if org_rev not in ("on_shipment", "on_invoice", "on_milestone", "mixed", "manual"):
+        if org_rev not in REVENUE_RECOGNITION_VALUES:
             org_rev = "on_shipment"
         if not customer_id:
             return org_rev
@@ -1400,14 +1407,16 @@ class BusinessConfigService:
         if not cust or not cust.revenue_recognition_override:
             return org_rev
         ov = str(cust.revenue_recognition_override).strip()
-        return ov if ov in ("on_shipment", "on_invoice", "on_milestone", "mixed", "manual") else org_rev
+        return ov if ov in REVENUE_RECOGNITION_VALUES else org_rev
 
     async def resolve_payable_recognition(self, tenant_id: int, supplier_id: Optional[int]) -> str:
         """有效应付确认策略：供应商覆盖非空则用覆盖，否则用组织 finance.payable_recognition（已 coerce）。"""
+        from core.config.finance_recognition import PAYABLE_RECOGNITION_VALUES
+
         config = await self.get_business_config(tenant_id)
         fin = config["parameters"].get("finance", {}) or {}
         org_pay = str(fin.get("payable_recognition") or "on_receipt").strip()
-        if org_pay not in ("on_receipt", "on_purchase_invoice", "manual"):
+        if org_pay not in PAYABLE_RECOGNITION_VALUES:
             org_pay = "on_receipt"
         if not supplier_id:
             return org_pay
@@ -1417,7 +1426,7 @@ class BusinessConfigService:
         if not sup or not sup.payable_recognition_override:
             return org_pay
         ov = str(sup.payable_recognition_override).strip()
-        return ov if ov in ("on_receipt", "on_purchase_invoice", "manual") else org_pay
+        return ov if ov in PAYABLE_RECOGNITION_VALUES else org_pay
 
     async def should_auto_generate_receivable_on_sales_delivery(
         self, tenant_id: int, customer_id: Optional[int] = None
@@ -1428,9 +1437,9 @@ class BusinessConfigService:
     async def should_auto_generate_receivable_on_sales_return(
         self, tenant_id: int, customer_id: Optional[int] = None
     ) -> bool:
-        """退货红字应收：手工立账不自动建；其余确认时点保持自动冲减台账。"""
+        """退货红字应收：手工立账、按对账单立账不自动建；其余确认时点保持自动冲减台账。"""
         resolved = await self.resolve_revenue_recognition(tenant_id, customer_id)
-        return resolved != "manual"
+        return resolved not in ("manual", "on_partner_statement")
 
     async def should_auto_generate_receivable_from_sales_invoice_effective(
         self, tenant_id: int, customer_id: Optional[int] = None
@@ -1466,9 +1475,9 @@ class BusinessConfigService:
     async def should_auto_generate_payable_on_purchase_return(
         self, tenant_id: int, supplier_id: Optional[int] = None
     ) -> bool:
-        """退货红字应付：手工立账不自动建；其余确认时点保持自动冲减台账。"""
+        """退货红字应付：手工立账、按对账单立账不自动建；其余确认时点保持自动冲减台账。"""
         resolved = await self.resolve_payable_recognition(tenant_id, supplier_id)
-        return resolved != "manual"
+        return resolved not in ("manual", "on_partner_statement")
 
     async def should_auto_generate_payable_from_purchase_invoice_effective(
         self, tenant_id: int, supplier_id: Optional[int] = None
@@ -1642,7 +1651,7 @@ class BusinessConfigService:
         return v if v in ("current_user", "operation_assigned", "auto") else "auto"
 
     async def get_drawing_max_upload_size_bytes(self, tenant_id: int) -> int:
-        """图纸 engineering_drawing 分类上传大小上限（字节，默认 100MB）。"""
+        """图纸 engineering_drawing 分类上传大小上限（字节，默认 100MB，可配至平台硬上限）。"""
         config = await self.get_business_config(tenant_id)
         mb = coerce_drawing_max_upload_size_mb(
             config["parameters"].get("master_data", {}).get("drawing_max_upload_size_mb")

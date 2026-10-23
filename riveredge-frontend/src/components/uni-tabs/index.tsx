@@ -297,6 +297,19 @@ function shouldSkipTabPath(pathOrKey: string): boolean {
   return REDIRECT_ONLY_TAB_PATH_PATTERNS.some((re) => re.test(pathname));
 }
 
+/** 同 key 只保留一条（持久化/合并异常时避免 React Tabs 关错标签） */
+function dedupeTabsByKey(tabList: TabItem[]): TabItem[] {
+  const seen = new Set<string>();
+  const result: TabItem[] = [];
+  for (const tab of tabList) {
+    const key = String(tab.key ?? '');
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+    result.push(tab);
+  }
+  return result;
+}
+
 /** 持久化/历史数据：同 pathname 只保留一条（优先保留带 query 的 key） */
 function dedupeTabsByPathname(tabList: TabItem[]): TabItem[] {
   const result: TabItem[] = [];
@@ -333,7 +346,7 @@ function mergeTabLists(current: TabItem[], restored: TabItem[]): TabItem[] {
       pathnameSeen.add(pathname);
     }
   }
-  return dedupeTabsByPathname(merged);
+  return dedupeTabsByKey(dedupeTabsByPathname(merged));
 }
 
 function loadPersistedTabs(
@@ -358,7 +371,7 @@ function loadPersistedTabs(
     const homeReady = options?.homeReady === true && !!tenantHomePath;
     const contentTabs = retainOpenHomeTabs(validTabs, tenantHomePath, homeReady);
     if (contentTabs.length === 0) return null;
-    const deduped = dedupeTabsByPathname(contentTabs);
+    const deduped = dedupeTabsByKey(dedupeTabsByPathname(contentTabs));
     if (!homeReady) {
       return deduped;
     }
@@ -464,6 +477,8 @@ export default function UniTabs({ menuConfig, children, isFullscreen = false, on
   const pendingDefaultHomeCloseRef = useRef<string | null>(null);
   /** 用户关掉工作台/有效首页后，同一会话不再自动插回 */
   const dismissedHomePathRef = useRef<string | null>(null);
+  /** 正在关闭的标签 key：路由尚未切走时禁止「路由同步」把该页再加回（表现为点叉闪一下仍在） */
+  const closingTabKeyRef = useRef<string | null>(null);
 
   const tenantIdStrForTabs = getTenantId()?.toString() ?? null;
 
@@ -707,8 +722,10 @@ export default function UniTabs({ menuConfig, children, isFullscreen = false, on
       if (homePathChanged && prev) {
         working = working.filter((t) => t.key !== prev);
       }
-      let normalized = normalizeTabsForTenantHome(working, tenantHomePath, getTabTitle);
-      if (!mustKeepHome) {
+        let normalized = dedupeTabsByKey(
+          normalizeTabsForTenantHome(working, tenantHomePath, getTabTitle),
+        );
+        if (!mustKeepHome) {
         const homeDismissed = dismissedHomePathRef.current === tenantHomePath;
         const hadHome = prevTabs.some((tab) => tab.key === tenantHomePath);
         if (homeDismissed || (!hadHome && prevTabs.length > 0)) {
@@ -741,16 +758,13 @@ export default function UniTabs({ menuConfig, children, isFullscreen = false, on
    * 移除标签
    */
   const removeTab = useCallback((targetKey: string) => {
-    const targetPathname = tabPathname(targetKey);
-    removeCustomPageTitle(targetKey);
-    removeCustomPageTitle(targetPathname);
+    const matchKey = String(targetKey);
+    removeCustomPageTitle(matchKey);
+    removeCustomPageTitle(tabPathname(matchKey));
     setTabs((prevTabs) => {
-      const matchKey =
-        prevTabs.find((tab) => tab.key === targetKey)?.key ??
-        prevTabs.find((tab) => tabPathname(tab.key) === targetPathname)?.key;
-      if (!matchKey) return prevTabs;
-      removeCustomPageTitle(matchKey);
-      removeCustomPageTitle(tabPathname(matchKey));
+      if (!prevTabs.some((tab) => tab.key === matchKey)) {
+        return prevTabs;
+      }
       return prevTabs.filter((tab) => tab.key !== matchKey);
     });
   }, []);
@@ -841,7 +855,11 @@ export default function UniTabs({ menuConfig, children, isFullscreen = false, on
 
     const sessionTabs = getSessionTabs(tenantId);
     if (sessionTabs?.length) {
-      setTabs(dedupeTabsByPathname(retainOpenHomeTabs(sessionTabs, tenantHomePath, homePathReady)));
+      setTabs(
+        dedupeTabsByKey(
+          dedupeTabsByPathname(retainOpenHomeTabs(sessionTabs, tenantHomePath, homePathReady)),
+        ),
+      );
       setActiveKey(getCurrentRouteTabKey());
       didRestoreFromSyncRef.current = true;
       return;
@@ -1038,6 +1056,13 @@ export default function UniTabs({ menuConfig, children, isFullscreen = false, on
   useEffect(() => {
     if (!location.pathname) return;
     const tabKey = getCurrentRouteTabKey();
+    const closingKey = closingTabKeyRef.current;
+    if (closingKey) {
+      if (closingKey === tabKey) {
+        return;
+      }
+      closingTabKeyRef.current = null;
+    }
     if (dismissedHomePathRef.current === tabKey) {
       dismissedHomePathRef.current = null;
     }
@@ -1118,6 +1143,7 @@ export default function UniTabs({ menuConfig, children, isFullscreen = false, on
     const state = location.state as ({ closeTab?: string } & Record<string, unknown>) | null;
     if (!state?.closeTab) return;
     const { closeTab, ...rest } = state;
+    closingTabKeyRef.current = closeTab;
     removeTab(closeTab);
     const search = location.search ? location.search : '';
     navigate(location.pathname + search, {
@@ -1168,6 +1194,7 @@ export default function UniTabs({ menuConfig, children, isFullscreen = false, on
     if (isUnclosableHomeTab(targetKey, tenantHomePath)) {
       return;
     }
+    closingTabKeyRef.current = targetKey;
     if (targetKey === tenantHomePath) {
       dismissedHomePathRef.current = targetKey;
     }
@@ -1783,6 +1810,8 @@ export default function UniTabs({ menuConfig, children, isFullscreen = false, on
           font-size: 12px !important;
           transform: none !important;
           transition: color 0.15s ease !important;
+          position: relative !important;
+          z-index: 4 !important;
         }
         .uni-tabs-container .ant-tabs-tab-remove:hover,
         .uni-tabs-container .ant-tabs-tab-remove:active,
@@ -2641,8 +2670,14 @@ export default function UniTabs({ menuConfig, children, isFullscreen = false, on
               type="editable-card"
               hideAdd
               onEdit={(targetKey, action) => {
-                if (action === 'remove') {
-                  handleTabClose(targetKey as string);
+                if (action !== 'remove') return;
+                if (typeof targetKey === 'string') {
+                  handleTabClose(targetKey);
+                  return;
+                }
+                if (typeof targetKey === 'number') {
+                  const tab = tabs[targetKey];
+                  if (tab?.key) handleTabClose(tab.key);
                 }
               }}
               items={tabs.map((tab) => ({

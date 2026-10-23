@@ -15,7 +15,7 @@ function resolveRowKey<T extends object>(
 }
 
 /**
- * 加载取单弹窗状态：分段范围/打开/搜索/分页/选中/加载/提交。
+ * 加载取单弹窗状态：分段范围/打开/搜索/日期/分页/选中/加载/提交。
  */
 export function useUniPullQuery<T extends object>(options: UseUniPullQueryOptions<T>) {
   const {
@@ -29,6 +29,7 @@ export function useUniPullQuery<T extends object>(options: UseUniPullQueryOption
     defaultScope,
     onOpen,
     onClose,
+    enableDateFilter = true,
   } = options;
 
   const resolvedDefaultScope =
@@ -39,6 +40,10 @@ export function useUniPullQuery<T extends object>(options: UseUniPullQueryOption
   const [confirmLoading, setConfirmLoading] = useState(false);
   const [searchDraft, setSearchDraft] = useState('');
   const [appliedKeyword, setAppliedKeyword] = useState('');
+  const [dateDraftFrom, setDateDraftFrom] = useState<string | undefined>();
+  const [dateDraftTo, setDateDraftTo] = useState<string | undefined>();
+  const [appliedDateFrom, setAppliedDateFrom] = useState<string | undefined>();
+  const [appliedDateTo, setAppliedDateTo] = useState<string | undefined>();
   const [scope, setScope] = useState(resolvedDefaultScope);
   const [page, setPage] = useState(1);
   const [total, setTotal] = useState(0);
@@ -51,13 +56,24 @@ export function useUniPullQuery<T extends object>(options: UseUniPullQueryOption
   const hasScope = scopeOptions != null && scopeOptions.length > 0;
 
   const buildLoadParams = useCallback(
-    (keyword: string, nextPage: number): UniPullQueryLoadParams => ({
+    (
+      keyword: string,
+      nextPage: number,
+      dates?: { from?: string; to?: string },
+    ): UniPullQueryLoadParams => ({
       keyword,
       page: nextPage,
       pageSize: defaultPageSize,
       ...(hasScope ? { scope } : {}),
+      ...(enableDateFilter && dates?.from ? { dateFrom: dates.from } : {}),
+      ...(enableDateFilter && dates?.to ? { dateTo: dates.to } : {}),
     }),
-    [defaultPageSize, hasScope, scope],
+    [defaultPageSize, enableDateFilter, hasScope, scope],
+  );
+
+  const activeDates = useMemo(
+    () => ({ from: appliedDateFrom, to: appliedDateTo }),
+    [appliedDateFrom, appliedDateTo],
   );
 
   const load = useCallback(
@@ -96,12 +112,16 @@ export function useUniPullQuery<T extends object>(options: UseUniPullQueryOption
   );
 
   const reloadCurrent = useCallback(() => {
-    void load(buildLoadParams(appliedKeyword, page));
-  }, [appliedKeyword, buildLoadParams, load, page]);
+    void load(buildLoadParams(appliedKeyword, page, activeDates));
+  }, [activeDates, appliedKeyword, buildLoadParams, load, page]);
 
   const openModal = useCallback(() => {
     setSearchDraft('');
     setAppliedKeyword('');
+    setDateDraftFrom(undefined);
+    setDateDraftTo(undefined);
+    setAppliedDateFrom(undefined);
+    setAppliedDateTo(undefined);
     setScope(resolvedDefaultScope);
     setPage(1);
     setTotal(0);
@@ -111,13 +131,8 @@ export function useUniPullQuery<T extends object>(options: UseUniPullQueryOption
     setDataSource([]);
     setOpen(true);
     onOpen?.();
-    void load({
-      keyword: '',
-      page: 1,
-      pageSize: defaultPageSize,
-      ...(hasScope ? { scope: resolvedDefaultScope } : {}),
-    });
-  }, [defaultPageSize, hasScope, load, onOpen, resolvedDefaultScope]);
+    void load(buildLoadParams('', 1, {}));
+  }, [buildLoadParams, load, onOpen, resolvedDefaultScope]);
 
   const closeModal = useCallback(() => {
     fetchSeqRef.current += 1;
@@ -131,17 +146,44 @@ export function useUniPullQuery<T extends object>(options: UseUniPullQueryOption
       setSearchDraft(keyword);
       setAppliedKeyword(normalized);
       setPage(1);
-      void load(buildLoadParams(normalized, 1));
+      void load(buildLoadParams(normalized, 1, activeDates));
     },
-    [buildLoadParams, load],
+    [activeDates, buildLoadParams, load],
   );
 
   const handleSearchClear = useCallback(() => {
     setSearchDraft('');
     setAppliedKeyword('');
     setPage(1);
-    void load(buildLoadParams('', 1));
-  }, [buildLoadParams, load]);
+    void load(buildLoadParams('', 1, activeDates));
+  }, [activeDates, buildLoadParams, load]);
+
+  const handleDateDraftChange = useCallback((from?: string, to?: string) => {
+    setDateDraftFrom(from);
+    setDateDraftTo(to);
+  }, []);
+
+  const handleDateApply = useCallback(
+    (from?: string, to?: string) => {
+      setAppliedDateFrom(from);
+      setAppliedDateTo(to);
+      setPage(1);
+      setSelectedRowKeys([]);
+      selectedRowsByKeyRef.current = new Map();
+      setSelectedRowsVersion((v) => v + 1);
+      void load(buildLoadParams(appliedKeyword, 1, { from, to }));
+    },
+    [appliedKeyword, buildLoadParams, load],
+  );
+
+  const handleDateClear = useCallback(() => {
+    setDateDraftFrom(undefined);
+    setDateDraftTo(undefined);
+    setAppliedDateFrom(undefined);
+    setAppliedDateTo(undefined);
+    setPage(1);
+    void load(buildLoadParams(appliedKeyword, 1, {}));
+  }, [appliedKeyword, buildLoadParams, load]);
 
   const handleScopeChange = useCallback(
     (nextScope: string) => {
@@ -155,17 +197,27 @@ export function useUniPullQuery<T extends object>(options: UseUniPullQueryOption
         page: 1,
         pageSize: defaultPageSize,
         ...(hasScope ? { scope: nextScope } : {}),
+        ...(enableDateFilter && appliedDateFrom ? { dateFrom: appliedDateFrom } : {}),
+        ...(enableDateFilter && appliedDateTo ? { dateTo: appliedDateTo } : {}),
       });
     },
-    [appliedKeyword, defaultPageSize, hasScope, load],
+    [
+      appliedDateFrom,
+      appliedDateTo,
+      appliedKeyword,
+      defaultPageSize,
+      enableDateFilter,
+      hasScope,
+      load,
+    ],
   );
 
   const handlePageChange = useCallback(
     (nextPage: number) => {
       setPage(nextPage);
-      void load(buildLoadParams(appliedKeyword, nextPage));
+      void load(buildLoadParams(appliedKeyword, nextPage, activeDates));
     },
-    [appliedKeyword, buildLoadParams, load],
+    [activeDates, appliedKeyword, buildLoadParams, load],
   );
 
   const handleSelectedRowKeysChange = useCallback(
@@ -219,7 +271,54 @@ export function useUniPullQuery<T extends object>(options: UseUniPullQueryOption
     }
   }, [onConfirm, selectedRowKeys, selectedRows]);
 
+  const pullQuery = useMemo(
+    () => ({
+      searchDraft,
+      setSearchDraft,
+      appliedKeyword,
+      dateDraftFrom,
+      dateDraftTo,
+      appliedDateFrom,
+      appliedDateTo,
+      enableDateFilter,
+      handleSearchApply,
+      handleSearchClear,
+      handleDateDraftChange,
+      handleDateApply,
+      handleDateClear,
+      scope,
+      scopeOptions,
+      handleScopeChange,
+      page,
+      pageSize: defaultPageSize,
+      total,
+      handlePageChange,
+    }),
+    [
+      appliedDateFrom,
+      appliedDateTo,
+      appliedKeyword,
+      dateDraftFrom,
+      dateDraftTo,
+      defaultPageSize,
+      enableDateFilter,
+      handleDateApply,
+      handleDateClear,
+      handleDateDraftChange,
+      handlePageChange,
+      handleScopeChange,
+      handleSearchApply,
+      handleSearchClear,
+      page,
+      scope,
+      scopeOptions,
+      searchDraft,
+      total,
+    ],
+  );
+
   return {
+    pullQuery,
     open,
     openModal,
     closeModal,
@@ -228,6 +327,14 @@ export function useUniPullQuery<T extends object>(options: UseUniPullQueryOption
     searchDraft,
     setSearchDraft,
     appliedKeyword,
+    dateDraftFrom,
+    dateDraftTo,
+    appliedDateFrom,
+    appliedDateTo,
+    handleDateDraftChange,
+    handleDateApply,
+    handleDateClear,
+    enableDateFilter,
     scope,
     scopeOptions,
     handleScopeChange,

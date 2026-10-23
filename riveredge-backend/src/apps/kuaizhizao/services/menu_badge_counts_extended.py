@@ -275,8 +275,6 @@ async def _section_oqc(tenant_id: int) -> BadgeFragment:
 
 
 async def _section_finance_menus(tenant_id: int, now_date) -> BadgeFragment:
-    from apps.common.optional_pro import pro_orm_ready
-
     empty = {
         "finance_receivable": {"overdue": 0, "pending": 0, "in_progress": 0},
         "finance_payable": {"overdue": 0, "pending": 0, "in_progress": 0},
@@ -286,15 +284,17 @@ async def _section_finance_menus(tenant_id: int, now_date) -> BadgeFragment:
         "purchase_invoice": {"overdue": 0, "pending": 0, "in_progress": 0},
         "prepayment": {"overdue": 0, "pending": 0, "in_progress": 0},
     }
-    if not pro_orm_ready("kuaicaiwu"):
+    from apps.common.optional_pro import finance_orm_ready
+
+    if not finance_orm_ready():
         return empty
 
-    from apps.kuaicaiwu.models.invoice import Invoice
-    from apps.kuaicaiwu.models.payable import Payable
-    from apps.kuaicaiwu.models.payment import Payment
-    from apps.kuaicaiwu.models.purchase_invoice import PurchaseInvoice
-    from apps.kuaicaiwu.models.receipt import Receipt
-    from apps.kuaicaiwu.models.receivable import Receivable
+    from apps.kuaizhizao.finance.models.invoice import Invoice
+    from apps.kuaizhizao.finance.models.payable import Payable
+    from apps.kuaizhizao.finance.models.payment import Payment
+    from apps.kuaizhizao.finance.models.purchase_invoice import PurchaseInvoice
+    from apps.kuaizhizao.finance.models.receipt import Receipt
+    from apps.kuaizhizao.finance.models.receivable import Receivable
 
     recv_od, recv_open, pay_open, pay_od = await _gather_counts(
         Receivable.filter(

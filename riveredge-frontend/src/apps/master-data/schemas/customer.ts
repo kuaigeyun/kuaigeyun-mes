@@ -132,6 +132,10 @@ const customerBusinessFields: FieldConfig[] = [
         value: 'on_invoice',
       },
       {
+        labelKey: 'pages.system.configCenter.param.finance_revenue_recognition_opt_on_partner_statement',
+        value: 'on_partner_statement',
+      },
+      {
         labelKey: 'pages.system.configCenter.param.finance_revenue_recognition_opt_manual',
         value: 'manual',
       },

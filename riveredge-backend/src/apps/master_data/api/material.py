@@ -183,10 +183,13 @@ material_group_sync_service = None
 
 
 def _material_group_sync_service():
+    from apps.common.inbound_sync_gate import inbound_sync_service
+
     global material_group_sync_service
     if material_group_sync_service is None:
-        from apps.master_data.services.material_group_sync_service import MaterialGroupSyncService
-        material_group_sync_service = MaterialGroupSyncService()
+        material_group_sync_service = inbound_sync_service(
+            "material_group_sync_service", "MaterialGroupSyncService"
+        )
     return material_group_sync_service
 
 
@@ -359,10 +362,13 @@ engineering_bom_sync_service = None
 
 
 def _engineering_bom_sync_service():
+    from apps.common.inbound_sync_gate import inbound_sync_service
+
     global engineering_bom_sync_service
     if engineering_bom_sync_service is None:
-        from apps.master_data.services.engineering_bom_sync_service import EngineeringBomSyncService
-        engineering_bom_sync_service = EngineeringBomSyncService()
+        engineering_bom_sync_service = inbound_sync_service(
+            "engineering_bom_sync_service", "EngineeringBomSyncService"
+        )
     return engineering_bom_sync_service
 
 
@@ -1746,10 +1752,13 @@ material_sync_service = None
 
 
 def _material_sync_service():
+    from apps.common.inbound_sync_gate import inbound_sync_service
+
     global material_sync_service
     if material_sync_service is None:
-        from apps.master_data.services.material_sync_service import MaterialSyncService
-        material_sync_service = MaterialSyncService()
+        material_sync_service = inbound_sync_service(
+            "material_sync_service", "MaterialSyncService"
+        )
     return material_sync_service
 
 

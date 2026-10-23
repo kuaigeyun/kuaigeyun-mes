@@ -34,11 +34,9 @@ import { financeColFull, financeColHalf, financeFormGridProps } from '../../../u
 import { UniPullCreateToolbar } from '../../../../../components/uni-pull';
 import {
   UniPullQueryModal,
-  filterByPullScope,
-  paginatePullRows,
-  UNI_PULL_QUERY_MAX_FETCH_LIMIT,
   useUniPullQuery,
 } from '../../../../../components/uni-pull-query';
+import { loadFinancePullCandidatePage } from '../shared/loadFinancePullCandidatePage';
 import { UniWorkflowActions } from '../../../../../components/uni-workflow-actions';
 import { getReceivableLifecycle } from '../../../utils/financeLifecycle';
 import { isSalesReturnOffsetReceivable } from '../../../utils/receivableOffset';
@@ -64,8 +62,11 @@ import {
   financeDocCodePartnerSearchColumns,
   financeDocCreatedUpdatedColumns,
   parseFinanceAgingUrlFilters,
+  RECEIVABLE_LIST_AMOUNT_SUMMARY_FIELDS,
   resolveReceivableListParams,
+  sumNumericFieldsFromRows,
 } from '../../../utils/financeListCore';
+import { buildUniReportSummaryFooter } from '../../../../../components/uni-report/UniReportSummaryFooter';
 import { formatAgingBucket, renderRefundExecutionMarker } from '../../../utils/financeUiLabels';
 import { fetchAllListItems } from '../../../../../utils/fetchAllListPages';
 import { downloadRecordsAsXlsx } from '../../../../../utils/exportRecordsXlsx';
@@ -112,6 +113,10 @@ const ReceivableList: React.FC = () => {
     const pullFromSalesDeliveryCloseRef = useRef<(() => void) | null>(null);
     const [selectedRowKeys, setSelectedRowKeys] = useState<React.Key[]>([]);
     const [tableRows, setTableRows] = useState<Receivable[]>([]);
+    const [receivableFilterAmountTotals, setReceivableFilterAmountTotals] = useState<
+        Record<string, number> | undefined
+    >(undefined);
+    const receivableAmountTotalsRequestRef = useRef(0);
     const [customerOptions, setCustomerOptions] = useState<{ label: string; value: number }[]>([]);
     const { message: messageApi } = App.useApp();
     const { t, i18n } = useTranslation();
@@ -370,16 +375,14 @@ const ReceivableList: React.FC = () => {
         scopeOptions: pullQueryScopeOptions,
         defaultScope: 'pullable',
         isRowDisabled: (record) => !isPullReceivableSelectable(record),
-        loadData: async ({ keyword, page, pageSize, scope }) => {
+        loadData: async (params) => {
             try {
-                const res = await receivableService.listSalesOrderPullCandidates({
-                    skip: 0,
-                    limit: UNI_PULL_QUERY_MAX_FETCH_LIMIT,
-                    keyword: keyword.trim() || undefined,
-                });
-                const rows = res.data || [];
-                const filtered = filterByPullScope(rows, scope, isPullReceivableSelectable);
-                return paginatePullRows(filtered, page, pageSize);
+                return await loadFinancePullCandidatePage(
+                    params,
+                    params.scope,
+                    isPullReceivableSelectable,
+                    (api) => receivableService.listSalesOrderPullCandidates(api),
+                );
             } catch (e: any) {
                 messageApi.error(
                     e?.response?.data?.detail?.message || e?.response?.data?.detail || e?.message || t(`${P}.loadSourceFailed`),
@@ -405,16 +408,14 @@ const ReceivableList: React.FC = () => {
         scopeOptions: pullQueryScopeOptions,
         defaultScope: 'pullable',
         isRowDisabled: (record) => !isPullReceivableSelectable(record),
-        loadData: async ({ keyword, page, pageSize, scope }) => {
+        loadData: async (params) => {
             try {
-                const res = await receivableService.listSalesDeliveryPullCandidates({
-                    skip: 0,
-                    limit: UNI_PULL_QUERY_MAX_FETCH_LIMIT,
-                    keyword: keyword.trim() || undefined,
-                });
-                const rows = res.data || [];
-                const filtered = filterByPullScope(rows, scope, isPullReceivableSelectable);
-                return paginatePullRows(filtered, page, pageSize);
+                return await loadFinancePullCandidatePage(
+                    params,
+                    params.scope,
+                    isPullReceivableSelectable,
+                    (api) => receivableService.listSalesDeliveryPullCandidates(api),
+                );
             } catch (e: any) {
                 messageApi.error(
                     e?.response?.data?.detail?.message || e?.response?.data?.detail || e?.message || t(`${P}.loadSourceFailed`),
@@ -970,6 +971,53 @@ const ReceivableList: React.FC = () => {
         },
     ], [t, navigate, customerOptions, receiptPerms, salesInvoicePerms, receivablePerms]);
 
+    const alignedReceivableColumns = useMemo(
+        () => alignProColumns(columns, SALES_DOC_LIST_FIELD_RANK),
+        [columns],
+    );
+
+    const refreshReceivableFilterAmountTotals = useCallback(
+        async (listParams: Record<string, string | number | boolean | undefined>, total: number) => {
+            const requestId = ++receivableAmountTotalsRequestRef.current;
+            if (total <= 0) {
+                setReceivableFilterAmountTotals(
+                    sumNumericFieldsFromRows([], [...RECEIVABLE_LIST_AMOUNT_SUMMARY_FIELDS]),
+                );
+                return;
+            }
+            try {
+                const items = await fetchAllListItems((p) =>
+                    receivableService.listReceivables({
+                        ...listParams,
+                        skip: p.skip,
+                        limit: p.limit,
+                    }),
+                );
+                if (requestId !== receivableAmountTotalsRequestRef.current) return;
+                setReceivableFilterAmountTotals(
+                    sumNumericFieldsFromRows(
+                        items as Record<string, unknown>[],
+                        [...RECEIVABLE_LIST_AMOUNT_SUMMARY_FIELDS],
+                    ),
+                );
+            } catch {
+                if (requestId !== receivableAmountTotalsRequestRef.current) return;
+                setReceivableFilterAmountTotals(undefined);
+            }
+        },
+        [],
+    );
+
+    const receivableTableSummary = useMemo(
+        () =>
+            buildUniReportSummaryFooter({
+                columns: alignedReceivableColumns,
+                summaryFields: [...RECEIVABLE_LIST_AMOUNT_SUMMARY_FIELDS],
+                pageData: tableRows as Record<string, unknown>[],
+                globalSummary: receivableFilterAmountTotals,
+            }),
+        [alignedReceivableColumns, tableRows, receivableFilterAmountTotals],
+    );
 
     return (
         <ListPageTemplate>
@@ -989,8 +1037,9 @@ const ReceivableList: React.FC = () => {
         viewTypes={['table', 'help']}
           helpViewConfig={buildDocumentListHelpViewConfig(DOCUMENT_LIST_HELP_KEYS.receivable)}
                 actionRef={actionRef}
-                columns={alignProColumns(columns, SALES_DOC_LIST_FIELD_RANK)}
+                columns={alignedReceivableColumns}
                 columnPersistenceId="apps.kuaicaiwu.pages.finance-management.receivables.list-v7"
+                summary={receivableTableSummary}
                 request={async (params, sort, _filter, searchFormValues) => {
                     const { current, pageSize } = params;
                     const listParams = resolveReceivableListParams(searchFormValues, sort, urlAgingFilters);
@@ -1003,6 +1052,7 @@ const ReceivableList: React.FC = () => {
 
                     try {
                         const res = await receivableService.listReceivables(apiParams);
+                        void refreshReceivableFilterAmountTotals(listParams, res.total ?? 0);
                         return {
                             data: res.items || [],
                             total: res.total || 0,
@@ -1217,6 +1267,7 @@ const ReceivableList: React.FC = () => {
                 scopeOptions={pullFromSalesOrderQuery.scopeOptions}
                 scope={pullFromSalesOrderQuery.scope}
                 onScopeChange={pullFromSalesOrderQuery.handleScopeChange}
+                pullQuery={pullFromSalesOrderQuery.pullQuery}
                 okText={t('common.next')}
             />
 
@@ -1250,6 +1301,7 @@ const ReceivableList: React.FC = () => {
                 scopeOptions={pullFromSalesDeliveryQuery.scopeOptions}
                 scope={pullFromSalesDeliveryQuery.scope}
                 onScopeChange={pullFromSalesDeliveryQuery.handleScopeChange}
+                pullQuery={pullFromSalesDeliveryQuery.pullQuery}
                 okText={t('common.next')}
             />
 

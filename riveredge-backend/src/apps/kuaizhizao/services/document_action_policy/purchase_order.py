@@ -256,11 +256,15 @@ def derive_purchase_order_capabilities(
     if prepayment_application_remaining is not None:
         prepay_app_remaining = prepayment_application_remaining
     else:
-        prepay_app_remaining = prepay_amount
+        from apps.kuaizhizao.services.payment_application_pull_service import (
+            prepayment_application_base_amount,
+        )
+
+        prepay_app_remaining = prepayment_application_base_amount(order)
     push_app_allowed = False
     push_app_reason = "purchase_order.push_payment_application.not_audited"
     if _is_audited_status(status):
-        if prepay_amount <= 0 or prepay_app_remaining <= 0:
+        if prepay_app_remaining <= 0:
             push_app_reason = "purchase_order.push_payment_application.no_amount"
         else:
             push_app_allowed = True

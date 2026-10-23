@@ -61,6 +61,8 @@ import {
 } from '../../sales-management/shared/materialLineFormDetail';
 import { MaterialUnitSelect, prefetchMaterialsForUnitSelect } from '../../../../../components/material-unit-select';
 import { DocumentLineUnitSelect } from '../../../../../components/quantity-with-unit';
+import { DocumentLineDualQuantityFormCell } from '../../../../../components/quantity-with-unit/documentLineDualQuantityColumn';
+import { pickDocumentLineDualQuantityFields } from '../../../../../utils/materialDualQuantity';
 import { resolveMaterialScenarioUnit } from '../../../../../utils/materialScenarioUnit';
 import { UniMaterialBatchPicker } from '../../../../../components/uni-material-batch-picker';
 import {
@@ -966,6 +968,7 @@ const PurchaseRequisitionsPage: React.FC = () => {
         material_name: i.material_name || '',
         material_spec: i.material_spec,
         unit: i.unit || '件',
+        ...pickDocumentLineDualQuantityFields(i as Record<string, unknown>),
         quantity: Number(i.quantity) || 0,
         suggested_unit_price: Number(i.suggested_unit_price) || 0,
         required_date: lineDate,
@@ -1081,7 +1084,11 @@ const PurchaseRequisitionsPage: React.FC = () => {
       let requisitionId: number | undefined;
 
       if (editingId != null) {
+        const editedCode = String(values.requisition_code ?? '').trim();
         await updatePurchaseRequisition(editingId, {
+          // 必须带编号：列表「申请名称」由编号生成（采购申请-{编号}）；漏传则改号/改名都不落库
+          // 是否允许改号由后端 document_code 门禁判定，勿因前端 editable 竞态静默丢掉
+          ...(editedCode ? { requisition_code: editedCode } : {}),
           requisition_date: requisitionDate,
           required_date: requiredDate,
           applicant_id: values.applicant_id,
@@ -2176,18 +2183,31 @@ const PurchaseRequisitionsPage: React.FC = () => {
                   {
                     title: t('common.quantity'),
                     dataIndex: 'quantity',
-                    width: 100,
+                    width: 180,
                     align: 'right' as const,
                     render: (_: any, __: any, index: number) => (
                       <AntForm.Item
-                        name={[index, 'quantity']}
-                        rules={[
-                          { required: true, message: t('common.required') },
-                          { type: 'number', min: 0.01, message: t('app.kuaizhizao.purchaseRequisition.form.quantityMin') },
-                        ]}
-                        style={{ margin: 0 }}
+                        noStyle
+                        shouldUpdate={(prev: any, curr: any) =>
+                          prev?.items?.[index]?.material_id !== curr?.items?.[index]?.material_id
+                        }
                       >
-                        <InputNumber placeholder={t('common.quantity')} min={0} precision={quantityDecimals} style={{ width: '100%' }} size="small" />
+                        {({ getFieldValue }) => {
+                          const materialId = getFieldValue(['items', index, 'material_id']);
+                          if (!createFormRef.current) return null;
+                          return (
+                            <DocumentLineDualQuantityFormCell
+                              form={createFormRef.current}
+                              listName="items"
+                              rowIndex={index}
+                              quantityField="quantity"
+                              unitField="unit"
+                              scenario="purchase"
+                              quantityPrecision={quantityDecimals}
+                              materialId={materialId}
+                            />
+                          );
+                        }}
                       </AntForm.Item>
                     ),
                   },

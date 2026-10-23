@@ -342,7 +342,7 @@ class OutsourceSettlementService:
             PAYABLE_SOURCE_OUTSOURCE_SETTLEMENT_CREDIT,
         )
         require_pro_orm("kuaicaiwu")
-        from apps.kuaicaiwu.models.payable import Payable
+        from apps.kuaizhizao.finance.models.payable import Payable
         receipt_ids = [
             int(i.outsource_material_receipt_id)
             for i in items
@@ -717,7 +717,7 @@ class OutsourceSettlementService:
         reverse: bool = False,
     ) -> None:
         require_pro_orm("kuaicaiwu")
-        from apps.kuaicaiwu.services.inventory_cost_service import InventoryCostService
+        from apps.kuaizhizao.finance.services.inventory_cost_service import InventoryCostService
 
         cost_svc = InventoryCostService()
         for item in items:
@@ -815,7 +815,7 @@ class OutsourceSettlementService:
             payable_code = None
             if payable_id:
                 require_pro_orm("kuaicaiwu")
-                from apps.kuaicaiwu.models.payable import Payable
+                from apps.kuaizhizao.finance.models.payable import Payable
 
                 payable = await Payable.get_or_none(tenant_id=tenant_id, id=payable_id)
                 payable_code = getattr(payable, "payable_code", None) if payable else None
@@ -982,7 +982,7 @@ class OutsourceSettlementService:
         require_pro_orm("kuaicaiwu")
         from apps.kuaicaiwu.constants.finance_source_types import PAYABLE_SOURCE_OUTSOURCE_SETTLEMENT
         require_pro_orm("kuaicaiwu")
-        from apps.kuaicaiwu.models.payable import Payable
+        from apps.kuaizhizao.finance.models.payable import Payable
 
         settlement_payables = await Payable.filter(
             tenant_id=tenant_id,

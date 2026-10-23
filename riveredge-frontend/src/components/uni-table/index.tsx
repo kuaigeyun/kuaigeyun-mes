@@ -1370,6 +1370,7 @@ export function UniTable<T extends Record<string, any> = Record<string, any>>({
   const [requestInFlight, setRequestInFlight] = useState(true)
   const [containerLayoutWidth, setContainerLayoutWidth] = useState(0)
   const [fillViewportMeasuredScrollY, setFillViewportMeasuredScrollY] = useState<number | undefined>()
+  const [listFixedSummaryChromePx, setListFixedSummaryChromePx] = useState(0)
   const [reportMeasuredScrollY, setReportMeasuredScrollY] = useState<number | undefined>()
   const reportMeasuredScrollYRef = React.useRef<number | undefined>(undefined)
   const tableSummaryProp = (restProps as { summary?: unknown }).summary
@@ -3331,11 +3332,15 @@ export function UniTable<T extends Record<string, any> = Record<string, any>>({
     if (fillViewportBody && fillViewportMeasuredScrollY != null) {
       return fillViewportMeasuredScrollY
     }
+    const summaryExtraPx =
+      tableSummaryProp != null && !reportLayout ? listFixedSummaryChromePx : 0
+    const summaryScrollDeduction =
+      summaryExtraPx > 0 ? ` - ${summaryExtraPx}px` : ''
     const offsetPx = statCardsCtx?.tableScrollOffsetPx
     if (offsetPx != null) {
-      return getViewportHeightExpr(offsetPx, { compensateHeaderInFullscreen: true })
+      return getViewportHeightExpr(offsetPx + summaryExtraPx, { compensateHeaderInFullscreen: true })
     }
-    return `calc(100vh - var(--uni-table-scroll-offset, ${LIST_PAGE_TABLE_SCROLL.DEFAULT_FALLBACK_OFFSET_PX}px) + (${LIST_PAGE_TABLE_SCROLL.HEADER_HEIGHT_PX}px - var(--header-height, ${LIST_PAGE_TABLE_SCROLL.HEADER_HEIGHT_PX}px)))`
+    return `calc(100vh - var(--uni-table-scroll-offset, ${LIST_PAGE_TABLE_SCROLL.DEFAULT_FALLBACK_OFFSET_PX}px)${summaryScrollDeduction} + (${LIST_PAGE_TABLE_SCROLL.HEADER_HEIGHT_PX}px - var(--header-height, ${LIST_PAGE_TABLE_SCROLL.HEADER_HEIGHT_PX}px)))`
   }, [
     proTableBodyScrollYEnabled,
     reportLayout,
@@ -3343,6 +3348,8 @@ export function UniTable<T extends Record<string, any> = Record<string, any>>({
     fillViewportBody,
     fillViewportMeasuredScrollY,
     statCardsCtx?.tableScrollOffsetPx,
+    tableSummaryProp,
+    listFixedSummaryChromePx,
   ])
 
   useUniTableLayoutEffects({
@@ -3351,6 +3358,7 @@ export function UniTable<T extends Record<string, any> = Record<string, any>>({
     fillViewportBody,
     proTableBodyScrollYEnabled,
     setFillViewportMeasuredScrollY,
+    setListFixedSummaryChromePx,
     reportLayout,
     reportHasFixedSummary,
     reportMeasuredScrollYRef,

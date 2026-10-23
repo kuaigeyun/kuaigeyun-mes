@@ -7,7 +7,13 @@ from decimal import Decimal
 from typing import Any
 
 from apps.common.audit_actor import apply_update_audit
-from apps.common.optional_pro import import_pro_attr
+from apps.kuaizhizao.finance.models.payment import Payment
+from apps.kuaizhizao.finance.models.receipt import Receipt
+from apps.kuaizhizao.finance.services.bank_account_service import BankAccountService
+from apps.kuaizhizao.finance.services.invoice_concurrent_settlement import (
+    create_concurrent_payment_for_payable,
+    create_concurrent_receipt_for_receivable,
+)
 from apps.kuaizhizao.models.other_voucher import OtherExpense, OtherIncome
 from apps.kuaizhizao.services.document_action_policy.other_expense import (
     assert_other_expense_capability,
@@ -18,34 +24,6 @@ from apps.kuaizhizao.services.document_action_policy.other_income import (
 from apps.kuaizhizao.services.misc_voucher_finance_bridge import MiscVoucherFinanceBridge
 from infra.exceptions.exceptions import NotFoundError, ValidationError
 from infra.models.user import User
-
-
-def _Payment():
-    return import_pro_attr("apps.kuaicaiwu.models.payment", "Payment")
-
-
-def _Receipt():
-    return import_pro_attr("apps.kuaicaiwu.models.receipt", "Receipt")
-
-
-def _BankAccountService():
-    return import_pro_attr(
-        "apps.kuaicaiwu.services.bank_account_service", "BankAccountService"
-    )()
-
-
-def _create_concurrent_receipt_for_receivable():
-    return import_pro_attr(
-        "apps.kuaicaiwu.services.invoice_concurrent_settlement",
-        "create_concurrent_receipt_for_receivable",
-    )
-
-
-def _create_concurrent_payment_for_payable():
-    return import_pro_attr(
-        "apps.kuaicaiwu.services.invoice_concurrent_settlement",
-        "create_concurrent_payment_for_payable",
-    )
 
 
 class MiscVoucherPostingService:
@@ -77,7 +55,7 @@ class MiscVoucherPostingService:
             if not operator:
                 raise ValidationError("操作人不存在")
 
-        bank_svc = _BankAccountService()
+        bank_svc = BankAccountService()
         await bank_svc.validate_voucher_account(
             tenant_id,
             payment_method=head.payment_method,
@@ -95,7 +73,7 @@ class MiscVoucherPostingService:
         if links.get("receipt_id"):
             raise ValidationError("该单据已确认过账")
 
-        receipt_id = await _create_concurrent_receipt_for_receivable()(
+        receipt_id = await create_concurrent_receipt_for_receivable(
             tenant_id=tenant_id,
             receivable_id=int(receivable.id),
             total_amount=Decimal(str(head.total_amount or 0)),
@@ -106,7 +84,7 @@ class MiscVoucherPostingService:
             notes=f"其他费用收入 {head.income_code} 确认收款",
             current_user=operator,
         )
-        receipt = await _Receipt().get(id=receipt_id)
+        receipt = await Receipt.get(id=receipt_id)
         await bridge.link_income_receipt(
             tenant_id,
             income_id,
@@ -148,15 +126,15 @@ class MiscVoucherPostingService:
             raise ValidationError("未找到关联收款单，无法反确认")
 
         assert_voucher_correction_allowed = import_pro_attr(
-            "apps.kuaicaiwu.services.finance_voucher_correction",
+            "apps.kuaizhizao.finance.services.finance_voucher_correction",
             "assert_voucher_correction_allowed",
         )
         apply_confirmed_voucher_unpost = import_pro_attr(
-            "apps.kuaicaiwu.services.finance_voucher_correction",
+            "apps.kuaizhizao.finance.services.finance_voucher_correction",
             "apply_confirmed_voucher_unpost",
         )
 
-        receipt = await _Receipt().get_or_none(tenant_id=tenant_id, id=int(receipt_id))
+        receipt = await Receipt.get_or_none(tenant_id=tenant_id, id=int(receipt_id))
         if not receipt:
             raise NotFoundError(f"收款单不存在: {receipt_id}")
         assert_voucher_correction_allowed(receipt, action="unconfirm")
@@ -169,7 +147,7 @@ class MiscVoucherPostingService:
         user = await User.filter(id=operator_id).first()
         draft_payload: dict = {"status": "Draft"}
         apply_update_audit(draft_payload, user)
-        await _Receipt().filter(id=int(receipt_id)).update(**draft_payload)
+        await Receipt.filter(id=int(receipt_id)).update(**draft_payload)
 
         payload: dict = {"status": "Approved"}
         apply_update_audit(payload, user)
@@ -209,7 +187,7 @@ class MiscVoucherPostingService:
             if not operator:
                 raise ValidationError("操作人不存在")
 
-        bank_svc = _BankAccountService()
+        bank_svc = BankAccountService()
         await bank_svc.validate_voucher_account(
             tenant_id,
             payment_method=head.payment_method,
@@ -228,7 +206,7 @@ class MiscVoucherPostingService:
         if links.get("payment_id"):
             raise ValidationError("该单据已确认过账")
 
-        payment_id = await _create_concurrent_payment_for_payable()(
+        payment_id = await create_concurrent_payment_for_payable(
             tenant_id=tenant_id,
             payable_id=int(payable.id),
             total_amount=Decimal(str(head.total_amount or 0)),
@@ -239,7 +217,7 @@ class MiscVoucherPostingService:
             notes=f"其他费用支出 {head.expense_code} 确认付款",
             current_user=operator,
         )
-        payment = await _Payment().get(id=payment_id)
+        payment = await Payment.get(id=payment_id)
         await bridge.link_expense_payment(
             tenant_id,
             expense_id,
@@ -281,15 +259,15 @@ class MiscVoucherPostingService:
             raise ValidationError("未找到关联付款单，无法反确认")
 
         assert_voucher_correction_allowed = import_pro_attr(
-            "apps.kuaicaiwu.services.finance_voucher_correction",
+            "apps.kuaizhizao.finance.services.finance_voucher_correction",
             "assert_voucher_correction_allowed",
         )
         apply_confirmed_voucher_unpost = import_pro_attr(
-            "apps.kuaicaiwu.services.finance_voucher_correction",
+            "apps.kuaizhizao.finance.services.finance_voucher_correction",
             "apply_confirmed_voucher_unpost",
         )
 
-        payment = await _Payment().get_or_none(tenant_id=tenant_id, id=int(payment_id))
+        payment = await Payment.get_or_none(tenant_id=tenant_id, id=int(payment_id))
         if not payment:
             raise NotFoundError(f"付款单不存在: {payment_id}")
         assert_voucher_correction_allowed(payment, action="unconfirm")
@@ -302,7 +280,7 @@ class MiscVoucherPostingService:
         user = await User.filter(id=operator_id).first()
         draft_payload: dict = {"status": "Draft"}
         apply_update_audit(draft_payload, user)
-        await _Payment().filter(id=int(payment_id)).update(**draft_payload)
+        await Payment.filter(id=int(payment_id)).update(**draft_payload)
 
         payload: dict = {"status": "Approved"}
         apply_update_audit(payload, user)

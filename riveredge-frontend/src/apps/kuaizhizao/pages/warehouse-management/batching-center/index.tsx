@@ -22,6 +22,8 @@ import {
   BulbOutlined,
 } from '@ant-design/icons';
 import { UniWarehouseSelect } from '../../../../../components/uni-warehouse-select';
+import { buildDocumentLineDualQuantityFormColumns } from '../../../../../components/quantity-with-unit';
+import { pickDocumentLineDualQuantityFields } from '../../../../../utils/materialDualQuantity';
 import { UniPullQueryModal, isPullableScope, renderPullCapabilityTag, useUniPullQuery } from '../../../../../components/uni-pull-query';
 import {
   MultiTabListPageTemplate,
@@ -241,6 +243,7 @@ const BatchingCenterPage: React.FC = () => {
         material_code: it.material_code || '',
         material_name: it.material_name || '',
         unit: it.material_unit || '',
+        ...pickDocumentLineDualQuantityFields(it as Record<string, unknown>),
         required_quantity: Number(it.required_quantity) || 0,
         warehouse_id: values.warehouse_id,
         warehouse_name: values._warehouse_name || '',
@@ -429,17 +432,17 @@ const BatchingCenterPage: React.FC = () => {
                             </AntForm.Item>
                           ),
                         },
-                        {
-                          title: t('app.kuaizhizao.batchingCenter.requiredQty'),
-                          dataIndex: 'required_quantity',
-                          width: 120,
-                          align: 'right' as const,
-                          render: (_: any, __: any, index: number) => (
-                            <AntForm.Item name={[index, 'required_quantity']} rules={[{ required: true, message: t('app.kuaizhizao.warehouseCommon.required') }, { type: 'number', min: 0.0001, message: t('app.kuaizhizao.batchingCenter.qtyGtZero') }]} style={{ margin: 0 }}>
-                              <InputNumber placeholder={t('common.quantity')} min={0} precision={4} style={{ width: '100%' }} size="small" />
-                            </AntForm.Item>
-                          ),
-                        },
+                        ...buildDocumentLineDualQuantityFormColumns({
+                          t,
+                          getForm: () => formRef.current,
+                          quantityField: 'required_quantity',
+                          unitField: 'material_unit',
+                          scenario: 'purchase',
+                          quantityDecimals: 4,
+                          unitWidth: 88,
+                          quantityWidth: 180,
+                          controlSize: 'small',
+                        }),
                         {
                           title: t('common.actions'),
                           width: 60,

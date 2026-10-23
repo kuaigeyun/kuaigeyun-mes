@@ -60,7 +60,7 @@ export interface FinancePipelineSummary {
   tip?: string;
 }
 
-const API = '/apps/kuaicaiwu/document-reconciliation';
+const API = '/apps/kuaizhizao/document-reconciliation';
 
 export interface ChainDocumentCandidate {
   id: number;

@@ -4,7 +4,7 @@
 import React, { useRef, useState, useEffect, useMemo, useCallback } from 'react';
 import { rowActionKind, rowActionFillInvoiceNumber } from '../../../../../components/uni-action';
 import { ActionType, ProColumns } from '@ant-design/pro-components';
-import { App, Button, Modal, Typography, Alert, Spin, Table, Empty, Form } from 'antd';
+import { App, Button, Modal, Typography, Alert, Spin, Table, Empty, Form, InputNumber } from 'antd';
 import { PlusOutlined } from '@ant-design/icons';
 import { useTranslation } from 'react-i18next';
 import { apiRequest, formatApiErrorDetail } from '../../../../../services/api';
@@ -13,7 +13,7 @@ import {
   type PurchaseInvoicePullCandidate,
   type PurchaseInvoicePullPreview,
 } from '../../../services/finance/purchase-invoice';
-import { PurchaseInvoice } from '../../../types/finance/purchase-invoice';
+import { PurchaseInvoice, type PurchaseInvoiceCreateData } from '../../../types/finance/purchase-invoice';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { UniTable } from '../../../../../components/uni-table';
 import { UniAuditBatchMenuButton, createUniAuditBatchHandlers } from '../../../../../components/uni-batch';
@@ -27,11 +27,9 @@ import { ThemedSegmented } from '../../../../../components/themed-segmented';
 import { UniPullCreateToolbar } from '../../../../../components/uni-pull';
 import {
   UniPullQueryModal,
-  filterByPullScope,
-  paginatePullRows,
-  UNI_PULL_QUERY_MAX_FETCH_LIMIT,
   useUniPullQuery,
 } from '../../../../../components/uni-pull-query';
+import { loadFinancePullCandidatePage } from '../shared/loadFinancePullCandidatePage';
 import { getChineseInvoiceLifecycle } from '../../../utils/financeLifecycle';
 import { UniWorkflowActions } from '../../../../../components/uni-workflow-actions';
 import { canDeletePurchaseInvoice, canFillPurchaseInvoiceNumber, faceInvoiceNumberForEdit } from '../../../utils/purchaseInvoiceUi';
@@ -55,6 +53,12 @@ import {
   resolveInvoiceAmountsForSubmit,
   type InvoiceAmountInputMode,
 } from '../../../utils/invoiceAmountInput';
+import {
+  buildPullReceiptLinesPayload,
+  initPullReceiptLineSelection,
+  sumPullReceiptLineAmounts,
+  type PullReceiptFinanceDetailLine,
+} from '../../../utils/pullReceiptFinanceLines';
 import dayjs from 'dayjs';
 import { buildKuaicaiwuPullCreateMenuItems, getKuaicaiwuDocumentAction } from '../../../constants/financeDocumentActionRegistry';
 import DocumentAttachmentsField from '../../../components/DocumentAttachmentsField';
@@ -123,8 +127,10 @@ const PurchaseInvoiceList: React.FC = () => {
   const [pullPreviewOpen, setPullPreviewOpen] = useState(false);
   const [pullPreviewLoading, setPullPreviewLoading] = useState(false);
   const [pullPreviewData, setPullPreviewData] = useState<PurchaseInvoicePullPreview | null>(null);
-  const [pullPreviewSourceId, setPullPreviewSourceId] = useState<number | null>(null);
+  const [pullPreviewSourceIds, setPullPreviewSourceIds] = useState<number[]>([]);
   const [pullPreviewKind, setPullPreviewKind] = useState<PullPreviewKind | null>(null);
+  const [pullReceiptSelectedIds, setPullReceiptSelectedIds] = useState<number[]>([]);
+  const [pullReceiptLineAmounts, setPullReceiptLineAmounts] = useState<Record<number, number>>({});
   const [pullForm] = Form.useForm();
   const pullAmountModeRef = useRef<InvoiceAmountInputMode>('tax_exclusive');
   const pullTaxRateRef = useRef<number>(13);
@@ -152,8 +158,15 @@ const PurchaseInvoiceList: React.FC = () => {
   const concurrentPaymentEnabled = Form.useWatch('concurrent_payment_enabled', pullForm);
   const canConcurrentPayment =
     pullPreviewKind === 'payable'
+    && pullPreviewSourceIds.length === 1
     && paymentPerms.canCreate
     && Number(pullPreviewData?.remaining_settle_amount ?? 0) > 0;
+  const pullReceiptLineSelectEnabled = useMemo(
+    () =>
+      (pullPreviewKind === 'purchase_receipt' || pullPreviewKind === 'payable')
+      && (pullPreviewData?.detail_lines?.length ?? 0) > 0,
+    [pullPreviewKind, pullPreviewData],
+  );
   const purchaseInvoiceAuditBatchHandlers = useMemo(
     () => createUniAuditBatchHandlers('purchase_invoice'),
     [],
@@ -277,25 +290,47 @@ const PurchaseInvoiceList: React.FC = () => {
 
   const resetPullPreview = () => {
     setPullPreviewOpen(false);
-    setPullPreviewSourceId(null);
+    setPullPreviewSourceIds([]);
     setPullPreviewData(null);
     setPullPreviewKind(null);
+    setPullReceiptSelectedIds([]);
+    setPullReceiptLineAmounts({});
     pullForm.resetFields();
   };
 
-  const openPullPreview = async (kind: PullPreviewKind, sourceId: number) => {
+  const syncPullReceiptSumToInvoiceForm = useCallback(
+    (sumIncl: number) => {
+      if (sumIncl <= 0) return;
+      const taxRate = Number(pullForm.getFieldValue('tax_rate') ?? pullTaxRateRef.current ?? 13);
+      const mode = (pullForm.getFieldValue('amount_input_mode') || pullAmountModeRef.current) as InvoiceAmountInputMode;
+      if (mode === 'tax_inclusive') {
+        pullForm.setFieldsValue({ invoice_amount: sumIncl });
+      } else {
+        pullForm.setFieldsValue({ invoice_amount: invoiceExclFromIncl(sumIncl, taxRate) });
+      }
+    },
+    [pullForm],
+  );
+
+  const openPullPreview = async (kind: PullPreviewKind, sourceIdsInput: number | number[]) => {
+    const sourceIds = (Array.isArray(sourceIdsInput) ? sourceIdsInput : [sourceIdsInput])
+      .map((id) => Number(id))
+      .filter((id) => Number.isFinite(id) && id > 0);
+    if (!sourceIds.length) return;
     setPullPreviewKind(kind);
     setPullPreviewOpen(true);
     setPullPreviewLoading(true);
     setPullPreviewData(null);
-    setPullPreviewSourceId(sourceId);
+    setPullPreviewSourceIds(sourceIds);
     try {
       const data =
         kind === 'purchase_order'
-          ? await purchaseInvoiceService.previewPullFromPurchaseOrder(sourceId)
+          ? await purchaseInvoiceService.previewPullFromPurchaseOrder(sourceIds[0])
           : kind === 'purchase_receipt'
-            ? await purchaseInvoiceService.previewPullFromPurchaseReceipt(sourceId)
-            : await purchaseInvoiceService.previewPullFromPayable(sourceId);
+            ? await purchaseInvoiceService.previewPullFromPurchaseReceipt(sourceIds[0])
+            : sourceIds.length === 1
+              ? await purchaseInvoiceService.previewPullFromPayable(sourceIds[0])
+              : await purchaseInvoiceService.previewPullFromPayables(sourceIds);
       setPullPreviewData(data);
     } catch (e: any) {
       messageApi.error(
@@ -326,16 +361,14 @@ const PurchaseInvoiceList: React.FC = () => {
     scopeOptions: pullQueryScopeOptions,
     defaultScope: 'pullable',
     isRowDisabled: (record) => !isPullPurchaseInvoiceSelectable(record),
-    loadData: async ({ keyword, page, pageSize, scope }) => {
+    loadData: async (params) => {
       try {
-        const res = await purchaseInvoiceService.listPurchaseOrderPullCandidates({
-          skip: 0,
-          limit: UNI_PULL_QUERY_MAX_FETCH_LIMIT,
-          keyword: keyword.trim() || undefined,
-        });
-        const rows = res.data || [];
-        const filtered = filterByPullScope(rows, scope, isPullPurchaseInvoiceSelectable);
-        return paginatePullRows(filtered, page, pageSize);
+        return await loadFinancePullCandidatePage(
+          params,
+          params.scope,
+          isPullPurchaseInvoiceSelectable,
+          (api) => purchaseInvoiceService.listPurchaseOrderPullCandidates(api),
+        );
       } catch (e: any) {
         messageApi.error(
           e?.response?.data?.detail?.message || e?.response?.data?.detail || e?.message || t(`${P}.loadSourceFailed`),
@@ -361,16 +394,14 @@ const PurchaseInvoiceList: React.FC = () => {
     scopeOptions: pullQueryScopeOptions,
     defaultScope: 'pullable',
     isRowDisabled: (record) => !isPullPurchaseInvoiceSelectable(record),
-    loadData: async ({ keyword, page, pageSize, scope }) => {
+    loadData: async (params) => {
       try {
-        const res = await purchaseInvoiceService.listPurchaseReceiptPullCandidates({
-          skip: 0,
-          limit: UNI_PULL_QUERY_MAX_FETCH_LIMIT,
-          keyword: keyword.trim() || undefined,
-        });
-        const rows = res.data || [];
-        const filtered = filterByPullScope(rows, scope, isPullPurchaseInvoiceSelectable);
-        return paginatePullRows(filtered, page, pageSize);
+        return await loadFinancePullCandidatePage(
+          params,
+          params.scope,
+          isPullPurchaseInvoiceSelectable,
+          (api) => purchaseInvoiceService.listPurchaseReceiptPullCandidates(api),
+        );
       } catch (e: any) {
         messageApi.error(
           e?.response?.data?.detail?.message || e?.response?.data?.detail || e?.message || t(`${P}.loadSourceFailed`),
@@ -392,20 +423,18 @@ const PurchaseInvoiceList: React.FC = () => {
 
   const pullFromPayableQuery = useUniPullQuery<PurchaseInvoicePullCandidate>({
     rowKey: 'id',
-    selectionType: 'radio',
+    selectionType: 'checkbox',
     scopeOptions: pullQueryScopeOptions,
     defaultScope: 'pullable',
     isRowDisabled: (record) => !isPullPurchaseInvoiceSelectable(record),
-    loadData: async ({ keyword, page, pageSize, scope }) => {
+    loadData: async (params) => {
       try {
-        const res = await purchaseInvoiceService.listPayablePullCandidates({
-          skip: 0,
-          limit: UNI_PULL_QUERY_MAX_FETCH_LIMIT,
-          keyword: keyword.trim() || undefined,
-        });
-        const rows = res.data || [];
-        const filtered = filterByPullScope(rows, scope, isPullPurchaseInvoiceSelectable);
-        return paginatePullRows(filtered, page, pageSize);
+        return await loadFinancePullCandidatePage(
+          params,
+          params.scope,
+          isPullPurchaseInvoiceSelectable,
+          (api) => purchaseInvoiceService.listPayablePullCandidates(api),
+        );
       } catch (e: any) {
         messageApi.error(
           e?.response?.data?.detail?.message || e?.response?.data?.detail || e?.message || t(`${P}.loadSourceFailed`),
@@ -414,19 +443,32 @@ const PurchaseInvoiceList: React.FC = () => {
       }
     },
     onConfirm: async (keys, rows) => {
-      const selected = rows.find((x) => String(x.id) === String(keys[0]));
-      if (!selected?.id) {
+      const selectedIds = rows
+        .filter((x) => keys.some((k) => String(k) === String(x.id)))
+        .map((x) => Number(x.id))
+        .filter((id) => Number.isFinite(id) && id > 0);
+      if (!selectedIds.length) {
         messageApi.warning(t(`${P}.selectSource`, { label: pullFromPayableAction.sourceLabel }));
         return;
       }
+      const supplierIds = new Set(
+        rows
+          .filter((x) => selectedIds.includes(Number(x.id)))
+          .map((x) => Number(x.supplier_id ?? 0))
+          .filter((id) => id > 0),
+      );
+      if (supplierIds.size > 1) {
+        messageApi.warning(t('app.kuaicaiwu.mergeFinance.sameSupplierRequired'));
+        return;
+      }
       pullFromPayableCloseRef.current?.();
-      await openPullPreview('payable', selected.id);
+      await openPullPreview('payable', selectedIds);
     },
   });
   pullFromPayableCloseRef.current = pullFromPayableQuery.closeModal;
 
   const handlePullCreateSubmit = async (values: any) => {
-    if (!pullPreviewData || !pullPreviewSourceId || !pullPreviewKind) {
+    if (!pullPreviewData || !pullPreviewSourceIds.length || !pullPreviewKind) {
       messageApi.warning(t(`${P}.pullPreviewIncomplete`));
       return false;
     }
@@ -437,7 +479,14 @@ const PurchaseInvoiceList: React.FC = () => {
       );
       return false;
     }
-    const maxPush = Number(pullPreviewData.items?.[0]?.max_push_quantity ?? 0);
+    const maxPush =
+      Number(
+        pullPreviewData.max_push_total ??
+          (pullPreviewData.items || []).reduce(
+            (sum, row) => sum + Number(row.max_push_quantity ?? 0),
+            0,
+          ),
+      ) || 0;
     const enteredAmount = Number(values.invoice_amount) || 0;
     if (enteredAmount <= 0) {
       messageApi.warning(t(`${P}.amountRequired`));
@@ -455,6 +504,30 @@ const PurchaseInvoiceList: React.FC = () => {
       messageApi.warning(t(`${P}.pullExceedMax`, { max: formatCurrencyAmount(maxPush) }));
       return false;
     }
+    let pullReceiptLines: PurchaseInvoiceCreateData['pull_receipt_lines'];
+    if (pullReceiptLineSelectEnabled) {
+      if (pullReceiptSelectedIds.length === 0) {
+        messageApi.warning(t(`${P}.pull.selectAtLeastOneLine`));
+        return false;
+      }
+      const lineSum = sumPullReceiptLineAmounts(pullReceiptSelectedIds, pullReceiptLineAmounts);
+      if (Math.abs(lineSum - estimatedTotal) > 0.009) {
+        messageApi.warning(t(`${P}.pull.lineAmountMismatch`));
+        return false;
+      }
+      const detailById = new Map(
+        (pullPreviewData.detail_lines ?? []).map((row) => [row.purchase_receipt_item_id, row]),
+      );
+      for (const id of pullReceiptSelectedIds) {
+        const cap = Number(detailById.get(id)?.max_push_amount ?? 0);
+        const amt = Number(pullReceiptLineAmounts[id] ?? 0);
+        if (amt <= 0 || amt > cap + 0.009) {
+          messageApi.warning(t(`${P}.pull.lineExceedMax`));
+          return false;
+        }
+      }
+      pullReceiptLines = buildPullReceiptLinesPayload(pullReceiptSelectedIds, pullReceiptLineAmounts);
+    }
     const sourceLabel =
       pullPreviewKind === 'purchase_order'
         ? pullFromPurchaseOrderAction.sourceLabel
@@ -467,7 +540,10 @@ const PurchaseInvoiceList: React.FC = () => {
         : pullPreviewKind === 'purchase_receipt'
           ? pullFromPurchaseReceiptAction.targetLabel
           : pullFromPayableAction.targetLabel;
-    const wantPayment = Boolean(values.concurrent_payment_enabled) && pullPreviewKind === 'payable';
+    const wantPayment =
+      Boolean(values.concurrent_payment_enabled)
+      && pullPreviewKind === 'payable'
+      && pullPreviewSourceIds.length === 1;
     if (wantPayment) {
       if (!paymentPerms.canCreate) {
         messageApi.warning(t(`${P}.concurrentPaymentNoPermission`));
@@ -495,12 +571,17 @@ const PurchaseInvoiceList: React.FC = () => {
       await purchaseInvoiceService.create({
         purchase_order_id: pullPreviewData.purchase_order_id ?? undefined,
         purchase_order_code: pullPreviewData.purchase_order_code ?? undefined,
-        payable_id: pullPreviewKind === 'payable' ? pullPreviewSourceId : pullPreviewData.payable_id,
+        payable_id:
+          pullPreviewKind === 'payable' ? pullPreviewSourceIds[0] : pullPreviewData.payable_id,
         payable_code: pullPreviewKind === 'payable' ? pullPreviewData.source_code : pullPreviewData.payable_code,
         supplier_id: Number(pullPreviewData.supplier_id || 0),
         supplier_name: pullPreviewData.supplier_name || '',
         source_type: pullPreviewKind,
-        source_id: pullPreviewSourceId,
+        source_id: pullPreviewSourceIds[0],
+        source_ids:
+          pullPreviewKind === 'payable' && pullPreviewSourceIds.length > 1
+            ? pullPreviewSourceIds
+            : undefined,
         invoice_number: String(values.invoice_number ?? '').trim(),
         invoice_date: formatDateTime(values.invoice_date || dayjs(), 'YYYY-MM-DD'),
         invoice_type: values.invoice_type || '增值税专用发票',
@@ -517,6 +598,7 @@ const PurchaseInvoiceList: React.FC = () => {
         status: '未审核',
         review_status: '草稿',
         attachments: normalizeDocumentAttachments(values.attachments),
+        pull_receipt_lines: pullReceiptLines,
         ...(wantPayment
           ? {
               concurrent_settlement: {
@@ -783,7 +865,14 @@ const PurchaseInvoiceList: React.FC = () => {
     [t],
   );
 
-  const pullPreviewMaxPush = Number(pullPreviewData?.items?.[0]?.max_push_quantity ?? 0);
+  const pullPreviewMaxPush =
+    Number(
+      pullPreviewData?.max_push_total ??
+        (pullPreviewData?.items || []).reduce(
+          (sum, row) => sum + Number(row.max_push_quantity ?? 0),
+          0,
+        ),
+    ) || 0;
   const formatPullMoney = (v: number) =>
     formatCurrencyAmount(v || 0);
   const pullPreviewTargetLabel =
@@ -795,7 +884,14 @@ const PurchaseInvoiceList: React.FC = () => {
 
   const pullFormInitialValues = useMemo(() => {
     if (!pullPreviewData || !pullPreviewKind) return undefined;
-    const maxPush = Number(pullPreviewData.items?.[0]?.max_push_quantity ?? 0);
+    const maxPush =
+      Number(
+        pullPreviewData.max_push_total ??
+          (pullPreviewData.items || []).reduce(
+            (sum, row) => sum + Number(row.max_push_quantity ?? 0),
+            0,
+          ),
+      ) || 0;
     const taxRate = 13;
     // 由可开票含税上限反算不含税，避免默认值正算再超 0.01
     const defaultExcl = maxPush > 0 ? invoiceExclFromIncl(maxPush, taxRate) : undefined;
@@ -848,6 +944,22 @@ const PurchaseInvoiceList: React.FC = () => {
     pullTaxRateRef.current = Number(pullFormInitialValues.tax_rate) || 13;
     pullForm.setFieldsValue(pullFormInitialValues);
   }, [pullPreviewOpen, pullPreviewLoading, pullFormInitialValues, pullForm]);
+
+  useEffect(() => {
+    if (!pullPreviewOpen || !pullPreviewData) return;
+    if (pullPreviewKind !== 'purchase_receipt' && pullPreviewKind !== 'payable') return;
+    const lines = (pullPreviewData.detail_lines ?? []) as PullReceiptFinanceDetailLine[];
+    if (!lines.length) {
+      setPullReceiptSelectedIds([]);
+      setPullReceiptLineAmounts({});
+      return;
+    }
+    const { selectedItemIds, amounts } = initPullReceiptLineSelection(lines);
+    setPullReceiptSelectedIds(selectedItemIds);
+    setPullReceiptLineAmounts(amounts);
+    const sum = sumPullReceiptLineAmounts(selectedItemIds, amounts);
+    syncPullReceiptSumToInvoiceForm(sum);
+  }, [pullPreviewOpen, pullPreviewKind, pullPreviewData, syncPullReceiptSumToInvoiceForm]);
 
   const pullAmountInputMode = Form.useWatch('amount_input_mode', pullForm) as InvoiceAmountInputMode | undefined;
   const pullTaxRateWatch = Form.useWatch('tax_rate', pullForm);
@@ -1007,6 +1119,7 @@ const PurchaseInvoiceList: React.FC = () => {
         scopeOptions={pullFromPurchaseOrderQuery.scopeOptions}
         scope={pullFromPurchaseOrderQuery.scope}
         onScopeChange={pullFromPurchaseOrderQuery.handleScopeChange}
+        pullQuery={pullFromPurchaseOrderQuery.pullQuery}
         okText={t('common.next')}
       />
 
@@ -1040,6 +1153,7 @@ const PurchaseInvoiceList: React.FC = () => {
         scopeOptions={pullFromPurchaseReceiptQuery.scopeOptions}
         scope={pullFromPurchaseReceiptQuery.scope}
         onScopeChange={pullFromPurchaseReceiptQuery.handleScopeChange}
+        pullQuery={pullFromPurchaseReceiptQuery.pullQuery}
         okText={t('common.next')}
       />
 
@@ -1073,6 +1187,7 @@ const PurchaseInvoiceList: React.FC = () => {
         scopeOptions={pullFromPayableQuery.scopeOptions}
         scope={pullFromPayableQuery.scope}
         onScopeChange={pullFromPayableQuery.handleScopeChange}
+        pullQuery={pullFromPayableQuery.pullQuery}
         okText={t('common.next')}
       />
 
@@ -1172,12 +1287,28 @@ const PurchaseInvoiceList: React.FC = () => {
               {t(`${P}.pull.detailTitle`)}
             </Typography.Paragraph>
             {(pullPreviewData.detail_lines?.length ?? 0) > 0 ? (
-              <Table
+              <Table<PullReceiptFinanceDetailLine>
                 size="small"
-                dataSource={pullPreviewData.detail_lines}
-                rowKey={(row) => String(row.line_no)}
+                dataSource={pullPreviewData.detail_lines as PullReceiptFinanceDetailLine[]}
+                rowKey={(row) => String(row.purchase_receipt_item_id ?? row.line_no)}
                 pagination={false}
-                scroll={{ x: 880, y: 240 }}
+                scroll={{ x: pullReceiptLineSelectEnabled ? 980 : 880, y: 240 }}
+                rowSelection={
+                  pullReceiptLineSelectEnabled
+                    ? {
+                        selectedRowKeys: pullReceiptSelectedIds,
+                        onChange: (keys) => {
+                          const ids = keys.map((k) => Number(k)).filter((id) => id > 0);
+                          setPullReceiptSelectedIds(ids);
+                          const sum = sumPullReceiptLineAmounts(ids, pullReceiptLineAmounts);
+                          syncPullReceiptSumToInvoiceForm(sum);
+                        },
+                        getCheckboxProps: (row) => ({
+                          disabled: Number(row.max_push_amount ?? 0) <= 0,
+                        }),
+                      }
+                    : undefined
+                }
                 columns={[
                   {
                     title: t(`${P}.pull.col.lineNo`),
@@ -1231,6 +1362,54 @@ const PurchaseInvoiceList: React.FC = () => {
                     align: 'right',
                     render: (v: number) => formatPullMoney(v),
                   },
+                  ...(pullReceiptLineSelectEnabled
+                    ? [
+                        {
+                          title: t(`${P}.pull.col.occupiedAmount`),
+                          dataIndex: 'occupied_amount',
+                          width: 100,
+                          align: 'right' as const,
+                          render: (v: number) => formatPullMoney(v),
+                        },
+                        {
+                          title: t(`${P}.pull.col.invoiceableAmount`),
+                          dataIndex: 'max_push_amount',
+                          width: 100,
+                          align: 'right' as const,
+                          render: (v: number) => formatPullMoney(v),
+                        },
+                        {
+                          title: t(`${P}.pull.col.thisInvoiceAmount`),
+                          width: 130,
+                          align: 'right' as const,
+                          render: (_: unknown, row: PullReceiptFinanceDetailLine) => {
+                            const id = row.purchase_receipt_item_id;
+                            const selected = pullReceiptSelectedIds.includes(id);
+                            const cap = Number(row.max_push_amount ?? 0);
+                            return (
+                              <InputNumber
+                                size="small"
+                                min={0}
+                                max={cap}
+                                precision={2}
+                                disabled={!selected || cap <= 0}
+                                value={pullReceiptLineAmounts[id]}
+                                onChange={(val) => {
+                                  const next = Number(val ?? 0);
+                                  setPullReceiptLineAmounts((prev) => {
+                                    const merged = { ...prev, [id]: next };
+                                    const sum = sumPullReceiptLineAmounts(pullReceiptSelectedIds, merged);
+                                    syncPullReceiptSumToInvoiceForm(sum);
+                                    return merged;
+                                  });
+                                }}
+                                style={{ width: '100%' }}
+                              />
+                            );
+                          },
+                        },
+                      ]
+                    : []),
                 ]}
               />
             ) : (
@@ -1246,7 +1425,7 @@ const PurchaseInvoiceList: React.FC = () => {
             ) : null}
             {!pullPreviewData.has_blocking_issues && pullPreviewMaxPush > 0 ? (
               <ProForm
-                key={`pull-purchase-invoice-${pullPreviewKind}-${pullPreviewSourceId}`}
+                key={`pull-purchase-invoice-${pullPreviewKind}-${pullPreviewSourceIds.join('-')}`}
                 form={pullForm}
                 initialValues={pullFormInitialValues}
                 submitter={false}

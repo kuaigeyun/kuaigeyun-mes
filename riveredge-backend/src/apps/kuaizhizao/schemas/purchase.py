@@ -18,6 +18,9 @@ from apps.kuaizhizao.constants import DocumentStatus, ReviewStatus
 
 # 导入BaseSchema用于兼容性
 from core.schemas.base import BaseSchema
+from apps.kuaizhizao.schemas.document_line_dual_quantity import (
+    DocumentLineDualQuantitySchemaMixin,
+)
 
 
 # === 采购订单付款里程碑 ===
@@ -71,6 +74,19 @@ class PurchaseOrderBase(BaseSchema):
     net_amount: Decimal = Field(default=Decimal(0), ge=0, description="净金额")
     currency: str = Field("CNY", max_length=10, description="币种")
     exchange_rate: Decimal = Field(default=Decimal(1), gt=0, description="汇率")
+    payment_method_code: Optional[str] = Field(
+        None, max_length=50, description="付款方式（现金/转账/承兑等）"
+    )
+    settlement_terms_code: Optional[str] = Field(
+        None, max_length=50, description="结算方式（预付/账期/货到付款等）"
+    )
+    payment_terms_days: Optional[int] = Field(None, ge=0, description="付款周期（天）")
+    payable_recognition: Optional[str] = Field(
+        None,
+        max_length=32,
+        description="立账策略（应付确认时点）",
+        alias="payableRecognition",
+    )
     status: str = Field(default=DocumentStatus.DRAFT.value, max_length=20, description="订单状态")
     source_type: Optional[str] = Field(None, max_length=50, description="来源类型")
     source_id: Optional[int] = Field(None, description="来源ID")
@@ -83,6 +99,30 @@ class PurchaseOrderBase(BaseSchema):
 
     prepayment_amount: Optional[Decimal] = Field(None, ge=0, description="预付款金额")
     prepayment_bank_account_id: Optional[int] = Field(None, description="预付款银行账户ID")
+
+    @field_validator("payment_method_code", mode="before")
+    @classmethod
+    def validate_payment_method_code(cls, v):
+        from apps.master_data.config.partner_settlement_codes import coerce_partner_payment_method_code
+
+        if v is None or (isinstance(v, str) and not str(v).strip()):
+            return None
+        coerced = coerce_partner_payment_method_code(v)
+        if coerced is None:
+            raise ValueError("无效的付款方式")
+        return coerced
+
+    @field_validator("settlement_terms_code", mode="before")
+    @classmethod
+    def validate_settlement_terms_code(cls, v):
+        from apps.master_data.config.partner_settlement_codes import coerce_partner_settlement_terms_code
+
+        if v is None or (isinstance(v, str) and not str(v).strip()):
+            return None
+        coerced = coerce_partner_settlement_terms_code(v)
+        if coerced is None:
+            raise ValueError("无效的结算方式")
+        return coerced
 
 
 class PurchaseOrderCreate(PurchaseOrderBase):
@@ -156,7 +196,7 @@ class PurchaseOrderListResponse(PurchaseOrderResponse):
 
 
 # === 采购订单明细 ===
-class PurchaseOrderItemBase(BaseSchema):
+class PurchaseOrderItemBase(DocumentLineDualQuantitySchemaMixin, BaseSchema):
     """采购订单明细基础Schema"""
     model_config = ConfigDict(from_attributes=True)
 
@@ -200,6 +240,7 @@ class PurchaseOrderItemCreate(PurchaseOrderItemBase):
 
 class PurchaseOrderItemUpdate(PurchaseOrderItemBase):
     """采购订单明细更新Schema"""
+    id: Optional[int] = Field(None, description="明细ID（更新时用于保留行来源）")
     material_id: Optional[int] = Field(None, description="物料ID")
     material_code: Optional[str] = Field(None, max_length=50, description="物料编码")
     material_name: Optional[str] = Field(None, max_length=200, description="物料名称")

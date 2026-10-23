@@ -44,10 +44,12 @@ import { UniBatchButton, UniAuditBatchMenuButton } from '../../../../../componen
 import { buildUniPushMenuItems, UniPushToolbarButton } from '../../../../../components/uni-push';
 import { UniDropdown } from '../../../../../components/uni-dropdown';
 import {
-  MaterialUnitSelect,
   prefetchMaterialsForUnitSelect,
   registerMaterialsForUnitSelect,
 } from '../../../../../components/material-unit-select';
+import { DocumentLineUnitSelect } from '../../../../../components/quantity-with-unit';
+import { DocumentLineDualQuantityFormCell } from '../../../../../components/quantity-with-unit/documentLineDualQuantityColumn';
+import { pickDocumentLineDualQuantityFields } from '../../../../../utils/materialDualQuantity';
 import { DictionarySelect } from '../../../../../components/dictionary-select';
 import { UniTableDetail } from '../../../../../components/uni-table-detail';
 import PriceTypeSwitch, { type PriceTypeValue } from '../../../../../components/price-type-switch/PriceTypeSwitch';
@@ -673,6 +675,7 @@ function mapQuotationSubmitItem(
     partner_material_code: (it as { partner_material_code?: string }).partner_material_code,
     partner_material_name: (it as { partner_material_name?: string }).partner_material_name,
     material_unit: it.material_unit,
+    ...pickDocumentLineDualQuantityFields(it as Record<string, unknown>),
     quote_quantity: it.quote_quantity,
     unit_price: giftFields.unit_price,
     tax_rate: it.tax_rate ?? 0,
@@ -3516,9 +3519,18 @@ const QuotationsPage: React.FC = () => {
                           >
                             {({ getFieldValue: gf }) => {
                               const materialId = gf(['items', index, 'material_id']);
+                              if (!formRef.current) return null;
                               return (
                                 <Form.Item name={[index, 'material_unit']} style={{ margin: 0 }}>
-                                  <MaterialUnitSelect materialId={materialId} size={DOCUMENT_DETAIL_CONTROL_SIZE} noStyle />
+                                  <DocumentLineUnitSelect
+                                    form={formRef.current}
+                                    listName="items"
+                                    rowIndex={index}
+                                    fields={{ quantity: 'quote_quantity', unit: 'material_unit' }}
+                                    materialId={materialId}
+                                    size={DOCUMENT_DETAIL_CONTROL_SIZE}
+                                    noStyle
+                                  />
                                 </Form.Item>
                               );
                             }}
@@ -3528,21 +3540,31 @@ const QuotationsPage: React.FC = () => {
                       {
                         title: t('common.quantity'),
                         dataIndex: 'quote_quantity',
-                        width: 112,
+                        width: 192,
                         ...QUOTATION_DETAIL_NUM_COL,
                         render: (_: unknown, __: unknown, index: number) => (
                           <Form.Item
-                            name={[index, 'quote_quantity']}
-                            rules={[{ required: true, message: t('common.required') }]}
-                            style={{ margin: 0 }}
+                            noStyle
+                            shouldUpdate={(prev: any, curr: any) =>
+                              prev?.items?.[index]?.material_id !== curr?.items?.[index]?.material_id
+                            }
                           >
-                            <InputNumber
-                              placeholder={t('common.quantity')}
-                              min={0.01}
-                              precision={quantityDecimals}
-                              style={{ width: '100%' }}
-                              size={DOCUMENT_DETAIL_CONTROL_SIZE}
-                            />
+                            {({ getFieldValue: gf }) => {
+                              const materialId = gf(['items', index, 'material_id']);
+                              if (!formRef.current) return null;
+                              return (
+                                <DocumentLineDualQuantityFormCell
+                                  form={formRef.current}
+                                  listName="items"
+                                  rowIndex={index}
+                                  quantityField="quote_quantity"
+                                  unitField="material_unit"
+                                  scenario="sale"
+                                  quantityPrecision={quantityDecimals}
+                                  materialId={materialId}
+                                />
+                              );
+                            }}
                           </Form.Item>
                         ),
                       },

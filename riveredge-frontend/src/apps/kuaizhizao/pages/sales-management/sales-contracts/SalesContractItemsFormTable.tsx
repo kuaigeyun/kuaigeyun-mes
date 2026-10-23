@@ -28,7 +28,7 @@ import {
   TaxRateBatchColumnTitle,
   TaxRateDetailCell,
 } from '../../../components/document-detail-table/documentDetailTable';
-import { MaterialUnitSelect } from '../../../../../components/material-unit-select';
+import { buildDocumentLineDualQuantityFormColumns } from '../../../../../components/quantity-with-unit';
 import { OrderLineVariantAttributesCell } from '../../../../master-data/components/OrderLineVariantAttributesCell';
 import { AmountDisplay } from '../../../../../components/permission';
 import { KUAIZHIZAO_SALES_CONTRACT_FIELD_RESOURCE as SC } from '../../../constants/fieldPermissionResources';
@@ -141,50 +141,19 @@ export const SalesContractItemsFormTable: React.FC<ContractItemsFormTableProps> 
                     },
                     ...buildDocumentDetailSpecModelFormColumns(t),
                     ...buildDocumentDetailPartnerMaterialFormColumns(t, 'customer'),
-                    {
-                      title: t('common.unit'),
-                      dataIndex: 'material_unit',
-                      width: DOCUMENT_DETAIL_COL_WIDTH.unit,
-                      ...DOCUMENT_DETAIL_TEXT_COL,
-                      render: (_: unknown, __: unknown, index: number) => (
-                        <Form.Item
-                          noStyle
-                          shouldUpdate={(prev: any, curr: any) =>
-                            prev?.items?.[index]?.material_id !== curr?.items?.[index]?.material_id
-                          }
-                        >
-                          {({ getFieldValue: gf }) => {
-                            const materialId = gf(['items', index, 'material_id']);
-                            return (
-                              <Form.Item name={[index, 'material_unit']} style={{ margin: 0 }}>
-                                <MaterialUnitSelect materialId={materialId} size={DOCUMENT_DETAIL_CONTROL_SIZE} noStyle />
-                              </Form.Item>
-                            );
-                          }}
-                        </Form.Item>
-                      ),
-                    },
-                    {
-                      title: t('common.quantity'),
-                      dataIndex: 'contract_quantity',
-                      width: DOCUMENT_DETAIL_COL_WIDTH.quantity,
-                      ...DOCUMENT_DETAIL_NUM_COL,
-                      render: (_: unknown, __: unknown, index: number) => (
-                        <Form.Item
-                          name={[index, 'contract_quantity']}
-                          rules={[{ required: true, message: t('common.required') }]}
-                          style={{ margin: 0 }}
-                        >
-                          <InputNumber
-                            placeholder={t('common.quantity')}
-                            min={0.01}
-                            precision={quantityDecimals}
-                            style={{ width: '100%' }}
-                            size={DOCUMENT_DETAIL_CONTROL_SIZE}
-                          />
-                        </Form.Item>
-                      ),
-                    },
+                    ...buildDocumentLineDualQuantityFormColumns({
+                      t,
+                      getForm: () => formRef.current,
+                      quantityField: 'contract_quantity',
+                      unitField: 'material_unit',
+                      scenario: 'sale',
+                      quantityDecimals,
+                      unitWidth: DOCUMENT_DETAIL_COL_WIDTH.unit,
+                      quantityWidth: DOCUMENT_DETAIL_COL_WIDTH.quantity + 80,
+                      controlSize: DOCUMENT_DETAIL_CONTROL_SIZE,
+                      unitColumnSpread: DOCUMENT_DETAIL_TEXT_COL,
+                      quantityColumnSpread: DOCUMENT_DETAIL_NUM_COL,
+                    }),
                     {
                       title:
                         priceType === 'tax_inclusive'

@@ -491,6 +491,12 @@ bg_run_update_prod() {
     if [ "${SKIP_GIT_SYNC:-0}" != "1" ]; then
         sync_git_from_origin || return 1
     fi
+    if [ "${ALLOW_SERVER_BUILD:-0}" != "1" ] && [ "${WEB_DIST_SYNC_ON_UPDATE:-1}" = "1" ]; then
+        log_info "同步静态前端发布仓 → ${FRONTEND_DIR}/dist …"
+        sync_web_dist_from_repo || return 1
+    elif [ "${ALLOW_SERVER_BUILD:-0}" = "1" ]; then
+        log_info "本机构建模式：update 不从发布仓拉取，按需在本机构建"
+    fi
     recompose_extension_apps_if_enabled || return 1
     cmd_ensure_frontend_dist || return 1
     bg_prepare_frontend_inactive || return 1

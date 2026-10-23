@@ -28,7 +28,11 @@ export const SUPPLIER_SYNC_AVAILABLE_TARGET_FIELDS: SyncTargetField[] = [
   { value: 'payment_bank_account', labelKey: 'app.master-data.suppliers.syncField.paymentBankAccount' },
   { value: 'legal_representative', labelKey: 'app.master-data.suppliers.syncField.legalRepresentative' },
   { value: 'payment_terms_days', labelKey: 'app.master-data.suppliers.syncField.paymentTermsDays' },
-  { value: 'settlement_method_code', labelKey: 'app.master-data.suppliers.syncField.settlementMethodCode' },
+  {
+    value: 'default_payment_method_code',
+    labelKey: 'app.master-data.suppliers.syncField.defaultPaymentMethodCode',
+  },
+  { value: 'settlement_terms_code', labelKey: 'app.master-data.suppliers.syncField.settlementTermsCode' },
   { value: 'buyer_name', labelKey: 'app.master-data.suppliers.syncField.buyerName' },
   { value: 'is_active', labelKey: 'app.master-data.suppliers.syncField.isActive' },
 ];

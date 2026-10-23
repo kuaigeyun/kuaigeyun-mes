@@ -802,7 +802,7 @@ class QualityCostService:
         process_inspections = await process_query.all()
         
         require_pro_orm("kuaicaiwu")
-        from apps.kuaicaiwu.services.inventory_cost_service import InventoryCostService
+        from apps.kuaizhizao.finance.services.inventory_cost_service import InventoryCostService
 
         cost_svc = InventoryCostService()
         

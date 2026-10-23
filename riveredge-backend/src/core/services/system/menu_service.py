@@ -42,6 +42,8 @@ from infra.infrastructure.cache.cache_manager import cache_manager
 # 宿主应用菜单同步后，须从 manifest 刷新对应 PRO consumer 侧栏（同路径接管，结构须一致）
 _MENU_PEER_SYNC_AFTER_SOURCE: Dict[str, str] = {
     "kuaizhizao": "kuaicaiwu",
+    # 工艺数据由快研发接管：master-data manifest 变更须刷新 kuaiplm core_menus（同路径入口）
+    "master-data": "kuaiplm",
 }
 
 
@@ -1913,7 +1915,9 @@ class MenuService:
         synced_source_app_code: str,
     ) -> None:
         """
-        快制造财务管理菜单变更时，同步刷新快财务 core_menus（接管同路径，分组结构须一致）。
+        宿主应用菜单变更时，同步刷新接管方 core_menus（同路径入口，结构须与磁盘 manifest 一致）。
+
+        例：kuaizhizao → kuaicaiwu；master-data 工艺 → kuaiplm。
         """
         from loguru import logger
 
@@ -2437,6 +2441,10 @@ class MenuService:
             if "kuaizhizao" in synced_app_codes:
                 await MenuService._sync_peer_consumer_menus_from_manifest(
                     tenant_id, "kuaizhizao"
+                )
+            if "master-data" in synced_app_codes:
+                await MenuService._sync_peer_consumer_menus_from_manifest(
+                    tenant_id, "master-data"
                 )
         if total > 0 or synced_app_codes:
             await MenuService._clear_menu_cache(tenant_id)

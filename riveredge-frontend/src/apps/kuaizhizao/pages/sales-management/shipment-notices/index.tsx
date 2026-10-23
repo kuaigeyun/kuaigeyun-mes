@@ -46,6 +46,9 @@ const LazyUniImport = lazy(() =>
   import('../../../../../components/uni-import').then((m) => ({ default: m.UniImport })),
 );
 import type { Material } from '../../../../master-data/types/material';
+import { DocumentLineUnitSelect } from '../../../../../components/quantity-with-unit';
+import { DocumentLineDualQuantityFormCell } from '../../../../../components/quantity-with-unit/documentLineDualQuantityColumn';
+import { pickDocumentLineDualQuantityFields } from '../../../../../utils/materialDualQuantity';
 import { DocumentAmountSummaryWatch } from '../../../components/document-amount-summary/DocumentAmountSummary';
 import {
   documentCurrencyTitleVars,
@@ -1218,6 +1221,7 @@ const ShipmentNoticesPage: React.FC = () => {
         ? String(it.material_spec).trim()
         : undefined,
       material_unit: String(it.material_unit || defaultUnit).trim() || defaultUnit,
+      ...pickDocumentLineDualQuantityFields(it as Record<string, unknown>),
       notice_quantity: Number(it.notice_quantity) || 0,
       unit_price: Number(it.unit_price) || 0,
       ...(it.sales_order_item_id != null && Number(it.sales_order_item_id) > 0
@@ -1538,19 +1542,60 @@ const ShipmentNoticesPage: React.FC = () => {
                   dataIndex: 'material_unit',
                   width: 80,
                   render: (_: any, __: any, index: number) => (
-                    <AntForm.Item name={[index, 'material_unit']} style={{ margin: 0 }}>
-                      <Input placeholder={t('common.unit')} size="small" />
+                    <AntForm.Item
+                      noStyle
+                      shouldUpdate={(prev: any, curr: any) =>
+                        prev?.items?.[index]?.material_id !== curr?.items?.[index]?.material_id
+                      }
+                    >
+                      {({ getFieldValue }: any) => {
+                        const materialId = getFieldValue(['items', index, 'material_id']);
+                        if (!createFormRef.current) return null;
+                        return (
+                          <AntForm.Item name={[index, 'material_unit']} style={{ margin: 0 }}>
+                            <DocumentLineUnitSelect
+                              form={createFormRef.current}
+                              listName="items"
+                              rowIndex={index}
+                              fields={{ quantity: 'notice_quantity', unit: 'material_unit' }}
+                              materialId={materialId}
+                              size="small"
+                              noStyle
+                            />
+                          </AntForm.Item>
+                        );
+                      }}
                     </AntForm.Item>
                   ),
                 },
                 {
                   title: t('common.quantity'),
                   dataIndex: 'notice_quantity',
-                  width: 100,
+                  width: 180,
                   align: 'right' as const,
                   render: (_: any, __: any, index: number) => (
-                    <AntForm.Item name={[index, 'notice_quantity']} rules={[{ required: true, message: t('common.required') }, { type: 'number', min: 0.01, message: t('app.kuaizhizao.shipmentNotice.quantityPositive') }]} style={{ margin: 0 }}>
-                      <InputNumber placeholder={t('common.quantity')} min={0} precision={quantityDecimals} style={{ width: '100%' }} size="small" />
+                    <AntForm.Item
+                      noStyle
+                      shouldUpdate={(prev: any, curr: any) =>
+                        prev?.items?.[index]?.material_id !== curr?.items?.[index]?.material_id
+                      }
+                    >
+                      {({ getFieldValue }: any) => {
+                        const materialId = getFieldValue(['items', index, 'material_id']);
+                        if (!createFormRef.current) return null;
+                        return (
+                          <DocumentLineDualQuantityFormCell
+                            form={createFormRef.current}
+                            listName="items"
+                            rowIndex={index}
+                            quantityField="notice_quantity"
+                            unitField="material_unit"
+                            scenario="sale"
+                            quantityPrecision={quantityDecimals}
+                            materialId={materialId}
+                          />
+                        );
+                      }}
                     </AntForm.Item>
                   ),
                 },

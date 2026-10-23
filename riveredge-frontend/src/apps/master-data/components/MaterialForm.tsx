@@ -82,6 +82,13 @@ import {
   buildMaterialSourceTypeOptions,
   getMaterialSourceTypeLabel,
 } from '../utils/materialSourceType';
+import { buildMaterialInventoryCategoryOptions } from '../utils/materialInventoryCategory';
+import { MaterialUnitRoleBadge } from '../../../components/quantity-with-unit/MaterialUnitRoleBadge';
+import {
+  CONVERSION_TYPE_FIXED,
+  CONVERSION_TYPE_FLOATING,
+  normalizeMaterialConversionType,
+} from '../utils/materialConversionType';
 import { MaterialGroupFormModal } from './MaterialGroupFormModal';
 import { RouteFormModal } from './RouteFormModal';
 import { SupplierFormModal } from './SupplierFormModal';
@@ -1218,6 +1225,7 @@ export const MaterialForm: React.FC<MaterialFormProps> = ({
         brand: restValues.brand,
         model: restValues.model,
         texture: restValues.texture,
+        inventory_category: restValues.inventoryCategory || undefined,
         weight: restValues.weight ?? 0,
         volume: restValues.volume ?? 0,
         barcode: restValues.barcode?.trim() || undefined,
@@ -1942,7 +1950,7 @@ const MaterialUnitsEditor: React.FC<MaterialUnitsEditorProps> = ({ value, onChan
   const handleAddUnit = () => {
     commitUnits([
       ...units,
-      { unit: '', numerator: 1, denominator: 1, scenarios: [] },
+      { unit: '', conversionType: CONVERSION_TYPE_FIXED, numerator: 1, denominator: 1, scenarios: [] },
     ]);
   };
 
@@ -1952,7 +1960,19 @@ const MaterialUnitsEditor: React.FC<MaterialUnitsEditorProps> = ({ value, onChan
 
   const handleUnitChange = (index: number, field: keyof MaterialUnit, fieldValue: unknown) => {
     const nextUnits = [...units];
-    nextUnits[index] = { ...nextUnits[index], [field]: fieldValue };
+    const row = { ...nextUnits[index], [field]: fieldValue };
+    if (field === 'conversionType') {
+      const conv = normalizeMaterialConversionType(String(fieldValue));
+      row.conversionType = conv;
+      if (conv === CONVERSION_TYPE_FLOATING) {
+        delete row.numerator;
+        delete row.denominator;
+      } else {
+        row.numerator = row.numerator ?? 1;
+        row.denominator = row.denominator ?? 1;
+      }
+    }
+    nextUnits[index] = row;
     commitUnits(nextUnits);
   };
 
@@ -1984,10 +2004,33 @@ const MaterialUnitsEditor: React.FC<MaterialUnitsEditorProps> = ({ value, onChan
       ),
     },
     {
+      title: t('app.master-data.materialForm.conversionType'),
+      dataIndex: 'conversionType',
+      width: 128,
+      render: (_: unknown, record: MaterialUnit, index: number) => (
+        <Select
+          value={normalizeMaterialConversionType(record.conversionType)}
+          onChange={(v: string) => handleUnitChange(index, 'conversionType', v)}
+          style={{ width: '100%' }}
+          options={[
+            { label: t('app.master-data.materialForm.conversionTypeFixed'), value: CONVERSION_TYPE_FIXED },
+            { label: t('app.master-data.materialForm.conversionTypeFloating'), value: CONVERSION_TYPE_FLOATING },
+          ]}
+        />
+      ),
+    },
+    {
       title: t('app.master-data.materialForm.conversionRelation'),
       dataIndex: 'conversion',
       width: 360,
       render: (_: unknown, record: MaterialUnit, index: number) => {
+        if (normalizeMaterialConversionType(record.conversionType) === CONVERSION_TYPE_FLOATING) {
+          return (
+            <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+              {t('app.master-data.materialForm.conversionFloatingHint')}
+            </Typography.Text>
+          );
+        }
         const numerator = record.numerator || 1;
         const denominator = record.denominator || 1;
         const conversionRate = numerator / denominator;
@@ -2084,18 +2127,7 @@ const MaterialUnitsEditor: React.FC<MaterialUnitsEditorProps> = ({ value, onChan
     <div style={{ width: '100%', display: 'block', boxSizing: 'border-box' }}>
       <div style={{ marginBottom: 16, display: 'flex', alignItems: 'center', gap: 8 }}>
         <div style={{ fontWeight: 500 }}>{t('app.master-data.materialForm.multiUnit')}</div>
-        {baseUnit && (
-          <div style={{
-            padding: '4px 12px',
-            background: '#e6f7ff',
-            borderRadius: '4px',
-            border: '1px solid #91d5ff',
-            fontSize: '12px',
-            color: '#1890ff',
-          }}>
-            {t('app.master-data.materialForm.baseUnitColon')}<strong>{baseUnit}</strong>
-          </div>
-        )}
+        {baseUnit ? <MaterialUnitRoleBadge role="primary" unit={baseUnit} /> : null}
       </div>
       <Table
         className="material-units-table"
@@ -2214,6 +2246,7 @@ const BasicInfoTab: React.FC<BasicInfoTabProps> = ({
   const { t } = useTranslation();
   const { message: messageApi } = App.useApp();
   const { token } = theme.useToken();
+  const inventoryCategoryOptions = useMemo(() => buildMaterialInventoryCategoryOptions(t), [t]);
   const [batchRules, setBatchRules] = useState<{ id: number; name: string; code: string }[]>([]);
   const [serialRules, setSerialRules] = useState<{ id: number; name: string; code: string }[]>([]);
   const [batchRuleQuickAddOpen, setBatchRuleQuickAddOpen] = useState(false);
@@ -2288,6 +2321,14 @@ const BasicInfoTab: React.FC<BasicInfoTabProps> = ({
               placeholder={t('app.master-data.materialForm.referenceCostPlaceholder')}
               min={0}
               fieldProps={{ precision: 4 }}
+            />
+          </div>
+          <div className="material-form-basic-grid__cell">
+            <ProFormText
+              name="texture"
+              label={t('app.master-data.materialForm.texture')}
+              placeholder={t('app.master-data.materialForm.texturePlaceholder')}
+              rules={[{ max: 100, message: t('app.master-data.materialForm.textureMax') }]}
             />
           </div>
           <div className="material-form-basic-grid__cell">
@@ -2443,11 +2484,12 @@ const BasicInfoTab: React.FC<BasicInfoTabProps> = ({
           />
         </div>
         <div className="material-form-basic-grid__cell">
-          <ProFormText
-            name="texture"
-            label={t('app.master-data.materialForm.texture')}
-            placeholder={t('app.master-data.materialForm.texturePlaceholder')}
-            rules={[{ max: 100, message: t('app.master-data.materialForm.textureMax') }]}
+          <ProFormSelect
+            name="inventoryCategory"
+            label={t('app.master-data.materialForm.inventoryCategory.label')}
+            placeholder={t('app.master-data.materialForm.inventoryCategory.placeholder')}
+            options={inventoryCategoryOptions}
+            fieldProps={{ showSearch: true, allowClear: true, optionFilterProp: 'label' }}
           />
         </div>
       </div>

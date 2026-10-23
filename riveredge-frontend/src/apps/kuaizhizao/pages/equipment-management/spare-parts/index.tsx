@@ -57,6 +57,7 @@ interface SparePart {
   brand?: string;
   supplier?: string;
   safety_stock?: number;
+  stock_quantity?: number;
   price?: number;
   is_active?: boolean;
   updated_at?: string;
@@ -67,7 +68,6 @@ interface SpareInventoryRow {
   part_no?: string;
   part_name?: string;
   stock_quantity?: number;
-  warehouse_location?: string;
   safety_stock?: number;
   updated_at?: string;
 }
@@ -77,7 +77,6 @@ interface SpareAlertRow {
   part_name?: string;
   stock_quantity?: number;
   safety_stock?: number;
-  warehouse_location?: string;
 }
 
 const SparePartsPage: React.FC = () => {
@@ -158,11 +157,11 @@ const SparePartsPage: React.FC = () => {
       spare_part_id: adjustTarget.id,
       quantity: Number(values.quantity),
       operation_type: values.operation_type as string,
-      warehouse_location: (values.warehouse_location as string) || '默认库位',
       remark: values.remark as string | undefined,
     });
     messageApi.success(t(`${P}.adjustSuccess`));
     setAdjustModalVisible(false);
+    masterActionRef.current?.reload();
     inventoryActionRef.current?.reload();
   };
 
@@ -178,6 +177,7 @@ const SparePartsPage: React.FC = () => {
       { title: t(`${P}.col.brand`), dataIndex: 'brand' },
       { title: t(`${P}.col.supplier`), dataIndex: 'supplier' },
       { title: t(`${P}.col.safetyStock`), dataIndex: 'safety_stock' },
+      { title: t(`${P}.col.stockQuantity`), dataIndex: 'stock_quantity' },
       { title: t(`${P}.col.price`), dataIndex: 'price' },
       { title: t('common.remark'), dataIndex: 'description', span: 2 },
       buildIsActiveDescriptionColumn<SparePart>(t),
@@ -269,6 +269,17 @@ const SparePartsPage: React.FC = () => {
         render: (_, r) => (r.safety_stock != null ? String(r.safety_stock) : '-'),
       },
       {
+        title: t(`${P}.col.stockQuantity`),
+        dataIndex: 'stock_quantity',
+        width: 90,
+        minWidth: 90,
+        uniTableKeepWidth: true,
+        resizable: false,
+        align: 'right',
+        hideInSearch: true,
+        render: (_, r) => (r.stock_quantity != null ? String(r.stock_quantity) : '0'),
+      },
+      {
         title: t('common.enabled'),
         dataIndex: 'is_active',
         ...UNI_TABLE_MARKER_BADGE_COLUMN_DEFAULTS,
@@ -303,7 +314,6 @@ const SparePartsPage: React.FC = () => {
                 adjustFormRef.current?.resetFields();
                 adjustFormRef.current?.setFieldsValue({
                   operation_type: 'in',
-                  warehouse_location: '默认库位',
                 });
               }}
             >
@@ -360,17 +370,6 @@ const SparePartsPage: React.FC = () => {
         resizable: false,
         align: 'right',
         render: (_, r) => (r.stock_quantity != null ? String(r.stock_quantity) : '-'),
-      },
-      {
-        title: t(`${P}.col.warehouseLocation`),
-        dataIndex: 'warehouse_location',
-        width: 140,
-        minWidth: 140,
-        uniTableKeepWidth: true,
-        resizable: false,
-        ellipsis: true,
-        render: (_, r) =>
-          r.warehouse_location != null && r.warehouse_location !== '' ? String(r.warehouse_location) : '-',
       },
       {
         title: t(`${P}.col.stockSnapshot`),
@@ -443,17 +442,6 @@ const SparePartsPage: React.FC = () => {
         align: 'right',
         render: (_, r) => (r.safety_stock != null ? String(r.safety_stock) : '-'),
       },
-      {
-        title: t(`${P}.col.warehouseLocation`),
-        dataIndex: 'warehouse_location',
-        width: 140,
-        minWidth: 140,
-        uniTableKeepWidth: true,
-        resizable: false,
-        ellipsis: true,
-        render: (_, r) =>
-          r.warehouse_location != null && r.warehouse_location !== '' ? String(r.warehouse_location) : '-',
-      },
     ], SALES_DOC_LIST_FIELD_RANK),
     [t],
   );
@@ -472,7 +460,7 @@ const SparePartsPage: React.FC = () => {
               <UniTable<SparePart>
         viewTypes={['table', 'help']}
           helpViewConfig={buildDocumentListHelpViewConfig(DOCUMENT_LIST_HELP_KEYS.spareParts)}
-                columnPersistenceId="apps.kuaizhizao.pages.equipment-management.spare-parts.master-width-v2"
+                columnPersistenceId="apps.kuaizhizao.pages.equipment-management.spare-parts.master-width-v3"
                 actionRef={masterActionRef}
                 rowKey="id"
                 columns={masterColumns}
@@ -511,7 +499,7 @@ const SparePartsPage: React.FC = () => {
             label: t(`${P}.tab.inventory`),
             children: (
               <UniTable<SpareInventoryRow>
-                columnPersistenceId="apps.kuaizhizao.pages.equipment-management.spare-parts.inventory-width-v3"
+                columnPersistenceId="apps.kuaizhizao.pages.equipment-management.spare-parts.inventory-width-v4"
                 actionRef={inventoryActionRef}
                 rowKey={(r) => String(r.id ?? r.part_no)}
                 columns={inventoryColumns}
@@ -535,7 +523,7 @@ const SparePartsPage: React.FC = () => {
             label: t(`${P}.tab.alerts`),
             children: (
               <UniTable<SpareAlertRow>
-                columnPersistenceId="apps.kuaizhizao.pages.equipment-management.spare-parts.alerts-width-v3"
+                columnPersistenceId="apps.kuaizhizao.pages.equipment-management.spare-parts.alerts-width-v4"
                 rowKey={(r) => String(r.part_no)}
                 columns={alertColumns}
                 showFuzzySearch={false}
@@ -632,7 +620,6 @@ const SparePartsPage: React.FC = () => {
           rules={[{ required: true }]}
         />
         <ProFormDigit name="quantity" label={t('common.quantity')} min={1} rules={[{ required: true }]} />
-        <ProFormText name="warehouse_location" label={t(`${P}.col.warehouseLocation`)} rules={[{ required: true }]} />
         <ProFormTextArea name="remark" label={t('common.remark')} fieldProps={{ rows: 2 }} />
       </FormModalTemplate>
     </>

@@ -625,6 +625,6 @@ class ProductionCostService:
         material: Material
     ) -> Decimal:
         require_pro_orm("kuaicaiwu")
-        from apps.kuaicaiwu.services.inventory_cost_service import InventoryCostService
+        from apps.kuaizhizao.finance.services.inventory_cost_service import InventoryCostService
 
         return await InventoryCostService().require_material_unit_cost(tenant_id, material.id)

@@ -85,9 +85,20 @@ async def maybe_silent_push_after_audit(
     if not targets:
         return
 
-    from apps.kuaizhizao.services.document_push_service import DocumentPushService
+    from apps.common.optional_pro import pro_orm_ready
 
-    svc = DocumentPushService()
+    if not pro_orm_ready("kuaiconnect"):
+        logger.info(
+            "无感外推跳过：快连接未就绪 tenant_id={} entity_type={} entity_id={}",
+            tenant_id,
+            entity_type,
+            entity_id,
+        )
+        return
+
+    from apps.common.document_push_gate import document_push_service
+
+    svc = document_push_service()
     for target in targets:
         profile = str(target.get("target_profile") or "").strip()
         if not profile:

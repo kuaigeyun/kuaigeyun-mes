@@ -8,6 +8,7 @@ import {
   type UniPullQueryCrossPageMode,
 } from './UniPullQuerySelectionBar';
 import { defaultPullRowLabel } from './defaultPullRowLabel';
+import { resolvePullQueryModalFilterProps } from './resolvePullQueryModalFilterProps';
 import type { UniPullQueryModalProps } from './types';
 
 function resolveRowKey<T extends object>(
@@ -44,6 +45,14 @@ export function UniPullQueryModal<T extends object>({
   onSearchApply,
   onSearchClear,
   appliedKeyword,
+  dateDraftFrom,
+  dateDraftTo,
+  onDateDraftChange,
+  onDateApply,
+  onDateClear,
+  appliedDateFrom,
+  appliedDateTo,
+  enableDateFilter = true,
   searchPlaceholder,
   emptyText,
   emptySearchText,
@@ -71,9 +80,41 @@ export function UniPullQueryModal<T extends object>({
   getRowLabel,
   embedded = false,
   hideFooter = false,
+  pullQuery,
 }: UniPullQueryModalProps<T>) {
   const { t } = useTranslation();
   const { token } = theme.useToken();
+  const filterProps = resolvePullQueryModalFilterProps(pullQuery, {
+    searchDraft,
+    onSearchDraftChange,
+    onSearchApply,
+    onSearchClear,
+    appliedKeyword,
+    dateDraftFrom,
+    dateDraftTo,
+    onDateDraftChange,
+    onDateApply,
+    onDateClear,
+    appliedDateFrom,
+    appliedDateTo,
+    enableDateFilter,
+    scope,
+    scopeOptions,
+    onScopeChange,
+    page,
+    pageSize,
+    total,
+    onPageChange,
+  });
+  const resolvedSearchDraft = filterProps.searchDraft ?? searchDraft;
+  const resolvedOnSearchDraftChange = filterProps.onSearchDraftChange ?? onSearchDraftChange;
+  const resolvedOnSearchApply = filterProps.onSearchApply ?? onSearchApply;
+  const resolvedOnSearchClear = filterProps.onSearchClear ?? onSearchClear;
+  const resolvedAppliedKeyword = filterProps.appliedKeyword ?? appliedKeyword;
+  const resolvedPage = filterProps.page ?? page;
+  const resolvedPageSize = filterProps.pageSize ?? pageSize;
+  const resolvedTotal = filterProps.total ?? total;
+  const resolvedOnPageChange = filterProps.onPageChange ?? onPageChange;
   const isMultiSelect = selectionType === 'checkbox';
   const [crossPageMode, setCrossPageMode] = useState<UniPullQueryCrossPageMode>('page');
 
@@ -141,9 +182,9 @@ export function UniPullQueryModal<T extends object>({
       if (isMultiSelect && crossPageMode === 'page') {
         onSelectedRowKeysChange([], []);
       }
-      onPageChange(nextPage);
+      resolvedOnPageChange(nextPage);
     },
-    [crossPageMode, isMultiSelect, onPageChange, onSelectedRowKeysChange],
+    [crossPageMode, isMultiSelect, onSelectedRowKeysChange, resolvedOnPageChange],
   );
 
   const handleRowClick = useCallback(
@@ -191,16 +232,22 @@ export function UniPullQueryModal<T extends object>({
     <>
       {leading}
       <UniPullQueryFilterBar
-        searchDraft={searchDraft}
-        onSearchDraftChange={onSearchDraftChange}
-        onSearchApply={onSearchApply}
-        onSearchClear={onSearchClear}
+        searchDraft={resolvedSearchDraft}
+        onSearchDraftChange={resolvedOnSearchDraftChange}
+        onSearchApply={resolvedOnSearchApply}
+        onSearchClear={resolvedOnSearchClear}
         searchPlaceholder={resolvedSearchPlaceholder}
-        scopeOptions={scopeOptions}
-        scope={scope}
-        onScopeChange={onScopeChange}
+        scopeOptions={filterProps.scopeOptions ?? scopeOptions}
+        scope={filterProps.scope ?? scope}
+        onScopeChange={filterProps.onScopeChange ?? onScopeChange}
         filterExtra={filterExtra}
         filterExtraPlacement={filterExtraPlacement}
+        enableDateFilter={filterProps.enableDateFilter ?? enableDateFilter}
+        dateDraftFrom={filterProps.dateDraftFrom ?? dateDraftFrom}
+        dateDraftTo={filterProps.dateDraftTo ?? dateDraftTo}
+        onDateDraftChange={filterProps.onDateDraftChange ?? onDateDraftChange}
+        onDateApply={filterProps.onDateApply ?? onDateApply}
+        onDateClear={filterProps.onDateClear ?? onDateClear}
       />
       <UniPullQuerySelectionBar
         showCrossPage={isMultiSelect}
@@ -218,7 +265,12 @@ export function UniPullQueryModal<T extends object>({
         columns={columns}
         dataSource={dataSource}
         locale={{
-          emptyText: appliedKeyword.trim() ? resolvedEmptySearchText : resolvedEmptyText,
+          emptyText:
+            resolvedAppliedKeyword.trim() ||
+            filterProps.appliedDateFrom ||
+            filterProps.appliedDateTo
+              ? resolvedEmptySearchText
+              : resolvedEmptyText,
         }}
         rowSelection={{
           type: selectionType,
@@ -236,9 +288,9 @@ export function UniPullQueryModal<T extends object>({
           style: { cursor: isRowDisabled?.(record) ? 'not-allowed' : 'pointer' },
         })}
         pagination={{
-          current: page,
-          pageSize,
-          total,
+          current: resolvedPage,
+          pageSize: resolvedPageSize,
+          total: resolvedTotal,
           showSizeChanger: false,
           onChange: (nextPage) => handlePageChange(nextPage),
           showTotal: (tot) => (

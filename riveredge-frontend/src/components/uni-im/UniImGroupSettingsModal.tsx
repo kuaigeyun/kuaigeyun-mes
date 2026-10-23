@@ -10,7 +10,11 @@ import {
   updateGroupImConversation,
   type ImConversation,
 } from '../../services/im';
-import { getInstalledApplicationList } from '../../services/application';
+import {
+  getInstalledApplicationList,
+  installedApplicationsQueryKey,
+} from '../../services/application';
+import { getTenantId } from '../../utils/auth';
 import { useCurrentUser } from '../../hooks/useCurrentUser';
 
 export type UniImGroupSettingsModalProps = {
@@ -37,7 +41,7 @@ export default function UniImGroupSettingsModal({
   const isPublic = !!conversation?.is_public;
 
   const { data: apps } = useQuery({
-    queryKey: ['installedApplications', 'im-group-settings'],
+    queryKey: installedApplicationsQueryKey(getTenantId()),
     queryFn: () => getInstalledApplicationList({ is_active: true }),
     enabled: open,
     staleTime: 60_000,

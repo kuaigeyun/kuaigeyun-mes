@@ -13,7 +13,7 @@ build_web_assert_no_rebase() {
   fi
 }
 
-# filter-repo 会重写 checkout，未 commit 的源码（含已 git add 未 commit）会被冲掉。
+# 构建前须已 commit 全部源码（dist 目录已 gitignore，不参与检查）。
 build_web_assert_source_tree_committed() {
   local dirty=""
   dirty="$(
@@ -26,13 +26,16 @@ build_web_assert_source_tree_committed() {
           riveredge-frontend/dist-blue/*|riveredge-frontend/dist-blue|\
           riveredge-frontend/dist-green/*|riveredge-frontend/dist-green|\
           riveredge-frontend/dist-live/*|riveredge-frontend/dist-live|\
-          riveredge-frontend/.perf/*|riveredge-frontend/.perf) continue ;;
+          riveredge-frontend/.perf/*|riveredge-frontend/.perf|\
+          aoci.txt|aoci.meta.txt|aoci.code.txt|\
+          .aoci/*|.aoci/aoci-source.meta.json|\
+          AGENTS.md|.gitattributes|.cursor/*) continue ;;
         esac
         printf '%s\n' "$line"
       done
   )"
   if [ -n "$dirty" ]; then
-    echo "错误: 工作区存在未 commit 的源码改动；filter-repo 会将其冲掉（含已暂存的新文件）。" >&2
+    echo "错误: 工作区存在未 commit 的源码改动，请先 commit 再执行 build.web.sh。" >&2
     echo "请先 git add 并 git commit 全部源码，再执行 build.web.sh。" >&2
     echo "$dirty" >&2
     exit 1

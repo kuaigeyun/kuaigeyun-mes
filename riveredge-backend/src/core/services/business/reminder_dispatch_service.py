@@ -6,9 +6,15 @@ from typing import Awaitable, Callable, Dict, List, Optional
 
 from loguru import logger
 
+from tortoise.expressions import Q
+
 from core.models.reminder_event import ReminderEvent
-from core.services.business.reminder_event_service import ReminderEventService
+from core.services.business.reminder_event_service import (
+    REMINDER_MAX_ATTEMPTS,
+    ReminderEventService,
+)
 from core.utils.timezone_utils import resolve_business_datetime, to_api_isoformat
+from infra.models.tenant import Tenant
 
 ReminderHandler = Callable[[int, ReminderEvent], Awaitable[None]]
 ReminderPreparer = Callable[[], Awaitable[None]]
@@ -80,10 +86,14 @@ class ReminderDispatchService:
     async def process_due_for_tenant(tenant_id: int, *, limit: int = 100) -> dict:
         _ensure_domain_handlers()
         now = resolve_business_datetime()
+        # failed 仅在未达重试上限时再扫，避免永久失败事件每分钟占满 Worker
+        due_q = Q(status="pending") | Q(
+            status="failed", attempt_count__lt=REMINDER_MAX_ATTEMPTS
+        )
         rows = (
             await ReminderEvent.filter(
+                due_q,
                 tenant_id=tenant_id,
-                status__in=["pending", "failed"],
                 planned_at__lte=now,
                 deleted_at__isnull=True,
             )
@@ -142,7 +152,8 @@ class ReminderDispatchService:
         now = resolve_business_datetime()
         tenant_ids = (
             await ReminderEvent.filter(
-                status__in=["pending", "failed"],
+                Q(status="pending")
+                | Q(status="failed", attempt_count__lt=REMINDER_MAX_ATTEMPTS),
                 planned_at__lte=now,
                 deleted_at__isnull=True,
             )
@@ -152,8 +163,35 @@ class ReminderDispatchService:
         results = []
         totals = {"sent": 0, "stopped": 0, "failed": 0, "skipped": 0, "checked": 0}
         for tenant_id in tenant_ids:
+            tid = int(tenant_id)
+            if not await Tenant.filter(id=tid).exists():
+                stopped_n = await ReminderEvent.filter(
+                    tenant_id=tid,
+                    status__in=["pending", "failed", "claimed"],
+                    deleted_at__isnull=True,
+                ).update(
+                    status="stopped",
+                    stopped_reason="组织不存在",
+                    last_error=None,
+                )
+                logger.warning(
+                    "提醒派发跳过不存在组织 tenant={} stopped={}", tid, stopped_n
+                )
+                results.append(
+                    {
+                        "tenant_id": tid,
+                        "checked": 0,
+                        "sent": 0,
+                        "stopped": int(stopped_n or 0),
+                        "failed": 0,
+                        "skipped": 0,
+                        "timestamp": to_api_isoformat(now),
+                    }
+                )
+                totals["stopped"] += int(stopped_n or 0)
+                continue
             one = await ReminderDispatchService.process_due_for_tenant(
-                int(tenant_id), limit=limit_per_tenant
+                tid, limit=limit_per_tenant
             )
             results.append(one)
             for key in totals:

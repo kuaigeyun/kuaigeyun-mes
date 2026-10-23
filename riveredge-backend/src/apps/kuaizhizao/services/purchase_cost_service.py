@@ -430,7 +430,7 @@ class PurchaseCostService:
             tuple[Decimal, List[Dict[str, Any]]]: (采购价格, 价格明细)
         """
         require_pro_orm("kuaicaiwu")
-        from apps.kuaicaiwu.services.inventory_cost_service import InventoryCostService
+        from apps.kuaizhizao.finance.services.inventory_cost_service import InventoryCostService
 
         unit_price = await InventoryCostService().require_material_unit_cost(tenant_id, material.id)
         

@@ -7,13 +7,9 @@ from __future__ import annotations
 from decimal import Decimal
 from typing import Any, Dict, List, Optional
 
-from apps.common.optional_pro import import_pro_attr
+from apps.kuaizhizao.finance.models.payment import Payment
 from apps.kuaizhizao.models.document_relation import DocumentRelation
 from apps.kuaizhizao.models.payment_application import PaymentApplication, PaymentApplicationLine
-
-
-def _Payment():
-    return import_pro_attr("apps.kuaicaiwu.models.payment", "Payment")
 
 
 class PayableOpenAmountService:
@@ -43,7 +39,7 @@ class PayableOpenAmountService:
         all_payment_ids = {pid for ids in payment_by_payable.values() for pid in ids}
         payment_map: Dict[int, Any] = {}
         if all_payment_ids:
-            rows = await _Payment().filter(
+            rows = await Payment.filter(
                 tenant_id=tenant_id,
                 id__in=list(all_payment_ids),
                 deleted_at__isnull=True,

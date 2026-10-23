@@ -503,7 +503,7 @@ export const sparePartApi = {
     spare_part_id: number;
     quantity: number;
     operation_type: string;
-    warehouse_location: string;
+    warehouse_location?: string;
     rel_type?: string;
     rel_id?: number;
     remark?: string;

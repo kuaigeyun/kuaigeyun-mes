@@ -93,6 +93,7 @@ import {
 } from '../components/InspectionDetailQualityActions';
 import {
   buildConductStepResultDefaults,
+  buildInspectionConductFormValues,
   getInspectionTemplateSource,
   hasInspectionPlanSteps,
   pickInspectionConductExtras,
@@ -457,20 +458,27 @@ const ProcessInspectionPage: React.FC = () => {
     }
   }, [searchParams]);
 
-  // 处理检验
+  // 处理检验（已开展过须拉详情回填，列表行可能缺分项结果 JSON）
   const handleInspect = async (record: ProcessInspection) => {
-    setCurrentInspection(record);
+    let full = record;
+    if (record.id != null) {
+      try {
+        full = (await qualityApi.processInspection.get(
+          String(record.id),
+        )) as ProcessInspection;
+      } catch {
+        full = record;
+      }
+    }
+    setCurrentInspection(full);
     setInspectionModalVisible(true);
   };
 
   const fillInspectionConductForm = useCallback(
     async (record: ProcessInspection) => {
       const baseValues = {
-        qualified_quantity: record.inspection_quantity || 0,
-        unqualified_quantity: 0,
-        notes: '',
+        ...buildInspectionConductFormValues(record as unknown as Record<string, unknown>),
         attachments: mapAttachmentsToUploadList(record.attachments),
-        conduct_step_results: buildConductStepResultDefaults(record as unknown as Record<string, unknown>),
       };
       if (record.id != null) {
         const customFormValues = await loadInspectionFormFieldValues(record.id);
@@ -1135,12 +1143,10 @@ const ProcessInspectionPage: React.FC = () => {
         onFinish={handleInspectionSubmit}
         isEdit={false}
         initialValues={{
-          qualified_quantity: currentInspection?.inspection_quantity || 0,
-          unqualified_quantity: 0,
-          notes: '',
-          conduct_step_results: buildConductStepResultDefaults(
+          ...buildInspectionConductFormValues(
             currentInspection as unknown as Record<string, unknown>,
           ),
+          attachments: mapAttachmentsToUploadList(currentInspection?.attachments),
         }}
         width={
           hasInspectionPlanSteps(getInspectionTemplateSource(currentInspection as Record<string, unknown>))

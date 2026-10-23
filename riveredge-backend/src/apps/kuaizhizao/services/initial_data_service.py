@@ -749,13 +749,12 @@ class InitialDataService:
         if missing_fields:
             raise ValidationError(f"缺少必填字段：{', '.join(missing_fields)}")
 
-        if not pro_orm_ready("kuaicaiwu"):
-            raise ValidationError(
-                "当前环境未安装或未启用轻财务专业包，无法导入期初应收应付。"
-                "请 compose 专业仓并在应用中心启用轻财务后再试。"
-            )
-        Receivable = import_pro_attr("apps.kuaicaiwu.models.receivable", "Receivable")
-        Payable = import_pro_attr("apps.kuaicaiwu.models.payable", "Payable")
+        from apps.common.optional_pro import finance_orm_ready, require_finance_orm
+        from apps.kuaizhizao.finance.models.payable import Payable
+        from apps.kuaizhizao.finance.models.receivable import Receivable
+
+        if not finance_orm_ready():
+            require_finance_orm()
 
         # 解析数据行（从第三行开始，索引2，跳过表头和示例数据行）
         rows = data[2:] if len(data) > 2 else []

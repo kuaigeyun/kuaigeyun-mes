@@ -2103,6 +2103,8 @@ export default {
   'common.deleted': '已删除',
   'common.quantity': '数量',
   'common.unit': '单位',
+  'common.materialUnitRole.primary': '主',
+  'common.materialUnitRole.aux': '副',
   'common.name': '名称',
   'common.code': '编码',
 
@@ -2117,6 +2119,15 @@ export default {
   'components.uniAction.viewLabReport': '查看报告',
   'components.uniAction.downloadLabReport': '下载报告',
   'components.uniAction.downloadFirmware': '下载',
+  'components.uniAction.drawingWhereUsed': '反查',
+  'components.uniAction.drawingDistribute': '发放',
+  'components.uniAction.drawingLoan': '借阅',
+  'components.uniAction.drawingEngineeringChange': '工程变更',
+  'components.uniAction.drawingNewRevision': '升版',
+  'components.uniAction.drawingCheckout': '签出',
+  'components.uniAction.drawingCheckin': '签入',
+  'components.uniAction.drawingUndoCheckout': '撤销签出',
+  'components.uniAction.drawingImportStepBom': '导入BOM',
   'components.uniAction.display': '展示',
   'components.uniAction.create': '新建',
   'components.uniAction.update': '编辑',
@@ -4609,6 +4620,7 @@ export default {
   'app.kuaicaiwu.menu.finance-management.aging-analysis': '账龄分析',
   'app.kuaicaiwu.menu.finance-management.document-reconciliation': '业财单据对账',
   'app.kuaicaiwu.menu.finance-management.bank-accounts': '银行账户',
+  'app.kuaicaiwu.menu.finance-management.exchange-rates': '汇率设置',
   'app.kuaicaiwu.otherIncome.createButton': '新建其他费用收入',
   'app.kuaicaiwu.otherIncome.createTitle': '新建其他费用收入',
   'app.kuaicaiwu.otherIncome.editTitle': '编辑其他费用收入',
@@ -9390,6 +9402,7 @@ export default {
   'app.kuaizhizao.paymentApplication.sourceType.document_reconciliation': '往来对账',
   'app.kuaizhizao.paymentApplication.selectSupplierFirst': '请先选择供应商',
   'app.kuaizhizao.paymentApplication.selectPayable': '请选择应付单',
+  'app.kuaizhizao.paymentApplication.payableOptionalPrepayment': '预付无需应付单',
   'app.kuaizhizao.paymentApplication.noPayablesForSupplier':
     '该供应商暂无已审核且可请款的应付单（须有余额且未被付款/申请占满）',
   'app.kuaizhizao.paymentApplication.requestAmount': '申请金额',
@@ -9408,11 +9421,11 @@ export default {
   'app.kuaizhizao.paymentApplication.createFromReceiptSuccess': '已生成付款申请 {{code}}',
   'app.kuaizhizao.paymentApplication.createFromSourceSuccess': '已从{{source}}生成付款申请 {{code}}',
   'app.kuaizhizao.paymentApplication.createFailed': '生成付款申请失败',
-  'app.kuaizhizao.paymentApplication.noPrepayAmount': '采购订单无可预付请款额度',
-  'app.kuaizhizao.paymentApplication.pullFromPoNeedPrepay':
-    '请先在采购订单填写预付款金额，且订单须已审核或已确认',
+  'app.kuaizhizao.paymentApplication.noPrepayAmount': '采购订单无可请款额度',
+  'app.kuaizhizao.paymentApplication.pullFromPoNotSelectable':
+    '该采购订单当前不可创建付款申请，请确认已审核或已确认且仍有可请款额度',
   'app.kuaizhizao.paymentApplication.pullFromPoHint':
-    '仅「可加载」且已填预付款的已审核/已确认采购订单可选；点灰色行可查看原因',
+    '已审核或已确认的采购订单可直接关联；有预付计划时按预付额度，否则按订单总额减已请款',
   'app.kuaizhizao.paymentApplication.pullSourceNotSelectable': '该来源单据当前不可创建付款申请',
   'app.kuaizhizao.paymentApplication.pullStatementNotConfirmed': '仅已确认或已发送的供应商对账单可创建付款申请',
   'app.kuaizhizao.paymentApplication.otherExpenseNoPayable': '该其他费用支出尚未生成应付单，请先审核',
@@ -9423,7 +9436,7 @@ export default {
   'app.kuaizhizao.purchaseOrder.capability.purchase_order.push_payment_application.not_audited':
     '只有已审核或已确认的采购单才能下推付款申请',
   'app.kuaizhizao.purchaseOrder.capability.purchase_order.push_payment_application.no_amount':
-    '采购单未填写预付款金额或预付请款额度已用尽',
+    '采购单无可请款额度或额度已用尽',
   'app.kuaicaiwu.documentReconciliation.createPaymentApplication': '生成付款申请',
   'app.kuaicaiwu.documentReconciliation.paymentApplicationSupplierOnly': '请在对账条件中选择供应商后再生成付款申请',
   'app.kuaicaiwu.documentReconciliation.paymentApplicationSelectPayable': '请勾选可付的应付缺口行',
@@ -11387,6 +11400,8 @@ export default {
   'app.kuaizhizao.menu.reports.material-shortage-alert': '物料短缺预警',
   'app.kuaizhizao.menu.reports.purchase-requisition-tracking': '采购申请跟踪',
   'app.kuaizhizao.menu.reports.purchase-order-query': '采购订单查询',
+  'app.kuaizhizao.menu.reports.purchase-receipt-detail': '采购入库明细表',
+  'app.kuaizhizao.menu.reports.material-purchase-summary': '存货采购汇总',
   'app.kuaizhizao.menu.reports.purchase-order-progress': '采购执行进度',
   'app.kuaizhizao.menu.reports.supplier-delivery-summary': '供应商交货统计',
   'app.kuaizhizao.menu.reports.supplier-price-comparison': '供应商比价',
@@ -12019,7 +12034,10 @@ export default {
   'app.kuaizhizao.salesOrder.syncField.salesmanName': '销售人员',
   'app.kuaizhizao.salesOrder.syncField.notes': '备注',
   'app.kuaizhizao.salesOrder.syncField.shippingAddress': '收货地址',
-  'app.kuaizhizao.salesOrder.syncField.paymentTerms': '付款条件',
+  'app.kuaizhizao.salesOrder.syncField.paymentMethod': '付款方式',
+  'app.kuaizhizao.salesOrder.syncField.settlementTerms': '结算方式',
+  'app.kuaizhizao.salesOrder.syncField.paymentCycle': '付款周期',
+  'app.kuaizhizao.salesOrder.syncField.paymentTerms': '付款周期',
   'app.kuaizhizao.salesOrder.syncField.itemMaterialCode': '明细 物料编码',
   'app.kuaizhizao.salesOrder.syncField.itemMaterialName': '明细 物料名称',
   'app.kuaizhizao.salesOrder.syncField.itemMaterialSpec': '明细 规格',
@@ -12139,7 +12157,10 @@ export default {
   'app.kuaizhizao.salesOrder.salesman': '销售人员',
   'app.kuaizhizao.salesOrder.shippingAddress': '收货地址',
   'app.kuaizhizao.salesOrder.shippingMethod': '发货方式',
-  'app.kuaizhizao.salesOrder.paymentTerms': '付款条件',
+  'app.kuaizhizao.salesOrder.paymentMethod': '付款方式',
+  'app.kuaizhizao.salesOrder.settlementTerms': '结算方式',
+  'app.kuaizhizao.salesOrder.paymentCycle': '付款周期',
+  'app.kuaizhizao.salesOrder.paymentTerms': '付款周期',
   'app.kuaizhizao.salesOrder.exchangeRate': '汇率',
   'app.kuaizhizao.salesOrder.exchangeRateHint': '相对总账本位币，1 单位外币折合的本位币金额；本币订单固定为 1',
   'app.kuaizhizao.salesOrder.exchangeRateRequired': '外币订单须填写大于 0 的汇率',
@@ -12644,6 +12665,19 @@ export default {
   'app.kuaizhizao.purchaseOrder.form.buyerPlaceholder': '请选择采购员',
   'app.kuaizhizao.purchaseOrder.form.currency': '币种',
   'app.kuaizhizao.purchaseOrder.form.currencyPlaceholder': '请选择币种',
+  'app.kuaizhizao.purchaseOrder.form.lineNotes': '行备注',
+  'app.kuaizhizao.purchaseOrder.form.exchangeRate': '汇率',
+  'app.kuaizhizao.purchaseOrder.form.exchangeRateHint': '相对本位币，1 单位外币折合的本位币金额；本币订单固定为 1',
+  'app.kuaizhizao.purchaseOrder.form.exchangeRateRequired': '外币订单须填写大于 0 的汇率',
+  'app.kuaizhizao.purchaseOrder.paymentMethod': '付款方式',
+  'app.kuaizhizao.purchaseOrder.settlementTerms': '结算方式',
+  'app.kuaizhizao.purchaseOrder.paymentCycle': '付款周期',
+  'app.kuaizhizao.purchaseOrder.selectPaymentMethod': '请选择付款方式',
+  'app.kuaizhizao.purchaseOrder.selectSettlementTerms': '请选择结算方式',
+  'app.kuaizhizao.purchaseOrder.paymentCycleDaysPlaceholder': '如月结 30 天填 30，可选',
+  'app.kuaizhizao.purchaseOrder.paymentCycleDaysHint':
+    '与供应商资料「付款账期（天）」一致；选供应商时自动带入，可改',
+  'app.kuaizhizao.purchaseOrder.paymentCycleDaysValue': '{{days}}天',
   'app.kuaizhizao.purchaseOrder.paymentPlan': '付款计划',
   'app.kuaizhizao.purchaseOrder.addPaymentMilestone': '添加付款节点',
   'app.kuaizhizao.purchaseOrder.addPrepaymentMilestone': '添加预付节点',
@@ -13494,6 +13528,18 @@ export default {
   'app.kuaizhizao.packingBinding.taskPoolColSource': '来源类型',
   'app.kuaizhizao.packingBinding.taskPoolFetchFailed': '获取待装箱任务池失败',
   'app.kuaizhizao.packingBinding.actionGoBind': '去绑定',
+  'app.kuaizhizao.packingBinding.actionScanSession': '扫码装箱',
+  'app.kuaizhizao.packingBinding.sessionTitle': '扫码装箱会话',
+  'app.kuaizhizao.packingBinding.sessionOpenBox': '开箱取号',
+  'app.kuaizhizao.packingBinding.sessionOpenSuccess': '已开箱，箱号 {{box}}',
+  'app.kuaizhizao.packingBinding.sessionOpenFailed': '开箱失败',
+  'app.kuaizhizao.packingBinding.sessionBoxNo': '当前箱号',
+  'app.kuaizhizao.packingBinding.sessionScanPlaceholder': '扫描或输入序列号后回车',
+  'app.kuaizhizao.packingBinding.sessionScan': '扫入',
+  'app.kuaizhizao.packingBinding.sessionSeal': '封箱',
+  'app.kuaizhizao.packingBinding.sessionSealed': '本箱已封箱',
+  'app.kuaizhizao.packingBinding.sealSuccess': '封箱成功',
+  'app.kuaizhizao.packingBinding.colSerialNo': '序列号',
   'app.kuaizhizao.packingBinding.fieldSourceItem': '来源明细',
   'app.kuaizhizao.packingBinding.placeholderSourceItem': '请选择来源明细',
   'app.kuaizhizao.packingBinding.ruleSelectSourceItem': '请选择来源明细',
@@ -15958,6 +16004,8 @@ export default {
   // warehouse other inbound page
   // warehouse material return page
   'components.uniPull.loadFromDocument': '从单据加载',
+  'components.uniPullQuery.dateFromPlaceholder': '来源日期起',
+  'components.uniPullQuery.dateToPlaceholder': '来源日期止',
   'components.uniPullQuery.searchPlaceholder': '搜索单据编号、名称等',
   'components.uniPullQuery.empty': '暂无可选单据',
   'components.uniPullQuery.emptySearch': '未找到匹配单据',
@@ -16007,6 +16055,13 @@ export default {
   'app.kuaizhizao.purchaseReturn.pull.ok': '创建采购退货单',
   'app.kuaizhizao.purchaseReturn.pull.searchPlaceholder': '按物料编码/名称搜索',
   'app.kuaizhizao.purchaseReturn.pull.sourceDocPlaceholder': '按来源单据筛选',
+  'app.kuaizhizao.purchaseReturn.pull.receiptSourceDocPlaceholder': '按采购入库单筛选',
+  'app.kuaizhizao.purchaseReturn.pull.receiptDateColumn': '入库日期',
+  'app.kuaizhizao.warehouseInbound.action.pushPurchaseReturn': '下推采购退货',
+  'app.kuaizhizao.warehouseInbound.capability.purchase_receipt.push_purchase_return.not_posted':
+    '仅已入库的采购入库单可下推采购退货',
+  'app.kuaizhizao.warehouseInbound.capability.purchase_receipt.push_purchase_return.no_returnable':
+    '该入库单可退数量已全部占用',
   'app.kuaizhizao.receiptNotice.pull.loadSourceFailed': '加载采购订单失败',
   'app.kuaizhizao.receiptNotice.pull.ok': '创建收货通知单',
   'app.kuaizhizao.receiptNotice.pull.searchPlaceholder': '按物料编码/名称搜索',
@@ -16096,7 +16151,7 @@ export default {
   'app.kuaizhizao.documentAction.payment_application.pull_from_payable.label': '从应付单创建付款申请单',
   'app.kuaizhizao.documentAction.payment_application.pull_from_payable.source': '应付单',
   'app.kuaizhizao.documentAction.payment_application.pull_from_payable.target': '付款申请单',
-  'app.kuaizhizao.documentAction.payment_application.pull_from_purchase_order.label': '从采购订单预付创建付款申请单',
+  'app.kuaizhizao.documentAction.payment_application.pull_from_purchase_order.label': '从采购订单创建付款申请单',
   'app.kuaizhizao.documentAction.payment_application.pull_from_purchase_order.source': '采购订单',
   'app.kuaizhizao.documentAction.payment_application.pull_from_purchase_order.target': '付款申请单',
   'app.kuaizhizao.documentAction.payment_application.pull_from_purchase_receipt.label': '从采购入库单创建付款申请单',
@@ -16117,6 +16172,9 @@ export default {
   'app.kuaizhizao.documentAction.purchase_return.pull_from_purchase_order.label': '从采购订单创建采购退货单',
   'app.kuaizhizao.documentAction.purchase_return.pull_from_purchase_order.source': '采购订单',
   'app.kuaizhizao.documentAction.purchase_return.pull_from_purchase_order.target': '采购退货单',
+  'app.kuaizhizao.documentAction.purchase_return.pull_from_purchase_receipt.label': '从采购入库单创建采购退货单',
+  'app.kuaizhizao.documentAction.purchase_return.pull_from_purchase_receipt.source': '采购入库单',
+  'app.kuaizhizao.documentAction.purchase_return.pull_from_purchase_receipt.target': '采购退货单',
   'app.kuaizhizao.documentAction.purchase_order.pull_from_requisition.label': '从采购申请创建采购订单',
   'app.kuaizhizao.documentAction.purchase_order.pull_from_requisition.source': '采购申请',
   'app.kuaizhizao.documentAction.purchase_order.pull_from_requisition.target': '采购订单',
@@ -16259,6 +16317,12 @@ export default {
   'app.kuaizhizao.documentAction.inbound.pull_from_work_order_for_production_return.source': '工单',
   'app.kuaizhizao.documentAction.inbound.pull_from_work_order_for_production_return.target': '生产退料单',
   'app.kuaizhizao.warehouseInbound.title': '入库管理',
+  'app.kuaizhizao.warehouseInbound.createPurchaseReceipt': '新建采购入库单',
+  'app.kuaizhizao.warehouseInbound.createPurchaseReceiptModal': '新建采购入库单',
+  'app.kuaizhizao.warehouseInbound.createLinesTitle': '入库明细',
+  'app.kuaizhizao.warehouseInbound.selectSupplier': '请选择供应商',
+  'app.kuaizhizao.warehouseInbound.selectSupplierOptional': '可选，请选择供应商',
+  'app.kuaizhizao.warehouseInbound.selectWarehouse': '请选择入库仓库',
   'app.kuaizhizao.warehouseInbound.fallbackDoc': '入库单',
   'app.kuaizhizao.warehouseInbound.fallbackProductionReturnDoc': '生产退料单',
   'app.kuaizhizao.warehouseInbound.receiptType.purchase': '采购入库',
@@ -16567,6 +16631,7 @@ export default {
   'app.kuaizhizao.warehouseInbound.msg.withdrawInboundSuccess': '已撤回入库，库存已冲减',
   'app.kuaizhizao.warehouseInbound.msg.withdrawUnsupportedType': '当前单据类型「{{type}}」暂不支持撤回入库',
   'app.kuaizhizao.warehouseInbound.msg.withdrawFailed': '撤回失败',
+  'app.kuaizhizao.warehouseInbound.msg.needValidPurchaseLine': '请至少添加一行有效明细（物料与入库数量）',
   'app.kuaizhizao.warehouseInbound.msg.loadListFailed': '获取入库单列表失败',
   'app.kuaizhizao.warehouseInbound.msg.loadListPartialFailed': '部分入库单来源加载失败，列表可能不完整',
   'app.kuaizhizao.warehouseInbound.msg.batchDeleteSuccess': '成功删除 {{count}} 条记录',
@@ -19225,6 +19290,8 @@ export default {
   'app.kuaizhizao.toolOps.opsLinks.title': '运营单据',
   'app.kuaizhizao.toolOps.maintenanceItem.title': '工装保养项',
   'app.kuaizhizao.toolOps.maintenanceItem.create': '新建保养项',
+  'app.kuaizhizao.toolOps.maintenanceItem.quickCreate': '快速新建保养项',
+  'app.kuaizhizao.toolOps.maintenanceItem.quickCreateTitle': '快速新建保养项',
   'app.kuaizhizao.toolOps.maintenanceItem.createModal': '新建保养项',
   'app.kuaizhizao.toolOps.maintenanceItem.editModal': '编辑保养项',
   'app.kuaizhizao.toolOps.maintenanceItem.detailTitle': '保养项详情',
@@ -19257,6 +19324,8 @@ export default {
   'app.kuaizhizao.toolOps.maintenanceScheme.form.sortOrder': '排序',
   'app.kuaizhizao.toolOps.repairItem.title': '工装维修项',
   'app.kuaizhizao.toolOps.repairItem.create': '新建维修项',
+  'app.kuaizhizao.toolOps.repairItem.quickCreate': '快速新建维修项',
+  'app.kuaizhizao.toolOps.repairItem.quickCreateTitle': '快速新建维修项',
   'app.kuaizhizao.toolOps.repairItem.createModal': '新建维修项',
   'app.kuaizhizao.toolOps.repairItem.editModal': '编辑维修项',
   'app.kuaizhizao.toolOps.repairItem.detailTitle': '维修项详情',
@@ -20883,6 +20952,17 @@ export default {
   'app.kuaicaiwu.payable.pull.col.docAmount': '单据金额',
   'app.kuaicaiwu.payable.pull.col.payableAmount': '已应付',
   'app.kuaicaiwu.payable.pull.col.payableableAmount': '可应付',
+  'app.kuaicaiwu.payable.pull.detailTitle': '入库明细',
+  'app.kuaicaiwu.payable.pull.detailEmpty': '入库单暂无物料明细',
+  'app.kuaicaiwu.payable.pull.col.lineNo': '行号',
+  'app.kuaicaiwu.payable.pull.col.materialCode': '物料编码',
+  'app.kuaicaiwu.payable.pull.col.materialName': '物料名称',
+  'app.kuaicaiwu.payable.pull.col.lineAmount': '行金额',
+  'app.kuaicaiwu.payable.pull.col.occupiedAmount': '已占用',
+  'app.kuaicaiwu.payable.pull.col.thisPayableAmount': '本次应付',
+  'app.kuaicaiwu.payable.pull.selectAtLeastOneLine': '请至少勾选一行入库明细',
+  'app.kuaicaiwu.payable.pull.lineAmountMismatch': '应付金额须与所选入库行合计一致',
+  'app.kuaicaiwu.payable.pull.lineExceedMax': '某行本次应付超过该行可应付上限',
   'app.kuaicaiwu.payable.capability.payable.pull_from_purchase_order.not_allowed': '当前状态的采购订单不可加载应付单',
   'app.kuaicaiwu.payable.capability.payable.pull_from_purchase_order.no_lines': '采购订单无可应付金额',
   'app.kuaicaiwu.payable.capability.payable.pull_from_purchase_order.already_pulled': '采购订单可应付金额已全部占用，删除未审核应付单后可再次加载',
@@ -20936,6 +21016,7 @@ export default {
   'app.kuaicaiwu.receipt.batchVoidDesc': '已有退款的收款单不能作废；已确认单据会冲回过账，不满足条件的记录会由后端拒绝。',
   'app.kuaicaiwu.receipt.pullSearchPlaceholder': '按应收单号/客户搜索',
   'app.kuaicaiwu.receipt.selectSource': '请选择{{label}}',
+  'app.kuaicaiwu.receipt.sameCustomerRequired': '多笔一起收款须为同一客户',
   'app.kuaicaiwu.receipt.pullExceedMax': '收款金额不能超过可收款金额 {{max}}',
   'app.kuaicaiwu.receipt.amountRequired': '收款金额必须大于 0',
   'app.kuaicaiwu.receipt.pullCreateSuccess': '已创建{{target}}（草稿），请确认后正式入账',
@@ -21068,6 +21149,7 @@ export default {
   'app.kuaicaiwu.payment.batchVoidDesc': '已有退款的付款单不能作废；已确认单据会冲回过账，不满足条件的记录会由后端拒绝。',
   'app.kuaicaiwu.payment.pullSearchPlaceholder': '按应付单号/供应商搜索',
   'app.kuaicaiwu.payment.selectSource': '请选择{{label}}',
+  'app.kuaicaiwu.payment.sameSupplierRequired': '多笔一起付款须为同一供应商',
   'app.kuaicaiwu.payment.pullExceedMax': '付款金额不能超过可付款金额 {{max}}',
   'app.kuaicaiwu.payment.pullCreateSuccess': '已创建{{target}}（草稿），请确认后正式入账',
   'app.kuaicaiwu.payment.loadSourceFailed': '加载来源单失败',
@@ -21633,6 +21715,24 @@ export default {
   'app.kuaicaiwu.partnerStatement.status.confirmed': '已确认',
   'app.kuaicaiwu.partnerStatement.status.sent': '已发送',
   'app.kuaicaiwu.partnerStatement.status.disputed': '有异议',
+  'app.kuaicaiwu.partnerStatement.status.ledgerPosted': '已立账',
+  'app.kuaicaiwu.partnerStatement.ledgerPostingMode': '立账方式',
+  'app.kuaicaiwu.partnerStatement.ledgerPostingMode.immediate': '立即立账',
+  'app.kuaicaiwu.partnerStatement.ledgerPostingMode.byInvoice': '根据发票立账',
+  'app.kuaicaiwu.partnerStatement.ledgerPostingModeHint':
+    '按对账单立账客商必选：立即立账在审核立账时按对账金额生成应收应付；根据发票立账仅对已审核发票对应行入账，其余行待开票后可再次审核立账。',
+  'app.kuaicaiwu.partnerStatement.detail.postLedger': '审核立账',
+  'app.kuaicaiwu.partnerStatement.detail.postLedgerTitle': '审核立账',
+  'app.kuaicaiwu.partnerStatement.detail.postLedgerContent':
+    '将按「{{mode}}」为本对账单生成立账应收/应付，确认继续？',
+  'app.kuaicaiwu.partnerStatement.detail.postLedgerSuccess': '审核立账已完成',
+  'app.kuaicaiwu.partnerStatement.detail.postLedgerFailed': '审核立账失败',
+  'app.kuaicaiwu.partnerStatement.detail.ledgerPostedAt': '立账时间',
+  'app.kuaicaiwu.partnerStatement.detail.pushSalesInvoice': '下推销项发票',
+  'app.kuaicaiwu.partnerStatement.detail.pushSelectDelivery': '请在对账明细中选择销售出库行',
+  'app.kuaicaiwu.partnerStatement.detail.salesInvoiceNoEligible': '所选行暂无可下推销项发票的源单',
+  'app.kuaicaiwu.partnerStatement.dataSourceNotePartnerStatement':
+    '当前往来单位为「按对账单立账」：预览含未立账出库/入库与已确认收付款，审核立账后再生成应收应付。',
   'app.kuaicaiwu.partnerStatement.partnerType.customer': '客户',
   'app.kuaicaiwu.partnerStatement.partnerType.supplier': '供应商',
   'app.kuaicaiwu.partnerStatement.sentChannel.wechatManual': '导出后微信/邮件发送',
@@ -22776,6 +22876,21 @@ export default {
   'app.master-data.drawings.viewCurrent': '现行有效版',
   'app.master-data.drawings.viewAllRevisions': '全部修订版',
   'app.master-data.drawings.revisionHistory': '修订历史',
+  'app.master-data.drawings.detailRecords': '图纸记录',
+  'app.master-data.drawings.detailTabDistributions': '发放记录',
+  'app.master-data.drawings.detailTabLoans': '借阅记录',
+  'app.master-data.drawings.actionWhereUsed': '反查',
+  'app.master-data.drawings.actionDistribute': '发放',
+  'app.master-data.drawings.actionLoan': '借阅',
+  'app.master-data.drawings.actionGroup.edit': '编辑维护',
+  'app.master-data.drawings.actionGroup.workflow': '流程审核',
+  'app.master-data.drawings.actionGroup.version': '版本变更',
+  'app.master-data.drawings.actionGroup.collaborate': '查询协作',
+  'app.master-data.drawings.actionGroup.file': '文件输出',
+  'app.master-data.drawings.whereUsedEmpty': '暂无引用记录',
+  'app.master-data.drawings.downloadNoFile': '当前图纸没有可下载文件',
+  'app.master-data.drawings.downloadFailed': '图纸下载失败',
+  'app.master-data.drawings.downloadSuccess': '图纸已开始下载',
   'app.master-data.drawings.noRevisionHistory': '暂无修订记录',
   'app.master-data.drawings.lastStepBomImportAt': '最近 STP 导入',
   'app.master-data.drawings.stepBomWizard.stepParse': '解析装配',
@@ -23056,7 +23171,8 @@ export default {
   'app.master-data.customers.syncField.invoiceBankAccount': '开票银行账号',
   'app.master-data.customers.syncField.legalRepresentative': '法定代表人',
   'app.master-data.customers.syncField.paymentTermsDays': '付款账期',
-  'app.master-data.customers.syncField.settlementMethodCode': '结算方式',
+  'app.master-data.customers.syncField.defaultPaymentMethodCode': '默认付款方式',
+  'app.master-data.customers.syncField.settlementTermsCode': '结算方式',
   'app.master-data.customers.syncField.financeContactName': '财务联系人',
   'app.master-data.customers.syncField.financeContactPhone': '财务联系电话',
   'app.master-data.customers.syncField.deliveryContactName': '收货联系人',
@@ -23096,7 +23212,8 @@ export default {
   'app.master-data.suppliers.syncField.paymentBankAccount': '付款账号',
   'app.master-data.suppliers.syncField.legalRepresentative': '法定代表人',
   'app.master-data.suppliers.syncField.paymentTermsDays': '付款账期',
-  'app.master-data.suppliers.syncField.settlementMethodCode': '结算方式',
+  'app.master-data.suppliers.syncField.defaultPaymentMethodCode': '默认付款方式',
+  'app.master-data.suppliers.syncField.settlementTermsCode': '结算方式',
   'app.master-data.suppliers.syncField.buyerName': '采购员',
   'app.master-data.suppliers.syncField.isActive': '是否启用',
   'app.master-data.suppliers.detailTitle': '供应商详情',
@@ -24496,6 +24613,18 @@ export default {
   'app.master-data.materialForm.texture': '材质',
   'app.master-data.materialForm.texturePlaceholder': '请输入材质（如：钢、塑料、铝合金等）',
   'app.master-data.materialForm.textureMax': '材质不能超过100个字符',
+  'app.master-data.materialForm.inventoryCategory.label': '存货类别',
+  'app.master-data.materialForm.inventoryCategory.placeholder': '请选择存货类别',
+  'app.master-data.materialForm.inventoryCategory.raw': '原材料',
+  'app.master-data.materialForm.inventoryCategory.auxiliary': '辅料',
+  'app.master-data.materialForm.inventoryCategory.selfSemi': '自制半成品',
+  'app.master-data.materialForm.inventoryCategory.outsourceSemi': '委外半成品',
+  'app.master-data.materialForm.inventoryCategory.finished': '产成品',
+  'app.master-data.materialForm.inventoryCategory.tradingGoods': '商品',
+  'app.master-data.materialForm.inventoryCategory.service': '服务',
+  'app.master-data.materialForm.inventoryCategory.asset': '资产',
+  'app.master-data.materialForm.inventoryCategory.expense': '费用',
+  'app.master-data.materialForm.inventoryCategory.labor': '劳务',
   'app.master-data.materialForm.weight': '重量 (kg)',
   'app.master-data.materialForm.weightPlaceholder': '请输入重量',
   'app.master-data.materialForm.volume': '体积 (m³)',
@@ -24551,6 +24680,11 @@ export default {
   'app.master-data.materialForm.manufacturingAssemblyHint': '原材料组装→成品/半成品',
   'app.master-data.materialForm.unitName': '单位名称',
   'app.master-data.materialForm.unitPlaceholder': '请选择单位',
+  'app.master-data.materialForm.conversionType': '换算类型',
+  'app.master-data.materialForm.conversionTypeFixed': '固定换算',
+  'app.master-data.materialForm.conversionTypeFloating': '无固定换算',
+  'app.master-data.materialForm.conversionFloatingHint': '单据中手工填写主数量与副数量',
+  'app.master-data.materialForm.primaryUnitColon': '主单位：',
   'app.master-data.materialForm.conversionRelation': '换算关系',
   'app.master-data.materialForm.numerator': '分子',
   'app.master-data.materialForm.denominator': '分母',
@@ -24586,7 +24720,10 @@ export default {
   'app.master-data.materialForm.selectProductionUnit': '选择生产单位',
   'app.master-data.materialForm.baseUnitLabel': '基础单位',
   'app.master-data.materialForm.baseUnitColon': '基础单位：',
-  'app.master-data.materialForm.addAuxiliaryUnit': '添加辅助单位',
+  'app.master-data.materialForm.addAuxiliaryUnit': '添加副单位',
+  'app.master-data.materials.importUnits.conversionType': '换算类型',
+  'app.master-data.materials.importUnits.conversionTypeFixed': '固定换算',
+  'app.master-data.materials.importUnits.conversionTypeFloating': '无固定换算',
   'app.master-data.materialForm.scenarioUnitMappingOptional': '场景单位映射（可选）',
   'app.master-data.materialForm.scenarioUnitMappingHint': '为不同业务场景指定默认使用的单位，如果不指定，则使用基础单位',
   'app.master-data.materialForm.purchaseUnit': '采购单位',
@@ -24984,6 +25121,8 @@ export default {
   'field.customer.estimatedAnnualPurchasePlaceholder': '金额（本币）',
   'field.customer.creditLimit': '信用额度',
   'field.customer.creditLimitPlaceholder': '授信额度（本币）',
+  'field.document.ledgerRecognition': '立账策略',
+  'field.document.ledgerRecognitionRequired': '请选择立账策略',
   'field.customer.revenueRecognitionOverride': '应收确认策略',
   'field.customer.revenueRecognitionOverrideDesc':
     '覆盖本组织默认的收入确认时点；不选则与「系统设置 → 参数中心 → 财务」一致。可选出库、销项发票或手工立账（不自动生成应收）。',
@@ -25072,14 +25211,29 @@ export default {
   'field.partner.enterpriseType.other': '其他',
   'field.partner.paymentTermsDays': '付款账期（天）',
   'field.partner.paymentTermsDaysPlaceholder': '如月结 30 天填 30，可选',
+  'field.partner.defaultPaymentMethod': '默认付款方式',
+  'field.partner.defaultPaymentMethodPlaceholder': '请选择常用收付方式',
+  'field.partner.settlementTerms': '结算方式',
+  'field.partner.settlementTermsPlaceholder': '请选择',
+  'field.partner.settlementTermsDesc':
+    '选「账期结算」时在「付款账期（天）」填 30、60、90 等即可表达月结/双月结/季结。现金、转账、承兑等在「默认付款方式」',
+  'field.partner.settlementMethodLegacy': '结算方式（旧列，导入兼容）',
   'field.partner.settlementMethod': '结算方式',
   'field.partner.settlementMethodPlaceholder': '请选择',
   'field.partner.settlementMethod.cash': '现金',
   'field.partner.settlementMethod.bankTransfer': '银行转账',
   'field.partner.settlementMethod.bankAcceptance': '银行承兑',
   'field.partner.settlementMethod.commercialAcceptance': '商业承兑',
-  'field.partner.settlementMethod.monthly': '月结',
   'field.partner.settlementMethod.prepaid': '预付款',
+  'field.partner.settlementMethod.payBeforeShip': '款到发货',
+  'field.partner.settlementMethod.spot': '现款现货',
+  'field.partner.settlementMethod.cod': '货到付款',
+  'field.partner.settlementMethod.monthly': '月结',
+  'field.partner.settlementMethod.bimonthly': '双月结',
+  'field.partner.settlementMethod.quarterly': '季结',
+  'field.partner.settlementMethod.netTerms': '账期结算',
+  'field.partner.settlementMethod.installment': '分期付款',
+  'field.partner.settlementMethod.progress': '进度款',
   'field.partner.settlementMethod.other': '其他',
   'field.partner.financeContactName': '财务联系人',
   'field.partner.financeContactNamePlaceholder': '对账、开票联系人',
@@ -25251,6 +25405,7 @@ export default {
   'warehouse.type.defect': '不良品仓',
   'warehouse.type.scrap': '报废品仓',
   'warehouse.type.quarantine': '待检仓',
+  'warehouse.type.gift': '赠品仓库',
   'field.storageArea.code': '库区编码',
   'field.storageArea.name': '库区名称',
   'field.storageArea.warehouseId': '所属仓库',
@@ -26799,7 +26954,7 @@ export default {
     '部门 UUID 白名单；空表示不限制。建议在实验委托列表「部门设置」中维护。',
   'pages.system.configCenter.param.master_data_drawing_max_upload_size_mb': '图纸主文件上传大小',
   'pages.system.configCenter.param.master_data_drawing_max_upload_size_mb_desc':
-    '新建、编辑与批量上传图纸时，主文件与附加页单文件大小上限（MB）；不超过平台文件服务硬上限 100 MB。',
+    '新建、编辑与批量上传图纸时，主文件与附加页单文件大小上限（MB）；不超过平台文件服务硬上限 200 MB。',
   'pages.system.configCenter.tenantInit.alertTitle': '系统初始项加载',
   'pages.system.configCenter.tenantInit.alertDesc':
     '新建组织时由平台完成应用安装/启用；租户侧可在此补全语言、字典、参数、编码规则、审批/消息/打印模板，并同步已安装应用的菜单。可重复执行，已存在的数据会同步更新。',
@@ -27028,18 +27183,20 @@ export default {
   'pages.system.configCenter.param.finance_auto_write_off_precision_limit_desc': '核销时允许的尾差自动平衡限额（本位币），超过此值需人工干预。',
   'pages.system.configCenter.param.finance_revenue_recognition': '收入确认时点（应收）',
   'pages.system.configCenter.param.finance_revenue_recognition_desc':
-    '决定何时自动生成应收：出库确认、销项发票，或手工立账（出入库与开票均不自动生成，由财务从源单拉取）。与下方「开票自动生成」开关配合使用。',
+    '决定何时自动生成应收：出库确认、销项发票、按月结对账单审核立账，或手工立账。选「按对账单立账」时出库与自动开票均不生应收，须在往来对账单审核立账。',
   'pages.system.configCenter.param.finance_revenue_recognition_opt_on_shipment': '以出库确认（发货）为准',
   'pages.system.configCenter.param.finance_revenue_recognition_opt_on_invoice': '以销项发票为准',
   'pages.system.configCenter.param.finance_revenue_recognition_opt_manual': '手工立账（不自动生成）',
   'pages.system.configCenter.param.finance_revenue_recognition_opt_on_milestone': '以合同里程碑为准',
   'pages.system.configCenter.param.finance_revenue_recognition_opt_mixed': '混合（有里程碑按节点，否则按发货）',
+  'pages.system.configCenter.param.finance_revenue_recognition_opt_on_partner_statement': '以按月结对账单为准',
   'pages.system.configCenter.param.finance_payable_recognition': '应付确认时点（应付）',
   'pages.system.configCenter.param.finance_payable_recognition_desc':
-    '决定何时自动生成应付：采购入库确认、进项发票，或手工立账（入库与开票均不自动生成，由财务从源单拉取）。',
+    '决定何时自动生成应付：采购入库确认、进项发票、按月结对账单审核立账，或手工立账。选「按对账单立账」时入库与自动开票均不生应付，须在往来对账单审核立账。',
   'pages.system.configCenter.param.finance_payable_recognition_opt_on_receipt': '以采购入库确认为准',
   'pages.system.configCenter.param.finance_payable_recognition_opt_on_purchase_invoice': '以进项发票为准',
   'pages.system.configCenter.param.finance_payable_recognition_opt_manual': '手工立账（不自动生成）',
+  'pages.system.configCenter.param.finance_payable_recognition_opt_on_partner_statement': '以按月结对账单为准',
   'pages.system.configCenter.param.finance_auto_generate_receivable_from_sales_invoice': '销售开票自动生成应收',
   'pages.system.configCenter.param.finance_auto_generate_receivable_from_sales_invoice_desc':
     '仅在「收入确认=销项发票」时生效：创建销售发票时自动生成应收；关闭则需手工建应收。若选「以出库为准」或「手工立账」，本开关不可用（出库路径/手工路径另有规则）。',
@@ -27163,7 +27320,7 @@ export default {
   'app.kuaizhizao.quality.common.qualityStatus.pending': '待判定',
   'app.kuaizhizao.quality.common.type.incoming': '来料检验 (IQC)',
   'app.kuaizhizao.quality.common.type.outsource': '委外检验 (OSQC)',
-  'app.kuaizhizao.quality.common.type.process': '过程检验 (IPQC)',
+  'app.kuaizhizao.quality.common.type.process': '过程检验/首检 (IPQC)',
   'app.kuaizhizao.quality.common.type.finished': '成品检验 (FQC)',
   'app.kuaizhizao.quality.common.type.outbound': '出货检验 (OQC)',
   'app.kuaizhizao.quality.common.type.patrol': '质量巡检',
@@ -27309,7 +27466,8 @@ export default {
   'app.kuaizhizao.quality.common.messages.inspectionPlanUnchanged': '当前已是所选检验方案',
   'app.kuaizhizao.quality.common.messages.applyInspectionPlanSuccess': '检验方案已切换',
   'app.kuaizhizao.quality.common.actions.saveAttachments': '保存附件',
-  'app.kuaizhizao.quality.common.actions.switchInspectionPlan': '切换方案',
+    'app.kuaizhizao.quality.common.quickPlan.modalTitle': '快速创建{{type}}方案',
+'app.kuaizhizao.quality.common.actions.switchInspectionPlan': '切换方案',
   'app.kuaizhizao.quality.common.confirm.applyInspectionPlanTitle': '确认切换检验方案',
   'app.kuaizhizao.quality.common.confirm.applyInspectionPlanDescription':
     '将按新方案重建检验项目清单，待检验单据尚未录入检验结果。',
@@ -27571,7 +27729,7 @@ export default {
   'app.kuaizhizao.quality.plans.form.planCode': '方案编号',
   'app.kuaizhizao.quality.plans.form.planName': '方案名称',
   'app.kuaizhizao.quality.plans.form.planType': '方案类型',
-  'app.kuaizhizao.quality.plans.form.planTypeHint': '已绑定工序或物料时不能更改类型，须先解除绑定',
+  'app.kuaizhizao.quality.plans.form.planTypeHint': '首检与过程检验共用「过程检验/首检 (IPQC)」类型；已绑定工序或物料时不能更改类型，须先解除绑定',
   'app.kuaizhizao.quality.plans.form.materialCode': '物料编码',
   'app.kuaizhizao.quality.plans.form.materialName': '物料名称',
   'app.kuaizhizao.quality.plans.form.version': '版本号',
@@ -31657,6 +31815,295 @@ export default {
     '修复客户领取和分配报编码重复',
   'pages.dashboard.updateLog.entries.customer-pool-claim-tenant-row-r01.description':
     '客户表同一数字编号在多个组织各有一行。领取、分配按编号更新时会改到其他组织，触发客户编码唯一约束。现只更新当前组织的这一行。',
+  'pages.dashboard.updateLog.entries.ar-ap-unpaid-tab-exclude-cash-refund-r01.title':
+    '未付款未收款分段不再混入已现金退款单',
+  'pages.dashboard.updateLog.entries.ar-ap-unpaid-tab-exclude-cash-refund-r01.description':
+    '应付应收账款列表筛选「未付款」「未收款」时，不再展示执行状态为部分退款或全部退款的单据；付满又全额退款的单仍可在全部列表中查看。',
+  'pages.dashboard.updateLog.entries.payable-list-amount-summary-r01.title':
+    '应收应付与收付款列表展示金额合计',
+  'pages.dashboard.updateLog.entries.payable-list-amount-summary-r01.description':
+    '应收账款、应付账款、付款单列表表尾显示本页合计与当前筛选条件下的金额全部合计；合计行与勾选列、固定列对齐，表体限高同步扣减合计行。',
+  'pages.dashboard.updateLog.entries.settlement-preview-modal-dismiss-r01.title':
+    '往来核销确认弹窗可正常取消关闭',
+  'pages.dashboard.updateLog.entries.settlement-preview-modal-dismiss-r01.description':
+    '从收付款单跳转核销后，确认弹窗点取消或关闭不再被入口单号自动重新打开。',
+  'pages.dashboard.updateLog.entries.kuaizhizao-api-router-load-fix-r01.title':
+    '修复快制造 API 未注册导致全站 404',
+  'pages.dashboard.updateLog.entries.kuaizhizao-api-router-load-fix-r01.description':
+    '仓储执行路由加载失败会使 /api/v1/apps/kuaizhizao 整包未挂载，设备管理、工作台角标等接口全部 404。已修正装箱配置服务导入顺序与取单日期 Query 声明。请重启后端后再访问。',
+  'pages.dashboard.updateLog.entries.finance-pull-candidate-date-filter-r02.title':
+    '轻财务取单窗口补全来源日期筛选',
+  'pages.dashboard.updateLog.entries.finance-pull-candidate-date-filter-r02.description':
+    '应收应付收付款与发票、退款等取单弹窗展示来源日期范围筛选，并按订单/出入库/到期日等业务日期过滤候选；须重启后端并刷新前端后生效。',
+  'pages.dashboard.updateLog.entries.finance-pull-multi-receivable-receipt-r01.title':
+    '从应收单创建收款单支持同客户多选',
+  'pages.dashboard.updateLog.entries.finance-pull-multi-receivable-receipt-r01.description':
+    '收款单「从应收单创建」取单窗口改为勾选多笔应收（须同一客户）；预览展示可收款合计，确认后按分摊核销多张应收。',
+  'pages.dashboard.updateLog.entries.finance-pull-multi-payable-payment-r01.title':
+    '从应付单创建付款单支持同供应商多选',
+  'pages.dashboard.updateLog.entries.finance-pull-multi-payable-payment-r01.description':
+    '付款单「从应付单创建」取单窗口改为勾选多笔应付（须同一供应商）；预览展示可付款合计，确认后按分摊核销多张应付。',
+  'pages.dashboard.updateLog.entries.uni-pull-query-date-filter-r01.title':
+    '取单窗口支持按来源单据日期筛选',
+  'pages.dashboard.updateLog.entries.uni-pull-query-date-filter-r01.description':
+    'UniPullQuery 取单弹窗筛选栏增加来源日期范围；仓储与生产相关 pull-lines 接口支持 date_from、date_to 按站点日历日过滤候选。轻财务取单须页面传入 pullQuery 并调用带 date_from/date_to 的候选 API（见 finance-pull-candidate-date-filter-r02）。',
+  'pages.dashboard.updateLog.entries.purchase-receipt-finance-merge-backfill-r04.title':
+    '合并开票与历史数据补写入库行财务占用',
+  'pages.dashboard.updateLog.entries.purchase-receipt-finance-merge-backfill-r04.description':
+    '多张应付合并开进项时按各应付分摊写入入库行收票占用；提供运维脚本对尚无占用行的历史应付/进项按单据关系补写，便于采购入库明细表核对。',
+  'pages.dashboard.updateLog.entries.purchase-invoice-from-payable-receipt-lines-r03.title':
+    '从应付开收票追溯入库明细行',
+  'pages.dashboard.updateLog.entries.purchase-invoice-from-payable-receipt-lines-r03.description':
+    '应付单来源为采购入库时，从应付加载进项发票预览展示应付占用范围内的入库行；提交后按所选行或按应付行占用比例写入收票占用，采购入库明细表可核对。',
+  'pages.dashboard.updateLog.entries.purchase-receipt-finance-pull-lines-r02.title':
+    '从入库加载应付/收票可选明细行',
+  'pages.dashboard.updateLog.entries.purchase-receipt-finance-pull-lines-r02.description':
+    '应付单与采购发票从采购入库加载时，预览展示入库明细及已占用/可推余量，可勾选行并填写本次金额；提交后按所选行写入占用，未传行选择时仍按行顺序 FIFO。',
+  'pages.dashboard.updateLog.entries.purchase-receipt-line-finance-occ-r01.title':
+    '采购入库行级应付收票与付款占用',
+  'pages.dashboard.updateLog.entries.purchase-receipt-line-finance-occ-r01.description':
+    '从入库加载应付/进项或确认入库自动立应付、付款核销时，按入库明细行写入占用（部分金额按行顺序 FIFO）；采购入库明细表展示已立应付、已收票、已付款数量与金额。',
+  'pages.dashboard.updateLog.entries.purchase-receipt-reports-r01.title':
+    '采购报表新增入库明细与存货采购汇总',
+  'pages.dashboard.updateLog.entries.purchase-receipt-reports-r01.description':
+    '采购管理报表下新增采购入库明细表（一行一物料，按入库日筛选）与存货采购汇总（按物料汇总已入库数量与金额），与销售出库明细、存货销售汇总对称。',
+  'pages.dashboard.updateLog.entries.purchase-return-pull-from-receipt-r01.title':
+    '采购退货主推从采购入库单取单',
+  'pages.dashboard.updateLog.entries.purchase-return-pull-from-receipt-r01.description':
+    '新建采购退货单优先从已入库的采购入库单勾选明细；采购入库列表可下推退货；来料检验仍在检验页下推，不再在退货页从检验取单。',
+  'pages.dashboard.updateLog.entries.purchase-return-replenish-po-receipt-r01.title':
+    '采购退货支持是否补货并释放订单入库',
+  'pages.dashboard.updateLog.entries.purchase-return-replenish-po-receipt-r01.description':
+    '采购退货单新增「是否补货」；选是并保存后，关联采购订单可再次下推采购入库补回退货数量，选否则仍按退货扣减未到货量。',
+  'pages.dashboard.updateLog.entries.purchase-return-ap-offset-hardening-r01.title':
+    '采购退货应付冲减更可靠且可核对',
+  'pages.dashboard.updateLog.entries.purchase-return-ap-offset-hardening-r01.description':
+    '确认退货时冲减蓝字应付失败将整单失败并自动撤回过账；头表金额为 0 时按明细重算冲减；已退货详情展示冲减对象、核销单与付款退款提示。',
+  'pages.dashboard.updateLog.entries.packing-binding-hu-standard-r01.title':
+    '装箱绑定对齐主流 HU 流程',
+  'pages.dashboard.updateLog.entries.packing-binding-hu-standard-r01.description':
+    '新增开箱扫码封箱会话、箱内明细与 SN 占用校验、组托与扫箱核销 API，以及租户装箱箱规与按容量估算箱数；待装箱任务池支持扫码装箱入口。',
+  'pages.dashboard.updateLog.entries.purchase-requisition-code-edit-save-r01.title':
+    '采购申请修改编号后保存生效',
+  'pages.dashboard.updateLog.entries.purchase-requisition-code-edit-save-r01.description':
+    '编辑采购申请时修改申请编号并保存，会正确写入；此前更新请求未提交编号字段，界面改了也不落库。',
+  'pages.dashboard.updateLog.entries.route-patrol-edit-lines-horizontal-scroll-r01.title':
+    '路线巡检与设备点检编辑弹窗明细表可横向滚动',
+  'pages.dashboard.updateLog.entries.route-patrol-edit-lines-horizontal-scroll-r01.description':
+    '编辑巡检项/点检项时，宽表与详情抽屉一致支持横向滚动，照片与右侧列不再被弹窗裁切。',
+  'pages.dashboard.updateLog.entries.spare-part-stock-adjust-single-location-r01.title':
+    '备品备件库存调整简化并展示现存量',
+  'pages.dashboard.updateLog.entries.spare-part-stock-adjust-single-location-r01.description':
+    '库存调整不再填写库位，统一计入默认库位；备件档案列表展示现存量，库存与预警按备件汇总且不再显示库位列。',
+  'pages.dashboard.updateLog.entries.ops-scheme-edit-form-initial-values-r01.title':
+    '设备/模具/工装保养与维修方案编辑回显修复',
+  'pages.dashboard.updateLog.entries.ops-scheme-edit-form-initial-values-r01.description':
+    '编辑保养/维修方案时编码、方案行等字段正确回填，不再出现空表单。',
+  'pages.dashboard.updateLog.entries.tool-ops-item-quick-create-i18n-r01.title':
+    '工装方案快速新建保养项与维修项文案补全',
+  'pages.dashboard.updateLog.entries.tool-ops-item-quick-create-i18n-r01.description':
+    '保养方案与维修方案选择项目时，底部快速新建链接与弹窗标题显示中文，不再露出 i18n 键名。',
+  'pages.dashboard.updateLog.entries.misc-voucher-list-void-action-label-r01.title':
+    '其他费用收支列表操作列不再重复撤销审核',
+  'pages.dashboard.updateLog.entries.misc-voucher-list-void-action-label-r01.description':
+    '已审核单据行内「作废」与审核流「撤销审核」区分展示；撤回确认过账单独显示为撤回确认。',
+  'pages.dashboard.updateLog.entries.payment-application-po-without-milestone-r01.title':
+    '付款申请可直接关联采购订单',
+  'pages.dashboard.updateLog.entries.payment-application-po-without-milestone-r01.description':
+    '从采购订单创建付款申请时，不再强制先在订单填写预付付款节点；已审核订单可按预付计划或订单总额减已请款作为可请款上限。',
+  'pages.dashboard.updateLog.entries.work-order-inbound-batch-pushable-qty-r01.title':
+    '工单分批成品入库可下推数量按已入库扣减',
+  'pages.dashboard.updateLog.entries.work-order-inbound-batch-pushable-qty-r01.description':
+    '从工单下推成品入库时，可下推数改为累计合格/报工减去已入库；数量列仍展示累计产出，避免把已入库数量再次算进本批可下推。',
+  'pages.dashboard.updateLog.entries.quality-inspection-revoke-edit-all-r01.title':
+    '检验单已检后可撤销审核并撤回检验',
+  'pages.dashboard.updateLog.entries.quality-inspection-revoke-edit-all-r01.description':
+    '修复出货/委外/巡检误写检验结果过程态导致无法撤回；委外与巡检补齐撤销审核与行级撤回检验。已审核须先撤销审核，再撤回检验或再检；角色需具备对应模块的撤销与更新权限。',
+  'pages.dashboard.updateLog.entries.drawing-more-menu-group-icons-r01.title':
+    '图纸行操作更多菜单分组并统一图标',
+  'pages.dashboard.updateLog.entries.drawing-more-menu-group-icons-r01.description':
+    '图纸列表仅直出详情，其余收进「更多」；按编辑维护、流程审核、版本变更、查询协作、文件输出分组，并统一补齐图标。',
+
+  'pages.dashboard.updateLog.entries.drawing-list-three-bucket-r01.title':
+    '图纸列表列宽对齐三桶契约',
+  'pages.dashboard.updateLog.entries.drawing-list-three-bucket-r01.description':
+    '名称/图号叠列作为唯一 RemainderFlex；修订版/文件夹/签出人/BOM/主文件 KeepWidth；发布时间用站点日期时间定宽；状态与操作走 SystemFixed。',
+  'pages.dashboard.updateLog.entries.drawing-list-name-code-stack-r01.title':
+    '图纸列表名称与图号改为叠列',
+  'pages.dashboard.updateLog.entries.drawing-list-name-code-stack-r01.description':
+    '图纸管理列表将图纸名称与图号合并为主从叠列（上行名称、下行图号可复制），减少横向占位。',
+  'pages.dashboard.updateLog.entries.drawing-mgmt-integrate-download-r01.title':
+    '图纸管理集成下载与反查发放借阅',
+  'pages.dashboard.updateLog.entries.drawing-mgmt-integrate-download-r01.description':
+    '图纸列表支持下载；反查、发放、借阅收进行操作「更多」与详情记录 Tab；侧栏独立菜单已去掉，发放策略开关保留在图纸工具栏。',
+  'pages.dashboard.updateLog.entries.kuaiplm-drawing-menu-flatten-r01.title':
+    '快研发侧栏仅保留图纸管理入口',
+  'pages.dashboard.updateLog.entries.kuaiplm-drawing-menu-flatten-r01.description':
+    '移除已并入图纸管理页的图纸反查、发放、借阅独立菜单，并取消图纸管理二级分组，工艺数据下直接显示图纸管理。',
+  'pages.dashboard.updateLog.entries.sales-invoice-push-accounting-event-orm-r01.title':
+    '修复销售订单下推销售发票失败',
+  'pages.dashboard.updateLog.entries.sales-invoice-push-accounting-event-orm-r01.description':
+    '补全宿主财务管理 ORM 清单（含会计事件），就绪门禁改为清单内模块全部注册；新增扫描脚本防止迁移后再漏表。重启后端生效。',
+  'pages.dashboard.updateLog.entries.deploy-wizard-prod-dist-source-r01.title':
+    '部署向导可选 dist 拉取或本机构建',
+  'pages.dashboard.updateLog.entries.deploy-wizard-prod-dist-source-r01.description':
+    '部署向导一步三选一：生产拉取已发布静态前端、生产本机构建、开发模式；写入 deploy.env，update 与蓝绿同步逻辑一致。',
+  'pages.dashboard.updateLog.entries.payable-pull-receipt-material-unit-r01.title':
+    '修复按入库单生成应付报错',
+  'pages.dashboard.updateLog.entries.payable-pull-receipt-material-unit-r01.description':
+    '按采购入库生成应付时取单明细单位字段与入库行 material_unit 对齐，不再访问不存在的 unit 属性。',
+  'pages.dashboard.updateLog.entries.purchase-return-confirm-finance-outcome-r01.title':
+    '修复采购退货确认报错',
+  'pages.dashboard.updateLog.entries.purchase-return-confirm-finance-outcome-r01.description':
+    '财务管理迁入快制造后补回采购退货 finance_outcome 构建方法，确认退货不再因缺少 build_purchase_return_finance_outcome 失败。',
+  'pages.dashboard.updateLog.entries.purchase-return-receipt-pull-qty-r01.title':
+    '采购入库下推退货可取单填写数量',
+  'pages.dashboard.updateLog.entries.purchase-return-receipt-pull-qty-r01.description':
+    '从采购入库单创建采购退货单时，取单表退货数量改为可编辑，创建前即可填写部分退货数量，不必先建单再改明细。',
+  'pages.dashboard.updateLog.entries.payment-application-po-prepay-no-payable-r01.title':
+    '修复采购订单下推付款申请无法保存',
+  'pages.dashboard.updateLog.entries.payment-application-po-prepay-no-payable-r01.description':
+    '来源为采购订单的预付明细不再强制选择应付单，与后端预付请款逻辑一致，避免编辑时报请输入 payableId。',
+  'pages.dashboard.updateLog.entries.purchase-order-finance-import-pro-host-r01.title':
+    '修复采购订单审核报 finance 模块不是 pro 应用',
+  'pages.dashboard.updateLog.entries.purchase-order-finance-import-pro-host-r01.description':
+    '审核通过后生成预付付款单时，宿主 apps.kuaizhizao.finance 可走 import_pro 与直接导入；避免单据已确认却前端报审核失败。',
+  'pages.dashboard.updateLog.entries.purchase-order-bank-account-display-host-r01.title':
+    '修复采购订单编辑报银行账户 ORM 未绑定',
+  'pages.dashboard.updateLog.entries.purchase-order-bank-account-display-host-r01.description':
+    '轻财务引用展示不再覆盖宿主银行账户 Provider，采购订单保存与付款计划回显改走快制造 finance 的 BankAccount 模型。',
+  'pages.dashboard.updateLog.entries.warehouse-finance-host-orm-sweep-r01.title':
+    '修复出入库等仍引用轻财务应付 ORM 导致报错',
+  'pages.dashboard.updateLog.entries.warehouse-finance-host-orm-sweep-r01.description':
+    '仓储过账、销售采购链路、审批与菜单角标等统一切到快制造 finance 模型与服务，并增加后端扫描防止再引用未注册的 kuaicaiwu Payable。',
+  'pages.dashboard.updateLog.entries.payment-application-payable-orm-host-r01.title':
+    '修复采购入库转付款申请报应付 ORM 未绑定',
+  'pages.dashboard.updateLog.entries.payment-application-payable-orm-host-r01.description':
+    '付款申请取应付、可请款额度与下推付款改走快制造 finance 的 Payable/Payment 模型，不再引用未注册的轻财务 ORM。',
+  'pages.dashboard.updateLog.entries.purchase-order-finance-orm-host-r01.title':
+    '修复采购订单打开报采购发票 ORM 未绑定',
+  'pages.dashboard.updateLog.entries.purchase-order-finance-orm-host-r01.description':
+    '财务管理迁入快制造后，列表与关联查询改走宿主 finance 模型与 ORM 门禁，不再误用未注册的轻财务 PurchaseInvoice 类。',
+  'pages.dashboard.updateLog.entries.payment-application-edit-form-empty-r01.title':
+    '修复付款申请编辑弹窗字段空白',
+  'pages.dashboard.updateLog.entries.payment-application-edit-form-empty-r01.description':
+    '编辑时改为弹窗挂载后再写入表单；打开编辑不再误报「暂无已审核且可请款的应付单」。',
+  'pages.dashboard.updateLog.entries.kuaiconnect-init-syntax-approve-fix-2026-10-23.title':
+    '修复采购订单等审核时报 line continuation 语法错误',
+  'pages.dashboard.updateLog.entries.kuaiconnect-init-syntax-approve-fix-2026-10-23.description':
+    '快连接 services / inbound_sync 的 __init__.py 文档字符串被错误转义，导入包失败；审核外推或同步时会报 unexpected character after line continuation character。',
+  'pages.dashboard.updateLog.entries.payment-application-revoke-audit-2026-10-23.title':
+    '修复付款申请撤销审核报错',
+  'pages.dashboard.updateLog.entries.payment-application-revoke-audit-2026-10-23.description':
+    '付款申请已接入审批流撤销审核（revoke），与采购申请等行为一致；已有付款单或已付款时不允许撤审。',
+  'pages.dashboard.updateLog.entries.kuaiplm-rd-no-funide-hard-import-2026-10-23.title':
+    '修复未装定制应用时研发项目列表报错',
+  'pages.dashboard.updateLog.entries.kuaiplm-rd-no-funide-hard-import-2026-10-23.description':
+    '快研发研发项目不再硬依赖 funide-oa 包；未组装定制应用时走通用体系清单与交付物逻辑。',
+  'pages.dashboard.updateLog.entries.kuaizhizao-finance-host-takeover-2026-10-23.title':
+    '财务管理迁回快制造宿主',
+  'pages.dashboard.updateLog.entries.kuaizhizao-finance-host-takeover-2026-10-23.description':
+    '未装轻财务也可使用财务管理 API 与菜单；汇率设置从总账挪至财务管理银行账户下；前端财务接口统一走 /apps/kuaizhizao。',
+  'pages.dashboard.updateLog.entries.document-form-page-restore-outer-card-r01.title':
+    '独立新建编辑页恢复内容区白卡片容器',
+  'pages.dashboard.updateLog.entries.document-form-page-restore-outer-card-r01.description':
+    '销售订单、采购订单等独立 Tab 新建/编辑页在 DocumentFormPageLayout 统一恢复外层 Card 容器，与列表页卡片层次一致。',
+  'pages.dashboard.updateLog.entries.unitab-close-flash-stays-r01.title':
+    '修复标签点关闭后闪一下仍在',
+  'pages.dashboard.updateLog.entries.unitab-close-flash-stays-r01.description':
+    '关闭当前页标签时，在路由切走前不再被「路由同步」立即加回同一标签，点叉后标签会正常消失并切换到相邻页。',
+  'pages.dashboard.updateLog.entries.kuaizhizao-api-404-menu-badge-import-r01.title':
+    '修复快制造业务接口全部 404',
+  'pages.dashboard.updateLog.entries.kuaizhizao-api-404-menu-badge-import-r01.description':
+    '菜单徽章服务补全权限资源常量导入，避免启动时快制造路由模块加载失败导致采购订单等 API 均不可用；修复后请重启后端。',
+  'pages.dashboard.updateLog.entries.finance-merge-pull-receipt-payable-invoice-r01.title':
+    '应付与进项发票支持同供应商合并取单',
+  'pages.dashboard.updateLog.entries.finance-merge-pull-receipt-payable-invoice-r01.description':
+    '从采购入库创建应付单、从应付单创建进项发票改为多选勾选；须同一供应商，预览与金额按所选单据合计；多应付合并开票不支持同时付款。',
+  'pages.dashboard.updateLog.entries.payment-pull-from-application-api-r01.title':
+    '修复付款单从付款申请单取单 404',
+  'pages.dashboard.updateLog.entries.payment-pull-from-application-api-r01.description':
+    '轻财务付款 API 补齐付款申请取单候选与预览路径，与前端「从付款申请单创建付款单」一致，选单后可正常预览并创建草稿付款单。',
+  'pages.dashboard.updateLog.entries.menu-badge-counts-perf-r01.title':
+    '优化左侧菜单待办徽章加载性能',
+  'pages.dashboard.updateLog.entries.menu-badge-counts-perf-r01.description':
+    '菜单徽章按业务分区做进程内缓存与并发合并，无权限分区跳过 COUNT，并提高 COUNT 并行度；刷新间隔内重复打开页面不再反复打满数据库。',
+  'pages.dashboard.updateLog.entries.purchase-receipt-detail-report-occupancy-r01.title':
+    '修复采购入库明细表打开报错',
+  'pages.dashboard.updateLog.entries.purchase-receipt-detail-report-occupancy-r01.description':
+    '轻财务补齐采购入库行财务占用服务并注册 ORM 模型，采购入库明细表可正常加载应付、收票与付款占用列；升级后请执行数据库迁移并重启后端。',
+  'pages.dashboard.updateLog.entries.unitab-close-wrong-tab-r01.title':
+    '修复 UniTabs 标签多时点关闭关错页',
+  'pages.dashboard.updateLog.entries.unitab-close-wrong-tab-r01.description':
+    '关闭标签改为只按完整 tabKey 精确匹配，不再按 pathname 误关同路径其它标签；恢复会话时按 key 去重，并提高关闭按钮层级避免点错邻页。',
+  'pages.dashboard.updateLog.entries.purchase-return-edit-quantity-submit-r01.title':
+    '修复采购退货单编辑保存数量校验失败',
+  'pages.dashboard.updateLog.entries.purchase-return-edit-quantity-submit-r01.description':
+    '编辑采购退货单时主副数量未注册到表单，保存误传退货数量为 0；现提交前从表单真源读取数量，并修复主副数量列在 Form.List 中的字段注册。',
+  'pages.dashboard.updateLog.entries.drawing-list-clearance-default-r01.title':
+    '修复图纸列表空白但侧栏有数量',
+  'pages.dashboard.updateLog.entries.drawing-list-clearance-default-r01.description':
+    '图纸默认密级为内部，已授予图纸读取权限且未单独配置密级授权的用户，默认可查看内部密级；图档库树计数与列表采用相同密级过滤，避免左侧显示数量而表格为空。',
+  'pages.dashboard.updateLog.entries.master-data-drawings-toolbar-simplify-r01.title':
+    '通用图纸管理工具栏精简',
+  'pages.dashboard.updateLog.entries.master-data-drawings-toolbar-simplify-r01.description':
+    '主数据图纸管理页去掉顶部提示与工程图纸/产品规格书、研发/生产下载分段筛选，保留现行有效版与全部修订版切换；定制应用独立页面不受影响。',
+  'pages.dashboard.updateLog.entries.kuaiplm-design-process-menu-split-r01.title':
+    '快研发设计数据与工艺数据菜单分组优化',
+  'pages.dashboard.updateLog.entries.kuaiplm-design-process-menu-split-r01.description':
+    '设计数据集中图纸、物料清单与工程变更；工艺数据仅保留不良品类型、工序、路线、产品工艺与标准操作，不再重复挂载图纸与 BOM。主数据工艺菜单未改，未启用快研发时仍为单一工艺数据分组。',
+  'pages.dashboard.updateLog.entries.kuaiplm-process-menu-peer-sync-r01.title':
+    '主数据工艺菜单同步会刷新快研发侧栏',
+  'pages.dashboard.updateLog.entries.kuaiplm-process-menu-peer-sync-r01.description':
+    '工艺数据由快研发接管时，同步主数据或一键同步菜单会按磁盘 manifest 重写快研发 core_menus，并识别库内多余的旧图纸子菜单路径，避免 manifest 已扁平但侧栏仍显示反查发放借阅。',
+  'pages.dashboard.updateLog.entries.inspection-plan-first-ipqc-quick-create-r01.title':
+    '过程检验/首检可在方案切换时快速新建质检方案',
+  'pages.dashboard.updateLog.entries.inspection-plan-first-ipqc-quick-create-r01.description':
+    '首检与过程检验共用过程检验方案类型；检验弹窗切换方案时支持快速新建，质检方案类型文案标明首检，避免误以为无法创建。',
+  'pages.dashboard.updateLog.entries.process-inspection-conduct-reopen-prefill-r01.title':
+    '过程检验再次打开会回填已保存结果',
+  'pages.dashboard.updateLog.entries.process-inspection-conduct-reopen-prefill-r01.description':
+    '首检/过程检验保存后再次点「检验」编辑时，合格数、不合格数、备注与方案分项结果会从详情回填，不再被空白默认值覆盖。',
+  'pages.dashboard.updateLog.entries.demand-computation-precheck-mark-failed-r01.title':
+    '需求计算预校验失败会显示为失败状态',
+  'pages.dashboard.updateLog.entries.demand-computation-precheck-mark-failed-r01.description':
+    '开启「创建后自动执行」后，若物料来源或 BOM 不完整导致无法运算，计算单会标记为失败并写入原因，而不再停在「待执行」造成未执行的错觉。',
+  'pages.dashboard.updateLog.entries.reminder-dispatch-max-attempts-orphan-tenant-r01.title':
+    '提醒派发不再因失败重试拖死后台任务',
+  'pages.dashboard.updateLog.entries.reminder-dispatch-max-attempts-orphan-tenant-r01.description':
+    '到期提醒失败超过最大重试次数后停止重试；已删除组织的提醒事件会批量停发。避免单 Worker 被无效提醒占满，导致需求计算等业务自动化任务无法执行。',
+  'pages.dashboard.updateLog.entries.sales-order-submit-auto-push-computation-r01.title':
+    '关闭审核时提交销售订单也会自动下推需求计算',
+  'pages.dashboard.updateLog.entries.sales-order-submit-auto-push-computation-r01.description':
+    '业务自动化开启「销售订单自动生成需求计算」后，无审核节点下「提交并自动确认」与审核通过走同一路径，自动创建需求并投递后续自动执行/下推；此前仅审核通过会触发，导致等待下游流程却无计算单。',
+  'pages.dashboard.updateLog.entries.kuaiconnect-services-init-syntax-r01.title':
+    '修复销售订单撤回审核因快连接包语法错误失败',
+  'pages.dashboard.updateLog.entries.kuaiconnect-services-init-syntax-r01.description':
+    '快连接 services 包内 __init__.py 文档字符串被错误转义导致 SyntaxError，销售订单等单据撤回审核、提交审核会返回 500；已恢复为合法模块说明，相关审核操作可正常进行。',
+  'pages.dashboard.updateLog.entries.quotation-delete-series-latest-heal-r01.title':
+    '删除报价最新版后可继续下推与修订',
+  'pages.dashboard.updateLog.entries.quotation-delete-series-latest-heal-r01.description':
+    '软删系列最新报价单时会卸下「最新版」标记并自动晋升上一存活版本；详情与下推前也会自愈历史脏数据，避免删除后再新建/修订时提示非最新版而无法下推销售订单。',
+  'pages.dashboard.updateLog.entries.kuaizhizao-finance-api-companion-r01.title':
+    '未启用轻财务时快制造财务管理仍可正常调用',
+  'pages.dashboard.updateLog.entries.kuaizhizao-finance-api-companion-r01.description':
+    '快制造已启用且已组装轻财务后端包时，财务相关 API 与数据模型随宿主自动挂载，无需在应用中心单独启用轻财务；启用轻财务后仍可按菜单接管展示完整财务侧栏。',
+  'pages.dashboard.updateLog.entries.installed-apps-list-timeout-r01.title':
+    '应用启用列表不再因并发请求超时',
+  'pages.dashboard.updateLog.entries.installed-apps-list-timeout-r01.description':
+    '壳层多处拉取已启用应用时已统一缓存键并合并同参请求；服务端对启用列表与 PRO 激活态加短缓存并对并发请求合并计算，启停应用后自动失效，避免并行打满连接导致超时。',
+  'pages.dashboard.updateLog.entries.document-push-kuaiconnect-gate-r01.title':
+    '外推推送随快连接启用，未开通时推送入口隐藏',
+  'pages.dashboard.updateLog.entries.document-push-kuaiconnect-gate-r01.description':
+    '金蝶、OA、飞书等外部系统外推已迁入快连接；未安装或未启用时推送 Tab 与无感外推关闭，系统内下推仍可用，避免未开通专业包时误触外推服务。',
+  'pages.dashboard.updateLog.entries.inbound-sync-kuaiconnect-gate-r01.title':
+    '外部同步随快连接启用，未开通时列表仍可正常打开',
+  'pages.dashboard.updateLog.entries.inbound-sync-kuaiconnect-gate-r01.description':
+    '主数据与快制造的从源同步已迁入快连接；未安装或未启用快连接时同步入口隐藏、接口明确提示，避免拖垮销售订单等主流程。',
+  'pages.dashboard.updateLog.entries.inventory-sync-binding-sync-direction-r01.title':
+    '即时库存页不再因缺少同步方向字段报错',
+  'pages.dashboard.updateLog.entries.inventory-sync-binding-sync-direction-r01.description':
+    '部分环境即时库存同步绑定表在早期建表后未带上 sync_direction；已补迁移回填该列，打开即时库存查询与同步配置不再提示字段不存在。',
   'pages.dashboard.updateLog.entries.host-pro-orm-gate-batch-r01.title':
     '未启用专业包时宿主模块不再误触财务与办公 ORM',
   'pages.dashboard.updateLog.entries.host-pro-orm-gate-batch-r01.description':
@@ -32711,6 +33158,114 @@ export default {
     '图档发放保存需填写部门与使用人',
   'pages.dashboard.updateLog.entries.funide-oa-drawing-distribution-party-r01.description':
     '图纸下发的新建图档发放补回部门与使用人。这两项是发放单必填，缺了保存会被拒绝且之前没有提示。',
+  'pages.dashboard.updateLog.entries.order-line-variant-attrs-display-r01.title':
+    '销售等单据可选属性组合',
+  'pages.dashboard.updateLog.entries.order-line-variant-attrs-display-r01.description':
+    '修复启用属性管理的物料在订单明细中属性组合只显示横线的问题：物料引用回显补齐属性管理标识，行上可设置属性组合或选择 SKU。',
+  'pages.dashboard.updateLog.entries.sales-order-milestones-terms-in-lines-r01.title':
+    '销售订单收款计划与合同条款并入明细',
+  'pages.dashboard.updateLog.entries.sales-order-milestones-terms-in-lines-r01.description':
+    '新建编辑销售订单时，收款计划、合同条款不再单独板块，并入明细信息，标签与虚线添加按钮样式与费用明细一致，备注仍在其后。',
+  'pages.dashboard.updateLog.entries.drawing-upload-size-cap-200mb-r01.title':
+    '图纸主文件上传上限可调至 200 MB',
+  'pages.dashboard.updateLog.entries.drawing-upload-size-cap-200mb-r01.description':
+    '配置中心「图纸主文件上传大小」可配置上限由 100 MB 调整为 200 MB；平台文件服务硬上限同步为 200 MB，默认仍为 100 MB。',
+  'pages.dashboard.updateLog.entries.warehouse-type-gift-qty-only-r01.title':
+    '仓库类型新增赠品仓库',
+  'pages.dashboard.updateLog.entries.warehouse-type-gift-qty-only-r01.description':
+    '仓库类型增加「赠品仓库」：该仓出入库只记数量，不更新移动加权成本、出库成本记 0，库存金额统计排除赠品仓数量。',
+  'pages.dashboard.updateLog.entries.purchase-order-milestones-in-lines-r01.title':
+    '采购订单付款计划并入明细',
+  'pages.dashboard.updateLog.entries.purchase-order-milestones-in-lines-r01.description':
+    '新建编辑采购订单时，付款计划不再单独板块，并入明细信息（费用汇总之后、备注之前），标签与虚线添加按钮样式与销售订单收款计划一致。',
+  'pages.dashboard.updateLog.entries.purchase-order-settlement-fields-r01.title':
+    '采购订单对齐销售订单结算与表头布局',
+  'pages.dashboard.updateLog.entries.purchase-order-settlement-fields-r01.description':
+    '采购订单头增加付款方式、结算方式与付款周期（天数，对齐供应商付款账期）；选供应商自动带入；基本信息改为三行五列，并补齐汇率。',
+  'pages.dashboard.updateLog.entries.sales-order-payment-cycle-from-customer-days-r01.title':
+    '销售订单付款周期改为客户账期天数',
+  'pages.dashboard.updateLog.entries.sales-order-payment-cycle-from-customer-days-r01.description':
+    '付款周期不再使用「月结30天」等预置字典下拉，改为数字天数（与客户「付款账期（天）」一致）；选客户时自动带入，可手工修改。',
+  'pages.dashboard.updateLog.entries.document-form-page-no-outer-card-r01.title':
+    '独立单据新建编辑页去掉外层白卡片',
+  'pages.dashboard.updateLog.entries.document-form-page-no-outer-card-r01.description':
+    '销售订单等独立新建/编辑页统一去掉内容区外层带边框白底容器，表单直接铺在滚动区，各单据页一并生效。',
+  'pages.dashboard.updateLog.entries.sales-order-form-row3-grid-r01.title':
+    '销售订单表单第三行栅格对齐',
+  'pages.dashboard.updateLog.entries.sales-order-form-row3-grid-r01.description':
+    '新建/编辑销售订单基本信息第三行与上行同为五列槽位，收货地址仍占两格，发货方式、联系人、电话竖线与上行对齐。',
+  'pages.dashboard.updateLog.entries.gl-opening-balance-hierarchy-r01.title':
+    '总账期初余额展示一级科目并拦截非末级残留',
+  'pages.dashboard.updateLog.entries.gl-opening-balance-hierarchy-r01.description':
+    '期初录入页按科目树展示非末级汇总行（如应交税费），仅末级可改；父科目仍有余额时禁止直接加下级，并可清零本月非末级残留期初，避免科目余额表有数、期初页看不见。',
+  'pages.dashboard.updateLog.entries.sales-order-header-five-col-r01.title':
+    '销售订单基本信息改为三行五列布局',
+  'pages.dashboard.updateLog.entries.sales-order-header-five-col-r01.description':
+    '新建编辑销售订单表头按一行五格排布：订单号至交货日、结算与立账付款及币种汇率、发货与联系人电话及通栏收货地址；币种与汇率合占一格。',
+  'pages.dashboard.updateLog.entries.sales-order-settlement-terms-carry-r01.title':
+    '销售订单增加结算方式并选客户带入',
+  'pages.dashboard.updateLog.entries.sales-order-settlement-terms-carry-r01.description':
+    '销售订单头在付款方式、付款周期旁增加「结算方式」（与客商结算方式同码表）；选客户时一并带入默认付款方式、结算方式与付款周期。',
+  'pages.dashboard.updateLog.entries.sales-order-payment-method-cycle-r01.title':
+    '销售订单付款条件拆为付款方式与付款周期',
+  'pages.dashboard.updateLog.entries.sales-order-payment-method-cycle-r01.description':
+    '销售订单基本信息原「付款条件」改为「付款方式」（现金、转账、承兑等，与客商默认付款方式同码表）与「付款周期」（数据字典付款条件）；选客户时分别带入默认付款方式与账期。',
+  'pages.dashboard.updateLog.entries.partner-settlement-net-terms-only-r01.title':
+    '客商账期结算与付款账期合并表达',
+  'pages.dashboard.updateLog.entries.partner-settlement-net-terms-only-r01.description':
+    '结算方式去掉月结/双月结/季结选项，统一为「账期结算」并由「付款账期（天）」填写 30、60、90 等；历史数据已归并为账期结算。',
+  'pages.dashboard.updateLog.entries.partner-settlement-terms-manufacturing-r01.title':
+    '客商结算方式补全制造业常用项',
+  'pages.dashboard.updateLog.entries.partner-settlement-terms-manufacturing-r01.description':
+    '结算方式增加货到付款、款到发货、现款现货、双月结、季结、账期结算、分期付款、进度款等；导入支持中文别名，选客户时可识别货到付款与预付类付款条件。',
+  'pages.dashboard.updateLog.entries.partner-settlement-terms-label-r01.title':
+    '客商档案结算方式字段文案调整',
+  'pages.dashboard.updateLog.entries.partner-settlement-terms-label-r01.description':
+    '原「结算条款」改回「结算方式」（月结、预付款）；现金、转账、承兑等仍在「默认付款方式」，字段说明中已区分。',
+  'pages.dashboard.updateLog.entries.partner-settlement-fields-split-r01.title':
+    '客户供应商拆分默认付款方式与结算条款',
+  'pages.dashboard.updateLog.entries.partner-settlement-fields-split-r01.description':
+    '客商档案原「结算方式」拆为「默认付款方式」（现金、转账、票据等）与「结算条款」（月结、预付款）；历史数据已迁移，导入模板支持新列并兼容旧单列。',
+  'pages.dashboard.updateLog.entries.document-ledger-recognition-r01.title':
+    '销售采购等单据头可设立账策略',
+  'pages.dashboard.updateLog.entries.document-ledger-recognition-r01.description':
+    '销售订单、采购订单、出入库、退换货、其他费用收支与委外加工等单据头增加「立账策略」：默认按客商覆盖或组织财务参数带入，可手工修改；自动应收应付以单据上策略为准，下游单据优先复制上源单。',
+  'pages.dashboard.updateLog.entries.finance-partner-statement-ledger-r01.title':
+    '应收应付支持按对账单立账',
+  'pages.dashboard.updateLog.entries.finance-partner-statement-ledger-r01.description':
+    '组织参数与客商可设「以按月结对账单为准」；出库入库与自动开票不再生成应收应付。往来对账单预览未立账源单，内部确认后可「审核立账」（立即立账或根据发票立账），客户对账单可下推销项发票。',
+  'pages.dashboard.updateLog.entries.document-dual-qty-quotation-sales-r01.title':
+    '报价与更多销售单据接入多单位数量',
+  'pages.dashboard.updateLog.entries.document-dual-qty-quotation-sales-r01.description':
+    '报价、合同、请购、退换货、收发货通知、其它出入库、借还料、调拨、需求计划等单据明细统一支持主副数量；库表已扩展副数量字段。',
+  'pages.dashboard.updateLog.entries.material-fixed-dual-qty-sync-r01.title':
+    '固定换算副数量自动联动',
+  'pages.dashboard.updateLog.entries.material-fixed-dual-qty-sync-r01.description':
+    '物料为固定换算时，单据明细主数量与副数量均可录入，改一侧会自动换算另一侧。',
+  'pages.dashboard.updateLog.entries.material-unit-role-badge-r01.title':
+    '多单位主副数量徽章展示',
+  'pages.dashboard.updateLog.entries.material-unit-role-badge-r01.description':
+    '单据明细与物料多单位中，主单位与副单位以徽章区分，数量行更易辨认。',
+  'pages.dashboard.updateLog.entries.material-dual-unit-floating-conversion-r01.title':
+    '物料多单位支持无固定换算',
+  'pages.dashboard.updateLog.entries.material-dual-unit-floating-conversion-r01.description':
+    '物料多单位可设固定换算或无固定换算；采购/销售/入库等单据可录主数量与副数量，浮动换算按本行实际比率过账，库存仍只记主单位。',
+  'pages.dashboard.updateLog.entries.material-inventory-category-field-r01.title':
+    '物料新增存货类别字段',
+  'pages.dashboard.updateLog.entries.material-inventory-category-field-r01.description':
+    '物料基本信息增加存货类别，材质移至「查看更多」；外推物料时可带出存货类别。',
+  'pages.dashboard.updateLog.entries.material-list-attachment-file-preview-r01.title':
+    '物料列表附件在线预览',
+  'pages.dashboard.updateLog.entries.material-list-attachment-file-preview-r01.description':
+    '物料列表附件列点击后统一打开文件管理预览，PDF、DWG/DXF 等不再跳转下载；图片缩略图也可点开预览。',
+  'pages.dashboard.updateLog.entries.purchase-receipt-blank-supplier-optional-r01.title':
+    '独立采购入库可不填供应商',
+  'pages.dashboard.updateLog.entries.purchase-receipt-blank-supplier-optional-r01.description':
+    '空白新建采购入库单时供应商为选填，可不关联供应商直接保存；取单建单仍带出订单供应商。',
+  'pages.dashboard.updateLog.entries.purchase-receipt-blank-create-r01.title':
+    '采购入库可独立建单',
+  'pages.dashboard.updateLog.entries.purchase-receipt-blank-create-r01.description':
+    '采购入库单列表新增「新建采购入库单」，可不选采购订单/收货通知/来料检验，直接录入供应商、仓库与明细；从单据加载仍保留。',
   'pages.dashboard.updateLog.entries.kuaioa-attendance-line-roster-r01.title':
     '月度考勤按产线拉人空白',
   'pages.dashboard.updateLog.entries.kuaioa-attendance-line-roster-r01.description':
@@ -42552,6 +43107,7 @@ export default {
   'app.kuaizhizao.purchaseReturn.batchWithdraw': '批量撤回确认',
   'app.kuaizhizao.purchaseReturn.itemsTitle': '退货明细',
   'app.kuaizhizao.purchaseReturn.itemsRequired': '请添加至少一项明细',
+  'app.kuaizhizao.purchaseReturn.returnQuantityRequired': '请填写大于 0 的退货数量',
   'app.kuaizhizao.purchaseReturn.importTitle': '导入采购退货明细',
   'app.kuaizhizao.purchaseReturn.batchNumber': '批号',
   'app.kuaizhizao.purchaseReturn.batchNumberPlaceholder': '请输入批号',
@@ -42567,6 +43123,8 @@ export default {
   'app.kuaizhizao.purchaseReturn.pull.previewFailed': '加载预览失败',
   'app.kuaizhizao.purchaseReturn.pull.previewNoLines': '无可退货明细',
   'app.kuaizhizao.purchaseReturn.pull.selectLinesFirst': '请至少选择一条可退货明细',
+  'app.kuaizhizao.purchaseReturn.pull.returnQtyInvalid': '请为物料 {{material}} 填写有效退货数量',
+  'app.kuaizhizao.purchaseReturn.pull.returnQtyExceeds': '物料 {{material}} 的退货数量不能超过可退数量',
   'app.kuaizhizao.purchaseReturn.capability.purchase_return.update.not_pending': '只有待退货状态的采购退货单可编辑',
   'app.kuaizhizao.purchaseReturn.capability.purchase_return.delete.not_pending': '只有待退货状态的采购退货单才能删除',
   'app.kuaizhizao.purchaseReturn.capability.purchase_return.confirm.not_pending': '只有待退货状态的采购退货单才能确认退货',
@@ -42613,6 +43171,26 @@ export default {
   'app.kuaizhizao.purchaseReturn.refundNotCompleted': '仅已完成的采购退货单可发起退款',
   'app.kuaizhizao.purchaseReturn.refundNoPayment': '未找到可退款的关联付款单',
   'app.kuaizhizao.purchaseReturn.refundResolveFailed': '定位关联付款单失败',
+  'app.kuaizhizao.purchaseReturn.financeOutcome.sectionTitle': '应付冲减结果',
+  'app.kuaizhizao.purchaseReturn.financeOutcome.returnAmount': '退货金额',
+  'app.kuaizhizao.purchaseReturn.financeOutcome.blueOffsetTotal': '已冲减蓝字应付',
+  'app.kuaizhizao.purchaseReturn.financeOutcome.redPayable': '退货冲减应付',
+  'app.kuaizhizao.purchaseReturn.financeOutcome.settlements': '抵减核销单',
+  'app.kuaizhizao.purchaseReturn.financeOutcome.bluePayables': '冲减对象（蓝字应付）',
+  'app.kuaizhizao.purchaseReturn.financeOutcome.offsetAmountLabel': '冲减 {amount} 元',
+  'app.kuaizhizao.purchaseReturn.financeOutcome.paymentDocNote':
+    '退货冲减不会出现在付款单明细中，未结应付减少体现在蓝字应付与核销记录；若此前已付款，超出未结部分请发起付款退款。',
+  'app.kuaizhizao.purchaseReturn.financeOutcome.noBluePayableHint':
+    '未关联到可冲减的蓝字应付，请核对入库立账或手工应付后再处理。',
+  'app.kuaizhizao.purchaseReturn.financeOutcome.refundAlertTitle': '尚有金额需走付款退款',
+  'app.kuaizhizao.purchaseReturn.financeOutcome.refundAlertDesc':
+    '退货金额中有 {amount} 元此前已付，无法再通过冲减应付扣减，请发起付款退款收回。',
+  'app.kuaizhizao.purchaseReturn.financeOutcome.confirmRefundHint':
+    '退货已确认，另有 {amount} 元须通过付款退款处理（详见详情「应付冲减结果」）。',
+  'app.kuaizhizao.purchaseReturn.replenish': '是否补货',
+  'app.kuaizhizao.purchaseReturn.replenishHint':
+    '选「是」并保存后，原采购订单可再次下推采购入库（补回退货数量）；选「否」则按退货扣减订单未到货量。',
+  'app.kuaizhizao.purchaseReturn.replenishRequired': '请选择是否补货',
   'app.kuaizhizao.purchaseReturn.confirmBatchDelete': '确定要删除选中的 {{count}} 条采购退货单吗？',
   'app.kuaizhizao.purchaseReturn.statusPending': '待退货',
   'app.kuaizhizao.purchaseReturn.statusReturned': '已退货',
@@ -42672,7 +43250,7 @@ export default {
   'app.kuaizhizao.salesOrder.defaultPayment.net30': '月结30天',
   'app.kuaizhizao.salesOrder.defaultPayment.net60': '月结60天',
   'app.kuaizhizao.salesOrder.shippingMethodDictFallback': '发货方式数据字典未加载，已使用内置常用选项',
-  'app.kuaizhizao.salesOrder.paymentTermsDictFallback': '付款条件数据字典未加载，已使用内置常用选项',
+  'app.kuaizhizao.salesOrder.paymentTermsDictFallback': '付款周期数据字典未加载，已使用内置常用选项',
   'app.kuaizhizao.salesOrder.draftRestored': '已恢复暂存内容',
   'app.kuaizhizao.salesOrder.nodeCreateDisabled': '销售订单节点未启用，无法新建',
   'app.kuaizhizao.salesOrder.batchSubmit': '批量提交',
@@ -42752,7 +43330,13 @@ export default {
   'app.kuaizhizao.salesOrder.selectSalesman': '请选择销售人员',
   'app.kuaizhizao.salesOrder.shippingAddressPlaceholder': '请输入收货地址',
   'app.kuaizhizao.salesOrder.selectShippingMethod': '请选择发货方式',
-  'app.kuaizhizao.salesOrder.selectPaymentTerms': '请选择付款条件',
+  'app.kuaizhizao.salesOrder.selectPaymentMethod': '请选择付款方式',
+  'app.kuaizhizao.salesOrder.selectSettlementTerms': '请选择结算方式',
+  'app.kuaizhizao.salesOrder.paymentCycleDaysPlaceholder': '如月结 30 天填 30，可选',
+  'app.kuaizhizao.salesOrder.paymentCycleDaysHint': '与客户资料「付款账期（天）」一致；选客户时自动带入，可改',
+  'app.kuaizhizao.salesOrder.paymentCycleDaysValue': '{{days}}天',
+  'app.kuaizhizao.salesOrder.selectPaymentCycle': '请输入付款周期天数',
+  'app.kuaizhizao.salesOrder.selectPaymentTerms': '请输入付款周期天数',
   'app.kuaizhizao.salesOrder.selectMaterial': '请选择产品',
   'app.kuaizhizao.salesOrder.quantityMinHint': '>0',
   'app.kuaizhizao.salesOrder.quantityOrPriceTooLarge': '数量或单价过大，请缩小后再保存',
@@ -42991,6 +43575,12 @@ export default {
   'app.kuaicaiwu.gl.openingBalances.col.supplier': '供应商',
   'app.kuaicaiwu.gl.openingBalances.month': '月',
   'app.kuaicaiwu.gl.openingBalances.noAuxAccount': '请先在科目中启用辅助核算',
+  'app.kuaicaiwu.gl.openingBalances.nonLeafHint': '（汇总，不可录入）',
+  'app.kuaicaiwu.gl.openingBalances.residualClear': '清零本月残留期初',
+  'app.kuaicaiwu.gl.openingBalances.residualCleared': '已清零 {{count}} 个非末级残留期初',
+  'app.kuaicaiwu.gl.openingBalances.residualDetail':
+    '以下科目已有下级，自身余额行仍有期初，科目余额表会轧卷显示但不可在此录入。请将金额迁到末级科目后清零残留：{{list}}',
+  'app.kuaicaiwu.gl.openingBalances.residualTitle': '存在非末级科目残留期初',
   'app.kuaicaiwu.gl.openingBalances.save': '保存期初',
   'app.kuaicaiwu.gl.openingBalances.tab.account': '科目期初',
   'app.kuaicaiwu.gl.openingBalances.tab.aux': '辅助期初',
@@ -44059,6 +44649,15 @@ export default {
   'app.kuaizhizao.reports.customerCount': '客户数量',
   'app.kuaizhizao.reports.deliverer': '送货人',
   'app.kuaizhizao.reports.deliveryCount': '交货次数',
+  'app.kuaizhizao.reports.receiptCode': '入库单号',
+  'app.kuaizhizao.reports.receiptDate': '入库日期',
+  'app.kuaizhizao.reports.receiptLineCount': '入库行数',
+  'app.kuaizhizao.reports.payableQuantity': '已立应付数量',
+  'app.kuaizhizao.reports.payableAmount': '已立应付金额',
+  'app.kuaizhizao.reports.invoicedQuantity': '已收票数量',
+  'app.kuaizhizao.reports.invoicedAmount': '已收票金额',
+  'app.kuaizhizao.reports.paidQuantity': '已付款数量',
+  'app.kuaizhizao.reports.paidAmount': '已付款金额',
   'app.kuaizhizao.reports.demandCode': '需求编码',
   'app.kuaizhizao.reports.demandType': '需求类型',
   'app.kuaizhizao.reports.demandType.sales_forecast': '销售预测',
@@ -44368,6 +44967,7 @@ export default {
   'app.master-data.drawingWhereUsed.kind.operation': '工序',
   'app.master-data.drawingWhereUsed.kind.process_route': '工艺路线',
   'app.master-data.drawingWhereUsed.kind.work_order': '工单',
+  'app.master-data.drawingWhereUsed.kind.bom': '物料清单',
   'app.master-data.drawingWhereUsed.optionsFailed': '加载可选对象失败',
   'app.master-data.drawingWhereUsed.queryFailed': '图纸反查失败',
   'app.master-data.drawingWhereUsed.reverse': '按对象查',

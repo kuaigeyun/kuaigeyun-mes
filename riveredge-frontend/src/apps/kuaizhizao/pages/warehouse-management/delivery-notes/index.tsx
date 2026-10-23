@@ -59,6 +59,8 @@ import type { Material } from '../../../../master-data/types/material';
 import { buildKuaizhizaoPullCreateMenuItems, resolveKuaizhizaoDocumentAction } from '../../../constants/documentActionRegistry';
 import DocumentAttachmentsField from '../../../components/DocumentAttachmentsField';
 import { DocumentLineUnitSelect } from '../../../../../components/quantity-with-unit';
+import { DocumentLineDualQuantityFormCell } from '../../../../../components/quantity-with-unit/documentLineDualQuantityColumn';
+import { pickDocumentLineDualQuantityFields } from '../../../../../utils/materialDualQuantity';
 import { resolveMaterialScenarioUnit } from '../../../../../utils/materialScenarioUnit';
 import { mapAttachmentsToUploadList, normalizeDocumentAttachments } from '../../../utils/documentAttachments';
 import { rowActionKind, rowActionLabelKeep } from '../../../../../components/uni-action';
@@ -435,6 +437,7 @@ const DeliveryNotesPage: React.FC = () => {
         material_code: it.material_code || '',
         material_name: it.material_name || '',
         material_unit: it.material_unit || '',
+        ...pickDocumentLineDualQuantityFields(it as Record<string, unknown>),
         notice_quantity: Number(it.notice_quantity) || 0,
         unit_price: Number(it.unit_price) || 0,
       }));
@@ -807,7 +810,8 @@ const DeliveryNotesPage: React.FC = () => {
           material_code: it.material_code || '',
           material_name: it.material_name || '',
           material_unit: it.material_unit || '',
-          notice_quantity: Number(it.notice_quantity) || 0,
+          ...pickDocumentLineDualQuantityFields(it as Record<string, unknown>),
+        notice_quantity: Number(it.notice_quantity) || 0,
           unit_price: Number(it.unit_price) || 0,
         })),
       });
@@ -851,7 +855,8 @@ const DeliveryNotesPage: React.FC = () => {
           material_code: it.material_code || '',
           material_name: it.material_name || '',
           material_unit: it.material_unit || '',
-          notice_quantity: Number(it.notice_quantity) || 0,
+          ...pickDocumentLineDualQuantityFields(it as Record<string, unknown>),
+        notice_quantity: Number(it.notice_quantity) || 0,
           unit_price: Number(it.unit_price) || 0,
         })),
       });
@@ -1155,11 +1160,31 @@ const DeliveryNotesPage: React.FC = () => {
                 {
                   title: t('common.quantity'),
                   dataIndex: 'notice_quantity',
-                  width: 100,
+                  width: 180,
                   align: 'right' as const,
                   render: (_: any, __: any, index: number) => (
-                    <AntForm.Item name={[index, 'notice_quantity']} rules={[{ required: true, message: t('app.kuaizhizao.warehouseOutbound.field.required') }, { type: 'number', min: 0.01, message: '>0' }]} style={{ margin: 0 }}>
-                      <InputNumber placeholder={t('common.quantity')} min={0} precision={quantityDecimals} style={{ width: '100%' }} size="small" />
+                    <AntForm.Item
+                      noStyle
+                      shouldUpdate={(prev: any, curr: any) =>
+                        prev?.items?.[index]?.material_id !== curr?.items?.[index]?.material_id
+                      }
+                    >
+                      {({ getFieldValue }: any) => {
+                        const materialId = getFieldValue(['items', index, 'material_id']);
+                        if (!activeFormRef.current) return null;
+                        return (
+                          <DocumentLineDualQuantityFormCell
+                            form={activeFormRef.current}
+                            listName="items"
+                            rowIndex={index}
+                            quantityField="notice_quantity"
+                            unitField="material_unit"
+                            scenario="sale"
+                            quantityPrecision={quantityDecimals}
+                            materialId={materialId}
+                          />
+                        );
+                      }}
                     </AntForm.Item>
                   ),
                 },

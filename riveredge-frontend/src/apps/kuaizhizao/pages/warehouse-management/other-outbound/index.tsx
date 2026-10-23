@@ -26,6 +26,8 @@ import { UniMaterialSelect } from '../../../../../components/uni-material-select
 import { UniMaterialBatchPicker } from '../../../../../components/uni-material-batch-picker';
 import { MaterialUnitSelect } from '../../../../../components/material-unit-select';
 import { DocumentLineUnitSelect } from '../../../../../components/quantity-with-unit';
+import { DocumentLineDualQuantityFormCell } from '../../../../../components/quantity-with-unit/documentLineDualQuantityColumn';
+import { pickDocumentLineDualQuantityFields } from '../../../../../utils/materialDualQuantity';
 import { resolveMaterialScenarioUnit } from '../../../../../utils/materialScenarioUnit';
 import type { Material } from '../../../../master-data/types/material';
 import { UniWarehouseSelect } from '../../../../../components/uni-warehouse-select';
@@ -1064,11 +1066,29 @@ const OtherOutboundPage: React.FC = () => {
                   {
                     title: t('common.quantity'),
                     dataIndex: 'outbound_quantity',
-                    width: 100,
+                    width: 180,
                     align: 'right' as const,
                     render: (_: any, __: any, index: number) => (
-                      <AntForm.Item name={[index, 'outbound_quantity']} rules={[{ required: true, message: t('app.kuaizhizao.warehouseOutbound.field.required') }, { type: 'number', min: 0.01, message: '>0' }]} style={{ margin: 0 }}>
-                        <InputNumber placeholder={t('common.quantity')} min={0} precision={quantityDecimals} style={{ width: '100%' }} size="small" />
+                      <AntForm.Item
+                        noStyle
+                        shouldUpdate={(prev, curr) => prev?.items?.[index]?.material_id !== curr?.items?.[index]?.material_id}
+                      >
+                        {({ getFieldValue }) => {
+                          const materialId = getFieldValue(['items', index, 'material_id']);
+                          if (!formRef.current) return null;
+                          return (
+                            <DocumentLineDualQuantityFormCell
+                              form={formRef.current}
+                              listName="items"
+                              rowIndex={index}
+                              quantityField="outbound_quantity"
+                              unitField="material_unit"
+                              scenario="purchase"
+                              quantityPrecision={quantityDecimals}
+                              materialId={materialId}
+                            />
+                          );
+                        }}
                       </AntForm.Item>
                     ),
                   },

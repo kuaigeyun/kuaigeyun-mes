@@ -22,13 +22,15 @@ from apps.master_data.schemas.master_data_sync import (
     MasterDataSyncFromSourceOut,
     MasterDataSyncFromSourceRequest,
 )
-from apps.master_data.services.customer_sync_service import CustomerSyncService
-from apps.master_data.services.material_group_sync_service import MaterialGroupSyncService
-from apps.master_data.services.master_data_sync_common import cell_str
-from apps.master_data.services.supplier_sync_service import SupplierSyncService
-from apps.master_data.services.unit_sync_service import MaterialUnitSyncService
 from apps.kuaizhizao.models.sales_order import SalesOrder
 from apps.kuaizhizao.models.sales_order_sync_binding import SalesOrderSyncBinding
+
+
+def cell_str(value: Any) -> str:
+    """本地轻量规范化；不依赖 kuaiconnect inbound_sync（推送码解析等只读路径）。"""
+    if value is None:
+        return ""
+    return str(value).strip()
 
 # 客户/供应商/物料：单据前置按成功水位增量（无水位仍全量）；禁止每次硬全量重扫
 _PREREQUISITE_SYNC_REQUEST = MasterDataSyncFromSourceRequest(
@@ -62,15 +64,19 @@ async def run_material_prerequisite_syncs(
     current_user: User,
 ) -> List[str]:
     """物料同步前：按已保存绑定依次全量同步单位、物料分组。"""
+    from apps.common.inbound_sync_gate import inbound_sync_service
+
     errors: List[str] = []
-    unit_service = MaterialUnitSyncService()
+    unit_service = inbound_sync_service("unit_sync_service", "MaterialUnitSyncService")
     if await unit_service.has_binding(tenant_id):
         unit_result = await unit_service.sync_from_source(
             tenant_id, current_user, _MASTER_DEP_FULL_SYNC_REQUEST
         )
         errors.extend(_merge_prerequisite_errors("单位同步", unit_result))
 
-    group_service = MaterialGroupSyncService()
+    group_service = inbound_sync_service(
+        "material_group_sync_service", "MaterialGroupSyncService"
+    )
     if await group_service.has_binding(tenant_id):
         group_result = await group_service.sync_from_source(
             tenant_id, current_user, _MASTER_DEP_FULL_SYNC_REQUEST
@@ -85,21 +91,23 @@ async def run_sales_order_prerequisite_syncs(
     current_user: User,
 ) -> List[str]:
     """销售订单同步前：客户（增量）→ 单位/分组（全量）→ 物料（增量）。"""
+    from apps.common.inbound_sync_gate import inbound_sync_service
+
     errors: List[str] = []
 
     customer_binding = await CustomerSyncBinding.filter(tenant_id=tenant_id).first()
     if customer_binding and (customer_binding.source_type or "").strip():
-        customer_result = await CustomerSyncService().sync_from_source(
-            tenant_id, current_user, _PREREQUISITE_SYNC_REQUEST
-        )
+        customer_result = await inbound_sync_service(
+            "customer_sync_service", "CustomerSyncService"
+        ).sync_from_source(tenant_id, current_user, _PREREQUISITE_SYNC_REQUEST)
         errors.extend(_merge_prerequisite_errors("客户同步", customer_result))
 
     material_binding = await MaterialSyncBinding.filter(tenant_id=tenant_id).first()
     if material_binding and (material_binding.source_type or "").strip():
-        from apps.master_data.services.material_sync_service import MaterialSyncService
-
         errors.extend(await run_material_prerequisite_syncs(tenant_id, current_user))
-        material_result = await MaterialSyncService().sync_from_source(
+        material_result = await inbound_sync_service(
+            "material_sync_service", "MaterialSyncService"
+        ).sync_from_source(
             tenant_id,
             current_user,
             _MATERIAL_PREREQUISITE_SYNC_REQUEST,
@@ -115,21 +123,23 @@ async def run_purchase_order_prerequisite_syncs(
     current_user: User,
 ) -> List[str]:
     """采购订单同步前：供应商（增量）→ 单位/分组（全量）→ 物料（增量）。"""
+    from apps.common.inbound_sync_gate import inbound_sync_service
+
     errors: List[str] = []
 
     supplier_binding = await SupplierSyncBinding.filter(tenant_id=tenant_id).first()
     if supplier_binding and (supplier_binding.source_type or "").strip():
-        supplier_result = await SupplierSyncService().sync_from_source(
-            tenant_id, current_user, _PREREQUISITE_SYNC_REQUEST
-        )
+        supplier_result = await inbound_sync_service(
+            "supplier_sync_service", "SupplierSyncService"
+        ).sync_from_source(tenant_id, current_user, _PREREQUISITE_SYNC_REQUEST)
         errors.extend(_merge_prerequisite_errors("供应商同步", supplier_result))
 
     material_binding = await MaterialSyncBinding.filter(tenant_id=tenant_id).first()
     if material_binding and (material_binding.source_type or "").strip():
-        from apps.master_data.services.material_sync_service import MaterialSyncService
-
         errors.extend(await run_material_prerequisite_syncs(tenant_id, current_user))
-        material_result = await MaterialSyncService().sync_from_source(
+        material_result = await inbound_sync_service(
+            "material_sync_service", "MaterialSyncService"
+        ).sync_from_source(
             tenant_id,
             current_user,
             _MATERIAL_PREREQUISITE_SYNC_REQUEST,
@@ -145,14 +155,16 @@ async def run_work_order_prerequisite_syncs(
     current_user: User,
 ) -> List[str]:
     """生产工单同步前：单位/分组（全量）→ 物料（增量）→ 销售订单。"""
+    from apps.common.inbound_sync_gate import inbound_sync_service
+
     errors: List[str] = []
 
     material_binding = await MaterialSyncBinding.filter(tenant_id=tenant_id).first()
     if material_binding and (material_binding.source_type or "").strip():
-        from apps.master_data.services.material_sync_service import MaterialSyncService
-
         errors.extend(await run_material_prerequisite_syncs(tenant_id, current_user))
-        material_result = await MaterialSyncService().sync_from_source(
+        material_result = await inbound_sync_service(
+            "material_sync_service", "MaterialSyncService"
+        ).sync_from_source(
             tenant_id,
             current_user,
             _MATERIAL_PREREQUISITE_SYNC_REQUEST,
@@ -163,9 +175,10 @@ async def run_work_order_prerequisite_syncs(
     sales_order_binding = await SalesOrderSyncBinding.filter(tenant_id=tenant_id).first()
     if sales_order_binding and (sales_order_binding.source_type or "").strip():
         from apps.kuaizhizao.schemas.sales_order_sync import SalesOrderSyncFromSourceRequest
-        from apps.kuaizhizao.services.sales_order_sync_service import SalesOrderSyncService
 
-        sales_order_result = await SalesOrderSyncService().sync_from_source(
+        sales_order_result = await inbound_sync_service(
+            "sales_order_sync_service", "SalesOrderSyncService"
+        ).sync_from_source(
             tenant_id,
             int(current_user.id),
             SalesOrderSyncFromSourceRequest(

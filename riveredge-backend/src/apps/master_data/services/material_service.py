@@ -177,6 +177,59 @@ def _has_auxiliary_unit(units: Any) -> bool:
     return False
 
 
+def _normalize_material_units_json(units: Any) -> Any:
+    """规范化副单位换算类型与固定换算分子分母。"""
+    from apps.master_data.constants.material_conversion_type import (
+        CONVERSION_TYPE_FIXED,
+        CONVERSION_TYPE_FLOATING,
+        normalize_material_conversion_type,
+    )
+
+    if isinstance(units, str):
+        text = units.strip()
+        if not text:
+            return units
+        try:
+            parsed = json.loads(text)
+        except (json.JSONDecodeError, TypeError):
+            return units
+        return _normalize_material_units_json(parsed)
+    if not isinstance(units, dict):
+        return units
+    rows = units.get("units")
+    if not isinstance(rows, list):
+        return units
+    normalized_rows = []
+    for row in rows:
+        if not isinstance(row, dict):
+            normalized_rows.append(row)
+            continue
+        cleaned = dict(row)
+        conv = normalize_material_conversion_type(
+            cleaned.get("conversionType") or cleaned.get("conversion_type")
+        )
+        cleaned["conversionType"] = conv
+        if conv == CONVERSION_TYPE_FLOATING:
+            cleaned.pop("numerator", None)
+            cleaned.pop("denominator", None)
+        else:
+            try:
+                num = int(cleaned.get("numerator", 1) or 1)
+                den = int(cleaned.get("denominator", 1) or 1)
+            except (TypeError, ValueError):
+                num, den = 1, 1
+            if num <= 0:
+                num = 1
+            if den <= 0:
+                den = 1
+            cleaned["numerator"] = num
+            cleaned["denominator"] = den
+        normalized_rows.append(cleaned)
+    out = dict(units)
+    out["units"] = normalized_rows
+    return out
+
+
 def _drop_hidden_unit_scenarios(units: Any) -> Any:
     """没有辅助单位时删掉 scenarios。场景单位只跟辅助单位一起保存。"""
     if isinstance(units, str):
@@ -234,6 +287,15 @@ def _normalize_material_logistics_fields(material_data: Dict[str, Any], *, for_c
         if key in material_data and material_data[key] is not None:
             val = str(material_data[key]).strip()
             material_data[key] = val if val else None
+
+    if "inventory_category" in material_data:
+        from apps.master_data.constants.material_inventory_category import (
+            require_canonical_material_inventory_category_optional,
+        )
+
+        material_data["inventory_category"] = require_canonical_material_inventory_category_optional(
+            material_data.get("inventory_category"),
+        )
 
     if "shelf_life_managed" in material_data:
         if not material_data.get("shelf_life_managed"):
@@ -685,6 +747,7 @@ def _material_to_response_data(material) -> Dict[str, Any]:
         "brand": getattr(material, "brand", None),
         "model": getattr(material, "model", None),
         "texture": getattr(material, "texture", None),
+        "inventory_category": getattr(material, "inventory_category", None),
         "images": getattr(material, "images", None),
         "weight": getattr(material, "weight", None),
         "volume": getattr(material, "volume", None),
@@ -1351,7 +1414,9 @@ class MaterialService:
         _normalize_material_logistics_fields(material_data, for_create=True)
         _apply_canonical_material_source_type(material_data)
         if "units" in material_data:
-            material_data["units"] = _drop_hidden_unit_scenarios(material_data.get("units"))
+            material_data["units"] = _drop_hidden_unit_scenarios(
+                _normalize_material_units_json(material_data.get("units"))
+            )
         material_data["source_type"] = require_canonical_material_source_type(
             material_data.get("source_type"),
             material_code=material_data.get("main_code") or material_data.get("code"),
@@ -2907,7 +2972,9 @@ class MaterialService:
         _normalize_material_logistics_fields(update_data, for_create=False)
         _apply_canonical_material_source_type(update_data)
         if "units" in update_data:
-            update_data["units"] = _drop_hidden_unit_scenarios(update_data.get("units"))
+            update_data["units"] = _drop_hidden_unit_scenarios(
+                _normalize_material_units_json(update_data.get("units"))
+            )
         
         for key, value in update_data.items():
             setattr(material, key, value)

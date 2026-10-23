@@ -39,8 +39,17 @@ class PartnerInvoiceAndExtendedMixin(BaseModel):
         None, max_length=50, description="企业类型编码", alias="enterpriseTypeCode"
     )
     payment_terms_days: Optional[int] = Field(None, ge=0, description="付款账期（天）", alias="paymentTermsDays")
-    settlement_method_code: Optional[str] = Field(
-        None, max_length=50, description="结算方式编码", alias="settlementMethodCode"
+    default_payment_method_code: Optional[str] = Field(
+        None,
+        max_length=50,
+        description="默认付款方式编码",
+        alias="defaultPaymentMethodCode",
+    )
+    settlement_terms_code: Optional[str] = Field(
+        None,
+        max_length=50,
+        description="结算方式编码",
+        alias="settlementTermsCode",
     )
     finance_contact_name: Optional[str] = Field(
         None, max_length=100, description="财务联系人", alias="financeContactName"
@@ -60,6 +69,32 @@ class PartnerInvoiceAndExtendedMixin(BaseModel):
     delivery_address: Optional[str] = Field(None, description="收货地址", alias="deliveryAddress")
 
     model_config = ConfigDict(populate_by_name=True)
+
+    @validator("default_payment_method_code", pre=True)
+    def validate_default_payment_method_code(cls, v):
+        from apps.master_data.config.partner_settlement_codes import coerce_partner_payment_method_code
+
+        if v is None or (isinstance(v, str) and not str(v).strip()):
+            return None
+        coerced = coerce_partner_payment_method_code(v)
+        if coerced is None:
+            raise ValueError("无效的默认付款方式")
+        return coerced
+
+    @validator("settlement_terms_code", pre=True)
+    def validate_settlement_terms_code(cls, v):
+        from apps.master_data.config.partner_settlement_codes import (
+            PARTNER_SETTLEMENT_TERMS_CODES,
+            coerce_partner_settlement_terms_code,
+        )
+
+        if v is None or (isinstance(v, str) and not str(v).strip()):
+            return None
+        coerced = coerce_partner_settlement_terms_code(v)
+        if coerced is None:
+            allowed = ", ".join(sorted(PARTNER_SETTLEMENT_TERMS_CODES))
+            raise ValueError(f"无效的结算方式（允许: {allowed}）")
+        return coerced
 
 
 class CustomerContactItem(BaseModel):
@@ -137,8 +172,13 @@ class CustomerCreate(PartnerInvoiceAndExtendedMixin):
         if v is None or (isinstance(v, str) and not str(v).strip()):
             return None
         s = str(v).strip()
-        if s not in ("on_shipment", "on_invoice", "manual"):
-            raise ValueError("revenueRecognitionOverride 必须为 on_shipment、on_invoice、manual 或空")
+        from core.config.finance_recognition import REVENUE_RECOGNITION_VALUES
+
+        if s not in REVENUE_RECOGNITION_VALUES:
+            raise ValueError(
+                "revenueRecognitionOverride 必须为 on_shipment、on_invoice、on_milestone、mixed、"
+                "manual、on_partner_statement 或空"
+            )
         return s
 
     @validator("market_scope", pre=True)
@@ -288,8 +328,13 @@ class CustomerUpdate(PartnerInvoiceAndExtendedMixin):
         if v is None or (isinstance(v, str) and not str(v).strip()):
             return None
         s = str(v).strip()
-        if s not in ("on_shipment", "on_invoice", "manual"):
-            raise ValueError("revenueRecognitionOverride 必须为 on_shipment、on_invoice、manual 或空")
+        from core.config.finance_recognition import REVENUE_RECOGNITION_VALUES
+
+        if s not in REVENUE_RECOGNITION_VALUES:
+            raise ValueError(
+                "revenueRecognitionOverride 必须为 on_shipment、on_invoice、on_milestone、mixed、"
+                "manual、on_partner_statement 或空"
+            )
         return s
 
     @validator("market_scope", pre=True)
@@ -400,8 +445,13 @@ class SupplierBase(PartnerInvoiceAndExtendedMixin):
         if v is None or (isinstance(v, str) and not str(v).strip()):
             return None
         s = str(v).strip()
-        if s not in ("on_receipt", "on_purchase_invoice", "manual"):
-            raise ValueError("payableRecognitionOverride 必须为 on_receipt、on_purchase_invoice、manual 或空")
+        from core.config.finance_recognition import PAYABLE_RECOGNITION_VALUES
+
+        if s not in PAYABLE_RECOGNITION_VALUES:
+            raise ValueError(
+                "payableRecognitionOverride 必须为 on_receipt、on_purchase_invoice、"
+                "manual、on_partner_statement 或空"
+            )
         return s
 
     @validator("qualification_status", pre=True)
@@ -496,8 +546,13 @@ class SupplierUpdate(PartnerInvoiceAndExtendedMixin):
         if v is None or (isinstance(v, str) and not str(v).strip()):
             return None
         s = str(v).strip()
-        if s not in ("on_receipt", "on_purchase_invoice", "manual"):
-            raise ValueError("payableRecognitionOverride 必须为 on_receipt、on_purchase_invoice、manual 或空")
+        from core.config.finance_recognition import PAYABLE_RECOGNITION_VALUES
+
+        if s not in PAYABLE_RECOGNITION_VALUES:
+            raise ValueError(
+                "payableRecognitionOverride 必须为 on_receipt、on_purchase_invoice、"
+                "manual、on_partner_statement 或空"
+            )
         return s
 
     @validator("qualification_status", pre=True)

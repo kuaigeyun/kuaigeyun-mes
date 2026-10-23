@@ -1,6 +1,6 @@
 import { apiRequest } from '../../../../services/api';
 
-const API = '/apps/kuaicaiwu/price-settlement';
+const API = '/apps/kuaizhizao/price-settlement';
 
 export interface PriceSettlementCandidate {
   side: string;

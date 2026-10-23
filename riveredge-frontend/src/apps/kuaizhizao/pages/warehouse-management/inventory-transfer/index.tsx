@@ -45,6 +45,8 @@ import dayjs from 'dayjs';
 import { resolveListLifecycleStageFromSearch } from '../../../../../utils/listLifecycleStage';
 import DocumentAttachmentsField from '../../../components/DocumentAttachmentsField';
 import { DocumentLineUnitSelect, QuantityWithUnitDisplay } from '../../../../../components/quantity-with-unit';
+import { DocumentLineDualQuantityFormCell } from '../../../../../components/quantity-with-unit/documentLineDualQuantityColumn';
+import { pickDocumentLineDualQuantityFields } from '../../../../../utils/materialDualQuantity';
 import { normalizeDocumentAttachments } from '../../../utils/documentAttachments';
 import { rowActionKind, rowActionLabelKeep } from '../../../../../components/uni-action';
 import { ActionConfirmPopconfirm } from '../../../../../components/action-confirm';
@@ -410,6 +412,7 @@ const InventoryTransferPage: React.FC = () => {
       to_location_id: toLoc.id,
       to_location_code: toLoc.code,
       batch_no: it.batch_no || undefined,
+      ...pickDocumentLineDualQuantityFields(it as Record<string, unknown>),
       quantity: Number(it.quantity) || 0,
       unit_price: Number(it.unit_price) || 0,
       remarks: it.remarks,
@@ -1391,23 +1394,32 @@ const InventoryTransferPage: React.FC = () => {
                   {
                     title: t('common.quantity'),
                     dataIndex: 'quantity',
-                    width: 100,
+                    width: 180,
                     align: 'right' as const,
                     render: (_: unknown, __: unknown, index: number) => (
                       <AntForm.Item
-                        name={[index, 'quantity']}
-                        rules={buildNumericFormRules('quantity', t, {
-                          required: true,
-                          min: 0.01,
-                          requiredMessage: t('app.kuaizhizao.warehouseCommon.required'),
-                          minMessage: t('app.kuaizhizao.batchingCenter.qtyGtZero'),
-                        })}
-                        style={{ margin: 0 }}
+                        noStyle
+                        shouldUpdate={(prev, curr) =>
+                          (prev as { items?: { material_id?: number }[] })?.items?.[index]?.material_id !==
+                          (curr as { items?: { material_id?: number }[] })?.items?.[index]?.material_id
+                        }
                       >
-                        <InputNumber
-                          placeholder={t('common.quantity')}
-                          {...buildNumericInputNumberProps('quantity', quantityDecimals, { size: 'small' })}
-                        />
+                        {({ getFieldValue }) => {
+                          const materialId = getFieldValue(['items', index, 'material_id']) as number | undefined;
+                          if (!formRef.current) return null;
+                          return (
+                            <DocumentLineDualQuantityFormCell
+                              form={formRef.current}
+                              listName="items"
+                              rowIndex={index}
+                              quantityField="quantity"
+                              unitField="material_unit"
+                              scenario="purchase"
+                              quantityPrecision={quantityDecimals}
+                              materialId={materialId}
+                            />
+                          );
+                        }}
                       </AntForm.Item>
                     ),
                   },

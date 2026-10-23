@@ -93,6 +93,18 @@ class OtherExpenseService(AppBaseService[OtherExpense]):
         total, line_rows = await self._sum_and_validate_lines(tenant_id, data.lines)
         user = await self.get_user_info(created_by)
         code = (data.expense_code or await allocate_other_expense_code(tenant_id)).strip().upper()
+        from apps.kuaizhizao.services.document_recognition import ensure_payable_recognition_on_create
+
+        supplier_id = (
+            int(data.counterparty_id)
+            if (data.counterparty_kind or "").lower() == "supplier" and data.counterparty_id
+            else None
+        )
+        payable_recognition = await ensure_payable_recognition_on_create(
+            tenant_id,
+            supplier_id,
+            getattr(data, "payable_recognition", None),
+        )
         async with in_transaction():
             head = await OtherExpense.create(
                 tenant_id=tenant_id,
@@ -112,6 +124,7 @@ class OtherExpenseService(AppBaseService[OtherExpense]):
                 project_name=data.project_name,
                 notes=data.notes,
                 attachments=data.attachments,
+                payable_recognition=payable_recognition,
                 created_by=created_by,
                 created_by_name=user["name"],
                 updated_by=created_by,

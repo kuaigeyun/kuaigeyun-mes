@@ -184,35 +184,11 @@
             "sort_order": 6
           },
           {
-            "title": "app.master-data.menu.process.drawings-hub",
+            "title": "app.master-data.menu.process.drawings",
             "icon": "fileImage",
-            "sort_order": 7,
-            "children": [
-              {
-                "title": "app.master-data.menu.process.drawings",
-                "path": "/apps/master-data/process/drawings",
-                "permission": "master-data:process:drawing:read",
-                "sort_order": 1
-              },
-              {
-                "title": "app.master-data.menu.process.drawing-where-used",
-                "path": "/apps/master-data/process/drawing-where-used",
-                "permission": "master-data:process:drawing-where-used:read",
-                "sort_order": 2
-              },
-              {
-                "title": "app.master-data.menu.process.drawing-distributions",
-                "path": "/apps/master-data/process/drawing-distributions",
-                "permission": "master-data:process:drawing-distribution:read",
-                "sort_order": 3
-              },
-              {
-                "title": "app.master-data.menu.process.drawing-loans",
-                "path": "/apps/master-data/process/drawing-loans",
-                "permission": "master-data:process:drawing-loan:read",
-                "sort_order": 4
-              }
-            ]
+            "path": "/apps/master-data/process/drawings",
+            "permission": "master-data:process:drawing:read",
+            "sort_order": 7
           }
         ]
       },

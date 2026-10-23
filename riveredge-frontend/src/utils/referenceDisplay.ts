@@ -156,7 +156,8 @@ export function mapPartnerReferenceDisplayItem(item: ReferenceDisplayItem): {
   salesmanId?: number;
   salesmanName?: string;
   paymentTermsDays?: number;
-  settlementMethodCode?: string;
+  defaultPaymentMethodCode?: string;
+  settlementTermsCode?: string;
   buyerId?: number;
   buyerName?: string;
 } {
@@ -176,7 +177,12 @@ export function mapPartnerReferenceDisplayItem(item: ReferenceDisplayItem): {
     salesmanId: extraNum(extra, 'salesman_id', 'salesmanId'),
     salesmanName: extraStr(extra, 'salesman_name', 'salesmanName'),
     paymentTermsDays: extraNum(extra, 'payment_terms_days', 'paymentTermsDays'),
-    settlementMethodCode: extraStr(extra, 'settlement_method_code', 'settlementMethodCode'),
+    defaultPaymentMethodCode: extraStr(
+      extra,
+      'default_payment_method_code',
+      'defaultPaymentMethodCode',
+    ),
+    settlementTermsCode: extraStr(extra, 'settlement_terms_code', 'settlementTermsCode'),
     buyerId: extraNum(extra, 'buyer_id', 'buyerId'),
     buyerName: extraStr(extra, 'buyer_name', 'buyerName'),
   };

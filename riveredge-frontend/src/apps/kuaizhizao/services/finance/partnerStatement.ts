@@ -105,7 +105,7 @@ export interface PartnerStatementListParams {
   sort_order?: 'asc' | 'desc';
 }
 
-const API = '/apps/kuaicaiwu/partner-statements';
+const API = '/apps/kuaizhizao/partner-statements';
 
 export const partnerStatementService = {
   preview: (params: {

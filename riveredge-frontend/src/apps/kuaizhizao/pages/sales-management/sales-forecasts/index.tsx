@@ -65,7 +65,9 @@ import { MarkerTag } from '../../../../../constants/statusBadges'
 import { UniMaterialSelect } from '../../../../../components/uni-material-select'
 import { UniMaterialBatchPicker } from '../../../../../components/uni-material-batch-picker'
 import { ThemedSegmented } from '../../../../../components/themed-segmented'
-import { MaterialUnitSelect } from '../../../../../components/material-unit-select'
+import { DocumentLineUnitSelect } from '../../../../../components/quantity-with-unit'
+import { DocumentLineDualQuantityFormCell } from '../../../../../components/quantity-with-unit/documentLineDualQuantityColumn'
+import { pickDocumentLineDualQuantityFields } from '../../../../../utils/materialDualQuantity'
 import { UniTableDetail } from '../../../../../components/uni-table-detail'
 import {
   DOCUMENT_DETAIL_CONTROL_SIZE,
@@ -853,6 +855,7 @@ export default function SalesForecastsPage() {
       material_name: it.material_name ?? '',
       material_spec: it.material_spec ?? undefined,
       material_unit: it.material_unit ?? '',
+      ...pickDocumentLineDualQuantityFields(it as Record<string, unknown>),
       forecast_quantity: Number(it.forecast_quantity) || 0,
       forecast_date: forecastDateStr,
       historical_sales: it.historical_sales != null ? Number(it.historical_sales) : undefined,
@@ -1773,9 +1776,18 @@ export default function SalesForecastsPage() {
                       >
                         {({ getFieldValue }) => {
                           const materialId = getFieldValue(['items', index, 'material_id']);
+                          if (!formRef.current) return null;
                           return (
                             <AntForm.Item name={[index, 'material_unit']} style={{ margin: 0 }}>
-                              <MaterialUnitSelect materialId={materialId} size={DOCUMENT_DETAIL_CONTROL_SIZE} noStyle />
+                              <DocumentLineUnitSelect
+                                form={formRef.current}
+                                listName="items"
+                                rowIndex={index}
+                                fields={{ quantity: 'forecast_quantity', unit: 'material_unit' }}
+                                materialId={materialId}
+                                size={DOCUMENT_DETAIL_CONTROL_SIZE}
+                                noStyle
+                              />
                             </AntForm.Item>
                           );
                         }}
@@ -1785,15 +1797,31 @@ export default function SalesForecastsPage() {
                   {
                     title: t('app.kuaizhizao.salesForecast.forecastQuantity'),
                     dataIndex: 'forecast_quantity',
-                    width: 100,
+                    width: 180,
                     align: 'right' as const,
                     render: (_: any, __: any, index: number) => (
                       <AntForm.Item
-                        name={[index, 'forecast_quantity']}
-                        rules={[{ required: true, message: t('common.required') }]}
-                        style={{ margin: 0 }}
+                        noStyle
+                        shouldUpdate={(prev: any, curr: any) =>
+                          prev?.items?.[index]?.material_id !== curr?.items?.[index]?.material_id
+                        }
                       >
-                        <InputNumber min={0.01} precision={quantityDecimals} style={{ width: '100%' }} size={DOCUMENT_DETAIL_CONTROL_SIZE} />
+                        {({ getFieldValue }) => {
+                          const materialId = getFieldValue(['items', index, 'material_id']);
+                          if (!formRef.current) return null;
+                          return (
+                            <DocumentLineDualQuantityFormCell
+                              form={formRef.current}
+                              listName="items"
+                              rowIndex={index}
+                              quantityField="forecast_quantity"
+                              unitField="material_unit"
+                              scenario="sale"
+                              quantityPrecision={quantityDecimals}
+                              materialId={materialId}
+                            />
+                          );
+                        }}
                       </AntForm.Item>
                     ),
                   },

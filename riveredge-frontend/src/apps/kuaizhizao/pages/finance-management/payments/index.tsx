@@ -31,12 +31,10 @@ import {
 import { UniPullCreateToolbar } from '../../../../../components/uni-pull';
 import {
   UniPullQueryModal,
-  filterByPullScope,
-  paginatePullRows,
   renderPullQueryReviewStatus,
-  UNI_PULL_QUERY_MAX_FETCH_LIMIT,
   useUniPullQuery,
 } from '../../../../../components/uni-pull-query';
+import { loadFinancePullCandidatePage } from '../shared/loadFinancePullCandidatePage';
 import dayjs from 'dayjs';
 import { getFinanceVoucherLifecycle } from '../../../utils/financeLifecycle';
 import {
@@ -76,8 +74,11 @@ import {
   FINANCE_DOC_PINNED_STATUS_FIELD,
   financeDocCodePartnerSearchColumns,
   financeDocCreatedUpdatedColumns,
+  PAYMENT_LIST_AMOUNT_SUMMARY_FIELDS,
   resolvePaymentListParams,
+  sumNumericFieldsFromRows,
 } from '../../../utils/financeListCore';
+import { buildUniReportSummaryFooter } from '../../../../../components/uni-report/UniReportSummaryFooter';
 import { formDateRangeFormItemProps } from '../../../../../utils/formDate';
 import { alignProColumns, SALES_DOC_LIST_FIELD_RANK } from '../../sales-management/shared/documentFieldAlignment';
 import { UniTableStackedPrimaryCell } from '../../../../../components/uni-table/stackedPrimaryColumn';
@@ -106,7 +107,7 @@ const PaymentsPage: React.FC = () => {
   const [pullPreviewOpen, setPullPreviewOpen] = useState(false);
   const [pullPreviewLoading, setPullPreviewLoading] = useState(false);
   const [pullPreviewData, setPullPreviewData] = useState<PaymentPullPreview | null>(null);
-  const [pullPreviewSourceId, setPullPreviewSourceId] = useState<number | null>(null);
+  const [pullPreviewSourceIds, setPullPreviewSourceIds] = useState<number[]>([]);
   const [pullForm] = Form.useForm();
   const pullFromPayableCloseRef = useRef<(() => void) | null>(null);
   const [pullSubmitting, setPullSubmitting] = useState(false);
@@ -255,29 +256,43 @@ const PaymentsPage: React.FC = () => {
 
   const resetPullPreview = () => {
     setPullPreviewOpen(false);
-    setPullPreviewSourceId(null);
+    setPullPreviewSourceIds([]);
     setPullPreviewData(null);
     pullForm.resetFields();
   };
 
   const openPullPreview = async (
-    sourceId: number,
+    sourceIdsInput: number | number[],
     kind: 'payable' | 'payment_application' = 'payable',
   ) => {
+    const sourceIds = (Array.isArray(sourceIdsInput) ? sourceIdsInput : [sourceIdsInput])
+      .map((id) => Number(id))
+      .filter((id) => Number.isFinite(id) && id > 0);
+    if (!sourceIds.length) return;
+
     setPullSourceKind(kind);
     setPullPreviewOpen(true);
     setPullPreviewLoading(true);
     setPullPreviewData(null);
-    setPullPreviewSourceId(sourceId);
+    setPullPreviewSourceIds(sourceIds);
     const sourceAction =
       kind === 'payment_application' ? pullFromPaymentApplicationAction : pullFromPayableAction;
     try {
       const data =
         kind === 'payment_application'
-          ? await paymentService.previewPullFromPaymentApplication(sourceId)
-          : await paymentService.previewPullFromPayable(sourceId);
+          ? await paymentService.previewPullFromPaymentApplication(sourceIds[0])
+          : sourceIds.length === 1
+            ? await paymentService.previewPullFromPayable(sourceIds[0])
+            : await paymentService.previewPullFromPayables(sourceIds);
       setPullPreviewData(data);
-      const maxPush = Number(data.items?.[0]?.max_push_quantity ?? 0);
+      const maxPush =
+        Number(
+          data.max_push_total ??
+            (data.items || []).reduce(
+              (sum, row) => sum + Number(row.max_push_quantity ?? 0),
+              0,
+            ),
+        ) || 0;
       pullForm.setFieldsValue({
         source_code: data.source_code,
         supplier_id: data.supplier_id,
@@ -316,20 +331,18 @@ const PaymentsPage: React.FC = () => {
 
   const pullFromPayableQuery = useUniPullQuery<PullPayableCandidate>({
     rowKey: 'id',
-    selectionType: 'radio',
+    selectionType: 'checkbox',
     scopeOptions: pullQueryScopeOptions,
     defaultScope: 'pullable',
     isRowDisabled: (record) => !isPullPaymentSelectable(record),
-    loadData: async ({ keyword, page, pageSize, scope }) => {
+    loadData: async (params) => {
       try {
-        const res = await paymentService.listPayablePullCandidates({
-          skip: 0,
-          limit: UNI_PULL_QUERY_MAX_FETCH_LIMIT,
-          keyword: keyword.trim() || undefined,
-        });
-        const rows = res.data || [];
-        const filtered = filterByPullScope(rows, scope, isPullPaymentSelectable);
-        return paginatePullRows(filtered, page, pageSize);
+        return await loadFinancePullCandidatePage(
+          params,
+          params.scope,
+          isPullPaymentSelectable,
+          (api) => paymentService.listPayablePullCandidates(api),
+        );
       } catch (e: any) {
         messageApi.error(
           e?.response?.data?.detail?.message || e?.response?.data?.detail || e?.message || t(`${P}.loadSourceFailed`),
@@ -338,13 +351,26 @@ const PaymentsPage: React.FC = () => {
       }
     },
     onConfirm: async (keys, rows) => {
-      const selected = rows.find((x) => String(x.id) === String(keys[0]));
-      if (!selected?.id) {
+      const selectedIds = rows
+        .filter((x) => keys.some((k) => String(k) === String(x.id)))
+        .map((x) => Number(x.id))
+        .filter((id) => Number.isFinite(id) && id > 0);
+      if (!selectedIds.length) {
         messageApi.warning(t(`${P}.selectSource`, { label: pullFromPayableAction.sourceLabel }));
         return;
       }
+      const supplierIds = new Set(
+        rows
+          .filter((x) => selectedIds.includes(Number(x.id)))
+          .map((x) => Number(x.supplier_id ?? 0))
+          .filter((id) => id > 0),
+      );
+      if (supplierIds.size > 1) {
+        messageApi.warning(t(`${P}.sameSupplierRequired`));
+        return;
+      }
       pullFromPayableCloseRef.current?.();
-      await openPullPreview(selected.id, 'payable');
+      await openPullPreview(selectedIds, 'payable');
     },
   });
   pullFromPayableCloseRef.current = pullFromPayableQuery.closeModal;
@@ -355,18 +381,16 @@ const PaymentsPage: React.FC = () => {
     scopeOptions: pullQueryScopeOptions,
     defaultScope: 'pullable',
     isRowDisabled: (record) => record.capabilities?.pull_payment?.allowed === false,
-    loadData: async ({ keyword, page, pageSize, scope }) => {
+    loadData: async (params) => {
       try {
-        const res = await paymentService.listPaymentApplicationPullCandidates({
-          skip: 0,
-          limit: UNI_PULL_QUERY_MAX_FETCH_LIMIT,
-          keyword: keyword.trim() || undefined,
-        });
-        const rows = res.data || [];
         const isSelectable = (record: PaymentPullCandidate) =>
           record.capabilities?.pull_payment?.allowed !== false;
-        const filtered = filterByPullScope(rows, scope, isSelectable);
-        return paginatePullRows(filtered, page, pageSize);
+        return await loadFinancePullCandidatePage(
+          params,
+          params.scope,
+          isSelectable,
+          (api) => paymentService.listPaymentApplicationPullCandidates(api),
+        );
       } catch (e: any) {
         messageApi.error(
           e?.response?.data?.detail?.message || e?.response?.data?.detail || e?.message || t(`${P}.loadSourceFailed`),
@@ -397,7 +421,7 @@ const PaymentsPage: React.FC = () => {
   }, [location.state, location.pathname, navigate]);
 
   const handlePullCreateSubmit = async (values: any) => {
-    if (!pullPreviewData || !pullPreviewSourceId) return false;
+    if (!pullPreviewData || !pullPreviewSourceIds.length) return false;
     if (pullPreviewData.has_blocking_issues) return false;
     try {
       assertBankAccountForPaymentMethod(values.payment_method, values.bank_account_id, t);
@@ -405,7 +429,14 @@ const PaymentsPage: React.FC = () => {
       messageApi.warning((e as Error).message);
       return false;
     }
-    const maxPush = Number(pullPreviewData.items?.[0]?.max_push_quantity ?? 0);
+    const maxPush =
+      Number(
+        pullPreviewData.max_push_total ??
+          (pullPreviewData.items || []).reduce(
+            (sum, row) => sum + Number(row.max_push_quantity ?? 0),
+            0,
+          ),
+      ) || 0;
     const totalAmount = Number(values.total_amount) || 0;
     if (totalAmount <= 0) {
       messageApi.warning(t(`${P}.amountMustPositive`));
@@ -425,7 +456,8 @@ const PaymentsPage: React.FC = () => {
         supplier_id: Number(pullPreviewData.supplier_id || 0),
         supplier_name: pullPreviewData.supplier_name || '',
         source_type: pullSourceKind,
-        source_id: pullPreviewSourceId,
+        source_id: pullPreviewSourceIds[0],
+        source_ids: pullSourceKind === 'payable' ? pullPreviewSourceIds : undefined,
         total_amount: totalAmount,
         payment_date: formatDateTime(values.payment_date || dayjs(), 'YYYY-MM-DD'),
         payment_method: values.payment_method || '银行转账',
@@ -658,11 +690,23 @@ const PaymentsPage: React.FC = () => {
     [t],
   );
 
-  const pullPreviewMaxPush = Number(pullPreviewData?.items?.[0]?.max_push_quantity ?? 0);
+  const pullPreviewMaxPush =
+    Number(
+      pullPreviewData?.max_push_total ??
+        (pullPreviewData?.items || []).reduce(
+          (sum, row) => sum + Number(row.max_push_quantity ?? 0),
+          0,
+        ),
+    ) || 0;
   const formatPullMoney = (v: number) =>
     formatCurrencyAmount(v || 0);
 
   const tableRowsRef = useRef<PaymentVoucher[]>([]);
+  const [paymentTableRows, setPaymentTableRows] = useState<PaymentVoucher[]>([]);
+  const [paymentFilterAmountTotals, setPaymentFilterAmountTotals] = useState<
+    Record<string, number> | undefined
+  >(undefined);
+  const paymentAmountTotalsRequestRef = useRef(0);
   const selectedPaymentsForBatch = useMemo(
     () =>
       selectedRowKeys
@@ -1021,7 +1065,53 @@ const PaymentsPage: React.FC = () => {
     },
   ], [t, supplierOptions, paymentPerms, paymentRefundPerms, navigate, openDetail, executeConfirm, executeCancelVoucher, paymentSettlementTypeOptions]);
 
+  const alignedPaymentColumns = useMemo(
+    () => alignProColumns(columns, SALES_DOC_LIST_FIELD_RANK),
+    [columns],
+  );
 
+  const refreshPaymentFilterAmountTotals = useCallback(
+    async (listParams: Record<string, string | number | boolean | undefined>, total: number) => {
+      const requestId = ++paymentAmountTotalsRequestRef.current;
+      if (total <= 0) {
+        setPaymentFilterAmountTotals(
+          sumNumericFieldsFromRows([], [...PAYMENT_LIST_AMOUNT_SUMMARY_FIELDS]),
+        );
+        return;
+      }
+      try {
+        const items = await fetchAllListItems((p) =>
+          paymentService.listPayments({
+            ...listParams,
+            skip: p.skip,
+            limit: p.limit,
+          }),
+        );
+        if (requestId !== paymentAmountTotalsRequestRef.current) return;
+        setPaymentFilterAmountTotals(
+          sumNumericFieldsFromRows(
+            items as Record<string, unknown>[],
+            [...PAYMENT_LIST_AMOUNT_SUMMARY_FIELDS],
+          ),
+        );
+      } catch {
+        if (requestId !== paymentAmountTotalsRequestRef.current) return;
+        setPaymentFilterAmountTotals(undefined);
+      }
+    },
+    [],
+  );
+
+  const paymentTableSummary = useMemo(
+    () =>
+      buildUniReportSummaryFooter({
+        columns: alignedPaymentColumns,
+        summaryFields: [...PAYMENT_LIST_AMOUNT_SUMMARY_FIELDS],
+        pageData: paymentTableRows as Record<string, unknown>[],
+        globalSummary: paymentFilterAmountTotals,
+      }),
+    [alignedPaymentColumns, paymentTableRows, paymentFilterAmountTotals],
+  );
 
   return (
     <ListPageTemplate>
@@ -1035,6 +1125,7 @@ const PaymentsPage: React.FC = () => {
         onRowSelectionChange={setSelectedRowKeys}
         onTableDataChange={(rows) => {
           tableRowsRef.current = rows;
+          setPaymentTableRows(rows);
         }}
         rowKey="id"
         columnPersistenceId="apps.kuaicaiwu.pages.finance-management.payments.list-v4"
@@ -1139,6 +1230,7 @@ const PaymentsPage: React.FC = () => {
             ...listParams,
           };
           const res = await paymentService.listPayments(apiParams);
+          void refreshPaymentFilterAmountTotals(listParams, res?.total ?? 0);
           return {
             data: res?.items || [],
             total: res?.total || 0,
@@ -1147,7 +1239,8 @@ const PaymentsPage: React.FC = () => {
         }}
         skipFuzzyPinyinClientFilter
         pinnedTabsField={FINANCE_DOC_PINNED_STATUS_FIELD}
-        columns={alignProColumns(columns, SALES_DOC_LIST_FIELD_RANK)}
+        columns={alignedPaymentColumns}
+        summary={paymentTableSummary}
       />
 
       <UniPullQueryModal<PullPayableCandidate>
@@ -1180,6 +1273,7 @@ const PaymentsPage: React.FC = () => {
         scopeOptions={pullFromPayableQuery.scopeOptions}
         scope={pullFromPayableQuery.scope}
         onScopeChange={pullFromPayableQuery.handleScopeChange}
+        pullQuery={pullFromPayableQuery.pullQuery}
         okText={t('common.next')}
       />
 
@@ -1213,6 +1307,7 @@ const PaymentsPage: React.FC = () => {
         scopeOptions={pullFromPaymentApplicationQuery.scopeOptions}
         scope={pullFromPaymentApplicationQuery.scope}
         onScopeChange={pullFromPaymentApplicationQuery.handleScopeChange}
+        pullQuery={pullFromPaymentApplicationQuery.pullQuery}
         okText={t('common.next')}
       />
 
@@ -1315,7 +1410,7 @@ const PaymentsPage: React.FC = () => {
             ) : null}
             {!pullPreviewData.has_blocking_issues && pullPreviewMaxPush > 0 ? (
               <ProForm
-                key={`pull-payment-${pullPreviewSourceId}`}
+                key={`pull-payment-${pullPreviewSourceIds.join('-')}`}
                 form={pullForm}
                 submitter={false}
                 onFinish={handlePullCreateSubmit}
