@@ -199,14 +199,13 @@ class PurchaseService(AppBaseService[PurchaseOrder]):
         operator_id: int,
     ) -> None:
         """订单进入已确认后：按预付金额幂等生成预付付款单（供预收预付余额消费）。"""
-        from apps.common.optional_pro import import_pro_attr, pro_orm_ready
-
-        if not pro_orm_ready("kuaicaiwu"):
-            return
-        ensure_prepayment_payment_for_purchase_order = import_pro_attr(
-            "apps.kuaizhizao.finance.services.finance_integration_hooks",
-            "ensure_prepayment_payment_for_purchase_order",
+        from apps.common.optional_pro import finance_orm_ready
+        from apps.kuaizhizao.finance.services.finance_integration_hooks import (
+            ensure_prepayment_payment_for_purchase_order,
         )
+
+        if not finance_orm_ready():
+            return
         await ensure_prepayment_payment_for_purchase_order(
             tenant_id=tenant_id,
             order_id=int(order.id),
@@ -2690,16 +2689,13 @@ class PurchaseService(AppBaseService[PurchaseOrder]):
         notes: Optional[str] = None,
     ) -> Dict[str, Any]:
         """从采购订单下推预付付款单。"""
-        from apps.common.optional_pro import import_pro_attr, import_pro_module
-
         from apps.kuaizhizao.finance.models.payment import Payment
-        ensure_prepayment_payment_for_purchase_order = import_pro_attr(
-            "apps.kuaizhizao.finance.services.finance_integration_hooks",
-            "ensure_prepayment_payment_for_purchase_order",
+        from apps.kuaizhizao.finance.services import finance_tax
+        from apps.kuaizhizao.finance.services.finance_integration_hooks import (
+            ensure_prepayment_payment_for_purchase_order,
         )
-        quantize_money = import_pro_module(
-            "apps.kuaizhizao.finance.services.finance_tax"
-        ).quantize_money
+
+        quantize_money = finance_tax.quantize_money
         from apps.kuaizhizao.services.document_action_policy.enricher import (
             _order_prepayment_linked_by_ids,
         )

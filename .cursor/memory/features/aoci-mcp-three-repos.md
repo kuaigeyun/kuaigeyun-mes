@@ -19,6 +19,8 @@ standard: 三个 MCP 服务各绑一仓；任务落在哪仓就调哪套 aoci_* 
 
 多根工作区同时能读主仓 / client / pro 的正式索引，互不合并。
 
+主仓索引字节在 **kuaigeyun-aoci**；克隆主仓后 `./fast-deploy/deploy.sh install-aoci` 同步到工作区，MCP `--repo` 仍指向主仓根。
+
 ## 标准入口
 
 | MCP 服务名（Cursor 可能显示为 `user-*`） | `--repo` |

@@ -34,7 +34,10 @@ cd riveredge
 |------|------|
 | **统一入口（推荐）** | [`deploy.sh`](deploy.sh) |
 | **本地快速启动**（开发机一键起停） | [`launch.dev.sh`](launch.dev.sh)（加 `with-h5` 同时起手机 Expo Web） |
-| **构建并发布**（历史仅 tip 一份 dist + 改动 force-push） | [`build.web.sh`](build.web.sh)（需 `git-filter-repo`） |
+| **构建并发布 Web**（推 `kuaigeyun-dist`，主仓只保留源码） | `BUILD_WEB_SKIP_HISTORY_REWRITE=1 ./fast-deploy/build.web.sh` |
+| **部署机同步 Web dist** | `./fast-deploy/deploy.sh install-web-dist`（`update` 默认自动同步） |
+| **发布 AOCI 索引** | `./fast-deploy/publish.aoci.sh` → `kuaigeyun-aoci` |
+| **克隆后安装 AOCI** | `./fast-deploy/deploy.sh install-aoci` |
 | **移动端 H5**（本地构建 → `web-dist`） | [`build.mobile.web.sh`](build.mobile.web.sh) |
 | **部署机安装 H5**（拉私仓并部署到 Caddy `/mobile`） | `./fast-deploy/deploy.sh install-h5`（向导扩展应用 → `[3] 安装 H5`；**可选**，缺省不阻断主仓 install/update） |
 | **专业/定制应用组装** | [`tools/workspace/compose.py`](tools/workspace/compose.py)（说明见 [`tools/workspace/README.md`](tools/workspace/README.md)） |

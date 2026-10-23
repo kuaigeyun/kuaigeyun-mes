@@ -34,7 +34,7 @@ standard: 改了托管对象才 maintain；正式资产随变更提交；构建�
 **不是每次 `git push` 都要跑 AOCI 索引。**  
 **git 入库 ≠ 进 AOCI 索引。** 改了本仓 AOCI **托管（index）对象** → 稳定后 **先** `aoci_maintain`（有候选再 `aoci_update_entry`）**再** `git commit`。未改托管对象、或仅改 exclude/observe 路径（如 `.cursor/memory/**`）可跳过 maintain。
 
-旧偏好「永远排除 aoci」已废止；正式索引是仓库契约，与**业务托管对象**变更一并提交。
+正式索引发布在 **kuaigeyun-aoci**；主仓 Git 不再跟踪 `aoci.txt` 等。工作区由 `install-aoci` 同步，MCP 仍绑主仓根。
 
 ## git 入库 vs AOCI 索引
 
@@ -51,9 +51,9 @@ standard: 改了托管对象才 maintain；正式资产随变更提交；构建�
 
 | 场景 | 动作 |
 |------|------|
-| 改了受管源码/配置后的业务/发版提交 | 稳定后 **一次** `aoci_maintain` → 有候选则整批 `aoci_update_entry` → 再 commit |
-| 「web端构建推送」「移动端构建推送」「工位打包推送」 | 推送前 tip 须已对齐；有未维护 stale/missing（非 skipped）先维护再构建 |
-| Agent 交付改了托管对象 | 收尾默认 maintain；用户未禁 AOCI 时正式资产应入库 |
+| 改了受管源码/配置后的业务/发版提交 | 稳定后 **一次** `aoci_maintain` → 有候选则 `aoci_update_entry` → 源码 commit → **`publish.aoci.sh`** |
+| 「web端构建推送」等 | 推送前索引须已对齐；先 `publish.aoci.sh`（若改了托管对象）再 `build.web.sh` |
+| Agent 交付改了托管对象 | 收尾 maintain + **`publish.aoci.sh`**；用户未禁 AOCI 时 |
 
 要点：
 
@@ -65,8 +65,8 @@ standard: 改了托管对象才 maintain；正式资产随变更提交；构建�
 
 | 场景 | 说明 |
 |------|------|
-| 未改任何托管对象的纯说明性提交 | 可跳过；勿留下未跟踪的正式 `aoci*.txt` |
-| `build.web.sh` 自动的 `chore: build-web sync` | 脚本只交 dist；**此前**源码 tip 索引须已对齐 |
+| 未改任何托管对象的纯说明性提交 | 可跳过 maintain / publish |
+| 新克隆主仓 | `deploy.sh install-aoci` 拉 kuaigeyun-aoci |
 | 用户明确禁止改 AOCI / `.aoci` | 服从，并报告索引与源码不一致 |
 
 ## 与「构建推送」的关系
@@ -80,27 +80,26 @@ AOCI → commit → **源码 `git push`** 是一条路径。
 
 1. 源码改到稳定（不含 dist / 工位 `release/`）
 2. AOCI：`maintain` →（候选）`update_entry` → 必要时 verify
-3. `git add` 正式 AOCI + 业务 → `git commit`
-4. 再跑**对应**产物脚本（不要无前端改动却跑 Web 构建）
+3. 源码 `git commit`（主仓不含 aoci 正式文件）
+4. `./fast-deploy/publish.aoci.sh` → kuaigeyun-aoci
+5. 再跑**对应**产物脚本（Web → `build.web.sh`）
 
-禁止：先 commit 业务再补 aoci；索引脏着推产物；用「构建后再补索引」跳过。
+禁止：索引未 publish 就宣称发版完成；用「构建后再补索引」跳过。
 
-## 应提交 / 勿提交
+## 应发布 / 主仓仍入库
 
-**应提交（正式资产）**
+**发布到 kuaigeyun-aoci**
 
-- `aoci.txt`、`aoci.meta.txt`、`aoci.code.txt`（及未来同类 volume）
-- `AGENTS.md` 中 `<!-- aoci:begin -->`…`<!-- aoci:end -->`（若有改动）
-- `.aoci/` 白名单：`config.json`、`baseline.json`、`curation.json`、`.gitignore`（以 `.aoci/.gitignore` 为准）
+- `aoci.txt`、`aoci.meta.txt`、`aoci.code.txt`、`.aoci/config.json`、`baseline.json`、`curation.json` 等
 
-**勿提交（本机运行时）**
+**主仓 Git**
 
-- `.aoci/` 下 lock、ledger、batch JSON、mk 助手、drafts、mcp 调试产物等
+- `AGENTS.md` aoci 块、`.aoci/.gitignore`（运行时边界）
+- `fast-deploy/publish.aoci.sh`、`lib/aoci_repo.sh`
 
-**gitignore**
+**勿进 Git / 勿手改**
 
-- 根 `.gitignore` **禁止**写整夹 `.aoci/`（会挡住白名单）
-- 运行时忽略与正式放行只维护在 `.aoci/.gitignore`
+- `.aoci/` lock、ledger、batch；工作区 `aoci*.txt` 为 install 副本
 
 ## 给人 vs 给 Agent
 

@@ -1,40 +1,48 @@
 ---
-description: AOCI 正式认知资产应随业务变更一并提交；勿默认排除 aoci 索引
+description: AOCI 正式认知资产发布到 kuaigeyun-aoci；主仓不再入库 aoci.txt
 alwaysApply: true
 ---
 
 # AOCI 与 Git 提交
 
-**纠正旧偏好**：不要默认「提交业务代码时把 aoci 排除在外」。正式认知索引是仓库契约的一部分；漏提交会挡住 `fast-deploy` 干净树检查，也会让其他 Agent/机器读到过期认知。
+**正式认知索引**在专用仓 **`kuaigeyun-aoci`**（Gitee），布局与主仓根一致；主仓 **不再** `git add` `aoci.txt` / `aoci.meta.txt` / `aoci.code.txt` / `.aoci/config.json` 等。工作区副本由 `install-aoci` 同步，供 MCP `--repo` 仍指向主仓根。
 
-## 应提交（正式资产）
+## 应发布（正式资产 → kuaigeyun-aoci）
 
-与托管对象变更一并 `git add` / 提交：
+与托管对象变更对齐后，推送到 AOCI 仓：
 
 - `aoci.txt`、`aoci.meta.txt`、`aoci.code.txt`（及未来同类 volume）
-- `AGENTS.md` 中 `<!-- aoci:begin -->`…`<!-- aoci:end -->` 块（若有改动）
-- `.aoci/` 中 **被 `.aoci/.gitignore` 显式放行** 的治理资产：至少 `config.json`、`baseline.json`、`curation.json`、`.gitignore`（以该文件白名单为准）
+- `.aoci/` 中治理资产：`config.json`、`baseline.json`、`curation.json`、`.gitignore`（及可选 `database-baseline.json`）
 
-审计说明里可区分「业务文件」与「AOCI 正式资产」，但默认同一交付提交或紧随其后的认知对齐提交均可。
+**仍留在主仓 Git 的 AOCI 相关：**
+
+- `AGENTS.md` 中 `<!-- aoci:begin -->`…`<!-- aoci:end -->` 块（接入契约，非索引正文）
+- `.aoci/.gitignore`（运行时边界说明；正式 config 等从 AOCI 仓 install 覆盖）
 
 ## 勿提交（本地运行时）
 
-`.aoci/` 下默认 `*` 忽略的内容：lock、ledger、batch JSON、mk_batch*.py、mcp 调试产物、drafts、stale locks 等。这些是本机会话资产，不是正式索引。
-
-根 `.gitignore` **不要**写整夹 `.aoci/`；否则父目录被忽略后，`.aoci/.gitignore` 的 `!config.json` 等白名单无法生效。运行时忽略与正式放行只维护在 `.aoci/.gitignore`。
+`.aoci/` 下 lock、ledger、batch JSON、`aoci-source.meta.json`（install 副本）等运行时产物；勿进 AOCI 仓。
 
 ## 例外
 
-仅当用户**明确禁止**改/提 `aoci.txt`、`.aoci`、metadata 时服从，并如实报告认知与源码不一致。用户只限制业务文件范围、未禁 AOCI 时，收尾仍可更新并提交正式 AOCI 资产（见 `AGENTS.md` task closing）。
+用户明确禁止改/推 AOCI 时服从，并报告认知与源码不一致。
 
-## 提交前先索引（强制）
+## 维护与发布顺序（强制）
 
-改动了托管对象时：**先** `aoci_maintain`（有候选则 `aoci_update_entry`）**再** `git commit`。构建推送总序见 `.cursor/rules/build-push-aoci.mdc`。
+改了托管对象 → 稳定后 **一次** `aoci_maintain`（有候选则 `aoci_update_entry`）→ **源码** `git commit` → **`./fast-deploy/publish.aoci.sh`** 推 kuaigeyun-aoci。
 
-**不是每次 push 都跑**：未改托管对象的纯说明可跳过 maintain；`build.web.sh` 的 dist 提交不要求再 maintain（此前 tip 须已对齐）。  
-**git 入库 ≠ AOCI 索引**：`.cursor/memory/**` 进 git 供检索，scope 已 `exclude`，推送时**不要**为每篇笔记写 Entry。  
-**推送 ≠ 构建前端**：见 `.cursor/memory/principles/code-push-routing.md` 与本仓 `build-push-aoci.mdc`。
+**不是每次 push 都 maintain**；未改托管对象可跳过。  
+`.cursor/memory/**` 进 git 供检索，**不进** AOCI Entry。  
+完整分流见 `build-push-aoci.mdc`、`principles/code-push-routing.md`。
 
-## 与 deploy
+## 新克隆 / 缺索引
 
-`build_web_assert_source_tree_committed` 要求工作区干净；未跟踪的 `aoci*.txt` / `AGENTS.md` 会失败。发版前先完成索引并提交正式 AOCI 资产。
+```bash
+./fast-deploy/deploy.sh install-aoci
+```
+
+默认同级 `../kuaigeyun-aoci`；令牌见 `deploy.env` 的 `AOCI_GIT_TOKEN`（可复用 `PRO_GIT_TOKEN`）。
+
+## 与 build.web
+
+`build_web_assert_source_tree_committed` 忽略 AOCI 正式路径（已 gitignore）；发版顺序建议：**源码 commit → publish.aoci.sh → build.web.sh → git push 主仓**。

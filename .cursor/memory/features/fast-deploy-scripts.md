@@ -39,9 +39,10 @@ standard: 先按 code-push-routing 分流；有 PC 前端改动才 build.web；�
 | 场景 | 命令 | 说明 |
 |------|------|------|
 | 仅后端/deploy/记忆库 | `git push`（生产再 `deploy.sh update`） | **不**跑 `build.web.sh` |
-| Web 构建并推送 dist | `BUILD_WEB_SKIP_HISTORY_REWRITE=1 ./fast-deploy/build.web.sh`（Windows 用 Git Bash） | **仅** PC 前端源有关变更后；只提交 `riveredge-frontend/dist` |
-| Web 历史瘦身 + 推送 | `./fast-deploy/build.web.sh` | 需 `git-filter-repo`，`force-with-lease` |
-| 部署机消费 dist | `./fast-deploy/deploy.sh update`（prod） | `cmd_ensure_frontend_dist`：有 Git dist 则不在服务器构建 |
+| Web 构建并推送 dist | `BUILD_WEB_SKIP_HISTORY_REWRITE=1 ./fast-deploy/build.web.sh`（Windows 用 Git Bash） | 推 **kuaigeyun-dist**（仓根即产物）；主仓 **不**再 commit dist |
+| 部署机装/同步 Web dist | `./fast-deploy/deploy.sh install-web-dist` | 同级 clone `../kuaigeyun-dist` → `riveredge-frontend/dist` |
+| 部署机消费 dist | `./fast-deploy/deploy.sh update`（prod） | 默认 `WEB_DIST_SYNC_ON_UPDATE=1` 拉 dist 仓；`cmd_ensure_frontend_dist` 跳过 npm |
+| 应急：主仓内 dist（旧） | `BUILD_WEB_LEGACY_MAIN_DIST=1 ./fast-deploy/build.web.sh` | 需 `git-filter-repo`；不推荐 |
 | 部署机强制本机构建 | `ALLOW_SERVER_BUILD=1` + `deploy.sh build` | 弱机不推荐；`npm run build`（非 `build:16g`） |
 | 移动端 H5 本地构建 | `./fast-deploy/build.mobile.web.sh` | `riveredge-app/mobile` → `web-dist`，默认不进主仓 |
 | 部署机装 H5 | `./fast-deploy/deploy.sh install-h5` | 拉 `kuaigeyun-client`，Caddy `/mobile` |
@@ -61,6 +62,7 @@ standard: 先按 code-push-routing 分流；有 PC 前端改动才 build.web；�
 | Web 发版脚本 | `fast-deploy/build.web.sh` |
 | Git 历史/脏检查/push | `fast-deploy/lib/build_web_git.sh` |
 | 部署总入口 | `fast-deploy/deploy.sh` → `lib/common.sh` `fd_dispatch` |
+| Web dist 仓 sync/publish | `sync_web_dist_from_repo` / `publish_web_dist_to_repo`（`common.sh`） |
 | 服务器构建 / 跳过构建 | `cmd_build` / `cmd_ensure_frontend_dist`（`common.sh`） |
 | PS 对等实现 | `lib/common.ps1` `Invoke-Build` / `Ensure-FrontendDist` |
 | 蓝绿 | `lib/blue_green.sh` / `blue_green.ps1` |
@@ -72,11 +74,12 @@ standard: 先按 code-push-routing 分流；有 PC 前端改动才 build.web；�
 ## 构建链路（仅 Web 产物需要时）
 
 1. 确认改动含 PC 前端（见 `principles/code-push-routing.md`）；否则只源码 push
-2. 发版机 develop：前端相关源码稳定 → AOCI 对齐并提交 → 源码 commit（不含 dist）→ `BUILD_WEB_SKIP_HISTORY_REWRITE=1 ./fast-deploy/build.web.sh`
-3. 生产机：`git pull` 得 tip 里 dist → `deploy.sh update` → 有 `index.html`+`login.html` 即跳过 npm
-4. `deploy.sh build` 只给「允许服务器构建」或调试；不是 Gitee 发版入口
+2. 发版机 develop：前端相关源码稳定 → AOCI 对齐并提交 → 源码 commit（不含 dist）→ `BUILD_WEB_SKIP_HISTORY_REWRITE=1 ./fast-deploy/build.web.sh` → 推送 **kuaigeyun-dist**
+3. 发版机：`git push` 主仓源码（与 dist 仓分离）
+4. 生产机：主仓 `update` 拉源码 + 同步 dist 仓 → `riveredge-frontend/dist` 有 `index.html`+`login.html` 即跳过 npm
+5. `deploy.sh build` 只给「允许服务器构建」或调试；不是 Gitee 发版入口
 
-日常 Windows 必须带 `BUILD_WEB_SKIP_HISTORY_REWRITE=1`，否则会跑 filter-repo 并 `force-with-lease`。
+`deploy.env`：`WEB_DIST_REPO_*` / `WEB_DIST_GIT_TOKEN`（可复用 `PRO_GIT_TOKEN`）。
 
 ## 扩展点
 
@@ -98,7 +101,7 @@ standard: 先按 code-push-routing 分流；有 PC 前端改动才 build.web；�
 - `journalctl` 报 `status=203/EXEC` + `Permission denied`：包装脚本无 +x 或含 `\r`（Windows 检出）。先 `./fast-deploy/deploy.sh check`，再 `install-service` / `start`（会自动 `ensure_systemd_exec_scripts_ready`）。
 - PowerShell 执行 `.\fast-deploy\launch.dev.sh`：Windows 把 `.sh` 关联到 `git-bash.exe`，Cursor 终端无日志、exit 0，手机端未起。改用 `.\fast-deploy\launch.dev.ps1 withh5` 或 Git Bash。
 - 手机 H5 开发口默认 **8098**，不是 8081（Hyper-V 保留段）。
-- 工作区除 dist（及蓝绿槽、`.perf`）外必须干净，否则 `build_web_assert_source_tree_committed` 失败；**正式 AOCI 资产**（`aoci.txt` / `aoci.*.txt` / 放行的 `.aoci/config.json` 等）应已提交，勿故意排除——未跟踪的正式索引会挡住脚本；`.aoci` 下 lock/ledger/batch 助手文件仍勿提交（见 `.cursor/rules/aoci-git-commit.mdc`）
+- 工作区除 dist、aoci 正式路径（已 gitignore）外须干净；AOCI 发 **`publish.aoci.sh`** → kuaigeyun-aoci（见 `aoci-git-commit.mdc`）
 - 跟踪远程以 `@{upstream}` 为准，勿写死 origin
 - 推送 HTTPS 用组织令牌 `oauth2:<token>`
 - `cmd_build` 用 `npm run build`；发版脚本用 `build:16g`

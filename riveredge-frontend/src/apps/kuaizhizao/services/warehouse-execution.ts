@@ -785,6 +785,7 @@ export const warehouseApi = {
       options?: {
         lineBatches?: Record<number, string>;
         lineWarehouses?: Record<number, number>;
+        lineQuantities?: Record<number, number>;
       },
     ): Promise<{
       success: boolean;
@@ -802,6 +803,9 @@ export const warehouseApi = {
             : {}),
           ...(options?.lineWarehouses && Object.keys(options.lineWarehouses).length > 0
             ? { line_warehouses: options.lineWarehouses }
+            : {}),
+          ...(options?.lineQuantities && Object.keys(options.lineQuantities).length > 0
+            ? { line_quantities: options.lineQuantities }
             : {}),
         },
       }),

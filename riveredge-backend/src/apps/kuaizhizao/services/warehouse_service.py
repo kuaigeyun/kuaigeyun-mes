@@ -14980,6 +14980,7 @@ class PurchaseReturnService(AppBaseService[PurchaseReturn]):
         *,
         line_batches: Optional[Dict[int, str]] = None,
         line_warehouses: Optional[Dict[int, int]] = None,
+        line_quantities: Optional[Dict[int, float]] = None,
     ) -> Dict[str, Any]:
         """按采购入库行 id 建采购退货单；同一入库单合并一张。"""
         from apps.kuaizhizao.models.purchase_receipt import PurchaseReceipt
@@ -15026,6 +15027,7 @@ class PurchaseReturnService(AppBaseService[PurchaseReturn]):
 
         line_batch_map = line_batches or {}
         line_wh_map = line_warehouses or {}
+        line_qty_map = _coerce_id_float_map(line_quantities) or {}
 
         groups: Dict[int, List[PurchaseReceiptItem]] = {}
         for item in items:
@@ -15046,9 +15048,21 @@ class PurchaseReturnService(AppBaseService[PurchaseReturn]):
             for item in group_items:
                 received = float(item.receipt_quantity or 0)
                 returned = float(returned_by_item.get(int(item.id), 0.0))
-                qty = max(0.0, received - returned)
+                max_qty = max(0.0, received - returned)
+                if max_qty <= 0:
+                    continue
+                item_id = int(item.id)
+                if line_qty_map and item_id in line_qty_map:
+                    qty = float(line_qty_map[item_id])
+                else:
+                    qty = max_qty
                 if qty <= 0:
                     continue
+                if qty > max_qty:
+                    material_label = str(item.material_code or item.material_name or item.id)
+                    raise BusinessLogicError(
+                        f"物料 {material_label} 的退货数量不能超过可退数量 {max_qty}"
+                    )
                 material_label = str(item.material_code or item.material_name or item.id)
                 explicit_wh = line_wh_map.get(int(item.id))
                 try:

@@ -1786,10 +1786,10 @@ function Ensure-FrontendDist {
         if (-not (Test-Path $login)) {
             throw '缺少 dist/login.html（登录 MPA）。请重新执行 fast-deploy/build.web.sh 并推送'
         }
-        Write-LogOk '已检测到 Web dist（含 login.html），跳过服务器构建（Caddy 直接代理 Git 中的 dist）'
+        Write-LogOk '已检测到 Web dist（含 login.html），跳过服务器构建'
         return
     }
-    throw '缺少 dist/index.html。请在本地 fast-deploy/build.web.sh 构建并推送，或设置 ALLOW_SERVER_BUILD=1'
+    throw '缺少 dist/index.html。请在 Git Bash 执行 ./fast-deploy/deploy.sh install-web-dist（或 build.web.sh 推送 kuaigeyun-dist），或设置 ALLOW_SERVER_BUILD=1'
 }
 
 function Sync-ProdAppUrls {

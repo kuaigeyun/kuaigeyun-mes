@@ -17,6 +17,7 @@ from tortoise.transactions import in_transaction
 from apps.kuaizhizao.finance.constants.finance_source_types import (
     PAYABLE_SOURCE_PURCHASE_INVOICE,
     PAYABLE_SOURCE_PURCHASE_RECEIPT,
+    PAYABLE_SOURCE_PURCHASE_RETURN,
     RECEIVABLE_SOURCE_SALES_DELIVERY,
     RECEIVABLE_SOURCE_SALES_INVOICE,
     RECEIVABLE_SOURCE_SALES_RETURN,
@@ -95,6 +96,31 @@ async def sum_goods_offset_for_receivable_ids(
             continue
         result[rid] = quantize_money(result[rid] + quantize_money(row.amount))
     return result
+
+
+async def _resolve_purchase_return_amount(tenant_id: int, ret: PurchaseReturn) -> Decimal:
+    """头表金额为 0 时按明细重算并回写，供冲减与 finance_outcome 共用。"""
+    return_amount = quantize_money(ret.total_amount)
+    if return_amount > 0:
+        return return_amount
+    line_items = await PurchaseReturnItem.filter(
+        tenant_id=tenant_id, return_id=int(ret.id)
+    ).all()
+    line_sum = Decimal("0.00")
+    for it in line_items:
+        qty = Decimal(str(it.return_quantity or 0))
+        price = Decimal(str(it.unit_price or 0))
+        given = quantize_money(it.total_amount)
+        computed = quantize_money(qty * price)
+        chunk = computed if given <= 0 and computed > 0 else (given or computed)
+        line_sum = quantize_money(line_sum + chunk)
+    if line_sum > 0:
+        return_amount = line_sum
+        await PurchaseReturn.filter(tenant_id=tenant_id, id=int(ret.id)).update(
+            total_amount=return_amount,
+        )
+        ret.total_amount = return_amount
+    return return_amount
 
 
 async def sum_goods_offset_for_payable(tenant_id: int, payable_id: int) -> Decimal:
@@ -340,7 +366,7 @@ class ReturnOpenBalanceOffsetService:
         if existing:
             return quantize_money(sum((quantize_money(r.amount) for r in existing), Decimal("0")))
 
-        return_amount = quantize_money(ret.total_amount)
+        return_amount = await _resolve_purchase_return_amount(tenant_id, ret)
         if return_amount <= 0:
             return Decimal("0.00")
 
@@ -470,6 +496,95 @@ class ReturnOpenBalanceOffsetService:
                     user_name=user_name,
                 )
         return reversed_total
+
+    async def build_purchase_return_finance_outcome(
+        self,
+        tenant_id: int,
+        purchase_return_id: int,
+    ) -> Optional[Dict[str, Any]]:
+        """已退货单的应付冲减结果，供详情/确认响应 finance_outcome。"""
+        ret = await PurchaseReturn.get_or_none(
+            tenant_id=tenant_id, id=int(purchase_return_id), deleted_at__isnull=True
+        )
+        if not ret:
+            return None
+        status = str(ret.status or "").strip()
+        if status not in ("已退货", "completed", "已完成", "RETURNED"):
+            return None
+
+        return_amount = await _resolve_purchase_return_amount(tenant_id, ret)
+        settlements = await SettlementRecord.filter(
+            tenant_id=tenant_id,
+            credit_doc_type=SETTLEMENT_CREDIT_PURCHASE_RETURN_OFFSET,
+            credit_doc_id=int(purchase_return_id),
+            is_active=True,
+            deleted_at__isnull=True,
+        ).all()
+        blue_offset_total = quantize_money(
+            sum((quantize_money(r.amount) for r in settlements), Decimal("0"))
+        )
+
+        offset_by_ap: Dict[int, Decimal] = {}
+        settlement_codes: List[str] = []
+        for row in settlements:
+            code = str(row.settlement_code or "").strip()
+            if code:
+                settlement_codes.append(code)
+            ap_id = int(row.debit_doc_id or 0)
+            if ap_id <= 0:
+                continue
+            offset_by_ap[ap_id] = quantize_money(
+                offset_by_ap.get(ap_id, Decimal("0")) + quantize_money(row.amount)
+            )
+
+        blue_offsets: List[Dict[str, Any]] = []
+        if offset_by_ap:
+            payables = await Payable.filter(
+                tenant_id=tenant_id,
+                id__in=list(offset_by_ap.keys()),
+                deleted_at__isnull=True,
+            ).all()
+            ap_by_id = {int(p.id): p for p in payables}
+            for ap_id, amt in sorted(offset_by_ap.items(), key=lambda x: x[0]):
+                ap = ap_by_id.get(ap_id)
+                blue_offsets.append(
+                    {
+                        "payable_id": ap_id,
+                        "payable_code": str(ap.payable_code or ap_id) if ap else str(ap_id),
+                        "offset_amount": float(amt),
+                    }
+                )
+
+        red = await Payable.get_or_none(
+            tenant_id=tenant_id,
+            source_type=PAYABLE_SOURCE_PURCHASE_RETURN,
+            source_id=int(purchase_return_id),
+            deleted_at__isnull=True,
+        )
+        if not red:
+            red = await Payable.get_or_none(
+                tenant_id=tenant_id,
+                source_type="采购退货",
+                source_id=int(purchase_return_id),
+                deleted_at__isnull=True,
+            )
+
+        blue_ids = await self._collect_blue_payable_ids(tenant_id, ret)
+        refund_remainder = quantize_money(
+            max(Decimal("0"), return_amount - blue_offset_total)
+        )
+
+        return {
+            "return_amount": float(return_amount),
+            "blue_offset_total": float(blue_offset_total),
+            "refund_remainder": float(refund_remainder),
+            "needs_payment_refund": refund_remainder > 0,
+            "no_blue_payable": len(blue_ids) == 0,
+            "red_payable_id": int(red.id) if red else None,
+            "red_payable_code": str(red.payable_code) if red else None,
+            "settlement_codes": settlement_codes,
+            "blue_offsets": blue_offsets,
+        }
 
     async def _ensure_sales_return_red_receivable(
         self,

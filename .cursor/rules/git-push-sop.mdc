@@ -52,18 +52,19 @@ git cherry-pick <自己的提交哈希，从旧到新>
 | `riveredge-frontend/src` 等 PC 产物源 | 源码先 commit → `BUILD_WEB_SKIP_HISTORY_REWRITE=1 ./fast-deploy/build.web.sh` |
 | 移动端 UI / 工位包 | 走 `build.mobile.web.sh` / `npm run pack`（见 `build-push-aoci.mdc`） |
 
-只有需要 Web 产物时才构建，且顺序固定：**源码 commit（含 AOCI 正式资产）→ 构建 → 由脚本提交并推送 `riveredge-frontend/dist`**。不要先 `git push` 再构建。
+只有需要 Web 产物时才构建，且顺序固定：**源码 commit →（若改了托管对象）`publish.aoci.sh` → `build.web.sh` 推 kuaigeyun-dist → `git push` 主仓源码**。不要先 push 源码再构建导致生产缺 dist。
 
 日常 Windows（Git Bash）：
 
 ```bash
 BUILD_WEB_SKIP_HISTORY_REWRITE=1 ./fast-deploy/build.web.sh
+git push <remote> develop
 ```
 
-- 脚本会：落后则 `pull --no-rebase` → 校验除 dist 外工作区干净 → `npm run sync:libredwg` + `npm run build:16g` → 只提交 `riveredge-frontend/dist`（`chore: build-web sync`）→ 再合一次上游 → 推送。
-- 不带 `BUILD_WEB_SKIP_HISTORY_REWRITE=1` 会跑 git-filter-repo 瘦身历史并用 `--force-with-lease` 推送，**只在用户明确同意的历史瘦身时使用**。
-- 硬性要求：除 `riveredge-frontend/dist`（及 `dist-blue|green|live`、`.perf`）外必须已 commit；构建失败或缺 `index.html` / `login.html` 时禁止推送。
-- 纯后端改动若跑脚本会因「dist 无变化」退出，本就无需构建。
+- 脚本会：落后则 `pull --no-rebase` → 校验源码已 commit → `npm run sync:libredwg` + `npm run build:16g` → 发布到 **kuaigeyun-dist**（仓根即产物 + `dist.meta.json`）。
+- 主仓 `riveredge-frontend/dist` 已 gitignore，不再产生 `chore: build-web sync` 主仓提交。
+- 部署机 prod `update` 默认同步 dist 仓到 `riveredge-frontend/dist`（`WEB_DIST_*` / `install-web-dist`）。
+- 纯后端改动不跑 `build.web.sh`。
 
 ## 推送后核对
 

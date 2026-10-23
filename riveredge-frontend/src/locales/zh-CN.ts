@@ -9394,6 +9394,7 @@ export default {
   'app.kuaizhizao.paymentApplication.sourceType.document_reconciliation': '往来对账',
   'app.kuaizhizao.paymentApplication.selectSupplierFirst': '请先选择供应商',
   'app.kuaizhizao.paymentApplication.selectPayable': '请选择应付单',
+  'app.kuaizhizao.paymentApplication.payableOptionalPrepayment': '预付无需应付单',
   'app.kuaizhizao.paymentApplication.noPayablesForSupplier':
     '该供应商暂无已审核且可请款的应付单（须有余额且未被付款/申请占满）',
   'app.kuaizhizao.paymentApplication.requestAmount': '申请金额',
@@ -31871,6 +31872,30 @@ export default {
     '快研发侧栏仅保留图纸管理入口',
   'pages.dashboard.updateLog.entries.kuaiplm-drawing-menu-flatten-r01.description':
     '移除已并入图纸管理页的图纸反查、发放、借阅独立菜单，并取消图纸管理二级分组，工艺数据下直接显示图纸管理。',
+  'pages.dashboard.updateLog.entries.payable-pull-receipt-material-unit-r01.title':
+    '修复按入库单生成应付报错',
+  'pages.dashboard.updateLog.entries.payable-pull-receipt-material-unit-r01.description':
+    '按采购入库生成应付时取单明细单位字段与入库行 material_unit 对齐，不再访问不存在的 unit 属性。',
+  'pages.dashboard.updateLog.entries.purchase-return-confirm-finance-outcome-r01.title':
+    '修复采购退货确认报错',
+  'pages.dashboard.updateLog.entries.purchase-return-confirm-finance-outcome-r01.description':
+    '财务管理迁入快制造后补回采购退货 finance_outcome 构建方法，确认退货不再因缺少 build_purchase_return_finance_outcome 失败。',
+  'pages.dashboard.updateLog.entries.purchase-return-receipt-pull-qty-r01.title':
+    '采购入库下推退货可取单填写数量',
+  'pages.dashboard.updateLog.entries.purchase-return-receipt-pull-qty-r01.description':
+    '从采购入库单创建采购退货单时，取单表退货数量改为可编辑，创建前即可填写部分退货数量，不必先建单再改明细。',
+  'pages.dashboard.updateLog.entries.payment-application-po-prepay-no-payable-r01.title':
+    '修复采购订单下推付款申请无法保存',
+  'pages.dashboard.updateLog.entries.payment-application-po-prepay-no-payable-r01.description':
+    '来源为采购订单的预付明细不再强制选择应付单，与后端预付请款逻辑一致，避免编辑时报请输入 payableId。',
+  'pages.dashboard.updateLog.entries.purchase-order-finance-import-pro-host-r01.title':
+    '修复采购订单审核报 finance 模块不是 pro 应用',
+  'pages.dashboard.updateLog.entries.purchase-order-finance-import-pro-host-r01.description':
+    '审核通过后生成预付付款单时，宿主 apps.kuaizhizao.finance 可走 import_pro 与直接导入；避免单据已确认却前端报审核失败。',
+  'pages.dashboard.updateLog.entries.purchase-order-bank-account-display-host-r01.title':
+    '修复采购订单编辑报银行账户 ORM 未绑定',
+  'pages.dashboard.updateLog.entries.purchase-order-bank-account-display-host-r01.description':
+    '轻财务引用展示不再覆盖宿主银行账户 Provider，采购订单保存与付款计划回显改走快制造 finance 的 BankAccount 模型。',
   'pages.dashboard.updateLog.entries.warehouse-finance-host-orm-sweep-r01.title':
     '修复出入库等仍引用轻财务应付 ORM 导致报错',
   'pages.dashboard.updateLog.entries.warehouse-finance-host-orm-sweep-r01.description':
@@ -42997,6 +43022,8 @@ export default {
   'app.kuaizhizao.purchaseReturn.pull.previewFailed': '加载预览失败',
   'app.kuaizhizao.purchaseReturn.pull.previewNoLines': '无可退货明细',
   'app.kuaizhizao.purchaseReturn.pull.selectLinesFirst': '请至少选择一条可退货明细',
+  'app.kuaizhizao.purchaseReturn.pull.returnQtyInvalid': '请为物料 {{material}} 填写有效退货数量',
+  'app.kuaizhizao.purchaseReturn.pull.returnQtyExceeds': '物料 {{material}} 的退货数量不能超过可退数量',
   'app.kuaizhizao.purchaseReturn.capability.purchase_return.update.not_pending': '只有待退货状态的采购退货单可编辑',
   'app.kuaizhizao.purchaseReturn.capability.purchase_return.delete.not_pending': '只有待退货状态的采购退货单才能删除',
   'app.kuaizhizao.purchaseReturn.capability.purchase_return.confirm.not_pending': '只有待退货状态的采购退货单才能确认退货',

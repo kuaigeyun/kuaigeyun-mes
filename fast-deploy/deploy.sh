@@ -8,6 +8,7 @@
 #   ./fast-deploy/deploy.sh configure    # 仅配置向导
 #   ./fast-deploy/deploy.sh pro-apps [pro|custom|all]  # 扩展应用（专业/定制 → compose）
 #   ./fast-deploy/deploy.sh install-custom             # 仅定制包 kuaigeyun-custom
+#   ./fast-deploy/deploy.sh install-web-dist           # PC Web dist（拉 kuaigeyun-dist → riveredge-frontend/dist）
 #   ./fast-deploy/deploy.sh install-h5                 # 移动端 H5（拉 kuaigeyun-client → web-dist）
 #   ./fast-deploy/deploy.sh install-client             # 同上（兼容旧名）
 #   ./fast-deploy/deploy.sh stop|status|update|low-spec-mode|setup-swap|free-memory|...
@@ -51,7 +52,7 @@ case "$SUBCMD" in
 esac
 export DEPLOY_MODE="${DEPLOY_MODE:-prod}"
 
-KNOWN_CMDS="wizard check install configure migrate low-spec-mode low_spec_mode lowspec setup-swap setup_swap swap free-memory build start stop status update install-service uninstall-service deploy pro-apps install-pro install-custom install-client install-h5 ext-apps pro-apps-status ext-apps-status diag-workbuddy-mcp workbuddy-mcp-diag"
+KNOWN_CMDS="wizard check install configure migrate low-spec-mode low_spec_mode lowspec setup-swap setup_swap swap free-memory build start stop status update install-service uninstall-service deploy pro-apps install-pro install-custom install-client install-h5 install-web-dist install-dist install-aoci aoci-install ext-apps pro-apps-status ext-apps-status diag-workbuddy-mcp workbuddy-mcp-diag"
 is_known_cmd() {
     case " ${KNOWN_CMDS} " in
         *" $1 "*) return 0 ;;
@@ -61,7 +62,7 @@ is_known_cmd() {
 
 if [ -n "$SUBCMD" ] && ! is_known_cmd "$SUBCMD"; then
     echo "未知命令: $SUBCMD" >&2
-    echo "用法: $0 [dev|prod] [check|install|configure|migrate|build|start|stop|status|update|pro-apps|install-h5|install-service|uninstall-service]" >&2
+    echo "用法: $0 [dev|prod] [check|install|configure|migrate|build|start|stop|status|update|pro-apps|install-web-dist|install-h5|install-service|uninstall-service]" >&2
     exit 1
 fi
 

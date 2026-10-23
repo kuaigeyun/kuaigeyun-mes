@@ -65,6 +65,8 @@ FRONTEND_START_TIMEOUT="${FRONTEND_START_TIMEOUT:-90}"
 DEFAULT_PRO_REPO_URL='https://gitee.com/kuaigeyun/kuaigeyun-pro.git'
 DEFAULT_CUSTOM_REPO_URL='https://gitee.com/kuaigeyun/kuaigeyun-custom.git'
 DEFAULT_CLIENT_REPO_URL='https://gitee.com/kuaigeyun/kuaigeyun-client.git'
+DEFAULT_WEB_DIST_REPO_URL='https://gitee.com/kuaigeyun/kuaigeyun-dist.git'
+DEFAULT_AOCI_REPO_URL='https://gitee.com/kuaigeyun/kuaigeyun-aoci.git'
 
 log_info()  { printf '\033[0;34m[%s] INFO: %s\033[0m\n' "$(date +'%H:%M:%S')" "$*"; }
 log_warn()  { printf '\033[1;33m[%s] WARN: %s\033[0m\n' "$(date +'%H:%M:%S')" "$*"; }
@@ -4105,8 +4107,8 @@ cmd_build() {
     log_ok "前端构建完成"
 }
 
-# 生产 update/start 前确保 dist 可用：默认使用 Git 中的 dist，跳过服务器构建（弱机友好）。
-# 显式 ALLOW_SERVER_BUILD=1 时强制 npm build；dist 缺失且无该开关则报错退出。
+# 生产 update/start 前确保 dist 可用：默认从 kuaigeyun-dist 同步到 riveredge-frontend/dist，跳过服务器构建。
+# 显式 ALLOW_SERVER_BUILD=1 时强制 npm build；dist 缺失且无法同步则报错退出。
 cmd_ensure_frontend_dist() {
     load_deploy_env
     local frontend_index="$FRONTEND_DIR/dist/index.html"
@@ -4117,18 +4119,22 @@ cmd_ensure_frontend_dist() {
         return
     fi
 
-    if [ -f "$frontend_index" ]; then
-        if [ ! -f "$FRONTEND_DIR/dist/login.html" ]; then
-            log_error "缺少 $FRONTEND_DIR/dist/login.html（登录 MPA）。请重新执行 fast-deploy/build.web.sh 并推送"
+    if [ ! -f "$frontend_index" ]; then
+        if [ "${WEB_DIST_AUTO_SYNC:-1}" = "1" ]; then
+            log_info "缺少 Web dist，正在从 kuaigeyun-dist 同步…"
+            sync_web_dist_from_repo || exit 1
+        else
+            log_error "缺少 ${frontend_index}，且 WEB_DIST_AUTO_SYNC=0"
+            log_error "请执行 ./fast-deploy/deploy.sh install-web-dist，或设置 ALLOW_SERVER_BUILD=1"
             exit 1
         fi
-        log_ok "已检测到 Web dist（含 login.html），跳过服务器构建（Caddy 直接代理 Git 中的 dist）"
-        return 0
     fi
 
-    log_error "缺少 ${frontend_index}"
-    log_error "请在本地执行 fast-deploy/build.web.sh 构建并推送 dist，或设置 ALLOW_SERVER_BUILD=1 后在服务器构建"
-    exit 1
+    if [ ! -f "$FRONTEND_DIR/dist/login.html" ]; then
+        log_error "缺少 $FRONTEND_DIR/dist/login.html（登录 MPA）。请发版机 build.web.sh 并推送 kuaigeyun-dist"
+        exit 1
+    fi
+    log_ok "Web dist 就绪（含 login.html），跳过服务器构建"
 }
 
 # 主仓无 H5 时写入占位页，保证 Caddy /mobile 可挂载且不依赖私仓。
@@ -7444,6 +7450,166 @@ _client_default_repo_path() {
     echo "$(cd "$PROJECT_ROOT/.." && pwd)/kuaigeyun-client"
 }
 
+_dist_default_repo_path() {
+    echo "$(cd "$PROJECT_ROOT/.." && pwd)/kuaigeyun-dist"
+}
+
+_web_dist_repo_token() {
+    local token
+    token="$(read_deploy_env_value WEB_DIST_GIT_TOKEN || true)"
+    [ -n "$token" ] || token="$(read_deploy_env_value PRO_GIT_TOKEN || true)"
+    [ -n "$token" ] || token="$(read_deploy_env_value CLIENT_GIT_TOKEN || true)"
+    printf '%s\n' "$(_env_read_trim "$token")"
+}
+
+_resolve_web_dist_repo_root() {
+    local repo_root="$1"
+    if [ -f "$repo_root/index.html" ] && [ -f "$repo_root/login.html" ]; then
+        printf '%s\n' "$repo_root"
+        return 0
+    fi
+    return 1
+}
+
+install_web_dist_from_dist_repo() {
+    local dist_repo_root="$1"
+    local src_root dest_dist
+    src_root="$(_resolve_web_dist_repo_root "$dist_repo_root")" || {
+        log_error "dist 仓根目录缺少 index.html / login.html（方案 A：产物在仓根）"
+        log_error "请先在本机执行 BUILD_WEB_SKIP_HISTORY_REWRITE=1 ./fast-deploy/build.web.sh 并推送到 kuaigeyun-dist"
+        return 1
+    }
+    dest_dist="$FRONTEND_DIR/dist"
+    mkdir -p "$dest_dist"
+    if command -v rsync >/dev/null 2>&1; then
+        rsync -a --delete --exclude 'dist.meta.json' "$src_root/" "$dest_dist/" || {
+            log_error "rsync Web dist 失败: ${src_root} → ${dest_dist}"
+            return 1
+        }
+    else
+        find "$dest_dist" -mindepth 1 -maxdepth 1 -exec rm -rf {} + 2>/dev/null || true
+        cp -a "$src_root/." "$dest_dist/" || {
+            log_error "复制 Web dist 失败: ${src_root} → ${dest_dist}"
+            return 1
+        }
+    fi
+    if [ -f "$dist_repo_root/dist.meta.json" ]; then
+        cp -f "$dist_repo_root/dist.meta.json" "$dest_dist/dist.meta.json" 2>/dev/null || true
+    fi
+    [ -f "$dest_dist/index.html" ] && [ -f "$dest_dist/login.html" ] || {
+        log_error "安装后缺少 ${dest_dist}/index.html 或 login.html"
+        return 1
+    }
+    log_ok "Web dist 已安装 → ${dest_dist}（来自 kuaigeyun-dist）"
+}
+
+sync_web_dist_from_repo() {
+    load_deploy_env
+    local url path branch token
+    url="$(_read_repo_url_or_default WEB_DIST_REPO_URL "$DEFAULT_WEB_DIST_REPO_URL")"
+    path="$(read_deploy_env_value WEB_DIST_REPO_PATH || true)"
+    [ -n "$path" ] || path="$(_dist_default_repo_path)"
+    branch="$(read_deploy_env_value WEB_DIST_GIT_BRANCH || echo develop)"
+    token="$(_web_dist_repo_token)"
+    _warn_missing_https_token "Web dist 仓" "$url" "$token" "WEB_DIST_GIT_TOKEN"
+    set_deploy_env_value WEB_DIST_REPO_URL "$url"
+    set_deploy_env_value WEB_DIST_REPO_PATH "$path"
+    set_deploy_env_value WEB_DIST_GIT_BRANCH "$branch"
+    sync_sibling_git_repo "kuaigeyun-dist" "$url" "$path" "$branch" "$token" || return 1
+    install_web_dist_from_dist_repo "$path" || return 1
+}
+
+cmd_install_web_dist_repo() {
+    sync_web_dist_from_repo || return 1
+    log_ok "Web dist 源仓已同步并安装"
+}
+
+write_web_dist_meta_json() {
+    local dest_file="$1" source_branch="$2" source_commit_full="$3" source_commit_short="$4"
+    local built_at
+    built_at="$(date '+%Y-%m-%dT%H:%M:%S%z' 2>/dev/null || date -u '+%Y-%m-%dT%H:%M:%SZ')"
+    cat >"$dest_file" <<EOF
+{
+  "source_repo": "kuaigeyun",
+  "source_branch": "${source_branch}",
+  "source_commit": "${source_commit_full}",
+  "source_commit_short": "${source_commit_short}",
+  "built_at": "${built_at}"
+}
+EOF
+}
+
+# 发版机：将 riveredge-frontend/dist 发布到 kuaigeyun-dist 仓根（方案 A）
+publish_web_dist_to_repo() {
+    local web_dist_dir="$1" source_branch="$2" source_commit_full="$3" source_commit_short="$4" user_msg="$5"
+    load_deploy_env
+    local url path branch token repo_root git_path commit_msg
+    url="$(_read_repo_url_or_default WEB_DIST_REPO_URL "$DEFAULT_WEB_DIST_REPO_URL")"
+    path="$(read_deploy_env_value WEB_DIST_REPO_PATH || true)"
+    [ -n "$path" ] || path="$(_dist_default_repo_path)"
+    branch="$(read_deploy_env_value WEB_DIST_GIT_BRANCH || echo develop)"
+    token="$(_web_dist_repo_token)"
+    _warn_missing_https_token "Web dist 仓" "$url" "$token" "WEB_DIST_GIT_TOKEN"
+    [ -d "$web_dist_dir" ] || { log_error "缺少构建目录 ${web_dist_dir}"; return 1; }
+    [ -f "$web_dist_dir/index.html" ] || { log_error "缺少 ${web_dist_dir}/index.html"; return 1; }
+    [ -f "$web_dist_dir/login.html" ] || { log_error "缺少 ${web_dist_dir}/login.html"; return 1; }
+
+    sync_sibling_git_repo "kuaigeyun-dist" "$url" "$path" "$branch" "$token" || return 1
+    repo_root="$path"
+    git_path="$(_git_native_path "$repo_root")"
+    mkdir -p "$repo_root"
+
+    log_info "发布 Web dist → ${repo_root}（仓根，不含 .git）"
+    find "$repo_root" -mindepth 1 -maxdepth 1 ! -name '.git' -exec rm -rf {} + 2>/dev/null || true
+    if command -v rsync >/dev/null 2>&1; then
+        rsync -a "$web_dist_dir/" "$repo_root/" || {
+            log_error "rsync 构建产物到 dist 仓失败"
+            return 1
+        }
+    else
+        cp -a "$web_dist_dir/." "$repo_root/" || {
+            log_error "复制构建产物到 dist 仓失败"
+            return 1
+        }
+    fi
+    write_web_dist_meta_json "$repo_root/dist.meta.json" "$source_branch" "$source_commit_full" "$source_commit_short"
+    if [ ! -f "$repo_root/README.md" ]; then
+        cat >"$repo_root/README.md" <<'EOF'
+# kuaigeyun-dist
+
+PC Web 静态产物（Vite `dist`）发布仓：**仓库根目录**即 `index.html` / `login.html` / `assets/`。
+
+- 勿手工改产物；由主仓 `fast-deploy/build.web.sh` 构建并推送。
+- 部署机：`./fast-deploy/deploy.sh install-web-dist` 或生产 `update` 自动同步到 `riveredge-frontend/dist/`。
+- `dist.meta.json` 记录对应主仓源码 commit。
+EOF
+    fi
+
+    if [ -n "$user_msg" ]; then
+        commit_msg="${user_msg} (build-web @ ${source_commit_short})"
+    else
+        commit_msg="chore: build-web sync (build-web @ ${source_commit_short})"
+    fi
+
+    _git_cmd -C "$git_path" add -A
+    if _git_cmd -C "$git_path" diff --staged --quiet; then
+        log_error "dist 仓无变化，未提交（源码未影响前端产物？）"
+        return 1
+    fi
+    _git_cmd -C "$git_path" commit -m "$commit_msg" || return 1
+    local clean_url auth_url
+    clean_url="$(_git_strip_auth_url "$url")"
+    auth_url="$(_git_auth_url "$clean_url" "$token")"
+    if ! _git_cmd -C "$git_path" push "$auth_url" "HEAD:refs/heads/${branch}"; then
+        log_error "推送 kuaigeyun-dist 失败"
+        return 1
+    fi
+    log_ok "Web dist 已推送 → kuaigeyun-dist (${branch}) @ $(_git_cmd -C "$git_path" rev-parse --short HEAD)"
+}
+
+# shellcheck source=aoci_repo.sh
+source "$FAST_DEPLOY_DIR/lib/aoci_repo.sh"
+
 _git_cmd() {
     # argv 里的 https://oauth2:token@host 在 Git Bash/MSYS 会被当成 Windows 路径，收成 "?"
     MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL='*' GIT_TERMINAL_PROMPT=0 git "$@"
@@ -8051,6 +8217,10 @@ run_update_prod() {
     if [ "${SKIP_GIT_SYNC:-0}" != "1" ]; then
         sync_git_from_origin || return 1
     fi
+    if [ "${WEB_DIST_SYNC_ON_UPDATE:-1}" = "1" ]; then
+        log_info "同步 kuaigeyun-dist → ${FRONTEND_DIR}/dist …"
+        sync_web_dist_from_repo || return 1
+    fi
     recompose_extension_apps_if_enabled || return 1
     prepare_workbuddy_mcp_for_prod_deploy || true
     cmd_stop_prod || return 1
@@ -8183,6 +8353,12 @@ fd_dispatch() {
             ;;
         install-custom)
             cmd_install_extension_apps custom
+            ;;
+        install-web-dist|install-dist)
+            cmd_install_web_dist_repo
+            ;;
+        install-aoci|aoci-install)
+            cmd_install_aoci_repo
             ;;
         install-client|install-h5)
             cmd_install_client_repo

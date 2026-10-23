@@ -1,19 +1,17 @@
 #!/usr/bin/env bash
-# 构建 riveredge-frontend，历史仅保留 tip 一份 dist，并推送供生产机 git pull 部署。
+# 构建 riveredge-frontend，发布到 kuaigeyun-dist（仓根即 index.html/assets），主仓不再提交 dist。
 #
-# 流程：fetch 上游 → 落后则 pull --no-rebase 合并 → 校验源码已 commit
-#       → 剥离历史 dist → npm run build → 仅提交 dist → force-with-lease 推送。
-# 生产机 update 直接消费 Git 中的 dist，无需在服务器构建（见 cmd_ensure_frontend_dist）。
+# 流程：fetch 上游 → 落后则 pull --no-rebase → 校验源码已 commit → npm build
+#       → 推送到 sibling ../kuaigeyun-dist（或 deploy.env 配置的 WEB_DIST_REPO_*）
 #
-# 依赖：git-filter-repo（pip install git-filter-repo）
-# 前置：当前分支已设置上游（如 kuaigeyun/develop 或 origin/<branch>），且能访问该 remote。
-# 硬性要求：除 riveredge-frontend/dist 外工作区必须干净（已 commit）；否则 filter-repo 会冲掉本地源码。
+# 生产机 update：git pull 主仓源码 + sync kuaigeyun-dist → riveredge-frontend/dist（见 cmd_ensure_frontend_dist）
+#
 # Usage: ./fast-deploy/build.web.sh [dist 提交说明]
 #
 # 环境变量：
-#   BUILD_WEB_SKIP_HISTORY_REWRITE=1  跳过历史剥离与普通 push（调试/应急）
-#   BUILD_WEB_SKIP_PULL=1             跳过「落后则自动 merge 拉取」（仅调试）
-#   BUILD_WEB_GC=1                    剥离后 git gc（默认关）
+#   BUILD_WEB_SKIP_PULL=1           跳过「落后则自动 merge 拉取」（仅调试）
+#   BUILD_WEB_SKIP_DIST_PUBLISH=1   只构建不推 dist 仓（本地验证）
+#   BUILD_WEB_LEGACY_MAIN_DIST=1    旧行为：filter-repo + 在主仓提交 dist（不推荐）
 
 set -euo pipefail
 export NODE_OPTIONS="--max-old-space-size=16384"
@@ -22,6 +20,9 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" && pwd)"
 PROJECT_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 # shellcheck source=lib/build_web_git.sh
 source "$SCRIPT_DIR/lib/build_web_git.sh"
+export DEPLOY_MODE=dev
+# shellcheck source=lib/common.sh
+source "$SCRIPT_DIR/lib/common.sh"
 
 cd "$PROJECT_ROOT" || exit 1
 
@@ -55,7 +56,6 @@ if [ "${BEHIND}" != "0" ]; then
     exit 1
   fi
   echo "本地落后 ${BEHIND} 个提交，先 git pull --no-rebase 合并上游再构建..."
-  # 合并前再次确认非 dist 工作区干净，避免 pull 把本地半成品带进冲突
   build_web_assert_source_tree_committed
   git pull --no-rebase "$UPSTREAM_REMOTE" "$UPSTREAM_BRANCH" || {
     echo "错误: 与上游合并失败，请先手动解决冲突后再执行 build.web.sh。"
@@ -70,15 +70,19 @@ if [ "${BEHIND}" != "0" ]; then
   fi
 fi
 
+SOURCE_COMMIT_FULL=$(git rev-parse HEAD)
 SOURCE_COMMIT=$(git rev-parse --short HEAD)
 SOURCE_MSG=$(git log -1 --pretty=%s)
 
 echo "构建 Web: ${SOURCE_COMMIT} ${SOURCE_MSG}"
 
-build_web_strip_dist_from_history
+build_web_assert_source_tree_committed
+
+if [ "${BUILD_WEB_LEGACY_MAIN_DIST:-0}" = "1" ]; then
+  build_web_strip_dist_from_history
+fi
 
 cd "$PROJECT_ROOT/riveredge-frontend"
-# P5-3：构建前显式同步 CAD wasm/workers（postinstall 已有，部署机无 node_modules 变更时仍需）
 SYNC_START=$SECONDS
 npm run sync:libredwg
 echo "sync:libredwg 耗时 $((SECONDS - SYNC_START))s"
@@ -90,39 +94,48 @@ WEB_DIST="$PROJECT_ROOT/riveredge-frontend/dist"
 test -f "$WEB_DIST/index.html"
 test -f "$WEB_DIST/login.html"
 
-cd "$PROJECT_ROOT"
-git add -A riveredge-frontend/dist
-
-git diff --staged --quiet && {
-  echo "错误: dist 无变化，无需提交。"
-  echo "（源码改动须先单独 commit；本脚本只提交 riveredge-frontend/dist。）"
-  exit 1
-}
-
 USER_MSG=${1:-}
-if [ -n "$USER_MSG" ]; then
-  COMMIT_MSG="$USER_MSG (build-web @ ${SOURCE_COMMIT})"
-else
-  COMMIT_MSG="chore: build-web sync (build-web @ ${SOURCE_COMMIT})"
-fi
 
-git commit -m "$COMMIT_MSG"
-build_web_verify_single_dist_commit || true
-
-# 构建耗时长，推送前再合一次上游，降低 period 内被并行推送打成 non-FF 的概率
-git fetch "$UPSTREAM_REMOTE" "$UPSTREAM_BRANCH"
-BEHIND_AFTER=$(git rev-list --count HEAD.."@{upstream}")
-if [ "${BEHIND_AFTER}" != "0" ]; then
-  if [ "${BUILD_WEB_SKIP_PULL:-0}" = "1" ]; then
-    echo "错误: 构建后本地落后于 ${UPSTREAM_REF}，且 BUILD_WEB_SKIP_PULL=1，拒绝推送。"
-    exit 1
-  fi
-  echo "构建期间上游前进 ${BEHIND_AFTER} 个提交，推送前再 git pull --no-rebase..."
-  git pull --no-rebase "$UPSTREAM_REMOTE" "$UPSTREAM_BRANCH" || {
-    echo "错误: 推送前与上游合并失败，请先手动解决冲突。"
+if [ "${BUILD_WEB_LEGACY_MAIN_DIST:-0}" = "1" ]; then
+  cd "$PROJECT_ROOT"
+  git add -A riveredge-frontend/dist
+  git diff --staged --quiet && {
+    echo "错误: dist 无变化，无需提交。"
     exit 1
   }
+  if [ -n "$USER_MSG" ]; then
+    COMMIT_MSG="$USER_MSG (build-web @ ${SOURCE_COMMIT})"
+  else
+    COMMIT_MSG="chore: build-web sync (build-web @ ${SOURCE_COMMIT})"
+  fi
+  git commit -m "$COMMIT_MSG"
+  build_web_verify_single_dist_commit || true
+  git fetch "$UPSTREAM_REMOTE" "$UPSTREAM_BRANCH"
+  BEHIND_AFTER=$(git rev-list --count HEAD.."@{upstream}")
+  if [ "${BEHIND_AFTER}" != "0" ]; then
+    if [ "${BUILD_WEB_SKIP_PULL:-0}" = "1" ]; then
+      echo "错误: 构建后本地落后于 ${UPSTREAM_REF}，且 BUILD_WEB_SKIP_PULL=1，拒绝推送。"
+      exit 1
+    fi
+    echo "构建期间上游前进 ${BEHIND_AFTER} 个提交，推送前再 git pull --no-rebase..."
+    git pull --no-rebase "$UPSTREAM_REMOTE" "$UPSTREAM_BRANCH" || {
+      echo "错误: 推送前与上游合并失败，请先手动解决冲突。"
+      exit 1
+    }
+  fi
+  build_web_push_with_lease "$CURRENT_BRANCH"
+  echo "完成（legacy）: 主仓已推送 dist @ ${SOURCE_COMMIT}"
+  exit 0
 fi
 
-build_web_push_with_lease "$CURRENT_BRANCH"
-echo "完成: $(git rev-parse --short HEAD) 已推送到 ${UPSTREAM_REMOTE}/${CURRENT_BRANCH}（历史仅 tip 含 dist）"
+if [ "${BUILD_WEB_SKIP_DIST_PUBLISH:-0}" = "1" ]; then
+  echo "BUILD_WEB_SKIP_DIST_PUBLISH=1：已构建 ${WEB_DIST}，跳过 kuaigeyun-dist 发布。"
+  exit 0
+fi
+
+publish_web_dist_to_repo "$WEB_DIST" "$UPSTREAM_BRANCH" "$SOURCE_COMMIT_FULL" "$SOURCE_COMMIT" "$USER_MSG" || exit 1
+
+echo "完成: Web dist 已发布到 kuaigeyun-dist（主仓源码请单独 git push，不含 dist）"
+if [ "${AHEAD}" != "0" ] || [ "$(git rev-list --count "@{upstream}"..HEAD)" != "0" ]; then
+  echo "提示: 主仓仍有未推送源码提交，请执行: git push ${UPSTREAM_REMOTE} ${CURRENT_BRANCH}"
+fi

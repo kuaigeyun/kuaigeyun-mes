@@ -421,6 +421,7 @@ const PurchaseReturnsPage: React.FC = () => {
   >([]);
   const [poPullLineBatch, setPoPullLineBatch] = useState<Record<number, string>>({});
   const [prPullLineBatch, setPrPullLineBatch] = useState<Record<number, string>>({});
+  const [prPullLineQty, setPrPullLineQty] = useState<Record<number, number>>({});
   const [prPullLineWh, setPrPullLineWh] = useState<Record<number, number>>({});
   const [prPullBatchWarehouseId, setPrPullBatchWarehouseId] = useState<number | undefined>();
   const [poPullWarehouseOptions, setPoPullWarehouseOptions] = useState<Array<{ label: string; value: number }>>([]);
@@ -932,6 +933,7 @@ const PurchaseReturnsPage: React.FC = () => {
       }
       const lineBatches: Record<number, string> = {};
       const lineWarehouses: Record<number, number> = {};
+      const lineQuantities: Record<number, number> = {};
       for (const row of selectedRows) {
         const id = Number(row.id);
         if (!(id > 0)) continue;
@@ -960,11 +962,31 @@ const PurchaseReturnsPage: React.FC = () => {
           return;
         }
         lineWarehouses[id] = wh;
+        const maxQty = Number(row.remaining_quantity ?? row.suggested_quantity ?? 0);
+        const qty = Number(prPullLineQty[id] ?? maxQty);
+        if (!Number.isFinite(qty) || qty <= 0) {
+          messageApi.error(
+            t('app.kuaizhizao.purchaseReturn.pull.returnQtyInvalid', {
+              material: row.material_code || row.material_name || '-',
+            }),
+          );
+          return;
+        }
+        if (Number.isFinite(maxQty) && maxQty > 0 && qty > maxQty) {
+          messageApi.error(
+            t('app.kuaizhizao.purchaseReturn.pull.returnQtyExceeds', {
+              material: row.material_code || row.material_name || '-',
+            }),
+          );
+          return;
+        }
+        lineQuantities[id] = qty;
       }
       try {
         const res = await warehouseApi.purchaseReturn.pullFromPurchaseReceiptItems(selectedIds, {
           lineBatches,
           lineWarehouses,
+          lineQuantities,
         });
         messageApi.success(
           res.message ||
@@ -975,6 +997,7 @@ const PurchaseReturnsPage: React.FC = () => {
         );
         pullFromPurchaseReceiptQuery.closeModal();
         setPrPullLineBatch({});
+        setPrPullLineQty({});
         setPrPullLineWh({});
         setPrPullBatchWarehouseId(undefined);
         pullSourceReceiptIdRef.current = undefined;
@@ -1007,6 +1030,33 @@ const PurchaseReturnsPage: React.FC = () => {
     next.delete('pullPurchaseReceiptId');
     setSearchParams(next, { replace: true });
   }, []);
+
+  useEffect(() => {
+    if (!pullFromPurchaseReceiptQuery.open) return;
+    const rows = pullFromPurchaseReceiptQuery.dataSource;
+    if (!rows.length) return;
+    setPrPullLineQty((prev) => {
+      let changed = false;
+      const next = { ...prev };
+      for (const row of rows) {
+        const id = Number(row.id);
+        if (!(id > 0) || next[id] != null) continue;
+        const remaining = Number(row.remaining_quantity ?? 0);
+        const suggested = Number(row.suggested_quantity ?? 0);
+        const defaultQty =
+          Number.isFinite(remaining) && remaining > 0
+            ? remaining
+            : Number.isFinite(suggested) && suggested > 0
+              ? suggested
+              : 0;
+        if (defaultQty > 0) {
+          next[id] = defaultQty;
+          changed = true;
+        }
+      }
+      return changed ? next : prev;
+    });
+  }, [pullFromPurchaseReceiptQuery.open, pullFromPurchaseReceiptQuery.dataSource]);
 
   useEffect(() => {
     if (!pullFromPurchaseReceiptQuery.open) return;
@@ -2219,11 +2269,39 @@ const PurchaseReturnsPage: React.FC = () => {
         ),
       },
       {
-        title: t('common.quantity'),
-        dataIndex: 'suggested_quantity',
-        width: 88,
+        title: t('app.kuaizhizao.purchaseReturn.returnQuantity'),
+        key: 'return_quantity',
+        width: 100,
         align: 'right',
-        render: (v) => formatQuantity(v),
+        render: (_: unknown, record: PurchaseReceiptReturnPullLine) => {
+          const maxQty = Number(record.remaining_quantity ?? record.suggested_quantity ?? 0);
+          const value = prPullLineQty[record.id] ?? (maxQty > 0 ? maxQty : undefined);
+          return (
+            <InputNumber
+              size="small"
+              style={{ width: '100%', minWidth: 72 }}
+              min={0}
+              max={maxQty > 0 ? maxQty : undefined}
+              precision={4}
+              value={value}
+              status={value == null || !(Number(value) > 0) ? 'error' : undefined}
+              onClick={(e) => e.stopPropagation()}
+              onChange={(next) => {
+                if (next == null) {
+                  setPrPullLineQty((prev) => {
+                    const copy = { ...prev };
+                    delete copy[record.id];
+                    return copy;
+                  });
+                  return;
+                }
+                const parsed = Number(next);
+                if (!Number.isFinite(parsed)) return;
+                setPrPullLineQty((prev) => ({ ...prev, [record.id]: parsed }));
+              }}
+            />
+          );
+        },
       },
       {
         title: t('app.kuaizhizao.salesOrder.colShippedQty'),
@@ -2295,7 +2373,7 @@ const PurchaseReturnsPage: React.FC = () => {
           ),
       },
     ],
-    [t, i18n.language, prPullLineBatch, prPullLineWh, poPullWarehouseOptions],
+    [t, i18n.language, prPullLineBatch, prPullLineQty, prPullLineWh, poPullWarehouseOptions],
   );
 
   const detailTableColumns: ProColumns<PurchaseReturnItemRow>[] = useMemo(

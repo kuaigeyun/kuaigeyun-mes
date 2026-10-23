@@ -5791,6 +5791,17 @@ async def pull_purchase_returns_from_purchase_receipt_items(
                 continue
             if item_key > 0 and wh_val > 0:
                 line_warehouses[item_key] = wh_val
+    line_quantities: Dict[int, float] = {}
+    raw_line_qty = request.get("line_quantities")
+    if isinstance(raw_line_qty, dict):
+        for k, v in raw_line_qty.items():
+            try:
+                item_key = int(k)
+                qty_val = float(v)
+            except (TypeError, ValueError):
+                continue
+            if item_key > 0 and qty_val > 0:
+                line_quantities[item_key] = qty_val
     from apps.kuaizhizao.models.purchase_receipt_item import PurchaseReceiptItem
 
     source_items = await PurchaseReceiptItem.filter(tenant_id=tenant_id, id__in=selected_ids).only(
@@ -5809,6 +5820,7 @@ async def pull_purchase_returns_from_purchase_receipt_items(
             created_by=current_user.id,
             line_batches=line_batches or None,
             line_warehouses=line_warehouses or None,
+            line_quantities=line_quantities or None,
         )
     except NotFoundError as e:
         raise HTTPException(status_code=http_status.HTTP_404_NOT_FOUND, detail=str(e))

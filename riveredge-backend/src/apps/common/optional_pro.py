@@ -22,6 +22,7 @@ _PRO_APPS = frozenset(
     }
 )
 _PRO_APP_PREFIXES = ("ind_", "spoke_")
+_HOST_FINANCE_MODULE_PREFIX = "apps.kuaizhizao.finance."
 
 
 def _normalize_pro_app(app_code: str) -> str:
@@ -145,14 +146,26 @@ def require_pro_orm(app_code: str) -> None:
     )
 
 
+def _is_host_finance_module(path: str) -> bool:
+    return (path or "").startswith(_HOST_FINANCE_MODULE_PREFIX)
+
+
 def import_pro_module(module_path: str) -> ModuleType:
     """
-    导入专业包模块。
+    导入专业包模块，或快制造宿主财务管理（apps.kuaizhizao.finance.*）。
     缺失时抛 BusinessLogicError（明确能力缺口），禁止静默降级为假实现。
     """
     path = (module_path or "").strip()
     if not path.startswith("apps."):
         raise ValueError(f"invalid pro module path: {module_path!r}")
+    if _is_host_finance_module(path):
+        require_finance_orm()
+        try:
+            return importlib.import_module(path)
+        except ImportError as exc:
+            raise BusinessLogicError(
+                "快制造财务管理模块加载失败，请确认快制造已启用并重启服务后再试。"
+            ) from exc
     parts = path.split(".")
     app = parts[1] if len(parts) > 1 else ""
     if not _is_known_pro_app(app):
@@ -178,6 +191,13 @@ def import_pro_attr(module_path: str, attr: str) -> Any:
 def try_import_pro_module(module_path: str) -> Optional[ModuleType]:
     """仅用于「无专业包则跳过该分支」的只读探测；不得用于掩盖业务错误。"""
     path = (module_path or "").strip()
+    if _is_host_finance_module(path):
+        if not finance_orm_ready():
+            return None
+        try:
+            return importlib.import_module(path)
+        except ImportError:
+            return None
     parts = path.split(".")
     app = parts[1] if len(parts) > 1 else ""
     if not _is_known_pro_app(app) or not pro_app_available(app):

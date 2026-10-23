@@ -25,7 +25,8 @@ riveredge-frontend/.expo/
 *.tsbuildinfo
 
 # ===== 构建产物 =====
-# riveredge-frontend/dist/ 不忽略：支持本机构建后提交，云服务器拉取即用（弱机器上现构建过慢）。
+# PC Web 静态产物发布在专用仓 kuaigeyun-dist（根目录即 index.html/assets）；主仓不再入库。
+riveredge-frontend/dist/
 # 误生成在 src 下的构建输出勿提交：
 riveredge-frontend/src/dist/
 riveredge-frontend/src/dev-dist/
@@ -60,13 +61,12 @@ riveredge-backend/backups/
 .agent-teams/
 .agent-audit/
 .argo/
-# AOCI：默认忽略 .aoci 运行时；正式治理资产放行（与 .aoci/.gitignore 白名单一致）
+# AOCI：正式索引在 kuaigeyun-aoci；主仓 deploy.sh install-aoci 同步到工作区（MCP 仍绑主仓根）
+aoci.txt
+aoci.meta.txt
+aoci.code.txt
 .aoci/*
 !.aoci/.gitignore
-!.aoci/baseline.json
-!.aoci/database-baseline.json
-!.aoci/config.json
-!.aoci/curation.json
 # Cursor：记忆库与 Agent 规则入库；本机 MCP/会话配置不入库
 .cursor/*
 !.cursor/memory/

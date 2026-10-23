@@ -122,6 +122,16 @@ function paymentApplicationSourceTypeLabel(t: TFunction, sourceType: string | un
   return st;
 }
 
+/** 采购订单预付等明细尚无应付单，后端不要求 payable_id */
+function paymentApplicationLineNeedsPayable(
+  lineKind: string | undefined,
+  sourceType: string | undefined,
+): boolean {
+  if (String(lineKind || '').trim() === 'prepayment') return false;
+  if (String(sourceType || '').trim() === 'purchase_order') return false;
+  return true;
+}
+
 function resolvePaymentApplicationLinkedDocType(sourceType: string): string {
   const st = normalizeLinkedDocumentType(sourceType);
   if (st === 'purchase_order' || st === 'purchase_receipt') return st;
@@ -1021,6 +1031,9 @@ const PaymentApplicationsPage: React.FC = () => {
                   <Form.Item name={[field.name, 'payableCode']} hidden>
                     <Input />
                   </Form.Item>
+                  <Form.Item name={[field.name, 'lineKind']} hidden>
+                    <Input />
+                  </Form.Item>
                   <Form.Item shouldUpdate style={{ margin: 0 }}>
                     {() => {
                       const st = formRef.current?.getFieldValue(['items', field.name, 'sourceType']);
@@ -1054,40 +1067,71 @@ const PaymentApplicationsPage: React.FC = () => {
               width: 200,
               render: (_: unknown, field: FormListFieldData) => (
                 <Form.Item
-                  name={[field.name, 'payableId']}
-                  style={{ margin: 0 }}
-                  rules={[{ required: true }]}
+                  noStyle
+                  dependencies={[
+                    ['items', field.name, 'lineKind'],
+                    ['items', field.name, 'sourceType'],
+                  ]}
                 >
-                  <Select
-                    size="small"
-                    showSearch
-                    optionFilterProp="label"
-                    loading={payablesLoading}
-                    disabled={!payableSupplierId}
-                    placeholder={
-                      payableSupplierId
-                        ? t('app.kuaizhizao.paymentApplication.selectPayable')
-                        : t('app.kuaizhizao.paymentApplication.selectSupplierFirst')
+                  {() => {
+                    const lineKind = formRef.current?.getFieldValue(['items', field.name, 'lineKind']);
+                    const sourceType = formRef.current?.getFieldValue([
+                      'items',
+                      field.name,
+                      'sourceType',
+                    ]);
+                    const needsPayable = paymentApplicationLineNeedsPayable(lineKind, sourceType);
+                    if (!needsPayable) {
+                      return (
+                        <span style={{ color: 'var(--ant-color-text-secondary)' }}>
+                          {t('app.kuaizhizao.paymentApplication.payableOptionalPrepayment')}
+                        </span>
+                      );
                     }
-                    options={payableOptions.map((p) => ({
-                      value: p.payableId,
-                      label: `${p.payableCode} (${formatCurrencyAmount(p.maxRequestAmount)})`,
-                    }))}
-                    onChange={(payableId: number) => {
-                      const opt = payableOptions.find((p) => p.payableId === payableId);
-                      const cur = formRef.current?.getFieldValue(['items', field.name]) || {};
-                      const keepSource = Boolean(cur.sourceType && cur.sourceType !== 'payable');
-                      formRef.current?.setFieldValue(['items', field.name], {
-                        ...cur,
-                        payableId,
-                        payableCode: opt?.payableCode,
-                        sourceType: keepSource ? cur.sourceType : 'payable',
-                        sourceId: keepSource ? cur.sourceId : payableId,
-                        sourceCode: keepSource ? cur.sourceCode : opt?.payableCode,
-                        requestAmount: cur.requestAmount ?? opt?.maxRequestAmount,
-                      });
-                    }}
-                  />
+                    return (
+                      <Form.Item
+                        name={[field.name, 'payableId']}
+                        style={{ margin: 0 }}
+                        rules={[
+                          {
+                            required: true,
+                            message: t('app.kuaizhizao.paymentApplication.selectPayable'),
+                          },
+                        ]}
+                      >
+                        <Select
+                          size="small"
+                          showSearch
+                          optionFilterProp="label"
+                          loading={payablesLoading}
+                          disabled={!payableSupplierId}
+                          placeholder={
+                            payableSupplierId
+                              ? t('app.kuaizhizao.paymentApplication.selectPayable')
+                              : t('app.kuaizhizao.paymentApplication.selectSupplierFirst')
+                          }
+                          options={payableOptions.map((p) => ({
+                            value: p.payableId,
+                            label: `${p.payableCode} (${formatCurrencyAmount(p.maxRequestAmount)})`,
+                          }))}
+                          onChange={(payableId: number) => {
+                            const opt = payableOptions.find((p) => p.payableId === payableId);
+                            const cur = formRef.current?.getFieldValue(['items', field.name]) || {};
+                            const keepSource = Boolean(cur.sourceType && cur.sourceType !== 'payable');
+                            formRef.current?.setFieldValue(['items', field.name], {
+                              ...cur,
+                              payableId,
+                              payableCode: opt?.payableCode,
+                              sourceType: keepSource ? cur.sourceType : 'payable',
+                              sourceId: keepSource ? cur.sourceId : payableId,
+                              sourceCode: keepSource ? cur.sourceCode : opt?.payableCode,
+                              requestAmount: cur.requestAmount ?? opt?.maxRequestAmount,
+                            });
+                          }}
+                        />
+                      </Form.Item>
+                    );
+                  }}
                 </Form.Item>
               ),
             },
