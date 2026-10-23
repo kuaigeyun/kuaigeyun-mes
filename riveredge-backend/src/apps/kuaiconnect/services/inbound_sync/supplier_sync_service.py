@@ -39,7 +39,7 @@ SUPPLIER_SYNC_STRING_FIELDS = frozenset({
     "industry_code", "source_channel_code", "tax_registration_no", "invoice_title",
     "invoice_address", "invoice_phone", "invoice_bank_name", "invoice_bank_account",
     "invoice_type_code", "taxpayer_type_code", "legal_representative",
-    "enterprise_type_code", "settlement_method_code", "buyer_name",
+    "enterprise_type_code", "default_payment_method_code", "settlement_terms_code", "buyer_name",
 })
 SUPPLIER_SYNC_BOOL_FIELDS = frozenset({"is_active"})
 SUPPLIER_SYNC_DECIMAL_FIELDS = frozenset({"estimated_annual_purchase", "credit_limit"})

@@ -426,6 +426,9 @@ ${data.previewUrl ? `<img src="${escapeHtml(data.previewUrl)}" alt="${escapeHtml
   const [stepBomOpen, setStepBomOpen] = useState(false);
   const [stepBomDrawing, setStepBomDrawing] = useState<EngineeringDrawing | null>(null);
   const [listView, setListView] = useState<DrawingListView>('current');
+  /** 与 params.listView 双写：request 读 ref，避免 ProTable 入参尚未提交时闭包仍用旧 view */
+  const listViewRef = useRef<DrawingListView>(listView);
+  listViewRef.current = listView;
   const [requireChangeSummaryOnEdit, setRequireChangeSummaryOnEdit] = useState(false);
   const [revisions, setRevisions] = useState<EngineeringDrawingRevisionBrief[]>([]);
   const [revisionsLoading, setRevisionsLoading] = useState(false);
@@ -2099,7 +2102,7 @@ ${data.previewUrl ? `<img src="${escapeHtml(data.previewUrl)}" alt="${escapeHtml
           columnPersistenceId="apps.master-data.pages.process.drawings.folder-v9"
           showAdvancedSearch
           permissionResource={DRAWING_PERMISSION}
-          params={{ drawingTreeFilter: treeFilter }}
+          params={{ drawingTreeFilter: treeFilter, listView }}
           tanstackQuery={{ queryKeyPrefix: tableQueryKey }}
           columns={alignProColumns(columns, MASTER_DATA_LIST_FIELD_RANK)}
           headerTitle={t('app.master-data.menu.process.drawings')}
@@ -2120,8 +2123,9 @@ ${data.previewUrl ? `<img src="${escapeHtml(data.previewUrl)}" alt="${escapeHtml
                   { label: t('app.master-data.drawings.viewAllRevisions'), value: 'all' },
                 ]}
                 onChange={(value) => {
-                  setListView(value as DrawingListView);
-                  actionRef.current?.reload();
+                  const next = value as DrawingListView;
+                  listViewRef.current = next;
+                  setListView(next);
                 }}
               />
             </>
@@ -2210,6 +2214,8 @@ ${data.previewUrl ? `<img src="${escapeHtml(data.previewUrl)}" alt="${escapeHtml
               const advancedDrawingType = pickSearchString(searchFormValues, 'drawingType') as
                 | DrawingType
                 | undefined;
+              const view =
+                (params.listView as DrawingListView | undefined) ?? listViewRef.current;
               const res = await drawingApi.list({
                 skip: ((params.current || 1) - 1) * (params.pageSize || 20),
                 limit: params.pageSize || 20,
@@ -2223,7 +2229,7 @@ ${data.previewUrl ? `<img src="${escapeHtml(data.previewUrl)}" alt="${escapeHtml
                 processRouteUuid: tf.processRouteUuid,
                 folderUuid: tf.folderUuid,
                 unclassified: tf.unclassified,
-                view: listView,
+                view,
               });
               const enriched = meta?.purpose === 'prefetch'
                 ? res.data ?? []

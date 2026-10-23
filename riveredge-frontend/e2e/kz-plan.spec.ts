@@ -1,0 +1,272 @@
+/**
+ * 计划管理 E2E（API 夹具模式，参考 equipmentApi.ts）
+ *
+ * 菜单范围：dashboard / demand-management / demand-computation / demand-change /
+ *           rolling-scheduling / reports/*
+ *
+ * 已知权限事实（xiaofeng @ tenant 3）：5 个 plan-management 模块仅有 :display 授权，
+ *   无 :read/:create/:update/:delete，且菜单树仍展示全部 7 个叶子菜单 → 菜单与授权脱节（缺陷，报告单列）。
+ * 因此测试策略：
+ *   - T1 记录全部 GET 路由的 200/403 分布（403 属权限配置问题，不作为接口可用性缺陷）
+ *   - T3 主链以 403 精确性为核心断言：读/写/状态流转/删除各返回 403 而非 500/404/200
+ *   - T2/T4 校验 4xx/403 行为与必填校验（Pydantic 校验先于 RBAC 生效时）
+ * 测试数据一律 TEST-PLAN- 前缀；本账号无 create 权限，不产生残留数据。
+ */
+import { expect, test } from '@playwright/test';
+import { BACKEND_URL, TENANT_ID, apiLogin } from './helpers/session';
+import { uniqueSuffix } from './helpers/equipmentApi';
+
+let cachedToken: string | null = null;
+
+async function getAccessToken(forceRefresh = false): Promise<string> {
+  if (cachedToken && !forceRefresh) return cachedToken;
+  const login = await apiLogin();
+  cachedToken = login.accessToken;
+  return cachedToken;
+}
+
+async function api(
+  method: string,
+  path: string,
+  body?: unknown,
+  retried = false,
+): Promise<{ status: number; data: any }> {
+  const token = await getAccessToken(retried);
+  let res: Response;
+  try {
+    res = await fetch(`${BACKEND_URL}/api/v1/apps/kuaizhizao${path}`, {
+      method,
+      headers: {
+        Authorization: `Bearer ${token}`,
+        'X-Tenant-ID': String(TENANT_ID),
+        // 全站写门禁：POST/PUT/PATCH/DELETE 必须携带官方 X-Client-Channel
+        'X-Client-Channel': 'pc',
+        'Content-Type': 'application/json; charset=utf-8',
+        Accept: 'application/json',
+      },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+  } catch (err) {
+    if (!retried) return api(method, path, body, true);
+    throw err;
+  }
+  const text = await res.text();
+  let data: any = null;
+  try {
+    data = text ? JSON.parse(text) : null;
+  } catch {
+    data = { raw: text };
+  }
+  // 连库抖动 5xx：刷新 token 后重试一次
+  if (res.status >= 500 && !retried) {
+    cachedToken = null;
+    return api(method, path, body, true);
+  }
+  return { status: res.status, data };
+}
+
+function q(params: Record<string, string | number | boolean>): string {
+  const qs = new URLSearchParams();
+  Object.entries(params).forEach(([k, v]) => qs.set(k, String(v)));
+  const s = qs.toString();
+  return s ? `?${s}` : '';
+}
+
+/** 403 断言：记录 403 拒绝原因（rbac_denied / client_channel_reject），403 即可用，拒绝原因供报告 */
+const denialReasons: string[] = [];
+function expect403(status: number, data: any, ctx: string) {
+  expect(
+    status,
+    `${ctx} 期望 403，实际 ${status}: ${JSON.stringify(data)?.slice(0, 200)}`,
+  ).toBe(403);
+  const text = JSON.stringify(data || '');
+  const reason = /ACCESS_DENIED/.test(text)
+    ? 'rbac_denied'
+    : /AUTHORIZATION_ERROR|非官方客户端/.test(text)
+      ? 'client_channel_reject'
+      : 'other';
+  denialReasons.push(`${ctx}=${reason}`);
+}
+
+test.describe('计划管理 E2E', () => {
+  test.describe.configure({ mode: 'serial' });
+
+  test('T1 列表/查询接口可用性（记录 200/403 分布）', async () => {
+    const checks: Array<{ name: string; status: number; evidence?: string }> = [];
+    const get = async (name: string, path: string) => {
+      const { status, data } = await api('GET', path);
+      checks.push({ name, status, evidence: status === 200 ? undefined : JSON.stringify(data)?.slice(0, 200) });
+    };
+
+    await get('dashboard/statistics', '/dashboard/statistics');
+    await get('dashboard/plan-reliability', '/dashboard/plan-reliability');
+    await get('demands/statistics', '/demands/statistics');
+    await get('demands 列表', '/demands' + q({ limit: 10 }));
+    await get('demands/keyword=TEST-PLAN-', '/demands' + q({ keyword: 'TEST-PLAN-', limit: 10 }));
+    await get('computations/statistics', '/demand-computations/statistics');
+    await get('computations 列表', '/demand-computations' + q({ limit: 10 }));
+    await get('computations/history', '/demand-computations/history' + q({ limit: 10 }));
+    await get('change-events/pending', '/demand-computations/change-events/pending' + q({ limit: 10 }));
+    await get('replan-dashboard', '/demand-computations/replan-dashboard');
+    await get('replan-tasks', '/demand-computations/replan-tasks' + q({ limit: 10 }));
+    await get('rolling/next-workday', '/rolling-schedules/next-workday');
+    await get('rolling/by-date(今天)', `/rolling-schedules/by-date/${new Date().toISOString().slice(0, 10)}`);
+    await get('reports/inventory', '/reports/inventory' + q({ limit: 5 }));
+    await get('reports/plans', '/reports/plans' + q({ limit: 5 }));
+
+    console.table(checks);
+    // 接口可用：允许 200/204/403（403 = 权限拒绝，属授权配置问题，非接口不可用）；
+    // 不允许 404（路由缺失）/ 5xx（服务端异常）
+    const broken = checks.filter((c) => c.status === 404 || c.status >= 500);
+    expect(
+      broken.map((c) => `${c.name} → ${c.status}${c.evidence ? ' ' + c.evidence : ''}`),
+      `以下查询路由 404/5xx（接口不可用）: ${broken.map((c) => c.name).join('、')}`,
+    ).toEqual([]);
+    // 记录 403 分布供报告
+    const denied = checks.filter((c) => c.status === 403);
+    console.log(`[kz-plan] 403 分布(${denied.length}/${checks.length}): ${denied.map((c) => c.name).join('、')}`);
+  });
+
+  test('T1b 无 token 时接口返回 401/403（鉴权门禁）', async () => {
+    const res = await fetch(`${BACKEND_URL}/api/v1/apps/kuaizhizao/demands`, {
+      headers: { 'X-Tenant-ID': String(TENANT_ID) },
+    });
+    expect(res.status, `无 token 应拒绝访问，实际 ${res.status}`).toBeGreaterThanOrEqual(401);
+    expect(res.status).toBeLessThan(500);
+  });
+
+  test('T1c 写接口无 X-Client-Channel 时全站写门禁拒绝（403 渠道门禁）', async () => {
+    const token = await getAccessToken();
+    const res = await fetch(`${BACKEND_URL}/api/v1/apps/kuaizhizao/demands`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${token}`,
+        'X-Tenant-ID': String(TENANT_ID),
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ demand_type: 'demand_plan', demand_name: 'TEST-PLAN-渠道门禁', business_mode: 'MTS', start_date: '2026-10-23' }),
+    });
+    expect(res.status, `无渠道头的写请求应被 403 渠道门禁拒绝，实际 ${res.status}`).toBe(403);
+    const text = await res.text();
+    expect(text).toMatch(/X-Client-Channel|非官方客户端|integration/);
+  });
+
+  test('T2 必填校验：缺关键字段的创建请求应 4xx（422/403，不得 5xx）', async () => {
+    // demand_plan 缺 demand_type/business_mode/start_date → 期望 422（Pydantic 先于 RBAC）或 403
+    const bad = await api('POST', '/demands', {
+      customer_name: 'TEST-PLAN-缺字段',
+    });
+    expect([403, 422], `POST /demands 缺必填字段 → ${bad.status}: ${JSON.stringify(bad.data)?.slice(0, 200)}`)
+      .toContain(bad.status);
+
+    // 需求计算缺 demand_id 与 computation_params → 期望 422 或 403
+    const bad2 = await api('POST', '/demand-computations', {
+      notes: 'TEST-PLAN-缺字段',
+    });
+    expect([403, 422], `POST /demand-computations 缺必填 → ${bad2.status}: ${JSON.stringify(bad2.data)?.slice(0, 200)}`)
+      .toContain(bad2.status);
+  });
+
+  test('T3 主链写操作权限门禁：无 create/update 授权时全部 403（不得 5xx/200）', async () => {
+    const suffix = uniqueSuffix();
+    const today = new Date().toISOString().slice(0, 10);
+
+    // 3.1 创建需求计划（需求管理 :create）
+    const create = await api('POST', '/demands', {
+      demand_type: 'demand_plan',
+      demand_name: `TEST-PLAN-需求计划-${suffix}`,
+      business_mode: 'MTS',
+      start_date: today,
+      items: [
+        {
+          material_id: 1, material_code: 'MAT-0001', material_name: '测试物料A',
+          material_unit: '个', required_quantity: 10, delivery_date: today, unit_price: 100,
+        },
+      ],
+    });
+    expect403(create.status, create.data, 'POST /demands 创建需求计划');
+
+    // 3.2 编辑需求（:update）
+    const put = await api('PUT', '/demands/1', { priority: 3 });
+    expect403(put.status, put.data, 'PUT /demands/{id} 编辑需求');
+
+    // 3.3 状态流转：提交/审核/关闭（:submit / :approve / :execute）
+    for (const action of ['submit', 'approve', 'close']) {
+      const r = await api('POST', `/demands/1/${action}`);
+      expect403(r.status, r.data, `POST /demands/1/${action}`);
+    }
+
+    // 3.4 删除（:delete）
+    const del = await api('DELETE', '/demands/1');
+    expect403(del.status, del.data, 'DELETE /demands/1');
+
+    // 3.5 创建需求计算（:create）
+    const cc = await api('POST', '/demand-computations', {
+      demand_id: 1,
+      computation_params: {},
+    });
+    expect403(cc.status, cc.data, 'POST /demand-computations 创建计算');
+
+    // 3.6 执行计算（:update）
+    const ex = await api('POST', '/demand-computations/1/execute', {});
+    expect403(ex.status, ex.data, 'POST /demand-computations/1/execute');
+
+    // 3.7 变更事件创建（demand-change :create）
+    const ce = await api('POST', '/demand-computations/change-events', {
+      event_type: 'manual',
+      source_type: 'sales_order',
+      source_id: 1,
+      source_name: `TEST-PLAN-变更-${suffix}`,
+      auto_create_task: false,
+    });
+    expect403(ce.status, ce.data, 'POST change-events 创建变更事件');
+
+    // 3.8 删除计算（:delete）
+    const dc = await api('DELETE', '/demand-computations/1');
+    expect403(dc.status, dc.data, 'DELETE /demand-computations/1');
+  });
+
+  test('T3b 403 拒绝原因审计：写操作应命中 RBAC 或渠道门禁（记录给报告）', async () => {
+    const rbac = denialReasons.filter((r) => r.includes('rbac_denied')).length;
+    const chan = denialReasons.filter((r) => r.includes('client_channel_reject')).length;
+    const other = denialReasons.length - rbac - chan;
+    console.log(`[kz-plan] 403 审计: RBAC=${rbac} 渠道门禁=${chan} 其他=${other}`);
+    expect(other, `存在未归因的 403: ${denialReasons.join(', ')}`).toBe(0);
+    // 记录供报告（不断言具体组合：取决于部署是否启用写门禁与角色配置）
+    console.log(`[kz-plan] 明细: ${denialReasons.join(' | ')}`);
+  });
+
+  test('T4 滚动计划：读 403 / 写 403 / 必填 4xx（无 5xx）', async () => {
+    // 4.1 读
+    const nw = await api('GET', '/rolling-schedules/next-workday');
+    expect403(nw.status, nw.data, 'GET /rolling-schedules/next-workday');
+    const byDate = await api(
+      'GET',
+      `/rolling-schedules/by-date/${new Date().toISOString().slice(0, 10)}`,
+    );
+    expect403(byDate.status, byDate.data, 'GET /rolling-schedules/by-date');
+
+    // 4.2 生成计划（:create）
+    const gen = await api('POST', '/rolling-schedules/generate', {});
+    expect403(gen.status, gen.data, 'POST /rolling-schedules/generate');
+
+    // 4.3 行编辑（:update）
+    const lines = await api('PUT', '/rolling-schedules/1/lines', { lines: [] });
+    expect403(lines.status, lines.data, 'PUT /rolling-schedules/1/lines');
+
+    // 4.4 发布（:publish）
+    const pub = await api('POST', '/rolling-schedules/1/publish');
+    expect403(pub.status, pub.data, 'POST /rolling-schedules/1/publish');
+
+    // 4.5 必填校验：close-day 缺 plan_date → 4xx（422 或 403）
+    const badClose = await api('POST', '/rolling-schedules/close-day', {});
+    expect([403, 422], `close-day 缺 plan_date → ${badClose.status}`).toContain(badClose.status);
+
+    // 4.6 状态机门禁：close-day 指定日期（:close），即便 draft 直接关账应 403/4xx
+    const closeDraft = await api('POST', '/rolling-schedules/close-day', {
+      plan_date: new Date().toISOString().slice(0, 10),
+    });
+    expect(closeDraft.status, `close-day → ${closeDraft.status}`).toBeGreaterThanOrEqual(400);
+    expect(closeDraft.status).toBeLessThan(500);
+  });
+});

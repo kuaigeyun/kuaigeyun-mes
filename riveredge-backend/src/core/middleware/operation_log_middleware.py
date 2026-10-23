@@ -226,13 +226,14 @@ class OperationLogMiddleware(BaseHTTPMiddleware):
             return None, None
 
         try:
-            from infra.domain.security.security import get_token_payload
+            from infra.domain.security.security import resolve_bearer_payload
 
-            payload = get_token_payload(authorization[7:])
+            payload = resolve_bearer_payload(authorization[7:])
             if not payload:
                 return None, None
             tenant_id = payload.get("tenant_id")
             sub = payload.get("sub")
+            # 平台超管票无 tenant_id：返回 (None, user_id)，上层用哨兵 0
             tenant_id_int = int(tenant_id) if tenant_id is not None else None
             user_id_int = int(sub) if sub is not None else None
             return tenant_id_int, user_id_int

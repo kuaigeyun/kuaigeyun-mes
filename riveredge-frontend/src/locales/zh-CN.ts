@@ -27273,7 +27273,7 @@ export default {
   'app.kuaizhizao.quality.common.qualityStatus.pending': '待判定',
   'app.kuaizhizao.quality.common.type.incoming': '来料检验 (IQC)',
   'app.kuaizhizao.quality.common.type.outsource': '委外检验 (OSQC)',
-  'app.kuaizhizao.quality.common.type.process': '过程检验 (IPQC)',
+  'app.kuaizhizao.quality.common.type.process': '过程检验/首检 (IPQC)',
   'app.kuaizhizao.quality.common.type.finished': '成品检验 (FQC)',
   'app.kuaizhizao.quality.common.type.outbound': '出货检验 (OQC)',
   'app.kuaizhizao.quality.common.type.patrol': '质量巡检',
@@ -27419,7 +27419,8 @@ export default {
   'app.kuaizhizao.quality.common.messages.inspectionPlanUnchanged': '当前已是所选检验方案',
   'app.kuaizhizao.quality.common.messages.applyInspectionPlanSuccess': '检验方案已切换',
   'app.kuaizhizao.quality.common.actions.saveAttachments': '保存附件',
-  'app.kuaizhizao.quality.common.actions.switchInspectionPlan': '切换方案',
+    'app.kuaizhizao.quality.common.quickPlan.modalTitle': '快速创建{{type}}方案',
+'app.kuaizhizao.quality.common.actions.switchInspectionPlan': '切换方案',
   'app.kuaizhizao.quality.common.confirm.applyInspectionPlanTitle': '确认切换检验方案',
   'app.kuaizhizao.quality.common.confirm.applyInspectionPlanDescription':
     '将按新方案重建检验项目清单，待检验单据尚未录入检验结果。',
@@ -27681,7 +27682,7 @@ export default {
   'app.kuaizhizao.quality.plans.form.planCode': '方案编号',
   'app.kuaizhizao.quality.plans.form.planName': '方案名称',
   'app.kuaizhizao.quality.plans.form.planType': '方案类型',
-  'app.kuaizhizao.quality.plans.form.planTypeHint': '已绑定工序或物料时不能更改类型，须先解除绑定',
+  'app.kuaizhizao.quality.plans.form.planTypeHint': '首检与过程检验共用「过程检验/首检 (IPQC)」类型；已绑定工序或物料时不能更改类型，须先解除绑定',
   'app.kuaizhizao.quality.plans.form.materialCode': '物料编码',
   'app.kuaizhizao.quality.plans.form.materialName': '物料名称',
   'app.kuaizhizao.quality.plans.form.version': '版本号',
@@ -31988,6 +31989,62 @@ export default {
     '主数据工艺菜单同步会刷新快研发侧栏',
   'pages.dashboard.updateLog.entries.kuaiplm-process-menu-peer-sync-r01.description':
     '工艺数据由快研发接管时，同步主数据或一键同步菜单会按磁盘 manifest 重写快研发 core_menus，并识别库内多余的旧图纸子菜单路径，避免 manifest 已扁平但侧栏仍显示反查发放借阅。',
+  'pages.dashboard.updateLog.entries.drawings-list-file-probe-hang-r03.title':
+    '图纸管理列表加载挂起已修复',
+  'pages.dashboard.updateLog.entries.drawings-list-file-probe-hang-r03.description':
+    '列表不再逐条探测对象存储文件是否存在，避免存储探测卡住导致整页一直暂无数据；打开预览时再校验文件。',
+  'pages.dashboard.updateLog.entries.drawings-list-empty-race-params-r02.title':
+    '图纸管理列表空表已修复',
+  'pages.dashboard.updateLog.entries.drawings-list-empty-race-params-r02.description':
+    '修复列表并发请求误回写空表，并将现行/全部修订版纳入表格筛选参数，树节点张数与列表可正常显示。',
+  'pages.dashboard.updateLog.entries.drawings-list-view-all-stale-reload-r01.title':
+    '图纸管理切换全部修订版列表已对齐',
+  'pages.dashboard.updateLog.entries.drawings-list-view-all-stale-reload-r01.description':
+    '切换「全部修订版」时不再用旧的现行有效版条件重拉列表，树节点张数与列表条数可一致显示。',
+  'pages.dashboard.updateLog.entries.outsource-receipt-now-undefined-r01.title':
+    '从委外工单创建委外入库单已修复',
+  'pages.dashboard.updateLog.entries.outsource-receipt-now-undefined-r01.description':
+    '委外收货创建时补回业务时刻变量，避免 name now is not defined 导致无法生成委外入库单。',
+  'pages.dashboard.updateLog.entries.sales-order-bank-account-display-host-orm-r01.title':
+    '新建销售订单银行账户下拉已修复',
+  'pages.dashboard.updateLog.entries.sales-order-bank-account-display-host-orm-r01.description':
+    '银行账户引用展示改走快制造宿主 ORM，避免与轻财务同表模型双注册导致连接未绑定而打开新建弹窗失败。',
+  'pages.dashboard.updateLog.entries.infra-bearer-resolve-socketio-r01.title':
+    '平台超管登录后实时推送与验签噪声已修复',
+  'pages.dashboard.updateLog.entries.infra-bearer-resolve-socketio-r01.description':
+    '中间件与 Socket.IO 统一按超管密钥再租户密钥解析 Bearer，避免 Signature verification failed 刷屏；超管连接实时通道时携带当前选定组织。',
+  'pages.dashboard.updateLog.entries.gl-settings-kuaicaiwu-path-r01.title':
+    '销售订单本位币改回读取轻财务总账设置',
+  'pages.dashboard.updateLog.entries.gl-settings-kuaicaiwu-path-r01.description':
+    '总账设置仍在轻财务路径；销售订单误请求快制造 /gl/settings 导致 404。已改回 /apps/kuaicaiwu/gl/settings，本位币可正确回填。',
+  'pages.dashboard.updateLog.entries.kuaiconnect-pro-orm-ready-service-only-r01.title':
+    '快连接同步绑定不再误报 ORM 未就绪',
+  'pages.dashboard.updateLog.entries.kuaiconnect-pro-orm-ready-service-only-r01.description':
+    '快连接无自有数据表模型；修复专业包就绪判定后，销售订单等 sync-binding / 入站同步可正常打开，不再提示「已组装但 ORM 未就绪」。',
+  'pages.dashboard.updateLog.entries.inspection-plan-first-ipqc-quick-create-r01.title':
+    '过程检验/首检可在方案切换时快速新建质检方案',
+  'pages.dashboard.updateLog.entries.inspection-plan-first-ipqc-quick-create-r01.description':
+    '首检与过程检验共用过程检验方案类型；检验弹窗切换方案时支持快速新建，质检方案类型文案标明首检，避免误以为无法创建。',
+  'pages.dashboard.updateLog.entries.process-inspection-conduct-reopen-prefill-r01.title':
+    '过程检验再次打开会回填已保存结果',
+  'pages.dashboard.updateLog.entries.process-inspection-conduct-reopen-prefill-r01.description':
+    '首检/过程检验保存后再次点「检验」编辑时，合格数、不合格数、备注与方案分项结果会从详情回填，不再被空白默认值覆盖。',
+  'pages.dashboard.updateLog.entries.demand-computation-precheck-mark-failed-r01.title':
+    '需求计算预校验失败会显示为失败状态',
+  'pages.dashboard.updateLog.entries.demand-computation-precheck-mark-failed-r01.description':
+    '开启「创建后自动执行」后，若物料来源或 BOM 不完整导致无法运算，计算单会标记为失败并写入原因，而不再停在「待执行」造成未执行的错觉。',
+  'pages.dashboard.updateLog.entries.reminder-dispatch-max-attempts-orphan-tenant-r01.title':
+    '提醒派发不再因失败重试拖死后台任务',
+  'pages.dashboard.updateLog.entries.reminder-dispatch-max-attempts-orphan-tenant-r01.description':
+    '到期提醒失败超过最大重试次数后停止重试；已删除组织的提醒事件会批量停发。避免单 Worker 被无效提醒占满，导致需求计算等业务自动化任务无法执行。',
+  'pages.dashboard.updateLog.entries.sales-order-submit-auto-push-computation-r01.title':
+    '关闭审核时提交销售订单也会自动下推需求计算',
+  'pages.dashboard.updateLog.entries.sales-order-submit-auto-push-computation-r01.description':
+    '业务自动化开启「销售订单自动生成需求计算」后，无审核节点下「提交并自动确认」与审核通过走同一路径，自动创建需求并投递后续自动执行/下推；此前仅审核通过会触发，导致等待下游流程却无计算单。',
+  'pages.dashboard.updateLog.entries.kuaiconnect-services-init-syntax-r01.title':
+    '修复销售订单撤回审核因快连接包语法错误失败',
+  'pages.dashboard.updateLog.entries.kuaiconnect-services-init-syntax-r01.description':
+    '快连接 services 包内 __init__.py 文档字符串被错误转义导致 SyntaxError，销售订单等单据撤回审核、提交审核会返回 500；已恢复为合法模块说明，相关审核操作可正常进行。',
   'pages.dashboard.updateLog.entries.quotation-delete-series-latest-heal-r01.title':
     '删除报价最新版后可继续下推与修订',
   'pages.dashboard.updateLog.entries.quotation-delete-series-latest-heal-r01.description':

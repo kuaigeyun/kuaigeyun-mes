@@ -3677,29 +3677,68 @@ class SalesOrderService:
                 tenant_id, sales_order_id, submitted_by
             )
             order_row = await SalesOrder.get(tenant_id=tenant_id, id=sales_order_id)
+            side_effect_errors: List[str] = []
             if finance_orm_ready():
                 ensure_prepayment_receipt_for_sales_order = import_pro_attr(
                     "apps.kuaizhizao.finance.services.finance_integration_hooks",
                     "ensure_prepayment_receipt_for_sales_order",
                 )
-                await ensure_prepayment_receipt_for_sales_order(
-                    tenant_id=tenant_id,
-                    order_id=sales_order_id,
-                    order_code=order_row.order_code,
-                    customer_id=order_row.customer_id,
-                    customer_name=order_row.customer_name,
-                    prepayment_amount=order_row.prepayment_amount,
-                    prepayment_bank_account_id=order_row.prepayment_bank_account_id,
-                    operator_id=submitted_by,
-                )
-                from apps.kuaizhizao.services.contract_milestone_billing_service import (
-                    ContractMilestoneBillingService,
-                )
+                try:
+                    await ensure_prepayment_receipt_for_sales_order(
+                        tenant_id=tenant_id,
+                        order_id=sales_order_id,
+                        order_code=order_row.order_code,
+                        customer_id=order_row.customer_id,
+                        customer_name=order_row.customer_name,
+                        prepayment_amount=order_row.prepayment_amount,
+                        prepayment_bank_account_id=order_row.prepayment_bank_account_id,
+                        operator_id=submitted_by,
+                    )
+                except Exception as exc:
+                    side_effect_errors.append(f"prepayment_receipt: {exc}")
+                    logger.warning(
+                        "销售订单 %s 提交自动确认后预收副作用失败: %s",
+                        sales_order_id,
+                        exc,
+                    )
+                try:
+                    from apps.kuaizhizao.services.contract_milestone_billing_service import (
+                        ContractMilestoneBillingService,
+                    )
 
-                await ContractMilestoneBillingService().auto_generate_receivables_for_sales_order(
-                    tenant_id, sales_order_id, submitted_by
+                    await ContractMilestoneBillingService().auto_generate_receivables_for_sales_order(
+                        tenant_id, sales_order_id, submitted_by
+                    )
+                except Exception as exc:
+                    side_effect_errors.append(f"auto_generate_receivables: {exc}")
+                    logger.warning(
+                        "销售订单 %s 提交自动确认后应收副作用失败: %s",
+                        sales_order_id,
+                        exc,
+                    )
+            # 与 approve_sales_order 一致：无审核提交=已确认，须走业务自动化下推需求计算
+            auto_push_result = await self._try_auto_push_order_to_computation(
+                tenant_id=tenant_id,
+                sales_order_id=sales_order_id,
+                operator_id=submitted_by,
+            )
+            if isinstance(auto_push_result, dict) and auto_push_result.get("success") is False:
+                side_effect_errors.append(
+                    f"auto_push_computation: {auto_push_result.get('message')}"
                 )
-            return await self.get_sales_order_by_id(tenant_id, sales_order_id)
+            result = await self.get_sales_order_by_id(tenant_id, sales_order_id)
+            out = result.model_dump()
+            if auto_push_result:
+                out["auto_computation"] = auto_push_result
+            if side_effect_errors:
+                note = "[审核后副作用待补偿] " + " | ".join(side_effect_errors)
+                prev = (order_row.review_remarks or "").strip()
+                merged = f"{prev}\n{note}".strip() if prev else note
+                await SalesOrder.filter(tenant_id=tenant_id, id=sales_order_id).update(
+                    review_remarks=merged[:2000],
+                )
+                out["review_remarks"] = merged[:2000]
+            return SalesOrderResponse(**out)
 
         from core.services.approval.approval_instance_service import ApprovalInstanceService
         instance = await ApprovalInstanceService.start_approval_for_node(

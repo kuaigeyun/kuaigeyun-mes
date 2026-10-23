@@ -443,6 +443,25 @@ async def apply_mapped_custom_field_values(
         )
 
 
+def expand_legacy_partner_settlement_mapped_row(mapped_row: Dict[str, Any]) -> Dict[str, Any]:
+    """
+    旧映射键 settlement_method_code → default_payment_method_code / settlement_terms_code。
+    已出现的新字段优先；不把旧键再写库（列已 DROP）。
+    """
+    from apps.master_data.config.partner_settlement_codes import split_legacy_settlement_method_code
+
+    row = dict(mapped_row)
+    if "settlement_method_code" not in row:
+        return row
+    legacy = cell_str(row.pop("settlement_method_code"))
+    payment, terms = split_legacy_settlement_method_code(legacy or None)
+    if payment and "default_payment_method_code" not in row:
+        row["default_payment_method_code"] = payment
+    if terms and "settlement_terms_code" not in row:
+        row["settlement_terms_code"] = terms
+    return row
+
+
 def apply_mapped_scalar_fields(
     record: Any,
     mapped_row: Dict[str, Any],
@@ -456,6 +475,7 @@ def apply_mapped_scalar_fields(
     将映射行中的额外标量写入模型实例，返回实际改动的字段名列表。
     仅处理 mapped_row 中出现的键；空字符串对可空字符列写 None。
     """
+    mapped_row = expand_legacy_partner_settlement_mapped_row(mapped_row)
     touched: List[str] = []
     for field_name in string_fields:
         if field_name not in mapped_row:
@@ -503,6 +523,7 @@ async def apply_sync_extras_after_write(
     int_fields: frozenset[str] = frozenset(),
 ) -> None:
     """写入额外系统字段并落自定义字段。"""
+    mapped_row = expand_legacy_partner_settlement_mapped_row(mapped_row)
     touched = apply_mapped_scalar_fields(
         record,
         mapped_row,

@@ -25,6 +25,7 @@ from apps.kuaizhizao.services.sales_order_service import (
     SalesOrderService,
     _SALES_ORDER_PERSIST_EXCLUDE,
 )
+from apps.master_data.config.partner_settlement_codes import partner_settlement_terms_for_pricing
 from apps.master_data.models.customer import Customer
 from apps.master_data.models.material import Material
 from apps.kuaiconnect.services.inbound_sync.master_data_sync_common import (
@@ -695,7 +696,7 @@ class SalesOrderSyncService:
         partner_settlement_method = None
         customer = customer_by_id.get(int(order_dict["customer_id"]))
         if customer:
-            partner_settlement_method = customer.settlement_method_code
+            partner_settlement_method = partner_settlement_terms_for_pricing(customer)
             if not order_dict.get("salesman_id") and customer.salesman_id:
                 order_dict["salesman_id"] = customer.salesman_id
                 order_dict["salesman_name"] = customer.salesman_name
@@ -790,7 +791,7 @@ class SalesOrderSyncService:
         partner_settlement_method = None
         customer = customer_by_id.get(int(customer_id)) if customer_id else None
         if customer:
-            partner_settlement_method = customer.settlement_method_code
+            partner_settlement_method = partner_settlement_terms_for_pricing(customer)
             if not upd.get("salesman_id") and not existing.salesman_id and customer.salesman_id:
                 upd["salesman_id"] = customer.salesman_id
                 upd["salesman_name"] = customer.salesman_name

@@ -151,6 +151,7 @@ async def _recover_stale_taskiq_messages() -> None:
             logger.warning("已回收卡住的 Taskiq processing 消息: {}", reset_n)
 
         # 2) 过期 cron tick 无重跑价值，直接删掉减轻积压
+        # 注意：勿用 ESCAPE '\' + '%\_tick'（Windows/部分 PG 下匹配失败会积压数千条）
         purged = await conn.fetchval(
             f"""
             WITH deleted AS (
@@ -158,7 +159,7 @@ async def _recover_stale_taskiq_messages() -> None:
               WHERE status = 'pending'
                 AND created_at < NOW() - INTERVAL '30 minutes'
                 AND (
-                  task_name LIKE '%\\_tick' ESCAPE '\\'
+                  task_name LIKE '%_tick'
                   OR task_name LIKE '%online_user_cleanup_task'
                 )
               RETURNING 1

@@ -237,13 +237,12 @@ async def _ensure_file_uuids(tenant_id: int, uuids: List[str], label: str) -> No
 
 
 async def _file_brief(tenant_id: int, file_uuid: str) -> Optional[FileBriefResponse]:
+    """列表/详情共用：只读 core_files 元数据，禁止在列表路径探测对象存储（exists 挂起会拖死整页）。"""
     if not file_uuid:
         return None
     try:
         f = await FileService.get_file_by_uuid(tenant_id, file_uuid)
     except NotFoundError:
-        return None
-    if not await FileService.file_content_available(tenant_id, f):
         return None
     preview_url = None
     try:
