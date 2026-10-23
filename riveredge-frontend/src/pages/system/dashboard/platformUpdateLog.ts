@@ -44,6 +44,14 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'sales-invoice-push-accounting-event-orm-r01',
+    date: '2026-10-23',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.sales-invoice-push-accounting-event-orm-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.sales-invoice-push-accounting-event-orm-r01.description',
+  },
+  {
     id: 'deploy-wizard-prod-dist-source-r01',
     date: '2026-10-23',
     type: 'improvement',

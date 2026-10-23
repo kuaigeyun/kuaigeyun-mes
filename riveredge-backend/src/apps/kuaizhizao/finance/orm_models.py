@@ -1,39 +1,15 @@
-"""Tortoise ORM 模块注册（运行时按应用中心启用状态加载）。"""
+"""Tortoise ORM 模块注册清单（完整 = 宿主财务管理 + 总账/成本/税）。
+
+运行时快制造仅 extend ``FINANCE_MANAGEMENT_ORM_MODEL_MODULES``（见 ``apps/kuaizhizao/orm_models.py``）。
+总账段由轻财务 ``apps/kuaicaiwu/orm_models.py`` 或 compose 对齐注册，禁止与宿主清单重复维护两套业务表。
+"""
+
+from apps.kuaizhizao.finance.orm_models_finance_management import (  # noqa: E402
+    FINANCE_MANAGEMENT_ORM_MODEL_MODULES,
+)
+from apps.kuaizhizao.finance.orm_models_gl import FINANCE_GL_ORM_MODEL_MODULES  # noqa: E402
 
 ORM_MODEL_MODULES: list[str] = [
-    "apps.kuaizhizao.finance.models.account_balance",
-    "apps.kuaizhizao.finance.models.accounting_event",
-    "apps.kuaizhizao.finance.models.accounting_period",
-    "apps.kuaizhizao.finance.models.bank_account",
-    "apps.kuaizhizao.finance.models.bank_reconcile_item",
-    "apps.kuaizhizao.finance.models.bank_transaction",
-    "apps.kuaizhizao.finance.models.chart_of_account",
-    "apps.kuaizhizao.finance.models.cost_calculation",
-    "apps.kuaizhizao.finance.models.cost_rule",
-    "apps.kuaizhizao.finance.models.finance_note",
-    "apps.kuaizhizao.finance.models.fixed_asset",
-    "apps.kuaizhizao.finance.models.gl_accrual_item",
-    "apps.kuaizhizao.finance.models.gl_book_settings",
-    "apps.kuaizhizao.finance.models.gl_exchange_rate",
-    "apps.kuaizhizao.finance.models.gl_cash_flow_item",
-    "apps.kuaizhizao.finance.models.gl_cheque",
-    "apps.kuaizhizao.finance.models.gl_project",
-    "apps.kuaizhizao.finance.models.gl_tax_settings",
-    "apps.kuaizhizao.finance.models.gl_transfer_template",
-    "apps.kuaizhizao.finance.models.invoice",
-    "apps.kuaizhizao.finance.models.partner_statement",
-    "apps.kuaizhizao.finance.models.payable",
-    "apps.kuaizhizao.finance.models.payment",
-    "apps.kuaizhizao.finance.models.price_settlement_batch",
-    "apps.kuaizhizao.finance.models.price_settlement_line",
-    "apps.kuaizhizao.finance.models.purchase_invoice",
-    "apps.kuaizhizao.finance.models.purchase_receipt_line_finance_occupancy",
-    "apps.kuaizhizao.finance.models.receipt",
-    "apps.kuaizhizao.finance.models.receivable",
-    "apps.kuaizhizao.finance.models.settlement",
-    "apps.kuaizhizao.finance.models.standard_cost",
-    "apps.kuaizhizao.finance.models.tax_period_record",
-    "apps.kuaizhizao.finance.models.voucher",
-    "apps.kuaizhizao.finance.models.voucher_line",
-    "apps.kuaizhizao.finance.models.voucher_summary",
+    *FINANCE_MANAGEMENT_ORM_MODEL_MODULES,
+    *FINANCE_GL_ORM_MODEL_MODULES,
 ]

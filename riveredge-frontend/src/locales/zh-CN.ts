@@ -31872,6 +31872,10 @@ export default {
     '快研发侧栏仅保留图纸管理入口',
   'pages.dashboard.updateLog.entries.kuaiplm-drawing-menu-flatten-r01.description':
     '移除已并入图纸管理页的图纸反查、发放、借阅独立菜单，并取消图纸管理二级分组，工艺数据下直接显示图纸管理。',
+  'pages.dashboard.updateLog.entries.sales-invoice-push-accounting-event-orm-r01.title':
+    '修复销售订单下推销售发票失败',
+  'pages.dashboard.updateLog.entries.sales-invoice-push-accounting-event-orm-r01.description':
+    '补全宿主财务管理 ORM 清单（含会计事件），就绪门禁改为清单内模块全部注册；新增扫描脚本防止迁移后再漏表。重启后端生效。',
   'pages.dashboard.updateLog.entries.deploy-wizard-prod-dist-source-r01.title':
     '部署向导可选 dist 拉取或本机构建',
   'pages.dashboard.updateLog.entries.deploy-wizard-prod-dist-source-r01.description':

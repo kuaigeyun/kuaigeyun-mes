@@ -158,6 +158,8 @@ riveredge-backend/scripts/*
 !riveredge-backend/scripts/scan_manifest_permissions.py
 !riveredge-backend/scripts/scan_timezone_contract.py
 !riveredge-backend/scripts/scan_document_action_bypass.py
+!riveredge-backend/scripts/scan_finance_host_orm_imports.py
+!riveredge-backend/scripts/scan_finance_management_orm_registry.py
 
 # 部署面板脚本（勿被根目录 scripts/ 规则误伤）
 riveredge-panel/

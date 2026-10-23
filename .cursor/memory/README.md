@@ -56,6 +56,7 @@ Grep 建议：在 `.cursor/memory/` 搜任务里的组件名、权限码、`sour
 | 入站同步迁快连接、inbound_sync、无快连接隐藏同步 Tab、sync-from-source 门禁 | `features/inbound-sync-kuaiconnect.md` |
 | 外推 DocumentPush 迁快连接、document_push_gate、无快连接隐藏推送 Tab | `features/document-push-kuaiconnect.md` |
 | 未启用轻财务财务 404、RUNTIME_API_COMPANIONS、快制造伴生挂载 | `features/kuaizhizao-finance-api-companion.md` |
+| 下推销售发票 default_connection、AccountingEvent、FINANCE_MANAGEMENT ORM 清单 | `features/finance-host-orm-management-registry.md` |
 | 报价单删除后无法下推、非最新版、is_latest_in_series、修订版 | `features/quotation-delete-series-latest-heal.md` |
 | 已启用应用列表超时、installedApplications、/applications/installed 并发 | `features/installed-apps-list-timeout.md` |
 | SyncFromSource、多源映射、只补缺字段、match_key 合并 | `features/sync-from-source-multi-source-merge.md` |

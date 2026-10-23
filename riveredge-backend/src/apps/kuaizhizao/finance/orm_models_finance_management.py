@@ -1,6 +1,12 @@
-"""财务管理宿主 ORM 模块（不含总账凭证/科目/成本/税/固定资产）。"""
+"""财务管理宿主 ORM 模块（不含总账凭证/科目/成本/税/固定资产）。
+
+快制造运行时唯一 extend 真源；业务代码 import 的模型须在此登记。
+自检：``python scripts/scan_finance_management_orm_registry.py --fail-on high``。
+完整清单（含总账段）见 ``orm_models_finance_management`` + ``orm_models_gl`` → ``orm_models.py``。
+"""
 
 FINANCE_MANAGEMENT_ORM_MODEL_MODULES: list[str] = [
+    "apps.kuaizhizao.finance.models.accounting_event",
     "apps.kuaizhizao.finance.models.bank_account",
     "apps.kuaizhizao.finance.models.bank_reconcile_item",
     "apps.kuaizhizao.finance.models.bank_transaction",
