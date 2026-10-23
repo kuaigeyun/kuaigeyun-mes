@@ -40,7 +40,7 @@ export type ReceiptRefundCreateData = {
   source_ids?: number[];
 };
 
-const API = '/apps/kuaicaiwu/receipt-refunds';
+const API = '/apps/kuaizhizao/receipt-refunds';
 
 export const receiptRefundService = {
   create: (data: ReceiptRefundCreateData) =>

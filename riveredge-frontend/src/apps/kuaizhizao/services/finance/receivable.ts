@@ -3,7 +3,7 @@ import type { FinancePullCandidateListParams } from './financePullListParams';
 import type { DocumentPushPreview } from '../../../kuaizhizao/services/purchase-requisition';
 import { Receivable, ReceivableCreateData, ReceivableListParams, ReceiptRecordCreate } from '../../types/finance/receivable';
 
-const RECEIVABLE_API = '/apps/kuaicaiwu/receivables';
+const RECEIVABLE_API = '/apps/kuaizhizao/receivables';
 
 export type ReceivablePullPreview = DocumentPushPreview & {
   source_type?: 'sales_order' | 'sales_delivery';

@@ -3,7 +3,7 @@ import type { FinancePullCandidateListParams } from './financePullListParams';
 import type { DocumentPushPreview } from '../../../kuaizhizao/services/purchase-requisition';
 import { Payable, PayableCreateData, PayableListParams, PaymentRecordCreate } from '../../types/finance/payable';
 
-const PAYABLE_API = '/apps/kuaicaiwu/payables';
+const PAYABLE_API = '/apps/kuaizhizao/payables';
 
 export type PayablePullReceiptDetailLine = {
   line_no: number;

@@ -40,7 +40,7 @@ export type PaymentRefundCreateData = {
   source_ids?: number[];
 };
 
-const API = '/apps/kuaicaiwu/payment-refunds';
+const API = '/apps/kuaizhizao/payment-refunds';
 
 export const paymentRefundService = {
   create: (data: PaymentRefundCreateData) =>

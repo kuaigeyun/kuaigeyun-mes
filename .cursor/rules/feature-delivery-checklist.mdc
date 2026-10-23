@@ -1,5 +1,5 @@
 ---
-description: 新功能交付清单：迁移、菜单同步、前后端 manifest 必须一起做完
+description: 新功能交付清单：迁移、菜单同步；manifest 唯一源在后端
 alwaysApply: true
 ---
 
@@ -24,15 +24,18 @@ uv run aerich upgrade
 
 ## 2. 菜单 / 权限同步（应用中心）
 
-改了 `src/apps/<app>/manifest.json`（菜单 path、permission、permissions 数组、`module_references`）时：
+改了应用 `manifest.json`（菜单 path、permission、permissions 数组、`module_references`）时：
 
-1. **前后端两份 manifest 一起改**（`riveredge-backend/src/apps/...` 与 `riveredge-frontend/src/apps/...`）
-2. **当场同步**，不要只口头说「请点菜单同步」：
+1. **唯一编写真源**：只改 `riveredge-backend/src/apps/<app>/manifest.json`。  
+   **严禁**手改 `riveredge-frontend/src/apps/.../manifest.json`（前端是镜像，禁止分叉）。  
+   改完后端后立刻：`cd riveredge-backend && python scripts/sync_frontend_manifests_from_backend.py`（或 `--app <code>`）。  
+   自检：`python scripts/scan_manifest_frontend_parity.py --fail-on high`
+2. **当场同步到库**，不要只口头说「请点菜单同步」：
    - 优先单应用：`uv run python scripts/sync_kuaioa_manifest.py --tenant-id <id>`  
      或 `--missing-only`；也可调 `POST /api/v1/core/applications/sync-manifest/{app_code}`（须写渠道头）
    - 避免连点「一键同步全部」（可达数分钟；前端超时已放宽到 360s）
    - 多租户时按租户串行；权限全量扫描较慢，跑完要抽查 `core_menus.path` / `core_permissions.code`
-3. 新权限码要出现在 manifest `permissions`，同步后角色侧才能勾选；引用部门等需在 `module_references`（或 `__all_modules__`）声明
+3. 新权限码要出现在 **后端** manifest `permissions`，同步后角色侧才能勾选；引用部门等需在 `module_references`（或 `__all_modules__`）声明
 4. 同步后抽查：`core_menus` 是否有新 path；前端路由 `index.tsx` 与菜单 path 一致
 
 ## 3. 前端联调配套

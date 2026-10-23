@@ -4612,6 +4612,7 @@ export default {
   'app.kuaicaiwu.menu.finance-management.aging-analysis': '账龄分析',
   'app.kuaicaiwu.menu.finance-management.document-reconciliation': '业财单据对账',
   'app.kuaicaiwu.menu.finance-management.bank-accounts': '银行账户',
+  'app.kuaicaiwu.menu.finance-management.exchange-rates': '汇率设置',
   'app.kuaicaiwu.otherIncome.createButton': '新建其他费用收入',
   'app.kuaicaiwu.otherIncome.createTitle': '新建其他费用收入',
   'app.kuaicaiwu.otherIncome.editTitle': '编辑其他费用收入',
@@ -31870,6 +31871,26 @@ export default {
     '快研发侧栏仅保留图纸管理入口',
   'pages.dashboard.updateLog.entries.kuaiplm-drawing-menu-flatten-r01.description':
     '移除已并入图纸管理页的图纸反查、发放、借阅独立菜单，并取消图纸管理二级分组，工艺数据下直接显示图纸管理。',
+  'pages.dashboard.updateLog.entries.payment-application-edit-form-empty-r01.title':
+    '修复付款申请编辑弹窗字段空白',
+  'pages.dashboard.updateLog.entries.payment-application-edit-form-empty-r01.description':
+    '编辑时改为弹窗挂载后再写入表单；打开编辑不再误报「暂无已审核且可请款的应付单」。',
+  'pages.dashboard.updateLog.entries.kuaiconnect-init-syntax-approve-fix-2026-10-23.title':
+    '修复采购订单等审核时报 line continuation 语法错误',
+  'pages.dashboard.updateLog.entries.kuaiconnect-init-syntax-approve-fix-2026-10-23.description':
+    '快连接 services / inbound_sync 的 __init__.py 文档字符串被错误转义，导入包失败；审核外推或同步时会报 unexpected character after line continuation character。',
+  'pages.dashboard.updateLog.entries.payment-application-revoke-audit-2026-10-23.title':
+    '修复付款申请撤销审核报错',
+  'pages.dashboard.updateLog.entries.payment-application-revoke-audit-2026-10-23.description':
+    '付款申请已接入审批流撤销审核（revoke），与采购申请等行为一致；已有付款单或已付款时不允许撤审。',
+  'pages.dashboard.updateLog.entries.kuaiplm-rd-no-funide-hard-import-2026-10-23.title':
+    '修复未装定制应用时研发项目列表报错',
+  'pages.dashboard.updateLog.entries.kuaiplm-rd-no-funide-hard-import-2026-10-23.description':
+    '快研发研发项目不再硬依赖 funide-oa 包；未组装定制应用时走通用体系清单与交付物逻辑。',
+  'pages.dashboard.updateLog.entries.kuaizhizao-finance-host-takeover-2026-10-23.title':
+    '财务管理迁回快制造宿主',
+  'pages.dashboard.updateLog.entries.kuaizhizao-finance-host-takeover-2026-10-23.description':
+    '未装轻财务也可使用财务管理 API 与菜单；汇率设置从总账挪至财务管理银行账户下；前端财务接口统一走 /apps/kuaizhizao。',
   'pages.dashboard.updateLog.entries.document-form-page-restore-outer-card-r01.title':
     '独立新建编辑页恢复内容区白卡片容器',
   'pages.dashboard.updateLog.entries.document-form-page-restore-outer-card-r01.description':

@@ -90,7 +90,7 @@ export type ReceiptCreateData = {
   source_ids?: number[];
 };
 
-const RECEIPT_API = '/apps/kuaicaiwu/receipts';
+const RECEIPT_API = '/apps/kuaizhizao/receipts';
 
 export const receiptService = {
   create: (data: ReceiptCreateData) =>

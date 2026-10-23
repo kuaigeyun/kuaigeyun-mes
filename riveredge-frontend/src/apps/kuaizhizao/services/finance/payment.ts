@@ -101,7 +101,7 @@ export type PaymentCreateData = {
   source_ids?: number[];
 };
 
-const PAYMENT_API = '/apps/kuaicaiwu/payments';
+const PAYMENT_API = '/apps/kuaizhizao/payments';
 
 export const paymentService = {
   create: (data: PaymentCreateData) =>

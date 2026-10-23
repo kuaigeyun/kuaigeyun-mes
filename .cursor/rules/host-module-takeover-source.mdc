@@ -1,0 +1,28 @@
+---
+description: 宿主模块真源；专业包仅导航接管（财务=快制造，工艺=主数据）
+alwaysApply: true
+---
+
+# 宿主模块真源 / 专业包仅导航接管（零容忍讲反）
+
+用户已纠正无数次。Agent **必须**按此口径说话与落代码归属。
+
+## 契约（与 `menu_takeover.py` 文件头一致）
+
+**页面与 API 归属 source（宿主）；consumer 启用后仅导航接管。**
+
+| 模块 | 真源 source | 启用后接管 consumer |
+|------|-------------|---------------------|
+| 工艺管理 | 主数据 `master-data` | 快研发 `kuaiplm` |
+| **财务管理** | **快制造 `kuaizhizao`** | 轻财务 `kuaicaiwu` |
+| 质量 / 设备 / 交付物流售后 | 快制造 | kuaiqms / kuaiems / kuaipd |
+
+## 禁止（对用户或设计）
+
+- 说「财务管理实现在轻财务」「财务真源在 Pro/kuaicaiwu」
+- 把新财务能力默认当成 Pro 包专属真源，快制造只留菜单
+- 用伴生挂载 / 组装路径冒充产品归属
+
+## 现状
+
+历史代码可能仍在 `kuaicaiwu`；止血可动现网路径，但**口径与迁回方向**必须是快制造为真源。细则：`.cursor/memory/principles/host-module-takeover-source.md`

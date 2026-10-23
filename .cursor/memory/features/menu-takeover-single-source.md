@@ -31,6 +31,7 @@ standard: 宿主 manifest 唯一维护菜单子树；consumer 只声明接管挂
 | 启用 | `core_applications.is_installed` 且 `is_active`。`is_consumer_effective` 只查这一行 |
 | 规则 | `core/config/menu_takeover.py` 的 `MENU_TAKEOVER_RULES` |
 | 结构真源 | 财务管理只认 `kuaizhizao/manifest.json`；`kuaicaiwu` 的接管节点不得重复声明 children |
+| 业务归属 | **页面/API 真源 = source（财务→快制造；工艺→主数据）**；consumer 只接管导航。见 `principles/host-module-takeover-source.md` |
 | 派生 | `ApplicationService._materialize_takeover_manifest` 在同步前从宿主清单复制接管子树 |
 | 侧栏 | `MenuService._exclude_taken_over_source_menus`：consumer 在已启用列表中时，隐藏 source 路径及其子节点。不写库 |
 | 写库 | 仅应用启用/停用 `sync_for_application_lifecycle`，以及菜单同步后的 `reapply_after_source_menu_sync` |

@@ -110,7 +110,8 @@ Grep 建议：在 `.cursor/memory/` 搜任务里的组件名、权限码、`sour
 | APP 转 PRO、compose、财务管理托管、数据中心占位 | `features/app-pro-migration-compose.md` |
 | 应用中心开关慢、启用禁用卡顿、ensure_permissions force | `features/app-enable-disable-perf.md` |
 | 侧栏本地生产不一致、菜单接管抢 is_active、财务管理缺分组 | `features/menu-takeover-single-source.md` |
-| 菜单同步仍平铺、menu_config 过期、只认后端 manifest | `features/menu-config-disk-manifest-source.md` |
+| 菜单同步仍平铺、menu_config 过期、前后端 manifest 分叉、只认后端唯一源 | `features/menu-config-disk-manifest-source.md` |
+| 财务管理真源、工艺主数据、轻财务/研发只托管导航、不要说实现在 Pro | `principles/host-module-takeover-source.md` |
 | KU-AI 能力矩阵、调用分析、insights 菜单、hub 加载慢 | `features/kuaiai-insights-in-hub.md` |
 | KU-AI 异常感知、Pulse 下线 | `features/kuaiai-pulse-offline.md` |
 | KU-AI 信任中心下线 | `features/kuaiai-trust-offline.md` |
@@ -206,6 +207,7 @@ Grep 建议：在 `.cursor/memory/` 搜任务里的组件名、权限码、`sour
 | `principles/reuse-existing-patterns.md` | 复用优先：同一功能一套标准 | 有效 |
 | `principles/new-pc-page-hard-gate.md` | 新建 PC 页：先 Skill + AOCI，UniTable 壳硬门禁 | 有效 |
 | `principles/feature-delivery.md` | 新功能交付：迁移 + 菜单同步 | 有效 |
+| `principles/host-module-takeover-source.md` | 宿主模块真源；专业包仅导航接管（财务/工艺） | 有效 |
 | `principles/api-write-protection.md` | API 写防护运维要点 | 有效 |
 | `principles/memory-note-format.md` | 记忆库书写与检索约定 | 有效 |
 | `principles/aoci-git-commit.md` | AOCI：何时 maintain、提交什么、构建推送顺序 | 有效 |
@@ -314,7 +316,7 @@ Grep 建议：在 `.cursor/memory/` 搜任务里的组件名、权限码、`sour
 | `features/riveredge-app-client-junctions.md` | 主仓 riveredge-app 联接到私仓终端 | deploy | 已交付 |
 | `features/compose-kuaicaiwu-empty-husk.md` | Pro 空壳导致 kuaicaiwu.models 缺失 | deploy | 已交付 |
 | `features/menu-takeover-single-source.md` | 菜单接管只认库内启用，侧栏读路径不写 is_active | system | 已交付 |
-| `features/menu-config-disk-manifest-source.md` | 菜单同步只认后端磁盘 manifest 并回写 menu_config | system | 已交付 |
+| `features/menu-config-disk-manifest-source.md` | 菜单同步只认后端磁盘 manifest；前端镜像禁止手改 | system | 已交付 |
 | `features/station-settings-api-origin.md` | 工位 API 走服务器设置 | mes-station | 已交付 |
 | `features/station-face-settings-manage.md` | 工位人脸录入与采样管理在设备设置 | mes-station | 已交付 |
 | `features/station-assigned-wo-includes-team.md` | 指派给我含班组成员被指派工单 | mes-station | 已交付 |

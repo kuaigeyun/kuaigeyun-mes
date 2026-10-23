@@ -1,0 +1,27 @@
+---
+description: 应用 manifest 唯一编写真源在后端；禁止前后端手改分叉
+alwaysApply: true
+---
+
+# 应用 manifest 唯一源（零容忍分叉）
+
+侧栏 / 权限 / 菜单顺序的**唯一编写真源**是：
+
+`riveredge-backend/src/apps/<app>/manifest.json`
+
+运行时菜单来自该文件经「同步」写入的 `core_menus`（`navigation-tree`），**不读**前端 manifest。
+
+## 唯一路径
+
+| 步骤 | 真源 | 禁止 |
+|------|------|------|
+| 改菜单 / 权限码 / module_references | 只改 **后端** manifest | 手改 `riveredge-frontend/src/apps/**/manifest.json` |
+| 前端镜像 | `python riveredge-backend/scripts/sync_frontend_manifests_from_backend.py` | 前后端各写一份、半改半留 |
+| 自检 | `python scripts/scan_manifest_frontend_parity.py --fail-on high` | 忽略 drift 继续交付 |
+| 入库 | `POST .../sync-manifest/{app}`（或单应用 sync 脚本） | 以为改前端文件就会出侧栏 |
+
+## Agent 硬拦截
+
+动手改菜单前：是否要改前端 manifest？→ **停**。只改后端，再 sync 镜像，再 sync 库。
+
+细则：`.cursor/memory/features/menu-config-disk-manifest-source.md`

@@ -1244,10 +1244,16 @@
             "sort_order": 15
           },
           {
+            "title": "app.kuaicaiwu.menu.finance-management.exchange-rates",
+            "path": "/apps/kuaizhizao/finance-management/exchange-rates",
+            "permission": "kuaizhizao:exchange-rate:read",
+            "sort_order": 16
+          },
+          {
             "title": "app.kuaicaiwu.menu.finance-management.finance-misc-categories",
             "path": "/apps/kuaizhizao/finance-management/finance-misc-categories",
             "permission": "kuaicaiwu:finance-misc-category:read",
-            "sort_order": 16
+            "sort_order": 17
           }
         ]
       }
@@ -3401,6 +3407,10 @@
     "kuaizhizao:payment-application:reject",
     "kuaizhizao:payment-application:print",
     "kuaizhizao:payment-application:push",
+    "kuaizhizao:exchange-rate:read",
+    "kuaizhizao:exchange-rate:create",
+    "kuaizhizao:exchange-rate:update",
+    "kuaizhizao:exchange-rate:delete",
     "kuaicaiwu:finance-misc-category:read",
     "kuaicaiwu:finance-misc-category:create",
     "kuaicaiwu:finance-misc-category:update",

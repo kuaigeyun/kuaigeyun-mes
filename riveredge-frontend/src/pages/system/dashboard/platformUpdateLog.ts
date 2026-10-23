@@ -44,6 +44,47 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'payment-application-edit-form-empty-r01',
+    date: '2026-10-23',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.payment-application-edit-form-empty-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.payment-application-edit-form-empty-r01.description',
+  },
+  {
+    id: 'payment-application-revoke-audit-2026-10-23',
+    date: '2026-10-23',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.payment-application-revoke-audit-2026-10-23.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.payment-application-revoke-audit-2026-10-23.description',
+  },
+  {
+    id: 'kuaiconnect-init-syntax-approve-fix-2026-10-23',
+    date: '2026-10-23',
+    type: 'fix',
+    titleKey:
+      'pages.dashboard.updateLog.entries.kuaiconnect-init-syntax-approve-fix-2026-10-23.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.kuaiconnect-init-syntax-approve-fix-2026-10-23.description',
+  },
+  {
+    id: 'kuaiplm-rd-no-funide-hard-import-2026-10-23',
+    date: '2026-10-23',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.kuaiplm-rd-no-funide-hard-import-2026-10-23.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.kuaiplm-rd-no-funide-hard-import-2026-10-23.description',
+  },
+  {
+    id: 'kuaizhizao-finance-host-takeover-2026-10-23',
+    date: '2026-10-23',
+    type: 'major',
+    titleKey: 'pages.dashboard.updateLog.entries.kuaizhizao-finance-host-takeover-2026-10-23.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.kuaizhizao-finance-host-takeover-2026-10-23.description',
+  },
+  {
     id: 'document-form-page-restore-outer-card-r01',
     date: '2026-10-23',
     type: 'improvement',

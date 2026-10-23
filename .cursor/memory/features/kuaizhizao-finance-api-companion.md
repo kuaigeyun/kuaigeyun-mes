@@ -1,7 +1,7 @@
 ---
 title: 快制造财务 API 伴生挂载（不启用轻财务）
 slug: kuaizhizao-finance-api-companion
-status: delivered
+status: superseded
 domain: feature
 when: 未启用轻财务时财务 API 404、销售订单拉总账设置失败、pro_orm_ready kuaicaiwu 为假
 keywords:
@@ -15,9 +15,13 @@ standard: 快制造启用且 compose 有包 → 运行时挂 kuaicaiwu ORM/API�
 
 # 快制造财务 API 伴生挂载
 
-## 目标
+## 状态（2026-10-23）
 
-快制造侧栏财务管理（及销售订单等对总账设置的只读引用）在**未启用轻财务**时仍可调用 `/apps/kuaicaiwu/*`。
+**已 superseded**：财务管理 API/ORM 迁入 `apps/kuaizhizao.finance`，`RUNTIME_API_COMPANIONS` 不再叠加 kuaicaiwu。下文仅作历史说明。
+
+## 原目标
+
+快制造侧栏财务管理在**未启用轻财务**时仍可调用财务 API（旧路径 `/apps/kuaicaiwu/*`）。
 
 ## 何时读 / 禁止另起
 

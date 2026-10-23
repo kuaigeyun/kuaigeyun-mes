@@ -29,8 +29,8 @@ standard: 当场 upgrade + 当场 sync；用户可见改动补更新日志；死
 ## 动手前 / 交付时
 
 1. 新表：aerich 迁移 + `orm_models` 注册；Windows 用 UTF-8 跑 `aerich upgrade`
-2. 改 `manifest.json`：前后端两份一起改；当场单应用 sync，不要只说「请点菜单同步」
-3. 新权限码写入 manifest `permissions`；跨模块引用走 `module_references`
+2. 改 `manifest.json`：**只改后端** `riveredge-backend/src/apps/<app>/manifest.json`（唯一源）；再 `python scripts/sync_frontend_manifests_from_backend.py` 生成前端镜像；**禁止**手改前端 manifest。当场单应用 sync 到库，不要只说「请点菜单同步」
+3. 新权限码写入 **后端** manifest `permissions`；跨模块引用走 `module_references`
 4. 前端：路由、懒加载、zh-CN；列表导入传 `importHeaders` 等有效字段；状态列传 `statusEnum`
 5. 用户可见的功能/修复/改进：在 `platformUpdateLog.ts`（或定制 `platformUpdateLogDedicated.ts`）数组头部插一条，并写 zh-CN `pages.dashboard.updateLog.entries.{id}.*`。细则：`features/platform-update-log.md`
 6. **多端改动**：更新 `principles/three-repo-map.md` 落点行，或新 feature 并链回总表；单端内部改动可跳过
@@ -39,7 +39,7 @@ standard: 当场 upgrade + 当场 sync；用户可见改动补更新日志；死
 ## 禁止
 
 - 交付说明里默认假设用户会去点「一键同步全部」
-- 只改前端或只改后端一份 manifest
+- 手改前端 `riveredge-frontend/.../manifest.json`（分叉）；或只改镜像不改后端真源
 - 用无效的整包 `importTemplate` 冒充导入模板
 - 把死代码全仓清理绑进 `build.web.sh` / 「构建推送」门禁
 

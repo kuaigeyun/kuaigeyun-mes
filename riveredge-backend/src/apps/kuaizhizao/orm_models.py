@@ -187,3 +187,9 @@ ORM_MODEL_MODULES: list[str] = [
     "apps.kuaizhizao.models.work_order_score",
     "apps.kuaizhizao.models.work_order_sync_binding",
 ]
+
+from apps.kuaizhizao.finance.orm_models_finance_management import (  # noqa: E402
+    FINANCE_MANAGEMENT_ORM_MODEL_MODULES,
+)
+
+ORM_MODEL_MODULES.extend(FINANCE_MANAGEMENT_ORM_MODEL_MODULES)

@@ -470,6 +470,8 @@ async def _dispatch_payment_application(
         )
     if action == "withdraw":
         return await svc.withdraw_application(tenant_id, entity_id, user_id)
+    if action == "revoke":
+        return await svc.revoke_application_approval(tenant_id, entity_id, user_id)
     _unsupported("payment_application", action)
 
 

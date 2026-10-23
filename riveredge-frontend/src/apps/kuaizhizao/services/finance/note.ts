@@ -80,8 +80,8 @@ export interface FinanceNoteListResponse {
 
 const apiBase = (direction: FinanceNoteDirection) =>
   direction === 'receivable'
-    ? '/apps/kuaicaiwu/notes-receivable'
-    : '/apps/kuaicaiwu/notes-payable';
+    ? '/apps/kuaizhizao/notes-receivable'
+    : '/apps/kuaizhizao/notes-payable';
 
 export const financeNoteService = {
   list: async (direction: FinanceNoteDirection, params?: FinanceNoteListParams) => {

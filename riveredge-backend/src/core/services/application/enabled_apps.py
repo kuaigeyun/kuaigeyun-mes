@@ -128,10 +128,9 @@ def expand_requires_apps(codes: set[str]) -> set[str]:
 
 # 宿主启用且伴生包已 compose 时，进程须挂载伴生 ORM/API。
 # 不要求伴生在应用中心 is_active；侧栏/已启用列表仍只认库内启用态。
-# 例：快制造财务管理调用 /apps/kuaicaiwu/*，未启用轻财务也须可用。
-RUNTIME_API_COMPANIONS: dict[str, tuple[str, ...]] = {
-    "kuaizhizao": ("kuaicaiwu",),
-}
+# 财务管理 API 真源在快制造 apps.kuaizhizao.finance；勿再为财务叠加 kuaicaiwu 伴生。
+# 财务管理 API/ORM 已迁入快制造宿主；轻财务仅承载总账/成本等专业能力。
+RUNTIME_API_COMPANIONS: dict[str, tuple[str, ...]] = {}
 
 
 def apply_runtime_api_companions(enabled: set[str]) -> set[str]:

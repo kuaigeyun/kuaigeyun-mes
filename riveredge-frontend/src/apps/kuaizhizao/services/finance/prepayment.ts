@@ -1,6 +1,6 @@
 import { apiRequest } from '../../../../services/api';
 
-const API = '/apps/kuaicaiwu/prepayments';
+const API = '/apps/kuaizhizao/prepayments';
 
 export interface PrepaymentBalanceListParams {
   partner_type?: 'customer' | 'supplier';

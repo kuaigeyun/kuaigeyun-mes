@@ -37,6 +37,7 @@ const PrepaymentsPage = lazy(() => import('./pages/finance-management/prepayment
 const OtherIncomesPage = lazy(() => import('./pages/finance-management/other-incomes'));
 const OtherExpensesPage = lazy(() => import('./pages/finance-management/other-expenses'));
 const FinanceMiscCategoriesPage = lazy(() => import('./pages/finance-management/finance-misc-categories'));
+const ExchangeRatesPage = lazy(() => import('./pages/finance-management/exchange-rates'));
 
 const FINANCE_DASHBOARD = '/apps/kuaizhizao/finance-management/dashboard';
 
@@ -85,6 +86,7 @@ export function FinanceManagementRoutes() {
         element={withPageSuspense(DocumentReconciliationPage)}
       />
       <Route path="finance-management/bank-accounts" element={withPageSuspense(BankAccountsPage)} />
+      <Route path="finance-management/exchange-rates" element={withPageSuspense(ExchangeRatesPage)} />
       <Route path="finance-management/notes-receivable" element={withPageSuspense(NotesReceivablePage)} />
       <Route path="finance-management/notes-payable" element={withPageSuspense(NotesPayablePage)} />
       <Route path="finance-management/prepayments" element={withPageSuspense(PrepaymentsPage)} />
