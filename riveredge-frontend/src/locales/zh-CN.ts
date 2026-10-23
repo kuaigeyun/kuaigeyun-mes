@@ -31871,6 +31871,10 @@ export default {
     '快研发侧栏仅保留图纸管理入口',
   'pages.dashboard.updateLog.entries.kuaiplm-drawing-menu-flatten-r01.description':
     '移除已并入图纸管理页的图纸反查、发放、借阅独立菜单，并取消图纸管理二级分组，工艺数据下直接显示图纸管理。',
+  'pages.dashboard.updateLog.entries.payment-application-payable-orm-host-r01.title':
+    '修复采购入库转付款申请报应付 ORM 未绑定',
+  'pages.dashboard.updateLog.entries.payment-application-payable-orm-host-r01.description':
+    '付款申请取应付、可请款额度与下推付款改走快制造 finance 的 Payable/Payment 模型，不再引用未注册的轻财务 ORM。',
   'pages.dashboard.updateLog.entries.purchase-order-finance-orm-host-r01.title':
     '修复采购订单打开报采购发票 ORM 未绑定',
   'pages.dashboard.updateLog.entries.purchase-order-finance-orm-host-r01.description':

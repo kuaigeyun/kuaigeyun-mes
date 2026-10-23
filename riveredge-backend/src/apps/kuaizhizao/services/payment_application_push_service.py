@@ -11,7 +11,8 @@ from typing import List, Optional
 from tortoise.transactions import in_transaction
 
 from apps.common.audit_actor import apply_create_audit
-from apps.common.optional_pro import import_pro_attr
+from apps.kuaizhizao.finance.models.payment import Payment
+from apps.kuaizhizao.finance.services.payment_pull_service import PaymentPullService
 from apps.kuaizhizao.models.payment_application import PaymentApplication, PaymentApplicationLine
 from apps.kuaizhizao.schemas.payment_application import PushPaymentApplicationToPaymentRequest
 from apps.kuaizhizao.services.document_action_policy.payment_application import (
@@ -23,25 +24,14 @@ from infra.exceptions.exceptions import NotFoundError, BusinessLogicError, Valid
 from infra.models.user import User
 
 
-def _Payment():
-    return import_pro_attr("apps.kuaicaiwu.models.payment", "Payment")
-
-
-def _payment_pull_service():
-    cls = import_pro_attr(
-        "apps.kuaicaiwu.services.payment_pull_service", "PaymentPullService"
-    )
-    return cls()
-
-
 class PaymentApplicationPushService:
     def __init__(self) -> None:
         self._app_svc = PaymentApplicationService()
-        self._payment_pull = None
+        self._payment_pull: PaymentPullService | None = None
 
-    def _ensure_payment_pull(self):
+    def _ensure_payment_pull(self) -> PaymentPullService:
         if self._payment_pull is None:
-            self._payment_pull = _payment_pull_service()
+            self._payment_pull = PaymentPullService()
         return self._payment_pull
 
     async def push_to_payment(
@@ -126,7 +116,7 @@ class PaymentApplicationPushService:
                 "require_payment_voucher": bool(getattr(app, "require_payment_voucher", False)),
             }
             apply_create_audit(payload, current_user)
-            payment = await _Payment().create(**payload)
+            payment = await Payment.create(**payload)
 
             from apps.kuaizhizao.services.document_relation_new_service import DocumentRelationNewService
             from apps.kuaizhizao.schemas.document_relation import DocumentRelationCreate
@@ -213,7 +203,7 @@ class PaymentApplicationPushService:
         lines = await PaymentApplicationLine.filter(
             tenant_id=tenant_id, application_id=app_id
         ).all()
-        payment = await _Payment().get_or_none(tenant_id=tenant_id, id=payment_id)
+        payment = await Payment.get_or_none(tenant_id=tenant_id, id=payment_id)
         if not payment:
             return
         pay_total = Decimal(str(payment.total_amount or 0))

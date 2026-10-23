@@ -44,6 +44,14 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'payment-application-payable-orm-host-r01',
+    date: '2026-10-23',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.payment-application-payable-orm-host-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.payment-application-payable-orm-host-r01.description',
+  },
+  {
     id: 'purchase-order-finance-orm-host-r01',
     date: '2026-10-23',
     type: 'fix',
