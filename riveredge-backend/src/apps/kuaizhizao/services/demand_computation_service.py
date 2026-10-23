@@ -1877,15 +1877,13 @@ class DemandComputationService(AppBaseService):
             base_params = computation.computation_params or {}
             computation.computation_params = {**base_params, **computation_params_override}
 
-        await self._assert_mrp_execution_scope_or_raise(
-            tenant_id, computation, computation_params_override
-        )
-
         operator = await User.get_or_none(id=operator_id) if operator_id else None
         retry_from_failed = computation.computation_status == DEMAND_COMPUTATION_STATUS_FAILED
 
         # 「计算中」在运算事务之外先提交：运算期间列表可观察到真实进度。
-        # 运算抛错由下方 except 置「失败」，服务中断由启动对账回正，不会滞留在计算中。
+        # 预校验/运算抛错均由下方 except 置「失败」，避免仍显示「待执行」像从未执行
+        # （业务自动化自动执行失败时尤其易被误判为开关无效）。
+        # 服务中断由启动对账回正，不会滞留在计算中。
         start_audit: Dict[str, Any] = {
             "computation_status": DEMAND_COMPUTATION_STATUS_COMPUTING,
             "computation_start_time": resolve_business_datetime(),
@@ -1896,6 +1894,10 @@ class DemandComputationService(AppBaseService):
         await DemandComputation.filter(tenant_id=tenant_id, id=computation_id).update(**start_audit)
 
         try:
+            # 须在「计算中」落库之后：BOM/来源不完整等预校验失败也要进失败态
+            await self._assert_mrp_execution_scope_or_raise(
+                tenant_id, computation, computation_params_override
+            )
             async with in_transaction():
                 # 失败重试时清理旧明细：理论上事务回滚已清理，此处为防御性保证重试从干净状态开始
                 if retry_from_failed:

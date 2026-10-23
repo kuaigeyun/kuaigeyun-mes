@@ -8,6 +8,9 @@ from loguru import logger
 
 from apps.kuaizhizao.constants.demand_computation_status import (
     DEMAND_COMPUTATION_STATUS_COMPLETED,
+    DEMAND_COMPUTATION_STATUS_COMPUTING,
+    DEMAND_COMPUTATION_STATUS_FAILED,
+    DEMAND_COMPUTATION_STATUS_PENDING,
 )
 from core.tasks.dispatcher import TaskEvent, dispatch_event
 from core.tasks.event_compat import Event, TriggerEvent
@@ -54,6 +57,37 @@ async def _append_computation_note(
     merged = f"{prev}\n{text}".strip() if prev else text
     row.notes = merged[:2000]
     await row.save(update_fields=["notes", "updated_at"])
+
+
+async def _mark_computation_failed_if_still_pending(
+    tenant_id: int,
+    computation_id: int,
+    error: str,
+) -> None:
+    """自动执行抛错后若仍停在待执行，强制落失败态，避免列表看起来像从未执行。"""
+    from apps.kuaizhizao.models.demand_computation import DemandComputation
+    from core.utils.timezone_utils import resolve_business_datetime
+
+    row = await DemandComputation.get_or_none(tenant_id=tenant_id, id=computation_id)
+    if not row:
+        return
+    status = str(row.computation_status or "").strip()
+    if status not in {
+        DEMAND_COMPUTATION_STATUS_PENDING,
+        DEMAND_COMPUTATION_STATUS_COMPUTING,
+    }:
+        return
+    row.computation_status = DEMAND_COMPUTATION_STATUS_FAILED
+    row.computation_end_time = resolve_business_datetime()
+    row.error_message = (error or "")[:2000]
+    await row.save(
+        update_fields=[
+            "computation_status",
+            "computation_end_time",
+            "error_message",
+            "updated_at",
+        ]
+    )
 
 
 @workflow_client.create_function(
@@ -153,9 +187,13 @@ async def demand_computation_auto_run_function(event: Event) -> Dict[str, Any]:
             computation_id,
             exc,
         )
+        err_text = str(exc)
         await _append_computation_note(
             tenant_id,
             computation_id,
-            f"自动执行或下推失败：{exc}",
+            f"自动执行或下推失败：{err_text}",
         )
-        return {"success": False, "computation_id": computation_id, "error": str(exc)}
+        await _mark_computation_failed_if_still_pending(
+            tenant_id, computation_id, err_text
+        )
+        return {"success": False, "computation_id": computation_id, "error": err_text}

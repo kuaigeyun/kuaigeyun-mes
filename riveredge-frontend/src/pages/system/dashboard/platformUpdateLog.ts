@@ -44,6 +44,60 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'inspection-plan-first-ipqc-quick-create-r01',
+    date: '2026-10-23',
+    type: 'improvement',
+    titleKey:
+      'pages.dashboard.updateLog.entries.inspection-plan-first-ipqc-quick-create-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.inspection-plan-first-ipqc-quick-create-r01.description',
+  },
+  {
+    id: 'process-inspection-conduct-reopen-prefill-r01',
+    date: '2026-10-23',
+    type: 'fix',
+    titleKey:
+      'pages.dashboard.updateLog.entries.process-inspection-conduct-reopen-prefill-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.process-inspection-conduct-reopen-prefill-r01.description',
+  },
+  {
+    id: 'demand-computation-precheck-mark-failed-r01',
+    date: '2026-10-23',
+    type: 'fix',
+    titleKey:
+      'pages.dashboard.updateLog.entries.demand-computation-precheck-mark-failed-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.demand-computation-precheck-mark-failed-r01.description',
+  },
+  {
+    id: 'reminder-dispatch-max-attempts-orphan-tenant-r01',
+    date: '2026-10-23',
+    type: 'fix',
+    titleKey:
+      'pages.dashboard.updateLog.entries.reminder-dispatch-max-attempts-orphan-tenant-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.reminder-dispatch-max-attempts-orphan-tenant-r01.description',
+  },
+  {
+    id: 'sales-order-submit-auto-push-computation-r01',
+    date: '2026-10-23',
+    type: 'fix',
+    titleKey:
+      'pages.dashboard.updateLog.entries.sales-order-submit-auto-push-computation-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.sales-order-submit-auto-push-computation-r01.description',
+  },
+  {
+    id: 'kuaiconnect-services-init-syntax-r01',
+    date: '2026-10-23',
+    type: 'fix',
+    titleKey:
+      'pages.dashboard.updateLog.entries.kuaiconnect-services-init-syntax-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.kuaiconnect-services-init-syntax-r01.description',
+  },
+  {
     id: 'sales-invoice-push-accounting-event-orm-r01',
     date: '2026-10-23',
     type: 'fix',
