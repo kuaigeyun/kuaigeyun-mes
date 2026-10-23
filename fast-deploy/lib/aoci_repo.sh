@@ -4,6 +4,9 @@
 AOCI_FORMAL_ROOT_FILES=(aoci.txt aoci.meta.txt aoci.code.txt)
 AOCI_FORMAL_DOT_AOCI_REQUIRED=(config.json baseline.json curation.json)
 AOCI_FORMAL_DOT_AOCI_OPTIONAL=(database-baseline.json)
+# 主仓不再 Git 跟踪，与认知索引一并发布到 kuaigeyun-aoci
+AOCI_FORMAL_ROOT_EXTRA=(AGENTS.md .gitattributes)
+AOCI_FORMAL_DIR_EXTRA=(.cursor)
 
 _aoci_default_repo_path() {
     echo "$(cd "$PROJECT_ROOT/.." && pwd)/kuaigeyun-aoci"
@@ -58,11 +61,23 @@ install_aoci_from_aoci_repo() {
     }
     dest="$PROJECT_ROOT"
     mkdir -p "$dest/.aoci"
-    for f in "${AOCI_FORMAL_ROOT_FILES[@]}"; do
+    for f in "${AOCI_FORMAL_ROOT_FILES[@]}" "${AOCI_FORMAL_ROOT_EXTRA[@]}"; do
+        [ -f "$src_root/$f" ] || continue
         cp -f "$src_root/$f" "$dest/$f" || {
             log_error "复制 ${f} 失败"
             return 1
         }
+    done
+    local d
+    for d in "${AOCI_FORMAL_DIR_EXTRA[@]}"; do
+        [ -d "$src_root/$d" ] || continue
+        rm -rf "$dest/$d"
+        mkdir -p "$dest/$d"
+        if command -v rsync >/dev/null 2>&1; then
+            rsync -a "$src_root/$d/" "$dest/$d/" || return 1
+        else
+            cp -a "$src_root/$d/." "$dest/$d/" || return 1
+        fi
     done
     cp -f "$src_root/.aoci/.gitignore" "$dest/.aoci/.gitignore" 2>/dev/null || true
     for rel in "${AOCI_FORMAL_DOT_AOCI_REQUIRED[@]}" "${AOCI_FORMAL_DOT_AOCI_OPTIONAL[@]}"; do
@@ -116,6 +131,37 @@ EOF
 }
 
 # 发版机：将工作区 AOCI 正式资产发布到 kuaigeyun-aoci 仓根
+_ensure_aoci_sibling_repo() {
+    local url path branch token auth_url clean_url git_path
+    url="$1"
+    path="$2"
+    branch="$3"
+    token="$4"
+    clean_url="$(_git_strip_auth_url "$url")"
+    auth_url="$(_git_auth_url "$clean_url" "$token")"
+    git_path="$(_git_native_path "$path")"
+
+    if _git_is_work_tree "$path"; then
+        sync_sibling_git_repo "kuaigeyun-aoci" "$url" "$path" "$branch" "$token" || return 1
+        return 0
+    fi
+
+    if _git_cmd ls-remote --heads "$auth_url" "refs/heads/${branch}" 2>/dev/null | grep -q .; then
+        sync_sibling_git_repo "kuaigeyun-aoci" "$url" "$path" "$branch" "$token" || return 1
+        return 0
+    fi
+
+    log_info "kuaigeyun-aoci 远程尚无 ${branch}，初始化本地仓（首次 publish）…"
+    if [ -e "$path" ] && [ -n "$(ls -A "$path" 2>/dev/null)" ]; then
+        rm -rf "$path" || return 1
+    fi
+    mkdir -p "$path"
+    _git_cmd -C "$git_path" init -b "$branch" || return 1
+    _git_cmd -C "$git_path" remote add origin "$clean_url" 2>/dev/null || \
+        _git_cmd -C "$git_path" remote set-url origin "$clean_url" || return 1
+    return 0
+}
+
 publish_aoci_to_repo() {
     local source_branch="$1" source_commit_full="$2" source_commit_short="$3" user_msg="$4"
     load_deploy_env
@@ -129,14 +175,31 @@ publish_aoci_to_repo() {
 
     aoci_assert_formal_assets_present "$PROJECT_ROOT" || return 1
 
-    sync_sibling_git_repo "kuaigeyun-aoci" "$url" "$path" "$branch" "$token" || return 1
+    _ensure_aoci_sibling_repo "$url" "$path" "$branch" "$token" || return 1
     repo_root="$path"
     git_path="$(_git_native_path "$repo_root")"
     mkdir -p "$repo_root/.aoci"
 
     log_info "发布 AOCI → ${repo_root}（仓根与主仓路径一致）"
-    for f in "${AOCI_FORMAL_ROOT_FILES[@]}"; do
+    for f in "${AOCI_FORMAL_ROOT_FILES[@]}" "${AOCI_FORMAL_ROOT_EXTRA[@]}"; do
+        [ -f "$PROJECT_ROOT/$f" ] || {
+            log_error "缺少 ${PROJECT_ROOT}/${f}"
+            return 1
+        }
         cp -f "$PROJECT_ROOT/$f" "$repo_root/$f"
+    done
+    for d in "${AOCI_FORMAL_DIR_EXTRA[@]}"; do
+        [ -d "$PROJECT_ROOT/$d" ] || {
+            log_error "缺少目录 ${PROJECT_ROOT}/${d}"
+            return 1
+        }
+        rm -rf "$repo_root/$d"
+        mkdir -p "$repo_root/$d"
+        if command -v rsync >/dev/null 2>&1; then
+            rsync -a "$PROJECT_ROOT/$d/" "$repo_root/$d/" || return 1
+        else
+            cp -a "$PROJECT_ROOT/$d/." "$repo_root/$d/" || return 1
+        fi
     done
     cp -f "$PROJECT_ROOT/.aoci/.gitignore" "$repo_root/.aoci/.gitignore" 2>/dev/null || true
     for rel in "${AOCI_FORMAL_DOT_AOCI_REQUIRED[@]}" "${AOCI_FORMAL_DOT_AOCI_OPTIONAL[@]}"; do
@@ -168,13 +231,17 @@ EOF
         log_error "aoci 仓无变化，未提交（索引已与上次发布一致？）"
         return 1
     fi
-    _git_cmd -C "$git_path" commit -m "$commit_msg" || return 1
+    WEB_DIST_COMMIT_AUTHOR_ARGS=()
+    _web_dist_git_commit_author_args "$git_path"
+    _git_cmd -C "$git_path" "${WEB_DIST_COMMIT_AUTHOR_ARGS[@]}" commit -m "$commit_msg" || return 1
     local clean_url auth_url
     clean_url="$(_git_strip_auth_url "$url")"
     auth_url="$(_git_auth_url "$clean_url" "$token")"
     if ! _git_cmd -C "$git_path" push "$auth_url" "HEAD:refs/heads/${branch}"; then
-        log_error "推送 kuaigeyun-aoci 失败"
-        return 1
+        if ! _git_cmd -C "$git_path" push -u "$auth_url" "HEAD:refs/heads/${branch}"; then
+            log_error "推送 kuaigeyun-aoci 失败（请配置 deploy.env 的 AOCI_GIT_TOKEN 或 PRO_GIT_TOKEN）"
+            return 1
+        fi
     fi
     log_ok "AOCI 已推送 → kuaigeyun-aoci (${branch}) @ $(_git_cmd -C "$git_path" rev-parse --short HEAD)"
 }

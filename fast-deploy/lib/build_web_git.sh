@@ -28,7 +28,8 @@ build_web_assert_source_tree_committed() {
           riveredge-frontend/dist-live/*|riveredge-frontend/dist-live|\
           riveredge-frontend/.perf/*|riveredge-frontend/.perf|\
           aoci.txt|aoci.meta.txt|aoci.code.txt|\
-          .aoci/*|.aoci/aoci-source.meta.json) continue ;;
+          .aoci/*|.aoci/aoci-source.meta.json|\
+          AGENTS.md|.gitattributes|.cursor/*) continue ;;
         esac
         printf '%s\n' "$line"
       done
