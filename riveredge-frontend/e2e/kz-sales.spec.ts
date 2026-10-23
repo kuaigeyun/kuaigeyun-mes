@@ -265,6 +265,7 @@ test.describe('销售管理：接口可用性与业务链', () => {
       notes: `TEST-SALE合同-数量框-${unique()}`,
       items: [
         {
+          material_id: 1,
           material_code: 'TEST-SALE-MAT-1',
           material_name: 'TEST-SALE物料-1',
           material_unit: 'PC',

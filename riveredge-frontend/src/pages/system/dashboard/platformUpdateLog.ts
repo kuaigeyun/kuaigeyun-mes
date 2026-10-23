@@ -7889,14 +7889,6 @@ export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
       'pages.dashboard.updateLog.entries.uni-import-live-sheet-precheck-r01.description',
   },
   {
-    id: 'kuaioa-employee-batch-import-r01',
-    date: '2026-09-24',
-    type: 'feature',
-    titleKey: 'pages.dashboard.updateLog.entries.kuaioa-employee-batch-import-r01.title',
-    descriptionKey:
-      'pages.dashboard.updateLog.entries.kuaioa-employee-batch-import-r01.description',
-  },
-  {
     id: 'drawing-upload-size-config-r01',
     date: '2026-09-24',
     type: 'feature',
