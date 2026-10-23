@@ -26,7 +26,7 @@ import {
   type GlExchangeRate,
   type GlExchangeRateBatchResult,
 } from '../../../services/finance/exchange-rate';
-import { glService } from '../../../services/gl';
+import { glService } from '../../../services/finance/gl';
 import { financeDocCreatedUpdatedColumns } from '../../../utils/financeListCore';
 import { alignProColumns, SALES_DOC_LIST_FIELD_RANK } from '../../../../kuaizhizao/pages/sales-management/shared/documentFieldAlignment';
 import { toApiDateString } from '../../../../../utils/formDate';
@@ -36,7 +36,7 @@ const NS = 'app.kuaicaiwu.gl.exchangeRate';
 const GlExchangeRatesPage: React.FC = () => {
   const { t } = useTranslation();
   const { message: messageApi, modal } = App.useApp();
-  const { canDelete } = useResourcePermissions('kuaicaiwu:gl');
+  const { canDelete } = useResourcePermissions('kuaizhizao:exchange-rate');
   const actionRef = useRef<ActionType>();
   const [modalVisible, setModalVisible] = useState(false);
   const [editing, setEditing] = useState<GlExchangeRate | null>(null);
