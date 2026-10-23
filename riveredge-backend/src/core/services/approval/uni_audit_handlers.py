@@ -753,10 +753,10 @@ async def _dispatch_receivable(
     user_id: int,
     reason: Optional[str],
 ) -> Any:
-    from apps.common.optional_pro import require_pro_orm
-    require_pro_orm('kuaicaiwu')
-    from apps.kuaicaiwu.services.finance_service import ReceivableService
+    from apps.common.optional_pro import require_finance_orm
+    from apps.kuaizhizao.finance.services.finance_service import ReceivableService
 
+    require_finance_orm()
     svc = ReceivableService()
     if action == "submit":
         return await svc.submit_receivable(tenant_id, entity_id, user_id)
@@ -781,10 +781,10 @@ async def _dispatch_payable(
     user_id: int,
     reason: Optional[str],
 ) -> Any:
-    from apps.common.optional_pro import require_pro_orm
-    require_pro_orm('kuaicaiwu')
-    from apps.kuaicaiwu.services.finance_service import PayableService
+    from apps.common.optional_pro import require_finance_orm
+    from apps.kuaizhizao.finance.services.finance_service import PayableService
 
+    require_finance_orm()
     svc = PayableService()
     if action == "submit":
         return await svc.submit_payable(tenant_id, entity_id, user_id)

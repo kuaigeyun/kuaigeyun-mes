@@ -771,7 +771,7 @@ class StocktakingService(AppBaseService[Stocktaking]):
 
             try:
                 require_pro_orm("kuaicaiwu")
-                from apps.kuaicaiwu.services.inventory_cost_service import InventoryCostService
+                from apps.kuaizhizao.finance.services.inventory_cost_service import InventoryCostService
                 cost_svc = InventoryCostService()
                 for item in diff_items:
                     if Decimal(str(item.difference_quantity or 0)) <= 0:

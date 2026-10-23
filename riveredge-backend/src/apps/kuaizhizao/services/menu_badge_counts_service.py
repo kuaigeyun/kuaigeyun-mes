@@ -806,17 +806,17 @@ async def _section_misc_ops(ctx: BadgeScopeCtx, now: datetime, now_date) -> Badg
 
 
 async def _section_finance(ctx: BadgeScopeCtx, now_date) -> BadgeFragment:
-    from apps.common.optional_pro import pro_orm_ready
+    from apps.common.optional_pro import finance_orm_ready
 
-    if not pro_orm_ready("kuaicaiwu"):
+    if not finance_orm_ready():
         return {
             "finance_settlement": {"overdue": 0, "pending": 0, "in_progress": 0},
         }
 
-    from apps.kuaicaiwu.models.receivable import Receivable
-    from apps.kuaicaiwu.models.payable import Payable
-    from apps.kuaicaiwu.models.receipt import Receipt
-    from apps.kuaicaiwu.models.payment import Payment
+    from apps.kuaizhizao.finance.models.payable import Payable
+    from apps.kuaizhizao.finance.models.payment import Payment
+    from apps.kuaizhizao.finance.models.receipt import Receipt
+    from apps.kuaizhizao.finance.models.receivable import Receivable
 
     tid = ctx.tenant_id
     recv_pending, pay_pending, recv_voucher, pay_voucher, recv_overdue = await _gather_counts(

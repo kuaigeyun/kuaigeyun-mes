@@ -9,48 +9,17 @@ from apps.kuaizhizao.constants.other_voucher_sources import (
     PAYABLE_SOURCE_OTHER_EXPENSE,
     RECEIVABLE_SOURCE_OTHER_INCOME,
 )
-from apps.common.optional_pro import import_pro_attr
+from apps.kuaizhizao.finance.models.payable import Payable
+from apps.kuaizhizao.finance.models.receivable import Receivable
+from apps.kuaizhizao.finance.schemas.finance import PayableCreate, ReceivableCreate
+from apps.kuaizhizao.finance.services.finance_audit_workflow import submit_finance_review
+from apps.kuaizhizao.finance.services.finance_due_date import resolve_partner_due_date
+from apps.kuaizhizao.finance.services.finance_service import PayableService, ReceivableService
 from apps.kuaizhizao.models.other_voucher import OtherExpense, OtherIncome
 from apps.kuaizhizao.models.document_relation import DocumentRelation
 from apps.kuaizhizao.schemas.document_relation import DocumentRelationCreate
 from apps.kuaizhizao.services.document_relation_new_service import DocumentRelationNewService
 from infra.exceptions.exceptions import BusinessLogicError, ValidationError
-
-
-def _Payable():
-    return import_pro_attr("apps.kuaicaiwu.models.payable", "Payable")
-
-
-def _Receivable():
-    return import_pro_attr("apps.kuaicaiwu.models.receivable", "Receivable")
-
-
-def _PayableCreate():
-    return import_pro_attr("apps.kuaicaiwu.schemas.finance", "PayableCreate")
-
-
-def _ReceivableCreate():
-    return import_pro_attr("apps.kuaicaiwu.schemas.finance", "ReceivableCreate")
-
-
-def _resolve_partner_due_date():
-    return import_pro_attr(
-        "apps.kuaicaiwu.services.finance_due_date", "resolve_partner_due_date"
-    )
-
-
-def _PayableService():
-    return import_pro_attr("apps.kuaicaiwu.services.finance_service", "PayableService")()
-
-
-def _ReceivableService():
-    return import_pro_attr("apps.kuaicaiwu.services.finance_service", "ReceivableService")()
-
-
-def _submit_finance_review():
-    return import_pro_attr(
-        "apps.kuaicaiwu.services.finance_audit_workflow", "submit_finance_review"
-    )
 
 
 class MiscVoucherFinanceBridge:
@@ -77,7 +46,7 @@ class MiscVoucherFinanceBridge:
         if not should_auto_receivable_on_misc_voucher_approve(revenue_recognition_from_doc(head)):
             return 0, ""
 
-        existing = await _Receivable().get_or_none(
+        existing = await Receivable.get_or_none(
             tenant_id=tenant_id,
             source_type=RECEIVABLE_SOURCE_OTHER_INCOME,
             source_id=int(head.id),
@@ -86,13 +55,13 @@ class MiscVoucherFinanceBridge:
         if existing:
             return int(existing.id), str(existing.receivable_code)
 
-        due_date = await _resolve_partner_due_date()(
+        due_date = await resolve_partner_due_date(
             tenant_id, "customer", int(head.counterparty_id), head.business_date
         )
-        receivable_svc = _ReceivableService()
+        receivable_svc = ReceivableService()
         receivable = await receivable_svc.create_receivable(
             tenant_id=tenant_id,
-            receivable_data=_ReceivableCreate()(
+            receivable_data=ReceivableCreate(
                 source_type=RECEIVABLE_SOURCE_OTHER_INCOME,
                 source_id=int(head.id),
                 source_code=str(head.income_code),
@@ -109,15 +78,15 @@ class MiscVoucherFinanceBridge:
             created_by=operator_id,
             submit_review=False,
         )
-        await _submit_finance_review()(
-            model=_Receivable(),
+        await submit_finance_review(
+            model=Receivable,
             tenant_id=tenant_id,
             doc_id=int(receivable.id),
             updated_by=operator_id,
             doc_label="应收单",
             node_key="receivable",
         )
-        receivable = await _Receivable().get(id=int(receivable.id))
+        receivable = await Receivable.get(id=int(receivable.id))
         await self._link_push(
             tenant_id=tenant_id,
             source_type="other_income",
@@ -154,7 +123,7 @@ class MiscVoucherFinanceBridge:
         if not should_auto_payable_on_misc_voucher_approve(payable_recognition_from_doc(head)):
             return 0, ""
 
-        existing = await _Payable().get_or_none(
+        existing = await Payable.get_or_none(
             tenant_id=tenant_id,
             source_type=PAYABLE_SOURCE_OTHER_EXPENSE,
             source_id=int(head.id),
@@ -163,13 +132,13 @@ class MiscVoucherFinanceBridge:
         if existing:
             return int(existing.id), str(existing.payable_code)
 
-        due_date = await _resolve_partner_due_date()(
+        due_date = await resolve_partner_due_date(
             tenant_id, "supplier", int(head.counterparty_id), head.business_date
         )
-        payable_svc = _PayableService()
+        payable_svc = PayableService()
         payable = await payable_svc.create_payable(
             tenant_id=tenant_id,
-            payable_data=_PayableCreate()(
+            payable_data=PayableCreate(
                 source_type=PAYABLE_SOURCE_OTHER_EXPENSE,
                 source_id=int(head.id),
                 source_code=str(head.expense_code),
@@ -186,15 +155,15 @@ class MiscVoucherFinanceBridge:
             created_by=operator_id,
             submit_review=False,
         )
-        await _submit_finance_review()(
-            model=_Payable(),
+        await submit_finance_review(
+            model=Payable,
             tenant_id=tenant_id,
             doc_id=int(payable.id),
             updated_by=operator_id,
             doc_label="应付单",
             node_key="payable",
         )
-        payable = await _Payable().get(id=int(payable.id))
+        payable = await Payable.get(id=int(payable.id))
         await self._link_push(
             tenant_id=tenant_id,
             source_type="other_expense",
@@ -211,7 +180,7 @@ class MiscVoucherFinanceBridge:
     async def get_receivable_for_income(
         self, tenant_id: int, income_id: int
     ) -> Optional[Any]:
-        return await _Receivable().get_or_none(
+        return await Receivable.get_or_none(
             tenant_id=tenant_id,
             source_type=RECEIVABLE_SOURCE_OTHER_INCOME,
             source_id=income_id,
@@ -221,7 +190,7 @@ class MiscVoucherFinanceBridge:
     async def get_payable_for_expense(
         self, tenant_id: int, expense_id: int
     ) -> Optional[Any]:
-        return await _Payable().get_or_none(
+        return await Payable.get_or_none(
             tenant_id=tenant_id,
             source_type=PAYABLE_SOURCE_OTHER_EXPENSE,
             source_id=expense_id,
@@ -268,7 +237,7 @@ class MiscVoucherFinanceBridge:
         receivable = await self.get_receivable_for_income(tenant_id, income_id)
         if not receivable:
             return
-        await _ReceivableService().delete_receivable(tenant_id, int(receivable.id))
+        await ReceivableService().delete_receivable(tenant_id, int(receivable.id))
         await DocumentRelation.filter(
             tenant_id=tenant_id,
             source_type="other_income",
@@ -283,7 +252,7 @@ class MiscVoucherFinanceBridge:
         payable = await self.get_payable_for_expense(tenant_id, expense_id)
         if not payable:
             return
-        await _PayableService().delete_payable(tenant_id, int(payable.id))
+        await PayableService().delete_payable(tenant_id, int(payable.id))
         await DocumentRelation.filter(
             tenant_id=tenant_id,
             source_type="other_expense",

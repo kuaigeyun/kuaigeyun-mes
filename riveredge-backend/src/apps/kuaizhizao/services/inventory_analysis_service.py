@@ -29,7 +29,7 @@ class InventoryAnalysisService:
     def _inventory_cost_service(self):
         if self._cost_svc is None:
             InventoryCostService = import_pro_attr(
-                "apps.kuaicaiwu.services.inventory_cost_service",
+                "apps.kuaizhizao.finance.services.inventory_cost_service",
                 "InventoryCostService",
             )
             self._cost_svc = InventoryCostService()

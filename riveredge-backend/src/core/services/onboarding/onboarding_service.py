@@ -788,9 +788,11 @@ class OnboardingService:
                 deleted_at__isnull=True,
             ).count()
             initial_receivable_payable_count = False
-            if pro_orm_ready("kuaicaiwu"):
-                from apps.kuaicaiwu.models.receivable import Receivable
-                from apps.kuaicaiwu.models.payable import Payable
+            from apps.common.optional_pro import finance_orm_ready
+
+            if finance_orm_ready():
+                from apps.kuaizhizao.finance.models.payable import Payable
+                from apps.kuaizhizao.finance.models.receivable import Receivable
 
                 initial_receivable_count = await Receivable.filter(
                     tenant_id=tenant_id,

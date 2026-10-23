@@ -2146,7 +2146,7 @@ class ReportService:
         item_ids = [int(r["id"]) for r in rows]
         finance_occ: Dict[int, Dict[str, float]] = {}
         if item_ids:
-            from apps.kuaicaiwu.services.purchase_receipt_line_finance_occupancy_service import (
+            from apps.kuaizhizao.finance.services.purchase_receipt_line_finance_occupancy_service import (
                 PurchaseReceiptLineFinanceOccupancyService,
             )
 

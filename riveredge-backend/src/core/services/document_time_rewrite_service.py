@@ -239,7 +239,7 @@ REWRITE_SPECS: tuple[RewriteDocSpec, ...] = (
     RewriteDocSpec(
         doc_type="payable",
         label="应付单",
-        model_path="apps.kuaicaiwu.models.payable:Payable",
+        model_path="apps.kuaizhizao.finance.models.payable:Payable",
         code_field="payable_code",
         date_fields=("business_date",),
         optional_datetime_fields=("review_time",),
@@ -247,7 +247,7 @@ REWRITE_SPECS: tuple[RewriteDocSpec, ...] = (
     RewriteDocSpec(
         doc_type="receivable",
         label="应收单",
-        model_path="apps.kuaicaiwu.models.receivable:Receivable",
+        model_path="apps.kuaizhizao.finance.models.receivable:Receivable",
         code_field="receivable_code",
         date_fields=("business_date",),
         optional_datetime_fields=("review_time",),
@@ -255,7 +255,7 @@ REWRITE_SPECS: tuple[RewriteDocSpec, ...] = (
     RewriteDocSpec(
         doc_type="payment",
         label="付款单",
-        model_path="apps.kuaicaiwu.models.payment:Payment",
+        model_path="apps.kuaizhizao.finance.models.payment:Payment",
         code_field="payment_code",
         date_fields=("payment_date",),
         optional_datetime_fields=("review_time",),
@@ -263,7 +263,7 @@ REWRITE_SPECS: tuple[RewriteDocSpec, ...] = (
     RewriteDocSpec(
         doc_type="receipt",
         label="收款单",
-        model_path="apps.kuaicaiwu.models.receipt:Receipt",
+        model_path="apps.kuaizhizao.finance.models.receipt:Receipt",
         code_field="receipt_code",
         date_fields=("receipt_date",),
         optional_datetime_fields=("review_time",),

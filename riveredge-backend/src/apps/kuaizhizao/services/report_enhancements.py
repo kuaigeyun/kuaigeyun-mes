@@ -113,12 +113,12 @@ async def customer_received_by_customer_id(
     """按客户汇总已收款（kuaicaiwu Receivable.received_amount）。"""
     if not customer_ids:
         return {}
-    from apps.common.optional_pro import pro_orm_ready
+    from apps.common.optional_pro import finance_orm_ready
 
-    if not pro_orm_ready("kuaicaiwu"):
+    if not finance_orm_ready():
         return {}
     try:
-        from apps.kuaicaiwu.models.receivable import Receivable
+        from apps.kuaizhizao.finance.models.receivable import Receivable
 
         q = Receivable.filter(tenant_id=tenant_id, customer_id__in=customer_ids, deleted_at__isnull=True)
         if date_start:
@@ -146,7 +146,7 @@ async def build_customer_sales_reconciliation(
     limit: int = 100,
 ) -> Dict[str, Any]:
     """客户销售对账：订单/退货行 + 应收已收未收。"""
-    from apps.common.optional_pro import pro_orm_ready
+    from apps.common.optional_pro import finance_orm_ready
     from apps.kuaizhizao.models.sales_delivery import SalesDelivery
 
     order_codes = [str(o.get("order_code") or "") for o in orders if o.get("order_code")]
@@ -162,11 +162,13 @@ async def build_customer_sales_reconciliation(
                 order_id_by_code[code] = int(row["id"])
 
     receivable_by_order: Dict[str, Dict[str, float]] = {}
-    if order_codes and pro_orm_ready("kuaicaiwu"):
+    if order_codes and finance_orm_ready():
         try:
-            from apps.kuaicaiwu.models.receivable import Receivable
-            from apps.kuaicaiwu.constants.finance_source_types import RECEIVABLE_SOURCE_SALES_DELIVERY
-            from apps.kuaicaiwu.models.invoice import Invoice
+            from apps.kuaizhizao.finance.constants.finance_source_types import (
+                RECEIVABLE_SOURCE_SALES_DELIVERY,
+            )
+            from apps.kuaizhizao.finance.models.invoice import Invoice
+            from apps.kuaizhizao.finance.models.receivable import Receivable
 
             inv_rows = await Invoice.filter(
                 tenant_id=tenant_id,
@@ -264,13 +266,13 @@ async def product_profit_map(
     """物料 ID → 毛利（出库 revenue - cost）。"""
     if not material_ids:
         return {}
-    from apps.common.optional_pro import pro_orm_ready
+    from apps.common.optional_pro import finance_orm_ready
     from apps.kuaizhizao.models.sales_delivery import SalesDelivery
     from apps.kuaizhizao.models.sales_delivery_item import SalesDeliveryItem
 
-    if pro_orm_ready("kuaicaiwu"):
+    if finance_orm_ready():
         try:
-            from apps.kuaicaiwu.services.management_report_service import ManagementReportService
+            from apps.kuaizhizao.finance.services.management_report_service import ManagementReportService
 
             days = 365
             if date_start and date_end:

@@ -229,11 +229,11 @@ class FreightBillService(AppBaseService):
         require_pro_orm("kuaicaiwu")
         from apps.kuaicaiwu.schemas.finance import PayableCreate
         require_pro_orm("kuaicaiwu")
-        from apps.kuaicaiwu.services.finance_due_date import resolve_partner_due_date
+        from apps.kuaizhizao.finance.services.finance_due_date import resolve_partner_due_date
         require_pro_orm("kuaicaiwu")
-        from apps.kuaicaiwu.services.finance_service import PayableService
+        from apps.kuaizhizao.finance.services.finance_service import PayableService
         require_pro_orm("kuaicaiwu")
-        from apps.kuaicaiwu.services.finance_integration_hooks import (
+        from apps.kuaizhizao.finance.services.finance_integration_hooks import (
             link_finance_document_relation,
             record_finance_accounting_event,
         )

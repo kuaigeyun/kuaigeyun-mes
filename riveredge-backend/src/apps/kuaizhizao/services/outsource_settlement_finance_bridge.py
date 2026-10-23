@@ -5,7 +5,12 @@ from __future__ import annotations
 from decimal import Decimal
 from typing import Optional, Sequence
 
-from apps.common.optional_pro import import_pro_module
+from apps.kuaizhizao.finance.constants import finance_source_types as finance_types
+from apps.kuaizhizao.finance.models import payable as payable_mod
+from apps.kuaizhizao.finance.schemas import finance as finance_schemas
+from apps.kuaizhizao.finance.services import finance_due_date as due
+from apps.kuaizhizao.finance.services import finance_integration_hooks as hooks
+from apps.kuaizhizao.finance.services import finance_service as finance_svc
 from apps.kuaizhizao.models.outsource_settlement import OutsourceSettlement
 from apps.kuaizhizao.utils.outsource_settlement_helpers import SETTLEMENT_KIND_CREDIT
 from infra.exceptions.exceptions import BusinessLogicError, ValidationError
@@ -14,13 +19,7 @@ from infra.exceptions.exceptions import BusinessLogicError, ValidationError
 class OutsourceSettlementFinanceBridge:
     @staticmethod
     def _finance():
-        types = import_pro_module("apps.kuaicaiwu.constants.finance_source_types")
-        payable_mod = import_pro_module("apps.kuaicaiwu.models.payable")
-        schemas = import_pro_module("apps.kuaicaiwu.schemas.finance")
-        due = import_pro_module("apps.kuaicaiwu.services.finance_due_date")
-        hooks = import_pro_module("apps.kuaicaiwu.services.finance_integration_hooks")
-        svc = import_pro_module("apps.kuaicaiwu.services.finance_service")
-        return types, payable_mod, schemas, due, hooks, svc
+        return finance_types, payable_mod, finance_schemas, due, hooks, finance_svc
 
     @classmethod
     async def sum_provisional_payables(

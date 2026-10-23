@@ -11,14 +11,14 @@ from typing import Any, Dict, List, Optional, Set, Tuple
 
 from tortoise.expressions import Q
 
-from apps.kuaicaiwu.constants.finance_source_types import (
+from apps.kuaizhizao.finance.constants.finance_source_types import (
     PAYABLE_SOURCE_PURCHASE_RECEIPT,
     PAYABLE_SOURCE_PURCHASE_RETURN,
     RECEIVABLE_SOURCE_SALES_DELIVERY,
     RECEIVABLE_SOURCE_SALES_RETURN,
 )
-from apps.kuaicaiwu.models.payable import Payable
-from apps.kuaicaiwu.models.receivable import Receivable
+from apps.kuaizhizao.finance.models.payable import Payable
+from apps.kuaizhizao.finance.models.receivable import Receivable
 from apps.kuaizhizao.models.purchase_receipt import PurchaseReceipt
 from apps.kuaizhizao.models.purchase_return import PurchaseReturn
 from apps.kuaizhizao.models.sales_delivery import SalesDelivery

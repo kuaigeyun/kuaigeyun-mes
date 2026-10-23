@@ -6,7 +6,7 @@
 Author: Luigi Lu
 Date: 2025-12-30
 """
-from apps.common.optional_pro import require_pro_orm
+from apps.common.optional_pro import require_finance_orm
 
 from apps.kuaizhizao.utils.stock_posting import (
     reuse_or_begin_transaction,
@@ -5536,8 +5536,8 @@ class FinishedGoodsReceiptService(AppBaseService[FinishedGoodsReceipt]):
                     operator_id=receiver_id,
                     operator_name=receiver_name,
                 )
-                require_pro_orm("kuaicaiwu")
-                from apps.kuaicaiwu.services.inventory_cost_service import InventoryCostService
+                require_finance_orm()
+                from apps.kuaizhizao.finance.services.inventory_cost_service import InventoryCostService
                 await InventoryCostService().apply_finished_goods_receipt_cost(
                     tenant_id, receipt_id, receipt.work_order_id
                 )
@@ -8927,8 +8927,8 @@ class SalesDeliveryService(AppBaseService[SalesDelivery]):
             sales_delivery_id=delivery_id,
         )
 
-        require_pro_orm("kuaicaiwu")
-        from apps.kuaicaiwu.services.credit_limit_service import CreditLimitService
+        require_finance_orm()
+        from apps.kuaizhizao.finance.services.credit_limit_service import CreditLimitService
 
         await CreditLimitService().validate_customer_exposure(
             tenant_id=tenant_id,
@@ -9061,8 +9061,8 @@ class SalesDeliveryService(AppBaseService[SalesDelivery]):
                 items = await SalesDeliveryItem.filter(
                     tenant_id=tenant_id, delivery_id=delivery_id
                 ).all()
-                require_pro_orm("kuaicaiwu")
-                from apps.kuaicaiwu.services.inventory_cost_service import InventoryCostService
+                require_finance_orm()
+                from apps.kuaizhizao.finance.services.inventory_cost_service import InventoryCostService
                 await InventoryCostService().apply_sales_delivery_outbound_costs(tenant_id, items)
                 material_ids = list({it.material_id for it in items if getattr(it, "material_id", None)})
                 materials = await Material.filter(
@@ -9168,15 +9168,15 @@ class SalesDeliveryService(AppBaseService[SalesDelivery]):
         if not should_auto_receivable_on_sales_delivery(delivery_strategy):
             return updated_delivery
         try:
-            require_pro_orm("kuaicaiwu")
-            from apps.kuaicaiwu.services.finance_service import ReceivableService
-            require_pro_orm("kuaicaiwu")
-            from apps.kuaicaiwu.schemas.finance import ReceivableCreate
+            require_finance_orm()
+            from apps.kuaizhizao.finance.services.finance_service import ReceivableService
+            require_finance_orm()
+            from apps.kuaizhizao.finance.schemas.finance import ReceivableCreate
             from apps.kuaizhizao.models.sales_order import SalesOrder
             from apps.kuaizhizao.services.contract_milestone_billing_service import ContractMilestoneBillingService
 
-            require_pro_orm("kuaicaiwu")
-            from apps.kuaicaiwu.services.receivable_pull_service import ReceivablePullService
+            require_finance_orm()
+            from apps.kuaizhizao.finance.services.receivable_pull_service import ReceivablePullService
 
             receivable_service = ReceivableService()
             receivable_pull_service = ReceivablePullService()
@@ -9228,8 +9228,8 @@ class SalesDeliveryService(AppBaseService[SalesDelivery]):
                 preview=pull_preview,
             )
             total_amount = Decimal(str(pull_plan["ar_total"]))
-            require_pro_orm("kuaicaiwu")
-            from apps.kuaicaiwu.services.finance_due_date import resolve_partner_due_date
+            require_finance_orm()
+            from apps.kuaizhizao.finance.services.finance_due_date import resolve_partner_due_date
 
             biz_date = to_site_date(resolve_business_datetime())
             due_date = await resolve_partner_due_date(
@@ -9255,8 +9255,8 @@ class SalesDeliveryService(AppBaseService[SalesDelivery]):
                 created_by=confirmed_by,
             )
             try:
-                require_pro_orm("kuaicaiwu")
-                from apps.kuaicaiwu.services.finance_integration_hooks import (
+                require_finance_orm()
+                from apps.kuaizhizao.finance.services.finance_integration_hooks import (
                     link_finance_document_relation,
                     record_finance_accounting_event,
                 )
@@ -10790,18 +10790,18 @@ class PurchaseReceiptService(AppBaseService[PurchaseReceipt]):
                         tenant_id, receipt_po_id, confirmed_by
                     )
                 else:
-                    require_pro_orm("kuaicaiwu")
-                    from apps.kuaicaiwu.services.finance_service import PayableService
-                    require_pro_orm("kuaicaiwu")
-                    from apps.kuaicaiwu.schemas.finance import PayableCreate
+                    require_finance_orm()
+                    from apps.kuaizhizao.finance.services.finance_service import PayableService
+                    require_finance_orm()
+                    from apps.kuaizhizao.finance.schemas.finance import PayableCreate
 
                     payable_service = PayableService()
 
                     # 创建应付单
                     total_amount = Decimal(str(receipt_for_payable.total_amount or 0))
                     if total_amount > 0:
-                        require_pro_orm("kuaicaiwu")
-                        from apps.kuaicaiwu.services.finance_due_date import resolve_partner_due_date
+                        require_finance_orm()
+                        from apps.kuaizhizao.finance.services.finance_due_date import resolve_partner_due_date
 
                         biz_date = to_site_date(resolve_business_datetime())
                         due_date = await resolve_partner_due_date(
@@ -10828,8 +10828,8 @@ class PurchaseReceiptService(AppBaseService[PurchaseReceipt]):
                             created_by=confirmed_by
                         )
                         try:
-                            require_pro_orm("kuaicaiwu")
-                            from apps.kuaicaiwu.services.finance_integration_hooks import (
+                            require_finance_orm()
+                            from apps.kuaizhizao.finance.services.finance_integration_hooks import (
                                 link_finance_document_relation,
                                 record_finance_accounting_event,
                             )
@@ -10845,7 +10845,7 @@ class PurchaseReceiptService(AppBaseService[PurchaseReceipt]):
                                 relation_desc="采购入库确认自动生成应付单",
                                 created_by=confirmed_by,
                             )
-                            from apps.kuaicaiwu.services.purchase_receipt_line_finance_occupancy_service import (
+                            from apps.kuaizhizao.finance.services.purchase_receipt_line_finance_occupancy_service import (
                                 record_purchase_receipt_payable_occupancy,
                             )
 
@@ -11161,8 +11161,8 @@ class PurchaseReceiptService(AppBaseService[PurchaseReceipt]):
                     operator_id=receiver_id,
                     operator_name=receiver_name,
                 )
-                require_pro_orm("kuaicaiwu")
-                from apps.kuaicaiwu.services.inventory_cost_service import InventoryCostService
+                require_finance_orm()
+                from apps.kuaizhizao.finance.services.inventory_cost_service import InventoryCostService
                 await InventoryCostService().on_purchase_receipt_confirmed(tenant_id, receipt_id)
                 # #region agent log
                 _agent_debug_ndjson(
@@ -11236,8 +11236,8 @@ class PurchaseReceiptService(AppBaseService[PurchaseReceipt]):
                 raise BusinessLogicError("只有已入库状态的采购入库单才能撤回入库")
 
             # 先清理自动生成的应付：有付款/发票则拒绝撤回，避免库存已冲而应付悬空
-            require_pro_orm("kuaicaiwu")
-            from apps.kuaicaiwu.services.finance_integration_hooks import (
+            require_finance_orm()
+            from apps.kuaizhizao.finance.services.finance_integration_hooks import (
                 cleanup_payables_for_purchase_receipt,
             )
 
@@ -11354,8 +11354,8 @@ class PurchaseReceiptService(AppBaseService[PurchaseReceipt]):
             if ins_count > 0:
                 raise BusinessLogicError("已存在关联的来料检验单，请先处理检验单后再删除入库单")
 
-            require_pro_orm("kuaicaiwu")
-            from apps.kuaicaiwu.services.finance_integration_hooks import (
+            require_finance_orm()
+            from apps.kuaizhizao.finance.services.finance_integration_hooks import (
                 cleanup_payables_for_purchase_receipt,
             )
 
@@ -13716,8 +13716,8 @@ class SalesReturnService(AppBaseService[SalesReturn]):
                 raise
 
             try:
-                require_pro_orm("kuaicaiwu")
-                from apps.kuaicaiwu.services.inventory_cost_service import InventoryCostService
+                require_finance_orm()
+                from apps.kuaizhizao.finance.services.inventory_cost_service import InventoryCostService
                 await InventoryCostService().on_sales_return_confirmed(tenant_id, return_id)
             except Exception as cost_e:
                 logger.warning("销售退货确认-成本处理失败: %s", cost_e)
@@ -13735,10 +13735,10 @@ class SalesReturnService(AppBaseService[SalesReturn]):
         total_amount = float(synced_amount if synced_amount > 0 else (ret_obj.total_amount or 0))
         cust_id = int(ret_obj.customer_id) if ret_obj.customer_id else None
         try:
-            require_pro_orm("kuaicaiwu")
-            from apps.kuaicaiwu.services.finance_service import ReceivableService
-            require_pro_orm("kuaicaiwu")
-            from apps.kuaicaiwu.schemas.finance import ReceivableCreate
+            require_finance_orm()
+            from apps.kuaizhizao.finance.services.finance_service import ReceivableService
+            require_finance_orm()
+            from apps.kuaizhizao.finance.schemas.finance import ReceivableCreate
 
             from apps.kuaizhizao.services.document_recognition import (
                 revenue_recognition_from_doc,
@@ -13751,8 +13751,8 @@ class SalesReturnService(AppBaseService[SalesReturn]):
                 and cust_id
                 and should_auto_receivable_on_sales_return(return_strategy)
             ):
-                require_pro_orm("kuaicaiwu")
-                from apps.kuaicaiwu.services.finance_due_date import resolve_partner_due_date
+                require_finance_orm()
+                from apps.kuaizhizao.finance.services.finance_due_date import resolve_partner_due_date
 
                 receivable_service = ReceivableService()
                 biz_date = to_site_date(resolve_business_datetime())
@@ -13792,8 +13792,8 @@ class SalesReturnService(AppBaseService[SalesReturn]):
                         created_by=confirmed_by,
                         submit_review=False,
                     )
-                    require_pro_orm("kuaicaiwu")
-                    from apps.kuaicaiwu.models.receivable import Receivable as ReceivableModel
+                    require_finance_orm()
+                    from apps.kuaizhizao.finance.models.receivable import Receivable as ReceivableModel
 
                     await ReceivableModel.filter(tenant_id=tenant_id, id=receivable.id).update(
                         review_status="已审核",
@@ -13804,8 +13804,8 @@ class SalesReturnService(AppBaseService[SalesReturn]):
                         tenant_id, int(receivable.id)
                     )
                 try:
-                    require_pro_orm("kuaicaiwu")
-                    from apps.kuaicaiwu.services.finance_integration_hooks import (
+                    require_finance_orm()
+                    from apps.kuaizhizao.finance.services.finance_integration_hooks import (
                         link_finance_document_relation,
                         record_finance_accounting_event,
                     )
@@ -13849,8 +13849,8 @@ class SalesReturnService(AppBaseService[SalesReturn]):
 
         if total_amount > 0:
             try:
-                require_pro_orm("kuaicaiwu")
-                from apps.kuaicaiwu.services.return_open_balance_offset_service import (
+                require_finance_orm()
+                from apps.kuaizhizao.finance.services.return_open_balance_offset_service import (
                     ReturnOpenBalanceOffsetService,
                 )
 
@@ -14005,8 +14005,8 @@ class SalesReturnService(AppBaseService[SalesReturn]):
             assert_sales_return_capability(return_obj, "withdraw")
 
             try:
-                require_pro_orm("kuaicaiwu")
-                from apps.kuaicaiwu.services.return_open_balance_offset_service import (
+                require_finance_orm()
+                from apps.kuaizhizao.finance.services.return_open_balance_offset_service import (
                     ReturnOpenBalanceOffsetService,
                 )
 
@@ -14188,7 +14188,7 @@ class PurchaseReturnService(AppBaseService[PurchaseReturn]):
             "total_amount": total_amount,
         }
         if str(return_obj.status or "").strip() == "已退货":
-            from apps.kuaicaiwu.services.return_open_balance_offset_service import (
+            from apps.kuaizhizao.finance.services.return_open_balance_offset_service import (
                 ReturnOpenBalanceOffsetService,
             )
             from apps.kuaizhizao.schemas.warehouse import PurchaseReturnFinanceOutcome
@@ -14219,7 +14219,7 @@ class PurchaseReturnService(AppBaseService[PurchaseReturn]):
     ) -> None:
         """冲减蓝字应付失败时：撤销冲减、作废红字应付、撤回退货过账。"""
         try:
-            from apps.kuaicaiwu.services.return_open_balance_offset_service import (
+            from apps.kuaizhizao.finance.services.return_open_balance_offset_service import (
                 ReturnOpenBalanceOffsetService,
             )
 
@@ -14230,7 +14230,7 @@ class PurchaseReturnService(AppBaseService[PurchaseReturn]):
             logger.warning("采购退货财务回滚-冲减撤销失败: %s", rev_e)
         if red_payable_id:
             try:
-                from apps.kuaicaiwu.models.payable import Payable
+                from apps.kuaizhizao.finance.models.payable import Payable
 
                 await Payable.filter(tenant_id=tenant_id, id=int(red_payable_id)).update(
                     deleted_at=now_utc(),
@@ -16089,8 +16089,8 @@ class PurchaseReturnService(AppBaseService[PurchaseReturn]):
                 raise BusinessLogicError(str(inv_e) or "采购退货确认失败：库存扣减异常")
 
             try:
-                require_pro_orm("kuaicaiwu")
-                from apps.kuaicaiwu.services.inventory_cost_service import InventoryCostService
+                require_finance_orm()
+                from apps.kuaizhizao.finance.services.inventory_cost_service import InventoryCostService
                 await InventoryCostService().on_purchase_return_confirmed(tenant_id, return_id)
             except Exception as cost_e:
                 logger.warning("采购退货确认-成本处理失败: %s", cost_e)
@@ -16105,10 +16105,10 @@ class PurchaseReturnService(AppBaseService[PurchaseReturn]):
         total_amount = float(ret_obj.total_amount or 0)
         supplier_id = int(ret_obj.supplier_id) if ret_obj.supplier_id else None
         try:
-            require_pro_orm("kuaicaiwu")
-            from apps.kuaicaiwu.services.finance_service import PayableService
-            require_pro_orm("kuaicaiwu")
-            from apps.kuaicaiwu.schemas.finance import PayableCreate
+            require_finance_orm()
+            from apps.kuaizhizao.finance.services.finance_service import PayableService
+            require_finance_orm()
+            from apps.kuaizhizao.finance.schemas.finance import PayableCreate
 
             from apps.kuaizhizao.services.document_recognition import (
                 payable_recognition_from_doc,
@@ -16121,8 +16121,8 @@ class PurchaseReturnService(AppBaseService[PurchaseReturn]):
                 and supplier_id
                 and should_auto_payable_on_purchase_return(return_strategy)
             ):
-                require_pro_orm("kuaicaiwu")
-                from apps.kuaicaiwu.services.finance_due_date import resolve_partner_due_date
+                require_finance_orm()
+                from apps.kuaizhizao.finance.services.finance_due_date import resolve_partner_due_date
 
                 payable_service = PayableService()
                 biz_date = to_site_date(resolve_business_datetime())
@@ -16150,8 +16150,8 @@ class PurchaseReturnService(AppBaseService[PurchaseReturn]):
                     created_by=confirmed_by,
                 )
                 try:
-                    require_pro_orm("kuaicaiwu")
-                    from apps.kuaicaiwu.services.finance_integration_hooks import (
+                    require_finance_orm()
+                    from apps.kuaizhizao.finance.services.finance_integration_hooks import (
                         link_finance_document_relation,
                         record_finance_accounting_event,
                     )
@@ -16189,8 +16189,8 @@ class PurchaseReturnService(AppBaseService[PurchaseReturn]):
 
         if total_amount > 0:
             try:
-                require_pro_orm("kuaicaiwu")
-                from apps.kuaicaiwu.services.return_open_balance_offset_service import (
+                require_finance_orm()
+                from apps.kuaizhizao.finance.services.return_open_balance_offset_service import (
                     ReturnOpenBalanceOffsetService,
                 )
 
@@ -16343,8 +16343,8 @@ class PurchaseReturnService(AppBaseService[PurchaseReturn]):
             assert_purchase_return_capability(return_obj, "withdraw")
 
             try:
-                require_pro_orm("kuaicaiwu")
-                from apps.kuaicaiwu.services.return_open_balance_offset_service import (
+                require_finance_orm()
+                from apps.kuaizhizao.finance.services.return_open_balance_offset_service import (
                     ReturnOpenBalanceOffsetService,
                 )
 
@@ -16949,15 +16949,15 @@ class OtherInboundService(AppBaseService[OtherInbound]):
                 raise
 
             try:
-                require_pro_orm("kuaicaiwu")
-                from apps.kuaicaiwu.services.inventory_cost_service import InventoryCostService
+                require_finance_orm()
+                from apps.kuaizhizao.finance.services.inventory_cost_service import InventoryCostService
                 await InventoryCostService().on_other_inbound_confirmed(tenant_id, inbound_id)
             except Exception as cost_e:
                 logger.warning("其他入库确认-成本处理失败: %s", cost_e)
 
             try:
-                require_pro_orm("kuaicaiwu")
-                from apps.kuaicaiwu.services.finance_integration_hooks import (
+                require_finance_orm()
+                from apps.kuaizhizao.finance.services.finance_integration_hooks import (
                     record_finance_accounting_event,
                 )
 
@@ -17512,8 +17512,8 @@ class OtherOutboundService(AppBaseService[OtherOutbound]):
                 raise
 
             try:
-                require_pro_orm("kuaicaiwu")
-                from apps.kuaicaiwu.services.inventory_cost_service import InventoryCostService
+                require_finance_orm()
+                from apps.kuaizhizao.finance.services.inventory_cost_service import InventoryCostService
                 fresh_items = await OtherOutboundItem.filter(
                     tenant_id=tenant_id, outbound_id=outbound_id
                 ).all()
@@ -17523,8 +17523,8 @@ class OtherOutboundService(AppBaseService[OtherOutbound]):
                 raise BusinessLogicError(f"出库成本回写失败: {cost_e}")
 
             try:
-                require_pro_orm("kuaicaiwu")
-                from apps.kuaicaiwu.services.finance_integration_hooks import (
+                require_finance_orm()
+                from apps.kuaizhizao.finance.services.finance_integration_hooks import (
                     record_finance_accounting_event,
                 )
 

@@ -372,7 +372,11 @@ class DataCompensationService:
         failure_count = 0
         errors = []
 
-        if not pro_orm_ready("kuaicaiwu"):
+        from apps.common.optional_pro import finance_orm_ready
+        from apps.kuaizhizao.finance.models.payable import Payable
+        from apps.kuaizhizao.finance.models.receivable import Receivable
+
+        if not finance_orm_ready():
             return {
                 "success_count": 0,
                 "failure_count": 0,
@@ -380,8 +384,6 @@ class DataCompensationService:
             }
 
         try:
-            Receivable = import_pro_attr("apps.kuaicaiwu.models.receivable", "Receivable")
-            Payable = import_pro_attr("apps.kuaicaiwu.models.payable", "Payable")
             # 查询快照时间点之后新增的应收单
             new_receivables = await Receivable.filter(
                 tenant_id=tenant_id,

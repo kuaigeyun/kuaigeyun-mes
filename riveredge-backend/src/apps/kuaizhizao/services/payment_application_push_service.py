@@ -77,10 +77,10 @@ class PaymentApplicationPushService:
         total = sum(amt for _, amt in (prepay_lines or pay_lines))
 
         allocate_payment_code = import_pro_attr(
-            "apps.kuaicaiwu.services.finance_voucher_codes", "allocate_payment_code"
+            "apps.kuaizhizao.finance.services.finance_voucher_codes", "allocate_payment_code"
         )
         BankAccountService = import_pro_attr(
-            "apps.kuaicaiwu.services.bank_account_service", "BankAccountService"
+            "apps.kuaizhizao.finance.services.bank_account_service", "BankAccountService"
         )
 
         payment_method = (

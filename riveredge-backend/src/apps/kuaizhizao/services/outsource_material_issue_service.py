@@ -504,7 +504,7 @@ class OutsourceMaterialIssueService(AppBaseService[OutsourceMaterialIssue]):
         user_info = await self.get_user_info(completed_by)
 
         require_pro_orm("kuaicaiwu")
-        from apps.kuaicaiwu.services.inventory_cost_service import InventoryCostService
+        from apps.kuaizhizao.finance.services.inventory_cost_service import InventoryCostService
 
         unit_cost = await InventoryCostService().get_material_unit_cost_or_zero(
             tenant_id, int(issue.material_id)

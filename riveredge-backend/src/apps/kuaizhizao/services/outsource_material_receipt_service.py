@@ -505,7 +505,7 @@ class OutsourceMaterialReceiptService(AppBaseService[OutsourceMaterialReceipt]):
 
         async def _run() -> None:
             require_pro_orm("kuaicaiwu")
-            from apps.kuaicaiwu.services.inventory_cost_service import InventoryCostService
+            from apps.kuaizhizao.finance.services.inventory_cost_service import InventoryCostService
 
             try:
                 await InventoryCostService().on_outsource_receipt_confirmed(tenant_id, receipt_id)
@@ -587,11 +587,11 @@ class OutsourceMaterialReceiptService(AppBaseService[OutsourceMaterialReceipt]):
         require_pro_orm("kuaicaiwu")
         from apps.kuaicaiwu.constants.finance_source_types import PAYABLE_SOURCE_OUTSOURCE_RECEIPT
         require_pro_orm("kuaicaiwu")
-        from apps.kuaicaiwu.services.finance_service import PayableService
+        from apps.kuaizhizao.finance.services.finance_service import PayableService
         require_pro_orm("kuaicaiwu")
         from apps.kuaicaiwu.schemas.finance import PayableCreate
         require_pro_orm("kuaicaiwu")
-        from apps.kuaicaiwu.services.finance_integration_hooks import (
+        from apps.kuaizhizao.finance.services.finance_integration_hooks import (
             link_finance_document_relation,
             record_finance_accounting_event,
         )
@@ -611,7 +611,7 @@ class OutsourceMaterialReceiptService(AppBaseService[OutsourceMaterialReceipt]):
 
         try:
             require_pro_orm("kuaicaiwu")
-            from apps.kuaicaiwu.services.finance_due_date import resolve_partner_due_date
+            from apps.kuaizhizao.finance.services.finance_due_date import resolve_partner_due_date
 
             payable_service = PayableService()
             biz_date = to_site_date(resolve_business_datetime())
