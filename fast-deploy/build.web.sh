@@ -98,7 +98,7 @@ USER_MSG=${1:-}
 
 if [ "${BUILD_WEB_LEGACY_MAIN_DIST:-0}" = "1" ]; then
   cd "$PROJECT_ROOT"
-  git add -A riveredge-frontend/dist
+  git add -f -A riveredge-frontend/dist
   git diff --staged --quiet && {
     echo "错误: dist 无变化，无需提交。"
     exit 1
