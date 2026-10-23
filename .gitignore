@@ -61,18 +61,14 @@ riveredge-backend/backups/
 .agent-teams/
 .agent-audit/
 .argo/
-# AOCI：正式索引与 .aoci/ 整目录仅在 kuaigeyun-aoci；主仓 install-aoci 同步到工作区（MCP 仍绑主仓根）
+# AOCI / Agent：正式认知与 IDE 配置不进主仓（kuaigeyun-aoci / 本机工作区）
 aoci.txt
 aoci.meta.txt
 aoci.code.txt
 .aoci/
-# Cursor：记忆库与 Agent 规则入库；本机 MCP/会话配置不入库
-.cursor/*
-!.cursor/memory/
-!.cursor/memory/**
-!.cursor/rules/
-!.cursor/rules/**
-.cursor/mcp.json
+AGENTS.md
+.gitattributes
+.cursor/
 .idea/
 .trae/
 .vscode/
@@ -195,9 +191,6 @@ riveredge-backend/src/apps/kuaizhizao/api/_check_local_flow.py
 riveredge-frontend/src/apps/kuaizhizao/services/flow-data-generate.ts
 riveredge-frontend/src/apps/kuaizhizao/services/equipment-ops-data-generate.ts
 riveredge-frontend/src/apps/kuaizhizao/pages/app-management/flow-data-generate/
-.cursor/memory/features/flow-data-generate-operator-modes.md
-.cursor/memory/features/equipment-ops-data-generate.md
-
 # ===== fast-deploy 本地生成物 =====
 fast-deploy/caddy/
 fast-deploy/.tools/
