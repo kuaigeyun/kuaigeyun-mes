@@ -334,6 +334,8 @@ REGISTRY_PARAM_CONTROL_META: Dict[str, Dict[str, Any]] = {
     "parameters.planning.auto_push_purchase_on_computation_complete": {"type": "boolean"},
     "parameters.procurement.auto_approve_purchase_order_on_create": {"type": "boolean"},
     "parameters.procurement.auto_push_receipt_notice_on_approve": {"type": "boolean"},
+    "parameters.procurement.auto_notify_warehouse_on_receipt_notice": {"type": "boolean"},
+    "parameters.procurement.auto_confirm_purchase_receipt": {"type": "boolean"},
     "parameters.sales.contract_expiry_alert_days": {"type": "number", "min": 1, "max": 365},
     "parameters.sales.contract_auto_close_on_full_release": {"type": "boolean"},
     "parameters.sales.contract_milestone_required": {"type": "boolean"},
@@ -562,6 +564,8 @@ PARAMETER_KEYS = {
     "parameters.planning.auto_push_purchase_on_computation_complete",
     "parameters.procurement.auto_approve_purchase_order_on_create",
     "parameters.procurement.auto_push_receipt_notice_on_approve",
+    "parameters.procurement.auto_notify_warehouse_on_receipt_notice",
+    "parameters.procurement.auto_confirm_purchase_receipt",
     "parameters.procurement.arrival_imminent_days",
     "parameters.automation.push_default_mode",
     "parameters.master_data.drawing_max_upload_size_mb",
@@ -652,6 +656,8 @@ IMPLEMENTED_PARAMETER_KEYS = {
     "parameters.planning.auto_push_purchase_on_computation_complete",
     "parameters.procurement.auto_approve_purchase_order_on_create",
     "parameters.procurement.auto_push_receipt_notice_on_approve",
+    "parameters.procurement.auto_notify_warehouse_on_receipt_notice",
+    "parameters.procurement.auto_confirm_purchase_receipt",
     "parameters.automation.push_default_mode",
     "parameters.master_data.drawing_max_upload_size_mb",
     "parameters.kuaiplm.lab_request_delegate_dept_uuids",
@@ -953,6 +959,8 @@ DEFAULT_PARAMETERS: Dict[str, Dict[str, Any]] = {
         "arrival_imminent_days": 3,
         "auto_approve_purchase_order_on_create": False,
         "auto_push_receipt_notice_on_approve": False,
+        "auto_notify_warehouse_on_receipt_notice": False,
+        "auto_confirm_purchase_receipt": False,
     },
     "planning": {
         "auto_push_sales_to_computation_on_approve": False,
@@ -1550,6 +1558,24 @@ class BusinessConfigService:
             config["parameters"]
             .get("procurement", {})
             .get("auto_push_receipt_notice_on_approve", False)
+        )
+
+    async def auto_notify_warehouse_on_receipt_notice(self, tenant_id: int) -> bool:
+        """收货通知创建后是否自动通知仓库生成采购入库草稿（组织级开关，默认关闭）。"""
+        config = await self.get_business_config(tenant_id)
+        return bool(
+            config["parameters"]
+            .get("procurement", {})
+            .get("auto_notify_warehouse_on_receipt_notice", False)
+        )
+
+    async def auto_confirm_purchase_receipt(self, tenant_id: int) -> bool:
+        """采购入库单创建后是否自动确认入库过账（组织级开关，默认关闭）。"""
+        config = await self.get_business_config(tenant_id)
+        return bool(
+            config["parameters"]
+            .get("procurement", {})
+            .get("auto_confirm_purchase_receipt", False)
         )
 
     async def require_purchase_requisition(self, tenant_id: int) -> bool:

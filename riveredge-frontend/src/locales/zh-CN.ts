@@ -27178,6 +27178,12 @@ export default {
   'pages.system.configCenter.param.procurement_auto_push_receipt_notice_on_approve': '审核通过自动下推收货通知',
   'pages.system.configCenter.param.procurement_auto_push_receipt_notice_on_approve_desc':
     '采购订单审核通过（或无需审核直接确认）后，自动下推收货通知单（默认关闭）。',
+  'pages.system.configCenter.param.procurement_auto_notify_warehouse_on_receipt_notice': '收货通知后自动通知仓库',
+  'pages.system.configCenter.param.procurement_auto_notify_warehouse_on_receipt_notice_desc':
+    '收货通知单创建后，自动通知仓库并生成采购入库草稿（默认关闭）。',
+  'pages.system.configCenter.param.procurement_auto_confirm_purchase_receipt': '采购入库单自动确认入库',
+  'pages.system.configCenter.param.procurement_auto_confirm_purchase_receipt_desc':
+    '采购入库草稿生成后，自动确认入库过账（默认关闭；需仓库/库位等满足过账条件）。',
   'pages.system.configCenter.param.sales_require_shipment_notice_before_delivery': '出库前须发货通知',
   'pages.system.configCenter.param.sales_require_shipment_notice_before_delivery_desc':
     '开启后禁止销售订单直连出库；须先下推发货通知，再从发货通知生成销售出库单。',
