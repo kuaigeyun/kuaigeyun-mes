@@ -61,12 +61,17 @@ riveredge-backend/backups/
 .agent-teams/
 .agent-audit/
 .argo/
-# AOCI：正式索引在 kuaigeyun-aoci；主仓 deploy.sh install-aoci 同步到工作区（MCP 仍绑主仓根）
+# AOCI：正式索引与治理 JSON 仅在 kuaigeyun-aoci；主仓 install-aoci 同步到工作区（MCP 仍绑主仓根）
 aoci.txt
 aoci.meta.txt
 aoci.code.txt
 .aoci/*
 !.aoci/.gitignore
+# 勿将 baseline/config/curation 提交入主仓（见 .cursor/rules/aoci-git-commit.mdc）
+.aoci/baseline.json
+.aoci/config.json
+.aoci/curation.json
+.aoci/database-baseline.json
 # Cursor：记忆库与 Agent 规则入库；本机 MCP/会话配置不入库
 .cursor/*
 !.cursor/memory/
