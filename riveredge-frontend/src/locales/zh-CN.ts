@@ -31875,7 +31875,7 @@ export default {
   'pages.dashboard.updateLog.entries.deploy-wizard-prod-dist-source-r01.title':
     '部署向导可选 dist 拉取或本机构建',
   'pages.dashboard.updateLog.entries.deploy-wizard-prod-dist-source-r01.description':
-    '生产环境向导增加静态前端来源：从 kuaigeyun-dist 拉取（推荐）或本机构建；选项写入 deploy.env，update 与蓝绿同步逻辑一致。',
+    '部署向导一步三选一：生产拉取已发布静态前端、生产本机构建、开发模式；写入 deploy.env，update 与蓝绿同步逻辑一致。',
   'pages.dashboard.updateLog.entries.payable-pull-receipt-material-unit-r01.title':
     '修复按入库单生成应付报错',
   'pages.dashboard.updateLog.entries.payable-pull-receipt-material-unit-r01.description':

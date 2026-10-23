@@ -4121,7 +4121,7 @@ cmd_ensure_frontend_dist() {
 
     if [ ! -f "$frontend_index" ]; then
         if [ "${WEB_DIST_AUTO_SYNC:-1}" = "1" ]; then
-            log_info "缺少 Web dist，正在从 kuaigeyun-dist 同步…"
+            log_info "缺少 Web dist，正在从静态前端发布仓同步…"
             sync_web_dist_from_repo || exit 1
         else
             log_error "缺少 ${frontend_index}，且 WEB_DIST_AUTO_SYNC=0"
@@ -4131,7 +4131,7 @@ cmd_ensure_frontend_dist() {
     fi
 
     if [ ! -f "$FRONTEND_DIR/dist/login.html" ]; then
-        log_error "缺少 $FRONTEND_DIR/dist/login.html（登录 MPA）。请发版机 build.web.sh 并推送 kuaigeyun-dist"
+        log_error "缺少 $FRONTEND_DIR/dist/login.html（登录 MPA）。请由发版机构建并发布静态前端，或执行 install-web-dist"
         exit 1
     fi
     log_ok "Web dist 就绪（含 login.html），跳过服务器构建"
@@ -7476,7 +7476,7 @@ install_web_dist_from_dist_repo() {
     local src_root dest_dist
     src_root="$(_resolve_web_dist_repo_root "$dist_repo_root")" || {
         log_error "dist 仓根目录缺少 index.html / login.html（方案 A：产物在仓根）"
-        log_error "请先在本机执行 BUILD_WEB_SKIP_HISTORY_REWRITE=1 ./fast-deploy/build.web.sh 并推送到 kuaigeyun-dist"
+        log_error "请先由发版机构建并发布 Web 静态前端，或执行 install-web-dist"
         return 1
     }
     dest_dist="$FRONTEND_DIR/dist"
@@ -7500,7 +7500,7 @@ install_web_dist_from_dist_repo() {
         log_error "安装后缺少 ${dest_dist}/index.html 或 login.html"
         return 1
     }
-    log_ok "Web dist 已安装 → ${dest_dist}（来自 kuaigeyun-dist）"
+    log_ok "Web dist 已安装 → ${dest_dist}（来自静态前端发布仓）"
 }
 
 sync_web_dist_from_repo() {
@@ -8218,10 +8218,10 @@ run_update_prod() {
         sync_git_from_origin || return 1
     fi
     if [ "${ALLOW_SERVER_BUILD:-0}" != "1" ] && [ "${WEB_DIST_SYNC_ON_UPDATE:-1}" = "1" ]; then
-        log_info "同步 kuaigeyun-dist → ${FRONTEND_DIR}/dist …"
+        log_info "同步静态前端发布仓 → ${FRONTEND_DIR}/dist …"
         sync_web_dist_from_repo || return 1
     elif [ "${ALLOW_SERVER_BUILD:-0}" = "1" ]; then
-        log_info "PROD_WEB_DIST_SOURCE=local_build：update 跳过 dist 仓，按需本机构建"
+        log_info "本机构建模式：update 不从发布仓拉取，按需在本机构建"
     fi
     recompose_extension_apps_if_enabled || return 1
     prepare_workbuddy_mcp_for_prod_deploy || true
