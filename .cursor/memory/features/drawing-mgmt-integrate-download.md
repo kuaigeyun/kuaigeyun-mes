@@ -31,8 +31,8 @@ standard: 仅保留图纸管理菜单；行操作详情直出、其余进更多�
 
 | 层 | 标准 |
 |----|------|
-| 菜单 | `master-data` manifest 工艺下仅 `process/drawings`；**快研发** `kuaiplm` manifest 的「设计数据」「工艺数据」也不得再挂反查/发放/借阅或 `drawings-hub` 分组 |
-| 列表 | `pages/process/drawings/index.tsx`；行操作直出详情 + 自管「更多」分组菜单（`buildDrawingMoreMenuItems`，对齐 BOM）；名称/图号叠列唯一 RemainderFlex；图纸专用视觉配置在 `uni-action`（`rowActionDrawing*`） |
+| 菜单 | `master-data` manifest 工艺下仅 `process/drawings`（7 项扁平）；**快研发**「设计数据」= 图纸 + EBOM + ECN，「工艺数据」= 不良/工序/路线/产品工艺/SOP（**不得**重复图纸/BOM，不得反查/发放/借阅或 `drawings-hub`）；peer 刷新见 `menu_service._MENU_PEER_SYNC_AFTER_SOURCE` |
+| 列表 | `pages/process/drawings/index.tsx`（**通用**）；无顶栏提示、无 catalog/研发生产分段，仅「现行有效版/全部修订版」；行操作直出详情 + 自管「更多」；定制走 `funide-oa/.../drawings` 副本 |
 | 集成面板 | `DrawingIntegratedPanels.tsx`（反查 Modal、按图发放/借阅、详情记录 Tabs） |
 | 列表筛选 | 发放/借阅 API `drawingUuid` |
 

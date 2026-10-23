@@ -1,8 +1,10 @@
 import type { CSSProperties, ReactNode } from 'react';
+import { Card } from 'antd';
 import {
   DOCUMENT_FORM_PAGE_BODY_STYLE,
   DOCUMENT_FORM_PAGE_HEADER_STYLE,
   DOCUMENT_FORM_PAGE_ROOT_STYLE,
+  PAGE_SPACING,
   uniTabsChildPageVerticalInsetStyle,
 } from './constants';
 
@@ -17,7 +19,7 @@ export interface DocumentFormPageLayoutProps {
 
 /**
  * 独立新建/编辑页布局：顶栏固定，表单内容区单独滚动。
- * 内容直接铺在滚动区，不再包一层带边框的 Card。
+ * 内容区统一包一层白底 Card，与各列表页卡片视觉一致。
  */
 export function DocumentFormPageLayout({
   header,
@@ -45,7 +47,13 @@ export function DocumentFormPageLayout({
         className="document-form-page-body"
         style={{ ...DOCUMENT_FORM_PAGE_BODY_STYLE, ...bodyStyle }}
       >
-        {children}
+        <Card
+          className="document-form-page-body-card"
+          styles={{ body: { padding: PAGE_SPACING.PADDING } }}
+          style={{ marginBottom: PAGE_SPACING.BLOCK_GAP }}
+        >
+          {children}
+        </Card>
       </div>
     </div>
   );

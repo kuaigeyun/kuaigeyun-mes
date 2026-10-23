@@ -144,6 +144,23 @@ export function syncDualQuantitiesFloating(params: {
   return value;
 }
 
+/** 从 Form.List 行解析业务数量（主单位）；兼容未注册 Form.Item 时的 quantity 键与副×行率。 */
+export function resolveDocumentLineQuantityField(
+  row: Record<string, unknown>,
+  quantityField: string,
+): number {
+  const direct = Number(row[quantityField]);
+  if (Number.isFinite(direct) && direct > 0) return direct;
+  const legacy = Number(row.quantity);
+  if (Number.isFinite(legacy) && legacy > 0) return legacy;
+  const aux = Number(row.aux_quantity);
+  const rate = Number(row.unit_conversion_rate);
+  if (Number.isFinite(aux) && aux > 0 && Number.isFinite(rate) && rate > 0) {
+    return aux * rate;
+  }
+  return 0;
+}
+
 /** 提交单据行时附带主/副数量与行换算率。 */
 export function pickDocumentLineDualQuantityFields(row: Record<string, unknown>) {
   return {

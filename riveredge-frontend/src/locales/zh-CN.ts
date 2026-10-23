@@ -31870,6 +31870,58 @@ export default {
     '快研发侧栏仅保留图纸管理入口',
   'pages.dashboard.updateLog.entries.kuaiplm-drawing-menu-flatten-r01.description':
     '移除已并入图纸管理页的图纸反查、发放、借阅独立菜单，并取消图纸管理二级分组，工艺数据下直接显示图纸管理。',
+  'pages.dashboard.updateLog.entries.document-form-page-restore-outer-card-r01.title':
+    '独立新建编辑页恢复内容区白卡片容器',
+  'pages.dashboard.updateLog.entries.document-form-page-restore-outer-card-r01.description':
+    '销售订单、采购订单等独立 Tab 新建/编辑页在 DocumentFormPageLayout 统一恢复外层 Card 容器，与列表页卡片层次一致。',
+  'pages.dashboard.updateLog.entries.unitab-close-flash-stays-r01.title':
+    '修复标签点关闭后闪一下仍在',
+  'pages.dashboard.updateLog.entries.unitab-close-flash-stays-r01.description':
+    '关闭当前页标签时，在路由切走前不再被「路由同步」立即加回同一标签，点叉后标签会正常消失并切换到相邻页。',
+  'pages.dashboard.updateLog.entries.kuaizhizao-api-404-menu-badge-import-r01.title':
+    '修复快制造业务接口全部 404',
+  'pages.dashboard.updateLog.entries.kuaizhizao-api-404-menu-badge-import-r01.description':
+    '菜单徽章服务补全权限资源常量导入，避免启动时快制造路由模块加载失败导致采购订单等 API 均不可用；修复后请重启后端。',
+  'pages.dashboard.updateLog.entries.finance-merge-pull-receipt-payable-invoice-r01.title':
+    '应付与进项发票支持同供应商合并取单',
+  'pages.dashboard.updateLog.entries.finance-merge-pull-receipt-payable-invoice-r01.description':
+    '从采购入库创建应付单、从应付单创建进项发票改为多选勾选；须同一供应商，预览与金额按所选单据合计；多应付合并开票不支持同时付款。',
+  'pages.dashboard.updateLog.entries.payment-pull-from-application-api-r01.title':
+    '修复付款单从付款申请单取单 404',
+  'pages.dashboard.updateLog.entries.payment-pull-from-application-api-r01.description':
+    '轻财务付款 API 补齐付款申请取单候选与预览路径，与前端「从付款申请单创建付款单」一致，选单后可正常预览并创建草稿付款单。',
+  'pages.dashboard.updateLog.entries.menu-badge-counts-perf-r01.title':
+    '优化左侧菜单待办徽章加载性能',
+  'pages.dashboard.updateLog.entries.menu-badge-counts-perf-r01.description':
+    '菜单徽章按业务分区做进程内缓存与并发合并，无权限分区跳过 COUNT，并提高 COUNT 并行度；刷新间隔内重复打开页面不再反复打满数据库。',
+  'pages.dashboard.updateLog.entries.purchase-receipt-detail-report-occupancy-r01.title':
+    '修复采购入库明细表打开报错',
+  'pages.dashboard.updateLog.entries.purchase-receipt-detail-report-occupancy-r01.description':
+    '轻财务补齐采购入库行财务占用服务并注册 ORM 模型，采购入库明细表可正常加载应付、收票与付款占用列；升级后请执行数据库迁移并重启后端。',
+  'pages.dashboard.updateLog.entries.unitab-close-wrong-tab-r01.title':
+    '修复 UniTabs 标签多时点关闭关错页',
+  'pages.dashboard.updateLog.entries.unitab-close-wrong-tab-r01.description':
+    '关闭标签改为只按完整 tabKey 精确匹配，不再按 pathname 误关同路径其它标签；恢复会话时按 key 去重，并提高关闭按钮层级避免点错邻页。',
+  'pages.dashboard.updateLog.entries.purchase-return-edit-quantity-submit-r01.title':
+    '修复采购退货单编辑保存数量校验失败',
+  'pages.dashboard.updateLog.entries.purchase-return-edit-quantity-submit-r01.description':
+    '编辑采购退货单时主副数量未注册到表单，保存误传退货数量为 0；现提交前从表单真源读取数量，并修复主副数量列在 Form.List 中的字段注册。',
+  'pages.dashboard.updateLog.entries.drawing-list-clearance-default-r01.title':
+    '修复图纸列表空白但侧栏有数量',
+  'pages.dashboard.updateLog.entries.drawing-list-clearance-default-r01.description':
+    '图纸默认密级为内部，已授予图纸读取权限且未单独配置密级授权的用户，默认可查看内部密级；图档库树计数与列表采用相同密级过滤，避免左侧显示数量而表格为空。',
+  'pages.dashboard.updateLog.entries.master-data-drawings-toolbar-simplify-r01.title':
+    '通用图纸管理工具栏精简',
+  'pages.dashboard.updateLog.entries.master-data-drawings-toolbar-simplify-r01.description':
+    '主数据图纸管理页去掉顶部提示与工程图纸/产品规格书、研发/生产下载分段筛选，保留现行有效版与全部修订版切换；定制应用独立页面不受影响。',
+  'pages.dashboard.updateLog.entries.kuaiplm-design-process-menu-split-r01.title':
+    '快研发设计数据与工艺数据菜单分组优化',
+  'pages.dashboard.updateLog.entries.kuaiplm-design-process-menu-split-r01.description':
+    '设计数据集中图纸、物料清单与工程变更；工艺数据仅保留不良品类型、工序、路线、产品工艺与标准操作，不再重复挂载图纸与 BOM。主数据工艺菜单未改，未启用快研发时仍为单一工艺数据分组。',
+  'pages.dashboard.updateLog.entries.kuaiplm-process-menu-peer-sync-r01.title':
+    '主数据工艺菜单同步会刷新快研发侧栏',
+  'pages.dashboard.updateLog.entries.kuaiplm-process-menu-peer-sync-r01.description':
+    '工艺数据由快研发接管时，同步主数据或一键同步菜单会按磁盘 manifest 重写快研发 core_menus，并识别库内多余的旧图纸子菜单路径，避免 manifest 已扁平但侧栏仍显示反查发放借阅。',
   'pages.dashboard.updateLog.entries.quotation-delete-series-latest-heal-r01.title':
     '删除报价最新版后可继续下推与修订',
   'pages.dashboard.updateLog.entries.quotation-delete-series-latest-heal-r01.description':
@@ -42896,6 +42948,7 @@ export default {
   'app.kuaizhizao.purchaseReturn.batchWithdraw': '批量撤回确认',
   'app.kuaizhizao.purchaseReturn.itemsTitle': '退货明细',
   'app.kuaizhizao.purchaseReturn.itemsRequired': '请添加至少一项明细',
+  'app.kuaizhizao.purchaseReturn.returnQuantityRequired': '请填写大于 0 的退货数量',
   'app.kuaizhizao.purchaseReturn.importTitle': '导入采购退货明细',
   'app.kuaizhizao.purchaseReturn.batchNumber': '批号',
   'app.kuaizhizao.purchaseReturn.batchNumberPlaceholder': '请输入批号',

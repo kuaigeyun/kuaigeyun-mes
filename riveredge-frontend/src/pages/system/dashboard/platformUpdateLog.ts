@@ -44,6 +44,84 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'document-form-page-restore-outer-card-r01',
+    date: '2026-10-23',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.document-form-page-restore-outer-card-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.document-form-page-restore-outer-card-r01.description',
+  },
+  {
+    id: 'unitab-close-flash-stays-r01',
+    date: '2026-10-23',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.unitab-close-flash-stays-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.unitab-close-flash-stays-r01.description',
+  },
+  {
+    id: 'kuaizhizao-api-404-menu-badge-import-r01',
+    date: '2026-10-23',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.kuaizhizao-api-404-menu-badge-import-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.kuaizhizao-api-404-menu-badge-import-r01.description',
+  },
+  {
+    id: 'finance-merge-pull-receipt-payable-invoice-r01',
+    date: '2026-10-23',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.finance-merge-pull-receipt-payable-invoice-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.finance-merge-pull-receipt-payable-invoice-r01.description',
+  },
+  {
+    id: 'payment-pull-from-application-api-r01',
+    date: '2026-10-23',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.payment-pull-from-application-api-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.payment-pull-from-application-api-r01.description',
+  },
+  {
+    id: 'menu-badge-counts-perf-r01',
+    date: '2026-10-23',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.menu-badge-counts-perf-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.menu-badge-counts-perf-r01.description',
+  },
+  {
+    id: 'purchase-receipt-detail-report-occupancy-r01',
+    date: '2026-10-23',
+    type: 'fix',
+    titleKey:
+      'pages.dashboard.updateLog.entries.purchase-receipt-detail-report-occupancy-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-receipt-detail-report-occupancy-r01.description',
+  },
+  {
+    id: 'unitab-close-wrong-tab-r01',
+    date: '2026-10-23',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.unitab-close-wrong-tab-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.unitab-close-wrong-tab-r01.description',
+  },
+  {
+    id: 'purchase-return-edit-quantity-submit-r01',
+    date: '2026-10-23',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-return-edit-quantity-submit-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-return-edit-quantity-submit-r01.description',
+  },
+  {
+    id: 'drawing-list-clearance-default-r01',
+    date: '2026-10-22',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.drawing-list-clearance-default-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.drawing-list-clearance-default-r01.description',
+  },
+  {
     id: 'kuaizhizao-api-router-load-fix-r01',
     date: '2026-10-22',
     type: 'fix',
@@ -58,6 +136,30 @@ export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
     titleKey: 'pages.dashboard.updateLog.entries.finance-pull-candidate-date-filter-r02.title',
     descriptionKey:
       'pages.dashboard.updateLog.entries.finance-pull-candidate-date-filter-r02.description',
+  },
+  {
+    id: 'master-data-drawings-toolbar-simplify-r01',
+    date: '2026-10-22',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.master-data-drawings-toolbar-simplify-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.master-data-drawings-toolbar-simplify-r01.description',
+  },
+  {
+    id: 'kuaiplm-design-process-menu-split-r01',
+    date: '2026-10-22',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.kuaiplm-design-process-menu-split-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.kuaiplm-design-process-menu-split-r01.description',
+  },
+  {
+    id: 'kuaiplm-process-menu-peer-sync-r01',
+    date: '2026-10-22',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.kuaiplm-process-menu-peer-sync-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.kuaiplm-process-menu-peer-sync-r01.description',
   },
   {
     id: 'finance-pull-multi-receivable-receipt-r01',

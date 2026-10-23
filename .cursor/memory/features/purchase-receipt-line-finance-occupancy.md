@@ -17,6 +17,8 @@ keywords: purchase_receipt_item, finance occupancy, FIFO, 采购入库明细表,
 | 服务 | `purchase_receipt_line_finance_occupancy_service.py` |
 | 报表 | `ReportService._get_purchase_receipt_detail` 读 `sums_by_receipt_item_ids` |
 
+**Pro 私仓（须 commit + compose）**：`kuaigeyun-pro/backend/apps/kuaicaiwu/` 下 model、service、`purchase_receipt_finance_pull_lines.py`、`purchase_receipt_finance_occupancy_backfill.py` 及 `orm_models.py` 注册；主仓 `kuaicaiwu` 为 gitignore 组装态，缺模块会报 `ModuleNotFoundError`。
+
 ## 口径（产品决策）
 
 1. **部分立应付/收票**：按 `purchase_receipt_item.id` 升序 **FIFO** 占用行金额（写入时规则，非报表分摊）。

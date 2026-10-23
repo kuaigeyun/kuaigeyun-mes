@@ -9,7 +9,10 @@ keywords: payment-application, payment_application, 付款申请, PayableOpenAmo
 - API：`riveredge-backend/src/apps/kuaizhizao/api/payment_applications/payment_applications.py`
 - 可请款额度：`PayableOpenAmountService`（应付 remaining − 付款 unsettled − 已批准申请占用）
 - 下推付款：`PaymentApplicationPushService`（银行转账/现金须带 `bank_account_id`）；PC 详情「下推付款单」弹窗选付款方式+出账账户+付款日期后再 `POST …/push-payment`
-- 付款单取单：`payment.pull_from_payment_application`（`/apps/kuaicaiwu/payments/pull-candidates/payment-applications`）
+- 付款单取单：`payment.pull_from_payment_application`；API 真源 `kuaicaiwu/api/finance/payments.py`：
+  - `GET …/pull-candidates/payment-applications` → `PaymentPullService.list_payment_application_pull_candidates` → `PaymentApplicationPullService.list_for_payment_pull`
+  - `GET …/from-payment-application/{id}/pull-preview` → `preview_pull_for_payment`
+  - 创建：`POST /payments` + `source_type=payment_application`（`assert_pull_create_allowed` 分支）
 - PC 列表：`riveredge-frontend/src/apps/kuaizhizao/pages/purchase-management/payment-applications/index.tsx`
 - 组织参数：`parameters.finance.require_payment_application` 禁用订单直达预付付款单
 - 编码规则：`PAYMENT_APPLICATION_CODE` / `page_code` `kuaizhizao-payment-application` / 字段 `application_code`；迁移 `864_20261013140000_seed_payment_application_code_rule`

@@ -26,6 +26,7 @@ standard: 列表批量取数对齐详情 gather；徽章只走 badge_count(DataS
 |----|------|
 | 列表批量取数 | `sales_order_service.list_sales_orders`：Demand/明细/账款/发货/配置等 `asyncio.gather`（与详情一致） |
 | 菜单徽章 | `menu_badge_counts_service._section_sales` + `badge_count(..., RES_SALES_ORDER)` |
+| 徽章 L1 缓存 | `menu_badge_counts_cache.get_or_compute_section`（分区 TTL + singleflight；API 不再走 PG cache 桶） |
 | 徽章 UI | `BasicLayout` `MENU_BADGE_PATH_KEY` → `sales_order`；逾期红 / pending+in_progress 蓝 |
 
 ## 踩坑

@@ -84,7 +84,10 @@ const LazyUniImport = lazy(() =>
 );
 import { UniTableDetail } from '../../../../../components/uni-table-detail';
 import { buildDocumentLineDualQuantityFormColumns } from '../../../../../components/quantity-with-unit';
-import { pickDocumentLineDualQuantityFields } from '../../../../../utils/materialDualQuantity';
+import {
+  pickDocumentLineDualQuantityFields,
+  resolveDocumentLineQuantityField,
+} from '../../../../../utils/materialDualQuantity';
 import { useNumericPrecision } from '../../../../../hooks/useNumericPrecision';
 import {
   DOCUMENT_DETAIL_COL_WIDTH,
@@ -1107,6 +1110,9 @@ const PurchaseReturnsPage: React.FC = () => {
           purchase_receipt_item_id: (it as any).purchase_receipt_item_id,
           material_spec: (it as any).material_spec,
           material_unit: (it as any).material_unit ?? defaultUnit,
+          aux_quantity: (it as any).aux_quantity,
+          aux_unit: (it as any).aux_unit,
+          unit_conversion_rate: (it as any).unit_conversion_rate,
         })),
       });
       if (record.id != null) {
@@ -1142,7 +1148,7 @@ const PurchaseReturnsPage: React.FC = () => {
 
   const buildPurchaseReturnItemsPayload = (items: any[]) =>
     (items || []).map((it) => {
-      const qty = Number(it.return_quantity ?? 0);
+      const qty = resolveDocumentLineQuantityField(it as Record<string, unknown>, 'return_quantity');
       const price = Number(it.unit_price ?? 0);
       // 行金额以数量×单价为准，避免表单里残留的 0 总金额覆盖真实金额
       const total = Number((qty * price).toFixed(2));
@@ -1166,7 +1172,14 @@ const PurchaseReturnsPage: React.FC = () => {
   const onFinish = async (values: any) => {
     try {
       const { customData, standardValues } = extractPurchaseReturnFormValues(values);
-      const itemsPayload = buildPurchaseReturnItemsPayload(standardValues.items);
+      const formItems = formRef.current?.getFieldValue('items');
+      const itemsPayload = buildPurchaseReturnItemsPayload(
+        Array.isArray(formItems) ? formItems : standardValues.items,
+      );
+      if (itemsPayload.some((line) => !(line.return_quantity > 0))) {
+        messageApi.warning(t('app.kuaizhizao.purchaseReturn.returnQuantityRequired'));
+        return;
+      }
       const returnTime =
         standardValues.return_time && typeof standardValues.return_time.format === 'function'
           ? standardValues.return_time.format('YYYY-MM-DD')

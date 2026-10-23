@@ -6,7 +6,7 @@ import React, { lazy, startTransition, Suspense, useCallback, useDeferredValue, 
 import { useTranslation } from 'react-i18next';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { ActionType, ProColumns, ProDescriptionsItemProps } from '@ant-design/pro-components';
-import { Alert, App, Button, Dropdown, Grid, Input, Modal, Popconfirm, Segmented, Space, Spin, Switch, Tooltip, theme } from 'antd';
+import { App, Button, Dropdown, Grid, Input, Modal, Popconfirm, Segmented, Space, Spin, Switch, Tooltip, theme } from 'antd';
 import type { MenuProps } from 'antd';
 import type { DataNode } from 'antd/es/tree';
 import {
@@ -85,7 +85,6 @@ import { processRouteApi, unwrapProcessPagedList } from '../../../services/proce
 import {
   drawingApi,
   normalizeFileBrief,
-  type DrawingCatalogTab,
   type DrawingListView,
   type DrawingSecurityLevel,
   type DrawingStatus,
@@ -141,7 +140,6 @@ import { masterCrudCreatedUpdatedColumns } from '../../../utils/masterListCore';
 import { getAntdModal } from '../../../../../utils/antdAppApis';
 import { useResourcePermissions } from '../../../../../hooks/useResourcePermissions';
 import { useCurrentUser } from '../../../../../hooks/useCurrentUser';
-import { canViewDocumentHistory } from '../../../../../utils/permissionContract';
 import { ThemedSegmented } from '../../../../../components/themed-segmented';
 import { buildDrawingChangeCreateUrl } from '../../../utils/plmDeepLinks';
 import { buildListPageHelpViewConfig } from '../../../../../components/page-help-wiki';
@@ -428,8 +426,6 @@ ${data.previewUrl ? `<img src="${escapeHtml(data.previewUrl)}" alt="${escapeHtml
   const [stepBomOpen, setStepBomOpen] = useState(false);
   const [stepBomDrawing, setStepBomDrawing] = useState<EngineeringDrawing | null>(null);
   const [listView, setListView] = useState<DrawingListView>('current');
-  const [catalogTab, setCatalogTab] = useState<DrawingCatalogTab>('engineering');
-  const [rdListViewScope, setRdListViewScope] = useState<'all' | 'production'>('all');
   const [requireChangeSummaryOnEdit, setRequireChangeSummaryOnEdit] = useState(false);
   const [revisions, setRevisions] = useState<EngineeringDrawingRevisionBrief[]>([]);
   const [revisionsLoading, setRevisionsLoading] = useState(false);
@@ -439,13 +435,6 @@ ${data.previewUrl ? `<img src="${escapeHtml(data.previewUrl)}" alt="${escapeHtml
   const [detailRecordsReloadToken, setDetailRecordsReloadToken] = useState(0);
   const [distPolicyEnabled, setDistPolicyEnabled] = useState(false);
   const [distPolicyLoading, setDistPolicyLoading] = useState(false);
-  const canViewHistory = canViewDocumentHistory(currentUser);
-  const rdProductionView = rdListViewScope === 'production';
-  const fixedCatalogDrawingType: DrawingType | undefined =
-    catalogTab === 'product_spec' ? 'product_spec' : undefined;
-  const excludeCatalogDrawingTypes =
-    catalogTab === 'engineering' ? 'product_spec' : undefined;
-
   const showPreviewPane = showInlinePreview && !!inlinePreviewFile?.uuid;
 
   const typeLabel = (type: DrawingType) =>
@@ -495,10 +484,7 @@ ${data.previewUrl ? `<img src="${escapeHtml(data.previewUrl)}" alt="${escapeHtml
   const loadFolders = useCallback(async () => {
     setTreeLoading(true);
     try {
-      const result = await drawingFolderApi.tree({
-        drawingType: fixedCatalogDrawingType,
-        excludeDrawingTypes: excludeCatalogDrawingTypes,
-      });
+      const result = await drawingFolderApi.tree({});
       setFolders(result.data);
       setFolderTreeSummary({
         totalDrawingCount: result.totalDrawingCount,
@@ -510,7 +496,7 @@ ${data.previewUrl ? `<img src="${escapeHtml(data.previewUrl)}" alt="${escapeHtml
     } finally {
       setTreeLoading(false);
     }
-  }, [excludeCatalogDrawingTypes, fixedCatalogDrawingType]);
+  }, []);
 
   useEffect(() => {
     void loadFolders();
@@ -2073,8 +2059,6 @@ ${data.previewUrl ? `<img src="${escapeHtml(data.previewUrl)}" alt="${escapeHtml
       paneMode,
       navMode,
       listView,
-      catalogTab,
-      rdListViewScope,
       treeFilter.drawingType ?? '',
       treeFilter.status ?? '',
       treeFilter.materialUuid ?? '',
@@ -2082,7 +2066,7 @@ ${data.previewUrl ? `<img src="${escapeHtml(data.previewUrl)}" alt="${escapeHtml
       treeFilter.folderUuid ?? '',
       treeFilter.unclassified ? '1' : '',
     ],
-    [paneMode, navMode, listView, catalogTab, rdListViewScope, treeFilter],
+    [paneMode, navMode, listView, treeFilter],
   );
 
   const tableScrollOffsetPx =
@@ -2107,14 +2091,6 @@ ${data.previewUrl ? `<img src="${escapeHtml(data.previewUrl)}" alt="${escapeHtml
           ['--uni-table-scroll-offset' as string]: `${tableScrollOffsetPx}px`,
         }}
       >
-        {!canViewHistory && rdListViewScope === 'all' && listView === 'current' ? (
-          <Alert
-            type="info"
-            showIcon
-            style={{ marginBottom: 12 }}
-            title={t('app.master-data.drawings.messages.latestVersionOnlyHint')}
-          />
-        ) : null}
         <UniTable<EngineeringDrawing>
         viewTypes={['table', 'help']}
           helpViewConfig={buildListPageHelpViewConfig('masterData.drawings')}
@@ -2138,31 +2114,6 @@ ${data.previewUrl ? `<img src="${escapeHtml(data.previewUrl)}" alt="${escapeHtml
               <ThemedSegmented
                 surfaceBackground
                 size="medium"
-                value={catalogTab}
-                onChange={(v) => {
-                  setCatalogTab(v as DrawingCatalogTab);
-                  setSelectedRowKeys([]);
-                  actionRef.current?.reload();
-                }}
-                options={[
-                  { label: t('app.master-data.drawings.catalogTab.engineering'), value: 'engineering' },
-                  { label: t('app.master-data.drawings.catalogTab.productSpec'), value: 'product_spec' },
-                ]}
-              />
-              <ThemedSegmented
-                surfaceBackground
-                size="medium"
-                value={rdListViewScope}
-                onChange={(v) => {
-                  setRdListViewScope(v as 'all' | 'production');
-                  actionRef.current?.reload();
-                }}
-                options={[
-                  { label: t('app.master-data.drawings.viewScope.all'), value: 'all' },
-                  { label: t('app.master-data.drawings.viewScope.production'), value: 'production' },
-                ]}
-              />
-              <Segmented
                 value={listView}
                 options={[
                   { label: t('app.master-data.drawings.viewCurrent'), value: 'current' },
@@ -2209,6 +2160,17 @@ ${data.previewUrl ? `<img src="${escapeHtml(data.previewUrl)}" alt="${escapeHtml
                   />,
                 ]
               : []),
+            ...(canUpdate
+              ? [
+                  <Button
+                    key="drawing-watermark-settings"
+                    icon={<SettingOutlined />}
+                    onClick={() => setWatermarkSettingsOpen(true)}
+                  >
+                    {t('app.master-data.drawings.watermark.settingsButton')}
+                  </Button>,
+                ]
+              : []),
             ...(distPerms.canRead
               ? [
                   <Space key="drawing-dist-policy">
@@ -2233,17 +2195,6 @@ ${data.previewUrl ? `<img src="${escapeHtml(data.previewUrl)}" alt="${escapeHtml
                   </Space>,
                 ]
               : []),
-            ...(canUpdate
-              ? [
-                  <Button
-                    key="drawing-watermark-settings"
-                    icon={<SettingOutlined />}
-                    onClick={() => setWatermarkSettingsOpen(true)}
-                  >
-                    {t('app.master-data.drawings.watermark.settingsButton')}
-                  </Button>,
-                ]
-              : []),
           ]}
           onTableDataChange={(rows) => {
             drawingRowsRef.current = rows;
@@ -2264,9 +2215,7 @@ ${data.previewUrl ? `<img src="${escapeHtml(data.previewUrl)}" alt="${escapeHtml
                 limit: params.pageSize || 20,
                 keyword,
                 status: advancedStatus ?? tf.status,
-                drawingType:
-                  fixedCatalogDrawingType ?? (advancedDrawingType ?? tf.drawingType),
-                excludeDrawingTypes: excludeCatalogDrawingTypes,
+                drawingType: advancedDrawingType ?? tf.drawingType,
                 securityLevel: pickSearchString(searchFormValues, 'securityLevel') as
                   | DrawingSecurityLevel
                   | undefined,
@@ -2275,7 +2224,6 @@ ${data.previewUrl ? `<img src="${escapeHtml(data.previewUrl)}" alt="${escapeHtml
                 folderUuid: tf.folderUuid,
                 unclassified: tf.unclassified,
                 view: listView,
-                productionView: rdProductionView && listView === 'current',
               });
               const enriched = meta?.purpose === 'prefetch'
                 ? res.data ?? []
@@ -2312,12 +2260,6 @@ ${data.previewUrl ? `<img src="${escapeHtml(data.previewUrl)}" alt="${escapeHtml
       selectedRowKeys,
       selectRowForPreview,
       listView,
-      catalogTab,
-      rdListViewScope,
-      canViewHistory,
-      fixedCatalogDrawingType,
-      excludeCatalogDrawingTypes,
-      rdProductionView,
       treeFilter,
       enrichRecordsWithCustomFields,
     ],
@@ -2584,7 +2526,6 @@ ${data.previewUrl ? `<img src="${escapeHtml(data.previewUrl)}" alt="${escapeHtml
         editUuid={editUuid}
         defaultFolderUuid={defaultCreateFolderUuid}
         folders={folders}
-        fixedDrawingType={fixedCatalogDrawingType}
         requireChangeSummary={requireChangeSummaryOnEdit}
         onClose={() => {
           setModalVisible(false);

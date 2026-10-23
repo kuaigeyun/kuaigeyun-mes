@@ -35,6 +35,7 @@ export type PurchaseInvoicePullPreview = DocumentPushPreview & {
   payable_code?: string;
   /** 同时付款上限（应付剩余可付） */
   remaining_settle_amount?: number;
+  max_push_total?: number;
   /** 源单物料明细，便于确认本次开票对应内容 */
   detail_lines?: PurchaseInvoicePullDetailLine[];
   /** 应付来源为采购入库时关联的入库单 ID */
@@ -47,6 +48,7 @@ export type PurchaseInvoicePullCandidate = {
   order_code?: string;
   receipt_code?: string;
   supplier_name?: string;
+  supplier_id?: number;
   source_status?: string;
   source_date?: string;
   amount?: number;
@@ -130,6 +132,12 @@ export const purchaseInvoiceService = {
   previewPullFromPayable: async (payableId: number) =>
     apiRequest<PurchaseInvoicePullPreview>(
       `${PURCHASE_INVOICE_API}/from-payable/${payableId}/pull-preview`,
+      { method: 'GET' },
+    ),
+
+  previewPullFromPayables: async (payableIds: number[]) =>
+    apiRequest<PurchaseInvoicePullPreview>(
+      `${PURCHASE_INVOICE_API}/from-payables/pull-preview?payable_ids=${payableIds.join(',')}`,
       { method: 'GET' },
     ),
 };
