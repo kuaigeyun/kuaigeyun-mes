@@ -15,10 +15,10 @@ git rev-parse --verify "$REMOTE/$BRANCH" >/dev/null 2>&1 || {
   exit 1
 }
 
-git diff --quiet && git diff --cached --quiet || {
+if [ -n "$(git status --porcelain --untracked-files=all)" ]; then
   echo "错误: 源码工作区有未提交改动，请先 commit。" >&2
   exit 1
-}
+fi
 
 echo "发布 AOCI 正式资产..."
 BUILD_WEB_SKIP_PULL=1 ./fast-deploy/publish.aoci.sh

@@ -38,6 +38,7 @@ cd riveredge
 | **部署机同步 Web dist** | `./fast-deploy/deploy.sh install-web-dist`（`update` 默认自动同步） |
 | **发布 AOCI 索引** | `./fast-deploy/publish.aoci.sh` → `kuaigeyun-aoci` |
 | **源码 + AOCI 一起推送（推荐）** | `./fast-deploy/push.sh [remote] [branch]` |
+| **完整 AOCI/Git SOP** | [`docs/aoci-git-push-sop.md`](../docs/aoci-git-push-sop.md) |
 | **克隆后安装 AOCI** | `./fast-deploy/deploy.sh install-aoci` |
 | **移动端 H5**（本地构建 → `web-dist`） | [`build.mobile.web.sh`](build.mobile.web.sh) |
 | **部署机安装 H5**（拉私仓并部署到 Caddy `/mobile`） | `./fast-deploy/deploy.sh install-h5`（向导扩展应用 → `[3] 安装 H5`；**可选**，缺省不阻断主仓 install/update） |
