@@ -82,13 +82,16 @@ export function buildDocumentAttachmentUploadHandlers(handlers?: {
   };
 }
 
-/** 编辑回填：后端 attachments → Upload fileList */
+/** 编辑回填：后端 attachments → Upload fileList（保留系统附件标记） */
 export function mapAttachmentsToUploadList(attachments?: DocumentAttachmentFile[] | null) {
   return (attachments ?? []).map((file) => ({
     uid: file.uid ?? file.name ?? String(Math.random()),
     name: file.name ?? '附件',
     status: 'done' as const,
     url: file.url ?? (file.uid ? getFileDownloadUrl(file.uid) : undefined),
+    kind: file.kind,
+    source: file.source,
+    supplier_id: file.supplier_id,
   }));
 }
 

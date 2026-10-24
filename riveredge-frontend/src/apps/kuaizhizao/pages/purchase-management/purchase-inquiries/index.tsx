@@ -7,7 +7,7 @@ import { useTranslation } from 'react-i18next';
 import { rowActionKind } from '../../../../../components/uni-action';
 import { useSearchParams } from 'react-router-dom';
 import { ActionType, ProColumns, ProDescriptionsItemProps, ProFormDatePicker, ProFormDigit, ProFormSelect, ProFormText, ProFormTextArea } from '@ant-design/pro-components';
-import { App, Button, Checkbox, Col, DatePicker, Descriptions, Empty, Form, Input, InputNumber, Modal, Row, Select, Space, Spin, Switch, Table, Tag, Typography, Alert } from 'antd';
+import { App, Button, Checkbox, Col, DatePicker, Descriptions, Empty, Form, Input, InputNumber, Modal, Row, Select, Space, Spin, Switch, Table, Tag, Tooltip, Typography, Alert } from 'antd';
 import { CheckOutlined, EditOutlined, FormOutlined, PlusOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import { DictionarySelect } from '../../../../../components/dictionary-select';
@@ -1255,7 +1255,11 @@ const PurchaseInquiriesPage: React.FC = () => {
         ),
       },
       {
-        title: t('app.kuaizhizao.purchaseInquiry.emailNotify'),
+        title: (
+          <Tooltip title={t('app.kuaizhizao.purchaseInquiry.emailNotifyHint')}>
+            <span>{t('app.kuaizhizao.purchaseInquiry.emailNotify')}</span>
+          </Tooltip>
+        ),
         width: 100,
         align: 'center' as const,
         render: (_: unknown, r: PurchaseInquiryVendor) => (

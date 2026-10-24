@@ -7017,6 +7017,24 @@ export default {
   'app.kuaizhizao.salesOrder.deletePartial': 'Delete completed: {{success}} succeeded, {{failed}} failed',
   'app.kuaizhizao.salesOrder.deletePartialWithReason':
     'Delete completed: {{success}} succeeded, {{failed}} failed ({{reason}})',
+  'app.kuaizhizao.salesOrder.orderFallback': 'This sales order',
+  'app.kuaizhizao.salesOrder.batchDeleting': 'Deleting',
+  'app.kuaizhizao.salesOrder.batchDeletePreparing': 'Preparing to delete {{count}} sales order(s)…',
+  'app.kuaizhizao.salesOrder.batchDeleteProgress': 'Deleting {{current}} / {{total}} sales order(s)…',
+  'app.kuaizhizao.salesOrder.batchDeleteComplete': 'Delete completed: {{count}} sales order(s) deleted',
+  'app.kuaizhizao.salesOrder.batchDeleteCompletePartial': 'Delete completed (partial failure)',
+  'app.kuaizhizao.salesOrder.batchDeleteResultSummary':
+    '{{success}} deleted, {{failed}} failed',
+  'app.kuaizhizao.salesOrder.batchDeleteErrorItem': '{{name}}: {{reason}}',
+  'app.kuaizhizao.salesOrder.batchDeleteGotIt': 'Got it',
+  'app.kuaizhizao.salesOrder.batchDeleteCascadeOk': 'Cascade-delete related data, then delete sales order',
+  'app.kuaizhizao.salesOrder.batchDeleteCascadeHint':
+    'You can cascade-delete unexecuted downstream documents and revoke approval if needed before deleting the sales order. Deliveries, returns, invoices and similar posted documents still require manual handling.',
+  'app.kuaizhizao.salesOrder.batchDeletingCascade': 'Cascade deleting related data',
+  'app.kuaizhizao.salesOrder.batchDeleteCascadePreparing':
+    'Preparing cascade delete for {{count}} sales order(s)…',
+  'app.kuaizhizao.salesOrder.batchDeleteCascadeProgress':
+    'Cascade processing {{current}} / {{total}} sales order(s)…',
   'app.kuaizhizao.salesOrder.syncSuccess': 'Synced {{count}} sales order(s)',
   'app.kuaizhizao.salesOrder.importSuccess': 'Import completed! Successfully imported {{count}} sales order(s)',
   'app.kuaizhizao.salesOrder.detailFailed': 'Failed to get sales order detail',
@@ -22886,7 +22904,18 @@ export default {
   'pages.system.apis.loadListFailed': 'Failed to load API list',
   'pages.system.apis.fillImportData': 'Please provide import data',
   'pages.system.apis.importSuccessCount': '{{count}} record(s) imported',
+  'pages.system.apis.importBackupResult':
+    'Import finished: {{created}} created, {{updated}} updated, {{failed}} failed',
+  'pages.system.apis.importFailed': 'Import failed',
   'pages.system.apis.exportSuccess': 'Export succeeded',
+  'pages.system.apis.exportSuccessCount':
+    'Exported {{count}} API(s) with full request body details (re-importable backup)',
+  'pages.system.apis.exportFailed': 'Export failed',
+  'pages.system.apis.exportColumnConnectionUuid': 'Connector UUID',
+  'pages.system.apis.exportColumnConnectionCode': 'Connector code',
+  'pages.system.apis.exportColumnCategoryUuid': 'Category UUID',
+  'pages.system.apis.exportColumnCategoryName': 'Category name',
+  'pages.system.apis.exportColumnSourceTypeConversionMap': 'Source type conversion map',
   'pages.system.apis.createButton': 'New API',
   'pages.system.apis.modalEdit': 'Edit API',
   'pages.system.apis.modalCreate': 'New API',

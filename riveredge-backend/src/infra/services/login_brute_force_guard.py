@@ -79,6 +79,13 @@ class LoginBruteForceGuard:
         await Cache.delete(_lock_key("ident", identity))
 
     @staticmethod
+    async def clear_all_locks_and_failures() -> dict[str, int]:
+        """临时开发用：清除全部登录 lock / fail 缓存（账号 + IP）。"""
+        lock_deleted = await Cache.delete_by_pattern(f"{_LOCK_PREFIX}:*")
+        fail_deleted = await Cache.delete_by_pattern(f"{_FAIL_PREFIX}:*")
+        return {"lock_deleted": int(lock_deleted or 0), "fail_deleted": int(fail_deleted or 0)}
+
+    @staticmethod
     async def _ensure_not_locked(kind: str, value: str) -> None:
         locked = await Cache.get(_lock_key(kind, value))
         if locked is not None:

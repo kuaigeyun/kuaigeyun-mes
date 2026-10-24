@@ -136,7 +136,10 @@ class PurchaseInquiryVendor(BaseModel):
     contact_name = fields.CharField(max_length=100, null=True, description="联系人")
     contact_phone = fields.CharField(max_length=50, null=True, description="联系电话")
     contact_email = fields.CharField(max_length=100, null=True, description="邮箱")
-    email_notify = fields.BooleanField(default=False, description="是否邮件通知（仅落库）")
+    email_notify = fields.BooleanField(
+        default=False,
+        description="是否邮件通知（发布进入询价中时，经消息渠道邮件配置发送）",
+    )
     status = fields.CharField(
         max_length=30,
         default=PurchaseInquiryVendorStatus.INVITED.value,

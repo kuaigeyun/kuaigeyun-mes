@@ -250,7 +250,6 @@ import {
   pullSalesOrderFromSalesReview,
   withdrawSalesOrderFromComputation,
   createSalesOrderReminder,
-  bulkDeleteSalesOrders,
   bulkSubmitSalesOrders,
   bulkApproveSalesOrders,
   bulkWithdrawSalesOrders,
@@ -338,6 +337,7 @@ import { buildKuaizhizaoPullCreateMenuItems, resolveKuaizhizaoDocumentAction } f
 import { setCustomPageTitle, removeCustomPageTitle } from '../../../../../utils/customPageTitle';
 import { useSubmitShortcut } from '../../../../../hooks/useSubmitShortcut';
 import { formatDateTime, formatQuantity, formatAmount, todaySiteDateString } from '../../../../../utils/format';
+import { batchProcess } from '../../../../../utils/batchOperations';
 import { importInChunksViaPerItemCreate } from '../../../../../utils/chunkedBulkImport';
 import { QuantityWithUnitDisplay } from '../../../../../components/quantity-with-unit';
 import { extractProTableSort } from '../../../../../utils/tableQueryKey';
@@ -1571,8 +1571,138 @@ const SalesOrdersPage: React.FC = () => {
     setFollowUpModalOpen(true);
   };
 
+  const isSalesOrderDeleteBlockedByRelation = useCallback((reason: string) => {
+    const text = String(reason || '');
+    // 下游关联，或状态不可删（级联路径会先清未执行下游并反审核）
+    return (
+      text.includes('下游') ||
+      text.includes('关联') ||
+      text.includes('级联') ||
+      text.includes('只能删除草稿') ||
+      text.includes('待审核状态的订单') ||
+      /downstream/i.test(text) ||
+      /related/i.test(text) ||
+      /only.*(draft|pending)/i.test(text)
+    );
+  }, []);
+
+  const showSalesOrderBatchDeleteResultModal = useCallback(
+    (opts: {
+      targets: Array<{ id: number; label: string }>;
+      successCount: number;
+      failureCount: number;
+      errors: Array<{ index: number; error: string }>;
+      allowCascade: boolean;
+      onCascade?: () => void | Promise<void>;
+    }) => {
+      const { targets, successCount, failureCount, errors, allowCascade, onCascade } = opts;
+      const errorList = (
+        <div>
+          <p>
+            {t('app.kuaizhizao.salesOrder.batchDeleteResultSummary', {
+              success: successCount,
+              failed: failureCount,
+            })}
+          </p>
+          <ul
+            style={{
+              margin: '12px 0 0',
+              paddingLeft: 20,
+              maxHeight: 320,
+              overflow: 'auto',
+            }}
+          >
+            {errors.map((err) => {
+              const target = targets[err.index];
+              return (
+                <li key={`${err.index}-${err.error}`} style={{ marginBottom: 6 }}>
+                  {t('app.kuaizhizao.salesOrder.batchDeleteErrorItem', {
+                    name:
+                      target?.label ||
+                      t('app.kuaizhizao.salesOrder.orderFallback'),
+                    reason: err.error || t('common.deleteFailed'),
+                  })}
+                </li>
+              );
+            })}
+          </ul>
+          {allowCascade ? (
+            <p style={{ marginTop: 12, color: 'rgba(0,0,0,0.65)' }}>
+              {t('app.kuaizhizao.salesOrder.batchDeleteCascadeHint')}
+            </p>
+          ) : null}
+        </div>
+      );
+
+      if (!allowCascade || !onCascade) {
+        modalApi.warning({
+          title: t('app.kuaizhizao.salesOrder.batchDeleteCompletePartial'),
+          width: 640,
+          content: errorList,
+          okText: t('app.kuaizhizao.salesOrder.batchDeleteGotIt'),
+        });
+        return;
+      }
+
+      modalApi.confirm({
+        title: t('app.kuaizhizao.salesOrder.batchDeleteCompletePartial'),
+        width: 640,
+        content: errorList,
+        okText: t('app.kuaizhizao.salesOrder.batchDeleteCascadeOk'),
+        cancelText: t('app.kuaizhizao.salesOrder.batchDeleteGotIt'),
+        okButtonProps: { danger: true },
+        onOk: async () => {
+          await onCascade();
+        },
+      });
+    },
+    [modalApi, t],
+  );
+
+  const finishSalesOrderDeleteRefresh = useCallback(() => {
+    invalidateMenuBadge();
+    invalidateStatistics();
+    actionRef.current?.reload();
+    if (actionRef.current?.clearSelected) actionRef.current.clearSelected();
+    setSelectedRowKeys([]);
+  }, [invalidateMenuBadge, invalidateStatistics]);
+
+  const deleteSalesOrdersWithProgress = useCallback(
+    async (
+      targets: Array<{ id: number; label: string }>,
+      options?: { cascade?: boolean },
+    ) => {
+      const cascade = Boolean(options?.cascade);
+      const result = await batchProcess(
+        targets,
+        async (item) => {
+          await deleteSalesOrder(item.id, cascade ? { cascade: true } : undefined);
+        },
+        {
+          title: cascade
+            ? t('app.kuaizhizao.salesOrder.batchDeletingCascade')
+            : t('app.kuaizhizao.salesOrder.batchDeleting'),
+          concurrency: 1,
+          preparingText: (total) =>
+            cascade
+              ? t('app.kuaizhizao.salesOrder.batchDeleteCascadePreparing', { count: total })
+              : t('app.kuaizhizao.salesOrder.batchDeletePreparing', { count: total }),
+          progressText: (current, total) =>
+            cascade
+              ? t('app.kuaizhizao.salesOrder.batchDeleteCascadeProgress', {
+                  current,
+                  total,
+                })
+              : t('app.kuaizhizao.salesOrder.batchDeleteProgress', { current, total }),
+        },
+      );
+      return result;
+    },
+    [t],
+  );
+
   /**
-   * 批量删除（确认由 UniBatchDeleteButton 承担，此处仅执行删除）
+   * 批量删除（确认由 UniBatchDeleteButton 承担；此处带进度条，关联失败后可级联）
    */
   const handleBatchDelete = async (keys: React.Key[]) => {
     if (!keys || keys.length === 0) {
@@ -1584,36 +1714,72 @@ const SalesOrdersPage: React.FC = () => {
       messageApi.warning(t('app.kuaizhizao.salesOrder.selectToDelete'));
       return;
     }
-    try {
-      const res = await bulkDeleteSalesOrders(orderIds);
-      const successCount = Number(res?.success_count ?? 0);
-      const failedCount = Number(res?.failed_count ?? 0);
-      if (failedCount === 0) {
-        messageApi.success(t('app.kuaizhizao.salesOrder.deleteSuccess', { count: successCount }));
-      } else {
-        const firstReason = res?.failed_items?.[0]?.reason;
-        messageApi.warning(
-          firstReason
-            ? t('app.kuaizhizao.salesOrder.deletePartialWithReason', {
-                success: successCount,
-                failed: failedCount,
-                reason: firstReason,
-              })
-            : t('app.kuaizhizao.salesOrder.deletePartial', {
-                success: successCount,
-                failed: failedCount,
-              }),
-        );
-      }
-      invalidateMenuBadge();
-      invalidateStatistics();
-      actionRef.current?.reload();
-      if (actionRef.current?.clearSelected) actionRef.current.clearSelected();
-      setSelectedRowKeys([]);
-    } catch (error: any) {
-      messageApi.error(error.message || t('common.deleteFailed'));
-      throw error;
+    const orderMap = new Map(
+      tableOrders.map((row) => [Number(row.id), row] as const),
+    );
+    const targets = orderIds.map((id) => {
+      const row = orderMap.get(Number(id));
+      return {
+        id: Number(id),
+        label:
+          row?.order_code ||
+          row?.customer_name ||
+          t('app.kuaizhizao.salesOrder.orderFallback'),
+      };
+    });
+
+    const result = await deleteSalesOrdersWithProgress(targets);
+
+    if (result.failureCount === 0) {
+      messageApi.success(
+        t('app.kuaizhizao.salesOrder.batchDeleteComplete', {
+          count: result.successCount,
+        }),
+      );
+      finishSalesOrderDeleteRefresh();
+      return;
     }
+
+    const failedTargets = result.errors
+      .map((err) => targets[err.index])
+      .filter((item): item is (typeof targets)[number] => Boolean(item?.id));
+    const blockedByRelation = result.errors.some((err) =>
+      isSalesOrderDeleteBlockedByRelation(err.error),
+    );
+    const allowCascade = blockedByRelation && failedTargets.length > 0;
+
+    showSalesOrderBatchDeleteResultModal({
+      targets,
+      successCount: result.successCount,
+      failureCount: result.failureCount,
+      errors: result.errors,
+      allowCascade,
+      onCascade: allowCascade
+        ? async () => {
+            const cascadeResult = await deleteSalesOrdersWithProgress(failedTargets, {
+              cascade: true,
+            });
+            if (cascadeResult.failureCount === 0) {
+              messageApi.success(
+                t('app.kuaizhizao.salesOrder.batchDeleteComplete', {
+                  count: cascadeResult.successCount,
+                }),
+              );
+            } else {
+              showSalesOrderBatchDeleteResultModal({
+                targets: failedTargets,
+                successCount: cascadeResult.successCount,
+                failureCount: cascadeResult.failureCount,
+                errors: cascadeResult.errors,
+                allowCascade: false,
+              });
+            }
+            finishSalesOrderDeleteRefresh();
+          }
+        : undefined,
+    });
+
+    finishSalesOrderDeleteRefresh();
   };
 
   const resolveSelectedOrders = useCallback(
@@ -1654,22 +1820,68 @@ const SalesOrdersPage: React.FC = () => {
   }, []);
 
   /**
-   * 处理删除销售订单（单条，草稿或待审核）
+   * 处理删除销售订单（单条；有关联失败时可级联）
    */
   const executeDeleteSingle = async (id: number) => {
+    const label =
+      tableOrders.find((row) => Number(row.id) === Number(id))?.order_code ||
+      currentSalesOrder?.order_code ||
+      t('app.kuaizhizao.salesOrder.orderFallback');
     try {
-          await deleteSalesOrder(id);
-          messageApi.success(t('app.kuaizhizao.salesOrder.deleteSuccess', { count: 1 }));
-          invalidateMenuBadge();
-          invalidateStatistics();
-    actionRef.current?.reload();
-          if (currentSalesOrder?.id === id) {
-            setDrawerVisible(false);
-            setCurrentSalesOrder(null);
+      await deleteSalesOrder(id);
+      messageApi.success(t('app.kuaizhizao.salesOrder.deleteSuccess', { count: 1 }));
+      invalidateMenuBadge();
+      invalidateStatistics();
+      actionRef.current?.reload();
+      if (currentSalesOrder?.id === id) {
+        setDrawerVisible(false);
+        setCurrentSalesOrder(null);
+      }
+    } catch (error: unknown) {
+      const reason = salesOrderCatchMessage(error, t('common.deleteFailed'));
+      if (!isSalesOrderDeleteBlockedByRelation(reason)) {
+        messageApi.error(reason);
+        return;
+      }
+      modalApi.confirm({
+        title: t('app.kuaizhizao.salesOrder.batchDeleteCompletePartial'),
+        width: 560,
+        content: (
+          <div>
+            <p>
+              {t('app.kuaizhizao.salesOrder.batchDeleteErrorItem', {
+                name: label,
+                reason,
+              })}
+            </p>
+            <p style={{ marginTop: 12, color: 'rgba(0,0,0,0.65)' }}>
+              {t('app.kuaizhizao.salesOrder.batchDeleteCascadeHint')}
+            </p>
+          </div>
+        ),
+        okText: t('app.kuaizhizao.salesOrder.batchDeleteCascadeOk'),
+        cancelText: t('app.kuaizhizao.salesOrder.batchDeleteGotIt'),
+        okButtonProps: { danger: true },
+        onOk: async () => {
+          try {
+            await deleteSalesOrder(id, { cascade: true });
+            messageApi.success(t('app.kuaizhizao.salesOrder.deleteSuccess', { count: 1 }));
+            invalidateMenuBadge();
+            invalidateStatistics();
+            actionRef.current?.reload();
+            if (currentSalesOrder?.id === id) {
+              setDrawerVisible(false);
+              setCurrentSalesOrder(null);
+            }
+          } catch (cascadeError: unknown) {
+            messageApi.error(
+              salesOrderCatchMessage(cascadeError, t('common.deleteFailed')),
+            );
+            throw cascadeError;
           }
-        } catch (error: any) {
-          messageApi.error(salesOrderCatchMessage(error, t('common.deleteFailed')));
-        }
+        },
+      });
+    }
   };
 
   const handleSyncComplete = useCallback(() => {

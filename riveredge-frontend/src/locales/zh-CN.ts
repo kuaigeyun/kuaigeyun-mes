@@ -583,6 +583,9 @@ export default {
   'pages.login.loading': '正在登录...',
   'pages.login.loginFailed': '登录失败，请稍后重试',
   'pages.login.rateLimited': '尝试过多，请稍后再试',
+  'pages.login.clearLoginLockTemp': '解除登录锁定（临时）',
+  'pages.login.clearLoginLockSuccess': '已清除登录锁定（lock {{lock}} / fail {{fail}}），可立即重试',
+  'pages.login.clearLoginLockFailed': '解除登录锁定失败',
   'pages.login.loginFailedCheck': '登录失败，请检查用户名和密码',
   'pages.login.registerSuccessLogin': '注册成功，正在自动登录...',
   'pages.login.registerSuccessManual': '注册成功，但自动登录失败，请手动登录',
@@ -2527,6 +2530,8 @@ export default {
   'components.syncFromSource.selectDatasetFirst': '请先选择数据集',
   'components.syncFromSource.queryFailed': '拉取预览数据失败',
   'components.syncFromSource.previewOk': '已获取 {{count}} 条预览数据',
+  'components.syncFromSource.previewEmptyRows':
+    '预览无业务数据行（可能接口未返回 rows）。请检查筛选条件或接口配置后再拉取',
   'components.syncFromSource.previewFetch': '拉取预览',
   'components.syncFromSource.confirmSync': '确认同步',
   'components.syncFromSource.savedMappingReady':
@@ -2639,6 +2644,20 @@ export default {
   'components.syncFromSource.datasetBatchHintDefault': '数据集：确认同步时由服务端分页拉取并 upsert',
   'components.syncFromSource.fetching': '正在拉取数据…',
   'components.syncFromSource.fieldMapping': '字段映射',
+  'components.syncFromSource.autoMatch': '自动匹配',
+  'components.syncFromSource.autoMatchNeedPreview': '请先拉取预览，获取来源字段后再自动匹配',
+  'components.syncFromSource.autoMatchDone': '自动匹配完成，匹配到 {{count}} 个字段；请核对后保存',
+  'components.syncFromSource.autoMatchSparsePreview':
+    '自动匹配几乎未命中：预览未拿到业务数据行（常见于筛选过严导致 rows 为空）。请放宽日期/组织等条件后重新「拉取预览」，确认预览表有单据字段再点自动匹配',
+  'components.syncFromSource.autoMatchAliasMiss':
+    '自动匹配几乎未命中：已有 {{columns}} 个来源列，但与目标字段对不上。请核对接口是否为销售订单查询，或改为手动映射',
+  'components.syncFromSource.mappingImport': '导入映射',
+  'components.syncFromSource.mappingExport': '导出映射',
+  'components.syncFromSource.mappingExportEmpty': '当前没有可导出的字段映射',
+  'components.syncFromSource.mappingExportSuccess': '字段映射已导出',
+  'components.syncFromSource.mappingImportSuccess': '已导入 {{count}} 个字段映射，请核对后保存',
+  'components.syncFromSource.mappingImportFailed':
+    '映射文件无效；请使用本页「导出映射」的 JSON，或先拉取预览再导入',
   'components.syncFromSource.addMappingField': '添加更多字段',
   'components.syncFromSource.addMappingFieldPlaceholder': '选择要追加的系统字段或自定义字段',
   'components.syncFromSource.removeMappingField': '移除此映射行',
@@ -2650,6 +2669,8 @@ export default {
   'components.syncFromSource.previewData': '预览数据（{{count}} 条）',
   'components.syncFromSource.mappingRequired': '请映射必填字段：{{field}}',
   'components.syncFromSource.customerMappingRequired': '请映射客户（customer_id、customer_code 或 customer_name 至少一项）',
+  'components.syncFromSource.customerCodeMappingRequired':
+    '请映射客户编码（customer_code）；入站按客户编码比对，勿只映射对方客户 ID',
   'components.syncFromSource.itemMappingRequired': '请映射明细字段 material_code 与 required_quantity',
   'components.syncFromSource.purchaseOrderItemMappingRequired': '请映射明细字段 material_code 与 ordered_quantity',
 
@@ -9535,6 +9556,25 @@ export default {
   'app.kuaizhizao.customerPool.selectCustomersToDelete': '请先选择需要删除的客户',
   'app.kuaizhizao.customerPool.batchDeleteSuccess': '已删除 {{count}} 个客户',
   'app.kuaizhizao.customerPool.batchDeletePartialFailed': '{{count}} 个客户删除失败',
+  'app.kuaizhizao.customerPool.batchDeleting': '删除中',
+  'app.kuaizhizao.customerPool.batchDeletePreparing': '准备删除 {{count}} 个客户…',
+  'app.kuaizhizao.customerPool.batchDeleteProgress': '正在删除第 {{current}} / {{total}} 个客户…',
+  'app.kuaizhizao.customerPool.batchDeleteComplete': '删除完成：已删除 {{count}} 个客户',
+  'app.kuaizhizao.customerPool.batchDeleteCompletePartial': '删除完成（部分失败）',
+  'app.kuaizhizao.customerPool.batchDeleteResultSummary':
+    '成功删除 {{success}} 个，失败 {{failed}} 个',
+  'app.kuaizhizao.customerPool.batchDeleteErrorItem': '{{name}}：{{reason}}',
+  'app.kuaizhizao.customerPool.batchDeleteGotIt': '知道了',
+  'app.kuaizhizao.customerPool.batchDeleteCascadeOk': '删除关联销售订单并删除客户',
+  'app.kuaizhizao.customerPool.batchDeleteCascadeHint':
+    '若失败原因仅为关联销售订单，可先删除这些客户下的销售订单，再删除客户。已审核等不可删的订单会导致本操作失败。',
+  'app.kuaizhizao.customerPool.batchDeletingCascade': '删除关联订单并删除客户',
+  'app.kuaizhizao.customerPool.batchDeleteCascadePreparing':
+    '准备处理 {{count}} 个客户（先删销售订单再删客户）…',
+  'app.kuaizhizao.customerPool.batchDeleteCascadeProgress':
+    '正在处理第 {{current}} / {{total}} 个客户…',
+  'app.kuaizhizao.customerPool.batchDeleteCascadeOrdersFailed':
+    '关联销售订单删除失败 {{failed}} 个：{{reason}}',
   'app.kuaizhizao.customerPool.confirmBatchDeleteCustomers': '确认删除选中的 {{count}} 个客户？',
   'app.kuaizhizao.customerPool.publicPoolClaimOnly': '仅公共客户池客户支持领取',
   'app.kuaizhizao.customerPool.publicPoolAssignOnly': '仅公共客户池客户支持分配',
@@ -9784,6 +9824,7 @@ export default {
   'app.kuaizhizao.purchaseInquiry.vendorPhone': '电话',
   'app.kuaizhizao.purchaseInquiry.vendorEmail': '邮箱',
   'app.kuaizhizao.purchaseInquiry.emailNotify': '邮件通知',
+  'app.kuaizhizao.purchaseInquiry.emailNotifyHint': '发布进入询价中时，经消息渠道邮件配置发送（需填写邮箱）',
   'app.kuaizhizao.purchaseInquiry.paymentMethod': '付款方式',
   'app.kuaizhizao.purchaseInquiry.paymentTerms': '付款条件',
   'app.kuaizhizao.purchaseInquiry.tradeMode': '成交方式',
@@ -12010,6 +12051,24 @@ export default {
   'app.kuaizhizao.salesOrder.deletePartial': '删除完成：成功 {{success}} 个，失败 {{failed}} 个',
   'app.kuaizhizao.salesOrder.deletePartialWithReason':
     '删除完成：成功 {{success}} 个，失败 {{failed}} 个（{{reason}}）',
+  'app.kuaizhizao.salesOrder.orderFallback': '该销售订单',
+  'app.kuaizhizao.salesOrder.batchDeleting': '删除中',
+  'app.kuaizhizao.salesOrder.batchDeletePreparing': '准备删除 {{count}} 个销售订单…',
+  'app.kuaizhizao.salesOrder.batchDeleteProgress': '正在删除第 {{current}} / {{total}} 个销售订单…',
+  'app.kuaizhizao.salesOrder.batchDeleteComplete': '删除完成：已删除 {{count}} 个销售订单',
+  'app.kuaizhizao.salesOrder.batchDeleteCompletePartial': '删除完成（部分失败）',
+  'app.kuaizhizao.salesOrder.batchDeleteResultSummary':
+    '成功删除 {{success}} 个，失败 {{failed}} 个',
+  'app.kuaizhizao.salesOrder.batchDeleteErrorItem': '{{name}}：{{reason}}',
+  'app.kuaizhizao.salesOrder.batchDeleteGotIt': '知道了',
+  'app.kuaizhizao.salesOrder.batchDeleteCascadeOk': '级联删除关联数据并删除销售订单',
+  'app.kuaizhizao.salesOrder.batchDeleteCascadeHint':
+    '可尝试级联删除未执行的下游单据，并在需要时先反审核后再删除销售订单。已出库/退货/发票等已产生业务的单据仍须手工处理。',
+  'app.kuaizhizao.salesOrder.batchDeletingCascade': '级联删除关联数据',
+  'app.kuaizhizao.salesOrder.batchDeleteCascadePreparing':
+    '准备级联删除 {{count}} 个销售订单的关联数据…',
+  'app.kuaizhizao.salesOrder.batchDeleteCascadeProgress':
+    '正在级联处理第 {{current}} / {{total}} 个销售订单…',
   'app.kuaizhizao.salesOrder.syncSuccess': '已同步 {{count}} 条销售订单',
   'app.kuaizhizao.salesOrder.syncFromSource': '同步销售订单',
   'app.kuaizhizao.salesOrder.syncMasterDataFirstHint':
@@ -12024,6 +12083,7 @@ export default {
   'app.kuaizhizao.salesOrder.syncField.orderCode': '订单编码',
   'app.kuaizhizao.salesOrder.syncField.orderDate': '订单日期',
   'app.kuaizhizao.salesOrder.syncField.deliveryDate': '交货日期',
+  'app.kuaizhizao.salesOrder.syncField.status': '审核状态',
   'app.kuaizhizao.salesOrder.syncField.customerId': '客户 ID',
   'app.kuaizhizao.salesOrder.syncField.customerCode': '客户编码',
   'app.kuaizhizao.salesOrder.syncField.customerName': '客户名称',
@@ -30915,7 +30975,17 @@ export default {
   'pages.system.apis.loadListFailed': '获取接口列表失败',
   'pages.system.apis.fillImportData': '请填写导入数据',
   'pages.system.apis.importSuccessCount': '成功导入 {{count}} 条',
+  'pages.system.apis.importBackupResult':
+    '导入完成：新建 {{created}} 条，更新 {{updated}} 条，失败 {{failed}} 条',
+  'pages.system.apis.importFailed': '导入失败',
   'pages.system.apis.exportSuccess': '导出成功',
+  'pages.system.apis.exportSuccessCount': '已导出 {{count}} 条接口（含请求体等完整配置，可直接再导入）',
+  'pages.system.apis.exportFailed': '导出失败',
+  'pages.system.apis.exportColumnConnectionUuid': '连接器UUID',
+  'pages.system.apis.exportColumnConnectionCode': '连接器代码',
+  'pages.system.apis.exportColumnCategoryUuid': '分类UUID',
+  'pages.system.apis.exportColumnCategoryName': '分类名称',
+  'pages.system.apis.exportColumnSourceTypeConversionMap': '来源类型编码转换',
   'pages.system.apis.createButton': '新建接口',
   'pages.system.apis.libraryButton': '接口库',
   'pages.system.apis.libraryTitle': '接口库',
@@ -31801,6 +31871,58 @@ export default {
   'pages.dashboard.updateLogTab.all': '全部',
   'pages.dashboard.updateLogTab.dedicated': '定制',
   'pages.dashboard.updateLog.badge.dedicated': '定制',
+  'pages.dashboard.updateLog.entries.customer-pool-batch-delete-cascade-so-r01.title':
+    '客户池批量删除可顺带清理关联销售订单',
+  'pages.dashboard.updateLog.entries.customer-pool-batch-delete-cascade-so-r01.description':
+    '因关联销售订单导致客户删除失败时，结果弹窗在「知道了」旁提供「删除关联销售订单并删除客户」；需具备销售订单删除权限，并仍受订单自身删除能力约束。',
+  'pages.dashboard.updateLog.entries.customer-pool-batch-delete-progress-r01.title':
+    '客户池批量删除显示进度与失败原因',
+  'pages.dashboard.updateLog.entries.customer-pool-batch-delete-progress-r01.description':
+    '客户池批量删除时展示「删除中」进度条与「删除完成」结果；失败时按客户列出具体原因，不再只提示失败条数。',
+  'pages.dashboard.updateLog.entries.sync-field-mapping-multi-target-r01.title':
+    '同步字段映射支持同一来源列对应多个目标',
+  'pages.dashboard.updateLog.entries.sync-field-mapping-multi-target-r01.description':
+    '数据互通保存映射时，同一来源列可同时映射多个目标字段（例如订单日期与交货日期都用 bizdate），避免保存后只剩一个目标导致同步报订单日期为空。',
+  'pages.dashboard.updateLog.entries.sales-order-sync-automatch-import-r01.title':
+    '销售订单同步自动匹配与映射导入修复',
+  'pages.dashboard.updateLog.entries.sales-order-sync-automatch-import-r01.description':
+    '本页别名优先匹配（单据状态优先 billstatus，避免误映接口壳 status）；付款方式对齐 paymode→payment_method_code；空预览/接口壳不再当成业务行；映射导入兼容导出格式与存储 field_mapping，并按列名宽松对齐。',
+  'pages.dashboard.updateLog.entries.sales-order-sync-billstatus-r01.title':
+    '销售订单同步可映射审核状态',
+  'pages.dashboard.updateLog.entries.sales-order-sync-billstatus-r01.description':
+    '数据互通增加审核状态目标字段，可映射苍穹 billstatus（A暂存/B已提交/C已审核）；同步写入本系统单据状态与审核状态，自动匹配默认选中 billstatus。',
+  'pages.dashboard.updateLog.entries.sales-order-sync-delivery-date-optional-r01.title':
+    '销售订单同步交货日期不再强制映射',
+  'pages.dashboard.updateLog.entries.sales-order-sync-delivery-date-optional-r01.description':
+    '苍穹销售订单表头无独立交期；已映射明细交期或订单日期即可同步，避免记住配置后仍提示「请映射必填字段：交货日期」。',
+  'pages.dashboard.updateLog.entries.sales-order-sync-customer-by-code-r01.title':
+    '销售订单同步按客户编码比对',
+  'pages.dashboard.updateLog.entries.sales-order-sync-customer-by-code-r01.description':
+    '入站同步不再用对方客户 ID 当成本地客户主键查找；须映射客户编码，按编码匹配本系统客户后再写入订单，避免「客户 ID 不存在」报错。',
+  'pages.dashboard.updateLog.entries.sync-auto-match-full-source-columns-r01.title':
+    '同步自动匹配不再漏掉未映射来源列',
+  'pages.dashboard.updateLog.entries.sync-auto-match-full-source-columns-r01.description':
+    '数据互通「自动匹配」与来源列下拉改为使用完整预览字段；此前预览表收窄会裁掉未映射列，导致明细税率、行备注等无法自动匹配。点自动匹配会整表按别名重算。',
+  'pages.dashboard.updateLog.entries.sales-order-sync-kingdee-field-aliases-r01.title':
+    '销售订单同步字段可按苍穹对照表自动匹配',
+  'pages.dashboard.updateLog.entries.sales-order-sync-kingdee-field-aliases-r01.description':
+    '销售订单数据互通已内置苍穹销售订单查询字段别名；来源设置中「自动匹配」按对照表写入映射，并支持导出/导入 JSON 字段映射文件。',
+  'pages.dashboard.updateLog.entries.login-dev-clear-brute-force-lock-r01.title':
+    '登录页可临时解除登录锁定',
+  'pages.dashboard.updateLog.entries.login-dev-clear-brute-force-lock-r01.description':
+    '开发环境登录页增加「解除登录锁定（临时）」入口，一键清除暴力破解 lock/fail 缓存，无需等待 15 分钟；生产可通过 LOGIN_BRUTE_FORCE_DEV_UNLOCK_ENABLED=false 关闭。',
+  'pages.dashboard.updateLog.entries.sales-order-sync-default-sm-query-r01.title':
+    '销售订单同步默认选中苍穹销售订单查询',
+  'pages.dashboard.updateLog.entries.sales-order-sync-default-sm-query-r01.description':
+    '销售订单数据互通点击「添加来源」时，数据接口默认选中苍穹销售订单查询（code 后缀 sm_query），下拉仍可重选其它接口。',
+  'pages.dashboard.updateLog.entries.purchase-inquiry-vendor-email-on-quoting-r01.title':
+    '采购询价进入询价中可邮件通知供应商',
+  'pages.dashboard.updateLog.entries.purchase-inquiry-vendor-email-on-quoting-r01.description':
+    '发布询价进入「询价中」时，对勾选邮件通知并填写邮箱的受邀供应商，通过系统消息渠道邮件配置发送询价邮件，并附带该供应商询价单附件；未配置邮件渠道或发送失败则保持草稿、不进入询价中。',
+  'pages.dashboard.updateLog.entries.purchase-inquiry-create-system-pdf-r01.title':
+    '采购询价新建即可生成盖章用附件',
+  'pages.dashboard.updateLog.entries.purchase-inquiry-create-system-pdf-r01.description':
+    '新建或草稿保存且已选受邀供应商时，按供应商份数自动生成询价单附件；附件中心可预览、下载给对方盖章，并支持上传回传；系统生成件不可删除。',
   'pages.dashboard.updateLog.entries.purchase-inquiry-vendor-system-pdf-r01.title':
     '采购询价发布时按供应商生成询价单附件',
   'pages.dashboard.updateLog.entries.purchase-inquiry-vendor-system-pdf-r01.description':

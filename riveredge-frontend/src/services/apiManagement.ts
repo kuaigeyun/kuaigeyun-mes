@@ -171,6 +171,9 @@ export interface SubmitOfficialApiLibraryResult {
   status: string;
 }
 
+/** 与后端 `apis.list_apis` 的 Query le= 一致，超出会被截断或 422 */
+export const API_LIST_MAX_PAGE_SIZE = 100;
+
 /**
  * 获取接口列表
  * 
@@ -183,6 +186,27 @@ export async function getAPIList(params?: APIListParams): Promise<APIListRespons
   return apiRequest<APIListResponse>('/core/apis', {
     params,
   });
+}
+
+/**
+ * 分页拉取全部匹配接口（含 request_body 等完整字段，用于备份导出）。
+ */
+export async function getAPIListAllMatching(
+  params?: Omit<APIListParams, 'page' | 'page_size'>,
+): Promise<API[]> {
+  const page_size = API_LIST_MAX_PAGE_SIZE;
+  let page = 1;
+  const out: API[] = [];
+  for (;;) {
+    const res = await getAPIList({ ...params, page, page_size });
+    out.push(...res.items);
+    if (res.items.length === 0 || res.items.length < page_size || out.length >= res.total) {
+      break;
+    }
+    page += 1;
+    if (page > 500) break;
+  }
+  return out;
 }
 
 /**

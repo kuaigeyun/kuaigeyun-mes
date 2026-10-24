@@ -153,8 +153,12 @@ export interface SyncFromSourceConfig {
    */
   targetAliases?: Record<string, string[]>;
   /**
-   * 添加来源时优先排到前面的接口 code 后缀（如 query_measureunits / query_material）。
-   * 只排序不隐藏，避免误绑其它业务接口时仍可选手动项。
+   * 添加来源时优先排到前面并默认选中的接口 code 后缀
+   *（如 query_measureunits / query_material / sm_query）。
+   * 匹配规则：code 等于后缀或以 `_suffix` 结尾（避免 sm_query 误匹配 sm_query_2）。
+   * 只排序 + 默认选中，不隐藏其它项，支持重选。
    */
   preferredApiCodeSuffixes?: string[];
+  /** 导出字段映射 JSON 的默认文件名（简单实用，如 sales-order-sync-field-mapping.json） */
+  mappingExportFileName?: string;
 }

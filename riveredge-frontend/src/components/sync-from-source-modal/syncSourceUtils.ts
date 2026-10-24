@@ -4,11 +4,21 @@
 export const SYNC_PREVIEW_ROW_LIMIT = 50;
 
 const KINGDEE_TARGET_ALIASES: Record<string, string[]> = {
-  order_code: ['FBillNo', 'BillNo'],
-  order_date: ['FDate'],
-  delivery_date: ['FDeliveryDate'],
-  customer_code: ['FCustId.FNumber', 'FNumber'],
-  customer_name: ['FCustId.FName', 'FName'],
+  order_code: ['FBillNo', 'BillNo', 'billno'],
+  order_date: ['FDate', 'bizdate'],
+  delivery_date: ['FDeliveryDate', 'billentrydeliverydate'],
+  customer_code: ['FCustId.FNumber', 'customer_number'],
+  customer_name: ['FCustId.FName', 'customer_name'],
+  customer_contact: ['linkman_contactperson'],
+  customer_phone: ['linkman_phone'],
+  total_amount: ['totalallamount', 'totallamount', 'totalamount'],
+  total_quantity: ['totalqty', 'totalquantity'],
+  salesman_name: ['operator_operatorname', 'operatorname'],
+  notes: ['comment'],
+  shipping_address: ['receiveaddress'],
+  payment_terms: ['paymode'],
+  payment_method_code: ['paymode'],
+  settlement_terms_code: ['settletype_number', 'reccondition_number'],
   supplier_code: ['FSupplierId.FNumber', 'FNumber'],
   supplier_name: ['FSupplierId.FName', 'FName'],
   forbid_status: ['FForbidStatus'],
@@ -35,9 +45,9 @@ const KINGDEE_TARGET_ALIASES: Record<string, string[]> = {
   planned_start_date: ['FPlanStartDate'],
   planned_end_date: ['FPlanFinishDate', 'FPlanEndDate'],
   sales_order_code: ['FSaleOrderNo', 'FSrcBillNo'],
-  document_status: ['FDocumentStatus'],
+  document_status: ['FDocumentStatus', 'billstatus'],
   close_status: ['FCloseStatus'],
-  status: ['FStatus', 'FDocumentStatus'],
+  status: ['billstatus', 'FStatus', 'FDocumentStatus'],
   base_unit: [
     'baseunit.number',
     'baseunit_number',
@@ -111,14 +121,47 @@ const KINGDEE_TARGET_ALIASES: Record<string, string[]> = {
     'billentrymaterial_number',
     'FEntityFMaterialId_FNumber',
   ],
-  'item.material_code': ['FMaterialId.FNumber'],
-  'item.material_name': ['FMaterialId.FName'],
-  'item.material_unit': ['FUnitId.FNumber', 'FBaseUnitId.FNumber'],
-  'item.required_quantity': ['FQty'],
-  'item.ordered_quantity': ['FQty'],
-  'item.unit_price': ['FPrice', 'FTaxPrice'],
-  'item.tax_rate': ['FEntryTaxRate'],
-  'item.delivery_date': ['FDeliveryDate'],
+  'item.material_code': [
+    'FMaterialId.FNumber',
+    'billentry.material_masterid_number',
+    'billentrymaterial_masterid_number',
+  ],
+  'item.material_name': [
+    'FMaterialId.FName',
+    'billentry.material_masterid_name',
+    'billentrymaterial_masterid_name',
+  ],
+  'item.material_spec': [
+    'billentry.material_masterid_modelnum',
+    'billentrymaterial_masterid_modelnum',
+  ],
+  'item.material_unit': [
+    'FUnitId.FNumber',
+    'FBaseUnitId.FNumber',
+    'billentry.unit_number',
+    'billentryunit_number',
+    'billentry.unit_name',
+    'billentryunit_name',
+  ],
+  'item.required_quantity': ['FQty', 'billentry.qty', 'billentryqty'],
+  'item.ordered_quantity': ['FQty', 'billentry.qty', 'billentryqty'],
+  'item.unit_price': [
+    'FPrice',
+    'FTaxPrice',
+    'billentry.priceandtax',
+    'billentrypriceandtax',
+  ],
+  'item.tax_rate': [
+    'FEntryTaxRate',
+    'billentry.taxrateid_number',
+    'billentrytaxrateid_number',
+  ],
+  'item.delivery_date': [
+    'FDeliveryDate',
+    'billentry.deliverydate',
+    'billentrydeliverydate',
+  ],
+  'item.notes': ['billentry.entrycomment', 'billentryentrycomment'],
 };
 
 export function extractKingdeeFieldKeys(requestBody?: Record<string, unknown> | null): string[] | undefined {
@@ -325,35 +368,61 @@ export function collapseMaterialRowsToUniqueUnits(
   return out.length ? out : rows;
 }
 
-/** 预览只保留映射相关列，避免苍穹 batchQuery 默认全量字段刷屏 */
+/**
+ * 预览表列收窄（仅展示用）。
+ * - 无 preferredKeys：不裁列（已映射列仅置顶），否则自动匹配/下拉永远看不到未映射源列（如税率、行备注）
+ * - 有 preferredKeys：只保留 preferred ∪ 已映射，避免苍穹 batchQuery 全量刷屏
+ */
 export function filterPreviewColumns(
   columns: string[],
   preferredKeys?: string[] | null,
   mappedSources?: string[] | null,
 ): string[] {
   if (!columns.length) return columns;
-  const keep = new Set<string>();
+  const mapped: string[] = [];
+  const mappedSeen = new Set<string>();
   for (const raw of mappedSources || []) {
     const key = String(raw || '').trim();
-    if (key && columns.includes(key)) keep.add(key);
+    if (!key || !columns.includes(key) || mappedSeen.has(key)) continue;
+    mappedSeen.add(key);
+    mapped.push(key);
   }
   const preferred = (preferredKeys || []).map((item) => String(item || '').trim()).filter(Boolean);
-  if (preferred.length) {
-    const preferredLower = preferred.map((item) => item.toLowerCase());
-    for (const column of columns) {
-      const lower = column.toLowerCase();
-      if (
-        preferredLower.some(
-          (key) => lower === key || lower.endsWith(`.${key}`) || lower.includes(key.replace(/\./g, '_')),
-        )
-      ) {
-        keep.add(column);
-      }
+  if (!preferred.length) {
+    if (!mapped.length) return columns;
+    const tail = columns.filter((column) => !mappedSeen.has(column));
+    return [...mapped, ...tail];
+  }
+  const keep = new Set<string>(mapped);
+  const preferredLower = preferred.map((item) => item.toLowerCase());
+  for (const column of columns) {
+    const lower = column.toLowerCase();
+    if (
+      preferredLower.some(
+        (key) => lower === key || lower.endsWith(`.${key}`) || lower.includes(key.replace(/\./g, '_')),
+      )
+    ) {
+      keep.add(column);
     }
   }
   if (!keep.size) return columns;
   const ordered = columns.filter((column) => keep.has(column));
   return ordered.length ? ordered : columns;
+}
+
+/**
+ * 苍穹分页体：`{ rows, pageNo, pageSize, ... }`。
+ * rows 为 null/非数组时返回 []（禁止把分页壳摊成「业务行」，否则自动匹配只会命中 status）。
+ */
+function readCosmicPagedRowsOrEmpty(obj: Record<string, unknown>): unknown[] | null {
+  const keyMap = new Map(Object.keys(obj).map((k) => [k.toLowerCase(), k]));
+  const rowsKey = keyMap.get('rows');
+  if (rowsKey !== undefined) {
+    const rows = obj[rowsKey];
+    return Array.isArray(rows) ? rows : [];
+  }
+  const hasPaging = ['pageno', 'pagesize', 'lastpage', 'totalcount'].some((k) => keyMap.has(k));
+  return hasPaging ? [] : null;
 }
 
 /** 与接口测试预览一致：解包 data.rows / items / records 等嵌套数组。 */
@@ -365,14 +434,23 @@ function extractArrayFromObject(body: Record<string, unknown>, depth = 0): unkno
       return value;
     }
   }
+  // 当前对象本身就是分页壳（或 rows: null）
+  const selfPaged = readCosmicPagedRowsOrEmpty(body);
+  if (selfPaged !== null) {
+    return selfPaged;
+  }
   if (depth >= 2) {
     return null;
   }
   for (const key of candidates) {
     const value = body[key];
     if (isPlainObject(value)) {
+      const nestedPaged = readCosmicPagedRowsOrEmpty(value);
+      if (nestedPaged !== null) {
+        return nestedPaged;
+      }
       const nested = extractArrayFromObject(value, depth + 1);
-      if (nested) {
+      if (nested != null) {
         return nested;
       }
     }
@@ -425,18 +503,95 @@ function normalizeApiBodyToRowsRaw(
   }
   if (isPlainObject(normalized)) {
     const nested = extractArrayFromObject(normalized);
-    if (nested) {
+    // nested 可能是 []（空预览）；空数组也要消费，不能落到「整包当一行」
+    if (nested != null) {
       return normalizeApiBodyToRowsRaw(nested, columnNames);
+    }
+    // 无 rows 的接口壳（status/errorCode/message）不能当业务行，否则自动匹配只会命中 status
+    if (looksLikeApiEnvelope(normalized)) {
+      return [];
+    }
+    // 外层带 data 分页壳但未解出数组时，仍勿把 status/errorCode 当业务列
+    if (isPlainObject(normalized.data) && readCosmicPagedRowsOrEmpty(normalized.data) != null) {
+      return [];
     }
     return [normalized];
   }
   return [{ value: normalized }];
 }
 
+/** 苍穹/网关成功壳或错误壳，本身不是业务数据行 */
+function looksLikeApiEnvelope(body: Record<string, unknown>): boolean {
+  const keys = Object.keys(body);
+  if (!keys.length) return true;
+  const meta = new Set([
+    'status',
+    'success',
+    'error',
+    'errorcode',
+    'errormessage',
+    'message',
+    'msg',
+    'code',
+    'filter',
+    'lastpage',
+    'pageno',
+    'pagesize',
+    'total',
+    'totalcount',
+  ]);
+  const business = keys.filter((key) => !meta.has(key.toLowerCase()));
+  return business.length === 0;
+}
+
+/**
+ * 苍穹 HTTP 200 但业务失败：抽出 message，避免被当成「空 rows」静默吞掉。
+ */
+export function extractKingdeeApiError(body: unknown): string | null {
+  if (!isPlainObject(body)) return null;
+  if ('error' in body && body.error != null && String(body.error).trim()) {
+    return String(body.error).trim();
+  }
+  const status = body.status;
+  const errorCode = body.errorCode ?? body.error_code ?? body.code;
+  const message = body.message ?? body.msg ?? body.errorMessage ?? body.error_message;
+  const codeStr = errorCode != null ? String(errorCode).trim() : '';
+  const msgStr = message != null ? String(message).trim() : '';
+  const okCode =
+    !codeStr ||
+    codeStr === '0' ||
+    codeStr.toLowerCase() === 'success' ||
+    codeStr.toLowerCase() === 'ok';
+  const failedStatus = status === false || status === 'false' || status === 0 || status === '0';
+  if (failedStatus) {
+    return msgStr || (codeStr ? `接口返回失败（errorCode=${codeStr}）` : '接口返回失败');
+  }
+  // status 仍为 true/缺省，但 errorCode 非成功且带说明（部分网关如此）
+  if (!okCode && msgStr) {
+    return msgStr;
+  }
+  // 无 rows 的失败壳：仅有 message 且像参数类型错误
+  if (
+    msgStr &&
+    (/不能转换为|NumberFormatException|参数【|类型为\s*DateTime/i.test(msgStr) ||
+      /TraceId/i.test(msgStr))
+  ) {
+    const data = body.data;
+    if (data == null || (isPlainObject(data) && readCosmicPagedRowsOrEmpty(data)?.length === 0)) {
+      return msgStr;
+    }
+  }
+  return null;
+}
+
 export function normalizeApiBodyToRows(
   body: unknown,
   columnNames?: string[],
 ): Record<string, unknown>[] {
+  const businessError = extractKingdeeApiError(body);
+  if (businessError) {
+    throw new Error(businessError);
+  }
   return expandNestedDetailRows(normalizeApiBodyToRowsRaw(body, columnNames));
 }
 
@@ -474,6 +629,10 @@ const CAMEL_SNAKE_PAIRS: Array<[string, string]> = [
   ['short_name', 'shortName'],
 ];
 
+function normalizeFieldKey(value: string): string {
+  return value.trim().toLowerCase().replace(/[^a-z0-9]/g, '');
+}
+
 function resolveTargetAliases(
   target: string,
   targetAliases?: Record<string, string[]> | null,
@@ -497,6 +656,10 @@ function columnMatchesTarget(
   if (aliases.includes(col)) return true;
   const colLower = col.toLowerCase();
   const tgtLower = tgt.replace(/^item\./, '').toLowerCase();
+  const normalizedColumn = normalizeFieldKey(col);
+  const normalizedTarget = normalizeFieldKey(tgt.replace(/^item\./, ''));
+  if (normalizedColumn === normalizedTarget) return true;
+  if (aliases.some((alias) => normalizedColumn === normalizeFieldKey(alias))) return true;
   if (colLower === tgtLower) return true;
   if (colLower.endsWith(`.${tgtLower}`)) return true;
   for (const alias of aliases) {
@@ -510,6 +673,26 @@ function columnMatchesTarget(
   return false;
 }
 
+function lookupColumn(
+  columns: string[],
+  columnByLower: Map<string, string>,
+  columnByNormalized: Map<string, string>,
+  key: string,
+): string | undefined {
+  const trimmed = key.trim();
+  if (!trimmed) return undefined;
+  return (
+    columnByLower.get(trimmed.toLowerCase()) ||
+    columnByNormalized.get(normalizeFieldKey(trimmed)) ||
+    columns.find((column) => normalizeFieldKey(column) === normalizeFieldKey(trimmed))
+  );
+}
+
+/**
+ * 按目标字段建议「目标→来源」映射。
+ * - 本页显式配置了别名（含空数组）：空=禁止自动匹配；非空=先别名再同名（避免 status→status 抢在 billstatus 前）
+ * - 未配置本页别名：先同名再全局别名（物料 name 等同名优先场景）
+ */
 export function suggestTargetToSourceMapping(
   columns: string[],
   targetFields: string[],
@@ -517,23 +700,95 @@ export function suggestTargetToSourceMapping(
 ): Record<string, string> {
   const mapping: Record<string, string> = {};
   const columnByLower = new Map(columns.map((column) => [column.toLowerCase(), column]));
+  // billentry.taxrateid_number ↔ billentrytaxrateid_number（摊平去点）
+  const columnByNormalized = new Map(
+    columns.map((column) => [normalizeFieldKey(column), column]),
+  );
   for (const target of targetFields) {
-    // 优先同名列（苍穹 name→物料名称），避免被 baseunit_name 等别名抢先
-    let hit = columnByLower.get(target.toLowerCase());
-    if (!hit) {
-      for (const alias of resolveTargetAliases(target, targetAliases)) {
-        hit = columnByLower.get(alias.toLowerCase());
+    const pageOwns =
+      Boolean(targetAliases) &&
+      Object.prototype.hasOwnProperty.call(targetAliases, target);
+    const aliases = resolveTargetAliases(target, targetAliases);
+
+    if (pageOwns && aliases.length === 0) {
+      continue;
+    }
+
+    let hit: string | undefined;
+    if (pageOwns) {
+      // 本页别名优先：销售订单 status 应对 billstatus，而非预览里偶发的 status 元字段
+      for (const alias of aliases) {
+        hit = lookupColumn(columns, columnByLower, columnByNormalized, alias);
         if (hit) break;
       }
-    }
-    if (!hit) {
-      hit = columns.find((column) =>
-        columnMatchesTarget(column, target, targetAliases),
-      );
+      if (!hit) {
+        hit = lookupColumn(columns, columnByLower, columnByNormalized, target);
+      }
+      if (!hit) {
+        hit = columns.find((column) => columnMatchesTarget(column, target, targetAliases));
+      }
+    } else {
+      // 优先同名列（苍穹 name→物料名称），避免被 baseunit_name 等别名抢先
+      hit = lookupColumn(columns, columnByLower, columnByNormalized, target);
+      if (!hit) {
+        for (const alias of aliases) {
+          hit = lookupColumn(columns, columnByLower, columnByNormalized, alias);
+          if (hit) break;
+        }
+      }
+      if (!hit) {
+        hit = columns.find((column) => columnMatchesTarget(column, target, targetAliases));
+      }
     }
     if (hit) mapping[target] = hit;
   }
   return mapping;
+}
+
+/** 识别导入 JSON：目标→来源（导出格式）或 来源→目标（存储 field_mapping） */
+export function normalizeImportedTargetToSource(
+  raw: Record<string, string>,
+  knownTargets: string[],
+): Record<string, string> {
+  const entries = Object.entries(raw).filter(
+    ([k, v]) => typeof k === 'string' && k.trim() && typeof v === 'string' && v.trim(),
+  );
+  if (entries.length === 0) return {};
+  const known = new Set(knownTargets.map((item) => item.trim()).filter(Boolean));
+  if (known.size === 0) {
+    return Object.fromEntries(entries.map(([k, v]) => [k.trim(), v.trim()]));
+  }
+  let keyHits = 0;
+  let valueHits = 0;
+  for (const [key, value] of entries) {
+    if (known.has(key.trim())) keyHits += 1;
+    for (const part of value.split(',').map((item) => item.trim()).filter(Boolean)) {
+      if (known.has(part)) {
+        valueHits += 1;
+        break;
+      }
+    }
+  }
+  // 值侧命中明显更多 → 当作存储用 来源→目标，反转为目标→来源
+  if (valueHits > keyHits) {
+    return fromFieldMapping(Object.fromEntries(entries.map(([k, v]) => [k.trim(), v.trim()])));
+  }
+  return Object.fromEntries(entries.map(([k, v]) => [k.trim(), v.trim()]));
+}
+
+/** 导入时按预览列宽松对齐来源列名（大小写 / 去点摊平） */
+export function resolveImportSourceColumn(
+  source: string,
+  columns: string[],
+): string | undefined {
+  const trimmed = String(source || '').trim();
+  if (!trimmed) return undefined;
+  if (!columns.length) return trimmed;
+  const columnByLower = new Map(columns.map((column) => [column.toLowerCase(), column]));
+  const columnByNormalized = new Map(
+    columns.map((column) => [normalizeFieldKey(column), column]),
+  );
+  return lookupColumn(columns, columnByLower, columnByNormalized, trimmed);
 }
 
 /** 丢弃来源列已不在预览中的映射，再用建议补齐空目标 */
@@ -555,12 +810,46 @@ export function mergeSuggestedMapping(
   return next;
 }
 
-export function invertFieldMapping(targetToSource: Record<string, string>): Record<string, string> {
+/**
+ * 目标→来源 转为存储用 来源→目标。
+ * 同一来源列可对应多个目标（逗号分隔），避免 order_date 与 delivery_date 共映 bizdate 时丢字段。
+ */
+export function toFieldMapping(targetToSource: Record<string, string>): Record<string, string> {
   const inverted: Record<string, string> = {};
   for (const [target, source] of Object.entries(targetToSource)) {
-    if (source && target) inverted[source] = target;
+    const src = String(source || '').trim();
+    const tgt = String(target || '').trim();
+    if (!src || !tgt) continue;
+    const existing = inverted[src];
+    if (!existing) {
+      inverted[src] = tgt;
+      continue;
+    }
+    const parts = existing.split(',').map((part) => part.trim()).filter(Boolean);
+    if (!parts.includes(tgt)) inverted[src] = [...parts, tgt].join(',');
   }
   return inverted;
+}
+
+/** 存储用 来源→目标（可含逗号多目标）→ 目标→来源 */
+export function fromFieldMapping(fieldMapping: Record<string, string>): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const [source, targetRaw] of Object.entries(fieldMapping)) {
+    const src = String(source || '').trim();
+    if (!src || targetRaw == null) continue;
+    for (const target of String(targetRaw)
+      .split(',')
+      .map((part) => part.trim())
+      .filter(Boolean)) {
+      out[target] = src;
+    }
+  }
+  return out;
+}
+
+/** @deprecated 请用 toFieldMapping / fromFieldMapping；保留别名以免旧引用断裂 */
+export function invertFieldMapping(targetToSource: Record<string, string>): Record<string, string> {
+  return toFieldMapping(targetToSource);
 }
 
 /** 连接器/接口停用属配置态，按普通提示处理，不走危险错误样式 */
@@ -584,14 +873,18 @@ export function mappingFromBinding(
   columns: string[],
   bindingMapping: Record<string, string>,
 ): Record<string, string> {
-  const ui: Record<string, string> = {};
-  const hasColumns = columns.length > 0;
-  for (const [source, target] of Object.entries(bindingMapping)) {
-    if (!source || !target) continue;
-    // 无预览列时仍恢复绑定，再次同步无需重新映射
-    if (!hasColumns || columns.includes(source)) {
-      ui[String(target)] = String(source);
+  const ui = fromFieldMapping(bindingMapping);
+  if (!columns.length) return ui;
+  const columnSet = new Set(columns);
+  const columnByLower = new Map(columns.map((column) => [column.toLowerCase(), column]));
+  const out: Record<string, string> = {};
+  for (const [target, source] of Object.entries(ui)) {
+    if (columnSet.has(source)) {
+      out[target] = source;
+      continue;
     }
+    const resolved = columnByLower.get(source.toLowerCase());
+    if (resolved) out[target] = resolved;
   }
-  return ui;
+  return out;
 }

@@ -110,6 +110,14 @@ export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
       'pages.dashboard.updateLog.entries.kuaiconnect-pro-orm-ready-service-only-r01.description',
   },
   {
+    id: 'sales-order-sync-automatch-import-r01',
+    date: '2026-10-23',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.sales-order-sync-automatch-import-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.sales-order-sync-automatch-import-r01.description',
+  },
+  {
     id: 'inspection-plan-first-ipqc-quick-create-r01',
     date: '2026-10-23',
     type: 'improvement',
@@ -887,6 +895,102 @@ export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
       'pages.dashboard.updateLog.entries.inventory-sync-binding-sync-direction-r01.title',
     descriptionKey:
       'pages.dashboard.updateLog.entries.inventory-sync-binding-sync-direction-r01.description',
+    id: 'customer-pool-batch-delete-cascade-so-r01',
+    date: '2026-10-22',
+    type: 'feature',
+    titleKey: 'pages.dashboard.updateLog.entries.customer-pool-batch-delete-cascade-so-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.customer-pool-batch-delete-cascade-so-r01.description',
+  },
+  {
+    id: 'customer-pool-batch-delete-progress-r01',
+    date: '2026-10-22',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.customer-pool-batch-delete-progress-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.customer-pool-batch-delete-progress-r01.description',
+  },
+  {
+    id: 'sync-field-mapping-multi-target-r01',
+    date: '2026-10-22',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.sync-field-mapping-multi-target-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.sync-field-mapping-multi-target-r01.description',
+  },
+  {
+    id: 'sales-order-sync-billstatus-r01',
+    date: '2026-10-22',
+    type: 'feature',
+    titleKey: 'pages.dashboard.updateLog.entries.sales-order-sync-billstatus-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.sales-order-sync-billstatus-r01.description',
+  },
+  {
+    id: 'sales-order-sync-delivery-date-optional-r01',
+    date: '2026-10-22',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.sales-order-sync-delivery-date-optional-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.sales-order-sync-delivery-date-optional-r01.description',
+  },
+  {
+    id: 'sales-order-sync-customer-by-code-r01',
+    date: '2026-10-22',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.sales-order-sync-customer-by-code-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.sales-order-sync-customer-by-code-r01.description',
+  },
+  {
+    id: 'sync-auto-match-full-source-columns-r01',
+    date: '2026-10-22',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.sync-auto-match-full-source-columns-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.sync-auto-match-full-source-columns-r01.description',
+  },
+  {
+    id: 'sales-order-sync-kingdee-field-aliases-r01',
+    date: '2026-10-22',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.sales-order-sync-kingdee-field-aliases-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.sales-order-sync-kingdee-field-aliases-r01.description',
+  },
+  {
+    id: 'login-dev-clear-brute-force-lock-r01',
+    date: '2026-10-22',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.login-dev-clear-brute-force-lock-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.login-dev-clear-brute-force-lock-r01.description',
+  },
+  {
+    id: 'sales-order-sync-default-sm-query-r01',
+    date: '2026-10-22',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.sales-order-sync-default-sm-query-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.sales-order-sync-default-sm-query-r01.description',
+  },
+  {
+    id: 'purchase-inquiry-vendor-email-on-quoting-r01',
+    date: '2026-10-22',
+    type: 'feature',
+    titleKey:
+      'pages.dashboard.updateLog.entries.purchase-inquiry-vendor-email-on-quoting-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-inquiry-vendor-email-on-quoting-r01.description',
+  },
+  {
+    id: 'purchase-inquiry-create-system-pdf-r01',
+    date: '2026-10-22',
+    type: 'improvement',
+    titleKey:
+      'pages.dashboard.updateLog.entries.purchase-inquiry-create-system-pdf-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-inquiry-create-system-pdf-r01.description',
   },
   {
     id: 'host-pro-orm-gate-batch-r01',
@@ -1372,7 +1476,7 @@ export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
     descriptionKey:
       'pages.dashboard.updateLog.entries.antd-charts-vite-prebundle-504-r01.description',
   },
-    {
+  {
     id: 'purchase-inquiry-vendor-system-pdf-r01',
     date: '2026-10-20',
     type: 'feature',
@@ -16760,3 +16864,4 @@ export function getUpdateTypeMarkerColor(type: PlatformUpdateType): string {
       return 'default';
   }
 }
+

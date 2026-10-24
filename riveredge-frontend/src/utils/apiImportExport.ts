@@ -1,0 +1,489 @@
+/**
+ * 接口管理导入/导出（完整备份）：含请求头、请求参数、请求体等详情，可再导入还原。
+ */
+
+import type { TFunction } from 'i18next';
+import {
+  createAPI,
+  getAPIByUuid,
+  getAPIListAllMatching,
+  updateAPI,
+  type API,
+  type CreateAPIData,
+} from '../services/apiManagement';
+import type { IntegrationConfig } from '../services/integrationConfig';
+import {
+  listResourceCategories,
+  type ResourceCategory,
+} from '../services/resourceCategory';
+import { downloadRecordsAsXlsx, type ExportXlsxColumn } from './exportRecordsXlsx';
+import {
+  buildFactoryImportTemplate,
+  resolveFactoryImportHeaderIndexMap,
+  type FactoryImportFieldDef,
+} from './spreadsheetImportTemplate';
+
+const EXCEL_CELL_MAX = 32767;
+
+export type ApiExportScope = 'selected' | 'currentPage' | 'all' | string;
+
+const API_IMPORT_FIELDS: FactoryImportFieldDef[] = [
+  {
+    field: 'name',
+    required: true,
+    labelKey: 'pages.system.apis.columnName',
+    aliases: ['接口名称'],
+  },
+  {
+    field: 'code',
+    required: true,
+    labelKey: 'pages.system.apis.columnCode',
+    aliases: ['接口代码'],
+  },
+  {
+    field: 'path',
+    required: true,
+    labelKey: 'pages.system.apis.columnPath',
+    aliases: ['接口路径'],
+  },
+  {
+    field: 'method',
+    required: true,
+    labelKey: 'pages.system.apis.columnMethod',
+    aliases: ['请求方法'],
+  },
+  {
+    field: 'sync_direction',
+    labelKey: 'pages.system.apis.columnSyncDirection',
+    aliases: ['同步方向'],
+  },
+  {
+    field: 'description',
+    labelKey: 'common.remark',
+    aliases: ['描述', '备注', 'description'],
+  },
+  {
+    field: 'is_active',
+    labelKey: 'pages.system.apis.columnActive',
+    aliases: ['启用状态'],
+  },
+  {
+    field: 'is_system',
+    labelKey: 'pages.system.apis.columnSystem',
+    aliases: ['系统接口'],
+  },
+  {
+    field: 'connection_uuid',
+    labelKey: 'pages.system.apis.exportColumnConnectionUuid',
+    aliases: ['连接器UUID', 'connection_uuid'],
+  },
+  {
+    field: 'connection_code',
+    labelKey: 'pages.system.apis.exportColumnConnectionCode',
+    aliases: ['连接器代码', 'connection_code'],
+  },
+  {
+    field: 'connection_name',
+    labelKey: 'pages.system.apis.columnConnection',
+    aliases: ['应用连接器', '连接器名称', 'connection_name'],
+  },
+  {
+    field: 'category_uuid',
+    labelKey: 'pages.system.apis.exportColumnCategoryUuid',
+    aliases: ['分类UUID', 'category_uuid'],
+  },
+  {
+    field: 'category_name',
+    labelKey: 'pages.system.apis.exportColumnCategoryName',
+    aliases: ['分类', '分类名称', 'category_name'],
+  },
+  {
+    field: 'request_headers',
+    labelKey: 'pages.system.apis.labelRequestHeaders',
+    aliases: ['请求头', 'request_headers'],
+  },
+  {
+    field: 'request_params',
+    labelKey: 'pages.system.apis.labelRequestParams',
+    aliases: ['请求参数', 'request_params'],
+  },
+  {
+    field: 'request_body',
+    labelKey: 'pages.system.apis.labelRequestBody',
+    aliases: ['请求体', 'request_body'],
+  },
+  {
+    field: 'response_format',
+    labelKey: 'pages.system.apis.labelResponseFormat',
+    aliases: ['响应格式', 'response_format'],
+  },
+  {
+    field: 'response_example',
+    labelKey: 'pages.system.apis.labelResponseExample',
+    aliases: ['响应示例', 'response_example'],
+  },
+  {
+    field: 'source_type_conversion_map',
+    labelKey: 'pages.system.apis.exportColumnSourceTypeConversionMap',
+    aliases: ['来源类型编码转换', 'source_type_conversion_map'],
+  },
+];
+
+const API_IMPORT_EXAMPLE: string[] = [
+  '示例接口',
+  'example_api',
+  '/api/v1/example',
+  'POST',
+  'pull',
+  '',
+  'true',
+  'false',
+  '',
+  '',
+  '',
+  '',
+  '',
+  '{}',
+  '{}',
+  '{"pageNo":1,"pageSize":1000}',
+  '{}',
+  '{}',
+  '[]',
+];
+
+export function buildApiImportTemplate(t: TFunction) {
+  return buildFactoryImportTemplate(t, API_IMPORT_FIELDS, API_IMPORT_EXAMPLE);
+}
+
+function jsonCell(value: unknown): string {
+  if (value == null) return '';
+  if (typeof value === 'string') return value;
+  try {
+    return JSON.stringify(value);
+  } catch {
+    return '';
+  }
+}
+
+function parseJsonCell(raw: unknown): unknown {
+  if (raw == null || raw === '') return undefined;
+  if (typeof raw === 'object') return raw;
+  const text = String(raw).trim();
+  if (!text) return undefined;
+  try {
+    return JSON.parse(text);
+  } catch {
+    return undefined;
+  }
+}
+
+function parseJsonObjectCell(raw: unknown): Record<string, unknown> | undefined {
+  const parsed = parseJsonCell(raw);
+  if (parsed == null) return undefined;
+  if (typeof parsed === 'object' && !Array.isArray(parsed)) {
+    return parsed as Record<string, unknown>;
+  }
+  return undefined;
+}
+
+function parseJsonArrayCell(raw: unknown): Array<Record<string, unknown>> | undefined {
+  const parsed = parseJsonCell(raw);
+  if (parsed == null) return undefined;
+  if (Array.isArray(parsed)) {
+    return parsed.filter(
+      (item): item is Record<string, unknown> =>
+        item != null && typeof item === 'object' && !Array.isArray(item),
+    );
+  }
+  return undefined;
+}
+
+function asBool(raw: unknown, defaultValue = true): boolean {
+  if (raw == null || raw === '') return defaultValue;
+  const text = String(raw).trim().toLowerCase();
+  if (['false', '0', 'no', 'n', '否', '禁用', '停用'].includes(text)) return false;
+  if (['true', '1', 'yes', 'y', '是', '启用'].includes(text)) return true;
+  return defaultValue;
+}
+
+function normalizeApiCode(raw: string): string {
+  return String(raw)
+    .replace(/[^a-zA-Z0-9_]/g, '_')
+    .toLowerCase()
+    .slice(0, 50);
+}
+
+function resolveSyncDirection(
+  raw: unknown,
+  t: TFunction,
+): 'pull' | 'push' | 'bidirectional' {
+  const text = String(raw ?? 'pull').trim();
+  const map: Record<string, 'pull' | 'push' | 'bidirectional'> = {
+    pull: 'pull',
+    push: 'push',
+    bidirectional: 'bidirectional',
+    [t('pages.system.apis.syncDirection.pull')]: 'pull',
+    [t('pages.system.apis.syncDirection.push')]: 'push',
+    [t('pages.system.apis.syncDirection.bidirectional')]: 'bidirectional',
+    入站同步: 'pull',
+    出站同步: 'push',
+    双向同步: 'bidirectional',
+  };
+  return map[text] || map[text.toLowerCase()] || 'pull';
+}
+
+export function buildApiExportColumns(t: TFunction): ExportXlsxColumn[] {
+  const tpl = buildApiImportTemplate(t);
+  return API_IMPORT_FIELDS.map((field, index) => ({
+    key: field.field,
+    title: tpl.importHeaders[index] || field.field,
+  }));
+}
+
+export function buildApiExportRecords(
+  apis: API[],
+  connections: IntegrationConfig[] = [],
+): Array<Record<string, unknown>> {
+  const byUuid = new Map(connections.map(c => [c.uuid, c]));
+  return apis.map(api => {
+    const conn = api.connection_uuid ? byUuid.get(api.connection_uuid) : undefined;
+    return {
+      name: api.name,
+      code: api.code,
+      path: api.path,
+      method: api.method,
+      sync_direction: api.sync_direction || 'pull',
+      description: api.description || '',
+      is_active: api.is_active !== false,
+      is_system: !!api.is_system,
+      connection_uuid: api.connection_uuid || '',
+      connection_code: conn?.code || '',
+      connection_name: api.connection_name || conn?.name || '',
+      category_uuid: api.category_uuid || '',
+      category_name: api.category_name || '',
+      request_headers: jsonCell(api.request_headers ?? {}),
+      request_params: jsonCell(api.request_params ?? {}),
+      request_body: jsonCell(api.request_body ?? {}),
+      response_format: jsonCell(api.response_format ?? {}),
+      response_example: jsonCell(api.response_example ?? {}),
+      source_type_conversion_map: jsonCell(api.source_type_conversion_map ?? []),
+    };
+  });
+}
+
+function assertExportCellsWithinLimit(records: Array<Record<string, unknown>>): void {
+  for (const record of records) {
+    for (const [key, value] of Object.entries(record)) {
+      if (typeof value === 'string' && value.length > EXCEL_CELL_MAX) {
+        throw new Error(
+          `字段 ${key}（接口 ${String(record.code || '')}）超过 Excel 单元格上限，无法导出`,
+        );
+      }
+    }
+  }
+}
+
+/** 按导出范围收集接口（全部时分页拉全量，保证含请求体等详情） */
+export async function collectApisForExport(
+  type: ApiExportScope,
+  keys?: Array<string | number>,
+  pageData?: API[],
+): Promise<API[]> {
+  if (type === 'selected' && keys?.length) {
+    return Promise.all(keys.map(k => getAPIByUuid(String(k))));
+  }
+  if (type === 'currentPage' && pageData?.length) {
+    const needDetail = pageData.some(
+      item => item.request_body == null && item.request_params == null && item.request_headers == null,
+    );
+    if (!needDetail) return pageData;
+    return Promise.all(pageData.map(item => getAPIByUuid(item.uuid)));
+  }
+  return getAPIListAllMatching();
+}
+
+export async function exportApisToXlsx(options: {
+  t: TFunction;
+  type: ApiExportScope;
+  keys?: Array<string | number>;
+  pageData?: API[];
+  connections?: IntegrationConfig[];
+  fileName: string;
+}): Promise<number> {
+  const items = await collectApisForExport(options.type, options.keys, options.pageData);
+  if (items.length === 0) return 0;
+  const records = buildApiExportRecords(items, options.connections || []);
+  assertExportCellsWithinLimit(records);
+  await downloadRecordsAsXlsx(records, buildApiExportColumns(options.t), options.fileName);
+  return items.length;
+}
+
+function resolveConnectionUuid(
+  row: {
+    connection_uuid?: string;
+    connection_code?: string;
+    connection_name?: string;
+  },
+  connections: IntegrationConfig[],
+): string | null | undefined {
+  const uuid = String(row.connection_uuid || '').trim();
+  if (uuid && connections.some(c => c.uuid === uuid)) return uuid;
+
+  const code = String(row.connection_code || '').trim();
+  if (code) {
+    const byCode = connections.find(c => c.code === code);
+    if (byCode) return byCode.uuid;
+  }
+
+  const name = String(row.connection_name || '').trim();
+  if (name) {
+    const byName = connections.find(c => c.name === name);
+    if (byName) return byName.uuid;
+  }
+
+  // 有填写但无法匹配时不绑定，避免写入无效 UUID
+  if (uuid || code || name) return null;
+  return undefined;
+}
+
+function resolveCategoryUuid(
+  row: { category_uuid?: string; category_name?: string },
+  categories: ResourceCategory[],
+): string | null | undefined {
+  const uuid = String(row.category_uuid || '').trim();
+  if (uuid && categories.some(c => c.uuid === uuid)) return uuid;
+
+  const name = String(row.category_name || '').trim();
+  if (name) {
+    const byName = categories.find(c => c.name === name);
+    if (byName) return byName.uuid;
+  }
+
+  if (uuid || name) return null;
+  return undefined;
+}
+
+export interface ApiImportResult {
+  created: number;
+  updated: number;
+  failed: number;
+}
+
+/**
+ * 从导入表格还原接口：按 code 存在则更新（备份恢复），否则新建。
+ * 表格第 0 行表头，第 1 行示例，第 2 行起为数据（与 UniTable 导入约定一致）。
+ */
+export async function importApisFromSpreadsheet(options: {
+  t: TFunction;
+  data: any[][];
+  connections: IntegrationConfig[];
+}): Promise<ApiImportResult> {
+  const { t, data, connections } = options;
+  if (!data || data.length < 2) {
+    return { created: 0, updated: 0, failed: 0 };
+  }
+
+  const tpl = buildApiImportTemplate(t);
+  const headers = (data[0] || []).map((h: any) =>
+    String(h || '')
+      .replace(/^\*/, '')
+      .trim(),
+  );
+  const headerIndexMap = resolveFactoryImportHeaderIndexMap(headers, tpl.importHeaderMap);
+  const rows = data
+    .slice(2)
+    .filter((row: any[]) => Array.isArray(row) && row.some(c => c != null && String(c).trim()));
+
+  const [existingApis, categoryRes] = await Promise.all([
+    getAPIListAllMatching(),
+    listResourceCategories('api').catch(() => ({ items: [] as ResourceCategory[] })),
+  ]);
+  const existingByCode = new Map(existingApis.map(api => [api.code, api]));
+  const categories = categoryRes.items || [];
+
+  let created = 0;
+  let updated = 0;
+  let failed = 0;
+
+  const cell = (row: any[], field: string): unknown => {
+    const idx = headerIndexMap[field];
+    if (idx == null) return undefined;
+    return row[idx];
+  };
+
+  for (const row of rows) {
+    const name = String(cell(row, 'name') ?? '').trim();
+    const codeRaw = String(cell(row, 'code') ?? '').trim();
+    const path = String(cell(row, 'path') ?? '').trim();
+    const method = String(cell(row, 'method') ?? '')
+      .trim()
+      .toUpperCase();
+    if (!name || !codeRaw || !path || !method) {
+      failed += 1;
+      continue;
+    }
+
+    const code = normalizeApiCode(codeRaw);
+    const payload: CreateAPIData = {
+      name,
+      code,
+      path,
+      method,
+      sync_direction: resolveSyncDirection(cell(row, 'sync_direction'), t),
+      description: (() => {
+        const d = cell(row, 'description');
+        return d != null && String(d).trim() !== '' ? String(d) : undefined;
+      })(),
+      is_active: asBool(cell(row, 'is_active'), true),
+      is_system: asBool(cell(row, 'is_system'), false),
+      request_headers: parseJsonObjectCell(cell(row, 'request_headers')),
+      request_params: parseJsonObjectCell(cell(row, 'request_params')),
+      request_body: parseJsonObjectCell(cell(row, 'request_body')),
+      response_format: parseJsonObjectCell(cell(row, 'response_format')),
+      response_example: parseJsonObjectCell(cell(row, 'response_example')),
+      source_type_conversion_map: parseJsonArrayCell(
+        cell(row, 'source_type_conversion_map'),
+      ) as CreateAPIData['source_type_conversion_map'],
+    };
+
+    const connectionUuid = resolveConnectionUuid(
+      {
+        connection_uuid: String(cell(row, 'connection_uuid') ?? ''),
+        connection_code: String(cell(row, 'connection_code') ?? ''),
+        connection_name: String(cell(row, 'connection_name') ?? ''),
+      },
+      connections,
+    );
+    if (connectionUuid !== undefined) {
+      payload.connection_uuid = connectionUuid;
+    }
+
+    const categoryUuid = resolveCategoryUuid(
+      {
+        category_uuid: String(cell(row, 'category_uuid') ?? ''),
+        category_name: String(cell(row, 'category_name') ?? ''),
+      },
+      categories,
+    );
+    if (categoryUuid !== undefined) {
+      payload.category_uuid = categoryUuid;
+    }
+
+    try {
+      const existing = existingByCode.get(code);
+      if (existing) {
+        const { is_system: _ignored, ...updatePayload } = payload;
+        await updateAPI(existing.uuid, updatePayload);
+        updated += 1;
+      } else {
+        const createdApi = await createAPI(payload);
+        existingByCode.set(code, createdApi);
+        created += 1;
+      }
+    } catch {
+      failed += 1;
+    }
+  }
+
+  return { created, updated, failed };
+}

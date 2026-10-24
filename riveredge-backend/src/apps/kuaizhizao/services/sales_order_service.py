@@ -5519,13 +5519,166 @@ class SalesOrderService:
         await self._sync_demand_if_exists(tenant_id, sales_order_id, withdrawn_by)
         return await self.get_sales_order_by_id(tenant_id, sales_order_id)
 
+    # 级联删除时须人工处理的下游（已产生库存/账款等，不可自动清）
+    _CASCADE_DELETE_HARD_BLOCK_TYPES = frozenset(
+        {
+            "sales_delivery",
+            "sales_return",
+            "sales_invoice",
+            "delivery_project",
+        }
+    )
+
+    async def _cascade_prepare_sales_order_for_delete(
+        self,
+        tenant_id: int,
+        sales_order_id: int,
+        operator_id: int,
+    ) -> None:
+        """
+        级联删除准备：清理可自动删除的未执行下游，必要时反审核，使订单进入可删状态。
+
+        已出库/退货/发票/交付项目等硬阻塞下游仍会拦截并提示手工处理。
+        """
+        from apps.kuaizhizao.services.sales_order_code_sync import (
+            format_sales_order_downstream_labels,
+            list_sales_order_active_downstream_documents,
+        )
+        from apps.kuaizhizao.services.demand_service import DemandService
+        from apps.kuaizhizao.services.demand_computation_service import DemandComputationService
+        from apps.kuaizhizao.services.work_order_service import WorkOrderService
+        from apps.kuaizhizao.services.purchase_service import PurchaseService
+        from apps.kuaizhizao.services.purchase_requisition_service import PurchaseRequisitionService
+        from apps.kuaizhizao.services.shipment_notice_service import ShipmentNoticeService
+
+        demand_svc = DemandService()
+
+        async def _active_docs():
+            return await list_sales_order_active_downstream_documents(
+                tenant_id, sales_order_id
+            )
+
+        docs = await _active_docs()
+        hard_blocked = [
+            d
+            for d in docs
+            if str(d.get("document_type") or "") in self._CASCADE_DELETE_HARD_BLOCK_TYPES
+        ]
+        if hard_blocked:
+            labels = format_sales_order_downstream_labels(hard_blocked)
+            raise BusinessLogicError(
+                f"无法级联删除已产生业务的下游单据（{labels}），请先手工反审并删除后再删销售订单"
+            )
+
+        # 先清关联需求（含未执行的需求计算下游工单/采购等）
+        demand = await self._get_linked_demand(tenant_id, sales_order_id)
+        if demand:
+            await demand_svc.delete_demand_cascade_from_upstream(tenant_id, demand.id)
+
+        docs = await _active_docs()
+        hard_blocked = [
+            d
+            for d in docs
+            if str(d.get("document_type") or "") in self._CASCADE_DELETE_HARD_BLOCK_TYPES
+        ]
+        if hard_blocked:
+            labels = format_sales_order_downstream_labels(hard_blocked)
+            raise BusinessLogicError(
+                f"无法级联删除已产生业务的下游单据（{labels}），请先手工反审并删除后再删销售订单"
+            )
+
+        wo_svc = WorkOrderService()
+        po_svc = PurchaseService()
+        pr_svc = PurchaseRequisitionService()
+        sn_svc = ShipmentNoticeService()
+        dc_svc = DemandComputationService()
+
+        for doc in list(docs):
+            doc_type = str(doc.get("document_type") or "")
+            doc_id = int(doc.get("document_id") or 0)
+            if doc_id <= 0:
+                continue
+            try:
+                if doc_type == "work_order":
+                    if await demand_svc._is_downstream_executed(
+                        tenant_id, "work_order", doc_id
+                    ):
+                        raise BusinessLogicError(
+                            f"生产工单 {doc.get('document_code') or doc_id} 已执行，无法级联删除"
+                        )
+                    await wo_svc.delete_work_order(tenant_id, doc_id)
+                elif doc_type == "purchase_order":
+                    if await demand_svc._is_downstream_executed(
+                        tenant_id, "purchase_order", doc_id
+                    ):
+                        raise BusinessLogicError(
+                            f"采购订单 {doc.get('document_code') or doc_id} 已执行，无法级联删除"
+                        )
+                    await po_svc.delete_purchase_order(
+                        tenant_id, doc_id, operator_id=operator_id or None
+                    )
+                elif doc_type == "purchase_requisition":
+                    if await demand_svc._is_downstream_executed(
+                        tenant_id, "purchase_requisition", doc_id
+                    ):
+                        raise BusinessLogicError(
+                            f"采购申请 {doc.get('document_code') or doc_id} 已执行，无法级联删除"
+                        )
+                    await pr_svc.delete_requisition(tenant_id, doc_id)
+                elif doc_type == "shipment_notice":
+                    await sn_svc.delete_shipment_notice(tenant_id, doc_id)
+                elif doc_type == "demand_computation":
+                    await dc_svc.delete_computation(tenant_id, doc_id)
+                elif doc_type in self._CASCADE_DELETE_HARD_BLOCK_TYPES:
+                    raise BusinessLogicError(
+                        f"下游单据类型 {doc_type} 不可级联删除"
+                    )
+                else:
+                    label = format_sales_order_downstream_labels([doc])
+                    raise BusinessLogicError(
+                        f"下游单据（{label}）暂不支持级联删除，请先手工处理"
+                    )
+            except BusinessLogicError:
+                raise
+            except Exception as e:
+                label = format_sales_order_downstream_labels([doc])
+                raise BusinessLogicError(
+                    f"级联删除下游（{label}）失败：{e}"
+                ) from e
+
+        remaining = await _active_docs()
+        if remaining:
+            labels = format_sales_order_downstream_labels(remaining)
+            raise BusinessLogicError(
+                f"仍有下游单据未清理（{labels}），无法继续删除销售订单"
+            )
+
+        order = await SalesOrder.get_or_none(
+            tenant_id=tenant_id, id=sales_order_id, deleted_at__isnull=True
+        )
+        if not order:
+            raise NotFoundError(f"销售订单不存在: {sales_order_id}")
+
+        # 已审核等状态：清完下游后反审核，进入可删状态（与 delete 门禁状态一致）
+        status_ok = (
+            self._is_draft(order.status)
+            or self._is_pending_review_status(order.status)
+            or str(order.status or "").strip() == "已提交"
+        )
+        if not status_ok and operator_id:
+            await self.unapprove_sales_order(
+                tenant_id, sales_order_id, unapproved_by=operator_id
+            )
+
     async def delete_sales_order(
         self,
         tenant_id: int,
         sales_order_id: int,
         current_user: Optional["User"] = None,
+        *,
+        cascade: bool = False,
     ) -> None:
-        """删除销售订单"""
+        """删除销售订单。cascade=True 时先清理可级联的未执行下游并可反审核后再删。"""
         order = await SalesOrder.get_or_none(
             tenant_id=tenant_id, id=sales_order_id, deleted_at__isnull=True
         )
@@ -5538,6 +5691,18 @@ class SalesOrderService:
                 user=current_user,
                 resource="kuaizhizao:sales-order",
             )
+
+        operator_id = int(current_user.id) if current_user else 0
+        if cascade:
+            await self._cascade_prepare_sales_order_for_delete(
+                tenant_id, sales_order_id, operator_id
+            )
+            order = await SalesOrder.get_or_none(
+                tenant_id=tenant_id, id=sales_order_id, deleted_at__isnull=True
+            )
+            if not order:
+                raise NotFoundError(f"销售订单不存在: {sales_order_id}")
+
         await self._assert_sales_order_capability_for_order(tenant_id, order, "delete")
 
         demand = await self._get_linked_demand(tenant_id, sales_order_id)
@@ -5561,7 +5726,6 @@ class SalesOrderService:
             from apps.kuaizhizao.models.quotation import Quotation
             from apps.kuaizhizao.services.quotation_service import QuotationService
 
-            operator_id = int(current_user.id) if current_user else 0
             linked_quotation_ids = await Quotation.filter(
                 tenant_id=tenant_id,
                 sales_order_id=sales_order_id,
@@ -5830,6 +5994,8 @@ class SalesOrderService:
         tenant_id: int,
         sales_order_ids: List[int],
         current_user: Optional["User"] = None,
+        *,
+        cascade: bool = False,
     ) -> Dict[str, Any]:
         """批量删除销售订单。返回 success_count / failed_count，与其它批量操作契约一致。"""
         success_count = 0
@@ -5837,7 +6003,9 @@ class SalesOrderService:
         failed_items: List[Dict[str, Any]] = []
         for oid in sales_order_ids:
             try:
-                await self.delete_sales_order(tenant_id, oid, current_user=current_user)
+                await self.delete_sales_order(
+                    tenant_id, oid, current_user=current_user, cascade=cascade
+                )
                 success_count += 1
             except (NotFoundError, BusinessLogicError, ValidationError) as e:
                 failed_count += 1

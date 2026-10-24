@@ -47,8 +47,12 @@ import {
   pickSearchTriStateBoolean,
 } from '../../../../utils/tableQueryKey'
 import { rowActionKind, rowActionLabelKeep } from '../../../../components/uni-action'
-import { downloadRecordsAsXlsx } from '../../../../utils/exportRecordsXlsx';
-import { todaySiteDateString } from '../../../../utils/format';
+import {
+  buildApiImportTemplate,
+  exportApisToXlsx,
+  importApisFromSpreadsheet,
+} from '../../../../utils/apiImportExport'
+import { todaySiteDateString } from '../../../../utils/format'
 import { buildListPageHelpViewConfig } from '../../../../components/page-help-wiki';
 import { useResourcePermissions } from '../../../../hooks/useResourcePermissions';
 import {
@@ -619,6 +623,8 @@ const APIListPage: React.FC = () => {
     },
   ], GLOBAL_DOC_LIST_FIELD_RANK), [t, handleView, handleEdit, handleTest, handleDelete])
 
+  const apiImportTemplate = useMemo(() => buildApiImportTemplate(t), [t])
+
   return (
     <>
       <TwoColumnLayout
@@ -710,146 +716,57 @@ const APIListPage: React.FC = () => {
           onCreate={handleCreate}
           createButtonText={t('pages.system.apis.createButton')}
           showImportButton
-          importHeaders={[
-            t('pages.system.apis.columnName'),
-            t('pages.system.apis.columnCode'),
-            t('pages.system.apis.columnPath'),
-            t('pages.system.apis.columnMethod'),
-            t('pages.system.apis.columnSyncDirection'),
-            t('common.remark'),
-            t('pages.system.apis.columnActive'),
-          ]}
-          importExampleRow={[
-            '示例接口',
-            'example_api',
-            '/api/v1/example',
-            'GET',
-            'pull',
-            '',
-            'true',
-          ]}
-          importFieldMap={{
-            [t('pages.system.apis.columnName')]: 'name',
-            接口名称: 'name',
-            name: 'name',
-            [t('pages.system.apis.columnCode')]: 'code',
-            接口代码: 'code',
-            code: 'code',
-            [t('pages.system.apis.columnPath')]: 'path',
-            接口路径: 'path',
-            path: 'path',
-            [t('pages.system.apis.columnMethod')]: 'method',
-            请求方法: 'method',
-            method: 'method',
-            [t('pages.system.apis.columnSyncDirection')]: 'sync_direction',
-            同步方向: 'sync_direction',
-            sync_direction: 'sync_direction',
-            [t('common.remark')]: 'description',
-            描述: 'description',
-            description: 'description',
-            [t('pages.system.apis.columnActive')]: 'is_active',
-            启用状态: 'is_active',
-            is_active: 'is_active',
-          }}
+          importHeaders={apiImportTemplate.importHeaders}
+          importExampleRow={apiImportTemplate.importExampleRow}
+          importFieldMap={apiImportTemplate.importHeaderMap}
           onImport={async data => {
             if (!data || data.length < 2) {
               messageApi.warning(t('pages.system.apis.fillImportData'))
               return
             }
-            const headers = (data[0] || []).map((h: any) =>
-              String(h || '')
-                .replace(/^\*/, '')
-                .trim()
-            )
-            const rows = data
-              .slice(2)
-              .filter((row: any[]) => row.some((c: any) => c != null && String(c).trim()))
-            const fieldMap: Record<string, string> = {
-              [t('pages.system.apis.columnName')]: 'name',
-              接口名称: 'name',
-              name: 'name',
-              [t('pages.system.apis.columnCode')]: 'code',
-              接口代码: 'code',
-              code: 'code',
-              [t('pages.system.apis.columnPath')]: 'path',
-              接口路径: 'path',
-              path: 'path',
-              [t('pages.system.apis.columnMethod')]: 'method',
-              请求方法: 'method',
-              method: 'method',
-              [t('pages.system.apis.columnSyncDirection')]: 'sync_direction',
-              同步方向: 'sync_direction',
-              sync_direction: 'sync_direction',
-              [t('common.remark')]: 'description',
-              描述: 'description',
-              description: 'description',
-              [t('pages.system.apis.columnActive')]: 'is_active',
-              启用状态: 'is_active',
-              is_active: 'is_active',
-            }
-            const syncDirectionLabelMap: Record<string, 'pull' | 'push' | 'bidirectional'> = {
-              pull: 'pull',
-              push: 'push',
-              bidirectional: 'bidirectional',
-              [t('pages.system.apis.syncDirection.pull')]: 'pull',
-              [t('pages.system.apis.syncDirection.push')]: 'push',
-              [t('pages.system.apis.syncDirection.bidirectional')]: 'bidirectional',
-              入站同步: 'pull',
-              出站同步: 'push',
-              双向同步: 'bidirectional',
-            }
-            let done = 0
-            for (const row of rows) {
-              const obj: Record<string, any> = {}
-              headers.forEach((h, i) => {
-                const field = fieldMap[h] || fieldMap[h?.trim()]
-                if (field && row[i] != null) obj[field] = row[i]
+            try {
+              const result = await importApisFromSpreadsheet({
+                t,
+                data,
+                connections: connectionItems,
               })
-              if (obj.name && obj.code && obj.path && obj.method) {
-                const rawDirection = String(obj.sync_direction || 'pull').trim()
-                const syncDirection =
-                  syncDirectionLabelMap[rawDirection] ||
-                  syncDirectionLabelMap[rawDirection.toLowerCase()] ||
-                  'pull'
-                await createAPI({
-                  name: String(obj.name),
-                  code: String(obj.code)
-                    .replace(/[^a-z0-9_]/g, '_')
-                    .toLowerCase(),
-                  path: String(obj.path),
-                  method: String(obj.method).toUpperCase() || 'GET',
-                  sync_direction: syncDirection,
-                  description: obj.description ? String(obj.description) : undefined,
-                  is_active:
-                    obj.is_active !== 'false' && obj.is_active !== '0' && obj.is_active !== '',
-                  is_system: false,
-                } as CreateAPIData)
-                done++
+              const total = result.created + result.updated
+              if (total === 0 && result.failed === 0) {
+                messageApi.warning(t('pages.system.apis.fillImportData'))
+                return
               }
+              messageApi.success(
+                t('pages.system.apis.importBackupResult', {
+                  created: result.created,
+                  updated: result.updated,
+                  failed: result.failed,
+                }),
+              )
+              actionRef.current?.reload()
+              reloadCategories()
+            } catch (error: any) {
+              messageApi.error(getApiErrorMessage(error) || t('pages.system.apis.importFailed'))
             }
-            messageApi.success(t('pages.system.apis.importSuccessCount', { count: done }))
-            actionRef.current?.reload()
           }}
           showExportButton
           onExport={async (type, keys, pageData) => {
-            let items: API[] = []
-            if (type === 'selected' && keys?.length) {
-              items = await Promise.all(keys.map(k => getAPIByUuid(String(k))))
-            } else if (type === 'currentPage' && pageData?.length) {
-              items = pageData
-            } else {
-              const res = await getAPIList({ page: 1, page_size: 10000 })
-              items = res.items
+            try {
+              const count = await exportApisToXlsx({
+                t,
+                type,
+                keys: keys as Array<string | number> | undefined,
+                pageData: pageData as API[] | undefined,
+                connections: connectionItems,
+                fileName: `apis-${todaySiteDateString()}.xlsx`,
+              })
+              if (count === 0) {
+                messageApi.warning(t('common.exportNoData'))
+                return
+              }
+              messageApi.success(t('pages.system.apis.exportSuccessCount', { count }))
+            } catch (error: any) {
+              messageApi.error(getApiErrorMessage(error) || t('pages.system.apis.exportFailed'))
             }
-            if (items.length === 0) {
-              messageApi.warning(t('common.exportNoData'))
-              return
-            }
-            await downloadRecordsAsXlsx(
-              items as Array<Record<string, unknown>>,
-              `apis-${todaySiteDateString()}.xlsx`,
-            );
-            messageApi.success(t('pages.system.apis.exportSuccess'))
           }}
           pagination={{
             defaultPageSize: 20,

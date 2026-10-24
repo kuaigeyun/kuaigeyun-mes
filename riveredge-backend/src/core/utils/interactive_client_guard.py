@@ -34,6 +34,7 @@ _SALES_ORDER_UPSTREAM_FIELDS = (
 _EXEMPT_EXACT_PATHS = frozenset(
     {
         "/api/v1/auth/login",
+        "/api/v1/auth/dev-clear-login-lock",
         "/api/v1/auth/logout",
         "/api/v1/auth/refresh",
         "/api/v1/auth/guest-login",

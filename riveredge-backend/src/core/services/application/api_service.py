@@ -1503,6 +1503,14 @@ class APIService:
 
             request_body = ensure_kingdee_v2_request_body(url, request_body)
 
+        # 日期快捷「此刻」等：每次调用解析 __NOW__ 为站点当前墙钟
+        from core.services.integration.request_dynamic_tokens import (
+            resolve_request_dynamic_tokens,
+        )
+
+        request_body = resolve_request_dynamic_tokens(request_body)
+        request_params = resolve_request_dynamic_tokens(request_params)
+
         start_time = time.time()
         try:
             client = get_http_client()

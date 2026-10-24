@@ -31,6 +31,7 @@ import {
   registerOrganization,
   searchTenants,
   login,
+  clearLoginBruteForceLock,
   guestLogin,
   getWecomAuthorizeUrl,
   getWecomWWLoginConfig,
@@ -263,6 +264,8 @@ export default function LoginPage() {
   }, [queryClient]);
 
   const [isSubmitting, setIsSubmitting] = useState(false);
+  /** 临时：清除登录暴力破解锁 */
+  const [clearingLoginLock, setClearingLoginLock] = useState(false);
 
   /** 登录成功：先解析 effective-home 再 navigate，避免先闪工作台/Default-home 再跳转 */
   const navigateToHomeAfterLogin = useCallback(async (options?: {
@@ -1940,6 +1943,30 @@ export default function LoginPage() {
     // 注意：不清除失败记录，验证后只允许一次尝试，如果失败需要重新验证
   };
 
+  /** 临时开发用：一键清除登录暴力破解 lock/fail 缓存 */
+  const handleClearLoginLock = async () => {
+    try {
+      setClearingLoginLock(true);
+      const result = await clearLoginBruteForceLock();
+      message.success(
+        result?.message ||
+          t('pages.login.clearLoginLockSuccess', {
+            lock: result?.lock_deleted ?? 0,
+            fail: result?.fail_deleted ?? 0,
+          }),
+      );
+    } catch (error: unknown) {
+      const err = error as { response?: { data?: { detail?: string; error?: { message?: string } } }; message?: string };
+      const detail =
+        err?.response?.data?.error?.message ||
+        (typeof err?.response?.data?.detail === 'string' ? err.response.data.detail : undefined) ||
+        err?.message;
+      message.error(detail || t('pages.login.clearLoginLockFailed'));
+    } finally {
+      setClearingLoginLock(false);
+    }
+  };
+
   /**
    * 处理登录提交
    *
@@ -2571,6 +2598,18 @@ export default function LoginPage() {
                 {t('pages.login.submit')}
               </Button>
             </Form.Item>
+
+            {/* 临时开发入口：清除登录暴力破解锁，用完可删 */}
+            <div style={{ marginTop: 12, textAlign: 'center' }}>
+              <Button
+                type="link"
+                size="small"
+                loading={clearingLoginLock}
+                onClick={() => void handleClearLoginLock()}
+              >
+                {t('pages.login.clearLoginLockTemp')}
+              </Button>
+            </div>
           </Form>
 
           <div className="login-form-footer">

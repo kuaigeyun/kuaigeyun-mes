@@ -4,7 +4,7 @@
 提供消息配置的 CRUD 操作。
 """
 
-from typing import Optional, List
+from typing import Any, Dict, Optional, List, Sequence
 from uuid import UUID
 from datetime import datetime
 
@@ -19,6 +19,7 @@ from core.schemas.message_config import (
     MessageConfigTestResponse
 )
 from infra.exceptions.exceptions import NotFoundError, ValidationError
+from email.mime.application import MIMEApplication
 from email.mime.text import MIMEText
 from email.mime.multipart import MIMEMultipart
 from loguru import logger
@@ -237,6 +238,24 @@ class MessageConfigService:
         ).first()
 
     @staticmethod
+    async def resolve_active_config(
+        tenant_id: int,
+        type: str,
+    ) -> Optional[MessageConfig]:
+        """
+        解析可用消息渠道：优先默认启用配置，否则取任意一条启用中的同类型配置。
+        """
+        default = await MessageConfigService.get_default_config(tenant_id, type)
+        if default:
+            return default
+        return await MessageConfig.filter(
+            tenant_id=tenant_id,
+            type=type,
+            is_active=True,
+            deleted_at__isnull=True,
+        ).order_by("-updated_at", "-id").first()
+
+    @staticmethod
     async def test_connection(
         tenant_id: int,
         data: MessageConfigTestRequest
@@ -353,8 +372,12 @@ class MessageConfigService:
         *,
         subject: str,
         content: str,
+        attachments: Optional[Sequence[Dict[str, Any]]] = None,
     ) -> tuple[bool, str, Optional[str]]:
-        """发送业务/测试邮件：使用调用方提供的主题与正文。"""
+        """
+        发送业务/测试邮件：使用调用方提供的主题与正文。
+        attachments 项：filename(str) + content(bytes)，可选 subtype（默认 pdf）。
+        """
         host = config.get("smtp_host")
         port = config.get("smtp_port", 465)
         username = config.get("smtp_username")
@@ -379,6 +402,20 @@ class MessageConfigService:
             message["Subject"] = str(subject).strip()
             message.attach(MIMEText(str(content), "plain", "utf-8"))
 
+            for item in attachments or []:
+                raw = item.get("content")
+                if not isinstance(raw, (bytes, bytearray)) or not raw:
+                    continue
+                filename = str(item.get("filename") or "attachment.bin").strip() or "attachment.bin"
+                subtype = str(item.get("subtype") or "pdf").strip() or "pdf"
+                part = MIMEApplication(bytes(raw), _subtype=subtype)
+                part.add_header(
+                    "Content-Disposition",
+                    "attachment",
+                    filename=("utf-8", "", filename),
+                )
+                message.attach(part)
+
             await aiosmtplib.send(
                 message,
                 hostname=host,
@@ -386,7 +423,7 @@ class MessageConfigService:
                 username=username,
                 password=password,
                 use_tls=use_tls,
-                timeout=10,
+                timeout=30,
             )
             return True, "邮件已成功发送", None
         except Exception as e:

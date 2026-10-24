@@ -67,6 +67,24 @@ function countMappedFields(draft: SyncSourceDraft): number {
   return Object.values(draft.targetToSource).filter(Boolean).length;
 }
 
+/** code 等于后缀，或以 `_suffix` 结尾；避免 sm_query 误匹配 sm_query_2 */
+function apiCodeMatchesPreferredSuffix(code: string, suffix: string): boolean {
+  const normalizedCode = String(code || '').trim().toLowerCase();
+  const normalizedSuffix = String(suffix || '').trim().toLowerCase();
+  if (!normalizedCode || !normalizedSuffix) return false;
+  return (
+    normalizedCode === normalizedSuffix ||
+    normalizedCode.endsWith(`_${normalizedSuffix}`)
+  );
+}
+
+function preferredApiRank(code: string, preferredSuffixes: string[]): number {
+  const index = preferredSuffixes.findIndex((suffix) =>
+    apiCodeMatchesPreferredSuffix(code, suffix),
+  );
+  return index >= 0 ? index : preferredSuffixes.length;
+}
+
 function mappingPairLines(
   draft: SyncSourceDraft,
   fieldByValue: Map<string, SyncTargetField>,
@@ -130,6 +148,8 @@ export const SyncFromSourceModal: React.FC<SyncFromSourceModalProps> = ({
 
   const [apiOptions, setApiOptions] = useState<{ label: string; value: string }[]>([]);
   const [datasetOptions, setDatasetOptions] = useState<{ label: string; value: string }[]>([]);
+  /** 本页 preferredApiCodeSuffixes 命中的首个接口 uuid；添加来源时默认选中 */
+  const [defaultPreferredApiUuid, setDefaultPreferredApiUuid] = useState<string | undefined>();
   const [sourceDrafts, setSourceDrafts] = useState<SyncSourceDraft[]>(() => []);
   const [settingSourceId, setSettingSourceId] = useState<string | null>(null);
   /** 添加来源：保存前仅存在于设置弹窗，不入列表 */
@@ -307,18 +327,28 @@ export const SyncFromSourceModal: React.FC<SyncFromSourceModalProps> = ({
         if (res.items.length < 100 || apiOpts.length >= res.total) break;
         apiPage += 1;
       }
-      // 单位/物料等页各自优先展示本域预置接口，避免误选同源另一条
+      // 单位/物料/销售订单等页各自优先展示本域预置接口，并默认选中首个命中项
+      let preferredUuid: string | undefined;
       if (preferredSuffixes.length) {
         apiOpts.sort((a, b) => {
-          const aCode = a.code.toLowerCase();
-          const bCode = b.code.toLowerCase();
-          const aHit = preferredSuffixes.some((suffix) => aCode.includes(suffix)) ? 0 : 1;
-          const bHit = preferredSuffixes.some((suffix) => bCode.includes(suffix)) ? 0 : 1;
-          if (aHit !== bHit) return aHit - bHit;
+          const aRank = preferredApiRank(a.code, preferredSuffixes);
+          const bRank = preferredApiRank(b.code, preferredSuffixes);
+          if (aRank !== bRank) return aRank - bRank;
           return a.label.localeCompare(b.label, 'zh-CN');
         });
+        preferredUuid = apiOpts.find(
+          (item) => preferredApiRank(item.code, preferredSuffixes) < preferredSuffixes.length,
+        )?.value;
       }
+      setDefaultPreferredApiUuid(preferredUuid);
       setApiOptions(apiOpts.map(({ label, value }) => ({ label, value })));
+      // 选项尚未就绪时已点「添加来源」：补上默认接口，仍可重选
+      if (preferredUuid) {
+        setPendingNewSourceDraft((prev) => {
+          if (!prev || prev.kind !== 'api' || prev.api_uuid) return prev;
+          return { ...prev, api_uuid: preferredUuid };
+        });
+      }
 
       const dsOpts: { label: string; value: string }[] = [];
       let dsPage = 1;
@@ -352,6 +382,7 @@ export const SyncFromSourceModal: React.FC<SyncFromSourceModalProps> = ({
     setBindingMeta(null);
     setSettingSourceId(null);
     setPendingNewSourceDraft(null);
+    setDefaultPreferredApiUuid(undefined);
     setSourceDrafts([]);
     setLoadedAvailableFields([]);
     void loadOptions();
@@ -436,11 +467,18 @@ export const SyncFromSourceModal: React.FC<SyncFromSourceModalProps> = ({
         );
         return;
       }
+      const mappingForValidate = config.sanitizeMapping
+        ? config.sanitizeMapping({ ...draft.targetToSource })
+        : draft.targetToSource;
+      // 校验前写回草稿，避免「界面曾有订单日期、保存后丢了」仍按脏映射拦截
+      if (mappingForValidate !== draft.targetToSource) {
+        draft.targetToSource = mappingForValidate;
+      }
       const mappingError = config.validateMapping
-        ? config.validateMapping(draft.targetToSource, t)
+        ? config.validateMapping(mappingForValidate, t)
         : (() => {
             for (const required of config.requiredTargets) {
-              if (!draft.targetToSource[required]) {
+              if (!mappingForValidate[required]) {
                 const field = config.targetFields.find((item) => item.value === required);
                 const fieldLabel = field
                   ? field.label?.trim() ||
@@ -459,6 +497,7 @@ export const SyncFromSourceModal: React.FC<SyncFromSourceModalProps> = ({
         return;
       }
     }
+    setSourceDrafts([...drafts]);
 
     setSyncing(true);
     const prerequisiteSteps = config.prerequisiteSteps ?? [];
@@ -658,6 +697,9 @@ export const SyncFromSourceModal: React.FC<SyncFromSourceModalProps> = ({
               icon={<PlusOutlined />}
               onClick={() => {
                 const draft = newSyncSourceDraft('api');
+                if (defaultPreferredApiUuid) {
+                  draft.api_uuid = defaultPreferredApiUuid;
+                }
                 setPendingNewSourceDraft(draft);
                 setSettingSourceId(draft.id);
               }}

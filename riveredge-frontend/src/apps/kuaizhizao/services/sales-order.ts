@@ -966,17 +966,26 @@ export async function withdrawSalesOrderFromComputation(id: number): Promise<Sal
 
 /**
  * 删除销售订单
+ * @param cascade 为 true 时先级联清理未执行下游（必要时反审核）再删除
  */
-export async function deleteSalesOrder(id: number): Promise<void> {
+export async function deleteSalesOrder(
+  id: number,
+  options?: { cascade?: boolean },
+): Promise<void> {
   return apiRequest<void>(`/apps/kuaizhizao/sales-orders/${id}`, {
     method: 'DELETE',
+    params: options?.cascade ? { cascade: true } : undefined,
   });
 }
 
 /**
  * 批量删除销售订单
+ * @param cascade 为 true 时对每条尝试级联清理未执行下游后再删
  */
-export async function bulkDeleteSalesOrders(ids: number[]): Promise<{
+export async function bulkDeleteSalesOrders(
+  ids: number[],
+  options?: { cascade?: boolean },
+): Promise<{
   success_count: number;
   failed_count: number;
   failed_items: { id: number; reason: string }[];
@@ -988,6 +997,7 @@ export async function bulkDeleteSalesOrders(ids: number[]): Promise<{
   }>('/apps/kuaizhizao/sales-orders/batch-delete', {
     method: 'POST',
     data: ids,
+    params: options?.cascade ? { cascade: true } : undefined,
   });
 }
 

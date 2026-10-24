@@ -2096,19 +2096,26 @@ async def withdraw_sales_order(
 @router.delete("/{sales_order_id}", status_code=http_status.HTTP_204_NO_CONTENT, summary="Delete sales order")
 async def delete_sales_order(
     sales_order_id: int = Path(..., description="销售订单ID"),
+    cascade: bool = Query(
+        False,
+        description="是否级联删除未执行的下游单据（并在需要时反审核）后再删除销售订单",
+    ),
     current_user: User = Depends(get_current_user),
     tenant_id: int = Depends(get_current_tenant),
 ):
     """
     删除销售订单
-    
-    只有“草稿”状态的订单可以删除。
+
+    默认仅草稿/待审核/已提交且无阻塞下游的订单可删。
+    cascade=true 时先清理可级联的未执行下游，必要时反审核后再删；
+    已出库/退货/发票等已产生业务的下游仍须手工处理。
     """
     try:
         await sales_order_service.delete_sales_order(
             tenant_id=tenant_id,
             sales_order_id=sales_order_id,
             current_user=current_user,
+            cascade=cascade,
         )
     except NotFoundError as e:
         raise _http_exception_with_trace(http_status.HTTP_404_NOT_FOUND, str(e), "/sales-orders/{sales_order_id}", tenant_id)
@@ -2248,13 +2255,18 @@ async def reopen_sales_order(
 @router.post("/batch-delete", response_model=Dict[str, Any], summary="Batch delete sales orders")
 async def bulk_delete_sales_orders(
     ids: List[int] = Body(..., description="要删除的销售订单ID列表"),
+    cascade: bool = Query(
+        False,
+        description="是否级联删除未执行的下游单据（并在需要时反审核）后再删除销售订单",
+    ),
     current_user: User = Depends(get_current_user),
     tenant_id: int = Depends(get_current_tenant),
 ):
     """
     批量删除销售订单
-    
+
     仅草稿/待审核/已提交且无下游单据的订单可删；审核通过等状态会计入失败并返回原因。
+    cascade=true 时对每条尝试级联清理未执行下游后再删。
     返回 success_count / failed_count / failed_items。
     """
     try:
@@ -2262,6 +2274,7 @@ async def bulk_delete_sales_orders(
             tenant_id=tenant_id,
             sales_order_ids=ids,
             current_user=current_user,
+            cascade=cascade,
         )
         return result
     except Exception as e:

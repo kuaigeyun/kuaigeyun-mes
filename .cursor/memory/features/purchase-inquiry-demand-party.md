@@ -36,7 +36,7 @@ when: 改采购询价新建/编辑字段、需方主数据、询价商务条款�
 
 - **审批记录**：`historyTab` → `DocumentApprovalRecordsPane`（`entityType=purchase_inquiry`）
 - **附件中心**：`attachmentCenter`（预览/下载/上传；`kind=system` 系统附件不可删）
-- **发布生成 PDF**：见 `features/purchase-inquiry-vendor-system-pdf.md`（有几家供应商生成几份）
+- **系统 PDF**：新建/草稿保存即按受邀供应商生成（下载盖章）；见 `features/purchase-inquiry-vendor-system-pdf.md`
 - 新建默认 `DRAFT` / `review_status=DRAFT`（`purchase_inquiry_service.create_inquiry`）
 
 ## 禁止
