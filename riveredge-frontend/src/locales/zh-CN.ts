@@ -27212,6 +27212,9 @@ export default {
   'pages.system.configCenter.param.planning_auto_push_purchase_on_computation_complete': '计算完成后自动下推采购',
   'pages.system.configCenter.param.planning_auto_push_purchase_on_computation_complete_desc':
     '需求计算执行成功后，自动下推采购件：未开「必须采购申请」时下推采购订单，已开则下推采购申请（默认关闭）。',
+  'pages.system.configCenter.param.planning_auto_push_work_order_on_computation_complete': '计算完成后自动生成工单',
+  'pages.system.configCenter.param.planning_auto_push_work_order_on_computation_complete_desc':
+    '需求计算执行成功后，自动下推自制/委外工单（默认关闭；仍须满足允许从需求计算生成工单等门禁）。',
   'pages.system.configCenter.param.procurement_auto_approve_purchase_order_on_create': '创建后自动审核采购订单',
   'pages.system.configCenter.param.procurement_auto_approve_purchase_order_on_create_desc':
     '采购订单创建后自动提交并审核通过；草稿且无供应商时跳过并记备注（默认关闭）。',
@@ -32079,6 +32082,26 @@ export default {
     '月度考勤刷新同步请假休息夜班',
   'pages.dashboard.updateLog.entries.kuaioa-attendance-sync-leave-rest-night-r01.description':
     '草稿考勤「刷新名单」会按顺序回写休息登记、夜班登记与已通过请假到日格；出差类型仍不回写。',
+  'pages.dashboard.updateLog.entries.receipt-notice-auto-notify-tenant-context-r01.title':
+    '修复收货通知自动通知仓库因组织上下文失败',
+  'pages.dashboard.updateLog.entries.receipt-notice-auto-notify-tenant-context-r01.description':
+    '自动通知仓库/确认入库前强制写入组织上下文，避免缺上下文时静默失败、单据停在待收货且无自动化备注。',
+  'pages.dashboard.updateLog.entries.planning-auto-push-work-order-r01.title':
+    '修复业务自动化计算完成后不自动生成工单',
+  'pages.dashboard.updateLog.entries.planning-auto-push-work-order-r01.description':
+    '配置中心「计算完成后自动生成工单」接入需求计算自动任务：执行成功后下推自制/委外工单；手工执行完成也会补投。默认关闭。',
+  'pages.dashboard.updateLog.entries.receipt-notice-auto-notify-warehouse-hook-r01.title':
+    '修复收货通知创建后不自动通知仓库',
+  'pages.dashboard.updateLog.entries.receipt-notice-auto-notify-warehouse-hook-r01.description':
+    '配置中心「收货通知后自动通知仓库」已接通创建钩子：收货通知落库后自动通知仓库并生成采购入库草稿；若同时开启自动确认入库则继续过账。失败写入单据备注，不回滚通知单。',
+  'pages.dashboard.updateLog.entries.outsource-order-end-date-t-not-function-r01.title':
+    '新建工序委外单计划结束时间可选',
+  'pages.dashboard.updateLog.entries.outsource-order-end-date-t-not-function-r01.description':
+    '新建弹窗计划结束时间快捷日期未传入翻译函数导致点击报错，已与编辑弹窗对齐传参。',
+  'pages.dashboard.updateLog.entries.kz-api-validate-500-to-4xx-r01.title':
+    '质量与采购接口校验错误不再返回 500',
+  'pages.dashboard.updateLog.entries.kz-api-validate-500-to-4xx-r01.description':
+    '管理评审删除软删已补齐；来料检验缺必填或重复单号入参改为业务错误；采购申请空明细与采购订单重复编码返回 400；图纸气泡标注编码规则已注册并可自动取号。',
   'pages.dashboard.updateLog.entries.demand-replan-execute-pending-partial-r01.title':
     '需求变更重算执行已修复空跑与部分失败关单',
   'pages.dashboard.updateLog.entries.demand-replan-execute-pending-partial-r01.description':

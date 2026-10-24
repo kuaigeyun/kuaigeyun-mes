@@ -1382,6 +1382,18 @@ CODE_RULE_PAGES: List[CodeRulePageConfig] = [
         "allow_manual_edit": True,
     },
     {
+        "page_code": "kuaizhizao-quality-drawing-balloon-sheet",
+        "page_name": "图纸气泡标注",
+        "page_path": "/apps/kuaizhizao/quality-management/drawing-balloon-sheets",
+        "code_field": "sheet_code",
+        "code_field_label": "标注单编码",
+        "module": "快格轻制造",
+        "module_icon": "tool",
+        "auto_generate": True,
+        "rule_code": "DRAWING_BALLOON_SHEET_CODE",
+        "allow_manual_edit": True,
+    },
+    {
         "page_code": "kuaizhizao-quality-defect-record",
         "page_name": "不合格品记录",
         "page_path": "/apps/kuaizhizao/quality-management/nonconforming-ledger",

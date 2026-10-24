@@ -44,6 +44,47 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'receipt-notice-auto-notify-tenant-context-r01',
+    date: '2026-10-24',
+    type: 'fix',
+    titleKey:
+      'pages.dashboard.updateLog.entries.receipt-notice-auto-notify-tenant-context-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.receipt-notice-auto-notify-tenant-context-r01.description',
+  },
+  {
+    id: 'planning-auto-push-work-order-r01',
+    date: '2026-10-24',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.planning-auto-push-work-order-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.planning-auto-push-work-order-r01.description',
+  },
+  {
+    id: 'receipt-notice-auto-notify-warehouse-hook-r01',
+    date: '2026-10-24',
+    type: 'fix',
+    titleKey:
+      'pages.dashboard.updateLog.entries.receipt-notice-auto-notify-warehouse-hook-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.receipt-notice-auto-notify-warehouse-hook-r01.description',
+  },
+  {
+    id: 'outsource-order-end-date-t-not-function-r01',
+    date: '2026-10-24',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.outsource-order-end-date-t-not-function-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.outsource-order-end-date-t-not-function-r01.description',
+  },
+  {
+    id: 'kz-api-validate-500-to-4xx-r01',
+    date: '2026-10-24',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.kz-api-validate-500-to-4xx-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.kz-api-validate-500-to-4xx-r01.description',
+  },
+  {
     id: 'kuaioa-attendance-fill-registrar-hint-r01',
     date: '2026-10-24',
     type: 'improvement',

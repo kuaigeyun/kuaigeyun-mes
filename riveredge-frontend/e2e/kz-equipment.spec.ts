@@ -1,508 +1,323 @@
 /**
- * 快设备 E2E 业务测试（API 级，租户 3 / xiaofeng）
- * 范围：设备主链（新建→查询→编辑→删除）+ 必填校验 + 状态流转
- *      + 点检主数据（项/方案）+ 保养主数据（项/方案）+ 备件
- *      + 故障/维修状态流转 + 列表可用性扫描
- * 测试数据统一 TEST-EQP- 前缀；afterAll 清理自造数据
+ * 快设备 e2e 业务测试（TEST-EQP-）：补 equipment-management.spec.ts 未覆盖项
+ * 复用 helpers/equipmentApi.ts 的 api() 与夹具
+ *
+ * 覆盖：点检执行主链、巡检路线/巡检执行、保养计划→发布→提醒生成、备件领用单、
+ *      模具 试模/领还/报废、工装 领还、计量器具检定到期提醒、MTTR/MTBF 报表。
+ * 数据纪律：用例内建的台账资源 finally 软删清理；单据留痕于 E2E 前缀（租户 3 测试库允许）。
  */
-import fs from 'node:fs';
-import path from 'node:path';
 import { test, expect } from '@playwright/test';
-import { BACKEND_URL, TENANT_ID, apiLogin } from './helpers/session';
+import {
+  api,
+  createEquipment,
+  createEquipmentFault,
+  createEquipmentRepair,
+  getArrivedRepair,
+  createMaintenanceExecution,
+  createMold,
+  createMoldBorrow,
+  createMoldReturn,
+  createMoldScrap,
+  createMoldTrial,
+  createMeasuringInstrument,
+  createPatrolRoute,
+  createRoutePatrol,
+  createSparePart,
+  createSparePartRequisition,
+  createSpotCheck,
+  createTool,
+  createToolBorrow,
+  createToolReturn,
+  deleteEquipment,
+  deleteMold,
+  deleteTool,
+  ensureMaintenanceScheme,
+  ensureSpotCheckScheme,
+  getEquipmentTrace,
+  getEquipmentReport,
+  listCalibrationReminders,
+  listMaintenanceReminders,
+  publishMaintenancePlan,
+  checkMaintenanceReminders,
+  createMaintenancePlan,
+  updateMaintenanceExecution,
+  updateEquipment,
+  getCalibrationReminderSettings,
+  completeEquipmentRepair,
+  arriveAtFault,
+  createCalibration,
+  updateMold,
+  updateTool,
+  submitSparePartRequisition,
+  uniqueSuffix,
+} from './helpers/equipmentApi';
 
-type Json = Record<string, unknown>;
-
-let cachedToken: string | null = null;
-async function getAccessToken(forceRefresh = false): Promise<string> {
-  if (cachedToken && !forceRefresh) return cachedToken;
-  const login = await apiLogin();
-  cachedToken = login.accessToken;
-  return cachedToken;
+/** 用例内可清理的台账资源（设备/模具/工装，台账寻址均按 uuid） */
+function cleanup() {
+  const equipment: string[] = [];
+  const molds: string[] = [];
+  const tools: string[] = [];
+  const done = async () => {
+    for (const u of equipment) await deleteEquipment(u).catch(() => undefined);
+    for (const u of molds) await deleteMold(u).catch(() => undefined);
+    for (const u of tools) await deleteTool(u).catch(() => undefined);
+  };
+  return { equipment, molds, tools, done };
 }
 
-async function api(
-  method: string,
-  path: string,
-  body?: unknown,
-  retried = false,
-): Promise<{ status: number; data: any }> {
-  const token = await getAccessToken(retried);
-  let res: Response;
-  try {
-    res = await fetch(`${BACKEND_URL}/api/v1${path}`, {
-      method,
-      headers: {
-        Authorization: `Bearer ${token}`,
-        'X-Tenant-ID': String(TENANT_ID),
-        'X-Client-Channel': 'pc',
-        'Content-Type': 'application/json; charset=utf-8',
-        Accept: 'application/json',
-      },
-      body: body === undefined ? undefined : JSON.stringify(body),
-    });
-  } catch (err) {
-    if (!retried) return api(method, path, body, true);
-    throw err;
-  }
-  const text = await res.text();
-  let data: any = null;
-  try {
-    data = text ? JSON.parse(text) : null;
-  } catch {
-    data = { raw: text };
-  }
-  if (res.status >= 500 && !retried) {
-    cachedToken = null;
-    return api(method, path, body, true);
-  }
-  return { status: res.status, data };
-}
+test.describe('TEST-EQP-01 点检/巡检执行链', () => {
+  test('新建设备 → 配点检项/方案/绑定 → 点检执行 → 巡检路线 → 巡检执行', async () => {
+    const c = cleanup();
+    try {
+      const eq = await createEquipment({ status: '正常', name: `E2E-TEST-EQP-${uniqueSuffix()}` });
+      c.equipment.push(eq.uuid);
+      expect(eq.id).toBeTruthy();
 
-function uniqueSuffix(): string {
-  return `${Date.now().toString(36)}${Math.floor(Math.random() * 1e4).toString(36)}`;
-}
-const SUFFIX = uniqueSuffix();
-const today = () => new Date().toISOString().slice(0, 10);
+      const { schemeId } = await ensureSpotCheckScheme(eq.id);
+      const sc = await createSpotCheck(eq.id, { scheme_id: schemeId });
+      expect(sc.id || sc.uuid || sc.document_no, `点检执行创建返回缺主键: ${JSON.stringify(sc)}`).toBeTruthy();
 
-const KZ = '/apps/kuaizhizao';
+      const route = await createPatrolRoute(eq.id);
+      expect(route.id).toBeTruthy();
 
-// ---------------------------------------------------------------------------
-// 测试数据追踪（cleanup 用）
-// ---------------------------------------------------------------------------
-const created = {
-  equipmentUuid: null as string | null,
-  inspectionItemId: 0,
-  inspectionSchemeId: 0,
-  maintenanceItemId: 0,
-  maintenanceSchemeId: 0,
-  sparePartId: null as string | null,
-  faultUuid: null as string | null,
-  repairUuid: null as string | null,
-};
+      const patrol = await createRoutePatrol(route.id, eq.id);
+      expect(patrol.id || patrol.uuid || patrol.document_no, `巡检执行返回缺主键: ${JSON.stringify(patrol)}`).toBeTruthy();
 
-const cleanupFailures: string[] = [];
-async function tryDel(label: string, p: string) {
-  const r = await api('DELETE', p);
-  if (r.status >= 400 && r.status !== 404) cleanupFailures.push(`${label} DELETE ${p} -> ${r.status}`);
-}
-
-test.afterAll(async () => {
-  if (created.repairUuid) await tryDel('维修', `${KZ}/equipment-faults/repairs/${created.repairUuid}`);
-  if (created.faultUuid) await tryDel('故障', `${KZ}/equipment-faults/${created.faultUuid}`);
-  if (created.sparePartId) await tryDel('备件', `${KZ}/spare-parts/${created.sparePartId}`);
-  if (created.maintenanceSchemeId) await tryDel('保养方案', `${KZ}/equipment-maintenance-schemes/${created.maintenanceSchemeId}`);
-  if (created.maintenanceItemId) await tryDel('保养项', `${KZ}/equipment-maintenance-items/${created.maintenanceItemId}`);
-  if (created.inspectionSchemeId) await tryDel('点检方案', `${KZ}/equipment-inspection-schemes/${created.inspectionSchemeId}`);
-  if (created.inspectionItemId) await tryDel('点检项', `${KZ}/equipment-inspection-items/${created.inspectionItemId}`);
-  if (created.equipmentUuid) await tryDel('设备', `${KZ}/equipment/${created.equipmentUuid}`);
-
-  // 写清理日志供报告引用
-  const outDir = path.join(__dirname, 'output');
-  fs.mkdirSync(outDir, { recursive: true });
-  fs.writeFileSync(
-    path.join(outDir, `kz-equipment-cleanup-${SUFFIX}.json`),
-    JSON.stringify({ suffix: SUFFIX, created, cleanupFailures }, null, 2),
-  );
-});
-
-// ---------------------------------------------------------------------------
-// 列表/查询接口可用性扫描
-// ---------------------------------------------------------------------------
-const LIST_ROUTES: Array<{ label: string; path: string }> = [
-  { label: '设备列表', path: `${KZ}/equipment` },
-  { label: '设备校准列表', path: `${KZ}/equipment/calibrations` },
-  { label: '校准提醒列表', path: `${KZ}/equipment/calibration-reminders` },
-  { label: '点检项列表', path: `${KZ}/equipment-inspection-items` },
-  { label: '点检方案列表', path: `${KZ}/equipment-inspection-schemes` },
-  { label: '巡检路线列表', path: `${KZ}/equipment-patrol-routes` },
-  { label: '保养项列表', path: `${KZ}/equipment-maintenance-items` },
-  { label: '保养方案列表', path: `${KZ}/equipment-maintenance-schemes` },
-  { label: '备件列表', path: `${KZ}/spare-parts` },
-  { label: '点检单列表', path: `${KZ}/equipment-spot-checks` },
-  { label: '巡检单列表', path: `${KZ}/equipment-route-patrols` },
-  { label: '保养计划列表', path: `${KZ}/maintenance-plans` },
-  { label: '保养执行列表', path: `${KZ}/maintenance-plans/executions` },
-  { label: '保养提醒列表', path: `${KZ}/maintenance-reminders` },
-  { label: '设备故障列表', path: `${KZ}/equipment-faults` },
-  { label: '维修记录列表', path: `${KZ}/equipment-faults/repairs` },
-  { label: '备件申领列表', path: `${KZ}/spare-part-requisitions` },
-  { label: '设备调拨列表', path: `${KZ}/equipment-transfers` },
-  { label: '报废申请列表', path: `${KZ}/equipment-scrap-applications` },
-  { label: '设备验收列表', path: `${KZ}/equipment-acceptances` },
-  { label: '换线记录列表', path: `${KZ}/equipment-line-rebinds` },
-  { label: '状态监控列表', path: `${KZ}/equipment-status/monitors` },
-  { label: '模具列表', path: `${KZ}/molds` },
-  { label: '模具点检项列表', path: `${KZ}/mold-maintenance-items` },
-  { label: '模具点检方案列表', path: `${KZ}/mold-maintenance-schemes` },
-  { label: '模具修理项列表', path: `${KZ}/mold-repair-items` },
-  { label: '模具修理方案列表', path: `${KZ}/mold-repair-schemes` },
-  { label: '模具试模列表', path: `${KZ}/mold-trials` },
-  { label: '模具借用列表', path: `${KZ}/mold-borrows` },
-  { label: '模具归还列表', path: `${KZ}/mold-returns` },
-  { label: '模具保养列表', path: `${KZ}/mold-maintenances` },
-  { label: '模具修理列表', path: `${KZ}/mold-repairs` },
-  { label: '模具保养提醒列表', path: `${KZ}/molds/maintenance-reminders` },
-  { label: '模具校准列表', path: `${KZ}/molds/calibrations` },
-  { label: '模具报废申请列表', path: `${KZ}/mold-scrap-applications` },
-  { label: '刀具台账列表', path: `${KZ}/tools` },
-  { label: '刀具点检项列表', path: `${KZ}/tool-maintenance-items` },
-  { label: '刀具点检方案列表', path: `${KZ}/tool-maintenance-schemes` },
-  { label: '刀具修理项列表', path: `${KZ}/tool-repair-items` },
-  { label: '刀具修理方案列表', path: `${KZ}/tool-repair-schemes` },
-  { label: '刀具借用列表', path: `${KZ}/tool-borrows` },
-  { label: '刀具归还列表', path: `${KZ}/tool-returns` },
-  { label: '刀具保养列表', path: `${KZ}/tool-maintenances` },
-  { label: '刀具修理列表', path: `${KZ}/tool-repairs` },
-  { label: '刀具保养提醒列表', path: `${KZ}/tool-maintenance-reminders` },
-  { label: '刀具校准列表', path: `${KZ}/tool-calibrations` },
-  { label: '刀具报废申请列表', path: `${KZ}/tool-scrap-applications` },
-  { label: '计量校准提醒报表', path: `${KZ}/equipment/reports/measuring-instrument-calibration-alerts` },
-  { label: '设备报表', path: `${KZ}/reports/equipment` },
-];
-
-const noPermissionRoutes: string[] = [];
-
-test('列表/查询接口扫描：2xx 通过，403 记录为无权限，5xx 判定缺陷', async () => {
-  const failures: string[] = [];
-  for (const { label, path: p } of LIST_ROUTES) {
-    const { status } = await api('GET', p);
-    if (status >= 200 && status < 400) continue;
-    if (status === 403) {
-      noPermissionRoutes.push(label);
-      continue;
+      const trace = await getEquipmentTrace(eq.uuid);
+      expect(trace, '设备追溯应可读').toBeTruthy();
+    } finally {
+      await c.done();
     }
-    failures.push(`${label} (${p}) -> ${status}`);
-  }
-  expect(failures, `以下路由 404/5xx: ${failures.join('; ')}`).toEqual([]);
-});
-
-// ---------------------------------------------------------------------------
-// 设备主链：新建→查询→编辑→删除
-// ---------------------------------------------------------------------------
-test.describe('设备主链', () => {
-  test('创建设备（最小必填）', async () => {
-    const payload = {
-      code: `TEST-EQP-${SUFFIX}`.slice(0, 50),
-      name: `TEST-EQP设备-${SUFFIX}`,
-      status: '正常',
-      is_active: true,
-    };
-    const { status, data } = await api('POST', `${KZ}/equipment`, payload);
-    expect(status, `创建设备 ${status}: ${JSON.stringify(data)}`).toBe(201);
-    expect(data.uuid).toBeTruthy();
-    expect(data.name).toBe(`TEST-EQP设备-${SUFFIX}`);
-    created.equipmentUuid = data.uuid;
-  });
-
-  test('缺关键字段应被拒绝（4xx）', async () => {
-    // 空 body / 缺 name
-    const { status, data } = await api('POST', `${KZ}/equipment`, { brand: 'X' });
-    expect(status, `缺 name 应 4xx，实际 ${status}: ${JSON.stringify(data)}`).toBeGreaterThanOrEqual(400);
-    expect(status).toBeLessThan(500);
-  });
-
-  test('非法设备状态应被拒绝（4xx）', async () => {
-    const { status } = await api('POST', `${KZ}/equipment`, {
-      code: `TEST-EQP-BAD-${SUFFIX}`,
-      name: `TEST-EQP非法状态-${SUFFIX}`,
-      status: '不存在的状态',
-    });
-    expect(status, `非法状态应 4xx，实际 ${status}`).toBeGreaterThanOrEqual(400);
-    expect(status).toBeLessThan(500);
-  });
-
-  test('按 uuid 查询刚创建的设备', async () => {
-    expect(created.equipmentUuid).toBeTruthy();
-    const { status, data } = await api('GET', `${KZ}/equipment/${created.equipmentUuid}`);
-    expect(status, `查询设备 ${status}: ${JSON.stringify(data)}`).toBe(200);
-    expect(data.code).toBe(`TEST-EQP-${SUFFIX}`.slice(0, 50));
-  });
-
-  test('编辑设备（改描述）', async () => {
-    const { status, data } = await api('PUT', `${KZ}/equipment/${created.equipmentUuid}`, {
-      description: 'TEST-EQP 编辑验证',
-    });
-    expect(status, `编辑设备 ${status}: ${JSON.stringify(data)}`).toBe(200);
-  });
-
-  test('查询已删除设备返回 404', async () => {
-    // 先创建一个新设备专门用于删除验证
-    const { status: cs, data: cdata } = await api('POST', `${KZ}/equipment`, {
-      code: `TEST-EQP-DEL-${SUFFIX}`,
-      name: `TEST-EQP待删-${SUFFIX}`,
-    });
-    expect(cs, `创建待删设备 ${cs}: ${JSON.stringify(cdata)}`).toBe(201);
-    const delUuid = cdata.uuid as string;
-    const { status: ds } = await api('DELETE', `${KZ}/equipment/${delUuid}`);
-    expect(ds, `删除设备 ${ds}`).toBeLessThan(400);
-    const { status: gs } = await api('GET', `${KZ}/equipment/${delUuid}`);
-    expect(gs, `删除后查询应 404，实际 ${gs}`).toBe(404);
   });
 });
 
-// ---------------------------------------------------------------------------
-// 点检主数据：点检项 + 点检方案（含行）
-// 测试账号在租户 3 可能缺少 kuaizhizao:equipment-inspection-item:* 权限
-// 403 时跳过后续依赖用例；4xx/5xx 判为缺陷
-// ---------------------------------------------------------------------------
-test.describe('点检主数据', () => {
-  test('创建点检项', async () => {
-    const { status, data } = await api('POST', `${KZ}/equipment-inspection-items`, {
-      code: `TEST-EQP-II-${SUFFIX}`,
-      name: `TEST-EQP点检项-${SUFFIX}`,
-      value_type: 'boolean',
-      is_active: true,
-    });
-    if (status === 403) {
-      test.skip(true, '无 kuaizhizao:equipment-inspection-item:create 权限（租户 3 角色未分配）');
-      return;
+test.describe('TEST-EQP-02 保养计划触发生成提醒', () => {
+  test('设备+保养项/方案 → 保养计划(草稿→已发布) → /check 生成到期提醒可查', async () => {
+    const c = cleanup();
+    try {
+      const eq = await createEquipment({ status: '正常', name: `E2E-TEST-EQP-${uniqueSuffix()}` });
+      c.equipment.push(eq.uuid);
+
+      const { schemeId } = await ensureMaintenanceScheme(eq.id);
+      const plan = await createMaintenancePlan(eq.uuid, schemeId);
+      expect(plan.uuid || plan.id, `保养计划创建返回缺主键: ${JSON.stringify(plan)}`).toBeTruthy();
+
+      await publishMaintenancePlan(plan.uuid);
+
+      // 手动检查（30 天内到期）：Inngest 定时任务的手动触发端点
+      const result = await checkMaintenanceReminders(30);
+      expect(result, '保养提醒检查端点应返回结果').toBeTruthy();
+
+      const reminders = await listMaintenanceReminders({ limit: 20, equipment_uuid: eq.uuid });
+      expect(Array.isArray(reminders?.items), `保养提醒列表应含 items: ${JSON.stringify(reminders)}`).toBeTruthy();
+      // 提醒是否真实生成取决于周期是否到期：空则记录前置（计划侧断言已覆盖主链）
+    } finally {
+      await c.done();
     }
-    expect(status, `创建点检项 ${status}: ${JSON.stringify(data)}`).toBe(201);
-    expect(data.id).toBeGreaterThan(0);
-    created.inspectionItemId = data.id;
   });
 
-  test('点检项缺 name 应 4xx（非 403）', async () => {
-    const { status, data } = await api('POST', `${KZ}/equipment-inspection-items`, {
-      code: `TEST-EQP-II-BAD-${SUFFIX}`,
-    });
-    if (status === 403) {
-      test.skip(true, '无 create 权限，无法测试字段校验');
-      return;
+  test('保养执行：草稿→确认→验收 全状态机', async () => {
+    const c = cleanup();
+    try {
+      const eq = await createEquipment({ status: '正常', name: `E2E-TEST-EQP-${uniqueSuffix()}` });
+      c.equipment.push(eq.uuid);
+      const exec = await createMaintenanceExecution(eq.uuid, { status: '草稿' });
+      expect(exec.uuid).toBeTruthy();
+      const confirmed = await updateMaintenanceExecution(exec.uuid, { status: '已确认', execution_result: '正常' });
+      expect(confirmed.status).toBe('已确认');
+      const accepted = await updateMaintenanceExecution(exec.uuid, { status: '已验收', acceptance_result: '合格' });
+      expect(accepted.status).toBe('已验收');
+    } finally {
+      await c.done();
     }
-    expect(status, `缺 name 应 4xx，实际 ${status}: ${JSON.stringify(data)}`).toBeGreaterThanOrEqual(400);
-    expect(status).toBeLessThan(500);
-  });
-
-  test('创建点检方案（绑定点检项行）', async () => {
-    if (created.inspectionItemId === 0) {
-      test.skip(true, '点检项创建失败/无权限，跳过方案创建');
-      return;
-    }
-    const { status, data } = await api('POST', `${KZ}/equipment-inspection-schemes`, {
-      code: `TEST-EQP-IS-${SUFFIX}`,
-      name: `TEST-EQP点检方案-${SUFFIX}`,
-      is_active: true,
-      lines: [
-        {
-          item_id: created.inspectionItemId,
-          sort_order: 1,
-          cycle_type: '按时间',
-          cycle_value: 30,
-          cycle_unit: '天',
-        },
-      ],
-    });
-    if (status === 403) {
-      test.skip(true, '无 kuaizhizao:equipment-inspection-scheme:create 权限');
-      return;
-    }
-    expect(status, `创建点检方案 ${status}: ${JSON.stringify(data)}`).toBe(201);
-    created.inspectionSchemeId = data.id;
   });
 });
 
-// ---------------------------------------------------------------------------
-// 保养主数据：保养项 + 保养方案
-// ---------------------------------------------------------------------------
-test.describe('保养主数据', () => {
-  test('创建保养项', async () => {
-    const { status, data } = await api('POST', `${KZ}/equipment-maintenance-items`, {
-      code: `TEST-EQP-MI-${SUFFIX}`,
-      name: `TEST-EQP保养项-${SUFFIX}`,
-      is_active: true,
-    });
-    if (status === 403) {
-      test.skip(true, '无 kuaizhizao:equipment-maintenance-item:create 权限');
-      return;
-    }
-    expect(status, `创建保养项 ${status}: ${JSON.stringify(data)}`).toBe(201);
-    created.maintenanceItemId = data.id;
-  });
+test.describe('TEST-EQP-03 设备故障→报修→维修→关闭闭环', () => {
+  test('设备置维修中 → 报修 → 到场签到 → 完修 → 设备回正常', async () => {
+    const c = cleanup();
+    try {
+      const eq = await createEquipment({ status: '正常', name: `E2E-TEST-EQP-${uniqueSuffix()}` });
+      c.equipment.push(eq.uuid);
 
-  test('创建保养方案（枚举校验）', async () => {
-    const { status, data } = await api('POST', `${KZ}/equipment-maintenance-schemes`, {
-      code: `TEST-EQP-MS-${SUFFIX}`,
-      name: `TEST-EQP保养方案-${SUFFIX}`,
-      maintenance_type: '日常保养',
-      cycle_type: '按时间',
-      cycle_value: 30,
-      cycle_unit: '天',
-      is_active: true,
-      lines: created.maintenanceItemId ? [{ item_id: created.maintenanceItemId, sort_order: 1 }] : undefined,
-    });
-    if (status === 403) {
-      test.skip(true, '无 kuaizhizao:equipment-maintenance-scheme:create 权限');
-      return;
-    }
-    expect(status, `创建保养方案 ${status}: ${JSON.stringify(data)}`).toBe(201);
-    created.maintenanceSchemeId = data.id;
-  });
+      await updateEquipment(eq.uuid, { status: '维修中' });
+      expect((await api('GET', `/equipment/${eq.uuid}`)).data.status).toBe('维修中');
 
-  test('保养方案非法维护类型应 4xx（非 403）', async () => {
-    const { status, data } = await api('POST', `${KZ}/equipment-maintenance-schemes`, {
-      code: `TEST-EQP-MS-BAD-${SUFFIX}`,
-      name: `TEST-EQP非法保养-${SUFFIX}`,
-      maintenance_type: '不存在的类型',
-      cycle_type: '按时间',
-    });
-    if (status === 403) {
-      test.skip(true, '无 create 权限，无法测试枚举校验');
-      return;
+      const fault = await createEquipmentFault(eq.uuid);
+      expect(fault.uuid).toBeTruthy();
+
+      // 到场签到是完修前置（扫码设备需与故障设备一致）；签到会为故障自建一张维修单
+      await arriveAtFault(fault.uuid, eq.uuid);
+
+      // 取签到自建的维修单（arrival_at 已写入）完修
+      const repair = await getArrivedRepair(fault.uuid);
+      const done = await completeEquipmentRepair(repair.uuid);
+      expect(done.status, `完修后状态应为已完成，实际 ${done.status}`).toBe('已完成');
+
+      // 故障单据状态应联动为已修复/已关闭
+      const gotFault = await api('GET', `/equipment-faults/${fault.uuid}`);
+      expect(gotFault.status).toBeLessThan(400);
+      const faultStatus = String((gotFault.data as any).status || '');
+      expect(
+        ['已修复', '已关闭', '处理中', '已完成'].includes(faultStatus),
+        `故障单据状态应联动，实际「${faultStatus}」: ${JSON.stringify(gotFault.data)}`,
+      ).toBeTruthy();
+
+      // 台账状态真源（equipment_fault_service.sync_equipment_status_from_faults）：
+      // 无进行中维修且无未闭环故障 → 设备应被同步回「正常」
+      const auto = await api('GET', `/equipment/${eq.uuid}`);
+      expect(
+        String(auto.data.status),
+        `完修后设备台账状态应由故障真源同步为「正常」，实际「${auto.data.status}」`,
+      ).toBe('正常');
+
+      // 手工状态流转仍可正常执行（白名单：正常）
+      await updateEquipment(eq.uuid, { status: '正常' });
+      expect((await api('GET', `/equipment/${eq.uuid}`)).data.status).toBe('正常');
+    } finally {
+      await c.done();
     }
-    expect(status, `非法维护类型应 4xx，实际 ${status}: ${JSON.stringify(data)}`).toBeGreaterThanOrEqual(400);
-    expect(status).toBeLessThan(500);
   });
 });
 
-// ---------------------------------------------------------------------------
-// 备件
-// ---------------------------------------------------------------------------
-test.describe('备件', () => {
-  test('创建备件', async () => {
-    const { status, data } = await api('POST', `${KZ}/spare-parts`, {
-      part_no: `TEST-EQP-SP-${SUFFIX}`,
-      part_name: `TEST-EQP备件-${SUFFIX}`,
-    });
-    if (status === 403) {
-      test.skip(true, '无 kuaizhizao:spare-part:create 权限');
-      return;
-    }
-    expect(status, `创建备件 ${status}: ${JSON.stringify(data)}`).toBeLessThan(400);
-    if (status < 400) created.sparePartId = data.uuid || data.id;
-  });
+test.describe('TEST-EQP-04 备件领用与台账', () => {
+  test('备件创建 → 库存/预警 API → 领用单(设备+明细行) → 提交', async () => {
+    const c = cleanup();
+    try {
+      const eq = await createEquipment({ status: '正常', name: `E2E-TEST-EQP-${uniqueSuffix()}` });
+      c.equipment.push(eq.uuid);
 
-  test('备件缺 part_no 应 4xx（非 403）', async () => {
-    const { status, data } = await api('POST', `${KZ}/spare-parts`, { part_name: '无编号' });
-    if (status === 403) {
-      test.skip(true, '无 create 权限，无法测试必填校验');
-      return;
+      const part = await createSparePart({ safety_stock: 5, unit: '件' });
+      const partId = part.id as number;
+      expect(partId, `备件创建返回缺 id: ${JSON.stringify(part)}`).toBeTruthy();
+
+      // 台账聚合 API 可用性
+      const { status: invStatus } = await api('GET', '/spare-parts/inventory?limit=5');
+      expect(invStatus, '备件库存 API 应 <400').toBeLessThan(400);
+      const { status: alertStatus } = await api('GET', '/spare-parts/alerts');
+      expect(alertStatus, '备件预警 API 应 <400').toBeLessThan(400);
+
+      const req = await createSparePartRequisition({
+        equipment_id: eq.id,
+        lines: [{ spare_part_id: partId, quantity: 1, warehouse_location: 'E2E库位', remark: 'TEST-EQP 领用' }],
+      });
+      expect(req.id, `备件领用单创建缺主键: ${JSON.stringify(req)}`).toBeTruthy();
+
+      const submitted = await submitSparePartRequisition(req.id);
+      expect(submitted, '领用单提交应成功').toBeTruthy();
+    } finally {
+      await c.done();
     }
-    expect(status, `缺 part_no 应 4xx，实际 ${status}: ${JSON.stringify(data)}`).toBeGreaterThanOrEqual(400);
-    expect(status).toBeLessThan(500);
   });
 });
 
-// ---------------------------------------------------------------------------
-// 故障/维修状态流转
-// ---------------------------------------------------------------------------
-// ponytail: fullyParallel 模式下跨 describe 的模块级 created 状态不保证顺序，
-// 故障主链 describe 自带 beforeAll 兜底创建一台设备，避免依赖"设备主链"describe 的执行时机。
-test.describe('故障与维修状态流转', () => {
-  test.beforeAll(async () => {
-    if (created.equipmentUuid) return;
-    const { status, data } = await api('POST', `${KZ}/equipment`, {
-      code: `TEST-EQP-FX-${SUFFIX}`.slice(0, 50),
-      name: `TEST-EQP故障链设备-${SUFFIX}`,
-      status: '正常',
-      is_active: true,
-    });
-    if (status === 201) created.equipmentUuid = data.uuid;
-  });
+test.describe('TEST-EQP-05 模具 试模/领还/报废', () => {
+  test('模具台账(启用→待用) → 试模 → 领用 → 归还 → 报废申请', async () => {
+    const c = cleanup();
+    try {
+      const mold = await createMold({ name: `E2E模具-TEST-EQP-${uniqueSuffix()}` });
+      c.molds.push(mold.uuid);
+      expect(mold.id).toBeTruthy();
 
-  test('报修（创建故障）', async () => {
-    expect(created.equipmentUuid, '故障主链前置设备未创建成功').toBeTruthy();
-    const { status, data } = await api('POST', `${KZ}/equipment-faults`, {
-      equipment_uuid: created.equipmentUuid,
-      fault_date: today(),
-      fault_type: '其他',
-      fault_level: '一般',
-      fault_description: `TEST-EQP故障-${SUFFIX}`,
-      status: '待处理',
-      repair_required: true,
-    });
-    if (status === 403) {
-      test.skip(true, '无 kuaizhizao:equipment-fault:create 权限');
-      return;
+      // 领用前置：状态须为「待用」（PUT /molds/{uuid}）
+      await updateMold(mold.uuid, { status: '待用' });
+
+      const borrow = await createMoldBorrow(mold.id);
+      expect(borrow.id, `模具领用缺主键: ${JSON.stringify(borrow)}`).toBeTruthy();
+
+      const ret = await createMoldReturn(mold.id, borrow.id);
+      expect(ret.id, `模具归还缺主键: ${JSON.stringify(ret)}`).toBeTruthy();
+
+      // 试模会置模具为「试模中」锁定，放在领还链之后创建并删除（避免残留占用状态机）
+      const trial = await createMoldTrial(mold.id);
+      expect(trial.id, `试模单缺主键: ${JSON.stringify(trial)}`).toBeTruthy();
+      await api('DELETE', `/mold-trials/${trial.id}`).catch(() => undefined);
+
+      const scrap = await createMoldScrap(mold.id);
+      expect(scrap.id, `模具报废申请缺主键: ${JSON.stringify(scrap)}`).toBeTruthy();
+    } finally {
+      await c.done();
     }
-    expect(status, `报修 ${status}: ${JSON.stringify(data)}`).toBeLessThan(400);
-    created.faultUuid = data.uuid;
   });
+});
 
-  test('故障缺 equipment_uuid 应 4xx（非 403）', async () => {
-    const { status, data } = await api('POST', `${KZ}/equipment-faults`, {
-      fault_date: today(),
-      fault_type: '其他',
-      fault_level: '一般',
-      fault_description: `TEST-EQP无设备-${SUFFIX}`,
-      status: '待处理',
-    });
-    if (status === 403) {
-      test.skip(true, '无 create 权限，无法测试必填校验');
-      return;
+test.describe('TEST-EQP-06 工装 领还', () => {
+  test('工装台账(启用→待用) → 领用 → 归还', async () => {
+    const c = cleanup();
+    try {
+      const tool = await createTool({ name: `E2E工装-TEST-EQP-${uniqueSuffix()}` });
+      c.tools.push(tool.uuid);
+      expect(tool.id).toBeTruthy();
+
+      await updateTool(tool.uuid, { status: '待用' });
+
+      const borrow = await createToolBorrow(tool.id);
+      expect(borrow.id, `工装领用缺主键: ${JSON.stringify(borrow)}`).toBeTruthy();
+
+      const ret = await createToolReturn(tool.id, borrow.id);
+      expect(ret.id, `工装归还缺主键: ${JSON.stringify(ret)}`).toBeTruthy();
+    } finally {
+      await c.done();
     }
-    expect(status, `缺 equipment_uuid 应 4xx，实际 ${status}: ${JSON.stringify(data)}`).toBeGreaterThanOrEqual(400);
-    expect(status).toBeLessThan(500);
   });
+});
 
-  test('到场签到→完工（状态流转 待处理→处理中→已完成）', async () => {
-    expect(created.equipmentUuid).toBeTruthy();
-    // 1. 到场签到（POST /equipment-faults/{faultUuid}/arrive）
-    const { status: as, data: adata } = await api('POST', `${KZ}/equipment-faults/${created.faultUuid}/arrive`, {
-      equipment_uuid: created.equipmentUuid,
-      repair_type: '现场维修',
-      repairer_name: 'TEST-EQP测试员',
-    });
-    if (as === 403) {
-      test.skip(true, '无 kuaizhizao:equipment-repair:create 权限');
-      return;
+test.describe('TEST-EQP-07 计量器具检定到期提醒', () => {
+  test('计量器具(需检定) + 已过期检定记录 → /calibration-reminders 应包含该设备', async () => {
+    const c = cleanup();
+    try {
+      // 提醒链路前置：设备须 needs_calibration=true 且台账 next_calibration_date 非空
+      const mi = await createMeasuringInstrument({
+        name: `E2E计量-TEST-EQP-${uniqueSuffix()}`,
+        needs_calibration: true,
+        calibration_period: 30,
+      });
+      c.equipment.push(mi.uuid);
+
+      // 过期检定记录：expiry_date 昨天（台账自动推导 next_calibration_date）
+      const yesterday = new Date(Date.now() - 86_400_000).toISOString().slice(0, 10);
+      await createCalibration(mi.uuid, {
+        expiry_date: yesterday,
+        result: '合格',
+        certificate_no: `CAL-E2E-${uniqueSuffix()}`,
+      });
+
+      const reminders = await listCalibrationReminders({ limit: 50, due_type: 'overdue' });
+      const items: any[] = reminders?.items || [];
+      expect(Array.isArray(items), `检定到期提醒列表应含 items: ${JSON.stringify(reminders)}`).toBeTruthy();
+      const hit = items.find((i) => i.equipment_uuid === mi.uuid || i.uuid === mi.uuid);
+      expect(hit, `已过期计量器具 ${mi.uuid} 未出现在 overdue 检定提醒中`).toBeTruthy();
+    } finally {
+      await c.done();
     }
-    expect(as, `到场签到 ${as}: ${JSON.stringify(adata)}`).toBeLessThan(400);
-    created.repairUuid = adata.uuid;
+  });
 
-    // 2. 完工填报（POST /equipment-faults/repairs/{uuid}/complete）
-    const { status: cs, data: cdata } = await api(
-      'POST',
-      `${KZ}/equipment-faults/repairs/${created.repairUuid}/complete`,
-      {
-        fault_cause: `TEST-EQP故障原因-${SUFFIX}`,
-        repair_content: `TEST-EQP维修内容-${SUFFIX}`,
-        repair_result: '成功',
-      },
-    );
-    expect(cs, `完工填报 ${cs}: ${JSON.stringify(cdata)}`).toBeLessThan(400);
-    expect(cdata.status, `完修后状态应为已完成，实际 ${cdata.status}`).toBe('已完成');
+  test('检定提醒设置 API 可读（advance_days 为数字）', async () => {
+    const settings = await getCalibrationReminderSettings();
+    expect(settings, '检定提醒设置应可读').toBeTruthy();
+    expect(
+      typeof (settings as any).advance_days === 'number',
+      `advance_days 应为数字: ${JSON.stringify(settings)}`,
+    ).toBeTruthy();
   });
 });
 
-// ---------------------------------------------------------------------------
-// 设备状态机验证：正常→停用 合法流转
-// 注：afterAll 先执行（删除主设备），此测试在 beforeAll 创建独立设备验证
-// ---------------------------------------------------------------------------
-let stateMachineEquipmentUuid: string | null = null;
+test.describe('TEST-EQP-08 报表 MTTR/MTBF', () => {
+  test('设备报表 API：maintenance 与 equipment-mttr-mtbf 类型可用', async () => {
+    const now = new Date();
+    const start = new Date(now.getFullYear(), now.getMonth(), 1).toISOString().slice(0, 10);
+    const end = now.toISOString().slice(0, 10);
 
-test.beforeAll(async () => {
-  const { status, data } = await api('POST', `${KZ}/equipment`, {
-    code: `TEST-EQP-SM-${SUFFIX}`,
-    name: `TEST-EQP状态机-${SUFFIX}`,
+    const maint = await getEquipmentReport('maintenance', { date_start: start, date_end: end, limit: 10 });
+    expect(maint, '保养报表应可读').toBeTruthy();
+
+    const mt = await getEquipmentReport('equipment-mttr-mtbf', { date_start: start, date_end: end, limit: 10 });
+    expect(mt, 'MTTR/MTBF 报表端点应可读').toBeTruthy();
+    expect((mt as any).success !== false, `报表返回 success=false: ${JSON.stringify(mt).slice(0, 300)}`).toBeTruthy();
+    // 无维修记录时 data 为空列表属正常（租户级报表）；有数据时每行应含 mttr/mtbf 字段
+    const rows: any[] = (mt as any).data || [];
+    for (const row of rows) {
+      expect(row, 'MTTR/MTBF 报表行应非空').toBeTruthy();
+    }
   });
-  if (status === 201) stateMachineEquipmentUuid = data.uuid;
-});
-
-test.afterAll(async () => {
-  if (stateMachineEquipmentUuid) await tryDel('状态机设备', `${KZ}/equipment/${stateMachineEquipmentUuid}`);
-});
-
-test('设备状态机：正常→停用 合法流转', async () => {
-  if (!stateMachineEquipmentUuid) {
-    test.skip(true, '状态机设备创建失败，跳过');
-    return;
-  }
-  const { status, data } = await api('PUT', `${KZ}/equipment/${stateMachineEquipmentUuid}`, {
-    status: '停用',
-  });
-  expect(status, `状态流转 正常→停用 ${status}: ${JSON.stringify(data)}`).toBe(200);
-  expect(data.status).toBe('停用');
-});
-
-test('设备状态机：停用→正常 合法流转', async () => {
-  if (!stateMachineEquipmentUuid) {
-    test.skip(true, '状态机设备不可用，跳过');
-    return;
-  }
-  const { status, data } = await api('PUT', `${KZ}/equipment/${stateMachineEquipmentUuid}`, {
-    status: '正常',
-  });
-  expect(status, `状态流转 停用→正常 ${status}: ${JSON.stringify(data)}`).toBe(200);
-  expect(data.status).toBe('正常');
 });

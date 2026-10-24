@@ -817,6 +817,14 @@ export const AUTOMATION_CATEGORIES: ConfigCategory[] = createCategories({
       sourcePath: 'parameters.planning.auto_push_purchase_on_computation_complete',
       type: 'boolean',
     },
+    {
+      key: 'planning.auto_push_work_order_on_computation_complete',
+      nameKey: 'pages.system.configCenter.param.planning_auto_push_work_order_on_computation_complete',
+      descriptionKey: 'pages.system.configCenter.param.planning_auto_push_work_order_on_computation_complete_desc',
+      source: 'business_config',
+      sourcePath: 'parameters.planning.auto_push_work_order_on_computation_complete',
+      type: 'boolean',
+    },
   ],
   procurement: [
     {
@@ -853,7 +861,6 @@ export const AUTOMATION_CATEGORIES: ConfigCategory[] = createCategories({
     },
   ],
   production: [
-    { key: 'work_order.auto_generate', nameKey: 'pages.system.configCenter.param.work_order_auto_generate', descriptionKey: 'pages.system.configCenter.param.work_order_auto_generate_desc', source: 'business_config', sourcePath: 'parameters.work_order.auto_generate', type: 'boolean' },
     {
       key: 'work_order.last_operation_auto_inbound_mode',
       nameKey: 'pages.system.configCenter.param.work_order_last_operation_auto_inbound_mode',

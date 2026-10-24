@@ -116,20 +116,20 @@ class RbacBlockedError extends Error {
 }
 
 async function ensureSupplierAndMaterial() {
+  // ponytail: 列表形态兼容：顶层 {items,total}（物料/多数 KZ 接口）或 data:{data|items}（供应商）
+  const listOf = (d: any) => (Array.isArray(d?.items) ? d.items : Array.isArray(d?.data?.items) ? d.data.items : Array.isArray(d?.data?.data) ? d.data.data : Array.isArray(d?.data) ? d.data : []);
   // 优先找已有 TEST-PUR 供应商/物料；找不到再找任意一条（403 时跳过复用直接自造）
   const list = await api('GET', `${MD}/supply-chain/suppliers?limit=1&keyword=TEST-PUR`);
   let supplier: any =
-    list.status < 400 && Array.isArray(list.data?.data) && list.data.data.length > 0
-      ? list.data.data[0]
+    list.status < 400 && listOf(list.data).length > 0
+      ? listOf(list.data)[0]
       : null;
   if (!supplier) {
     if (list.status === 403) markRbac('GET /master-data suppliers', list.status, list.data);
     const any = await api('GET', `${MD}/supply-chain/suppliers?limit=1`);
     if (any.status === 403) markRbac('GET /master-data suppliers (any)', any.status, any.data);
-    supplier =
-      any.status < 400 && Array.isArray(any.data?.data) && any.data.data.length > 0
-        ? any.data.data[0]
-        : null;
+    const anySups = listOf(any.data);
+    supplier = anySups.length > 0 ? anySups[0] : null;
   }
   if (supplier) {
     created.supplierId = supplier.id;
@@ -153,16 +153,15 @@ async function ensureSupplierAndMaterial() {
   }
 
   const ml = await api('GET', `${MD}/materials?limit=1&keyword=TEST-PUR`);
-  let material: any =
-    ml.status < 400 && Array.isArray(ml.data?.data) && ml.data.data.length > 0 ? ml.data.data[0] : null;
+  // ponytail: 物料接口顶层 {items,total}；供应商接口 data:{data}；两种形态都读
+  const matOf = (d: any) => (Array.isArray(d?.items) ? d.items : Array.isArray(d?.data?.items) ? d.data.items : Array.isArray(d?.data?.data) ? d.data.data : Array.isArray(d?.data) ? d.data : []);
+  let material: any = ml.status < 400 && matOf(ml.data).length > 0 ? matOf(ml.data)[0] : null;
   if (!material) {
     if (ml.status === 403) markRbac('GET /master-data materials', ml.status, ml.data);
     const mAny = await api('GET', `${MD}/materials?limit=1`);
     if (mAny.status === 403) markRbac('GET /master-data materials (any)', mAny.status, mAny.data);
-    material =
-      mAny.status < 400 && Array.isArray(mAny.data?.data) && mAny.data.data.length > 0
-        ? mAny.data.data[0]
-        : null;
+    const anyMats = matOf(mAny.data);
+    material = anyMats.length > 0 ? anyMats[0] : null;
   }
   if (material) {
     created.materialId = material.id;
@@ -279,11 +278,21 @@ test.describe('采购管理 API 列表可用性', () => {
   });
 
   test('采购订单核心写接口可达（业务校验层：空明细应 4xx 或成功）', async () => {
+    // ponytail: 原写死 supplier_id:1，租户 3 无该供应商 → 后端返回业务 404"供应商不存在"（NotFound 语义，非路由缺失）误报。
+    //          改用 ensureSupplierAndMaterial 的真实供应商 id（找不到跳过）
+    if (created.supplierId === 0) {
+      try {
+        await ensureSupplierAndMaterial();
+      } catch (e) {
+        rbacBlocked.push(`smoke 前置 ensureSupplierAndMaterial: ${(e as Error).message}`);
+      }
+    }
+    if (created.supplierId === 0) test.skip(true, '无可用供应商（上游被拦截），smoke 跳过');
     // 接口可达即可：允许 2xx（创建成功）或 4xx（业务校验/RBAC 拒绝）；
-    // 404/5xx 才说明接口不可用（真实缺陷）
+    // 路由 404/5xx 才说明接口不可用（真实缺陷）；业务 404（供应商不存在）不再误报
     const r = await api('POST', `${KZ}/purchase-orders`, {
       order_code: `TEST-PUR-PO-${RUN_ID}-SMOKE`,
-      supplier_id: 1,
+      supplier_id: created.supplierId,
       supplier_name: 'TEST',
       order_date: today(),
       delivery_date: plusDays(14),
@@ -292,7 +301,7 @@ test.describe('采购管理 API 列表可用性', () => {
     });
     markRbac('POST /purchase-orders (smoke)', r.status, r.data);
     expect(r.status, `创建接口应 2xx/4xx，实际 ${r.status}: ${JSON.stringify(r.data)}`).toBeLessThan(500);
-    expect(r.status, `创建接口不应 404，实际 ${r.status}`).not.toBe(404);
+    expect(r.status, `创建接口不应 404（供应商已 ensure），实际 ${r.status}`).not.toBe(404);
     const r2 = await api('POST', `${KZ}/purchase-requisitions`, {
       requisition_name: 'TEST-PUR申请-smoke',
       requisition_code: `TEST-PUR-REQ-${RUN_ID}-SMOKE`,
@@ -371,7 +380,15 @@ test.describe('采购订单 主链（新建→查询→编辑→删除）', () =
     markRbac('GET /purchase-orders', list.status, list.data);
     if (list.status === 403) test.skip(true, '采购订单列表 403 RBAC');
     expect(list.status, `列表查询 ${list.status}`).toBe(200);
-    const items = Array.isArray(list.data?.items) ? list.data.items : Array.isArray(list.data) ? list.data : [];
+    // ponytail: /purchase-orders 列表响应体为 {data: [...], total, success}（api() 的 data 字段=整个响应体）；
+    //          原读法 list.data?.items 恒 undefined → 0 命中误报（PUR-NEW 非缺陷，实为响应形态读取错）
+    const items = Array.isArray(list.data?.data)
+      ? list.data.data
+      : Array.isArray(list.data)
+        ? list.data
+        : Array.isArray(list.data?.items)
+          ? list.data.items
+          : [];
     const hit = items.find((o: any) => o.id === poId);
     expect(hit, `列表未命中新建订单 ${poId}（返回 ${items.length} 条）`).toBeTruthy();
 
@@ -397,7 +414,11 @@ test.describe('采购订单 主链（新建→查询→编辑→删除）', () =
   test('编辑草稿订单成功', async () => {
     if (created.poIds.length === 0) test.skip(true, '无可用 PO（上游被 RBAC 拦截）');
     const poId = created.poIds[created.poIds.length - 1];
+    // ponytail: 采购订单更新 schema 为完整对象（supplier_id/supplier_name 等必填，非 PATCH）；
+    //          仅发 {notes} 会 422（缺必填字段）。改用完整 poPayload + notes 覆盖
     const r = await api('PUT', `${KZ}/purchase-orders/${poId}`, {
+      ...poPayload({ order_code: undefined }),
+      id: poId,
       notes: 'E2E编辑后可删除',
     });
     if (r.status === 403) test.skip(true, `采购订单编辑 403 RBAC：${JSON.stringify(r.data)}`);
@@ -786,7 +807,8 @@ test('清理测试数据', async () => {
 test('清理后复查残留（软删记录）', async () => {
   const kw = `TEST-PUR-PO-`;
   const r = await api('GET', `${KZ}/purchase-orders?limit=100&keyword=${encodeURIComponent(kw)}`);
-  const items = Array.isArray(r.data?.items) ? r.data.items : Array.isArray(r.data) ? r.data : [];
+  // ponytail: 列表响应体 {data: [...], total}；api() 的 data 字段=整个响应体
+  const items = Array.isArray(r.data?.data) ? r.data.data : Array.isArray(r.data) ? r.data : Array.isArray(r.data?.items) ? r.data.items : [];
   const mine = items.filter((o: any) => created.poIds.includes(o.id));
   expect(mine, `残留 PO: ${JSON.stringify(mine.map((o: any) => o.id))}`).toEqual([]);
 });
