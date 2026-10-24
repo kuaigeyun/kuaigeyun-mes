@@ -81,6 +81,8 @@ PAGE_CODE_TO_FIXED_TEXT_PRESET: Dict[str, str] = {
     "kuaizhizao-quality-finished-goods-inspection": "CPJY",  # 成品检验
     "kuaizhizao-quality-inspection-plan": "ZJFA",  # 质检方案
     "kuaizhizao-quality-oqc-inspection": "CHJY",  # 出货检验
+    "kuaizhizao-quality-outsource-inspection": "OSQC",  # 委外检验
+    "kuaizhizao-quality-quality-patrol": "PAT",  # 质量巡检
     "kuaizhizao-quality-eight-d-report": "BD",  # 8D报告
     "kuaizhizao-quality-complaint": "TS",  # 质量投诉（编码中心，禁止 RC 硬编码）
     "kuaizhizao-supplier-eval": "SE",  # 供应商评价（R-03）
@@ -1185,6 +1187,30 @@ CODE_RULE_PAGES: List[CodeRulePageConfig] = [
         "module_icon": "tool",
         "auto_generate": True,
         "rule_code": "OQC_INSPECTION_CODE",
+        "allow_manual_edit": True,
+    },
+    {
+        "page_code": "kuaizhizao-quality-outsource-inspection",
+        "page_name": "委外检验",
+        "page_path": "/apps/kuaizhizao/quality-management/outsource-inspection",
+        "code_field": "inspection_code",
+        "code_field_label": "委外检验单编码",
+        "module": "快格轻制造",
+        "module_icon": "tool",
+        "auto_generate": True,
+        "rule_code": "OUTSOURCE_INSPECTION_CODE",
+        "allow_manual_edit": True,
+    },
+    {
+        "page_code": "kuaizhizao-quality-quality-patrol",
+        "page_name": "质量巡检",
+        "page_path": "/apps/kuaizhizao/quality-management/quality-patrol",
+        "code_field": "inspection_code",
+        "code_field_label": "质量巡检单编码",
+        "module": "快格轻制造",
+        "module_icon": "tool",
+        "auto_generate": True,
+        "rule_code": "QUALITY_PATROL_CODE",
         "allow_manual_edit": True,
     },
     {

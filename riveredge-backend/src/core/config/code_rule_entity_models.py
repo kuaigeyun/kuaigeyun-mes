@@ -198,6 +198,10 @@ ENTITY_MODEL_BY_RULE_CODE: Dict[str, Tuple[str, str]] = {
         "apps.kuaizhizao.models.outsource_work_order",
         "OutsourceMaterialReturn",
     ),
+    "OUTSOURCE_INSPECTION_CODE": (
+        "apps.kuaizhizao.models.outsource_inspection",
+        "OutsourceInspection",
+    ),
     "OUTSOURCE_ORDER_CODE": ("apps.kuaizhizao.models.outsource_order", "OutsourceOrder"),
     "OUTSOURCE_PRODUCT_RETURN_CODE": (
         "apps.kuaizhizao.models.outsource_work_order",
@@ -305,6 +309,7 @@ ENTITY_MODEL_BY_RULE_CODE: Dict[str, Tuple[str, str]] = {
     "QUALITY_COMPLAINT_PQC_CODE": ("apps.kuaizhizao.models.quality_complaint", "QualityComplaint"),
     "QUALITY_COMPLAINT_OQC_CODE": ("apps.kuaizhizao.models.quality_complaint", "QualityComplaint"),
     "QUALITY_COMPLAINT_CUSTOMER_CODE": ("apps.kuaizhizao.models.quality_complaint", "QualityComplaint"),
+    "QUALITY_PATROL_CODE": ("apps.kuaizhizao.models.quality_patrol", "QualityPatrol"),
     "SUPPLIER_EVALUATION_CODE": (
         "apps.kuaizhizao.models.supplier_evaluation",
         "SupplierEvaluation",

@@ -4093,7 +4093,7 @@ class SalesOrderService:
                 flow_reopened=reopened,
             )
             revoke_state = resolve_sales_order_revoke_state(landing=landing)
-            # 撤回需求计算：未执行（含草稿）下游由 withdraw 级联删除；已执行则拦截。
+            # 撤回需求计算：仅草稿未审核下游可级联删；已审核/已执行须先反审删下游。
             demand = await self._get_linked_demand(tenant_id, sales_order_id)
             if demand and demand.pushed_to_computation:
                 await self.withdraw_sales_order_from_computation(tenant_id, sales_order_id)

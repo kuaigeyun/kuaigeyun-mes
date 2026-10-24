@@ -12154,6 +12154,11 @@ export default {
   'app.kuaizhizao.salesOrder.withdrawFailed': '撤回失败',
   'app.kuaizhizao.salesOrder.importDataEmpty': '导入数据为空',
   'app.kuaizhizao.salesOrder.noValidRows': '没有有效的数据行',
+  'app.kuaizhizao.salesOrder.listImport.importing': '正在导入销售订单...',
+  'app.kuaizhizao.salesOrder.listImport.missingRequiredColumns':
+    '缺少必填列：客户、订单日期、产品编号、数量',
+  'app.kuaizhizao.salesOrder.listImport.orderDateRequired': '订单日期不能为空',
+  'app.kuaizhizao.salesOrder.listImport.customerNotFound': '未找到客户：{{name}}',
   'app.kuaizhizao.salesOrder.importErrorDetail': '导入错误详情',
   'app.kuaizhizao.salesOrder.batchImportFailed': '批量导入失败',
   'app.kuaizhizao.salesOrder.noValidData': '未检测到有效数据（请确保产品编号不为空）',
@@ -31995,6 +32000,26 @@ export default {
     '主数据工艺菜单同步会刷新快研发侧栏',
   'pages.dashboard.updateLog.entries.kuaiplm-process-menu-peer-sync-r01.description':
     '工艺数据由快研发接管时，同步主数据或一键同步菜单会按磁盘 manifest 重写快研发 core_menus，并识别库内多余的旧图纸子菜单路径，避免 manifest 已扁平但侧栏仍显示反查发放借阅。',
+  'pages.dashboard.updateLog.entries.demand-replan-execute-pending-partial-r01.title':
+    '需求变更重算执行已修复空跑与部分失败关单',
+  'pages.dashboard.updateLog.entries.demand-replan-execute-pending-partial-r01.description':
+    '影响分析与任务范围纳入待执行需求计算（首次运算）；完成/失败仍走重算。部分失败时任务与事件记失败、不关单，可重试。',
+  'pages.dashboard.updateLog.entries.demand-computation-block-approved-downstream-cascade-r01.title':
+    '需求计算不再级联删除已审核下游',
+  'pages.dashboard.updateLog.entries.demand-computation-block-approved-downstream-cascade-r01.description':
+    '撤回或删除需求计算时，已审核、已下达或已履约的工单/采购单/采购申请会拦截并提示先反审核再删除下游；仅草稿且未审核的下游仍可级联清理。',
+  'pages.dashboard.updateLog.entries.sales-order-list-import-line-items-r01.title':
+    '销售订单导入支持产品明细',
+  'pages.dashboard.updateLog.entries.sales-order-list-import-line-items-r01.description':
+    '列表批量导入模板增加产品编号、数量、单价等明细列；同一订单编号（或客户+订单日期）多行合并为一单并写入行项目，与销售合同导入一致。',
+  'pages.dashboard.updateLog.entries.quality-patrol-outsource-code-rule-entity-bind-r02.title':
+    '委外检验单号生成已修复',
+  'pages.dashboard.updateLog.entries.quality-patrol-outsource-code-rule-entity-bind-r02.description':
+    '委外检验编码规则已绑定库内实体并启用自动生成，与质量巡检一致，新建时可正常取号并按库内最大号校准序号。',
+  'pages.dashboard.updateLog.entries.quality-patrol-code-rule-entity-bind-r01.title':
+    '质量巡检单号生成已修复',
+  'pages.dashboard.updateLog.entries.quality-patrol-code-rule-entity-bind-r01.description':
+    '质量巡检编码规则已绑定库内实体并启用自动生成，新建巡检单可正常取号，序号可按库内最大号校准。',
   'pages.dashboard.updateLog.entries.platform-admin-cross-tenant-audit-actor-r01.title':
     '平台超管跨租户改用户已修复',
   'pages.dashboard.updateLog.entries.platform-admin-cross-tenant-audit-actor-r01.description':
