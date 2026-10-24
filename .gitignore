@@ -176,6 +176,8 @@ docs/feedback/
 # ===== 定制化应用（不入库）：规划文档、客户资料、独立移动端工程等 =====
 .custom/
 riveredge-adapt/
+# 好力 GO 等可选 OpenAPI 导出（本地 codegen 用，非运行时依赖）
+riveredge-backend/openapi/
 
 # ===== 本地单据产生工具（整目录不入库） =====
 .gen/

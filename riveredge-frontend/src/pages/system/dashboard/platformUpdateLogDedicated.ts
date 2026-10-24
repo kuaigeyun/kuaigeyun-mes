@@ -9,6 +9,44 @@ import type { PlatformUpdateLogEntry } from './platformUpdateLog';
 
 export const PLATFORM_UPDATE_LOG_DEDICATED: PlatformUpdateLogEntry[] = [
   {
+    id: 'haoligo-attendance-leave-rest-night-sync-r01',
+    date: '2026-10-24',
+    type: 'improvement',
+    scope: 'dedicated',
+    dedicatedAppCode: 'haoligo',
+    titleKey: 'pages.dashboard.updateLog.entries.haoligo-attendance-leave-rest-night-sync-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.haoligo-attendance-leave-rest-night-sync-r01.description',
+  },
+  {
+    id: 'haoligo-molds-batch-select-r01',
+    date: '2026-10-24',
+    type: 'improvement',
+    scope: 'dedicated',
+    dedicatedAppCode: 'haoligo',
+    titleKey: 'pages.dashboard.updateLog.entries.haoligo-molds-batch-select-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.haoligo-molds-batch-select-r01.description',
+  },
+  {
+    id: 'haoligo-hr-menu-isolation-r01',
+    date: '2026-10-24',
+    type: 'fix',
+    scope: 'dedicated',
+    dedicatedAppCode: 'haoligo',
+    titleKey: 'pages.dashboard.updateLog.entries.haoligo-hr-menu-isolation-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.haoligo-hr-menu-isolation-r01.description',
+  },
+  {
+    id: 'haoligo-attendance-day-register-copy-r01',
+    date: '2026-10-23',
+    type: 'fix',
+    scope: 'dedicated',
+    dedicatedAppCode: 'haoligo',
+    titleKey: 'pages.dashboard.updateLog.entries.haoligo-attendance-day-register-copy-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.haoligo-attendance-day-register-copy-r01.description',
+  },
+  {
     id: 'haoligo-output-record-prod-dept-list-r01',
     date: '2026-10-21',
     type: 'improvement',
