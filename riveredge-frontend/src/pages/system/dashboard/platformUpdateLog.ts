@@ -44,6 +44,94 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'kuaioa-attendance-fill-registrar-hint-r01',
+    date: '2026-10-24',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.kuaioa-attendance-fill-registrar-hint-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.kuaioa-attendance-fill-registrar-hint-r01.description',
+  },
+  {
+    id: 'kuaioa-attendance-register-empty-roster-r01',
+    date: '2026-10-24',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.kuaioa-attendance-register-empty-roster-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.kuaioa-attendance-register-empty-roster-r01.description',
+  },
+  {
+    id: 'kuaioa-attendance-fill-month-visible-r01',
+    date: '2026-10-24',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.kuaioa-attendance-fill-month-visible-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.kuaioa-attendance-fill-month-visible-r01.description',
+  },
+  {
+    id: 'kuaioa-attendance-roster-sync-failed-hint-r01',
+    date: '2026-10-24',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.kuaioa-attendance-roster-sync-failed-hint-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.kuaioa-attendance-roster-sync-failed-hint-r01.description',
+  },
+  {
+    id: 'kuaioa-leave-attendance-replay-on-get-r01',
+    date: '2026-10-24',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.kuaioa-leave-attendance-replay-on-get-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.kuaioa-leave-attendance-replay-on-get-r01.description',
+  },
+  {
+    id: 'kuaioa-attendance-leave-rest-sync-guard-r01',
+    date: '2026-10-24',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.kuaioa-attendance-leave-rest-sync-guard-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.kuaioa-attendance-leave-rest-sync-guard-r01.description',
+  },
+  {
+    id: 'kuaioa-leave-form-reason-attachment-full-row-r01',
+    date: '2026-10-24',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.kuaioa-leave-form-reason-attachment-full-row-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.kuaioa-leave-form-reason-attachment-full-row-r01.description',
+  },
+  {
+    id: 'kuaioa-attendance-fill-sme-polish-r01',
+    date: '2026-10-24',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.kuaioa-attendance-fill-sme-polish-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.kuaioa-attendance-fill-sme-polish-r01.description',
+  },
+  {
+    id: 'kuaioa-attendance-fill-cell-labels-r01',
+    date: '2026-10-24',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.kuaioa-attendance-fill-cell-labels-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.kuaioa-attendance-fill-cell-labels-r01.description',
+  },
+  {
+    id: 'kuaioa-attendance-regular-hours-edit-r01',
+    date: '2026-10-24',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.kuaioa-attendance-regular-hours-edit-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.kuaioa-attendance-regular-hours-edit-r01.description',
+  },
+  {
+    id: 'kuaioa-attendance-sync-leave-rest-night-r01',
+    date: '2026-10-24',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.kuaioa-attendance-sync-leave-rest-night-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.kuaioa-attendance-sync-leave-rest-night-r01.description',
+  },
+  {
     id: 'drawings-list-file-probe-hang-r03',
     date: '2026-10-23',
     type: 'fix',

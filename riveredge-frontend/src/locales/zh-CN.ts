@@ -4196,11 +4196,36 @@ export default {
   'app.kuaioa.attendance.fill': '填报',
   'app.kuaioa.attendance.fillTitle': '考勤填报',
   'app.kuaioa.attendance.fillHint':
-    '工作日默认正班已填，请填日常加班。周六标准工时计入周末加班；周日与法定节假日须手工填写加班小时。状态可选正常/请假/休息；夜班模板可勾选☆。提交后锁定。',
+    '每个日期格左侧有标签：正班=当天出勤小时（默认已按标准日工时预填）；加班=额外加班（勿把缺勤写这里）；状态=正常/请假/休息。只上半天：改正班小时，或录请假自动扣正班。周末/法定日无正班，只填加班。请假、休息、夜班登记会自动回写；「刷新名单」再同步。已关联请假的正班不可手改。提交后锁定。',
+  'app.kuaioa.attendance.fillLegend':
+    '日格：正班 / 加班 / 状态 / 夜班(模板开启时) / 登记人。半天请假通过后日格显示「请假扣Nh」且正班变少；左侧「请假天」仅计整天请假。周末法定只填加班。多人维护时请看各格登记人，避免改错他人填的日格。',
+  'app.kuaioa.attendance.registrar': '登记人',
+  'app.kuaioa.attendance.registrarUnknown': '未记录',
+  'app.kuaioa.attendance.regularTotal': '正班合计',
+  'app.kuaioa.attendance.leaveDaysTotal': '请假天',
+  'app.kuaioa.attendance.restDaysTotal': '休息天',
+  'app.kuaioa.attendance.batchDateRange': '批量日期',
+  'app.kuaioa.attendance.batchEmployees': '批量人员',
+  'app.kuaioa.attendance.batchEmployeesPlaceholder': '不选则本表全员',
+  'app.kuaioa.attendance.batchMarkSuccess': '已更新 {{count}} 个日格',
+  'app.kuaioa.attendance.refreshRosterConfirmTitle': '确认刷新名单？',
+  'app.kuaioa.attendance.refreshRosterHint':
+    '将补齐本月新入职人员日格，并按休息/夜班登记与已通过请假重写联动格；不会清空未联动日的手工加班。',
+  'app.kuaioa.attendance.regularHoursShort': '正班',
+  'app.kuaioa.attendance.otHoursShort': '加班',
+  'app.kuaioa.attendance.markLabel': '状态',
+  'app.kuaioa.attendance.nightShort': '夜班',
+  'app.kuaioa.attendance.regularHoursEditTitle': '正班小时（不足一个标准班可改小；已关联请假时不可改）',
+  'app.kuaioa.attendance.otHoursEditTitle': '加班小时（仅填真正加班，勿把缺勤写在这里）',
   'app.kuaioa.attendance.submit': '提交考勤',
   'app.kuaioa.attendance.reopen': '重新打开',
   'app.kuaioa.attendance.refreshRoster': '刷新名单',
-  'app.kuaioa.attendance.rosterRefreshed': '已按员工档案补齐考勤格',
+  'app.kuaioa.attendance.rosterRefreshed': '已刷新名单并同步联动登记',
+  'app.kuaioa.attendance.rosterRefreshedDetail':
+    '已刷新名单：请假回写 {{leave}} 格，休息 {{rest}} 格，夜班 {{night}} 格',
+  'app.kuaioa.attendance.rosterSyncFailed':
+    '联动同步未成功，考勤格可能仍是旧数据：{{detail}}',
+  'app.kuaioa.attendance.mark.leaveLinked': '请假(已联动)',
   'app.kuaioa.attendance.batchRest': '当日全员休息',
   'app.kuaioa.attendance.batchNight': '当日全员夜班',
   'app.kuaioa.attendance.otTotal': '加班合计',
@@ -4227,7 +4252,7 @@ export default {
   'app.kuaioa.attendance.registerDeleteHint':
     '将回滚对应月度考勤草稿中的休息/夜班标记；若相关考勤单已提交则无法删除。',
   'app.kuaioa.attendance.nightRegisterHint':
-    '新建时选择车间与夜班日期区间，写入夜班模板考勤草稿（标记☆）。可不选人员表示区间内全员。',
+    '新建时选择车间与夜班日期区间，写入夜班模板考勤草稿（标记夜班）。可不选人员表示区间内全员。',
   'app.kuaioa.attendance.workshopRequired': '请填写车间',
   'app.kuaioa.attendance.workDateRequired': '请选择日期',
   'app.kuaioa.attendance.workDateRangeRequired': '请选择日期区间',
@@ -4455,6 +4480,13 @@ export default {
   'app.kuaioa.welfare.departmentLabel': '部门：{{name}}',
   'app.kuaioa.welfare.seq': '序号',
   'app.kuaioa.welfare.sign': '领取签字',
+  'app.kuaioa.attendance.fillSheetTitle': '{{month}} {{workshop}} {{code}}',
+  'app.kuaioa.attendance.hintLeaveOtherMonth':
+    '本考勤单是 {{month}}。下列已通过请假不在本月，不会出现在这张表：{{detail}}。请打开对应年月的考勤单。',
+  'app.kuaioa.attendance.hintRosterEmpty':
+    '车间「{{workshop}}」本月没有可填报员工，休息登记和夜班登记无法写入日格。请先在员工档案填写该车间后再刷新名单。',
+  'app.kuaioa.attendance.hintNightTemplateOff':
+    '夜班登记 {{detail}} 未写入：本考勤单未开启夜班模板。请编辑考勤单勾选夜班模板后刷新名单。',
   'app.kuaioa.attendance.hintNewHires': '本月新入职：{{names}}',
   'app.kuaioa.attendance.hintLeftBlocked': '已离职员工离职次日起不可填：{{names}}',
   'app.kuaioa.deptTrainingApplication.code': '申请单号',
@@ -7793,6 +7825,9 @@ export default {
   'app.haoligo.molds.upkeepParamSets.detailTitle': '保养方案详情',
   'app.haoligo.molds.ledger.upkeepParamSet': '保养方案',
   'app.haoligo.menu.molds.outsource-vendors': '委外厂商',
+  'app.haoligo.molds.batchDeleteTitle': '确定要批量删除选中记录吗？',
+  'app.haoligo.molds.batchDeleteDescription': '将删除 {{count}} 条记录，删除后无法恢复，请谨慎操作。',
+  'app.haoligo.molds.batchDeletePartial': '删除完成：成功 {{done}} 条，失败 {{fail}} 条',
   'app.haoligo.molds.warehouse.title': '模具仓库',
   'app.haoligo.molds.warehouse.colCode': '仓库编码',
   'app.haoligo.molds.warehouse.colName': '仓库名称',
@@ -31995,6 +32030,50 @@ export default {
     '主数据工艺菜单同步会刷新快研发侧栏',
   'pages.dashboard.updateLog.entries.kuaiplm-process-menu-peer-sync-r01.description':
     '工艺数据由快研发接管时，同步主数据或一键同步菜单会按磁盘 manifest 重写快研发 core_menus，并识别库内多余的旧图纸子菜单路径，避免 manifest 已扁平但侧栏仍显示反查发放借阅。',
+  'pages.dashboard.updateLog.entries.kuaioa-attendance-fill-registrar-hint-r01.title':
+    '月度考勤日格底部显示登记人',
+  'pages.dashboard.updateLog.entries.kuaioa-attendance-fill-registrar-hint-r01.description':
+    '每个日期格底部展示该格登记人（最近写入人）；手改或联动同步后会更新。多人维护同一考勤表时可按格区分，避免改错他人填的日格。',
+  'pages.dashboard.updateLog.entries.kuaioa-attendance-register-empty-roster-r01.title':
+    '休息夜班登记无员工时不再假成功',
+  'pages.dashboard.updateLog.entries.kuaioa-attendance-register-empty-roster-r01.description':
+    '车间没有可登记员工时，休息登记和夜班登记会直接提示，不再生成空考勤单。考勤单未开夜班模板时会提示夜班登记未写入。没有日格的考勤单不能提交。已提交的考勤单需重新打开后才能再写入。',
+  'pages.dashboard.updateLog.entries.kuaioa-attendance-fill-month-visible-r01.title':
+    '月度考勤填报标明年月',
+  'pages.dashboard.updateLog.entries.kuaioa-attendance-fill-month-visible-r01.description':
+    '填报页显示考勤单年月、车间和单号，日期列改为月-日。已通过请假若不在本单月份，会提示去对应年月的考勤单查看，避免把 11 月 13 日当成 10 月请假日。',
+  'pages.dashboard.updateLog.entries.kuaioa-attendance-roster-sync-failed-hint-r01.title':
+    '月度考勤：联动同步失败可见提示',
+  'pages.dashboard.updateLog.entries.kuaioa-attendance-roster-sync-failed-hint-r01.description':
+    '打开草稿考勤单时若刷新名单或联动同步失败，不再静默忽略，会提示原因，避免仍显示 8 小时正班而误以为请假未联动。',
+  'pages.dashboard.updateLog.entries.kuaioa-leave-attendance-replay-on-get-r01.title':
+    '请假通过后自动回写月度考勤',
+  'pages.dashboard.updateLog.entries.kuaioa-leave-attendance-replay-on-get-r01.description':
+    '免审提交请假后立即回写考勤；打开草稿考勤单 GET 时重放请假/休息/夜班联动，半天假在日格显示正班减少与「请假扣Nh」。',
+  'pages.dashboard.updateLog.entries.kuaioa-attendance-leave-rest-sync-guard-r01.title':
+    '月度考勤刷新时休息登记不再覆盖请假日',
+  'pages.dashboard.updateLog.entries.kuaioa-attendance-leave-rest-sync-guard-r01.description':
+    '刷新名单同步休息登记时，跳过已有已通过请假的日期；刷新成功提示展示请假/休息/夜班回写格数。半天假联动体现在正班 4h 与「请假扣 4h」。',
+  'pages.dashboard.updateLog.entries.kuaioa-leave-form-reason-attachment-full-row-r01.title':
+    '请假出差弹窗事由与请假条附件通栏',
+  'pages.dashboard.updateLog.entries.kuaioa-leave-form-reason-attachment-full-row-r01.description':
+    '新建编辑请假出差时，事由与请假条附件各占一整行，不再并排半宽。',
+  'pages.dashboard.updateLog.entries.kuaioa-attendance-fill-sme-polish-r01.title':
+    '月度考勤填报体验优化',
+  'pages.dashboard.updateLog.entries.kuaioa-attendance-fill-sme-polish-r01.description':
+    '修正日列横滚宽度；草稿打开与刷新名单同步联动登记；左侧增加正班合计与请假/休息天汇总；批量休息与夜班支持日期区间与可选人员并提示更新格数；刷新名单前说明不覆盖未联动手工加班。',
+  'pages.dashboard.updateLog.entries.kuaioa-attendance-fill-cell-labels-r01.title':
+    '月度考勤填报日格增加正班加班状态标签',
+  'pages.dashboard.updateLog.entries.kuaioa-attendance-fill-cell-labels-r01.description':
+    '日期格改为「正班 / 加班 / 状态」带左侧标签的行式布局，周末法定仅显示加班；请假休息突出状态，避免裸数字难辨。',
+  'pages.dashboard.updateLog.entries.kuaioa-attendance-regular-hours-edit-r01.title':
+    '月度考勤可改正班小时并说明半天填法',
+  'pages.dashboard.updateLog.entries.kuaioa-attendance-regular-hours-edit-r01.description':
+    '工作日日格增加正班小时编辑（上格正班、下格加班）；不足标准班可改小正班或走请假自动扣减。已关联请假的日格禁止手改正班；填报说明已写清勿把缺勤填进加班。',
+  'pages.dashboard.updateLog.entries.kuaioa-attendance-sync-leave-rest-night-r01.title':
+    '月度考勤刷新同步请假休息夜班',
+  'pages.dashboard.updateLog.entries.kuaioa-attendance-sync-leave-rest-night-r01.description':
+    '草稿考勤「刷新名单」会按顺序回写休息登记、夜班登记与已通过请假到日格；出差类型仍不回写。',
   'pages.dashboard.updateLog.entries.drawings-list-file-probe-hang-r03.title':
     '图纸管理列表加载挂起已修复',
   'pages.dashboard.updateLog.entries.drawings-list-file-probe-hang-r03.description':
@@ -33605,6 +33684,22 @@ export default {
     '订单跟踪顶栏模糊搜索不生效',
   'pages.dashboard.updateLog.entries.haoligo-order-tracking-fuzzy-search-r01.description':
     '列表请求误从 params 取 keyword，而 UniTable 模糊词在 searchFormValues；已改为 pickListSearchKeyword，搜订单号等可正确过滤。',
+  'pages.dashboard.updateLog.entries.haoligo-attendance-leave-rest-night-sync-r01.title':
+    '月度考勤与请假休息夜班自动联动',
+  'pages.dashboard.updateLog.entries.haoligo-attendance-leave-rest-night-sync-r01.description':
+    '打开草稿考勤或点「刷新名单」时，自动回写已通过请假、休息登记与夜班登记到日格；由请假单回写的请假格不可手改，须先撤销请假。',
+  'pages.dashboard.updateLog.entries.haoligo-molds-batch-select-r01.title':
+    '模具管理列表支持多选与批量删除',
+  'pages.dashboard.updateLog.entries.haoligo-molds-batch-select-r01.description':
+    '模具台账、保养项、保养方案、模具仓库及单据中心各列表开启行多选与批量删除；台账仍保留批量修改。',
+  'pages.dashboard.updateLog.entries.haoligo-hr-menu-isolation-r01.title':
+    '人事考勤工资菜单收回好力 GO 定制页',
+  'pages.dashboard.updateLog.entries.haoligo-hr-menu-isolation-r01.description':
+    '员工档案、异动、请假、考勤与填报、岗位补贴、最低工资、生活费预支、奖惩、工资结算、福利批次、生活费发放、个人工资与年度统计等整页复制到好力 GO，菜单统一改挂 /apps/haoligo/hr；不再直链轻办公通用页。',
+  'pages.dashboard.updateLog.entries.haoligo-attendance-day-register-copy-r01.title':
+    '休息与夜班登记收回好力 GO 定制页',
+  'pages.dashboard.updateLog.entries.haoligo-attendance-day-register-copy-r01.description':
+    '休息/夜班登记整页复制到好力 GO（含操作列、多选与批量删除），菜单改挂 /apps/haoligo；不再直链轻办公通用页。',
   'pages.dashboard.updateLog.entries.haoligo-output-record-prod-dept-list-r01.title':
     '产出单列表生产部门列与筛选',
   'pages.dashboard.updateLog.entries.haoligo-output-record-prod-dept-list-r01.description':
