@@ -808,31 +808,68 @@ class DemandService(AppBaseService[Demand]):
             )
         return result if result is not None else await self.get_demand_by_id(tenant_id, demand_id)
 
+    @staticmethod
+    def _is_downstream_review_approved(review_status: object) -> bool:
+        """下游已审核（须先反审核再删，禁止上游跳级级联吞单）。"""
+        raw = str(review_status or "").strip()
+        if not raw:
+            return False
+        upper = raw.upper()
+        if upper in ("APPROVED", "AUDITED"):
+            return True
+        return raw in ("审核通过", "已通过", "已审核", "通过")
+
     async def _is_downstream_executed(
         self,
         tenant_id: int,
         target_type: str,
         target_id: int
     ) -> bool:
-        """判断下游单据是否已执行（已执行则不允许撤回）"""
+        """
+        下游是否禁止被需求计算撤回/删除级联吞掉。
+
+        已审核、已下达/执行中，或已有履约（报工/收货/转单）→ True，须用户先反审核并删除下游。
+        仅草稿且未审核可通过级联清理。
+        """
         if target_type == "work_order":
             from apps.kuaizhizao.models.work_order import WorkOrder
             from apps.kuaizhizao.models.reporting_record import ReportingRecord
             wo = await WorkOrder.get_or_none(tenant_id=tenant_id, id=target_id, deleted_at__isnull=True)
             if not wo:
                 return False
+            if self._is_downstream_review_approved(getattr(wo, "review_status", None)):
+                return True
+            status = str(getattr(wo, "status", "") or "").strip().lower()
+            if status in ("released", "in_progress"):
+                return True
             has_report = await ReportingRecord.filter(
                 tenant_id=tenant_id, work_order_id=target_id, deleted_at__isnull=True
             ).exists()
             if has_report:
                 return True
-            if wo.status == "in_progress":
+            if status == "completed" and not getattr(wo, "manually_completed", False):
                 return True
-            if wo.status == "completed" and not getattr(wo, "manually_completed", False):
-                return True  # 正常完成视为已执行
-            return False  # draft/released 或 指定结束且无报工 = 未执行
+            return False  # 仅草稿且未审核
         if target_type == "purchase_order":
+            from apps.kuaizhizao.models.purchase_order import PurchaseOrder
             from apps.kuaizhizao.models.purchase_receipt import PurchaseReceipt
+            po = await PurchaseOrder.get_or_none(
+                tenant_id=tenant_id, id=target_id, deleted_at__isnull=True
+            )
+            if not po:
+                return False
+            if self._is_downstream_review_approved(getattr(po, "review_status", None)):
+                return True
+            status = str(getattr(po, "status", "") or "").strip().upper()
+            if status and status not in (
+                "DRAFT",
+                "PENDING_REVIEW",
+                "REJECTED",
+                "待审核",
+                "已驳回",
+                "草稿",
+            ):
+                return True
             return await PurchaseReceipt.filter(
                 tenant_id=tenant_id, purchase_order_id=target_id, deleted_at__isnull=True
             ).exists()
@@ -841,7 +878,12 @@ class DemandService(AppBaseService[Demand]):
             req = await PurchaseRequisition.get_or_none(tenant_id=tenant_id, id=target_id, deleted_at__isnull=True)
             if not req:
                 return False
-            if req.status in ("部分转单", "全部转单"):
+            if self._is_downstream_review_approved(getattr(req, "review_status", None)):
+                return True
+            if req.status in ("部分转单", "全部转单", "PARTIAL_CONVERTED", "FULL_CONVERTED"):
+                return True
+            status = str(getattr(req, "status", "") or "").strip().upper()
+            if status in ("AUDITED", "APPROVED", "CONFIRMED") or req.status in ("已通过", "已审核"):
                 return True
             has_converted = await PurchaseRequisitionItem.filter(
                 tenant_id=tenant_id,
@@ -856,7 +898,7 @@ class DemandService(AppBaseService[Demand]):
         tenant_id: int,
         computation_id: int
     ) -> None:
-        """级联删除/撤销需求计算下未执行的下游单据"""
+        """级联删除需求计算下仍为草稿且未审核的下游（已审核/已执行不得进入本方法）。"""
         from apps.kuaizhizao.models.document_relation import DocumentRelation
         from apps.kuaizhizao.models.work_order import WorkOrder
         from apps.kuaizhizao.models.purchase_order import PurchaseOrder
@@ -871,13 +913,14 @@ class DemandService(AppBaseService[Demand]):
 
         for rel in rels:
             tt, tid = rel.target_type, rel.target_id
+            # 双保险：调用方应已拦截；此处跳过已审核/已执行，绝不吞单
+            if await self._is_downstream_executed(tenant_id, tt, tid):
+                continue
             if tt == "work_order":
-                wo = await WorkOrder.get_or_none(tenant_id=tenant_id, id=tid, deleted_at__isnull=True)
-                update_data = {"deleted_at": resolve_business_datetime(), "updated_at": resolve_business_datetime()}
-                if wo and wo.status in ("released", "completed"):
-                    update_data["status"] = "draft"
-                    update_data["manually_completed"] = False
-                await WorkOrder.filter(tenant_id=tenant_id, id=tid).update(**update_data)
+                await WorkOrder.filter(tenant_id=tenant_id, id=tid, deleted_at__isnull=True).update(
+                    deleted_at=resolve_business_datetime(),
+                    updated_at=resolve_business_datetime(),
+                )
             elif tt == "purchase_order":
                 await PurchaseOrder.filter(tenant_id=tenant_id, id=tid).delete()
             elif tt == "purchase_requisition":
@@ -901,7 +944,7 @@ class DemandService(AppBaseService[Demand]):
         撤回需求计算
 
         将已下推到需求计算的需求撤回，清除计算记录及关联。
-        若下游单据（工单/采购单/采购申请）未执行，允许撤回并级联删除；已执行则不允许撤回。
+        若下游仅为草稿且未审核，允许撤回并级联删除；已审核/已下达/已履约则须先反审核并删除下游。
 
         Args:
             tenant_id: 租户ID
@@ -912,7 +955,7 @@ class DemandService(AppBaseService[Demand]):
 
         Raises:
             NotFoundError: 需求不存在
-            BusinessLogicError: 需求状态不允许撤回或已有已执行的下游单据
+            BusinessLogicError: 需求状态不允许撤回或已有须先反审删除的下游单据
         """
         from apps.kuaizhizao.models.demand_computation import DemandComputation
         from apps.kuaizhizao.models.demand_computation_item import DemandComputationItem
@@ -954,7 +997,8 @@ class DemandService(AppBaseService[Demand]):
                 for rel in downstream_rels:
                     if await self._is_downstream_executed(tenant_id, rel.target_type, rel.target_id):
                         raise BusinessLogicError(
-                            "需求计算已下推的工单/采购单等下游单据已执行，无法撤回。请先处理已执行的下游单据。"
+                            "需求计算已下推的工单/采购单等下游单据已审核或已执行，无法撤回。"
+                            "请先反审核并删除这些下游单据后再撤回需求计算。"
                         )
 
                 if downstream_rels:

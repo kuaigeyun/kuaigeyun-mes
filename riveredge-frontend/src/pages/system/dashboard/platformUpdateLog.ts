@@ -132,6 +132,49 @@ export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
       'pages.dashboard.updateLog.entries.kuaioa-attendance-sync-leave-rest-night-r01.description',
   },
   {
+    id: 'demand-replan-execute-pending-partial-r01',
+    date: '2026-10-24',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.demand-replan-execute-pending-partial-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.demand-replan-execute-pending-partial-r01.description',
+  },
+  {
+    id: 'demand-computation-block-approved-downstream-cascade-r01',
+    date: '2026-10-24',
+    type: 'fix',
+    titleKey:
+      'pages.dashboard.updateLog.entries.demand-computation-block-approved-downstream-cascade-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.demand-computation-block-approved-downstream-cascade-r01.description',
+  },
+  {
+    id: 'sales-order-list-import-line-items-r01',
+    date: '2026-10-24',
+    type: 'fix',
+    titleKey:
+      'pages.dashboard.updateLog.entries.sales-order-list-import-line-items-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.sales-order-list-import-line-items-r01.description',
+  },
+  {
+    id: 'quality-patrol-outsource-code-rule-entity-bind-r02',
+    date: '2026-10-24',
+    type: 'fix',
+    titleKey:
+      'pages.dashboard.updateLog.entries.quality-patrol-outsource-code-rule-entity-bind-r02.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.quality-patrol-outsource-code-rule-entity-bind-r02.description',
+  },
+  {
+    id: 'quality-patrol-code-rule-entity-bind-r01',
+    date: '2026-10-24',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.quality-patrol-code-rule-entity-bind-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.quality-patrol-code-rule-entity-bind-r01.description',
+  },
+  {
     id: 'platform-admin-cross-tenant-audit-actor-r01',
     date: '2026-10-24',
     type: 'fix',

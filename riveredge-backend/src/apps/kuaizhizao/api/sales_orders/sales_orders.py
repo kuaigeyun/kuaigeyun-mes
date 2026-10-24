@@ -1488,7 +1488,7 @@ async def withdraw_sales_order_from_computation(
     撤回销售订单的需求计算
 
     将已下推到需求计算的销售订单撤回，清除计算记录及关联。
-    若下游单据（工单/采购单/生产计划/采购申请）未执行，允许撤回并级联删除；已执行则不允许撤回。
+    若下游仅为草稿且未审核，允许撤回并级联清理；已审核/已下达/已履约须先反审核并删除下游。
     """
     try:
         result = await sales_order_service.withdraw_sales_order_from_computation(
