@@ -109,6 +109,9 @@ def pro_orm_ready(app_code: str) -> bool:
     磁盘已 compose 但应用中心未启用（或 ORM 未按启用集重建）时，
     ``pro_app_available`` 仍为 True，直接 ``Model.filter`` 会报
     ``default_connection ... cannot be None``。列表/只读增强须用本函数门禁。
+
+    无自有 Tortoise 模型的专业包（如 ``kuaiconnect``，仅 services/api）在
+    Tortoise 已 init 且包可导入时视为就绪；勿误报「已组装但 ORM 未就绪」。
     """
     if not pro_app_available(app_code):
         return False
@@ -118,15 +121,21 @@ def pro_orm_ready(app_code: str) -> bool:
         return False
     pkg = _normalize_pro_app(app_code)
     prefix = f"apps.{pkg}."
+    exact = f"apps.{pkg}"
+    saw_package_model = False
     for app_models in (Tortoise.apps or {}).values():
         for model in app_models.values():
             module_name = getattr(model, "__module__", "") or ""
-            if not (module_name == f"apps.{pkg}" or module_name.startswith(prefix)):
+            if not (module_name == exact or module_name.startswith(prefix)):
                 continue
+            saw_package_model = True
             meta = getattr(model, "_meta", None)
             if meta is not None and getattr(meta, "default_connection", None) is not None:
                 return True
-    return False
+    if saw_package_model:
+        return False
+    # 服务型专业包：无 ORM 声明，就绪条件 = 可导入 + Tortoise 已初始化
+    return True
 
 
 def require_finance_orm() -> None:

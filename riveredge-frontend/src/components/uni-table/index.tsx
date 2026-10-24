@@ -2585,18 +2585,10 @@ export function UniTable<T extends Record<string, any> = Record<string, any>>({
         }
       }
 
-      // 竞态：仅最新 seq 可写 state / 交给 ProTable。
-      // 旧请求的 HTTP 响应已按发起时的筛选条件固定，绝不能再回传给 ProTable，
-      // 否则会出现「分段筛选要点第二次才对」（旧范围结果盖住新范围）。
-      // 无已提交结果时再回退本次 result，避免首屏空窗。
+      // 竞态：仅最新 seq 可写 state；旧请求不得把「空表」成功结果交给 ProTable。
+      // 有已提交结果则回声，避免闪空；否则回退本次 result（与注释一致），禁止伪造 total=0。
       if (requestSeqRef.current !== seq) {
-        return (
-          lastCommittedRequestResultRef.current ?? {
-            data: [],
-            success: true,
-            total: 0,
-          }
-        )
+        return lastCommittedRequestResultRef.current ?? result
       }
 
       // 仅在数据引用变化时 setState（forceFresh 或 TanStack 结构共享豁免）
@@ -2613,13 +2605,11 @@ export function UniTable<T extends Record<string, any> = Record<string, any>>({
       return result
     } catch (error) {
       if (isRequestCancellation(error)) {
-        return (
-          lastCommittedRequestResultRef.current ?? {
-            data: [],
-            success: true,
-            total: 0,
-          }
-        )
+        // 取消时禁止伪造空表；无已提交结果则继续抛出，让 ProTable 丢弃本代请求。
+        if (lastCommittedRequestResultRef.current) {
+          return lastCommittedRequestResultRef.current
+        }
+        throw error
       }
       throw error
     } finally {

@@ -181,6 +181,7 @@ riveredge-adapt/
 .gen/
 
 # ===== 运维造数（流程造数 / 设备点检保养造数：本机保留，不入库） =====
+# 真源：.gen/liuchen/ ；改完后跑 .gen/liuchen/scripts/sync-to-app.ps1 同步到下列路径
 riveredge-backend/src/apps/kuaizhizao/services/flow_data_generate_service.py
 riveredge-backend/src/apps/kuaizhizao/services/flow_sim/
 riveredge-backend/src/apps/kuaizhizao/services/equipment_ops_data_generate_service.py

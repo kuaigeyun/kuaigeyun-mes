@@ -44,6 +44,72 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'drawings-list-file-probe-hang-r03',
+    date: '2026-10-23',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.drawings-list-file-probe-hang-r03.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.drawings-list-file-probe-hang-r03.description',
+  },
+  {
+    id: 'drawings-list-empty-race-params-r02',
+    date: '2026-10-23',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.drawings-list-empty-race-params-r02.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.drawings-list-empty-race-params-r02.description',
+  },
+  {
+    id: 'drawings-list-view-all-stale-reload-r01',
+    date: '2026-10-23',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.drawings-list-view-all-stale-reload-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.drawings-list-view-all-stale-reload-r01.description',
+  },
+  {
+    id: 'outsource-receipt-now-undefined-r01',
+    date: '2026-10-23',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.outsource-receipt-now-undefined-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.outsource-receipt-now-undefined-r01.description',
+  },
+  {
+    id: 'sales-order-bank-account-display-host-orm-r01',
+    date: '2026-10-23',
+    type: 'fix',
+    titleKey:
+      'pages.dashboard.updateLog.entries.sales-order-bank-account-display-host-orm-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.sales-order-bank-account-display-host-orm-r01.description',
+  },
+  {
+    id: 'infra-bearer-resolve-socketio-r01',
+    date: '2026-10-23',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.infra-bearer-resolve-socketio-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.infra-bearer-resolve-socketio-r01.description',
+  },
+  {
+    id: 'gl-settings-kuaicaiwu-path-r01',
+    date: '2026-10-23',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.gl-settings-kuaicaiwu-path-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.gl-settings-kuaicaiwu-path-r01.description',
+  },
+  {
+    id: 'kuaiconnect-pro-orm-ready-service-only-r01',
+    date: '2026-10-23',
+    type: 'fix',
+    titleKey:
+      'pages.dashboard.updateLog.entries.kuaiconnect-pro-orm-ready-service-only-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.kuaiconnect-pro-orm-ready-service-only-r01.description',
+  },
+  {
     id: 'inspection-plan-first-ipqc-quick-create-r01',
     date: '2026-10-23',
     type: 'improvement',
@@ -7865,14 +7931,6 @@ export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
     titleKey: 'pages.dashboard.updateLog.entries.uni-import-live-sheet-precheck-r01.title',
     descriptionKey:
       'pages.dashboard.updateLog.entries.uni-import-live-sheet-precheck-r01.description',
-  },
-  {
-    id: 'kuaioa-employee-batch-import-r01',
-    date: '2026-09-24',
-    type: 'feature',
-    titleKey: 'pages.dashboard.updateLog.entries.kuaioa-employee-batch-import-r01.title',
-    descriptionKey:
-      'pages.dashboard.updateLog.entries.kuaioa-employee-batch-import-r01.description',
   },
   {
     id: 'drawing-upload-size-config-r01',

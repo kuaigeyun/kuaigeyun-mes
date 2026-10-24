@@ -835,6 +835,22 @@ export const AUTOMATION_CATEGORIES: ConfigCategory[] = createCategories({
       sourcePath: 'parameters.procurement.auto_push_receipt_notice_on_approve',
       type: 'boolean',
     },
+    {
+      key: 'procurement.auto_notify_warehouse_on_receipt_notice',
+      nameKey: 'pages.system.configCenter.param.procurement_auto_notify_warehouse_on_receipt_notice',
+      descriptionKey: 'pages.system.configCenter.param.procurement_auto_notify_warehouse_on_receipt_notice_desc',
+      source: 'business_config',
+      sourcePath: 'parameters.procurement.auto_notify_warehouse_on_receipt_notice',
+      type: 'boolean',
+    },
+    {
+      key: 'procurement.auto_confirm_purchase_receipt',
+      nameKey: 'pages.system.configCenter.param.procurement_auto_confirm_purchase_receipt',
+      descriptionKey: 'pages.system.configCenter.param.procurement_auto_confirm_purchase_receipt_desc',
+      source: 'business_config',
+      sourcePath: 'parameters.procurement.auto_confirm_purchase_receipt',
+      type: 'boolean',
+    },
   ],
   production: [
     { key: 'work_order.auto_generate', nameKey: 'pages.system.configCenter.param.work_order_auto_generate', descriptionKey: 'pages.system.configCenter.param.work_order_auto_generate_desc', source: 'business_config', sourcePath: 'parameters.work_order.auto_generate', type: 'boolean' },

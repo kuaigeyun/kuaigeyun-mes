@@ -326,7 +326,7 @@ class OutsourceMaterialReceiptService(AppBaseService[OutsourceMaterialReceipt]):
                     )
 
                 code = receipt_data.code or await self._generate_outsource_receipt_code(tenant_id)
-                resolved_received_at = resolve_business_datetime(receipt_data.received_at)
+                now = resolve_business_datetime(receipt_data.received_at)
                 resolved_received_by = (
                     int(receipt_data.received_by)
                     if getattr(receipt_data, "received_by", None) and int(receipt_data.received_by) > 0
@@ -376,7 +376,7 @@ class OutsourceMaterialReceiptService(AppBaseService[OutsourceMaterialReceipt]):
                     location_name=receipt_data.location_name,
                     batch_number=receipt_data.batch_number,
                     status="completed",
-                    received_at=resolved_received_at,
+                    received_at=now,
                     received_by=resolved_received_by,
                     received_by_name=resolved_received_by_name,
                     remarks=receipt_data.remarks,

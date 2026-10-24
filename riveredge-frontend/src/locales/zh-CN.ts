@@ -27225,6 +27225,12 @@ export default {
   'pages.system.configCenter.param.procurement_auto_push_receipt_notice_on_approve': '审核通过自动下推收货通知',
   'pages.system.configCenter.param.procurement_auto_push_receipt_notice_on_approve_desc':
     '采购订单审核通过（或无需审核直接确认）后，自动下推收货通知单（默认关闭）。',
+  'pages.system.configCenter.param.procurement_auto_notify_warehouse_on_receipt_notice': '收货通知后自动通知仓库',
+  'pages.system.configCenter.param.procurement_auto_notify_warehouse_on_receipt_notice_desc':
+    '收货通知单创建后，自动通知仓库并生成采购入库草稿（默认关闭）。',
+  'pages.system.configCenter.param.procurement_auto_confirm_purchase_receipt': '采购入库单自动确认入库',
+  'pages.system.configCenter.param.procurement_auto_confirm_purchase_receipt_desc':
+    '采购入库草稿生成后，自动确认入库过账（默认关闭；需仓库/库位等满足过账条件）。',
   'pages.system.configCenter.param.sales_require_shipment_notice_before_delivery': '出库前须发货通知',
   'pages.system.configCenter.param.sales_require_shipment_notice_before_delivery_desc':
     '开启后禁止销售订单直连出库；须先下推发货通知，再从发货通知生成销售出库单。',
@@ -32056,6 +32062,38 @@ export default {
     '主数据工艺菜单同步会刷新快研发侧栏',
   'pages.dashboard.updateLog.entries.kuaiplm-process-menu-peer-sync-r01.description':
     '工艺数据由快研发接管时，同步主数据或一键同步菜单会按磁盘 manifest 重写快研发 core_menus，并识别库内多余的旧图纸子菜单路径，避免 manifest 已扁平但侧栏仍显示反查发放借阅。',
+  'pages.dashboard.updateLog.entries.drawings-list-file-probe-hang-r03.title':
+    '图纸管理列表加载挂起已修复',
+  'pages.dashboard.updateLog.entries.drawings-list-file-probe-hang-r03.description':
+    '列表不再逐条探测对象存储文件是否存在，避免存储探测卡住导致整页一直暂无数据；打开预览时再校验文件。',
+  'pages.dashboard.updateLog.entries.drawings-list-empty-race-params-r02.title':
+    '图纸管理列表空表已修复',
+  'pages.dashboard.updateLog.entries.drawings-list-empty-race-params-r02.description':
+    '修复列表并发请求误回写空表，并将现行/全部修订版纳入表格筛选参数，树节点张数与列表可正常显示。',
+  'pages.dashboard.updateLog.entries.drawings-list-view-all-stale-reload-r01.title':
+    '图纸管理切换全部修订版列表已对齐',
+  'pages.dashboard.updateLog.entries.drawings-list-view-all-stale-reload-r01.description':
+    '切换「全部修订版」时不再用旧的现行有效版条件重拉列表，树节点张数与列表条数可一致显示。',
+  'pages.dashboard.updateLog.entries.outsource-receipt-now-undefined-r01.title':
+    '从委外工单创建委外入库单已修复',
+  'pages.dashboard.updateLog.entries.outsource-receipt-now-undefined-r01.description':
+    '委外收货创建时补回业务时刻变量，避免 name now is not defined 导致无法生成委外入库单。',
+  'pages.dashboard.updateLog.entries.sales-order-bank-account-display-host-orm-r01.title':
+    '新建销售订单银行账户下拉已修复',
+  'pages.dashboard.updateLog.entries.sales-order-bank-account-display-host-orm-r01.description':
+    '银行账户引用展示改走快制造宿主 ORM，避免与轻财务同表模型双注册导致连接未绑定而打开新建弹窗失败。',
+  'pages.dashboard.updateLog.entries.infra-bearer-resolve-socketio-r01.title':
+    '平台超管登录后实时推送与验签噪声已修复',
+  'pages.dashboard.updateLog.entries.infra-bearer-resolve-socketio-r01.description':
+    '中间件与 Socket.IO 统一按超管密钥再租户密钥解析 Bearer，避免 Signature verification failed 刷屏；超管连接实时通道时携带当前选定组织。',
+  'pages.dashboard.updateLog.entries.gl-settings-kuaicaiwu-path-r01.title':
+    '销售订单本位币改回读取轻财务总账设置',
+  'pages.dashboard.updateLog.entries.gl-settings-kuaicaiwu-path-r01.description':
+    '总账设置仍在轻财务路径；销售订单误请求快制造 /gl/settings 导致 404。已改回 /apps/kuaicaiwu/gl/settings，本位币可正确回填。',
+  'pages.dashboard.updateLog.entries.kuaiconnect-pro-orm-ready-service-only-r01.title':
+    '快连接同步绑定不再误报 ORM 未就绪',
+  'pages.dashboard.updateLog.entries.kuaiconnect-pro-orm-ready-service-only-r01.description':
+    '快连接无自有数据表模型；修复专业包就绪判定后，销售订单等 sync-binding / 入站同步可正常打开，不再提示「已组装但 ORM 未就绪」。',
   'pages.dashboard.updateLog.entries.inspection-plan-first-ipqc-quick-create-r01.title':
     '过程检验/首检可在方案切换时快速新建质检方案',
   'pages.dashboard.updateLog.entries.inspection-plan-first-ipqc-quick-create-r01.description':
@@ -35677,10 +35715,6 @@ export default {
     '导入预检改为读取在线表格',
   'pages.dashboard.updateLog.entries.uni-import-live-sheet-precheck-r01.description':
     '确认导入与预检改为读取 Univer 当前格子（含手工修改与下拉选择），不再只校验上传时的 Excel 缓存矩阵。',
-  'pages.dashboard.updateLog.entries.kuaioa-employee-batch-import-r01.title':
-    '人事档案支持批量导入',
-  'pages.dashboard.updateLog.entries.kuaioa-employee-batch-import-r01.description':
-    '轻办公人事档案列表开放 UniImport 批量导入：下载模板填写后可一次新建多条员工档案，员工编号仍由系统自动生成；角色需具备「导入」权限（同步权限后生效）。',
   'pages.dashboard.updateLog.entries.delivery-project-sales-order-item-filter-r01.title':
     '交付项目工作台销售订单明细过滤修复',
   'pages.dashboard.updateLog.entries.delivery-project-sales-order-item-filter-r01.description':
