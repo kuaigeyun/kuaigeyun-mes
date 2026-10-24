@@ -32074,6 +32074,10 @@ export default {
     '月度考勤刷新同步请假休息夜班',
   'pages.dashboard.updateLog.entries.kuaioa-attendance-sync-leave-rest-night-r01.description':
     '草稿考勤「刷新名单」会按顺序回写休息登记、夜班登记与已通过请假到日格；出差类型仍不回写。',
+  'pages.dashboard.updateLog.entries.platform-admin-cross-tenant-audit-actor-r01.title':
+    '平台超管跨租户改用户已修复',
+  'pages.dashboard.updateLog.entries.platform-admin-cross-tenant-audit-actor-r01.description':
+    '平台超级管理员在租户内编辑用户/组织数据时，审计字段可正确识别超管身份，不再报「操作用户不存在」。',
   'pages.dashboard.updateLog.entries.drawings-list-file-probe-hang-r03.title':
     '图纸管理列表加载挂起已修复',
   'pages.dashboard.updateLog.entries.drawings-list-file-probe-hang-r03.description':
