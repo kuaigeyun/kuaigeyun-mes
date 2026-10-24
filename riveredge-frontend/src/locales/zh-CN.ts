@@ -31995,6 +31995,10 @@ export default {
     '主数据工艺菜单同步会刷新快研发侧栏',
   'pages.dashboard.updateLog.entries.kuaiplm-process-menu-peer-sync-r01.description':
     '工艺数据由快研发接管时，同步主数据或一键同步菜单会按磁盘 manifest 重写快研发 core_menus，并识别库内多余的旧图纸子菜单路径，避免 manifest 已扁平但侧栏仍显示反查发放借阅。',
+  'pages.dashboard.updateLog.entries.platform-admin-cross-tenant-audit-actor-r01.title':
+    '平台超管跨租户改用户已修复',
+  'pages.dashboard.updateLog.entries.platform-admin-cross-tenant-audit-actor-r01.description':
+    '平台超级管理员在租户内编辑用户/组织数据时，审计字段可正确识别超管身份，不再报「操作用户不存在」。',
   'pages.dashboard.updateLog.entries.drawings-list-file-probe-hang-r03.title':
     '图纸管理列表加载挂起已修复',
   'pages.dashboard.updateLog.entries.drawings-list-file-probe-hang-r03.description':

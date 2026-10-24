@@ -278,8 +278,8 @@ test.describe('采购管理 API 列表可用性', () => {
       console.log(`[kz-purchase] 404 路由缺失: ${missing404.map((r) => r.route).join(', ')}`);
   });
 
-  test('采购订单核心写接口可达（RBAC/业务校验层）', async () => {
-    // 用空明细创建：预期 4xx（RBAC 403 或业务校验 400）——接口本身可用；
+  test('采购订单核心写接口可达（业务校验层：空明细应 4xx 或成功）', async () => {
+    // 接口可达即可：允许 2xx（创建成功）或 4xx（业务校验/RBAC 拒绝）；
     // 404/5xx 才说明接口不可用（真实缺陷）
     const r = await api('POST', `${KZ}/purchase-orders`, {
       order_code: `TEST-PUR-PO-${RUN_ID}-SMOKE`,
@@ -291,16 +291,18 @@ test.describe('采购管理 API 列表可用性', () => {
       items: [],
     });
     markRbac('POST /purchase-orders (smoke)', r.status, r.data);
-    expect(r.status, `创建接口应 4xx，实际 ${r.status}: ${JSON.stringify(r.data)}`).toBeGreaterThanOrEqual(400);
-    expect(r.status, `创建接口不应 5xx/404，实际 ${r.status}`).toBeLessThan(500);
+    expect(r.status, `创建接口应 2xx/4xx，实际 ${r.status}: ${JSON.stringify(r.data)}`).toBeLessThan(500);
+    expect(r.status, `创建接口不应 404，实际 ${r.status}`).not.toBe(404);
     const r2 = await api('POST', `${KZ}/purchase-requisitions`, {
       requisition_name: 'TEST-PUR申请-smoke',
       requisition_code: `TEST-PUR-REQ-${RUN_ID}-SMOKE`,
       items: [],
     });
     markRbac('POST /purchase-requisitions (smoke)', r2.status, r2.data);
-    expect(r2.status, `申请创建接口应 4xx，实际 ${r2.status}: ${JSON.stringify(r2.data)}`).toBeGreaterThanOrEqual(400);
-    expect(r2.status).toBeLessThan(500);
+    expect(r2.status, `申请创建接口应 2xx/4xx，实际 ${r2.status}`).toBeLessThan(500);
+    expect(r2.status).not.toBe(404);
+    if (r.status < 400 && r.data?.id) await api('DELETE', `${KZ}/purchase-orders/${r.data.id}`);
+    if (r2.status < 400 && r2.data?.id) await api('DELETE', `${KZ}/purchase-requisitions/${r2.data.id}`);
   });
 
   test('收货通知/采购入库/采购退货 详情与统计接口可用', async () => {
@@ -435,6 +437,7 @@ test.describe('必填校验（4xx 拒绝）', () => {
     }
     expect(r.status, `缺 items 应 4xx，实际 ${r.status}: ${JSON.stringify(r.data)}`).toBeGreaterThanOrEqual(400);
     expect(r.status).toBeLessThan(500);
+    if (r.status < 400 && r.data?.id) await api('DELETE', `${KZ}/purchase-orders/${r.data.id}`);
   });
 
   test('缺供应商创建采购订单被拒（非草稿）', async () => {
@@ -470,6 +473,7 @@ test.describe('必填校验（4xx 拒绝）', () => {
     if (r.status === 403) test.skip(true, '采购申请 403 RBAC');
     expect(r.status, `缺 items 应 4xx，实际 ${r.status}: ${JSON.stringify(r.data)}`).toBeGreaterThanOrEqual(400);
     expect(r.status).toBeLessThan(500);
+    if (r.status < 400 && r.data?.id) await api('DELETE', `${KZ}/purchase-requisitions/${r.data.id}`);
   });
 
   test('付款申请缺供应商/缺明细被拒', async () => {

@@ -44,6 +44,14 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'platform-admin-cross-tenant-audit-actor-r01',
+    date: '2026-10-24',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.platform-admin-cross-tenant-audit-actor-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.platform-admin-cross-tenant-audit-actor-r01.description',
+  },
+  {
     id: 'drawings-list-file-probe-hang-r03',
     date: '2026-10-23',
     type: 'fix',
