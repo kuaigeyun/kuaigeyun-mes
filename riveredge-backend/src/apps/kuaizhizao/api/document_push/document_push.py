@@ -8,10 +8,15 @@ from __future__ import annotations
 
 from typing import Any, Dict, List, Optional
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, Field
 
+from apps.kuaizhizao.api._kuaizhizao_document_gate import (
+    require_any_external_push_permission,
+    resolve_external_push_permission,
+)
 from core.api.deps import get_current_tenant, get_current_user
+from core.api.deps.access import AuthContext, ensure_permission_codes, get_auth_context
 from infra.exceptions.exceptions import BusinessLogicError, ValidationError
 from infra.models.user import User
 
@@ -58,7 +63,11 @@ class DocumentPushProfileOut(BaseModel):
     target_profile: str
 
 
-@router.get("/slo", summary="Document push SLO by category×connector×profile")
+@router.get(
+    "/slo",
+    summary="Document push SLO by category×connector×profile",
+    dependencies=[Depends(require_any_external_push_permission())],
+)
 async def get_document_push_slo(
     current_user: User = Depends(get_current_user),
     tenant_id: int = Depends(get_current_tenant),
@@ -70,7 +79,11 @@ async def get_document_push_slo(
     return {"dimensions": ["category", "connector_type", "target_profile"], "rows": document_push_slo.snapshot()}
 
 
-@router.get("/profiles", summary="List supported external push profiles")
+@router.get(
+    "/profiles",
+    summary="List supported external push profiles",
+    dependencies=[Depends(require_any_external_push_permission())],
+)
 async def list_document_push_profiles(
     current_user: User = Depends(get_current_user),
     tenant_id: int = Depends(get_current_tenant),
@@ -85,9 +98,20 @@ async def list_document_push_profiles(
 @router.post("", summary="Push document to external system")
 async def push_document_external(
     body: DocumentPushBody,
+    request: Request,
+    auth: AuthContext = Depends(get_auth_context),
     current_user: User = Depends(get_current_user),
     tenant_id: int = Depends(get_current_tenant),
 ) -> Dict[str, Any]:
+    push_code = resolve_external_push_permission(body.source_type)
+    await ensure_permission_codes(
+        auth,
+        tenant_id,
+        request,
+        [push_code],
+        require_all=True,
+        check_abac=False,
+    )
     try:
         targets_payload = None
         if body.targets:

@@ -86,8 +86,11 @@ def test_assert_fqc_rejects_receipt_over_qualified_remaining():
     ), patch(
         "apps.kuaizhizao.services.inspection_policy_service.get_fqc_inbound_remaining_quantity",
         new=AsyncMock(return_value=Decimal("10")),
+    ), patch(
+        "apps.kuaizhizao.services.inspection_policy_service.sum_defect_accept_quantity_for_finished_goods_receipt",
+        new=AsyncMock(return_value=Decimal("0")),
     ):
-        with pytest.raises(BusinessLogicError, match="超过成品检验合格可入余量"):
+        with pytest.raises(BusinessLogicError, match="超过可确认余量"):
             asyncio.run(assert_fqc_for_finished_goods_receipt(1, 99, 5, [line]))
 
 

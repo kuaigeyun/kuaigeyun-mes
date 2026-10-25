@@ -13,8 +13,8 @@ from typing import Any, Dict, List, Optional
 from fastapi import APIRouter, Body, Depends, Query, Path, HTTPException as FastAPIHTTPException, status as http_status
 from loguru import logger
 
+from apps.kuaizhizao.api._kuaizhizao_route_access import require_kuaizhizao_module_access
 from core.api.deps import get_current_user, get_current_tenant
-from core.api.deps.access import require_permission_codes
 from infra.models.user import User
 from infra.exceptions.exceptions import NotFoundError, BusinessLogicError, ValidationError
 
@@ -33,7 +33,11 @@ from apps.kuaizhizao.schemas.receipt_notice import (
 )
 
 receipt_notice_service = ReceiptNoticeService()
-router = APIRouter(prefix="/receipt-notices", tags=["App - Kuaige Zhizao - Receipt Notice"])
+router = APIRouter(
+    prefix="/receipt-notices",
+    tags=["App - Kuaige Zhizao - Receipt Notice"],
+    dependencies=[Depends(require_kuaizhizao_module_access("receipt-notice", resolve_print=False))],
+)
 
 
 def _http_exception_with_trace(
@@ -142,7 +146,6 @@ async def get_receipt_notice_statistics(
 @router.post(
     "/pull-from-purchase-order-items",
     summary="Create receipt notices from purchase order lines",
-    dependencies=[Depends(require_permission_codes("kuaizhizao:receipt-notice:create"))],
 )
 async def pull_from_purchase_order_items(
     request: Dict[str, Any] = Body(...),

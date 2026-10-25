@@ -23,6 +23,7 @@ from apps.kuaizhizao.schemas.equipment_fault import (
     EquipmentRepairResponse,
     EquipmentRepairListResponse,
 )
+from apps.kuaizhizao.api._kuaizhizao_route_access import require_kuaizhizao_module_access
 from apps.kuaizhizao.services.equipment_fault_service import EquipmentFaultService, EquipmentRepairService
 from apps.kuaizhizao.services.equipment_fault_reminder_service import (
     fault_has_arrival,
@@ -33,7 +34,11 @@ from infra.api.deps.deps import get_current_user as soil_get_current_user
 from infra.models.user import User
 from infra.exceptions.exceptions import NotFoundError, ValidationError
 
-router = APIRouter(prefix="/equipment-faults", tags=["App - Kuaige Zhizao - Equipment Faults"])
+router = APIRouter(
+    prefix="/equipment-faults",
+    tags=["App - Kuaige Zhizao - Equipment Faults"],
+    dependencies=[Depends(require_kuaizhizao_module_access("equipment-fault", resolve_print=False))],
+)
 
 
 async def _fault_response(tenant_id: int, fault) -> EquipmentFaultResponse:

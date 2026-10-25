@@ -44,6 +44,65 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'kuaizhizao-api-gate-delivery-fai-harden-r01',
+    date: '2026-10-25',
+    type: 'security',
+    titleKey:
+      'pages.dashboard.updateLog.entries.kuaizhizao-api-gate-delivery-fai-harden-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.kuaizhizao-api-gate-delivery-fai-harden-r01.description',
+  },
+  {
+    id: 'quality-inspection-center-osqc-patrol-kpi-r01',
+    date: '2026-10-24',
+    type: 'improvement',
+    titleKey:
+      'pages.dashboard.updateLog.entries.quality-inspection-center-osqc-patrol-kpi-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.quality-inspection-center-osqc-patrol-kpi-r01.description',
+  },
+  {
+    id: 'quality-qc-sop-menu-iso-clauses-redirect-r01',
+    date: '2026-10-24',
+    type: 'improvement',
+    titleKey:
+      'pages.dashboard.updateLog.entries.quality-qc-sop-menu-iso-clauses-redirect-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.quality-qc-sop-menu-iso-clauses-redirect-r01.description',
+  },
+  {
+    id: 'quality-outsource-patrol-detail-drawer-align-r01',
+    date: '2026-10-24',
+    type: 'improvement',
+    titleKey:
+      'pages.dashboard.updateLog.entries.quality-outsource-patrol-detail-drawer-align-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.quality-outsource-patrol-detail-drawer-align-r01.description',
+  },
+  {
+    id: 'quality-complaint-fuzzy-master-select-r01',
+    date: '2026-10-24',
+    type: 'improvement',
+    titleKey:
+      'pages.dashboard.updateLog.entries.quality-complaint-fuzzy-master-select-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.quality-complaint-fuzzy-master-select-r01.description',
+  },
+  {
+    id: 'fai-order-form-fuzzy-select-r01',
+    date: '2026-10-24',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.fai-order-form-fuzzy-select-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.fai-order-form-fuzzy-select-r01.description',
+  },
+  {
+    id: 'fai-order-edit-form-refill-r01',
+    date: '2026-10-24',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.fai-order-edit-form-refill-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.fai-order-edit-form-refill-r01.description',
+  },
+  {
     id: 'stocktaking-deficit-kingdee-cosmic-push-r01',
     date: '2026-10-25',
     type: 'feature',
