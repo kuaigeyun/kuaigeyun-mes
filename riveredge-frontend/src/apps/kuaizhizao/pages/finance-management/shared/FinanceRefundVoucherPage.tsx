@@ -1,7 +1,7 @@
 /**
  * 收款退款 / 付款退款共享列表页
  */
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState, type Key } from 'react';
 import type { ActionType, ProColumns } from '@ant-design/pro-components';
 import {
   ProForm,
@@ -12,6 +12,7 @@ import {
   ProFormTextArea,
 } from '@ant-design/pro-components';
 import { App, Button, Modal, Spin, Alert, Table, Empty, Form } from 'antd';
+import { PlusOutlined } from '@ant-design/icons';
 import { useTranslation } from 'react-i18next';
 import { useLocation, useNavigate } from 'react-router-dom';
 import dayjs from 'dayjs';
@@ -33,7 +34,8 @@ import {
   useUniPullQuery,
 } from '../../../../../components/uni-pull-query';
 import { loadFinancePullCandidatePage } from './loadFinancePullCandidatePage';
-import { UniPullLoadButton } from '../../../../../components/uni-pull';
+import { UniPullCreateToolbar } from '../../../../../components/uni-pull';
+import { UniBatchMenuButton } from '../../../../../components/uni-batch';
 import { buildKuaicaiwuPullCreateMenuItems, getKuaicaiwuDocumentAction } from '../../../constants/financeDocumentActionRegistry';
 import { getStatusDisplay } from '../../../constants/documentStatus';
 import { financeRefundCapabilityReasonMessage } from '../../../utils/financeRefundCapabilityMessages';
@@ -56,6 +58,7 @@ import DocumentAttachmentsField from '../../../components/DocumentAttachmentsFie
 import {
   financeDocCodePartnerSearchColumns,
   financeDocCreatedUpdatedColumns,
+  FINANCE_DOC_PINNED_STATUS_FIELD,
   resolveReceiptListParams,
   resolvePaymentListParams,
 } from '../../../utils/financeListCore';
@@ -167,9 +170,11 @@ const FinanceRefundVoucherPage: React.FC<Props> = ({ mode, columnPersistenceId }
     [navigate, openFinanceVoucherDetail],
   );
   const actionRef = useRef<ActionType>();
+  const tableRowsRef = useRef<RefundVoucher[]>([]);
   const lastListParamsRef = useRef<Record<string, string | number | boolean | undefined>>({});
   const filterSourceIdRef = useRef<number | null>(null);
   const [filterSourceId, setFilterSourceId] = useState<number | null>(null);
+  const [selectedRowKeys, setSelectedRowKeys] = useState<Key[]>([]);
   const perms = useResourcePermissions(cfg.resource);
   const paymentMethodOptions = useMemo(() => getPaymentMethodOptions(t), [t]);
 
@@ -470,6 +475,67 @@ const FinanceRefundVoucherPage: React.FC<Props> = ({ mode, columnPersistenceId }
       messageApi.error(getApiErrorMessage(e, t(`${NS}.syncBankFailed`)));
     }
   };
+
+  const handleBatchConfirm = async (keys: Key[]) => {
+    try {
+      for (const key of keys) {
+        await cfg.confirm(Number(key));
+      }
+      messageApi.success(t(`${NS}.batchConfirmed`, { count: keys.length }));
+      setSelectedRowKeys([]);
+      actionRef.current?.reload();
+    } catch (e) {
+      messageApi.error(getApiErrorMessage(e, t('app.kuaicaiwu.common.batchConfirmFailed')));
+    }
+  };
+
+  const handleBatchCancel = async (keys: Key[]) => {
+    try {
+      for (const key of keys) {
+        await cfg.cancel(Number(key));
+      }
+      messageApi.success(t(`${NS}.batchVoided`, { count: keys.length }));
+      setSelectedRowKeys([]);
+      actionRef.current?.reload();
+    } catch (e) {
+      messageApi.error(getApiErrorMessage(e, t('app.kuaicaiwu.common.batchVoidFailed')));
+    }
+  };
+
+  const openPullCreate = useCallback(() => {
+    if (!perms.canCreate) return;
+    pullQuery.openModal();
+  }, [perms.canCreate, pullQuery]);
+
+  const batchMenuItems = useMemo(
+    () => [
+      ...(perms.canAction?.('audit')
+        ? [
+            {
+              key: 'batch-confirm',
+              label: t('app.kuaicaiwu.common.batchConfirm'),
+              requireConfirm: true,
+              confirmTitle: (count: number) => t(`${NS}.batchConfirmTitle`, { count }),
+              confirmDescription: t(`${NS}.batchConfirmDesc`),
+              onClick: handleBatchConfirm,
+            },
+          ]
+        : []),
+      ...(perms.canAction?.('revoke')
+        ? [
+            {
+              key: 'batch-cancel',
+              label: t('app.kuaicaiwu.common.batchVoid'),
+              requireConfirm: true,
+              confirmTitle: (count: number) => t(`${NS}.batchVoidTitle`, { count }),
+              confirmDescription: t(`${NS}.batchVoidDesc`),
+              onClick: handleBatchCancel,
+            },
+          ]
+        : []),
+    ],
+    [NS, perms, t],
+  );
 
   const handleConfirm = (record: RefundVoucher) => {
     getAntdModal().confirm({
@@ -792,25 +858,51 @@ const FinanceRefundVoucherPage: React.FC<Props> = ({ mode, columnPersistenceId }
         columnPersistenceId={columnPersistenceId}
         columns={columns}
         rowKey="id"
-        headerTitle={undefined}
-        toolBarRender={() => [
-          perms.canCreate ? (
-            <UniPullLoadButton
-              key="pull-refund"
-              compactKey="pull-refund"
-              label={pullAction.label}
-              type="primary"
-              variant="solid"
-              menuItems={buildKuaicaiwuPullCreateMenuItems([
-                {
-                  key: cfg.pullActionKey,
-                  actionKey: cfg.pullActionKey,
-                  onClick: () => pullQuery.openModal(),
-                },
-              ])}
-            />
-          ) : null,
-        ]}
+        showAdvancedSearch
+        pinnedTabsField={FINANCE_DOC_PINNED_STATUS_FIELD}
+        enableRowSelection={
+          Boolean(perms.canAction?.('audit')) || Boolean(perms.canAction?.('revoke'))
+        }
+        selectedRowKeys={selectedRowKeys}
+        onRowSelectionChange={setSelectedRowKeys}
+        onTableDataChange={(rows) => {
+          tableRowsRef.current = rows;
+        }}
+        showCreateButton={false}
+        createButtonText={t(`${NS}.createTitle`)}
+        onCreate={perms.canCreate ? openPullCreate : undefined}
+        toolBarActionsAfterDelete={
+          batchMenuItems.length
+            ? [
+                <UniBatchMenuButton
+                  key="refund-batch-actions"
+                  selectedRowKeys={selectedRowKeys}
+                  buttonText={t('components.uniBatch.batchActions')}
+                  menuItems={batchMenuItems}
+                />,
+              ]
+            : undefined
+        }
+        toolBarRender={() =>
+          perms.canCreate
+            ? [
+                <UniPullCreateToolbar
+                  key="create-refund-with-pull"
+                  compactKey="create-refund-with-pull"
+                  createIcon={<PlusOutlined />}
+                  createLabel={t(`${NS}.createTitle`)}
+                  onCreate={openPullCreate}
+                  menuItems={buildKuaicaiwuPullCreateMenuItems([
+                    {
+                      key: cfg.pullActionKey,
+                      actionKey: cfg.pullActionKey,
+                      onClick: () => pullQuery.openModal(),
+                    },
+                  ])}
+                />,
+              ]
+            : []
+        }
         request={async (params, sort, _filter, searchFormValues) => {
           const sourceId = filterSourceIdRef.current;
           const listParams = {

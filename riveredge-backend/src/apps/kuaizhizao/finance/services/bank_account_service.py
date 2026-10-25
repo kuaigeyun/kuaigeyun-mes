@@ -21,6 +21,7 @@ from core.utils.timezone_utils import now_utc
 _ACCOUNT_TYPES = frozenset({"bank", "cash"})
 _BANK_TRANSFER_METHOD = "银行转账"
 _CASH_METHOD = "现金"
+_EMPLOYEE_ADVANCE_METHOD = "员工垫付"
 _SUMMARY_MAX_LEN = 500
 
 
@@ -40,6 +41,7 @@ def build_voucher_bank_summary(
     partner_name: Optional[str] = None,
     source_codes: Optional[List[str]] = None,
     notes: Optional[str] = None,
+    payee_name: Optional[str] = None,
 ) -> Optional[str]:
     """收/付款确认写入银行流水时的摘要。备注优先；否则拼单号、往来与关联应收/应付单号。"""
     notes_text = (notes or "").strip()
@@ -64,6 +66,9 @@ def build_voucher_bank_summary(
         parts.append(code)
     if partner:
         parts.append(partner)
+    payee = (payee_name or "").strip()
+    if payee:
+        parts.append(f"领款 {payee}")
     if codes:
         parts.append(f"{source_label} {','.join(codes)}")
     return clip_bank_summary(" ".join(parts))
@@ -125,6 +130,14 @@ class BankAccountService:
             account = await self.get_by_id(tenant_id, int(bank_account_id))
             if self.normalize_account_type(getattr(account, "account_type", None)) != "cash":
                 raise ValidationError("现金收付款请选择库存现金类账户")
+            return
+        if method == _EMPLOYEE_ADVANCE_METHOD:
+            if not bank_account_id:
+                raise ValidationError("员工垫付须选择出账账户")
+            account = await self.get_by_id(tenant_id, int(bank_account_id))
+            if self.normalize_account_type(getattr(account, "account_type", None)) == "cash":
+                return
+            return
 
     async def create(
         self,
@@ -515,12 +528,16 @@ class BankAccountService:
             target_type="payment",
             target_id=int(row.id),
         )
+        payee_name = None
+        if str(getattr(row, "payment_method", "") or "").strip() == _EMPLOYEE_ADVANCE_METHOD:
+            payee_name = getattr(row, "advance_payee_name", None)
         return build_voucher_bank_summary(
             voucher_kind="payment",
             voucher_code=getattr(row, "payment_code", None),
             partner_name=getattr(row, "supplier_name", None),
             source_codes=codes,
             notes=getattr(row, "notes", None),
+            payee_name=payee_name,
         )
 
     @staticmethod

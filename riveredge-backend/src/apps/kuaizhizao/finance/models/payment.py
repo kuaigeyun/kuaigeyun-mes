@@ -37,6 +37,19 @@ class Payment(BaseModel):
     payment_method = fields.CharField(max_length=50, description="付款方式 (银行转账/现金/票据等)")
     bank_account = fields.CharField(max_length=100, null=True, description="出款账号")
     bank_account_id = fields.IntField(null=True, description="银行账户ID")
+    counterparty_account_name = fields.CharField(
+        max_length=200, null=True, description="对方收款户名"
+    )
+    counterparty_bank_name = fields.CharField(
+        max_length=200, null=True, description="对方收款开户行"
+    )
+    counterparty_bank_account = fields.CharField(
+        max_length=64, null=True, description="对方收款账号"
+    )
+    advance_payee_id = fields.IntField(null=True, description="员工垫付领款人ID")
+    advance_payee_name = fields.CharField(
+        max_length=100, null=True, description="员工垫付领款人姓名"
+    )
     settlement_type = fields.CharField(
         max_length=20,
         default="normal",

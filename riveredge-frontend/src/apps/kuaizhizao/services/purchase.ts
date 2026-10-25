@@ -181,6 +181,8 @@ export interface PurchaseOrder {
   capabilities?: PurchaseOrderCapabilities;
   prepayment_amount?: number | null;
   prepayment_bank_account_id?: number | null;
+  prepayment_unsettled_balance?: number | null;
+  estimated_payable_after_prepayment?: number | null;
   payment_milestones?: PurchaseOrderPaymentMilestone[];
 }
 

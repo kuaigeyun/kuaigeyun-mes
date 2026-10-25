@@ -6,7 +6,7 @@
 Author: Luigi Lu
 Date: 2025-01-01
 """
-from apps.common.optional_pro import require_pro_orm
+from apps.common.optional_pro import require_finance_orm, require_pro_orm
 
 import base64
 import html as html_lib
@@ -1203,7 +1203,7 @@ class DocumentPrintService:
             )
 
         elif document_type == "finance_payment":
-            require_pro_orm("kuaicaiwu")
+            require_finance_orm()
             from apps.kuaizhizao.finance.models.payment import Payment as FinancePayment
 
             document = await FinancePayment.get_or_none(

@@ -19,6 +19,18 @@ import { UniLifecycle } from '../../../../../components/uni-lifecycle';
 import { DetailDrawerActions, ListPageTemplate, MODAL_CONFIG } from '../../../../../components/layout-templates';
 import { getApiErrorMessage } from '../../../../../utils/errorHandler';
 import { FinanceVoucherDetailDrawer } from '../shared/FinanceVoucherDetailDrawer';
+import { PaymentOutAccountFormSection } from '../shared/PaymentOutAccountFormSection';
+import { PaymentCounterpartyFormSection } from '../shared/PaymentCounterpartyFormSection';
+import {
+  PaymentAdvancePayeeField,
+  resolveAdvancePayeeName,
+} from '../shared/PaymentAdvancePayeeField';
+import { loadUserFormReferenceOptions } from '../../../../../utils/documentFormReferenceLoad';
+import { useQuery } from '@tanstack/react-query';
+import {
+  EMPLOYEE_ADVANCE_PAYMENT_METHOD,
+  isEmployeeAdvancePaymentMethod,
+} from '../../../utils/financeSharedOptions';
 import { useKuaizhizaoPrintModal } from '../../../hooks/useKuaizhizaoPrintModal';
 import { fetchAllListItems } from '../../../../../utils/fetchAllListPages';
 import { downloadRecordsAsXlsx } from '../../../../../utils/exportRecordsXlsx';
@@ -55,10 +67,7 @@ import {
   BANK_TRANSFER_PAYMENT_METHOD,
   isNotePaymentMethod,
 } from '../../../utils/financeSharedOptions';
-import {
-  LedgerAccountFormFields,
-  resolveFinanceVoucherReferenceNote,
-} from '../../../components/LedgerAccountFormFields';
+import { resolveFinanceVoucherReferenceNote } from '../../../components/LedgerAccountFormFields';
 import { linkAcceptanceNoteAfterVoucherCreate } from '../../../components/AcceptanceBillLinkFields';
 import { financeNoteService, type FinanceNote } from '../../../services/finance/note';
 import DocumentAttachmentsField from '../../../components/DocumentAttachmentsField';
@@ -144,6 +153,11 @@ const PaymentsPage: React.FC = () => {
 
   const paymentMethodOptions = useMemo(() => getPaymentMethodOptions(t), [t]);
   const paymentSettlementTypeOptions = useMemo(() => getPaymentSettlementTypeOptions(t), [t]);
+  const { data: advancePayeeUserOptions = [] } = useQuery({
+    queryKey: ['payment-advance-payee-users'],
+    queryFn: () => loadUserFormReferenceOptions(),
+    staleTime: 60_000,
+  });
 
   useEffect(() => {
     const load = async () => {
@@ -208,6 +222,36 @@ const PaymentsPage: React.FC = () => {
     if (detailOpen && id != null) void loadDetail(id);
   };
 
+  const counterpartyFieldsFromForm = (values: Record<string, unknown>) => {
+    if (isEmployeeAdvancePaymentMethod(String(values.payment_method ?? ''))) {
+      return {
+        counterparty_account_name: undefined,
+        counterparty_bank_name: undefined,
+        counterparty_bank_account: undefined,
+      };
+    }
+    const trimOptional = (key: string) => {
+      const text = String(values[key] ?? '').trim();
+      return text || undefined;
+    };
+    return {
+      counterparty_account_name: trimOptional('counterparty_account_name'),
+      counterparty_bank_name: trimOptional('counterparty_bank_name'),
+      counterparty_bank_account: trimOptional('counterparty_bank_account'),
+    };
+  };
+
+  const advancePayeeFieldsFromForm = (values: Record<string, unknown>) => {
+    if (!isEmployeeAdvancePaymentMethod(String(values.payment_method ?? ''))) {
+      return { advance_payee_id: undefined, advance_payee_name: undefined };
+    }
+    const payeeId = Number(values.advance_payee_id);
+    return {
+      advance_payee_id: Number.isFinite(payeeId) && payeeId > 0 ? payeeId : undefined,
+      advance_payee_name: resolveAdvancePayeeName(values.advance_payee_id, advancePayeeUserOptions),
+    };
+  };
+
   const handleCreate = async (values: any) => {
     try {
       assertBankAccountForPaymentMethod(values.payment_method, values.bank_account_id, t);
@@ -231,6 +275,8 @@ const PaymentsPage: React.FC = () => {
       settlement_type: values.settlement_type || 'normal',
       notes: values.notes,
       attachments: normalizeDocumentAttachments(values.attachments),
+      ...counterpartyFieldsFromForm(values),
+      ...advancePayeeFieldsFromForm(values),
     };
     try {
       const created = await paymentService.create(data);
@@ -305,6 +351,12 @@ const PaymentsPage: React.FC = () => {
           source: sourceAction.sourceLabel,
           code: data.source_code,
         }),
+        counterparty_account_name: data.counterparty_account_name ?? undefined,
+        counterparty_bank_name: data.counterparty_bank_name ?? undefined,
+        counterparty_bank_account: data.counterparty_bank_account ?? undefined,
+        payment_method: data.payment_method ?? BANK_TRANSFER_PAYMENT_METHOD,
+        advance_payee_id: data.advance_payee_id ?? undefined,
+        advance_payee_name: data.advance_payee_name ?? undefined,
       });
     } catch (e: any) {
       messageApi.error(
@@ -477,6 +529,8 @@ const PaymentsPage: React.FC = () => {
           }),
         require_payment_voucher: Boolean(pullPreviewData.require_payment_voucher),
         attachments: normalizeDocumentAttachments(values.attachments),
+        ...counterpartyFieldsFromForm(values),
+        ...advancePayeeFieldsFromForm(values),
       });
       if (pullSourceKind === 'payable') {
         try {
@@ -601,6 +655,8 @@ const PaymentsPage: React.FC = () => {
         settlement_type: values.settlement_type || 'normal',
         notes: values.notes,
         attachments: normalizeDocumentAttachments(values.attachments),
+        ...counterpartyFieldsFromForm(values),
+        ...advancePayeeFieldsFromForm(values),
       });
       messageApi.success(t('common.updateSuccess'));
       setEditingRecord(null);
@@ -1442,6 +1498,7 @@ const PaymentsPage: React.FC = () => {
                   rules={[{ required: true, message: t(`${P}.selectPaymentMethod`) }]}
                   colProps={financeColHalf}
                 />
+                <PaymentAdvancePayeeField />
                 <ProFormSelect
                   name="settlement_type"
                   label={t(`${P}.settlementType.label`)}
@@ -1449,13 +1506,12 @@ const PaymentsPage: React.FC = () => {
                   initialValue="normal"
                   colProps={financeColHalf}
                 />
-                <LedgerAccountFormFields
+                <PaymentOutAccountFormSection
                   accounts={bankAccounts}
-                  accountLabel={t(`${P}.outBankAccount`)}
-                  noteLabel={t(`${P}.outAccountNote`)}
                   acceptanceNoteDirection="payable"
                   partnerFieldName="supplier_id"
                 />
+                <PaymentCounterpartyFormSection />
                 <ProFormTextArea name="notes" label={t('common.remark')} fieldProps={{ rows: 3 }} colProps={financeColFull} />
                 <DocumentAttachmentsField
                   category="payment_attachments"
@@ -1509,6 +1565,7 @@ const PaymentsPage: React.FC = () => {
           placeholder={t(`${P}.selectPaymentMethod`)}
           colProps={financeColHalf}
         />
+        <PaymentAdvancePayeeField />
         <ProFormSelect
           name="settlement_type"
           label={t(`${P}.settlementType.label`)}
@@ -1516,14 +1573,12 @@ const PaymentsPage: React.FC = () => {
           options={paymentSettlementTypeOptions}
           colProps={financeColHalf}
         />
-        <LedgerAccountFormFields
+        <PaymentOutAccountFormSection
           accounts={bankAccounts}
-          accountLabel={t(`${P}.outBankAccount`)}
-          noteLabel={t(`${P}.outAccountNote`)}
-          noteColProps={financeColFull}
           acceptanceNoteDirection="payable"
           partnerFieldName="supplier_id"
         />
+        <PaymentCounterpartyFormSection />
         <ProFormTextArea name="notes" label={t('common.remark')} colProps={financeColFull} />
         <DocumentAttachmentsField category="payment_attachments" />
       </ModalForm>
@@ -1545,6 +1600,10 @@ const PaymentsPage: React.FC = () => {
                 settlement_type: editingRecord.settlement_type || 'normal',
                 bank_account_id: editingRecord.bank_account_id,
                 bank_account: editingRecord.bank_account,
+                counterparty_account_name: editingRecord.counterparty_account_name,
+                counterparty_bank_name: editingRecord.counterparty_bank_name,
+                counterparty_bank_account: editingRecord.counterparty_bank_account,
+                advance_payee_id: editingRecord.advance_payee_id,
                 notes: editingRecord.notes,
                 attachments: mapAttachmentsToUploadList(
                   editingRecord.attachments as Parameters<typeof mapAttachmentsToUploadList>[0],
@@ -1588,20 +1647,19 @@ const PaymentsPage: React.FC = () => {
           placeholder={t(`${P}.selectPaymentMethod`)}
           colProps={financeColHalf}
         />
+        <PaymentAdvancePayeeField />
         <ProFormSelect
           name="settlement_type"
           label={t(`${P}.settlementType.label`)}
           options={paymentSettlementTypeOptions}
           colProps={financeColHalf}
         />
-        <LedgerAccountFormFields
+        <PaymentOutAccountFormSection
           accounts={bankAccounts}
-          accountLabel={t(`${P}.outBankAccount`)}
-          noteLabel={t(`${P}.outAccountNote`)}
-          noteColProps={financeColFull}
           acceptanceNoteDirection="payable"
           partnerFieldName="supplier_id"
         />
+        <PaymentCounterpartyFormSection />
         <ProFormTextArea name="notes" label={t('common.remark')} colProps={financeColFull} />
         <DocumentAttachmentsField
           category="payment_attachments"

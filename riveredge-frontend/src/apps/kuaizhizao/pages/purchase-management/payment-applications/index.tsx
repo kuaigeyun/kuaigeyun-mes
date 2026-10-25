@@ -7,6 +7,7 @@ import type { ActionType, ProColumns, ProFormInstance } from '@ant-design/pro-co
 import {
   ModalForm,
   ProFormDatePicker,
+  ProFormDependency,
   ProFormSelect,
   ProFormSwitch,
   ProFormText,
@@ -66,7 +67,15 @@ import {
   BANK_TRANSFER_PAYMENT_METHOD,
   formatPaymentMethod,
   getPaymentMethodOptions,
+  EMPLOYEE_ADVANCE_PAYMENT_METHOD,
+  isEmployeeAdvancePaymentMethod,
 } from '../../../utils/financeSharedOptions';
+import {
+  PaymentAdvancePayeeField,
+  resolveAdvancePayeeName,
+} from '../../finance-management/shared/PaymentAdvancePayeeField';
+import { loadUserFormReferenceOptions } from '../../../../../utils/documentFormReferenceLoad';
+import { useQuery } from '@tanstack/react-query';
 import { useAuditRequired } from '../../../../../hooks/useAuditRequired';
 import { useResourcePermissions } from '../../../../../hooks/useResourcePermissions';
 import { useKuaizhizaoPrintModal } from '../../../hooks/useKuaizhizaoPrintModal';
@@ -170,6 +179,11 @@ const PaymentApplicationsPage: React.FC = () => {
     [],
   );
   const paymentMethodOptions = useMemo(() => getPaymentMethodOptions(t), [t]);
+  const { data: advancePayeeUserOptions = [] } = useQuery({
+    queryKey: ['payment-advance-payee-users'],
+    queryFn: () => loadUserFormReferenceOptions(),
+    staleTime: 60_000,
+  });
   const invoiceStatusOptions = useMemo(
     () => [
       {
@@ -294,6 +308,7 @@ const PaymentApplicationsPage: React.FC = () => {
         expectedPaymentDate: coerceFormDate(full.expectedPaymentDate),
         paymentReason: full.paymentReason,
         paymentMethod: full.paymentMethod || BANK_TRANSFER_PAYMENT_METHOD,
+        advancePayeeId: full.advancePayeeId,
         invoiceStatus: full.invoiceStatus,
         paymentTerms: full.paymentTerms,
         supplierAccountName: full.supplierAccountName,
@@ -582,6 +597,7 @@ const PaymentApplicationsPage: React.FC = () => {
         lineNo: index + 1,
       };
     });
+    const employeeAdvance = isEmployeeAdvancePaymentMethod(values.paymentMethod);
     const payload = {
       supplierId: values.supplierId,
       supplierName: supplier?.name ?? values.supplierName,
@@ -589,11 +605,15 @@ const PaymentApplicationsPage: React.FC = () => {
       expectedPaymentDate: toApiDateString(values.expectedPaymentDate),
       paymentReason: values.paymentReason,
       paymentMethod: values.paymentMethod,
+      advancePayeeId: employeeAdvance ? values.advancePayeeId : undefined,
+      advancePayeeName: employeeAdvance
+        ? resolveAdvancePayeeName(values.advancePayeeId, advancePayeeUserOptions)
+        : undefined,
       invoiceStatus: values.invoiceStatus,
       paymentTerms: values.paymentTerms,
-      supplierAccountName: values.supplierAccountName,
-      supplierBankName: values.supplierBankName,
-      supplierBankAccount: values.supplierBankAccount,
+      supplierAccountName: employeeAdvance ? undefined : values.supplierAccountName,
+      supplierBankName: employeeAdvance ? undefined : values.supplierBankName,
+      supplierBankAccount: employeeAdvance ? undefined : values.supplierBankAccount,
       notes: values.notes,
       requirePaymentVoucher: Boolean(values.requirePaymentVoucher),
       attachments: normalizeDocumentAttachments(values.attachments),
@@ -621,6 +641,8 @@ const PaymentApplicationsPage: React.FC = () => {
           rowKey="id"
           columns={columns}
           showCreateButton={false}
+          createButtonText={t('app.kuaizhizao.paymentApplication.create')}
+          onCreate={perms.canCreate ? () => void openCreate() : undefined}
           headerActions={
             perms.canCreate ? (
               <UniPullCreateToolbar
@@ -792,20 +814,28 @@ const PaymentApplicationsPage: React.FC = () => {
               <Descriptions.Item label={t('app.kuaizhizao.paymentApplication.paymentMethod')}>
                 {formatPaymentMethod(detail.paymentMethod, t)}
               </Descriptions.Item>
+              {isEmployeeAdvancePaymentMethod(detail.paymentMethod) ? (
+                <Descriptions.Item label={t('app.kuaicaiwu.payment.advancePayee')}>
+                  {detail.advancePayeeName || '—'}
+                </Descriptions.Item>
+              ) : (
+                <>
+                  <Descriptions.Item label={t('app.kuaizhizao.paymentApplication.supplierAccountName')}>
+                    {detail.supplierAccountName || '—'}
+                  </Descriptions.Item>
+                  <Descriptions.Item label={t('app.kuaizhizao.paymentApplication.supplierBankName')}>
+                    {detail.supplierBankName || '—'}
+                  </Descriptions.Item>
+                  <Descriptions.Item label={t('app.kuaizhizao.paymentApplication.supplierBankAccount')}>
+                    {detail.supplierBankAccount || '—'}
+                  </Descriptions.Item>
+                </>
+              )}
               <Descriptions.Item label={t('app.kuaizhizao.paymentApplication.invoiceStatus')}>
                 {detail.invoiceStatus || '—'}
               </Descriptions.Item>
               <Descriptions.Item label={t('app.kuaizhizao.paymentApplication.paymentTerms')}>
                 {detail.paymentTerms || '—'}
-              </Descriptions.Item>
-              <Descriptions.Item label={t('app.kuaizhizao.paymentApplication.supplierAccountName')}>
-                {detail.supplierAccountName || '—'}
-              </Descriptions.Item>
-              <Descriptions.Item label={t('app.kuaizhizao.paymentApplication.supplierBankName')}>
-                {detail.supplierBankName || '—'}
-              </Descriptions.Item>
-              <Descriptions.Item label={t('app.kuaizhizao.paymentApplication.supplierBankAccount')}>
-                {detail.supplierBankAccount || '—'}
               </Descriptions.Item>
               <Descriptions.Item label={t('app.kuaizhizao.paymentApplication.paymentReason')} span={2}>
                 {detail.paymentReason?.trim() || '—'}
@@ -1021,6 +1051,13 @@ const PaymentApplicationsPage: React.FC = () => {
             />
           </Col>
           <Col span={12}>
+            <PaymentAdvancePayeeField
+              methodField="paymentMethod"
+              payeeIdField="advancePayeeId"
+              colProps={false}
+            />
+          </Col>
+          <Col span={12}>
             <ProFormSelect
               name="invoiceStatus"
               label={t('app.kuaizhizao.paymentApplication.invoiceStatus')}
@@ -1041,24 +1078,32 @@ const PaymentApplicationsPage: React.FC = () => {
               fieldProps={{ rows: 2 }}
             />
           </Col>
-          <Col span={12}>
-            <ProFormText
-              name="supplierAccountName"
-              label={t('app.kuaizhizao.paymentApplication.supplierAccountName')}
-            />
-          </Col>
-          <Col span={12}>
-            <ProFormText
-              name="supplierBankName"
-              label={t('app.kuaizhizao.paymentApplication.supplierBankName')}
-            />
-          </Col>
-          <Col span={12}>
-            <ProFormText
-              name="supplierBankAccount"
-              label={t('app.kuaizhizao.paymentApplication.supplierBankAccount')}
-            />
-          </Col>
+          <ProFormDependency name={['paymentMethod']}>
+            {({ paymentMethod: method }) =>
+              method === EMPLOYEE_ADVANCE_PAYMENT_METHOD ? null : (
+                <>
+                  <Col span={12}>
+                    <ProFormText
+                      name="supplierAccountName"
+                      label={t('app.kuaizhizao.paymentApplication.supplierAccountName')}
+                    />
+                  </Col>
+                  <Col span={12}>
+                    <ProFormText
+                      name="supplierBankName"
+                      label={t('app.kuaizhizao.paymentApplication.supplierBankName')}
+                    />
+                  </Col>
+                  <Col span={12}>
+                    <ProFormText
+                      name="supplierBankAccount"
+                      label={t('app.kuaizhizao.paymentApplication.supplierBankAccount')}
+                    />
+                  </Col>
+                </>
+              )
+            }
+          </ProFormDependency>
         </Row>
         <UniTableDetail
           name="items"

@@ -4105,7 +4105,16 @@ const PurchaseOrdersPage: React.FC = () => {
           }
         >
           {({ getFieldValue }: { getFieldValue: (n: string) => any }) => (
-            <DocumentAmountSummary variant="purchase" getFieldValue={getFieldValue} quantityField="ordered_quantity" />
+            <DocumentAmountSummary
+              variant="purchase"
+              getFieldValue={getFieldValue}
+              quantityField="ordered_quantity"
+              prepaymentUnsettledBalance={
+                isEdit && currentOrder?.prepayment_unsettled_balance != null
+                  ? Number(currentOrder.prepayment_unsettled_balance)
+                  : undefined
+              }
+            />
           )}
         </AntForm.Item>
 

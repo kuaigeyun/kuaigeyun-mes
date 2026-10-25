@@ -210,11 +210,22 @@ class FinanceVoucherPostingService:
                     payment_id=payment_id,
                     operator_id=op_id,
                 )
-            return await self._finalize_payment_confirmed(
+                from apps.kuaizhizao.services.payment_application_push_service import (
+                    PaymentApplicationPushService,
+                )
+
+                await PaymentApplicationPushService().apply_payment_confirmed(
+                    tenant_id, payment_id, op_id
+                )
+            payment = await self._finalize_payment_confirmed(
                 tenant_id=tenant_id,
                 payment_id=payment_id,
                 operator=operator,
             )
+            from apps.kuaizhizao.finance.services.payment_advance_service import PaymentAdvanceService
+
+            await PaymentAdvanceService().record_on_payment_confirmed(tenant_id, payment)
+            return payment
         except Exception:
             if was_draft:
                 await bank_svc.reverse_from_voucher(

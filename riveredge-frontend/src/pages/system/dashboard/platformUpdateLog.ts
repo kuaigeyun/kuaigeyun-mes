@@ -44,6 +44,73 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'tenant-show-pro-badge-r01',
+    date: '2026-10-25',
+    type: 'feature',
+    titleKey: 'pages.dashboard.updateLog.entries.tenant-show-pro-badge-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.tenant-show-pro-badge-r01.description',
+  },
+  {
+    id: 'finance-refund-list-batch-r01',
+    date: '2026-10-25',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.finance-refund-list-batch-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.finance-refund-list-batch-r01.description',
+  },
+  {
+    id: 'po-prepayment-auto-apply-payable-r01',
+    date: '2026-10-25',
+    type: 'feature',
+    titleKey: 'pages.dashboard.updateLog.entries.po-prepayment-auto-apply-payable-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.po-prepayment-auto-apply-payable-r01.description',
+  },
+  {
+    id: 'payable-red-amount-schema-r01',
+    date: '2026-10-25',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.payable-red-amount-schema-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.payable-red-amount-schema-r01.description',
+  },
+  {
+    id: 'payment-application-linked-payment-r01',
+    date: '2026-10-25',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.payment-application-linked-payment-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.payment-application-linked-payment-r01.description',
+  },
+  {
+    id: 'payment-print-api-r01',
+    date: '2026-10-25',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.payment-print-api-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.payment-print-api-r01.description',
+  },
+  {
+    id: 'payment-form-account-sections-r01',
+    date: '2026-10-25',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.payment-form-account-sections-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.payment-form-account-sections-r01.description',
+  },
+  {
+    id: 'payment-employee-advance-r01',
+    date: '2026-10-25',
+    type: 'feature',
+    titleKey: 'pages.dashboard.updateLog.entries.payment-employee-advance-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.payment-employee-advance-r01.description',
+  },
+  {
+    id: 'payment-counterparty-account-r01',
+    date: '2026-10-25',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.payment-counterparty-account-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.payment-counterparty-account-r01.description',
+  },
+  {
     id: 'purchase-requisition-form-field-settings-r01',
     date: '2026-10-25',
     type: 'improvement',

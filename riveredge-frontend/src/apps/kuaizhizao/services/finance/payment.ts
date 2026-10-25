@@ -35,6 +35,11 @@ export interface PaymentVoucher {
   payment_method: string;
   bank_account?: string;
   bank_account_id?: number;
+  counterparty_account_name?: string;
+  counterparty_bank_name?: string;
+  counterparty_bank_account?: string;
+  advance_payee_id?: number;
+  advance_payee_name?: string;
   status: string;
   settlement_type?: string;
   refunded_amount?: number;
@@ -68,6 +73,12 @@ export type PaymentPullPreview = DocumentPushPreview & {
   payable_code?: string | null;
   require_payment_voucher?: boolean;
   max_push_total?: number;
+  counterparty_account_name?: string | null;
+  counterparty_bank_name?: string | null;
+  counterparty_bank_account?: string | null;
+  payment_method?: string | null;
+  advance_payee_id?: number | null;
+  advance_payee_name?: string | null;
 };
 
 export type PaymentPullCandidate = {
@@ -92,6 +103,11 @@ export type PaymentCreateData = {
   payment_method: string;
   bank_account?: string;
   bank_account_id?: number;
+  counterparty_account_name?: string;
+  counterparty_bank_name?: string;
+  counterparty_bank_account?: string;
+  advance_payee_id?: number;
+  advance_payee_name?: string;
   settlement_type?: string;
   notes?: string;
   require_payment_voucher?: boolean;

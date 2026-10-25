@@ -99,6 +99,12 @@ class PurchaseOrderBase(BaseSchema):
 
     prepayment_amount: Optional[Decimal] = Field(None, ge=0, description="预付款金额")
     prepayment_bank_account_id: Optional[int] = Field(None, description="预付款银行账户ID")
+    prepayment_unsettled_balance: Optional[Decimal] = Field(
+        None, ge=0, description="关联预付付款单未核销余额（详情）"
+    )
+    estimated_payable_after_prepayment: Optional[Decimal] = Field(
+        None, ge=0, description="按订单金额扣未核销预付后的预计待付（详情）"
+    )
 
     @field_validator("payment_method_code", mode="before")
     @classmethod

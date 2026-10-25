@@ -916,6 +916,15 @@ export const AUTOMATION_CATEGORIES: ConfigCategory[] = createCategories({
       type: 'boolean',
     },
     {
+      key: 'finance.auto_apply_supplier_prepayment_to_payable',
+      nameKey: 'pages.system.configCenter.param.finance_auto_apply_supplier_prepayment_to_payable',
+      descriptionKey:
+        'pages.system.configCenter.param.finance_auto_apply_supplier_prepayment_to_payable_desc',
+      source: 'business_config',
+      sourcePath: 'parameters.finance.auto_apply_supplier_prepayment_to_payable',
+      type: 'boolean',
+    },
+    {
       key: 'finance.credit_limit_enabled',
       nameKey: 'pages.system.configCenter.param.finance_credit_limit_enabled',
       descriptionKey: 'pages.system.configCenter.param.finance_credit_limit_enabled_desc',

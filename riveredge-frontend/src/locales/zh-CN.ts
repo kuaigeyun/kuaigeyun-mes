@@ -9484,6 +9484,10 @@ export default {
   'app.kuaicaiwu.documentReconciliation.paymentApplicationSelectPayable': '请勾选可付的应付缺口行',
   'app.kuaicaiwu.documentReconciliation.paymentApplicationCreated': '已生成付款申请 {{code}}',
   'app.kuaicaiwu.documentReconciliation.paymentApplicationCreateFailed': '生成付款申请失败',
+  'pages.system.configCenter.param.finance_auto_apply_supplier_prepayment_to_payable':
+    '采购应付开立自动冲预付',
+  'pages.system.configCenter.param.finance_auto_apply_supplier_prepayment_to_payable_desc':
+    '采购入库或订单里程碑生成应付后，按 FIFO 用同采购订单未核销预付付款单冲减应付待付（对标销售出库自动冲预收）',
   'pages.system.configCenter.param.finance_require_payment_application': '预付款须走付款申请',
   'pages.system.configCenter.param.finance_require_payment_application_desc':
     '开启后采购订单不可直达预付付款单，须先下推付款申请并由财务审核后再付款',
@@ -12732,6 +12736,11 @@ export default {
   'app.kuaizhizao.purchaseOrder.amountOurCost': '我方成本',
   'app.kuaizhizao.purchaseOrder.amountEstimatedPayable': '预计应付',
   'app.kuaizhizao.purchaseOrder.amountEstimatedPayableHint': '价税合计 + 对方费用',
+  'app.kuaizhizao.purchaseOrder.amountPrepaymentUnsettled': '预付未核销',
+  'app.kuaizhizao.purchaseOrder.amountPrepaymentUnsettledHint': '已确认预付付款单尚未冲应付的余额',
+  'app.kuaizhizao.purchaseOrder.amountEstimatedPayableAfterPrepayment': '预计待付（扣预付）',
+  'app.kuaizhizao.purchaseOrder.amountEstimatedPayableAfterPrepaymentHint':
+    '按订单金额扣减未核销预付后的参考待付',
   'app.kuaizhizao.purchaseOrder.amountEstimatedTotalCost': '预计总成本',
   'app.kuaizhizao.purchaseOrder.amountEstimatedTotalCostHint': '价税合计 + 我方成本',
   'app.kuaizhizao.purchaseOrder.pull.title': '从采购申请创建采购订单',
@@ -20816,6 +20825,7 @@ export default {
   'app.kuaicaiwu.financeUi.paymentMethod.note': '票据',
   'app.kuaicaiwu.financeUi.paymentMethod.online': '在线支付',
   'app.kuaicaiwu.financeUi.paymentMethod.other': '其他',
+  'app.kuaicaiwu.financeUi.paymentMethod.employeeAdvance': '员工垫付',
   'app.kuaicaiwu.receivable.pageTitle': '应收账款',
   'app.kuaicaiwu.receivable.entityName': '应收单',
   'app.kuaicaiwu.receivable.createTitle': '新建应收单',
@@ -21093,6 +21103,7 @@ export default {
   'app.kuaicaiwu.receipt.amountRequired': '收款金额必须大于 0',
   'app.kuaicaiwu.receipt.pullCreateSuccess': '已创建{{target}}（草稿），请确认后正式入账',
   'app.kuaicaiwu.receipt.loadSourceFailed': '加载来源单失败',
+  'app.kuaicaiwu.receiptRefund.createTitle': '新建收款退款',
   'app.kuaicaiwu.receiptRefund.col.code': '退款单号',
   'app.kuaicaiwu.receiptRefund.col.amount': '退款金额',
   'app.kuaicaiwu.receiptRefund.col.date': '退款日期',
@@ -21291,6 +21302,14 @@ export default {
   'app.kuaicaiwu.payment.pullCol.docStatus': '单据状态',
   'app.kuaicaiwu.payment.fillInfoTitle': '填写付款单信息',
   'app.kuaicaiwu.payment.sourcePayable': '来源应付单',
+  'app.kuaicaiwu.payment.advancePayee': '领款人',
+  'app.kuaicaiwu.payment.advancePayeeRequired': '员工垫付须选择领款人',
+  'app.kuaicaiwu.payment.advancePayeeAccountRequired': '员工垫付须选择出账账户',
+  'app.kuaicaiwu.payment.counterpartyAccountName': '对方户名',
+  'app.kuaicaiwu.payment.counterpartyBankName': '对方开户行',
+  'app.kuaicaiwu.payment.counterpartyBankAccount': '对方账号',
+  'app.kuaicaiwu.payment.outAccountSectionTitle': '出款账户',
+  'app.kuaicaiwu.payment.counterpartySectionTitle': '对方账户',
   'app.kuaicaiwu.payment.outBankAccount': '出账账户',
   'app.kuaicaiwu.payment.bankAccountEmptyHint': '暂无可用账户，请先在银行账户中维护',
   'app.kuaicaiwu.payment.bankAccountCashEmptyHint': '暂无库存现金账户，请先新建账户类型为「库存现金」的账户',
@@ -42114,6 +42133,8 @@ export default {
   'pages.infra.tenant.formMaxStorageLabel': '最大存储空间（MB）',
   'pages.infra.tenant.formSensitiveWordEnabled': '是否开启敏感词控制',
   'pages.infra.tenant.formSensitiveWordEnabledExtra': '默认关闭，关闭后不拦截敏感词',
+  'pages.infra.tenant.formShowProBadge': '高级应用是否显示PRO徽章',
+  'pages.infra.tenant.formShowProBadgeExtra': '默认开启，关闭后侧栏菜单不显示PRO标',
   'pages.infra.tenant.sensitiveWordEnabledOn': '已开启',
   'pages.infra.tenant.sensitiveWordEnabledOff': '已关闭',
   'pages.infra.tenant.basicInfoTitle': '基本信息',
@@ -45664,6 +45685,36 @@ export default {
     '采购申请保存并提交可选审批分支',
   'pages.dashboard.updateLog.entries.purchase-requisition-save-submit-branch-r01.description':
     '新建页点保存并提交时，与列表提交审核一致，先选择「是否总经理特批」等发起人分支再提交，不再出现保存成功但提交失败的黄色提示。',
+  'pages.dashboard.updateLog.entries.payment-employee-advance-r01.title': '付款单员工垫付与领款人',
+  'pages.dashboard.updateLog.entries.payment-employee-advance-r01.description':
+    '付款方式新增员工垫付；须指定领款人并由公司出账账户打款补垫，同时核销供应商应付。付款申请可预选垫付方式与领款人，出纳取单自动带入。',
+  'pages.dashboard.updateLog.entries.tenant-show-pro-badge-r01.title':
+    '组织可关闭侧栏PRO徽章',
+  'pages.dashboard.updateLog.entries.tenant-show-pro-badge-r01.description':
+    '平台组织管理新增「高级应用是否显示PRO徽章」开关，默认开启；关闭后该组织侧栏与系统配置浮层不再显示PRO标。',
+  'pages.dashboard.updateLog.entries.finance-refund-list-batch-r01.title': '收付款退款列表对齐单据规范',
+  'pages.dashboard.updateLog.entries.finance-refund-list-batch-r01.description':
+    '付款退款与收款退款列表支持多选、批量确认与批量作废，新建按钮改为「新建收/付款退款」并支持 Alt+N 打开取单；付款申请列表同步注册 Alt+N。',
+  'pages.dashboard.updateLog.entries.po-prepayment-auto-apply-payable-r01.title':
+    '采购应付开立自动冲预付',
+  'pages.dashboard.updateLog.entries.po-prepayment-auto-apply-payable-r01.description':
+    '采购入库或订单里程碑生成应付后，默认可按 FIFO 用同订单未核销预付冲减应付；采购订单详情与表单汇总展示预付未核销与预计待付（扣预付）；可在组织参数关闭自动冲减。',
+  'pages.dashboard.updateLog.entries.payable-red-amount-schema-r01.title': '修复应付列表红字金额校验失败',
+  'pages.dashboard.updateLog.entries.payable-red-amount-schema-r01.description':
+    '采购退货、委外红字、采购调价等负金额应付单可正常列表与详情序列化，不再误报 total_amount 须大于 0。',
+  'pages.dashboard.updateLog.entries.payment-application-linked-payment-r01.title':
+    '修复付款申请幽灵付款单链接',
+  'pages.dashboard.updateLog.entries.payment-application-linked-payment-r01.description':
+    '付款单删除后同步清理与付款申请的关联；详情「已下推付款单」仅展示仍存在的付款单，避免点开提示不存在。',
+  'pages.dashboard.updateLog.entries.payment-print-api-r01.title': '修复付款单打印 404',
+  'pages.dashboard.updateLog.entries.payment-print-api-r01.description':
+    '补注册付款单打印接口，打印预览与 PDF 可正常加载默认模板；宿主财务管理环境不再误依赖轻财务专业包 ORM。',
+  'pages.dashboard.updateLog.entries.payment-form-account-sections-r01.title': '付款单账户信息分组',
+  'pages.dashboard.updateLog.entries.payment-form-account-sections-r01.description':
+    '新建、编辑与取单创建付款单时，出款账户与对方账户分别置于独立区块，便于对照填写与核对。',
+  'pages.dashboard.updateLog.entries.payment-counterparty-account-r01.title': '付款单对方收款账户',
+  'pages.dashboard.updateLog.entries.payment-counterparty-account-r01.description':
+    '新建与编辑付款单可填写对方户名、开户行与账号；从付款申请取单创建时自动带入申请单上的收款账户信息。',
   'pages.dashboard.updateLog.entries.purchase-requisition-form-field-settings-r01.title':
     '采购申请表单字段设置',
   'pages.dashboard.updateLog.entries.purchase-requisition-form-field-settings-r01.description':

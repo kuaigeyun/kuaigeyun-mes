@@ -312,6 +312,27 @@ export const PurchaseOrderDetailDrawer: React.FC<PurchaseOrderDetailDrawerProps>
             dataIndex: 'total_fee_amount',
             render: (text) => (text != null && Number(text) > 0 ? formatCurrencyAmount(text) : '-'),
           },
+          {
+            title: t('app.kuaizhizao.purchaseOrder.amountPrepaymentUnsettled'),
+            dataIndex: 'prepayment_unsettled_balance',
+            render: (_, entity) => {
+              const v = (entity as { prepayment_unsettled_balance?: number | null })
+                .prepayment_unsettled_balance;
+              return v != null && Number(v) > 0 ? formatCurrencyAmount(v) : '-';
+            },
+          },
+          {
+            title: t('app.kuaizhizao.purchaseOrder.amountEstimatedPayableAfterPrepayment'),
+            dataIndex: 'estimated_payable_after_prepayment',
+            render: (_, entity) => {
+              const unsettled = (entity as { prepayment_unsettled_balance?: number | null })
+                .prepayment_unsettled_balance;
+              const net = (entity as { estimated_payable_after_prepayment?: number | null })
+                .estimated_payable_after_prepayment;
+              if (unsettled == null || Number(unsettled) <= 0) return '-';
+              return net != null ? formatCurrencyAmount(net) : '-';
+            },
+          },
         ] as ProDescriptionsItemProps<PurchaseOrder>[],
         GLOBAL_DOC_DETAIL_BASIC_FIELD_RANK,
       ),

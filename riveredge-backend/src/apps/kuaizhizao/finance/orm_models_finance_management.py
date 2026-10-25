@@ -18,6 +18,7 @@ FINANCE_MANAGEMENT_ORM_MODEL_MODULES: list[str] = [
     "apps.kuaizhizao.finance.models.partner_statement",
     "apps.kuaizhizao.finance.models.payable",
     "apps.kuaizhizao.finance.models.payment",
+    "apps.kuaizhizao.finance.models.payment_advance_record",
     "apps.kuaizhizao.finance.models.price_settlement_batch",
     "apps.kuaizhizao.finance.models.price_settlement_line",
     "apps.kuaizhizao.finance.models.purchase_invoice",

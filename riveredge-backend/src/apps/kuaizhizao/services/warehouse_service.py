@@ -10882,6 +10882,27 @@ class PurchaseReceiptService(AppBaseService[PurchaseReceipt]):
                                 "创建采购入库→应付单 单据关联/会计事件失败 receipt_code=%s",
                                 receipt_for_payable.receipt_code,
                             )
+                        receipt_po_for_prepay = int(
+                            getattr(receipt_for_payable, "purchase_order_id", 0) or 0
+                        )
+                        if receipt_po_for_prepay > 0:
+                            try:
+                                from apps.kuaizhizao.finance.services.payable_prepayment_apply_service import (
+                                    PayablePrepaymentApplyService,
+                                )
+
+                                await PayablePrepaymentApplyService().auto_apply_after_payable_created(
+                                    tenant_id,
+                                    payable_id=int(payable.id),
+                                    purchase_order_id=receipt_po_for_prepay,
+                                    operator_id=confirmed_by,
+                                )
+                            except Exception as prep_e:
+                                logger.exception(
+                                    "采购入库单 %s 自动应付后核销预付失败: %s",
+                                    receipt_for_payable.receipt_code,
+                                    prep_e,
+                                )
             except Exception as e:
                 logger.exception(
                     "自动生成应付单失败 receipt_code=%s（不影响入库确认结果）",
