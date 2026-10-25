@@ -267,6 +267,10 @@ ENTITY_MODEL_BY_RULE_CODE: Dict[str, Tuple[str, str]] = {
     "KUAI_PLM_BOM_COLLAB_CODE": ("apps.kuaiplm.models.bom_collaboration", "BomCollaboration"),
     "KUAI_PLM_PROJECT_PROPOSAL_CODE": ("apps.kuaiplm.models.project_proposal", "ProjectProposal"),
     "KUAI_PLM_MOLD_SAMPLE_CODE": ("apps.kuaiplm.models.mold_sample_order", "MoldSampleOrder"),
+    "KUAI_PLM_PROTOTYPE_BUILD_SHEET_CODE": (
+        "apps.kuaiplm.models.prototype_build_sheet",
+        "PrototypeBuildSheet",
+    ),
     "RD_REQUIREMENT_CODE": ("apps.kuaiplm.models.phase2", "RdRequirement"),
     "OTHER_INCOME_CODE": ("apps.kuaizhizao.models.other_voucher", "OtherIncome"),
     "OTHER_EXPENSE_CODE": ("apps.kuaizhizao.models.other_voucher", "OtherExpense"),
