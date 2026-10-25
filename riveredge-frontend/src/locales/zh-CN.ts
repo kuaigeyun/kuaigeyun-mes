@@ -17425,6 +17425,29 @@ export default {
   'app.kuaizhizao.warehouseInbound.documentPush.searchPlaceholder': '按入库单号/供应商搜索',
   'app.kuaizhizao.warehouseInbound.documentPush.needSelect': '请先勾选要推送的采购入库单',
   'app.kuaizhizao.documentPush.profile.kingdee_im_purinbill': '金蝶苍穹采购入库单',
+  'app.kuaizhizao.documentPush.profile.kingdee_im_saloutbill': '金蝶苍穹销售出库单',
+  'app.kuaizhizao.documentPush.profile.kingdee_im_otheroutbill': '金蝶苍穹其他出库单',
+  'app.kuaizhizao.documentPush.profile.kingdee_im_surplusbill': '金蝶苍穹盘盈单',
+  'app.kuaizhizao.documentPush.profile.kingdee_im_deficitbill': '金蝶苍穹盘亏单',
+  'app.kuaizhizao.otherOutbound.documentPush.title': '推送外部系统',
+  'app.kuaizhizao.otherOutbound.documentPush.hint': '将已出库的其他出库单推送金蝶云苍穹其他出库单',
+  'app.kuaizhizao.otherOutbound.documentPush.pipelineDesc':
+    '勾选已出库其他出库单，选择苍穹连接器与其他出库写入接口后推送。',
+  'app.kuaizhizao.otherOutbound.documentPush.searchPlaceholder': '按出库单号搜索',
+  'app.kuaizhizao.otherOutbound.documentPush.needSelect': '请先勾选要推送的其他出库单',
+  'app.kuaizhizao.stocktaking.documentPush.title': '推送外部系统',
+  'app.kuaizhizao.stocktaking.documentPush.hint': '将已完成盘点单中的盘盈/盘亏行分别推送金蝶云苍穹盘盈单、盘亏单',
+  'app.kuaizhizao.stocktaking.documentPush.pipelineDesc':
+    '勾选已完成盘点单，添加盘盈/盘亏目标后推送；盘盈仅写差异大于 0 的行，盘亏仅写差异小于 0 的行，无对应行则跳过。',
+  'app.kuaizhizao.stocktaking.documentPush.searchPlaceholder': '按盘点单号搜索',
+  'app.kuaizhizao.stocktaking.documentPush.needSelect': '请先勾选要推送的盘点单',
+  'app.kuaizhizao.stocktaking.documentPush.colCode': '盘点单号',
+  'app.kuaizhizao.warehouseOutbound.documentPush.title': '推送外部系统',
+  'app.kuaizhizao.warehouseOutbound.documentPush.hint': '将已出库的销售出库单推送金蝶云苍穹销售出库单',
+  'app.kuaizhizao.warehouseOutbound.documentPush.pipelineDesc':
+    '勾选已出库销售出库单，选择苍穹连接器与销售出库写入接口后推送。',
+  'app.kuaizhizao.warehouseOutbound.documentPush.searchPlaceholder': '按出库单号/客户搜索',
+  'app.kuaizhizao.warehouseOutbound.documentPush.needSelect': '请先勾选要推送的销售出库单',
   'app.kuaizhizao.warehouseInventory.loadWarehousesFailed': '加载仓库列表失败',
   'app.kuaizhizao.warehouseInventory.clearAll': '全部删除',
   'app.kuaizhizao.warehouseInventory.clearAllConfirmTitle': '清空当前租户即时库存？',
@@ -31838,6 +31861,22 @@ export default {
     '苍穹仓库同步改用 getList 接口',
   'pages.dashboard.updateLog.entries.cosmic-warehouse-getlist-sync-r01.description':
     '金蝶云苍穹仓库列表同步改为供应链基础资料接口 /v2/sbd/bd_warehouse/getList；请求体须带创建组织编码，旧 basedata/batchQuery 路径会自动改写。请确认连接账号具备 sbd 仓库查询权限。',
+  'pages.dashboard.updateLog.entries.stocktaking-deficit-kingdee-cosmic-push-r01.title':
+    '盘点盘亏外推金蝶云苍穹',
+  'pages.dashboard.updateLog.entries.stocktaking-deficit-kingdee-cosmic-push-r01.description':
+    '成品盘点列表支持将已完成盘点单中的盘亏行外推至金蝶云苍穹盘亏单；与盘盈共用推送入口，需配置盘亏业务参数并同步盘亏接口预设。',
+  'pages.dashboard.updateLog.entries.stocktaking-surplus-kingdee-cosmic-push-r01.title':
+    '盘点盘盈外推金蝶云苍穹',
+  'pages.dashboard.updateLog.entries.stocktaking-surplus-kingdee-cosmic-push-r01.description':
+    '成品盘点列表支持将已完成盘点单中的盘盈行外推至金蝶云苍穹盘盈单；需启用快连接、配置苍穹连接器与接口库预设，并在角色中勾选盘点「显示推送」。',
+  'pages.dashboard.updateLog.entries.other-outbound-kingdee-cosmic-push-r01.title':
+    '其他出库外推金蝶云苍穹',
+  'pages.dashboard.updateLog.entries.other-outbound-kingdee-cosmic-push-r01.description':
+    '其他出库列表支持将已出库单外推至金蝶云苍穹其他出库单；需启用快连接、配置苍穹连接器与接口库预设，并在角色中勾选其他出库「显示推送」。',
+  'pages.dashboard.updateLog.entries.sales-delivery-kingdee-cosmic-push-r01.title':
+    '销售出库外推金蝶云苍穹',
+  'pages.dashboard.updateLog.entries.sales-delivery-kingdee-cosmic-push-r01.description':
+    '出库管理列表支持将已出库的销售出库单外推至金蝶云苍穹销售出库单；需启用快连接、配置苍穹连接器与接口库预设，并在角色中勾选出库「显示推送」。',
   'pages.dashboard.updateLog.entries.purchase-receipt-kingdee-cosmic-push-r01.title':
     '采购入库外推金蝶云苍穹',
   'pages.dashboard.updateLog.entries.purchase-receipt-kingdee-cosmic-push-r01.description':

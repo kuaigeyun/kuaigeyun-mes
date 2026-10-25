@@ -10,6 +10,9 @@
 import React, { useRef, useState, useEffect, useCallback, useMemo } from 'react';
 import { useInvalidateMenuBadgeCounts } from '../../../../../hooks/useInvalidateMenuBadgeCounts';
 import { useResourcePermissions } from '../../../../../hooks/useResourcePermissions';
+import { useToolbarSyncPushFlags } from '../../../../../hooks/useToolbarSyncPushFlags';
+import { SyncPushHubButton } from '../../../../../components/sync-push-hub';
+import OtherOutboundDocumentPushPanel from './OtherOutboundDocumentPushPanel';
 import { useCustomFields } from '../../../../../hooks/useCustomFields';
 import { useCustomFieldsForList } from '../../../../../hooks/useCustomFieldsForList';
 import {
@@ -169,6 +172,7 @@ const OtherOutboundPage: React.FC = () => {
 
   const invalidateMenuBadgeCounts = useInvalidateMenuBadgeCounts();
   const outboundPerms = useResourcePermissions('kuaizhizao:other-outbound');
+  const toolbarSyncPush = useToolbarSyncPushFlags('kuaizhizao:other-outbound');
   const canConfirmOutbound = outboundPerms.canAction?.('execute') ?? false;
   const canRevokeOutbound = outboundPerms.canAction?.('revoke') ?? false;
   const canDeleteOutbound = outboundPerms.canDelete ?? false;
@@ -564,6 +568,14 @@ const OtherOutboundPage: React.FC = () => {
     [selectedRowKeys],
   );
 
+  const selectedOtherOutboundIdsForDocumentPush = useMemo(
+    () =>
+      selectedOtherOutboundForBatch
+        .filter((row) => Number(row.id) > 0)
+        .map((row) => Number(row.id)),
+    [selectedOtherOutboundForBatch],
+  );
+
   const canToolbarPrint =
     selectedRowKeys.length === 1 &&
     !!selectedOtherOutboundForBatch[0] &&
@@ -784,6 +796,31 @@ const OtherOutboundPage: React.FC = () => {
           }}
           selectedRowKeys={selectedRowKeys}
           onRowSelectionChange={setSelectedRowKeys}
+          showSyncButton={toolbarSyncPush.hubVisible && toolbarSyncPush.pushEnabled}
+          onSync={() => undefined}
+          syncToolbarExtra={
+            toolbarSyncPush.hubVisible && toolbarSyncPush.pushEnabled
+              ? () => (
+                  <SyncPushHubButton
+                    syncEnabled={false}
+                    pushEnabled={toolbarSyncPush.pushEnabled}
+                    size="middle"
+                    renderPushPanel={({ active, close }) => (
+                      <OtherOutboundDocumentPushPanel
+                        embedded
+                        open={active}
+                        onClose={close}
+                        outboundIds={selectedOtherOutboundIdsForDocumentPush}
+                        onComplete={() => {
+                          actionRef.current?.reload?.();
+                          close();
+                        }}
+                      />
+                    )}
+                  />
+                )
+              : undefined
+          }
           showDeleteButton
           rowSelectionGetCheckboxProps={(record) => ({
             disabled: !isOtherOutboundDeletable(record) && !isOtherOutboundPrintable(record),

@@ -31,6 +31,22 @@ BIZ_PM_PURORDERBILL = "pm_purorderbill"
 BIZ_IM_PURINBILL = "im_purinbill"
 IM_PURINBILL_ADD_PATH = f"kapi/v2/im/{BIZ_IM_PURINBILL}/add"
 IM_PURINBILL_ADD_PRESET_CODE_SUFFIX = "add_im_purinbill"
+# 库存管理：销售出库单批量新增（出站）
+BIZ_IM_SALOUTBILL = "im_saloutbill"
+IM_SALOUTBILL_BATCH_ADD_PATH = f"kapi/v2/im/{BIZ_IM_SALOUTBILL}/batchAdd"
+IM_SALOUTBILL_BATCH_ADD_PRESET_CODE_SUFFIX = "batch_add_im_saloutbill"
+# 库存管理：其他出库单批量新增（出站）
+BIZ_IM_OTHEROUTBILL = "im_otheroutbill"
+IM_OTHEROUTBILL_BATCH_ADD_PATH = f"kapi/v2/im/{BIZ_IM_OTHEROUTBILL}/batchAdd"
+IM_OTHEROUTBILL_BATCH_ADD_PRESET_CODE_SUFFIX = "batch_add_im_otheroutbill"
+# 库存管理：盘盈单批量新增（出站）
+BIZ_IM_SURPLUSBILL = "im_surplusbill"
+IM_SURPLUSBILL_BATCH_ADD_PATH = f"kapi/v2/im/{BIZ_IM_SURPLUSBILL}/batchAdd"
+IM_SURPLUSBILL_BATCH_ADD_PRESET_CODE_SUFFIX = "batch_add_im_surplusbill"
+# 库存管理：盘亏单批量新增（出站）
+BIZ_IM_DEFICITBILL = "im_deficitbill"
+IM_DEFICITBILL_BATCH_ADD_PATH = f"kapi/v2/im/{BIZ_IM_DEFICITBILL}/batchAdd"
+IM_DEFICITBILL_BATCH_ADD_PRESET_CODE_SUFFIX = "batch_add_im_deficitbill"
 # 供应链基础资料：仓库列表查询（入站同步）
 WAREHOUSE_GET_LIST_PATH = f"kapi/v2/sbd/{BIZ_BD_WAREHOUSE}/getList"
 
@@ -626,9 +642,232 @@ def build_im_purinbill_add_preset() -> KingdeeCosmicApiPreset:
     }
 
 
+def build_im_saloutbill_batch_add_sample_body() -> Dict[str, Any]:
+    """
+    销售出库单批量新增最小可编辑样例（开放平台 im_saloutbill/batchAdd）。
+    请求体 data 为单据数组；头/明细必填见开放平台参数表。
+    """
+    return {
+        "data": [
+            {
+                "biztime": "2026-01-01",
+                "exratedate": "2026-01-01",
+                "exchangerate": 1,
+                "paymode": "CREDIT",
+                "istax": True,
+                "isredbill": False,
+                "currency_number": "CNY",
+                "org_number": "REPLACE_ORG",
+                "bizorg_number": "REPLACE_ORG",
+                "bizdept_number": "REPLACE_BIZDEPT",
+                "billtype_number": "REPLACE_BILLTYPE",
+                "biztype_number": "REPLACE_BIZTYPE",
+                "invscheme_number": "REPLACE_INVSCHEME",
+                "customer_number": "REPLACE_CUSTOMER",
+                "billno": "LOCAL-SD-SAMPLE",
+                "comment": "快格云销售出库出站样例",
+                "billentry": [
+                    {
+                        "material_number": "REPLACE_MATERIAL",
+                        "qty": 1,
+                        "unit_number": "pcs",
+                        "warehouse_number": "REPLACE_WAREHOUSE",
+                        "linetype_number": "REPLACE_LINETYPE",
+                        "entrysettleorg_number": "REPLACE_ORG",
+                        "discounttype": "NULL",
+                    }
+                ],
+            }
+        ]
+    }
+
+
+def build_im_saloutbill_batch_add_preset() -> KingdeeCosmicApiPreset:
+    return {
+        "code_suffix": IM_SALOUTBILL_BATCH_ADD_PRESET_CODE_SUFFIX,
+        "name": "苍穹销售出库单批量新增",
+        "description": (
+            f"库存管理销售出库单批量新增（API 编码 batchAdd）。"
+            f"请求地址 /v2/im/{BIZ_IM_SALOUTBILL}/batchAdd。"
+            "请求体 data 为单据数组；头必填含 org_number、billtype_number、biztype_number、"
+            "invscheme_number、biztime、customer_number、bizorg_number、bizdept_number、"
+            "currency_number、exratedate、exchangerate、paymode、istax、billentry；"
+            "明细必填 linetype_number、material_number、qty、warehouse_number、"
+            "entrysettleorg_number、discounttype。"
+            "样例中 REPLACE_* 请改为本环境真实编码后联调；billno 可写本地出库单号。"
+        ),
+        "path": IM_SALOUTBILL_BATCH_ADD_PATH,
+        "method": "POST",
+        "request_body": build_im_saloutbill_batch_add_sample_body(),
+    }
+
+
+def build_im_otheroutbill_batch_add_sample_body() -> Dict[str, Any]:
+    """
+    其他出库单批量新增最小可编辑样例（开放平台 im_otheroutbill/batchAdd）。
+    请求体 data 为单据数组；头/明细必填见开放平台参数表。
+    """
+    return {
+        "data": [
+            {
+                "biztime": "2026-01-01",
+                "org_number": "REPLACE_ORG",
+                "billtype_number": "REPLACE_BILLTYPE",
+                "biztype_number": "REPLACE_BIZTYPE",
+                "invscheme_number": "REPLACE_INVSCHEME",
+                "billno": "LOCAL-OO-SAMPLE",
+                "comment": "快格云其他出库出站样例",
+                "billentry": [
+                    {
+                        "material_number": "REPLACE_MATERIAL",
+                        "qty": 1,
+                        "unit_number": "pcs",
+                        "warehouse_number": "REPLACE_WAREHOUSE",
+                        "linetype_number": "REPLACE_LINETYPE",
+                    }
+                ],
+            }
+        ]
+    }
+
+
+def build_im_otheroutbill_batch_add_preset() -> KingdeeCosmicApiPreset:
+    return {
+        "code_suffix": IM_OTHEROUTBILL_BATCH_ADD_PRESET_CODE_SUFFIX,
+        "name": "苍穹其他出库单批量新增",
+        "description": (
+            f"库存管理其他出库单批量新增（API 编码 batchAdd）。"
+            f"请求地址 /v2/im/{BIZ_IM_OTHEROUTBILL}/batchAdd。"
+            "请求体 data 为单据数组；头必填含 org_number、billtype_number、biztype_number、"
+            "invscheme_number、biztime、billentry；"
+            "明细必填 linetype_number、material_number、unit_number、qty、warehouse_number。"
+            "样例中 REPLACE_* 请改为本环境真实编码后联调；billno 可写本地出库单号。"
+        ),
+        "path": IM_OTHEROUTBILL_BATCH_ADD_PATH,
+        "method": "POST",
+        "request_body": build_im_otheroutbill_batch_add_sample_body(),
+    }
+
+
+def build_im_surplusbill_batch_add_sample_body() -> Dict[str, Any]:
+    """
+    盘盈单批量新增最小可编辑样例（开放平台 im_surplusbill/batchAdd）。
+    请求体 data 为单据数组；头/明细必填见开放平台参数表。
+    """
+    return {
+        "data": [
+            {
+                "biztime": "2026-01-01",
+                "bookdate": "2026-01-01",
+                "org_number": "REPLACE_ORG",
+                "billtype_number": "REPLACE_BILLTYPE",
+                "biztype_number": "REPLACE_BIZTYPE",
+                "invscheme_number": "REPLACE_INVSCHEME",
+                "billno": "LOCAL-ST-SURPLUS-SAMPLE",
+                "comment": "快格云盘盈出站样例",
+                "billentry": [
+                    {
+                        "material_number": "REPLACE_MATERIAL",
+                        "linetype_number": "REPLACE_LINETYPE",
+                        "invstatus_number": "REPLACE_INVSTATUS",
+                        "invtype_number": "REPLACE_INVTYPE",
+                        "ownertype": "bos_org",
+                        "keepertype": "bos_org",
+                        "owner_number": "REPLACE_ORG",
+                        "keeper_number": "REPLACE_ORG",
+                        "warehouse_number": "REPLACE_WAREHOUSE",
+                        "unit_number": "pcs",
+                        "qty": 1,
+                        "invgainqty": 1,
+                        "invqtyacc": 0,
+                    }
+                ],
+            }
+        ]
+    }
+
+
+def build_im_surplusbill_batch_add_preset() -> KingdeeCosmicApiPreset:
+    return {
+        "code_suffix": IM_SURPLUSBILL_BATCH_ADD_PRESET_CODE_SUFFIX,
+        "name": "苍穹盘盈单批量新增",
+        "description": (
+            f"库存管理盘盈单批量新增（API 编码 batchAdd）。"
+            f"请求地址 /v2/im/{BIZ_IM_SURPLUSBILL}/batchAdd。"
+            "请求体 data 为单据数组；头必填含 biztime、bookdate、billtype_number、biztype_number、"
+            "invscheme_number、org_number、billentry；"
+            "明细必填 linetype_number、material_number、invstatus_number、invtype_number、"
+            "owner_number、keeper_number、ownertype、keepertype、warehouse_number、"
+            "qty、invgainqty、invqtyacc。"
+            "样例中 REPLACE_* 请改为本环境真实编码后联调；billno 可写本地盘点单号。"
+        ),
+        "path": IM_SURPLUSBILL_BATCH_ADD_PATH,
+        "method": "POST",
+        "request_body": build_im_surplusbill_batch_add_sample_body(),
+    }
+
+
+def build_im_deficitbill_batch_add_sample_body() -> Dict[str, Any]:
+    """
+    盘亏单批量新增最小可编辑样例（开放平台 im_deficitbill/batchAdd）。
+    请求体 data 为单据数组；头/明细必填见开放平台参数表。
+    """
+    return {
+        "data": [
+            {
+                "biztime": "2026-01-01",
+                "bookdate": "2026-01-01",
+                "org_number": "REPLACE_ORG",
+                "billtype_number": "REPLACE_BILLTYPE",
+                "biztype_number": "REPLACE_BIZTYPE",
+                "invscheme_number": "REPLACE_INVSCHEME",
+                "billno": "LOCAL-ST-DEFICIT-SAMPLE",
+                "comment": "快格云盘亏出站样例",
+                "billentry": [
+                    {
+                        "material_number": "REPLACE_MATERIAL",
+                        "linetype_number": "REPLACE_LINETYPE",
+                        "outinvstatus_number": "REPLACE_OUTINVSTATUS",
+                        "outinvtype_number": "REPLACE_OUTINVTYPE",
+                        "outownertype": "bos_org",
+                        "outkeepertype": "bos_org",
+                        "outowner_number": "REPLACE_ORG",
+                        "outkeeper_number": "REPLACE_ORG",
+                        "warehouse_number": "REPLACE_WAREHOUSE",
+                        "unit_number": "pcs",
+                        "qty": 0,
+                        "invlossqty": 1,
+                        "invqtyacc": 1,
+                    }
+                ],
+            }
+        ]
+    }
+
+
+def build_im_deficitbill_batch_add_preset() -> KingdeeCosmicApiPreset:
+    return {
+        "code_suffix": IM_DEFICITBILL_BATCH_ADD_PRESET_CODE_SUFFIX,
+        "name": "苍穹盘亏单批量新增",
+        "description": (
+            f"库存管理盘亏单批量新增（API 编码 batchAdd）。"
+            f"请求地址 /v2/im/{BIZ_IM_DEFICITBILL}/batchAdd。"
+            "请求体 data 为单据数组；头必填含 biztime、bookdate、billtype_number、biztype_number、"
+            "invscheme_number、org_number、billentry；"
+            "明细必填 linetype_number、material_number、outinvstatus_number、outinvtype_number、"
+            "outowner_number、outkeeper_number、outownertype、outkeepertype、warehouse_number、"
+            "qty、invlossqty、invqtyacc。"
+            "样例中 REPLACE_* 请改为本环境真实编码后联调；billno 可写本地盘点单号。"
+        ),
+        "path": IM_DEFICITBILL_BATCH_ADD_PATH,
+        "method": "POST",
+        "request_body": build_im_deficitbill_batch_add_sample_body(),
+    }
+
+
 def list_kingdee_cosmic_api_presets() -> List[KingdeeCosmicApiPreset]:
     """
-    入站：主数据与采购订单查询；出站：采购入库单新增（可扩展）。
+    入站：主数据与采购订单查询；出站：采购入库 / 销售出库 / 其他出库 / 盘盈盘亏写入（可扩展）。
     已精简：去掉占位符通用模板、令牌检测/撤回、文档演示接口（生产极少用）。
     """
     return [
@@ -678,4 +917,8 @@ def list_kingdee_cosmic_api_presets() -> List[KingdeeCosmicApiPreset]:
             "request_body": {},
         },
         build_im_purinbill_add_preset(),
+        build_im_saloutbill_batch_add_preset(),
+        build_im_otheroutbill_batch_add_preset(),
+        build_im_surplusbill_batch_add_preset(),
+        build_im_deficitbill_batch_add_preset(),
     ]

@@ -1,0 +1,193 @@
+/**
+ * 其他出库外推：DocumentPushBatchPanel（source=other_outbound → kingdee_im_otheroutbill）。
+ */
+import React, { useCallback, useMemo } from 'react';
+import { useTranslation } from 'react-i18next';
+import type { ApplicationConnection } from '../../../../../services/applicationConnection';
+import type { API } from '../../../../../services/apiManagement';
+import { DocumentPushBatchPanel } from '../../../components/DocumentPushBatchPanel';
+import { warehouseApi } from '../../../services/production';
+import { normalizeWarehouseListResponse } from '../../../utils/warehouseListCore';
+import { renderDocumentStatusTag } from '../../../../../utils/documentLifecycleStatusTag';
+
+export interface OtherOutboundPushCandidate {
+  id: number;
+  outbound_code?: string;
+  reason_type?: string;
+  warehouse_name?: string;
+  status?: string;
+  total_quantity?: number;
+  delivery_time?: string;
+}
+
+export interface OtherOutboundDocumentPushPanelProps {
+  open: boolean;
+  onClose: () => void;
+  outboundIds?: number[];
+  onComplete?: () => void;
+  embedded?: boolean;
+}
+
+const OO_DEFAULT_PROFILES: string[] = [];
+const OO_KINGDEE_PROFILES = ['kingdee_im_otheroutbill'];
+const OO_SAVE_API_HINTS = ['otheroutbill', '其他出库', 'im_otheroutbill', 'batch_add_im_otheroutbill'];
+
+const PUSHABLE_STATUSES = new Set(['已出库', '已完成', 'processed', 'COMPLETED', 'POSTED']);
+
+function isKingdeeImOtheroutbillBatchAddApi(
+  api: API,
+  connection: ApplicationConnection | undefined,
+): boolean {
+  if (!connection) return false;
+  if (api.connection_uuid && api.connection_uuid !== connection.uuid) return false;
+  const code = String(api.code || '').toLowerCase();
+  const path = String(api.path || '').toLowerCase();
+  const name = String(api.name || '').toLowerCase();
+  const hay = `${code} ${path} ${name}`;
+  if (code.includes('batch_add_im_otheroutbill') || code.includes('push_im_otheroutbill')) return true;
+  const isBatchAdd = path.includes('/batchadd') || hay.includes('batchadd') || hay.includes('batch_add');
+  const isOtherOut =
+    hay.includes('otheroutbill') ||
+    hay.includes('im_otheroutbill') ||
+    name.includes('其他出库');
+  return isBatchAdd && isOtherOut;
+}
+
+function preferOtheroutbillApiUuid(items: API[]): string | undefined {
+  const preferred =
+    items.find((api) => String(api.code || '').toLowerCase().includes('batch_add_im_otheroutbill')) ||
+    items.find((api) => String(api.code || '').toLowerCase().includes('push_im_otheroutbill')) ||
+    items.find((api) => String(api.path || '').toLowerCase().includes('im_otheroutbill')) ||
+    items.find((api) => String(api.name || '').includes('其他出库')) ||
+    items[0];
+  return preferred?.uuid;
+}
+
+function isPushableOutbound(row: { status?: string }): boolean {
+  const status = String(row.status || '').trim();
+  return PUSHABLE_STATUSES.has(status) || PUSHABLE_STATUSES.has(status.toUpperCase());
+}
+
+function toCandidate(row: Record<string, unknown>): OtherOutboundPushCandidate | null {
+  const id = Number(row.id);
+  if (!Number.isFinite(id) || id <= 0) return null;
+  if (!isPushableOutbound({ status: String(row.status || '') })) return null;
+  return {
+    id,
+    outbound_code: row.outbound_code != null ? String(row.outbound_code) : undefined,
+    reason_type: row.reason_type != null ? String(row.reason_type) : undefined,
+    warehouse_name: row.warehouse_name != null ? String(row.warehouse_name) : undefined,
+    status: row.status != null ? String(row.status) : undefined,
+    total_quantity: row.total_quantity != null ? Number(row.total_quantity) : undefined,
+    delivery_time: row.delivery_time != null ? String(row.delivery_time) : undefined,
+  };
+}
+
+export const OtherOutboundDocumentPushPanel: React.FC<OtherOutboundDocumentPushPanelProps> = ({
+  open,
+  onClose,
+  outboundIds,
+  onComplete,
+  embedded = false,
+}) => {
+  const { t } = useTranslation();
+
+  const columns = useMemo(
+    () => [
+      {
+        title: t('app.kuaizhizao.otherOutbound.col.outboundCode'),
+        dataIndex: 'outbound_code',
+        width: 160,
+        ellipsis: true,
+      },
+      {
+        title: t('app.kuaizhizao.otherOutbound.col.reasonType'),
+        dataIndex: 'reason_type',
+        width: 100,
+        ellipsis: true,
+      },
+      {
+        title: t('app.kuaizhizao.warehouseOutbound.col.warehouse'),
+        dataIndex: 'warehouse_name',
+        width: 120,
+        ellipsis: true,
+      },
+      {
+        title: t('app.kuaizhizao.warehouseOutbound.col.lifecycle'),
+        dataIndex: 'status',
+        width: 100,
+        render: (v: string | undefined) => renderDocumentStatusTag(v),
+      },
+    ],
+    [t],
+  );
+
+  const loadCandidates = useCallback(
+    async ({
+      keyword,
+      page,
+      pageSize,
+      preferIds,
+    }: {
+      keyword: string;
+      page: number;
+      pageSize: number;
+      preferIds: number[];
+    }) => {
+      const res = await warehouseApi.otherOutbound.list({
+        keyword: keyword || undefined,
+        status: '已出库',
+        skip: Math.max(0, (page - 1) * pageSize),
+        limit: pageSize,
+      });
+      const { data: rows, total } = normalizeWarehouseListResponse(res);
+      let data = (rows as Record<string, unknown>[])
+        .map(toCandidate)
+        .filter((row): row is OtherOutboundPushCandidate => !!row);
+
+      if (preferIds.length && page === 1) {
+        const preferSet = new Set(preferIds);
+        const preferred = data.filter((row) => preferSet.has(row.id));
+        const rest = data.filter((row) => !preferSet.has(row.id));
+        data = [...preferred, ...rest];
+      }
+
+      return { data, total: total || data.length };
+    },
+    [],
+  );
+
+  if (!open) return null;
+
+  return (
+    <DocumentPushBatchPanel<OtherOutboundPushCandidate>
+      open={open}
+      onClose={onClose}
+      onComplete={onComplete}
+      embedded={embedded}
+      preferIds={outboundIds}
+      sourceType="other_outbound"
+      defaultProfiles={OO_DEFAULT_PROFILES}
+      kingdeeProfiles={OO_KINGDEE_PROFILES}
+      title={t('app.kuaizhizao.otherOutbound.documentPush.title')}
+      hint={t('app.kuaizhizao.otherOutbound.documentPush.hint')}
+      pipelineDesc={t('app.kuaizhizao.otherOutbound.documentPush.pipelineDesc')}
+      searchPlaceholder={t('app.kuaizhizao.otherOutbound.documentPush.searchPlaceholder')}
+      needSelectMessage={t('app.kuaizhizao.otherOutbound.documentPush.needSelect')}
+      confirmText={t('app.kuaizhizao.documentPush.batch.confirm')}
+      columns={columns}
+      getRowLabel={(row) => row.outbound_code || String(row.id)}
+      loadCandidates={loadCandidates}
+      matchSaveApi={isKingdeeImOtheroutbillBatchAddApi}
+      preferSaveApi={preferOtheroutbillApiUuid}
+      saveApiSearchHints={OO_SAVE_API_HINTS}
+      showScheduleControls={false}
+      successCountKey="app.kuaizhizao.documentPush.batch.success"
+      partialCountKey="app.kuaizhizao.documentPush.batch.partial"
+      failedTitleKey="app.kuaizhizao.documentPush.pushFailed"
+      skippedHintKey="app.kuaizhizao.documentPush.batch.skippedHint"
+    />
+  );
+};
+
+export default OtherOutboundDocumentPushPanel;
