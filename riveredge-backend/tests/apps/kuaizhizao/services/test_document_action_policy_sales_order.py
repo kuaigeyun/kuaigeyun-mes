@@ -81,6 +81,18 @@ def test_approve_pending_review():
     assert caps.approve.allowed
 
 
+def test_update_attachments_allowed_after_audit():
+    caps = derive_sales_order_capabilities(_o(status="已审核", review_status="审核通过"))
+    assert caps.update_attachments.allowed
+    assert not caps.update.allowed
+
+
+def test_update_attachments_denied_when_cancelled():
+    caps = derive_sales_order_capabilities(_o(status="已取消", review_status="审核通过"))
+    assert not caps.update_attachments.allowed
+    assert caps.update_attachments.reason == "sales_order.update_attachments.cancelled"
+
+
 def test_revoke_approval_strictly_audited():
     caps = derive_sales_order_capabilities(_o(status="已审核", review_status="审核通过"))
     assert caps.revoke_approval.allowed

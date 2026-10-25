@@ -1,9 +1,11 @@
 /**
  * 详情抽屉「附件中心」Tab 面板：聚合本单 + 全链路关联单据附件，预览走 FilePreviewModal。
+ * 可选 hostUpload：本单在已审核后仍可补充附件（与整单编辑解耦）。
  */
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { App, Button, Collapse, Empty, Result, Spin, Typography } from 'antd';
 import { EyeOutlined, PaperClipOutlined } from '@ant-design/icons';
+import { ProForm } from '@ant-design/pro-components';
 import { useTranslation } from 'react-i18next';
 import { SecureImage } from '../../../components/secure-image';
 import FilePreviewModal from '../../../components/file-preview';
@@ -13,6 +15,12 @@ import {
   type DocumentAttachmentCenterData,
   type DocumentAttachmentCenterGroup,
 } from '../services/document-relation';
+import DocumentAttachmentsField from './DocumentAttachmentsField';
+import {
+  mapAttachmentsToUploadList,
+  normalizeDocumentAttachments,
+  type DocumentAttachmentFile,
+} from '../utils/documentAttachments';
 
 const IMAGE_EXT_RE = /\.(png|jpe?g|gif|webp|bmp|svg)$/i;
 
@@ -23,17 +31,28 @@ function looksLikeImage(name?: string): boolean {
   return IMAGE_EXT_RE.test(n);
 }
 
+export type DocumentAttachmentCenterHostUpload = {
+  category: string;
+  allowed: boolean;
+  disabledReason?: string | null;
+  initialAttachments?: DocumentAttachmentFile[] | null;
+  onSave: (attachments: ReturnType<typeof normalizeDocumentAttachments>) => Promise<void>;
+};
+
 export type DocumentAttachmentCenterPaneProps = {
   documentType: string;
   documentId: number;
   /** 抽屉打开且 Tab 激活 */
   active?: boolean;
+  /** 本单附件补充（已审核后仍可用时由单据页传入） */
+  hostUpload?: DocumentAttachmentCenterHostUpload | null;
 };
 
 export const DocumentAttachmentCenterPane: React.FC<DocumentAttachmentCenterPaneProps> = ({
   documentType,
   documentId,
   active = true,
+  hostUpload = null,
 }) => {
   const { t } = useTranslation();
   const { message: messageApi } = App.useApp();
@@ -42,6 +61,8 @@ export const DocumentAttachmentCenterPane: React.FC<DocumentAttachmentCenterPane
   const [data, setData] = useState<DocumentAttachmentCenterData | null>(null);
   const [previewOpen, setPreviewOpen] = useState(false);
   const [previewFile, setPreviewFile] = useState<{ uuid: string; name: string } | null>(null);
+  const [attachmentForm] = ProForm.useForm();
+  const [attachmentsSaving, setAttachmentsSaving] = useState(false);
 
   const load = useCallback(async () => {
     if (!documentType || !documentId) return;
@@ -67,6 +88,26 @@ export const DocumentAttachmentCenterPane: React.FC<DocumentAttachmentCenterPane
     void load();
   }, [active, load]);
 
+  const hostAttachmentsEditable = Boolean(hostUpload?.allowed);
+
+  useEffect(() => {
+    if (!hostAttachmentsEditable || !hostUpload) return;
+    const fromCenter = data?.groups?.find((g) => g.is_self)?.attachments;
+    const initial =
+      (fromCenter && fromCenter.length > 0 ? fromCenter : null) ||
+      hostUpload.initialAttachments ||
+      [];
+    attachmentForm.setFieldsValue({
+      attachments: mapAttachmentsToUploadList(initial as DocumentAttachmentFile[]),
+    });
+  }, [
+    attachmentForm,
+    data?.groups,
+    hostAttachmentsEditable,
+    hostUpload,
+    hostUpload?.initialAttachments,
+  ]);
+
   const openPreview = useCallback((uuid: string, name: string) => {
     const id = String(uuid || '').trim();
     if (!id) {
@@ -84,6 +125,22 @@ export const DocumentAttachmentCenterPane: React.FC<DocumentAttachmentCenterPane
       }),
     [t],
   );
+
+  const handleSaveHostAttachments = useCallback(async () => {
+    if (!hostUpload) return;
+    try {
+      const values = await attachmentForm.validateFields();
+      setAttachmentsSaving(true);
+      await hostUpload.onSave(normalizeDocumentAttachments(values.attachments));
+      messageApi.success(t('app.uniDetail.attachmentCenter.attachmentsSaved'));
+      await load();
+    } catch (e: unknown) {
+      if ((e as { errorFields?: unknown })?.errorFields) return;
+      messageApi.error((e as Error)?.message || t('common.saveFailed'));
+    } finally {
+      setAttachmentsSaving(false);
+    }
+  }, [attachmentForm, hostUpload, load, messageApi, t]);
 
   const collapseItems = useMemo(() => {
     const groups = data?.groups ?? [];
@@ -203,6 +260,29 @@ export const DocumentAttachmentCenterPane: React.FC<DocumentAttachmentCenterPane
     [data?.groups],
   );
 
+  const hostUploadPanel = hostAttachmentsEditable && hostUpload ? (
+    <div style={{ marginBottom: 16 }}>
+      <Typography.Text strong style={{ display: 'block', marginBottom: 8 }}>
+        {t('app.uniDetail.attachmentCenter.hostUploadTitle')}
+      </Typography.Text>
+      <ProForm form={attachmentForm} submitter={false} layout="vertical">
+        <DocumentAttachmentsField category={hostUpload.category} label={false} />
+        <Button
+          type="primary"
+          loading={attachmentsSaving}
+          title={hostUpload.disabledReason || undefined}
+          onClick={() => void handleSaveHostAttachments()}
+        >
+          {t('app.uniDetail.attachmentCenter.saveAttachments')}
+        </Button>
+      </ProForm>
+    </div>
+  ) : hostUpload && !hostUpload.allowed && hostUpload.disabledReason ? (
+    <Typography.Text type="secondary" style={{ display: 'block', marginBottom: 12 }}>
+      {hostUpload.disabledReason}
+    </Typography.Text>
+  ) : null;
+
   if (!active) return null;
 
   if (loading && !data) {
@@ -227,7 +307,7 @@ export const DocumentAttachmentCenterPane: React.FC<DocumentAttachmentCenterPane
     );
   }
 
-  if (!data || totalFiles === 0) {
+  if ((!data || totalFiles === 0) && !hostAttachmentsEditable) {
     return (
       <Empty
         image={Empty.PRESENTED_IMAGE_SIMPLE}
@@ -238,11 +318,23 @@ export const DocumentAttachmentCenterPane: React.FC<DocumentAttachmentCenterPane
 
   return (
     <>
-      <Collapse
-        size="small"
-        defaultActiveKey={defaultActiveKeys}
-        items={collapseItems}
-      />
+      {hostUploadPanel}
+      {data && totalFiles > 0 ? (
+        <Collapse
+          size="small"
+          defaultActiveKey={defaultActiveKeys}
+          items={collapseItems}
+        />
+      ) : hostAttachmentsEditable ? (
+        <Typography.Text type="secondary">
+          {t('app.uniDetail.attachmentCenter.emptyHintUpload')}
+        </Typography.Text>
+      ) : (
+        <Empty
+          image={Empty.PRESENTED_IMAGE_SIMPLE}
+          description={t('app.uniDetail.attachmentCenter.empty')}
+        />
+      )}
       <FilePreviewModal
         open={previewOpen}
         onClose={() => {

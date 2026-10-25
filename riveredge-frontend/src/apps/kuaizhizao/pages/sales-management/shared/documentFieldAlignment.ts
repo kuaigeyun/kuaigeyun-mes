@@ -152,6 +152,8 @@ export const GLOBAL_DOC_LIST_FIELD_RANK = {
   batchNo: 10,
   serialNo: 10,
   photo_file_uuid: 10.2,
+  /** 设备台账：厂区（紧挨图片之后、车间之前；车间最终段位见 51.2） */
+  plant_name: 10.25,
   forecast_name: 10.3,
   name: 10.4,
   title: 10.4,
@@ -467,6 +469,10 @@ export const GLOBAL_DOC_LIST_FIELD_RANK = {
   patrol_date: 60,
   fault_date: 60,
   repair_date: 60,
+  /** 设备维修台账：建单 / 到场 / 完修三时点 */
+  repair_task_created_at: 60.04,
+  arrival_at: 60.05,
+  completed_at: 60.06,
   execution_date: 60,
   transfer_date: 60,
   scrap_date: 60,
@@ -681,6 +687,8 @@ export const GLOBAL_DOC_LIST_FIELD_RANK = {
   total_quantity: 31,
   quantity: 31,
   required_quantity: 31,
+  /** 工装台账：领用数量（紧挨数量之后） */
+  borrowed_quantity: 31.03,
   available_quantity: 31.1,
   shortage_quantity: 31.2,
   delay_days: 31,

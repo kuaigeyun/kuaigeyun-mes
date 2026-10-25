@@ -137,6 +137,7 @@ export interface ActionCapability {
 
 export interface SalesOrderCapabilities {
   update?: ActionCapability;
+  update_attachments?: ActionCapability;
   delete?: ActionCapability;
   submit?: ActionCapability;
   approve?: ActionCapability;
@@ -438,6 +439,19 @@ export async function updateSalesOrder(id: number, data: Partial<SalesOrder>): P
   return apiRequest<SalesOrder>(`/apps/kuaizhizao/sales-orders/${id}`, {
     method: 'PUT',
     data,
+  });
+}
+
+/**
+ * 补充销售订单附件（已审核后仍可用）
+ */
+export async function patchSalesOrderAttachments(
+  id: number,
+  attachments: unknown[],
+): Promise<SalesOrder> {
+  return apiRequest<SalesOrder>(`/apps/kuaizhizao/sales-orders/${id}/attachments`, {
+    method: 'PATCH',
+    data: { attachments },
   });
 }
 

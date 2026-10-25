@@ -93,7 +93,7 @@ async def create_equipment(
             data=data,
             created_by=current_user.id
         )
-        return EquipmentResponse.model_validate(equipment)
+        return await EquipmentService.serialize_equipment(tenant_id, equipment)
     except ValidationError as e:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
@@ -176,7 +176,7 @@ async def list_equipment(
         updated_end_date=updated_end_date,
     )
     
-    items = [EquipmentResponse.model_validate(eq) for eq in equipment_list]
+    items = await EquipmentService.serialize_equipment_list(tenant_id, equipment_list)
     
     return EquipmentListResponse(
         items=items,
@@ -659,7 +659,7 @@ async def resolve_equipment_by_scan(
     """解析系统 EQ 码、设备编码或手工绑定码。"""
     try:
         equipment = await EquipmentService.resolve_by_scan(tenant_id, q)
-        return EquipmentResponse.model_validate(equipment)
+        return await EquipmentService.serialize_equipment(tenant_id, equipment)
     except NotFoundError as e:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e)) from e
     except ValidationError as e:
@@ -714,7 +714,7 @@ async def get_equipment(
     """
     try:
         equipment = await EquipmentService.get_equipment_by_uuid(tenant_id, uuid)
-        return EquipmentResponse.model_validate(equipment)
+        return await EquipmentService.serialize_equipment(tenant_id, equipment)
     except NotFoundError as e:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -752,7 +752,7 @@ async def update_equipment(
             uuid=uuid,
             data=data
         )
-        return EquipmentResponse.model_validate(equipment)
+        return await EquipmentService.serialize_equipment(tenant_id, equipment)
     except NotFoundError as e:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,

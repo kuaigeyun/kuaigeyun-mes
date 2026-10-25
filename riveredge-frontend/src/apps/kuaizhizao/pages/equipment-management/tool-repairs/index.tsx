@@ -1,4 +1,5 @@
-import React, { useRef, useState, useMemo } from 'react';
+import React, { useRef, useState, useMemo, useEffect } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import {
   ActionType,
@@ -42,6 +43,10 @@ import {
 } from '../shared/equipmentMasterDataDetail';
 import { buildDocumentListHelpViewConfig, DOCUMENT_LIST_HELP_KEYS } from '../../../../../components/page-help-wiki';
 import { ActionConfirmPopconfirm } from '../../../../../components/action-confirm';
+import {
+  clearOpsOpenCreateParams,
+  openCreateQuerySignature,
+} from '../shared/opsDocumentOpenCreate';
 
 const P = 'app.kuaizhizao.toolOps.repair';
 const RESOURCE = 'kuaizhizao:tool-repair';
@@ -79,6 +84,8 @@ interface ToolRepair {
 const ToolRepairsPage: React.FC = () => {
   const { t } = useTranslation();
   const { message: messageApi } = App.useApp();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const openCreateHandledRef = useRef<string | null>(null);
   const perms = useResourcePermissions(RESOURCE);
   const canAudit = perms.canAction?.('audit') ?? perms.canAction?.('approve') ?? false;
   const actionRef = useRef<ActionType>(null);
@@ -167,16 +174,44 @@ const ToolRepairsPage: React.FC = () => {
     await handlePreview(toolId, schemeId);
   };
 
-  const handleCreate = () => {
+  const beginCreate = (prefillToolId?: number) => {
     setIsEdit(false);
     setCurrent(null);
     setPreviewLines([]);
     setModalVisible(true);
     void loadOptions();
     formRef.current?.resetFields();
-    formRef.current?.setFieldsValue({ repair_date: dayjs() });
+    formRef.current?.setFieldsValue({
+      repair_date: dayjs(),
+      ...(prefillToolId != null ? { tool_id: prefillToolId } : {}),
+    });
+    if (prefillToolId != null) {
+      void handleToolChange(prefillToolId);
+    }
+  };
+
+  const handleCreate = () => {
+    beginCreate();
   };
   useNewShortcut(handleCreate);
+
+  useEffect(() => {
+    const sig = openCreateQuerySignature(searchParams);
+    if (!sig || !perms.canCreate) return;
+    if (openCreateHandledRef.current === sig) return;
+    void (async () => {
+      let toolId = Number(searchParams.get('tool_id'));
+      const toolUuid = searchParams.get('tool_uuid');
+      if (!Number.isFinite(toolId) && toolUuid) {
+        const tool = await toolApi.get(toolUuid);
+        toolId = Number(tool.id);
+      }
+      if (!Number.isFinite(toolId)) return;
+      openCreateHandledRef.current = sig;
+      setSearchParams(clearOpsOpenCreateParams(searchParams), { replace: true });
+      beginCreate(toolId);
+    })();
+  }, [searchParams, perms.canCreate, setSearchParams]);
 
   const handleDetail = (record: ToolRepair) => {
     if (!record.id) return;

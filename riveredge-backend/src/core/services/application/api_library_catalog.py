@@ -45,9 +45,10 @@ def _build_kingdee_cosmic_pack() -> ApiLibraryPackDefinition:
         "pack_id": "kingdee_cosmic",
         "name": "金蝶AI苍穹 OpenAPI",
         "description": (
-            "金蝶AI苍穹开放平台入站常用接口：物料、单位、分组、供应商、客户、仓库、采购订单等标准业务对象 query。"
+            "金蝶AI苍穹开放平台常用接口：入站含物料、单位、分组、供应商、客户、仓库、采购订单 query；"
+            "出站含采购入库单新增（im_purinbill/add）。"
             "加载前请先在应用连接器中配置并测通「金蝶AI苍穹 OpenAPI」，并在开放服务云完成 API 初始化与授权。"
-            "select/filter 可按现场字段在接口管理中微调。"
+            "select/filter 与出站样例编码可按现场在接口管理中微调。"
         ),
         "connector_type": "kingdee_cosmic",
         "category_name": "金蝶AI苍穹",

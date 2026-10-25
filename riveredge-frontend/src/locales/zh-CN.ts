@@ -1659,6 +1659,8 @@ export default {
   'permission.fieldName.unit_price': '单价',
   'permission.fieldName.price': '价格',
   'permission.fieldName.customer_name': '客户名称',
+  'permission.fieldName.default_supplier_id': '默认供应商',
+  'permission.fieldName.default_supplier_name': '默认供应商名称',
 
   // 路径翻译（用于面包屑和标签栏的后备方案）
   'path.apps': '',
@@ -3428,12 +3430,16 @@ export default {
   'app.uniDetail.sectionAttachments': '附件',
   'app.uniDetail.tabAttachmentCenter': '附件中心',
   'app.uniDetail.attachmentCenter.empty': '暂无附件',
+  'app.uniDetail.attachmentCenter.emptyHintUpload': '本单尚无附件，可在上方上传后保存。',
   'app.uniDetail.attachmentCenter.selfBadge': '本单',
   'app.uniDetail.attachmentCenter.fileCount': '{{count}} 个文件',
   'app.uniDetail.attachmentCenter.preview': '预览',
   'app.uniDetail.attachmentCenter.groupEmpty': '该单据暂无附件',
   'app.uniDetail.attachmentCenter.loadFailed': '加载附件中心失败',
   'app.uniDetail.attachmentCenter.previewMissingUuid': '附件缺少文件标识，无法预览',
+  'app.uniDetail.attachmentCenter.hostUploadTitle': '本单附件',
+  'app.uniDetail.attachmentCenter.saveAttachments': '保存附件',
+  'app.uniDetail.attachmentCenter.attachmentsSaved': '附件已保存',
   'app.uniDetail.sectionTimeline': '操作记录',
   'app.uniDetail.tabHistory': '历史记录',
   'app.uniDetail.sectionFullChain': '全链路跟踪',
@@ -7548,6 +7554,8 @@ export default {
   'app.haoligo.equipment.documents.statusAdjModalView': '设备状态调整单详情',
   'app.haoligo.print.modalTitle': '打印维保完成报告',
   'app.haoligo.print.equipmentSpotCheckTitle': '设备点检报告',
+  'app.haoligo.print.equipmentUpkeepSheetTitle': '设备维保单',
+  'app.haoligo.print.equipmentRoutePatrolTitle': '设备巡检报告',
   'app.haoligo.print.equipmentUpkeepCompleteTitle': '设备维保完成报告',
   'app.haoligo.print.templateLabel': '打印模板',
   'app.haoligo.print.templatePlaceholder': '选择打印模板',
@@ -8281,6 +8289,8 @@ export default {
   'app.kuaizhizao.deliveryProject.fields.reviewerName': '审核人',
   'app.kuaizhizao.deliveryProject.fields.reviewNotes': '审核意见',
   'app.kuaizhizao.deliveryProject.fields.resolution': '处理结果',
+  'app.kuaizhizao.salesOrder.capability.sales_order.update_attachments.cancelled':
+    '已取消的销售订单不可补充附件',
   'app.kuaizhizao.salesOrder.capability.sales_order.delete.has_downstream':
     '该销售订单已有下游单据，不能删除',
   'app.kuaizhizao.salesOrder.capability.sales_order.push_delivery_project.not_allowed': '当前状态不可下推交付项目',
@@ -9392,6 +9402,10 @@ export default {
   'app.kuaizhizao.paymentApplication.create': '新建付款申请',
   'app.kuaizhizao.paymentApplication.editTitle': '编辑付款申请',
   'app.kuaizhizao.paymentApplication.confirmBatchDelete': '确定要删除选中的 {{count}} 条付款申请吗？',
+  'app.kuaizhizao.paymentApplication.deleteTitle': '删除付款申请',
+  'app.kuaizhizao.paymentApplication.deleteContent': '确定删除付款申请 {{code}} 吗？删除后不可恢复。',
+  'app.kuaizhizao.paymentApplication.deleteSuccess': '付款申请已删除',
+  'app.kuaizhizao.paymentApplication.deleteFailed': '删除付款申请失败',
   'app.kuaizhizao.paymentApplication.batchDeleteSuccess': '已删除 {{count}} 条付款申请',
   'app.kuaizhizao.paymentApplication.batchDeletePartial': '部分记录不可删除（仅草稿可删），已跳过',
   'app.kuaizhizao.paymentApplication.batchDeleteNoneDeletable': '所选记录均不可删除（仅草稿可删）',
@@ -12516,6 +12530,7 @@ export default {
   'app.kuaizhizao.purchaseOrder.col.requiredDelivery': '要求到货',
   'app.kuaizhizao.purchaseOrder.col.requisitionCode': '申请单号',
   'app.kuaizhizao.purchaseOrder.col.requisitionName': '申请名称',
+  'app.kuaizhizao.purchaseOrder.col.requisitionDate': '申请日期',
   'app.kuaizhizao.purchaseOrder.col.demandDate': '需求日期',
   'app.kuaizhizao.purchaseOrder.col.applicant': '申请人',
   'app.kuaizhizao.purchaseOrder.col.convertStatus': '转单状态',
@@ -17403,6 +17418,13 @@ export default {
     '流程：选择推送目标 →（金蝶）连接器与数据接口 → 预览报文 → 推送选中。标准与工单/报工一致。',
   'app.kuaizhizao.warehouseInventory.documentPush.searchPlaceholder': '按物料编码/批号/仓库搜索',
   'app.kuaizhizao.warehouseInventory.documentPush.needSelect': '请先勾选要推送的物料批次',
+  'app.kuaizhizao.warehouseInbound.documentPush.title': '推送外部系统',
+  'app.kuaizhizao.warehouseInbound.documentPush.hint': '将已入库的采购入库单推送金蝶云苍穹采购入库单',
+  'app.kuaizhizao.warehouseInbound.documentPush.pipelineDesc':
+    '流程：选择推送目标 →（苍穹）连接器与数据接口 → 预览报文 → 推送选中。标准与工单/报工一致。',
+  'app.kuaizhizao.warehouseInbound.documentPush.searchPlaceholder': '按入库单号/供应商搜索',
+  'app.kuaizhizao.warehouseInbound.documentPush.needSelect': '请先勾选要推送的采购入库单',
+  'app.kuaizhizao.documentPush.profile.kingdee_im_purinbill': '金蝶苍穹采购入库单',
   'app.kuaizhizao.warehouseInventory.loadWarehousesFailed': '加载仓库列表失败',
   'app.kuaizhizao.warehouseInventory.clearAll': '全部删除',
   'app.kuaizhizao.warehouseInventory.clearAllConfirmTitle': '清空当前租户即时库存？',
@@ -18388,6 +18410,8 @@ export default {
   'app.kuaizhizao.equipmentFault.source.routePatrol': '来自巡检',
   'app.kuaizhizao.equipmentFault.source.viewSource': '查看来源单据',
   'app.kuaizhizao.equipmentFault.section.basicInfo': '基本信息',
+  'app.kuaizhizao.equipmentFault.section.repairTimes': '维修任务时点',
+  'app.kuaizhizao.equipmentFault.repairTimesEmpty': '暂无关联维修单',
   'app.kuaizhizao.equipmentFault.section.lifecycle': '生命周期',
   'app.kuaizhizao.equipmentFault.section.detailInfo': '明细信息',
   'app.kuaizhizao.equipmentFault.section.operationHistory': '操作记录',
@@ -18603,7 +18627,9 @@ export default {
   'app.kuaizhizao.equipmentRepair.col.repairDescription': '维修描述',
   'app.kuaizhizao.equipmentRepair.col.faultCause': '故障原因',
   'app.kuaizhizao.equipmentRepair.col.repairContent': '维修内容',
+  'app.kuaizhizao.equipmentRepair.col.taskCreatedAt': '任务创建时间',
   'app.kuaizhizao.equipmentRepair.col.arrivalAt': '到场时间',
+  'app.kuaizhizao.equipmentRepair.col.completedAt': '完修时间',
   'app.kuaizhizao.equipmentRepair.col.arrivalBy': '到场人',
   'app.kuaizhizao.equipmentRepair.faultCauseRequired': '请填写故障原因',
   'app.kuaizhizao.equipmentRepair.repairContentRequired': '请填写维修内容',
@@ -18713,6 +18739,7 @@ export default {
   'app.kuaizhizao.equipmentStatus.stat.running': '运行中',
   'app.kuaizhizao.equipmentStatus.stat.maintenance': '维修中',
   'app.kuaizhizao.equipmentStatus.stat.fault': '故障设备',
+  'app.kuaizhizao.equipmentStatus.stat.scrapped': '报废设备',
   'app.kuaizhizao.equipmentStatus.filter.status': '状态：',
   'app.kuaizhizao.equipmentStatus.filter.onlineStatus': '在线状态：',
   'app.kuaizhizao.equipmentStatus.filter.all': '全部',
@@ -18725,6 +18752,8 @@ export default {
   'app.kuaizhizao.equipmentStatus.status.maintenance': '维修中',
   'app.kuaizhizao.equipmentStatus.status.fault': '故障',
   'app.kuaizhizao.equipmentStatus.status.disabled': '停用',
+  'app.kuaizhizao.equipmentStatus.status.calibrating': '校验中',
+  'app.kuaizhizao.equipmentStatus.status.scrapped': '报废',
   'app.kuaizhizao.equipmentStatus.online': '在线',
   'app.kuaizhizao.equipmentStatus.offline': '离线',
   'app.kuaizhizao.equipmentStatus.runtimeHours': '运行时长: {{value}}',
@@ -19365,6 +19394,7 @@ export default {
   'app.kuaizhizao.toolOps.borrow.col.borrowDate': '领用日期',
   'app.kuaizhizao.toolOps.borrow.col.plannedQty': '计划数量',
   'app.kuaizhizao.toolOps.borrow.form.tool': '工装',
+  'app.kuaizhizao.toolOps.borrow.action.pushReturn': '下推归还',
   'app.kuaizhizao.toolOps.return.title': '工装归还',
   'app.kuaizhizao.toolOps.return.create': '新建归还单',
   'app.kuaizhizao.toolOps.return.createModal': '新建归还单',
@@ -19800,6 +19830,7 @@ export default {
   'app.kuaizhizao.equipment.colNameCode': '设备名称/编码',
   'app.kuaizhizao.equipment.fieldPhoto': '设备照片',
   'app.kuaizhizao.equipment.colPhoto': '设备图片',
+  'app.kuaizhizao.equipment.colPlant': '厂区',
   'app.kuaizhizao.equipment.fieldPhotoHint': '建议上传设备外观照片，支持 jpg/png/webp，单张不超过 20MB',
   'app.kuaizhizao.equipment.photoSizeLimit': '设备照片不能超过 20MB',
   'app.kuaizhizao.equipment.noPhoto': '暂无设备照片',
@@ -20161,6 +20192,7 @@ export default {
   'app.kuaizhizao.toolLedger.colPurchaseDate': '采购日期',
   'app.kuaizhizao.toolLedger.colInboundDate': '入库日期',
   'app.kuaizhizao.toolLedger.colQuantity': '数量',
+  'app.kuaizhizao.toolLedger.colBorrowedQuantity': '领用数量',
   'app.kuaizhizao.toolLedger.colCustodian': '保管人',
   'app.kuaizhizao.toolLedger.colProductModel': '产品型号',
   'app.kuaizhizao.toolLedger.colCurrentBorrower': '当前领用人',
@@ -20217,8 +20249,11 @@ export default {
   'app.kuaizhizao.toolLedger.importSuccess': '成功导入 {{count}} 条工装',
   'app.kuaizhizao.toolLedger.importPartialFail': '部分失败 {{count}} 条',
   'app.kuaizhizao.toolLedger.noTimeline': '暂无操作记录',
+  'app.kuaizhizao.toolLedger.statusPendingActivation': '待启用',
   'app.kuaizhizao.toolLedger.statusNormal': '正常',
+  'app.kuaizhizao.toolLedger.statusInUse': '在用',
   'app.kuaizhizao.toolLedger.statusCheckedOut': '领用中',
+  'app.kuaizhizao.toolLedger.statusMaintaining': '保养中',
   'app.kuaizhizao.toolLedger.statusRepairing': '维修中',
   'app.kuaizhizao.toolLedger.statusCalibrating': '校验中',
   'app.kuaizhizao.toolLedger.statusDisabled': '停用',
@@ -20331,6 +20366,7 @@ export default {
   'app.kuaizhizao.moldMaintenanceReminder.statusOverdue': '已过期',
   'app.kuaizhizao.moldMaintenanceReminder.colLifecycle': '执行状态',
   'app.kuaizhizao.moldMaintenanceReminder.overdueUsages': '已过期 {{count}} 次',
+  'app.kuaizhizao.moldMaintenanceReminder.action.goExecute': '去执行',
   'app.kuaizhizao.toolUsage.title': '工装领用归还',
   'app.kuaizhizao.toolUsage.createCheckout': '新建工装领用',
   'app.kuaizhizao.toolUsage.checkoutModalTitle': '工装领用',
@@ -20437,6 +20473,7 @@ export default {
   'app.kuaizhizao.toolMaintenanceReminder.overdueUsages': '已过期 {{count}} 次',
   'app.kuaizhizao.toolMaintenanceReminder.createMaintenance': '新建保养单',
   'app.kuaizhizao.toolMaintenanceReminder.createCalibration': '新建校准单',
+  'app.kuaizhizao.toolMaintenanceReminder.action.goExecute': '去执行',
   'app.kuaizhizao.equipmentTrace.traceBriefDismiss': '收起简览',
   'app.kuaizhizao.equipmentTrace.traceBriefOpenPurchaseOrder': '前往采购订单',
   'app.kuaizhizao.equipmentTrace.traceBriefOpenSalesOrder': '打开销售订单详情',
@@ -31794,6 +31831,58 @@ export default {
   'pages.dashboard.updateLogTab.all': '全部',
   'pages.dashboard.updateLogTab.dedicated': '定制',
   'pages.dashboard.updateLog.badge.dedicated': '定制',
+  'pages.dashboard.updateLog.entries.cosmic-warehouse-getlist-sync-r01.title':
+    '苍穹仓库同步改用 getList 接口',
+  'pages.dashboard.updateLog.entries.cosmic-warehouse-getlist-sync-r01.description':
+    '金蝶云苍穹仓库列表同步改为供应链基础资料接口 /v2/sbd/bd_warehouse/getList；请求体须带创建组织编码，旧 basedata/batchQuery 路径会自动改写。请确认连接账号具备 sbd 仓库查询权限。',
+  'pages.dashboard.updateLog.entries.purchase-receipt-kingdee-cosmic-push-r01.title':
+    '采购入库外推金蝶云苍穹',
+  'pages.dashboard.updateLog.entries.purchase-receipt-kingdee-cosmic-push-r01.description':
+    '入库管理列表支持将已入库的采购入库单外推至金蝶云苍穹采购入库单；需启用快连接、配置苍穹连接器与接口库预设，并在角色中勾选入库「显示推送」。',
+  'pages.dashboard.updateLog.entries.mold-tool-followup-ops-r01.title':
+    '模具工装运营单据后续操作',
+  'pages.dashboard.updateLog.entries.mold-tool-followup-ops-r01.description':
+    '工装领用可下推归还并预填归还单；模具与工装保养校准提醒支持行级去执行并打开对应新建；模具与工装台账快捷入口带台账预填领用、保养、维修、试模与报废等单据。',
+  'pages.dashboard.updateLog.entries.material-default-supplier-field-perm-r01.title':
+    '物料默认供应商纳入字段权限',
+  'pages.dashboard.updateLog.entries.material-default-supplier-field-perm-r01.description':
+    '角色权限「字段权限」可为 master-data:material 配置默认供应商为隐藏或脱敏；物料基本信息与默认值页不再展示，接口读写的 source_config 与 defaults 同步收敛。',
+  'pages.dashboard.updateLog.entries.equipment-repair-three-timestamps-r01.title':
+    '设备维修记录建单到场完修三时点',
+  'pages.dashboard.updateLog.entries.equipment-repair-three-timestamps-r01.description':
+    '维修台账列表与详情展示任务创建时间、到场时间与完修时间；设备故障详情同步回显关联维修单的同一组时点，登记到场后即时刷新。',
+  'pages.dashboard.updateLog.entries.spot-check-inspector-multi-r01.title':
+    '点检单点检人支持多选',
+  'pages.dashboard.updateLog.entries.spot-check-inspector-multi-r01.description':
+    '设备点检单（含行业 ESD 点检入口）新建/编辑时点检人可多选；列表与详情以顿号展示多人姓名；主责点检人取所选第一人，兼容原提醒与报修逻辑。',
+  'pages.dashboard.updateLog.entries.equipment-ledger-plant-column-r01.title':
+    '设备台账显示厂区',
+  'pages.dashboard.updateLog.entries.equipment-ledger-plant-column-r01.description':
+    '设备台账列表在设备图片与车间之间增加厂区列；厂区由关联车间所属主数据厂区解析，无车间或车间未挂厂区时为空。详情同步展示。',
+  'pages.dashboard.updateLog.entries.tool-ledger-inventory-columns-r01.title':
+    '工装台账增加库存列',
+  'pages.dashboard.updateLog.entries.tool-ledger-inventory-columns-r01.description':
+    '工装台账列表在数量后展示领用数量（未归还领用单数），在供应商与保管人之间展示工装状态（正常/维修中/保养中/报废等）；详情同步显示领用数量。',
+  'pages.dashboard.updateLog.entries.payment-application-row-delete-action-r01.title':
+    '付款申请列表可删除草稿',
+  'pages.dashboard.updateLog.entries.payment-application-row-delete-action-r01.description':
+    '付款申请列表草稿行操作列在编辑与提交之间增加删除；需具备删除权限且业务态允许删除。已审核单据仍不可删。',
+  'pages.dashboard.updateLog.entries.purchase-order-default-tax-inclusive-supplier-rate-r01.title':
+    '采购订单默认含税且税率跟供应商',
+  'pages.dashboard.updateLog.entries.purchase-order-default-tax-inclusive-supplier-rate-r01.description':
+    '新建采购订单默认开启含税；行税率优先取供应商价本，其次物料默认税率，再回落 13%；选供应商时对未填税率的行自动带入。特殊税率可在行内或批量修改。',
+  'pages.dashboard.updateLog.entries.purchase-order-row-delete-action-visible-r01.title':
+    '采购订单草稿行可直出删除',
+  'pages.dashboard.updateLog.entries.purchase-order-row-delete-action-visible-r01.description':
+    '采购订单列表操作列按详情、编辑、删除、提交审核排序直出；删除不再被提交审核挤出可视区。草稿且无下游、具备删除权限时可点删除。',
+  'pages.dashboard.updateLog.entries.measuring-calibration-edit-form-prefill-r01.title':
+    '计量器具校准记录编辑可回填原内容',
+  'pages.dashboard.updateLog.entries.measuring-calibration-edit-form-prefill-r01.description':
+    '校准记录列表点编辑时，计量器具、日期、结果、证书编号与附件等按原记录回填，不再打开空白表单。',
+  'pages.dashboard.updateLog.entries.calibration-certificate-image-preview-r01.title':
+    '计量证书图片附件可正常预览',
+  'pages.dashboard.updateLog.entries.calibration-certificate-image-preview-r01.description':
+    '校准记录「N 个附件」点击后，图片类计量证书改为全屏预览层展示；加载中与失败有明确提示，不再出现有链接却点不开的情况。',
   'pages.dashboard.updateLog.entries.ar-ap-unpaid-tab-exclude-cash-refund-r01.title':
     '未付款未收款分段不再混入已现金退款单',
   'pages.dashboard.updateLog.entries.ar-ap-unpaid-tab-exclude-cash-refund-r01.description':
@@ -32035,6 +32124,38 @@ export default {
     '主数据工艺菜单同步会刷新快研发侧栏',
   'pages.dashboard.updateLog.entries.kuaiplm-process-menu-peer-sync-r01.description':
     '工艺数据由快研发接管时，同步主数据或一键同步菜单会按磁盘 manifest 重写快研发 core_menus，并识别库内多余的旧图纸子菜单路径，避免 manifest 已扁平但侧栏仍显示反查发放借阅。',
+  'pages.dashboard.updateLog.entries.purchase-order-pull-requisition-date-applicant-r01.title':
+    '从采购申请创建采购订单取单展示优化',
+  'pages.dashboard.updateLog.entries.purchase-order-pull-requisition-date-applicant-r01.description':
+    '取单列表增加申请日期、申请人列，并按申请日期倒序（最新在前），便于优先处理新申请。重启后端后生效。',
+  'pages.dashboard.updateLog.entries.equipment-status-monitor-ledger-align-r01.title':
+    '修复设备状态监控与台账状态不一致',
+  'pages.dashboard.updateLog.entries.equipment-status-monitor-ledger-align-r01.description':
+    '状态监控回写与台账共用护栏：报废/停用/校验中及未闭环故障、进行中维修时不可被监控或 IoT 改掉；报废审核同步写监控快照；监控页展示报废统计与筛选。重启后端后生效。',
+  'pages.dashboard.updateLog.entries.equipment-repair-arrive-reuse-open-r01.title':
+    '修复设备维修到场签到后仍无法完修',
+  'pages.dashboard.updateLog.entries.equipment-repair-arrive-reuse-open-r01.description':
+    '同一故障只保留一张进行中维修单：登记到场与创建维修复用同一单据并保留到场时间；历史重复单完修时自动继承已签到信息。重启后端后生效。',
+  'pages.dashboard.updateLog.entries.payment-application-push-import-pro-attr-r01.title':
+    '修复付款申请下推付款单报错',
+  'pages.dashboard.updateLog.entries.payment-application-push-import-pro-attr-r01.description':
+    '付款申请下推付款单补齐 Pro 属性导入，不再报 import_pro_attr 未定义；其他收支反确认同路径一并修复。重启后端后生效。',
+  'pages.dashboard.updateLog.entries.payable-create-pull-receipt-lines-attr-r01.title':
+    '修复从采购订单/入库创建应付单报错',
+  'pages.dashboard.updateLog.entries.payable-create-pull-receipt-lines-attr-r01.description':
+    '应付单创建入参补齐入库行选择字段，从采购订单或采购入库加载应付单时不再报缺少 pull_receipt_lines；进项发票创建同步补齐同一字段。重启后端后生效。',
+  'pages.dashboard.updateLog.entries.finished-goods-receipt-cost-calculation-orm-r01.title':
+    '修复成品入库确认报 CostCalculation 未绑定',
+  'pages.dashboard.updateLog.entries.finished-goods-receipt-cost-calculation-orm-r01.description':
+    '库存成本结转使用的成本核算模型已纳入快制造财务管理 ORM 清单；确认入库不再因 default_connection 为空失败。',
+  'pages.dashboard.updateLog.entries.sales-order-attachment-center-upload-after-audit-r01.title':
+    '销售订单审核后仍可在附件中心补充附件',
+  'pages.dashboard.updateLog.entries.sales-order-attachment-center-upload-after-audit-r01.description':
+    '详情「附件中心」对本单开放上传与保存；已审核订单无需反审即可补签章件等附件，已取消单据除外。',
+  'pages.dashboard.updateLog.entries.sales-order-approve-side-effect-import-r01.title':
+    '修复销售订单审核已通过却提示失败',
+  'pages.dashboard.updateLog.entries.sales-order-approve-side-effect-import-r01.description':
+    '审核状态落库后，财务预收/应收与消息提醒的模块导入失败不再把整次审核打成失败；副作用错误写入审核备注待补偿，刷新可见已审核。',
   'pages.dashboard.updateLog.entries.kuaioa-attendance-fill-registrar-hint-r01.title':
     '月度考勤日格底部显示登记人',
   'pages.dashboard.updateLog.entries.kuaioa-attendance-fill-registrar-hint-r01.description':
@@ -33713,6 +33834,14 @@ export default {
     '订单跟踪顶栏模糊搜索不生效',
   'pages.dashboard.updateLog.entries.haoligo-order-tracking-fuzzy-search-r01.description':
     '列表请求误从 params 取 keyword，而 UniTable 模糊词在 searchFormValues；已改为 pickListSearchKeyword，搜订单号等可正确过滤。',
+  'pages.dashboard.updateLog.entries.haoligo-common-doc-print-presets-r01.title':
+    '设备维保单与巡检单可打印参观报告',
+  'pages.dashboard.updateLog.entries.haoligo-common-doc-print-presets-r01.description':
+    '好力 GO 常用单据补齐打印：设备维保单、设备巡检报告沿用原打印预览与预设模板；点检/完修仍可用。打开打印时自动加载缺失预设；注塑机与设备台账打印权限互通。请重启后端，角色勾选对应「打印」后刷新页面。',
+  'pages.dashboard.updateLog.entries.haoligo-print-html-photo-inline-r01.title':
+    '维保完成报告打印可显示影像照片',
+  'pages.dashboard.updateLog.entries.haoligo-print-html-photo-inline-r01.description':
+    '设备/模具维保完成报告等 HTML 打印预览将附件照片内联进报告，不再因文件下载鉴权导致「维保后」等图片裂开。请重启后端后重开打印预览。',
   'pages.dashboard.updateLog.entries.haoligo-attendance-leave-rest-night-sync-r01.title':
     '月度考勤与请假休息夜班自动联动',
   'pages.dashboard.updateLog.entries.haoligo-attendance-leave-rest-night-sync-r01.description':

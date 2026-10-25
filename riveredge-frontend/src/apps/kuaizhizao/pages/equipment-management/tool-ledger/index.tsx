@@ -56,10 +56,12 @@ import {
 } from '../../../utils/equipmentListCore';
 import { downloadRecordsAsXlsx } from '../../../../../utils/exportRecordsXlsx';
 import { UniTableStackedPrimaryCell } from '../../../../../components/uni-table/stackedPrimaryColumn';
+import { MarkerTag } from '../../../../../constants/statusBadges';
 import {
   renderEquipmentMasterRowActions,
 } from '../shared/equipmentMasterDataDetail';
 import { buildToolLedgerDetailPath } from './toolLedgerPaths';
+import { buildToolStatusValueEnum, toolStatusTag } from './toolLedgerStatus';
 import { todaySiteDateString } from '../../../../../utils/format';
 import { buildListPageHelpViewConfig } from '../../../../../components/page-help-wiki';
 import {
@@ -80,6 +82,7 @@ interface Tool {
   inbound_date?: string;
   warranty_expiry?: string;
   quantity?: number;
+  borrowed_quantity?: number;
   custodian_name?: string;
   product_model?: string;
   storage_location?: string;
@@ -288,17 +291,7 @@ const ToolLedgerPage: React.FC = () => {
 
   const activeStatusValueEnum = useMemo(() => buildActiveStatusValueEnum(t), [t]);
 
-  const toolStatusValueEnum = useMemo(
-    () => ({
-      正常: { text: t('app.kuaizhizao.toolLedger.statusNormal') },
-      领用中: { text: t('app.kuaizhizao.toolLedger.statusCheckedOut') },
-      维修中: { text: t('app.kuaizhizao.toolLedger.statusRepairing') },
-      校验中: { text: t('app.kuaizhizao.toolLedger.statusCalibrating') },
-      停用: { text: t('app.kuaizhizao.toolLedger.statusDisabled') },
-      报废: { text: t('app.kuaizhizao.toolLedger.statusScrapped') },
-    }),
-    [t],
-  );
+  const toolStatusValueEnum = useMemo(() => buildToolStatusValueEnum(t), [t]);
 
   const columns: ProColumns<Tool>[] = useMemo(() => alignProColumns<Tool>([
     {
@@ -395,6 +388,16 @@ const ToolLedgerPage: React.FC = () => {
       render: (_, r) => (r.quantity != null ? String(r.quantity) : '-'),
     },
     {
+      title: t('app.kuaizhizao.toolLedger.colBorrowedQuantity'),
+      dataIndex: 'borrowed_quantity',
+      width: 96,
+      minWidth: 96,
+      uniTableKeepWidth: true,
+      resizable: false,
+      hideInSearch: true,
+      render: (_, r) => (r.borrowed_quantity != null ? String(r.borrowed_quantity) : '0'),
+    },
+    {
       title: t('app.kuaizhizao.toolLedger.colSupplier'),
       dataIndex: 'supplier',
       width: 120,
@@ -404,6 +407,21 @@ const ToolLedgerPage: React.FC = () => {
       ellipsis: true,
       hideInSearch: true,
       render: (_, r) => (r.supplier != null && r.supplier !== '' ? String(r.supplier) : '-'),
+    },
+    {
+      // 未进 GLOBAL status(91)：用独立 key 落在供应商与保管人之间（与库存列序一致）
+      title: t('common.status'),
+      key: 'tool_inventory_status',
+      dataIndex: 'status',
+      width: 96,
+      minWidth: 96,
+      uniTableKeepWidth: true,
+      resizable: false,
+      hideInSearch: true,
+      render: (_, r) => {
+        const mapped = toolStatusTag(r.status, t);
+        return <MarkerTag color={mapped.color}>{mapped.text}</MarkerTag>;
+      },
     },
     {
       title: t('app.kuaizhizao.toolLedger.colCustodian'),
@@ -489,7 +507,7 @@ const ToolLedgerPage: React.FC = () => {
           helpViewConfig={buildListPageHelpViewConfig('kuaizhizao.toolsLedger')}
           headerTitle={t('app.kuaizhizao.toolLedger.title')}
           permissionResource="kuaizhizao:equipment-management-tool-ledger"
-          columnPersistenceId="apps.kuaizhizao.pages.equipment-management.tool-ledger-r10-v1"
+          columnPersistenceId="apps.kuaizhizao.pages.equipment-management.tool-ledger-r11-inventory-v1"
           actionRef={actionRef}
           rowKey="uuid"
           columns={columns}
@@ -640,8 +658,10 @@ const ToolLedgerPage: React.FC = () => {
                 { key: 'product_model', title: t('app.kuaizhizao.toolLedger.colProductModel') },
                 { key: 'spec', title: t('app.kuaizhizao.toolLedger.import.specification') },
                 { key: 'quantity', title: t('app.kuaizhizao.toolLedger.colQuantity') },
+                { key: 'borrowed_quantity', title: t('app.kuaizhizao.toolLedger.colBorrowedQuantity') },
                 { key: 'manufacturer', title: t('app.kuaizhizao.toolLedger.fieldManufacturer') },
                 { key: 'supplier', title: t('app.kuaizhizao.toolLedger.fieldSupplier') },
+                { key: 'status', title: t('common.status') },
                 { key: 'custodian_name', title: t('app.kuaizhizao.toolLedger.colCustodian') },
                 { key: 'inbound_date', title: t('app.kuaizhizao.toolLedger.colInboundDate') },
                 { key: 'purchase_date', title: t('app.kuaizhizao.toolLedger.fieldPurchaseDate') },
@@ -649,7 +669,6 @@ const ToolLedgerPage: React.FC = () => {
                 { key: 'current_borrow_at', title: t('app.kuaizhizao.toolLedger.colCurrentBorrowAt') },
                 { key: 'last_return_at', title: t('app.kuaizhizao.toolLedger.colLastReturnAt') },
                 { key: 'last_return_by_name', title: t('app.kuaizhizao.toolLedger.colLastReturnBy') },
-                { key: 'status', title: t('app.kuaizhizao.toolLedger.fieldStatus') },
                 { key: 'is_active', title: t('app.kuaizhizao.toolLedger.fieldIsActive') },
               ];
               await downloadRecordsAsXlsx(

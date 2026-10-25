@@ -44,6 +44,8 @@ import {
   KUAIZHIZAO_TOOL_LEDGER_LIST_PATH,
   resolveToolLedgerDetailTabKey,
 } from '../toolLedgerPaths';
+import { toolStatusTag } from '../toolLedgerStatus';
+import { buildOpsOpenCreateQuery } from '../../shared/opsDocumentOpenCreate';
 
 interface ToolDetail {
   id?: number;
@@ -56,6 +58,15 @@ interface ToolDetail {
   supplier?: string;
   purchase_date?: string;
   warranty_expiry?: string;
+  quantity?: number;
+  borrowed_quantity?: number;
+  product_model?: string;
+  custodian_name?: string;
+  inbound_date?: string;
+  current_borrower_name?: string;
+  current_borrow_at?: string;
+  last_return_at?: string;
+  last_return_by_name?: string;
   status?: string;
   is_active?: boolean;
   maintenance_period?: number;
@@ -82,21 +93,6 @@ interface ToolCalibration {
   certificate_no?: string;
   result?: string;
   expiry_date?: string;
-}
-
-function toolStatusTag(
-  status: string | undefined,
-  t: (key: string) => string,
-): { text: string; color: string } {
-  const statusMap: Record<string, { text: string; color: string }> = {
-    正常: { text: t('app.kuaizhizao.toolLedger.statusNormal'), color: 'success' },
-    领用中: { text: t('app.kuaizhizao.toolLedger.statusCheckedOut'), color: 'processing' },
-    维修中: { text: t('app.kuaizhizao.toolLedger.statusRepairing'), color: 'warning' },
-    校验中: { text: t('app.kuaizhizao.toolLedger.statusCalibrating'), color: 'warning' },
-    停用: { text: t('app.kuaizhizao.toolLedger.statusDisabled'), color: 'default' },
-    报废: { text: t('app.kuaizhizao.toolLedger.statusScrapped'), color: 'error' },
-  };
-  return statusMap[status ?? ''] ?? { text: status ?? '-', color: 'default' };
 }
 
 const ToolLedgerDetailPage: React.FC = () => {
@@ -126,6 +122,15 @@ const ToolLedgerDetailPage: React.FC = () => {
   const [schemeBindingsSaving, setSchemeBindingsSaving] = useState(false);
 
   const toolTracking = useDocumentTracking(tool?.id ? 'tool' : undefined, tool?.id, trackingRefreshKey);
+
+  const toolOpsOpenCreateQuery = useMemo(
+    () => (tool?.id != null ? buildOpsOpenCreateQuery({ tool_id: tool.id }) : null),
+    [tool?.id],
+  );
+  const toolOpsCreateHref = useCallback(
+    (path: string) => (toolOpsOpenCreateQuery ? `${path}?${toolOpsOpenCreateQuery}` : path),
+    [toolOpsOpenCreateQuery],
+  );
 
   const loadPageData = useCallback(async () => {
     if (!uuid) return;
@@ -200,6 +205,11 @@ const ToolLedgerDetailPage: React.FC = () => {
       { title: t('app.kuaizhizao.toolLedger.colSupplier'), dataIndex: 'supplier' },
       { title: t('app.kuaizhizao.toolLedger.colProductModel'), dataIndex: 'product_model' },
       { title: t('app.kuaizhizao.toolLedger.colQuantity'), dataIndex: 'quantity' },
+      {
+        title: t('app.kuaizhizao.toolLedger.colBorrowedQuantity'),
+        dataIndex: 'borrowed_quantity',
+        render: (_, r) => (r.borrowed_quantity != null ? String(r.borrowed_quantity) : '0'),
+      },
       { title: t('app.kuaizhizao.toolLedger.colCustodian'), dataIndex: 'custodian_name' },
       { title: t('app.kuaizhizao.toolLedger.colInboundDate'), dataIndex: 'inbound_date', valueType: 'date' },
       { title: t('app.kuaizhizao.toolLedger.colPurchaseDate'), dataIndex: 'purchase_date', valueType: 'date' },
@@ -360,7 +370,7 @@ const ToolLedgerDetailPage: React.FC = () => {
         children: (
           <>
             <div style={{ marginBottom: 12 }}>
-              <Link to="/apps/kuaizhizao/equipment-management/tool-maintenances">
+              <Link to={toolOpsCreateHref('/apps/kuaizhizao/equipment-management/tool-maintenances')}>
                 <Button type="primary" icon={<PlusOutlined />}>
                   {t('app.kuaizhizao.toolMaintenanceReminder.createMaintenance')}
                 </Button>
@@ -384,7 +394,7 @@ const ToolLedgerDetailPage: React.FC = () => {
         children: (
           <>
             <div style={{ marginBottom: 12 }}>
-              <Link to="/apps/kuaizhizao/equipment-management/tool-calibrations">
+              <Link to={toolOpsCreateHref('/apps/kuaizhizao/equipment-management/tool-calibrations')}>
                 <Button type="primary" icon={<PlusOutlined />}>
                   {t('app.kuaizhizao.toolMaintenanceReminder.createCalibration')}
                 </Button>
@@ -407,16 +417,16 @@ const ToolLedgerDetailPage: React.FC = () => {
         label: t('app.kuaizhizao.toolOps.opsLinks.title'),
         children: (
           <Space wrap>
-            <Link to="/apps/kuaizhizao/equipment-management/tool-borrows">
+            <Link to={toolOpsCreateHref('/apps/kuaizhizao/equipment-management/tool-borrows')}>
               <Button>{t('app.kuaizhizao.menu.equipment-management.tool-borrows')}</Button>
             </Link>
-            <Link to="/apps/kuaizhizao/equipment-management/tool-maintenances">
+            <Link to={toolOpsCreateHref('/apps/kuaizhizao/equipment-management/tool-maintenances')}>
               <Button>{t('app.kuaizhizao.menu.equipment-management.tool-maintenances')}</Button>
             </Link>
-            <Link to="/apps/kuaizhizao/equipment-management/tool-repairs">
+            <Link to={toolOpsCreateHref('/apps/kuaizhizao/equipment-management/tool-repairs')}>
               <Button>{t('app.kuaizhizao.menu.equipment-management.tool-repairs')}</Button>
             </Link>
-            <Link to="/apps/kuaizhizao/equipment-management/tool-scrap-applications">
+            <Link to={toolOpsCreateHref('/apps/kuaizhizao/equipment-management/tool-scrap-applications')}>
               <Button>{t('app.kuaizhizao.menu.equipment-management.tool-scrap-applications')}</Button>
             </Link>
           </Space>
@@ -441,6 +451,7 @@ const ToolLedgerDetailPage: React.FC = () => {
     calibrations,
     calibrationTableColumns,
     messageApi,
+    toolOpsCreateHref,
   ]);
 
   const handleTabChange = (key: string) => {

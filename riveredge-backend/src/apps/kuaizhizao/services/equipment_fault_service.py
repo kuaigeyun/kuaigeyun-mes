@@ -11,10 +11,12 @@ from typing import List, Optional
 from datetime import datetime
 from decimal import Decimal
 from tortoise.exceptions import IntegrityError
+from tortoise.expressions import Q
 from loguru import logger
 
 from apps.kuaizhizao.models.equipment_fault import EquipmentFault, EquipmentRepair
 from apps.kuaizhizao.models.equipment import Equipment
+from apps.kuaizhizao.schemas.equipment import EQUIPMENT_STATUS_PROTECTED
 from apps.kuaizhizao.services.spare_part_service import SparePartService
 from apps.kuaizhizao.schemas.equipment_fault import (
     EquipmentFaultArriveRequest,
@@ -30,8 +32,73 @@ from infra.exceptions.exceptions import NotFoundError, ValidationError
 from infra.models.user import User
 from core.utils.timezone_utils import resolve_business_datetime
 
-# 故障/维修驱动设备状态时，下列主数据状态不被覆盖
-_EQUIPMENT_STATUS_PROTECTED = frozenset({"停用", "报废", "校验中"})
+
+async def _find_open_repair_for_fault(
+    tenant_id: int,
+    *,
+    fault_id: Optional[int] = None,
+    fault_uuid: Optional[str] = None,
+) -> Optional[EquipmentRepair]:
+    """同一故障仅允许一张进行中维修单：按故障 id / uuid 查找最新进行中记录。"""
+    if not fault_id and not fault_uuid:
+        return None
+    clauses = []
+    if fault_id:
+        clauses.append(Q(equipment_fault_id=int(fault_id)))
+    if fault_uuid:
+        clauses.append(Q(equipment_fault_uuid=str(fault_uuid)))
+    fault_q = clauses[0]
+    for extra in clauses[1:]:
+        fault_q |= extra
+    return (
+        await EquipmentRepair.filter(
+            fault_q,
+            tenant_id=tenant_id,
+            status="进行中",
+            deleted_at__isnull=True,
+        )
+        .order_by("-id")
+        .first()
+    )
+
+
+async def _inherit_arrival_from_sibling_repair(
+    tenant_id: int,
+    repair: EquipmentRepair,
+) -> bool:
+    """历史重复单：完修前从同故障已签到维修单继承到场信息。"""
+    if repair.arrival_at:
+        return False
+    fault_id = getattr(repair, "equipment_fault_id", None)
+    fault_uuid = getattr(repair, "equipment_fault_uuid", None)
+    if not fault_id and not fault_uuid:
+        return False
+    fault_clauses = []
+    if fault_id:
+        fault_clauses.append(Q(equipment_fault_id=int(fault_id)))
+    if fault_uuid:
+        fault_clauses.append(Q(equipment_fault_uuid=str(fault_uuid)))
+    fault_q = fault_clauses[0]
+    for extra in fault_clauses[1:]:
+        fault_q |= extra
+    sibling = (
+        await EquipmentRepair.filter(
+            fault_q,
+            tenant_id=tenant_id,
+            deleted_at__isnull=True,
+            arrival_at__isnull=False,
+        )
+        .exclude(id=repair.id)
+        .order_by("-arrival_at", "-id")
+        .first()
+    )
+    if not sibling or not sibling.arrival_at:
+        return False
+    repair.arrival_at = sibling.arrival_at
+    repair.arrival_by_id = sibling.arrival_by_id
+    repair.arrival_by_name = sibling.arrival_by_name
+    return True
+
 _OPEN_FAULT_STATUSES = ("待处理", "处理中")
 DEFAULT_RESPONSE_MINUTES = 60
 
@@ -57,7 +124,7 @@ async def sync_equipment_status_from_faults(
     if not equipment:
         return None
     current = str(equipment.status or "")
-    if current in _EQUIPMENT_STATUS_PROTECTED:
+    if current in EQUIPMENT_STATUS_PROTECTED:
         return current
 
     has_active_repair = await EquipmentRepair.filter(
@@ -127,7 +194,11 @@ class EquipmentFaultService:
             
             if not equipment:
                 raise ValidationError(f"设备不存在: {data.equipment_uuid}")
-            
+            if str(equipment.status or "") in EQUIPMENT_STATUS_PROTECTED:
+                raise ValidationError(
+                    f"设备当前为「{equipment.status}」，不能登记故障；请先通过状态变更/反报废恢复后再报修"
+                )
+
             # 如果没有提供故障记录编号，自动生成
             if not data.fault_no:
                 try:
@@ -213,12 +284,9 @@ class EquipmentFaultService:
         if scanned != fault.equipment_uuid:
             raise ValidationError("扫码设备与故障设备不一致，请扫描本故障设备二维码")
 
-        repair = await EquipmentRepair.filter(
-            tenant_id=tenant_id,
-            equipment_fault_id=fault.id,
-            status="进行中",
-            deleted_at__isnull=True,
-        ).order_by("-id").first()
+        repair = await _find_open_repair_for_fault(
+            tenant_id, fault_id=fault.id, fault_uuid=fault.uuid
+        )
         now = resolve_business_datetime()
         operator_name = (
             (data.repairer_name or "").strip()
@@ -240,6 +308,7 @@ class EquipmentFaultService:
                 repairer_name=operator_name or None,
                 status="进行中",
             )
+            # 直接建单，避免走 create 内「复用进行中单」分支（此处本就没有）
             repair = await EquipmentRepairService.create_equipment_repair(
                 tenant_id=tenant_id,
                 data=create_data,
@@ -529,6 +598,46 @@ class EquipmentRepairService:
                 
                 if not equipment_fault:
                     raise ValidationError(f"设备故障记录不存在: {data.equipment_fault_uuid}")
+
+            # 同一故障只保留一张进行中维修单：登记到场已建单后再点「创建维修」时复用并保留到场签到
+            if equipment_fault:
+                existing = await _find_open_repair_for_fault(
+                    tenant_id,
+                    fault_id=equipment_fault.id,
+                    fault_uuid=equipment_fault.uuid,
+                )
+                if existing:
+                    payload = data.model_dump(
+                        exclude_none=True,
+                        exclude={"equipment_uuid", "equipment_fault_uuid", "repair_no", "status"},
+                    )
+                    for key, value in payload.items():
+                        setattr(existing, key, value)
+                    existing.equipment_id = equipment.id
+                    existing.equipment_uuid = equipment.uuid
+                    existing.equipment_name = equipment.name
+                    existing.equipment_fault_id = equipment_fault.id
+                    existing.equipment_fault_uuid = equipment_fault.uuid
+                    if created_by is not None:
+                        actor = await User.filter(id=created_by).first()
+                        apply_update_audit(existing, actor)
+                    await existing.save()
+                    await EquipmentRepairService._sync_linked_fault_status(
+                        tenant_id=tenant_id,
+                        equipment_fault=equipment_fault,
+                        repair_status=existing.status,
+                    )
+                    await sync_equipment_status_from_faults(tenant_id, equipment.id)
+                    if data.repair_parts:
+                        await SparePartService().apply_parts_usage(
+                            tenant_id,
+                            data.repair_parts,
+                            rel_type="equipment_repair",
+                            rel_id=existing.id,
+                            operator_id=data.repairer_id or created_by,
+                            operator_name=data.repairer_name,
+                        )
+                    return existing
             
             # 如果没有提供维修记录编号，自动生成
             if not data.repair_no:
@@ -712,6 +821,7 @@ class EquipmentRepairService:
             raise ValidationError("已取消的维修单不可完工")
         if repair.status == "已完成":
             raise ValidationError("维修单已完工")
+        inherited_arrival = await _inherit_arrival_from_sibling_repair(tenant_id, repair)
         if not repair.arrival_at:
             raise ValidationError("请先到场扫码签到后再完工")
 
@@ -735,6 +845,11 @@ class EquipmentRepairService:
         repair.completed_at = now
         apply_update_audit(repair, operator)
         await repair.save()
+        if inherited_arrival:
+            logger.info(
+                "equipment repair {} inherited arrival_at from sibling before complete",
+                repair.uuid,
+            )
 
         linked_fault = None
         if repair.equipment_fault_uuid:
@@ -799,8 +914,13 @@ class EquipmentRepairService:
         
         update_data = data.model_dump(exclude_unset=True, exclude_none=True)
         if update_data.get("status") == "已完成":
+            await _inherit_arrival_from_sibling_repair(tenant_id, repair)
             if not repair.arrival_at and not update_data.get("arrival_at"):
                 raise ValidationError("请先到场扫码签到后再完工")
+            if repair.arrival_at and not update_data.get("arrival_at"):
+                update_data["arrival_at"] = repair.arrival_at
+                update_data.setdefault("arrival_by_id", repair.arrival_by_id)
+                update_data.setdefault("arrival_by_name", repair.arrival_by_name)
             cause = (update_data.get("fault_cause") or repair.fault_cause or "").strip()
             content = (
                 update_data.get("repair_content")

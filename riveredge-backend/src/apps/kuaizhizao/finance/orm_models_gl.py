@@ -4,7 +4,7 @@ FINANCE_GL_ORM_MODEL_MODULES: list[str] = [
     "apps.kuaizhizao.finance.models.account_balance",
     "apps.kuaizhizao.finance.models.accounting_period",
     "apps.kuaizhizao.finance.models.chart_of_account",
-    "apps.kuaizhizao.finance.models.cost_calculation",
+    # cost_calculation 已进 FINANCE_MANAGEMENT（成品入库成本结转）；勿在此重复登记
     "apps.kuaizhizao.finance.models.cost_rule",
     "apps.kuaizhizao.finance.models.fixed_asset",
     "apps.kuaizhizao.finance.models.gl_accrual_item",

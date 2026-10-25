@@ -617,11 +617,17 @@ export async function resolvePurchaseDocumentMaterialLinesPricing(
     asOf?: string | dayjs.Dayjs;
     priceType?: string;
     materialList?: Array<Material | Record<string, unknown>>;
+    /** 价本与物料均无税率时的回落（采购订单默认 13） */
+    fallbackTaxRate?: number;
   },
 ): Promise<ResolvedPurchaseMaterialLinePricing[]> {
   if (!materials.length) return [];
 
-  const pt = options?.priceType ?? 'tax_exclusive';
+  const pt = options?.priceType ?? 'tax_inclusive';
+  const fallbackTax =
+    options?.fallbackTaxRate != null && Number.isFinite(Number(options.fallbackTaxRate))
+      ? Number(options.fallbackTaxRate)
+      : 0;
   const asOf =
     options?.asOf != null
       ? dayjs.isDayjs(options.asOf)
@@ -662,7 +668,12 @@ export async function resolvePurchaseDocumentMaterialLinesPricing(
   return enriched.map((full, idx) => {
     const id = Number((full as Material).id ?? (materials[idx] as Material).id);
     const resolved = resolveMap.get(id);
-    const taxRate = pickResolvedTaxRate(resolved) ?? getMaterialDefaultTaxRate(full);
+    const fromBook = pickResolvedTaxRate(resolved);
+    const fromMaterial = getMaterialDefaultTaxRate(full);
+    const taxRate =
+      (fromBook != null && fromBook > 0 ? fromBook : 0) ||
+      (fromMaterial > 0 ? fromMaterial : 0) ||
+      fallbackTax;
     let unitPrice = pickPurchaseUnitPrice(full, resolved);
     if (pt === 'tax_inclusive' && unitPrice > 0) {
       unitPrice = convertUnitPriceByPriceType(unitPrice, taxRate, 'tax_exclusive', 'tax_inclusive');
@@ -695,6 +706,8 @@ export async function applyPurchaseDocumentLineMaterialPricing(
     includeTaxRate?: boolean;
     /** 表头供应商；缺省时读行内 supplier_id */
     supplierId?: number;
+    /** 价本与物料均无税率时的回落 */
+    fallbackTaxRate?: number;
   },
 ): Promise<void> {
   if (!form) return;
@@ -713,7 +726,7 @@ export async function applyPurchaseDocumentLineMaterialPricing(
         ? asOfRaw
         : dayjs(asOfRaw as string)
       : dayjs();
-  const pt = String(form.getFieldValue('price_type') ?? 'tax_exclusive');
+  const pt = String(form.getFieldValue('price_type') ?? 'tax_inclusive');
   const items = [...normalizeFormListItems<Record<string, unknown>>(form.getFieldValue('items'))];
   if (!items[index]) return;
   const lineSupplier = Number(items[index]?.supplier_id);
@@ -727,13 +740,20 @@ export async function applyPurchaseDocumentLineMaterialPricing(
           ? headerSupplier
           : undefined;
   const materialId = Number((full as Material).id ?? (material as Record<string, unknown>).id);
-  const { unitPrice, taxRate, resolved } = await resolveOrderLinePurchasePrice(
+  const { unitPrice, taxRate: resolvedTax, resolved } = await resolveOrderLinePurchasePrice(
     supplierId,
     Number.isFinite(materialId) ? materialId : undefined,
     undefined,
     full,
     asOf,
   );
+  const lineTaxFallback = Number(items[index]?.tax_rate);
+  const taxRate =
+    (resolvedTax > 0 ? resolvedTax : 0) ||
+    (Number.isFinite(lineTaxFallback) && lineTaxFallback > 0 ? lineTaxFallback : 0) ||
+    (options?.fallbackTaxRate != null && Number(options.fallbackTaxRate) > 0
+      ? Number(options.fallbackTaxRate)
+      : 0);
   const partnerSnapshot = pickPartnerMaterialSnapshotFields(resolved);
   let up = unitPrice;
   if (pt === 'tax_inclusive' && up > 0) {

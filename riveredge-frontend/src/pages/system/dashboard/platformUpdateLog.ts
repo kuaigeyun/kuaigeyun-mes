@@ -44,6 +44,189 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'cosmic-warehouse-getlist-sync-r01',
+    date: '2026-10-25',
+    type: 'fix',
+    titleKey:
+      'pages.dashboard.updateLog.entries.cosmic-warehouse-getlist-sync-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.cosmic-warehouse-getlist-sync-r01.description',
+  },
+  {
+    id: 'purchase-receipt-kingdee-cosmic-push-r01',
+    date: '2026-10-24',
+    type: 'feature',
+    titleKey:
+      'pages.dashboard.updateLog.entries.purchase-receipt-kingdee-cosmic-push-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-receipt-kingdee-cosmic-push-r01.description',
+  },
+  {
+    id: 'mold-tool-followup-ops-r01',
+    date: '2026-10-24',
+    type: 'feature',
+    titleKey: 'pages.dashboard.updateLog.entries.mold-tool-followup-ops-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.mold-tool-followup-ops-r01.description',
+  },
+  {
+    id: 'material-default-supplier-field-perm-r01',
+    date: '2026-10-24',
+    type: 'feature',
+    titleKey:
+      'pages.dashboard.updateLog.entries.material-default-supplier-field-perm-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.material-default-supplier-field-perm-r01.description',
+  },
+  {
+    id: 'equipment-repair-three-timestamps-r01',
+    date: '2026-10-24',
+    type: 'feature',
+    titleKey:
+      'pages.dashboard.updateLog.entries.equipment-repair-three-timestamps-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.equipment-repair-three-timestamps-r01.description',
+  },
+  {
+    id: 'spot-check-inspector-multi-r01',
+    date: '2026-10-24',
+    type: 'feature',
+    titleKey:
+      'pages.dashboard.updateLog.entries.spot-check-inspector-multi-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.spot-check-inspector-multi-r01.description',
+  },
+  {
+    id: 'equipment-ledger-plant-column-r01',
+    date: '2026-10-24',
+    type: 'feature',
+    titleKey:
+      'pages.dashboard.updateLog.entries.equipment-ledger-plant-column-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.equipment-ledger-plant-column-r01.description',
+  },
+  {
+    id: 'tool-ledger-inventory-columns-r01',
+    date: '2026-10-24',
+    type: 'feature',
+    titleKey:
+      'pages.dashboard.updateLog.entries.tool-ledger-inventory-columns-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.tool-ledger-inventory-columns-r01.description',
+  },
+  {
+    id: 'payment-application-row-delete-action-r01',
+    date: '2026-10-24',
+    type: 'feature',
+    titleKey:
+      'pages.dashboard.updateLog.entries.payment-application-row-delete-action-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.payment-application-row-delete-action-r01.description',
+  },
+  {
+    id: 'purchase-order-default-tax-inclusive-supplier-rate-r01',
+    date: '2026-10-24',
+    type: 'improvement',
+    titleKey:
+      'pages.dashboard.updateLog.entries.purchase-order-default-tax-inclusive-supplier-rate-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-order-default-tax-inclusive-supplier-rate-r01.description',
+  },
+  {
+    id: 'purchase-order-row-delete-action-visible-r01',
+    date: '2026-10-24',
+    type: 'fix',
+    titleKey:
+      'pages.dashboard.updateLog.entries.purchase-order-row-delete-action-visible-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-order-row-delete-action-visible-r01.description',
+  },
+  {
+    id: 'purchase-order-pull-requisition-date-applicant-r01',
+    date: '2026-10-24',
+    type: 'improvement',
+    titleKey:
+      'pages.dashboard.updateLog.entries.purchase-order-pull-requisition-date-applicant-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-order-pull-requisition-date-applicant-r01.description',
+  },
+  {
+    id: 'equipment-status-monitor-ledger-align-r01',
+    date: '2026-10-24',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.equipment-status-monitor-ledger-align-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.equipment-status-monitor-ledger-align-r01.description',
+  },
+  {
+    id: 'measuring-calibration-edit-form-prefill-r01',
+    date: '2026-10-24',
+    type: 'fix',
+    titleKey:
+      'pages.dashboard.updateLog.entries.measuring-calibration-edit-form-prefill-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.measuring-calibration-edit-form-prefill-r01.description',
+  },
+  {
+    id: 'calibration-certificate-image-preview-r01',
+    date: '2026-10-24',
+    type: 'fix',
+    titleKey:
+      'pages.dashboard.updateLog.entries.calibration-certificate-image-preview-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.calibration-certificate-image-preview-r01.description',
+  },
+  {
+    id: 'equipment-repair-arrive-reuse-open-r01',
+    date: '2026-10-24',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.equipment-repair-arrive-reuse-open-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.equipment-repair-arrive-reuse-open-r01.description',
+  },
+  {
+    id: 'finished-goods-receipt-cost-calculation-orm-r01',
+    date: '2026-10-24',
+    type: 'fix',
+    titleKey:
+      'pages.dashboard.updateLog.entries.finished-goods-receipt-cost-calculation-orm-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.finished-goods-receipt-cost-calculation-orm-r01.description',
+  },
+  {
+    id: 'payment-application-push-import-pro-attr-r01',
+    date: '2026-10-24',
+    type: 'fix',
+    titleKey:
+      'pages.dashboard.updateLog.entries.payment-application-push-import-pro-attr-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.payment-application-push-import-pro-attr-r01.description',
+  },
+  {
+    id: 'payable-create-pull-receipt-lines-attr-r01',
+    date: '2026-10-24',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.payable-create-pull-receipt-lines-attr-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.payable-create-pull-receipt-lines-attr-r01.description',
+  },
+  {
+    id: 'sales-order-attachment-center-upload-after-audit-r01',
+    date: '2026-10-24',
+    type: 'improvement',
+    titleKey:
+      'pages.dashboard.updateLog.entries.sales-order-attachment-center-upload-after-audit-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.sales-order-attachment-center-upload-after-audit-r01.description',
+  },
+  {
+    id: 'sales-order-approve-side-effect-import-r01',
+    date: '2026-10-24',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.sales-order-approve-side-effect-import-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.sales-order-approve-side-effect-import-r01.description',
+  },
+  {
     id: 'kuaioa-attendance-fill-registrar-hint-r01',
     date: '2026-10-24',
     type: 'improvement',

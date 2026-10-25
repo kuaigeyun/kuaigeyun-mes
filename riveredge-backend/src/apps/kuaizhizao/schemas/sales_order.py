@@ -368,6 +368,12 @@ class SalesOrderListResponse(BaseSchema):
     success: bool = True
 
 
+class SalesOrderAttachmentsPatch(BaseSchema):
+    """销售订单附件补充（与整单 update 解耦；已审核后仍可用）"""
+
+    attachments: List[dict] = Field(..., description="附件列表")
+
+
 class SalesOrderRemindCreate(BaseSchema):
     """销售订单提醒创建schema"""
     recipient_user_uuid: str = Field(..., description="提醒对象（用户UUID）")

@@ -838,7 +838,11 @@ class DocumentPrintService:
         message: str,
         pdf_engine_used: Optional[str] = None,
     ) -> Dict[str, Any]:
-        """统一在 HTML 成稿后按 output_format 返回 html 或 base64 PDF。"""
+        """统一在 HTML 成稿后按 output_format 返回 html 或 base64 PDF。
+
+        HTML 预览/浏览器打印同样须内联本地下载图：文件 download 已强制
+        access_token / preview token，裸 ``/core/files/{uuid}/download`` 无法被 ``<img>`` 加载。
+        """
         of = (output_format or "html").lower()
         if of == "pdf":
             pdf_bytes, actual_engine = await _html_to_pdf_bytes(html_content, tenant_id=tenant_id)
@@ -854,13 +858,16 @@ class DocumentPrintService:
                 "pdf_engine_used": actual_engine,
                 "message": message,
             }
+        prepared_html = html_content
+        if tenant_id is not None and html_content:
+            prepared_html = await _inline_local_file_images_in_html(tenant_id, html_content)
         return {
             "success": True,
             "document_type": document_type,
             "document_id": document_id,
             "template_code": template_code,
             "output_format": "html",
-            "content": html_content,
+            "content": prepared_html,
             "pdf_engine_used": pdf_engine_used or "html",
             "message": message,
         }

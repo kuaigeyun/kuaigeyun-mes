@@ -9,6 +9,26 @@ import type { PlatformUpdateLogEntry } from './platformUpdateLog';
 
 export const PLATFORM_UPDATE_LOG_DEDICATED: PlatformUpdateLogEntry[] = [
   {
+    id: 'haoligo-common-doc-print-presets-r01',
+    date: '2026-10-24',
+    type: 'feature',
+    scope: 'dedicated',
+    dedicatedAppCode: 'haoligo',
+    titleKey: 'pages.dashboard.updateLog.entries.haoligo-common-doc-print-presets-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.haoligo-common-doc-print-presets-r01.description',
+  },
+  {
+    id: 'haoligo-print-html-photo-inline-r01',
+    date: '2026-10-24',
+    type: 'fix',
+    scope: 'dedicated',
+    dedicatedAppCode: 'haoligo',
+    titleKey: 'pages.dashboard.updateLog.entries.haoligo-print-html-photo-inline-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.haoligo-print-html-photo-inline-r01.description',
+  },
+  {
     id: 'haoligo-attendance-leave-rest-night-sync-r01',
     date: '2026-10-24',
     type: 'improvement',

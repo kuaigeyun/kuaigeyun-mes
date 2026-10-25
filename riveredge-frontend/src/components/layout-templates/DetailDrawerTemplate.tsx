@@ -148,10 +148,12 @@ export interface DetailDrawerTemplateProps<T extends Record<string, any> = Recor
   /**
    * 附件中心：独立 Tab，默认不加载，切到该 Tab 后才请求聚合 API。
    * 已传 traceDocument 时可省略（模板按同 type/id 自动派生）。
+   * hostUpload：本单附件补充（已审核后仍可上传时由单据页传入）。
    */
   attachmentCenter?: {
     documentType: string;
     documentId: number;
+    hostUpload?: import('../../apps/kuaizhizao/components/DocumentAttachmentCenterPane').DocumentAttachmentCenterHostUpload | null;
   } | null;
 }
 
@@ -306,7 +308,7 @@ export const DetailDrawerTemplate = <T extends Record<string, any> = Record<stri
       };
     }
     return null;
-  }, [attachmentCenter, traceDocument?.documentId, traceDocument?.documentType]);
+  }, [attachmentCenter, traceDocument?.documentId, traceDocument?.documentType, traceDocument]);
 
   const hasAttachmentCenter = Boolean(resolvedAttachmentCenter?.documentId);
 
@@ -482,6 +484,7 @@ export const DetailDrawerTemplate = <T extends Record<string, any> = Record<stri
           documentType={resolvedAttachmentCenter.documentType}
           documentId={resolvedAttachmentCenter.documentId}
           active={isOpen && activeTab === ATTACHMENT_CENTER_TAB_KEY}
+          hostUpload={resolvedAttachmentCenter.hostUpload ?? null}
         />
       </Suspense>
     ) : null;

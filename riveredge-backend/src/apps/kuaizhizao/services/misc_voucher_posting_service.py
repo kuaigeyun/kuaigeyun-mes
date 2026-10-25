@@ -7,6 +7,7 @@ from decimal import Decimal
 from typing import Any
 
 from apps.common.audit_actor import apply_update_audit
+from apps.common.optional_pro import import_pro_attr
 from apps.kuaizhizao.finance.models.payment import Payment
 from apps.kuaizhizao.finance.models.receipt import Receipt
 from apps.kuaizhizao.finance.services.bank_account_service import BankAccountService

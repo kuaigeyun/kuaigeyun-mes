@@ -1322,9 +1322,9 @@ class SalesOrderService:
         action: str,
         items: Optional[List[SalesOrderItem]] = None,
     ) -> None:
-        # 更新门禁只看状态/锁定，禁止拉下推/发票/采购等整包上下文（保存路径会明显变慢）
-        if action == "update":
-            assert_sales_order_capability(order, "update")
+        # 更新/补附件门禁只看状态，禁止拉下推/发票/采购等整包上下文（保存路径会明显变慢）
+        if action in ("update", "update_attachments"):
+            assert_sales_order_capability(order, action)
             return
 
         demand = await self._get_linked_demand(tenant_id, order.id)
@@ -3617,6 +3617,41 @@ class SalesOrderService:
         out["demand_synced"] = demand_synced
         return SalesOrderResponse(**out)
 
+    async def patch_sales_order_attachments(
+        self,
+        tenant_id: int,
+        sales_order_id: int,
+        attachments: List[dict],
+        updated_by: int,
+        current_user: Optional["User"] = None,
+    ) -> SalesOrderResponse:
+        """补充销售订单附件（已审核后仍可用；与整单 update 解耦）。"""
+        order = await SalesOrder.get_or_none(
+            tenant_id=tenant_id, id=sales_order_id, deleted_at__isnull=True
+        )
+        if not order:
+            raise NotFoundError(f"销售订单不存在: {sales_order_id}")
+        if current_user:
+            await DataScopeService.assert_row_visible(
+                order,
+                tenant_id=tenant_id,
+                user=current_user,
+                resource="kuaizhizao:sales-order",
+            )
+        await self._assert_sales_order_capability_for_order(
+            tenant_id, order, "update_attachments"
+        )
+        from apps.common.base_service import AppBaseService
+
+        updater_name = await AppBaseService().get_user_name(updated_by)
+        async with in_transaction():
+            await SalesOrder.filter(tenant_id=tenant_id, id=sales_order_id).update(
+                attachments=attachments,
+                updated_by=updated_by,
+                updated_by_name=updater_name,
+            )
+        return await self.get_sales_order_by_id(tenant_id, sales_order_id)
+
     async def submit_sales_order(
         self,
         tenant_id: int,
@@ -3679,11 +3714,11 @@ class SalesOrderService:
             order_row = await SalesOrder.get(tenant_id=tenant_id, id=sales_order_id)
             side_effect_errors: List[str] = []
             if finance_orm_ready():
-                ensure_prepayment_receipt_for_sales_order = import_pro_attr(
-                    "apps.kuaizhizao.finance.services.finance_integration_hooks",
-                    "ensure_prepayment_receipt_for_sales_order",
-                )
                 try:
+                    ensure_prepayment_receipt_for_sales_order = import_pro_attr(
+                        "apps.kuaizhizao.finance.services.finance_integration_hooks",
+                        "ensure_prepayment_receipt_for_sales_order",
+                    )
                     await ensure_prepayment_receipt_for_sales_order(
                         tenant_id=tenant_id,
                         order_id=sales_order_id,
@@ -3886,13 +3921,12 @@ class SalesOrderService:
                     return None
 
             if finance_orm_ready():
-                ensure_prepayment_receipt_for_sales_order = import_pro_attr(
-                    "apps.kuaizhizao.finance.services.finance_integration_hooks",
-                    "ensure_prepayment_receipt_for_sales_order",
-                )
-                await _run_side(
-                    "ensure_prepayment_receipt",
-                    ensure_prepayment_receipt_for_sales_order(
+                async def _ensure_prepayment() -> Any:
+                    ensure_prepayment_receipt_for_sales_order = import_pro_attr(
+                        "apps.kuaizhizao.finance.services.finance_integration_hooks",
+                        "ensure_prepayment_receipt_for_sales_order",
+                    )
+                    return await ensure_prepayment_receipt_for_sales_order(
                         tenant_id=tenant_id,
                         order_id=sales_order_id,
                         order_code=order_row.order_code,
@@ -3901,18 +3935,20 @@ class SalesOrderService:
                         prepayment_amount=order_row.prepayment_amount,
                         prepayment_bank_account_id=order_row.prepayment_bank_account_id,
                         operator_id=approved_by,
-                    ),
-                )
-                from apps.kuaizhizao.services.contract_milestone_billing_service import (
-                    ContractMilestoneBillingService,
-                )
+                    )
 
-                await _run_side(
-                    "auto_generate_receivables",
-                    ContractMilestoneBillingService().auto_generate_receivables_for_sales_order(
+                await _run_side("ensure_prepayment_receipt", _ensure_prepayment())
+
+                async def _auto_receivables() -> Any:
+                    from apps.kuaizhizao.services.contract_milestone_billing_service import (
+                        ContractMilestoneBillingService,
+                    )
+
+                    return await ContractMilestoneBillingService().auto_generate_receivables_for_sales_order(
                         tenant_id, sales_order_id, approved_by
-                    ),
-                )
+                    )
+
+                await _run_side("auto_generate_receivables", _auto_receivables())
             auto_push_result = await self._try_auto_push_order_to_computation(
                 tenant_id=tenant_id,
                 sales_order_id=sales_order_id,
@@ -3934,11 +3970,11 @@ class SalesOrderService:
                     review_remarks=merged[:2000],
                 )
                 out["review_remarks"] = merged[:2000]
-            from apps.kuaizhizao.services.kuaizhizao_business_notification import (
-                notify_sales_order_approved,
-            )
-
             try:
+                from apps.kuaizhizao.services.kuaizhizao_business_notification import (
+                    notify_sales_order_approved,
+                )
+
                 await notify_sales_order_approved(
                     tenant_id,
                     order_code=order_row.order_code or str(sales_order_id),

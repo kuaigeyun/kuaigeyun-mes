@@ -45,6 +45,7 @@ from apps.kuaizhizao.services.sales_order_ocr_service import SalesOrderOcrServic
 from apps.kuaizhizao.services.document_relation_new_service import DocumentRelationNewService
 from apps.kuaizhizao.schemas.document_relation import ChangeImpactResponse
 from apps.kuaizhizao.schemas.sales_order import (
+    SalesOrderAttachmentsPatch,
     SalesOrderCreate,
     SalesOrderUpdate,
     SalesOrderResponse,
@@ -970,6 +971,57 @@ async def update_sales_order(
     except Exception as e:
         logger.error(f"更新销售订单失败: {e}")
         raise _http_exception_with_trace(http_status.HTTP_500_INTERNAL_SERVER_ERROR, "更新销售订单失败", "/sales-orders/{sales_order_id}", tenant_id)
+
+
+@router.patch(
+    "/{sales_order_id}/attachments",
+    response_model=SalesOrderResponse,
+    summary="Update sales order attachments",
+    dependencies=[Depends(require_permission_codes("kuaizhizao:sales-order:update"))],
+)
+async def patch_sales_order_attachments(
+    sales_order_id: int = Path(..., description="销售订单ID"),
+    body: SalesOrderAttachmentsPatch = ...,
+    current_user: User = Depends(get_current_user),
+    tenant_id: int = Depends(get_current_tenant),
+):
+    """补充销售订单附件（已审核后仍可用）。"""
+    try:
+        result = await sales_order_service.patch_sales_order_attachments(
+            tenant_id=tenant_id,
+            sales_order_id=sales_order_id,
+            attachments=body.attachments,
+            updated_by=current_user.id,
+            current_user=current_user,
+        )
+        masked_payload = await _mask_sales_order_payload(
+            tenant_id=tenant_id,
+            user_id=current_user.id,
+            payload=result.model_dump(),
+        )
+        return SalesOrderResponse(**masked_payload)
+    except NotFoundError as e:
+        raise _http_exception_with_trace(
+            http_status.HTTP_404_NOT_FOUND,
+            str(e),
+            "/sales-orders/{sales_order_id}/attachments",
+            tenant_id,
+        )
+    except BusinessLogicError as e:
+        raise _http_exception_with_trace(
+            http_status.HTTP_400_BAD_REQUEST,
+            str(e),
+            "/sales-orders/{sales_order_id}/attachments",
+            tenant_id,
+        )
+    except Exception as e:
+        logger.error(f"补充销售订单附件失败: {e}")
+        raise _http_exception_with_trace(
+            http_status.HTTP_500_INTERNAL_SERVER_ERROR,
+            "补充销售订单附件失败",
+            "/sales-orders/{sales_order_id}/attachments",
+            tenant_id,
+        )
 
 
 @router.post(

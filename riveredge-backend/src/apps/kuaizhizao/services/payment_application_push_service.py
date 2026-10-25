@@ -11,6 +11,7 @@ from typing import List, Optional
 from tortoise.transactions import in_transaction
 
 from apps.common.audit_actor import apply_create_audit
+from apps.common.optional_pro import import_pro_attr
 from apps.kuaizhizao.finance.models.payment import Payment
 from apps.kuaizhizao.finance.services.payment_pull_service import PaymentPullService
 from apps.kuaizhizao.models.payment_application import PaymentApplication, PaymentApplicationLine

@@ -67,6 +67,9 @@ import { testGenerateCode } from '../../../services/codeRule';
 import { MaterialUnitQuickSelect } from './MaterialUnitQuickSelect';
 import { useMaterialUnitOptions } from '../hooks/useMaterialUnitOptions';
 import { useResourcePermissions } from '../../../hooks/useResourcePermissions';
+import { useUserFieldMasks } from '../../../hooks/useUserFieldMasks';
+import { resolveFieldMaskLevel } from '../../../utils/fieldMaskPermission';
+import { MASTER_DATA_MATERIAL_FIELD_RESOURCE } from '../../../constants/fieldPermissionResources';
 import PriceTypeSwitch, { type PriceTypeValue } from '../../../components/price-type-switch/PriceTypeSwitch';
 import { convertUnitPriceByPriceType } from '../utils/resolve-partner-material-price';
 import {
@@ -245,6 +248,11 @@ export const MaterialForm: React.FC<MaterialFormProps> = ({
     saveCustomFieldValues,
     resetFieldValues,
   } = useCustomFields({ tableName: 'master_data_materials', loadWhenOpen: true, open });
+
+  const fieldMasks = useUserFieldMasks();
+  const hideDefaultSupplierField =
+    resolveFieldMaskLevel(fieldMasks, MASTER_DATA_MATERIAL_FIELD_RESOURCE, 'default_supplier_id') ===
+    'hidden';
 
   const processRoutePerms = useResourcePermissions('master-data:process:route');
   const processOperationPerms = useResourcePermissions('master-data:process:operation');
@@ -1001,6 +1009,10 @@ export const MaterialForm: React.FC<MaterialFormProps> = ({
       // 按全部已选来源类型保留字段（自制+委外等可同时落库）
       const allowedFields = new Set(collectAllowedSourceConfigFields(sourceTypes));
       if (allowedFields.has('default_supplier_id')) allowedFields.add('default_supplier_name');
+      if (hideDefaultSupplierField) {
+        allowedFields.delete('default_supplier_id');
+        allowedFields.delete('default_supplier_name');
+      }
       if (allowedFields.has('outsource_supplier_id')) allowedFields.add('outsource_supplier_name');
       const filteredSourceConfig: Record<string, any> = {};
       for (const key of Object.keys(sourceConfig)) {
@@ -1091,7 +1103,11 @@ export const MaterialForm: React.FC<MaterialFormProps> = ({
       }
 
       // 将 ID 数组转换为对象数组
-      if (formDefaults.defaultSupplierIds && Array.isArray(formDefaults.defaultSupplierIds)) {
+      if (
+        !hideDefaultSupplierField &&
+        formDefaults.defaultSupplierIds &&
+        Array.isArray(formDefaults.defaultSupplierIds)
+      ) {
         processedDefaults.defaultSuppliers = formDefaults.defaultSupplierIds.map((id: number, index: number) => {
           const supplier = suppliers.find(s => s.id === id);
           return {
@@ -1102,8 +1118,11 @@ export const MaterialForm: React.FC<MaterialFormProps> = ({
           };
         });
         delete processedDefaults.defaultSupplierIds;
+      } else if (hideDefaultSupplierField) {
+        processedDefaults.defaultSuppliers = existingDefaults.defaultSuppliers;
+        delete processedDefaults.defaultSupplierIds;
       }
-      
+
       if (formDefaults.defaultCustomerIds && Array.isArray(formDefaults.defaultCustomerIds)) {
         processedDefaults.defaultCustomers = formDefaults.defaultCustomerIds.map((id: number) => {
           const customer = customers.find(c => c.id === id);
@@ -3699,21 +3718,23 @@ const DefaultsTab: React.FC<DefaultsTabProps> = ({
                 </Row>
               </Form.Item>
             </Col>
-            <Col span={12}>
-              <ProFormSelect
-                name="defaults.defaultSupplierIds"
-                label={t('app.master-data.defaults.defaultSuppliers')}
-                placeholder={t('app.master-data.defaults.selectSuppliers')}
-                options={suppliers.map((s) => ({ label: `${s.code} - ${s.name}`, value: s.id }))}
-                fieldProps={{
-                  mode: 'multiple',
-                  loading: suppliersLoading,
-                  showSearch: true,
-                  filterOption: (input: string, option: any) =>
-                    (option?.label ?? '').toLowerCase().includes(input.toLowerCase()),
-                }}
-              />
-            </Col>
+            {!hideDefaultSupplierField ? (
+              <Col span={12}>
+                <ProFormSelect
+                  name="defaults.defaultSupplierIds"
+                  label={t('app.master-data.defaults.defaultSuppliers')}
+                  placeholder={t('app.master-data.defaults.selectSuppliers')}
+                  options={suppliers.map((s) => ({ label: `${s.code} - ${s.name}`, value: s.id }))}
+                  fieldProps={{
+                    mode: 'multiple',
+                    loading: suppliersLoading,
+                    showSearch: true,
+                    filterOption: (input: string, option: any) =>
+                      (option?.label ?? '').toLowerCase().includes(input.toLowerCase()),
+                  }}
+                />
+              </Col>
+            ) : null}
             <Col span={12}>
               <ProFormDependency name={['baseUnit', 'units']}>
                 {({ baseUnit, units }) => {
@@ -4324,31 +4345,33 @@ const MaterialSourceTab: React.FC<MaterialSourceTabProps> = ({
                 <>
                   {sectionTitle('Buy')}
                   <Row gutter={16} style={{ marginTop: 0 }}>
-                    <Col span={12}>
-                      <ProFormItem
-                        name="sourceConfig.default_supplier_id"
-                        label={t('app.master-data.source.defaultSupplier')}
-                      >
-                        <UniDropdown
-                          placeholder={t('app.master-data.source.selectDefaultSupplier')}
-                          options={suppliers.map((s) => ({ label: `${s.code} - ${s.name}`, value: s.id }))}
-                          loading={suppliersLoading}
-                          showSearch={canReadSuppliers}
-                          allowClear={canReadSuppliers}
-                          disabled={!canReadSuppliers}
-                          style={{ width: '100%' }}
-                          optionFilterProp="label"
-                          quickCreate={
-                            onQuickAddSupplier && canCreateSuppliers
-                              ? {
-                                  label: t('app.master-data.materialForm.quickAddSupplier'),
-                                  onClick: () => onQuickAddSupplier(),
-                                }
-                              : undefined
-                          }
-                        />
-                      </ProFormItem>
-                    </Col>
+                    {!hideDefaultSupplierField ? (
+                      <Col span={12}>
+                        <ProFormItem
+                          name="sourceConfig.default_supplier_id"
+                          label={t('app.master-data.source.defaultSupplier')}
+                        >
+                          <UniDropdown
+                            placeholder={t('app.master-data.source.selectDefaultSupplier')}
+                            options={suppliers.map((s) => ({ label: `${s.code} - ${s.name}`, value: s.id }))}
+                            loading={suppliersLoading}
+                            showSearch={canReadSuppliers}
+                            allowClear={canReadSuppliers}
+                            disabled={!canReadSuppliers}
+                            style={{ width: '100%' }}
+                            optionFilterProp="label"
+                            quickCreate={
+                              onQuickAddSupplier && canCreateSuppliers
+                                ? {
+                                    label: t('app.master-data.materialForm.quickAddSupplier'),
+                                    onClick: () => onQuickAddSupplier(),
+                                  }
+                                : undefined
+                            }
+                          />
+                        </ProFormItem>
+                      </Col>
+                    ) : null}
                     <Col span={4}>
                       <ProFormDigit
                         name="sourceConfig.purchase_lead_time"

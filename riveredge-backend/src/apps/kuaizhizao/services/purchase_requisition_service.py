@@ -1731,7 +1731,7 @@ class PurchaseRequisitionService(AppBaseService[PurchaseRequisition]):
         if requisition_id is not None:
             req_query = req_query.filter(id=int(requisition_id))
         requisitions = await req_query.only(
-            "id", "requisition_code", "status"
+            "id", "requisition_code", "status", "requisition_date", "applicant_name"
         )
         req_by_id = {int(r.id): r for r in requisitions}
         if not req_by_id:
@@ -1808,11 +1808,18 @@ class PurchaseRequisitionService(AppBaseService[PurchaseRequisition]):
                 haystack = " ".join([material_code, material_name, material_spec]).lower()
                 if kw not in haystack:
                     continue
+            requisition_date = (
+                req.requisition_date.isoformat()
+                if getattr(req, "requisition_date", None)
+                else None
+            )
             lines.append(
                 {
                     "id": int(item.id),
                     "requisition_id": int(item.requisition_id),
                     "requisition_code": req.requisition_code,
+                    "requisition_date": requisition_date,
+                    "applicant_name": (str(req.applicant_name or "").strip() or None),
                     "material_id": item.material_id,
                     "material_code": material_code,
                     "material_name": material_name,
@@ -1826,12 +1833,14 @@ class PurchaseRequisitionService(AppBaseService[PurchaseRequisition]):
                 }
             )
 
+        # 申请日期倒序（最新在前），同日按申请/行 id 倒序
         lines.sort(
             key=lambda r: (
-                str(r.get("requisition_code") or ""),
-                str(r.get("material_code") or ""),
+                str(r.get("requisition_date") or ""),
+                int(r.get("requisition_id") or 0),
                 int(r.get("id") or 0),
-            )
+            ),
+            reverse=True,
         )
         total = len(lines)
         return {"data": lines[skip : skip + limit], "total": total}

@@ -27,6 +27,12 @@ BIZ_BD_SUPPLIER = "bd_supplier"
 BIZ_BD_CUSTOMER = "bd_customer"
 BIZ_BD_WAREHOUSE = "bd_warehouse"
 BIZ_PM_PURORDERBILL = "pm_purorderbill"
+# 库存管理：采购入库单新增（出站）
+BIZ_IM_PURINBILL = "im_purinbill"
+IM_PURINBILL_ADD_PATH = f"kapi/v2/im/{BIZ_IM_PURINBILL}/add"
+IM_PURINBILL_ADD_PRESET_CODE_SUFFIX = "add_im_purinbill"
+# 供应链基础资料：仓库列表查询（入站同步）
+WAREHOUSE_GET_LIST_PATH = f"kapi/v2/sbd/{BIZ_BD_WAREHOUSE}/getList"
 
 # 入站同步常用过滤：已审核且启用（字段名因版本可能略有差异，可按现场调整）
 MASTER_DATA_INBOUND_FILTER = "status EQ 'C' AND enable EQ 1"
@@ -59,12 +65,37 @@ MATERIAL_SYNC_SELECT = (
 GOODS_CLASS_QUERY_PATH = "kapi/v2/gmc/mdr_goodsclass/getMalGoodsClass"
 
 
-def build_warehouse_batch_query_preset_body() -> Dict[str, Any]:
-    """仓库 batchQuery：createorg_number 必须放在 data 里。"""
+def build_warehouse_get_list_preset_body() -> Dict[str, Any]:
+    """
+    仓库列表查询 getList：createorg_number 必须放在 data 里。
+    默认示例可按本环境创建组织编码修改；出站时也会用连接器 org_number 补缺。
+    """
     return {
-        "data": {"createorg_number": "WANG"},
+        "data": {"createorg_number": "BU-00000"},
         "pageNo": 1,
         "pageSize": 1000,
+    }
+
+
+# 兼容旧名：仓库同步已切到 sbd getList，不再走 basedata batchQuery
+build_warehouse_batch_query_preset_body = build_warehouse_get_list_preset_body
+
+
+def build_warehouse_get_list_preset() -> KingdeeCosmicApiPreset:
+    return {
+        "code_suffix": WAREHOUSE_PRESET_CODE_SUFFIX,
+        "name": "苍穹查询仓库",
+        "description": (
+            "供应链基础资料「仓库列表查询」（API 编码 getList）。"
+            f"请求地址 /v2/sbd/{BIZ_BD_WAREHOUSE}/getList。"
+            "请求体为 data、pageNo、pageSize；"
+            "金蝶要求 data.createorg_number（创建组织编码）必填，"
+            "默认示例 BU-00000，可按本环境修改；也可由连接器 org_number 在出站时补缺。"
+            "返回含 number/name/createorg_number/enable/status 等，供仓库入站同步映射。"
+        ),
+        "path": WAREHOUSE_GET_LIST_PATH,
+        "method": "POST",
+        "request_body": build_warehouse_get_list_preset_body(),
     }
 
 
@@ -163,13 +194,55 @@ def kingdee_supplier_api_upgrade_fields() -> Dict[str, Any]:
     }
 
 
-def warehouse_batch_query_preset_needs_upgrade(request_body: Any) -> bool:
+def warehouse_preset_needs_upgrade(
+    path: Any,
+    request_body: Any = None,
+    method: Any = None,
+) -> bool:
+    """须为 POST …/sbd/bd_warehouse/getList，且 body 含 data + 分页。"""
+    if str(method or "").upper() not in ("", "POST"):
+        return True
+    lower = str(path or "").lower().replace("\\", "/")
+    if "/sbd/bd_warehouse/getlist" not in lower:
+        return True
+    if not isinstance(request_body, dict):
+        return True
+    if request_body.get("pageNo") in (None, "") or request_body.get("pageSize") in (None, ""):
+        return True
+    data = request_body.get("data")
+    if not isinstance(data, dict):
+        return True
+    return False
+
+
+def warehouse_batch_query_preset_needs_upgrade(
+    request_body: Any,
+    path: Any = None,
+    method: Any = None,
+) -> bool:
+    """兼容旧调用：无 path 时仅看 body；有 path 时按 getList 契约判定。"""
+    if path is not None:
+        return warehouse_preset_needs_upgrade(path, request_body, method)
     if not isinstance(request_body, dict):
         return True
     data = request_body.get("data")
     if not isinstance(data, dict):
         return True
-    return not str(data.get("createorg_number") or data.get("createOrgNumber") or "").strip()
+    if request_body.get("pageNo") in (None, "") or request_body.get("pageSize") in (None, ""):
+        return True
+    return False
+
+
+def kingdee_warehouse_api_upgrade_fields() -> Dict[str, Any]:
+    preset = build_warehouse_get_list_preset()
+    return {
+        "path": preset["path"],
+        "method": preset["method"],
+        "name": preset["name"],
+        "description": preset["description"],
+        "request_params": preset.get("request_params"),
+        "request_body": preset.get("request_body") or {},
+    }
 
 
 def _resolve_request_select(request_body: Any = None, request_params: Any = None) -> str:
@@ -501,9 +574,61 @@ def resolve_preset_api_code(connection_code: str, code_suffix: str) -> str:
     return raw[:50]
 
 
+def build_im_purinbill_add_sample_body() -> Dict[str, Any]:
+    """
+    采购入库单新增最小可编辑样例（开放平台 im_purinbill/add）。
+    组织/单据类型/库存事务等编码须按本环境替换；物料明细必填 material_number、qty、
+    invstatus_number、invtype_number、linetype_number。
+    """
+    return {
+        "data": {
+            "biztime": "2026-01-01",
+            "exratedate": "2026-01-01",
+            "paymode": "CREDIT",
+            "org_number": "REPLACE_ORG",
+            "billtype_number": "REPLACE_BILLTYPE",
+            "bizorg_number": "REPLACE_ORG",
+            "biztype_number": "REPLACE_BIZTYPE",
+            "invscheme_number": "REPLACE_INVSCHEME",
+            "supplier_number": "REPLACE_SUPPLIER",
+            "trdbillno": "LOCAL-PR-SAMPLE",
+            "comment": "快格云采购入库出站样例",
+            "billentry": [
+                {
+                    "material_number": "REPLACE_MATERIAL",
+                    "qty": 1,
+                    "unit_number": "pcs",
+                    "warehouse_number": "REPLACE_WAREHOUSE",
+                    "invstatus_number": "REPLACE_INVSTATUS",
+                    "invtype_number": "REPLACE_INVTYPE",
+                    "linetype_number": "REPLACE_LINETYPE",
+                }
+            ],
+        }
+    }
+
+
+def build_im_purinbill_add_preset() -> KingdeeCosmicApiPreset:
+    return {
+        "code_suffix": IM_PURINBILL_ADD_PRESET_CODE_SUFFIX,
+        "name": "苍穹采购入库单新增",
+        "description": (
+            f"库存管理采购入库单新增（API 编码 add）。"
+            f"请求地址 /v2/im/{BIZ_IM_PURINBILL}/add。"
+            "请求体为 data；头必填含 biztime、exratedate、paymode、org_number、"
+            "billtype_number、bizorg_number、biztype_number、invscheme_number、supplier_number、billentry；"
+            "明细必填 material_number、qty、invstatus_number、invtype_number、linetype_number。"
+            "样例中 REPLACE_* 请改为本环境真实编码后联调；trdbillno 可写本地入库单号。"
+        ),
+        "path": IM_PURINBILL_ADD_PATH,
+        "method": "POST",
+        "request_body": build_im_purinbill_add_sample_body(),
+    }
+
+
 def list_kingdee_cosmic_api_presets() -> List[KingdeeCosmicApiPreset]:
     """
-    入站优先：主数据与采购订单查询。
+    入站：主数据与采购订单查询；出站：采购入库单新增（可扩展）。
     已精简：去掉占位符通用模板、令牌检测/撤回、文档演示接口（生产极少用）。
     """
     return [
@@ -529,21 +654,7 @@ def list_kingdee_cosmic_api_presets() -> List[KingdeeCosmicApiPreset]:
             biz_object=BIZ_BD_CUSTOMER,
             usage="客户",
         ),
-        {
-            **_basedata_batch_query_preset(
-                code_suffix=WAREHOUSE_PRESET_CODE_SUFFIX,
-                name="苍穹查询仓库",
-                biz_object=BIZ_BD_WAREHOUSE,
-                usage="仓库",
-                request_body=build_warehouse_batch_query_preset_body(),
-            ),
-            "description": (
-                "基础资料API服务里的仓库批量查询。"
-                "请求地址 /v2/basedata/bd_warehouse/batchQuery。"
-                "请求体为 data、pageNo、pageSize；"
-                "金蝶要求把 createorg_number 放在 data 内，默认示例 WANG，可按本环境创建组织编码修改。"
-            ),
-        },
+        build_warehouse_get_list_preset(),
         {
             "code_suffix": "query_purchase_order",
             "name": "苍穹查询采购订单",
@@ -566,4 +677,5 @@ def list_kingdee_cosmic_api_presets() -> List[KingdeeCosmicApiPreset]:
             ),
             "request_body": {},
         },
+        build_im_purinbill_add_preset(),
     ]

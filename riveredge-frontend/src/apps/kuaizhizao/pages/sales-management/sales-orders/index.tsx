@@ -6180,6 +6180,10 @@ const SalesOrdersPage: React.FC = () => {
           invalidateStatistics();
           refreshDrawerOrder(currentSalesOrder?.id);
         }}
+        onAttachmentsUpdated={(updated) => {
+          setCurrentSalesOrder(updated);
+          void actionRef.current?.reload?.();
+        }}
         extra={
           currentSalesOrder ? (
             <Space size="small">

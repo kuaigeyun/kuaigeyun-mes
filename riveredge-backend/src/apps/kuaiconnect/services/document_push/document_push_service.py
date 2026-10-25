@@ -43,6 +43,10 @@ from apps.kuaiconnect.services.document_push.kingdee_purchase_order_push_service
     TARGET_PROFILE as PO_KD_PROFILE,
     KingdeePurchaseOrderPushService,
 )
+from apps.kuaiconnect.services.document_push.kingdee_purchase_receipt_push_service import (
+    TARGET_PROFILE as PR_KD_PROFILE,
+    KingdeePurchaseReceiptPushService,
+)
 from apps.kuaiconnect.services.document_push.kingdee_sales_order_push_service import (
     TARGET_PROFILE as SO_KD_PROFILE,
     KingdeeSalesOrderPushService,
@@ -63,6 +67,7 @@ SUPPORTED_PROFILES: Set[Tuple[str, str]] = {
     ("reporting_record", RPT_KD_PROFILE),
     ("sales_order", SO_KD_PROFILE),
     ("purchase_order", PO_KD_PROFILE),
+    ("purchase_receipt", PR_KD_PROFILE),
     ("material_batch", INV_KD_PROFILE),
     ("material", MAT_KD_PROFILE),
     ("engineering_bom", BOM_KD_PROFILE),
@@ -75,6 +80,7 @@ _SOURCE_CONFIG_CATEGORY: Dict[str, str] = {
     "reporting_record": "reporting",
     "sales_order": "sales",
     "purchase_order": "purchase",
+    "purchase_receipt": "warehouse",
     "material_batch": "warehouse",
     "material": "master_data",
     "engineering_bom": "master_data",
@@ -278,6 +284,34 @@ async def _handle_purchase_order_kingdee(
     return result
 
 
+async def _handle_purchase_receipt_kingdee(
+    *,
+    tenant_id: int,
+    acting_user_id: int,
+    source_id: int,
+    connection_code: Optional[str],
+    save_api_uuid: Optional[str],
+    dry_run: bool,
+    **_: Any,
+) -> Dict[str, Any]:
+    result = await KingdeePurchaseReceiptPushService().push_purchase_receipt(
+        tenant_id=tenant_id,
+        purchase_receipt_id=int(source_id),
+        acting_user_id=acting_user_id,
+        connection_code=connection_code,
+        save_api_uuid=save_api_uuid,
+        dry_run=dry_run,
+    )
+    if result is None:
+        return _disabled_result(
+            source_type="purchase_receipt",
+            source_id=source_id,
+            target_profile=PR_KD_PROFILE,
+            message="金蝶采购入库推送未启用或入库单不存在",
+        )
+    return result
+
+
 async def _handle_material_batch_kingdee(
     *,
     tenant_id: int,
@@ -400,6 +434,7 @@ def ensure_default_push_handlers_registered() -> None:
     register_push_handler("reporting_record", RPT_KD_PROFILE, _handle_reporting_kingdee)
     register_push_handler("sales_order", SO_KD_PROFILE, _handle_sales_order_kingdee)
     register_push_handler("purchase_order", PO_KD_PROFILE, _handle_purchase_order_kingdee)
+    register_push_handler("purchase_receipt", PR_KD_PROFILE, _handle_purchase_receipt_kingdee)
     register_push_handler("material_batch", INV_KD_PROFILE, _handle_material_batch_kingdee)
     register_push_handler("material", MAT_KD_PROFILE, _handle_material_kingdee)
     register_push_handler("engineering_bom", BOM_KD_PROFILE, _handle_engineering_bom_kingdee)
