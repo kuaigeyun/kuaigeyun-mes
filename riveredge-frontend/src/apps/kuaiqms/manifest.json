@@ -220,6 +220,12 @@
             "path": "/apps/kuaizhizao/quality-management/management-reviews",
             "sort_order": 3,
             "permission": "kuaizhizao:quality-management-management-reviews:read"
+          },
+          {
+            "title": "app.kuaizhizao.menu.quality-management.qc-sop",
+            "path": "/apps/kuaizhizao/quality-management/qc-sop",
+            "sort_order": 4,
+            "permission": "master-data:process:sop:read"
           }
         ]
       },

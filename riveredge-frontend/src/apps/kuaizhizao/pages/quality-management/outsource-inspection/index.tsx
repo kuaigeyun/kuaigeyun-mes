@@ -5,8 +5,14 @@
 import { rowActionKind } from '../../../../../components/uni-action';
 import { ActionConfirmPopconfirm } from '../../../../../components/action-confirm';
 import React, { useCallback, useMemo, useRef, useState } from 'react';
-import { ActionType, ProColumns, ProFormSelect, ProFormTextArea } from '@ant-design/pro-components';
-import { App, Button, Descriptions, Space } from 'antd';
+import {
+  ActionType,
+  ProColumns,
+  ProDescriptionsItemProps,
+  ProFormSelect,
+  ProFormTextArea,
+} from '@ant-design/pro-components';
+import { App, Button, Space } from 'antd';
 import { DeleteOutlined, EyeOutlined, PlusOutlined, RollbackOutlined } from '@ant-design/icons';
 import { useTranslation } from 'react-i18next';
 import { UniTable } from '../../../../../components/uni-table';
@@ -27,16 +33,17 @@ import {
   buildQualityInspectionPartnerStackedColumn,
 } from '../components/qualityTableColumns';
 import {
-  DetailDrawerActions,
-  DetailDrawerTemplate,
-  DRAWER_CONFIG,
-  FormModalTemplate,
-  ListPageTemplate,
-  MODAL_CONFIG,
-} from '../../../../../components/layout-templates';
+  buildQualityInspectionDetailCodeColumn,
+  buildQualityInspectionDetailMaterialColumns,
+  buildQualityInspectionDetailNotesColumn,
+  buildQualityInspectionDetailPeopleColumns,
+  buildQualityInspectionDetailQuantityStatusColumns,
+} from '../components/qualityDetailColumns';
+import { FormModalTemplate, ListPageTemplate, MODAL_CONFIG } from '../../../../../components/layout-templates';
 import { qualityApi } from '../../../services/quality-execution';
 import InspectionTemplateConductFields from '../components/InspectionTemplateConductFields';
 import { InspectionConductInfoCard } from '../components/InspectionConductInfoCard';
+import { QualityInspectionDetailDrawer } from '../components/QualityInspectionDetailDrawer';
 import {
   buildConductStepResultDefaults,
   getInspectionTemplateSource,
@@ -76,6 +83,7 @@ import {
   renderQualityDocStatusTag,
   renderQualityQualityStatusTag,
 } from '../components/qualityMeta';
+import { renderQualityInspectionPlanSummary } from '../components/QualityInspectionDetailSupplement';
 import type { QualityPullCandidateBase } from '../components/qualityPullQueryColumns';
 
 type OutsourceInspectionRow = Record<string, any>;
@@ -277,6 +285,30 @@ const OutsourceInspectionPage: React.FC = () => {
 
   const auditCol = useMemo(
     () => createListAuditPhaseColumn<OutsourceInspectionRow>({ t, auditEnabled: true }),
+    [t],
+  );
+
+  const detailBaseColumns: ProDescriptionsItemProps<OutsourceInspectionRow>[] = useMemo(
+    () => [
+      buildQualityInspectionDetailCodeColumn<OutsourceInspectionRow>(t),
+      {
+        title: t('app.kuaizhizao.quality.common.columns.inspectionKind'),
+        key: 'inspection_plan_summary',
+        render: (_, row) => renderQualityInspectionPlanSummary(row as Record<string, unknown>, t),
+      },
+      {
+        title: t('app.kuaizhizao.quality.pullQuery.receiptCode', { defaultValue: '收货单号' }),
+        dataIndex: 'outsource_receipt_code',
+      },
+      {
+        title: t('app.kuaizhizao.quality.common.supplier', { defaultValue: '供应商' }),
+        dataIndex: 'supplier_name',
+      },
+      ...buildQualityInspectionDetailMaterialColumns<OutsourceInspectionRow>(t),
+      ...buildQualityInspectionDetailQuantityStatusColumns<OutsourceInspectionRow>(t),
+      ...buildQualityInspectionDetailPeopleColumns<OutsourceInspectionRow>(t),
+      buildQualityInspectionDetailNotesColumn<OutsourceInspectionRow>(t),
+    ],
     [t],
   );
 
@@ -602,7 +634,7 @@ const OutsourceInspectionPage: React.FC = () => {
         onScopeChange={pullFromReceiptQuery.handleScopeChange}
       />
 
-      <DetailDrawerTemplate
+      <QualityInspectionDetailDrawer
         title={t('app.kuaizhizao.quality.outsource.modal.detailTitle', {
           code: detailRow?.inspection_code || '',
         })}
@@ -611,11 +643,12 @@ const OutsourceInspectionPage: React.FC = () => {
           setDetailOpen(false);
           setDetailRow(null);
         }}
-        size={DRAWER_CONFIG.HALF_WIDTH}
+        inspection={detailRow}
+        documentType="outsource_inspection"
         loading={detailLoading && !detailRow}
         extra={
           detailRow ? (
-            <DetailDrawerActions>
+            <Space wrap size="small">
               {(() => {
                 const gates = qualityInspectionRowGates(detailRow, osqcPerms, osqcPerms, t);
                 return (
@@ -673,59 +706,10 @@ const OutsourceInspectionPage: React.FC = () => {
                   </>
                 );
               })()}
-            </DetailDrawerActions>
+            </Space>
           ) : null
         }
-        basic={
-          detailRow ? (
-            <Descriptions column={2} size="small">
-              <Descriptions.Item label={t('app.kuaizhizao.quality.common.columns.inspectionCode')}>
-                {detailRow.inspection_code}
-              </Descriptions.Item>
-              <Descriptions.Item
-                label={t('app.kuaizhizao.quality.pullQuery.receiptCode', { defaultValue: '收货单号' })}
-              >
-                {detailRow.outsource_receipt_code || '-'}
-              </Descriptions.Item>
-              <Descriptions.Item
-                label={t('app.kuaizhizao.quality.common.supplier', { defaultValue: '供应商' })}
-              >
-                {detailRow.supplier_name || '-'}
-              </Descriptions.Item>
-              <Descriptions.Item
-                label={t('app.kuaizhizao.quality.common.material', { defaultValue: '物料' })}
-              >
-                {`${detailRow.material_code || ''} ${detailRow.material_name || ''}`.trim()}
-              </Descriptions.Item>
-              <Descriptions.Item label={t('app.kuaizhizao.quality.common.columns.materialSpec')}>
-                {detailRow.material_spec?.trim() ? detailRow.material_spec : '—'}
-              </Descriptions.Item>
-              <Descriptions.Item label={t('app.master-data.materials.model', '型号')}>
-                {(detailRow as { material_model?: string }).material_model?.trim()
-                  ? (detailRow as { material_model?: string }).material_model
-                  : '—'}
-              </Descriptions.Item>
-              <Descriptions.Item
-                label={t('app.kuaizhizao.quality.common.quantity', { defaultValue: '检验数量' })}
-              >
-                {detailRow.inspection_quantity}
-              </Descriptions.Item>
-              <Descriptions.Item
-                label={t('app.kuaizhizao.quality.common.qualityStatus', { defaultValue: '质量状态' })}
-              >
-                {detailRow.quality_status || '-'}
-              </Descriptions.Item>
-              <Descriptions.Item
-                label={t('app.kuaizhizao.quality.common.docStatus', { defaultValue: '单据状态' })}
-              >
-                {detailRow.status || '-'}
-              </Descriptions.Item>
-              <Descriptions.Item label={t('common.remark')} span={2}>
-                {detailRow.notes || '-'}
-              </Descriptions.Item>
-            </Descriptions>
-          ) : null
-        }
+        basicColumns={detailBaseColumns}
       />
 
       <FormModalTemplate

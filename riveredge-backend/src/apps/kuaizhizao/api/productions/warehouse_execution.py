@@ -4225,7 +4225,7 @@ async def ensure_oqc_for_sales_delivery(
     tenant_id: int = Depends(get_current_tenant),
 ):
     """确认出库前：按物料 OQC 策略补齐缺失出货检验单，并返回是否允许确认出库。"""
-    from apps.kuaizhizao.services.quality_improvement_service import OQCInspectionService
+    from apps.kuaizhizao.services.oqc_inspection_service import OQCInspectionService
 
     await _assert_sales_delivery_visible(
         tenant_id=tenant_id,

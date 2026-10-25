@@ -28024,6 +28024,7 @@ export default {
   'app.kuaizhizao.quality.inspectionCenter.kpi.pendingSubtitle': '当前所有待检单据/工序',
   'app.kuaizhizao.quality.inspectionCenter.kpi.incomingProcess': '来料/过程',
   'app.kuaizhizao.quality.inspectionCenter.kpi.finishedOqc': '成品/OQC',
+  'app.kuaizhizao.quality.inspectionCenter.kpi.outsourcePatrol': '委外/巡检',
   'app.kuaizhizao.quality.inspectionCenter.kpi.todayQualified': '今日质量达标',
   'app.kuaizhizao.quality.inspectionCenter.kpi.todaySubtitle': '今日已检验 {{count}} 批次',
   'app.kuaizhizao.quality.inspectionCenter.kpi.todayReported': '今日报检',
@@ -32333,6 +32334,34 @@ export default {
     '修复收货通知创建后不自动通知仓库',
   'pages.dashboard.updateLog.entries.receipt-notice-auto-notify-warehouse-hook-r01.description':
     '配置中心「收货通知后自动通知仓库」已接通创建钩子：收货通知落库后自动通知仓库并生成采购入库草稿；若同时开启自动确认入库则继续过账。失败写入单据备注，不回滚通知单。',
+  'pages.dashboard.updateLog.entries.kuaizhizao-api-gate-delivery-fai-harden-r01.title':
+    '快制造关键写接口补权限，送货单抽屉与 FAI 表单对齐契约',
+  'pages.dashboard.updateLog.entries.kuaizhizao-api-gate-delivery-fai-harden-r01.description':
+    '系统内下推/外推、收货通知、设备与保养、叫料、计划管控塔与波次拣货等写接口按 manifest 补齐 RBAC；送货单详情改为单壳抽屉；FAI 新建编辑改为表头→特性明细→备注附件。',
+  'pages.dashboard.updateLog.entries.quality-inspection-center-osqc-patrol-kpi-r01.title':
+    '质检工作台待检计入委外与巡检',
+  'pages.dashboard.updateLog.entries.quality-inspection-center-osqc-patrol-kpi-r01.description':
+    '检验中心 KPI 与待检分类型纳入委外检验、质量巡检待办，并增加对应快捷入口，与侧栏角标覆盖一致。',
+  'pages.dashboard.updateLog.entries.quality-qc-sop-menu-iso-clauses-redirect-r01.title':
+    '体系菜单挂出 QC SOP，旧条款页仅重定向',
+  'pages.dashboard.updateLog.entries.quality-qc-sop-menu-iso-clauses-redirect-r01.description':
+    '快质量体系分组增加 QC 材料 SOP 入口；旧 iso-clauses 路由页改为跳转条款管理，避免双页真源。',
+  'pages.dashboard.updateLog.entries.quality-outsource-patrol-detail-drawer-align-r01.title':
+    '委外与巡检详情对齐标准检验抽屉',
+  'pages.dashboard.updateLog.entries.quality-outsource-patrol-detail-drawer-align-r01.description':
+    '委外检验、质量巡检详情改用与来料/过程相同的 QualityInspectionDetailDrawer，审核与撤回交互一致。',
+  'pages.dashboard.updateLog.entries.quality-complaint-fuzzy-master-select-r01.title':
+    '质量投诉表单改为模糊选主数据',
+  'pages.dashboard.updateLog.entries.quality-complaint-fuzzy-master-select-r01.description':
+    '投诉单新建编辑支持模糊选择物料、供应商、客户与关联 8D，不再手填业务 ID。',
+  'pages.dashboard.updateLog.entries.fai-order-form-fuzzy-select-r01.title':
+    '首件检验表单支持物料工单模糊搜索',
+  'pages.dashboard.updateLog.entries.fai-order-form-fuzzy-select-r01.description':
+    '新建/编辑 FAI 时物料改为模糊选择并回填编码名称规格，工单改为按编号搜索，从检验方案导入改为可搜索下拉，不再手填 ID。',
+  'pages.dashboard.updateLog.entries.fai-order-edit-form-refill-r01.title':
+    '首件检验编辑弹窗已回显原单字段',
+  'pages.dashboard.updateLog.entries.fai-order-edit-form-refill-r01.description':
+    '编辑 FAI 时标题、物料编码名称等未回填，因弹窗销毁重建后过早写表单；改为打开完成后再回填，并禁止编辑态自动取号覆盖单号。',
   'pages.dashboard.updateLog.entries.outsource-order-end-date-t-not-function-r01.title':
     '新建工序委外单计划结束时间可选',
   'pages.dashboard.updateLog.entries.outsource-order-end-date-t-not-function-r01.description':
@@ -44791,7 +44820,7 @@ export default {
   'app.kuaizhizao.quality.fai.messages.candidatesSaved': '候选气泡已保存',
   'app.kuaizhizao.quality.fai.messages.importFailed': '从检验计划导入失败',
   'app.kuaizhizao.quality.fai.messages.importSuccess': '已从检验计划导入特性',
-  'app.kuaizhizao.quality.fai.messages.needPlanId': '请填写检验计划 ID',
+  'app.kuaizhizao.quality.fai.messages.needPlanId': '请选择检验方案',
   'app.kuaizhizao.quality.fai.messages.rejectSuccess': '已驳回',
   'app.kuaizhizao.quality.fai.messages.submitSuccess': '已提交',
   'app.kuaizhizao.quality.fai.batch.reject': '批量驳回',

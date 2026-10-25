@@ -8,12 +8,13 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   ActionType,
   ProColumns,
+  ProDescriptionsItemProps,
   ProFormDigit,
   ProFormInstance,
   ProFormText,
   ProFormTextArea,
 } from '@ant-design/pro-components';
-import { App, Button, Col, Descriptions, Form, Row, Space } from 'antd';
+import { App, Button, Col, Form, Row, Space } from 'antd';
 import { DeleteOutlined, EyeOutlined, RollbackOutlined } from '@ant-design/icons';
 import { useTranslation } from 'react-i18next';
 import { UniTable } from '../../../../../components/uni-table';
@@ -29,13 +30,13 @@ import {
   buildQualityInspectionListQuantityResultColumns,
 } from '../components/qualityTableColumns';
 import {
-  DetailDrawerActions,
-  DetailDrawerTemplate,
-  DRAWER_CONFIG,
-  FormModalTemplate,
-  ListPageTemplate,
-  MODAL_CONFIG,
-} from '../../../../../components/layout-templates';
+  buildQualityInspectionDetailCodeColumn,
+  buildQualityInspectionDetailMaterialColumns,
+  buildQualityInspectionDetailNotesColumn,
+  buildQualityInspectionDetailPeopleColumns,
+  buildQualityInspectionDetailQuantityStatusColumns,
+} from '../components/qualityDetailColumns';
+import { FormModalTemplate, ListPageTemplate, MODAL_CONFIG } from '../../../../../components/layout-templates';
 import { MODAL_NESTED_ABOVE_PARENT_OFFSET } from '../../../../../components/layout-templates/constants';
 import { qualityApi } from '../../../services/quality-execution';
 import { inspectionPlanApi, unwrapInspectionPlanList } from '../../../services/production';
@@ -45,6 +46,7 @@ import { operationApi, unwrapProcessPagedList } from '../../../../master-data/se
 import { workOrderApi } from '../../../services/work-order';
 import InspectionTemplateConductFields from '../components/InspectionTemplateConductFields';
 import { InspectionConductInfoCard } from '../components/InspectionConductInfoCard';
+import { QualityInspectionDetailDrawer } from '../components/QualityInspectionDetailDrawer';
 import {
   buildConductStepResultDefaults,
   getInspectionTemplateSource,
@@ -255,6 +257,46 @@ const QualityPatrolPage: React.FC = () => {
   const auditCol = useMemo(
     () => createListAuditPhaseColumn<QualityPatrolRow>({ t, auditEnabled: patrolAuditEnabled }),
     [t, patrolAuditEnabled],
+  );
+
+  const detailBaseColumns: ProDescriptionsItemProps<QualityPatrolRow>[] = useMemo(
+    () => [
+      buildQualityInspectionDetailCodeColumn<QualityPatrolRow>(t),
+      {
+        title: t('app.kuaizhizao.quality.common.columns.inspectionKind'),
+        key: 'inspection_plan_summary',
+        render: (_, row) => renderQualityInspectionPlanSummary(row as Record<string, unknown>, t),
+      },
+      ...buildQualityInspectionDetailMaterialColumns<QualityPatrolRow>(t),
+      {
+        title: t('app.kuaizhizao.quality.common.batch', { defaultValue: '批次号' }),
+        dataIndex: 'batch_number',
+      },
+      {
+        title: t('app.kuaizhizao.quality.patrol.workshop', { defaultValue: '车间' }),
+        dataIndex: 'workshop_name',
+      },
+      {
+        title: t('app.kuaizhizao.quality.patrol.productionLine', { defaultValue: '产线' }),
+        dataIndex: 'production_line_name',
+      },
+      {
+        title: t('app.kuaizhizao.quality.patrol.workstation', { defaultValue: '工位' }),
+        dataIndex: 'workstation_name',
+      },
+      {
+        title: t('app.kuaizhizao.quality.patrol.form.operation', { defaultValue: '工序' }),
+        dataIndex: 'operation_name',
+      },
+      {
+        title: t('app.kuaizhizao.quality.common.workOrder', { defaultValue: '工单' }),
+        dataIndex: 'work_order_code',
+      },
+      ...buildQualityInspectionDetailQuantityStatusColumns<QualityPatrolRow>(t),
+      ...buildQualityInspectionDetailPeopleColumns<QualityPatrolRow>(t),
+      buildQualityInspectionDetailNotesColumn<QualityPatrolRow>(t),
+    ],
+    [t],
   );
 
   const columns = useMemo(() => {
@@ -815,18 +857,19 @@ const QualityPatrolPage: React.FC = () => {
         ) : null}
       </FormModalTemplate>
 
-      <DetailDrawerTemplate
+      <QualityInspectionDetailDrawer
         open={detailOpen}
         onClose={() => {
           setDetailOpen(false);
           setDetailRow(null);
         }}
         title={detailRow?.inspection_code || t('app.kuaizhizao.menu.quality-management.quality-patrol')}
-        width={DRAWER_CONFIG.HALF_WIDTH}
+        inspection={detailRow}
+        documentType="quality_patrol"
         loading={detailLoading}
         extra={
           detailRow ? (
-            <DetailDrawerActions>
+            <Space wrap size="small">
               {(() => {
                 const gates = qualityInspectionRowGates(detailRow, patrolPerms, patrolPerms, t);
                 return (
@@ -884,59 +927,10 @@ const QualityPatrolPage: React.FC = () => {
                   </>
                 );
               })()}
-            </DetailDrawerActions>
+            </Space>
           ) : null
         }
-        basic={
-          detailRow ? (
-            <Descriptions column={2} size="small">
-              <Descriptions.Item label={t('app.kuaizhizao.quality.common.code', { defaultValue: '单号' })}>
-                {detailRow.inspection_code}
-              </Descriptions.Item>
-              <Descriptions.Item label={t('app.kuaizhizao.quality.common.material', { defaultValue: '物料' })}>
-                {`${detailRow.material_code || ''} ${detailRow.material_name || ''}`.trim()}
-              </Descriptions.Item>
-              <Descriptions.Item label={t('app.kuaizhizao.quality.common.columns.materialSpec')}>
-                {detailRow.material_spec?.trim() ? detailRow.material_spec : '—'}
-              </Descriptions.Item>
-              <Descriptions.Item label={t('app.master-data.materials.model', '型号')}>
-                {(detailRow as { material_model?: string }).material_model?.trim()
-                  ? (detailRow as { material_model?: string }).material_model
-                  : '—'}
-              </Descriptions.Item>
-              <Descriptions.Item label={t('app.kuaizhizao.quality.common.label.inspectionQty', { defaultValue: '检验数量' })}>
-                {detailRow.inspection_quantity}
-              </Descriptions.Item>
-              <Descriptions.Item label={t('app.kuaizhizao.quality.common.batch', { defaultValue: '批次号' })}>
-                {detailRow.batch_number || '—'}
-              </Descriptions.Item>
-              <Descriptions.Item label={t('app.kuaizhizao.quality.common.columns.inspectionKind')}>
-                {renderQualityInspectionPlanSummary(detailRow as Record<string, unknown>, t)}
-              </Descriptions.Item>
-              <Descriptions.Item label={t('app.kuaizhizao.quality.common.docStatus', { defaultValue: '单据状态' })}>
-                {renderQualityDocStatusTag(t, detailRow.status)}
-              </Descriptions.Item>
-              <Descriptions.Item label={t('app.kuaizhizao.quality.patrol.workshop', { defaultValue: '车间' })}>
-                {detailRow.workshop_name || '—'}
-              </Descriptions.Item>
-              <Descriptions.Item label={t('app.kuaizhizao.quality.patrol.productionLine', { defaultValue: '产线' })}>
-                {detailRow.production_line_name || '—'}
-              </Descriptions.Item>
-              <Descriptions.Item label={t('app.kuaizhizao.quality.patrol.workstation', { defaultValue: '工位' })}>
-                {detailRow.workstation_name || '—'}
-              </Descriptions.Item>
-              <Descriptions.Item label={t('app.kuaizhizao.quality.patrol.form.operation', { defaultValue: '工序' })}>
-                {detailRow.operation_name || '—'}
-              </Descriptions.Item>
-              <Descriptions.Item label={t('app.kuaizhizao.quality.common.workOrder', { defaultValue: '工单' })}>
-                {detailRow.work_order_code || '—'}
-              </Descriptions.Item>
-              <Descriptions.Item label={t('app.kuaizhizao.quality.common.form.notes', { defaultValue: '备注' })} span={2}>
-                {detailRow.notes || '—'}
-              </Descriptions.Item>
-            </Descriptions>
-          ) : null
-        }
+        basicColumns={detailBaseColumns}
       />
     </ListPageTemplate>
   );

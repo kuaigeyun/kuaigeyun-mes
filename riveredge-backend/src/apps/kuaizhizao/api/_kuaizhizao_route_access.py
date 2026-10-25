@@ -57,6 +57,9 @@ def resolve_kuaizhizao_module_action(
         return "update"
     if "/release" in p:
         return "submit"
+    # 收货/发货通知「通知仓库」与前端 UniWorkflow submit 对齐
+    if "/notify" in p:
+        return "submit"
     if "/freeze" in p or "/unfreeze" in p:
         return "revoke"
     if "/unapprove" in p:
