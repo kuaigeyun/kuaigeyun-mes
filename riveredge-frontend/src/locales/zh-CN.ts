@@ -4313,6 +4313,8 @@ export default {
   'app.kuaioa.reward.code': '奖励单号',
   'app.kuaioa.reward.amount': '奖励金额',
   'app.kuaioa.reward.reason': '奖励原因',
+  'app.kuaioa.reward.performanceScore': '绩效得分',
+  'app.kuaioa.reward.performanceScoreInvalid': '绩效得分须为非负数',
   'app.kuaioa.payroll.createButton': '新建工资结算',
   'app.kuaioa.payroll.registerButton': '工资登记',
   'app.kuaioa.payroll.code': '结算单号',
@@ -7479,6 +7481,9 @@ export default {
   'app.haoligo.horizontalInjectionOutput.shift': '班次',
   'app.haoligo.horizontalInjectionOutput.machineNo': '机台号',
   'app.haoligo.horizontalInjectionOutput.moldCode': '模具号',
+  'app.haoligo.horizontalInjectionOutput.moldCodeSelectPh': '请搜索并选择模具台账中的模具',
+  'app.haoligo.horizontalInjectionOutput.moldCodeRequired': '请选择模具号',
+  'app.haoligo.horizontalInjectionOutput.moldLedgerReadRequired': '无模具台账查看权限，无法选择模具',
   'app.haoligo.horizontalInjectionOutput.printSheetCount': '打印张数',
   'app.haoligo.horizontalInjectionOutput.inputQty': '本批投入总数',
   'app.haoligo.horizontalInjectionOutput.okQty': '本批合格总数',
@@ -7794,7 +7799,7 @@ export default {
   'app.haoligo.equipment.documents.colPlannedQty': '计划数量',
   'app.haoligo.equipment.documents.colProductionDepartment': '生产部门',
   'app.haoligo.equipment.documents.searchByProductionDepartment': '按照生产部门查询',
-  'app.haoligo.equipment.documents.searchByProductionDepartmentPh': '输入生产部门',
+  'app.haoligo.equipment.documents.searchByProductionDepartmentPh': '请选择生产部门',
   'app.haoligo.equipment.documents.colCompletedQty': '完成数量',
   'app.haoligo.equipment.documents.formStartupAt': '开机时间',
   'app.haoligo.equipment.documents.formCompletedAt': '完工时间',
@@ -31992,6 +31997,10 @@ export default {
   'pages.dashboard.updateLogTab.all': '全部',
   'pages.dashboard.updateLogTab.dedicated': '定制',
   'pages.dashboard.updateLog.badge.dedicated': '定制',
+  'pages.dashboard.updateLog.entries.kuaioa-reward-performance-score-r01.title':
+    '奖励登记恢复绩效得分',
+  'pages.dashboard.updateLog.entries.kuaioa-reward-performance-score-r01.description':
+    '新建与编辑奖励登记表单、列表、导入导出补回绩效得分字段，与后端 apps_kuaioa_reward_records.performance_score 一致。',
   'pages.dashboard.updateLog.entries.kuaioa-living-payout-permission-split-r02.title':
     '生活费发放表与预支权限再次拆分',
   'pages.dashboard.updateLog.entries.kuaioa-living-payout-permission-split-r02.description':
@@ -34157,6 +34166,22 @@ export default {
     '订单跟踪顶栏模糊搜索不生效',
   'pages.dashboard.updateLog.entries.haoligo-order-tracking-fuzzy-search-r01.description':
     '列表请求误从 params 取 keyword，而 UniTable 模糊词在 searchFormValues；已改为 pickListSearchKeyword，搜订单号等可正确过滤。',
+  'pages.dashboard.updateLog.entries.haoligo-equipment-output-production-dept-toolbar-r01.title':
+    '设备产出单按生产部门筛选更显眼',
+  'pages.dashboard.updateLog.entries.haoligo-equipment-output-production-dept-toolbar-r01.description':
+    '注塑机产出单与其它设备产出单列表在「新建」左侧增加按生产部门下拉筛选（选项来自本页已使用的生产部门去重），并保留列表生产部门列。',
+  'pages.dashboard.updateLog.entries.haoligo-reward-performance-score-r01.title':
+    'HaoliGO 奖励登记恢复绩效得分',
+  'pages.dashboard.updateLog.entries.haoligo-reward-performance-score-r01.description':
+    '定制应用奖励绩效登记页（/apps/haoligo/hr/rewards）新建编辑表单、列表、导入导出补回绩效得分字段。',
+  'pages.dashboard.updateLog.entries.haoligo-horizontal-injection-output-mold-select-r01.title':
+    '卧式注塑机产出单模具号关联台账',
+  'pages.dashboard.updateLog.entries.haoligo-horizontal-injection-output-mold-select-r01.description':
+    '新建与编辑时模具号改为从模具台账搜索选择，需具备模具台账查看权限；保存仍校验台账存在并累加总制造数量。',
+  'pages.dashboard.updateLog.entries.haoligo-horizontal-injection-output-audit-cols-r01.title':
+    '卧式注塑机产出单列表可打开',
+  'pages.dashboard.updateLog.entries.haoligo-horizontal-injection-output-audit-cols-r01.description':
+    '补齐卧式注塑机产出单表审计列，修复列表报错 column updated_by_name does not exist。',
   'pages.dashboard.updateLog.entries.haoligo-attendance-line-roster-r01.title':
     '分产线月度考勤名单匹配',
   'pages.dashboard.updateLog.entries.haoligo-attendance-line-roster-r01.description':

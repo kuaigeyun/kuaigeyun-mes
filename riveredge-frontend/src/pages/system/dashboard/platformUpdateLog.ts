@@ -44,6 +44,14 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'kuaioa-reward-performance-score-r01',
+    date: '2026-10-26',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.kuaioa-reward-performance-score-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.kuaioa-reward-performance-score-r01.description',
+  },
+  {
     id: 'kuaioa-living-payout-permission-split-r02',
     date: '2026-10-26',
     type: 'fix',
