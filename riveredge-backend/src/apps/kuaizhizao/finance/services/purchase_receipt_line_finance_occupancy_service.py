@@ -410,6 +410,93 @@ class PurchaseReceiptLineFinanceOccupancyService(AppBaseService):
                 updated_by_name=user_name,
             )
 
+    async def release_occupancy_for_purchase_return(
+        self,
+        tenant_id: int,
+        purchase_return_id: int,
+        *,
+        created_by: Optional[int] = None,
+    ) -> None:
+        """采购退货确认后按明细回退入库行应付/收票/付款占用（负向占用行，幂等）。"""
+        from apps.kuaizhizao.models.purchase_return import PurchaseReturn
+        from apps.kuaizhizao.models.purchase_return_item import PurchaseReturnItem
+
+        ret = await PurchaseReturn.get_or_none(
+            tenant_id=tenant_id, id=int(purchase_return_id), deleted_at__isnull=True
+        )
+        if not ret:
+            return
+        existing = await PurchaseReceiptLineFinanceOccupancy.filter(
+            tenant_id=tenant_id,
+            target_doc_type="PurchaseReturn",
+            target_doc_id=int(purchase_return_id),
+            deleted_at__isnull=True,
+        ).count()
+        if existing > 0:
+            return
+
+        items = await PurchaseReturnItem.filter(
+            tenant_id=tenant_id, return_id=int(purchase_return_id)
+        ).all()
+        user_name = None
+        if created_by:
+            user_name = (await self.get_user_info(created_by)).get("name")
+
+        for item in items:
+            item_id = getattr(item, "purchase_receipt_item_id", None)
+            if not item_id:
+                continue
+            try:
+                receipt_item_id = int(item_id)
+            except (TypeError, ValueError):
+                continue
+            qty = _q_qty(item.return_quantity or 0)
+            line_amt = _q_money(item.total_amount or 0)
+            if line_amt <= 0 and qty > 0:
+                line_amt = _q_money(qty * Decimal(str(item.unit_price or 0)))
+            if line_amt <= 0:
+                continue
+
+            receipt_id = int(ret.purchase_receipt_id or 0)
+            if receipt_id <= 0:
+                from apps.kuaizhizao.models.purchase_receipt_item import PurchaseReceiptItem
+
+                pri = await PurchaseReceiptItem.get_or_none(
+                    tenant_id=tenant_id, id=receipt_item_id, deleted_at__isnull=True
+                )
+                if not pri:
+                    continue
+                receipt_id = int(pri.receipt_id)
+
+            for kind in (_KIND_PAYABLE, _KIND_INVOICE, _KIND_PAID):
+                used = await self._sum_occupied_by_item(tenant_id, receipt_id, kind)
+                cap = _q_money(used.get(receipt_item_id, Decimal("0")))
+                release_amt = min(line_amt, cap)
+                if release_amt <= 0:
+                    continue
+                unit_price = Decimal(str(item.unit_price or 0))
+                release_qty = Decimal("0")
+                if unit_price > 0:
+                    release_qty = (release_amt / unit_price).quantize(_QTY)
+                    if release_qty > qty:
+                        release_qty = qty
+                elif release_amt == cap:
+                    release_qty = qty
+                await PurchaseReceiptLineFinanceOccupancy.create(
+                    tenant_id=tenant_id,
+                    purchase_receipt_id=receipt_id,
+                    purchase_receipt_item_id=receipt_item_id,
+                    occupancy_kind=kind,
+                    quantity=-release_qty,
+                    amount=-release_amt,
+                    target_doc_type="PurchaseReturn",
+                    target_doc_id=int(purchase_return_id),
+                    created_by=created_by,
+                    created_by_name=user_name,
+                    updated_by=created_by,
+                    updated_by_name=user_name,
+                )
+
     async def soft_delete_by_target(
         self,
         tenant_id: int,

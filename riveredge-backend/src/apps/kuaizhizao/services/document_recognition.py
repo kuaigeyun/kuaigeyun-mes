@@ -108,6 +108,16 @@ def should_auto_payable_on_purchase_return(strategy: str) -> bool:
     return s not in ("manual", "on_partner_statement")
 
 
+def describe_purchase_return_payable_auto_skip(strategy: str) -> str | None:
+    """未自动立红字应付时的原因（供 finance_outcome 展示）。"""
+    s = coerce_payable_recognition(strategy)
+    if s == "manual":
+        return "组织应付确认为手工立账，确认退货时未自动生成红字应付"
+    if s == "on_partner_statement":
+        return "组织应付确认为对账立账，确认退货时未自动生成红字应付"
+    return None
+
+
 def should_auto_receivable_on_misc_voucher_approve(strategy: str) -> bool:
     s = coerce_revenue_recognition(strategy)
     return s not in ("manual", "on_partner_statement")

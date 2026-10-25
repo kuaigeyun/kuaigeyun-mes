@@ -470,6 +470,7 @@ const PaymentApplicationsPage: React.FC = () => {
                 nodes.push(
                   <ActionConfirmPopconfirm
                     key="del"
+                    {...rowActionKind('delete')}
                     title={t('app.kuaizhizao.paymentApplication.deleteTitle')}
                     description={t('app.kuaizhizao.paymentApplication.deleteContent', {
                       code: row.applicationCode,
@@ -729,6 +730,7 @@ const PaymentApplicationsPage: React.FC = () => {
             <Space>
               {perms.canDelete && detail.capabilities?.delete?.allowed === true ? (
                 <ActionConfirmPopconfirm
+                  {...rowActionKind('delete')}
                   title={t('app.kuaizhizao.paymentApplication.deleteTitle')}
                   description={t('app.kuaizhizao.paymentApplication.deleteContent', {
                     code: detail.applicationCode,
