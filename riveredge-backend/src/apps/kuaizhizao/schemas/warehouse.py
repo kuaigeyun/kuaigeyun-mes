@@ -1253,6 +1253,15 @@ class PurchaseReturnFinanceOutcome(BaseSchema):
     no_blue_payable: bool = Field(False, description="未关联到可冲减的蓝字应付")
     red_payable_id: Optional[int] = Field(None, description="红字冲减应付ID")
     red_payable_code: Optional[str] = Field(None, description="红字冲减应付单号")
+    red_payable_amount: Optional[float] = Field(
+        None, description="红字应付金额（负数为贷方冲减）"
+    )
+    auto_payable_skipped: bool = Field(
+        False, description="确认退货时是否因立账策略未自动生成红字应付"
+    )
+    auto_payable_skip_reason: Optional[str] = Field(
+        None, description="未自动立红字应付的原因说明"
+    )
     settlement_codes: List[str] = Field(default_factory=list, description="抵减核销单号")
     blue_offsets: List[PurchaseReturnFinanceBlueOffset] = Field(
         default_factory=list,

@@ -429,6 +429,7 @@ const PurchaseReturnsPage: React.FC = () => {
   const [poPullBatchWarehouseId, setPoPullBatchWarehouseId] = useState<number | undefined>();
   const purchaseReturnPerms = useResourcePermissions(PURCHASE_RETURN_RESOURCE);
   const paymentRefundPerms = useResourcePermissions(PAYMENT_REFUND_RESOURCE);
+  const payablePerms = useResourcePermissions('kuaicaiwu:payable');
   const invalidateMenuBadgeCounts = useInvalidateMenuBadgeCounts();
   const queryClient = useQueryClient();
   const [selectedRowKeys, setSelectedRowKeys] = useState<React.Key[]>([]);
@@ -1640,6 +1641,32 @@ const PurchaseReturnsPage: React.FC = () => {
     [messageApi, navigate, paymentRefundPerms.canCreate, t],
   );
 
+  const handleGenerateRedPayable = useCallback(
+    async (record: PurchaseReturn) => {
+      if (!payablePerms.canCreate) {
+        messageApi.warning(t('app.kuaizhizao.purchaseReturn.generateRedPayableNoPermission'));
+        return;
+      }
+      const returnId = Number(record.id);
+      if (!Number.isFinite(returnId) || returnId <= 0) return;
+      try {
+        const updated = (await warehouseApi.purchaseReturn.generateRedPayable(
+          String(returnId),
+        )) as PurchaseReturnDetail;
+        messageApi.success(t('app.kuaizhizao.purchaseReturn.generateRedPayableSuccess'));
+        if (returnDetail?.id === returnId) {
+          setReturnDetail(updated);
+        }
+        actionRef.current?.reload();
+      } catch (error) {
+        messageApi.error(
+          getApiErrorMessage(error, t('app.kuaizhizao.purchaseReturn.generateRedPayableFailed')),
+        );
+      }
+    },
+    [messageApi, payablePerms.canCreate, returnDetail?.id, t],
+  );
+
   const columns: ProColumns<PurchaseReturn>[] = useMemo(
     () => alignProColumns<PurchaseReturn>([
       {
@@ -2087,6 +2114,20 @@ const PurchaseReturnsPage: React.FC = () => {
         ),
       },
       {
+        title: t('components.uniPullQuery.documentDateColumn'),
+        dataIndex: 'document_date',
+        width: 112,
+        sorter: (a: PurchaseReturnPullLine, b: PurchaseReturnPullLine) =>
+          String(a.document_date || a.order_date || '').localeCompare(
+            String(b.document_date || b.order_date || ''),
+          ),
+        defaultSortOrder: 'descend',
+        render: (_: unknown, record: PurchaseReturnPullLine) => {
+          const raw = record.document_date || record.order_date;
+          return raw ? formatBusinessDateOnly(String(raw)) : '-';
+        },
+      },
+      {
         title: t('app.kuaizhizao.purchaseReturn.pull.warehouseColumn'),
         key: 'warehouse',
         width: 136,
@@ -2227,6 +2268,20 @@ const PurchaseReturnsPage: React.FC = () => {
         ellipsis: true,
       },
       {
+        title: t('components.uniPullQuery.documentDateColumn'),
+        dataIndex: 'document_date',
+        width: 112,
+        sorter: (a, b) =>
+          String(a.document_date || a.required_date || '').localeCompare(
+            String(b.document_date || b.required_date || ''),
+          ),
+        defaultSortOrder: 'descend',
+        render: (_: unknown, record: PurchaseReceiptReturnPullLine) => {
+          const raw = record.document_date || record.required_date;
+          return raw ? formatBusinessDateOnly(String(raw)) : '-';
+        },
+      },
+      {
         title: t('app.kuaizhizao.salesOrder.materialCode'),
         dataIndex: 'material_code',
         width: 120,
@@ -2353,12 +2408,6 @@ const PurchaseReturnsPage: React.FC = () => {
         dataIndex: 'supplier_name',
         width: 120,
         ellipsis: true,
-      },
-      {
-        title: t('app.kuaizhizao.purchaseReturn.pull.receiptDateColumn'),
-        dataIndex: 'required_date',
-        width: 100,
-        render: (v) => (v ? formatBusinessDateOnly(String(v)) : '-'),
       },
       {
         title: t('app.kuaizhizao.purchaseReturn.pull.gateStatus'),
@@ -3235,6 +3284,29 @@ const PurchaseReturnsPage: React.FC = () => {
                       title={t('app.kuaizhizao.purchaseReturn.financeOutcome.noBluePayableHint')}
                     />
                   ) : null}
+                  {returnDetail.finance_outcome.auto_payable_skipped &&
+                  !returnDetail.finance_outcome.red_payable_id ? (
+                    <Alert
+                      type="warning"
+                      showIcon
+                      style={{ marginBottom: 12 }}
+                      title={
+                        returnDetail.finance_outcome.auto_payable_skip_reason ||
+                        t('app.kuaizhizao.purchaseReturn.financeOutcome.autoPayableSkippedTitle')
+                      }
+                      action={
+                        payablePerms.canCreate ? (
+                          <Button
+                            size="small"
+                            type="primary"
+                            onClick={() => void handleGenerateRedPayable(returnDetail)}
+                          >
+                            {t('app.kuaizhizao.purchaseReturn.generateRedPayable')}
+                          </Button>
+                        ) : undefined
+                      }
+                    />
+                  ) : null}
                   {returnDetail.finance_outcome.needs_payment_refund ? (
                     <Alert
                       type="info"
@@ -3270,6 +3342,15 @@ const PurchaseReturnsPage: React.FC = () => {
                         label: t('app.kuaizhizao.purchaseReturn.financeOutcome.blueOffsetTotal'),
                         children: returnDetail.finance_outcome.blue_offset_total,
                       },
+                      ...(returnDetail.finance_outcome.red_payable_amount != null
+                        ? [
+                            {
+                              key: 'red_payable_amount',
+                              label: t('app.kuaizhizao.purchaseReturn.financeOutcome.redPayableAmount'),
+                              children: returnDetail.finance_outcome.red_payable_amount,
+                            },
+                          ]
+                        : []),
                       ...(returnDetail.finance_outcome.red_payable_code
                         ? [
                             {
