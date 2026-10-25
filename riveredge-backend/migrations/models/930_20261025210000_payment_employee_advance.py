@@ -35,6 +35,10 @@ async def upgrade(db: BaseDBAsyncClient) -> str:
             "status" VARCHAR(20) NOT NULL DEFAULT 'cleared',
             "confirmed_at" TIMESTAMPTZ,
             "deleted_at" TIMESTAMPTZ,
+            "created_by" INT,
+            "created_by_name" VARCHAR(100),
+            "updated_by" INT,
+            "updated_by_name" VARCHAR(100),
             "created_at" TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
             "updated_at" TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
         );

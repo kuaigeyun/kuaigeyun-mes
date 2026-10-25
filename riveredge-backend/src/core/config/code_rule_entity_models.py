@@ -117,6 +117,10 @@ ENTITY_MODEL_BY_RULE_CODE: Dict[str, Tuple[str, str]] = {
         "apps.haoligo.models.equipment_operations",
         "HaoligoEquipmentOutputRecord",
     ),
+    "HAOLIGO_HORIZONTAL_INJECTION_OUTPUT_NO": (
+        "apps.haoligo.models.horizontal_injection_output",
+        "HaoligoHorizontalInjectionOutput",
+    ),
     "HAOLIGO_EQUIPMENT_ROUTE_PATROL_NO": (
         "apps.haoligo.models.equipment_operations",
         "HaoligoEquipmentRoutePatrol",

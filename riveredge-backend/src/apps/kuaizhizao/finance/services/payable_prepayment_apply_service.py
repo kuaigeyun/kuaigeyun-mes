@@ -13,19 +13,28 @@ from apps.kuaizhizao.finance.models.payable import Payable
 from apps.kuaizhizao.finance.models.payment import Payment
 from apps.kuaizhizao.models.document_relation import DocumentRelation
 from infra.domain.tenant_context import get_current_tenant_id, set_current_tenant_id
+from infra.exceptions.exceptions import BusinessLogicError
 
 logger = logging.getLogger(__name__)
+
+_MONEY = Decimal("0.01")
+
+
+def _money(value) -> Decimal:
+    return Decimal(str(value or 0)).quantize(_MONEY)
 
 
 class PayablePrepaymentApplyService:
     @staticmethod
-    def _ensure_tenant_context(tenant_id: int):
-        """核销链路 get_user_name 依赖组织上下文；入库确认偶发缺上下文时补齐。"""
+    def _push_tenant_context(tenant_id: int) -> Optional[int]:
+        """核销链路依赖组织上下文；返回进入前的 tenant_id（可能为 None），供 finally 还原。"""
         prev = get_current_tenant_id()
-        if prev is None:
-            set_current_tenant_id(int(tenant_id))
-            return True
-        return False
+        set_current_tenant_id(int(tenant_id))
+        return prev
+
+    @staticmethod
+    def _restore_tenant_context(prev: Optional[int]) -> None:
+        set_current_tenant_id(prev)
 
     async def _payment_ids_for_purchase_order(
         self, tenant_id: int, purchase_order_id: int
@@ -60,8 +69,8 @@ class PayablePrepaymentApplyService:
         ).all()
         total = Decimal("0")
         for row in payments:
-            total += Decimal(str(row.unsettled_amount or 0))
-        return max(Decimal("0"), total.quantize(Decimal("0.01")))
+            total += _money(row.unsettled_amount)
+        return max(Decimal("0"), total)
 
     async def apply_prepayment_to_payable(
         self,
@@ -73,7 +82,7 @@ class PayablePrepaymentApplyService:
         operator_id: int,
     ) -> Decimal:
         """按 FIFO 将采购订单已确认预付付款单核销到应付单，返回实际核销金额。"""
-        apply_total = Decimal(str(amount or 0)).quantize(Decimal("0.01"))
+        apply_total = _money(amount)
         if apply_total <= 0 or not purchase_order_id:
             return Decimal("0.00")
 
@@ -83,6 +92,12 @@ class PayablePrepaymentApplyService:
             tenant_id, int(purchase_order_id)
         )
         if not payment_ids:
+            logger.warning(
+                "apply_prepayment_to_payable no po→payment relation tenant_id=%s po_id=%s payable_id=%s",
+                tenant_id,
+                purchase_order_id,
+                payable_id,
+            )
             return Decimal("0.00")
 
         payments = await Payment.filter(
@@ -93,18 +108,43 @@ class PayablePrepaymentApplyService:
             unsettled_amount__gt=0,
             deleted_at__isnull=True,
         ).order_by("id").all()
+        if not payments:
+            logger.warning(
+                "apply_prepayment_to_payable no confirmed unsettled prepayment "
+                "tenant_id=%s po_id=%s payable_id=%s payment_ids=%s",
+                tenant_id,
+                purchase_order_id,
+                payable_id,
+                payment_ids,
+            )
+            return Decimal("0.00")
+
         remaining = apply_total
         applied = Decimal("0.00")
         prep_svc = PrepaymentService()
-        cleared_ctx = self._ensure_tenant_context(tenant_id)
+        prev_tenant = self._push_tenant_context(tenant_id)
         try:
             for payment in payments:
                 if remaining <= 0:
                     break
-                unsettled = Decimal(str(payment.unsettled_amount or 0))
+                payable = await Payable.get_or_none(
+                    tenant_id=tenant_id, id=int(payable_id), deleted_at__isnull=True
+                )
+                if not payable:
+                    break
+                pay_remaining = _money(payable.remaining_amount)
+                if pay_remaining <= 0:
+                    break
+                # 每笔前重读付款余额，避免同批 FIFO 使用过期 unsettled
+                fresh_payment = await Payment.get_or_none(
+                    tenant_id=tenant_id, id=int(payment.id), deleted_at__isnull=True
+                )
+                if not fresh_payment:
+                    continue
+                unsettled = _money(fresh_payment.unsettled_amount)
                 if unsettled <= 0:
                     continue
-                chunk = min(remaining, unsettled).quantize(Decimal("0.01"))
+                chunk = min(remaining, unsettled, pay_remaining)
                 if chunk <= 0:
                     continue
                 await prep_svc.apply_payment_to_payable(
@@ -117,9 +157,8 @@ class PayablePrepaymentApplyService:
                 applied += chunk
                 remaining -= chunk
         finally:
-            if cleared_ctx:
-                set_current_tenant_id(None)
-        return applied.quantize(Decimal("0.01"))
+            self._restore_tenant_context(prev_tenant)
+        return applied.quantize(_MONEY)
 
     async def list_open_payable_ids_for_purchase_order(
         self,
@@ -204,8 +243,20 @@ class PayablePrepaymentApplyService:
         from apps.common.optional_pro import finance_orm_ready
 
         if not finance_orm_ready():
+            logger.warning(
+                "auto_apply_after_payable_created skip: finance_orm not ready "
+                "tenant_id=%s payable_id=%s",
+                tenant_id,
+                payable_id,
+            )
             return Decimal("0.00")
         if not purchase_order_id:
+            logger.warning(
+                "auto_apply_after_payable_created skip: no purchase_order_id "
+                "tenant_id=%s payable_id=%s",
+                tenant_id,
+                payable_id,
+            )
             return Decimal("0.00")
 
         from infra.services.business_config_service import BusinessConfigService
@@ -214,24 +265,45 @@ class PayablePrepaymentApplyService:
             tenant_id
         )
         if not enabled:
+            logger.info(
+                "auto_apply_after_payable_created skip: config disabled "
+                "tenant_id=%s payable_id=%s",
+                tenant_id,
+                payable_id,
+            )
             return Decimal("0.00")
 
         payable = await Payable.get_or_none(
             tenant_id=tenant_id, id=int(payable_id), deleted_at__isnull=True
         )
         if not payable:
+            logger.warning(
+                "auto_apply_after_payable_created skip: payable missing "
+                "tenant_id=%s payable_id=%s",
+                tenant_id,
+                payable_id,
+            )
             return Decimal("0.00")
         if is_payable_red_total_source(getattr(payable, "source_type", None)):
             return Decimal("0.00")
-        remaining = Decimal(str(payable.remaining_amount or 0)).quantize(Decimal("0.01"))
+        remaining = _money(payable.remaining_amount)
         if remaining <= 0:
             return Decimal("0.00")
 
         prepaid_avail = await self.sum_unused_prepayment_for_purchase_order(
             tenant_id, int(purchase_order_id)
         )
-        apply_amount = min(remaining, prepaid_avail).quantize(Decimal("0.01"))
+        apply_amount = min(remaining, prepaid_avail)
         if apply_amount <= 0:
+            logger.info(
+                "auto_apply_after_payable_created skip: no prepaid balance "
+                "tenant_id=%s payable_id=%s po_id=%s remaining=%s prepaid=%s",
+                tenant_id,
+                payable_id,
+                purchase_order_id,
+                remaining,
+                prepaid_avail,
+            )
             return Decimal("0.00")
 
         applied = await self.apply_prepayment_to_payable(
@@ -241,7 +313,23 @@ class PayablePrepaymentApplyService:
             amount=apply_amount,
             operator_id=operator_id,
         )
-        if applied > 0:
+        if applied <= 0:
+            # 有可冲余额却写成 0：不得静默，入库确认侧会记 exception，便于立刻发现
+            raise BusinessLogicError(
+                f"采购预付自动冲应付未写入核销：应付单 {payable_id} 应对冲 {apply_amount}，"
+                f"实际核销 0（采购订单 {purchase_order_id}）"
+            )
+        if applied < apply_amount:
+            logger.warning(
+                "auto_apply_prepayment_after_payable partial tenant_id=%s payable_id=%s "
+                "po_id=%s expected=%s applied=%s",
+                tenant_id,
+                payable_id,
+                purchase_order_id,
+                apply_amount,
+                applied,
+            )
+        else:
             logger.info(
                 "auto_apply_prepayment_after_payable tenant_id=%s payable_id=%s po_id=%s applied=%s",
                 tenant_id,
@@ -265,6 +353,12 @@ class PayablePrepaymentApplyService:
         from apps.common.optional_pro import finance_orm_ready
 
         if not finance_orm_ready():
+            logger.warning(
+                "auto_apply_after_prepayment_confirmed skip: finance_orm not ready "
+                "tenant_id=%s payment_id=%s",
+                tenant_id,
+                payment_id,
+            )
             return Decimal("0.00")
 
         from infra.services.business_config_service import BusinessConfigService
@@ -284,7 +378,7 @@ class PayablePrepaymentApplyService:
             return Decimal("0.00")
         if str(getattr(payment, "status", "") or "") != "Confirmed":
             return Decimal("0.00")
-        if Decimal(str(payment.unsettled_amount or 0)) <= 0:
+        if _money(payment.unsettled_amount) <= 0:
             return Decimal("0.00")
 
         relations = await DocumentRelation.filter(
@@ -295,16 +389,22 @@ class PayablePrepaymentApplyService:
         ).all()
         po_ids = sorted({int(r.source_id) for r in relations if r.source_id})
         if not po_ids:
+            logger.info(
+                "auto_apply_after_prepayment_confirmed skip: no po relation "
+                "tenant_id=%s payment_id=%s",
+                tenant_id,
+                payment_id,
+            )
             return Decimal("0.00")
 
         total_applied = Decimal("0.00")
         for po_id in po_ids:
             payable_ids = await self.list_open_payable_ids_for_purchase_order(tenant_id, po_id)
             for payable_id in payable_ids:
-                unsettled = Decimal(str(
-                    (await Payment.get_or_none(tenant_id=tenant_id, id=int(payment_id))).unsettled_amount
-                    or 0
-                )).quantize(Decimal("0.01"))
+                fresh = await Payment.get_or_none(
+                    tenant_id=tenant_id, id=int(payment_id), deleted_at__isnull=True
+                )
+                unsettled = _money(fresh.unsettled_amount if fresh else 0)
                 if unsettled <= 0:
                     break
                 payable = await Payable.get_or_none(
@@ -312,7 +412,7 @@ class PayablePrepaymentApplyService:
                 )
                 if not payable:
                     continue
-                remaining = Decimal(str(payable.remaining_amount or 0)).quantize(Decimal("0.01"))
+                remaining = _money(payable.remaining_amount)
                 if remaining <= 0:
                     continue
                 chunk = min(unsettled, remaining)
@@ -331,7 +431,7 @@ class PayablePrepaymentApplyService:
                 payment_id,
                 total_applied,
             )
-        return total_applied.quantize(Decimal("0.01"))
+        return total_applied.quantize(_MONEY)
 
     async def enrich_purchase_order_prepayment_snapshot(
         self,
@@ -348,6 +448,6 @@ class PayablePrepaymentApplyService:
         unsettled = await self.sum_unused_prepayment_for_purchase_order(
             tenant_id, purchase_order_id
         )
-        gross = Decimal(str(order_total_amount or 0)).quantize(Decimal("0.01"))
-        estimated_net = max(Decimal("0.00"), (gross - unsettled).quantize(Decimal("0.01")))
+        gross = _money(order_total_amount)
+        estimated_net = max(Decimal("0.00"), (gross - unsettled).quantize(_MONEY))
         return unsettled, estimated_net

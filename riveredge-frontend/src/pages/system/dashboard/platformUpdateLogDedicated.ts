@@ -9,6 +9,26 @@ import type { PlatformUpdateLogEntry } from './platformUpdateLog';
 
 export const PLATFORM_UPDATE_LOG_DEDICATED: PlatformUpdateLogEntry[] = [
   {
+    id: 'haoligo-attendance-line-roster-r01',
+    date: '2026-10-26',
+    type: 'fix',
+    scope: 'dedicated',
+    dedicatedAppCode: 'haoligo',
+    titleKey: 'pages.dashboard.updateLog.entries.haoligo-attendance-line-roster-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.haoligo-attendance-line-roster-r01.description',
+  },
+  {
+    id: 'haoligo-horizontal-injection-output-r01',
+    date: '2026-10-26',
+    type: 'feature',
+    scope: 'dedicated',
+    dedicatedAppCode: 'haoligo',
+    titleKey: 'pages.dashboard.updateLog.entries.haoligo-horizontal-injection-output-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.haoligo-horizontal-injection-output-r01.description',
+  },
+  {
     id: 'haoligo-common-doc-print-presets-r01',
     date: '2026-10-24',
     type: 'feature',

@@ -37,6 +37,16 @@ class PaymentAdvanceService:
         if amount <= 0:
             raise ValidationError("垫付金额须大于 0")
 
+        operator_id = int(
+            getattr(payment, "updated_by", None)
+            or getattr(payment, "created_by", None)
+            or 0
+        ) or None
+        operator_name = str(
+            getattr(payment, "updated_by_name", None)
+            or getattr(payment, "created_by_name", None)
+            or ""
+        ).strip() or None
         return await PaymentAdvanceRecord.create(
             tenant_id=tenant_id,
             payment_id=int(payment.id),
@@ -48,6 +58,10 @@ class PaymentAdvanceService:
             amount=amount,
             status="cleared",
             confirmed_at=now_utc(),
+            created_by=operator_id,
+            created_by_name=operator_name,
+            updated_by=operator_id,
+            updated_by_name=operator_name,
         )
 
     async def void_for_payment(

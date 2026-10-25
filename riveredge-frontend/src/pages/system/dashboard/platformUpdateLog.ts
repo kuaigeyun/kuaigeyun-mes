@@ -44,6 +44,47 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'kuaioa-living-payout-permission-split-r02',
+    date: '2026-10-26',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.kuaioa-living-payout-permission-split-r02.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.kuaioa-living-payout-permission-split-r02.description',
+  },
+  {
+    id: 'kuaioa-employee-movement-recipient-r02',
+    date: '2026-10-26',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.kuaioa-employee-movement-recipient-r02.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.kuaioa-employee-movement-recipient-r02.description',
+  },
+  {
+    id: 'kuaioa-leave-pending-approvers-work-injury-r02',
+    date: '2026-10-26',
+    type: 'fix',
+    titleKey:
+      'pages.dashboard.updateLog.entries.kuaioa-leave-pending-approvers-work-injury-r02.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.kuaioa-leave-pending-approvers-work-injury-r02.description',
+  },
+  {
+    id: 'po-prepayment-auto-apply-settle-tx-r01',
+    date: '2026-10-26',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.po-prepayment-auto-apply-settle-tx-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.po-prepayment-auto-apply-settle-tx-r01.description',
+  },
+  {
+    id: 'payment-advance-records-audit-cols-r01',
+    date: '2026-10-26',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.payment-advance-records-audit-cols-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.payment-advance-records-audit-cols-r01.description',
+  },
+  {
     id: 'po-prepayment-header-milestone-wipe-r01',
     date: '2026-10-25',
     type: 'fix',

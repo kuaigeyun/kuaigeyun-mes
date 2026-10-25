@@ -10814,15 +10814,16 @@ class PurchaseReceiptService(AppBaseService[PurchaseReceipt]):
                         due_date = await resolve_partner_due_date(
                             tenant_id, "supplier", int(receipt_for_payable.supplier_id), biz_date
                         )
+                        money_total = Decimal(str(total_amount)).quantize(Decimal("0.01"))
                         payable_data = PayableCreate(
                             source_type="采购入库",
                             source_id=receipt_id,
                             source_code=receipt_for_payable.receipt_code,
                             supplier_id=receipt_for_payable.supplier_id,
                             supplier_name=receipt_for_payable.supplier_name,
-                            total_amount=float(total_amount),
-                            paid_amount=0.0,
-                            remaining_amount=float(total_amount),
+                            total_amount=money_total,
+                            paid_amount=Decimal("0.00"),
+                            remaining_amount=money_total,
                             due_date=due_date,
                             business_date=biz_date,
                             status="未付款",

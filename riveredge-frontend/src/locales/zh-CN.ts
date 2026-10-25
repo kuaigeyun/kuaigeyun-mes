@@ -4050,6 +4050,7 @@ export default {
   'app.kuaioa.leave.entityName': '请假出差',
   'app.kuaioa.leave.code': '申请单号',
   'app.kuaioa.leave.type': '类型',
+  'app.kuaioa.leave.pendingApprovers': '当前审批人',
   'app.kuaioa.leave.title': '申请摘要',
   'app.kuaioa.leave.startAt': '开始时间',
   'app.kuaioa.leave.endAt': '结束时间',
@@ -4491,7 +4492,8 @@ export default {
   'app.kuaioa.attendance.hintLeaveOtherMonth':
     '本考勤单是 {{month}}。下列已通过请假不在本月，不会出现在这张表：{{detail}}。请打开对应年月的考勤单。',
   'app.kuaioa.attendance.hintRosterEmpty':
-    '车间「{{workshop}}」本月没有可填报员工，休息登记和夜班登记无法写入日格。请先在员工档案填写该车间后再刷新名单。',
+    '车间「{{workshop}}」{{productionLine}}本月没有可填报员工，休息登记和夜班登记无法写入日格。请核对员工档案的车间与产线是否与考勤单一致，再点「刷新名单」。',
+  'app.kuaioa.attendance.hintRosterEmptyLinePrefix': '产线「{{line}}」',
   'app.kuaioa.attendance.hintNightTemplateOff':
     '夜班登记 {{detail}} 未写入：本考勤单未开启夜班模板。请编辑考勤单勾选夜班模板后刷新名单。',
   'app.kuaioa.attendance.hintNewHires': '本月新入职：{{names}}',
@@ -7457,6 +7459,44 @@ export default {
   'app.haoligo.menu.equipment.injection.documents.upkeep-sheet': '注塑机维保单',
   'app.haoligo.menu.equipment.injection.documents.upkeep-complete': '注塑机维保完成单',
   'app.haoligo.menu.equipment.injection.documents.output-record': '注塑机产出单',
+  'app.haoligo.menu.equipment.injection.documents.horizontal-output': '卧式注塑机产出单',
+  'app.haoligo.horizontalInjectionOutput.title': '卧式注塑机产出单',
+  'app.haoligo.horizontalInjectionOutput.create': '新建卧式注塑机产出单',
+  'app.haoligo.horizontalInjectionOutput.createTitle': '新建卧式注塑机产出单',
+  'app.haoligo.horizontalInjectionOutput.editTitle': '编辑卧式注塑机产出单',
+  'app.haoligo.horizontalInjectionOutput.viewTitle': '卧式注塑机产出单详情',
+  'app.haoligo.horizontalInjectionOutput.importTemplateName': '卧式注塑机产出导入模板',
+  'app.haoligo.horizontalInjectionOutput.importNoRows': '未识别到可导入的数据行，请使用 D 列至 AI 列表头',
+  'app.haoligo.horizontalInjectionOutput.importPartial': '导入完成：成功 {{created}} 行，失败 {{failed}} 行。{{sample}}',
+  'app.haoligo.horizontalInjectionOutput.productionDate': '生产日期',
+  'app.haoligo.horizontalInjectionOutput.customerName': '客户名称',
+  'app.haoligo.horizontalInjectionOutput.materialName': '物料名称',
+  'app.haoligo.horizontalInjectionOutput.materialCode': '物料号',
+  'app.haoligo.horizontalInjectionOutput.workOrderNo': '制令单号',
+  'app.haoligo.horizontalInjectionOutput.salesOrderNo': '受订单号',
+  'app.haoligo.horizontalInjectionOutput.cavityNo': '模号',
+  'app.haoligo.horizontalInjectionOutput.employeeCode': '员工代码',
+  'app.haoligo.horizontalInjectionOutput.shift': '班次',
+  'app.haoligo.horizontalInjectionOutput.machineNo': '机台号',
+  'app.haoligo.horizontalInjectionOutput.moldCode': '模具号',
+  'app.haoligo.horizontalInjectionOutput.printSheetCount': '打印张数',
+  'app.haoligo.horizontalInjectionOutput.inputQty': '本批投入总数',
+  'app.haoligo.horizontalInjectionOutput.okQty': '本批合格总数',
+  'app.haoligo.horizontalInjectionOutput.firstPassOkQty': '本批一次合格数',
+  'app.haoligo.horizontalInjectionOutput.reworkOkQty': '不良品返工后为良品总数',
+  'app.haoligo.horizontalInjectionOutput.sheetNo': '单号',
+  'app.haoligo.horizontalInjectionOutput.defectSection': '注塑成品不良品特征',
+  'app.haoligo.horizontalInjectionOutput.defectShortage': '缺料',
+  'app.haoligo.horizontalInjectionOutput.defectColor': '色差',
+  'app.haoligo.horizontalInjectionOutput.defectBump': '碰伤',
+  'app.haoligo.horizontalInjectionOutput.defectScratch': '拉伤',
+  'app.haoligo.horizontalInjectionOutput.defectBurn': '烧焦',
+  'app.haoligo.horizontalInjectionOutput.defectBurr': '毛刺',
+  'app.haoligo.horizontalInjectionOutput.defectFlash': '飞边',
+  'app.haoligo.horizontalInjectionOutput.defectStain': '污渍',
+  'app.haoligo.horizontalInjectionOutput.defectDimension': '尺寸不合格',
+  'app.haoligo.horizontalInjectionOutput.defectGate': '浇口穿孔',
+  'app.haoligo.horizontalInjectionOutput.defectDeform': '变形',
   'app.haoligo.menu.equipment.injection.documents.status-adjustment': '注塑机状态调整单',
   'app.haoligo.menu.equipment.injection.documents.acceptance': '注塑机验收单',
   'app.haoligo.menu.equipment.injection.dashboard.status': '注塑机状态看板',
@@ -31952,6 +31992,26 @@ export default {
   'pages.dashboard.updateLogTab.all': '全部',
   'pages.dashboard.updateLogTab.dedicated': '定制',
   'pages.dashboard.updateLog.badge.dedicated': '定制',
+  'pages.dashboard.updateLog.entries.kuaioa-living-payout-permission-split-r02.title':
+    '生活费发放表与预支权限再次拆分',
+  'pages.dashboard.updateLog.entries.kuaioa-living-payout-permission-split-r02.description':
+    '发放表菜单与接口改用独立权限码 living-payout（查看/导出），与生活费预支分开勾选；此前仅有日志文案、代码仍挂 living-advance 导致矩阵联动。',
+  'pages.dashboard.updateLog.entries.kuaioa-employee-movement-recipient-r02.title':
+    '入离职登记人员接收人补回',
+  'pages.dashboard.updateLog.entries.kuaioa-employee-movement-recipient-r02.description':
+    '入职、临时工、离职登记须选择人员接收人并发送站内通知；明细列表展示接收人。此前仅有迁移与文案、业务代码缺失，现已按契约补回。',
+  'pages.dashboard.updateLog.entries.kuaioa-leave-pending-approvers-work-injury-r02.title':
+    '请假列表显示当前审批人并补齐工伤类型',
+  'pages.dashboard.updateLog.entries.kuaioa-leave-pending-approvers-work-injury-r02.description':
+    '待审请假可在列表与详情看到当前节点审批人（会签多人一并列出）；新建类型下拉补上工伤；事假病假工伤等通过后仍回写考勤，出差不回写。',
+  'pages.dashboard.updateLog.entries.po-prepayment-auto-apply-settle-tx-r01.title':
+    '采购入库后预付未自动冲应付',
+  'pages.dashboard.updateLog.entries.po-prepayment-auto-apply-settle-tx-r01.description':
+    '修复入库立应付后自动冲预付核销回滚或静默未写入；预付已核销/待核销与应付结清应对齐入库金额。',
+  'pages.dashboard.updateLog.entries.payment-advance-records-audit-cols-r01.title':
+    '员工垫付付款确认报 updated_by 不存在',
+  'pages.dashboard.updateLog.entries.payment-advance-records-audit-cols-r01.description':
+    '垫付台账表补齐创建人/更新人审计列，确认员工垫付付款单不再因缺列失败。',
   'pages.dashboard.updateLog.entries.po-prepayment-header-milestone-wipe-r01.title':
     '采购订单预付金额保存后被清空',
   'pages.dashboard.updateLog.entries.po-prepayment-header-milestone-wipe-r01.description':
@@ -34097,6 +34157,14 @@ export default {
     '订单跟踪顶栏模糊搜索不生效',
   'pages.dashboard.updateLog.entries.haoligo-order-tracking-fuzzy-search-r01.description':
     '列表请求误从 params 取 keyword，而 UniTable 模糊词在 searchFormValues；已改为 pickListSearchKeyword，搜订单号等可正确过滤。',
+  'pages.dashboard.updateLog.entries.haoligo-attendance-line-roster-r01.title':
+    '分产线月度考勤名单匹配',
+  'pages.dashboard.updateLog.entries.haoligo-attendance-line-roster-r01.description':
+    '考勤单指定产线时，按主数据产线编码与名称及员工档案产线字段求交拉人；产线不一致的休息/夜班登记不再误挂；改表头产线后自动补缺失日格。',
+  'pages.dashboard.updateLog.entries.haoligo-horizontal-injection-output-r01.title':
+    '好力 GO 新增卧式注塑机产出单',
+  'pages.dashboard.updateLog.entries.haoligo-horizontal-injection-output-r01.description':
+    '注塑机单据区另建卧式产出单，字段对齐品质日报 D 至 AI，支持按班导入导出；本批合格总数按模具号累加模具台账总制造数量，与原注塑机产出单并存。',
   'pages.dashboard.updateLog.entries.haoligo-common-doc-print-presets-r01.title':
     '设备维保单与巡检单可打印参观报告',
   'pages.dashboard.updateLog.entries.haoligo-common-doc-print-presets-r01.description':
