@@ -172,6 +172,7 @@ PAGE_CODE_TO_FIXED_TEXT_PRESET: Dict[str, str] = {
     "kuaiplm-bom-collab": "BOMX",                   # BOM协同
     "kuaiplm-project-proposal": "XMJY",             # 项目建议
     "kuaiplm-mold-sample": "KMTY",                  # 开模打样
+    "kuaiplm-prototype-build-sheet": "YJZZ",        # 样机制作书
 }
 
 # 页面配置数据结构
@@ -2491,6 +2492,18 @@ CODE_RULE_PAGES: List[CodeRulePageConfig] = [
         "module_icon": "layers",
         "auto_generate": True,
         "rule_code": "KUAI_PLM_MOLD_SAMPLE_CODE",
+        "allow_manual_edit": True,
+    },
+    {
+        "page_code": "kuaiplm-prototype-build-sheet",
+        "page_name": "样机制作书",
+        "page_path": "/apps/kuaiplm/prototype-build-sheets",
+        "code_field": "sheet_code",
+        "code_field_label": "制作书单号",
+        "module": "快研发",
+        "module_icon": "layers",
+        "auto_generate": True,
+        "rule_code": "KUAI_PLM_PROTOTYPE_BUILD_SHEET_CODE",
         "allow_manual_edit": True,
     },
     {

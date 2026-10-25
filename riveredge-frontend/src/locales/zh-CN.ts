@@ -31896,6 +31896,10 @@ export default {
   'pages.dashboard.updateLogTab.all': '全部',
   'pages.dashboard.updateLogTab.dedicated': '定制',
   'pages.dashboard.updateLog.badge.dedicated': '定制',
+  'pages.dashboard.updateLog.entries.kuaiplm-prototype-build-sheet-code-rule-r01.title':
+    '样机制作书补齐自动编号规则登记',
+  'pages.dashboard.updateLog.entries.kuaiplm-prototype-build-sheet-code-rule-r01.description':
+    '快研发样机制作书此前缺少编码规则页面与序号校准实体登记，自动生成单号会失败；现已登记「样机制作书」规则页（YJZZ）并绑定实体。已有租户若库中尚无规则，请在编码规则中启用或新建 KUAI_PLM_PROTOTYPE_BUILD_SHEET_CODE。',
   'pages.dashboard.updateLog.entries.tool-mold-repair-complete-lines-r01.title':
     '工装模具维修完修弹窗登记执行结果',
   'pages.dashboard.updateLog.entries.tool-mold-repair-complete-lines-r01.description':
