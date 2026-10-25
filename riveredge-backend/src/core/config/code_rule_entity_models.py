@@ -36,6 +36,10 @@ ENTITY_MODEL_BY_RULE_CODE: Dict[str, Tuple[str, str]] = {
     "QMS_INTERNAL_AUDIT_CODE": ("apps.kuaizhizao.models.qms_internal_audit", "QmsInternalAudit"),
     "QMS_MANAGEMENT_REVIEW_CODE": ("apps.kuaizhizao.models.qms_management_review", "QmsManagementReview"),
     "FAI_ORDER_CODE": ("apps.kuaizhizao.models.fai_order", "FaiOrder"),
+    "DRAWING_BALLOON_SHEET_CODE": (
+        "apps.kuaizhizao.models.drawing_balloon_sheet",
+        "DrawingBalloonSheet",
+    ),
     "ENGINEERING_BOM_CODE": ("apps.master_data.models.material", "BOM"),
     "ENGINEERING_DRAWING_CODE": ("apps.master_data.models.drawing", "EngineeringDrawing"),
     "EQUIPMENT_CODE": ("apps.kuaizhizao.models.equipment", "Equipment"),

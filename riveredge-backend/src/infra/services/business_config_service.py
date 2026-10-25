@@ -333,6 +333,7 @@ REGISTRY_PARAM_CONTROL_META: Dict[str, Dict[str, Any]] = {
     "parameters.planning.auto_push_sales_to_computation_on_approve": {"type": "boolean"},
     "parameters.planning.auto_execute_computation_on_create": {"type": "boolean"},
     "parameters.planning.auto_push_purchase_on_computation_complete": {"type": "boolean"},
+    "parameters.planning.auto_push_work_order_on_computation_complete": {"type": "boolean"},
     "parameters.procurement.auto_approve_purchase_order_on_create": {"type": "boolean"},
     "parameters.procurement.auto_push_receipt_notice_on_approve": {"type": "boolean"},
     "parameters.procurement.auto_notify_warehouse_on_receipt_notice": {"type": "boolean"},
@@ -563,6 +564,7 @@ PARAMETER_KEYS = {
     "parameters.planning.auto_push_sales_to_computation_on_approve",
     "parameters.planning.auto_execute_computation_on_create",
     "parameters.planning.auto_push_purchase_on_computation_complete",
+    "parameters.planning.auto_push_work_order_on_computation_complete",
     "parameters.procurement.auto_approve_purchase_order_on_create",
     "parameters.procurement.auto_push_receipt_notice_on_approve",
     "parameters.procurement.auto_notify_warehouse_on_receipt_notice",
@@ -655,6 +657,7 @@ IMPLEMENTED_PARAMETER_KEYS = {
     "parameters.planning.auto_push_sales_to_computation_on_approve",
     "parameters.planning.auto_execute_computation_on_create",
     "parameters.planning.auto_push_purchase_on_computation_complete",
+    "parameters.planning.auto_push_work_order_on_computation_complete",
     "parameters.procurement.auto_approve_purchase_order_on_create",
     "parameters.procurement.auto_push_receipt_notice_on_approve",
     "parameters.procurement.auto_notify_warehouse_on_receipt_notice",
@@ -987,6 +990,7 @@ DEFAULT_PARAMETERS: Dict[str, Dict[str, Any]] = {
         "auto_push_sales_to_computation_on_approve": False,
         "auto_execute_computation_on_create": False,
         "auto_push_purchase_on_computation_complete": False,
+        "auto_push_work_order_on_computation_complete": False,
     },
     "automation": {
         "push_default_mode": "confirm",
@@ -1561,6 +1565,15 @@ class BusinessConfigService:
             config["parameters"]
             .get("planning", {})
             .get("auto_push_purchase_on_computation_complete", False)
+        )
+
+    async def auto_push_work_order_on_computation_complete(self, tenant_id: int) -> bool:
+        """需求计算完成后是否自动下推工单（组织级开关，默认关闭）。"""
+        config = await self.get_business_config(tenant_id)
+        return bool(
+            config["parameters"]
+            .get("planning", {})
+            .get("auto_push_work_order_on_computation_complete", False)
         )
 
     async def auto_approve_purchase_order_on_create(self, tenant_id: int) -> bool:

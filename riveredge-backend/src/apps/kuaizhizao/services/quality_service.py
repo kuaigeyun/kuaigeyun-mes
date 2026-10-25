@@ -1110,6 +1110,9 @@ class IncomingInspectionService(AppBaseService[IncomingInspection]):
             code = await self.generate_code(tenant_id, "INCOMING_INSPECTION_CODE", prefix=f"IQ{today}")
 
             create_data = inspection_data.model_dump(exclude_unset=True, exclude={'created_by'})
+            # 单号一律系统生成；items 非表字段，勿传入 create
+            create_data.pop("inspection_code", None)
+            create_data.pop("items", None)
             template = await _resolve_inspection_template_fields(
                 tenant_id,
                 create_data.get("material_id"),
@@ -1122,6 +1125,25 @@ class IncomingInspectionService(AppBaseService[IncomingInspection]):
             )
             await _ensure_inspection_material_unit(tenant_id, create_data)
             await _ensure_inspection_material_spec_model(tenant_id, create_data)
+
+            items = create_data.get("items") or inspection_data.items
+            if not items:
+                missing = [
+                    name
+                    for name, val in (
+                        ("material_id", create_data.get("material_id")),
+                        ("material_code", create_data.get("material_code")),
+                        ("material_name", create_data.get("material_name")),
+                        ("inspection_quantity", create_data.get("inspection_quantity")),
+                    )
+                    if val is None or (isinstance(val, str) and not str(val).strip())
+                ]
+                if missing:
+                    raise BusinessLogicError(
+                        f"创建来料检验单缺少必填字段: {', '.join(missing)}"
+                    )
+                if not create_data.get("material_unit"):
+                    raise BusinessLogicError("创建来料检验单缺少必填字段: material_unit")
 
             inspection = await IncomingInspection.create(
                 tenant_id=tenant_id,

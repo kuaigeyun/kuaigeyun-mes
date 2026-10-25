@@ -262,6 +262,28 @@ class ReceiptNoticeService(AppBaseService[ReceiptNotice]):
             raise BusinessLogicError("采购订单不存在或已删除，无法创建收货通知单")
         if int(source_order.supplier_id or 0) <= 0:
             raise BusinessLogicError("采购订单未指定供应商，无法创建收货通知单")
+
+        # 创建与后续自动通知仓库均依赖组织上下文（get_user_info / UserService）
+        from infra.domain.tenant_context import get_current_tenant_id, set_current_tenant_id
+
+        prev_tenant = get_current_tenant_id()
+        set_current_tenant_id(int(tenant_id))
+        try:
+            return await self._create_receipt_notice_body(
+                tenant_id=tenant_id,
+                notice_data=notice_data,
+                created_by=created_by,
+            )
+        finally:
+            set_current_tenant_id(prev_tenant)
+
+    async def _create_receipt_notice_body(
+        self,
+        *,
+        tenant_id: int,
+        notice_data: ReceiptNoticeCreate,
+        created_by: int,
+    ) -> ReceiptNoticeResponse:
         async with in_transaction():
             today = today_site_str()
             code = await self.generate_code(tenant_id, "RECEIPT_NOTICE_CODE", prefix=f"RN{today}")
@@ -320,7 +342,24 @@ class ReceiptNoticeService(AppBaseService[ReceiptNotice]):
                 total_amount=total_amount
             )
             notice = await ReceiptNotice.get(tenant_id=tenant_id, id=notice.id)
-            return ReceiptNoticeResponse.model_validate(notice)
+            notice_id = int(notice.id)
+            order_id = int(notice.purchase_order_id) if notice.purchase_order_id else None
+
+        # 事务提交后再走自动化，避免通知仓库嵌套写单被回滚
+        from apps.kuaizhizao.services.purchase_service import PurchaseService
+
+        await PurchaseService().try_auto_notify_warehouse_and_confirm_receipt(
+            tenant_id=tenant_id,
+            notice_id=notice_id,
+            operator_id=created_by,
+            order_id=order_id,
+        )
+        refreshed = await ReceiptNotice.get_or_none(
+            tenant_id=tenant_id, id=notice_id, deleted_at__isnull=True
+        )
+        if refreshed:
+            return ReceiptNoticeResponse.model_validate(refreshed)
+        return ReceiptNoticeResponse.model_validate(notice)
 
     async def get_receipt_notice_by_id(
         self,

@@ -913,6 +913,8 @@ class QmsManagementReviewService(AppBaseService[QmsManagementReview], _QmsCrudMi
                 raise BusinessLogicError("须选择至少一套管理体系")
             await replace_review_standards(tenant_id, row.id, standard_ids)
         return await _review_response(tenant_id, row)
+
+    async def delete_review(self, tenant_id: int, review_id: int) -> None:
         row = await self._get_row(tenant_id, review_id)
         row.deleted_at = resolve_business_datetime()
         await row.save()

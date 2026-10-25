@@ -226,6 +226,8 @@ class PurchaseRequisitionService(AppBaseService[PurchaseRequisition]):
         is_enabled = await self.business_config_service.check_node_enabled(tenant_id, "purchase_request")
         if not is_enabled:
             raise BusinessLogicError("采购申请模块未启用，无法创建")
+        if not data.items:
+            raise BusinessLogicError("采购申请须包含至少一条明细")
 
         # 写事务内只做插入；读回详情（含 enrich）放在提交后，避免嵌套事务/连接池等待
         async with in_transaction():
