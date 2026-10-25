@@ -24,7 +24,7 @@ import { UniTableStackedPrimaryCell } from '../../../../../components/uni-table/
 import { ActionConfirmPopconfirm } from '../../../../../components/action-confirm';
 import { UniBatchMenuButton } from '../../../../../components/uni-batch';
 import { rowActionKind } from '../../../../../components/uni-action';
-import { alignProColumns, SALES_DOC_LIST_FIELD_RANK } from '../../../sales-management/shared/documentFieldAlignment';
+import { alignProColumns, SALES_DOC_LIST_FIELD_RANK } from '../../sales-management/shared/documentFieldAlignment';
 import { useResourcePermissions } from '../../../../../hooks/useResourcePermissions';
 import { formatDateTime } from '../../../../../utils/format';
 import { formDateRangeFormItemProps, toApiDateString } from '../../../../../utils/formDate';
