@@ -124,6 +124,22 @@ def _parse_optional_api_date(value: Any) -> Optional[date]:
         return None
 
 
+def apply_quality_inspection_doc_status_filter(query, status: Optional[str]) -> Any:
+    """
+    钉住 Tab / 列表 status 筛选：「已检验」按 inspection_result 真源，包含已审核/待审核等单据状态。
+    """
+    from tortoise.expressions import Q
+
+    raw = str(status or "").strip()
+    if not raw:
+        return query
+    if raw == "待检验":
+        return query.filter(Q(status="待检验") | Q(inspection_result="待检验"))
+    if raw == "已检验":
+        return query.filter(inspection_result="已检验")
+    return query.filter(status=raw)
+
+
 def _apply_quality_inspection_list_filters(
     query,
     filters: Dict[str, Any],

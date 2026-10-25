@@ -44,6 +44,36 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'po-prepayment-header-milestone-wipe-r01',
+    date: '2026-10-25',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.po-prepayment-header-milestone-wipe-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.po-prepayment-header-milestone-wipe-r01.description',
+  },
+  {
+    id: 'po-prepayment-apply-confirm-hook-r01',
+    date: '2026-10-25',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.po-prepayment-apply-confirm-hook-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.po-prepayment-apply-confirm-hook-r01.description',
+  },
+  {
+    id: 'finance-fund-transfer-r01',
+    date: '2026-10-25',
+    type: 'feature',
+    titleKey: 'pages.dashboard.updateLog.entries.finance-fund-transfer-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.finance-fund-transfer-r01.description',
+  },
+  {
+    id: 'kuaizhizao-iqc-feedback-r01',
+    date: '2026-10-25',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.kuaizhizao-iqc-feedback-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.kuaizhizao-iqc-feedback-r01.description',
+  },
+  {
     id: 'kuaiplm-prototype-build-sheet-code-rule-r01',
     date: '2026-10-25',
     type: 'fix',

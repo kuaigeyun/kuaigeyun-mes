@@ -12,24 +12,69 @@ export type InspectionStepValueType = (typeof INSPECTION_STEP_VALUE_TYPES)[numbe
 
 export type InspectionStepValueSpec = Record<string, unknown>;
 
+export type SamplingMode = 'fixed' | 'lot_ratio';
+
 export interface SamplingSpec {
+  mode?: SamplingMode;
   sample_size: number;
   accept_num: number;
   reject_num: number;
+  /** 按批量比例抽检时的百分比（1–100） */
+  lot_sample_ratio?: number;
 }
 
 export function normalizeSamplingSpec(raw?: unknown): SamplingSpec {
-  const base = { sample_size: 1, accept_num: 0, reject_num: 1 };
+  const base: SamplingSpec = {
+    mode: 'fixed',
+    sample_size: 1,
+    accept_num: 0,
+    reject_num: 1,
+    lot_sample_ratio: 10,
+  };
   if (!raw || typeof raw !== 'object') return base;
   const src = raw as Record<string, unknown>;
   const out = { ...base };
+  const modeRaw = String(src.mode || 'fixed').trim();
+  out.mode = modeRaw === 'lot_ratio' ? 'lot_ratio' : 'fixed';
   for (const key of ['sample_size', 'accept_num', 'reject_num'] as const) {
     if (src[key] == null) continue;
     const n = Number(src[key]);
     if (!Number.isNaN(n)) out[key] = Math.max(0, Math.floor(n));
   }
+  if (src.lot_sample_ratio != null) {
+    const ratio = Number(src.lot_sample_ratio);
+    if (!Number.isNaN(ratio)) {
+      out.lot_sample_ratio = Math.min(100, Math.max(0.01, ratio));
+    }
+  }
   if (out.sample_size < 1) out.sample_size = 1;
   return out;
+}
+
+/** 执行检验时按报检数量解析有效 n（固定 n 或批量比例） */
+export function resolveEffectiveSamplingSpec(
+  spec: SamplingSpec,
+  lotQuantity?: number,
+): SamplingSpec {
+  const normalized = normalizeSamplingSpec(spec);
+  if (normalized.mode !== 'lot_ratio') return normalized;
+  const lot = Number(lotQuantity);
+  if (!Number.isFinite(lot) || lot <= 0) return normalized;
+  const ratio = normalized.lot_sample_ratio ?? 10;
+  const n = Math.max(1, Math.ceil((lot * ratio) / 100));
+  return { ...normalized, sample_size: n };
+}
+
+export function appendCriteriaSupplement(
+  autoCriteria: string,
+  valueSpec?: InspectionStepValueSpec,
+): string {
+  const sup =
+    typeof valueSpec?.criteria_supplement === 'string'
+      ? valueSpec.criteria_supplement.trim()
+      : '';
+  if (!sup) return autoCriteria;
+  return autoCriteria ? `${autoCriteria} / ${sup}` : sup;
 }
 
 export function getSamplingSpec(
@@ -44,9 +89,33 @@ export function formatSamplingCriteriaPreview(
   samplingType: string | undefined,
   valueSpec: InspectionStepValueSpec | undefined,
   t?: TFunction,
+  lotQuantity?: number,
 ): string {
   if (samplingType !== 'sampling') return '';
-  const s = normalizeSamplingSpec(valueSpec?.sampling);
+  const s = resolveEffectiveSamplingSpec(
+    normalizeSamplingSpec(valueSpec?.sampling),
+    lotQuantity,
+  );
+  if (s.mode === 'lot_ratio') {
+    const ratio = s.lot_sample_ratio ?? 10;
+    if (!t) {
+      const lotHint =
+        lotQuantity != null && Number(lotQuantity) > 0
+          ? `，n=${s.sample_size}（批量 ${lotQuantity}）`
+          : '';
+      return `抽检 批量 ${ratio}%${lotHint}，Ac=${s.accept_num}，Re=${s.reject_num}`;
+    }
+    const lotHint =
+      lotQuantity != null && Number(lotQuantity) > 0
+        ? `，n=${s.sample_size}（批量 ${lotQuantity}）`
+        : '';
+    return t('app.kuaizhizao.quality.plans.stepSpec.samplingCriteriaLotRatio', {
+      ratio,
+      lotHint,
+      ac: s.accept_num,
+      re: s.reject_num,
+    });
+  }
   if (!t) {
     return `抽检 n=${s.sample_size}，Ac=${s.accept_num}，Re=${s.reject_num}`;
   }

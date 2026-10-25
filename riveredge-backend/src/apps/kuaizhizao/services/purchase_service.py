@@ -299,8 +299,16 @@ class PurchaseService(AppBaseService[PurchaseOrder]):
                     if not all_items_have_source:
                         raise BusinessLogicError("当前组织要求先采购申请后下单，请先关联采购申请单")
 
-            # 创建订单头
-            order_dict = order_data.model_dump(exclude={'items', 'payment_milestones'})
+            # 创建订单头（排除仅响应字段，避免写入 ORM / 被里程碑同步误伤）
+            order_dict = order_data.model_dump(
+                exclude={
+                    "items",
+                    "payment_milestones",
+                    "audit",
+                    "prepayment_unsettled_balance",
+                    "estimated_payable_after_prepayment",
+                }
+            )
             user_info = await self.get_user_info(created_by)
             order_dict.update({
                 'tenant_id': tenant_id,
@@ -1179,9 +1187,17 @@ class PurchaseService(AppBaseService[PurchaseOrder]):
                             operator_name=operator_name
                         )
 
-            # 更新订单头
+            # 更新订单头（排除仅响应字段）
             update_dict = order_data.model_dump(
-                exclude_unset=True, exclude={'items', 'change_reason', 'payment_milestones'}
+                exclude_unset=True,
+                exclude={
+                    "items",
+                    "change_reason",
+                    "payment_milestones",
+                    "audit",
+                    "prepayment_unsettled_balance",
+                    "estimated_payable_after_prepayment",
+                },
             )
             from core.services.document_code_service import pop_and_apply_code_change_from_update_dict
 

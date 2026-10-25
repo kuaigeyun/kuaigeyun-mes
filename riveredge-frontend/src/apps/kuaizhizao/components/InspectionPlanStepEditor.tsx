@@ -27,6 +27,7 @@ import { CSS } from '@dnd-kit/utilities';
 import {
   applySamplingToValueSpec,
   defaultValueSpec,
+  appendCriteriaSupplement,
   formatAcceptanceCriteriaPreview,
   formatSamplingCriteriaPreview,
   getSamplingSpec,
@@ -224,7 +225,10 @@ export const InspectionPlanStepEditor: React.FC<InspectionPlanStepEditorProps> =
     stepForm.setFieldsValue({
       inspection_item: step.inspection_item,
       inspection_method: step.inspection_method,
-      acceptance_criteria: step.acceptance_criteria,
+      criteria_supplement:
+        typeof step.value_spec?.criteria_supplement === 'string'
+          ? step.value_spec.criteria_supplement
+          : undefined,
       value_type: vt,
       value_spec: { ...defaultValueSpec(vt, t), ...(step.value_spec || {}) },
       sampling_type: step.sampling_type || 'full',
@@ -242,11 +246,16 @@ export const InspectionPlanStepEditor: React.FC<InspectionPlanStepEditorProps> =
       samplingType,
       vals.sampling_spec as SamplingSpec | undefined,
     );
+    const supplementRaw = (vals.criteria_supplement as string)?.trim();
+    if (supplementRaw) {
+      spec.criteria_supplement = supplementRaw;
+    } else {
+      delete spec.criteria_supplement;
+    }
     const typeCriteria = formatAcceptanceCriteriaPreview(vt, spec, t);
     const samplingCriteria = formatSamplingCriteriaPreview(samplingType, spec, t);
     const autoCriteria = [typeCriteria, samplingCriteria].filter(Boolean).join(' / ');
-    // 结构化规格始终以 value_spec 重算合格标准，避免手工文案与判定口径漂移
-    const criteria = autoCriteria || (vals.acceptance_criteria as string)?.trim() || undefined;
+    const criteria = appendCriteriaSupplement(autoCriteria, spec) || undefined;
     return {
       sequence: existing?.sequence ?? steps.length,
       step_key: existing?.step_key || newStepKey(),
@@ -559,8 +568,15 @@ export const InspectionPlanStepEditor: React.FC<InspectionPlanStepEditorProps> =
           <Form.Item name="inspection_method" label={t('app.kuaizhizao.quality.plans.step.inspectionMethod')}>
             <Input placeholder={t('app.kuaizhizao.quality.plans.stepEditor.placeholder.inspectionMethod')} />
           </Form.Item>
-          <Form.Item name="acceptance_criteria" label={t('app.kuaizhizao.quality.plans.step.acceptanceCriteria')}>
-            <Input.TextArea rows={2} placeholder={t('app.kuaizhizao.quality.plans.stepEditor.placeholder.acceptanceCriteriaAuto')} />
+          <Form.Item
+            name="criteria_supplement"
+            label={t('app.kuaizhizao.quality.plans.stepSpec.criteriaSupplement')}
+            extra={t('app.kuaizhizao.quality.plans.stepSpec.criteriaSupplementExtra')}
+          >
+            <Input.TextArea
+              rows={2}
+              placeholder={t('app.kuaizhizao.quality.plans.stepEditor.placeholder.criteriaSupplement')}
+            />
           </Form.Item>
           <Form.Item name="sampling_type" label={t('app.kuaizhizao.quality.plans.step.samplingType')}>
             <Select

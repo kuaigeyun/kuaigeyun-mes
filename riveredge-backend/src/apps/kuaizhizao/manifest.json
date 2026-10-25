@@ -1244,16 +1244,22 @@
             "sort_order": 15
           },
           {
+            "title": "app.kuaicaiwu.menu.finance-management.fund-transfers",
+            "path": "/apps/kuaizhizao/finance-management/fund-transfers",
+            "permission": "kuaicaiwu:fund-transfer:read",
+            "sort_order": 16
+          },
+          {
             "title": "app.kuaicaiwu.menu.finance-management.exchange-rates",
             "path": "/apps/kuaizhizao/finance-management/exchange-rates",
             "permission": "kuaizhizao:exchange-rate:read",
-            "sort_order": 16
+            "sort_order": 17
           },
           {
             "title": "app.kuaicaiwu.menu.finance-management.finance-misc-categories",
             "path": "/apps/kuaizhizao/finance-management/finance-misc-categories",
             "permission": "kuaicaiwu:finance-misc-category:read",
-            "sort_order": 17
+            "sort_order": 18
           }
         ]
       }

@@ -1,5 +1,5 @@
 import React, { useEffect } from 'react';
-import { Form, InputNumber, Space } from 'antd';
+import { Form, InputNumber, Select, Space } from 'antd';
 import { useTranslation } from 'react-i18next';
 import { normalizeSamplingSpec, type SamplingSpec } from '../types/inspectionStepSpec';
 
@@ -22,19 +22,58 @@ export const InspectionSamplingSpecFields: React.FC<Props> = ({ value, onChange 
     onChange?.({ ...spec, ...partial });
   };
 
+  const isLotRatio = spec.mode === 'lot_ratio';
+
   return (
-    <Space wrap>
+    <Space wrap align="start">
       <Form.Item
-        label={t('app.kuaizhizao.quality.plans.stepSpec.sampleSize')}
+        label={t('app.kuaizhizao.quality.plans.stepSpec.samplingMode')}
         style={{ marginBottom: 0 }}
       >
-        <InputNumber
-          min={1}
-          value={spec.sample_size}
-          onChange={(v) => patch({ sample_size: v ?? 1 })}
-          style={{ width: 100 }}
+        <Select
+          style={{ width: 160 }}
+          value={spec.mode ?? 'fixed'}
+          options={[
+            {
+              value: 'fixed',
+              label: t('app.kuaizhizao.quality.plans.stepSpec.samplingModeFixed'),
+            },
+            {
+              value: 'lot_ratio',
+              label: t('app.kuaizhizao.quality.plans.stepSpec.samplingModeLotRatio'),
+            },
+          ]}
+          onChange={(mode: 'fixed' | 'lot_ratio') => patch({ mode })}
         />
       </Form.Item>
+      {isLotRatio ? (
+        <Form.Item
+          label={t('app.kuaizhizao.quality.plans.stepSpec.lotSampleRatio')}
+          style={{ marginBottom: 0 }}
+        >
+          <InputNumber
+            min={0.01}
+            max={100}
+            step={1}
+            value={spec.lot_sample_ratio ?? 10}
+            onChange={(v) => patch({ lot_sample_ratio: v ?? 10 })}
+            addonAfter="%"
+            style={{ width: 120 }}
+          />
+        </Form.Item>
+      ) : (
+        <Form.Item
+          label={t('app.kuaizhizao.quality.plans.stepSpec.sampleSize')}
+          style={{ marginBottom: 0 }}
+        >
+          <InputNumber
+            min={1}
+            value={spec.sample_size}
+            onChange={(v) => patch({ sample_size: v ?? 1 })}
+            style={{ width: 100 }}
+          />
+        </Form.Item>
+      )}
       <Form.Item
         label={t('app.kuaizhizao.quality.plans.stepSpec.acceptNum')}
         style={{ marginBottom: 0 }}

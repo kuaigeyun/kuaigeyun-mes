@@ -13,6 +13,7 @@ FINANCE_MANAGEMENT_ORM_MODEL_MODULES: list[str] = [
     # 成品入库等库存成本结转会读工单成本核算；须进宿主清单，不能只靠 Pro GL 注册
     "apps.kuaizhizao.finance.models.cost_calculation",
     "apps.kuaizhizao.finance.models.finance_note",
+    "apps.kuaizhizao.finance.models.fund_transfer",
     "apps.kuaizhizao.finance.models.gl_exchange_rate",
     "apps.kuaizhizao.finance.models.invoice",
     "apps.kuaizhizao.finance.models.partner_statement",

@@ -347,7 +347,11 @@ class FinishedGoodsInspectionService(AppBaseService[FinishedGoodsInspection]):
         query = FinishedGoodsInspection.filter(tenant_id=tenant_id, deleted_at__isnull=True)
 
         if filters.get('status'):
-            query = query.filter(status=filters['status'])
+            from apps.kuaizhizao.services.quality_inspection_helpers import (
+                apply_quality_inspection_doc_status_filter,
+            )
+
+            query = apply_quality_inspection_doc_status_filter(query, filters['status'])
         if filters.get('quality_status'):
             query = query.filter(quality_status=filters['quality_status'])
         if filters.get('work_order_id'):

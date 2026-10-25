@@ -223,6 +223,7 @@ ENTITY_MODEL_BY_RULE_CODE: Dict[str, Tuple[str, str]] = {
     ),
     "PAYMENT_CODE": ("apps.kuaizhizao.finance.models.payment", "Payment"),
     "PAYMENT_REFUND_CODE": ("apps.kuaizhizao.finance.models.payment", "Payment"),
+    "FUND_TRANSFER_CODE": ("apps.kuaizhizao.finance.models.fund_transfer", "FundTransfer"),
     "POSITION_CODE": ("core.models.position", "Position"),
     "PROCESS_INSPECTION_CODE": ("apps.kuaizhizao.models.process_inspection", "ProcessInspection"),
     "PROCESS_ROUTE_CODE": ("apps.master_data.models.process", "ProcessRoute"),

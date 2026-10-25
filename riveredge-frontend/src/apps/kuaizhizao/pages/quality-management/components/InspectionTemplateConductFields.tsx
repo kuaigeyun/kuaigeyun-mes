@@ -442,8 +442,15 @@ const InspectionTemplateConductFields: React.FC<InspectionTemplateConductFieldsP
           {steps.map((step, idx) => {
             const stepKey = getStepConductKey(step, idx);
             const label = step.inspection_item || t('app.kuaizhizao.quality.template.inspectionItemFallback', { index: idx + 1 });
+            const lotQty = Number(inspection?.inspection_quantity);
+            const lotQuantity = Number.isFinite(lotQty) && lotQty > 0 ? lotQty : undefined;
             const typeHint = formatAcceptanceCriteriaPreview(step.value_type || 'boolean', step.value_spec, t);
-            const samplingHint = formatSamplingCriteriaPreview(step.sampling_type, step.value_spec, t);
+            const samplingHint = formatSamplingCriteriaPreview(
+              step.sampling_type,
+              step.value_spec,
+              t,
+              lotQuantity,
+            );
             const method = String(step.inspection_method || '').trim();
             const hint = [
               method && method !== label ? method : null,
