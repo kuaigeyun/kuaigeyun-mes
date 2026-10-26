@@ -915,6 +915,49 @@ async def _apply_explicit_inspection_plan_to_inspection_row(
     await row.save()
 
 
+async def _enrich_inspection_template_sampling_fields(
+    tenant_id: int,
+    inspection_row: Any,
+    payload: Dict[str, Any],
+) -> Dict[str, Any]:
+    from apps.kuaizhizao.services.inspection_sampling_transfer_service import (
+        enrich_template_payload_resolved_sampling,
+    )
+
+    material_id = getattr(inspection_row, "material_id", None)
+    lot_qty = getattr(inspection_row, "inspection_quantity", None)
+    out = dict(payload)
+    if out.get("other_checks") is not None:
+        out["other_checks"] = await enrich_template_payload_resolved_sampling(
+            tenant_id, material_id, out["other_checks"], lot_qty
+        )
+    if out.get("quality_characteristics") is not None:
+        out["quality_characteristics"] = await enrich_template_payload_resolved_sampling(
+            tenant_id, material_id, out["quality_characteristics"], lot_qty
+        )
+    return out
+
+
+async def _apply_sampling_transfer_after_conduct(
+    tenant_id: int,
+    inspection_row: Any,
+    *,
+    lot_accepted: bool,
+    template_attr: str,
+) -> None:
+    from apps.kuaizhizao.services.inspection_sampling_transfer_service import (
+        apply_sampling_transfers_for_template,
+    )
+
+    template = getattr(inspection_row, template_attr, None)
+    await apply_sampling_transfers_for_template(
+        tenant_id,
+        getattr(inspection_row, "material_id", None),
+        template,
+        lot_accepted=lot_accepted,
+    )
+
+
 def _validate_inspection_template_conduct(
     template_json: Any,
     conduct_data: Dict[str, Any],

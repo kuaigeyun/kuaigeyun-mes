@@ -83,6 +83,17 @@ class IncomingInspectionService(AppBaseService[IncomingInspection]):
         
         milestones = await get_document_milestones(tenant_id, "incoming_inspection", inspection_id)
         resp = IncomingInspectionResponse.model_validate(inspection)
+        from apps.kuaizhizao.services.quality_inspection_helpers import (
+            _enrich_inspection_template_sampling_fields,
+        )
+
+        enriched = await _enrich_inspection_template_sampling_fields(
+            tenant_id,
+            inspection,
+            {"other_checks": resp.other_checks},
+        )
+        if enriched.get("other_checks") is not None:
+            resp = resp.model_copy(update={"other_checks": enriched["other_checks"]})
         resp = resp.model_copy(update={"lifecycle": get_incoming_inspection_lifecycle(inspection, milestones=milestones)})
         from apps.kuaizhizao.services.document_action_policy.enricher import (
             enrich_quality_inspection_capabilities_on_response,
@@ -357,6 +368,17 @@ class IncomingInspectionService(AppBaseService[IncomingInspection]):
             if "review_time" in conduct_update and conduct_update["review_time"] is not None:
                 conduct_update["review_time"] = resolve_business_datetime()
             await IncomingInspection.filter(tenant_id=tenant_id, id=inspection_id).update(**conduct_update)
+            inspection_model = await IncomingInspection.get(tenant_id=tenant_id, id=inspection_id)
+            from apps.kuaizhizao.services.quality_inspection_helpers import (
+                _apply_sampling_transfer_after_conduct,
+            )
+
+            await _apply_sampling_transfer_after_conduct(
+                tenant_id,
+                inspection_model,
+                lot_accepted=quality_status == "合格",
+                template_attr="other_checks",
+            )
 
             updated_inspection = await self.get_incoming_inspection_by_id(tenant_id, inspection_id)
             approval_instance = await _start_quality_inspection_approval_after_conduct(

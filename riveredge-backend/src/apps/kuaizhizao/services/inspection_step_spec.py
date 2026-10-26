@@ -243,6 +243,8 @@ def normalize_value_spec(value_type: str, raw: Any) -> Dict[str, Any]:
 
 
 def normalize_sampling_spec(raw: Any) -> Dict[str, Any]:
+    from apps.kuaizhizao.services.gb2828_sampling import normalize_gb2828_sampling_fields
+
     base = {
         "mode": "fixed",
         "sample_size": 1,
@@ -254,6 +256,10 @@ def normalize_sampling_spec(raw: Any) -> Dict[str, Any]:
         return base
     out = dict(base)
     mode_raw = str(raw.get("mode") or "fixed").strip()
+    if mode_raw == "gb2828_single":
+        out["mode"] = "gb2828_single"
+        out.update(normalize_gb2828_sampling_fields(raw))
+        return out
     out["mode"] = "lot_ratio" if mode_raw == "lot_ratio" else "fixed"
     for key in ("sample_size", "accept_num", "reject_num"):
         if raw.get(key) is None:
@@ -276,8 +282,36 @@ def normalize_sampling_spec(raw: Any) -> Dict[str, Any]:
 def resolve_effective_sampling_spec(
     sampling: Dict[str, Any],
     lot_quantity: Optional[Any] = None,
+    *,
+    strictness_override: Optional[str] = None,
 ) -> Dict[str, Any]:
+    from apps.kuaizhizao.services.gb2828_sampling import (
+        format_gb2828_sampling_label,
+        resolve_single_sampling_plan,
+    )
+
     normalized = normalize_sampling_spec(sampling)
+    if normalized.get("mode") == "gb2828_single":
+        try:
+            lot = int(float(lot_quantity))
+        except (TypeError, ValueError):
+            lot = 0
+        if lot < 1:
+            return normalized
+        strictness = strictness_override or normalized.get("strictness") or "normal"
+        resolved = resolve_single_sampling_plan(
+            lot_size=lot,
+            level=str(normalized.get("level") or "II"),
+            aql=normalized.get("aql"),
+            strictness=str(strictness),
+        )
+        out = dict(normalized)
+        out["sample_size"] = resolved["sample_size"]
+        out["accept_num"] = resolved["accept_num"]
+        out["reject_num"] = resolved["reject_num"]
+        out["resolved_gb2828"] = resolved
+        out["resolved_label"] = format_gb2828_sampling_label(resolved, lot)
+        return out
     if normalized.get("mode") != "lot_ratio":
         return normalized
     try:
@@ -316,6 +350,11 @@ def format_sampling_criteria(
     n = resolved.get("sample_size", 1)
     a = resolved.get("accept_num", 0)
     r = resolved.get("reject_num", 1)
+    if resolved.get("mode") == "gb2828_single":
+        label = resolved.get("resolved_label")
+        if isinstance(label, str) and label.strip():
+            return label.strip()
+        return f"抽检 n={n}，Ac={a}，Re={r}"
     if resolved.get("mode") == "lot_ratio":
         ratio = resolved.get("lot_sample_ratio", 10)
         lot_hint = ""
@@ -445,7 +484,9 @@ def validate_plan_step_dict(step_dict: Dict[str, Any]) -> None:
             if isinstance(step_dict.get("value_spec"), dict)
             else None
         )
-        if sampling.get("mode") == "lot_ratio":
+        if sampling.get("mode") == "gb2828_single":
+            pass
+        elif sampling.get("mode") == "lot_ratio":
             try:
                 ratio = float(sampling.get("lot_sample_ratio") or 0)
             except (TypeError, ValueError):

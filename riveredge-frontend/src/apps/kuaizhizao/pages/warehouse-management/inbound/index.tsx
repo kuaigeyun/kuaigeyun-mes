@@ -2517,6 +2517,8 @@ const InboundPage: React.FC<InboundHubPageProps> = ({
                 <SyncPushHubButton
                   syncEnabled={false}
                   pushEnabled={toolbarSyncPush.pushEnabled}
+                  historySourceType="purchase_receipt"
+                  historyTargetProfiles={['kingdee_im_purinbill']}
                   size="middle"
                   renderPushPanel={({ active, close }) => (
                     <PurchaseReceiptDocumentPushPanel

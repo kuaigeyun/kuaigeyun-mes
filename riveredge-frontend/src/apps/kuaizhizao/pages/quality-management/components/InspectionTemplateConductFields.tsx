@@ -450,6 +450,7 @@ const InspectionTemplateConductFields: React.FC<InspectionTemplateConductFieldsP
               step.value_spec,
               t,
               lotQuantity,
+              (step as { resolved_sampling?: { label?: string } }).resolved_sampling,
             );
             const method = String(step.inspection_method || '').trim();
             const hint = [

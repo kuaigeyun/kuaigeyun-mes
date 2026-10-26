@@ -77,16 +77,7 @@ function uniqueSuffix(): string {
 const KZ = '/apps/kuaizhizao';
 const MD = '/apps/master-data';
 
-/** 已知后端缺陷（DH-1）：inventory_helper.compute_tenant_inventory_dashboard_metrics
- *  调用 InventoryCostService()._resolve_costing_warehouse_ids()，但该方法在
- *  finance/services/inventory_cost_service.py 中不存在（AttributeError）→
- *  GET /dashboard/warehouse-summary 与 GET /inventory-analysis 恒定 500。
- *  缺陷修复后从本列表移除，路由可用性断言恢复严格。
- */
-const knownDefect5xx: string[] = [
-  `${KZ}/dashboard/warehouse-summary`,
-  `${KZ}/inventory-analysis`,
-];
+const knownDefect5xx: string[] = [];
 const isKnownDefect5xx = (route: string, status: number) =>
   status >= 500 && knownDefect5xx.some((k) => route.startsWith(k));
 

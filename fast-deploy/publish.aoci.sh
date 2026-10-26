@@ -2,8 +2,9 @@
 # 将主仓工作区 AOCI 正式资产发布到 kuaigeyun-aoci（主仓不再 git 跟踪 aoci.txt 等）。
 #
 # 前置：aoci_maintain / aoci_update_entry 已完成；源码已 commit（除 AOCI 文件外工作区干净）。
+# 发版热路径：先 build.web / git push；本脚本可延后执行，不阻塞业务发布。
 # Usage: ./fast-deploy/publish.aoci.sh [提交说明]
-# 源码与 AOCI 一起推送请使用 ./fast-deploy/push.sh。
+# 若要 push 时串联 AOCI：PUSH_WITH_AOCI=1 ./fast-deploy/push.sh
 #
 # 环境变量：
 #   AOCI_SKIP_PUBLISH=1   仅校验资产存在，不推送

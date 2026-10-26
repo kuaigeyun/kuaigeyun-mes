@@ -16,11 +16,28 @@ _EXTERNAL_PUSH_BY_SOURCE: dict[str, str] = {
     "sales_order": "kuaizhizao:sales-order:push",
     "purchase_order": "kuaizhizao:purchase-order:push",
     "purchase_receipt": "kuaizhizao:inbound:push",
+    "sales_delivery": "kuaizhizao:outbound:push",
+    "other_outbound": "kuaizhizao:other-outbound:push",
+    "stocktaking": "kuaizhizao:warehouse-management-stocktaking:push",
     "material_batch": "kuaizhizao:inventory:push",
     "material": "master-data:material:push",
     "engineering_bom": "master-data:process:engineering-bom:push",
     "process_operation": "master-data:process:operation:push",
     "payment_application": "kuaizhizao:payment-application:push",
+}
+
+# Hub「同步记录」：外推 source_type → 入站 SyncRunLog.entity_type（不一致时）
+_HISTORY_INBOUND_ENTITY_BY_SOURCE: dict[str, str] = {
+    "reporting_record": "reporting",
+    "material_batch": "inventory",
+}
+
+# 主数据等仅入站同步（无 :push）：run-history 只读权限
+_INBOUND_ONLY_HISTORY_PERMISSION: dict[str, tuple[str, ...]] = {
+    "warehouse": (
+        "master-data:warehouse:warehouse:read",
+        "master-data:warehouse:warehouse:update",
+    ),
 }
 
 _EXTERNAL_PUSH_ANY: tuple[str, ...] = tuple(sorted(set(_EXTERNAL_PUSH_BY_SOURCE.values())))
@@ -64,6 +81,34 @@ def resolve_external_push_permission(source_type: str) -> str:
             },
         )
     return code
+
+
+def resolve_history_inbound_entity_type(source_type: str) -> str | None:
+    """Hub 同步记录入站 entity：显式别名优先，否则 source_type 本身若在 SYNC 集合则用之。"""
+    key = str(source_type or "").strip()
+    if not key:
+        return None
+    aliased = _HISTORY_INBOUND_ENTITY_BY_SOURCE.get(key)
+    if aliased:
+        return aliased
+    from core.models.sync_run_log import SYNC_ENTITY_TYPES
+
+    if key in SYNC_ENTITY_TYPES and key != "document_push":
+        return key
+    return None
+
+
+def resolve_hub_history_permission_codes(source_type: str) -> tuple[str, ...]:
+    """同步记录只读：持有该源 :push 或同资源 :sync 之一即可。"""
+    key = str(source_type or "").strip()
+    inbound_only = _INBOUND_ONLY_HISTORY_PERMISSION.get(key)
+    if inbound_only:
+        return inbound_only
+    push_code = resolve_external_push_permission(key)
+    if push_code.endswith(":push"):
+        sync_code = f"{push_code[: -len('push')]}sync"
+        return (push_code, sync_code)
+    return (push_code,)
 
 
 def resolve_internal_push_permissions(source_type: str, target_type: str) -> tuple[str, ...]:

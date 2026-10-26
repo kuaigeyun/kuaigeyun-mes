@@ -2501,6 +2501,7 @@ export default {
   'components.syncFromDataset.noDataToSync': '暂无数据可同步',
 
   // SyncFromSourceModal
+  'components.syncFromSource.tabSync': '同步配置',
   'components.syncFromSource.addSource': '添加来源',
   'components.syncFromSource.activeSource': '当前来源',
   'components.syncFromSource.sourcesTableTitle': '同步来源',
@@ -2564,6 +2565,21 @@ export default {
   'components.syncPushHub.title': '数据互通',
   'components.syncPushHub.tabSync': '入站方向',
   'components.syncPushHub.tabPush': '出站方向',
+  'components.syncPushHub.tabHistory': '同步记录',
+  'components.syncPushHub.historyLoadFailed': '加载同步记录失败',
+  'components.syncPushHub.historyColStartedAt': '开始时间',
+  'components.syncPushHub.historyColMode': '模式',
+  'components.syncPushHub.historyModePush': '推送',
+  'components.syncPushHub.historyModeIncremental': '增量',
+  'components.syncPushHub.historyModeFull': '全量',
+  'components.syncPushHub.historyColStatus': '状态',
+  'components.syncPushHub.historyStatusSuccess': '成功',
+  'components.syncPushHub.historyStatusPartial': '部分成功',
+  'components.syncPushHub.historyStatusFailed': '失败',
+  'components.syncPushHub.historyColProfile': '目标',
+  'components.syncPushHub.historyColDuration': '耗时',
+  'components.syncPushHub.historyColSummary': '摘要',
+  'components.syncPushHub.historyTotal': '共 {{total}} 条',
   'components.syncPushHub.pushNotReady': '推送未就绪：暂无可用目标，或缺少应用连接/接口配置',
   'components.syncPushHub.goConfigureConnection': '去配置',
   'components.syncPushHub.configLayerTitle': '配置 / 连接',
@@ -17537,7 +17553,7 @@ export default {
   'app.kuaizhizao.warehouseInventory.documentPush.searchPlaceholder': '按物料编码/批号/仓库搜索',
   'app.kuaizhizao.warehouseInventory.documentPush.needSelect': '请先勾选要推送的物料批次',
   'app.kuaizhizao.warehouseInbound.documentPush.title': '推送外部系统',
-  'app.kuaizhizao.warehouseInbound.documentPush.hint': '将已入库的采购入库单推送金蝶云苍穹采购入库单',
+  'app.kuaizhizao.warehouseInbound.documentPush.hint': '按已添加的推送目标写出已入库的采购入库单',
   'app.kuaizhizao.warehouseInbound.documentPush.pipelineDesc':
     '流程：选择推送目标 →（苍穹）连接器与数据接口 → 预览报文 → 推送选中。标准与工单/报工一致。',
   'app.kuaizhizao.warehouseInbound.documentPush.searchPlaceholder': '按入库单号/供应商搜索',
@@ -17548,20 +17564,20 @@ export default {
   'app.kuaizhizao.documentPush.profile.kingdee_im_surplusbill': '金蝶苍穹盘盈单',
   'app.kuaizhizao.documentPush.profile.kingdee_im_deficitbill': '金蝶苍穹盘亏单',
   'app.kuaizhizao.otherOutbound.documentPush.title': '推送外部系统',
-  'app.kuaizhizao.otherOutbound.documentPush.hint': '将已出库的其他出库单推送金蝶云苍穹其他出库单',
+  'app.kuaizhizao.otherOutbound.documentPush.hint': '按已添加的推送目标写出已出库的其他出库单',
   'app.kuaizhizao.otherOutbound.documentPush.pipelineDesc':
     '勾选已出库其他出库单，选择苍穹连接器与其他出库写入接口后推送。',
   'app.kuaizhizao.otherOutbound.documentPush.searchPlaceholder': '按出库单号搜索',
   'app.kuaizhizao.otherOutbound.documentPush.needSelect': '请先勾选要推送的其他出库单',
   'app.kuaizhizao.stocktaking.documentPush.title': '推送外部系统',
-  'app.kuaizhizao.stocktaking.documentPush.hint': '将已完成盘点单中的盘盈/盘亏行分别推送金蝶云苍穹盘盈单、盘亏单',
+  'app.kuaizhizao.stocktaking.documentPush.hint': '按已添加的推送目标写出已完成盘点单中的盘盈/盘亏行',
   'app.kuaizhizao.stocktaking.documentPush.pipelineDesc':
     '勾选已完成盘点单，添加盘盈/盘亏目标后推送；盘盈仅写差异大于 0 的行，盘亏仅写差异小于 0 的行，无对应行则跳过。',
   'app.kuaizhizao.stocktaking.documentPush.searchPlaceholder': '按盘点单号搜索',
   'app.kuaizhizao.stocktaking.documentPush.needSelect': '请先勾选要推送的盘点单',
   'app.kuaizhizao.stocktaking.documentPush.colCode': '盘点单号',
   'app.kuaizhizao.warehouseOutbound.documentPush.title': '推送外部系统',
-  'app.kuaizhizao.warehouseOutbound.documentPush.hint': '将已出库的销售出库单推送金蝶云苍穹销售出库单',
+  'app.kuaizhizao.warehouseOutbound.documentPush.hint': '按已添加的推送目标写出已出库的销售出库单',
   'app.kuaizhizao.warehouseOutbound.documentPush.pipelineDesc':
     '勾选已出库销售出库单，选择苍穹连接器与销售出库写入接口后推送。',
   'app.kuaizhizao.warehouseOutbound.documentPush.searchPlaceholder': '按出库单号/客户搜索',
@@ -23786,7 +23802,7 @@ export default {
   'app.master-data.operations.syncField.isActive': '是否启用',
   'app.master-data.operations.syncField.reportingType': '报工类型',
   'app.master-data.operations.documentPush.title': '推送工序',
-  'app.master-data.operations.documentPush.hint': '选择工序推送到外部系统',
+  'app.master-data.operations.documentPush.hint': '按已添加的推送目标写出工序',
   'app.master-data.operations.documentPush.pipelineDesc': '工序 → 金蝶 ENG_Process',
   'app.master-data.operations.documentPush.searchPlaceholder': '搜索工序编码/名称',
   'app.master-data.operations.documentPush.needSelect': '请先勾选工序',
@@ -24022,7 +24038,7 @@ export default {
   'app.master-data.bom.syncField.bomName': 'BOM名称',
   'app.master-data.bom.syncField.isRequired': '是否必选',
   'app.master-data.bom.documentPush.title': '推送工程BOM',
-  'app.master-data.bom.documentPush.hint': '选择已审核 BOM 推送到外部系统',
+  'app.master-data.bom.documentPush.hint': '按已添加的推送目标写出已审核 BOM',
   'app.master-data.bom.documentPush.pipelineDesc': '工程BOM → 金蝶 ENG_BOM',
   'app.master-data.bom.documentPush.searchPlaceholder': '搜索BOM编码/物料',
   'app.master-data.bom.documentPush.needSelect': '请先勾选BOM',
@@ -24088,7 +24104,7 @@ export default {
   'app.master-data.materials.syncField.overReportValue': '超报值',
   'app.master-data.materials.syncField.inspectionMode': '质检模式',
   'app.master-data.materials.documentPush.title': '推送物料',
-  'app.master-data.materials.documentPush.hint': '选择物料推送到外部系统（金蝶物料主数据）',
+  'app.master-data.materials.documentPush.hint': '按已添加的推送目标写出物料',
   'app.master-data.materials.documentPush.pipelineDesc': '物料 → 金蝶 BD_MATERIAL',
   'app.master-data.materials.documentPush.searchPlaceholder': '搜索物料编码/名称',
   'app.master-data.materials.documentPush.needSelect': '请先勾选物料',
@@ -28013,6 +28029,16 @@ export default {
   'app.kuaizhizao.quality.plans.stepSpec.samplingMode': '抽检方式',
   'app.kuaizhizao.quality.plans.stepSpec.samplingModeFixed': '固定样本量',
   'app.kuaizhizao.quality.plans.stepSpec.samplingModeLotRatio': '按报检批量比例',
+  'app.kuaizhizao.quality.plans.stepSpec.samplingModeGb2828': 'GB/T 2828.1 一次抽样',
+  'app.kuaizhizao.quality.plans.stepSpec.gb2828Level': '检验水平',
+  'app.kuaizhizao.quality.plans.stepSpec.gb2828Aql': 'AQL',
+  'app.kuaizhizao.quality.plans.stepSpec.gb2828Strictness': '严格度',
+  'app.kuaizhizao.quality.plans.stepSpec.gb2828Strictness.normal': '正常',
+  'app.kuaizhizao.quality.plans.stepSpec.gb2828Strictness.tightened': '加严',
+  'app.kuaizhizao.quality.plans.stepSpec.gb2828Strictness.reduced': '放宽',
+  'app.kuaizhizao.quality.plans.stepSpec.gb2828Transfer': '启用跨批转移',
+  'app.kuaizhizao.quality.plans.stepSpec.samplingCriteriaGb2828Pending':
+    'GB/T 2828.1 水平 {{level}}，{{strictness}}，AQL {{aql}}（报检批量查表）',
   'app.kuaizhizao.quality.plans.stepSpec.lotSampleRatio': '抽检比例',
   'app.kuaizhizao.quality.plans.stepSpec.criteriaSupplement': '合格标准补充说明',
   'app.kuaizhizao.quality.plans.stepSpec.criteriaSupplementExtra':
@@ -32017,6 +32043,38 @@ export default {
   'pages.dashboard.updateLogTab.all': '全部',
   'pages.dashboard.updateLogTab.dedicated': '定制',
   'pages.dashboard.updateLog.badge.dedicated': '定制',
+  'pages.dashboard.updateLog.entries.warehouse-sync-run-history-api-r01.title':
+    '仓库同步记录改走主数据接口',
+  'pages.dashboard.updateLog.entries.warehouse-sync-run-history-api-r01.description':
+    '仓库「同步记录」改调 master-data sync-run-history，并在每次确认同步后写入 core_sync_run_logs；此前若仅更新前端 Tab 或后端未重启，会出现同步成功但列表为空。',
+  'pages.dashboard.updateLog.entries.warehouse-sync-run-history-tab-r01.title':
+    '仓库同步弹窗增加同步记录',
+  'pages.dashboard.updateLog.entries.warehouse-sync-run-history-tab-r01.description':
+    '主数据仓库「同步仓库」弹窗增加「同步记录」页签，展示入站 SyncRunLog；仓库同步成功/失败会写入运行历史（此前仅绑定成功时间，无明细列表）。',
+  'pages.dashboard.updateLog.entries.inspection-plan-gb2828-sampling-r01.title':
+    '质检方案支持 GB/T 2828.1 抽检',
+  'pages.dashboard.updateLog.entries.inspection-plan-gb2828-sampling-r01.description':
+    '方案步骤可选国标一次抽样（检验水平、AQL、正常/加严/放宽）；开展检验按报检批量查 n/Ac/Re，可选跨批转移；来料/过程/成品详情返回 resolved_sampling。',
+  'pages.dashboard.updateLog.entries.inspection-plan-code-by-type-r01.title':
+    '质检方案编号按类型短码生成',
+  'pages.dashboard.updateLog.entries.inspection-plan-code-by-type-r01.description':
+    '新建先选方案类型再出编号；规则段请选「方案类型短码」得 IQC 等短码；切换类型会重算预览编号（plan_type_code 与 plan_type 枚举成对注入）。',
+  'pages.dashboard.updateLog.entries.document-push-pending-preview-ready-r01.title':
+    '目标设置里预览报文不再误灰',
+  'pages.dashboard.updateLog.entries.document-push-pending-preview-ready-r01.description':
+    '添加推送目标尚未落列表时，目标设置弹窗已选连接器与接口即可预览报文、推送选中；此前就绪判定只看已添加列表导致按钮灰色。',
+  'pages.dashboard.updateLog.entries.document-push-hint-no-vendor-r01.title':
+    '出站方向说明不再写死对接厂商',
+  'pages.dashboard.updateLog.entries.document-push-hint-no-vendor-r01.description':
+    '数据互通出站提示统一为「按已添加的推送目标写出…」，不再写金蝶云苍穹等具体厂商名称，适配多连接器对接。',
+  'pages.dashboard.updateLog.entries.sync-push-hub-run-history-tab-r01.title':
+    '数据互通增加同步记录',
+  'pages.dashboard.updateLog.entries.sync-push-hub-run-history-tab-r01.description':
+    '凡带同步按钮的列表（销售/采购/工单/报工/物料/BOM/工序/库存/出入库/盘点等）数据互通弹窗均含「同步记录」页签，可查入站与外推运行历史。',
+  'pages.dashboard.updateLog.entries.app-conn-load-api-presets-overflow-r01.title':
+    '应用连接器「加载常用接口」收入更多',
+  'pages.dashboard.updateLog.entries.app-conn-load-api-presets-overflow-r01.description':
+    '金蝶连接器列表行操作不再把「加载常用接口」钉在主行，与删除等一并收入「更多」，主行保留详情、测试连接、编辑。',
   'pages.dashboard.updateLog.entries.kuaioa-reward-performance-score-r01.title':
     '奖励登记恢复绩效得分',
   'pages.dashboard.updateLog.entries.kuaioa-reward-performance-score-r01.description':
@@ -45872,6 +45930,18 @@ export default {
     '移动端设备作业照片预览修复',
   'pages.dashboard.updateLog.entries.mobile-equipment-photo-preview-r01.description':
     '工位 App 点检保养等拍照上传后，预览链补充鉴权参数并在缩略图失败时自动重取预览地址，避免附件区长期显示加载失败。',
+  'pages.dashboard.updateLog.entries.inventory-cost-resolve-costing-warehouses-r01.title':
+    '修复运营看板库存金额报错',
+  'pages.dashboard.updateLog.entries.inventory-cost-resolve-costing-warehouses-r01.description':
+    '库存成本服务补回按仓核算方法，排除赠品仓等只计数量仓库后再汇总库存金额，运营看板与仓储汇总不再因缺方法报错。',
+  'pages.dashboard.updateLog.entries.material-form-hide-default-supplier-prop-r01.title':
+    '修复新建物料选采购件报错',
+  'pages.dashboard.updateLog.entries.material-form-hide-default-supplier-prop-r01.description':
+    '物料来源/默认值子页未接收默认供应商字段掩码参数，选择采购件时抛出 hideDefaultSupplierField is not defined；已向下传入该标志。',
+  'pages.dashboard.updateLog.entries.sales-contract-create-staticmethod-r01.title':
+    '修复新建销售合同失败',
+  'pages.dashboard.updateLog.entries.sales-contract-create-staticmethod-r01.description':
+    '框架合同创建时服务层静态方法签名错误导致 500，已纠正明细汇总与落库方法，新建数量框架与金额总框可正常提交。',
   'pages.dashboard.updateLog.entries.material-unit-select-no-limit-2000-r01.title':
     '物料单位下拉不再一次拉两千物料',
   'pages.dashboard.updateLog.entries.material-unit-select-no-limit-2000-r01.description':

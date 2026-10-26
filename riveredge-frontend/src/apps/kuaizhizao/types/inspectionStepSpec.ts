@@ -12,7 +12,11 @@ export type InspectionStepValueType = (typeof INSPECTION_STEP_VALUE_TYPES)[numbe
 
 export type InspectionStepValueSpec = Record<string, unknown>;
 
-export type SamplingMode = 'fixed' | 'lot_ratio';
+export type SamplingMode = 'fixed' | 'lot_ratio' | 'gb2828_single';
+
+export type Gb2828Strictness = 'normal' | 'tightened' | 'reduced';
+
+export type Gb2828InspectionLevel = 'S-1' | 'S-2' | 'S-3' | 'S-4' | 'I' | 'II' | 'III';
 
 export interface SamplingSpec {
   mode?: SamplingMode;
@@ -21,7 +25,24 @@ export interface SamplingSpec {
   reject_num: number;
   /** 按批量比例抽检时的百分比（1–100） */
   lot_sample_ratio?: number;
+  level?: Gb2828InspectionLevel;
+  aql?: number;
+  strictness?: Gb2828Strictness;
+  transfer_enabled?: boolean;
 }
+
+export type ResolvedSampling = {
+  mode?: string;
+  sample_size?: number;
+  accept_num?: number;
+  reject_num?: number;
+  strictness?: string;
+  level?: string;
+  aql?: number;
+  transfer_enabled?: boolean;
+  label?: string;
+  gb2828?: Record<string, unknown>;
+};
 
 export function normalizeSamplingSpec(raw?: unknown): SamplingSpec {
   const base: SamplingSpec = {
@@ -35,6 +56,21 @@ export function normalizeSamplingSpec(raw?: unknown): SamplingSpec {
   const src = raw as Record<string, unknown>;
   const out = { ...base };
   const modeRaw = String(src.mode || 'fixed').trim();
+  if (modeRaw === 'gb2828_single') {
+    out.mode = 'gb2828_single';
+    if (src.level != null) out.level = String(src.level) as Gb2828InspectionLevel;
+    if (src.aql != null) {
+      const aql = Number(src.aql);
+      if (!Number.isNaN(aql)) out.aql = aql;
+    }
+    if (src.strictness != null) out.strictness = String(src.strictness) as Gb2828Strictness;
+    if (src.transfer_enabled != null) out.transfer_enabled = Boolean(src.transfer_enabled);
+    if (out.level == null) out.level = 'II';
+    if (out.aql == null) out.aql = 2.5;
+    if (out.strictness == null) out.strictness = 'normal';
+    if (out.transfer_enabled == null) out.transfer_enabled = false;
+    return out;
+  }
   out.mode = modeRaw === 'lot_ratio' ? 'lot_ratio' : 'fixed';
   for (const key of ['sample_size', 'accept_num', 'reject_num'] as const) {
     if (src[key] == null) continue;
@@ -90,12 +126,24 @@ export function formatSamplingCriteriaPreview(
   valueSpec: InspectionStepValueSpec | undefined,
   t?: TFunction,
   lotQuantity?: number,
+  resolvedSampling?: ResolvedSampling,
 ): string {
   if (samplingType !== 'sampling') return '';
-  const s = resolveEffectiveSamplingSpec(
-    normalizeSamplingSpec(valueSpec?.sampling),
-    lotQuantity,
-  );
+  if (resolvedSampling?.label) {
+    return resolvedSampling.label;
+  }
+  const normalized = normalizeSamplingSpec(valueSpec?.sampling);
+  if (normalized.mode === 'gb2828_single') {
+    if (!t) {
+      return `GB/T 2828.1 水平 ${normalized.level}，${normalized.strictness}，AQL ${normalized.aql}（报检批量查表）`;
+    }
+    return t('app.kuaizhizao.quality.plans.stepSpec.samplingCriteriaGb2828Pending', {
+      level: normalized.level,
+      strictness: normalized.strictness,
+      aql: normalized.aql,
+    });
+  }
+  const s = resolveEffectiveSamplingSpec(normalized, lotQuantity);
   if (s.mode === 'lot_ratio') {
     const ratio = s.lot_sample_ratio ?? 10;
     if (!t) {

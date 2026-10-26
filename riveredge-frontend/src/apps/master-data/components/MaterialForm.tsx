@@ -1518,6 +1518,7 @@ export const MaterialForm: React.FC<MaterialFormProps> = ({
                   canReadSuppliers={supplierPerms.canRead}
                   canCreateSuppliers={supplierPerms.canCreate}
                   canUpdateEngineeringBom={engineeringBomPerms.canUpdate}
+                  hideDefaultSupplierField={hideDefaultSupplierField}
                   sourceTypeOptions={sourceTypeOptions}
                   suspendedModalReturnPath={pageSuspendPath}
                   materialUuid={isEdit && material ? material.uuid : undefined}
@@ -1615,6 +1616,7 @@ export const MaterialForm: React.FC<MaterialFormProps> = ({
                 customersLoading={customersLoading}
                 suppliersLoading={suppliersLoading}
                 warehousesLoading={warehousesLoading}
+                hideDefaultSupplierField={hideDefaultSupplierField}
               />
             ),
           },
@@ -3309,6 +3311,7 @@ interface DefaultsTabProps {
   customersLoading: boolean;
   suppliersLoading: boolean;
   warehousesLoading: boolean;
+  hideDefaultSupplierField: boolean;
 }
 
 function useMaterialDefaultField<T>(name: string): T | undefined {
@@ -3388,6 +3391,7 @@ const DefaultsTab: React.FC<DefaultsTabProps> = ({
   customersLoading,
   suppliersLoading,
   warehousesLoading,
+  hideDefaultSupplierField,
 }) => {
   const { t } = useTranslation();
   const navigate = useNavigate();
@@ -3908,6 +3912,7 @@ interface MaterialSourceTabProps {
   canReadSuppliers: boolean;
   canCreateSuppliers: boolean;
   canUpdateEngineeringBom: boolean;
+  hideDefaultSupplierField: boolean;
   sourceTypeOptions: Array<{ label: string; value: string }>;
   suspendedModalReturnPath?: string;
   materialUuid?: string;
@@ -3933,6 +3938,7 @@ const MaterialSourceTab: React.FC<MaterialSourceTabProps> = ({
   canReadSuppliers,
   canCreateSuppliers,
   canUpdateEngineeringBom,
+  hideDefaultSupplierField,
   sourceTypeOptions,
   suspendedModalReturnPath,
   materialUuid,

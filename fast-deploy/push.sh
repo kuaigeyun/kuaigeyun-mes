@@ -1,5 +1,11 @@
 #!/usr/bin/env bash
-# Push source and the formal AOCI repository as one release action.
+# 推送主仓源码。AOCI 默认不阻塞发版热路径。
+#
+# Usage: ./fast-deploy/push.sh [remote] [branch]
+#
+# 环境变量：
+#   PUSH_WITH_AOCI=1   先 publish.aoci.sh 再 push 源码（显式需要时才开）
+#   默认：只 git push 源码；认知索引延后执行 ./fast-deploy/publish.aoci.sh
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" && pwd)"
@@ -20,9 +26,14 @@ if [ -n "$(git status --porcelain --untracked-files=all)" ]; then
   exit 1
 fi
 
-echo "发布 AOCI 正式资产..."
-BUILD_WEB_SKIP_PULL=1 ./fast-deploy/publish.aoci.sh
+if [ "${PUSH_WITH_AOCI:-0}" = "1" ]; then
+  echo "PUSH_WITH_AOCI=1：先发布 AOCI 正式资产..."
+  BUILD_WEB_SKIP_PULL=1 ./fast-deploy/publish.aoci.sh
+else
+  echo "跳过 AOCI 发布（发版热路径）。需要时再执行: ./fast-deploy/publish.aoci.sh"
+  echo "或: PUSH_WITH_AOCI=1 ./fast-deploy/push.sh"
+fi
 
 echo "推送主仓源码 ${REMOTE}/${BRANCH}..."
 git push "$REMOTE" "HEAD:$BRANCH"
-echo "完成: 主仓与 kuaigeyun-aoci 已同步推送。"
+echo "完成: 主仓已推送${PUSH_WITH_AOCI:+；AOCI 已同步}。"

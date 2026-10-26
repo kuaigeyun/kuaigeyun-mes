@@ -71,10 +71,9 @@ install_aoci_from_aoci_repo() {
     local d
     for d in "${AOCI_FORMAL_DIR_EXTRA[@]}"; do
         [ -d "$src_root/$d" ] || continue
-        rm -rf "$dest/$d"
         mkdir -p "$dest/$d"
         if command -v rsync >/dev/null 2>&1; then
-            rsync -a "$src_root/$d/" "$dest/$d/" || return 1
+            rsync -a --delete "$src_root/$d/" "$dest/$d/" || return 1
         else
             cp -a "$src_root/$d/." "$dest/$d/" || return 1
         fi
@@ -180,6 +179,10 @@ publish_aoci_to_repo() {
     git_path="$(_git_native_path "$repo_root")"
     mkdir -p "$repo_root/.aoci"
 
+    _tune_sibling_git_perf "$git_path"
+    # 与 dist 仓一致：禁止 CRLF 把整棵 .cursor 每次 add 重写一遍
+    printf '%s\n' '* -text' >"$repo_root/.gitattributes"
+
     log_info "发布 AOCI → ${repo_root}（仓根与主仓路径一致）"
     for f in "${AOCI_FORMAL_ROOT_FILES[@]}" "${AOCI_FORMAL_ROOT_EXTRA[@]}"; do
         [ -f "$PROJECT_ROOT/$f" ] || {
@@ -193,10 +196,10 @@ publish_aoci_to_repo() {
             log_error "缺少目录 ${PROJECT_ROOT}/${d}"
             return 1
         }
-        rm -rf "$repo_root/$d"
+        # 禁止 rm -rf 整树再拷：Windows 上会对 .cursor 数百文件反复 CRLF/rename 检测。
         mkdir -p "$repo_root/$d"
         if command -v rsync >/dev/null 2>&1; then
-            rsync -a "$PROJECT_ROOT/$d/" "$repo_root/$d/" || return 1
+            rsync -a --delete "$PROJECT_ROOT/$d/" "$repo_root/$d/" || return 1
         else
             cp -a "$PROJECT_ROOT/$d/." "$repo_root/$d/" || return 1
         fi
@@ -217,6 +220,7 @@ publish_aoci_to_repo() {
 - 勿手工改索引语义；由 Agent `aoci_maintain` / `aoci_update_entry` 后 `fast-deploy/publish.aoci.sh` 推送。
 - 新克隆主仓：`./fast-deploy/deploy.sh install-aoci` 同步到工作区（MCP `--repo` 仍指向主仓根）。
 - `aoci-source.meta.json` 记录对应主仓源码 commit。
+- 发版热路径不阻塞本仓：先 build.web / 源码 push，再按需 publish.aoci。
 EOF
     fi
 
@@ -226,14 +230,15 @@ EOF
         commit_msg="chore: aoci sync (aoci @ ${source_commit_short})"
     fi
 
-    _git_cmd -C "$git_path" add -A
-    if _git_cmd -C "$git_path" diff --staged --quiet; then
-        log_error "aoci 仓无变化，未提交（索引已与上次发布一致？）"
-        return 1
+    _git_cmd -C "$git_path" -c core.autocrlf=false -c core.safecrlf=false -c diff.renames=false add -A
+    if _git_cmd -C "$git_path" -c diff.renames=false diff --staged --quiet; then
+        log_ok "aoci 仓与上次发布一致，跳过提交/推送"
+        return 0
     fi
+    _git_cmd -C "$git_path" -c diff.renames=false diff --staged --shortstat || true
     WEB_DIST_COMMIT_AUTHOR_ARGS=()
     _web_dist_git_commit_author_args "$git_path"
-    _git_cmd -C "$git_path" "${WEB_DIST_COMMIT_AUTHOR_ARGS[@]}" commit -m "$commit_msg" || return 1
+    _git_cmd -C "$git_path" -c core.autocrlf=false -c diff.renames=false "${WEB_DIST_COMMIT_AUTHOR_ARGS[@]}" commit -q -m "$commit_msg" || return 1
     local clean_url auth_url
     clean_url="$(_git_strip_auth_url "$url")"
     auth_url="$(_git_auth_url "$clean_url" "$token")"

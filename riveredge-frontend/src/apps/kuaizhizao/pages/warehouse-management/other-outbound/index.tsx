@@ -804,6 +804,8 @@ const OtherOutboundPage: React.FC = () => {
                   <SyncPushHubButton
                     syncEnabled={false}
                     pushEnabled={toolbarSyncPush.pushEnabled}
+                    historySourceType="other_outbound"
+                    historyTargetProfiles={['kingdee_im_otheroutbill']}
                     size="middle"
                     renderPushPanel={({ active, close }) => (
                       <OtherOutboundDocumentPushPanel

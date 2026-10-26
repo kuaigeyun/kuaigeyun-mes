@@ -7555,6 +7555,18 @@ _web_dist_git_commit_author_args() {
     WEB_DIST_COMMIT_AUTHOR_ARGS=(-c "user.name=${name:-Web Dist Publish}" -c "user.email=${email}")
 }
 
+# 同级产物/认知仓：关掉 CRLF 与重命名检测，避免数千哈希文件每次发布做无用功。
+_tune_sibling_git_perf() {
+    local git_path="$1"
+    [ -n "$git_path" ] || return 0
+    _git_cmd -C "$git_path" config core.autocrlf false 2>/dev/null || true
+    _git_cmd -C "$git_path" config core.safecrlf false 2>/dev/null || true
+    _git_cmd -C "$git_path" config core.filemode false 2>/dev/null || true
+    _git_cmd -C "$git_path" config diff.renames false 2>/dev/null || true
+    _git_cmd -C "$git_path" config feature.manyFiles true 2>/dev/null || true
+    _git_cmd -C "$git_path" config status.showUntrackedFiles no 2>/dev/null || true
+}
+
 # 发版机：将 riveredge-frontend/dist 发布到 kuaigeyun-dist 仓根（方案 A）
 publish_web_dist_to_repo() {
     local web_dist_dir="$1" source_branch="$2" source_commit_full="$3" source_commit_short="$4" user_msg="$5"
@@ -7574,6 +7586,7 @@ publish_web_dist_to_repo() {
     repo_root="$path"
     git_path="$(_git_native_path "$repo_root")"
     mkdir -p "$repo_root"
+    _tune_sibling_git_perf "$git_path"
 
     log_info "发布 Web dist → ${repo_root}（仓根，不含 .git）"
     # 不要先删光再复制：产物按内容哈希命名，整树删除会让 Git 把全部文件当成删除+新增，

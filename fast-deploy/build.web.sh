@@ -12,7 +12,10 @@
 #   BUILD_WEB_SKIP_PULL=1           跳过「落后则自动 merge 拉取」（仅调试）
 #   BUILD_WEB_SKIP_DIST_PUBLISH=1   只构建不推 dist 仓（本地验证）
 #   BUILD_WEB_SKIP_NPM_BUILD=1      跳过 npm（沿用已有 riveredge-frontend/dist，仅发布 dist 仓）
+#   BUILD_WEB_SKIP_PRECOMPRESS=1    跳过 vite .gz/.br 预压缩（加快构建；Caddy 仍可 on-the-fly encode）
 #   BUILD_WEB_LEGACY_MAIN_DIST=1    旧行为：filter-repo + 在主仓提交 dist（不推荐）
+#
+# 注意：本脚本不跑 AOCI。发版热路径为 commit → build.web → push 源码；AOCI 延后见 publish.aoci.sh。
 
 set -euo pipefail
 export NODE_OPTIONS="--max-old-space-size=16384"
@@ -137,7 +140,9 @@ if [ "${BUILD_WEB_SKIP_DIST_PUBLISH:-0}" = "1" ]; then
   exit 0
 fi
 
+PUBLISH_START=$SECONDS
 publish_web_dist_to_repo "$WEB_DIST" "$UPSTREAM_BRANCH" "$SOURCE_COMMIT_FULL" "$SOURCE_COMMIT" "$USER_MSG" || exit 1
+echo "publish kuaigeyun-dist 耗时 $((SECONDS - PUBLISH_START))s"
 
 echo "完成: Web dist 已发布到 kuaigeyun-dist（主仓源码请单独 git push，不含 dist）"
 if [ "${AHEAD}" != "0" ] || [ "$(git rev-list --count "@{upstream}"..HEAD)" != "0" ]; then

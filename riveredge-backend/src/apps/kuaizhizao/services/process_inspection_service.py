@@ -71,6 +71,17 @@ class ProcessInspectionService(AppBaseService[ProcessInspection]):
         
         milestones = await get_document_milestones(tenant_id, "process_inspection", inspection_id)
         resp = ProcessInspectionResponse.model_validate(inspection)
+        from apps.kuaizhizao.services.quality_inspection_helpers import (
+            _enrich_inspection_template_sampling_fields,
+        )
+
+        enriched = await _enrich_inspection_template_sampling_fields(
+            tenant_id,
+            inspection,
+            {"quality_characteristics": resp.quality_characteristics},
+        )
+        if enriched.get("quality_characteristics") is not None:
+            resp = resp.model_copy(update={"quality_characteristics": enriched["quality_characteristics"]})
         resp = resp.model_copy(update={"lifecycle": get_process_inspection_lifecycle(inspection, milestones=milestones)})
         from apps.kuaizhizao.services.document_action_policy.enricher import (
             enrich_quality_inspection_capabilities_on_response,
@@ -296,6 +307,17 @@ class ProcessInspectionService(AppBaseService[ProcessInspection]):
                 conduct_update["review_time"] = resolve_business_datetime()
             await ProcessInspection.filter(tenant_id=tenant_id, id=inspection_id).update(
                 **conduct_update
+            )
+            inspection_model = await ProcessInspection.get(tenant_id=tenant_id, id=inspection_id)
+            from apps.kuaizhizao.services.quality_inspection_helpers import (
+                _apply_sampling_transfer_after_conduct,
+            )
+
+            await _apply_sampling_transfer_after_conduct(
+                tenant_id,
+                inspection_model,
+                lot_accepted=quality_status == "合格",
+                template_attr="quality_characteristics",
             )
             work_order_id = inspection_model.work_order_id
             operation_id = inspection_model.operation_id

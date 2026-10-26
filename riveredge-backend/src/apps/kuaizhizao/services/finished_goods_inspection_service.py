@@ -327,6 +327,17 @@ class FinishedGoodsInspectionService(AppBaseService[FinishedGoodsInspection]):
         
         milestones = await get_document_milestones(tenant_id, "finished_goods_inspection", inspection_id)
         resp = FinishedGoodsInspectionResponse.model_validate(inspection)
+        from apps.kuaizhizao.services.quality_inspection_helpers import (
+            _enrich_inspection_template_sampling_fields,
+        )
+
+        enriched = await _enrich_inspection_template_sampling_fields(
+            tenant_id,
+            inspection,
+            {"other_checks": resp.other_checks},
+        )
+        if enriched.get("other_checks") is not None:
+            resp = resp.model_copy(update={"other_checks": enriched["other_checks"]})
         resp = resp.model_copy(update={"lifecycle": get_finished_goods_inspection_lifecycle(inspection, milestones=milestones)})
         from apps.kuaizhizao.services.document_action_policy.enricher import (
             enrich_quality_inspection_capabilities_on_response,
@@ -544,6 +555,17 @@ class FinishedGoodsInspectionService(AppBaseService[FinishedGoodsInspection]):
                 conduct_update["review_time"] = resolve_business_datetime()
             await FinishedGoodsInspection.filter(tenant_id=tenant_id, id=inspection_id).update(
                 **conduct_update
+            )
+            inspection_model = await FinishedGoodsInspection.get(tenant_id=tenant_id, id=inspection_id)
+            from apps.kuaizhizao.services.quality_inspection_helpers import (
+                _apply_sampling_transfer_after_conduct,
+            )
+
+            await _apply_sampling_transfer_after_conduct(
+                tenant_id,
+                inspection_model,
+                lot_accepted=quality_status == "合格",
+                template_attr="other_checks",
             )
 
             updated_inspection = await self.get_finished_goods_inspection_by_id(tenant_id, inspection_id)

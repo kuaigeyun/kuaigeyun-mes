@@ -4708,6 +4708,8 @@ const MaterialsManagementPage: React.FC = () => {
                         <SyncPushHubButton
                           syncEnabled={toolbarSyncPush.syncEnabled}
                           pushEnabled={toolbarSyncPush.pushEnabled}
+                          historySourceType="material"
+                          historyTargetProfiles={['kingdee_bd_material']}
                           size="middle"
                           wrapButton={(hubButton) => (
                             <SyncFreshnessBadge

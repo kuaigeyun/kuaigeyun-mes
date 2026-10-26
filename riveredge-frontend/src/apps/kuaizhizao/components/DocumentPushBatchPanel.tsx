@@ -239,12 +239,18 @@ export function DocumentPushBatchPanel<T extends { id: number }>({
     [],
   );
 
-  const needsKingdeeConnector = useMemo(() => {
+  /** 含设置弹窗中的待添加目标；就绪判定与预览/推送不得只看已落列表的 targetProfiles */
+  const readinessProfiles = useMemo(() => {
     const profiles = new Set(targetProfiles);
     if (settingProfile) profiles.add(settingProfile);
     if (pendingNewProfile) profiles.add(pendingNewProfile);
-    return [...profiles].some((p) => kingdeeProfiles.includes(p));
-  }, [kingdeeProfiles, pendingNewProfile, settingProfile, targetProfiles]);
+    return [...profiles];
+  }, [pendingNewProfile, settingProfile, targetProfiles]);
+
+  const needsKingdeeConnector = useMemo(
+    () => readinessProfiles.some((p) => kingdeeProfiles.includes(p)),
+    [kingdeeProfiles, readinessProfiles],
+  );
 
   const selectedConnector = useMemo(
     () => connectors.find((row) => row.code === connectionCode),
@@ -436,18 +442,18 @@ export function DocumentPushBatchPanel<T extends { id: number }>({
 
   const profilesReady = useMemo(() => {
     if (!profilesLoaded || profilesLoading) return false;
-    if (!profileOptions.length || !targetProfiles.length) return false;
-    return targetProfiles.every((p) => allowedProfileSet.has(p));
+    if (!profileOptions.length || !readinessProfiles.length) return false;
+    return readinessProfiles.every((p) => allowedProfileSet.has(p));
   }, [
     allowedProfileSet,
     profileOptions.length,
     profilesLoaded,
     profilesLoading,
-    targetProfiles,
+    readinessProfiles,
   ]);
 
   const connectorReady = useMemo(() => {
-    const needsApiConnector = targetProfiles.some(
+    const needsApiConnector = readinessProfiles.some(
       (profile) => kingdeeProfiles.includes(profile) && (destinationKinds[profile] ?? 'api') === 'api',
     );
     if (!needsApiConnector) return true;
@@ -455,7 +461,7 @@ export function DocumentPushBatchPanel<T extends { id: number }>({
     if (!connectionCode) return false;
     if (matchSaveApi) {
       if (apisLoading) return false;
-      const kdProfiles = targetProfiles.filter(
+      const kdProfiles = readinessProfiles.filter(
         (profile) =>
           kingdeeProfiles.includes(profile) &&
           (destinationKinds[profile] ?? 'api') === 'api',
@@ -475,8 +481,8 @@ export function DocumentPushBatchPanel<T extends { id: number }>({
     kingdeeProfiles,
     matchSaveApi,
     pickSaveApiUuidForProfile,
+    readinessProfiles,
     saveApiUuid,
-    targetProfiles,
   ]);
 
   const pushReady = profilesReady && connectorReady;
@@ -490,7 +496,10 @@ export function DocumentPushBatchPanel<T extends { id: number }>({
     if (!profileOptions.length) {
       return t('app.kuaizhizao.documentPush.batch.noProfiles');
     }
-    if (!targetProfiles.length || !targetProfiles.every((p) => allowedProfileSet.has(p))) {
+    if (
+      !readinessProfiles.length ||
+      !readinessProfiles.every((p) => allowedProfileSet.has(p))
+    ) {
       return t('app.kuaizhizao.documentPush.batch.needTargetProfile');
     }
     if (needsKingdeeConnector && !connectionCode) {
@@ -499,7 +508,7 @@ export function DocumentPushBatchPanel<T extends { id: number }>({
     if (
       needsKingdeeConnector &&
       matchSaveApi &&
-      targetProfiles.some(
+      readinessProfiles.some(
         (profile) =>
           kingdeeProfiles.includes(profile) &&
           (destinationKinds[profile] ?? 'api') === 'api' &&
@@ -517,12 +526,12 @@ export function DocumentPushBatchPanel<T extends { id: number }>({
     matchSaveApi,
     needsKingdeeConnector,
     pickSaveApiUuidForProfile,
+    readinessProfiles,
     profileOptions.length,
     profilesLoaded,
     profilesLoading,
     saveApiUuid,
     t,
-    targetProfiles,
   ]);
 
   const pull = useUniPullQuery<T>({
@@ -555,11 +564,14 @@ export function DocumentPushBatchPanel<T extends { id: number }>({
       const apiUuid = saveApiUuidRef.current;
       const allowed = new Set(profileOptionsRef.current.map((o) => o.value));
       const onlyProfile = pushOnlyProfileRef.current;
-      const profiles = targetProfilesRef.current.filter((p) => {
-        if (!p || !allowed.has(p)) return false;
-        if (onlyProfile) return p === onlyProfile;
-        return (targetModesRef.current[p] ?? 'auto') === 'manual';
-      });
+      // 设置弹窗内推送：onlyProfile 可能仍是 pending，尚未写入 targetProfiles
+      const profiles = onlyProfile
+        ? allowed.has(onlyProfile)
+          ? [onlyProfile]
+          : []
+        : targetProfilesRef.current.filter(
+            (p) => p && allowed.has(p) && (targetModesRef.current[p] ?? 'auto') === 'manual',
+          );
       if (!profiles.length) {
         Modal.warning({
           title,
@@ -604,7 +616,11 @@ export function DocumentPushBatchPanel<T extends { id: number }>({
       }
       try {
         if (saveBinding && rememberBindingRef.current) {
-          const allProfiles = targetProfilesRef.current.filter((p) => p && allowed.has(p));
+          const listed = targetProfilesRef.current.filter((p) => p && allowed.has(p));
+          const allProfiles =
+            onlyProfile && allowed.has(onlyProfile) && !listed.includes(onlyProfile)
+              ? [...listed, onlyProfile]
+              : listed;
           const bound = allProfiles.map((profile) => ({
             target_profile: profile,
             push_mode: targetModesRef.current[profile] ?? 'auto',
@@ -810,11 +826,12 @@ export function DocumentPushBatchPanel<T extends { id: number }>({
     const apiUuid = saveApiUuidRef.current;
     const allowed = new Set(profileOptionsRef.current.map((o) => o.value));
     const onlyProfile = settingProfileRef.current;
-    const profiles = targetProfilesRef.current.filter((p) => {
-      if (!p || !allowed.has(p)) return false;
-      if (onlyProfile) return p === onlyProfile;
-      return true;
-    });
+    // 设置弹窗内预览：当前目标可能尚未落列表
+    const profiles = onlyProfile
+      ? allowed.has(onlyProfile)
+        ? [onlyProfile]
+        : []
+      : targetProfilesRef.current.filter((p) => p && allowed.has(p));
     if (!profiles.length) {
       Modal.warning({
         title: t('app.kuaizhizao.documentPush.previewTitle'),
