@@ -157,8 +157,8 @@ export interface SyncFromSourceConfig {
    * 只排序不隐藏，避免误绑其它业务接口时仍可选手动项。
    */
   preferredApiCodeSuffixes?: string[];
-  /** 与 SyncRunLog entity_type 一致；设置后弹窗展示「同步记录」Tab */
-  historySourceType?: string;
-  /** 主数据页走 master-data sync-run-history 等；缺省走 document-push/run-history */
+  /** 与 Hub source_type / SyncRunLog entity_type 一致；弹窗必展示「同步记录」Tab */
+  historySourceType: string;
+  /** 可选覆盖；缺省由 SyncFromSourceModal 按 historySourceType 自动选择 API */
   listSyncRunHistory?: import('../../apps/kuaizhizao/services/document-push').ListSyncRunHistoryFn;
 }

@@ -16,7 +16,8 @@ import {
   getApplicationConnectionListAll,
   type ApplicationConnection,
 } from '../../../services/applicationConnection';
-import { getAPIList, type API } from '../../../services/apiManagement';
+import type { API } from '../../../services/apiManagement';
+import { loadAllActiveApis, sortApisByPreferredHints } from '../../../utils/activeApiSelectOptions';
 import { ThemedSegmented } from '../../../components/themed-segmented/ThemedSegmented';
 import { getDataSourceListAllMatching, type DataSource } from '../../../services/dataSource';
 import { getDatasetList, type Dataset } from '../../../services/dataset';
@@ -36,6 +37,7 @@ export const DOCUMENT_PUSH_PROFILE_LABEL_KEYS: Record<string, string> = {
   kingdee_im_purinbill: 'app.kuaizhizao.documentPush.profile.kingdee_im_purinbill',
   kingdee_im_saloutbill: 'app.kuaizhizao.documentPush.profile.kingdee_im_saloutbill',
   kingdee_im_otheroutbill: 'app.kuaizhizao.documentPush.profile.kingdee_im_otheroutbill',
+  kingdee_im_otherinbill: 'app.kuaizhizao.documentPush.profile.kingdee_im_otherinbill',
   kingdee_im_surplusbill: 'app.kuaizhizao.documentPush.profile.kingdee_im_surplusbill',
   kingdee_im_deficitbill: 'app.kuaizhizao.documentPush.profile.kingdee_im_deficitbill',
   kingdee_stk_miscellaneous: 'app.kuaizhizao.documentPush.profile.kingdee_stk_miscellaneous',
@@ -96,6 +98,7 @@ export interface DocumentPushBatchPanelProps<T extends { id: number }> {
     pageSize: number;
     preferIds: number[];
   }) => Promise<{ data: T[]; total: number }>;
+  /** @deprecated 不再用于过滤下拉；写入接口列表与 sync-from-source 相同（全部启用接口，saveApiSearchHints 仅排序）。 */
   matchSaveApi?: (api: API, connection: ApplicationConnection) => boolean;
   preferSaveApi?: (items: API[]) => string | undefined;
   /** 多金蝶目标时按 profile 解析各自写入接口；缺省回落 preferSaveApi / 当前选中 */
@@ -135,7 +138,6 @@ export function DocumentPushBatchPanel<T extends { id: number }>({
   columns,
   getRowLabel,
   loadCandidates,
-  matchSaveApi,
   preferSaveApi = defaultPreferSaveApi,
   resolveSaveApiForProfile,
   saveApiSearchHints = EMPTY_STRING_ARRAY,
@@ -297,29 +299,15 @@ export function DocumentPushBatchPanel<T extends { id: number }>({
 
   const loadSaveApis = useCallback(
     async (connection: ApplicationConnection | undefined) => {
-      if (!connection || !matchSaveApi) {
+      if (!connection) {
         setSaveApis([]);
         setSaveApiUuid(undefined);
         return;
       }
       setApisLoading(true);
       try {
-        const res = await getAPIList({
-          is_active: true,
-          page: 1,
-          page_size: 100,
-        });
-        let items = (res.items || []).filter((api) => matchSaveApi(api, connection));
-        for (const hint of saveApiSearchHintsRef.current) {
-          if (items.length) break;
-          const byHint = await getAPIList({
-            is_active: true,
-            page: 1,
-            page_size: 100,
-            search: hint,
-          });
-          items = (byHint.items || []).filter((api) => matchSaveApi(api, connection));
-        }
+        let items = await loadAllActiveApis();
+        items = sortApisByPreferredHints(items, saveApiSearchHintsRef.current);
         setSaveApis(items);
         setSaveApiUuid((prev) => {
           if (prev && items.some((api) => api.uuid === prev)) return prev;
@@ -334,7 +322,7 @@ export function DocumentPushBatchPanel<T extends { id: number }>({
     },
     // saveApiHintsKey：内容变才重建；避免内联 ['生产汇报',…] 每帧换引用
     // eslint-disable-next-line react-hooks/exhaustive-deps -- hints via ref + key
-    [matchSaveApi, preferSaveApi, saveApiHintsKey],
+    [preferSaveApi, saveApiHintsKey],
   );
 
   useEffect(() => {
@@ -459,18 +447,14 @@ export function DocumentPushBatchPanel<T extends { id: number }>({
     if (!needsApiConnector) return true;
     if (connectorsLoading) return false;
     if (!connectionCode) return false;
-    if (matchSaveApi) {
-      if (apisLoading) return false;
-      const kdProfiles = readinessProfiles.filter(
-        (profile) =>
-          kingdeeProfiles.includes(profile) &&
-          (destinationKinds[profile] ?? 'api') === 'api',
-      );
-      if (
-        kdProfiles.some((profile) => !pickSaveApiUuidForProfile(profile, saveApiUuid))
-      ) {
-        return false;
-      }
+    if (apisLoading) return false;
+    const kdProfiles = readinessProfiles.filter(
+      (profile) =>
+        kingdeeProfiles.includes(profile) &&
+        (destinationKinds[profile] ?? 'api') === 'api',
+    );
+    if (kdProfiles.some((profile) => !pickSaveApiUuidForProfile(profile, saveApiUuid))) {
+      return false;
     }
     return true;
   }, [
@@ -479,7 +463,6 @@ export function DocumentPushBatchPanel<T extends { id: number }>({
     connectorsLoading,
     destinationKinds,
     kingdeeProfiles,
-    matchSaveApi,
     pickSaveApiUuidForProfile,
     readinessProfiles,
     saveApiUuid,
@@ -507,7 +490,6 @@ export function DocumentPushBatchPanel<T extends { id: number }>({
     }
     if (
       needsKingdeeConnector &&
-      matchSaveApi &&
       readinessProfiles.some(
         (profile) =>
           kingdeeProfiles.includes(profile) &&
@@ -523,7 +505,6 @@ export function DocumentPushBatchPanel<T extends { id: number }>({
     connectionCode,
     destinationKinds,
     kingdeeProfiles,
-    matchSaveApi,
     needsKingdeeConnector,
     pickSaveApiUuidForProfile,
     readinessProfiles,
@@ -602,7 +583,6 @@ export function DocumentPushBatchPanel<T extends { id: number }>({
       }
       if (
         needKd &&
-        matchSaveApi &&
         apiProfiles.some(
           (profile) =>
             kingdeeProfiles.includes(profile) && !pickSaveApiUuidForProfile(profile, apiUuid),
@@ -859,7 +839,6 @@ export function DocumentPushBatchPanel<T extends { id: number }>({
     }
     if (
       needKd &&
-      matchSaveApi &&
       apiProfiles.some(
         (profile) =>
           kingdeeProfiles.includes(profile) && !pickSaveApiUuidForProfile(profile, apiUuid),
@@ -923,7 +902,6 @@ export function DocumentPushBatchPanel<T extends { id: number }>({
   }, [
     failedTitleKey,
     kingdeeProfiles,
-    matchSaveApi,
     notReadyReason,
     profileLabel,
     pull.selectedRows,
@@ -1136,25 +1114,23 @@ export function DocumentPushBatchPanel<T extends { id: number }>({
           optionFilterProp="label"
           notFoundContent={t('app.kuaizhizao.documentPush.batch.connectorEmpty')}
         />
-        {matchSaveApi ? (
-          <>
-            <Typography.Text type="secondary" style={{ whiteSpace: 'nowrap', lineHeight: '32px' }}>
-              {t('app.kuaizhizao.documentPush.batch.apiPlaceholder')}
-            </Typography.Text>
-            <Select
-              style={{ width: '100%', maxWidth: 520 }}
-              loading={apisLoading}
-              placeholder={t('app.kuaizhizao.documentPush.batch.apiPlaceholder')}
-              options={apiOptions}
-              value={saveApiUuid}
-              onChange={(value) => setSaveApiUuid(value)}
-              allowClear={false}
-              showSearch
-              optionFilterProp="label"
-              notFoundContent={t('app.kuaizhizao.documentPush.batch.apiEmpty')}
-            />
-          </>
-        ) : null}
+        <>
+          <Typography.Text type="secondary" style={{ whiteSpace: 'nowrap', lineHeight: '32px' }}>
+            {t('app.kuaizhizao.documentPush.batch.apiPlaceholder')}
+          </Typography.Text>
+          <Select
+            style={{ width: '100%', maxWidth: 520 }}
+            loading={apisLoading}
+            placeholder={t('app.kuaizhizao.documentPush.batch.apiPlaceholder')}
+            options={apiOptions}
+            value={saveApiUuid}
+            onChange={(value) => setSaveApiUuid(value)}
+            allowClear={false}
+            showSearch
+            optionFilterProp="label"
+            notFoundContent={t('app.kuaizhizao.documentPush.batch.apiEmpty')}
+          />
+        </>
           </>
         ) : null}
       </div>

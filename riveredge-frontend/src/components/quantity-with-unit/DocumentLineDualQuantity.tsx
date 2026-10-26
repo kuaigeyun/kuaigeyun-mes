@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef } from 'react';
-import { InputNumber, Space } from 'antd';
+import { Space } from 'antd';
+import { UniInputNumber } from '../uni-input-number/UniInputNumber';
 import { MaterialUnitRoleBadge } from './MaterialUnitRoleBadge';
 import type { Material } from '../../apps/master-data/types/material';
 import { isFloatingMaterialUnit } from '../../apps/master-data/utils/materialConversionType';
@@ -23,6 +24,8 @@ export type DocumentLineDualQuantityProps = {
   unitField?: keyof DocumentDualQuantityValue;
   disabled?: boolean;
   quantityPrecision?: number;
+  /** 为 false 时仅数量框（明细表已有独立单位列时使用） */
+  inlineUnitWithQuantity?: boolean;
 };
 
 /**
@@ -37,6 +40,7 @@ export const DocumentLineDualQuantity: React.FC<DocumentLineDualQuantityProps> =
   unitField = 'material_unit',
   disabled = false,
   quantityPrecision = 4,
+  inlineUnitWithQuantity = true,
 }) => {
   const baseUnit = String(material?.baseUnit ?? material?.base_unit ?? '').trim();
   const auxUnit = useMemo(
@@ -203,6 +207,7 @@ export const DocumentLineDualQuantity: React.FC<DocumentLineDualQuantityProps> =
         onChange={handlePrimaryLineChange}
         disabled={disabled}
         quantityPrecision={quantityPrecision}
+        layout={inlineUnitWithQuantity ? 'combined' : 'quantity-only'}
       />
     );
   }
@@ -213,7 +218,7 @@ export const DocumentLineDualQuantity: React.FC<DocumentLineDualQuantityProps> =
     <Space orientation="vertical" size={4} style={{ width: '100%' }}>
       <Space size={8} style={{ width: '100%', alignItems: 'center' }}>
         <MaterialUnitRoleBadge role="primary" style={{ flexShrink: 0 }} />
-        <InputNumber
+        <UniInputNumber
           value={Number.isFinite(primaryBaseQty) ? primaryBaseQty : undefined}
           onChange={handleBaseQtyChange}
           min={0}
@@ -225,7 +230,7 @@ export const DocumentLineDualQuantity: React.FC<DocumentLineDualQuantityProps> =
       </Space>
       <Space size={8} style={{ width: '100%', alignItems: 'center' }}>
         <MaterialUnitRoleBadge role="aux" style={{ flexShrink: 0 }} />
-        <InputNumber
+        <UniInputNumber
           value={value?.aux_quantity ?? undefined}
           onChange={handleAuxQtyChange}
           min={0}

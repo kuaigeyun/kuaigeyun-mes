@@ -31,6 +31,7 @@ PROFILE_CONNECTOR_TYPE: Dict[str, str] = {
     "kingdee_im_purinbill": "kingdee_cosmic",
     "kingdee_im_saloutbill": "kingdee_cosmic",
     "kingdee_im_otheroutbill": "kingdee_cosmic",
+    "kingdee_im_otherinbill": "kingdee_cosmic",
     "kingdee_im_surplusbill": "kingdee_cosmic",
     "kingdee_im_deficitbill": "kingdee_cosmic",
     "oa_http_webhook": "Webhook",

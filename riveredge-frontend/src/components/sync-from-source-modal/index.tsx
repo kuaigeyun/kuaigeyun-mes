@@ -22,8 +22,9 @@ import {
   Typography,
 } from 'antd';
 import { SyncRunHistoryPanel } from '../sync-push-hub/SyncRunHistoryPanel';
+import { createDefaultSyncRunHistoryLoader } from './syncRunHistory';
 import { DeleteOutlined, PlusOutlined } from '@ant-design/icons';
-import { getAPIList } from '../../services/apiManagement';
+import { loadAllActiveApis } from '../../utils/activeApiSelectOptions';
 import { getCustomFieldsByTable } from '../../services/customField';
 import { getDatasetList } from '../../services/dataset';
 import { formatDateTimeBySiteSetting } from '../../utils/format';
@@ -151,7 +152,13 @@ export const SyncFromSourceModal: React.FC<SyncFromSourceModalProps> = ({
   /** 异步加载的可选字段（含自定义字段） */
   const [loadedAvailableFields, setLoadedAvailableFields] = useState<SyncTargetField[]>([]);
   const historySource = String(config.historySourceType || '').trim();
-  const showHistoryTab = Boolean(historySource);
+  const resolvedListSyncRunHistory = useMemo(
+    () =>
+      config.listSyncRunHistory ??
+      (historySource ? createDefaultSyncRunHistoryLoader(historySource) : undefined),
+    [config.listSyncRunHistory, historySource],
+  );
+  const showHistoryTab = Boolean(historySource && resolvedListSyncRunHistory);
   type SyncFromSourceTabKey = 'sync' | 'history';
   const [activeTab, setActiveTab] = useState<SyncFromSourceTabKey>('sync');
   const [lastOpen, setLastOpen] = useState(false);
@@ -313,20 +320,13 @@ export const SyncFromSourceModal: React.FC<SyncFromSourceModalProps> = ({
       const preferredSuffixes = (config.preferredApiCodeSuffixes || [])
         .map((item) => String(item || '').trim().toLowerCase())
         .filter(Boolean);
-      const apiOpts: { label: string; value: string; code: string }[] = [];
-      let apiPage = 1;
-      while (apiPage <= 50) {
-        const res = await getAPIList({ page: apiPage, page_size: 100, is_active: true });
-        apiOpts.push(
-          ...res.items.map((item) => ({
-            label: `${item.name} (${item.code})`,
-            value: item.uuid,
-            code: String(item.code || ''),
-          })),
-        );
-        if (res.items.length < 100 || apiOpts.length >= res.total) break;
-        apiPage += 1;
-      }
+      const apiOpts: { label: string; value: string; code: string }[] = (await loadAllActiveApis()).map(
+        (item) => ({
+          label: `${item.name} (${item.code})`,
+          value: item.uuid,
+          code: String(item.code || ''),
+        }),
+      );
       // 单位/物料等页各自优先展示本域预置接口，避免误选同源另一条
       if (preferredSuffixes.length) {
         apiOpts.sort((a, b) => {
@@ -1026,7 +1026,7 @@ export const SyncFromSourceModal: React.FC<SyncFromSourceModalProps> = ({
           <SyncRunHistoryPanel
             active={historyTabActive}
             sourceType={historySource}
-            listHistory={config.listSyncRunHistory}
+            listHistory={resolvedListSyncRunHistory}
             refreshNonce={historyRefreshNonce}
           />
         ) : null}

@@ -26,6 +26,7 @@ from apps.master_data.api.performance import router as performance_router
 from apps.master_data.api.product import router as product_router
 from apps.master_data.api.validation import router as validation_router
 from apps.master_data.api.management import router as management_router
+from apps.master_data.api.sync_run_history import router as sync_run_history_router
 
 # 创建主路由
 router = APIRouter(tags=["App - Master Data - Overview"])
@@ -55,6 +56,7 @@ router.include_router(performance_router)
 router.include_router(product_router)
 router.include_router(validation_router)
 router.include_router(management_router)
+router.include_router(sync_run_history_router)
 
 @router.get("/health")
 async def health_check():

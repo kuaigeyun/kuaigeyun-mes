@@ -78,6 +78,9 @@ import {
   resolveWarehouseDocListParams,
 } from '../../../utils/warehouseListCore';
 import { buildDocumentListHelpViewConfig, DOCUMENT_LIST_HELP_KEYS } from '../../../../../components/page-help-wiki';
+import { SyncPushHubButton } from '../../../../../components/sync-push-hub';
+import { useToolbarSyncPushFlags } from '../../../../../hooks/useToolbarSyncPushFlags';
+import OtherInboundDocumentPushPanel from './OtherInboundDocumentPushPanel';
 
 const REASON_TYPES_FALLBACK = [
   { value: '盘盈', label: '盘盈' },
@@ -184,6 +187,7 @@ const OtherInboundPage: React.FC = () => {
   const actionRef = useRef<ActionType>(null);
 
   const invalidateMenuBadgeCounts = useInvalidateMenuBadgeCounts();
+  const toolbarSyncPush = useToolbarSyncPushFlags('kuaizhizao:other-inbound');
   const [detailDrawerVisible, setDetailDrawerVisible] = useState(false);
   const [detailLoading, setDetailLoading] = useState(false);
   const [inboundDetail, setInboundDetail] = useState<OtherInboundDetail | null>(null);
@@ -528,6 +532,14 @@ const OtherInboundPage: React.FC = () => {
         .map((key) => listRowsRef.current.get(String(key)))
         .filter((row): row is OtherInbound => row != null),
     [selectedRowKeys],
+  );
+
+  const selectedOtherInboundIdsForDocumentPush = useMemo(
+    () =>
+      selectedOtherInboundForBatch
+        .filter((row) => Number(row.id) > 0)
+        .map((row) => Number(row.id)),
+    [selectedOtherInboundForBatch],
   );
 
   const canToolbarPrint =
@@ -908,6 +920,33 @@ const OtherInboundPage: React.FC = () => {
           }}
           selectedRowKeys={selectedRowKeys}
           onRowSelectionChange={setSelectedRowKeys}
+          showSyncButton={toolbarSyncPush.hubVisible && toolbarSyncPush.pushEnabled}
+          onSync={() => undefined}
+          syncToolbarExtra={
+            toolbarSyncPush.hubVisible && toolbarSyncPush.pushEnabled
+              ? () => (
+                  <SyncPushHubButton
+                    syncEnabled={false}
+                    pushEnabled={toolbarSyncPush.pushEnabled}
+                    historySourceType="other_inbound"
+                    historyTargetProfiles={['kingdee_im_otherinbill']}
+                    size="middle"
+                    renderPushPanel={({ active, close }) => (
+                      <OtherInboundDocumentPushPanel
+                        embedded
+                        open={active}
+                        onClose={close}
+                        inboundIds={selectedOtherInboundIdsForDocumentPush}
+                        onComplete={() => {
+                          actionRef.current?.reload?.();
+                          close();
+                        }}
+                      />
+                    )}
+                  />
+                )
+              : undefined
+          }
           showDeleteButton
           rowSelectionGetCheckboxProps={(record) => ({
             disabled: !isOtherInboundDeletable(record) && !isOtherInboundPrintable(record),

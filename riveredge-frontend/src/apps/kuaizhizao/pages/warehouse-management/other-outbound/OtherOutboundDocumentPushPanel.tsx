@@ -3,12 +3,13 @@
  */
 import React, { useCallback, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { ApplicationConnection } from '../../../../../services/applicationConnection';
 import type { API } from '../../../../../services/apiManagement';
 import { DocumentPushBatchPanel } from '../../../components/DocumentPushBatchPanel';
 import { warehouseApi } from '../../../services/production';
 import { normalizeWarehouseListResponse } from '../../../utils/warehouseListCore';
 import { renderDocumentStatusTag } from '../../../../../utils/documentLifecycleStatusTag';
+import { translateOtherOutboundReasonTypeLabel } from './otherOutboundReasonTypeLabels';
+import { renderWarehouseReasonTypeMarkerTag } from '../shared/warehouseMarkerTags';
 
 export interface OtherOutboundPushCandidate {
   id: number;
@@ -33,25 +34,6 @@ const OO_KINGDEE_PROFILES = ['kingdee_im_otheroutbill'];
 const OO_SAVE_API_HINTS = ['otheroutbill', '其他出库', 'im_otheroutbill', 'batch_add_im_otheroutbill'];
 
 const PUSHABLE_STATUSES = new Set(['已出库', '已完成', 'processed', 'COMPLETED', 'POSTED']);
-
-function isKingdeeImOtheroutbillBatchAddApi(
-  api: API,
-  connection: ApplicationConnection | undefined,
-): boolean {
-  if (!connection) return false;
-  if (api.connection_uuid && api.connection_uuid !== connection.uuid) return false;
-  const code = String(api.code || '').toLowerCase();
-  const path = String(api.path || '').toLowerCase();
-  const name = String(api.name || '').toLowerCase();
-  const hay = `${code} ${path} ${name}`;
-  if (code.includes('batch_add_im_otheroutbill') || code.includes('push_im_otheroutbill')) return true;
-  const isBatchAdd = path.includes('/batchadd') || hay.includes('batchadd') || hay.includes('batch_add');
-  const isOtherOut =
-    hay.includes('otheroutbill') ||
-    hay.includes('im_otheroutbill') ||
-    name.includes('其他出库');
-  return isBatchAdd && isOtherOut;
-}
 
 function preferOtheroutbillApiUuid(items: API[]): string | undefined {
   const preferred =
@@ -105,6 +87,11 @@ export const OtherOutboundDocumentPushPanel: React.FC<OtherOutboundDocumentPushP
         dataIndex: 'reason_type',
         width: 100,
         ellipsis: true,
+        render: (v: string | undefined) =>
+          renderWarehouseReasonTypeMarkerTag(
+            translateOtherOutboundReasonTypeLabel(t, v),
+            v,
+          ),
       },
       {
         title: t('app.kuaizhizao.warehouseOutbound.col.warehouse'),
@@ -117,6 +104,16 @@ export const OtherOutboundDocumentPushPanel: React.FC<OtherOutboundDocumentPushP
         dataIndex: 'status',
         width: 100,
         render: (v: string | undefined) => renderDocumentStatusTag(v),
+      },
+    ],
+    [t],
+  );
+
+  const bindActionOptions = useMemo(
+    () => [
+      {
+        label: t('app.kuaizhizao.warehouseOutbound.action.confirmOutbound'),
+        value: 'confirm',
       },
     ],
     [t],
@@ -157,6 +154,13 @@ export const OtherOutboundDocumentPushPanel: React.FC<OtherOutboundDocumentPushP
     [],
   );
 
+  const loadBinding = useCallback(() => warehouseApi.otherOutbound.getPushBinding(), []);
+  const saveBinding = useCallback(
+    (payload: Parameters<typeof warehouseApi.otherOutbound.savePushBinding>[0]) =>
+      warehouseApi.otherOutbound.savePushBinding(payload),
+    [],
+  );
+
   if (!open) return null;
 
   return (
@@ -178,9 +182,11 @@ export const OtherOutboundDocumentPushPanel: React.FC<OtherOutboundDocumentPushP
       columns={columns}
       getRowLabel={(row) => row.outbound_code || String(row.id)}
       loadCandidates={loadCandidates}
-      matchSaveApi={isKingdeeImOtheroutbillBatchAddApi}
       preferSaveApi={preferOtheroutbillApiUuid}
       saveApiSearchHints={OO_SAVE_API_HINTS}
+      loadBinding={loadBinding}
+      saveBinding={saveBinding}
+      bindActionOptions={bindActionOptions}
       showScheduleControls={false}
       successCountKey="app.kuaizhizao.documentPush.batch.success"
       partialCountKey="app.kuaizhizao.documentPush.batch.partial"

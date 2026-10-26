@@ -280,6 +280,7 @@ export const PurchaseReceiptCreateModal: React.FC<PurchaseReceiptCreateModalProp
                   scenario="purchase"
                   quantityPrecision={quantityDecimals}
                   materialId={materialId}
+                  inlineUnitWithQuantity
                 />
               );
             }}

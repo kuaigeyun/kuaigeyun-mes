@@ -16,6 +16,8 @@ export type DocumentLineDualQuantityColumnOptions = {
   scenario?: MaterialScenario;
   quantityPrecision?: number;
   materialId?: number | string | null;
+  /** 明细表已有独立单位列时为 false（默认）；无单位列的弹窗传 true */
+  inlineUnitWithQuantity?: boolean;
 };
 
 export const DocumentLineDualQuantityFormCell: React.FC<DocumentLineDualQuantityColumnOptions> = ({
@@ -27,6 +29,7 @@ export const DocumentLineDualQuantityFormCell: React.FC<DocumentLineDualQuantity
   scenario = 'purchase',
   quantityPrecision = 4,
   materialId,
+  inlineUnitWithQuantity = false,
 }) => {
   const [material, setMaterial] = React.useState<Material | null>(null);
 
@@ -68,6 +71,7 @@ export const DocumentLineDualQuantityFormCell: React.FC<DocumentLineDualQuantity
               quantityField={quantityField as keyof DocumentDualQuantityValue}
               unitField={unitField as keyof DocumentDualQuantityValue}
               quantityPrecision={quantityPrecision}
+              inlineUnitWithQuantity={inlineUnitWithQuantity}
               value={value}
               onChange={(next) => {
                 const rowQty =

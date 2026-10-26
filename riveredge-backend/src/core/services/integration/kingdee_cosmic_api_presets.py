@@ -25,6 +25,9 @@ BIZ_BD_MATERIALGROUP = "bd_materialgroup"
 BIZ_BD_MEASUREUNITS = "bd_measureunits"
 BIZ_BD_MULTIMEASUREUNIT = "bd_multimeasureunit"
 BIZ_BD_SUPPLIER = "bd_supplier"
+SUPPLIER_GETSUPPLIER_PATH = "kapi/v2/fd81/basedata/bd_supplier/getsupplier"
+SUPPLIER_GETSUPPLIER_PRESET_CODE_SUFFIX = "getsupplier_bd_supplier"
+SUPPLIER_GETSUPPLIER_PRESET_NAME = "【自定义】苍穹按组织获取供应商"
 BIZ_BD_CUSTOMER = "bd_customer"
 BIZ_BD_WAREHOUSE = "bd_warehouse"
 BIZ_PM_PURORDERBILL = "pm_purorderbill"
@@ -39,18 +42,32 @@ IM_PURINBILL_ACCEPTOR_FIELD = "fd81_yanshou"
 # 库存管理：销售出库单批量新增（出站）
 BIZ_IM_SALOUTBILL = "im_saloutbill"
 IM_SALOUTBILL_BATCH_ADD_PATH = f"kapi/v2/im/{BIZ_IM_SALOUTBILL}/batchAdd"
+IM_SALOUTBILL_BATCH_SUBMIT_PATH = f"kapi/v2/im/{BIZ_IM_SALOUTBILL}/batchSubmit"
+IM_SALOUTBILL_BATCH_AUDIT_PATH = f"kapi/v2/im/{BIZ_IM_SALOUTBILL}/batchAudit"
 IM_SALOUTBILL_BATCH_ADD_PRESET_CODE_SUFFIX = "batch_add_im_saloutbill"
 # 库存管理：其他出库单批量新增（出站）
 BIZ_IM_OTHEROUTBILL = "im_otheroutbill"
 IM_OTHEROUTBILL_BATCH_ADD_PATH = f"kapi/v2/im/{BIZ_IM_OTHEROUTBILL}/batchAdd"
+IM_OTHEROUTBILL_BATCH_SUBMIT_PATH = f"kapi/v2/im/{BIZ_IM_OTHEROUTBILL}/batchSubmit"
+IM_OTHEROUTBILL_BATCH_AUDIT_PATH = f"kapi/v2/im/{BIZ_IM_OTHEROUTBILL}/batchAudit"
 IM_OTHEROUTBILL_BATCH_ADD_PRESET_CODE_SUFFIX = "batch_add_im_otheroutbill"
+# 库存管理：其他入库单批量新增（出站）
+BIZ_IM_OTHERINBILL = "im_otherinbill"
+IM_OTHERINBILL_BATCH_ADD_PATH = f"kapi/v2/im/{BIZ_IM_OTHERINBILL}/batchAdd"
+IM_OTHERINBILL_BATCH_SUBMIT_PATH = f"kapi/v2/im/{BIZ_IM_OTHERINBILL}/batchSubmit"
+IM_OTHERINBILL_BATCH_AUDIT_PATH = f"kapi/v2/im/{BIZ_IM_OTHERINBILL}/batchAudit"
+IM_OTHERINBILL_BATCH_ADD_PRESET_CODE_SUFFIX = "batch_add_im_otherinbill"
 # 库存管理：盘盈单批量新增（出站）
 BIZ_IM_SURPLUSBILL = "im_surplusbill"
 IM_SURPLUSBILL_BATCH_ADD_PATH = f"kapi/v2/im/{BIZ_IM_SURPLUSBILL}/batchAdd"
+IM_SURPLUSBILL_BATCH_SUBMIT_PATH = f"kapi/v2/im/{BIZ_IM_SURPLUSBILL}/batchSubmit"
+IM_SURPLUSBILL_BATCH_AUDIT_PATH = f"kapi/v2/im/{BIZ_IM_SURPLUSBILL}/batchAudit"
 IM_SURPLUSBILL_BATCH_ADD_PRESET_CODE_SUFFIX = "batch_add_im_surplusbill"
 # 库存管理：盘亏单批量新增（出站）
 BIZ_IM_DEFICITBILL = "im_deficitbill"
 IM_DEFICITBILL_BATCH_ADD_PATH = f"kapi/v2/im/{BIZ_IM_DEFICITBILL}/batchAdd"
+IM_DEFICITBILL_BATCH_SUBMIT_PATH = f"kapi/v2/im/{BIZ_IM_DEFICITBILL}/batchSubmit"
+IM_DEFICITBILL_BATCH_AUDIT_PATH = f"kapi/v2/im/{BIZ_IM_DEFICITBILL}/batchAudit"
 IM_DEFICITBILL_BATCH_ADD_PRESET_CODE_SUFFIX = "batch_add_im_deficitbill"
 # 库存管理：库存余额 / 即时库存查询（入站）
 # 库存余额真源：开放平台 API 编码 getInventoryAvbQty（库存查询接口API）
@@ -105,7 +122,7 @@ MATERIAL_GROUP_PRESET_CODE_SUFFIX = "query_material_group"
 UNIT_SYNC_MATERIAL_SELECT = "number,name,baseunit.number,baseunit.name"
 # 物料同步：编码/名称/规格/基础单位/分组（字段以本环境模型为准，可微调）
 MATERIAL_SYNC_SELECT = (
-    "number,name,modelnum,baseunit.number,baseunit.name,group.number,group.name"
+    "number,name,modelnum,baseunit.number,baseunit.name,group.number,group.name,status,enable"
 )
 GOODS_CLASS_QUERY_PATH = "kapi/v2/gmc/mdr_goodsclass/getMalGoodsClass"
 
@@ -147,8 +164,8 @@ def build_inventory_balance_query_preset_body(
     page_size: int = 200,
 ) -> Dict[str, Any]:
     """
-    库存余额 getInventoryAvbQty：请求体为顶层 params + pageNo/pageSize（勿包 data）。
-    params.org 出站时取连接器组织；预设可不填。
+    库存余额 getInventoryAvbQty：请求体为顶层 params、pageNo、pageSize、showNumber（勿包 data）。
+    params.org 出站时取连接器组织；showNumber 必填（开放平台 Boolean，与 params 同级）。
     """
     params: Dict[str, Any] = {}
     org = str(org_number or "").strip()
@@ -158,6 +175,7 @@ def build_inventory_balance_query_preset_body(
         "params": params,
         "pageNo": int(page_no or 1),
         "pageSize": int(page_size or 200),
+        "showNumber": False,
     }
 
 
@@ -168,7 +186,7 @@ def build_inventory_balance_query_preset() -> KingdeeCosmicApiPreset:
         "description": (
             "库存管理「库存查询接口API」（API 编码 getInventoryAvbQty）。"
             f"请求地址 /{IM_GET_INVENTORY_AVB_QTY_PATH}。"
-            "请求体为顶层 params、pageNo、pageSize（勿包进 data）；"
+            "请求体为顶层 params、pageNo、pageSize、showNumber（Boolean，与 params 同级，勿包进 data）；"
             "params.org 出站时取连接器组织编码，勿在预设里写死；"
             "可选 material / warehouse / location / lotnum（多选逗号分隔）。"
             "返回行含可用量等字段，供即时库存入站同步映射（数量优先 avbqty）。"
@@ -274,11 +292,18 @@ def supplier_preset_needs_upgrade(
     method: Any = None,
     request_body: Any = None,
     request_params: Any = None,
+    *,
+    code: Any = None,
 ) -> bool:
     """POST …/bd_supplier/query；合法空 data 分页不升级，占位 WANG 模板须清掉。"""
     if str(method or "").upper() not in ("", "POST"):
         return True
     lower = str(path or "").lower().replace("\\", "/")
+    if "/bd_supplier/getsupplier" in lower.rstrip("/"):
+        return False
+    code_lower = str(code or "").strip().lower()
+    if "getsupplier" in code_lower and "bd_supplier" in code_lower:
+        return False
     if not lower or lower.endswith("/basedata/b") or lower.endswith("/basedata/bd"):
         return True
     if f"/{BIZ_BD_SUPPLIER}/batchquery" in lower:
@@ -327,6 +352,8 @@ def inventory_balance_preset_needs_upgrade(
         return True
     # 历史预设把 BU-00000 写死在 params.org，须升级为空并由连接器注入
     if str(params.get("org") or "").strip().upper() == "BU-00000":
+        return True
+    if "showNumber" not in request_body:
         return True
     return False
 
@@ -434,6 +461,17 @@ def measureunits_preset_needs_upgrade(
     return "baseunit.number" not in select or "baseunit.name" not in select
 
 
+def _material_batchquery_data_has_createorg_filter(request_body: Any) -> bool:
+    if not isinstance(request_body, dict):
+        return False
+    data = request_body.get("data")
+    if not isinstance(data, dict):
+        return False
+    from core.services.integration.kingdee_cosmic_paths import _is_createorg_filter_key
+
+    return any(_is_createorg_filter_key(k) for k in data)
+
+
 def material_preset_needs_upgrade(
     path: Any,
     request_body: Any = None,
@@ -443,10 +481,16 @@ def material_preset_needs_upgrade(
     lower = str(path or "").lower().replace("\\", "/")
     if f"/{BIZ_BD_MATERIAL}/batchquery" not in lower:
         return False
+    if _material_batchquery_data_has_createorg_filter(request_body):
+        return True
     select = _resolve_request_select(request_body, request_params).lower().replace(" ", "")
     if not select:
         return True
-    return "baseunit.number" not in select or "baseunit.name" not in select
+    if "baseunit.number" not in select or "baseunit.name" not in select:
+        return True
+    if "status" not in select or "enable" not in select:
+        return True
+    return False
 
 
 def build_supplier_query_preset() -> KingdeeCosmicApiPreset:
@@ -462,12 +506,49 @@ def build_supplier_query_preset() -> KingdeeCosmicApiPreset:
             "POST /v2/basedata/bd_supplier/query。"
             "请求体 data 内 createorg_number、number、status 等为数组（均可选）；"
             "pageNo、pageSize 与 data 同级。"
-            "默认与物料一致：data 为空仅分页；需筛组织/状态再在 data 内加数组。"
-            "按编码查可在 data.number 传 [\"编码\"]。勿使用未发布的 …/batchQuery。"
+            "默认与物料一致：data 为空仅分页；勿用 createorg_number 当子公司范围。"
+            "连接器有组织时，同步会拉 bd_suppliercommon/batchQuery 与主档按编码交集。"
+            "按编码查可在 data.number 传 [\"编码\"]。勿使用未发布的 …/bd_supplier/batchQuery。"
         ),
         "path": f"kapi/v2/basedata/{BIZ_BD_SUPPLIER}/query",
         "method": "POST",
         "request_body": build_supplier_query_preset_body(),
+    }
+
+
+def build_supplier_getsupplier_preset_body() -> Dict[str, Any]:
+    return {
+        "data": {},
+        "pageNo": 1,
+        "pageSize": 500,
+    }
+
+
+def supplier_getsupplier_preset_needs_upgrade(path: Any, code: Any = None) -> bool:
+    """自定义 getsupplier 须指向 fd81/…/getsupplier，不得仍为标品 …/query。"""
+    lower = str(path or "").lower().replace("\\", "/").split("?", 1)[0].rstrip("/")
+    if lower.endswith("/bd_supplier/getsupplier"):
+        return False
+    code_lower = str(code or "").strip().lower()
+    if "getsupplier" in code_lower:
+        return True
+    return False
+
+
+def build_supplier_getsupplier_preset() -> KingdeeCosmicApiPreset:
+    return {
+        "code_suffix": SUPPLIER_GETSUPPLIER_PRESET_CODE_SUFFIX,
+        "name": SUPPLIER_GETSUPPLIER_PRESET_NAME,
+        "description": (
+            "【自定义】按组织获取供应商（API 编码 getsupplier；非标品 query）。"
+            f"请求地址 /{SUPPLIER_GETSUPPLIER_PATH}。"
+            "返回行含 org_number（使用组织），供应商同步会按连接器管理组织过滤行，"
+            "不用 createorg_number。data.org_number 出站时由连接器组织填充；"
+            "仍支持 pageNo/pageSize 分页。"
+        ),
+        "path": SUPPLIER_GETSUPPLIER_PATH,
+        "method": "POST",
+        "request_body": build_supplier_getsupplier_preset_body(),
     }
 
 
@@ -481,6 +562,8 @@ def build_material_batch_query_preset() -> KingdeeCosmicApiPreset:
             f"请求 select={MATERIAL_SYNC_SELECT}，便于同步自动映射："
             "主编码←number，名称←name，规格←modelnum，"
             "基础单位←baseunit.number/name，分组←group.number/name。"
+            "集团创建、子公司管理时，勿写 createorg_number（创建组织）；"
+            "若需与苍穹列表同范围，可在 data 按开放平台字段试 org_number（管理组织.编码）。"
             "字段名若与本环境模型不一致，请在接口管理中微调 select。"
         ),
         "path": f"kapi/v2/basedata/{BIZ_BD_MATERIAL}/batchQuery",
@@ -937,6 +1020,9 @@ def build_im_otheroutbill_batch_add_sample_body() -> Dict[str, Any]:
                 "invscheme_number": "REPLACE_INVSCHEME",
                 "billno": "LOCAL-OO-SAMPLE",
                 "comment": "快格云其他出库出站样例",
+                "pickdept_number": "REPLACE_PICKDEPT",
+                "pickeroperator_number": "REPLACE_PICKER",
+                "customer_number": "REPLACE_CUSTOMER",
                 "billentry": [
                     {
                         "material_number": "REPLACE_MATERIAL",
@@ -951,6 +1037,60 @@ def build_im_otheroutbill_batch_add_sample_body() -> Dict[str, Any]:
     }
 
 
+def build_im_otherinbill_batch_add_sample_body() -> Dict[str, Any]:
+    return {
+        "data": [
+            {
+                "biztime": "2026-01-01",
+                "bookdate": "2026-01-01",
+                "org_number": "REPLACE_ORG",
+                "billtype_number": "REPLACE_BILLTYPE",
+                "biztype_number": "REPLACE_BIZTYPE",
+                "invscheme_number": "REPLACE_INVSCHEME",
+                "billno": "LOCAL-OI-SAMPLE",
+                "comment": "快格云其他入库出站样例",
+                "bizdept_number": "REPLACE_DEPT",
+                "bizoperator_operatornumber": "REPLACE_OPERATOR",
+                "billentry": [
+                    {
+                        "material_number": "REPLACE_MATERIAL",
+                        "linetype_number": "REPLACE_LINETYPE",
+                        "invstatus_number": "REPLACE_INVSTATUS",
+                        "invtype_number": "REPLACE_INVTYPE",
+                        "ownertype": "bos_org",
+                        "keepertype": "bos_org",
+                        "owner_number": "REPLACE_ORG",
+                        "keeper_number": "REPLACE_ORG",
+                        "warehouse_number": "REPLACE_WAREHOUSE",
+                        "unit_number": "pcs",
+                        "qty": 1,
+                    }
+                ],
+            }
+        ]
+    }
+
+
+def build_im_otherinbill_batch_add_preset() -> KingdeeCosmicApiPreset:
+    return {
+        "code_suffix": IM_OTHERINBILL_BATCH_ADD_PRESET_CODE_SUFFIX,
+        "name": "苍穹其他入库单批量新增",
+        "description": (
+            f"库存管理其他入库单批量新增（API 编码 batchAdd）。"
+            f"请求地址 /v2/im/{BIZ_IM_OTHERINBILL}/batchAdd。"
+            "请求体 data 为单据数组；头必填含 org_number、billtype_number、biztype_number、"
+            "invscheme_number、biztime、billentry；"
+            "明细必填 linetype_number、material_number、unit_number、qty、warehouse_number、"
+            "invstatus_number、invtype_number、ownertype、keepertype、owner_number、keeper_number。"
+            "样例中 REPLACE_* 请改为本环境真实编码后联调；billno 可写本地入库单号。"
+        ),
+        "path": IM_OTHERINBILL_BATCH_ADD_PATH,
+        "method": "POST",
+        "sync_direction": "push",
+        "request_body": build_im_otherinbill_batch_add_sample_body(),
+    }
+
+
 def build_im_otheroutbill_batch_add_preset() -> KingdeeCosmicApiPreset:
     return {
         "code_suffix": IM_OTHEROUTBILL_BATCH_ADD_PRESET_CODE_SUFFIX,
@@ -960,6 +1100,8 @@ def build_im_otheroutbill_batch_add_preset() -> KingdeeCosmicApiPreset:
             f"请求地址 /v2/im/{BIZ_IM_OTHEROUTBILL}/batchAdd。"
             "请求体 data 为单据数组；头必填含 org_number、billtype_number、biztype_number、"
             "invscheme_number、biztime、billentry；"
+            "头必填含领用部门 pickdept_number、领用人 pickeroperator_number；"
+            "领用部门与客户 customer_number 不能同时为空。"
             "明细必填 linetype_number、material_number、unit_number、qty、warehouse_number。"
             "样例中 REPLACE_* 请改为本环境真实编码后联调；billno 可写本地出库单号。"
         ),
@@ -1110,6 +1252,7 @@ def list_kingdee_cosmic_api_presets() -> List[KingdeeCosmicApiPreset]:
         build_material_group_batch_query_preset(),
         build_material_group_goods_class_preset(),
         build_supplier_query_preset(),
+        build_supplier_getsupplier_preset(),
         _basedata_batch_query_preset(
             code_suffix="query_customer",
             name="苍穹查询客户",
@@ -1145,6 +1288,7 @@ def list_kingdee_cosmic_api_presets() -> List[KingdeeCosmicApiPreset]:
         build_im_purinbill_add2_preset(),
         build_im_saloutbill_batch_add_preset(),
         build_im_otheroutbill_batch_add_preset(),
+        build_im_otherinbill_batch_add_preset(),
         build_im_surplusbill_batch_add_preset(),
         build_im_deficitbill_batch_add_preset(),
     ]

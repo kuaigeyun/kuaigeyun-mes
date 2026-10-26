@@ -17561,6 +17561,7 @@ export default {
   'app.kuaizhizao.documentPush.profile.kingdee_im_purinbill': '金蝶苍穹采购入库单',
   'app.kuaizhizao.documentPush.profile.kingdee_im_saloutbill': '金蝶苍穹销售出库单',
   'app.kuaizhizao.documentPush.profile.kingdee_im_otheroutbill': '金蝶苍穹其他出库单',
+  'app.kuaizhizao.documentPush.profile.kingdee_im_otherinbill': '金蝶苍穹其他入库单',
   'app.kuaizhizao.documentPush.profile.kingdee_im_surplusbill': '金蝶苍穹盘盈单',
   'app.kuaizhizao.documentPush.profile.kingdee_im_deficitbill': '金蝶苍穹盘亏单',
   'app.kuaizhizao.otherOutbound.documentPush.title': '推送外部系统',
@@ -17569,6 +17570,12 @@ export default {
     '勾选已出库其他出库单，选择苍穹连接器与其他出库写入接口后推送。',
   'app.kuaizhizao.otherOutbound.documentPush.searchPlaceholder': '按出库单号搜索',
   'app.kuaizhizao.otherOutbound.documentPush.needSelect': '请先勾选要推送的其他出库单',
+  'app.kuaizhizao.warehouseOtherInbound.documentPush.title': '推送外部系统',
+  'app.kuaizhizao.warehouseOtherInbound.documentPush.hint': '按已添加的推送目标写出已入库的其他入库单',
+  'app.kuaizhizao.warehouseOtherInbound.documentPush.pipelineDesc':
+    '勾选已入库其他入库单，选择苍穹连接器与其他入库写入接口后推送。',
+  'app.kuaizhizao.warehouseOtherInbound.documentPush.searchPlaceholder': '按入库单号搜索',
+  'app.kuaizhizao.warehouseOtherInbound.documentPush.needSelect': '请先勾选要推送的其他入库单',
   'app.kuaizhizao.stocktaking.documentPush.title': '推送外部系统',
   'app.kuaizhizao.stocktaking.documentPush.hint': '按已添加的推送目标写出已完成盘点单中的盘盈/盘亏行',
   'app.kuaizhizao.stocktaking.documentPush.pipelineDesc':
@@ -17968,6 +17975,13 @@ export default {
   'app.kuaizhizao.documentAction.purchase_order.pull_from_replenishment_suggestion.target': '采购订单',
   // warehouse outbound (hub + sub-pages)
   'app.kuaizhizao.warehouseOutbound.title': '出库管理',
+  'app.kuaizhizao.warehouseOutbound.createSalesDelivery': '新建销售出库单',
+  'app.kuaizhizao.warehouseOutbound.createSalesDeliveryModal': '新建销售出库单',
+  'app.kuaizhizao.warehouseOutbound.createLinesTitle': '出库明细',
+  'app.kuaizhizao.warehouseOutbound.field.customer': '客户',
+  'app.kuaizhizao.warehouseOutbound.selectCustomerRequired': '请选择客户',
+  'app.kuaizhizao.warehouseOutbound.msg.needValidSalesDeliveryLine':
+    '请至少添加一行有效明细（物料与出库数量）',
   'app.kuaizhizao.warehouseOutbound.capability.outbound_hub.confirm.not_pending': '当前状态不可确认出库',
   'app.kuaizhizao.warehouseOutbound.capability.outbound_hub.confirm.pending_audit': '单据待审核，通过后方可确认出库',
   'app.kuaizhizao.warehouseOutbound.capability.outbound_hub.confirm.outsource_issue': '委外发料不支持在此确认',
@@ -18307,6 +18321,17 @@ export default {
   'app.kuaizhizao.otherOutbound.col.deliveryTime': '出库时间',
   'app.kuaizhizao.otherOutbound.field.reasonType': '原因类型',
   'app.kuaizhizao.otherOutbound.field.reasonDesc': '原因说明',
+  'app.kuaizhizao.otherOutbound.field.pickDepartment': '领用部门',
+  'app.kuaizhizao.otherOutbound.field.pickDepartmentPlaceholder': '请选择领用部门',
+  'app.kuaizhizao.otherOutbound.field.picker': '领用人',
+  'app.kuaizhizao.otherOutbound.field.pickerPlaceholder': '请选择领用人',
+  'app.kuaizhizao.otherOutbound.field.pickerOperatorNumber': '领用人工号',
+  'app.kuaizhizao.otherOutbound.field.pickerOperatorNumberPlaceholder': '金蝶供应链业务员工号',
+  'app.kuaizhizao.otherOutbound.field.pickerOperatorNumberExtra':
+    '与金蝶职员编码一致，外推时写入 pickeroperator_number',
+  'app.kuaizhizao.otherOutbound.field.customer': '客户',
+  'app.kuaizhizao.otherOutbound.field.customerPlaceholder': '客户领用时选择，与领用部门二选一',
+  'app.kuaizhizao.otherOutbound.msg.pickDeptOrCustomerRequired': '请选择领用部门或客户',
   'app.kuaizhizao.otherOutbound.field.selectReasonType': '请选择原因类型',
   'app.kuaizhizao.otherOutbound.reason.loss': '盘亏',
   'app.kuaizhizao.otherOutbound.reason.sample': '样品',
@@ -32043,6 +32068,94 @@ export default {
   'pages.dashboard.updateLogTab.all': '全部',
   'pages.dashboard.updateLogTab.dedicated': '定制',
   'pages.dashboard.updateLog.badge.dedicated': '定制',
+  'pages.dashboard.updateLog.entries.other-inbound-kingdee-push-bind-r01.title':
+    '其他入库外推与采购入库对齐',
+  'pages.dashboard.updateLog.entries.other-inbound-kingdee-push-bind-r01.description':
+    '其他入库单列表支持金蝶苍穹其他入库外推与出站绑定，绑定「确认入库」后可在确认入库成功时自动推送；需在角色中勾选显示推送与 other-inbound:push。',
+  'pages.dashboard.updateLog.entries.other-outbound-kingdee-header-fields-r01.title':
+    '其他出库新建可填领用部门与领用人',
+  'pages.dashboard.updateLog.entries.other-outbound-kingdee-header-fields-r01.description':
+    '新建其他出库单表头增加领用部门、领用人、金蝶工号与客户，外推金蝶时优先使用单据字段，与采购入库采购员字段同一思路。',
+  'pages.dashboard.updateLog.entries.other-outbound-push-bind-confirm-r01.title':
+    '其他出库外推绑定按钮与采购入库对齐',
+  'pages.dashboard.updateLog.entries.other-outbound-push-bind-confirm-r01.description':
+    '外推目标设置中绑定按钮改为「确认出库」，可保存出站配置；自动推送在确认出库成功后触发，与采购入库确认入库一致。',
+  'pages.dashboard.updateLog.entries.other-outbound-confirm-batch-r01.title':
+    '其他出库确认可补录批号',
+  'pages.dashboard.updateLog.entries.other-outbound-confirm-batch-r01.description':
+    '其他出库列表确认出库改为与出库 Hub 相同的预览弹窗，待出库单可在确认前选择或分摊批号；新建明细亦增加批号列。',
+  'pages.dashboard.updateLog.entries.kingdee-other-outbound-pick-header-r01.title':
+    '其他出库推送金蝶补领用部门与领用人',
+  'pages.dashboard.updateLog.entries.kingdee-other-outbound-pick-header-r01.description':
+    '外推其他出库单写入领用部门、领用人与客户字段，可从业务配置或写入接口样例继承采购入库同源编码；缺项时推送前给出明确配置提示。',
+  'pages.dashboard.updateLog.entries.document-push-api-list-unified-r01.title':
+    '出站目标设置列出全部写入接口',
+  'pages.dashboard.updateLog.entries.document-push-api-list-unified-r01.description':
+    '单据外推目标设置的数据接口下拉与入站同步相同，展示全部启用接口；本业务推荐接口仍可通过 hints 排序靠前，不再按单据类型硬过滤只剩一条。',
+  'pages.dashboard.updateLog.entries.other-outbound-manual-confirm-r01.title':
+    '其他出库恢复待出库与确认出库',
+  'pages.dashboard.updateLog.entries.other-outbound-manual-confirm-r01.description':
+    '新建其他出库单不再因仓储自动出库参数直接过账，须在列表点确认出库；执行状态展示为已出库而非销售已交货。',
+  'pages.dashboard.updateLog.entries.uni-input-number-select-on-focus-r01.title':
+    '单据数量输入聚焦全选',
+  'pages.dashboard.updateLog.entries.uni-input-number-select-on-focus-r01.description':
+    '单据明细数量与单价等数字框聚焦时默认全选；已有独立单位列时数量格不再重复挤单位，并保证数字框最小宽度可读。',
+  'pages.dashboard.updateLog.entries.other-outbound-reason-type-label-r01.title':
+    '其他出库单原因类型显示中文',
+  'pages.dashboard.updateLog.entries.other-outbound-reason-type-label-r01.description':
+    '列表与详情、外推候选中的原因类型按数据字典与标准码解析为中文标签，不再直接展示英文内部码。',
+  'pages.dashboard.updateLog.entries.kingdee-im-outbound-submit-audit-r01.title':
+    '仓储出库外推金蝶后自动提交审核',
+  'pages.dashboard.updateLog.entries.kingdee-im-outbound-submit-audit-r01.description':
+    '其他出库与销售出库推送苍穹保存成功后，可配置 batchSubmit 与 batchAudit 自动过账；其他出库保存体须含领用部门、领用人及明细出库货主。',
+  'pages.dashboard.updateLog.entries.kingdee-other-outbound-push-r01.title':
+    '其他出库可推送金蝶苍穹',
+  'pages.dashboard.updateLog.entries.kingdee-other-outbound-push-r01.description':
+    '仓储参数可配置苍穹其他出库头字段与 Save 接口；列表外推在批号、仓位与单位映射就绪后可落库金蝶其他出库单。盘盈盘亏需在配置中心补全对应苍穹单据类型编码后再推。',
+  'pages.dashboard.updateLog.entries.sales-delivery-blank-create-r01.title':
+    '销售出库支持空白建单',
+  'pages.dashboard.updateLog.entries.sales-delivery-blank-create-r01.description':
+    '销售出库 Hub 与销售管理出库单列表增加「新建销售出库单」，无需先选销售订单即可录入客户、仓库与明细并保存草稿。',
+  'pages.dashboard.updateLog.entries.sync-run-log-orm-baseline-r01.title':
+    '修复同步运行记录无法写入',
+  'pages.dashboard.updateLog.entries.sync-run-log-orm-baseline-r01.description':
+    '运行时 ORM 基线补登记 SyncRunLog，修复物料等入站同步提示「同步运行记录写入失败」且同步记录 Tab 始终为空；表 core_sync_run_logs 无需重复迁移。',
+  'pages.dashboard.updateLog.entries.inventory-avbqty-shownumber-r01.title':
+    '苍穹库存余额查询补 showNumber',
+  'pages.dashboard.updateLog.entries.inventory-avbqty-shownumber-r01.description':
+    'getInventoryAvbQty 请求体须与开放平台一致：顶层 showNumber（Boolean）与 params 同级；缺则苍穹报 showNumber is null。接口库升级后可正常读库存余额。',
+  'pages.dashboard.updateLog.entries.supplier-sync-bulk-write-r01.title':
+    '供应商同步写入改为批量',
+  'pages.dashboard.updateLog.entries.supplier-sync-bulk-write-r01.description':
+    '供应商从源同步不再逐条走 SupplyChainService 创建/更新，改为预加载编码、内存合并字段后 bulk_create/bulk_update（与物料同步一致），约千条级写入明显加快。',
+  'pages.dashboard.updateLog.entries.supplier-sync-getsupplier-path-fix-r01.title':
+    '修复 getsupplier 误调 suppliercommon',
+  'pages.dashboard.updateLog.entries.supplier-sync-getsupplier-path-fix-r01.description':
+    '自定义 getsupplier 在接口测试/同步拉数时会误走标品 supplier 升级逻辑，把路径改回 bd_supplier/query。已排除 getsupplier，并在 test_api 时自动写回 fd81/bd_supplier/getsupplier。',
+  'pages.dashboard.updateLog.entries.supplier-sync-getsupplier-custom-r01.title':
+    '供应商同步支持自定义 getsupplier',
+  'pages.dashboard.updateLog.entries.supplier-sync-getsupplier-custom-r01.description':
+    '同步源为开放平台自定义「按组织获取供应商」/v2/fd81/basedata/bd_supplier/getsupplier 时，按返回行 org_number（使用组织）与连接器管理组织过滤，并自动写入 data.org_number；接口库可加载【自定义】预设。标品 bd_supplier/query 仍走 suppliercommon 交集。',
+  'pages.dashboard.updateLog.entries.supplier-sync-cosmic-org-scope-r01.title':
+    '供应商同步按管理组织取交集',
+  'pages.dashboard.updateLog.entries.supplier-sync-cosmic-org-scope-r01.description':
+    '供应商从 bd_supplier/query 拉集团主档后，连接器配置了管理组织（非 BU-00000）时自动分页拉 bd_suppliercommon 的 org_number 范围，与主档按编码交集；不再用 createorg_number 当子公司范围。开放平台须发布 bd_suppliercommon/batchQuery（与物料 materialcommon 同类）。',
+  'pages.dashboard.updateLog.entries.material-sync-cosmic-active-filter-r01.title':
+    '物料同步按苍穹启用与审核过滤',
+  'pages.dashboard.updateLog.entries.material-sync-cosmic-active-filter-r01.description':
+    '物料同步：bd_material 强制带 status/enable，「仅有效」按已审核且启用过滤；连接器有管理组织时用 bd_materialcommon 与主档取交集，避免集团全量 2161 条灌入子公司（与苍穹约 2125 条更接近）。',
+  'pages.dashboard.updateLog.entries.material-sync-zero-fetch-guard-r01.title':
+    '修复物料同步误筛组织拉取 0 条',
+  'pages.dashboard.updateLog.entries.material-sync-zero-fetch-guard-r01.description':
+    '集团创建物料分配子公司场景下，物料 batchQuery 不再写入或保留 data.createorg_number；全量同步源端 0 条时明确失败提示。',
+  'pages.dashboard.updateLog.entries.uni-import-toolbar-icon-only-r01.title':
+    '列表导入按钮窄宽仅图标',
+  'pages.dashboard.updateLog.entries.uni-import-toolbar-icon-only-r01.description':
+    'UniTable 工具栏宽度不足时，导入（含物料多类型导入下拉）与导出/同步一致自动收起文案仅保留图标并带 Tooltip；明细表头导入同样随宽度切换。',
+  'pages.dashboard.updateLog.entries.sync-from-source-run-history-all-r01.title':
+    '全部同步弹窗内置同步记录',
+  'pages.dashboard.updateLog.entries.sync-from-source-run-history-all-r01.description':
+    '凡使用 SyncFromSourceModal 的页面（单位/客商/物料/BOM/工序/仓库/订单/工单/报工/库存等）均含「同步配置 | 同步记录」；主数据统一写 core_sync_run_logs 并可查运行历史。',
   'pages.dashboard.updateLog.entries.warehouse-sync-run-history-api-r01.title':
     '仓库同步记录改走主数据接口',
   'pages.dashboard.updateLog.entries.warehouse-sync-run-history-api-r01.description':

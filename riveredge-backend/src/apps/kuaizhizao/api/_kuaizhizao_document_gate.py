@@ -18,6 +18,7 @@ _EXTERNAL_PUSH_BY_SOURCE: dict[str, str] = {
     "purchase_receipt": "kuaizhizao:inbound:push",
     "sales_delivery": "kuaizhizao:outbound:push",
     "other_outbound": "kuaizhizao:other-outbound:push",
+    "other_inbound": "kuaizhizao:other-inbound:push",
     "stocktaking": "kuaizhizao:warehouse-management-stocktaking:push",
     "material_batch": "kuaizhizao:inventory:push",
     "material": "master-data:material:push",
@@ -37,6 +38,26 @@ _INBOUND_ONLY_HISTORY_PERMISSION: dict[str, tuple[str, ...]] = {
     "warehouse": (
         "master-data:warehouse:warehouse:read",
         "master-data:warehouse:warehouse:update",
+    ),
+    "customer": (
+        "master-data:supply-chain:customer:read",
+        "master-data:supply-chain:customer:update",
+    ),
+    "supplier": (
+        "master-data:supply-chain:supplier:read",
+        "master-data:supply-chain:supplier:update",
+    ),
+    "unit": (
+        "master-data:material-unit:read",
+        "master-data:material-unit:update",
+    ),
+    "material": (
+        "master-data:material:read",
+        "master-data:material:update",
+    ),
+    "material_group": (
+        "master-data:material:read",
+        "master-data:material:update",
     ),
 }
 
