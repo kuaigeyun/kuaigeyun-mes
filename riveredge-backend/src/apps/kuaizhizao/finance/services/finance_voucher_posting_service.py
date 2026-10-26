@@ -210,6 +210,10 @@ class FinanceVoucherPostingService:
             payment_method=payment.payment_method,
             bank_account_id=payment.bank_account_id,
         )
+        if bool(getattr(payment, "require_payment_voucher", False)):
+            attachments = getattr(payment, "attachments", None)
+            if not isinstance(attachments, list) or len(attachments) == 0:
+                raise ValidationError("该付款单要求上传付款凭证，请先上传后再确认")
         await self._assert_bank_funds_for_voucher(
             bank_svc, tenant_id, voucher_type="payment", row=payment
         )

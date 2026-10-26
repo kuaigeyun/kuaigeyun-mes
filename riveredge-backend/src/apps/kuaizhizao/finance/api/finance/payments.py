@@ -113,6 +113,11 @@ async def create_payment(
             supplier_id = int(pull_preview.get("supplier_id") or supplier_id)
             supplier_name = str(pull_preview.get("supplier_name") or supplier_name or "")
 
+        require_payment_voucher = bool(data.require_payment_voucher)
+        if pull_preview and str(data.source_type or "").strip() == "payment_application":
+            # 取自付款申请真源，禁止客户端改写门禁标志
+            require_payment_voucher = bool(pull_preview.get("require_payment_voucher"))
+
         payment_payload = {
             "tenant_id": tenant_id,
             "payment_code": code,
@@ -133,6 +138,7 @@ async def create_payment(
             "settlement_type": data.settlement_type or "normal",
             "status": "Draft",
             "notes": data.notes,
+            "require_payment_voucher": require_payment_voucher,
             "attachments": data.attachments,
         }
         apply_create_audit(payment_payload, current_user)

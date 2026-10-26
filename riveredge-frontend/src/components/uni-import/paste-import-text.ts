@@ -1,12 +1,20 @@
 /**
  * Excel → Univer 粘贴：优先从 text/html 的 x:num / ss:Type=Number 取完整数值原文，
  * text/plain 常为显示截断值，不能单独依赖。
+ *
+ * 日期例外：Excel HTML 常为「显示 2026-10-25 + x:num=46320」。若按数值精度逻辑会误取序列号，
+ * 须保留日历文案（或把序列号归一成 YYYY-MM-DD）。
  */
+
+import { normalizeImportSpreadsheetDate } from '../../utils/importSpreadsheetDate';
 
 /** Univer CellValueType.FORCE_STRING */
 export const CELL_FORCE_STRING = 4;
 
 const NUMERIC_RE = /^\d+(\.\d+)?([eE][+-]?\d+)?$/;
+/** 剪贴板/显示里常见的日历日期文案 */
+const DATE_DISPLAY_RE =
+  /^(\d{4}[-/.]\d{1,2}[-/.]\d{1,2}|\d{1,2}[-/.]\d{1,2}[-/.]\d{4}|\d{8})([ T].*)?$/;
 
 function fractionalDigits(value: string): number {
   const cleaned = value.trim().replace(/,/g, '');
@@ -15,9 +23,30 @@ function fractionalDigits(value: string): number {
   return cleaned.length - dot - 1;
 }
 
+function looksLikeDateDisplay(raw: string): boolean {
+  return DATE_DISPLAY_RE.test(raw.trim());
+}
+
+/** Excel 日期序列常见区间（约 1954～2173 年）；仅与日期显示对照时使用，勿单独把数量当成日期 */
+function looksLikeExcelDateSerial(raw: string): boolean {
+  const s = raw.trim().replace(/,/g, '');
+  if (!NUMERIC_RE.test(s)) return false;
+  const n = Number(s);
+  return Number.isFinite(n) && n >= 20000 && n <= 100000;
+}
+
 function pickRicherText(a: string, b: string): string {
   const na = a.trim().replace(/,/g, '');
   const nb = b.trim().replace(/,/g, '');
+
+  // 显示为日期、属性为序列号 → 保留日期（勿取 46320）。勿把两侧都是数字的数量格误判成日期。
+  if (looksLikeDateDisplay(na) && looksLikeExcelDateSerial(nb)) {
+    return normalizeImportSpreadsheetDate(na) ?? na;
+  }
+  if (looksLikeDateDisplay(nb) && looksLikeExcelDateSerial(na)) {
+    return normalizeImportSpreadsheetDate(nb) ?? nb;
+  }
+
   const aNum = NUMERIC_RE.test(na);
   const bNum = NUMERIC_RE.test(nb);
   if (aNum && bNum) {

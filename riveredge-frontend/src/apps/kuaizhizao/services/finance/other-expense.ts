@@ -14,6 +14,22 @@ export type OtherVoucherLine = {
   gl_account_code?: string;
 };
 
+export type RelatedPurchaseReceiptRef = {
+  id: number;
+  code: string;
+};
+
+export type OtherExpensePurchaseReceiptLinkCandidate = {
+  id: number;
+  code: string;
+  receipt_code?: string;
+  supplier_id?: number | null;
+  supplier_name?: string;
+  source_status?: string;
+  source_date?: string;
+  amount?: number;
+};
+
 export type OtherExpenseVoucher = {
   id: number;
   expense_code: string;
@@ -27,6 +43,7 @@ export type OtherExpenseVoucher = {
   status: string;
   notes?: string;
   attachments?: unknown[];
+  related_purchase_receipts?: RelatedPurchaseReceiptRef[] | null;
   lines: OtherVoucherLine[];
   capabilities?: Record<string, { allowed: boolean; reason?: string }>;
   /** 审核后 MiscVoucherFinanceBridge 回写 */
@@ -44,6 +61,16 @@ export const otherExpenseService = {
   update: (id: number, data: Record<string, unknown>) =>
     apiRequest<OtherExpenseVoucher>(`${base}/${id}`, { method: 'PUT', data }),
   delete: (id: number) => apiRequest(`${base}/${id}`, { method: 'DELETE' }),
+  listPurchaseReceiptLinkCandidates: (params: {
+    supplier_id: number;
+    skip?: number;
+    limit?: number;
+    keyword?: string;
+  }) =>
+    apiRequest<{ data: OtherExpensePurchaseReceiptLinkCandidate[]; total: number; success: boolean }>(
+      `${base}/pull-candidates/purchase-receipts`,
+      { method: 'GET', params },
+    ),
   submit: (id: number) => apiRequest<OtherExpenseVoucher>(`${base}/${id}/submit`, { method: 'POST' }),
   approve: (id: number, body?: { review_remarks?: string }) =>
     apiRequest<OtherExpenseVoucher>(`${base}/${id}/approve`, { method: 'POST', data: { approved: true, ...body } }),

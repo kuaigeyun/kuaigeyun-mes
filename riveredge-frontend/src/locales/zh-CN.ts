@@ -4423,11 +4423,11 @@ export default {
   'app.kuaioa.welfare.amountTotal': '金额合计',
   'app.kuaioa.annualStats.title': '年度工资统计',
   'app.kuaioa.annualStats.hint':
-    '按当年已确认工资结算汇总。先选车间可联动人员下拉；也可批量导入 1～12 月应发工资（写入对应月结算单并确认）。月工资为应发小计。',
+    '按当年已确认工资结算汇总。先选车间可联动人员下拉；也可批量导入 1～12 月应发工资、生活费与社保（写入对应月结算单并确认）。月工资为应发小计。',
   'app.kuaioa.annualStats.namePlaceholder': '姓名或工号',
   'app.kuaioa.annualStats.employeePlaceholder': '选择人员（随车间联动）',
   'app.kuaioa.annualStats.emptyYear':
-    '该年没有已确认的工资结算。请先完成工资结算并确认，或使用导入写入月度工资，或选择人员查询。',
+    '该年没有已确认的工资结算。请先完成工资结算并确认，或使用导入写入月度工资/生活费/社保，或选择人员查询。',
   'app.kuaioa.annualStats.emptyName':
     '没有匹配的员工，请核对档案或调整车间筛选后重试。',
   'app.kuaioa.annualStats.yearInvalid': '请输入有效年份',
@@ -4446,9 +4446,9 @@ export default {
   'app.kuaioa.annualStats.importWorkshopRequired': '缺少车间（请填行内车间、筛选车间或档案车间）',
   'app.kuaioa.annualStats.importAmountInvalid': '月份金额格式无效',
   'app.kuaioa.annualStats.importAmountNegative': '月份金额不能为负',
-  'app.kuaioa.annualStats.importNoMonth': '请至少填写一列月份工资',
+  'app.kuaioa.annualStats.importNoMonth': '请至少填写一列月份金额（工资/生活费/社保）',
   'app.kuaioa.annualStats.importSuccess':
-    '已导入 {{lines}} 条月度工资，涉及 {{settlements}} 张结算单并已确认',
+    '已导入 {{lines}} 条月度明细，涉及 {{settlements}} 张结算单并已确认',
   'app.kuaioa.personalPayroll.title': '个人工资明细',
   'app.kuaioa.personalPayroll.hint': '按已确认结算汇总每月工资金额、支出金额与结余金额。',
   'app.kuaioa.personalPayroll.needEmployee': '请选择员工与年份',
@@ -4728,6 +4728,9 @@ export default {
   'app.kuaicaiwu.otherIncome.field.counterpartyKind': '往来类型',
   'app.kuaicaiwu.otherIncome.field.counterpartyName': '往来对象',
   'app.kuaicaiwu.otherIncome.field.notes': '备注',
+  'app.kuaicaiwu.otherIncome.field.department': '部门',
+  'app.kuaicaiwu.otherIncome.field.attachments': '附件',
+  'app.kuaicaiwu.otherIncome.amountTotal': '金额合计',
   'app.kuaicaiwu.otherIncome.counterparty.none': '无',
   'app.kuaicaiwu.otherIncome.counterparty.customer': '客户',
   'app.kuaicaiwu.otherIncome.counterparty.supplier': '供应商',
@@ -4749,6 +4752,7 @@ export default {
   'app.kuaicaiwu.otherIncome.quickAddCategoryFailed': '保存类别失败',
   'app.kuaicaiwu.otherIncome.line.amount': '金额',
   'app.kuaicaiwu.otherIncome.line.description': '摘要',
+  'app.kuaicaiwu.otherIncome.line.payee': '领款人',
   'app.kuaicaiwu.otherIncome.linesRequired': '请至少填写一行有效明细',
   'app.kuaicaiwu.otherIncome.loadFailed': '加载单据失败',
   'app.kuaicaiwu.otherIncome.submit': '提交',
@@ -4789,6 +4793,21 @@ export default {
   'app.kuaicaiwu.otherExpense.field.counterpartyKind': '往来类型',
   'app.kuaicaiwu.otherExpense.field.counterpartyName': '往来对象',
   'app.kuaicaiwu.otherExpense.field.notes': '备注',
+  'app.kuaicaiwu.otherExpense.field.department': '部门',
+  'app.kuaicaiwu.otherExpense.field.attachments': '附件',
+  'app.kuaicaiwu.otherExpense.amountTotal': '金额合计',
+  'app.kuaicaiwu.otherExpense.relatedPurchaseReceipts': '关联采购入库',
+  'app.kuaicaiwu.otherExpense.linkPurchaseReceipt': '选择采购入库单',
+  'app.kuaicaiwu.otherExpense.linkPurchaseReceiptTitle': '选择采购入库单',
+  'app.kuaicaiwu.otherExpense.selectSupplierFirst': '请先选择供应商',
+  'app.kuaicaiwu.otherExpense.selectPurchaseReceiptRequired': '请至少选择一张采购入库单',
+  'app.kuaicaiwu.otherExpense.loadPurchaseReceiptFailed': '加载采购入库单失败',
+  'app.kuaicaiwu.otherExpense.pull.searchPlaceholder': '搜索入库单号/供应商',
+  'app.kuaicaiwu.otherExpense.pull.col.receiptCode': '入库单号',
+  'app.kuaicaiwu.otherExpense.pull.col.supplier': '供应商',
+  'app.kuaicaiwu.otherExpense.pull.col.status': '状态',
+  'app.kuaicaiwu.otherExpense.pull.col.date': '业务日期',
+  'app.kuaicaiwu.otherExpense.pull.col.amount': '金额',
   'app.kuaicaiwu.otherExpense.counterparty.none': '无',
   'app.kuaicaiwu.otherExpense.counterparty.customer': '客户',
   'app.kuaicaiwu.otherExpense.counterparty.supplier': '供应商',
@@ -4810,6 +4829,9 @@ export default {
   'app.kuaicaiwu.otherExpense.quickAddCategoryFailed': '保存类别失败',
   'app.kuaicaiwu.otherExpense.line.amount': '金额',
   'app.kuaicaiwu.otherExpense.line.description': '摘要',
+  'app.kuaicaiwu.otherExpense.line.payee': '领款人',
+  'app.kuaicaiwu.otherExpense.line.payeePlaceholder': '请选择领款人',
+  'app.kuaicaiwu.otherExpense.line.payeeRequired': '员工垫付须选择领款人',
   'app.kuaicaiwu.otherExpense.linesRequired': '请至少填写一行有效明细',
   'app.kuaicaiwu.otherExpense.loadFailed': '加载单据失败',
   'app.kuaicaiwu.otherExpense.submit': '提交',
@@ -7835,6 +7857,14 @@ export default {
   'app.haoligo.equipment.documents.outputDatasetParamRequired': '请选择或填写与 SQL 占位符一致的参数名',
   'app.haoligo.equipment.documents.outputDatasetParamPh': '下拉选择参数名，或直接输入',
   'app.haoligo.equipment.documents.outputDatasetParamSaved': '已保存',
+  'app.haoligo.equipment.documents.outputBackfillDeptBtn': '回填生产部门',
+  'app.haoligo.equipment.documents.outputBackfillDeptNeedColumn':
+    '请先在「数据集」中选择「生产部门列」并保存，再回填历史单据',
+  'app.haoligo.equipment.documents.outputBackfillDeptConfirmTitle': '回填历史生产部门？',
+  'app.haoligo.equipment.documents.outputBackfillDeptConfirmDesc':
+    '仅处理生产部门为空且已填制令单号的单据：优先从历史带出快照取值，否则按当前数据集配置重查制令单。已有部门的单据不会被覆盖。',
+  'app.haoligo.equipment.documents.outputBackfillDeptOk':
+    '回填完成：更新 {{updated}} / 扫描 {{scanned}}，跳过 {{skipped}}，制令单查询失败 {{queryFailed}}',
   'app.haoligo.equipment.documents.outputWorkOrderRequired': '请先填写制令单号',
   'app.haoligo.equipment.documents.outputWorkOrderPh': '选填；不填写时可只选设备并录入产量',
   'app.haoligo.equipment.documents.outputWorkOrderTooltip':
@@ -21728,6 +21758,8 @@ export default {
   'app.kuaicaiwu.purchaseInvoice.pull.col.materialSpec': '规格',
   'app.kuaicaiwu.purchaseInvoice.pull.col.unitPrice': '单价',
   'app.kuaicaiwu.purchaseInvoice.pull.col.lineAmount': '金额',
+  'app.kuaicaiwu.purchaseInvoice.pull.col.occupiedAmount': '已占用',
+  'app.kuaicaiwu.purchaseInvoice.pull.col.thisInvoiceAmount': '本次开票',
   'app.kuaicaiwu.purchaseInvoice.pull.converted': '已创建',
   'app.kuaicaiwu.purchaseInvoice.pull.convertible': '可创建',
   'app.kuaicaiwu.purchaseInvoice.form.invoiceNumberRequired': '请输入发票号码',
@@ -32068,6 +32100,38 @@ export default {
   'pages.dashboard.updateLogTab.all': '全部',
   'pages.dashboard.updateLogTab.dedicated': '定制',
   'pages.dashboard.updateLog.badge.dedicated': '定制',
+  'pages.dashboard.updateLog.entries.other-expense-link-purchase-receipt-r01.title':
+    '其他费用支出可关联供应商采购入库单',
+  'pages.dashboard.updateLog.entries.other-expense-link-purchase-receipt-r01.description':
+    '往来类型为供应商时，选择供应商后可弹出该供应商的采购入库单进行多选关联；明细区也可再次打开取单，详情中可查看关联入库单号。',
+  'pages.dashboard.updateLog.entries.other-expense-advance-payee-dept-r01.title':
+    '其他费用支出支持部门、附件与员工垫付领款人',
+  'pages.dashboard.updateLog.entries.other-expense-advance-payee-dept-r01.description':
+    '其他费用支出（及收入）表单可选择部门并上传附件，明细显示金额合计；收付方式为员工垫付时，支出明细须填写领款人。',
+  'pages.dashboard.updateLog.entries.misc-voucher-approve-payable-tx-r01.title':
+    '修复其他费用收支审核报错却显示已审核',
+  'pages.dashboard.updateLog.entries.misc-voucher-approve-payable-tx-r01.description':
+    '其他费用支出/收入在需自动生成应付或应收时，提交与审核会先校验往来对象；审核状态与挂账同事务提交，避免提示失败但刷新后已是已审核且未生成应收应付。',
+  'pages.dashboard.updateLog.entries.partner-statement-pdf-playwright-path-r01.title':
+    '修复对账单导出 PDF 找不到浏览器',
+  'pages.dashboard.updateLog.entries.partner-statement-pdf-playwright-path-r01.description':
+    '导出 PDF / 打印时若 Playwright 浏览器路径被设成无效目录（如跨机 Linux 路径），会自动回退到本机可用的 Chromium，对账单导出不再因此失败。',
+  'pages.dashboard.updateLog.entries.purchase-invoice-gl-tax-orm-r01.title':
+    '修复采购发票创建报税务设置连接错误',
+  'pages.dashboard.updateLog.entries.purchase-invoice-gl-tax-orm-r01.description':
+    '从采购入库或合并开票创建进项发票时，税务设置模型已纳入宿主财务管理注册，不再出现 default_connection 为空而无法保存。',
+  'pages.dashboard.updateLog.entries.purchase-invoice-pull-occupied-i18n-r01.title':
+    '修复采购收票取单明细列文案',
+  'pages.dashboard.updateLog.entries.purchase-invoice-pull-occupied-i18n-r01.description':
+    '采购收票取单弹窗明细表「已占用」「本次开票」列补齐中文文案，不再显示国际化键名。',
+  'pages.dashboard.updateLog.entries.payment-app-unpost-rollback-r01.title':
+    '修复付款单删除后申请无法再次付款',
+  'pages.dashboard.updateLog.entries.payment-app-unpost-rollback-r01.description':
+    '付款单撤回确认、作废或删除时，会按剩余已确认付款单重算付款申请的已付与待付金额，状态回到可再次下推；并回填此前删除付款单后卡在「已付款」的申请。',
+  'pages.dashboard.updateLog.entries.payment-require-voucher-persist-r01.title':
+    '修复付款申请「需上传付款凭证」下推后无效',
+  'pages.dashboard.updateLog.entries.payment-require-voucher-persist-r01.description':
+    '付款申请开启「是否需要上传付款凭证」后，下推或取单生成的付款单会正确带上该要求；确认过账时未上传凭证将被拦截，并回填历史已关联申请的付款单标志。',
   'pages.dashboard.updateLog.entries.other-inbound-kingdee-push-bind-r01.title':
     '其他入库外推与采购入库对齐',
   'pages.dashboard.updateLog.entries.other-inbound-kingdee-push-bind-r01.description':
@@ -34361,6 +34425,26 @@ export default {
     '设备产出单按生产部门筛选更显眼',
   'pages.dashboard.updateLog.entries.haoligo-equipment-output-production-dept-toolbar-r01.description':
     '注塑机产出单与其它设备产出单列表在「新建」左侧增加按生产部门下拉筛选（选项来自本页已使用的生产部门去重），并保留列表生产部门列。',
+  'pages.dashboard.updateLog.entries.haoligo-mobile-spot-check-photo-clarity-r01.title':
+    '手机端点检照片全屏预览改走原图',
+  'pages.dashboard.updateLog.entries.haoligo-mobile-spot-check-photo-clarity-r01.description':
+    '点检现场照片点开后不再用 128 像素缩略图拉满屏；全屏加载原图。上传压缩长边提高到 2560、JPEG 质量 0.92，便于看清表计与铭牌。',
+  'pages.dashboard.updateLog.entries.haoligo-horizontal-output-import-date-serial-r01.title':
+    '卧式注塑机产出导入识别 Excel 日期序列号',
+  'pages.dashboard.updateLog.entries.haoligo-horizontal-output-import-date-serial-r01.description':
+    '从 Excel 粘贴或上传时，生产日期不再被误写成 46320 一类序列号；后端同步识别序列号。合格数缺列时按 0 导入，避免整批 Field required。',
+  'pages.dashboard.updateLog.entries.haoligo-output-record-dept-filter-options-r01.title':
+    '设备产出单按生产部门筛选可列出选项',
+  'pages.dashboard.updateLog.entries.haoligo-output-record-dept-filter-options-r01.description':
+    '工具栏「按照生产部门查询」除已落库部门外，还会从带出快照按数据集「生产部门列」解析去重，历史单部门字段为空时也不再整表「暂无数据」。',
+  'pages.dashboard.updateLog.entries.haoligo-output-record-backfill-prod-dept-r01.title':
+    '设备产出单可回填历史生产部门',
+  'pages.dashboard.updateLog.entries.haoligo-output-record-backfill-prod-dept-r01.description':
+    '配置数据集生产部门列后，列表可一键回填空部门历史单：优先用已存带出快照，否则按制令单重查数据集；已有部门不覆盖。带出列名匹配忽略大小写。',
+  'pages.dashboard.updateLog.entries.haoligo-annual-payroll-import-living-insurance-r01.title':
+    '年度工资明细导入支持生活费与社保',
+  'pages.dashboard.updateLog.entries.haoligo-annual-payroll-import-living-insurance-r01.description':
+    '好力 GO 年度工资统计导入模板在员工编号/姓名/车间与各月工资之外，增加 1～12 月生活费、社保列；写入对应月结算行并确认后纳入年度汇总。',
   'pages.dashboard.updateLog.entries.haoligo-spot-check-line-photo-preview-r01.title':
     '设备点检现场照片缩略图加载修复',
   'pages.dashboard.updateLog.entries.haoligo-spot-check-line-photo-preview-r01.description':

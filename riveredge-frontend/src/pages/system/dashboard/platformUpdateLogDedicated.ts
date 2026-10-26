@@ -9,6 +9,61 @@ import type { PlatformUpdateLogEntry } from './platformUpdateLog';
 
 export const PLATFORM_UPDATE_LOG_DEDICATED: PlatformUpdateLogEntry[] = [
   {
+    id: 'haoligo-mobile-spot-check-photo-clarity-r01',
+    date: '2026-10-27',
+    type: 'fix',
+    scope: 'dedicated',
+    dedicatedAppCode: 'haoligo',
+    titleKey:
+      'pages.dashboard.updateLog.entries.haoligo-mobile-spot-check-photo-clarity-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.haoligo-mobile-spot-check-photo-clarity-r01.description',
+  },
+  {
+    id: 'haoligo-horizontal-output-import-date-serial-r01',
+    date: '2026-10-27',
+    type: 'fix',
+    scope: 'dedicated',
+    dedicatedAppCode: 'haoligo',
+    titleKey:
+      'pages.dashboard.updateLog.entries.haoligo-horizontal-output-import-date-serial-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.haoligo-horizontal-output-import-date-serial-r01.description',
+  },
+  {
+    id: 'haoligo-output-record-dept-filter-options-r01',
+    date: '2026-10-27',
+    type: 'fix',
+    scope: 'dedicated',
+    dedicatedAppCode: 'haoligo',
+    titleKey:
+      'pages.dashboard.updateLog.entries.haoligo-output-record-dept-filter-options-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.haoligo-output-record-dept-filter-options-r01.description',
+  },
+  {
+    id: 'haoligo-output-record-backfill-prod-dept-r01',
+    date: '2026-10-27',
+    type: 'improvement',
+    scope: 'dedicated',
+    dedicatedAppCode: 'haoligo',
+    titleKey:
+      'pages.dashboard.updateLog.entries.haoligo-output-record-backfill-prod-dept-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.haoligo-output-record-backfill-prod-dept-r01.description',
+  },
+  {
+    id: 'haoligo-annual-payroll-import-living-insurance-r01',
+    date: '2026-10-27',
+    type: 'improvement',
+    scope: 'dedicated',
+    dedicatedAppCode: 'haoligo',
+    titleKey:
+      'pages.dashboard.updateLog.entries.haoligo-annual-payroll-import-living-insurance-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.haoligo-annual-payroll-import-living-insurance-r01.description',
+  },
+  {
     id: 'haoligo-spot-check-line-photo-preview-r01',
     date: '2026-10-26',
     type: 'fix',

@@ -12,7 +12,7 @@ FINANCE_GL_ORM_MODEL_MODULES: list[str] = [
     "apps.kuaizhizao.finance.models.gl_cash_flow_item",
     "apps.kuaizhizao.finance.models.gl_cheque",
     "apps.kuaizhizao.finance.models.gl_project",
-    "apps.kuaizhizao.finance.models.gl_tax_settings",
+    # gl_tax_settings 已进 FINANCE_MANAGEMENT（采购发票创建进项状态）；勿在此重复登记
     "apps.kuaizhizao.finance.models.gl_transfer_template",
     "apps.kuaizhizao.finance.models.standard_cost",
     "apps.kuaizhizao.finance.models.tax_period_record",

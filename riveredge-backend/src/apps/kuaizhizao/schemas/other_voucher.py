@@ -40,6 +40,9 @@ class OtherVoucherLineInput(BaseSchema):
     amount: Decimal = Field(..., gt=0)
     description: Optional[str] = None
     gl_account_code: Optional[str] = Field(None, max_length=20)
+    # 其他费用支出 + 员工垫付时由服务端校验必填；收入侧忽略
+    payee_id: Optional[int] = None
+    payee_name: Optional[str] = Field(None, max_length=100)
 
 
 class OtherIncomeCreate(BaseSchema):
@@ -95,6 +98,11 @@ class OtherIncomeUpdate(BaseSchema):
     lines: Optional[List[OtherVoucherLineInput]] = None
 
 
+class RelatedPurchaseReceiptRef(BaseSchema):
+    id: int
+    code: str = Field(..., max_length=50)
+
+
 class OtherExpenseCreate(BaseSchema):
     expense_code: Optional[str] = None
     business_date: date
@@ -110,6 +118,7 @@ class OtherExpenseCreate(BaseSchema):
     project_name: Optional[str] = None
     notes: Optional[str] = None
     attachments: Optional[List[Any]] = None
+    related_purchase_receipts: Optional[List[RelatedPurchaseReceiptRef]] = None
     payable_recognition: Optional[str] = Field(
         None,
         max_length=32,
@@ -140,6 +149,7 @@ class OtherExpenseUpdate(BaseSchema):
     project_name: Optional[str] = None
     notes: Optional[str] = None
     attachments: Optional[List[Any]] = None
+    related_purchase_receipts: Optional[List[RelatedPurchaseReceiptRef]] = None
     payable_recognition: Optional[str] = Field(
         None,
         max_length=32,
@@ -156,6 +166,8 @@ class OtherVoucherLineResponse(BaseSchema):
     amount: Decimal
     description: Optional[str] = None
     gl_account_code: Optional[str] = None
+    payee_id: Optional[int] = None
+    payee_name: Optional[str] = None
 
 
 class OtherIncomeResponse(BaseSchema):
@@ -219,6 +231,7 @@ class OtherExpenseResponse(BaseSchema):
     project_name: Optional[str] = None
     notes: Optional[str] = None
     attachments: Optional[List[Any]] = None
+    related_purchase_receipts: Optional[List[RelatedPurchaseReceiptRef]] = None
     payable_recognition: Optional[str] = Field(
         None,
         max_length=32,

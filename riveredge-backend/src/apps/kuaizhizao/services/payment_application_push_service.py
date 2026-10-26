@@ -184,12 +184,40 @@ class PaymentApplicationPushService:
             "settlement_type": settlement_type,
         }
 
-    async def apply_payment_confirmed(
-        self,
-        tenant_id: int,
-        payment_id: int,
-        operator_id: int,
-    ) -> None:
+    @staticmethod
+    def _allocate_payment_amount_to_lines(
+        lines: List[PaymentApplicationLine],
+        pay_total: Decimal,
+        *,
+        settlement_type: str,
+    ) -> List[tuple[int, Decimal]]:
+        """按付款金额 FIFO 分摊到申请行。"""
+        remaining = Decimal(str(pay_total or 0))
+        if remaining <= 0:
+            return []
+        is_prepay = str(settlement_type or "") == "prepayment"
+        line_payments: List[tuple[int, Decimal]] = []
+        for line in lines:
+            if remaining <= 0:
+                break
+            if is_prepay:
+                if str(line.line_kind) != "prepayment":
+                    continue
+            elif not line.payable_id:
+                continue
+            available = Decimal(str(line.request_amount or 0)) - Decimal(
+                str(line.paid_amount or 0)
+            )
+            if available <= 0:
+                continue
+            take = min(available, remaining)
+            line_payments.append((int(line.id), take))
+            remaining -= take
+        return line_payments
+
+    async def _resolve_application_id_for_payment(
+        self, tenant_id: int, payment_id: int
+    ) -> Optional[int]:
         from apps.kuaizhizao.models.document_relation import DocumentRelation
 
         rel = await DocumentRelation.filter(
@@ -199,32 +227,46 @@ class PaymentApplicationPushService:
             target_id=payment_id,
         ).first()
         if not rel or not rel.source_id:
+            return None
+        return int(rel.source_id)
+
+    async def apply_payment_confirmed(
+        self,
+        tenant_id: int,
+        payment_id: int,
+        operator_id: int,
+    ) -> None:
+        app_id = await self._resolve_application_id_for_payment(tenant_id, payment_id)
+        if not app_id:
             return
-        app_id = int(rel.source_id)
         lines = await PaymentApplicationLine.filter(
             tenant_id=tenant_id, application_id=app_id
-        ).all()
+        ).order_by("line_no")
         payment = await Payment.get_or_none(tenant_id=tenant_id, id=payment_id)
         if not payment:
             return
         pay_total = Decimal(str(payment.total_amount or 0))
-        line_payments: List[tuple[int, Decimal]] = []
-        if str(payment.settlement_type) == "prepayment":
-            for line in lines:
-                open_amt = Decimal(str(line.request_amount or 0)) - Decimal(
-                    str(line.paid_amount or 0)
-                )
-                if open_amt > 0 and str(line.line_kind) == "prepayment":
-                    line_payments.append((int(line.id), min(open_amt, pay_total)))
-                    break
-        else:
-            for line in lines:
-                if not line.payable_id:
-                    continue
-                open_amt = Decimal(str(line.request_amount or 0)) - Decimal(
-                    str(line.paid_amount or 0)
-                )
-                if open_amt > 0:
-                    line_payments.append((int(line.id), open_amt))
+        line_payments = self._allocate_payment_amount_to_lines(
+            list(lines),
+            pay_total,
+            settlement_type=str(payment.settlement_type or "normal"),
+        )
         if line_payments:
             await self._app_svc.record_line_paid(tenant_id, app_id, line_payments)
+
+    async def apply_payment_unconfirmed(
+        self,
+        tenant_id: int,
+        payment_id: int,
+        operator_id: int,
+    ) -> None:
+        """付款单撤回确认/作废/删除前：按剩余已确认付款单重算申请已付。"""
+        app_id = await self._resolve_application_id_for_payment(tenant_id, payment_id)
+        if not app_id:
+            return
+        # 当前单仍为 Confirmed，重算时必须排除，否则冲不掉
+        await self._app_svc.repair_paid_from_confirmed_payments(
+            tenant_id,
+            app_id,
+            exclude_payment_ids={int(payment_id)},
+        )

@@ -376,6 +376,9 @@ class PaymentVoucherBase(BaseSchema):
     advance_payee_name: Optional[str] = Field(None, max_length=100, description="员工垫付领款人姓名")
     settlement_type: str = Field("normal", max_length=20, description="结算类型 normal/prepayment/refund")
     notes: Optional[str] = Field(None, description="备注")
+    require_payment_voucher: bool = Field(
+        False, description="是否必须上传付款凭证（来自付款申请要求）"
+    )
     attachments: Optional[List[dict]] = Field(None, description="附件列表")
 
 

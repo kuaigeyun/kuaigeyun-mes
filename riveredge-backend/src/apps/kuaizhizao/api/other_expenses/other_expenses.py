@@ -54,6 +54,28 @@ async def create_other_expense(
         raise _http(400, str(exc)) from exc
 
 
+@router.get("/pull-candidates/purchase-receipts", response_model=dict)
+async def list_other_expense_purchase_receipt_link_candidates(
+    supplier_id: int = Query(..., ge=1, description="供应商ID"),
+    skip: int = Query(0, ge=0),
+    limit: int = Query(20, ge=1, le=100),
+    keyword: Optional[str] = Query(None),
+    _auth: object = Depends(require_permission_codes("kuaicaiwu:other-expense:read")),
+    tenant_id: int = Depends(get_current_tenant),
+):
+    """其他费用支出关联采购入库：按供应商列出可关联入库单。"""
+    try:
+        return await service.list_purchase_receipt_link_candidates(
+            tenant_id,
+            supplier_id=supplier_id,
+            skip=skip,
+            limit=limit,
+            keyword=keyword,
+        )
+    except ValidationError as exc:
+        raise _http(400, str(exc)) from exc
+
+
 @router.get("/{expense_id}", response_model=OtherExpenseResponse)
 async def get_other_expense(
     expense_id: int,
