@@ -12,6 +12,7 @@ POST {门户}/kapi/sys/{业务对象标识}/query
 
 from __future__ import annotations
 
+import re
 from typing import Any, Dict, List, Optional, TypedDict
 
 # 增强型 Token（固定路径，用于联调对照；日常同步由连接器自动带 token）
@@ -31,6 +32,10 @@ BIZ_PM_PURORDERBILL = "pm_purorderbill"
 BIZ_IM_PURINBILL = "im_purinbill"
 IM_PURINBILL_ADD_PATH = f"kapi/v2/im/{BIZ_IM_PURINBILL}/add"
 IM_PURINBILL_ADD_PRESET_CODE_SUFFIX = "add_im_purinbill"
+# 客户扩展：含验收人文本字段 fd81_yanshou（开放平台标品 add 无此字段）
+IM_PURINBILL_ADD2_PATH = f"kapi/v2/fd81/im/{BIZ_IM_PURINBILL}/add2"
+IM_PURINBILL_ADD2_PRESET_CODE_SUFFIX = "add2_im_purinbill"
+IM_PURINBILL_ACCEPTOR_FIELD = "fd81_yanshou"
 # 库存管理：销售出库单批量新增（出站）
 BIZ_IM_SALOUTBILL = "im_saloutbill"
 IM_SALOUTBILL_BATCH_ADD_PATH = f"kapi/v2/im/{BIZ_IM_SALOUTBILL}/batchAdd"
@@ -47,6 +52,15 @@ IM_SURPLUSBILL_BATCH_ADD_PRESET_CODE_SUFFIX = "batch_add_im_surplusbill"
 BIZ_IM_DEFICITBILL = "im_deficitbill"
 IM_DEFICITBILL_BATCH_ADD_PATH = f"kapi/v2/im/{BIZ_IM_DEFICITBILL}/batchAdd"
 IM_DEFICITBILL_BATCH_ADD_PRESET_CODE_SUFFIX = "batch_add_im_deficitbill"
+# 库存管理：库存余额 / 即时库存查询（入站）
+# 库存余额真源：开放平台 API 编码 getInventoryAvbQty（库存查询接口API）
+IM_GET_INVENTORY_AVB_QTY_PATH = "kapi/v2/im/getInventoryAvbQty"
+IM_GET_INVENTORY_AVB_QTY_PRESET_CODE_SUFFIX = "query_inventory_balance"
+IM_GET_INVENTORY_DETAIL_PATH = "kapi/v2/im/getInventoryDetail"
+IM_GET_INVENTORY_DETAIL_PRESET_CODE_SUFFIX = "query_inventory_detail"
+# 兼容旧常量名（曾误用 getInventorySum 作余额）
+IM_GET_INVENTORY_SUM_PATH = IM_GET_INVENTORY_AVB_QTY_PATH
+IM_GET_INVENTORY_SUM_PRESET_CODE_SUFFIX = IM_GET_INVENTORY_AVB_QTY_PRESET_CODE_SUFFIX
 # 供应链基础资料：仓库列表查询（入站同步）
 WAREHOUSE_GET_LIST_PATH = f"kapi/v2/sbd/{BIZ_BD_WAREHOUSE}/getList"
 
@@ -63,10 +77,25 @@ class KingdeeCosmicApiPreset(TypedDict, total=False):
     method: str
     request_body: Dict[str, Any]
     request_params: Dict[str, Any]
+    # pull=入站 / push=出站 / bidirectional=双向；缺省按入站 pull
+    sync_direction: str
 
 
 WAREHOUSE_PRESET_CODE_SUFFIX = "query_warehouse"
+INVENTORY_BALANCE_PRESET_CODE_SUFFIX = IM_GET_INVENTORY_AVB_QTY_PRESET_CODE_SUFFIX
+INVENTORY_DETAIL_PRESET_CODE_SUFFIX = IM_GET_INVENTORY_DETAIL_PRESET_CODE_SUFFIX
 SUPPLIER_PRESET_CODE_SUFFIX = "query_supplier"
+# 单据写入类：接口管理须标「出站同步」
+KINGDEE_COSMIC_OUTBOUND_PRESET_CODE_SUFFIXES = frozenset(
+    {
+        IM_PURINBILL_ADD_PRESET_CODE_SUFFIX,
+        IM_PURINBILL_ADD2_PRESET_CODE_SUFFIX,
+        IM_SALOUTBILL_BATCH_ADD_PRESET_CODE_SUFFIX,
+        IM_OTHEROUTBILL_BATCH_ADD_PRESET_CODE_SUFFIX,
+        IM_SURPLUSBILL_BATCH_ADD_PRESET_CODE_SUFFIX,
+        IM_DEFICITBILL_BATCH_ADD_PRESET_CODE_SUFFIX,
+    }
+)
 # 历史双预置遗留 code，加载常用接口时会合并为与物料一致的 batchQuery
 LEGACY_SUPPLIER_LIST_PRESET_CODE_SUFFIX = "query_supplier_list"
 MEASUREUNITS_PRESET_CODE_SUFFIX = "query_measureunits"
@@ -112,6 +141,72 @@ def build_warehouse_get_list_preset() -> KingdeeCosmicApiPreset:
         "path": WAREHOUSE_GET_LIST_PATH,
         "method": "POST",
         "request_body": build_warehouse_get_list_preset_body(),
+    }
+
+
+def build_inventory_balance_query_preset_body(
+    *,
+    org_number: str = "BU-00000",
+    page_no: int = 1,
+    page_size: int = 200,
+) -> Dict[str, Any]:
+    """
+    库存余额 getInventoryAvbQty：请求体为顶层 params + pageNo/pageSize（勿包 data）。
+    params.org 为库存组织编码（必填）；还可传 material/warehouse/location/lotnum（多选逗号分隔）。
+    """
+    return {
+        "params": {"org": str(org_number or "BU-00000").strip() or "BU-00000"},
+        "pageNo": int(page_no or 1),
+        "pageSize": int(page_size or 200),
+    }
+
+
+def build_inventory_balance_query_preset() -> KingdeeCosmicApiPreset:
+    return {
+        "code_suffix": INVENTORY_BALANCE_PRESET_CODE_SUFFIX,
+        "name": "苍穹查询库存余额",
+        "description": (
+            "库存管理「库存查询接口API」（API 编码 getInventoryAvbQty）。"
+            f"请求地址 /{IM_GET_INVENTORY_AVB_QTY_PATH}。"
+            "请求体为顶层 params、pageNo、pageSize（勿包进 data）；"
+            "params.org 为库存组织编码（必填，默认示例 BU-00000，请按本环境修改）；"
+            "可选 material / warehouse / location / lotnum（多选逗号分隔）。"
+            "返回行含可用量等字段，供即时库存入站同步映射（数量优先 avbqty）。"
+            "开放平台说明亦可改用即时库存明细 getInventoryDetail（本包另有预设）。"
+        ),
+        "path": IM_GET_INVENTORY_AVB_QTY_PATH,
+        "method": "POST",
+        "request_body": build_inventory_balance_query_preset_body(),
+    }
+
+
+def build_inventory_detail_query_preset_body(
+    *,
+    org_number: str = "BU-00000",
+    page_no: int = 1,
+    page_size: int = 200,
+) -> Dict[str, Any]:
+    """即时库存明细 getInventoryDetail：体形与汇总相同，行上常含批号 lotnum。"""
+    return build_inventory_balance_query_preset_body(
+        org_number=org_number,
+        page_no=page_no,
+        page_size=page_size,
+    )
+
+
+def build_inventory_detail_query_preset() -> KingdeeCosmicApiPreset:
+    return {
+        "code_suffix": INVENTORY_DETAIL_PRESET_CODE_SUFFIX,
+        "name": "苍穹查询即时库存明细",
+        "description": (
+            "库存管理「即时库存明细查询」（API 编码 getInventoryDetail）。"
+            f"请求地址 /{IM_GET_INVENTORY_DETAIL_PATH}。"
+            "请求体同库存余额：顶层 params.org（库存组织编码）+ pageNo/pageSize；"
+            "明细行通常含 lotnum 批号，适合按批次同步即时库存。"
+        ),
+        "path": IM_GET_INVENTORY_DETAIL_PATH,
+        "method": "POST",
+        "request_body": build_inventory_detail_query_preset_body(),
     }
 
 
@@ -200,6 +295,41 @@ def supplier_preset_needs_upgrade(
 def kingdee_supplier_api_upgrade_fields() -> Dict[str, Any]:
     """供接口库升级写入，与 build_supplier_query_preset 一致。"""
     preset = build_supplier_query_preset()
+    return {
+        "path": preset["path"],
+        "method": preset["method"],
+        "name": preset["name"],
+        "description": preset["description"],
+        "request_params": preset.get("request_params"),
+        "request_body": preset.get("request_body") or {},
+    }
+
+
+def inventory_balance_preset_needs_upgrade(
+    path: Any,
+    request_body: Any = None,
+    method: Any = None,
+) -> bool:
+    """须为 POST …/im/getInventoryAvbQty，且 body 为顶层 params + 分页（勿包 data）。"""
+    if str(method or "").upper() not in ("", "POST"):
+        return True
+    lower = str(path or "").lower().replace("\\", "/")
+    if "getinventoryavbqty" not in lower:
+        return True
+    if not isinstance(request_body, dict):
+        return True
+    if request_body.get("pageNo") in (None, "") or request_body.get("pageSize") in (None, ""):
+        return True
+    params = request_body.get("params")
+    if not isinstance(params, dict):
+        return True
+    if request_body.get("data") not in (None, {}, []):
+        return True
+    return False
+
+
+def kingdee_inventory_balance_api_upgrade_fields() -> Dict[str, Any]:
+    preset = build_inventory_balance_query_preset()
     return {
         "path": preset["path"],
         "method": preset["method"],
@@ -624,6 +754,40 @@ def build_im_purinbill_add_sample_body() -> Dict[str, Any]:
     }
 
 
+def kingdee_cosmic_path_is_outbound_write(path: Any) -> bool:
+    """苍穹单据写入路径：…/add、…/add2、…/batchAdd（不含 query/getList 等入站）。"""
+    lower = str(path or "").lower().replace("\\", "/").split("?", 1)[0].rstrip("/")
+    return bool(re.search(r"/batchadd$", lower) or re.search(r"/add\d*$", lower))
+
+
+def resolve_preset_sync_direction(preset: Dict[str, Any]) -> str:
+    """预设同步方向：显式字段优先；写入类后缀或 add/batchAdd 路径为 push，其余 pull。"""
+    raw = str(preset.get("sync_direction") or "").strip().lower()
+    if raw in ("pull", "push", "bidirectional"):
+        return raw
+    suffix = str(preset.get("code_suffix") or "").strip()
+    if suffix in KINGDEE_COSMIC_OUTBOUND_PRESET_CODE_SUFFIXES:
+        return "push"
+    if kingdee_cosmic_path_is_outbound_write(preset.get("path")):
+        return "push"
+    return "pull"
+
+
+def outbound_preset_sync_direction_needs_upgrade(
+    code_suffix: Any,
+    sync_direction: Any,
+    path: Any = None,
+) -> bool:
+    """已落库的新增/批量新增类若仍标入站，须升为出站。"""
+    is_outbound = (
+        str(code_suffix or "").strip() in KINGDEE_COSMIC_OUTBOUND_PRESET_CODE_SUFFIXES
+        or kingdee_cosmic_path_is_outbound_write(path)
+    )
+    if not is_outbound:
+        return False
+    return str(sync_direction or "pull").strip().lower() != "push"
+
+
 def build_im_purinbill_add_preset() -> KingdeeCosmicApiPreset:
     return {
         "code_suffix": IM_PURINBILL_ADD_PRESET_CODE_SUFFIX,
@@ -635,10 +799,56 @@ def build_im_purinbill_add_preset() -> KingdeeCosmicApiPreset:
             "billtype_number、bizorg_number、biztype_number、invscheme_number、supplier_number、billentry；"
             "明细必填 material_number、qty、invstatus_number、invtype_number、linetype_number。"
             "样例中 REPLACE_* 请改为本环境真实编码后联调；trdbillno 可写本地入库单号。"
+            "标品 add 无验收人；需验收人请加载「【自定义】苍穹采购入库单新增(含验收人)」add2。"
         ),
         "path": IM_PURINBILL_ADD_PATH,
         "method": "POST",
+        "sync_direction": "push",
         "request_body": build_im_purinbill_add_sample_body(),
+    }
+
+
+def build_im_purinbill_add2_sample_body() -> Dict[str, Any]:
+    """【自定义】扩展 add2：在标品样例上增加验收人文本 fd81_yanshou。"""
+    body = build_im_purinbill_add_sample_body()
+    data = body.get("data")
+    if isinstance(data, dict):
+        data = dict(data)
+        data[IM_PURINBILL_ACCEPTOR_FIELD] = "测试"
+        data["bizoperator_operatornumber"] = "REPLACE_BUYER"
+        data["bizoperatorgroup_number"] = "REPLACE_BUYER_GROUP"
+        body = {**body, "data": data}
+    return body
+
+
+IM_PURINBILL_ADD2_PRESET_NAME = "【自定义】苍穹采购入库单新增(含验收人)"
+
+
+def im_purinbill_add2_preset_needs_upgrade(name: Any, path: Any) -> bool:
+    """已落库的自定义 add2 若未带【自定义】标识或路径偏差，须升级。"""
+    name_s = str(name or "").strip()
+    path_s = str(path or "").lower().replace("\\", "/").split("?", 1)[0].rstrip("/")
+    if "【自定义】" not in name_s:
+        return True
+    return not path_s.endswith("/fd81/im/im_purinbill/add2")
+
+
+def build_im_purinbill_add2_preset() -> KingdeeCosmicApiPreset:
+    return {
+        "code_suffix": IM_PURINBILL_ADD2_PRESET_CODE_SUFFIX,
+        "name": IM_PURINBILL_ADD2_PRESET_NAME,
+        "description": (
+            "【自定义】客户扩展采购入库单新增（API 编码 add2；非标品）。"
+            f"请求地址 /{IM_PURINBILL_ADD2_PATH}。"
+            f"相对标品 add 增加验收人文本字段 {IM_PURINBILL_ACCEPTOR_FIELD}（必填）；"
+            "采购员仍为 bizoperator_operatornumber（供应链业务员编码）；库管员非必填。"
+            "样例中 REPLACE_* 与验收人文本请按本环境修改后联调。"
+            "推送配置须将 save_path / save_api_uuid 指向本接口，并设 acceptor_field。"
+        ),
+        "path": IM_PURINBILL_ADD2_PATH,
+        "method": "POST",
+        "sync_direction": "push",
+        "request_body": build_im_purinbill_add2_sample_body(),
     }
 
 
@@ -698,6 +908,7 @@ def build_im_saloutbill_batch_add_preset() -> KingdeeCosmicApiPreset:
         ),
         "path": IM_SALOUTBILL_BATCH_ADD_PATH,
         "method": "POST",
+        "sync_direction": "push",
         "request_body": build_im_saloutbill_batch_add_sample_body(),
     }
 
@@ -745,6 +956,7 @@ def build_im_otheroutbill_batch_add_preset() -> KingdeeCosmicApiPreset:
         ),
         "path": IM_OTHEROUTBILL_BATCH_ADD_PATH,
         "method": "POST",
+        "sync_direction": "push",
         "request_body": build_im_otheroutbill_batch_add_sample_body(),
     }
 
@@ -803,6 +1015,7 @@ def build_im_surplusbill_batch_add_preset() -> KingdeeCosmicApiPreset:
         ),
         "path": IM_SURPLUSBILL_BATCH_ADD_PATH,
         "method": "POST",
+        "sync_direction": "push",
         "request_body": build_im_surplusbill_batch_add_sample_body(),
     }
 
@@ -861,13 +1074,14 @@ def build_im_deficitbill_batch_add_preset() -> KingdeeCosmicApiPreset:
         ),
         "path": IM_DEFICITBILL_BATCH_ADD_PATH,
         "method": "POST",
+        "sync_direction": "push",
         "request_body": build_im_deficitbill_batch_add_sample_body(),
     }
 
 
 def list_kingdee_cosmic_api_presets() -> List[KingdeeCosmicApiPreset]:
     """
-    入站：主数据与采购订单查询；出站：采购入库 / 销售出库 / 其他出库 / 盘盈盘亏写入（可扩展）。
+    入站：主数据、采购订单、库存余额查询；出站：采购入库 / 销售出库 / 其他出库 / 盘盈盘亏写入（可扩展）。
     已精简：去掉占位符通用模板、令牌检测/撤回、文档演示接口（生产极少用）。
     """
     return [
@@ -894,6 +1108,8 @@ def list_kingdee_cosmic_api_presets() -> List[KingdeeCosmicApiPreset]:
             usage="客户",
         ),
         build_warehouse_get_list_preset(),
+        build_inventory_balance_query_preset(),
+        build_inventory_detail_query_preset(),
         {
             "code_suffix": "query_purchase_order",
             "name": "苍穹查询采购订单",
@@ -917,6 +1133,7 @@ def list_kingdee_cosmic_api_presets() -> List[KingdeeCosmicApiPreset]:
             "request_body": {},
         },
         build_im_purinbill_add_preset(),
+        build_im_purinbill_add2_preset(),
         build_im_saloutbill_batch_add_preset(),
         build_im_otheroutbill_batch_add_preset(),
         build_im_surplusbill_batch_add_preset(),

@@ -555,6 +555,7 @@ PARAMETER_KEYS = {
     "parameters.finance.auto_generate_receivable_from_sales_invoice",
     "parameters.finance.auto_generate_payable_from_purchase_invoice",
     "parameters.finance.auto_apply_supplier_prepayment_to_payable",
+    "parameters.finance.auto_apply_customer_prepayment_to_receivable",
     "parameters.finance.credit_limit_enabled",
     "parameters.finance.gl_period_close_enabled",
     "parameters.finance.gl_closed_periods",
@@ -649,6 +650,7 @@ IMPLEMENTED_PARAMETER_KEYS = {
     "parameters.finance.auto_generate_receivable_from_sales_invoice",
     "parameters.finance.auto_generate_payable_from_purchase_invoice",
     "parameters.finance.auto_apply_supplier_prepayment_to_payable",
+    "parameters.finance.auto_apply_customer_prepayment_to_receivable",
     "parameters.finance.credit_limit_enabled",
     "parameters.finance.gl_period_close_enabled",
     "parameters.finance.gl_closed_periods",
@@ -910,6 +912,7 @@ DEFAULT_PARAMETERS: Dict[str, Dict[str, Any]] = {
         "kingdee_purchase_receipt_push": {
             "enabled": False,
             "form_id": "im_purinbill",
+            # 默认标品 add；需验收人时改为自定义 add2 并设 acceptor_field=fd81_yanshou
             "save_path": "kapi/v2/im/im_purinbill/add",
             "body_wrap": "data",
             "use_local_bill_no": True,
@@ -922,6 +925,20 @@ DEFAULT_PARAMETERS: Dict[str, Dict[str, Any]] = {
             "invstatus_number": "",
             "invtype_number": "",
             "linetype_number": "",
+            # 采购员=供应链业务员（编码）；验收人仅自定义 add2（acceptor_field）；库管员非必填
+            "bizoperator_operatornumber": "",
+            "bizoperatorgroup_number": "",
+            "acceptor_field": "",
+            "acceptor_text": "",
+            "location_number": "",
+            "taxrate": 13,
+            "taxrateid_number": "V13",
+            "istax": True,
+            "default_price": 1,
+            "submit_path": "kapi/v2/im/im_purinbill/batchSubmit",
+            "audit_path": "kapi/v2/im/im_purinbill/batchAudit",
+            "submit_after_save": False,
+            "audit_after_save": False,
             "fail_on_error": False,
         },
         "kingdee_sales_delivery_push": {
@@ -1093,6 +1110,7 @@ DEFAULT_PARAMETERS: Dict[str, Dict[str, Any]] = {
         "auto_generate_receivable_from_sales_invoice": False,
         "auto_generate_payable_from_purchase_invoice": False,
         "auto_apply_supplier_prepayment_to_payable": True,
+        "auto_apply_customer_prepayment_to_receivable": True,
         "credit_limit_enabled": False,
         "require_payment_application": False,
         "gl_period_close_enabled": False,
@@ -1511,6 +1529,14 @@ class BusinessConfigService:
             config["parameters"]
             .get("finance", {})
             .get("auto_apply_supplier_prepayment_to_payable", True)
+        )
+
+    async def get_finance_auto_apply_customer_prepayment_to_receivable(self, tenant_id: int) -> bool:
+        config = await self.get_business_config(tenant_id)
+        return bool(
+            config["parameters"]
+            .get("finance", {})
+            .get("auto_apply_customer_prepayment_to_receivable", True)
         )
 
     async def resolve_revenue_recognition(self, tenant_id: int, customer_id: Optional[int]) -> str:

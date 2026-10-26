@@ -885,7 +885,7 @@ class SalesDeliveryConfirmRequest(BaseSchema):
 class PurchaseReceiptBase(BaseSchema):
     """采购入库单基础schema"""
     receipt_code: Optional[str] = Field(None, max_length=50, description="入库单编码（可选，不提供则自动生成）")
-    purchase_order_id: int = Field(0, description="采购订单ID（手动创建时为0）")
+    purchase_order_id: Optional[int] = Field(None, description="采购订单ID（空白建单可空；勿传0）")
     purchase_order_code: str = Field("", max_length=50, description="采购订单编码（手动创建时为空）")
     supplier_id: int = Field(0, description="供应商ID（无供应商时为0）")
     supplier_name: str = Field("", max_length=200, description="供应商名称（无供应商时为空）")
@@ -895,11 +895,21 @@ class PurchaseReceiptBase(BaseSchema):
         description="立账策略（应付确认时点）",
         alias="payableRecognition",
     )
+    buyer_id: Optional[int] = Field(None, description="采购员用户ID")
+    buyer_name: Optional[str] = Field(None, max_length=100, description="采购员姓名")
+    buyer_operator_number: Optional[str] = Field(
+        None,
+        max_length=64,
+        description="金蝶供应链业务员工号",
+    )
+    pay_mode: Optional[str] = Field("CREDIT", max_length=32, description="金蝶付款方式")
+    tax_rate: Optional[float] = Field(None, ge=0, description="税率（百分比）")
+    currency: Optional[str] = Field("CNY", max_length=10, description="币别")
     warehouse_id: int = Field(..., description="入库仓库ID")
     warehouse_name: str = Field(..., max_length=100, description="入库仓库名称")
     receipt_time: Optional[datetime] = Field(None, description="实际入库时间")
-    receiver_id: Optional[int] = Field(None, description="入库人ID")
-    receiver_name: Optional[str] = Field(None, max_length=100, description="入库人姓名")
+    receiver_id: Optional[int] = Field(None, description="入库人/验收人ID")
+    receiver_name: Optional[str] = Field(None, max_length=100, description="入库人/验收人姓名")
     reviewer_id: Optional[int] = Field(None, description="审核人ID")
     reviewer_name: Optional[str] = Field(None, max_length=100, description="审核人姓名")
     review_time: Optional[datetime] = Field(None, description="审核时间")
@@ -918,7 +928,7 @@ class PurchaseReceiptBase(BaseSchema):
 
 class PurchaseReceiptItemBase(DocumentLineDualQuantitySchemaMixin, BaseSchema):
     """采购入库单明细基础schema"""
-    purchase_order_item_id: int = Field(0, description="采购订单明细ID（手动创建时为0）")
+    purchase_order_item_id: Optional[int] = Field(None, description="采购订单明细ID（空白建单可空；勿传0）")
     receipt_notice_item_id: Optional[int] = Field(None, description="收货通知明细ID")
     material_id: int = Field(..., description="物料ID")
     material_code: str = Field(..., max_length=50, description="物料编码")

@@ -16431,6 +16431,23 @@ export default {
   'app.kuaizhizao.warehouseInbound.createLinesTitle': '入库明细',
   'app.kuaizhizao.warehouseInbound.selectSupplier': '请选择供应商',
   'app.kuaizhizao.warehouseInbound.selectSupplierOptional': '可选，请选择供应商',
+  'app.kuaizhizao.warehouseInbound.selectSupplierRequired': '请选择供应商',
+  'app.kuaizhizao.warehouseInbound.field.buyer': '采购员',
+  'app.kuaizhizao.warehouseInbound.field.buyerPlaceholder': '请选择采购员',
+  'app.kuaizhizao.warehouseInbound.field.buyerOperatorNumber': '采购员工号',
+  'app.kuaizhizao.warehouseInbound.field.buyerOperatorNumberPlaceholder': '如 ID-000081',
+  'app.kuaizhizao.warehouseInbound.field.buyerOperatorNumberExtra':
+    '金蝶供应链业务员编码；外推优先用此工号，未填则用业务配置缺省',
+  'app.kuaizhizao.warehouseInbound.field.acceptor': '验收人',
+  'app.kuaizhizao.warehouseInbound.field.acceptorPlaceholder': '请选择验收人',
+  'app.kuaizhizao.warehouseInbound.field.payMode': '付款方式',
+  'app.kuaizhizao.warehouseInbound.field.payModeRequired': '请选择付款方式',
+  'app.kuaizhizao.warehouseInbound.field.taxRate': '税率',
+  'app.kuaizhizao.warehouseInbound.field.taxRateRequired': '请填写税率',
+  'app.kuaizhizao.warehouseInbound.field.currency': '币别',
+  'app.kuaizhizao.warehouseInbound.field.currencyRequired': '请填写币别',
+  'app.kuaizhizao.warehouseInbound.payMode.credit': '赊购',
+  'app.kuaizhizao.warehouseInbound.payMode.cash': '现金',
   'app.kuaizhizao.warehouseInbound.selectWarehouse': '请选择入库仓库',
   'app.kuaizhizao.warehouseInbound.fallbackDoc': '入库单',
   'app.kuaizhizao.warehouseInbound.fallbackProductionReturnDoc': '生产退料单',
@@ -31499,6 +31516,9 @@ export default {
   'pages.system.messageConfig.wecomUseTextcard': '企业微信卡片消息',
   'pages.system.messageConfig.wecomUseTextcardHint':
     '开启后且模板变量含 document_url 时发送卡片；业务提醒会自动写入组织入口跳转链接（已映射的单据类型）',
+  'pages.system.messageConfig.syncApprovalNotifications': '同步推送审批通知',
+  'pages.system.messageConfig.syncApprovalNotificationsHint':
+    '开启后，审批类站内信（待审批、驳回、抄送等）发出时同步推送到企业微信；收件人须绑定企微账号。关闭则审批仅站内信。',
   'pages.system.messageConfig.testTargetPlaceholderEmail': 'your-email@example.com',
   'pages.system.messageConfig.testTargetPlaceholderPhone': '接收者手机号',
   'pages.system.messageConfig.testInputRequired': '请输入测试目标地址',
@@ -34170,6 +34190,10 @@ export default {
     '设备产出单按生产部门筛选更显眼',
   'pages.dashboard.updateLog.entries.haoligo-equipment-output-production-dept-toolbar-r01.description':
     '注塑机产出单与其它设备产出单列表在「新建」左侧增加按生产部门下拉筛选（选项来自本页已使用的生产部门去重），并保留列表生产部门列。',
+  'pages.dashboard.updateLog.entries.haoligo-spot-check-line-photo-preview-r01.title':
+    '设备点检现场照片缩略图加载修复',
+  'pages.dashboard.updateLog.entries.haoligo-spot-check-line-photo-preview-r01.description':
+    '手机浏览器填写点检明细时，现场照片上传后立即补带鉴权预览地址，picture-card 不再显示加载失败。',
   'pages.dashboard.updateLog.entries.haoligo-reward-performance-score-r01.title':
     'HaoliGO 奖励登记恢复绩效得分',
   'pages.dashboard.updateLog.entries.haoligo-reward-performance-score-r01.description':
@@ -45844,10 +45868,58 @@ export default {
     '销售订单直推工单可选 BOM 版本',
   'pages.dashboard.updateLog.entries.sales-direct-push-bom-r01.description':
     '销售订单直推工单预览在启用多版本 BOM 时可按订单行产品指定 BOM 版本，下推后写入工单快照，与需求计算下推一致用于齐套与领料展开。',
+  'pages.dashboard.updateLog.entries.mobile-equipment-photo-preview-r01.title':
+    '移动端设备作业照片预览修复',
+  'pages.dashboard.updateLog.entries.mobile-equipment-photo-preview-r01.description':
+    '工位 App 点检保养等拍照上传后，预览链补充鉴权参数并在缩略图失败时自动重取预览地址，避免附件区长期显示加载失败。',
+  'pages.dashboard.updateLog.entries.purchase-receipt-kingdee-doc-fields-r01.title':
+    '采购入库单补齐金蝶外推单据字段',
+  'pages.dashboard.updateLog.entries.purchase-receipt-kingdee-doc-fields-r01.description':
+    '空白新建可填供应商、采购员与工号、验收人、付款方式、税率、币别；外推优先读单据字段（工号/付款方式/税率/验收人），组织与单据类型等仍在业务配置。',
+  'pages.dashboard.updateLog.entries.purchase-receipt-blank-create-po-fk-r01.title':
+    '空白新建采购入库单保存外键报错',
+  'pages.dashboard.updateLog.entries.purchase-receipt-blank-create-po-fk-r01.description':
+    '无采购订单来源的入库单不再写入 purchase_order_id=0（违反外键）；改为可空 NULL，写路径将 0/缺省规范为空。',
+  'pages.dashboard.updateLog.entries.purchase-center-overdue-count-504-r01.title':
+    '采购管理页超时「正在维护」排查修复',
+  'pages.dashboard.updateLog.entries.purchase-center-overdue-count-504-r01.description':
+    '采购中心汇总与菜单角标逾期计数曾按「百万条预警列表」全量装配（含行影响溯源），叠加订单列表读侧回写已到货数量，易触发网关 504。现改为库内条件计数、预警等级下推过滤、本页再解析影响，并去掉列表读侧 sync。',
+  'pages.dashboard.updateLog.entries.purchase-receipt-auto-push-binding-r01.title':
+    '采购入库单接入自动推送',
+  'pages.dashboard.updateLog.entries.purchase-receipt-auto-push-binding-r01.description':
+    '入库管理「数据互通」可记住出站目标与「确认入库」触发动作；确认入库成功后按绑定配置无感外推金蝶云苍穹采购入库单（默认优先【自定义】add2 含验收人接口）。',
+  'pages.dashboard.updateLog.entries.cosmic-purinbill-add2-acceptor-r01.title':
+    '苍穹采购入库自定义接口（含验收人）',
+  'pages.dashboard.updateLog.entries.cosmic-purinbill-add2-acceptor-r01.description':
+    '接口库保留标品「采购入库单新增」，并新增带【自定义】标识的「采购入库单新增(含验收人)」（add2，字段 fd81_yanshou）。需验收人时请加载该自定义接口，并将推送配置的 save_path / save_api_uuid 与 acceptor_field 指向它。',
+  'pages.dashboard.updateLog.entries.cosmic-outbound-api-sync-direction-r01.title':
+    '苍穹单据新增接口标为出站同步',
+  'pages.dashboard.updateLog.entries.cosmic-outbound-api-sync-direction-r01.description':
+    '采购入库、销售出库、其他出库、盘盈、盘亏等新增/批量新增接口在接口管理中正确显示为出站同步；重新加载金蝶AI苍穹常用接口即可纠正已有条目。',
+  'pages.dashboard.updateLog.entries.cosmic-inventory-balance-inbound-r01.title':
+    '金蝶苍穹库存余额入站接口',
+  'pages.dashboard.updateLog.entries.cosmic-inventory-balance-inbound-r01.description':
+    '接口库「金蝶AI苍穹」新增库存余额（getInventoryAvbQty）与即时库存明细（getInventoryDetail）查询预设，可对接即时库存从数据接口同步；请将请求体中的库存组织编码改为本环境组织，或在连接器填写组织编码。',
+  'pages.dashboard.updateLog.entries.finance-sales-delivery-confirm-r01.title':
+    '销售出库确认失败修复',
+  'pages.dashboard.updateLog.entries.finance-sales-delivery-confirm-r01.description':
+    '修复销售出库确认时因事务工具重复导入导致无法过账的问题，出库后可正常自动生成应收并按订单预收自动冲减。',
+  'pages.dashboard.updateLog.entries.finance-prepay-receivable-settlement-r01.title':
+    '采购预付与销售预收标准核销',
+  'pages.dashboard.updateLog.entries.finance-prepay-receivable-settlement-r01.description':
+    '应付/应收按业务全额立账，入库出库或收付款确认时同事务自动冲减未核销预付/预收；开关开启时核销失败将阻断确认，避免新单已立账却显示已核销为 0。',
+  'pages.dashboard.updateLog.entries.config-center-notification-advanced-search-r01.title':
+    '配置中心消息提醒支持高级搜索',
+  'pages.dashboard.updateLog.entries.config-center-notification-advanced-search-r01.description':
+    '消息提醒列表与系统消息配置页一致，提供标准模糊搜索与高级搜索，可按场景、单据类型、触发动作、渠道、通知对象与启用状态组合筛选。',
+  'pages.dashboard.updateLog.entries.approval-wecom-sync-config-r01.title':
+    '审批通知企微推送改为消息渠道开关',
+  'pages.dashboard.updateLog.entries.approval-wecom-sync-config-r01.description':
+    '消息配置中企微推送渠道可勾选「同步推送审批通知」；开启后审批站内信发出时同步推企微，关闭则仅站内信。须绑定企微账号。',
   'pages.dashboard.updateLog.entries.approval-pending-wecom-push-r01.title':
     '审批待办同步推送企业微信',
   'pages.dashboard.updateLog.entries.approval-pending-wecom-push-r01.description':
-    '单据提交进入审批、驳回、转交等审批类站内信发出后，若已配置启用的企微推送渠道，审批人会额外收到企业微信应用消息（含待办跳转链接）；须绑定企微账号且 Taskiq 正常处理推送任务。',
+    '单据提交进入审批、驳回、转交等审批类站内信发出后，若已配置启用的企微推送渠道，审批人会额外收到企业微信应用消息（含待办跳转链接）；须绑定企微账号。',
   'pages.dashboard.updateLog.entries.purchase-requisition-save-submit-branch-r01.title':
     '采购申请保存并提交可选审批分支',
   'pages.dashboard.updateLog.entries.purchase-requisition-save-submit-branch-r01.description':

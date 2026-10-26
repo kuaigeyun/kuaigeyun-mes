@@ -4,6 +4,7 @@
 
 from __future__ import annotations
 
+import logging
 from decimal import Decimal
 from typing import Any, Dict, List, Optional
 
@@ -14,6 +15,8 @@ from apps.kuaizhizao.finance.models.receivable import Receivable
 from apps.kuaizhizao.finance.services.finance_service import derive_invoice_amount_status
 from apps.kuaizhizao.models.document_relation import DocumentRelation
 from infra.exceptions.exceptions import BusinessLogicError, NotFoundError
+
+logger = logging.getLogger(__name__)
 
 
 class ReceivablePullService(AppBaseService[Receivable]):
@@ -154,6 +157,7 @@ class ReceivablePullService(AppBaseService[Receivable]):
             tenant_id=tenant_id,
             id__in=receipt_ids,
             settlement_type="prepayment",
+            status="Confirmed",
             deleted_at__isnull=True,
         ).all()
         total = Decimal("0")
@@ -174,7 +178,7 @@ class ReceivablePullService(AppBaseService[Receivable]):
         qty = float(quantity)
         pushed_f = float(pushed)
         prepaid_f = float(max(Decimal("0"), prepaid_offset))
-        max_push = float(max(Decimal("0"), quantity - pushed - max(Decimal("0"), prepaid_offset)))
+        max_push = float(max(Decimal("0"), quantity - pushed))
         return {
             "item_id": int(source_id),
             "source_code": source_code,
@@ -287,7 +291,7 @@ class ReceivablePullService(AppBaseService[Receivable]):
             "has_blocking_issues": not allowed,
             "blocking_reason": reason,
             "tip": (
-                "可应收=单据金额−已应收−未核销预收；创建时将自动核销预收。"
+                "可应收=单据金额−已应收；创建时将按 min(本次立账, 未核销预收) 自动核销预收。"
                 "删除未审核应收单后，可应收金额自动回退。"
             ),
             "customer_id": order.customer_id,
@@ -339,7 +343,7 @@ class ReceivablePullService(AppBaseService[Receivable]):
             "has_blocking_issues": not allowed,
             "blocking_reason": reason,
             "tip": (
-                "可应收=单据金额−已应收−销售订单未核销预收；创建时将自动核销预收。"
+                "可应收=单据金额−已应收；创建时将按 min(本次立账, 未核销预收) 自动核销预收。"
                 "删除未审核应收单后，可应收金额自动回退。"
             ),
             "customer_id": delivery.customer_id,
@@ -513,12 +517,13 @@ class ReceivablePullService(AppBaseService[Receivable]):
         source_id: int,
         net_amount: Decimal,
         preview: Optional[Dict[str, Any]] = None,
+        recognition_gross: bool = False,
     ) -> Dict[str, Any]:
         """
-        将前端填写的「净应收」还原为应收单开立金额，并计算应自动核销的预收。
+        计算应收开立金额与应自动核销的预收。
 
-        - 一次拉满净额时：应收开立金额 = 净额 + 未核销预收（单据全额），随后核销预收，待收=净额
-        - 部分拉单时：暂不冲预收，留给后续满额拉单
+        - recognition_gross=True（出库/入库自动立账）：net_amount=本次立账全额，预收冲 min(全额, 未核销预收)
+        - recognition_gross=False（手工拉单）：net_amount=期望待收净额，开立=净额+预收冲销
         """
         preview = preview or await self.assert_pull_create_allowed(
             tenant_id=tenant_id,
@@ -533,15 +538,21 @@ class ReceivablePullService(AppBaseService[Receivable]):
         gross = Decimal(str(row.get("quantity") or 0))
         pushed = Decimal(str(row.get("pushed_quantity") or 0))
         prepaid_avail = Decimal(str(row.get("prepaid_offset") or 0))
-        max_net = Decimal(str(row.get("max_push_quantity") or 0))
         net = Decimal(str(net_amount)).quantize(Decimal("0.01"))
         remaining_gross = max(Decimal("0"), (gross - pushed).quantize(Decimal("0.01")))
         prepaid_apply = Decimal("0.00")
-        if prepaid_avail > 0 and net >= max_net and max_net > 0:
-            prepaid_apply = min(prepaid_avail, max(Decimal("0"), remaining_gross - net)).quantize(
-                Decimal("0.01")
-            )
-        ar_total = (net + prepaid_apply).quantize(Decimal("0.01"))
+        if recognition_gross:
+            gross_this = net
+            if gross_this > remaining_gross and remaining_gross > 0:
+                gross_this = remaining_gross
+            prepaid_apply = min(prepaid_avail, gross_this).quantize(Decimal("0.01"))
+            ar_total = gross_this.quantize(Decimal("0.01"))
+        else:
+            prepaid_apply = min(
+                prepaid_avail,
+                max(Decimal("0"), remaining_gross - net),
+            ).quantize(Decimal("0.01"))
+            ar_total = (net + prepaid_apply).quantize(Decimal("0.01"))
         so_id = preview.get("sales_order_id")
         return {
             "preview": preview,
@@ -582,31 +593,250 @@ class ReceivablePullService(AppBaseService[Receivable]):
             tenant_id=tenant_id,
             id__in=receipt_ids,
             settlement_type="prepayment",
+            status="Confirmed",
             unsettled_amount__gt=0,
             deleted_at__isnull=True,
         ).order_by("id").all()
+        if not receipts and apply_total > 0:
+            from infra.exceptions.exceptions import BusinessLogicError
+
+            raise BusinessLogicError(
+                f"预收冲应收未找到可核销预收收款单（销售订单 {sales_order_id}）"
+            )
         remaining = apply_total
         applied = Decimal("0.00")
         prep_svc = PrepaymentService()
-        for receipt in receipts:
-            if remaining <= 0:
-                break
-            unsettled = Decimal(str(receipt.unsettled_amount or 0))
-            if unsettled <= 0:
-                continue
-            chunk = min(remaining, unsettled).quantize(Decimal("0.01"))
-            if chunk <= 0:
-                continue
-            await prep_svc.apply_receipt_to_receivable(
-                tenant_id,
-                receipt_id=int(receipt.id),
-                receivable_id=int(receivable_id),
-                amount=chunk,
-                operator_id=operator_id,
-            )
-            applied += chunk
-            remaining -= chunk
+        from infra.domain.tenant_context import get_current_tenant_id, set_current_tenant_id
+
+        prev_tenant = get_current_tenant_id()
+        set_current_tenant_id(int(tenant_id))
+        try:
+            for receipt in receipts:
+                if remaining <= 0:
+                    break
+                unsettled = Decimal(str(receipt.unsettled_amount or 0))
+                if unsettled <= 0:
+                    continue
+                chunk = min(remaining, unsettled).quantize(Decimal("0.01"))
+                if chunk <= 0:
+                    continue
+                await prep_svc.apply_receipt_to_receivable(
+                    tenant_id,
+                    receipt_id=int(receipt.id),
+                    receivable_id=int(receivable_id),
+                    amount=chunk,
+                    operator_id=operator_id,
+                )
+                applied += chunk
+                remaining -= chunk
+        finally:
+            set_current_tenant_id(prev_tenant)
         return applied.quantize(Decimal("0.01"))
+
+    async def list_open_receivable_ids_for_sales_order(
+        self,
+        tenant_id: int,
+        sales_order_id: int,
+    ) -> List[int]:
+        """同销售订单下仍有待收余额的应收单（出库立账 + 订单直拉），FIFO 按 id。"""
+        receivable_ids: set[int] = set()
+
+        from apps.kuaizhizao.models.sales_delivery import SalesDelivery
+
+        delivery_ids = await SalesDelivery.filter(
+            tenant_id=tenant_id,
+            sales_order_id=int(sales_order_id),
+            deleted_at__isnull=True,
+        ).values_list("id", flat=True)
+        if delivery_ids:
+            rows = await Receivable.filter(
+                Q(tenant_id=tenant_id)
+                & Q(source_id__in=list(delivery_ids))
+                & Q(
+                    source_type__in=(
+                        "sales_delivery",
+                        "销售出库",
+                        "SalesDelivery",
+                    )
+                )
+                & Q(remaining_amount__gt=0)
+                & Q(deleted_at__isnull=True)
+            ).order_by("id").all()
+            for row in rows:
+                receivable_ids.add(int(row.id))
+
+        rel_rows = await DocumentRelation.filter(
+            tenant_id=tenant_id,
+            source_type="sales_order",
+            source_id=int(sales_order_id),
+            target_type="receivable",
+        ).all()
+        rel_ids = [int(r.target_id) for r in rel_rows if r.target_id]
+        if rel_ids:
+            rows = await Receivable.filter(
+                tenant_id=tenant_id,
+                id__in=rel_ids,
+                remaining_amount__gt=0,
+                deleted_at__isnull=True,
+            ).all()
+            for row in rows:
+                receivable_ids.add(int(row.id))
+
+        return sorted(receivable_ids)
+
+    async def auto_apply_after_receivable_created(
+        self,
+        tenant_id: int,
+        *,
+        receivable_id: int,
+        sales_order_id: Optional[int],
+        operator_id: int,
+    ) -> Decimal:
+        """应收开立后按组织参数自动冲减同销售订单未核销预收。"""
+        from apps.common.optional_pro import finance_orm_ready
+
+        if not finance_orm_ready():
+            logger.warning(
+                "auto_apply_after_receivable_created skip: finance_orm not ready "
+                "tenant_id=%s receivable_id=%s",
+                tenant_id,
+                receivable_id,
+            )
+            return Decimal("0.00")
+        if not sales_order_id:
+            return Decimal("0.00")
+
+        from infra.services.business_config_service import BusinessConfigService
+
+        enabled = await BusinessConfigService().get_finance_auto_apply_customer_prepayment_to_receivable(
+            tenant_id
+        )
+        if not enabled:
+            return Decimal("0.00")
+
+        receivable = await Receivable.get_or_none(
+            tenant_id=tenant_id, id=int(receivable_id), deleted_at__isnull=True
+        )
+        if not receivable:
+            raise BusinessLogicError(f"应收单不存在: {receivable_id}")
+        remaining = Decimal(str(receivable.remaining_amount or 0)).quantize(Decimal("0.01"))
+        if remaining <= 0:
+            return Decimal("0.00")
+
+        prepaid_avail = await self._sum_unused_prepayment_for_sales_order(
+            tenant_id, int(sales_order_id)
+        )
+        apply_amount = min(remaining, prepaid_avail)
+        if apply_amount <= 0:
+            return Decimal("0.00")
+
+        applied = await self.apply_prepayment_to_receivable(
+            tenant_id,
+            receivable_id=int(receivable_id),
+            sales_order_id=int(sales_order_id),
+            amount=apply_amount,
+            operator_id=operator_id,
+        )
+        if applied <= 0:
+            raise BusinessLogicError(
+                f"预收自动冲应收未写入核销：应收单 {receivable_id} 应对冲 {apply_amount}，"
+                f"实际核销 0（销售订单 {sales_order_id}）"
+            )
+        return applied
+
+    async def auto_apply_after_prepayment_confirmed(
+        self,
+        tenant_id: int,
+        *,
+        receipt_id: int,
+        operator_id: int,
+    ) -> Decimal:
+        """预收收款单确认后：若同销售订单已有未结清应收，按 FIFO 冲减。"""
+        from apps.common.optional_pro import finance_orm_ready
+        from apps.kuaizhizao.finance.models.receipt import Receipt
+
+        if not finance_orm_ready():
+            return Decimal("0.00")
+
+        from infra.services.business_config_service import BusinessConfigService
+
+        enabled = await BusinessConfigService().get_finance_auto_apply_customer_prepayment_to_receivable(
+            tenant_id
+        )
+        if not enabled:
+            return Decimal("0.00")
+
+        receipt = await Receipt.get_or_none(
+            tenant_id=tenant_id, id=int(receipt_id), deleted_at__isnull=True
+        )
+        if not receipt:
+            return Decimal("0.00")
+        if str(getattr(receipt, "settlement_type", "") or "") != "prepayment":
+            return Decimal("0.00")
+        if str(getattr(receipt, "status", "") or "") != "Confirmed":
+            return Decimal("0.00")
+        unsettled = Decimal(str(receipt.unsettled_amount or 0)).quantize(Decimal("0.01"))
+        if unsettled <= 0:
+            return Decimal("0.00")
+
+        relations = await DocumentRelation.filter(
+            tenant_id=tenant_id,
+            source_type="sales_order",
+            target_type="receipt",
+            target_id=int(receipt_id),
+        ).all()
+        so_ids = sorted({int(r.source_id) for r in relations if r.source_id})
+        if not so_ids:
+            return Decimal("0.00")
+
+        total_applied = Decimal("0.00")
+        for so_id in so_ids:
+            receivable_ids = await self.list_open_receivable_ids_for_sales_order(tenant_id, so_id)
+            for receivable_id in receivable_ids:
+                fresh = await Receipt.get_or_none(
+                    tenant_id=tenant_id, id=int(receipt_id), deleted_at__isnull=True
+                )
+                rcpt_unsettled = Decimal(str(fresh.unsettled_amount if fresh else 0)).quantize(
+                    Decimal("0.01")
+                )
+                if rcpt_unsettled <= 0:
+                    break
+                receivable = await Receivable.get_or_none(
+                    tenant_id=tenant_id, id=int(receivable_id), deleted_at__isnull=True
+                )
+                if not receivable:
+                    continue
+                rem = Decimal(str(receivable.remaining_amount or 0)).quantize(Decimal("0.01"))
+                if rem <= 0:
+                    continue
+                chunk = min(rcpt_unsettled, rem)
+                applied = await self.apply_prepayment_to_receivable(
+                    tenant_id,
+                    receivable_id=int(receivable_id),
+                    sales_order_id=int(so_id),
+                    amount=chunk,
+                    operator_id=operator_id,
+                )
+                total_applied += applied
+
+        had_open_receivable = False
+        for so_id in so_ids:
+            if await self.list_open_receivable_ids_for_sales_order(tenant_id, so_id):
+                had_open_receivable = True
+                break
+        if had_open_receivable and total_applied <= 0:
+            fresh_rcpt = await Receipt.get_or_none(
+                tenant_id=tenant_id, id=int(receipt_id), deleted_at__isnull=True
+            )
+            rcpt_left = Decimal(str(fresh_rcpt.unsettled_amount if fresh_rcpt else 0)).quantize(
+                Decimal("0.01")
+            )
+            if rcpt_left > 0:
+                raise BusinessLogicError(
+                    f"预收确认后自动冲应收未写入核销：收款单 {receipt_id} 待核销 {rcpt_left}，"
+                    "同销售订单仍有未结清应收"
+                )
+        return total_applied.quantize(Decimal("0.01"))
 
     async def create_pull_relation(
         self,

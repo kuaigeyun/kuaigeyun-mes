@@ -273,6 +273,24 @@ def _rewrite_warehouse_list_url(url: str) -> str:
     return WAREHOUSE_GET_LIST_ENDPOINT
 
 
+def _is_inventory_balance_query_path(url: str) -> bool:
+    """库存余额/即时库存：getInventoryAvbQty、getInventoryDetail、getInventorySum 等。"""
+    lower = _path_without_query(url).lower()
+    return (
+        "getinventory" in lower
+        or "getinvacc" in lower
+        or "/imrealbal" in lower
+    )
+
+
+def _inventory_org_needs_fill(org_value: Any) -> bool:
+    """空值或制造扩展包占位符（如 <库存组织编码，如 100>）需用连接器组织补全。"""
+    text = str(org_value or "").strip()
+    if not text:
+        return True
+    return text.startswith("<") and text.endswith(">")
+
+
 def prepare_kingdee_cosmic_outbound(
     cfg: Optional[Dict[str, Any]],
     url: str,
@@ -282,6 +300,7 @@ def prepare_kingdee_cosmic_outbound(
 ) -> Tuple[str, str, Dict[str, Any], Dict[str, Any]]:
     """
     仓库列表走 sbd/bd_warehouse/getList，并把连接器组织编码写入 data.createorg_number。
+    库存余额/明细查询把连接器组织编码写入 params.org（仅空或占位符时补）。
     旧 basedata query/batchQuery 列表路径自动改写为 getList。
     """
     params_out: Dict[str, Any] = dict(params or {})
@@ -318,6 +337,16 @@ def prepare_kingdee_cosmic_outbound(
         method_out = "POST"
     elif _is_basedata_single_query(url_out) and createorg:
         params_out["createorg_number"] = createorg
+    elif _is_inventory_balance_query_path(url_out) and org:
+        inv_params = body_out.get("params")
+        if not isinstance(inv_params, dict):
+            inv_params = {}
+        else:
+            inv_params = dict(inv_params)
+        if _inventory_org_needs_fill(inv_params.get("org")):
+            inv_params["org"] = org
+            body_out["params"] = inv_params
+        method_out = "POST"
 
     if "batchquery" in lower:
         method_out = "POST"

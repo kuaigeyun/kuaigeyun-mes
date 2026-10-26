@@ -9215,17 +9215,20 @@ class SalesDeliveryService(AppBaseService[SalesDelivery]):
                     pull_preview.get("blocking_reason"),
                 )
                 return updated_delivery
-            net_amount = Decimal(
-                str((pull_preview.get("items") or [{}])[0].get("max_push_quantity") or 0)
-            )
-            if net_amount <= 0:
+            preview_row = (pull_preview.get("items") or [{}])[0]
+            remaining_gross = (
+                Decimal(str(preview_row.get("quantity") or 0))
+                - Decimal(str(preview_row.get("pushed_quantity") or 0))
+            ).quantize(Decimal("0.01"))
+            if remaining_gross <= 0:
                 return updated_delivery
             pull_plan = await receivable_pull_service.plan_pull_receivable_amounts(
                 tenant_id=tenant_id,
                 source_type="sales_delivery",
                 source_id=delivery_id,
-                net_amount=net_amount,
+                net_amount=remaining_gross,
                 preview=pull_preview,
+                recognition_gross=True,
             )
             total_amount = Decimal(str(pull_plan["ar_total"]))
             require_finance_orm()
@@ -9249,11 +9252,20 @@ class SalesDeliveryService(AppBaseService[SalesDelivery]):
                 status="未收款",
                 notes=f"由销售出库单 {delivery_row.delivery_code} 自动生成",
             )
-            receivable = await receivable_service.create_receivable(
-                tenant_id=tenant_id,
-                receivable_data=receivable_data,
-                created_by=confirmed_by,
-            )
+            sales_order_id_for_prepay = pull_plan.get("sales_order_id")
+            async with reuse_or_begin_transaction():
+                receivable = await receivable_service.create_receivable(
+                    tenant_id=tenant_id,
+                    receivable_data=receivable_data,
+                    created_by=confirmed_by,
+                )
+                if sales_order_id_for_prepay:
+                    await receivable_pull_service.auto_apply_after_receivable_created(
+                        tenant_id,
+                        receivable_id=int(receivable.id),
+                        sales_order_id=int(sales_order_id_for_prepay),
+                        operator_id=confirmed_by,
+                    )
             try:
                 require_finance_orm()
                 from apps.kuaizhizao.finance.services.finance_integration_hooks import (
@@ -9288,28 +9300,18 @@ class SalesDeliveryService(AppBaseService[SalesDelivery]):
                 )
             except Exception as rel_e:
                 logger.warning("创建销售出库→应收单 单据关联/会计事件失败: %s", rel_e)
-            prepaid_apply = Decimal(str(pull_plan.get("prepaid_apply") or 0))
-            if prepaid_apply > 0:
-                try:
-                    await receivable_pull_service.apply_prepayment_to_receivable(
-                        tenant_id,
-                        receivable_id=int(receivable.id),
-                        sales_order_id=pull_plan.get("sales_order_id"),
-                        amount=prepaid_apply,
-                        operator_id=confirmed_by,
-                    )
-                except Exception as prep_e:
-                    logger.exception(
-                        "销售出库单 %s 自动应收后核销预收失败: %s",
-                        delivery_row.delivery_code,
-                        prep_e,
-                    )
+        except BusinessLogicError:
+            raise
         except Exception as e:
             logger.exception(
-                "销售出库单 %s 自动生成应收单失败: %s",
+                "销售出库单 %s 自动生成应收或核销预收失败: %s",
                 getattr(updated_delivery, "delivery_code", delivery_id),
                 e,
             )
+            raise BusinessLogicError(
+                f"销售出库单 {getattr(updated_delivery, 'delivery_code', delivery_id)} "
+                "自动生成应收或核销预收失败"
+            ) from e
 
         return updated_delivery
 
@@ -9632,10 +9634,22 @@ class PurchaseReceiptService(AppBaseService[PurchaseReceipt]):
             from apps.kuaizhizao.models.purchase_order import PurchaseOrder
             from apps.kuaizhizao.services.document_recognition import resolve_payable_for_downstream
 
+            # 空白建单：0/缺省 → NULL（FK 不接受占位 0）
+            po_id_raw = receipt_dict.get("purchase_order_id")
+            if po_id_raw is None:
+                po_id_raw = getattr(receipt_data, "purchase_order_id", None)
+            po_id = int(po_id_raw or 0)
+            if po_id <= 0:
+                receipt_dict["purchase_order_id"] = None
+                if not str(receipt_dict.get("purchase_order_code") or "").strip():
+                    receipt_dict["purchase_order_code"] = ""
+                po_id = 0
+            else:
+                receipt_dict["purchase_order_id"] = po_id
+
             po_upstream = None
-            po_id = receipt_dict.get("purchase_order_id") or getattr(receipt_data, "purchase_order_id", None)
-            if po_id:
-                po_upstream = await PurchaseOrder.get_or_none(tenant_id=tenant_id, id=int(po_id))
+            if po_id > 0:
+                po_upstream = await PurchaseOrder.get_or_none(tenant_id=tenant_id, id=po_id)
             pay_fields_set = getattr(receipt_data, "model_fields_set", set()) or set()
             provided_pay = (
                 receipt_dict.get("payable_recognition")
@@ -9744,6 +9758,9 @@ class PurchaseReceiptService(AppBaseService[PurchaseReceipt]):
                 item_dict["qualified_quantity"] = resolved_qualified_qty
                 item_dict["unqualified_quantity"] = resolved_unqualified_qty
                 item_dict["quality_status"] = resolved_quality_status
+                # 空白建单明细：0 → NULL（FK 不接受占位 0）
+                poi_id = int(item_dict.get("purchase_order_item_id") or 0)
+                item_dict["purchase_order_item_id"] = poi_id if poi_id > 0 else None
 
                 # 写路径快照：规格/型号 + 供应商料号（与成品入库一致）
                 snap_supplier_id = int(supplier_id or 0) or None
@@ -9778,8 +9795,8 @@ class PurchaseReceiptService(AppBaseService[PurchaseReceipt]):
             response = PurchaseReceiptResponse.model_validate(receipt)
 
         # 单据关联放在建单事务外：避免历史 Nested 回滚误毁入库单，且不拖长序号锁
-        purchase_order_id = getattr(receipt_data, "purchase_order_id", None)
-        if created_receipt_id is not None and purchase_order_id:
+        purchase_order_id = int(getattr(receipt_data, "purchase_order_id", None) or 0)
+        if created_receipt_id is not None and purchase_order_id > 0:
             try:
                 from apps.kuaizhizao.services.document_relation_new_service import DocumentRelationNewService
                 from apps.kuaizhizao.schemas.document_relation import DocumentRelationCreate
@@ -10074,6 +10091,7 @@ class PurchaseReceiptService(AppBaseService[PurchaseReceipt]):
                 )
             if not receipt_items or header_wh_id is None:
                 continue
+            po_tax = getattr(primary, "tax_rate", None)
             created = await self.create_purchase_receipt(
                 tenant_id=tenant_id,
                 receipt_data=PurchaseReceiptCreate(
@@ -10081,6 +10099,11 @@ class PurchaseReceiptService(AppBaseService[PurchaseReceipt]):
                     purchase_order_code=primary.order_code,
                     supplier_id=primary.supplier_id,
                     supplier_name=primary.supplier_name,
+                    buyer_id=getattr(primary, "buyer_id", None),
+                    buyer_name=getattr(primary, "buyer_name", None),
+                    tax_rate=float(po_tax) if po_tax is not None else None,
+                    currency=str(getattr(primary, "currency", None) or "CNY").strip() or "CNY",
+                    pay_mode="CREDIT",
                     warehouse_id=header_wh_id,
                     warehouse_name=header_wh_name or await _resolve_warehouse_name_by_id(
                         tenant_id, header_wh_id
@@ -10608,6 +10631,8 @@ class PurchaseReceiptService(AppBaseService[PurchaseReceipt]):
                     item_dict["quality_status"] = resolved_quality_status
                     if auto_batch_no is not None:
                         item_dict["batch_number"] = auto_batch_no
+                    poi_id = int(item_dict.get("purchase_order_item_id") or 0)
+                    item_dict["purchase_order_item_id"] = poi_id if poi_id > 0 else None
 
                     snap_supplier_id = int(supplier_id or 0) or None
                     enriched = await enrich_line_dicts_with_partner_snapshots(
@@ -10830,11 +10855,27 @@ class PurchaseReceiptService(AppBaseService[PurchaseReceipt]):
                             notes=f"由采购入库单 {receipt_for_payable.receipt_code} 自动生成"
                         )
 
-                        payable = await payable_service.create_payable(
-                            tenant_id=tenant_id,
-                            payable_data=payable_data,
-                            created_by=confirmed_by
+                        from core.utils.db_transaction import reuse_or_begin_transaction
+                        from apps.kuaizhizao.finance.services.payable_prepayment_apply_service import (
+                            PayablePrepaymentApplyService,
                         )
+
+                        receipt_po_for_prepay = int(
+                            getattr(receipt_for_payable, "purchase_order_id", 0) or 0
+                        )
+                        async with reuse_or_begin_transaction():
+                            payable = await payable_service.create_payable(
+                                tenant_id=tenant_id,
+                                payable_data=payable_data,
+                                created_by=confirmed_by,
+                            )
+                            if receipt_po_for_prepay > 0:
+                                await PayablePrepaymentApplyService().auto_apply_after_payable_created(
+                                    tenant_id,
+                                    payable_id=int(payable.id),
+                                    purchase_order_id=receipt_po_for_prepay,
+                                    operator_id=confirmed_by,
+                                )
                         try:
                             require_finance_orm()
                             from apps.kuaizhizao.finance.services.finance_integration_hooks import (
@@ -10883,32 +10924,16 @@ class PurchaseReceiptService(AppBaseService[PurchaseReceipt]):
                                 "创建采购入库→应付单 单据关联/会计事件失败 receipt_code=%s",
                                 receipt_for_payable.receipt_code,
                             )
-                        receipt_po_for_prepay = int(
-                            getattr(receipt_for_payable, "purchase_order_id", 0) or 0
-                        )
-                        if receipt_po_for_prepay > 0:
-                            try:
-                                from apps.kuaizhizao.finance.services.payable_prepayment_apply_service import (
-                                    PayablePrepaymentApplyService,
-                                )
-
-                                await PayablePrepaymentApplyService().auto_apply_after_payable_created(
-                                    tenant_id,
-                                    payable_id=int(payable.id),
-                                    purchase_order_id=receipt_po_for_prepay,
-                                    operator_id=confirmed_by,
-                                )
-                            except Exception as prep_e:
-                                logger.exception(
-                                    "采购入库单 %s 自动应付后核销预付失败: %s",
-                                    receipt_for_payable.receipt_code,
-                                    prep_e,
-                                )
+            except BusinessLogicError:
+                raise
             except Exception as e:
                 logger.exception(
-                    "自动生成应付单失败 receipt_code=%s（不影响入库确认结果）",
+                    "自动生成应付单失败 receipt_code=%s",
                     receipt_for_payable.receipt_code,
                 )
+                raise BusinessLogicError(
+                    f"采购入库单 {receipt_for_payable.receipt_code} 自动生成应付或核销预付失败"
+                ) from e
         # #region agent log
         _agent_debug_ndjson(
             "warehouse_service.confirm_receipt:after_tx",
@@ -10931,6 +10956,15 @@ class PurchaseReceiptService(AppBaseService[PurchaseReceipt]):
             run_id="post-fix",
         )
         # #endregion
+        from core.services.integration.document_push_silent import maybe_silent_push_after_audit
+
+        await maybe_silent_push_after_audit(
+            tenant_id=tenant_id,
+            user_id=confirmed_by,
+            entity_type="purchase_receipt",
+            entity_id=receipt_id,
+            action="confirm",
+        )
         return updated_receipt
 
     @serialize_stock_document("purchase_receipt", "receipt_id")

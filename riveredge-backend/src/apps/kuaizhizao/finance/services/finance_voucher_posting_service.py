@@ -149,11 +149,28 @@ class FinanceVoucherPostingService:
                     receipt_id=receipt_id,
                     operator_id=op_id,
                 )
-            return await self._finalize_receipt_confirmed(
+            receipt = await self._finalize_receipt_confirmed(
                 tenant_id=tenant_id,
                 receipt_id=receipt_id,
                 operator=operator,
             )
+            if (
+                was_draft
+                and str(getattr(receipt, "settlement_type", "") or "") == "prepayment"
+            ):
+                from apps.kuaizhizao.finance.services.receivable_pull_service import (
+                    ReceivablePullService,
+                )
+
+                await ReceivablePullService().auto_apply_after_prepayment_confirmed(
+                    tenant_id,
+                    receipt_id=int(receipt_id),
+                    operator_id=op_id,
+                )
+                receipt = await Receipt.get_or_none(
+                    tenant_id=tenant_id, id=receipt_id, deleted_at__isnull=True
+                ) or receipt
+            return receipt
         except Exception:
             if was_draft:
                 await bank_svc.reverse_from_voucher(
@@ -232,23 +249,18 @@ class FinanceVoucherPostingService:
                 was_draft
                 and str(getattr(payment, "settlement_type", "") or "") == "prepayment"
             ):
-                try:
-                    from apps.kuaizhizao.finance.services.payable_prepayment_apply_service import (
-                        PayablePrepaymentApplyService,
-                    )
+                from apps.kuaizhizao.finance.services.payable_prepayment_apply_service import (
+                    PayablePrepaymentApplyService,
+                )
 
-                    await PayablePrepaymentApplyService().auto_apply_after_prepayment_confirmed(
-                        tenant_id,
-                        payment_id=int(payment_id),
-                        operator_id=op_id,
-                    )
-                    payment = await Payment.get_or_none(
-                        tenant_id=tenant_id, id=payment_id, deleted_at__isnull=True
-                    ) or payment
-                except Exception:
-                    logger.exception(
-                        "预付付款单确认后自动冲应付失败 payment_id=%s", payment_id
-                    )
+                await PayablePrepaymentApplyService().auto_apply_after_prepayment_confirmed(
+                    tenant_id,
+                    payment_id=int(payment_id),
+                    operator_id=op_id,
+                )
+                payment = await Payment.get_or_none(
+                    tenant_id=tenant_id, id=payment_id, deleted_at__isnull=True
+                ) or payment
             return payment
         except Exception:
             if was_draft:

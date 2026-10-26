@@ -20,8 +20,8 @@ class PurchaseReceipt(BaseModel):
     tenant_id = fields.IntField(description="租户ID")
     receipt_code = fields.CharField(max_length=50, db_index=True, description="入库单编码")  # 租户内未删除唯一，见迁移 462
 
-    # 采购订单信息
-    purchase_order_id = fields.IntField(description="采购订单ID")
+    # 采购订单信息（空白建单无来源订单时为 NULL；禁止写 0，与 FK 冲突）
+    purchase_order_id = fields.IntField(null=True, description="采购订单ID（空白建单可空）")
     purchase_order_code = fields.CharField(max_length=50, description="采购订单编码")
     supplier_id = fields.IntField(description="供应商ID")
     supplier_name = fields.CharField(max_length=200, description="供应商名称")
@@ -31,14 +31,38 @@ class PurchaseReceipt(BaseModel):
         description="立账策略（应付确认时点，单据真源）",
     )
 
+    # 采购员（对齐采购订单；外推苍穹 → bizoperator_operatornumber）
+    buyer_id = fields.IntField(null=True, description="采购员用户ID")
+    buyer_name = fields.CharField(max_length=100, null=True, description="采购员姓名")
+    buyer_operator_number = fields.CharField(
+        max_length=64,
+        null=True,
+        description="金蝶供应链业务员工号（推送 bizoperator_operatornumber）",
+    )
+
+    # 价税/结算（外推苍穹 paymode / taxrate / currency）
+    pay_mode = fields.CharField(
+        max_length=32,
+        null=True,
+        default="CREDIT",
+        description="金蝶付款方式（如 CREDIT）",
+    )
+    tax_rate = fields.DecimalField(
+        max_digits=5,
+        decimal_places=2,
+        null=True,
+        description="税率（百分比，外推明细 taxrate）",
+    )
+    currency = fields.CharField(max_length=10, null=True, default="CNY", description="币别")
+
     # 入库信息
     warehouse_id = fields.IntField(description="入库仓库ID")
     warehouse_name = fields.CharField(max_length=100, description="入库仓库名称")
     receipt_time = fields.DatetimeField(null=True, description="实际入库时间")
 
-    # 入库人信息
-    receiver_id = fields.IntField(null=True, description="入库人ID")
-    receiver_name = fields.CharField(max_length=100, null=True, description="入库人姓名")
+    # 入库人/验收人（外推自定义 add2 → fd81_yanshou 等 acceptor_field）
+    receiver_id = fields.IntField(null=True, description="入库人/验收人ID")
+    receiver_name = fields.CharField(max_length=100, null=True, description="入库人/验收人姓名")
 
     # 审核信息
     reviewer_id = fields.IntField(null=True, description="审核人ID")

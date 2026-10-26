@@ -51,6 +51,12 @@ export interface InboundHubOrder {
   returned_at?: string;
   supplier_id?: number;
   supplier_name?: string;
+  buyer_id?: number;
+  buyer_name?: string;
+  buyer_operator_number?: string;
+  pay_mode?: string;
+  tax_rate?: number;
+  currency?: string;
   customer_id?: number;
   customer_name?: string;
   work_order_id?: number;

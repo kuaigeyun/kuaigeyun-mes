@@ -4295,16 +4295,24 @@ class ApprovalInstanceService:
             )
 
         if str(variables.get("message_category") or "") == "approval":
-            from core.services.messaging.approval_wecom_push_service import schedule_approval_wecom_push
+            from core.services.messaging.approval_wecom_push_service import send_approval_wecom_push
 
-            schedule_approval_wecom_push(
-                tenant_id=tenant_id,
-                user_id=user_id,
-                subject=subject,
-                content=content,
-                variables=variables,
-                trigger_action=trigger_action,
-            )
+            try:
+                await send_approval_wecom_push(
+                    tenant_id=tenant_id,
+                    user_id=user_id,
+                    subject=subject,
+                    content=content,
+                    variables=variables,
+                    trigger_action=trigger_action,
+                )
+            except Exception as wecom_exc:
+                logger.warning(
+                    "审批企微推送异常 tenant={} user={}: {}",
+                    tenant_id,
+                    user_id,
+                    wecom_exc,
+                )
 
     @staticmethod
     async def _send_cc_notification(

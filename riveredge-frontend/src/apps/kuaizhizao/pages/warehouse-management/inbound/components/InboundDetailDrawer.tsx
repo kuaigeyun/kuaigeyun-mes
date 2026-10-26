@@ -203,6 +203,62 @@ export const InboundDetailDrawer: React.FC<InboundDetailDrawerProps> = ({
           dataIndex: 'operator_name',
           render: (_, record) => resolveInboundHubOperator(record) || '-',
         },
+        ...(effective.receipt_type === 'purchase' && effective.buyer_name
+          ? [
+              {
+                title: t('app.kuaizhizao.warehouseInbound.field.buyer'),
+                dataIndex: 'buyer_name' as const,
+              },
+            ]
+          : []),
+        ...(effective.receipt_type === 'purchase' && effective.buyer_operator_number
+          ? [
+              {
+                title: t('app.kuaizhizao.warehouseInbound.field.buyerOperatorNumber'),
+                dataIndex: 'buyer_operator_number' as const,
+              },
+            ]
+          : []),
+        ...(effective.receipt_type === 'purchase' && effective.receiver_name
+          ? [
+              {
+                title: t('app.kuaizhizao.warehouseInbound.field.acceptor'),
+                dataIndex: 'receiver_name' as const,
+              },
+            ]
+          : []),
+        ...(effective.receipt_type === 'purchase' && effective.pay_mode
+          ? [
+              {
+                title: t('app.kuaizhizao.warehouseInbound.field.payMode'),
+                dataIndex: 'pay_mode' as const,
+                render: (_: unknown, record: InboundDetailRecord) => {
+                  const mode = String(record.pay_mode || '').trim().toUpperCase();
+                  if (mode === 'CREDIT') return t('app.kuaizhizao.warehouseInbound.payMode.credit');
+                  if (mode === 'CASH') return t('app.kuaizhizao.warehouseInbound.payMode.cash');
+                  return mode || '-';
+                },
+              },
+            ]
+          : []),
+        ...(effective.receipt_type === 'purchase' && effective.tax_rate != null
+          ? [
+              {
+                title: t('app.kuaizhizao.warehouseInbound.field.taxRate'),
+                dataIndex: 'tax_rate' as const,
+                render: (_: unknown, record: InboundDetailRecord) =>
+                  record.tax_rate != null ? `${record.tax_rate}%` : '-',
+              },
+            ]
+          : []),
+        ...(effective.receipt_type === 'purchase' && effective.currency
+          ? [
+              {
+                title: t('app.kuaizhizao.warehouseInbound.field.currency'),
+                dataIndex: 'currency' as const,
+              },
+            ]
+          : []),
         ...(effective.notes
           ? [
               {
@@ -213,7 +269,24 @@ export const InboundDetailDrawer: React.FC<InboundDetailDrawerProps> = ({
             ]
           : []),
       ] as ProDescriptionsItemProps<InboundDetailRecord>[]),
-    [effective.customer_name, effective.notes, effective.outsource_work_order_code, effective.picking_code, effective.purchase_order_code, effective.receipt_type, effective.supplier_name, effective.work_order_code, effective.workshop_name, t],
+    [
+      effective.buyer_name,
+      effective.buyer_operator_number,
+      effective.currency,
+      effective.customer_name,
+      effective.notes,
+      effective.outsource_work_order_code,
+      effective.pay_mode,
+      effective.picking_code,
+      effective.purchase_order_code,
+      effective.receipt_type,
+      effective.receiver_name,
+      effective.supplier_name,
+      effective.tax_rate,
+      effective.work_order_code,
+      effective.workshop_name,
+      t,
+    ],
   );
 
   const defaultLinesTitle =

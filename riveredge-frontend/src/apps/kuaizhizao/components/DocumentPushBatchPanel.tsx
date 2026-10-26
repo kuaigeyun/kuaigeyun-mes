@@ -103,6 +103,8 @@ export interface DocumentPushBatchPanelProps<T extends { id: number }> {
   saveApiSearchHints?: string[];
   loadBinding?: () => Promise<DocumentPushBindingState | null | undefined>;
   saveBinding?: (payload: DocumentPushBindingState) => Promise<unknown>;
+  /** 自动推送时可选的触发动作；缺省为提交/审核 */
+  bindActionOptions?: Array<{ label: string; value: string }>;
   showScheduleControls?: boolean;
   successCountKey?: string;
   partialCountKey?: string;
@@ -139,6 +141,7 @@ export function DocumentPushBatchPanel<T extends { id: number }>({
   saveApiSearchHints = EMPTY_STRING_ARRAY,
   loadBinding,
   saveBinding,
+  bindActionOptions,
   successCountKey = 'app.kuaizhizao.documentPush.batch.success',
   partialCountKey = 'app.kuaizhizao.documentPush.batch.partial',
   failedTitleKey = 'app.kuaizhizao.documentPush.pushFailed',
@@ -148,6 +151,16 @@ export function DocumentPushBatchPanel<T extends { id: number }>({
   // （embedded Hub 在 push Tab 未激活时由上层不挂载本组件）
   const { t } = useTranslation();
   const { message: messageApi } = App.useApp();
+  const resolvedBindActionOptions = useMemo(
+    () =>
+      bindActionOptions?.length
+        ? bindActionOptions
+        : [
+            { label: t('permission.action.submit'), value: 'submit' },
+            { label: t('permission.action.approve'), value: 'approve' },
+          ],
+    [bindActionOptions, t],
+  );
   const [connectors, setConnectors] = useState<ApplicationConnection[]>([]);
   const [connectionCode, setConnectionCode] = useState<string | undefined>();
   const [saveApis, setSaveApis] = useState<API[]>([]);
@@ -1035,10 +1048,7 @@ export function DocumentPushBatchPanel<T extends { id: number }>({
               {t('app.kuaizhizao.documentPush.batch.bindActions')}
             </Typography.Text>
             <Checkbox.Group
-              options={[
-                { label: t('permission.action.submit'), value: 'submit' },
-                { label: t('permission.action.approve'), value: 'approve' },
-              ]}
+              options={resolvedBindActionOptions}
               value={targetActionMap[settingProfile] ?? []}
               onChange={(vals) =>
                 setTargetActionMap((prev) => ({ ...prev, [settingProfile]: vals.map(String) }))

@@ -431,6 +431,20 @@ class PayablePrepaymentApplyService:
                 payment_id,
                 total_applied,
             )
+        else:
+            fresh_payment = await Payment.get_or_none(
+                tenant_id=tenant_id, id=int(payment_id), deleted_at__isnull=True
+            )
+            if fresh_payment and _money(fresh_payment.unsettled_amount) > 0:
+                for po_id in po_ids:
+                    open_ids = await self.list_open_payable_ids_for_purchase_order(
+                        tenant_id, po_id
+                    )
+                    if open_ids:
+                        raise BusinessLogicError(
+                            f"预付确认后自动冲应付未写入核销：付款单 {payment_id} 仍有待核销余额，"
+                            f"采购订单 {po_id} 存在未结清应付"
+                        )
         return total_applied.quantize(_MONEY)
 
     async def enrich_purchase_order_prepayment_snapshot(
