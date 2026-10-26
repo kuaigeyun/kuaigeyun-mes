@@ -61,7 +61,7 @@ IM_GET_INVENTORY_DETAIL_PRESET_CODE_SUFFIX = "query_inventory_detail"
 # 兼容旧常量名（曾误用 getInventorySum 作余额）
 IM_GET_INVENTORY_SUM_PATH = IM_GET_INVENTORY_AVB_QTY_PATH
 IM_GET_INVENTORY_SUM_PRESET_CODE_SUFFIX = IM_GET_INVENTORY_AVB_QTY_PRESET_CODE_SUFFIX
-# 供应链基础资料：仓库列表查询（入站同步）
+# 仓库列表：开放平台已发布 sbd/getList。basedata query/batchQuery 实调 404。
 WAREHOUSE_GET_LIST_PATH = f"kapi/v2/sbd/{BIZ_BD_WAREHOUSE}/getList"
 
 # 入站同步常用过滤：已审核且启用（字段名因版本可能略有差异，可按现场调整）
@@ -111,10 +111,7 @@ GOODS_CLASS_QUERY_PATH = "kapi/v2/gmc/mdr_goodsclass/getMalGoodsClass"
 
 
 def build_warehouse_get_list_preset_body() -> Dict[str, Any]:
-    """
-    仓库列表查询 getList：createorg_number 必须放在 data 里。
-    默认示例可按本环境创建组织编码修改；出站时也会用连接器 org_number 补缺。
-    """
+    """仓库列表 getList：createorg_number 为字符串，放在 data 内。"""
     return {
         "data": {"createorg_number": "BU-00000"},
         "pageNo": 1,
@@ -122,7 +119,6 @@ def build_warehouse_get_list_preset_body() -> Dict[str, Any]:
     }
 
 
-# 兼容旧名：仓库同步已切到 sbd getList，不再走 basedata batchQuery
 build_warehouse_batch_query_preset_body = build_warehouse_get_list_preset_body
 
 
@@ -131,12 +127,11 @@ def build_warehouse_get_list_preset() -> KingdeeCosmicApiPreset:
         "code_suffix": WAREHOUSE_PRESET_CODE_SUFFIX,
         "name": "苍穹查询仓库",
         "description": (
-            "供应链基础资料「仓库列表查询」（API 编码 getList）。"
+            "供应链基础资料「仓库列表查询」，API 编码 getList，"
             f"请求地址 /v2/sbd/{BIZ_BD_WAREHOUSE}/getList。"
-            "请求体为 data、pageNo、pageSize；"
-            "金蝶要求 data.createorg_number（创建组织编码）必填，"
-            "默认示例 BU-00000，可按本环境修改；也可由连接器 org_number 在出站时补缺。"
-            "返回含 number/name/createorg_number/enable/status 等，供仓库入站同步映射。"
+            "请求体 data.createorg_number（创建组织编码，字符串）、pageNo、pageSize。"
+            "网关未注册 /v2/basedata/bd_warehouse/query 与 batchQuery，实调返回 2530 路由未找到。"
+            "getList 路由存在。若返回 612，是连接器代理用户缺少应用 sbd、业务对象 bd_warehouse 的查询功能权限。"
         ),
         "path": WAREHOUSE_GET_LIST_PATH,
         "method": "POST",
@@ -344,8 +339,9 @@ def warehouse_preset_needs_upgrade(
     path: Any,
     request_body: Any = None,
     method: Any = None,
+    description: Any = None,
 ) -> bool:
-    """须为 POST …/sbd/bd_warehouse/getList，且 body 含 data + 分页。"""
+    """须为 POST …/sbd/bd_warehouse/getList，且 data.createorg_number 为非空字符串。"""
     if str(method or "").upper() not in ("", "POST"):
         return True
     lower = str(path or "").lower().replace("\\", "/")
@@ -358,6 +354,10 @@ def warehouse_preset_needs_upgrade(
     data = request_body.get("data")
     if not isinstance(data, dict):
         return True
+    if not str(data.get("createorg_number") or "").strip():
+        return True
+    if "getList" not in str(description or ""):
+        return True
     return False
 
 
@@ -368,7 +368,7 @@ def warehouse_batch_query_preset_needs_upgrade(
 ) -> bool:
     """兼容旧调用：无 path 时仅看 body；有 path 时按 getList 契约判定。"""
     if path is not None:
-        return warehouse_preset_needs_upgrade(path, request_body, method)
+        return warehouse_preset_needs_upgrade(path, request_body, method, description=None)
     if not isinstance(request_body, dict):
         return True
     data = request_body.get("data")

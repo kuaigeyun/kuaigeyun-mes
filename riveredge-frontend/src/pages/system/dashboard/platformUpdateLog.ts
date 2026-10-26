@@ -44,6 +44,30 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'cosmic-warehouse-basedata-query-r01',
+    date: '2026-10-26',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.cosmic-warehouse-basedata-query-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.cosmic-warehouse-basedata-query-r01.description',
+  },
+  {
+    id: 'cosmic-warehouse-612-preview-r01',
+    date: '2026-10-26',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.cosmic-warehouse-612-preview-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.cosmic-warehouse-612-preview-r01.description',
+  },
+  {
+    id: 'purchase-receipt-external-push-gate-r01',
+    date: '2026-10-26',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-receipt-external-push-gate-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-receipt-external-push-gate-r01.description',
+  },
+  {
     id: 'purchase-receipt-kingdee-doc-fields-r01',
     date: '2026-10-26',
     type: 'feature',

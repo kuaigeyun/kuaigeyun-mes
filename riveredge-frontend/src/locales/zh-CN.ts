@@ -45872,6 +45872,18 @@ export default {
     '移动端设备作业照片预览修复',
   'pages.dashboard.updateLog.entries.mobile-equipment-photo-preview-r01.description':
     '工位 App 点检保养等拍照上传后，预览链补充鉴权参数并在缩略图失败时自动重取预览地址，避免附件区长期显示加载失败。',
+  'pages.dashboard.updateLog.entries.cosmic-warehouse-basedata-query-r01.title':
+    '苍穹仓库列表维持 getList',
+  'pages.dashboard.updateLog.entries.cosmic-warehouse-basedata-query-r01.description':
+    '实测测试账套：/v2/basedata/bd_warehouse/query 与 batchQuery 返回 2530 路由未找到；已注册的仓库列表是 /v2/sbd/bd_warehouse/getList。调用会改写回 getList，并带上 data.createorg_number。',
+  'pages.dashboard.updateLog.entries.cosmic-warehouse-612-preview-r01.title':
+    '苍穹仓库查询 612 不再误显示为预览行',
+  'pages.dashboard.updateLog.entries.cosmic-warehouse-612-preview-r01.description':
+    '开放平台返回失败码且无 status=false 时，同步预览改为明确报错，不再把 errorCode/message 外壳显示成一行仓库数据。',
+  'pages.dashboard.updateLog.entries.purchase-receipt-external-push-gate-r01.title':
+    '采购入库外推预览报不支持源类型',
+  'pages.dashboard.updateLog.entries.purchase-receipt-external-push-gate-r01.description':
+    '外推权限映射补登 purchase_receipt→kuaizhizao:inbound:push，数据互通 dry-run/手动推送不再误报未配置。',
   'pages.dashboard.updateLog.entries.purchase-receipt-kingdee-doc-fields-r01.title':
     '采购入库单补齐金蝶外推单据字段',
   'pages.dashboard.updateLog.entries.purchase-receipt-kingdee-doc-fields-r01.description':

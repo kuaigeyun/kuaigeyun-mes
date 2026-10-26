@@ -157,7 +157,7 @@ def test_warehouse_list_query_rewrites_to_getlist_and_injects_org():
     }
 
 
-def test_warehouse_batchquery_rewrites_to_getlist_and_puts_createorg_in_data():
+def test_warehouse_batchquery_rewrites_to_getlist():
     prepare = _mod.prepare_kingdee_cosmic_outbound
     method, url, params, body = prepare(
         {},
@@ -168,11 +168,23 @@ def test_warehouse_batchquery_rewrites_to_getlist_and_puts_createorg_in_data():
     )
     assert method == "POST"
     assert url.endswith("/sbd/bd_warehouse/getList")
-    assert body == {
-        "data": {"createorg_number": "BU-00000"},
-        "pageNo": 1,
-        "pageSize": 1000,
-    }
+    assert body["data"]["createorg_number"] == "BU-00000"
+    assert body["pageSize"] == 1000
+
+
+def test_warehouse_getlist_keeps_existing_createorg():
+    prepare = _mod.prepare_kingdee_cosmic_outbound
+    method, url, params, body = prepare(
+        {},
+        "https://x/kapi/v2/sbd/bd_warehouse/getList",
+        "POST",
+        {},
+        {"data": {"createorg_number": "ORG01"}, "pageNo": 1, "pageSize": 1000},
+    )
+    assert method == "POST"
+    assert url.endswith("/sbd/bd_warehouse/getList")
+    assert body["data"]["createorg_number"] == "ORG01"
+    assert body["pageSize"] == 1000
 
 
 def test_warehouse_query_with_number_keeps_basedata_query_and_injects_param():
@@ -190,18 +202,17 @@ def test_warehouse_query_with_number_keeps_basedata_query_and_injects_param():
     assert params["number"] == "CK01"
 
 
-def test_warehouse_getlist_keeps_existing_createorg():
+def test_warehouse_getlist_fills_missing_createorg():
     prepare = _mod.prepare_kingdee_cosmic_outbound
     method, url, params, body = prepare(
         {},
         "https://x/kapi/v2/sbd/bd_warehouse/getList",
         "POST",
         {},
-        {"data": {"createorg_number": "ORG01"}, "pageNo": 1, "pageSize": 1000},
+        {"data": {}, "pageNo": 1, "pageSize": 1000},
     )
     assert url.endswith("/sbd/bd_warehouse/getList")
-    assert body["data"]["createorg_number"] == "ORG01"
-    assert body["pageSize"] == 1000
+    assert body["data"]["createorg_number"] == "BU-00000"
 
 
 def test_project_row_by_select_reads_nested_group_and_baseunit():

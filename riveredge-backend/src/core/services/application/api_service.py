@@ -447,6 +447,7 @@ class APIService:
                         existing.path,
                         existing.request_body,
                         existing.method,
+                        existing.description,
                     )
                 ):
                     fields = kingdee_warehouse_api_upgrade_fields()
@@ -1382,6 +1383,40 @@ class APIService:
                         "method",
                         "request_body",
                         "description",
+                        "updated_at",
+                    ]
+                )
+                api_path = str(api.path or "").strip()
+        elif conn_type in ("kingdee_cosmic", "kingdee_xinghan", "kingdee_ai_suite") and (
+            "query_warehouse" in str(api.code or "")
+            or "bd_warehouse" in api_path.lower()
+        ):
+            from core.services.integration.kingdee_cosmic_api_presets import (
+                kingdee_warehouse_api_upgrade_fields,
+                warehouse_preset_needs_upgrade,
+            )
+
+            if warehouse_preset_needs_upgrade(
+                api_path,
+                api.request_body,
+                api.method,
+                api.description,
+            ):
+                fields = kingdee_warehouse_api_upgrade_fields()
+                api.path = fields["path"]
+                api.method = fields["method"]
+                api.request_body = fields.get("request_body") or {}
+                api.request_params = fields.get("request_params")
+                api.description = fields["description"]
+                api.name = fields.get("name") or api.name
+                await api.save(
+                    update_fields=[
+                        "path",
+                        "method",
+                        "request_body",
+                        "request_params",
+                        "description",
+                        "name",
                         "updated_at",
                     ]
                 )
