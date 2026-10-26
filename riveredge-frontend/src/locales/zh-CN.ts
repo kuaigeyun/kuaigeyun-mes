@@ -7862,9 +7862,11 @@ export default {
     '请先在「数据集」中选择「生产部门列」并保存，再回填历史单据',
   'app.haoligo.equipment.documents.outputBackfillDeptConfirmTitle': '回填历史生产部门？',
   'app.haoligo.equipment.documents.outputBackfillDeptConfirmDesc':
-    '仅处理生产部门为空且已填制令单号的单据：优先从历史带出快照取值，否则按当前数据集配置重查制令单。已有部门的单据不会被覆盖。',
+    '仅处理生产部门为空且已填制令单号的单据：优先从历史带出快照取值，否则按当前数据集配置重查制令单。已有部门的单据不会被覆盖。数量较大时会自动分批回填，请勿关闭页面直至完成。',
+  'app.haoligo.equipment.documents.outputBackfillDeptProgress':
+    '正在分批回填生产部门（第 {{batch}} 批）：已更新 {{updated}} / 已扫描 {{scanned}}…',
   'app.haoligo.equipment.documents.outputBackfillDeptOk':
-    '回填完成：更新 {{updated}} / 扫描 {{scanned}}，跳过 {{skipped}}，制令单查询失败 {{queryFailed}}',
+    '回填完成（{{batches}} 批）：更新 {{updated}} / 扫描 {{scanned}}，跳过 {{skipped}}，制令单查询失败 {{queryFailed}}',
   'app.haoligo.equipment.documents.outputWorkOrderRequired': '请先填写制令单号',
   'app.haoligo.equipment.documents.outputWorkOrderPh': '选填；不填写时可只选设备并录入产量',
   'app.haoligo.equipment.documents.outputWorkOrderTooltip':
@@ -34425,6 +34427,14 @@ export default {
     '设备产出单按生产部门筛选更显眼',
   'pages.dashboard.updateLog.entries.haoligo-equipment-output-production-dept-toolbar-r01.description':
     '注塑机产出单与其它设备产出单列表在「新建」左侧增加按生产部门下拉筛选（选项来自本页已使用的生产部门去重），并保留列表生产部门列。',
+  'pages.dashboard.updateLog.entries.haoligo-output-prod-dept-toolbar-filter-r01.title':
+    '设备产出单按生产部门查询真正生效',
+  'pages.dashboard.updateLog.entries.haoligo-output-prod-dept-toolbar-filter-r01.description':
+    '工具栏「按照生产部门查询」写入列表筛选真源并随请求带上，选中总装车间等部门后不再出现未筛选的空部门行。',
+  'pages.dashboard.updateLog.entries.haoligo-output-backfill-prod-dept-sliced-r01.title':
+    '设备产出单回填生产部门支持分批',
+  'pages.dashboard.updateLog.entries.haoligo-output-backfill-prod-dept-sliced-r01.description':
+    '历史单据较多时，「回填生产部门」按每批约 40 条切片续跑，避免一次扫全表导致请求超时或服务中断；界面显示分批进度。',
   'pages.dashboard.updateLog.entries.haoligo-mobile-spot-check-photo-clarity-r01.title':
     '手机端点检照片全屏预览改走原图',
   'pages.dashboard.updateLog.entries.haoligo-mobile-spot-check-photo-clarity-r01.description':

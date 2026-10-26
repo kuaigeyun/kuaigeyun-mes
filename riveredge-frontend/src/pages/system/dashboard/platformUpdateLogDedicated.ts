@@ -9,6 +9,28 @@ import type { PlatformUpdateLogEntry } from './platformUpdateLog';
 
 export const PLATFORM_UPDATE_LOG_DEDICATED: PlatformUpdateLogEntry[] = [
   {
+    id: 'haoligo-output-prod-dept-toolbar-filter-r01',
+    date: '2026-10-27',
+    type: 'fix',
+    scope: 'dedicated',
+    dedicatedAppCode: 'haoligo',
+    titleKey:
+      'pages.dashboard.updateLog.entries.haoligo-output-prod-dept-toolbar-filter-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.haoligo-output-prod-dept-toolbar-filter-r01.description',
+  },
+  {
+    id: 'haoligo-output-backfill-prod-dept-sliced-r01',
+    date: '2026-10-27',
+    type: 'fix',
+    scope: 'dedicated',
+    dedicatedAppCode: 'haoligo',
+    titleKey:
+      'pages.dashboard.updateLog.entries.haoligo-output-backfill-prod-dept-sliced-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.haoligo-output-backfill-prod-dept-sliced-r01.description',
+  },
+  {
     id: 'haoligo-mobile-spot-check-photo-clarity-r01',
     date: '2026-10-27',
     type: 'fix',
