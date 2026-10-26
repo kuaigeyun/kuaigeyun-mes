@@ -32102,6 +32102,10 @@ export default {
   'pages.dashboard.updateLogTab.all': '全部',
   'pages.dashboard.updateLogTab.dedicated': '定制',
   'pages.dashboard.updateLog.badge.dedicated': '定制',
+  'pages.dashboard.updateLog.entries.material-sync-request-body-none-merge-r01.title':
+    '修复金蝶云苍穹物料同步报 NoneType 与空拉误导',
+  'pages.dashboard.updateLog.entries.material-sync-request-body-none-merge-r01.description':
+    '物料同步覆盖 select 时若绑定未带 request_body，不再因 None 合并崩溃；出站继续剥离物料 batchQuery 的 createorg 筛选；接口异常时不再叠加「勿写 createorg」空拉文案。',
   'pages.dashboard.updateLog.entries.other-expense-link-purchase-receipt-r01.title':
     '其他费用支出可关联供应商采购入库单',
   'pages.dashboard.updateLog.entries.other-expense-link-purchase-receipt-r01.description':

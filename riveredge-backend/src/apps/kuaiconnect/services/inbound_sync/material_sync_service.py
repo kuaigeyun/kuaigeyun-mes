@@ -253,6 +253,7 @@ class MaterialSyncService:
 
             result = MasterDataSyncFromSourceOut()
             fetched_total = 0
+            fetch_had_source_errors = False
             for src in sources:
                 field_mapping = src.get("field_mapping") or {}
                 source_field_names = {
@@ -334,6 +335,8 @@ class MaterialSyncService:
                     request_body_override=request_body_override,
                     request_params_override=request_params_override,
                 )
+                if source_errors:
+                    fetch_had_source_errors = True
                 fetched_total += fetched
                 one = await self._upsert_materials(
                     tenant_id,
@@ -352,7 +355,13 @@ class MaterialSyncService:
             attach_sync_fetch_meta(result, fetched=fetched_total, since=since)
             if prerequisite_errors:
                 result.errors = (prerequisite_errors + list(result.errors))[:20]
-            if since is None and fetched_total == 0 and not (result.created or result.updated):
+            # 已有接口异常时勿再盖 createorg 空拉文案（否则掩盖 NoneType 等真错）
+            if (
+                since is None
+                and fetched_total == 0
+                and not (result.created or result.updated)
+                and not fetch_had_source_errors
+            ):
                 zero_msg = (
                     "源端未返回任何物料行（fetched=0）。"
                     "云苍穹常见为集团创建物料再分配子公司，物料 batchQuery 的 data 勿写 createorg_number；"

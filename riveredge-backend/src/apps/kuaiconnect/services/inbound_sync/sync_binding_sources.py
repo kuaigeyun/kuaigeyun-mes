@@ -215,12 +215,13 @@ async def fetch_mapped_rows_from_sources(
         kind = str(src.get("kind") or "").strip()
         mapping = _coerce_mapping(src.get("field_mapping"))
         try:
+            # 绑定未带 request_body 时为 None；有 override 须按空 dict 合并，禁止 {**None, …}
             req_body = _as_object(src.get("request_body"))
             if isinstance(request_body_override, dict):
-                req_body = {**req_body, **request_body_override}
+                req_body = {**(req_body or {}), **request_body_override}
             req_params = _as_object(src.get("request_params"))
             if isinstance(request_params_override, dict):
-                req_params = {**req_params, **request_params_override}
+                req_params = {**(req_params or {}), **request_params_override}
             raw_rows = await fetch_sync_rows(
                 tenant_id,
                 source_type=kind,

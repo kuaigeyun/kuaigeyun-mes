@@ -269,6 +269,26 @@ def test_material_batchquery_strips_createorg_from_data():
     assert body["data"] == {"number": ["M1"]}
 
 
+def test_material_batchquery_strips_createorg_from_top_level_and_params():
+    prepare = _mod.prepare_kingdee_cosmic_outbound
+    _, _, params, body = prepare(
+        {"org_number": "BU-00001"},
+        "https://x/kapi/v2/basedata/bd_material/batchQuery",
+        "POST",
+        {"createorg_number": "BU-00001", "select": "number"},
+        {
+            "createorg_number": "BU-00001",
+            "data": {"createorg_number": ["BU-00001"]},
+            "pageNo": 1,
+            "pageSize": 100,
+            "select": "number",
+        },
+    )
+    assert "createorg_number" not in params
+    assert "createorg_number" not in body
+    assert "createorg_number" not in body.get("data", {})
+
+
 def test_material_batchquery_keeps_management_org_number_in_data():
     prepare = _mod.prepare_kingdee_cosmic_outbound
     _, _, _, body = prepare(

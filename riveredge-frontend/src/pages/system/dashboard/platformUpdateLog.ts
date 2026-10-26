@@ -44,6 +44,14 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'material-sync-request-body-none-merge-r01',
+    date: '2026-10-27',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.material-sync-request-body-none-merge-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.material-sync-request-body-none-merge-r01.description',
+  },
+  {
     id: 'other-expense-link-purchase-receipt-r01',
     date: '2026-10-27',
     type: 'feature',

@@ -358,18 +358,20 @@ def _is_supplier_getsupplier_path(path: str) -> bool:
 
 
 def _strip_org_filters_from_material_batchquery_body(body: Dict[str, Any]) -> Dict[str, Any]:
-    """物料 batchQuery：只移除 data 内 createorg 筛选；管理组织 org_number 保留供子公司范围过滤。"""
+    """物料 batchQuery：移除顶层与 data 内 createorg 筛选；管理组织 org_number 保留。"""
     if not isinstance(body, dict):
         return body
-    data = body.get("data")
-    if not isinstance(data, dict) or not data:
-        return body
-    if not any(_is_createorg_filter_key(k) for k in data):
-        return body
-    cleaned = {k: v for k, v in data.items() if not _is_createorg_filter_key(k)}
     out = dict(body)
-    out["data"] = cleaned
-    return out
+    changed = False
+    for key in list(out.keys()):
+        if _is_createorg_filter_key(key):
+            out.pop(key, None)
+            changed = True
+    data = out.get("data")
+    if isinstance(data, dict) and data and any(_is_createorg_filter_key(k) for k in data):
+        out["data"] = {k: v for k, v in data.items() if not _is_createorg_filter_key(k)}
+        changed = True
+    return out if changed else body
 
 
 def _strip_createorg_from_group_master_query_payload(
@@ -492,6 +494,10 @@ def prepare_kingdee_cosmic_outbound(
 
     if _is_material_batchquery_path(url_out):
         body_out = _strip_org_filters_from_material_batchquery_body(body_out)
+        # 查询参数里若残留 createorg，同样剥离（历史接口模板 / 连接器误写）
+        for key in list(params_out.keys()):
+            if _is_createorg_filter_key(key):
+                params_out.pop(key, None)
 
     if _is_group_created_master_query_path(url_out):
         params_out, body_out = _strip_createorg_from_group_master_query_payload(
