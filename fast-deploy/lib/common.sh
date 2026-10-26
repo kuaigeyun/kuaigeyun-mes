@@ -7576,19 +7576,23 @@ publish_web_dist_to_repo() {
     mkdir -p "$repo_root"
 
     log_info "发布 Web dist → ${repo_root}（仓根，不含 .git）"
-    find "$repo_root" -mindepth 1 -maxdepth 1 ! -name '.git' -exec rm -rf {} + 2>/dev/null || true
+    # 不要先删光再复制：产物按内容哈希命名，整树删除会让 Git 把全部文件当成删除+新增，
+    # 文件一多就做重命名检测，发布越来越慢。rsync --delete 只换掉变了的文件。
     if command -v rsync >/dev/null 2>&1; then
-        rsync -a "$web_dist_dir/" "$repo_root/" || {
+        rsync -a --delete --exclude '.git' "$web_dist_dir/" "$repo_root/" || {
             log_error "rsync 构建产物到 dist 仓失败"
             return 1
         }
     else
+        find "$repo_root" -mindepth 1 -maxdepth 1 ! -name '.git' -exec rm -rf {} + 2>/dev/null || true
         cp -a "$web_dist_dir/." "$repo_root/" || {
             log_error "复制构建产物到 dist 仓失败"
             return 1
         }
     fi
     write_web_dist_meta_json "$repo_root/dist.meta.json" "$source_branch" "$source_commit_full" "$source_commit_short"
+    # 产物是哈希文件，禁止按文本做换行转换，否则 Windows 上每次 add 都重写全部 js。
+    printf '%s\n' '* -text' >"$repo_root/.gitattributes"
     if [ ! -f "$repo_root/README.md" ]; then
         cat >"$repo_root/README.md" <<'EOF'
 # kuaigeyun-dist
@@ -7607,14 +7611,15 @@ EOF
         commit_msg="chore: build-web sync (build-web @ ${source_commit_short})"
     fi
 
-    _git_cmd -C "$git_path" add -A
-    if _git_cmd -C "$git_path" diff --staged --quiet; then
+    _git_cmd -C "$git_path" -c core.autocrlf=false -c core.safecrlf=false -c diff.renames=false add -A
+    if _git_cmd -C "$git_path" -c diff.renames=false diff --staged --quiet; then
         log_error "dist 仓无变化，未提交（源码未影响前端产物？）"
         return 1
     fi
+    _git_cmd -C "$git_path" -c diff.renames=false diff --staged --shortstat || true
     WEB_DIST_COMMIT_AUTHOR_ARGS=()
     _web_dist_git_commit_author_args "$git_path"
-    _git_cmd -C "$git_path" "${WEB_DIST_COMMIT_AUTHOR_ARGS[@]}" commit -m "$commit_msg" || return 1
+    _git_cmd -C "$git_path" -c core.autocrlf=false -c diff.renames=false "${WEB_DIST_COMMIT_AUTHOR_ARGS[@]}" commit -q -m "$commit_msg" || return 1
     local clean_url auth_url
     clean_url="$(_git_strip_auth_url "$url")"
     auth_url="$(_git_auth_url "$clean_url" "$token")"

@@ -111,9 +111,9 @@ GOODS_CLASS_QUERY_PATH = "kapi/v2/gmc/mdr_goodsclass/getMalGoodsClass"
 
 
 def build_warehouse_get_list_preset_body() -> Dict[str, Any]:
-    """仓库列表 getList：createorg_number 为字符串，放在 data 内。"""
+    """仓库列表 getList：组织编码由连接器 org_number 在出站时写入，预设不硬编码。"""
     return {
-        "data": {"createorg_number": "BU-00000"},
+        "data": {},
         "pageNo": 1,
         "pageSize": 1000,
     }
@@ -129,9 +129,10 @@ def build_warehouse_get_list_preset() -> KingdeeCosmicApiPreset:
         "description": (
             "供应链基础资料「仓库列表查询」，API 编码 getList，"
             f"请求地址 /v2/sbd/{BIZ_BD_WAREHOUSE}/getList。"
-            "请求体 data.createorg_number（创建组织编码，字符串）、pageNo、pageSize。"
+            "请求体 data、pageNo、pageSize；"
+            "data.createorg_number 出站时取连接器组织编码，勿在预设里写死。"
             "网关未注册 /v2/basedata/bd_warehouse/query 与 batchQuery，实调返回 2530 路由未找到。"
-            "getList 路由存在。若返回 612，是连接器代理用户缺少应用 sbd、业务对象 bd_warehouse 的查询功能权限。"
+            "若返回 612，是连接器代理用户缺少应用 sbd、业务对象 bd_warehouse 的查询功能权限。"
         ),
         "path": WAREHOUSE_GET_LIST_PATH,
         "method": "POST",
@@ -141,16 +142,20 @@ def build_warehouse_get_list_preset() -> KingdeeCosmicApiPreset:
 
 def build_inventory_balance_query_preset_body(
     *,
-    org_number: str = "BU-00000",
+    org_number: str = "",
     page_no: int = 1,
     page_size: int = 200,
 ) -> Dict[str, Any]:
     """
     库存余额 getInventoryAvbQty：请求体为顶层 params + pageNo/pageSize（勿包 data）。
-    params.org 为库存组织编码（必填）；还可传 material/warehouse/location/lotnum（多选逗号分隔）。
+    params.org 出站时取连接器组织；预设可不填。
     """
+    params: Dict[str, Any] = {}
+    org = str(org_number or "").strip()
+    if org:
+        params["org"] = org
     return {
-        "params": {"org": str(org_number or "BU-00000").strip() or "BU-00000"},
+        "params": params,
         "pageNo": int(page_no or 1),
         "pageSize": int(page_size or 200),
     }
@@ -164,7 +169,7 @@ def build_inventory_balance_query_preset() -> KingdeeCosmicApiPreset:
             "库存管理「库存查询接口API」（API 编码 getInventoryAvbQty）。"
             f"请求地址 /{IM_GET_INVENTORY_AVB_QTY_PATH}。"
             "请求体为顶层 params、pageNo、pageSize（勿包进 data）；"
-            "params.org 为库存组织编码（必填，默认示例 BU-00000，请按本环境修改）；"
+            "params.org 出站时取连接器组织编码，勿在预设里写死；"
             "可选 material / warehouse / location / lotnum（多选逗号分隔）。"
             "返回行含可用量等字段，供即时库存入站同步映射（数量优先 avbqty）。"
             "开放平台说明亦可改用即时库存明细 getInventoryDetail（本包另有预设）。"
@@ -177,7 +182,7 @@ def build_inventory_balance_query_preset() -> KingdeeCosmicApiPreset:
 
 def build_inventory_detail_query_preset_body(
     *,
-    org_number: str = "BU-00000",
+    org_number: str = "",
     page_no: int = 1,
     page_size: int = 200,
 ) -> Dict[str, Any]:
@@ -196,7 +201,7 @@ def build_inventory_detail_query_preset() -> KingdeeCosmicApiPreset:
         "description": (
             "库存管理「即时库存明细查询」（API 编码 getInventoryDetail）。"
             f"请求地址 /{IM_GET_INVENTORY_DETAIL_PATH}。"
-            "请求体同库存余额：顶层 params.org（库存组织编码）+ pageNo/pageSize；"
+            "请求体同库存余额：params.org 出站时取连接器组织编码 + pageNo/pageSize；"
             "明细行通常含 lotnum 批号，适合按批次同步即时库存。"
         ),
         "path": IM_GET_INVENTORY_DETAIL_PATH,
@@ -320,6 +325,9 @@ def inventory_balance_preset_needs_upgrade(
         return True
     if request_body.get("data") not in (None, {}, []):
         return True
+    # 历史预设把 BU-00000 写死在 params.org，须升级为空并由连接器注入
+    if str(params.get("org") or "").strip().upper() == "BU-00000":
+        return True
     return False
 
 
@@ -341,7 +349,7 @@ def warehouse_preset_needs_upgrade(
     method: Any = None,
     description: Any = None,
 ) -> bool:
-    """须为 POST …/sbd/bd_warehouse/getList，且 data.createorg_number 为非空字符串。"""
+    """须为 POST …/sbd/bd_warehouse/getList；组织由连接器填充，库内勿残留硬编码示例。"""
     if str(method or "").upper() not in ("", "POST"):
         return True
     lower = str(path or "").lower().replace("\\", "/")
@@ -354,9 +362,10 @@ def warehouse_preset_needs_upgrade(
     data = request_body.get("data")
     if not isinstance(data, dict):
         return True
-    if not str(data.get("createorg_number") or "").strip():
+    # 历史预设把 BU-00000 写死在库里，须升级为 data 空对象由连接器注入
+    if str(data.get("createorg_number") or "").strip().upper() == "BU-00000":
         return True
-    if "getList" not in str(description or ""):
+    if "连接器组织" not in str(description or ""):
         return True
     return False
 

@@ -234,13 +234,85 @@ def ensure_kingdee_v2_request_body(url: str, body: Dict[str, Any]) -> Dict[str, 
 
 
 def resolve_kingdee_cosmic_createorg_number(cfg: Optional[Dict[str, Any]]) -> str:
-    """连接器组织编码：仓库/供应商 basedata 查询的 createorg_number。"""
+    """连接器组织编码：仓库/库存/基础资料查询与出站单据的唯一组织真源。"""
     data = cfg if isinstance(cfg, dict) else {}
     for key in ("createorg_number", "create_org_number", "org_number", "orgNumber"):
         val = str(data.get(key) or "").strip()
         if val:
             return val
     return ""
+
+
+_ORG_FIELD_KEYS = frozenset(
+    {
+        "org",
+        "createorg_number",
+        "createorgnumber",
+        "create_org_number",
+        "org_number",
+        "orgnumber",
+        "bizorg_number",
+        "bizorgnumber",
+        "entrysettleorg_number",
+        "entrysettleorgnumber",
+    }
+)
+
+
+def _is_org_field_key(key: Any) -> bool:
+    text = str(key or "").strip().lower().replace("-", "_")
+    if text in _ORG_FIELD_KEYS:
+        return True
+    return text.endswith("org_number") or text.endswith("orgnumber")
+
+
+def _is_org_placeholder(value: Any) -> bool:
+    """空值、尖括号占位、历史示例 BU-00000、出站 REPLACE_ORG 均视为待连接器填充。"""
+    if value is None:
+        return True
+    text = str(value).strip()
+    if not text:
+        return True
+    if text.startswith("<") and text.endswith(">"):
+        return True
+    upper = text.upper()
+    if upper in {"BU-00000", "REPLACE_ORG"}:
+        return True
+    if upper.startswith("REPLACE_"):
+        return True
+    return False
+
+
+def apply_connector_org_to_payload(payload: Any, org: str) -> Any:
+    """把连接器组织写入请求体/参数中所有组织字段；无连接器组织则原样返回。"""
+    org_text = str(org or "").strip()
+    if not org_text:
+        return payload
+
+    def _walk(node: Any, *, parent_is_org_field: bool = False) -> Any:
+        if isinstance(node, dict):
+            out: Dict[str, Any] = {}
+            for key, value in node.items():
+                is_org = _is_org_field_key(key)
+                if is_org:
+                    if isinstance(value, list):
+                        out[key] = [org_text]
+                    else:
+                        out[key] = org_text
+                else:
+                    out[key] = _walk(value, parent_is_org_field=False)
+            return out
+        if isinstance(node, list):
+            if parent_is_org_field:
+                return [org_text]
+            return [_walk(item, parent_is_org_field=False) for item in node]
+        if parent_is_org_field or _is_org_placeholder(node):
+            # 仅在组织字段路径上替换占位；普通字符串里的 BU-00000 不当组织
+            if parent_is_org_field:
+                return org_text
+        return node
+
+    return _walk(payload, parent_is_org_field=False)
 
 
 def _path_without_query(url: str) -> str:
@@ -283,14 +355,6 @@ def _is_inventory_balance_query_path(url: str) -> bool:
     )
 
 
-def _inventory_org_needs_fill(org_value: Any) -> bool:
-    """空值或制造扩展包占位符（如 <库存组织编码，如 100>）需用连接器组织补全。"""
-    text = str(org_value or "").strip()
-    if not text:
-        return True
-    return text.startswith("<") and text.endswith(">")
-
-
 def prepare_kingdee_cosmic_outbound(
     cfg: Optional[Dict[str, Any]],
     url: str,
@@ -299,9 +363,9 @@ def prepare_kingdee_cosmic_outbound(
     body: Optional[Dict[str, Any]],
 ) -> Tuple[str, str, Dict[str, Any], Dict[str, Any]]:
     """
-    仓库列表走 sbd/bd_warehouse/getList，并把组织编码写入 data.createorg_number。
-    basedata 的 query/batchQuery 会改写到该路径（网关对 basedata 仓库地址返回 2530）。
-    库存余额/明细查询把连接器组织编码写入 params.org（仅空或占位符时补）。
+    仓库列表走 sbd/bd_warehouse/getList。
+    凡组织字段一律取连接器 org_number / createorg_number，禁止沿用预设硬编码。
+    basedata 的 query/batchQuery 会改写到 getList（网关对 basedata 仓库地址返回 2530）。
     """
     params_out: Dict[str, Any] = dict(params or {})
     body_out: Dict[str, Any] = dict(body) if isinstance(body, dict) else {}
@@ -321,31 +385,25 @@ def prepare_kingdee_cosmic_outbound(
     body_out = ensure_kingdee_v2_request_body(url_out, body_out)
     org = resolve_kingdee_cosmic_createorg_number(cfg)
     lower = _path_without_query(url_out).lower()
-    data_obj = body_out.get("data") if isinstance(body_out.get("data"), dict) else {}
-    already = str(params_out.get("createorg_number") or "").strip() or str(
-        data_obj.get("createorg_number") or data_obj.get("createOrgNumber") or ""
-    ).strip()
-    createorg = already or org or ("BU-00000" if _is_warehouse_path(url_out) else "")
 
-    if _is_warehouse_path(url_out) and "getlist" in lower:
-        data = dict(data_obj)
-        current = data.get("createorg_number")
-        if not (isinstance(current, str) and current.strip()) and createorg:
-            data["createorg_number"] = createorg
-        body_out["data"] = data
-        method_out = "POST"
-    elif _is_basedata_single_query(url_out) and createorg:
-        params_out["createorg_number"] = createorg
-    elif _is_inventory_balance_query_path(url_out) and org:
-        inv_params = body_out.get("params")
-        if not isinstance(inv_params, dict):
-            inv_params = {}
-        else:
+    if org:
+        params_out = apply_connector_org_to_payload(params_out, org)
+        body_out = apply_connector_org_to_payload(body_out, org)
+        # 仓库列表 / 库存查询即使 body 未写组织字段，也必须带上连接器组织
+        if _is_warehouse_path(url_out) and "getlist" in lower:
+            data = body_out.get("data") if isinstance(body_out.get("data"), dict) else {}
+            data = dict(data)
+            data["createorg_number"] = org
+            body_out["data"] = data
+            method_out = "POST"
+        elif _is_inventory_balance_query_path(url_out):
+            inv_params = body_out.get("params") if isinstance(body_out.get("params"), dict) else {}
             inv_params = dict(inv_params)
-        if _inventory_org_needs_fill(inv_params.get("org")):
             inv_params["org"] = org
             body_out["params"] = inv_params
-        method_out = "POST"
+            method_out = "POST"
+        elif _is_basedata_single_query(url_out):
+            params_out["createorg_number"] = org
 
     if "batchquery" in lower:
         method_out = "POST"

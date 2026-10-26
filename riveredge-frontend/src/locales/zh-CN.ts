@@ -45872,6 +45872,14 @@ export default {
     '移动端设备作业照片预览修复',
   'pages.dashboard.updateLog.entries.mobile-equipment-photo-preview-r01.description':
     '工位 App 点检保养等拍照上传后，预览链补充鉴权参数并在缩略图失败时自动重取预览地址，避免附件区长期显示加载失败。',
+  'pages.dashboard.updateLog.entries.material-unit-select-no-limit-2000-r01.title':
+    '物料单位下拉不再一次拉两千物料',
+  'pages.dashboard.updateLog.entries.material-unit-select-no-limit-2000-r01.description':
+    '采购订单等页的单位选择在只有数字物料 ID 时改为按 ids 精确查询，不再请求 materials?limit=2000，避免网关 504 并弹出服务器暂时不可用。',
+  'pages.dashboard.updateLog.entries.cosmic-warehouse-getlist-org-priority-r01.title':
+    '苍穹接口组织编码改取连接器',
+  'pages.dashboard.updateLog.entries.cosmic-warehouse-getlist-org-priority-r01.description':
+    '仓库列表、库存查询及出站单据中的组织字段统一取连接器 org_number，预设不再写死 BU-00000；历史硬编码在调用时会被连接器组织覆盖。',
   'pages.dashboard.updateLog.entries.cosmic-warehouse-basedata-query-r01.title':
     '苍穹仓库列表维持 getList',
   'pages.dashboard.updateLog.entries.cosmic-warehouse-basedata-query-r01.description':
