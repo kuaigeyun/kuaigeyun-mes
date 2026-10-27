@@ -3662,7 +3662,7 @@ class DemandComputationService(AppBaseService):
         """
         删除需求计算
 
-        若下游单据（工单/采购单/生产计划/采购申请）未执行，允许删除并级联删除；已执行则不允许删除。
+        若下游仅为草稿且未审核，允许删除并级联清理；已审核/已下达/已履约则须先反审核并删除下游。
         删除时会同步清除关联的需求计算明细、快照、重算历史及单据关联关系，并更新需求的 pushed_to_computation 状态。
 
         Args:
@@ -3671,7 +3671,7 @@ class DemandComputationService(AppBaseService):
 
         Raises:
             NotFoundError: 需求计算不存在
-            BusinessLogicError: 已有已执行的下游单据，无法删除
+            BusinessLogicError: 已有须先反审删除的下游单据，无法删除
         """
         from apps.kuaizhizao.models.document_relation import DocumentRelation
         from apps.kuaizhizao.services.demand_service import DemandService
@@ -3694,7 +3694,8 @@ class DemandComputationService(AppBaseService):
             for rel in downstream_rels:
                 if await demand_svc._is_downstream_executed(tenant_id, rel.target_type, rel.target_id):
                     raise BusinessLogicError(
-                        "需求计算已下推的工单/采购单等下游单据已执行，无法删除。请先处理已执行的下游单据。"
+                        "需求计算已下推的工单/采购单等下游单据已审核或已执行，无法删除。"
+                        "请先反审核并删除这些下游单据后再删除需求计算。"
                     )
 
             if downstream_rels:

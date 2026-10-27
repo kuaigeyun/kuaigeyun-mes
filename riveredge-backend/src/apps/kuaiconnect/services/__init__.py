@@ -1,1 +1,1 @@
-﻿"""kuaiconnect services。"""
+"""kuaiconnect services。"""

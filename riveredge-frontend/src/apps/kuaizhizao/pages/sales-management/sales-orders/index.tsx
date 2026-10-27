@@ -49,10 +49,8 @@ import {
 import { useImportDictionaryOptions } from '../../../../../hooks/useImportDictionaryOptions';
 import { useImportMaterialUnitOptions } from '../../../../master-data/hooks/useImportMaterialUnitOptions';
 import {
-  buildImportPriceTypeOptions,
   DEFAULT_SALES_PRICE_TYPE,
   normalizeSalesPriceType,
-  parseImportPriceType,
   salesFormPriceType,
 } from '../shared/salesPriceType';
 import { CustomerSelectDropdown } from '../../../../master-data/components/CustomerSelectDropdown';
@@ -102,10 +100,6 @@ import { applyCustomerFormFields } from '../shared/applyCustomerFormFields';
 import {
   partnerPaymentMethodSelectOptions,
   partnerSettlementTermsSelectOptions,
-  parsePartnerDefaultPaymentMethodImport,
-  parsePartnerSettlementTermsImport,
-  buildPartnerDefaultPaymentMethodImportOptions,
-  buildPartnerSettlementTermsImportOptions,
 } from '../../../../master-data/utils/partner-static-labels';
 import { getBusinessConfig } from '../../../../../services/businessConfig';
 import {
@@ -150,6 +144,10 @@ import {
 } from '../../../constants/documentStatus';
 import SalesOrderSyncFromSourceModal from './SalesOrderSyncFromSourceModal';
 import SalesOrderDocumentPushPanel from './SalesOrderDocumentPushPanel';
+import {
+  buildSalesOrderListImportTemplate,
+  parseSalesOrderListImport,
+} from './salesOrderListImport';
 import { SyncFreshnessBadge } from '../../../../../components/sync-from-source-modal/SyncFreshnessBadge';
 import { SyncPushHubButton } from '../../../../../components/sync-push-hub';
 import { useToolbarSyncPushFlags } from '../../../../../hooks/useToolbarSyncPushFlags';
@@ -262,7 +260,6 @@ import {
   getSalesOrderSyncBinding,
   SalesOrder,
   SalesOrderItem,
-  SalesOrderStatus,
   ReviewStatus,
   type SalesOrderListParams,
   type PushPreviewResponse,
@@ -315,7 +312,9 @@ import {
   searchReferenceDisplay,
 } from '../../../../../utils/referenceDisplay';
 import {
+  KUAIZHIZAO_DOC_HOST,
   loadBankAccountFormOptions,
+  loadCustomerFormReferenceList,
   loadMaterialFormReferenceList,
   resolveMaterialFormReference,
 } from '../../../../../utils/documentFormReferenceLoad';
@@ -602,7 +601,7 @@ const SalesOrderSalesmanField: React.FC<{ userList: User[]; loading: boolean }> 
 };
 
 const SalesOrdersPage: React.FC = () => {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { quantity: quantityDecimals, price: priceDecimals, amount: amountDecimals } = useNumericPrecision();
   const salesOrderQtyMax = getNumericAbsMax('quantity');
   const salesOrderPriceMax = getNumericAbsMax('price');
@@ -967,6 +966,24 @@ const SalesOrdersPage: React.FC = () => {
   const salesOrderLineImportColumnOptions = useMemo(
     () => [undefined, undefined, salesOrderLineUnitOptions, undefined, undefined, undefined],
     [salesOrderLineUnitOptions],
+  );
+  const salesOrderImportDictBag = useMemo(
+    () => ({
+      ...salesOrderImportDict,
+      MATERIAL_UNIT: materialUnitImport.options,
+      SHIPPING_METHOD: importDropdownLabelsFromOptions(shippingMethodOptions),
+      parseDict: (code: string, raw?: string | null) =>
+        code === 'MATERIAL_UNIT'
+          ? materialUnitImport.parse(raw)
+          : salesOrderImportDict.parseDict(code, raw),
+      parseShippingMethod: (raw?: string | null) =>
+        parseImportOptionCell(String(raw ?? '').trim(), shippingMethodOptions),
+    }),
+    [salesOrderImportDict, materialUnitImport.options, materialUnitImport.parse, shippingMethodOptions],
+  );
+  const salesOrderListImportTemplate = useMemo(
+    () => buildSalesOrderListImportTemplate(t, salesOrderImportDictBag),
+    [t, i18n.language, salesOrderImportDictBag],
   );
 
   const salesOrderPaymentMethodOptions = useMemo(() => partnerPaymentMethodSelectOptions(t), [t]);
@@ -3486,126 +3503,107 @@ const SalesOrdersPage: React.FC = () => {
   };
 
   /**
-   * 处理批量导入
+   * 处理批量导入（表头 + 产品明细；同订单编号或多行客户+日期合并为一单）
    */
   const handleImport = async (data: any[][]) => {
-    if (!data || data.length === 0) {
+    if (!data || data.length < 2) {
       messageApi.warning(t('app.kuaizhizao.salesOrder.importDataEmpty'));
+      return;
+    }
+    const rows = (data.slice(2) as any[][]).filter((row) =>
+      row?.some((c) => c != null && String(c).trim() !== ''),
+    );
+    if (rows.length === 0) {
+      messageApi.warning(t('app.kuaizhizao.salesOrder.noValidRows'));
       return;
     }
 
     try {
-      // 行0表头、行1示例、行2+数据
-      const headers = data[0];
-      const rows = data.slice(2);
-
-      // 字段映射（表头名称 -> 字段名），支持当前语言
-      const fieldMap: Record<string, string> = {
-        [t('app.kuaizhizao.salesOrder.orderCode')]: 'order_code',
-        [t('app.kuaizhizao.salesOrder.orderDate')]: 'order_date',
-        [t('app.kuaizhizao.salesOrder.deliveryDate')]: 'delivery_date',
-        [t('app.kuaizhizao.salesOrder.importHeaderCustomerId')]: 'customer_id',
-        [t('app.kuaizhizao.salesOrder.customerName')]: 'customer_name',
-        [t('app.kuaizhizao.salesOrder.customerContact')]: 'customer_contact',
-        [t('app.kuaizhizao.salesOrder.customerPhone')]: 'customer_phone',
-        [t('app.kuaizhizao.salesOrder.importHeaderSalesmanId')]: 'salesman_id',
-        [t('app.kuaizhizao.salesOrder.salesman')]: 'salesman_name',
-        [t('app.kuaizhizao.salesOrder.shippingAddress')]: 'shipping_address',
-        [t('app.kuaizhizao.salesOrder.shippingMethod')]: 'shipping_method',
-        [t('app.kuaizhizao.salesOrder.paymentMethod')]: 'payment_method_code',
-        [t('app.kuaizhizao.salesOrder.settlementTerms')]: 'settlement_terms_code',
-        [t('app.kuaizhizao.salesOrder.paymentCycle')]: 'payment_terms_days',
-        [t('app.kuaizhizao.salesOrder.paymentTerms')]: 'payment_terms_days',
-        [t('app.kuaizhizao.quotation.form.currency')]: 'currency_code',
-        [t('app.kuaizhizao.salesOrder.priceType')]: 'price_type',
-        [t('common.remark')]: 'notes',
-      };
-
-      // 转换数据
-      const salesOrders: Partial<SalesOrder>[] = [];
-      for (let i = 0; i < rows.length; i++) {
-        const row = rows[i];
-        if (!row || row.every(cell => !cell || cell.toString().trim() === '')) {
-          continue; // 跳过空行
+      let customersForImport = customers;
+      if (customersForImport.length < 1) {
+        const loadedCustomers = await loadCustomerFormReferenceList(KUAIZHIZAO_DOC_HOST.salesOrder);
+        if (loadedCustomers.length) {
+          setCustomers(loadedCustomers);
+          customersForImport = loadedCustomers;
         }
-
-        const salesOrder: any = {
-          status: SalesOrderStatus.DRAFT,
-          review_status: ReviewStatus.PENDING,
-        };
-
-        // 映射字段
-        for (let j = 0; j < headers.length && j < row.length; j++) {
-          const header = headers[j]?.toString().trim();
-          const value = row[j]?.toString().trim();
-
-          if (!header || !value) continue;
-
-          const fieldName = fieldMap[header];
-          if (fieldName) {
-            // 处理日期字段
-            if (fieldName.includes('date')) {
-              salesOrder[fieldName] = value;
-            }
-            // 处理数字字段
-            else if (fieldName.includes('_id')) {
-              salesOrder[fieldName] = value ? parseInt(value, 10) : null;
-            }
-            else if (fieldName === 'shipping_method') {
-              salesOrder[fieldName] = parseImportOptionCell(value, shippingMethodOptions);
-            } else if (fieldName === 'payment_method_code') {
-              salesOrder[fieldName] = parsePartnerDefaultPaymentMethodImport(value, t);
-            } else if (fieldName === 'settlement_terms_code') {
-              salesOrder[fieldName] = parsePartnerSettlementTermsImport(value, t);
-            } else if (fieldName === 'payment_terms_days') {
-              const digits = value.replace(/\D/g, '');
-              salesOrder[fieldName] = digits ? parseInt(digits, 10) : undefined;
-            } else if (fieldName === 'currency_code') {
-              salesOrder[fieldName] = salesOrderImportDict.parseDict('CURRENCY', value);
-            } else if (fieldName === 'price_type') {
-              salesOrder[fieldName] = parseImportPriceType(value, t);
-            } else {
-              salesOrder[fieldName] = value;
-            }
-          }
-        }
-
-        salesOrders.push(salesOrder);
       }
 
-      if (salesOrders.length === 0) {
+      let materialsForImport = materialsRef.current;
+      if (materialsForImport.length < 50) {
+        const loaded = await loadMaterialFormReferenceList(KUAIZHIZAO_DOC_HOST.salesOrder);
+        if (loaded.length) {
+          mergeMaterialsCache(loaded);
+          materialsForImport = loaded;
+        }
+      }
+
+      const { errors, items: toImport } = parseSalesOrderListImport(data, {
+        t,
+        importHeaderMap: salesOrderListImportTemplate.importHeaderMap,
+        customers: customersForImport,
+        materials: materialsForImport,
+        parseDict: salesOrderImportDictBag.parseDict,
+        parseShippingMethod: salesOrderImportDictBag.parseShippingMethod,
+      });
+
+      if (errors.length > 0) {
+        const errorMessages = errors
+          .slice(0, 20)
+          .map((err) =>
+            t('app.kuaizhizao.salesOrder.importRowError', {
+              row: err.row,
+              error: err.message,
+            }),
+          )
+          .join('\n');
+        modalApi.warning({
+          title: t('app.kuaizhizao.quotation.validationFailed'),
+          content: <pre style={{ whiteSpace: 'pre-wrap' }}>{errorMessages}</pre>,
+          width: 600,
+          zIndex: elevatedModalZIndex,
+        });
+        return;
+      }
+
+      if (toImport.length === 0) {
         messageApi.warning(t('app.kuaizhizao.salesOrder.noValidRows'));
         return;
       }
 
       const result = await importInChunksViaPerItemCreate({
-        items: salesOrders,
+        items: toImport,
         createOne: async (order, _index) => createSalesOrder(order),
-        title: '正在导入销售订单',
+        title: t('app.kuaizhizao.salesOrder.listImport.importing'),
         chunkSize: 100,
         concurrency: 4,
-        rowNumberForIndex: (globalIndex) => globalIndex + 2,
         showResultModal: false,
       });
 
       const successCount = result.successCount;
       const failureCount = result.failureCount;
-      const errors = result.errors;
+      const createErrors = result.errors;
 
       if (failureCount === 0) {
         messageApi.success(t('app.kuaizhizao.salesOrder.importSuccess', { count: successCount }));
         invalidateMenuBadge();
         invalidateStatistics();
-    actionRef.current?.reload();
+        actionRef.current?.reload();
       } else {
         messageApi.warning(
-          t('app.kuaizhizao.salesOrder.importPartialSuccess', { success: successCount, failed: failureCount })
+          t('app.kuaizhizao.salesOrder.importPartialSuccess', {
+            success: successCount,
+            failed: failureCount,
+          }),
         );
-        // 显示错误详情
-        if (errors.length > 0) {
-          const errorMessages = errors
-            .slice(0, 10) // 只显示前10个错误
-            .map(err => t('app.kuaizhizao.salesOrder.importRowError', { row: err.row, error: err.error }))
+        if (createErrors.length > 0) {
+          const errorMessages = createErrors
+            .slice(0, 10)
+            .map((err) =>
+              t('app.kuaizhizao.salesOrder.importRowError', {
+                row: err.row,
+                error: err.error,
+              }),
+            )
             .join('\n');
           modalApi.error({
             title: t('app.kuaizhizao.salesOrder.importErrorDetail'),
@@ -3616,7 +3614,7 @@ const SalesOrdersPage: React.FC = () => {
         }
         invalidateMenuBadge();
         invalidateStatistics();
-    actionRef.current?.reload();
+        actionRef.current?.reload();
       }
     } catch (error: any) {
       messageApi.error(error.message || t('app.kuaizhizao.salesOrder.batchImportFailed'));
@@ -4146,29 +4144,6 @@ const SalesOrdersPage: React.FC = () => {
         hasSelectedRecord: !!selectedOrderForToolbar,
       }),
     [selectedOrderForToolbar, selectedRowKeys.length, t],
-  );
-
-  const salesOrderImportColumnOptions = useMemo(
-    () => [
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      importDropdownLabelsFromOptions(shippingMethodOptions),
-      buildPartnerDefaultPaymentMethodImportOptions(t),
-      buildPartnerSettlementTermsImportOptions(t),
-      undefined,
-      salesOrderImportDict.CURRENCY,
-      buildImportPriceTypeOptions(t),
-      undefined,
-    ],
-    [shippingMethodOptions, salesOrderImportDict, t],
   );
 
   const salesOrderHighlightOverdueToolbar = useMemo(
@@ -6378,64 +6353,10 @@ const SalesOrdersPage: React.FC = () => {
                 )
               : undefined
           }
-          importHeaders={[
-            t('app.kuaizhizao.salesOrder.orderCode'),
-            t('app.kuaizhizao.salesOrder.orderDate'),
-            t('app.kuaizhizao.salesOrder.deliveryDate'),
-            t('app.kuaizhizao.salesOrder.importHeaderCustomerId'),
-            t('app.kuaizhizao.salesOrder.customerName'),
-            t('app.kuaizhizao.salesOrder.customerContact'),
-            t('app.kuaizhizao.salesOrder.customerPhone'),
-            t('app.kuaizhizao.salesOrder.importHeaderSalesmanId'),
-            t('app.kuaizhizao.salesOrder.salesman'),
-            t('app.kuaizhizao.salesOrder.shippingAddress'),
-            t('app.kuaizhizao.salesOrder.shippingMethod'),
-            t('app.kuaizhizao.salesOrder.paymentMethod'),
-            t('app.kuaizhizao.salesOrder.settlementTerms'),
-            t('app.kuaizhizao.salesOrder.paymentCycle'),
-            t('app.kuaizhizao.quotation.form.currency'),
-            t('app.kuaizhizao.salesOrder.priceType'),
-            t('common.remark'),
-          ]}
-          importColumnOptions={salesOrderImportColumnOptions}
-          importExampleRow={[
-            '',
-            '2026-01-01',
-            '2026-01-31',
-            '',
-            t('app.kuaizhizao.salesOrder.importExampleCustomer'),
-            '',
-            '',
-            '',
-            '',
-            '',
-            '',
-            '',
-            '',
-            '',
-            pickImportExampleValue(salesOrderImportDict.CURRENCY, 'CNY'),
-            pickImportExampleValue(buildImportPriceTypeOptions(t), t('app.kuaizhizao.salesContract.priceTypeTaxInclusive')),
-            t('app.kuaizhizao.salesOrder.importExampleNotes'),
-          ]}
-          importFieldMap={{
-            [t('app.kuaizhizao.salesOrder.orderCode')]: 'order_code',
-            [t('app.kuaizhizao.salesOrder.orderDate')]: 'order_date',
-            [t('app.kuaizhizao.salesOrder.deliveryDate')]: 'delivery_date',
-            [t('app.kuaizhizao.salesOrder.importHeaderCustomerId')]: 'customer_id',
-            [t('app.kuaizhizao.salesOrder.customerName')]: 'customer_name',
-            [t('app.kuaizhizao.salesOrder.customerContact')]: 'customer_contact',
-            [t('app.kuaizhizao.salesOrder.customerPhone')]: 'customer_phone',
-            [t('app.kuaizhizao.salesOrder.importHeaderSalesmanId')]: 'salesman_id',
-            [t('app.kuaizhizao.salesOrder.salesman')]: 'salesman_name',
-            [t('app.kuaizhizao.salesOrder.shippingAddress')]: 'shipping_address',
-            [t('app.kuaizhizao.salesOrder.shippingMethod')]: 'shipping_method',
-            [t('app.kuaizhizao.salesOrder.paymentMethod')]: 'payment_method_code',
-            [t('app.kuaizhizao.salesOrder.settlementTerms')]: 'settlement_terms_code',
-            [t('app.kuaizhizao.salesOrder.paymentCycle')]: 'payment_terms_days',
-            [t('app.kuaizhizao.quotation.form.currency')]: 'currency_code',
-            [t('app.kuaizhizao.salesOrder.priceType')]: 'price_type',
-            [t('common.remark')]: 'notes',
-          }}
+          importHeaders={salesOrderListImportTemplate.importHeaders}
+          importExampleRow={salesOrderListImportTemplate.importExampleRow}
+          importColumnOptions={salesOrderListImportTemplate.importColumnOptions}
+          importFieldMap={salesOrderListImportTemplate.importHeaderMap}
         />
         </SalesOrderIndicatorsProvider>
       </ListPageTemplate>

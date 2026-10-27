@@ -11062,9 +11062,6 @@ export default {
     '填写每组件数范围（如 1–3）：订单数量会拆成多组，同工序各组按报工间隔错开；不填则走下方报工分批。',
   'app.kuaizhizao.flowDataGenerate.parallelGroupMin': '每组最少',
   'app.kuaizhizao.flowDataGenerate.parallelGroupMax': '每组最多',
-  'app.kuaizhizao.flowDataGenerate.flowEndAt': '流程结束时间（可选）',
-  'app.kuaizhizao.flowDataGenerate.flowEndAtHint':
-    '与时间锚点组成时间窗：点「预览」会推算并回填各步骤间隔；改分批/工作时段后再预览可看新的完成时刻。',
   'app.kuaizhizao.flowDataGenerate.simMode': '仿真模式',
   'app.kuaizhizao.flowDataGenerate.simModeHint':
     '真实模式按标准工时与工作时段推进，禁止时间窗压缩与质检旁路；填数模式才允许快速压缩与旁路。',
@@ -11081,7 +11078,7 @@ export default {
   'app.kuaizhizao.flowDataGenerate.scenario.ship': '发货出库',
   'app.kuaizhizao.flowDataGenerate.flowEndAt': '流程结束时间（可选）',
   'app.kuaizhizao.flowDataGenerate.flowEndAtHint':
-    '仅填数模式：与时间锚点组成时间窗，预览会推算并回填各步骤间隔。',
+    '仅填数模式：与时间锚点组成时间窗；点「预览」会推算并回填各步骤间隔，改分批或工作时段后再次预览可看新的完成时刻。',
   'app.kuaizhizao.flowDataGenerate.flowEndAtRealHint':
     '真实模式不使用结束时间压缩；流程结束时刻由标准工时自然推完。',
   'app.kuaizhizao.flowDataGenerate.flowEndAtDisabled': '真实模式已禁用（请改用填数模式）',
@@ -12296,6 +12293,11 @@ export default {
   'app.kuaizhizao.salesOrder.withdrawFailed': '撤回失败',
   'app.kuaizhizao.salesOrder.importDataEmpty': '导入数据为空',
   'app.kuaizhizao.salesOrder.noValidRows': '没有有效的数据行',
+  'app.kuaizhizao.salesOrder.listImport.importing': '正在导入销售订单...',
+  'app.kuaizhizao.salesOrder.listImport.missingRequiredColumns':
+    '缺少必填列：客户、订单日期、产品编号、数量',
+  'app.kuaizhizao.salesOrder.listImport.orderDateRequired': '订单日期不能为空',
+  'app.kuaizhizao.salesOrder.listImport.customerNotFound': '未找到客户：{{name}}',
   'app.kuaizhizao.salesOrder.importErrorDetail': '导入错误详情',
   'app.kuaizhizao.salesOrder.batchImportFailed': '批量导入失败',
   'app.kuaizhizao.salesOrder.noValidData': '未检测到有效数据（请确保产品编号不为空）',
@@ -32263,6 +32265,30 @@ export default {
     '月度考勤刷新同步请假休息夜班',
   'pages.dashboard.updateLog.entries.kuaioa-attendance-sync-leave-rest-night-r01.description':
     '草稿考勤「刷新名单」会按顺序回写休息登记、夜班登记与已通过请假到日格；出差类型仍不回写。',
+  'pages.dashboard.updateLog.entries.demand-replan-execute-pending-partial-r01.title':
+    '需求变更重算执行已修复空跑与部分失败关单',
+  'pages.dashboard.updateLog.entries.demand-replan-execute-pending-partial-r01.description':
+    '影响分析与任务范围纳入待执行需求计算（首次运算）；完成/失败仍走重算。部分失败时任务与事件记失败、不关单，可重试。',
+  'pages.dashboard.updateLog.entries.demand-computation-block-approved-downstream-cascade-r01.title':
+    '需求计算不再级联删除已审核下游',
+  'pages.dashboard.updateLog.entries.demand-computation-block-approved-downstream-cascade-r01.description':
+    '撤回或删除需求计算时，已审核、已下达或已履约的工单/采购单/采购申请会拦截并提示先反审核再删除下游；仅草稿且未审核的下游仍可级联清理。',
+  'pages.dashboard.updateLog.entries.sales-order-list-import-line-items-r01.title':
+    '销售订单导入支持产品明细',
+  'pages.dashboard.updateLog.entries.sales-order-list-import-line-items-r01.description':
+    '列表批量导入模板增加产品编号、数量、单价等明细列；同一订单编号（或客户+订单日期）多行合并为一单并写入行项目，与销售合同导入一致。',
+  'pages.dashboard.updateLog.entries.quality-patrol-outsource-code-rule-entity-bind-r02.title':
+    '委外检验单号生成已修复',
+  'pages.dashboard.updateLog.entries.quality-patrol-outsource-code-rule-entity-bind-r02.description':
+    '委外检验编码规则已绑定库内实体并启用自动生成，与质量巡检一致，新建时可正常取号并按库内最大号校准序号。',
+  'pages.dashboard.updateLog.entries.quality-patrol-code-rule-entity-bind-r01.title':
+    '质量巡检单号生成已修复',
+  'pages.dashboard.updateLog.entries.quality-patrol-code-rule-entity-bind-r01.description':
+    '质量巡检编码规则已绑定库内实体并启用自动生成，新建巡检单可正常取号，序号可按库内最大号校准。',
+  'pages.dashboard.updateLog.entries.platform-admin-cross-tenant-audit-actor-r01.title':
+    '平台超管跨租户改用户已修复',
+  'pages.dashboard.updateLog.entries.platform-admin-cross-tenant-audit-actor-r01.description':
+    '平台超级管理员在租户内编辑用户/组织数据时，审计字段可正确识别超管身份，不再报「操作用户不存在」。',
   'pages.dashboard.updateLog.entries.drawings-list-file-probe-hang-r03.title':
     '图纸管理列表加载挂起已修复',
   'pages.dashboard.updateLog.entries.drawings-list-file-probe-hang-r03.description':
