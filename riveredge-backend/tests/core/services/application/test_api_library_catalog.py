@@ -110,6 +110,33 @@ def test_supplier_preset_needs_upgrade_detects_legacy_get_and_warehouse_body():
         "POST",
         build_supplier_query_preset_body(),
     )
+    # 接口管理/同步页常见：筛选项填成标量字符串，规范化后不应再整份刷回空 data
+    assert not supplier_preset_needs_upgrade(
+        "kapi/v2/basedata/bd_supplier/query",
+        "POST",
+        {
+            "data": {"createorg_number": "100", "status": "C"},
+            "pageNo": 1,
+            "pageSize": 100,
+        },
+    )
+    # 勾选空 id/number、以及误序列化的数组字符串，也不应触发整份升级
+    assert not supplier_preset_needs_upgrade(
+        "kapi/v2/basedata/bd_supplier/query",
+        "POST",
+        {
+            "data": {
+                "id": "",
+                "number": "",
+                "createorg_number": '["100"]',
+                "status": '["C"]',
+                "start_createtime": "",
+                "end_createtime": "",
+            },
+            "pageNo": 1,
+            "pageSize": 100,
+        },
+    )
 
 
 def test_measureunits_preset_needs_upgrade_detects_legacy_path():

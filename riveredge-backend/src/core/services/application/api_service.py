@@ -1250,41 +1250,48 @@ class APIService:
 
         api_path = normalize_cosmic_openapi_endpoint(api_path)
         conn_type = str(api.integration_config.type or "").strip() if api.integration_config else ""
+        # 测试/拉取预览：升级与规范化只作用于本次出站调用的本地副本，
+        # 绝不写回接口管理中的 API 定义（含 path / request_body）。
+        import copy as _copy
+
+        call_path = api_path
+        call_method = api.method
+        call_request_params = (
+            _copy.deepcopy(api.request_params) if api.request_params else {}
+        )
+        call_request_body = (
+            _copy.deepcopy(api.request_body) if api.request_body else {}
+        )
+
         if conn_type in ("kingdee_cosmic", "kingdee_xinghan", "kingdee_ai_suite") and (
             "query_supplier" in str(api.code or "")
-            or "bd_supplier" in api_path.lower()
+            or "bd_supplier" in call_path.lower()
         ):
             from core.services.integration.kingdee_cosmic_api_presets import (
                 kingdee_supplier_api_upgrade_fields,
+                normalize_supplier_query_request_body,
                 supplier_preset_needs_upgrade,
             )
 
+            normalized_body = normalize_supplier_query_request_body(call_request_body)
+            if normalized_body is not None:
+                call_request_body = normalized_body
+
             if supplier_preset_needs_upgrade(
-                api_path,
-                api.method,
-                api.request_body,
-                api.request_params,
+                call_path,
+                call_method,
+                call_request_body,
+                call_request_params,
             ):
                 fields = kingdee_supplier_api_upgrade_fields()
-                api.path = fields["path"]
-                api.method = fields["method"]
-                api.request_params = fields["request_params"]
-                api.request_body = fields["request_body"]
-                api.description = fields["description"]
-                await api.save(
-                    update_fields=[
-                        "path",
-                        "method",
-                        "request_params",
-                        "request_body",
-                        "description",
-                        "updated_at",
-                    ]
-                )
-                api_path = str(api.path or "").strip()
+                call_path = str(fields["path"] or "").strip()
+                call_method = fields["method"]
+                call_request_params = fields.get("request_params") or {}
+                call_request_body = fields.get("request_body") or {}
+            api_path = call_path
         elif conn_type in ("kingdee_cosmic", "kingdee_xinghan", "kingdee_ai_suite") and (
             "query_material_group" in str(api.code or "")
-            or "bd_materialgroup" in api_path.lower()
+            or "bd_materialgroup" in call_path.lower()
         ):
             from core.services.integration.kingdee_cosmic_api_presets import (
                 kingdee_material_group_api_upgrade_fields,
@@ -1292,28 +1299,15 @@ class APIService:
             )
 
             if material_group_preset_needs_upgrade(
-                api_path,
-                api.method,
-                api.request_body,
+                call_path,
+                call_method,
+                call_request_body,
             ):
                 fields = kingdee_material_group_api_upgrade_fields()
-                api.path = fields["path"]
-                api.method = fields["method"]
-                api.request_body = fields["request_body"]
-                api.description = fields["description"]
-                await api.save(
-                    update_fields=[
-                        "path",
-                        "method",
-                        "request_body",
-                        "description",
-                        "updated_at",
-                    ]
-                )
-                api_path = str(api.path or "").strip()
-        elif api_path != str(api.path or "").strip():
-            api.path = api_path
-            await api.save(update_fields=["path", "updated_at"])
+                call_path = str(fields["path"] or "").strip()
+                call_method = fields["method"]
+                call_request_body = fields.get("request_body") or {}
+            api_path = call_path
         path_lower = api_path.lower().replace("\\", "/")
         if "bd_supplier" in path_lower and "/batchquery" in path_lower:
             return {
@@ -1358,15 +1352,17 @@ class APIService:
         # 1. 合并请求头（测试请求头优先）
         request_headers = dict(api.request_headers or {})
         
-        # 2. 合并请求参数（测试参数优先）
-        request_params = api.request_params or {}
+        # 2. 合并请求参数（测试参数优先；基于本次调用副本，不改库）
+        request_params = (
+            _copy.deepcopy(call_request_params) if call_request_params else {}
+        )
         if test_request.params:
             request_params.update(test_request.params)
         
-        # 3. 合并请求体（测试请求体优先；深拷贝避免污染 ORM 缓存）
-        import copy
-
-        request_body = copy.deepcopy(api.request_body) if api.request_body else {}
+        # 3. 合并请求体（测试请求体优先；基于本次调用副本，不改库）
+        request_body = (
+            _copy.deepcopy(call_request_body) if call_request_body else {}
+        )
         if test_request.body:
             request_body.update(test_request.body)
 
@@ -1418,7 +1414,7 @@ class APIService:
                         cfg = api.integration_config.get_config()
                         cosmic_cfg = cfg
                         url_lower = str(url or "").lower()
-                        path_lower = str(api.path or "").lower().replace("\\", "/")
+                        path_lower = str(api_path or "").lower().replace("\\", "/")
                         # getToken 本身不要先换票再带 Bearer 重放；用连接器配置组真实请求体
                         is_oauth_token = (
                             "oauth2/gettoken" in path_lower
@@ -1455,7 +1451,7 @@ class APIService:
                             "elapsed_time": 0,
                         }
             else:
-                url = api.path
+                url = api_path
                 if not url.startswith("http://") and not url.startswith("https://"):
                     base_url = (getattr(settings, "BASE_URL", None) or "").strip().rstrip("/")
                     if not base_url:
@@ -1475,7 +1471,7 @@ class APIService:
             }
         
         # 5. 发送请求
-        method_upper = api.method.upper()
+        method_upper = str(call_method or api.method or "GET").upper()
         if cosmic_cfg is not None and not is_cosmic_oauth:
             from core.services.integration.kingdee_cosmic_paths import (
                 prepare_kingdee_cosmic_outbound,
@@ -1554,7 +1550,7 @@ class APIService:
                         json=request_body,
                         timeout=timeout,
                     )
-                raise ValueError(f"不支持的请求方法: {api.method}")
+                raise ValueError(f"不支持的请求方法: {method_upper}")
 
             response = await _dispatch_once()
             try:

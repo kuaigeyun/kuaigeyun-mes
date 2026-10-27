@@ -12,6 +12,8 @@ POST {门户}/kapi/sys/{业务对象标识}/query
 
 from __future__ import annotations
 
+import copy
+import json
 from typing import Any, Dict, List, Optional, TypedDict
 
 # 增强型 Token（固定路径，用于联调对照；日常同步由连接器自动带 token）
@@ -96,6 +98,78 @@ def build_supplier_query_preset_body(
     return body
 
 
+def _coerce_supplier_filter_str_list(value: Any) -> Optional[List[str]]:
+    """界面常把 status/createorg_number 填成标量字符串，收成 OpenAPI 要求的字符串数组。"""
+    if value is None:
+        return None
+    if isinstance(value, list):
+        out = [str(x).strip() for x in value if str(x).strip()]
+        return out or None
+    text = str(value).strip()
+    if not text:
+        return None
+    # 字段勾选/JSON 编辑偶发把数组序列化成 '["C"]' 字符串，先解一层
+    if text.startswith("[") and text.endswith("]"):
+        try:
+            parsed = json.loads(text)
+            if isinstance(parsed, list):
+                return _coerce_supplier_filter_str_list(parsed)
+        except (TypeError, ValueError, json.JSONDecodeError):
+            pass
+    return [text]
+
+
+def normalize_supplier_query_request_body(request_body: Any) -> Optional[Dict[str, Any]]:
+    """
+    规范化供应商 query 请求体：补分页、标量筛选项收成数组。
+    无法安全规范化时返回 None（仍走整份预置升级）。
+    空字符串的 id/number 等键保留（仅供出站调用时由调用方决定是否省略），
+    避免测试链路误写回接口管理时丢掉字段勾选。
+    """
+    if not isinstance(request_body, dict):
+        return None
+    body = copy.deepcopy(request_body)
+    if body.get("select"):
+        return None
+    if body.get("pageNo") in (None, ""):
+        body["pageNo"] = 1
+    if body.get("pageSize") in (None, ""):
+        body["pageSize"] = 500
+    data = body.get("data")
+    if data is None:
+        data = {}
+        body["data"] = data
+    if not isinstance(data, dict):
+        return None
+    # 字段勾选 UI 可能写成 createorg.number 嵌套
+    if "createorg_number" not in data and isinstance(data.get("createorg"), dict):
+        nested_number = data["createorg"].get("number")
+        if nested_number not in (None, ""):
+            data["createorg_number"] = nested_number
+    for key in ("createorg_number", "status", "number", "id"):
+        if key not in data:
+            continue
+        raw = data.get(key)
+        # 勾选但未填：id/number 保留空串；status/createorg 空则去掉以免形态校验失败
+        if raw in ("", None) or (isinstance(raw, list) and len(raw) == 0):
+            if key in ("id", "number"):
+                data[key] = ""
+            else:
+                data.pop(key, None)
+            continue
+        coerced = _coerce_supplier_filter_str_list(raw)
+        if coerced is None:
+            if key in ("id", "number"):
+                data[key] = ""
+            else:
+                data.pop(key, None)
+        else:
+            data[key] = coerced
+    if not _supplier_query_body_shape_valid(body, None):
+        return None
+    return body
+
+
 def _supplier_query_body_shape_valid(request_body: Any, request_params: Any = None) -> bool:
     if not isinstance(request_body, dict):
         return False
@@ -143,9 +217,12 @@ def supplier_preset_needs_upgrade(
         return True
     if not lower.endswith("/bd_supplier/query") and not lower.endswith("/bd_supplier/query/"):
         return True
-    if not _supplier_query_body_shape_valid(request_body, request_params):
+    # 先按界面常见标量筛选项规范化，再判定；避免测试调用把用户自定义请求体整份刷回空 data
+    normalized = normalize_supplier_query_request_body(request_body)
+    body_for_check = normalized if normalized is not None else request_body
+    if not _supplier_query_body_shape_valid(body_for_check, request_params):
         return True
-    if _is_supplier_wang_placeholder_body(request_body):
+    if _is_supplier_wang_placeholder_body(body_for_check):
         return True
     return False
 

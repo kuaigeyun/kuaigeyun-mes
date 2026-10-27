@@ -21,6 +21,7 @@ from apps.kuaizhizao.schemas.sales_order_sync import (
     SalesOrderSyncFromSourceOut,
     SalesOrderSyncFromSourceRequest,
 )
+from apps.kuaizhizao.services.document_recognition import ensure_revenue_recognition_on_create
 from apps.kuaizhizao.services.sales_order_service import (
     SalesOrderService,
     _SALES_ORDER_PERSIST_EXCLUDE,
@@ -719,6 +720,13 @@ class SalesOrderSyncService:
         )
         order_dict["total_quantity"] = total_qty
         order_dict["total_amount"] = total_amt
+
+        # 与手工建单一致：同步入站未映射立账策略时，按租户/客户配置补默认值
+        order_dict["revenue_recognition"] = await ensure_revenue_recognition_on_create(
+            tenant_id,
+            order_dict.get("customer_id"),
+            order_dict.get("revenue_recognition"),
+        )
 
         async with in_transaction():
             order = await SalesOrder.create(tenant_id=tenant_id, **order_dict)

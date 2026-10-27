@@ -4,7 +4,10 @@ import { getSupplierSyncBinding, syncSuppliersFromSource } from './services/supp
 import {
   SUPPLIER_SYNC_AVAILABLE_TARGET_FIELDS,
   SUPPLIER_SYNC_CUSTOM_FIELD_TABLE,
+  SUPPLIER_SYNC_MAPPING_EXPORT_FILENAME,
+  SUPPLIER_SYNC_PREVIEW_PREFERRED_SOURCE_KEYS,
   SUPPLIER_SYNC_REQUIRED_TARGETS,
+  SUPPLIER_SYNC_TARGET_ALIASES,
   SUPPLIER_SYNC_TARGET_FIELDS,
 } from './pages/supply-chain/suppliers/supplierSyncFields';
 
@@ -19,6 +22,11 @@ export function createSupplierSyncConfig(): SyncFromSourceConfig {
     loadAvailableTargetFields: () => loadSyncCustomTargetFields(SUPPLIER_SYNC_CUSTOM_FIELD_TABLE),
     customFieldTableName: SUPPLIER_SYNC_CUSTOM_FIELD_TABLE,
     requiredTargets: SUPPLIER_SYNC_REQUIRED_TARGETS,
+    // 默认优先「苍穹查询供应商」query_supplier；别名见 docs/供应商.md
+    preferredApiCodeSuffixes: ['query_supplier'],
+    previewPreferredSourceKeys: SUPPLIER_SYNC_PREVIEW_PREFERRED_SOURCE_KEYS,
+    targetAliases: SUPPLIER_SYNC_TARGET_ALIASES,
+    mappingExportFileName: SUPPLIER_SYNC_MAPPING_EXPORT_FILENAME,
     getBinding: getSupplierSyncBinding,
     syncFromSource: syncSuppliersFromSource,
     completeSuccessKey: 'app.master-data.suppliers.syncComplete',

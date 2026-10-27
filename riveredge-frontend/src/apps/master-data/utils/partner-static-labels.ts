@@ -227,6 +227,43 @@ export function partnerEnterpriseTypeLabel(t: TFunction, code?: string | null): 
   return mapLabel(t, ENTERPRISE_TYPE_KEYS, code);
 }
 
+/** 苍穹客户 type：伙伴类型 1–5（与 enterpriseTypeCode「企业类型」不同） */
+const CUSTOMER_PARTNER_TYPE_KEYS: Record<string, string> = {
+  '1': 'field.customer.partnerType.legalEntity',
+  '2': 'field.customer.partnerType.nonLegalEntity',
+  '3': 'field.customer.partnerType.nonEnterprise',
+  '4': 'field.customer.partnerType.individual',
+  '5': 'field.customer.partnerType.soleTrader',
+};
+
+/** 苍穹客户 bizfunction：业务职能 1–4 */
+const CUSTOMER_BIZ_FUNCTION_KEYS: Record<string, string> = {
+  '1': 'field.customer.bizFunction.sales',
+  '2': 'field.customer.bizFunction.settlement',
+  '3': 'field.customer.bizFunction.payment',
+  '4': 'field.customer.bizFunction.receiving',
+};
+
+export function customerPartnerTypeLabel(t: TFunction, code?: string | null): string {
+  if (code == null || String(code).trim() === '') return '—';
+  return mapLabel(t, CUSTOMER_PARTNER_TYPE_KEYS, String(code).trim());
+}
+
+/** bizfunction 可能为单码或组合串（如 12、1234）；按出现的 1–4 数字展示标签 */
+export function customerBizFunctionLabel(t: TFunction, raw?: string | null): string {
+  if (raw == null || String(raw).trim() === '') return '—';
+  const text = String(raw).trim();
+  const seen = new Set<string>();
+  const labels: string[] = [];
+  for (const ch of text) {
+    if (!CUSTOMER_BIZ_FUNCTION_KEYS[ch] || seen.has(ch)) continue;
+    seen.add(ch);
+    labels.push(mapLabel(t, CUSTOMER_BIZ_FUNCTION_KEYS, ch));
+  }
+  if (labels.length > 0) return labels.join('、');
+  return text;
+}
+
 export function partnerDefaultPaymentMethodLabel(t: TFunction, code?: string | null): string {
   return mapLabel(t, PAYMENT_METHOD_KEYS, code);
 }

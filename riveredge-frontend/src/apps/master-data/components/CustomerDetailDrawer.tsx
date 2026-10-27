@@ -12,6 +12,8 @@ import { customerApi, getDictionaryOptions } from '../services/supply-chain';
 import type { Customer } from '../types/supply-chain';
 import { resolveDictionaryDisplayLabel } from '../../../utils/loadImportDictionaryValues';
 import {
+  customerBizFunctionLabel,
+  customerPartnerTypeLabel,
   partnerEnterpriseTypeLabel,
   partnerInvoiceTypeLabel,
   partnerRevenueRecognitionOverrideLabel,
@@ -245,6 +247,16 @@ export const CustomerDetailDrawer: React.FC<CustomerDetailDrawerProps> = ({
         title: t('field.partner.enterpriseType'),
         dataIndex: 'enterpriseTypeCode',
         render: (_, record) => partnerEnterpriseTypeLabel(t, record.enterpriseTypeCode),
+      },
+      {
+        title: t('field.customer.partnerType'),
+        dataIndex: 'partnerType',
+        render: (_, record) => customerPartnerTypeLabel(t, record.partnerType),
+      },
+      {
+        title: t('field.customer.bizFunction'),
+        dataIndex: 'bizFunction',
+        render: (_, record) => customerBizFunctionLabel(t, record.bizFunction),
       },
       {
         title: t('field.partner.paymentTermsDays'),

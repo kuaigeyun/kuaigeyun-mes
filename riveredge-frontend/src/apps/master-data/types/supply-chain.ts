@@ -68,6 +68,10 @@ export interface Customer extends PartnerInvoiceAndExtendedFields {
   creditLimit?: number | string;
   /** 应收确认策略覆盖，空=跟随组织参数中心 */
   revenueRecognitionOverride?: string | null;
+  /** 苍穹伙伴类型 type：1–5 */
+  partnerType?: string | null;
+  /** 苍穹业务职能 bizfunction */
+  bizFunction?: string | null;
   salesmanId?: number;
   salesmanName?: string;
   poolStatus?: 'pool' | 'owned' | string;
@@ -102,6 +106,8 @@ export interface CustomerCreate extends PartnerInvoiceAndExtendedFields {
   estimatedAnnualPurchase?: number;
   creditLimit?: number;
   revenueRecognitionOverride?: string | null;
+  partnerType?: string | null;
+  bizFunction?: string | null;
   salesmanId?: number;
   projectDescription?: string;
   intentMaterialName?: string;
@@ -127,6 +133,8 @@ export interface CustomerUpdate extends PartnerInvoiceAndExtendedFields {
   estimatedAnnualPurchase?: number;
   creditLimit?: number;
   revenueRecognitionOverride?: string | null;
+  partnerType?: string | null;
+  bizFunction?: string | null;
   salesmanId?: number | null;
   projectDescription?: string;
   intentMaterialName?: string;

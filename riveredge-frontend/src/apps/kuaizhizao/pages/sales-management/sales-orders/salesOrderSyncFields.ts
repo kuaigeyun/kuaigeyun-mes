@@ -7,7 +7,6 @@ export const SALES_ORDER_SYNC_TARGET_FIELDS: SyncTargetField[] = [
   { value: 'order_date', labelKey: 'app.kuaizhizao.salesOrder.syncField.orderDate' },
   { value: 'delivery_date', labelKey: 'app.kuaizhizao.salesOrder.syncField.deliveryDate' },
   { value: 'status', labelKey: 'app.kuaizhizao.salesOrder.syncField.status' },
-  { value: 'customer_id', labelKey: 'app.kuaizhizao.salesOrder.syncField.customerId' },
   { value: 'customer_code', labelKey: 'app.kuaizhizao.salesOrder.syncField.customerCode' },
   { value: 'customer_name', labelKey: 'app.kuaizhizao.salesOrder.syncField.customerName' },
   { value: 'customer_contact', labelKey: 'app.kuaizhizao.salesOrder.syncField.customerContact' },
@@ -47,8 +46,7 @@ export const SALES_ORDER_SYNC_TARGET_ALIASES: Record<string, string[]> = {
   delivery_date: [],
   // 单据状态 A暂存/B已提交/C已审核 → 本系统 status + review_status
   status: ['billstatus', 'FDocumentStatus'],
-  // 客户比对只用编码；勿把苍穹 customer_id（对方主键）自动映射到本系统 customer_id
-  customer_id: [],
+  // 客户比对只用编码（customer_code）；不提供 customer_id 映射目标
   customer_code: ['customer_number'],
   customer_name: ['customer_name'],
   customer_contact: ['linkman_contactperson'],

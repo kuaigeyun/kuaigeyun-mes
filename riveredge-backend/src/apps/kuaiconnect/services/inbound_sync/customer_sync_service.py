@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
-from typing import Any, Dict, List, Optional
+import asyncio
+from typing import Any, Dict, List, Optional, Tuple
 
-from infra.exceptions.exceptions import ValidationError
+from apps.common.audit_actor import apply_create_audit, apply_update_audit
 from infra.models.user import User
 
 from apps.master_data.models.customer import Customer
@@ -15,19 +16,19 @@ from apps.master_data.schemas.master_data_sync import (
     MasterDataSyncFromSourceOut,
     MasterDataSyncFromSourceRequest,
 )
-from apps.master_data.schemas.supply_chain_schemas import CustomerCreate, CustomerUpdate
 from apps.kuaiconnect.services.inbound_sync.master_data_sync_common import (
-    apply_sync_extras_after_write,
+    apply_mapped_custom_field_values,
+    apply_mapped_scalar_fields,
     attach_sync_fetch_meta,
     cell_str,
-    fetch_sync_rows,
+    expand_legacy_partner_settlement_mapped_row,
     filter_kingdee_approved_active_master_rows,
     load_custom_fields_by_code,
     mark_binding_failure,
     mark_binding_success,
-    mark_external_sync_record,
     normalize_schedule_interval,
     normalize_sync_mode,
+    record_fields_unchanged,
     resolve_incremental_since,
     resolve_sync_sources,
     serialize_binding_row,
@@ -35,8 +36,8 @@ from apps.kuaiconnect.services.inbound_sync.master_data_sync_common import (
     upsert_sync_binding,
 )
 from apps.kuaiconnect.services.inbound_sync.sync_binding_sources import fetch_mapped_rows_from_sources
-from apps.master_data.services.supply_chain_service import SupplyChainService
 from core.services.data.sync_progress import emit_sync_progress
+from core.utils.timezone_utils import resolve_business_datetime
 
 CUSTOMER_CUSTOM_FIELD_TABLE = "master_data_customers"
 CUSTOMER_SYNC_STRING_FIELDS = frozenset(
@@ -65,11 +66,24 @@ CUSTOMER_SYNC_STRING_FIELDS = frozenset(
         "delivery_contact_phone",
         "delivery_address",
         "salesman_name",
+        "partner_type",
+        "biz_function",
     }
 )
 CUSTOMER_SYNC_BOOL_FIELDS = frozenset({"is_active"})
 CUSTOMER_SYNC_DECIMAL_FIELDS = frozenset({"estimated_annual_purchase", "credit_limit"})
 CUSTOMER_SYNC_INT_FIELDS = frozenset({"payment_terms_days"})
+
+_CORE_OPTIONAL_FIELDS = (
+    "short_name",
+    "contact_person",
+    "phone",
+    "email",
+    "address",
+)
+_LOOKUP_CHUNK = 2000
+_WRITE_BATCH = 500
+_UPDATE_CONCURRENCY = 50
 
 
 class CustomerSyncService:
@@ -190,6 +204,25 @@ class CustomerSyncService:
                 await mark_binding_failure(binding, str(exc))
             raise
 
+    @staticmethod
+    def _row_code(row: Dict[str, Any], match_key: str) -> str:
+        return cell_str(
+            row.get(match_key if match_key == "code" else "code") or row.get(match_key)
+        )
+
+    @staticmethod
+    def _has_custom_mapping(mapped_row: Dict[str, Any]) -> bool:
+        return any(str(key).startswith("custom:") for key in mapped_row.keys())
+
+    @staticmethod
+    def _core_proposed(name: str, mapped_row: Dict[str, Any]) -> Dict[str, Any]:
+        proposed: Dict[str, Any] = {"name": name}
+        for field_name in _CORE_OPTIONAL_FIELDS:
+            text = cell_str(mapped_row.get(field_name))
+            if text:
+                proposed[field_name] = text
+        return proposed
+
     async def _upsert_customers(
         self,
         tenant_id: int,
@@ -202,14 +235,15 @@ class CustomerSyncService:
         skipped = 0
         failed = 0
         errors: List[str] = []
-        total = len(rows)
+        sync_at = resolve_business_datetime()
         custom_fields_by_code = await load_custom_fields_by_code(
             tenant_id, CUSTOMER_CUSTOM_FIELD_TABLE
         )
 
-        for index, row in enumerate(rows, start=1):
-            code = cell_str(row.get(match_key if match_key == "code" else "code") or row.get(match_key))
-            name = cell_str(row.get("name"))
+        pending_by_code: Dict[str, Dict[str, Any]] = {}
+        for row in rows:
+            code = self._row_code(row, match_key)
+            name = cell_str(row.get("name")).strip()
             if not code:
                 skipped += 1
                 errors.append("存在缺少客户编码的行，已跳过")
@@ -218,91 +252,232 @@ class CustomerSyncService:
                 skipped += 1
                 errors.append(f"客户 {code} 缺少名称，已跳过")
                 continue
-            if index == 1 or index == total or index % 25 == 0:
-                await emit_sync_progress(f"正在写入客户 {index}/{total}：{code}")
+            # 同批重复编码：后者覆盖前者
+            pending_by_code[code.upper()] = {
+                **expand_legacy_partner_settlement_mapped_row(row),
+                "code": code.upper(),
+                "name": name,
+            }
+
+        pending_rows = list(pending_by_code.values())
+        total = len(pending_rows)
+        if not pending_rows:
+            return MasterDataSyncFromSourceOut(
+                created=created,
+                updated=updated,
+                skipped=skipped,
+                failed=failed,
+                errors=errors[:20],
+            )
+
+        await emit_sync_progress(f"正在预加载已有客户（待处理 {total}）…")
+        existing_by_code: Dict[str, Customer] = {}
+        codes = [row["code"] for row in pending_rows]
+        for offset in range(0, len(codes), _LOOKUP_CHUNK):
+            chunk = codes[offset : offset + _LOOKUP_CHUNK]
+            existing_rows = await Customer.filter(
+                tenant_id=tenant_id,
+                code__in=chunk,
+                deleted_at__isnull=True,
+            ).all()
+            for item in existing_rows:
+                existing_by_code[str(item.code).upper()] = item
+
+        to_update: List[Tuple[Customer, List[str], Dict[str, Any]]] = []
+        to_create: List[Tuple[Customer, Dict[str, Any]]] = []
+        custom_payload_by_code: Dict[str, Dict[str, Any]] = {}
+
+        await emit_sync_progress(f"正在解析客户 1/{total}…")
+        for index, mapped_row in enumerate(pending_rows, start=1):
+            code = mapped_row["code"]
+            name = mapped_row["name"]
+            if index == 1 or index == total or index % 500 == 0:
+                await emit_sync_progress(f"正在解析客户 {index}/{total}：{code}")
             try:
-                existing = await Customer.filter(
-                    tenant_id=tenant_id,
-                    code=code.upper(),
-                    deleted_at__isnull=True,
-                ).first()
+                custom_payload_by_code[code] = mapped_row
+                existing = existing_by_code.get(code)
+                core = self._core_proposed(name, mapped_row)
                 if existing:
-                    update_payload: Dict[str, Any] = {"name": name}
-                    short_name = cell_str(row.get("short_name"))
-                    contact_person = cell_str(row.get("contact_person"))
-                    phone = cell_str(row.get("phone"))
-                    email = cell_str(row.get("email"))
-                    address = cell_str(row.get("address"))
-                    if short_name:
-                        update_payload["short_name"] = short_name
-                    if contact_person:
-                        update_payload["contact_person"] = contact_person
-                    if phone:
-                        update_payload["phone"] = phone
-                    if email:
-                        update_payload["email"] = email
-                    if address:
-                        update_payload["address"] = address
-                    update_data = CustomerUpdate(**update_payload)
-                    await SupplyChainService.update_customer(
-                        tenant_id,
-                        existing.uuid,
-                        update_data,
-                        current_user,
-                        require_contact_channel=False,
-                    )
-                    await existing.refresh_from_db()
-                    await apply_sync_extras_after_write(
-                        tenant_id=tenant_id,
-                        record=existing,
-                        mapped_row=row,
-                        record_table=CUSTOMER_CUSTOM_FIELD_TABLE,
-                        fields_by_code=custom_fields_by_code,
+                    proposed: Dict[str, Any] = dict(core)
+                    extras_probe = type("ExtrasProbe", (), {})()
+                    for field_name in (
+                        *CUSTOMER_SYNC_STRING_FIELDS,
+                        *CUSTOMER_SYNC_BOOL_FIELDS,
+                        *CUSTOMER_SYNC_DECIMAL_FIELDS,
+                        *CUSTOMER_SYNC_INT_FIELDS,
+                    ):
+                        setattr(extras_probe, field_name, getattr(existing, field_name, None))
+                    apply_mapped_scalar_fields(
+                        extras_probe,
+                        mapped_row,
                         string_fields=CUSTOMER_SYNC_STRING_FIELDS,
                         bool_fields=CUSTOMER_SYNC_BOOL_FIELDS,
                         decimal_fields=CUSTOMER_SYNC_DECIMAL_FIELDS,
                         int_fields=CUSTOMER_SYNC_INT_FIELDS,
                     )
-                    await mark_external_sync_record(existing)
-                    updated += 1
+                    for field_name in (
+                        *CUSTOMER_SYNC_STRING_FIELDS,
+                        *CUSTOMER_SYNC_BOOL_FIELDS,
+                        *CUSTOMER_SYNC_DECIMAL_FIELDS,
+                        *CUSTOMER_SYNC_INT_FIELDS,
+                    ):
+                        if field_name in mapped_row:
+                            proposed[field_name] = getattr(extras_probe, field_name, None)
+
+                    has_custom = bool(custom_fields_by_code) and self._has_custom_mapping(
+                        mapped_row
+                    )
+                    if not has_custom and record_fields_unchanged(existing, proposed):
+                        skipped += 1
+                        continue
+
+                    update_fields = ["external_sync_at", "updated_at"]
+                    for field_name, value in core.items():
+                        setattr(existing, field_name, value)
+                        update_fields.append(field_name)
+                    touched = apply_mapped_scalar_fields(
+                        existing,
+                        mapped_row,
+                        string_fields=CUSTOMER_SYNC_STRING_FIELDS,
+                        bool_fields=CUSTOMER_SYNC_BOOL_FIELDS,
+                        decimal_fields=CUSTOMER_SYNC_DECIMAL_FIELDS,
+                        int_fields=CUSTOMER_SYNC_INT_FIELDS,
+                    )
+                    for field_name in touched:
+                        if field_name not in update_fields:
+                            update_fields.append(field_name)
+                    existing.external_sync_at = sync_at
+                    apply_update_audit(existing, current_user)
+                    for audit_field in ("updated_by", "updated_by_name"):
+                        if audit_field not in update_fields and hasattr(existing, audit_field):
+                            update_fields.append(audit_field)
+                    to_update.append((existing, update_fields, mapped_row))
                 else:
-                    create_data = CustomerCreate(
-                        code=code,
-                        name=name,
-                        short_name=cell_str(row.get("short_name")) or None,
-                        contact_person=cell_str(row.get("contact_person")) or None,
-                        phone=cell_str(row.get("phone")) or None,
-                        email=cell_str(row.get("email")) or None,
-                        address=cell_str(row.get("address")) or None,
+                    payload: Dict[str, Any] = {
+                        "tenant_id": tenant_id,
+                        "code": code,
+                        "name": name,
+                        "short_name": cell_str(mapped_row.get("short_name")) or None,
+                        "contact_person": cell_str(mapped_row.get("contact_person")) or None,
+                        "phone": cell_str(mapped_row.get("phone")) or None,
+                        "email": cell_str(mapped_row.get("email")) or None,
+                        "address": cell_str(mapped_row.get("address")) or None,
+                        "is_active": True,
+                        "pool_status": "pool",
+                        "salesman_id": None,
+                        "salesman_name": None,
+                        "assigned_at": None,
+                        "recycle_at": None,
+                        "follow_status": "pending",
+                        "market_scope": "domestic",
+                        "external_sync_at": sync_at,
+                    }
+                    apply_create_audit(payload, current_user)
+                    customer = Customer(**payload)
+                    apply_mapped_scalar_fields(
+                        customer,
+                        mapped_row,
+                        string_fields=CUSTOMER_SYNC_STRING_FIELDS,
+                        bool_fields=CUSTOMER_SYNC_BOOL_FIELDS,
+                        decimal_fields=CUSTOMER_SYNC_DECIMAL_FIELDS,
+                        int_fields=CUSTOMER_SYNC_INT_FIELDS,
                     )
-                    created_customer = await SupplyChainService.create_customer(
-                        tenant_id,
-                        create_data,
-                        current_user,
-                        require_contact_channel=False,
-                    )
-                    customer_row = await Customer.filter(
-                        tenant_id=tenant_id,
-                        uuid=created_customer.uuid,
-                        deleted_at__isnull=True,
-                    ).first()
-                    if customer_row:
-                        await apply_sync_extras_after_write(
-                            tenant_id=tenant_id,
-                            record=customer_row,
-                            mapped_row=row,
-                            record_table=CUSTOMER_CUSTOM_FIELD_TABLE,
-                            fields_by_code=custom_fields_by_code,
-                            string_fields=CUSTOMER_SYNC_STRING_FIELDS,
-                            bool_fields=CUSTOMER_SYNC_BOOL_FIELDS,
-                            decimal_fields=CUSTOMER_SYNC_DECIMAL_FIELDS,
-                            int_fields=CUSTOMER_SYNC_INT_FIELDS,
-                        )
-                        await mark_external_sync_record(customer_row)
-                    created += 1
+                    to_create.append((customer, mapped_row))
             except Exception as exc:
                 failed += 1
                 errors.append(f"客户 {code}：{exc}")
+
+        async def _write_custom_fields(customers: List[Customer]) -> None:
+            if not custom_fields_by_code or not customers:
+                return
+            for customer in customers:
+                mapped = custom_payload_by_code.get(str(customer.code).upper())
+                if not mapped or not self._has_custom_mapping(mapped):
+                    continue
+                try:
+                    await apply_mapped_custom_field_values(
+                        tenant_id=tenant_id,
+                        record_table=CUSTOMER_CUSTOM_FIELD_TABLE,
+                        record_id=int(customer.id),
+                        mapped_row=mapped,
+                        fields_by_code=custom_fields_by_code,
+                    )
+                except Exception as cf_exc:
+                    errors.append(f"客户 {customer.code} 自定义字段：{cf_exc}")
+
+        async def _flush_updates(
+            batch: List[Tuple[Customer, List[str], Dict[str, Any]]],
+            start_index: int,
+        ) -> None:
+            nonlocal updated, failed
+            if not batch:
+                return
+            end_index = start_index + len(batch) - 1
+            await emit_sync_progress(
+                f"正在批量更新客户 {start_index}-{end_index}/{len(to_update)}…"
+            )
+            sem = asyncio.Semaphore(_UPDATE_CONCURRENCY)
+
+            async def _save_one(
+                customer: Customer, update_fields: List[str]
+            ) -> Optional[str]:
+                async with sem:
+                    try:
+                        # Customer.save 按 tenant_id+id 更新，避免多租户 id 复用误改
+                        await customer.save(update_fields=update_fields)
+                        return None
+                    except Exception as row_exc:
+                        return f"客户 {customer.code}：{row_exc}"
+
+            results = await asyncio.gather(
+                *[_save_one(customer, fields) for customer, fields, _ in batch]
+            )
+            ok_customers: List[Customer] = []
+            for (customer, _, _), err in zip(batch, results):
+                if err:
+                    failed += 1
+                    errors.append(err)
+                else:
+                    updated += 1
+                    ok_customers.append(customer)
+            await _write_custom_fields(ok_customers)
+
+        async def _flush_creates(
+            batch: List[Tuple[Customer, Dict[str, Any]]],
+            start_index: int,
+        ) -> None:
+            nonlocal created, failed
+            if not batch:
+                return
+            end_index = start_index + len(batch) - 1
+            await emit_sync_progress(
+                f"正在批量新建客户 {start_index}-{end_index}/{len(to_create)}…"
+            )
+            customers = [item[0] for item in batch]
+            try:
+                await Customer.bulk_create(customers, batch_size=_WRITE_BATCH)
+                created += len(customers)
+                codes_created = [str(item.code).upper() for item in customers]
+                persisted = await Customer.filter(
+                    tenant_id=tenant_id,
+                    code__in=codes_created,
+                    deleted_at__isnull=True,
+                ).all()
+                await _write_custom_fields(persisted)
+            except Exception:
+                for customer, _mapped in batch:
+                    try:
+                        await customer.save()
+                        created += 1
+                        await _write_custom_fields([customer])
+                    except Exception as row_exc:
+                        failed += 1
+                        errors.append(f"客户 {customer.code}：{row_exc}")
+
+        for offset in range(0, len(to_update), _WRITE_BATCH):
+            await _flush_updates(to_update[offset : offset + _WRITE_BATCH], offset + 1)
+        for offset in range(0, len(to_create), _WRITE_BATCH):
+            await _flush_creates(to_create[offset : offset + _WRITE_BATCH], offset + 1)
 
         return MasterDataSyncFromSourceOut(
             created=created,

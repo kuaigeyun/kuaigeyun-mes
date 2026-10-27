@@ -157,6 +157,18 @@ class CustomerCreate(PartnerInvoiceAndExtendedMixin):
     follow_status: Optional[str] = Field(
         None, max_length=20, description="跟进状态：pending/followed", alias="followStatus"
     )
+    partner_type: Optional[str] = Field(
+        None,
+        max_length=20,
+        description="伙伴类型（苍穹 type：1–5）",
+        alias="partnerType",
+    )
+    biz_function: Optional[str] = Field(
+        None,
+        max_length=50,
+        description="业务职能（苍穹 bizfunction）",
+        alias="bizFunction",
+    )
     revenue_recognition_override: Optional[str] = Field(
         None,
         max_length=32,
@@ -268,6 +280,18 @@ class CustomerBase(PartnerInvoiceAndExtendedMixin):
     estimated_annual_purchase: Optional[Decimal] = Field(None, description="预估年采购量", alias="estimatedAnnualPurchase")
     lead_source_code: Optional[str] = Field(None, max_length=50, description="来源渠道字典值", alias="leadSourceCode")
     credit_limit: Optional[Decimal] = Field(None, description="信用额度", alias="creditLimit")
+    partner_type: Optional[str] = Field(
+        None,
+        max_length=20,
+        description="伙伴类型（苍穹 type：1法人企业/2非法人企业/3非企业单位/4个人/5个体户）",
+        alias="partnerType",
+    )
+    biz_function: Optional[str] = Field(
+        None,
+        max_length=50,
+        description="业务职能（苍穹 bizfunction：1销售/2结算/3付款/4收货）",
+        alias="bizFunction",
+    )
     revenue_recognition_override: Optional[str] = Field(
         None,
         max_length=32,
@@ -313,6 +337,18 @@ class CustomerUpdate(PartnerInvoiceAndExtendedMixin):
         None, max_length=200, description="所需生产能力", alias="requiredCapacityText"
     )
     follow_status: Optional[str] = Field(None, max_length=20, description="跟进状态", alias="followStatus")
+    partner_type: Optional[str] = Field(
+        None,
+        max_length=20,
+        description="伙伴类型（苍穹 type：1–5）",
+        alias="partnerType",
+    )
+    biz_function: Optional[str] = Field(
+        None,
+        max_length=50,
+        description="业务职能（苍穹 bizfunction）",
+        alias="bizFunction",
+    )
     revenue_recognition_override: Optional[str] = Field(
         None,
         max_length=32,

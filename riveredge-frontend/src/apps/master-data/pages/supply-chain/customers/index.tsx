@@ -48,6 +48,8 @@ import CustomerSyncFromSourceModal from '../../../components/CustomerSyncFromSou
 import { SyncFreshnessBadge } from '../../../../../components/sync-from-source-modal/SyncFreshnessBadge';
 import type { Customer, CustomerCreate } from '../../../types/supply-chain';
 import {
+  customerBizFunctionLabel,
+  customerPartnerTypeLabel,
   partnerEnterpriseTypeLabel,
   partnerInvoiceTypeLabel,
   partnerRevenueRecognitionOverrideLabel,
@@ -1076,6 +1078,16 @@ const CustomersPage: React.FC = () => {
       title: t('field.partner.enterpriseType'),
       dataIndex: 'enterpriseTypeCode',
       render: (_, r) => partnerEnterpriseTypeLabel(t, r.enterpriseTypeCode),
+    },
+    {
+      title: t('field.customer.partnerType'),
+      dataIndex: 'partnerType',
+      render: (_, r) => customerPartnerTypeLabel(t, r.partnerType),
+    },
+    {
+      title: t('field.customer.bizFunction'),
+      dataIndex: 'bizFunction',
+      render: (_, r) => customerBizFunctionLabel(t, r.bizFunction),
     },
     {
       title: t('field.partner.paymentTermsDays'),

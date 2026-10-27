@@ -90,7 +90,10 @@ async def run_sales_order_prerequisite_syncs(
     tenant_id: int,
     current_user: User,
 ) -> List[str]:
-    """销售订单同步前：客户（增量）→ 单位/分组（全量）→ 物料（增量）。"""
+    """销售订单同步前：客户（增量）→ 单位（全量）→ 物料（增量）。
+
+    故意不同步物料分组（bd_materialgroup）；分组仍由物料主数据页等路径处理。
+    """
     from apps.common.inbound_sync_gate import inbound_sync_service
 
     errors: List[str] = []
@@ -104,7 +107,12 @@ async def run_sales_order_prerequisite_syncs(
 
     material_binding = await MaterialSyncBinding.filter(tenant_id=tenant_id).first()
     if material_binding and (material_binding.source_type or "").strip():
-        errors.extend(await run_material_prerequisite_syncs(tenant_id, current_user))
+        unit_service = inbound_sync_service("unit_sync_service", "MaterialUnitSyncService")
+        if await unit_service.has_binding(tenant_id):
+            unit_result = await unit_service.sync_from_source(
+                tenant_id, current_user, _MASTER_DEP_FULL_SYNC_REQUEST
+            )
+            errors.extend(_merge_prerequisite_errors("单位同步", unit_result))
         material_result = await inbound_sync_service(
             "material_sync_service", "MaterialSyncService"
         ).sync_from_source(

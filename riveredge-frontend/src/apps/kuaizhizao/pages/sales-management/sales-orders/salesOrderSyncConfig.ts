@@ -2,9 +2,7 @@ import type { TFunction } from 'i18next';
 import type { SyncFromSourceConfig } from '../../../../../components/sync-from-source-modal/types';
 import { loadSyncCustomTargetFields } from '../../../../../components/sync-from-source-modal/loadSyncCustomTargetFields';
 import {
-  getMaterialGroupSyncBinding,
   getMaterialSyncBinding,
-  syncMaterialGroupsFromSource,
   syncMaterialsFromSource,
 } from '../../../../master-data/services/material';
 import {
@@ -34,6 +32,7 @@ export function createSalesOrderSyncConfig(): SyncFromSourceConfig {
     apiRealtimeHintKey: 'app.kuaizhizao.salesOrder.syncApiHint',
     datasetBatchHintKey: 'app.kuaizhizao.salesOrder.syncDatasetHint',
     mainStepTitleKey: 'app.kuaizhizao.salesOrder.syncStep.salesOrder',
+    // 销售订单前置不同步物料分组（bd_materialgroup）；物料页/采购单等仍保留分组前置
     prerequisiteSteps: [
       {
         id: 'customer',
@@ -46,12 +45,6 @@ export function createSalesOrderSyncConfig(): SyncFromSourceConfig {
         titleKey: 'app.master-data.materials.syncStep.unit',
         getBinding: getMaterialUnitSyncBinding,
         syncFromSource: syncMaterialUnitsFromSource,
-      },
-      {
-        id: 'group',
-        titleKey: 'app.master-data.materials.syncStep.group',
-        getBinding: getMaterialGroupSyncBinding,
-        syncFromSource: syncMaterialGroupsFromSource,
       },
       {
         id: 'material',
@@ -76,6 +69,8 @@ export function createSalesOrderSyncConfig(): SyncFromSourceConfig {
      */
     sanitizeMapping: (targetToSource) => {
       const next = { ...targetToSource };
+      // 入站只按客户编码对齐，丢弃历史绑定里的 customer_id
+      delete next.customer_id;
       if (!String(next.order_date || '').trim()) {
         const delivery = String(next.delivery_date || '').trim();
         if (/^(bizdate|fdate)$/i.test(delivery)) {
