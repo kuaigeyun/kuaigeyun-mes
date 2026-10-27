@@ -10,7 +10,6 @@ from loguru import logger
 from core.models.message_config import MessageConfig
 from core.schemas.message_template import SendMessageRequest
 from core.services.messaging.message_service import MessageService
-from infra.config.infra_config import infra_settings
 from infra.models.tenant import Tenant
 
 _WECOM_PROVIDERS = frozenset({"wecom", "wechat_work", "企业微信"})
@@ -54,7 +53,9 @@ async def ensure_approval_document_url(
     if str(variables.get("document_url") or "").strip():
         return
 
-    origin = (infra_settings.BASE_URL or "").strip().rstrip("/")
+    from core.services.integration.wecom_public_base_url import resolve_wecom_public_base_url
+
+    origin = await resolve_wecom_public_base_url(tenant_id)
     if not origin:
         return
 

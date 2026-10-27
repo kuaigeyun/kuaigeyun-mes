@@ -211,7 +211,14 @@ export const APP_CONNECTOR_DEFINITIONS: AppConnectorDefinition[] = [
     category: 'collaboration',
     description: '企业微信自建应用（登录、消息、通讯录同步）',
     icon: <MessageOutlined />,
-    defaultConfig: { corp_id: '', corp_secret: '', agent_id: '', token: '', encoding_aes_key: '' },
+    defaultConfig: {
+      corp_id: '',
+      corp_secret: '',
+      agent_id: '',
+      base_url: '',
+      token: '',
+      encoding_aes_key: '',
+    },
   },
   {
     id: 'dingtalk',

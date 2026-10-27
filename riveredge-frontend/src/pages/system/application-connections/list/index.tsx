@@ -203,11 +203,17 @@ const SENSITIVE_KEYS = [
   'password',
   'token',
   'app_secret',
+  'appsecret',
   'client_secret',
+  'secret',
   'corp_secret',
   'encoding_aes_key',
-  'security_token',
   'aes_key',
+  'encrypt_key',
+  'verification_token',
+  'security_token',
+  'consumer_secret',
+  'token_secret',
   'access_key_secret',
   'secret_access_key',
   'secret_key',
@@ -219,6 +225,9 @@ const SENSITIVE_KEYS = [
   'app_code',
   'x_acgw_identity',
 ];
+
+/** 编辑回填用脱敏哨兵：Password 显示为点点；提交时剔除，后端合并保留原密钥 */
+const SENSITIVE_MASK = '****';
 
 const ApplicationConnectionsListPage: React.FC = () => {
   const navigate = useNavigate();
@@ -383,10 +392,13 @@ const ApplicationConnectionsListPage: React.FC = () => {
       const configured: Record<string, boolean> = {};
       for (const key of SENSITIVE_KEYS) {
         const raw = config[key];
-        configured[key] = raw === '****' || Boolean(typeof raw === 'string' && raw.trim() && raw !== '****');
-        if (config[key] === '****') {
-          // 脱敏占位勿回填进表单，否则保存会把 **** 当真实密钥
-          config[key] = '';
+        const hasValue =
+          raw === SENSITIVE_MASK ||
+          Boolean(typeof raw === 'string' && raw.trim() && raw !== SENSITIVE_MASK);
+        configured[key] = hasValue;
+        // 已配置：保留脱敏哨兵，Password 显示点点；提交时会剔除，不会当真实密钥写入
+        if (hasValue) {
+          config[key] = SENSITIVE_MASK;
         }
       }
       setSensitiveConfigured(configured);
@@ -605,8 +617,8 @@ const ApplicationConnectionsListPage: React.FC = () => {
       } = values;
       const config = { ...restConfig };
       for (const key of SENSITIVE_KEYS) {
-        if (config[key] === '****' || config[key] === '') {
-          // 编辑留空/占位：交给后端合并保留原密钥；新建则字段缺失由必填校验拦截
+        if (config[key] === SENSITIVE_MASK || config[key] === '') {
+          // 编辑留空/点点占位：交给后端合并保留原密钥；新建则字段缺失由必填校验拦截
           delete config[key];
         }
       }
@@ -663,6 +675,18 @@ const ApplicationConnectionsListPage: React.FC = () => {
   }, [allConnections, t]);
 
   const renderConfigForm = (type: string) => {
+    /** 已配置密钥：编辑可留空/点点占位保存；新建仍必填（除非 requiredOnCreate=false） */
+    const secretProps = (key: string, opts?: { requiredOnCreate?: boolean }) => {
+      const requiredOnCreate = opts?.requiredOnCreate !== false;
+      const keep = Boolean(isEdit && sensitiveConfigured[key]);
+      return {
+        rules: keep ? [] : requiredOnCreate ? [{ required: true }] : [],
+        placeholder: keep
+          ? t('pages.system.applicationConnections.formSecretKeepPlaceholder')
+          : undefined,
+        fieldProps: { autoComplete: 'new-password' as const },
+      };
+    };
     const common = (
       <>
         <ProFormText name="base_url" label="Base URL" placeholder="https://..." colProps={{ span: 24 }} />
@@ -673,9 +697,9 @@ const ApplicationConnectionsListPage: React.FC = () => {
         return (
           <>
             <ProFormText name="app_id" label="App ID" rules={[{ required: true }]} colProps={{ span: 12 }} />
-            <ProFormText.Password name="app_secret" label="App Secret" rules={[{ required: true }]} colProps={{ span: 12 }} />
-            <ProFormText name="encrypt_key" label="Encrypt Key" colProps={{ span: 12 }} />
-            <ProFormText name="verification_token" label="Verification Token" colProps={{ span: 12 }} />
+            <ProFormText.Password name="app_secret" label="App Secret" {...secretProps('app_secret')} colProps={{ span: 12 }} />
+            <ProFormText.Password name="encrypt_key" label="Encrypt Key" {...secretProps('encrypt_key', { requiredOnCreate: false })} colProps={{ span: 12 }} />
+            <ProFormText.Password name="verification_token" label="Verification Token" {...secretProps('verification_token', { requiredOnCreate: false })} colProps={{ span: 12 }} />
           </>
         );
       case 'dingtalk':
@@ -704,26 +728,62 @@ const ApplicationConnectionsListPage: React.FC = () => {
               name="app_secret"
               label={t('pages.system.applicationConnections.dingtalkClientSecretLabel')}
               tooltip={t('pages.system.applicationConnections.dingtalkClientSecretTooltip')}
-              rules={[{ required: true }]}
+              {...secretProps('app_secret')}
               colProps={{ span: 12 }}
             />
-            <ProFormText name="aes_key" label={t('pages.system.applicationConnections.formAesKeyLabel')} colProps={{ span: 12 }} />
-            <ProFormText name="token" label={t('pages.system.applicationConnections.formTokenLabel')} colProps={{ span: 12 }} />
+            <ProFormText.Password
+              name="aes_key"
+              label={t('pages.system.applicationConnections.formAesKeyLabel')}
+              {...secretProps('aes_key', { requiredOnCreate: false })}
+              colProps={{ span: 12 }}
+            />
+            <ProFormText.Password
+              name="token"
+              label={t('pages.system.applicationConnections.formTokenLabel')}
+              {...secretProps('token', { requiredOnCreate: false })}
+              colProps={{ span: 12 }}
+            />
           </>
         );
       case 'wecom':
         return (
           <>
             <ProFormText name="corp_id" label={t('pages.system.applicationConnections.formCorpIdLabel')} rules={[{ required: true }]} colProps={{ span: 12 }} />
-            <ProFormText.Password name="corp_secret" label="Secret" rules={[{ required: true }]} colProps={{ span: 12 }} />
+            <ProFormText.Password name="corp_secret" label="Secret" {...secretProps('corp_secret')} colProps={{ span: 12 }} />
             <ProFormText name="agent_id" label="Agent ID" colProps={{ span: 12 }} />
-            <ProFormText name="token" label="Token" colProps={{ span: 12 }} />
-            <ProFormText name="encoding_aes_key" label="EncodingAESKey" colProps={{ span: 12 }} />
-            <ProFormDependency name={['corp_id', 'agent_id']}>
-              {({ corp_id, agent_id }) => (
+            <ProFormText
+              name="base_url"
+              label={t('pages.system.applicationConnections.formWecomBaseUrlLabel')}
+              tooltip={t('pages.system.applicationConnections.formWecomBaseUrlHint')}
+              placeholder="https://erp.example.com"
+              rules={[
+                {
+                  validator: async (_: unknown, value: unknown) => {
+                    const text = String(value ?? '').trim();
+                    if (!text) return;
+                    if (!/^https?:\/\/.+/i.test(text)) {
+                      throw new Error(
+                        t('pages.system.applicationConnections.formWecomBaseUrlInvalid'),
+                      );
+                    }
+                  },
+                },
+              ]}
+              colProps={{ span: 12 }}
+            />
+            <ProFormText.Password name="token" label="Token" {...secretProps('token', { requiredOnCreate: false })} colProps={{ span: 12 }} />
+            <ProFormText.Password
+              name="encoding_aes_key"
+              label="EncodingAESKey"
+              {...secretProps('encoding_aes_key', { requiredOnCreate: false })}
+              colProps={{ span: 12 }}
+            />
+            <ProFormDependency name={['corp_id', 'agent_id', 'base_url']}>
+              {({ corp_id, agent_id, base_url }) => (
                 <WeComDeploymentGuideBlock
                   corpId={typeof corp_id === 'string' ? corp_id : undefined}
                   agentId={agent_id != null ? String(agent_id) : undefined}
+                  baseUrl={typeof base_url === 'string' ? base_url : undefined}
                 />
               )}
             </ProFormDependency>
@@ -738,7 +798,7 @@ const ApplicationConnectionsListPage: React.FC = () => {
             {common}
             <ProFormText name="client" label="Client" colProps={{ span: 12 }} />
             <ProFormText name="username" label="Username" rules={[{ required: true }]} colProps={{ span: 12 }} />
-            <ProFormText.Password name="password" label="Password" rules={[{ required: true }]} colProps={{ span: 12 }} />
+            <ProFormText.Password name="password" label="Password" {...secretProps('password')} colProps={{ span: 12 }} />
             <ProFormText name="language" label="Language" initialValue="ZH" colProps={{ span: 12 }} />
           </>
         );
@@ -748,7 +808,7 @@ const ApplicationConnectionsListPage: React.FC = () => {
             {common}
             <ProFormText name="company_db" label="Company DB" rules={[{ required: true }]} colProps={{ span: 12 }} />
             <ProFormText name="username" label="Username" rules={[{ required: true }]} colProps={{ span: 12 }} />
-            <ProFormText.Password name="password" label="Password" rules={[{ required: true }]} colProps={{ span: 12 }} />
+            <ProFormText.Password name="password" label="Password" {...secretProps('password')} colProps={{ span: 12 }} />
             <ProFormText name="language" label="Language" initialValue="ZH" colProps={{ span: 12 }} />
           </>
         );
@@ -784,7 +844,7 @@ const ApplicationConnectionsListPage: React.FC = () => {
               colProps={{ span: 12 }}
             />
             <ProFormText name="app_id" label="App ID" rules={[{ required: true }]} colProps={{ span: 12 }} />
-            <ProFormText.Password name="app_secret" label="App Secret" rules={[{ required: true }]} colProps={{ span: 12 }} />
+            <ProFormText.Password name="app_secret" label="App Secret" {...secretProps('app_secret')} colProps={{ span: 12 }} />
             <ProFormText name="lcid" label="LCID" initialValue="2052" colProps={{ span: 12 }} />
           </>
         );
@@ -831,7 +891,7 @@ const ApplicationConnectionsListPage: React.FC = () => {
             <ProFormText.Password
               name="client_secret"
               label="client_secret"
-              rules={isEdit ? [] : [{ required: true }]}
+              {...secretProps('client_secret')}
               extra={
                 isEdit
                   ? sensitiveConfigured.client_secret
@@ -844,7 +904,7 @@ const ApplicationConnectionsListPage: React.FC = () => {
             <ProFormText.Password
               name="x_acgw_identity"
               label="x-acgw-identity"
-              rules={isEdit ? [] : [{ required: true }]}
+              {...secretProps('x_acgw_identity')}
               extra={
                 isEdit
                   ? sensitiveConfigured.x_acgw_identity
@@ -871,7 +931,7 @@ const ApplicationConnectionsListPage: React.FC = () => {
           <>
             {common}
             <ProFormText name="app_id" label="App ID" rules={[{ required: true }]} colProps={{ span: 12 }} />
-            <ProFormText.Password name="app_secret" label="App Secret" rules={[{ required: true }]} colProps={{ span: 12 }} />
+            <ProFormText.Password name="app_secret" label="App Secret" {...secretProps('app_secret')} colProps={{ span: 12 }} />
             <ProFormText name="acct_id" label="Acct ID" colProps={{ span: 12 }} />
             <ProFormText name="lcid" label="LCID" initialValue="2052" colProps={{ span: 12 }} />
           </>
@@ -888,7 +948,7 @@ const ApplicationConnectionsListPage: React.FC = () => {
           <>
             {common}
             <ProFormText name="app_key" label="App Key" rules={[{ required: true }]} colProps={{ span: 12 }} />
-            <ProFormText.Password name="app_secret" label="App Secret" rules={[{ required: true }]} colProps={{ span: 12 }} />
+            <ProFormText.Password name="app_secret" label="App Secret" {...secretProps('app_secret')} colProps={{ span: 12 }} />
             <ProFormText name="corp_id" label="Corp ID" colProps={{ span: 12 }} />
             <ProFormText name="user_id" label="User ID" colProps={{ span: 12 }} />
           </>
@@ -902,7 +962,7 @@ const ApplicationConnectionsListPage: React.FC = () => {
           <>
             {common}
             <ProFormText name="username" label="Username" rules={[{ required: true }]} colProps={{ span: 12 }} />
-            <ProFormText.Password name="password" label="Password" rules={[{ required: true }]} colProps={{ span: 12 }} />
+            <ProFormText.Password name="password" label="Password" {...secretProps('password')} colProps={{ span: 12 }} />
             <ProFormText name="company_id" label="Company/Tenant ID" colProps={{ span: 12 }} />
           </>
         );
@@ -911,7 +971,7 @@ const ApplicationConnectionsListPage: React.FC = () => {
           <>
             {common}
             <ProFormText name="username" label="Username" rules={[{ required: true }]} colProps={{ span: 12 }} />
-            <ProFormText.Password name="password" label="Password" rules={[{ required: true }]} colProps={{ span: 12 }} />
+            <ProFormText.Password name="password" label="Password" {...secretProps('password')} colProps={{ span: 12 }} />
             <ProFormText name="database" label="Database" colProps={{ span: 12 }} />
           </>
         );
@@ -920,7 +980,7 @@ const ApplicationConnectionsListPage: React.FC = () => {
           <>
             {common}
             <ProFormText name="username" label="Username" rules={[{ required: true }]} colProps={{ span: 12 }} />
-            <ProFormText.Password name="password" label="Password" rules={[{ required: true }]} colProps={{ span: 12 }} />
+            <ProFormText.Password name="password" label="Password" {...secretProps('password')} colProps={{ span: 12 }} />
             <ProFormText name="csrf_token" label="CSRF Token" colProps={{ span: 12 }} />
           </>
         );
@@ -933,7 +993,7 @@ const ApplicationConnectionsListPage: React.FC = () => {
           <>
             {common}
             <ProFormText name="app_key" label="App Key" rules={[{ required: true }]} colProps={{ span: 12 }} />
-            <ProFormText.Password name="app_secret" label="App Secret" rules={[{ required: true }]} colProps={{ span: 12 }} />
+            <ProFormText.Password name="app_secret" label="App Secret" {...secretProps('app_secret')} colProps={{ span: 12 }} />
           </>
         );
       case 'erpnext':
@@ -941,7 +1001,7 @@ const ApplicationConnectionsListPage: React.FC = () => {
           <>
             {common}
             <ProFormText name="api_key" label="API Key" rules={[{ required: true }]} colProps={{ span: 12 }} />
-            <ProFormText.Password name="api_secret" label="API Secret" rules={[{ required: true }]} colProps={{ span: 12 }} />
+            <ProFormText.Password name="api_secret" label="API Secret" {...secretProps('api_secret')} colProps={{ span: 12 }} />
           </>
         );
       case 'caxa':
@@ -964,7 +1024,7 @@ const ApplicationConnectionsListPage: React.FC = () => {
           <>
             {common}
             <ProFormText name="username" label={t('pages.system.applicationConnections.formUsernameLabel')} rules={[{ required: true }]} colProps={{ span: 12 }} />
-            <ProFormText.Password name="password" label={t('pages.system.applicationConnections.formPasswordLabel')} rules={[{ required: true }]} colProps={{ span: 12 }} />
+            <ProFormText.Password name="password" label={t('pages.system.applicationConnections.formPasswordLabel')} {...secretProps('password')} colProps={{ span: 12 }} />
           </>
         );
       case 'dynamics_365':
@@ -973,7 +1033,7 @@ const ApplicationConnectionsListPage: React.FC = () => {
             {common}
             <ProFormText name="tenant_id" label="Tenant ID" rules={[{ required: true }]} colProps={{ span: 12 }} />
             <ProFormText name="client_id" label="Client ID" rules={[{ required: true }]} colProps={{ span: 12 }} />
-            <ProFormText.Password name="client_secret" label="Client Secret" rules={[{ required: true }]} colProps={{ span: 12 }} />
+            <ProFormText.Password name="client_secret" label="Client Secret" {...secretProps('client_secret')} colProps={{ span: 12 }} />
           </>
         );
       case 'kingdee_kis':
@@ -982,7 +1042,7 @@ const ApplicationConnectionsListPage: React.FC = () => {
           <>
             {common}
             <ProFormText name="instance_id" label={t('pages.system.applicationConnections.formInstanceIdLabel')} rules={[{ required: true }]} colProps={{ span: 12 }} />
-            <ProFormText.Password name="app_secret" label="App Secret" rules={[{ required: true }]} colProps={{ span: 12 }} />
+            <ProFormText.Password name="app_secret" label="App Secret" {...secretProps('app_secret')} colProps={{ span: 12 }} />
           </>
         );
       case 'weaver':
@@ -990,7 +1050,7 @@ const ApplicationConnectionsListPage: React.FC = () => {
           <>
             {common}
             <ProFormText name="appid" label="AppID" rules={[{ required: true }]} colProps={{ span: 12 }} />
-            <ProFormText.Password name="appsecret" label="AppSecret" rules={[{ required: true }]} colProps={{ span: 12 }} />
+            <ProFormText.Password name="appsecret" label="AppSecret" {...secretProps('appsecret')} colProps={{ span: 12 }} />
           </>
         );
       case 'flux_wms':
@@ -998,7 +1058,7 @@ const ApplicationConnectionsListPage: React.FC = () => {
           <>
             {common}
             <ProFormText name="app_key" label="App Key" rules={[{ required: true }]} colProps={{ span: 12 }} />
-            <ProFormText.Password name="app_secret" label="App Secret" rules={[{ required: true }]} colProps={{ span: 12 }} />
+            <ProFormText.Password name="app_secret" label="App Secret" {...secretProps('app_secret')} colProps={{ span: 12 }} />
             <ProFormText name="warehouse_id" label="Warehouse ID" colProps={{ span: 12 }} />
           </>
         );
@@ -1008,7 +1068,7 @@ const ApplicationConnectionsListPage: React.FC = () => {
           <>
             {common}
             <ProFormText name="client_id" label="Client ID / API Key" rules={[{ required: true }]} colProps={{ span: 12 }} />
-            <ProFormText.Password name="client_secret" label="Client Secret / API Secret" rules={[{ required: true }]} colProps={{ span: 12 }} />
+            <ProFormText.Password name="client_secret" label="Client Secret / API Secret" {...secretProps('client_secret')} colProps={{ span: 12 }} />
           </>
         );
       case 'oracle_netsuite':
@@ -1017,9 +1077,9 @@ const ApplicationConnectionsListPage: React.FC = () => {
             {common}
             <ProFormText name="account" label="Account ID" rules={[{ required: true }]} colProps={{ span: 12 }} />
             <ProFormText name="consumer_key" label="Consumer Key" rules={[{ required: true }]} colProps={{ span: 12 }} />
-            <ProFormText.Password name="consumer_secret" label="Consumer Secret" rules={[{ required: true }]} colProps={{ span: 12 }} />
+            <ProFormText.Password name="consumer_secret" label="Consumer Secret" {...secretProps('consumer_secret')} colProps={{ span: 12 }} />
             <ProFormText name="token_id" label="Token ID" colProps={{ span: 12 }} />
-            <ProFormText.Password name="token_secret" label="Token Secret" colProps={{ span: 12 }} />
+            <ProFormText.Password name="token_secret" label="Token Secret" {...secretProps('token_secret', { requiredOnCreate: false })} colProps={{ span: 12 }} />
           </>
         );
       case 'odoo':
@@ -1028,14 +1088,14 @@ const ApplicationConnectionsListPage: React.FC = () => {
             {common}
             <ProFormText name="db" label="Database Name" rules={[{ required: true }]} colProps={{ span: 12 }} />
             <ProFormText name="username" label="Username" rules={[{ required: true }]} colProps={{ span: 12 }} />
-            <ProFormText.Password name="password" label="Password" rules={[{ required: true }]} colProps={{ span: 12 }} />
+            <ProFormText.Password name="password" label="Password" {...secretProps('password')} colProps={{ span: 12 }} />
           </>
         );
       case 'alicloud_iot':
         return (
           <>
             <ProFormText name="access_key_id" label="Access Key ID" rules={[{ required: true }]} colProps={{ span: 12 }} />
-            <ProFormText.Password name="access_key_secret" label="Access Key Secret" rules={[{ required: true }]} colProps={{ span: 12 }} />
+            <ProFormText.Password name="access_key_secret" label="Access Key Secret" {...secretProps('access_key_secret')} colProps={{ span: 12 }} />
             <ProFormText name="region_id" label="Region ID" initialValue="cn-shanghai" colProps={{ span: 12 }} />
           </>
         );
@@ -1044,14 +1104,14 @@ const ApplicationConnectionsListPage: React.FC = () => {
           <>
             {common}
             <ProFormText name="app_id" label="App ID" rules={[{ required: true }]} colProps={{ span: 12 }} />
-            <ProFormText.Password name="secret" label="App Secret" rules={[{ required: true }]} colProps={{ span: 12 }} />
+            <ProFormText.Password name="secret" label="App Secret" {...secretProps('secret')} colProps={{ span: 12 }} />
           </>
         );
       case 'jetlinks':
         return (
           <>
             {common}
-            <ProFormText.Password name="token" label="Access Token" rules={[{ required: true }]} colProps={{ span: 24 }} />
+            <ProFormText.Password name="token" label="Access Token" {...secretProps('token')} colProps={{ span: 24 }} />
           </>
         );
       case 'qidian':
@@ -1061,7 +1121,7 @@ const ApplicationConnectionsListPage: React.FC = () => {
           <>
             {common}
             <ProFormText name="app_key" label="App Key" rules={[{ required: true }]} colProps={{ span: 12 }} />
-            <ProFormText.Password name="app_secret" label="App Secret" rules={[{ required: true }]} colProps={{ span: 12 }} />
+            <ProFormText.Password name="app_secret" label="App Secret" {...secretProps('app_secret')} colProps={{ span: 12 }} />
           </>
         );
       case 'salesforce':
@@ -1069,10 +1129,10 @@ const ApplicationConnectionsListPage: React.FC = () => {
           <>
             <ProFormText name="base_url" label="Base URL" initialValue="https://login.salesforce.com" colProps={{ span: 24 }} />
             <ProFormText name="client_id" label="Client ID" colProps={{ span: 12 }} />
-            <ProFormText.Password name="client_secret" label="Client Secret" colProps={{ span: 12 }} />
+            <ProFormText.Password name="client_secret" label="Client Secret" {...secretProps('client_secret', { requiredOnCreate: false })} colProps={{ span: 12 }} />
             <ProFormText name="username" label="Username" colProps={{ span: 12 }} />
-            <ProFormText.Password name="password" label="Password" colProps={{ span: 12 }} />
-            <ProFormText.Password name="security_token" label="Security Token" colProps={{ span: 12 }} />
+            <ProFormText.Password name="password" label="Password" {...secretProps('password', { requiredOnCreate: false })} colProps={{ span: 12 }} />
+            <ProFormText.Password name="security_token" label="Security Token" {...secretProps('security_token', { requiredOnCreate: false })} colProps={{ span: 12 }} />
           </>
         );
       case 'xiaoshouyi':
@@ -1080,7 +1140,7 @@ const ApplicationConnectionsListPage: React.FC = () => {
           <>
             {common}
             <ProFormText name="app_id" label="App ID" rules={[{ required: true }]} colProps={{ span: 12 }} />
-            <ProFormText.Password name="app_secret" label="App Secret" rules={[{ required: true }]} colProps={{ span: 12 }} />
+            <ProFormText.Password name="app_secret" label="App Secret" {...secretProps('app_secret')} colProps={{ span: 12 }} />
             <ProFormText name="grant_type" label="Grant Type" initialValue="client_credentials" colProps={{ span: 12 }} />
           </>
         );
@@ -1089,9 +1149,9 @@ const ApplicationConnectionsListPage: React.FC = () => {
           <>
             {common}
             <ProFormText name="corp_id" label="Corp ID" rules={[{ required: true }]} colProps={{ span: 12 }} />
-            <ProFormText.Password name="corp_secret" label="Corp Secret" rules={[{ required: true }]} colProps={{ span: 12 }} />
+            <ProFormText.Password name="corp_secret" label="Corp Secret" {...secretProps('corp_secret')} colProps={{ span: 12 }} />
             <ProFormText name="app_id" label="App ID" colProps={{ span: 12 }} />
-            <ProFormText.Password name="app_secret" label="App Secret" colProps={{ span: 12 }} />
+            <ProFormText.Password name="app_secret" label="App Secret" {...secretProps('app_secret', { requiredOnCreate: false })} colProps={{ span: 12 }} />
           </>
         );
       case 'alicloud_oss':
@@ -1104,7 +1164,7 @@ const ApplicationConnectionsListPage: React.FC = () => {
             <ProFormText.Password
               name={type === 'alicloud_oss' ? 'access_key_secret' : 'secret_access_key'}
               label="Secret Key"
-              rules={[{ required: true }]}
+              {...secretProps(type === 'alicloud_oss' ? 'access_key_secret' : 'secret_access_key')}
               colProps={{ span: 12 }}
             />
             <ProFormText name="bucket" label="Bucket" rules={[{ required: true }]} colProps={{ span: 12 }} />
@@ -1121,7 +1181,7 @@ const ApplicationConnectionsListPage: React.FC = () => {
               placeholder="可留空，将按 Bucket+Region 自动拼 https://{bucket}.cos.{region}.myqcloud.com"
             />
             <ProFormText name="secret_id" label="SecretId" rules={[{ required: true }]} colProps={{ span: 12 }} />
-            <ProFormText.Password name="secret_key" label="SecretKey" rules={[{ required: true }]} colProps={{ span: 12 }} />
+            <ProFormText.Password name="secret_key" label="SecretKey" {...secretProps('secret_key')} colProps={{ span: 12 }} />
             <ProFormText name="bucket" label="Bucket" rules={[{ required: true }]} colProps={{ span: 12 }} />
             <ProFormText
               name="region"
@@ -1164,7 +1224,7 @@ const ApplicationConnectionsListPage: React.FC = () => {
               extra={`多数自建 ${product} 可填 us-east-1`}
             />
             <ProFormText name="access_key" label="Access Key" rules={[{ required: true }]} colProps={{ span: 12 }} />
-            <ProFormText.Password name="secret_key" label="Secret Key" rules={[{ required: true }]} colProps={{ span: 12 }} />
+            <ProFormText.Password name="secret_key" label="Secret Key" {...secretProps('secret_key')} colProps={{ span: 12 }} />
             <ProFormText
               name="bucket"
               label="Bucket"
@@ -1180,7 +1240,7 @@ const ApplicationConnectionsListPage: React.FC = () => {
           <>
             <ProFormText name="endpoint" label="Endpoint" rules={[{ required: true }]} colProps={{ span: 24 }} />
             <ProFormText name="access_key" label="Access Key" rules={[{ required: true }]} colProps={{ span: 12 }} />
-            <ProFormText.Password name="secret_key" label="Secret Key" rules={[{ required: true }]} colProps={{ span: 12 }} />
+            <ProFormText.Password name="secret_key" label="Secret Key" {...secretProps('secret_key')} colProps={{ span: 12 }} />
             <ProFormText name="bucket" label="Bucket" rules={[{ required: true }]} colProps={{ span: 12 }} />
             <ProFormText name="region" label="Region" colProps={{ span: 12 }} />
           </>
@@ -1190,7 +1250,7 @@ const ApplicationConnectionsListPage: React.FC = () => {
           <>
             <ProFormText name="base_url" label="WebDAV URL" rules={[{ required: true }]} colProps={{ span: 24 }} />
             <ProFormText name="username" label={t('pages.system.applicationConnections.formUsernameLabel')} rules={[{ required: true }]} colProps={{ span: 12 }} />
-            <ProFormText.Password name="password" label={t('pages.system.applicationConnections.formPasswordLabel')} rules={[{ required: true }]} colProps={{ span: 12 }} />
+            <ProFormText.Password name="password" label={t('pages.system.applicationConnections.formPasswordLabel')} {...secretProps('password')} colProps={{ span: 12 }} />
             <ProFormText name="root_path" label="Root Path" initialValue="/" colProps={{ span: 12 }} />
           </>
         );
@@ -1200,7 +1260,7 @@ const ApplicationConnectionsListPage: React.FC = () => {
             <ProFormText name="host" label="Host" rules={[{ required: true }]} colProps={{ span: 12 }} />
             <ProFormText name="share" label="Share" rules={[{ required: true }]} colProps={{ span: 12 }} />
             <ProFormText name="username" label={t('pages.system.applicationConnections.formUsernameLabel')} rules={[{ required: true }]} colProps={{ span: 12 }} />
-            <ProFormText.Password name="password" label={t('pages.system.applicationConnections.formPasswordLabel')} rules={[{ required: true }]} colProps={{ span: 12 }} />
+            <ProFormText.Password name="password" label={t('pages.system.applicationConnections.formPasswordLabel')} {...secretProps('password')} colProps={{ span: 12 }} />
             <ProFormText name="domain" label="Domain" colProps={{ span: 12 }} />
             <ProFormText name="port" label="Port" initialValue={445} colProps={{ span: 12 }} />
           </>
@@ -1255,15 +1315,9 @@ const ApplicationConnectionsListPage: React.FC = () => {
             <ProFormText.Password
               name="app_code"
               label={t('pages.system.applicationConnections.cloudMarketAppCode')}
-              rules={isEdit ? [] : [{ required: true }]}
+              {...secretProps('app_code')}
               colProps={{ span: 24 }}
               extra={t('pages.system.applicationConnections.cloudMarketAppCodeExtra')}
-              placeholder={
-                isEdit
-                  ? t('pages.system.siteSettings.integrationsDeepseekApiKeyPlaceholderConfigured')
-                  : undefined
-              }
-              fieldProps={{ autoComplete: 'new-password' }}
             />
           </>
         );
@@ -1288,15 +1342,9 @@ const ApplicationConnectionsListPage: React.FC = () => {
             <ProFormText.Password
               name="api_key"
               label={t('pages.system.applicationConnections.kdniaoApiKey')}
-              rules={isEdit ? [] : [{ required: true }]}
+              {...secretProps('api_key')}
               colProps={{ span: 24 }}
               extra={t('pages.system.applicationConnections.kdniaoApiKeyExtra')}
-              placeholder={
-                isEdit
-                  ? t('pages.system.siteSettings.integrationsDeepseekApiKeyPlaceholderConfigured')
-                  : undefined
-              }
-              fieldProps={{ autoComplete: 'new-password' }}
             />
           </>
         );
@@ -1321,15 +1369,9 @@ const ApplicationConnectionsListPage: React.FC = () => {
             <ProFormText.Password
               name="api_key"
               label={t('pages.system.applicationConnections.kuaidi100ApiKey')}
-              rules={isEdit ? [] : [{ required: true }]}
+              {...secretProps('api_key')}
               colProps={{ span: 24 }}
               extra={t('pages.system.applicationConnections.kuaidi100ApiKeyExtra')}
-              placeholder={
-                isEdit
-                  ? t('pages.system.siteSettings.integrationsDeepseekApiKeyPlaceholderConfigured')
-                  : undefined
-              }
-              fieldProps={{ autoComplete: 'new-password' }}
             />
           </>
         );
@@ -1354,22 +1396,16 @@ const ApplicationConnectionsListPage: React.FC = () => {
             <ProFormText.Password
               name="security_code"
               label={t('pages.system.applicationConnections.amapSecurityCode')}
+              {...secretProps('security_code', { requiredOnCreate: false })}
               colProps={{ span: 24 }}
               extra={t('pages.system.applicationConnections.amapSecurityCodeExtra')}
-              fieldProps={{ autoComplete: 'new-password' }}
             />
             <ProFormText.Password
               name="rest_key"
               label={t('pages.system.applicationConnections.amapRestKey')}
-              rules={isEdit ? [] : [{ required: true }]}
+              {...secretProps('rest_key')}
               colProps={{ span: 24 }}
               extra={t('pages.system.applicationConnections.amapRestKeyExtra')}
-              placeholder={
-                isEdit
-                  ? t('pages.system.siteSettings.integrationsDeepseekApiKeyPlaceholderConfigured')
-                  : undefined
-              }
-              fieldProps={{ autoComplete: 'new-password' }}
             />
           </>
         );
@@ -1467,13 +1503,13 @@ const ApplicationConnectionsListPage: React.FC = () => {
               name="api_key"
               label={t('pages.system.siteSettings.integrationsDeepseekOcrApiKey')}
               tooltip={t('pages.system.siteSettings.integrationsDeepseekOcrApiKeyTooltip')}
+              {...secretProps('api_key')}
               colProps={{ span: 12 }}
               placeholder={
-                isEdit
-                  ? t('pages.system.siteSettings.integrationsDeepseekApiKeyPlaceholderConfigured')
+                isEdit && sensitiveConfigured.api_key
+                  ? t('pages.system.applicationConnections.formSecretKeepPlaceholder')
                   : t('pages.system.siteSettings.integrationsDeepseekOcrApiKeyPlaceholder')
               }
-              fieldProps={{ autoComplete: 'new-password' }}
             />
           </>
         );
@@ -1501,14 +1537,13 @@ const ApplicationConnectionsListPage: React.FC = () => {
             <ProFormText.Password
               name="api_key"
               label="API Key"
-              rules={isEdit ? [] : [{ required: true }]}
+              {...secretProps('api_key')}
               colProps={{ span: 12 }}
               placeholder={
-                isEdit
-                  ? t('pages.system.siteSettings.integrationsDeepseekApiKeyPlaceholderConfigured')
+                isEdit && sensitiveConfigured.api_key
+                  ? t('pages.system.applicationConnections.formSecretKeepPlaceholder')
                   : t('pages.system.applicationConnections.llmProviderKeyRequired')
               }
-              fieldProps={{ autoComplete: 'new-password' }}
             />
           </>
         );

@@ -29724,6 +29724,11 @@ export default {
   'pages.system.applicationConnections.formAesKeyLabel': '加密 aes_key',
   'pages.system.applicationConnections.formTokenLabel': '签名 token',
   'pages.system.applicationConnections.formCorpIdLabel': '企业 ID',
+  'pages.system.applicationConnections.formSecretKeepPlaceholder': '••••••••（已配置，留空则保持不变）',
+  'pages.system.applicationConnections.formWecomBaseUrlLabel': '公网访问地址',
+  'pages.system.applicationConnections.formWecomBaseUrlHint':
+    '手机打开企微审批卡片、部署说明中的工作台主页均用此地址。填写手机可访问的 HTTPS 根地址（勿填内网 IP）；留空则回落服务器环境变量 BASE_URL。',
+  'pages.system.applicationConnections.formWecomBaseUrlInvalid': '请填写以 http:// 或 https:// 开头的完整地址',
   'pages.system.applicationConnections.wecomGuide.intro':
     '将下列地址配置到企业微信管理后台（可信域名、网页授权回调、自建应用主页）。同一站点多组织时，每个组织应使用独立 AgentId。',
   'pages.system.applicationConnections.wecomGuide.trustedDomain': '可信域名',
@@ -32106,6 +32111,18 @@ export default {
   'pages.dashboard.updateLogTab.all': '全部',
   'pages.dashboard.updateLogTab.dedicated': '定制',
   'pages.dashboard.updateLog.badge.dedicated': '定制',
+  'pages.dashboard.updateLog.entries.connector-secret-keep-on-edit-r01.title':
+    '应用连接器密钥编辑可留空保持',
+  'pages.dashboard.updateLog.entries.connector-secret-keep-on-edit-r01.description':
+    '已保存的 Secret、Token、密码等敏感项编辑时显示点点占位，不必重新填写即可更新其它字段；留空或保持占位则继续使用原密钥。',
+  'pages.dashboard.updateLog.entries.wecom-connector-public-base-url-r01.title':
+    '企业微信连接器可配置公网访问地址',
+  'pages.dashboard.updateLog.entries.wecom-connector-public-base-url-r01.description':
+    '企微审批卡片与部署说明优先使用连接器中填写的公网站点根地址，不再只能依赖服务器环境变量 BASE_URL；留空时仍回落环境配置。',
+  'pages.dashboard.updateLog.entries.tenant-bootstrap-completed-flag-race-r01.title':
+    '修复应用初始化完成后偶发再次弹出',
+  'pages.dashboard.updateLog.entries.tenant-bootstrap-completed-flag-race-r01.description':
+    '组织 settings 改为合并写入，避免后台初始化与完成引导互相覆盖 bootstrap 完成标志；前端完成本次引导后不再因状态乱序重新弹出。',
   'pages.dashboard.updateLog.entries.material-sync-request-body-none-merge-r01.title':
     '修复金蝶云苍穹物料同步报 NoneType 与空拉误导',
   'pages.dashboard.updateLog.entries.material-sync-request-body-none-merge-r01.description':

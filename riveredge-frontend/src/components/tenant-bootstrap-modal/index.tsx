@@ -28,13 +28,16 @@ import {
 
 type StepStatus = 'pending' | 'running' | 'success' | 'error';
 
+const BOOTSTRAP_STATUS_QUERY_KEY = ['tenantBootstrapStatus'] as const;
+
 const TenantBootstrapModal: React.FC = () => {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
   const startedRef = useRef(false);
+  const finishedRef = useRef(false);
 
   const { data: status, refetch: refetchStatus } = useQuery({
-    queryKey: ['tenantBootstrapStatus'],
+    queryKey: BOOTSTRAP_STATUS_QUERY_KEY,
     queryFn: getBootstrapStatus,
     staleTime: 0,
   });
@@ -55,6 +58,15 @@ const TenantBootstrapModal: React.FC = () => {
     queryClient.invalidateQueries({ queryKey: ['dashboard-menu-tree'] });
     queryClient.invalidateQueries({ queryKey: ['applicationMenus'] });
     useGlobalStore.getState().incrementApplicationMenuVersion();
+  }, [queryClient]);
+
+  const markBootstrapDoneLocally = useCallback(() => {
+    finishedRef.current = true;
+    queryClient.setQueryData(BOOTSTRAP_STATUS_QUERY_KEY, (old: any) =>
+      old
+        ? { ...old, pending: false, bootstrap_completed: true }
+        : { pending: false, bootstrap_completed: true, steps: [] },
+    );
   }, [queryClient]);
 
   const runBootstrap = useCallback(async () => {
@@ -95,35 +107,56 @@ const TenantBootstrapModal: React.FC = () => {
 
     try {
       await completeBootstrap();
+      markBootstrapDoneLocally();
       refreshMenus();
       await refetchStatus();
       setFinished(true);
+      setVisible(false);
     } catch (error: any) {
       setBootstrapError(error?.message || t('components.tenantBootstrap.completeFailed'));
     } finally {
       setRunning(false);
     }
-  }, [refetchStatus, refreshMenus, stepStatus, steps, t]);
+  }, [markBootstrapDoneLocally, refetchStatus, refreshMenus, stepStatus, steps, t]);
 
   useEffect(() => {
+    // 本会话已完成：忽略乱序回流的 pending=true，避免再次弹出
+    if (finishedRef.current || status?.bootstrap_completed) {
+      setVisible(false);
+      return;
+    }
     if (status?.pending) {
       setVisible(true);
     } else {
       setVisible(false);
     }
-  }, [status?.pending]);
+  }, [status?.bootstrap_completed, status?.pending]);
 
   useEffect(() => {
-    if (!status?.pending || running || startedRef.current || !steps.length) {
+    if (
+      finishedRef.current
+      || !status?.pending
+      || status?.bootstrap_completed
+      || running
+      || startedRef.current
+      || !steps.length
+    ) {
       return;
     }
     startedRef.current = true;
     void runBootstrap();
-  }, [runBootstrap, running, status?.pending, steps.length]);
+  }, [runBootstrap, running, status?.bootstrap_completed, status?.pending, steps.length]);
 
   const handleEnter = () => {
+    markBootstrapDoneLocally();
     setVisible(false);
     refreshMenus();
+    // 进度已满但完成接口曾被并发写冲掉时，进入系统时再落一次完成标志
+    if (!status?.bootstrap_completed) {
+      void completeBootstrap()
+        .then(() => refetchStatus())
+        .catch(() => undefined);
+    }
   };
 
   if (!visible) {

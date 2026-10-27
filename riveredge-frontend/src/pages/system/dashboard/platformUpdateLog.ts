@@ -44,6 +44,30 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'connector-secret-keep-on-edit-r01',
+    date: '2026-10-27',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.connector-secret-keep-on-edit-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.connector-secret-keep-on-edit-r01.description',
+  },
+  {
+    id: 'wecom-connector-public-base-url-r01',
+    date: '2026-10-27',
+    type: 'feature',
+    titleKey: 'pages.dashboard.updateLog.entries.wecom-connector-public-base-url-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.wecom-connector-public-base-url-r01.description',
+  },
+  {
+    id: 'tenant-bootstrap-completed-flag-race-r01',
+    date: '2026-10-27',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.tenant-bootstrap-completed-flag-race-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.tenant-bootstrap-completed-flag-race-r01.description',
+  },
+  {
     id: 'material-sync-request-body-none-merge-r01',
     date: '2026-10-27',
     type: 'fix',

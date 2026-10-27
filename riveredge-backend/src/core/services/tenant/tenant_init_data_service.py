@@ -398,19 +398,33 @@ class TenantInitDataService:
         return [cls.BOOTSTRAP_APPLICATION_STEP, *cls.INIT_ITEMS_REQUIRED]
 
     @classmethod
-    async def set_tenant_data_initializing(cls, tenant_id: int, initializing: bool) -> None:
-        """标记组织后台数据初始化进行中，避免与首次登录引导并发重复扫描应用。"""
+    async def merge_tenant_settings(
+        cls,
+        tenant_id: int,
+        patch: Optional[Dict[str, Any]] = None,
+        *,
+        remove_keys: Optional[List[str]] = None,
+    ) -> None:
+        """读最新 settings 再合并写入，避免整包覆盖冲掉 bootstrap_completed 等标志。"""
         from infra.models.tenant import Tenant
 
         tenant = await Tenant.get_or_none(id=tenant_id)
         if not tenant:
             return
         settings = dict(tenant.settings or {})
-        if initializing:
-            settings["tenant_data_initializing"] = True
-        else:
-            settings.pop("tenant_data_initializing", None)
+        if patch:
+            settings.update(patch)
+        for key in remove_keys or []:
+            settings.pop(key, None)
         await Tenant.filter(id=tenant_id).update(settings=settings)
+
+    @classmethod
+    async def set_tenant_data_initializing(cls, tenant_id: int, initializing: bool) -> None:
+        """标记组织后台数据初始化进行中，避免与首次登录引导并发重复扫描应用。"""
+        if initializing:
+            await cls.merge_tenant_settings(tenant_id, {"tenant_data_initializing": True})
+        else:
+            await cls.merge_tenant_settings(tenant_id, remove_keys=["tenant_data_initializing"])
 
     @classmethod
     async def get_bootstrap_status(cls, tenant_id: int) -> Dict[str, Any]:
@@ -421,6 +435,7 @@ class TenantInitDataService:
         completed = bool(settings.get("bootstrap_completed") or settings.get("init_completed"))
         initializing = bool(settings.get("tenant_data_initializing"))
         return {
+            # 已完成标志优先：后台清 initializing 时的并发写不得让已完成组织再次 pending
             "pending": not completed and not initializing,
             "bootstrap_completed": completed,
             "steps": cls.get_bootstrap_steps(),
@@ -440,8 +455,6 @@ class TenantInitDataService:
 
     @classmethod
     async def complete_bootstrap(cls, tenant_id: int) -> None:
-        from datetime import datetime
-
         from infra.models.tenant import Tenant
         from infra.services.init_wizard_service import InitWizardService
 
@@ -450,7 +463,7 @@ class TenantInitDataService:
             raise ValueError("组织不存在")
 
         settings = dict(tenant.settings or {})
-        if settings.get("bootstrap_completed"):
+        if settings.get("bootstrap_completed") and settings.get("init_completed"):
             return
 
         if tenant.name:
@@ -464,10 +477,17 @@ class TenantInitDataService:
 
         await InitWizardService().apply_default_init_settings(tenant_id)
 
-        tenant = await Tenant.get_or_none(id=tenant_id)
-        settings = dict((tenant.settings or {}) if tenant else {})
-        settings["bootstrap_completed"] = True
-        settings["bootstrap_completed_at"] = to_api_isoformat(resolve_business_datetime())
-        await Tenant.filter(id=tenant_id).update(settings=settings)
+        # 向导写完后再读合并，避免与 set_tenant_data_initializing 整包写互相冲掉完成标志
+        completed_at = to_api_isoformat(resolve_business_datetime())
+        await cls.merge_tenant_settings(
+            tenant_id,
+            {
+                "bootstrap_completed": True,
+                "bootstrap_completed_at": completed_at,
+                "init_completed": True,
+                "init_completed_at": completed_at,
+            },
+            remove_keys=["tenant_data_initializing"],
+        )
         logger.info(f"组织 {tenant_id} 首次引导初始化完成")
 
