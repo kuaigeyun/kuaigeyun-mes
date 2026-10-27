@@ -56,7 +56,13 @@ export const UniImportMappingModal: React.FC<UniImportMappingModalProps> = ({
 
   useEffect(() => {
     if (!open) return;
-    setHeaderRowIndex(1);
+    // 客户「工资明细总表」首行多为「年份 / 2026年」，表头在第 2 行
+    const firstCell = String(rawRows[0]?.[0] ?? '')
+      .replace(/[\r\n\u2028\u2029]+/g, '')
+      .trim();
+    const yearRow =
+      firstCell === '年份' || firstCell === '年度' || /^year$/i.test(firstCell);
+    setHeaderRowIndex(yearRow ? 2 : 1);
   }, [open, rawRows]);
 
   useEffect(() => {

@@ -25,6 +25,7 @@ from apps.kuaizhizao.models.rolling_schedule_plan import RollingSchedulePlan
 from apps.kuaizhizao.models.sales_delivery import SalesDelivery
 from apps.kuaizhizao.models.sales_order import SalesOrder
 from apps.kuaizhizao.models.sales_return import SalesReturn
+from apps.kuaizhizao.models.shipment_notice import ShipmentNotice
 from apps.kuaizhizao.models.work_order import WorkOrder
 from apps.master_data.models.performance import Holiday, Skill
 from core.services.reference.reference_display_provider_registry import register_reference_display_provider
@@ -45,6 +46,14 @@ _EXTRA_PROVIDERS = [
         name_field="customer_name",
         order_by="order_code",
         scope_resource="kuaizhizao:sales-order",
+    ),
+    make_tenant_model_display_provider(
+        resource_key="kuaizhizao:shipment-notice",
+        model=ShipmentNotice,
+        code_field="notice_code",
+        name_field="customer_name",
+        order_by="notice_code",
+        scope_resource="kuaizhizao:shipment-notice",
     ),
     make_tenant_model_display_provider(
         resource_key="kuaizhizao:purchase-order",

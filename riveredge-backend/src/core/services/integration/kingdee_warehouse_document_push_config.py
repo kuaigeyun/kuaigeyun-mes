@@ -6,10 +6,24 @@ from typing import Any, Dict, Optional
 
 from core.services.integration.kingdee_cosmic_paths import resolve_kingdee_cosmic_createorg_number
 
-_SHARED_HEADER_KEYS = (
+# 仅跨单据安全共用：可从采购入库推送配置继承。
+# 禁止继承 billtype/biztype/invscheme/save_api_uuid 等单据专属项
+# （否则销售出库会带上「标准采购入库单 + 110 物料类采购」导致苍穹关联校验失败）。
+_CROSS_DOC_INHERIT_KEYS = (
     "org_number",
     "bizorg_number",
     "createorg_number",
+    "connection_code",
+    "bizdept_number",
+    "dept_number",
+    "currency_number",
+    "settlecurrency_number",
+    "exratetable_number",
+)
+
+# 本单据 Save 接口样例可补齐的头字段（含单据专属类型，不来自采购配置）
+_API_SAMPLE_HEADER_KEYS = (
+    *_CROSS_DOC_INHERIT_KEYS,
     "billtype_number",
     "bill_type_number",
     "biztype_number",
@@ -21,10 +35,6 @@ _SHARED_HEADER_KEYS = (
     "invtype_number",
     "outinvstatus_number",
     "outinvtype_number",
-    "connection_code",
-    "save_api_uuid",
-    "bizdept_number",
-    "dept_number",
     "pickdept_number",
     "picker_number",
     "pickeroperator_number",
@@ -57,7 +67,7 @@ def merge_warehouse_kingdee_push_config(warehouse: Dict[str, Any], config_key: s
     out = dict(raw) if isinstance(raw, dict) else {}
     purchase = warehouse.get("kingdee_purchase_receipt_push")
     purchase = dict(purchase) if isinstance(purchase, dict) else {}
-    for key in _SHARED_HEADER_KEYS:
+    for key in _CROSS_DOC_INHERIT_KEYS:
         if _non_empty(out.get(key)):
             continue
         if key in purchase and _non_empty(purchase.get(key)):
@@ -101,7 +111,7 @@ async def _merge_header_from_save_api(tenant_id: int, config: Dict[str, Any]) ->
         row = _header_row_from_save_api_body(getattr(api_obj, "request_body", None))
         if not row:
             return out
-        for key in _SHARED_HEADER_KEYS:
+        for key in _API_SAMPLE_HEADER_KEYS:
             if _non_empty(out.get(key)):
                 continue
             val = row.get(key)

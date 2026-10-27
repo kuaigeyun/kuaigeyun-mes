@@ -206,6 +206,11 @@ export interface UniImportProps {
    */
   importTemplateRevision?: string;
   /**
+   * 自定义下载模板（如定制仓按客户「工资明细总表」生成带年份行的 xlsx）。
+   * 提供时替代默认 headers+示例行模板下载。
+   */
+  onDownloadTemplate?: () => void | Promise<void>;
+  /**
    * 确认入库前是否展示预检预览（默认：true）
    */
   enableImportPreview?: boolean;
@@ -259,6 +264,7 @@ export const UniImport: React.FC<UniImportProps> = ({
   onRelationImportSubmit,
   customImportPreferenceKey,
   importTemplateRevision,
+  onDownloadTemplate,
   enableImportPreview = true,
   importPreviewMaxRows = 10,
   importDataStartRow = 2,
@@ -569,12 +575,16 @@ export const UniImport: React.FC<UniImportProps> = ({
       onOk: async () => {
         try {
           setXlsxBusy(true);
-          await downloadImportTemplateXlsx(
-            importHeaders,
-            exampleRowRef.current,
-            resolvedTemplateFileName,
-            columnOptionsRef.current,
-          );
+          if (onDownloadTemplate) {
+            await onDownloadTemplate();
+          } else {
+            await downloadImportTemplateXlsx(
+              importHeaders,
+              exampleRowRef.current,
+              resolvedTemplateFileName,
+              columnOptionsRef.current,
+            );
+          }
           messageApi.success(t('components.uniImport.templateDownloaded'));
         } catch (error: unknown) {
           const msg = error instanceof Error ? error.message : String(error);

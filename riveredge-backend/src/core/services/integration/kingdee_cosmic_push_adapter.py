@@ -82,18 +82,31 @@ def extract_cosmic_saved_bill_ref(payload: Any, fallback: str = "") -> Tuple[int
     data = _cosmic_batch_first_result(payload)
     if not isinstance(data, dict):
         data = payload
-    raw_id = data.get("id") or data.get("Id") or data.get("billid") or data.get("billId") or 0
+    # batchAdd 等接口常把内码放在 result[].keys.id，顶层 id 为空；只读顶层会导致
+    # 后续 batchSubmit/batchAudit 仅带 billno，提交能过、审核空转，单据停在「已提交」。
+    keys = data.get("keys") if isinstance(data.get("keys"), dict) else {}
+    raw_id = (
+        data.get("id")
+        or data.get("Id")
+        or data.get("billid")
+        or data.get("billId")
+        or (keys.get("id") if keys else None)
+        or (keys.get("Id") if keys else None)
+        or (keys.get("billid") if keys else None)
+        or (keys.get("billId") if keys else None)
+        or 0
+    )
     try:
         target_id = int(raw_id)
     except (TypeError, ValueError):
         target_id = 0
-    keys = data.get("keys") if isinstance(data.get("keys"), dict) else {}
     number = str(
         data.get("billno")
         or data.get("billNo")
         or data.get("number")
         or data.get("Number")
         or (keys.get("billno") if keys else "")
+        or (keys.get("billNo") if keys else "")
         or fallback
         or ""
     ).strip()
@@ -137,10 +150,16 @@ class KingdeeCosmicPushAdapter:
         config = cfg or {}
         row: Dict[str, Any] = {}
         if int(bill_id or 0) > 0:
-            row["id"] = int(bill_id)
+            # 苍穹开放平台 batchSubmit/batchAudit 样例以字符串内码为主；id 与 ids 同传
+            # （部分环境只认 ids），避免雪花 id 在网关按 Number 丢精度。
+            sid = str(int(bill_id))
+            row["id"] = sid
+            row["ids"] = sid
         if bill_no:
             row["billno"] = str(bill_no)
-        wrap = str(config.get("operate_body_wrap") or "").strip().lower()
+        # 苍穹 im_*/batchSubmit、batchAudit：data 须为 Map（单对象），传 JSONArray 会报
+        # JSONArray cannot be cast to Map。batchAdd 保存可用 data_list，提交/审核勿跟着用数组。
+        wrap = str(config.get("operate_body_wrap") or "data").strip().lower()
         if wrap in {"data_list", "data_array", "list"}:
             return {"data": [row] if row else []}
         return {"data": row}

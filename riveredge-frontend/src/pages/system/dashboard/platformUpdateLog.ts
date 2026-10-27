@@ -44,6 +44,456 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'uni-import-skip-ghost-sparse-rows-r01',
+    date: '2026-10-28',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.uni-import-skip-ghost-sparse-rows-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.uni-import-skip-ghost-sparse-rows-r01.description',
+  },
+  {
+    id: 'login-dev-unlock-entry-removed-r01',
+    date: '2026-10-28',
+    type: 'security',
+    titleKey: 'pages.dashboard.updateLog.entries.login-dev-unlock-entry-removed-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.login-dev-unlock-entry-removed-r01.description',
+  },
+  {
+    id: 'customer-prepayment-apply-receivable-r01',
+    date: '2026-10-28',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.customer-prepayment-apply-receivable-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.customer-prepayment-apply-receivable-r01.description',
+  },
+  {
+    id: 'sales-invoice-create-api-path-r01',
+    date: '2026-10-28',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.sales-invoice-create-api-path-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.sales-invoice-create-api-path-r01.description',
+  },
+  {
+    id: 'unsubmitted-doc-review-draft-delete-r01',
+    date: '2026-10-28',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.unsubmitted-doc-review-draft-delete-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.unsubmitted-doc-review-draft-delete-r01.description',
+  },
+  {
+    id: 'sales-return-offset-receivable-revert-r01',
+    date: '2026-10-28',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.sales-return-offset-receivable-revert-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.sales-return-offset-receivable-revert-r01.description',
+  },
+  {
+    id: 'receipt-search-settlement-type-i18n-r01',
+    date: '2026-10-28',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.receipt-search-settlement-type-i18n-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.receipt-search-settlement-type-i18n-r01.description',
+  },
+  {
+    id: 'receipt-pull-receivables-multi-preview-r01',
+    date: '2026-10-28',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.receipt-pull-receivables-multi-preview-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.receipt-pull-receivables-multi-preview-r01.description',
+  },
+  {
+    id: 'receivable-pull-sd-multi-same-customer-r01',
+    date: '2026-10-28',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.receivable-pull-sd-multi-same-customer-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.receivable-pull-sd-multi-same-customer-r01.description',
+  },
+  {
+    id: 'outbound-confirm-document-date-today-r01',
+    date: '2026-10-28',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.outbound-confirm-document-date-today-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.outbound-confirm-document-date-today-r01.description',
+  },
+  {
+    id: 'sales-delivery-edit-document-date-today-r01',
+    date: '2026-10-28',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.sales-delivery-edit-document-date-today-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.sales-delivery-edit-document-date-today-r01.description',
+  },
+  {
+    id: 'sales-delivery-pull-require-warehouse-r01',
+    date: '2026-10-27',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.sales-delivery-pull-require-warehouse-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.sales-delivery-pull-require-warehouse-r01.description',
+  },
+  {
+    id: 'fix-quotation-so-handoff-datepicker-r01',
+    date: '2026-10-27',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.fix-quotation-so-handoff-datepicker-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.fix-quotation-so-handoff-datepicker-r01.description',
+  },
+  {
+    id: 'document-flow-handoff-dc-wo-r01',
+    date: '2026-10-27',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.document-flow-handoff-dc-wo-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.document-flow-handoff-dc-wo-r01.description',
+  },
+  {
+    id: 'document-flow-handoff-so-purchase-r01',
+    date: '2026-10-27',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.document-flow-handoff-so-purchase-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.document-flow-handoff-so-purchase-r01.description',
+  },
+  {
+    id: 'document-flow-handoff-replenishment-r01',
+    date: '2026-10-27',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.document-flow-handoff-replenishment-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.document-flow-handoff-replenishment-r01.description',
+  },
+  {
+    id: 'document-flow-handoff-demand-po-r01',
+    date: '2026-10-27',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.document-flow-handoff-demand-po-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.document-flow-handoff-demand-po-r01.description',
+  },
+  {
+    id: 'document-flow-handoff-demand-pr-r01',
+    date: '2026-10-27',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.document-flow-handoff-demand-pr-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.document-flow-handoff-demand-pr-r01.description',
+  },
+  {
+    id: 'document-flow-handoff-inquiry-po-r01',
+    date: '2026-10-27',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.document-flow-handoff-inquiry-po-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.document-flow-handoff-inquiry-po-r01.description',
+  },
+  {
+    id: 'document-flow-handoff-requisition-inquiry-r01',
+    date: '2026-10-27',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.document-flow-handoff-requisition-inquiry-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.document-flow-handoff-requisition-inquiry-r01.description',
+  },
+  {
+    id: 'document-flow-handoff-requisition-po-r01',
+    date: '2026-10-27',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.document-flow-handoff-requisition-po-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.document-flow-handoff-requisition-po-r01.description',
+  },
+  {
+    id: 'document-flow-handoff-sales-review-so-r01',
+    date: '2026-10-27',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.document-flow-handoff-sales-review-so-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.document-flow-handoff-sales-review-so-r01.description',
+  },
+  {
+    id: 'document-flow-handoff-contract-so-r01',
+    date: '2026-10-27',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.document-flow-handoff-contract-so-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.document-flow-handoff-contract-so-r01.description',
+  },
+  {
+    id: 'document-flow-handoff-quotation-sales-review-r01',
+    date: '2026-10-27',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.document-flow-handoff-quotation-sales-review-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.document-flow-handoff-quotation-sales-review-r01.description',
+  },
+  {
+    id: 'document-flow-handoff-quotation-so-r01',
+    date: '2026-10-27',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.document-flow-handoff-quotation-so-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.document-flow-handoff-quotation-so-r01.description',
+  },
+  {
+    id: 'sales-doc-batch-pick-partner-material-r01',
+    date: '2026-10-27',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.sales-doc-batch-pick-partner-material-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.sales-doc-batch-pick-partner-material-r01.description',
+  },
+  {
+    id: 'inbound-confirm-preview-material-meta-r01',
+    date: '2026-10-27',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.inbound-confirm-preview-material-meta-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.inbound-confirm-preview-material-meta-r01.description',
+  },
+  {
+    id: 'gl-trial-balance-leaf-totals-r01',
+    date: '2026-10-27',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.gl-trial-balance-leaf-totals-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.gl-trial-balance-leaf-totals-r01.description',
+  },
+  {
+    id: 'gl-opening-balance-missing-cash-r01',
+    date: '2026-10-27',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.gl-opening-balance-missing-cash-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.gl-opening-balance-missing-cash-r01.description',
+  },
+  {
+    id: 'shipment-notice-reference-display-r01',
+    date: '2026-10-27',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.shipment-notice-reference-display-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.shipment-notice-reference-display-r01.description',
+  },
+  {
+    id: 'sales-delivery-split-by-warehouse-r01',
+    date: '2026-10-27',
+    type: 'feature',
+    titleKey:
+      'pages.dashboard.updateLog.entries.sales-delivery-split-by-warehouse-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.sales-delivery-split-by-warehouse-r01.description',
+  },
+  {
+    id: 'uni-wh-dropdown-stock-r01',
+    date: '2026-10-27',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.uni-wh-dropdown-stock-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.uni-wh-dropdown-stock-r01.description',
+  },
+  {
+    id: 'sales-delivery-create-line-warehouse-r01',
+    date: '2026-10-27',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.sales-delivery-create-line-warehouse-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.sales-delivery-create-line-warehouse-r01.description',
+  },
+  {
+    id: 'sales-order-code-lock-clear-tip-r01',
+    date: '2026-10-27',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.sales-order-code-lock-clear-tip-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.sales-order-code-lock-clear-tip-r01.description',
+  },
+  {
+    id: 'sales-delivery-cosmic-audit-keys-id-r01',
+    date: '2026-10-27',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.sales-delivery-cosmic-audit-keys-id-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.sales-delivery-cosmic-audit-keys-id-r01.description',
+  },
+  {
+    id: 'storage-location-dropdown-unbound-cosmic-r01',
+    date: '2026-10-27',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.storage-location-dropdown-unbound-cosmic-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.storage-location-dropdown-unbound-cosmic-r01.description',
+  },
+  {
+    id: 'sales-delivery-line-warehouse-location-r01',
+    date: '2026-10-27',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.sales-delivery-line-warehouse-location-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.sales-delivery-line-warehouse-location-r01.description',
+  },
+  {
+    id: 'sales-delivery-edit-header-form-align-r01',
+    date: '2026-10-27',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.sales-delivery-edit-header-form-align-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.sales-delivery-edit-header-form-align-r01.description',
+  },
+  {
+    id: 'sync-mode-manual-incremental-r01',
+    date: '2026-10-27',
+    type: 'feature',
+    titleKey: 'pages.dashboard.updateLog.entries.sync-mode-manual-incremental-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.sync-mode-manual-incremental-r01.description',
+  },
+  {
+    id: 'inventory-sync-split-by-location-r01',
+    date: '2026-10-27',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.inventory-sync-split-by-location-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.inventory-sync-split-by-location-r01.description',
+  },
+  {
+    id: 'storage-location-sync-from-source-r01',
+    date: '2026-10-27',
+    type: 'feature',
+    titleKey: 'pages.dashboard.updateLog.entries.storage-location-sync-from-source-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.storage-location-sync-from-source-r01.description',
+  },
+  {
+    id: 'storage-location-unbind-area-r01',
+    date: '2026-10-27',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.storage-location-unbind-area-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.storage-location-unbind-area-r01.description',
+  },
+  {
+    id: 'kingdee-cosmic-location-getlist-preset-r01',
+    date: '2026-10-27',
+    type: 'feature',
+    titleKey:
+      'pages.dashboard.updateLog.entries.kingdee-cosmic-location-getlist-preset-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.kingdee-cosmic-location-getlist-preset-r01.description',
+  },
+  {
+    id: 'kingdee-cosmic-operate-body-map-r01',
+    date: '2026-10-27',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.kingdee-cosmic-operate-body-map-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.kingdee-cosmic-operate-body-map-r01.description',
+  },
+  {
+    id: 'sales-delivery-edit-material-hydrate-r01',
+    date: '2026-10-27',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.sales-delivery-edit-material-hydrate-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.sales-delivery-edit-material-hydrate-r01.description',
+  },
+  {
+    id: 'sales-delivery-push-billtype-not-purchase-r01',
+    date: '2026-10-27',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.sales-delivery-push-billtype-not-purchase-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.sales-delivery-push-billtype-not-purchase-r01.description',
+  },
+  {
+    id: 'sales-delivery-exratetable-ert01-r01',
+    date: '2026-10-27',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.sales-delivery-exratetable-ert01-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.sales-delivery-exratetable-ert01-r01.description',
+  },
+  {
+    id: 'sales-delivery-list-material-preview-r01',
+    date: '2026-10-27',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.sales-delivery-list-material-preview-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.sales-delivery-list-material-preview-r01.description',
+  },
+  {
+    id: 'sales-delivery-kingdee-settle-currency-r01',
+    date: '2026-10-27',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.sales-delivery-kingdee-settle-currency-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.sales-delivery-kingdee-settle-currency-r01.description',
+  },
+  {
+    id: 'customer-sync-bulk-write-r01',
+    date: '2026-10-27',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.customer-sync-bulk-write-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.customer-sync-bulk-write-r01.description',
+  },
+  {
+    id: 'wecom-approval-card-mobile-h5-r01',
+    date: '2026-10-27',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.wecom-approval-card-mobile-h5-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.wecom-approval-card-mobile-h5-r01.description',
+  },
+  {
+    id: 'material-sync-org-scope-page-active-r01',
+    date: '2026-10-27',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.material-sync-org-scope-page-active-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.material-sync-org-scope-page-active-r01.description',
+  },
+  {
+    id: 'remove-cosmic-gmc-goods-class-preset-r01',
+    date: '2026-10-27',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.remove-cosmic-gmc-goods-class-preset-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.remove-cosmic-gmc-goods-class-preset-r01.description',
+  },
+  {
+    id: 'sales-delivery-push-submit-audit-r01',
+    date: '2026-10-27',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.sales-delivery-push-submit-audit-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.sales-delivery-push-submit-audit-r01.description',
+  },
+  {
+    id: 'customer-sync-getcustomer-custom-r01',
+    date: '2026-10-27',
+    type: 'feature',
+    titleKey: 'pages.dashboard.updateLog.entries.customer-sync-getcustomer-custom-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.customer-sync-getcustomer-custom-r01.description',
+  },
+  {
+    id: 'gl-opening-balance-clear-zero-save-r01',
+    date: '2026-10-27',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.gl-opening-balance-clear-zero-save-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.gl-opening-balance-clear-zero-save-r01.description',
+  },
+  {
     id: 'connector-secret-keep-on-edit-r01',
     date: '2026-10-27',
     type: 'improvement',
@@ -2204,14 +2654,6 @@ export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
     titleKey: 'pages.dashboard.updateLog.entries.sales-order-sync-kingdee-field-aliases-r01.title',
     descriptionKey:
       'pages.dashboard.updateLog.entries.sales-order-sync-kingdee-field-aliases-r01.description',
-  },
-  {
-    id: 'login-dev-clear-brute-force-lock-r01',
-    date: '2026-10-22',
-    type: 'improvement',
-    titleKey: 'pages.dashboard.updateLog.entries.login-dev-clear-brute-force-lock-r01.title',
-    descriptionKey:
-      'pages.dashboard.updateLog.entries.login-dev-clear-brute-force-lock-r01.description',
   },
   {
     id: 'sales-order-sync-default-sm-query-r01',

@@ -7,10 +7,13 @@ const RECEIVABLE_API = '/apps/kuaizhizao/receivables';
 
 export type ReceivablePullPreview = DocumentPushPreview & {
   source_type?: 'sales_order' | 'sales_delivery';
+  source_ids?: number[];
   customer_id?: number;
   customer_name?: string;
   sales_order_id?: number | null;
   sales_order_code?: string | null;
+  max_push_total?: number;
+  prepaid_offset_total?: number;
 };
 
 export type ReceivablePullCandidate = {
@@ -18,6 +21,7 @@ export type ReceivablePullCandidate = {
   code: string;
   order_code?: string;
   delivery_code?: string;
+  customer_id?: number;
   customer_name?: string;
   source_status?: string;
   source_date?: string;
@@ -65,6 +69,12 @@ export const receivableService = {
     apiRequest<ReceivablePullPreview>(`${RECEIVABLE_API}/from-sales-delivery/${deliveryId}/pull-preview`, {
       method: 'GET',
     }),
+
+  previewPullFromSalesDeliveries: async (deliveryIds: number[]) =>
+    apiRequest<ReceivablePullPreview>(
+      `${RECEIVABLE_API}/from-sales-deliveries/pull-preview?delivery_ids=${deliveryIds.join(',')}`,
+      { method: 'GET' },
+    ),
 
   getReceivable: (id: number) => {
     return apiRequest<Receivable>(`${RECEIVABLE_API}/${id}`, {

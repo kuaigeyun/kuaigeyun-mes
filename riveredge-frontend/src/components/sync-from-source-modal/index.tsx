@@ -613,8 +613,9 @@ export const SyncFromSourceModal: React.FC<SyncFromSourceModalProps> = ({
           skip_prerequisite_syncs: config.skipBackendPrerequisites ?? prerequisiteSteps.length > 0,
           sync_mode: syncMode,
           schedule_interval_minutes: scheduleIntervalMinutes,
-          // 与「同步方式」一致：定时增量时按 last_success_at 水位拉变更，勿硬编码全量
-          incremental: syncMode === 'scheduled_incremental',
+          // 与「同步方式」一致：手动更新 / 定时增量按 last_success_at 水位拉变更
+          incremental:
+            syncMode === 'scheduled_incremental' || syncMode === 'manual_incremental',
           active_only: activeOnly,
         },
         (message) => {
@@ -887,6 +888,10 @@ export const SyncFromSourceModal: React.FC<SyncFromSourceModalProps> = ({
                   label: t('components.syncFromSource.syncMode.manualFull'),
                 },
                 {
+                  value: 'manual_incremental',
+                  label: t('components.syncFromSource.syncMode.manualIncremental'),
+                },
+                {
                   value: 'scheduled_incremental',
                   label: t('components.syncFromSource.syncMode.scheduledIncremental'),
                 },
@@ -896,7 +901,7 @@ export const SyncFromSourceModal: React.FC<SyncFromSourceModalProps> = ({
                 },
               ]}
             />
-            {syncMode !== 'manual_full' ? (
+            {syncMode === 'scheduled_incremental' || syncMode === 'scheduled_full' ? (
               <>
                 <Typography.Text type="secondary" style={{ whiteSpace: 'nowrap' }}>
                   {t('components.syncFromSource.scheduleInterval')}
@@ -919,9 +924,11 @@ export const SyncFromSourceModal: React.FC<SyncFromSourceModalProps> = ({
           <span />
           <Typography.Text type="secondary" style={{ fontSize: 12, lineHeight: 1.5 }}>
             {t(
-              syncMode === 'scheduled_incremental'
-                ? 'components.syncFromSource.syncMode.incrementalHint'
-                : 'components.syncFromSource.syncMode.fullHint',
+              syncMode === 'manual_incremental'
+                ? 'components.syncFromSource.syncMode.manualIncrementalHint'
+                : syncMode === 'scheduled_incremental'
+                  ? 'components.syncFromSource.syncMode.incrementalHint'
+                  : 'components.syncFromSource.syncMode.fullHint',
             )}
           </Typography.Text>
         </div>

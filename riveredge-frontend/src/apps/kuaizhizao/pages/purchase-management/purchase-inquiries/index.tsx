@@ -5,7 +5,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { rowActionKind } from '../../../../../components/uni-action';
-import { useSearchParams } from 'react-router-dom';
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { ActionType, ProColumns, ProDescriptionsItemProps, ProFormDatePicker, ProFormDigit, ProFormSelect, ProFormText, ProFormTextArea } from '@ant-design/pro-components';
 import { App, Button, Checkbox, Col, DatePicker, Descriptions, Empty, Form, Input, InputNumber, Modal, Row, Select, Space, Spin, Switch, Table, Tag, Tooltip, Typography, Alert } from 'antd';
 import { CheckOutlined, EditOutlined, FormOutlined, PlusOutlined } from '@ant-design/icons';
@@ -46,6 +46,15 @@ import {
   useUniPullQuery,
 } from '../../../../../components/uni-pull-query';
 import { buildKuaizhizaoPullCreateMenuItems, resolveKuaizhizaoDocumentAction } from '../../../constants/documentActionRegistry';
+import {
+  handoffInquiryToPurchaseOrderCreate,
+  handoffRequisitionToPurchaseInquiryCreate,
+} from '../../../utils/documentFlowHandoff';
+import {
+  buildDocumentCreateDraftKey,
+  clearDocumentFormDraft,
+  getDocumentFormDraft,
+} from '../../../../../utils/documentFormDraftCache';
 import { UniWorkflowActions } from '../../../../../components/uni-workflow-actions';
 import { UniLifecycleStepper } from '../../../../../components/uni-lifecycle';
 import { DocumentTrackingTimelineBody, useDocumentTracking } from '../../../../../components/document-tracking-panel';
@@ -70,9 +79,7 @@ import {
   approvePurchaseInquiry,
   awardInquiryQuotes,
   closeInquiryQuoting,
-  convertInquiryToPurchaseOrder,
   createPurchaseInquiry,
-  pullPurchaseInquiryFromRequisitionItems,
   deletePurchaseInquiry,
   getInquiryComparison,
   getPurchaseInquiry,
@@ -154,8 +161,12 @@ const PurchaseInquiriesPage: React.FC = () => {
   const { t } = useTranslation();
   const { quantity: quantityDecimals, price: priceDecimals } = useNumericPrecision();
   const { message, modal } = App.useApp();
+  const navigate = useNavigate();
+  const location = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
   const actionRef = useRef<ActionType>();
+  const documentFlowSubmitExtrasRef = useRef<Record<string, unknown> | null>(null);
+  const handoffFlowConsumedRef = useRef<string | null>(null);
   const tableRowsRef = useRef<PurchaseInquiry[]>([]);
   const [viewTypeState, setViewTypeState] = useState<'table' | 'detailTable' | 'help'>(() =>
     readPersistedUniTableViewType(PURCHASE_INQUIRY_LIST_PERSISTENCE_ID, 'table', [
@@ -352,7 +363,12 @@ const PurchaseInquiriesPage: React.FC = () => {
       await updatePurchaseInquiry(editingId, payload);
       message.success(t('common.updateSuccess'));
     } else {
-      const doc = await createPurchaseInquiry(payload);
+      const flowExtras = documentFlowSubmitExtrasRef.current;
+      const createPayload = flowExtras ? { ...payload, ...flowExtras } : payload;
+      const doc = await createPurchaseInquiry(createPayload);
+      if (flowExtras) {
+        documentFlowSubmitExtrasRef.current = null;
+      }
       message.success(t('app.kuaizhizao.purchaseInquiry.created', { code: doc.inquiry_code }));
     }
     setEditOpen(false);
@@ -364,6 +380,7 @@ const PurchaseInquiriesPage: React.FC = () => {
     setEditingId(null);
     setEditItems([]);
     setEditVendors([]);
+    documentFlowSubmitExtrasRef.current = null;
     setPendingEditFormValues({
       inquiry_date: dayjs(),
       currency: 'CNY',
@@ -375,6 +392,57 @@ const PurchaseInquiriesPage: React.FC = () => {
     });
     setEditOpen(true);
   };
+
+  useEffect(() => {
+    const sp = new URLSearchParams(location.search || '');
+    if (sp.get('flow') !== 'purchase_requisition') return;
+    const flowKey = `${location.pathname}?flow=purchase_requisition`;
+    if (handoffFlowConsumedRef.current === flowKey) return;
+
+    const draftSearch = '?flow=purchase_requisition';
+    const draftKey = buildDocumentCreateDraftKey(
+      'kuaizhizao:purchase-inquiry',
+      location.pathname,
+      draftSearch,
+    );
+    const handoffDraft = getDocumentFormDraft<Record<string, unknown>>(draftKey);
+    if (!handoffDraft) return;
+
+    handoffFlowConsumedRef.current = flowKey;
+    const {
+      _documentFlowMeta: _meta,
+      documentFlowSourceType,
+      documentFlowRequisitionItemIds,
+      items: draftItems,
+      vendors: draftVendors,
+      inquiry_name: draftInquiryName,
+      inquiry_date: draftInquiryDate,
+      quote_deadline: draftQuoteDeadline,
+      notes: draftNotes,
+      ...rest
+    } = handoffDraft;
+    void rest;
+    documentFlowSubmitExtrasRef.current = {
+      documentFlowSourceType,
+      documentFlowRequisitionItemIds,
+    };
+    const items = Array.isArray(draftItems) ? (draftItems as PurchaseInquiryItem[]) : [];
+    const vendors = Array.isArray(draftVendors) ? (draftVendors as PurchaseInquiryVendor[]) : [];
+    setEditingId(null);
+    setEditItems(items);
+    setEditVendors(vendors);
+    setPendingEditFormValues({
+      inquiry_name: draftInquiryName,
+      inquiry_date: draftInquiryDate ? dayjs(draftInquiryDate as string) : dayjs(),
+      quote_deadline: draftQuoteDeadline ? dayjs(draftQuoteDeadline as string) : undefined,
+      notes: draftNotes,
+      attachments: [],
+      __inquiry_edit_item: items.map((item) => ({ material_id: item.material_id })),
+    });
+    setEditOpen(true);
+    clearDocumentFormDraft(draftKey);
+    navigate(location.pathname, { replace: true });
+  }, [location.pathname, location.search, navigate]);
 
   const openQuoteEntry = (inquiry: PurchaseInquiry, supplierId: number) => {
     setQuoteSupplierId(supplierId);
@@ -548,20 +616,13 @@ const PurchaseInquiriesPage: React.FC = () => {
         return;
       }
       try {
-        const doc = await pullPurchaseInquiryFromRequisitionItems(selectedIds);
+        await handoffRequisitionToPurchaseInquiryCreate(navigate, { selected_item_ids: selectedIds });
         message.success(
-          doc.inquiry_code
-            ? t('app.kuaizhizao.purchaseInquiry.createdFromPullWithCodes', {
-                target: pullFromRequisitionAction.targetLabel,
-                codes: doc.inquiry_code,
-              })
-            : t('app.kuaizhizao.purchaseInquiry.createdFromPull', {
-                source: pullFromRequisitionAction.sourceLabel,
-                target: pullFromRequisitionAction.targetLabel,
-              }),
+          t('app.kuaizhizao.documentFlow.openedDownstreamCreate', {
+            target: pullFromRequisitionAction.targetLabel,
+          }),
         );
         pullFromRequisitionQuery.closeModal();
-    actionRef.current?.reload();
       } catch (error: unknown) {
         message.error(
           getApiErrorMessage(
@@ -624,30 +685,19 @@ const PurchaseInquiriesPage: React.FC = () => {
     }
     setPushPoPreviewConfirming(true);
     try {
-      const res = await convertInquiryToPurchaseOrder(pushPoTarget.id, { item_ids: selectedIds });
+      await handoffInquiryToPurchaseOrderCreate(navigate, { item_ids: selectedIds });
       message.success(
-        t('app.kuaizhizao.purchaseInquiry.purchaseOrdersGenerated', { count: res.purchase_orders?.length ?? 0 }),
+        t('app.kuaizhizao.documentFlow.openedDownstreamCreate', {
+          target: t('app.kuaizhizao.menu.purchase-management.purchase-orders'),
+        }),
       );
-      if (detail?.id === pushPoTarget.id) {
-        setDetail(await getPurchaseInquiry(pushPoTarget.id));
-      }
-      actionRef.current?.reload();
       resetPushPoPreviewModal();
-      setSelectedRowKeys([]);
     } catch (error: unknown) {
       message.error(getApiErrorMessage(error, t('app.kuaizhizao.purchaseInquiry.push.failed')));
     } finally {
       setPushPoPreviewConfirming(false);
     }
-  }, [
-    detail?.id,
-    message,
-    pushPoPreviewData,
-    pushPoSelectedItemIds,
-    pushPoTarget,
-    resetPushPoPreviewModal,
-    t,
-  ]);
+  }, [message, navigate, pushPoPreviewData, pushPoSelectedItemIds, pushPoTarget, resetPushPoPreviewModal, t]);
 
   const selectedInquiryForToolbar = useMemo(() => {
     if (selectedRowKeys.length !== 1) return null;

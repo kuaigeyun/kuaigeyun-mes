@@ -34,6 +34,10 @@ from core.utils.timezone_utils import (
     to_site_date,
     today_site_str,
 )
+from core.services.integration.kingdee_warehouse_document_push_config import (
+    enrich_kingdee_warehouse_push_config,
+    merge_warehouse_kingdee_push_config,
+)
 from infra.exceptions.exceptions import BusinessLogicError
 from infra.services.business_config_service import BusinessConfigService
 
@@ -143,6 +147,90 @@ async def _resolve_warehouse_number(
     return None
 
 
+async def _hydrate_sales_delivery_item_material_codes(
+    tenant_id: int, items: List[SalesDeliveryItem]
+) -> None:
+    """推送前按 material_id 回填空的编码/名称/单位（与仓储详情 hydrate 一致）。"""
+    need_ids = {
+        int(item.material_id)
+        for item in items
+        if int(getattr(item, "material_id", 0) or 0) > 0
+        and (
+            not str(getattr(item, "material_code", "") or "").strip()
+            or not str(getattr(item, "material_name", "") or "").strip()
+            or not str(getattr(item, "material_unit", "") or "").strip()
+        )
+    }
+    if not need_ids:
+        return
+    try:
+        from apps.master_data.models.material import Material
+
+        materials = await Material.filter(tenant_id=tenant_id, id__in=list(need_ids)).all()
+    except Exception as exc:
+        logger.warning("hydrate sales delivery material codes failed err={}", exc)
+        return
+    by_id = {int(m.id): m for m in materials}
+    for item in items:
+        mid = int(getattr(item, "material_id", 0) or 0)
+        material = by_id.get(mid)
+        if not material:
+            continue
+        if not str(getattr(item, "material_code", "") or "").strip():
+            code = str(
+                getattr(material, "main_code", None) or getattr(material, "code", "") or ""
+            ).strip()
+            if code:
+                item.material_code = code
+        if not str(getattr(item, "material_name", "") or "").strip():
+            name = str(getattr(material, "name", None) or "").strip()
+            if name:
+                item.material_name = name
+        if not str(getattr(item, "material_unit", "") or "").strip():
+            unit = str(getattr(material, "base_unit", None) or "").strip()
+            if unit:
+                item.material_unit = unit
+
+
+async def _assert_sales_delivery_batch_for_push(
+    tenant_id: int, items: List[SalesDeliveryItem]
+) -> None:
+    """本地启用批号管理的物料推送前必须有批号（苍穹 lotnumber）。"""
+    need_ids = {
+        int(item.material_id)
+        for item in items
+        if _to_float(getattr(item, "delivery_quantity", 0)) > 0
+        and int(getattr(item, "material_id", 0) or 0) > 0
+        and not str(getattr(item, "batch_number", "") or "").strip()
+    }
+    if not need_ids:
+        return
+    from apps.master_data.models.material import Material
+
+    materials = await Material.filter(tenant_id=tenant_id, id__in=list(need_ids)).all()
+    by_id = {int(m.id): m for m in materials}
+    missing: List[str] = []
+    for item in items:
+        if _to_float(getattr(item, "delivery_quantity", 0)) <= 0:
+            continue
+        if str(getattr(item, "batch_number", "") or "").strip():
+            continue
+        material = by_id.get(int(getattr(item, "material_id", 0) or 0))
+        if material is None or not bool(getattr(material, "batch_managed", False)):
+            continue
+        label = (
+            str(getattr(item, "material_code", "") or "").strip()
+            or str(getattr(material, "main_code", "") or "").strip()
+            or str(getattr(material, "name", "") or "").strip()
+            or str(getattr(item, "material_id", ""))
+        )
+        missing.append(label)
+    if missing:
+        raise BusinessLogicError(
+            "以下物料已启用批号管理，推送金蝶前请在出库明细填写批号："
+            + "、".join(missing)
+        )
+
 def build_kingdee_sales_delivery_model(
     *,
     delivery: SalesDelivery,
@@ -150,6 +238,7 @@ def build_kingdee_sales_delivery_model(
     cfg: Optional[Dict[str, Any]] = None,
     customer_number: Optional[str] = None,
     warehouse_number: Optional[str] = None,
+    warehouse_number_by_item_id: Optional[Dict[int, str]] = None,
 ) -> Dict[str, Any]:
     config = cfg or {}
     template = config.get("model_template")
@@ -175,6 +264,10 @@ def build_kingdee_sales_delivery_model(
         qty = _to_float(item.delivery_quantity)
         if qty <= 0:
             continue
+        material_number = str(item.material_code or "").strip()
+        if not material_number:
+            # 空编码推上去苍穹只会报 billentry.material_number 必填，此处跳过由外层汇总报错
+            continue
         unit_raw = str(item.material_unit or "").strip()
         unit_number = (
             apply_unit_code_map(unit_raw, unit_map)
@@ -182,14 +275,20 @@ def build_kingdee_sales_delivery_model(
             or DEFAULT_UNIT_NUMBER
         )
         entry: Dict[str, Any] = {
-            "material_number": str(item.material_code or "").strip(),
+            "material_number": material_number,
             "qty": qty,
             "unit_number": unit_number,
             "linetype_number": str(config.get("linetype_number") or "").strip(),
             "discounttype": discounttype,
         }
-        if warehouse_number:
-            entry["warehouse_number"] = warehouse_number
+        line_map = warehouse_number_by_item_id or {}
+        item_id = int(getattr(item, "id", 0) or 0)
+        entry_warehouse = (
+            str(line_map.get(item_id) or "").strip()
+            or str(warehouse_number or "").strip()
+        )
+        if entry_warehouse:
+            entry["warehouse_number"] = entry_warehouse
         if settle_org:
             entry["entrysettleorg_number"] = settle_org
         if item.location_code:
@@ -208,10 +307,26 @@ def build_kingdee_sales_delivery_model(
             entry["outinvstatus_number"] = out_invstatus
         if out_invtype:
             entry["outinvtype_number"] = out_invtype
+        # 提交/审核要求明细金额、税率（与采购入库推送一致）
         price = _to_float(item.unit_price)
-        if price:
-            entry["price"] = price
-            entry["amount"] = _to_float(item.total_amount) or price * qty
+        if price <= 0:
+            price = _to_float(config.get("default_price"))
+        if price <= 0:
+            price = 1.0
+        amount = _to_float(item.total_amount) or round(price * qty, 4)
+        taxrate = _to_float(config.get("taxrate"))
+        if taxrate <= 0:
+            taxrate = 13.0
+        taxrateid = str(config.get("taxrateid_number") or "").strip()
+        if not taxrateid:
+            taxrateid = f"V{int(taxrate)}" if float(taxrate).is_integer() else "V13"
+        taxrateid = taxrateid or "V13"
+        entry["price"] = price
+        entry["amount"] = amount
+        entry["taxrate"] = taxrate
+        entry["taxrateid_number"] = taxrateid
+        entry["priceandtax"] = round(price * (1 + taxrate / 100.0), 6)
+        entry["amountandtax"] = round(amount * (1 + taxrate / 100.0), 4)
         if not entry.get("linetype_number"):
             entry.pop("linetype_number", None)
         entries.append(entry)
@@ -220,11 +335,15 @@ def build_kingdee_sales_delivery_model(
         model["billentry"] = entries
 
     currency = str(
-        config.get("currency_number") or delivery.currency_code or "CNY"
+        config.get("settlecurrency_number")
+        or config.get("currency_number")
+        or delivery.currency_code
+        or "CNY"
     ).strip() or "CNY"
     exchange_rate = _to_float(config.get("exchangerate"))
     if exchange_rate <= 0:
         exchange_rate = _to_float(delivery.exchange_rate) or 1.0
+    exratetable = str(config.get("exratetable_number") or "").strip()
 
     default_field_map = {
         "billno": "billno",
@@ -236,6 +355,8 @@ def build_kingdee_sales_delivery_model(
         "istax": "istax",
         "isredbill": "isredbill",
         "currency_number": "currency_number",
+        "settlecurrency_number": "settlecurrency_number",
+        "exratetable_number": "exratetable_number",
         "org_number": "org_number",
         "bizorg_number": "bizorg_number",
         "bizdept_number": "bizdept_number",
@@ -266,14 +387,18 @@ def build_kingdee_sales_delivery_model(
             return bool(config.get("isredbill", False))
         if key == "currency_number":
             return currency
+        if key == "settlecurrency_number":
+            return currency
+        if key == "exratetable_number":
+            return exratetable or None
         if key == "org_number":
             return org_number
         if key == "bizorg_number":
             return str(config.get("bizorg_number") or org_number).strip()
         if key == "bizdept_number":
-            return str(
-                config.get("bizdept_number") or config.get("bizorg_number") or org_number
-            ).strip()
+            # 开放平台销售部门非必填；勿用组织编码冒充部门（苍穹会报「销售部门数据不存在」）
+            dept = str(config.get("bizdept_number") or "").strip()
+            return dept or None
         if key == "billtype_number":
             return config.get("billtype_number") or config.get("bill_type_number")
         if key == "biztype_number":
@@ -377,8 +502,7 @@ class KingdeeSalesDeliveryPushService:
     async def get_push_config(self, tenant_id: int) -> Dict[str, Any]:
         biz_config = await BusinessConfigService().get_business_config(tenant_id)
         warehouse = (biz_config.get("parameters", {}) or {}).get("warehouse", {}) or {}
-        raw = warehouse.get("kingdee_sales_delivery_push") or {}
-        return dict(raw) if isinstance(raw, dict) else {}
+        return merge_warehouse_kingdee_push_config(warehouse, "kingdee_sales_delivery_push")
 
     async def _push_now(
         self,
@@ -390,6 +514,7 @@ class KingdeeSalesDeliveryPushService:
         config: Dict[str, Any],
         dry_run: bool = False,
     ) -> Dict[str, Any]:
+        config = await enrich_kingdee_warehouse_push_config(tenant_id, config)
         form_id = str(config.get("form_id") or DEFAULT_FORM_ID).strip() or DEFAULT_FORM_ID
         save_path = str(config.get("save_path") or DEFAULT_SAVE_PATH).strip() or DEFAULT_SAVE_PATH
 
@@ -399,6 +524,7 @@ class KingdeeSalesDeliveryPushService:
             "biztype_number",
             "invscheme_number",
             "linetype_number",
+            "exratetable_number",
         )
         missing = []
         for key in required_cfg:
@@ -426,7 +552,8 @@ class KingdeeSalesDeliveryPushService:
         if missing and not dry_run:
             raise BusinessLogicError(
                 "金蝶销售出库推送缺少配置：" + "、".join(missing)
-                + "（业务配置 parameters.warehouse.kingdee_sales_delivery_push）"
+                + "（业务配置 parameters.warehouse.kingdee_sales_delivery_push；"
+                "其中 exratetable_number 为本环境汇率表编码，也可写在接口库样例头字段）"
             )
 
         customer_number = await _resolve_customer_number(tenant_id, delivery, config)
@@ -436,10 +563,52 @@ class KingdeeSalesDeliveryPushService:
         warehouse_number = await _resolve_warehouse_number(
             tenant_id, warehouse_id=delivery.warehouse_id, cfg=config
         )
-        if not warehouse_number and not dry_run:
+        warehouse_number_by_item_id: Dict[int, str] = {}
+        for item in items:
+            item_id = int(getattr(item, "id", 0) or 0)
+            if item_id <= 0:
+                continue
+            line_wh_id = getattr(item, "warehouse_id", None)
+            resolved = None
+            if line_wh_id and int(line_wh_id) > 0:
+                resolved = await _resolve_warehouse_number(
+                    tenant_id, warehouse_id=int(line_wh_id), cfg=config
+                )
+            if not resolved:
+                resolved = warehouse_number
+            if resolved:
+                warehouse_number_by_item_id[item_id] = resolved
+        if not warehouse_number and not warehouse_number_by_item_id and not dry_run:
             raise BusinessLogicError("缺少仓库编码，无法推送金蝶销售出库单")
+        missing_line_wh = [
+            str(getattr(item, "material_code", "") or getattr(item, "id", ""))
+            for item in items
+            if _to_float(item.delivery_quantity) > 0
+            and not warehouse_number_by_item_id.get(int(getattr(item, "id", 0) or 0))
+        ]
+        if missing_line_wh and not dry_run:
+            raise BusinessLogicError(
+                "以下出库明细缺少仓库编码，无法推送金蝶：" + "、".join(missing_line_wh)
+            )
 
-        first_code = items[0].material_code if items else None
+        await _hydrate_sales_delivery_item_material_codes(tenant_id, items)
+        missing_material = [
+            str(getattr(item, "id", "") or "")
+            for item in items
+            if _to_float(item.delivery_quantity) > 0
+            and not str(getattr(item, "material_code", "") or "").strip()
+        ]
+        if missing_material and not dry_run:
+            raise BusinessLogicError(
+                "销售出库明细缺少物料编码，无法推送金蝶（请检查明细物料主数据编码）"
+            )
+        if not dry_run:
+            await _assert_sales_delivery_batch_for_push(tenant_id, items)
+
+        first_code = next(
+            (str(i.material_code).strip() for i in items if str(i.material_code or "").strip()),
+            None,
+        )
         first_unit = str(getattr(items[0], "material_unit", None) or "").strip() if items else ""
         unit_code_map = await load_save_api_unit_code_map(
             tenant_id, str(config.get("save_api_uuid") or "").strip() or None
@@ -450,12 +619,36 @@ class KingdeeSalesDeliveryPushService:
             unit_hint=first_unit or None,
             unit_code_map=unit_code_map,
         )
+        submit_path = str(config.get("submit_path") or "").strip() or (
+            f"kapi/v2/im/{BIZ_IM_SALOUTBILL}/batchSubmit"
+        )
+        audit_path = str(config.get("audit_path") or "").strip() or (
+            f"kapi/v2/im/{BIZ_IM_SALOUTBILL}/batchAudit"
+        )
+        # 结算币别：配置 / 单据币种 / CNY（开放平台字段名 settlecurrency_number）
+        settle_currency = str(
+            config.get("settlecurrency_number")
+            or config.get("currency_number")
+            or getattr(delivery, "currency_code", None)
+            or "CNY"
+        ).strip() or "CNY"
         config = {
             **config,
             **units,
             "api_unit_code_map": unit_code_map,
             "save_path": save_path,
+            # batchAdd：data 为单据数组；batchSubmit/batchAudit：data 为单对象 Map
             "body_wrap": str(config.get("body_wrap") or "data_list").strip() or "data_list",
+            "operate_body_wrap": str(config.get("operate_body_wrap") or "data").strip()
+            or "data",
+            "submit_path": submit_path,
+            "audit_path": audit_path,
+            "settlecurrency_number": settle_currency,
+            "currency_number": str(config.get("currency_number") or settle_currency).strip()
+            or settle_currency,
+            # 与采购入库一致：保存成功后连提交、审核到已审核
+            "submit_after_save": True,
+            "audit_after_save": True,
         }
 
         model = build_kingdee_sales_delivery_model(
@@ -464,9 +657,10 @@ class KingdeeSalesDeliveryPushService:
             cfg=config,
             customer_number=customer_number,
             warehouse_number=warehouse_number,
+            warehouse_number_by_item_id=warehouse_number_by_item_id,
         )
         if not (model.get("billentry") or []) and not dry_run:
-            raise BusinessLogicError("销售出库单无有效明细数量，无法推送")
+            raise BusinessLogicError("销售出库单无有效明细数量或物料编码，无法推送")
 
         request = DocumentPushRequest(
             source_type=SOURCE_TYPE,

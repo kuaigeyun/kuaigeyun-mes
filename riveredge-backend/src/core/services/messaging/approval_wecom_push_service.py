@@ -10,7 +10,6 @@ from loguru import logger
 from core.models.message_config import MessageConfig
 from core.schemas.message_template import SendMessageRequest
 from core.services.messaging.message_service import MessageService
-from infra.models.tenant import Tenant
 
 _WECOM_PROVIDERS = frozenset({"wecom", "wechat_work", "企业微信"})
 
@@ -45,11 +44,32 @@ async def resolve_active_wecom_push_config(tenant_id: int) -> MessageConfig | No
     return None
 
 
+def _mobile_approval_public_path(variables: dict[str, Any], *, tenant_id: int) -> str:
+    """企微卡片打开手机 H5（Caddy /mobile），带 tenant_id 供 OAuth 自举。"""
+    uuid = str(variables.get("approval_instance_uuid") or "").strip()
+    if uuid:
+        return (
+            f"/mobile/approval/detail?uuid={quote(uuid, safe='')}"
+            f"&tenant_id={int(tenant_id)}"
+        )
+
+    mobile_path = str(variables.get("mobile_path") or variables.get("mobile_route") or "").strip()
+    if mobile_path.startswith("/"):
+        # Expo 路由组 (tabs)/(auth) 不出现在浏览器 path
+        clean = mobile_path.replace("/(tabs)", "").replace("/(auth)", "")
+        if not clean.startswith("/"):
+            clean = f"/{clean}"
+        sep = "&" if "?" in clean else "?"
+        return f"/mobile{clean}{sep}tenant_id={int(tenant_id)}"
+
+    return f"/mobile/?tenant_id={int(tenant_id)}"
+
+
 async def ensure_approval_document_url(
     tenant_id: int,
     variables: dict[str, Any],
 ) -> None:
-    """为企微卡片生成 PC 打开链接（组织入口 + redirect）。"""
+    """为企微审批卡片生成手机 H5 打开链接（/mobile，非 PC 组织入口）。"""
     if str(variables.get("document_url") or "").strip():
         return
 
@@ -59,18 +79,7 @@ async def ensure_approval_document_url(
     if not origin:
         return
 
-    tenant = await Tenant.get_or_none(id=tenant_id)
-    if not tenant:
-        return
-    domain = (tenant.domain or "").strip().lower()
-    if not domain:
-        return
-
-    detail_path = str(variables.get("detail_path") or "/personal/tasks").strip()
-    if not detail_path.startswith("/"):
-        detail_path = f"/{detail_path}"
-
-    variables["document_url"] = f"{origin}/{domain}?redirect={quote(detail_path)}"
+    variables["document_url"] = f"{origin}{_mobile_approval_public_path(variables, tenant_id=tenant_id)}"
 
 
 async def send_approval_wecom_push(

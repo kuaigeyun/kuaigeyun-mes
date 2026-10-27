@@ -93,15 +93,12 @@ import {
   uniAuditPurchaseRequisition,
   withdrawPurchaseRequisitionSubmit,
   fixPurchaseRequisitionStatus,
-  convertToPurchaseOrder,
   previewPushToPurchaseOrder,
   previewPushToInquiry,
-  pullPurchaseRequisitionFromDemandComputationItems,
   PurchaseRequisition,
   PurchaseRequisitionItem,
   type DocumentPushPreview,
 } from '../../../services/purchase-requisition';
-import { createInquiryFromRequisition } from '../../../services/purchase-inquiry';
 import {
   listDemandComputationPurchasePullLines,
   listDemandComputations,
@@ -153,6 +150,11 @@ import { useNumericPrecision } from '../../../../../hooks/useNumericPrecision';
 import { useResourcePermissions } from '../../../../../hooks/useResourcePermissions';
 import { useKuaizhizaoPrintModal } from '../../../hooks/useKuaizhizaoPrintModal';
 import { buildKuaizhizaoPullCreateMenuItems, resolveKuaizhizaoDocumentAction } from '../../../constants/documentActionRegistry';
+import {
+  handoffDemandComputationToPurchaseRequisitionCreate,
+  handoffRequisitionToPurchaseInquiryCreate,
+  handoffRequisitionToPurchaseOrderCreate,
+} from '../../../utils/documentFlowHandoff';
 import { mapAttachmentsToUploadList, normalizeDocumentAttachments } from '../../../utils/documentAttachments';
 import DocumentAttachmentsField from '../../../components/DocumentAttachmentsField';
 import { formatBusinessDateOnly, formatDateTime, formatNumber, formatQuantity, todaySiteDateString, formatCurrencyAmount, formatCurrencyPrice } from '../../../../../utils/format';
@@ -305,6 +307,7 @@ const PurchaseRequisitionsPage: React.FC = () => {
   const [currentReq, setCurrentReq] = useState<PurchaseRequisition | null>(null);
   const [supplierList, setSupplierList] = useState<Array<{ id: number; code?: string; name: string }>>([]);
   const createFormRef = useRef<any>(null);
+  const documentFlowSubmitExtrasRef = useRef<Record<string, unknown> | null>(null);
   const submitAfterSaveRef = useRef(false);
   const [formSubmitting, setFormSubmitting] = useState(false);
   const [postSaveInitiatorOpen, setPostSaveInitiatorOpen] = useState(false);
@@ -562,7 +565,18 @@ const PurchaseRequisitionsPage: React.FC = () => {
         prFormHydratingRef.current = false;
       }
     },
-    [messageApi, ensureSupplierList, leavePurchaseRequisitionFormPage, t, prFormDraftKey, applyHeaderDeliveryToItemLines],
+    [
+      applyHeaderDeliveryToItemLines,
+      applyCreateFormDefaults,
+      ensureSupplierList,
+      leavePurchaseRequisitionFormPage,
+      location.pathname,
+      location.search,
+      messageApi,
+      navigate,
+      prFormDraftKey,
+      t,
+    ],
   );
 
   const handleEdit = useCallback(
@@ -616,11 +630,39 @@ const PurchaseRequisitionsPage: React.FC = () => {
 
   const initPurchaseRequisitionCreateForm = useCallback(async () => {
     void ensureSupplierList();
-    const draft = prFormDraftKey ? getDocumentFormDraft(prFormDraftKey) : null;
+    const draft = prFormDraftKey ? getDocumentFormDraft<Record<string, unknown>>(prFormDraftKey) : null;
     if (draft && Object.keys(draft).length > 0) {
-      applyCreateFormDefaults(draft);
+      const {
+        _documentFlowMeta: _meta,
+        documentFlowSourceType,
+        documentFlowDemandComputationItemIds,
+        documentFlowDemandComputationIds,
+        documentFlowReplenishmentSuggestionIds,
+        documentFlowSalesOrderId,
+        ...formValues
+      } = draft;
+      if (documentFlowSourceType) {
+        documentFlowSubmitExtrasRef.current = {
+          documentFlowSourceType,
+          documentFlowDemandComputationItemIds,
+          documentFlowDemandComputationIds,
+          documentFlowReplenishmentSuggestionIds,
+          documentFlowSalesOrderId,
+        };
+        clearDocumentFormDraft(prFormDraftKey!);
+        const sp = new URLSearchParams(location.search || '');
+        const flow = sp.get('flow');
+        if (
+          flow === 'demand_computation' ||
+          flow === 'replenishment_suggestion' ||
+          flow === 'sales_order'
+        ) {
+          navigate(location.pathname, { replace: true });
+        }
+      }
+      applyCreateFormDefaults(formValues);
       lastHeaderDeliveryRef.current = null;
-      applyHeaderDeliveryToItemLines((draft as Record<string, unknown>).required_date);
+      applyHeaderDeliveryToItemLines(formValues.required_date);
       return;
     }
     lastHeaderDeliveryRef.current = null;
@@ -694,9 +736,19 @@ const PurchaseRequisitionsPage: React.FC = () => {
         });
       }
     }
-  }, [ensureSupplierList, prFormDraftKey, applyCreateFormDefaults, initialCreateItems, applyHeaderDeliveryToItemLines]);
+  }, [
+    applyCreateFormDefaults,
+    applyHeaderDeliveryToItemLines,
+    ensureSupplierList,
+    initialCreateItems,
+    location.pathname,
+    location.search,
+    navigate,
+    prFormDraftKey,
+  ]);
 
   const handleCreate = () => {
+    documentFlowSubmitExtrasRef.current = null;
     navigate(PURCHASE_REQUISITION_CREATE_PATH);
   };
 
@@ -931,29 +983,26 @@ const PurchaseRequisitionsPage: React.FC = () => {
     }
     setPullDateConfirming(true);
     try {
-      const res = await pullPurchaseRequisitionFromDemandComputationItems(
+      await handoffDemandComputationToPurchaseRequisitionCreate(
+        navigate,
         selectedIds,
         pullDateConfirmRows.map((row) => ({
           item_id: Number(row.id),
           required_date: String(row.required_date),
         })),
       );
-      messageApi.success(res?.message || t('app.kuaizhizao.purchaseRequisition.pull.success'));
+      messageApi.success(
+        t('app.kuaizhizao.documentFlow.openedDownstreamCreate', {
+          target: t('app.kuaizhizao.menu.purchase-management.purchase-requisitions'),
+        }),
+      );
       resetPullDateConfirmModal();
-      actionRef.current?.reload();
-      invalidateMenuBadgeCounts();
     } catch (error: unknown) {
       messageApi.error(getApiErrorMessage(error, t('app.kuaizhizao.purchaseRequisition.pull.failed')));
     } finally {
       setPullDateConfirming(false);
     }
-  }, [
-    invalidateMenuBadgeCounts,
-    messageApi,
-    pullDateConfirmRows,
-    resetPullDateConfirmModal,
-    t,
-  ]);
+  }, [messageApi, navigate, pullDateConfirmRows, resetPullDateConfirmModal, t]);
 
   const mapItemsForApi = (
     validItems: Array<{
@@ -1133,6 +1182,7 @@ const PurchaseRequisitionsPage: React.FC = () => {
             console.warn('采购申请编号正式生成失败，使用当前值:', e);
           }
         }
+        const flowExtras = documentFlowSubmitExtrasRef.current;
         const created = await createPurchaseRequisition({
           requisition_code: requisitionCode || undefined,
           ...(showRequisitionNameField
@@ -1145,7 +1195,11 @@ const PurchaseRequisitionsPage: React.FC = () => {
           notes: values.notes,
           attachments: normalizeDocumentAttachments(values.attachments),
           items: itemsPayload,
+          ...(flowExtras ?? {}),
         });
+        if (flowExtras) {
+          documentFlowSubmitExtrasRef.current = null;
+        }
         requisitionId = created.id;
         if (!shouldSubmit) {
           messageApi.success(t('common.createSuccess'));
@@ -1374,7 +1428,7 @@ const PurchaseRequisitionsPage: React.FC = () => {
     }
     setPushPoPreviewConfirming(true);
     try {
-      const res = await convertToPurchaseOrder(pushPoTarget.id, {
+      await handoffRequisitionToPurchaseOrderCreate(navigate, {
         item_ids: selectedIds,
         supplier_id: supplierId || undefined,
         supplier_name: supplierName || undefined,
@@ -1383,26 +1437,18 @@ const PurchaseRequisitionsPage: React.FC = () => {
         item_suppliers: Object.fromEntries(selectedIds.map((id) => [id, itemSuppliers[id]])),
         persist_default_supplier_to_material: persistDefaultSupplier,
       });
-      const pos = res.purchase_orders?.length
-        ? res.purchase_orders
-        : [{ purchase_order_id: res.purchase_order_id, purchase_order_code: res.purchase_order_code, supplier_id: supplierId }];
-      const codes = pos.map((p) => p.purchase_order_code).filter(Boolean).join('、');
       messageApi.success(
-        codes
-          ? `${res.message || t('app.kuaizhizao.purchaseRequisition.pushSuccess')}：${codes}`
-          : (res.message || t('app.kuaizhizao.purchaseRequisition.pushSuccess')),
-        6,
+        t('app.kuaizhizao.documentFlow.openedDownstreamCreate', {
+          target: t('app.kuaizhizao.menu.purchase-management.purchase-orders'),
+        }),
       );
-      invalidateMenuBadgeCounts();
-      actionRef.current?.reload();
       resetPushPoPreviewModal();
-      setSelectedRowKeys([]);
     } catch (error: unknown) {
       messageApi.error(getApiErrorMessage(error, t('app.kuaizhizao.purchaseRequisition.pushFailed')));
     } finally {
       setPushPoPreviewConfirming(false);
     }
-  }, [invalidateMenuBadgeCounts, messageApi, pushPoPreviewData, pushPoTarget, resetPushPoPreviewModal, t]);
+  }, [messageApi, navigate, pushPoPreviewData, pushPoTarget, resetPushPoPreviewModal, t]);
 
   const openPushInquiryPreview = useCallback(
     async (record: PurchaseRequisition) => {
@@ -1441,12 +1487,13 @@ const PurchaseRequisitionsPage: React.FC = () => {
     }
     setPushInquiryPreviewConfirming(true);
     try {
-      const doc = await createInquiryFromRequisition(pushInquiryTarget.id, { item_ids: selectedIds });
-      messageApi.success(t('app.kuaizhizao.purchaseRequisition.inquiryCreated', { code: doc.inquiry_code }));
-      navigate(`${ROUTES.PURCHASE_INQUIRIES}?inquiryId=${doc.id}`);
-      actionRef.current?.reload();
+      await handoffRequisitionToPurchaseInquiryCreate(navigate, { item_ids: selectedIds });
+      messageApi.success(
+        t('app.kuaizhizao.documentFlow.openedDownstreamCreate', {
+          target: t('app.kuaizhizao.menu.purchase-management.purchase-inquiries'),
+        }),
+      );
       resetPushInquiryPreviewModal();
-      setSelectedRowKeys([]);
     } catch (error: any) {
       messageApi.error(getApiErrorMessage(error, t('app.kuaizhizao.purchaseRequisition.inquiryCreateFailed')));
     } finally {

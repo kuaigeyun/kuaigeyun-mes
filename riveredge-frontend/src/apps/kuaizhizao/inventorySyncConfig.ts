@@ -7,6 +7,8 @@ export const INVENTORY_SYNC_TARGET_FIELDS: import('../../components/sync-from-so
   { value: 'quantity', labelKey: 'app.kuaizhizao.warehouseInventory.syncField.quantity', required: true },
   { value: 'warehouse_code', labelKey: 'app.kuaizhizao.warehouseInventory.syncField.warehouseCode' },
   { value: 'warehouse_name', labelKey: 'app.kuaizhizao.warehouseInventory.syncField.warehouseName' },
+  { value: 'location_code', labelKey: 'app.kuaizhizao.warehouseInventory.syncField.locationCode' },
+  { value: 'location_name', labelKey: 'app.kuaizhizao.warehouseInventory.syncField.locationName' },
   { value: 'batch_no', labelKey: 'app.kuaizhizao.warehouseInventory.syncField.batchNo' },
   { value: 'material_name', labelKey: 'app.kuaizhizao.warehouseInventory.syncField.materialName' },
   { value: 'unit', labelKey: 'app.kuaizhizao.warehouseInventory.syncField.unit' },

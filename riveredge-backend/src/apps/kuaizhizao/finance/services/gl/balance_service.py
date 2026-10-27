@@ -432,6 +432,63 @@ class BalanceService:
         result.sort(key=lambda x: str(x.get("account_code") or ""))
         return result
 
+    @staticmethod
+    def _is_plain_balance_row(row: Dict[str, Any]) -> bool:
+        return not any(
+            row.get(k)
+            for k in (
+                "customer_id",
+                "supplier_id",
+                "department_id",
+                "employee_id",
+                "project_id",
+            )
+        )
+
+    @staticmethod
+    def _row_has_balance_activity(row: Dict[str, Any]) -> bool:
+        for field in (
+            "opening_debit",
+            "opening_credit",
+            "period_debit",
+            "period_credit",
+            "ending_debit",
+            "ending_credit",
+        ):
+            if _d(row.get(field)) != 0:
+                return True
+        return False
+
+    async def _load_accounts_by_id(self, tenant_id: int) -> Dict[int, ChartOfAccount]:
+        return {
+            a.id: a
+            for a in await ChartOfAccount.filter(
+                tenant_id=tenant_id, deleted_at__isnull=True
+            ).all()
+        }
+
+    async def _trial_rows_for_totals(
+        self,
+        tenant_id: int,
+        year: int,
+        month: int,
+        *,
+        include_unposted: bool = False,
+        merge_aux: bool = True,
+    ) -> List[Dict[str, Any]]:
+        """试算合计真源：末级科目，合并辅助，不做上下级轧卷（避免父子双计）。"""
+        accounts = await self._load_accounts_by_id(tenant_id)
+        leaf_ids = {aid for aid, acc in accounts.items() if acc.is_leaf}
+        rows = await self.account_balance_sheet(
+            tenant_id,
+            year,
+            month,
+            include_unposted=include_unposted,
+            merge_aux=merge_aux,
+            rollup_hierarchy=False,
+        )
+        return [r for r in rows if int(r.get("account_id") or 0) in leaf_ids]
+
     async def trial_balance(
         self,
         tenant_id: int,
@@ -440,22 +497,39 @@ class BalanceService:
         *,
         include_unposted: bool = False,
         merge_aux: bool = True,
-        rollup_hierarchy: bool = True,
+        expand_hierarchy: bool = False,
+        rollup_hierarchy: bool | None = None,
     ) -> Dict[str, Any]:
-        rows = await self.account_balance_sheet(
+        """试算合计仅计末级；rows 可选 expand_hierarchy 展示上级汇总行。"""
+        if rollup_hierarchy is not None:
+            expand_hierarchy = bool(rollup_hierarchy)
+
+        total_rows = await self._trial_rows_for_totals(
             tenant_id,
             year,
             month,
             include_unposted=include_unposted,
             merge_aux=merge_aux,
-            rollup_hierarchy=rollup_hierarchy,
         )
-        opening_d = sum(Decimal(str(r["opening_debit"])) for r in rows)
-        opening_c = sum(Decimal(str(r["opening_credit"])) for r in rows)
-        period_d = sum(Decimal(str(r["period_debit"])) for r in rows)
-        period_c = sum(Decimal(str(r["period_credit"])) for r in rows)
-        ending_d = sum(Decimal(str(r["ending_debit"])) for r in rows)
-        ending_c = sum(Decimal(str(r["ending_credit"])) for r in rows)
+        opening_d = sum(_d(r["opening_debit"]) for r in total_rows)
+        opening_c = sum(_d(r["opening_credit"]) for r in total_rows)
+        period_d = sum(_d(r["period_debit"]) for r in total_rows)
+        period_c = sum(_d(r["period_credit"]) for r in total_rows)
+        ending_d = sum(_d(r["ending_debit"]) for r in total_rows)
+        ending_c = sum(_d(r["ending_credit"]) for r in total_rows)
+
+        if expand_hierarchy:
+            display_rows = await self.account_balance_sheet(
+                tenant_id,
+                year,
+                month,
+                include_unposted=include_unposted,
+                merge_aux=merge_aux,
+                rollup_hierarchy=True,
+            )
+        else:
+            display_rows = total_rows
+
         return {
             "opening_debit": float(opening_d),
             "opening_credit": float(opening_c),
@@ -464,8 +538,95 @@ class BalanceService:
             "ending_debit": float(ending_d),
             "ending_credit": float(ending_c),
             "balanced": opening_d == opening_c and period_d == period_c and ending_d == ending_c,
-            "rows": rows,
+            "rows": display_rows,
         }
+
+    async def opening_balance_diagnostics(
+        self,
+        tenant_id: int,
+        year: int,
+        month: int,
+    ) -> Dict[str, Any]:
+        """非末级科目 plain 余额行残留（期初页不可录入却参与旧试算口径）。"""
+        accounts = await self._load_accounts_by_id(tenant_id)
+        rows = await self.account_balance_sheet(
+            tenant_id,
+            year,
+            month,
+            include_unposted=False,
+            merge_aux=False,
+            rollup_hierarchy=False,
+        )
+        residuals: List[Dict[str, Any]] = []
+        for row in rows:
+            if not self._is_plain_balance_row(row):
+                continue
+            account_id = int(row.get("account_id") or 0)
+            acc = accounts.get(account_id)
+            if not acc or acc.is_leaf:
+                continue
+            if not self._row_has_balance_activity(row):
+                continue
+            residuals.append(
+                {
+                    "account_id": account_id,
+                    "account_code": acc.account_code,
+                    "account_name": acc.account_name,
+                    "opening_debit": float(_d(row.get("opening_debit"))),
+                    "opening_credit": float(_d(row.get("opening_credit"))),
+                    "ending_debit": float(_d(row.get("ending_debit"))),
+                    "ending_credit": float(_d(row.get("ending_credit"))),
+                }
+            )
+        residuals.sort(key=lambda x: str(x.get("account_code") or ""))
+        return {"items": residuals, "count": len(residuals)}
+
+    async def clear_non_leaf_opening_residual(
+        self,
+        tenant_id: int,
+        year: int,
+        month: int,
+    ) -> Dict[str, Any]:
+        """清零指定期间非末级 plain 余额行（不动末级、不动辅助行）。"""
+        accounts = await self._load_accounts_by_id(tenant_id)
+        cleared = 0
+        async with in_transaction():
+            db_rows = await AccountBalance.filter(
+                tenant_id=tenant_id,
+                period_year=year,
+                period_month=month,
+                deleted_at__isnull=True,
+                customer_id=0,
+                supplier_id=0,
+                department_id=0,
+                employee_id=0,
+                project_id=0,
+            ).all()
+            for row in db_rows:
+                acc = accounts.get(row.account_id)
+                if not acc or acc.is_leaf:
+                    continue
+                if not (
+                    _d(row.opening_debit)
+                    or _d(row.opening_credit)
+                    or _d(row.period_debit)
+                    or _d(row.period_credit)
+                    or _d(row.ending_debit)
+                    or _d(row.ending_credit)
+                ):
+                    continue
+                row.opening_debit = Decimal("0")
+                row.opening_credit = Decimal("0")
+                row.period_debit = Decimal("0")
+                row.period_credit = Decimal("0")
+                row.year_debit = Decimal("0")
+                row.year_credit = Decimal("0")
+                row.ending_debit = Decimal("0")
+                row.ending_credit = Decimal("0")
+                await row.save()
+                cleared += 1
+        trial = await self.trial_balance(tenant_id, year, month, include_unposted=False)
+        return {"cleared": cleared, "trial": trial}
 
     async def detail_ledger(
         self,

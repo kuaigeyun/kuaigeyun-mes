@@ -21,7 +21,7 @@ from core.api.deps.deps import get_current_tenant
 from core.services.authorization.permission_policy_service import PermissionPolicyService
 from infra.api.deps.deps import get_current_user
 from infra.models.user import User
-from infra.exceptions.exceptions import BusinessLogicError
+from infra.exceptions.exceptions import BusinessLogicError, NotFoundError
 
 router = APIRouter(prefix="/receipts", tags=["App - Kuaizhizao Finance - Finance"])
 receipt_pull_service = ReceiptPullService()
@@ -96,12 +96,20 @@ async def create_receipt(
             raise _http_exception_with_trace(400, str(exc), "/receipts", tenant_id) from exc
 
         pull_preview: Optional[Dict[str, Any]] = None
-        if data.source_type and data.source_id:
+        pull_source_type = str(data.source_type or "").strip()
+        pull_source_ids: list[int] = []
+        if data.source_ids:
+            pull_source_ids = [int(x) for x in data.source_ids if x]
+        elif data.source_id:
+            pull_source_ids = [int(data.source_id)]
+        if pull_source_type and pull_source_ids:
             pull_preview = await receipt_pull_service.assert_pull_create_allowed(
                 tenant_id=tenant_id,
-                source_type=str(data.source_type).strip(),
-                source_id=int(data.source_id),
+                source_type=pull_source_type,
+                source_id=int(pull_source_ids[0]),
                 total_amount=Decimal(data.total_amount),
+                pull_source_ids=pull_source_ids,
+                operator_id=current_user.id,
             )
 
         from apps.kuaizhizao.finance.services.finance_voucher_codes import allocate_receipt_code
@@ -132,16 +140,24 @@ async def create_receipt(
         }
         apply_create_audit(receipt_payload, current_user)
         receipt = await Receipt.create(**receipt_payload)
-        if pull_preview and data.source_type and data.source_id:
-            await receipt_pull_service.create_pull_relation(
-                tenant_id=tenant_id,
-                source_type=str(data.source_type).strip(),
-                source_id=int(data.source_id),
-                source_code=str(pull_preview.get("source_code") or ""),
-                receipt_id=int(receipt.id),
-                receipt_code=str(receipt.receipt_code),
-                created_by=current_user.id,
-            )
+        if pull_preview and pull_source_type and pull_source_ids:
+            code_by_source: Dict[int, str] = {}
+            for item in pull_preview.get("items") or []:
+                iid = int(item.get("item_id") or 0)
+                if iid > 0:
+                    code_by_source[iid] = str(item.get("source_code") or iid)
+            for sid in pull_source_ids:
+                await receipt_pull_service.create_pull_relation(
+                    tenant_id=tenant_id,
+                    source_type=pull_source_type,
+                    source_id=int(sid),
+                    source_code=code_by_source.get(
+                        int(sid), str(pull_preview.get("source_code") or "")
+                    ),
+                    receipt_id=int(receipt.id),
+                    receipt_code=str(receipt.receipt_code),
+                    created_by=current_user.id,
+                )
         return await _serialize(tenant_id, current_user.id, receipt)
     except BusinessLogicError as e:
         raise _http_exception_with_trace(422, str(e), "/receipts", tenant_id) from e
@@ -250,6 +266,42 @@ async def preview_pull_receipt_from_receivable(
         receivable_id=receivable_id,
         operator_id=current_user.id,
     )
+
+
+@router.get(
+    "/from-receivables/pull-preview",
+    summary="Preview merge pull receipt from receivables",
+)
+async def preview_pull_receipt_from_receivables(
+    receivable_ids: str = Query(..., description="应收单ID，逗号分隔"),
+    _auth: object = Depends(require_permission_codes("kuaicaiwu:receipt:read")),
+    tenant_id: int = Depends(get_current_tenant),
+    current_user: User = Depends(get_current_user),
+) -> Dict[str, Any]:
+    parsed: list[int] = []
+    for part in str(receivable_ids or "").split(","):
+        part = part.strip()
+        if not part:
+            continue
+        try:
+            parsed.append(int(part))
+        except ValueError as exc:
+            raise _http_exception_with_trace(
+                422,
+                f"无效的应收单ID: {part}",
+                "/receipts/from-receivables/pull-preview",
+                tenant_id,
+            ) from exc
+    try:
+        return await receipt_pull_service.preview_pull_from_receivables(
+            tenant_id=tenant_id,
+            receivable_ids=parsed,
+            operator_id=current_user.id,
+        )
+    except (NotFoundError, BusinessLogicError) as exc:
+        raise _http_exception_with_trace(
+            422, str(exc), "/receipts/from-receivables/pull-preview", tenant_id
+        ) from exc
 
 
 @router.get("/{id}", response_model=ReceiptVoucherResponse)

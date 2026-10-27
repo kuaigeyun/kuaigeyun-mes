@@ -164,13 +164,21 @@ import {
 import {
   listPurchaseRequisitions,
   listPurchaseRequisitionPurchaseOrderPullLines,
-  pullPurchaseOrdersFromRequisitionItems,
   type PurchaseRequisitionPullLine,
 } from '../../../services/purchase-requisition';
 import {
+  buildDocumentCreateDraftKey,
+  clearDocumentFormDraft,
+  getDocumentFormDraft,
+} from '../../../../../utils/documentFormDraftCache';
+import {
+  continuePoHandoffQueueIfAny,
+  handoffInquiryToPurchaseOrderCreate,
+  handoffRequisitionToPurchaseOrderCreate,
+} from '../../../utils/documentFlowHandoff';
+import {
   listPurchaseInquiries,
   listPurchaseInquiryPurchaseOrderPullLines,
-  pullPurchaseOrdersFromInquiryItems,
   type PurchaseInquiryPurchasePullLine,
 } from '../../../services/purchase-inquiry';
 import { getApiErrorMessage } from '../../../../../utils/errorHandler';
@@ -469,6 +477,7 @@ const PurchaseOrdersPage: React.FC = () => {
   const isEditPage = editRouteId != null && Number.isFinite(editRouteId) && editRouteId > 0;
   const isFormPage = isCreatePage || isEditPage;
   const formPageInitializedRef = useRef(false);
+  const documentFlowSubmitExtrasRef = useRef<Record<string, unknown> | null>(null);
   const { message: messageApi } = App.useApp();
   const pullFromRequisitionAction = resolveKuaizhizaoDocumentAction(t, 'purchase_order.pull_from_requisition');
   const pullFromInquiryAction = resolveKuaizhizaoDocumentAction(t, 'purchase_order.pull_from_inquiry');
@@ -2648,10 +2657,21 @@ const PurchaseOrdersPage: React.FC = () => {
 
   useEffect(() => {
     if (!isCreatePage || !requirePurchaseRequisition) return;
+    const sp = new URLSearchParams(location.search || '');
+    const flow = sp.get('flow');
+    if (
+      flow === 'purchase_requisition' ||
+      flow === 'purchase_inquiry' ||
+      flow === 'demand_computation' ||
+      flow === 'replenishment_suggestion' ||
+      flow === 'sales_order'
+    ) {
+      return;
+    }
     messageApi.warning('当前组织要求先采购申请后下单，请从采购申请加载');
     navigate(PURCHASE_ORDER_LIST_PATH, { replace: true });
     pullFromRequisitionQuery.openModal();
-  }, [isCreatePage, requirePurchaseRequisition]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [isCreatePage, requirePurchaseRequisition, location.search]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (!isFormPage) {
@@ -2683,11 +2703,66 @@ const PurchaseOrdersPage: React.FC = () => {
     if (!isFormPage || formPageInitializedRef.current) return;
     formPageInitializedRef.current = true;
     if (isCreatePage) {
-      initPurchaseOrderCreateForm();
+      const sp = new URLSearchParams(location.search || '');
+      sp.delete('_refresh');
+      const cleanSearch = sp.toString();
+      const draftSearch = cleanSearch ? `?${cleanSearch}` : '';
+      const draftKey = buildDocumentCreateDraftKey(
+        'kuaizhizao:purchase-order',
+        location.pathname,
+        draftSearch,
+      );
+      const handoffDraft = getDocumentFormDraft<Record<string, unknown>>(draftKey);
+      if (handoffDraft) {
+        const {
+          _documentFlowMeta: _meta,
+          documentFlowSourceType,
+          documentFlowRequisitionItemIds,
+          documentFlowInquiryItemIds,
+          documentFlowDemandComputationItemIds,
+          documentFlowDemandComputationIds,
+          documentFlowReplenishmentSuggestionIds,
+          documentFlowSalesOrderId,
+          documentFlowItemQuantities,
+          documentFlowItemUnitPrices,
+          documentFlowItemSuppliers,
+          documentFlowPersistDefaultSupplier,
+          ...formValues
+        } = handoffDraft;
+        documentFlowSubmitExtrasRef.current = {
+          documentFlowSourceType,
+          documentFlowRequisitionItemIds,
+          documentFlowInquiryItemIds,
+          documentFlowDemandComputationItemIds,
+          documentFlowDemandComputationIds,
+          documentFlowReplenishmentSuggestionIds,
+          documentFlowSalesOrderId,
+          documentFlowItemQuantities,
+          documentFlowItemUnitPrices,
+          documentFlowItemSuppliers,
+          documentFlowPersistDefaultSupplier,
+        };
+        initPurchaseOrderCreateForm();
+        window.setTimeout(() => {
+          const materialIds = normalizeFormListItems<any>(formValues.items)
+            .map((row) => Number(row?.material_id))
+            .filter((id) => Number.isFinite(id) && id > 0);
+          void (async () => {
+            if (materialIds.length) {
+              // 预填行内物料由 form setFieldsValue 携带快照字段
+            }
+            formRef.current?.setFieldsValue(formValues);
+            clearDocumentFormDraft(draftKey);
+          })();
+        }, 0);
+      } else {
+        documentFlowSubmitExtrasRef.current = null;
+        initPurchaseOrderCreateForm();
+      }
     } else if (editRouteId) {
       void initPurchaseOrderEditForm(editRouteId);
     }
-  }, [isFormPage, isCreatePage, editRouteId]);
+  }, [isFormPage, isCreatePage, editRouteId, location.pathname, location.search]);
 
   const pullRequisitionColumns = useMemo(
     () => [
@@ -2910,22 +2985,13 @@ const PurchaseOrdersPage: React.FC = () => {
         return;
       }
       try {
-        const res = await pullPurchaseOrdersFromRequisitionItems(selectedIds);
-        const createdCodes = (res.purchase_orders ?? [])
-          .map((po) => po.purchase_order_code)
-          .filter(Boolean);
+        await handoffRequisitionToPurchaseOrderCreate(navigate, { selected_item_ids: selectedIds });
         messageApi.success(
-          createdCodes.length
-            ? t('app.kuaizhizao.purchaseOrder.createdFromRequisition', {
-                target: pullFromRequisitionAction.targetLabel,
-                codes: createdCodes.join('、'),
-              })
-            : res.message || t('app.kuaizhizao.purchaseOrder.pull.ok'),
+          t('app.kuaizhizao.documentFlow.openedDownstreamCreate', {
+            target: pullFromRequisitionAction.targetLabel,
+          }),
         );
         pullFromRequisitionQuery.closeModal();
-        invalidateMenuBadgeCounts();
-        invalidateStatistics();
-    actionRef.current?.reload();
       } catch (error: unknown) {
         messageApi.error(
           getApiErrorMessage(
@@ -2987,22 +3053,13 @@ const PurchaseOrdersPage: React.FC = () => {
         return;
       }
       try {
-        const res = await pullPurchaseOrdersFromInquiryItems(selectedIds);
-        const createdCodes = (res.purchase_orders ?? [])
-          .map((po) => po.purchase_order_code)
-          .filter(Boolean);
+        await handoffInquiryToPurchaseOrderCreate(navigate, { selected_item_ids: selectedIds });
         messageApi.success(
-          createdCodes.length
-            ? t('app.kuaizhizao.purchaseOrder.createdFromRequisition', {
-                target: pullFromInquiryAction.targetLabel,
-                codes: createdCodes.join('、'),
-              })
-            : res.message || t('app.kuaizhizao.purchaseOrder.pull.ok'),
+          t('app.kuaizhizao.documentFlow.openedDownstreamCreate', {
+            target: pullFromInquiryAction.targetLabel,
+          }),
         );
         pullFromInquiryQuery.closeModal();
-        invalidateMenuBadgeCounts();
-        invalidateStatistics();
-    actionRef.current?.reload();
       } catch (error: unknown) {
         messageApi.error(
           getApiErrorMessage(
@@ -3195,8 +3252,20 @@ const PurchaseOrdersPage: React.FC = () => {
           messageApi.success(t('app.kuaizhizao.purchaseOrder.updateSuccess'));
         }
       } else {
-        const created = await createPurchaseOrder({ ...data, items: itemsPayload });
+        const flowExtras = documentFlowSubmitExtrasRef.current;
+        const hadFlowHandoff = Boolean(flowExtras);
+        const createPayload =
+          flowExtras ?
+            {
+              ...data,
+              ...flowExtras,
+            }
+          : data;
+        const created = await createPurchaseOrder({ ...createPayload, items: itemsPayload });
         orderId = (created as any)?.id;
+        if (hadFlowHandoff) {
+          documentFlowSubmitExtrasRef.current = null;
+        }
         if (!submitAfterSaveRef.current) {
           messageApi.success(t('app.kuaizhizao.purchaseOrder.createSuccess'));
         }
@@ -3212,6 +3281,10 @@ const PurchaseOrdersPage: React.FC = () => {
             t,
           });
           if (linked) {
+            submitAfterSaveRef.current = false;
+            return;
+          }
+          if (hadFlowHandoff && continuePoHandoffQueueIfAny(navigate)) {
             submitAfterSaveRef.current = false;
             return;
           }

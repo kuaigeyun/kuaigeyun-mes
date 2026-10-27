@@ -256,6 +256,7 @@ import {
 import { mapAttachmentsToUploadList, normalizeDocumentAttachments } from '../../../utils/documentAttachments';
 import { downloadRecordsAsXlsx } from '../../../../../utils/exportRecordsXlsx';
 import { resolveKuaizhizaoDocumentAction } from '../../../constants/documentActionRegistry';
+import { handoffSalesContractToSalesOrderCreate } from '../../../utils/documentFlowHandoff';
 
 const LazyUniImport = lazy(() =>
   import('../../../../../components/uni-import').then((m) => ({ default: m.UniImport })),
@@ -1818,16 +1819,15 @@ const SalesContractsPage: React.FC = () => {
 
     setPushPreviewConfirming(true);
     try {
-      const res = await salesContractApi.convertToOrder(pushPreviewRecord.id, { release_lines: lines });
-      const orderId = (res.sales_order as { id?: number })?.id;
-      const orderCode = (res.sales_order as { order_code?: string })?.order_code || '';
-      messageApi.success(t('app.kuaizhizao.salesContract.orderGenerated', { code: orderCode }));
-      navigate('/apps/kuaizhizao/sales-management/sales-orders', {
-        state: orderId ? { openSalesOrderId: orderId } : undefined,
+      await handoffSalesContractToSalesOrderCreate(navigate, pushPreviewRecord.id, {
+        convertPayload: { release_lines: lines },
       });
+      messageApi.success(
+        t('app.kuaizhizao.documentFlow.openedDownstreamCreate', {
+          target: pushToSalesOrderAction.targetLabel,
+        }),
+      );
       resetPushPreviewModal();
-      if (detail?.id === pushPreviewRecord.id) await refreshDetail(pushPreviewRecord.id);
-      else reload();
     } catch (e: any) {
       messageApi.error(e?.message || t('app.kuaizhizao.salesContract.pushOrderFailed'));
     } finally {

@@ -25,7 +25,11 @@ import { UniTable, type UniTableRequestMeta } from '../../../../../components/un
 import {
   UniTableStackedPrimaryCell,
 } from '../../../../../components/uni-table/stackedPrimaryColumn';
-import { MaterialUnitSelect, prefetchMaterialsForUnitSelect } from '../../../../../components/material-unit-select';
+import {
+  MaterialUnitSelect,
+  prefetchMaterialsForUnitSelect,
+  registerMaterialsForUnitSelect,
+} from '../../../../../components/material-unit-select';
 import { useTranslation } from 'react-i18next';
 import { useCustomFields } from '../../../../../hooks/useCustomFields';
 import { useCustomFieldsForList } from '../../../../../hooks/useCustomFieldsForList';
@@ -55,15 +59,12 @@ import {
 import { LinkedIqcPanel, LinkedFqcPanel } from '../../quality-management/components/LinkedInspectionPanel';
 import { getInboundLifecycle } from '../../../utils/inboundLifecycle';
 import {
-  storageAreaApi,
-  storageLocationApi,
-} from '../../../../master-data/services/warehouse';
-import {
   materialApi,
   materialBatchApi,
   materialSerialApi,
   MATERIAL_SERIAL_GENERATE_MAX_COUNT,
 } from '../../../../master-data/services/material';
+import { fetchStorageLocationsForWarehouse } from './inboundPoReceiptEntryUtils';
 import { UniLifecycle } from '../../../../../components/uni-lifecycle';
 import { SerialNumbersImportTrigger } from '../../../../../components/serial-numbers-import';
 import { loadPullWarehouseReferenceOptions } from '../../../../../components/uni-pull-query';
@@ -361,54 +362,6 @@ async function prefetchPurchasePreviewSerialNumbers(
   );
 
   return out;
-}
-
-/** 编码与名称相同时只显示其一，避免「ZB-01-01 ZB-01-01」重复 */
-function formatStorageAreaOrLocationLabel(code?: string, name?: string): string {
-  const c = (code || '').trim();
-  const n = (name || '').trim();
-  if (c && n && c === n) return c;
-  return [c, n].filter(Boolean).join(' ').trim();
-}
-
-/** 按仓库拉取库区下全部库位，供确认入库预览行内选择；展示为「库区 - 库位」。无查看权时返回空，不阻断确认预览。 */
-async function fetchStorageLocationsForWarehouse(
-  warehouseId: number
-): Promise<{ value: number; label: string; code: string }[]> {
-  try {
-    const saRes = await storageAreaApi.list({
-      warehouse_id: warehouseId,
-      limit: 500,
-      is_active: true,
-    } as any);
-    const areas = (saRes as { items?: { id: number; code?: string; name?: string }[] })?.items ?? [];
-    const parts = await Promise.all(
-      areas.map(async (a) => {
-        try {
-          const locRes = await storageLocationApi.list({
-            storage_area_id: a.id,
-            limit: 500,
-            is_active: true,
-          } as any);
-          const locs = (locRes as { items?: { id: number; code?: string; name?: string }[] })?.items ?? [];
-          const areaLabel = formatStorageAreaOrLocationLabel(a.code, a.name) || `库区${a.id}`;
-          return locs.map((l) => {
-            const locLabel = formatStorageAreaOrLocationLabel(l.code, l.name) || String(l.id);
-            return {
-              value: l.id,
-              label: `${areaLabel} - ${locLabel}`,
-              code: String(l.code || ''),
-            };
-          });
-        } catch {
-          return [];
-        }
-      }),
-    );
-    return parts.flat().sort((a, b) => a.label.localeCompare(b.label));
-  } catch {
-    return [];
-  }
 }
 
 const INBOUND_DETAIL_ITEMS_MIN_WIDTH = 1480;
@@ -947,6 +900,7 @@ const InboundPage: React.FC<InboundHubPageProps> = ({
         fetchDetail(),
       ]);
       const materialById = await prefetchMaterialsForUnitSelect((detailData.items || []).map((it: any) => it?.material_id));
+      registerMaterialsForUnitSelect([...materialById.values()]);
       setPurchaseConfirmWarehouseOptions(
         whOptions.map((w) => ({
           label: w.label,
@@ -2747,7 +2701,7 @@ const InboundPage: React.FC<InboundHubPageProps> = ({
                       value={locVal}
                       options={locOpts}
                       onOpenChange={(open) => {
-                        if (open && wh != null && !locOptionsByWarehouse[wh]?.length) {
+                        if (open && wh != null && locOptionsByWarehouse[wh] === undefined) {
                           void fetchStorageLocationsForWarehouse(wh).then((opts) =>
                             setLocOptionsByWarehouse((p) => ({ ...p, [wh]: opts }))
                           );

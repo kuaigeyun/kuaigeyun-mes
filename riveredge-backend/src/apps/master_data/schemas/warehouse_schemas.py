@@ -242,7 +242,9 @@ class StorageLocationBase(BaseModel):
 
     code: str = Field(..., max_length=50, description="库位编码")
     name: str = Field(..., max_length=200, description="库位名称")
-    storage_area_id: int = Field(..., description="所属库区ID", alias="storageAreaId")
+    storage_area_id: Optional[int] = Field(
+        None, description="所属库区ID（可选，不强制绑定仓库）", alias="storageAreaId"
+    )
     description: Optional[str] = Field(None, description="描述")
     is_active: bool = Field(True, description="是否启用", alias="isActive")
     
@@ -300,7 +302,9 @@ class StorageLocationResponse(StorageLocationBase):
     id: int = Field(..., description="主键ID")
     uuid: str = Field(..., description="UUID")
     tenant_id: int = Field(..., alias="tenantId", description="租户ID")
-    storage_area_id: int = Field(..., alias="storageAreaId", description="所属库区ID")
+    storage_area_id: Optional[int] = Field(
+        None, alias="storageAreaId", description="所属库区ID（可选）"
+    )
     created_at: datetime = Field(..., alias="createdAt", description="创建时间")
     updated_at: datetime = Field(..., alias="updatedAt", description="更新时间")
     created_by_name: Optional[str] = Field(None, alias="createdByName", description="创建人姓名")

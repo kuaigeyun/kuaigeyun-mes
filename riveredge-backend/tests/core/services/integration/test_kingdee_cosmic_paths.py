@@ -334,6 +334,20 @@ def test_supplier_getsupplier_injects_management_org_into_data():
     assert body["data"]["org_number"] == ["BU-00001"]
 
 
+def test_customer_getcustomer_injects_management_org_into_data():
+    prepare = _mod.prepare_kingdee_cosmic_outbound
+    _, url, params, body = prepare(
+        {"org_number": "BU-00001"},
+        "https://x/kapi/v2/fd81/basedata/bd_customer/getcustomer",
+        "POST",
+        {},
+        {"data": {}, "pageNo": 1, "pageSize": 100},
+    )
+    assert url.endswith("/bd_customer/getcustomer")
+    assert "createorg_number" not in params
+    assert body["data"]["org_number"] == ["BU-00001"]
+
+
 def test_supplier_query_strips_createorg_from_data():
     prepare = _mod.prepare_kingdee_cosmic_outbound
     _, _, params, body = prepare(

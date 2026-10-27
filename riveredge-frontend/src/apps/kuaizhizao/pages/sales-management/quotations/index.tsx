@@ -42,6 +42,10 @@ import { renderDocumentLineMaterialsPreview } from '../shared/documentLineMateri
 import { ThemedSegmented } from '../../../../../components/themed-segmented';
 import { UniBatchButton, UniAuditBatchMenuButton } from '../../../../../components/uni-batch';
 import { buildUniPushMenuItems, UniPushToolbarButton } from '../../../../../components/uni-push';
+import {
+  handoffQuotationToSalesOrderCreate,
+  handoffQuotationToSalesReviewCreate,
+} from '../../../utils/documentFlowHandoff';
 import { UniDropdown } from '../../../../../components/uni-dropdown';
 import {
   prefetchMaterialsForUnitSelect,
@@ -104,8 +108,6 @@ import {
   createQuotation,
   updateQuotation,
   deleteQuotation,
-  convertQuotationToOrder,
-  convertQuotationToSalesReview,
   previewPushQuotationToSalesOrder,
   previewPushQuotationToSalesReview,
   type QuotationPushPreviewResponse,
@@ -2182,52 +2184,29 @@ const QuotationsPage: React.FC = () => {
     setPushPreviewConfirming(true);
     try {
       if (pushPreviewTarget === 'sales_order') {
-        const res = await convertQuotationToOrder(pushPreviewRecord.id, { selected_item_ids: selectedIds });
-        const salesOrderId = res.sales_order?.id;
-        const orderCode = res.sales_order?.order_code || '';
-        messageApi.success({
-          content: (
-            <span>
-              {t('app.kuaizhizao.quotation.convertedToSalesOrder')}
-              {salesOrderId ? (
-                <Button
-                  type="link"
-                  size="small"
-                  style={{ padding: 0, height: 'auto' }}
-                  onClick={() => {
-                    linkedDetail?.openLinkedDocumentDetail('sales_order', salesOrderId);
-                  }}
-                >
-                  {orderCode}
-                </Button>
-              ) : (
-                orderCode
-              )}
-            </span>
-          ),
-          duration: 6,
+        await handoffQuotationToSalesOrderCreate(navigate, pushPreviewRecord.id, {
+          selectedItemIds: selectedIds,
         });
-        invalidateMenuBadgeCounts();
-        invalidateSalesOrderList();
-    actionRef.current?.reload();
+        messageApi.success(
+          t('app.kuaizhizao.documentFlow.openedDownstreamCreate', {
+            target: pushToSalesOrderAction.targetLabel,
+          }),
+        );
+        resetPushPreviewModal();
         closeQuotationDetailDrawer();
+        return;
       } else {
-        const res = await convertQuotationToSalesReview(pushPreviewRecord.id, { selected_item_ids: selectedIds });
-        const reviewCode = res.sales_review?.review_code || '';
-        messageApi.success({
-          content: (
-            <span>
-              {t('app.kuaizhizao.quotation.pushedToSalesReview', { defaultValue: '已下推订单评审：' })}
-              {reviewCode}
-            </span>
-          ),
-          duration: 6,
+        await handoffQuotationToSalesReviewCreate(navigate, pushPreviewRecord.id, {
+          selectedItemIds: selectedIds,
         });
-        invalidateMenuBadgeCounts();
-    actionRef.current?.reload();
-        if (quotationDetail?.id === pushPreviewRecord.id) {
-          void loadQuotationDetail(pushPreviewRecord.id);
-        }
+        messageApi.success(
+          t('app.kuaizhizao.documentFlow.openedDownstreamCreate', {
+            target: pushToSalesReviewAction.targetLabel,
+          }),
+        );
+        resetPushPreviewModal();
+        closeQuotationDetailDrawer();
+        return;
       }
       resetPushPreviewModal();
     } catch (error: any) {
@@ -2245,7 +2224,38 @@ const QuotationsPage: React.FC = () => {
   };
 
   const handleConvert = (record: Quotation) => {
-    showQuotationPushPreview(record, 'sales_order');
+    void (async () => {
+      if (!record.id) return;
+      try {
+        const preview = await previewPushQuotationToSalesOrder(record.id);
+        if (preview.has_blocking_issues) {
+          messageApi.warning(
+            quotationCapabilityReasonMessage(preview.blocking_reason as any, t) ||
+              t('app.kuaizhizao.quotation.pushPreviewNoLines'),
+          );
+          return;
+        }
+        const pushableIds = (preview.items || [])
+          .filter((row) => Number(row.max_push_quantity) > 0)
+          .map((row) => Number(row.item_id));
+        if (!pushableIds.length) {
+          messageApi.warning(t('app.kuaizhizao.quotation.pushPreviewNoLines'));
+          return;
+        }
+        await handoffQuotationToSalesOrderCreate(navigate, record.id, {
+          selectedItemIds: pushableIds,
+        });
+        messageApi.success(
+          t('app.kuaizhizao.documentFlow.openedDownstreamCreate', {
+            target: pushToSalesOrderAction.targetLabel,
+          }),
+        );
+      } catch (error: any) {
+        messageApi.error(
+          error?.message || error?.detail || t('app.kuaizhizao.quotation.pushPreviewFailed'),
+        );
+      }
+    })();
   };
 
   const handleConvertToSalesReview = (record: Quotation) => {
@@ -3158,7 +3168,10 @@ const QuotationsPage: React.FC = () => {
         material_id: m.id,
         material_code: String(getMaterialField(m as Record<string, unknown>, 'mainCode') ?? getMaterialField(m as Record<string, unknown>, 'code') ?? ''),
         material_name: String(getMaterialField(m as Record<string, unknown>, 'name') ?? ''),
-        material_spec: String(getMaterialField(m as Record<string, unknown>, 'specification') ?? ''),
+        material_spec: pricing.material_spec ?? String(getMaterialField(m as Record<string, unknown>, 'specification') ?? ''),
+        material_model: pricing.material_model ?? '',
+        partner_material_code: pricing.partner_material_code ?? '',
+        partner_material_name: pricing.partner_material_name ?? '',
         material_unit: String(getMaterialField(m as Record<string, unknown>, 'baseUnit') ?? ''),
         quote_quantity: 1,
         unit_price: pricing.unitPrice,

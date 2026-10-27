@@ -107,7 +107,7 @@ const ReceivableList: React.FC = () => {
     const [pullPreviewLoading, setPullPreviewLoading] = useState(false);
     const [pullSubmitting, setPullSubmitting] = useState(false);
     const [pullPreviewData, setPullPreviewData] = useState<ReceivablePullPreview | null>(null);
-    const [pullPreviewSourceId, setPullPreviewSourceId] = useState<number | null>(null);
+    const [pullPreviewSourceIds, setPullPreviewSourceIds] = useState<number[]>([]);
     const [pullPreviewKind, setPullPreviewKind] = useState<PullPreviewKind | null>(null);
     const pullFromSalesOrderCloseRef = useRef<(() => void) | null>(null);
     const pullFromSalesDeliveryCloseRef = useRef<(() => void) | null>(null);
@@ -328,23 +328,29 @@ const ReceivableList: React.FC = () => {
 
     const resetPullPreview = () => {
         setPullPreviewOpen(false);
-        setPullPreviewSourceId(null);
+        setPullPreviewSourceIds([]);
         setPullPreviewData(null);
         setPullPreviewKind(null);
         pullForm.resetFields();
     };
 
-    const openPullPreview = async (kind: PullPreviewKind, sourceId: number) => {
+    const openPullPreview = async (kind: PullPreviewKind, sourceIdsInput: number | number[]) => {
+        const sourceIds = (Array.isArray(sourceIdsInput) ? sourceIdsInput : [sourceIdsInput])
+            .map((id) => Number(id))
+            .filter((id) => Number.isFinite(id) && id > 0);
+        if (!sourceIds.length) return;
         setPullPreviewKind(kind);
         setPullPreviewOpen(true);
         setPullPreviewLoading(true);
         setPullPreviewData(null);
-        setPullPreviewSourceId(sourceId);
+        setPullPreviewSourceIds(sourceIds);
         try {
             const data =
                 kind === 'sales_order'
-                    ? await receivableService.previewPullFromSalesOrder(sourceId)
-                    : await receivableService.previewPullFromSalesDelivery(sourceId);
+                    ? await receivableService.previewPullFromSalesOrder(sourceIds[0])
+                    : sourceIds.length === 1
+                      ? await receivableService.previewPullFromSalesDelivery(sourceIds[0])
+                      : await receivableService.previewPullFromSalesDeliveries(sourceIds);
             setPullPreviewData(data);
         } catch (e: any) {
             messageApi.error(
@@ -404,7 +410,7 @@ const ReceivableList: React.FC = () => {
 
     const pullFromSalesDeliveryQuery = useUniPullQuery<ReceivablePullCandidate>({
         rowKey: 'id',
-        selectionType: 'radio',
+        selectionType: 'checkbox',
         scopeOptions: pullQueryScopeOptions,
         defaultScope: 'pullable',
         isRowDisabled: (record) => !isPullReceivableSelectable(record),
@@ -424,19 +430,32 @@ const ReceivableList: React.FC = () => {
             }
         },
         onConfirm: async (keys, rows) => {
-            const selected = rows.find((x) => String(x.id) === String(keys[0]));
-            if (!selected?.id) {
+            const selectedIds = rows
+                .filter((x) => keys.some((k) => String(k) === String(x.id)))
+                .map((x) => Number(x.id))
+                .filter((id) => Number.isFinite(id) && id > 0);
+            if (!selectedIds.length) {
                 messageApi.warning(t(`${P}.selectSource`, { label: pullFromSalesDeliveryAction.sourceLabel }));
                 return;
             }
+            const customerIds = new Set(
+                rows
+                    .filter((x) => selectedIds.includes(Number(x.id)))
+                    .map((x) => Number(x.customer_id ?? 0))
+                    .filter((id) => id > 0),
+            );
+            if (customerIds.size > 1) {
+                messageApi.warning(t('app.kuaicaiwu.receivable.pull.sameCustomerRequired'));
+                return;
+            }
             pullFromSalesDeliveryCloseRef.current?.();
-            await openPullPreview('sales_delivery', selected.id);
+            await openPullPreview('sales_delivery', selectedIds);
         },
     });
     pullFromSalesDeliveryCloseRef.current = pullFromSalesDeliveryQuery.closeModal;
 
     const handlePullCreateSubmit = async (values: any) => {
-        if (!pullPreviewData || !pullPreviewSourceId || !pullPreviewKind) {
+        if (!pullPreviewData || !pullPreviewSourceIds.length || !pullPreviewKind) {
             messageApi.warning(t(`${P}.pullPreviewIncomplete`));
             return false;
         }
@@ -447,7 +466,14 @@ const ReceivableList: React.FC = () => {
             );
             return false;
         }
-        const maxPush = Number(pullPreviewData.items?.[0]?.max_push_quantity ?? 0);
+        const maxPush =
+            Number(
+                pullPreviewData.max_push_total ??
+                    (pullPreviewData.items || []).reduce(
+                        (sum, row) => sum + Number(row.max_push_quantity ?? 0),
+                        0,
+                    ),
+            ) || 0;
         const totalAmount = Number(values.total_amount) || 0;
         if (totalAmount <= 0) {
             messageApi.warning(t(`${P}.amountRequired`));
@@ -457,7 +483,6 @@ const ReceivableList: React.FC = () => {
             messageApi.warning(t(`${P}.pullExceedMax`, { max: formatAmount(maxPush) }));
             return false;
         }
-        const today = formatDateTime(dayjs(), 'YYYY-MM-DD');
         const sourceLabel =
             pullPreviewKind === 'sales_order'
                 ? pullFromSalesOrderAction.sourceLabel
@@ -466,10 +491,14 @@ const ReceivableList: React.FC = () => {
         try {
             await receivableService.createReceivable({
                 source_type: pullPreviewKind,
-                source_id: pullPreviewSourceId,
+                source_id: pullPreviewSourceIds[0],
                 source_code: pullPreviewData.source_code || '',
                 pull_source_type: pullPreviewKind,
-                pull_source_id: pullPreviewSourceId,
+                pull_source_id: pullPreviewSourceIds[0],
+                pull_source_ids:
+                    pullPreviewKind === 'sales_delivery' && pullPreviewSourceIds.length > 1
+                        ? pullPreviewSourceIds
+                        : undefined,
                 customer_id: Number(pullPreviewData.customer_id || 0),
                 customer_name: pullPreviewData.customer_name || '',
                 total_amount: totalAmount,
@@ -501,12 +530,26 @@ const ReceivableList: React.FC = () => {
         }
     };
 
-    const pullPreviewMaxPush = Number(pullPreviewData?.items?.[0]?.max_push_quantity ?? 0);
+    const pullPreviewMaxPush =
+        Number(
+            pullPreviewData?.max_push_total ??
+                (pullPreviewData?.items || []).reduce(
+                    (sum, row) => sum + Number(row.max_push_quantity ?? 0),
+                    0,
+                ),
+        ) || 0;
     const pullPreviewTargetLabel = pullFromSalesOrderAction.targetLabel;
 
     const pullFormInitialValues = useMemo(() => {
         if (!pullPreviewData || !pullPreviewKind) return undefined;
-        const maxPush = Number(pullPreviewData.items?.[0]?.max_push_quantity ?? 0);
+        const maxPush =
+            Number(
+                pullPreviewData.max_push_total ??
+                    (pullPreviewData.items || []).reduce(
+                        (sum, row) => sum + Number(row.max_push_quantity ?? 0),
+                        0,
+                    ),
+            ) || 0;
         const sourceLabel =
             pullPreviewKind === 'sales_order'
                 ? pullFromSalesOrderAction.sourceLabel
@@ -1094,6 +1137,9 @@ const ReceivableList: React.FC = () => {
                     />,
                 ]}
                 enableRowSelection
+                rowSelectionGetCheckboxProps={(record) => ({
+                    disabled: isSalesReturnOffsetReceivable(record),
+                })}
                 selectedRowKeys={selectedRowKeys}
                 onRowSelectionChange={setSelectedRowKeys}
                 onTableDataChange={setTableRows}
@@ -1395,7 +1441,7 @@ const ReceivableList: React.FC = () => {
                         ) : null}
                         {!pullPreviewData.has_blocking_issues && pullPreviewMaxPush > 0 ? (
                             <ProForm
-                                key={`pull-receivable-${pullPreviewKind}-${pullPreviewSourceId}`}
+                                key={`pull-receivable-${pullPreviewKind}-${pullPreviewSourceIds.join('-')}`}
                                 form={pullForm}
                                 initialValues={pullFormInitialValues}
                                 submitter={false}

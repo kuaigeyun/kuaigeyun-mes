@@ -200,7 +200,7 @@ const SalesInvoicesPage: React.FC = () => {
       attachments: normalizeDocumentAttachments(values.attachments),
     };
     try {
-      await apiRequest('/apps/kuaicaiwu/sales-invoices', { method: 'POST', data });
+      await apiRequest('/apps/kuaizhizao/sales-invoices', { method: 'POST', data });
       messageApi.success(t(`${P}.createSuccess`));
       setCreateModalVisible(false);
       actionRef.current?.reload();
@@ -404,7 +404,7 @@ const SalesInvoicesPage: React.FC = () => {
           : pullFromReceivableAction.sourceLabel;
     setPullSubmitting(true);
     try {
-      await apiRequest('/apps/kuaicaiwu/sales-invoices', {
+      await apiRequest('/apps/kuaizhizao/sales-invoices', {
         method: 'POST',
         data: {
           customer_id: pullPreviewData.customer_id,
@@ -460,7 +460,7 @@ const SalesInvoicesPage: React.FC = () => {
 
   const executeApprove = async (record: SalesInvoice) => {
     try {
-          await apiRequest(`/apps/kuaicaiwu/sales-invoices/${record.id}/approve`, { method: 'POST' });
+          await apiRequest(`/apps/kuaizhizao/sales-invoices/${record.id}/approve`, { method: 'POST' });
           messageApi.success(t(`${P}.approveSuccess`));
     actionRef.current?.reload();
         } catch (e: any) {
@@ -470,7 +470,7 @@ const SalesInvoicesPage: React.FC = () => {
 
   const executeDelete = async (record: SalesInvoice) => {
     try {
-          await apiRequest(`/apps/kuaicaiwu/sales-invoices/${record.id}`, { method: 'DELETE' });
+          await apiRequest(`/apps/kuaizhizao/sales-invoices/${record.id}`, { method: 'DELETE' });
           messageApi.success(t('common.deleteSuccess'));
     actionRef.current?.reload();
         } catch (e: any) {
@@ -481,7 +481,7 @@ const SalesInvoicesPage: React.FC = () => {
   const handleBatchDelete = async (keys: React.Key[]) => {
     try {
       for (const id of keys) {
-        await apiRequest(`/apps/kuaicaiwu/sales-invoices/${id}`, { method: 'DELETE' });
+        await apiRequest(`/apps/kuaizhizao/sales-invoices/${id}`, { method: 'DELETE' });
       }
       messageApi.success(t(`${P}.batchDeleteSuccess`, { count: keys.length }));
       setSelectedRowKeys([]);
@@ -494,7 +494,7 @@ const SalesInvoicesPage: React.FC = () => {
   const handleBatchApprove = async (keys: React.Key[]) => {
     try {
       for (const id of keys) {
-        await apiRequest(`/apps/kuaicaiwu/sales-invoices/${id}/approve`, { method: 'POST' });
+        await apiRequest(`/apps/kuaizhizao/sales-invoices/${id}/approve`, { method: 'POST' });
       }
       messageApi.success(t(`${P}.batchApproveSuccess`, { count: keys.length }));
       setSelectedRowKeys([]);
@@ -513,7 +513,7 @@ const SalesInvoicesPage: React.FC = () => {
     if (!editingRecord) return false;
     setEditSubmitting(true);
     try {
-      await apiRequest(`/apps/kuaicaiwu/sales-invoices/${editingRecord.id}`, {
+      await apiRequest(`/apps/kuaizhizao/sales-invoices/${editingRecord.id}`, {
         method: 'PUT',
         data: {
           invoice_number: String(values.invoice_number ?? '').trim(),

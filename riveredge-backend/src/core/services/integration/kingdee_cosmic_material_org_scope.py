@@ -87,6 +87,8 @@ async def fetch_cosmic_material_org_allowed_numbers(
         chunk = normalize_api_body_to_rows(result.get("body"))
         if not chunk:
             break
+        # 末页判定必须用过滤前条数；active 过滤后再比 pageSize 会误判末页（曾卡在 999）
+        raw_chunk_len = len(chunk)
         if active_only:
             chunk = filter_cosmic_material_rows_active(
                 [
@@ -112,7 +114,7 @@ async def fetch_cosmic_material_org_allowed_numbers(
                     allowed.add(num)
         if cosmic_paged_response_is_last_page(
             result.get("body"),
-            chunk_len=len(chunk),
+            chunk_len=raw_chunk_len,
             page_size=page_size,
         ):
             break

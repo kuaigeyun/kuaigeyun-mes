@@ -3,7 +3,18 @@
  */
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { App, Button, Col, Form as AntForm, Input, InputNumber, Row, Space } from 'antd';
+import {
+  App,
+  Button,
+  Col,
+  Form as AntForm,
+  Input,
+  InputNumber,
+  Row,
+  Select,
+  Space,
+  Tooltip,
+} from 'antd';
 import {
   ProFormDatePicker,
   ProFormItem,
@@ -26,7 +37,10 @@ import {
   DocumentDetailTableStyles,
 } from '../../../components/document-detail-table/documentDetailTable';
 import { UniMaterialSelect } from '../../../../../components/uni-material-select';
-import { UniWarehouseSelect } from '../../../../../components/uni-warehouse-select';
+import {
+  UniWhDropdown,
+  UniWhLocationDropdown,
+} from '../../../../../components/uni-wh-dropdown';
 import { CustomerSelectDropdown } from '../../../../master-data/components/CustomerSelectDropdown';
 import { warehouseApi } from '../../../services/production';
 import { useNumericPrecisionPlaces } from '../../../../../hooks/useNumericPrecision';
@@ -54,22 +68,156 @@ import {
   displayItemsToUsers,
   normalizeUserDisplayName,
 } from '../../../../../utils/userDisplay';
+import { getPopupContainerInModal } from '../../../../../utils/modalEventIsolation';
+import {
+  isMaterialBatchEntryEnabled,
+  useWarehouseTrackingFlags,
+} from '../shared/warehouseTrackingFlags';
+import {
+  loadBatchOptionsByMaterialId,
+  type InventoryPickOption,
+} from './outboundConfirmInventoryOptions';
+import SplitByWarehouseModal, {
+  type SplitByWarehouseAllocation,
+} from './SplitByWarehouseModal';
 
 const OUTBOUND_HOST_RESOURCE = 'kuaizhizao:outbound';
 
 const defaultLineItem = {
   delivery_quantity: 1,
   unit_price: 0,
+  warehouse_id: undefined as number | undefined,
+  warehouse_name: undefined as string | undefined,
+  location_id: undefined as number | undefined,
+  location_code: undefined as string | undefined,
+  batch_number: undefined as string | undefined,
+  batch_managed: false,
   aux_quantity: undefined,
   aux_unit: undefined,
   unit_conversion_rate: undefined,
 };
+
+function batchOptionsCacheKey(materialId: number, warehouseId: number): string {
+  return `${materialId}:${warehouseId}`;
+}
+
+/** 物料默认仓库列表按 priority 取首个有效仓 */
+function resolvePrimaryDefaultWarehouse(
+  material: Material | null | undefined,
+): { id: number; name: string } | null {
+  const defWhs = material?.defaults?.defaultWarehouses;
+  if (!defWhs?.length) return null;
+  const sorted = [...defWhs].sort((a, b) => (a.priority ?? 999) - (b.priority ?? 999));
+  const first = sorted[0];
+  const id = Number(first?.warehouseId ?? 0);
+  if (!(id > 0)) return null;
+  return { id, name: String(first?.warehouseName ?? '').trim() };
+}
 
 export type SalesDeliveryCreateModalProps = {
   open: boolean;
   onClose: () => void;
   onSuccess?: () => void;
 };
+
+/** 库位：订阅物料+仓库，展示库位库存并有货优先 */
+function SalesDeliveryCreateLocationCell({
+  index,
+  formRef,
+}: {
+  index: number;
+  formRef: React.MutableRefObject<ProFormInstance | undefined>;
+}) {
+  const materialId = Number(AntForm.useWatch(['items', index, 'material_id']) || 0);
+  const warehouseId = Number(AntForm.useWatch(['items', index, 'warehouse_id']) || 0);
+  return (
+    <>
+      <AntForm.Item name={[index, 'location_code']} hidden>
+        <Input />
+      </AntForm.Item>
+      <AntForm.Item name={[index, 'location_id']} noStyle>
+        <UniWhLocationDropdown
+          warehouseId={warehouseId > 0 ? warehouseId : undefined}
+          materialId={materialId > 0 ? materialId : undefined}
+          showStock={materialId > 0 && warehouseId > 0}
+          sortByStock={materialId > 0 && warehouseId > 0}
+          size={DOCUMENT_DETAIL_CONTROL_SIZE}
+          getPopupContainer={getPopupContainerInModal}
+          onChange={(_value, loc) => {
+            formRef.current?.setFieldValue(['items', index, 'location_code'], loc?.code ?? '');
+          }}
+        />
+      </AntForm.Item>
+    </>
+  );
+}
+
+/** 用 useWatch 订阅物料，确保选料后仓下拉能带 materialId 拉库存 */
+function SalesDeliveryCreateWarehouseCell({
+  index,
+  trackingFlags,
+  clearLineWarehouseDependents,
+  ensureBatchOptions,
+  formRef,
+  t,
+}: {
+  index: number;
+  trackingFlags: ReturnType<typeof useWarehouseTrackingFlags>;
+  clearLineWarehouseDependents: (index: number) => void;
+  ensureBatchOptions: (materialId: number, warehouseId: number) => Promise<void>;
+  formRef: React.MutableRefObject<ProFormInstance | undefined>;
+  t: (key: string, opts?: Record<string, unknown>) => string;
+}) {
+  const materialId = Number(AntForm.useWatch(['items', index, 'material_id']) || 0);
+  return (
+    <div>
+      <AntForm.Item name={[index, 'warehouse_name']} hidden>
+        <Input />
+      </AntForm.Item>
+      <AntForm.Item name={[index, 'batch_managed']} hidden>
+        <Input />
+      </AntForm.Item>
+      <AntForm.Item
+        name={[index, 'warehouse_id']}
+        rules={[
+          {
+            required: true,
+            message: t('app.kuaizhizao.warehouseOutbound.msg.selectWarehouse'),
+          },
+        ]}
+        noStyle
+      >
+        <UniWhDropdown
+          size={DOCUMENT_DETAIL_CONTROL_SIZE}
+          hostResource={OUTBOUND_HOST_RESOURCE}
+          materialId={materialId > 0 ? materialId : undefined}
+          showStock={materialId > 0}
+          sortByStock={materialId > 0}
+          placeholder={t('app.kuaizhizao.warehouseOutbound.msg.selectWarehouse')}
+          getPopupContainer={getPopupContainerInModal}
+          onChange={(_value, wh) => {
+            clearLineWarehouseDependents(index);
+            const whId = Number(wh?.id ?? _value ?? 0);
+            formRef.current?.setFieldValue(['items', index, 'warehouse_name'], wh?.name ?? '');
+            if (whId > 0) {
+              const mid = Number(
+                formRef.current?.getFieldValue(['items', index, 'material_id']) ?? 0,
+              );
+              const batchManaged = !!formRef.current?.getFieldValue([
+                'items',
+                index,
+                'batch_managed',
+              ]);
+              if (mid > 0 && isMaterialBatchEntryEnabled(trackingFlags, batchManaged)) {
+                void ensureBatchOptions(mid, whId);
+              }
+            }
+          }}
+        />
+      </AntForm.Item>
+    </div>
+  );
+}
 
 function UserPickField({
   name,
@@ -152,8 +300,36 @@ export const SalesDeliveryCreateModal: React.FC<SalesDeliveryCreateModalProps> =
   const formRef = useRef<ProFormInstance>();
   const currentUser = useCurrentUser();
   const quantityDecimals = useNumericPrecisionPlaces('quantity');
+  const trackingFlags = useWarehouseTrackingFlags();
   const [users, setUsers] = useState<User[]>([]);
   const [usersLoading, setUsersLoading] = useState(false);
+  const [batchOptionsByKey, setBatchOptionsByKey] = useState<Record<string, InventoryPickOption[]>>(
+    {},
+  );
+  const [batchOptionsLoadingKey, setBatchOptionsLoadingKey] = useState<string | null>(null);
+  const [splitLineIndex, setSplitLineIndex] = useState<number | null>(null);
+
+  const applySplitByWarehouse = useCallback(
+    (lineIndex: number, allocations: SplitByWarehouseAllocation[]) => {
+      const items = [...(formRef.current?.getFieldValue('items') ?? [])];
+      const source = items[lineIndex] as Record<string, unknown> | undefined;
+      if (!source) return;
+      const newRows = allocations.map((a) => ({
+        ...source,
+        warehouse_id: a.warehouseId,
+        warehouse_name: a.warehouseName,
+        delivery_quantity: a.quantity,
+        location_id: undefined,
+        location_code: undefined,
+        batch_number: undefined,
+        aux_quantity: undefined,
+      }));
+      items.splice(lineIndex, 1, ...newRows);
+      formRef.current?.setFieldsValue({ items });
+      messageApi.success(t('app.kuaizhizao.warehouseOutbound.splitByWarehouse.done'));
+    },
+    [messageApi, t],
+  );
   const { data: businessConfig } = useQuery({
     queryKey: ['businessConfigFinanceRecognition'],
     queryFn: getBusinessConfig,
@@ -175,6 +351,44 @@ export const SalesDeliveryCreateModal: React.FC<SalesDeliveryCreateModalProps> =
     return { id, name };
   }, [currentUser]);
 
+  const batchOptionLabel = useCallback(
+    (batch: string, qty: number, warehouseName?: string) =>
+      warehouseName
+        ? t('app.kuaizhizao.warehouseOutbound.confirm.batchAvailableWithWh', {
+            batch,
+            qty,
+            warehouse: warehouseName,
+          })
+        : t('app.kuaizhizao.warehouseOutbound.confirm.batchAvailable', { batch, qty }),
+    [t],
+  );
+
+  const ensureBatchOptions = useCallback(
+    async (materialId: number, warehouseId: number) => {
+      const mid = Number(materialId);
+      const whId = Number(warehouseId);
+      if (!(mid > 0) || !(whId > 0)) return;
+      const key = batchOptionsCacheKey(mid, whId);
+      setBatchOptionsLoadingKey(key);
+      try {
+        const map = await loadBatchOptionsByMaterialId([mid], whId, batchOptionLabel);
+        setBatchOptionsByKey((prev) => {
+          if (prev[key]) return prev;
+          return { ...prev, [key]: map[mid] ?? [] };
+        });
+      } finally {
+        setBatchOptionsLoadingKey((cur) => (cur === key ? null : cur));
+      }
+    },
+    [batchOptionLabel],
+  );
+
+  const clearLineWarehouseDependents = useCallback((index: number) => {
+    formRef.current?.setFieldValue(['items', index, 'location_id'], undefined);
+    formRef.current?.setFieldValue(['items', index, 'location_code'], '');
+    formRef.current?.setFieldValue(['items', index, 'batch_number'], undefined);
+  }, []);
+
   const resetForm = useCallback(() => {
     formRef.current?.resetFields();
     formRef.current?.setFieldsValue({
@@ -186,6 +400,9 @@ export const SalesDeliveryCreateModal: React.FC<SalesDeliveryCreateModalProps> =
       deliverer_name: defaultPerson.name,
       revenue_recognition: orgRevenueRecognitionDefault,
     });
+    setBatchOptionsByKey({});
+    setBatchOptionsLoadingKey(null);
+    setSplitLineIndex(null);
   }, [defaultPerson, orgRevenueRecognitionDefault]);
 
   useEffect(() => {
@@ -216,26 +433,53 @@ export const SalesDeliveryCreateModal: React.FC<SalesDeliveryCreateModalProps> =
         width: DOCUMENT_DETAIL_COL_WIDTH.material,
         ...DOCUMENT_DETAIL_TEXT_COL,
         render: (_: unknown, __: unknown, index: number) => (
-          <UniMaterialSelect
-            name={[index, 'material_id']}
-            label=""
-            placeholder={t('common.selectMaterial')}
-            required
-            size={DOCUMENT_DETAIL_CONTROL_SIZE}
-            listFieldKey={index}
-            listFieldName="items"
-            fillMapping={withMaterialLineFillMapping({ material_unit: 'baseUnit' })}
-            showAdvancedSearch
-            skipFuzzyPinyinClientFilter
-            onChange={(_v, material) => {
-              if (material) {
+          <div className="uni-detail-material-cell">
+            {/* 注册明细快照字段，避免 fillMapping 写入后 onFinish 丢失导致列表「明细」空白 */}
+            <AntForm.Item name={[index, 'material_code']} hidden>
+              <Input />
+            </AntForm.Item>
+            <AntForm.Item name={[index, 'material_name']} hidden>
+              <Input />
+            </AntForm.Item>
+            <UniMaterialSelect
+              name={[index, 'material_id']}
+              label=""
+              placeholder={t('common.selectMaterial')}
+              required
+              size={DOCUMENT_DETAIL_CONTROL_SIZE}
+              listFieldKey={index}
+              listFieldName="items"
+              fillMapping={withMaterialLineFillMapping({ material_unit: 'baseUnit' })}
+              showAdvancedSearch
+              skipFuzzyPinyinClientFilter
+              onChange={(_v, material) => {
+                clearLineWarehouseDependents(index);
+                if (!material) {
+                  formRef.current?.setFieldValue(['items', index, 'warehouse_id'], undefined);
+                  formRef.current?.setFieldValue(['items', index, 'warehouse_name'], '');
+                  formRef.current?.setFieldValue(['items', index, 'batch_managed'], false);
+                  return;
+                }
+                const mat = material as Material;
                 formRef.current?.setFieldValue(
                   ['items', index, 'material_unit'],
-                  resolveMaterialScenarioUnit(material, 'sales'),
+                  resolveMaterialScenarioUnit(mat, 'sales'),
                 );
-              }
-            }}
-          />
+                formRef.current?.setFieldValue(
+                  ['items', index, 'batch_managed'],
+                  !!mat.batchManaged,
+                );
+                const primaryWh = resolvePrimaryDefaultWarehouse(mat);
+                if (primaryWh) {
+                  formRef.current?.setFieldValue(['items', index, 'warehouse_id'], primaryWh.id);
+                  formRef.current?.setFieldValue(['items', index, 'warehouse_name'], primaryWh.name);
+                  if (isMaterialBatchEntryEnabled(trackingFlags, !!mat.batchManaged)) {
+                    void ensureBatchOptions(Number(mat.id), primaryWh.id);
+                  }
+                }
+              }}
+            />
+          </div>
         ),
       },
       ...buildDocumentDetailSpecModelFormColumns(t),
@@ -272,6 +516,125 @@ export const SalesDeliveryCreateModal: React.FC<SalesDeliveryCreateModalProps> =
         ),
       },
       {
+        title: t('app.kuaizhizao.warehouseOutbound.col.warehouseName'),
+        dataIndex: 'warehouse_id',
+        width: 220,
+        ...DOCUMENT_DETAIL_TEXT_COL,
+        render: (_: unknown, __: unknown, index: number) => (
+          <SalesDeliveryCreateWarehouseCell
+            index={index}
+            trackingFlags={trackingFlags}
+            clearLineWarehouseDependents={clearLineWarehouseDependents}
+            ensureBatchOptions={ensureBatchOptions}
+            formRef={formRef}
+            t={t}
+          />
+        ),
+      },
+      {
+        title: t('app.kuaizhizao.warehouseOutbound.col.location'),
+        dataIndex: 'location_id',
+        width: 180,
+        ...DOCUMENT_DETAIL_TEXT_COL,
+        render: (_: unknown, __: unknown, index: number) => (
+          <SalesDeliveryCreateLocationCell index={index} formRef={formRef} />
+        ),
+      },
+      {
+        title: t('app.kuaizhizao.warehouseOutbound.col.batchNo'),
+        dataIndex: 'batch_number',
+        width: 180,
+        ...DOCUMENT_DETAIL_TEXT_COL,
+        render: (_: unknown, __: unknown, index: number) => (
+          <AntForm.Item
+            noStyle
+            shouldUpdate={(prev, curr) =>
+              prev?.items?.[index]?.material_id !== curr?.items?.[index]?.material_id ||
+              prev?.items?.[index]?.warehouse_id !== curr?.items?.[index]?.warehouse_id ||
+              prev?.items?.[index]?.batch_managed !== curr?.items?.[index]?.batch_managed ||
+              prev?.items?.[index]?.batch_number !== curr?.items?.[index]?.batch_number
+            }
+          >
+            {({ getFieldValue }) => {
+              const materialId = Number(getFieldValue(['items', index, 'material_id']) || 0);
+              const whId = Number(getFieldValue(['items', index, 'warehouse_id']) || 0);
+              const batchManaged = !!getFieldValue(['items', index, 'batch_managed']);
+              if (!isMaterialBatchEntryEnabled(trackingFlags, batchManaged)) {
+                return <span>—</span>;
+              }
+              const key =
+                materialId > 0 && whId > 0 ? batchOptionsCacheKey(materialId, whId) : '';
+              const opts = key ? batchOptionsByKey[key] ?? [] : [];
+              const loading = !!key && batchOptionsLoadingKey === key;
+              return (
+                <AntForm.Item name={[index, 'batch_number']} noStyle>
+                  <Select
+                    size={DOCUMENT_DETAIL_CONTROL_SIZE}
+                    style={{ width: '100%' }}
+                    allowClear
+                    showSearch
+                    optionFilterProp="label"
+                    options={opts}
+                    loading={loading}
+                    disabled={!(whId > 0) || !(materialId > 0)}
+                    placeholder={
+                      whId > 0
+                        ? t('app.kuaizhizao.warehouseCommon.selectBatchPlaceholder')
+                        : t('app.kuaizhizao.warehouseOutbound.field.selectWarehouseFirst')
+                    }
+                    getPopupContainer={getPopupContainerInModal}
+                    onOpenChange={(openSel) => {
+                      if (openSel && materialId > 0 && whId > 0 && !batchOptionsByKey[key]?.length) {
+                        void ensureBatchOptions(materialId, whId);
+                      }
+                    }}
+                  />
+                </AntForm.Item>
+              );
+            }}
+          </AntForm.Item>
+        ),
+      },
+      {
+        title: t('app.kuaizhizao.warehouseOutbound.splitByWarehouse.actionCol'),
+        width: 96,
+        ...DOCUMENT_DETAIL_TEXT_COL,
+        render: (_: unknown, __: unknown, index: number) => (
+          <AntForm.Item
+            noStyle
+            shouldUpdate={(prev, curr) =>
+              prev?.items?.[index]?.material_id !== curr?.items?.[index]?.material_id ||
+              prev?.items?.[index]?.delivery_quantity !== curr?.items?.[index]?.delivery_quantity
+            }
+          >
+            {({ getFieldValue }) => {
+              const materialId = Number(getFieldValue(['items', index, 'material_id']) || 0);
+              const qty = Number(getFieldValue(['items', index, 'delivery_quantity']) || 0);
+              const canSplit = materialId > 0 && qty > 0;
+              const btn = (
+                <Button
+                  type="link"
+                  size="small"
+                  disabled={!canSplit}
+                  style={{ padding: 0 }}
+                  onClick={() => setSplitLineIndex(index)}
+                >
+                  {t('app.kuaizhizao.warehouseOutbound.splitByWarehouse.action')}
+                </Button>
+              );
+              if (canSplit) return btn;
+              return (
+                <Tooltip
+                  title={t('app.kuaizhizao.warehouseOutbound.splitByWarehouse.disabledHint')}
+                >
+                  <span>{btn}</span>
+                </Tooltip>
+              );
+            }}
+          </AntForm.Item>
+        ),
+      },
+      {
         title: t('app.kuaizhizao.warehouseOutbound.field.unitPrice'),
         dataIndex: 'unit_price',
         width: DOCUMENT_DETAIL_COL_WIDTH.unitPrice,
@@ -288,8 +651,28 @@ export const SalesDeliveryCreateModal: React.FC<SalesDeliveryCreateModalProps> =
         ),
       },
     ],
-    [quantityDecimals, t],
+    [
+      batchOptionsByKey,
+      batchOptionsLoadingKey,
+      clearLineWarehouseDependents,
+      ensureBatchOptions,
+      quantityDecimals,
+      t,
+      trackingFlags,
+    ],
   );
+
+  const splitLineContext = useMemo(() => {
+    if (splitLineIndex == null) return null;
+    const items = (formRef.current?.getFieldValue('items') ?? []) as Record<string, unknown>[];
+    const line = items[splitLineIndex];
+    if (!line) return null;
+    const materialId = Number(line.material_id) || 0;
+    const qty = Number(line.delivery_quantity) || 0;
+    const materialLabel =
+      String(line.material_name || line.material_code || materialId || '').trim() || '-';
+    return { materialId, qty, materialLabel, lineIndex: splitLineIndex };
+  }, [splitLineIndex]);
 
   const needValidLineKey = 'app.kuaizhizao.warehouseOutbound.msg.needValidSalesDeliveryLine';
 
@@ -312,7 +695,29 @@ export const SalesDeliveryCreateModal: React.FC<SalesDeliveryCreateModalProps> =
     }
 
     for (const it of validItems) {
+      const materialLabel =
+        String(it.material_name || it.material_code || it.material_id || '').trim() || '-';
+      const lineWhId = Number(it.warehouse_id) || 0;
+      if (!(lineWhId > 0)) {
+        throw new Error(
+          t('app.kuaizhizao.warehouseOutbound.msg.selectLineWarehouse', {
+            material: materialLabel,
+          }),
+        );
+      }
       const material = await fetchMaterialForUnitSelectCache(Number(it.material_id));
+      const batchManaged =
+        it.batch_managed != null
+          ? !!it.batch_managed
+          : !!(material as Material | null)?.batchManaged;
+      if (
+        isMaterialBatchEntryEnabled(trackingFlags, batchManaged) &&
+        !String(it.batch_number ?? '').trim()
+      ) {
+        throw new Error(
+          `${materialLabel}：${t('app.kuaizhizao.warehouseCommon.batchRequiredOutbound')}`,
+        );
+      }
       const dualErr = validateDualQuantityBeforeSave({
         material: material as Material | null,
         value: {
@@ -330,6 +735,9 @@ export const SalesDeliveryCreateModal: React.FC<SalesDeliveryCreateModalProps> =
       }
     }
 
+    const headerWhId = Number(validItems[0]?.warehouse_id) || 0;
+    const headerWhName = String(validItems[0]?.warehouse_name ?? '').trim();
+
     try {
       await warehouseApi.salesDelivery.create({
         sales_order_id: null,
@@ -337,8 +745,9 @@ export const SalesDeliveryCreateModal: React.FC<SalesDeliveryCreateModalProps> =
         customer_id: customerId,
         customer_name: String(values.customer_name ?? '').trim(),
         revenue_recognition: values.revenue_recognition,
-        warehouse_id: Number(values.warehouse_id),
-        warehouse_name: String(values.warehouse_name ?? ''),
+        // 表头仓仅列表汇总：取首行；真源在明细行
+        warehouse_id: headerWhId,
+        warehouse_name: headerWhName,
         delivery_time:
           values.delivery_time &&
           typeof (values.delivery_time as { format?: unknown }).format === 'function'
@@ -352,6 +761,7 @@ export const SalesDeliveryCreateModal: React.FC<SalesDeliveryCreateModalProps> =
         items: validItems.map((it) => {
           const qty = Number(it.delivery_quantity) || 0;
           const price = Number(it.unit_price) || 0;
+          const lineWhId = Number(it.warehouse_id) || 0;
           return {
             sales_order_item_id: null,
             material_id: Number(it.material_id),
@@ -366,6 +776,17 @@ export const SalesDeliveryCreateModal: React.FC<SalesDeliveryCreateModalProps> =
             delivery_quantity: qty,
             unit_price: price,
             total_amount: Number((qty * price).toFixed(2)),
+            warehouse_id: lineWhId,
+            warehouse_name: String(it.warehouse_name ?? '').trim() || undefined,
+            location_id:
+              it.location_id != null && Number(it.location_id) > 0
+                ? Number(it.location_id)
+                : undefined,
+            location_code:
+              it.location_code != null && String(it.location_code).trim()
+                ? String(it.location_code).trim()
+                : undefined,
+            batch_number: String(it.batch_number ?? '').trim() || undefined,
           };
         }),
       });
@@ -382,6 +803,7 @@ export const SalesDeliveryCreateModal: React.FC<SalesDeliveryCreateModalProps> =
   };
 
   return (
+    <>
     <FormModalTemplate
       title={t('app.kuaizhizao.warehouseOutbound.createSalesDeliveryModal')}
       open={open}
@@ -448,27 +870,6 @@ export const SalesDeliveryCreateModal: React.FC<SalesDeliveryCreateModalProps> =
           >
             <UniDropdown options={revenueLedgerRecognitionOptions} style={{ width: '100%' }} />
           </ProFormItem>
-        </Col>
-        <Col span={12}>
-          <UniWarehouseSelect
-            name="warehouse_id"
-            label={t('app.kuaizhizao.warehouseOutbound.field.warehouse')}
-            placeholder={t('app.kuaizhizao.warehouseOutbound.field.selectWarehouse')}
-            required
-            hostResource={OUTBOUND_HOST_RESOURCE}
-            onChange={(_value, wh) => {
-              formRef.current?.setFieldsValue({
-                warehouse_name: (wh as { name?: string })?.name ?? '',
-              });
-            }}
-            rules={[
-              {
-                required: true,
-                message: t('app.kuaizhizao.warehouseOutbound.field.selectWarehouse'),
-              },
-            ]}
-          />
-          <ProFormText name="warehouse_name" hidden />
         </Col>
         <Col span={12}>
           <UserPickField
@@ -539,6 +940,21 @@ export const SalesDeliveryCreateModal: React.FC<SalesDeliveryCreateModalProps> =
         </Col>
       </Row>
     </FormModalTemplate>
+    {splitLineContext ? (
+      <SplitByWarehouseModal
+        open
+        onClose={() => setSplitLineIndex(null)}
+        materialId={splitLineContext.materialId}
+        materialLabel={splitLineContext.materialLabel}
+        targetQuantity={splitLineContext.qty}
+        hostResource={OUTBOUND_HOST_RESOURCE}
+        quantityPrecision={quantityDecimals}
+        onConfirm={(allocations) =>
+          applySplitByWarehouse(splitLineContext.lineIndex, allocations)
+        }
+      />
+    ) : null}
+    </>
   );
 };
 

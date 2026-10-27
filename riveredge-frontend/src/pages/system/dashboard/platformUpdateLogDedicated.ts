@@ -9,6 +9,61 @@ import type { PlatformUpdateLogEntry } from './platformUpdateLog';
 
 export const PLATFORM_UPDATE_LOG_DEDICATED: PlatformUpdateLogEntry[] = [
   {
+    id: 'haoligo-employee-hire-introducer-r01',
+    date: '2026-10-28',
+    type: 'feature',
+    scope: 'dedicated',
+    dedicatedAppCode: 'haoligo',
+    titleKey:
+      'pages.dashboard.updateLog.entries.haoligo-employee-hire-introducer-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.haoligo-employee-hire-introducer-r01.description',
+  },
+  {
+    id: 'haoligo-order-tracking-delivery-dict-shipped-at-r01',
+    date: '2026-10-28',
+    type: 'fix',
+    scope: 'dedicated',
+    dedicatedAppCode: 'haoligo',
+    titleKey:
+      'pages.dashboard.updateLog.entries.haoligo-order-tracking-delivery-dict-shipped-at-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.haoligo-order-tracking-delivery-dict-shipped-at-r01.description',
+  },
+  {
+    id: 'haoligo-monthly-ledger-submit-perm-r01',
+    date: '2026-10-28',
+    type: 'improvement',
+    scope: 'dedicated',
+    dedicatedAppCode: 'haoligo',
+    titleKey:
+      'pages.dashboard.updateLog.entries.haoligo-monthly-ledger-submit-perm-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.haoligo-monthly-ledger-submit-perm-r01.description',
+  },
+  {
+    id: 'haoligo-annual-payroll-table-cols-template-r01',
+    date: '2026-10-28',
+    type: 'improvement',
+    scope: 'dedicated',
+    dedicatedAppCode: 'haoligo',
+    titleKey:
+      'pages.dashboard.updateLog.entries.haoligo-annual-payroll-table-cols-template-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.haoligo-annual-payroll-table-cols-template-r01.description',
+  },
+  {
+    id: 'haoligo-annual-payroll-wage-detail-template-r01',
+    date: '2026-10-28',
+    type: 'improvement',
+    scope: 'dedicated',
+    dedicatedAppCode: 'haoligo',
+    titleKey:
+      'pages.dashboard.updateLog.entries.haoligo-annual-payroll-wage-detail-template-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.haoligo-annual-payroll-wage-detail-template-r01.description',
+  },
+  {
     id: 'haoligo-output-backfill-dept-throttle-r01',
     date: '2026-10-27',
     type: 'fix',
@@ -51,6 +106,17 @@ export const PLATFORM_UPDATE_LOG_DEDICATED: PlatformUpdateLogEntry[] = [
       'pages.dashboard.updateLog.entries.haoligo-mobile-spot-check-photo-clarity-r01.title',
     descriptionKey:
       'pages.dashboard.updateLog.entries.haoligo-mobile-spot-check-photo-clarity-r01.description',
+  },
+  {
+    id: 'haoligo-horizontal-output-import-ghost-row-r01',
+    date: '2026-10-28',
+    type: 'fix',
+    scope: 'dedicated',
+    dedicatedAppCode: 'haoligo',
+    titleKey:
+      'pages.dashboard.updateLog.entries.haoligo-horizontal-output-import-ghost-row-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.haoligo-horizontal-output-import-ghost-row-r01.description',
   },
   {
     id: 'haoligo-horizontal-output-import-date-serial-r01',

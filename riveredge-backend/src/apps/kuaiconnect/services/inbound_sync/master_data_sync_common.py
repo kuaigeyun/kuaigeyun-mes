@@ -30,9 +30,15 @@ def normalize_sync_mode(value: Optional[str]) -> str:
     mode = (value or "manual_full").strip() or "manual_full"
     if mode not in VALID_SYNC_MODES:
         raise ValidationError(
-            "同步模式须为 manual_full、scheduled_full 或 scheduled_incremental"
+            "同步模式须为 manual_full、manual_incremental、"
+            "scheduled_full 或 scheduled_incremental"
         )
     return mode
+
+
+def is_incremental_sync_mode(value: Optional[str]) -> bool:
+    """手动更新 / 定时增量：均按 last_success_at 水位拉变更。"""
+    return (value or "").strip() in ("manual_incremental", "scheduled_incremental")
 
 
 def normalize_sync_direction(value: Optional[str]) -> str:
@@ -202,12 +208,12 @@ def resolve_incremental_since(
     sync_mode: str,
     request_incremental: Optional[bool] = None,
 ) -> Optional[datetime]:
-    """定时增量或请求显式 incremental=True 时，用 last_success_at 作为水位。"""
+    """手动更新 / 定时增量，或请求显式 incremental=True 时，用 last_success_at 作为水位。"""
     if request_incremental is True:
         return getattr(binding, "last_success_at", None) if binding else None
     if request_incremental is False:
         return None
-    if sync_mode == "scheduled_incremental" and binding is not None:
+    if is_incremental_sync_mode(sync_mode) and binding is not None:
         return getattr(binding, "last_success_at", None)
     return None
 

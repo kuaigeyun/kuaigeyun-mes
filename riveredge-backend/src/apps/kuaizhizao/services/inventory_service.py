@@ -58,15 +58,13 @@ class InventoryService:
         location_id: Optional[int] = None,
         location_code: Optional[str] = None,
     ) -> Dict[str, Any]:
-        payload: Dict[str, Any] = {}
+        """location_code 空串表示未分库位；唯一键含库位，查找/写入须带上。"""
+        payload: Dict[str, Any] = {"location_code": str(location_code or "").strip()}
         if location_id is not None:
             try:
                 payload["location_id"] = int(location_id)
             except (TypeError, ValueError):
                 pass
-        code = str(location_code or "").strip()
-        if code:
-            payload["location_code"] = code
         return payload
 
     @staticmethod
@@ -426,6 +424,8 @@ class InventoryService:
         own = InventoryService._ownership_filter(ownership_type, customer_id)
         wh_id = InventoryService._normalize_main_warehouse_id(warehouse_id)
         wh_name = (str(warehouse_name or "").strip() or None)
+        loc_kwargs = InventoryService._normalize_location_kwargs(location_id, location_code)
+        loc_code = str(loc_kwargs.get("location_code") or "")
         if wh_id > 0 and not wh_name:
             wh_name = await InventoryService._resolve_warehouse_name(wh_id)
         if material is None:
@@ -438,6 +438,7 @@ class InventoryService:
             material_id=material_id,
             batch_no=bn,
             warehouse_id=wh_id,
+            location_code=loc_code,
             quality_status=quality_status,
             **own,
         ).select_for_update().first()
@@ -448,6 +449,7 @@ class InventoryService:
                 material_id=material_id,
                 batch_no=bn,
                 warehouse_id=0,
+                location_code=loc_code,
                 quality_status=quality_status,
                 **own,
             ).select_for_update().first()
@@ -489,7 +491,6 @@ class InventoryService:
             production_date=create_production_date,
             explicit_expiry=explicit_create_expiry,
         )
-        loc_kwargs = InventoryService._normalize_location_kwargs(location_id, location_code)
         try:
             await MaterialBatch.create(
                 tenant_id=tenant_id,
@@ -515,6 +516,7 @@ class InventoryService:
                 material_id=material_id,
                 batch_no=bn,
                 warehouse_id=wh_id,
+                location_code=loc_code,
                 quality_status=quality_status,
                 **own,
             ).select_for_update().first()
@@ -526,6 +528,7 @@ class InventoryService:
                     material_id=material_id,
                     batch_no=bn,
                     warehouse_id=wh_id,
+                    location_code=loc_code,
                     deleted_at__isnull=True,
                 ).first()
                 if legacy and (

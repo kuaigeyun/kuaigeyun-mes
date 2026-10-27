@@ -582,7 +582,9 @@ class PayableService(AppBaseService[Payable]):
 
         payable = await self.get_payable_by_id(tenant_id, payable_id)
         if is_purchase_return_offset_payable(getattr(payable, "source_type", None)):
-            raise BusinessLogicError("采购退货冲减应付不可删除")
+            raise BusinessLogicError(
+                "采购退货冲减应付不可在此删除；请到采购退货单执行「撤回确认」以还原"
+            )
         if self._money(payable.paid_amount) > Decimal("0.00"):
             raise BusinessLogicError("已有付款记录的应付单不能删除")
         if self._money(getattr(payable, "refunded_amount", 0) or 0) > Decimal("0.00"):
@@ -1559,7 +1561,9 @@ class ReceivableService(AppBaseService[Receivable]):
 
         receivable = await self.get_receivable_by_id(tenant_id, receivable_id)
         if is_sales_return_offset_receivable(getattr(receivable, "source_type", None)):
-            raise BusinessLogicError("销售退货冲减应收不可删除")
+            raise BusinessLogicError(
+                "销售退货冲减应收不可在此删除；请到销售退货单执行「撤回确认」以还原"
+            )
         if self._money(receivable.received_amount) > Decimal("0.00"):
             raise BusinessLogicError("已有收款记录的应收单不能删除")
         if self._money(getattr(receivable, "refunded_amount", 0) or 0) > Decimal("0.00"):

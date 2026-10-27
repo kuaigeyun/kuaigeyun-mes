@@ -130,9 +130,9 @@ export function formatApiErrorDetail(raw: unknown): string {
   }
   if (typeof raw === 'object') {
     const d = raw as { message?: string; trace_id?: string };
+    // 面向客户只展示业务文案；trace_id 留在响应体供排查，不拼进 Toast
     if (d.message != null) {
-      const m = String(d.message);
-      return d.trace_id ? `${m} (trace_id: ${d.trace_id})` : m;
+      return String(d.message);
     }
     return JSON.stringify(raw);
   }
@@ -182,6 +182,8 @@ export async function apiRequest<T = any>(
     /** 覆盖默认网络重试次数（默认 2）；启动壳层建议 1 */
     maxRetries?: number;
     signal?: AbortSignal;
+    /** 为 true 时不弹出全局 5xx Toast（调用方自行处理；用于并行预取等） */
+    suppressErrorToast?: boolean;
     [key: string]: any;
   }
 ): Promise<T> {
@@ -450,7 +452,7 @@ export async function apiRequest<T = any>(
       }
       
       // 处理服务器错误
-      if (response.status >= 500 && response.status < 600) {
+      if (response.status >= 500 && response.status < 600 && !options?.suppressErrorToast) {
         handleServerError({ response: { status: response.status, data } });
       }
       
@@ -682,10 +684,9 @@ export async function apiRequest<T = any>(
                 .join('；') || JSON.stringify(data.detail);
           } else {
             // 新兼容：支持后端 detail 结构化对象 { message, trace_id }
+            // 客户 Toast 只展示 message；trace_id 挂到 error 上供控制台/支持排查
             const detailObj = data.detail as { message?: string; trace_id?: string };
-            const detailMessage = detailObj?.message || JSON.stringify(data.detail);
-            const traceSuffix = detailObj?.trace_id ? ` (trace_id: ${detailObj.trace_id})` : '';
-            errorMessage = `${detailMessage}${traceSuffix}`;
+            errorMessage = detailObj?.message || JSON.stringify(data.detail);
           }
           // 对于 404 错误，如果 detail 是 "Not Found"，提供更友好的错误信息
           if (response.status === 404) {
@@ -696,6 +697,13 @@ export async function apiRequest<T = any>(
           }
           const error = new Error(errorMessage) as any;
           error.response = { data, status: response.status };
+          const detailTrace =
+            data.detail && typeof data.detail === 'object' && !Array.isArray(data.detail)
+              ? (data.detail as { trace_id?: string }).trace_id
+              : undefined;
+          if (detailTrace) {
+            error.traceId = detailTrace;
+          }
           throw error;
         }
         // 如果是旧格式 { code: ..., message: ... }

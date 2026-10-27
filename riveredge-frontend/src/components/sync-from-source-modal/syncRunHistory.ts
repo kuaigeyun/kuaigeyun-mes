@@ -10,6 +10,7 @@ export const MASTER_DATA_SYNC_HISTORY_ENTITIES = new Set([
   'customer',
   'supplier',
   'warehouse',
+  'storage_location',
   'unit',
   'material',
   'material_group',

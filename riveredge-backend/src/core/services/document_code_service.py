@@ -170,10 +170,12 @@ async def assert_document_code_change_allowed(
     )
     if not editable:
         if reason == REASON_MANUAL_EDIT_DISABLED:
-            raise BusinessLogicError("当前编号规则不允许手工修改编号")
+            raise BusinessLogicError("当前编号规则不允许手工修改编号，请在编号规则中开启「允许手工修改」后再试")
         if reason == REASON_HAS_DOWNSTREAM:
-            raise BusinessLogicError("已有下游单据，不可修改编号")
-        raise BusinessLogicError("当前状态不可修改编号")
+            raise BusinessLogicError(
+                "本单已生成下游单据，编号不可再修改。请先处理或作废相关下游单据后再改号。"
+            )
+        raise BusinessLogicError("当前单据不允许修改编号（仅草稿或无下游单据时可改）")
 
     filters: Dict[str, Any] = {
         "tenant_id": tenant_id,

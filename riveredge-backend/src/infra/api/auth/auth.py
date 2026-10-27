@@ -313,28 +313,6 @@ async def login(
     return LoginResponse(**result)
 
 
-@router.post("/dev-clear-login-lock")
-async def dev_clear_login_lock():
-    """
-    临时开发用：清除登录暴力破解 lock / fail 缓存，便于本地立刻重试登录。
-    受 LOGIN_BRUTE_FORCE_DEV_UNLOCK_ENABLED 控制；生产必须关闭。
-    """
-    from infra.config.infra_config import infra_settings
-    from infra.services.login_brute_force_guard import LoginBruteForceGuard
-
-    if not bool(getattr(infra_settings, "LOGIN_BRUTE_FORCE_DEV_UNLOCK_ENABLED", False)):
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="登录解锁入口已关闭（LOGIN_BRUTE_FORCE_DEV_UNLOCK_ENABLED=false）",
-        )
-    result = await LoginBruteForceGuard.clear_all_locks_and_failures()
-    return {
-        "success": True,
-        "message": "已清除登录锁定与失败计数缓存，可立即重试登录",
-        **result,
-    }
-
-
 @router.post("/register", response_model=dict)
 async def register(
     data: UserRegisterRequest,

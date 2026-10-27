@@ -1,6 +1,8 @@
-/** 导入表头规范化：去首尾空白、去掉必填星号 */
+/** 导入表头规范化：去掉换行/空白折叠、首尾空白、必填星号（兼容 Excel 单元格内换行表头） */
 export function normalizeImportHeader(name: unknown): string {
   return String(name ?? '')
+    .replace(/[\r\n\u2028\u2029]+/g, '')
+    .replace(/[\t\u00a0]+/g, ' ')
     .trim()
     .replace(/^\*+/, '')
     .trim();

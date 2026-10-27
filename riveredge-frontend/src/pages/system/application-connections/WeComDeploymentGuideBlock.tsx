@@ -83,6 +83,12 @@ export const WeComDeploymentGuideBlock: React.FC<WeComDeploymentGuideBlockProps>
       value: guide.workbench_home_url,
     },
   ];
+  if (guide.pc_tenant_entry_url) {
+    rows.push({
+      label: t('pages.system.applicationConnections.wecomGuide.pcTenantEntry'),
+      value: guide.pc_tenant_entry_url,
+    });
+  }
   if (guide.login_with_agent_url) {
     rows.push({
       label: t('pages.system.applicationConnections.wecomGuide.loginWithAgent'),

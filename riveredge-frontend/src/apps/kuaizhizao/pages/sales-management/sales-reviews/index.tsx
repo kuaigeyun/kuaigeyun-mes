@@ -3,6 +3,7 @@
  */
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { ActionType, ProColumns, ProDescriptionsItemProps } from '@ant-design/pro-components';
 import {
   Alert,
@@ -69,6 +70,15 @@ import {
   useUniPullQuery,
 } from '../../../../../components/uni-pull-query';
 import { buildKuaizhizaoPullCreateMenuItems, resolveKuaizhizaoDocumentAction } from '../../../constants/documentActionRegistry';
+import {
+  handoffQuotationToSalesReviewCreate,
+  handoffSalesReviewToSalesOrderCreate,
+} from '../../../utils/documentFlowHandoff';
+import {
+  buildDocumentCreateDraftKey,
+  clearDocumentFormDraft,
+  getDocumentFormDraft,
+} from '../../../../../utils/documentFormDraftCache';
 import { useKuaizhizaoPrintModal } from '../../../hooks/useKuaizhizaoPrintModal';
 import { alignProColumns, GLOBAL_DOC_LIST_FIELD_RANK } from '../shared/documentFieldAlignment';
 import { buildDocumentAuditColumns } from '../../shared/documentAuditColumns';
@@ -139,9 +149,17 @@ function canDeleteStatus(status?: string): boolean {
   return status === 'draft' || status === 'rejected' || status === 'cancelled';
 }
 
+type DocumentFlowSubmitExtras = {
+  documentFlowSourceType?: string;
+  documentFlowSourceId?: number;
+  documentFlowSourceItemIds?: number[];
+};
+
 const SalesReviewsPage: React.FC = () => {
   const { t } = useTranslation();
   const { message } = App.useApp();
+  const location = useLocation();
+  const navigate = useNavigate();
   const pullFromQuotationAction = resolveKuaizhizaoDocumentAction(t, 'sales_review.pull_from_quotation');
   const pushToSalesOrderAction = resolveKuaizhizaoDocumentAction(t, 'sales_order.pull_from_sales_review');
   const { openPrint, PrintModal } = useKuaizhizaoPrintModal();
@@ -157,6 +175,9 @@ const SalesReviewsPage: React.FC = () => {
 
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<SalesReview | null>(null);
+  const [createSeed, setCreateSeed] = useState<Record<string, unknown> | null>(null);
+  const documentFlowSubmitExtrasRef = useRef<DocumentFlowSubmitExtras | null>(null);
+  const handoffFlowConsumedRef = useRef<string | null>(null);
   const [detailOpen, setDetailOpen] = useState(false);
   const [detailLoading, setDetailLoading] = useState(false);
   const [detailError, setDetailError] = useState<string | null>(null);
@@ -281,8 +302,47 @@ const SalesReviewsPage: React.FC = () => {
 
   const openCreate = () => {
     setEditing(null);
+    setCreateSeed(null);
+    documentFlowSubmitExtrasRef.current = null;
     setModalOpen(true);
   };
+
+  useEffect(() => {
+    const sp = new URLSearchParams(location.search || '');
+    if (sp.get('flow') !== 'quotation') return;
+    const sourceId = Number(sp.get('sourceId'));
+    if (!Number.isFinite(sourceId) || sourceId <= 0) return;
+    const flowKey = `${location.pathname}?flow=quotation&sourceId=${sourceId}`;
+    if (handoffFlowConsumedRef.current === flowKey) return;
+
+    const draftSearch = `?flow=quotation&sourceId=${sourceId}`;
+    const draftKey = buildDocumentCreateDraftKey(
+      'kuaizhizao:sales-review',
+      location.pathname,
+      draftSearch,
+    );
+    const handoffDraft = getDocumentFormDraft<Record<string, unknown>>(draftKey);
+    if (!handoffDraft) return;
+
+    handoffFlowConsumedRef.current = flowKey;
+    const {
+      _documentFlowMeta: _meta,
+      documentFlowSourceType,
+      documentFlowSourceId,
+      documentFlowSourceItemIds,
+      ...formValues
+    } = handoffDraft;
+    documentFlowSubmitExtrasRef.current = {
+      documentFlowSourceType: documentFlowSourceType as string | undefined,
+      documentFlowSourceId: documentFlowSourceId as number | undefined,
+      documentFlowSourceItemIds: documentFlowSourceItemIds as number[] | undefined,
+    };
+    setEditing(null);
+    setCreateSeed(formValues);
+    setModalOpen(true);
+    clearDocumentFormDraft(draftKey);
+    navigate(location.pathname, { replace: true });
+  }, [location.pathname, location.search, navigate]);
 
   const openReviewModal = useCallback((record: SalesReviewListItem | SalesReview) => {
     if (record.status !== 'reviewing') return;
@@ -499,25 +559,21 @@ const SalesReviewsPage: React.FC = () => {
 
   const confirmPush = async () => {
     if (pushTargetId == null) return;
+    if (pushPreview && !pushPreview.can_push) {
+      message.warning(pushPreview.blocking_reason || t('common.operationFailed'));
+      return;
+    }
     setActionLoading(true);
     try {
-      const result = await salesReviewApi.pushToSalesOrder(pushTargetId);
-      if (!result.success) {
-        message.error(result.message || t('common.operationFailed'));
-        return;
-      }
+      await handoffSalesReviewToSalesOrderCreate(navigate, pushTargetId);
       message.success(
-        result.sales_order_code
-          ? t('app.kuaizhizao.salesReview.pushSuccessWithCode', { code: result.sales_order_code })
-          : result.message || t('app.kuaizhizao.salesReview.pushSuccess'),
+        t('app.kuaizhizao.documentFlow.openedDownstreamCreate', {
+          target: pushToSalesOrderAction.targetLabel,
+        }),
       );
       setPushPreviewOpen(false);
       setPushTargetId(null);
-      if (detailOpen && detailIdRef.current === pushTargetId) {
-        await refreshDetail();
-      }
       clearTableSelection();
-      reloadTable();
     } catch (err) {
       message.error(getApiErrorMessage(err, t('common.operationFailed')));
     } finally {
@@ -623,17 +679,13 @@ const SalesReviewsPage: React.FC = () => {
         return;
       }
       try {
-        const result = await salesReviewApi.pullFromQuotation(selectedId);
-        const reviewCode = result?.sales_review?.review_code || '';
+        await handoffQuotationToSalesReviewCreate(navigate, selectedId);
         message.success(
-          result?.message ||
-            t('app.kuaizhizao.salesReview.createdFromQuotation', {
-              defaultValue: '已从报价单创建订单评审：{{code}}',
-              code: reviewCode,
-            }),
+          t('app.kuaizhizao.documentFlow.openedDownstreamCreate', {
+            target: pullFromQuotationAction.targetLabel,
+          }),
         );
         pullFromQuotationQuery.closeModal();
-        reloadTable();
       } catch (err) {
         message.error(
           getApiErrorMessage(
@@ -1274,9 +1326,13 @@ const SalesReviewsPage: React.FC = () => {
       <SalesReviewFormModal
         open={modalOpen}
         editing={editing}
+        createSeed={createSeed}
+        documentFlowSubmitExtrasRef={documentFlowSubmitExtrasRef}
         onClose={() => {
           setModalOpen(false);
           setEditing(null);
+          setCreateSeed(null);
+          documentFlowSubmitExtrasRef.current = null;
         }}
         onSuccess={(row) => {
           reloadTable();

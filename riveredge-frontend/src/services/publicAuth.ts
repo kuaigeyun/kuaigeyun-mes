@@ -154,16 +154,6 @@ export async function login(data: LoginRequest): Promise<LoginResponse> {
   return publicRequest<LoginResponse>('/auth/login', { method: 'POST', data });
 }
 
-/** 临时开发用：清除登录暴力破解 lock/fail 缓存 */
-export async function clearLoginBruteForceLock(): Promise<{
-  success: boolean;
-  message: string;
-  lock_deleted?: number;
-  fail_deleted?: number;
-}> {
-  return publicRequest('/auth/dev-clear-login-lock', { method: 'POST' });
-}
-
 export async function guestLogin(): Promise<LoginResponse> {
   return publicRequest<LoginResponse>('/auth/guest-login', { method: 'POST' });
 }

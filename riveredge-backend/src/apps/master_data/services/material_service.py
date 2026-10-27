@@ -5475,9 +5475,11 @@ class MaterialService:
         
         groups = await group_query.prefetch_related("process_route").order_by("code").all()
 
+        # 与苍穹物料列表默认「可用」口径一致：树角标只计启用物料
         material_rows = await Material.filter(
             tenant_id=tenant_id,
             deleted_at__isnull=True,
+            is_active=True,
         ).values("group_id", "main_code", "variant_attributes")
         
         # 构建分组映射（按父分组ID分组）

@@ -143,7 +143,7 @@ const SalesInvoiceDetailPage: React.FC = () => {
     if (!id) return;
     setLoading(true);
     try {
-      const res = await apiRequest<SalesInvoiceDetail>(`/apps/kuaicaiwu/sales-invoices/${id}`);
+      const res = await apiRequest<SalesInvoiceDetail>(`/apps/kuaizhizao/sales-invoices/${id}`);
       setData(res);
       const typeOpt = invoiceTypeOptions.find(
         (o) => o.value === res.invoice_type || res.invoice_type === o.label,
@@ -175,7 +175,7 @@ const SalesInvoiceDetailPage: React.FC = () => {
     if (!id || !data) return;
     try {
       const v = await form.validateFields();
-      await apiRequest(`/apps/kuaicaiwu/sales-invoices/${id}`, {
+      await apiRequest(`/apps/kuaizhizao/sales-invoices/${id}`, {
         method: 'PUT',
         data: {
           invoice_number: String(v.invoice_number ?? '').trim(),
@@ -200,7 +200,7 @@ const SalesInvoiceDetailPage: React.FC = () => {
       title: t(`${P}.approvePass`),
       content: t(`${P}.approveConfirm`, { number: data.invoice_number?.trim() || t(`${P}.detailTitle`) }),
       onOk: async () => {
-        await apiRequest(`/apps/kuaicaiwu/sales-invoices/${id}/approve`, { method: 'POST' });
+        await apiRequest(`/apps/kuaizhizao/sales-invoices/${id}/approve`, { method: 'POST' });
         message.success(t(`${P}.approved`));
         load();
       },
@@ -214,7 +214,7 @@ const SalesInvoiceDetailPage: React.FC = () => {
       content: t(`${P}.deleteConfirm`),
       okType: 'danger',
       onOk: async () => {
-        await apiRequest(`/apps/kuaicaiwu/sales-invoices/${id}`, { method: 'DELETE' });
+        await apiRequest(`/apps/kuaizhizao/sales-invoices/${id}`, { method: 'DELETE' });
         message.success(t('common.deleteSuccess'));
         navigate('/apps/kuaicaiwu/finance-management/sales-invoices');
       },
@@ -243,7 +243,7 @@ const SalesInvoiceDetailPage: React.FC = () => {
           message.warning(t(`${P}.voidReasonMissing`));
           return Promise.reject();
         }
-        await apiRequest(`/apps/kuaicaiwu/sales-invoices/${id}/void`, {
+        await apiRequest(`/apps/kuaizhizao/sales-invoices/${id}/void`, {
           method: 'POST',
           data: { reason: r },
         });
@@ -275,7 +275,7 @@ const SalesInvoiceDetailPage: React.FC = () => {
           message.warning(t(`${P}.redLetterReasonMissing`));
           return Promise.reject();
         }
-        const created = await apiRequest<SalesInvoiceDetail>(`/apps/kuaicaiwu/sales-invoices/${id}/red-letter`, {
+        const created = await apiRequest<SalesInvoiceDetail>(`/apps/kuaizhizao/sales-invoices/${id}/red-letter`, {
           method: 'POST',
           data: { reason: r },
         });

@@ -7,7 +7,7 @@ import { useTranslation } from 'react-i18next';
 import { Link, useNavigate } from 'react-router-dom';
 import { Alert, App, Button, Col, DatePicker, Form, Modal, Row, Select, Space, Table, Tag, Typography } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
-import dayjs, { type Dayjs } from 'dayjs';
+import type { Dayjs } from 'dayjs';
 import { useCurrentUser } from '../../../../../hooks/useCurrentUser';
 import {
   warehouseApi,
@@ -16,6 +16,7 @@ import {
 } from '../../../services/warehouse-execution';
 import { outsourceMaterialIssueApi } from '../../../services/production';
 import { fetchStorageLocationsForWarehouse } from '../inbound/inboundPoReceiptEntryUtils';
+import { warehouseApi as masterWarehouseApi } from '../../../../master-data/services/warehouse';
 import {
   buildOutboundConfirmPayloadFromForm,
   loadConfirmPreviewMaterialMeta,
@@ -40,12 +41,14 @@ import {
 import OutboundBatchAllocationField from './OutboundBatchAllocationField';
 import OutboundSerialPickerField from './OutboundSerialPickerField';
 import {
+  mapWarehouseSelectOptions,
   OutboundEntryOperatorField,
+  type WarehouseSelectOption,
   useOutboundOperatorSelect,
 } from './outboundEntryShared';
 import { buildInboundConfirmReceiverPayload } from '../inbound/inboundEntryShared';
-import { toApiBusinessDocumentDateTime } from '../../../../../utils/formDate';
-import { formatQuantity } from '../../../../../utils/format';
+import { coerceFormDate, toApiBusinessDocumentDateTime } from '../../../../../utils/formDate';
+import { formatQuantity, todaySiteDateString } from '../../../../../utils/format';
 import { useGlobalStore } from '../../../../../stores';
 import { isAdminBypass } from '../../../../../utils/permission';
 import {
@@ -170,6 +173,7 @@ const OutboundConfirmPreviewModal: React.FC<OutboundConfirmPreviewModalProps> = 
   const [locationOptionsByWh, setLocationOptionsByWh] = useState<
     Record<number, { value: number; label: string; code: string }[]>
   >({});
+  const [warehouseOptions, setWarehouseOptions] = useState<WarehouseSelectOption[]>([]);
   const [oqcEnsure, setOqcEnsure] = useState<EnsureOqcForSalesDeliveryResult | null>(null);
   const [oqcEnsureLoading, setOqcEnsureLoading] = useState(false);
   const [allowNegativeInventory, setAllowNegativeInventory] = useState(false);
@@ -261,12 +265,10 @@ const OutboundConfirmPreviewModal: React.FC<OutboundConfirmPreviewModalProps> = 
         setDetail(detailData);
         if (outboundType === 'sales_delivery') {
           const rawDate = detailData.delivery_time ?? detailData.delivery_date;
-          if (rawDate != null) {
-            const parsed = dayjs(String(rawDate));
-            setDocumentDate(parsed.isValid() ? parsed.startOf('day') : null);
-          } else {
-            setDocumentDate(null);
-          }
+          const parsedDate = coerceFormDate(rawDate);
+          setDocumentDate(
+            (parsedDate ?? coerceFormDate(todaySiteDateString()))!.startOf('day'),
+          );
           const rawDelivererId = detailData.deliverer_id;
           const delivererId =
             rawDelivererId != null && Number(rawDelivererId) > 0
@@ -279,12 +281,10 @@ const OutboundConfirmPreviewModal: React.FC<OutboundConfirmPreviewModalProps> = 
           });
         } else if (outboundType === 'production_picking') {
           const rawDate = detailData.picking_time;
-          if (rawDate != null) {
-            const parsed = dayjs(String(rawDate));
-            setDocumentDate(parsed.isValid() ? parsed.startOf('day') : null);
-          } else {
-            setDocumentDate(null);
-          }
+          const parsedDate = coerceFormDate(rawDate);
+          setDocumentDate(
+            (parsedDate ?? coerceFormDate(todaySiteDateString()))!.startOf('day'),
+          );
           const rawPickerId = detailData.picker_id;
           const pickerId =
             rawPickerId != null && Number(rawPickerId) > 0 ? Number(rawPickerId) : undefined;
@@ -306,6 +306,8 @@ const OutboundConfirmPreviewModal: React.FC<OutboundConfirmPreviewModalProps> = 
         if (cancelled) return;
         setMaterialMeta(meta);
 
+        const headerWhId = Number(detailData.warehouse_id ?? record?.warehouse_id ?? 0);
+        const headerWhName = String(detailData.warehouse_name ?? record?.warehouse_name ?? '').trim();
         const init: Record<string, unknown> = {};
         items.forEach((it) => {
           const lineId = Number(it.id);
@@ -319,15 +321,28 @@ const OutboundConfirmPreviewModal: React.FC<OutboundConfirmPreviewModalProps> = 
           if (coerced?.length) {
             init[`batch_alloc_${lineId}`] = coerced;
           }
+          const lineWhId = Number(it.warehouse_id ?? 0);
+          const resolvedWhId = lineWhId > 0 ? lineWhId : headerWhId;
+          if (resolvedWhId > 0) {
+            init[`warehouse_${lineId}`] = resolvedWhId;
+            init[`warehouse_name_${lineId}`] =
+              String(it.warehouse_name ?? '').trim() || (lineWhId > 0 ? '' : headerWhName);
+          }
           init[`location_${lineId}`] = it.location_id ?? undefined;
           init[`location_code_${lineId}`] = it.location_code ?? '';
           init[`serial_${lineId}`] = Array.isArray(it.serial_numbers) ? it.serial_numbers : [];
         });
         form.setFieldsValue(init);
 
+        try {
+          const whRes = await masterWarehouseApi.list({ is_active: true, limit: 500 });
+          if (!cancelled) setWarehouseOptions(mapWarehouseSelectOptions(whRes));
+        } catch {
+          if (!cancelled) setWarehouseOptions([]);
+        }
+
         const itemRows = Array.isArray(detailData.items) ? detailData.items as Record<string, unknown>[] : [];
         const warehouseIds = new Set<number>();
-        const headerWhId = Number(detailData.warehouse_id ?? record?.warehouse_id ?? 0);
         if (headerWhId > 0) warehouseIds.add(headerWhId);
         for (const it of itemRows) {
           const lineWhId = Number(it.warehouse_id ?? 0);
@@ -634,10 +649,46 @@ const OutboundConfirmPreviewModal: React.FC<OutboundConfirmPreviewModalProps> = 
       {
         title: t('app.kuaizhizao.warehouseOutbound.col.warehouseName'),
         key: 'warehouse',
-        width: 120,
+        width: 160,
         ellipsis: true,
-        render: (_: unknown, it) =>
-          String(it.warehouse_name ?? (whName || '—')),
+        render: (_: unknown, it) => {
+          if (outboundType !== 'sales_delivery') {
+            return String(it.warehouse_name ?? (whName || '—'));
+          }
+          const lineId = Number(it.id);
+          return (
+            <Form.Item name={`warehouse_${lineId}`} style={{ marginBottom: 0 }}>
+              <Select
+                size="small"
+                style={{ width: '100%', minWidth: 118 }}
+                showSearch
+                optionFilterProp="label"
+                placeholder={t('app.kuaizhizao.warehouseOutbound.msg.selectWarehouse')}
+                options={warehouseOptions}
+                onChange={async (v, option) => {
+                  const opt = option as { label?: string; name?: string } | undefined;
+                  const name =
+                    (typeof opt?.label === 'string' ? opt.label : undefined) ||
+                    opt?.name ||
+                    warehouseOptions.find((o) => o.value === v)?.name ||
+                    '';
+                  form.setFieldValue(`warehouse_name_${lineId}`, name);
+                  form.setFieldValue(`location_${lineId}`, undefined);
+                  form.setFieldValue(`location_code_${lineId}`, '');
+                  const nextWh = Number(v);
+                  if (nextWh > 0 && !locationOptionsByWh[nextWh]?.length) {
+                    try {
+                      const opts = await fetchStorageLocationsForWarehouse(nextWh);
+                      setLocationOptionsByWh((prev) => ({ ...prev, [nextWh]: opts }));
+                    } catch {
+                      /* optional */
+                    }
+                  }
+                }}
+              />
+            </Form.Item>
+          );
+        },
       },
       {
         title: t('app.kuaizhizao.warehouseOutbound.col.location'),
@@ -645,15 +696,30 @@ const OutboundConfirmPreviewModal: React.FC<OutboundConfirmPreviewModalProps> = 
         width: 180,
         render: (_: unknown, it) => {
           const lineId = Number(it.id);
-          const lineWh = lineWarehouseId(it, whId);
+          const formWh = Number(form.getFieldValue(`warehouse_${lineId}`) ?? 0);
+          const lineWh = formWh > 0 ? formWh : lineWarehouseId(it, whId);
           const lineLocOptions = lineWh > 0 ? locationOptionsByWh[lineWh] ?? [] : locOptions;
           return (
             <Form.Item name={`location_${lineId}`} style={{ marginBottom: 0 }}>
               <Select
                 size="small"
                 allowClear
-                placeholder={t('app.kuaizhizao.warehouseOutbound.field.selectLocationPlaceholder')}
+                showSearch
+                optionFilterProp="label"
+                disabled={!(lineWh > 0)}
+                placeholder={
+                  lineWh > 0
+                    ? t('app.kuaizhizao.warehouseOutbound.field.selectLocationPlaceholder')
+                    : t('app.kuaizhizao.warehouseOutbound.field.selectWarehouseFirst')
+                }
                 options={lineLocOptions.map((o) => ({ value: o.value, label: o.label }))}
+                onOpenChange={(openSel) => {
+                  if (openSel && lineWh > 0 && !locationOptionsByWh[lineWh]?.length) {
+                    void fetchStorageLocationsForWarehouse(lineWh).then((opts) =>
+                      setLocationOptionsByWh((prev) => ({ ...prev, [lineWh]: opts })),
+                    );
+                  }
+                }}
                 onChange={(v) => {
                   const picked = lineLocOptions.find((o) => o.value === v);
                   form.setFieldValue(`location_code_${lineId}`, picked?.code ?? '');
@@ -767,6 +833,7 @@ const OutboundConfirmPreviewModal: React.FC<OutboundConfirmPreviewModalProps> = 
       batchOptionsLoading,
       form,
       locationOptionsByWh,
+      locOptions,
       materialMeta,
       navigate,
       oqcByLineId,
@@ -780,6 +847,7 @@ const OutboundConfirmPreviewModal: React.FC<OutboundConfirmPreviewModalProps> = 
       stockQtyLoading,
       t,
       trackingFlags,
+      warehouseOptions,
       whId,
       whName,
     ],

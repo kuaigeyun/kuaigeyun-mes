@@ -5,7 +5,7 @@
 from __future__ import annotations
 
 from decimal import Decimal
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Sequence
 
 from tortoise.queryset import Q
 
@@ -224,6 +224,85 @@ class ReceiptPullService(AppBaseService[Receipt]):
             "customer_name": receivable.customer_name,
             "receivable_id": receivable.id,
             "receivable_code": code,
+            "max_push_total": pushable,
+        }
+
+    @staticmethod
+    def _normalize_source_ids(source_ids: Sequence[int]) -> List[int]:
+        ordered: List[int] = []
+        seen: set[int] = set()
+        for raw in source_ids:
+            sid = int(raw)
+            if sid <= 0 or sid in seen:
+                continue
+            seen.add(sid)
+            ordered.append(sid)
+        if not ordered:
+            raise BusinessLogicError("请至少选择一张源单")
+        return ordered
+
+    async def preview_pull_from_receivables(
+        self,
+        tenant_id: int,
+        receivable_ids: Sequence[int],
+        *,
+        operator_id: Optional[int] = None,
+    ) -> Dict[str, Any]:
+        ids = self._normalize_source_ids(receivable_ids)
+        if len(ids) == 1:
+            return await self.preview_pull_from_receivable(
+                tenant_id, ids[0], operator_id=operator_id
+            )
+
+        merged_items: List[Dict[str, Any]] = []
+        blocking_reasons: List[str] = []
+        customer_id: Optional[int] = None
+        customer_name: Optional[str] = None
+        codes: List[str] = []
+
+        for rid in ids:
+            fragment = await self.preview_pull_from_receivable(
+                tenant_id, rid, operator_id=operator_id
+            )
+            frag_customer = int(fragment.get("customer_id") or 0)
+            if customer_id is None:
+                customer_id = frag_customer
+                customer_name = str(fragment.get("customer_name") or "")
+            elif frag_customer != int(customer_id or 0):
+                raise BusinessLogicError("多笔一起加载须为同一客户")
+
+            codes.append(str(fragment.get("source_code") or rid))
+            if fragment.get("has_blocking_issues"):
+                reason = str(fragment.get("blocking_reason") or "")
+                if reason:
+                    blocking_reasons.append(reason)
+            merged_items.extend(fragment.get("items") or [])
+
+        max_push_total = sum(
+            Decimal(str(item.get("max_push_quantity") or 0)) for item in merged_items
+        )
+        allowed = not blocking_reasons and max_push_total > 0
+        joined_codes = "、".join(codes)
+        return {
+            "target_type": "receipt",
+            "source_type": "receivable",
+            "source_id": ids[0],
+            "source_ids": ids,
+            "source_code": joined_codes,
+            "summary": (
+                f"将从 {len(ids)} 张应收单创建收款单（可收款合计 ¥{float(max_push_total):,.2f}）"
+                if allowed
+                else "所选应收单当前不可一起加载收款单"
+            ),
+            "items": merged_items,
+            "has_blocking_issues": not allowed,
+            "blocking_reason": blocking_reasons[0] if blocking_reasons else None,
+            "tip": "收款金额不可超过可收款合计；作废未核销收款单后，可收款金额自动回退。",
+            "customer_id": customer_id,
+            "customer_name": customer_name,
+            "receivable_id": ids[0],
+            "receivable_code": codes[0] if codes else None,
+            "max_push_total": float(max_push_total),
         }
 
     async def list_receivable_pull_candidates(
@@ -278,6 +357,7 @@ class ReceiptPullService(AppBaseService[Receipt]):
                     "id": rid,
                     "code": label,
                     "receivable_code": code,
+                    "customer_id": receivable.customer_id,
                     "customer_name": receivable.customer_name,
                     "source_status": receivable.status,
                     "review_status": receivable.review_status,
@@ -301,17 +381,32 @@ class ReceiptPullService(AppBaseService[Receipt]):
         source_type: str,
         source_id: int,
         total_amount: Decimal,
+        pull_source_ids: Optional[Sequence[int]] = None,
+        operator_id: Optional[int] = None,
     ) -> Dict[str, Any]:
         if source_type != "receivable":
             raise BusinessLogicError(f"不支持的加载源单类型: {source_type}")
-        preview = await self.preview_pull_from_receivable(tenant_id, source_id)
+        ids = self._normalize_source_ids(pull_source_ids or [source_id])
+        preview = (
+            await self.preview_pull_from_receivables(
+                tenant_id, ids, operator_id=operator_id
+            )
+            if len(ids) > 1
+            else await self.preview_pull_from_receivable(
+                tenant_id, ids[0], operator_id=operator_id
+            )
+        )
         if preview.get("has_blocking_issues"):
             reason = preview.get("blocking_reason") or "当前不可加载收款单"
             raise BusinessLogicError(reason)
         items = preview.get("items") or []
         if not items:
             raise BusinessLogicError("无可收款金额")
-        max_push = Decimal(str(items[0].get("max_push_quantity") or 0))
+        max_push = Decimal(str(preview.get("max_push_total") or 0))
+        if max_push <= 0:
+            max_push = sum(
+                Decimal(str(item.get("max_push_quantity") or 0)) for item in items
+            )
         if total_amount > max_push:
             raise BusinessLogicError(f"收款金额 {total_amount} 超过可收款金额 {max_push}")
         return preview

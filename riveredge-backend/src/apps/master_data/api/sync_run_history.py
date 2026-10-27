@@ -23,6 +23,7 @@ _MASTER_DATA_HISTORY_ENTITIES = frozenset(
         "customer",
         "supplier",
         "warehouse",
+        "storage_location",
         "unit",
         "material",
         "material_group",

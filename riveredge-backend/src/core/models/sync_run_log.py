@@ -14,6 +14,7 @@ SYNC_ENTITY_TYPES = frozenset(
         "customer",
         "supplier",
         "warehouse",
+        "storage_location",
         "unit",
         "material",
         "material_group",

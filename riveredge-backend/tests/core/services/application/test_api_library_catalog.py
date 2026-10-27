@@ -38,7 +38,7 @@ def test_kingdee_cosmic_presets_use_concrete_sys_query_paths():
     assert "query_material" in suffixes
     assert "query_purchase_order" in suffixes
     assert "query_measureunits" in suffixes
-    assert "query_goods_class" in suffixes
+    assert "query_goods_class" not in suffixes
     assert "op_query" not in suffixes
     material = next(p for p in presets if p["code_suffix"] == "query_material")
     assert material["path"] == "kapi/v2/basedata/bd_material/batchQuery"
@@ -54,10 +54,6 @@ def test_kingdee_cosmic_presets_use_concrete_sys_query_paths():
     assert material_group["method"] == "POST"
     assert (material_group.get("request_body") or {}).get("data") == {}
     assert (material_group.get("request_body") or {}).get("pageSize") == 500
-    goods_class = next(p for p in presets if p["code_suffix"] == "query_goods_class")
-    assert goods_class["path"] == "kapi/v2/gmc/mdr_goodsclass/getMalGoodsClass"
-    assert goods_class.get("request_body", {}).get("pageSize") == 100
-    assert "data" not in (goods_class.get("request_body") or {})
     customer = next(p for p in presets if p["code_suffix"] == "query_customer")
     assert customer["path"] == "kapi/v2/basedata/bd_customer/batchQuery"
     assert customer.get("request_body", {}).get("pageSize") == 100
@@ -147,6 +143,31 @@ def test_supplier_preset_needs_upgrade_detects_legacy_get_and_warehouse_body():
     assert supplier_getsupplier_preset_needs_upgrade(
         "kapi/v2/basedata/bd_supplier/query",
         "kingdee_getsupplier_bd_supplier",
+    )
+
+
+def test_customer_getcustomer_preset_in_catalog_and_upgrade():
+    from core.services.integration.kingdee_cosmic_api_presets import (
+        CUSTOMER_GETCUSTOMER_PATH,
+        CUSTOMER_GETCUSTOMER_PRESET_CODE_SUFFIX,
+        customer_getcustomer_preset_needs_upgrade,
+        list_kingdee_cosmic_api_presets,
+    )
+
+    presets = list_kingdee_cosmic_api_presets()
+    getcustomer = next(
+        p for p in presets if p["code_suffix"] == CUSTOMER_GETCUSTOMER_PRESET_CODE_SUFFIX
+    )
+    assert getcustomer["path"] == CUSTOMER_GETCUSTOMER_PATH
+    assert getcustomer["method"] == "POST"
+    assert (getcustomer.get("request_body") or {}).get("pageSize") == 500
+    assert customer_getcustomer_preset_needs_upgrade(
+        "kapi/v2/basedata/bd_customer/batchQuery",
+        "kingdee_getcustomer_bd_customer",
+    )
+    assert not customer_getcustomer_preset_needs_upgrade(
+        CUSTOMER_GETCUSTOMER_PATH,
+        "kingdee_getcustomer_bd_customer",
     )
 
 

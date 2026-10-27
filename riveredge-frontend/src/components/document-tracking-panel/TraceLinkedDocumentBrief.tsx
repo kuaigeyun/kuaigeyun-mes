@@ -893,7 +893,7 @@ async function loadBrief(documentType: string, documentId: number, t: TFunction)
     }
     case 'sales_invoice': {
       const apiRequest = await loadApiRequest();
-      const inv = await apiRequest<Record<string, unknown>>(`/apps/kuaicaiwu/sales-invoices/${documentId}`, {
+      const inv = await apiRequest<Record<string, unknown>>(`/apps/kuaizhizao/sales-invoices/${documentId}`, {
         method: 'GET',
       });
       const basics: BriefModel['basics'] = [

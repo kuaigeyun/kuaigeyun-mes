@@ -62,6 +62,8 @@ export function useWarehouseLocationOptions() {
       .filter((loc: any) => {
         const areaId = Number(loc.storageAreaId ?? loc.storage_area_id ?? 0);
         if (!selectedWarehouseId) return true;
+        // 未挂库区的独立仓位可与任意仓库联用（对齐苍穹 bd_location）
+        if (!areaId) return true;
         return visibleStorageAreaIds.has(areaId);
       })
       .map((loc: any) => {

@@ -3812,8 +3812,9 @@ const DefaultsTab: React.FC<DefaultsTabProps> = ({
                         .filter((area) => defaultWarehouseIds.includes(area.warehouseId))
                         .map((area) => area.id),
                     );
-                    filteredLocations = storageLocations.filter((loc) =>
-                      allowedAreaIds.has(loc.storageAreaId),
+                    filteredLocations = storageLocations.filter(
+                      (loc) =>
+                        !loc.storageAreaId || allowedAreaIds.has(loc.storageAreaId),
                     );
                   }
                   const locationOptions = filteredLocations.map((loc) => ({

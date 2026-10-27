@@ -3139,10 +3139,13 @@ class ReportService:
                 warehouse_id_key = 0
             if warehouse_id_key < 0:
                 warehouse_id_key = 0
-            key = (it.get("material_id"), warehouse_id_key, warehouse_name)
+            # 对齐金蝶即时库存：物料+仓库+库位一行（同仓多仓位不合并）
+            location_code = str(it.get("location_code") or "").strip()
+            key = (it.get("material_id"), warehouse_id_key, warehouse_name, location_code)
             if key not in grouped:
                 grouped[key] = {
-                    "id": int(it.get("material_id") or 0) * 100000 + (abs(hash(str(key[1:]) )) % 10000),
+                    "id": int(it.get("material_id") or 0) * 100000
+                    + (abs(hash(str(key[1:]))) % 10000),
                     "material_id": it.get("material_id"),
                     "material_code": it.get("material_code"),
                     "material_name": it.get("material_name"),
@@ -3151,17 +3154,19 @@ class ReportService:
                     "status": "无库存",
                     "warehouse_id": warehouse_id_key if warehouse_id_key > 0 else None,
                     "warehouse_name": warehouse_name,
-                    "_location_labels": set(),
+                    "location_id": it.get("location_id"),
+                    "location_code": location_code or None,
+                    "location_name": it.get("location_name"),
+                    "storage_area_name": it.get("storage_area_name"),
+                    "storage_area_code": it.get("storage_area_code"),
                 }
             grouped[key]["quantity"] += float(it.get("quantity") or 0)
-            loc_label = self._inventory_location_display_label(it)
-            if loc_label:
-                grouped[key]["_location_labels"].add(loc_label)
+            if not grouped[key].get("location_name") and it.get("location_name"):
+                grouped[key]["location_name"] = it.get("location_name")
         balances = list(grouped.values())
         for b in balances:
             b["status"] = "在库" if float(b.get("quantity") or 0) > 0 else "无库存"
-            loc_labels = b.pop("_location_labels", set())
-            b["location_name"] = "、".join(sorted(loc_labels)) if loc_labels else None
+        await self._enrich_inventory_rows_location_fields(tenant_id, balances)
         await self._enrich_inventory_balance_material_fields(tenant_id, balances)
         balances = self._apply_inventory_filters(
             balances,

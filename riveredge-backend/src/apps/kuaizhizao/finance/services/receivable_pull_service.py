@@ -6,7 +6,8 @@ from __future__ import annotations
 
 import logging
 from decimal import Decimal
-from typing import Any, Dict, List, Optional
+from collections import defaultdict
+from typing import Any, Dict, List, Optional, Sequence
 
 from tortoise.queryset import Q
 
@@ -41,6 +42,46 @@ class ReceivablePullService(AppBaseService[Receivable]):
 
     _SO_LEGACY_SOURCE_TYPES = frozenset({"sales_order", "销售订单"})
     _SD_LEGACY_SOURCE_TYPES = frozenset({"sales_delivery", "销售出库"})
+
+    def _normalize_source_ids(self, source_ids: Sequence[int]) -> List[int]:
+        seen: set[int] = set()
+        ordered: List[int] = []
+        for raw in source_ids:
+            sid = int(raw)
+            if sid <= 0 or sid in seen:
+                continue
+            seen.add(sid)
+            ordered.append(sid)
+        if not ordered:
+            raise BusinessLogicError("请至少选择一张源单")
+        return ordered
+
+    async def _load_source_document_totals(
+        self,
+        tenant_id: int,
+        source_type: str,
+        source_ids: List[int],
+    ) -> Dict[int, Decimal]:
+        result: Dict[int, Decimal] = {sid: Decimal("0") for sid in source_ids}
+        if not source_ids:
+            return result
+        if source_type == "sales_order":
+            from apps.kuaizhizao.models.sales_order import SalesOrder
+
+            rows = await SalesOrder.filter(
+                tenant_id=tenant_id, id__in=source_ids, deleted_at__isnull=True
+            ).only("id", "total_amount")
+            for row in rows:
+                result[int(row.id)] = Decimal(str(row.total_amount or 0))
+        elif source_type == "sales_delivery":
+            from apps.kuaizhizao.models.sales_delivery import SalesDelivery
+
+            rows = await SalesDelivery.filter(
+                tenant_id=tenant_id, id__in=source_ids, deleted_at__isnull=True
+            ).only("id", "total_amount")
+            for row in rows:
+                result[int(row.id)] = Decimal(str(row.total_amount or 0))
+        return result
 
     def _derive_pull_capability(
         self,
@@ -84,24 +125,52 @@ class ReceivablePullService(AppBaseService[Receivable]):
             source_id__in=source_ids,
             target_type="receivable",
         ).all()
-        relation_by_receivable: Dict[int, int] = {
-            int(r.target_id): int(r.source_id) for r in relations if r.target_id and r.source_id
-        }
-        receivable_ids = list(relation_by_receivable.keys())
+        receivable_ids = sorted(
+            {int(r.target_id) for r in relations if r.target_id}
+        )
         linked_receivable_ids: set[int] = set()
 
         if receivable_ids:
+            all_rels = await DocumentRelation.filter(
+                tenant_id=tenant_id,
+                source_type=source_type,
+                target_type="receivable",
+                target_id__in=receivable_ids,
+            ).order_by("id").all()
+            sources_by_ar: Dict[int, List[int]] = defaultdict(list)
+            for rel in all_rels:
+                if rel.target_id and rel.source_id:
+                    sources_by_ar[int(rel.target_id)].append(int(rel.source_id))
+            sibling_ids = sorted({sid for sids in sources_by_ar.values() for sid in sids})
+            doc_totals = await self._load_source_document_totals(
+                tenant_id, source_type, sibling_ids
+            )
+            allocated: Dict[int, Decimal] = {sid: Decimal("0") for sid in sibling_ids}
             receivables = await Receivable.filter(
                 tenant_id=tenant_id,
                 id__in=receivable_ids,
                 deleted_at__isnull=True,
-            )
+            ).order_by("id")
             for rec in receivables:
                 rid = int(rec.id)
                 linked_receivable_ids.add(rid)
-                sid = relation_by_receivable.get(rid)
-                if sid is not None:
-                    result[sid] = result.get(sid, Decimal("0")) + Decimal(str(rec.total_amount or 0))
+                amount = Decimal(str(rec.total_amount or 0))
+                sids = sources_by_ar.get(rid, [])
+                if not sids:
+                    continue
+                rem = amount
+                for sid in sids:
+                    if rem <= 0:
+                        break
+                    room = max(Decimal("0"), doc_totals.get(sid, Decimal("0")) - allocated[sid])
+                    take = min(rem, room)
+                    if take > 0:
+                        allocated[sid] += take
+                        rem -= take
+                if rem > 0:
+                    allocated[sids[-1]] = allocated.get(sids[-1], Decimal("0")) + rem
+            for sid in source_ids:
+                result[sid] = result.get(sid, Decimal("0")) + allocated.get(sid, Decimal("0"))
 
         legacy_types = list(self._legacy_source_types(source_type))
         if legacy_types:
@@ -350,6 +419,87 @@ class ReceivablePullService(AppBaseService[Receivable]):
             "customer_name": delivery.customer_name,
             "sales_order_id": getattr(delivery, "sales_order_id", None),
             "sales_order_code": getattr(delivery, "sales_order_code", None),
+            "max_push_total": pushable,
+        }
+
+    async def preview_pull_from_sales_deliveries(
+        self,
+        tenant_id: int,
+        delivery_ids: Sequence[int],
+    ) -> Dict[str, Any]:
+        ids = self._normalize_source_ids(delivery_ids)
+        if len(ids) == 1:
+            return await self.preview_pull_from_sales_delivery(tenant_id, ids[0])
+
+        merged_items: List[Dict[str, Any]] = []
+        blocking_reasons: List[str] = []
+        customer_id: Optional[int] = None
+        customer_name: Optional[str] = None
+        codes: List[str] = []
+        prepaid_by_so: Dict[int, Decimal] = {}
+        primary_so_id: Optional[int] = None
+        primary_so_code: Optional[str] = None
+
+        for did in ids:
+            fragment = await self.preview_pull_from_sales_delivery(tenant_id, did)
+            frag_customer = int(fragment.get("customer_id") or 0)
+            if customer_id is None:
+                customer_id = frag_customer
+                customer_name = str(fragment.get("customer_name") or "")
+            elif frag_customer != int(customer_id or 0):
+                raise BusinessLogicError("多笔一起加载须为同一客户")
+
+            codes.append(str(fragment.get("source_code") or did))
+            if fragment.get("has_blocking_issues"):
+                reason = str(fragment.get("blocking_reason") or "")
+                if reason:
+                    blocking_reasons.append(reason)
+            merged_items.extend(fragment.get("items") or [])
+            so_id_raw = fragment.get("sales_order_id")
+            if so_id_raw:
+                so_id = int(so_id_raw)
+                if primary_so_id is None:
+                    primary_so_id = so_id
+                    primary_so_code = fragment.get("sales_order_code")
+                if so_id not in prepaid_by_so:
+                    prepaid_offset = Decimal("0")
+                    for item in fragment.get("items") or []:
+                        prepaid_offset = max(
+                            prepaid_offset,
+                            Decimal(str(item.get("prepaid_offset") or 0)),
+                        )
+                    prepaid_by_so[so_id] = prepaid_offset
+
+        max_push_total = sum(
+            Decimal(str(item.get("max_push_quantity") or 0)) for item in merged_items
+        )
+        prepaid_total = sum(prepaid_by_so.values(), Decimal("0"))
+        allowed = not blocking_reasons and max_push_total > 0
+        joined_codes = "、".join(codes)
+        return {
+            "target_type": "receivable",
+            "source_type": "sales_delivery",
+            "source_id": ids[0],
+            "source_ids": ids,
+            "source_code": joined_codes,
+            "summary": (
+                f"将从 {len(ids)} 张销售出库单创建应收单（可应收合计 ¥{float(max_push_total):,.2f}）"
+                if allowed
+                else "所选出库单当前不可一起加载应收单"
+            ),
+            "items": merged_items,
+            "has_blocking_issues": not allowed,
+            "blocking_reason": blocking_reasons[0] if blocking_reasons else None,
+            "tip": (
+                "可应收=各出库单金额−已应收合计；创建时将按 min(本次立账, 未核销预收) 自动核销预收。"
+                "删除未审核应收单后，可应收金额自动回退。"
+            ),
+            "customer_id": customer_id,
+            "customer_name": customer_name,
+            "sales_order_id": primary_so_id,
+            "sales_order_code": primary_so_code,
+            "max_push_total": float(max_push_total),
+            "prepaid_offset_total": float(prepaid_total),
         }
 
     async def list_sales_order_pull_candidates(
@@ -468,6 +618,7 @@ class ReceivablePullService(AppBaseService[Receivable]):
                     "id": did,
                     "code": label,
                     "delivery_code": code,
+                    "customer_id": int(delivery.customer_id or 0) or None,
                     "customer_name": delivery.customer_name,
                     "source_status": delivery.status,
                     "source_date": str(
@@ -491,11 +642,17 @@ class ReceivablePullService(AppBaseService[Receivable]):
         source_type: str,
         source_id: int,
         total_amount: Decimal,
+        pull_source_ids: Optional[Sequence[int]] = None,
     ) -> Dict[str, Any]:
         if source_type == "sales_order":
             preview = await self.preview_pull_from_sales_order(tenant_id, source_id)
         elif source_type == "sales_delivery":
-            preview = await self.preview_pull_from_sales_delivery(tenant_id, source_id)
+            ids = self._normalize_source_ids(pull_source_ids or [source_id])
+            preview = (
+                await self.preview_pull_from_sales_deliveries(tenant_id, ids)
+                if len(ids) > 1
+                else await self.preview_pull_from_sales_delivery(tenant_id, ids[0])
+            )
         else:
             raise BusinessLogicError(f"不支持的加载源单类型: {source_type}")
         if preview.get("has_blocking_issues"):
@@ -504,7 +661,11 @@ class ReceivablePullService(AppBaseService[Receivable]):
         items = preview.get("items") or []
         if not items:
             raise BusinessLogicError("无可应收金额")
-        max_push = Decimal(str(items[0].get("max_push_quantity") or 0))
+        max_push = Decimal(str(preview.get("max_push_total") or 0))
+        if max_push <= 0:
+            max_push = sum(
+                Decimal(str(item.get("max_push_quantity") or 0)) for item in items
+            )
         if total_amount > max_push:
             raise BusinessLogicError(f"应收金额 {total_amount} 超过可应收金额 {max_push}")
         return preview
@@ -518,6 +679,7 @@ class ReceivablePullService(AppBaseService[Receivable]):
         net_amount: Decimal,
         preview: Optional[Dict[str, Any]] = None,
         recognition_gross: bool = False,
+        pull_source_ids: Optional[Sequence[int]] = None,
     ) -> Dict[str, Any]:
         """
         计算应收开立金额与应自动核销的预收。
@@ -530,16 +692,22 @@ class ReceivablePullService(AppBaseService[Receivable]):
             source_type=source_type,
             source_id=source_id,
             total_amount=net_amount,
+            pull_source_ids=pull_source_ids,
         )
         items = preview.get("items") or []
         if not items:
             raise BusinessLogicError("无可应收金额")
-        row = items[0]
-        gross = Decimal(str(row.get("quantity") or 0))
-        pushed = Decimal(str(row.get("pushed_quantity") or 0))
-        prepaid_avail = Decimal(str(row.get("prepaid_offset") or 0))
         net = Decimal(str(net_amount)).quantize(Decimal("0.01"))
-        remaining_gross = max(Decimal("0"), (gross - pushed).quantize(Decimal("0.01")))
+        remaining_gross = Decimal(str(preview.get("max_push_total") or 0)).quantize(
+            Decimal("0.01")
+        )
+        if remaining_gross <= 0:
+            remaining_gross = sum(
+                Decimal(str(item.get("max_push_quantity") or 0)) for item in items
+            ).quantize(Decimal("0.01"))
+        prepaid_avail = Decimal(str(preview.get("prepaid_offset_total") or 0))
+        if prepaid_avail <= 0 and len(items) == 1:
+            prepaid_avail = Decimal(str(items[0].get("prepaid_offset") or 0))
         prepaid_apply = Decimal("0.00")
         if recognition_gross:
             gross_this = net
@@ -614,15 +782,32 @@ class ReceivablePullService(AppBaseService[Receivable]):
             for receipt in receipts:
                 if remaining <= 0:
                     break
-                unsettled = Decimal(str(receipt.unsettled_amount or 0))
+                receivable = await Receivable.get_or_none(
+                    tenant_id=tenant_id, id=int(receivable_id), deleted_at__isnull=True
+                )
+                if not receivable:
+                    break
+                rec_remaining = Decimal(str(receivable.remaining_amount or 0)).quantize(
+                    Decimal("0.01")
+                )
+                if rec_remaining <= 0:
+                    break
+                fresh_receipt = await Receipt.get_or_none(
+                    tenant_id=tenant_id, id=int(receipt.id), deleted_at__isnull=True
+                )
+                if not fresh_receipt:
+                    continue
+                unsettled = Decimal(str(fresh_receipt.unsettled_amount or 0)).quantize(
+                    Decimal("0.01")
+                )
                 if unsettled <= 0:
                     continue
-                chunk = min(remaining, unsettled).quantize(Decimal("0.01"))
+                chunk = min(remaining, unsettled, rec_remaining).quantize(Decimal("0.01"))
                 if chunk <= 0:
                     continue
                 await prep_svc.apply_receipt_to_receivable(
                     tenant_id,
-                    receipt_id=int(receipt.id),
+                    receipt_id=int(fresh_receipt.id),
                     receivable_id=int(receivable_id),
                     amount=chunk,
                     operator_id=operator_id,

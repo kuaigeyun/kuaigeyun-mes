@@ -65,6 +65,41 @@ def HTTPException(*, status_code: int, detail: str, **kwargs) -> FastAPIHTTPExce
 
 
 @router.post(
+    "/purchase-requisitions/draft-from-demand-computation-items",
+    summary="Draft purchase requisition create payload from demand computation lines",
+    dependencies=[Depends(require_permission_codes("kuaizhizao:purchase-requisition:create"))],
+)
+async def draft_purchase_requisition_from_demand_computation_items(
+    data: PullFromDemandComputationItemsRequest,
+    current_user: User = Depends(get_current_user),
+    tenant_id: int = Depends(get_current_tenant),
+):
+    from apps.kuaizhizao.services.document_push_pull_service import DocumentPushPullService
+
+    item_required_dates = {
+        int(row.item_id): row.required_date
+        for row in (data.item_required_dates or [])
+    } or None
+    try:
+        return await DocumentPushPullService().draft_purchase_requisition_from_demand_computation_items(
+            tenant_id=tenant_id,
+            selected_item_ids=data.selected_item_ids,
+            item_required_dates=item_required_dates,
+            include_sales_order_attachments=bool(data.include_sales_order_attachments),
+        )
+    except NotFoundError as e:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))
+    except BusinessLogicError as e:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
+    except Exception:
+        logger.exception("从需求计算行生成采购申请草稿失败")
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="从需求计算行生成采购申请草稿失败",
+        )
+
+
+@router.post(
     "/purchase-requisitions/pull-from-demand-computation-items",
     summary="Create purchase requisition from demand computation lines",
     dependencies=[Depends(require_permission_codes("kuaizhizao:purchase-requisition:create"))],

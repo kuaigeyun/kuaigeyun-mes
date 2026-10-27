@@ -39,6 +39,10 @@ _INBOUND_ONLY_HISTORY_PERMISSION: dict[str, tuple[str, ...]] = {
         "master-data:warehouse:warehouse:read",
         "master-data:warehouse:warehouse:update",
     ),
+    "storage_location": (
+        "master-data:warehouse:storage-location:read",
+        "master-data:warehouse:storage-location:update",
+    ),
     "customer": (
         "master-data:supply-chain:customer:read",
         "master-data:supply-chain:customer:update",

@@ -1411,7 +1411,7 @@ caddy_diagnose_start_failure() {
     if caddy_https_enabled; then
         log_error "HTTPS 需 caddy 绑定 80/443：sudo setcap 'cap_net_bind_service=+ep' $(command -v caddy 2>/dev/null || echo caddy)"
         log_error "并确认 80/443 公网可达、系统 caddy.service 已 stop+disable"
-        log_error "HTTPS 需 apex 与 www 均解析到本机（例如 kuaigeyun.com 与 www.kuaigeyun.com）"
+        log_error "HTTPS 需站点域名解析到本机；apex（如 example.com）另需 www 解析；子域（如 z.example.com）勿强求 www"
     fi
 }
 
@@ -2169,10 +2169,16 @@ caddy_site_addr_for_domain() {
         return 0
     fi
     if [ "$CADDY_ENABLE_LETSENCRYPT" = "true" ]; then
-        local apex www_host
+        local apex www_host label_count
         apex="$(caddy_domain_apex "$domain")"
-        www_host="$(caddy_domain_www "$domain")"
-        echo "${apex}, ${www_host}"
+        # 仅 apex（两段，如 example.com）自动挂 www；子域（如 z.z-erp.vip）只绑配置域名
+        label_count="$(printf '%s' "$apex" | awk -F. '{print NF}')"
+        if [ "$label_count" -eq 2 ]; then
+            www_host="$(caddy_domain_www "$domain")"
+            echo "${apex}, ${www_host}"
+        else
+            echo "${apex}"
+        fi
     else
         echo "http://${domain}:${PROXY_PORT}"
     fi
@@ -2183,13 +2189,17 @@ prod_cors_origins() {
     load_deploy_env
     [ -n "$server_ip" ] || server_ip="$(read_deploy_env_value SERVER_IP || true)"
     [ -n "$server_ip" ] || server_ip="$(detect_server_ip)"
-    local base_url cors apex www_host
+    local base_url cors apex www_host label_count
     if [ -n "$CADDY_DOMAIN" ]; then
         if [ "$CADDY_ENABLE_LETSENCRYPT" = "true" ]; then
             apex="$(caddy_domain_apex "$CADDY_DOMAIN")"
-            www_host="$(caddy_domain_www "$CADDY_DOMAIN")"
             base_url="https://${apex}"
-            cors="${base_url},https://${www_host},http://${apex}:${PROXY_PORT},http://${www_host}:${PROXY_PORT},http://${server_ip}:${PROXY_PORT},http://127.0.0.1:${PROXY_PORT},http://localhost:${PROXY_PORT}"
+            cors="${base_url},http://${apex}:${PROXY_PORT},http://${server_ip}:${PROXY_PORT},http://127.0.0.1:${PROXY_PORT},http://localhost:${PROXY_PORT}"
+            label_count="$(printf '%s' "$apex" | awk -F. '{print NF}')"
+            if [ "$label_count" -eq 2 ]; then
+                www_host="$(caddy_domain_www "$CADDY_DOMAIN")"
+                cors="${cors},https://${www_host},http://${www_host}:${PROXY_PORT}"
+            fi
         else
             base_url="http://${CADDY_DOMAIN}:${PROXY_PORT}"
             cors="${base_url},http://${server_ip}:${PROXY_PORT},http://127.0.0.1:${PROXY_PORT},http://localhost:${PROXY_PORT}"
@@ -2321,7 +2331,14 @@ collect_prod_domain_https_config() {
             set_deploy_env_value CADDY_ENABLE_LETSENCRYPT "$enable_le"
             load_deploy_env
             if [ "$enable_le" = "true" ]; then
-                log_ok "已配置: https://${domain} 与 https://$(caddy_domain_www "$domain")（${domain} 与 www 均需 DNS 指向本机且公网 80 可达）"
+                local _apex _labels
+                _apex="$(caddy_domain_apex "$domain")"
+                _labels="$(printf '%s' "$_apex" | awk -F. '{print NF}')"
+                if [ "$_labels" -eq 2 ]; then
+                    log_ok "已配置: https://${_apex} 与 https://$(caddy_domain_www "$domain")（apex 与 www 均需 DNS 指向本机且公网 80/443 可达）"
+                else
+                    log_ok "已配置: https://${_apex}（子域仅绑此主机名；需 DNS 指向本机且公网 80/443 可达）"
+                fi
             else
                 log_ok "已配置: http://${domain}:${PROXY_PORT}"
             fi

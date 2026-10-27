@@ -284,10 +284,21 @@ async def assert_sales_order_code_change_allowed(
     )
     if not editable:
         if reason == REASON_MANUAL_EDIT_DISABLED:
-            raise BusinessLogicError("当前编号规则不允许手工修改订单编号")
+            raise BusinessLogicError("当前编号规则不允许手工修改订单编号，请在编号规则中开启「允许手工修改」后再试")
         if reason == REASON_HAS_DOWNSTREAM:
-            raise BusinessLogicError("销售订单已有下游单据，不可修改编号")
-        raise BusinessLogicError("当前状态不可修改销售订单编号")
+            docs = await list_sales_order_active_downstream_documents(tenant_id, int(order.id))
+            labels = format_sales_order_downstream_labels(docs)
+            if labels:
+                raise BusinessLogicError(
+                    f"本销售订单已生成下游单据（{labels}），订单编号不可再修改。"
+                    "请先处理或作废相关下游单据后再改号。"
+                )
+            raise BusinessLogicError(
+                "本销售订单已生成下游单据，订单编号不可再修改。请先处理或作废相关下游单据后再改号。"
+            )
+        raise BusinessLogicError(
+            "当前销售订单不允许修改订单编号（仅草稿或无下游单据时可改）"
+        )
 
     exists = await CodeGenerationService._check_code_exists(
         tenant_id=tenant_id,

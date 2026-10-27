@@ -243,9 +243,6 @@ import {
   pushSalesOrderToInvoice,
   pushSalesOrderToPrepayment,
   pushSalesOrderToSalesReturn,
-  pullSalesOrderFromQuotation,
-  pullSalesOrderFromSalesContract,
-  pullSalesOrderFromSalesReview,
   withdrawSalesOrderFromComputation,
   createSalesOrderReminder,
   bulkSubmitSalesOrders,
@@ -296,8 +293,27 @@ import { OrderLineVariantAttributesCell } from '../../../../master-data/componen
 import { parseVariantAttributesValue } from '../../../../master-data/components/VariantAttributeFields';
 import dayjs from 'dayjs';
 import { normalizeFormListItems } from '../../../../../utils/formListItems';
+import {
+  buildDocumentCreateDraftKey,
+  clearDocumentFormDraft,
+  getDocumentFormDraft,
+} from '../../../../../utils/documentFormDraftCache';
+import {
+  handoffQuotationToSalesOrderCreate,
+  handoffSalesContractToSalesOrderCreate,
+  handoffSalesReviewToSalesOrderCreate,
+  handoffSalesOrderToWorkOrderPull,
+  handoffSalesOrderToPurchaseOrderCreate,
+  handoffSalesOrderToPurchaseRequisitionCreate,
+  hydrateDocumentFlowCreateFormValues,
+} from '../../../utils/documentFlowHandoff';
 import { buildFutureDateShortcutFieldProps, FutureDatePicker } from '../../../../../utils/futureDatePickerShortcuts';
-import { coerceFormDate, toApiDateString, formDateRangeFormItemProps } from '../../../../../utils/formDate';
+import {
+  coerceFormDate,
+  toApiDateString,
+  formDateFormItemProps,
+  formDateRangeFormItemProps,
+} from '../../../../../utils/formDate';
 import { generateCode, testGenerateCode, getCodeRulePageConfig } from '../../../../../services/codeRule';
 import { isAutoGenerateEnabled, getPageRuleCode } from '../../../../../utils/codeRulePage';
 import CodeField from '../../../../../components/code-field';
@@ -658,6 +674,8 @@ const SalesOrdersPage: React.FC = () => {
   const isEditPage = editRouteId != null && Number.isFinite(editRouteId) && editRouteId > 0;
   const isFormPage = isCreatePage || isEditPage;
   const formPageInitializedRef = useRef(false);
+  const salesOrderCreateDraftKeyRef = useRef<string | null>(null);
+  const documentFlowSubmitExtrasRef = useRef<Record<string, unknown> | null>(null);
   const queryClient = useQueryClient();
   const actionRef = useRef<ActionType>(null);
   const [listScopeFilter, setListScopeFilter] = useState<SalesOrderListScope>(
@@ -1289,79 +1307,133 @@ const SalesOrdersPage: React.FC = () => {
     notes: '',
   };
 
-  async function initSalesOrderCreateForm(options?: { customerId?: number }) {
-    setFormEditOrder(null);
-    lastHeaderDeliveryRef.current = null;
-    resetSalesOrderFormFieldValues();
-    setTermTemplateTerms([]);
-    setTermPlaceholderValues({});
-    setTermsPreview([]);
-    formRef.current?.resetFields();
-    setTimeout(() => {
-      const defaultSalesman = resolveDefaultSalesOrderSalesman();
-      formRef.current?.setFieldsValue({
-        price_type: DEFAULT_SALES_PRICE_TYPE,
-        items: [defaultOrderItem],
-        order_date: dayjs(),
-        ...defaultSalesman,
-      });
-      lastPriceTypeRef.current = DEFAULT_SALES_PRICE_TYPE;
-      const prefillCustomerId = options?.customerId;
-      if (prefillCustomerId != null) {
-        const c = customers.find((x) => x.id === prefillCustomerId);
-        if (c) {
-          const sId = (c as any).salesmanId ?? (c as any).salesman_id;
-          const salesman = users.find((u) => u.id === sId);
-          const sName = normalizeUserDisplayName(
-            (c as any).salesmanName ??
-            (c as any).salesman_name ??
-            (salesman ? (salesman.full_name || salesman.username) : ''),
-          );
-          formRef.current?.setFieldsValue({
-            customer_id: c.id,
-            customer_name: c.name ?? (c as any).customer_name,
-            customer_contact: (c as any).contactPerson ?? (c as any).contact_person ?? (c as any).contact,
-            customer_phone: (c as any).phone ?? (c as any).customer_phone,
-            ...(sId != null && sId !== '' && Number.isFinite(Number(sId))
-              ? {
-                  salesman_id: Number(sId),
-                  salesman_name: normalizeUserDisplayName(sName),
-                }
-              : {}),
-            shipping_address: (c as any).address ?? (c as any).shipping_address,
-          });
-        }
-      }
-    }, 100);
-    let ruleCode = getPageRuleCode('kuaizhizao-sales-order');
-    let autoGenerate = isAutoGenerateEnabled('kuaizhizao-sales-order');
-    try {
-      const pageConfig = await getCodeRulePageConfig('kuaizhizao-sales-order');
-      if (pageConfig?.ruleCode) {
-        ruleCode = pageConfig.ruleCode;
-        autoGenerate = !!pageConfig.autoGenerate;
-      }
-    } catch {}
-    if (autoGenerate && ruleCode) {
-      setEffectiveRuleCode(ruleCode);
-      try {
-        const codeResponse = await testGenerateCode({
-          rule_code: ruleCode,
-          check_duplicate: true,
-          entity_type: 'sales_order',
-        });
-        const preview = codeResponse.code;
-        setPreviewCode(preview ?? null);
-        formRef.current?.setFieldsValue({ order_code: preview ?? '' });
-      } catch (error: any) {
-        console.warn('销售订单编号预生成失败:', error);
-        setPreviewCode(null);
-      }
-    } else {
-      setPreviewCode(null);
-      setEffectiveRuleCode(null);
+  const createFormSeed = useMemo(() => {
+    if (!isCreatePage) return null;
+    const flowBody =
+      location.state &&
+      typeof location.state === 'object' &&
+      (location.state as { documentFlowCreate?: unknown }).documentFlowCreate &&
+      typeof (location.state as { documentFlowCreate?: unknown }).documentFlowCreate === 'object'
+        ? ((location.state as { documentFlowCreate: Record<string, unknown> }).documentFlowCreate)
+        : null;
+    if (flowBody) {
+      const {
+        _documentFlowMeta: _meta,
+        documentFlowSourceType: _sourceType,
+        documentFlowSourceId: _sourceId,
+        documentFlowSourceItemIds: _sourceItemIds,
+        documentFlowReleaseLines: _releaseLines,
+        ...rawValues
+      } = flowBody;
+      const hydrated = hydrateDocumentFlowCreateFormValues(rawValues);
+      const items = normalizeFormListItems<any>(hydrated.items).map((item) => ({
+        ...item,
+        material_id: item.material_id != null ? Number(item.material_id) : undefined,
+        required_quantity: Number(item.required_quantity) || 0,
+        unit_price: item.unit_price != null ? Number(item.unit_price) : undefined,
+        tax_rate: item.tax_rate != null ? Number(item.tax_rate) : 0,
+        item_amount: item.item_amount != null ? Number(item.item_amount) : undefined,
+        is_gift: Boolean(item.is_gift),
+        delivery_date:
+          item.delivery_date != null ? coerceFormDate(item.delivery_date) ?? undefined : undefined,
+        variant_attributes: (() => {
+          const va = item.variant_attributes;
+          return parseVariantAttributesValue(va) ?? (va == null ? undefined : va);
+        })(),
+      }));
+      const customerIdRaw = hydrated.customer_id;
+      return {
+        ...hydrated,
+        revenue_recognition:
+          (hydrated.revenue_recognition as string | undefined) ?? orgRevenueRecognitionDefault,
+        items,
+        customer_id:
+          customerIdRaw != null && Number.isFinite(Number(customerIdRaw))
+            ? Number(customerIdRaw)
+            : undefined,
+        order_date: coerceFormDate(hydrated.order_date) ?? dayjs(),
+        delivery_date: coerceFormDate(hydrated.delivery_date) ?? undefined,
+      };
     }
-  }
+    if (new URLSearchParams(location.search || '').get('flow')) return null;
+    const customerIdRaw = new URLSearchParams(location.search || '').get('customerId');
+    const customerId = customerIdRaw != null ? Number(customerIdRaw) : NaN;
+    const seed: Record<string, unknown> = {
+      price_type: DEFAULT_SALES_PRICE_TYPE,
+      order_date: dayjs(),
+      currency_code: defaultSalesOrderCurrency,
+      exchange_rate: 1,
+      items: [{ ...defaultOrderItem }],
+      ...resolveDefaultSalesOrderSalesman(),
+    };
+    if (Number.isFinite(customerId) && customerId > 0) {
+      seed.customer_id = customerId;
+    }
+    return seed;
+  }, [
+    defaultSalesOrderCurrency,
+    isCreatePage,
+    location.search,
+    location.state,
+    orgRevenueRecognitionDefault,
+  ]);
+
+  useEffect(() => {
+    if (isCreatePage && !salesNodeEnabled.sales_order) {
+      messageApi.warning(t('app.kuaizhizao.salesOrder.nodeCreateDisabled'));
+      leaveSalesOrderFormPage();
+      return;
+    }
+    if (!isCreatePage || !createFormSeed) {
+      if (!isCreatePage) {
+        documentFlowSubmitExtrasRef.current = null;
+        salesOrderCreateDraftKeyRef.current = null;
+      }
+      return;
+    }
+    const flowBody =
+      location.state &&
+      typeof location.state === 'object'
+        ? (location.state as { documentFlowCreate?: Record<string, unknown> }).documentFlowCreate
+        : undefined;
+    if (!flowBody) {
+      documentFlowSubmitExtrasRef.current = null;
+      salesOrderCreateDraftKeyRef.current = null;
+      lastPriceTypeRef.current = DEFAULT_SALES_PRICE_TYPE;
+      lastHeaderDeliveryRef.current = null;
+      return;
+    }
+    documentFlowSubmitExtrasRef.current = {
+      documentFlowSourceType: flowBody.documentFlowSourceType,
+      documentFlowSourceId: flowBody.documentFlowSourceId,
+      documentFlowSourceItemIds: flowBody.documentFlowSourceItemIds,
+      ...(flowBody.documentFlowReleaseLines != null
+        ? { documentFlowReleaseLines: flowBody.documentFlowReleaseLines }
+        : {}),
+    };
+    const sp = new URLSearchParams(location.search || '');
+    sp.delete('_refresh');
+    const draftSearch = sp.toString() ? `?${sp.toString()}` : '';
+    salesOrderCreateDraftKeyRef.current = buildDocumentCreateDraftKey(
+      'kuaizhizao:sales-order',
+      location.pathname,
+      draftSearch,
+    );
+    lastHeaderDeliveryRef.current = coerceFormDate(createFormSeed.delivery_date);
+    lastPriceTypeRef.current = normalizeSalesPriceType(createFormSeed.price_type as string | undefined);
+  }, [
+    createFormSeed,
+    isCreatePage,
+    leaveSalesOrderFormPage,
+    location.pathname,
+    location.search,
+    location.state,
+    messageApi,
+    salesNodeEnabled.sales_order,
+    t,
+  ]);
+
+
 
   const handleCreate = (options?: { customerId?: number }) => {
     if (!salesNodeEnabled.sales_order) {
@@ -1497,23 +1569,11 @@ const SalesOrdersPage: React.FC = () => {
   }
 
   useEffect(() => {
-    if (!isFormPage || formPageInitializedRef.current) return;
+    if (!isEditPage || formPageInitializedRef.current || editRouteId == null) return;
     formPageInitializedRef.current = true;
-    if (isCreatePage) {
-      if (!salesNodeEnabled.sales_order) {
-        messageApi.warning(t('app.kuaizhizao.salesOrder.nodeCreateDisabled'));
-        leaveSalesOrderFormPage();
-        return;
-      }
-      const raw = searchParams.get('customerId');
-      const customerId = raw != null ? Number(raw) : NaN;
-      void initSalesOrderCreateForm(
-        Number.isFinite(customerId) && customerId > 0 ? { customerId } : undefined,
-      );
-    } else if (editRouteId) {
-      void initSalesOrderEditForm(editRouteId);
-    }
-  }, [isFormPage, isCreatePage, editRouteId, salesNodeEnabled.sales_order, navigate, messageApi, searchParams]);
+    void initSalesOrderEditForm(editRouteId);
+  }, [isEditPage, editRouteId]);
+
 
   /**
    * 处理编辑销售订单
@@ -2107,8 +2167,25 @@ const SalesOrdersPage: React.FC = () => {
         updateRes = await updateSalesOrder(editRouteId, values);
         orderId = editRouteId;
       } else {
-        const res = await createSalesOrder(values);
+        const flowExtras = documentFlowSubmitExtrasRef.current;
+        const payload =
+          flowExtras ?
+            {
+              ...values,
+              ...flowExtras,
+            }
+          : values;
+        const res = await createSalesOrder(payload);
         orderId = (res as any)?.id;
+        if (flowExtras && orderId != null) {
+          documentFlowSubmitExtrasRef.current = null;
+          if (salesOrderCreateDraftKeyRef.current) {
+            clearDocumentFormDraft(salesOrderCreateDraftKeyRef.current);
+            salesOrderCreateDraftKeyRef.current = null;
+          }
+          invalidateMenuBadge();
+          actionRef.current?.reload();
+        }
       }
 
       if (orderId != null) {
@@ -2170,7 +2247,7 @@ const SalesOrdersPage: React.FC = () => {
       }
     } catch (error: any) {
       console.error(error);
-      messageApi.error(error.message || t('common.operationFailed'));
+      messageApi.error(salesOrderCatchMessage(error, t('common.operationFailed')));
     }
   };
 
@@ -2553,16 +2630,36 @@ const SalesOrdersPage: React.FC = () => {
           }
           selectedQuantities[id] = qty;
         }
-        const res = await pushPreviewAction.doPush({
+        const pushPayload = {
           selected_item_ids: selectedIds,
           selected_quantities: selectedQuantities,
-        });
-        messageApi.success(
-          res?.message ||
-            (pushPreviewData.target_type === 'purchase_requisition'
-              ? t('app.kuaizhizao.salesOrder.purchaseRequisitionCreated')
-              : t('app.kuaizhizao.salesOrder.purchaseOrderCreated')),
-        );
+        };
+        if (pushPreviewData.target_type === 'purchase_requisition') {
+          await handoffSalesOrderToPurchaseRequisitionCreate(
+            navigate,
+            pushPreviewAction.orderId,
+            pushPayload,
+          );
+          messageApi.success(
+            t('app.kuaizhizao.documentFlow.openedDownstreamCreate', {
+              target: pushToPurchaseRequisitionAction.targetLabel,
+            }),
+          );
+        } else {
+          await handoffSalesOrderToPurchaseOrderCreate(
+            navigate,
+            pushPreviewAction.orderId,
+            pushPayload,
+          );
+          messageApi.success(
+            t('app.kuaizhizao.documentFlow.openedDownstreamCreate', {
+              target: pushToPurchaseOrderAction.targetLabel,
+            }),
+          );
+        }
+        setPushPreviewOpen(false);
+        pushPreviewAction.onSuccess?.();
+        return;
       } else if (pushPreviewData.target_type === 'sales_delivery') {
         const rows = (pushPreviewData.items || []).filter((row: any) => Number(row?.item_id) > 0);
         const rowById = new Map<number, any>();
@@ -2896,13 +2993,24 @@ const SalesOrdersPage: React.FC = () => {
       messageApi.warning(t('app.kuaizhizao.salesOrder.nodeWorkOrderDisabled'));
       return;
     }
-    showPushPreviewModal(
-      'work_order',
-      () => previewPushSalesOrderToWorkOrder(id),
-      (payload?: any) => pushSalesOrderToWorkOrder(id, payload),
-      () => refreshDrawerOrder(id),
-      id,
-    );
+    try {
+      const preview = await previewPushSalesOrderToWorkOrder(id);
+      if (preview.has_blocking_issues) {
+        messageApi.warning(
+          salesOrderCapabilityReasonMessage(preview.blocking_reason, t) ||
+            t('app.kuaizhizao.salesOrder.pushFailed'),
+        );
+        return;
+      }
+      handoffSalesOrderToWorkOrderPull(navigate, id);
+      messageApi.success(
+        t('app.kuaizhizao.documentFlow.openedDownstreamCreate', {
+          target: pushToWorkOrderAction.targetLabel,
+        }),
+      );
+    } catch (error: any) {
+      messageApi.error(error?.message || t('app.kuaizhizao.salesOrder.pushFailed'));
+    }
   };
 
   /** 下推采购申请（外购件，含预览） */
@@ -3011,19 +3119,13 @@ const SalesOrdersPage: React.FC = () => {
         return;
       }
       try {
-        const result = await pullSalesOrderFromQuotation(selectedId);
-        messageApi.success(
-          result?.message ||
-            t('app.kuaizhizao.salesOrder.createdFromQuotation', {
-              code: result?.sales_order?.order_code || '',
-            }),
-        );
+        await handoffQuotationToSalesOrderCreate(navigate, selectedId);
         pullFromQuotationQuery.closeModal();
-        invalidateMenuBadge();
-    actionRef.current?.reload();
-        if (result?.sales_order?.id) {
-          refreshDrawerOrder(result.sales_order.id);
-        }
+        messageApi.success(
+          t('app.kuaizhizao.documentFlow.openedDownstreamCreate', {
+            target: pullFromQuotationAction.targetLabel,
+          }),
+        );
       } catch (error: any) {
         messageApi.error(
           salesOrderCatchMessage(
@@ -3099,19 +3201,13 @@ const SalesOrdersPage: React.FC = () => {
         return;
       }
       try {
-        const result = await pullSalesOrderFromSalesContract(selectedId);
+        await handoffSalesContractToSalesOrderCreate(navigate, selectedId);
         messageApi.success(
-          result?.message ||
-            t('app.kuaizhizao.salesOrder.pullContract.success', {
-              code: result?.sales_order?.order_code || '',
-            }),
+          t('app.kuaizhizao.documentFlow.openedDownstreamCreate', {
+            target: pullFromSalesContractAction.targetLabel,
+          }),
         );
         pullFromSalesContractQuery.closeModal();
-        invalidateMenuBadge();
-    actionRef.current?.reload();
-        if (result?.sales_order?.id) {
-          refreshDrawerOrder(result.sales_order.id);
-        }
       } catch (error: any) {
         messageApi.error(
           salesOrderCatchMessage(
@@ -3186,20 +3282,13 @@ const SalesOrdersPage: React.FC = () => {
         return;
       }
       try {
-        const result = await pullSalesOrderFromSalesReview(selectedId);
+        await handoffSalesReviewToSalesOrderCreate(navigate, selectedId);
         messageApi.success(
-          result?.message ||
-            t('app.kuaizhizao.salesOrder.createdFromQuotation', {
-              code: result?.sales_order?.order_code || result?.sales_order_code || '',
-            }),
+          t('app.kuaizhizao.documentFlow.openedDownstreamCreate', {
+            target: pullFromSalesReviewAction.targetLabel,
+          }),
         );
         pullFromSalesReviewQuery.closeModal();
-        invalidateMenuBadge();
-    actionRef.current?.reload();
-        const orderId = result?.sales_order?.id ?? result?.sales_order_id;
-        if (orderId) {
-          refreshDrawerOrder(orderId);
-        }
       } catch (error: any) {
         messageApi.error(
           salesOrderCatchMessage(
@@ -3767,8 +3856,10 @@ const SalesOrdersPage: React.FC = () => {
           material_id: m.id,
           material_code: mainCode,
           material_name: m.name ?? '',
-          material_spec: snap.specification ?? m.specification ?? '',
-          material_model: snap.model ?? m.model ?? '',
+          material_spec: pricing.material_spec ?? snap.specification ?? m.specification ?? '',
+          material_model: pricing.material_model ?? snap.model ?? m.model ?? '',
+          partner_material_code: pricing.partner_material_code ?? '',
+          partner_material_name: pricing.partner_material_name ?? '',
           material_unit: m.baseUnit ?? '',
           required_quantity: 1,
           delivery_date: coerceFormDate(formRef.current?.getFieldValue('delivery_date')) ?? undefined,
@@ -4994,6 +5085,7 @@ const SalesOrdersPage: React.FC = () => {
             name="order_date"
             label={t('app.kuaizhizao.salesOrder.orderDate')}
             rules={[{ required: true, message: t('app.kuaizhizao.salesOrder.orderDateRequired') }]}
+            {...formDateFormItemProps}
             fieldProps={{
               style: { width: '100%' },
               onChange: (value: unknown) => {
@@ -5025,6 +5117,7 @@ const SalesOrdersPage: React.FC = () => {
                 },
               },
             ]}
+            {...formDateFormItemProps}
             fieldProps={buildFutureDateShortcutFieldProps({
               getForm: () => formRef.current,
               fieldName: 'delivery_date',
@@ -5922,7 +6015,15 @@ const SalesOrdersPage: React.FC = () => {
           }
         >
           <div className="form-modal-content-inner">
+              {isCreatePage && !createFormSeed ? (
+                <Alert
+                  type="error"
+                  showIcon
+                  title={t('app.kuaizhizao.documentFlow.draftMissing')}
+                />
+              ) : (
               <ProForm
+                key={isCreatePage ? `sales-order-create:${location.search}` : `sales-order-edit:${editRouteId ?? ''}`}
                 formRef={formRef}
                 layout="vertical"
                 submitter={false}
@@ -5942,20 +6043,11 @@ const SalesOrdersPage: React.FC = () => {
                   const text = first?.errors?.filter(Boolean)[0];
                   messageApi.error(text || t('components.layoutTemplates.formModal.checkFormHint'));
                 }}
-                initialValues={
-                  isCreatePage
-                    ? {
-                        price_type: DEFAULT_SALES_PRICE_TYPE,
-                        order_date: dayjs(),
-                        currency_code: defaultSalesOrderCurrency,
-                        exchange_rate: 1,
-                        items: [{ ...defaultOrderItem }],
-                      }
-                    : undefined
-                }
+                initialValues={isCreatePage ? createFormSeed ?? undefined : undefined}
               >
                 {salesOrderFormItemContent}
               </ProForm>
+              )}
             </div>
         </DocumentFormPageLayout>
         {salesOrderFormAuxModals}

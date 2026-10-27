@@ -390,16 +390,19 @@ class APIService:
             MEASUREUNITS_PRESET_CODE_SUFFIX,
             SUPPLIER_PRESET_CODE_SUFFIX,
             WAREHOUSE_PRESET_CODE_SUFFIX,
-            build_material_group_goods_class_preset,
+            LOCATION_PRESET_CODE_SUFFIX,
             IM_PURINBILL_ADD2_PRESET_CODE_SUFFIX,
+            CUSTOMER_GETCUSTOMER_PRESET_CODE_SUFFIX,
             SUPPLIER_GETSUPPLIER_PRESET_CODE_SUFFIX,
             inventory_balance_preset_needs_upgrade,
             im_purinbill_add2_preset_needs_upgrade,
+            customer_getcustomer_preset_needs_upgrade,
             supplier_getsupplier_preset_needs_upgrade,
             kingdee_inventory_balance_api_upgrade_fields,
             kingdee_material_group_api_upgrade_fields,
             kingdee_supplier_api_upgrade_fields,
             list_kingdee_cosmic_api_presets,
+            location_preset_needs_upgrade,
             material_group_preset_needs_upgrade,
             material_preset_needs_upgrade,
             measureunits_preset_needs_upgrade,
@@ -407,6 +410,7 @@ class APIService:
             resolve_preset_api_code,
             resolve_preset_sync_direction,
             supplier_preset_needs_upgrade,
+            kingdee_location_api_upgrade_fields,
             kingdee_warehouse_api_upgrade_fields,
             warehouse_preset_needs_upgrade,
         )
@@ -432,6 +436,23 @@ class APIService:
         skipped: List[str] = []
         categorized: List[str] = []
         upgraded: List[str] = []
+        # 废弃 GMC 商品分类预设：软删本连接器下遗留接口，不再加载
+        from tortoise.expressions import Q
+
+        from core.utils.timezone_utils import resolve_business_datetime
+
+        obsolete_goods = await API.filter(
+            tenant_id=tenant_id,
+            integration_config_id=integration.id,
+            deleted_at__isnull=True,
+        ).filter(
+            Q(code__endswith="query_goods_class")
+            | Q(path__icontains="mdr_goodsclass")
+            | Q(path__icontains="getMalGoodsClass")
+        )
+        for row in obsolete_goods:
+            row.deleted_at = resolve_business_datetime()
+            await row.save(update_fields=["deleted_at", "updated_at"])
         for preset in presets:
             code_suffix = str(preset["code_suffix"] or "").strip()
             if allowed_suffixes is not None and code_suffix not in allowed_suffixes:
@@ -453,6 +474,33 @@ class APIService:
                     )
                 ):
                     fields = kingdee_warehouse_api_upgrade_fields()
+                    existing.path = fields["path"]
+                    existing.name = fields["name"]
+                    existing.description = fields["description"]
+                    existing.method = fields.get("method") or existing.method or "POST"
+                    existing.request_params = fields.get("request_params")
+                    existing.request_body = fields.get("request_body") or {}
+                    await existing.save(
+                        update_fields=[
+                            "path",
+                            "name",
+                            "description",
+                            "method",
+                            "request_params",
+                            "request_body",
+                            "updated_at",
+                        ]
+                    )
+                    upgraded.append(code)
+                elif (
+                    code_suffix == LOCATION_PRESET_CODE_SUFFIX
+                    and location_preset_needs_upgrade(
+                        existing.path,
+                        existing.request_body,
+                        existing.method,
+                    )
+                ):
+                    fields = kingdee_location_api_upgrade_fields()
                     existing.path = fields["path"]
                     existing.name = fields["name"]
                     existing.description = fields["description"]
@@ -585,30 +633,6 @@ class APIService:
                         ]
                     )
                     upgraded.append(code)
-                elif (
-                    code_suffix == "query_goods_class"
-                    and "getmalgoodsclass" not in str(existing.path or "").lower()
-                ):
-                    gmc = build_material_group_goods_class_preset()
-                    existing.path = gmc["path"]
-                    existing.name = gmc["name"]
-                    existing.description = gmc["description"]
-                    existing.method = gmc.get("method") or "POST"
-                    existing.request_body = gmc.get("request_body") or {
-                        "pageNo": 1,
-                        "pageSize": 100,
-                    }
-                    await existing.save(
-                        update_fields=[
-                            "path",
-                            "name",
-                            "description",
-                            "method",
-                            "request_body",
-                            "updated_at",
-                        ]
-                    )
-                    upgraded.append(code)
                 elif code_suffix == MATERIAL_PRESET_CODE_SUFFIX and material_preset_needs_upgrade(
                     existing.path,
                     existing.request_body,
@@ -640,6 +664,28 @@ class APIService:
                 elif (
                     code_suffix == SUPPLIER_GETSUPPLIER_PRESET_CODE_SUFFIX
                     and supplier_getsupplier_preset_needs_upgrade(
+                        existing.path, existing.code
+                    )
+                ):
+                    existing.path = preset["path"]
+                    existing.name = preset["name"]
+                    existing.description = preset["description"]
+                    existing.method = preset.get("method") or existing.method or "POST"
+                    existing.request_body = preset.get("request_body") or existing.request_body
+                    await existing.save(
+                        update_fields=[
+                            "path",
+                            "name",
+                            "description",
+                            "method",
+                            "request_body",
+                            "updated_at",
+                        ]
+                    )
+                    upgraded.append(code)
+                elif (
+                    code_suffix == CUSTOMER_GETCUSTOMER_PRESET_CODE_SUFFIX
+                    and customer_getcustomer_preset_needs_upgrade(
                         existing.path, existing.code
                     )
                 ):
@@ -1382,6 +1428,32 @@ class APIService:
                 call_request_body = preset.get("request_body") or call_request_body
             api_path = call_path
         elif conn_type in ("kingdee_cosmic", "kingdee_xinghan", "kingdee_ai_suite") and (
+            is_cosmic_customer_getcustomer_api(path=api_path, code=str(api.code or ""))
+        ):
+            from core.services.integration.kingdee_cosmic_api_presets import (
+                build_customer_getcustomer_preset,
+                customer_getcustomer_preset_needs_upgrade,
+            )
+
+            if customer_getcustomer_preset_needs_upgrade(api_path, api.code):
+                preset = build_customer_getcustomer_preset()
+                api.path = preset["path"]
+                api.name = preset["name"]
+                api.description = preset["description"]
+                api.method = preset.get("method") or api.method or "POST"
+                api.request_body = preset.get("request_body") or api.request_body
+                await api.save(
+                    update_fields=[
+                        "path",
+                        "name",
+                        "description",
+                        "method",
+                        "request_body",
+                        "updated_at",
+                    ]
+                )
+                api_path = str(api.path or "").strip()
+        elif conn_type in ("kingdee_cosmic", "kingdee_xinghan", "kingdee_ai_suite") and (
             "query_supplier" in str(api.code or "")
             or "bd_supplier" in call_path.lower()
         ):
@@ -1443,6 +1515,26 @@ class APIService:
                 api.description,
             ):
                 fields = kingdee_warehouse_api_upgrade_fields()
+                call_path = str(fields["path"] or "").strip()
+                call_method = fields["method"]
+                call_request_body = fields.get("request_body") or {}
+                call_request_params = fields.get("request_params") or {}
+            api_path = call_path
+        elif conn_type in ("kingdee_cosmic", "kingdee_xinghan", "kingdee_ai_suite") and (
+            "query_location" in str(api.code or "")
+            or "bd_location" in call_path.lower()
+        ):
+            from core.services.integration.kingdee_cosmic_api_presets import (
+                kingdee_location_api_upgrade_fields,
+                location_preset_needs_upgrade,
+            )
+
+            if location_preset_needs_upgrade(
+                call_path,
+                call_method,
+                call_request_body,
+            ):
+                fields = kingdee_location_api_upgrade_fields()
                 call_path = str(fields["path"] or "").strip()
                 call_method = fields["method"]
                 call_request_body = fields.get("request_body") or {}

@@ -22,6 +22,14 @@ def test_cas_manufacturing_cost_accounts_sequential():
     assert codes == ["5001", "5101", "5201", "5301", "5401", "5402", "5403"]
 
 
+def test_cas_core_includes_1001_cash():
+    from apps.kuaizhizao.finance.services.gl.coa_templates import COA_TEMPLATES
+
+    codes = [row["account_code"] for row in COA_TEMPLATES["cas_manufacturing"]["accounts"]]
+    assert codes[0] == "1001"
+    assert COA_TEMPLATES["cas_manufacturing"]["accounts"][0]["account_name"] == "库存现金"
+
+
 def test_cas_core_equity_includes_4102():
     from apps.kuaicaiwu.services.gl.coa_templates import COA_TEMPLATES
 

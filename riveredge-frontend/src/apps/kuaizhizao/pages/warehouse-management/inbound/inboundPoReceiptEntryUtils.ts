@@ -12,35 +12,81 @@ export function formatStorageAreaOrLocationLabel(code?: string, name?: string): 
   return [c, n].filter(Boolean).join(' ').trim();
 }
 
+type StorageLocationListItem = {
+  id: number;
+  code?: string;
+  name?: string;
+  storageAreaId?: number | null;
+  storage_area_id?: number | null;
+  storageAreaCode?: string;
+  storage_area_code?: string;
+  storageAreaName?: string;
+  storage_area_name?: string;
+};
+
+function storageLocationAreaId(loc: StorageLocationListItem): number | null {
+  const raw = loc.storageAreaId ?? loc.storage_area_id;
+  if (raw == null || raw === '') return null;
+  const n = Number(raw);
+  return Number.isFinite(n) && n > 0 ? n : null;
+}
+
+/**
+ * 某仓库可选库位：该仓下属库区上的库位 + 未挂库区的独立仓位（金蝶 bd_location）。
+ * 与 MaterialForm 默认库位过滤一致，禁止只查「仓库→库区→库位」漏掉独立仓位。
+ */
 export async function fetchStorageLocationsForWarehouse(
   warehouseId: number,
 ): Promise<{ value: number; label: string; code: string }[]> {
-  const saRes = await storageAreaApi.list({
-    warehouse_id: warehouseId,
-    limit: 500,
-    is_active: true,
-  } as Parameters<typeof storageAreaApi.list>[0]);
-  const areas = (saRes as { items?: { id: number; code?: string; name?: string }[] })?.items ?? [];
-  const parts = await Promise.all(
-    areas.map(async (a) => {
-      const locRes = await storageLocationApi.list({
-        storage_area_id: a.id,
-        limit: 500,
-        is_active: true,
-      } as Parameters<typeof storageLocationApi.list>[0]);
-      const locs = (locRes as { items?: { id: number; code?: string; name?: string }[] })?.items ?? [];
-      const areaLabel = formatStorageAreaOrLocationLabel(a.code, a.name) || `库区${a.id}`;
-      return locs.map((l) => {
-        const locLabel = formatStorageAreaOrLocationLabel(l.code, l.name) || String(l.id);
-        return {
-          value: l.id,
-          label: `${areaLabel} - ${locLabel}`,
-          code: String(l.code || ''),
-        };
-      });
-    }),
+  const wid = Number(warehouseId);
+  if (!Number.isFinite(wid) || wid <= 0) return [];
+
+  const [saRes, locRes] = await Promise.all([
+    storageAreaApi.list({
+      warehouse_id: wid,
+      limit: 500,
+      is_active: true,
+    } as Parameters<typeof storageAreaApi.list>[0]),
+    storageLocationApi.list({
+      limit: 1000,
+      is_active: true,
+    } as Parameters<typeof storageLocationApi.list>[0]),
+  ]);
+
+  const areas =
+    (saRes as { items?: { id: number; code?: string; name?: string }[] })?.items ?? [];
+  const areaById = new Map(
+    areas.map((a) => [
+      a.id,
+      formatStorageAreaOrLocationLabel(a.code, a.name) || `库区${a.id}`,
+    ]),
   );
-  return parts.flat().sort((a, b) => a.label.localeCompare(b.label));
+  const allowedAreaIds = new Set(areaById.keys());
+
+  const locs =
+    (locRes as { items?: StorageLocationListItem[] })?.items ?? [];
+
+  return locs
+    .filter((l) => {
+      const areaId = storageLocationAreaId(l);
+      return areaId == null || allowedAreaIds.has(areaId);
+    })
+    .map((l) => {
+      const areaId = storageLocationAreaId(l);
+      const areaLabel =
+        (areaId != null ? areaById.get(areaId) : undefined) ||
+        formatStorageAreaOrLocationLabel(
+          l.storageAreaCode ?? l.storage_area_code,
+          l.storageAreaName ?? l.storage_area_name,
+        );
+      const locLabel = formatStorageAreaOrLocationLabel(l.code, l.name) || String(l.id);
+      return {
+        value: l.id,
+        label: areaLabel ? `${areaLabel} - ${locLabel}` : locLabel,
+        code: String(l.code || ''),
+      };
+    })
+    .sort((a, b) => a.label.localeCompare(b.label));
 }
 
 export function normalizePurchaseOrderItem(raw: Record<string, unknown>): PurchaseOrderItem {

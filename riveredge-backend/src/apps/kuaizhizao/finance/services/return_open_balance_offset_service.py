@@ -57,6 +57,9 @@ _PURCHASE_ORDER_REL_TYPES = frozenset({"purchase_order", "采购订单"})
 _PURCHASE_INVOICE_REL_TYPES = frozenset({"purchase_invoice", "PurchaseInvoice", "采购发票"})
 _PURCHASE_RETURN_REL_TYPES = frozenset({"purchase_return", "采购退货"})
 
+_RECEIVABLE_REL_TYPES = frozenset({"receivable", "Receivable"})
+_PAYABLE_REL_TYPES = frozenset({"payable", "Payable"})
+
 
 def _add_positive_ids(target: Set[int], *raw_ids: Any) -> None:
     for raw in raw_ids:
@@ -136,6 +139,50 @@ async def sum_goods_offset_for_payable(tenant_id: int, payable_id: int) -> Decim
 
 
 class ReturnOpenBalanceOffsetService:
+    async def _soft_delete_sales_return_red_receivable(
+        self,
+        tenant_id: int,
+        sales_return_id: int,
+    ) -> None:
+        red = await Receivable.get_or_none(
+            tenant_id=tenant_id,
+            source_type=RECEIVABLE_SOURCE_SALES_RETURN,
+            source_id=int(sales_return_id),
+            deleted_at__isnull=True,
+        )
+        if not red:
+            return
+        deleted_at = now_utc()
+        await Receivable.filter(tenant_id=tenant_id, id=int(red.id)).update(deleted_at=deleted_at)
+        await DocumentRelation.filter(
+            tenant_id=tenant_id,
+            source_id=int(sales_return_id),
+            source_type__in=list(_SALES_RETURN_REL_TYPES),
+            target_type__in=list(_RECEIVABLE_REL_TYPES),
+        ).delete()
+
+    async def _soft_delete_purchase_return_red_payable(
+        self,
+        tenant_id: int,
+        purchase_return_id: int,
+    ) -> None:
+        red = await Payable.get_or_none(
+            tenant_id=tenant_id,
+            source_type=PAYABLE_SOURCE_PURCHASE_RETURN,
+            source_id=int(purchase_return_id),
+            deleted_at__isnull=True,
+        )
+        if not red:
+            return
+        deleted_at = now_utc()
+        await Payable.filter(tenant_id=tenant_id, id=int(red.id)).update(deleted_at=deleted_at)
+        await DocumentRelation.filter(
+            tenant_id=tenant_id,
+            source_id=int(purchase_return_id),
+            source_type__in=list(_PURCHASE_RETURN_REL_TYPES),
+            target_type__in=list(_PAYABLE_REL_TYPES),
+        ).delete()
+
     async def apply_sales_return_offset(
         self,
         tenant_id: int,
@@ -308,7 +355,7 @@ class ReturnOpenBalanceOffsetService:
         *,
         operator_id: int,
     ) -> Decimal:
-        """撤回销售退货确认时，作废退货冲减核销并重算蓝字应收。"""
+        """撤回销售退货确认时，作废退货冲减核销、重算蓝字应收并软删红字冲减应收。"""
         rows = await SettlementRecord.filter(
             tenant_id=tenant_id,
             credit_doc_type=SETTLEMENT_CREDIT_SALES_RETURN_OFFSET,
@@ -316,8 +363,6 @@ class ReturnOpenBalanceOffsetService:
             is_active=True,
             deleted_at__isnull=True,
         ).all()
-        if not rows:
-            return Decimal("0.00")
 
         from apps.kuaizhizao.finance.services.finance_service import AccountSettlementService
 
@@ -339,6 +384,7 @@ class ReturnOpenBalanceOffsetService:
                     operator_id=operator_id,
                     user_name=user_name,
                 )
+            await self._soft_delete_sales_return_red_receivable(tenant_id, sales_return_id)
         return reversed_total
 
     async def create_purchase_return_red_payable(
@@ -568,6 +614,7 @@ class ReturnOpenBalanceOffsetService:
         *,
         operator_id: int,
     ) -> Decimal:
+        """撤回采购退货确认时，作废冲减核销、重算蓝字应付并软删红字冲减应付。"""
         rows = await SettlementRecord.filter(
             tenant_id=tenant_id,
             credit_doc_type=SETTLEMENT_CREDIT_PURCHASE_RETURN_OFFSET,
@@ -575,8 +622,6 @@ class ReturnOpenBalanceOffsetService:
             is_active=True,
             deleted_at__isnull=True,
         ).all()
-        if not rows:
-            return Decimal("0.00")
 
         from apps.kuaizhizao.finance.services.finance_service import AccountSettlementService
 
@@ -598,6 +643,7 @@ class ReturnOpenBalanceOffsetService:
                     operator_id=operator_id,
                     user_name=user_name,
                 )
+            await self._soft_delete_purchase_return_red_payable(tenant_id, purchase_return_id)
         return reversed_total
 
     async def build_purchase_return_finance_outcome(

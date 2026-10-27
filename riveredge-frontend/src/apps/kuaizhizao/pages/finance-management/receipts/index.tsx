@@ -727,11 +727,6 @@ const ReceiptsPage: React.FC = () => {
       ),
     },
     {
-      title: t('app.kuaicaiwu.common.customer'),
-      dataIndex: 'customer_name',
-      hideInTable: true,
-    },
-    {
       title: t(`${R}.col.totalAmount`),
       dataIndex: 'total_amount',
       valueType: 'money',
@@ -837,7 +832,7 @@ const ReceiptsPage: React.FC = () => {
       render: (_, record) => record.notes || '—',
     },
     {
-      title: t(`${R}.settlementType`),
+      title: t(`${R}.settlementType.label`),
       dataIndex: 'settlement_type',
       hideInTable: true,
       order: 15,

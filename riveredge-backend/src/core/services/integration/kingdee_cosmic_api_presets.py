@@ -31,7 +31,11 @@ SUPPLIER_GETSUPPLIER_PATH = "kapi/v2/fd81/basedata/bd_supplier/getsupplier"
 SUPPLIER_GETSUPPLIER_PRESET_CODE_SUFFIX = "getsupplier_bd_supplier"
 SUPPLIER_GETSUPPLIER_PRESET_NAME = "【自定义】苍穹按组织获取供应商"
 BIZ_BD_CUSTOMER = "bd_customer"
+CUSTOMER_GETCUSTOMER_PATH = "kapi/v2/fd81/basedata/bd_customer/getcustomer"
+CUSTOMER_GETCUSTOMER_PRESET_CODE_SUFFIX = "getcustomer_bd_customer"
+CUSTOMER_GETCUSTOMER_PRESET_NAME = "【自定义】苍穹按组织获取客户"
 BIZ_BD_WAREHOUSE = "bd_warehouse"
+BIZ_BD_LOCATION = "bd_location"
 BIZ_PM_PURORDERBILL = "pm_purorderbill"
 # 库存管理：采购入库单新增（出站）
 BIZ_IM_PURINBILL = "im_purinbill"
@@ -80,8 +84,9 @@ IM_GET_INVENTORY_DETAIL_PRESET_CODE_SUFFIX = "query_inventory_detail"
 # 兼容旧常量名（曾误用 getInventorySum 作余额）
 IM_GET_INVENTORY_SUM_PATH = IM_GET_INVENTORY_AVB_QTY_PATH
 IM_GET_INVENTORY_SUM_PRESET_CODE_SUFFIX = IM_GET_INVENTORY_AVB_QTY_PRESET_CODE_SUFFIX
-# 仓库列表：开放平台已发布 sbd/getList。basedata query/batchQuery 实调 404。
+# 仓库 / 仓位列表：开放平台已发布 sbd/getList。basedata query/batchQuery 实调常 404。
 WAREHOUSE_GET_LIST_PATH = f"kapi/v2/sbd/{BIZ_BD_WAREHOUSE}/getList"
+LOCATION_GET_LIST_PATH = f"kapi/v2/sbd/{BIZ_BD_LOCATION}/getList"
 
 # 入站同步常用过滤：已审核且启用（字段名因版本可能略有差异，可按现场调整）
 MASTER_DATA_INBOUND_FILTER = "status EQ 'C' AND enable EQ 1"
@@ -101,6 +106,7 @@ class KingdeeCosmicApiPreset(TypedDict, total=False):
 
 
 WAREHOUSE_PRESET_CODE_SUFFIX = "query_warehouse"
+LOCATION_PRESET_CODE_SUFFIX = "query_location"
 INVENTORY_BALANCE_PRESET_CODE_SUFFIX = IM_GET_INVENTORY_AVB_QTY_PRESET_CODE_SUFFIX
 INVENTORY_DETAIL_PRESET_CODE_SUFFIX = IM_GET_INVENTORY_DETAIL_PRESET_CODE_SUFFIX
 SUPPLIER_PRESET_CODE_SUFFIX = "query_supplier"
@@ -126,9 +132,6 @@ UNIT_SYNC_MATERIAL_SELECT = "number,name,baseunit.number,baseunit.name"
 MATERIAL_SYNC_SELECT = (
     "number,name,modelnum,baseunit.number,baseunit.name,group.number,group.name,status,enable"
 )
-GOODS_CLASS_QUERY_PATH = "kapi/v2/gmc/mdr_goodsclass/getMalGoodsClass"
-
-
 def build_warehouse_get_list_preset_body() -> Dict[str, Any]:
     """仓库列表 getList：组织编码由连接器 org_number 在出站时写入，预设不硬编码。"""
     return {
@@ -156,6 +159,33 @@ def build_warehouse_get_list_preset() -> KingdeeCosmicApiPreset:
         "path": WAREHOUSE_GET_LIST_PATH,
         "method": "POST",
         "request_body": build_warehouse_get_list_preset_body(),
+    }
+
+
+def build_location_get_list_preset_body() -> Dict[str, Any]:
+    """仓位列表 getList：体形与仓库一致（data + pageNo/pageSize）；本环境可不带组织。"""
+    return {
+        "data": {},
+        "pageNo": 1,
+        "pageSize": 1000,
+    }
+
+
+def build_location_get_list_preset() -> KingdeeCosmicApiPreset:
+    return {
+        "code_suffix": LOCATION_PRESET_CODE_SUFFIX,
+        "name": "苍穹查询仓位",
+        "description": (
+            "供应链基础资料「仓位列表查询」，API 编码 getList，"
+            f"请求地址 /v2/sbd/{BIZ_BD_LOCATION}/getList。"
+            "请求体 data、pageNo、pageSize；返回 number/name/enable/status 等。"
+            "库存余额 getInventoryAvbQty 可选 params.location，但按仓位筛选时须同时传 params.warehouse；"
+            "仓库启用仓位管理时，出入库明细须带 location_number。"
+            "若返回 612，检查开放服务云对应用 sbd、业务对象 bd_location 的查询授权。"
+        ),
+        "path": LOCATION_GET_LIST_PATH,
+        "method": "POST",
+        "request_body": build_location_get_list_preset_body(),
     }
 
 
@@ -504,6 +534,38 @@ def kingdee_warehouse_api_upgrade_fields() -> Dict[str, Any]:
     }
 
 
+def location_preset_needs_upgrade(
+    path: Any,
+    request_body: Any = None,
+    method: Any = None,
+) -> bool:
+    """须为 POST …/sbd/bd_location/getList，且含 data + pageNo/pageSize。"""
+    if str(method or "").upper() not in ("", "POST"):
+        return True
+    lower = str(path or "").lower().replace("\\", "/")
+    if "/sbd/bd_location/getlist" not in lower:
+        return True
+    if not isinstance(request_body, dict):
+        return True
+    if request_body.get("pageNo") in (None, "") or request_body.get("pageSize") in (None, ""):
+        return True
+    if not isinstance(request_body.get("data"), dict):
+        return True
+    return False
+
+
+def kingdee_location_api_upgrade_fields() -> Dict[str, Any]:
+    preset = build_location_get_list_preset()
+    return {
+        "path": preset["path"],
+        "method": preset["method"],
+        "name": preset["name"],
+        "description": preset["description"],
+        "request_params": preset.get("request_params"),
+        "request_body": preset.get("request_body") or {},
+    }
+
+
 def _resolve_request_select(request_body: Any = None, request_params: Any = None) -> str:
     if isinstance(request_params, dict):
         raw = request_params.get("select")
@@ -626,6 +688,42 @@ def build_supplier_getsupplier_preset() -> KingdeeCosmicApiPreset:
         "path": SUPPLIER_GETSUPPLIER_PATH,
         "method": "POST",
         "request_body": build_supplier_getsupplier_preset_body(),
+    }
+
+
+def build_customer_getcustomer_preset_body() -> Dict[str, Any]:
+    return {
+        "data": {},
+        "pageNo": 1,
+        "pageSize": 500,
+    }
+
+
+def customer_getcustomer_preset_needs_upgrade(path: Any, code: Any = None) -> bool:
+    """自定义 getcustomer 须指向 fd81/…/getcustomer，不得仍为标品 …/batchQuery 或 …/query。"""
+    lower = str(path or "").lower().replace("\\", "/").split("?", 1)[0].rstrip("/")
+    if lower.endswith("/bd_customer/getcustomer"):
+        return False
+    code_lower = str(code or "").strip().lower()
+    if "getcustomer" in code_lower:
+        return True
+    return False
+
+
+def build_customer_getcustomer_preset() -> KingdeeCosmicApiPreset:
+    return {
+        "code_suffix": CUSTOMER_GETCUSTOMER_PRESET_CODE_SUFFIX,
+        "name": CUSTOMER_GETCUSTOMER_PRESET_NAME,
+        "description": (
+            "【自定义】按组织获取客户（API 编码 getcustomer；非标品 query/batchQuery）。"
+            f"请求地址 /{CUSTOMER_GETCUSTOMER_PATH}。"
+            "返回行含 org_number（使用组织），客户同步会按连接器管理组织过滤行，"
+            "不用 createorg_number。data.org_number 出站时由连接器组织填充；"
+            "仍支持 pageNo/pageSize 分页。"
+        ),
+        "path": CUSTOMER_GETCUSTOMER_PATH,
+        "method": "POST",
+        "request_body": build_customer_getcustomer_preset_body(),
     }
 
 
@@ -762,25 +860,6 @@ def build_material_group_batch_query_preset() -> KingdeeCosmicApiPreset:
         "path": f"kapi/v2/basedata/{BIZ_BD_MATERIALGROUP}/batchQuery",
         "method": "POST",
         "request_body": build_material_group_batch_query_preset_body(),
-    }
-
-
-def build_material_group_goods_class_preset() -> KingdeeCosmicApiPreset:
-    """GMC 商品分类（与基础资料物料分类 batchQuery 不同对象）。"""
-    return {
-        "code_suffix": "query_goods_class",
-        "name": "苍穹查询商品分类（GMC）",
-        "description": (
-            f"GMC 商品分类 {GOODS_CLASS_QUERY_PATH}；"
-            "与基础资料「物料分类 batchQuery」不是同一路径。"
-            "pageSize 必填，筛选项与分页同级（勿包 data）。"
-        ),
-        "path": GOODS_CLASS_QUERY_PATH,
-        "method": "POST",
-        "request_body": {
-            "pageNo": 1,
-            "pageSize": 100,
-        },
     }
 
 
@@ -1036,12 +1115,14 @@ def build_im_saloutbill_batch_add_sample_body() -> Dict[str, Any]:
                 "istax": True,
                 "isredbill": False,
                 "currency_number": "CNY",
+                "settlecurrency_number": "CNY",
+                # 系统预置汇率表（本环境实测 ERT-01）；销售部门非必填，样例不传 bizdept_number
+                "exratetable_number": "ERT-01",
                 "org_number": "REPLACE_ORG",
                 "bizorg_number": "REPLACE_ORG",
-                "bizdept_number": "REPLACE_BIZDEPT",
-                "billtype_number": "REPLACE_BILLTYPE",
-                "biztype_number": "REPLACE_BIZTYPE",
-                "invscheme_number": "REPLACE_INVSCHEME",
+                "billtype_number": "im_SalOutBill_STD_BT_S",
+                "biztype_number": "210",
+                "invscheme_number": "210",
                 "customer_number": "REPLACE_CUSTOMER",
                 "billno": "LOCAL-SD-SAMPLE",
                 "comment": "快格云销售出库出站样例",
@@ -1069,10 +1150,12 @@ def build_im_saloutbill_batch_add_preset() -> KingdeeCosmicApiPreset:
             f"库存管理销售出库单批量新增（API 编码 batchAdd）。"
             f"请求地址 /v2/im/{BIZ_IM_SALOUTBILL}/batchAdd。"
             "请求体 data 为单据数组；头必填含 org_number、billtype_number、biztype_number、"
-            "invscheme_number、biztime、customer_number、bizorg_number、bizdept_number、"
-            "currency_number、exratedate、exchangerate、paymode、istax、billentry；"
+            "invscheme_number、biztime、customer_number、bizorg_number、"
+            "settlecurrency_number、exratetable_number、exratedate、exchangerate、"
+            "paymode、istax、billentry（currency_number 可与结算币别同传；bizdept_number 销售部门非必填）；"
             "明细必填 linetype_number、material_number、qty、warehouse_number、"
-            "entrysettleorg_number、discounttype。"
+            "entrysettleorg_number、discounttype；提交/审核还需明细价税字段。"
+            "快格云外推默认：batchAdd 保存成功后自动 batchSubmit → batchAudit（与采购入库一致）。"
             "样例中 REPLACE_* 请改为本环境真实编码后联调；billno 可写本地出库单号。"
         ),
         "path": IM_SALOUTBILL_BATCH_ADD_PATH,
@@ -1327,7 +1410,6 @@ def list_kingdee_cosmic_api_presets() -> List[KingdeeCosmicApiPreset]:
         build_material_batch_query_preset(),
         build_measureunits_batch_query_preset(),
         build_material_group_batch_query_preset(),
-        build_material_group_goods_class_preset(),
         build_supplier_query_preset(),
         build_supplier_getsupplier_preset(),
         _basedata_batch_query_preset(
@@ -1336,7 +1418,9 @@ def list_kingdee_cosmic_api_presets() -> List[KingdeeCosmicApiPreset]:
             biz_object=BIZ_BD_CUSTOMER,
             usage="客户",
         ),
+        build_customer_getcustomer_preset(),
         build_warehouse_get_list_preset(),
+        build_location_get_list_preset(),
         build_inventory_balance_query_preset(),
         build_inventory_detail_query_preset(),
         {

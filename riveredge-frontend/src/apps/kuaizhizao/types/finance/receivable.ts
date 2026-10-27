@@ -79,6 +79,7 @@ export interface ReceivableCreateData {
     notes?: string;
     pull_source_type?: 'sales_order' | 'sales_delivery';
     pull_source_id?: number;
+    pull_source_ids?: number[];
 }
 
 export interface ReceiptRecordCreate {

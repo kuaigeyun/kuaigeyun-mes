@@ -208,11 +208,6 @@ class InfraSettings(BaseSettings):
         default=900,
         description="超限后锁定持续时间（秒），默认 15 分钟",
     )
-    # 临时开发用：登录页可一键清除 lock/fail 缓存。生产必须 false。
-    LOGIN_BRUTE_FORCE_DEV_UNLOCK_ENABLED: bool = Field(
-        default=True,
-        description="临时：允许公开接口清除登录暴力破解锁（生产务必设为 false）",
-    )
 
     # 前端服务配置
     FRONTEND_HOST: str = Field(default="127.0.0.1", description="前端服务主机地址")

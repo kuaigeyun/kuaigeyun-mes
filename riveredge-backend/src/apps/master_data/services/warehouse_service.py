@@ -861,16 +861,15 @@ class WarehouseService:
         Raises:
             ValidationError: 当编码已存在或库区不存在时抛出
         """
-        # 检查库区是否存在
-        storage_area = await StorageArea.filter(
-            tenant_id=tenant_id,
-            id=data.storage_area_id,
-            deleted_at__isnull=True
-        ).first()
-        
-        if not storage_area:
-            raise ValidationError(f"库区 {data.storage_area_id} 不存在")
-        
+        if data.storage_area_id is not None:
+            storage_area = await StorageArea.filter(
+                tenant_id=tenant_id,
+                id=data.storage_area_id,
+                deleted_at__isnull=True,
+            ).first()
+            if not storage_area:
+                raise ValidationError(f"库区 {data.storage_area_id} 不存在")
+
         # 检查编码是否已存在（包括软删除的记录）
         existing_active = await StorageLocation.filter(
             tenant_id=tenant_id,
@@ -1245,10 +1244,12 @@ class WarehouseService:
         
         storage_locations = await storage_location_query.prefetch_related("storage_area").order_by("code").all()
         
-        # 构建库位映射（按库区ID分组）
+        # 构建库位映射（按库区ID分组；无库区的独立仓位不进仓库树）
         storage_location_map: dict[int, List[StorageLocationTreeResponse]] = {}
         for storage_location in storage_locations:
             area_id = storage_location.storage_area_id
+            if area_id is None:
+                continue
             if area_id not in storage_location_map:
                 storage_location_map[area_id] = []
             sl_full = await WarehouseService._storage_location_to_response(storage_location)

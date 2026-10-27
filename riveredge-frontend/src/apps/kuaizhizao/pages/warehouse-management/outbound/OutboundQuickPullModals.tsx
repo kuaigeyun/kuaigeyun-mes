@@ -1,4 +1,4 @@
-import React, { forwardRef, useCallback, useImperativeHandle, useMemo, useRef, useState } from 'react';
+import React, { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { App, InputNumber, Select } from 'antd';
 import { formatQuantity, formatBusinessDateOnly } from '../../../../../utils/format';
@@ -10,6 +10,7 @@ import {
   PULL_SOURCE_REFERENCE,
   isPullableScope,
   loadPullSourceReferenceOptions,
+  loadPullWarehouseReferenceOptions,
   renderPullCapabilityTag,
   toUniPullQueryHttpParams,
   useUniPullQuery,
@@ -76,6 +77,15 @@ const OutboundQuickPullModals = forwardRef<OutboundQuickPullModalsRef, OutboundQ
     const [pullSourceDeliveryOptions, setPullSourceDeliveryOptions] = useState<Array<{ value: number; label: string }>>([]);
     /** 销售订单取单：本次下推数量（与销售订单下推预览同契约，上限为可发货） */
     const [salesOrderPullQtys, setSalesOrderPullQtys] = useState<Record<number, number>>({});
+    const [salesDeliveryPullWarehouseOptions, setSalesDeliveryPullWarehouseOptions] = useState<
+      Array<{ label: string; value: number }>
+    >([]);
+    const [salesOrderPullLineWh, setSalesOrderPullLineWh] = useState<Record<number, number>>({});
+    const [salesOrderPullBatchWarehouseId, setSalesOrderPullBatchWarehouseId] = useState<number | undefined>();
+    const [shipmentNoticePullLineWh, setShipmentNoticePullLineWh] = useState<Record<number, number>>({});
+    const [shipmentNoticePullBatchWarehouseId, setShipmentNoticePullBatchWarehouseId] = useState<
+      number | undefined
+    >();
 
     const pullDocumentScopeOptions = useMemo(
       () => [
@@ -172,6 +182,8 @@ const OutboundQuickPullModals = forwardRef<OutboundQuickPullModalsRef, OutboundQ
         pullSourceSalesOrderIdRef.current = undefined;
         setPullSourceSalesOrderId(undefined);
         setSalesOrderPullQtys({});
+        setSalesOrderPullLineWh({});
+        setSalesOrderPullBatchWarehouseId(undefined);
         void loadPullSourceReferenceOptions({
           resource: PULL_SOURCE_REFERENCE.salesOrder,
           hostResource: OUTBOUND_HOST_RESOURCE,
@@ -180,6 +192,14 @@ const OutboundQuickPullModals = forwardRef<OutboundQuickPullModalsRef, OutboundQ
           .catch((error: unknown) => {
             messageApi.error(getApiErrorMessage(error, t('app.kuaizhizao.warehouseOutbound.pull.loadSourceFailed')));
             setPullSourceSalesOrderOptions([]);
+          });
+        void loadPullWarehouseReferenceOptions(OUTBOUND_HOST_RESOURCE)
+          .then(setSalesDeliveryPullWarehouseOptions)
+          .catch((error: unknown) => {
+            messageApi.error(
+              getApiErrorMessage(error, t('app.kuaizhizao.warehouseOutbound.pull.loadWarehouseFailed')),
+            );
+            setSalesDeliveryPullWarehouseOptions([]);
           });
       },
       loadData: async (params) => {
@@ -216,6 +236,7 @@ const OutboundQuickPullModals = forwardRef<OutboundQuickPullModalsRef, OutboundQ
           return;
         }
         const deliveryQuantities: Record<number, number> = {};
+        const lineWarehouses: Record<number, number> = {};
         for (const row of selected) {
           const id = Number(row.id);
           const maxQty = Number(row.remaining_quantity ?? 0);
@@ -237,7 +258,21 @@ const OutboundQuickPullModals = forwardRef<OutboundQuickPullModalsRef, OutboundQ
             );
             return;
           }
+          const wh =
+            salesOrderPullLineWh[id] ??
+            (row.warehouse_id != null && Number(row.warehouse_id) > 0
+              ? Number(row.warehouse_id)
+              : undefined);
+          if (wh == null || !(wh > 0)) {
+            messageApi.error(
+              t('app.kuaizhizao.warehouseOutbound.pull.selectWarehouseForMaterial', {
+                material: row.material_code || row.material_name || '-',
+              }),
+            );
+            return;
+          }
           deliveryQuantities[id] = qty;
+          lineWarehouses[id] = wh;
         }
         const selectedIds = Object.keys(deliveryQuantities).map((k) => Number(k));
         if (!selectedIds.length) {
@@ -248,6 +283,7 @@ const OutboundQuickPullModals = forwardRef<OutboundQuickPullModalsRef, OutboundQ
           const res = await warehouseApi.salesDelivery.pullFromSalesOrderItems(
             selectedIds,
             deliveryQuantities,
+            { lineWarehouses },
           );
           messageApi.success(
             res.message ||
@@ -275,6 +311,54 @@ const OutboundQuickPullModals = forwardRef<OutboundQuickPullModalsRef, OutboundQ
       },
     });
 
+    useEffect(() => {
+      if (!pullFromSalesOrderQuery.open) return;
+      const rows = pullFromSalesOrderQuery.dataSource;
+      if (!rows.length) return;
+      setSalesOrderPullLineWh((prev) => {
+        let changed = false;
+        const next = { ...prev };
+        for (const row of rows) {
+          const id = Number(row.id);
+          if (!(id > 0) || next[id] != null) continue;
+          const suggested = Number(row.warehouse_id);
+          if (Number.isFinite(suggested) && suggested > 0) {
+            next[id] = suggested;
+            changed = true;
+          }
+        }
+        return changed ? next : prev;
+      });
+    }, [pullFromSalesOrderQuery.open, pullFromSalesOrderQuery.dataSource]);
+
+    const applySalesOrderPullBatchWarehouse = useCallback(
+      (warehouseId: number) => {
+        setSalesOrderPullBatchWarehouseId(warehouseId);
+        const targetIds =
+          pullFromSalesOrderQuery.selectedRowKeys.length > 0
+            ? pullFromSalesOrderQuery.selectedRowKeys.map((k) => Number(k)).filter((id) => id > 0)
+            : pullFromSalesOrderQuery.dataSource.map((row) => Number(row.id)).filter((id) => id > 0);
+        if (!targetIds.length) {
+          messageApi.warning(t('app.kuaizhizao.warehouseOutbound.pull.batchWarehouseNoLines'));
+          return;
+        }
+        setSalesOrderPullLineWh((prev) => {
+          const next = { ...prev };
+          for (const id of targetIds) next[id] = warehouseId;
+          return next;
+        });
+        messageApi.success(
+          t('app.kuaizhizao.warehouseOutbound.pull.batchWarehouseApplied', { count: targetIds.length }),
+        );
+      },
+      [
+        messageApi,
+        pullFromSalesOrderQuery.dataSource,
+        pullFromSalesOrderQuery.selectedRowKeys,
+        t,
+      ],
+    );
+
     const pullFromShipmentNoticeQuery = useUniPullQuery<PullShipmentNoticeCandidate>({
       rowKey: 'id',
       selectionType: 'checkbox',
@@ -283,6 +367,8 @@ const OutboundQuickPullModals = forwardRef<OutboundQuickPullModalsRef, OutboundQ
       onOpen: () => {
         pullSourceNoticeIdRef.current = undefined;
         setPullSourceNoticeId(undefined);
+        setShipmentNoticePullLineWh({});
+        setShipmentNoticePullBatchWarehouseId(undefined);
         void loadPullSourceReferenceOptions({
           resource: PULL_SOURCE_REFERENCE.shipmentNotice,
           hostResource: OUTBOUND_HOST_RESOURCE,
@@ -291,6 +377,14 @@ const OutboundQuickPullModals = forwardRef<OutboundQuickPullModalsRef, OutboundQ
           .catch((error: unknown) => {
             messageApi.error(getApiErrorMessage(error, t('app.kuaizhizao.warehouseOutbound.pull.loadSourceFailed')));
             setPullSourceNoticeOptions([]);
+          });
+        void loadPullWarehouseReferenceOptions(OUTBOUND_HOST_RESOURCE)
+          .then(setSalesDeliveryPullWarehouseOptions)
+          .catch((error: unknown) => {
+            messageApi.error(
+              getApiErrorMessage(error, t('app.kuaizhizao.warehouseOutbound.pull.loadWarehouseFailed')),
+            );
+            setSalesDeliveryPullWarehouseOptions([]);
           });
       },
       loadData: async (params) => {
@@ -309,16 +403,34 @@ const OutboundQuickPullModals = forwardRef<OutboundQuickPullModalsRef, OutboundQ
       },
       isRowDisabled: (record) => !isPullLineSelectable(record),
       onConfirm: async (_keys, rows) => {
-        const selectedIds = rows
-          .filter((row) => isPullLineSelectable(row))
-          .map((row) => Number(row.id))
-          .filter((id) => id > 0);
+        const selectedRows = rows.filter((row) => isPullLineSelectable(row));
+        const selectedIds = selectedRows.map((row) => Number(row.id)).filter((id) => id > 0);
         if (!selectedIds.length) {
           messageApi.warning(t('app.kuaizhizao.warehouseOutbound.pull.snSelectLinesFirst'));
           return;
         }
+        const lineWarehouses: Record<number, number> = {};
+        for (const row of selectedRows) {
+          const id = Number(row.id);
+          const wh =
+            shipmentNoticePullLineWh[id] ??
+            (row.warehouse_id != null && Number(row.warehouse_id) > 0
+              ? Number(row.warehouse_id)
+              : undefined);
+          if (wh == null || !(wh > 0)) {
+            messageApi.error(
+              t('app.kuaizhizao.warehouseOutbound.pull.selectWarehouseForMaterial', {
+                material: row.material_code || row.material_name || '-',
+              }),
+            );
+            return;
+          }
+          lineWarehouses[id] = wh;
+        }
         try {
-          const res = await warehouseApi.salesDelivery.pullFromShipmentNoticeItems(selectedIds);
+          const res = await warehouseApi.salesDelivery.pullFromShipmentNoticeItems(selectedIds, {
+            lineWarehouses,
+          });
           messageApi.success(
             res.message ||
               t('app.kuaizhizao.shipmentNotice.createFromSourceSuccess', {
@@ -327,7 +439,10 @@ const OutboundQuickPullModals = forwardRef<OutboundQuickPullModalsRef, OutboundQ
               }),
           );
           pullFromShipmentNoticeQuery.closeModal();
-          onSuccess();
+          onSuccess?.({
+            pullKey: 'shipment_notice',
+            createdCount: res.deliveries?.length ?? selectedIds.length,
+          });
         } catch (error: unknown) {
           messageApi.error(
             getApiErrorMessage(
@@ -341,6 +456,54 @@ const OutboundQuickPullModals = forwardRef<OutboundQuickPullModalsRef, OutboundQ
         }
       },
     });
+
+    useEffect(() => {
+      if (!pullFromShipmentNoticeQuery.open) return;
+      const rows = pullFromShipmentNoticeQuery.dataSource;
+      if (!rows.length) return;
+      setShipmentNoticePullLineWh((prev) => {
+        let changed = false;
+        const next = { ...prev };
+        for (const row of rows) {
+          const id = Number(row.id);
+          if (!(id > 0) || next[id] != null) continue;
+          const suggested = Number(row.warehouse_id);
+          if (Number.isFinite(suggested) && suggested > 0) {
+            next[id] = suggested;
+            changed = true;
+          }
+        }
+        return changed ? next : prev;
+      });
+    }, [pullFromShipmentNoticeQuery.open, pullFromShipmentNoticeQuery.dataSource]);
+
+    const applyShipmentNoticePullBatchWarehouse = useCallback(
+      (warehouseId: number) => {
+        setShipmentNoticePullBatchWarehouseId(warehouseId);
+        const targetIds =
+          pullFromShipmentNoticeQuery.selectedRowKeys.length > 0
+            ? pullFromShipmentNoticeQuery.selectedRowKeys.map((k) => Number(k)).filter((id) => id > 0)
+            : pullFromShipmentNoticeQuery.dataSource.map((row) => Number(row.id)).filter((id) => id > 0);
+        if (!targetIds.length) {
+          messageApi.warning(t('app.kuaizhizao.warehouseOutbound.pull.batchWarehouseNoLines'));
+          return;
+        }
+        setShipmentNoticePullLineWh((prev) => {
+          const next = { ...prev };
+          for (const id of targetIds) next[id] = warehouseId;
+          return next;
+        });
+        messageApi.success(
+          t('app.kuaizhizao.warehouseOutbound.pull.batchWarehouseApplied', { count: targetIds.length }),
+        );
+      },
+      [
+        messageApi,
+        pullFromShipmentNoticeQuery.dataSource,
+        pullFromShipmentNoticeQuery.selectedRowKeys,
+        t,
+      ],
+    );
 
     const pullFromOutsourceWorkOrderQuery = useUniPullQuery<PullOutsourceWoCandidate>({
       rowKey: 'id',
@@ -565,6 +728,27 @@ const OutboundQuickPullModals = forwardRef<OutboundQuickPullModalsRef, OutboundQ
           ),
         },
         {
+          title: t('app.kuaizhizao.warehouseOutbound.col.warehouse'),
+          key: 'warehouse',
+          width: 150,
+          render: (_: unknown, record: PullSalesOrderCandidate) => (
+            <Select
+              style={{ width: '100%', minWidth: 118 }}
+              size="small"
+              showSearch
+              optionFilterProp="label"
+              placeholder={t('app.kuaizhizao.warehouseOutbound.msg.selectWarehouse')}
+              value={salesOrderPullLineWh[record.id]}
+              options={salesDeliveryPullWarehouseOptions}
+              onChange={(value) => {
+                const nextId = Number(value);
+                if (!(Number.isFinite(nextId) && nextId > 0)) return;
+                setSalesOrderPullLineWh((prev) => ({ ...prev, [record.id]: nextId }));
+              }}
+            />
+          ),
+        },
+        {
           title: t('common.quantity'),
           dataIndex: 'suggested_quantity',
           width: 100,
@@ -626,7 +810,7 @@ const OutboundQuickPullModals = forwardRef<OutboundQuickPullModalsRef, OutboundQ
             ),
         },
       ],
-      [salesOrderPullQtys, t],
+      [salesDeliveryPullWarehouseOptions, salesOrderPullLineWh, salesOrderPullQtys, t],
     );
 
     const shipmentNoticeColumns = useMemo(
@@ -641,6 +825,27 @@ const OutboundQuickPullModals = forwardRef<OutboundQuickPullModalsRef, OutboundQ
               material_name={record.material_name}
               material_code={record.material_code}
               material_spec={record.material_spec}
+            />
+          ),
+        },
+        {
+          title: t('app.kuaizhizao.warehouseOutbound.col.warehouse'),
+          key: 'warehouse',
+          width: 150,
+          render: (_: unknown, record: PullShipmentNoticeCandidate) => (
+            <Select
+              style={{ width: '100%', minWidth: 118 }}
+              size="small"
+              showSearch
+              optionFilterProp="label"
+              placeholder={t('app.kuaizhizao.warehouseOutbound.msg.selectWarehouse')}
+              value={shipmentNoticePullLineWh[record.id]}
+              options={salesDeliveryPullWarehouseOptions}
+              onChange={(value) => {
+                const nextId = Number(value);
+                if (!(Number.isFinite(nextId) && nextId > 0)) return;
+                setShipmentNoticePullLineWh((prev) => ({ ...prev, [record.id]: nextId }));
+              }}
             />
           ),
         },
@@ -679,7 +884,7 @@ const OutboundQuickPullModals = forwardRef<OutboundQuickPullModalsRef, OutboundQ
             ),
         },
       ],
-      [t],
+      [salesDeliveryPullWarehouseOptions, shipmentNoticePullLineWh, t],
     );
 
     const outsourceColumns = useMemo(
@@ -882,23 +1087,44 @@ const OutboundQuickPullModals = forwardRef<OutboundQuickPullModalsRef, OutboundQ
           appliedKeyword={pullFromSalesOrderQuery.appliedKeyword}
           searchPlaceholder={t('app.kuaizhizao.warehouseOutbound.pull.searchSalesOrder')}
           filterExtra={(
-            <Select
-              allowClear
-              showSearch
-              optionFilterProp="label"
-              placeholder={t('app.kuaizhizao.warehouseOutbound.pull.so.sourceDocPlaceholder')}
-              style={{ width: 220, flexShrink: 0 }}
-              value={pullSourceSalesOrderId}
-              options={pullSourceSalesOrderOptions}
-              onChange={(value) => {
-                const nextId = Number(value);
-                const next = Number.isFinite(nextId) && nextId > 0 ? nextId : undefined;
-                pullSourceSalesOrderIdRef.current = next;
-                setPullSourceSalesOrderId(next);
-                pullFromSalesOrderQuery.handleSelectedRowKeysChange([], []);
-                pullFromSalesOrderQuery.handleSearchApply(pullFromSalesOrderQuery.appliedKeyword);
-              }}
-            />
+            <>
+              <Select
+                allowClear
+                showSearch
+                optionFilterProp="label"
+                placeholder={t('app.kuaizhizao.warehouseOutbound.pull.so.sourceDocPlaceholder')}
+                style={{ width: 220, flexShrink: 0 }}
+                value={pullSourceSalesOrderId}
+                options={pullSourceSalesOrderOptions}
+                onChange={(value) => {
+                  const nextId = Number(value);
+                  const next = Number.isFinite(nextId) && nextId > 0 ? nextId : undefined;
+                  pullSourceSalesOrderIdRef.current = next;
+                  setPullSourceSalesOrderId(next);
+                  pullFromSalesOrderQuery.handleSelectedRowKeysChange([], []);
+                  pullFromSalesOrderQuery.handleSearchApply(pullFromSalesOrderQuery.appliedKeyword);
+                }}
+              />
+              <Select
+                allowClear
+                showSearch
+                optionFilterProp="label"
+                placeholder={t('app.kuaizhizao.warehouseOutbound.pull.batchWarehousePlaceholder')}
+                style={{ width: 180, flexShrink: 0 }}
+                value={salesOrderPullBatchWarehouseId}
+                options={salesDeliveryPullWarehouseOptions}
+                onChange={(value) => {
+                  if (value == null) {
+                    setSalesOrderPullBatchWarehouseId(undefined);
+                    return;
+                  }
+                  const nextId = Number(value);
+                  if (Number.isFinite(nextId) && nextId > 0) {
+                    applySalesOrderPullBatchWarehouse(nextId);
+                  }
+                }}
+              />
+            </>
           )}
           getRowLabel={(row) => [row.order_code, row.material_code].filter(Boolean).join(' ')}
           page={pullFromSalesOrderQuery.page}
@@ -909,6 +1135,7 @@ const OutboundQuickPullModals = forwardRef<OutboundQuickPullModalsRef, OutboundQ
           scope={pullFromSalesOrderQuery.scope}
           onScopeChange={pullFromSalesOrderQuery.handleScopeChange}
           okText={t('app.kuaizhizao.warehouseOutbound.pull.so.ok')}
+          footerHint={t('app.kuaizhizao.warehouseOutbound.pull.warehouseHint')}
         />
 
         <UniPullQueryModal<PullShipmentNoticeCandidate>
@@ -937,23 +1164,44 @@ const OutboundQuickPullModals = forwardRef<OutboundQuickPullModalsRef, OutboundQ
           appliedKeyword={pullFromShipmentNoticeQuery.appliedKeyword}
           searchPlaceholder={t('app.kuaizhizao.warehouseOutbound.pull.searchShipmentNotice')}
           filterExtra={(
-            <Select
-              allowClear
-              showSearch
-              optionFilterProp="label"
-              placeholder={t('app.kuaizhizao.warehouseOutbound.pull.sn.sourceDocPlaceholder')}
-              style={{ width: 220, flexShrink: 0 }}
-              value={pullSourceNoticeId}
-              options={pullSourceNoticeOptions}
-              onChange={(value) => {
-                const nextId = Number(value);
-                const next = Number.isFinite(nextId) && nextId > 0 ? nextId : undefined;
-                pullSourceNoticeIdRef.current = next;
-                setPullSourceNoticeId(next);
-                pullFromShipmentNoticeQuery.handleSelectedRowKeysChange([], []);
-                pullFromShipmentNoticeQuery.handleSearchApply(pullFromShipmentNoticeQuery.appliedKeyword);
-              }}
-            />
+            <>
+              <Select
+                allowClear
+                showSearch
+                optionFilterProp="label"
+                placeholder={t('app.kuaizhizao.warehouseOutbound.pull.sn.sourceDocPlaceholder')}
+                style={{ width: 220, flexShrink: 0 }}
+                value={pullSourceNoticeId}
+                options={pullSourceNoticeOptions}
+                onChange={(value) => {
+                  const nextId = Number(value);
+                  const next = Number.isFinite(nextId) && nextId > 0 ? nextId : undefined;
+                  pullSourceNoticeIdRef.current = next;
+                  setPullSourceNoticeId(next);
+                  pullFromShipmentNoticeQuery.handleSelectedRowKeysChange([], []);
+                  pullFromShipmentNoticeQuery.handleSearchApply(pullFromShipmentNoticeQuery.appliedKeyword);
+                }}
+              />
+              <Select
+                allowClear
+                showSearch
+                optionFilterProp="label"
+                placeholder={t('app.kuaizhizao.warehouseOutbound.pull.batchWarehousePlaceholder')}
+                style={{ width: 180, flexShrink: 0 }}
+                value={shipmentNoticePullBatchWarehouseId}
+                options={salesDeliveryPullWarehouseOptions}
+                onChange={(value) => {
+                  if (value == null) {
+                    setShipmentNoticePullBatchWarehouseId(undefined);
+                    return;
+                  }
+                  const nextId = Number(value);
+                  if (Number.isFinite(nextId) && nextId > 0) {
+                    applyShipmentNoticePullBatchWarehouse(nextId);
+                  }
+                }}
+              />
+            </>
           )}
           getRowLabel={(row) => [row.notice_code, row.material_code].filter(Boolean).join(' ')}
           page={pullFromShipmentNoticeQuery.page}
@@ -964,6 +1212,7 @@ const OutboundQuickPullModals = forwardRef<OutboundQuickPullModalsRef, OutboundQ
           scope={pullFromShipmentNoticeQuery.scope}
           onScopeChange={pullFromShipmentNoticeQuery.handleScopeChange}
           okText={t('app.kuaizhizao.warehouseOutbound.pull.sn.ok')}
+          footerHint={t('app.kuaizhizao.warehouseOutbound.pull.warehouseHint')}
         />
 
         <UniPullQueryModal<PullOutsourceWoCandidate>

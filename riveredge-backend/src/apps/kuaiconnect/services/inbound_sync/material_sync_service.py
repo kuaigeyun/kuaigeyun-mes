@@ -311,12 +311,13 @@ class MaterialSyncService:
                                 )
 
                 def transform_raw(rows: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+                    from core.services.integration.kingdee_cosmic_material_active import (
+                        filter_cosmic_material_rows_active,
+                        is_cosmic_material_row_active,
+                    )
+
                     out = rows
                     if req.active_only:
-                        from core.services.integration.kingdee_cosmic_material_active import (
-                            filter_cosmic_material_rows_active,
-                        )
-
                         out = filter_cosmic_material_rows_active(out)
                     if org_allowed is not None:
                         from core.services.integration.kingdee_cosmic_material_org_scope import (
@@ -324,11 +325,24 @@ class MaterialSyncService:
                         )
 
                         out = filter_cosmic_material_rows_by_org_numbers(out, org_allowed)
-                    return out
+                    # 写入 is_active：映射目标列，避免「仅有效」关掉后仍全量标启用
+                    stamped: List[Dict[str, Any]] = []
+                    for row in out:
+                        if not isinstance(row, dict):
+                            continue
+                        item = dict(row)
+                        item["sync_is_active"] = is_cosmic_material_row_active(item)
+                        stamped.append(item)
+                    return stamped
+
+                src_for_fetch = dict(src)
+                mapping = dict(src_for_fetch.get("field_mapping") or {})
+                mapping["sync_is_active"] = "is_active"
+                src_for_fetch["field_mapping"] = mapping
 
                 rows, source_errors, fetched = await fetch_mapped_rows_from_sources(
                     tenant_id,
-                    [src],
+                    [src_for_fetch],
                     since=since,
                     active_only=req.active_only,
                     transform_raw_rows=transform_raw,
@@ -351,6 +365,30 @@ class MaterialSyncService:
                 result.skipped += one.skipped
                 result.failed += one.failed
                 result.errors = (result.errors + source_errors + list(one.errors))[:20]
+                # 全量+仅有效：源端已停用/未分配本组织的历史同步行改为停用，树数量与苍穹「可用」对齐
+                if since is None and req.active_only and not source_errors:
+                    synced_codes = {
+                        cell_str(
+                            row.get(match_key)
+                            or row.get("main_code")
+                            or row.get("code")
+                            or row.get("number")
+                        )
+                        for row in rows
+                        if isinstance(row, dict)
+                    }
+                    synced_codes.discard("")
+                    if synced_codes:
+                        deactivated = await Material.filter(
+                            tenant_id=tenant_id,
+                            deleted_at__isnull=True,
+                            is_active=True,
+                            external_sync_at__isnull=False,
+                        ).exclude(main_code__in=list(synced_codes)).update(is_active=False)
+                        if deactivated:
+                            await emit_sync_progress(
+                                f"已将 {deactivated} 条不在本次有效范围内的历史同步物料标为停用"
+                            )
             await emit_sync_progress(f"字段映射完成，共处理 {fetched_total} 行源数据…")
             attach_sync_fetch_meta(result, fetched=fetched_total, since=since)
             if prerequisite_errors:
@@ -536,6 +574,7 @@ class MaterialSyncService:
             "specification",
             "base_unit",
             "group_id",
+            "is_active",
             "external_sync_at",
             "updated_at",
             "updated_by",
@@ -633,6 +672,16 @@ class MaterialSyncService:
                         material_code=main_code,
                         material_name=name,
                     )
+                    create_active = True
+                    if "is_active" in mapped_row:
+                        coerced_active = _coerce_material_extra_value(
+                            "is_active",
+                            mapped_row.get("is_active"),
+                            conversion_entries,
+                            source_field_names,
+                        )
+                        if coerced_active is not None:
+                            create_active = bool(coerced_active)
                     payload: Dict[str, Any] = {
                         "tenant_id": tenant_id,
                         "main_code": main_code,
@@ -641,7 +690,7 @@ class MaterialSyncService:
                         "specification": specification,
                         "base_unit": resolved_unit,
                         "source_type": source_type,
-                        "is_active": True,
+                        "is_active": create_active,
                         "variant_managed": False,
                         "external_sync_at": sync_at,
                     }

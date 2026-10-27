@@ -105,7 +105,8 @@ export interface StorageLocation {
   tenantId: number;
   code: string;
   name: string;
-  storageAreaId: number;
+  /** 可选；未绑定库区时与金蝶仓位一致，可与任意仓库联用 */
+  storageAreaId?: number | null;
   /** 后端列表/详情顺带返回，避免前端异步拉库区字典闪烁 */
   storageAreaCode?: string;
   storageAreaName?: string;
@@ -119,7 +120,7 @@ export interface StorageLocation {
 export interface StorageLocationCreate {
   code: string;
   name: string;
-  storageAreaId: number;
+  storageAreaId?: number | null;
   description?: string;
   isActive?: boolean;
 }

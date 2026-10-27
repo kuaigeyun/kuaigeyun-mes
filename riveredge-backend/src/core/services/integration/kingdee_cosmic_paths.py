@@ -348,7 +348,9 @@ def _is_group_created_master_query_path(path: str) -> bool:
     return (
         lower.endswith("/bd_supplier/query")
         or lower.endswith("/bd_customer/query")
+        or lower.endswith("/bd_customer/batchquery")
         or lower.endswith("/bd_supplier/getsupplier")
+        or lower.endswith("/bd_customer/getcustomer")
     )
 
 
@@ -356,6 +358,10 @@ def _is_supplier_getsupplier_path(path: str) -> bool:
     lower = _path_without_query(path).lower().replace("\\", "/")
     return lower.endswith("/bd_supplier/getsupplier")
 
+
+def _is_customer_getcustomer_path(path: str) -> bool:
+    lower = _path_without_query(path).lower().replace("\\", "/")
+    return lower.endswith("/bd_customer/getcustomer")
 
 def _strip_org_filters_from_material_batchquery_body(body: Dict[str, Any]) -> Dict[str, Any]:
     """物料 batchQuery：移除顶层与 data 内 createorg 筛选；管理组织 org_number 保留。"""
@@ -471,6 +477,12 @@ def prepare_kingdee_cosmic_outbound(
             body_out["params"] = inv_params
             method_out = "POST"
         elif _is_supplier_getsupplier_path(url_out) and org.upper() != "BU-00000":
+            data = body_out.get("data") if isinstance(body_out.get("data"), dict) else {}
+            data = dict(data)
+            data["org_number"] = [org]
+            body_out["data"] = data
+            method_out = "POST"
+        elif _is_customer_getcustomer_path(url_out) and org.upper() != "BU-00000":
             data = body_out.get("data") if isinstance(body_out.get("data"), dict) else {}
             data = dict(data)
             data["org_number"] = [org]

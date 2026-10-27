@@ -273,6 +273,9 @@ class ReceivableCreate(ReceivableBase):
         description="加载源单类型 sales_order|sales_delivery（与 source_type 手工创建区分）",
     )
     pull_source_id: Optional[int] = Field(None, description="加载源单ID")
+    pull_source_ids: Optional[List[int]] = Field(
+        None, description="加载源单ID列表（同客户多出库单合并）"
+    )
 
 
 class ReceivableUpdate(BaseSchema):
@@ -465,9 +468,11 @@ class ReceiptVoucherBase(BaseSchema):
 class ReceiptVoucherCreate(ReceiptVoucherBase):
     """收款单创建schema"""
 
-    source_type: Optional[str] = Field(None, description="加载源单类型 receivable|receipt")
+    source_type: Optional[str] = Field(None, description="加载源单类型 receivable")
     source_id: Optional[int] = Field(None, description="加载源单ID（单源兼容）")
-    source_ids: Optional[List[int]] = Field(None, description="加载源收款单ID列表（多源一起退款）")
+    source_ids: Optional[List[int]] = Field(
+        None, description="加载源应收单ID列表（同客户多应收合并收款）"
+    )
 
 
 class ReceiptVoucherUpdate(BaseSchema):

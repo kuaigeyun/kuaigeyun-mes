@@ -19,7 +19,7 @@ from apps.kuaizhizao.schemas.inventory_sync import (
 from apps.master_data.constants.batch_quality_status import QUALIFIED
 from apps.master_data.models.material import Material
 from apps.master_data.models.material_batch import MaterialBatch
-from apps.master_data.models.warehouse import Warehouse
+from apps.master_data.models.warehouse import StorageLocation, Warehouse
 from apps.kuaiconnect.services.inbound_sync.master_data_sync_common import (
     attach_sync_fetch_meta,
     serialize_binding_row,
@@ -49,6 +49,13 @@ INVENTORY_WRITE_CHUNK = 500
 INVENTORY_MAP_EMPTY_FALLBACKS = {
     "quantity": ["avbqty", "qty", "baseqty"],
     "batch_no": ["lotnum", "lot_number", "lot.number", "batch_no", "batch_number"],
+    "location_code": [
+        "location.number",
+        "location_code",
+        "locationCode",
+        "location",
+    ],
+    "location_name": ["location.name", "location_name", "locationName"],
 }
 
 
@@ -293,6 +300,20 @@ class InventorySyncService:
         warehouse_by_code = {str(w.code).strip(): w for w in warehouses if str(w.code or "").strip()}
         warehouse_by_name = {str(w.name).strip(): w for w in warehouses if str(w.name or "").strip()}
 
+        storage_locations = await StorageLocation.filter(
+            tenant_id=tenant_id, deleted_at__isnull=True
+        ).all()
+        location_by_code = {
+            str(loc.code).strip(): loc
+            for loc in storage_locations
+            if str(loc.code or "").strip()
+        }
+        location_by_name = {
+            str(loc.name).strip(): loc
+            for loc in storage_locations
+            if str(loc.name or "").strip()
+        }
+
         materials = await Material.filter(
             tenant_id=tenant_id, deleted_at__isnull=True
         ).all()
@@ -305,7 +326,7 @@ class InventorySyncService:
             if code and code not in material_by_code:
                 material_by_code[code] = material
 
-        payloads: Dict[Tuple[int, str, int], Dict[str, Any]] = {}
+        payloads: Dict[Tuple[int, str, int, str], Dict[str, Any]] = {}
         await emit_sync_progress(f"正在匹配 {len(rows)} 条来源行…")
         for row in rows:
             warehouse_code = _inventory_cell(
@@ -351,13 +372,38 @@ class InventorySyncService:
                 errors.append(f"物料 {material_code} 缺少库存数量")
                 continue
 
+            location_code = _inventory_cell(
+                row,
+                "location_code",
+                "locationCode",
+                "location.number",
+                "location",
+            )[:50]
+            location_name = _inventory_cell(
+                row, "location_name", "locationName", "location.name"
+            )
+            location_id: Optional[int] = None
+            if location_code and location_code in location_by_code:
+                loc = location_by_code[location_code]
+                location_id = int(loc.id)
+            elif location_name and location_name in location_by_name:
+                loc = location_by_name[location_name]
+                location_id = int(loc.id)
+                if not location_code:
+                    location_code = str(loc.code or "").strip()[:50]
+            elif not location_code and location_name:
+                # 苍穹仓位可能只有名称（如「无货架」）；无主数据时用名称作编码落账
+                location_code = location_name[:50]
+
             batch_no = normalize_inventory_sync_batch_no(row)
-            key = (int(material.id), batch_no, int(warehouse.id))
+            key = (int(material.id), batch_no, int(warehouse.id), location_code)
             payloads[key] = {
                 "material_id": int(material.id),
                 "batch_no": batch_no,
                 "warehouse_id": int(warehouse.id),
                 "warehouse_name": (warehouse.name or warehouse_name or None),
+                "location_id": location_id,
+                "location_code": location_code,
                 "quantity": Decimal(str(quantity)),
             }
 
@@ -381,9 +427,14 @@ class InventorySyncService:
             customer_id=0,
             quality_status=QUALIFIED,
             deleted_at__isnull=True,
-        ).only("id", "material_id", "batch_no", "warehouse_id")
+        ).only("id", "material_id", "batch_no", "warehouse_id", "location_code")
         existing_keys = {
-            (int(row.material_id), str(row.batch_no), int(row.warehouse_id or 0))
+            (
+                int(row.material_id),
+                str(row.batch_no),
+                int(row.warehouse_id or 0),
+                str(row.location_code or ""),
+            )
             for row in existing_rows
         }
 
@@ -441,21 +492,28 @@ class InventorySyncService:
             SET quantity = v.quantity,
                 status = CASE WHEN v.quantity > 0 THEN 'in_stock' ELSE 'out_stock' END,
                 warehouse_name = COALESCE(v.warehouse_name, b.warehouse_name),
-                updated_at = $6,
-                updated_by = $7,
-                updated_by_name = $8
+                location_id = COALESCE(v.location_id, b.location_id),
+                updated_at = $8,
+                updated_by = $9,
+                updated_by_name = $10
             FROM (
                 SELECT *
-                FROM unnest($1::int[], $2::varchar[], $3::int[], $4::numeric[], $5::varchar[])
-                    AS t(material_id, batch_no, warehouse_id, quantity, warehouse_name)
+                FROM unnest(
+                    $1::int[], $2::varchar[], $3::int[], $4::varchar[],
+                    $5::numeric[], $6::varchar[], $7::int[]
+                ) AS t(
+                    material_id, batch_no, warehouse_id, location_code,
+                    quantity, warehouse_name, location_id
+                )
             ) AS v
-            WHERE b.tenant_id = $9
+            WHERE b.tenant_id = $11
               AND b.material_id = v.material_id
               AND b.batch_no = v.batch_no
               AND b.warehouse_id = v.warehouse_id
+              AND b.location_code = v.location_code
               AND b.ownership_type = 'company_owned'
               AND b.customer_id = 0
-              AND b.quality_status = $10
+              AND b.quality_status = $12
               AND b.deleted_at IS NULL
         """
         written = 0
@@ -466,8 +524,10 @@ class InventorySyncService:
                     [item["material_id"] for item in chunk],
                     [item["batch_no"] for item in chunk],
                     [item["warehouse_id"] for item in chunk],
+                    [item["location_code"] for item in chunk],
                     [item["quantity"] for item in chunk],
                     [item["warehouse_name"] for item in chunk],
+                    [item.get("location_id") for item in chunk],
                     now,
                     actor_id,
                     actor_name,
@@ -490,15 +550,26 @@ class InventorySyncService:
         sql = """
             INSERT INTO apps_master_data_material_batches (
                 uuid, tenant_id, material_id, batch_no, warehouse_id, warehouse_name,
+                location_id, location_code,
                 quantity, status, ownership_type, customer_id, quality_status,
                 created_at, updated_at, created_by, created_by_name, updated_by, updated_by_name
-            ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'company_owned',0,$9,$10,$10,$11,$12,$11,$12)
-            ON CONFLICT (tenant_id, material_id, batch_no, ownership_type, customer_id, warehouse_id, quality_status)
-            WHERE deleted_at IS NULL
+            ) VALUES (
+                $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,'company_owned',0,$11,$12,$12,$13,$14,$13,$14
+            )
+            ON CONFLICT (
+                tenant_id, material_id, batch_no, ownership_type, customer_id,
+                warehouse_id, quality_status, location_code
+            )
+            WHERE (deleted_at IS NULL)
             DO UPDATE SET
                 quantity = EXCLUDED.quantity,
                 status = EXCLUDED.status,
-                warehouse_name = COALESCE(EXCLUDED.warehouse_name, apps_master_data_material_batches.warehouse_name),
+                warehouse_name = COALESCE(
+                    EXCLUDED.warehouse_name, apps_master_data_material_batches.warehouse_name
+                ),
+                location_id = COALESCE(
+                    EXCLUDED.location_id, apps_master_data_material_batches.location_id
+                ),
                 updated_at = EXCLUDED.updated_at,
                 updated_by = EXCLUDED.updated_by,
                 updated_by_name = EXCLUDED.updated_by_name
@@ -513,6 +584,8 @@ class InventorySyncService:
                     item["batch_no"],
                     item["warehouse_id"],
                     item["warehouse_name"],
+                    item.get("location_id"),
+                    item["location_code"],
                     item["quantity"],
                     "in_stock" if item["quantity"] > 0 else "out_stock",
                     QUALIFIED,

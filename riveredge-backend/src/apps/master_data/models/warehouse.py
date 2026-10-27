@@ -146,16 +146,16 @@ class StorageArea(BaseModel):
 class StorageLocation(BaseModel):
     """
     库位模型
-    
-    库区的子单位，属于某个库区，用于管理库位的层级结构。
-    
+
+    独立仓位主数据（对齐金蝶苍穹 bd_location）；所属库区可选，不强制挂仓库。
+
     Attributes:
         id: 主键ID（自增ID，内部使用）
         uuid: 业务ID（UUID，对外暴露，安全且唯一，继承自BaseModel）
         tenant_id: 组织ID（用于多组织数据隔离，继承自BaseModel）
         code: 库位编码（组织内唯一）
         name: 库位名称
-        storage_area_id: 所属库区ID（外键）
+        storage_area_id: 所属库区ID（可选外键）
         description: 描述
         is_active: 是否启用
         created_at: 创建时间（继承自BaseModel）
@@ -187,19 +187,24 @@ class StorageLocation(BaseModel):
     name = fields.CharField(max_length=200, description="库位名称")
     description = fields.TextField(null=True, description="描述")
     
-    # 关联关系（ForeignKeyField 会自动创建 storage_area_id 字段）
+    # 关联关系（ForeignKeyField 会自动创建 storage_area_id 字段）；可空=独立仓位
     storage_area = fields.ForeignKeyField(
         "models.StorageArea",
         related_name="storage_locations",
-        description="所属库区"
+        null=True,
+        description="所属库区（可选）",
     )
-    
+
     # 状态信息
     is_active = fields.BooleanField(default=True, description="是否启用")
-    
+
+    external_sync_at = fields.DatetimeField(
+        null=True, description="最近从外部接口/数据集同步时间"
+    )
+
     # 软删除字段
     deleted_at = fields.DatetimeField(null=True, description="删除时间（软删除）")
-    
+
     def __str__(self):
         """字符串表示"""
         return f"{self.code} - {self.name}"

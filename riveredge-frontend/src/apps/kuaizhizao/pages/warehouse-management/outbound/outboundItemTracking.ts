@@ -76,14 +76,19 @@ export function buildOutboundConfirmPayloadFromForm(
       const locId = formValues[`location_${lineId}`];
       const locCode = formValues[`location_code_${lineId}`] ?? it.location_code;
       const serials = formValues[`serial_${lineId}`] ?? it.serial_numbers;
-      const lineWhId = Number(it.warehouse_id);
-      const lineWhName = String(it.warehouse_name ?? '').trim();
+      const formWhId = Number(formValues[`warehouse_${lineId}`]);
+      const formWhName = String(formValues[`warehouse_name_${lineId}`] ?? '').trim();
+      const lineWhId = Number.isFinite(formWhId) && formWhId > 0 ? formWhId : Number(it.warehouse_id);
+      const lineWhName =
+        formWhName || String(it.warehouse_name ?? '').trim();
+      const resolvedWhId =
+        Number.isFinite(lineWhId) && lineWhId > 0 ? lineWhId : warehouseId;
       return {
         item_id: lineId,
-        warehouse_id: Number.isFinite(lineWhId) && lineWhId > 0 ? lineWhId : warehouseId,
+        warehouse_id: resolvedWhId,
         warehouse_name:
           lineWhName ||
-          (Number.isFinite(lineWhId) && lineWhId > 0 ? warehouseName : undefined),
+          (resolvedWhId != null && resolvedWhId > 0 ? warehouseName : undefined),
         location_id: locId != null && locId !== '' ? Number(locId) : undefined,
         location_code: locCode != null && String(locCode).trim() ? String(locCode).trim() : undefined,
         batch_number: batch || undefined,

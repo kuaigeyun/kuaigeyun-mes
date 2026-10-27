@@ -136,6 +136,13 @@ PAGE_CODE_TO_FIXED_TEXT_PRESET: Dict[str, str] = {
     "haoligo-molds-documents-outsource-complete": "WXWBWX",
     # 好力 GO — 现场巡查
     "haoligo-patrol-hazard-reports": "XC",
+    # 好力 GO — 设备运行/验收单据
+    "haoligo-equipment-documents-spot-check": "DJ",
+    "haoligo-equipment-documents-route-patrol": "XJ",
+    "haoligo-equipment-documents-output-record": "CC",
+    "haoligo-injection-documents-horizontal-output": "WSCC",
+    "haoligo-equipment-documents-status-adjustment": "ZTTZ",
+    "haoligo-equipment-documents-acceptance": "SBYS",
     # 好力 GO — 设备维保单（保养 BY / 维修 WX）
     "haoligo-equipment-documents-upkeep-sheet": "BY",
     "haoligo-equipment-documents-upkeep-repair": "WX",

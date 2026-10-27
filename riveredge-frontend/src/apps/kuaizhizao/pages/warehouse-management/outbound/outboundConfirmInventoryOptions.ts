@@ -264,6 +264,50 @@ export async function loadAvailableQtyByMaterialWarehouse(
   return out;
 }
 
+export type LocationStockMaps = {
+  /** location_id → qty */
+  byId: Record<number, number>;
+  /** location_code → qty（无 id 或对码回退） */
+  byCode: Record<string, number>;
+};
+
+/**
+ * 按物料 × 仓库 × 库位汇总可出库库存（自购在库）。
+ * 用于库位下拉展示「库位（库存 n）」；无库位维度的行计入空码键 ''。
+ */
+export async function loadAvailableQtyByMaterialLocation(
+  materialId: number,
+  warehouseId: number,
+): Promise<LocationStockMaps> {
+  const mid = Number(materialId);
+  const wid = Number(warehouseId);
+  const empty: LocationStockMaps = { byId: {}, byCode: {} };
+  if (!(mid > 0) || !(wid > 0)) return empty;
+
+  const rows = await fetchBatchQueryRows([mid], wid, { companyOwnedOnly: true });
+  const byId: Record<number, number> = {};
+  const byCode: Record<string, number> = {};
+  for (const row of rows) {
+    if (!isOutboundDeductibleInventoryRow(row, { includeLineSide: true })) continue;
+    if (Number(row.material_id) !== mid) continue;
+    const rowWh = Number(row.warehouse_id);
+    if (Number.isFinite(rowWh) && rowWh > 0 && rowWh !== wid) continue;
+    const qty = Number(row.quantity) || 0;
+    if (!(qty > 0)) continue;
+    const lid = Number(row.location_id ?? 0);
+    const code = String(row.location_code ?? '').trim();
+    if (lid > 0) {
+      byId[lid] = (byId[lid] ?? 0) + qty;
+    }
+    if (code) {
+      byCode[code] = (byCode[code] ?? 0) + qty;
+    } else if (!(lid > 0)) {
+      byCode[''] = (byCode[''] ?? 0) + qty;
+    }
+  }
+  return { byId, byCode };
+}
+
 /** 拉取物料全部在库序列号（分页合并，供出库确认多选） */
 export async function loadInStockSerialOptions(materialUuid: string): Promise<InventoryPickOption[]> {
   const pageSize = 100;
