@@ -13,6 +13,8 @@ export const FIELD_PERMISSION_CANONICAL_NAMES = new Set<string>([
   'unit_price',
   'price',
   'customer_name',
+  'default_supplier_id',
+  'default_supplier_name',
 ]);
 
 export function resolveFieldPermissionLabel(

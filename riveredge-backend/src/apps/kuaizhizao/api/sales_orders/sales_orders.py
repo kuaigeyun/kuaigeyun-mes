@@ -45,6 +45,7 @@ from apps.kuaizhizao.services.sales_order_ocr_service import SalesOrderOcrServic
 from apps.kuaizhizao.services.document_relation_new_service import DocumentRelationNewService
 from apps.kuaizhizao.schemas.document_relation import ChangeImpactResponse
 from apps.kuaizhizao.schemas.sales_order import (
+    SalesOrderAttachmentsPatch,
     SalesOrderCreate,
     SalesOrderUpdate,
     SalesOrderResponse,
@@ -770,22 +771,21 @@ async def sync_sales_orders_from_source(
     _auth: object = Depends(require_permission_codes("kuaizhizao:sales-order:create")),
     stream: bool = Query(False, description="为 true 时以 NDJSON 流式返回进度"),
 ):
-    try:
-        svc = _sales_order_sync_service()
-        if stream:
-            from core.services.data.sync_progress_stream import stream_sync_ndjson
+    from apps.kuaizhizao.api._inbound_sync_run_log import kuaizhizao_sync_from_source_with_run_log
+    from apps.kuaizhizao.models.sales_order_sync_binding import SalesOrderSyncBinding
 
-            return await stream_sync_ndjson(
-                lambda: svc.sync_from_source(
-                    tenant_id=tenant_id,
-                    user_id=current_user.id,
-                    request=body,
-                )
-            )
-        return await svc.sync_from_source(
+    svc = _sales_order_sync_service()
+    try:
+        return await kuaizhizao_sync_from_source_with_run_log(
             tenant_id=tenant_id,
-            user_id=current_user.id,
-            request=body,
+            entity_type="sales_order",
+            binding_model=SalesOrderSyncBinding,
+            stream=stream,
+            run_sync=lambda: svc.sync_from_source(
+                tenant_id=tenant_id,
+                user_id=current_user.id,
+                request=body,
+            ),
         )
     except ValidationError as e:
         raise _http_exception_with_trace(http_status.HTTP_422_UNPROCESSABLE_ENTITY, str(e), "/sales-orders/sync-from-source", tenant_id)
@@ -970,6 +970,57 @@ async def update_sales_order(
     except Exception as e:
         logger.error(f"更新销售订单失败: {e}")
         raise _http_exception_with_trace(http_status.HTTP_500_INTERNAL_SERVER_ERROR, "更新销售订单失败", "/sales-orders/{sales_order_id}", tenant_id)
+
+
+@router.patch(
+    "/{sales_order_id}/attachments",
+    response_model=SalesOrderResponse,
+    summary="Update sales order attachments",
+    dependencies=[Depends(require_permission_codes("kuaizhizao:sales-order:update"))],
+)
+async def patch_sales_order_attachments(
+    sales_order_id: int = Path(..., description="销售订单ID"),
+    body: SalesOrderAttachmentsPatch = ...,
+    current_user: User = Depends(get_current_user),
+    tenant_id: int = Depends(get_current_tenant),
+):
+    """补充销售订单附件（已审核后仍可用）。"""
+    try:
+        result = await sales_order_service.patch_sales_order_attachments(
+            tenant_id=tenant_id,
+            sales_order_id=sales_order_id,
+            attachments=body.attachments,
+            updated_by=current_user.id,
+            current_user=current_user,
+        )
+        masked_payload = await _mask_sales_order_payload(
+            tenant_id=tenant_id,
+            user_id=current_user.id,
+            payload=result.model_dump(),
+        )
+        return SalesOrderResponse(**masked_payload)
+    except NotFoundError as e:
+        raise _http_exception_with_trace(
+            http_status.HTTP_404_NOT_FOUND,
+            str(e),
+            "/sales-orders/{sales_order_id}/attachments",
+            tenant_id,
+        )
+    except BusinessLogicError as e:
+        raise _http_exception_with_trace(
+            http_status.HTTP_400_BAD_REQUEST,
+            str(e),
+            "/sales-orders/{sales_order_id}/attachments",
+            tenant_id,
+        )
+    except Exception as e:
+        logger.error(f"补充销售订单附件失败: {e}")
+        raise _http_exception_with_trace(
+            http_status.HTTP_500_INTERNAL_SERVER_ERROR,
+            "补充销售订单附件失败",
+            "/sales-orders/{sales_order_id}/attachments",
+            tenant_id,
+        )
 
 
 @router.post(

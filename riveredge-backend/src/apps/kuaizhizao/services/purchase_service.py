@@ -246,6 +246,14 @@ class PurchaseService(AppBaseService[PurchaseOrder]):
             if not order_data.order_code:
                 today = today_site_str()
                 order_data.order_code = await self.generate_code(tenant_id, "PURCHASE_ORDER_CODE", prefix=f"PO{today}")
+            else:
+                code = str(order_data.order_code).strip()
+                if await PurchaseOrder.filter(
+                    tenant_id=tenant_id,
+                    order_code=code,
+                    deleted_at__isnull=True,
+                ).exists():
+                    raise BusinessLogicError(f"采购订单编码已存在: {code}")
 
             # 验证供应商（允许草稿订单临时无供应商：supplier_id<=0）
             supplier = None
@@ -291,8 +299,16 @@ class PurchaseService(AppBaseService[PurchaseOrder]):
                     if not all_items_have_source:
                         raise BusinessLogicError("当前组织要求先采购申请后下单，请先关联采购申请单")
 
-            # 创建订单头
-            order_dict = order_data.model_dump(exclude={'items', 'payment_milestones'})
+            # 创建订单头（排除仅响应字段，避免写入 ORM / 被里程碑同步误伤）
+            order_dict = order_data.model_dump(
+                exclude={
+                    "items",
+                    "payment_milestones",
+                    "audit",
+                    "prepayment_unsettled_balance",
+                    "estimated_payable_after_prepayment",
+                }
+            )
             user_info = await self.get_user_info(created_by)
             order_dict.update({
                 'tenant_id': tenant_id,
@@ -524,6 +540,22 @@ class PurchaseService(AppBaseService[PurchaseOrder]):
             tenant_id, order, response, has_items=len(items) > 0
         )
         response.payment_milestones = payment_milestones
+        from apps.common.optional_pro import finance_orm_ready
+
+        if finance_orm_ready():
+            from apps.kuaizhizao.finance.services.payable_prepayment_apply_service import (
+                PayablePrepaymentApplyService,
+            )
+
+            prep_svc = PayablePrepaymentApplyService()
+            unsettled, estimated_net = await prep_svc.enrich_purchase_order_prepayment_snapshot(
+                tenant_id,
+                purchase_order_id=order_id,
+                order_total_amount=Decimal(str(order.total_amount or 0)),
+            )
+            if unsettled > 0:
+                response.prepayment_unsettled_balance = unsettled
+                response.estimated_payable_after_prepayment = estimated_net
         return await enrich_record(tenant_id, "purchase_order", response)
 
     async def list_purchase_orders(
@@ -673,13 +705,8 @@ class PurchaseService(AppBaseService[PurchaseOrder]):
         orders = await query.offset(skip).limit(limit).order_by(order_clause, "-id")
 
         # 不能直接 model_validate(order)：order.items 是 ReverseRelation，会导致 Pydantic 校验失败
+        # 列表禁止读侧 sync 回写已到货数：确认入库/退货/撤回等写路径已 sync；读侧批量 update 易拖垮列表致网关 504
         order_ids = [order.id for order in orders]
-        if order_ids:
-            from apps.kuaizhizao.services.warehouse_service import (
-                sync_purchase_order_receipt_quantities_batch,
-            )
-
-            await sync_purchase_order_receipt_quantities_batch(tenant_id, order_ids)
         totals_by_order = await self._batch_order_receipt_totals(tenant_id, order_ids)
         downstream_totals_by_order = await self._batch_order_downstream_totals(tenant_id, order_ids)
 
@@ -1155,9 +1182,17 @@ class PurchaseService(AppBaseService[PurchaseOrder]):
                             operator_name=operator_name
                         )
 
-            # 更新订单头
+            # 更新订单头（排除仅响应字段）
             update_dict = order_data.model_dump(
-                exclude_unset=True, exclude={'items', 'change_reason', 'payment_milestones'}
+                exclude_unset=True,
+                exclude={
+                    "items",
+                    "change_reason",
+                    "payment_milestones",
+                    "audit",
+                    "prepayment_unsettled_balance",
+                    "estimated_payable_after_prepayment",
+                },
             )
             from core.services.document_code_service import pop_and_apply_code_change_from_update_dict
 
@@ -1917,6 +1952,86 @@ class PurchaseService(AppBaseService[PurchaseOrder]):
                 )
             except Exception:
                 pass
+
+    async def try_auto_notify_warehouse_and_confirm_receipt(
+        self,
+        *,
+        tenant_id: int,
+        notice_id: int,
+        operator_id: int,
+        order_id: Optional[int] = None,
+    ) -> None:
+        """收货通知创建后：按配置自动通知仓库（生成采购入库草稿），可选再确认入库。"""
+        from apps.kuaizhizao.services.receipt_notice_service import ReceiptNoticeService
+        from infra.domain.tenant_context import get_current_tenant_id, set_current_tenant_id
+
+        cfg = BusinessConfigService()
+        auto_notify = await cfg.auto_notify_warehouse_on_receipt_notice(tenant_id)
+        auto_confirm = await cfg.auto_confirm_purchase_receipt(tenant_id)
+        if not auto_notify and not auto_confirm:
+            return
+
+        # 通知仓库/过账会经 get_user_info → UserService.require_tenant_context；
+        # 自动化链路偶发无组织上下文时会静默失败且写不出备注。
+        prev_tenant = get_current_tenant_id()
+        set_current_tenant_id(int(tenant_id))
+        notice_svc = ReceiptNoticeService()
+        receipt_id: Optional[int] = None
+        try:
+            if auto_notify:
+                notice = await notice_svc.notify_warehouse(
+                    tenant_id=tenant_id,
+                    notice_id=notice_id,
+                    notified_by=operator_id,
+                )
+                receipt_id = int(getattr(notice, "purchase_receipt_id", 0) or 0)
+            else:
+                from apps.kuaizhizao.models.receipt_notice import ReceiptNotice
+
+                row = await ReceiptNotice.get_or_none(
+                    tenant_id=tenant_id, id=notice_id, deleted_at__isnull=True
+                )
+                receipt_id = int(getattr(row, "purchase_receipt_id", 0) or 0) if row else 0
+
+            if auto_confirm and receipt_id and receipt_id > 0:
+                from apps.kuaizhizao.services.warehouse_service import PurchaseReceiptService
+
+                await PurchaseReceiptService().confirm_receipt(
+                    tenant_id=tenant_id,
+                    receipt_id=receipt_id,
+                    confirmed_by=operator_id,
+                    confirmation_data=None,
+                )
+        except Exception as exc:
+            logger.warning(
+                "收货通知自动通知仓库/入库失败 tenant={} notice={}: {}",
+                tenant_id,
+                notice_id,
+                exc,
+            )
+            note = f"自动通知仓库或入库失败：{exc}"
+            if order_id:
+                try:
+                    await self._append_purchase_order_automation_note(
+                        tenant_id, int(order_id), note
+                    )
+                except Exception:
+                    pass
+            try:
+                from apps.kuaizhizao.models.receipt_notice import ReceiptNotice
+
+                row = await ReceiptNotice.get_or_none(
+                    tenant_id=tenant_id, id=notice_id, deleted_at__isnull=True
+                )
+                if row:
+                    prev = (row.notes or "").strip()
+                    text = f"[业务自动化] {note}".strip()
+                    row.notes = (f"{prev}\n{text}".strip() if prev else text)[:2000]
+                    await row.save(update_fields=["notes", "updated_at"])
+            except Exception:
+                pass
+        finally:
+            set_current_tenant_id(prev_tenant)
 
     async def revoke_purchase_order_approval(
         self,
@@ -3547,7 +3662,9 @@ class PurchaseService(AppBaseService[PurchaseOrder]):
         po_query = PurchaseOrder.filter(tenant_id=tenant_id, deleted_at__isnull=True)
         if order_id is not None:
             po_query = po_query.filter(id=int(order_id))
-        orders = await po_query.only("id", "order_code", "status", "supplier_id", "supplier_name")
+        orders = await po_query.only(
+            "id", "order_code", "status", "supplier_id", "supplier_name", "order_date"
+        )
         order_by_id = {int(o.id): o for o in orders}
         if not order_by_id:
             return {"data": [], "total": 0}
@@ -3587,11 +3704,15 @@ class PurchaseService(AppBaseService[PurchaseOrder]):
                 haystack = " ".join([material_code, material_name, material_spec]).lower()
                 if kw not in haystack:
                     continue
+            order_date = getattr(order, "order_date", None)
+            document_date = str(order_date)[:10] if order_date else None
             lines.append(
                 {
                     "id": int(item.id),
                     "order_id": int(item.order_id),
                     "order_code": order.order_code,
+                    "document_date": document_date,
+                    "order_date": document_date,
                     "supplier_id": order.supplier_id,
                     "supplier_name": order.supplier_name,
                     "material_id": item.material_id,
@@ -3605,13 +3726,7 @@ class PurchaseService(AppBaseService[PurchaseOrder]):
                     "required_date": str(item.required_date) if item.required_date else None,
                 }
             )
-        lines.sort(
-            key=lambda r: (
-                str(r.get("order_code") or ""),
-                str(r.get("material_code") or ""),
-                int(r.get("id") or 0),
-            )
-        )
+        lines.sort(key=lambda r: str(r.get("document_date") or ""), reverse=True)
         return {"data": lines[skip : skip + limit], "total": len(lines)}
 
     async def create_receipt_notices_from_po_items(

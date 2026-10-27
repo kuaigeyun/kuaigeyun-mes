@@ -274,6 +274,12 @@ REGISTRY_PARAM_CONTROL_META: Dict[str, Dict[str, Any]] = {
     "parameters.purchase.kingdee_purchase_order_push": {"type": "object"},
     "parameters.purchase.document_push_targets": {"type": "object"},
     "parameters.warehouse.kingdee_inventory_push": {"type": "object"},
+    "parameters.warehouse.kingdee_purchase_receipt_push": {"type": "object"},
+    "parameters.warehouse.kingdee_sales_delivery_push": {"type": "object"},
+    "parameters.warehouse.kingdee_other_outbound_push": {"type": "object"},
+    "parameters.warehouse.kingdee_other_inbound_push": {"type": "object"},
+    "parameters.warehouse.kingdee_stocktaking_surplus_push": {"type": "object"},
+    "parameters.warehouse.kingdee_stocktaking_deficit_push": {"type": "object"},
     "parameters.warehouse.document_push_targets": {"type": "object"},
     "parameters.common.quantity_decimal_places": {"type": "number", "min": 0, "max": 6},
     "parameters.common.price_decimal_places": {"type": "number", "min": 0, "max": 6},
@@ -332,6 +338,7 @@ REGISTRY_PARAM_CONTROL_META: Dict[str, Dict[str, Any]] = {
     "parameters.planning.auto_push_sales_to_computation_on_approve": {"type": "boolean"},
     "parameters.planning.auto_execute_computation_on_create": {"type": "boolean"},
     "parameters.planning.auto_push_purchase_on_computation_complete": {"type": "boolean"},
+    "parameters.planning.auto_push_work_order_on_computation_complete": {"type": "boolean"},
     "parameters.procurement.auto_approve_purchase_order_on_create": {"type": "boolean"},
     "parameters.procurement.auto_push_receipt_notice_on_approve": {"type": "boolean"},
     "parameters.procurement.auto_notify_warehouse_on_receipt_notice": {"type": "boolean"},
@@ -548,6 +555,8 @@ PARAMETER_KEYS = {
     "parameters.finance.payable_recognition",
     "parameters.finance.auto_generate_receivable_from_sales_invoice",
     "parameters.finance.auto_generate_payable_from_purchase_invoice",
+    "parameters.finance.auto_apply_supplier_prepayment_to_payable",
+    "parameters.finance.auto_apply_customer_prepayment_to_receivable",
     "parameters.finance.credit_limit_enabled",
     "parameters.finance.gl_period_close_enabled",
     "parameters.finance.gl_closed_periods",
@@ -562,6 +571,7 @@ PARAMETER_KEYS = {
     "parameters.planning.auto_push_sales_to_computation_on_approve",
     "parameters.planning.auto_execute_computation_on_create",
     "parameters.planning.auto_push_purchase_on_computation_complete",
+    "parameters.planning.auto_push_work_order_on_computation_complete",
     "parameters.procurement.auto_approve_purchase_order_on_create",
     "parameters.procurement.auto_push_receipt_notice_on_approve",
     "parameters.procurement.auto_notify_warehouse_on_receipt_notice",
@@ -640,6 +650,8 @@ IMPLEMENTED_PARAMETER_KEYS = {
     "parameters.finance.payable_recognition",
     "parameters.finance.auto_generate_receivable_from_sales_invoice",
     "parameters.finance.auto_generate_payable_from_purchase_invoice",
+    "parameters.finance.auto_apply_supplier_prepayment_to_payable",
+    "parameters.finance.auto_apply_customer_prepayment_to_receivable",
     "parameters.finance.credit_limit_enabled",
     "parameters.finance.gl_period_close_enabled",
     "parameters.finance.gl_closed_periods",
@@ -654,6 +666,7 @@ IMPLEMENTED_PARAMETER_KEYS = {
     "parameters.planning.auto_push_sales_to_computation_on_approve",
     "parameters.planning.auto_execute_computation_on_create",
     "parameters.planning.auto_push_purchase_on_computation_complete",
+    "parameters.planning.auto_push_work_order_on_computation_complete",
     "parameters.procurement.auto_approve_purchase_order_on_create",
     "parameters.procurement.auto_push_receipt_notice_on_approve",
     "parameters.procurement.auto_notify_warehouse_on_receipt_notice",
@@ -897,7 +910,172 @@ DEFAULT_PARAMETERS: Dict[str, Dict[str, Any]] = {
             "audit_after_save": False,
             "fail_on_error": False,
         },
-        "document_push_targets": ["kingdee_stk_miscellaneous"],
+        "kingdee_purchase_receipt_push": {
+            "enabled": False,
+            "form_id": "im_purinbill",
+            # 默认标品 add；需验收人时改为自定义 add2 并设 acceptor_field=fd81_yanshou
+            "save_path": "kapi/v2/im/im_purinbill/add",
+            "body_wrap": "data",
+            "use_local_bill_no": True,
+            "paymode": "CREDIT",
+            "org_number": "",
+            "bizorg_number": "",
+            "billtype_number": "",
+            "biztype_number": "",
+            "invscheme_number": "",
+            "invstatus_number": "",
+            "invtype_number": "",
+            "linetype_number": "",
+            # 采购员=供应链业务员（编码）；验收人仅自定义 add2（acceptor_field）；库管员非必填
+            "bizoperator_operatornumber": "",
+            "bizoperatorgroup_number": "",
+            "acceptor_field": "",
+            "acceptor_text": "",
+            "location_number": "",
+            "taxrate": 13,
+            "taxrateid_number": "V13",
+            "istax": True,
+            "default_price": 1,
+            "submit_path": "kapi/v2/im/im_purinbill/batchSubmit",
+            "audit_path": "kapi/v2/im/im_purinbill/batchAudit",
+            "submit_after_save": False,
+            "audit_after_save": False,
+            "fail_on_error": False,
+        },
+        "kingdee_sales_delivery_push": {
+            "enabled": False,
+            "form_id": "im_saloutbill",
+            "save_path": "kapi/v2/im/im_saloutbill/batchAdd",
+            "submit_path": "kapi/v2/im/im_saloutbill/batchSubmit",
+            "audit_path": "kapi/v2/im/im_saloutbill/batchAudit",
+            "body_wrap": "data_list",
+            "use_local_bill_no": True,
+            "submit_after_save": True,
+            "audit_after_save": True,
+            "paymode": "CREDIT",
+            "istax": True,
+            "isredbill": False,
+            "discounttype": "NULL",
+            "currency_number": "CNY",
+            "org_number": "",
+            "bizorg_number": "",
+            "bizdept_number": "",
+            "billtype_number": "",
+            "biztype_number": "",
+            "invscheme_number": "",
+            "linetype_number": "",
+            "outinvstatus_number": "",
+            "outinvtype_number": "",
+            "fail_on_error": False,
+        },
+        "kingdee_other_outbound_push": {
+            "enabled": False,
+            "form_id": "im_otheroutbill",
+            "save_path": "kapi/v2/im/im_otheroutbill/batchAdd",
+            "submit_path": "kapi/v2/im/im_otheroutbill/batchSubmit",
+            "audit_path": "kapi/v2/im/im_otheroutbill/batchAudit",
+            "body_wrap": "data_list",
+            "use_local_bill_no": True,
+            "submit_after_save": True,
+            "audit_after_save": True,
+            "org_number": "",
+            "billtype_number": "",
+            "biztype_number": "",
+            "invscheme_number": "",
+            "linetype_number": "",
+            "outinvstatus_number": "",
+            "outinvtype_number": "",
+            "outownertype": "bos_org",
+            "outkeepertype": "bos_org",
+            "bizdept_number": "",
+            "dept_number": "",
+            "pickdept_number": "",
+            "picker_number": "",
+            "pickeroperator_number": "",
+            "bizoperator_operatornumber": "",
+            "customer_number": "",
+            "consumer_number": "",
+            "location_number": "",
+            "fail_on_error": False,
+        },
+        "kingdee_other_inbound_push": {
+            "enabled": False,
+            "form_id": "im_otherinbill",
+            "save_path": "kapi/v2/im/im_otherinbill/batchAdd",
+            "submit_path": "kapi/v2/im/im_otherinbill/batchSubmit",
+            "audit_path": "kapi/v2/im/im_otherinbill/batchAudit",
+            "body_wrap": "data_list",
+            "use_local_bill_no": True,
+            "submit_after_save": True,
+            "audit_after_save": True,
+            "org_number": "",
+            "billtype_number": "",
+            "biztype_number": "",
+            "invscheme_number": "",
+            "linetype_number": "",
+            "invstatus_number": "",
+            "invtype_number": "",
+            "ownertype": "bos_org",
+            "keepertype": "bos_org",
+            "bizdept_number": "",
+            "dept_number": "",
+            "bizoperator_operatornumber": "",
+            "location_number": "",
+            "fail_on_error": False,
+        },
+        "kingdee_stocktaking_surplus_push": {
+            "enabled": False,
+            "form_id": "im_surplusbill",
+            "save_path": "kapi/v2/im/im_surplusbill/batchAdd",
+            "submit_path": "kapi/v2/im/im_surplusbill/batchSubmit",
+            "audit_path": "kapi/v2/im/im_surplusbill/batchAudit",
+            "body_wrap": "data_list",
+            "use_local_bill_no": True,
+            "submit_after_save": True,
+            "audit_after_save": True,
+            "org_number": "",
+            "billtype_number": "",
+            "biztype_number": "",
+            "invscheme_number": "",
+            "linetype_number": "",
+            "invstatus_number": "",
+            "invtype_number": "",
+            "ownertype": "bos_org",
+            "keepertype": "bos_org",
+            "location_number": "",
+            "fail_on_error": False,
+        },
+        "kingdee_stocktaking_deficit_push": {
+            "enabled": False,
+            "form_id": "im_deficitbill",
+            "save_path": "kapi/v2/im/im_deficitbill/batchAdd",
+            "submit_path": "kapi/v2/im/im_deficitbill/batchSubmit",
+            "audit_path": "kapi/v2/im/im_deficitbill/batchAudit",
+            "body_wrap": "data_list",
+            "use_local_bill_no": True,
+            "submit_after_save": True,
+            "audit_after_save": True,
+            "org_number": "",
+            "billtype_number": "",
+            "biztype_number": "",
+            "invscheme_number": "",
+            "linetype_number": "",
+            "outinvstatus_number": "",
+            "outinvtype_number": "",
+            "outownertype": "bos_org",
+            "outkeepertype": "bos_org",
+            "location_number": "",
+            "fail_on_error": False,
+        },
+        "document_push_targets": [
+            "kingdee_stk_miscellaneous",
+            "kingdee_im_purinbill",
+            "kingdee_im_saloutbill",
+            "kingdee_im_otheroutbill",
+            "kingdee_im_otherinbill",
+            "kingdee_im_surplusbill",
+            "kingdee_im_deficitbill",
+        ],
     },
     "quality": {
         "incoming_inspection": True,
@@ -966,6 +1144,7 @@ DEFAULT_PARAMETERS: Dict[str, Dict[str, Any]] = {
         "auto_push_sales_to_computation_on_approve": False,
         "auto_execute_computation_on_create": False,
         "auto_push_purchase_on_computation_complete": False,
+        "auto_push_work_order_on_computation_complete": False,
     },
     "automation": {
         "push_default_mode": "confirm",
@@ -986,6 +1165,8 @@ DEFAULT_PARAMETERS: Dict[str, Dict[str, Any]] = {
         "payable_recognition": "on_receipt",
         "auto_generate_receivable_from_sales_invoice": False,
         "auto_generate_payable_from_purchase_invoice": False,
+        "auto_apply_supplier_prepayment_to_payable": True,
+        "auto_apply_customer_prepayment_to_receivable": True,
         "credit_limit_enabled": False,
         "require_payment_application": False,
         "gl_period_close_enabled": False,
@@ -1398,6 +1579,22 @@ class BusinessConfigService:
         config = await self.get_business_config(tenant_id)
         return bool(config["parameters"].get("finance", {}).get("require_payment_application", False))
 
+    async def get_finance_auto_apply_supplier_prepayment_to_payable(self, tenant_id: int) -> bool:
+        config = await self.get_business_config(tenant_id)
+        return bool(
+            config["parameters"]
+            .get("finance", {})
+            .get("auto_apply_supplier_prepayment_to_payable", True)
+        )
+
+    async def get_finance_auto_apply_customer_prepayment_to_receivable(self, tenant_id: int) -> bool:
+        config = await self.get_business_config(tenant_id)
+        return bool(
+            config["parameters"]
+            .get("finance", {})
+            .get("auto_apply_customer_prepayment_to_receivable", True)
+        )
+
     async def resolve_revenue_recognition(self, tenant_id: int, customer_id: Optional[int]) -> str:
         """有效应收确认策略：客户覆盖非空则用覆盖，否则用组织 finance.revenue_recognition（已 coerce）。"""
         from core.config.finance_recognition import REVENUE_RECOGNITION_VALUES
@@ -1540,6 +1737,15 @@ class BusinessConfigService:
             config["parameters"]
             .get("planning", {})
             .get("auto_push_purchase_on_computation_complete", False)
+        )
+
+    async def auto_push_work_order_on_computation_complete(self, tenant_id: int) -> bool:
+        """需求计算完成后是否自动下推工单（组织级开关，默认关闭）。"""
+        config = await self.get_business_config(tenant_id)
+        return bool(
+            config["parameters"]
+            .get("planning", {})
+            .get("auto_push_work_order_on_computation_complete", False)
         )
 
     async def auto_approve_purchase_order_on_create(self, tenant_id: int) -> bool:

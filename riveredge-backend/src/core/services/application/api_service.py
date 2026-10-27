@@ -383,6 +383,7 @@ class APIService:
     ) -> Dict[str, Any]:
         """加载金蝶云苍穹 OpenAPI 常用 / 制造链路接口预设。"""
         from core.services.integration.kingdee_cosmic_api_presets import (
+            INVENTORY_BALANCE_PRESET_CODE_SUFFIX,
             LEGACY_SUPPLIER_LIST_PRESET_CODE_SUFFIX,
             MATERIAL_GROUP_PRESET_CODE_SUFFIX,
             MATERIAL_PRESET_CODE_SUFFIX,
@@ -390,15 +391,24 @@ class APIService:
             SUPPLIER_PRESET_CODE_SUFFIX,
             WAREHOUSE_PRESET_CODE_SUFFIX,
             build_material_group_goods_class_preset,
+            IM_PURINBILL_ADD2_PRESET_CODE_SUFFIX,
+            SUPPLIER_GETSUPPLIER_PRESET_CODE_SUFFIX,
+            inventory_balance_preset_needs_upgrade,
+            im_purinbill_add2_preset_needs_upgrade,
+            supplier_getsupplier_preset_needs_upgrade,
+            kingdee_inventory_balance_api_upgrade_fields,
             kingdee_material_group_api_upgrade_fields,
             kingdee_supplier_api_upgrade_fields,
             list_kingdee_cosmic_api_presets,
             material_group_preset_needs_upgrade,
             material_preset_needs_upgrade,
             measureunits_preset_needs_upgrade,
+            outbound_preset_sync_direction_needs_upgrade,
             resolve_preset_api_code,
+            resolve_preset_sync_direction,
             supplier_preset_needs_upgrade,
-            warehouse_batch_query_preset_needs_upgrade,
+            kingdee_warehouse_api_upgrade_fields,
+            warehouse_preset_needs_upgrade,
         )
         from core.services.integration.kingdee_cosmic_mfg_api_presets import (
             list_kingdee_cosmic_mfg_api_presets,
@@ -435,21 +445,88 @@ class APIService:
             if existing:
                 if (
                     code_suffix == WAREHOUSE_PRESET_CODE_SUFFIX
-                    and warehouse_batch_query_preset_needs_upgrade(existing.request_body)
+                    and warehouse_preset_needs_upgrade(
+                        existing.path,
+                        existing.request_body,
+                        existing.method,
+                        existing.description,
+                    )
                 ):
-                    body = dict(existing.request_body or {}) if isinstance(existing.request_body, dict) else {}
-                    data = dict(body.get("data") or {}) if isinstance(body.get("data"), dict) else {}
-                    data["createorg_number"] = str(
-                        data.get("createorg_number") or data.get("createOrgNumber") or "WANG"
-                    ).strip() or "WANG"
-                    body["data"] = data
-                    if body.get("pageNo") in (None, ""):
-                        body["pageNo"] = 1
-                    if body.get("pageSize") in (None, ""):
-                        body["pageSize"] = 1000
-                    existing.request_body = body
+                    fields = kingdee_warehouse_api_upgrade_fields()
+                    existing.path = fields["path"]
+                    existing.name = fields["name"]
+                    existing.description = fields["description"]
+                    existing.method = fields.get("method") or existing.method or "POST"
+                    existing.request_params = fields.get("request_params")
+                    existing.request_body = fields.get("request_body") or {}
+                    await existing.save(
+                        update_fields=[
+                            "path",
+                            "name",
+                            "description",
+                            "method",
+                            "request_params",
+                            "request_body",
+                            "updated_at",
+                        ]
+                    )
+                    upgraded.append(code)
+                elif (
+                    code_suffix == INVENTORY_BALANCE_PRESET_CODE_SUFFIX
+                    and inventory_balance_preset_needs_upgrade(
+                        existing.path,
+                        existing.request_body,
+                        existing.method,
+                    )
+                ):
+                    fields = kingdee_inventory_balance_api_upgrade_fields()
+                    existing.path = fields["path"]
+                    existing.name = fields["name"]
+                    existing.description = fields["description"]
+                    existing.method = fields.get("method") or existing.method or "POST"
+                    existing.request_params = fields.get("request_params")
+                    existing.request_body = fields.get("request_body") or {}
+                    await existing.save(
+                        update_fields=[
+                            "path",
+                            "name",
+                            "description",
+                            "method",
+                            "request_params",
+                            "request_body",
+                            "updated_at",
+                        ]
+                    )
+                    upgraded.append(code)
+                elif outbound_preset_sync_direction_needs_upgrade(
+                    code_suffix,
+                    getattr(existing, "sync_direction", None),
+                    existing.path,
+                ):
+                    existing.sync_direction = "push"
+                    await existing.save(update_fields=["sync_direction", "updated_at"])
+                    upgraded.append(code)
+                elif (
+                    code_suffix == IM_PURINBILL_ADD2_PRESET_CODE_SUFFIX
+                    and im_purinbill_add2_preset_needs_upgrade(existing.name, existing.path)
+                ):
+                    existing.name = preset["name"]
                     existing.description = preset["description"]
-                    await existing.save(update_fields=["request_body", "description", "updated_at"])
+                    existing.path = preset["path"]
+                    existing.method = preset.get("method") or existing.method or "POST"
+                    existing.sync_direction = "push"
+                    existing.request_body = preset.get("request_body") or existing.request_body
+                    await existing.save(
+                        update_fields=[
+                            "name",
+                            "description",
+                            "path",
+                            "method",
+                            "sync_direction",
+                            "request_body",
+                            "updated_at",
+                        ]
+                    )
                     upgraded.append(code)
                 elif code_suffix == MEASUREUNITS_PRESET_CODE_SUFFIX and measureunits_preset_needs_upgrade(
                     existing.path,
@@ -560,6 +637,28 @@ class APIService:
                         ]
                     )
                     upgraded.append(code)
+                elif (
+                    code_suffix == SUPPLIER_GETSUPPLIER_PRESET_CODE_SUFFIX
+                    and supplier_getsupplier_preset_needs_upgrade(
+                        existing.path, existing.code
+                    )
+                ):
+                    existing.path = preset["path"]
+                    existing.name = preset["name"]
+                    existing.description = preset["description"]
+                    existing.method = preset.get("method") or existing.method or "POST"
+                    existing.request_body = preset.get("request_body") or existing.request_body
+                    await existing.save(
+                        update_fields=[
+                            "path",
+                            "name",
+                            "description",
+                            "method",
+                            "request_body",
+                            "updated_at",
+                        ]
+                    )
+                    upgraded.append(code)
                 elif code_suffix == SUPPLIER_PRESET_CODE_SUFFIX and supplier_preset_needs_upgrade(
                     existing.path,
                     existing.method,
@@ -599,6 +698,7 @@ class APIService:
                 description=preset["description"],
                 path=preset["path"],
                 method=preset["method"],
+                sync_direction=resolve_preset_sync_direction(preset),
                 request_headers={"Content-Type": "application/json"},
                 request_params=request_params if request_params else None,
                 request_body=preset.get("request_body") or {},
@@ -1254,6 +1354,10 @@ class APIService:
         # 绝不写回接口管理中的 API 定义（含 path / request_body）。
         import copy as _copy
 
+        from core.services.integration.kingdee_cosmic_supplier_org_scope import (
+            is_cosmic_supplier_getsupplier_api,
+        )
+
         call_path = api_path
         call_method = api.method
         call_request_params = (
@@ -1264,6 +1368,20 @@ class APIService:
         )
 
         if conn_type in ("kingdee_cosmic", "kingdee_xinghan", "kingdee_ai_suite") and (
+            is_cosmic_supplier_getsupplier_api(path=call_path, code=str(api.code or ""))
+        ):
+            from core.services.integration.kingdee_cosmic_api_presets import (
+                build_supplier_getsupplier_preset,
+                supplier_getsupplier_preset_needs_upgrade,
+            )
+
+            if supplier_getsupplier_preset_needs_upgrade(call_path, api.code):
+                preset = build_supplier_getsupplier_preset()
+                call_path = str(preset.get("path") or "").strip()
+                call_method = preset.get("method") or call_method or "POST"
+                call_request_body = preset.get("request_body") or call_request_body
+            api_path = call_path
+        elif conn_type in ("kingdee_cosmic", "kingdee_xinghan", "kingdee_ai_suite") and (
             "query_supplier" in str(api.code or "")
             or "bd_supplier" in call_path.lower()
         ):
@@ -1282,6 +1400,7 @@ class APIService:
                 call_method,
                 call_request_body,
                 call_request_params,
+                code=api.code,
             ):
                 fields = kingdee_supplier_api_upgrade_fields()
                 call_path = str(fields["path"] or "").strip()
@@ -1307,6 +1426,27 @@ class APIService:
                 call_path = str(fields["path"] or "").strip()
                 call_method = fields["method"]
                 call_request_body = fields.get("request_body") or {}
+            api_path = call_path
+        elif conn_type in ("kingdee_cosmic", "kingdee_xinghan", "kingdee_ai_suite") and (
+            "query_warehouse" in str(api.code or "")
+            or "bd_warehouse" in call_path.lower()
+        ):
+            from core.services.integration.kingdee_cosmic_api_presets import (
+                kingdee_warehouse_api_upgrade_fields,
+                warehouse_preset_needs_upgrade,
+            )
+
+            if warehouse_preset_needs_upgrade(
+                call_path,
+                call_request_body,
+                call_method,
+                api.description,
+            ):
+                fields = kingdee_warehouse_api_upgrade_fields()
+                call_path = str(fields["path"] or "").strip()
+                call_method = fields["method"]
+                call_request_body = fields.get("request_body") or {}
+                call_request_params = fields.get("request_params") or {}
             api_path = call_path
         path_lower = api_path.lower().replace("\\", "/")
         if "bd_supplier" in path_lower and "/batchquery" in path_lower:

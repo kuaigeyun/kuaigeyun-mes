@@ -71,6 +71,7 @@ def test_kingdee_cosmic_presets_use_concrete_sys_query_paths():
 def test_supplier_preset_needs_upgrade_detects_legacy_get_and_warehouse_body():
     from core.services.integration.kingdee_cosmic_api_presets import (
         build_supplier_query_preset_body,
+        supplier_getsupplier_preset_needs_upgrade,
         supplier_preset_needs_upgrade,
     )
 
@@ -136,6 +137,16 @@ def test_supplier_preset_needs_upgrade_detects_legacy_get_and_warehouse_body():
             "pageNo": 1,
             "pageSize": 100,
         },
+    )
+    assert not supplier_preset_needs_upgrade(
+        "kapi/v2/fd81/basedata/bd_supplier/getsupplier",
+        "POST",
+        {"data": {}, "pageNo": 1, "pageSize": 500},
+        code="kingdee_getsupplier_bd_supplier",
+    )
+    assert supplier_getsupplier_preset_needs_upgrade(
+        "kapi/v2/basedata/bd_supplier/query",
+        "kingdee_getsupplier_bd_supplier",
     )
 
 
@@ -213,7 +224,10 @@ def test_material_preset_needs_upgrade_when_select_missing():
             "data": {},
             "pageNo": 1,
             "pageSize": 100,
-            "select": "number,name,baseunit.number,baseunit.name,group.number,group.name",
+            "select": (
+                "number,name,modelnum,baseunit.number,baseunit.name,"
+                "group.number,group.name,status,enable"
+            ),
         },
     )
 

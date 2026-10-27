@@ -8,7 +8,7 @@ import {
   ProFormText,
   ProFormTextArea,
 } from '@ant-design/pro-components';
-import { App, Button, Col, Descriptions, Form, Input, InputNumber, Row, Select, Table, theme } from 'antd';
+import { App, Button, Col, Descriptions, Form, Input, InputNumber, Row, Select, Space, Table, theme } from 'antd';
 import { useLinkedDocumentDetail } from '../../../../../components/linked-document-detail';
 import type { FormListFieldData } from 'antd/es/form/FormList';
 import dayjs from 'dayjs';
@@ -43,7 +43,28 @@ import {
   buildMiscVoucherStatusEnum,
   formatBankAccountOptionLabel,
   getPaymentMethodOptions,
+  isEmployeeAdvancePaymentMethod,
 } from '../../../utils/financeSharedOptions';
+import DocumentAttachmentsField from '../../../components/DocumentAttachmentsField';
+import {
+  mapAttachmentsToUploadList,
+  normalizeDocumentAttachments,
+  openDocumentAttachment,
+} from '../../../utils/documentAttachments';
+import { getDepartmentTree } from '../../../../../services/department';
+import { flattenDepartmentTreeOptions } from '../../../../master-data/utils/flattenDepartmentTreeOptions';
+import { resolveAdvancePayeeName } from './PaymentAdvancePayeeField';
+import {
+  UniPullQueryModal,
+  useUniPullQuery,
+  toUniPullQueryHttpParams,
+  renderPullQueryDocStatus,
+} from '../../../../../components/uni-pull-query';
+import {
+  otherExpenseService,
+  type OtherExpensePurchaseReceiptLinkCandidate,
+  type RelatedPurchaseReceiptRef,
+} from '../../../services/finance/other-expense';
 import { renderDocumentStatusTag } from '../../../../../utils/documentLifecycleStatusTag';
 import { bankAccountService, type BankAccount } from '../../../services/finance/bank-account';
 import {
@@ -100,8 +121,11 @@ type VoucherRow = {
 
 type LineFormRow = {
   category_code?: string;
+  category_name?: string;
   amount?: number;
   description?: string;
+  payee_id?: number;
+  payee_name?: string;
 };
 
 type MiscVoucherListPageProps = {
@@ -136,6 +160,11 @@ function resolveDocCode(row: VoucherRow, codeField: 'income_code' | 'expense_cod
 }
 
 const COUNTERPARTY_KINDS = ['none', 'customer', 'supplier', 'employee', 'other'] as const;
+
+/** 注册不展示的 Form 字段（如关联入库快照数组） */
+function FormValueSink(_props: { value?: unknown; onChange?: (v: unknown) => void }) {
+  return null;
+}
 
 type MiscCategoryQuickSelectProps = {
   value?: string;
@@ -253,6 +282,7 @@ export const MiscVoucherListPage: React.FC<MiscVoucherListPageProps> = ({
 }) => {
   const { t } = useTranslation();
   const { message: messageApi } = App.useApp();
+  const { token } = theme.useToken();
   const linkedDetail = useLinkedDocumentDetail();
   const actionRef = useRef<ActionType>();
   const tableRowsRef = useRef<VoucherRow[]>([]);
@@ -270,8 +300,14 @@ export const MiscVoucherListPage: React.FC<MiscVoucherListPageProps> = ({
   const [customerOptions, setCustomerOptions] = useState<DocumentFormSelectOption[]>([]);
   const [supplierOptions, setSupplierOptions] = useState<DocumentFormSelectOption[]>([]);
   const [employeeOptions, setEmployeeOptions] = useState<DocumentFormSelectOption[]>([]);
+  const [departmentOptions, setDepartmentOptions] = useState<Array<{ label: string; value: number }>>([]);
   const formRef = useRef<ProFormInstance>();
   const pendingFormValuesRef = useRef<Record<string, unknown> | null>(null);
+  const pullReceiptSupplierIdRef = useRef<number | null>(null);
+  const purchaseReceiptLinkCloseRef = useRef<(() => void) | null>(null);
+  const attachmentCategory =
+    kind === 'income' ? 'other_income_attachments' : 'other_expense_attachments';
+  const nestedPullZIndex = token.zIndexPopupBase + MODAL_NESTED_ABOVE_PARENT_OFFSET;
 
   const catKind: MiscCategoryKind = kind;
   const codeField = kind === 'income' ? 'income_code' : 'expense_code';
@@ -370,12 +406,13 @@ export const MiscVoucherListPage: React.FC<MiscVoucherListPageProps> = ({
 
   const loadMeta = useCallback(async () => {
     try {
-      const [banks, cats, customers, suppliers, employees] = await Promise.all([
+      const [banks, cats, customers, suppliers, employees, deptTree] = await Promise.all([
         bankAccountService.list({ limit: 200, is_active: true }),
         financeMiscCategoryService.list(catKind, { is_active: true, ensure_defaults: true }),
         loadCustomerFormReferenceList(hostResource),
         loadSupplierFormReferenceList(hostResource),
         loadUserFormReferenceOptions(hostResource),
+        getDepartmentTree({ is_active: true }),
       ]);
       setBankAccounts(banks.data ?? []);
       setCategories(Array.isArray(cats) ? cats : []);
@@ -392,18 +429,111 @@ export const MiscVoucherListPage: React.FC<MiscVoucherListPageProps> = ({
         })),
       );
       setEmployeeOptions(employees);
+      setDepartmentOptions(
+        flattenDepartmentTreeOptions(deptTree?.items ?? []).map((d) => ({
+          label: d.label,
+          value: d.value,
+        })),
+      );
     } catch {
       setBankAccounts([]);
       setCategories([]);
       setCustomerOptions([]);
       setSupplierOptions([]);
       setEmployeeOptions([]);
+      setDepartmentOptions([]);
     }
   }, [catKind, hostResource]);
 
   useEffect(() => {
     void loadMeta();
   }, [loadMeta]);
+
+  const purchaseReceiptLinkQuery = useUniPullQuery<OtherExpensePurchaseReceiptLinkCandidate>({
+    rowKey: 'id',
+    selectionType: 'checkbox',
+    loadData: async (params) => {
+      const supplierId = pullReceiptSupplierIdRef.current;
+      if (!supplierId || kind !== 'expense') {
+        return { data: [], total: 0 };
+      }
+      const http = toUniPullQueryHttpParams(params);
+      try {
+        const res = await otherExpenseService.listPurchaseReceiptLinkCandidates({
+          supplier_id: supplierId,
+          skip: http.skip,
+          limit: http.limit,
+          ...(http.keyword ? { keyword: http.keyword } : {}),
+        });
+        return { data: res.data ?? [], total: res.total ?? 0 };
+      } catch (e) {
+        messageApi.error(getApiErrorMessage(e, t(`${i18nPrefix}.loadPurchaseReceiptFailed`)));
+        return { data: [], total: 0 };
+      }
+    },
+    onConfirm: async (keys, rows) => {
+      const selected = rows.filter((row) => keys.some((k) => String(k) === String(row.id)));
+      if (!selected.length) {
+        messageApi.warning(t(`${i18nPrefix}.selectPurchaseReceiptRequired`));
+        return;
+      }
+      const refs: RelatedPurchaseReceiptRef[] = selected.map((row) => ({
+        id: Number(row.id),
+        code: String(row.receipt_code || row.code || row.id),
+      }));
+      formRef.current?.setFieldsValue({ related_purchase_receipts: refs });
+      purchaseReceiptLinkCloseRef.current?.();
+    },
+  });
+  purchaseReceiptLinkCloseRef.current = purchaseReceiptLinkQuery.closeModal;
+
+  const openPurchaseReceiptLink = useCallback(() => {
+    if (kind !== 'expense') return;
+    const supplierId = Number(formRef.current?.getFieldValue('counterparty_id') ?? 0);
+    if (!Number.isFinite(supplierId) || supplierId <= 0) {
+      messageApi.warning(t(`${i18nPrefix}.selectSupplierFirst`));
+      return;
+    }
+    pullReceiptSupplierIdRef.current = supplierId;
+    purchaseReceiptLinkQuery.openModal();
+  }, [i18nPrefix, kind, messageApi, purchaseReceiptLinkQuery, t]);
+
+  const purchaseReceiptLinkColumns: ProColumns<OtherExpensePurchaseReceiptLinkCandidate>[] = useMemo(
+    () => [
+      {
+        title: t(`${i18nPrefix}.pull.col.receiptCode`),
+        dataIndex: 'receipt_code',
+        width: 168,
+        ellipsis: true,
+        render: (_, row) => row.receipt_code || row.code,
+      },
+      {
+        title: t(`${i18nPrefix}.pull.col.supplier`),
+        dataIndex: 'supplier_name',
+        ellipsis: true,
+      },
+      {
+        title: t(`${i18nPrefix}.pull.col.status`),
+        dataIndex: 'source_status',
+        width: 100,
+        render: (v) => renderPullQueryDocStatus(t, v),
+      },
+      {
+        title: t(`${i18nPrefix}.pull.col.date`),
+        dataIndex: 'source_date',
+        width: 120,
+        ellipsis: true,
+      },
+      {
+        title: t(`${i18nPrefix}.pull.col.amount`),
+        dataIndex: 'amount',
+        width: 120,
+        align: 'right',
+        render: (v) => formatCurrencyAmount(v),
+      },
+    ],
+    [i18nPrefix, t],
+  );
 
   const openCreate = useCallback(() => {
     setEditing(null);
@@ -419,6 +549,14 @@ export const MiscVoucherListPage: React.FC<MiscVoucherListPageProps> = ({
       try {
         const full = await service.get(row.id);
         setEditing(row);
+        const fullExt = full as typeof full & {
+          department_id?: number | null;
+          attachments?: unknown;
+          revenue_recognition?: string;
+          revenueRecognition?: string;
+          payable_recognition?: string;
+          payableRecognition?: string;
+        };
         pendingFormValuesRef.current = {
           business_date: full.business_date ? dayjs(full.business_date) : dayjs(),
           counterparty_kind: full.counterparty_kind ?? 'none',
@@ -426,18 +564,23 @@ export const MiscVoucherListPage: React.FC<MiscVoucherListPageProps> = ({
           counterparty_name: full.counterparty_name,
           payment_method: full.payment_method,
           bank_account_id: full.bank_account_id,
+          department_id: fullExt.department_id ?? undefined,
           notes: full.notes,
-          revenue_recognition:
-            (full as { revenue_recognition?: string; revenueRecognition?: string }).revenue_recognition ??
-            (full as { revenueRecognition?: string }).revenueRecognition,
-          payable_recognition:
-            (full as { payable_recognition?: string; payableRecognition?: string }).payable_recognition ??
-            (full as { payableRecognition?: string }).payableRecognition,
+          attachments: mapAttachmentsToUploadList(
+            fullExt.attachments as Parameters<typeof mapAttachmentsToUploadList>[0],
+          ),
+          related_purchase_receipts:
+            (fullExt as { related_purchase_receipts?: RelatedPurchaseReceiptRef[] })
+              .related_purchase_receipts ?? [],
+          revenue_recognition: fullExt.revenue_recognition ?? fullExt.revenueRecognition,
+          payable_recognition: fullExt.payable_recognition ?? fullExt.payableRecognition,
           lines: (full.lines ?? []).length
             ? (full.lines ?? []).map((l) => ({
                 category_code: l.category_code,
                 amount: Number(l.amount),
                 description: l.description,
+                payee_id: (l as LineFormRow).payee_id,
+                payee_name: (l as LineFormRow).payee_name,
               }))
             : [{}],
         };
@@ -472,15 +615,33 @@ export const MiscVoucherListPage: React.FC<MiscVoucherListPageProps> = ({
       values.bank_account_id as number | undefined,
       t,
     );
+    const employeeAdvance =
+      kind === 'expense' && isEmployeeAdvancePaymentMethod(String(values.payment_method ?? ''));
     const lines = normalizeFormListItems<LineFormRow>(values.lines)
       .filter((l) => l.category_code && l.amount != null && Number(l.amount) > 0)
-      .map((l) => ({
-        category_code: l.category_code,
-        amount: l.amount,
-        description: l.description,
-      }));
+      .map((l) => {
+        const payeeId = l.payee_id;
+        const payeeName = resolveAdvancePayeeName(payeeId, employeeOptions);
+        return {
+          category_code: l.category_code,
+          amount: l.amount,
+          description: l.description,
+          ...(employeeAdvance
+            ? {
+                payee_id: payeeId,
+                payee_name: payeeName,
+              }
+            : {}),
+        };
+      });
     if (!lines.length) {
       throw new Error(t(`${i18nPrefix}.linesRequired`));
+    }
+    if (employeeAdvance) {
+      const missingPayee = lines.some((l) => !(l as LineFormRow).payee_id || !(l as LineFormRow).payee_name);
+      if (missingPayee) {
+        throw new Error(t(`${i18nPrefix}.line.payeeRequired`));
+      }
     }
     const kindValue = String(values.counterparty_kind || 'none');
     const counterpartyIdRaw = values.counterparty_id as number | undefined;
@@ -509,6 +670,24 @@ export const MiscVoucherListPage: React.FC<MiscVoucherListPageProps> = ({
     if (kindValue === 'other' && !counterpartyName) {
       throw new Error(t(`${i18nPrefix}.counterpartyNameRequired`));
     }
+    const departmentIdRaw = values.department_id as number | undefined;
+    const departmentName =
+      departmentIdRaw != null
+        ? String(departmentOptions.find((o) => o.value === departmentIdRaw)?.label ?? '').trim() ||
+          undefined
+        : undefined;
+    const relatedReceiptsRaw = values.related_purchase_receipts;
+    const related_purchase_receipts =
+      kind === 'expense' && kindValue === 'supplier' && Array.isArray(relatedReceiptsRaw)
+        ? (relatedReceiptsRaw as RelatedPurchaseReceiptRef[])
+            .map((r) => ({
+              id: Number(r.id),
+              code: String(r.code || '').trim(),
+            }))
+            .filter((r) => Number.isFinite(r.id) && r.id > 0 && r.code)
+        : kind === 'expense'
+          ? []
+          : undefined;
     const payload = {
       business_date: toApiDateString(coerceFormDate(values.business_date)),
       counterparty_kind: kindValue,
@@ -519,8 +698,12 @@ export const MiscVoucherListPage: React.FC<MiscVoucherListPageProps> = ({
       counterparty_name: kindValue === 'none' ? undefined : counterpartyName,
       payment_method: values.payment_method,
       bank_account_id: values.bank_account_id,
+      department_id: departmentIdRaw,
+      department_name: departmentName,
+      attachments: normalizeDocumentAttachments(values.attachments),
       notes: values.notes,
       lines,
+      ...(kind === 'expense' ? { related_purchase_receipts } : {}),
       ...(kind === 'income'
         ? { revenue_recognition: values.revenue_recognition }
         : { payable_recognition: values.payable_recognition }),
@@ -897,6 +1080,7 @@ export const MiscVoucherListPage: React.FC<MiscVoucherListPageProps> = ({
               business_date: dayjs(),
               counterparty_kind: 'none',
               payment_method: BANK_TRANSFER_PAYMENT_METHOD,
+              related_purchase_receipts: [],
               lines: [{}],
             });
           }
@@ -950,6 +1134,7 @@ export const MiscVoucherListPage: React.FC<MiscVoucherListPageProps> = ({
                   formRef.current?.setFieldsValue({
                     counterparty_id: undefined,
                     counterparty_name: undefined,
+                    related_purchase_receipts: [],
                   });
                 },
               }}
@@ -986,6 +1171,13 @@ export const MiscVoucherListPage: React.FC<MiscVoucherListPageProps> = ({
                       fieldProps={{
                         showSearch: true,
                         optionFilterProp: 'label',
+                        onChange: (val: number | undefined) => {
+                          formRef.current?.setFieldsValue({ related_purchase_receipts: [] });
+                          if (kind === 'expense' && val != null && Number(val) > 0) {
+                            pullReceiptSupplierIdRef.current = Number(val);
+                            purchaseReceiptLinkQuery.openModal();
+                          }
+                        },
                       }}
                     />
                   )}
@@ -1024,12 +1216,97 @@ export const MiscVoucherListPage: React.FC<MiscVoucherListPageProps> = ({
               <UniDropdown options={ledgerRecognitionOptions} style={{ width: '100%' }} />
             </ProForm.Item>
           </Col>
+          <Col span={12}>
+            <ProFormSelect
+              name="department_id"
+              label={t(`${i18nPrefix}.field.department`)}
+              options={departmentOptions}
+              fieldProps={{
+                showSearch: true,
+                optionFilterProp: 'label',
+                allowClear: true,
+              }}
+            />
+          </Col>
         </Row>
+        {kind === 'expense' ? (
+          <ProForm.Item name="related_purchase_receipts" noStyle>
+            <FormValueSink />
+          </ProForm.Item>
+        ) : null}
+        {kind === 'expense' ? (
+          <ProFormDependency
+            name={['counterparty_kind', 'related_purchase_receipts']}
+            formItemProps={{ style: { marginBottom: 0 } }}
+          >
+            {({ counterparty_kind: ck, related_purchase_receipts: links }) => {
+              if (String(ck ?? '') !== 'supplier') {
+                return null;
+              }
+              const list = Array.isArray(links) ? (links as RelatedPurchaseReceiptRef[]) : [];
+              return (
+                <div style={{ marginBottom: 12 }}>
+                  <Space wrap size={[8, 4]}>
+                    <span>{t(`${i18nPrefix}.relatedPurchaseReceipts`)}：</span>
+                    {list.length > 0 ? (
+                      list.map((item) => (
+                        <Button
+                          key={item.id}
+                          type="link"
+                          size="small"
+                          style={{ padding: 0, height: 'auto' }}
+                          onClick={() =>
+                            linkedDetail?.openLinkedDocumentDetail('purchase_receipt', Number(item.id))
+                          }
+                        >
+                          {item.code || item.id}
+                        </Button>
+                      ))
+                    ) : (
+                      <span>—</span>
+                    )}
+                    <Button type="link" size="small" onClick={openPurchaseReceiptLink}>
+                      {t(`${i18nPrefix}.linkPurchaseReceipt`)}
+                    </Button>
+                  </Space>
+                </div>
+              );
+            }}
+          </ProFormDependency>
+        ) : null}
         <UniTableDetail
           name="lines"
           title={t(`${i18nPrefix}.linesTitle`)}
           required
           initialValue={{}}
+          onBatchSelect={
+            kind === 'expense'
+              ? () => {
+                  const ck = String(formRef.current?.getFieldValue('counterparty_kind') ?? '');
+                  if (ck !== 'supplier') {
+                    messageApi.warning(t(`${i18nPrefix}.selectSupplierFirst`));
+                    return;
+                  }
+                  openPurchaseReceiptLink();
+                }
+              : undefined
+          }
+          batchSelectText={kind === 'expense' ? t(`${i18nPrefix}.linkPurchaseReceipt`) : undefined}
+          leftExtra={
+            <ProFormDependency name={['lines']}>
+              {({ lines: lineRows }) => {
+                const sum = normalizeFormListItems<LineFormRow>(lineRows).reduce(
+                  (acc, row) => acc + (Number(row.amount) || 0),
+                  0,
+                );
+                return (
+                  <span>
+                    {t(`${i18nPrefix}.amountTotal`)}：{formatCurrencyAmount(sum)}
+                  </span>
+                );
+              }}
+            </ProFormDependency>
+          }
           columns={[
             {
               title: t(`${i18nPrefix}.line.category`),
@@ -1065,6 +1342,47 @@ export const MiscVoucherListPage: React.FC<MiscVoucherListPageProps> = ({
                 </Form.Item>
               ),
             },
+            ...(kind === 'expense'
+              ? [
+                  {
+                    title: t(`${i18nPrefix}.line.payee`),
+                    dataIndex: 'payee_id',
+                    width: 160,
+                    render: (_: unknown, field: FormListFieldData) => (
+                      <Form.Item
+                        name={[field.name, 'payee_id']}
+                        style={{ margin: 0 }}
+                        rules={[
+                          {
+                            validator: async (_: unknown, value: unknown) => {
+                              const method = formRef.current?.getFieldValue('payment_method');
+                              if (
+                                isEmployeeAdvancePaymentMethod(String(method ?? '')) &&
+                                (value == null || value === '')
+                              ) {
+                                throw new Error(t(`${i18nPrefix}.line.payeeRequired`));
+                              }
+                            },
+                          },
+                        ]}
+                      >
+                        <Select
+                          size="small"
+                          showSearch
+                          optionFilterProp="label"
+                          allowClear
+                          options={employeeOptions.map((o) => ({
+                            label: o.label,
+                            value: o.value,
+                          }))}
+                          style={{ width: '100%' }}
+                          placeholder={t(`${i18nPrefix}.line.payeePlaceholder`)}
+                        />
+                      </Form.Item>
+                    ),
+                  },
+                ]
+              : []),
             {
               title: t(`${i18nPrefix}.line.description`),
               dataIndex: 'description',
@@ -1076,6 +1394,11 @@ export const MiscVoucherListPage: React.FC<MiscVoucherListPageProps> = ({
             },
           ]}
         />
+        <Row gutter={16}>
+          <Col span={24}>
+            <DocumentAttachmentsField category={attachmentCategory} />
+          </Col>
+        </Row>
         <Row gutter={16}>
           <Col span={24}>
             <ProFormTextArea
@@ -1122,6 +1445,77 @@ export const MiscVoucherListPage: React.FC<MiscVoucherListPageProps> = ({
               </Descriptions.Item>
               <Descriptions.Item label={t(`${i18nPrefix}.col.counterparty`)}>
                 {detailRow.counterparty_name || '—'}
+              </Descriptions.Item>
+              <Descriptions.Item label={t(`${i18nPrefix}.field.department`)}>
+                {(detailRow as { department_name?: string }).department_name || '—'}
+              </Descriptions.Item>
+              <Descriptions.Item label={t(`${i18nPrefix}.field.paymentMethod`)}>
+                {detailRow.payment_method || '—'}
+              </Descriptions.Item>
+              {kind === 'expense' ? (
+                <Descriptions.Item label={t(`${i18nPrefix}.relatedPurchaseReceipts`)} span={2}>
+                  {Array.isArray(
+                    (detailRow as { related_purchase_receipts?: RelatedPurchaseReceiptRef[] })
+                      .related_purchase_receipts,
+                  ) &&
+                  ((detailRow as { related_purchase_receipts?: RelatedPurchaseReceiptRef[] })
+                    .related_purchase_receipts?.length ?? 0) > 0 ? (
+                    <Space wrap size={[8, 4]}>
+                      {(
+                        (detailRow as { related_purchase_receipts: RelatedPurchaseReceiptRef[] })
+                          .related_purchase_receipts
+                      ).map((item) => (
+                        <Button
+                          key={item.id}
+                          type="link"
+                          size="small"
+                          style={{ padding: 0, height: 'auto' }}
+                          onClick={() =>
+                            linkedDetail?.openLinkedDocumentDetail(
+                              'purchase_receipt',
+                              Number(item.id),
+                            )
+                          }
+                        >
+                          {item.code || item.id}
+                        </Button>
+                      ))}
+                    </Space>
+                  ) : (
+                    '—'
+                  )}
+                </Descriptions.Item>
+              ) : null}
+              <Descriptions.Item label={t(`${i18nPrefix}.field.attachments`)} span={2}>
+                {Array.isArray((detailRow as { attachments?: unknown[] }).attachments) &&
+                ((detailRow as { attachments?: unknown[] }).attachments?.length ?? 0) > 0 ? (
+                  <Space wrap size={[8, 4]}>
+                    {((detailRow as { attachments: Array<Record<string, unknown>> }).attachments).map(
+                      (file, idx) => {
+                        const name = String(
+                          file.name || file.original_name || file.uid || idx + 1,
+                        );
+                        return (
+                          <Button
+                            key={String(file.uid || idx)}
+                            type="link"
+                            size="small"
+                            style={{ padding: 0, height: 'auto' }}
+                            onClick={() =>
+                              void openDocumentAttachment(
+                                file as Parameters<typeof openDocumentAttachment>[0],
+                              )
+                            }
+                          >
+                            {name}
+                          </Button>
+                        );
+                      },
+                    )}
+                  </Space>
+                ) : (
+                  '—'
+                )}
               </Descriptions.Item>
               <Descriptions.Item label={t(`${i18nPrefix}.field.notes`)} span={2}>
                 {detailRow.notes || '—'}
@@ -1183,13 +1577,59 @@ export const MiscVoucherListPage: React.FC<MiscVoucherListPageProps> = ({
               dataSource={detailRow.lines ?? []}
               columns={[
                 { title: t(`${i18nPrefix}.line.category`), dataIndex: 'category_name' },
-                { title: t(`${i18nPrefix}.line.amount`), dataIndex: 'amount', render: (v) => formatCurrencyAmount(v) },
+                {
+                  title: t(`${i18nPrefix}.line.amount`),
+                  dataIndex: 'amount',
+                  render: (v) => formatCurrencyAmount(v),
+                },
+                ...(kind === 'expense'
+                  ? [
+                      {
+                        title: t(`${i18nPrefix}.line.payee`),
+                        dataIndex: 'payee_name',
+                        render: (v: unknown) => (v ? String(v) : '—'),
+                      },
+                    ]
+                  : []),
                 { title: t(`${i18nPrefix}.line.description`), dataIndex: 'description' },
               ]}
             />
           </>
         )}
       </DetailDrawerTemplate>
+
+      {kind === 'expense' ? (
+        <UniPullQueryModal<OtherExpensePurchaseReceiptLinkCandidate>
+          open={purchaseReceiptLinkQuery.open}
+          title={t(`${i18nPrefix}.linkPurchaseReceiptTitle`)}
+          onCancel={purchaseReceiptLinkQuery.closeModal}
+          onOk={() => {
+            void purchaseReceiptLinkQuery.handleConfirm();
+          }}
+          rowKey="id"
+          columns={purchaseReceiptLinkColumns}
+          dataSource={purchaseReceiptLinkQuery.dataSource}
+          loading={purchaseReceiptLinkQuery.loading}
+          confirmLoading={purchaseReceiptLinkQuery.confirmLoading}
+          selectionType={purchaseReceiptLinkQuery.selectionType}
+          selectedRowKeys={purchaseReceiptLinkQuery.selectedRowKeys}
+          selectedRows={purchaseReceiptLinkQuery.selectedRows}
+          onSelectedRowKeysChange={purchaseReceiptLinkQuery.handleSelectedRowKeysChange}
+          searchDraft={purchaseReceiptLinkQuery.searchDraft}
+          onSearchDraftChange={purchaseReceiptLinkQuery.setSearchDraft}
+          onSearchApply={purchaseReceiptLinkQuery.handleSearchApply}
+          onSearchClear={purchaseReceiptLinkQuery.handleSearchClear}
+          appliedKeyword={purchaseReceiptLinkQuery.appliedKeyword}
+          searchPlaceholder={t(`${i18nPrefix}.pull.searchPlaceholder`)}
+          page={purchaseReceiptLinkQuery.page}
+          pageSize={purchaseReceiptLinkQuery.pageSize}
+          total={purchaseReceiptLinkQuery.total}
+          onPageChange={purchaseReceiptLinkQuery.handlePageChange}
+          pullQuery={purchaseReceiptLinkQuery.pullQuery}
+          zIndex={nestedPullZIndex}
+          okText={t('common.confirm')}
+        />
+      ) : null}
     </>
   );
 };

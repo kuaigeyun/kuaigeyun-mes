@@ -76,6 +76,9 @@ export interface PurchaseReturnFinanceOutcome {
   no_blue_payable: boolean;
   red_payable_id?: number | null;
   red_payable_code?: string | null;
+  red_payable_amount?: number | null;
+  auto_payable_skipped?: boolean;
+  auto_payable_skip_reason?: string | null;
   settlement_codes: string[];
   blue_offsets: PurchaseReturnFinanceBlueOffset[];
 }

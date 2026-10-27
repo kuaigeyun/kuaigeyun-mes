@@ -38,6 +38,7 @@ class TenantBase(BaseModel):
     max_users: Optional[int] = Field(default=None, ge=1, description="最大用户数限制（可选，根据套餐自动设置）")
     max_storage: Optional[int] = Field(default=None, ge=0, description="最大存储空间限制（可选，根据套餐自动设置，单位：MB）")
     sensitive_word_enabled: bool = Field(default=False, description="是否开启敏感词控制（默认关闭）")
+    show_pro_badge: bool = Field(default=True, description="高级应用是否显示PRO徽章（默认开启）")
     expires_at: Optional[datetime] = Field(default=None, description="过期时间（可选）")
 
 
@@ -113,6 +114,7 @@ class TenantUpdate(BaseModel):
         max_users: 最大用户数限制（可选）
         max_storage: 最大存储空间限制（可选）
         sensitive_word_enabled: 是否开启敏感词控制（可选）
+        show_pro_badge: 高级应用是否显示PRO徽章（可选）
         expires_at: 过期时间（可选）
     """
     
@@ -124,6 +126,7 @@ class TenantUpdate(BaseModel):
     max_users: Optional[int] = Field(None, ge=1, description="最大用户数限制")
     max_storage: Optional[int] = Field(None, ge=0, description="最大存储空间限制（MB）")
     sensitive_word_enabled: Optional[bool] = Field(None, description="是否开启敏感词控制")
+    show_pro_badge: Optional[bool] = Field(None, description="高级应用是否显示PRO徽章")
     expires_at: Optional[datetime] = Field(None, description="过期时间")
 
 

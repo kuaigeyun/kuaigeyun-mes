@@ -22,6 +22,10 @@ const FIELD_CANONICAL_ALIAS: Record<string, string> = {
   customer_name: 'customer_name',
   clientname: 'customer_name',
   client_name: 'customer_name',
+  defaultsupplierid: 'default_supplier_id',
+  default_supplier_id: 'default_supplier_id',
+  defaultsuppliername: 'default_supplier_name',
+  default_supplier_name: 'default_supplier_name',
 };
 
 export function canonicalizeFieldName(raw: string): string {

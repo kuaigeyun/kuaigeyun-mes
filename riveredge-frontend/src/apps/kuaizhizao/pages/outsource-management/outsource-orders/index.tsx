@@ -1263,7 +1263,11 @@ export const OutsourceOrdersTable: React.FC = () => {
               placeholder={t('app.kuaizhizao.outsourceOrder.placeholderPlannedEnd')}
               formItemProps={formDateFormItemProps}
               fieldProps={buildFutureDateShortcutFieldProps({
-                showTime: true,
+                getForm: () => createFormRef.current,
+                fieldName: 'planned_end_date',
+                baseFieldName: 'planned_start_date',
+                t,
+                fieldProps: { showTime: true },
               })}
             />
             <ProFormTextArea

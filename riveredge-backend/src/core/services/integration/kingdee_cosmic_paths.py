@@ -13,8 +13,12 @@ _BASEDATA_BATCH_OBJECTS = {
     "bd_materialgroup",
     "bd_supplier",
     "bd_customer",
-    "bd_warehouse",
 }
+
+# 测试环境实调：basedata/bd_warehouse/query 与 batchQuery 均为 404/2530（路由未发布）。
+# 唯一发布的仓库列表是 sbd/getList；缺 createorg 为 603，带组织后若无功能权限为 612。
+WAREHOUSE_LIST_ENDPOINT = "kapi/v2/sbd/bd_warehouse/getList"
+WAREHOUSE_GET_LIST_ENDPOINT = WAREHOUSE_LIST_ENDPOINT
 
 
 _INCOMPLETE_SUPPLIER_PATH_MARKERS = frozenset(
@@ -69,7 +73,7 @@ def strip_invalid_kingdee_cosmic_base_url_suffix(base_url: str) -> str:
 
 def rewrite_basedata_sys_query_path(endpoint: str) -> str:
     """
-    旧 sys/query → v2。物料/客户/仓库等 batchQuery；供应商与 mfg 探活一致为 …/query。
+    旧 sys/query → v2。物料/客户等 batchQuery；供应商为 …/query；仓库列表为 sbd/getList。
     """
     ep = str(endpoint or "").strip().lstrip("/")
     if ep.lower().startswith("ierp/"):
@@ -82,6 +86,8 @@ def rewrite_basedata_sys_query_path(endpoint: str) -> str:
     biz = lower[len(prefix) : -len(suffix)]
     if biz == "bd_supplier":
         return f"kapi/v2/basedata/{biz}/query"
+    if biz == "bd_warehouse":
+        return WAREHOUSE_LIST_ENDPOINT
     if biz not in _BASEDATA_BATCH_OBJECTS:
         return ep
     return f"kapi/v2/basedata/{biz}/batchQuery"
@@ -228,13 +234,93 @@ def ensure_kingdee_v2_request_body(url: str, body: Dict[str, Any]) -> Dict[str, 
 
 
 def resolve_kingdee_cosmic_createorg_number(cfg: Optional[Dict[str, Any]]) -> str:
-    """连接器组织编码：仓库/供应商 basedata 查询的 createorg_number。"""
+    """连接器组织编码：仓库/库存/基础资料查询与出站单据的唯一组织真源。"""
     data = cfg if isinstance(cfg, dict) else {}
     for key in ("createorg_number", "create_org_number", "org_number", "orgNumber"):
         val = str(data.get(key) or "").strip()
         if val:
             return val
     return ""
+
+
+_ORG_FIELD_KEYS = frozenset(
+    {
+        "org",
+        "createorg_number",
+        "createorgnumber",
+        "create_org_number",
+        "org_number",
+        "orgnumber",
+        "bizorg_number",
+        "bizorgnumber",
+        "entrysettleorg_number",
+        "entrysettleorgnumber",
+    }
+)
+
+
+def _is_org_field_key(key: Any) -> bool:
+    text = str(key or "").strip().lower().replace("-", "_")
+    if text in _ORG_FIELD_KEYS:
+        return True
+    return text.endswith("org_number") or text.endswith("orgnumber")
+
+
+def _is_createorg_filter_key(key: Any) -> bool:
+    """batchQuery data 内「创建组织」筛选项（与 org/管理组织 不同）。"""
+    text = str(key or "").strip().lower().replace("-", "_")
+    if text in {"createorg_number", "createorgnumber", "create_org_number", "createorg"}:
+        return True
+    return text.startswith("createorg_")
+
+
+def _is_org_placeholder(value: Any) -> bool:
+    """空值、尖括号占位、历史示例 BU-00000、出站 REPLACE_ORG 均视为待连接器填充。"""
+    if value is None:
+        return True
+    text = str(value).strip()
+    if not text:
+        return True
+    if text.startswith("<") and text.endswith(">"):
+        return True
+    upper = text.upper()
+    if upper in {"BU-00000", "REPLACE_ORG"}:
+        return True
+    if upper.startswith("REPLACE_"):
+        return True
+    return False
+
+
+def apply_connector_org_to_payload(payload: Any, org: str) -> Any:
+    """把连接器组织写入请求体/参数中所有组织字段；无连接器组织则原样返回。"""
+    org_text = str(org or "").strip()
+    if not org_text:
+        return payload
+
+    def _walk(node: Any, *, parent_is_org_field: bool = False) -> Any:
+        if isinstance(node, dict):
+            out: Dict[str, Any] = {}
+            for key, value in node.items():
+                is_org = _is_org_field_key(key)
+                if is_org:
+                    if isinstance(value, list):
+                        out[key] = [org_text]
+                    else:
+                        out[key] = org_text
+                else:
+                    out[key] = _walk(value, parent_is_org_field=False)
+            return out
+        if isinstance(node, list):
+            if parent_is_org_field:
+                return [org_text]
+            return [_walk(item, parent_is_org_field=False) for item in node]
+        if parent_is_org_field or _is_org_placeholder(node):
+            # 仅在组织字段路径上替换占位；普通字符串里的 BU-00000 不当组织
+            if parent_is_org_field:
+                return org_text
+        return node
+
+    return _walk(payload, parent_is_org_field=False)
 
 
 def _path_without_query(url: str) -> str:
@@ -250,6 +336,92 @@ def _is_warehouse_path(path: str) -> bool:
     return "bd_warehouse" in _path_without_query(path).lower()
 
 
+def _is_material_batchquery_path(path: str) -> bool:
+    """集团创建、子公司管理：batchQuery 仅剥离 createorg 筛选，管理组织 org_number 可选手工填写。"""
+    lower = _path_without_query(path).lower().replace("\\", "/")
+    return "/bd_material/batchquery" in lower
+
+
+def _is_group_created_master_query_path(path: str) -> bool:
+    """集团创建、子公司管理：query 主档不得用 createorg_number 收窄（须 bd_*common 交集）。"""
+    lower = _path_without_query(path).lower().replace("\\", "/")
+    return (
+        lower.endswith("/bd_supplier/query")
+        or lower.endswith("/bd_customer/query")
+        or lower.endswith("/bd_supplier/getsupplier")
+    )
+
+
+def _is_supplier_getsupplier_path(path: str) -> bool:
+    lower = _path_without_query(path).lower().replace("\\", "/")
+    return lower.endswith("/bd_supplier/getsupplier")
+
+
+def _strip_org_filters_from_material_batchquery_body(body: Dict[str, Any]) -> Dict[str, Any]:
+    """物料 batchQuery：移除顶层与 data 内 createorg 筛选；管理组织 org_number 保留。"""
+    if not isinstance(body, dict):
+        return body
+    out = dict(body)
+    changed = False
+    for key in list(out.keys()):
+        if _is_createorg_filter_key(key):
+            out.pop(key, None)
+            changed = True
+    data = out.get("data")
+    if isinstance(data, dict) and data and any(_is_createorg_filter_key(k) for k in data):
+        out["data"] = {k: v for k, v in data.items() if not _is_createorg_filter_key(k)}
+        changed = True
+    return out if changed else body
+
+
+def _strip_createorg_from_group_master_query_payload(
+    params: Dict[str, Any],
+    body: Dict[str, Any],
+) -> Tuple[Dict[str, Any], Dict[str, Any]]:
+    """供应商/客户 query：移除 createorg 筛选，避免误当管理组织范围。"""
+    params_out = dict(params)
+    params_out.pop("createorg_number", None)
+    params_out.pop("createorgnumber", None)
+    if not isinstance(body, dict):
+        return params_out, body
+    data = body.get("data")
+    if not isinstance(data, dict) or not data:
+        return params_out, body
+    if not any(_is_createorg_filter_key(k) for k in data):
+        return params_out, body
+    cleaned = {k: v for k, v in data.items() if not _is_createorg_filter_key(k)}
+    body_out = dict(body)
+    body_out["data"] = cleaned
+    return params_out, body_out
+
+
+def _rewrite_warehouse_list_url(url: str) -> str:
+    """仓库列表统一走 sbd/bd_warehouse/getList。basedata 路径网关 2530。"""
+    raw = _path_without_query(url)
+    lower = raw.lower().replace("\\", "/")
+    if not _is_warehouse_path(raw):
+        return url
+    if "/sbd/bd_warehouse/getlist" in lower:
+        return url
+    is_list = "batchquery" in lower or lower.rstrip("/").endswith("/query")
+    if not is_list:
+        return url
+    m = re.match(r"(?i)^(https?://[^/]+)", raw)
+    if m:
+        return f"{m.group(1).rstrip('/')}/{WAREHOUSE_LIST_ENDPOINT}"
+    return WAREHOUSE_LIST_ENDPOINT
+
+
+def _is_inventory_balance_query_path(url: str) -> bool:
+    """库存余额/即时库存：getInventoryAvbQty、getInventoryDetail、getInventorySum 等。"""
+    lower = _path_without_query(url).lower()
+    return (
+        "getinventory" in lower
+        or "getinvacc" in lower
+        or "/imrealbal" in lower
+    )
+
+
 def prepare_kingdee_cosmic_outbound(
     cfg: Optional[Dict[str, Any]],
     url: str,
@@ -258,8 +430,10 @@ def prepare_kingdee_cosmic_outbound(
     body: Optional[Dict[str, Any]],
 ) -> Tuple[str, str, Dict[str, Any], Dict[str, Any]]:
     """
-    仓库列表走 batchQuery，并把连接器组织编码写入 createorg_number。
-    GET /bd_warehouse/query 且未指定 number 时改为 POST batchQuery。
+    仓库列表走 sbd/bd_warehouse/getList。
+    凡组织字段一律取连接器 org_number / createorg_number，禁止沿用预设硬编码。
+    basedata 的 query/batchQuery 会改写到 getList（网关对 basedata 仓库地址返回 2530）。
+    物料 bd_material/batchQuery 例外：集团创建、子公司使用，出站剥离 data 内 createorg_number 等组织筛选项。
     """
     params_out: Dict[str, Any] = dict(params or {})
     body_out: Dict[str, Any] = dict(body) if isinstance(body, dict) else {}
@@ -270,25 +444,42 @@ def prepare_kingdee_cosmic_outbound(
         return method_out, url_out, params_out, body_out
 
     number = str(params_out.get("number") or "").strip()
-    if _is_warehouse_path(url_out) and _is_basedata_single_query(url_out) and not number:
-        url_out = re.sub(r"(?i)/query/?$", "/batchQuery", _path_without_query(url_out))
-        method_out = "POST"
-        params_out.pop("number", None)
+    if _is_warehouse_path(url_out) and not number:
+        rewritten = _rewrite_warehouse_list_url(url_out)
+        if rewritten != url_out:
+            url_out = rewritten
+            method_out = "POST"
+            params_out.pop("number", None)
     body_out = ensure_kingdee_v2_request_body(url_out, body_out)
     org = resolve_kingdee_cosmic_createorg_number(cfg)
     lower = _path_without_query(url_out).lower()
-    data_obj = body_out.get("data") if isinstance(body_out.get("data"), dict) else {}
-    already = str(params_out.get("createorg_number") or "").strip() or str(
-        data_obj.get("createorg_number") or data_obj.get("createOrgNumber") or ""
-    ).strip()
-    createorg = already or org or ("WANG" if _is_warehouse_path(url_out) else "")
 
-    if _is_warehouse_path(url_out) and "batchquery" in lower:
-        data = dict(data_obj)
-        data["createorg_number"] = createorg
-        body_out["data"] = data
-    elif _is_basedata_single_query(url_out) and createorg:
-        params_out["createorg_number"] = createorg
+    if org:
+        params_out = apply_connector_org_to_payload(params_out, org)
+        body_out = apply_connector_org_to_payload(body_out, org)
+        # 仓库列表 / 库存查询即使 body 未写组织字段，也必须带上连接器组织
+        if _is_warehouse_path(url_out) and "getlist" in lower:
+            data = body_out.get("data") if isinstance(body_out.get("data"), dict) else {}
+            data = dict(data)
+            data["createorg_number"] = org
+            body_out["data"] = data
+            method_out = "POST"
+        elif _is_inventory_balance_query_path(url_out):
+            inv_params = body_out.get("params") if isinstance(body_out.get("params"), dict) else {}
+            inv_params = dict(inv_params)
+            inv_params["org"] = org
+            body_out["params"] = inv_params
+            method_out = "POST"
+        elif _is_supplier_getsupplier_path(url_out) and org.upper() != "BU-00000":
+            data = body_out.get("data") if isinstance(body_out.get("data"), dict) else {}
+            data = dict(data)
+            data["org_number"] = [org]
+            body_out["data"] = data
+            method_out = "POST"
+        elif _is_basedata_single_query(url_out) and not _is_group_created_master_query_path(
+            url_out
+        ):
+            params_out["createorg_number"] = org
 
     if "batchquery" in lower:
         method_out = "POST"
@@ -300,6 +491,18 @@ def prepare_kingdee_cosmic_outbound(
         if select_text:
             body_out["select"] = select_text
             params_out["select"] = select_text
+
+    if _is_material_batchquery_path(url_out):
+        body_out = _strip_org_filters_from_material_batchquery_body(body_out)
+        # 查询参数里若残留 createorg，同样剥离（历史接口模板 / 连接器误写）
+        for key in list(params_out.keys()):
+            if _is_createorg_filter_key(key):
+                params_out.pop(key, None)
+
+    if _is_group_created_master_query_path(url_out):
+        params_out, body_out = _strip_createorg_from_group_master_query_payload(
+            params_out, body_out
+        )
 
     return method_out, url_out, params_out, body_out
 

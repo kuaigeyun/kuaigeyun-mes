@@ -13,6 +13,7 @@ from .settlement import SettlementRecord
 from .partner_statement import PartnerStatement
 from .receipt import Receipt
 from .payment import Payment
+from .payment_advance_record import PaymentAdvanceRecord
 from .accounting_event import AccountingEvent
 from .bank_account import BankAccount
 from .bank_transaction import BankTransaction
@@ -59,6 +60,7 @@ __all__ = [
     "PartnerStatement",
     "Receipt",
     "Payment",
+    "PaymentAdvanceRecord",
     "AccountingEvent",
     "BankAccount",
     "BankTransaction",

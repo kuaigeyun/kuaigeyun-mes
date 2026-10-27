@@ -9,6 +9,7 @@ import type { MenuProps } from 'antd';
 import type { ButtonProps } from 'antd';
 import { DownOutlined, ExportOutlined } from '@ant-design/icons';
 import { useTranslation } from 'react-i18next';
+import { useUniTableDataActionIconOnly } from '../uni-table/dataActionIconOnlyContext';
 
 export type UniExportScope = 'selected' | 'currentPage' | 'all';
 
@@ -40,10 +41,12 @@ export function UniExportMenuButton<T extends Record<string, any> = Record<strin
   showSelected = true,
   showCurrentPage = true,
   showAll = true,
-  iconOnly = false,
+  iconOnly: iconOnlyProp = false,
   buttonText,
 }: UniExportMenuButtonProps<T>) {
   const { t } = useTranslation();
+  const toolbarIconOnly = useUniTableDataActionIconOnly();
+  const iconOnly = iconOnlyProp || toolbarIconOnly;
   const exportLabel = buttonText ?? t('common.export');
   const items: MenuProps['items'] = [];
   if (showSelected) {

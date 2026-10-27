@@ -10,10 +10,15 @@ import { useTranslation } from 'react-i18next';
 import { useQuery } from '@tanstack/react-query';
 import { useInvalidateMenuBadgeCounts } from '../../../../../hooks/useInvalidateMenuBadgeCounts';
 import { getBusinessConfig } from '../../../../../services/businessConfig';
-import { TOOLBAR_SYNC_PUSH_FLAGS_QUERY_KEY } from '../../../../../hooks/useToolbarSyncPushFlags';
+import {
+  TOOLBAR_SYNC_PUSH_FLAGS_QUERY_KEY,
+  useToolbarSyncPushFlags,
+} from '../../../../../hooks/useToolbarSyncPushFlags';
+import { SyncPushHubButton } from '../../../../../components/sync-push-hub';
+import SalesDeliveryDocumentPushPanel from './SalesDeliveryDocumentPushPanel';
 import { ActionType, ProColumns, type ProFormInstance } from '@ant-design/pro-components';
 import { App, Button, Tag, Space, Modal, Table, Tooltip, Typography, Spin, Empty, Select, theme as AntdTheme } from 'antd';
-import { CheckCircleOutlined, PlayCircleOutlined, RollbackOutlined } from '@ant-design/icons';
+import { CheckCircleOutlined, PlayCircleOutlined, PlusOutlined, RollbackOutlined } from '@ant-design/icons';
 import { UniTable, type UniTableRequestMeta } from '../../../../../components/uni-table';
 import { useCurrentUser } from '../../../../../hooks/useCurrentUser';
 import {
@@ -35,7 +40,7 @@ import { buildHubMergedCustomFieldColumns } from '../../../../../components/cust
 
 import { ListPageTemplate, WAREHOUSE_DETAIL_TABLE_STYLES } from '../../../../../components/layout-templates';
 import { LinkedDocumentCodesFromFields } from '../../../../../components/linked-document-code';
-import { UniPullLoadButton } from '../../../../../components/uni-pull';
+import { UniPullCreateToolbar, UniPullLoadButton } from '../../../../../components/uni-pull';
 import { WarehouseTraceBriefPrimaryActions } from '../WarehouseTraceBriefFooter';
 
 const LazyOutboundDetailDrawer = lazy(() =>
@@ -68,6 +73,7 @@ import OutboundQuickPullModals, {
 } from './OutboundQuickPullModals';
 import OutboundConfirmPreviewModal from './OutboundConfirmPreviewModal';
 import OutboundHubEditModal from './OutboundHubEditModal';
+import SalesDeliveryCreateModal from './SalesDeliveryCreateModal';
 import { formatBusinessDateOnly, formatQuantity } from '../../../../../utils/format';
 import { renderWarehouseHeaderQuantity } from '../shared/warehouseListQuantity';
 import { getAntdModal } from '../../../../../utils/antdAppApis';
@@ -294,6 +300,9 @@ const OutboundPage: React.FC<OutboundHubPageProps> = ({
   const deliveryNoticePerms = useResourcePermissions('kuaizhizao:delivery-notice');
   const currentUser = useCurrentUser();
   const packingBindingPerms = useResourcePermissions('kuaizhizao:production-execution-packing-binding');
+  const toolbarSyncPush = useToolbarSyncPushFlags(
+    permissionResource === 'kuaizhizao:outbound' ? 'kuaizhizao:outbound' : permissionResource,
+  );
 
   const [confirmPreviewOpen, setConfirmPreviewOpen] = useState(false);
   const [confirmPreviewRecord, setConfirmPreviewRecord] = useState<OutboundOrder | null>(null);
@@ -487,11 +496,24 @@ const OutboundPage: React.FC<OutboundHubPageProps> = ({
       ),
     [hubScopedOutboundTypes, requireShipmentNoticeBeforeDelivery, t],
   );
+  const [salesDeliveryCreateOpen, setSalesDeliveryCreateOpen] = useState(false);
+  const enableSalesDeliveryBlankCreate =
+    fixedOutboundType === 'sales_delivery' && outboundPerms.canCreate;
+
   const handleCreate = useCallback(() => {
+    if (enableSalesDeliveryBlankCreate) {
+      setSalesDeliveryCreateOpen(true);
+      return;
+    }
     quickPullRef.current?.open(defaultOutboundQuickPullKey);
-  }, [defaultOutboundQuickPullKey]);
+  }, [enableSalesDeliveryBlankCreate, defaultOutboundQuickPullKey]);
 
   useNewShortcut(handleCreate);
+
+  const salesDeliveryCreateButtonLabel = useMemo(
+    () => withSingleNewShortcutHint(t('app.kuaizhizao.warehouseOutbound.createSalesDelivery')),
+    [t],
+  );
   const pullLoadLabel = useMemo(
     () => withSingleNewShortcutHint(t('components.uniPull.loadFromDocument')),
     [t],
@@ -792,6 +814,14 @@ const OutboundPage: React.FC<OutboundHubPageProps> = ({
     if (!row || row.outbound_type !== 'sales_delivery' || row.id == null) return null;
     return row;
   }, [selectedOutboundForBatch, showSalesDeliveryPush]);
+
+  const selectedSalesDeliveryIdsForDocumentPush = useMemo(
+    () =>
+      selectedOutboundForBatch
+        .filter((row) => row.outbound_type === 'sales_delivery' && Number(row.id) > 0)
+        .map((row) => Number(row.id)),
+    [selectedOutboundForBatch],
+  );
 
   const handlePushToDeliveryNotice = useCallback(
     async (record: OutboundOrder) => {
@@ -1546,10 +1576,38 @@ const OutboundPage: React.FC<OutboundHubPageProps> = ({
         enableRowSelection={
           outboundPerms.canDelete ||
           outboundPerms.canPrint ||
-          (showSalesDeliveryPush && deliveryNoticePerms.canCreate)
+          (showSalesDeliveryPush && deliveryNoticePerms.canCreate) ||
+          toolbarSyncPush.pushEnabled
         }
         selectedRowKeys={selectedRowKeys}
         onRowSelectionChange={setSelectedRowKeys}
+        showSyncButton={toolbarSyncPush.hubVisible && toolbarSyncPush.pushEnabled}
+        onSync={() => undefined}
+        syncToolbarExtra={
+          toolbarSyncPush.hubVisible && toolbarSyncPush.pushEnabled
+            ? () => (
+                <SyncPushHubButton
+                  syncEnabled={false}
+                  pushEnabled={toolbarSyncPush.pushEnabled}
+                  historySourceType="sales_delivery"
+                  historyTargetProfiles={['kingdee_im_saloutbill']}
+                  size="middle"
+                  renderPushPanel={({ active, close }) => (
+                    <SalesDeliveryDocumentPushPanel
+                      embedded
+                      open={active}
+                      onClose={close}
+                      deliveryIds={selectedSalesDeliveryIdsForDocumentPush}
+                      onComplete={() => {
+                        actionRef.current?.reload?.();
+                        close();
+                      }}
+                    />
+                  )}
+                />
+              )
+            : undefined
+        }
         showDeleteButton={outboundPerms.canDelete}
         rowSelectionGetCheckboxProps={(record) => ({
           disabled: !isOutboundDeletable(record) && !isOutboundPrintable(record),
@@ -1621,7 +1679,30 @@ const OutboundPage: React.FC<OutboundHubPageProps> = ({
         }}
         toolBarRender={() => {
           const items: React.ReactNode[] = [];
-          if (outboundPullMenuSpecs.length) {
+          const pullMenuItems = buildKuaizhizaoPullCreateMenuItems(t, outboundPullMenuSpecs);
+          if (enableSalesDeliveryBlankCreate && outboundPullMenuSpecs.length) {
+            items.push(
+              <UniPullCreateToolbar
+                key="outbound-sales-delivery-blank-create"
+                compactKey="outbound-sales-delivery-blank-create"
+                createIcon={<PlusOutlined />}
+                createLabel={salesDeliveryCreateButtonLabel}
+                onCreate={handleCreate}
+                menuItems={pullMenuItems}
+              />,
+            );
+          } else if (enableSalesDeliveryBlankCreate) {
+            items.push(
+              <Button
+                key="outbound-sales-delivery-blank-create-only"
+                type="primary"
+                icon={<PlusOutlined />}
+                onClick={handleCreate}
+              >
+                {salesDeliveryCreateButtonLabel}
+              </Button>,
+            );
+          } else if (outboundPullMenuSpecs.length) {
             items.push(
               <UniPullLoadButton
                 key="pull"
@@ -1629,7 +1710,7 @@ const OutboundPage: React.FC<OutboundHubPageProps> = ({
                 label={pullLoadLabel}
                 type="primary"
                 variant="solid"
-                menuItems={buildKuaizhizaoPullCreateMenuItems(t, outboundPullMenuSpecs)}
+                menuItems={pullMenuItems}
               />,
             );
           }
@@ -1825,6 +1906,14 @@ const OutboundPage: React.FC<OutboundHubPageProps> = ({
         record={editModalRecord}
         onClose={handleEditModalClose}
         onSuccess={handleEditModalSuccess}
+      />
+      <SalesDeliveryCreateModal
+        open={salesDeliveryCreateOpen}
+        onClose={() => setSalesDeliveryCreateOpen(false)}
+        onSuccess={() => {
+          invalidateMenuBadgeCounts();
+          actionRef.current?.reload();
+        }}
       />
       {PrintModal}
     </ListPageTemplate>

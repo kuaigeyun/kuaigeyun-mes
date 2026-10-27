@@ -26,3 +26,10 @@ def test_purchase_order_has_no_customer():
 def test_outsource_order_subset():
     fields = field_names_for_resource("kuaizhizao:outsource-order")
     assert fields == frozenset({"unit_price", "total_amount", "amount"})
+
+
+def test_master_data_material_default_supplier():
+    fields = field_names_for_resource("master-data:material")
+    assert "default_supplier_id" in fields
+    assert is_valid_field_policy("master-data:material", "default_supplier_id")
+    assert not is_valid_field_policy("master-data:material", "customer_name")

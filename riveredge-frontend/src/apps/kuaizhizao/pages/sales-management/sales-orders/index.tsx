@@ -6317,6 +6317,8 @@ const SalesOrdersPage: React.FC = () => {
                   <SyncPushHubButton
                     syncEnabled={toolbarSyncPush.syncEnabled}
                     pushEnabled={toolbarSyncPush.pushEnabled}
+                    historySourceType="sales_order"
+                    historyTargetProfiles={['kingdee_sal_saleorder']}
                     size="middle"
                     wrapButton={(hubButton) => (
                       <SyncFreshnessBadge
@@ -6391,6 +6393,10 @@ const SalesOrdersPage: React.FC = () => {
           invalidateMenuBadge();
           invalidateStatistics();
           refreshDrawerOrder(currentSalesOrder?.id);
+        }}
+        onAttachmentsUpdated={(updated) => {
+          setCurrentSalesOrder(updated);
+          void actionRef.current?.reload?.();
         }}
         extra={
           currentSalesOrder ? (

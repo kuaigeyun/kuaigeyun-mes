@@ -39,6 +39,8 @@ export interface PaymentApplication {
   supplierBankAccount?: string;
   paymentReason?: string;
   paymentMethod?: string;
+  advancePayeeId?: number;
+  advancePayeeName?: string;
   invoiceStatus?: string;
   paymentTerms?: string;
   notes?: string;

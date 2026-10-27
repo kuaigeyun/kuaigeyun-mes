@@ -36,6 +36,10 @@ ENTITY_MODEL_BY_RULE_CODE: Dict[str, Tuple[str, str]] = {
     "QMS_INTERNAL_AUDIT_CODE": ("apps.kuaizhizao.models.qms_internal_audit", "QmsInternalAudit"),
     "QMS_MANAGEMENT_REVIEW_CODE": ("apps.kuaizhizao.models.qms_management_review", "QmsManagementReview"),
     "FAI_ORDER_CODE": ("apps.kuaizhizao.models.fai_order", "FaiOrder"),
+    "DRAWING_BALLOON_SHEET_CODE": (
+        "apps.kuaizhizao.models.drawing_balloon_sheet",
+        "DrawingBalloonSheet",
+    ),
     "ENGINEERING_BOM_CODE": ("apps.master_data.models.material", "BOM"),
     "ENGINEERING_DRAWING_CODE": ("apps.master_data.models.drawing", "EngineeringDrawing"),
     "EQUIPMENT_CODE": ("apps.kuaizhizao.models.equipment", "Equipment"),
@@ -112,6 +116,10 @@ ENTITY_MODEL_BY_RULE_CODE: Dict[str, Tuple[str, str]] = {
     "HAOLIGO_EQUIPMENT_OUTPUT_RECORD_NO": (
         "apps.haoligo.models.equipment_operations",
         "HaoligoEquipmentOutputRecord",
+    ),
+    "HAOLIGO_HORIZONTAL_INJECTION_OUTPUT_NO": (
+        "apps.haoligo.models.horizontal_injection_output",
+        "HaoligoHorizontalInjectionOutput",
     ),
     "HAOLIGO_EQUIPMENT_ROUTE_PATROL_NO": (
         "apps.haoligo.models.equipment_operations",
@@ -219,6 +227,7 @@ ENTITY_MODEL_BY_RULE_CODE: Dict[str, Tuple[str, str]] = {
     ),
     "PAYMENT_CODE": ("apps.kuaizhizao.finance.models.payment", "Payment"),
     "PAYMENT_REFUND_CODE": ("apps.kuaizhizao.finance.models.payment", "Payment"),
+    "FUND_TRANSFER_CODE": ("apps.kuaizhizao.finance.models.fund_transfer", "FundTransfer"),
     "POSITION_CODE": ("core.models.position", "Position"),
     "PROCESS_INSPECTION_CODE": ("apps.kuaizhizao.models.process_inspection", "ProcessInspection"),
     "PROCESS_ROUTE_CODE": ("apps.master_data.models.process", "ProcessRoute"),
@@ -263,6 +272,10 @@ ENTITY_MODEL_BY_RULE_CODE: Dict[str, Tuple[str, str]] = {
     "KUAI_PLM_BOM_COLLAB_CODE": ("apps.kuaiplm.models.bom_collaboration", "BomCollaboration"),
     "KUAI_PLM_PROJECT_PROPOSAL_CODE": ("apps.kuaiplm.models.project_proposal", "ProjectProposal"),
     "KUAI_PLM_MOLD_SAMPLE_CODE": ("apps.kuaiplm.models.mold_sample_order", "MoldSampleOrder"),
+    "KUAI_PLM_PROTOTYPE_BUILD_SHEET_CODE": (
+        "apps.kuaiplm.models.prototype_build_sheet",
+        "PrototypeBuildSheet",
+    ),
     "RD_REQUIREMENT_CODE": ("apps.kuaiplm.models.phase2", "RdRequirement"),
     "OTHER_INCOME_CODE": ("apps.kuaizhizao.models.other_voucher", "OtherIncome"),
     "OTHER_EXPENSE_CODE": ("apps.kuaizhizao.models.other_voucher", "OtherExpense"),

@@ -9,6 +9,188 @@ import type { PlatformUpdateLogEntry } from './platformUpdateLog';
 
 export const PLATFORM_UPDATE_LOG_DEDICATED: PlatformUpdateLogEntry[] = [
   {
+    id: 'haoligo-output-backfill-dept-throttle-r01',
+    date: '2026-10-27',
+    type: 'fix',
+    scope: 'dedicated',
+    dedicatedAppCode: 'haoligo',
+    titleKey:
+      'pages.dashboard.updateLog.entries.haoligo-output-backfill-dept-throttle-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.haoligo-output-backfill-dept-throttle-r01.description',
+  },
+  {
+    id: 'haoligo-output-prod-dept-toolbar-filter-r01',
+    date: '2026-10-27',
+    type: 'fix',
+    scope: 'dedicated',
+    dedicatedAppCode: 'haoligo',
+    titleKey:
+      'pages.dashboard.updateLog.entries.haoligo-output-prod-dept-toolbar-filter-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.haoligo-output-prod-dept-toolbar-filter-r01.description',
+  },
+  {
+    id: 'haoligo-output-backfill-prod-dept-sliced-r01',
+    date: '2026-10-27',
+    type: 'fix',
+    scope: 'dedicated',
+    dedicatedAppCode: 'haoligo',
+    titleKey:
+      'pages.dashboard.updateLog.entries.haoligo-output-backfill-prod-dept-sliced-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.haoligo-output-backfill-prod-dept-sliced-r01.description',
+  },
+  {
+    id: 'haoligo-mobile-spot-check-photo-clarity-r01',
+    date: '2026-10-27',
+    type: 'fix',
+    scope: 'dedicated',
+    dedicatedAppCode: 'haoligo',
+    titleKey:
+      'pages.dashboard.updateLog.entries.haoligo-mobile-spot-check-photo-clarity-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.haoligo-mobile-spot-check-photo-clarity-r01.description',
+  },
+  {
+    id: 'haoligo-horizontal-output-import-date-serial-r01',
+    date: '2026-10-27',
+    type: 'fix',
+    scope: 'dedicated',
+    dedicatedAppCode: 'haoligo',
+    titleKey:
+      'pages.dashboard.updateLog.entries.haoligo-horizontal-output-import-date-serial-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.haoligo-horizontal-output-import-date-serial-r01.description',
+  },
+  {
+    id: 'haoligo-output-record-dept-filter-options-r01',
+    date: '2026-10-27',
+    type: 'fix',
+    scope: 'dedicated',
+    dedicatedAppCode: 'haoligo',
+    titleKey:
+      'pages.dashboard.updateLog.entries.haoligo-output-record-dept-filter-options-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.haoligo-output-record-dept-filter-options-r01.description',
+  },
+  {
+    id: 'haoligo-output-record-backfill-prod-dept-r01',
+    date: '2026-10-27',
+    type: 'improvement',
+    scope: 'dedicated',
+    dedicatedAppCode: 'haoligo',
+    titleKey:
+      'pages.dashboard.updateLog.entries.haoligo-output-record-backfill-prod-dept-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.haoligo-output-record-backfill-prod-dept-r01.description',
+  },
+  {
+    id: 'haoligo-annual-payroll-import-living-insurance-r01',
+    date: '2026-10-27',
+    type: 'improvement',
+    scope: 'dedicated',
+    dedicatedAppCode: 'haoligo',
+    titleKey:
+      'pages.dashboard.updateLog.entries.haoligo-annual-payroll-import-living-insurance-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.haoligo-annual-payroll-import-living-insurance-r01.description',
+  },
+  {
+    id: 'haoligo-spot-check-line-photo-preview-r01',
+    date: '2026-10-26',
+    type: 'fix',
+    scope: 'dedicated',
+    dedicatedAppCode: 'haoligo',
+    titleKey:
+      'pages.dashboard.updateLog.entries.haoligo-spot-check-line-photo-preview-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.haoligo-spot-check-line-photo-preview-r01.description',
+  },
+  {
+    id: 'haoligo-reward-performance-score-r01',
+    date: '2026-10-26',
+    type: 'fix',
+    scope: 'dedicated',
+    dedicatedAppCode: 'haoligo',
+    titleKey: 'pages.dashboard.updateLog.entries.haoligo-reward-performance-score-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.haoligo-reward-performance-score-r01.description',
+  },
+  {
+    id: 'haoligo-equipment-output-production-dept-toolbar-r01',
+    date: '2026-10-26',
+    type: 'improvement',
+    scope: 'dedicated',
+    dedicatedAppCode: 'haoligo',
+    titleKey:
+      'pages.dashboard.updateLog.entries.haoligo-equipment-output-production-dept-toolbar-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.haoligo-equipment-output-production-dept-toolbar-r01.description',
+  },
+  {
+    id: 'haoligo-horizontal-injection-output-mold-select-r01',
+    date: '2026-10-26',
+    type: 'improvement',
+    scope: 'dedicated',
+    dedicatedAppCode: 'haoligo',
+    titleKey:
+      'pages.dashboard.updateLog.entries.haoligo-horizontal-injection-output-mold-select-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.haoligo-horizontal-injection-output-mold-select-r01.description',
+  },
+  {
+    id: 'haoligo-horizontal-injection-output-audit-cols-r01',
+    date: '2026-10-26',
+    type: 'fix',
+    scope: 'dedicated',
+    dedicatedAppCode: 'haoligo',
+    titleKey:
+      'pages.dashboard.updateLog.entries.haoligo-horizontal-injection-output-audit-cols-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.haoligo-horizontal-injection-output-audit-cols-r01.description',
+  },
+  {
+    id: 'haoligo-attendance-line-roster-r01',
+    date: '2026-10-26',
+    type: 'fix',
+    scope: 'dedicated',
+    dedicatedAppCode: 'haoligo',
+    titleKey: 'pages.dashboard.updateLog.entries.haoligo-attendance-line-roster-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.haoligo-attendance-line-roster-r01.description',
+  },
+  {
+    id: 'haoligo-horizontal-injection-output-r01',
+    date: '2026-10-26',
+    type: 'feature',
+    scope: 'dedicated',
+    dedicatedAppCode: 'haoligo',
+    titleKey: 'pages.dashboard.updateLog.entries.haoligo-horizontal-injection-output-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.haoligo-horizontal-injection-output-r01.description',
+  },
+  {
+    id: 'haoligo-common-doc-print-presets-r01',
+    date: '2026-10-24',
+    type: 'feature',
+    scope: 'dedicated',
+    dedicatedAppCode: 'haoligo',
+    titleKey: 'pages.dashboard.updateLog.entries.haoligo-common-doc-print-presets-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.haoligo-common-doc-print-presets-r01.description',
+  },
+  {
+    id: 'haoligo-print-html-photo-inline-r01',
+    date: '2026-10-24',
+    type: 'fix',
+    scope: 'dedicated',
+    dedicatedAppCode: 'haoligo',
+    titleKey: 'pages.dashboard.updateLog.entries.haoligo-print-html-photo-inline-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.haoligo-print-html-photo-inline-r01.description',
+  },
+  {
     id: 'haoligo-attendance-leave-rest-night-sync-r01',
     date: '2026-10-24',
     type: 'improvement',

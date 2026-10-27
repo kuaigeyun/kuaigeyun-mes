@@ -43,6 +43,35 @@ PAYMENT_APPLICATION_SORTABLE = frozenset({
 })
 
 
+async def resolve_payment_application_linked_payments(
+    tenant_id: int,
+    payment_rels: List[Any],
+) -> List[Dict[str, Any]]:
+    """付款申请 → 付款单关联：仅返回仍存在的付款单（避免已删单留下 DocumentRelation 幽灵链接）。"""
+    from apps.kuaizhizao.finance.models.payment import Payment
+
+    ids = [int(r.target_id) for r in payment_rels if getattr(r, "target_id", None)]
+    if not ids:
+        return []
+    rows = await Payment.filter(
+        tenant_id=tenant_id, id__in=ids, deleted_at__isnull=True
+    ).all()
+    by_id = {int(p.id): p for p in rows}
+    linked: List[Dict[str, Any]] = []
+    for rel in payment_rels:
+        pid = int(rel.target_id) if rel.target_id else 0
+        pay = by_id.get(pid)
+        if not pay:
+            continue
+        linked.append(
+            {
+                "id": pid,
+                "code": str(pay.payment_code or getattr(rel, "target_code", None) or ""),
+            }
+        )
+    return linked
+
+
 class PaymentApplicationService(AppBaseService[PaymentApplication]):
     def __init__(self) -> None:
         super().__init__(PaymentApplication)
@@ -108,14 +137,12 @@ class PaymentApplicationService(AppBaseService[PaymentApplication]):
             source_id=int(app.id),
             target_type="payment",
         ).all()
-        caps = derive_payment_application_capabilities(
-            app, has_linked_payment=bool(payment_rels)
+        linked_payments = await resolve_payment_application_linked_payments(
+            app.tenant_id, payment_rels
         )
-        linked_payments = [
-            {"id": int(r.target_id), "code": str(r.target_code or "")}
-            for r in payment_rels
-            if r.target_id
-        ]
+        caps = derive_payment_application_capabilities(
+            app, has_linked_payment=bool(linked_payments)
+        )
         resp = PaymentApplicationResponse.model_validate(app, from_attributes=True)
         resp = resp.model_copy(
             update={
@@ -138,6 +165,15 @@ class PaymentApplicationService(AppBaseService[PaymentApplication]):
     ) -> PaymentApplicationResponse:
         if not data.items:
             raise ValidationError("至少一行申请明细")
+        from apps.kuaizhizao.finance.constants.payment_method import (
+            assert_payment_application_payee_fields,
+        )
+
+        assert_payment_application_payee_fields(
+            payment_method=data.payment_method,
+            advance_payee_id=data.advance_payee_id,
+            advance_payee_name=data.advance_payee_name,
+        )
         total = await self._validate_lines(tenant_id, data.supplier_id, data.items)
         async with in_transaction():
             code = data.application_code or await self._generate_code(tenant_id)
@@ -162,6 +198,8 @@ class PaymentApplicationService(AppBaseService[PaymentApplication]):
                 supplier_bank_account=data.supplier_bank_account,
                 payment_reason=data.payment_reason,
                 payment_method=data.payment_method,
+                advance_payee_id=data.advance_payee_id,
+                advance_payee_name=data.advance_payee_name,
                 invoice_status=data.invoice_status,
                 payment_terms=data.payment_terms,
                 notes=data.notes,
@@ -285,6 +323,18 @@ class PaymentApplicationService(AppBaseService[PaymentApplication]):
         assert_payment_application_capability(app, "update")
 
         dump = data.model_dump(exclude_unset=True, by_alias=False)
+        from apps.kuaizhizao.finance.constants.payment_method import (
+            assert_payment_application_payee_fields,
+        )
+
+        merged_method = dump.get("payment_method", app.payment_method)
+        merged_payee_id = dump.get("advance_payee_id", app.advance_payee_id)
+        merged_payee_name = dump.get("advance_payee_name", app.advance_payee_name)
+        assert_payment_application_payee_fields(
+            payment_method=merged_method,
+            advance_payee_id=merged_payee_id,
+            advance_payee_name=merged_payee_name,
+        )
         items = dump.pop("items", None)
         if items is not None:
             supplier_id = int(dump.get("supplier_id") or app.supplier_id)
@@ -535,14 +585,17 @@ class PaymentApplicationService(AppBaseService[PaymentApplication]):
         )
         if not app:
             raise NotFoundError(f"付款申请单不存在: {application_id}")
-        has_payment = await DocumentRelation.filter(
+        payment_rels = await DocumentRelation.filter(
             tenant_id=tenant_id,
             source_type="payment_application",
             source_id=int(application_id),
             target_type="payment",
-        ).exists()
+        ).all()
+        linked_payments = await resolve_payment_application_linked_payments(
+            tenant_id, payment_rels
+        )
         assert_payment_application_capability(
-            app, "revoke_approval", has_linked_payment=has_payment
+            app, "revoke_approval", has_linked_payment=bool(linked_payments)
         )
 
         audit_required = await self.business_config_service.check_audit_required(
@@ -583,6 +636,20 @@ class PaymentApplicationService(AppBaseService[PaymentApplication]):
             flow_revoke=_do_revoke,
         )
 
+    @staticmethod
+    def _refresh_application_payment_status(app: PaymentApplication) -> None:
+        total = Decimal(str(app.total_request_amount or 0))
+        paid = max(Decimal("0"), Decimal(str(app.paid_amount or 0)))
+        app.paid_amount = paid
+        app.remaining_amount = max(Decimal("0"), total - paid)
+        if app.remaining_amount <= 0 and paid > 0:
+            app.status = "已付款"
+        elif paid > 0:
+            app.status = "部分付款"
+        else:
+            # 无已付时回到可再次下推付款的已批准态
+            app.status = "已批准"
+
     async def record_line_paid(
         self,
         tenant_id: int,
@@ -608,12 +675,94 @@ class PaymentApplicationService(AppBaseService[PaymentApplication]):
         if total_paid_delta <= 0:
             return
         app.paid_amount = Decimal(str(app.paid_amount or 0)) + total_paid_delta
-        app.remaining_amount = max(
-            Decimal("0"),
-            Decimal(str(app.total_request_amount or 0)) - Decimal(str(app.paid_amount or 0)),
+        self._refresh_application_payment_status(app)
+        await app.save()
+
+    async def record_line_unpaid(
+        self,
+        tenant_id: int,
+        application_id: int,
+        line_payments: List[tuple[int, Decimal]],
+    ) -> None:
+        """付款单撤回确认/作废/删除后，冲回申请行与头表已付金额。"""
+        app = await PaymentApplication.get_or_none(
+            tenant_id=tenant_id, id=application_id, deleted_at__isnull=True
         )
-        if app.remaining_amount <= 0:
-            app.status = "已付款"
-        elif Decimal(str(app.paid_amount or 0)) > 0:
-            app.status = "部分付款"
+        if not app:
+            return
+        total_unpaid_delta = Decimal("0")
+        for line_id, amount in line_payments:
+            line = await PaymentApplicationLine.get_or_none(
+                tenant_id=tenant_id, id=line_id, application_id=application_id
+            )
+            if not line or amount <= 0:
+                continue
+            current = Decimal(str(line.paid_amount or 0))
+            take = min(current, amount)
+            if take <= 0:
+                continue
+            line.paid_amount = current - take
+            await line.save()
+            total_unpaid_delta += take
+        if total_unpaid_delta <= 0:
+            return
+        app.paid_amount = max(
+            Decimal("0"),
+            Decimal(str(app.paid_amount or 0)) - total_unpaid_delta,
+        )
+        self._refresh_application_payment_status(app)
+        await app.save()
+
+    async def repair_paid_from_confirmed_payments(
+        self,
+        tenant_id: int,
+        application_id: int,
+        *,
+        exclude_payment_ids: Optional[set[int]] = None,
+    ) -> None:
+        """按仍存在的已确认付款单重算申请已付（修复删除/撤回后未冲回的脏数据）。"""
+        from apps.kuaizhizao.finance.models.payment import Payment
+        from apps.kuaizhizao.models.document_relation import DocumentRelation
+
+        app = await PaymentApplication.get_or_none(
+            tenant_id=tenant_id, id=application_id, deleted_at__isnull=True
+        )
+        if not app:
+            return
+        exclude = exclude_payment_ids or set()
+        rels = await DocumentRelation.filter(
+            tenant_id=tenant_id,
+            source_type="payment_application",
+            source_id=application_id,
+            target_type="payment",
+        ).all()
+        payment_ids = [
+            int(r.target_id)
+            for r in rels
+            if r.target_id and int(r.target_id) not in exclude
+        ]
+        confirmed_total = Decimal("0")
+        if payment_ids:
+            payments = await Payment.filter(
+                tenant_id=tenant_id,
+                id__in=payment_ids,
+                deleted_at__isnull=True,
+                status="Confirmed",
+            ).all()
+            for pay in payments:
+                confirmed_total += Decimal(str(pay.total_amount or 0))
+
+        lines = await PaymentApplicationLine.filter(
+            tenant_id=tenant_id, application_id=application_id
+        ).order_by("line_no")
+        remaining_to_allocate = confirmed_total
+        for line in lines:
+            req = Decimal(str(line.request_amount or 0))
+            take = min(req, remaining_to_allocate) if remaining_to_allocate > 0 else Decimal("0")
+            line.paid_amount = take
+            await line.save()
+            remaining_to_allocate -= take
+
+        app.paid_amount = min(confirmed_total, Decimal(str(app.total_request_amount or 0)))
+        self._refresh_application_payment_status(app)
         await app.save()

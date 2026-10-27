@@ -72,6 +72,12 @@ import {
   resolveOrgPayableDefaultFromBusinessConfig,
 } from '../shared/applySupplierFormFields';
 import {
+  DEFAULT_PURCHASE_PRICE_TYPE,
+  DEFAULT_PURCHASE_TAX_RATE_PERCENT,
+  purchaseFormPriceType,
+  resolveSupplierDefaultTaxRatePercent,
+} from '../shared/purchasePriceType';
+import {
   partnerPaymentMethodSelectOptions,
   partnerSettlementTermsSelectOptions,
   parsePartnerDefaultPaymentMethodImport,
@@ -378,7 +384,7 @@ const defaultOrderItem = {
   unit: '件',
   ordered_quantity: 1,
   unit_price: 0,
-  tax_rate: 0,
+  tax_rate: DEFAULT_PURCHASE_TAX_RATE_PERCENT,
   required_date: undefined,
   notes: '',
 };
@@ -863,12 +869,17 @@ const PurchaseOrdersPage: React.FC = () => {
       const supplierId = formRef.current?.getFieldValue('supplier_id');
       const orderDate = formRef.current?.getFieldValue('order_date');
       const asOf = orderDate != null ? (dayjs.isDayjs(orderDate) ? orderDate : dayjs(orderDate)) : dayjs();
-      const priceType = String(formRef.current?.getFieldValue('price_type') ?? 'tax_exclusive');
+      const priceType = purchaseFormPriceType(formRef.current?.getFieldValue('price_type'));
+      const supplierRow = supplierList.find((x) => Number(x.id) === Number(supplierId));
+      const fallbackTaxRate = resolveSupplierDefaultTaxRatePercent(
+        (supplierRow as Record<string, unknown> | undefined) ?? null,
+      );
 
       const priced = await resolvePurchaseDocumentMaterialLinesPricing(selected, {
         supplierId: supplierId ? Number(supplierId) : undefined,
         asOf,
         priceType,
+        fallbackTaxRate,
       });
 
       const current = normalizeFormListItems<any>(formRef.current?.getFieldValue('items'));
@@ -897,7 +908,7 @@ const PurchaseOrdersPage: React.FC = () => {
       }
       messageApi.success(t('app.kuaizhizao.common.materialBatchAdded', { count: selected.length }));
     },
-    [messageApi, t]
+    [messageApi, supplierList, t],
   );
 
   const handleItemImport = useCallback(
@@ -925,7 +936,11 @@ const PurchaseOrdersPage: React.FC = () => {
             unit: unit || '件',
             ordered_quantity: quantity || 1,
             unit_price: price,
-            tax_rate: 0,
+            tax_rate: resolveSupplierDefaultTaxRatePercent(
+              (supplierList.find(
+                (x) => Number(x.id) === Number(formRef.current?.getFieldValue('supplier_id')),
+              ) as Record<string, unknown> | undefined) ?? null,
+            ),
             required_date: requiredDate
               ? dayjs(requiredDate).isValid()
                 ? dayjs(requiredDate)
@@ -945,7 +960,7 @@ const PurchaseOrdersPage: React.FC = () => {
       messageApi.success(t('app.kuaizhizao.salesOrder.importSuccessItems', { count: newItems.length }));
       setImportModalVisible(false);
     },
-    [messageApi, materialUnitImport, t],
+    [messageApi, materialUnitImport, supplierList, t],
   );
 
   // 下推退货 Modal 相关详情状态
@@ -1203,10 +1218,14 @@ const PurchaseOrdersPage: React.FC = () => {
         }
         if (canDelete) {
           parts.push(
-            <ActionConfirmPopconfirm title={t('app.kuaizhizao.purchaseOrder.deleteTitle')} description={t('app.kuaizhizao.purchaseOrder.deleteContent', { code: record.order_code })} okType="danger" onConfirm={() => executeDelete(record)}>
-              <Button {...rowActionKind('delete')} key="del" onClick={(e) => e.stopPropagation()}>
-              {t('common.delete')}
-            </Button>
+            <ActionConfirmPopconfirm
+              key="del"
+              title={t('app.kuaizhizao.purchaseOrder.deleteTitle')}
+              description={t('app.kuaizhizao.purchaseOrder.deleteContent', { code: record.order_code })}
+              okType="danger"
+              onConfirm={() => executeDelete(record)}
+            >
+              <Button {...rowActionKind('delete')} onClick={(e) => e.stopPropagation()} />
             </ActionConfirmPopconfirm>,
           );
         }
@@ -2606,8 +2625,8 @@ const PurchaseOrdersPage: React.FC = () => {
     window.setTimeout(() => {
       const defaultBuyer = resolveDefaultPurchaseOrderBuyer();
       formRef.current?.setFieldsValue({
-        items: [defaultOrderItem],
-        price_type: 'tax_exclusive',
+        items: [{ ...defaultOrderItem, tax_rate: DEFAULT_PURCHASE_TAX_RATE_PERCENT }],
+        price_type: DEFAULT_PURCHASE_PRICE_TYPE,
         ...defaultBuyer,
       });
     }, 0);
@@ -2691,6 +2710,27 @@ const PurchaseOrdersPage: React.FC = () => {
         ),
       },
       {
+        title: t('components.uniPullQuery.documentDateColumn'),
+        dataIndex: 'document_date',
+        width: 112,
+        sorter: (a: PullPurchaseRequisitionCandidate, b: PullPurchaseRequisitionCandidate) =>
+          String(a.document_date || a.requisition_date || '').localeCompare(
+            String(b.document_date || b.requisition_date || ''),
+          ),
+        defaultSortOrder: 'descend' as const,
+        render: (_: unknown, record: PullPurchaseRequisitionCandidate) => {
+          const raw = record.document_date || record.requisition_date;
+          return raw ? formatBusinessDateOnly(String(raw)) : '-';
+        },
+      },
+      {
+        title: t('app.kuaizhizao.purchaseOrder.col.applicant'),
+        dataIndex: 'applicant_name',
+        width: 100,
+        ellipsis: true,
+        render: (v: string | null | undefined) => (v && String(v).trim() ? String(v) : '-'),
+      },
+      {
         title: t('common.quantity'),
         dataIndex: 'suggested_quantity',
         width: 100,
@@ -2752,6 +2792,20 @@ const PurchaseOrdersPage: React.FC = () => {
             material_spec={record.material_spec}
           />
         ),
+      },
+      {
+        title: t('components.uniPullQuery.documentDateColumn'),
+        dataIndex: 'document_date',
+        width: 112,
+        sorter: (a: PullPurchaseInquiryCandidate, b: PullPurchaseInquiryCandidate) =>
+          String(a.document_date || a.inquiry_date || '').localeCompare(
+            String(b.document_date || b.inquiry_date || ''),
+          ),
+        defaultSortOrder: 'descend' as const,
+        render: (_: unknown, record: PullPurchaseInquiryCandidate) => {
+          const raw = record.document_date || record.inquiry_date;
+          return raw ? formatBusinessDateOnly(String(raw)) : '-';
+        },
       },
       {
         title: t('common.quantity'),
@@ -3015,7 +3069,7 @@ const PurchaseOrdersPage: React.FC = () => {
         return { uid: f.uid, name: f.name, status: 'done', url: f.url };
       });
 
-      const priceType = data.price_type ?? 'tax_exclusive';
+      const priceType = purchaseFormPriceType(data.price_type);
       data.currency = data.currency || 'CNY';
       if (String(data.currency).trim().toUpperCase() === 'CNY') {
         data.exchange_rate = 1;
@@ -3380,6 +3434,20 @@ const PurchaseOrdersPage: React.FC = () => {
                   supplierList: supplierList as unknown as Array<Record<string, unknown>>,
                   orgPayableDefault: resolveOrgPayableDefaultFromBusinessConfig(businessConfig),
                 });
+                const taxRate = resolveSupplierDefaultTaxRatePercent(
+                  s as Record<string, unknown> | null,
+                );
+                const items = normalizeFormListItems<any>(formRef.current?.getFieldValue('items'));
+                const nextItems = items.map((it) => {
+                  const current = Number(it?.tax_rate);
+                  // 未填或仍为 0 时跟供应商默认；已手改的特殊税率保留
+                  if (Number.isFinite(current) && current > 0) return it;
+                  return { ...it, tax_rate: taxRate };
+                });
+                formRef.current?.setFieldsValue({
+                  price_type: DEFAULT_PURCHASE_PRICE_TYPE,
+                  items: nextItems.length > 0 ? nextItems : [{ ...defaultOrderItem, tax_rate: taxRate }],
+                });
               }}
             />
           </ProForm.Item>
@@ -3556,9 +3624,13 @@ const PurchaseOrdersPage: React.FC = () => {
       <DetailDrawerSection titleAccent title={t('app.uniDetail.sectionLines')}>
         <AntForm.Item noStyle shouldUpdate={(prev: any, curr: any) => prev?.price_type !== curr?.price_type}>
           {({ getFieldValue: getFormValue }: any) => {
-            const rawPriceType = getFormValue('price_type');
-            const priceType = rawPriceType === 'tax_inclusive' ? 'tax_inclusive' : 'tax_exclusive';
+            const priceType = purchaseFormPriceType(getFormValue('price_type'));
             const showTaxColumns = priceType === 'tax_inclusive';
+            const supplierDefaultTax = resolveSupplierDefaultTaxRatePercent(
+              (supplierList.find(
+                (x) => Number(x.id) === Number(getFormValue('supplier_id')),
+              ) as Record<string, unknown> | undefined) ?? null,
+            );
             return (
               <>
               <DocumentDetailTableStyles />
@@ -3573,7 +3645,21 @@ const PurchaseOrdersPage: React.FC = () => {
                     checkedChildren={t('app.kuaizhizao.purchaseOrder.form.taxIncl')}
                     unCheckedChildren={t('app.kuaizhizao.purchaseOrder.form.taxExcl')}
                     onChange={(nextChecked) => {
-                      setFormPriceType(formRef.current, nextChecked ? 'tax_inclusive' : 'tax_exclusive');
+                      setFormPriceType(
+                        formRef.current,
+                        nextChecked ? 'tax_inclusive' : 'tax_exclusive',
+                      );
+                      if (nextChecked) {
+                        const items = normalizeFormListItems<any>(
+                          formRef.current?.getFieldValue('items'),
+                        );
+                        const next = items.map((it) => {
+                          const current = Number(it?.tax_rate);
+                          if (Number.isFinite(current) && current > 0) return it;
+                          return { ...it, tax_rate: supplierDefaultTax };
+                        });
+                        formRef.current?.setFieldsValue({ items: next });
+                      }
                     }}
                   />
                 )}
@@ -3600,7 +3686,7 @@ const PurchaseOrdersPage: React.FC = () => {
                         const items = [...normalizeFormListItems<any>(formRef.current?.getFieldValue('items'))];
                         items.push({
                           ...defaultOrderItem,
-                          tax_rate: 0,
+                          tax_rate: supplierDefaultTax,
                           required_date: defaultDate,
                         });
                         formRef.current?.setFieldsValue({ items });
@@ -3651,7 +3737,17 @@ const PurchaseOrdersPage: React.FC = () => {
                                   formRef.current,
                                   index,
                                   material,
-                                  { asOfField: 'order_date', unitPriceField: 'unit_price' },
+                                  {
+                                    asOfField: 'order_date',
+                                    unitPriceField: 'unit_price',
+                                    fallbackTaxRate: resolveSupplierDefaultTaxRatePercent(
+                                      (supplierList.find(
+                                        (x) =>
+                                          Number(x.id) ===
+                                          Number(formRef.current?.getFieldValue('supplier_id')),
+                                      ) as Record<string, unknown> | undefined) ?? null,
+                                    ),
+                                  },
                                 );
                               }}
                               fallbackOption={fallback}
@@ -3986,7 +4082,11 @@ const PurchaseOrdersPage: React.FC = () => {
                 ]}
                 disabledAdd
                 minRows={1}
-                initialValue={{ ...defaultOrderItem, tax_rate: 0, required_date: dayjs() }}
+                initialValue={{
+                  ...defaultOrderItem,
+                  tax_rate: DEFAULT_PURCHASE_TAX_RATE_PERCENT,
+                  required_date: dayjs(),
+                }}
                 tableProps={DOCUMENT_DETAIL_TABLE_PROPS}
               />
               </>
@@ -4005,7 +4105,16 @@ const PurchaseOrdersPage: React.FC = () => {
           }
         >
           {({ getFieldValue }: { getFieldValue: (n: string) => any }) => (
-            <DocumentAmountSummary variant="purchase" getFieldValue={getFieldValue} quantityField="ordered_quantity" />
+            <DocumentAmountSummary
+              variant="purchase"
+              getFieldValue={getFieldValue}
+              quantityField="ordered_quantity"
+              prepaymentUnsettledBalance={
+                isEdit && currentOrder?.prepayment_unsettled_balance != null
+                  ? Number(currentOrder.prepayment_unsettled_balance)
+                  : undefined
+              }
+            />
           )}
         </AntForm.Item>
 
@@ -4114,8 +4223,10 @@ const PurchaseOrdersPage: React.FC = () => {
                 initialValues={
                   isCreatePage
                     ? {
-                        items: [defaultOrderItem],
-                        price_type: 'tax_exclusive',
+                        items: [
+                          { ...defaultOrderItem, tax_rate: DEFAULT_PURCHASE_TAX_RATE_PERCENT },
+                        ],
+                        price_type: DEFAULT_PURCHASE_PRICE_TYPE,
                         ...resolveDefaultPurchaseOrderBuyer(),
                       }
                     : undefined
@@ -4372,6 +4483,8 @@ const PurchaseOrdersPage: React.FC = () => {
                   <SyncPushHubButton
                     syncEnabled={toolbarSyncPush.syncEnabled}
                     pushEnabled={toolbarSyncPush.pushEnabled}
+                    historySourceType="purchase_order"
+                    historyTargetProfiles={['kingdee_pur_purchaseorder']}
                     size="middle"
                     wrapButton={(hubButton) => (
                       <SyncFreshnessBadge

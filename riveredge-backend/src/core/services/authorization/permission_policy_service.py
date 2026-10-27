@@ -78,6 +78,11 @@ class PermissionPolicyService:
         "customer_name": "customer_name",
         "clientname": "customer_name",
         "client_name": "customer_name",
+        "defaultsupplierid": "default_supplier_id",
+        "default_supplier_id": "default_supplier_id",
+        "defaultsuppliername": "default_supplier_name",
+        "default_supplier_name": "default_supplier_name",
+        "defaultsuppliers": "default_suppliers",
     }
     BUILTIN_MASKED_FIELD_NAMES = {
         # 金额类（canonical）
@@ -90,6 +95,9 @@ class PermissionPolicyService:
         "amount_without_tax",
         # 客户名称类（canonical）
         "customer_name",
+        # 主数据物料
+        "default_supplier_id",
+        "default_supplier_name",
     }
     FIELD_LABEL_MAP = {
         "amount": "金额",
@@ -101,6 +109,8 @@ class PermissionPolicyService:
         "unit_price": "单价",
         "price": "价格",
         "customer_name": "客户名称",
+        "default_supplier_id": "默认供应商",
+        "default_supplier_name": "默认供应商名称",
     }
 
     @classmethod
@@ -1081,3 +1091,44 @@ class PermissionPolicyService:
                 out[k] = cls._apply_single_mask(v, level)
             out_list.append(out)
         return out_list
+
+    @classmethod
+    async def apply_material_field_masks_to_dict(
+        cls,
+        tenant_id: int,
+        user_id: int,
+        payload: dict[str, Any],
+    ) -> dict[str, Any]:
+        """物料响应：默认供应商在 source_config 与 defaults.defaultSuppliers 内脱敏。"""
+        resource = "master-data:material"
+        all_masks = await cls.get_user_effective_field_masks(
+            tenant_id=tenant_id,
+            user_id=user_id,
+            resource=resource,
+        )
+        effective = all_masks.get(resource, {})
+        if not effective:
+            return payload
+        alias_map = await cls._load_tenant_field_alias_map(tenant_id=tenant_id)
+        out = dict(payload)
+        supplier_id_level = effective.get("default_supplier_id")
+        for cfg_key in ("source_config", "sourceConfig"):
+            cfg = out.get(cfg_key)
+            if not isinstance(cfg, dict):
+                continue
+            cfg_out = dict(cfg)
+            for key, value in cfg.items():
+                canonical = cls._canonicalize_field_name_with_aliases(key, alias_map)
+                level = effective.get(canonical)
+                if level:
+                    cfg_out[key] = cls._apply_single_mask(value, level)
+            out[cfg_key] = cfg_out
+        defaults = out.get("defaults")
+        if isinstance(defaults, dict) and supplier_id_level:
+            defs_out = dict(defaults)
+            if "defaultSuppliers" in defs_out:
+                defs_out["defaultSuppliers"] = cls._apply_single_mask(
+                    defs_out["defaultSuppliers"], supplier_id_level
+                )
+            out["defaults"] = defs_out
+        return out

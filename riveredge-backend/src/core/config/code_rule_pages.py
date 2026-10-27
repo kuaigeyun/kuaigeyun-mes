@@ -151,6 +151,7 @@ PAGE_CODE_TO_FIXED_TEXT_PRESET: Dict[str, str] = {
     "kuaicaiwu-finance-payment": "PK",              # 付款单
     "kuaicaiwu-finance-receipt-refund": "TK",       # 收款退款
     "kuaicaiwu-finance-payment-refund": "TP",       # 付款退款
+    "kuaicaiwu-finance-fund-transfer": "ZD",        # 资金调拨
     "kuaicaiwu-finance-other-income": "QS",         # 其他费用收入
     "kuaicaiwu-finance-other-expense": "QZ",        # 其他费用支出
     "kuaicaiwu-finance-purchase-invoice": "PI",     # 进项发票
@@ -172,6 +173,7 @@ PAGE_CODE_TO_FIXED_TEXT_PRESET: Dict[str, str] = {
     "kuaiplm-bom-collab": "BOMX",                   # BOM协同
     "kuaiplm-project-proposal": "XMJY",             # 项目建议
     "kuaiplm-mold-sample": "KMTY",                  # 开模打样
+    "kuaiplm-prototype-build-sheet": "YJZZ",        # 样机制作书
 }
 
 # 页面配置数据结构
@@ -1155,7 +1157,13 @@ CODE_RULE_PAGES: List[CodeRulePageConfig] = [
                 "field_name": "plan_type",
                 "field_label": "方案类型",
                 "field_type": "string",
-                "description": "方案类型（incoming/process/finished）"
+                "description": "方案类型内部枚举（incoming/outsource/process/finished/outbound/patrol）"
+            },
+            {
+                "field_name": "plan_type_code",
+                "field_label": "方案类型短码",
+                "field_type": "string",
+                "description": "编号段推荐字段：IQC/OSQC/IPQC/FQC/OQC/PATROL（与 plan_type 成对注入，勿与 plan_type 混用）"
             },
             {
                 "field_name": "material_code",
@@ -1379,6 +1387,18 @@ CODE_RULE_PAGES: List[CodeRulePageConfig] = [
         "module_icon": "tool",
         "auto_generate": True,
         "rule_code": "FAI_ORDER_CODE",
+        "allow_manual_edit": True,
+    },
+    {
+        "page_code": "kuaizhizao-quality-drawing-balloon-sheet",
+        "page_name": "图纸气泡标注",
+        "page_path": "/apps/kuaizhizao/quality-management/drawing-balloon-sheets",
+        "code_field": "sheet_code",
+        "code_field_label": "标注单编码",
+        "module": "快格轻制造",
+        "module_icon": "tool",
+        "auto_generate": True,
+        "rule_code": "DRAWING_BALLOON_SHEET_CODE",
         "allow_manual_edit": True,
     },
     {
@@ -2030,6 +2050,22 @@ CODE_RULE_PAGES: List[CodeRulePageConfig] = [
         "code_rule_description": "设备产出单默认规则：固定字符「CC」+ 提交日期（YYMMDD）+ 自动计数（3 位数字，每日重置）",
     },
     {
+        "page_code": "haoligo-injection-documents-horizontal-output",
+        "page_name": "卧式注塑机产出单",
+        "page_path": "/apps/haoligo/equipment/injection/documents/horizontal-output",
+        "code_field": "sheet_no",
+        "code_field_label": "产出单单号",
+        "module": "好力 GO",
+        "module_icon": "tool",
+        "auto_generate": True,
+        "rule_code": "HAOLIGO_HORIZONTAL_INJECTION_OUTPUT_NO",
+        "allow_manual_edit": False,
+        "include_date_in_code": True,
+        "code_date_preset_format": "YYMMDD",
+        "code_counter_digits": 3,
+        "code_rule_description": "卧式注塑机产出单：固定字符「WSCC」+ 提交日期（YYMMDD）+ 自动计数（3 位数字，每日重置）",
+    },
+    {
         "page_code": "haoligo-equipment-documents-status-adjustment",
         "page_name": "设备状态调整单",
         "page_path": "/apps/haoligo/equipment/documents/status-adjustment",
@@ -2188,6 +2224,18 @@ CODE_RULE_PAGES: List[CodeRulePageConfig] = [
         "module_icon": "account-book",
         "auto_generate": True,
         "rule_code": "PAYMENT_REFUND_CODE",
+        "allow_manual_edit": True,
+    },
+    {
+        "page_code": "kuaicaiwu-finance-fund-transfer",
+        "page_name": "资金调拨",
+        "page_path": "/apps/kuaizhizao/finance-management/fund-transfers",
+        "code_field": "transfer_code",
+        "code_field_label": "资金调拨单号",
+        "module": "轻管理会计",
+        "module_icon": "account-book",
+        "auto_generate": True,
+        "rule_code": "FUND_TRANSFER_CODE",
         "allow_manual_edit": True,
     },
     {
@@ -2479,6 +2527,18 @@ CODE_RULE_PAGES: List[CodeRulePageConfig] = [
         "module_icon": "layers",
         "auto_generate": True,
         "rule_code": "KUAI_PLM_MOLD_SAMPLE_CODE",
+        "allow_manual_edit": True,
+    },
+    {
+        "page_code": "kuaiplm-prototype-build-sheet",
+        "page_name": "样机制作书",
+        "page_path": "/apps/kuaiplm/prototype-build-sheets",
+        "code_field": "sheet_code",
+        "code_field_label": "制作书单号",
+        "module": "快研发",
+        "module_icon": "layers",
+        "auto_generate": True,
+        "rule_code": "KUAI_PLM_PROTOTYPE_BUILD_SHEET_CODE",
         "allow_manual_edit": True,
     },
     {

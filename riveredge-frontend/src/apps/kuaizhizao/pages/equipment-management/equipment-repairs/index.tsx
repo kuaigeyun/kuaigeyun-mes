@@ -113,12 +113,9 @@ const EquipmentRepairsPage: React.FC = () => {
       messageApi.warning(t(`${P}.repairContentRequired`));
       return;
     }
-    if (!completeTarget.arrival_at) {
-      messageApi.warning(t(`${P}.arriveRequiredFirst`));
-      return;
-    }
     setCompleting(true);
     try {
+      // 到场校验以后端为准（含同故障签到单继承）；勿用可能滞后的列表行拦完修
       await equipmentFaultApi.completeRepair(completeTarget.uuid, {
         fault_cause: cause,
         repair_content: content,
@@ -130,7 +127,12 @@ const EquipmentRepairsPage: React.FC = () => {
       closeDetail();
       actionRef.current?.reload();
     } catch (error: unknown) {
-      messageApi.error(getApiErrorMessage(error, t('common.operationFailed')));
+      const msg = getApiErrorMessage(error, t('common.operationFailed'));
+      const arriveHint =
+        typeof msg === 'string' && (msg.includes('到场') || msg.includes('签到'));
+      messageApi[arriveHint ? 'warning' : 'error'](
+        arriveHint ? t(`${P}.arriveRequiredFirst`) : msg,
+      );
       throw error;
     } finally {
       setCompleting(false);
@@ -167,11 +169,22 @@ const EquipmentRepairsPage: React.FC = () => {
       { title: t(`${P}.col.repairType`), dataIndex: 'repair_type' },
       { title: t(`${P}.col.repairerName`), dataIndex: 'repairer_name' },
       {
+        title: t(`${P}.col.taskCreatedAt`),
+        key: 'repair_task_created_at',
+        dataIndex: 'created_at',
+        render: (_, r) => (r.created_at ? formatDateTime(r.created_at) : '-'),
+      },
+      {
         title: t(`${P}.col.arrivalAt`),
         dataIndex: 'arrival_at',
         render: (_, r) => (r.arrival_at ? formatDateTime(r.arrival_at) : '-'),
       },
       { title: t(`${P}.col.arrivalBy`), dataIndex: 'arrival_by_name' },
+      {
+        title: t(`${P}.col.completedAt`),
+        dataIndex: 'completed_at',
+        render: (_, r) => (r.completed_at ? formatDateTime(r.completed_at) : '-'),
+      },
       {
         title: t('common.status'),
         dataIndex: 'status',
@@ -311,6 +324,37 @@ const EquipmentRepairsPage: React.FC = () => {
           r.repairer_name != null && r.repairer_name !== '' ? String(r.repairer_name) : '-',
       },
       {
+        title: t(`${P}.col.taskCreatedAt`),
+        key: 'repair_task_created_at',
+        dataIndex: 'created_at',
+        width: 160,
+        minWidth: 160,
+        uniTableKeepWidth: true,
+        resizable: false,
+        hideInSearch: true,
+        render: (_, r) => (r.created_at ? formatDateTime(r.created_at, 'YYYY-MM-DD HH:mm:ss') : '-'),
+      },
+      {
+        title: t(`${P}.col.arrivalAt`),
+        dataIndex: 'arrival_at',
+        width: 160,
+        minWidth: 160,
+        uniTableKeepWidth: true,
+        resizable: false,
+        hideInSearch: true,
+        render: (_, r) => (r.arrival_at ? formatDateTime(r.arrival_at, 'YYYY-MM-DD HH:mm:ss') : '-'),
+      },
+      {
+        title: t(`${P}.col.completedAt`),
+        dataIndex: 'completed_at',
+        width: 160,
+        minWidth: 160,
+        uniTableKeepWidth: true,
+        resizable: false,
+        hideInSearch: true,
+        render: (_, r) => (r.completed_at ? formatDateTime(r.completed_at, 'YYYY-MM-DD HH:mm:ss') : '-'),
+      },
+      {
         title: t(`${P}.col.repairResult`),
         dataIndex: 'repair_result',
         width: 100,
@@ -377,7 +421,7 @@ const EquipmentRepairsPage: React.FC = () => {
         viewTypes={['table', 'help']}
           helpViewConfig={buildDocumentListHelpViewConfig(DOCUMENT_LIST_HELP_KEYS.equipmentRepairs)}
           headerTitle={t(`${P}.title`)}
-          columnPersistenceId="apps.kuaizhizao.pages.equipment-management.equipment-repairs-width-v3"
+          columnPersistenceId="apps.kuaizhizao.pages.equipment-management.equipment-repairs-repair-times-v1"
           actionRef={actionRef}
           rowKey="uuid"
           enableRowSelection={perms.canDelete}

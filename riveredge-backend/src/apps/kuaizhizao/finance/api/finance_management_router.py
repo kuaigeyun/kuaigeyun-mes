@@ -9,6 +9,7 @@ from .finance.price_settlement import router as price_settlement_router
 from .finance.partner_statements import router as partner_statements_router
 from .finance.payables import router as payables_router
 from .finance.payment_refunds import router as payment_refunds_router
+from .finance.fund_transfers import router as fund_transfers_router
 from .finance.payments import router as payments_router
 from .finance.purchase_invoices import router as purchase_invoices_router
 from .finance.receipt_refunds import router as receipt_refunds_router
@@ -28,6 +29,7 @@ router.include_router(payments_router)
 router.include_router(receipts_router)
 router.include_router(receipt_refunds_router)
 router.include_router(payment_refunds_router)
+router.include_router(fund_transfers_router)
 router.include_router(sales_invoices_router)
 router.include_router(settlement_router)
 router.include_router(partner_statements_router)

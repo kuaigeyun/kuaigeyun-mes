@@ -23,12 +23,18 @@ from infra.exceptions.exceptions import BusinessLogicError, ValidationError
 
 
 class MiscVoucherFinanceBridge:
-    async def ensure_receivable_on_income_approved(
-        self,
-        tenant_id: int,
-        head: OtherIncome,
-        operator_id: int,
-    ) -> Tuple[int, str]:
+    @staticmethod
+    def assert_income_ready_for_receivable_on_approve(head: OtherIncome) -> None:
+        """审核/提交前预检：需要自动挂应收时须已选客户往来。"""
+        from apps.kuaizhizao.services.document_recognition import (
+            revenue_recognition_from_doc,
+            should_auto_receivable_on_misc_voucher_approve,
+        )
+
+        if not should_auto_receivable_on_misc_voucher_approve(
+            revenue_recognition_from_doc(head)
+        ):
+            return
         kind = str(head.counterparty_kind or "").strip().lower()
         if kind != "customer":
             raise ValidationError("其他费用收入审核通过须选择客户往来，才能生成应收单")
@@ -38,13 +44,44 @@ class MiscVoucherFinanceBridge:
         if total <= 0:
             raise ValidationError("其他费用收入合计须大于 0")
 
+    @staticmethod
+    def assert_expense_ready_for_payable_on_approve(head: OtherExpense) -> None:
+        """审核/提交前预检：需要自动挂应付时须已选供应商往来。"""
+        from apps.kuaizhizao.services.document_recognition import (
+            payable_recognition_from_doc,
+            should_auto_payable_on_misc_voucher_approve,
+        )
+
+        if not should_auto_payable_on_misc_voucher_approve(
+            payable_recognition_from_doc(head)
+        ):
+            return
+        kind = str(head.counterparty_kind or "").strip().lower()
+        if kind != "supplier":
+            raise ValidationError("其他费用支出审核通过须选择供应商往来，才能生成应付单")
+        if not head.counterparty_id:
+            raise ValidationError("其他费用支出须指定供应商")
+        total = Decimal(str(head.total_amount or 0))
+        if total <= 0:
+            raise ValidationError("其他费用支出合计须大于 0")
+
+    async def ensure_receivable_on_income_approved(
+        self,
+        tenant_id: int,
+        head: OtherIncome,
+        operator_id: int,
+    ) -> Tuple[int, str]:
         from apps.kuaizhizao.services.document_recognition import (
             revenue_recognition_from_doc,
             should_auto_receivable_on_misc_voucher_approve,
         )
 
-        if not should_auto_receivable_on_misc_voucher_approve(revenue_recognition_from_doc(head)):
+        if not should_auto_receivable_on_misc_voucher_approve(
+            revenue_recognition_from_doc(head)
+        ):
             return 0, ""
+        self.assert_income_ready_for_receivable_on_approve(head)
+        total = Decimal(str(head.total_amount or 0))
 
         existing = await Receivable.get_or_none(
             tenant_id=tenant_id,
@@ -106,22 +143,17 @@ class MiscVoucherFinanceBridge:
         head: OtherExpense,
         operator_id: int,
     ) -> Tuple[int, str]:
-        kind = str(head.counterparty_kind or "").strip().lower()
-        if kind != "supplier":
-            raise ValidationError("其他费用支出审核通过须选择供应商往来，才能生成应付单")
-        if not head.counterparty_id:
-            raise ValidationError("其他费用支出须指定供应商")
-        total = Decimal(str(head.total_amount or 0))
-        if total <= 0:
-            raise ValidationError("其他费用支出合计须大于 0")
-
         from apps.kuaizhizao.services.document_recognition import (
             payable_recognition_from_doc,
             should_auto_payable_on_misc_voucher_approve,
         )
 
-        if not should_auto_payable_on_misc_voucher_approve(payable_recognition_from_doc(head)):
+        if not should_auto_payable_on_misc_voucher_approve(
+            payable_recognition_from_doc(head)
+        ):
             return 0, ""
+        self.assert_expense_ready_for_payable_on_approve(head)
+        total = Decimal(str(head.total_amount or 0))
 
         existing = await Payable.get_or_none(
             tenant_id=tenant_id,

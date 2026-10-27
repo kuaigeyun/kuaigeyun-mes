@@ -9,6 +9,7 @@
 
 from __future__ import annotations
 
+import logging
 from decimal import Decimal
 from typing import Optional
 
@@ -20,6 +21,8 @@ from apps.kuaizhizao.finance.services.payment_pull_service import PaymentPullSer
 from apps.kuaizhizao.finance.services.receipt_pull_service import ReceiptPullService
 from infra.exceptions.exceptions import NotFoundError, ValidationError
 from infra.models.user import User
+
+logger = logging.getLogger(__name__)
 
 
 class FinanceVoucherPostingService:
@@ -146,11 +149,28 @@ class FinanceVoucherPostingService:
                     receipt_id=receipt_id,
                     operator_id=op_id,
                 )
-            return await self._finalize_receipt_confirmed(
+            receipt = await self._finalize_receipt_confirmed(
                 tenant_id=tenant_id,
                 receipt_id=receipt_id,
                 operator=operator,
             )
+            if (
+                was_draft
+                and str(getattr(receipt, "settlement_type", "") or "") == "prepayment"
+            ):
+                from apps.kuaizhizao.finance.services.receivable_pull_service import (
+                    ReceivablePullService,
+                )
+
+                await ReceivablePullService().auto_apply_after_prepayment_confirmed(
+                    tenant_id,
+                    receipt_id=int(receipt_id),
+                    operator_id=op_id,
+                )
+                receipt = await Receipt.get_or_none(
+                    tenant_id=tenant_id, id=receipt_id, deleted_at__isnull=True
+                ) or receipt
+            return receipt
         except Exception:
             if was_draft:
                 await bank_svc.reverse_from_voucher(
@@ -190,6 +210,10 @@ class FinanceVoucherPostingService:
             payment_method=payment.payment_method,
             bank_account_id=payment.bank_account_id,
         )
+        if bool(getattr(payment, "require_payment_voucher", False)):
+            attachments = getattr(payment, "attachments", None)
+            if not isinstance(attachments, list) or len(attachments) == 0:
+                raise ValidationError("该付款单要求上传付款凭证，请先上传后再确认")
         await self._assert_bank_funds_for_voucher(
             bank_svc, tenant_id, voucher_type="payment", row=payment
         )
@@ -210,11 +234,38 @@ class FinanceVoucherPostingService:
                     payment_id=payment_id,
                     operator_id=op_id,
                 )
-            return await self._finalize_payment_confirmed(
+                from apps.kuaizhizao.services.payment_application_push_service import (
+                    PaymentApplicationPushService,
+                )
+
+                await PaymentApplicationPushService().apply_payment_confirmed(
+                    tenant_id, payment_id, op_id
+                )
+            payment = await self._finalize_payment_confirmed(
                 tenant_id=tenant_id,
                 payment_id=payment_id,
                 operator=operator,
             )
+            from apps.kuaizhizao.finance.services.payment_advance_service import PaymentAdvanceService
+
+            await PaymentAdvanceService().record_on_payment_confirmed(tenant_id, payment)
+            if (
+                was_draft
+                and str(getattr(payment, "settlement_type", "") or "") == "prepayment"
+            ):
+                from apps.kuaizhizao.finance.services.payable_prepayment_apply_service import (
+                    PayablePrepaymentApplyService,
+                )
+
+                await PayablePrepaymentApplyService().auto_apply_after_prepayment_confirmed(
+                    tenant_id,
+                    payment_id=int(payment_id),
+                    operator_id=op_id,
+                )
+                payment = await Payment.get_or_none(
+                    tenant_id=tenant_id, id=payment_id, deleted_at__isnull=True
+                ) or payment
+            return payment
         except Exception:
             if was_draft:
                 await bank_svc.reverse_from_voucher(

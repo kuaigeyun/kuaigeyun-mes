@@ -52,6 +52,10 @@ class PaymentApplication(BaseModel):
 
     payment_reason = fields.TextField(null=True, description="付款事由")
     payment_method = fields.CharField(max_length=50, null=True, description="付款方式")
+    advance_payee_id = fields.IntField(null=True, description="员工垫付领款人ID")
+    advance_payee_name = fields.CharField(
+        max_length=100, null=True, description="员工垫付领款人姓名"
+    )
     invoice_status = fields.CharField(max_length=50, null=True, description="发票情况")
     payment_terms = fields.CharField(max_length=200, null=True, description="付款条件")
 

@@ -160,6 +160,12 @@ def derive_sales_order_capabilities(
         update_allowed = True
     update_cap = _cap(update_allowed, update_reason if not update_allowed else None)
 
+    # update_attachments — 与整单 update 解耦；已审核后仍可在附件中心补充（已取消除外）
+    if _is_cancelled_status(status):
+        update_attachments_cap = _cap(False, "sales_order.update_attachments.cancelled")
+    else:
+        update_attachments_cap = _cap(True)
+
     # delete — 草稿、待审核或已提交，且尚无下游单据
     delete_status_ok = (
         _is_draft(status)
@@ -447,6 +453,7 @@ def derive_sales_order_capabilities(
 
     return SalesOrderCapabilities(
         update=update_cap,
+        update_attachments=update_attachments_cap,
         delete=delete_cap,
         submit=submit_cap,
         approve=approve_cap,
@@ -511,6 +518,7 @@ def assert_sales_order_capability(
     )
     cap_map = {
         "update": caps.update,
+        "update_attachments": caps.update_attachments,
         "delete": caps.delete,
         "submit": caps.submit,
         "approve": caps.approve,

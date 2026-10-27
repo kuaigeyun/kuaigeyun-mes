@@ -43,7 +43,8 @@ from apps.kuaizhizao.schemas.quality_improvement import (
 )
 from apps.kuaizhizao.services.spc_list_core import SPC_SAMPLE_SORTABLE_FIELDS
 from apps.kuaizhizao.services.defect_record_service import DefectRecordService
-from apps.kuaizhizao.services.quality_improvement_service import OQCInspectionService, Quality8DService, SPCService
+from apps.kuaizhizao.services.oqc_inspection_service import OQCInspectionService
+from apps.kuaizhizao.services.quality_improvement_service import Quality8DService, SPCService
 from apps.kuaizhizao.services.eight_d_collaboration_service import EightDCollaborationService
 from core.api.deps.access import require_permission_codes, get_auth_context, ensure_permission_codes, AuthContext
 from core.api.deps import get_current_tenant, get_current_user

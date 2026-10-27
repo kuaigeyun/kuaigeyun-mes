@@ -16,11 +16,13 @@ _RECEIPT_PAGE = "kuaicaiwu-finance-receipt"
 _PAYMENT_PAGE = "kuaicaiwu-finance-payment"
 _RECEIPT_REFUND_PAGE = "kuaicaiwu-finance-receipt-refund"
 _PAYMENT_REFUND_PAGE = "kuaicaiwu-finance-payment-refund"
+_FUND_TRANSFER_PAGE = "kuaicaiwu-finance-fund-transfer"
 
 RECEIPT_RULE = "RECEIPT_CODE"
 PAYMENT_RULE = "PAYMENT_CODE"
 RECEIPT_REFUND_RULE = "RECEIPT_REFUND_CODE"
 PAYMENT_REFUND_RULE = "PAYMENT_REFUND_CODE"
+FUND_TRANSFER_RULE = "FUND_TRANSFER_CODE"
 
 
 async def _ensure_rule(tenant_id: int, rule_code: str, page_code: str) -> None:
@@ -65,4 +67,13 @@ async def allocate_payment_refund_code(tenant_id: int) -> str:
     today = today_site_str()
     return await AppBaseService().generate_code(
         tenant_id, PAYMENT_REFUND_RULE, prefix=f"TP{today}"
+    )
+
+
+async def allocate_fund_transfer_code(tenant_id: int) -> str:
+    """资金调拨单号（ZD + YYYYMMDD + 序号）。"""
+    await _ensure_rule(tenant_id, FUND_TRANSFER_RULE, _FUND_TRANSFER_PAGE)
+    today = today_site_str()
+    return await AppBaseService().generate_code(
+        tenant_id, FUND_TRANSFER_RULE, prefix=f"ZD{today}"
     )

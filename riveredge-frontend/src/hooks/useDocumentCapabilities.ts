@@ -214,6 +214,7 @@ export function isQuotationRowSelectable(
 export const SALES_ORDER_CAPABILITY_REASON_MESSAGES: Record<string, string> = {
   'sales_order.update.not_allowed': '只能更新草稿或待审核的销售订单',
   'sales_order.update.locked': '销售订单已生效或执行中，禁止直接修改，请通过销售变更单变更',
+  'sales_order.update_attachments.cancelled': '已取消的销售订单不可补充附件',
   'sales_order.delete.not_allowed': '只能删除草稿或待审核状态的订单',
   'sales_order.delete.has_downstream':
     '该销售订单已有下游单据，请先反审核并删除下游后再删除',

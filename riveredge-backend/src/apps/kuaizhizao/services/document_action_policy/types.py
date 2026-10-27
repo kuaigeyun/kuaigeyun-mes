@@ -35,6 +35,7 @@ class QuotationCapabilities(BaseModel):
 
 class SalesOrderCapabilities(BaseModel):
     update: ActionCapability
+    update_attachments: ActionCapability
     delete: ActionCapability
     submit: ActionCapability
     approve: ActionCapability
@@ -425,6 +426,7 @@ CAPABILITY_REASON_MESSAGES: dict[str, str] = {
     "quotation.print.requires_audit": "已开启「打印须审核」，未审核通过的报价单不可打印",
     "sales_order.update.not_allowed": "只能更新草稿或待审核的销售订单",
     "sales_order.update.locked": "销售订单已生效或执行中，禁止直接修改，请通过销售变更单变更",
+    "sales_order.update_attachments.cancelled": "已取消的销售订单不可补充附件",
     "sales_order.delete.not_allowed": "只能删除草稿或待审核状态的订单",
     "sales_order.delete.has_downstream": "该销售订单已有下游单据，请先反审核并删除下游后再删除",
     "sales_order.submit.not_draft": "只能提交草稿状态的订单",
@@ -618,7 +620,7 @@ CAPABILITY_REASON_MESSAGES: dict[str, str] = {
     "payment_application.pull_from_purchase_order.no_amount": "该采购订单预付请款额度已用尽",
     "payment.pull_from_payment_application.not_allowed": "付款申请单不可取单生成付款（须已批准且有余额）",
     "payment_application.update.not_allowed": "当前状态不可编辑付款申请",
-    "payment_application.delete.not_allowed": "仅草稿可删除付款申请",
+    "payment_application.delete.not_allowed": "仅草稿或已驳回可删除付款申请",
     "payment_application.submit.not_allowed": "当前状态不可提交",
     "payment_application.approve.not_allowed": "当前状态不可审核",
     "payment_application.withdraw.not_allowed": "当前状态不可撤回提交",

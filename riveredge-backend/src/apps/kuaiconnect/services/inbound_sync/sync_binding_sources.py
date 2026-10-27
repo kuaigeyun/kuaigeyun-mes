@@ -201,6 +201,8 @@ async def fetch_mapped_rows_from_sources(
     active_only: bool = True,
     transform_raw_rows: Optional[Any] = None,
     empty_fallbacks: Optional[Dict[str, List[str]]] = None,
+    request_body_override: Optional[Dict[str, Any]] = None,
+    request_params_override: Optional[Dict[str, Any]] = None,
 ) -> Tuple[List[Dict[str, Any]], List[str], int]:
     """按源拉取并映射；单源失败记入 errors，其余继续。"""
     from apps.kuaiconnect.services.inbound_sync.master_data_sync_common import fetch_sync_rows, map_sync_rows
@@ -213,6 +215,13 @@ async def fetch_mapped_rows_from_sources(
         kind = str(src.get("kind") or "").strip()
         mapping = _coerce_mapping(src.get("field_mapping"))
         try:
+            # 绑定未带 request_body 时为 None；有 override 须按空 dict 合并，禁止 {**None, …}
+            req_body = _as_object(src.get("request_body"))
+            if isinstance(request_body_override, dict):
+                req_body = {**(req_body or {}), **request_body_override}
+            req_params = _as_object(src.get("request_params"))
+            if isinstance(request_params_override, dict):
+                req_params = {**(req_params or {}), **request_params_override}
             raw_rows = await fetch_sync_rows(
                 tenant_id,
                 source_type=kind,
@@ -220,8 +229,8 @@ async def fetch_mapped_rows_from_sources(
                 dataset_uuid=str(src.get("dataset_uuid") or "").strip() or None,
                 since=since,
                 active_only=active_only,
-                request_body=_as_object(src.get("request_body")),
-                request_params=_as_object(src.get("request_params")),
+                request_body=req_body,
+                request_params=req_params,
                 batch_fill_path=str(src.get("batch_fill_path") or "").strip() or None,
                 batch_fill_values=(
                     [str(v).strip() for v in src.get("batch_fill_values") if str(v).strip()]

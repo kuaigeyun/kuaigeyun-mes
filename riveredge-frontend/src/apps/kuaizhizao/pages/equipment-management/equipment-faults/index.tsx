@@ -66,6 +66,7 @@ import { buildDocumentListHelpViewConfig, DOCUMENT_LIST_HELP_KEYS } from '../../
 import { UNI_TABLE_MARKER_BADGE_COLUMN_DEFAULTS } from '../../../../../utils/uniTableLayoutColumns';
 import { UniTableStackedPrimaryCell } from '../../../../../components/uni-table/stackedPrimaryColumn';
 const P = 'app.kuaizhizao.equipmentFault';
+const P_REPAIR = 'app.kuaizhizao.equipmentRepair';
 const FAULT_RESOURCE = 'kuaizhizao:equipment-fault';
 const MAINT_RESOURCE = 'kuaizhizao:maintenance-plan';
 
@@ -148,6 +149,52 @@ const EquipmentFaultsPage: React.FC = () => {
     useEquipmentDetailDrawer<EquipmentFault>();
 
   const [faultTrackingRefreshKey, setFaultTrackingRefreshKey] = useState(0);
+
+  type FaultLinkedRepairSummary = {
+    status?: string;
+    repair_no?: string;
+    created_at?: string;
+    arrival_at?: string;
+    completed_at?: string;
+  };
+  const [linkedRepair, setLinkedRepair] = useState<FaultLinkedRepairSummary | null>(null);
+  const [linkedRepairLoading, setLinkedRepairLoading] = useState(false);
+
+  useEffect(() => {
+    if (!detailVisible || !faultDetail?.uuid) {
+      setLinkedRepair(null);
+      return;
+    }
+    let cancelled = false;
+    setLinkedRepairLoading(true);
+    void (async () => {
+      try {
+        const res = await equipmentFaultApi.listRepairs({
+          equipment_fault_uuid: faultDetail.uuid,
+          skip: 0,
+          limit: 50,
+        });
+        const { data } = normalizeEquipmentListResponse(res);
+        const rows = data as FaultLinkedRepairSummary[];
+        const inProgress = rows.find((row) => row.status === '进行中');
+        const picked = inProgress ?? rows[0] ?? null;
+        if (!cancelled) {
+          setLinkedRepair(picked);
+        }
+      } catch {
+        if (!cancelled) {
+          setLinkedRepair(null);
+        }
+      } finally {
+        if (!cancelled) {
+          setLinkedRepairLoading(false);
+        }
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [detailVisible, faultDetail?.uuid, faultTrackingRefreshKey]);
 
   const faultTracking = useDocumentTracking(
     detailVisible && faultDetail?.id ? 'equipment_fault' : undefined,
@@ -1206,6 +1253,50 @@ const EquipmentFaultsPage: React.FC = () => {
           ) : undefined
         }
         basicTitle={t(`${P}.section.basicInfo`)}
+        supplementaryVisible={Boolean(faultDetail?.uuid)}
+        supplementaryTitle={t(`${P}.section.repairTimes`)}
+        supplementary={
+          faultDetail?.uuid ? (
+            linkedRepairLoading ? (
+              <Spin size="small" />
+            ) : linkedRepair ? (
+              <Descriptions
+                column={3}
+                size="small"
+                items={[
+                  {
+                    key: 'repair_no',
+                    label: t(`${P_REPAIR}.col.repairNo`),
+                    children: linkedRepair.repair_no ?? '-',
+                  },
+                  {
+                    key: 'task_created_at',
+                    label: t(`${P_REPAIR}.col.taskCreatedAt`),
+                    children: linkedRepair.created_at
+                      ? formatDateTimeBySiteSetting(linkedRepair.created_at)
+                      : '-',
+                  },
+                  {
+                    key: 'arrival_at',
+                    label: t(`${P_REPAIR}.col.arrivalAt`),
+                    children: linkedRepair.arrival_at
+                      ? formatDateTimeBySiteSetting(linkedRepair.arrival_at)
+                      : '-',
+                  },
+                  {
+                    key: 'completed_at',
+                    label: t(`${P_REPAIR}.col.completedAt`),
+                    children: linkedRepair.completed_at
+                      ? formatDateTimeBySiteSetting(linkedRepair.completed_at)
+                      : '-',
+                  },
+                ]}
+              />
+            ) : (
+              <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={t(`${P}.repairTimesEmpty`)} />
+            )
+          ) : undefined
+        }
         collaborationTitle={t(`${P}.section.lifecycle`)}
         collaborationLifecycle={
           faultDetail ? (

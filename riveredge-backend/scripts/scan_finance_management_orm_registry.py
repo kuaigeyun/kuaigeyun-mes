@@ -33,7 +33,7 @@ EXCLUDE_FILENAMES = frozenset(
         "voucher_template_service.py",
         "voucher_export_service.py",
         "voucher_service.py",
-        "inventory_cost_service.py",
+        # inventory_cost_service：成品入库等宿主写路径会调用，模型须进 MANAGEMENT 清单
         "management_report_service.py",
         "standard_cost_service.py",
         "cost_service.py",

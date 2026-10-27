@@ -10,8 +10,14 @@ Date: 2025-12-30
 from datetime import datetime, date
 from decimal import Decimal
 from typing import Optional, List, Dict, Any
-from pydantic import Field
+from pydantic import Field, model_validator
 from core.schemas.base import BaseSchema
+from apps.kuaizhizao.finance.constants.finance_source_types import (
+    PAYABLE_SOURCE_PRICE_SETTLEMENT,
+    PAYABLE_SOURCE_PURCHASE_RETURN,
+    is_payable_red_total_source,
+    payable_total_must_be_negative,
+)
 
 
 # === 应付单 ===
@@ -24,9 +30,9 @@ class PayableBase(BaseSchema):
     source_code: str = Field(..., max_length=50, description="来源单据编码")
     supplier_id: int = Field(..., description="供应商ID")
     supplier_name: str = Field(..., max_length=200, description="供应商名称")
-    total_amount: Decimal = Field(..., gt=0, description="应付总金额")
+    total_amount: Decimal = Field(..., description="应付总金额（红字/冲减来源可为负）")
     paid_amount: Decimal = Field(Decimal("0"), ge=0, description="已付金额")
-    remaining_amount: Decimal = Field(..., ge=0, description="剩余金额")
+    remaining_amount: Decimal = Field(..., description="剩余金额（红字应付可为负或零）")
     due_date: date = Field(..., description="到期日期")
     payment_terms: Optional[str] = Field(None, max_length=100, description="付款条件")
     status: str = Field("未付款", max_length=20, description="付款状态")
@@ -43,6 +49,34 @@ class PayableBase(BaseSchema):
     notes: Optional[str] = Field(None, description="备注")
     attachments: Optional[List[dict]] = Field(None, description="附件列表")
 
+    @model_validator(mode="after")
+    def _validate_payable_total_amount_sign(self) -> "PayableBase":
+        src = str(self.source_type or "").strip()
+        amt = Decimal(str(self.total_amount or 0))
+        remaining = Decimal(str(self.remaining_amount or 0))
+        if payable_total_must_be_negative(src):
+            if amt >= 0:
+                if src == PAYABLE_SOURCE_PURCHASE_RETURN:
+                    raise ValueError("采购退货红字应付金额须为负数")
+                raise ValueError("红字应付金额须为负数")
+        elif src == PAYABLE_SOURCE_PRICE_SETTLEMENT:
+            if amt == 0:
+                raise ValueError("应付金额不能为 0")
+        elif not is_payable_red_total_source(src) and amt <= 0:
+            raise ValueError("应付总金额须大于 0")
+        if amt > 0 and remaining < 0:
+            raise ValueError("剩余金额不能为负")
+        if amt < 0 and remaining > 0:
+            raise ValueError("红字应付剩余金额不能为正")
+        return self
+
+
+class PurchaseReceiptLinePullSelection(BaseSchema):
+    """从采购入库行加载应付/进项时的行级金额选择"""
+
+    purchase_receipt_item_id: int = Field(..., description="采购入库明细ID")
+    amount: Decimal = Field(..., gt=0, description="本单占用金额")
+
 
 class PayableCreate(PayableBase):
     """应付单创建schema"""
@@ -54,6 +88,9 @@ class PayableCreate(PayableBase):
     pull_source_id: Optional[int] = Field(None, description="加载源单ID")
     pull_source_ids: Optional[List[int]] = Field(
         None, description="加载源单ID列表（同供应商多入库单合并）"
+    )
+    pull_receipt_lines: Optional[List[PurchaseReceiptLinePullSelection]] = Field(
+        None, description="入库行级占用金额（source=purchase_receipt 时可选；未传则按 FIFO）"
     )
 
 
@@ -154,6 +191,9 @@ class PurchaseInvoiceCreate(PurchaseInvoiceBase):
     source_id: Optional[int] = Field(None, description="加载源单ID")
     source_ids: Optional[List[int]] = Field(
         None, description="加载源单ID列表（同供应商多应付单合并开票）"
+    )
+    pull_receipt_lines: Optional[List[PurchaseReceiptLinePullSelection]] = Field(
+        None, description="入库行级占用金额（source=purchase_receipt 时可选；未传则按 FIFO）"
     )
     concurrent_settlement: Optional[ConcurrentSettlementCreate] = Field(
         None, description="从应付开票时可选：同时生成付款单"
@@ -329,8 +369,16 @@ class PaymentVoucherBase(BaseSchema):
     payment_method: str = Field(..., max_length=50, description="付款方式")
     bank_account: Optional[str] = Field(None, max_length=100, description="出款账号")
     bank_account_id: Optional[int] = Field(None, description="银行账户ID")
+    counterparty_account_name: Optional[str] = Field(None, max_length=200, description="对方收款户名")
+    counterparty_bank_name: Optional[str] = Field(None, max_length=200, description="对方收款开户行")
+    counterparty_bank_account: Optional[str] = Field(None, max_length=64, description="对方收款账号")
+    advance_payee_id: Optional[int] = Field(None, description="员工垫付领款人ID")
+    advance_payee_name: Optional[str] = Field(None, max_length=100, description="员工垫付领款人姓名")
     settlement_type: str = Field("normal", max_length=20, description="结算类型 normal/prepayment/refund")
     notes: Optional[str] = Field(None, description="备注")
+    require_payment_voucher: bool = Field(
+        False, description="是否必须上传付款凭证（来自付款申请要求）"
+    )
     attachments: Optional[List[dict]] = Field(None, description="附件列表")
 
 
@@ -353,6 +401,11 @@ class PaymentVoucherUpdate(BaseSchema):
     payment_method: Optional[str] = Field(None, max_length=50)
     bank_account: Optional[str] = Field(None, max_length=100)
     bank_account_id: Optional[int] = None
+    counterparty_account_name: Optional[str] = Field(None, max_length=200)
+    counterparty_bank_name: Optional[str] = Field(None, max_length=200)
+    counterparty_bank_account: Optional[str] = Field(None, max_length=64)
+    advance_payee_id: Optional[int] = None
+    advance_payee_name: Optional[str] = Field(None, max_length=100)
     settlement_type: Optional[str] = Field(None, max_length=20)
     notes: Optional[str] = None
     attachments: Optional[List[dict]] = Field(None, description="附件列表")

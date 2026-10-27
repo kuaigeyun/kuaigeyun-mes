@@ -810,12 +810,20 @@ const MessageConfigListPage: React.FC = () => {
                   <ProFormDependency name={['provider']}>
                     {({ provider }) =>
                       provider === 'wecom' ? (
-                        <ProFormSwitch
-                          name="wecom_use_textcard"
-                          label={t('pages.system.messageConfig.wecomUseTextcard')}
-                          tooltip={t('pages.system.messageConfig.wecomUseTextcardHint')}
-                          colProps={{ span: 24 }}
-                        />
+                        <>
+                          <ProFormSwitch
+                            name="wecom_use_textcard"
+                            label={t('pages.system.messageConfig.wecomUseTextcard')}
+                            tooltip={t('pages.system.messageConfig.wecomUseTextcardHint')}
+                            colProps={{ span: 24 }}
+                          />
+                          <ProFormSwitch
+                            name="sync_approval_notifications"
+                            label={t('pages.system.messageConfig.syncApprovalNotifications')}
+                            tooltip={t('pages.system.messageConfig.syncApprovalNotificationsHint')}
+                            colProps={{ span: 24 }}
+                          />
+                        </>
                       ) : null}
                   </ProFormDependency>
                   <ProFormText

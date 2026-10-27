@@ -75,6 +75,13 @@ from apps.master_data.schemas.master_data_sync import (
     MasterDataSyncFromSourceRequest,
 )
 from apps.master_data.services.material_dedup_service import MaterialDedupService
+from apps.master_data.services.material_field_mask_service import (
+    mask_material_list_response,
+    mask_material_response,
+    mask_material_response_list,
+    sanitize_material_create,
+    sanitize_material_update,
+)
 from apps.master_data.services.bom_change_service import BOMChangeService
 from apps.master_data.schemas.bom_change_schemas import (
     BOMChangeCreate,
@@ -232,8 +239,16 @@ async def sync_material_groups_from_source(
     current_user: Annotated[User, Depends(get_current_user)],
     tenant_id: Annotated[int, Depends(get_current_tenant)],
 ):
+    from apps.master_data.api._sync_from_source_run_log import master_data_sync_from_source_with_run_log
+    from apps.master_data.models.master_data_sync_binding import MaterialGroupSyncBinding
+
     try:
-        return await _material_group_sync_service().sync_from_source(tenant_id, current_user, body)
+        return await master_data_sync_from_source_with_run_log(
+            tenant_id=tenant_id,
+            entity_type="material_group",
+            binding_model=MaterialGroupSyncBinding,
+            run_sync=lambda: _material_group_sync_service().sync_from_source(tenant_id, current_user, body),
+        )
     except ValidationError as e:
         raise _http_error(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(e))
 
@@ -411,8 +426,16 @@ async def sync_engineering_bom_from_source(
     current_user: Annotated[User, Depends(get_current_user)],
     tenant_id: Annotated[int, Depends(get_current_tenant)],
 ):
+    from apps.master_data.api._sync_from_source_run_log import master_data_sync_from_source_with_run_log
+    from apps.master_data.models.master_data_sync_binding import EngineeringBomSyncBinding
+
     try:
-        return await _engineering_bom_sync_service().sync_from_source(tenant_id, current_user, body)
+        return await master_data_sync_from_source_with_run_log(
+            tenant_id=tenant_id,
+            entity_type="engineering_bom",
+            binding_model=EngineeringBomSyncBinding,
+            run_sync=lambda: _engineering_bom_sync_service().sync_from_source(tenant_id, current_user, body),
+        )
     except ValidationError as e:
         raise _http_error(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(e))
 
@@ -1743,7 +1766,9 @@ async def create_material(
     - **is_active**: 是否启用（默认：true）
     """
     try:
-        return await MaterialService.create_material(tenant_id, data, current_user=current_user)
+        safe_data = await sanitize_material_create(tenant_id, current_user.id, data)
+        created = await MaterialService.create_material(tenant_id, safe_data, current_user=current_user)
+        return await mask_material_response(tenant_id, current_user.id, created)
     except ValidationError as e:
         raise _http_error(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
 
@@ -1802,14 +1827,17 @@ async def sync_materials_from_source(
     tenant_id: Annotated[int, Depends(get_current_tenant)],
     stream: bool = Query(False, description="为 true 时以 NDJSON 流式返回进度"),
 ):
-    try:
-        if stream:
-            from core.services.data.sync_progress_stream import stream_sync_ndjson
+    from apps.master_data.api._sync_from_source_run_log import master_data_sync_from_source_with_run_log
+    from apps.master_data.models.master_data_sync_binding import MaterialSyncBinding
 
-            return await stream_sync_ndjson(
-                lambda: _material_sync_service().sync_from_source(tenant_id, current_user, body)
-            )
-        return await _material_sync_service().sync_from_source(tenant_id, current_user, body)
+    try:
+        return await master_data_sync_from_source_with_run_log(
+            tenant_id=tenant_id,
+            entity_type="material",
+            binding_model=MaterialSyncBinding,
+            stream=stream,
+            run_sync=lambda: _material_sync_service().sync_from_source(tenant_id, current_user, body),
+        )
     except ValidationError as e:
         raise _http_error(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(e))
 
@@ -1878,7 +1906,7 @@ async def list_materials(
     if ids:
         # 按 ID 精确查询时，默认一次返回全部命中行（仍受 le=2000 约束）
         effective_limit = min(2000, max(limit, len(ids)))
-    return await MaterialService.list_materials(
+    listed = await MaterialService.list_materials(
         tenant_id,
         skip,
         effective_limit,
@@ -1903,6 +1931,7 @@ async def list_materials(
         updated_end_date,
         ids,
     )
+    return await mask_material_list_response(tenant_id, current_user.id, listed)
 
 
 @router.post(
@@ -2279,7 +2308,7 @@ async def get_material(
     """
     try:
         result = await MaterialService.get_material_by_uuid(tenant_id, material_uuid)
-        return result
+        return await mask_material_response(tenant_id, current_user.id, result)
     except NotFoundError as e:
         raise _http_error(status.HTTP_404_NOT_FOUND, str(e), tenant_id=tenant_id)
 
@@ -2296,10 +2325,11 @@ async def list_material_variants(
 ):
     """获取主物料下所有属性 SKU 行（预组合）。"""
     try:
-        return await MaterialService.get_material_variants(
+        variants = await MaterialService.get_material_variants(
             tenant_id=tenant_id,
             master_material_uuid=material_uuid,
         )
+        return await mask_material_response_list(tenant_id, current_user.id, variants)
     except NotFoundError as e:
         raise _http_error(status.HTTP_404_NOT_FOUND, str(e), tenant_id=tenant_id)
     except ValidationError as e:
@@ -2352,14 +2382,15 @@ async def update_material(
     - **is_active**: 是否启用（可选）
     """
     try:
+        safe_data = await sanitize_material_update(tenant_id, current_user.id, data)
         result = await MaterialService.update_material(
             tenant_id,
             material_uuid,
-            data,
+            safe_data,
             updated_by=current_user.id,
             current_user=current_user,
         )
-        return result
+        return await mask_material_response(tenant_id, current_user.id, result)
     except NotFoundError as e:
         raise _http_error(status.HTTP_404_NOT_FOUND, str(e), tenant_id=tenant_id)
     except ValidationError as e:
@@ -2488,7 +2519,8 @@ async def change_material_source(
             new_source_config=new_source_config,
             current_user=current_user,
         )
-        return await MaterialService.get_material_by_uuid(tenant_id, material.uuid)
+        refreshed = await MaterialService.get_material_by_uuid(tenant_id, material.uuid)
+        return await mask_material_response(tenant_id, current_user.id, refreshed)
     except NotFoundError as e:
         raise _http_error(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))
     except ValidationError as e:

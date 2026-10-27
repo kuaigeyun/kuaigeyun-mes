@@ -6,7 +6,7 @@
 Author: Luigi Lu
 Date: 2025-01-01
 """
-from apps.common.optional_pro import require_pro_orm
+from apps.common.optional_pro import require_finance_orm, require_pro_orm
 
 import base64
 import html as html_lib
@@ -342,6 +342,10 @@ def _run_html_to_pdf_subprocess(html_string: str) -> bytes:
         raise ValidationError(
             f"打印内容过大（{len(encoded)} 字节），请减少单据照片后重试"
         )
+    from core.services.pdf.playwright_engine import apply_usable_playwright_browsers_path
+
+    # 父进程若带了跨机/sandbox 错误路径，纠正后再传给子进程
+    apply_usable_playwright_browsers_path()
     src_root = str(_print_src_root())
     env = os.environ.copy()
     env["PYTHONPATH"] = os.pathsep.join(
@@ -838,7 +842,11 @@ class DocumentPrintService:
         message: str,
         pdf_engine_used: Optional[str] = None,
     ) -> Dict[str, Any]:
-        """统一在 HTML 成稿后按 output_format 返回 html 或 base64 PDF。"""
+        """统一在 HTML 成稿后按 output_format 返回 html 或 base64 PDF。
+
+        HTML 预览/浏览器打印同样须内联本地下载图：文件 download 已强制
+        access_token / preview token，裸 ``/core/files/{uuid}/download`` 无法被 ``<img>`` 加载。
+        """
         of = (output_format or "html").lower()
         if of == "pdf":
             pdf_bytes, actual_engine = await _html_to_pdf_bytes(html_content, tenant_id=tenant_id)
@@ -854,13 +862,16 @@ class DocumentPrintService:
                 "pdf_engine_used": actual_engine,
                 "message": message,
             }
+        prepared_html = html_content
+        if tenant_id is not None and html_content:
+            prepared_html = await _inline_local_file_images_in_html(tenant_id, html_content)
         return {
             "success": True,
             "document_type": document_type,
             "document_id": document_id,
             "template_code": template_code,
             "output_format": "html",
-            "content": html_content,
+            "content": prepared_html,
             "pdf_engine_used": pdf_engine_used or "html",
             "message": message,
         }
@@ -1196,7 +1207,7 @@ class DocumentPrintService:
             )
 
         elif document_type == "finance_payment":
-            require_pro_orm("kuaicaiwu")
+            require_finance_orm()
             from apps.kuaizhizao.finance.models.payment import Payment as FinancePayment
 
             document = await FinancePayment.get_or_none(

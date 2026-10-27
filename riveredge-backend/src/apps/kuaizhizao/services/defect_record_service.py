@@ -779,6 +779,18 @@ class DefectRecordService(AppBaseService[DefectRecord]):
             return await DefectRecord.get(id=defect_id)
 
         if disposition == "return":
+            from apps.kuaizhizao.models.incoming_inspection import IncomingInspection
+
+            inspection = None
+            if defect_record.incoming_inspection_id:
+                inspection = await IncomingInspection.get_or_none(
+                    tenant_id=tenant_id,
+                    id=int(defect_record.incoming_inspection_id),
+                    deleted_at__isnull=True,
+                )
+            if inspection is None or not inspection.purchase_receipt_id:
+                # 登记成功；无入库单关联时暂不下推退货，避免创建失败
+                return await DefectRecord.get(id=defect_id)
             await self._execute_return_disposition(
                 tenant_id=tenant_id,
                 defect_record=defect_record,

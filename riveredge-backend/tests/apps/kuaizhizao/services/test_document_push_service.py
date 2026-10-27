@@ -16,6 +16,15 @@ from apps.kuaizhizao.services.feishu_work_order_push_service import (
 from apps.kuaizhizao.services.kingdee_inventory_push_service import (
     TARGET_PROFILE as INV_PROFILE,
 )
+from apps.kuaizhizao.services.kingdee_material_push_service import (
+    TARGET_PROFILE as MAT_PROFILE,
+)
+from apps.kuaizhizao.services.kingdee_engineering_bom_push_service import (
+    TARGET_PROFILE as BOM_PROFILE,
+)
+from apps.kuaizhizao.services.kingdee_process_operation_push_service import (
+    TARGET_PROFILE as OP_PROFILE,
+)
 from apps.kuaizhizao.services.kingdee_production_order_push_service import (
     TARGET_PROFILE as WO_PROFILE,
 )
@@ -24,6 +33,24 @@ from apps.kuaizhizao.services.kingdee_production_report_push_service import (
 )
 from apps.kuaizhizao.services.kingdee_purchase_order_push_service import (
     TARGET_PROFILE as PO_PROFILE,
+)
+from apps.kuaizhizao.services.kingdee_purchase_receipt_push_service import (
+    TARGET_PROFILE as PR_PROFILE,
+)
+from apps.kuaizhizao.services.kingdee_sales_delivery_push_service import (
+    TARGET_PROFILE as SD_PROFILE,
+)
+from apps.kuaizhizao.services.kingdee_other_outbound_push_service import (
+    TARGET_PROFILE as OO_PROFILE,
+)
+from apps.kuaizhizao.services.kingdee_other_inbound_push_service import (
+    TARGET_PROFILE as OI_PROFILE,
+)
+from apps.kuaizhizao.services.kingdee_stocktaking_surplus_push_service import (
+    TARGET_PROFILE as ST_SURPLUS_PROFILE,
+)
+from apps.kuaizhizao.services.kingdee_stocktaking_deficit_push_service import (
+    TARGET_PROFILE as ST_DEFICIT_PROFILE,
 )
 from apps.kuaizhizao.services.kingdee_sales_order_push_service import (
     TARGET_PROFILE as SO_PROFILE,
@@ -44,7 +71,16 @@ _EXPECTED_SUPPORTED_PROFILES = {
     ("reporting_record", RPT_PROFILE),
     ("sales_order", SO_PROFILE),
     ("purchase_order", PO_PROFILE),
+    ("purchase_receipt", PR_PROFILE),
+    ("sales_delivery", SD_PROFILE),
+    ("other_outbound", OO_PROFILE),
+    ("other_inbound", OI_PROFILE),
+    ("stocktaking", ST_SURPLUS_PROFILE),
+    ("stocktaking", ST_DEFICIT_PROFILE),
     ("material_batch", INV_PROFILE),
+    ("material", MAT_PROFILE),
+    ("engineering_bom", BOM_PROFILE),
+    ("process_operation", OP_PROFILE),
 }
 
 

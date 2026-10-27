@@ -105,11 +105,13 @@ export interface WeComDeploymentGuide {
 export async function getWecomDeploymentGuide(params?: {
   corp_id?: string;
   agent_id?: number;
+  base_url?: string;
 }): Promise<WeComDeploymentGuide> {
   return apiRequest<WeComDeploymentGuide>('/core/application-connections/wecom/deployment-guide', {
     params: {
       corp_id: params?.corp_id,
       agent_id: params?.agent_id,
+      base_url: params?.base_url,
     },
   });
 }

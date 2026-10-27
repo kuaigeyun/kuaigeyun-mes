@@ -20,7 +20,7 @@ from core.api.deps.access import require_permission_codes
 from core.api.deps.deps import get_current_tenant
 from infra.api.deps.deps import get_current_user
 from infra.models.user import User
-from infra.exceptions.exceptions import BusinessLogicError
+from infra.exceptions.exceptions import BusinessLogicError, NotFoundError, ValidationError
 
 router = APIRouter(prefix="/payments", tags=["App - Kuaizhizao Finance - Finance"])
 payment_pull_service = PaymentPullService()
@@ -78,7 +78,15 @@ async def create_payment(
         from apps.kuaizhizao.finance.services.bank_account_service import BankAccountService
         from infra.exceptions.exceptions import ValidationError as FinanceValidationError
 
+        from apps.kuaizhizao.finance.constants.payment_method import assert_payment_voucher_payee_fields
+
         try:
+            assert_payment_voucher_payee_fields(
+                payment_method=data.payment_method,
+                advance_payee_id=data.advance_payee_id,
+                advance_payee_name=data.advance_payee_name,
+                settlement_type=data.settlement_type,
+            )
             await BankAccountService().validate_voucher_account(
                 tenant_id,
                 payment_method=data.payment_method,
@@ -105,6 +113,11 @@ async def create_payment(
             supplier_id = int(pull_preview.get("supplier_id") or supplier_id)
             supplier_name = str(pull_preview.get("supplier_name") or supplier_name or "")
 
+        require_payment_voucher = bool(data.require_payment_voucher)
+        if pull_preview and str(data.source_type or "").strip() == "payment_application":
+            # 取自付款申请真源，禁止客户端改写门禁标志
+            require_payment_voucher = bool(pull_preview.get("require_payment_voucher"))
+
         payment_payload = {
             "tenant_id": tenant_id,
             "payment_code": code,
@@ -117,9 +130,15 @@ async def create_payment(
             "payment_method": data.payment_method,
             "bank_account": data.bank_account,
             "bank_account_id": data.bank_account_id,
+            "counterparty_account_name": data.counterparty_account_name,
+            "counterparty_bank_name": data.counterparty_bank_name,
+            "counterparty_bank_account": data.counterparty_bank_account,
+            "advance_payee_id": data.advance_payee_id,
+            "advance_payee_name": data.advance_payee_name,
             "settlement_type": data.settlement_type or "normal",
             "status": "Draft",
             "notes": data.notes,
+            "require_payment_voucher": require_payment_voucher,
             "attachments": data.attachments,
         }
         apply_create_audit(payment_payload, current_user)
@@ -147,6 +166,7 @@ async def list_payments(
     supplier_id: Optional[int] = None,
     unsettled_only: bool = Query(False, description="仅返回有余额的付款单（unsettled_amount > 0）"),
     settlement_type: Optional[str] = None,
+    payment_method: Optional[str] = Query(None, description="付款方式筛选"),
     start_date: Optional[date] = None,
     end_date: Optional[date] = None,
     keyword: Optional[str] = Query(None),
@@ -175,6 +195,8 @@ async def list_payments(
         query = query.filter(unsettled_amount__gt=0).exclude(status="Cancelled")
     if supplier_id:
         query = query.filter(supplier_id=supplier_id)
+    if payment_method:
+        query = query.filter(payment_method=str(payment_method).strip())
 
     doc_date_start = start_date.isoformat() if start_date else None
     doc_date_end = end_date.isoformat() if end_date else None
@@ -317,10 +339,21 @@ async def update_payment(
         assert_voucher_correction_allowed(payment, action="update")
     except BusinessLogicError as exc:
         raise _http_exception_with_trace(400, str(exc), "/payments/{id}", tenant_id) from exc
+    from apps.kuaizhizao.finance.constants.payment_method import assert_payment_voucher_payee_fields
+
     update_data = data.model_dump(exclude_unset=True)
     method = update_data.get("payment_method", payment.payment_method)
     account_id = update_data.get("bank_account_id", payment.bank_account_id)
+    settlement = update_data.get("settlement_type", payment.settlement_type)
+    payee_id = update_data.get("advance_payee_id", payment.advance_payee_id)
+    payee_name = update_data.get("advance_payee_name", payment.advance_payee_name)
     try:
+        assert_payment_voucher_payee_fields(
+            payment_method=method,
+            advance_payee_id=payee_id,
+            advance_payee_name=payee_name,
+            settlement_type=settlement,
+        )
         await BankAccountService().validate_voucher_account(
             tenant_id, payment_method=method, bank_account_id=account_id
         )
@@ -457,4 +490,66 @@ async def delete_payment(
             )
     except (BusinessLogicError, ValidationError) as exc:
         raise _http_exception_with_trace(400, str(exc), "/payments/{id}", tenant_id) from exc
-    await Payment.filter(id=id).delete()
+    from apps.kuaizhizao.models.document_relation import DocumentRelation
+
+    await DocumentRelation.filter(
+        tenant_id=tenant_id,
+        target_type="payment",
+        target_id=id,
+    ).delete()
+    await DocumentRelation.filter(
+        tenant_id=tenant_id,
+        source_type="payment",
+        source_id=id,
+    ).delete()
+    await Payment.filter(tenant_id=tenant_id, id=id).delete()
+
+
+@router.get("/{payment_id}/print", summary="Print payment voucher")
+async def print_payment(
+    payment_id: int = Path(..., ge=1),
+    template_code: Optional[str] = Query(None, description="打印模板代码"),
+    template_uuid: Optional[str] = Query(None, description="打印模板UUID"),
+    output_format: str = Query("html", description="输出格式"),
+    response_format: str = Query("json", description="响应格式"),
+    current_user: User = Depends(get_current_user),
+    tenant_id: int = Depends(get_current_tenant),
+    _auth: object = Depends(require_permission_codes("kuaicaiwu:payment:print")),
+):
+    """打印付款单"""
+    import base64
+
+    from apps.kuaizhizao.services.print_service import DocumentPrintService
+    from fastapi.responses import HTMLResponse, JSONResponse, Response
+
+    route = f"/payments/{payment_id}/print"
+    try:
+        result = await DocumentPrintService().print_document(
+            tenant_id=tenant_id,
+            document_type="finance_payment",
+            document_id=payment_id,
+            template_code=template_code,
+            template_uuid=template_uuid,
+            output_format=output_format,
+        )
+    except NotFoundError as exc:
+        raise _http_exception_with_trace(404, str(exc), route, tenant_id) from exc
+    except ValidationError as exc:
+        raise _http_exception_with_trace(400, str(exc), route, tenant_id) from exc
+
+    if (
+        (output_format or "html").lower() == "pdf"
+        and (response_format or "json").lower() in {"pdf", "binary", "raw"}
+        and result.get("mime_type") == "application/pdf"
+    ):
+        raw = base64.b64decode(result.get("content") or "")
+        return Response(
+            content=raw,
+            media_type="application/pdf",
+            headers={
+                "Content-Disposition": f'inline; filename="payment-{payment_id}.pdf"',
+            },
+        )
+    if response_format == "html":
+        return HTMLResponse(content=result.get("content", ""), status_code=200)
+    return JSONResponse(content=result, status_code=200)

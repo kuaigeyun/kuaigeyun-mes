@@ -16,7 +16,8 @@ import {
   getApplicationConnectionListAll,
   type ApplicationConnection,
 } from '../../../services/applicationConnection';
-import { getAPIList, type API } from '../../../services/apiManagement';
+import type { API } from '../../../services/apiManagement';
+import { loadAllActiveApis, sortApisByPreferredHints } from '../../../utils/activeApiSelectOptions';
 import { ThemedSegmented } from '../../../components/themed-segmented/ThemedSegmented';
 import { getDataSourceListAllMatching, type DataSource } from '../../../services/dataSource';
 import { getDatasetList, type Dataset } from '../../../services/dataset';
@@ -33,6 +34,12 @@ export const DOCUMENT_PUSH_PROFILE_LABEL_KEYS: Record<string, string> = {
   kingdee_prd_morpt: 'app.kuaizhizao.documentPush.profile.kingdee_prd_morpt',
   kingdee_sal_saleorder: 'app.kuaizhizao.documentPush.profile.kingdee_sal_saleorder',
   kingdee_pur_purchaseorder: 'app.kuaizhizao.documentPush.profile.kingdee_pur_purchaseorder',
+  kingdee_im_purinbill: 'app.kuaizhizao.documentPush.profile.kingdee_im_purinbill',
+  kingdee_im_saloutbill: 'app.kuaizhizao.documentPush.profile.kingdee_im_saloutbill',
+  kingdee_im_otheroutbill: 'app.kuaizhizao.documentPush.profile.kingdee_im_otheroutbill',
+  kingdee_im_otherinbill: 'app.kuaizhizao.documentPush.profile.kingdee_im_otherinbill',
+  kingdee_im_surplusbill: 'app.kuaizhizao.documentPush.profile.kingdee_im_surplusbill',
+  kingdee_im_deficitbill: 'app.kuaizhizao.documentPush.profile.kingdee_im_deficitbill',
   kingdee_stk_miscellaneous: 'app.kuaizhizao.documentPush.profile.kingdee_stk_miscellaneous',
   kingdee_bd_material: 'app.kuaizhizao.documentPush.profile.kingdee_bd_material',
   kingdee_eng_bom: 'app.kuaizhizao.documentPush.profile.kingdee_eng_bom',
@@ -91,11 +98,16 @@ export interface DocumentPushBatchPanelProps<T extends { id: number }> {
     pageSize: number;
     preferIds: number[];
   }) => Promise<{ data: T[]; total: number }>;
+  /** @deprecated 不再用于过滤下拉；写入接口列表与 sync-from-source 相同（全部启用接口，saveApiSearchHints 仅排序）。 */
   matchSaveApi?: (api: API, connection: ApplicationConnection) => boolean;
   preferSaveApi?: (items: API[]) => string | undefined;
+  /** 多金蝶目标时按 profile 解析各自写入接口；缺省回落 preferSaveApi / 当前选中 */
+  resolveSaveApiForProfile?: (profile: string, items: API[]) => string | undefined;
   saveApiSearchHints?: string[];
   loadBinding?: () => Promise<DocumentPushBindingState | null | undefined>;
   saveBinding?: (payload: DocumentPushBindingState) => Promise<unknown>;
+  /** 自动推送时可选的触发动作；缺省为提交/审核 */
+  bindActionOptions?: Array<{ label: string; value: string }>;
   showScheduleControls?: boolean;
   successCountKey?: string;
   partialCountKey?: string;
@@ -126,11 +138,12 @@ export function DocumentPushBatchPanel<T extends { id: number }>({
   columns,
   getRowLabel,
   loadCandidates,
-  matchSaveApi,
   preferSaveApi = defaultPreferSaveApi,
+  resolveSaveApiForProfile,
   saveApiSearchHints = EMPTY_STRING_ARRAY,
   loadBinding,
   saveBinding,
+  bindActionOptions,
   successCountKey = 'app.kuaizhizao.documentPush.batch.success',
   partialCountKey = 'app.kuaizhizao.documentPush.batch.partial',
   failedTitleKey = 'app.kuaizhizao.documentPush.pushFailed',
@@ -140,6 +153,16 @@ export function DocumentPushBatchPanel<T extends { id: number }>({
   // （embedded Hub 在 push Tab 未激活时由上层不挂载本组件）
   const { t } = useTranslation();
   const { message: messageApi } = App.useApp();
+  const resolvedBindActionOptions = useMemo(
+    () =>
+      bindActionOptions?.length
+        ? bindActionOptions
+        : [
+            { label: t('permission.action.submit'), value: 'submit' },
+            { label: t('permission.action.approve'), value: 'approve' },
+          ],
+    [bindActionOptions, t],
+  );
   const [connectors, setConnectors] = useState<ApplicationConnection[]>([]);
   const [connectionCode, setConnectionCode] = useState<string | undefined>();
   const [saveApis, setSaveApis] = useState<API[]>([]);
@@ -189,6 +212,8 @@ export function DocumentPushBatchPanel<T extends { id: number }>({
   const settingProfileRef = useRef<string | null>(null);
   const targetProfilesRef = useRef<string[]>([]);
   const profileOptionsRef = useRef<Array<{ label: string; value: string }>>([]);
+  const saveApisRef = useRef<API[]>([]);
+  const resolveSaveApiForProfileRef = useRef(resolveSaveApiForProfile);
   connectionCodeRef.current = connectionCode;
   saveApiUuidRef.current = saveApiUuid;
   syncModeRef.current = syncMode;
@@ -201,13 +226,33 @@ export function DocumentPushBatchPanel<T extends { id: number }>({
   targetActionMapRef.current = targetActionMap;
   targetProfilesRef.current = targetProfiles;
   profileOptionsRef.current = profileOptions;
+  saveApisRef.current = saveApis;
+  resolveSaveApiForProfileRef.current = resolveSaveApiForProfile;
 
-  const needsKingdeeConnector = useMemo(() => {
+  const pickSaveApiUuidForProfile = useCallback(
+    (profile: string, fallback?: string) => {
+      const resolve = resolveSaveApiForProfileRef.current;
+      if (resolve) {
+        const picked = resolve(profile, saveApisRef.current);
+        if (picked) return picked;
+      }
+      return fallback || saveApiUuidRef.current;
+    },
+    [],
+  );
+
+  /** 含设置弹窗中的待添加目标；就绪判定与预览/推送不得只看已落列表的 targetProfiles */
+  const readinessProfiles = useMemo(() => {
     const profiles = new Set(targetProfiles);
     if (settingProfile) profiles.add(settingProfile);
     if (pendingNewProfile) profiles.add(pendingNewProfile);
-    return [...profiles].some((p) => kingdeeProfiles.includes(p));
-  }, [kingdeeProfiles, pendingNewProfile, settingProfile, targetProfiles]);
+    return [...profiles];
+  }, [pendingNewProfile, settingProfile, targetProfiles]);
+
+  const needsKingdeeConnector = useMemo(
+    () => readinessProfiles.some((p) => kingdeeProfiles.includes(p)),
+    [kingdeeProfiles, readinessProfiles],
+  );
 
   const selectedConnector = useMemo(
     () => connectors.find((row) => row.code === connectionCode),
@@ -254,29 +299,15 @@ export function DocumentPushBatchPanel<T extends { id: number }>({
 
   const loadSaveApis = useCallback(
     async (connection: ApplicationConnection | undefined) => {
-      if (!connection || !matchSaveApi) {
+      if (!connection) {
         setSaveApis([]);
         setSaveApiUuid(undefined);
         return;
       }
       setApisLoading(true);
       try {
-        const res = await getAPIList({
-          is_active: true,
-          page: 1,
-          page_size: 100,
-        });
-        let items = (res.items || []).filter((api) => matchSaveApi(api, connection));
-        for (const hint of saveApiSearchHintsRef.current) {
-          if (items.length) break;
-          const byHint = await getAPIList({
-            is_active: true,
-            page: 1,
-            page_size: 100,
-            search: hint,
-          });
-          items = (byHint.items || []).filter((api) => matchSaveApi(api, connection));
-        }
+        let items = await loadAllActiveApis();
+        items = sortApisByPreferredHints(items, saveApiSearchHintsRef.current);
         setSaveApis(items);
         setSaveApiUuid((prev) => {
           if (prev && items.some((api) => api.uuid === prev)) return prev;
@@ -291,7 +322,7 @@ export function DocumentPushBatchPanel<T extends { id: number }>({
     },
     // saveApiHintsKey：内容变才重建；避免内联 ['生产汇报',…] 每帧换引用
     // eslint-disable-next-line react-hooks/exhaustive-deps -- hints via ref + key
-    [matchSaveApi, preferSaveApi, saveApiHintsKey],
+    [preferSaveApi, saveApiHintsKey],
   );
 
   useEffect(() => {
@@ -399,26 +430,31 @@ export function DocumentPushBatchPanel<T extends { id: number }>({
 
   const profilesReady = useMemo(() => {
     if (!profilesLoaded || profilesLoading) return false;
-    if (!profileOptions.length || !targetProfiles.length) return false;
-    return targetProfiles.every((p) => allowedProfileSet.has(p));
+    if (!profileOptions.length || !readinessProfiles.length) return false;
+    return readinessProfiles.every((p) => allowedProfileSet.has(p));
   }, [
     allowedProfileSet,
     profileOptions.length,
     profilesLoaded,
     profilesLoading,
-    targetProfiles,
+    readinessProfiles,
   ]);
 
   const connectorReady = useMemo(() => {
-    const needsApiConnector = targetProfiles.some(
+    const needsApiConnector = readinessProfiles.some(
       (profile) => kingdeeProfiles.includes(profile) && (destinationKinds[profile] ?? 'api') === 'api',
     );
     if (!needsApiConnector) return true;
     if (connectorsLoading) return false;
     if (!connectionCode) return false;
-    if (matchSaveApi) {
-      if (apisLoading) return false;
-      if (!saveApiUuid) return false;
+    if (apisLoading) return false;
+    const kdProfiles = readinessProfiles.filter(
+      (profile) =>
+        kingdeeProfiles.includes(profile) &&
+        (destinationKinds[profile] ?? 'api') === 'api',
+    );
+    if (kdProfiles.some((profile) => !pickSaveApiUuidForProfile(profile, saveApiUuid))) {
+      return false;
     }
     return true;
   }, [
@@ -427,9 +463,9 @@ export function DocumentPushBatchPanel<T extends { id: number }>({
     connectorsLoading,
     destinationKinds,
     kingdeeProfiles,
-    matchSaveApi,
+    pickSaveApiUuidForProfile,
+    readinessProfiles,
     saveApiUuid,
-    targetProfiles,
   ]);
 
   const pushReady = profilesReady && connectorReady;
@@ -443,27 +479,40 @@ export function DocumentPushBatchPanel<T extends { id: number }>({
     if (!profileOptions.length) {
       return t('app.kuaizhizao.documentPush.batch.noProfiles');
     }
-    if (!targetProfiles.length || !targetProfiles.every((p) => allowedProfileSet.has(p))) {
+    if (
+      !readinessProfiles.length ||
+      !readinessProfiles.every((p) => allowedProfileSet.has(p))
+    ) {
       return t('app.kuaizhizao.documentPush.batch.needTargetProfile');
     }
     if (needsKingdeeConnector && !connectionCode) {
       return t('app.kuaizhizao.documentPush.batch.needConnector');
     }
-    if (needsKingdeeConnector && matchSaveApi && !saveApiUuid) {
+    if (
+      needsKingdeeConnector &&
+      readinessProfiles.some(
+        (profile) =>
+          kingdeeProfiles.includes(profile) &&
+          (destinationKinds[profile] ?? 'api') === 'api' &&
+          !pickSaveApiUuidForProfile(profile, saveApiUuid),
+      )
+    ) {
       return t('app.kuaizhizao.documentPush.batch.needApi');
     }
     return null;
   }, [
     allowedProfileSet,
     connectionCode,
-    matchSaveApi,
+    destinationKinds,
+    kingdeeProfiles,
     needsKingdeeConnector,
+    pickSaveApiUuidForProfile,
+    readinessProfiles,
     profileOptions.length,
     profilesLoaded,
     profilesLoading,
     saveApiUuid,
     t,
-    targetProfiles,
   ]);
 
   const pull = useUniPullQuery<T>({
@@ -496,11 +545,14 @@ export function DocumentPushBatchPanel<T extends { id: number }>({
       const apiUuid = saveApiUuidRef.current;
       const allowed = new Set(profileOptionsRef.current.map((o) => o.value));
       const onlyProfile = pushOnlyProfileRef.current;
-      const profiles = targetProfilesRef.current.filter((p) => {
-        if (!p || !allowed.has(p)) return false;
-        if (onlyProfile) return p === onlyProfile;
-        return (targetModesRef.current[p] ?? 'auto') === 'manual';
-      });
+      // 设置弹窗内推送：onlyProfile 可能仍是 pending，尚未写入 targetProfiles
+      const profiles = onlyProfile
+        ? allowed.has(onlyProfile)
+          ? [onlyProfile]
+          : []
+        : targetProfilesRef.current.filter(
+            (p) => p && allowed.has(p) && (targetModesRef.current[p] ?? 'auto') === 'manual',
+          );
       if (!profiles.length) {
         Modal.warning({
           title,
@@ -529,7 +581,13 @@ export function DocumentPushBatchPanel<T extends { id: number }>({
         });
         return;
       }
-      if (needKd && matchSaveApi && !apiUuid) {
+      if (
+        needKd &&
+        apiProfiles.some(
+          (profile) =>
+            kingdeeProfiles.includes(profile) && !pickSaveApiUuidForProfile(profile, apiUuid),
+        )
+      ) {
         Modal.warning({
           title,
           content: t('app.kuaizhizao.documentPush.batch.needApi'),
@@ -538,7 +596,11 @@ export function DocumentPushBatchPanel<T extends { id: number }>({
       }
       try {
         if (saveBinding && rememberBindingRef.current) {
-          const allProfiles = targetProfilesRef.current.filter((p) => p && allowed.has(p));
+          const listed = targetProfilesRef.current.filter((p) => p && allowed.has(p));
+          const allProfiles =
+            onlyProfile && allowed.has(onlyProfile) && !listed.includes(onlyProfile)
+              ? [...listed, onlyProfile]
+              : listed;
           const bound = allProfiles.map((profile) => ({
             target_profile: profile,
             push_mode: targetModesRef.current[profile] ?? 'auto',
@@ -563,7 +625,7 @@ export function DocumentPushBatchPanel<T extends { id: number }>({
             save_api_uuid:
               kingdeeProfiles.includes(profile) &&
               (destinationKindsRef.current[profile] ?? 'api') === 'api'
-                ? apiUuid
+                ? pickSaveApiUuidForProfile(profile, apiUuid)
                 : undefined,
           }));
           const autoActions = [
@@ -605,7 +667,7 @@ export function DocumentPushBatchPanel<T extends { id: number }>({
               save_api_uuid:
                 kingdeeProfiles.includes(profile) &&
                 (destinationKindsRef.current[profile] ?? 'api') === 'api'
-                  ? apiUuid
+                  ? pickSaveApiUuidForProfile(profile, apiUuid)
                   : undefined,
             }));
             const result = await pushDocumentExternal({
@@ -744,11 +806,12 @@ export function DocumentPushBatchPanel<T extends { id: number }>({
     const apiUuid = saveApiUuidRef.current;
     const allowed = new Set(profileOptionsRef.current.map((o) => o.value));
     const onlyProfile = settingProfileRef.current;
-    const profiles = targetProfilesRef.current.filter((p) => {
-      if (!p || !allowed.has(p)) return false;
-      if (onlyProfile) return p === onlyProfile;
-      return true;
-    });
+    // 设置弹窗内预览：当前目标可能尚未落列表
+    const profiles = onlyProfile
+      ? allowed.has(onlyProfile)
+        ? [onlyProfile]
+        : []
+      : targetProfilesRef.current.filter((p) => p && allowed.has(p));
     if (!profiles.length) {
       Modal.warning({
         title: t('app.kuaizhizao.documentPush.previewTitle'),
@@ -774,7 +837,13 @@ export function DocumentPushBatchPanel<T extends { id: number }>({
       });
       return;
     }
-    if (needKd && matchSaveApi && !apiUuid) {
+    if (
+      needKd &&
+      apiProfiles.some(
+        (profile) =>
+          kingdeeProfiles.includes(profile) && !pickSaveApiUuidForProfile(profile, apiUuid),
+      )
+    ) {
       Modal.warning({
         title: t('app.kuaizhizao.documentPush.previewTitle'),
         content: t('app.kuaizhizao.documentPush.batch.needApi'),
@@ -786,9 +855,14 @@ export function DocumentPushBatchPanel<T extends { id: number }>({
       const result = await pushDocumentExternal({
         source_type: sourceType,
         source_id: Number(first.id),
-        target_profiles: apiProfiles,
-        connection_code: needKd ? conn : undefined,
-        save_api_uuid: needKd ? apiUuid : undefined,
+        targets: apiProfiles.map((profile) => ({
+          target_profile: profile,
+          connection_code: needKd && kingdeeProfiles.includes(profile) ? conn : undefined,
+          save_api_uuid:
+            needKd && kingdeeProfiles.includes(profile)
+              ? pickSaveApiUuidForProfile(profile, apiUuid)
+              : undefined,
+        })),
         dry_run: true,
       });
       const model = (result.model || {}) as Record<string, unknown>;
@@ -828,7 +902,6 @@ export function DocumentPushBatchPanel<T extends { id: number }>({
   }, [
     failedTitleKey,
     kingdeeProfiles,
-    matchSaveApi,
     notReadyReason,
     profileLabel,
     pull.selectedRows,
@@ -970,10 +1043,7 @@ export function DocumentPushBatchPanel<T extends { id: number }>({
               {t('app.kuaizhizao.documentPush.batch.bindActions')}
             </Typography.Text>
             <Checkbox.Group
-              options={[
-                { label: t('permission.action.submit'), value: 'submit' },
-                { label: t('permission.action.approve'), value: 'approve' },
-              ]}
+              options={resolvedBindActionOptions}
               value={targetActionMap[settingProfile] ?? []}
               onChange={(vals) =>
                 setTargetActionMap((prev) => ({ ...prev, [settingProfile]: vals.map(String) }))
@@ -1044,25 +1114,23 @@ export function DocumentPushBatchPanel<T extends { id: number }>({
           optionFilterProp="label"
           notFoundContent={t('app.kuaizhizao.documentPush.batch.connectorEmpty')}
         />
-        {matchSaveApi ? (
-          <>
-            <Typography.Text type="secondary" style={{ whiteSpace: 'nowrap', lineHeight: '32px' }}>
-              {t('app.kuaizhizao.documentPush.batch.apiPlaceholder')}
-            </Typography.Text>
-            <Select
-              style={{ width: '100%', maxWidth: 520 }}
-              loading={apisLoading}
-              placeholder={t('app.kuaizhizao.documentPush.batch.apiPlaceholder')}
-              options={apiOptions}
-              value={saveApiUuid}
-              onChange={(value) => setSaveApiUuid(value)}
-              allowClear={false}
-              showSearch
-              optionFilterProp="label"
-              notFoundContent={t('app.kuaizhizao.documentPush.batch.apiEmpty')}
-            />
-          </>
-        ) : null}
+        <>
+          <Typography.Text type="secondary" style={{ whiteSpace: 'nowrap', lineHeight: '32px' }}>
+            {t('app.kuaizhizao.documentPush.batch.apiPlaceholder')}
+          </Typography.Text>
+          <Select
+            style={{ width: '100%', maxWidth: 520 }}
+            loading={apisLoading}
+            placeholder={t('app.kuaizhizao.documentPush.batch.apiPlaceholder')}
+            options={apiOptions}
+            value={saveApiUuid}
+            onChange={(value) => setSaveApiUuid(value)}
+            allowClear={false}
+            showSearch
+            optionFilterProp="label"
+            notFoundContent={t('app.kuaizhizao.documentPush.batch.apiEmpty')}
+          />
+        </>
           </>
         ) : null}
       </div>
@@ -1230,7 +1298,7 @@ export function DocumentPushBatchPanel<T extends { id: number }>({
           : undefined,
       save_api_uuid:
         kingdeeProfiles.includes(profile) && (destinationKinds[profile] ?? 'api') === 'api'
-          ? saveApiUuid
+          ? pickSaveApiUuidForProfile(profile, saveApiUuid)
           : undefined,
       user_saved: true,
     }));

@@ -1122,6 +1122,7 @@ class DemandComputationService(AppBaseService):
             if not (
                 await cfg.auto_execute_computation_on_create(tenant_id)
                 or await cfg.auto_push_purchase_on_computation_complete(tenant_id)
+                or await cfg.auto_push_work_order_on_computation_complete(tenant_id)
             ):
                 return
             from apps.kuaizhizao.workflows.functions.demand_computation_automation_workflow import (
@@ -1136,6 +1137,40 @@ class DemandComputationService(AppBaseService):
         except Exception as exc:
             logger.warning(
                 "投递需求计算自动执行失败 tenant={} computation={}: {}",
+                tenant_id,
+                computation_id,
+                exc,
+            )
+
+    async def _maybe_enqueue_downstream_push_after_complete(
+        self,
+        *,
+        tenant_id: int,
+        computation_id: int,
+        operator_id: int,
+    ) -> None:
+        """手工执行完成后：若开启自动下推采购/工单则补投任务（Worker 内执行时勿再投）。"""
+        try:
+            from infra.services.business_config_service import BusinessConfigService
+
+            cfg = BusinessConfigService()
+            if not (
+                await cfg.auto_push_purchase_on_computation_complete(tenant_id)
+                or await cfg.auto_push_work_order_on_computation_complete(tenant_id)
+            ):
+                return
+            from apps.kuaizhizao.workflows.functions.demand_computation_automation_workflow import (
+                enqueue_demand_computation_automation,
+            )
+
+            await enqueue_demand_computation_automation(
+                tenant_id=tenant_id,
+                computation_id=computation_id,
+                operator_id=operator_id,
+            )
+        except Exception as exc:
+            logger.warning(
+                "投递需求计算完成后自动下推失败 tenant={} computation={}: {}",
                 tenant_id,
                 computation_id,
                 exc,
@@ -1841,6 +1876,7 @@ class DemandComputationService(AppBaseService):
         *,
         operator_id: Optional[int] = None,
         firmed_planned_orders: Optional[Dict[int, Dict[str, Any]]] = None,
+        enqueue_downstream_automation: bool = True,
     ) -> DemandComputationResponse:
         """
         执行需求计算
@@ -1850,6 +1886,7 @@ class DemandComputationService(AppBaseService):
             computation_id: 计算ID
             computation_params_override: 临时覆盖的计算参数；合并后写入 computation_params 并参与本次运算
             operator_id: 执行人 ID（写入 updated_by / updated_by_name）
+            enqueue_downstream_automation: 完成后是否补投自动下推；Worker 内执行时传 False 防二次
             
         Returns:
             DemandComputationResponse: 计算响应
@@ -1953,7 +1990,15 @@ class DemandComputationService(AppBaseService):
                     **done_audit
                 )
 
-            return await self.get_computation_by_id(tenant_id, computation_id)
+            response = await self.get_computation_by_id(tenant_id, computation_id)
+            # 手工执行完成后补投自动下推采购/工单（Worker 路径传 enqueue_downstream_automation=False）
+            if enqueue_downstream_automation and operator_id:
+                await self._maybe_enqueue_downstream_push_after_complete(
+                    tenant_id=tenant_id,
+                    computation_id=computation_id,
+                    operator_id=int(operator_id),
+                )
+            return response
 
         except Exception as e:
             logger.error(f"执行需求计算失败: {e}")
@@ -5732,7 +5777,11 @@ class DemandComputationService(AppBaseService):
         if computation_id is not None:
             computation_query = computation_query.filter(id=int(computation_id))
         computations = await computation_query.only(
-            "id", "computation_code", "business_mode", "computation_status"
+            "id",
+            "computation_code",
+            "business_mode",
+            "computation_status",
+            "computation_end_time",
         )
         if not computations:
             return {"data": [], "total": 0}
@@ -5773,6 +5822,8 @@ class DemandComputationService(AppBaseService):
             computation = computation_by_id.get(cid)
             if not computation:
                 continue
+            end_time = getattr(computation, "computation_end_time", None)
+            document_date = str(end_time)[:10] if end_time else None
             exclusions = exclusions_by_computation.get(cid) or {
                 "po_pushed_qty_by_material_id": {},
                 "pr_committed_qty_by_material_id": {},
@@ -5816,6 +5867,7 @@ class DemandComputationService(AppBaseService):
                     "id": int(item.id),
                     "computation_id": cid,
                     "computation_code": computation.computation_code,
+                    "document_date": document_date,
                     "business_mode": computation.business_mode,
                     "material_id": mid,
                     "material_code": material_code or f"M{mid}",
@@ -5841,13 +5893,7 @@ class DemandComputationService(AppBaseService):
                         continue
                 lines.append(row)
 
-        lines.sort(
-            key=lambda r: (
-                str(r.get("computation_code") or ""),
-                str(r.get("material_code") or ""),
-                int(r.get("id") or 0),
-            )
-        )
+        lines.sort(key=lambda r: str(r.get("document_date") or ""), reverse=True)
         total = len(lines)
         page = lines[skip : skip + limit]
         return {"data": page, "total": total}

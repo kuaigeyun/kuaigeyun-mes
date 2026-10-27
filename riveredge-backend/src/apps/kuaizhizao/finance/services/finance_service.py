@@ -16,6 +16,8 @@ from tortoise.exceptions import IntegrityError
 from tortoise.functions import Sum
 from loguru import logger
 
+from core.utils.db_transaction import reuse_or_begin_transaction
+
 from apps.kuaizhizao.finance.models.payable import Payable
 from apps.kuaizhizao.finance.models.purchase_invoice import PurchaseInvoice
 from apps.kuaizhizao.finance.models.receivable import Receivable
@@ -1960,7 +1962,9 @@ class AccountSettlementService(AppBaseService[SettlementRecord]):
         settlement_code = await self.generate_code(
             tenant_id, "SETTLEMENT_CODE", prefix=f"HX{today.strftime('%Y%m%d')}"
         )
-        async with in_transaction():
+        # 须 reuse_or_begin：入库/出库立账后自动冲预收预付时外层偶发仍持连接包装，
+        # 再裸 in_transaction 会 Nested 死锁或核销整段回滚，表现为应付已立但预付已核销仍为 0。
+        async with reuse_or_begin_transaction():
             return await self.apply_receivable_settlement(
                 tenant_id=tenant_id,
                 receivable_id=receivable_id,
@@ -1992,8 +1996,10 @@ class AccountSettlementService(AppBaseService[SettlementRecord]):
         if not receivable or not receipt:
             raise NotFoundError("应收单或收款单不存在")
 
-        amount = Decimal(amount).quantize(Decimal("0.01"))
-        if amount > receivable.remaining_amount or amount > receipt.unsettled_amount:
+        amount = self._money(amount)
+        rec_remaining = self._money(Decimal(str(receivable.remaining_amount or 0)))
+        rcpt_unsettled = self._money(Decimal(str(receipt.unsettled_amount or 0)))
+        if amount > rec_remaining or amount > rcpt_unsettled:
             raise ValidationError("核销金额超过单据剩余金额")
 
         user_name = await self.get_user_name(operator_id)
@@ -2172,7 +2178,8 @@ class AccountSettlementService(AppBaseService[SettlementRecord]):
         settlement_code = await self.generate_code(
             tenant_id, "SETTLEMENT_CODE", prefix=f"HX{today.strftime('%Y%m%d')}"
         )
-        async with in_transaction():
+        # 须 reuse_or_begin：与 settle_receivable 同因，避免入库立应付后自动冲预付核销回滚。
+        async with reuse_or_begin_transaction():
             return await self.apply_payable_settlement(
                 tenant_id=tenant_id,
                 payable_id=payable_id,
@@ -2204,8 +2211,10 @@ class AccountSettlementService(AppBaseService[SettlementRecord]):
         if not payable or not payment:
             raise NotFoundError("应付单或付款单不存在")
 
-        amount = Decimal(amount).quantize(Decimal("0.01"))
-        if amount > payable.remaining_amount or amount > payment.unsettled_amount:
+        amount = self._money(amount)
+        pay_remaining = self._money(Decimal(str(payable.remaining_amount or 0)))
+        pmt_unsettled = self._money(Decimal(str(payment.unsettled_amount or 0)))
+        if amount > pay_remaining or amount > pmt_unsettled:
             raise ValidationError("核销金额超过单据剩余金额")
 
         user_name = await self.get_user_name(operator_id)

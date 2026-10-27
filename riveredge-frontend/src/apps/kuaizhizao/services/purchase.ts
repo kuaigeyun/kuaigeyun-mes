@@ -181,6 +181,8 @@ export interface PurchaseOrder {
   capabilities?: PurchaseOrderCapabilities;
   prepayment_amount?: number | null;
   prepayment_bank_account_id?: number | null;
+  prepayment_unsettled_balance?: number | null;
+  estimated_payable_after_prepayment?: number | null;
   payment_milestones?: PurchaseOrderPaymentMilestone[];
 }
 
@@ -543,6 +545,9 @@ export type PurchaseOrderReceiptPullLine = {
   id: number;
   order_id: number;
   order_code?: string;
+  /** 采购订单单据日期 YYYY-MM-DD */
+  document_date?: string | null;
+  order_date?: string | null;
   supplier_id?: number;
   supplier_name?: string;
   material_id?: number;

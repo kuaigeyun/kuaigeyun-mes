@@ -301,15 +301,24 @@ class MessageConfigService:
 
     @staticmethod
     async def _send_test_push(config: dict, target: str, tenant_id: int) -> tuple[bool, str, Optional[str]]:
-        """发送一条最小推送测试；企业微信凭据始终从应用连接器读取。"""
+        """发送一条推送测试；企业微信凭据始终从应用连接器读取。
+
+        可选 config 字段（联调审核卡片等）：
+        - subject / content：自定义标题与正文
+        - document_url：有值且 wecom_use_textcard 时发 textcard
+        - wecom_use_textcard / wecom_msgtype=textcard
+        """
         channel = config or {}
         provider = str(channel.get("provider") or channel.get("connection_type") or "").strip().lower()
-        content = "RiverEdge 消息渠道测试"
+        subject = str(channel.get("subject") or "").strip() or "RiverEdge 消息渠道测试"
+        content = str(channel.get("content") or "").strip() or "RiverEdge 消息渠道测试"
+        document_url = str(channel.get("document_url") or "").strip()
 
         if provider in ("wecom", "wechat_work", "企业微信"):
             from core.services.messaging.wecom_message_service import (
                 resolve_wecom_recipient_userids,
                 send_wecom_text_message,
+                send_wecom_textcard_message,
             )
 
             user_ids, resolve_error = await resolve_wecom_recipient_userids(
@@ -318,11 +327,26 @@ class MessageConfigService:
             )
             if resolve_error:
                 return False, "企业微信测试目标无效", resolve_error
-            sent = await send_wecom_text_message(
-                tenant_id=tenant_id,
-                user_ids=user_ids,
-                content=content,
+
+            wecom_msgtype = str(channel.get("wecom_msgtype") or "").strip().lower()
+            use_textcard = bool(document_url) and (
+                wecom_msgtype == "textcard" or bool(channel.get("wecom_use_textcard"))
             )
+            if use_textcard:
+                sent = await send_wecom_textcard_message(
+                    tenant_id=tenant_id,
+                    user_ids=user_ids,
+                    title=subject,
+                    description=content,
+                    url=document_url,
+                )
+            else:
+                body = content if content == subject else f"{subject}\n{content}"
+                sent = await send_wecom_text_message(
+                    tenant_id=tenant_id,
+                    user_ids=user_ids,
+                    content=body,
+                )
             return (
                 (True, "企业微信测试消息已发送", None)
                 if sent

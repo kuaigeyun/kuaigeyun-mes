@@ -161,4 +161,8 @@ export interface SyncFromSourceConfig {
   preferredApiCodeSuffixes?: string[];
   /** 导出字段映射 JSON 的默认文件名（简单实用，如 sales-order-sync-field-mapping.json） */
   mappingExportFileName?: string;
+  /** 与 Hub source_type / SyncRunLog entity_type 一致；弹窗必展示「同步记录」Tab */
+  historySourceType: string;
+  /** 可选覆盖；缺省由 SyncFromSourceModal 按 historySourceType 自动选择 API */
+  listSyncRunHistory?: import('../../apps/kuaizhizao/services/document-push').ListSyncRunHistoryFn;
 }

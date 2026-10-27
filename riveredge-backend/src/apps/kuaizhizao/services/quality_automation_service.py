@@ -301,7 +301,7 @@ class QualityAutomationService:
         if not cfg["auto_create"]["oqc_on_shipment_notice_notify"]:
             return
         try:
-            from apps.kuaizhizao.services.quality_improvement_service import OQCInspectionService
+            from apps.kuaizhizao.services.oqc_inspection_service import OQCInspectionService
 
             created = await OQCInspectionService().create_from_shipment_notice(
                 tenant_id=tenant_id,
@@ -363,7 +363,7 @@ class QualityAutomationService:
                     )
                     return
         try:
-            from apps.kuaizhizao.services.quality_improvement_service import OQCInspectionService
+            from apps.kuaizhizao.services.oqc_inspection_service import OQCInspectionService
 
             created = await OQCInspectionService().create_from_sales_delivery(
                 tenant_id=tenant_id,

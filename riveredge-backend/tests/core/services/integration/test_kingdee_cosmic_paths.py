@@ -33,7 +33,7 @@ def test_rewrite_saved_supplier_sys_query_to_batch_query():
     assert rewrite("kapi/sys/bd_supplier/query") == "kapi/v2/basedata/bd_supplier/query"
     assert rewrite("kapi/v2/basedata/bd_supplier/batchQuery") == "kapi/v2/basedata/bd_supplier/batchQuery"
     assert rewrite("kapi/sys/bd_customer/query") == "kapi/v2/basedata/bd_customer/batchQuery"
-    assert rewrite("kapi/sys/bd_warehouse/query") == "kapi/v2/basedata/bd_warehouse/batchQuery"
+    assert rewrite("kapi/sys/bd_warehouse/query") == "kapi/v2/sbd/bd_warehouse/getList"
 
 
 def test_normalize_cosmic_openapi_endpoint_fixes_v2_prefix():
@@ -88,6 +88,13 @@ def test_v2_inventory_params_body_not_wrapped_as_data():
     ensure = _mod.ensure_kingdee_v2_request_body
     body = {"params": {"org": "100"}, "pageNo": 1, "pageSize": 100}
     assert ensure("https://x/kapi/v2/im/getInventoryDetail", body) == body
+    assert ensure(
+        "https://x/kapi/v2/im/getInventoryAvbQty", {"params": {"org": "100"}}
+    ) == {
+        "params": {"org": "100"},
+        "pageNo": 1,
+        "pageSize": 100,
+    }
     assert ensure("https://x/kapi/v2/im/getInventorySum", {"params": {"org": "100"}}) == {
         "params": {"org": "100"},
         "pageNo": 1,
@@ -100,25 +107,57 @@ def test_v2_inventory_params_body_not_wrapped_as_data():
     ) == {"params": {"org": "100"}, "pageNo": 1, "pageSize": 100}
 
 
-def test_warehouse_list_query_rewrites_to_batchquery_and_injects_org():
+def test_inventory_avb_qty_fills_params_org_from_connector_when_placeholder():
     prepare = _mod.prepare_kingdee_cosmic_outbound
     method, url, params, body = prepare(
-        {"org_number": "WANG"},
+        {"org_number": "ORG-88"},
+        "https://x/kapi/v2/im/getInventoryAvbQty",
+        "POST",
+        {},
+        {
+            "params": {"org": "<库存组织编码，如 100>"},
+            "pageNo": 1,
+            "pageSize": 200,
+        },
+    )
+    assert method == "POST"
+    assert url.endswith("/im/getInventoryAvbQty")
+    assert body["params"]["org"] == "ORG-88"
+    assert body["pageSize"] == 200
+
+
+def test_inventory_detail_prefers_connector_org_over_hardcoded():
+    prepare = _mod.prepare_kingdee_cosmic_outbound
+    method, url, params, body = prepare(
+        {"org_number": "ORG-88"},
+        "https://x/kapi/v2/im/getInventoryDetail",
+        "POST",
+        {},
+        {"params": {"org": "BU-00000"}, "pageNo": 1, "pageSize": 200},
+    )
+    assert method == "POST"
+    assert body["params"]["org"] == "ORG-88"
+
+
+def test_warehouse_list_query_rewrites_to_getlist_and_injects_org():
+    prepare = _mod.prepare_kingdee_cosmic_outbound
+    method, url, params, body = prepare(
+        {"org_number": "BU-00001"},
         "https://x/kapi/v2/basedata/bd_warehouse/query",
         "GET",
         {},
         {"data": {}, "pageNo": 1, "pageSize": 1000},
     )
     assert method == "POST"
-    assert url.endswith("/bd_warehouse/batchQuery")
+    assert url.endswith("/sbd/bd_warehouse/getList")
     assert body == {
-        "data": {"createorg_number": "WANG"},
+        "data": {"createorg_number": "BU-00001"},
         "pageNo": 1,
         "pageSize": 1000,
     }
 
 
-def test_warehouse_batchquery_puts_createorg_in_data():
+def test_warehouse_batchquery_rewrites_to_getlist_without_inventing_org():
     prepare = _mod.prepare_kingdee_cosmic_outbound
     method, url, params, body = prepare(
         {},
@@ -128,17 +167,65 @@ def test_warehouse_batchquery_puts_createorg_in_data():
         {"data": {}, "pageNo": 1, "pageSize": 1000},
     )
     assert method == "POST"
-    assert body == {
-        "data": {"createorg_number": "WANG"},
-        "pageNo": 1,
-        "pageSize": 1000,
-    }
+    assert url.endswith("/sbd/bd_warehouse/getList")
+    assert body["data"] == {}
+    assert body["pageSize"] == 1000
 
 
-def test_warehouse_query_with_number_keeps_get_and_injects_param():
+def test_warehouse_getlist_keeps_body_createorg_when_connector_org_missing():
     prepare = _mod.prepare_kingdee_cosmic_outbound
     method, url, params, body = prepare(
-        {"org_number": "WANG"},
+        {},
+        "https://x/kapi/v2/sbd/bd_warehouse/getList",
+        "POST",
+        {},
+        {"data": {"createorg_number": "ORG01"}, "pageNo": 1, "pageSize": 1000},
+    )
+    assert method == "POST"
+    assert url.endswith("/sbd/bd_warehouse/getList")
+    assert body["data"]["createorg_number"] == "ORG01"
+    assert body["pageSize"] == 1000
+
+
+def test_warehouse_getlist_prefers_connector_org_over_preset_example():
+    prepare = _mod.prepare_kingdee_cosmic_outbound
+    method, url, params, body = prepare(
+        {"org_number": "BU-00001"},
+        "https://x/kapi/v2/sbd/bd_warehouse/getList",
+        "POST",
+        {},
+        {"data": {"createorg_number": "BU-00000"}, "pageNo": 1, "pageSize": 1000},
+    )
+    assert method == "POST"
+    assert url.endswith("/sbd/bd_warehouse/getList")
+    assert body["data"]["createorg_number"] == "BU-00001"
+
+
+def test_outbound_replace_org_placeholders_from_connector():
+    prepare = _mod.prepare_kingdee_cosmic_outbound
+    method, url, params, body = prepare(
+        {"org_number": "BU-00001"},
+        "https://x/kapi/v2/im/im_purinbill/add",
+        "POST",
+        {},
+        {
+            "data": {
+                "org_number": "REPLACE_ORG",
+                "bizorg_number": "REPLACE_ORG",
+                "billentry": [{"entrysettleorg_number": "REPLACE_ORG"}],
+            }
+        },
+    )
+    assert method == "POST"
+    assert body["data"]["org_number"] == "BU-00001"
+    assert body["data"]["bizorg_number"] == "BU-00001"
+    assert body["data"]["billentry"][0]["entrysettleorg_number"] == "BU-00001"
+
+
+def test_warehouse_query_with_number_keeps_basedata_query_and_injects_param():
+    prepare = _mod.prepare_kingdee_cosmic_outbound
+    method, url, params, body = prepare(
+        {"org_number": "BU-00000"},
         "https://x/kapi/v2/basedata/bd_warehouse/query",
         "GET",
         {"number": "CK01"},
@@ -146,21 +233,135 @@ def test_warehouse_query_with_number_keeps_get_and_injects_param():
     )
     assert method == "GET"
     assert url.endswith("/bd_warehouse/query")
-    assert params["createorg_number"] == "WANG"
+    assert params["createorg_number"] == "BU-00000"
     assert params["number"] == "CK01"
 
 
-def test_warehouse_body_keeps_existing_createorg():
+def test_material_batchquery_empty_data_does_not_auto_inject_createorg():
+    """物料 batchQuery 空 data 不自动写 createorg_number（集团创建、子公司使用）。"""
     prepare = _mod.prepare_kingdee_cosmic_outbound
     method, url, params, body = prepare(
-        {},
-        "https://x/kapi/v2/basedata/bd_warehouse/batchQuery",
+        {"org_number": "BU-00001"},
+        "https://x/kapi/v2/basedata/bd_material/batchQuery",
+        "POST",
+        {"select": "number,name"},
+        {"data": {}, "pageNo": 1, "pageSize": 100, "select": "number,name"},
+    )
+    assert method == "POST"
+    assert url.endswith("/bd_material/batchQuery")
+    assert body["data"] == {}
+    assert params.get("select") == "number,name"
+
+
+def test_material_batchquery_strips_createorg_from_data():
+    prepare = _mod.prepare_kingdee_cosmic_outbound
+    _, _, _, body = prepare(
+        {"org_number": "BU-00001"},
+        "https://x/kapi/v2/basedata/bd_material/batchQuery",
         "POST",
         {},
-        {"data": {"createorg_number": "ORG01"}, "pageNo": 1, "pageSize": 1000},
+        {
+            "data": {"createorg_number": ["BU-00001"], "number": ["M1"]},
+            "pageNo": 1,
+            "pageSize": 100,
+        },
     )
-    assert body["data"]["createorg_number"] == "ORG01"
-    assert body["pageSize"] == 1000
+    assert body["data"] == {"number": ["M1"]}
+
+
+def test_material_batchquery_strips_createorg_from_top_level_and_params():
+    prepare = _mod.prepare_kingdee_cosmic_outbound
+    _, _, params, body = prepare(
+        {"org_number": "BU-00001"},
+        "https://x/kapi/v2/basedata/bd_material/batchQuery",
+        "POST",
+        {"createorg_number": "BU-00001", "select": "number"},
+        {
+            "createorg_number": "BU-00001",
+            "data": {"createorg_number": ["BU-00001"]},
+            "pageNo": 1,
+            "pageSize": 100,
+            "select": "number",
+        },
+    )
+    assert "createorg_number" not in params
+    assert "createorg_number" not in body
+    assert "createorg_number" not in body.get("data", {})
+
+
+def test_material_batchquery_keeps_management_org_number_in_data():
+    prepare = _mod.prepare_kingdee_cosmic_outbound
+    _, _, _, body = prepare(
+        {"org_number": "BU-00001"},
+        "https://x/kapi/v2/basedata/bd_material/batchQuery",
+        "POST",
+        {},
+        {
+            "data": {"org_number": ["BU-00001"], "number": ["M1"]},
+            "pageNo": 1,
+            "pageSize": 100,
+        },
+    )
+    assert body["data"]["org_number"] == ["BU-00001"]
+    assert body["data"]["number"] == ["M1"]
+
+
+def test_supplier_query_does_not_inject_createorg_into_params():
+    prepare = _mod.prepare_kingdee_cosmic_outbound
+    _, url, params, body = prepare(
+        {"org_number": "BU-00001"},
+        "https://x/kapi/v2/basedata/bd_supplier/query",
+        "POST",
+        {},
+        {"data": {}, "pageNo": 1, "pageSize": 100},
+    )
+    assert url.endswith("/bd_supplier/query")
+    assert "createorg_number" not in params
+    assert body["data"] == {}
+
+
+def test_supplier_getsupplier_injects_management_org_into_data():
+    prepare = _mod.prepare_kingdee_cosmic_outbound
+    _, url, params, body = prepare(
+        {"org_number": "BU-00001"},
+        "https://x/kapi/v2/fd81/basedata/bd_supplier/getsupplier",
+        "POST",
+        {},
+        {"data": {}, "pageNo": 1, "pageSize": 100},
+    )
+    assert url.endswith("/bd_supplier/getsupplier")
+    assert "createorg_number" not in params
+    assert body["data"]["org_number"] == ["BU-00001"]
+
+
+def test_supplier_query_strips_createorg_from_data():
+    prepare = _mod.prepare_kingdee_cosmic_outbound
+    _, _, params, body = prepare(
+        {"org_number": "BU-00001"},
+        "https://x/kapi/v2/basedata/bd_supplier/query",
+        "POST",
+        {},
+        {
+            "data": {"createorg_number": ["BU-00001"], "status": ["C"]},
+            "pageNo": 1,
+            "pageSize": 100,
+        },
+    )
+    assert "createorg_number" not in params
+    assert body["data"] == {"status": ["C"]}
+
+
+def test_warehouse_getlist_fills_missing_createorg_from_connector():
+    prepare = _mod.prepare_kingdee_cosmic_outbound
+    method, url, params, body = prepare(
+        {"org_number": "BU-00001"},
+        "https://x/kapi/v2/sbd/bd_warehouse/getList",
+        "POST",
+        {},
+        {"data": {}, "pageNo": 1, "pageSize": 1000},
+    )
+    assert url.endswith("/sbd/bd_warehouse/getList")
+    assert body["data"]["createorg_number"] == "BU-00001"
 
 
 def test_project_row_by_select_reads_nested_group_and_baseunit():

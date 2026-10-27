@@ -1254,16 +1254,22 @@
             "sort_order": 15
           },
           {
+            "title": "app.kuaicaiwu.menu.finance-management.fund-transfers",
+            "path": "/apps/kuaizhizao/finance-management/fund-transfers",
+            "permission": "kuaicaiwu:fund-transfer:read",
+            "sort_order": 16
+          },
+          {
             "title": "app.kuaicaiwu.menu.finance-management.exchange-rates",
             "path": "/apps/kuaizhizao/finance-management/exchange-rates",
             "permission": "kuaizhizao:exchange-rate:read",
-            "sort_order": 16
+            "sort_order": 17
           },
           {
             "title": "app.kuaicaiwu.menu.finance-management.finance-misc-categories",
             "path": "/apps/kuaizhizao/finance-management/finance-misc-categories",
             "permission": "kuaicaiwu:finance-misc-category:read",
-            "sort_order": 17
+            "sort_order": 18
           }
         ]
       }
@@ -2657,6 +2663,7 @@
     "kuaizhizao:inbound:reject",
     "kuaizhizao:inbound:print",
     "kuaizhizao:inbound:execute",
+    "kuaizhizao:inbound:push",
     "kuaizhizao:inventory:read",
     "kuaizhizao:inventory:create",
     "kuaizhizao:inventory:delete",
@@ -2934,6 +2941,7 @@
     "kuaizhizao:other-inbound:reject",
     "kuaizhizao:other-inbound:print",
     "kuaizhizao:other-inbound:execute",
+    "kuaizhizao:other-inbound:push",
     "kuaizhizao:other-outbound:read",
     "kuaizhizao:other-outbound:create",
     "kuaizhizao:other-outbound:delete",
@@ -2947,6 +2955,7 @@
     "kuaizhizao:other-outbound:reject",
     "kuaizhizao:other-outbound:print",
     "kuaizhizao:other-outbound:execute",
+    "kuaizhizao:other-outbound:push",
     "kuaizhizao:outbound:read",
     "kuaizhizao:outbound:create",
     "kuaizhizao:outbound:delete",
@@ -2960,6 +2969,7 @@
     "kuaizhizao:outbound:reject",
     "kuaizhizao:outbound:print",
     "kuaizhizao:outbound:execute",
+    "kuaizhizao:outbound:push",
     "kuaizhizao:outsource-issue:read",
     "kuaizhizao:outsource-issue:create",
     "kuaizhizao:outsource-issue:delete",
@@ -3988,6 +3998,7 @@
     "kuaizhizao:tool-maintenance:approve",
     "kuaizhizao:tool-maintenance:audit",
     "kuaizhizao:tool-maintenance:reject",
+    "kuaizhizao:tool-maintenance:complete",
     "kuaizhizao:tool-maintenance:print",
     "kuaizhizao:tool-repair-item:read",
     "kuaizhizao:tool-repair-item:create",
@@ -4024,6 +4035,7 @@
     "kuaizhizao:tool-repair:approve",
     "kuaizhizao:tool-repair:audit",
     "kuaizhizao:tool-repair:reject",
+    "kuaizhizao:tool-repair:complete",
     "kuaizhizao:tool-repair:print",
     "kuaizhizao:tool-report-borrow-return-log:read",
     "kuaizhizao:tool-report-borrow-return-log:export",
@@ -4274,6 +4286,7 @@
     "kuaizhizao:warehouse-management-stocktaking:reject",
     "kuaizhizao:warehouse-management-stocktaking:print",
     "kuaizhizao:warehouse-management-stocktaking:execute",
+    "kuaizhizao:warehouse-management-stocktaking:push",
     "kuaizhizao:work-order:read",
     "kuaizhizao:work-order:create",
     "kuaizhizao:work-order:delete",

@@ -69,9 +69,20 @@ async def build_wecom_deployment_guide(
     request_base_url: str | None,
     corp_id: str | None = None,
     agent_id: int | None = None,
+    public_base_url: str | None = None,
 ) -> dict[str, Any]:
     """生成企微管理后台对照用的 URL 说明（不含密钥）。"""
-    origin = build_public_origin(request_base_url).rstrip("/")
+    from core.services.integration.wecom_public_base_url import (
+        normalize_wecom_public_base_url,
+        resolve_wecom_public_base_url,
+    )
+
+    # 编辑表单可传 public_base_url；否则读连接器 base_url / 环境 BASE_URL
+    origin = normalize_wecom_public_base_url(public_base_url)
+    if not origin:
+        origin = await resolve_wecom_public_base_url(tenant_id)
+    if not origin:
+        origin = build_public_origin(request_base_url).rstrip("/")
     if not origin and request_base_url:
         origin = str(request_base_url).rstrip("/")
 

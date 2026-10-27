@@ -140,7 +140,6 @@ export const SalesContractItemsFormTable: React.FC<ContractItemsFormTableProps> 
                         ) : null,
                     },
                     ...buildDocumentDetailSpecModelFormColumns(t),
-                    ...buildDocumentDetailPartnerMaterialFormColumns(t, 'customer'),
                     ...buildDocumentLineDualQuantityFormColumns({
                       t,
                       getForm: () => formRef.current,
@@ -383,6 +382,7 @@ export const SalesContractItemsFormTable: React.FC<ContractItemsFormTableProps> 
                         </Form.Item>
                       ),
                     },
+                    ...buildDocumentDetailPartnerMaterialFormColumns(t, 'customer'),
                     {
                       title: t('common.remark'),
                       dataIndex: 'notes',

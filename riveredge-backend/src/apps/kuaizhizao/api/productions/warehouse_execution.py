@@ -55,6 +55,18 @@ from apps.kuaizhizao.services.receipt_notice_service import ReceiptNoticeService
 from apps.kuaizhizao.services.warehouse_wo_outsource_pull_service import (
     WarehouseWoOutsourcePullService,
 )
+from apps.kuaizhizao.schemas.purchase_receipt_sync import (
+    PurchaseReceiptPushBindingOut,
+    PurchaseReceiptPushBindingUpsert,
+)
+from apps.kuaizhizao.schemas.other_outbound_sync import (
+    OtherOutboundPushBindingOut,
+    OtherOutboundPushBindingUpsert,
+)
+from apps.kuaizhizao.schemas.other_inbound_sync import (
+    OtherInboundPushBindingOut,
+    OtherInboundPushBindingUpsert,
+)
 
 # 初始化服务实例
 batching_order_service = BatchingOrderService()
@@ -1401,6 +1413,41 @@ async def delete_other_inbound(
     )
 
 
+def _other_inbound_sync_service():
+    from apps.common.inbound_sync_gate import inbound_sync_service
+
+    return inbound_sync_service("other_inbound_sync_service", "OtherInboundSyncService")
+
+
+@router.get(
+    "/other-inbounds/push-binding",
+    response_model=OtherInboundPushBindingOut,
+    summary="其他入库单出站目标",
+)
+async def get_other_inbound_push_binding(
+    current_user: User = Depends(get_current_user),
+    tenant_id: int = Depends(get_current_tenant),
+    _auth: object = Depends(require_permission_codes("kuaizhizao:other-inbound:read")),
+):
+    _ = current_user
+    return await _other_inbound_sync_service().get_push_binding(tenant_id)
+
+
+@router.put(
+    "/other-inbounds/push-binding",
+    response_model=OtherInboundPushBindingOut,
+    summary="保存其他入库单出站目标",
+)
+async def put_other_inbound_push_binding(
+    body: OtherInboundPushBindingUpsert,
+    current_user: User = Depends(get_current_user),
+    tenant_id: int = Depends(get_current_tenant),
+    _auth: object = Depends(require_permission_codes("kuaizhizao:other-inbound:update")),
+):
+    _ = current_user
+    return await _other_inbound_sync_service().upsert_push_binding(tenant_id, body)
+
+
 @router.post("/other-inbounds/{inbound_id}/confirm", response_model=OtherInboundResponse, summary="Confirm inbound")
 async def confirm_other_inbound(
     inbound_id: int,
@@ -1457,6 +1504,41 @@ async def print_other_inbound(
 
 
 # ============ 其他出库单 API ============
+
+def _other_outbound_sync_service():
+    from apps.common.inbound_sync_gate import inbound_sync_service
+
+    return inbound_sync_service("other_outbound_sync_service", "OtherOutboundSyncService")
+
+
+@router.get(
+    "/other-outbounds/push-binding",
+    response_model=OtherOutboundPushBindingOut,
+    summary="其他出库单出站目标",
+)
+async def get_other_outbound_push_binding(
+    current_user: User = Depends(get_current_user),
+    tenant_id: int = Depends(get_current_tenant),
+    _auth: object = Depends(require_permission_codes("kuaizhizao:other-outbound:read")),
+):
+    _ = current_user
+    return await _other_outbound_sync_service().get_push_binding(tenant_id)
+
+
+@router.put(
+    "/other-outbounds/push-binding",
+    response_model=OtherOutboundPushBindingOut,
+    summary="保存其他出库单出站目标",
+)
+async def put_other_outbound_push_binding(
+    body: OtherOutboundPushBindingUpsert,
+    current_user: User = Depends(get_current_user),
+    tenant_id: int = Depends(get_current_tenant),
+    _auth: object = Depends(require_permission_codes("kuaizhizao:other-outbound:update")),
+):
+    _ = current_user
+    return await _other_outbound_sync_service().upsert_push_binding(tenant_id, body)
+
 
 @router.post("/other-outbounds", response_model=OtherOutboundResponse, summary="Create misc outbound")
 async def create_other_outbound(
@@ -4225,7 +4307,7 @@ async def ensure_oqc_for_sales_delivery(
     tenant_id: int = Depends(get_current_tenant),
 ):
     """确认出库前：按物料 OQC 策略补齐缺失出货检验单，并返回是否允许确认出库。"""
-    from apps.kuaizhizao.services.quality_improvement_service import OQCInspectionService
+    from apps.kuaizhizao.services.oqc_inspection_service import OQCInspectionService
 
     await _assert_sales_delivery_visible(
         tenant_id=tenant_id,
@@ -5022,6 +5104,41 @@ async def delete_sales_return(
 
 
 # ============ 采购入库管理 API ============
+
+def _purchase_receipt_sync_service():
+    from apps.common.inbound_sync_gate import inbound_sync_service
+
+    return inbound_sync_service("purchase_receipt_sync_service", "PurchaseReceiptSyncService")
+
+
+@router.get(
+    "/purchase-receipts/push-binding",
+    response_model=PurchaseReceiptPushBindingOut,
+    summary="采购入库单出站目标",
+)
+async def get_purchase_receipt_push_binding(
+    current_user: User = Depends(get_current_user),
+    tenant_id: int = Depends(get_current_tenant),
+    _auth: object = Depends(require_permission_codes("kuaizhizao:inbound:read")),
+):
+    _ = current_user
+    return await _purchase_receipt_sync_service().get_push_binding(tenant_id)
+
+
+@router.put(
+    "/purchase-receipts/push-binding",
+    response_model=PurchaseReceiptPushBindingOut,
+    summary="保存采购入库单出站目标",
+)
+async def put_purchase_receipt_push_binding(
+    body: PurchaseReceiptPushBindingUpsert,
+    current_user: User = Depends(get_current_user),
+    tenant_id: int = Depends(get_current_tenant),
+    _auth: object = Depends(require_permission_codes("kuaizhizao:inbound:update")),
+):
+    _ = current_user
+    return await _purchase_receipt_sync_service().upsert_push_binding(tenant_id, body)
+
 
 @router.post("/purchase-receipts", response_model=PurchaseReceiptResponse, summary="Create purchase receipt")
 async def create_purchase_receipt(
@@ -5992,6 +6109,29 @@ async def confirm_purchase_return(
         tenant_id=tenant_id,
         return_id=return_id,
         confirmed_by=current_user.id
+    )
+
+
+@router.post(
+    "/purchase-returns/{return_id}/generate-red-payable",
+    response_model=PurchaseReturnResponse,
+    summary="Generate red payable for confirmed purchase return",
+    dependencies=[Depends(require_permission_codes("kuaicaiwu:payable:create"))],
+)
+async def generate_purchase_return_red_payable(
+    return_id: int,
+    current_user: User = Depends(get_current_user),
+    tenant_id: int = Depends(get_current_tenant),
+) -> PurchaseReturnResponse:
+    await _assert_purchase_return_visible(
+        tenant_id=tenant_id,
+        current_user=current_user,
+        return_id=return_id,
+    )
+    return await PurchaseReturnService().generate_red_payable_for_return(
+        tenant_id=tenant_id,
+        return_id=return_id,
+        created_by=current_user.id,
     )
 
 

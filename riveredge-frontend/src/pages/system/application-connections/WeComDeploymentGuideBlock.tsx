@@ -2,16 +2,20 @@ import React, { useEffect, useState } from 'react';
 import { App, Button, Descriptions, Spin, Typography } from 'antd';
 import { useTranslation } from 'react-i18next';
 import { FormModalGridBlock } from '../../../components/layout-templates';
+import { FORM_LAYOUT } from '../../../components/layout-templates/constants';
 import { getWecomDeploymentGuide, type WeComDeploymentGuide } from '../../../services/applicationConnection';
 
 type WeComDeploymentGuideBlockProps = {
   corpId?: string;
   agentId?: string;
+  /** 连接器表单中的公网站点根地址，用于预览部署说明 */
+  baseUrl?: string;
 };
 
 export const WeComDeploymentGuideBlock: React.FC<WeComDeploymentGuideBlockProps> = ({
   corpId,
   agentId,
+  baseUrl,
 }) => {
   const { t } = useTranslation();
   const { message } = App.useApp();
@@ -24,6 +28,7 @@ export const WeComDeploymentGuideBlock: React.FC<WeComDeploymentGuideBlockProps>
     void getWecomDeploymentGuide({
       corp_id: corpId?.trim() || undefined,
       agent_id: agentId?.trim() ? Number(agentId) : undefined,
+      base_url: baseUrl?.trim() || undefined,
     })
       .then((data) => {
         if (!cancelled) setGuide(data);
@@ -37,7 +42,7 @@ export const WeComDeploymentGuideBlock: React.FC<WeComDeploymentGuideBlockProps>
     return () => {
       cancelled = true;
     };
-  }, [corpId, agentId]);
+  }, [corpId, agentId, baseUrl]);
 
   const copy = async (value: string, label: string) => {
     if (!value) {
@@ -106,7 +111,10 @@ export const WeComDeploymentGuideBlock: React.FC<WeComDeploymentGuideBlockProps>
           </Descriptions.Item>
         ))}
       </Descriptions>
-      <Typography.Paragraph type="secondary" style={{ marginTop: 12, marginBottom: 0 }}>
+      <Typography.Paragraph
+        type="secondary"
+        style={{ marginTop: 12, marginBottom: FORM_LAYOUT.ITEM_MARGIN_BOTTOM }}
+      >
         {t('pages.system.applicationConnections.wecomGuide.nextSteps')}
       </Typography.Paragraph>
     </FormModalGridBlock>

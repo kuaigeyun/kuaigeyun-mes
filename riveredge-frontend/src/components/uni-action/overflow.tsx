@@ -20,6 +20,7 @@ import {
   resolveButtonToneFromNode,
   readExplicitActionKind,
   readActionVisualProfile,
+  ROW_ACTION_KIND_ATTR,
 } from './actionText'
 import { rowActionSortRank } from './actionCatalog'
 import { normalizeActionTree } from './normalize'
@@ -428,23 +429,32 @@ export function renderRowActionsOverflow(
    * 1) 页面自管 Dropdown（已有菜单）——再折会叠成「更多里套更多」
    * 2) skip 且无可静态识别交互的自管组件（如 UniWorkflowActions）
    *
-   * 自管 Dropdown 不占主行动作槽位（它本身就是溢出容器）；其余钉住项仍从槽位扣除。
+   * 自管 Dropdown 不占主行动作槽位。其余钉住项（工作流）在「按 rank 填满直出槽」之后追加，
+   * 禁止先占槽把删除等更高优先级动作挤到列外或「更多」里（草稿行应为 详情/编辑/删除/提交）。
    */
-  const isPinnedInlineAction = (node: React.ReactNode): boolean =>
-    isSelfManagedMenuDropdown(node) ||
-    (readExplicitActionKind(node) === 'skip' && !findInteractiveElement(node))
+  const isPinnedInlineAction = (node: React.ReactNode): boolean => {
+    if (isSelfManagedMenuDropdown(node)) return true
+    // 页面显式 skip 包裹的自管工作流（UniWorkflowActions）：即使子节点带 submit/approve，
+    // 仍钉在主行末尾，避免挤掉删除等更高优先级动作。
+    if (React.isValidElement(node)) {
+      const onSelf = (node.props as Record<string, unknown>)?.[ROW_ACTION_KIND_ATTR]
+      if (onSelf === 'skip') return true
+    }
+    return readExplicitActionKind(node) === 'skip' && !findInteractiveElement(node)
+  }
 
-  const pinnedSlotConsumers = enabled.filter(
-    (node) => isPinnedInlineAction(node) && !isSelfManagedMenuDropdown(node),
-  ).length
-  const collapsibleSlots = Math.max(0, primarySlotsBeforeMore - pinnedSlotConsumers)
-
+  const collapsibleSlots = primarySlotsBeforeMore
   const inline: React.ReactNode[] = []
+  const deferredPinned: React.ReactNode[] = []
   let overflow: React.ReactNode[] = []
   let usedSlots = 0
   for (const node of enabled) {
-    if (isPinnedInlineAction(node)) {
+    if (isSelfManagedMenuDropdown(node)) {
       inline.push(node)
+      continue
+    }
+    if (isPinnedInlineAction(node)) {
+      deferredPinned.push(node)
       continue
     }
     if (usedSlots < collapsibleSlots) {
@@ -454,6 +464,7 @@ export function renderRowActionsOverflow(
     }
     overflow.push(node)
   }
+  inline.push(...deferredPinned)
 
   let finalInline = inline
   if (overflow.length > 0) {
@@ -483,8 +494,8 @@ export function renderRowActionsOverflow(
     }
   }
 
-  // 系统「更多」仅 1 项时直出，避免多点一层
-  if (overflow.length === 1) {
+  // 系统「更多」仅 1 项且主行未满槽时直出，避免多点一层；已满槽则保留「更多」，勿把删除挤出可视区
+  if (overflow.length === 1 && inline.length < primarySlotsBeforeMore) {
     finalInline = [...inline, overflow[0]]
     overflow = []
   }

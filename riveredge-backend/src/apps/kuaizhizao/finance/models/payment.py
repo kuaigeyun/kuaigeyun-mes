@@ -37,6 +37,19 @@ class Payment(BaseModel):
     payment_method = fields.CharField(max_length=50, description="付款方式 (银行转账/现金/票据等)")
     bank_account = fields.CharField(max_length=100, null=True, description="出款账号")
     bank_account_id = fields.IntField(null=True, description="银行账户ID")
+    counterparty_account_name = fields.CharField(
+        max_length=200, null=True, description="对方收款户名"
+    )
+    counterparty_bank_name = fields.CharField(
+        max_length=200, null=True, description="对方收款开户行"
+    )
+    counterparty_bank_account = fields.CharField(
+        max_length=64, null=True, description="对方收款账号"
+    )
+    advance_payee_id = fields.IntField(null=True, description="员工垫付领款人ID")
+    advance_payee_name = fields.CharField(
+        max_length=100, null=True, description="员工垫付领款人姓名"
+    )
     settlement_type = fields.CharField(
         max_length=20,
         default="normal",
@@ -53,6 +66,10 @@ class Payment(BaseModel):
     status = fields.CharField(max_length=20, default="Draft", description="状态 (Draft/Confirmed/Cancelled)")
     
     notes = fields.TextField(null=True, description="备注")
+    require_payment_voucher = fields.BooleanField(
+        default=False,
+        description="是否必须上传付款凭证（来自付款申请要求）",
+    )
     attachments = fields.JSONField(null=True, description="附件列表")
     deleted_at = fields.DatetimeField(null=True, description="删除时间")
 

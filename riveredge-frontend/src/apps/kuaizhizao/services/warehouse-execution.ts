@@ -21,6 +21,8 @@ export type PurchaseReceiptReturnPullLine = {
   suggested_quantity?: number;
   pushed_quantity?: number;
   remaining_quantity?: number;
+  /** 来源单据日期（入库日） */
+  document_date?: string | null;
   required_date?: string | null;
   warehouse_id?: number | null;
   warehouse_name?: string | null;
@@ -32,6 +34,9 @@ export type PurchaseReturnPullLine = {
   id: number;
   order_id: number;
   order_code?: string;
+  /** 单据日期（采购订单日）YYYY-MM-DD */
+  document_date?: string | null;
+  order_date?: string | null;
   supplier_id?: number;
   supplier_name?: string;
   material_id?: number;
@@ -85,6 +90,9 @@ export type PurchaseReceiptOrderPullLine = {
   suggested_quantity?: number;
   pushed_quantity?: number;
   remaining_quantity?: number;
+  /** 来源单据日期（采购订单日） */
+  document_date?: string | null;
+  order_date?: string | null;
   required_date?: string | null;
   warehouse_id?: number | null;
   warehouse_name?: string | null;
@@ -94,6 +102,9 @@ export type PurchaseReceiptNoticePullLine = {
   id: number;
   notice_id: number;
   notice_code?: string;
+  /** 单据日期（计划收货日）YYYY-MM-DD */
+  document_date?: string | null;
+  planned_receipt_date?: string | null;
   purchase_order_id?: number;
   purchase_order_code?: string;
   supplier_id?: number;
@@ -423,6 +434,48 @@ export const warehouseApi = {
     /** 软删且曾为已入库、库存未冲回时，按明细扣减即时库存（幂等，成功后状态变为已取消） */
     repairInventoryAfterDelete: async (id: string) =>
       apiRequest(`/apps/kuaizhizao/other-inbounds/${id}/repair-inventory`, { method: 'POST' }),
+    getPushBinding: async () =>
+      apiRequest<{
+        targets?: Array<{
+          target_profile: string;
+          connection_code?: string;
+          save_api_uuid?: string;
+          push_mode?: 'auto' | 'manual';
+          trigger_actions?: string[];
+          destination_kind?: 'api' | 'data_source';
+          data_source_uuid?: string;
+          dataset_uuid?: string;
+          user_saved?: boolean;
+        }>;
+        trigger_actions?: string[];
+        connection_code?: string;
+        save_api_uuid?: string;
+        sync_mode?: string;
+        schedule_interval_minutes?: number;
+        targets_configured?: boolean;
+      }>('/apps/kuaizhizao/other-inbounds/push-binding'),
+    savePushBinding: async (payload: {
+      targets: Array<{
+        target_profile: string;
+        connection_code?: string;
+        save_api_uuid?: string;
+        push_mode?: 'auto' | 'manual';
+        trigger_actions?: string[];
+        destination_kind?: 'api' | 'data_source';
+        data_source_uuid?: string;
+        dataset_uuid?: string;
+        user_saved?: boolean;
+      }>;
+      trigger_actions?: string[];
+      connection_code?: string;
+      save_api_uuid?: string;
+      sync_mode?: string;
+      schedule_interval_minutes?: number;
+    }) =>
+      apiRequest('/apps/kuaizhizao/other-inbounds/push-binding', {
+        method: 'PUT',
+        data: payload,
+      }),
   },
   otherOutbound: {
     list: async (params?: any) => apiRequest('/apps/kuaizhizao/other-outbounds', { method: 'GET', params }),
@@ -438,6 +491,48 @@ export const warehouseApi = {
       apiRequest(`/apps/kuaizhizao/other-outbounds/${id}/print`, {
         method: 'GET',
         params: templateUuid ? { template_uuid: templateUuid } : undefined,
+      }),
+    getPushBinding: async () =>
+      apiRequest<{
+        targets?: Array<{
+          target_profile: string;
+          connection_code?: string;
+          save_api_uuid?: string;
+          push_mode?: 'auto' | 'manual';
+          trigger_actions?: string[];
+          destination_kind?: 'api' | 'data_source';
+          data_source_uuid?: string;
+          dataset_uuid?: string;
+          user_saved?: boolean;
+        }>;
+        trigger_actions?: string[];
+        connection_code?: string;
+        save_api_uuid?: string;
+        sync_mode?: string;
+        schedule_interval_minutes?: number;
+        targets_configured?: boolean;
+      }>('/apps/kuaizhizao/other-outbounds/push-binding'),
+    savePushBinding: async (payload: {
+      targets: Array<{
+        target_profile: string;
+        connection_code?: string;
+        save_api_uuid?: string;
+        push_mode?: 'auto' | 'manual';
+        trigger_actions?: string[];
+        destination_kind?: 'api' | 'data_source';
+        data_source_uuid?: string;
+        dataset_uuid?: string;
+        user_saved?: boolean;
+      }>;
+      trigger_actions?: string[];
+      connection_code?: string;
+      save_api_uuid?: string;
+      sync_mode?: string;
+      schedule_interval_minutes?: number;
+    }) =>
+      apiRequest('/apps/kuaizhizao/other-outbounds/push-binding', {
+        method: 'PUT',
+        data: payload,
       }),
   },
   materialBorrow: {
@@ -751,6 +846,8 @@ export const warehouseApi = {
     delete: async (id: string) => apiRequest(`/apps/kuaizhizao/purchase-returns/${id}`, { method: 'DELETE' }),
     get: async (id: string) => apiRequest(`/apps/kuaizhizao/purchase-returns/${id}`, { method: 'GET' }),
     confirm: async (id: string) => apiRequest(`/apps/kuaizhizao/purchase-returns/${id}/confirm`, { method: 'POST' }),
+    generateRedPayable: async (id: string) =>
+      apiRequest(`/apps/kuaizhizao/purchase-returns/${id}/generate-red-payable`, { method: 'POST' }),
     withdraw: async (id: string) => apiRequest(`/apps/kuaizhizao/purchase-returns/${id}/withdraw`, { method: 'POST' }),
     pullFromPurchaseOrder: async (data: {
       purchase_order_id: number;
@@ -967,6 +1064,48 @@ export const warehouseApi = {
     get: async (id: string) => apiRequest(`/apps/kuaizhizao/purchase-receipts/${id}`, { method: 'GET' }),
     confirm: async (id: string, data?: any) => apiRequest(`/apps/kuaizhizao/purchase-receipts/${id}/confirm`, { method: 'POST', data }),
     withdraw: async (id: string) => apiRequest(`/apps/kuaizhizao/purchase-receipts/${id}/withdraw`, { method: 'POST' }),
+    getPushBinding: async () =>
+      apiRequest<{
+        targets?: Array<{
+          target_profile: string;
+          connection_code?: string;
+          save_api_uuid?: string;
+          push_mode?: 'auto' | 'manual';
+          trigger_actions?: string[];
+          destination_kind?: 'api' | 'data_source';
+          data_source_uuid?: string;
+          dataset_uuid?: string;
+          user_saved?: boolean;
+        }>;
+        trigger_actions?: string[];
+        connection_code?: string;
+        save_api_uuid?: string;
+        sync_mode?: string;
+        schedule_interval_minutes?: number;
+        targets_configured?: boolean;
+      }>('/apps/kuaizhizao/purchase-receipts/push-binding'),
+    savePushBinding: async (payload: {
+      targets: Array<{
+        target_profile: string;
+        connection_code?: string;
+        save_api_uuid?: string;
+        push_mode?: 'auto' | 'manual';
+        trigger_actions?: string[];
+        destination_kind?: 'api' | 'data_source';
+        data_source_uuid?: string;
+        dataset_uuid?: string;
+        user_saved?: boolean;
+      }>;
+      trigger_actions?: string[];
+      connection_code?: string;
+      save_api_uuid?: string;
+      sync_mode?: string;
+      schedule_interval_minutes?: number;
+    }) =>
+      apiRequest('/apps/kuaizhizao/purchase-receipts/push-binding', {
+        method: 'PUT',
+        data: payload,
+      }),
     import: async (data: any[][]) =>
       apiRequest('/apps/kuaizhizao/purchase-receipts/import', { method: 'POST', data: { data } }),
     export: async (params?: any) =>

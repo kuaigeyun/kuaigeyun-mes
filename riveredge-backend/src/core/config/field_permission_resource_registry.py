@@ -33,6 +33,13 @@ _OUTSOURCE_FIELDS: FrozenSet[str] = frozenset({"unit_price", "total_amount", "am
 
 _INVENTORY_FIELDS: FrozenSet[str] = frozenset({"total_amount", "amount", "unit_price", "price"})
 
+_MATERIAL_FIELDS: FrozenSet[str] = frozenset(
+    {
+        "default_supplier_id",
+        "default_supplier_name",
+    }
+)
+
 # app:resource（小写）→ 该单据实际存在的可脱敏字段
 FIELD_PERMISSION_RESOURCE_FIELDS: dict[str, FrozenSet[str]] = {
     # kuaizhizao - 销售
@@ -55,6 +62,8 @@ FIELD_PERMISSION_RESOURCE_FIELDS: dict[str, FrozenSet[str]] = {
     "kuaicaiwu:payable": _FINANCE_AP_FIELDS,
     "kuaicaiwu:purchase-invoice": _FINANCE_AP_FIELDS,
     "kuaicaiwu:payment": _FINANCE_AP_FIELDS,
+    # master-data - 物料
+    "master-data:material": _MATERIAL_FIELDS,
 }
 
 

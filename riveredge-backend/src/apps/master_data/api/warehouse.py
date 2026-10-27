@@ -104,6 +104,31 @@ async def put_warehouse_sync_binding(
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(e))
 
 
+@router.get(
+    "/warehouses/sync-run-history",
+    summary="仓库入站同步运行历史（core_sync_run_logs）",
+)
+async def list_warehouse_sync_run_history(
+    tenant_id: Annotated[int, Depends(get_current_tenant)],
+    skip: int = Query(0, ge=0),
+    limit: int = Query(20, ge=1, le=100),
+):
+    from apps.kuaizhizao.api.document_push.document_push import (
+        DocumentPushRunHistoryItem,
+        DocumentPushRunHistoryListResponse,
+    )
+    from core.services.data.sync_run_history_service import list_inbound_entity_sync_run_history_rows
+
+    rows, total = await list_inbound_entity_sync_run_history_rows(
+        tenant_id, "warehouse", skip=skip, limit=limit
+    )
+    return DocumentPushRunHistoryListResponse(
+        data=[DocumentPushRunHistoryItem.model_validate(row) for row in rows],
+        total=total,
+        success=True,
+    )
+
+
 @router.post(
     "/warehouses/sync-from-source",
     response_model=MasterDataSyncFromSourceOut,
@@ -114,8 +139,16 @@ async def sync_warehouses_from_source(
     current_user: Annotated[User, Depends(get_current_user)],
     tenant_id: Annotated[int, Depends(get_current_tenant)],
 ):
+    from apps.master_data.api._sync_from_source_run_log import master_data_sync_from_source_with_run_log
+    from apps.master_data.models.master_data_sync_binding import WarehouseSyncBinding
+
     try:
-        return await _warehouse_sync_service().sync_from_source(tenant_id, current_user, body)
+        return await master_data_sync_from_source_with_run_log(
+            tenant_id=tenant_id,
+            entity_type="warehouse",
+            binding_model=WarehouseSyncBinding,
+            run_sync=lambda: _warehouse_sync_service().sync_from_source(tenant_id, current_user, body),
+        )
     except ValidationError as e:
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(e))
 

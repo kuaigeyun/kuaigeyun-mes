@@ -223,8 +223,16 @@ class EquipmentSpotCheck(BaseModel):
     scheme_id = fields.IntField(null=True)
     capture_mode = fields.CharField(max_length=8, null=True, description="采集方式快照 A/B/C")
     check_date = fields.DateField()
-    inspector_id = fields.IntField(null=True)
-    inspector_name = fields.CharField(max_length=100, null=True)
+    inspector_id = fields.IntField(null=True, description="点检人ID（主责，取 inspector_ids 首项）")
+    inspector_name = fields.CharField(
+        max_length=500,
+        null=True,
+        description="点检人姓名（多人顿号分隔）",
+    )
+    inspector_ids = fields.JSONField(
+        default=list,
+        description="点检人ID列表（多人点检）",
+    )
     reviewer_user_id = fields.IntField(null=True, description="指定审核人快照")
     reviewer_user_name = fields.CharField(max_length=100, null=True)
     reviewed_by = fields.IntField(null=True)

@@ -38,10 +38,15 @@ class OtherExpenseService(AppBaseService[OtherExpense]):
         self._config = BusinessConfigService()
 
     async def _sum_and_validate_lines(
-        self, tenant_id: int, lines: List[OtherVoucherLineInput]
+        self,
+        tenant_id: int,
+        lines: List[OtherVoucherLineInput],
+        *,
+        payment_method: str,
     ) -> tuple[Decimal, List[dict]]:
         total = Decimal("0")
         normalized: List[dict] = []
+        require_payee = str(payment_method or "").strip() == "员工垫付"
         for idx, item in enumerate(lines, start=1):
             amt = Decimal(str(item.amount))
             if amt <= 0:
@@ -51,6 +56,14 @@ class OtherExpenseService(AppBaseService[OtherExpense]):
             gl = item.gl_account_code
             if not gl and cat.default_gl_account_code:
                 gl = cat.default_gl_account_code
+            payee_id = int(item.payee_id) if item.payee_id else None
+            payee_name = (str(item.payee_name).strip() if item.payee_name else "") or None
+            if require_payee:
+                if not payee_id or not payee_name:
+                    raise ValidationError(f"第 {idx} 行须选择领款人（员工垫付）")
+            else:
+                payee_id = None
+                payee_name = None
             normalized.append(
                 {
                     "line_no": idx,
@@ -59,10 +72,119 @@ class OtherExpenseService(AppBaseService[OtherExpense]):
                     "amount": amt,
                     "description": item.description,
                     "gl_account_code": gl,
+                    "payee_id": payee_id,
+                    "payee_name": payee_name,
                 }
             )
             total += amt
         return total, normalized
+
+    _PR_LINK_ELIGIBLE_STATUSES = frozenset(
+        {"已入库", "已完成", "部分入库", "COMPLETED", "completed"}
+    )
+
+    async def normalize_related_purchase_receipts(
+        self,
+        tenant_id: int,
+        *,
+        counterparty_kind: str,
+        counterparty_id: Optional[int],
+        related: Optional[List[Any]],
+    ) -> Optional[List[dict]]:
+        """往来为供应商时可关联采购入库；须属于该供应商且已入库类状态。"""
+        kind = str(counterparty_kind or "").strip().lower()
+        if kind != "supplier":
+            return None
+        if not related:
+            return []
+        if not counterparty_id:
+            raise ValidationError("关联采购入库前须先选择供应商")
+        from apps.kuaizhizao.models.purchase_receipt import PurchaseReceipt
+        from apps.kuaizhizao.schemas.other_voucher import RelatedPurchaseReceiptRef
+
+        refs: List[RelatedPurchaseReceiptRef] = []
+        for item in related:
+            if isinstance(item, RelatedPurchaseReceiptRef):
+                refs.append(item)
+            elif isinstance(item, dict):
+                refs.append(RelatedPurchaseReceiptRef.model_validate(item))
+            else:
+                refs.append(RelatedPurchaseReceiptRef.model_validate(item))
+        ids = [int(r.id) for r in refs if int(r.id) > 0]
+        if not ids:
+            return []
+        rows = await PurchaseReceipt.filter(
+            tenant_id=tenant_id,
+            id__in=ids,
+            deleted_at__isnull=True,
+        )
+        by_id = {int(r.id): r for r in rows}
+        out: List[dict] = []
+        for rid in ids:
+            receipt = by_id.get(rid)
+            if not receipt:
+                raise ValidationError(f"采购入库单不存在: {rid}")
+            if int(receipt.supplier_id or 0) != int(counterparty_id):
+                raise ValidationError(
+                    f"采购入库单 {receipt.receipt_code} 不属于当前供应商"
+                )
+            status = str(receipt.status or "").strip()
+            if status not in self._PR_LINK_ELIGIBLE_STATUSES:
+                raise ValidationError(
+                    f"采购入库单 {receipt.receipt_code} 状态不可关联（须已入库类）"
+                )
+            out.append(
+                {
+                    "id": rid,
+                    "code": str(receipt.receipt_code or rid),
+                }
+            )
+        return out
+
+    async def list_purchase_receipt_link_candidates(
+        self,
+        tenant_id: int,
+        *,
+        supplier_id: int,
+        skip: int = 0,
+        limit: int = 20,
+        keyword: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        from apps.kuaizhizao.models.purchase_receipt import PurchaseReceipt
+
+        if supplier_id <= 0:
+            raise ValidationError("须指定供应商")
+        query = PurchaseReceipt.filter(
+            tenant_id=tenant_id,
+            supplier_id=supplier_id,
+            status__in=list(self._PR_LINK_ELIGIBLE_STATUSES),
+            deleted_at__isnull=True,
+        )
+        kw = str(keyword or "").strip()
+        if kw:
+            query = query.filter(
+                Q(receipt_code__icontains=kw) | Q(supplier_name__icontains=kw)
+            )
+        total = await query.count()
+        receipts = await query.offset(skip).limit(limit).order_by("-created_at")
+        data = [
+            {
+                "id": int(r.id),
+                "code": str(r.receipt_code or r.id),
+                "receipt_code": str(r.receipt_code or r.id),
+                "supplier_id": int(r.supplier_id or 0) or None,
+                "supplier_name": r.supplier_name,
+                "source_status": r.status,
+                "source_date": str(
+                    getattr(r, "receipt_time", None)
+                    or getattr(r, "created_at", None)
+                    or ""
+                ),
+                "amount": float(r.total_amount or 0),
+            }
+            for r in receipts
+        ]
+        return {"data": data, "total": total, "success": True}
 
     async def _to_response(self, head: OtherExpense) -> OtherExpenseResponse:
         lines = await OtherExpenseLine.filter(
@@ -90,7 +212,9 @@ class OtherExpenseService(AppBaseService[OtherExpense]):
     async def create_expense(
         self, tenant_id: int, data: OtherExpenseCreate, created_by: int
     ) -> OtherExpenseResponse:
-        total, line_rows = await self._sum_and_validate_lines(tenant_id, data.lines)
+        total, line_rows = await self._sum_and_validate_lines(
+            tenant_id, data.lines, payment_method=str(data.payment_method or "")
+        )
         user = await self.get_user_info(created_by)
         code = (data.expense_code or await allocate_other_expense_code(tenant_id)).strip().upper()
         from apps.kuaizhizao.services.document_recognition import ensure_payable_recognition_on_create
@@ -104,6 +228,12 @@ class OtherExpenseService(AppBaseService[OtherExpense]):
             tenant_id,
             supplier_id,
             getattr(data, "payable_recognition", None),
+        )
+        related_receipts = await self.normalize_related_purchase_receipts(
+            tenant_id,
+            counterparty_kind=str(data.counterparty_kind or "none"),
+            counterparty_id=data.counterparty_id,
+            related=data.related_purchase_receipts,
         )
         async with in_transaction():
             head = await OtherExpense.create(
@@ -124,6 +254,7 @@ class OtherExpenseService(AppBaseService[OtherExpense]):
                 project_name=data.project_name,
                 notes=data.notes,
                 attachments=data.attachments,
+                related_purchase_receipts=related_receipts,
                 payable_recognition=payable_recognition,
                 created_by=created_by,
                 created_by_name=user["name"],
@@ -186,12 +317,30 @@ class OtherExpenseService(AppBaseService[OtherExpense]):
         # 明细须用 schema 实例校验；model_dump 后的 dict 无 .amount
         lines_provided = "lines" in dump
         dump.pop("lines", None)
+        related_provided = "related_purchase_receipts" in dump
+        related_raw = dump.pop("related_purchase_receipts", None)
         user = await self.get_user_info(updated_by)
+        kind_for_related = str(
+            dump.get("counterparty_kind", head.counterparty_kind) or head.counterparty_kind or "none"
+        )
+        cp_id_for_related = dump.get("counterparty_id", head.counterparty_id)
+        if related_provided or "counterparty_kind" in dump or "counterparty_id" in dump:
+            dump["related_purchase_receipts"] = await self.normalize_related_purchase_receipts(
+                tenant_id,
+                counterparty_kind=kind_for_related,
+                counterparty_id=int(cp_id_for_related) if cp_id_for_related else None,
+                related=related_raw if related_provided else head.related_purchase_receipts,
+            )
         async with in_transaction():
             if lines_provided:
                 if not data.lines:
                     raise ValidationError("至少一行明细")
-                total, line_rows = await self._sum_and_validate_lines(tenant_id, data.lines)
+                method = str(
+                    dump.get("payment_method", head.payment_method) or head.payment_method or ""
+                )
+                total, line_rows = await self._sum_and_validate_lines(
+                    tenant_id, data.lines, payment_method=method
+                )
                 await OtherExpenseLine.filter(
                     tenant_id=tenant_id, other_expense_id=expense_id
                 ).delete()
@@ -230,6 +379,10 @@ class OtherExpenseService(AppBaseService[OtherExpense]):
         if not head:
             raise NotFoundError(f"其他费用支出单不存在: {expense_id}")
         assert_other_expense_capability(head, "submit")
+        from apps.kuaizhizao.services.misc_voucher_finance_bridge import MiscVoucherFinanceBridge
+
+        # 提交前预检：避免先改成已审核再因缺供应商挂账失败
+        MiscVoucherFinanceBridge().assert_expense_ready_for_payable_on_approve(head)
         audit_required = await self._config.check_audit_required(tenant_id, "other_expense")
         user = await self.get_user_info(user_id)
         if audit_required:
@@ -264,11 +417,12 @@ class OtherExpenseService(AppBaseService[OtherExpense]):
                 )
             return await self.get_by_id(tenant_id, expense_id)
 
-        head.status = "Approved"
-        head.updated_by = user_id
-        head.updated_by_name = user["name"]
-        await head.save()
-        await self._on_expense_approved(tenant_id, head, user_id)
+        async with in_transaction():
+            head.status = "Approved"
+            head.updated_by = user_id
+            head.updated_by_name = user["name"]
+            await head.save()
+            await self._on_expense_approved(tenant_id, head, user_id)
         return await self.get_by_id(tenant_id, expense_id)
 
     async def _on_expense_approved(
@@ -296,6 +450,11 @@ class OtherExpenseService(AppBaseService[OtherExpense]):
             raise NotFoundError(f"其他费用支出单不存在: {expense_id}")
         if approved:
             assert_other_expense_capability(head, "approve")
+            from apps.kuaizhizao.services.misc_voucher_finance_bridge import (
+                MiscVoucherFinanceBridge,
+            )
+
+            MiscVoucherFinanceBridge().assert_expense_ready_for_payable_on_approve(head)
         else:
             assert_other_expense_capability(head, "reject")
         audit_required = await self._config.check_audit_required(tenant_id, "other_expense")
@@ -310,16 +469,17 @@ class OtherExpenseService(AppBaseService[OtherExpense]):
             )
             assert_manual_approval_action_allowed(gate, doc_label="其他费用支出", verb="审核")
         user = await self.get_user_info(operator_id)
-        head.reviewer_id = operator_id
-        head.reviewer_name = user["name"]
-        head.review_time = resolve_business_datetime()
-        head.review_remarks = review_remarks
-        head.status = "Approved" if approved else "Rejected"
-        head.updated_by = operator_id
-        head.updated_by_name = user["name"]
-        await head.save()
-        if approved:
-            await self._on_expense_approved(tenant_id, head, operator_id)
+        async with in_transaction():
+            head.reviewer_id = operator_id
+            head.reviewer_name = user["name"]
+            head.review_time = resolve_business_datetime()
+            head.review_remarks = review_remarks
+            head.status = "Approved" if approved else "Rejected"
+            head.updated_by = operator_id
+            head.updated_by_name = user["name"]
+            await head.save()
+            if approved:
+                await self._on_expense_approved(tenant_id, head, operator_id)
         return await self.get_by_id(tenant_id, expense_id)
 
     async def withdraw_expense_submit(

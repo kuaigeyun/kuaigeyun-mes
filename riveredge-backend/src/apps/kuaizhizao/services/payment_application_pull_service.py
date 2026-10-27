@@ -309,6 +309,10 @@ class PaymentApplicationPullService:
         keyword: Optional[str] = None,
     ) -> Dict[str, Any]:
         approved_reviews = ("已审核", "APPROVED", "审核通过")
+        from apps.kuaizhizao.finance.constants.finance_source_types import (
+            PAYABLE_SOURCE_PURCHASE_RETURN,
+        )
+
         query = (
             Payable.filter(
                 tenant_id=tenant_id,
@@ -318,6 +322,7 @@ class PaymentApplicationPullService:
                 review_status__in=approved_reviews,
             )
             .exclude(status="已结清")
+            .exclude(source_type=PAYABLE_SOURCE_PURCHASE_RETURN)
         )
         kw = str(keyword or "").strip()
         if kw:
@@ -423,4 +428,10 @@ class PaymentApplicationPullService:
             "supplier_name": app.supplier_name,
             "max_push_total": pushable,
             "require_payment_voucher": bool(getattr(app, "require_payment_voucher", False)),
+            "counterparty_account_name": getattr(app, "supplier_account_name", None),
+            "counterparty_bank_name": getattr(app, "supplier_bank_name", None),
+            "counterparty_bank_account": getattr(app, "supplier_bank_account", None),
+            "payment_method": getattr(app, "payment_method", None),
+            "advance_payee_id": getattr(app, "advance_payee_id", None),
+            "advance_payee_name": getattr(app, "advance_payee_name", None),
         }

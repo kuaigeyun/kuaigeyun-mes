@@ -21,6 +21,7 @@ import {
   formatPaymentMethod,
   formatPaymentSettlementType,
   formatReceiptSettlementType,
+  isEmployeeAdvancePaymentMethod,
   isNotePaymentMethod,
 } from '../../../utils/financeSharedOptions';
 import type { PaymentVoucher } from '../../../services/finance/payment';
@@ -178,6 +179,39 @@ export const FinanceVoucherDetailDrawer: React.FC<FinanceVoucherDetailDrawerProp
                 render: (_: unknown, row: FinanceVoucherDetail) => row.bank_account || '—',
               } as ProDescriptionsItemProps<FinanceVoucherDetail>,
             ]),
+        ...(!isReceipt
+          ? [
+              ...(isEmployeeAdvancePaymentMethod((effective as PaymentVoucher).payment_method)
+                ? [
+                    {
+                      title: t('app.kuaicaiwu.payment.advancePayee'),
+                      dataIndex: 'advance_payee_name',
+                      render: (_: unknown, row: FinanceVoucherDetail) =>
+                        (row as PaymentVoucher).advance_payee_name || '—',
+                    } as ProDescriptionsItemProps<FinanceVoucherDetail>,
+                  ]
+                : [
+                    {
+                      title: t('app.kuaicaiwu.payment.counterpartyAccountName'),
+                      dataIndex: 'counterparty_account_name',
+                      render: (_: unknown, row: FinanceVoucherDetail) =>
+                        (row as PaymentVoucher).counterparty_account_name || '—',
+                    } as ProDescriptionsItemProps<FinanceVoucherDetail>,
+                    {
+                      title: t('app.kuaicaiwu.payment.counterpartyBankName'),
+                      dataIndex: 'counterparty_bank_name',
+                      render: (_: unknown, row: FinanceVoucherDetail) =>
+                        (row as PaymentVoucher).counterparty_bank_name || '—',
+                    } as ProDescriptionsItemProps<FinanceVoucherDetail>,
+                    {
+                      title: t('app.kuaicaiwu.payment.counterpartyBankAccount'),
+                      dataIndex: 'counterparty_bank_account',
+                      render: (_: unknown, row: FinanceVoucherDetail) =>
+                        (row as PaymentVoucher).counterparty_bank_account || '—',
+                    } as ProDescriptionsItemProps<FinanceVoucherDetail>,
+                  ]),
+            ]
+          : []),
         {
           title: t(`${prefix}.settlementType.label`),
           dataIndex: 'settlement_type',

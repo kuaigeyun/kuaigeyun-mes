@@ -10,6 +10,9 @@
 import React, { useRef, useState, useEffect, useCallback, useMemo } from 'react';
 import { useInvalidateMenuBadgeCounts } from '../../../../../hooks/useInvalidateMenuBadgeCounts';
 import { useResourcePermissions } from '../../../../../hooks/useResourcePermissions';
+import { useToolbarSyncPushFlags } from '../../../../../hooks/useToolbarSyncPushFlags';
+import { SyncPushHubButton } from '../../../../../components/sync-push-hub';
+import OtherOutboundDocumentPushPanel from './OtherOutboundDocumentPushPanel';
 import { useCustomFields } from '../../../../../hooks/useCustomFields';
 import { useCustomFieldsForList } from '../../../../../hooks/useCustomFieldsForList';
 import {
@@ -18,9 +21,24 @@ import {
   hasCustomFieldsDetailContent,
 } from '../../../../../components/custom-fields';
 import { useNavigate } from 'react-router-dom';
-import { ActionType, ProColumns, ProDescriptionsItemProps, ProFormItem, ProFormTextArea } from '@ant-design/pro-components';
-import { App, Button, Tag, Space, Modal, Table, Form as AntForm, InputNumber, Input, Row, Col, Select, Typography, Descriptions } from 'antd';
-import { PlusOutlined, EyeOutlined, CheckCircleOutlined, DeleteOutlined, ShoppingOutlined } from '@ant-design/icons';
+import {
+  ActionType,
+  ProColumns,
+  ProDescriptionsItemProps,
+  ProFormItem,
+  ProFormText,
+  ProFormTextArea,
+} from '@ant-design/pro-components';
+import { App, Button, Tag, Space, Modal, Table, Form as AntForm, Input, Row, Col, Select, Typography, Descriptions } from 'antd';
+import { UniInputNumber } from '../../../../../components/uni-input-number/UniInputNumber';
+import { PlusOutlined, EyeOutlined, CheckCircleOutlined, DeleteOutlined, ShoppingOutlined, ThunderboltOutlined } from '@ant-design/icons';
+import OutboundConfirmPreviewModal from '../outbound/OutboundConfirmPreviewModal';
+import type { OutboundHubOrder } from '../outbound/outboundHubTypes';
+import {
+  isMaterialBatchEntryEnabled,
+  useWarehouseTrackingFlags,
+} from '../shared/warehouseTrackingFlags';
+import { materialApi, materialBatchApi } from '../../../../master-data/services/material';
 import { UniTable, type UniTableRequestMeta} from '../../../../../components/uni-table';
 import { UniMaterialSelect } from '../../../../../components/uni-material-select';
 import { UniMaterialBatchPicker } from '../../../../../components/uni-material-batch-picker';
@@ -71,6 +89,20 @@ import {
 } from '../../../utils/warehouseListCore';
 import { buildDocumentListHelpViewConfig, DOCUMENT_LIST_HELP_KEYS } from '../../../../../components/page-help-wiki';
 import { loadAvailableQtyByMaterialId } from '../outbound/outboundConfirmInventoryOptions';
+import {
+  mapOtherOutboundReasonTypeOptions,
+  translateOtherOutboundReasonTypeLabel,
+} from './otherOutboundReasonTypeLabels';
+import { useCurrentUser } from '../../../../../hooks/useCurrentUser';
+import { searchUserDisplay } from '../../../../../services/user';
+import type { User } from '../../../../../services/user';
+import { displayItemsToUsers, normalizeUserDisplayName } from '../../../../../utils/userDisplay';
+import {
+  getDepartmentTree,
+  type DepartmentTreeItem,
+} from '../../../../../services/department';
+import { CustomerSelectDropdown } from '../../../../master-data/components/CustomerSelectDropdown';
+import type { Customer } from '../../../../master-data/types/supply-chain';
 
 /** 明细物料 ID 指纹：仅物料变化时触发库存重拉，忽略数量改动 */
 function otherOutboundMaterialIdsKey(items: unknown): string {
@@ -91,29 +123,6 @@ const REASON_TYPES_FALLBACK = [
   { value: '报废', label: '报废' },
   { value: '其他', label: '其他' },
 ];
-
-const REASON_TYPE_I18N: Record<string, string> = {
-  '盘亏': 'app.kuaizhizao.otherOutbound.reason.loss',
-  '样品': 'app.kuaizhizao.otherOutbound.reason.sample',
-  '报废': 'app.kuaizhizao.otherOutbound.reason.scrap',
-  '其他': 'app.kuaizhizao.otherOutbound.reason.other',
-};
-
-function translateReasonTypeLabel(t: (key: string) => string, value: string | undefined): string {
-  if (!value) return '-';
-  const key = REASON_TYPE_I18N[value];
-  return key ? t(key) : value;
-}
-
-function mapReasonTypeOptions(
-  items: Array<{ label: string; value: string }>,
-  t: (key: string) => string,
-): Array<{ label: string; value: string }> {
-  return items.map(({ value, label }) => ({
-    value,
-    label: REASON_TYPE_I18N[value] ? t(REASON_TYPE_I18N[value]) : label,
-  }));
-}
 
 interface OtherOutbound {
   id?: number;
@@ -159,8 +168,88 @@ interface OtherOutboundItem {
 
 const OTHER_OUTBOUND_CUSTOM_FIELD_TABLE = 'apps_kuaizhizao_other_outbounds';
 
+function flattenDepartmentTree(items: DepartmentTreeItem[]): DepartmentTreeItem[] {
+  const out: DepartmentTreeItem[] = [];
+  const walk = (nodes: DepartmentTreeItem[]) => {
+    for (const node of nodes) {
+      out.push(node);
+      if (node.children?.length) walk(node.children);
+    }
+  };
+  walk(items);
+  return out;
+}
+
+function OtherOutboundUserPickField({
+  name,
+  nameField,
+  label,
+  placeholder,
+  required,
+  userList,
+  loading,
+}: {
+  name: string;
+  nameField: string;
+  label: string;
+  placeholder: string;
+  required?: boolean;
+  userList: User[];
+  loading: boolean;
+}) {
+  const form = AntForm.useFormInstance();
+  const pickedId = AntForm.useWatch(name, form);
+  const pickedName = AntForm.useWatch(nameField, form);
+  const options = useMemo(() => {
+    const base = userList.map((u) => ({
+      value: Number(u.id),
+      label: normalizeUserDisplayName(u.full_name || u.username),
+    }));
+    const bid =
+      pickedId != null && pickedId !== '' && Number.isFinite(Number(pickedId))
+        ? Number(pickedId)
+        : NaN;
+    if (Number.isFinite(bid) && !base.some((o) => o.value === bid)) {
+      const labelText = normalizeUserDisplayName(pickedName) || String(bid);
+      return [{ value: bid, label: labelText }, ...base];
+    }
+    return base;
+  }, [pickedId, pickedName, userList]);
+
+  return (
+    <>
+      <ProFormItem
+        name={name}
+        label={label}
+        rules={required ? [{ required: true, message: placeholder }] : undefined}
+        normalize={(v) =>
+          v != null && v !== '' && Number.isFinite(Number(v)) ? Number(v) : undefined
+        }
+      >
+        <UniDropdown
+          placeholder={placeholder}
+          showSearch
+          allowClear={!required}
+          loading={loading}
+          style={{ width: '100%' }}
+          options={options}
+          onChange={(_val, opt: { label?: React.ReactNode } | undefined) => {
+            form.setFieldsValue({
+              [nameField]: typeof opt?.label === 'string' ? opt.label : undefined,
+            });
+          }}
+        />
+      </ProFormItem>
+      <AntForm.Item name={nameField} hidden>
+        <Input />
+      </AntForm.Item>
+    </>
+  );
+}
+
 const OtherOutboundPage: React.FC = () => {
   const { t } = useTranslation();
+  const currentUser = useCurrentUser();
   const { quantity: quantityDecimals, price: priceDecimals } = useNumericPrecision();
   const { openPrint, PrintModal } = useKuaizhizaoPrintModal();
   const navigate = useNavigate();
@@ -169,6 +258,7 @@ const OtherOutboundPage: React.FC = () => {
 
   const invalidateMenuBadgeCounts = useInvalidateMenuBadgeCounts();
   const outboundPerms = useResourcePermissions('kuaizhizao:other-outbound');
+  const toolbarSyncPush = useToolbarSyncPushFlags('kuaizhizao:other-outbound');
   const canConfirmOutbound = outboundPerms.canAction?.('execute') ?? false;
   const canRevokeOutbound = outboundPerms.canAction?.('revoke') ?? false;
   const canDeleteOutbound = outboundPerms.canDelete ?? false;
@@ -212,13 +302,77 @@ const OtherOutboundPage: React.FC = () => {
   const [stockByMaterialId, setStockByMaterialId] = useState<Record<number, number>>({});
   const [stockLoading, setStockLoading] = useState(false);
   const [lineMaterialKey, setLineMaterialKey] = useState('');
+  const trackingFlags = useWarehouseTrackingFlags();
+  const [generatingBatchIdx, setGeneratingBatchIdx] = useState<number | null>(null);
+  const [confirmPreviewOpen, setConfirmPreviewOpen] = useState(false);
+  const [confirmPreviewRecord, setConfirmPreviewRecord] = useState<OutboundHubOrder | null>(null);
+  const [departmentOptions, setDepartmentOptions] = useState<Array<{ value: number; label: string; code?: string }>>(
+    [],
+  );
+  const [departmentsLoading, setDepartmentsLoading] = useState(false);
+  const [pickerUsers, setPickerUsers] = useState<User[]>([]);
+  const [pickerUsersLoading, setPickerUsersLoading] = useState(false);
+
+  useEffect(() => {
+    if (!createModalVisible) return;
+    let cancelled = false;
+    (async () => {
+      setDepartmentsLoading(true);
+      setPickerUsersLoading(true);
+      try {
+        const [deptRes, userRes] = await Promise.all([
+          getDepartmentTree({ is_active: true }),
+          searchUserDisplay({ page_size: 100, is_active: true }),
+        ]);
+        if (!cancelled) {
+          setDepartmentOptions(
+            flattenDepartmentTree(deptRes.items || []).map((d) => ({
+              value: d.id,
+              label: d.code ? `${d.code} - ${d.name}` : d.name,
+              code: d.code,
+            })),
+          );
+          setPickerUsers(displayItemsToUsers(userRes.items || []));
+        }
+      } catch {
+        if (!cancelled) {
+          setDepartmentOptions([]);
+          setPickerUsers([]);
+        }
+      } finally {
+        if (!cancelled) {
+          setDepartmentsLoading(false);
+          setPickerUsersLoading(false);
+        }
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [createModalVisible]);
+
+  useEffect(() => {
+    if (!createModalVisible || !currentUser) return;
+    const id =
+      currentUser.id != null && Number(currentUser.id) > 0 ? Number(currentUser.id) : undefined;
+    const name = String(currentUser.full_name || currentUser.username || '').trim();
+    formRef.current?.setFieldsValue({
+      picker_id: id,
+      picker_name: name,
+    });
+  }, [createModalVisible, currentUser]);
 
   const defaultOutboundItem = {
     material_id: undefined,
+    material_uuid: undefined as string | undefined,
     material_code: '',
     material_name: '',
     material_unit: '',
     location_code: undefined,
+    batch_number: undefined as string | undefined,
+    batch_managed: false,
+    batch_rule_id: undefined as string | undefined,
+    default_batch_rule_id: undefined as string | undefined,
     outbound_quantity: 1,
     unit_price: 0,
   };
@@ -227,6 +381,76 @@ const OtherOutboundPage: React.FC = () => {
   const syncLineMaterialKeyFromForm = useCallback(() => {
     setLineMaterialKey(otherOutboundMaterialIdsKey(formRef.current?.getFieldValue('items')));
   }, []);
+
+  const applyMaterialBatchFlags = useCallback(
+    async (idx: number, material: Material | undefined) => {
+      if (!material) return;
+      const uuid = material.uuid;
+      let batchManaged = material.batchManaged ?? false;
+      let defaultBatchRuleId = material.defaultBatchRuleId;
+      if (uuid) {
+        try {
+          const full = await materialApi.get(uuid);
+          batchManaged = full.batchManaged ?? false;
+          defaultBatchRuleId = full.defaultBatchRuleId;
+        } catch {
+          // 使用列表返回的字段
+        }
+      }
+      formRef.current?.setFieldValue(['items', idx, 'material_uuid'], uuid);
+      formRef.current?.setFieldValue(
+        ['items', idx, 'batch_managed'],
+        isMaterialBatchEntryEnabled(trackingFlags, batchManaged),
+      );
+      formRef.current?.setFieldValue(['items', idx, 'default_batch_rule_id'], defaultBatchRuleId);
+    },
+    [trackingFlags],
+  );
+
+  const openConfirmPreview = useCallback((record: OtherOutbound) => {
+    if (record.id == null) return;
+    setConfirmPreviewRecord({
+      id: record.id,
+      outbound_type: 'other_outbound',
+      warehouse_id: record.warehouse_id,
+      outbound_code: record.outbound_code,
+    });
+    setConfirmPreviewOpen(true);
+  }, []);
+
+  const closeConfirmPreview = useCallback(() => {
+    setConfirmPreviewOpen(false);
+    setConfirmPreviewRecord(null);
+  }, []);
+
+  const handleConfirmPreviewSuccess = useCallback(() => {
+    closeConfirmPreview();
+    invalidateMenuBadgeCounts();
+    actionRef.current?.reload();
+  }, [closeConfirmPreview, invalidateMenuBadgeCounts]);
+
+  const handleGenerateBatch = async (idx: number) => {
+    if (!trackingFlags.batchManagement) return;
+    const items = formRef.current?.getFieldValue('items') ?? [];
+    const row = items[idx];
+    if (!row?.material_uuid || !row?.batch_managed) {
+      messageApi.warning(t('app.kuaizhizao.warehouseOtherInbound.msg.selectMaterialFirst'));
+      return;
+    }
+    setGeneratingBatchIdx(idx);
+    try {
+      const res = await materialBatchApi.generate(row.material_uuid, {
+        ruleId: row.batch_rule_id ?? row.default_batch_rule_id,
+      });
+      formRef.current?.setFieldValue(['items', idx, 'batch_number'], res.batch_no);
+      messageApi.success(t('app.kuaizhizao.warehouseOtherInbound.msg.batchGenerated'));
+    } catch (e: unknown) {
+      const err = e as { message?: string };
+      messageApi.error(err?.message || t('app.kuaizhizao.warehouseOtherInbound.msg.batchGenerateFailed'));
+    } finally {
+      setGeneratingBatchIdx(null);
+    }
+  };
 
   useEffect(() => {
     if (!createModalVisible) {
@@ -275,7 +499,7 @@ const OtherOutboundPage: React.FC = () => {
   }, []);
 
   const fallbackReasonTypeOptions = useMemo(
-    () => mapReasonTypeOptions(REASON_TYPES_FALLBACK, t),
+    () => mapOtherOutboundReasonTypeOptions(REASON_TYPES_FALLBACK, t),
     [t],
   );
 
@@ -299,7 +523,7 @@ const OtherOutboundPage: React.FC = () => {
         }
         const items = await getDictionaryItemList(dict.uuid, true);
         const sorted = items.sort((a, b) => a.sort_order - b.sort_order).map((it) => ({ label: it.label, value: it.value }));
-        setReasonTypeOptions(mapReasonTypeOptions(sorted, t));
+        setReasonTypeOptions(mapOtherOutboundReasonTypeOptions(sorted, t));
       } catch {
         setReasonTypeOptions(fallbackReasonTypeOptions);
       } finally {
@@ -383,7 +607,7 @@ const OtherOutboundPage: React.FC = () => {
       hideInSearch: true,
       render: (v) =>
         renderWarehouseReasonTypeMarkerTag(
-          translateReasonTypeLabel(t, v as string | undefined),
+          translateOtherOutboundReasonTypeLabel(t, v as string | undefined, reasonTypeOptions),
           v as string | undefined,
         ),
     },
@@ -460,16 +684,17 @@ const OtherOutboundPage: React.FC = () => {
         ];
         if (record.status === '待出库' && canConfirmOutbound) {
           actions.push(
-            <ActionConfirmPopconfirm title={t('app.kuaizhizao.otherOutbound.msg.confirmTitle')} description={t('app.kuaizhizao.otherOutbound.msg.confirmContent', { code: record.outbound_code })} onConfirm={() => executeConfirm(record)}>
-              <Button
+            <Button
               key="confirm"
               {...rowActionKind('execute')}
               {...rowActionLabelKeep()}
-              onClick={(e) => e.stopPropagation()}
+              onClick={(e) => {
+                e.stopPropagation();
+                openConfirmPreview(record);
+              }}
             >
               {t('app.kuaizhizao.warehouseOutbound.action.confirmOutbound')}
-            </Button>
-            </ActionConfirmPopconfirm>,
+            </Button>,
           );
         }
         if (record.status === '待出库' && canDeleteOutbound) {
@@ -491,7 +716,17 @@ const OtherOutboundPage: React.FC = () => {
         return <Space>{actions}</Space>;
       },
     },
-  ], WAREHOUSE_DOC_LIST_FIELD_RANK), [t, otherOutboundCustomFieldColumns, otherOutboundStatusValueEnum, reasonTypeOptions, reasonTypeLoading]);
+  ], WAREHOUSE_DOC_LIST_FIELD_RANK), [
+    t,
+    otherOutboundCustomFieldColumns,
+    otherOutboundStatusValueEnum,
+    reasonTypeOptions,
+    reasonTypeLoading,
+    canConfirmOutbound,
+    canDeleteOutbound,
+    canRevokeOutbound,
+    openConfirmPreview,
+  ]);
 
   const handleDetail = async (record: OtherOutbound) => {
     setDetailDrawerVisible(true);
@@ -509,17 +744,6 @@ const OtherOutboundPage: React.FC = () => {
       setDetailDrawerVisible(false);
     } finally {
       setDetailLoading(false);
-    }
-  };
-
-  const executeConfirm = async (record: OtherOutbound) => {
-    try {
-      await warehouseApi.otherOutbound.confirm(record.id!.toString());
-      messageApi.success(t('app.kuaizhizao.otherOutbound.msg.confirmSuccess'));
-      invalidateMenuBadgeCounts();
-      actionRef.current?.reload();
-    } catch (error: any) {
-      messageApi.error(error.message || t('app.kuaizhizao.otherOutbound.msg.confirmFailed'));
     }
   };
 
@@ -562,6 +786,14 @@ const OtherOutboundPage: React.FC = () => {
         .map((key) => listRowsRef.current.get(String(key)))
         .filter((row): row is OtherOutbound => row != null),
     [selectedRowKeys],
+  );
+
+  const selectedOtherOutboundIdsForDocumentPush = useMemo(
+    () =>
+      selectedOtherOutboundForBatch
+        .filter((row) => Number(row.id) > 0)
+        .map((row) => Number(row.id)),
+    [selectedOtherOutboundForBatch],
   );
 
   const canToolbarPrint =
@@ -637,6 +869,15 @@ const OtherOutboundPage: React.FC = () => {
         reason_desc: standardValues.reason_desc,
         warehouse_id: standardValues.warehouse_id,
         warehouse_name: warehouseName,
+        pick_department_id: values.pick_department_id ?? undefined,
+        pick_department_code: values.pick_department_code || undefined,
+        pick_department_name: values.pick_department_name || undefined,
+        picker_id: values.picker_id ?? undefined,
+        picker_name: values.picker_name || undefined,
+        picker_operator_number: String(values.picker_operator_number ?? '').trim() || undefined,
+        customer_id: values.customer_id ?? undefined,
+        customer_name: values.customer_name || undefined,
+        customer_number: values.customer_number || undefined,
         notes: standardValues.notes,
         attachments: normalizeDocumentAttachments(standardValues.attachments),
         items: validItems.map((it: any) => {
@@ -648,6 +889,7 @@ const OtherOutboundPage: React.FC = () => {
             material_name: it.material_name || undefined,
             material_unit: it.material_unit || '',
             location_code: it.location_code || undefined,
+            batch_number: it.batch_number || undefined,
             outbound_quantity: outboundQty,
             unit_price: unitPrice,
             total_amount: outboundQty * unitPrice,
@@ -677,9 +919,23 @@ const OtherOutboundPage: React.FC = () => {
       title: t('app.kuaizhizao.otherOutbound.col.reasonType'),
       dataIndex: 'reason_type',
       render: (_, record) =>
-        renderWarehouseReasonTypeMarkerTag(translateReasonTypeLabel(t, record.reason_type), record.reason_type),
+        renderWarehouseReasonTypeMarkerTag(
+          translateOtherOutboundReasonTypeLabel(t, record.reason_type, reasonTypeOptions),
+          record.reason_type,
+        ),
     },
     { title: t('app.kuaizhizao.otherOutbound.field.reasonDesc'), dataIndex: 'reason_desc', span: 3 },
+    {
+      title: t('app.kuaizhizao.otherOutbound.field.pickDepartment'),
+      dataIndex: 'pick_department_name',
+      render: (_, r) =>
+        r.pick_department_code
+          ? `${r.pick_department_code} ${r.pick_department_name || ''}`.trim()
+          : r.pick_department_name || '-',
+    },
+    { title: t('app.kuaizhizao.otherOutbound.field.picker'), dataIndex: 'picker_name' },
+    { title: t('app.kuaizhizao.otherOutbound.field.pickerOperatorNumber'), dataIndex: 'picker_operator_number' },
+    { title: t('app.kuaizhizao.otherOutbound.field.customer'), dataIndex: 'customer_name' },
     { title: t('app.kuaizhizao.warehouseReports.colWarehouse'), dataIndex: 'warehouse_name' },
     {
       title: t('common.status'),
@@ -696,7 +952,7 @@ const OtherOutboundPage: React.FC = () => {
     },
     { title: t('app.kuaizhizao.otherOutbound.col.deliverer'), dataIndex: 'deliverer_name' },
     { title: t('app.kuaizhizao.otherOutbound.col.deliveryTime'), dataIndex: 'delivery_time', valueType: 'dateTime' },
-  ]), [t]);
+  ]), [t, reasonTypeOptions]);
 
   const detailNotesColumn: ProDescriptionsItemProps<OtherOutboundDetail> = useMemo(() => ({
     title: t('common.remark'),
@@ -784,6 +1040,33 @@ const OtherOutboundPage: React.FC = () => {
           }}
           selectedRowKeys={selectedRowKeys}
           onRowSelectionChange={setSelectedRowKeys}
+          showSyncButton={toolbarSyncPush.hubVisible && toolbarSyncPush.pushEnabled}
+          onSync={() => undefined}
+          syncToolbarExtra={
+            toolbarSyncPush.hubVisible && toolbarSyncPush.pushEnabled
+              ? () => (
+                  <SyncPushHubButton
+                    syncEnabled={false}
+                    pushEnabled={toolbarSyncPush.pushEnabled}
+                    historySourceType="other_outbound"
+                    historyTargetProfiles={['kingdee_im_otheroutbill']}
+                    size="middle"
+                    renderPushPanel={({ active, close }) => (
+                      <OtherOutboundDocumentPushPanel
+                        embedded
+                        open={active}
+                        onClose={close}
+                        outboundIds={selectedOtherOutboundIdsForDocumentPush}
+                        onComplete={() => {
+                          actionRef.current?.reload?.();
+                          close();
+                        }}
+                      />
+                    )}
+                  />
+                )
+              : undefined
+          }
           showDeleteButton
           rowSelectionGetCheckboxProps={(record) => ({
             disabled: !isOtherOutboundDeletable(record) && !isOtherOutboundPrintable(record),
@@ -940,6 +1223,103 @@ const OtherOutboundPage: React.FC = () => {
               <Input.TextArea rows={2} placeholder={t('app.kuaizhizao.warehouseOutbound.field.optional')} />
             </ProFormItem>
           </Col>
+        </Row>
+        <Row gutter={16}>
+          <Col span={12}>
+            <ProFormItem
+              name="pick_department_id"
+              label={t('app.kuaizhizao.otherOutbound.field.pickDepartment')}
+              rules={[
+                {
+                  validator: async (_, val) => {
+                    const customerId = formRef.current?.getFieldValue('customer_id');
+                    if (val != null && val !== '') return;
+                    if (customerId != null && customerId !== '') return;
+                    throw new Error(t('app.kuaizhizao.otherOutbound.msg.pickDeptOrCustomerRequired'));
+                  },
+                },
+              ]}
+            >
+              <UniDropdown
+                placeholder={t('app.kuaizhizao.otherOutbound.field.pickDepartmentPlaceholder')}
+                showSearch
+                allowClear
+                loading={departmentsLoading}
+                style={{ width: '100%' }}
+                options={departmentOptions}
+                onChange={(val, opt) => {
+                  const row = departmentOptions.find((d) => d.value === val);
+                  const label =
+                    typeof opt === 'object' && opt && 'label' in opt && typeof opt.label === 'string'
+                      ? opt.label
+                      : row?.label;
+                  formRef.current?.setFieldsValue({
+                    pick_department_code: row?.code ?? undefined,
+                    pick_department_name: label?.includes(' - ')
+                      ? label.split(' - ').slice(1).join(' - ').trim()
+                      : label,
+                  });
+                }}
+              />
+            </ProFormItem>
+            <AntForm.Item name="pick_department_code" hidden>
+              <Input />
+            </AntForm.Item>
+            <AntForm.Item name="pick_department_name" hidden>
+              <Input />
+            </AntForm.Item>
+          </Col>
+          <Col span={12}>
+            <OtherOutboundUserPickField
+              name="picker_id"
+              nameField="picker_name"
+              label={t('app.kuaizhizao.otherOutbound.field.picker')}
+              placeholder={t('app.kuaizhizao.otherOutbound.field.pickerPlaceholder')}
+              required
+              userList={pickerUsers}
+              loading={pickerUsersLoading}
+            />
+          </Col>
+          <Col span={12}>
+            <ProFormText
+              name="picker_operator_number"
+              label={t('app.kuaizhizao.otherOutbound.field.pickerOperatorNumber')}
+              placeholder={t('app.kuaizhizao.otherOutbound.field.pickerOperatorNumberPlaceholder')}
+              rules={[{ required: true, message: t('app.kuaizhizao.otherOutbound.field.pickerOperatorNumberPlaceholder') }]}
+              extra={t('app.kuaizhizao.otherOutbound.field.pickerOperatorNumberExtra')}
+            />
+          </Col>
+          <Col span={12}>
+            <ProFormItem name="customer_id" label={t('app.kuaizhizao.otherOutbound.field.customer')}>
+              <CustomerSelectDropdown
+                allowClear
+                placeholder={t('app.kuaizhizao.otherOutbound.field.customerPlaceholder')}
+                hostResource="kuaizhizao:other-outbound"
+                onCustomerPick={(customer: Customer | null) => {
+                  if (!customer) {
+                    formRef.current?.setFieldsValue({
+                      customer_name: undefined,
+                      customer_number: undefined,
+                    });
+                    return;
+                  }
+                  const row = customer as Record<string, unknown>;
+                  const code = String(row.code ?? row.customer_code ?? '').trim();
+                  const name = String(row.name ?? row.customer_name ?? '').trim();
+                  formRef.current?.setFieldsValue({
+                    customer_name: name || undefined,
+                    customer_number: code || undefined,
+                  });
+                }}
+              />
+            </ProFormItem>
+            <AntForm.Item name="customer_name" hidden>
+              <Input />
+            </AntForm.Item>
+            <AntForm.Item name="customer_number" hidden>
+              <Input />
+            </AntForm.Item>
+          </Col>
           <CustomFieldsFormSection
             customFields={otherOutboundFormCustomFields}
             customFieldValues={otherOutboundFormCustomFieldValues}
@@ -984,14 +1364,14 @@ const OtherOutboundPage: React.FC = () => {
                                   material_code: 'mainCode',
                                   material_name: 'name',
                                 }}
-                                onChange={(_val, material) => {
+                                onChange={async (_val, material) => {
                                   if (material) {
                                     formRef.current?.setFieldValue(
                                       ['items', index, 'material_unit'],
                                       resolveMaterialScenarioUnit(material, 'sale'),
                                     );
+                                    await applyMaterialBatchFlags(index, material);
                                   }
-                                  // 物料切换后立刻同步指纹（部分选材路径不走 onValuesChange）
                                   syncLineMaterialKeyFromForm();
                                 }}
                                 fallbackOption={fallback}
@@ -1112,13 +1492,48 @@ const OtherOutboundPage: React.FC = () => {
                     ),
                   },
                   {
+                    title: t('app.kuaizhizao.warehouseOutbound.col.batchNo'),
+                    dataIndex: 'batch_number',
+                    width: 130,
+                    render: (_: any, __: any, index: number) => (
+                      <AntForm.Item
+                        noStyle
+                        shouldUpdate={(prev, curr) => prev?.items?.[index] !== curr?.items?.[index]}
+                      >
+                        {({ getFieldValue }) => {
+                          const row = getFieldValue('items')?.[index];
+                          if (!row?.batch_managed) return '—';
+                          return (
+                            <Space size={2}>
+                              <AntForm.Item name={[index, 'batch_number']} style={{ margin: 0 }}>
+                                <Input
+                                  placeholder={t('app.kuaizhizao.warehouseOtherInbound.field.optional')}
+                                  size="small"
+                                  style={{ width: 96 }}
+                                />
+                              </AntForm.Item>
+                              <Button
+                                type="link"
+                                size="small"
+                                icon={<ThunderboltOutlined />}
+                                loading={generatingBatchIdx === index}
+                                onClick={() => void handleGenerateBatch(index)}
+                                style={{ padding: 0 }}
+                              />
+                            </Space>
+                          );
+                        }}
+                      </AntForm.Item>
+                    ),
+                  },
+                  {
                     title: t('app.kuaizhizao.warehouseOutbound.field.unitPrice'),
                     dataIndex: 'unit_price',
                     width: 100,
                     align: 'right' as const,
                     render: (_: any, __: any, index: number) => (
                       <AntForm.Item name={[index, 'unit_price']} style={{ margin: 0 }}>
-                        <InputNumber placeholder="0" min={0} precision={priceDecimals} style={{ width: '100%' }} size="small" />
+                        <UniInputNumber placeholder="0" min={0} precision={priceDecimals} style={{ width: '100%' }} size="small" />
                       </AntForm.Item>
                     ),
                   },
@@ -1174,6 +1589,14 @@ const OtherOutboundPage: React.FC = () => {
         open={materialPickerOpen}
         onCancel={() => setMaterialPickerOpen(false)}
         onConfirm={appendOtherOutboundItemsFromMaterials}
+      />
+
+      <OutboundConfirmPreviewModal
+        open={confirmPreviewOpen}
+        record={confirmPreviewRecord}
+        executionConfig={null}
+        onClose={closeConfirmPreview}
+        onSuccess={handleConfirmPreviewSuccess}
       />
       {PrintModal}
     </>

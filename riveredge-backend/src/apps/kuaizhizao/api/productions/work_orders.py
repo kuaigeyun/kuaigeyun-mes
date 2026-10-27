@@ -246,11 +246,19 @@ async def sync_work_orders_from_source(
     tenant_id: int = Depends(get_current_tenant),
     _auth: object = Depends(require_permission_codes("kuaizhizao:work-order:create")),
 ):
+    from apps.kuaizhizao.api._inbound_sync_run_log import kuaizhizao_sync_from_source_with_run_log
+    from apps.kuaizhizao.models.work_order_sync_binding import WorkOrderSyncBinding
+
     try:
-        return await _work_order_sync_service().sync_from_source(
+        return await kuaizhizao_sync_from_source_with_run_log(
             tenant_id=tenant_id,
-            user_id=current_user.id,
-            request=body,
+            entity_type="work_order",
+            binding_model=WorkOrderSyncBinding,
+            run_sync=lambda: _work_order_sync_service().sync_from_source(
+                tenant_id=tenant_id,
+                user_id=current_user.id,
+                request=body,
+            ),
         )
     except ValidationError as e:
         raise HTTPException(status_code=http_status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(e))

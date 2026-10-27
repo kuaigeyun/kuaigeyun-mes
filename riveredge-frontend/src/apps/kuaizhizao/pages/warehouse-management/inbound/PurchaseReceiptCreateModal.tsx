@@ -1,11 +1,13 @@
 /**
  * 采购入库空白建单（无来源采购订单/通知/检验）。
+ * 表头补齐金蝶外推常用字段：供应商、采购员/工号、验收人、付款方式、税率、币别。
  */
 
-import React, { useCallback, useEffect, useMemo, useRef } from 'react';
-import { App, Button, Col, Form as AntForm, InputNumber, Row, Space } from 'antd';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { App, Button, Col, Form as AntForm, Input, InputNumber, Row, Space } from 'antd';
 import {
   ProFormDatePicker,
+  ProFormDigit,
   ProFormItem,
   ProFormText,
   ProFormTextArea,
@@ -49,6 +51,13 @@ import {
   buildPayableLedgerRecognitionOptions,
 } from '../../../../../utils/documentLedgerRecognition';
 import { UniDropdown } from '../../../../../components/uni-dropdown';
+import { useCurrentUser } from '../../../../../hooks/useCurrentUser';
+import type { User } from '../../../../../services/user';
+import { searchUserDisplay } from '../../../../../services/user';
+import {
+  displayItemsToUsers,
+  normalizeUserDisplayName,
+} from '../../../../../utils/userDisplay';
 
 const INBOUND_HOST_RESOURCE = 'kuaizhizao:inbound';
 
@@ -60,11 +69,87 @@ const defaultLineItem = {
   unit_conversion_rate: undefined,
 };
 
+const PAY_MODE_OPTIONS = [
+  { value: 'CREDIT', labelKey: 'app.kuaizhizao.warehouseInbound.payMode.credit' },
+  { value: 'CASH', labelKey: 'app.kuaizhizao.warehouseInbound.payMode.cash' },
+] as const;
+
 export type PurchaseReceiptCreateModalProps = {
   open: boolean;
   onClose: () => void;
   onSuccess?: () => void;
 };
+
+function UserPickField({
+  name,
+  nameField,
+  label,
+  placeholder,
+  required,
+  userList,
+  loading,
+}: {
+  name: string;
+  nameField: string;
+  label: string;
+  placeholder: string;
+  required?: boolean;
+  userList: User[];
+  loading: boolean;
+}) {
+  const { t } = useTranslation();
+  const form = AntForm.useFormInstance();
+  const pickedId = AntForm.useWatch(name, form);
+  const pickedName = AntForm.useWatch(nameField, form);
+
+  const options = useMemo(() => {
+    const base = userList.map((u) => ({
+      value: Number(u.id),
+      label: normalizeUserDisplayName(u.full_name || u.username),
+    }));
+    const bid =
+      pickedId != null && pickedId !== '' && Number.isFinite(Number(pickedId))
+        ? Number(pickedId)
+        : NaN;
+    if (Number.isFinite(bid) && !base.some((o) => o.value === bid)) {
+      const labelText =
+        normalizeUserDisplayName(pickedName) ||
+        t('app.kuaizhizao.quotation.userFallback', { id: bid });
+      return [{ value: bid, label: labelText }, ...base];
+    }
+    return base;
+  }, [userList, pickedId, pickedName, t]);
+
+  return (
+    <>
+      <ProFormItem
+        name={name}
+        label={label}
+        rules={required ? [{ required: true, message: placeholder }] : undefined}
+        normalize={(v) =>
+          v != null && v !== '' && Number.isFinite(Number(v)) ? Number(v) : undefined
+        }
+      >
+        <UniDropdown
+          placeholder={placeholder}
+          showSearch
+          allowClear={!required}
+          loading={loading}
+          style={{ width: '100%' }}
+          options={options}
+          onChange={(_val, opt: { label?: React.ReactNode } | undefined) => {
+            form.setFieldsValue({
+              [nameField]: typeof opt?.label === 'string' ? opt.label : undefined,
+            });
+          }}
+        />
+      </ProFormItem>
+      <AntForm.Item name={nameField} hidden>
+        <Input />
+      </AntForm.Item>
+    </>
+  );
+}
 
 export const PurchaseReceiptCreateModal: React.FC<PurchaseReceiptCreateModalProps> = ({
   open,
@@ -74,7 +159,10 @@ export const PurchaseReceiptCreateModal: React.FC<PurchaseReceiptCreateModalProp
   const { t } = useTranslation();
   const { message: messageApi } = App.useApp();
   const formRef = useRef<ProFormInstance>();
+  const currentUser = useCurrentUser();
   const quantityDecimals = useNumericPrecisionPlaces('quantity');
+  const [users, setUsers] = useState<User[]>([]);
+  const [usersLoading, setUsersLoading] = useState(false);
   const { data: businessConfig } = useQuery({
     queryKey: ['businessConfigFinanceRecognition'],
     queryFn: getBusinessConfig,
@@ -88,16 +176,52 @@ export const PurchaseReceiptCreateModal: React.FC<PurchaseReceiptCreateModalProp
     () => resolveOrgPayableDefaultFromBusinessConfig(businessConfig),
     [businessConfig],
   );
+  const payModeOptions = useMemo(
+    () => PAY_MODE_OPTIONS.map((o) => ({ value: o.value, label: t(o.labelKey) })),
+    [t],
+  );
+
+  const defaultPerson = useMemo(() => {
+    if (!currentUser) return { id: undefined as number | undefined, name: '' };
+    const id = currentUser.id != null && currentUser.id > 0 ? Number(currentUser.id) : undefined;
+    const name = String(currentUser.full_name || currentUser.username || '').trim();
+    return { id, name };
+  }, [currentUser]);
 
   const resetForm = useCallback(() => {
     formRef.current?.resetFields();
-    formRef.current?.setFieldsValue({ items: [{ ...defaultLineItem }] });
-  }, []);
+    formRef.current?.setFieldsValue({
+      items: [{ ...defaultLineItem }],
+      receipt_time: dayjs(),
+      pay_mode: 'CREDIT',
+      tax_rate: 13,
+      currency: 'CNY',
+      buyer_id: defaultPerson.id,
+      buyer_name: defaultPerson.name,
+      receiver_id: defaultPerson.id,
+      receiver_name: defaultPerson.name,
+      payable_recognition: orgPayableDefault,
+    });
+  }, [defaultPerson, orgPayableDefault]);
 
   useEffect(() => {
-    if (open) {
-      resetForm();
-    }
+    if (!open) return;
+    resetForm();
+    let cancelled = false;
+    (async () => {
+      setUsersLoading(true);
+      try {
+        const res = await searchUserDisplay({ page_size: 100, is_active: true });
+        if (!cancelled) setUsers(displayItemsToUsers(res.items || []));
+      } catch {
+        if (!cancelled) setUsers([]);
+      } finally {
+        if (!cancelled) setUsersLoading(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
   }, [open, resetForm]);
 
   const formItemColumns = useMemo(
@@ -156,6 +280,7 @@ export const PurchaseReceiptCreateModal: React.FC<PurchaseReceiptCreateModalProp
                   scenario="purchase"
                   quantityPrecision={quantityDecimals}
                   materialId={materialId}
+                  inlineUnitWithQuantity
                 />
               );
             }}
@@ -193,6 +318,13 @@ export const PurchaseReceiptCreateModal: React.FC<PurchaseReceiptCreateModalProp
       throw new Error(msg);
     }
 
+    const supplierId = Number(values.supplier_id) || 0;
+    if (supplierId <= 0) {
+      const msg = t('app.kuaizhizao.warehouseInbound.selectSupplierRequired');
+      messageApi.error(msg);
+      throw new Error(msg);
+    }
+
     for (const it of validItems) {
       const material = await fetchMaterialForUnitSelectCache(Number(it.material_id));
       const dualErr = validateDualQuantityBeforeSave({
@@ -214,10 +346,18 @@ export const PurchaseReceiptCreateModal: React.FC<PurchaseReceiptCreateModalProp
 
     try {
       await warehouseApi.purchaseReceipt.create({
-        purchase_order_id: 0,
+        purchase_order_id: null,
         purchase_order_code: '',
-        supplier_id: Number(values.supplier_id) || 0,
+        supplier_id: supplierId,
         supplier_name: String(values.supplier_name ?? '').trim(),
+        buyer_id: values.buyer_id != null ? Number(values.buyer_id) : undefined,
+        buyer_name: String(values.buyer_name ?? '').trim() || undefined,
+        buyer_operator_number: String(values.buyer_operator_number ?? '').trim() || undefined,
+        pay_mode: String(values.pay_mode ?? 'CREDIT').trim() || 'CREDIT',
+        tax_rate: values.tax_rate != null ? Number(values.tax_rate) : 13,
+        currency: String(values.currency ?? 'CNY').trim() || 'CNY',
+        receiver_id: values.receiver_id != null ? Number(values.receiver_id) : undefined,
+        receiver_name: String(values.receiver_name ?? '').trim() || undefined,
         warehouse_id: Number(values.warehouse_id),
         warehouse_name: String(values.warehouse_name ?? ''),
         receipt_time:
@@ -231,7 +371,7 @@ export const PurchaseReceiptCreateModal: React.FC<PurchaseReceiptCreateModalProp
           const qty = Number(it.receipt_quantity) || 0;
           const price = Number(it.unit_price) || 0;
           return {
-            purchase_order_item_id: 0,
+            purchase_order_item_id: null,
             material_id: Number(it.material_id),
             material_code: String(it.material_code ?? ''),
             material_name: String(it.material_name ?? ''),
@@ -271,19 +411,28 @@ export const PurchaseReceiptCreateModal: React.FC<PurchaseReceiptCreateModalProp
       onFinish={handleFinish}
       width={MODAL_CONFIG.EXTRA_LARGE_WIDTH}
       grid={false}
-      initialValues={{ receipt_time: dayjs(), items: [{ ...defaultLineItem }] }}
+      initialValues={{
+        receipt_time: dayjs(),
+        items: [{ ...defaultLineItem }],
+        pay_mode: 'CREDIT',
+        tax_rate: 13,
+        currency: 'CNY',
+      }}
     >
       <Row gutter={16}>
         <Col span={12}>
           <ProFormItem
             name="supplier_id"
             label={t('app.kuaizhizao.warehouseInbound.field.supplier')}
+            rules={[
+              { required: true, message: t('app.kuaizhizao.warehouseInbound.selectSupplierRequired') },
+            ]}
           >
             <SupplierSelectDropdown
               hostResource={INBOUND_HOST_RESOURCE}
               style={{ width: '100%' }}
               allowClear
-              placeholder={t('app.kuaizhizao.warehouseInbound.selectSupplierOptional')}
+              placeholder={t('app.kuaizhizao.warehouseInbound.selectSupplierRequired')}
               onSupplierPick={(supplier) => {
                 if (!supplier) {
                   formRef.current?.setFieldsValue({ supplier_id: undefined, supplier_name: '' });
@@ -320,6 +469,35 @@ export const PurchaseReceiptCreateModal: React.FC<PurchaseReceiptCreateModalProp
           </ProFormItem>
         </Col>
         <Col span={12}>
+          <UserPickField
+            name="buyer_id"
+            nameField="buyer_name"
+            label={t('app.kuaizhizao.warehouseInbound.field.buyer')}
+            placeholder={t('app.kuaizhizao.warehouseInbound.field.buyerPlaceholder')}
+            userList={users}
+            loading={usersLoading}
+          />
+        </Col>
+        <Col span={12}>
+          <ProFormText
+            name="buyer_operator_number"
+            label={t('app.kuaizhizao.warehouseInbound.field.buyerOperatorNumber')}
+            placeholder={t('app.kuaizhizao.warehouseInbound.field.buyerOperatorNumberPlaceholder')}
+            extra={t('app.kuaizhizao.warehouseInbound.field.buyerOperatorNumberExtra')}
+          />
+        </Col>
+        <Col span={12}>
+          <UserPickField
+            name="receiver_id"
+            nameField="receiver_name"
+            label={t('app.kuaizhizao.warehouseInbound.field.acceptor')}
+            placeholder={t('app.kuaizhizao.warehouseInbound.field.acceptorPlaceholder')}
+            required
+            userList={users}
+            loading={usersLoading}
+          />
+        </Col>
+        <Col span={12}>
           <UniWarehouseSelect
             name="warehouse_id"
             label={t('app.kuaizhizao.warehouseInbound.field.warehouse')}
@@ -333,8 +511,6 @@ export const PurchaseReceiptCreateModal: React.FC<PurchaseReceiptCreateModalProp
           />
           <ProFormText name="warehouse_name" hidden />
         </Col>
-      </Row>
-      <Row gutter={16}>
         <Col span={12}>
           <ProFormDatePicker
             name="receipt_time"
@@ -347,6 +523,34 @@ export const PurchaseReceiptCreateModal: React.FC<PurchaseReceiptCreateModalProp
             name="delivery_note"
             label={t('app.kuaizhizao.warehouseInbound.field.deliveryNote')}
             placeholder={t('app.kuaizhizao.warehouseInbound.field.deliveryNotePlaceholder')}
+          />
+        </Col>
+        <Col span={12}>
+          <ProFormItem
+            name="pay_mode"
+            label={t('app.kuaizhizao.warehouseInbound.field.payMode')}
+            initialValue="CREDIT"
+            rules={[{ required: true, message: t('app.kuaizhizao.warehouseInbound.field.payModeRequired') }]}
+          >
+            <UniDropdown options={payModeOptions} style={{ width: '100%' }} />
+          </ProFormItem>
+        </Col>
+        <Col span={12}>
+          <ProFormDigit
+            name="tax_rate"
+            label={t('app.kuaizhizao.warehouseInbound.field.taxRate')}
+            min={0}
+            max={100}
+            fieldProps={{ precision: 2, addonAfter: '%' }}
+            rules={[{ required: true, message: t('app.kuaizhizao.warehouseInbound.field.taxRateRequired') }]}
+          />
+        </Col>
+        <Col span={12}>
+          <ProFormText
+            name="currency"
+            label={t('app.kuaizhizao.warehouseInbound.field.currency')}
+            initialValue="CNY"
+            rules={[{ required: true, message: t('app.kuaizhizao.warehouseInbound.field.currencyRequired') }]}
           />
         </Col>
       </Row>

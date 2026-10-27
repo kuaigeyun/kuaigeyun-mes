@@ -41,7 +41,11 @@ const STATUS_I18N: Record<string, string> = {
   '维修中': `${P}.status.maintenance`,
   '故障': `${P}.status.fault`,
   '停用': `${P}.status.disabled`,
+  '校验中': `${P}.status.calibrating`,
+  '报废': `${P}.status.scrapped`,
 };
+
+const STATUS_MONITOR_PROTECTED = new Set(['停用', '报废', '校验中']);
 
 interface EquipmentStatus {
   equipment: {
@@ -126,17 +130,24 @@ const EquipmentStatusPage: React.FC = () => {
     return key ? t(key) : status;
   };
 
-  const statusFormOptions = useMemo(
-    () => [
+  const statusFormOptions = useMemo(() => {
+    const base = [
       { label: t(`${P}.status.normal`), value: '正常' },
       { label: t(`${P}.status.running`), value: '运行中' },
       { label: t(`${P}.status.standby`), value: '待机' },
       { label: t(`${P}.status.maintenance`), value: '维修中' },
       { label: t(`${P}.status.fault`), value: '故障' },
       { label: t(`${P}.status.disabled`), value: '停用' },
-    ],
-    [t],
-  );
+      { label: t(`${P}.status.calibrating`), value: '校验中' },
+      { label: t(`${P}.status.scrapped`), value: '报废' },
+    ];
+    // 报废/停用/校验中仅展示当前值，不可在监控页改到其它态（须走报废/状态变更单据）
+    const current = String(currentEquipment?.status || '');
+    if (STATUS_MONITOR_PROTECTED.has(current)) {
+      return base.filter((opt) => opt.value === current);
+    }
+    return base.filter((opt) => !STATUS_MONITOR_PROTECTED.has(opt.value));
+  }, [t, currentEquipment?.status]);
 
   const descriptionColumns: ProDescriptionsItemProps<Record<string, unknown>>[] = useMemo(
     () => [
@@ -203,6 +214,8 @@ const EquipmentStatusPage: React.FC = () => {
       '维修中': 'warning',
       '故障': 'error',
       '停用': 'default',
+      '校验中': 'processing',
+      '报废': 'error',
     };
     return statusColors[status] || 'default';
   };
@@ -341,6 +354,7 @@ const EquipmentStatusPage: React.FC = () => {
     running: filteredStatusList.filter((item) => item.status === '运行中').length,
     maintenance: filteredStatusList.filter((item) => item.status === '维修中').length,
     fault: filteredStatusList.filter((item) => item.status === '故障').length,
+    scrapped: filteredStatusList.filter((item) => item.status === '报废').length,
   };
 
   const hoursSuffix = t(`${P}.unit.hours`);
@@ -444,6 +458,14 @@ const EquipmentStatusPage: React.FC = () => {
             </div>
           </Card>
         </Col>
+        <Col xs={12} sm={8} md={6} lg={4}>
+          <Card size="small">
+            <div style={{ textAlign: 'center' }}>
+              <div style={{ fontSize: 24, fontWeight: 'bold', color: '#8c8c8c' }}>{stats.scrapped}</div>
+              <div style={{ color: '#999' }}>{t(`${P}.stat.scrapped`)}</div>
+            </div>
+          </Card>
+        </Col>
       </Row>
 
       {/* 筛选栏 */}
@@ -464,6 +486,8 @@ const EquipmentStatusPage: React.FC = () => {
                 <Option value="维修中">{t(`${P}.status.maintenance`)}</Option>
                 <Option value="故障">{t(`${P}.status.fault`)}</Option>
                 <Option value="停用">{t(`${P}.status.disabled`)}</Option>
+                <Option value="校验中">{t(`${P}.status.calibrating`)}</Option>
+                <Option value="报废">{t(`${P}.status.scrapped`)}</Option>
               </Select>
             </Space>
           </Col>

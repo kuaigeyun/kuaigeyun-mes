@@ -112,13 +112,12 @@ async def create_receivable(
                 receivable_code=str(receivable.receivable_code),
                 created_by=current_user.id,
             )
-            prepaid_apply = Decimal(str((pull_plan or {}).get("prepaid_apply") or 0))
-            if prepaid_apply > 0:
-                await receivable_pull_service.apply_prepayment_to_receivable(
+            so_id = (pull_plan or {}).get("sales_order_id")
+            if so_id:
+                await receivable_pull_service.auto_apply_after_receivable_created(
                     tenant_id,
                     receivable_id=int(receivable.id),
-                    sales_order_id=(pull_plan or {}).get("sales_order_id"),
-                    amount=prepaid_apply,
+                    sales_order_id=int(so_id),
                     operator_id=current_user.id,
                 )
                 receivable = await receivable_service.get_receivable_by_id(

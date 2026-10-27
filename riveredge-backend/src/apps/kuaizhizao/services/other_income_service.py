@@ -230,6 +230,10 @@ class OtherIncomeService(AppBaseService[OtherIncome]):
         if not head:
             raise NotFoundError(f"其他费用收入单不存在: {income_id}")
         assert_other_income_capability(head, "submit")
+        from apps.kuaizhizao.services.misc_voucher_finance_bridge import MiscVoucherFinanceBridge
+
+        # 提交前预检：避免先改成已审核再因缺客户挂账失败
+        MiscVoucherFinanceBridge().assert_income_ready_for_receivable_on_approve(head)
         audit_required = await self._config.check_audit_required(tenant_id, "other_income")
         user = await self.get_user_info(user_id)
         if audit_required:
@@ -264,11 +268,12 @@ class OtherIncomeService(AppBaseService[OtherIncome]):
                 )
             return await self.get_by_id(tenant_id, income_id)
 
-        head.status = "Approved"
-        head.updated_by = user_id
-        head.updated_by_name = user["name"]
-        await head.save()
-        await self._on_income_approved(tenant_id, head, user_id)
+        async with in_transaction():
+            head.status = "Approved"
+            head.updated_by = user_id
+            head.updated_by_name = user["name"]
+            await head.save()
+            await self._on_income_approved(tenant_id, head, user_id)
         return await self.get_by_id(tenant_id, income_id)
 
     async def _on_income_approved(
@@ -296,6 +301,11 @@ class OtherIncomeService(AppBaseService[OtherIncome]):
             raise NotFoundError(f"其他费用收入单不存在: {income_id}")
         if approved:
             assert_other_income_capability(head, "approve")
+            from apps.kuaizhizao.services.misc_voucher_finance_bridge import (
+                MiscVoucherFinanceBridge,
+            )
+
+            MiscVoucherFinanceBridge().assert_income_ready_for_receivable_on_approve(head)
         else:
             assert_other_income_capability(head, "reject")
         audit_required = await self._config.check_audit_required(tenant_id, "other_income")
@@ -310,16 +320,17 @@ class OtherIncomeService(AppBaseService[OtherIncome]):
             )
             assert_manual_approval_action_allowed(gate, doc_label="其他费用收入", verb="审核")
         user = await self.get_user_info(operator_id)
-        head.reviewer_id = operator_id
-        head.reviewer_name = user["name"]
-        head.review_time = resolve_business_datetime()
-        head.review_remarks = review_remarks
-        head.status = "Approved" if approved else "Rejected"
-        head.updated_by = operator_id
-        head.updated_by_name = user["name"]
-        await head.save()
-        if approved:
-            await self._on_income_approved(tenant_id, head, operator_id)
+        async with in_transaction():
+            head.reviewer_id = operator_id
+            head.reviewer_name = user["name"]
+            head.review_time = resolve_business_datetime()
+            head.review_remarks = review_remarks
+            head.status = "Approved" if approved else "Rejected"
+            head.updated_by = operator_id
+            head.updated_by_name = user["name"]
+            await head.save()
+            if approved:
+                await self._on_income_approved(tenant_id, head, operator_id)
         return await self.get_by_id(tenant_id, income_id)
 
     async def withdraw_income_submit(

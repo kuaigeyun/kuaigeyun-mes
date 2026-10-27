@@ -6,6 +6,7 @@ import asyncio
 import os
 import platform
 import re
+from pathlib import Path
 from typing import Optional, Tuple
 
 from loguru import logger
@@ -80,6 +81,107 @@ def parse_css_page_size(html_string: str) -> Optional[Tuple[str, str]]:
     return f"{w_mm}mm", f"{h_mm}mm"
 
 
+def _repo_root() -> Path:
+    # riveredge-backend/src/core/services/pdf/playwright_engine.py → 仓根
+    return Path(__file__).resolve().parents[5]
+
+
+def _chromium_installed_in(browsers_dir: Path) -> bool:
+    if not browsers_dir.is_dir():
+        return False
+    patterns = (
+        "chromium-*/chrome-win64/chrome.exe",
+        "chromium-*/chrome-linux*/chrome",
+        "chromium-*/chrome-mac*/Chromium",
+        "chromium_headless_shell-*/chrome-win64/headless_shell.exe",
+        "chromium_headless_shell-*/chrome-linux*/headless_shell",
+    )
+    try:
+        for pattern in patterns:
+            for hit in browsers_dir.glob(pattern):
+                if hit.is_file():
+                    return True
+    except OSError:
+        return False
+    return False
+
+
+def _default_ms_playwright_dirs() -> list[Path]:
+    home = Path.home()
+    dirs: list[Path] = []
+    if platform.system() == "Windows":
+        local = os.environ.get("LOCALAPPDATA")
+        if local:
+            dirs.append(Path(local) / "ms-playwright")
+    dirs.append(home / ".cache" / "ms-playwright")
+    return dirs
+
+
+def apply_writable_playwright_tmpdir() -> None:
+    """安装/解压时避免系统 Temp 不可写（Windows EPERM）。"""
+    browsers = os.environ.get("PLAYWRIGHT_BROWSERS_PATH", "").strip()
+    base = Path(browsers) if browsers else (_repo_root() / ".playwright-browsers")
+    tmp = base / ".tmp"
+    try:
+        tmp.mkdir(parents=True, exist_ok=True)
+        probe = tmp / ".write_probe"
+        probe.write_text("ok", encoding="utf-8")
+        probe.unlink(missing_ok=True)
+    except OSError:
+        return
+    os.environ["TEMP"] = str(tmp)
+    os.environ["TMP"] = str(tmp)
+    os.environ["TMPDIR"] = str(tmp)
+
+
+def apply_usable_playwright_browsers_path() -> Optional[str]:
+    """纠正不可用的 PLAYWRIGHT_BROWSERS_PATH（Cursor sandbox / 跨机 Linux 路径等）。
+
+    优先保留已含 Chromium 的当前值；否则回退仓根 ``.playwright-browsers``、
+    本机 ms-playwright 缓存；仍无则清除错误 env，交给 Playwright 默认解析。
+    """
+    current = (os.environ.get("PLAYWRIGHT_BROWSERS_PATH") or "").strip()
+    normalized = current.replace("\\", "/").lower()
+    current_is_sandbox = "cursor-sandbox-cache" in normalized
+
+    candidates: list[Path] = []
+    if current and not current_is_sandbox:
+        candidates.append(Path(current))
+    candidates.append(_repo_root() / ".playwright-browsers")
+    candidates.extend(_default_ms_playwright_dirs())
+
+    seen: set[str] = set()
+    for cand in candidates:
+        key = str(cand.resolve()) if cand.exists() else str(cand)
+        if key in seen:
+            continue
+        seen.add(key)
+        if not _chromium_installed_in(cand):
+            continue
+        chosen = str(cand)
+        if current != chosen:
+            logger.info(
+                "PLAYWRIGHT_BROWSERS_PATH 回退: {!r} → {!r}",
+                current or "(未设置)",
+                chosen,
+            )
+        os.environ["PLAYWRIGHT_BROWSERS_PATH"] = chosen
+        apply_writable_playwright_tmpdir()
+        return chosen
+
+    if current and (current_is_sandbox or not _chromium_installed_in(Path(current))):
+        logger.warning(
+            "清除不可用的 PLAYWRIGHT_BROWSERS_PATH={!r}，改用 Playwright 默认缓存",
+            current,
+        )
+        os.environ.pop("PLAYWRIGHT_BROWSERS_PATH", None)
+        apply_writable_playwright_tmpdir()
+        return None
+
+    apply_writable_playwright_tmpdir()
+    return current or None
+
+
 def _playwright_chromium_missing_hint(executable_path: str | None) -> str:
     browsers_path = os.environ.get("PLAYWRIGHT_BROWSERS_PATH") or "(未设置，默认 ~/.cache/ms-playwright)"
     return (
@@ -95,6 +197,7 @@ def _playwright_chromium_missing_hint(executable_path: str | None) -> str:
 
 
 async def html_to_pdf_bytes_playwright_async(html_string: str) -> bytes:
+    apply_usable_playwright_browsers_path()
     try:
         from playwright.async_api import async_playwright
     except Exception as e:
@@ -149,7 +252,8 @@ async def html_to_pdf_bytes_playwright_async(html_string: str) -> bytes:
                     f.write(html_for_playwright)
                 logger.info("DEBUG: Final HTML captured to {}", debug_path)
 
-            await page.set_content(html_for_playwright, wait_until="networkidle")
+            # 静态 HTML 用 load；networkidle 易因长连接挂起
+            await page.set_content(html_for_playwright, wait_until="load")
             await page.emulate_media(media="print")
             await page.evaluate(
                 "() => (document.fonts && document.fonts.ready) ? document.fonts.ready : null"
@@ -174,6 +278,7 @@ async def html_to_pdf_bytes_playwright_async(html_string: str) -> bytes:
 
 
 def run_playwright_with_dedicated_loop(html_string: str) -> bytes:
+    apply_usable_playwright_browsers_path()
     if platform.system() == "Windows":
         loop = asyncio.ProactorEventLoop()
     else:

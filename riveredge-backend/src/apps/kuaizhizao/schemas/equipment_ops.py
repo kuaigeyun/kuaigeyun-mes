@@ -460,6 +460,7 @@ class SpotCheckCreate(BaseModel):
     check_date: Optional[date] = None
     inspector_id: Optional[int] = None
     inspector_name: Optional[str] = None
+    inspector_ids: Optional[List[int]] = None
     remark: Optional[str] = None
     attachments: Optional[List[dict]] = None
     lines: Optional[List[SpotCheckLineInput]] = None
@@ -469,6 +470,7 @@ class SpotCheckUpdate(BaseModel):
     check_date: Optional[date] = None
     inspector_id: Optional[int] = None
     inspector_name: Optional[str] = None
+    inspector_ids: Optional[List[int]] = None
     status: Optional[str] = None
     remark: Optional[str] = None
     attachments: Optional[List[dict]] = None
@@ -492,6 +494,7 @@ class SpotCheckResponse(AuditActorFields):
     check_date: date
     inspector_id: Optional[int] = None
     inspector_name: Optional[str] = None
+    inspector_ids: Optional[List[int]] = None
     reviewer_user_id: Optional[int] = None
     reviewer_user_name: Optional[str] = None
     reviewed_by: Optional[int] = None
