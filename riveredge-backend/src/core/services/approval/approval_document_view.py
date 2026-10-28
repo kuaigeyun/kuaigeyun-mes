@@ -375,6 +375,35 @@ def _jsonable_scalar(value: Any) -> Optional[str]:
     return text or None
 
 
+_LINE_COLLECTION_KEYS = (
+    "items",
+    "lines",
+    "details",
+    "materials",
+    "measure_items",
+    "operations",
+)
+
+
+def _plain_line_rows(raw: Any) -> List[Dict[str, Any]]:
+    if not isinstance(raw, list) or not raw:
+        return []
+    rows: List[Dict[str, Any]] = []
+    for item in raw:
+        if hasattr(item, "model_dump"):
+            dumped = item.model_dump(mode="python")
+            if isinstance(dumped, dict):
+                rows.append(dumped)
+        elif isinstance(item, dict):
+            rows.append(item)
+        else:
+            meta = getattr(item, "_meta", None)
+            db_fields = getattr(meta, "db_fields", None) if meta is not None else None
+            if db_fields:
+                rows.append({name: getattr(item, name, None) for name in db_fields})
+    return rows
+
+
 def _to_plain(obj: Any) -> Dict[str, Any]:
     if obj is None:
         return {}
@@ -383,11 +412,25 @@ def _to_plain(obj: Any) -> Dict[str, Any]:
     if hasattr(obj, "model_dump"):
         dumped = obj.model_dump(mode="python")
         if isinstance(dumped, dict):
+            # model_construct / model_copy 偶发把明细落成 None 或漏进 dump；从对象属性补回
+            for key in _LINE_COLLECTION_KEYS:
+                if isinstance(dumped.get(key), list) and dumped.get(key):
+                    continue
+                attr_rows = _plain_line_rows(getattr(obj, key, None))
+                if attr_rows:
+                    dumped[key] = attr_rows
             return dumped
     meta = getattr(obj, "_meta", None)
     db_fields = getattr(meta, "db_fields", None) if meta is not None else None
     if db_fields:
-        return {name: getattr(obj, name, None) for name in db_fields}
+        payload = {name: getattr(obj, name, None) for name in db_fields}
+        for key in _LINE_COLLECTION_KEYS:
+            if key in payload and isinstance(payload.get(key), list) and payload.get(key):
+                continue
+            attr_rows = _plain_line_rows(getattr(obj, key, None))
+            if attr_rows:
+                payload[key] = attr_rows
+        return payload
     raise ValidationError("无法读取审批关联单据字段")
 
 
@@ -404,17 +447,10 @@ def _pick_status(payload: Dict[str, Any]) -> Optional[str]:
 
 
 def _iter_line_rows(payload: Dict[str, Any]) -> List[Dict[str, Any]]:
-    for key in ("items", "lines", "details", "materials", "measure_items", "operations"):
-        raw = payload.get(key)
-        if isinstance(raw, list) and raw:
-            rows: List[Dict[str, Any]] = []
-            for item in raw:
-                if hasattr(item, "model_dump"):
-                    rows.append(item.model_dump(mode="python"))
-                elif isinstance(item, dict):
-                    rows.append(item)
-            if rows:
-                return rows
+    for key in _LINE_COLLECTION_KEYS:
+        rows = _plain_line_rows(payload.get(key))
+        if rows:
+            return rows
     return []
 
 
@@ -662,9 +698,60 @@ async def _load_purchase_arrival_delay(tenant_id: int, entity_id: int) -> Any:
 
 
 async def _load_purchase_request(tenant_id: int, entity_id: int) -> Any:
-    from apps.kuaizhizao.services.purchase_requisition_service import PurchaseRequisitionService
+    """审批只读：直接组抬头+明细 dict，避开 service 富化路径上的空明细风险。"""
+    from apps.kuaizhizao.models.purchase_requisition import (
+        PurchaseRequisition,
+        PurchaseRequisitionItem,
+    )
 
-    return await PurchaseRequisitionService().get_requisition_by_id(tenant_id, entity_id)
+    req = await PurchaseRequisition.get_or_none(
+        tenant_id=tenant_id, id=entity_id, deleted_at__isnull=True
+    )
+    if not req:
+        raise NotFoundError(f"采购申请不存在: {entity_id}")
+    items = await PurchaseRequisitionItem.filter(
+        tenant_id=tenant_id, requisition_id=entity_id
+    ).all()
+    payload = {name: getattr(req, name, None) for name in req._meta.db_fields}
+    payload["items"] = [
+        {name: getattr(it, name, None) for name in it._meta.db_fields} for it in items
+    ]
+    return payload
+
+
+async def _load_payment_application(tenant_id: int, entity_id: int) -> Any:
+    from apps.kuaizhizao.services.payment_application_service import PaymentApplicationService
+
+    return await PaymentApplicationService().get_by_id(tenant_id, entity_id)
+
+
+async def _load_quality_patrol(tenant_id: int, entity_id: int) -> Any:
+    from apps.kuaizhizao.services.quality_patrol_service import QualityPatrolService
+
+    return await QualityPatrolService().get_by_id(tenant_id, entity_id)
+
+
+async def _load_outsource_inspection(tenant_id: int, entity_id: int) -> Any:
+    from apps.kuaizhizao.services.outsource_inspection_service import OutsourceInspectionService
+
+    return await OutsourceInspectionService().get_by_id(tenant_id, entity_id)
+
+
+async def _load_partner_statement(tenant_id: int, entity_id: int) -> Any:
+    from apps.common.optional_pro import require_finance_orm
+    from apps.kuaizhizao.finance.services.partner_statement_service import PartnerStatementService
+
+    require_finance_orm()
+    return await PartnerStatementService().get_statement(tenant_id, entity_id)
+
+
+async def _load_kuaioa_expense(tenant_id: int, entity_id: int) -> Any:
+    from apps.common.optional_pro import require_pro_orm
+
+    require_pro_orm("kuaioa")
+    from apps.kuaioa.services.expense_service import ExpenseRequestService
+
+    return await ExpenseRequestService().get_request(tenant_id, entity_id)
 
 
 async def _load_purchase_inquiry(tenant_id: int, entity_id: int) -> Any:
@@ -1018,15 +1105,19 @@ DOCUMENT_LOADERS: Dict[str, LoaderFn] = {
     "purchase_order_change": _load_purchase_order_change,
     "purchase_arrival_delay": _load_purchase_arrival_delay,
     "purchase_request": _load_purchase_request,
+    "payment_application": _load_payment_application,
     "purchase_inquiry": _load_purchase_inquiry,
     "reporting_record": _load_reporting_record,
     "incoming_inspection": _load_incoming_inspection,
     "process_inspection": _load_process_inspection,
     "finished_goods_inspection": _load_finished_goods_inspection,
     "oqc_inspection": _load_oqc_inspection,
+    "quality_patrol": _load_quality_patrol,
+    "outsource_inspection": _load_outsource_inspection,
     "receivable": _load_receivable,
     "payable": _load_payable,
     "purchase_invoice": _load_purchase_invoice,
+    "partner_statement": _load_partner_statement,
     "bom_change": _load_bom_change,
     "process_route_change": _load_process_route_change,
     "drawing_change": _load_drawing_change,
@@ -1052,6 +1143,7 @@ DOCUMENT_LOADERS: Dict[str, LoaderFn] = {
     "other_expense": _load_other_expense,
     "other_expense_application": _load_other_expense_application,
     "kuaioa_form_request": _load_kuaioa_form_request,
+    "kuaioa_expense": _load_kuaioa_expense,
     "kuaioa_asset_purchase": _load_kuaioa_asset_purchase,
     "kuaioa_leave": _load_kuaioa_leave,
     "kuaioa_seal": _load_kuaioa_seal,
@@ -1065,6 +1157,7 @@ DOCUMENT_LOADERS: Dict[str, LoaderFn] = {
 
 
 def _assert_loader_coverage() -> None:
+    """仅用于测试/启动自检；禁止在 GET 详情热路径抛错，否则缺一个 loader 会拖垮全部单据详情。"""
     from core.services.approval.uni_audit_handlers import HANDLERS
 
     missing = sorted(set(HANDLERS) - set(DOCUMENT_LOADERS))
@@ -1072,11 +1165,29 @@ def _assert_loader_coverage() -> None:
         raise ValidationError(f"审批单据详情加载器未覆盖: {', '.join(missing)}")
 
 
+def _warn_loader_coverage_once() -> None:
+    from core.services.approval.uni_audit_handlers import HANDLERS
+
+    missing = sorted(set(HANDLERS) - set(DOCUMENT_LOADERS))
+    if missing:
+        logger.warning("审批单据详情加载器未覆盖（不影响已有类型）: {}", ", ".join(missing))
+
+
+_coverage_warned = False
+
+
 async def build_approval_document_view(
     tenant_id: int,
     instance: Any,
 ) -> ApprovalDocumentView:
-    _assert_loader_coverage()
+    global _coverage_warned
+    if not _coverage_warned:
+        _coverage_warned = True
+        try:
+            _warn_loader_coverage_once()
+        except Exception:  # noqa: BLE001 — 自检失败不得阻断详情
+            logger.exception("审批单据 loader 覆盖自检失败")
+
     data = instance.data or {}
     entity_type = str(data.get("entity_type") or "").strip()
     raw_id = data.get("entity_id")
