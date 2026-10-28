@@ -9,6 +9,39 @@ import type { PlatformUpdateLogEntry } from './platformUpdateLog';
 
 export const PLATFORM_UPDATE_LOG_DEDICATED: PlatformUpdateLogEntry[] = [
   {
+    id: 'haoligo-leave-destination-trip-only-r01',
+    date: '2026-10-28',
+    type: 'improvement',
+    scope: 'dedicated',
+    dedicatedAppCode: 'haoligo',
+    titleKey:
+      'pages.dashboard.updateLog.entries.haoligo-leave-destination-trip-only-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.haoligo-leave-destination-trip-only-r01.description',
+  },
+  {
+    id: 'haoligo-leave-deduct-amount-default-r01',
+    date: '2026-10-28',
+    type: 'improvement',
+    scope: 'dedicated',
+    dedicatedAppCode: 'haoligo',
+    titleKey:
+      'pages.dashboard.updateLog.entries.haoligo-leave-deduct-amount-default-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.haoligo-leave-deduct-amount-default-r01.description',
+  },
+  {
+    id: 'haoligo-leave-department-after-name-r01',
+    date: '2026-10-28',
+    type: 'improvement',
+    scope: 'dedicated',
+    dedicatedAppCode: 'haoligo',
+    titleKey:
+      'pages.dashboard.updateLog.entries.haoligo-leave-department-after-name-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.haoligo-leave-department-after-name-r01.description',
+  },
+  {
     id: 'haoligo-employee-hire-introducer-r01',
     date: '2026-10-28',
     type: 'feature',

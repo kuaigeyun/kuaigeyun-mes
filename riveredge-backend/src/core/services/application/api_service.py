@@ -1745,10 +1745,11 @@ class APIService:
                 location_preset_needs_upgrade,
             )
 
+            # 参数序：path, request_body, method（曾误传 method/body 对调）
             if location_preset_needs_upgrade(
                 call_path,
-                call_method,
                 call_request_body,
+                call_method,
             ):
                 fields = kingdee_location_api_upgrade_fields()
                 call_path = str(fields["path"] or "").strip()

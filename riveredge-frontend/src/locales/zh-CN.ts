@@ -2377,6 +2377,8 @@ export default {
   'components.uniTable.exportSelected': '导出选中',
   'components.uniTable.exportCurrentPage': '导出本页',
   'components.uniTable.exportAll': '导出全部',
+  'components.uniTable.exportList': '导出列表',
+  'components.uniTable.exportDetail': '导出明细',
   'components.uniTable.datasetConfig': '数据集',
   'components.uniTable.sync': '同步',
   'components.uniBatch.batchActions': '批量操作',
@@ -4370,16 +4372,21 @@ export default {
   'app.kuaioa.livingAdvance.baseLiving': '原生活费金额',
   'app.kuaioa.livingAdvance.reason': '原因',
   'app.kuaioa.livingAdvance.registrar': '登记人',
+  'app.kuaioa.livingAdvance.status.confirmed': '已确认',
+  'app.kuaioa.livingAdvance.status.void': '已作废',
   'app.kuaioa.reward.createButton': '新建奖励登记',
   'app.kuaioa.reward.code': '奖励单号',
   'app.kuaioa.reward.amount': '奖励金额',
   'app.kuaioa.reward.reason': '奖励原因',
   'app.kuaioa.reward.performanceScore': '绩效得分',
   'app.kuaioa.reward.performanceScoreInvalid': '绩效得分须为非负数',
+  'app.kuaioa.reward.status.confirmed': '已确认',
+  'app.kuaioa.reward.status.void': '已作废',
   'app.kuaioa.payroll.createButton': '新建工资结算',
   'app.kuaioa.payroll.registerButton': '工资登记',
   'app.kuaioa.payroll.code': '结算单号',
   'app.kuaioa.payroll.yearMonth': '年月',
+  'app.kuaioa.payroll.settlementMonth': '结算月份',
   'app.kuaioa.payroll.yearMonthInvalid': '请输入正确年月，格式 YYYY-MM',
   'app.kuaioa.payroll.otMultiplier': '加班倍率',
   'app.kuaioa.payroll.status.draft': '草稿',
@@ -4393,12 +4400,16 @@ export default {
   'app.kuaioa.payroll.listGuideTitle': '工资登记与结算怎么用',
   'app.kuaioa.payroll.listGuideBody':
     '工资登记＝按车间+月份开结算单并录入明细（与「奖励登记」同级入口）。① 人事基础维护员工档案（车间、小时单价、生活费等）；② 填写同车间月度考勤并提交；③ 按需登记生活费预支、奖励、岗位补贴；④ 点「工资登记」选择年月与车间，保存后进入结算明细核对（可导入基本工资/计件或手改），确认后锁定。计件还需绩效汇总已确认且档案关联系统用户。',
+  'app.kuaioa.payroll.help': '帮助',
+  'app.kuaioa.payroll.helpNoIssue': '当前无额外提示，可按上方说明操作。',
   'app.kuaioa.payroll.detailHint':
-    '计时=已提交考勤工时×档案小时单价（加班×本单加班倍率）；计件=已确认绩效汇总（档案须关联用户）；生活费扣除=档案生活费+当月已确认预支；奖励进补助奖励；岗位补贴按项目写入夜班/高温/岗位津贴。基本工资、个税、打卡金额等须手改或导入。改产线总产量/总工资后请点「按考勤重建」。确认后锁定。',
+    '基本工资=结算月落在执行期间内的最低工资；计时=已提交考勤工时×档案小时单价（加班×本单加班倍率）；计件=已确认绩效汇总（档案须关联用户）；生活费扣除=档案生活费+当月已确认预支；奖励进补助奖励；岗位补贴按项目写入夜班/高温/岗位津贴。个税、打卡金额等须手改或导入。改配置或产线总产量/总工资后请点「按考勤重建」。确认后锁定。',
   'app.kuaioa.payroll.emptyLinesTip':
     '明细为空：该车间当月没有可结算的员工档案，请先在员工档案填写所属车间。',
   'app.kuaioa.payroll.noAttendanceTip':
     '未找到同车间同月已提交的考勤单，计时工资会为 0。请先在月度考勤填报并提交，再点「按考勤重建」。',
+  'app.kuaioa.payroll.noMinimumWageTip':
+    '结算月 {{yearMonth}} 未命中最低工资执行期间，基本工资为 0。请在最低工资配置中调整执行开始/结束时间覆盖该月并勾选当前执行，再点「按考勤重建」。',
   'app.kuaioa.payroll.zeroTimeWageTip':
     '已有考勤但计时仍为 0：请检查员工档案是否维护了小时单价，或考勤日格是否记了正常/加班工时，改完后点「按考勤重建」。',
   'app.kuaioa.payroll.lineShareHint':
@@ -4533,6 +4544,8 @@ export default {
   'app.kuaioa.minimumWage.createButton': '新建最低工资',
   'app.kuaioa.minimumWage.amount': '最新金额',
   'app.kuaioa.minimumWage.effectiveDate': '执行开始时间',
+  'app.kuaioa.minimumWage.endDate': '执行结束时间',
+  'app.kuaioa.minimumWage.isCurrent': '当前执行',
   'app.kuaioa.payroll.basicWage': '基本工资',
   'app.kuaioa.payroll.heatSubsidy': '高温补贴',
   'app.kuaioa.payroll.postAllowance': '岗位津贴',
@@ -32322,6 +32335,22 @@ export default {
   'pages.dashboard.updateLogTab.all': '全部',
   'pages.dashboard.updateLogTab.dedicated': '定制',
   'pages.dashboard.updateLog.badge.dedicated': '定制',
+  'pages.dashboard.updateLog.entries.quotation-export-list-detail-r01.title':
+    '报价单导出支持列表与明细',
+  'pages.dashboard.updateLog.entries.quotation-export-list-detail-r01.description':
+    '报价单工具栏导出拆为「导出列表」与「导出明细」：列表按单据头导出，明细按物料行展开导出，均可选选中、本页或全部。',
+  'pages.dashboard.updateLog.entries.po-requisition-handoff-materials-r01.title':
+    '采购申请下推采购订单保留物料明细',
+  'pages.dashboard.updateLog.entries.po-requisition-handoff-materials-r01.description':
+    '从采购申请、询价等下推到采购订单新建页时，物料行随草稿一并带入，不再出现空白行需重新选择；对齐报价转销售订单的灌入方式。',
+  'pages.dashboard.updateLog.entries.print-partner-material-fields-r01.title':
+    '打印模板可选客户料号与客户品名',
+  'pages.dashboard.updateLog.entries.print-partner-material-fields-r01.description':
+    '销售订单、销售合同、报价单打印变量增加行上客户料号、客户品名；可复制原模板后把明细列改绑这两项，原模板不变。',
+  'pages.dashboard.updateLog.entries.sales-order-code-rename-order-name-r01.title':
+    '无下游销售订单可正常改订单编号',
+  'pages.dashboard.updateLog.entries.sales-order-code-rename-order-name-r01.description':
+    '修改销售订单编号时不再误写不存在的订单名称字段导致保存失败；无下游单据时改号可正常保存。',
   'pages.dashboard.updateLog.entries.material-sync-org-scope-page-active-r01.title':
     '物料同步数量与苍穹「可用」对齐',
   'pages.dashboard.updateLog.entries.material-sync-org-scope-page-active-r01.description':
@@ -32444,6 +32473,10 @@ export default {
     '自定义 getsupplier 在接口测试/同步拉数时会误走标品 supplier 升级逻辑，把路径改回 bd_supplier/query。已排除 getsupplier，并在 test_api 时自动写回 fd81/bd_supplier/getsupplier。',
   'app.kuaizhizao.documentFlow.openedDownstreamCreate': '已打开{{target}}新建页，请确认后保存',
   'app.kuaizhizao.documentFlow.draftMissing': '下游新建草稿不存在，请从源单据重新下推',
+  'pages.dashboard.updateLog.entries.cosmic-location-getlist-missing-data-r01.title':
+    '苍穹查询仓位缺少 data 报错已修复',
+  'pages.dashboard.updateLog.entries.cosmic-location-getlist-missing-data-r01.description':
+    '仓位 getList 出站强制带上 data（可为空对象）；修复测试升级参数顺序错误。生产接口体仅有分页字段时不再被苍穹拒绝。',
   'pages.dashboard.updateLog.entries.cosmic-customer-getcustomer-test-import-r01.title':
     '苍穹按组织获取客户测试接口报错已修复',
   'pages.dashboard.updateLog.entries.cosmic-customer-getcustomer-test-import-r01.description':
@@ -32492,6 +32525,18 @@ export default {
     '采购申请页无法打开',
   'pages.dashboard.updateLog.entries.purchase-requisition-page-tdz-r01.description':
     '修复采购申请列表加载时报 Cannot access before initialization、整页显示应用加载错误；原因是编辑表单回调依赖数组引用了尚未声明的函数。',
+  'pages.dashboard.updateLog.entries.kuaioa-payroll-help-button-r01.title':
+    '工资结算说明收入帮助按钮',
+  'pages.dashboard.updateLog.entries.kuaioa-payroll-help-button-r01.description':
+    '工资结算详情页将计算说明与状态提示收拢到工具栏「帮助」弹窗；有待处理提示时按钮显示红点。产线产量/总工资与合计仍留在页内。',
+  'pages.dashboard.updateLog.entries.kuaioa-min-wage-period-basic-wage-r01.title':
+    '最低工资增加执行期间与当前执行',
+  'pages.dashboard.updateLog.entries.kuaioa-min-wage-period-basic-wage-r01.description':
+    '最低工资配置增加执行结束时间与「当前执行」勾选；工资结算按考勤重建时，基本工资取结算月落在执行期间内的最低工资金额。',
+  'pages.dashboard.updateLog.entries.kuaioa-leave-revoke-approved-flow-r01.title':
+    '请假出差已通过单据可撤销审核',
+  'pages.dashboard.updateLog.entries.kuaioa-leave-revoke-approved-flow-r01.description':
+    '已审批通过的请假出差支持撤销审核：有流程时重开终审节点待再审，否则回草稿；并清回未提交考勤上的请假标记。修改审批流后历史已通过单也可反审。',
   'pages.dashboard.updateLog.entries.uni-import-skip-ghost-sparse-rows-r01.title':
     '导入预检忽略单格残值幽灵行',
   'pages.dashboard.updateLog.entries.uni-import-skip-ghost-sparse-rows-r01.description':
@@ -35039,6 +35084,18 @@ export default {
     '设备产出单可回填历史生产部门',
   'pages.dashboard.updateLog.entries.haoligo-output-record-backfill-prod-dept-r01.description':
     '配置数据集生产部门列后，列表可一键回填空部门历史单：优先用已存带出快照，否则按制令单重查数据集；已有部门不覆盖。带出列名匹配忽略大小写。',
+  'pages.dashboard.updateLog.entries.haoligo-leave-destination-trip-only-r01.title':
+    '请假出差目的地仅出差显示',
+  'pages.dashboard.updateLog.entries.haoligo-leave-destination-trip-only-r01.description':
+    '请假出差表单「目的地」仅在类型为出差时显示；切换为其它类型时清空目的地。',
+  'pages.dashboard.updateLog.entries.haoligo-leave-deduct-amount-default-r01.title':
+    '请假出差去掉是否扣款开关',
+  'pages.dashboard.updateLog.entries.haoligo-leave-deduct-amount-default-r01.description':
+    '请假出差新建/编辑弹窗不再显示「是否扣款」开关；扣款金额默认 0，大于 0 时按扣款处理。',
+  'pages.dashboard.updateLog.entries.haoligo-leave-department-after-name-r01.title':
+    '请假出差表单部门紧随姓名',
+  'pages.dashboard.updateLog.entries.haoligo-leave-department-after-name-r01.description':
+    '好力 GO 请假出差新建/编辑弹窗将「部门」调整到「姓名」右侧，车间与产线顺延，便于先确认人员组织信息。',
   'pages.dashboard.updateLog.entries.haoligo-employee-hire-introducer-r01.title':
     '入职登记增加入职介绍人',
   'pages.dashboard.updateLog.entries.haoligo-employee-hire-introducer-r01.description':

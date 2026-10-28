@@ -320,7 +320,16 @@ function openSinglePoHandoffDraft(
     documentFlow,
     sourceType,
   });
-  navigate(`${config.createPath}${search}`);
+  // 与报价→销售订单一致：navigate state 供 UniTab 新建页 initialValues 即时灌入，
+  // 避免仅靠 draft + setTimeout(setFieldsValue) 在 Strict Mode / 表单未挂载时丢明细。
+  navigate(`${config.createPath}${search}`, {
+    state: {
+      documentFlowCreate: {
+        ...createPayload,
+        ...documentFlow,
+      },
+    },
+  });
 }
 
 function startPoHandoffDraftQueue(

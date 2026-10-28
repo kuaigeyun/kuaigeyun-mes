@@ -163,8 +163,9 @@ def ensure_kingdee_v2_request_body(url: str, body: Dict[str, Any]) -> Dict[str, 
 
     即时库存、商品分类 getMalGoodsClass 等使用顶层字段（不是 data），不可强行包进 data。
     """
-    path = str(url or "").split("?", 1)[0].lower()
-    if "/kapi/v2/" not in path:
+    path = str(url or "").split("?", 1)[0].lower().replace("\\", "/")
+    # 相对路径常为 kapi/v2/...（无前导 /），须同样规范化
+    if "kapi/v2/" not in path:
         return body
     payload: Dict[str, Any] = dict(body) if isinstance(body, dict) else {}
     is_inventory = "getinventory" in path or "getinvacc" in path or "/imrealbal" in path
@@ -336,6 +337,10 @@ def _is_warehouse_path(path: str) -> bool:
     return "bd_warehouse" in _path_without_query(path).lower()
 
 
+def _is_location_path(path: str) -> bool:
+    return "bd_location" in _path_without_query(path).lower()
+
+
 def _is_material_batchquery_path(path: str) -> bool:
     """集团创建、子公司管理：batchQuery 仅剥离 createorg 筛选，管理组织 org_number 可选手工填写。"""
     lower = _path_without_query(path).lower().replace("\\", "/")
@@ -459,6 +464,13 @@ def prepare_kingdee_cosmic_outbound(
     body_out = ensure_kingdee_v2_request_body(url_out, body_out)
     org = resolve_kingdee_cosmic_createorg_number(cfg)
     lower = _path_without_query(url_out).lower()
+
+    # 仓位 getList 契约必含 data（可为空对象）。生产库接口体常只有 pageNo/pageSize；
+    # 仓库因注入 createorg 会顺带补上 data，仓位无组织字段时须在此保证，且不依赖连接器组织。
+    if _is_location_path(url_out) and "getlist" in lower:
+        data = body_out.get("data") if isinstance(body_out.get("data"), dict) else {}
+        body_out["data"] = dict(data)
+        method_out = "POST"
 
     if org:
         params_out = apply_connector_org_to_payload(params_out, org)

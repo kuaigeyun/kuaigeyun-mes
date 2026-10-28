@@ -1,5 +1,5 @@
 /**
- * 侧栏菜单图标：hover 时同尺寸从通用圆 Morphicons 形变到当前菜单图标。
+ * 侧栏菜单图标：hover 时同尺寸从空心正方形 Morphicons 形变到当前菜单图标。
  * 静止与离开后始终显示当前图标。
  *
  * antd/ProLayout 悬停常会重渲染图标；重挂载时补一次 :hover 检测，避免漏掉 mouseenter。
@@ -16,12 +16,12 @@ import {
 } from '../../utils/manufacturingIcons';
 import './MenuMorphIcon.less';
 
-/** 同尺寸起始形（完整 24 网格圆，不做近空白小变大） */
+/** 同尺寸起始形：Lucide 空心正方形（Square） */
 const MENU_MORPH_START: IconInput | null =
-  getLucideIconNode('Circle') || getLucideIconNode('Minus') || getLucideIconNode('Shapes');
+  getLucideIconNode('Square') || getLucideIconNode('Circle') || getLucideIconNode('Shapes');
 
-/** 约 0.35s 到位（形变比淡入更醒目；ζ≈1） */
-const MENU_MORPH_SPRING = { stiffness: 280, damping: 34 } as const;
+/** 约 0.8s 到位（临界阻尼 ζ≈1；Morphicons 无独立 speed，用 stiffness/damping） */
+const MENU_MORPH_SPRING = { stiffness: 48, damping: 14 } as const;
 
 const MENU_ITEM_SELECTOR =
   '.ant-menu-item, .ant-menu-submenu-title, .ant-pro-base-menu-inline-item, .ant-pro-base-menu-inline-submenu-title';
