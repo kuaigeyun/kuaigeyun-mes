@@ -148,6 +148,7 @@ import {
 } from '../services/menu';
 import { useUnifiedMenuData } from '../hooks/useUnifiedMenuData';
 import { ManufacturingIcons, resolveMenuIconComponent } from '../utils/manufacturingIcons';
+import { MenuMorphIcon } from '../components/menu-morph-icon/MenuMorphIcon';
 import { getAvatarUrl, getAvatarText, getAvatarFontSize, getCachedAvatarUrl, toRelativeIfLocalhost, isTextAvatarDisplay, getTextAvatarCircleStyle, getImageAvatarCircleStyle } from '../utils/avatar';
 import { triggerNew, hasNewHandler } from '../utils/globalNewShortcut';
 import { triggerSubmit, hasSubmitHandler } from '../utils/globalSubmitShortcut';
@@ -607,7 +608,7 @@ const getMenuIcon = (menuName: string, menuPath?: string): React.ReactNode => {
     };
 
   if (pathMap[menuPath]) {
-    return React.createElement(pathMap[menuPath], { size: 16 });
+    return <MenuMorphIcon lucideComponent={pathMap[menuPath]} size={16} />;
   }
 
   if (process.env.NODE_ENV === 'development') {
@@ -1175,7 +1176,7 @@ export default function BasicLayout({ children }: { children: React.ReactNode })
     if (rawIcon) {
       const IconComponent = resolveMenuIconComponent(rawIcon);
       if (IconComponent) {
-        iconElement = React.createElement(IconComponent, { size: 16 });
+        iconElement = <MenuMorphIcon iconKey={rawIcon} size={16} />;
       } else if (process.env.NODE_ENV === 'development') {
         console.error(
           `[sidebar-menu] icon "${rawIcon}" 未登记 ManufacturingIcons（path=${menu.path ?? ''}）。请改 manifest 为预置键，禁止兜底。`,

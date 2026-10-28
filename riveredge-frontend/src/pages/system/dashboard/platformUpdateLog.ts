@@ -44,6 +44,22 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'sidebar-menu-morphicons-hover-r01',
+    date: '2026-10-28',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.sidebar-menu-morphicons-hover-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.sidebar-menu-morphicons-hover-r01.description',
+  },
+  {
+    id: 'shipment-notify-inventory-detail-r01',
+    date: '2026-10-28',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.shipment-notify-inventory-detail-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.shipment-notify-inventory-detail-r01.description',
+  },
+  {
     id: 'outbound-confirm-stock-follow-line-wh-r01',
     date: '2026-10-28',
     type: 'fix',
