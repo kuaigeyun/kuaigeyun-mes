@@ -5,6 +5,7 @@
 """
 
 import httpx  # 仅用于异常类型
+import re
 import time
 from typing import Dict, Any, Optional, List
 
@@ -16,13 +17,26 @@ from tortoise.exceptions import IntegrityError
 from core.models.api import API
 from core.models.integration_config import IntegrationConfig
 from core.models.resource_category import RESOURCE_TYPE_API
-from core.schemas.api import APICreate, APIUpdate, APITestRequest, APIResponse
+from core.schemas.api import (
+    APIBulkUpsertFailedItem,
+    APIBulkUpsertResponse,
+    APICreate,
+    APIUpdate,
+    APITestRequest,
+    APIResponse,
+)
 from core.services.resource.resource_category_service import ResourceCategoryService
 from infra.exceptions.exceptions import NotFoundError, ValidationError
 from infra.config.infra_config import infra_settings as settings
 from core.utils.timezone_utils import resolve_business_datetime
 from core.config.integration_type_spec import is_business_system_connector_type
 from core.services.integration.connector_request import resolve_connector_request
+
+
+def normalize_api_code(raw: str) -> str:
+    """与前端 normalizeApiCode 对齐：仅保留 a-z0-9_，小写，最长 50。"""
+    text = re.sub(r"[^a-zA-Z0-9_]", "_", str(raw or ""))
+    return text.lower()[:50]
 
 
 class APIService:
@@ -178,6 +192,216 @@ class APIService:
         if integration_config_id or category_id:
             await api.fetch_related("integration_config", "category")
         return api
+
+    async def bulk_upsert_apis(
+        self,
+        tenant_id: int,
+        items: List[APICreate],
+    ) -> APIBulkUpsertResponse:
+        """
+        按 code 批量 upsert（导入备份还原）。
+
+        - 同批内预取已有接口 / 连接器 / 分类，避免 N+1
+        - 命中已有（含规范化 code 相同）则更新且不改原 code
+        - 新建走 create_or_revive，避免软删撞唯一键
+        - 单条失败不回滚整批
+        """
+        requested = list(items or [])
+        if not requested:
+            return APIBulkUpsertResponse(
+                created_count=0,
+                updated_count=0,
+                failed_count=0,
+                requested_count=0,
+                failed_items=[],
+            )
+        if len(requested) > 200:
+            raise ValidationError("单次最多导入 200 条接口")
+
+        existing_rows = await API.filter(
+            tenant_id=tenant_id,
+            deleted_at__isnull=True,
+        ).all()
+        by_code: Dict[str, API] = {}
+        by_norm: Dict[str, API] = {}
+        for row in existing_rows:
+            code = str(row.code or "").strip()
+            if not code:
+                continue
+            by_code[code] = row
+            norm = normalize_api_code(code)
+            if norm:
+                by_norm[norm] = row
+
+        conn_uuids = {
+            item.connection_uuid
+            for item in requested
+            if getattr(item, "connection_uuid", None) is not None
+        }
+        connectors_by_uuid: Dict[str, IntegrationConfig] = {}
+        if conn_uuids:
+            connectors = await IntegrationConfig.filter(
+                tenant_id=tenant_id,
+                uuid__in=[str(u) for u in conn_uuids],
+                deleted_at__isnull=True,
+            ).all()
+            connectors_by_uuid = {str(c.uuid): c for c in connectors}
+
+        cat_uuids = {
+            item.category_uuid
+            for item in requested
+            if getattr(item, "category_uuid", None) is not None
+        }
+        category_id_by_uuid: Dict[str, int] = {}
+        cat_service = ResourceCategoryService()
+        for cu in cat_uuids:
+            try:
+                category_id_by_uuid[str(cu)] = await cat_service.resolve_category_id(
+                    tenant_id,
+                    RESOURCE_TYPE_API,
+                    cu,
+                )
+            except Exception:
+                # 单条解析失败时在行级记失败
+                pass
+
+        created_ids: set[int] = set()
+        updated_ids: set[int] = set()
+        failed_items: List[APIBulkUpsertFailedItem] = []
+        to_update: Dict[int, API] = {}
+        now = resolve_business_datetime()
+
+        update_field_names = [
+            "name",
+            "description",
+            "path",
+            "method",
+            "sync_direction",
+            "request_headers",
+            "request_params",
+            "request_body",
+            "response_format",
+            "response_example",
+            "source_type_conversion_map",
+            "is_active",
+            "integration_config_id",
+            "category_id",
+            "updated_at",
+        ]
+
+        def _fail(index: int, code: Optional[str], reason: str) -> None:
+            failed_items.append(
+                APIBulkUpsertFailedItem(index=index, code=code, reason=reason)
+            )
+
+        def _resolve_existing(code_raw: str, code_norm: str) -> Optional[API]:
+            return by_code.get(code_raw) or by_norm.get(code_norm)
+
+        for index, item in enumerate(requested):
+            code_raw = str(item.code or "").strip()
+            name = str(item.name or "").strip()
+            path = str(item.path or "").strip()
+            method = str(item.method or "").strip().upper()
+            if not name or not code_raw or not path or not method:
+                _fail(index, code_raw or None, "缺少名称/代码/路径/请求方法")
+                continue
+            code_norm = normalize_api_code(code_raw)
+            if not code_norm:
+                _fail(index, code_raw, "接口代码无效")
+                continue
+
+            integration_config_id = None
+            if item.connection_uuid is not None:
+                conn = connectors_by_uuid.get(str(item.connection_uuid))
+                if not conn:
+                    _fail(index, code_raw, f"应用连接器不存在: {item.connection_uuid}")
+                    continue
+                if not is_business_system_connector_type(conn.type):
+                    _fail(index, code_raw, "仅支持绑定业务系统类应用连接器")
+                    continue
+                integration_config_id = conn.id
+
+            category_id = None
+            if item.category_uuid is not None:
+                category_id = category_id_by_uuid.get(str(item.category_uuid))
+                if category_id is None:
+                    _fail(index, code_raw, f"分类不存在: {item.category_uuid}")
+                    continue
+
+            # 同批内重复 code：后行覆盖前行（last-wins），不报失败
+            existing = _resolve_existing(code_raw, code_norm)
+            try:
+                if existing:
+                    existing.name = name
+                    existing.description = item.description
+                    existing.path = path
+                    existing.method = method
+                    existing.sync_direction = item.sync_direction or "pull"
+                    existing.request_headers = item.request_headers
+                    existing.request_params = item.request_params
+                    existing.request_body = item.request_body
+                    existing.response_format = item.response_format
+                    existing.response_example = item.response_example
+                    existing.source_type_conversion_map = item.source_type_conversion_map
+                    existing.is_active = True if item.is_active is None else bool(item.is_active)
+                    existing.integration_config_id = integration_config_id
+                    existing.category_id = category_id
+                    existing.updated_at = now
+                    eid = int(existing.id)
+                    to_update[eid] = existing
+                    by_code[str(existing.code)] = existing
+                    by_norm[normalize_api_code(str(existing.code))] = existing
+                    # 本批刚新建的，仍计 create；否则计 update
+                    if eid not in created_ids:
+                        updated_ids.add(eid)
+                else:
+                    fields = {
+                        "name": name,
+                        "description": item.description,
+                        "path": path,
+                        "method": method,
+                        "sync_direction": item.sync_direction or "pull",
+                        "request_headers": item.request_headers,
+                        "request_params": item.request_params,
+                        "request_body": item.request_body,
+                        "response_format": item.response_format,
+                        "response_example": item.response_example,
+                        "source_type_conversion_map": item.source_type_conversion_map,
+                        "is_active": True if item.is_active is None else bool(item.is_active),
+                        "is_system": bool(item.is_system) if item.is_system is not None else False,
+                        "integration_config_id": integration_config_id,
+                        "category_id": category_id,
+                    }
+                    created = await self._create_or_revive_api(
+                        tenant_id,
+                        code=code_norm,
+                        **fields,
+                    )
+                    by_code[str(created.code)] = created
+                    by_norm[normalize_api_code(str(created.code))] = created
+                    created_ids.add(int(created.id))
+            except ValidationError as exc:
+                _fail(index, code_raw, str(exc))
+            except IntegrityError as exc:
+                _fail(index, code_raw, f"写入冲突: {exc}")
+            except Exception as exc:
+                _fail(index, code_raw, str(exc) or "写入失败")
+
+        if to_update:
+            # 仅 bulk_update「库内已有」的行；本批新建的已在 create 时写完
+            update_rows = [
+                row for eid, row in to_update.items() if eid not in created_ids
+            ]
+            if update_rows:
+                await API.bulk_update(update_rows, fields=update_field_names)
+
+        return APIBulkUpsertResponse(
+            created_count=len(created_ids),
+            updated_count=len(updated_ids),
+            failed_count=len(failed_items),
+            requested_count=len(requested),
+            failed_items=failed_items,
+        )
 
     async def ensure_connector_api_presets(
         self,

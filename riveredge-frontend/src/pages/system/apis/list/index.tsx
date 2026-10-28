@@ -16,6 +16,7 @@ import {
   App,
   Popconfirm,
   Button,
+  Progress,
   Tag,
   Space,
 } from 'antd'
@@ -23,6 +24,7 @@ import { UNI_TABLE_MARKER_BADGE_COLUMN_DEFAULTS } from '../../../../utils/uniTab
 import { alignProColumns, GLOBAL_DOC_LIST_FIELD_RANK } from '../../../../apps/kuaizhizao/pages/sales-management/shared/documentFieldAlignment'
 import { renderSystemActiveTag, renderSystemTypeMarker } from '../../utils/systemListPresentation'
 import {
+  ClearOutlined,
   DatabaseOutlined,
 } from '@ant-design/icons'
 import { UniTable } from '../../../../components/uni-table'
@@ -30,6 +32,7 @@ import { SystemMasterDetailDrawer } from '../../shared/systemMasterDetailDrawer'
 import { getApiErrorMessage } from '../../../../utils/errorHandler'
 import {
   getAPIList,
+  getAPIListAllMatching,
   getAPIByUuid,
   createAPI,
   updateAPI,
@@ -49,10 +52,13 @@ import {
 import { rowActionKind, rowActionLabelKeep } from '../../../../components/uni-action'
 import {
   buildApiImportTemplate,
+  dedupeApisByNormalizedCode,
   exportApisToXlsx,
   importApisFromSpreadsheet,
+  planApiCodeDedup,
 } from '../../../../utils/apiImportExport'
 import { todaySiteDateString } from '../../../../utils/format'
+import { ImportResultModalContent } from '../../../../utils/importResultModalContent'
 import { buildListPageHelpViewConfig } from '../../../../components/page-help-wiki';
 import { useResourcePermissions } from '../../../../hooks/useResourcePermissions';
 import {
@@ -74,10 +80,11 @@ import { TwoColumnLayout } from '../../../../components/layout-templates';
  */
 const APIListPage: React.FC = () => {
   const { t } = useTranslation()
-  const { message: messageApi } = App.useApp()
+  const { message: messageApi, modal: modalApi } = App.useApp()
   const connectionPerms = useResourcePermissions('system:application-connection')
   const apiPerms = useResourcePermissions('system:api')
   const actionRef = useRef<ActionType>(null)
+  const [dedupeLoading, setDedupeLoading] = useState(false)
   const [selectedRowKeys, setSelectedRowKeys] = useState<React.Key[]>([])
 
   const reloadList = useCallback(() => {
@@ -401,6 +408,69 @@ const APIListPage: React.FC = () => {
     }
   }
 
+  /** 按规范化 code 清理导入产生的重复接口 */
+  const handleDedupeByCode = async () => {
+    if (dedupeLoading) return
+    setDedupeLoading(true)
+    try {
+      const all = await getAPIListAllMatching()
+      const plan = planApiCodeDedup(all)
+      if (plan.removeCount === 0) {
+        messageApi.info(
+          plan.skippedSystemCount > 0
+            ? t('pages.system.apis.dedupeOnlySystemLeft', { count: plan.skippedSystemCount })
+            : t('pages.system.apis.dedupeNoDuplicates'),
+        )
+        return
+      }
+      modalApi.confirm({
+        title: t('pages.system.apis.dedupeConfirmTitle'),
+        content: t('pages.system.apis.dedupeConfirmContent', {
+          groups: plan.groups.length,
+          remove: plan.removeCount,
+          skipped: plan.skippedSystemCount,
+        }),
+        okText: t('pages.system.apis.dedupeConfirmOk'),
+        cancelText: t('common.cancel'),
+        onOk: async () => {
+          const hide = messageApi.loading(t('pages.system.apis.dedupeRunning'), 0)
+          try {
+            const result = await dedupeApisByNormalizedCode()
+            hide()
+            if (result.failed > 0) {
+              messageApi.warning(
+                t('pages.system.apis.dedupeDonePartial', {
+                  deleted: result.deleted,
+                  failed: result.failed,
+                  groups: result.groupCount,
+                }),
+              )
+            } else {
+              messageApi.success(
+                t('pages.system.apis.dedupeDone', {
+                  deleted: result.deleted,
+                  groups: result.groupCount,
+                }),
+              )
+            }
+            setSelectedRowKeys([])
+            actionRef.current?.reload()
+            void reloadCategories()
+          } catch (error: unknown) {
+            hide()
+            messageApi.error(
+              getApiErrorMessage(error) || t('pages.system.apis.dedupeFailed'),
+            )
+          }
+        },
+      })
+    } catch (error: unknown) {
+      messageApi.error(getApiErrorMessage(error) || t('pages.system.apis.dedupeFailed'))
+    } finally {
+      setDedupeLoading(false)
+    }
+  }
+
   /**
    * 处理测试接口
    */
@@ -700,15 +770,31 @@ const APIListPage: React.FC = () => {
           deleteConfirmTitle={t('pages.system.apis.batchDeleteTitle')}
           deleteConfirmDescription={(c) => t('pages.system.apis.batchDeleteDescription', { count: c })}
           toolBarActionsAfterDelete={
-            apiPerms.canCreate
+            apiPerms.canCreate || apiPerms.canDelete
               ? [
-                  <Button
-                    key="api-library"
-                    icon={<DatabaseOutlined />}
-                    onClick={() => setLibraryModalOpen(true)}
-                  >
-                    {t('pages.system.apis.libraryButton')}
-                  </Button>,
+                  ...(apiPerms.canCreate
+                    ? [
+                        <Button
+                          key="api-library"
+                          icon={<DatabaseOutlined />}
+                          onClick={() => setLibraryModalOpen(true)}
+                        >
+                          {t('pages.system.apis.libraryButton')}
+                        </Button>,
+                      ]
+                    : []),
+                  ...(apiPerms.canDelete
+                    ? [
+                        <Button
+                          key="api-dedupe"
+                          icon={<ClearOutlined />}
+                          loading={dedupeLoading}
+                          onClick={() => void handleDedupeByCode()}
+                        >
+                          {t('pages.system.apis.dedupeButton')}
+                        </Button>,
+                      ]
+                    : []),
                 ]
               : undefined
           }
@@ -724,27 +810,83 @@ const APIListPage: React.FC = () => {
               messageApi.warning(t('pages.system.apis.fillImportData'))
               return
             }
+            const progressModal = modalApi.info({
+              title: t('pages.system.apis.importProgressTitle'),
+              content: (
+                <div>
+                  <Progress percent={0} status="active" />
+                  <p style={{ marginTop: 16 }}>{t('pages.system.apis.importProgressPreparing')}</p>
+                </div>
+              ),
+              okButtonProps: { style: { display: 'none' } },
+              closable: false,
+              mask: { closable: false },
+              keyboard: false,
+            })
             try {
               const result = await importApisFromSpreadsheet({
                 t,
                 data,
                 connections: connectionItems,
+                onProgress: (done, totalRows, partial) => {
+                  const percent =
+                    totalRows > 0 ? Math.min(100, Math.round((done / totalRows) * 100)) : 0
+                  progressModal.update({
+                    content: (
+                      <div>
+                        <Progress percent={percent} status="active" />
+                        <p style={{ marginTop: 16 }}>
+                          {t('pages.system.apis.importProgressLine', {
+                            done,
+                            total: totalRows,
+                          })}
+                        </p>
+                        <p style={{ marginTop: 8, color: 'rgba(0,0,0,0.65)' }}>
+                          {t('pages.system.apis.importProgressCounts', {
+                            created: partial.created,
+                            updated: partial.updated,
+                            failed: partial.failed,
+                          })}
+                        </p>
+                      </div>
+                    ),
+                  })
+                },
               })
-              const total = result.created + result.updated
-              if (total === 0 && result.failed === 0) {
+              progressModal.destroy()
+              const successCount = result.created + result.updated
+              if (successCount === 0 && result.failed === 0) {
                 messageApi.warning(t('pages.system.apis.fillImportData'))
                 return
               }
-              messageApi.success(
-                t('pages.system.apis.importBackupResult', {
-                  created: result.created,
-                  updated: result.updated,
-                  failed: result.failed,
-                }),
-              )
+              if (result.failed > 0) {
+                modalApi.warning({
+                  title: t('pages.system.apis.importResultTitle'),
+                  width: 720,
+                  content: (
+                    <ImportResultModalContent
+                      successCount={successCount}
+                      failureCount={result.failed}
+                      errors={result.errors.map(e => ({
+                        row: e.row,
+                        error: e.code ? `[${e.code}] ${e.error}` : e.error,
+                      }))}
+                    />
+                  ),
+                })
+              } else {
+                messageApi.success(
+                  t('pages.system.apis.importBackupResult', {
+                    created: result.created,
+                    updated: result.updated,
+                    failed: result.failed,
+                  }),
+                )
+              }
               actionRef.current?.reload()
               reloadCategories()
             } catch (error: any) {
+              progressModal.destroy()
               messageApi.error(getApiErrorMessage(error) || t('pages.system.apis.importFailed'))
             }
           }}

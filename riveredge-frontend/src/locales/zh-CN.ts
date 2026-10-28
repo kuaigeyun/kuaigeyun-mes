@@ -3249,7 +3249,6 @@ export default {
   'app.kuaiiot.field.brokerPort': 'Broker 端口',
   'app.kuaiiot.field.topicFilter': 'Topic 订阅',
   'app.kuaiiot.field.publishTopic': '发送主题',
-  'app.kuaiiot.field.direction': '接入/发送',
   'app.kuaiiot.field.publishConnection': '发送 MQTT',
   'app.kuaiiot.field.commandCode': '指令码',
   'app.kuaiiot.tab.directionAll': '全部',
@@ -31407,6 +31406,12 @@ export default {
   'pages.system.apis.importSuccessCount': '成功导入 {{count}} 条',
   'pages.system.apis.importBackupResult':
     '导入完成：新建 {{created}} 条，更新 {{updated}} 条，失败 {{failed}} 条',
+  'pages.system.apis.importProgressTitle': '正在导入接口',
+  'pages.system.apis.importProgressPreparing': '正在准备导入…',
+  'pages.system.apis.importProgressLine': '已处理 {{done}} / {{total}} 条…',
+  'pages.system.apis.importProgressCounts':
+    '新建 {{created}} · 更新 {{updated}} · 失败 {{failed}}',
+  'pages.system.apis.importResultTitle': '接口导入结果',
   'pages.system.apis.importFailed': '导入失败',
   'pages.system.apis.exportSuccess': '导出成功',
   'pages.system.apis.exportSuccessCount': '已导出 {{count}} 条接口（含请求体等完整配置，可直接再导入）',
@@ -31417,6 +31422,19 @@ export default {
   'pages.system.apis.exportColumnCategoryName': '分类名称',
   'pages.system.apis.exportColumnSourceTypeConversionMap': '来源类型编码转换',
   'pages.system.apis.createButton': '新建接口',
+  'pages.system.apis.dedupeButton': '清理重复',
+  'pages.system.apis.dedupeNoDuplicates': '没有重复数据',
+  'pages.system.apis.dedupeOnlySystemLeft':
+    '有 {{count}} 条重复属于系统内置数据，不能删除',
+  'pages.system.apis.dedupeConfirmTitle': '清理重复数据？',
+  'pages.system.apis.dedupeConfirmContent':
+    '发现 {{groups}} 组重复，将删除 {{remove}} 条，每组保留最早的一条；系统内置跳过 {{skipped}} 条。删除后无法恢复。',
+  'pages.system.apis.dedupeConfirmOk': '开始清理',
+  'pages.system.apis.dedupeRunning': '正在清理重复数据…',
+  'pages.system.apis.dedupeDone': '已清理 {{deleted}} 条重复数据（{{groups}} 组）',
+  'pages.system.apis.dedupeDonePartial':
+    '清理完成：成功 {{deleted}} 条，失败 {{failed}} 条（共 {{groups}} 组）',
+  'pages.system.apis.dedupeFailed': '清理失败',
   'pages.system.apis.libraryButton': '接口库',
   'pages.system.apis.libraryTitle': '接口库',
   'pages.system.apis.libraryHint': '从系统预置接口包一键加载到本组织，已存在的接口将自动跳过。',

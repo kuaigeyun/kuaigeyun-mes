@@ -12,6 +12,8 @@ from core.schemas.api import (
     APICreate,
     APIUpdate,
     APIResponse,
+    APIBulkUpsertRequest,
+    APIBulkUpsertResponse,
     APITestRequest,
     APITestResponse,
     APIProbeRequest,
@@ -450,6 +452,45 @@ async def get_kingdee_execute_bill_query_catalog(
     )
 
     return KingdeeExecuteBillQueryCatalogResponse(items=list_kingdee_execute_bill_query_catalog())
+
+
+@router.post(
+    "/actions/bulk-upsert",
+    response_model=APIBulkUpsertResponse,
+    summary="批量按 code 导入/还原接口（分片 upsert）",
+    dependencies=[
+        Depends(
+            require_permission_codes(
+                "system:api:create",
+                "system:api:update",
+                require_all=False,
+            )
+        )
+    ],
+)
+async def bulk_upsert_apis(
+    data: APIBulkUpsertRequest,
+    current_user: User = Depends(soil_get_current_user),
+    tenant_id: int = Depends(get_current_tenant),
+):
+    """
+    接口导入分片写入：按 code 存在则更新、否则新建。
+
+    - 单次最多 200 条；前端按分片循环调用。
+    - 单条失败不回滚已成功行，失败原因见 failed_items。
+    """
+    try:
+        return await APIService().bulk_upsert_apis(tenant_id, list(data.items))
+    except ValidationError as e:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail=str(e),
+        )
+    except Exception as e:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"批量导入接口失败: {str(e)}",
+        )
 
 
 @router.post("/actions/probe-draft", response_model=APITestResponse)

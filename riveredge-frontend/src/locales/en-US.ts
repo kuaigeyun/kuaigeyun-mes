@@ -4745,7 +4745,6 @@ export default {
   'app.kuaizhizao.workReporting.formReportedQtyRequired': 'Enter reported quantity',
   'app.kuaizhizao.workReporting.formReportedQtyAuto': 'Reported qty (auto sum): ',
   'app.kuaizhizao.workReporting.formQualifiedQtyRequired': 'Enter qualified quantity',
-  'app.kuaizhizao.workReporting.defectCreateAfterReportFailed': 'Reporting saved, but creating the defect record failed',
   'app.kuaizhizao.workReporting.defectBindOperationFailed': 'Defect type was created, but binding it to the operation failed. Bind it in master data.',
   'app.kuaizhizao.workReporting.formWorkHoursPlaceholder': 'Optional, defaults to 0',
   'app.kuaizhizao.workReporting.formRemarksPlaceholder': 'Enter remarks',
@@ -22906,11 +22905,30 @@ export default {
   'pages.system.apis.importSuccessCount': '{{count}} record(s) imported',
   'pages.system.apis.importBackupResult':
     'Import finished: {{created}} created, {{updated}} updated, {{failed}} failed',
+  'pages.system.apis.importProgressTitle': 'Importing APIs',
+  'pages.system.apis.importProgressPreparing': 'Preparing import…',
+  'pages.system.apis.importProgressLine': 'Processed {{done}} / {{total}}…',
+  'pages.system.apis.importProgressCounts':
+    'Created {{created}} · Updated {{updated}} · Failed {{failed}}',
+  'pages.system.apis.importResultTitle': 'API import result',
   'pages.system.apis.importFailed': 'Import failed',
   'pages.system.apis.exportSuccess': 'Export succeeded',
   'pages.system.apis.exportSuccessCount':
     'Exported {{count}} API(s) with full request body details (re-importable backup)',
   'pages.system.apis.exportFailed': 'Export failed',
+  'pages.system.apis.dedupeButton': 'Remove duplicates',
+  'pages.system.apis.dedupeNoDuplicates': 'No duplicate data',
+  'pages.system.apis.dedupeOnlySystemLeft':
+    '{{count}} duplicate(s) are built-in and cannot be deleted',
+  'pages.system.apis.dedupeConfirmTitle': 'Remove duplicate data?',
+  'pages.system.apis.dedupeConfirmContent':
+    'Found {{groups}} duplicate group(s). Will delete {{remove}} row(s) and keep the earliest in each group; skip {{skipped}} built-in row(s). This cannot be undone.',
+  'pages.system.apis.dedupeConfirmOk': 'Clean up',
+  'pages.system.apis.dedupeRunning': 'Removing duplicates…',
+  'pages.system.apis.dedupeDone': 'Removed {{deleted}} duplicate(s) in {{groups}} group(s)',
+  'pages.system.apis.dedupeDonePartial':
+    'Done: {{deleted}} removed, {{failed}} failed ({{groups}} group(s))',
+  'pages.system.apis.dedupeFailed': 'Cleanup failed',
   'pages.system.apis.exportColumnConnectionUuid': 'Connector UUID',
   'pages.system.apis.exportColumnConnectionCode': 'Connector code',
   'pages.system.apis.exportColumnCategoryUuid': 'Category UUID',

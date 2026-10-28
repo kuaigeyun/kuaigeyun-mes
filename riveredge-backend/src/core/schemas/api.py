@@ -221,3 +221,35 @@ class SubmitOfficialApiLibraryResponse(BaseModel):
     api_count: int = Field(..., description="提交接口数")
     status: str = Field(..., description="状态")
 
+
+class APIBulkUpsertFailedItem(BaseModel):
+    """批量导入失败项（index 与请求 items 下标对齐，从 0 起）"""
+
+    index: int = Field(..., description="请求 items 下标（从 0 起）")
+    code: Optional[str] = Field(None, description="接口代码（若有）")
+    reason: str = Field(..., description="失败原因")
+
+
+class APIBulkUpsertRequest(BaseModel):
+    """批量按 code upsert 接口（导入分片；单次最多 200）"""
+
+    items: List[APICreate] = Field(
+        ...,
+        min_length=1,
+        max_length=200,
+        description="待导入接口列表（单次最多 200）",
+    )
+
+
+class APIBulkUpsertResponse(BaseModel):
+    """批量 upsert 结果"""
+
+    created_count: int = Field(..., description="新建数量")
+    updated_count: int = Field(..., description="更新数量")
+    failed_count: int = Field(..., description="失败数量")
+    requested_count: int = Field(..., description="请求条目数")
+    failed_items: List[APIBulkUpsertFailedItem] = Field(
+        default_factory=list,
+        description="失败明细",
+    )
+

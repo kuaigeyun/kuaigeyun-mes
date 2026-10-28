@@ -4,13 +4,17 @@
 
 import type { TFunction } from 'i18next';
 import {
-  createAPI,
+  bulkUpsertAPIs,
+  deleteAPI,
   getAPIByUuid,
   getAPIListAllMatching,
-  updateAPI,
   type API,
   type CreateAPIData,
 } from '../services/apiManagement';
+import { getApiErrorMessage } from './errorHandler';
+
+/** 与后端 bulk-upsert 上限一致 */
+const API_IMPORT_CHUNK_SIZE = 100;
 import type { IntegrationConfig } from '../services/integrationConfig';
 import {
   listResourceCategories,
@@ -206,11 +210,38 @@ function asBool(raw: unknown, defaultValue = true): boolean {
   return defaultValue;
 }
 
-function normalizeApiCode(raw: string): string {
+/** 与表单 code 规则对齐：仅保留 a-z0-9_，小写，最长 50。 */
+export function normalizeApiCode(raw: string): string {
   return String(raw)
     .replace(/[^a-zA-Z0-9_]/g, '_')
     .toLowerCase()
     .slice(0, 50);
+}
+
+/**
+ * 解析数据行起始下标：模板为「表头 + 示例 + 数据」；导出文件常无示例行。
+ * 若第 2 行（index=1）像示例则从 index=2 起，否则整表数据从 index=1 起。
+ */
+export function resolveApiImportDataStartRow(
+  data: any[][],
+  headerIndexMap: Record<string, number>,
+): number {
+  if (!data || data.length < 2) return 2;
+  const row1 = data[1];
+  if (!Array.isArray(row1)) return 2;
+  const codeIdx = headerIndexMap.code;
+  const nameIdx = headerIndexMap.name;
+  const code1 =
+    codeIdx != null ? String(row1[codeIdx] ?? '').trim() : '';
+  const name1 =
+    nameIdx != null ? String(row1[nameIdx] ?? '').trim() : '';
+  const normalizedCode = code1 ? normalizeApiCode(code1) : '';
+  const looksLikeExample =
+    !code1 ||
+    normalizedCode === 'example_api' ||
+    name1.includes('示例') ||
+    name1.toLowerCase().includes('example');
+  return looksLikeExample ? 2 : 1;
 }
 
 function resolveSyncDirection(
@@ -314,7 +345,18 @@ export async function exportApisToXlsx(options: {
   if (items.length === 0) return 0;
   const records = buildApiExportRecords(items, options.connections || []);
   assertExportCellsWithinLimit(records);
-  await downloadRecordsAsXlsx(records, buildApiExportColumns(options.t), options.fileName);
+  const columns = buildApiExportColumns(options.t);
+  const tpl = buildApiImportTemplate(options.t);
+  // 与导入约定一致：表头 + 示例行 + 数据，导出文件可直接再导入
+  const exampleRecord: Record<string, unknown> = {};
+  API_IMPORT_FIELDS.forEach((field, index) => {
+    exampleRecord[field.field] = tpl.importExampleRow[index] ?? '';
+  });
+  await downloadRecordsAsXlsx(
+    [exampleRecord, ...records],
+    columns,
+    options.fileName,
+  );
   return items.length;
 }
 
@@ -363,25 +405,97 @@ function resolveCategoryUuid(
   return undefined;
 }
 
+export interface ApiImportRowError {
+  /** Excel/表格行号（从 1 起，含表头） */
+  row: number;
+  code?: string;
+  error: string;
+}
+
 export interface ApiImportResult {
   created: number;
   updated: number;
   failed: number;
+  /** 有效数据行总数（跳过空行后） */
+  total: number;
+  errors: ApiImportRowError[];
 }
 
+function sleepMs(ms: number): Promise<void> {
+  const delay = Math.max(0, Math.trunc(ms));
+  if (delay <= 0) return Promise.resolve();
+  return new Promise(resolve => setTimeout(resolve, delay));
+}
+
+function isWriteRateLimitError(error: unknown): boolean {
+  const err = error as { response?: { status?: number }; message?: string };
+  if (err?.response?.status === 429) return true;
+  return String(err?.message ?? '').includes('过于频繁');
+}
+
+function retryAfterMsFromError(error: unknown): number {
+  const headers = (error as { response?: { headers?: Record<string, string> } })?.response
+    ?.headers;
+  const raw = headers?.['retry-after'] ?? headers?.['Retry-After'];
+  const seconds = raw != null ? Number.parseInt(String(raw), 10) : Number.NaN;
+  if (Number.isFinite(seconds) && seconds > 0) return seconds * 1000;
+  return 60_000;
+}
+
+async function invokeWriteWithRateLimitRetry(
+  write: () => Promise<void>,
+  maxRateLimitRetries: number,
+): Promise<void> {
+  let rateLimitAttempts = 0;
+  for (;;) {
+    try {
+      await write();
+      return;
+    } catch (error: unknown) {
+      if (!isWriteRateLimitError(error) || rateLimitAttempts >= maxRateLimitRetries) {
+        throw error;
+      }
+      rateLimitAttempts += 1;
+      await sleepMs(retryAfterMsFromError(error));
+    }
+  }
+}
+
+type ApiImportPreparedRow = {
+  sheetRowNo: number;
+  codeRaw: string;
+  payload: CreateAPIData;
+};
+
 /**
- * 从导入表格还原接口：按 code 存在则更新（备份恢复），否则新建。
- * 表格第 0 行表头，第 1 行示例，第 2 行起为数据（与 UniTable 导入约定一致）。
+ * 从导入表格还原接口：按 code 分片 bulk-upsert（备份恢复）。
+ * 表格第 0 行表头，第 1 行示例，其后为数据（无示例行时自动识别）。
  */
 export async function importApisFromSpreadsheet(options: {
   t: TFunction;
   data: any[][];
   connections: IntegrationConfig[];
+  onProgress?: (done: number, total: number, partial: ApiImportResult) => void;
+  maxRateLimitRetries?: number;
+  chunkSize?: number;
 }): Promise<ApiImportResult> {
   const { t, data, connections } = options;
+  const empty: ApiImportResult = {
+    created: 0,
+    updated: 0,
+    failed: 0,
+    total: 0,
+    errors: [],
+  };
   if (!data || data.length < 2) {
-    return { created: 0, updated: 0, failed: 0 };
+    return empty;
   }
+
+  const maxRateLimitRetries = Math.max(0, Math.trunc(options.maxRateLimitRetries ?? 8));
+  const chunkSize = Math.min(
+    200,
+    Math.max(1, Math.trunc(options.chunkSize ?? API_IMPORT_CHUNK_SIZE)),
+  );
 
   const tpl = buildApiImportTemplate(t);
   const headers = (data[0] || []).map((h: any) =>
@@ -390,20 +504,18 @@ export async function importApisFromSpreadsheet(options: {
       .trim(),
   );
   const headerIndexMap = resolveFactoryImportHeaderIndexMap(headers, tpl.importHeaderMap);
-  const rows = data
-    .slice(2)
-    .filter((row: any[]) => Array.isArray(row) && row.some(c => c != null && String(c).trim()));
+  const dataStartRow = resolveApiImportDataStartRow(data, headerIndexMap);
+  const rawRows = data.slice(dataStartRow);
 
-  const [existingApis, categoryRes] = await Promise.all([
-    getAPIListAllMatching(),
-    listResourceCategories('api').catch(() => ({ items: [] as ResourceCategory[] })),
-  ]);
-  const existingByCode = new Map(existingApis.map(api => [api.code, api]));
+  const categoryRes = await listResourceCategories('api').catch(() => ({
+    items: [] as ResourceCategory[],
+  }));
   const categories = categoryRes.items || [];
 
   let created = 0;
   let updated = 0;
   let failed = 0;
+  const errors: ApiImportRowError[] = [];
 
   const cell = (row: any[], field: string): unknown => {
     const idx = headerIndexMap[field];
@@ -411,19 +523,33 @@ export async function importApisFromSpreadsheet(options: {
     return row[idx];
   };
 
-  for (const row of rows) {
+  const prepared: ApiImportPreparedRow[] = [];
+  for (let i = 0; i < rawRows.length; i += 1) {
+    const row = rawRows[i];
+    if (!Array.isArray(row) || !row.some(c => c != null && String(c).trim())) continue;
+    const sheetRowNo = dataStartRow + i + 1;
     const name = String(cell(row, 'name') ?? '').trim();
     const codeRaw = String(cell(row, 'code') ?? '').trim();
     const path = String(cell(row, 'path') ?? '').trim();
     const method = String(cell(row, 'method') ?? '')
       .trim()
       .toUpperCase();
+    if (normalizeApiCode(codeRaw) === 'example_api') continue;
     if (!name || !codeRaw || !path || !method) {
       failed += 1;
+      errors.push({
+        row: sheetRowNo,
+        code: codeRaw || undefined,
+        error: '缺少名称/代码/路径/请求方法',
+      });
       continue;
     }
-
     const code = normalizeApiCode(codeRaw);
+    if (!code) {
+      failed += 1;
+      errors.push({ row: sheetRowNo, code: codeRaw, error: '接口代码无效' });
+      continue;
+    }
     const payload: CreateAPIData = {
       name,
       code,
@@ -445,7 +571,6 @@ export async function importApisFromSpreadsheet(options: {
         cell(row, 'source_type_conversion_map'),
       ) as CreateAPIData['source_type_conversion_map'],
     };
-
     const connectionUuid = resolveConnectionUuid(
       {
         connection_uuid: String(cell(row, 'connection_uuid') ?? ''),
@@ -457,7 +582,6 @@ export async function importApisFromSpreadsheet(options: {
     if (connectionUuid !== undefined) {
       payload.connection_uuid = connectionUuid;
     }
-
     const categoryUuid = resolveCategoryUuid(
       {
         category_uuid: String(cell(row, 'category_uuid') ?? ''),
@@ -468,22 +592,181 @@ export async function importApisFromSpreadsheet(options: {
     if (categoryUuid !== undefined) {
       payload.category_uuid = categoryUuid;
     }
+    prepared.push({ sheetRowNo, codeRaw, payload });
+  }
 
+  const total = prepared.length + failed;
+  const snapshot = (): ApiImportResult => ({
+    created,
+    updated,
+    failed,
+    total,
+    errors: [...errors],
+  });
+  options.onProgress?.(failed, Math.max(total, 1), snapshot());
+
+  for (let offset = 0; offset < prepared.length; offset += chunkSize) {
+    const chunk = prepared.slice(offset, offset + chunkSize);
     try {
-      const existing = existingByCode.get(code);
-      if (existing) {
-        const { is_system: _ignored, ...updatePayload } = payload;
-        await updateAPI(existing.uuid, updatePayload);
-        updated += 1;
-      } else {
-        const createdApi = await createAPI(payload);
-        existingByCode.set(code, createdApi);
-        created += 1;
+      let res!: Awaited<ReturnType<typeof bulkUpsertAPIs>>;
+      await invokeWriteWithRateLimitRetry(async () => {
+        res = await bulkUpsertAPIs(chunk.map(r => r.payload));
+      }, maxRateLimitRetries);
+      created += Number(res.created_count || 0);
+      updated += Number(res.updated_count || 0);
+      for (const item of res.failed_items || []) {
+        const local = chunk[item.index];
+        failed += 1;
+        errors.push({
+          row: local?.sheetRowNo ?? offset + item.index + 1,
+          code: item.code || local?.codeRaw,
+          error: item.reason || '写入失败',
+        });
       }
-    } catch {
-      failed += 1;
+    } catch (error: unknown) {
+      const reason = getApiErrorMessage(error, '分片写入失败');
+      for (const row of chunk) {
+        failed += 1;
+        errors.push({ row: row.sheetRowNo, code: row.codeRaw, error: reason });
+      }
+    }
+    options.onProgress?.(
+      Math.min(failed + created + updated, total),
+      Math.max(total, 1),
+      snapshot(),
+    );
+  }
+
+  return snapshot();
+}
+
+export interface ApiCodeDedupGroup {
+  /** 规范化后的 code，用于归并 */
+  normalizedCode: string;
+  keep: API;
+  remove: API[];
+}
+
+export interface ApiCodeDedupPlan {
+  groups: ApiCodeDedupGroup[];
+  /** 将删除的条数（不含系统接口） */
+  removeCount: number;
+  /** 因系统接口跳过删除的条数 */
+  skippedSystemCount: number;
+}
+
+function apiCreatedAtMs(api: API): number {
+  const ms = api.created_at ? Date.parse(String(api.created_at)) : Number.NaN;
+  return Number.isFinite(ms) ? ms : Number.MAX_SAFE_INTEGER;
+}
+
+/** 同组内保留优先级：系统接口 > 更早创建 > 已是合法 code 形态 */
+function pickApiToKeep(candidates: API[]): API {
+  return [...candidates].sort((a, b) => {
+    const sys = Number(!!b.is_system) - Number(!!a.is_system);
+    if (sys !== 0) return sys;
+    const byTime = apiCreatedAtMs(a) - apiCreatedAtMs(b);
+    if (byTime !== 0) return byTime;
+    const aClean = normalizeApiCode(a.code) === String(a.code || '').trim() ? 1 : 0;
+    const bClean = normalizeApiCode(b.code) === String(b.code || '').trim() ? 1 : 0;
+    if (bClean !== aClean) return bClean - aClean;
+    return String(a.uuid).localeCompare(String(b.uuid));
+  })[0];
+}
+
+/**
+ * 按规范化 code 归并重复接口：保留每组一条，其余待删。
+ * 系统接口不会进入 remove 列表。
+ */
+export function planApiCodeDedup(apis: API[]): ApiCodeDedupPlan {
+  const byKey = new Map<string, API[]>();
+  for (const api of apis) {
+    const raw = String(api.code ?? '').trim();
+    if (!raw) continue;
+    const key = normalizeApiCode(raw) || raw;
+    const list = byKey.get(key);
+    if (list) list.push(api);
+    else byKey.set(key, [api]);
+  }
+
+  const groups: ApiCodeDedupGroup[] = [];
+  let removeCount = 0;
+  let skippedSystemCount = 0;
+
+  for (const [normalizedCode, list] of byKey) {
+    if (list.length < 2) continue;
+    const keep = pickApiToKeep(list);
+    const remove: API[] = [];
+    for (const api of list) {
+      if (api.uuid === keep.uuid) continue;
+      if (api.is_system) {
+        skippedSystemCount += 1;
+        continue;
+      }
+      remove.push(api);
+    }
+    if (remove.length === 0) continue;
+    groups.push({ normalizedCode, keep, remove });
+    removeCount += remove.length;
+  }
+
+  return { groups, removeCount, skippedSystemCount };
+}
+
+export interface ApiCodeDedupResult {
+  deleted: number;
+  failed: number;
+  skippedSystem: number;
+  groupCount: number;
+}
+
+/**
+ * 扫描全量接口，按规范化 code 删除重复项（保留更早/系统优先的那条）。
+ * 删除带写限流重试，避免批量清理时成片 429。
+ */
+export async function dedupeApisByNormalizedCode(options?: {
+  onProgress?: (done: number, total: number) => void;
+  maxRateLimitRetries?: number;
+  delayBetweenDeletesMs?: number;
+}): Promise<ApiCodeDedupResult> {
+  const maxRateLimitRetries = Math.max(0, Math.trunc(options?.maxRateLimitRetries ?? 8));
+  const delayBetweenDeletesMs = Math.max(0, Math.trunc(options?.delayBetweenDeletesMs ?? 80));
+  const all = await getAPIListAllMatching();
+  const plan = planApiCodeDedup(all);
+  const toDelete = plan.groups.flatMap(g => g.remove);
+  let deleted = 0;
+  let failed = 0;
+
+  for (let i = 0; i < toDelete.length; i += 1) {
+    const api = toDelete[i];
+    let rateLimitAttempts = 0;
+    for (;;) {
+      try {
+        await deleteAPI(api.uuid);
+        deleted += 1;
+        break;
+      } catch (error: unknown) {
+        if (isWriteRateLimitError(error) && rateLimitAttempts < maxRateLimitRetries) {
+          rateLimitAttempts += 1;
+          await sleepMs(retryAfterMsFromError(error));
+          continue;
+        }
+        failed += 1;
+        // 保留原因便于调试，但不中断整批
+        void getApiErrorMessage(error);
+        break;
+      }
+    }
+    options?.onProgress?.(i + 1, toDelete.length);
+    if (delayBetweenDeletesMs > 0 && i + 1 < toDelete.length) {
+      await sleepMs(delayBetweenDeletesMs);
     }
   }
 
-  return { created, updated, failed };
+  return {
+    deleted,
+    failed,
+    skippedSystem: plan.skippedSystemCount,
+    groupCount: plan.groups.length,
+  };
 }
