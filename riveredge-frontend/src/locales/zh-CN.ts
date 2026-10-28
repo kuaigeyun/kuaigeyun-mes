@@ -32426,10 +32426,14 @@ export default {
     '自定义 getsupplier 在接口测试/同步拉数时会误走标品 supplier 升级逻辑，把路径改回 bd_supplier/query。已排除 getsupplier，并在 test_api 时自动写回 fd81/bd_supplier/getsupplier。',
   'app.kuaizhizao.documentFlow.openedDownstreamCreate': '已打开{{target}}新建页，请确认后保存',
   'app.kuaizhizao.documentFlow.draftMissing': '下游新建草稿不存在，请从源单据重新下推',
+  'pages.dashboard.updateLog.entries.shipment-notice-item-deleted-at-filter-r01.title':
+    '发货通知通知仓库报错已修复',
+  'pages.dashboard.updateLog.entries.shipment-notice-item-deleted-at-filter-r01.description':
+    '修复库存校验误对发货通知明细使用 deleted_at 过滤导致 Unknown filter param，通知仓库可正常校验与提交。',
   'pages.dashboard.updateLog.entries.sidebar-menu-morphicons-hover-r01.title':
     '左侧菜单图标悬停形变',
   'pages.dashboard.updateLog.entries.sidebar-menu-morphicons-hover-r01.description':
-    '侧栏悬停时从统一圆形起始图标形变到当前菜单 Lucide 图标；静止与离开后始终显示当前图标。',
+    '侧栏悬停时同尺寸从通用圆形 Morphicons 形变到当前菜单图标；静止与离开后始终显示当前图标。',
   'pages.dashboard.updateLog.entries.shipment-notify-inventory-detail-r01.title':
     '通知仓库库存不足提示更清晰',
   'pages.dashboard.updateLog.entries.shipment-notify-inventory-detail-r01.description':

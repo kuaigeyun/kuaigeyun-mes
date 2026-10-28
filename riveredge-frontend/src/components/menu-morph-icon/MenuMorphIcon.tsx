@@ -1,10 +1,12 @@
 /**
- * 侧栏菜单图标：hover 时从统一「起始通用图标」Morphicons 形变到当前菜单图标；
- * 静止态始终显示当前图标，离开后不停留在通用图标。
+ * 侧栏菜单图标：hover 时同尺寸从通用圆 Morphicons 形变到当前菜单图标。
+ * 静止与离开后始终显示当前图标。
+ *
+ * antd/ProLayout 悬停常会重渲染图标；重挂载时补一次 :hover 检测，避免漏掉 mouseenter。
  */
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { MorphIcon, type MorphHandle } from 'morphicons/react';
+import { MorphIcon, type MorphHandle, type IconInput } from 'morphicons/react';
 import type { IconNode } from 'lucide';
 import { getLucideIconNode } from '../../utils/lucideIconNodes';
 import {
@@ -12,13 +14,17 @@ import {
   resolveMenuIconComponent,
   resolveMenuIconLucidePascalName,
 } from '../../utils/manufacturingIcons';
+import './MenuMorphIcon.less';
 
-/** 全站菜单 hover 形变共用的起始图标（临时通用） */
-const MENU_MORPH_START_NODE: IconNode | null =
+/** 同尺寸起始形（完整 24 网格圆，不做近空白小变大） */
+const MENU_MORPH_START: IconInput | null =
   getLucideIconNode('Circle') || getLucideIconNode('Minus') || getLucideIconNode('Shapes');
 
-/** 动画约 0.8s 到位（临界阻尼 ζ≈1；Morphicons 无独立 speed，用 stiffness/damping） */
-const MENU_MORPH_SPRING = { stiffness: 48, damping: 14 } as const;
+/** 约 0.35s 到位（形变比淡入更醒目；ζ≈1） */
+const MENU_MORPH_SPRING = { stiffness: 280, damping: 34 } as const;
+
+const MENU_ITEM_SELECTOR =
+  '.ant-menu-item, .ant-menu-submenu-title, .ant-pro-base-menu-inline-item, .ant-pro-base-menu-inline-submenu-title';
 
 export type MenuMorphIconProps = {
   /** ManufacturingIcons 预置键或 Lucide PascalCase */
@@ -71,52 +77,54 @@ export const MenuMorphIcon: React.FC<MenuMorphIconProps> = ({
 
   useEffect(() => {
     const host = hostRef.current;
-    if (!host) return;
-    const item = host.closest(
-      '.ant-menu-item, .ant-menu-submenu-title, .ant-pro-base-menu-inline-item, .ant-pro-base-menu-inline-submenu-title',
-    );
+    if (!host || !endNode) return;
+    const item = host.closest(MENU_ITEM_SELECTOR);
     if (!item) return;
 
-    const onEnter = () => {
+    const showEnd = () => {
       const end = endNodeRef.current;
-      const start = MENU_MORPH_START_NODE;
+      if (end) morphRef.current?.set(end);
+    };
+
+    const playMorph = () => {
+      const end = endNodeRef.current;
       const handle = morphRef.current;
+      const start = MENU_MORPH_START;
       if (!end || !handle) return;
       if (!motionOk || !start || start === end) {
         handle.set(end);
         return;
       }
-      // 起始：通用图标 → 结束：当前菜单图标
       handle.set(start);
       handle.morphTo(end, MENU_MORPH_SPRING);
     };
 
-    const onLeave = () => {
-      const end = endNodeRef.current;
-      if (end) morphRef.current?.set(end);
-    };
+    const onEnter = () => playMorph();
+    const onLeave = () => showEnd();
 
     item.addEventListener('mouseenter', onEnter);
     item.addEventListener('mouseleave', onLeave);
+
+    // 悬停中被重挂载时补播形变
+    if (typeof item.matches === 'function' && item.matches(':hover')) {
+      playMorph();
+    }
+
     return () => {
       item.removeEventListener('mouseenter', onEnter);
       item.removeEventListener('mouseleave', onLeave);
     };
-  }, [lucideName, motionOk]);
+  }, [endNode, motionOk]);
 
+  const hostClass = ['menu-morph-icon', className].filter(Boolean).join(' ');
   const hostStyle: React.CSSProperties = {
-    display: 'inline-flex',
-    alignItems: 'center',
-    justifyContent: 'center',
     width: size,
     height: size,
-    lineHeight: 0,
-    flexShrink: 0,
   };
 
   if (endNode) {
     return (
-      <span ref={hostRef} className={className} style={hostStyle}>
+      <span ref={hostRef} className={hostClass} style={hostStyle}>
         <MorphIcon
           ref={morphRef}
           icon={endNode}
@@ -134,7 +142,7 @@ export const MenuMorphIcon: React.FC<MenuMorphIconProps> = ({
     (iconKey ? resolveMenuIconComponent(iconKey) : null) || lucideComponent || null;
   if (!Fallback) return null;
   return (
-    <span ref={hostRef} className={className} style={hostStyle}>
+    <span ref={hostRef} className={hostClass} style={hostStyle}>
       <Fallback size={size} strokeWidth={strokeWidth} color={color} />
     </span>
   );

@@ -44,6 +44,14 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'shipment-notice-item-deleted-at-filter-r01',
+    date: '2026-10-28',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.shipment-notice-item-deleted-at-filter-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.shipment-notice-item-deleted-at-filter-r01.description',
+  },
+  {
     id: 'sidebar-menu-morphicons-hover-r01',
     date: '2026-10-28',
     type: 'improvement',
