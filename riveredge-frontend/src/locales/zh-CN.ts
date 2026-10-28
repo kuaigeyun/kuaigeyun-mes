@@ -32416,6 +32416,10 @@ export default {
     '自定义 getsupplier 在接口测试/同步拉数时会误走标品 supplier 升级逻辑，把路径改回 bd_supplier/query。已排除 getsupplier，并在 test_api 时自动写回 fd81/bd_supplier/getsupplier。',
   'app.kuaizhizao.documentFlow.openedDownstreamCreate': '已打开{{target}}新建页，请确认后保存',
   'app.kuaizhizao.documentFlow.draftMissing': '下游新建草稿不存在，请从源单据重新下推',
+  'pages.dashboard.updateLog.entries.purchase-requisition-page-tdz-r01.title':
+    '采购申请页无法打开',
+  'pages.dashboard.updateLog.entries.purchase-requisition-page-tdz-r01.description':
+    '修复采购申请列表加载时报 Cannot access before initialization、整页显示应用加载错误；原因是编辑表单回调依赖数组引用了尚未声明的函数。',
   'pages.dashboard.updateLog.entries.uni-import-skip-ghost-sparse-rows-r01.title':
     '导入预检忽略单格残值幽灵行',
   'pages.dashboard.updateLog.entries.uni-import-skip-ghost-sparse-rows-r01.description':

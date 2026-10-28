@@ -44,6 +44,14 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'purchase-requisition-page-tdz-r01',
+    date: '2026-10-28',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-requisition-page-tdz-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-requisition-page-tdz-r01.description',
+  },
+  {
     id: 'uni-import-skip-ghost-sparse-rows-r01',
     date: '2026-10-28',
     type: 'fix',

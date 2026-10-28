@@ -567,13 +567,9 @@ const PurchaseRequisitionsPage: React.FC = () => {
     },
     [
       applyHeaderDeliveryToItemLines,
-      applyCreateFormDefaults,
       ensureSupplierList,
       leavePurchaseRequisitionFormPage,
-      location.pathname,
-      location.search,
       messageApi,
-      navigate,
       prFormDraftKey,
       t,
     ],
