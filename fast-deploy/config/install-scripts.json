@@ -37,8 +37,8 @@
       "linux": "fast-deploy：优先系统源 apt/dnf install caddy，失败再官方源",
       "ubuntu22": "fast-deploy：优先 apt install caddy（系统源），失败再官方 Cloudsmith/国内镜像",
       "debian": "fast-deploy：优先 apt install caddy（系统源），失败再官方 Cloudsmith/国内镜像",
-      "rhel": "fast-deploy：优先 dnf install caddy；CTyunOS/openEuler 改官方静态包；其它失败再 Cloudsmith rpm / 静态包兜底",
-      "fedora": "fast-deploy：优先 dnf install caddy，失败再官方 rpm 源 / 静态包兜底"
+      "rhel": "fast-deploy：优先 dnf install caddy；CTyunOS/openEuler 改静态包（USE_MIRROR=1 时山大镜像+国内 gh 反代）；其它失败再 Cloudsmith rpm / 静态包兜底",
+      "fedora": "fast-deploy：优先 dnf install caddy，失败再官方 rpm 源 / 静态包兜底（国内镜像同左）"
     },
     "zbar": {
       "windows": "fast-deploy 由 ensure_pyzbar_windows_native 重装 pyzbar（自带 libzbar DLL）",

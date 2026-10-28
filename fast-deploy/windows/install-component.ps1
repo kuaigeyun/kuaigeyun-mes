@@ -709,8 +709,9 @@ function Install-Postgresql {
 }
 
 function Get-CaddyDownloadUrl {
-    # api.github.com 经多数代理不可用；固定已知版本 zip，再走加速
-    return 'https://github.com/caddyserver/caddy/releases/download/v2.9.1/caddy_2.9.1_windows_amd64.zip'
+    # api.github.com 经多数代理不可用；固定已知版本 zip，再走 Get-GhProxyUrls 国内加速
+    # 版本与 Linux caddy_binary_version 默认对齐（可用环境仍走 Get-GhProxyUrls）
+    return 'https://github.com/caddyserver/caddy/releases/download/v2.11.7/caddy_2.11.7_windows_amd64.zip'
 }
 
 function Install-CaddyPortable {
