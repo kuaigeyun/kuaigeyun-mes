@@ -19,6 +19,11 @@ class PaymentApplicationLineBase(BaseModel):
     payable_code: Optional[str] = Field(None, max_length=50, alias="payableCode", description="应付编码")
     line_kind: str = Field("goods", max_length=20, alias="lineKind", description="prepayment/goods/invoice")
     request_amount: Decimal = Field(..., gt=0, alias="requestAmount", description="申请金额")
+    material_name: Optional[str] = Field(None, max_length=200, alias="materialName", description="品名")
+    material_spec: Optional[str] = Field(None, max_length=200, alias="materialSpec", description="规格")
+    quantity: Optional[Decimal] = Field(None, alias="quantity", description="数量")
+    material_unit: Optional[str] = Field(None, max_length=20, alias="materialUnit", description="单位")
+    source_line_id: Optional[int] = Field(None, alias="sourceLineId", description="来源明细行ID")
     notes: Optional[str] = None
 
     model_config = ConfigDict(populate_by_name=True)

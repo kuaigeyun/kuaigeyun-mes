@@ -1210,10 +1210,20 @@
                 "sort_order": 3
               },
               {
+                "title": "app.kuaicaiwu.menu.finance-management.other-expense-applications",
+                "path": "/apps/kuaizhizao/finance-management/other-expense-applications",
+                "permission": "kuaicaiwu:other-expense-application:read",
+                "sort_order": 4,
+                "meta": {
+                  "node": "other_expense_application",
+                  "module": "finance"
+                }
+              },
+              {
                 "title": "app.kuaicaiwu.menu.finance-management.other-expenses",
                 "path": "/apps/kuaizhizao/finance-management/other-expenses",
                 "permission": "kuaicaiwu:other-expense:read",
-                "sort_order": 4,
+                "sort_order": 5,
                 "meta": {
                   "node": "other_expense",
                   "module": "finance"
@@ -1223,7 +1233,7 @@
                 "title": "app.kuaicaiwu.menu.finance-management.notes-payable",
                 "path": "/apps/kuaizhizao/finance-management/notes-payable",
                 "permission": "kuaicaiwu:notes-payable:read",
-                "sort_order": 5
+                "sort_order": 6
               }
             ]
           },
@@ -2145,6 +2155,13 @@
       "system:user"
     ],
     "other-expense": [
+      "kuaicaiwu:bank-account",
+      "master-data:supply-chain:customer",
+      "master-data:supply-chain:supplier",
+      "master-data:department:read",
+      "system:user"
+    ],
+    "other-expense-application": [
       "kuaicaiwu:bank-account",
       "master-data:supply-chain:customer",
       "master-data:supply-chain:supplier",
@@ -3477,6 +3494,18 @@
     "kuaicaiwu:other-income:revoke",
     "kuaicaiwu:other-income:export",
     "kuaicaiwu:other-income:print",
+    "kuaicaiwu:other-expense-application:read",
+    "kuaicaiwu:other-expense-application:create",
+    "kuaicaiwu:other-expense-application:update",
+    "kuaicaiwu:other-expense-application:delete",
+    "kuaicaiwu:other-expense-application:submit",
+    "kuaicaiwu:other-expense-application:approve",
+    "kuaicaiwu:other-expense-application:reject",
+    "kuaicaiwu:other-expense-application:audit",
+    "kuaicaiwu:other-expense-application:revoke",
+    "kuaicaiwu:other-expense-application:export",
+    "kuaicaiwu:other-expense-application:print",
+    "kuaicaiwu:other-expense-application:push",
     "kuaicaiwu:other-expense:read",
     "kuaicaiwu:other-expense:create",
     "kuaicaiwu:other-expense:update",
@@ -4402,6 +4431,15 @@
       "entity_type": "other_expense",
       "resource": "kuaicaiwu:other-expense",
       "name": "其他费用支出审核",
+      "template": "simple",
+      "config_category": "finance",
+      "config_section": "finance_misc"
+    },
+    {
+      "node_key": "other_expense_application",
+      "entity_type": "other_expense_application",
+      "resource": "kuaicaiwu:other-expense-application",
+      "name": "其他费用支出申请审核",
       "template": "simple",
       "config_category": "finance",
       "config_section": "finance_misc"

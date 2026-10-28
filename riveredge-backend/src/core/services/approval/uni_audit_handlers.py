@@ -801,6 +801,34 @@ async def _dispatch_payable(
     _unsupported("payable", action)
 
 
+async def _dispatch_partner_statement(
+    action: str,
+    *,
+    tenant_id: int,
+    entity_id: int,
+    user_id: int,
+    reason: Optional[str],
+) -> Any:
+    from apps.common.optional_pro import require_finance_orm
+    from apps.kuaizhizao.finance.services.partner_statement_service import PartnerStatementService
+
+    require_finance_orm()
+    svc = PartnerStatementService()
+    if action == "submit":
+        return await svc.submit_statement(tenant_id, entity_id, user_id)
+    if action == "withdraw":
+        return await svc.withdraw_statement(tenant_id, entity_id, user_id)
+    if action == "approve":
+        return await svc.approve_statement(tenant_id, entity_id, user_id)
+    if action == "reject":
+        return await svc.approve_statement(
+            tenant_id, entity_id, user_id, rejection_reason=reason or "审批驳回"
+        )
+    if action == "revoke":
+        return await svc.revoke_statement(tenant_id, entity_id, user_id)
+    _unsupported("partner_statement", action)
+
+
 async def _dispatch_purchase_invoice(
     action: str,
     *,
@@ -1459,6 +1487,49 @@ async def _dispatch_other_expense(
     _unsupported("other_expense", action)
 
 
+async def _dispatch_other_expense_application(
+    action: str,
+    *,
+    tenant_id: int,
+    entity_id: int,
+    user_id: int,
+    reason: Optional[str],
+    payload: Optional[Dict[str, Any]] = None,
+) -> Any:
+    from apps.kuaizhizao.services.other_expense_application_service import (
+        OtherExpenseApplicationService,
+    )
+    from core.services.approval.audit_submit_selection import parse_submit_approver_selection
+
+    svc = OtherExpenseApplicationService()
+    if action == "submit":
+        user_ids, by_node = parse_submit_approver_selection(payload)
+        return await svc.submit_application(
+            tenant_id,
+            entity_id,
+            user_id,
+            selected_approver_user_ids=user_ids,
+            selected_approver_by_node=by_node,
+        )
+    if action == "approve":
+        return await svc.approve_application(
+            tenant_id, entity_id, approved=True, operator_id=user_id
+        )
+    if action == "reject":
+        return await svc.approve_application(
+            tenant_id,
+            entity_id,
+            approved=False,
+            operator_id=user_id,
+            review_remarks=reason or "审批驳回",
+        )
+    if action == "withdraw":
+        return await svc.withdraw_application_submit(tenant_id, entity_id, user_id)
+    if action == "revoke":
+        return await svc.revoke_application_approval(tenant_id, entity_id, user_id)
+    _unsupported("other_expense_application", action)
+
+
 async def _dispatch_freight_bill(
     action: str,
     *,
@@ -1729,6 +1800,7 @@ HANDLERS: Dict[str, DispatchFn] = {
     "outsource_inspection": _dispatch_outsource_inspection,
     "receivable": _dispatch_receivable,
     "payable": _dispatch_payable,
+    "partner_statement": _dispatch_partner_statement,
     "purchase_invoice": _dispatch_purchase_invoice,
     "bom_change": _dispatch_bom_change,
     "process_route_change": _dispatch_process_route_change,
@@ -1753,6 +1825,7 @@ HANDLERS: Dict[str, DispatchFn] = {
     "freight_bill": _dispatch_freight_bill,
     "other_income": _dispatch_other_income,
     "other_expense": _dispatch_other_expense,
+    "other_expense_application": _dispatch_other_expense_application,
     "kuaioa_form_request": _dispatch_kuaioa_form_request,
     "kuaioa_asset_purchase": _dispatch_kuaioa_asset_purchase,
     "kuaioa_leave": _dispatch_kuaioa_leave,

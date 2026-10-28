@@ -19,6 +19,7 @@ from apps.kuaizhizao.schemas.payment_application import (
     PaymentApplicationCreate,
     PaymentApplicationUpdate,
     PaymentApplicationResponse,
+    PaymentApplicationLineCreate,
     PaymentApplicationLineResponse,
 )
 from apps.kuaizhizao.services.document_action_policy.payment_application import (
@@ -95,7 +96,11 @@ class PaymentApplicationService(AppBaseService[PaymentApplication]):
         *,
         exclude_application_id: Optional[int] = None,
     ) -> Decimal:
+        from collections import defaultdict
+
         total = Decimal("0")
+        payable_sum: dict[int, Decimal] = defaultdict(lambda: Decimal("0"))
+        payable_codes: dict[int, str] = {}
         for idx, item in enumerate(items, start=1):
             req = Decimal(str(self._line_value(item, "request_amount") or 0))
             if req <= 0:
@@ -115,14 +120,19 @@ class PaymentApplicationService(AppBaseService[PaymentApplication]):
                 review = str(payable.review_status or "").strip()
                 if review not in ("已审核", "APPROVED", "审核通过"):
                     raise ValidationError(f"应付单 {payable.payable_code} 未审核")
-                max_req = await self._open_amount.max_request_for_payable(
-                    tenant_id, payable, exclude_application_id=exclude_application_id
-                )
-                if req > max_req:
-                    raise ValidationError(
-                        f"第 {idx} 行申请金额 {req} 超过可请款 {max_req}（应付 {payable.payable_code}）"
-                    )
+                pid = int(payable.id)
+                payable_sum[pid] += req
+                payable_codes[pid] = str(payable.payable_code or pid)
             total += req
+        for pid, sum_req in payable_sum.items():
+            payable = await Payable.get(tenant_id=tenant_id, id=pid)
+            max_req = await self._open_amount.max_request_for_payable(
+                tenant_id, payable, exclude_application_id=exclude_application_id
+            )
+            if sum_req > max_req:
+                raise ValidationError(
+                    f"应付单 {payable_codes.get(pid, pid)} 合计申请 {sum_req} 超过可请款 {max_req}"
+                )
         return total
 
     async def _to_response(self, app: PaymentApplication) -> PaymentApplicationResponse:
@@ -160,6 +170,46 @@ class PaymentApplicationService(AppBaseService[PaymentApplication]):
             audit_enabled=True,
         )
 
+    async def _expand_items_with_source_materials(
+        self, tenant_id: int, items: List[Any]
+    ) -> List[PaymentApplicationLineCreate]:
+        """无物料快照的应付行：若应付来源为入库，展开为入库明细行。"""
+        from apps.kuaizhizao.services.payment_application_line_materials import lines_for_payable
+
+        out: List[PaymentApplicationLineCreate] = []
+        for item in items:
+            if isinstance(item, PaymentApplicationLineCreate):
+                line = item
+            elif isinstance(item, dict):
+                line = PaymentApplicationLineCreate.model_validate(item)
+            else:
+                line = PaymentApplicationLineCreate.model_validate(
+                    item.model_dump(by_alias=False) if hasattr(item, "model_dump") else item
+                )
+            if line.material_name or line.source_line_id:
+                out.append(line)
+                continue
+            if not line.payable_id:
+                out.append(line)
+                continue
+            payable = await Payable.get_or_none(
+                tenant_id=tenant_id, id=int(line.payable_id), deleted_at__isnull=True
+            )
+            if not payable:
+                out.append(line)
+                continue
+            expanded = await lines_for_payable(
+                tenant_id=tenant_id,
+                payable=payable,
+                request_amount=Decimal(str(line.request_amount)),
+                source_type=str(line.source_type or "payable"),
+                source_id=line.source_id,
+                source_code=line.source_code,
+                line_kind=str(line.line_kind or "goods"),
+            )
+            out.extend(expanded)
+        return out
+
     async def create_application(
         self, tenant_id: int, data: PaymentApplicationCreate, created_by: int
     ) -> PaymentApplicationResponse:
@@ -174,6 +224,8 @@ class PaymentApplicationService(AppBaseService[PaymentApplication]):
             advance_payee_id=data.advance_payee_id,
             advance_payee_name=data.advance_payee_name,
         )
+        expanded_items = await self._expand_items_with_source_materials(tenant_id, list(data.items))
+        data = data.model_copy(update={"items": expanded_items})
         total = await self._validate_lines(tenant_id, data.supplier_id, data.items)
         async with in_transaction():
             code = data.application_code or await self._generate_code(tenant_id)
@@ -228,6 +280,11 @@ class PaymentApplicationService(AppBaseService[PaymentApplication]):
                     request_amount=item.request_amount,
                     paid_amount=Decimal("0"),
                     max_request_amount=max_amt,
+                    material_name=item.material_name,
+                    material_spec=item.material_spec,
+                    quantity=item.quantity,
+                    material_unit=item.material_unit,
+                    source_line_id=item.source_line_id,
                     notes=item.notes,
                 )
             app_id = app.id
@@ -338,6 +395,8 @@ class PaymentApplicationService(AppBaseService[PaymentApplication]):
         items = dump.pop("items", None)
         if items is not None:
             supplier_id = int(dump.get("supplier_id") or app.supplier_id)
+            expanded = await self._expand_items_with_source_materials(tenant_id, items)
+            items = [row.model_dump(by_alias=False) for row in expanded]
             total = await self._validate_lines(
                 tenant_id, supplier_id, items, exclude_application_id=application_id
             )
@@ -365,6 +424,11 @@ class PaymentApplicationService(AppBaseService[PaymentApplication]):
                         request_amount=item["request_amount"],
                         paid_amount=Decimal("0"),
                         max_request_amount=max_amt,
+                        material_name=item.get("material_name"),
+                        material_spec=item.get("material_spec"),
+                        quantity=item.get("quantity"),
+                        material_unit=item.get("material_unit"),
+                        source_line_id=item.get("source_line_id"),
                         notes=item.get("notes"),
                     )
                 dump["total_request_amount"] = total

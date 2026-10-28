@@ -167,6 +167,31 @@ const partnerExtendedSettlementFormFields: FieldConfig[] = [
     allowClear: true,
     colSpan: 12,
   },
+  {
+    name: 'defaultCurrencyCode',
+    type: 'select',
+    labelKey: 'field.partner.defaultCurrency',
+    placeholderKey: 'field.partner.defaultCurrencyPlaceholder',
+    extraKey: 'field.partner.defaultCurrencyDesc',
+    extraAsTooltip: true,
+    options: [
+      { labelKey: 'field.partner.currency.cny', value: 'CNY' },
+      { labelKey: 'field.partner.currency.usd', value: 'USD' },
+      { labelKey: 'field.partner.currency.eur', value: 'EUR' },
+    ],
+    allowClear: true,
+    colSpan: 12,
+  },
+  {
+    name: 'defaultExchangeRate',
+    type: 'number',
+    labelKey: 'field.partner.defaultExchangeRate',
+    placeholderKey: 'field.partner.defaultExchangeRatePlaceholder',
+    extraKey: 'field.partner.defaultExchangeRateDesc',
+    extraAsTooltip: true,
+    colSpan: 12,
+    fieldProps: { min: 0.000001, precision: 4, style: { width: '100%' } },
+  },
 ];
 
 /** 财务联系人（客户已用联系人明细表，供应商仍保留） */

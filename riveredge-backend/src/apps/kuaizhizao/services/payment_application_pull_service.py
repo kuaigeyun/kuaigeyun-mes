@@ -150,19 +150,21 @@ class PaymentApplicationPullService:
         order = await PurchaseOrder.get(id=purchase_order_id)
         if not order.supplier_id:
             raise BusinessLogicError("采购订单未指定供应商")
+        from apps.kuaizhizao.services.payment_application_line_materials import (
+            lines_from_purchase_order_items,
+        )
+
+        items = await lines_from_purchase_order_items(
+            tenant_id=tenant_id,
+            order=order,
+            request_amount=amount,
+            line_kind="prepayment",
+        )
         create = PaymentApplicationCreate(
             supplier_id=int(order.supplier_id),
             supplier_name=str(order.supplier_name or ""),
             application_kind="prepayment",
-            items=[
-                PaymentApplicationLineCreate(
-                    source_type="purchase_order",
-                    source_id=purchase_order_id,
-                    source_code=order.order_code,
-                    line_kind="prepayment",
-                    request_amount=amount,
-                )
-            ],
+            items=items,
         )
         return await self._apps.create_application(tenant_id, create, created_by)
 
@@ -234,21 +236,24 @@ class PaymentApplicationPullService:
 
         receipt = await PurchaseReceipt.get_or_none(tenant_id=tenant_id, id=purchase_receipt_id)
         code = receipt.receipt_code if receipt else str(purchase_receipt_id)
+        from apps.kuaizhizao.services.payment_application_line_materials import (
+            lines_from_purchase_receipt_items,
+        )
+
+        items = await lines_from_purchase_receipt_items(
+            tenant_id=tenant_id,
+            receipt_id=purchase_receipt_id,
+            receipt_code=str(code),
+            payable=payable,
+            request_amount=req_amount,
+            line_kind="goods",
+            source_type="purchase_receipt",
+        )
         create = PaymentApplicationCreate(
             supplier_id=int(payable.supplier_id),
             supplier_name=str(payable.supplier_name or ""),
             application_kind="goods",
-            items=[
-                PaymentApplicationLineCreate(
-                    source_type="purchase_receipt",
-                    source_id=purchase_receipt_id,
-                    source_code=code,
-                    payable_id=int(payable.id),
-                    payable_code=payable.payable_code,
-                    line_kind="goods",
-                    request_amount=req_amount,
-                )
-            ],
+            items=items,
         )
         return await self._apps.create_application(tenant_id, create, created_by)
 
@@ -275,15 +280,19 @@ class PaymentApplicationPullService:
                 max_req = await self._open.max_request_for_payable(tenant_id, payable)
                 if amount > max_req:
                     raise ValidationError(f"应付 {payable.payable_code} 超过可请款 {max_req}")
-                lines.append(
-                    PaymentApplicationLineCreate(
+                from apps.kuaizhizao.services.payment_application_line_materials import (
+                    lines_for_payable,
+                )
+
+                lines.extend(
+                    await lines_for_payable(
+                        tenant_id=tenant_id,
+                        payable=payable,
+                        request_amount=amount,
                         source_type="document_reconciliation",
                         source_id=doc_id,
                         source_code=payable.payable_code,
-                        payable_id=int(payable.id),
-                        payable_code=payable.payable_code,
                         line_kind="goods",
-                        request_amount=amount,
                     )
                 )
             else:

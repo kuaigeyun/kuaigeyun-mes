@@ -37,6 +37,9 @@ const NotesPayablePage = lazy(() => import('./pages/finance-management/notes-pay
 const PrepaymentsPage = lazy(() => import('./pages/finance-management/prepayments'));
 const OtherIncomesPage = lazy(() => import('./pages/finance-management/other-incomes'));
 const OtherExpensesPage = lazy(() => import('./pages/finance-management/other-expenses'));
+const OtherExpenseApplicationsPage = lazy(
+  () => import('./pages/finance-management/other-expense-applications'),
+);
 const FinanceMiscCategoriesPage = lazy(() => import('./pages/finance-management/finance-misc-categories'));
 const ExchangeRatesPage = lazy(() => import('./pages/finance-management/exchange-rates'));
 
@@ -69,6 +72,10 @@ export function FinanceManagementRoutes() {
       <Route path="finance-management/receipt-refunds" element={withPageSuspense(ReceiptRefundsPage)} />
       <Route path="finance-management/payments" element={withPageSuspense(PaymentsPage)} />
       <Route path="finance-management/other-incomes" element={withPageSuspense(OtherIncomesPage)} />
+      <Route
+        path="finance-management/other-expense-applications"
+        element={withPageSuspense(OtherExpenseApplicationsPage)}
+      />
       <Route path="finance-management/other-expenses" element={withPageSuspense(OtherExpensesPage)} />
       <Route path="finance-management/payment-refunds" element={withPageSuspense(PaymentRefundsPage)} />
       <Route path="finance-management/settlement" element={withPageSuspense(SettlementPage)} />

@@ -38,6 +38,7 @@ _API_SAMPLE_HEADER_KEYS = (
     "pickdept_number",
     "picker_number",
     "pickeroperator_number",
+    "pickeroperator_operatornumber",
     "consumer_number",
     "customer_number",
     "bizoperator_operatornumber",

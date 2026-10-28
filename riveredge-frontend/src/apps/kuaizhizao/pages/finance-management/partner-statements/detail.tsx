@@ -44,9 +44,12 @@ import { getAntdModal } from '../../../../../utils/antdAppApis';
 import { pullPaymentApplicationFromReconciliation } from '../../../services/payment-application';
 import { purchaseInvoiceService } from '../../../services/finance/purchase-invoice';
 import { salesInvoiceService } from '../../../services/finance/sales-invoice';
+import { UniWorkflowActions } from '../../../../../components/uni-workflow-actions';
+import { useAuditRequired } from '../../../../../hooks/useAuditRequired';
 
 const PS = 'app.kuaicaiwu.partnerStatement';
 const PARTNER_STATEMENT_RESOURCE = 'kuaicaiwu:partner-statement';
+const PARTNER_STATEMENT_ENTITY = 'partner_statement';
 
 function collectSalesDeliveryStatementLines(lines: PartnerStatementLine[]): PartnerStatementLine[] {
   return lines.filter((ln) => {
@@ -79,6 +82,7 @@ const PartnerStatementDetailPage: React.FC = () => {
   const paymentApplicationPerms = useResourcePermissions('kuaizhizao:payment-application');
   const purchaseInvoicePerms = useResourcePermissions('kuaicaiwu:purchase-invoice');
   const salesInvoicePerms = useResourcePermissions('kuaicaiwu:sales-invoice');
+  const partnerStatementAuditEnabled = useAuditRequired(PARTNER_STATEMENT_ENTITY, false);
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const printRef = useRef<HTMLDivElement>(null);
@@ -148,9 +152,13 @@ const PartnerStatementDetailPage: React.FC = () => {
     setLinesDirty(false);
   }, [data]);
 
+  const reviewEditable =
+    !data?.review_status ||
+    ['草稿', 'draft', '驳回', '已驳回', 'rejected'].includes(String(data.review_status).trim());
   const linesEditable =
     !!data &&
     (data.status === 'Draft' || data.status === 'Disputed') &&
+    reviewEditable &&
     statementPerms.canUpdate;
 
   const handleStatementAmountChange = useCallback(
@@ -259,23 +267,6 @@ const PartnerStatementDetailPage: React.FC = () => {
         } finally {
           setPostingLedger(false);
         }
-      },
-    });
-  };
-
-  const handleConfirm = () => {
-    if (!data) return;
-    if (linesDirty) {
-      message.warning(t(`${PS}.detail.saveLinesBeforeConfirm`));
-      return;
-    }
-    getAntdModal().confirm({
-      title: t(`${PS}.detail.confirmTitle`),
-      content: t(`${PS}.detail.confirmContent`, { code: data.statement_code }),
-      onOk: async () => {
-        await partnerStatementService.confirm(data.id);
-        message.success(t(`${PS}.detail.confirmed`));
-        load();
       },
     });
   };
@@ -575,11 +566,26 @@ const PartnerStatementDetailPage: React.FC = () => {
             {t(`${PS}.detail.saveLines`)}
           </Button>
         ) : null}
-        {data.status === 'Draft' || data.status === 'Disputed' ? (
-          statementPerms.canUpdate ? (
-          <Button type="primary" onClick={handleConfirm}>{t(`${PS}.detail.internalConfirm`)}</Button>
-          ) : null
+        {(data.status === 'Draft' || data.status === 'Disputed') && linesDirty ? (
+          <Typography.Text type="warning">{t(`${PS}.detail.saveLinesBeforeConfirm`)}</Typography.Text>
         ) : null}
+        <UniWorkflowActions
+          record={data}
+          entityType={PARTNER_STATEMENT_ENTITY}
+          auditNodeKey={PARTNER_STATEMENT_ENTITY}
+          workflowAuditEnabled={partnerStatementAuditEnabled}
+          resourcePrefix={PARTNER_STATEMENT_RESOURCE}
+          entityName={t(`${PS}.entityName`)}
+          statusField="status"
+          reviewStatusField="review_status"
+          draftStatuses={['草稿', 'draft']}
+          pendingStatuses={['待审核']}
+          approvedStatuses={['已审核']}
+          rejectedStatuses={['已驳回', '驳回']}
+          theme="default"
+          size="middle"
+          onSuccess={() => void load()}
+        />
         {canPostLedger ? (
           <Button type="primary" loading={postingLedger} onClick={handlePostLedger}>
             {t(`${PS}.detail.postLedger`)}

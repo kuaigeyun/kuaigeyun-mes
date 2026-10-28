@@ -34,6 +34,14 @@ from core.utils.timezone_utils import (
     to_site_date,
     today_site_str,
 )
+from core.services.integration.kingdee_warehouse_document_push_config import (
+    enrich_kingdee_warehouse_push_config,
+    merge_warehouse_kingdee_push_config,
+)
+from core.services.integration.kingdee_warehouse_push_routing import (
+    PURCHASE_RECEIPT_BASE_KEY,
+    resolve_purchase_receipt_push_config,
+)
 from infra.exceptions.exceptions import BusinessLogicError
 from infra.services.business_config_service import BusinessConfigService
 
@@ -355,19 +363,6 @@ class KingdeePurchaseReceiptPushService:
         save_api_uuid: Optional[str] = None,
         dry_run: bool = False,
     ) -> Optional[Dict[str, Any]]:
-        config = await self.get_push_config(tenant_id)
-        code = str(connection_code or "").strip()
-        api_uuid = str(save_api_uuid or "").strip()
-        if code or api_uuid:
-            config = {
-                **config,
-                **({"connection_code": code} if code else {}),
-                **({"save_api_uuid": api_uuid} if api_uuid else {}),
-                "enabled": True,
-            }
-        if not bool(config.get("enabled", False)):
-            return None
-
         receipt = await PurchaseReceipt.get_or_none(
             tenant_id=tenant_id,
             id=purchase_receipt_id,
@@ -381,6 +376,25 @@ class KingdeePurchaseReceiptPushService:
             receipt_id=purchase_receipt_id,
             deleted_at__isnull=True,
         ).order_by("id")
+
+        biz_config = await BusinessConfigService().get_business_config(tenant_id)
+        warehouse = (biz_config.get("parameters", {}) or {}).get("warehouse", {}) or {}
+        config = await resolve_purchase_receipt_push_config(
+            tenant_id,
+            warehouse,
+            material_ids=[int(it.material_id) for it in items if getattr(it, "material_id", None)],
+        )
+        code = str(connection_code or "").strip()
+        api_uuid = str(save_api_uuid or "").strip()
+        if code or api_uuid:
+            config = {
+                **config,
+                **({"connection_code": code} if code else {}),
+                **({"save_api_uuid": api_uuid} if api_uuid else {}),
+                "enabled": True,
+            }
+        if not bool(config.get("enabled", False)):
+            return None
 
         already_pushed = await DocumentRelation.filter(
             tenant_id=tenant_id,
@@ -419,8 +433,7 @@ class KingdeePurchaseReceiptPushService:
     async def get_push_config(self, tenant_id: int) -> Dict[str, Any]:
         biz_config = await BusinessConfigService().get_business_config(tenant_id)
         warehouse = (biz_config.get("parameters", {}) or {}).get("warehouse", {}) or {}
-        raw = warehouse.get("kingdee_purchase_receipt_push") or {}
-        return dict(raw) if isinstance(raw, dict) else {}
+        return merge_warehouse_kingdee_push_config(warehouse, PURCHASE_RECEIPT_BASE_KEY)
 
     async def _push_now(
         self,
@@ -432,6 +445,7 @@ class KingdeePurchaseReceiptPushService:
         config: Dict[str, Any],
         dry_run: bool = False,
     ) -> Dict[str, Any]:
+        config = await enrich_kingdee_warehouse_push_config(tenant_id, config)
         form_id = str(config.get("form_id") or DEFAULT_FORM_ID).strip() or DEFAULT_FORM_ID
         save_path = str(config.get("save_path") or DEFAULT_SAVE_PATH).strip() or DEFAULT_SAVE_PATH
 

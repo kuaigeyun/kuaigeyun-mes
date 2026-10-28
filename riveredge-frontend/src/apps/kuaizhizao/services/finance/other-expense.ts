@@ -30,9 +30,25 @@ export type OtherExpensePurchaseReceiptLinkCandidate = {
   amount?: number;
 };
 
+export type OtherExpenseApplicationPullCandidate = {
+  id: number;
+  application_code: string;
+  business_date?: string;
+  counterparty_name?: string;
+  total_amount?: number;
+  remaining_amount?: number;
+  payment_method?: string;
+  capabilities?: {
+    pull_other_expense?: { allowed: boolean; reason?: string };
+  };
+};
+
 export type OtherExpenseVoucher = {
   id: number;
   expense_code: string;
+  source_type?: string;
+  source_id?: number;
+  source_code?: string;
   business_date: string;
   counterparty_kind: string;
   counterparty_id?: number;
@@ -61,6 +77,20 @@ export const otherExpenseService = {
   update: (id: number, data: Record<string, unknown>) =>
     apiRequest<OtherExpenseVoucher>(`${base}/${id}`, { method: 'PUT', data }),
   delete: (id: number) => apiRequest(`${base}/${id}`, { method: 'DELETE' }),
+  listApplicationPullCandidates: (params?: {
+    skip?: number;
+    limit?: number;
+    keyword?: string;
+  }) =>
+    apiRequest<{ data: OtherExpenseApplicationPullCandidate[]; total: number; success: boolean }>(
+      `${base}/pull-candidates/other-expense-applications`,
+      { method: 'GET', params },
+    ),
+  previewFromApplication: (applicationId: number) =>
+    apiRequest<Record<string, unknown>>(
+      `${base}/from-other-expense-application/${applicationId}/pull-preview`,
+      { method: 'GET' },
+    ),
   listPurchaseReceiptLinkCandidates: (params: {
     supplier_id: number;
     skip?: number;

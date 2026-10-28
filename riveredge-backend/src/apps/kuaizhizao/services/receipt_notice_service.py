@@ -717,21 +717,15 @@ class ReceiptNoticeService(AppBaseService[ReceiptNotice]):
             wh_id = default_wh.id
             wh_name = default_wh.name
 
-        cfg = await self.business_config_service.get_business_config(tenant_id)
-        wh_params = cfg.get("parameters", {}).get("warehouse", {})
-        location_required = bool(wh_params.get("location_management", False))
-
         default_loc_by_wh: dict[int, tuple[Optional[int], Optional[str]]] = {}
 
         async def _default_location_for_warehouse(warehouse_id: int) -> tuple[Optional[int], Optional[str]]:
+            """出入库库位必填：草稿缺省时取仓库首个可用库位。"""
             if warehouse_id in default_loc_by_wh:
                 return default_loc_by_wh[warehouse_id]
-            loc_id: Optional[int] = None
-            loc_code: Optional[str] = None
-            if location_required:
-                loc_id, loc_code = await _first_storage_location_for_warehouse(
-                    tenant_id, int(warehouse_id)
-                )
+            loc_id, loc_code = await _first_storage_location_for_warehouse(
+                tenant_id, int(warehouse_id)
+            )
             default_loc_by_wh[warehouse_id] = (loc_id, loc_code)
             return loc_id, loc_code
 

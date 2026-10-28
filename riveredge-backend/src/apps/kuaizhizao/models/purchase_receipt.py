@@ -40,6 +40,9 @@ class PurchaseReceipt(BaseModel):
         description="金蝶供应链业务员工号（推送 bizoperator_operatornumber）",
     )
 
+    department_id = fields.IntField(null=True, description="部门ID")
+    department_name = fields.CharField(max_length=100, null=True, description="部门名称")
+
     # 价税/结算（外推苍穹 paymode / taxrate / currency）
     pay_mode = fields.CharField(
         max_length=32,

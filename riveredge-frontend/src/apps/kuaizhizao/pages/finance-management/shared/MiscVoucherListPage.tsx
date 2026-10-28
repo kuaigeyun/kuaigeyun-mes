@@ -8,6 +8,7 @@ import {
   ProFormText,
   ProFormTextArea,
 } from '@ant-design/pro-components';
+import { PlusOutlined } from '@ant-design/icons';
 import { App, Button, Col, Descriptions, Form, Input, InputNumber, Row, Select, Space, Table, theme } from 'antd';
 import { useLinkedDocumentDetail } from '../../../../../components/linked-document-detail';
 import type { FormListFieldData } from 'antd/es/form/FormList';
@@ -62,9 +63,16 @@ import {
 } from '../../../../../components/uni-pull-query';
 import {
   otherExpenseService,
+  type OtherExpenseApplicationPullCandidate,
   type OtherExpensePurchaseReceiptLinkCandidate,
   type RelatedPurchaseReceiptRef,
 } from '../../../services/finance/other-expense';
+import { otherExpenseApplicationService } from '../../../services/finance/other-expense-application';
+import { UniPullCreateToolbar } from '../../../../../components/uni-pull';
+import {
+  buildKuaicaiwuPullCreateMenuItems,
+  getKuaicaiwuDocumentAction,
+} from '../../../constants/financeDocumentActionRegistry';
 import { renderDocumentStatusTag } from '../../../../../utils/documentLifecycleStatusTag';
 import { bankAccountService, type BankAccount } from '../../../services/finance/bank-account';
 import {
@@ -94,12 +102,16 @@ import {
 } from '../../../../../utils/documentLedgerRecognition';
 
 type VoucherKind = 'income' | 'expense';
-type AuditEntityType = 'other_income' | 'other_expense';
+type AuditEntityType = 'other_income' | 'other_expense' | 'other_expense_application';
+type DocumentVariant = 'default' | 'expense_application';
 
 type VoucherRow = {
   id: number;
   income_code?: string;
   expense_code?: string;
+  application_code?: string;
+  pushed_amount?: number;
+  remaining_amount?: number;
   business_date?: string;
   total_amount?: number;
   status?: string;
@@ -130,12 +142,17 @@ type LineFormRow = {
 
 type MiscVoucherListPageProps = {
   kind: VoucherKind;
+  documentVariant?: DocumentVariant;
   auditEntityType: AuditEntityType;
   resource: string;
   hostResource: string;
   menuTitleKey: string;
   i18nPrefix: string;
   columnPersistenceId: string;
+  /** 与 i18nPrefix 分设时用于新建/编辑标题与工具栏新建文案 */
+  createButtonI18nKey?: string;
+  createTitleI18nKey?: string;
+  editTitleI18nKey?: string;
   service: {
     list: (params?: Record<string, unknown>) => Promise<{ items: VoucherRow[]; total: number }>;
     get: (id: number) => Promise<VoucherRow & { lines?: LineFormRow[]; notes?: string; bank_account_id?: number; counterparty_kind?: string }>;
@@ -155,7 +172,10 @@ function capAllowed(row: VoucherRow, action: string) {
   return row.capabilities?.[action]?.allowed === true;
 }
 
-function resolveDocCode(row: VoucherRow, codeField: 'income_code' | 'expense_code') {
+function resolveDocCode(
+  row: VoucherRow,
+  codeField: 'income_code' | 'expense_code' | 'application_code',
+) {
   return String(row[codeField] ?? '').trim();
 }
 
@@ -272,12 +292,16 @@ const MiscCategoryQuickSelect: React.FC<MiscCategoryQuickSelectProps> = ({
 
 export const MiscVoucherListPage: React.FC<MiscVoucherListPageProps> = ({
   kind,
+  documentVariant = 'default',
   auditEntityType,
   resource,
   hostResource,
   menuTitleKey,
   i18nPrefix,
   columnPersistenceId,
+  createButtonI18nKey,
+  createTitleI18nKey,
+  editTitleI18nKey,
   service,
 }) => {
   const { t } = useTranslation();
@@ -310,7 +334,16 @@ export const MiscVoucherListPage: React.FC<MiscVoucherListPageProps> = ({
   const nestedPullZIndex = token.zIndexPopupBase + MODAL_NESTED_ABOVE_PARENT_OFFSET;
 
   const catKind: MiscCategoryKind = kind;
-  const codeField = kind === 'income' ? 'income_code' : 'expense_code';
+  const isExpenseApplication = documentVariant === 'expense_application';
+  const codeField: 'income_code' | 'expense_code' | 'application_code' = isExpenseApplication
+    ? 'application_code'
+    : kind === 'income'
+      ? 'income_code'
+      : 'expense_code';
+  const pullFromApplicationAction =
+    kind === 'expense' && !isExpenseApplication
+      ? getKuaicaiwuDocumentAction('other_expense.pull_from_application')
+      : null;
 
   const selectedRowsForBatch = useMemo(
     () =>
@@ -486,6 +519,96 @@ export const MiscVoucherListPage: React.FC<MiscVoucherListPageProps> = ({
     },
   });
   purchaseReceiptLinkCloseRef.current = purchaseReceiptLinkQuery.closeModal;
+
+  const pullFromApplicationCloseRef = useRef<(() => void) | null>(null);
+  const pullFromApplicationQuery = useUniPullQuery<OtherExpenseApplicationPullCandidate>({
+    rowKey: 'id',
+    selectionType: 'radio',
+    loadData: async (params) => {
+      const http = toUniPullQueryHttpParams(params);
+      try {
+        const res = await otherExpenseService.listApplicationPullCandidates({
+          skip: http.skip,
+          limit: http.limit,
+          ...(http.keyword ? { keyword: http.keyword } : {}),
+        });
+        return { data: res.data ?? [], total: res.total ?? 0 };
+      } catch (e) {
+        messageApi.error(getApiErrorMessage(e, t(`${i18nPrefix}.loadPullFailed`)));
+        return { data: [], total: 0 };
+      }
+    },
+    isRowDisabled: (record) => record.capabilities?.pull_other_expense?.allowed === false,
+    onConfirm: async (keys, rows) => {
+      const selected = rows.find((row) => String(row.id) === String(keys[0]));
+      if (!selected?.id) {
+        messageApi.warning(
+          t(`${i18nPrefix}.selectPullSource`, {
+            label: pullFromApplicationAction?.sourceLabel ?? '',
+          }),
+        );
+        return;
+      }
+      try {
+        const preview = await otherExpenseService.previewFromApplication(Number(selected.id));
+        if (preview.has_blocking_issues) {
+          messageApi.warning(String(preview.blocking_reason || t(`${i18nPrefix}.pullBlocked`)));
+          return;
+        }
+        const header = (preview.header ?? {}) as Record<string, unknown>;
+        const items = (preview.items ?? []) as Array<Record<string, unknown>>;
+        pendingFormValuesRef.current = {
+          business_date: header.business_date ? dayjs(String(header.business_date)) : dayjs(),
+          counterparty_kind: header.counterparty_kind ?? 'none',
+          counterparty_id: header.counterparty_id,
+          counterparty_name: header.counterparty_name,
+          payment_method: header.payment_method,
+          bank_account_id: header.bank_account_id,
+          department_id: header.department_id,
+          notes: header.notes,
+          payable_recognition: header.payable_recognition,
+          source_type: 'other_expense_application',
+          source_id: preview.source_id,
+          source_code: preview.source_code,
+          lines: items.length
+            ? items.map((item) => ({
+                category_code: item.category_code,
+                amount: Number(item.max_push_quantity ?? 0),
+                description: item.description,
+                payee_id: item.payee_id,
+                payee_name: item.payee_name,
+              }))
+            : [{}],
+        };
+        pullFromApplicationCloseRef.current?.();
+        setEditing(null);
+        setModalOpen(true);
+      } catch (e) {
+        messageApi.error(getApiErrorMessage(e, t(`${i18nPrefix}.loadPullFailed`)));
+      }
+    },
+  });
+  pullFromApplicationCloseRef.current = pullFromApplicationQuery.closeModal;
+
+  const handlePushOtherExpense = useCallback(
+    async (row: VoucherRow) => {
+      if (!isExpenseApplication) return;
+      try {
+        const res = await otherExpenseApplicationService.pushOtherExpense(row.id);
+        messageApi.success(
+          t(`${i18nPrefix}.pushSuccess`, { code: res.expense_code ?? res.expense_id }),
+        );
+        actionRef.current?.reload();
+        if (detailRow?.id === row.id) {
+          const full = await service.get(row.id);
+          setDetailRow(full);
+        }
+      } catch (e) {
+        messageApi.error(getApiErrorMessage(e, t(`${i18nPrefix}.pushFailed`)));
+      }
+    },
+    [detailRow?.id, i18nPrefix, isExpenseApplication, messageApi, service, t],
+  );
 
   const openPurchaseReceiptLink = useCallback(() => {
     if (kind !== 'expense') return;
@@ -703,10 +826,17 @@ export const MiscVoucherListPage: React.FC<MiscVoucherListPageProps> = ({
       attachments: normalizeDocumentAttachments(values.attachments),
       notes: values.notes,
       lines,
-      ...(kind === 'expense' ? { related_purchase_receipts } : {}),
+      ...(kind === 'expense' && !isExpenseApplication ? { related_purchase_receipts } : {}),
       ...(kind === 'income'
         ? { revenue_recognition: values.revenue_recognition }
         : { payable_recognition: values.payable_recognition }),
+      ...(values.source_type && values.source_id
+        ? {
+            source_type: values.source_type,
+            source_id: values.source_id,
+            source_code: values.source_code,
+          }
+        : {}),
     };
     if (editing) {
       await service.update(editing.id, payload);
@@ -842,6 +972,19 @@ export const MiscVoucherListPage: React.FC<MiscVoucherListPageProps> = ({
             sorter: true,
             render: (_, r) => formatCurrencyAmount(r.total_amount),
           },
+          ...(isExpenseApplication
+            ? [
+                {
+                  title: t('app.kuaicaiwu.otherExpenseApplication.col.remainingAmount'),
+                  dataIndex: 'remaining_amount',
+                  width: 120,
+                  uniTableKeepWidth: true,
+                  hideInSearch: true,
+                  align: 'right' as const,
+                  render: (_: unknown, r: VoucherRow) => formatCurrencyAmount(r.remaining_amount),
+                },
+              ]
+            : []),
           {
             title: t(`${i18nPrefix}.field.notes`),
             dataIndex: 'notes',
@@ -902,10 +1045,24 @@ export const MiscVoucherListPage: React.FC<MiscVoucherListPageProps> = ({
                   />
                 </span>,
               )
+              if (isExpenseApplication && perms.canAction?.('push') && capAllowed(row, 'push_other_expense')) {
+                nodes.push(
+                  <Button
+                    key="push-expense"
+                    {...rowActionKind('execute')}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      void handlePushOtherExpense(row);
+                    }}
+                  >
+                    {t('app.kuaicaiwu.otherExpenseApplication.pushOtherExpense')}
+                  </Button>,
+                );
+              }
               const pushAction = kind === 'income' ? 'push_receipt' : 'push_payment';
               const pushLabel =
                 kind === 'income' ? t('app.kuaicaiwu.otherIncome.pushReceipt') : t('app.kuaicaiwu.otherExpense.pushPayment');
-              if (perms.canAction?.('audit') && capAllowed(row, pushAction)) {
+              if (!isExpenseApplication && perms.canAction?.('audit') && capAllowed(row, pushAction)) {
                 nodes.push(
                   <ActionConfirmPopconfirm
                     key="push-finance"
@@ -918,7 +1075,7 @@ export const MiscVoucherListPage: React.FC<MiscVoucherListPageProps> = ({
                     </Button>
                   </ActionConfirmPopconfirm>,
                 );
-              } else if (perms.canAction?.('audit') && capAllowed(row, 'confirm')) {
+              } else if (!isExpenseApplication && perms.canAction?.('audit') && capAllowed(row, 'confirm')) {
                 nodes.push(
                   <ActionConfirmPopconfirm
                     key="confirm"
@@ -930,7 +1087,7 @@ export const MiscVoucherListPage: React.FC<MiscVoucherListPageProps> = ({
                   </ActionConfirmPopconfirm>,
                 );
               }
-              if (perms.canAction?.('revoke') && capAllowed(row, 'unconfirm')) {
+              if (!isExpenseApplication && perms.canAction?.('revoke') && capAllowed(row, 'unconfirm')) {
                 nodes.push(
                   <ActionConfirmPopconfirm
                     key="unconfirm"
@@ -948,7 +1105,7 @@ export const MiscVoucherListPage: React.FC<MiscVoucherListPageProps> = ({
                   </ActionConfirmPopconfirm>,
                 );
               }
-              if (perms.canAction?.('revoke') && capAllowed(row, 'cancel')) {
+              if (!isExpenseApplication && perms.canAction?.('revoke') && capAllowed(row, 'cancel')) {
                 nodes.push(
                   <ActionConfirmPopconfirm
                     key="cancel"
@@ -999,7 +1156,8 @@ export const MiscVoucherListPage: React.FC<MiscVoucherListPageProps> = ({
     ],
   );
 
-  const createButtonText = t(`${i18nPrefix}.createButton`);
+  const createButtonText = t(createButtonI18nKey ?? `${i18nPrefix}.createButton`);
+  const usePullCreateToolbar = Boolean(pullFromApplicationAction && perms.canCreate);
 
   const rowSelectionEnabled =
     perms.canDelete ||
@@ -1019,7 +1177,7 @@ export const MiscVoucherListPage: React.FC<MiscVoucherListPageProps> = ({
           columns={columns}
           pinnedTabsField={FINANCE_DOC_PINNED_STATUS_FIELD}
           showAdvancedSearch
-          showCreateButton={Boolean(perms.canCreate)}
+          showCreateButton={Boolean(perms.canCreate) && !usePullCreateToolbar}
           createButtonText={createButtonText}
           onCreate={openCreate}
           enableRowSelection={rowSelectionEnabled}
@@ -1029,6 +1187,26 @@ export const MiscVoucherListPage: React.FC<MiscVoucherListPageProps> = ({
           deleteButtonText={t('common.batchDelete')}
           onDelete={handleBatchDelete}
           deleteConfirmTitle={(count) => t(`${i18nPrefix}.confirmBatchDelete`, { count })}
+          toolBarActionsBeforeCreate={
+            usePullCreateToolbar
+              ? [
+                  <UniPullCreateToolbar
+                    key="pull-create-other-expense"
+                    compactKey="pull-create-other-expense"
+                    createIcon={<PlusOutlined />}
+                    createLabel={createButtonText}
+                    onCreate={openCreate}
+                    menuItems={buildKuaicaiwuPullCreateMenuItems([
+                      {
+                        key: 'pull-from-application',
+                        actionKey: 'other_expense.pull_from_application',
+                        onClick: pullFromApplicationQuery.openModal,
+                      },
+                    ])}
+                  />,
+                ]
+              : undefined
+          }
           toolBarActionsAfterDelete={[
             <UniAuditBatchMenuButton
               key="misc-voucher-batch-audit"
@@ -1060,7 +1238,11 @@ export const MiscVoucherListPage: React.FC<MiscVoucherListPageProps> = ({
         open={modalOpen}
         formRef={formRef}
         isEdit={editing != null}
-        title={editing ? t(`${i18nPrefix}.editTitle`) : t(`${i18nPrefix}.createTitle`)}
+        title={
+          editing
+            ? t(editTitleI18nKey ?? `${i18nPrefix}.editTitle`)
+            : t(createTitleI18nKey ?? `${i18nPrefix}.createTitle`)
+        }
         onClose={() => setModalOpen(false)}
         afterOpenChange={(open) => {
           if (!open) {
@@ -1408,6 +1590,15 @@ export const MiscVoucherListPage: React.FC<MiscVoucherListPageProps> = ({
             />
           </Col>
         </Row>
+        <Form.Item name="source_type" hidden>
+          <FormValueSink />
+        </Form.Item>
+        <Form.Item name="source_id" hidden>
+          <FormValueSink />
+        </Form.Item>
+        <Form.Item name="source_code" hidden>
+          <FormValueSink />
+        </Form.Item>
       </FormModalTemplate>
 
       <DetailDrawerTemplate
@@ -1418,18 +1609,27 @@ export const MiscVoucherListPage: React.FC<MiscVoucherListPageProps> = ({
         loading={detailLoading}
         extra={
           detailRow ? (
-            <UniWorkflowActions
-              record={detailRow}
-              entityType={auditEntityType}
-              auditNodeKey={auditEntityType}
-              workflowAuditEnabled={auditEnabled}
-              entityName={t(menuTitleKey)}
-              statusField="status"
-              {...miscWorkflowStatuses}
-              theme="default"
-              size="middle"
-              onSuccess={() => reloadAfterWorkflow(detailRow.id)}
-            />
+            <Space>
+              <UniWorkflowActions
+                record={detailRow}
+                entityType={auditEntityType}
+                auditNodeKey={auditEntityType}
+                workflowAuditEnabled={auditEnabled}
+                entityName={t(menuTitleKey)}
+                statusField="status"
+                {...miscWorkflowStatuses}
+                theme="default"
+                size="middle"
+                onSuccess={() => reloadAfterWorkflow(detailRow.id)}
+              />
+              {isExpenseApplication &&
+              detailRow.capabilities?.push_other_expense?.allowed &&
+              perms.canAction?.('push') ? (
+                <Button type="primary" onClick={() => void handlePushOtherExpense(detailRow)}>
+                  {t('app.kuaicaiwu.otherExpenseApplication.pushOtherExpense')}
+                </Button>
+              ) : null}
+            </Space>
           ) : null
         }
       >
@@ -1598,7 +1798,60 @@ export const MiscVoucherListPage: React.FC<MiscVoucherListPageProps> = ({
         )}
       </DetailDrawerTemplate>
 
-      {kind === 'expense' ? (
+      {pullFromApplicationAction ? (
+        <UniPullQueryModal<OtherExpenseApplicationPullCandidate>
+          open={pullFromApplicationQuery.open}
+          title={pullFromApplicationAction.label}
+          onCancel={pullFromApplicationQuery.closeModal}
+          onOk={() => {
+            void pullFromApplicationQuery.handleConfirm();
+          }}
+          rowKey="id"
+          columns={[
+            {
+              title: t(`${i18nPrefix}.col.code`),
+              dataIndex: 'application_code',
+              width: 168,
+              ellipsis: true,
+            },
+            {
+              title: t(`${i18nPrefix}.col.counterparty`),
+              dataIndex: 'counterparty_name',
+              ellipsis: true,
+            },
+            {
+              title: t(`${i18nPrefix}.col.remainingAmount`),
+              dataIndex: 'remaining_amount',
+              width: 120,
+              align: 'right',
+              render: (v) => formatCurrencyAmount(v),
+            },
+          ]}
+          dataSource={pullFromApplicationQuery.dataSource}
+          loading={pullFromApplicationQuery.loading}
+          confirmLoading={pullFromApplicationQuery.confirmLoading}
+          selectionType={pullFromApplicationQuery.selectionType}
+          selectedRowKeys={pullFromApplicationQuery.selectedRowKeys}
+          selectedRows={pullFromApplicationQuery.selectedRows}
+          onSelectedRowKeysChange={pullFromApplicationQuery.handleSelectedRowKeysChange}
+          isRowDisabled={pullFromApplicationQuery.isRowDisabled}
+          searchDraft={pullFromApplicationQuery.searchDraft}
+          onSearchDraftChange={pullFromApplicationQuery.setSearchDraft}
+          onSearchApply={pullFromApplicationQuery.handleSearchApply}
+          onSearchClear={pullFromApplicationQuery.handleSearchClear}
+          appliedKeyword={pullFromApplicationQuery.appliedKeyword}
+          searchPlaceholder={t(`${i18nPrefix}.pullApplication.searchPlaceholder`)}
+          page={pullFromApplicationQuery.page}
+          pageSize={pullFromApplicationQuery.pageSize}
+          total={pullFromApplicationQuery.total}
+          onPageChange={pullFromApplicationQuery.handlePageChange}
+          pullQuery={pullFromApplicationQuery.pullQuery}
+          zIndex={nestedPullZIndex}
+          okText={t('common.next')}
+        />
+      ) : null}
+
+      {kind === 'expense' && !isExpenseApplication ? (
         <UniPullQueryModal<OtherExpensePurchaseReceiptLinkCandidate>
           open={purchaseReceiptLinkQuery.open}
           title={t(`${i18nPrefix}.linkPurchaseReceiptTitle`)}

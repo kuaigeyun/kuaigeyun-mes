@@ -778,6 +778,11 @@ class PartnerStatementResponse(BaseSchema):
     credit_total: Decimal
     closing_balance: Decimal
     status: str
+    review_status: str = "草稿"
+    reviewer_id: Optional[int] = None
+    reviewer_name: Optional[str] = None
+    review_time: Optional[datetime] = None
+    review_remarks: Optional[str] = None
     company_name: Optional[str] = None
     transaction_details: Optional[dict] = None
     confirmed_at: Optional[datetime] = None
@@ -795,6 +800,7 @@ class PartnerStatementResponse(BaseSchema):
     updated_by_name: Optional[str] = None
     created_at: datetime
     updated_at: Optional[datetime] = None
+    audit: Optional[Dict[str, Any]] = None
 
     class Config:
         from_attributes = True

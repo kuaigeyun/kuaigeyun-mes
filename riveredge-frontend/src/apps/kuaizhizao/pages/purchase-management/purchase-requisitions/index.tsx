@@ -174,6 +174,11 @@ import {
   getDocumentFormDraft,
   setDocumentFormDraft,
 } from '../../../../../utils/documentFormDraftCache';
+import {
+  PurchaseDepartmentFormField,
+  resolvePurchaseDepartmentPayload,
+  usePurchaseDepartmentOptions,
+} from '../shared/PurchaseDepartmentFormField';
 
 const INITIAL_PR_FORM_ITEM_ROW = {
   material_id: undefined,
@@ -229,6 +234,11 @@ const PurchaseRequisitionsPage: React.FC = () => {
   const pushToInquiryAction = resolveKuaizhizaoDocumentAction(t, 'purchase_inquiry.pull_from_requisition');
   const pullFromDemandComputationAction = resolveKuaizhizaoDocumentAction(t, 'purchase_requisition.pull_from_demand_computation');
   const currentUser = useCurrentUser();
+  const {
+    options: departmentOptions,
+    loading: departmentOptionsLoading,
+    resolveName: resolveDepartmentName,
+  } = usePurchaseDepartmentOptions();
   const purchaseRequestAuditEnabled = useAuditRequired('purchase_request', false);
   const userPreferences = useUserPreferenceStore((s) => s.preferences);
   const showRequisitionNameField = useMemo(
@@ -529,6 +539,8 @@ const PurchaseRequisitionsPage: React.FC = () => {
           applicant_uuid: applicantUuid,
           applicant_id: detail.applicant_id,
           applicant_name: detail.applicant_name ?? '',
+          department_id: detail.department_id ?? undefined,
+          department_name: detail.department_name ?? undefined,
           required_date: detail.required_date ? dayjs(detail.required_date) : undefined,
           notes: detail.notes,
           attachments: mapAttachmentsToUploadList(detail.attachments),
@@ -1107,6 +1119,8 @@ const PurchaseRequisitionsPage: React.FC = () => {
     required_date?: any;
     applicant_id?: number;
     applicant_name?: string;
+    department_id?: number;
+    department_name?: string;
     notes?: string;
     attachments?: unknown;
     items?: Array<{
@@ -1141,6 +1155,11 @@ const PurchaseRequisitionsPage: React.FC = () => {
     } catch {
       return;
     }
+    const departmentPayload = resolvePurchaseDepartmentPayload(
+      values.department_id,
+      resolveDepartmentName,
+      values.department_name,
+    );
     const shouldSubmit = submitAfterSaveRef.current;
     setFormSubmitting(true);
     try {
@@ -1158,6 +1177,7 @@ const PurchaseRequisitionsPage: React.FC = () => {
           required_date: requiredDate,
           applicant_id: values.applicant_id,
           applicant_name: values.applicant_name,
+          ...departmentPayload,
           notes: values.notes,
           attachments: normalizeDocumentAttachments(values.attachments),
           items: itemsPayload,
@@ -1188,6 +1208,7 @@ const PurchaseRequisitionsPage: React.FC = () => {
           required_date: requiredDate,
           applicant_id: values.applicant_id,
           applicant_name: values.applicant_name,
+          ...departmentPayload,
           notes: values.notes,
           attachments: normalizeDocumentAttachments(values.attachments),
           items: itemsPayload,
@@ -2128,9 +2149,26 @@ const PurchaseRequisitionsPage: React.FC = () => {
                     })}
                   />
                 </Col>
+                <Col span={12}>
+                  <PurchaseDepartmentFormField
+                    options={departmentOptions}
+                    loading={departmentOptionsLoading}
+                  />
+                </Col>
               </Row>
             </div>
-          ) : null}
+          ) : (
+            <div className="document-form-untitled-group">
+              <Row gutter={16}>
+                <Col span={12}>
+                  <PurchaseDepartmentFormField
+                    options={departmentOptions}
+                    loading={departmentOptionsLoading}
+                  />
+                </Col>
+              </Row>
+            </div>
+          )}
         </div>
       </DetailDrawerSection>
 

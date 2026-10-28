@@ -53,23 +53,24 @@ def _http_exception_with_trace(
     )
 
 
-async def _to_response(obj) -> PartnerStatementResponse:
+async def _to_response(obj, *, hydrate_lines: bool = True) -> PartnerStatementResponse:
+    from core.services.approval.audit_record_enricher import enrich_record
+
     resp = PartnerStatementResponse.model_validate(obj)
     details = resp.transaction_details
-    if not isinstance(details, dict):
-        return resp
-    lines = details.get("lines")
-    if not isinstance(lines, list) or not lines:
-        return resp
-    hydrated = await service.ensure_statement_line_hierarchy(
-        obj.tenant_id,
-        obj.partner_type,
-        obj.opening_balance,
-        lines,
-    )
-    new_details = dict(details)
-    new_details["lines"] = hydrated
-    return resp.model_copy(update={"transaction_details": new_details})
+    if hydrate_lines and isinstance(details, dict):
+        lines = details.get("lines")
+        if isinstance(lines, list) and lines:
+            hydrated = await service.ensure_statement_line_hierarchy(
+                obj.tenant_id,
+                obj.partner_type,
+                obj.opening_balance,
+                lines,
+            )
+            new_details = dict(details)
+            new_details["lines"] = hydrated
+            resp = resp.model_copy(update={"transaction_details": new_details})
+    return await enrich_record(obj.tenant_id, "partner_statement", resp)
 
 
 @router.get("/preview", response_model=PartnerStatementPreviewResponse)
@@ -166,9 +167,13 @@ async def list_partner_statements(
         sort_field=sort_field,
         sort_order=sort_order,
     )
-    # 列表不展开明细层级，避免对每行做核销关联查询
+    # 列表不展开明细层级，避免对每行做核销关联查询；仍挂 audit 供 UniWorkflow
+    from core.services.approval.audit_record_enricher import enrich_items
+
+    raw_items = [PartnerStatementResponse.model_validate(i) for i in items]
+    enriched = await enrich_items(tenant_id, "partner_statement", raw_items)
     return PartnerStatementListResponse(
-        items=[PartnerStatementResponse.model_validate(i) for i in items],
+        items=enriched,
         total=total,
         skip=skip,
         limit=limit,
@@ -212,10 +217,11 @@ async def update_partner_statement_lines(
 @router.post("/{id}/confirm", response_model=PartnerStatementResponse)
 async def confirm_partner_statement(
     id: int,
-    _auth: object = Depends(require_permission_codes("kuaicaiwu:partner-statement:update")),
+    _auth: object = Depends(require_permission_codes("kuaicaiwu:partner-statement:submit")),
     current_user: User = Depends(get_current_user),
     tenant_id: int = Depends(get_current_tenant),
 ):
+    """兼容旧入口：提交审核（关闭人工审核时自动通过并确认）。"""
     try:
         obj = await service.confirm_statement(tenant_id, id, current_user.id)
         return await _to_response(obj)

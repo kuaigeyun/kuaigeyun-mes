@@ -10,9 +10,11 @@ from infra.exceptions.exceptions import ValidationError
 
 _OTHER_INCOME_PAGE = "kuaicaiwu-finance-other-income"
 _OTHER_EXPENSE_PAGE = "kuaicaiwu-finance-other-expense"
+_OTHER_EXPENSE_APPLICATION_PAGE = "kuaicaiwu-finance-other-expense-application"
 
 OTHER_INCOME_RULE = "OTHER_INCOME_CODE"
 OTHER_EXPENSE_RULE = "OTHER_EXPENSE_CODE"
+OTHER_EXPENSE_APPLICATION_RULE = "OTHER_EXPENSE_APPLICATION_CODE"
 
 
 async def _ensure_rule(tenant_id: int, rule_code: str, page_code: str) -> None:
@@ -48,4 +50,12 @@ async def allocate_other_expense_code(tenant_id: int) -> str:
     today = today_site_str()
     return await AppBaseService().generate_code(
         tenant_id, OTHER_EXPENSE_RULE, prefix=f"QZ{today}"
+    )
+
+
+async def allocate_other_expense_application_code(tenant_id: int) -> str:
+    await _ensure_rule(tenant_id, OTHER_EXPENSE_APPLICATION_RULE, _OTHER_EXPENSE_APPLICATION_PAGE)
+    today = today_site_str()
+    return await AppBaseService().generate_code(
+        tenant_id, OTHER_EXPENSE_APPLICATION_RULE, prefix=f"QZSQ{today}"
     )

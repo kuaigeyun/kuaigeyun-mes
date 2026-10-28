@@ -729,6 +729,15 @@ export const OutboundHubEditModal: React.FC<OutboundHubEditModalProps> = ({
           );
         }
         const loc = editableDeliveryLocations[rid];
+        const locId = loc?.id != null && loc.id > 0 ? loc.id : null;
+        const locCode = loc?.code?.trim() ? loc.code.trim() : null;
+        if (locId == null && !locCode) {
+          throw new Error(
+            t('app.kuaizhizao.warehouseOutbound.msg.selectLocationForMaterial', {
+              material: it.material_code || it.material_name || '-',
+            }),
+          );
+        }
         const allocs = editableDeliveryBatchAllocs[rid] ?? [];
         const payload: {
           id: number;
@@ -745,8 +754,8 @@ export const OutboundHubEditModal: React.FC<OutboundHubEditModalProps> = ({
           delivery_quantity: qty,
           warehouse_id: warehouseId,
           warehouse_name: String(wh?.name ?? it.warehouse_name ?? detail.warehouse_name ?? ''),
-          location_id: loc?.id != null && loc.id > 0 ? loc.id : null,
-          location_code: loc?.code?.trim() ? loc.code.trim() : null,
+          location_id: locId,
+          location_code: locCode,
           serial_numbers: editableDeliverySerials[rid] ?? parseOutboundLineSerialNumbers(it.serial_numbers),
         };
         if (allocs.length) {
@@ -1072,7 +1081,6 @@ export const OutboundHubEditModal: React.FC<OutboundHubEditModalProps> = ({
                 <Select
                   size="small"
                   style={{ width: 140 }}
-                  allowClear
                   showSearch
                   optionFilterProp="label"
                   options={locOpts}

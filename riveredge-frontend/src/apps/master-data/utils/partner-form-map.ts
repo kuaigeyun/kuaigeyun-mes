@@ -29,6 +29,8 @@ const partnerFormSlice = (d: Customer | Supplier) => ({
   paymentTermsDays: optNum(d.paymentTermsDays as number | string | undefined),
   defaultPaymentMethodCode: d.defaultPaymentMethodCode ?? undefined,
   settlementTermsCode: d.settlementTermsCode ?? undefined,
+  defaultCurrencyCode: d.defaultCurrencyCode ?? undefined,
+  defaultExchangeRate: optNum(d.defaultExchangeRate as number | string | undefined),
   financeContactName: d.financeContactName ?? undefined,
   financeContactPhone: d.financeContactPhone ?? undefined,
   financeContactEmail: d.financeContactEmail ?? undefined,

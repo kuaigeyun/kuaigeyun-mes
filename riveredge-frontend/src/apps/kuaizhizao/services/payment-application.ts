@@ -12,6 +12,11 @@ export interface PaymentApplicationLine {
   requestAmount: number;
   paidAmount?: number;
   maxRequestAmount?: number;
+  materialName?: string;
+  materialSpec?: string;
+  quantity?: number;
+  materialUnit?: string;
+  sourceLineId?: number;
   notes?: string;
 }
 

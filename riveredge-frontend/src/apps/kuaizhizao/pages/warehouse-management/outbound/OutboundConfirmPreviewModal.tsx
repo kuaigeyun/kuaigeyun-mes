@@ -679,7 +679,16 @@ const OutboundConfirmPreviewModal: React.FC<OutboundConfirmPreviewModalProps> = 
           }
           const lineId = Number(it.id);
           return (
-            <Form.Item name={`warehouse_${lineId}`} style={{ marginBottom: 0 }}>
+            <Form.Item
+              name={`warehouse_${lineId}`}
+              style={{ marginBottom: 0 }}
+              rules={[
+                {
+                  required: true,
+                  message: t('app.kuaizhizao.warehouseOutbound.msg.selectWarehouse'),
+                },
+              ]}
+            >
               <Select
                 size="small"
                 style={{ width: '100%', minWidth: 118 }}
@@ -723,10 +732,18 @@ const OutboundConfirmPreviewModal: React.FC<OutboundConfirmPreviewModalProps> = 
           const lineWh = formWh > 0 ? formWh : lineWarehouseId(it, whId);
           const lineLocOptions = lineWh > 0 ? locationOptionsByWh[lineWh] ?? [] : locOptions;
           return (
-            <Form.Item name={`location_${lineId}`} style={{ marginBottom: 0 }}>
+            <Form.Item
+              name={`location_${lineId}`}
+              style={{ marginBottom: 0 }}
+              rules={[
+                {
+                  required: true,
+                  message: t('app.kuaizhizao.warehouseOutbound.msg.selectLocation'),
+                },
+              ]}
+            >
               <Select
                 size="small"
-                allowClear
                 showSearch
                 optionFilterProp="label"
                 disabled={!(lineWh > 0)}
@@ -899,11 +916,36 @@ const OutboundConfirmPreviewModal: React.FC<OutboundConfirmPreviewModalProps> = 
         return;
       }
     }
+    try {
+      await form.validateFields();
+    } catch {
+      return;
+    }
     const vals = form.getFieldsValue(true);
     const negativeStockWarnings: string[] = [];
 
     for (const it of activeLines) {
       const lineId = Number(it.id);
+      const formWh = Number(vals[`warehouse_${lineId}`] ?? 0);
+      const lineWh = formWh > 0 ? formWh : lineWarehouseId(it, whId);
+      if (!(lineWh > 0)) {
+        messageApi.error(
+          t('app.kuaizhizao.warehouseOutbound.msg.selectLineWarehouse', {
+            material: String(it.material_code || it.material_name || '-'),
+          }),
+        );
+        return;
+      }
+      const locId = Number(vals[`location_${lineId}`] ?? 0);
+      const locCode = String(vals[`location_code_${lineId}`] ?? it.location_code ?? '').trim();
+      if (!(locId > 0) && !locCode) {
+        messageApi.error(
+          t('app.kuaizhizao.warehouseOutbound.msg.selectLocationForMaterial', {
+            material: String(it.material_code || it.material_name || '-'),
+          }),
+        );
+        return;
+      }
       const meta = materialMeta[lineId];
       const lookupKey = inventoryLookupKey(outboundType, it);
       const qty = lineOutboundQty(it);

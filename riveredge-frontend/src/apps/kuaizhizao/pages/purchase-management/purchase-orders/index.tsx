@@ -178,6 +178,11 @@ import {
   hydrateDocumentFlowCreateFormValues,
 } from '../../../utils/documentFlowHandoff';
 import {
+  PurchaseDepartmentFormField,
+  resolvePurchaseDepartmentPayload,
+  usePurchaseDepartmentOptions,
+} from '../shared/PurchaseDepartmentFormField';
+import {
   listPurchaseInquiries,
   listPurchaseInquiryPurchaseOrderPullLines,
   type PurchaseInquiryPurchasePullLine,
@@ -763,6 +768,11 @@ const PurchaseOrdersPage: React.FC = () => {
   const [bankAccountOptions, setBankAccountOptions] = useState<Array<{ label: string; value: number }>>([]);
   const [users, setUsers] = useState<User[]>([]);
   const currentUser = useCurrentUser();
+  const {
+    options: departmentOptions,
+    loading: departmentOptionsLoading,
+    resolveName: resolveDepartmentName,
+  } = usePurchaseDepartmentOptions();
   const [usersLoading, setUsersLoading] = useState(false);
 
   const [syncModalVisible, setSyncModalVisible] = useState(false);
@@ -2611,6 +2621,8 @@ const PurchaseOrdersPage: React.FC = () => {
           price_type: priceType,
           buyer_id: detail.buyer_id,
           buyer_name: detail.buyer_name,
+          department_id: (detail as { department_id?: number | null }).department_id ?? undefined,
+          department_name: (detail as { department_name?: string | null }).department_name ?? undefined,
           notes: detail.notes,
           attachments: (detail as any).attachments || [],
           fee_details: (detail as any).fee_details || [],
@@ -3216,6 +3228,14 @@ const PurchaseOrdersPage: React.FC = () => {
           data.buyer_name = undefined;
         }
       }
+      Object.assign(
+        data,
+        resolvePurchaseDepartmentPayload(
+          data.department_id,
+          resolveDepartmentName,
+          data.department_name,
+        ),
+      );
       // 处理附件
       const formAttachments = data.attachments || [];
       data.attachments = formAttachments.map((f: any) => {
@@ -3766,6 +3786,12 @@ const PurchaseOrdersPage: React.FC = () => {
       </Row>
       <Row gutter={16} wrap={false}>
         <Col flex="1 1 0" style={{ minWidth: 0 }}>
+          <PurchaseDepartmentFormField
+            options={departmentOptions}
+            loading={departmentOptionsLoading}
+          />
+        </Col>
+        <Col flex="1 1 0" style={{ minWidth: 0 }}>
           <ProForm.Item name="order_type" label={t('app.kuaizhizao.purchaseOrder.form.orderType')} initialValue="标准采购">
             <UniDropdown
               placeholder={t('app.kuaizhizao.purchaseOrder.form.orderTypePlaceholder')}
@@ -3788,7 +3814,6 @@ const PurchaseOrdersPage: React.FC = () => {
             placeholder={t('app.kuaizhizao.purchaseOrder.form.phonePlaceholder')}
           />
         </Col>
-        <Col flex="1 1 0" style={{ minWidth: 0 }} aria-hidden />
         <Col flex="1 1 0" style={{ minWidth: 0 }} aria-hidden />
       </Row>
           </div>

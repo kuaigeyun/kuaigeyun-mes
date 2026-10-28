@@ -279,6 +279,10 @@ ENTITY_MODEL_BY_RULE_CODE: Dict[str, Tuple[str, str]] = {
     "RD_REQUIREMENT_CODE": ("apps.kuaiplm.models.phase2", "RdRequirement"),
     "OTHER_INCOME_CODE": ("apps.kuaizhizao.models.other_voucher", "OtherIncome"),
     "OTHER_EXPENSE_CODE": ("apps.kuaizhizao.models.other_voucher", "OtherExpense"),
+    "OTHER_EXPENSE_APPLICATION_CODE": (
+        "apps.kuaizhizao.models.other_expense_application",
+        "OtherExpenseApplication",
+    ),
     "RECEIPT_CODE": ("apps.kuaizhizao.finance.models.receipt", "Receipt"),
     "RECEIPT_NOTICE_CODE": ("apps.kuaizhizao.models.receipt_notice", "ReceiptNotice"),
     "RECEIPT_REFUND_CODE": ("apps.kuaizhizao.finance.models.receipt", "Receipt"),

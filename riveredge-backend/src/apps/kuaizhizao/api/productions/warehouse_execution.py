@@ -67,6 +67,14 @@ from apps.kuaizhizao.schemas.other_inbound_sync import (
     OtherInboundPushBindingOut,
     OtherInboundPushBindingUpsert,
 )
+from apps.kuaizhizao.schemas.finished_goods_receipt_sync import (
+    FinishedGoodsReceiptPushBindingOut,
+    FinishedGoodsReceiptPushBindingUpsert,
+)
+from apps.kuaizhizao.schemas.production_picking_sync import (
+    ProductionPickingPushBindingOut,
+    ProductionPickingPushBindingUpsert,
+)
 
 # 初始化服务实例
 batching_order_service = BatchingOrderService()
@@ -910,6 +918,41 @@ async def update_production_picking(
         picking_data=picking,
         updated_by=current_user.id,
     )
+
+
+def _production_picking_sync_service():
+    from apps.common.inbound_sync_gate import inbound_sync_service
+
+    return inbound_sync_service("production_picking_sync_service", "ProductionPickingSyncService")
+
+
+@router.get(
+    "/production-pickings/push-binding",
+    response_model=ProductionPickingPushBindingOut,
+    summary="生产领料单出站目标",
+)
+async def get_production_picking_push_binding(
+    current_user: User = Depends(get_current_user),
+    tenant_id: int = Depends(get_current_tenant),
+    _auth: object = Depends(require_permission_codes("kuaizhizao:inbound:read")),
+):
+    _ = current_user
+    return await _production_picking_sync_service().get_push_binding(tenant_id)
+
+
+@router.put(
+    "/production-pickings/push-binding",
+    response_model=ProductionPickingPushBindingOut,
+    summary="保存生产领料单出站目标",
+)
+async def put_production_picking_push_binding(
+    body: ProductionPickingPushBindingUpsert,
+    current_user: User = Depends(get_current_user),
+    tenant_id: int = Depends(get_current_tenant),
+    _auth: object = Depends(require_permission_codes("kuaizhizao:inbound:update")),
+):
+    _ = current_user
+    return await _production_picking_sync_service().upsert_push_binding(tenant_id, body)
 
 
 @router.post("/production-pickings/{picking_id}/confirm", response_model=ProductionPickingResponse, summary="Confirm picking")
@@ -2315,6 +2358,43 @@ async def get_finished_goods_receipt(
         tenant_id=tenant_id,
         receipt_id=receipt_id
     )
+
+
+def _finished_goods_receipt_sync_service():
+    from apps.common.inbound_sync_gate import inbound_sync_service
+
+    return inbound_sync_service(
+        "finished_goods_receipt_sync_service", "FinishedGoodsReceiptSyncService"
+    )
+
+
+@router.get(
+    "/finished-goods-receipts/push-binding",
+    response_model=FinishedGoodsReceiptPushBindingOut,
+    summary="成品入库单出站目标",
+)
+async def get_finished_goods_receipt_push_binding(
+    current_user: User = Depends(get_current_user),
+    tenant_id: int = Depends(get_current_tenant),
+    _auth: object = Depends(require_permission_codes("kuaizhizao:inbound:read")),
+):
+    _ = current_user
+    return await _finished_goods_receipt_sync_service().get_push_binding(tenant_id)
+
+
+@router.put(
+    "/finished-goods-receipts/push-binding",
+    response_model=FinishedGoodsReceiptPushBindingOut,
+    summary="保存成品入库单出站目标",
+)
+async def put_finished_goods_receipt_push_binding(
+    body: FinishedGoodsReceiptPushBindingUpsert,
+    current_user: User = Depends(get_current_user),
+    tenant_id: int = Depends(get_current_tenant),
+    _auth: object = Depends(require_permission_codes("kuaizhizao:inbound:update")),
+):
+    _ = current_user
+    return await _finished_goods_receipt_sync_service().upsert_push_binding(tenant_id, body)
 
 
 @router.post("/finished-goods-receipts/{receipt_id}/confirm", response_model=FinishedGoodsReceiptResponse, summary="Confirm finished goods receipt")

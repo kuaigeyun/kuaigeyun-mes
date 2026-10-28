@@ -1180,7 +1180,9 @@ def build_im_otheroutbill_batch_add_sample_body() -> Dict[str, Any]:
                 "invscheme_number": "REPLACE_INVSCHEME",
                 "billno": "LOCAL-OO-SAMPLE",
                 "comment": "快格云其他出库出站样例",
+                "bizdept_number": "REPLACE_PICKDEPT",
                 "pickdept_number": "REPLACE_PICKDEPT",
+                "pickeroperator_operatornumber": "REPLACE_PICKER",
                 "pickeroperator_number": "REPLACE_PICKER",
                 "customer_number": "REPLACE_CUSTOMER",
                 "billentry": [
@@ -1260,7 +1262,8 @@ def build_im_otheroutbill_batch_add_preset() -> KingdeeCosmicApiPreset:
             f"请求地址 /v2/im/{BIZ_IM_OTHEROUTBILL}/batchAdd。"
             "请求体 data 为单据数组；头必填含 org_number、billtype_number、biztype_number、"
             "invscheme_number、biztime、billentry；"
-            "头必填含领用部门 pickdept_number、领用人 pickeroperator_number；"
+            "头必填含领用部门 bizdept_number（表单可标为领用部门；仅写 pickdept_number 会被忽略）、"
+            "领用人 pickeroperator_operatornumber（Operator 写键；仅写 *_number 会被忽略）；"
             "领用部门与客户 customer_number 不能同时为空。"
             "明细必填 linetype_number、material_number、unit_number、qty、warehouse_number。"
             "样例中 REPLACE_* 请改为本环境真实编码后联调；billno 可写本地出库单号。"

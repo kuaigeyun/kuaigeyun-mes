@@ -125,6 +125,9 @@ class OtherExpense(BaseModel):
         default="on_receipt",
         description="立账策略（应付确认时点，单据真源）",
     )
+    source_type = fields.CharField(max_length=50, null=True, description="来源单据类型")
+    source_id = fields.IntField(null=True, description="来源单据ID")
+    source_code = fields.CharField(max_length=50, null=True, description="来源单据编码")
     deleted_at = fields.DatetimeField(null=True, description="删除时间")
 
 

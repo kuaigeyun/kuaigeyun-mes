@@ -162,6 +162,7 @@ def ensure_kingdee_v2_request_body(url: str, body: Dict[str, Any]) -> Dict[str, 
     筛选字段在 data 内；pageSize 为空时金蝶返回 400。
 
     即时库存、商品分类 getMalGoodsClass 等使用顶层字段（不是 data），不可强行包进 data。
+    仓位 bd_location/getList：契约必含 data（可为空对象）；前端若误删空 data，此处须补回。
     """
     path = str(url or "").split("?", 1)[0].lower().replace("\\", "/")
     # 相对路径常为 kapi/v2/...（无前导 /），须同样规范化
@@ -170,6 +171,7 @@ def ensure_kingdee_v2_request_body(url: str, body: Dict[str, Any]) -> Dict[str, 
     payload: Dict[str, Any] = dict(body) if isinstance(body, dict) else {}
     is_inventory = "getinventory" in path or "getinvacc" in path or "/imrealbal" in path
     is_flat = _is_flat_v2_query_path(path)
+    is_location_list = "bd_location" in path and "getlist" in path
 
     # 误把 params 包进 data 时还原（旧逻辑 / 手工编辑常见），否则金蝶 NPE
     data_obj = payload.get("data")
@@ -178,6 +180,16 @@ def ensure_kingdee_v2_request_body(url: str, body: Dict[str, Any]) -> Dict[str, 
         payload["params"] = nested_params
         if not data_obj:
             payload.pop("data", None)
+
+    # 仓位 getList 优先于「有 params 无 data」的库存分支，避免误删契约字段
+    if is_location_list:
+        if not isinstance(payload.get("data"), dict):
+            payload["data"] = {}
+        if payload.get("pageNo") in (None, ""):
+            payload["pageNo"] = 1
+        if payload.get("pageSize") in (None, ""):
+            payload["pageSize"] = 1000
+        return payload
 
     # 库存查询：{ params, pageNo, pageSize } —— 保留 params，勿包 data
     if is_inventory or ("params" in payload and "data" not in payload):
@@ -201,7 +213,11 @@ def ensure_kingdee_v2_request_body(url: str, body: Dict[str, Any]) -> Dict[str, 
             payload["pageSize"] = 100
         return payload
 
-    if "data" not in payload:
+    data_val = payload.get("data")
+    # batchAdd 等写入：data 为单据数组，禁止当成「非对象」洗成 {}（否则金蝶 Dubbo NPE）
+    if isinstance(data_val, list):
+        pass
+    elif "data" not in payload or not isinstance(data_val, dict):
         # 库存路径即使没有 params 也不要瞎包一层 data
         if is_inventory:
             if payload.get("pageNo") in (None, ""):
@@ -209,12 +225,16 @@ def ensure_kingdee_v2_request_body(url: str, body: Dict[str, Any]) -> Dict[str, 
             if payload.get("pageSize") in (None, ""):
                 payload["pageSize"] = 100
             return payload
-        paging = {
-            key: payload.pop(key)
-            for key in ("pageNo", "pageSize", "page_no", "page_size")
-            if key in payload
-        }
-        payload = {"data": payload, **paging}
+        if "data" in payload and not isinstance(data_val, dict):
+            # data 为 null / 非对象（且非 list）时，苍穹报「请求参数没有 data 数据」
+            payload["data"] = {}
+        elif "data" not in payload:
+            paging = {
+                key: payload.pop(key)
+                for key in ("pageNo", "pageSize", "page_no", "page_size")
+                if key in payload
+            }
+            payload = {"data": payload, **paging}
     if _kingdee_v2_needs_paging(path):
         if payload.get("pageNo") in (None, ""):
             payload["pageNo"] = 1

@@ -29,6 +29,7 @@ import { useGlobalStore } from '../../stores';
 import { useCurrentUser } from '../../hooks/useCurrentUser';
 import { MarkerTag } from '../../constants/statusBadges';
 import TenantSelectionModal from '../tenant-selection-modal';
+import './index.less';
 
 interface TenantOption {
   id: number;
@@ -70,6 +71,8 @@ function mapMyTenantsToOptions(tenants: TenantSwitchOption[]): TenantOption[] {
 const TENANT_SELECTOR_LIST_HEIGHT = 11 * 32;
 
 const SET_DEFAULT_OPTION_VALUE = '__set_login_default__';
+/** 独立分隔行：勿把 border 画在「设置默认组织」选项内，否则 hover 背景会连分割线一起盖住 */
+const SET_DEFAULT_DIVIDER_VALUE = '__set_login_default_divider__';
 
 /**
  * 组织选择器组件
@@ -177,9 +180,16 @@ const TenantSelector: React.FC<TenantSelectorProps> = ({ headerLightText }) => {
     ? [
         ...selectOptions,
         {
+          value: SET_DEFAULT_DIVIDER_VALUE,
+          label: '',
+          disabled: true,
+          className: 'tenant-selector-default-divider',
+        },
+        {
           value: SET_DEFAULT_OPTION_VALUE,
           label: t('ui.action.setDefaultTenantEntry'),
           isDefault: false,
+          className: 'tenant-selector-set-default-option',
         },
       ]
     : selectOptions;
@@ -239,6 +249,9 @@ const TenantSelector: React.FC<TenantSelectorProps> = ({ headerLightText }) => {
   };
 
   const handleTenantChange = async (tenantId: string) => {
+    if (tenantId === SET_DEFAULT_DIVIDER_VALUE) {
+      return;
+    }
     if (tenantId === SET_DEFAULT_OPTION_VALUE) {
       setSetDefaultModalOpen(true);
       return;
@@ -373,21 +386,26 @@ const TenantSelector: React.FC<TenantSelectorProps> = ({ headerLightText }) => {
             }}
             size="small"
             className="tenant-selector-select"
+            classNames={{ popup: { root: 'tenant-selector-dropdown' } }}
             suffixIcon={<SwapOutlined />}
             listHeight={TENANT_SELECTOR_LIST_HEIGHT}
             options={selectOptionsWithFooter}
             optionRender={(option) => {
-              if (option.value === SET_DEFAULT_OPTION_VALUE) {
+              if (option.value === SET_DEFAULT_DIVIDER_VALUE) {
                 return (
                   <div
+                    aria-hidden
                     style={{
-                      color: token.colorPrimary,
-                      fontWeight: 500,
-                      borderTop: `1px solid ${token.colorSplit}`,
-                      marginTop: 4,
-                      paddingTop: 8,
+                      height: 1,
+                      margin: '4px 0',
+                      background: token.colorSplit,
                     }}
-                  >
+                  />
+                );
+              }
+              if (option.value === SET_DEFAULT_OPTION_VALUE) {
+                return (
+                  <div style={{ color: token.colorPrimary, fontWeight: 500 }}>
                     {option.label}
                   </div>
                 );

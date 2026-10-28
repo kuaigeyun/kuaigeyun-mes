@@ -28,9 +28,15 @@ from core.services.integration.kingdee_warehouse_document_push_config import (
     enrich_kingdee_warehouse_push_config,
     merge_warehouse_kingdee_push_config,
 )
+from core.services.integration.kingdee_warehouse_push_routing import (
+    OTHER_OUTBOUND_BASE_KEY,
+    resolve_other_outbound_push_config,
+)
 from core.services.integration.kingdee_cosmic_api_presets import (
     BIZ_IM_OTHEROUTBILL,
     IM_OTHEROUTBILL_BATCH_ADD_PATH,
+    IM_OTHEROUTBILL_BATCH_AUDIT_PATH,
+    IM_OTHEROUTBILL_BATCH_SUBMIT_PATH,
 )
 from core.utils.timezone_utils import (
     resolve_business_datetime,
@@ -110,17 +116,25 @@ def normalize_other_outbound_pick_header_config(config: Dict[str, Any]) -> Dict[
     out = dict(config)
     picker = _config_text(
         out,
+        "pickeroperator_operatornumber",
         "pickeroperator_number",
         "picker_number",
         "bizoperator_operatornumber",
     )
     if picker:
+        # 苍穹 Operator 类型写键为 *_operatornumber（与采购入库 bizoperator 一致）；
+        # *_number 会被开放平台忽略。领用部门同理：真源是 bizdept_number。
+        out["pickeroperator_operatornumber"] = picker
         out["pickeroperator_number"] = picker
         if not _config_text(out, "picker_number"):
             out["picker_number"] = picker
     pickdept = _config_text(out, "pickdept_number", "bizdept_number", "dept_number")
     if pickdept:
+        # 苍穹实测：领用部门校验走 bizdept_number（表单标签可显示为「领用部门」）；
+        # 仅写 pickdept_number 会被忽略，提交仍报「请填写领用部门」
         out["pickdept_number"] = pickdept
+        if not _config_text(out, "bizdept_number"):
+            out["bizdept_number"] = pickdept
     customer = _config_text(out, "customer_number", "consumer_number")
     if customer:
         out["customer_number"] = customer
@@ -170,6 +184,7 @@ async def enrich_other_outbound_pick_header_config(
             out["bizdept_number"] = doc_pickdept
     doc_picker = str(getattr(outbound, "picker_operator_number", None) or "").strip()
     if doc_picker:
+        out["pickeroperator_operatornumber"] = doc_picker
         out["pickeroperator_number"] = doc_picker
         if not _config_text(out, "picker_number"):
             out["picker_number"] = doc_picker
@@ -189,16 +204,23 @@ async def enrich_other_outbound_pick_header_config(
 def validate_kingdee_other_outbound_header(model: Dict[str, Any]) -> None:
     pickdept = _config_text(model, "pickdept_number", "bizdept_number", "dept_number")
     customer = _config_text(model, "customer_number", "consumer_number")
-    picker = _config_text(model, "pickeroperator_number", "picker_number", "bizoperator_operatornumber")
+    picker = _config_text(
+        model,
+        "pickeroperator_operatornumber",
+        "pickeroperator_number",
+        "picker_number",
+        "bizoperator_operatornumber",
+    )
     if not pickdept and not customer:
         raise BusinessLogicError(
             "金蝶其他出库缺少领用部门或客户：请在业务配置 parameters.warehouse.kingdee_other_outbound_push "
-            "填写 pickdept_number 或 customer_number，或在所选写入接口 request_body 样例中配置有效 "
-            "pickdept_number / customer_number（可与采购入库 kingdee_purchase_receipt_push 共用 bizdept、bizoperator）"
+            "填写 pickdept_number / bizdept_number 或 customer_number，或在所选写入接口 request_body 样例中配置有效 "
+            "bizdept_number / customer_number（可与采购入库 kingdee_purchase_receipt_push 共用 bizdept、bizoperator）"
         )
     if not picker:
         raise BusinessLogicError(
-            "金蝶其他出库缺少领用人：请填写 pickeroperator_number（可与采购入库 bizoperator_operatornumber 同源）"
+            "金蝶其他出库缺少领用人：请填写 pickeroperator_operatornumber"
+            "（苍穹 Operator 写键；可与采购入库 bizoperator_operatornumber 同源）"
         )
 
 
@@ -333,6 +355,7 @@ def build_kingdee_other_outbound_model(
         "picker_number": "picker_number",
         "pickdept_number": "pickdept_number",
         "pickeroperator_number": "pickeroperator_number",
+        "pickeroperator_operatornumber": "pickeroperator_operatornumber",
         "consumer_number": "consumer_number",
         "customer_number": "customer_number",
         "bizoperator_operatornumber": "bizoperator_operatornumber",
@@ -364,8 +387,15 @@ def build_kingdee_other_outbound_model(
                 or None
             )
         if key == "bizdept_number":
+            doc = str(getattr(outbound, "pick_department_code", None) or "").strip()
             return (
-                str(config.get("bizdept_number") or config.get("dept_number") or "").strip()
+                str(
+                    doc
+                    or config.get("bizdept_number")
+                    or config.get("pickdept_number")
+                    or config.get("dept_number")
+                    or ""
+                ).strip()
                 or None
             )
         if key == "pickdept_number":
@@ -381,13 +411,14 @@ def build_kingdee_other_outbound_model(
                 ).strip()
                 or None
             )
-        if key == "pickeroperator_number":
+        if key in {"pickeroperator_number", "pickeroperator_operatornumber"}:
             doc = str(getattr(outbound, "picker_operator_number", None) or "").strip()
             if doc:
                 return doc
             return (
                 str(
-                    config.get("pickeroperator_number")
+                    config.get("pickeroperator_operatornumber")
+                    or config.get("pickeroperator_number")
                     or config.get("picker_number")
                     or config.get("bizoperator_operatornumber")
                     or config.get("consumer_number")
@@ -399,6 +430,8 @@ def build_kingdee_other_outbound_model(
             return (
                 str(
                     config.get("picker_number")
+                    or config.get("pickeroperator_operatornumber")
+                    or config.get("pickeroperator_number")
                     or config.get("consumer_number")
                     or config.get("bizoperator_operatornumber")
                     or ""
@@ -448,19 +481,6 @@ class KingdeeOtherOutboundPushService:
         save_api_uuid: Optional[str] = None,
         dry_run: bool = False,
     ) -> Optional[Dict[str, Any]]:
-        config = await self.get_push_config(tenant_id)
-        code = str(connection_code or "").strip()
-        api_uuid = str(save_api_uuid or "").strip()
-        if code or api_uuid:
-            config = {
-                **config,
-                **({"connection_code": code} if code else {}),
-                **({"save_api_uuid": api_uuid} if api_uuid else {}),
-                "enabled": True,
-            }
-        if not bool(config.get("enabled", False)):
-            return None
-
         outbound = await OtherOutbound.get_or_none(
             tenant_id=tenant_id,
             id=other_outbound_id,
@@ -473,6 +493,25 @@ class KingdeeOtherOutboundPushService:
             tenant_id=tenant_id,
             outbound_id=other_outbound_id,
         ).order_by("id")
+
+        biz_config = await BusinessConfigService().get_business_config(tenant_id)
+        warehouse = (biz_config.get("parameters", {}) or {}).get("warehouse", {}) or {}
+        config = await resolve_other_outbound_push_config(
+            tenant_id,
+            warehouse,
+            material_ids=[int(it.material_id) for it in items if getattr(it, "material_id", None)],
+        )
+        code = str(connection_code or "").strip()
+        api_uuid = str(save_api_uuid or "").strip()
+        if code or api_uuid:
+            config = {
+                **config,
+                **({"connection_code": code} if code else {}),
+                **({"save_api_uuid": api_uuid} if api_uuid else {}),
+                "enabled": True,
+            }
+        if not bool(config.get("enabled", False)):
+            return None
 
         already_pushed = await DocumentRelation.filter(
             tenant_id=tenant_id,
@@ -511,7 +550,7 @@ class KingdeeOtherOutboundPushService:
     async def get_push_config(self, tenant_id: int) -> Dict[str, Any]:
         biz_config = await BusinessConfigService().get_business_config(tenant_id)
         warehouse = (biz_config.get("parameters", {}) or {}).get("warehouse", {}) or {}
-        return merge_warehouse_kingdee_push_config(warehouse, "kingdee_other_outbound_push")
+        return merge_warehouse_kingdee_push_config(warehouse, OTHER_OUTBOUND_BASE_KEY)
 
     async def _push_now(
         self,
@@ -582,12 +621,22 @@ class KingdeeOtherOutboundPushService:
             unit_hint=None,
             unit_code_map=unit_code_map,
         )
+        submit_path = str(config.get("submit_path") or "").strip() or IM_OTHEROUTBILL_BATCH_SUBMIT_PATH
+        audit_path = str(config.get("audit_path") or "").strip() or IM_OTHEROUTBILL_BATCH_AUDIT_PATH
         config = {
             **config,
             **units,
             "api_unit_code_map": unit_code_map,
             "save_path": save_path,
+            # batchAdd：data 为单据数组；batchSubmit/batchAudit：data 为单对象 Map
             "body_wrap": str(config.get("body_wrap") or "data_list").strip() or "data_list",
+            "operate_body_wrap": str(config.get("operate_body_wrap") or "data").strip()
+            or "data",
+            "submit_path": submit_path,
+            "audit_path": audit_path,
+            # 默认保存后提交+审核；业务配置可关（联调可先只推送暂存）
+            "submit_after_save": bool(config.get("submit_after_save", True)),
+            "audit_after_save": bool(config.get("audit_after_save", True)),
         }
 
         model = build_kingdee_other_outbound_model(

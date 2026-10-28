@@ -132,7 +132,7 @@ const PurchaseInvoiceList: React.FC = () => {
   const [pullReceiptSelectedIds, setPullReceiptSelectedIds] = useState<number[]>([]);
   const [pullReceiptLineAmounts, setPullReceiptLineAmounts] = useState<Record<number, number>>({});
   const [pullForm] = Form.useForm();
-  const pullAmountModeRef = useRef<InvoiceAmountInputMode>('tax_exclusive');
+  const pullAmountModeRef = useRef<InvoiceAmountInputMode>('tax_inclusive');
   const pullTaxRateRef = useRef<number>(13);
   const pullFromPurchaseOrderCloseRef = useRef<(() => void) | null>(null);
   const pullFromPurchaseReceiptCloseRef = useRef<(() => void) | null>(null);
@@ -493,7 +493,7 @@ const PurchaseInvoiceList: React.FC = () => {
       return false;
     }
     const taxRate = Number(values.tax_rate) || 13;
-    const amountMode = (values.amount_input_mode || 'tax_exclusive') as InvoiceAmountInputMode;
+    const amountMode = (values.amount_input_mode || 'tax_inclusive') as InvoiceAmountInputMode;
     const { invoiceAmountExcl: invoiceAmount, totalIncl: estimatedTotal } = resolveInvoiceAmountsForSubmit(
       enteredAmount,
       taxRate,
@@ -893,8 +893,8 @@ const PurchaseInvoiceList: React.FC = () => {
           ),
       ) || 0;
     const taxRate = 13;
-    // 由可开票含税上限反算不含税，避免默认值正算再超 0.01
-    const defaultExcl = maxPush > 0 ? invoiceExclFromIncl(maxPush, taxRate) : undefined;
+    // 默认含税：录入金额取可开票价税合计上限
+    const defaultIncl = maxPush > 0 ? maxPush : undefined;
     const sourceLabel =
       pullPreviewKind === 'purchase_order'
         ? pullFromPurchaseOrderAction.sourceLabel
@@ -908,8 +908,8 @@ const PurchaseInvoiceList: React.FC = () => {
       invoice_date: dayjs(),
       invoice_type: '增值税专用发票',
       tax_rate: taxRate,
-      amount_input_mode: 'tax_exclusive' as InvoiceAmountInputMode,
-      invoice_amount: defaultExcl,
+      amount_input_mode: 'tax_inclusive' as InvoiceAmountInputMode,
+      invoice_amount: defaultIncl,
       notes: t('app.kuaicaiwu.common.createdFromSourceNote', {
         source: sourceLabel,
         code: pullPreviewData.source_code,
@@ -940,7 +940,7 @@ const PurchaseInvoiceList: React.FC = () => {
 
   useEffect(() => {
     if (!pullPreviewOpen || pullPreviewLoading || !pullFormInitialValues) return;
-    pullAmountModeRef.current = 'tax_exclusive';
+    pullAmountModeRef.current = 'tax_inclusive';
     pullTaxRateRef.current = Number(pullFormInitialValues.tax_rate) || 13;
     pullForm.setFieldsValue(pullFormInitialValues);
   }, [pullPreviewOpen, pullPreviewLoading, pullFormInitialValues, pullForm]);
@@ -968,7 +968,7 @@ const PurchaseInvoiceList: React.FC = () => {
     const entered = Number(pullInvoiceAmountWatch || 0);
     const taxRate = Number(pullTaxRateWatch) || 13;
     if (!(entered > 0)) return '';
-    const mode = (pullAmountInputMode || 'tax_exclusive') as InvoiceAmountInputMode;
+    const mode = (pullAmountInputMode || 'tax_inclusive') as InvoiceAmountInputMode;
     const resolved = resolveInvoiceAmountsForSubmit(entered, taxRate, mode, {
       maxTotalIncl: pullPreviewMaxPush,
     });
@@ -1467,7 +1467,7 @@ const PurchaseInvoiceList: React.FC = () => {
                     onChange: (nextRate: number) => {
                       const prevRate = pullTaxRateRef.current;
                       const mode = (pullForm.getFieldValue('amount_input_mode')
-                        || 'tax_exclusive') as InvoiceAmountInputMode;
+                        || 'tax_inclusive') as InvoiceAmountInputMode;
                       const current = Number(pullForm.getFieldValue('invoice_amount')) || 0;
                       const next = Number(nextRate) || 0;
                       if (current > 0) {
@@ -1510,7 +1510,7 @@ const PurchaseInvoiceList: React.FC = () => {
                 <ProFormDigit
                   name="invoice_amount"
                   label={
-                    (pullAmountInputMode || 'tax_exclusive') === 'tax_inclusive'
+                    (pullAmountInputMode || 'tax_inclusive') === 'tax_inclusive'
                       ? t(`${P}.form.amountModeIncl`)
                       : t(`${P}.form.amountModeExcl`)
                   }

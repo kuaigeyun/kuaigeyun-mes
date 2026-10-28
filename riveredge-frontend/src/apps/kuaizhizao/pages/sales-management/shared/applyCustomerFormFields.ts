@@ -128,6 +128,23 @@ export function resolveCustomerFormFieldValues(
   const paymentTermsDays = resolvePaymentTermsDaysFromCustomer(customer);
   const paymentMethod = resolvePaymentMethodFromCustomer(customer);
   const settlementTerms = resolveSettlementTermsFromCustomer(customer);
+  const currencyRaw =
+    customer.defaultCurrencyCode ??
+    customer.default_currency_code ??
+    customer.currency ??
+    customer.currency_code;
+  const currency =
+    typeof currencyRaw === 'string' && currencyRaw.trim()
+      ? currencyRaw.trim().toUpperCase()
+      : undefined;
+  const rateRaw = customer.defaultExchangeRate ?? customer.default_exchange_rate;
+  const rateNum = rateRaw != null && rateRaw !== '' ? Number(rateRaw) : undefined;
+  const exchangeRate =
+    rateNum != null && Number.isFinite(rateNum) && rateNum > 0
+      ? rateNum
+      : currency
+        ? 1
+        : undefined;
   /** 报价/合同仍传字典选项时回填 payment_terms；销售订单只认天数 */
   const legacyPaymentTerms =
     paymentTermsOptions.length > 0
@@ -158,6 +175,10 @@ export function resolveCustomerFormFieldValues(
     ...(paymentTermsDays != null
       ? { payment_terms_days: paymentTermsDays }
       : { payment_terms_days: undefined }),
+    ...(currency != null ? { currency } : { currency: undefined }),
+    ...(exchangeRate != null
+      ? { exchange_rate: exchangeRate }
+      : { exchange_rate: undefined }),
     ...(paymentTermsOptions.length > 0
       ? legacyPaymentTerms != null
         ? { payment_terms: legacyPaymentTerms }
@@ -177,6 +198,8 @@ const CLEAR_CUSTOMER_FORM_FIELDS: Record<string, undefined> = {
   payment_method_code: undefined,
   settlement_terms_code: undefined,
   payment_terms_days: undefined,
+  currency: undefined,
+  exchange_rate: undefined,
   payment_terms: undefined,
   revenue_recognition: undefined,
 };

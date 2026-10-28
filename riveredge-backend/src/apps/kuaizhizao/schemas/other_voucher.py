@@ -105,6 +105,9 @@ class RelatedPurchaseReceiptRef(BaseSchema):
 
 class OtherExpenseCreate(BaseSchema):
     expense_code: Optional[str] = None
+    source_type: Optional[str] = Field(None, max_length=50)
+    source_id: Optional[int] = None
+    source_code: Optional[str] = Field(None, max_length=50)
     business_date: date
     counterparty_kind: str = "none"
     counterparty_id: Optional[int] = None
@@ -212,6 +215,9 @@ class OtherIncomeResponse(BaseSchema):
 class OtherExpenseResponse(BaseSchema):
     id: int
     expense_code: str
+    source_type: Optional[str] = None
+    source_id: Optional[int] = None
+    source_code: Optional[str] = None
     business_date: date
     counterparty_kind: str
     counterparty_id: Optional[int] = None

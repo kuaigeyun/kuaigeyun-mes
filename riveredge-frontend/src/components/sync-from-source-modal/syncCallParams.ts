@@ -7,6 +7,58 @@ export function asJsonObject(value: unknown): Record<string, unknown> {
   return {};
 }
 
+/**
+ * 苍穹 getList / batchQuery 等列表契约：顶层须有 data（可为空对象）。
+ * 与仓库/仓位同一源设定；修复生产「记住调用参数」里被误删的空 data。
+ * 库存 getInventory* 等 params 体不补 data。
+ */
+export function ensureCosmicListRequestData(
+  body: Record<string, unknown> | undefined | null,
+  meta?: string | { path?: string; code?: string },
+): Record<string, unknown> {
+  const next = asJsonObject(body);
+  const hint =
+    typeof meta === 'string'
+      ? meta.toLowerCase()
+      : `${meta?.path || ''} ${meta?.code || ''}`.toLowerCase().replace(/\\/g, '/');
+  if (
+    hint.includes('getinventory') ||
+    hint.includes('getinvacc') ||
+    hint.includes('/imrealbal') ||
+    hint.includes('getmalgoodsclass')
+  ) {
+    return next;
+  }
+  // 库存式：有 params、无 data → 勿补
+  if ('params' in next && !('data' in next)) {
+    return next;
+  }
+  const looksLikeList =
+    hint.includes('getlist') ||
+    hint.includes('batchquery') ||
+    hint.includes('bd_location') ||
+    hint.includes('bd_warehouse') ||
+    hint.includes('query_location') ||
+    hint.includes('query_warehouse') ||
+    'pageNo' in next ||
+    'pageSize' in next ||
+    'page_no' in next ||
+    'page_size' in next ||
+    'data' in next;
+  if (!looksLikeList) {
+    return next;
+  }
+  if (
+    !('data' in next) ||
+    next.data === null ||
+    typeof next.data !== 'object' ||
+    Array.isArray(next.data)
+  ) {
+    next.data = {};
+  }
+  return next;
+}
+
 export function collectLeafPaths(
   value: unknown,
   prefix = '',

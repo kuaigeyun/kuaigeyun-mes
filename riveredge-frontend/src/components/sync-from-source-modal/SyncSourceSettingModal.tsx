@@ -43,7 +43,7 @@ import {
   withKingdeePreviewLimit,
 } from './syncSourceUtils';
 import { executeDatasetQuery } from '../../services/dataset';
-import { resolveCallPageSize, setByPath } from './syncCallParams';
+import { ensureCosmicListRequestData, resolveCallPageSize, setByPath } from './syncCallParams';
 import { prepareJsonRequestBody } from '../custom-fields/jsonFieldDateShortcuts';
 import type { SyncFromSourceConfig, SyncSourceType, SyncTargetField } from './types';
 import type { SyncSourceDraft } from './syncSourcesDraft';
@@ -254,17 +254,27 @@ export const SyncSourceSettingModal: React.FC<SyncSourceSettingModalProps> = ({
       let rows: Record<string, unknown>[] = [];
       if (kind === 'api' && apiUuid) {
         const apiDetail = await getAPIByUuid(apiUuid);
-        const apiBody =
+        const apiMeta = {
+          path: String(apiDetail.path || ''),
+          code: String(apiDetail.code || ''),
+        };
+        const apiBody = ensureCosmicListRequestData(
           apiDetail.request_body &&
-          typeof apiDetail.request_body === 'object' &&
-          !Array.isArray(apiDetail.request_body)
+            typeof apiDetail.request_body === 'object' &&
+            !Array.isArray(apiDetail.request_body)
             ? (apiDetail.request_body as Record<string, unknown>)
-            : {};
+            : {},
+          apiMeta,
+        );
         // 合并后来源覆盖优先；发送前解析 __NOW__ 并去掉空日期（避免苍穹 DateTime NumberFormatException）
-        let baseBody = prepareJsonRequestBody({
-          ...apiBody,
-          ...(requestBody ?? {}),
-        }) as Record<string, unknown>;
+        // 保留空 data{}：与本地/生产同一苍穹 getList 源设定
+        let baseBody = ensureCosmicListRequestData(
+          prepareJsonRequestBody({
+            ...apiBody,
+            ...(requestBody ?? {}),
+          }) as Record<string, unknown>,
+          apiMeta,
+        );
         if (batchFillPath && batchFillValues?.length) {
           const pageSize = resolveCallPageSize(baseBody);
           baseBody = setByPath(

@@ -640,6 +640,17 @@ const OtherInboundPage: React.FC = () => {
         messageApi.error(t('app.kuaizhizao.warehouseOtherInbound.msg.needValidLine'));
         throw new Error(t('app.kuaizhizao.warehouseOtherInbound.msg.needValidLine'));
       }
+      for (const it of validItems) {
+        if (!String(it.location_code || '').trim()) {
+          const material = it.material_code || it.material_name || '-';
+          messageApi.error(
+            t('app.kuaizhizao.warehouseInbound.msg.selectLocationForMaterial', { material }),
+          );
+          throw new Error(
+            t('app.kuaizhizao.warehouseInbound.msg.selectLocationForMaterial', { material }),
+          );
+        }
+      }
       const wh = warehouseList.find((w: any) => (w.id ?? w.warehouse_id) === values.warehouse_id);
       const warehouseName = values.warehouse_name ?? wh?.name ?? wh?.warehouse_name ?? '';
       const { standardValues, customData } = extractOtherInboundFormValues(values);
@@ -1205,7 +1216,16 @@ const OtherInboundPage: React.FC = () => {
                     dataIndex: 'location_code',
                     width: 150,
                     render: (_: any, __: any, index: number) => (
-                      <AntForm.Item name={[index, 'location_code']} style={{ margin: 0 }}>
+                      <AntForm.Item
+                        name={[index, 'location_code']}
+                        style={{ margin: 0 }}
+                        rules={[
+                          {
+                            required: true,
+                            message: t('app.kuaizhizao.warehouseOtherInbound.field.selectLocation'),
+                          },
+                        ]}
+                      >
                         <Select
                           options={locationOptions}
                           placeholder={selectedWarehouseId ? t('app.kuaizhizao.warehouseOtherInbound.field.selectLocation') : t('app.kuaizhizao.warehouseOtherInbound.field.selectWarehouseFirst')}
@@ -1213,7 +1233,6 @@ const OtherInboundPage: React.FC = () => {
                           size="small"
                           showSearch
                           optionFilterProp="label"
-                          allowClear
                           disabled={!selectedWarehouseId}
                         />
                       </AntForm.Item>

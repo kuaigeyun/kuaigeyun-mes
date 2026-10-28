@@ -48,6 +48,11 @@ import {
 } from 'antd';
 import { EyeOutlined, CheckCircleOutlined, EditOutlined, PlusOutlined, AppstoreAddOutlined, ImportOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
+import {
+  PurchaseDepartmentFormField,
+  resolvePurchaseDepartmentPayload,
+  usePurchaseDepartmentOptions,
+} from '../shared/PurchaseDepartmentFormField';
 import { UniTable, readPersistedUniTableViewType, type UniTableRequestMeta} from '../../../../../components/uni-table';
 import { UniCapabilityBatchButton, UniAuditBatchMenuButton, createUniAuditBatchHandlers } from '../../../../../components/uni-batch';
 import { UniPullCreateToolbar } from '../../../../../components/uni-pull';
@@ -316,6 +321,11 @@ function getImportRowValue(row: Record<string, unknown>, keys: string[]) {
 
 const PurchaseReturnsPage: React.FC = () => {
   const { t, i18n } = useTranslation();
+  const {
+    options: departmentOptions,
+    loading: departmentOptionsLoading,
+    resolveName: resolveDepartmentName,
+  } = usePurchaseDepartmentOptions();
   const pullFromPurchaseReceiptAction = resolveKuaizhizaoDocumentAction(
     t,
     'purchase_return.pull_from_purchase_receipt',
@@ -1140,6 +1150,8 @@ const PurchaseReturnsPage: React.FC = () => {
       setPendingFormValues({
         supplier_id: detail.supplier_id,
         supplier_name: detail.supplier_name,
+        department_id: (detail as { department_id?: number | null }).department_id ?? undefined,
+        department_name: (detail as { department_name?: string | null }).department_name ?? undefined,
         warehouse_id: detail.warehouse_id,
         warehouse_name: detail.warehouse_name,
         return_time: detail.return_time ? dayjs(detail.return_time) : dayjs(),
@@ -1242,9 +1254,15 @@ const PurchaseReturnsPage: React.FC = () => {
           messageApi.warning(t('app.kuaizhizao.purchaseReturn.editNotAllowed'));
           return;
         }
+        const departmentPayload = resolvePurchaseDepartmentPayload(
+          standardValues.department_id,
+          resolveDepartmentName,
+          standardValues.department_name,
+        );
         await warehouseApi.purchaseReturn.update(editingId.toString(), {
           supplier_id: standardValues.supplier_id,
           supplier_name: standardValues.supplier_name ?? detail.supplier_name,
+          ...departmentPayload,
           warehouse_id: standardValues.warehouse_id,
           warehouse_name: standardValues.warehouse_name ?? detail.warehouse_name,
           return_time: returnTime,
@@ -1268,6 +1286,11 @@ const PurchaseReturnsPage: React.FC = () => {
       } else {
         const created = await warehouseApi.purchaseReturn.create({
           ...standardValues,
+          ...resolvePurchaseDepartmentPayload(
+            standardValues.department_id,
+            resolveDepartmentName,
+            standardValues.department_name,
+          ),
           return_time: returnTime,
           attachments: normalizeDocumentAttachments(standardValues.attachments),
           items: itemsPayload,
@@ -2864,6 +2887,12 @@ const PurchaseReturnsPage: React.FC = () => {
         </Row>
         <Row gutter={16}>
           <Col span={8}>
+            <PurchaseDepartmentFormField
+              options={departmentOptions}
+              loading={departmentOptionsLoading}
+            />
+          </Col>
+          <Col span={8}>
             <ProFormSelect
               name="return_reason"
               label={t('app.kuaizhizao.purchaseReturn.returnReason')}
@@ -2881,6 +2910,8 @@ const PurchaseReturnsPage: React.FC = () => {
               fieldProps={{ showSearch: true, allowClear: true, loading: dictOptionsLoading }}
             />
           </Col>
+        </Row>
+        <Row gutter={16}>
           <Col span={8}>
             <ProFormSelect
               name="shipping_method"

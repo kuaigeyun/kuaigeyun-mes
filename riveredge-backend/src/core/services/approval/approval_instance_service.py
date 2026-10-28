@@ -1709,6 +1709,23 @@ class ApprovalInstanceService:
             if review in ("驳回", "已驳回", "rejected"):
                 return "rejected"
             return None
+        if et == "partner_statement":
+            from apps.common.optional_pro import finance_orm_ready
+            from apps.kuaizhizao.finance.models.partner_statement import PartnerStatement
+
+            if not finance_orm_ready():
+                return None
+            row = await PartnerStatement.get_or_none(
+                tenant_id=tenant_id, id=entity_id, deleted_at__isnull=True
+            )
+            if not row:
+                return None
+            review = str(row.review_status or "").strip()
+            if review in ("已审核", "已通过", "approved"):
+                return "approved"
+            if review in ("驳回", "已驳回", "rejected"):
+                return "rejected"
+            return None
         if et == "purchase_invoice":
             from apps.common.optional_pro import finance_orm_ready
             from apps.kuaizhizao.finance.models.purchase_invoice import PurchaseInvoice
@@ -5115,6 +5132,28 @@ class ApprovalInstanceService:
                     )
                 logger.info(f"应收单 {entity_id} 审批回调完成: {approval_instance.status}")
 
+            async def _handle_partner_statement() -> None:
+                from apps.common.optional_pro import require_finance_orm
+                from apps.kuaizhizao.finance.services.partner_statement_service import (
+                    PartnerStatementService,
+                )
+
+                require_finance_orm()
+                service = PartnerStatementService()
+                if approval_instance.status == "approved":
+                    await service.approve_statement(
+                        tenant_id, int(entity_id), approver_id, is_auto_approve=True
+                    )
+                elif approval_instance.status == "rejected":
+                    await service.approve_statement(
+                        tenant_id,
+                        int(entity_id),
+                        approver_id,
+                        rejection_reason="审批驳回",
+                        is_auto_approve=True,
+                    )
+                logger.info(f"往来对账单 {entity_id} 审批回调完成: {approval_instance.status}")
+
             async def _handle_purchase_invoice() -> None:
                 from apps.common.optional_pro import require_finance_orm
                 from apps.kuaizhizao.finance.services.finance_service import PurchaseInvoiceService
@@ -5588,6 +5627,7 @@ class ApprovalInstanceService:
                 "production_picking": _handle_production_picking,
                 "payable": _handle_payable,
                 "receivable": _handle_receivable,
+                "partner_statement": _handle_partner_statement,
                 "purchase_invoice": _handle_purchase_invoice,
                 "product_firmware": _handle_product_firmware,
                 "lab_request": _handle_lab_request,

@@ -88,6 +88,8 @@ export interface PurchaseInquiry {
   buyer_id?: number;
   buyer_name?: string;
   buyer_phone?: string;
+  department_id?: number | null;
+  department_name?: string | null;
   currency?: string;
   exchange_rate?: number;
   invoice_type?: string;

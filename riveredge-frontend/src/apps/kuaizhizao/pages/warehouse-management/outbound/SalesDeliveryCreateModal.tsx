@@ -120,13 +120,15 @@ export type SalesDeliveryCreateModalProps = {
   onSuccess?: () => void;
 };
 
-/** 库位：订阅物料+仓库，展示库位库存并有货优先 */
+/** 库位：订阅物料+仓库，展示库位库存并有货优先；出入库库位必填 */
 function SalesDeliveryCreateLocationCell({
   index,
   formRef,
+  t,
 }: {
   index: number;
   formRef: React.MutableRefObject<ProFormInstance | undefined>;
+  t: (key: string, opts?: Record<string, unknown>) => string;
 }) {
   const materialId = Number(AntForm.useWatch(['items', index, 'material_id']) || 0);
   const warehouseId = Number(AntForm.useWatch(['items', index, 'warehouse_id']) || 0);
@@ -135,12 +137,22 @@ function SalesDeliveryCreateLocationCell({
       <AntForm.Item name={[index, 'location_code']} hidden>
         <Input />
       </AntForm.Item>
-      <AntForm.Item name={[index, 'location_id']} noStyle>
+      <AntForm.Item
+        name={[index, 'location_id']}
+        rules={[
+          {
+            required: true,
+            message: t('app.kuaizhizao.warehouseOutbound.msg.selectLocation'),
+          },
+        ]}
+        noStyle
+      >
         <UniWhLocationDropdown
           warehouseId={warehouseId > 0 ? warehouseId : undefined}
           materialId={materialId > 0 ? materialId : undefined}
           showStock={materialId > 0 && warehouseId > 0}
           sortByStock={materialId > 0 && warehouseId > 0}
+          allowClear={false}
           size={DOCUMENT_DETAIL_CONTROL_SIZE}
           getPopupContainer={getPopupContainerInModal}
           onChange={(_value, loc) => {
@@ -537,7 +549,7 @@ export const SalesDeliveryCreateModal: React.FC<SalesDeliveryCreateModalProps> =
         width: 180,
         ...DOCUMENT_DETAIL_TEXT_COL,
         render: (_: unknown, __: unknown, index: number) => (
-          <SalesDeliveryCreateLocationCell index={index} formRef={formRef} />
+          <SalesDeliveryCreateLocationCell index={index} formRef={formRef} t={t} />
         ),
       },
       {

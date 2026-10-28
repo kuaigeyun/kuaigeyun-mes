@@ -11,6 +11,7 @@ import { materialApi } from '../../apps/master-data/services/material';
 import {
   asJsonObject,
   collectLeafPaths,
+  ensureCosmicListRequestData,
   resolveCallPageSize,
   setByPath,
   suggestMaterialFillPath,
@@ -145,13 +146,26 @@ export const SyncApiCallParamsPanel: React.FC<SyncApiCallParamsPanelProps> = ({
     void getAPIByUuid(apiUuid)
       .then((api) => {
         if (cancelled) return;
-        const apiBody = asJsonObject(api.request_body);
+        const apiMeta = {
+          path: String(api.path || ''),
+          code: String(api.code || ''),
+        };
+        const apiBody = ensureCosmicListRequestData(asJsonObject(api.request_body), apiMeta);
         const apiParams = asJsonObject(api.request_params);
         setDefaultBody(apiBody);
         setDefaultParams(apiParams);
         setShowParams(Object.keys(apiParams).length > 0 || Boolean(requestParams));
         if (!requestBody) {
           emit({ request_body: apiBody, request_params: Object.keys(apiParams).length ? apiParams : undefined });
+        } else {
+          // 历史「记住调用参数」可能缺 data；与接口模板对齐同一契约，不另起源设定
+          const healed = ensureCosmicListRequestData(requestBody, apiMeta);
+          if (JSON.stringify(healed) !== JSON.stringify(requestBody)) {
+            emit({
+              request_body: healed,
+              request_params: requestParams,
+            });
+          }
         }
       })
       .catch((error: unknown) => {
@@ -186,7 +200,7 @@ export const SyncApiCallParamsPanel: React.FC<SyncApiCallParamsPanelProps> = ({
 
   const handleReset = () => {
     emit({
-      request_body: asJsonObject(defaultBody),
+      request_body: ensureCosmicListRequestData(defaultBody),
       request_params: Object.keys(defaultParams).length ? asJsonObject(defaultParams) : undefined,
       batch_fill_path: undefined,
       batch_fill_values: undefined,

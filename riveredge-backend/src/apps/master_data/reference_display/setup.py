@@ -59,7 +59,7 @@ def _partner_primary_contact_fields(entity: Any) -> dict[str, Any]:
 
 
 def _customer_display_row(entity: Any) -> dict[str, Any]:
-    """客户下拉回填：首条联系人 + 业务员/地址（供销售订单等表单自动带出）。"""
+    """客户下拉回填：首条联系人 + 业务员/地址/结算/币种（供销售订单等表单自动带出）。"""
     contact = _partner_primary_contact_fields(entity)
     return _row(
         id=int(entity.id),
@@ -75,11 +75,14 @@ def _customer_display_row(entity: Any) -> dict[str, Any]:
         payment_terms_days=getattr(entity, "payment_terms_days", None),
         default_payment_method_code=getattr(entity, "default_payment_method_code", None),
         settlement_terms_code=getattr(entity, "settlement_terms_code", None),
+        default_currency_code=getattr(entity, "default_currency_code", None),
+        default_exchange_rate=getattr(entity, "default_exchange_rate", None),
+        revenue_recognition_override=getattr(entity, "revenue_recognition_override", None),
     )
 
 
 def _supplier_display_row(entity: Any) -> dict[str, Any]:
-    """供应商下拉回填：首条联系人 + 采购员（供采购订单等表单自动带出）。"""
+    """供应商下拉回填：首条联系人 + 采购员/结算/立账/币种（供采购订单等表单自动带出）。"""
     contact = _partner_primary_contact_fields(entity)
     return _row(
         id=int(entity.id),
@@ -90,6 +93,12 @@ def _supplier_display_row(entity: Any) -> dict[str, Any]:
         phone=contact.get("phone"),
         buyer_id=getattr(entity, "buyer_id", None),
         buyer_name=getattr(entity, "buyer_name", None),
+        payment_terms_days=getattr(entity, "payment_terms_days", None),
+        default_payment_method_code=getattr(entity, "default_payment_method_code", None),
+        settlement_terms_code=getattr(entity, "settlement_terms_code", None),
+        default_currency_code=getattr(entity, "default_currency_code", None),
+        default_exchange_rate=getattr(entity, "default_exchange_rate", None),
+        payable_recognition_override=getattr(entity, "payable_recognition_override", None),
     )
 
 

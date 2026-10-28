@@ -252,6 +252,8 @@ class PurchaseRequisitionService(AppBaseService[PurchaseRequisition]):
                 requisition_date=req_date,
                 applicant_id=applicant_id,
                 applicant_name=applicant_name,
+                department_id=getattr(data, "department_id", None),
+                department_name=getattr(data, "department_name", None),
                 required_date=data.required_date,
                 source_type=data.source_type,
                 source_id=data.source_id,
@@ -1669,6 +1671,8 @@ class PurchaseRequisitionService(AppBaseService[PurchaseRequisition]):
                 status=DocumentStatus.DRAFT.value,
                 source_type="purchase_requisition",
                 source_id=requisition_id,
+                department_id=getattr(req, "department_id", None),
+                department_name=getattr(req, "department_name", None),
                 notes=f"由采购申请{req.requisition_code}转单生成",
                 items=po_items,
             )
@@ -2083,6 +2087,8 @@ class PurchaseRequisitionService(AppBaseService[PurchaseRequisition]):
                 status=DocumentStatus.DRAFT.value,
                 source_type="purchase_requisition",
                 source_id=primary.id,
+                department_id=getattr(primary, "department_id", None),
+                department_name=getattr(primary, "department_name", None),
                 notes=f"由采购申请{source_codes}转单生成",
                 items=po_items,
             )

@@ -327,6 +327,11 @@ const PaymentApplicationsPage: React.FC = () => {
           payableId: line.payableId ?? (line.sourceType === 'payable' ? line.sourceId : undefined),
           payableCode: line.payableCode,
           requestAmount: line.requestAmount,
+          materialName: line.materialName,
+          materialSpec: line.materialSpec,
+          quantity: line.quantity,
+          materialUnit: line.materialUnit,
+          sourceLineId: line.sourceLineId,
         })),
       };
       setEditOpen(true);
@@ -594,6 +599,11 @@ const PaymentApplicationsPage: React.FC = () => {
         payableCode: opt?.payableCode || (row.payableCode as string | undefined),
         lineKind: String(row.lineKind || 'goods'),
         requestAmount: Number(row.requestAmount),
+        materialName: (row.materialName as string | undefined) || undefined,
+        materialSpec: (row.materialSpec as string | undefined) || undefined,
+        quantity: row.quantity != null && row.quantity !== '' ? Number(row.quantity) : undefined,
+        materialUnit: (row.materialUnit as string | undefined) || undefined,
+        sourceLineId: row.sourceLineId != null ? Number(row.sourceLineId) : undefined,
         lineNo: index + 1,
       };
     });
@@ -948,6 +958,28 @@ const PaymentApplicationsPage: React.FC = () => {
                     return code || String(sid ?? '—');
                   },
                 },
+                {
+                  title: t('app.kuaizhizao.paymentApplication.materialName'),
+                  dataIndex: 'materialName',
+                  ellipsis: true,
+                  render: (v) => (v ? String(v) : '—'),
+                },
+                {
+                  title: t('app.kuaizhizao.paymentApplication.materialSpec'),
+                  dataIndex: 'materialSpec',
+                  ellipsis: true,
+                  render: (v) => (v ? String(v) : '—'),
+                },
+                {
+                  title: t('app.kuaizhizao.paymentApplication.quantity'),
+                  key: 'quantity',
+                  width: 100,
+                  render: (_, row) => {
+                    if (row.quantity == null) return '—';
+                    const unit = row.materialUnit ? ` ${row.materialUnit}` : '';
+                    return `${row.quantity}${unit}`;
+                  },
+                },
                 { title: t('app.kuaizhizao.paymentApplication.payableCode'), dataIndex: 'payableCode' },
                 {
                   title: t('app.kuaizhizao.paymentApplication.requestAmount'),
@@ -1155,6 +1187,77 @@ const PaymentApplicationsPage: React.FC = () => {
                       'payableCode',
                     ]);
                     return String(code || payableCode || '—');
+                  }}
+                </Form.Item>
+              ),
+            },
+            {
+              title: t('app.kuaizhizao.paymentApplication.materialName'),
+              dataIndex: 'materialName',
+              width: 140,
+              render: (_: unknown, field: FormListFieldData) => (
+                <>
+                  <Form.Item name={[field.name, 'materialName']} hidden>
+                    <Input />
+                  </Form.Item>
+                  <Form.Item name={[field.name, 'materialSpec']} hidden>
+                    <Input />
+                  </Form.Item>
+                  <Form.Item name={[field.name, 'quantity']} hidden>
+                    <Input />
+                  </Form.Item>
+                  <Form.Item name={[field.name, 'materialUnit']} hidden>
+                    <Input />
+                  </Form.Item>
+                  <Form.Item name={[field.name, 'sourceLineId']} hidden>
+                    <Input />
+                  </Form.Item>
+                  <Form.Item shouldUpdate style={{ margin: 0 }}>
+                    {() => {
+                      const name = formRef.current?.getFieldValue([
+                        'items',
+                        field.name,
+                        'materialName',
+                      ]);
+                      return String(name || '—');
+                    }}
+                  </Form.Item>
+                </>
+              ),
+            },
+            {
+              title: t('app.kuaizhizao.paymentApplication.materialSpec'),
+              dataIndex: 'materialSpec',
+              width: 120,
+              render: (_: unknown, field: FormListFieldData) => (
+                <Form.Item shouldUpdate style={{ margin: 0 }}>
+                  {() => {
+                    const spec = formRef.current?.getFieldValue([
+                      'items',
+                      field.name,
+                      'materialSpec',
+                    ]);
+                    return String(spec || '—');
+                  }}
+                </Form.Item>
+              ),
+            },
+            {
+              title: t('app.kuaizhizao.paymentApplication.quantity'),
+              dataIndex: 'quantity',
+              width: 100,
+              render: (_: unknown, field: FormListFieldData) => (
+                <Form.Item shouldUpdate style={{ margin: 0 }}>
+                  {() => {
+                    const qty = formRef.current?.getFieldValue(['items', field.name, 'quantity']);
+                    const unit = formRef.current?.getFieldValue([
+                      'items',
+                      field.name,
+                      'materialUnit',
+                    ]);
+                    if (qty == null || qty === '') return '—';
+                    const unitText = unit ? ` ${unit}` : '';
+                    return `${qty}${unitText}`;
                   }}
                 </Form.Item>
               ),

@@ -206,6 +206,16 @@ const SuppliersPage: React.FC = () => {
             options: buildPartnerSettlementTermsImportOptions(t),
           },
           {
+            field: 'defaultCurrencyCode',
+            labelKey: 'field.partner.defaultCurrency',
+            options: [
+              { label: t('field.partner.currency.cny'), value: 'CNY' },
+              { label: t('field.partner.currency.usd'), value: 'USD' },
+              { label: t('field.partner.currency.eur'), value: 'EUR' },
+            ],
+          },
+          { field: 'defaultExchangeRate', labelKey: 'field.partner.defaultExchangeRate' },
+          {
             field: 'settlementMethodCode',
             labelKey: 'field.partner.settlementMethodLegacy',
             options: buildPartnerSettlementMethodImportOptions(t),
@@ -542,6 +552,11 @@ const SuppliersPage: React.FC = () => {
               ...(settlementTermsCode ? { settlementTermsCode } : {}),
             };
           })(),
+          defaultCurrencyCode: (() => {
+            const raw = String(cellAt('defaultCurrencyCode') || '').trim().toUpperCase();
+            return raw || undefined;
+          })(),
+          defaultExchangeRate: parseNum(cellAt('defaultExchangeRate')),
           settlementAccounts: (() => {
             const accountName = cellAt('paymentAccountName') || undefined;
             const bankName = cellAt('paymentBankName') || undefined;
@@ -1081,6 +1096,19 @@ const SuppliersPage: React.FC = () => {
       title: t('field.partner.settlementTerms'),
       dataIndex: 'settlementTermsCode',
       render: (_, r) => partnerSettlementTermsLabel(t, r.settlementTermsCode),
+    },
+    {
+      title: t('field.partner.defaultCurrency'),
+      dataIndex: 'defaultCurrencyCode',
+      render: (_, r) => r.defaultCurrencyCode || '—',
+    },
+    {
+      title: t('field.partner.defaultExchangeRate'),
+      dataIndex: 'defaultExchangeRate',
+      render: (_, r) =>
+        r.defaultExchangeRate != null && r.defaultExchangeRate !== ''
+          ? String(r.defaultExchangeRate)
+          : '—',
     },
     { title: t('field.partner.deliveryContactName'), dataIndex: 'deliveryContactName' },
     { title: t('field.partner.deliveryContactPhone'), dataIndex: 'deliveryContactPhone' },

@@ -647,8 +647,8 @@ class KingdeeSalesDeliveryPushService:
             "currency_number": str(config.get("currency_number") or settle_currency).strip()
             or settle_currency,
             # 与采购入库一致：保存成功后连提交、审核到已审核
-            "submit_after_save": True,
-            "audit_after_save": True,
+            "submit_after_save": bool(config.get("submit_after_save", True)),
+            "audit_after_save": bool(config.get("audit_after_save", True)),
         }
 
         model = build_kingdee_sales_delivery_model(

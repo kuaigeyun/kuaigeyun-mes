@@ -11,6 +11,8 @@ _ENTITY_SOURCE_TYPE: Dict[str, str] = {
     "sales_order": "sales_order",
     "purchase_order": "purchase_order",
     "purchase_receipt": "purchase_receipt",
+    "finished_goods_receipt": "finished_goods_receipt",
+    "production_picking": "production_picking",
     "other_outbound": "other_outbound",
     "other_inbound": "other_inbound",
     "work_order": "work_order",
@@ -35,6 +37,18 @@ async def _load_binding_row(entity_type: str, tenant_id: int) -> Optional[Any]:
         from apps.kuaizhizao.models.purchase_receipt_sync_binding import PurchaseReceiptSyncBinding
 
         return await PurchaseReceiptSyncBinding.filter(tenant_id=tenant_id).first()
+    if source_type == "finished_goods_receipt":
+        from apps.kuaizhizao.models.finished_goods_receipt_sync_binding import (
+            FinishedGoodsReceiptSyncBinding,
+        )
+
+        return await FinishedGoodsReceiptSyncBinding.filter(tenant_id=tenant_id).first()
+    if source_type == "production_picking":
+        from apps.kuaizhizao.models.production_picking_sync_binding import (
+            ProductionPickingSyncBinding,
+        )
+
+        return await ProductionPickingSyncBinding.filter(tenant_id=tenant_id).first()
     if source_type == "other_outbound":
         from apps.kuaizhizao.models.other_outbound_sync_binding import OtherOutboundSyncBinding
 
@@ -86,6 +100,8 @@ async def maybe_silent_push_after_audit(
     if entity_type in (
         "purchase_order",
         "purchase_receipt",
+        "finished_goods_receipt",
+        "production_picking",
         "other_outbound",
         "other_inbound",
     ) and isinstance(
@@ -109,6 +125,24 @@ async def maybe_silent_push_after_audit(
                     push_targets=kept,
                     trigger_actions=triggers if kept else [],
                 )
+            elif entity_type == "finished_goods_receipt":
+                from apps.kuaizhizao.models.finished_goods_receipt_sync_binding import (
+                    FinishedGoodsReceiptSyncBinding,
+                )
+
+                await FinishedGoodsReceiptSyncBinding.filter(id=row.id).update(
+                    push_targets=kept,
+                    trigger_actions=triggers if kept else [],
+                )
+            elif entity_type == "production_picking":
+                from apps.kuaizhizao.models.production_picking_sync_binding import (
+                    ProductionPickingSyncBinding,
+                )
+
+                await ProductionPickingSyncBinding.filter(id=row.id).update(
+                    push_targets=kept,
+                    trigger_actions=triggers if kept else [],
+                )
             elif entity_type == "other_outbound":
                 from apps.kuaizhizao.models.other_outbound_sync_binding import (
                     OtherOutboundSyncBinding,
@@ -118,7 +152,7 @@ async def maybe_silent_push_after_audit(
                     push_targets=kept,
                     trigger_actions=triggers if kept else [],
                 )
-            else:
+            elif entity_type == "other_inbound":
                 from apps.kuaizhizao.models.other_inbound_sync_binding import (
                     OtherInboundSyncBinding,
                 )

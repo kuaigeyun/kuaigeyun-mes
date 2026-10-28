@@ -27,6 +27,7 @@ _DOC_CODE_ATTR = {
     "payable": "payable_code",
     "receivable": "receivable_code",
     "purchase_invoice": "invoice_code",
+    "partner_statement": "statement_code",
 }
 
 
@@ -59,17 +60,23 @@ async def _auto_approve_finance(
 ) -> None:
     user = await User.filter(id=updated_by).first()
     approver_name = operator_name_from_user(user) if user else ""
+    now = resolve_business_datetime()
     patch: dict[str, Any] = {
         "review_status": "已审核",
         "reviewer_id": updated_by,
         "reviewer_name": approver_name,
-        "review_time": resolve_business_datetime(),
+        "review_time": now,
         "review_remarks": "自动审核",
         "updated_by": updated_by,
         "updated_by_name": approver_name,
     }
     if node_key == "purchase_invoice":
         patch["status"] = "已审核"
+    if node_key == "partner_statement":
+        # 审核通过即内部确认（业务 status=Confirmed），与「审核立账」分离
+        patch["status"] = "Confirmed"
+        patch["confirmed_at"] = now
+        patch["confirmed_by"] = updated_by
     await model.filter(tenant_id=tenant_id, id=doc_id).update(**patch)
 
 
@@ -128,9 +135,12 @@ async def submit_finance_review(
     partner = (
         getattr(doc, "supplier_name", None)
         or getattr(doc, "customer_name", None)
+        or getattr(doc, "partner_name", None)
         or ""
     )
     amount = getattr(doc, "total_amount", None)
+    if amount is None:
+        amount = getattr(doc, "closing_balance", None)
     content = f"{doc_label} {doc_code}"
     if partner:
         content = f"{content}, 往来单位: {partner}"
@@ -252,4 +262,8 @@ async def revoke_finance_review(
     }
     if node_key == "purchase_invoice":
         patch["status"] = "未审核"
+    if node_key == "partner_statement":
+        patch["status"] = "Draft"
+        patch["confirmed_at"] = None
+        patch["confirmed_by"] = None
     await model.filter(tenant_id=tenant_id, id=doc_id).update(**patch)

@@ -26,6 +26,8 @@ export interface ReceiptNotice {
   supplier_name?: string;
   supplier_contact?: string;
   supplier_phone?: string;
+  department_id?: number | null;
+  department_name?: string | null;
   warehouse_id?: number;
   warehouse_name?: string;
   planned_receipt_date?: string;

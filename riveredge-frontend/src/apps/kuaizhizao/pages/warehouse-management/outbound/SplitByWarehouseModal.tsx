@@ -170,12 +170,15 @@ export const SplitByWarehouseModal: React.FC<SplitByWarehouseModalProps> = ({
       dataIndex: 'name',
       render: (_: unknown, row: WarehouseRow) => {
         const label = `${row.code} ${row.name}`.trim() || String(row.id);
+        const qty = Number(row.stockQty ?? 0);
         return (
           <span>
-            {t('components.uniWhDropdown.warehouseWithStock', {
-              warehouse: label,
-              qty: formatQuantity(row.stockQty),
-            })}
+            {qty > 0
+              ? t('components.uniWhDropdown.warehouseWithStock', {
+                  warehouse: label,
+                  qty: formatQuantity(qty),
+                })
+              : t('components.uniWhDropdown.warehouseWithStockEmpty', { warehouse: label })}
           </span>
         );
       },

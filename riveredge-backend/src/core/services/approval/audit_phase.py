@@ -89,7 +89,12 @@ _ENTITY_APPROVED_BUSINESS_STATUSES: Dict[str, frozenset[str]] = {
 # 业务 status 与 review_status 分离的退货单（主状态待退货/已退货，审核看 review_status）
 _RETURN_REVIEW_ENTITY_TYPES = frozenset({"sales_return", "purchase_return"})
 # 财务 AR/AP/进项：主 status 为收付款态，审核看 review_status
-_FINANCE_REVIEW_ENTITY_TYPES = frozenset({"receivable", "payable", "purchase_invoice"})
+_FINANCE_REVIEW_ENTITY_TYPES = frozenset({
+    "receivable",
+    "payable",
+    "purchase_invoice",
+    "partner_statement",
+})
 _ALLOWED_ACTIONS_BY_PHASE: Dict[str, List[str]] = {
     "draft": ["submit"],
     "rejected": ["submit"],

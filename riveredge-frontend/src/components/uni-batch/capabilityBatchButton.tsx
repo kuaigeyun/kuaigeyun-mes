@@ -177,6 +177,11 @@ export type UniCapabilityBatchButtonProps<T extends { id?: number }> = Omit<
   labels: CapabilityBatchLabels;
   onRun?: (id: number) => Promise<unknown>;
   onRunBulk?: (ids: number[]) => Promise<BulkCapabilityResult>;
+  /**
+   * 对全部可执行 id 一次回调（如批量打印预览）；不弹「操作成功 N 条」。
+   * 与 onRun / onRunBulk 三选一，优先本回调。
+   */
+  onRunSelected?: (ids: number[]) => Promise<void> | void;
   batchAllowed?: (records: T[], permAllowed: boolean) => boolean;
   notAllowedMessage?: string;
   onSuccess?: () => void;
@@ -196,6 +201,7 @@ export function UniCapabilityBatchButton<T extends { id?: number }>({
   labels,
   onRun,
   onRunBulk,
+  onRunSelected,
   batchAllowed,
   notAllowedMessage,
   onSuccess,
@@ -212,6 +218,7 @@ export function UniCapabilityBatchButton<T extends { id?: number }>({
   const count = selectedRowKeys.length;
   const toolbarIconOnly = useUniTableDataActionIconOnly();
   const iconOnly = iconOnlyProp ?? toolbarIconOnly;
+  const capabilityI18nPrefix = i18nPrefix ?? 'components.uniBatch.capability';
 
   const toolbarEnabled = useMemo(() => {
     if (singleOnly && count !== 1) return false;
@@ -224,8 +231,39 @@ export function UniCapabilityBatchButton<T extends { id?: number }>({
 
   const disabled = disabledProp ?? !toolbarEnabled;
 
+  const collectEligibleIds = useCallback(
+    (keys: React.Key[]) => {
+      const eligibleIds: number[] = [];
+      const seen = new Set<number>();
+      for (const key of keys) {
+        const resolved = resolveId
+          ? resolveId(key, selectedRecords.find((r) => String(r.id) === String(key)))
+          : Number(key);
+        const id = resolved == null ? NaN : Number(resolved);
+        if (!Number.isFinite(id) || id <= 0 || seen.has(id)) continue;
+        const record = selectedRecords.find((r) => Number(r.id) === id);
+        if (!record || !permAllowed) continue;
+        if (pickCapability(record, capabilityKey)?.allowed !== true) continue;
+        seen.add(id);
+        eligibleIds.push(id);
+      }
+      return eligibleIds;
+    },
+    [capabilityKey, permAllowed, resolveId, selectedRecords],
+  );
+
   const handleAction = useCallback(
     async (keys: React.Key[]) => {
+      if (onRunSelected) {
+        const eligibleIds = collectEligibleIds(keys);
+        if (eligibleIds.length === 0) {
+          message.warning(notAllowedMessage ?? t(`${capabilityI18nPrefix}.notAllowed`));
+          return;
+        }
+        await onRunSelected(eligibleIds);
+        onSuccess?.();
+        return;
+      }
       const base = {
         keys,
         records: selectedRecords,
@@ -245,12 +283,15 @@ export function UniCapabilityBatchButton<T extends { id?: number }>({
       }
     },
     [
+      capabilityI18nPrefix,
       capabilityKey,
+      collectEligibleIds,
       i18nPrefix,
       message,
       notAllowedMessage,
       onRun,
       onRunBulk,
+      onRunSelected,
       onSuccess,
       permAllowed,
       resolveId,

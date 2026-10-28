@@ -63,6 +63,11 @@ export interface PartnerStatement {
   credit_total: number;
   closing_balance: number;
   status: string;
+  review_status?: string;
+  reviewer_id?: number | null;
+  reviewer_name?: string | null;
+  review_time?: string | null;
+  review_remarks?: string | null;
   company_name?: string;
   transaction_details?: {
     summary?: PartnerStatementSummary;
@@ -80,6 +85,14 @@ export interface PartnerStatement {
   updated_at?: string;
   created_by_name?: string;
   updated_by_name?: string;
+  audit?: {
+    phase?: string;
+    enabled?: boolean;
+    allowed_actions?: string[];
+    entity_type?: string;
+  };
+  ledger_posted_at?: string | null;
+  ledger_posting_mode?: string | null;
 }
 
 export interface PartnerStatementLineAmountInput {

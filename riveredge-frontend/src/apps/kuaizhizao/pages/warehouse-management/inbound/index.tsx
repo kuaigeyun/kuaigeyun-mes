@@ -46,6 +46,7 @@ import { SyncPushHubButton } from '../../../../../components/sync-push-hub';
 import { useResourcePermissions } from '../../../../../hooks/useResourcePermissions';
 import { useToolbarSyncPushFlags } from '../../../../../hooks/useToolbarSyncPushFlags';
 import PurchaseReceiptDocumentPushPanel from './PurchaseReceiptDocumentPushPanel';
+import FinishedGoodsReceiptDocumentPushPanel from './FinishedGoodsReceiptDocumentPushPanel';
 import { useGlobalStore } from '../../../../../stores';
 import { UniTableDetailHeader } from '../../../../../components/uni-table-detail/UniTableDetail';
 import { InboundDetailDrawer } from './components/InboundDetailDrawer';
@@ -1278,6 +1279,15 @@ const InboundPage: React.FC<InboundHubPageProps> = ({
           if (lineWh == null || !(lineWh > 0)) {
             throw new Error(t('app.kuaizhizao.warehouseInbound.msg.selectWarehouseForMaterial', { material: it.material_code || it.material_name || '-' }));
           }
+          const locId = purchaseConfirmLineLoc[rowId];
+          const locCode = purchaseConfirmLineLocCode[rowId];
+          if (!(locId != null && locId > 0) && !String(locCode || '').trim()) {
+            throw new Error(
+              t('app.kuaizhizao.warehouseInbound.msg.selectLocationForMaterial', {
+                material: it.material_code || it.material_name || '-',
+              }),
+            );
+          }
           const unitPrice = Number(it.unit_price ?? 0);
           const qualified = Number(it.qualified_quantity ?? it.receipt_quantity ?? qty);
           const unqualified = Number(it.unqualified_quantity ?? 0);
@@ -1294,8 +1304,6 @@ const InboundPage: React.FC<InboundHubPageProps> = ({
             }
           }
           const whOpt = purchaseConfirmWarehouseOptions.find((o) => o.value === lineWh);
-          const locId = purchaseConfirmLineLoc[rowId];
-          const locCode = purchaseConfirmLineLocCode[rowId];
           const mapped: any = {
             item_id: rowId,
             material_id: Number(it.material_id),
@@ -1732,6 +1740,27 @@ const InboundPage: React.FC<InboundHubPageProps> = ({
         .map((row) => Number(row.id)),
     [selectedInboundForBatch],
   );
+
+  const selectedFinishedGoodsReceiptIds = useMemo(
+    () =>
+      selectedInboundForBatch
+        .filter((row) => row.receipt_type === 'finished_goods' && Number(row.id) > 0)
+        .map((row) => Number(row.id)),
+    [selectedInboundForBatch],
+  );
+
+  const inboundDocumentPushMode = useMemo(() => {
+    if (receiptTypeFilter === 'purchase') return 'purchase';
+    if (receiptTypeFilter === 'finished_goods') return 'finished_goods';
+    const types = new Set(
+      selectedInboundForBatch.map((row) => row.receipt_type).filter(Boolean),
+    );
+    if (types.size === 1) {
+      const only = [...types][0];
+      if (only === 'purchase' || only === 'finished_goods') return only;
+    }
+    return 'mixed';
+  }, [receiptTypeFilter, selectedInboundForBatch]);
 
   const canToolbarPrint =
     selectedRowKeys.length === 1 &&
@@ -2471,21 +2500,42 @@ const InboundPage: React.FC<InboundHubPageProps> = ({
                 <SyncPushHubButton
                   syncEnabled={false}
                   pushEnabled={toolbarSyncPush.pushEnabled}
-                  historySourceType="purchase_receipt"
-                  historyTargetProfiles={['kingdee_im_purinbill']}
+                  historySourceType={
+                    inboundDocumentPushMode === 'finished_goods'
+                      ? 'finished_goods_receipt'
+                      : 'purchase_receipt'
+                  }
+                  historyTargetProfiles={
+                    inboundDocumentPushMode === 'finished_goods'
+                      ? ['kingdee_im_otherinbill']
+                      : ['kingdee_im_purinbill']
+                  }
                   size="middle"
-                  renderPushPanel={({ active, close }) => (
-                    <PurchaseReceiptDocumentPushPanel
-                      embedded
-                      open={active}
-                      onClose={close}
-                      receiptIds={selectedPurchaseReceiptIds}
-                      onComplete={() => {
-                        actionRef.current?.reload?.();
-                        close();
-                      }}
-                    />
-                  )}
+                  renderPushPanel={({ active, close }) =>
+                    inboundDocumentPushMode === 'finished_goods' ? (
+                      <FinishedGoodsReceiptDocumentPushPanel
+                        embedded
+                        open={active}
+                        onClose={close}
+                        receiptIds={selectedFinishedGoodsReceiptIds}
+                        onComplete={() => {
+                          actionRef.current?.reload?.();
+                          close();
+                        }}
+                      />
+                    ) : (
+                      <PurchaseReceiptDocumentPushPanel
+                        embedded
+                        open={active}
+                        onClose={close}
+                        receiptIds={selectedPurchaseReceiptIds}
+                        onComplete={() => {
+                          actionRef.current?.reload?.();
+                          close();
+                        }}
+                      />
+                    )
+                  }
                 />
               )
             : undefined
@@ -2694,9 +2744,12 @@ const InboundPage: React.FC<InboundHubPageProps> = ({
                   return (
                     <Select
                       style={{ width: '100%', minWidth: 118 }}
-                      placeholder={wh != null ? t('app.kuaizhizao.warehouseInbound.field.optional') : t('app.kuaizhizao.warehouseInbound.field.selectWarehouseFirst')}
+                      placeholder={
+                        wh != null
+                          ? t('app.kuaizhizao.warehouseInbound.field.selectLocation')
+                          : t('app.kuaizhizao.warehouseInbound.field.selectWarehouseFirst')
+                      }
                       showSearch
-                      allowClear
                       optionFilterProp="label"
                       value={locVal}
                       options={locOpts}

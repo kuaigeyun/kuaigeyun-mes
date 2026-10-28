@@ -461,6 +461,16 @@ const InboundPoPullEntryPage: React.FC = () => {
           messageApi.error(t('app.kuaizhizao.warehouseInbound.msg.selectWarehouseForMaterial', { material: it.material_code || it.material_name || '-' }));
           return;
         }
+        const locId = lineLoc[it.id];
+        const locCode = lineLocCode[it.id];
+        if (!(locId != null && locId > 0) && !String(locCode || '').trim()) {
+          messageApi.error(
+            t('app.kuaizhizao.warehouseInbound.msg.selectLocationForMaterial', {
+              material: it.material_code || it.material_name || '-',
+            }),
+          );
+          return;
+        }
       }
     }
     const batchPayload: Record<number, string> = {};
@@ -608,9 +618,12 @@ const InboundPoPullEntryPage: React.FC = () => {
           return (
             <Select
               style={{ width: '100%', minWidth: 118 }}
-              placeholder={wh != null ? t('app.kuaizhizao.warehouseInbound.field.optional') : t('app.kuaizhizao.warehouseInbound.field.selectWarehouseFirst')}
+              placeholder={
+                wh != null
+                  ? t('app.kuaizhizao.warehouseInbound.field.selectLocation')
+                  : t('app.kuaizhizao.warehouseInbound.field.selectWarehouseFirst')
+              }
               showSearch
-              allowClear
               optionFilterProp="label"
               value={lineLoc[rid]}
               options={locOpts}

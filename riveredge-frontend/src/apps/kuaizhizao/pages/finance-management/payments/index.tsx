@@ -1212,9 +1212,12 @@ const PaymentsPage: React.FC = () => {
             batchAllowed={(records, perm) =>
               Boolean(perm) && records.some((record) => record.capabilities?.print?.allowed === true)
             }
-            singleOnly
-            onRun={async (id) => {
-              openPrint({ documentType: 'finance_payment', documentId: id });
+            onRunSelected={(ids) => {
+              openPrint({
+                documentType: 'finance_payment',
+                documentId: ids[0],
+                documentIds: ids,
+              });
             }}
             labels={{
               single: t('components.uniAction.print'),

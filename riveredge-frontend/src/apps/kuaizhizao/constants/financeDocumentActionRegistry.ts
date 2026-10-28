@@ -12,6 +12,7 @@ export type KuaicaiwuDocumentActionKey =
   | 'purchase_invoice.pull_from_payable'
   | 'payment.pull_from_payable'
   | 'payment.pull_from_payment_application'
+  | 'other_expense.pull_from_application'
   | 'receipt_refund.pull_from_receipt'
   | 'payment_refund.pull_from_payment';
 
@@ -128,6 +129,14 @@ export const KUAICAIWU_DOCUMENT_ACTION_REGISTRY: Record<KuaicaiwuDocumentActionK
     label: '从付款申请单创建付款单',
     sourceLabel: '付款申请单',
     targetLabel: '付款单',
+  },
+  'other_expense.pull_from_application': {
+    key: 'other_expense.pull_from_application',
+    module: 'kuaicaiwu',
+    kind: 'pull_create',
+    label: '从其他费用支出申请创建支出单',
+    sourceLabel: '其他费用支出申请',
+    targetLabel: '其他费用支出',
   },
   'receipt_refund.pull_from_receipt': {
     key: 'receipt_refund.pull_from_receipt',

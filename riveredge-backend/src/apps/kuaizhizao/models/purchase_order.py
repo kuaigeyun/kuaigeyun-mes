@@ -61,6 +61,10 @@ class PurchaseOrder(BaseModel):
     buyer_id = fields.IntField(null=True, description="归属采购员ID（关联 User.id）")
     buyer_name = fields.CharField(max_length=100, null=True, description="归属采购员姓名")
 
+    # 业务部门（申请/下推带入）
+    department_id = fields.IntField(null=True, description="部门ID")
+    department_name = fields.CharField(max_length=100, null=True, description="部门名称")
+
     # 订单基本信息
     order_date = fields.DateField(description="订单日期")
     delivery_date = fields.DateField(description="要求到货日期")

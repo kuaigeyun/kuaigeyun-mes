@@ -24,8 +24,10 @@ import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import dayjs, { Dayjs } from 'dayjs';
 import { UniTable } from '../../../../../components/uni-table';
-import { UniBatchMenuButton } from '../../../../../components/uni-batch';
+import { UniAuditBatchMenuButton, createUniAuditBatchHandlers } from '../../../../../components/uni-batch';
 import { MultiTabListPageTemplate } from '../../../../../components/layout-templates';
+import { UniWorkflowActions } from '../../../../../components/uni-workflow-actions';
+import { useAuditRequired } from '../../../../../hooks/useAuditRequired';
 import {
   partnerStatementService,
   PartnerStatement,
@@ -74,15 +76,20 @@ const money = (v: number | string | undefined) =>
 
 const PS = 'app.kuaicaiwu.partnerStatement';
 const PARTNER_STATEMENT_RESOURCE = 'kuaicaiwu:partner-statement';
+const PARTNER_STATEMENT_ENTITY = 'partner_statement';
 
 const PartnerStatementsPage: React.FC = () => {
   const customerActionRef = useRef<ActionType>();
   const supplierActionRef = useRef<ActionType>();
   const customerLastListParamsRef = useRef<Record<string, string | number | boolean | undefined>>({});
   const supplierLastListParamsRef = useRef<Record<string, string | number | boolean | undefined>>({});
+  const customerTableRowsRef = useRef<PartnerStatement[]>([]);
+  const supplierTableRowsRef = useRef<PartnerStatement[]>([]);
   const [activeTab, setActiveTab] = useState<'Customer' | 'Supplier'>('Customer');
   const [customerSelectedRowKeys, setCustomerSelectedRowKeys] = useState<React.Key[]>([]);
   const [supplierSelectedRowKeys, setSupplierSelectedRowKeys] = useState<React.Key[]>([]);
+  const [customerTableRows, setCustomerTableRows] = useState<PartnerStatement[]>([]);
+  const [supplierTableRows, setSupplierTableRows] = useState<PartnerStatement[]>([]);
   const [createOpen, setCreateOpen] = useState(false);
   const [previewLoading, setPreviewLoading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -102,6 +109,19 @@ const PartnerStatementsPage: React.FC = () => {
   const [ledgerPostingMode, setLedgerPostingMode] = useState<'immediate' | 'by_invoice'>('immediate');
   const { message: messageApi } = App.useApp();
   const statementPerms = useResourcePermissions(PARTNER_STATEMENT_RESOURCE);
+  const partnerStatementAuditEnabled = useAuditRequired(PARTNER_STATEMENT_ENTITY, false);
+  const partnerStatementAuditBatchHandlers = useMemo(
+    () => createUniAuditBatchHandlers(PARTNER_STATEMENT_ENTITY),
+    [],
+  );
+  const customerSelectedRecordsForBatch = useMemo(
+    () => customerTableRows.filter((row) => row.id != null && customerSelectedRowKeys.includes(row.id)),
+    [customerTableRows, customerSelectedRowKeys],
+  );
+  const supplierSelectedRecordsForBatch = useMemo(
+    () => supplierTableRows.filter((row) => row.id != null && supplierSelectedRowKeys.includes(row.id)),
+    [supplierTableRows, supplierSelectedRowKeys],
+  );
   const { t } = useTranslation();
   const navigate = useNavigate();
   const { openFinanceVoucherDetail } = useFinanceVoucherDetail();
@@ -251,24 +271,6 @@ const PartnerStatementsPage: React.FC = () => {
     }
   };
 
-  const handleBatchConfirm = async (keys: React.Key[], type: 'Customer' | 'Supplier') => {
-    try {
-      for (const id of keys) {
-        await partnerStatementService.confirm(Number(id));
-      }
-      messageApi.success(t(`${PS}.batchConfirmed`, { count: keys.length }));
-      if (type === 'Customer') {
-        setCustomerSelectedRowKeys([]);
-        customerActionRef.current?.reload();
-      } else {
-        setSupplierSelectedRowKeys([]);
-        supplierActionRef.current?.reload();
-      }
-    } catch (error: any) {
-      messageApi.error(error?.message || t('app.kuaicaiwu.common.batchConfirmFailed'));
-    }
-  };
-
   const statusEnum = useMemo(() => buildPartnerStatementStatusEnum(t), [t]);
 
   const buildColumns = useMemo(
@@ -405,8 +407,37 @@ const PartnerStatementsPage: React.FC = () => {
                 navigate(`/apps/kuaicaiwu/finance-management/partner-statements/${record.id}`)
               }
             />,
+            <UniWorkflowActions
+              {...rowActionKind('skip')}
+              key="wf"
+              record={record}
+              entityType={PARTNER_STATEMENT_ENTITY}
+              auditNodeKey={PARTNER_STATEMENT_ENTITY}
+              workflowAuditEnabled={partnerStatementAuditEnabled}
+              resourcePrefix={PARTNER_STATEMENT_RESOURCE}
+              entityName={t(`${PS}.entityName`)}
+              statusField="status"
+              reviewStatusField="review_status"
+              draftStatuses={['草稿', 'draft']}
+              pendingStatuses={['待审核']}
+              approvedStatuses={['已审核']}
+              rejectedStatuses={['已驳回', '驳回']}
+              theme="link"
+              size="small"
+              onSuccess={() => {
+                customerActionRef.current?.reload();
+                supplierActionRef.current?.reload();
+              }}
+            />,
           ];
-          if (record.status === 'Draft' && statementPerms.canDelete) {
+          const canDeleteRow =
+            record.status === 'Draft' &&
+            (!record.review_status ||
+              ['草稿', 'draft', '驳回', '已驳回', 'rejected'].includes(
+                String(record.review_status).trim(),
+              )) &&
+            statementPerms.canDelete;
+          if (canDeleteRow) {
             acts.push(
               <ActionConfirmPopconfirm title={t(`${PS}.deleteTitle`)} description={t(`${PS}.deleteConfirm`, { code: record.statement_code })} okType="danger" onConfirm={() => executeDelete(record)}>
               <Button
@@ -421,7 +452,14 @@ const PartnerStatementsPage: React.FC = () => {
         },
       },
     ],
-    [t, navigate, statusEnum, partnerOptions, statementPerms.canDelete],
+    [
+      t,
+      navigate,
+      statusEnum,
+      partnerOptions,
+      statementPerms.canDelete,
+      partnerStatementAuditEnabled,
+    ],
   );
 
   const selectedPreviewLines = useMemo(
@@ -500,7 +538,7 @@ const PartnerStatementsPage: React.FC = () => {
       selectedRowKeys={customerSelectedRowKeys}
       onRowSelectionChange={setCustomerSelectedRowKeys}
       rowKey="id"
-      columnPersistenceId="apps.kuaicaiwu.pages.finance-management.partner-statements.Customer.list-v4"
+      columnPersistenceId="apps.kuaicaiwu.pages.finance-management.partner-statements.Customer.list-v5"
       showAdvancedSearch
       viewTypes={['table', 'help']}
       helpViewConfig={buildReportHelpViewConfig()}
@@ -515,21 +553,23 @@ const PartnerStatementsPage: React.FC = () => {
       onDelete={(keys) => handleBatchDelete(keys, 'Customer')}
       deleteConfirmTitle={t('app.kuaicaiwu.common.confirmBatchDelete')}
       deleteConfirmDescription={(count) => t(`${PS}.batchDeleteCustomerConfirm`, { count })}
+      onTableDataChange={(rows) => {
+        customerTableRowsRef.current = rows;
+        setCustomerTableRows(rows);
+      }}
       toolBarActionsAfterDelete={[
-        <UniBatchMenuButton
-          key="customer-partner-statement-batch-actions"
+        <UniAuditBatchMenuButton
+          key="customer-partner-statement-batch-audit"
           selectedRowKeys={customerSelectedRowKeys}
-          buttonText={t('components.uniBatch.batchActions')}
-          menuItems={[
-            {
-              key: 'batch-confirm',
-              label: t('app.kuaicaiwu.common.batchConfirm'),
-              requireConfirm: true,
-              confirmTitle: (count) => t(`${PS}.batchConfirmTitle`, { count }),
-              confirmDescription: t(`${PS}.batchConfirmOnlyDraft`),
-              onClick: (keys) => handleBatchConfirm(keys, 'Customer'),
-            },
-          ]}
+          selectedRecords={customerSelectedRecordsForBatch}
+          auditEnabled={partnerStatementAuditEnabled}
+          permGates={statementPerms}
+          handlers={partnerStatementAuditBatchHandlers}
+          onSuccess={() => {
+            setCustomerSelectedRowKeys([]);
+            customerActionRef.current?.reload();
+          }}
+          toolBarButtonSize="middle"
         />,
       ]}
       request={tableRequest('Customer')}
@@ -547,7 +587,7 @@ const PartnerStatementsPage: React.FC = () => {
       selectedRowKeys={supplierSelectedRowKeys}
       onRowSelectionChange={setSupplierSelectedRowKeys}
       rowKey="id"
-      columnPersistenceId="apps.kuaicaiwu.pages.finance-management.partner-statements.Supplier.list-v4"
+      columnPersistenceId="apps.kuaicaiwu.pages.finance-management.partner-statements.Supplier.list-v5"
       showAdvancedSearch
       viewTypes={['table', 'help']}
       helpViewConfig={buildReportHelpViewConfig()}
@@ -562,21 +602,23 @@ const PartnerStatementsPage: React.FC = () => {
       onDelete={(keys) => handleBatchDelete(keys, 'Supplier')}
       deleteConfirmTitle={t('app.kuaicaiwu.common.confirmBatchDelete')}
       deleteConfirmDescription={(count) => t(`${PS}.batchDeleteSupplierConfirm`, { count })}
+      onTableDataChange={(rows) => {
+        supplierTableRowsRef.current = rows;
+        setSupplierTableRows(rows);
+      }}
       toolBarActionsAfterDelete={[
-        <UniBatchMenuButton
-          key="supplier-partner-statement-batch-actions"
+        <UniAuditBatchMenuButton
+          key="supplier-partner-statement-batch-audit"
           selectedRowKeys={supplierSelectedRowKeys}
-          buttonText={t('components.uniBatch.batchActions')}
-          menuItems={[
-            {
-              key: 'batch-confirm',
-              label: t('app.kuaicaiwu.common.batchConfirm'),
-              requireConfirm: true,
-              confirmTitle: (count) => t(`${PS}.batchConfirmTitle`, { count }),
-              confirmDescription: t(`${PS}.batchConfirmOnlyDraft`),
-              onClick: (keys) => handleBatchConfirm(keys, 'Supplier'),
-            },
-          ]}
+          selectedRecords={supplierSelectedRecordsForBatch}
+          auditEnabled={partnerStatementAuditEnabled}
+          permGates={statementPerms}
+          handlers={partnerStatementAuditBatchHandlers}
+          onSuccess={() => {
+            setSupplierSelectedRowKeys([]);
+            supplierActionRef.current?.reload();
+          }}
+          toolBarButtonSize="middle"
         />,
       ]}
       request={tableRequest('Supplier')}

@@ -47,6 +47,11 @@ import {
 } from '../../../../../components/uni-pull-query';
 import { buildKuaizhizaoPullCreateMenuItems, resolveKuaizhizaoDocumentAction } from '../../../constants/documentActionRegistry';
 import {
+  PurchaseDepartmentFormField,
+  resolvePurchaseDepartmentPayload,
+  usePurchaseDepartmentOptions,
+} from '../shared/PurchaseDepartmentFormField';
+import {
   handoffInquiryToPurchaseOrderCreate,
   handoffRequisitionToPurchaseInquiryCreate,
 } from '../../../utils/documentFlowHandoff';
@@ -164,6 +169,11 @@ const PurchaseInquiriesPage: React.FC = () => {
   const navigate = useNavigate();
   const location = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
+  const {
+    options: departmentOptions,
+    loading: departmentOptionsLoading,
+    resolveName: resolveDepartmentName,
+  } = usePurchaseDepartmentOptions();
   const actionRef = useRef<ActionType>();
   const documentFlowSubmitExtrasRef = useRef<Record<string, unknown> | null>(null);
   const handoffFlowConsumedRef = useRef<string | null>(null);
@@ -303,6 +313,8 @@ const PurchaseInquiriesPage: React.FC = () => {
       buyer_id: full.buyer_id,
       buyer_name: full.buyer_name,
       buyer_phone: full.buyer_phone,
+      department_id: full.department_id ?? undefined,
+      department_name: full.department_name ?? undefined,
       currency: full.currency || 'CNY',
       exchange_rate: full.exchange_rate ?? 1,
       invoice_type: full.invoice_type,
@@ -329,6 +341,11 @@ const PurchaseInquiriesPage: React.FC = () => {
       buyer_id: values.buyer_id,
       buyer_name: values.buyer_name,
       buyer_phone: values.buyer_phone,
+      ...resolvePurchaseDepartmentPayload(
+        values.department_id,
+        resolveDepartmentName,
+        values.department_name,
+      ),
       currency: values.currency || 'CNY',
       exchange_rate: values.exchange_rate ?? 1,
       invoice_type: values.invoice_type,
@@ -1980,6 +1997,14 @@ const PurchaseInquiriesPage: React.FC = () => {
                 baseFieldName: 'inquiry_date',
                 t,
               })}
+            />
+          </Col>
+        </Row>
+        <Row gutter={FORM_LAYOUT.GRID_GUTTER}>
+          <Col span={8}>
+            <PurchaseDepartmentFormField
+              options={departmentOptions}
+              loading={departmentOptionsLoading}
             />
           </Col>
         </Row>

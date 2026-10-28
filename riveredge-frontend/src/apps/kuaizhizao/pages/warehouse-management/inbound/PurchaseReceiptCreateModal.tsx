@@ -48,6 +48,11 @@ import {
   resolveOrgPayableDefaultFromBusinessConfig,
 } from '../../purchase-management/shared/applySupplierFormFields';
 import {
+  PurchaseDepartmentFormField,
+  resolvePurchaseDepartmentPayload,
+  usePurchaseDepartmentOptions,
+} from '../../purchase-management/shared/PurchaseDepartmentFormField';
+import {
   buildPayableLedgerRecognitionOptions,
 } from '../../../../../utils/documentLedgerRecognition';
 import { UniDropdown } from '../../../../../components/uni-dropdown';
@@ -160,6 +165,11 @@ export const PurchaseReceiptCreateModal: React.FC<PurchaseReceiptCreateModalProp
   const { message: messageApi } = App.useApp();
   const formRef = useRef<ProFormInstance>();
   const currentUser = useCurrentUser();
+  const {
+    options: departmentOptions,
+    loading: departmentOptionsLoading,
+    resolveName: resolveDepartmentName,
+  } = usePurchaseDepartmentOptions();
   const quantityDecimals = useNumericPrecisionPlaces('quantity');
   const [users, setUsers] = useState<User[]>([]);
   const [usersLoading, setUsersLoading] = useState(false);
@@ -353,6 +363,11 @@ export const PurchaseReceiptCreateModal: React.FC<PurchaseReceiptCreateModalProp
         buyer_id: values.buyer_id != null ? Number(values.buyer_id) : undefined,
         buyer_name: String(values.buyer_name ?? '').trim() || undefined,
         buyer_operator_number: String(values.buyer_operator_number ?? '').trim() || undefined,
+        ...resolvePurchaseDepartmentPayload(
+          values.department_id,
+          resolveDepartmentName,
+          values.department_name,
+        ),
         pay_mode: String(values.pay_mode ?? 'CREDIT').trim() || 'CREDIT',
         tax_rate: values.tax_rate != null ? Number(values.tax_rate) : 13,
         currency: String(values.currency ?? 'CNY').trim() || 'CNY',
@@ -476,6 +491,12 @@ export const PurchaseReceiptCreateModal: React.FC<PurchaseReceiptCreateModalProp
             placeholder={t('app.kuaizhizao.warehouseInbound.field.buyerPlaceholder')}
             userList={users}
             loading={usersLoading}
+          />
+        </Col>
+        <Col span={12}>
+          <PurchaseDepartmentFormField
+            options={departmentOptions}
+            loading={departmentOptionsLoading}
           />
         </Col>
         <Col span={12}>

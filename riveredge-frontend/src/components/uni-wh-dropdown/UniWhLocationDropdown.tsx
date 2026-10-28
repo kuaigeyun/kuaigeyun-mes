@@ -99,10 +99,12 @@ export const UniWhLocationDropdown: React.FC<UniWhLocationDropdownProps> = ({
       const qty = qtyFromId > 0 ? qtyFromId : qtyFromCode;
       const base = String(row.label || row.code || row.value).trim();
       const labelText = showQty
-        ? t('components.uniWhDropdown.locationWithStock', {
-            location: base,
-            qty: formatQuantity(qty),
-          })
+        ? qty > 0
+          ? t('components.uniWhDropdown.locationWithStock', {
+              location: base,
+              qty: formatQuantity(qty),
+            })
+          : t('components.uniWhDropdown.locationWithStockEmpty', { location: base })
         : base;
       return {
         value: row.value,

@@ -409,6 +409,8 @@ class PurchaseReceiptReturnPreviewResponse(BaseSchema):
     purchase_receipt_code: str = Field(..., description="采购入库单编码")
     supplier_id: Optional[int] = Field(None, description="供应商ID")
     supplier_name: Optional[str] = Field(None, description="供应商名称")
+    department_id: Optional[int] = Field(None, description="部门ID")
+    department_name: Optional[str] = Field(None, max_length=100, description="部门名称")
     warehouse_id: Optional[int] = Field(None, description="入库仓库ID")
     warehouse_name: Optional[str] = Field(None, description="入库仓库名称")
     purchase_order_id: Optional[int] = Field(None, description="采购订单ID")
@@ -908,6 +910,8 @@ class PurchaseReceiptBase(BaseSchema):
         max_length=64,
         description="金蝶供应链业务员工号",
     )
+    department_id: Optional[int] = Field(None, description="部门ID")
+    department_name: Optional[str] = Field(None, max_length=100, description="部门名称")
     pay_mode: Optional[str] = Field("CREDIT", max_length=32, description="金蝶付款方式")
     tax_rate: Optional[float] = Field(None, ge=0, description="税率（百分比）")
     currency: Optional[str] = Field("CNY", max_length=10, description="币别")
@@ -1216,6 +1220,8 @@ class PurchaseReturnBase(BaseSchema):
     return_time: Optional[datetime] = Field(None, description="实际退货时间")
     returner_id: Optional[int] = Field(None, description="退货人ID")
     returner_name: Optional[str] = Field(None, max_length=100, description="退货人姓名")
+    department_id: Optional[int] = Field(None, description="部门ID")
+    department_name: Optional[str] = Field(None, max_length=100, description="部门名称")
     reviewer_id: Optional[int] = Field(None, description="审核人ID")
     reviewer_name: Optional[str] = Field(None, max_length=100, description="审核人姓名")
     review_time: Optional[datetime] = Field(None, description="审核时间")

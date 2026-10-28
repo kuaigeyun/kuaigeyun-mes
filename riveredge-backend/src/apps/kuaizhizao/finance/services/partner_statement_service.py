@@ -886,6 +886,7 @@ class PartnerStatementService(AppBaseService[PartnerStatement]):
             credit_total=_q_money(summary["credit_total"]),
             closing_balance=_q_money(summary["closing_balance"]),
             status="Draft",
+            review_status="草稿",
             transaction_details=details,
             company_name=company_name,
             notes=notes,
@@ -951,19 +952,160 @@ class PartnerStatementService(AppBaseService[PartnerStatement]):
             raise NotFoundError(f"对账单不存在: {statement_id}")
         return obj
 
+    async def submit_statement(
+        self, tenant_id: int, statement_id: int, submitted_by: int
+    ) -> PartnerStatement:
+        from apps.kuaizhizao.finance.services.finance_audit_workflow import submit_finance_review
+
+        obj = await self.get_statement(tenant_id, statement_id)
+        if obj.status not in ("Draft", "Disputed"):
+            raise BusinessLogicError("仅草稿或异议状态的对账单可提交审核")
+        await submit_finance_review(
+            model=PartnerStatement,
+            tenant_id=tenant_id,
+            doc_id=statement_id,
+            updated_by=submitted_by,
+            doc_label="往来对账单",
+            node_key="partner_statement",
+        )
+        return await self.get_statement(tenant_id, statement_id)
+
+    async def approve_statement(
+        self,
+        tenant_id: int,
+        statement_id: int,
+        approved_by: int,
+        rejection_reason: Optional[str] = None,
+        *,
+        is_auto_approve: bool = False,
+    ) -> PartnerStatement:
+        """审核往来对账单；通过时同步业务状态 Confirmed。"""
+        from apps.kuaizhizao.finance.services.finance_audit_workflow import (
+            assert_finance_pending_approval_flow,
+            _PENDING_REVIEW,
+            _norm_review,
+        )
+        from apps.common.audit_actor import operator_name_from_user
+        from core.services.approval.uni_audit_service import UniAuditService
+        from core.utils.timezone_utils import resolve_business_datetime
+        from tortoise.transactions import in_transaction
+
+        async def _do_approve() -> PartnerStatement:
+            async with in_transaction():
+                obj = await self.get_statement(tenant_id, statement_id)
+                rs = _norm_review(obj.review_status)
+                if rs not in _PENDING_REVIEW:
+                    raise BusinessLogicError(
+                        f"往来对账单审核状态不是待审核，当前: {obj.review_status!r}"
+                    )
+                if obj.status not in ("Draft", "Disputed"):
+                    raise BusinessLogicError("仅草稿或异议状态的对账单可审核")
+                user = await User.filter(id=approved_by).first()
+                approver_name = operator_name_from_user(user) if user else ""
+                now = resolve_business_datetime()
+                if rejection_reason:
+                    await PartnerStatement.filter(tenant_id=tenant_id, id=statement_id).update(
+                        reviewer_id=approved_by,
+                        reviewer_name=approver_name,
+                        review_time=now,
+                        review_status="驳回",
+                        review_remarks=rejection_reason,
+                        updated_by=approved_by,
+                        updated_by_name=approver_name,
+                    )
+                else:
+                    await PartnerStatement.filter(tenant_id=tenant_id, id=statement_id).update(
+                        reviewer_id=approved_by,
+                        reviewer_name=approver_name,
+                        review_time=now,
+                        review_status="已审核",
+                        review_remarks=None,
+                        status="Confirmed",
+                        confirmed_at=now,
+                        confirmed_by=approved_by,
+                        updated_by=approved_by,
+                        updated_by_name=approver_name,
+                    )
+                return await self.get_statement(tenant_id, statement_id)
+
+        if is_auto_approve:
+            return await _do_approve()
+
+        await assert_finance_pending_approval_flow(
+            tenant_id=tenant_id,
+            doc_id=statement_id,
+            node_key="partner_statement",
+            doc_label="往来对账单",
+            verb="驳回" if rejection_reason else "审核",
+        )
+
+        if rejection_reason:
+            result = await UniAuditService.reject_with_flow_fallback(
+                tenant_id=tenant_id,
+                entity_type="partner_statement",
+                entity_id=statement_id,
+                approver_id=approved_by,
+                reason=rejection_reason,
+                flow_reject=lambda _reason=None: _do_approve(),
+            )
+        else:
+            result = await UniAuditService.approve_with_flow_fallback(
+                tenant_id=tenant_id,
+                entity_type="partner_statement",
+                entity_id=statement_id,
+                approver_id=approved_by,
+                flow_approve=_do_approve,
+            )
+        return result if result is not None else await self.get_statement(tenant_id, statement_id)
+
+    async def withdraw_statement(
+        self, tenant_id: int, statement_id: int, withdrawn_by: int
+    ) -> PartnerStatement:
+        from apps.kuaizhizao.finance.services.finance_audit_workflow import withdraw_finance_review
+        from core.services.approval.approval_instance_service import ApprovalInstanceService
+        from tortoise.transactions import in_transaction
+
+        async with in_transaction():
+            await ApprovalInstanceService.cancel_approval(
+                tenant_id=tenant_id,
+                entity_type="partner_statement",
+                entity_id=statement_id,
+                operator_id=withdrawn_by,
+            )
+            await withdraw_finance_review(
+                model=PartnerStatement,
+                tenant_id=tenant_id,
+                doc_id=statement_id,
+                updated_by=withdrawn_by,
+                doc_label="往来对账单",
+            )
+            return await self.get_statement(tenant_id, statement_id)
+
+    async def revoke_statement(
+        self, tenant_id: int, statement_id: int, revoked_by: int
+    ) -> PartnerStatement:
+        from apps.kuaizhizao.finance.services.finance_audit_workflow import revoke_finance_review
+        from tortoise.transactions import in_transaction
+
+        obj = await self.get_statement(tenant_id, statement_id)
+        if obj.status not in ("Confirmed",):
+            raise BusinessLogicError("仅已确认且未发送的对账单可撤销审核")
+        async with in_transaction():
+            await revoke_finance_review(
+                model=PartnerStatement,
+                tenant_id=tenant_id,
+                doc_id=statement_id,
+                updated_by=revoked_by,
+                doc_label="往来对账单",
+                node_key="partner_statement",
+            )
+            return await self.get_statement(tenant_id, statement_id)
+
     async def confirm_statement(
         self, tenant_id: int, statement_id: int, user_id: int
     ) -> PartnerStatement:
-        obj = await self.get_statement(tenant_id, statement_id)
-        if obj.status not in ("Draft", "Disputed"):
-            raise BusinessLogicError("仅草稿或异议状态的对账单可确认")
-        obj.status = "Confirmed"
-        obj.confirmed_at = tortoise_timezone.now()
-        obj.confirmed_by = user_id
-        operator = await User.filter(id=user_id).first()
-        apply_update_audit(obj, operator)
-        await obj.save()
-        return obj
+        """兼容旧入口：等价于提交审核（关闭人工审核时即自动通过并确认）。"""
+        return await self.submit_statement(tenant_id, statement_id, user_id)
 
     async def mark_sent(
         self,
@@ -975,7 +1117,9 @@ class PartnerStatementService(AppBaseService[PartnerStatement]):
     ) -> PartnerStatement:
         obj = await self.get_statement(tenant_id, statement_id)
         if obj.status != "Confirmed":
-            raise BusinessLogicError("请先内部确认对账单后再标记发送")
+            raise BusinessLogicError("请先审核确认对账单后再标记发送")
+        if str(obj.review_status or "").strip() not in ("已审核", "approved"):
+            raise BusinessLogicError("请先审核通过对账单后再标记发送")
         allowed = ("export", "print", "wechat_manual", "email_manual", "other")
         if channel not in allowed:
             raise ValidationError(f"发送渠道无效，可选: {', '.join(allowed)}")
@@ -997,6 +1141,13 @@ class PartnerStatementService(AppBaseService[PartnerStatement]):
         if obj.status not in ("Sent", "Confirmed"):
             raise BusinessLogicError("仅已确认或已发送的对账单可记录异议")
         obj.status = "Disputed"
+        obj.review_status = "草稿"
+        obj.reviewer_id = None
+        obj.reviewer_name = None
+        obj.review_time = None
+        obj.review_remarks = None
+        obj.confirmed_at = None
+        obj.confirmed_by = None
         obj.dispute_reason = reason.strip()
         obj.disputed_at = tortoise_timezone.now()
         if user_id is not None:
@@ -1015,6 +1166,9 @@ class PartnerStatementService(AppBaseService[PartnerStatement]):
         obj = await self.get_statement(tenant_id, statement_id)
         if obj.status not in ("Draft", "Disputed"):
             raise BusinessLogicError("仅草稿或有异议的对账单可修改对账金额")
+        rs = str(obj.review_status or "").strip()
+        if rs in ("待审核", "已审核", "pending_review", "PENDING_REVIEW", "approved"):
+            raise BusinessLogicError("待审核或已审核的对账单不可修改对账金额，请先撤回或撤销审核")
         details = dict(obj.transaction_details or {})
         current_lines = list(details.get("lines") or [])
         if not current_lines:
@@ -1059,6 +1213,9 @@ class PartnerStatementService(AppBaseService[PartnerStatement]):
         obj = await self.get_statement(tenant_id, statement_id)
         if obj.status != "Draft":
             raise BusinessLogicError("仅草稿状态的对账单可删除")
+        rs = str(obj.review_status or "").strip()
+        if rs and rs not in ("草稿", "draft", "驳回", "已驳回", "rejected"):
+            raise BusinessLogicError("仅未提交或已驳回的对账单可删除")
         obj.deleted_at = tortoise_timezone.now()
         await obj.save()
 

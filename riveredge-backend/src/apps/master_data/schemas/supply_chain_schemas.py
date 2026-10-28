@@ -51,6 +51,18 @@ class PartnerInvoiceAndExtendedMixin(BaseModel):
         description="结算方式编码",
         alias="settlementTermsCode",
     )
+    default_currency_code: Optional[str] = Field(
+        None,
+        max_length=10,
+        description="默认币种",
+        alias="defaultCurrencyCode",
+    )
+    default_exchange_rate: Optional[Decimal] = Field(
+        None,
+        description="默认汇率",
+        alias="defaultExchangeRate",
+        gt=0,
+    )
     finance_contact_name: Optional[str] = Field(
         None, max_length=100, description="财务联系人", alias="financeContactName"
     )
@@ -95,6 +107,24 @@ class PartnerInvoiceAndExtendedMixin(BaseModel):
             allowed = ", ".join(sorted(PARTNER_SETTLEMENT_TERMS_CODES))
             raise ValueError(f"无效的结算方式（允许: {allowed}）")
         return coerced
+
+    @validator("default_currency_code", pre=True)
+    def validate_default_currency_code(cls, v):
+        if v is None or (isinstance(v, str) and not str(v).strip()):
+            return None
+        return str(v).strip().upper()
+
+    @validator("default_exchange_rate", pre=True)
+    def validate_default_exchange_rate(cls, v):
+        if v is None or v == "":
+            return None
+        try:
+            rate = Decimal(str(v))
+        except Exception as exc:
+            raise ValueError("无效的默认汇率") from exc
+        if rate <= 0:
+            raise ValueError("默认汇率须大于 0")
+        return rate
 
 
 class CustomerContactItem(BaseModel):

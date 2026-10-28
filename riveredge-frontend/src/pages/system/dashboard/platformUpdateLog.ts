@@ -44,6 +44,137 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'kingdee-warehouse-push-submit-flag-r01',
+    date: '2026-10-29',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.kingdee-warehouse-push-submit-flag-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.kingdee-warehouse-push-submit-flag-r01.description',
+  },
+  {
+    id: 'kingdee-otherout-picker-operatornumber-r01',
+    date: '2026-10-29',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.kingdee-otherout-picker-operatornumber-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.kingdee-otherout-picker-operatornumber-r01.description',
+  },
+  {
+    id: 'kingdee-otherout-submit-audit-r01',
+    date: '2026-10-29',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.kingdee-otherout-submit-audit-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.kingdee-otherout-submit-audit-r01.description',
+  },
+  {
+    id: 'cosmic-location-getlist-data-r01',
+    date: '2026-10-29',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.cosmic-location-getlist-data-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.cosmic-location-getlist-data-r01.description',
+  },
+  {
+    id: 'kingdee-warehouse-push-mfg-r01',
+    date: '2026-10-29',
+    type: 'feature',
+    titleKey: 'pages.dashboard.updateLog.entries.kingdee-warehouse-push-mfg-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.kingdee-warehouse-push-mfg-r01.description',
+  },
+  {
+    id: 'other-expense-pull-i18n-r01',
+    date: '2026-10-29',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.other-expense-pull-i18n-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.other-expense-pull-i18n-r01.description',
+  },
+  {
+    id: 'other-expense-pull-toolbar-fix-r01',
+    date: '2026-10-29',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.other-expense-pull-toolbar-fix-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.other-expense-pull-toolbar-fix-r01.description',
+  },
+  {
+    id: 'other-expense-application-r01',
+    date: '2026-10-29',
+    type: 'feature',
+    titleKey: 'pages.dashboard.updateLog.entries.other-expense-application-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.other-expense-application-r01.description',
+  },
+  {
+    id: 'payment-voucher-batch-print-r01',
+    date: '2026-10-28',
+    type: 'feature',
+    titleKey: 'pages.dashboard.updateLog.entries.payment-voucher-batch-print-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.payment-voucher-batch-print-r01.description',
+  },
+  {
+    id: 'supplier-po-header-defaults-r01',
+    date: '2026-10-28',
+    type: 'feature',
+    titleKey: 'pages.dashboard.updateLog.entries.supplier-po-header-defaults-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.supplier-po-header-defaults-r01.description',
+  },
+  {
+    id: 'warehouse-io-location-required-r01',
+    date: '2026-10-28',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.warehouse-io-location-required-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.warehouse-io-location-required-r01.description',
+  },
+  {
+    id: 'payment-application-source-material-lines-r01',
+    date: '2026-10-28',
+    type: 'feature',
+    titleKey:
+      'pages.dashboard.updateLog.entries.payment-application-source-material-lines-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.payment-application-source-material-lines-r01.description',
+  },
+  {
+    id: 'purchase-invoice-default-tax-inclusive-r01',
+    date: '2026-10-28',
+    type: 'improvement',
+    titleKey:
+      'pages.dashboard.updateLog.entries.purchase-invoice-default-tax-inclusive-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-invoice-default-tax-inclusive-r01.description',
+  },
+  {
+    id: 'partner-statement-uniaudit-r01',
+    date: '2026-10-28',
+    type: 'feature',
+    titleKey: 'pages.dashboard.updateLog.entries.partner-statement-uniaudit-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.partner-statement-uniaudit-r01.description',
+  },
+  {
+    id: 'purchase-docs-header-department-r01',
+    date: '2026-10-28',
+    type: 'feature',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-docs-header-department-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-docs-header-department-r01.description',
+  },
+  {
+    id: 'tenant-selector-default-hover-divider-r01',
+    date: '2026-10-28',
+    type: 'fix',
+    titleKey:
+      'pages.dashboard.updateLog.entries.tenant-selector-default-hover-divider-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.tenant-selector-default-hover-divider-r01.description',
+  },
+  {
     id: 'kuaioa-payroll-help-button-r01',
     date: '2026-10-28',
     type: 'improvement',

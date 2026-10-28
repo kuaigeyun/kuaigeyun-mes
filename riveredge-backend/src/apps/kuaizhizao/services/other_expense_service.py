@@ -209,7 +209,74 @@ class OtherExpenseService(AppBaseService[OtherExpense]):
             }
         )
 
-    async def create_expense(
+    async def _finalize_application_pull(
+        self,
+        tenant_id: int,
+        *,
+        application_id: int,
+        application_code: str,
+        expense_id: int,
+        expense_code: str,
+        line_pushes: List[tuple[int, Decimal]],
+        created_by: int,
+    ) -> None:
+        from apps.kuaizhizao.schemas.document_relation import DocumentRelationCreate
+        from apps.kuaizhizao.services.document_relation_new_service import DocumentRelationNewService
+        from apps.kuaizhizao.services.other_expense_application_service import (
+            OtherExpenseApplicationService,
+        )
+
+        rel_svc = DocumentRelationNewService()
+        await rel_svc.create_relation(
+            tenant_id=tenant_id,
+            relation_data=DocumentRelationCreate(
+                source_type="other_expense_application",
+                source_id=application_id,
+                source_code=application_code,
+                target_type="other_expense",
+                target_id=expense_id,
+                target_code=expense_code,
+                relation_type="source",
+                relation_mode="push",
+                relation_desc="其他费用支出申请下推支出单",
+            ),
+            created_by=created_by,
+        )
+        await OtherExpenseApplicationService().record_line_pushed(
+            tenant_id, application_id, line_pushes
+        )
+
+    async def create_expense_from_application(
+        self,
+        tenant_id: int,
+        data: OtherExpenseCreate,
+        created_by: int,
+        *,
+        line_pushes: List[tuple[int, Decimal]],
+    ) -> OtherExpenseResponse:
+        if str(data.source_type or "") != "other_expense_application" or not data.source_id:
+            raise ValidationError("缺少申请来源")
+        app_id = int(data.source_id)
+        from apps.kuaizhizao.models.other_expense_application import OtherExpenseApplication
+
+        app = await OtherExpenseApplication.get_or_none(
+            tenant_id=tenant_id, id=app_id, deleted_at__isnull=True
+        )
+        if not app:
+            raise NotFoundError(f"其他费用支出申请不存在: {app_id}")
+        resp = await self._create_expense_record(tenant_id, data, created_by)
+        await self._finalize_application_pull(
+            tenant_id,
+            application_id=app_id,
+            application_code=str(app.application_code),
+            expense_id=int(resp.id),
+            expense_code=str(resp.expense_code),
+            line_pushes=line_pushes,
+            created_by=created_by,
+        )
+        return await self.get_by_id(tenant_id, int(resp.id))
+
+    async def _create_expense_record(
         self, tenant_id: int, data: OtherExpenseCreate, created_by: int
     ) -> OtherExpenseResponse:
         total, line_rows = await self._sum_and_validate_lines(
@@ -235,6 +302,9 @@ class OtherExpenseService(AppBaseService[OtherExpense]):
             counterparty_id=data.counterparty_id,
             related=data.related_purchase_receipts,
         )
+        source_type = (str(data.source_type).strip() if data.source_type else None) or None
+        source_id = int(data.source_id) if data.source_id else None
+        source_code = (str(data.source_code).strip() if data.source_code else None) or None
         async with in_transaction():
             head = await OtherExpense.create(
                 tenant_id=tenant_id,
@@ -256,6 +326,9 @@ class OtherExpenseService(AppBaseService[OtherExpense]):
                 attachments=data.attachments,
                 related_purchase_receipts=related_receipts,
                 payable_recognition=payable_recognition,
+                source_type=source_type,
+                source_id=source_id,
+                source_code=source_code,
                 created_by=created_by,
                 created_by_name=user["name"],
                 updated_by=created_by,
@@ -267,6 +340,45 @@ class OtherExpenseService(AppBaseService[OtherExpense]):
                 )
             head_id = head.id
         return await self.get_by_id(tenant_id, head_id)
+
+    async def create_expense(
+        self, tenant_id: int, data: OtherExpenseCreate, created_by: int
+    ) -> OtherExpenseResponse:
+        source_type = str(data.source_type or "").strip()
+        if source_type == "other_expense_application":
+            if not data.source_id:
+                raise ValidationError("缺少申请来源ID")
+            total, _ = await self._sum_and_validate_lines(
+                tenant_id, data.lines, payment_method=str(data.payment_method or "")
+            )
+            from apps.kuaizhizao.services.other_expense_application_pull_service import (
+                OtherExpenseApplicationPullService,
+            )
+            from apps.kuaizhizao.services.other_expense_application_service import (
+                OtherExpenseApplicationService,
+            )
+
+            preview = await OtherExpenseApplicationPullService().assert_pull_create_allowed(
+                tenant_id,
+                application_id=int(data.source_id),
+                total_amount=total,
+            )
+            app_svc = OtherExpenseApplicationService()
+            from apps.kuaizhizao.models.other_expense_application import (
+                OtherExpenseApplicationLine,
+            )
+
+            lines = await OtherExpenseApplicationLine.filter(
+                tenant_id=tenant_id, application_id=int(data.source_id)
+            ).order_by("line_no")
+            allocations = await app_svc.allocate_push_amount_to_lines(list(lines), total)
+            line_pushes = [(int(ln.id), amt) for ln, amt in allocations]
+            if not data.source_code and preview.get("source_code"):
+                data = data.model_copy(update={"source_code": preview.get("source_code")})
+            return await self.create_expense_from_application(
+                tenant_id, data, created_by, line_pushes=line_pushes
+            )
+        return await self._create_expense_record(tenant_id, data, created_by)
 
     async def get_by_id(self, tenant_id: int, expense_id: int) -> OtherExpenseResponse:
         head = await OtherExpense.get_or_none(
@@ -361,6 +473,11 @@ class OtherExpenseService(AppBaseService[OtherExpense]):
         if not head:
             raise NotFoundError(f"其他费用支出单不存在: {expense_id}")
         assert_other_expense_capability(head, "delete")
+        from apps.kuaizhizao.services.other_expense_application_service import (
+            OtherExpenseApplicationService,
+        )
+
+        await OtherExpenseApplicationService().release_expense_occupancy(tenant_id, head)
         head.deleted_at = resolve_business_datetime()
         await head.save()
 

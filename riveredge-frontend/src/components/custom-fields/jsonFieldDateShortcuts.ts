@@ -33,7 +33,10 @@ export function resolveJsonRequestDynamicTokens(value: unknown, nowText?: string
   return value;
 }
 
-/** 去掉空字符串 / null，避免苍穹 DateTime 收到 \"\" 报 NumberFormatException */
+/**
+ * 去掉空字符串 / null，避免苍穹 DateTime 收到 "" 报 NumberFormatException。
+ * 禁止删空对象：苍穹 getList 契约要求顶层 data（可为空 {}），删掉会报「请求参数没有 data 数据」。
+ */
 export function omitEmptyJsonValues(value: unknown): unknown {
   if (Array.isArray(value)) {
     return value
@@ -46,9 +49,6 @@ export function omitEmptyJsonValues(value: unknown): unknown {
       const next = omitEmptyJsonValues(item);
       if (next === undefined || next === null) continue;
       if (typeof next === 'string' && next.trim() === '') continue;
-      if (typeof next === 'object' && !Array.isArray(next) && Object.keys(next as object).length === 0) {
-        continue;
-      }
       out[key] = next;
     }
     return out;

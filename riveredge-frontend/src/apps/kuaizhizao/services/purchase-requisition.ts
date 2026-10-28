@@ -56,6 +56,8 @@ export interface PurchaseRequisition {
   status?: string;
   applicant_id?: number;
   applicant_name?: string;
+  department_id?: number | null;
+  department_name?: string | null;
   requisition_date?: string;
   required_date?: string;
   source_type?: string;

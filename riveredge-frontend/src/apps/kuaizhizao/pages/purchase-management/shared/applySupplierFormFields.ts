@@ -46,6 +46,25 @@ export function resolveSupplierFormFieldValues(
   const paymentTermsDays = resolvePaymentTermsDaysFromCustomer(supplier);
   const paymentMethod = resolvePaymentMethodFromCustomer(supplier);
   const settlementTerms = resolveSettlementTermsFromCustomer(supplier);
+  const currencyRaw =
+    supplier.defaultCurrencyCode ??
+    supplier.default_currency_code ??
+    supplier.currency ??
+    supplier.currency_code;
+  const currency =
+    typeof currencyRaw === 'string' && currencyRaw.trim()
+      ? currencyRaw.trim().toUpperCase()
+      : undefined;
+  const rateRaw = supplier.defaultExchangeRate ?? supplier.default_exchange_rate;
+  const rateNum = rateRaw != null && rateRaw !== '' ? Number(rateRaw) : undefined;
+  const exchangeRate =
+    rateNum != null && Number.isFinite(rateNum) && rateNum > 0
+      ? rateNum
+      : currency === 'CNY'
+        ? 1
+        : currency
+          ? 1
+          : undefined;
   const contactFromList =
     Array.isArray(supplier.contacts) && (supplier.contacts as Array<Record<string, unknown>>)[0]
       ? ((supplier.contacts as Array<Record<string, unknown>>)[0].contactPerson ??
@@ -74,6 +93,10 @@ export function resolveSupplierFormFieldValues(
     ...(paymentTermsDays != null
       ? { payment_terms_days: paymentTermsDays }
       : { payment_terms_days: undefined }),
+    ...(currency != null ? { currency } : { currency: undefined }),
+    ...(exchangeRate != null
+      ? { exchange_rate: exchangeRate }
+      : { exchange_rate: undefined }),
     payable_recognition: resolvePayableRecognitionFromPartner(supplier, orgPayableDefault),
   };
 }
@@ -85,6 +108,8 @@ const CLEAR_SUPPLIER_FORM_FIELDS: Record<string, undefined> = {
   payment_method_code: undefined,
   settlement_terms_code: undefined,
   payment_terms_days: undefined,
+  currency: undefined,
+  exchange_rate: undefined,
   payable_recognition: undefined,
 };
 

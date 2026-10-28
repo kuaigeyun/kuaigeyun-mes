@@ -94,6 +94,11 @@ class PaymentApplicationLine(BaseModel):
     max_request_amount = fields.DecimalField(
         max_digits=16, decimal_places=4, default=0, description="最大可申请"
     )
+    material_name = fields.CharField(max_length=200, null=True, description="来源品名快照")
+    material_spec = fields.CharField(max_length=200, null=True, description="来源规格快照")
+    quantity = fields.DecimalField(max_digits=16, decimal_places=4, null=True, description="来源数量快照")
+    material_unit = fields.CharField(max_length=20, null=True, description="来源单位快照")
+    source_line_id = fields.IntField(null=True, description="来源明细行ID")
     notes = fields.TextField(null=True, description="备注")
 
     class Meta:

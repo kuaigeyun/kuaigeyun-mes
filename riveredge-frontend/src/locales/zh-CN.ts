@@ -946,7 +946,9 @@ export default {
   'components.uniWhDropdown.selectLocation': '选择库位',
   'components.uniWhDropdown.selectWarehouseFirst': '请先选择仓库',
   'components.uniWhDropdown.warehouseWithStock': '{{warehouse}}（库存 {{qty}}）',
+  'components.uniWhDropdown.warehouseWithStockEmpty': '{{warehouse}}（无库存）',
   'components.uniWhDropdown.locationWithStock': '{{location}}（库存 {{qty}}）',
+  'components.uniWhDropdown.locationWithStockEmpty': '{{location}}（无库存）',
   'components.uniWhDropdown.loadWarehouseFailed': '加载仓库列表失败，请稍后重试',
   'components.uniIm.title': '在线消息',
   'components.uniIm.tooltip': '在线消息',
@@ -1456,7 +1458,7 @@ export default {
   'pages.system.businessConfig.param.purchase.auto_approval.name': '采购自动审批',
   'pages.system.businessConfig.param.purchase.auto_approval.description': '是否自动审批采购订单',
   'pages.system.businessConfig.param.warehouse.location_management.name': '库位管理',
-  'pages.system.businessConfig.param.warehouse.location_management.description': '启用库位主数据与业务选填库位，不强制每笔入库必须填写',
+  'pages.system.businessConfig.param.warehouse.location_management.description': '启用库位主数据与出入库选库位；出入库单据仓库、库位一律必填',
   'pages.system.businessConfig.param.warehouse.auto_outbound.name': '自动出库',
   'pages.system.businessConfig.param.warehouse.auto_outbound.description': '是否支持自动出库',
   'pages.system.businessConfig.param.quality.require_incoming_inspection_for_receipt.name': '收货需来料检验',
@@ -4722,6 +4724,7 @@ export default {
   'app.kuaicaiwu.menu.finance-management.receipt-refunds': '收款退款',
   'app.kuaicaiwu.menu.finance-management.payments': '付款单',
   'app.kuaicaiwu.menu.finance-management.other-incomes': '其他费用收入',
+  'app.kuaicaiwu.menu.finance-management.other-expense-applications': '其他费用支出申请',
   'app.kuaicaiwu.menu.finance-management.other-expenses': '其他费用支出',
   'app.kuaicaiwu.menu.finance-management.finance-misc-categories': '收支类别设置',
   'app.kuaicaiwu.menu.finance-management.payment-refunds': '付款退款',
@@ -4847,6 +4850,7 @@ export default {
   'app.kuaicaiwu.otherExpense.col.code': '单号',
   'app.kuaicaiwu.otherExpense.col.businessDate': '业务日期',
   'app.kuaicaiwu.otherExpense.col.amount': '金额',
+  'app.kuaicaiwu.otherExpense.col.remainingAmount': '剩余金额',
   'app.kuaicaiwu.otherExpense.col.counterparty': '往来对象',
   'app.kuaicaiwu.otherExpense.field.businessDate': '业务日期',
   'app.kuaicaiwu.otherExpense.field.paymentMethod': '收付方式',
@@ -4864,6 +4868,7 @@ export default {
   'app.kuaicaiwu.otherExpense.selectPurchaseReceiptRequired': '请至少选择一张采购入库单',
   'app.kuaicaiwu.otherExpense.loadPurchaseReceiptFailed': '加载采购入库单失败',
   'app.kuaicaiwu.otherExpense.pull.searchPlaceholder': '搜索入库单号/供应商',
+  'app.kuaicaiwu.otherExpense.pullApplication.searchPlaceholder': '搜索申请单号或往来对象',
   'app.kuaicaiwu.otherExpense.pull.col.receiptCode': '入库单号',
   'app.kuaicaiwu.otherExpense.pull.col.supplier': '供应商',
   'app.kuaicaiwu.otherExpense.pull.col.status': '状态',
@@ -4920,6 +4925,33 @@ export default {
   'app.kuaicaiwu.otherExpense.voidDesc': '确定作废单号 {{code}} 吗？',
   'app.kuaicaiwu.otherExpense.deleteTitle': '删除其他费用支出',
   'app.kuaicaiwu.otherExpense.deleteDesc': '确定删除单号 {{code}} 吗？此操作不可恢复。',
+  'app.kuaicaiwu.otherExpense.loadPullFailed': '加载申请单失败',
+  'app.kuaicaiwu.otherExpense.selectPullSource': '请选择{{label}}',
+  'app.kuaicaiwu.otherExpense.pullBlocked': '当前申请单不可取单',
+  'app.kuaicaiwu.otherExpenseApplication.createButton': '新建其他费用支出申请',
+  'app.kuaicaiwu.otherExpenseApplication.createTitle': '新建其他费用支出申请',
+  'app.kuaicaiwu.otherExpenseApplication.editTitle': '编辑其他费用支出申请',
+  'app.kuaicaiwu.otherExpenseApplication.col.code': '申请单号',
+  'app.kuaicaiwu.otherExpenseApplication.col.businessDate': '业务日期',
+  'app.kuaicaiwu.otherExpenseApplication.col.amount': '申请金额',
+  'app.kuaicaiwu.otherExpenseApplication.col.remainingAmount': '待下推金额',
+  'app.kuaicaiwu.otherExpenseApplication.col.counterparty': '往来对象',
+  'app.kuaicaiwu.otherExpenseApplication.field.businessDate': '业务日期',
+  'app.kuaicaiwu.otherExpenseApplication.field.paymentMethod': '收付方式',
+  'app.kuaicaiwu.otherExpenseApplication.field.bankAccount': '银行账户',
+  'app.kuaicaiwu.otherExpenseApplication.field.counterpartyKind': '往来类型',
+  'app.kuaicaiwu.otherExpenseApplication.field.counterpartyName': '往来对象',
+  'app.kuaicaiwu.otherExpenseApplication.field.notes': '备注',
+  'app.kuaicaiwu.otherExpenseApplication.field.department': '部门',
+  'app.kuaicaiwu.otherExpenseApplication.field.attachments': '附件',
+  'app.kuaicaiwu.otherExpenseApplication.field.payableRecognition': '立账策略',
+  'app.kuaicaiwu.otherExpenseApplication.linesRequired': '请至少填写一行明细',
+  'app.kuaicaiwu.otherExpenseApplication.loadFailed': '加载申请单失败',
+  'app.kuaicaiwu.otherExpenseApplication.confirmBatchDelete': '确定删除选中的 {{count}} 条申请吗？',
+  'app.kuaicaiwu.otherExpenseApplication.pushOtherExpense': '下推支出单',
+  'app.kuaicaiwu.otherExpenseApplication.pushSuccess': '已下推支出单 {{code}}',
+  'app.kuaicaiwu.otherExpenseApplication.pushFailed': '下推支出单失败',
+  'app.kuaicaiwu.otherExpenseApplication.pull.searchPlaceholder': '搜索申请单号或往来',
   'app.kuaicaiwu.miscCategory.tab.income': '其他收入类别',
   'app.kuaicaiwu.miscCategory.tab.expense': '其他支出类别',
   'app.kuaicaiwu.miscCategory.createButton': '新建收支类别',
@@ -9635,6 +9667,9 @@ export default {
   'app.kuaizhizao.paymentApplication.requirePaymentVoucherHint':
     '开启后，由该申请生成的付款单在确认前必须上传付款凭证',
   'app.kuaizhizao.paymentApplication.lines': '申请明细',
+  'app.kuaizhizao.paymentApplication.materialName': '品名',
+  'app.kuaizhizao.paymentApplication.materialSpec': '规格',
+  'app.kuaizhizao.paymentApplication.quantity': '数量',
   'app.kuaizhizao.paymentApplication.payableCode': '应付单号',
   'app.kuaizhizao.paymentApplication.sourceType': '来源类型',
   'app.kuaizhizao.paymentApplication.sourceCode': '来源单号',
@@ -12676,6 +12711,7 @@ export default {
   'app.kuaizhizao.purchaseRequisition.lineRequiredDateMissing': '第 {{row}} 行：请选择行到货日',
   'app.kuaizhizao.purchaseRequisition.form.applicant': '申请人',
   'app.kuaizhizao.purchaseRequisition.form.applicantHint': '保存后写入为当前登录用户',
+  'app.kuaizhizao.purchase.field.department': '部门',
   'app.kuaizhizao.purchaseRequisition.form.itemsTitle': '申请明细',
   'app.kuaizhizao.purchaseRequisition.form.itemsRequired': '请至少添加一条申请明细',
   'app.kuaizhizao.purchaseRequisition.form.importItems': '导入明细',
@@ -13194,7 +13230,7 @@ export default {
   'app.kuaizhizao.purchaseOrder.pushReceiptBatchWarehousePlaceholder': '选择后填充全部明细行',
   'app.kuaizhizao.purchaseOrder.pushReceiptSelectWarehouse': '请选择入库仓库',
   'app.kuaizhizao.purchaseOrder.pushReceiptSelectLineWarehouse': '请为物料 {{material}} 选择入库仓库',
-  'app.kuaizhizao.purchaseOrder.pushReceiptSelectLocation': '请选择库位（选填）',
+  'app.kuaizhizao.purchaseOrder.pushReceiptSelectLocation': '请选择库位',
   'app.kuaizhizao.purchaseOrder.pushReceiptSelectWarehouseFirst': '请先选择入库仓库',
   'app.kuaizhizao.purchaseOrder.pushReceiptNoWarehouse': '未配置可用仓库，请先在主数据维护仓库',
   'app.kuaizhizao.purchaseOrder.pushReceiptQtyRequired': '请至少填写一行入库数量',
@@ -16872,6 +16908,7 @@ export default {
   'app.kuaizhizao.warehouseInbound.field.selectPicking': '请选择领料单',
   'app.kuaizhizao.warehouseInbound.field.selectReceiver': '请选择{{label}}',
   'app.kuaizhizao.warehouseInbound.field.selectWarehouseFirst': '先选仓库',
+  'app.kuaizhizao.warehouseInbound.field.selectLocation': '请选择库位',
   'app.kuaizhizao.warehouseInbound.field.applyToAllLines': '请选择，将应用到全部明细',
   'app.kuaizhizao.warehouseInbound.field.loading': '加载中…',
   'app.kuaizhizao.warehouseInbound.detail.title': '入库单详情',
@@ -16923,6 +16960,7 @@ export default {
   'app.kuaizhizao.warehouseInbound.msg.unsupportedReceiptType': '不支持的单据类型',
   'app.kuaizhizao.warehouseInbound.msg.noInboundLines': '暂无可入库明细',
   'app.kuaizhizao.warehouseInbound.msg.selectWarehouseForMaterial': '请为物料 {{material}} 选择入库仓库',
+  'app.kuaizhizao.warehouseInbound.msg.selectLocationForMaterial': '请为物料 {{material}} 选择库位',
   'app.kuaizhizao.warehouseInbound.msg.checkLines': '请检查明细',
   'app.kuaizhizao.warehouseInbound.msg.lineCountMismatch': '保存后明细行数不一致，请关闭预览后重试',
   'app.kuaizhizao.warehouseInbound.msg.lineIdAbnormal': '保存后明细 id 异常，请关闭预览后重试',
@@ -17736,6 +17774,18 @@ export default {
     '流程：选择推送目标 →（苍穹）连接器与数据接口 → 预览报文 → 推送选中。标准与工单/报工一致。',
   'app.kuaizhizao.warehouseInbound.documentPush.searchPlaceholder': '按入库单号/供应商搜索',
   'app.kuaizhizao.warehouseInbound.documentPush.needSelect': '请先勾选要推送的采购入库单',
+  'app.kuaizhizao.finishedGoods.documentPush.title': '推送外部系统',
+  'app.kuaizhizao.finishedGoods.documentPush.hint': '按已添加的推送目标写出已入库的成品入库单',
+  'app.kuaizhizao.finishedGoods.documentPush.pipelineDesc':
+    '成品入库单确认过账后可手工推送，或在绑定中开启确认入库后无感外推',
+  'app.kuaizhizao.finishedGoods.documentPush.searchPlaceholder': '按入库单号或工单号搜索',
+  'app.kuaizhizao.finishedGoods.documentPush.needSelect': '请先勾选要推送的成品入库单',
+  'app.kuaizhizao.productionPicking.documentPush.title': '推送外部系统',
+  'app.kuaizhizao.productionPicking.documentPush.hint': '按已添加的推送目标写出已领料的生产领料单',
+  'app.kuaizhizao.productionPicking.documentPush.pipelineDesc':
+    '生产领料确认后可手工推送，或在绑定中开启确认领料后无感外推',
+  'app.kuaizhizao.productionPicking.documentPush.searchPlaceholder': '按领料单号或工单号搜索',
+  'app.kuaizhizao.productionPicking.documentPush.needSelect': '请先勾选要推送的生产领料单',
   'app.kuaizhizao.documentPush.profile.kingdee_im_purinbill': '金蝶苍穹采购入库单',
   'app.kuaizhizao.documentPush.profile.kingdee_im_saloutbill': '金蝶苍穹销售出库单',
   'app.kuaizhizao.documentPush.profile.kingdee_im_otheroutbill': '金蝶苍穹其他出库单',
@@ -18305,6 +18355,8 @@ export default {
   'app.kuaizhizao.warehouseOutbound.msg.selectSalesOrders': '请选择至少一个销售订单',
   'app.kuaizhizao.warehouseOutbound.msg.selectWorkOrders': '请选择至少一个工单',
   'app.kuaizhizao.warehouseOutbound.msg.selectWarehouse': '请选择出库仓库',
+  'app.kuaizhizao.warehouseOutbound.msg.selectLocation': '请选择库位',
+  'app.kuaizhizao.warehouseOutbound.msg.selectLocationForMaterial': '请为物料 {{material}} 选择库位',
   'app.kuaizhizao.warehouseOutbound.msg.salesOrderPullFailed': '销售订单 {{id}} 加载失败：{{message}}',
   'app.kuaizhizao.warehouseOutbound.msg.batchSalesSuccess': '批量销售出库成功，共创建 {{count}} 张销售出库单',
   'app.kuaizhizao.warehouseOutbound.msg.batchPickingSuccess': '批量生产领料成功，共创建 {{count}} 张领料单',
@@ -18372,6 +18424,7 @@ export default {
   'app.kuaizhizao.warehouseOutbound.confirm.batchAvailable': '{{batch}}（可用 {{qty}}）',
   'app.kuaizhizao.warehouseOutbound.confirm.batchAvailableWithWh': '{{batch}}（可用 {{qty}} - {{warehouse}}）',
   'app.kuaizhizao.warehouseOutbound.option.warehouseWithStock': '{{warehouse}}（库存 {{qty}}）',
+  'app.kuaizhizao.warehouseOutbound.option.warehouseWithStockEmpty': '{{warehouse}}（无库存）',
   'app.kuaizhizao.warehouseOutbound.confirm.batchAllocationRequired':
     '物料 {{material}} 请按批号分摊本次发料数量 {{qty}}（可选批号：{{batches}}）',
   'app.kuaizhizao.warehouseOutbound.confirm.batchSerialMultiNotSupported':
@@ -22071,6 +22124,7 @@ export default {
   'app.kuaicaiwu.partnerStatement.deleteTitle': '删除对账单',
   'app.kuaicaiwu.partnerStatement.deleteDesc': '仅草稿可删除',
   'app.kuaicaiwu.partnerStatement.detailNotFound': '未找到对账单',
+  'app.kuaicaiwu.partnerStatement.entityName': '往来对账单',
   'app.kuaicaiwu.partnerStatement.pageTitle': '往来对账单',
   'app.kuaicaiwu.partnerStatement.createButton': '新建对账单',
   'app.kuaicaiwu.partnerStatement.col.customerName': '客户名称',
@@ -25686,6 +25740,15 @@ export default {
   'field.partner.settlementTermsPlaceholder': '请选择',
   'field.partner.settlementTermsDesc':
     '选「账期结算」时在「付款账期（天）」填 30、60、90 等即可表达月结/双月结/季结。现金、转账、承兑等在「默认付款方式」',
+  'field.partner.defaultCurrency': '默认币种',
+  'field.partner.defaultCurrencyPlaceholder': '请选择',
+  'field.partner.defaultCurrencyDesc': '新建采购/销售订单时自动带出；未维护则单据用本币默认值',
+  'field.partner.defaultExchangeRate': '默认汇率',
+  'field.partner.defaultExchangeRatePlaceholder': '如 1 或外币对本币汇率',
+  'field.partner.defaultExchangeRateDesc': '新建单据时带出；本币一般填 1，外币按约定汇率',
+  'field.partner.currency.cny': '人民币 CNY',
+  'field.partner.currency.usd': '美元 USD',
+  'field.partner.currency.eur': '欧元 EUR',
   'field.partner.settlementMethodLegacy': '结算方式（旧列，导入兼容）',
   'field.partner.settlementMethod': '结算方式',
   'field.partner.settlementMethodPlaceholder': '请选择',
@@ -25763,9 +25826,9 @@ export default {
   'field.supplier.estimatedAnnualPurchasePlaceholder': '本企业向该供应商年采购额（本币）',
   'field.supplier.creditLimit': '授信额度',
   'field.supplier.creditLimitPlaceholder': '授信额度（本币）',
-  'field.supplier.payableRecognitionOverride': '应付确认策略',
+  'field.supplier.payableRecognitionOverride': '立账策略',
   'field.supplier.payableRecognitionOverrideDesc':
-    '覆盖本组织默认的应付确认时点；不选则与「系统设置 → 参数中心 → 财务」一致。可选入库、进项发票或手工立账（不自动生成应付）。',
+    '与采购订单「立账策略」一致；覆盖本组织默认应付确认时点，空则跟随「系统设置 → 参数中心 → 财务」。可选入库确认、进项发票、月结对账或手工立账。',
   'field.supplier.buyer': '归属采购员',
   'field.supplier.buyerPlaceholder': '请选择采购员',
   'field.supplier.createTitle': '新建供应商',
@@ -27647,7 +27710,7 @@ export default {
   'pages.system.configCenter.param.warehouse_lifo': '后进先出（LIFO）',
   'pages.system.configCenter.param.warehouse_lifo_desc': '是否启用后进先出规则',
   'pages.system.configCenter.param.warehouse_location_management': '库位管理',
-  'pages.system.configCenter.param.warehouse_location_management_desc': '启用库位主数据与业务选填库位，不强制每笔入库必须填写',
+  'pages.system.configCenter.param.warehouse_location_management_desc': '启用库位主数据与出入库选库位；出入库单据仓库、库位一律必填',
   'pages.system.configCenter.param.warehouse_auto_outbound': '自动出库',
   'pages.system.configCenter.param.warehouse_auto_outbound_desc': '是否支持自动出库',
   'pages.system.configCenter.param.warehouse_allow_negative_inventory': '允许负库存出库',
@@ -32340,6 +32403,70 @@ export default {
   'pages.dashboard.updateLogTab.all': '全部',
   'pages.dashboard.updateLogTab.dedicated': '定制',
   'pages.dashboard.updateLog.badge.dedicated': '定制',
+  'pages.dashboard.updateLog.entries.kingdee-warehouse-push-submit-flag-r01.title':
+    '仓储外推可配置仅保存、不自动提交审核',
+  'pages.dashboard.updateLog.entries.kingdee-warehouse-push-submit-flag-r01.description':
+    '其他出库、销售出库、成品入库、生产领料外推改为读取业务配置 submit_after_save / audit_after_save，联调可先推送到暂存再处理审核。',
+  'pages.dashboard.updateLog.entries.kingdee-otherout-picker-operatornumber-r01.title':
+    '其他出库外推领用人按苍穹业务员写键对齐',
+  'pages.dashboard.updateLog.entries.kingdee-otherout-picker-operatornumber-r01.description':
+    '领用部门写入 bizdept_number；领用人同步写入 pickeroperator_operatornumber（与采购入库业务员写键一致），避免仅写 *_number 被开放平台忽略。',
+  'pages.dashboard.updateLog.entries.kingdee-otherout-submit-audit-r01.title':
+    '其他出库外推可自动提交审核到已审核',
+  'pages.dashboard.updateLog.entries.kingdee-otherout-submit-audit-r01.description':
+    '修复苍穹 batchAdd 请求体 data 数组被误清空导致保存失败；其他出库保存成功后按配置自动 batchSubmit/batchAudit。领用部门须写入金蝶行政组织真实编码（与 bizdept 同源），否则单据会停在暂存。',
+  'pages.dashboard.updateLog.entries.cosmic-location-getlist-data-r01.title':
+    '修复库位同步拉取预览报缺少 data',
+  'pages.dashboard.updateLog.entries.cosmic-location-getlist-data-r01.description':
+    '苍穹仓位 getList 请求体须含 data；发送前不再误删空对象，出站对 bd_location/getList 自动补齐，避免生产环境「请求参数没有 data 数据」。',
+  'pages.dashboard.updateLog.entries.kingdee-warehouse-push-mfg-r01.title':
+    '仓储出入库外推金蝶能力扩展',
+  'pages.dashboard.updateLog.entries.kingdee-warehouse-push-mfg-r01.description':
+    '采购入库支持按固定资产物料切换资产 variant；其他出库支持辅料与资产 variant；成品入库与生产领料支持 SyncPushHub 手工推送及确认后无感外推。',
+  'pages.dashboard.updateLog.entries.other-expense-pull-i18n-r01.title':
+    '补齐其他费用支出取申请单文案',
+  'pages.dashboard.updateLog.entries.other-expense-pull-i18n-r01.description':
+    '取单弹窗「剩余金额」列与搜索框不再显示未翻译 key 或采购入库占位文案。',
+  'pages.dashboard.updateLog.entries.other-expense-pull-toolbar-fix-r01.title':
+    '修复其他费用支出列表白屏',
+  'pages.dashboard.updateLog.entries.other-expense-pull-toolbar-fix-r01.description':
+    '取单工具栏误用组件导致页面无法打开，已改为标准「从单据加载」按钮。',
+  'pages.dashboard.updateLog.entries.other-expense-application-r01.title':
+    '其他费用支出申请与下推取单',
+  'pages.dashboard.updateLog.entries.other-expense-application-r01.description':
+    '付款菜单新增其他费用支出申请，审核后可下推或在其他费用支出中取单，按金额占用支持分次生成支出草稿。',
+  'pages.dashboard.updateLog.entries.payment-voucher-batch-print-r01.title':
+    '付款单支持批量打印',
+  'pages.dashboard.updateLog.entries.payment-voucher-batch-print-r01.description':
+    '付款单列表勾选多条后可点打印；预览中按单据分别成页展示，保存 PDF 时也按单分别下载。',
+  'pages.dashboard.updateLog.entries.supplier-po-header-defaults-r01.title':
+    '供应商资料维护采购订单表头默认值',
+  'pages.dashboard.updateLog.entries.supplier-po-header-defaults-r01.description':
+    '供应商可维护立账策略、结算/付款方式、付款账期、默认币种与汇率；新建采购订单选供应商时自动带出（客户主数据同步支持默认币种汇率）。',
+  'pages.dashboard.updateLog.entries.warehouse-io-location-required-r01.title':
+    '出入库单据仓库与库位必填',
+  'pages.dashboard.updateLog.entries.warehouse-io-location-required-r01.description':
+    '所有出入库单据须选择仓库与库位；仓库/库位下拉无货时显示「无库存」，对齐金蝶按库位管库存习惯。',
+  'pages.dashboard.updateLog.entries.payment-application-source-material-lines-r01.title':
+    '付款申请带出源单品名规格数量',
+  'pages.dashboard.updateLog.entries.payment-application-source-material-lines-r01.description':
+    '从采购入库、采购订单、应付（入库来源）或往来对账生成付款申请时，申请明细按源单行展开并带出品名、规格、数量；金额按行金额比例分摊。',
+  'pages.dashboard.updateLog.entries.purchase-invoice-default-tax-inclusive-r01.title':
+    '采购收票默认按含税金额录入',
+  'pages.dashboard.updateLog.entries.purchase-invoice-default-tax-inclusive-r01.description':
+    '从采购入库、应付单、采购订单下推进项发票时，金额录入默认选中含税金额，并带出可开票价税合计；仍可切换为不含税。',
+  'pages.dashboard.updateLog.entries.partner-statement-uniaudit-r01.title':
+    '往来对账单接入审核流程',
+  'pages.dashboard.updateLog.entries.partner-statement-uniaudit-r01.description':
+    '往来对账单支持提交、通过、驳回、撤回与撤销审核；审核通过即内部确认，标记发送与审核立账仍按原业务步骤。可在配置中心开启人工审批。',
+  'pages.dashboard.updateLog.entries.purchase-docs-header-department-r01.title':
+    '采购单据表头支持部门并下推带入',
+  'pages.dashboard.updateLog.entries.purchase-docs-header-department-r01.description':
+    '采购申请、询价、采购订单、收货通知、采购入库、采购退货等表头可选择部门；申请转订单、订单转通知/入库/退货等下推时同步带入部门。',
+  'pages.dashboard.updateLog.entries.tenant-selector-default-hover-divider-r01.title':
+    '设置默认组织悬停不再盖住分割线',
+  'pages.dashboard.updateLog.entries.tenant-selector-default-hover-divider-r01.description':
+    '顶栏组织下拉里，「设置默认组织」与上方组织列表之间的分割线改为独立行，悬停高亮只作用在该入口上。',
   'pages.dashboard.updateLog.entries.quotation-export-list-detail-r01.title':
     '报价单导出支持列表与明细',
   'pages.dashboard.updateLog.entries.quotation-export-list-detail-r01.description':

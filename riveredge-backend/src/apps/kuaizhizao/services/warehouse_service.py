@@ -551,7 +551,7 @@ def _build_production_picking_item_response(item: Any) -> ProductionPickingItemR
 
 
 async def _get_warehouse_policy_flags(tenant_id: int) -> tuple[bool, bool]:
-    """读取仓储策略开关（库位管理、自动出库）。库位管理不表示单据必填库位。"""
+    """读取仓储策略开关（库位主数据能力、自动出库）。出入库单据库位必填不依赖本开关。"""
     cfg = await BusinessConfigService().get_business_config(tenant_id)
     wh = cfg.get("parameters", {}).get("warehouse", {})
     return bool(wh.get("location_management", False)), bool(wh.get("auto_outbound", False))
@@ -564,8 +564,12 @@ def _validate_location_if_required(
     scene: str,
     material_label: str,
 ) -> None:
-    """库位管理仅启用库位能力（主数据、UI、库存维度），不强制业务单据必须填写库位。"""
-    del location_required, location_id, location_code, scene, material_label
+    """出入库单据库位必填（与金蝶按库位管库存一致）。location_required 保留调用方兼容，一律校验。"""
+    del location_required
+    has_id = location_id is not None and int(location_id) > 0
+    has_code = bool(str(location_code or "").strip())
+    if not has_id and not has_code:
+        raise ValidationError(f"{scene}失败：物料 {material_label} 须选择库位")
 
 
 async def _hydrate_item_material_snapshot(tenant_id: int, items: List[Any]) -> None:
@@ -1295,9 +1299,7 @@ async def _default_location_if_required(
     *,
     material_label: str,
 ) -> tuple[Optional[int], Optional[str]]:
-    location_required, _ = await _get_warehouse_policy_flags(tenant_id)
-    if not location_required:
-        return None, None
+    """出入库库位必填：缺省时取仓库首个可用库位。"""
     from apps.kuaizhizao.services.receipt_notice_service import _first_storage_location_for_warehouse
 
     loc_id, loc_code = await _first_storage_location_for_warehouse(tenant_id, int(warehouse_id))
@@ -3048,7 +3050,17 @@ class ProductionPickingService(AppBaseService[ProductionPicking]):
                         related_wo_id,
                         e,
                     )
-            return updated_picking
+
+        from core.services.integration.document_push_silent import maybe_silent_push_after_audit
+
+        await maybe_silent_push_after_audit(
+            tenant_id=tenant_id,
+            user_id=confirmed_by,
+            entity_type="production_picking",
+            entity_id=picking_id,
+            action="confirm",
+        )
+        return updated_picking
 
     @serialize_stock_document("production_picking", "picking_id")
     async def withdraw_picking_confirmation(
@@ -5552,7 +5564,17 @@ class FinishedGoodsReceiptService(AppBaseService[FinishedGoodsReceipt]):
                 raise
 
             updated_receipt = await self.get_finished_goods_receipt_by_id(tenant_id, receipt_id)
-            return updated_receipt
+
+        from core.services.integration.document_push_silent import maybe_silent_push_after_audit
+
+        await maybe_silent_push_after_audit(
+            tenant_id=tenant_id,
+            user_id=confirmed_by,
+            entity_type="finished_goods_receipt",
+            entity_id=receipt_id,
+            action="confirm",
+        )
+        return updated_receipt
 
     @serialize_stock_document("finished_goods_receipt", "receipt_id")
     async def withdraw_receipt_confirmation(
@@ -10244,6 +10266,8 @@ class PurchaseReceiptService(AppBaseService[PurchaseReceipt]):
                     supplier_name=primary.supplier_name,
                     buyer_id=getattr(primary, "buyer_id", None),
                     buyer_name=getattr(primary, "buyer_name", None),
+                    department_id=getattr(primary, "department_id", None),
+                    department_name=getattr(primary, "department_name", None),
                     tax_rate=float(po_tax) if po_tax is not None else None,
                     currency=str(getattr(primary, "currency", None) or "CNY").strip() or "CNY",
                     pay_mode="CREDIT",
@@ -10531,6 +10555,8 @@ class PurchaseReceiptService(AppBaseService[PurchaseReceipt]):
                     purchase_order_code=str(primary.purchase_order_code or ""),
                     supplier_id=primary.supplier_id,
                     supplier_name=primary.supplier_name,
+                    department_id=getattr(primary, "department_id", None),
+                    department_name=getattr(primary, "department_name", None),
                     warehouse_id=header_wh_id,
                     warehouse_name=header_wh_name or await _resolve_warehouse_name_by_id(
                         tenant_id, header_wh_id
@@ -11773,6 +11799,8 @@ class PurchaseReceiptService(AppBaseService[PurchaseReceipt]):
                     purchase_order_code=purchase_order.order_code,
                     supplier_id=purchase_order.supplier_id,
                     supplier_name=purchase_order.supplier_name,
+                    department_id=getattr(purchase_order, "department_id", None),
+                    department_name=getattr(purchase_order, "department_name", None),
                     warehouse_id=receipt_wh_id,
                     warehouse_name=receipt_wh_name,
                     receipt_time=resolve_business_datetime(receipt_data.get('receipt_time')),
@@ -14852,6 +14880,8 @@ class PurchaseReturnService(AppBaseService[PurchaseReturn]):
             purchase_receipt_code=primary_receipt_code,
             supplier_id=purchase_order.supplier_id,
             supplier_name=purchase_order.supplier_name,
+            department_id=getattr(purchase_order, "department_id", None),
+            department_name=getattr(purchase_order, "department_name", None),
             warehouse_id=warehouse_id,
             warehouse_name=await _resolve_warehouse_name_by_id(tenant_id, warehouse_id, warehouse_name),
             status="待退货",
@@ -14959,6 +14989,8 @@ class PurchaseReturnService(AppBaseService[PurchaseReturn]):
             purchase_receipt_code=receipt.receipt_code or str(purchase_receipt_id),
             supplier_id=receipt.supplier_id,
             supplier_name=receipt.supplier_name,
+            department_id=getattr(receipt, "department_id", None),
+            department_name=getattr(receipt, "department_name", None),
             warehouse_id=receipt.warehouse_id,
             warehouse_name=receipt.warehouse_name,
             purchase_order_id=receipt.purchase_order_id,
@@ -15045,6 +15077,8 @@ class PurchaseReturnService(AppBaseService[PurchaseReturn]):
             purchase_order_code=preview.purchase_order_code,
             supplier_id=preview.supplier_id or 0,
             supplier_name=preview.supplier_name or "",
+            department_id=getattr(preview, "department_id", None),
+            department_name=getattr(preview, "department_name", None),
             warehouse_id=warehouse_id,
             warehouse_name=await _resolve_warehouse_name_by_id(tenant_id, warehouse_id, warehouse_name),
             status="待退货",
@@ -15394,6 +15428,8 @@ class PurchaseReturnService(AppBaseService[PurchaseReturn]):
                     purchase_order_code=receipt.purchase_order_code,
                     supplier_id=receipt.supplier_id,
                     supplier_name=receipt.supplier_name,
+                    department_id=getattr(receipt, "department_id", None),
+                    department_name=getattr(receipt, "department_name", None),
                     warehouse_id=header_wh_id,
                     warehouse_name=header_wh_name
                     or await _resolve_warehouse_name_by_id(tenant_id, header_wh_id),
@@ -15779,6 +15815,8 @@ class PurchaseReturnService(AppBaseService[PurchaseReturn]):
                     purchase_receipt_code=primary_receipt_code,
                     supplier_id=primary.supplier_id,
                     supplier_name=primary.supplier_name,
+                    department_id=getattr(primary, "department_id", None),
+                    department_name=getattr(primary, "department_name", None),
                     warehouse_id=header_wh_id,
                     warehouse_name=header_wh_name or await _resolve_warehouse_name_by_id(
                         tenant_id, header_wh_id

@@ -145,6 +145,7 @@ function inferResourceByNodeKey(nodeKey?: string): string {
     receivable: 'kuaicaiwu:receivable',
     payable: 'kuaicaiwu:payable',
     purchase_invoice: 'kuaicaiwu:purchase-invoice',
+    partner_statement: 'kuaicaiwu:partner-statement',
     payment_application: 'kuaizhizao:payment-application',
     bom_change: 'kuaiplm:change',
     process_route_change: 'kuaiplm:change',

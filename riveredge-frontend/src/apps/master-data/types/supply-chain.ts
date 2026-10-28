@@ -19,6 +19,10 @@ export interface PartnerInvoiceAndExtendedFields {
   paymentTermsDays?: number | string | null;
   defaultPaymentMethodCode?: string;
   settlementTermsCode?: string;
+  /** 默认币种，采购/销售单据表头带出 */
+  defaultCurrencyCode?: string;
+  /** 默认汇率，单据表头带出；空则本币按 1 */
+  defaultExchangeRate?: number | string | null;
   financeContactName?: string;
   financeContactPhone?: string;
   financeContactEmail?: string;

@@ -216,10 +216,14 @@ const OutboundWorkOrderPullEntryPage: React.FC = () => {
         const qty = Number(stockMap[o.value] ?? 0);
         const baseName = String(o.name || o.label || o.value).trim();
         const label = showStock
-          ? t('app.kuaizhizao.warehouseOutbound.option.warehouseWithStock', {
-              warehouse: baseName,
-              qty: formatQuantity(qty),
-            })
+          ? qty > 0
+            ? t('app.kuaizhizao.warehouseOutbound.option.warehouseWithStock', {
+                warehouse: baseName,
+                qty: formatQuantity(qty),
+              })
+            : t('app.kuaizhizao.warehouseOutbound.option.warehouseWithStockEmpty', {
+                warehouse: baseName,
+              })
           : baseName;
         return { ...o, label, stockQty: qty };
       });

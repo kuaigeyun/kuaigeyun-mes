@@ -1,0 +1,532 @@
+"""其他费用支出申请服务"""
+
+from __future__ import annotations
+
+from decimal import Decimal
+from typing import Any, Dict, List, Optional
+
+from tortoise.expressions import Q
+from tortoise.transactions import in_transaction
+
+from apps.common.base_service import AppBaseService
+from apps.kuaizhizao.models.other_expense_application import (
+    OtherExpenseApplication,
+    OtherExpenseApplicationLine,
+)
+from apps.kuaizhizao.models.other_voucher import OtherExpense
+from apps.kuaizhizao.schemas.other_expense_application import (
+    OtherExpenseApplicationCreate,
+    OtherExpenseApplicationResponse,
+    OtherExpenseApplicationUpdate,
+)
+from apps.kuaizhizao.schemas.other_voucher import OtherVoucherLineInput, OtherVoucherLineResponse
+from apps.kuaizhizao.services.document_action_policy.other_expense_application import (
+    assert_other_expense_application_capability,
+    derive_other_expense_application_capabilities,
+)
+from apps.kuaizhizao.services.finance_misc_category_service import FinanceMiscCategoryService
+from apps.kuaizhizao.services.other_voucher_codes import allocate_other_expense_application_code
+from core.utils.timezone_utils import resolve_business_datetime
+from infra.exceptions.exceptions import BusinessLogicError, NotFoundError, ValidationError
+from infra.services.business_config_service import BusinessConfigService
+
+
+async def resolve_application_linked_expenses(
+    tenant_id: int,
+    expense_rels: List[Any],
+) -> List[Dict[str, Any]]:
+    from apps.kuaizhizao.models.document_relation import DocumentRelation
+
+    ids = [int(r.target_id) for r in expense_rels if getattr(r, "target_id", None)]
+    if not ids:
+        return []
+    rows = await OtherExpense.filter(
+        tenant_id=tenant_id, id__in=ids, deleted_at__isnull=True
+    ).all()
+    by_id = {int(r.id): r for r in rows}
+    linked: List[Dict[str, Any]] = []
+    for rel in expense_rels:
+        eid = int(rel.target_id) if rel.target_id else 0
+        exp = by_id.get(eid)
+        if not exp:
+            continue
+        linked.append(
+            {
+                "id": eid,
+                "code": str(exp.expense_code or getattr(rel, "target_code", None) or ""),
+            }
+        )
+    return linked
+
+
+class OtherExpenseApplicationService(AppBaseService[OtherExpenseApplication]):
+    def __init__(self) -> None:
+        super().__init__(OtherExpenseApplication)
+        self._categories = FinanceMiscCategoryService()
+        self._config = BusinessConfigService()
+
+    async def _sum_and_validate_lines(
+        self,
+        tenant_id: int,
+        lines: List[OtherVoucherLineInput],
+        *,
+        payment_method: str,
+    ) -> tuple[Decimal, List[dict]]:
+        total = Decimal("0")
+        normalized: List[dict] = []
+        require_payee = str(payment_method or "").strip() == "员工垫付"
+        for idx, item in enumerate(lines, start=1):
+            amt = Decimal(str(item.amount))
+            if amt <= 0:
+                raise ValidationError(f"第 {idx} 行金额须大于 0")
+            code = str(item.category_code).strip()
+            cat = await self._categories.get_active_by_code(tenant_id, "expense", code)
+            gl = item.gl_account_code
+            if not gl and cat.default_gl_account_code:
+                gl = cat.default_gl_account_code
+            payee_id = int(item.payee_id) if item.payee_id else None
+            payee_name = (str(item.payee_name).strip() if item.payee_name else "") or None
+            if require_payee:
+                if not payee_id or not payee_name:
+                    raise ValidationError(f"第 {idx} 行须选择领款人（员工垫付）")
+            else:
+                payee_id = None
+                payee_name = None
+            normalized.append(
+                {
+                    "line_no": idx,
+                    "category_code": cat.code,
+                    "category_name": cat.name,
+                    "amount": amt,
+                    "pushed_amount": Decimal("0"),
+                    "description": item.description,
+                    "gl_account_code": gl,
+                    "payee_id": payee_id,
+                    "payee_name": payee_name,
+                }
+            )
+            total += amt
+        return total, normalized
+
+    @staticmethod
+    def _sync_head_totals(app: OtherExpenseApplication) -> None:
+        total = Decimal(str(app.total_amount or 0))
+        pushed = Decimal(str(app.pushed_amount or 0))
+        app.remaining_amount = max(Decimal("0"), total - pushed)
+
+    async def _to_response(self, app: OtherExpenseApplication) -> OtherExpenseApplicationResponse:
+        lines = await OtherExpenseApplicationLine.filter(
+            tenant_id=app.tenant_id, application_id=app.id
+        ).order_by("line_no")
+        from apps.kuaizhizao.models.document_relation import DocumentRelation
+
+        expense_rels = await DocumentRelation.filter(
+            tenant_id=app.tenant_id,
+            source_type="other_expense_application",
+            source_id=int(app.id),
+            target_type="other_expense",
+        ).all()
+        linked = await resolve_application_linked_expenses(app.tenant_id, expense_rels)
+        caps = derive_other_expense_application_capabilities(
+            app, has_linked_expense=bool(linked)
+        )
+        line_resp = []
+        for row in lines:
+            lr = OtherVoucherLineResponse.model_validate(row, from_attributes=True)
+            line_resp.append(lr)
+        resp = OtherExpenseApplicationResponse.model_validate(app, from_attributes=True)
+        resp = resp.model_copy(
+            update={
+                "lines": line_resp,
+                "capabilities": {k: v.model_dump() for k, v in caps.items()},
+                "linked_expenses": linked,
+            }
+        )
+        from core.services.approval.audit_record_enricher import enrich_record
+
+        return await enrich_record(
+            app.tenant_id,
+            "other_expense_application",
+            resp,
+            audit_enabled=True,
+        )
+
+    async def create_application(
+        self, tenant_id: int, data: OtherExpenseApplicationCreate, created_by: int
+    ) -> OtherExpenseApplicationResponse:
+        total, line_rows = await self._sum_and_validate_lines(
+            tenant_id, data.lines, payment_method=str(data.payment_method or "")
+        )
+        user = await self.get_user_info(created_by)
+        code = (
+            data.application_code or await allocate_other_expense_application_code(tenant_id)
+        ).strip().upper()
+        from apps.kuaizhizao.services.document_recognition import ensure_payable_recognition_on_create
+
+        supplier_id = (
+            int(data.counterparty_id)
+            if (data.counterparty_kind or "").lower() == "supplier" and data.counterparty_id
+            else None
+        )
+        payable_recognition = await ensure_payable_recognition_on_create(
+            tenant_id,
+            supplier_id,
+            getattr(data, "payable_recognition", None),
+        )
+        async with in_transaction():
+            head = await OtherExpenseApplication.create(
+                tenant_id=tenant_id,
+                application_code=code,
+                business_date=data.business_date,
+                counterparty_kind=data.counterparty_kind or "none",
+                counterparty_id=data.counterparty_id,
+                counterparty_name=data.counterparty_name,
+                total_amount=total,
+                pushed_amount=Decimal("0"),
+                remaining_amount=total,
+                payment_method=data.payment_method,
+                bank_account_id=data.bank_account_id,
+                bank_account=data.bank_account,
+                status="Draft",
+                department_id=data.department_id,
+                department_name=data.department_name,
+                project_id=data.project_id,
+                project_name=data.project_name,
+                notes=data.notes,
+                attachments=data.attachments,
+                payable_recognition=payable_recognition,
+                created_by=created_by,
+                created_by_name=user["name"],
+                updated_by=created_by,
+                updated_by_name=user["name"],
+            )
+            for row in line_rows:
+                await OtherExpenseApplicationLine.create(
+                    tenant_id=tenant_id, application_id=head.id, **row
+                )
+            head_id = head.id
+        return await self.get_by_id(tenant_id, head_id)
+
+    async def get_by_id(self, tenant_id: int, application_id: int) -> OtherExpenseApplicationResponse:
+        head = await OtherExpenseApplication.get_or_none(
+            tenant_id=tenant_id, id=application_id, deleted_at__isnull=True
+        )
+        if not head:
+            raise NotFoundError(f"其他费用支出申请不存在: {application_id}")
+        return await self._to_response(head)
+
+    async def list_applications(
+        self,
+        tenant_id: int,
+        *,
+        skip: int = 0,
+        limit: int = 20,
+        status: Optional[str] = None,
+        keyword: Optional[str] = None,
+        approved_only: bool = False,
+        with_remaining: bool = False,
+    ) -> Dict[str, Any]:
+        q = OtherExpenseApplication.filter(tenant_id=tenant_id, deleted_at__isnull=True)
+        if status:
+            q = q.filter(status=status)
+        if approved_only:
+            q = q.filter(status="Approved")
+        if with_remaining:
+            q = q.filter(remaining_amount__gt=0)
+        kw = (keyword or "").strip()
+        if kw:
+            q = q.filter(
+                Q(application_code__icontains=kw)
+                | Q(counterparty_name__icontains=kw)
+                | Q(notes__icontains=kw)
+            )
+        total = await q.count()
+        rows = await q.offset(skip).limit(limit).order_by("-created_at")
+        items = [await self._to_response(r) for r in rows]
+        return {"items": items, "total": total}
+
+    async def update_application(
+        self,
+        tenant_id: int,
+        application_id: int,
+        data: OtherExpenseApplicationUpdate,
+        updated_by: int,
+    ) -> OtherExpenseApplicationResponse:
+        head = await OtherExpenseApplication.get_or_none(
+            tenant_id=tenant_id, id=application_id, deleted_at__isnull=True
+        )
+        if not head:
+            raise NotFoundError(f"其他费用支出申请不存在: {application_id}")
+        assert_other_expense_application_capability(head, "update")
+        if Decimal(str(head.pushed_amount or 0)) > 0:
+            raise BusinessLogicError("已有下推占用，不可修改")
+        dump = data.model_dump(exclude_unset=True)
+        lines_provided = "lines" in dump
+        dump.pop("lines", None)
+        user = await self.get_user_info(updated_by)
+        payment_method = str(dump.get("payment_method") or head.payment_method or "")
+        async with in_transaction():
+            if lines_provided and data.lines is not None:
+                total, line_rows = await self._sum_and_validate_lines(
+                    tenant_id, data.lines, payment_method=payment_method
+                )
+                await OtherExpenseApplicationLine.filter(
+                    tenant_id=tenant_id, application_id=application_id
+                ).delete()
+                for row in line_rows:
+                    await OtherExpenseApplicationLine.create(
+                        tenant_id=tenant_id, application_id=application_id, **row
+                    )
+                dump["total_amount"] = total
+                dump["remaining_amount"] = total - Decimal(str(head.pushed_amount or 0))
+            dump["updated_by"] = updated_by
+            dump["updated_by_name"] = user["name"]
+            await head.update_from_dict(dump).save()
+        return await self.get_by_id(tenant_id, application_id)
+
+    async def delete_application(self, tenant_id: int, application_id: int) -> None:
+        head = await OtherExpenseApplication.get_or_none(
+            tenant_id=tenant_id, id=application_id, deleted_at__isnull=True
+        )
+        if not head:
+            raise NotFoundError(f"其他费用支出申请不存在: {application_id}")
+        assert_other_expense_application_capability(head, "delete")
+        if Decimal(str(head.pushed_amount or 0)) > 0:
+            raise BusinessLogicError("已有下推占用，不可删除")
+        head.deleted_at = resolve_business_datetime()
+        await head.save()
+
+    async def submit_application(
+        self,
+        tenant_id: int,
+        application_id: int,
+        user_id: int,
+        *,
+        selected_approver_user_ids: Optional[List[int]] = None,
+        selected_approver_by_node: Optional[Dict[str, List[int]]] = None,
+    ) -> OtherExpenseApplicationResponse:
+        head = await OtherExpenseApplication.get_or_none(
+            tenant_id=tenant_id, id=application_id, deleted_at__isnull=True
+        )
+        if not head:
+            raise NotFoundError(f"其他费用支出申请不存在: {application_id}")
+        assert_other_expense_application_capability(head, "submit")
+        audit_required = await self._config.check_audit_required(
+            tenant_id, "other_expense_application"
+        )
+        user = await self.get_user_info(user_id)
+        if audit_required:
+            from core.services.approval.audit_flow_guard import (
+                approval_instance_finished_on_submit,
+                start_document_audit_flow,
+            )
+
+            instance = await start_document_audit_flow(
+                tenant_id=tenant_id,
+                entity_type="other_expense_application",
+                entity_id=int(head.id),
+                entity_code=head.application_code,
+                submitter_id=user_id,
+                selected_approver_user_ids=selected_approver_user_ids,
+                selected_approver_by_node=selected_approver_by_node,
+            )
+            head.status = "PendingReview"
+            head.updated_by = user_id
+            head.updated_by_name = user["name"]
+            await head.save()
+            if approval_instance_finished_on_submit(instance):
+                return await self.approve_application(
+                    tenant_id,
+                    application_id,
+                    approved=True,
+                    operator_id=user_id,
+                )
+            return await self.get_by_id(tenant_id, application_id)
+        head.status = "Approved"
+        head.reviewer_id = user_id
+        head.reviewer_name = user["name"]
+        head.review_time = resolve_business_datetime()
+        head.updated_by = user_id
+        head.updated_by_name = user["name"]
+        await head.save()
+        return await self.get_by_id(tenant_id, application_id)
+
+    async def approve_application(
+        self,
+        tenant_id: int,
+        application_id: int,
+        *,
+        approved: bool,
+        operator_id: int,
+        review_remarks: Optional[str] = None,
+    ) -> OtherExpenseApplicationResponse:
+        head = await OtherExpenseApplication.get_or_none(
+            tenant_id=tenant_id, id=application_id, deleted_at__isnull=True
+        )
+        if not head:
+            raise NotFoundError(f"其他费用支出申请不存在: {application_id}")
+        if approved:
+            assert_other_expense_application_capability(head, "approve")
+        else:
+            assert_other_expense_application_capability(head, "reject")
+        user = await self.get_user_info(operator_id)
+        head.status = "Approved" if approved else "Rejected"
+        head.reviewer_id = operator_id
+        head.reviewer_name = user["name"]
+        head.review_time = resolve_business_datetime()
+        head.review_remarks = review_remarks
+        head.updated_by = operator_id
+        head.updated_by_name = user["name"]
+        await head.save()
+        return await self.get_by_id(tenant_id, application_id)
+
+    async def withdraw_application_submit(
+        self, tenant_id: int, application_id: int, user_id: int
+    ) -> OtherExpenseApplicationResponse:
+        head = await OtherExpenseApplication.get_or_none(
+            tenant_id=tenant_id, id=application_id, deleted_at__isnull=True
+        )
+        if not head:
+            raise NotFoundError(f"其他费用支出申请不存在: {application_id}")
+        assert_other_expense_application_capability(head, "withdraw_submit")
+        user = await self.get_user_info(user_id)
+        head.status = "Draft"
+        head.updated_by = user_id
+        head.updated_by_name = user["name"]
+        await head.save()
+        return await self.get_by_id(tenant_id, application_id)
+
+    async def revoke_application_approval(
+        self, tenant_id: int, application_id: int, user_id: int
+    ) -> OtherExpenseApplicationResponse:
+        head = await OtherExpenseApplication.get_or_none(
+            tenant_id=tenant_id, id=application_id, deleted_at__isnull=True
+        )
+        if not head:
+            raise NotFoundError(f"其他费用支出申请不存在: {application_id}")
+        from apps.kuaizhizao.models.document_relation import DocumentRelation
+
+        expense_rels = await DocumentRelation.filter(
+            tenant_id=tenant_id,
+            source_type="other_expense_application",
+            source_id=int(head.id),
+            target_type="other_expense",
+        ).all()
+        linked = await resolve_application_linked_expenses(tenant_id, expense_rels)
+        assert_other_expense_application_capability(
+            head, "revoke_approval", has_linked_expense=bool(linked)
+        )
+        user = await self.get_user_info(user_id)
+        head.status = "Draft"
+        head.reviewer_id = None
+        head.reviewer_name = None
+        head.review_time = None
+        head.review_remarks = None
+        head.updated_by = user_id
+        head.updated_by_name = user["name"]
+        await head.save()
+        return await self.get_by_id(tenant_id, application_id)
+
+    async def allocate_push_amount_to_lines(
+        self,
+        lines: List[OtherExpenseApplicationLine],
+        push_total: Decimal,
+        *,
+        line_ids: Optional[List[int]] = None,
+    ) -> List[tuple[OtherExpenseApplicationLine, Decimal]]:
+        remaining = Decimal(str(push_total or 0))
+        if remaining <= 0:
+            return []
+        selected = lines
+        if line_ids:
+            id_set = {int(i) for i in line_ids}
+            selected = [ln for ln in lines if int(ln.id) in id_set]
+        out: List[tuple[OtherExpenseApplicationLine, Decimal]] = []
+        for line in sorted(selected, key=lambda x: int(x.line_no or 0)):
+            if remaining <= 0:
+                break
+            open_amt = Decimal(str(line.amount or 0)) - Decimal(str(line.pushed_amount or 0))
+            if open_amt <= 0:
+                continue
+            take = min(open_amt, remaining)
+            out.append((line, take))
+            remaining -= take
+        if remaining > 0:
+            raise BusinessLogicError("下推金额超过申请行可下推余额")
+        return out
+
+    async def record_line_pushed(
+        self,
+        tenant_id: int,
+        application_id: int,
+        line_pushes: List[tuple[int, Decimal]],
+    ) -> None:
+        if not line_pushes:
+            return
+        app = await OtherExpenseApplication.get(
+            tenant_id=tenant_id, id=application_id, deleted_at__isnull=True
+        )
+        async with in_transaction():
+            for line_id, amt in line_pushes:
+                line = await OtherExpenseApplicationLine.get_or_none(
+                    tenant_id=tenant_id, id=line_id, application_id=application_id
+                )
+                if not line:
+                    continue
+                line.pushed_amount = Decimal(str(line.pushed_amount or 0)) + Decimal(str(amt))
+                await line.save()
+            lines = await OtherExpenseApplicationLine.filter(
+                tenant_id=tenant_id, application_id=application_id
+            ).all()
+            pushed = sum(Decimal(str(l.pushed_amount or 0)) for l in lines)
+            app.pushed_amount = pushed
+            self._sync_head_totals(app)
+            await app.save()
+
+    async def release_expense_occupancy(
+        self, tenant_id: int, expense: OtherExpense
+    ) -> None:
+        if str(getattr(expense, "source_type", "") or "") != "other_expense_application":
+            return
+        app_id = int(getattr(expense, "source_id", 0) or 0)
+        if not app_id:
+            return
+        amount = Decimal(str(expense.total_amount or 0))
+        if amount <= 0:
+            return
+        lines = await OtherExpenseApplicationLine.filter(
+            tenant_id=tenant_id, application_id=app_id
+        ).order_by("line_no")
+        release_plan: List[tuple[int, Decimal]] = []
+        remaining = amount
+        for line in lines:
+            if remaining <= 0:
+                break
+            pushed = Decimal(str(line.pushed_amount or 0))
+            if pushed <= 0:
+                continue
+            take = min(pushed, remaining)
+            release_plan.append((int(line.id), take))
+            remaining -= take
+        if not release_plan:
+            return
+        app = await OtherExpenseApplication.get_or_none(
+            tenant_id=tenant_id, id=app_id, deleted_at__isnull=True
+        )
+        if not app:
+            return
+        async with in_transaction():
+            for line_id, amt in release_plan:
+                line = await OtherExpenseApplicationLine.get(
+                    tenant_id=tenant_id, id=line_id, application_id=app_id
+                )
+                line.pushed_amount = max(
+                    Decimal("0"), Decimal(str(line.pushed_amount or 0)) - Decimal(str(amt))
+                )
+                await line.save()
+            all_lines = await OtherExpenseApplicationLine.filter(
+                tenant_id=tenant_id, application_id=app_id
+            ).all()
+            app.pushed_amount = sum(Decimal(str(l.pushed_amount or 0)) for l in all_lines)
+            self._sync_head_totals(app)
+            await app.save()

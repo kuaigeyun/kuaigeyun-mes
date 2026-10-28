@@ -77,6 +77,11 @@ import { UniLifecycle, UniLifecycleStepper } from '../../../../../components/uni
 import { DocumentTrackingTimelineBody, useDocumentTracking } from '../../../../../components/document-tracking-panel';
 import { WarehouseTraceBriefPrimaryActions } from '../../warehouse-management/WarehouseTraceBriefFooter';
 import { receiptNoticeApi, type ReceiptNotice, type ReceiptNoticeNotifyPreviewResponse } from '../../../services/receipt-notice';
+import {
+  PurchaseDepartmentFormField,
+  resolvePurchaseDepartmentPayload,
+  usePurchaseDepartmentOptions,
+} from '../shared/PurchaseDepartmentFormField';
 import { useResourcePermissions } from '../../../../../hooks/useResourcePermissions';
 import {
   receiptNoticeBatchNotifyAllowed,
@@ -176,6 +181,11 @@ const RECEIPT_NOTICE_RESOURCE = 'kuaizhizao:receipt-notice';
 
 const ReceiptNoticesPage: React.FC = () => {
   const { t, i18n } = useTranslation();
+  const {
+    options: departmentOptions,
+    loading: departmentOptionsLoading,
+    resolveName: resolveDepartmentName,
+  } = usePurchaseDepartmentOptions();
   const { quantity: quantityDecimals, price: priceDecimals } = useNumericPrecision();
   const navigate = useNavigate();
   const { token } = theme.useToken();
@@ -438,6 +448,8 @@ const ReceiptNoticesPage: React.FC = () => {
         supplier_name: detail.supplier_name,
         supplier_contact: detail.supplier_contact,
         supplier_phone: detail.supplier_phone,
+        department_id: detail.department_id ?? undefined,
+        department_name: detail.department_name ?? undefined,
         warehouse_id: detail.warehouse_id,
         warehouse_name: detail.warehouse_name,
         planned_receipt_date: detail.planned_receipt_date ? dayjs(detail.planned_receipt_date) : undefined,
@@ -1297,6 +1309,8 @@ const ReceiptNoticesPage: React.FC = () => {
       supplier_name: order.supplier_name,
       supplier_contact: order.supplier_contact,
       supplier_phone: order.supplier_phone,
+      department_id: order.department_id ?? undefined,
+      department_name: order.department_name ?? undefined,
     });
     if (order.items && order.items.length > 0) {
       const items = order.items.map((it: any) => ({
@@ -1350,6 +1364,11 @@ const ReceiptNoticesPage: React.FC = () => {
         supplier_name: values.supplier_name ?? supplier.supplier_name,
         supplier_contact: values.supplier_contact,
         supplier_phone: values.supplier_phone,
+        ...resolvePurchaseDepartmentPayload(
+          values.department_id,
+          resolveDepartmentName,
+          values.department_name,
+        ),
         warehouse_id: values.warehouse_id,
         warehouse_name: values.warehouse_name,
         planned_receipt_date: values.planned_receipt_date ? formatDateTime(values.planned_receipt_date, 'YYYY-MM-DD') : undefined,
@@ -1384,6 +1403,11 @@ const ReceiptNoticesPage: React.FC = () => {
       await receiptNoticeApi.update(editingId.toString(), {
         supplier_contact: values.supplier_contact,
         supplier_phone: values.supplier_phone,
+        ...resolvePurchaseDepartmentPayload(
+          values.department_id,
+          resolveDepartmentName,
+          values.department_name,
+        ),
         warehouse_id: values.warehouse_id,
         warehouse_name: values.warehouse_name,
         planned_receipt_date: values.planned_receipt_date ? formatDateTime(values.planned_receipt_date, 'YYYY-MM-DD') : undefined,
@@ -1486,7 +1510,12 @@ const ReceiptNoticesPage: React.FC = () => {
         <Col span={8}>
           <ProFormDatePicker name="planned_receipt_date" label={t('app.kuaizhizao.receiptNotice.plannedReceiptDate')} fieldProps={buildFutureDateShortcutFieldProps({ getForm: () => createFormRef.current, fieldName: 'planned_receipt_date', t })} />
         </Col>
-        <Col span={8} />
+        <Col span={8}>
+          <PurchaseDepartmentFormField
+            options={departmentOptions}
+            loading={departmentOptionsLoading}
+          />
+        </Col>
         <Col span={8} />
       </Row>
       <UniTableDetail
@@ -1564,6 +1593,14 @@ const ReceiptNoticesPage: React.FC = () => {
         </Col>
         <Col span={8}>
           <ProFormDatePicker name="planned_receipt_date" label={t('app.kuaizhizao.receiptNotice.plannedReceiptDate')} fieldProps={buildFutureDateShortcutFieldProps({ getForm: () => editFormRef.current, fieldName: 'planned_receipt_date', t })} />
+        </Col>
+      </Row>
+      <Row gutter={16}>
+        <Col span={8}>
+          <PurchaseDepartmentFormField
+            options={departmentOptions}
+            loading={departmentOptionsLoading}
+          />
         </Col>
       </Row>
       <ProFormText name="warehouse_name" hidden />

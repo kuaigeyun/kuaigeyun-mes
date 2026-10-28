@@ -54,6 +54,41 @@ async def create_other_expense(
         raise _http(400, str(exc)) from exc
 
 
+@router.get("/pull-candidates/other-expense-applications", response_model=dict)
+async def list_other_expense_application_pull_candidates(
+    skip: int = Query(0, ge=0),
+    limit: int = Query(20, ge=1, le=100),
+    keyword: Optional[str] = Query(None),
+    _auth: object = Depends(require_permission_codes("kuaicaiwu:other-expense:read")),
+    tenant_id: int = Depends(get_current_tenant),
+):
+    from apps.kuaizhizao.services.other_expense_application_pull_service import (
+        OtherExpenseApplicationPullService,
+    )
+
+    return await OtherExpenseApplicationPullService().list_for_expense_pull(
+        tenant_id, skip=skip, limit=limit, keyword=keyword
+    )
+
+
+@router.get("/from-other-expense-application/{application_id}/pull-preview", response_model=dict)
+async def preview_pull_other_expense_from_application(
+    application_id: int,
+    _auth: object = Depends(require_permission_codes("kuaicaiwu:other-expense:read")),
+    tenant_id: int = Depends(get_current_tenant),
+):
+    from apps.kuaizhizao.services.other_expense_application_pull_service import (
+        OtherExpenseApplicationPullService,
+    )
+
+    try:
+        return await OtherExpenseApplicationPullService().preview_pull_for_expense(
+            tenant_id, application_id
+        )
+    except NotFoundError as exc:
+        raise _http(404, str(exc)) from exc
+
+
 @router.get("/pull-candidates/purchase-receipts", response_model=dict)
 async def list_other_expense_purchase_receipt_link_candidates(
     supplier_id: int = Query(..., ge=1, description="供应商ID"),
