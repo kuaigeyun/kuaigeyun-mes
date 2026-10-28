@@ -32444,6 +32444,10 @@ export default {
     '自定义 getsupplier 在接口测试/同步拉数时会误走标品 supplier 升级逻辑，把路径改回 bd_supplier/query。已排除 getsupplier，并在 test_api 时自动写回 fd81/bd_supplier/getsupplier。',
   'app.kuaizhizao.documentFlow.openedDownstreamCreate': '已打开{{target}}新建页，请确认后保存',
   'app.kuaizhizao.documentFlow.draftMissing': '下游新建草稿不存在，请从源单据重新下推',
+  'pages.dashboard.updateLog.entries.cosmic-customer-getcustomer-test-import-r01.title':
+    '苍穹按组织获取客户测试接口报错已修复',
+  'pages.dashboard.updateLog.entries.cosmic-customer-getcustomer-test-import-r01.description':
+    '修复测试 getcustomer 接口时漏导入判定函数导致 NameError；并按供应商同款只升级本次调用副本、客户同步按连接器组织过滤返回行。',
   'pages.dashboard.updateLog.entries.shipment-notice-item-deleted-at-filter-r01.title':
     '发货通知通知仓库报错已修复',
   'pages.dashboard.updateLog.entries.shipment-notice-item-deleted-at-filter-r01.description':

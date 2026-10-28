@@ -1624,6 +1624,9 @@ class APIService:
         # 绝不写回接口管理中的 API 定义（含 path / request_body）。
         import copy as _copy
 
+        from core.services.integration.kingdee_cosmic_customer_org_scope import (
+            is_cosmic_customer_getcustomer_api,
+        )
         from core.services.integration.kingdee_cosmic_supplier_org_scope import (
             is_cosmic_supplier_getsupplier_api,
         )
@@ -1652,31 +1655,20 @@ class APIService:
                 call_request_body = preset.get("request_body") or call_request_body
             api_path = call_path
         elif conn_type in ("kingdee_cosmic", "kingdee_xinghan", "kingdee_ai_suite") and (
-            is_cosmic_customer_getcustomer_api(path=api_path, code=str(api.code or ""))
+            is_cosmic_customer_getcustomer_api(path=call_path, code=str(api.code or ""))
         ):
             from core.services.integration.kingdee_cosmic_api_presets import (
                 build_customer_getcustomer_preset,
                 customer_getcustomer_preset_needs_upgrade,
             )
 
-            if customer_getcustomer_preset_needs_upgrade(api_path, api.code):
+            # 与供应商 getsupplier 一致：只升级本次出站副本，不写回接口管理定义
+            if customer_getcustomer_preset_needs_upgrade(call_path, api.code):
                 preset = build_customer_getcustomer_preset()
-                api.path = preset["path"]
-                api.name = preset["name"]
-                api.description = preset["description"]
-                api.method = preset.get("method") or api.method or "POST"
-                api.request_body = preset.get("request_body") or api.request_body
-                await api.save(
-                    update_fields=[
-                        "path",
-                        "name",
-                        "description",
-                        "method",
-                        "request_body",
-                        "updated_at",
-                    ]
-                )
-                api_path = str(api.path or "").strip()
+                call_path = str(preset.get("path") or "").strip()
+                call_method = preset.get("method") or call_method or "POST"
+                call_request_body = preset.get("request_body") or call_request_body
+            api_path = call_path
         elif conn_type in ("kingdee_cosmic", "kingdee_xinghan", "kingdee_ai_suite") and (
             "query_supplier" in str(api.code or "")
             or "bd_supplier" in call_path.lower()
