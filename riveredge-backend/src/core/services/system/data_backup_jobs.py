@@ -1306,6 +1306,38 @@ async def _load_unique_id_only_tables(conn, table_names: list[str]) -> set[str]:
     }
 
 
+def _serial_parent_by_child_table_prefix(
+    child_table: str,
+    column: str,
+    serial_tables: set[str],
+) -> Optional[str]:
+    """无正式 FK 时：子表名挂在父表名后面，且列名 *_id 对应父表词根，则认定父表。
+
+    例：apps_kuaiplm_rd_gate_template_stages.template_id
+    → apps_kuaiplm_rd_gate_templates（UNIQUE(template_id,gate_key) 无 tenant，跨租户必跟偏移）。
+    """
+    if not column.endswith("_id") or column in {"id", "tenant_id"}:
+        return None
+    base = column[:-3]
+    if not base:
+        return None
+    candidates: list[str] = []
+    for parent in serial_tables:
+        if parent == child_table:
+            continue
+        stem = parent[:-1] if parent.endswith("s") else parent
+        if not (
+            child_table.startswith(f"{stem}_") or child_table.startswith(f"{parent}_")
+        ):
+            continue
+        tokens = parent.split("_")
+        if base in tokens or parent.endswith(base) or parent.endswith(f"{base}s"):
+            candidates.append(parent)
+    if len(candidates) == 1:
+        return candidates[0]
+    return None
+
+
 def _fk_columns_to_serial_parents(
     fk_rows: list[dict[str, Any]],
     serial_tables: set[str],
@@ -1314,11 +1346,13 @@ def _fk_columns_to_serial_parents(
     """
     child_table -> { child_column -> parent_table }
 
-    含两类：
+    含三类：
     1. 正式 FK（parent_column=id）
     2. 软引用：同名整型列在库内其它表已有唯一 FK→某 serial 父表，
        但本表未建 FK（常见于历史表 / 多态旁路）。列名对父表必须无歧义，
        否则不猜（如多表各自 parent_id 自引用）。
+    3. 子表名前缀挂靠：列名全局歧义时（如多表 template_id），用子表名是否
+       延展自父表名来消歧（门模板 stages 等）。
     """
     mapping: dict[str, dict[str, str]] = defaultdict(dict)
     col_to_parents: dict[str, set[str]] = defaultdict(set)
@@ -1344,14 +1378,17 @@ def _fk_columns_to_serial_parents(
         for col, parents in col_to_parents.items()
         if len(parents) == 1 and col not in {"id", "tenant_id"}
     }
-    if unambiguous:
-        for table, (columns, _csv) in import_plan.items():
-            for col in columns:
-                if col in mapping.get(table, {}):
-                    continue
-                parent = unambiguous.get(col)
-                if parent:
-                    mapping[table][col] = parent
+    for table, (columns, _csv) in import_plan.items():
+        for col in columns:
+            if col in mapping.get(table, {}):
+                continue
+            parent = unambiguous.get(col)
+            if parent:
+                mapping[table][col] = parent
+                continue
+            parent = _serial_parent_by_child_table_prefix(table, col, serial_tables)
+            if parent:
+                mapping[table][col] = parent
     return dict(mapping)
 
 

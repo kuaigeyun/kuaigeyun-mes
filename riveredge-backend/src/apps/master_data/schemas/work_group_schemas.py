@@ -5,9 +5,34 @@
 """
 
 from pydantic import BaseModel, Field, validator, ConfigDict
-from typing import Optional, List
+from typing import Optional, List, Sequence
 from datetime import datetime
 from decimal import Decimal
+
+# 组内绩效权重合计上限（单人权重亦不得超过此值）
+WORK_GROUP_PERFORMANCE_WEIGHT_TOTAL_LIMIT = Decimal("1")
+
+
+def assert_work_group_members_weight_within_limit(
+    members: Optional[Sequence["WorkGroupMemberItem"]],
+) -> None:
+    """单人 ≤ 上限，且组内合计 ≤ 上限。"""
+    if not members:
+        return
+    total = Decimal("0")
+    for m in members:
+        w = m.performance_weight if m.performance_weight is not None else Decimal("0")
+        if w < 0:
+            raise ValueError("绩效权重不能为负数")
+        if w > WORK_GROUP_PERFORMANCE_WEIGHT_TOTAL_LIMIT:
+            raise ValueError(
+                f"绩效权重 {w} 超出上限 {WORK_GROUP_PERFORMANCE_WEIGHT_TOTAL_LIMIT}"
+            )
+        total += w
+    if total > WORK_GROUP_PERFORMANCE_WEIGHT_TOTAL_LIMIT:
+        raise ValueError(
+            f"成员绩效权重合计为 {total}，不得超过上限 {WORK_GROUP_PERFORMANCE_WEIGHT_TOTAL_LIMIT}"
+        )
 
 
 class WorkGroupMemberItem(BaseModel):
@@ -15,7 +40,13 @@ class WorkGroupMemberItem(BaseModel):
 
     employee_id: int = Field(..., alias="employeeId", description="员工ID")
     employee_name: Optional[str] = Field(None, alias="employeeName", description="员工姓名")
-    performance_weight: Decimal = Field(1, alias="performanceWeight", description="绩效权重")
+    performance_weight: Decimal = Field(
+        Decimal("1"),
+        ge=0,
+        le=WORK_GROUP_PERFORMANCE_WEIGHT_TOTAL_LIMIT,
+        alias="performanceWeight",
+        description="绩效权重（0～1；组内合计不得超过 1）",
+    )
     sort_order: int = Field(0, alias="sortOrder", description="排序")
 
     model_config = ConfigDict(populate_by_name=True)
@@ -66,6 +97,11 @@ class WorkGroupCreate(WorkGroupBase):
 
     model_config = ConfigDict(populate_by_name=True)
 
+    @validator("members")
+    def validate_members_weights(cls, v):
+        assert_work_group_members_weight_within_limit(v)
+        return v
+
 
 class WorkGroupUpdate(BaseModel):
     """更新工作小组 Schema"""
@@ -89,6 +125,11 @@ class WorkGroupUpdate(BaseModel):
         if v is not None and (not v or not v.strip()):
             raise ValueError("工作小组名称不能为空")
         return v.strip() if v else None
+
+    @validator("members")
+    def validate_members_weights(cls, v):
+        assert_work_group_members_weight_within_limit(v)
+        return v
 
 
 class WorkGroupResponse(WorkGroupBase):

@@ -141,6 +141,27 @@ def test_fk_columns_to_serial_parents_skips_ambiguous_column_names():
     }
 
 
+def test_fk_columns_to_serial_parents_infers_by_child_table_prefix():
+    """无 FK 的 template_id：子表名挂在父模板表后时跟随主键偏移。"""
+    parent = "apps_kuaiplm_rd_gate_templates"
+    child = "apps_kuaiplm_rd_gate_template_stages"
+    plan = {
+        parent: (["id", "tenant_id"], "id,tenant_id\n1,2\n"),
+        child: (
+            ["id", "tenant_id", "template_id", "gate_key"],
+            "id,tenant_id,template_id,gate_key\n1,2,1,concept\n",
+        ),
+        # 另一张也有 template_id，但子表名不挂靠 gate_templates → 不误绑
+        "apps_other_items": (
+            ["id", "tenant_id", "template_id"],
+            "id,tenant_id,template_id\n1,2,1\n",
+        ),
+    }
+    mapped = jobs._fk_columns_to_serial_parents([], {parent, child, "apps_other_items"}, plan)
+    assert mapped[child]["template_id"] == parent
+    assert "template_id" not in mapped.get("apps_other_items", {})
+
+
 async def test_dedupe_import_plan_unique_indexes_code_rules_live():
     class Connection:
         async def execute_query_dict(self, sql, args=None):

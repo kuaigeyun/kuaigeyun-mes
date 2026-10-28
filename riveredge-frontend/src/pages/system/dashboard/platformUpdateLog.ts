@@ -44,6 +44,23 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'data-backup-restore-soft-fk-prefix-r01',
+    date: '2026-10-28',
+    type: 'fix',
+    titleKey:
+      'pages.dashboard.updateLog.entries.data-backup-restore-soft-fk-prefix-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.data-backup-restore-soft-fk-prefix-r01.description',
+  },
+  {
+    id: 'work-group-performance-weight-avg-r01',
+    date: '2026-10-28',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.work-group-performance-weight-avg-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.work-group-performance-weight-avg-r01.description',
+  },
+  {
     id: 'cosmic-customer-getcustomer-test-import-r01',
     date: '2026-10-28',
     type: 'fix',
