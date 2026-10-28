@@ -836,9 +836,26 @@ load_os_release() {
     fi
 }
 
+_linux_os_id_lc() {
+    load_os_release
+    printf '%s' "${ID:-}" | tr '[:upper:]' '[:lower:]'
+}
+
+# 天翼云 CTyunOS / openEuler 系（dnf/yum，非 Debian）
+is_linux_openeuler_family() {
+    load_os_release
+    local id_lc like_lc
+    id_lc="$(_linux_os_id_lc)"
+    like_lc="$(printf '%s' "${ID_LIKE:-}" | tr '[:upper:]' '[:lower:]')"
+    case "$id_lc" in
+        ctyunos|openeuler) return 0 ;;
+    esac
+    [[ "$like_lc" == *openeuler* ]] || [[ "$like_lc" == *ctyunos* ]]
+}
+
 is_linux_debian_family() {
     load_os_release
-    case "${ID:-}" in
+    case "$(_linux_os_id_lc)" in
         debian|ubuntu|linuxmint|pop|elementary|zorin) return 0 ;;
     esac
     [[ "${ID_LIKE:-}" == *debian* ]]
@@ -846,15 +863,20 @@ is_linux_debian_family() {
 
 is_linux_rhel_family() {
     load_os_release
-    case "${ID:-}" in
-        rhel|centos|rocky|almalinux|ol|scientific|eurolinux|virtuozzo|opencloudos|anolis|tencentos) return 0 ;;
+    local id_lc like_lc
+    id_lc="$(_linux_os_id_lc)"
+    like_lc="$(printf '%s' "${ID_LIKE:-}" | tr '[:upper:]' '[:lower:]')"
+    case "$id_lc" in
+        rhel|centos|rocky|almalinux|ol|scientific|eurolinux|virtuozzo|opencloudos|anolis|tencentos|ctyunos|openeuler)
+            return 0 ;;
     esac
-    [[ "${ID_LIKE:-}" == *rhel* ]] || [[ "${ID_LIKE:-}" == *centos* ]]
+    is_linux_openeuler_family && return 0
+    [[ "$like_lc" == *rhel* ]] || [[ "$like_lc" == *centos* ]] || [[ "$like_lc" == *fedora* && "$id_lc" != "fedora" ]]
 }
 
 is_linux_fedora() {
     load_os_release
-    [ "${ID:-}" = "fedora" ]
+    [ "$(_linux_os_id_lc)" = "fedora" ]
 }
 
 linux_pkg_manager() {
@@ -877,20 +899,86 @@ linux_machine_arch() {
     esac
 }
 
+# openEuler / CTyunOS 的 VERSION_ID 不是 EL 大版本（如 22.03、4.0、25.07），
+# 第三方 rpm 源（PGDG / Caddy Cloudsmith）须映射到兼容的 EL8/EL9。
+map_openeuler_family_to_el() {
+    load_os_release
+    local id_lc ver major platform glibc gmaj gmin
+    id_lc="$(_linux_os_id_lc)"
+    ver="${VERSION_ID:-}"
+    major="${ver%%.*}"
+    platform="$(printf '%s' "${PLATFORM_ID:-}${CPE_NAME:-}" | tr '[:upper:]' '[:lower:]')"
+
+    case "$platform" in
+        *ctyunos4*|*ctyunos-4*|*ctyunos:4*) echo "9"; return ;;
+        *ctyunos3*|*ctyunos-3*|*ctyunos:3*) echo "9"; return ;;
+        *ctyunos2*|*ctyunos-2*|*ctyunos:2*) echo "8"; return ;;
+    esac
+
+    case "$id_lc" in
+        ctyunos)
+            case "$major" in
+                2) echo "8"; return ;;
+                3|4) echo "9"; return ;;
+                20) echo "8"; return ;;
+                22|23|24|25) echo "9"; return ;;
+            esac
+            ;;
+        openeuler)
+            case "$major" in
+                20) echo "8"; return ;;
+                22|24|25) echo "9"; return ;;
+            esac
+            ;;
+    esac
+
+    if command -v ldd >/dev/null 2>&1; then
+        glibc="$(ldd --version 2>/dev/null | head -n1 | grep -oE '[0-9]+\.[0-9]+' | head -n1 || true)"
+        if [ -n "$glibc" ]; then
+            gmaj="${glibc%%.*}"
+            gmin="${glibc#*.}"
+            gmin="${gmin%%.*}"
+            case "$gmaj" in ''|*[!0-9]*) gmaj=0 ;; esac
+            case "$gmin" in ''|*[!0-9]*) gmin=0 ;; esac
+            if [ "$gmaj" -gt 2 ] 2>/dev/null || { [ "$gmaj" -eq 2 ] && [ "$gmin" -ge 34 ]; }; then
+                echo "9"
+                return
+            fi
+            if [ "$gmaj" -eq 2 ] && [ "$gmin" -ge 28 ]; then
+                echo "8"
+                return
+            fi
+        fi
+    fi
+    echo "9"
+}
+
 get_rhel_el_version() {
     load_os_release
-    local ver="${VERSION_ID:-}"
-    ver="${ver%%.*}"
-    if [ -n "$ver" ] && [ "$ver" != "n/a" ]; then
-        echo "$ver"
-        return
-    fi
+    local ver el id_lc
+    id_lc="$(_linux_os_id_lc)"
+
     if command -v rpm >/dev/null 2>&1; then
-        ver="$(rpm -E '%{rhel}' 2>/dev/null || true)"
-        if [ -n "$ver" ] && [ "$ver" != "%{rhel}" ]; then
-            echo "$ver"
+        el="$(rpm -E '%{rhel}' 2>/dev/null || true)"
+        if [ -n "$el" ] && [ "$el" != "%{rhel}" ] && [[ "$el" =~ ^[0-9]+$ ]] \
+            && [ "$el" -ge 7 ] 2>/dev/null && [ "$el" -le 10 ] 2>/dev/null; then
+            echo "$el"
             return
         fi
+    fi
+
+    # CTyunOS / openEuler：勿把 VERSION_ID 主段（4 / 25 / 22）当成 EL
+    if is_linux_openeuler_family || [ "$id_lc" = "ctyunos" ] || [ "$id_lc" = "openeuler" ]; then
+        map_openeuler_family_to_el
+        return
+    fi
+
+    ver="${VERSION_ID:-}"
+    ver="${ver%%.*}"
+    if [ -n "$ver" ] && [ "$ver" != "n/a" ] && [[ "$ver" =~ ^[0-9]+$ ]] \
+        && [ "$ver" -ge 7 ] 2>/dev/null && [ "$ver" -le 10 ] 2>/dev/null; then
+        echo "$ver"
+        return
     fi
     echo "9"
 }
@@ -6678,9 +6766,23 @@ nodesource_setup_urls() {
 }
 
 install_node_nodesource_rpm() {
-    local pkg_mgr urls
+    local pkg_mgr urls node_major
     pkg_mgr="$(linux_pkg_manager)"
     [ "$pkg_mgr" = "dnf" ] || [ "$pkg_mgr" = "yum" ] || { log_error "未找到 dnf/yum"; return 1; }
+
+    # CTyunOS / openEuler：NodeSource setup 常不识别发行版，优先系统源（需 Node ≥22）
+    if is_linux_openeuler_family; then
+        log_info "检测到 $(linux_platform_label)，优先尝试系统源安装 Node.js..."
+        if sudo "$pkg_mgr" install -y nodejs npm 2>/dev/null || sudo "$pkg_mgr" install -y nodejs; then
+            node_major="$(node -v 2>/dev/null | sed 's/^v//' | cut -d. -f1 || true)"
+            if [ -n "$node_major" ] && [ "$node_major" -ge 22 ] 2>/dev/null; then
+                log_ok "Node.js 已通过系统源安装: $(node -v 2>/dev/null || true)"
+                return 0
+            fi
+            log_warn "系统源 Node.js 版本不足 ($(node -v 2>/dev/null || echo unknown)，需要 ≥22)，改用 NodeSource..."
+        fi
+    fi
+
     mapfile -t urls < <(nodesource_setup_urls rpm)
     curl_pipe_bash_fallback "${urls[@]}" || return 1
     sudo "$pkg_mgr" install -y nodejs || return 1
@@ -6708,11 +6810,17 @@ install_python_rhel() {
                 sudo "$pkg_mgr" config-manager --set-enabled crb 2>/dev/null || \
                 sudo "$pkg_mgr" config-manager --set-enabled PowerTools 2>/dev/null || true
         fi
+        # openEuler / CTyunOS：尽量打开 everything / EPOL（若存在）以便拿到 python3.12
+        if is_linux_openeuler_family; then
+            sudo "$pkg_mgr" config-manager --set-enabled everything 2>/dev/null || true
+            sudo "$pkg_mgr" config-manager --set-enabled EPOL 2>/dev/null || \
+                sudo "$pkg_mgr" config-manager --set-enabled epol 2>/dev/null || true
+        fi
     fi
 
     sudo "$pkg_mgr" install -y python3.12 python3.12-devel 2>/dev/null || \
         sudo "$pkg_mgr" install -y python3.12 || {
-        log_error "无法安装 python3.12，请确认系统为 EL 9+ / Fedora 38+ 或已启用 CRB/PowerTools"
+        log_error "无法安装 python3.12，请确认系统为 EL 9+ / Fedora 38+ / CTyunOS V4·openEuler 22+ 或已启用 CRB/PowerTools/EPOL"
         return 1
     }
 
@@ -6872,10 +6980,61 @@ postgresql_reuse_if_ready() {
     return 1
 }
 
+# CTyunOS / openEuler 等：优先系统源 PostgreSQL（≥15），避免硬依赖 PGDG 对发行版白名单
+install_postgresql_system_rhel() {
+    local pkg_mgr major
+    pkg_mgr="$(linux_pkg_manager)"
+    [ "$pkg_mgr" = "dnf" ] || [ "$pkg_mgr" = "yum" ] || return 1
+
+    log_info "尝试系统源安装 PostgreSQL（postgresql-server / postgresql15-server）..."
+    if ! sudo "$pkg_mgr" install -y postgresql15-server postgresql15-contrib 2>/dev/null \
+        && ! sudo "$pkg_mgr" install -y postgresql-server postgresql-contrib; then
+        return 1
+    fi
+
+    if [ -x /usr/pgsql-15/bin/postgresql-15-setup ]; then
+        if [ ! -f /var/lib/pgsql/15/data/PG_VERSION ]; then
+            sudo /usr/pgsql-15/bin/postgresql-15-setup initdb || return 1
+        fi
+        sudo systemctl enable postgresql-15 2>/dev/null || true
+        if command -v timeout >/dev/null 2>&1; then
+            timeout 90 sudo systemctl start postgresql-15 || true
+        else
+            sudo systemctl start postgresql-15 || true
+        fi
+    else
+        if command -v postgresql-setup >/dev/null 2>&1; then
+            sudo postgresql-setup --initdb 2>/dev/null \
+                || sudo postgresql-setup initdb 2>/dev/null || true
+        fi
+        sudo systemctl enable postgresql 2>/dev/null || true
+        if command -v timeout >/dev/null 2>&1; then
+            timeout 90 sudo systemctl start postgresql || true
+        else
+            sudo systemctl start postgresql || true
+        fi
+    fi
+
+    ensure_local_postgresql_running
+    if [ "$(check_postgres)" != "ok" ]; then
+        return 1
+    fi
+    major="$(detect_postgresql_server_major || true)"
+    if [ -z "$major" ] || ! [ "$major" -ge 15 ] 2>/dev/null; then
+        log_warn "系统源 PostgreSQL 主版本不足（${major:-未知}，需要 ≥15）"
+        return 1
+    fi
+    # pgvector 尽力；migrate 阶段 ensure_postgresql_pgvector 再处理
+    sudo "$pkg_mgr" install -y "pgvector_${major}" 2>/dev/null \
+        || sudo "$pkg_mgr" install -y pgvector 2>/dev/null || true
+    log_ok "PostgreSQL ${major} 已通过系统源安装"
+    return 0
+}
+
 install_postgresql_pgdg_rhel() {
     local pkg_mgr pgdg_base arch repo_rpm el_ver
     is_linux_rhel_family || is_linux_fedora || {
-        log_error "PostgreSQL PGDG (dnf/yum) 安装仅支持 RHEL/CentOS/Rocky/Alma/Fedora"
+        log_error "PostgreSQL PGDG (dnf/yum) 安装仅支持 RHEL/CentOS/Rocky/Alma/Fedora/CTyunOS/openEuler"
         return 1
     }
     if postgresql_reuse_if_ready; then
@@ -6883,6 +7042,15 @@ install_postgresql_pgdg_rhel() {
     fi
     pkg_mgr="$(linux_pkg_manager)"
     [ "$pkg_mgr" = "dnf" ] || [ "$pkg_mgr" = "yum" ] || { log_error "未找到 dnf/yum"; return 1; }
+
+    if is_linux_openeuler_family; then
+        log_info "检测到 $(linux_platform_label)，优先系统源 PostgreSQL..."
+        if install_postgresql_system_rhel; then
+            return 0
+        fi
+        log_info "系统源不可用或不满足 PG≥15，改用 PGDG（EL$(get_rhel_el_version) 兼容映射）..."
+    fi
+
     pgdg_base="$(pgdg_yum_base_url)"
     arch="$(linux_machine_arch)"
 
@@ -6932,7 +7100,7 @@ caddy_rpm_repo_urls() {
 install_caddy_dnf() {
     local pkg_mgr distro codename repo_urls url gpg_url keyring=/etc/pki/rpm-gpg/RPM-GPG-KEY-caddy
     is_linux_rhel_family || is_linux_fedora || {
-        log_error "Caddy dnf/yum 安装仅支持 RHEL/CentOS/Rocky/Alma/Fedora"
+        log_error "Caddy dnf/yum 安装仅支持 RHEL/CentOS/Rocky/Alma/Fedora/CTyunOS/openEuler"
         return 1
     }
     if [ "$(check_caddy)" = "ok" ]; then

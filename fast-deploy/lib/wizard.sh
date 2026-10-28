@@ -1864,7 +1864,7 @@ wizard_install_method_hint() {
     case "$1" in
         node|python)
             case "$plat" in
-                rhel|fedora) echo "国内源优先 / NodeSource·dnf" ;;
+                rhel|fedora) echo "国内源优先 / 系统源或 NodeSource·dnf（含 CTyunOS）" ;;
                 debian|ubuntu22) echo "国内源优先 / NodeSource·apt" ;;
                 *) echo "国内源优先安装" ;;
             esac
@@ -1873,7 +1873,11 @@ wizard_install_method_hint() {
         postgresql)
             case "$plat" in
                 rhel|fedora)
-                    if [ "${USE_MIRROR}" = "1" ]; then echo "已装则复用 / 阿里云 PGDG yum"; else echo "已装则复用 / PGDG yum"; fi
+                    if [ "${USE_MIRROR}" = "1" ]; then
+                        echo "已装则复用 / CTyunOS·openEuler 系统源优先 / 阿里云 PGDG yum"
+                    else
+                        echo "已装则复用 / CTyunOS·openEuler 系统源优先 / PGDG yum"
+                    fi
                     ;;
                 *)
                     echo "已装则复用 / 系统源优先 / 必要时 PGDG"
