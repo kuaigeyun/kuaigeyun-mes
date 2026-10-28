@@ -35,59 +35,69 @@
             "permission": "kuaizhizao:sales-management-dashboard:read"
           },
           {
-            "title": "app.kuaizhizao.menu.sales-management.customer-pool",
-            "path": "/apps/kuaizhizao/sales-management/customer-pool",
+            "title": "app.kuaizhizao.menu.sales-management.customer-relations",
+            "icon": "handshake",
             "sort_order": 1,
             "meta": {
-              "node": "customer_pool",
               "module": "sales"
             },
-            "permission": "kuaizhizao:customer-pool:read"
-          },
-          {
-            "title": "app.kuaizhizao.menu.sales-management.quotations",
-            "path": "/apps/kuaizhizao/sales-management/quotations",
-            "sort_order": 2,
-            "meta": {
-              "node": "quotation",
-              "module": "sales"
-            },
-            "permission": "kuaizhizao:quotation:read"
-          },
-          {
-            "title": "app.kuaizhizao.menu.sales-management.customer-follow-ups",
-            "path": "/apps/kuaizhizao/sales-management/customer-follow-ups",
-            "sort_order": 3,
-            "meta": {
-              "node": "customer_follow_up",
-              "module": "sales"
-            },
-            "permission": "kuaizhizao:customer-follow-up:read"
-          },
-          {
-            "title": "app.kuaizhizao.menu.sales-management.sales-reviews",
-            "path": "/apps/kuaizhizao/sales-management/sales-reviews",
-            "sort_order": 4,
-            "meta": {
-              "node": "sales_review",
-              "module": "sales"
-            },
-            "permission": "kuaizhizao:sales-review:read"
-          },
-          {
-            "title": "app.kuaizhizao.menu.sales-management.sales-contracts",
-            "path": "/apps/kuaizhizao/sales-management/sales-contracts",
-            "sort_order": 5,
-            "meta": {
-              "node": "sales_contract",
-              "module": "sales"
-            },
-            "permission": "kuaizhizao:sales-contract:read"
+            "children": [
+              {
+                "title": "app.kuaizhizao.menu.sales-management.customer-pool",
+                "path": "/apps/kuaizhizao/sales-management/customer-pool",
+                "sort_order": 1,
+                "meta": {
+                  "node": "customer_pool",
+                  "module": "sales"
+                },
+                "permission": "kuaizhizao:customer-pool:read"
+              },
+              {
+                "title": "app.kuaizhizao.menu.sales-management.quotations",
+                "path": "/apps/kuaizhizao/sales-management/quotations",
+                "sort_order": 2,
+                "meta": {
+                  "node": "quotation",
+                  "module": "sales"
+                },
+                "permission": "kuaizhizao:quotation:read"
+              },
+              {
+                "title": "app.kuaizhizao.menu.sales-management.customer-follow-ups",
+                "path": "/apps/kuaizhizao/sales-management/customer-follow-ups",
+                "sort_order": 3,
+                "meta": {
+                  "node": "customer_follow_up",
+                  "module": "sales"
+                },
+                "permission": "kuaizhizao:customer-follow-up:read"
+              },
+              {
+                "title": "app.kuaizhizao.menu.sales-management.sales-reviews",
+                "path": "/apps/kuaizhizao/sales-management/sales-reviews",
+                "sort_order": 4,
+                "meta": {
+                  "node": "sales_review",
+                  "module": "sales"
+                },
+                "permission": "kuaizhizao:sales-review:read"
+              },
+              {
+                "title": "app.kuaizhizao.menu.sales-management.sales-contracts",
+                "path": "/apps/kuaizhizao/sales-management/sales-contracts",
+                "sort_order": 5,
+                "meta": {
+                  "node": "sales_contract",
+                  "module": "sales"
+                },
+                "permission": "kuaizhizao:sales-contract:read"
+              }
+            ]
           },
           {
             "title": "app.kuaizhizao.menu.sales-management.sales-forecasts",
             "path": "/apps/kuaizhizao/sales-management/sales-forecasts",
-            "sort_order": 6,
+            "sort_order": 2,
             "meta": {
               "node": "sales_forecast",
               "module": "sales"
@@ -97,7 +107,7 @@
           {
             "title": "app.kuaizhizao.menu.sales-management.sales-orders",
             "path": "/apps/kuaizhizao/sales-management/sales-orders",
-            "sort_order": 7,
+            "sort_order": 3,
             "meta": {
               "node": "sales_order",
               "module": "sales"
@@ -107,7 +117,7 @@
           {
             "title": "app.kuaizhizao.menu.sales-management.sales-order-changes",
             "path": "/apps/kuaizhizao/sales-management/sales-order-changes",
-            "sort_order": 8,
+            "sort_order": 4,
             "meta": {
               "node": "sales_order_change",
               "module": "sales"
@@ -117,7 +127,7 @@
           {
             "title": "app.kuaizhizao.menu.sales-management.shipment-notices",
             "path": "/apps/kuaizhizao/sales-management/shipment-notices",
-            "sort_order": 9,
+            "sort_order": 5,
             "meta": {
               "module": "sales",
               "node": "shipment_notice"
@@ -127,7 +137,7 @@
           {
             "title": "app.kuaizhizao.menu.sales-management.outbound",
             "path": "/apps/kuaizhizao/sales-management/outbound",
-            "sort_order": 10,
+            "sort_order": 6,
             "meta": {
               "module": "sales",
               "node": "sales_delivery"
@@ -137,7 +147,7 @@
           {
             "title": "app.kuaizhizao.menu.sales-management.sales-returns",
             "path": "/apps/kuaizhizao/sales-management/sales-returns",
-            "sort_order": 11,
+            "sort_order": 7,
             "meta": {
               "module": "sales",
               "node": "sales_return"
@@ -147,7 +157,7 @@
           {
             "title": "app.kuaizhizao.menu.sales-management.inbound",
             "path": "/apps/kuaizhizao/sales-management/inbound",
-            "sort_order": 12,
+            "sort_order": 8,
             "meta": {
               "module": "sales",
               "node": "sales_return"
@@ -157,7 +167,7 @@
           {
             "title": "app.kuaizhizao.menu.sales-management.reports",
             "icon": "fileText",
-            "sort_order": 13,
+            "sort_order": 9,
             "children": [
               {
                 "title": "app.kuaizhizao.menu.reports.sales-order-query",
@@ -2117,6 +2127,12 @@
       "master-data:supply-chain:supplier",
       "master-data:material"
     ],
+    "purchase-inquiry": [
+      "master-data:supply-chain:supplier",
+      "master-data:material",
+      "kuaizhizao:purchase-demand-party",
+      "system:user"
+    ],
     "payment-application": [
       "master-data:supply-chain:supplier",
       "kuaicaiwu:payable"
@@ -2133,28 +2149,6 @@
       "master-data:supply-chain:customer",
       "master-data:supply-chain:supplier",
       "master-data:department:read",
-      "system:user"
-    ],
-    "purchase-order-change": [
-      "master-data:supply-chain:supplier",
-      "master-data:material"
-    ],
-    "purchase-arrival-warning": [
-      "master-data:supply-chain:supplier",
-      "master-data:material"
-    ],
-    "purchase-arrival-delay": [
-      "master-data:supply-chain:supplier",
-      "master-data:material"
-    ],
-    "purchase-requisition": [
-      "master-data:supply-chain:supplier",
-      "master-data:material"
-    ],
-    "purchase-inquiry": [
-      "master-data:supply-chain:supplier",
-      "master-data:material",
-      "kuaizhizao:purchase-demand-party",
       "system:user"
     ],
     "work-order": [

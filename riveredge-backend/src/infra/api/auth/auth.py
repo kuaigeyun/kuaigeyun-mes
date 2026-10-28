@@ -25,6 +25,7 @@ from infra.schemas.auth import (
     CurrentUserResponse, 
     TenantInfo,
     SwitchTenantRequest,
+    SetDefaultTenantRequest,
     SendVerificationCodeRequest, 
     SendVerificationCodeResponse, 
     BatchAccessCheckRequest, 
@@ -1007,6 +1008,21 @@ async def switch_tenant(
         request=request,
     )
     return LoginResponse(**result)
+
+
+@router.post("/default-tenant", response_model=list[TenantInfo])
+async def set_default_tenant(
+    data: SetDefaultTenantRequest,
+    current_user: User = Depends(get_current_user),
+    auth_service: Any = Depends(get_auth_service_with_fallback),
+):
+    """
+    将指定组织设为多账户登录默认进入组织（不切换当前会话）。
+    """
+    return await auth_service.set_login_default_tenant(
+        current_user=current_user,
+        target_tenant_id=data.tenant_id,
+    )
 
 
 @router.post("/check-access", response_model=list[AccessCheckResult])

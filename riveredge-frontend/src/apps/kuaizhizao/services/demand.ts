@@ -21,9 +21,10 @@ export enum DemandStatus {
 }
 
 export enum ReviewStatus {
+  DRAFT = 'DRAFT',
   PENDING = 'PENDING',
   APPROVED = 'APPROVED',
-  REJECTED = 'REJECTED'
+  REJECTED = 'REJECTED',
 }
 
 export interface Demand {

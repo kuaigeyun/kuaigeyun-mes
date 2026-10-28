@@ -26,6 +26,7 @@ import React, {
   ReactNode,
   useState,
   useEffect,
+  useLayoutEffect,
   useCallback,
   useMemo,
   Suspense,
@@ -1385,12 +1386,23 @@ export function UniTable<T extends Record<string, any> = Record<string, any>>({
     useProTableSearch()
   const searchParamsRef = (externalSearchParamsRef ||
     hookSearchParamsRef) as React.MutableRefObject<Record<string, any> | undefined>
-  // 模糊搜索关键词状态
-  const [fuzzySearchKeyword, setFuzzySearchKeyword] = useState<string>('')
+  // 模糊搜索关键词状态（深链 ?keyword= 首帧即显示，避免闪空）
+  const [fuzzySearchKeyword, setFuzzySearchKeyword] = useState<string>(() =>
+    (new URLSearchParams(location.search || '').get('keyword') || '').trim(),
+  )
   /** 递增以使 QuerySearchButton 重算钉住条件激活态（searchParamsRef 变更不触发渲染） */
   const [pinnedSearchUiEpoch, setPinnedSearchUiEpoch] = useState(0)
   // 防抖定时器引用
   const debounceTimerRef = useRef<NodeJS.Timeout | null>(null)
+  /** UniPush「转到」等深链：已应用的 pathname+keyword，避免重置搜索后被 URL 反复灌入 */
+  const urlKeywordBootstrapKeyRef = useRef('')
+  // 首帧同步灌入 keyword，避免 layout 前偶发读到空 searchParamsRef
+  if (urlKeywordBootstrapKeyRef.current === '') {
+    const seedKw = (new URLSearchParams(location.search || '').get('keyword') || '').trim()
+    if (seedKw) {
+      searchParamsRef.current = { ...(searchParamsRef.current || {}), keyword: seedKw }
+    }
+  }
 
   const internalActionRef = useRef<ActionType>()
   const internalFormRef = useRef<ProFormInstance>()
@@ -1494,6 +1506,27 @@ export function UniTable<T extends Record<string, any> = Record<string, any>>({
     dropUniTableTanstackCache()
     return (nativeTableActionRef.current?.reloadAndRest as any)?.(...args)
   }, [dropUniTableTanstackCache])
+
+  /**
+   * 深链筛选：URL ?keyword= 写入模糊搜索（UniPush「转到」等）。
+   * useLayoutEffect 赶在 ProTable 首次 request（子树 useEffect）之前灌入 searchParamsRef。
+   */
+  useLayoutEffect(() => {
+    const keyword = (new URLSearchParams(location.search || '').get('keyword') || '').trim()
+    if (!keyword) return
+    const bootstrapKey = `${location.pathname}?${keyword}`
+    if (urlKeywordBootstrapKeyRef.current === bootstrapKey) return
+    const hadPrior = urlKeywordBootstrapKeyRef.current !== ''
+    urlKeywordBootstrapKeyRef.current = bootstrapKey
+    setFuzzySearchKeyword(keyword)
+    const next: Record<string, any> = { ...(searchParamsRef.current || {}) }
+    next.keyword = keyword
+    searchParamsRef.current = next
+    setPinnedSearchUiEpoch((e) => e + 1)
+    if (hadPrior) {
+      reloadAndRestWithTanstackCacheBust()
+    }
+  }, [location.pathname, location.search, reloadAndRestWithTanstackCacheBust, searchParamsRef])
 
   useRouteSoftRefresh(() => {
     void reloadWithTanstackCacheBust()

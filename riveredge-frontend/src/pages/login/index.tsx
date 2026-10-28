@@ -1175,8 +1175,8 @@ export default function LoginPage() {
       return;
     }
 
-    // 多组织：显示选择弹窗
-    if (tenants.length > 1 || response.requires_tenant_selection) {
+    // 多组织且尚未设登录默认：弹选组织；已设默认则直接进 default_tenant_id 对应账套
+    if (response.requires_tenant_selection) {
       setLoginResponse(response);
       if (credentials) {
         setLoginCredentials(credentials);
@@ -3107,7 +3107,10 @@ export default function LoginPage() {
             open={tenantSelectionVisible}
             tenants={loginResponse.tenants || []}
             defaultTenantId={loginResponse.default_tenant_id}
-            onSelect={handleTenantSelect}
+            onSelect={(tenantId) => {
+              if (tenantId == null) return;
+              void handleTenantSelect(tenantId);
+            }}
             onCancel={() => {
               setTenantSelectionVisible(false);
               setToken('');

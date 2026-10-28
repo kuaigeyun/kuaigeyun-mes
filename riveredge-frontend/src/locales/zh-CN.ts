@@ -392,6 +392,11 @@ export default {
   'ui.message.autoSelectedTenant': '已自动选择组织: {{name}}',
   'ui.message.tenantOptionsLoadFailed': '组织列表加载失败，请重试',
   'ui.message.tenantNameUnavailable': '组织名称不可用',
+  'ui.message.setDefaultTenantSuccess': '已设为默认进入组织',
+  'ui.message.clearDefaultTenantSuccess': '已改为登录时选择组织',
+  'ui.message.setDefaultTenantFailed': '设置默认组织失败',
+  'ui.action.setDefaultTenant': '设为默认',
+  'ui.action.setDefaultTenantEntry': '设置默认组织',
   'ui.message.notSupportFavorite': '该页面不支持收藏到快捷入口',
   'ui.message.alreadyInFavorite': '已在快捷入口中',
   'ui.message.favoriteSuccess': '已收藏到快捷入口',
@@ -1853,6 +1858,7 @@ export default {
   'operationStatus.in_progress': '进行中',
   'operationStatus.completed': '已完成',
   'operationStatus.cancelled': '已取消',
+  'reviewStatus.draft': '草稿',
   'reviewStatus.pending': '待审核',
   'reviewStatus.approved': '已审核',
   'reviewStatus.rejected': '已驳回',
@@ -2397,6 +2403,8 @@ export default {
   'components.uniPush.toolbarSelectedNotInList': '所选记录不在当前列表，请刷新后重新选择',
   'components.uniPush.alreadyPushed': '已下推',
   'components.uniPush.openPushedDetail': '打开已下推单据详情',
+  'components.uniPush.goToPushedDocument': '转到',
+  'components.uniPush.goToPushedDocumentHint': '转到业务列表并按单号筛选',
   'components.uniPush.pushedDocDeleted': '已删除',
   'components.uniPush.pushedDocDeletedHint': '下游单据已删除，无法打开详情',
   'components.uniPush.doPush': '执行下推',
@@ -9692,6 +9700,7 @@ export default {
   'app.kuaizhizao.menu.warehouse-management.short': '仓储',
   'app.kuaizhizao.menu.performance-management.short': '排班',
   'app.kuaizhizao.menu.sales-management.dashboard': '销售中心',
+  'app.kuaizhizao.menu.sales-management.customer-relations': '客户关系',
   'app.kuaizhizao.menu.sales-management.sales-forecasts': '销售预测',
   'app.kuaizhizao.menu.sales-management.sales-orders': '销售订单',
   'app.kuaizhizao.menu.sales-management.after-sales-tickets': '售后服务',
@@ -32416,6 +32425,34 @@ export default {
     '自定义 getsupplier 在接口测试/同步拉数时会误走标品 supplier 升级逻辑，把路径改回 bd_supplier/query。已排除 getsupplier，并在 test_api 时自动写回 fd81/bd_supplier/getsupplier。',
   'app.kuaizhizao.documentFlow.openedDownstreamCreate': '已打开{{target}}新建页，请确认后保存',
   'app.kuaizhizao.documentFlow.draftMissing': '下游新建草稿不存在，请从源单据重新下推',
+  'pages.dashboard.updateLog.entries.outbound-confirm-stock-follow-line-wh-r01.title':
+    '确认出库更换仓库后库存未更新',
+  'pages.dashboard.updateLog.entries.outbound-confirm-stock-follow-line-wh-r01.description':
+    '销售出库确认弹窗更换行仓库后，库存数量与批号选项按新仓库重新加载，不再始终显示列表表头仓库的库存。',
+  'pages.dashboard.updateLog.entries.uni-push-go-to-list-r01.title':
+    '下推已下推单据支持转到列表',
+  'pages.dashboard.updateLog.entries.uni-push-go-to-list-r01.description':
+    '列表「下推」菜单「已下推」编号旁增加「转到」：跳转对应业务单据列表并按单号筛选；点击编号仍可打开详情。',
+  'pages.dashboard.updateLog.entries.sales-order-push-show-shipment-r01.title':
+    '销售订单下推可查看已推发货通知',
+  'pages.dashboard.updateLog.entries.sales-order-push-show-shipment-r01.description':
+    '销售订单关联下游补齐发货通知单与销售退货单；列表下推菜单悬停可像工单一样展开「已下推」单号并打开详情。',
+  'pages.dashboard.updateLog.entries.sales-customer-relations-menu-r01.title':
+    '销售管理轻量 CRM 归入客户关系',
+  'pages.dashboard.updateLog.entries.sales-customer-relations-menu-r01.description':
+    '销售管理下将客户池、报价单、客户跟进、订单评审、框架合同收进「客户关系」分组；页面路径与权限码不变。',
+  'pages.dashboard.updateLog.entries.sales-order-review-status-draft-r01.title':
+    '销售订单列表无法打开草稿单',
+  'pages.dashboard.updateLog.entries.sales-order-review-status-draft-r01.description':
+    '未提交草稿的审核状态为 DRAFT，响应校验未收录该枚举导致列表报错；已将审核状态枚举补齐草稿，与未提交审核约定一致。',
+  'pages.dashboard.updateLog.entries.tenant-login-ask-each-r01.title':
+    '默认进入组织可改为登录时选择',
+  'pages.dashboard.updateLog.entries.tenant-login-ask-each-r01.description':
+    '顶栏「设置默认进入组织」列表底部增加「登录时选择」；选中并保存后清除默认标记，下次登录再弹出组织列表。',
+  'pages.dashboard.updateLog.entries.tenant-selector-login-default-r01.title':
+    '顶栏组织选择器支持默认进入组织',
+  'pages.dashboard.updateLog.entries.tenant-selector-login-default-r01.description':
+    '多账户可在顶栏设置下次登录默认组织；已设默认后登录不再弹选组织，直接进入该账套。未设过仍弹出选择。',
   'pages.dashboard.updateLog.entries.purchase-requisition-page-tdz-r01.title':
     '采购申请页无法打开',
   'pages.dashboard.updateLog.entries.purchase-requisition-page-tdz-r01.description':
@@ -43810,6 +43847,10 @@ export default {
   'components.tenantSelection.statusSuspended': '已暂停',
   'components.tenantSelection.default': '默认',
   'components.tenantSelection.domainLabel': '域名',
+  'components.tenantSelection.setDefaultTitle': '设置默认进入组织',
+  'components.tenantSelection.setDefaultHint': '只改下次登录行为，不切换当前会话。',
+  'components.tenantSelection.askEachLogin': '登录时选择',
+  'components.tenantSelection.askEachLoginHint': '每次登录弹出组织列表，由你当场选择',
 
   // 天气组件
   'components.weather.loading': '加载天气...',

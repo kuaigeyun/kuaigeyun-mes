@@ -2277,9 +2277,7 @@ class DocumentRelationService:
         tenant_id: int,
         order_id: int
     ) -> List[Dict[str, Any]]:
-        """获取销售订单的下游单据（需求计算、工单、销售出库单）"""
-        if not _finance_orm_ok():
-            return []
+        """获取销售订单的下游单据（需求计算、工单、发货通知、出库、退货等）。"""
         import asyncio
 
         async def _demand_computation() -> List[Dict[str, Any]]:
@@ -2320,6 +2318,15 @@ class DocumentRelationService:
                 "created_at": to_api_isoformat(wo.created_at) if wo.created_at else None
             } for wo in work_orders]
 
+        async def _shipment_notices() -> List[Dict[str, Any]]:
+            # 与工单一致：已下推发货通知须出现在列表下推「已下推」子菜单
+            notices = await ShipmentNotice.filter(
+                tenant_id=tenant_id,
+                sales_order_id=order_id,
+                deleted_at__isnull=True,
+            ).limit(20)
+            return [_rel_doc("shipment_notice", row, "notice_code") for row in notices]
+
         async def _deliveries() -> List[Dict[str, Any]]:
             deliveries = await SalesDelivery.filter(
                 tenant_id=tenant_id,
@@ -2335,11 +2342,21 @@ class DocumentRelationService:
                 "created_at": to_api_isoformat(delivery.created_at) if delivery.created_at else None
             } for delivery in deliveries]
 
+        async def _sales_returns() -> List[Dict[str, Any]]:
+            returns = await SalesReturn.filter(
+                tenant_id=tenant_id,
+                sales_order_id=order_id,
+                deleted_at__isnull=True,
+            ).limit(20)
+            return [_rel_doc("sales_return", row, "return_code") for row in returns]
+
         async def _invoices() -> List[Dict[str, Any]]:
+            if not (_finance_orm_ok() and Invoice is not None):
+                return []
             so = await SalesOrder.get_or_none(
                 tenant_id=tenant_id, id=order_id, deleted_at__isnull=True
             )
-            if not (_finance_orm_ok() and Invoice is not None and so and (so.order_code or "").strip()):
+            if not (so and (so.order_code or "").strip()):
                 return []
             oc = so.order_code.strip()
             invs = await Invoice.filter(
@@ -2375,7 +2392,9 @@ class DocumentRelationService:
         chunks = await asyncio.gather(
             _demand_computation(),
             _work_orders(),
+            _shipment_notices(),
             _deliveries(),
+            _sales_returns(),
             _invoices(),
             self._after_sales_for_sales_order(tenant_id, order_id),
             _delivery_projects(),

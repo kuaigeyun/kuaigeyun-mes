@@ -44,6 +44,61 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'outbound-confirm-stock-follow-line-wh-r01',
+    date: '2026-10-28',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.outbound-confirm-stock-follow-line-wh-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.outbound-confirm-stock-follow-line-wh-r01.description',
+  },
+  {
+    id: 'uni-push-go-to-list-r01',
+    date: '2026-10-28',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.uni-push-go-to-list-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.uni-push-go-to-list-r01.description',
+  },
+  {
+    id: 'sales-order-push-show-shipment-r01',
+    date: '2026-10-28',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.sales-order-push-show-shipment-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.sales-order-push-show-shipment-r01.description',
+  },
+  {
+    id: 'sales-customer-relations-menu-r01',
+    date: '2026-10-28',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.sales-customer-relations-menu-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.sales-customer-relations-menu-r01.description',
+  },
+  {
+    id: 'sales-order-review-status-draft-r01',
+    date: '2026-10-28',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.sales-order-review-status-draft-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.sales-order-review-status-draft-r01.description',
+  },
+  {
+    id: 'tenant-login-ask-each-r01',
+    date: '2026-10-28',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.tenant-login-ask-each-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.tenant-login-ask-each-r01.description',
+  },
+  {
+    id: 'tenant-selector-login-default-r01',
+    date: '2026-10-28',
+    type: 'feature',
+    titleKey: 'pages.dashboard.updateLog.entries.tenant-selector-login-default-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.tenant-selector-login-default-r01.description',
+  },
+  {
     id: 'purchase-requisition-page-tdz-r01',
     date: '2026-10-28',
     type: 'fix',

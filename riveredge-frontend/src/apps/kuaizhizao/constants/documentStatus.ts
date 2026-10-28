@@ -25,8 +25,9 @@ export const DocumentStatus = {
   FULL_CONVERTED: 'FULL_CONVERTED',
 } as const;
 
-/** 审核状态枚举（fallback） */
+/** 审核状态枚举（fallback；与后端 ReviewStatus 对齐，含未提交草稿） */
 export const ReviewStatusEnum = {
+  DRAFT: 'DRAFT',
   PENDING: 'PENDING',
   APPROVED: 'APPROVED',
   REJECTED: 'REJECTED',
@@ -69,6 +70,8 @@ const FALLBACK_STATUS_ALIASES: Record<string, string> = {
 };
 
 const FALLBACK_REVIEW_ALIASES: Record<string, string> = {
+  草稿: ReviewStatusEnum.DRAFT,
+  draft: ReviewStatusEnum.DRAFT,
   待审核: ReviewStatusEnum.PENDING,
   审核通过: ReviewStatusEnum.APPROVED,
   审核驳回: ReviewStatusEnum.REJECTED,
@@ -93,6 +96,7 @@ const FALLBACK_STATUS_DISPLAY: Record<string, { text: string; color: string }> =
 };
 
 const FALLBACK_REVIEW_DISPLAY: Record<string, { text: string; color: string }> = {
+  [ReviewStatusEnum.DRAFT]: { text: '草稿', color: RE_STATUS_BADGE_DRAFT },
   [ReviewStatusEnum.PENDING]: { text: '待审核', color: 'warning' },
   [ReviewStatusEnum.APPROVED]: { text: '审核通过', color: 'success' },
   [ReviewStatusEnum.REJECTED]: { text: '审核驳回', color: 'error' },

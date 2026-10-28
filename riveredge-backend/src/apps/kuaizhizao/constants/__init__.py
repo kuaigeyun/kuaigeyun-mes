@@ -13,7 +13,8 @@ class DemandStatus(str, Enum):
     COMPLETED = "COMPLETED"
 
 class ReviewStatus(str, Enum):
-    """审核状态"""
+    """审核状态（含未提交的草稿；与单据主状态 status 的 DRAFT 分工）"""
+    DRAFT = "DRAFT"
     PENDING = "PENDING"
     APPROVED = "APPROVED"
     REJECTED = "REJECTED"
@@ -76,6 +77,8 @@ STATE_ALIASES: dict[str, str] = {
 
 # review_status 别名：中文 <-> ReviewStatus 枚举
 REVIEW_STATUS_ALIASES: dict[str, str] = {
+    "草稿": ReviewStatus.DRAFT.value,
+    "draft": ReviewStatus.DRAFT.value,
     "待审核": ReviewStatus.PENDING.value,
     "审核通过": ReviewStatus.APPROVED.value,
     "审核驳回": ReviewStatus.REJECTED.value,

@@ -2,7 +2,7 @@
  * 出库 Hub — 统一确认预览 Modal（批号/库位/序列号）
  */
 
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate } from 'react-router-dom';
 import { Alert, App, Button, Col, DatePicker, Form, Modal, Row, Select, Space, Table, Tag, Typography } from 'antd';
@@ -60,12 +60,12 @@ import {
 
 const OQC_INSPECTION_PATH = '/apps/kuaizhizao/quality-management/oqc-inspection';
 
+/** 库存/批号按明细行 id 索引（同行可换仓；同物料多行不可共用表头仓库存） */
 function inventoryLookupKey(
-  outboundType: OutboundIssueType | undefined,
+  _outboundType: OutboundIssueType | undefined,
   it: Record<string, unknown>,
 ): number {
-  if (outboundType === 'production_picking') return Number(it.id);
-  return Number(it.material_id);
+  return Number(it.id);
 }
 
 /**
@@ -393,28 +393,71 @@ const OutboundConfirmPreviewModal: React.FC<OutboundConfirmPreviewModalProps> = 
     };
   }, [open, recordId, outboundType, record?.warehouse_id, form, messageApi, t]);
 
+  const batchOptionLabel = useCallback(
+    (batch: string, qty: number, warehouseName?: string) =>
+      warehouseName
+        ? t('app.kuaizhizao.warehouseOutbound.confirm.batchAvailableWithWh', {
+            batch,
+            qty,
+            warehouse: warehouseName,
+          })
+        : t('app.kuaizhizao.warehouseOutbound.confirm.batchAvailable', { batch, qty }),
+    [t],
+  );
+
+  /** 解析行出库仓：表单选择 > 行仓 > 表头仓（与过账按行扣减一致） */
+  const resolveLineWarehouseId = useCallback(
+    (it: Record<string, unknown>, lineId: number): number => {
+      const formWh = Number(form.getFieldValue(`warehouse_${lineId}`) ?? 0);
+      if (formWh > 0) return formWh;
+      const headerWh = Number(detail?.warehouse_id ?? record?.warehouse_id ?? 0);
+      return lineWarehouseId(it, headerWh);
+    },
+    [detail?.warehouse_id, form, record?.warehouse_id],
+  );
+
+  /** 换仓后按行仓重载库存与批号（不闪整表 loading） */
+  const refreshLineInventory = useCallback(
+    async (it: Record<string, unknown>, warehouseId: number) => {
+      const lineId = Number(it.id);
+      const mid = Number(it.material_id);
+      if (!Number.isFinite(lineId) || lineId <= 0 || !Number.isFinite(mid) || mid <= 0) return;
+      const whFilter = warehouseId > 0 ? warehouseId : undefined;
+      try {
+        const stock = await loadAvailableQtyByMaterialId([mid], whFilter);
+        setStockQtyByMaterialId((prev) => ({ ...prev, [lineId]: stock[mid] ?? 0 }));
+        if (isMaterialBatchEntryEnabled(trackingFlags, materialMeta[lineId]?.batchManaged)) {
+          const batchByMid = await loadBatchOptionsByMaterialId([mid], whFilter, batchOptionLabel);
+          setBatchOptionsByMaterialId((prev) => ({ ...prev, [lineId]: batchByMid[mid] ?? [] }));
+          form.setFieldValue(`batch_alloc_${lineId}`, undefined);
+          form.setFieldValue(`batch_${lineId}`, undefined);
+        } else {
+          setBatchOptionsByMaterialId((prev) => {
+            if (!(lineId in prev)) return prev;
+            const next = { ...prev };
+            delete next[lineId];
+            return next;
+          });
+        }
+      } catch {
+        setStockQtyByMaterialId((prev) => ({ ...prev, [lineId]: 0 }));
+        setBatchOptionsByMaterialId((prev) => ({ ...prev, [lineId]: [] }));
+      }
+    },
+    [batchOptionLabel, form, materialMeta, trackingFlags],
+  );
+
   useEffect(() => {
     if (!open || !activeLines.length) {
       setBatchOptionsByMaterialId({});
       setStockQtyByMaterialId({});
       return;
     }
-    const allMids = [
-      ...new Set(
-        activeLines.map((x) => Number(x.material_id)).filter((mid) => Number.isFinite(mid) && mid > 0),
-      ),
-    ];
-    const batchMids = [
-      ...new Set(
-        activeLines
-          .filter((it) =>
-            isMaterialBatchEntryEnabled(trackingFlags, materialMeta[Number(it.id)]?.batchManaged),
-          )
-          .map((x) => Number(x.material_id))
-          .filter((mid) => Number.isFinite(mid) && mid > 0),
-      ),
-    ];
-    if (!allMids.length) {
+    const hasAnyMaterial = activeLines.some((x) => {
+      const mid = Number(x.material_id);
+      return Number.isFinite(mid) && mid > 0;
+    });
+    if (!hasAnyMaterial) {
       setBatchOptionsByMaterialId({});
       setStockQtyByMaterialId({});
       return;
@@ -422,65 +465,34 @@ const OutboundConfirmPreviewModal: React.FC<OutboundConfirmPreviewModalProps> = 
 
     let cancelled = false;
     void (async () => {
-      setBatchOptionsLoading(batchMids.length > 0);
+      const needBatch = activeLines.some((it) =>
+        isMaterialBatchEntryEnabled(trackingFlags, materialMeta[Number(it.id)]?.batchManaged),
+      );
+      setBatchOptionsLoading(needBatch);
       setStockQtyLoading(true);
       try {
-        if (outboundType === 'production_picking') {
-          const batchMap: Record<number, InventoryPickOption[]> = {};
-          const stockMap: Record<number, number> = {};
-          await Promise.all(
-            activeLines.map(async (it) => {
-              const lineId = Number(it.id);
-              const mid = Number(it.material_id);
-              if (!Number.isFinite(lineId) || !Number.isFinite(mid) || mid <= 0) return;
-              const headerWh = Number(detail?.warehouse_id ?? record?.warehouse_id ?? 0);
-              const whFilterRaw = lineWarehouseId(it, headerWh);
-              const whFilter = whFilterRaw > 0 ? whFilterRaw : undefined;
-              const stock = await loadAvailableQtyByMaterialId([mid], whFilter);
-              stockMap[lineId] = stock[mid] ?? 0;
-              if (isMaterialBatchEntryEnabled(trackingFlags, materialMeta[lineId]?.batchManaged)) {
-                const batchByMid = await loadBatchOptionsByMaterialId(
-                  [mid],
-                  whFilter,
-                  (batch, qty, warehouseName) =>
-                    warehouseName
-                      ? t('app.kuaizhizao.warehouseOutbound.confirm.batchAvailableWithWh', {
-                          batch,
-                          qty,
-                          warehouse: warehouseName,
-                        })
-                      : t('app.kuaizhizao.warehouseOutbound.confirm.batchAvailable', { batch, qty }),
-                );
-                batchMap[lineId] = batchByMid[mid] ?? [];
-              }
-            }),
-          );
-          if (cancelled) return;
-          setStockQtyByMaterialId(stockMap);
-          setBatchOptionsByMaterialId(batchMap);
-          return;
-        }
-
-        const wid = Number(detail?.warehouse_id ?? record?.warehouse_id ?? 0);
-        const whFilter = wid > 0 ? wid : undefined;
-        // 库存数量必须与过账扣减一致（仅在库 MaterialBatch）；禁止 summary_only 虚高。
-        const [stockMap, batchMap] = await Promise.all([
-          loadAvailableQtyByMaterialId(allMids, whFilter),
-          batchMids.length
-            ? loadBatchOptionsByMaterialId(
-                batchMids,
+        // 按行仓加载：销售出库可换行仓；禁止只用表头仓导致库存不随仓变
+        const batchMap: Record<number, InventoryPickOption[]> = {};
+        const stockMap: Record<number, number> = {};
+        await Promise.all(
+          activeLines.map(async (it) => {
+            const lineId = Number(it.id);
+            const mid = Number(it.material_id);
+            if (!Number.isFinite(lineId) || lineId <= 0 || !Number.isFinite(mid) || mid <= 0) return;
+            const whFilterRaw = resolveLineWarehouseId(it, lineId);
+            const whFilter = whFilterRaw > 0 ? whFilterRaw : undefined;
+            const stock = await loadAvailableQtyByMaterialId([mid], whFilter);
+            stockMap[lineId] = stock[mid] ?? 0;
+            if (isMaterialBatchEntryEnabled(trackingFlags, materialMeta[lineId]?.batchManaged)) {
+              const batchByMid = await loadBatchOptionsByMaterialId(
+                [mid],
                 whFilter,
-                (batch, qty, warehouseName) =>
-                  warehouseName
-                    ? t('app.kuaizhizao.warehouseOutbound.confirm.batchAvailableWithWh', {
-                        batch,
-                        qty,
-                        warehouse: warehouseName,
-                      })
-                    : t('app.kuaizhizao.warehouseOutbound.confirm.batchAvailable', { batch, qty }),
-              )
-            : Promise.resolve({} as Record<number, InventoryPickOption[]>),
-        ]);
+                batchOptionLabel,
+              );
+              batchMap[lineId] = batchByMid[mid] ?? [];
+            }
+          }),
+        );
         if (cancelled) return;
         setStockQtyByMaterialId(stockMap);
         setBatchOptionsByMaterialId(batchMap);
@@ -499,7 +511,17 @@ const OutboundConfirmPreviewModal: React.FC<OutboundConfirmPreviewModalProps> = 
     return () => {
       cancelled = true;
     };
-  }, [open, activeLines, materialMeta, detail?.id, detail?.warehouse_id, record?.warehouse_id, outboundType, t, trackingFlags]);
+  }, [
+    open,
+    activeLines,
+    materialMeta,
+    detail?.id,
+    detail?.warehouse_id,
+    record?.warehouse_id,
+    batchOptionLabel,
+    resolveLineWarehouseId,
+    trackingFlags,
+  ]);
 
   useEffect(() => {
     if (!open || batchOptionsLoading || !activeLines.length) return;
@@ -676,6 +698,7 @@ const OutboundConfirmPreviewModal: React.FC<OutboundConfirmPreviewModalProps> = 
                   form.setFieldValue(`location_${lineId}`, undefined);
                   form.setFieldValue(`location_code_${lineId}`, '');
                   const nextWh = Number(v);
+                  void refreshLineInventory(it, nextWh);
                   if (nextWh > 0 && !locationOptionsByWh[nextWh]?.length) {
                     try {
                       const opts = await fetchStorageLocationsForWarehouse(nextWh);
@@ -841,6 +864,7 @@ const OutboundConfirmPreviewModal: React.FC<OutboundConfirmPreviewModalProps> = 
       onClose,
       outboundType,
       recordId,
+      refreshLineInventory,
       serialOptionsByLineId,
       serialOptionsLoading,
       stockQtyByMaterialId,
@@ -922,6 +946,7 @@ const OutboundConfirmPreviewModal: React.FC<OutboundConfirmPreviewModalProps> = 
             t('app.kuaizhizao.warehouseOutbound.confirm.batchNotInStock', {
               material: code,
               warehouse:
+                String(vals[`warehouse_name_${lineId}`] ?? '').trim() ||
                 String(it.warehouse_name ?? '').trim() ||
                 whName ||
                 t('app.kuaizhizao.warehouseOutbound.field.selectWarehouse'),
