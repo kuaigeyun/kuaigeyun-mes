@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, Request
 
 from apps.kuaizhizao.api._kuaizhizao_document_gate import resolve_hub_history_permission_codes
 from apps.kuaizhizao.api.document_push.document_push import (
@@ -34,8 +34,10 @@ _MASTER_DATA_HISTORY_ENTITIES = frozenset(
 
 
 async def require_master_data_sync_history_read(
+    request: Request,
     entity_type: str = Query(..., description="与 SyncRunLog.entity_type 一致"),
     auth: AuthContext = Depends(get_auth_context),
+    tenant_id: int = Depends(get_current_tenant),
 ) -> None:
     et = str(entity_type or "").strip()
     if et not in _MASTER_DATA_HISTORY_ENTITIES or et not in SYNC_ENTITY_TYPES:
@@ -46,7 +48,14 @@ async def require_master_data_sync_history_read(
             detail=f"不支持的主数据同步历史类型：{et!r}",
         )
     codes = resolve_hub_history_permission_codes(et)
-    ensure_permission_codes(auth, codes, check_abac=False)
+    await ensure_permission_codes(
+        auth,
+        tenant_id,
+        request,
+        list(codes),
+        require_all=False,
+        check_abac=False,
+    )
 
 
 @router.get(

@@ -236,6 +236,47 @@ export async function createAPI(data: CreateAPIData): Promise<API> {
   });
 }
 
+export interface APIBulkUpsertFailedItem {
+  index: number;
+  code?: string | null;
+  reason: string;
+}
+
+export interface APIBulkUpsertResponse {
+  created_count: number;
+  updated_count: number;
+  failed_count: number;
+  requested_count: number;
+  failed_items: APIBulkUpsertFailedItem[];
+}
+
+/** 单次最多 200 条；按 code 存在则更新、否则新建。 */
+export async function bulkUpsertAPIs(
+  items: CreateAPIData[],
+): Promise<APIBulkUpsertResponse> {
+  const raw = (await apiRequest<Record<string, unknown>>('/core/apis/actions/bulk-upsert', {
+    method: 'POST',
+    data: { items },
+  })) as Record<string, unknown>;
+  const failedRaw = Array.isArray(raw?.failed_items)
+    ? (raw.failed_items as Array<Record<string, unknown>>)
+    : Array.isArray(raw?.failedItems)
+      ? (raw.failedItems as Array<Record<string, unknown>>)
+      : [];
+  return {
+    created_count: Number(raw?.created_count ?? raw?.createdCount ?? 0) || 0,
+    updated_count: Number(raw?.updated_count ?? raw?.updatedCount ?? 0) || 0,
+    failed_count: Number(raw?.failed_count ?? raw?.failedCount ?? 0) || 0,
+    requested_count:
+      Number(raw?.requested_count ?? raw?.requestedCount ?? items.length) || items.length,
+    failed_items: failedRaw.map(f => ({
+      index: Number(f.index ?? 0) || 0,
+      code: f.code != null ? String(f.code) : undefined,
+      reason: String(f.reason ?? ''),
+    })),
+  };
+}
+
 /**
  * 更新接口
  * 
