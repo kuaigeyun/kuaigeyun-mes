@@ -7097,6 +7097,111 @@ caddy_rpm_repo_urls() {
     fi
 }
 
+# 与 Windows install-component.ps1 对齐；可用 CADDY_BINARY_VERSION 覆盖
+caddy_binary_version() {
+    echo "${CADDY_BINARY_VERSION:-2.9.1}"
+}
+
+caddy_linux_goarch() {
+    case "$(linux_machine_arch)" in
+        x86_64) echo amd64 ;;
+        aarch64) echo arm64 ;;
+        *) uname -m ;;
+    esac
+}
+
+caddy_binary_tarball_urls() {
+    local ver goarch asset url
+    ver="$(caddy_binary_version)"
+    goarch="$(caddy_linux_goarch)"
+    asset="caddy_${ver}_linux_${goarch}.tar.gz"
+    url="https://github.com/caddyserver/caddy/releases/download/v${ver}/${asset}"
+    if [ "${USE_MIRROR}" = "1" ]; then
+        printf '%s\n' \
+            "https://ghproxy.net/${url}" \
+            "https://mirror.ghproxy.com/${url}" \
+            "$url"
+    else
+        printf '%s\n' "$url" "https://ghproxy.net/${url}"
+    fi
+}
+
+_disable_broken_caddy_rpm_repo() {
+    local repo=/etc/yum.repos.d/caddy-stable.repo
+    [ -f "$repo" ] || return 0
+    if sudo mv "$repo" "${repo}.disabled" 2>/dev/null; then
+        log_info "已禁用无效的 caddy-stable.repo（本发行版 Cloudsmith 无可用 caddy 包）"
+        return 0
+    fi
+    sudo sed -i 's/^enabled=.*/enabled=0/' "$repo" 2>/dev/null || true
+}
+
+# 官方静态二进制：Cloudsmith EL rpm / COPR 在 CTyunOS·openEuler 上常「有源无包」
+install_caddy_binary() {
+    local ver goarch work tar_path dest bundled
+    local -a urls=()
+    if [ "$(check_caddy)" = "ok" ]; then
+        stop_system_caddy || return 1
+        log_ok "Caddy 已就绪，跳过安装"
+        return 0
+    fi
+    ver="$(caddy_binary_version)"
+    goarch="$(caddy_linux_goarch)"
+    case "$goarch" in
+        amd64|arm64) ;;
+        *)
+            log_error "当前架构 $(uname -m) 无预置 Caddy 静态包，请手动安装后重试"
+            return 1
+            ;;
+    esac
+
+    work="$(mktemp -d /tmp/caddy-install.XXXXXX)" || return 1
+    tar_path="${work}/caddy.tar.gz"
+    mapfile -t urls < <(caddy_binary_tarball_urls)
+    log_info "下载 Caddy 官方静态包 v${ver} (linux_${goarch})..."
+    if ! curl_download_fallback "$tar_path" "${urls[@]}"; then
+        rm -rf "$work"
+        log_error "下载 Caddy 失败，可手动: https://github.com/caddyserver/caddy/releases/tag/v${ver}"
+        return 1
+    fi
+    if ! tar -xzf "$tar_path" -C "$work"; then
+        rm -rf "$work"
+        log_error "解压 Caddy 失败"
+        return 1
+    fi
+    if [ ! -f "${work}/caddy" ]; then
+        rm -rf "$work"
+        log_error "压缩包内未找到 caddy 可执行文件"
+        return 1
+    fi
+    chmod +x "${work}/caddy"
+
+    bundled="$FAST_DEPLOY_DIR/.tools/caddy"
+    mkdir -p "$bundled"
+    cp -f "${work}/caddy" "${bundled}/caddy"
+    chmod +x "${bundled}/caddy"
+
+    dest="/usr/local/bin/caddy"
+    if [ "$(id -u)" -eq 0 ]; then
+        install -m 755 "${work}/caddy" "$dest" || true
+    elif command -v sudo >/dev/null 2>&1; then
+        sudo install -m 755 "${work}/caddy" "$dest" 2>/dev/null \
+            || log_warn "无法写入 ${dest}，将使用 ${bundled}/caddy"
+    else
+        log_warn "无 sudo，Caddy 仅安装到 ${bundled}/caddy"
+    fi
+    rm -rf "$work"
+
+    _disable_broken_caddy_rpm_repo
+    stop_system_caddy || return 1
+    if [ "$(check_caddy)" = "ok" ]; then
+        log_ok "Caddy 已通过官方静态包安装: $(resolve_caddy) (v${ver})"
+        return 0
+    fi
+    log_error "Caddy 静态包安装后仍检测失败"
+    return 1
+}
+
 install_caddy_dnf() {
     local pkg_mgr distro codename repo_urls url gpg_url keyring=/etc/pki/rpm-gpg/RPM-GPG-KEY-caddy
     is_linux_rhel_family || is_linux_fedora || {
@@ -7120,6 +7225,15 @@ install_caddy_dnf() {
             return 0
         fi
     fi
+
+    # CTyunOS / openEuler：Cloudsmith EL 源常「makecache 成功但 No match: caddy」
+    if is_linux_openeuler_family; then
+        log_info "系统源无 caddy；$(linux_platform_label) 改用官方静态包（跳过 Cloudsmith EL rpm）..."
+        _disable_broken_caddy_rpm_repo
+        install_caddy_binary || return 1
+        return 0
+    fi
+
     log_info "系统源无可用 caddy，改用官方 rpm 源..."
 
     if is_linux_fedora; then
@@ -7164,12 +7278,18 @@ enabled=1
 EOF
     fi
 
-    curl_fsSL "$gpg_url" | sudo tee "$keyring" >/dev/null || return 1
+    curl_fsSL "$gpg_url" | sudo tee "$keyring" >/dev/null || true
     sudo "$pkg_mgr" makecache -y 2>/dev/null || sudo "$pkg_mgr" makecache || true
-    sudo "$pkg_mgr" install -y caddy || return 1
-    stop_system_caddy || return 1
-    command -v caddy >/dev/null 2>&1 || { log_error "dnf/yum 安装后未找到 caddy"; return 1; }
-    log_ok "Caddy 已通过 dnf/yum 安装: $(command -v caddy)"
+    if sudo "$pkg_mgr" install -y caddy; then
+        stop_system_caddy || return 1
+        command -v caddy >/dev/null 2>&1 || { log_error "dnf/yum 安装后未找到 caddy"; return 1; }
+        log_ok "Caddy 已通过 dnf/yum 安装: $(command -v caddy)"
+        return 0
+    fi
+
+    log_warn "dnf/yum 安装 caddy 失败（No match 等），改用官方静态包..."
+    _disable_broken_caddy_rpm_repo
+    install_caddy_binary || return 1
 }
 
 install_postgresql_pgdg() {

@@ -1886,7 +1886,7 @@ wizard_install_method_hint() {
             ;;
         caddy)
             case "$plat" in
-                rhel|fedora) echo "系统源优先 / 必要时官方 rpm" ;;
+                rhel|fedora) echo "系统源优先 / CTyunOS 静态包 / 必要时 rpm" ;;
                 *) echo "系统源 apt install caddy（优先）" ;;
             esac
             ;;
