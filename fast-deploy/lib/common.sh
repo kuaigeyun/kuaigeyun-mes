@@ -7097,9 +7097,9 @@ caddy_rpm_repo_urls() {
     fi
 }
 
-# 与 Windows install-component.ps1 对齐；可用 CADDY_BINARY_VERSION 覆盖
+# 默认跟高校镜像常见最新版；可用 CADDY_BINARY_VERSION 覆盖
 caddy_binary_version() {
-    echo "${CADDY_BINARY_VERSION:-2.9.1}"
+    echo "${CADDY_BINARY_VERSION:-2.11.7}"
 }
 
 caddy_linux_goarch() {
@@ -7110,6 +7110,25 @@ caddy_linux_goarch() {
     esac
 }
 
+# GitHub Release 反代（与 windows/install-component.ps1 Get-GhProxyUrls 对齐；mirror.ghproxy.com 已失效）
+github_release_download_urls() {
+    local url=$1
+    if [ "${USE_MIRROR}" = "1" ]; then
+        printf '%s\n' \
+            "https://gh-proxy.com/${url}" \
+            "https://gh.llkk.cc/${url}" \
+            "https://ghfast.top/${url}" \
+            "https://ghproxy.net/${url}" \
+            "$url"
+    else
+        printf '%s\n' \
+            "$url" \
+            "https://gh-proxy.com/${url}" \
+            "https://gh.llkk.cc/${url}" \
+            "https://ghfast.top/${url}"
+    fi
+}
+
 caddy_binary_tarball_urls() {
     local ver goarch asset url
     ver="$(caddy_binary_version)"
@@ -7117,13 +7136,31 @@ caddy_binary_tarball_urls() {
     asset="caddy_${ver}_linux_${goarch}.tar.gz"
     url="https://github.com/caddyserver/caddy/releases/download/v${ver}/${asset}"
     if [ "${USE_MIRROR}" = "1" ]; then
+        # 高校 GitHub Release 镜像优先（山东大学），再国内反代，最后官方
         printf '%s\n' \
-            "https://ghproxy.net/${url}" \
-            "https://mirror.ghproxy.com/${url}" \
-            "$url"
+            "https://mirrors.sdu.edu.cn/github-release/1791247707/github-release/caddyserver_caddy/v${ver}/${asset}"
+        github_release_download_urls "$url"
     else
-        printf '%s\n' "$url" "https://ghproxy.net/${url}"
+        github_release_download_urls "$url"
     fi
+}
+
+# Release 静态包下载：短连接超时，避免慢镜像挂死；单源最长 5 分钟
+curl_download_release_fallback() {
+    local dest=$1
+    shift
+    local url
+    for url in "$@"; do
+        log_info "download: $url"
+        rm -f "$dest"
+        if curl -fsSL --connect-timeout 15 --max-time 300 -A "riveredge-fast-deploy" -o "$dest" "$url" \
+            && [ -s "$dest" ]; then
+            return 0
+        fi
+        log_warn "download failed: $url"
+        rm -f "$dest"
+    done
+    return 1
 }
 
 _disable_broken_caddy_rpm_repo() {
@@ -7158,10 +7195,15 @@ install_caddy_binary() {
     work="$(mktemp -d /tmp/caddy-install.XXXXXX)" || return 1
     tar_path="${work}/caddy.tar.gz"
     mapfile -t urls < <(caddy_binary_tarball_urls)
-    log_info "下载 Caddy 官方静态包 v${ver} (linux_${goarch})..."
-    if ! curl_download_fallback "$tar_path" "${urls[@]}"; then
+    if [ "${USE_MIRROR}" = "1" ]; then
+        log_info "下载 Caddy 静态包 v${ver} (linux_${goarch})，优先国内镜像..."
+    else
+        log_info "下载 Caddy 官方静态包 v${ver} (linux_${goarch})..."
+    fi
+    if ! curl_download_release_fallback "$tar_path" "${urls[@]}"; then
         rm -rf "$work"
         log_error "下载 Caddy 失败，可手动: https://github.com/caddyserver/caddy/releases/tag/v${ver}"
+        log_error "或设 USE_MIRROR=1 重试国内源；亦可 CADDY_BINARY_VERSION=版本号"
         return 1
     fi
     if ! tar -xzf "$tar_path" -C "$work"; then
