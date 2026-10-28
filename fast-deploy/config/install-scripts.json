@@ -5,7 +5,7 @@
       "linux": "sudo apt update && sudo apt install -y nodejs npm || sudo dnf install -y nodejs npm",
       "ubuntu22": "fast-deploy：install_node_nodesource_deb（USE_MIRROR=1 时清华/华为优先，官方兜底）",
       "debian": "fast-deploy 在 Debian 上由 install_node_nodesource_deb 安装（USE_MIRROR=1 时国内源优先）",
-      "rhel": "fast-deploy 在 RHEL/CentOS/Rocky/Alma 上由 install_node_nodesource_rpm 安装（USE_MIRROR=1 时国内源优先）",
+      "rhel": "fast-deploy 在 RHEL/CentOS/Rocky/Alma/CTyunOS/openEuler 上由 install_node_nodesource_rpm 安装（CTyunOS 优先系统源；USE_MIRROR=1 时国内源优先）",
       "fedora": "fast-deploy 在 Fedora 上由 install_node_nodesource_rpm 安装（USE_MIRROR=1 时国内源优先）"
     },
     "python": {
@@ -13,7 +13,7 @@
       "linux": "sudo apt install -y python3.12 python3.12-venv python3-pip || sudo dnf install -y python3.12",
       "ubuntu22": "sudo rm -f /etc/apt/sources.list.d/caddy-stable.list 2>/dev/null; sudo apt update && sudo apt install -y software-properties-common && sudo add-apt-repository -y ppa:deadsnakes/ppa && sudo apt update && sudo apt install -y python3.12 python3.12-venv && curl -sS https://bootstrap.pypa.io/get-pip.py | python3.12",
       "debian": "sudo apt update && sudo apt install -y python3.12 python3.12-venv || sudo apt install -y python3 python3-venv python3-pip",
-      "rhel": "fast-deploy 在 RHEL/CentOS/Rocky/Alma 上由 install_python_rhel 安装（EL8 自动尝试启用 CRB/PowerTools）",
+      "rhel": "fast-deploy 在 RHEL/CentOS/Rocky/Alma/CTyunOS/openEuler 上由 install_python_rhel 安装（EL8 启用 CRB/PowerTools；CTyunOS/openEuler 尝试 everything/EPOL）",
       "fedora": "fast-deploy 在 Fedora 上由 install_python_rhel 安装"
     },
     "uv": {
@@ -29,7 +29,7 @@
       "linux": "sudo apt install -y postgresql postgresql-contrib || sudo dnf install -y postgresql-server postgresql-contrib",
       "ubuntu22": "fast-deploy：已装则复用；系统源 PG≥15 直接 apt；否则 PGDG 装 15（USE_MIRROR=1 走阿里云）",
       "debian": "fast-deploy：已装则复用；系统源 PG≥15 直接 apt；否则 PGDG 装 15（USE_MIRROR=1 走阿里云）",
-      "rhel": "fast-deploy 在 RHEL/CentOS/Rocky/Alma 上由 install_postgresql_pgdg_rhel 安装（已装则复用；USE_MIRROR=1 走阿里云）",
+      "rhel": "fast-deploy 在 RHEL/CentOS/Rocky/Alma/CTyunOS/openEuler 上由 install_postgresql_pgdg_rhel 安装（CTyunOS 优先系统源 PG≥15；否则 PGDG EL8/9 兼容映射；USE_MIRROR=1 走阿里云）",
       "fedora": "fast-deploy 在 Fedora 上由 install_postgresql_pgdg_rhel 安装（已装则复用；USE_MIRROR=1 走阿里云）"
     },
     "caddy": {
@@ -37,8 +37,8 @@
       "linux": "fast-deploy：优先系统源 apt/dnf install caddy，失败再官方源",
       "ubuntu22": "fast-deploy：优先 apt install caddy（系统源），失败再官方 Cloudsmith/国内镜像",
       "debian": "fast-deploy：优先 apt install caddy（系统源），失败再官方 Cloudsmith/国内镜像",
-      "rhel": "fast-deploy：优先 dnf install caddy，失败再官方 rpm 源",
-      "fedora": "fast-deploy：优先 dnf install caddy，失败再官方 rpm 源"
+      "rhel": "fast-deploy：优先 dnf install caddy；CTyunOS/openEuler 改官方静态包；其它失败再 Cloudsmith rpm / 静态包兜底",
+      "fedora": "fast-deploy：优先 dnf install caddy，失败再官方 rpm 源 / 静态包兜底"
     },
     "zbar": {
       "windows": "fast-deploy 由 ensure_pyzbar_windows_native 重装 pyzbar（自带 libzbar DLL）",
