@@ -190,6 +190,11 @@ import {
   Zap,
 } from 'lucide-react';
 
+/** lucide-react 组件 → PascalCase 名（供 Morphicons 取 IconNode）
+ * 注意：本文件从 lucide-react 导入了图标 `Map`，会遮蔽全局 Map；须用 globalThis.Map。
+ */
+const LUCIDE_COMPONENT_TO_PASCAL = new globalThis.Map<React.ComponentType<any>, string>();
+
 const LUCIDE_BY_NAME: Record<string, React.ComponentType<any>> = {
   Activity,
   AlertCircle,
@@ -374,6 +379,10 @@ const LUCIDE_BY_NAME: Record<string, React.ComponentType<any>> = {
   Zap,
 };
 
+for (const [pascal, Comp] of Object.entries(LUCIDE_BY_NAME)) {
+  LUCIDE_COMPONENT_TO_PASCAL.set(Comp, pascal);
+}
+
 /**
  * 仅从 ManufacturingIcons 预置表取组件；未登记键返回 null（禁止 DynamicIcon / Factory 兜底）。
  * 兼容 manifest/库表中的 Lucide PascalCase（如 LayoutDashboard → layoutDashboard / shield-check）。
@@ -393,6 +402,21 @@ export function resolveMenuIconComponent(iconKey: string): React.ComponentType<a
     if (hit) return hit;
   }
   return null;
+}
+
+/** 菜单键 → Lucide PascalCase（Morphicons IconNode 查找） */
+export function resolveMenuIconLucidePascalName(iconKey: string): string | null {
+  const Comp = resolveMenuIconComponent(iconKey);
+  if (!Comp) return null;
+  return LUCIDE_COMPONENT_TO_PASCAL.get(Comp) ?? null;
+}
+
+/** lucide-react 组件 → PascalCase */
+export function resolveLucidePascalFromComponent(
+  Comp: React.ComponentType<any> | null | undefined,
+): string | null {
+  if (!Comp) return null;
+  return LUCIDE_COMPONENT_TO_PASCAL.get(Comp) ?? null;
 }
 
 /** 仅供 ManufacturingIcons 表内绑定 Lucide 组件；未知名在模块加载时抛错。 */

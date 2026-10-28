@@ -2264,11 +2264,21 @@ const ShipmentNoticesPage: React.FC = () => {
                 showIcon
                 style={{ marginBottom: 12 }}
                 title={
-                  (notifyPreviewData.line_blocking_issues && notifyPreviewData.line_blocking_issues.length > 0
-                    ? notifyPreviewData.line_blocking_issues.join('；')
-                    : null) ||
-                  shipmentNoticeCapabilityReasonMessage(notifyPreviewData.blocking_reason, t) ||
-                  t('app.kuaizhizao.shipmentNotice.notifyPreviewBlocked')
+                  notifyPreviewData.line_blocking_issues &&
+                  notifyPreviewData.line_blocking_issues.length > 0
+                    ? t('app.kuaizhizao.shipmentNotice.notifyInventoryBlocked')
+                    : shipmentNoticeCapabilityReasonMessage(notifyPreviewData.blocking_reason, t) ||
+                      t('app.kuaizhizao.shipmentNotice.notifyPreviewBlocked')
+                }
+                description={
+                  notifyPreviewData.line_blocking_issues &&
+                  notifyPreviewData.line_blocking_issues.length > 0 ? (
+                    <ul style={{ margin: '4px 0 0', paddingLeft: 18 }}>
+                      {notifyPreviewData.line_blocking_issues.map((msg, idx) => (
+                        <li key={`notify-block-${idx}`}>{msg}</li>
+                      ))}
+                    </ul>
+                  ) : undefined
                 }
               />
             ) : null}

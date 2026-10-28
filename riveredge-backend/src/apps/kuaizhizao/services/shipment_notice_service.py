@@ -9,7 +9,7 @@ Date: 2026-02-22
 
 import logging
 from collections import defaultdict
-from typing import List, Optional, Dict, Any
+from typing import List, Optional, Dict, Any, Union
 from datetime import date, datetime, time
 from decimal import Decimal
 from tortoise.transactions import in_transaction
@@ -279,6 +279,118 @@ class ShipmentNoticeService(AppBaseService[ShipmentNotice]):
                     f"物料 {material_label} 通知数量 {qty} 超过可通知欠发量 {available_qty}"
                 )
 
+    @staticmethod
+    def _format_notify_inventory_qty(value: Union[Decimal, float, int, str, None]) -> str:
+        """提示用数量：去掉多余尾零，避免 246.000000。"""
+        try:
+            d = Decimal(str(value if value is not None else 0))
+        except Exception:
+            return "0"
+        text = format(d.normalize(), "f")
+        if "." in text:
+            text = text.rstrip("0").rstrip(".")
+        return text or "0"
+
+    async def _build_notify_inventory_shortfall_messages(
+        self,
+        *,
+        tenant_id: int,
+        exclude_notice_id: int,
+        required_by_wh_material: dict[tuple[int, int], Decimal],
+        labels_by_wh_material: dict[tuple[int, int], str],
+        warehouse_names_by_id: Optional[Dict[int, str]] = None,
+    ) -> List[str]:
+        """
+        通知仓库库存校验文案：在库 / 其它已通知预占（单号明细）/ 可用 / 本次通知。
+        无不足时返回空列表。
+        """
+        if not required_by_wh_material:
+            return []
+
+        reserved_notice_ids = await ShipmentNotice.filter(
+            tenant_id=tenant_id,
+            status="已通知",
+            deleted_at__isnull=True,
+        ).exclude(id=exclude_notice_id).values_list("id", flat=True)
+
+        reserved_qty_by_key: dict[tuple[int, int], Decimal] = defaultdict(lambda: Decimal("0"))
+        reserved_by_key_notice: dict[tuple[int, int], dict[str, Decimal]] = defaultdict(
+            lambda: defaultdict(lambda: Decimal("0"))
+        )
+        if reserved_notice_ids:
+            reserved_items = await ShipmentNoticeItem.filter(
+                tenant_id=tenant_id,
+                notice_id__in=list(reserved_notice_ids),
+                deleted_at__isnull=True,
+            ).all()
+            reserved_notices = await ShipmentNotice.filter(
+                tenant_id=tenant_id,
+                id__in=list(reserved_notice_ids),
+            ).all()
+            header_wh_by_notice = {int(n.id): getattr(n, "warehouse_id", None) for n in reserved_notices}
+            notice_code_by_id = {
+                int(n.id): str(getattr(n, "notice_code", None) or "").strip() or f"#{int(n.id)}"
+                for n in reserved_notices
+            }
+            for rit in reserved_items:
+                material_id = getattr(rit, "material_id", None)
+                if not material_id:
+                    continue
+                qty = Decimal(str(getattr(rit, "notice_quantity", 0) or 0))
+                if qty <= Decimal("0"):
+                    continue
+                wh_id = getattr(rit, "warehouse_id", None) or header_wh_by_notice.get(int(rit.notice_id))
+                if wh_id is None:
+                    continue
+                key = (int(wh_id), int(material_id))
+                code = notice_code_by_id.get(int(rit.notice_id), f"#{int(rit.notice_id)}")
+                reserved_qty_by_key[key] += qty
+                reserved_by_key_notice[key][code] += qty
+
+        messages: List[str] = []
+        wh_names = warehouse_names_by_id or {}
+        for key, required_qty in required_by_wh_material.items():
+            wh_id, material_id = key
+            on_hand = Decimal(
+                str(
+                    await get_material_available_quantity(
+                        tenant_id=tenant_id,
+                        material_id=material_id,
+                        warehouse_id=wh_id,
+                    )
+                    or 0
+                )
+            )
+            reserved_qty = reserved_qty_by_key.get(key, Decimal("0"))
+            effective_qty = max(Decimal("0"), on_hand - reserved_qty)
+            if required_qty <= effective_qty:
+                continue
+
+            label = labels_by_wh_material.get(key, str(material_id))
+            wh_label = str(wh_names.get(int(wh_id), "") or "").strip()
+            material_part = f"物料 {label}" + (f"（{wh_label}）" if wh_label else "")
+            fmt = self._format_notify_inventory_qty
+            if reserved_qty > 0:
+                occ_parts = [
+                    f"{code} 预占 {fmt(qty)}"
+                    for code, qty in sorted(
+                        reserved_by_key_notice.get(key, {}).items(),
+                        key=lambda x: x[0],
+                    )
+                ]
+                occ_detail = "；".join(occ_parts)
+                messages.append(
+                    f"{material_part}：通知 {fmt(required_qty)}，在库 {fmt(on_hand)}，"
+                    f"其它已通知预占 {fmt(reserved_qty)}（{occ_detail}），"
+                    f"可用 {fmt(effective_qty)}，库存不足"
+                )
+            else:
+                messages.append(
+                    f"{material_part}：通知 {fmt(required_qty)}，在库 {fmt(on_hand)}，"
+                    f"无其它已通知预占，可用 {fmt(effective_qty)}，库存不足"
+                )
+        return messages
+
     async def _validate_inventory_reservation_on_notify(
         self,
         *,
@@ -292,12 +404,14 @@ class ShipmentNoticeService(AppBaseService[ShipmentNotice]):
         notice_items = await ShipmentNoticeItem.filter(
             tenant_id=tenant_id,
             notice_id=notice.id,
+            deleted_at__isnull=True,
         ).all()
         if not notice_items:
             return
 
         required_by_wh_material: dict[tuple[int, int], Decimal] = defaultdict(lambda: Decimal("0"))
         labels_by_wh_material: dict[tuple[int, int], str] = {}
+        warehouse_names_by_id: Dict[int, str] = {}
         for item in notice_items:
             material_id = getattr(item, "material_id", None)
             if not material_id:
@@ -320,56 +434,22 @@ class ShipmentNoticeService(AppBaseService[ShipmentNotice]):
                 or getattr(item, "material_name", None)
                 or str(material_id)
             )
+            wh_name = (
+                str(getattr(item, "warehouse_name", None) or "").strip()
+                or str(getattr(notice, "warehouse_name", None) or "").strip()
+            )
+            if wh_name and int(warehouse_id) not in warehouse_names_by_id:
+                warehouse_names_by_id[int(warehouse_id)] = wh_name
 
-        if not required_by_wh_material:
-            return
-
-        reserved_notice_ids = await ShipmentNotice.filter(
+        messages = await self._build_notify_inventory_shortfall_messages(
             tenant_id=tenant_id,
-            status="已通知",
-            deleted_at__isnull=True,
-        ).exclude(id=notice.id).values_list("id", flat=True)
-
-        reserved_by_wh_material: dict[tuple[int, int], Decimal] = defaultdict(lambda: Decimal("0"))
-        if reserved_notice_ids:
-            reserved_items = await ShipmentNoticeItem.filter(
-                tenant_id=tenant_id,
-                notice_id__in=list(reserved_notice_ids),
-            ).all()
-            reserved_notices = await ShipmentNotice.filter(
-                tenant_id=tenant_id,
-                id__in=list(reserved_notice_ids),
-            ).all()
-            header_wh_by_notice = {int(n.id): getattr(n, "warehouse_id", None) for n in reserved_notices}
-            for rit in reserved_items:
-                material_id = getattr(rit, "material_id", None)
-                if not material_id:
-                    continue
-                qty = Decimal(str(getattr(rit, "notice_quantity", 0) or 0))
-                if qty <= Decimal("0"):
-                    continue
-                wh_id = getattr(rit, "warehouse_id", None) or header_wh_by_notice.get(int(rit.notice_id))
-                if wh_id is None:
-                    continue
-                key = (int(wh_id), int(material_id))
-                reserved_by_wh_material[key] += qty
-
-        for key, required_qty in required_by_wh_material.items():
-            wh_id, material_id = key
-            available_qty = await get_material_available_quantity(
-                tenant_id=tenant_id,
-                material_id=material_id,
-                warehouse_id=wh_id,
-            )
-            effective_qty = max(
-                Decimal("0"),
-                Decimal(str(available_qty or 0)) - reserved_by_wh_material.get(key, Decimal("0")),
-            )
-            if required_qty > effective_qty:
-                label = labels_by_wh_material.get(key, str(material_id))
-                raise BusinessLogicError(
-                    f"物料 {label} 通知数量 {required_qty} 超过库存可用量 {effective_qty}（已扣减预占）"
-                )
+            exclude_notice_id=int(notice.id),
+            required_by_wh_material=required_by_wh_material,
+            labels_by_wh_material=labels_by_wh_material,
+            warehouse_names_by_id=warehouse_names_by_id,
+        )
+        if messages:
+            raise BusinessLogicError("；".join(messages))
 
     async def create_shipment_notice(
         self,
@@ -1053,9 +1133,9 @@ class ShipmentNoticeService(AppBaseService[ShipmentNotice]):
                 "warehouse_name": getattr(n_item, "warehouse_name", None),
             })
 
-        inventory_blocking: List[str] = []
         required_by_wh_material: dict[tuple[int, int], Decimal] = defaultdict(lambda: Decimal("0"))
         labels_by_wh_material: dict[tuple[int, int], str] = {}
+        warehouse_names_by_id: Dict[int, str] = {}
         for item in notice_items:
             material_id = getattr(item, "material_id", None)
             if not material_id:
@@ -1077,54 +1157,20 @@ class ShipmentNoticeService(AppBaseService[ShipmentNotice]):
                 or getattr(item, "material_name", None)
                 or str(material_id)
             )
+            wh_name = (
+                str(getattr(item, "warehouse_name", None) or "").strip()
+                or str(getattr(notice, "warehouse_name", None) or "").strip()
+            )
+            if wh_name and int(wh_id) not in warehouse_names_by_id:
+                warehouse_names_by_id[int(wh_id)] = wh_name
 
-        if required_by_wh_material:
-            reserved_notice_ids_wh = await ShipmentNotice.filter(
-                tenant_id=tenant_id,
-                status="已通知",
-                deleted_at__isnull=True,
-            ).exclude(id=notice.id).values_list("id", flat=True)
-
-            reserved_by_wh_material: dict[tuple[int, int], Decimal] = defaultdict(lambda: Decimal("0"))
-            if reserved_notice_ids_wh:
-                reserved_items_wh = await ShipmentNoticeItem.filter(
-                    tenant_id=tenant_id,
-                    notice_id__in=list(reserved_notice_ids_wh),
-                ).all()
-                reserved_notices = await ShipmentNotice.filter(
-                    tenant_id=tenant_id,
-                    id__in=list(reserved_notice_ids_wh),
-                ).all()
-                header_wh_by_notice = {int(n.id): getattr(n, "warehouse_id", None) for n in reserved_notices}
-                for rit in reserved_items_wh:
-                    material_id = getattr(rit, "material_id", None)
-                    if not material_id:
-                        continue
-                    qty = Decimal(str(getattr(rit, "notice_quantity", 0) or 0))
-                    if qty <= Decimal("0"):
-                        continue
-                    wh_id = getattr(rit, "warehouse_id", None) or header_wh_by_notice.get(int(rit.notice_id))
-                    if wh_id is None:
-                        continue
-                    key = (int(wh_id), int(material_id))
-                    reserved_by_wh_material[key] += qty
-
-            for key, required_qty in required_by_wh_material.items():
-                wh_id, material_id = key
-                available_qty = await get_material_available_quantity(
-                    tenant_id=tenant_id,
-                    material_id=material_id,
-                    warehouse_id=wh_id,
-                )
-                effective_qty = max(
-                    Decimal("0"),
-                    Decimal(str(available_qty or 0)) - reserved_by_wh_material.get(key, Decimal("0")),
-                )
-                if required_qty > effective_qty:
-                    label = labels_by_wh_material.get(key, str(material_id))
-                    inventory_blocking.append(
-                        f"物料 {label} 通知数量 {required_qty} 超过库存可用量 {effective_qty}（已扣减预占）"
-                    )
+        inventory_blocking = await self._build_notify_inventory_shortfall_messages(
+            tenant_id=tenant_id,
+            exclude_notice_id=int(notice.id),
+            required_by_wh_material=required_by_wh_material,
+            labels_by_wh_material=labels_by_wh_material,
+            warehouse_names_by_id=warehouse_names_by_id,
+        )
 
         if line_blocking_issues or inventory_blocking:
             push_allowed = False
