@@ -700,9 +700,12 @@ const MaterialsManagementPage: React.FC = () => {
   const [activeImportKind, setActiveImportKind] = useState<MaterialSplitImportKind | null>(null)
   const [importModalVisible, setImportModalVisible] = useState(false)
   const [groupSyncModalVisible, setGroupSyncModalVisible] = useState(false)
+  const [multiUnitSyncModalVisible, setMultiUnitSyncModalVisible] = useState(false)
   const [syncFreshnessKey, setSyncFreshnessKey] = useState(0)
+  const [multiUnitSyncFreshnessKey, setMultiUnitSyncFreshnessKey] = useState(0)
   const [groupSyncFreshnessKey, setGroupSyncFreshnessKey] = useState(0)
   const loadMaterialSyncBinding = useCallback(() => getMaterialSyncBinding(), [])
+  const loadMaterialMultiUnitSyncBinding = useCallback(() => getMaterialMultiUnitSyncBinding(), [])
   const loadMaterialGroupSyncBinding = useCallback(() => getMaterialGroupSyncBinding(), [])
 
   const resolveMaterialIdsFromRowKeys = useCallback((keys: React.Key[]): number[] => {
@@ -725,6 +728,11 @@ const MaterialsManagementPage: React.FC = () => {
 
   const handleSyncComplete = useCallback(() => {
     setSyncFreshnessKey((key) => key + 1)
+    actionRef.current?.reload()
+  }, [])
+
+  const handleMultiUnitSyncComplete = useCallback(() => {
+    setMultiUnitSyncFreshnessKey((key) => key + 1)
     actionRef.current?.reload()
   }, [])
 
@@ -4713,44 +4721,57 @@ const MaterialsManagementPage: React.FC = () => {
                 syncToolbarExtra={
                   toolbarSyncPush.hubVisible
                     ? () => (
-                        <SyncPushHubButton
-                          syncEnabled={toolbarSyncPush.syncEnabled}
-                          pushEnabled={toolbarSyncPush.pushEnabled}
-                          historySourceType="material"
-                          historyTargetProfiles={['kingdee_bd_material']}
-                          size="middle"
-                          wrapButton={(hubButton) => (
+                        <Space size={8} wrap>
+                          <SyncPushHubButton
+                            syncEnabled={toolbarSyncPush.syncEnabled}
+                            pushEnabled={toolbarSyncPush.pushEnabled}
+                            historySourceType="material"
+                            historyTargetProfiles={['kingdee_bd_material']}
+                            size="medium"
+                            wrapButton={(hubButton) => (
+                              <SyncFreshnessBadge
+                                getBinding={loadMaterialSyncBinding}
+                                refreshKey={syncFreshnessKey}
+                              >
+                                {hubButton}
+                              </SyncFreshnessBadge>
+                            )}
+                            renderSyncPanel={({ active, close }) => (
+                              <MaterialSyncFromSourceModal
+                                contentOnly
+                                open={active}
+                                onClose={close}
+                                onComplete={() => {
+                                  handleSyncComplete()
+                                  close()
+                                }}
+                              />
+                            )}
+                            renderPushPanel={({ active, close }) => (
+                              <MaterialDocumentPushPanel
+                                embedded
+                                open={active}
+                                onClose={close}
+                                materialIds={resolveMaterialIdsFromRowKeys(selectedRowKeys)}
+                                onComplete={() => {
+                                  handleSyncComplete()
+                                  close()
+                                }}
+                              />
+                            )}
+                          />
+                          {toolbarSyncPush.syncEnabled ? (
                             <SyncFreshnessBadge
-                              getBinding={loadMaterialSyncBinding}
-                              refreshKey={syncFreshnessKey}
+                              getBinding={loadMaterialMultiUnitSyncBinding}
+                              refreshKey={multiUnitSyncFreshnessKey}
                             >
-                              {hubButton}
+                              <UniSyncButton
+                                buttonText={t('app.master-data.materials.multiUnitSync')}
+                                onSync={() => setMultiUnitSyncModalVisible(true)}
+                              />
                             </SyncFreshnessBadge>
-                          )}
-                          renderSyncPanel={({ active, close }) => (
-                            <MaterialSyncFromSourceModal
-                              contentOnly
-                              open={active}
-                              onClose={close}
-                              onComplete={() => {
-                                handleSyncComplete()
-                                close()
-                              }}
-                            />
-                          )}
-                          renderPushPanel={({ active, close }) => (
-                            <MaterialDocumentPushPanel
-                              embedded
-                              open={active}
-                              onClose={close}
-                              materialIds={resolveMaterialIdsFromRowKeys(selectedRowKeys)}
-                              onComplete={() => {
-                                handleSyncComplete()
-                                close()
-                              }}
-                            />
-                          )}
-                        />
+                          ) : null}
+                        </Space>
                       )
                     : undefined
                 }
