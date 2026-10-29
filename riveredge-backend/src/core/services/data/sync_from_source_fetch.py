@@ -117,6 +117,19 @@ def _resolve_batch_fill_size(request_body: Dict[str, Any], default: int = 100) -
     return min(size, 5000)
 
 
+def _resolve_batch_fill_chunk_size(
+    request_body: Dict[str, Any],
+    fill_path: str,
+    *,
+    api_path: str = "",
+) -> int:
+    """苍穹仓库仓位关系 query：data.warehouse_number 每次仅传一个仓库编码。"""
+    path_hint = f"{fill_path} {api_path}".lower()
+    if "warehouse_number" in path_hint and "bd_warelocareference" in path_hint:
+        return 1
+    return _resolve_batch_fill_size(request_body)
+
+
 async def _fetch_paged_rows(
     *,
     api_service: Any,
@@ -230,17 +243,26 @@ async def fetch_rows_from_api(
 
     fill_path = str(batch_fill_path or "").strip()
     fill_values = [str(item).strip() for item in (batch_fill_values or []) if str(item).strip()]
+    api_path = str(getattr(api, "path", None) or "")
     if fill_path and fill_values:
-        chunk_size = _resolve_batch_fill_size(request_body)
+        chunk_size = _resolve_batch_fill_chunk_size(
+            request_body, fill_path, api_path=api_path
+        )
         total_chunks = (len(fill_values) + chunk_size - 1) // chunk_size
+        fill_label = (
+            "仓库编码"
+            if "warehouse_number" in fill_path.lower()
+            else "物料编码"
+        )
         all_rows: List[Dict[str, Any]] = []
         for index in range(0, len(fill_values), chunk_size):
             chunk_vals = fill_values[index : index + chunk_size]
             chunk_no = index // chunk_size + 1
             await emit_sync_progress(
-                f"按物料编码第 {chunk_no}/{total_chunks} 批调用（本批 {len(chunk_vals)} 个，pageSize={chunk_size}）…"
+                f"按{fill_label}第 {chunk_no}/{total_chunks} 批调用（本批 {len(chunk_vals)} 个）…"
             )
-            chunk_body = _set_nested_value(request_body, fill_path, ",".join(chunk_vals))
+            fill_scalar = chunk_vals[0] if chunk_size == 1 else ",".join(chunk_vals)
+            chunk_body = _set_nested_value(request_body, fill_path, fill_scalar)
             all_rows.extend(
                 await _fetch_paged_rows(
                     api_service=api_service,

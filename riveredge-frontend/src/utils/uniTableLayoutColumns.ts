@@ -207,6 +207,8 @@ const LIFECYCLE_COLUMN_KEYS = new Set([
   'lifecycle',
   LIST_LIFECYCLE_STAGE_FIELD,
   LEGACY_LIST_LIFECYCLE_FIELD,
+  /** 库存预警（批次/即时库存）：按状态列 SystemFixed，勿用 MarkerTag 浅底 */
+  'alert_label',
 ]);
 
 function parseUniTableColumnWidth(width: unknown): number | undefined {

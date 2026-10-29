@@ -172,6 +172,9 @@ def ensure_kingdee_v2_request_body(url: str, body: Dict[str, Any]) -> Dict[str, 
     is_inventory = "getinventory" in path or "getinvacc" in path or "/imrealbal" in path
     is_flat = _is_flat_v2_query_path(path)
     is_location_list = "bd_location" in path and "getlist" in path
+    is_wareloca_ref = "bd_warelocareference" in path and (
+        path.rstrip("/").endswith("/query") or "getlist" in path
+    )
 
     # 误把 params 包进 data 时还原（旧逻辑 / 手工编辑常见），否则金蝶 NPE
     data_obj = payload.get("data")
@@ -181,8 +184,8 @@ def ensure_kingdee_v2_request_body(url: str, body: Dict[str, Any]) -> Dict[str, 
         if not data_obj:
             payload.pop("data", None)
 
-    # 仓位 getList 优先于「有 params 无 data」的库存分支，避免误删契约字段
-    if is_location_list:
+    # 仓位 getList / 仓库仓位关系 query：契约必含 data，优先于库存分支
+    if is_location_list or is_wareloca_ref:
         if not isinstance(payload.get("data"), dict):
             payload["data"] = {}
         if payload.get("pageNo") in (None, ""):
@@ -361,6 +364,10 @@ def _is_location_path(path: str) -> bool:
     return "bd_location" in _path_without_query(path).lower()
 
 
+def _is_wareloca_reference_path(path: str) -> bool:
+    return "bd_warelocareference" in _path_without_query(path).lower()
+
+
 def _is_material_batchquery_path(path: str) -> bool:
     """集团创建、子公司管理：batchQuery 仅剥离 createorg 筛选，管理组织 org_number 可选手工填写。"""
     lower = _path_without_query(path).lower().replace("\\", "/")
@@ -485,9 +492,10 @@ def prepare_kingdee_cosmic_outbound(
     org = resolve_kingdee_cosmic_createorg_number(cfg)
     lower = _path_without_query(url_out).lower()
 
-    # 仓位 getList 契约必含 data（可为空对象）。生产库接口体常只有 pageNo/pageSize；
-    # 仓库因注入 createorg 会顺带补上 data，仓位无组织字段时须在此保证，且不依赖连接器组织。
-    if _is_location_path(url_out) and "getlist" in lower:
+    # 仓位 getList / 仓库仓位关系 query：契约必含 data（可为空对象）。
+    if (_is_location_path(url_out) and "getlist" in lower) or (
+        _is_wareloca_reference_path(url_out) and lower.rstrip("/").endswith("/query")
+    ):
         data = body_out.get("data") if isinstance(body_out.get("data"), dict) else {}
         body_out["data"] = dict(data)
         method_out = "POST"

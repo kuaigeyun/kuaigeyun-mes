@@ -12,6 +12,10 @@ from loguru import logger
 from apps.kuaizhizao.models.document_relation import DocumentRelation
 from apps.kuaizhizao.models.sales_delivery import SalesDelivery
 from apps.kuaizhizao.models.sales_delivery_item import SalesDeliveryItem
+from apps.kuaiconnect.services.document_push.kingdee_push_location import (
+    build_kingdee_location_number_by_item_id,
+    kingdee_location_number_for_item,
+)
 from core.services.integration.document_push_codes import (
     DEFAULT_UNIT_NUMBER,
     apply_unit_code_map,
@@ -239,6 +243,7 @@ def build_kingdee_sales_delivery_model(
     customer_number: Optional[str] = None,
     warehouse_number: Optional[str] = None,
     warehouse_number_by_item_id: Optional[Dict[int, str]] = None,
+    location_number_by_item_id: Optional[Dict[int, str]] = None,
 ) -> Dict[str, Any]:
     config = cfg or {}
     template = config.get("model_template")
@@ -291,8 +296,11 @@ def build_kingdee_sales_delivery_model(
             entry["warehouse_number"] = entry_warehouse
         if settle_org:
             entry["entrysettleorg_number"] = settle_org
-        if item.location_code:
-            entry["location_number"] = str(item.location_code).strip()
+        location_number = kingdee_location_number_for_item(
+            item, config, location_number_by_item_id
+        )
+        if location_number:
+            entry["location_number"] = location_number
         if item.batch_number:
             entry["lotnumber"] = str(item.batch_number).strip()
         if item.expiry_date:
@@ -651,6 +659,9 @@ class KingdeeSalesDeliveryPushService:
             "audit_after_save": bool(config.get("audit_after_save", True)),
         }
 
+        location_number_by_item_id = await build_kingdee_location_number_by_item_id(
+            tenant_id, items, config
+        )
         model = build_kingdee_sales_delivery_model(
             delivery=delivery,
             items=items,
@@ -658,6 +669,7 @@ class KingdeeSalesDeliveryPushService:
             customer_number=customer_number,
             warehouse_number=warehouse_number,
             warehouse_number_by_item_id=warehouse_number_by_item_id,
+            location_number_by_item_id=location_number_by_item_id,
         )
         if not (model.get("billentry") or []) and not dry_run:
             raise BusinessLogicError("销售出库单无有效明细数量或物料编码，无法推送")

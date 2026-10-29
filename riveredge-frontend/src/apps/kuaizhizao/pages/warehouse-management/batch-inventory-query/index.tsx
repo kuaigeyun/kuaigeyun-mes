@@ -12,6 +12,7 @@ import { UniTable } from '../../../../../components/uni-table';
 import {
   MaterialStackedCell,
 } from '../../../../../components/uni-table/stackedPrimaryColumn';
+import { StatusTag } from '../../../../../constants/statusBadges';
 import { apiRequest } from '../../../../../services/api';
 import { warehouseApi } from '../../../../master-data/services/warehouse';
 import {
@@ -41,6 +42,7 @@ interface BatchInventoryItem {
   material_unit?: string | null;
   batch_no: string;
   production_date: string | null;
+  shelf_life_days?: number | null;
   expiry_date: string | null;
   quantity: number;
   in_transit_quantity?: number;
@@ -121,6 +123,14 @@ function renderInTransitCell(record: BatchInventoryItem, t: (key: string) => str
 }
 
 /** 与后端 format_batch_no_for_display 一致：不展示过账占位 DEFAULT */
+const batchInventoryDateCellStyle: React.CSSProperties = {
+  display: 'inline-flex',
+  alignItems: 'center',
+  minHeight: 22,
+  lineHeight: '22px',
+  gap: 6,
+};
+
 function formatBatchNoForDisplay(batchNo?: string | null): string {
   const bn = String(batchNo ?? '').trim();
   if (!bn || bn.toUpperCase() === 'DEFAULT') return '';
@@ -136,7 +146,7 @@ function renderAlertCell(record: BatchInventoryItem, t: (key: string) => string)
   else if (status === 'expired') color = 'error';
   else if (status === 'normal') color = 'success';
 
-  const tag = <Tag color={color}>{label}</Tag>;
+  const tag = <StatusTag color={color}>{label}</StatusTag>;
   if (record.alert_message && status !== 'normal') {
     return (
       <Popover content={<Typography.Text style={{ fontSize: 12 }}>{record.alert_message}</Typography.Text>}>
@@ -145,6 +155,14 @@ function renderAlertCell(record: BatchInventoryItem, t: (key: string) => string)
     );
   }
   return tag;
+}
+
+function renderBatchStockStatus(status: string) {
+  let color: string = 'default';
+  if (status === '已过期') color = 'error';
+  else if (status === '无库存') color = 'warning';
+  else if (status === '在库') color = 'success';
+  return <StatusTag color={color}>{status}</StatusTag>;
 }
 
 const BatchInventoryQuery: React.FC = () => {
@@ -382,34 +400,69 @@ const BatchInventoryQuery: React.FC = () => {
       {
         title: t('app.kuaizhizao.batchInventoryQuery.colProductionDate'),
         dataIndex: 'production_date',
+        key: 'production_date',
         width: 132,
         minWidth: 132,
         uniTableKeepWidth: true,
         resizable: false,
-        valueType: 'date',
         sorter: true,
-        render: (_, record) => record.production_date || '-',
+        render: (_, record) => (
+          <span style={batchInventoryDateCellStyle}>{record.production_date || '—'}</span>
+        ),
+      },
+      {
+        title: t('app.kuaizhizao.batchInventoryQuery.colShelfLifeDays'),
+        dataIndex: 'shelf_life_days',
+        key: 'shelf_life_days',
+        width: 88,
+        minWidth: 88,
+        uniTableKeepWidth: true,
+        resizable: false,
+        align: 'right',
+        hideInSearch: true,
+        render: (_, record) => {
+          const days = record.shelf_life_days;
+          if (days == null || days < 1) return '—';
+          return (
+            <span
+              style={{
+                ...batchInventoryDateCellStyle,
+                width: '100%',
+                justifyContent: 'flex-end',
+              }}
+            >
+              {days}
+              {t('app.master-data.materialForm.shelfLifeDayUnit')}
+            </span>
+          );
+        },
       },
       {
         title: t('app.kuaizhizao.batchInventoryQuery.colExpiryDate'),
         dataIndex: 'expiry_date',
-        width: 132,
-        minWidth: 132,
+        key: 'expiry_date',
+        width: 148,
+        minWidth: 148,
         uniTableKeepWidth: true,
         resizable: false,
-        valueType: 'date',
         sorter: true,
         render: (_, record) => {
-          if (!record.expiry_date) return '-';
+          if (!record.expiry_date) {
+            return <span style={batchInventoryDateCellStyle}>—</span>;
+          }
           const isExpired = dayjs(record.expiry_date).isBefore(dayjs());
           const isNearExpiry = dayjs(record.expiry_date).diff(dayjs(), 'day') <= 30;
 
           return (
-            <Space>
+            <span style={batchInventoryDateCellStyle}>
               {record.expiry_date}
-              {isExpired && <Tag color="red">{t('app.kuaizhizao.warehouseCommon.tagExpired')}</Tag>}
-              {!isExpired && isNearExpiry && <WarningOutlined style={{ color: '#faad14' }} />}
-            </Space>
+              {isExpired ? (
+                <Tag color="red">{t('app.kuaizhizao.warehouseCommon.tagExpired')}</Tag>
+              ) : null}
+              {!isExpired && isNearExpiry ? (
+                <WarningOutlined style={{ color: '#faad14', fontSize: 14 }} />
+              ) : null}
+            </span>
           );
         },
       },
@@ -459,17 +512,14 @@ const BatchInventoryQuery: React.FC = () => {
       {
         title: t('app.kuaizhizao.warehouseInventory.colAlert'),
         dataIndex: 'alert_label',
-        width: 96,
-        minWidth: 96,
-        uniTableKeepWidth: true,
-        resizable: false,
-        align: 'center',
+        fixed: 'right',
         hideInSearch: true,
         render: (_, record) => renderAlertCell(record, t),
       },
       {
         title: t('app.kuaizhizao.batchInventoryQuery.colSupplierBatchNo'),
         dataIndex: 'supplier_batch_no',
+        key: 'supplier_batch_no',
         width: 120,
         minWidth: 120,
         uniTableKeepWidth: true,
@@ -477,29 +527,22 @@ const BatchInventoryQuery: React.FC = () => {
         render: (_, record) => record.supplier_batch_no || '-',
       },
       {
-        title: t('common.status'),
-        dataIndex: 'status',
-        width: 100,
-        minWidth: 100,
-        uniTableKeepWidth: true,
-        resizable: false,
-        render: (_, record) => {
-          let color = 'default';
-          if (record.status === '已过期') color = 'red';
-          else if (record.status === '无库存') color = 'orange';
-          else if (record.status === '在库') color = 'green';
-
-          return <Tag color={color}>{record.status}</Tag>;
-        },
-      },
-      {
         title: t('app.kuaizhizao.warehouseReports.colWarehouse'),
         dataIndex: 'warehouse_name',
+        key: 'warehouse_name',
         width: 120,
         minWidth: 120,
         uniTableKeepWidth: true,
         resizable: false,
         render: (_, record) => record.warehouse_name || '-',
+      },
+      {
+        title: t('common.status'),
+        key: 'lifecycle',
+        dataIndex: 'status',
+        fixed: 'right',
+        hideInSearch: true,
+        render: (_, record) => renderBatchStockStatus(record.status),
       },
     ],
     [t]
@@ -592,14 +635,15 @@ const BatchInventoryQuery: React.FC = () => {
         t('common.unit'),
         t('app.kuaizhizao.batchInventoryQuery.colBatchNo'),
         t('app.kuaizhizao.batchInventoryQuery.colProductionDate'),
+        t('app.kuaizhizao.batchInventoryQuery.colShelfLifeDays'),
         t('app.kuaizhizao.batchInventoryQuery.colExpiryDate'),
         t('app.kuaizhizao.warehouseReports.colStockQty'),
         t('app.kuaizhizao.warehouseInventory.colLocation'),
         t('app.kuaizhizao.warehouseInventory.colInTransit'),
         t('app.kuaizhizao.warehouseInventory.colAlert'),
         t('app.kuaizhizao.batchInventoryQuery.colSupplierBatchNo'),
-        t('common.status'),
         t('app.kuaizhizao.warehouseReports.colWarehouse'),
+        t('common.status'),
       ];
       const lines = items.map((r) =>
         [
@@ -612,14 +656,17 @@ const BatchInventoryQuery: React.FC = () => {
           r.material_unit,
           formatBatchNoForDisplay(r.batch_no) || '—',
           r.production_date,
+          r.shelf_life_days != null && r.shelf_life_days >= 1
+            ? `${r.shelf_life_days}${t('app.master-data.materialForm.shelfLifeDayUnit')}`
+            : '—',
           r.expiry_date,
           r.quantity,
           formatInventoryLocationDisplay(r) || '-',
           r.in_transit_quantity ?? 0,
           r.alert_label,
           r.supplier_batch_no,
-          r.status,
           r.warehouse_name || '-',
+          r.status,
         ]
           .map(escapeCsv)
           .join(',')
@@ -665,7 +712,7 @@ const BatchInventoryQuery: React.FC = () => {
         headerActions={tableHeaderActions}
         actionRef={actionRef}
         columns={alignProColumns(columns, WAREHOUSE_DOC_LIST_FIELD_RANK)}
-        columnPersistenceId="apps.kuaizhizao.pages.warehouse-management.batch-inventory-query-width-v4"
+        columnPersistenceId="apps.kuaizhizao.pages.warehouse-management.batch-inventory-query-width-v9"
         request={fetchBatchInventory}
         showAdvancedSearch
         skipFuzzyPinyinClientFilter

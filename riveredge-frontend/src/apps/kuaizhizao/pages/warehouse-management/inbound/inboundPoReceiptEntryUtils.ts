@@ -32,8 +32,8 @@ function storageLocationAreaId(loc: StorageLocationListItem): number | null {
 }
 
 /**
- * 某仓库可选库位：该仓下属库区上的库位 + 未挂库区的独立仓位（金蝶 bd_location）。
- * 与 MaterialForm 默认库位过滤一致，禁止只查「仓库→库区→库位」漏掉独立仓位。
+ * 某仓库可选库位：本仓库区下 + 直挂本仓 + 未挂库区/仓库的独立仓位（金蝶）。
+ * 禁止只查「仓库→库区→库位」漏掉直挂与独立仓位。
  */
 export async function fetchStorageLocationsForWarehouse(
   warehouseId: number,
@@ -80,7 +80,14 @@ export async function fetchStorageLocationsForWarehouse(
   return locs
     .filter((l) => {
       const areaId = storageLocationAreaId(l);
-      return areaId == null || allowedAreaIds.has(areaId);
+      const locWh = Number(
+        (l as { warehouseId?: number; warehouse_id?: number }).warehouseId ??
+          (l as { warehouse_id?: number }).warehouse_id ??
+          0,
+      );
+      if (areaId != null) return allowedAreaIds.has(areaId);
+      if (Number.isFinite(locWh) && locWh > 0) return locWh === wid;
+      return true;
     })
     .map((l) => {
       const areaId = storageLocationAreaId(l);

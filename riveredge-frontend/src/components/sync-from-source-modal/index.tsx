@@ -31,12 +31,13 @@ import { formatDateTimeBySiteSetting } from '../../utils/format';
 import {
   formatSyncErrorMessage,
   isInactiveSyncSourceError,
+  syncStepBindingConfigured,
 } from './syncSourceUtils';
 import { SyncSourceSettingModal } from './SyncSourceSettingModal';
 import type {
-  SyncBinding,
   SyncFromSourceConfig,
   SyncFromSourceResult,
+  SyncPrerequisiteStep,
   SyncProgressItem,
   SyncSourceType,
   SyncTargetField,
@@ -521,6 +522,7 @@ export const SyncFromSourceModal: React.FC<SyncFromSourceModalProps> = ({
 
     setSyncing(true);
     const prerequisiteSteps = config.prerequisiteSteps ?? [];
+    const followUpSteps = config.followUpSteps ?? [];
     const mainStepId = 'main';
     const progressItems: SyncProgressItem[] = [
       ...prerequisiteSteps.map((step) => ({
@@ -533,6 +535,11 @@ export const SyncFromSourceModal: React.FC<SyncFromSourceModalProps> = ({
         titleKey: config.mainStepTitleKey ?? config.titleKey,
         status: 'wait' as const,
       },
+      ...followUpSteps.map((step) => ({
+        id: step.id,
+        titleKey: step.titleKey,
+        status: 'wait' as const,
+      })),
     ];
     setSyncProgress(progressItems);
 
@@ -544,48 +551,43 @@ export const SyncFromSourceModal: React.FC<SyncFromSourceModalProps> = ({
       setSyncProgress([...progressState]);
     };
 
-    try {
-      for (const step of prerequisiteSteps) {
+    const runOrchestrationSteps = async (steps: SyncPrerequisiteStep[]) => {
+      for (const step of steps) {
+        patchProgress(step.id, {
+          status: 'process',
+          description: t('components.syncFromSource.stepWorking'),
+        });
+        try {
+          const binding = await step.getBinding();
+          if (!syncStepBindingConfigured(binding)) {
+            patchProgress(step.id, {
+              status: 'skip',
+              description: t('components.syncFromSource.prerequisiteNotConfigured'),
+            });
+            continue;
+          }
           patchProgress(step.id, {
             status: 'process',
-            description: t('components.syncFromSource.stepWorking'),
+            description: t('components.syncFromSource.stepConnecting'),
           });
-          try {
-            const binding = await step.getBinding();
-            const hasBinding =
-              Boolean(binding.source_type) &&
-              Boolean(binding.field_mapping) &&
-              Object.keys(binding.field_mapping).length > 0;
-            if (!hasBinding) {
+          const stepResult = await step.syncFromSource(
+            {
+              save_binding: false,
+              incremental: true,
+              active_only: activeOnly,
+            },
+            (message) => {
               patchProgress(step.id, {
-                status: 'skip',
-                description: t('components.syncFromSource.prerequisiteNotConfigured'),
+                status: 'process',
+                description: message,
               });
-              continue;
-            }
-            // 关联同步：有成功水位则只拉增量；流式回报当前处理事务
-            patchProgress(step.id, {
-              status: 'process',
-              description: t('components.syncFromSource.stepConnecting'),
-            });
-            const stepResult = await step.syncFromSource(
-              {
-                save_binding: false,
-                incremental: true,
-                active_only: activeOnly,
-              },
-              (message) => {
-                patchProgress(step.id, {
-                  status: 'process',
-                  description: message,
-                });
-              },
-            );
-            patchProgress(step.id, {
-              status: stepResult.failed > 0 ? 'error' : 'finish',
-              description: formatStepResult(stepResult),
-            });
-          } catch (error: unknown) {
+            },
+          );
+          patchProgress(step.id, {
+            status: stepResult.failed > 0 ? 'error' : 'finish',
+            description: formatStepResult(stepResult),
+          });
+        } catch (error: unknown) {
           const detail = formatSyncErrorMessage(error, t(config.failedKey));
           if (isInactiveSyncSourceError(error)) {
             patchProgress(step.id, {
@@ -600,6 +602,10 @@ export const SyncFromSourceModal: React.FC<SyncFromSourceModalProps> = ({
           }
         }
       }
+    };
+
+    try {
+      await runOrchestrationSteps(prerequisiteSteps);
 
       patchProgress(mainStepId, {
         status: 'process',
@@ -635,6 +641,8 @@ export const SyncFromSourceModal: React.FC<SyncFromSourceModalProps> = ({
         status: result.failed > 0 || (wrote === 0 && !incrementalNoop) ? 'error' : 'finish',
         description: formatStepResult(result),
       });
+
+      await runOrchestrationSteps(followUpSteps);
 
       onComplete?.(result);
       setHistoryRefreshNonce((n) => n + 1);

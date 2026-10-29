@@ -26,6 +26,7 @@ _MASTER_DATA_HISTORY_ENTITIES = frozenset(
         "storage_location",
         "unit",
         "material",
+        "material_multi_unit",
         "material_group",
         "engineering_bom",
         "process_operation",

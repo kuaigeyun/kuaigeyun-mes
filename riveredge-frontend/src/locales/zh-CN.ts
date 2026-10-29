@@ -2670,6 +2670,20 @@ export default {
     '共 {{count}} 个编码；所选参数当前展示第 1 批 {{shown}} 个。正式同步共 {{batches}} 批（pageSize={{pageSize}}）',
   'components.syncFromSource.materialCodeFilter': '筛选编码后删除',
   'components.syncFromSource.removeFilteredCodes': '删除当前筛选',
+  'components.syncFromSource.warehouseNumberRequiredForPreview':
+    '苍穹仓库仓位关系接口要求 data.warehouse_number：请编辑参数填入仓库编码，或启用下方批量填入并加载本系统仓库编码',
+  'components.syncFromSource.warehouseFillTitle': '用本系统仓库编码分批调用',
+  'components.syncFromSource.warehouseFillEnableHint':
+    '开启后按本地仓库编码逐个填入 data.warehouse_number 拉取关系；预览与正式同步均需要。',
+  'components.syncFromSource.warehouseFillHint':
+    '苍穹按单仓查询；加载本系统仓库编码后，将逐个填入 data.warehouse_number 拉取关系。',
+  'components.syncFromSource.loadWarehouseCodes': '查询本系统仓库编码',
+  'components.syncFromSource.warehouseCodesEmpty': '本系统暂无可用仓库编码，请先同步仓库',
+  'components.syncFromSource.warehouseCodesLoadFailed': '查询仓库编码失败',
+  'components.syncFromSource.warehouseCodesLoaded':
+    '已加载 {{count}} 个仓库编码，将分 {{batches}} 批调用（每批 {{pageSize}} 个仓库）',
+  'components.syncFromSource.warehouseCodesSummary':
+    '共 {{count}} 个仓库；请求体展示当前第 1 仓。正式同步共 {{batches}} 批',
   'components.syncFromSource.saveBinding': '记住同步配置',
   'components.syncFromSource.activeOnly': '仅同步有效/未完成',
   'components.syncFromSource.activeOnlyOn': '开',
@@ -17862,7 +17876,8 @@ export default {
   'app.kuaizhizao.batchInventoryQuery.headerTitle': '批次库存查询',
   'app.kuaizhizao.batchInventoryQuery.colBatchNo': '批号',
   'app.kuaizhizao.batchInventoryQuery.colProductionDate': '生产日期',
-  'app.kuaizhizao.batchInventoryQuery.colExpiryDate': '有效期',
+  'app.kuaizhizao.batchInventoryQuery.colShelfLifeDays': '有效期',
+  'app.kuaizhizao.batchInventoryQuery.colExpiryDate': '有效期至',
   'app.kuaizhizao.batchInventoryQuery.colSupplierBatchNo': '供应商批号',
   'app.kuaizhizao.batchInventoryQuery.showExpiredBatches': '显示过期批次',
   'app.kuaizhizao.batchInventoryQuery.hideExpiredBatches': '隐藏过期批次',
@@ -23543,7 +23558,29 @@ export default {
   'app.master-data.workstations.importSuccess': '成功导入 {{count}} 条工位数据',
   'app.master-data.warehouses.getListFailed': '获取仓库列表失败',
   'app.master-data.warehouses.syncFromSource': '同步仓库',
-  'app.master-data.warehouses.syncHint': '从外部系统同步仓库到仓库管理',
+  'app.master-data.warehouses.syncHint':
+    '确认同步后将依次同步仓库、仓库库位关系（按关系建立/更新库位）、再同步 bd_location 库位明细（须在「库位同步」与库位页配置来源）',
+  'app.master-data.warehouses.syncStep.warehouse': '同步仓库',
+  'app.master-data.warehouses.syncStep.location': '同步库位',
+  'app.master-data.warehouses.syncStep.locationRef': '同步库位所属仓库',
+  'app.master-data.warehouses.locationSync': '库位同步',
+  'app.master-data.warehouses.locationRefSyncMapping': '库位关系映射',
+  'app.master-data.warehouses.locationRefSyncFromSource': '库位关系同步',
+  'app.master-data.warehouses.locationRefSyncHint':
+    '苍穹 query 要求 data.warehouse_number：来源设置中编辑参数，开启批量填入并加载本系统仓库编码；正式同步未配置时也会按本地仓库自动分批',
+  'app.master-data.warehouses.locationRefSyncApiHint':
+    '按仓库编码分批拉取关系；本地无库位则按关系新建并挂所属仓库，不新建仓库',
+  'app.master-data.warehouses.locationRefSyncDatasetHint':
+    '按关系写入库位：不存在则新建（编码、名称、所属仓库），已存在则更新归属与名称',
+  'app.master-data.warehouses.locationRefSyncComplete':
+    '关系同步完成：新建 {{created}}，更新 {{updated}}，跳过 {{skipped}}',
+  'app.master-data.warehouses.locationRefSyncPartial':
+    '关系同步完成：新建 {{created}}，更新 {{updated}}，跳过 {{skipped}}，失败 {{failed}}',
+  'app.master-data.warehouses.locationRefSyncField.locationName': '库位名称',
+  'app.master-data.warehouses.locationRefSyncFailed': '库位关系同步失败',
+  'app.master-data.warehouses.locationRefSyncField.locationCode': '库位编码',
+  'app.master-data.warehouses.locationRefSyncField.warehouseCode': '仓库编码',
+  'app.master-data.warehouses.locationRefSyncField.isDefaultLoc': '默认仓位',
   'app.master-data.warehouses.syncApiHint': '确认同步后将按字段映射写入仓库档案',
   'app.master-data.warehouses.syncDatasetHint': '确认同步后将按字段映射写入仓库档案',
   'app.master-data.warehouses.syncComplete': '同步完成：新建 {{created}}，更新 {{updated}}，跳过 {{skipped}}',
@@ -23578,6 +23615,8 @@ export default {
   'app.master-data.warehouses.getDetailFailed': '获取仓库详情失败',
   'app.master-data.storageAreas.getDetailFailed': '获取库区详情失败',
   'app.master-data.storageLocations.getDetailFailed': '获取库位详情失败',
+  'app.master-data.warehouses.storageAreaCount': '库区数量',
+  'app.master-data.warehouses.storageLocationCount': '库位数量',
   'app.master-data.warehouses.code': '仓库编码',
   'app.master-data.warehouses.name': '仓库名称',
   'app.master-data.warehouses.detailTitle': '仓库详情',
@@ -23622,6 +23661,7 @@ export default {
   'app.master-data.storageAreas.importTip': '提示：所属仓库列仅支持填写仓库编号（如：{{code}}）',
   'app.master-data.storageLocations.code': '库位编码',
   'app.master-data.storageLocations.name': '库位名称',
+  'app.master-data.storageLocations.warehouse': '所属仓库',
   'app.master-data.storageLocations.storageArea': '所属库区',
   'app.master-data.storageLocations.detailTitle': '库位详情',
   'app.master-data.storageLocations.deleteConfirm': '确定要删除这个库位吗？',
@@ -25957,11 +25997,13 @@ export default {
   'field.storageArea.quickAddWarehouse': '快速新增仓库',
   'field.storageLocation.code': '库位编码',
   'field.storageLocation.name': '库位名称',
+  'field.storageLocation.warehouseId': '所属仓库',
   'field.storageLocation.storageAreaId': '所属库区',
   'field.storageLocation.codePlaceholder': '请输入库位编号',
   'field.storageLocation.codeRequired': '请输入库位编号',
   'field.storageLocation.nameRequired': '请输入库位名称',
-  'field.storageLocation.storageAreaIdPlaceholder': '请选择库区',
+  'field.storageLocation.warehouseIdPlaceholder': '请选择仓库（可直挂，不选库区）',
+  'field.storageLocation.storageAreaIdPlaceholder': '请选择库区（可选）',
   'field.storageLocation.storageAreaIdRequired': '请选择库区',
   'field.storageLocation.codeAutoGenerated': '请输入{{label}}',
   'field.storageLocation.createTitle': '新建库位',
@@ -32403,6 +32445,50 @@ export default {
   'pages.dashboard.updateLogTab.all': '全部',
   'pages.dashboard.updateLogTab.dedicated': '定制',
   'pages.dashboard.updateLog.badge.dedicated': '定制',
+  'pages.dashboard.updateLog.entries.warehouse-list-area-location-count-r01.title':
+    '仓库列表展示库区与库位数量',
+  'pages.dashboard.updateLog.entries.warehouse-list-area-location-count-r01.description':
+    '仓库管理列表增加库区数量、库位数量两列，便于确认各仓是否已维护库区或库位',
+  'pages.dashboard.updateLog.entries.batch-inventory-status-alert-fixed-r01.title':
+    '批次库存状态与预警列右固定并居中',
+  'pages.dashboard.updateLog.entries.batch-inventory-status-alert-fixed-r01.description':
+    '批次库存查询将「状态」「库存预警」固定在表格右侧，均按状态列用实心 StatusTag 居中展示，横滚时仍可对照查看。',
+  'pages.dashboard.updateLog.entries.batch-inventory-shelf-life-column-r01.title':
+    '批次库存增加有效期列并重命名有效期至',
+  'pages.dashboard.updateLog.entries.batch-inventory-shelf-life-column-r01.description':
+    '批次库存查询新增物料保质期天数列（有效期），原日期列改为有效期至；有效期至与生产日期同行垂直对齐，过期/临期标识不再把日期行挤偏。',
+  'pages.dashboard.updateLog.entries.batch-inventory-shelf-life-expiry-r01.title':
+    '批次库存有效期关联物料保质期',
+  'pages.dashboard.updateLog.entries.batch-inventory-shelf-life-expiry-r01.description':
+    '批次库存查询与批号台账展示时，若批号已有生产日期且物料启用保质期管理，有效期按「生产日期 + 保质期天数」展示并回填空值；保存物料保质期设置时会同步更新该物料历史批号。',
+  'pages.dashboard.updateLog.entries.kingdee-push-source-location-code-r01.title':
+    '金蝶回写库位号与本地编码分离',
+  'pages.dashboard.updateLog.entries.kingdee-push-source-location-code-r01.description':
+    '推送出入库等单据时，分录 location_number 优先用苍穹仓位号（source_location_code），本地 W1004_0101 等拆分编码仍可用于仓内业务；关系或库位同步后会回填该字段',
+  'pages.dashboard.updateLog.entries.warelocareference-multi-wh-location-r01.title':
+    '多仓共用库位编码按仓拆分',
+  'pages.dashboard.updateLog.entries.warelocareference-multi-wh-location-r01.description':
+    '如同一「无货架」挂多个仓库，关系同步会为每个仓库生成独立库位（编码 仓库_库位）并写入所属仓库',
+  'pages.dashboard.updateLog.entries.warelocareference-upsert-location-r01.title':
+    '库位关系同步改为按关系建立库位',
+  'pages.dashboard.updateLog.entries.warelocareference-upsert-location-r01.description':
+    '仓库仓位关系同步会以 location_number/location_name 新建或更新本地库位及所属仓库；一键同步顺序为先关系后 bd_location 补全',
+  'pages.dashboard.updateLog.entries.warelocareference-warehouse-number-batch-r01.title':
+    '库位关系同步支持按仓库编码分批查询',
+  'pages.dashboard.updateLog.entries.warelocareference-warehouse-number-batch-r01.description':
+    '苍穹仓库仓位关系 query 要求 data.warehouse_number；来源设置可加载本系统仓库编码预览，正式同步也会按本地仓库自动分批拉取',
+  'pages.dashboard.updateLog.entries.warehouse-orchestrated-sync-r01.title':
+    '仓库页一键同步仓库库位与所属关系',
+  'pages.dashboard.updateLog.entries.warehouse-orchestrated-sync-r01.description':
+    '仓库列表「同步仓库」将依次同步仓库、库位并写入库位所属仓库；库位关系可在「库位关系映射」中配置苍穹 query_warelocareference 接口',
+  'pages.dashboard.updateLog.entries.cosmic-warelocareference-query-preset-r01.title':
+    '接口库新增苍穹仓库仓位关系查询',
+  'pages.dashboard.updateLog.entries.cosmic-warelocareference-query-preset-r01.description':
+    '金蝶AI苍穹常用接口包增加「苍穹查询仓库仓位关系」（bd_warelocareference/query），可拉取仓库与仓位对应及默认仓位；重新加载常用接口后即可测试。',
+  'pages.dashboard.updateLog.entries.storage-location-direct-warehouse-r01.title':
+    '库位可挂库区也可直接归属仓库',
+  'pages.dashboard.updateLog.entries.storage-location-direct-warehouse-r01.description':
+    '库位新增可选所属仓库：可只选仓库直挂，或再选该仓库下库区；出入库下拉含直挂库位，金蝶未挂归属的独立仓位仍可用。',
   'pages.dashboard.updateLog.entries.cosmic-location-omit-empty-data-r01.title':
     '仓位同步不再误删空 data 导致苍穹报错',
   'pages.dashboard.updateLog.entries.cosmic-location-omit-empty-data-r01.description':

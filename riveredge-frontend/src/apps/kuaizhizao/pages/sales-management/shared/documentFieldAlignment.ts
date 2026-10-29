@@ -791,6 +791,8 @@ export const GLOBAL_DOC_LIST_FIELD_RANK = {
   master_warehouse_type: 20.31,
   master_warehouse_workshop_name: 15.21,
   master_warehouse_work_center_name: 15.22,
+  master_warehouse_storage_area_count: 15.23,
+  master_warehouse_storage_location_count: 15.24,
   /** 轻财务收/付款：退款执行态 Marker */
   refund_execution_status: 34.35,
   /** 工单委外：已发料数量（紧接金额；下推进度 50 须排在其后） */

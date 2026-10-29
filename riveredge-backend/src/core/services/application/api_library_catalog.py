@@ -45,7 +45,8 @@ def _build_kingdee_cosmic_pack() -> ApiLibraryPackDefinition:
         "pack_id": "kingdee_cosmic",
         "name": "金蝶AI苍穹 OpenAPI",
         "description": (
-            "金蝶AI苍穹开放平台常用接口：入站含物料、单位、分组、供应商、客户、仓库、仓位、库存余额"
+            "金蝶AI苍穹开放平台常用接口：入站含物料、单位、分组、供应商、客户、仓库、仓位、"
+            "仓库仓位关系、库存余额"
             "（getInventoryAvbQty）、即时库存明细（getInventoryDetail）、采购订单 query；"
             "出站含采购入库单新增（标品 im_purinbill/add）、"
             "【自定义】含验收人新增（fd81/im_purinbill/add2）、"

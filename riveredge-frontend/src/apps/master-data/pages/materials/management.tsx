@@ -120,9 +120,11 @@ import {
 } from '../../../../components/layout-templates/constants'
 import { MaterialForm } from '../../components/MaterialForm'
 import MaterialSyncFromSourceModal from '../../components/MaterialSyncFromSourceModal'
+import MaterialMultiUnitSyncFromSourceModal from '../../components/MaterialMultiUnitSyncFromSourceModal'
 import MaterialGroupSyncFromSourceModal from '../../components/MaterialGroupSyncFromSourceModal'
 import MaterialDocumentPushPanel from '../../components/MaterialDocumentPushPanel'
 import { SyncFreshnessBadge } from '../../../../components/sync-from-source-modal/SyncFreshnessBadge'
+import { UniSyncButton } from '../../../../components/uni-sync'
 import { SyncPushHubButton } from '../../../../components/sync-push-hub'
 import { useToolbarSyncPushFlags } from '../../../../hooks/useToolbarSyncPushFlags'
 import { MaterialGroupFormModal } from '../../components/MaterialGroupFormModal'
@@ -289,7 +291,13 @@ function MaterialListStackedCell({
 }
 
 // 导入服务和类型
-import { materialApi, materialGroupApi, getMaterialSyncBinding, getMaterialGroupSyncBinding } from '../../services/material'
+import {
+  materialApi,
+  materialGroupApi,
+  getMaterialSyncBinding,
+  getMaterialMultiUnitSyncBinding,
+  getMaterialGroupSyncBinding,
+} from '../../services/material'
 import { customerApi, unwrapSupplyPagedList } from '../../services/supply-chain'
 import type { Customer } from '../../types/supply-chain'
 import { drawingApi, type EngineeringDrawing } from '../../services/drawing'

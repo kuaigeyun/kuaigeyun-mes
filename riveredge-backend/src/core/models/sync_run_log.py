@@ -17,6 +17,7 @@ SYNC_ENTITY_TYPES = frozenset(
         "storage_location",
         "unit",
         "material",
+        "material_multi_unit",
         "material_group",
         "engineering_bom",
         "process_operation",

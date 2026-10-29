@@ -319,3 +319,46 @@ export async function syncStorageLocationsFromSource(payload: {
   );
 }
 
+export type WarehouseLocationRefSyncBinding = WarehouseSyncBinding;
+export type WarehouseLocationRefSyncFromSourceResult = WarehouseSyncFromSourceResult;
+
+export async function getWarehouseLocationRefSyncBinding(): Promise<WarehouseLocationRefSyncBinding> {
+  return api.get('/apps/master-data/warehouse/warehouses/location-ref/sync-binding');
+}
+
+export async function listWarehouseLocationRefSyncRunHistory(params: {
+  skip?: number;
+  limit?: number;
+}): Promise<DocumentPushRunHistoryListResponse> {
+  return apiRequest(
+    '/apps/master-data/warehouse/warehouses/location-ref/sync-run-history',
+    {
+      params: {
+        skip: params.skip ?? 0,
+        limit: params.limit ?? 20,
+      },
+    },
+  );
+}
+
+export async function syncWarehouseLocationRefsFromSource(payload: {
+  source_type?: 'api' | 'dataset';
+  api_uuid?: string;
+  dataset_uuid?: string;
+  field_mapping?: Record<string, string>;
+  save_binding?: boolean;
+  sync_mode?: string;
+  schedule_interval_minutes?: number;
+  incremental?: boolean;
+  active_only?: boolean;
+}): Promise<WarehouseLocationRefSyncFromSourceResult> {
+  return apiRequest<WarehouseLocationRefSyncFromSourceResult>(
+    '/apps/master-data/warehouse/warehouses/location-ref/sync-from-source',
+    {
+      method: 'POST',
+      data: payload,
+      timeoutMs: 600_000,
+    },
+  );
+}
+

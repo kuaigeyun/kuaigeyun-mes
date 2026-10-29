@@ -201,7 +201,11 @@ class StorageLocationSyncService:
                     deleted_at__isnull=True,
                 ).first()
                 if existing:
-                    update_data = StorageLocationUpdate(name=name, is_active=is_active)
+                    update_data = StorageLocationUpdate(
+                        name=name,
+                        is_active=is_active,
+                        source_location_code=code.strip().upper(),
+                    )
                     await WarehouseService.update_storage_location(
                         tenant_id,
                         existing.uuid,
@@ -223,6 +227,7 @@ class StorageLocationSyncService:
                 else:
                     create_data = StorageLocationCreate(
                         code=code,
+                        source_location_code=code.strip().upper(),
                         name=name,
                         is_active=is_active,
                         storage_area_id=None,

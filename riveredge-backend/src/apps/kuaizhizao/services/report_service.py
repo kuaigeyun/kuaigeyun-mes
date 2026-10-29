@@ -2867,6 +2867,17 @@ class ReportService:
                 balance["brand"] = getattr(material, "brand", None)
                 balance["texture"] = getattr(material, "texture", None)
                 balance["model"] = getattr(material, "model", None)
+                if bool(getattr(material, "shelf_life_managed", False)):
+                    raw_days = getattr(material, "shelf_life_days", None)
+                    try:
+                        parsed = int(raw_days) if raw_days is not None else None
+                        balance["shelf_life_days"] = (
+                            parsed if parsed is not None and parsed >= 1 else None
+                        )
+                    except (TypeError, ValueError):
+                        balance["shelf_life_days"] = None
+                else:
+                    balance["shelf_life_days"] = None
                 # 即时库存单位跟当前物料基础单位，不用线边快照残留的旧编码
                 base_unit = str(getattr(material, "base_unit", None) or "").strip()
                 if base_unit:
@@ -3227,6 +3238,7 @@ class ReportService:
         logger.info(f"query_batch_inventory: material_id={material_id}, material_ids={material_ids}, include_sales_commitment={include_sales_commitment}")
         from apps.master_data.constants.batch_quality_status import QUALIFIED
         from apps.master_data.models.material_batch import MaterialBatch
+        from apps.master_data.services.material_batch_service import MaterialBatchService
         from apps.kuaizhizao.models.line_side_inventory import LineSideInventory
         from tortoise.expressions import Q
         query = MaterialBatch.filter(
@@ -3337,9 +3349,16 @@ class ReportService:
             )
             if not self._material_batch_matches_warehouse_filter(resolved_wh_id, main_warehouse_filter_id):
                 continue
+            material_row = getattr(b, "material", None)
+            effective_expiry = MaterialBatchService.effective_expiry_date(
+                batch=b,
+                material=material_row,
+            )
             status = b.status
-            if b.expiry_date and b.expiry_date < date.today(): status = "已过期"
-            elif (b.quantity or 0) <= 0: status = "无库存"
+            if effective_expiry and effective_expiry < date.today():
+                status = "已过期"
+            elif (b.quantity or 0) <= 0:
+                status = "无库存"
             items.append({
                 "id": 1000000 + b.id, 
                 "material_id": b.material_id, 
@@ -3347,7 +3366,7 @@ class ReportService:
                 "material_name": b.material.name if b.material else "UNKNOWN", 
                 "batch_no": self._normalize_batch_no_for_report(b.batch_no), 
                 "production_date": to_api_isoformat(b.production_date) if b.production_date else None,
-                "expiry_date": to_api_isoformat(b.expiry_date) if b.expiry_date else None,
+                "expiry_date": to_api_isoformat(effective_expiry) if effective_expiry else None,
                 "supplier_batch_no": b.supplier_batch_no,
                 "quantity": float(b.quantity or 0), 
                 "status": status, 

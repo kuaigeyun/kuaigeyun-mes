@@ -43,7 +43,11 @@ import {
   withKingdeePreviewLimit,
 } from './syncSourceUtils';
 import { executeDatasetQuery } from '../../services/dataset';
-import { ensureCosmicListRequestData, resolveCallPageSize, setByPath } from './syncCallParams';
+import {
+  ensureCosmicListRequestData,
+  resolveBatchFillChunkSize,
+  setByPath,
+} from './syncCallParams';
 import { prepareJsonRequestBody } from '../custom-fields/jsonFieldDateShortcuts';
 import type { SyncFromSourceConfig, SyncSourceType, SyncTargetField } from './types';
 import type { SyncSourceDraft } from './syncSourcesDraft';
@@ -275,13 +279,31 @@ export const SyncSourceSettingModal: React.FC<SyncSourceSettingModalProps> = ({
           }) as Record<string, unknown>,
           apiMeta,
         );
+        const dataObj = baseBody.data;
+        const warehouseNumberInBody =
+          dataObj &&
+          typeof dataObj === 'object' &&
+          !Array.isArray(dataObj) &&
+          typeof (dataObj as Record<string, unknown>).warehouse_number === 'string'
+            ? String((dataObj as Record<string, unknown>).warehouse_number).trim()
+            : '';
+        const needsWarehouseNumber =
+          apiMeta.path.toLowerCase().includes('bd_warelocareference') ||
+          apiMeta.code.toLowerCase().includes('query_warelocareference');
+        if (
+          needsWarehouseNumber &&
+          !batchFillValues?.length &&
+          !warehouseNumberInBody
+        ) {
+          messageApi.warning(t('components.syncFromSource.warehouseNumberRequiredForPreview'));
+          setExecuting(false);
+          return;
+        }
         if (batchFillPath && batchFillValues?.length) {
-          const pageSize = resolveCallPageSize(baseBody);
-          baseBody = setByPath(
-            baseBody,
-            batchFillPath,
-            batchFillValues.slice(0, pageSize).join(','),
-          );
+          const chunkSize = resolveBatchFillChunkSize(baseBody, batchFillPath, apiMeta);
+          const slice = batchFillValues.slice(0, chunkSize);
+          const fillScalar = chunkSize === 1 ? slice[0] : slice.join(',');
+          baseBody = setByPath(baseBody, batchFillPath, fillScalar);
         }
         const previewBody = withKingdeePreviewLimit(baseBody, SYNC_PREVIEW_ROW_LIMIT);
         const preparedParams = requestParams
@@ -717,6 +739,7 @@ export const SyncSourceSettingModal: React.FC<SyncSourceSettingModalProps> = ({
             persistOverride={persistRequestOverride}
             batchFillPath={batchFillPath}
             batchFillValues={batchFillValues}
+            localCodesLoader={config.syncCallParamsLocalCodes}
             onChange={(next) => {
               setRequestBody(next.request_body);
               setRequestParams(next.request_params);

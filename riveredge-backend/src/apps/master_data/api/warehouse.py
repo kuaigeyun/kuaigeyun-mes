@@ -153,6 +153,97 @@ async def sync_warehouses_from_source(
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(e))
 
 
+warehouse_location_ref_sync_service = None
+
+
+def _warehouse_location_ref_sync_service():
+    from apps.common.inbound_sync_gate import inbound_sync_service
+
+    global warehouse_location_ref_sync_service
+    if warehouse_location_ref_sync_service is None:
+        warehouse_location_ref_sync_service = inbound_sync_service(
+            "warehouse_location_ref_sync_service", "WarehouseLocationRefSyncService"
+        )
+    return warehouse_location_ref_sync_service
+
+
+@router.get(
+    "/warehouses/location-ref/sync-binding",
+    response_model=MasterDataSyncBindingOut,
+    summary="仓库库位关系同步绑定配置",
+)
+async def get_warehouse_location_ref_sync_binding(
+    tenant_id: Annotated[int, Depends(get_current_tenant)],
+):
+    return await _warehouse_location_ref_sync_service().get_binding(tenant_id)
+
+
+@router.put(
+    "/warehouses/location-ref/sync-binding",
+    response_model=MasterDataSyncBindingOut,
+    summary="保存仓库库位关系同步绑定配置",
+)
+async def put_warehouse_location_ref_sync_binding(
+    body: MasterDataSyncBindingUpsert,
+    tenant_id: Annotated[int, Depends(get_current_tenant)],
+):
+    try:
+        return await _warehouse_location_ref_sync_service().upsert_binding(tenant_id, body)
+    except ValidationError as e:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(e))
+
+
+@router.get(
+    "/warehouses/location-ref/sync-run-history",
+    summary="仓库库位关系入站同步运行历史（core_sync_run_logs）",
+)
+async def list_warehouse_location_ref_sync_run_history(
+    tenant_id: Annotated[int, Depends(get_current_tenant)],
+    skip: int = Query(0, ge=0),
+    limit: int = Query(20, ge=1, le=100),
+):
+    from apps.kuaizhizao.api.document_push.document_push import (
+        DocumentPushRunHistoryItem,
+        DocumentPushRunHistoryListResponse,
+    )
+    from core.services.data.sync_run_history_service import list_inbound_entity_sync_run_history_rows
+
+    rows, total = await list_inbound_entity_sync_run_history_rows(
+        tenant_id, "warehouse_location_ref", skip=skip, limit=limit
+    )
+    return DocumentPushRunHistoryListResponse(
+        data=[DocumentPushRunHistoryItem.model_validate(row) for row in rows],
+        total=total,
+        success=True,
+    )
+
+
+@router.post(
+    "/warehouses/location-ref/sync-from-source",
+    response_model=MasterDataSyncFromSourceOut,
+    summary="从数据接口或数据集同步仓库库位关系（写入库位所属仓库）",
+)
+async def sync_warehouse_location_refs_from_source(
+    body: MasterDataSyncFromSourceRequest,
+    current_user: Annotated[User, Depends(get_current_user)],
+    tenant_id: Annotated[int, Depends(get_current_tenant)],
+):
+    from apps.master_data.api._sync_from_source_run_log import master_data_sync_from_source_with_run_log
+    from apps.master_data.models.master_data_sync_binding import WarehouseLocationRefSyncBinding
+
+    try:
+        return await master_data_sync_from_source_with_run_log(
+            tenant_id=tenant_id,
+            entity_type="warehouse_location_ref",
+            binding_model=WarehouseLocationRefSyncBinding,
+            run_sync=lambda: _warehouse_location_ref_sync_service().sync_from_source(
+                tenant_id, current_user, body
+            ),
+        )
+    except ValidationError as e:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(e))
+
+
 @router.post("/warehouses", response_model=WarehouseResponse, response_model_by_alias=True, summary="Create warehouse")
 async def create_warehouse(
     data: WarehouseCreate,
@@ -663,6 +754,7 @@ async def list_storage_locations(
     skip: int = Query(0, ge=0, description="跳过数量"),
     limit: int = Query(100, ge=1, le=1000, description="限制数量"),
     storage_area_id: Optional[int] = Query(None, description="库区ID（过滤）"),
+    warehouse_id: Optional[int] = Query(None, description="仓库ID（过滤：直挂本仓或本仓库区下）"),
     is_active: Optional[bool] = Query(None, description="是否启用"),
     keyword: Optional[str] = Query(None, description="关键词（编码或名称模糊匹配）"),
     code: Optional[str] = Query(None, description="库位编码（模糊匹配）"),
@@ -680,6 +772,7 @@ async def list_storage_locations(
     - **skip**: 跳过数量（默认：0）
     - **limit**: 限制数量（默认：100，最大：1000）
     - **storage_area_id**: 库区ID（可选，用于过滤）
+    - **warehouse_id**: 仓库ID（可选，直挂本仓或本仓库区下）
     - **is_active**: 是否启用（可选）
     - **keyword**: 模糊搜索（可选）
     - **sort_field** / **sort_order**: 表格排序（可选）
@@ -689,6 +782,7 @@ async def list_storage_locations(
         skip,
         limit,
         storage_area_id,
+        warehouse_id,
         is_active,
         keyword,
         code,

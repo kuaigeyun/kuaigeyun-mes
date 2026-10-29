@@ -3000,6 +3000,13 @@ class MaterialService:
         apply_update_audit(material, current_user)
         await material.save()
 
+        if bool(getattr(material, "shelf_life_managed", False)) and (
+            "shelf_life_managed" in update_data or "shelf_life_days" in update_data
+        ):
+            from apps.master_data.services.material_batch_service import MaterialBatchService
+
+            await MaterialBatchService.backfill_expiry_for_material(tenant_id, int(material.id))
+
         from apps.master_data.services.material_product_process_service import (
             MaterialProductProcessService,
         )

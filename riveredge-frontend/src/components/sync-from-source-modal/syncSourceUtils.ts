@@ -1,7 +1,23 @@
 /** 将数据接口响应体规范化为预览/映射用的行字典列表 */
 
+import type { SyncBinding } from './types';
+
 /** 预览仅用于字段映射与样例核对；正式同步仍走服务端分页全量拉取 */
 export const SYNC_PREVIEW_ROW_LIMIT = 50;
+
+/** 关联/后续同步步骤是否已配置来源与映射 */
+export function syncStepBindingConfigured(binding: SyncBinding): boolean {
+  if (binding.sources?.length) {
+    return binding.sources.some(
+      (src) => src.field_mapping && Object.keys(src.field_mapping).length > 0,
+    );
+  }
+  return (
+    Boolean(binding.source_type) &&
+    Boolean(binding.field_mapping) &&
+    Object.keys(binding.field_mapping).length > 0
+  );
+}
 
 const KINGDEE_TARGET_ALIASES: Record<string, string[]> = {
   order_code: ['FBillNo', 'BillNo', 'billno'],

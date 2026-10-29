@@ -44,6 +44,94 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'batch-inventory-status-alert-fixed-r01',
+    date: '2026-10-29',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.batch-inventory-status-alert-fixed-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.batch-inventory-status-alert-fixed-r01.description',
+  },
+  {
+    id: 'batch-inventory-shelf-life-column-r01',
+    date: '2026-10-29',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.batch-inventory-shelf-life-column-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.batch-inventory-shelf-life-column-r01.description',
+  },
+  {
+    id: 'batch-inventory-shelf-life-expiry-r01',
+    date: '2026-10-29',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.batch-inventory-shelf-life-expiry-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.batch-inventory-shelf-life-expiry-r01.description',
+  },
+  {
+    id: 'kingdee-push-source-location-code-r01',
+    date: '2026-10-29',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.kingdee-push-source-location-code-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.kingdee-push-source-location-code-r01.description',
+  },
+  {
+    id: 'warehouse-list-area-location-count-r01',
+    date: '2026-10-29',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.warehouse-list-area-location-count-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.warehouse-list-area-location-count-r01.description',
+  },
+  {
+    id: 'warelocareference-multi-wh-location-r01',
+    date: '2026-10-29',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.warelocareference-multi-wh-location-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.warelocareference-multi-wh-location-r01.description',
+  },
+  {
+    id: 'warelocareference-upsert-location-r01',
+    date: '2026-10-29',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.warelocareference-upsert-location-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.warelocareference-upsert-location-r01.description',
+  },
+  {
+    id: 'warelocareference-warehouse-number-batch-r01',
+    date: '2026-10-29',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.warelocareference-warehouse-number-batch-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.warelocareference-warehouse-number-batch-r01.description',
+  },
+  {
+    id: 'warehouse-orchestrated-sync-r01',
+    date: '2026-10-29',
+    type: 'feature',
+    titleKey: 'pages.dashboard.updateLog.entries.warehouse-orchestrated-sync-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.warehouse-orchestrated-sync-r01.description',
+  },
+  {
+    id: 'cosmic-warelocareference-query-preset-r01',
+    date: '2026-10-29',
+    type: 'feature',
+    titleKey: 'pages.dashboard.updateLog.entries.cosmic-warelocareference-query-preset-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.cosmic-warelocareference-query-preset-r01.description',
+  },
+  {
+    id: 'storage-location-direct-warehouse-r01',
+    date: '2026-10-29',
+    type: 'feature',
+    titleKey: 'pages.dashboard.updateLog.entries.storage-location-direct-warehouse-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.storage-location-direct-warehouse-r01.description',
+  },
+  {
     id: 'cosmic-location-omit-empty-data-r01',
     date: '2026-10-29',
     type: 'fix',

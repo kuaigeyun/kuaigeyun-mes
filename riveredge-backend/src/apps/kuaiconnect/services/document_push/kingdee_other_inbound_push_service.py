@@ -12,6 +12,10 @@ from loguru import logger
 from apps.kuaizhizao.models.document_relation import DocumentRelation
 from apps.kuaizhizao.models.other_inbound import OtherInbound
 from apps.kuaizhizao.models.other_inbound_item import OtherInboundItem
+from apps.kuaiconnect.services.document_push.kingdee_push_location import (
+    build_kingdee_location_number_by_item_id,
+    kingdee_location_number_for_item,
+)
 from core.services.integration.document_push_codes import (
     DEFAULT_UNIT_NUMBER,
     apply_unit_code_map,
@@ -183,6 +187,7 @@ def build_kingdee_other_inbound_model(
     items: List[OtherInboundItem],
     cfg: Optional[Dict[str, Any]] = None,
     warehouse_number: Optional[str] = None,
+    location_number_by_item_id: Optional[Dict[int, str]] = None,
 ) -> Dict[str, Any]:
     config = cfg or {}
     template = config.get("model_template")
@@ -231,12 +236,9 @@ def build_kingdee_other_inbound_model(
         }
         if warehouse_number:
             entry["warehouse_number"] = warehouse_number
-        location_number = str(
-            item.location_code
-            or config.get("location_number")
-            or config.get("location_code")
-            or ""
-        ).strip()
+        location_number = kingdee_location_number_for_item(
+            item, config, location_number_by_item_id
+        )
         if location_number:
             entry["location_number"] = location_number
         if item.batch_number:
@@ -482,11 +484,15 @@ class KingdeeOtherInboundPushService:
             "body_wrap": str(config.get("body_wrap") or "data_list").strip() or "data_list",
         }
 
+        location_number_by_item_id = await build_kingdee_location_number_by_item_id(
+            tenant_id, items, config
+        )
         model = build_kingdee_other_inbound_model(
             inbound=inbound,
             items=items,
             cfg=config,
             warehouse_number=warehouse_number,
+            location_number_by_item_id=location_number_by_item_id,
         )
         if not (model.get("billentry") or []) and not dry_run:
             raise BusinessLogicError("其他入库单无有效明细数量，无法推送")

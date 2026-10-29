@@ -26,6 +26,14 @@ export const storageLocationFormSchema: FieldConfig[] = [
     rules: [{ required: true, messageKey: 'field.storageLocation.nameRequired' }],
   },
   {
+    name: 'warehouseId',
+    type: 'select',
+    labelKey: 'field.storageLocation.warehouseId',
+    placeholderKey: 'field.storageLocation.warehouseIdPlaceholder',
+    required: false,
+    colSpan: 12,
+  },
+  {
     name: 'storageAreaId',
     type: 'select',
     labelKey: 'field.storageLocation.storageAreaId',

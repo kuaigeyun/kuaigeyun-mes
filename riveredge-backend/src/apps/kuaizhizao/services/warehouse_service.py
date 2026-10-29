@@ -638,7 +638,7 @@ async def _validate_purchase_line_warehouse_location_match(
     location_id: Optional[int],
     material_label: str,
 ) -> None:
-    """行上同时填写仓库与库位时：仅当库位挂了库区才校验归属；独立仓位可与任意仓库联用。"""
+    """行上同时填写仓库与库位时：挂库区/直挂仓库须匹配；二者皆空的独立仓位可与任意仓库联用。"""
     if not location_id or not warehouse_id:
         return
     from apps.master_data.models.warehouse import StorageArea, StorageLocation
@@ -646,12 +646,16 @@ async def _validate_purchase_line_warehouse_location_match(
     loc = await StorageLocation.get_or_none(id=int(location_id), tenant_id=tenant_id, deleted_at__isnull=True)
     if not loc:
         raise ValidationError(f"采购入库失败：物料 {material_label} 的库位不存在")
-    if not loc.storage_area_id:
+    if loc.storage_area_id:
+        area = await StorageArea.get_or_none(
+            id=loc.storage_area_id, tenant_id=tenant_id, deleted_at__isnull=True
+        )
+        if not area:
+            raise ValidationError(f"采购入库失败：物料 {material_label} 的库位所属库区不存在")
+        if int(area.warehouse_id) != int(warehouse_id):
+            raise ValidationError(f"采购入库失败：物料 {material_label} 所选库位不属于所选仓库")
         return
-    area = await StorageArea.get_or_none(id=loc.storage_area_id, tenant_id=tenant_id, deleted_at__isnull=True)
-    if not area:
-        raise ValidationError(f"采购入库失败：物料 {material_label} 的库位所属库区不存在")
-    if int(area.warehouse_id) != int(warehouse_id):
+    if loc.warehouse_id is not None and int(loc.warehouse_id) != int(warehouse_id):
         raise ValidationError(f"采购入库失败：物料 {material_label} 所选库位不属于所选仓库")
 
 
@@ -669,6 +673,8 @@ async def _resolve_purchase_receipt_line_warehouse_id_for_stock(
         from apps.master_data.models.warehouse import StorageArea, StorageLocation
 
         loc = await StorageLocation.get_or_none(id=int(lid), tenant_id=tenant_id, deleted_at__isnull=True)
+        if loc and getattr(loc, "warehouse_id", None):
+            return int(loc.warehouse_id)
         if loc and loc.storage_area_id:
             area = await StorageArea.get_or_none(
                 id=loc.storage_area_id, tenant_id=tenant_id, deleted_at__isnull=True

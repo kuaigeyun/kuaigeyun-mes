@@ -628,6 +628,24 @@ const StorageLocationsPage: React.FC = () => {
       hideInSearch: true,
     },
     {
+      title: t('app.master-data.storageLocations.warehouse'),
+      key: 'master_ref_warehouse',
+      dataIndex: 'warehouseId',
+      width: 180,
+      minWidth: 180,
+      uniTableKeepWidth: true,
+      resizable: false,
+      order: 14,
+      hideInSearch: true,
+      ellipsis: true,
+      render: (_, record) => {
+        const code = record.warehouseCode ?? (record as { warehouse_code?: string }).warehouse_code;
+        const name = record.warehouseName ?? (record as { warehouse_name?: string }).warehouse_name;
+        if (code || name) return [code, name].filter(Boolean).join(' - ');
+        return '—';
+      },
+    },
+    {
       title: t('app.master-data.storageLocations.storageArea'),
       key: 'master_ref_storage_area',
       dataIndex: 'storageAreaId',
@@ -742,7 +760,7 @@ const StorageLocationsPage: React.FC = () => {
     <>
       <ListPageTemplate>
         <UniTable<StorageLocation>
-        columnPersistenceId="apps.master-data.pages.warehouse.storage-locations.list-v3"
+        columnPersistenceId="apps.master-data.pages.warehouse.storage-locations.list-v4"
         actionRef={actionRef}
         columns={alignProColumns(columns, MASTER_DATA_LIST_FIELD_RANK)}
         request={async (params, sort, _filter, searchFormValues, meta?: UniTableRequestMeta) => {

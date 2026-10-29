@@ -136,10 +136,14 @@ export interface SyncFromSourceConfig {
   failedKey: string;
   /** 主同步前先逐步执行的关联同步（界面展示进度） */
   prerequisiteSteps?: SyncPrerequisiteStep[];
+  /** 主同步完成后逐步执行的关联同步（如仓库页同步库位与仓位关系） */
+  followUpSteps?: SyncPrerequisiteStep[];
   /** 主同步请求跳过服务端内置关联同步（由前端 prerequisiteSteps 负责时设为 true） */
   skipBackendPrerequisites?: boolean;
   /** 主同步步骤标题（有 prerequisiteSteps 时在进度条中展示） */
   mainStepTitleKey?: string;
+  /** 来源设置「编辑参数」中批量填入本系统编码：material 或 warehouse */
+  syncCallParamsLocalCodes?: 'material' | 'warehouse';
   /** 拉取预览时优先展示的源列（单位同步等只关心编码/名称） */
   previewPreferredSourceKeys?: string[];
   /**

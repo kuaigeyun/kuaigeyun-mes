@@ -612,9 +612,11 @@ class APIService:
             MATERIAL_GROUP_PRESET_CODE_SUFFIX,
             MATERIAL_PRESET_CODE_SUFFIX,
             MEASUREUNITS_PRESET_CODE_SUFFIX,
+            MULTIMEASUREUNIT_PRESET_CODE_SUFFIX,
             SUPPLIER_PRESET_CODE_SUFFIX,
             WAREHOUSE_PRESET_CODE_SUFFIX,
             LOCATION_PRESET_CODE_SUFFIX,
+            WARELOCAREFERENCE_PRESET_CODE_SUFFIX,
             IM_PURINBILL_ADD2_PRESET_CODE_SUFFIX,
             CUSTOMER_GETCUSTOMER_PRESET_CODE_SUFFIX,
             SUPPLIER_GETSUPPLIER_PRESET_CODE_SUFFIX,
@@ -627,14 +629,18 @@ class APIService:
             kingdee_supplier_api_upgrade_fields,
             list_kingdee_cosmic_api_presets,
             location_preset_needs_upgrade,
+            warelocareference_preset_needs_upgrade,
             material_group_preset_needs_upgrade,
             material_preset_needs_upgrade,
             measureunits_preset_needs_upgrade,
+            multimeasureunit_preset_needs_upgrade,
+            kingdee_multimeasureunit_api_upgrade_fields,
             outbound_preset_sync_direction_needs_upgrade,
             resolve_preset_api_code,
             resolve_preset_sync_direction,
             supplier_preset_needs_upgrade,
             kingdee_location_api_upgrade_fields,
+            kingdee_warelocareference_api_upgrade_fields,
             kingdee_warehouse_api_upgrade_fields,
             warehouse_preset_needs_upgrade,
         )
@@ -744,6 +750,33 @@ class APIService:
                     )
                     upgraded.append(code)
                 elif (
+                    code_suffix == WARELOCAREFERENCE_PRESET_CODE_SUFFIX
+                    and warelocareference_preset_needs_upgrade(
+                        existing.path,
+                        existing.request_body,
+                        existing.method,
+                    )
+                ):
+                    fields = kingdee_warelocareference_api_upgrade_fields()
+                    existing.path = fields["path"]
+                    existing.name = fields["name"]
+                    existing.description = fields["description"]
+                    existing.method = fields.get("method") or existing.method or "POST"
+                    existing.request_params = fields.get("request_params")
+                    existing.request_body = fields.get("request_body") or {}
+                    await existing.save(
+                        update_fields=[
+                            "path",
+                            "name",
+                            "description",
+                            "method",
+                            "request_params",
+                            "request_body",
+                            "updated_at",
+                        ]
+                    )
+                    upgraded.append(code)
+                elif (
                     code_suffix == INVENTORY_BALANCE_PRESET_CODE_SUFFIX
                     and inventory_balance_preset_needs_upgrade(
                         existing.path,
@@ -818,6 +851,33 @@ class APIService:
                         "pageSize": 500,
                         "select": "number,name,baseunit.number,baseunit.name",
                     }
+                    await existing.save(
+                        update_fields=[
+                            "path",
+                            "name",
+                            "description",
+                            "method",
+                            "request_params",
+                            "request_body",
+                            "updated_at",
+                        ]
+                    )
+                    upgraded.append(code)
+                elif (
+                    code_suffix == MULTIMEASUREUNIT_PRESET_CODE_SUFFIX
+                    and multimeasureunit_preset_needs_upgrade(
+                        existing.path,
+                        existing.request_body,
+                        existing.request_params,
+                    )
+                ):
+                    fields = kingdee_multimeasureunit_api_upgrade_fields()
+                    existing.path = fields["path"]
+                    existing.name = fields["name"]
+                    existing.description = fields["description"]
+                    existing.method = fields["method"]
+                    existing.request_params = fields.get("request_params")
+                    existing.request_body = fields["request_body"]
                     await existing.save(
                         update_fields=[
                             "path",
@@ -1752,6 +1812,26 @@ class APIService:
                 call_method,
             ):
                 fields = kingdee_location_api_upgrade_fields()
+                call_path = str(fields["path"] or "").strip()
+                call_method = fields["method"]
+                call_request_body = fields.get("request_body") or {}
+                call_request_params = fields.get("request_params") or {}
+            api_path = call_path
+        elif conn_type in ("kingdee_cosmic", "kingdee_xinghan", "kingdee_ai_suite") and (
+            "query_warelocareference" in str(api.code or "")
+            or "bd_warelocareference" in call_path.lower()
+        ):
+            from core.services.integration.kingdee_cosmic_api_presets import (
+                kingdee_warelocareference_api_upgrade_fields,
+                warelocareference_preset_needs_upgrade,
+            )
+
+            if warelocareference_preset_needs_upgrade(
+                call_path,
+                call_request_body,
+                call_method,
+            ):
+                fields = kingdee_warelocareference_api_upgrade_fields()
                 call_path = str(fields["path"] or "").strip()
                 call_method = fields["method"]
                 call_request_body = fields.get("request_body") or {}

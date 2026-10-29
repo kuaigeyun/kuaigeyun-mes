@@ -50,6 +50,12 @@ export const WAREHOUSE_DOC_LIST_FIELD_RANK: Record<string, number> = {
   requested_quantity: 30,
   delivered_quantity: 31,
   batch_no: 28,
+  production_date: 28.1,
+  shelf_life_days: 28.2,
+  expiry_date: 28.3,
+  supplier_batch_no: 62,
+  /** 批次库存行状态（在库/无库存/已过期），置于列表末列 */
+  batch_stock_status: 94,
   /** 可用 → 库存 → 预留（线边仓等拆列后同序） */
   available_quantity: 29.7,
   reserved_quantity: 31,
@@ -137,6 +143,7 @@ export const WAREHOUSE_DOC_LIST_FIELD_RANK: Record<string, number> = {
   texture: 26,
   material_unit: 27,
   location_code: 29.5,
+  location_name: 61,
   product_material_name: 22,
   in_transit_quantity: 31,
 

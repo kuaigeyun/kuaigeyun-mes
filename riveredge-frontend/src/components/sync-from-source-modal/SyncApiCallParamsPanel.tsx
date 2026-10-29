@@ -8,13 +8,16 @@ import { App, Button, Checkbox, Input, Pagination, Select, Space, Spin, Switch, 
 import { CustomFieldJsonEditor } from '../custom-fields/CustomFieldJsonEditor';
 import { getAPIByUuid } from '../../services/apiManagement';
 import { materialApi } from '../../apps/master-data/services/material';
+import { warehouseApi } from '../../apps/master-data/services/warehouse';
 import {
   asJsonObject,
   collectLeafPaths,
   ensureCosmicListRequestData,
+  resolveBatchFillChunkSize,
   resolveCallPageSize,
   setByPath,
   suggestMaterialFillPath,
+  suggestWarehouseFillPath,
 } from './syncCallParams';
 
 export interface SyncApiCallParamsPanelProps {
@@ -24,6 +27,7 @@ export interface SyncApiCallParamsPanelProps {
   persistOverride: boolean;
   batchFillPath?: string;
   batchFillValues?: string[];
+  localCodesLoader?: 'material' | 'warehouse';
   onChange: (next: {
     request_body?: Record<string, unknown>;
     request_params?: Record<string, unknown>;
@@ -61,6 +65,25 @@ async function fetchAllLocalMaterialCodes(): Promise<string[]> {
   return codes;
 }
 
+async function fetchAllLocalWarehouseCodes(): Promise<string[]> {
+  const codes: string[] = [];
+  const seen = new Set<string>();
+  let skip = 0;
+  const limit = 1000;
+  for (let page = 0; page < 50; page += 1) {
+    const res = await warehouseApi.list({ skip, limit, isActive: true });
+    for (const item of res.items) {
+      const code = String(item.code ?? '').trim();
+      if (!code || seen.has(code)) continue;
+      seen.add(code);
+      codes.push(code);
+    }
+    if (res.items.length < limit || (res.total > 0 && codes.length >= res.total)) break;
+    skip += res.items.length;
+  }
+  return codes;
+}
+
 export const SyncApiCallParamsPanel: React.FC<SyncApiCallParamsPanelProps> = ({
   apiUuid,
   requestBody,
@@ -68,6 +91,7 @@ export const SyncApiCallParamsPanel: React.FC<SyncApiCallParamsPanelProps> = ({
   persistOverride,
   batchFillPath,
   batchFillValues,
+  localCodesLoader = 'material',
   onChange,
 }) => {
   const { t } = useTranslation();
@@ -79,6 +103,7 @@ export const SyncApiCallParamsPanel: React.FC<SyncApiCallParamsPanelProps> = ({
   const [showParams, setShowParams] = useState(false);
   const [codeFilter, setCodeFilter] = useState('');
   const [codePage, setCodePage] = useState(1);
+  const isWarehouseFill = localCodesLoader === 'warehouse';
   const [materialFillEnabled, setMaterialFillEnabled] = useState(
     () => Boolean(batchFillPath || batchFillValues?.length),
   );
@@ -186,9 +211,30 @@ export const SyncApiCallParamsPanel: React.FC<SyncApiCallParamsPanelProps> = ({
 
   const workingBody = requestBody ?? defaultBody;
   const leafPaths = useMemo(() => collectLeafPaths(workingBody), [workingBody]);
-  const fillPath = batchFillPath || suggestMaterialFillPath(leafPaths);
-  const pageSize = resolveCallPageSize(workingBody);
-  const batchCount = codes.length === 0 ? 0 : Math.ceil(codes.length / pageSize);
+  const fillPath =
+    batchFillPath ||
+    (isWarehouseFill ? suggestWarehouseFillPath(leafPaths) : suggestMaterialFillPath(leafPaths));
+  const [apiPathHint, setApiPathHint] = useState('');
+  useEffect(() => {
+    if (!apiUuid) {
+      setApiPathHint('');
+      return;
+    }
+    let cancelled = false;
+    getAPIByUuid(apiUuid)
+      .then((detail) => {
+        if (cancelled) return;
+        setApiPathHint(`${detail.path || ''} ${detail.code || ''}`);
+      })
+      .catch(() => {
+        if (!cancelled) setApiPathHint('');
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [apiUuid]);
+  const fillChunkSize = resolveBatchFillChunkSize(workingBody, fillPath, apiPathHint);
+  const batchCount = codes.length === 0 ? 0 : Math.ceil(codes.length / fillChunkSize);
 
   const filteredCodes = useMemo(() => {
     const keyword = codeFilter.trim().toLowerCase();
@@ -212,30 +258,52 @@ export const SyncApiCallParamsPanel: React.FC<SyncApiCallParamsPanelProps> = ({
   const handleLoadCodes = async () => {
     setCodesLoading(true);
     try {
-      const next = await fetchAllLocalMaterialCodes();
+      const next = isWarehouseFill
+        ? await fetchAllLocalWarehouseCodes()
+        : await fetchAllLocalMaterialCodes();
       if (next.length === 0) {
-        messageApi.warning(t('components.syncFromSource.materialCodesEmpty'));
+        messageApi.warning(
+          t(
+            isWarehouseFill
+              ? 'components.syncFromSource.warehouseCodesEmpty'
+              : 'components.syncFromSource.materialCodesEmpty',
+          ),
+        );
         return;
       }
-      const path = fillPath || suggestMaterialFillPath(leafPaths);
+      const path =
+        fillPath ||
+        (isWarehouseFill ? suggestWarehouseFillPath(leafPaths) : suggestMaterialFillPath(leafPaths));
+      const chunkSize = resolveBatchFillChunkSize(workingBody, path, apiPathHint);
+      const previewVal =
+        chunkSize === 1 ? next[0] : next.slice(0, chunkSize).join(',');
       emit({
         batch_fill_path: path,
         batch_fill_values: next,
-        request_body: path
-          ? setByPath(workingBody, path, next.slice(0, pageSize).join(','))
-          : workingBody,
+        request_body: path ? setByPath(workingBody, path, previewVal) : workingBody,
       });
       setCodePage(1);
       messageApi.success(
-        t('components.syncFromSource.materialCodesLoaded', {
-          count: next.length,
-          pageSize,
-          batches: Math.ceil(next.length / pageSize),
-        }),
+        t(
+          isWarehouseFill
+            ? 'components.syncFromSource.warehouseCodesLoaded'
+            : 'components.syncFromSource.materialCodesLoaded',
+          {
+            count: next.length,
+            pageSize: chunkSize,
+            batches: Math.ceil(next.length / chunkSize),
+          },
+        ),
       );
     } catch (error: unknown) {
       messageApi.error(
-        error instanceof Error ? error.message : t('components.syncFromSource.materialCodesLoadFailed'),
+        error instanceof Error
+          ? error.message
+          : t(
+              isWarehouseFill
+                ? 'components.syncFromSource.warehouseCodesLoadFailed'
+                : 'components.syncFromSource.materialCodesLoadFailed',
+            ),
       );
     } finally {
       setCodesLoading(false);
@@ -245,11 +313,16 @@ export const SyncApiCallParamsPanel: React.FC<SyncApiCallParamsPanelProps> = ({
   const handleRemoveCode = (code: string) => {
     const next = codes.filter((item) => item !== code);
     const path = fillPath;
+    const chunkSize = resolveBatchFillChunkSize(workingBody, path, apiPathHint);
+    const previewVal =
+      path && next.length > 0
+        ? chunkSize === 1
+          ? next[0]
+          : next.slice(0, chunkSize).join(',')
+        : undefined;
     emit({
       batch_fill_values: next,
-      request_body: path
-        ? setByPath(workingBody, path, next.slice(0, pageSize).join(','))
-        : workingBody,
+      request_body: previewVal !== undefined && path ? setByPath(workingBody, path, previewVal) : workingBody,
     });
   };
 
@@ -257,22 +330,32 @@ export const SyncApiCallParamsPanel: React.FC<SyncApiCallParamsPanelProps> = ({
     const drop = new Set(filteredCodes);
     const next = codes.filter((item) => !drop.has(item));
     const path = fillPath;
+    const chunkSize = resolveBatchFillChunkSize(workingBody, path, apiPathHint);
+    const previewVal =
+      path && next.length > 0
+        ? chunkSize === 1
+          ? next[0]
+          : next.slice(0, chunkSize).join(',')
+        : undefined;
     emit({
       batch_fill_values: next,
-      request_body: path
-        ? setByPath(workingBody, path, next.slice(0, pageSize).join(','))
-        : workingBody,
+      request_body: previewVal !== undefined && path ? setByPath(workingBody, path, previewVal) : workingBody,
     });
     setCodePage(1);
   };
 
   const handleFillPathChange = (path: string) => {
+    const chunkSize = resolveBatchFillChunkSize(workingBody, path, apiPathHint);
+    const previewVal =
+      path && codes.length > 0
+        ? chunkSize === 1
+          ? codes[0]
+          : codes.slice(0, chunkSize).join(',')
+        : undefined;
     emit({
       batch_fill_path: path,
       request_body:
-        path && codes.length > 0
-          ? setByPath(workingBody, path, codes.slice(0, pageSize).join(','))
-          : workingBody,
+        previewVal !== undefined ? setByPath(workingBody, path, previewVal) : workingBody,
     });
   };
 
@@ -313,7 +396,11 @@ export const SyncApiCallParamsPanel: React.FC<SyncApiCallParamsPanelProps> = ({
 
           <Space align="center" style={{ width: '100%', justifyContent: 'space-between' }}>
             <Typography.Title level={5} style={{ margin: 0 }}>
-              {t('components.syncFromSource.materialFillTitle')}
+              {t(
+                isWarehouseFill
+                  ? 'components.syncFromSource.warehouseFillTitle'
+                  : 'components.syncFromSource.materialFillTitle',
+              )}
             </Typography.Title>
             <Space size="small">
               <Typography.Text type="secondary" style={{ fontSize: 12 }}>
@@ -324,8 +411,17 @@ export const SyncApiCallParamsPanel: React.FC<SyncApiCallParamsPanelProps> = ({
           </Space>
           <Typography.Text type="secondary" style={{ fontSize: 12 }}>
             {materialFillEnabled
-              ? t('components.syncFromSource.materialFillHint', { pageSize })
-              : t('components.syncFromSource.materialFillEnableHint')}
+              ? t(
+                  isWarehouseFill
+                    ? 'components.syncFromSource.warehouseFillHint'
+                    : 'components.syncFromSource.materialFillHint',
+                  { pageSize: fillChunkSize },
+                )
+              : t(
+                  isWarehouseFill
+                    ? 'components.syncFromSource.warehouseFillEnableHint'
+                    : 'components.syncFromSource.materialFillEnableHint',
+                )}
           </Typography.Text>
           {materialFillEnabled ? (
             <>
@@ -340,18 +436,27 @@ export const SyncApiCallParamsPanel: React.FC<SyncApiCallParamsPanelProps> = ({
                   optionFilterProp="label"
                 />
                 <Button loading={codesLoading} onClick={() => void handleLoadCodes()}>
-                  {t('components.syncFromSource.loadMaterialCodes')}
+                  {t(
+                    isWarehouseFill
+                      ? 'components.syncFromSource.loadWarehouseCodes'
+                      : 'components.syncFromSource.loadMaterialCodes',
+                  )}
                 </Button>
               </Space>
               {codes.length > 0 ? (
                 <>
                   <Typography.Text>
-                    {t('components.syncFromSource.materialCodesSummary', {
-                      count: codes.length,
-                      pageSize,
-                      batches: batchCount,
-                      shown: Math.min(pageSize, codes.length),
-                    })}
+                    {t(
+                      isWarehouseFill
+                        ? 'components.syncFromSource.warehouseCodesSummary'
+                        : 'components.syncFromSource.materialCodesSummary',
+                      {
+                        count: codes.length,
+                        pageSize: fillChunkSize,
+                        batches: batchCount,
+                        shown: Math.min(fillChunkSize, codes.length),
+                      },
+                    )}
                   </Typography.Text>
                   <Space wrap style={{ width: '100%' }}>
                     <Input

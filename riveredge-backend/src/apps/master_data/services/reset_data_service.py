@@ -127,6 +127,7 @@ class ResetDataService:
             "apps_master_data_warehouse_sync_binding",
             "apps_master_data_storage_location_sync_binding",
             "apps_master_data_material_sync_binding",
+            "apps_master_data_material_multi_unit_sync_binding",
             "apps_master_data_material_unit_sync_binding",
             "apps_master_data_material_group_sync_binding",
             "apps_master_data_engineering_bom_sync_binding",

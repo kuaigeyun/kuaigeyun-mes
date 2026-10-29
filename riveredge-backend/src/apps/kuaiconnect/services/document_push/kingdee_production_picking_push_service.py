@@ -12,6 +12,10 @@ from loguru import logger
 from apps.kuaizhizao.models.document_relation import DocumentRelation
 from apps.kuaizhizao.models.production_picking import ProductionPicking
 from apps.kuaizhizao.models.production_picking_item import ProductionPickingItem
+from apps.kuaiconnect.services.document_push.kingdee_push_location import (
+    build_kingdee_location_number_by_item_id,
+    kingdee_location_number_for_item,
+)
 from apps.kuaiconnect.services.document_push.kingdee_other_outbound_push_service import (
     _resolve_warehouse_number,
     _resolve_user_department_code,
@@ -156,6 +160,7 @@ def build_kingdee_production_picking_model(
     items: List[ProductionPickingItem],
     cfg: Optional[Dict[str, Any]] = None,
     warehouse_numbers: Optional[Dict[int, Optional[str]]] = None,
+    location_number_by_item_id: Optional[Dict[int, str]] = None,
 ) -> Dict[str, Any]:
     config = cfg or {}
     template = config.get("model_template")
@@ -196,7 +201,9 @@ def build_kingdee_production_picking_model(
         }
         if line_wh:
             entry["warehouse_number"] = line_wh
-        location_number = str(item.location_code or config.get("location_number") or "").strip()
+        location_number = kingdee_location_number_for_item(
+            item, config, location_number_by_item_id
+        )
         if location_number:
             entry["location_number"] = location_number
         if item.batch_number:
@@ -484,11 +491,15 @@ class KingdeeProductionPickingPushService:
             "audit_after_save": bool(config.get("audit_after_save", True)),
         }
 
+        location_number_by_item_id = await build_kingdee_location_number_by_item_id(
+            tenant_id, items, config
+        )
         model = build_kingdee_production_picking_model(
             picking=picking,
             items=items,
             cfg=config,
             warehouse_numbers=wh_numbers,
+            location_number_by_item_id=location_number_by_item_id,
         )
         if not dry_run:
             validate_kingdee_other_outbound_header(model)

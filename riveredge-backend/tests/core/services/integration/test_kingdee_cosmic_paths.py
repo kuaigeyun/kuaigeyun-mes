@@ -88,6 +88,26 @@ def test_v2_query_and_batchequery_also_get_paging():
     ) == {"data": [{"billno": "QTCK-1", "org_number": "BU-00001"}]}
 
 
+def test_warelocareference_query_always_has_data_object():
+    ensure = _mod.ensure_kingdee_v2_request_body
+    url = "https://x/kapi/v2/sbd/bd_warelocareference/query"
+    assert ensure(url, {"pageNo": 1, "pageSize": 1000}) == {
+        "data": {},
+        "pageNo": 1,
+        "pageSize": 1000,
+    }
+    prepare = _mod.prepare_kingdee_cosmic_outbound
+    _, _, _, body = prepare(
+        {},
+        url,
+        "POST",
+        {},
+        {"pageNo": 1, "pageSize": 1000},
+    )
+    assert body["data"] == {}
+    assert body["pageSize"] == 1000
+
+
 def test_location_getlist_always_has_data_object():
     """生产库常只有 pageNo/pageSize；前端也曾误删空 data → 苍穹报没有 data。"""
     ensure = _mod.ensure_kingdee_v2_request_body
