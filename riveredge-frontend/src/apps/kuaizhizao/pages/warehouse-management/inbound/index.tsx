@@ -65,10 +65,14 @@ import {
   materialSerialApi,
   MATERIAL_SERIAL_GENERATE_MAX_COUNT,
 } from '../../../../master-data/services/material';
-import { fetchStorageLocationsForWarehouse } from './inboundPoReceiptEntryUtils';
 import { UniLifecycle } from '../../../../../components/uni-lifecycle';
 import { SerialNumbersImportTrigger } from '../../../../../components/serial-numbers-import';
 import { loadPullWarehouseReferenceOptions } from '../../../../../components/uni-pull-query';
+import {
+  PURCHASE_INBOUND_WH_HOST,
+  PurchaseInboundLineLocationCell,
+  PurchaseInboundLineWarehouseCell,
+} from './PurchaseInboundLineWhCells';
 import {
   loadConfirmPreviewMaterialMeta,
   type ConfirmPreviewMaterialMeta,
@@ -87,7 +91,6 @@ import { renderWarehouseLineQuantity, renderWarehouseHeaderQuantity } from '../s
 import { formatApiErrorDetail } from '../../../../../services/api';
 import { getApiErrorMessage } from '../../../../../utils/errorHandler';
 
-const INBOUND_HOST_RESOURCE = 'kuaizhizao:inbound';
 import { alignProColumns } from '../../sales-management/shared/documentFieldAlignment';
 import {
   DocumentPushProgressBar,
@@ -683,16 +686,12 @@ const InboundPage: React.FC<InboundHubPageProps> = ({
   const [purchaseConfirmLineWh, setPurchaseConfirmLineWh] = useState<Record<number, number>>({});
   const [purchaseConfirmLineLoc, setPurchaseConfirmLineLoc] = useState<Record<number, number | undefined>>({});
   const [purchaseConfirmLineLocCode, setPurchaseConfirmLineLocCode] = useState<Record<number, string>>({});
-  const [locOptionsByWarehouse, setLocOptionsByWarehouse] = useState<
-    Record<number, { value: number; label: string; code: string }[]>
-  >({});
+  const [purchaseConfirmLineWhName, setPurchaseConfirmLineWhName] = useState<Record<number, string>>({});
   const [purchaseConfirmPreviewQty, setPurchaseConfirmPreviewQty] = useState<Record<number, number>>({});
   const [purchaseConfirmPreviewBatch, setPurchaseConfirmPreviewBatch] = useState<Record<number, string>>({});
   const [purchaseConfirmPreviewSerial, setPurchaseConfirmPreviewSerial] = useState<Record<number, string[]>>({});
   const [purchaseConfirmMaterialMeta, setPurchaseConfirmMaterialMeta] = useState<Record<number, ConfirmPreviewMaterialMeta>>({});
   const [purchaseConfirmGeneratingSerialId, setPurchaseConfirmGeneratingSerialId] = useState<number | null>(null);
-  const [purchaseConfirmWarehouseOptions, setPurchaseConfirmWarehouseOptions] = useState<{ label: string; value: number; name: string }[]>([]);
-
   const [iqcReviewOpen, setIqcReviewOpen] = useState(false);
   const [iqcReviewLoading, setIqcReviewLoading] = useState(false);
   const [iqcReviewEnsure, setIqcReviewEnsure] = useState<EnsureIqcForPurchaseReceiptResult | null>(null);
@@ -842,7 +841,7 @@ const InboundPage: React.FC<InboundHubPageProps> = ({
     setPurchaseConfirmLineWh({});
     setPurchaseConfirmLineLoc({});
     setPurchaseConfirmLineLocCode({});
-    setLocOptionsByWarehouse({});
+    setPurchaseConfirmLineWhName({});
     setPurchaseConfirmDocumentDate(null);
     productionReturnConfirmFormRef.current?.resetFields();
     resetProductionReturnFormFieldValues();
@@ -895,26 +894,16 @@ const InboundPage: React.FC<InboundHubPageProps> = ({
         return warehouseApi.purchaseReceipt.get(idStr);
       };
 
-      const [whOptions, detailData] = await Promise.all([
-        // 与取单一致：仓库走 reference-display（read|display），禁止直调 warehouses list 要求 :read
-        loadPullWarehouseReferenceOptions(INBOUND_HOST_RESOURCE),
-        fetchDetail(),
-      ]);
+      const detailData = await fetchDetail();
       const materialById = await prefetchMaterialsForUnitSelect((detailData.items || []).map((it: any) => it?.material_id));
       registerMaterialsForUnitSelect([...materialById.values()]);
-      setPurchaseConfirmWarehouseOptions(
-        whOptions.map((w) => ({
-          label: w.label,
-          value: w.value,
-          name: w.label,
-        })),
-      );
       const qty: Record<number, number> = {};
       const batch: Record<number, string> = {};
       const serial: Record<number, string[]> = {};
       const lineWh: Record<number, number> = {};
       const lineLoc: Record<number, number | undefined> = {};
       const lineLocLb: Record<number, string> = {};
+      const lineWhName: Record<number, string> = {};
       const headerWh =
         detailData.warehouse_id != null && Number(detailData.warehouse_id) > 0
           ? Number(detailData.warehouse_id)
@@ -962,6 +951,8 @@ const InboundPage: React.FC<InboundHubPageProps> = ({
         }
 
         if (rowWh != null) lineWh[id] = rowWh;
+        const whName = String(it.warehouse_name ?? '').trim();
+        if (whName) lineWhName[id] = whName;
         if (it.location_id != null && Number(it.location_id) > 0) lineLoc[id] = Number(it.location_id);
         if (it.location_code) lineLocLb[id] = String(it.location_code);
         if (purchaseReceiptHandoff && poItemId > 0) {
@@ -987,10 +978,21 @@ const InboundPage: React.FC<InboundHubPageProps> = ({
           setPurchaseConfirmDocumentDate(null);
         }
       }
+      const missingWhNameIds = Object.keys(lineWh).filter((id) => !lineWhName[Number(id)]);
+      if (missingWhNameIds.length) {
+        const refOpts = await loadPullWarehouseReferenceOptions(PURCHASE_INBOUND_WH_HOST);
+        const nameByWhId = new Map(refOpts.map((w) => [w.value, w.label]));
+        missingWhNameIds.forEach((id) => {
+          const rid = Number(id);
+          const whId = lineWh[rid];
+          const label = whId != null ? nameByWhId.get(whId) : undefined;
+          if (label) lineWhName[rid] = label;
+        });
+      }
       setPurchaseConfirmLineWh(lineWh);
       setPurchaseConfirmLineLoc(lineLoc);
       setPurchaseConfirmLineLocCode(lineLocLb);
-      setLocOptionsByWarehouse({});
+      setPurchaseConfirmLineWhName(lineWhName);
       setPurchaseConfirmPreviewQty(qty);
       const [batchPrefilled, materialMeta] = await Promise.all([
         prefetchPurchasePreviewBatchNumbers(detailData.items, batch),
@@ -1005,13 +1007,6 @@ const InboundPage: React.FC<InboundHubPageProps> = ({
       setPurchaseConfirmPreviewBatch(batchPrefilled);
       setPurchaseConfirmPreviewSerial(serialPrefilled);
       setPurchaseConfirmMaterialMeta(materialMeta);
-      const uniqueWh = [...new Set(Object.values(lineWh))];
-      await Promise.all(
-        uniqueWh.map(async (wid) => {
-          const opts = await fetchStorageLocationsForWarehouse(wid);
-          setLocOptionsByWarehouse((prev) => ({ ...prev, [wid]: opts }));
-        })
-      );
       if (record.receipt_type === 'production_return' && record.id != null) {
         const fieldFormValues = await loadProductionReturnFormFieldValues(record.id);
         productionReturnConfirmFormRef.current?.setFieldsValue(fieldFormValues);
@@ -1303,7 +1298,6 @@ const InboundPage: React.FC<InboundHubPageProps> = ({
               );
             }
           }
-          const whOpt = purchaseConfirmWarehouseOptions.find((o) => o.value === lineWh);
           const mapped: any = {
             item_id: rowId,
             material_id: Number(it.material_id),
@@ -1319,7 +1313,7 @@ const InboundPage: React.FC<InboundHubPageProps> = ({
             batch_number: batchStr || undefined,
             serial_numbers: serialList?.length ? serialList : undefined,
             warehouse_id: lineWh,
-            warehouse_name: whOpt?.name ?? '',
+            warehouse_name: purchaseConfirmLineWhName[rowId] ?? '',
             location_id: locId != null && locId > 0 ? locId : undefined,
             location_code: locCode || undefined,
             status: it.status || order.status || '草稿',
@@ -1337,7 +1331,10 @@ const InboundPage: React.FC<InboundHubPageProps> = ({
 
     const headerWh = Number(mappedItems[0]?.warehouse_id || order.warehouse_id || 0);
     const headerWhName =
-      purchaseConfirmWarehouseOptions.find((o) => o.value === headerWh)?.name ?? order.warehouse_name ?? '';
+      purchaseConfirmLineWhName[Number(mappedItems[0]?.item_id)] ??
+      mappedItems[0]?.warehouse_name ??
+      order.warehouse_name ??
+      '';
     const receiverPayload = buildInboundConfirmReceiverPayload(purchaseConfirmReceiverHook);
     if (!receiverPayload.receiver_id && !receiverPayload.receiver_name) {
       messageApi.warning(t('app.kuaizhizao.warehouseInbound.msg.selectReceiverRequired'));
@@ -1357,7 +1354,6 @@ const InboundPage: React.FC<InboundHubPageProps> = ({
           .map((src) => {
             const rowId = Number(src.id);
             const lineWh = purchaseConfirmLineWh[rowId];
-            const whOpt = purchaseConfirmWarehouseOptions.find((o) => o.value === lineWh);
             const batchStr = (purchaseConfirmPreviewBatch[rowId] ?? '').trim();
             const serialList = purchaseConfirmPreviewSerial[rowId];
             const locId = purchaseConfirmLineLoc[rowId];
@@ -1366,7 +1362,7 @@ const InboundPage: React.FC<InboundHubPageProps> = ({
             return {
               item_id: rowId,
               warehouse_id: lineWh,
-              warehouse_name: whOpt?.name ?? '',
+              warehouse_name: purchaseConfirmLineWhName[rowId] ?? '',
               location_id: locId != null && locId > 0 ? locId : undefined,
               location_code: locCode || undefined,
               batch_number: batchStr || undefined,
@@ -2702,17 +2698,20 @@ const InboundPage: React.FC<InboundHubPageProps> = ({
                 render: (_: unknown, row: InboundOrderItem) => {
                   if (row.id == null) return '-';
                   const rid = Number(row.id);
-                  const v = purchaseConfirmLineWh[rid];
+                  const materialId = Number(row.material_id ?? 0);
                   return (
-                    <Select
-                      style={{ width: '100%', minWidth: 118 }}
+                    <PurchaseInboundLineWarehouseCell
+                      materialId={materialId > 0 ? materialId : undefined}
+                      warehouseId={purchaseConfirmLineWh[rid]}
+                      disabled={purchaseConfirmPreviewLoading}
                       placeholder={t('app.kuaizhizao.warehouseInbound.field.select')}
-                      showSearch
-                      optionFilterProp="label"
-                      value={v}
-                      options={purchaseConfirmWarehouseOptions}
-                      onChange={async (nv) => {
+                      onChange={(nv, wh) => {
+                        if (nv == null) return;
                         setPurchaseConfirmLineWh((prev) => ({ ...prev, [rid]: nv }));
+                        setPurchaseConfirmLineWhName((prev) => ({
+                          ...prev,
+                          [rid]: wh?.name ?? prev[rid] ?? '',
+                        }));
                         setPurchaseConfirmLineLoc((prev) => {
                           const next = { ...prev };
                           delete next[rid];
@@ -2723,10 +2722,7 @@ const InboundPage: React.FC<InboundHubPageProps> = ({
                           delete next[rid];
                           return next;
                         });
-                        const opts = await fetchStorageLocationsForWarehouse(nv);
-                        setLocOptionsByWarehouse((prev) => ({ ...prev, [nv]: opts }));
                       }}
-                      disabled={purchaseConfirmPreviewLoading}
                     />
                   );
                 },
@@ -2739,38 +2735,26 @@ const InboundPage: React.FC<InboundHubPageProps> = ({
                   if (row.id == null) return '-';
                   const rid = Number(row.id);
                   const wh = purchaseConfirmLineWh[rid];
-                  const locOpts = wh != null ? locOptionsByWarehouse[wh] ?? [] : [];
-                  const locVal = purchaseConfirmLineLoc[rid];
+                  const materialId = Number(row.material_id ?? 0);
                   return (
-                    <Select
-                      style={{ width: '100%', minWidth: 118 }}
-                      placeholder={
-                        wh != null
-                          ? t('app.kuaizhizao.warehouseInbound.field.selectLocation')
-                          : t('app.kuaizhizao.warehouseInbound.field.selectWarehouseFirst')
-                      }
-                      showSearch
-                      optionFilterProp="label"
-                      value={locVal}
-                      options={locOpts}
-                      onOpenChange={(open) => {
-                        if (open && wh != null && locOptionsByWarehouse[wh] === undefined) {
-                          void fetchStorageLocationsForWarehouse(wh).then((opts) =>
-                            setLocOptionsByWarehouse((p) => ({ ...p, [wh]: opts }))
-                          );
-                        }
-                      }}
-                      onChange={(v) => {
+                    <PurchaseInboundLineLocationCell
+                      materialId={materialId > 0 ? materialId : undefined}
+                      warehouseId={wh}
+                      locationId={purchaseConfirmLineLoc[rid]}
+                      disabled={purchaseConfirmPreviewLoading}
+                      selectWarehouseFirstPlaceholder={t(
+                        'app.kuaizhizao.warehouseInbound.field.selectWarehouseFirst',
+                      )}
+                      selectLocationPlaceholder={t('app.kuaizhizao.warehouseInbound.field.selectLocation')}
+                      onChange={(v, loc) => {
                         setPurchaseConfirmLineLoc((prev) => ({ ...prev, [rid]: v ?? undefined }));
-                        const o = locOpts.find((x) => x.value === v);
                         setPurchaseConfirmLineLocCode((prev) => {
                           const next = { ...prev };
                           if (v == null) delete next[rid];
-                          else next[rid] = o?.code ?? '';
+                          else next[rid] = loc?.code ?? '';
                           return next;
                         });
                       }}
-                      disabled={purchaseConfirmPreviewLoading || wh == null}
                     />
                   );
                 },

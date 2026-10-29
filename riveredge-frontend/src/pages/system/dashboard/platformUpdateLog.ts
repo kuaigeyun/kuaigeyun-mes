@@ -44,6 +44,59 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'uni-wh-location-name-only-r01',
+    date: '2026-10-29',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.uni-wh-location-name-only-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.uni-wh-location-name-only-r01.description',
+  },
+  {
+    id: 'purchase-receipt-batch-generate-r01',
+    date: '2026-10-29',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-receipt-batch-generate-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.purchase-receipt-batch-generate-r01.description',
+  },
+  {
+    id: 'warehouse-batch-in-out-ux-r01',
+    date: '2026-10-29',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.warehouse-batch-in-out-ux-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.warehouse-batch-in-out-ux-r01.description',
+  },
+  {
+    id: 'purchase-receipt-line-wh-dropdown-r02',
+    date: '2026-10-29',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-receipt-line-wh-dropdown-r02.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-receipt-line-wh-dropdown-r02.description',
+  },
+  {
+    id: 'sales-delivery-auto-outbound-atomic-r01',
+    date: '2026-10-29',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.sales-delivery-auto-outbound-atomic-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.sales-delivery-auto-outbound-atomic-r01.description',
+  },
+  {
+    id: 'other-outbound-current-stock-display-r01',
+    date: '2026-10-29',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.other-outbound-current-stock-display-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.other-outbound-current-stock-display-r01.description',
+  },
+  {
+    id: 'purchase-receipt-line-wh-dropdown-r01',
+    date: '2026-10-29',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-receipt-line-wh-dropdown-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-receipt-line-wh-dropdown-r01.description',
+  },
+  {
     id: 'material-multi-unit-sync-r01',
     date: '2026-10-29',
     type: 'feature',

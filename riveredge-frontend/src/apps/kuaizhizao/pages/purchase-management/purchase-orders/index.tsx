@@ -262,7 +262,14 @@ import {
 import { useKuaizhizaoPrintModal } from '../../../hooks/useKuaizhizaoPrintModal';
 import { importInChunksViaPerItemCreate } from '../../../../../utils/chunkedBulkImport';
 import { buildKuaizhizaoPullCreateMenuItems, resolveKuaizhizaoDocumentAction } from '../../../constants/documentActionRegistry';
-import { warehouseApi as masterWarehouseApi } from '../../../../master-data/services/warehouse';
+import {
+  filterWarehouseTrackingColumns,
+  useWarehouseTrackingFlags,
+} from '../../warehouse-management/shared/warehouseTrackingFlags';
+import {
+  PurchaseInboundLineLocationCell,
+  PurchaseInboundLineWarehouseCell,
+} from '../../warehouse-management/inbound/PurchaseInboundLineWhCells';
 import { materialApi } from '../../../../master-data/services/material';
 import { normalizeFormListItems } from '../../../../../utils/formListItems';
 import { buildFutureDateShortcutFieldProps, FutureDatePicker } from '../../../../../utils/futureDatePickerShortcuts';
@@ -474,6 +481,7 @@ const PurchaseOrdersPage: React.FC = () => {
   );
   const purchaseOrderChangePerms = useResourcePermissions('kuaizhizao:purchase-order-change');
   const { token } = theme.useToken();
+  const warehouseTrackingFlags = useWarehouseTrackingFlags();
   const purchaseOrderDetailDrawerZIndex = token.zIndexPopupBase;
   const navigate = useNavigate();
   const location = useLocation();
@@ -1485,7 +1493,9 @@ const PurchaseOrdersPage: React.FC = () => {
   const [pushPreviewQuantities, setPushPreviewQuantities] = useState<Record<number, number>>({});
   const [pushPreviewNotes, setPushPreviewNotes] = useState('');
   const [pushPreviewLineWh, setPushPreviewLineWh] = useState<Record<number, number>>({});
-  const [pushPreviewWarehouseOptions, setPushPreviewWarehouseOptions] = useState<Array<{ label: string; value: number }>>([]);
+  const [pushPreviewLineLoc, setPushPreviewLineLoc] = useState<Record<number, number | undefined>>({});
+  const [pushPreviewLineLocCode, setPushPreviewLineLocCode] = useState<Record<number, string>>({});
+  const [pushPreviewBatchNumbers, setPushPreviewBatchNumbers] = useState<Record<number, string>>({});
   const [pushInvoiceMode, setPushInvoiceMode] = useState<PurchaseInvoicePushMode>('remaining');
   const [pushInvoiceAmount, setPushInvoiceAmount] = useState<number>(0);
   const [pushInvoiceNumber, setPushInvoiceNumber] = useState('');
@@ -1581,7 +1591,9 @@ const PurchaseOrdersPage: React.FC = () => {
     setPushPreviewQuantities({});
     setPushPreviewNotes('');
     setPushPreviewLineWh({});
-    setPushPreviewWarehouseOptions([]);
+    setPushPreviewLineLoc({});
+    setPushPreviewLineLocCode({});
+    setPushPreviewBatchNumbers({});
     setPushInvoiceMode('remaining');
     setPushInvoiceAmount(0);
     setPushInvoiceNumber('');
@@ -1644,7 +1656,9 @@ const PurchaseOrdersPage: React.FC = () => {
       setPushPreviewQuantities({});
       setPushPreviewNotes('');
       setPushPreviewLineWh({});
-      setPushPreviewWarehouseOptions([]);
+      setPushPreviewLineLoc({});
+      setPushPreviewLineLocCode({});
+      setPushPreviewBatchNumbers({});
       setPushInvoiceMode(invoiceMode ?? 'remaining');
       setPushInvoiceAmount(0);
       setPushInvoiceNumber('');
@@ -1703,16 +1717,6 @@ const PurchaseOrdersPage: React.FC = () => {
         setPushPreviewSelectedItemIds(ids);
         setPushPreviewQuantities(qtyMap);
         setPushPreviewLineWh(lineWh);
-        if (kind === 'receipt_notice' || kind === 'receipt') {
-          const whRes = await masterWarehouseApi.list({ is_active: true, limit: 500 });
-          const whList = Array.isArray(whRes) ? whRes : (whRes as { items?: unknown[] })?.items ?? [];
-          const warehouseOptions = (Array.isArray(whList) ? whList : []).map((w) => {
-            const row = w as { id: number; code?: string; name?: string };
-            const label = `${row.code || ''} ${row.name || ''}`.trim() || String(row.id);
-            return { label, value: row.id };
-          });
-          setPushPreviewWarehouseOptions(warehouseOptions);
-        }
       } catch (error: unknown) {
         messageApi.error(getApiErrorMessage(error, t('app.kuaizhizao.purchaseOrder.push.previewFailed')));
         resetPushPreviewModal();
@@ -1750,6 +1754,9 @@ const PurchaseOrdersPage: React.FC = () => {
 
     const quantities: Record<number, number> = {};
     const lineWarehouses: Record<number, number> = {};
+    const lineLocationIds: Record<number, number> = {};
+    const lineLocationCodes: Record<number, string> = {};
+    const batchNumbers: Record<number, string> = {};
     if (
       pushPreviewKind !== 'invoice' &&
       pushPreviewKind !== 'prepayment' &&
@@ -1782,6 +1789,22 @@ const PurchaseOrdersPage: React.FC = () => {
             return;
           }
           lineWarehouses[id] = lineWh;
+        }
+        if (pushPreviewKind === 'receipt') {
+          const locId = pushPreviewLineLoc[id];
+          const locCode = pushPreviewLineLocCode[id];
+          if (!(locId != null && locId > 0) && !String(locCode || '').trim()) {
+            messageApi.warning(
+              t('app.kuaizhizao.warehouseInbound.msg.selectLocationForMaterial', {
+                material: row?.material_code || row?.material_name || id,
+              }),
+            );
+            return;
+          }
+          if (locId != null && locId > 0) lineLocationIds[id] = locId;
+          if (locCode) lineLocationCodes[id] = locCode;
+          const batchStr = (pushPreviewBatchNumbers[id] ?? '').trim();
+          if (batchStr) batchNumbers[id] = batchStr;
         }
         quantities[id] = qty;
       }
@@ -1828,9 +1851,11 @@ const PurchaseOrdersPage: React.FC = () => {
             headerWarehouseId = wh;
           }
         }
-        const result = await pushPurchaseOrderToReceipt(target.id!, quantities, undefined, {
+        const result = await pushPurchaseOrderToReceipt(target.id!, quantities, batchNumbers, {
           warehouseId: headerWarehouseId,
           lineWarehouses,
+          lineLocationIds,
+          lineLocationCodes,
         });
         const receiptId = Number(result?.id);
         if (!Number.isFinite(receiptId) || receiptId <= 0) {
@@ -2001,6 +2026,9 @@ const PurchaseOrdersPage: React.FC = () => {
     pushPreviewData,
     pushPreviewKind,
     pushPreviewLineWh,
+    pushPreviewLineLoc,
+    pushPreviewLineLocCode,
+    pushPreviewBatchNumbers,
     pushPreviewNotes,
     pushPreviewQuantities,
     pushPreviewSelectedItemIds,
@@ -5022,7 +5050,7 @@ const PurchaseOrdersPage: React.FC = () => {
                   { title: pushPreviewQtyColumnTitles.quantity, dataIndex: 'quantity', width: 90, align: 'right', render: formatQuantity },
                   { title: pushPreviewQtyColumnTitles.pushed, dataIndex: 'pushed_quantity', width: 90, align: 'right', render: formatQuantity },
                   { title: pushPreviewQtyColumnTitles.pushable, dataIndex: 'max_push_quantity', width: 90, align: 'right', render: formatQuantity },
-                  ...(pushPreviewKind === 'receipt_notice' || pushPreviewKind === 'receipt'
+                  ...(pushPreviewKind === 'receipt_notice'
                     ? [
                         {
                           title: (
@@ -5037,17 +5065,16 @@ const PurchaseOrdersPage: React.FC = () => {
                             const itemId = Number(row?.item_id);
                             if (!Number.isFinite(itemId) || itemId <= 0) return null;
                             const selected = pushPreviewSelectedItemIds.includes(itemId);
+                            const materialId = Number(row?.material_id ?? 0);
                             return (
-                              <Select
-                                style={{ width: '100%', minWidth: 140 }}
-                                placeholder={t('app.kuaizhizao.purchaseOrder.pushReceiptSelectWarehouse')}
-                                showSearch
-                                optionFilterProp="label"
+                              <PurchaseInboundLineWarehouseCell
+                                materialId={materialId > 0 ? materialId : undefined}
+                                warehouseId={pushPreviewLineWh[itemId]}
                                 disabled={!selected}
-                                value={pushPreviewLineWh[itemId]}
-                                options={pushPreviewWarehouseOptions}
+                                placeholder={t('app.kuaizhizao.purchaseOrder.pushReceiptSelectWarehouse')}
                                 onChange={(nv) => {
-                                  setPushPreviewLineWh((prev) => ({ ...prev, [itemId]: Number(nv) }));
+                                  if (nv == null) return;
+                                  setPushPreviewLineWh((prev) => ({ ...prev, [itemId]: nv }));
                                 }}
                               />
                             );
@@ -5081,6 +5108,139 @@ const PurchaseOrdersPage: React.FC = () => {
                           },
                         },
                       ]
+                    : pushPreviewKind === 'receipt'
+                      ? filterWarehouseTrackingColumns(
+                          [
+                            {
+                              title: (
+                                <>
+                                  {t('app.kuaizhizao.purchaseOrder.pushReceiptWarehouse')}
+                                  <Typography.Text type="danger"> *</Typography.Text>
+                                </>
+                              ),
+                              key: 'warehouse_id',
+                              width: 180,
+                              render: (_: unknown, row: DocumentPushPreview['items'][number]) => {
+                                const itemId = Number(row?.item_id);
+                                if (!Number.isFinite(itemId) || itemId <= 0) return null;
+                                const selected = pushPreviewSelectedItemIds.includes(itemId);
+                                const materialId = Number(row?.material_id ?? 0);
+                                return (
+                                  <PurchaseInboundLineWarehouseCell
+                                    materialId={materialId > 0 ? materialId : undefined}
+                                    warehouseId={pushPreviewLineWh[itemId]}
+                                    disabled={!selected}
+                                    placeholder={t('app.kuaizhizao.purchaseOrder.pushReceiptSelectWarehouse')}
+                                    onChange={(nv) => {
+                                      if (nv == null) return;
+                                      setPushPreviewLineWh((prev) => ({ ...prev, [itemId]: nv }));
+                                      setPushPreviewLineLoc((prev) => {
+                                        const next = { ...prev };
+                                        delete next[itemId];
+                                        return next;
+                                      });
+                                      setPushPreviewLineLocCode((prev) => {
+                                        const next = { ...prev };
+                                        delete next[itemId];
+                                        return next;
+                                      });
+                                    }}
+                                  />
+                                );
+                              },
+                            },
+                            {
+                              title: (
+                                <>
+                                  {t('app.kuaizhizao.purchaseOrder.pushReceiptSelectLocation')}
+                                  <Typography.Text type="danger"> *</Typography.Text>
+                                </>
+                              ),
+                              key: 'location_id',
+                              width: 160,
+                              render: (_: unknown, row: DocumentPushPreview['items'][number]) => {
+                                const itemId = Number(row?.item_id);
+                                if (!Number.isFinite(itemId) || itemId <= 0) return null;
+                                const selected = pushPreviewSelectedItemIds.includes(itemId);
+                                const materialId = Number(row?.material_id ?? 0);
+                                const wh = pushPreviewLineWh[itemId];
+                                return (
+                                  <PurchaseInboundLineLocationCell
+                                    materialId={materialId > 0 ? materialId : undefined}
+                                    warehouseId={wh}
+                                    locationId={pushPreviewLineLoc[itemId]}
+                                    disabled={!selected}
+                                    selectWarehouseFirstPlaceholder={t(
+                                      'app.kuaizhizao.warehouseInbound.field.selectWarehouseFirst',
+                                    )}
+                                    selectLocationPlaceholder={t('app.kuaizhizao.purchaseOrder.pushReceiptSelectLocation')}
+                                    onChange={(v, loc) => {
+                                      setPushPreviewLineLoc((prev) => ({ ...prev, [itemId]: v ?? undefined }));
+                                      setPushPreviewLineLocCode((prev) => {
+                                        const next = { ...prev };
+                                        if (v == null) delete next[itemId];
+                                        else next[itemId] = loc?.code ?? '';
+                                        return next;
+                                      });
+                                    }}
+                                  />
+                                );
+                              },
+                            },
+                            {
+                              title: t('app.kuaizhizao.warehouseInbound.col.batchNo'),
+                              key: 'batch_number',
+                              width: 130,
+                              render: (_: unknown, row: DocumentPushPreview['items'][number]) => {
+                                const itemId = Number(row?.item_id);
+                                if (!Number.isFinite(itemId) || itemId <= 0) return null;
+                                const selected = pushPreviewSelectedItemIds.includes(itemId);
+                                return (
+                                  <Input
+                                    placeholder={t('app.kuaizhizao.warehouseInbound.field.optional')}
+                                    disabled={!selected}
+                                    value={pushPreviewBatchNumbers[itemId] ?? ''}
+                                    onChange={(e) =>
+                                      setPushPreviewBatchNumbers((prev) => ({
+                                        ...prev,
+                                        [itemId]: e.target.value,
+                                      }))
+                                    }
+                                    size="small"
+                                  />
+                                );
+                              },
+                            },
+                            {
+                              title: t('app.kuaizhizao.salesOrder.colPushQty'),
+                              key: 'push_qty',
+                              width: 120,
+                              align: 'right' as const,
+                              render: (_: unknown, row: DocumentPushPreview['items'][number]) => {
+                                const itemId = Number(row?.item_id);
+                                if (!Number.isFinite(itemId) || itemId <= 0) return null;
+                                const maxQty = Number(row?.max_push_quantity ?? 0);
+                                const selected = pushPreviewSelectedItemIds.includes(itemId);
+                                return (
+                                  <InputNumber
+                                    min={0}
+                                    max={maxQty > 0 ? maxQty : undefined}
+                                    disabled={!selected || maxQty <= 0}
+                                    value={pushPreviewQuantities[itemId] ?? 0}
+                                    onChange={(v) => {
+                                      setPushPreviewQuantities((prev) => ({
+                                        ...prev,
+                                        [itemId]: Number(v) || 0,
+                                      }));
+                                    }}
+                                    style={{ width: 100 }}
+                                  />
+                                );
+                              },
+                            },
+                          ],
+                          warehouseTrackingFlags,
+                        )
                     : pushPreviewKind === 'purchase_return' || pushPreviewKind === 'incoming_inspection'
                       ? [
                           {

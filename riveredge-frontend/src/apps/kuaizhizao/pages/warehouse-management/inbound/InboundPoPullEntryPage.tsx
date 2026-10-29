@@ -18,7 +18,6 @@ import {
   WAREHOUSE_DETAIL_TABLE_STYLES,
 } from '../../../../../components/layout-templates';
 import { UniTableDetailHeader } from '../../../../../components/uni-table-detail/UniTableDetail';
-import { warehouseApi as masterWarehouseApi } from '../../../../master-data/services/warehouse';
 import { materialSerialApi, MATERIAL_SERIAL_GENERATE_MAX_COUNT } from '../../../../master-data/services/material';
 import {
   getPurchaseOrder,
@@ -41,18 +40,22 @@ import {
 } from '../shared/warehouseTrackingFlags';
 import {
   enrichPurchaseOrderItemsMaterial,
-  fetchStorageLocationsForWarehouse,
   getOutstandingPoItems,
   getPoItemReceivableMax,
   normalizePurchaseOrderDetail,
 } from './inboundPoReceiptEntryUtils';
+import { loadPullWarehouseReferenceOptions } from '../../../../../components/uni-pull-query';
+import {
+  PURCHASE_INBOUND_WH_HOST,
+  PurchaseInboundLineLocationCell,
+  PurchaseInboundLineWarehouseCell,
+} from './PurchaseInboundLineWhCells';
 import type { PurchaseReceiptEntryHandoff } from './inboundPullEntryTypes';
 import {
   InboundEntryAttachmentsSection,
   InboundEntryReceiverField,
   InboundEntryRemarksSection,
   ReadOnlyFormValue,
-  mapWarehouseSelectOptions,
   useInboundReceiverSelect,
 } from './inboundEntryShared';
 import { inboundReceiptTypeLabel } from './inboundHubTypes';
@@ -84,20 +87,19 @@ const InboundPoPullEntryPage: React.FC = () => {
   const [submitting, setSubmitting] = useState(false);
   const [previewLoading, setPreviewLoading] = useState(false);
   const [order, setOrder] = useState<PurchaseOrder | null>(null);
-  const [warehouseOptions, setWarehouseOptions] = useState<{ label: string; value: number; name: string }[]>([]);
   const [quantities, setQuantities] = useState<Record<number, number>>({});
   const [batchNumbers, setBatchNumbers] = useState<Record<number, string>>({});
   const [lineWh, setLineWh] = useState<Record<number, number>>({});
+  const [lineWhName, setLineWhName] = useState<Record<number, string>>({});
   const [lineLoc, setLineLoc] = useState<Record<number, number | undefined>>({});
   const [lineLocCode, setLineLocCode] = useState<Record<number, string>>({});
-  const [locOptionsByWh, setLocOptionsByWh] = useState<
-    Record<number, { value: number; label: string; code: string }[]>
-  >({});
+  const [warehouseNameByWhId, setWarehouseNameByWhId] = useState<Record<number, string>>({});
   const [materialMeta, setMaterialMeta] = useState<Record<number, ConfirmPreviewMaterialMeta>>({});
   const [serials, setSerials] = useState<Record<number, string[]>>({});
   const [generatingSerialId, setGeneratingSerialId] = useState<number | null>(null);
   const [batchWhModalOpen, setBatchWhModalOpen] = useState(false);
   const [batchWhSelectedId, setBatchWhSelectedId] = useState<number | undefined>();
+  const [batchWhSelectedName, setBatchWhSelectedName] = useState<string | undefined>();
   const [batchWhApplying, setBatchWhApplying] = useState(false);
   const [receiptTime, setReceiptTime] = useState<Dayjs | null>(null);
   const [deliveryNote, setDeliveryNote] = useState('');
@@ -164,35 +166,46 @@ const InboundPoPullEntryPage: React.FC = () => {
     persistNow,
   ]);
 
-  const applyLineWarehouse = useCallback(async (lineIds: number[], warehouseId: number) => {
-    if (!lineIds.length) return;
-    setLineWh((prev) => {
-      const next = { ...prev };
-      lineIds.forEach((id) => {
-        next[id] = warehouseId;
+  const applyLineWarehouse = useCallback(
+    (lineIds: number[], warehouseId: number, warehouseName?: string) => {
+      if (!lineIds.length) return;
+      setLineWh((prev) => {
+        const next = { ...prev };
+        lineIds.forEach((id) => {
+          next[id] = warehouseId;
+        });
+        return next;
       });
-      return next;
-    });
-    setLineLoc((prev) => {
-      const next = { ...prev };
-      lineIds.forEach((id) => {
-        delete next[id];
+      if (warehouseName) {
+        setWarehouseNameByWhId((prev) => ({ ...prev, [warehouseId]: warehouseName }));
+        setLineWhName((prev) => {
+          const next = { ...prev };
+          lineIds.forEach((id) => {
+            next[id] = warehouseName;
+          });
+          return next;
+        });
+      }
+      setLineLoc((prev) => {
+        const next = { ...prev };
+        lineIds.forEach((id) => {
+          delete next[id];
+        });
+        return next;
       });
-      return next;
-    });
-    setLineLocCode((prev) => {
-      const next = { ...prev };
-      lineIds.forEach((id) => {
-        delete next[id];
+      setLineLocCode((prev) => {
+        const next = { ...prev };
+        lineIds.forEach((id) => {
+          delete next[id];
+        });
+        return next;
       });
-      return next;
-    });
-    const opts = await fetchStorageLocationsForWarehouse(warehouseId);
-    setLocOptionsByWh((prev) => ({ ...prev, [warehouseId]: opts }));
-  }, []);
+    },
+    [],
+  );
 
   const handleBatchApplyWarehouse = useCallback(
-    async (warehouseId: number) => {
+    (warehouseId: number, warehouseName?: string) => {
       const lineIds = outstandingItems
         .filter((it) => it.id != null)
         .map((it) => it.id!);
@@ -200,7 +213,7 @@ const InboundPoPullEntryPage: React.FC = () => {
         messageApi.warning(t('app.kuaizhizao.warehouseInbound.msg.noLinesToSetWarehouse'));
         return;
       }
-      await applyLineWarehouse(lineIds, warehouseId);
+      applyLineWarehouse(lineIds, warehouseId, warehouseName);
       setDefaultWarehouseId(warehouseId);
       messageApi.success(t('app.kuaizhizao.warehouseInbound.msg.batchWarehouseApplied', { count: lineIds.length }));
     },
@@ -214,9 +227,10 @@ const InboundPoPullEntryPage: React.FC = () => {
     }
     setBatchWhApplying(true);
     try {
-      await handleBatchApplyWarehouse(batchWhSelectedId);
+      handleBatchApplyWarehouse(batchWhSelectedId, batchWhSelectedName);
       setBatchWhModalOpen(false);
       setBatchWhSelectedId(undefined);
+      setBatchWhSelectedName(undefined);
     } finally {
       setBatchWhApplying(false);
     }
@@ -247,12 +261,8 @@ const InboundPoPullEntryPage: React.FC = () => {
     void (async () => {
       setLoading(true);
       try {
-        const [detailRaw, whRes] = await Promise.all([
-          getPurchaseOrder(poId),
-          masterWarehouseApi.list({ is_active: true, limit: 500 }),
-        ]);
+        const detailRaw = await getPurchaseOrder(poId);
         let detail = normalizePurchaseOrderDetail(detailRaw);
-        setWarehouseOptions(mapWarehouseSelectOptions(whRes));
         const items = getOutstandingPoItems(detail);
         if (!items.length) {
           messageApi.warning(t('app.kuaizhizao.warehouseInbound.entry.purchase.allReceived'));
@@ -293,9 +303,23 @@ const InboundPoPullEntryPage: React.FC = () => {
         setQuantities(qtyMap);
         setLineWh(whMap);
         const whValues = [...new Set(Object.values(whMap))];
+        if (whValues.length) {
+          const refOpts = await loadPullWarehouseReferenceOptions(PURCHASE_INBOUND_WH_HOST);
+          const nameByWhId: Record<number, string> = {};
+          refOpts.forEach((w) => {
+            nameByWhId[w.value] = w.label;
+          });
+          setWarehouseNameByWhId(nameByWhId);
+          const lineNames: Record<number, string> = {};
+          enrichedOutstanding.forEach((it) => {
+            if (it.id == null || whMap[it.id] == null) return;
+            const label = nameByWhId[whMap[it.id]];
+            if (label) lineNames[it.id] = label;
+          });
+          setLineWhName(lineNames);
+        }
         if (whValues.length === 1) setDefaultWarehouseId(whValues[0]);
         setPreviewLoading(true);
-        const uniqueWh = [...new Set(Object.values(whMap))];
         void pushPurchaseOrderToReceiptPreview(poId, qtyMap)
           .then((preview) => {
             const batchMap: Record<number, string> = {};
@@ -309,18 +333,10 @@ const InboundPoPullEntryPage: React.FC = () => {
           })
           .finally(() => setPreviewLoading(false));
         try {
-          const [meta, ...locOptsList] = await Promise.all([
-            loadConfirmPreviewMaterialMeta(enrichedOutstanding),
-            ...uniqueWh.map(async (wid) => ({ wid, opts: await fetchStorageLocationsForWarehouse(wid) })),
-          ]);
+          const meta = await loadConfirmPreviewMaterialMeta(enrichedOutstanding);
           setMaterialMeta(meta);
-          const locByWh: Record<number, { value: number; label: string; code: string }[]> = {};
-          locOptsList.forEach((entry) => {
-            locByWh[entry.wid] = entry.opts;
-          });
-          setLocOptionsByWh(locByWh);
         } catch {
-          /* 物料属性或库位加载失败不阻断录入 */
+          /* 物料属性加载失败不阻断录入 */
         }
         applyDraftOnce((draft) => {
           if (draft.quantities) {
@@ -415,15 +431,20 @@ const InboundPoPullEntryPage: React.FC = () => {
     if (!order?.id) return;
     const whIds = [...new Set(Object.values(lineWh).filter((id) => id > 0))];
     const headerWhId = defaultWarehouseId ?? whIds[0];
-    const whOpt = warehouseOptions.find((o) => o.value === headerWhId);
-    if (!headerWhId || !whOpt) return;
+    const headerWhName =
+      warehouseNameByWhId[headerWhId] ??
+      lineWhName[
+        outstandingItems.find((it) => it.id != null && lineWh[it.id!] === headerWhId)?.id ?? 0
+      ] ??
+      '';
+    if (!headerWhId || !headerWhName) return;
     await warehouseApi.purchaseReceipt.update(String(receiptId), {
       purchase_order_id: Number(order.id),
       purchase_order_code: order.order_code || '',
       supplier_id: Number(order.supplier_id || 0),
       supplier_name: order.supplier_name || '',
       warehouse_id: headerWhId,
-      warehouse_name: whOpt.name,
+      warehouse_name: headerWhName,
       receipt_time: receiptTime?.isValid() ? toApiBusinessDocumentDateTime(receiptTime) : undefined,
       receiver_id: receiverHook.receiverId,
       receiver_name: receiverHook.receiverName.trim() || undefined,
@@ -540,10 +561,10 @@ const InboundPoPullEntryPage: React.FC = () => {
     }
   };
 
-  const handleDefaultWarehouseChange = (warehouseId: number) => {
+  const handleDefaultWarehouseChange = (warehouseId: number, warehouseName?: string) => {
     setDefaultWarehouseId(warehouseId);
     const lineIds = outstandingItems.filter((it) => it.id != null).map((it) => it.id!);
-    void applyLineWarehouse(lineIds, warehouseId);
+    applyLineWarehouse(lineIds, warehouseId, warehouseName);
   };
 
   const entryColumns = useMemo(
@@ -592,20 +613,22 @@ const InboundPoPullEntryPage: React.FC = () => {
           </span>
         ),
         width: 150,
-        render: (_: unknown, record: PurchaseOrderItem) =>
-          record.id != null ? (
-            <Select
-              style={{ width: '100%', minWidth: 118 }}
+        render: (_: unknown, record: PurchaseOrderItem) => {
+          if (record.id == null) return null;
+          const rid = record.id;
+          const materialId = Number(record.material_id ?? 0);
+          return (
+            <PurchaseInboundLineWarehouseCell
+              materialId={materialId > 0 ? materialId : undefined}
+              warehouseId={lineWh[rid]}
               placeholder={t('app.kuaizhizao.warehouseInbound.field.select')}
-              showSearch
-              optionFilterProp="label"
-              value={lineWh[record.id]}
-              options={warehouseOptions}
-              onChange={(nv) => {
-                void applyLineWarehouse([record.id!], nv);
+              onChange={(nv, wh) => {
+                if (nv == null) return;
+                applyLineWarehouse([rid], nv, wh?.name);
               }}
             />
-          ) : null,
+          );
+        },
       },
       {
         title: t('app.kuaizhizao.warehouseInbound.col.location'),
@@ -614,37 +637,23 @@ const InboundPoPullEntryPage: React.FC = () => {
           if (record.id == null) return null;
           const rid = record.id;
           const wh = lineWh[rid];
-          const locOpts = wh != null ? locOptionsByWh[wh] ?? [] : [];
+          const materialId = Number(record.material_id ?? 0);
           return (
-            <Select
-              style={{ width: '100%', minWidth: 118 }}
-              placeholder={
-                wh != null
-                  ? t('app.kuaizhizao.warehouseInbound.field.selectLocation')
-                  : t('app.kuaizhizao.warehouseInbound.field.selectWarehouseFirst')
-              }
-              showSearch
-              optionFilterProp="label"
-              value={lineLoc[rid]}
-              options={locOpts}
-              onOpenChange={(open) => {
-                if (open && wh != null && !locOptionsByWh[wh]?.length) {
-                  void fetchStorageLocationsForWarehouse(wh).then((opts) =>
-                    setLocOptionsByWh((p) => ({ ...p, [wh]: opts })),
-                  );
-                }
-              }}
-              onChange={(v) => {
+            <PurchaseInboundLineLocationCell
+              materialId={materialId > 0 ? materialId : undefined}
+              warehouseId={wh}
+              locationId={lineLoc[rid]}
+              selectWarehouseFirstPlaceholder={t('app.kuaizhizao.warehouseInbound.field.selectWarehouseFirst')}
+              selectLocationPlaceholder={t('app.kuaizhizao.warehouseInbound.field.selectLocation')}
+              onChange={(v, loc) => {
                 setLineLoc((prev) => ({ ...prev, [rid]: v ?? undefined }));
-                const o = locOpts.find((x) => x.value === v);
                 setLineLocCode((prev) => {
                   const next = { ...prev };
                   if (v == null) delete next[rid];
-                  else next[rid] = o?.code ?? '';
+                  else next[rid] = loc?.code ?? '';
                   return next;
                 });
               }}
-              disabled={wh == null}
             />
           );
         },
@@ -719,12 +728,10 @@ const InboundPoPullEntryPage: React.FC = () => {
       lineLoc,
       lineLocCode,
       lineWh,
-      locOptionsByWh,
       materialMeta,
       previewLoading,
       quantities,
       serials,
-      warehouseOptions,
     ],
   );
 
@@ -816,16 +823,11 @@ const InboundPoPullEntryPage: React.FC = () => {
                   </Col>
                   <Col xs={24} sm={12} lg={6}>
                     <Form.Item label={t('app.kuaizhizao.warehouseInbound.field.defaultWarehouse')}>
-                      <Select
-                        style={{ width: '100%' }}
+                      <PurchaseInboundLineWarehouseCell
+                        warehouseId={defaultWarehouseId}
                         placeholder={t('app.kuaizhizao.warehouseInbound.field.applyToAllLines')}
-                        showSearch
-                        allowClear
-                        optionFilterProp="label"
-                        value={defaultWarehouseId}
-                        options={warehouseOptions}
-                        onChange={(v) => {
-                          if (v != null) handleDefaultWarehouseChange(v);
+                        onChange={(v, wh) => {
+                          if (v != null) handleDefaultWarehouseChange(v, wh?.name);
                           else setDefaultWarehouseId(undefined);
                         }}
                       />
@@ -914,14 +916,13 @@ const InboundPoPullEntryPage: React.FC = () => {
         width={MODAL_CONFIG.SMALL_WIDTH}
         destroyOnHidden
       >
-        <Select
-          style={{ width: '100%' }}
+        <PurchaseInboundLineWarehouseCell
+          warehouseId={batchWhSelectedId}
           placeholder={t('app.kuaizhizao.warehouseInbound.field.selectWarehouse')}
-          showSearch
-          optionFilterProp="label"
-          value={batchWhSelectedId}
-          options={warehouseOptions}
-          onChange={setBatchWhSelectedId}
+          onChange={(v, wh) => {
+            setBatchWhSelectedId(v);
+            setBatchWhSelectedName(wh?.name);
+          }}
         />
       </Modal>
     </DocumentFormPageLayout>

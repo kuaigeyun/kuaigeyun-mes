@@ -6847,7 +6847,9 @@ class SalesDeliveryService(AppBaseService[SalesDelivery]):
                 user_id=created_by,
             )
 
-        # 未在创建时校验批号的单据（如发货通知下推）不能自动确认出库，否则 confirm 会因缺批号失败
+        # 未在创建时校验批号的单据（如发货通知下推）不能自动确认出库，否则 confirm 会因缺批号失败。
+        # 确认须在建单事务提交后执行（应收生成禁止与出库主事务嵌套）；失败则清理刚建的待出库单，
+        # 禁止「提示无库存/保存失败却仍残留单据」（对齐借料自动出库失败不留单的产品预期）。
         if (
             auto_outbound_enabled
             and created_delivery_id
@@ -6855,11 +6857,19 @@ class SalesDeliveryService(AppBaseService[SalesDelivery]):
         ):
             delivery_obj = await SalesDelivery.get_or_none(tenant_id=tenant_id, id=created_delivery_id)
             if delivery_obj and delivery_obj.status == "待出库":
-                return await self.confirm_delivery(
-                    tenant_id=tenant_id,
-                    delivery_id=created_delivery_id,
-                    confirmed_by=created_by,
-                )
+                try:
+                    return await self.confirm_delivery(
+                        tenant_id=tenant_id,
+                        delivery_id=created_delivery_id,
+                        confirmed_by=created_by,
+                    )
+                except Exception:
+                    await self._discard_sales_delivery_after_failed_auto_confirm(
+                        tenant_id=tenant_id,
+                        delivery_id=created_delivery_id,
+                    )
+                    raise
+
         delivery_obj = await SalesDelivery.get(tenant_id=tenant_id, id=created_delivery_id)
         if (delivery_obj.status or "").strip() == "待审核":
             from core.services.approval.approval_instance_service import ApprovalInstanceService
@@ -6889,6 +6899,66 @@ class SalesDeliveryService(AppBaseService[SalesDelivery]):
                 )
                 return approved
         return SalesDeliveryResponse.model_validate(delivery_obj)
+
+    async def _discard_sales_delivery_after_failed_auto_confirm(
+        self,
+        tenant_id: int,
+        delivery_id: int,
+    ) -> None:
+        """自动出库确认失败后清理刚创建的待出库单（及明细、关联 OQC），避免残留幽灵单据。"""
+        now = resolve_business_datetime()
+        try:
+            async with reuse_or_begin_transaction():
+                delivery = await SalesDelivery.get_or_none(
+                    tenant_id=tenant_id,
+                    id=delivery_id,
+                    deleted_at__isnull=True,
+                )
+                if not delivery:
+                    return
+                # 仅清理仍为待出库的建单失败产物；已部分过账则不擅自删除
+                if (delivery.status or "").strip() != "待出库":
+                    logger.warning(
+                        "自动出库失败后跳过清理销售出库 %s：当前状态=%s",
+                        delivery_id,
+                        delivery.status,
+                    )
+                    return
+                await SalesDeliveryItem.filter(
+                    tenant_id=tenant_id,
+                    delivery_id=delivery_id,
+                    deleted_at__isnull=True,
+                ).update(deleted_at=now)
+                delivery.deleted_at = now
+                await delivery.save(update_fields=["deleted_at"])
+
+                # 出库侧刚自动建的 OQC 一并软删，避免检验单挂已删出库
+                try:
+                    from apps.kuaizhizao.models.oqc_inspection import OQCInspection
+
+                    await OQCInspection.filter(
+                        tenant_id=tenant_id,
+                        source_type="sales_delivery",
+                        source_id=delivery_id,
+                        deleted_at__isnull=True,
+                    ).update(deleted_at=now)
+                except Exception as oqc_exc:
+                    logger.warning(
+                        "自动出库失败后清理关联 OQC 失败 delivery_id=%s: %s",
+                        delivery_id,
+                        oqc_exc,
+                    )
+            logger.info(
+                "自动出库失败已清理销售出库单 delivery_id=%s code=%s",
+                delivery_id,
+                getattr(delivery, "delivery_code", None),
+            )
+        except Exception as cleanup_exc:
+            logger.error(
+                "自动出库失败后清理销售出库单失败 delivery_id=%s: %s",
+                delivery_id,
+                cleanup_exc,
+            )
 
     async def get_sales_delivery_by_id(self, tenant_id: int, delivery_id: int) -> SalesDeliveryWithItemsResponse:
         """根据ID获取销售出库单（含明细）"""

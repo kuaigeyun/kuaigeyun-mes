@@ -12,6 +12,13 @@ export function formatStorageAreaOrLocationLabel(code?: string, name?: string): 
   return [c, n].filter(Boolean).join(' ').trim();
 }
 
+/** 库位/库区下拉展示：仅名称，无名称时再回退编码（不拼接编号+名称） */
+export function storageLocationDisplayName(name?: string, code?: string): string {
+  const n = (name || '').trim();
+  if (n) return n;
+  return (code || '').trim();
+}
+
 type StorageLocationListItem = {
   id: number;
   code?: string;
@@ -70,7 +77,7 @@ export async function fetchStorageLocationsForWarehouse(
   const areaById = new Map(
     areas.map((a) => [
       a.id,
-      formatStorageAreaOrLocationLabel(a.code, a.name) || `库区${a.id}`,
+      storageLocationDisplayName(a.name, a.code) || `库区${a.id}`,
     ]),
   );
   const allowedAreaIds = new Set(areaById.keys());
@@ -93,11 +100,11 @@ export async function fetchStorageLocationsForWarehouse(
       const areaId = storageLocationAreaId(l);
       const areaLabel =
         (areaId != null ? areaById.get(areaId) : undefined) ||
-        formatStorageAreaOrLocationLabel(
-          l.storageAreaCode ?? l.storage_area_code,
+        storageLocationDisplayName(
           l.storageAreaName ?? l.storage_area_name,
+          l.storageAreaCode ?? l.storage_area_code,
         );
-      const locLabel = formatStorageAreaOrLocationLabel(l.code, l.name) || String(l.id);
+      const locLabel = storageLocationDisplayName(l.name, l.code) || String(l.id);
       return {
         value: l.id,
         label: areaLabel ? `${areaLabel} - ${locLabel}` : locLabel,

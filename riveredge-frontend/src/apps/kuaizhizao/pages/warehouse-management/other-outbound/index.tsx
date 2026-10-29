@@ -31,17 +31,23 @@ import {
 } from '@ant-design/pro-components';
 import { App, Button, Tag, Space, Modal, Table, Form as AntForm, Input, Row, Col, Select, Typography, Descriptions } from 'antd';
 import { UniInputNumber } from '../../../../../components/uni-input-number/UniInputNumber';
-import { PlusOutlined, EyeOutlined, CheckCircleOutlined, DeleteOutlined, ShoppingOutlined, ThunderboltOutlined } from '@ant-design/icons';
+import { PlusOutlined, EyeOutlined, CheckCircleOutlined, DeleteOutlined, ShoppingOutlined } from '@ant-design/icons';
 import OutboundConfirmPreviewModal from '../outbound/OutboundConfirmPreviewModal';
 import type { OutboundHubOrder } from '../outbound/outboundHubTypes';
 import {
   isMaterialBatchEntryEnabled,
   useWarehouseTrackingFlags,
 } from '../shared/warehouseTrackingFlags';
-import { materialApi, materialBatchApi } from '../../../../master-data/services/material';
+import { materialApi } from '../../../../master-data/services/material';
+import {
+  loadBatchOptionsByMaterialId,
+  type InventoryPickOption,
+} from '../outbound/outboundConfirmInventoryOptions';
+import { getPopupContainerInModal } from '../../../../../utils/modalEventIsolation';
 import { UniTable, type UniTableRequestMeta} from '../../../../../components/uni-table';
 import { UniMaterialSelect } from '../../../../../components/uni-material-select';
 import { UniMaterialBatchPicker } from '../../../../../components/uni-material-batch-picker';
+import { fetchBatchMaterialInventory } from '../../../../../components/uni-material-batch-picker/utils';
 import { MaterialUnitSelect } from '../../../../../components/material-unit-select';
 import { DocumentLineUnitSelect } from '../../../../../components/quantity-with-unit';
 import { DocumentLineDualQuantityFormCell } from '../../../../../components/quantity-with-unit/documentLineDualQuantityColumn';
@@ -303,7 +309,8 @@ const OtherOutboundPage: React.FC = () => {
   const [stockLoading, setStockLoading] = useState(false);
   const [lineMaterialKey, setLineMaterialKey] = useState('');
   const trackingFlags = useWarehouseTrackingFlags();
-  const [generatingBatchIdx, setGeneratingBatchIdx] = useState<number | null>(null);
+  const [batchOptionsByKey, setBatchOptionsByKey] = useState<Record<string, InventoryPickOption[]>>({});
+  const [batchOptionsLoadingKey, setBatchOptionsLoadingKey] = useState<string | null>(null);
   const [confirmPreviewOpen, setConfirmPreviewOpen] = useState(false);
   const [confirmPreviewRecord, setConfirmPreviewRecord] = useState<OutboundHubOrder | null>(null);
   const [departmentOptions, setDepartmentOptions] = useState<Array<{ value: number; label: string; code?: string }>>(
@@ -429,34 +436,42 @@ const OtherOutboundPage: React.FC = () => {
     actionRef.current?.reload();
   }, [closeConfirmPreview, invalidateMenuBadgeCounts]);
 
-  const handleGenerateBatch = async (idx: number) => {
-    if (!trackingFlags.batchManagement) return;
-    const items = formRef.current?.getFieldValue('items') ?? [];
-    const row = items[idx];
-    if (!row?.material_uuid || !row?.batch_managed) {
-      messageApi.warning(t('app.kuaizhizao.warehouseOtherInbound.msg.selectMaterialFirst'));
-      return;
-    }
-    setGeneratingBatchIdx(idx);
-    try {
-      const res = await materialBatchApi.generate(row.material_uuid, {
-        ruleId: row.batch_rule_id ?? row.default_batch_rule_id,
-      });
-      formRef.current?.setFieldValue(['items', idx, 'batch_number'], res.batch_no);
-      messageApi.success(t('app.kuaizhizao.warehouseOtherInbound.msg.batchGenerated'));
-    } catch (e: unknown) {
-      const err = e as { message?: string };
-      messageApi.error(err?.message || t('app.kuaizhizao.warehouseOtherInbound.msg.batchGenerateFailed'));
-    } finally {
-      setGeneratingBatchIdx(null);
-    }
-  };
+  const batchOptionLabel = useCallback(
+    (batch: string, qty: number, warehouseName?: string) =>
+      warehouseName
+        ? t('app.kuaizhizao.warehouseOutbound.confirm.batchAvailableWithWh', {
+            batch,
+            qty,
+            warehouse: warehouseName,
+          })
+        : t('app.kuaizhizao.warehouseOutbound.confirm.batchAvailable', { batch, qty }),
+    [t],
+  );
+
+  const ensureBatchOptions = useCallback(
+    async (materialId: number, warehouseId: number) => {
+      const mid = Number(materialId);
+      const whId = Number(warehouseId);
+      if (!(mid > 0) || !(whId > 0)) return;
+      const key = `${mid}:${whId}`;
+      setBatchOptionsLoadingKey(key);
+      try {
+        const map = await loadBatchOptionsByMaterialId([mid], whId, batchOptionLabel);
+        setBatchOptionsByKey((prev) => ({ ...prev, [key]: map[mid] ?? [] }));
+      } finally {
+        setBatchOptionsLoadingKey((cur) => (cur === key ? null : cur));
+      }
+    },
+    [batchOptionLabel],
+  );
 
   useEffect(() => {
     if (!createModalVisible) {
       setStockByMaterialId({});
       setStockLoading(false);
       setLineMaterialKey('');
+      setBatchOptionsByKey({});
+      setBatchOptionsLoadingKey(null);
       return;
     }
     const mids = lineMaterialKey
@@ -464,14 +479,17 @@ const OtherOutboundPage: React.FC = () => {
       .map((s) => Number(s))
       .filter((id) => Number.isFinite(id) && id > 0);
     const wid = Number(selectedWarehouseId) || 0;
-    if (!mids.length || wid <= 0) {
+    if (!mids.length) {
       setStockByMaterialId({});
       setStockLoading(false);
       return;
     }
     let cancelled = false;
     setStockLoading(true);
-    void loadAvailableQtyByMaterialId(mids, wid)
+    // 已选仓：与出库扣减同口径；未选仓：与多选物料「可用库存」同口径（全仓汇总），避免查询有数表体却为 —
+    const stockPromise =
+      wid > 0 ? loadAvailableQtyByMaterialId(mids, wid) : fetchBatchMaterialInventory(mids);
+    void stockPromise
       .then((map) => {
         if (!cancelled) setStockByMaterialId(map);
       })
@@ -1206,6 +1224,23 @@ const OtherOutboundPage: React.FC = () => {
               onChange={(val, wh) => {
                 updateSelectedWarehouseId(val);
                 formRef.current?.setFieldsValue({ warehouse_name: wh?.name ?? '' });
+                setBatchOptionsByKey({});
+                const items = (formRef.current?.getFieldValue('items') ?? []) as Array<{
+                  material_id?: number;
+                  batch_number?: string;
+                }>;
+                if (items.length) {
+                  formRef.current?.setFieldsValue({
+                    items: items.map((it) => ({ ...it, batch_number: undefined })),
+                  });
+                }
+                const whId = Number(val ?? 0);
+                if (whId > 0) {
+                  items.forEach((it) => {
+                    const mid = Number(it.material_id ?? 0);
+                    if (mid > 0) void ensureBatchOptions(mid, whId);
+                  });
+                }
               }}
             />
           </Col>
@@ -1370,17 +1405,24 @@ const OtherOutboundPage: React.FC = () => {
                                 size="small"
                                 listFieldKey={index}
                                 listFieldName="items"
+                                warehouseId={selectedWarehouseId ?? undefined}
                                 fillMapping={{
                                   material_code: 'mainCode',
                                   material_name: 'name',
                                 }}
                                 onChange={async (_val, material) => {
+                                  formRef.current?.setFieldValue(['items', index, 'batch_number'], undefined);
                                   if (material) {
                                     formRef.current?.setFieldValue(
                                       ['items', index, 'material_unit'],
                                       resolveMaterialScenarioUnit(material, 'sale'),
                                     );
                                     await applyMaterialBatchFlags(index, material);
+                                    const mid = Number(_val ?? material.id ?? 0);
+                                    const whId = Number(selectedWarehouseId ?? 0);
+                                    if (mid > 0 && whId > 0) {
+                                      void ensureBatchOptions(mid, whId);
+                                    }
                                   }
                                   syncLineMaterialKeyFromForm();
                                 }}
@@ -1437,8 +1479,7 @@ const OtherOutboundPage: React.FC = () => {
                       >
                         {({ getFieldValue }) => {
                           const mid = Number(getFieldValue(['items', index, 'material_id']) || 0);
-                          const wid = Number(getFieldValue('warehouse_id') || selectedWarehouseId || 0);
-                          if (!(mid > 0) || !(wid > 0)) return '—';
+                          if (!(mid > 0)) return '—';
                           if (stockLoading) return '…';
                           const stock = stockByMaterialId[mid];
                           if (stock == null) return '—';
@@ -1512,33 +1553,47 @@ const OtherOutboundPage: React.FC = () => {
                   {
                     title: t('app.kuaizhizao.warehouseOutbound.col.batchNo'),
                     dataIndex: 'batch_number',
-                    width: 130,
+                    width: 160,
                     render: (_: any, __: any, index: number) => (
                       <AntForm.Item
                         noStyle
-                        shouldUpdate={(prev, curr) => prev?.items?.[index] !== curr?.items?.[index]}
+                        shouldUpdate={(prev, curr) =>
+                          prev?.items?.[index] !== curr?.items?.[index] ||
+                          prev?.warehouse_id !== curr?.warehouse_id
+                        }
                       >
                         {({ getFieldValue }) => {
                           const row = getFieldValue('items')?.[index];
                           if (!row?.batch_managed) return '—';
+                          const materialId = Number(row?.material_id ?? 0);
+                          const whId = Number(selectedWarehouseId ?? 0);
+                          const key = materialId > 0 && whId > 0 ? `${materialId}:${whId}` : '';
+                          const opts = key ? batchOptionsByKey[key] ?? [] : [];
+                          const loading = !!key && batchOptionsLoadingKey === key;
                           return (
-                            <Space size={2}>
-                              <AntForm.Item name={[index, 'batch_number']} style={{ margin: 0 }}>
-                                <Input
-                                  placeholder={t('app.kuaizhizao.warehouseOtherInbound.field.optional')}
-                                  size="small"
-                                  style={{ width: 96 }}
-                                />
-                              </AntForm.Item>
-                              <Button
-                                type="link"
+                            <AntForm.Item name={[index, 'batch_number']} style={{ margin: 0 }}>
+                              <Select
                                 size="small"
-                                icon={<ThunderboltOutlined />}
-                                loading={generatingBatchIdx === index}
-                                onClick={() => void handleGenerateBatch(index)}
-                                style={{ padding: 0 }}
+                                style={{ width: '100%' }}
+                                allowClear
+                                showSearch
+                                optionFilterProp="label"
+                                options={opts}
+                                loading={loading}
+                                disabled={!(whId > 0) || !(materialId > 0)}
+                                placeholder={
+                                  whId > 0
+                                    ? t('app.kuaizhizao.warehouseCommon.selectBatchPlaceholder')
+                                    : t('app.kuaizhizao.warehouseOutbound.field.selectWarehouseFirst')
+                                }
+                                getPopupContainer={getPopupContainerInModal}
+                                onOpenChange={(openSel) => {
+                                  if (openSel && materialId > 0 && whId > 0 && !batchOptionsByKey[key]?.length) {
+                                    void ensureBatchOptions(materialId, whId);
+                                  }
+                                }}
                               />
-                            </Space>
+                            </AntForm.Item>
                           );
                         }}
                       </AntForm.Item>
@@ -1607,6 +1662,7 @@ const OtherOutboundPage: React.FC = () => {
         open={materialPickerOpen}
         onCancel={() => setMaterialPickerOpen(false)}
         onConfirm={appendOtherOutboundItemsFromMaterials}
+        warehouseId={selectedWarehouseId ?? undefined}
       />
 
       <OutboundConfirmPreviewModal

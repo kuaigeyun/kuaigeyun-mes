@@ -16847,6 +16847,7 @@ export default {
   'app.kuaizhizao.warehouseInbound.action.inbound': '入库',
   'app.kuaizhizao.warehouseInbound.action.openReceipt': '开入库单',
   'app.kuaizhizao.warehouseInbound.action.generateDraft': '生成草稿',
+  'app.kuaizhizao.warehouseInbound.action.generateBatchNo': '按物料批号规则生成',
   'app.kuaizhizao.warehouseInbound.action.uploadAttachments': '上传附件',
   'app.kuaizhizao.warehouseInbound.action.batch': '批量',
   'app.kuaizhizao.warehouseInbound.action.applyToAllLines': '应用到全部明细',
@@ -32467,6 +32468,31 @@ export default {
     '仓库列表展示库区与库位数量',
   'pages.dashboard.updateLog.entries.warehouse-list-area-location-count-r01.description':
     '仓库管理列表增加库区数量、库位数量两列，便于确认各仓是否已维护库区或库位',
+  'pages.dashboard.updateLog.entries.sales-delivery-auto-outbound-atomic-r01.title':
+    '销售出库自动过账失败不再残留单据',
+  'pages.dashboard.updateLog.entries.sales-delivery-auto-outbound-atomic-r01.description':
+    '开启自动出库时，建单与确认出库同一事务：库存不足等确认失败会整单回滚，避免提示保存失败却仍产生待出库单。',
+  'pages.dashboard.updateLog.entries.other-outbound-current-stock-display-r01.title':
+    '其他出库明细当前库存与物料查询对齐',
+  'pages.dashboard.updateLog.entries.other-outbound-current-stock-display-r01.description':
+    '新建其他出库单时，未选仓库也会按多选物料同口径展示可用库存；选仓后改为该仓可出库库存，避免查询有数而明细显示为空。',
+  'pages.dashboard.updateLog.entries.uni-wh-location-name-only-r01.title': '库位下拉仅展示库位名称',
+  'pages.dashboard.updateLog.entries.uni-wh-location-name-only-r01.description':
+    'uni-wh 库位选择与各入库出库库位列表的选项文案改为只显示名称，不再拼接库位编码；提交仍带 location_code。',
+  'pages.dashboard.updateLog.entries.purchase-receipt-batch-generate-r01.title': '新建采购入库支持按规则生成批号',
+  'pages.dashboard.updateLog.entries.purchase-receipt-batch-generate-r01.description':
+    '空白建单明细批号旁增加生成按钮，按物料默认批号规则取号并填入，仍可手工修改；与其他入库一致。',
+  'pages.dashboard.updateLog.entries.warehouse-batch-in-out-ux-r01.title': '入库录入批号出库选择批号',
+  'pages.dashboard.updateLog.entries.warehouse-batch-in-out-ux-r01.description':
+    '新建采购入库在物料启用批号管理时明细可手工录入批号；其他出库建单改为从仓库库存选择批号，不再使用入库式生成批号。',
+  'pages.dashboard.updateLog.entries.purchase-receipt-line-wh-dropdown-r02.title':
+    '采购入库各入口明细行统一仓库库位控件',
+  'pages.dashboard.updateLog.entries.purchase-receipt-line-wh-dropdown-r02.description':
+    '入库 Hub 确认预览、采购订单取单开入库、订单下推入库预览等入口的明细仓库与库位改为 uni-wh-dropdown；下推入库支持行库位与批号并提交后端。',
+  'pages.dashboard.updateLog.entries.purchase-receipt-line-wh-dropdown-r01.title':
+    '采购入库空白建单仓库库位批号进明细',
+  'pages.dashboard.updateLog.entries.purchase-receipt-line-wh-dropdown-r01.description':
+    '新建采购入库单时仓库、库位、批号改在明细行填写，复用 uni-wh-dropdown 与库位下拉；表头不再选整单仓库。',
   'pages.dashboard.updateLog.entries.material-multi-unit-sync-r01.title': '物料管理支持同步多单位',
   'pages.dashboard.updateLog.entries.material-multi-unit-sync-r01.description':
     '物料列表新增「同步多单位」，可从苍穹多计量单位接口拉取换算并写入已存在物料的辅单位；场景单位映射后续开放。',
