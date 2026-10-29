@@ -59,8 +59,7 @@ import {
   buildDocumentDetailSpecModelFormColumns,
   withMaterialLineFillMapping,
 } from '../../sales-management/shared/materialLineFormDetail';
-import { MaterialUnitSelect, prefetchMaterialsForUnitSelect } from '../../../../../components/material-unit-select';
-import { DocumentLineUnitSelect } from '../../../../../components/quantity-with-unit';
+import { prefetchMaterialsForUnitSelect } from '../../../../../components/material-unit-select';
 import { DocumentLineDualQuantityFormCell } from '../../../../../components/quantity-with-unit/documentLineDualQuantityColumn';
 import { pickDocumentLineDualQuantityFields } from '../../../../../utils/materialDualQuantity';
 import { resolveMaterialScenarioUnit } from '../../../../../utils/materialScenarioUnit';
@@ -95,6 +94,7 @@ import {
   fixPurchaseRequisitionStatus,
   previewPushToPurchaseOrder,
   previewPushToInquiry,
+  convertToPurchaseOrder,
   PurchaseRequisition,
   PurchaseRequisitionItem,
   type DocumentPushPreview,
@@ -153,7 +153,6 @@ import { buildKuaizhizaoPullCreateMenuItems, resolveKuaizhizaoDocumentAction } f
 import {
   handoffDemandComputationToPurchaseRequisitionCreate,
   handoffRequisitionToPurchaseInquiryCreate,
-  handoffRequisitionToPurchaseOrderCreate,
 } from '../../../utils/documentFlowHandoff';
 import { mapAttachmentsToUploadList, normalizeDocumentAttachments } from '../../../utils/documentAttachments';
 import DocumentAttachmentsField from '../../../components/DocumentAttachmentsField';
@@ -1445,7 +1444,7 @@ const PurchaseRequisitionsPage: React.FC = () => {
     }
     setPushPoPreviewConfirming(true);
     try {
-      await handoffRequisitionToPurchaseOrderCreate(navigate, {
+      const result = await convertToPurchaseOrder(pushPoTarget.id, {
         item_ids: selectedIds,
         supplier_id: supplierId || undefined,
         supplier_name: supplierName || undefined,
@@ -1454,18 +1453,22 @@ const PurchaseRequisitionsPage: React.FC = () => {
         item_suppliers: Object.fromEntries(selectedIds.map((id) => [id, itemSuppliers[id]])),
         persist_default_supplier_to_material: persistDefaultSupplier,
       });
+      const codes = (result.purchase_orders || [])
+        .map((row) => row.purchase_order_code)
+        .filter(Boolean);
       messageApi.success(
-        t('app.kuaizhizao.documentFlow.openedDownstreamCreate', {
-          target: t('app.kuaizhizao.menu.purchase-management.purchase-orders'),
-        }),
+        codes.length > 0
+          ? `${result.message || t('app.kuaizhizao.purchaseRequisition.pushSuccess')}：${codes.join('、')}`
+          : result.message || t('app.kuaizhizao.purchaseRequisition.pushSuccess'),
       );
       resetPushPoPreviewModal();
+      actionRef.current?.reload();
     } catch (error: unknown) {
       messageApi.error(getApiErrorMessage(error, t('app.kuaizhizao.purchaseRequisition.pushFailed')));
     } finally {
       setPushPoPreviewConfirming(false);
     }
-  }, [messageApi, navigate, pushPoPreviewData, pushPoTarget, resetPushPoPreviewModal, t]);
+  }, [messageApi, pushPoPreviewData, pushPoTarget, resetPushPoPreviewModal, t]);
 
   const openPushInquiryPreview = useCallback(
     async (record: PurchaseRequisition) => {
@@ -2309,40 +2312,9 @@ const PurchaseRequisitionsPage: React.FC = () => {
                   },
                   ...buildDocumentDetailSpecModelFormColumns(t, { width: 120, inputSize: 'small' }),
                   {
-                    title: t('common.unit'),
-                    dataIndex: 'unit',
-                    width: 100,
-                    render: (_: any, __: any, index: number) => (
-                      <AntForm.Item
-                        noStyle
-                        shouldUpdate={(prev: any, curr: any) =>
-                          prev?.items?.[index]?.material_id !== curr?.items?.[index]?.material_id
-                        }
-                      >
-                        {({ getFieldValue }) => {
-                          const materialId = getFieldValue(['items', index, 'material_id']);
-                          if (!createFormRef.current) return null;
-                          return (
-                            <AntForm.Item name={[index, 'unit']} style={{ margin: 0 }}>
-                              <DocumentLineUnitSelect
-                                form={createFormRef.current}
-                                listName="items"
-                                rowIndex={index}
-                                fields={{ quantity: 'quantity', unit: 'unit' }}
-                                materialId={materialId}
-                                size="small"
-                                noStyle
-                              />
-                            </AntForm.Item>
-                          );
-                        }}
-                      </AntForm.Item>
-                    ),
-                  },
-                  {
                     title: t('common.quantity'),
                     dataIndex: 'quantity',
-                    width: 180,
+                    width: 200,
                     align: 'right' as const,
                     render: (_: any, __: any, index: number) => (
                       <AntForm.Item
@@ -2355,16 +2327,22 @@ const PurchaseRequisitionsPage: React.FC = () => {
                           const materialId = getFieldValue(['items', index, 'material_id']);
                           if (!createFormRef.current) return null;
                           return (
-                            <DocumentLineDualQuantityFormCell
-                              form={createFormRef.current}
-                              listName="items"
-                              rowIndex={index}
-                              quantityField="quantity"
-                              unitField="unit"
-                              scenario="purchase"
-                              quantityPrecision={quantityDecimals}
-                              materialId={materialId}
-                            />
+                            <>
+                              <AntForm.Item name={[index, 'unit']} hidden preserve>
+                                <Input type="hidden" />
+                              </AntForm.Item>
+                              <DocumentLineDualQuantityFormCell
+                                form={createFormRef.current}
+                                listName="items"
+                                rowIndex={index}
+                                quantityField="quantity"
+                                unitField="unit"
+                                scenario="purchase"
+                                quantityPrecision={quantityDecimals}
+                                materialId={materialId}
+                                inlineUnitWithQuantity
+                              />
+                            </>
                           );
                         }}
                       </AntForm.Item>
