@@ -186,15 +186,36 @@ function Get-InstallTempDir {
     return $dir
 }
 
-function Test-NodeReady {
-    $toolsNode = Join-Path $FastDeployDir '.tools\node\node.exe'
-    if (Test-Path $toolsNode) { return $true }
-    foreach ($p in @(
+function Refresh-SessionPathFromRegistry {
+    $machine = [System.Environment]::GetEnvironmentVariable('Path', 'Machine')
+    $user = [System.Environment]::GetEnvironmentVariable('Path', 'User')
+    if ($user -and $machine) {
+        $env:Path = "$user;$machine"
+    } elseif ($user) {
+        $env:Path = $user
+    } elseif ($machine) {
+        $env:Path = $machine
+    }
+}
+
+function Get-NodeExeCandidates {
+    $list = @(
+        (Join-Path $FastDeployDir '.tools\node\node.exe'),
+        (Join-Path $env:LOCALAPPDATA 'Programs\nodejs\node.exe'),
         (Join-Path $env:ProgramFiles 'nodejs\node.exe'),
         (Join-Path ${env:ProgramFiles(x86)} 'nodejs\node.exe')
-    )) {
-        if (Test-Path $p) { return $true }
+    )
+    $nvmHome = if ($env:NVM_HOME) { $env:NVM_HOME } else { Join-Path $env:LOCALAPPDATA 'nvm' }
+    $nvmLink = Join-Path $nvmHome 'nodejs\node.exe'
+    if ($nvmHome) { $list += $nvmLink }
+    return $list
+}
+
+function Test-NodeReady {
+    foreach ($p in (Get-NodeExeCandidates)) {
+        if ($p -and (Test-Path $p)) { return $true }
     }
+    Refresh-SessionPathFromRegistry
     return ($null -ne (Get-Command node -ErrorAction SilentlyContinue))
 }
 
@@ -367,10 +388,14 @@ function Install-Node {
     if ($mirror) {
         Write-Info "installing Node.js $ver via CN mirrors..."
         if (Install-NodeMsi $ver $mirror) {
-            Write-Ok "Node.js $ver installed via MSI (reopen terminal to refresh PATH)"
-            return
+            Refresh-SessionPathFromRegistry
+            if (Test-NodeReady) {
+                Write-Ok "Node.js $ver installed via MSI"
+                return
+            }
+            Write-Info 'MSI 已写入系统，但当前进程仍检测不到 node，改用便携版供本机部署脚本立即可用...'
         }
-        Write-Info 'MSI failed, installing portable Node.js (no admin required)...'
+        Write-Info 'MSI failed or not detectable, installing portable Node.js (no admin required)...'
         try {
             Install-NodePortable $ver $mirror
             $nodeExe = Join-Path (Join-Path $FastDeployDir '.tools\node') 'node.exe'
@@ -389,10 +414,14 @@ function Install-Node {
     if (-not $mirror) {
         Write-Info "winget unavailable or incomplete, installing Node.js $ver ..."
         if (Install-NodeMsi $ver $mirror) {
-            Write-Ok "Node.js $ver installed via MSI (reopen terminal to refresh PATH)"
-            return
+            Refresh-SessionPathFromRegistry
+            if (Test-NodeReady) {
+                Write-Ok "Node.js $ver installed via MSI"
+                return
+            }
+            Write-Info 'MSI 已写入系统，但当前进程仍检测不到 node，改用便携版...'
         }
-        Write-Info 'MSI failed, installing portable Node.js (no admin required)...'
+        Write-Info 'MSI failed or not detectable, installing portable Node.js (no admin required)...'
         try {
             Install-NodePortable $ver $mirror
         } catch {

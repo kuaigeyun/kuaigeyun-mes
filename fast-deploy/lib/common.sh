@@ -635,6 +635,7 @@ refresh_windows_path() {
     _prepend_nvm_windows_paths
     for p in \
         "$FAST_DEPLOY_DIR/.tools/node" \
+        "$LOCALAPPDATA/Programs/nodejs" \
         "/c/Program Files/nodejs" \
         "/c/Program Files (x86)/nodejs" \
         "$LOCALAPPDATA/Programs/Python/Python312" \
@@ -1213,6 +1214,7 @@ check_node() {
         fi
         for p in \
             "$FAST_DEPLOY_DIR/.tools/node/node.exe" \
+            "$LOCALAPPDATA/Programs/nodejs/node.exe" \
             "/c/nvm4w/nodejs/node.exe" \
             "/c/Program Files/nodejs/node.exe" \
             "/c/Program Files (x86)/nodejs/node.exe"
@@ -1268,9 +1270,22 @@ check_uv() {
 
 check_npm() {
     is_windows_gitbash && refresh_windows_path
-    if ! command -v npm >/dev/null 2>&1; then echo "missing"; return; fi
-    local v
-    v="$(npm -v 2>/dev/null | tr -d '\r')"
+    local npm_bin="" v node_dir p
+    if command -v npm >/dev/null 2>&1; then
+        npm_bin="npm"
+    elif is_windows_gitbash; then
+        for p in \
+            "$FAST_DEPLOY_DIR/.tools/node/npm.cmd" \
+            "$LOCALAPPDATA/Programs/nodejs/npm.cmd" \
+            "/c/Program Files/nodejs/npm.cmd" \
+            "/c/Program Files (x86)/nodejs/npm.cmd"
+        do
+            [ -f "$p" ] && { npm_bin="$p"; break; }
+        done
+    fi
+    [ -z "$npm_bin" ] && { echo "missing"; return; }
+    v="$("$npm_bin" -v 2>/dev/null | tr -d '\r')"
+    [ -z "$v" ] && { echo "missing"; return; }
     if version_ge "$v" "10.0.0"; then echo "ok"; else echo "old:$v"; fi
 }
 
