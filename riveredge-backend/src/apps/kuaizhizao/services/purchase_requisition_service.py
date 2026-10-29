@@ -1203,9 +1203,9 @@ class PurchaseRequisitionService(AppBaseService[PurchaseRequisition]):
         if not is_pending_review_status(req.status):
             raise BusinessLogicError("只有待审核状态的采购申请可撤回提交")
 
-        try:
-            from core.services.approval.approval_instance_service import ApprovalInstanceService
+        from core.services.approval.approval_instance_service import ApprovalInstanceService
 
+        try:
             await ApprovalInstanceService.cancel_approval(
                 tenant_id=tenant_id,
                 entity_type="purchase_request",
@@ -1213,7 +1213,13 @@ class PurchaseRequisitionService(AppBaseService[PurchaseRequisition]):
                 operator_id=withdrawn_by,
             )
         except Exception as e:
-            logger.warning("取消采购申请审批流程失败或无需取消: {}", e)
+            # 单据回草稿前必须关掉待审实例，否则手机待审列表会残留
+            logger.exception(
+                "取消采购申请审批流程失败 requisition_id={}: {}",
+                requisition_id,
+                e,
+            )
+            raise BusinessLogicError("撤回失败：无法取消审批流程，请重试") from e
 
         req.status = DocumentStatus.DRAFT.value
         req.review_status = ReviewStatus.PENDING.value

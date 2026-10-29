@@ -55,10 +55,16 @@ async def list_mobile_pending_kuaizhizao_approvals(
     skip: int = 0,
     limit: int = 100,
 ) -> list:
-    """手机「待我审批」列表与角标唯一真源（ApprovalTask 指派 ∪ current_approver_id）。"""
+    """手机「待我审批」列表与角标唯一真源。
+
+    以 ApprovalTask(status=pending) 为主；仅当实例完全没有任务时才回退
+    current_approver_id（兼容旧单审批人数据）。列表前先收敛撤回/已审脏待办。
+    """
     from apps.kuaizhizao.services.kuaizhizao_approval_scope import is_kuaizhizao_approval_instance
 
     uid = int(user_id)
+    await ApprovalInstanceService.reconcile_orphaned_approval_tasks(tenant_id, uid)
+
     seen: set[int] = set()
     ordered: list[ApprovalInstance] = []
 
@@ -82,6 +88,7 @@ async def list_mobile_pending_kuaizhizao_approvals(
         seen.add(inst.id)
         ordered.append(inst)
 
+    # 旧数据：实例挂了 current_approver_id 但从未落 ApprovalTask
     approver_instances = (
         await ApprovalInstance.filter(
             tenant_id=tenant_id,
@@ -96,6 +103,13 @@ async def list_mobile_pending_kuaizhizao_approvals(
         if inst.id in seen:
             continue
         if not is_kuaizhizao_approval_instance(inst):
+            continue
+        task_count = await ApprovalTask.filter(
+            tenant_id=tenant_id,
+            approval_instance_id=inst.id,
+        ).count()
+        if task_count > 0:
+            # 有任务体系则以任务为准；本人无 pending 任务则不展示
             continue
         seen.add(inst.id)
         ordered.append(inst)

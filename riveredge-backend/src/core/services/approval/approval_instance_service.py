@@ -1667,10 +1667,47 @@ class ApprovalInstanceService:
         entity_id: int,
     ) -> Optional[str]:
         """
-        业务单据是否已有审定结果（与流程任务脱节时的收敛依据）。
-        返回 approved / rejected / None（仍待审或单据不存在）。
+        业务单据相对审批流的收敛结果（任务仍 pending 时的自愈依据）。
+        返回 approved / rejected / cancelled / None（仍待审或无法判断）。
         """
         et = (entity_type or "").strip()
+        if et == "purchase_request":
+            from apps.kuaizhizao.constants import (
+                DocumentStatus,
+                is_draft_status,
+                is_pending_review_status,
+                is_rejected_status,
+                normalize_status,
+            )
+            from apps.kuaizhizao.models.purchase_requisition import PurchaseRequisition
+
+            row = await PurchaseRequisition.get_or_none(
+                tenant_id=tenant_id, id=entity_id, deleted_at__isnull=True
+            )
+            if not row:
+                return "cancelled"
+            if is_pending_review_status(row.status):
+                return None
+            if is_rejected_status(row.status):
+                return "rejected"
+            norm = normalize_status(row.status or "")
+            if norm in (
+                DocumentStatus.AUDITED.value,
+                DocumentStatus.APPROVED.value,
+                DocumentStatus.CONFIRMED.value,
+                DocumentStatus.PARTIAL_CONVERTED.value,
+                DocumentStatus.FULL_CONVERTED.value,
+                DocumentStatus.COMPLETED.value,
+            ):
+                return "approved"
+            # 草稿 / 已取消等：提交人撤回后单据已离队，审批实例应取消
+            if is_draft_status(row.status) or norm in (
+                DocumentStatus.DRAFT.value,
+                DocumentStatus.CANCELLED.value,
+                DocumentStatus.CLOSED.value,
+            ):
+                return "cancelled"
+            return "cancelled"
         if et in ("sales_delivery", "production_picking"):
             return await ApprovalInstanceService._outbound_entity_decision(
                 tenant_id, et, entity_id
@@ -1763,8 +1800,8 @@ class ApprovalInstanceService:
         approver_id: int,
     ) -> int:
         """
-        清理「单据已审核、流程任务仍 pending」的历史脏数据。
-        根因曾是业务审核未走 UniAuditService 关流程；正向路径已修复，此处仅收敛存量。
+        清理「单据已离队/已审定、流程任务仍 pending」的历史脏数据。
+        含：业务已审未关流程、提交人撤回后实例仍 pending。
         """
         tasks = (
             await ApprovalTask.filter(
@@ -1806,15 +1843,24 @@ class ApprovalInstanceService:
             )
             if decision is None:
                 continue
-            task_status = "approved" if decision == "approved" else "rejected"
+            if decision not in ("approved", "rejected", "cancelled"):
+                continue
             await ApprovalTask.filter(
                 tenant_id=tenant_id,
                 approval_instance_id=inst.id,
                 status="pending",
-            ).update(status=task_status)
-            inst.status = "approved" if decision == "approved" else "rejected"
+            ).update(status=decision)
+            inst.status = decision
+            inst.current_approver_id = None
             inst.completed_at = resolve_business_datetime()
-            await inst.save(update_fields=["status", "completed_at", "updated_at"])
+            await inst.save(
+                update_fields=[
+                    "status",
+                    "current_approver_id",
+                    "completed_at",
+                    "updated_at",
+                ]
+            )
             closed += 1
             logger.info(
                 "已收敛孤儿审批任务 instance={} entity={}:{} decision={}",
