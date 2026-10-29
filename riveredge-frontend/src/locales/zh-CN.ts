@@ -14532,6 +14532,24 @@ export default {
   'app.kuaizhizao.workOrder.formSerialQtyTooltip': '数量须与计划数量一致；留空则下达时按规则生成',
   'app.kuaizhizao.workOrder.formSerialRule': '序列号规则',
   'app.kuaizhizao.workOrder.formSerialTagsPlaceholder': '输入或预览生成，每件一个序列号',
+  'app.kuaizhizao.workOrder.formSerialEntryMode': '序列号录入方式',
+  'app.kuaizhizao.workOrder.formSerialEntryByRule': '按规则',
+  'app.kuaizhizao.workOrder.formSerialEntryManual': '手工输入',
+  'app.kuaizhizao.workOrder.formSerialManualPlaceholder': '逐件输入序列号，可用逗号或空格分隔',
+  'app.kuaizhizao.workOrder.formSerialRulePreviewPlaceholder': '可选：点预览生成填入，留空则下达时按规则占号',
+  'app.kuaizhizao.workOrder.formSerialRulePreviewHint': '预览仅用于查看规则结果；不填序列号时保存后可在下达时自动生成',
+  'app.kuaizhizao.workOrder.formTrackingPreviewGenerate': '预览生成',
+  'app.kuaizhizao.workOrder.msgSerialManualRequired': '手工录入须填写全部投产序列号',
+  'app.kuaizhizao.workOrder.msgSerialManualCountMismatch': '已录入 {{count}} 个序列号，须与计划数量 {{qty}} 一致',
+  'app.kuaizhizao.workOrder.msgSerialManualDuplicate': '投产序列号不能重复',
+  'app.kuaizhizao.workOrder.formSplitBySerial': '按投产序列号',
+  'app.kuaizhizao.workOrder.formSplitSerialNosLabel': '投产序列号（每件一张子工单）',
+  'app.kuaizhizao.workOrder.formSplitSerialNosPlaceholder': '输入本次要拆出的序列号，可用逗号或空格分隔',
+  'app.kuaizhizao.workOrder.formSplitSerialNosHint': '已选 {{selected}} 个，可拆 {{budget}} 件；每个序列号生成一张数量为 1 的子工单',
+  'app.kuaizhizao.workOrder.formSplitSerialIntegerOnly': '可拆数量须为整数，请改用按投产序列号拆分',
+  'app.kuaizhizao.workOrder.formSplitSerialAllocated': '已占用序列号：{{list}}',
+  'app.kuaizhizao.workOrder.msgSplitSerialRequired': '请至少填写一个投产序列号',
+  'app.kuaizhizao.workOrder.msgSplitSerialOverBudget': '序列号数量（{{count}}）不能大于可拆件数（{{budget}}）',
   'app.kuaizhizao.workOrder.formSourceOrderPlaceholder': '销售订单编号，如 XS202605280002',
   'app.kuaizhizao.workOrder.formCustomerNamePlaceholder': '按客户名称筛选',
   'app.kuaizhizao.workOrder.formTrackingBatch': '批号',
@@ -32479,6 +32497,34 @@ export default {
     '其他出库明细当前库存与物料查询对齐',
   'pages.dashboard.updateLog.entries.other-outbound-current-stock-display-r01.description':
     '新建其他出库单时，未选仓库也会按多选物料同口径展示可用库存；选仓后改为该仓可出库库存，避免查询有数而明细显示为空。',
+  'pages.dashboard.updateLog.entries.inspection-plan-code-type-short-r01.title':
+    '质检方案编号按方案类型短码正确生成',
+  'pages.dashboard.updateLog.entries.inspection-plan-code-type-short-r01.description':
+    '新建质检方案时，须先选择方案类型后再生成编号；规则中的方案类型短码（如 IQC）会写入编号，不再残留 [FIELD:plan_type_code] 占位。',
+  'pages.dashboard.updateLog.entries.dark-header-site-name-white-r01.title':
+    '修复暗黑模式顶栏站点名称颜色',
+  'pages.dashboard.updateLog.entries.dark-header-site-name-white-r01.description':
+    '深色顶栏下站点名称与面包屑一致使用白色，不再误用主题色或 colorText 导致发蓝难读。',
+  'pages.dashboard.updateLog.entries.work-order-split-by-serial-r01.title':
+    '序列号投产物料支持按投产序列号拆分工单',
+  'pages.dashboard.updateLog.entries.work-order-split-by-serial-r01.description':
+    '启用序列号或批号+序列号追踪的工单，拆分弹窗增加「按投产序列号」：每个序列号生成一张数量为 1 的子工单并写入计划序列号，可部分拆分剩余件数。',
+  'pages.dashboard.updateLog.entries.work-order-list-sn-badge-r01.title':
+    '工单列表序列号物料显示 SN 徽章',
+  'pages.dashboard.updateLog.entries.work-order-list-sn-badge-r01.description':
+    '追踪模式为序列号或批号+序列号的工单，产品名称后展示 SN 徽章并在旁显示投产序列号；仅有追踪无号时只显示 SN；子行不再重复「序 xxx」副行。',
+  'pages.dashboard.updateLog.entries.work-order-serial-manual-entry-r01.title':
+    '工单投产序列号支持手工录入',
+  'pages.dashboard.updateLog.entries.work-order-serial-manual-entry-r01.description':
+    '新建工单开启序列号投产后，可在「按规则」与「手工输入」间切换：规则模式选规则并预览或下达占号；手工模式逐件录入序列号并校验数量与计划数量一致。',
+  'pages.dashboard.updateLog.entries.work-order-manual-no-roster-r01.title':
+    '修复无排班时手工创建工单失败',
+  'pages.dashboard.updateLog.entries.work-order-manual-no-roster-r01.description':
+    '租户尚未发布排班时，工序计划时刻回退日历固定上下班；序列号拆分子工单复制主单工序计划时间，手工指定计划窗口时不再重复按班次 snap，避免「未找到工作时段」阻断建单。',
+  'pages.dashboard.updateLog.entries.material-source-card-dark-r01.title':
+    '修复物料来源区域深色模式背景',
+  'pages.dashboard.updateLog.entries.material-source-card-dark-r01.description':
+    '物料新建/编辑中「物料来源类型」卡片改用主题色填充，深色模式下不再出现浅色块。',
   'pages.dashboard.updateLog.entries.shipment-notify-defer-location-r01.title':
     '发货通知仓库不再要求提前选库位',
   'pages.dashboard.updateLog.entries.shipment-notify-defer-location-r01.description':

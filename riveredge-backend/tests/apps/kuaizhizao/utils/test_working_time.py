@@ -125,6 +125,17 @@ def test_find_latest_slot_before_due():
     assert start == datetime(2026, 7, 27, 15, 0)
 
 
+def test_from_model_without_roster_uses_fixed_workday():
+    """无已发布排班时不应出现空 day_windows（否则 snap 永远找不到工作时段）。"""
+    row = type("Row", (), {"work_day_start": time(8, 0), "work_day_end": time(17, 0)})()
+    cfg = WorkHoursConfig.from_model(row, day_windows={})
+    assert cfg.window_source == "fixed"
+    assert cfg.day_windows is None
+    day = date(2026, 10, 29)
+    windows = iter_work_windows(day, holidays=set(), config=cfg)
+    assert windows == [(datetime(2026, 10, 29, 8, 0), datetime(2026, 10, 29, 17, 0))]
+
+
 def test_shift_day_windows_override_base():
     day = date(2026, 7, 27)
     cfg = WorkHoursConfig(

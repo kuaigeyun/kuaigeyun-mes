@@ -28,6 +28,11 @@ const ENTITY_TYPE_BY_PAGE_CODE: Record<string, string> = {
   'kuaizhizao-equipment-management-tool': 'tool',
 };
 
+/** 后端在缺 context 时用 [FIELD:x] 占位；不得写入业务表单 */
+function isUnresolvedFieldPlaceholder(code: string): boolean {
+  return /\[FIELD:[^\]]*\]/i.test(code);
+}
+
 interface CodeFieldProps {
   /** 页面代码（如：kuaizhizao-sales-order） */
   pageCode: string;
@@ -99,6 +104,7 @@ const CodeField: React.FC<CodeFieldProps> = ({
   const pendingCodeRef = useRef<string | null>(null);
   const contextRef = useRef(context);
   contextRef.current = context;
+  const generateAbortRef = useRef<AbortController | null>(null);
 
   const resolveFormInstance = React.useCallback((): ProFormInstance | undefined => {
     // 弹窗 destroyOnHidden 后父级 formRef 可能仍指向已销毁实例；ProForm 子树内优先用 useFormInstance
@@ -173,8 +179,41 @@ const CodeField: React.FC<CodeFieldProps> = ({
   const effectiveLockedReason = lockedReason ?? fetchedEditability?.lockedReason ?? null;
   const codeEditLocked = documentId != null && !effectiveEditable;
 
+  const regenerateContextKeySig = regenerateWhenContextKeys?.join('\0') ?? '';
+  const hasRegenerateContextKeys = Boolean(regenerateContextKeySig);
+
+  const isContextKeysReady = React.useCallback(
+    (ctx: Record<string, any> | undefined) => {
+      if (!regenerateContextKeySig) {
+        return true;
+      }
+      const keys = regenerateContextKeySig.split('\0');
+      return keys.some((key) => {
+        const v = ctx?.[key];
+        return v !== undefined && v !== null && String(v).trim() !== '';
+      });
+    },
+    [regenerateContextKeySig],
+  );
+
+  const applyGeneratedCode = React.useCallback(
+    (code: string) => {
+      const trimmed = (code ?? '').trim();
+      if (!trimmed) {
+        message.warning(t('components.codeField.ruleNotConfigured'));
+        return;
+      }
+      if (isUnresolvedFieldPlaceholder(trimmed)) {
+        // 缺表单字段时后端返回占位串；不写入，等 context 就绪后再生成
+        return;
+      }
+      updateFormValue(trimmed);
+    },
+    [message, t, updateFormValue],
+  );
+
   /**
-   * 生成编号
+   * 生成编号（手动按钮）
    */
   const handleGenerateCode = React.useCallback(async (config: CodeRulePageConfig, isTest = false) => {
     if (!config?.ruleCode) {
@@ -190,17 +229,17 @@ const CodeField: React.FC<CodeFieldProps> = ({
       const response = isTest
         ? await testGenerateCode({
             rule_code: config.ruleCode,
-            context,
+            context: contextRef.current,
             check_duplicate: true,
             entity_type: entityType,
           })
         : await generateCode({
             rule_code: config.ruleCode,
-            context,
+            context: contextRef.current,
           });
-      
+
       if (response.code) {
-        updateFormValue(response.code);
+        applyGeneratedCode(response.code);
       }
     } catch (error: any) {
       console.error('生成编号失败:', error);
@@ -208,38 +247,48 @@ const CodeField: React.FC<CodeFieldProps> = ({
     } finally {
       setLoading(false);
     }
-  }, [context, message, pageCode, t, updateFormValue]);
+  }, [applyGeneratedCode, message, pageCode, t]);
 
-  const generateCodeWithContext = React.useCallback(async (config: CodeRulePageConfig, currentContext: Record<string, any>) => {
-    if (!config?.autoGenerate || !config?.ruleCode) {
-      return;
-    }
-
-    const entityType = ENTITY_TYPE_BY_PAGE_CODE[pageCode];
-
-    try {
-      const inst = resolveFormInstance();
-      if (inst && !value) {
-        inst.setFieldsValue({ [name]: undefined });
+  const generateCodeWithContext = React.useCallback(
+    async (
+      config: CodeRulePageConfig,
+      currentContext: Record<string, any>,
+      signal?: AbortSignal,
+    ) => {
+      if (!config?.autoGenerate || !config?.ruleCode) {
+        return;
       }
-      const response = await testGenerateCode({
-        rule_code: config.ruleCode,
-        context: currentContext,
-        check_duplicate: true,
-        entity_type: entityType,
-      });
-      const code = (response.code ?? '').trim();
-      if (code) {
-        updateFormValue(code);
-      } else {
-        message.warning(t('components.codeField.ruleNotConfigured'));
+      if (signal?.aborted) {
+        return;
       }
-    } catch (error: any) {
-      const errorMessage = error?.response?.data?.detail || error?.message || String(error);
-      console.error('自动生成编号失败:', errorMessage);
-      message.error(errorMessage || t('components.codeField.generateFailed'));
-    }
-  }, [message, name, pageCode, resolveFormInstance, t, updateFormValue, value]);
+
+      const entityType = ENTITY_TYPE_BY_PAGE_CODE[pageCode];
+
+      try {
+        const response = await testGenerateCode(
+          {
+            rule_code: config.ruleCode,
+            context: currentContext,
+            check_duplicate: true,
+            entity_type: entityType,
+          },
+          { signal },
+        );
+        if (signal?.aborted) {
+          return;
+        }
+        applyGeneratedCode(response.code ?? '');
+      } catch (error: any) {
+        if (signal?.aborted || error?.name === 'AbortError' || error?.code === 'ERR_CANCELED') {
+          return;
+        }
+        const errorMessage = error?.response?.data?.detail || error?.message || String(error);
+        console.error('自动生成编号失败:', errorMessage);
+        message.error(errorMessage || t('components.codeField.generateFailed'));
+      }
+    },
+    [applyGeneratedCode, message, pageCode, t],
+  );
 
   useEffect(() => {
     if (!autoGenerateOnCreate) {
@@ -259,7 +308,14 @@ const CodeField: React.FC<CodeFieldProps> = ({
         if (!config?.autoGenerate || !config?.ruleCode || value) {
           return;
         }
-        await generateCodeWithContext(config, contextRef.current);
+        // 依赖表单字段的规则：等 regenerateWhenContextKeys 有值再生成
+        if (!isContextKeysReady(contextRef.current)) {
+          return;
+        }
+        generateAbortRef.current?.abort();
+        const ac = new AbortController();
+        generateAbortRef.current = ac;
+        await generateCodeWithContext(config, contextRef.current, ac.signal);
       } catch (error) {
         if (cancelled) {
           return;
@@ -272,39 +328,75 @@ const CodeField: React.FC<CodeFieldProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [pageCode, autoGenerateOnCreate, generateSessionKey, value, generateCodeWithContext]);
+  }, [
+    pageCode,
+    autoGenerateOnCreate,
+    generateSessionKey,
+    value,
+    generateCodeWithContext,
+    isContextKeysReady,
+  ]);
 
-  const shouldRegenerateOnContext = React.useMemo(() => {
-    if (!regenerateWhenContextKeys?.length) {
-      return false;
-    }
-    return regenerateWhenContextKeys.some((key) => {
-      const v = context?.[key];
-      return v !== undefined && v !== null && String(v).trim() !== '';
-    });
-  }, [context, regenerateWhenContextKeys]);
+  const shouldRegenerateOnContext = React.useMemo(
+    () => isContextKeysReady(context),
+    [context, isContextKeysReady],
+  );
 
   useEffect(() => {
     if (!autoGenerateOnCreate || !pageConfig?.autoGenerate || !pageConfig?.ruleCode) {
       return;
     }
-    if (value && !shouldRegenerateOnContext) {
-      return;
-    }
     if (!context || Object.keys(context).length === 0) {
       return;
     }
+    if (hasRegenerateContextKeys) {
+      if (!shouldRegenerateOnContext) {
+        return;
+      }
+    } else if (value) {
+      return;
+    }
+
+    generateAbortRef.current?.abort();
+    const ac = new AbortController();
+    generateAbortRef.current = ac;
     const timer = setTimeout(() => {
-      generateCodeWithContext(pageConfig, context);
+      void generateCodeWithContext(pageConfig, context, ac.signal);
     }, 300);
-    return () => clearTimeout(timer);
-  }, [context, pageConfig, autoGenerateOnCreate, value, generateCodeWithContext, shouldRegenerateOnContext]);
+    return () => {
+      clearTimeout(timer);
+      ac.abort();
+    };
+  }, [
+    context,
+    pageConfig,
+    autoGenerateOnCreate,
+    value,
+    generateCodeWithContext,
+    shouldRegenerateOnContext,
+    hasRegenerateContextKeys,
+  ]);
+
+  useEffect(() => () => {
+    generateAbortRef.current?.abort();
+  }, []);
 
   const fieldLabel = label || pageConfig?.codeFieldLabel || t('components.codeField.defaultLabel');
   const lockedExtra = codeEditLocked && effectiveLockedReason
     ? t(effectiveLockedReason)
     : undefined;
   const inputDisabled = disabled || codeEditLocked;
+
+  /** 勿把 value:undefined / 空 onChange 塞进 fieldProps，否则会盖住 Form.Item 绑定 */
+  const controlFieldProps = {
+    ...fieldProps,
+    ...(value !== undefined ? { value } : {}),
+    ...(onChange
+      ? {
+          onChange: (e: any) => onChange(e?.target?.value ?? e),
+        }
+      : {}),
+  };
 
   if (!pageConfig || !pageConfig.autoGenerate) {
     return (
@@ -316,11 +408,7 @@ const CodeField: React.FC<CodeFieldProps> = ({
         disabled={inputDisabled}
         colProps={colProps}
         extra={lockedExtra}
-        fieldProps={{
-          ...fieldProps,
-          value: value,
-          onChange: (e: any) => onChange?.(e.target.value),
-        }}
+        fieldProps={controlFieldProps}
       />
     );
   }
@@ -328,7 +416,7 @@ const CodeField: React.FC<CodeFieldProps> = ({
   const canEdit = pageConfig.allowManualEdit !== false;
 
   const mergedFieldProps = {
-    ...fieldProps,
+    ...controlFieldProps,
     ...(showGenerateButton ? {
       suffix: (
         <Space>
@@ -356,11 +444,7 @@ const CodeField: React.FC<CodeFieldProps> = ({
       disabled={inputDisabled || (!canEdit && !!value)}
       colProps={colProps}
       extra={lockedExtra}
-      fieldProps={{
-        ...mergedFieldProps,
-        value: value,
-        onChange: (e: any) => onChange?.(e.target.value),
-      }}
+      fieldProps={mergedFieldProps}
     />
   );
 };

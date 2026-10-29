@@ -12,9 +12,8 @@ import {
   ProFormTextArea,
   ProFormItem,
   ProFormSwitch,
-  ProFormDependency,
 } from '@ant-design/pro-components';
-import { App, Row, Col } from 'antd';
+import { App, Form, Row, Col } from 'antd';
 import { FormModalTemplate } from '../../../components/layout-templates';
 import { MODAL_CONFIG } from '../../../components/layout-templates/constants';
 import CodeField from '../../../components/code-field';
@@ -40,6 +39,59 @@ export interface InspectionPlanRecord {
   remarks?: string;
   steps?: InspectionPlanStepItem[];
 }
+
+/** 新建时等方案类型短码就绪再生成编号，避免先写出 [FIELD:plan_type_code] */
+const INSPECTION_PLAN_CODE_CONTEXT_KEYS = ['plan_type_code'];
+
+/** 须在 ProForm 子树内：用 useWatch 注入 plan_type_code，避免 ProFormDependency 重挂载打断重算 */
+const InspectionPlanCodeFields: React.FC<{
+  isEdit: boolean;
+  currentPlanId?: number;
+  formRef: React.RefObject<ProFormInstance | undefined>;
+  createCodeSession: number;
+  resolvedDefaultPlanType?: string;
+}> = ({ isEdit, currentPlanId, formRef, createCodeSession, resolvedDefaultPlanType }) => {
+  const { t } = useTranslation();
+  const planType = Form.useWatch('plan_type');
+  const effectiveType = (planType || resolvedDefaultPlanType || '') as string;
+  const planTypeCode = resolveQualityPlanTypeShortCode(effectiveType);
+
+  return (
+    <>
+      <Col span={12}>
+        <CodeField
+          pageCode="kuaizhizao-quality-inspection-plan"
+          name="plan_code"
+          label={t('app.kuaizhizao.quality.plans.form.planCode')}
+          required
+          autoGenerateOnCreate={!isEdit}
+          showGenerateButton={false}
+          documentId={isEdit ? currentPlanId : undefined}
+          formRef={formRef}
+          generateSessionKey={isEdit ? undefined : createCodeSession}
+          regenerateWhenContextKeys={isEdit ? undefined : INSPECTION_PLAN_CODE_CONTEXT_KEYS}
+          context={{
+            plan_type: effectiveType,
+            plan_type_code: planTypeCode,
+          }}
+        />
+      </Col>
+      <Col span={12}>
+        <ProFormText
+          name="plan_name"
+          label={t('app.kuaizhizao.quality.plans.form.planName')}
+          rules={[
+            {
+              required: true,
+              message: t('app.kuaizhizao.quality.plans.validation.requiredPlanName'),
+            },
+          ]}
+          placeholder={t('app.kuaizhizao.quality.plans.placeholder.enterPlanName')}
+        />
+      </Col>
+    </>
+  );
+};
 
 export interface InspectionPlanFormModalProps {
   open: boolean;
@@ -283,46 +335,13 @@ export const InspectionPlanFormModal: React.FC<InspectionPlanFormModalProps> = (
         </Col>
       </Row>
       <Row gutter={16}>
-        <ProFormDependency name={['plan_type']}>
-          {({ plan_type }) => {
-            const effectiveType = plan_type || resolvedDefaultPlanType || '';
-            return (
-              <>
-                <Col span={12}>
-                  <CodeField
-                    pageCode="kuaizhizao-quality-inspection-plan"
-                    name="plan_code"
-                    label={t('app.kuaizhizao.quality.plans.form.planCode')}
-                    required
-                    autoGenerateOnCreate={!isEdit}
-                    showGenerateButton={false}
-                    documentId={isEdit ? currentPlan?.id : undefined}
-                    formRef={formRef}
-                    generateSessionKey={isEdit ? undefined : createCodeSession}
-                    regenerateWhenContextKeys={isEdit ? undefined : ['plan_type']}
-                    context={{
-                      plan_type: effectiveType,
-                      plan_type_code: resolveQualityPlanTypeShortCode(effectiveType),
-                    }}
-                  />
-                </Col>
-                <Col span={12}>
-                  <ProFormText
-                    name="plan_name"
-                    label={t('app.kuaizhizao.quality.plans.form.planName')}
-                    rules={[
-                      {
-                        required: true,
-                        message: t('app.kuaizhizao.quality.plans.validation.requiredPlanName'),
-                      },
-                    ]}
-                    placeholder={t('app.kuaizhizao.quality.plans.placeholder.enterPlanName')}
-                  />
-                </Col>
-              </>
-            );
-          }}
-        </ProFormDependency>
+        <InspectionPlanCodeFields
+          isEdit={isEdit}
+          currentPlanId={currentPlan?.id}
+          formRef={formRef}
+          createCodeSession={createCodeSession}
+          resolvedDefaultPlanType={resolvedDefaultPlanType}
+        />
       </Row>
 
       <ProFormItem label={t('app.kuaizhizao.quality.plans.form.steps')} style={{ width: '100%' }} required={requireSteps}>

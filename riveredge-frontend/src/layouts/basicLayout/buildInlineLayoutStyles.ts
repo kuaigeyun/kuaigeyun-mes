@@ -2362,7 +2362,7 @@ export function buildThemeLayoutStyles(ctx: BasicLayoutStyleContext): string {
           line-height: 1.5 !important;
           height: auto !important;
           font-size: 16px !important;
-          color: ${isDarkMode ? 'var(--ant-colorText)' : (isLightModeLightBg ? 'rgba(0, 0, 0, 0.85)' : 'rgba(255, 255, 255, 0.85)')} !important;
+          color: ${isLightModeLightBg ? 'rgba(0, 0, 0, 0.85)' : '#ffffff'} !important;
         }
         /* LOGO 容器内的链接和文字垂直对齐和颜色 - 根据顶栏背景色自动适配，浅色模式深色背景时与深色模式文字颜色一致 */
         .ant-pro-layout .ant-pro-layout-header .ant-pro-global-header-logo a,
@@ -2380,7 +2380,7 @@ export function buildThemeLayoutStyles(ctx: BasicLayoutStyleContext): string {
           vertical-align: middle !important;
           line-height: 1.5 !important;
           flex-shrink: 0 !important; // ⚠️ 防止 LOGO 组被挤压
-          color: ${isDarkMode ? 'var(--ant-colorText)' : (isLightModeLightBg ? 'rgba(0, 0, 0, 0.85)' : 'rgba(255, 255, 255, 0.85)')} !important;
+          color: ${isLightModeLightBg ? 'rgba(0, 0, 0, 0.85)' : '#ffffff'} !important;
         }
         .ant-pro-global-header-logo img {
           flex-shrink: 0 !important; // ⚠️ 防止图片变成椭圆
@@ -2397,7 +2397,7 @@ export function buildThemeLayoutStyles(ctx: BasicLayoutStyleContext): string {
         .ant-layout-header .ant-pro-global-header-logo a h1,
         .ant-pro-global-header-logo h1,
         .ant-pro-global-header-logo a h1 {
-          color: ${isDarkMode ? 'var(--ant-colorText)' : (isLightModeLightBg ? 'rgba(0, 0, 0, 0.85)' : 'rgba(255, 255, 255, 0.85)')} !important;
+          color: ${isLightModeLightBg ? 'rgba(0, 0, 0, 0.85)' : '#ffffff'} !important;
           ${isEnglishLocale ? 'letter-spacing: -0.02em !important;' : ''}
         }
         .ant-pro-global-header-logo h1{

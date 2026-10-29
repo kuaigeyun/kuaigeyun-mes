@@ -44,6 +44,55 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'dark-header-site-name-white-r01',
+    date: '2026-10-29',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.dark-header-site-name-white-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.dark-header-site-name-white-r01.description',
+  },
+  {
+    id: 'inspection-plan-code-type-short-r01',
+    date: '2026-10-29',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.inspection-plan-code-type-short-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.inspection-plan-code-type-short-r01.description',
+  },
+  {
+    id: 'work-order-split-by-serial-r01',
+    date: '2026-10-29',
+    type: 'feature',
+    titleKey: 'pages.dashboard.updateLog.entries.work-order-split-by-serial-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.work-order-split-by-serial-r01.description',
+  },
+  {
+    id: 'work-order-list-sn-badge-r01',
+    date: '2026-10-29',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.work-order-list-sn-badge-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.work-order-list-sn-badge-r01.description',
+  },
+  {
+    id: 'work-order-serial-manual-entry-r01',
+    date: '2026-10-29',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.work-order-serial-manual-entry-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.work-order-serial-manual-entry-r01.description',
+  },
+  {
+    id: 'work-order-manual-no-roster-r01',
+    date: '2026-10-29',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.work-order-manual-no-roster-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.work-order-manual-no-roster-r01.description',
+  },
+  {
+    id: 'material-source-card-dark-r01',
+    date: '2026-10-29',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.material-source-card-dark-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.material-source-card-dark-r01.description',
+  },
+  {
     id: 'shipment-notify-defer-location-r01',
     date: '2026-10-29',
     type: 'fix',

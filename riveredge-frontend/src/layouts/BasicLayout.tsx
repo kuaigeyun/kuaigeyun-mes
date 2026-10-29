@@ -2599,11 +2599,9 @@ export default function BasicLayout({ children }: { children: React.ReactNode })
   const { shellStyles, themeStyles } = useBasicLayoutInlineStyles(layoutStyleContext);
 
   useLayoutEffect(() => {
-    const logoTitleColor = isDarkMode
-      ? '#ffffff'
-      : (isLightModeLightBg ? 'rgba(0, 0, 0, 0.85)' : 'rgba(255, 255, 255, 0.85)');
+    const logoTitleColor = isLightModeLightBg ? 'rgba(0, 0, 0, 0.85)' : '#ffffff';
     document.documentElement.style.setProperty('--riveredge-logo-title-color', logoTitleColor);
-  }, [isDarkMode, isLightModeLightBg]);
+  }, [isLightModeLightBg]);
 
   const sidebarSearchExtra = useMemo(() => {
     return (

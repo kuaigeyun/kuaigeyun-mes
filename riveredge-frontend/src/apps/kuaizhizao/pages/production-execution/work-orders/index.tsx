@@ -76,6 +76,7 @@ import {
   ShoppingOutlined,
   FileTextOutlined,
   CloseCircleOutlined,
+  CopyOutlined,
   InboxOutlined,
   SendOutlined,
   RetweetOutlined,
@@ -94,6 +95,7 @@ import { UniBatchButton, UniBatchMenuButton, UniCapabilityBatchButton } from '..
 import {
   UniTableStackedPrimaryCell,
   UniTableStackedLineBadge,
+  UNI_TABLE_STACKED_IDENTITY_CLASS,
   UNI_TABLE_STACKED_BADGE_DATETIME_COLUMN_DEFAULTS,
   UNI_TABLE_OPERATION_STEPS_COLUMN_MIN_WIDTH,
 } from '../../../../../components/uni-table/stackedPrimaryColumn'
@@ -592,6 +594,8 @@ interface WorkOrder {
   batch_rule_id?: number | null
   serial_rule_id?: number | null
   serial_split_child_count?: number | null
+  allocated_serial_nos?: string[] | null
+  product_serial_managed?: boolean | null
   downstream_push_progress?: number
   audit?: {
     entity_type?: string
@@ -1148,6 +1152,19 @@ function resolveWorkOrderBatchSerialParts(record: WorkOrder): {
   }
 }
 
+function isWorkOrderSerialTracking(record: WorkOrder): boolean {
+  const mode = String(record.tracking_mode ?? '').toLowerCase()
+  return mode === 'serial' || mode === 'both'
+}
+
+/** 拆分工单是否展示「按投产序列号」（工单追踪或产品物料启用序列号管理） */
+function supportsWorkOrderSerialSplit(record: WorkOrder): boolean {
+  if (isWorkOrderSerialTracking(record)) return true
+  if (record.product_serial_managed === true) return true
+  if ((record as { productSerialManaged?: boolean }).productSerialManaged === true) return true
+  return false
+}
+
 function renderWorkOrderBatchSerialLine(
   record: WorkOrder,
   secondaryTextStyle: React.CSSProperties,
@@ -1155,10 +1172,11 @@ function renderWorkOrderBatchSerialLine(
   const kind = record.row_kind || 'work_order'
   if (kind === 'work_order_group' || kind === 'rework' || kind === 'outsource') return null
   const { batch, serial } = resolveWorkOrderBatchSerialParts(record)
-  if (!batch && !serial) return null
+  const serialOnBadge = isWorkOrderSerialTracking(record)
+  if (!batch && !(serial && !serialOnBadge)) return null
   const parts: string[] = []
   if (batch) parts.push(`批 ${batch}`)
-  if (serial) parts.push(`序 ${serial}`)
+  if (serial && !serialOnBadge) parts.push(`序 ${serial}`)
   const label = parts.join(' - ')
   return (
     <Typography.Text
@@ -1212,6 +1230,99 @@ function renderWorkOrderTreeChildTags(record: WorkOrder, tagStyle: React.CSSProp
   )
 }
 
+/** 仅拆分子工单 SN 独占一行；工单组 / 主工单等与品名同一行 */
+function shouldWorkOrderSerialSnOnOwnLine(record: WorkOrder): boolean {
+  return (record.row_kind || 'work_order') === 'split'
+}
+
+function renderWorkOrderSerialSnDisplay(
+  record: WorkOrder,
+  tagStyle: React.CSSProperties,
+  layout: 'inline' | 'stacked',
+): React.ReactNode {
+  if (!isWorkOrderSerialTracking(record)) return null
+  const { serial } = resolveWorkOrderBatchSerialParts(record)
+  const inner = (
+    <>
+      <Tag color="blue" variant="filled" style={{ margin: 0, flexShrink: 0, ...tagStyle }}>
+        SN
+      </Tag>
+      {serial ? (
+        <Typography.Text
+          type={layout === 'stacked' ? 'secondary' : undefined}
+          ellipsis={{ tooltip: serial }}
+          style={{
+            fontSize: 12,
+            ...(layout === 'stacked' ? { flex: '1 1 auto', minWidth: 0 } : { maxWidth: 160 }),
+          }}
+        >
+          {serial}
+        </Typography.Text>
+      ) : null}
+    </>
+  )
+  if (layout === 'stacked') {
+    return (
+      <div
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          columnGap: 6,
+          minWidth: 0,
+          width: '100%',
+          lineHeight: 1.2,
+        }}
+      >
+        {inner}
+      </div>
+    )
+  }
+  return (
+    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, minWidth: 0, flexShrink: 1 }}>
+      {inner}
+    </span>
+  )
+}
+
+function renderWorkOrderCodeSecondaryRow(
+  record: WorkOrder,
+  token: GlobalToken,
+  secondaryExtra?: React.ReactNode,
+): React.ReactNode {
+  const code = String(record.code ?? '').trim() || '-'
+  const copyIconStyle: React.CSSProperties = { color: '#d48806', fontSize: 11 }
+  return (
+    <div
+      className={UNI_TABLE_STACKED_IDENTITY_CLASS}
+      style={{
+        display: 'flex',
+        alignItems: 'center',
+        columnGap: 6,
+        flexWrap: 'nowrap',
+        marginTop: 1,
+      }}
+    >
+      <Typography.Text type="secondary" style={{ fontSize: token.fontSizeSM, lineHeight: 1.2, whiteSpace: 'nowrap' }}>
+        {code}
+      </Typography.Text>
+      {code !== '-' ? (
+        <Typography.Text
+          copyable={{
+            text: code,
+            icon: [
+              <CopyOutlined key="copy" style={copyIconStyle} />,
+              <CopyOutlined key="copied" style={{ ...copyIconStyle, color: '#52c41a' }} />,
+            ],
+            tooltips: ['复制', '已复制'],
+          }}
+          style={{ margin: 0 }}
+        />
+      ) : null}
+      {secondaryExtra}
+    </div>
+  )
+}
+
 const WorkOrderProductCodeCell = React.memo(function WorkOrderProductCodeCell({
   record,
   primaryExtra,
@@ -1222,25 +1333,76 @@ const WorkOrderProductCodeCell = React.memo(function WorkOrderProductCodeCell({
   const { token } = theme.useToken()
   const secondaryTextStyle = getWorkOrderStackedSecondaryTextStyle(token)
   const secondaryTagStyle = getWorkOrderStackedSecondaryTagStyle(token)
+  const primaryTagStyle = getWorkOrderStackedPrimaryTagStyle(token)
+  const serialSnOwnLine = shouldWorkOrderSerialSnOnOwnLine(record)
+  const serialSnLine = serialSnOwnLine
+    ? renderWorkOrderSerialSnDisplay(record, primaryTagStyle, 'stacked')
+    : null
+  const serialSnInline = !serialSnOwnLine
+    ? renderWorkOrderSerialSnDisplay(record, primaryTagStyle, 'inline')
+    : null
+  const productName = String(record.product_name ?? record.product_code ?? '').trim() || '-'
+  const secondaryExtraNode = (
+    <>
+      {renderWorkOrderPriorityTag(record.priority, secondaryTagStyle)}
+      {renderWorkOrderTreeChildTags(record, secondaryTagStyle)}
+      {record.is_frozen ? (
+        <Tag color="warning" style={secondaryTagStyle}>
+          已冻结
+        </Tag>
+      ) : null}
+    </>
+  )
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}>
-      <UniTableStackedPrimaryCell
-        primary={String(record.product_name ?? record.product_code ?? '').trim() || '-'}
-        secondary={String(record.code ?? '')}
-        primaryExtra={primaryExtra}
-        secondaryExtra={
-          <>
-            {renderWorkOrderPriorityTag(record.priority, secondaryTagStyle)}
-            {renderWorkOrderTreeChildTags(record, secondaryTagStyle)}
-            {record.is_frozen ? (
-              <Tag color="warning" style={secondaryTagStyle}>
-                已冻结
-              </Tag>
-            ) : null}
-          </>
-        }
-      />
+      {serialSnLine ? (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 0, minWidth: 0 }}>
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              columnGap: 6,
+              flexWrap: 'nowrap',
+              minWidth: 0,
+              width: '100%',
+            }}
+          >
+            <Typography.Text
+              ellipsis={{ tooltip: productName }}
+              style={{
+                fontWeight: 500,
+                minWidth: 0,
+                margin: 0,
+                lineHeight: 1.25,
+                overflow: 'hidden',
+                textOverflow: 'ellipsis',
+                whiteSpace: 'nowrap',
+                ...(primaryExtra
+                  ? { flex: '0 1 auto', maxWidth: '100%' }
+                  : { flex: '1 1 auto', width: '100%' }),
+              }}
+            >
+              {productName}
+            </Typography.Text>
+            {primaryExtra}
+          </div>
+          {serialSnLine}
+          {renderWorkOrderCodeSecondaryRow(record, token, secondaryExtraNode)}
+        </div>
+      ) : (
+        <UniTableStackedPrimaryCell
+          primary={productName}
+          secondary={String(record.code ?? '')}
+          primaryExtra={
+            <>
+              {serialSnInline}
+              {primaryExtra}
+            </>
+          }
+          secondaryExtra={secondaryExtraNode}
+        />
+      )}
       {renderWorkOrderBatchSerialLine(record, secondaryTextStyle)}
       {renderWorkOrderSourceOrderLine(record, secondaryTextStyle)}
     </div>
@@ -1470,13 +1632,34 @@ const WorkOrderTreeProductCodeCell = React.memo(function WorkOrderTreeProductCod
   const { token } = theme.useToken()
   const secondaryTextStyle = getWorkOrderStackedSecondaryTextStyle(token)
   const secondaryTagStyle = getWorkOrderStackedSecondaryTagStyle(token)
+  const primaryTagStyle = getWorkOrderStackedPrimaryTagStyle(token)
+  const serialSnOwnLine = shouldWorkOrderSerialSnOnOwnLine(record)
+  const serialSnLine = serialSnOwnLine
+    ? renderWorkOrderSerialSnDisplay(record, primaryTagStyle, 'stacked')
+    : null
+  const serialSnInline = !serialSnOwnLine
+    ? renderWorkOrderSerialSnDisplay(record, primaryTagStyle, 'inline')
+    : null
+  const productName = String(record.product_name ?? record.product_code ?? '').trim() || '-'
+  const priorityTag = renderWorkOrderPriorityTag(record.priority, secondaryTagStyle)
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}>
-      <UniTableStackedPrimaryCell
-        primary={String(record.product_name ?? record.product_code ?? '').trim() || '-'}
-        secondary={String(record.code ?? '')}
-        secondaryExtra={renderWorkOrderPriorityTag(record.priority, secondaryTagStyle)}
-      />
+      {serialSnLine ? (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 0, minWidth: 0 }}>
+          <Typography.Text ellipsis={{ tooltip: productName }} style={{ fontWeight: 500 }}>
+            {productName}
+          </Typography.Text>
+          {serialSnLine}
+          {renderWorkOrderCodeSecondaryRow(record, token, priorityTag)}
+        </div>
+      ) : (
+        <UniTableStackedPrimaryCell
+          primary={productName}
+          secondary={String(record.code ?? '')}
+          primaryExtra={serialSnInline}
+          secondaryExtra={priorityTag}
+        />
+      )}
       {renderWorkOrderBatchSerialLine(record, secondaryTextStyle)}
     </div>
   )
@@ -2487,8 +2670,9 @@ const WorkOrdersPage: React.FC = () => {
   const [splitModalVisible, setSplitModalVisible] = useState(false)
   const [currentWorkOrderForSplit, setCurrentWorkOrderForSplit] = useState<WorkOrder | null>(null)
   const [splitCount, setSplitCount] = useState<number>(2)
-  const [splitType, setSplitType] = useState<'count' | 'quantity'>('count')
+  const [splitType, setSplitType] = useState<'count' | 'quantity' | 'serial'>('count')
   const [splitQuantities, setSplitQuantities] = useState<number[]>([])
+  const [splitSerialNos, setSplitSerialNos] = useState<string[]>([])
 
   // 派工相关状态
   const [dispatchModalVisible, setDispatchModalVisible] = useState(false)
@@ -5453,7 +5637,11 @@ const WorkOrdersPage: React.FC = () => {
             delete values.planned_batch_no
             delete values.batch_rule_id
           }
+          if (values.serial_entry_mode === 'manual') {
+            delete values.serial_rule_id
+          }
         }
+        delete values.serial_entry_mode
         if (Array.isArray(values.planned_serial_nos)) {
           values.planned_serial_nos = values.planned_serial_nos
             .map((s: string) => String(s).trim())
@@ -6950,16 +7138,21 @@ const WorkOrdersPage: React.FC = () => {
         messageApi.warning('当前组织未开启工单拆分，请在配置中心启用后再操作')
         return
       }
-      const detail = await workOrderApi.get(record.id!.toString())
+      const detail = (await workOrderApi.get(record.id!.toString())) as WorkOrder
+      if (detail.product_serial_managed == null && record.product_serial_managed != null) {
+        detail.product_serial_managed = record.product_serial_managed
+      }
       setCurrentWorkOrderForSplit(detail)
       const isFollowUpSplit = ['split', '已拆分'].includes(detail.status || '')
+      const serialTracking = supportsWorkOrderSerialSplit(detail as WorkOrder)
+      setSplitSerialNos([])
       if (isFollowUpSplit) {
         const remaining = Number(detail.split_remaining_quantity ?? 0)
-        setSplitType('quantity')
+        setSplitType(serialTracking ? 'serial' : 'quantity')
         setSplitCount(1)
         setSplitQuantities(remaining > 0 ? [remaining] : [0])
       } else {
-        setSplitType('count')
+        setSplitType(serialTracking ? 'serial' : 'count')
         setSplitCount(2)
         setSplitQuantities([])
       }
@@ -6983,11 +7176,45 @@ const WorkOrdersPage: React.FC = () => {
         remarks: '',
       }
 
-      if (splitType === 'count') {
+      if (splitType === 'serial') {
+        const cleaned = splitSerialNos.map((s) => String(s).trim()).filter(Boolean)
+        if (cleaned.length === 0) {
+          messageApi.error(t('app.kuaizhizao.workOrder.msgSplitSerialRequired'))
+          return
+        }
+        if (new Set(cleaned).size !== cleaned.length) {
+          messageApi.error(t('app.kuaizhizao.workOrder.msgSerialManualDuplicate'))
+          return
+        }
+        const budgetRaw = ['split', '已拆分'].includes(currentWorkOrderForSplit.status || '')
+          ? Number(currentWorkOrderForSplit.split_remaining_quantity ?? 0)
+          : Number(currentWorkOrderForSplit.quantity ?? 0)
+        const budgetInt = Math.floor(budgetRaw)
+        if (budgetRaw !== budgetInt) {
+          messageApi.error(t('app.kuaizhizao.workOrder.formSplitSerialIntegerOnly'))
+          return
+        }
+        if (cleaned.length > budgetInt) {
+          messageApi.error(
+            t('app.kuaizhizao.workOrder.msgSplitSerialOverBudget', {
+              count: cleaned.length,
+              budget: budgetInt,
+            })
+          )
+          return
+        }
+        splitData = {
+          split_type: 'serial',
+          split_serial_nos: cleaned,
+          remarks: '',
+        }
+      } else if (splitType === 'count') {
         // 等量拆分
+        splitData.split_type = 'quantity'
         splitData.split_count = splitCount
       } else {
         // 指定数量拆分
+        splitData.split_type = 'quantity'
         if (splitQuantities.length === 0 || splitQuantities.some(q => q <= 0)) {
           messageApi.error('请输入有效的拆分数量')
           return
@@ -11161,6 +11388,7 @@ const WorkOrdersPage: React.FC = () => {
           setSplitModalVisible(false)
           setCurrentWorkOrderForSplit(null)
           setSplitQuantities([])
+          setSplitSerialNos([])
           setSplitCount(2)
           setSplitType('count')
         }}
@@ -11175,6 +11403,16 @@ const WorkOrdersPage: React.FC = () => {
             ? Number(currentWorkOrderForSplit.split_remaining_quantity ?? 0)
             : Number(currentWorkOrderForSplit.quantity ?? 0)
           const splitTotal = splitQuantities.reduce((sum, q) => sum + q, 0)
+          const serialTracking = supportsWorkOrderSerialSplit(currentWorkOrderForSplit)
+          const splitBudgetInt = Number.isFinite(splitBudget) ? Math.floor(splitBudget) : 0
+          const allocatedSerials = (currentWorkOrderForSplit.allocated_serial_nos ?? []).filter(Boolean)
+          const splitTypeOptions = [
+            { label: '等量拆分', value: 'count' as const },
+            { label: '指定数量拆分', value: 'quantity' as const },
+            ...(serialTracking
+              ? [{ label: t('app.kuaizhizao.workOrder.formSplitBySerial'), value: 'serial' as const }]
+              : []),
+          ]
           return (
           <div>
             <div style={{ marginBottom: 16 }}>
@@ -11217,13 +11455,42 @@ const WorkOrdersPage: React.FC = () => {
               <ProFormRadio.Group
                 name="splitType"
                 label="拆分方式"
-                options={[
-                  { label: '等量拆分', value: 'count' },
-                  { label: '指定数量拆分', value: 'quantity' },
-                ]}
+                options={splitTypeOptions}
               />
 
-              {splitType === 'count' ? (
+              {splitType === 'serial' ? (
+                <div style={{ marginBottom: 16 }}>
+                  <div style={{ marginBottom: 8, fontWeight: 'bold' }}>
+                    {t('app.kuaizhizao.workOrder.formSplitSerialNosLabel')}
+                  </div>
+                  <Select
+                    mode="tags"
+                    style={{ width: '100%' }}
+                    placeholder={t('app.kuaizhizao.workOrder.formSplitSerialNosPlaceholder')}
+                    value={splitSerialNos}
+                    onChange={(vals) => setSplitSerialNos(vals as string[])}
+                    tokenSeparators={[',', ' ', '\n']}
+                  />
+                  <div style={{ marginTop: 8, color: '#999', fontSize: 12 }}>
+                    {t('app.kuaizhizao.workOrder.formSplitSerialNosHint', {
+                      selected: splitSerialNos.filter((s) => String(s).trim()).length,
+                      budget: splitBudgetInt,
+                    })}
+                    {splitBudgetInt > 0 && splitBudget !== splitBudgetInt && (
+                      <span style={{ color: '#ff4d4f' }}>
+                        {t('app.kuaizhizao.workOrder.formSplitSerialIntegerOnly')}
+                      </span>
+                    )}
+                  </div>
+                  {allocatedSerials.length > 0 && (
+                    <div style={{ marginTop: 8, color: '#999', fontSize: 12 }}>
+                      {t('app.kuaizhizao.workOrder.formSplitSerialAllocated', {
+                        list: allocatedSerials.join('、'),
+                      })}
+                    </div>
+                  )}
+                </div>
+              ) : splitType === 'count' ? (
                 <ProFormDigit
                   name="splitCount"
                   label="拆分成几个工单"
