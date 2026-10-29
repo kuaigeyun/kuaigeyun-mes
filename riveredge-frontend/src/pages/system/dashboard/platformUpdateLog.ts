@@ -44,6 +44,13 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'material-multi-unit-sync-r01',
+    date: '2026-10-29',
+    type: 'feature',
+    titleKey: 'pages.dashboard.updateLog.entries.material-multi-unit-sync-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.material-multi-unit-sync-r01.description',
+  },
+  {
     id: 'batch-inventory-status-alert-fixed-r01',
     date: '2026-10-29',
     type: 'improvement',

@@ -5854,6 +5854,12 @@ const MaterialsManagementPage: React.FC = () => {
         onComplete={handleGroupSyncComplete}
       />
 
+      <MaterialMultiUnitSyncFromSourceModal
+        open={multiUnitSyncModalVisible}
+        onClose={() => setMultiUnitSyncModalVisible(false)}
+        onComplete={handleMultiUnitSyncComplete}
+      />
+
     </>
   )
 }

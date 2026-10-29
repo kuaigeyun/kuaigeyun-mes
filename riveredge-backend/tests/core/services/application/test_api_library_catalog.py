@@ -38,6 +38,7 @@ def test_kingdee_cosmic_presets_use_concrete_sys_query_paths():
     assert "query_material" in suffixes
     assert "query_purchase_order" in suffixes
     assert "query_measureunits" in suffixes
+    assert "query_multimeasureunit" in suffixes
     assert "query_goods_class" not in suffixes
     assert "op_query" not in suffixes
     material = next(p for p in presets if p["code_suffix"] == "query_material")
@@ -49,6 +50,9 @@ def test_kingdee_cosmic_presets_use_concrete_sys_query_paths():
     assert measureunits["path"] == "kapi/v2/basedata/bd_material/batchQuery"
     assert "基础单位" in (measureunits.get("name") or "")
     assert "baseunit.number" in str(measureunits.get("request_body", {}).get("select") or "")
+    multimeasure = next(p for p in presets if p["code_suffix"] == "query_multimeasureunit")
+    assert multimeasure["path"] == "kapi/v2/basedata/bd_multimeasureunit/batchQuery"
+    assert "materialid.number" in str(multimeasure.get("request_body", {}).get("select") or "")
     material_group = next(p for p in presets if p["code_suffix"] == "query_material_group")
     assert material_group["path"] == "kapi/v2/basedata/bd_materialgroup/batchQuery"
     assert material_group["method"] == "POST"

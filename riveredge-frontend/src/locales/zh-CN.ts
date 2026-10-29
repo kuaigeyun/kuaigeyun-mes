@@ -24402,6 +24402,24 @@ export default {
   'app.master-data.materials.syncComplete': '同步完成：新建 {{created}}，更新 {{updated}}，跳过 {{skipped}}',
   'app.master-data.materials.syncPartial': '同步完成：新建 {{created}}，更新 {{updated}}，跳过 {{skipped}}，失败 {{failed}}',
   'app.master-data.materials.syncFailed': '物料同步失败',
+  'app.master-data.materials.multiUnitSync': '同步多单位',
+  'app.master-data.materials.multiUnitSyncFromSource': '同步物料多单位',
+  'app.master-data.materials.multiUnitSyncHint':
+    '从苍穹多计量单位接口拉取换算行，写入已存在物料的辅单位列表（不新建物料，不覆盖场景单位）',
+  'app.master-data.materials.multiUnitSyncApiHint':
+    '请选用「苍穹查询物料多计量单位」接口并映射物料编码与辅单位编码',
+  'app.master-data.materials.multiUnitSyncDatasetHint': '确认同步后将按字段映射更新物料辅单位换算',
+  'app.master-data.materials.multiUnitSyncComplete':
+    '多单位同步完成：更新 {{updated}} 个物料，跳过 {{skipped}}',
+  'app.master-data.materials.multiUnitSyncPartial':
+    '多单位同步完成：更新 {{updated}}，跳过 {{skipped}}，失败 {{failed}}',
+  'app.master-data.materials.multiUnitSyncFailed': '物料多单位同步失败',
+  'app.master-data.materials.multiUnitSyncField.materialCode': '物料编码',
+  'app.master-data.materials.multiUnitSyncField.unitCode': '辅单位编码',
+  'app.master-data.materials.multiUnitSyncField.unitName': '辅单位名称',
+  'app.master-data.materials.multiUnitSyncField.numerator': '换算分子',
+  'app.master-data.materials.multiUnitSyncField.denominator': '换算分母',
+  'app.master-data.materials.multiUnitSyncField.conversionType': '换算类型',
   'app.master-data.materials.groupSyncFromSource': '同步物料分组',
   'app.master-data.materials.groupSyncHint': '从外部系统同步物料分组',
   'app.master-data.materials.groupSyncApiHint': '确认同步后将按字段映射写入物料分组',
@@ -32449,6 +32467,9 @@ export default {
     '仓库列表展示库区与库位数量',
   'pages.dashboard.updateLog.entries.warehouse-list-area-location-count-r01.description':
     '仓库管理列表增加库区数量、库位数量两列，便于确认各仓是否已维护库区或库位',
+  'pages.dashboard.updateLog.entries.material-multi-unit-sync-r01.title': '物料管理支持同步多单位',
+  'pages.dashboard.updateLog.entries.material-multi-unit-sync-r01.description':
+    '物料列表新增「同步多单位」，可从苍穹多计量单位接口拉取换算并写入已存在物料的辅单位；场景单位映射后续开放。',
   'pages.dashboard.updateLog.entries.batch-inventory-status-alert-fixed-r01.title':
     '批次库存状态与预警列右固定并居中',
   'pages.dashboard.updateLog.entries.batch-inventory-status-alert-fixed-r01.description':
