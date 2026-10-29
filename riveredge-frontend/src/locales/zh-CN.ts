@@ -32545,6 +32545,18 @@ export default {
     '金蝶物料「仅启用」同步对齐列表可用口径',
   'pages.dashboard.updateLog.entries.kingdee-material-usable-alloc-r01.description':
     '组织范围启用集合增加已分配（xkallocationtype）判断，与苍穹物料列表「使用状态=可用」一致，避免把未分配行算进启用数。',
+  'pages.dashboard.updateLog.entries.purchase-requisition-push-po-direct-create-r01.title':
+    '采购申请下推采购订单改为直接建单',
+  'pages.dashboard.updateLog.entries.purchase-requisition-push-po-direct-create-r01.description':
+    '采购申请确认下推采购订单时不再跳转新建页，按所选明细与供应商直接生成采购订单并回写转单状态。',
+  'pages.dashboard.updateLog.entries.purchase-requisition-unit-inline-push-auto-r01.title':
+    '采购申请单位并入数量列，下推无审自动确认',
+  'pages.dashboard.updateLog.entries.purchase-requisition-unit-inline-push-auto-r01.description':
+    '采购申请明细不再单独展示单位列，单位跟在数量旁；需求计算下推生成的采购申请在未开启审核门禁时自动提交确认。',
+  'pages.dashboard.updateLog.entries.demand-push-pr-po-direct-create-r01.title':
+    '需求计算下推采购申请/采购单改为直接建单',
+  'pages.dashboard.updateLog.entries.demand-push-pr-po-direct-create-r01.description':
+    '在需求计算勾选明细确认下推采购申请或采购订单时，不再跳转新建页；确认后直接生成单据并回写关联，与工单一并下推时行为一致。',
   'pages.dashboard.updateLog.entries.oqc-pull-preview-summarize-r01.title': '修复出库检验从发货通知取单报错',
   'pages.dashboard.updateLog.entries.oqc-pull-preview-summarize-r01.description':
     '补全 OQC 取单候选列表对检验辅助函数的引用，从发货通知单创建出货检验单时不再出现未定义错误。',
