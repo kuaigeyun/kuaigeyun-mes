@@ -5,6 +5,7 @@
  */
 
 import { api, apiRequest } from '../../../services/api';
+import type { DocumentPushRunHistoryListResponse } from '../../kuaizhizao/services/document-push';
 import type { MasterDataSyncBinding, MasterDataSyncFromSourceResult } from './supply-chain';
 import type {
   MaterialGroup,
