@@ -108,11 +108,47 @@ function Apply-CN-Mirrors {
         # 默认清华：阿里云对 uv.lock hash 路径 .whl.metadata 常 404
         $env:UV_INDEX_URL = 'https://pypi.tuna.tsinghua.edu.cn/simple/'
     }
+    if (-not $env:UV_PYTHON_INSTALL_MIRROR) {
+        $env:UV_PYTHON_INSTALL_MIRROR = 'https://registry.npmmirror.com/-/binary/python-build-standalone'
+    }
     $env:npm_config_registry = 'https://registry.npmmirror.com'
     if (Get-Command npm -ErrorAction SilentlyContinue) {
         npm config set registry https://registry.npmmirror.com 2>$null
     }
-    Write-LogInfo "已启用国内镜像 (uv=$($env:UV_INDEX_URL)；npm=npmmirror)"
+    Write-LogInfo "已启用国内镜像 (uv=$($env:UV_INDEX_URL)；python=$($env:UV_PYTHON_INSTALL_MIRROR)；npm=npmmirror)"
+}
+
+function Resolve-SystemPython311 {
+    foreach ($c in @('python3.11', 'python')) {
+        if (-not (Get-Command $c -ErrorAction SilentlyContinue)) { continue }
+        $ver = & $c -c 'import sys; print(f"{sys.version_info.major}.{sys.version_info.minor}")' 2>$null
+        if ($ver -eq '3.11') { return $c }
+    }
+    if (Get-Command py -ErrorAction SilentlyContinue) {
+        $ver = & py -3.11 -c 'import sys; print(f"{sys.version_info.major}.{sys.version_info.minor}")' 2>$null
+        if ($ver -eq '3.11') { return 'py -3.11' }
+    }
+    return $null
+}
+
+function Ensure-BackendPythonForUv {
+    if ($env:UV_PYTHON) { return }
+    $py = Resolve-SystemPython311
+    if ($py) {
+        $env:UV_PYTHON = $py
+        Write-LogInfo "uv 使用系统 Python 3.11: $py"
+        return
+    }
+    Apply-CN-Mirrors
+    $uv = Resolve-Uv
+    Write-LogInfo "未检测到 Python 3.11，uv 预装托管解释器（镜像: $($env:UV_PYTHON_INSTALL_MIRROR)）..."
+    & $uv python install 3.11
+    if ($LASTEXITCODE -eq 0) {
+        $env:UV_PYTHON = '3.11'
+        Write-LogOk 'uv 托管 Python 3.11 已安装'
+    } else {
+        Write-LogWarn 'uv python install 3.11 失败；可手动设置 UV_PYTHON_INSTALL_MIRROR 后重试'
+    }
 }
 
 function Detect-ServerIp {
@@ -1436,6 +1472,7 @@ function Ensure-PlaywrightChromiumPostInstall {
 function Sync-BackendDeps {
     if ($script:BackendDepsSynced) { return }
     Apply-CN-Mirrors
+    Ensure-BackendPythonForUv
     Write-LogInfo '同步 Python 依赖...'
     $uv = Resolve-Uv
     Push-Location $script:BackendDir

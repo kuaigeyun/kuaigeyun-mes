@@ -694,11 +694,60 @@ apply_cn_mirrors() {
     [ "${USE_MIRROR}" = "0" ] && return 0
     # 默认清华：阿里云对 uv.lock hash 路径 .whl.metadata 常 404；失败仍由 uv_sync 回退阿里云/官方
     export UV_INDEX_URL="${UV_INDEX_URL:-https://pypi.tuna.tsinghua.edu.cn/simple/}"
+    # uv 托管 CPython 默认走 GitHub，国内易 10060；与 PyPI 镜像无关
+    export UV_PYTHON_INSTALL_MIRROR="${UV_PYTHON_INSTALL_MIRROR:-https://registry.npmmirror.com/-/binary/python-build-standalone}"
     export npm_config_registry="${npm_config_registry:-https://registry.npmmirror.com}"
     if command -v npm >/dev/null 2>&1; then
         npm config set registry https://registry.npmmirror.com 2>/dev/null || true
     fi
-    log_info "已启用国内镜像 (uv=${UV_INDEX_URL}；npm=npmmirror)；环境软件安装亦优先国内源"
+    log_info "已启用国内镜像 (uv=${UV_INDEX_URL}；python=${UV_PYTHON_INSTALL_MIRROR}；npm=npmmirror)"
+}
+
+# 后端 requires-python >=3.11,<3.12；无系统 3.11 时 uv 会拉 python-build-standalone（须镜像或预装）
+resolve_system_python311() {
+    local py ver out
+    if is_windows_gitbash; then
+        refresh_windows_path
+    fi
+    for py in python3.11 python311; do
+        if command -v "$py" >/dev/null 2>&1; then
+            ver="$("$py" -c 'import sys; print(f"{sys.version_info.major}.{sys.version_info.minor}")' 2>/dev/null | tr -d '\r')"
+            if [ "$ver" = "3.11" ]; then
+                echo "$py"
+                return 0
+            fi
+        fi
+    done
+    if command -v py >/dev/null 2>&1; then
+        out="$(py -3.11 -c 'import sys; print(f"{sys.version_info.major}.{sys.version_info.minor}")' 2>/dev/null | tr -d '\r')"
+        if [ "$out" = "3.11" ]; then
+            echo "py -3.11"
+            return 0
+        fi
+    fi
+    return 1
+}
+
+ensure_backend_python_for_uv() {
+    local uv_bin py
+    if [ -n "${UV_PYTHON:-}" ]; then
+        return 0
+    fi
+    uv_bin="$(resolve_uv)"
+    if py="$(resolve_system_python311)"; then
+        export UV_PYTHON="$py"
+        log_info "uv 使用系统 Python 3.11: $py"
+        return 0
+    fi
+    apply_cn_mirrors
+    log_info "未检测到 Python 3.11，uv 预装托管解释器（镜像: ${UV_PYTHON_INSTALL_MIRROR:-官方 GitHub}）..."
+    if "$uv_bin" python install 3.11; then
+        export UV_PYTHON="3.11"
+        log_ok "uv 托管 Python 3.11 已安装"
+        return 0
+    fi
+    log_warn "uv python install 3.11 失败；可手动: UV_PYTHON_INSTALL_MIRROR=... uv python install 3.11"
+    return 0
 }
 
 detect_server_ip() {
@@ -3092,6 +3141,7 @@ sync_backend_deps() {
     fi
     apply_cn_mirrors
     ensure_uv || { log_error "Python 依赖同步失败"; exit 1; }
+    ensure_backend_python_for_uv
     log_info "同步 Python 依赖..."
     log_special "uv sync extras:$(backend_uv_extra_args)（选装见 OPT_INVOICE_OCR / OPT_PDF_PRINT；Chromium 见 PLAYWRIGHT_POSTINSTALL_ENABLE）"
     uv_sync_backend_with_fallback "$(backend_uv_extra_args)" \
