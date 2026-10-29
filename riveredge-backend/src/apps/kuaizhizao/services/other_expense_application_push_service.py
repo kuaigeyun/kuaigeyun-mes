@@ -102,6 +102,7 @@ class OtherExpenseApplicationPushService:
             notes=notes,
             attachments=app.attachments,
             payable_recognition=app.payable_recognition,
+            related_purchase_receipts=app.related_purchase_receipts,
             lines=expense_lines,
             source_type="other_expense_application",
             source_id=int(app.id),

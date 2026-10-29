@@ -4959,6 +4959,7 @@ export default {
   'app.kuaicaiwu.otherExpenseApplication.field.department': '部门',
   'app.kuaicaiwu.otherExpenseApplication.field.attachments': '附件',
   'app.kuaicaiwu.otherExpenseApplication.field.payableRecognition': '立账策略',
+  'app.kuaicaiwu.otherExpenseApplication.line.estimatedAmount': '预估金额',
   'app.kuaicaiwu.otherExpenseApplication.linesRequired': '请至少填写一行明细',
   'app.kuaicaiwu.otherExpenseApplication.loadFailed': '加载申请单失败',
   'app.kuaicaiwu.otherExpenseApplication.confirmBatchDelete': '确定删除选中的 {{count}} 条申请吗？',
@@ -16485,6 +16486,9 @@ export default {
   'app.kuaizhizao.warehouseOutbound.pull.batchWarehouseNoLines': '请先勾选明细或加载可出库行后再批量设仓',
   'app.kuaizhizao.warehouseOutbound.pull.batchWarehouseApplied': '已将 {{count}} 行出库仓库设置为同一仓库',
   'app.kuaizhizao.warehouseOutbound.pull.warehouseHint': '创建前请为每行选择出库仓库；也可上方批量设仓',
+  'app.kuaizhizao.warehouseOutbound.pull.warehouseLocationHint':
+    '创建前请为每行选择出库仓库；有库位时请选库位，未划分库位的仓库将自动使用整仓',
+  'app.kuaizhizao.warehouseOutbound.pull.wholeLocationAuto': '整仓（自动）',
   'app.kuaizhizao.warehouseOutbound.pull.selectWarehouseForMaterial': '请为物料 {{material}} 选择出库仓库',
   'app.kuaizhizao.warehouseOutbound.pull.os.ok': '创建委外发料单',
   'app.kuaizhizao.warehouseOutbound.pull.os.searchPlaceholder': '按物料编码/名称搜索',
@@ -30081,7 +30085,7 @@ export default {
   'pages.system.applicationConnections.wecomGuide.pcTenantEntry': 'PC 组织入口（对照）',
   'pages.system.applicationConnections.wecomGuide.loginWithAgent': '带 Agent 的登录入口（可选）',
   'pages.system.applicationConnections.wecomGuide.nextSteps':
-    '下一步：在「消息配置」新建推送渠道（企业微信），并在「业务配置 / 消息提醒」规则中勾选该渠道。',
+    '下一步：将「应用主页」完整粘贴到企微自建应用配置并保存；同站点多组织或多自建应用时务必使用含 CorpId 与 AgentId 的地址。然后在「消息配置」新建推送渠道（企业微信），并在「业务配置 / 消息提醒」规则中勾选该渠道。',
   'pages.system.applicationConnections.wecomGuide.copyEmpty': '暂无可复制内容',
   'pages.system.applicationConnections.wecomGuide.copied': '已复制{{label}}',
   'pages.system.applicationConnections.wecomGuide.copyFailed': '复制失败，请手动选择复制',
@@ -32501,6 +32505,22 @@ export default {
     '质检方案编号按方案类型短码正确生成',
   'pages.dashboard.updateLog.entries.inspection-plan-code-type-short-r01.description':
     '新建质检方案须先选方案类型；短码就绪后才按编号规则生成（如 ZJFAOSQC…），与 BOM 依赖主物料后再出号同一路径，避免空类型写出字段占位。',
+  'pages.dashboard.updateLog.entries.sales-delivery-pull-location-r01.title':
+    '从销售订单创建销售出库单支持整仓库位',
+  'pages.dashboard.updateLog.entries.sales-delivery-pull-location-r01.description':
+    '取单有库位时按行选择；仓库未划分库位时自动建立并使用「整仓」，无需先手工建库位。',
+  'pages.dashboard.updateLog.entries.other-expense-application-auto-submit-r01.title':
+    '其他费用支出申请关审核时保存即生效',
+  'pages.dashboard.updateLog.entries.other-expense-application-auto-submit-r01.description':
+    '未开启「其他费用支出申请」审核流程时，新建或编辑保存后自动提交并审核通过，无需再点提交；开启审核时仍走待审与人工审核。',
+  'pages.dashboard.updateLog.entries.other-expense-application-form-slim-r01.title':
+    '其他费用支出申请表单精简与关联入库',
+  'pages.dashboard.updateLog.entries.other-expense-application-form-slim-r01.description':
+    '新建申请不再填写收付方式、银行账户与立账策略；明细金额为预估金额且无领款人列。修复选择采购入库单无响应，关联入库可保存并在下推支出单时带入。',
+  'pages.dashboard.updateLog.entries.mobile-wecom-auto-login-hint-r01.title':
+    '修复企微内打开移动工作台不自动静默登录',
+  'pages.dashboard.updateLog.entries.mobile-wecom-auto-login-hint-r01.description':
+    '无法解析组织时不再静默落到仅账密页；会提示检查应用主页 URL，登录页始终可重试企微登录。应用连接部署说明的应用主页优先生成带 CorpId 与 AgentId 的地址，多自建应用同站时按应用区分组织。',
   'pages.dashboard.updateLog.entries.dark-header-site-name-white-r01.title':
     '修复暗黑模式顶栏站点名称颜色',
   'pages.dashboard.updateLog.entries.dark-header-site-name-white-r01.description':

@@ -4132,6 +4132,15 @@ async def pull_sales_deliveries_from_sales_order_items(
                 line_warehouses[int(k)] = int(v)
             except (TypeError, ValueError):
                 continue
+    raw_loc = request.get("line_location_ids")
+    line_location_ids: Optional[Dict[int, int]] = None
+    if isinstance(raw_loc, dict) and raw_loc:
+        line_location_ids = {}
+        for k, v in raw_loc.items():
+            try:
+                line_location_ids[int(k)] = int(v)
+            except (TypeError, ValueError):
+                continue
     from apps.kuaizhizao.models.sales_order_item import SalesOrderItem
 
     source_items = await SalesOrderItem.filter(tenant_id=tenant_id, id__in=selected_ids).only("sales_order_id")
@@ -4148,6 +4157,7 @@ async def pull_sales_deliveries_from_sales_order_items(
             created_by=current_user.id,
             delivery_quantities=delivery_quantities,
             line_warehouses=line_warehouses,
+            line_location_ids=line_location_ids,
         )
     except NotFoundError as e:
         raise HTTPException(status_code=http_status.HTTP_404_NOT_FOUND, detail=str(e))

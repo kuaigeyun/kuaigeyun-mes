@@ -41,25 +41,10 @@ from apps.kuaizhizao.services.document_action_policy.enricher import (
 async def _first_storage_location_for_warehouse(
     tenant_id: int, warehouse_id: int
 ) -> Tuple[Optional[int], Optional[str]]:
-    """取该仓库下第一个可用库位（按库区、库位 id），供启用库位管理时生成入库草稿。"""
-    from apps.master_data.models.warehouse import StorageArea, StorageLocation
+    """取该仓库下第一个可用库位；无库位时自动建立「整仓」直挂库位。"""
+    from apps.master_data.services.warehouse_service import WarehouseService
 
-    areas = await StorageArea.filter(
-        tenant_id=tenant_id,
-        warehouse_id=warehouse_id,
-        deleted_at__isnull=True,
-        is_active=True,
-    ).order_by("id")
-    for area in areas:
-        loc = await StorageLocation.filter(
-            tenant_id=tenant_id,
-            storage_area_id=area.id,
-            deleted_at__isnull=True,
-            is_active=True,
-        ).order_by("id").first()
-        if loc:
-            return loc.id, loc.code
-    return None, None
+    return await WarehouseService.ensure_whole_warehouse_location(tenant_id, int(warehouse_id))
 
 
 RECEIPT_NOTICE_SORTABLE_FIELDS = frozenset({

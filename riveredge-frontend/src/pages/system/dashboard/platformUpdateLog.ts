@@ -44,6 +44,37 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'sales-delivery-pull-location-r01',
+    date: '2026-10-30',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.sales-delivery-pull-location-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.sales-delivery-pull-location-r01.description',
+  },
+  {
+    id: 'other-expense-application-auto-submit-r01',
+    date: '2026-10-30',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.other-expense-application-auto-submit-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.other-expense-application-auto-submit-r01.description',
+  },
+  {
+    id: 'other-expense-application-form-slim-r01',
+    date: '2026-10-30',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.other-expense-application-form-slim-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.other-expense-application-form-slim-r01.description',
+  },
+  {
+    id: 'mobile-wecom-auto-login-hint-r01',
+    date: '2026-10-30',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.mobile-wecom-auto-login-hint-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.mobile-wecom-auto-login-hint-r01.description',
+  },
+  {
     id: 'dark-header-site-name-white-r01',
     date: '2026-10-29',
     type: 'fix',

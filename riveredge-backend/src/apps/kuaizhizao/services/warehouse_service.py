@@ -1305,13 +1305,62 @@ async def _default_location_if_required(
     *,
     material_label: str,
 ) -> tuple[Optional[int], Optional[str]]:
-    """出入库库位必填：缺省时取仓库首个可用库位。"""
-    from apps.kuaizhizao.services.receipt_notice_service import _first_storage_location_for_warehouse
+    """出入库库位必填：缺省取仓库首个可用库位；仓下无库位时自动建立「整仓」。"""
+    from apps.master_data.services.warehouse_service import WarehouseService
 
-    loc_id, loc_code = await _first_storage_location_for_warehouse(tenant_id, int(warehouse_id))
-    if loc_id is None:
-        raise ValidationError(f"物料 {material_label} 的默认仓库未维护可用库位")
+    try:
+        loc_id, loc_code = await WarehouseService.ensure_whole_warehouse_location(
+            tenant_id, int(warehouse_id)
+        )
+    except ValidationError as err:
+        raise ValidationError(
+            f"物料 {material_label} 的出库仓库无法确定库位：{err}"
+        ) from err
     return int(loc_id), loc_code
+
+
+async def _require_outbound_line_location(
+    tenant_id: int,
+    warehouse_id: int,
+    location_id: Optional[int],
+    *,
+    material_label: str,
+) -> tuple[int, str]:
+    """销售出库取单：有库位时须显式选择；仓下无库位时自动使用「整仓」。"""
+    from apps.master_data.models.warehouse import StorageArea, StorageLocation
+    from apps.master_data.services.warehouse_service import WarehouseService
+
+    if location_id is None or int(location_id) <= 0:
+        existing_id, _existing_code = await WarehouseService.find_first_storage_location_for_warehouse(
+            tenant_id, int(warehouse_id)
+        )
+        if existing_id is not None:
+            raise ValidationError(f"请为物料 {material_label} 选择出库库位")
+        return await WarehouseService.ensure_whole_warehouse_location(
+            tenant_id, int(warehouse_id)
+        )
+
+    loc = await StorageLocation.get_or_none(
+        id=int(location_id),
+        tenant_id=tenant_id,
+        deleted_at__isnull=True,
+    )
+    if not loc or not loc.is_active:
+        raise ValidationError(f"物料 {material_label} 的出库库位不存在或已停用")
+    if loc.storage_area_id:
+        area = await StorageArea.get_or_none(
+            id=loc.storage_area_id,
+            tenant_id=tenant_id,
+            deleted_at__isnull=True,
+        )
+        if not area or int(area.warehouse_id) != int(warehouse_id):
+            raise ValidationError(f"物料 {material_label} 所选库位不属于所选出库仓库")
+    elif loc.warehouse_id is not None and int(loc.warehouse_id) != int(warehouse_id):
+        raise ValidationError(f"物料 {material_label} 所选库位不属于所选出库仓库")
+    code = str(loc.code or "").strip()
+    if not code:
+        raise ValidationError(f"物料 {material_label} 的出库库位缺少编码")
+    return int(loc.id), code
 
 
 _RECEIPT_NOTICE_VOID_STATUSES = frozenset({"已取消", "cancelled", "CANCELLED"})
@@ -8114,12 +8163,14 @@ class SalesDeliveryService(AppBaseService[SalesDelivery]):
         created_by: int,
         delivery_quantities: Optional[Dict[int, float]] = None,
         line_warehouses: Optional[Dict[int, int]] = None,
+        line_location_ids: Optional[Dict[int, int]] = None,
     ) -> Dict[str, Any]:
         """按销售订单行 id 建销售出库单，可跨多张订单；同客户同仓合并一张。
 
         delivery_quantities: 可选 {item_id: qty}，与单头下推 pull_from_sales_order 同契约；
         未传则按可下推剩余全量出库。
         line_warehouses: 必填 {sales_order_item_id: warehouse_id}，由前端取单时选定。
+        line_location_ids: 可选；仓下已有库位时须传入；无库位时自动建立「整仓」。
         """
         from apps.kuaizhizao.models.sales_order import SalesOrder
         from apps.kuaizhizao.models.sales_order_item import SalesOrderItem
@@ -8144,6 +8195,17 @@ class SalesDeliveryService(AppBaseService[SalesDelivery]):
                 wh_by_item[item_id] = wh_id
         if not wh_by_item:
             raise ValidationError("请为所选明细指定出库仓库")
+        # 库位：有则校验；仓下无库位时由 _require_outbound_line_location 自动建立「整仓」
+        loc_by_item: Dict[int, int] = {}
+        if line_location_ids:
+            for k, v in line_location_ids.items():
+                try:
+                    item_id = int(k)
+                    loc_id = int(v)
+                except (TypeError, ValueError):
+                    continue
+                if item_id > 0 and loc_id > 0:
+                    loc_by_item[item_id] = loc_id
         items = await SalesOrderItem.filter(tenant_id=tenant_id, id__in=selected_ids).all()
         if not items:
             raise BusinessLogicError("没有可出库的销售订单行")
@@ -8217,11 +8279,13 @@ class SalesDeliveryService(AppBaseService[SalesDelivery]):
             delivery_items: List[SalesDeliveryItemCreate] = []
             total_quantity = Decimal("0")
             total_amount = Decimal("0")
-            for item, qty, _line_wh_id, _line_wh_name in group_rows:
-                loc_id, loc_code = await _default_location_if_required(
+            for item, qty, line_wh_id, _line_wh_name in group_rows:
+                material_label = str(item.material_code or item.material_name or item.id)
+                loc_id, loc_code = await _require_outbound_line_location(
                     tenant_id,
-                    header_wh_id,
-                    material_label=str(item.material_code or item.material_name or item.id),
+                    line_wh_id,
+                    loc_by_item.get(int(item.id)),
+                    material_label=material_label,
                 )
                 item_total = qty * (item.unit_price or Decimal("0"))
                 delivery_items.append(

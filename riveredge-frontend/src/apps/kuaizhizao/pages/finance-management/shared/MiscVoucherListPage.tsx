@@ -428,14 +428,15 @@ export const MiscVoucherListPage: React.FC<MiscVoucherListPageProps> = ({
   );
   const ledgerRecognitionFieldName = kind === 'income' ? 'revenue_recognition' : 'payable_recognition';
 
-  const counterpartyKindOptions = useMemo(
-    () =>
-      COUNTERPARTY_KINDS.map((value) => ({
-        value,
-        label: t(`${i18nPrefix}.counterparty.${value}`),
-      })),
-    [i18nPrefix, t],
-  );
+  const counterpartyKindOptions = useMemo(() => {
+    const kinds = isExpenseApplication
+      ? COUNTERPARTY_KINDS.filter((value) => value !== 'none')
+      : [...COUNTERPARTY_KINDS];
+    return kinds.map((value) => ({
+      value,
+      label: t(`${i18nPrefix}.counterparty.${value}`),
+    }));
+  }, [i18nPrefix, isExpenseApplication, t]);
 
   const loadMeta = useCallback(async () => {
     try {
@@ -680,9 +681,13 @@ export const MiscVoucherListPage: React.FC<MiscVoucherListPageProps> = ({
           payable_recognition?: string;
           payableRecognition?: string;
         };
+        const loadedCounterpartyKind = full.counterparty_kind ?? 'none';
         pendingFormValuesRef.current = {
           business_date: full.business_date ? dayjs(full.business_date) : dayjs(),
-          counterparty_kind: full.counterparty_kind ?? 'none',
+          counterparty_kind:
+            isExpenseApplication && loadedCounterpartyKind === 'none'
+              ? 'other'
+              : loadedCounterpartyKind,
           counterparty_id: full.counterparty_id,
           counterparty_name: full.counterparty_name,
           payment_method: full.payment_method,
@@ -712,7 +717,7 @@ export const MiscVoucherListPage: React.FC<MiscVoucherListPageProps> = ({
         messageApi.error(getApiErrorMessage(e, t(`${i18nPrefix}.loadFailed`)));
       }
     },
-    [i18nPrefix, messageApi, service, t],
+    [i18nPrefix, isExpenseApplication, messageApi, service, t],
   );
 
   const openDetail = useCallback(
@@ -733,13 +738,20 @@ export const MiscVoucherListPage: React.FC<MiscVoucherListPageProps> = ({
   );
 
   const handleSave = async (values: Record<string, unknown>) => {
-    assertBankAccountForPaymentMethod(
-      String(values.payment_method ?? ''),
-      values.bank_account_id as number | undefined,
-      t,
-    );
+    const paymentMethodForSave = isExpenseApplication
+      ? BANK_TRANSFER_PAYMENT_METHOD
+      : String(values.payment_method ?? '');
+    if (!isExpenseApplication) {
+      assertBankAccountForPaymentMethod(
+        paymentMethodForSave,
+        values.bank_account_id as number | undefined,
+        t,
+      );
+    }
     const employeeAdvance =
-      kind === 'expense' && isEmployeeAdvancePaymentMethod(String(values.payment_method ?? ''));
+      kind === 'expense' &&
+      !isExpenseApplication &&
+      isEmployeeAdvancePaymentMethod(paymentMethodForSave);
     const lines = normalizeFormListItems<LineFormRow>(values.lines)
       .filter((l) => l.category_code && l.amount != null && Number(l.amount) > 0)
       .map((l) => {
@@ -819,17 +831,19 @@ export const MiscVoucherListPage: React.FC<MiscVoucherListPageProps> = ({
           ? counterpartyIdRaw
           : undefined,
       counterparty_name: kindValue === 'none' ? undefined : counterpartyName,
-      payment_method: values.payment_method,
-      bank_account_id: values.bank_account_id,
+      payment_method: paymentMethodForSave,
+      bank_account_id: isExpenseApplication ? undefined : values.bank_account_id,
       department_id: departmentIdRaw,
       department_name: departmentName,
       attachments: normalizeDocumentAttachments(values.attachments),
       notes: values.notes,
       lines,
-      ...(kind === 'expense' && !isExpenseApplication ? { related_purchase_receipts } : {}),
+      ...(kind === 'expense' ? { related_purchase_receipts } : {}),
       ...(kind === 'income'
         ? { revenue_recognition: values.revenue_recognition }
-        : { payable_recognition: values.payable_recognition }),
+        : isExpenseApplication
+          ? {}
+          : { payable_recognition: values.payable_recognition }),
       ...(values.source_type && values.source_id
         ? {
             source_type: values.source_type,
@@ -1260,8 +1274,10 @@ export const MiscVoucherListPage: React.FC<MiscVoucherListPageProps> = ({
           if (editing == null) {
             formRef.current?.setFieldsValue({
               business_date: dayjs(),
-              counterparty_kind: 'none',
-              payment_method: BANK_TRANSFER_PAYMENT_METHOD,
+              counterparty_kind: isExpenseApplication ? 'other' : 'none',
+              ...(isExpenseApplication
+                ? {}
+                : { payment_method: BANK_TRANSFER_PAYMENT_METHOD }),
               related_purchase_receipts: [],
               lines: [{}],
             });
@@ -1287,130 +1303,171 @@ export const MiscVoucherListPage: React.FC<MiscVoucherListPageProps> = ({
             />
           </Col>
           <Col span={12}>
-            <ProFormSelect
-              name="payment_method"
-              label={t(`${i18nPrefix}.field.paymentMethod`)}
-              options={paymentMethodOptions}
-              rules={[{ required: true }]}
-            />
+            {isExpenseApplication ? (
+              <ProFormSelect
+                name="counterparty_kind"
+                label={t(`${i18nPrefix}.field.counterpartyKind`)}
+                options={counterpartyKindOptions}
+                fieldProps={{
+                  onChange: () => {
+                    formRef.current?.setFieldsValue({
+                      counterparty_id: undefined,
+                      counterparty_name: undefined,
+                      related_purchase_receipts: [],
+                    });
+                  },
+                }}
+              />
+            ) : (
+              <ProFormSelect
+                name="payment_method"
+                label={t(`${i18nPrefix}.field.paymentMethod`)}
+                options={paymentMethodOptions}
+                rules={[{ required: true }]}
+              />
+            )}
           </Col>
         </Row>
-        <Row gutter={16}>
-          <Col span={12}>
-            <ProFormSelect
-              name="bank_account_id"
-              label={t(`${i18nPrefix}.field.bankAccount`)}
-              options={bankAccounts.map((a) => ({
-                label: formatBankAccountOptionLabel(a),
-                value: a.id,
-              }))}
-            />
-          </Col>
-          <Col span={12}>
-            <ProFormSelect
-              name="counterparty_kind"
-              label={t(`${i18nPrefix}.field.counterpartyKind`)}
-              options={counterpartyKindOptions}
-              fieldProps={{
-                onChange: () => {
-                  formRef.current?.setFieldsValue({
-                    counterparty_id: undefined,
-                    counterparty_name: undefined,
-                    related_purchase_receipts: [],
-                  });
-                },
-              }}
-            />
-          </Col>
-        </Row>
+        {!isExpenseApplication ? (
+          <Row gutter={16}>
+            <Col span={12}>
+              <ProFormSelect
+                name="bank_account_id"
+                label={t(`${i18nPrefix}.field.bankAccount`)}
+                options={bankAccounts.map((a) => ({
+                  label: formatBankAccountOptionLabel(a),
+                  value: a.id,
+                }))}
+              />
+            </Col>
+            <Col span={12}>
+              <ProFormSelect
+                name="counterparty_kind"
+                label={t(`${i18nPrefix}.field.counterpartyKind`)}
+                options={counterpartyKindOptions}
+                fieldProps={{
+                  onChange: () => {
+                    formRef.current?.setFieldsValue({
+                      counterparty_id: undefined,
+                      counterparty_name: undefined,
+                      related_purchase_receipts: [],
+                    });
+                  },
+                }}
+              />
+            </Col>
+          </Row>
+        ) : null}
         <ProFormDependency name={['counterparty_kind']} formItemProps={{ style: { marginBottom: 0 } }}>
           {({ counterparty_kind: cpKind }) => {
             const kindStr = String(cpKind ?? 'none');
+            const counterpartyField =
+              kindStr === 'customer' ? (
+                <ProFormSelect
+                  name="counterparty_id"
+                  label={t(`${i18nPrefix}.field.counterpartyCustomer`)}
+                  rules={[{ required: true, message: t('common.required') }]}
+                  options={customerOptions}
+                  fieldProps={{
+                    showSearch: true,
+                    optionFilterProp: 'label',
+                  }}
+                />
+              ) : kindStr === 'supplier' ? (
+                <ProFormSelect
+                  name="counterparty_id"
+                  label={t(`${i18nPrefix}.field.counterpartySupplier`)}
+                  rules={[{ required: true, message: t('common.required') }]}
+                  options={supplierOptions}
+                  fieldProps={{
+                    showSearch: true,
+                    optionFilterProp: 'label',
+                    onChange: (val: number | undefined) => {
+                      formRef.current?.setFieldsValue({ related_purchase_receipts: [] });
+                      if (kind === 'expense' && val != null && Number(val) > 0) {
+                        pullReceiptSupplierIdRef.current = Number(val);
+                        purchaseReceiptLinkQuery.openModal();
+                      }
+                    },
+                  }}
+                />
+              ) : kindStr === 'employee' ? (
+                <ProFormSelect
+                  name="counterparty_id"
+                  label={t(`${i18nPrefix}.field.counterpartyEmployee`)}
+                  rules={[{ required: true, message: t('common.required') }]}
+                  options={employeeOptions}
+                  fieldProps={{
+                    showSearch: true,
+                    optionFilterProp: 'label',
+                  }}
+                />
+              ) : kindStr === 'other' ? (
+                <ProFormText
+                  name="counterparty_name"
+                  label={t(`${i18nPrefix}.field.counterpartyName`)}
+                  rules={[{ required: true, message: t('common.required') }]}
+                />
+              ) : null;
+            if (isExpenseApplication) {
+              const departmentSelect = (
+                <ProFormSelect
+                  name="department_id"
+                  label={t(`${i18nPrefix}.field.department`)}
+                  options={departmentOptions}
+                  fieldProps={{
+                    showSearch: true,
+                    optionFilterProp: 'label',
+                    allowClear: true,
+                  }}
+                />
+              );
+              const hasCounterparty = kindStr !== 'none';
+              return (
+                <Row gutter={16}>
+                  <Col span={12}>
+                    {hasCounterparty ? counterpartyField : departmentSelect}
+                  </Col>
+                  <Col span={12}>{hasCounterparty ? departmentSelect : null}</Col>
+                </Row>
+              );
+            }
             if (kindStr === 'none') {
               return null;
             }
             return (
               <Row gutter={16}>
-                <Col span={12}>
-                  {kindStr === 'customer' && (
-                    <ProFormSelect
-                      name="counterparty_id"
-                      label={t(`${i18nPrefix}.field.counterpartyCustomer`)}
-                      rules={[{ required: true, message: t('common.required') }]}
-                      options={customerOptions}
-                      fieldProps={{
-                        showSearch: true,
-                        optionFilterProp: 'label',
-                      }}
-                    />
-                  )}
-                  {kindStr === 'supplier' && (
-                    <ProFormSelect
-                      name="counterparty_id"
-                      label={t(`${i18nPrefix}.field.counterpartySupplier`)}
-                      rules={[{ required: true, message: t('common.required') }]}
-                      options={supplierOptions}
-                      fieldProps={{
-                        showSearch: true,
-                        optionFilterProp: 'label',
-                        onChange: (val: number | undefined) => {
-                          formRef.current?.setFieldsValue({ related_purchase_receipts: [] });
-                          if (kind === 'expense' && val != null && Number(val) > 0) {
-                            pullReceiptSupplierIdRef.current = Number(val);
-                            purchaseReceiptLinkQuery.openModal();
-                          }
-                        },
-                      }}
-                    />
-                  )}
-                  {kindStr === 'employee' && (
-                    <ProFormSelect
-                      name="counterparty_id"
-                      label={t(`${i18nPrefix}.field.counterpartyEmployee`)}
-                      rules={[{ required: true, message: t('common.required') }]}
-                      options={employeeOptions}
-                      fieldProps={{
-                        showSearch: true,
-                        optionFilterProp: 'label',
-                      }}
-                    />
-                  )}
-                  {kindStr === 'other' && (
-                    <ProFormText
-                      name="counterparty_name"
-                      label={t(`${i18nPrefix}.field.counterpartyName`)}
-                      rules={[{ required: true, message: t('common.required') }]}
-                    />
-                  )}
-                </Col>
+                <Col span={12}>{counterpartyField}</Col>
               </Row>
             );
           }}
         </ProFormDependency>
-        <Row gutter={16}>
-          <Col span={12}>
-            <ProForm.Item
-              name={ledgerRecognitionFieldName}
-              label={t('field.document.ledgerRecognition')}
-              initialValue={orgLedgerRecognitionDefault}
-              rules={[{ required: true, message: t('field.document.ledgerRecognitionRequired') }]}
-            >
-              <UniDropdown options={ledgerRecognitionOptions} style={{ width: '100%' }} />
-            </ProForm.Item>
-          </Col>
-          <Col span={12}>
-            <ProFormSelect
-              name="department_id"
-              label={t(`${i18nPrefix}.field.department`)}
-              options={departmentOptions}
-              fieldProps={{
-                showSearch: true,
-                optionFilterProp: 'label',
-                allowClear: true,
-              }}
-            />
-          </Col>
-        </Row>
+        {!isExpenseApplication ? (
+          <Row gutter={16}>
+            <Col span={12}>
+              <ProForm.Item
+                name={ledgerRecognitionFieldName}
+                label={t('field.document.ledgerRecognition')}
+                initialValue={orgLedgerRecognitionDefault}
+                rules={[{ required: true, message: t('field.document.ledgerRecognitionRequired') }]}
+              >
+                <UniDropdown options={ledgerRecognitionOptions} style={{ width: '100%' }} />
+              </ProForm.Item>
+            </Col>
+            <Col span={12}>
+              <ProFormSelect
+                name="department_id"
+                label={t(`${i18nPrefix}.field.department`)}
+                options={departmentOptions}
+                fieldProps={{
+                  showSearch: true,
+                  optionFilterProp: 'label',
+                  allowClear: true,
+                }}
+              />
+            </Col>
+          </Row>
+        ) : null}
         {kind === 'expense' ? (
           <ProForm.Item name="related_purchase_receipts" noStyle>
             <FormValueSink />
@@ -1511,7 +1568,9 @@ export const MiscVoucherListPage: React.FC<MiscVoucherListPageProps> = ({
               ),
             },
             {
-              title: t(`${i18nPrefix}.line.amount`),
+              title: isExpenseApplication
+                ? t('app.kuaicaiwu.otherExpenseApplication.line.estimatedAmount')
+                : t(`${i18nPrefix}.line.amount`),
               dataIndex: 'amount',
               width: 140,
               render: (_: unknown, field: FormListFieldData) => (
@@ -1524,7 +1583,7 @@ export const MiscVoucherListPage: React.FC<MiscVoucherListPageProps> = ({
                 </Form.Item>
               ),
             },
-            ...(kind === 'expense'
+            ...(kind === 'expense' && !isExpenseApplication
               ? [
                   {
                     title: t(`${i18nPrefix}.line.payee`),
@@ -1649,9 +1708,11 @@ export const MiscVoucherListPage: React.FC<MiscVoucherListPageProps> = ({
               <Descriptions.Item label={t(`${i18nPrefix}.field.department`)}>
                 {(detailRow as { department_name?: string }).department_name || '—'}
               </Descriptions.Item>
-              <Descriptions.Item label={t(`${i18nPrefix}.field.paymentMethod`)}>
-                {detailRow.payment_method || '—'}
-              </Descriptions.Item>
+              {!isExpenseApplication ? (
+                <Descriptions.Item label={t(`${i18nPrefix}.field.paymentMethod`)}>
+                  {detailRow.payment_method || '—'}
+                </Descriptions.Item>
+              ) : null}
               {kind === 'expense' ? (
                 <Descriptions.Item label={t(`${i18nPrefix}.relatedPurchaseReceipts`)} span={2}>
                   {Array.isArray(
@@ -1778,11 +1839,13 @@ export const MiscVoucherListPage: React.FC<MiscVoucherListPageProps> = ({
               columns={[
                 { title: t(`${i18nPrefix}.line.category`), dataIndex: 'category_name' },
                 {
-                  title: t(`${i18nPrefix}.line.amount`),
+                  title: isExpenseApplication
+                    ? t('app.kuaicaiwu.otherExpenseApplication.line.estimatedAmount')
+                    : t(`${i18nPrefix}.line.amount`),
                   dataIndex: 'amount',
                   render: (v) => formatCurrencyAmount(v),
                 },
-                ...(kind === 'expense'
+                ...(kind === 'expense' && !isExpenseApplication
                   ? [
                       {
                         title: t(`${i18nPrefix}.line.payee`),
@@ -1851,7 +1914,7 @@ export const MiscVoucherListPage: React.FC<MiscVoucherListPageProps> = ({
         />
       ) : null}
 
-      {kind === 'expense' && !isExpenseApplication ? (
+      {kind === 'expense' ? (
         <UniPullQueryModal<OtherExpensePurchaseReceiptLinkCandidate>
           open={purchaseReceiptLinkQuery.open}
           title={t(`${i18nPrefix}.linkPurchaseReceiptTitle`)}
