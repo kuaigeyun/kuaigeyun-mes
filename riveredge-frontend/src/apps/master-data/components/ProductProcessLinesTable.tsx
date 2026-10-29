@@ -695,16 +695,19 @@ export const ProductProcessLinesTable: React.FC<ProductProcessLinesTableProps> =
                       ? t('field.operation.overReportModeFixed')
                       : t('field.operation.overReportModePercent'),
               }))}
-              onChange={(v) =>
+              onChange={(v) => {
+                let nextValue = v === 'none' ? 0 : row.overReportValue ?? 0
+                if (v === 'percent' && nextValue > 100) nextValue = 100
                 patchLine(index, {
                   overReportMode: v,
-                  overReportValue: v === 'none' ? 0 : row.overReportValue ?? 0,
+                  overReportValue: nextValue,
                 })
-              }
+              }}
             />
             <InputNumber
               size="small"
               min={0}
+              max={(row.overReportMode ?? 'none') === 'percent' ? 100 : undefined}
               style={{ width: 80, flexShrink: 0 }}
               disabled={disabled || (row.overReportMode ?? 'none') === 'none'}
               value={row.overReportValue ?? 0}

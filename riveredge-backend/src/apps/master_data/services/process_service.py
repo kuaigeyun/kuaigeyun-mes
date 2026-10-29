@@ -40,6 +40,11 @@ from apps.master_data.services.master_data_list_core import apply_master_crud_li
 from apps.master_data.services.sop_control_service import SopControlService, enrich_sop_response
 from core.services.business.code_generation_service import CodeGenerationService
 from core.utils.timezone_utils import resolve_business_datetime
+from apps.kuaizhizao.services.over_report_rules import (
+    clamp_over_report_value_for_mode,
+    normalize_over_report_mode,
+    validate_over_report_value_for_mode,
+)
 
 
 async def _resolve_default_operator_uuids(tenant_id: int, default_operator_uuids: Optional[List[str]]) -> List[int]:
@@ -217,6 +222,8 @@ async def _operation_to_response_data(op: Operation) -> Dict[str, Any]:
         _im_s = "plan"
     elif _im_s == "none" and defect_types:
         _im_s = "simple"
+    _orm = normalize_over_report_mode(getattr(op, "over_report_mode", None) or "none")
+    _orv = clamp_over_report_value_for_mode(_orm, getattr(op, "over_report_value", None) or 0)
     result = {
         "id": op.id,
         "uuid": str(op.uuid),
@@ -227,8 +234,8 @@ async def _operation_to_response_data(op: Operation) -> Dict[str, Any]:
         "reporting_type": getattr(op, "reporting_type", "quantity"),
         "allow_jump": getattr(op, "allow_jump", False),
         "is_node_operation": getattr(op, "is_node_operation", False),
-        "over_report_mode": getattr(op, "over_report_mode", None) or "none",
-        "over_report_value": getattr(op, "over_report_value", None) or 0,
+        "over_report_mode": _orm,
+        "over_report_value": _orv,
         "is_active": getattr(op, "is_active", True),
         "created_at": op.created_at,
         "updated_at": op.updated_at,
@@ -554,6 +561,10 @@ class ProcessService:
         Returns:
             ProcessRouteResponse: 响应对象
         """
+        _route_orm = normalize_over_report_mode(getattr(process_route, "over_report_mode", None) or "none")
+        _route_orv = clamp_over_report_value_for_mode(
+            _route_orm, getattr(process_route, "over_report_value", None) or 0
+        )
         response_data = {
             "id": process_route.id,
             "uuid": process_route.uuid,
@@ -570,8 +581,8 @@ class ProcessService:
             "parent_operation_uuid": process_route.parent_operation_uuid,
             "level": process_route.level or 0,
             "is_active": process_route.is_active,
-            "over_report_mode": getattr(process_route, "over_report_mode", None) or "none",
-            "over_report_value": getattr(process_route, "over_report_value", None) or 0,
+            "over_report_mode": _route_orm,
+            "over_report_value": _route_orv,
             "allow_operation_jump": bool(getattr(process_route, "allow_operation_jump", False)),
             "created_at": process_route.created_at,
             "updated_at": process_route.updated_at,
@@ -1256,6 +1267,17 @@ class ProcessService:
                     update_data[k] = patch[k]
         update_data.pop("default_inspection_plan_ids", None)
         update_data.pop("default_inspection_plan_names", None)
+        if "over_report_mode" in update_data or "over_report_value" in update_data:
+            final_mode = update_data.get(
+                "over_report_mode", getattr(operation, "over_report_mode", None)
+            ) or "none"
+            final_value = update_data.get(
+                "over_report_value", getattr(operation, "over_report_value", None)
+            )
+            try:
+                validate_over_report_value_for_mode(final_mode, final_value)
+            except ValueError as exc:
+                raise ValidationError(str(exc)) from exc
         # 从 update_data 中移除关系字段，避免 setattr 到 ORM 上；并从 data 上取以保证请求里带了的都能同步
         defect_type_uuids = update_data.pop("defect_type_uuids", None)
         if defect_type_uuids is None:
@@ -1708,6 +1730,17 @@ class ProcessService:
             if hasattr(data, "model_dump")
             else data.dict(exclude_unset=True)
         )
+        if "over_report_mode" in update_data or "over_report_value" in update_data:
+            final_mode = update_data.get(
+                "over_report_mode", getattr(process_route, "over_report_mode", None)
+            ) or "none"
+            final_value = update_data.get(
+                "over_report_value", getattr(process_route, "over_report_value", None)
+            )
+            try:
+                validate_over_report_value_for_mode(final_mode, final_value)
+            except ValueError as exc:
+                raise ValidationError(str(exc)) from exc
         for key, value in update_data.items():
             setattr(process_route, key, value)
         apply_update_audit(process_route, current_user)

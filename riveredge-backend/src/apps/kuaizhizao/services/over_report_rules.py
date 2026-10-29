@@ -105,6 +105,17 @@ def clamp_over_report_value_for_mode(mode: str, value: Any) -> Decimal:
     return v
 
 
+def validate_over_report_value_for_mode(mode: Optional[str], value: Any) -> Decimal:
+    """写入校验：percent 须为 0–100 百分数；值不可为负。返回规范化后的 Decimal。"""
+    md = normalize_over_report_mode(mode)
+    v = to_decimal(value)
+    if v < 0:
+        raise ValueError("超报值不能为负数")
+    if md == OVER_REPORT_PERCENT and v > Decimal("100"):
+        raise ValueError("按比例超报时，超报值须在 0–100 之间（百分数）")
+    return v
+
+
 def max_completed_quantity_for_plan(plan_qty: Any, mode: str, value: Decimal) -> Decimal:
     plan = to_decimal(plan_qty)
     if plan < 0:

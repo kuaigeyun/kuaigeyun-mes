@@ -4,7 +4,7 @@
 定义物料数据的 Pydantic Schema（物料分组、物料、BOM），用于数据验证和序列化。
 """
 
-from pydantic import BaseModel, Field, validator, model_validator, ConfigDict
+from pydantic import BaseModel, Field, validator, field_validator, model_validator, ConfigDict
 from typing import Optional, Dict, Any, List, Literal
 from datetime import datetime, date
 from decimal import Decimal
@@ -15,6 +15,10 @@ from apps.master_data.constants.material_source_type import (
 )
 from apps.master_data.constants.material_inventory_category import (
     require_canonical_material_inventory_category_optional,
+)
+from apps.kuaizhizao.services.over_report_rules import (
+    normalize_over_report_mode,
+    validate_over_report_value_for_mode,
 )
 
 
@@ -286,6 +290,17 @@ class MaterialBase(BaseModel):
     def normalize_inventory_category_optional(cls, v):
         return require_canonical_material_inventory_category_optional(v)
 
+    @field_validator("over_report_mode")
+    @classmethod
+    def validate_material_over_report_mode(cls, v: str) -> str:
+        return normalize_over_report_mode(v)
+
+    @field_validator("over_report_value")
+    @classmethod
+    def validate_material_over_report_value(cls, v: Decimal, info) -> Decimal:
+        mode = info.data.get("over_report_mode") or info.data.get("overReportMode") or "none"
+        return validate_over_report_value_for_mode(mode, v if v is not None else Decimal("0"))
+
 
 class MaterialCreate(MaterialBase):
     """创建物料 Schema（来源类型必填且须为规范值）"""
@@ -413,6 +428,30 @@ class MaterialUpdate(BaseModel):
         if v is not None and (not v or not v.strip()):
             raise ValueError("基础单位不能为空")
         return v.strip() if v else None
+
+    @field_validator("over_report_mode")
+    @classmethod
+    def validate_material_over_report_mode_update(cls, v: Optional[str]) -> Optional[str]:
+        if v is None:
+            return v
+        m = str(v).lower().strip()
+        if m not in ("none", "fixed", "percent"):
+            raise ValueError("超报模式必须是: none, fixed, percent")
+        return m
+
+    @model_validator(mode="after")
+    def validate_material_over_report_pair_update(self) -> "MaterialUpdate":
+        if self.over_report_mode is None and self.over_report_value is None:
+            return self
+        if self.over_report_value is not None and self.over_report_value < 0:
+            raise ValueError("超报值不能为负数")
+        if (
+            self.over_report_mode == "percent"
+            and self.over_report_value is not None
+            and self.over_report_value > Decimal("100")
+        ):
+            raise ValueError("按比例超报时，超报值须在 0–100 之间（百分数）")
+        return self
 
     @validator("source_type")
     def validate_source_type_on_update(cls, v):
@@ -722,6 +761,16 @@ class MaterialBulkInspectionPatchItem(BaseModel):
 
     model_config = ConfigDict(populate_by_name=True)
 
+    @field_validator("over_report_mode")
+    @classmethod
+    def validate_bulk_over_report_mode(cls, v: Optional[str]) -> Optional[str]:
+        if v is None:
+            return v
+        m = str(v).lower().strip()
+        if m not in ("none", "fixed", "percent"):
+            raise ValueError("超报模式必须是: none, fixed, percent")
+        return m
+
     @model_validator(mode="after")
     def at_least_one_patch_field(self) -> "MaterialBulkInspectionPatchItem":
         if (
@@ -730,6 +779,14 @@ class MaterialBulkInspectionPatchItem(BaseModel):
             and self.over_report_value is None
         ):
             raise ValueError("至少指定一项质检选项字段")
+        if self.over_report_value is not None and self.over_report_value < 0:
+            raise ValueError("超报值不能为负数")
+        if (
+            self.over_report_mode == "percent"
+            and self.over_report_value is not None
+            and self.over_report_value > Decimal("100")
+        ):
+            raise ValueError("按比例超报时，超报值须在 0–100 之间（百分数）")
         return self
 
 

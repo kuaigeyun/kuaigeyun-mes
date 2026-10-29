@@ -725,6 +725,13 @@ def _material_to_response_data(material) -> Dict[str, Any]:
     """
     pr = getattr(material, "process_route", None)
     from apps.kuaizhizao.services.inspection_policy_service import normalize_material_inspection_stages
+    from apps.kuaizhizao.services.over_report_rules import (
+        clamp_over_report_value_for_mode,
+        normalize_over_report_mode,
+    )
+
+    _orm = normalize_over_report_mode(getattr(material, "over_report_mode", None) or "none")
+    _orv = clamp_over_report_value_for_mode(_orm, getattr(material, "over_report_value", None) or 0)
 
     return {
         "id": material.id,
@@ -769,6 +776,8 @@ def _material_to_response_data(material) -> Dict[str, Any]:
             legacy_mode=getattr(material, "inspection_mode", None),
             legacy_plan_id=getattr(material, "default_inspection_plan_id", None),
         ),
+        "over_report_mode": _orm,
+        "over_report_value": _orv,
         "process_route_id": getattr(material, "process_route_id", None) or (getattr(pr, "id", None) if pr else None),
         "process_route_name": getattr(pr, "name", None) if pr else None,
         "created_at": material.created_at,
@@ -2975,6 +2984,20 @@ class MaterialService:
             update_data["units"] = _drop_hidden_unit_scenarios(
                 _normalize_material_units_json(update_data.get("units"))
             )
+
+        if "over_report_mode" in update_data or "over_report_value" in update_data:
+            from apps.kuaizhizao.services.over_report_rules import validate_over_report_value_for_mode
+
+            final_mode = update_data.get(
+                "over_report_mode", getattr(material, "over_report_mode", None)
+            ) or "none"
+            final_value = update_data.get(
+                "over_report_value", getattr(material, "over_report_value", None)
+            )
+            try:
+                validate_over_report_value_for_mode(final_mode, final_value)
+            except ValueError as exc:
+                raise ValidationError(str(exc)) from exc
         
         for key, value in update_data.items():
             setattr(material, key, value)
@@ -3635,6 +3658,20 @@ class MaterialService:
                 over_value = getattr(it, "over_report_value", None)
                 if over_value is not None:
                     patch["over_report_value"] = over_value
+
+                if "over_report_mode" in patch or "over_report_value" in patch:
+                    from apps.kuaizhizao.services.over_report_rules import validate_over_report_value_for_mode
+
+                    final_mode = patch.get(
+                        "over_report_mode", getattr(material, "over_report_mode", None)
+                    ) or "none"
+                    final_value = patch.get(
+                        "over_report_value", getattr(material, "over_report_value", None)
+                    )
+                    try:
+                        validate_over_report_value_for_mode(final_mode, final_value)
+                    except ValueError as exc:
+                        raise ValidationError(str(exc)) from exc
 
                 if not patch:
                     raise ValidationError("至少指定一项质检选项字段")

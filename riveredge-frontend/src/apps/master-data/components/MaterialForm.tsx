@@ -1878,6 +1878,7 @@ interface BasicInfoTabProps {
 
 const MaterialInspectionTab: React.FC<MaterialInspectionTabProps> = () => {
   const { t } = useTranslation();
+  const form = Form.useFormInstance();
 
   return (
     <div style={{ padding: '0 0 16px 0' }}>
@@ -1898,15 +1899,34 @@ const MaterialInspectionTab: React.FC<MaterialInspectionTabProps> = () => {
           { label: t('field.operation.overReportModeFixed'), value: 'fixed' },
           { label: t('field.operation.overReportModePercent'), value: 'percent' },
         ]}
-        fieldProps={{ style: { width: 280 } }}
+        fieldProps={{
+          style: { width: 280 },
+          onChange: (mode: string) => {
+            if (mode === 'none') {
+              form.setFieldsValue({ overReportValue: 0 });
+            } else if (mode === 'percent') {
+              const cur = Number(form.getFieldValue('overReportValue') ?? 0);
+              if (cur > 100) form.setFieldsValue({ overReportValue: 100 });
+            }
+          },
+        }}
       />
-      <ProFormDigit
-        name="overReportValue"
-        label={t('field.operation.overReportValue')}
-        min={0}
-        fieldProps={{ precision: 4, style: { width: 280 } }}
-        extra={t('field.operation.overReportValueExtra')}
-      />
+      <ProFormDependency name={['overReportMode']}>
+        {({ overReportMode }) => (
+          <ProFormDigit
+            name="overReportValue"
+            label={t('field.operation.overReportValue')}
+            min={0}
+            max={overReportMode === 'percent' ? 100 : undefined}
+            fieldProps={{
+              precision: 4,
+              style: { width: 280 },
+              max: overReportMode === 'percent' ? 100 : undefined,
+            }}
+            extra={t('field.operation.overReportValueExtra')}
+          />
+        )}
+      </ProFormDependency>
     </div>
   );
 };
