@@ -44,11 +44,121 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'purchase-receipt-edit-unidropdown-import-r01',
+    date: '2026-10-30',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-receipt-edit-unidropdown-import-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-receipt-edit-unidropdown-import-r01.description',
+  },
+  {
+    id: 'outsource-order-revoke-release-r03',
+    date: '2026-10-30',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.outsource-order-revoke-release-r03.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.outsource-order-revoke-release-r03.description',
+  },
+  {
+    id: 'outsource-order-progress-row-actions-r02',
+    date: '2026-10-30',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.outsource-order-progress-row-actions-r02.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.outsource-order-progress-row-actions-r02.description',
+  },
+  {
+    id: 'outsource-order-progress-actions-r01',
+    date: '2026-10-30',
+    type: 'feature',
+    titleKey: 'pages.dashboard.updateLog.entries.outsource-order-progress-actions-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.outsource-order-progress-actions-r01.description',
+  },
+  {
+    id: 'outsource-order-list-no-row-drawer-r01',
+    date: '2026-10-30',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.outsource-order-list-no-row-drawer-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.outsource-order-list-no-row-drawer-r01.description',
+  },
+  {
+    id: 'outsource-order-lifecycle-next-r01',
+    date: '2026-10-30',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.outsource-order-lifecycle-next-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.outsource-order-lifecycle-next-r01.description',
+  },
+  {
+    id: 'quality-auto-push-pr-after-iqc-r01',
+    date: '2026-10-30',
+    type: 'feature',
+    titleKey: 'pages.dashboard.updateLog.entries.quality-auto-push-pr-after-iqc-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.quality-auto-push-pr-after-iqc-r01.description',
+  },
+  {
+    id: 'inbound-pull-iqc-scope-r01',
+    date: '2026-10-30',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.inbound-pull-iqc-scope-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.inbound-pull-iqc-scope-r01.description',
+  },
+  {
+    id: 'mobile-wecom-multi-app-tenant-r02',
+    date: '2026-10-30',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.mobile-wecom-multi-app-tenant-r02.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.mobile-wecom-multi-app-tenant-r02.description',
+  },
+  {
+    id: 'finance-payment-account-group-dark-r01',
+    date: '2026-10-30',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.finance-payment-account-group-dark-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.finance-payment-account-group-dark-r01.description',
+  },
+  {
+    id: 'warehouse-whole-location-auto-r01',
+    date: '2026-10-30',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.warehouse-whole-location-auto-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.warehouse-whole-location-auto-r01.description',
+  },
+  {
+    id: 'purchase-push-settlement-gross-r01',
+    date: '2026-10-30',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-push-settlement-gross-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-push-settlement-gross-r01.description',
+  },
+  {
+    id: 'other-expense-supplier-clear-no-receipt-modal-r01',
+    date: '2026-10-30',
+    type: 'fix',
+    titleKey:
+      'pages.dashboard.updateLog.entries.other-expense-supplier-clear-no-receipt-modal-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.other-expense-supplier-clear-no-receipt-modal-r01.description',
+  },
+  {
     id: 'sales-delivery-pull-location-r01',
     date: '2026-10-30',
     type: 'fix',
     titleKey: 'pages.dashboard.updateLog.entries.sales-delivery-pull-location-r01.title',
     descriptionKey: 'pages.dashboard.updateLog.entries.sales-delivery-pull-location-r01.description',
+  },
+  {
+    id: 'other-expense-employee-advance-toggle-r01',
+    date: '2026-10-30',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.other-expense-employee-advance-toggle-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.other-expense-employee-advance-toggle-r01.description',
   },
   {
     id: 'other-expense-application-auto-submit-r01',

@@ -116,6 +116,7 @@ from apps.kuaizhizao.schemas.outsource_order import (
     OutsourceOrderCreate,
     OutsourceOrderCreateFromWorkOrder,
     OutsourceOrderUpdate,
+    OutsourceOrderRegisterReceipt,
     OutsourceOrderResponse,
     OutsourceOrderListResponse,
     OutsourceOptionResponse,
@@ -2290,6 +2291,81 @@ async def link_purchase_receipt_to_outsource_order(
         outsource_order_id=outsource_order_id,
         purchase_receipt_id=purchase_receipt_id,
         updated_by=current_user.id
+    )
+
+
+@router.post("/outsource-orders/{outsource_order_id}/release", response_model=OutsourceOrderResponse, summary="Release outsourced operation")
+async def release_outsource_order(
+    outsource_order_id: int,
+    current_user: User = Depends(get_current_user),
+    tenant_id: int = Depends(get_current_tenant),
+) -> OutsourceOrderResponse:
+    return await OutsourceService().release_outsource_order(
+        tenant_id=tenant_id,
+        outsource_order_id=outsource_order_id,
+        updated_by=current_user.id,
+    )
+
+
+@router.post(
+    "/outsource-orders/{outsource_order_id}/revoke-release",
+    response_model=OutsourceOrderResponse,
+    summary="Revoke outsourced operation release",
+)
+async def revoke_outsource_order_release(
+    outsource_order_id: int,
+    current_user: User = Depends(get_current_user),
+    tenant_id: int = Depends(get_current_tenant),
+) -> OutsourceOrderResponse:
+    return await OutsourceService().revoke_outsource_order_release(
+        tenant_id=tenant_id,
+        outsource_order_id=outsource_order_id,
+        updated_by=current_user.id,
+    )
+
+
+@router.post("/outsource-orders/{outsource_order_id}/start", response_model=OutsourceOrderResponse, summary="Start outsourced operation")
+async def start_outsource_order(
+    outsource_order_id: int,
+    current_user: User = Depends(get_current_user),
+    tenant_id: int = Depends(get_current_tenant),
+) -> OutsourceOrderResponse:
+    return await OutsourceService().start_outsource_order(
+        tenant_id=tenant_id,
+        outsource_order_id=outsource_order_id,
+        updated_by=current_user.id,
+    )
+
+
+@router.post(
+    "/outsource-orders/{outsource_order_id}/register-receipt",
+    response_model=OutsourceOrderResponse,
+    summary="Register outsourced operation receipt quantities",
+)
+async def register_outsource_order_receipt(
+    outsource_order_id: int,
+    body: OutsourceOrderRegisterReceipt,
+    current_user: User = Depends(get_current_user),
+    tenant_id: int = Depends(get_current_tenant),
+) -> OutsourceOrderResponse:
+    return await OutsourceService().register_outsource_order_receipt(
+        tenant_id=tenant_id,
+        outsource_order_id=outsource_order_id,
+        receipt_data=body,
+        updated_by=current_user.id,
+    )
+
+
+@router.post("/outsource-orders/{outsource_order_id}/complete", response_model=OutsourceOrderResponse, summary="Complete outsourced operation")
+async def complete_outsource_order(
+    outsource_order_id: int,
+    current_user: User = Depends(get_current_user),
+    tenant_id: int = Depends(get_current_tenant),
+) -> OutsourceOrderResponse:
+    return await OutsourceService().complete_outsource_order(
+        tenant_id=tenant_id,
+        outsource_order_id=outsource_order_id,
+        updated_by=current_user.id,
     )
 
 

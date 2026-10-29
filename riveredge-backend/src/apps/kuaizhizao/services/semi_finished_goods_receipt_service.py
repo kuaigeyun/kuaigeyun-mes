@@ -34,6 +34,7 @@ from apps.kuaizhizao.schemas.warehouse import (
 )
 from apps.kuaizhizao.services.warehouse_service import (
     _get_warehouse_policy_flags,
+    _resolve_line_location_pair,
     _resolve_warehouse_name_by_id,
     _validate_location_if_required,
 )
@@ -136,13 +137,25 @@ class SemiFinishedGoodsReceiptService(AppBaseService[SemiFinishedGoodsReceipt]):
                             item_data=item_data,
                             supplier_code=None,
                         ) or batch_number
-                    _validate_location_if_required(
-                        location_required=location_required,
+                    material_label = (
+                        getattr(item_data, "material_name", None)
+                        or getattr(item_data, "material_code", "未知物料")
+                    )
+                    loc_id, loc_code = await _resolve_line_location_pair(
+                        tenant_id,
+                        warehouse_id=getattr(item_data, "warehouse_id", None)
+                        or getattr(receipt_data, "warehouse_id", None),
                         location_id=getattr(item_data, "location_id", None),
                         location_code=getattr(item_data, "location_code", None),
+                        material_label=material_label,
+                        direction_label="入库",
+                    )
+                    _validate_location_if_required(
+                        location_required=location_required,
+                        location_id=loc_id,
+                        location_code=loc_code,
                         scene="半成品入库",
-                        material_label=getattr(item_data, "material_name", None)
-                        or getattr(item_data, "material_code", "未知物料"),
+                        material_label=material_label,
                     )
                     await SemiFinishedGoodsReceiptItem.create(
                         tenant_id=tenant_id,
@@ -155,8 +168,8 @@ class SemiFinishedGoodsReceiptService(AppBaseService[SemiFinishedGoodsReceipt]):
                         receipt_quantity=item_data.receipt_quantity,
                         qualified_quantity=item_data.qualified_quantity,
                         unqualified_quantity=item_data.unqualified_quantity,
-                        location_id=getattr(item_data, "location_id", None),
-                        location_code=getattr(item_data, "location_code", None),
+                        location_id=loc_id,
+                        location_code=loc_code,
                         batch_number=batch_number,
                         expiry_date=getattr(item_data, "expiry_date", None),
                         quality_status=getattr(item_data, "quality_status", "合格"),

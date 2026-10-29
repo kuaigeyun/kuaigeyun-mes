@@ -1319,14 +1319,15 @@ async def _default_location_if_required(
     return int(loc_id), loc_code
 
 
-async def _require_outbound_line_location(
+async def _require_line_location(
     tenant_id: int,
     warehouse_id: int,
     location_id: Optional[int],
     *,
     material_label: str,
+    direction_label: str = "出库",
 ) -> tuple[int, str]:
-    """销售出库取单：有库位时须显式选择；仓下无库位时自动使用「整仓」。"""
+    """有库位时须显式选择；仓下无库位时自动使用「整仓」（出入库共用）。"""
     from apps.master_data.models.warehouse import StorageArea, StorageLocation
     from apps.master_data.services.warehouse_service import WarehouseService
 
@@ -1335,7 +1336,7 @@ async def _require_outbound_line_location(
             tenant_id, int(warehouse_id)
         )
         if existing_id is not None:
-            raise ValidationError(f"请为物料 {material_label} 选择出库库位")
+            raise ValidationError(f"请为物料 {material_label} 选择{direction_label}库位")
         return await WarehouseService.ensure_whole_warehouse_location(
             tenant_id, int(warehouse_id)
         )
@@ -1346,7 +1347,7 @@ async def _require_outbound_line_location(
         deleted_at__isnull=True,
     )
     if not loc or not loc.is_active:
-        raise ValidationError(f"物料 {material_label} 的出库库位不存在或已停用")
+        raise ValidationError(f"物料 {material_label} 的{direction_label}库位不存在或已停用")
     if loc.storage_area_id:
         area = await StorageArea.get_or_none(
             id=loc.storage_area_id,
@@ -1354,13 +1355,97 @@ async def _require_outbound_line_location(
             deleted_at__isnull=True,
         )
         if not area or int(area.warehouse_id) != int(warehouse_id):
-            raise ValidationError(f"物料 {material_label} 所选库位不属于所选出库仓库")
+            raise ValidationError(f"物料 {material_label} 所选库位不属于所选{direction_label}仓库")
     elif loc.warehouse_id is not None and int(loc.warehouse_id) != int(warehouse_id):
-        raise ValidationError(f"物料 {material_label} 所选库位不属于所选出库仓库")
+        raise ValidationError(f"物料 {material_label} 所选库位不属于所选{direction_label}仓库")
     code = str(loc.code or "").strip()
     if not code:
-        raise ValidationError(f"物料 {material_label} 的出库库位缺少编码")
+        raise ValidationError(f"物料 {material_label} 的{direction_label}库位缺少编码")
     return int(loc.id), code
+
+
+async def _require_outbound_line_location(
+    tenant_id: int,
+    warehouse_id: int,
+    location_id: Optional[int],
+    *,
+    material_label: str,
+) -> tuple[int, str]:
+    return await _require_line_location(
+        tenant_id,
+        warehouse_id,
+        location_id,
+        material_label=material_label,
+        direction_label="出库",
+    )
+
+
+async def _resolve_line_location_into_mapping(
+    tenant_id: int,
+    *,
+    warehouse_id: Optional[int],
+    location_id: Optional[int],
+    location_code: Optional[str] = None,
+    material_label: str,
+    direction_label: str,
+    target: dict,
+) -> None:
+    """写路径：缺库位且仓下无库位时 ensure 整仓，结果写入 target（location_id/location_code）。"""
+    wh_id = int(warehouse_id or 0)
+    if wh_id <= 0:
+        return
+    has_id = location_id is not None and int(location_id) > 0
+    has_code = bool(str(location_code or target.get("location_code") or "").strip())
+    if has_id:
+        lid = int(location_id)
+    elif has_code:
+        return
+    else:
+        lid = None
+    resolved_id, resolved_code = await _require_line_location(
+        tenant_id,
+        wh_id,
+        lid,
+        material_label=material_label,
+        direction_label=direction_label,
+    )
+    target["location_id"] = resolved_id
+    target["location_code"] = resolved_code
+
+
+async def _resolve_line_location_pair(
+    tenant_id: int,
+    *,
+    warehouse_id: Optional[int],
+    location_id: Optional[int],
+    location_code: Optional[str],
+    material_label: str,
+    direction_label: str,
+) -> tuple[Optional[int], Optional[str]]:
+    patch: dict = {}
+    await _resolve_line_location_into_mapping(
+        tenant_id,
+        warehouse_id=warehouse_id,
+        location_id=location_id,
+        location_code=location_code,
+        material_label=material_label,
+        direction_label=direction_label,
+        target=patch,
+    )
+    if patch:
+        return patch.get("location_id"), patch.get("location_code")
+    lid = int(location_id) if location_id is not None and int(location_id) > 0 else None
+    code = str(location_code or "").strip() or None
+    if lid is not None:
+        resolved_id, resolved_code = await _require_line_location(
+            tenant_id,
+            int(warehouse_id or 0),
+            lid,
+            material_label=material_label,
+            direction_label=direction_label,
+        )
+        return resolved_id, resolved_code
+    return lid, code
 
 
 _RECEIPT_NOTICE_VOID_STATUSES = frozenset({"已取消", "cancelled", "CANCELLED"})
@@ -5257,12 +5342,24 @@ class FinishedGoodsReceiptService(AppBaseService[FinishedGoodsReceipt]):
                             item_data=item_data,
                             supplier_code=None,
                         ) or batch_number
+                    material_label = (
+                        getattr(item_data, "material_name", None)
+                        or getattr(item_data, "material_code", "未知物料")
+                    )
+                    loc_id, loc_code = await _resolve_line_location_pair(
+                        tenant_id,
+                        warehouse_id=getattr(item_data, "warehouse_id", None),
+                        location_id=getattr(item_data, "location_id", None),
+                        location_code=getattr(item_data, "location_code", None),
+                        material_label=material_label,
+                        direction_label="入库",
+                    )
                     _validate_location_if_required(
                         location_required=location_required,
-                        location_id=getattr(item_data, 'location_id', None),
-                        location_code=getattr(item_data, 'location_code', None),
+                        location_id=loc_id,
+                        location_code=loc_code,
                         scene="成品入库",
-                        material_label=getattr(item_data, "material_name", None) or getattr(item_data, "material_code", "未知物料"),
+                        material_label=material_label,
                     )
 
                     line_payload = {
@@ -5289,8 +5386,8 @@ class FinishedGoodsReceiptService(AppBaseService[FinishedGoodsReceipt]):
                         receipt_quantity=item_data.receipt_quantity,
                         qualified_quantity=item_data.qualified_quantity,
                         unqualified_quantity=item_data.unqualified_quantity,
-                        location_id=getattr(item_data, 'location_id', None),
-                        location_code=getattr(item_data, 'location_code', None),
+                        location_id=loc_id,
+                        location_code=loc_code,
                         batch_number=batch_number,
                         expiry_date=getattr(item_data, 'expiry_date', None),
                         quality_status=getattr(item_data, 'quality_status', '合格'),
@@ -6740,12 +6837,25 @@ class SalesDeliveryService(AppBaseService[SalesDelivery]):
                         raise ValidationError(
                             f"物料 {item_data.material_id} 缺少编码或名称，无法创建销售出库明细"
                         )
+                    line_wh_id = getattr(item_data, "warehouse_id", None)
+                    if line_wh_id is None or int(line_wh_id or 0) <= 0:
+                        line_wh_id = delivery_data.warehouse_id
+                    resolved_loc_id = getattr(item_data, "location_id", None)
+                    resolved_loc_code = getattr(item_data, "location_code", None)
                     # 发货通知「通知仓库」等下推待出库：库位与批号同在确认出库前补录
                     if require_batch_serial_on_create:
+                        resolved_loc_id, resolved_loc_code = await _resolve_line_location_pair(
+                            tenant_id,
+                            warehouse_id=line_wh_id,
+                            location_id=resolved_loc_id,
+                            location_code=resolved_loc_code,
+                            material_label=material_name or material_code,
+                            direction_label="出库",
+                        )
                         _validate_location_if_required(
                             location_required=location_required,
-                            location_id=getattr(item_data, 'location_id', None),
-                            location_code=getattr(item_data, 'location_code', None),
+                            location_id=resolved_loc_id,
+                            location_code=resolved_loc_code,
                             scene="销售出库",
                             material_label=material_name or material_code,
                         )
@@ -6784,9 +6894,6 @@ class SalesDeliveryService(AppBaseService[SalesDelivery]):
                         )
                         if so_it:
                             line_snap = partner_snapshot_fields_from_source_line(so_it)
-                    line_wh_id = getattr(item_data, "warehouse_id", None)
-                    if line_wh_id is None or int(line_wh_id or 0) <= 0:
-                        line_wh_id = delivery_data.warehouse_id
                     line_wh_name = (
                         str(getattr(item_data, "warehouse_name", None) or "").strip()
                         or str(delivery_data.warehouse_name or "").strip()
@@ -6814,8 +6921,8 @@ class SalesDeliveryService(AppBaseService[SalesDelivery]):
                         total_amount=item_data.total_amount,
                         warehouse_id=int(line_wh_id) if line_wh_id else None,
                         warehouse_name=line_wh_name,
-                        location_id=getattr(item_data, 'location_id', None),
-                        location_code=getattr(item_data, 'location_code', None),
+                        location_id=resolved_loc_id,
+                        location_code=resolved_loc_code,
                         batch_number=getattr(item_data, 'batch_number', None),
                         expiry_date=getattr(item_data, 'expiry_date', None),
                         serial_numbers=serial_numbers_json,  # 批号和序列号选择功能增强
@@ -9400,19 +9507,40 @@ class SalesDeliveryService(AppBaseService[SalesDelivery]):
                     qty = item.delivery_quantity or Decimal(0)
                     if qty <= 0:
                         continue
-                    _validate_location_if_required(
-                        location_required=location_required,
-                        location_id=getattr(item, "location_id", None),
-                        location_code=getattr(item, "location_code", None),
-                        scene="销售出库确认",
-                        material_label=str(
-                            getattr(item, "material_name", None)
-                            or getattr(item, "material_code", None)
-                            or item.material_id
-                        ),
+                    material_label = str(
+                        getattr(item, "material_name", None)
+                        or getattr(item, "material_code", None)
+                        or item.material_id
                     )
                     line_wh = getattr(item, "warehouse_id", None)
                     wh_id = int(line_wh) if line_wh and int(line_wh) > 0 else header_wh_id
+                    resolved_loc_id, resolved_loc_code = await _resolve_line_location_pair(
+                        tenant_id,
+                        warehouse_id=wh_id,
+                        location_id=getattr(item, "location_id", None),
+                        location_code=getattr(item, "location_code", None),
+                        material_label=material_label,
+                        direction_label="出库",
+                    )
+                    if resolved_loc_id != getattr(item, "location_id", None) or (
+                        resolved_loc_code
+                        and resolved_loc_code != getattr(item, "location_code", None)
+                    ):
+                        await SalesDeliveryItem.filter(
+                            tenant_id=tenant_id, id=item.id, delivery_id=delivery_id
+                        ).update(
+                            location_id=resolved_loc_id,
+                            location_code=resolved_loc_code,
+                        )
+                        item.location_id = resolved_loc_id
+                        item.location_code = resolved_loc_code
+                    _validate_location_if_required(
+                        location_required=location_required,
+                        location_id=resolved_loc_id,
+                        location_code=resolved_loc_code,
+                        scene="销售出库确认",
+                        material_label=material_label,
+                    )
                     if not wh_id:
                         raise BusinessLogicError(
                             f"物料 {item.material_code} 缺少出库仓库，无法确认出库"
@@ -9981,7 +10109,19 @@ class PurchaseReceiptService(AppBaseService[PurchaseReceipt]):
                 upstream=po_upstream,
                 provided=provided_pay,
             )
-            
+            from apps.kuaizhizao.finance.services.purchase_settlement import (
+                normalize_po_tax_rate_to_percent,
+            )
+
+            if receipt_dict.get("tax_rate") is None and po_upstream is not None:
+                receipt_dict["tax_rate"] = float(
+                    normalize_po_tax_rate_to_percent(getattr(po_upstream, "tax_rate", None))
+                )
+            elif receipt_dict.get("tax_rate") is not None:
+                receipt_dict["tax_rate"] = float(
+                    normalize_po_tax_rate_to_percent(receipt_dict.get("tax_rate"))
+                )
+
             receipt = await PurchaseReceipt.create(**receipt_dict)
             
             # 创建入库单明细
@@ -10046,17 +10186,26 @@ class PurchaseReceiptService(AppBaseService[PurchaseReceipt]):
                 if batch_no is not None:
                     item_dict["batch_number"] = batch_no
                 material_label = item_dict.get("material_name") or item_dict.get("material_code") or "未知物料"
+                await _resolve_line_location_into_mapping(
+                    tenant_id,
+                    warehouse_id=getattr(item_data, "warehouse_id", None) or item_dict.get("warehouse_id"),
+                    location_id=getattr(item_data, "location_id", None) or item_dict.get("location_id"),
+                    location_code=getattr(item_data, "location_code", None) or item_dict.get("location_code"),
+                    material_label=material_label,
+                    direction_label="入库",
+                    target=item_dict,
+                )
                 _validate_location_if_required(
                     location_required=location_required,
-                    location_id=getattr(item_data, 'location_id', None),
-                    location_code=getattr(item_data, 'location_code', None),
+                    location_id=item_dict.get("location_id"),
+                    location_code=item_dict.get("location_code"),
                     scene="采购入库",
                     material_label=material_label,
                 )
                 await _validate_purchase_line_warehouse_location_match(
                     tenant_id,
-                    warehouse_id=getattr(item_data, "warehouse_id", None),
-                    location_id=getattr(item_data, "location_id", None),
+                    warehouse_id=getattr(item_data, "warehouse_id", None) or item_dict.get("warehouse_id"),
+                    location_id=item_dict.get("location_id"),
                     material_label=material_label,
                 )
                 
@@ -10104,11 +10253,23 @@ class PurchaseReceiptService(AppBaseService[PurchaseReceipt]):
                 total_quantity += receipt_quantity
                 total_amount += item_dict['total_amount']
             
-            # 更新入库单总数量和总金额
+            from apps.kuaizhizao.finance.services.purchase_settlement import (
+                rollup_purchase_receipt_header_tax,
+                normalize_po_tax_rate_to_percent,
+            )
+
+            tax_pct = normalize_po_tax_rate_to_percent(receipt.tax_rate)
+            excl, tax_amt, net_amt = rollup_purchase_receipt_header_tax(total_amount, tax_pct)
             await PurchaseReceipt.filter(id=receipt.id).update(
                 total_quantity=total_quantity,
-                total_amount=total_amount
+                total_amount=excl,
+                tax_amount=tax_amt,
+                net_amount=net_amt,
             )
+            receipt.total_quantity = total_quantity
+            receipt.total_amount = excl
+            receipt.tax_amount = tax_amt
+            receipt.net_amount = net_amt
 
             created_receipt_id = receipt.id
             response = PurchaseReceiptResponse.model_validate(receipt)
@@ -10410,7 +10571,9 @@ class PurchaseReceiptService(AppBaseService[PurchaseReceipt]):
                 )
             if not receipt_items or header_wh_id is None:
                 continue
-            po_tax = getattr(primary, "tax_rate", None)
+            from apps.kuaizhizao.finance.services.purchase_settlement import normalize_po_tax_rate_to_percent
+
+            po_tax_pct = float(normalize_po_tax_rate_to_percent(getattr(primary, "tax_rate", None)))
             created = await self.create_purchase_receipt(
                 tenant_id=tenant_id,
                 receipt_data=PurchaseReceiptCreate(
@@ -10422,7 +10585,7 @@ class PurchaseReceiptService(AppBaseService[PurchaseReceipt]):
                     buyer_name=getattr(primary, "buyer_name", None),
                     department_id=getattr(primary, "department_id", None),
                     department_name=getattr(primary, "department_name", None),
-                    tax_rate=float(po_tax) if po_tax is not None else None,
+                    tax_rate=po_tax_pct if po_tax_pct > 0 else None,
                     currency=str(getattr(primary, "currency", None) or "CNY").strip() or "CNY",
                     pay_mode="CREDIT",
                     warehouse_id=header_wh_id,
@@ -10899,18 +11062,32 @@ class PurchaseReceiptService(AppBaseService[PurchaseReceipt]):
                             pending_po_received.get(purchase_order_item_id, Decimal("0")) + qty
                         )
 
+                    material_label = (
+                        getattr(item_data, "material_name", None)
+                        or getattr(item_data, "material_code", "未知物料")
+                    )
+                    item_dict = item_data.model_dump(exclude_unset=True)
+                    await _resolve_line_location_into_mapping(
+                        tenant_id,
+                        warehouse_id=getattr(item_data, "warehouse_id", None) or item_dict.get("warehouse_id"),
+                        location_id=getattr(item_data, "location_id", None) or item_dict.get("location_id"),
+                        location_code=getattr(item_data, "location_code", None) or item_dict.get("location_code"),
+                        material_label=material_label,
+                        direction_label="入库",
+                        target=item_dict,
+                    )
                     _validate_location_if_required(
                         location_required=location_required,
-                        location_id=getattr(item_data, "location_id", None),
-                        location_code=getattr(item_data, "location_code", None),
+                        location_id=item_dict.get("location_id"),
+                        location_code=item_dict.get("location_code"),
                         scene="采购入库",
-                        material_label=getattr(item_data, "material_name", None) or getattr(item_data, "material_code", "未知物料"),
+                        material_label=material_label,
                     )
                     await _validate_purchase_line_warehouse_location_match(
                         tenant_id,
-                        warehouse_id=getattr(item_data, "warehouse_id", None),
-                        location_id=getattr(item_data, "location_id", None),
-                        material_label=getattr(item_data, "material_name", None) or getattr(item_data, "material_code", "未知物料"),
+                        warehouse_id=getattr(item_data, "warehouse_id", None) or item_dict.get("warehouse_id"),
+                        location_id=item_dict.get("location_id"),
+                        material_label=material_label,
                     )
 
                     from apps.master_data.models.material import Material
@@ -10933,8 +11110,6 @@ class PurchaseReceiptService(AppBaseService[PurchaseReceipt]):
                             item_data=item_data,
                             supplier_code=supplier_code,
                         )
-
-                    item_dict = item_data.model_dump(exclude_unset=True)
                     item_dict.update({
                         "tenant_id": tenant_id,
                         "receipt_id": receipt_id,
@@ -10978,9 +11153,19 @@ class PurchaseReceiptService(AppBaseService[PurchaseReceipt]):
                     total_quantity += qty
                     total_amount += line_amount
 
+                refreshed = await PurchaseReceipt.get(tenant_id=tenant_id, id=receipt_id)
+                from apps.kuaizhizao.finance.services.purchase_settlement import (
+                    normalize_po_tax_rate_to_percent,
+                    rollup_purchase_receipt_header_tax,
+                )
+
+                tax_pct = normalize_po_tax_rate_to_percent(refreshed.tax_rate)
+                excl, tax_amt, net_amt = rollup_purchase_receipt_header_tax(total_amount, tax_pct)
                 await PurchaseReceipt.filter(tenant_id=tenant_id, id=receipt_id).update(
                     total_quantity=total_quantity,
-                    total_amount=total_amount,
+                    total_amount=excl,
+                    tax_amount=tax_amt,
+                    net_amount=net_amt,
                 )
 
             return PurchaseReceiptResponse.model_validate(
@@ -11131,6 +11316,7 @@ class PurchaseReceiptService(AppBaseService[PurchaseReceipt]):
 
         receipt_row = await PurchaseReceipt.get_or_none(tenant_id=tenant_id, id=receipt_id)
         receipt_strategy = payable_recognition_from_doc(receipt_row) if receipt_row else "on_receipt"
+        auto_payable_id: Optional[int] = None
         if int(_sup_id or 0) > 0 and should_auto_payable_on_purchase_receipt(receipt_strategy):
             try:
                 from apps.kuaizhizao.services.contract_milestone_billing_service import (
@@ -11152,8 +11338,12 @@ class PurchaseReceiptService(AppBaseService[PurchaseReceipt]):
 
                     payable_service = PayableService()
 
-                    # 创建应付单
-                    total_amount = Decimal(str(receipt_for_payable.total_amount or 0))
+                    from apps.kuaizhizao.finance.services.purchase_settlement import (
+                        purchase_receipt_settlement_gross,
+                    )
+
+                    # 创建应付单（价税合计）
+                    total_amount = purchase_receipt_settlement_gross(receipt_for_payable)
                     if total_amount > 0:
                         require_finance_orm()
                         from apps.kuaizhizao.finance.services.finance_due_date import resolve_partner_due_date
@@ -11192,6 +11382,7 @@ class PurchaseReceiptService(AppBaseService[PurchaseReceipt]):
                                 payable_data=payable_data,
                                 created_by=confirmed_by,
                             )
+                            auto_payable_id = int(payable.id)
                             if receipt_po_for_prepay > 0:
                                 await PayablePrepaymentApplyService().auto_apply_after_payable_created(
                                     tenant_id,
@@ -11227,6 +11418,7 @@ class PurchaseReceiptService(AppBaseService[PurchaseReceipt]):
                                 int(payable.id),
                                 total_amount,
                                 created_by=confirmed_by,
+                                settlement_gross=True,
                             )
                             await record_finance_accounting_event(
                                 tenant_id=tenant_id,
@@ -11270,6 +11462,22 @@ class PurchaseReceiptService(AppBaseService[PurchaseReceipt]):
         if receipt_po_id > 0:
             await sync_purchase_order_receipt_quantities(tenant_id, receipt_po_id)
         updated_receipt = await self.get_purchase_receipt_by_id(tenant_id, receipt_id)
+        from apps.kuaizhizao.services.document_recognition import (
+            describe_purchase_receipt_payable_auto_skip,
+        )
+        from apps.kuaizhizao.schemas.warehouse import PurchaseReceiptFinanceOutcome
+
+        skip_reason = None
+        if auto_payable_id is None:
+            skip_reason = describe_purchase_receipt_payable_auto_skip(receipt_strategy)
+            if int(_sup_id or 0) <= 0 and skip_reason is None:
+                skip_reason = "未选择供应商，确认入库时未自动生成应付"
+        updated_receipt.finance_outcome = PurchaseReceiptFinanceOutcome(
+            payable_recognition=receipt_strategy,
+            auto_payable_skipped=auto_payable_id is None,
+            auto_payable_skip_reason=skip_reason,
+            auto_payable_id=auto_payable_id,
+        )
         # #region agent log
         _agent_debug_ndjson(
             "warehouse_service.confirm_receipt:exit",
@@ -11496,6 +11704,32 @@ class PurchaseReceiptService(AppBaseService[PurchaseReceipt]):
                     qty = item.receipt_quantity or Decimal(0)
                     if qty <= 0:
                         continue
+                    material_label = (
+                        getattr(item, "material_name", None)
+                        or getattr(item, "material_code", None)
+                        or "未知物料"
+                    )
+                    line_wh_for_loc = await _resolve_purchase_receipt_line_warehouse_id_for_stock(
+                        tenant_id, item, receipt
+                    )
+                    has_loc = item.location_id is not None and int(item.location_id) > 0
+                    has_code = bool(str(getattr(item, "location_code", None) or "").strip())
+                    if line_wh_for_loc is not None and not has_loc and not has_code:
+                        loc_patch: dict = {}
+                        await _resolve_line_location_into_mapping(
+                            tenant_id,
+                            warehouse_id=line_wh_for_loc,
+                            location_id=None,
+                            material_label=material_label,
+                            direction_label="入库",
+                            target=loc_patch,
+                        )
+                        if loc_patch:
+                            await PurchaseReceiptItem.filter(
+                                tenant_id=tenant_id, id=item.id, receipt_id=receipt_id
+                            ).update(**loc_patch)
+                            item.location_id = loc_patch["location_id"]
+                            item.location_code = loc_patch["location_code"]
                     base_qty = _convert_line_quantity_to_base(
                         quantity=qty,
                         material_unit=getattr(item, "material_unit", None),
@@ -12389,10 +12623,18 @@ class SalesReturnService(AppBaseService[SalesReturn]):
                         quantity=getattr(item_data, "return_quantity", None),
                         scene="销售退货",
                     )
+                    loc_id, loc_code = await _resolve_line_location_pair(
+                        tenant_id,
+                        warehouse_id=getattr(item_data, "warehouse_id", None),
+                        location_id=getattr(item_data, "location_id", None),
+                        location_code=getattr(item_data, "location_code", None),
+                        material_label=material_name or material_code or "未知物料",
+                        direction_label="入库",
+                    )
                     _validate_location_if_required(
                         location_required=location_required,
-                        location_id=getattr(item_data, 'location_id', None),
-                        location_code=getattr(item_data, 'location_code', None),
+                        location_id=loc_id,
+                        location_code=loc_code,
                         scene="销售退货",
                         material_label=material_name or material_code or "未知物料",
                     )
@@ -12420,8 +12662,8 @@ class SalesReturnService(AppBaseService[SalesReturn]):
                         return_quantity=item_data.return_quantity,
                         unit_price=item_data.unit_price,
                         total_amount=item_data.total_amount,
-                        location_id=getattr(item_data, 'location_id', None),
-                        location_code=getattr(item_data, 'location_code', None),
+                        location_id=loc_id,
+                        location_code=loc_code,
                         batch_number=getattr(item_data, 'batch_number', None),
                         expiry_date=getattr(item_data, 'expiry_date', None),
                         serial_numbers=serial_numbers_json,  # 批号和序列号选择功能增强
@@ -14348,10 +14590,19 @@ class SalesReturnService(AppBaseService[SalesReturn]):
                         quantity=getattr(item_data, "return_quantity", None),
                         scene="销售退货",
                     )
-                    _validate_location_if_required(
-                        location_required=location_required,
+                    line_wh = getattr(item_data, "warehouse_id", None) or return_obj.warehouse_id
+                    loc_id, loc_code = await _resolve_line_location_pair(
+                        tenant_id,
+                        warehouse_id=line_wh,
                         location_id=getattr(item_data, "location_id", None),
                         location_code=getattr(item_data, "location_code", None),
+                        material_label=material_name or material_code or "未知物料",
+                        direction_label="入库",
+                    )
+                    _validate_location_if_required(
+                        location_required=location_required,
+                        location_id=loc_id,
+                        location_code=loc_code,
                         scene="销售退货",
                         material_label=material_name or material_code or "未知物料",
                     )
@@ -14377,8 +14628,8 @@ class SalesReturnService(AppBaseService[SalesReturn]):
                         return_quantity=item_data.return_quantity,
                         unit_price=item_data.unit_price,
                         total_amount=item_data.total_amount,
-                        location_id=getattr(item_data, "location_id", None),
-                        location_code=getattr(item_data, "location_code", None),
+                        location_id=loc_id,
+                        location_code=loc_code,
                         batch_number=batch_number,
                         expiry_date=getattr(item_data, "expiry_date", None),
                         serial_numbers=serial_numbers_json,
@@ -14812,12 +15063,25 @@ class PurchaseReturnService(AppBaseService[PurchaseReturn]):
                             quantity=getattr(item_data, "return_quantity", None),
                             scene="采购退货",
                         )
+                    material_label = (
+                        getattr(item_data, "material_name", None)
+                        or getattr(item_data, "material_code", "未知物料")
+                    )
+                    line_wh = getattr(item_data, "warehouse_id", None) or return_data.warehouse_id
+                    loc_id, loc_code = await _resolve_line_location_pair(
+                        tenant_id,
+                        warehouse_id=line_wh,
+                        location_id=getattr(item_data, "location_id", None),
+                        location_code=getattr(item_data, "location_code", None),
+                        material_label=material_label,
+                        direction_label="出库",
+                    )
                     _validate_location_if_required(
                         location_required=location_required,
-                        location_id=getattr(item_data, 'location_id', None),
-                        location_code=getattr(item_data, 'location_code', None),
+                        location_id=loc_id,
+                        location_code=loc_code,
                         scene="采购退货",
-                        material_label=getattr(item_data, "material_name", None) or getattr(item_data, "material_code", "未知物料"),
+                        material_label=material_label,
                     )
                     # 如果serial_numbers是列表，转换为JSON格式存储
                     if serial_numbers and isinstance(serial_numbers, list):
@@ -14843,8 +15107,8 @@ class PurchaseReturnService(AppBaseService[PurchaseReturn]):
                         return_quantity=item_data.return_quantity,
                         unit_price=item_data.unit_price,
                         total_amount=line_amt,
-                        location_id=getattr(item_data, 'location_id', None),
-                        location_code=getattr(item_data, 'location_code', None),
+                        location_id=loc_id,
+                        location_code=loc_code,
                         batch_number=getattr(item_data, 'batch_number', None),
                         expiry_date=getattr(item_data, 'expiry_date', None),
                         serial_numbers=serial_numbers_json,  # 批号和序列号选择功能增强
@@ -16756,13 +17020,25 @@ class PurchaseReturnService(AppBaseService[PurchaseReturn]):
                             quantity=getattr(item_data, "return_quantity", None),
                             scene="采购退货",
                         )
-                    _validate_location_if_required(
-                        location_required=location_required,
+                    material_label = (
+                        getattr(item_data, "material_name", None)
+                        or getattr(item_data, "material_code", "未知物料")
+                    )
+                    line_wh = getattr(item_data, "warehouse_id", None) or return_obj.warehouse_id
+                    loc_id, loc_code = await _resolve_line_location_pair(
+                        tenant_id,
+                        warehouse_id=line_wh,
                         location_id=getattr(item_data, "location_id", None),
                         location_code=getattr(item_data, "location_code", None),
+                        material_label=material_label,
+                        direction_label="出库",
+                    )
+                    _validate_location_if_required(
+                        location_required=location_required,
+                        location_id=loc_id,
+                        location_code=loc_code,
                         scene="采购退货",
-                        material_label=getattr(item_data, "material_name", None)
-                        or getattr(item_data, "material_code", "未知物料"),
+                        material_label=material_label,
                     )
                     if serial_numbers and isinstance(serial_numbers, list):
                         serial_numbers_json = json.dumps(serial_numbers)
@@ -16790,8 +17066,8 @@ class PurchaseReturnService(AppBaseService[PurchaseReturn]):
                             item_data.unit_price,
                             item_data.total_amount,
                         ),
-                        location_id=getattr(item_data, "location_id", None),
-                        location_code=getattr(item_data, "location_code", None),
+                        location_id=loc_id,
+                        location_code=loc_code,
                         batch_number=batch_number,
                         expiry_date=getattr(item_data, "expiry_date", None),
                         serial_numbers=serial_numbers_json,
@@ -16989,6 +17265,27 @@ class OtherInboundService(AppBaseService[OtherInbound]):
                     )
                     if batch_no is not None:
                         item_dict["batch_number"] = batch_no
+                material_label = (
+                    str(item_dict.get("material_name") or item_dict.get("material_code") or "未知物料")
+                )
+                line_wh = item_dict.get("warehouse_id") or inbound.warehouse_id
+                await _resolve_line_location_into_mapping(
+                    tenant_id,
+                    warehouse_id=line_wh,
+                    location_id=item_dict.get("location_id"),
+                    location_code=item_dict.get("location_code"),
+                    material_label=material_label,
+                    direction_label="入库",
+                    target=item_dict,
+                )
+                location_required, _ = await _get_warehouse_policy_flags(tenant_id)
+                _validate_location_if_required(
+                    location_required=location_required,
+                    location_id=item_dict.get("location_id"),
+                    location_code=item_dict.get("location_code"),
+                    scene="其他入库",
+                    material_label=material_label,
+                )
                 await OtherInboundItem.create(
                     tenant_id=tenant_id,
                     inbound_id=inbound.id,
@@ -17638,10 +17935,20 @@ class OtherOutboundService(AppBaseService[OtherOutbound]):
                 if not item_dict.get("material_code") or not item_dict.get("material_name"):
                     raise ValidationError(f"物料 {item_data.material_id} 缺少编码或名称")
                 material_label = item_dict.get("material_name") or item_dict.get("material_code") or "未知物料"
+                line_wh = item_dict.get("warehouse_id") or outbound.warehouse_id
+                await _resolve_line_location_into_mapping(
+                    tenant_id,
+                    warehouse_id=line_wh,
+                    location_id=item_dict.get("location_id"),
+                    location_code=item_dict.get("location_code"),
+                    material_label=material_label,
+                    direction_label="出库",
+                    target=item_dict,
+                )
                 _validate_location_if_required(
                     location_required=location_required,
-                    location_id=getattr(item_data, 'location_id', None),
-                    location_code=getattr(item_data, 'location_code', None),
+                    location_id=item_dict.get("location_id"),
+                    location_code=item_dict.get("location_code"),
                     scene="其他出库",
                     material_label=material_label,
                 )
@@ -18199,12 +18506,9 @@ class MaterialBorrowService(AppBaseService[MaterialBorrow]):
             total_quantity = Decimal(0)
             for item_data in items:
                 qty = Decimal(str(item_data.borrow_quantity))
-                _validate_location_if_required(
-                    location_required=location_required,
-                    location_id=getattr(item_data, 'location_id', None),
-                    location_code=getattr(item_data, 'location_code', None),
-                    scene="借料",
-                    material_label=getattr(item_data, "material_name", None) or getattr(item_data, "material_code", "未知物料"),
+                material_label = (
+                    getattr(item_data, "material_name", None)
+                    or getattr(item_data, "material_code", "未知物料")
                 )
                 item_dump = item_data.model_dump(
                     exclude_unset=True, exclude={"borrow_quantity", "returned_quantity"}
@@ -18213,6 +18517,22 @@ class MaterialBorrowService(AppBaseService[MaterialBorrow]):
                 if not item_dump.get("warehouse_id"):
                     item_dump["warehouse_id"] = borrow.warehouse_id
                     item_dump["warehouse_name"] = borrow.warehouse_name
+                await _resolve_line_location_into_mapping(
+                    tenant_id,
+                    warehouse_id=item_dump.get("warehouse_id"),
+                    location_id=item_dump.get("location_id"),
+                    location_code=item_dump.get("location_code"),
+                    material_label=material_label,
+                    direction_label="出库",
+                    target=item_dump,
+                )
+                _validate_location_if_required(
+                    location_required=location_required,
+                    location_id=item_dump.get("location_id"),
+                    location_code=item_dump.get("location_code"),
+                    scene="借料",
+                    material_label=material_label,
+                )
                 await MaterialBorrowItem.create(
                     tenant_id=tenant_id,
                     borrow_id=borrow.id,

@@ -5,7 +5,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate } from 'react-router-dom';
-import { Alert, App, Button, Col, DatePicker, Form, Modal, Row, Select, Space, Table, Tag, Typography } from 'antd';
+import { Alert, App, Button, Col, DatePicker, Form, Input, Modal, Row, Select, Space, Table, Tag, Typography } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import type { Dayjs } from 'dayjs';
 import { useCurrentUser } from '../../../../../hooks/useCurrentUser';
@@ -16,6 +16,10 @@ import {
 } from '../../../services/warehouse-execution';
 import { outsourceMaterialIssueApi } from '../../../services/production';
 import { fetchStorageLocationsForWarehouse } from '../inbound/inboundPoReceiptEntryUtils';
+import {
+  lineLocationSelectionRequired,
+  probeWarehouseHasLocations,
+} from '../../../../../components/uni-wh-dropdown';
 import { warehouseApi as masterWarehouseApi } from '../../../../master-data/services/warehouse';
 import {
   buildOutboundConfirmPayloadFromForm,
@@ -173,6 +177,7 @@ const OutboundConfirmPreviewModal: React.FC<OutboundConfirmPreviewModalProps> = 
   const [locationOptionsByWh, setLocationOptionsByWh] = useState<
     Record<number, { value: number; label: string; code: string }[]>
   >({});
+  const [whHasLoc, setWhHasLoc] = useState<Record<number, boolean>>({});
   const [warehouseOptions, setWarehouseOptions] = useState<WarehouseSelectOption[]>([]);
   const [oqcEnsure, setOqcEnsure] = useState<EnsureOqcForSalesDeliveryResult | null>(null);
   const [oqcEnsureLoading, setOqcEnsureLoading] = useState(false);
@@ -351,9 +356,13 @@ const OutboundConfirmPreviewModal: React.FC<OutboundConfirmPreviewModalProps> = 
         await Promise.all(
           [...warehouseIds].map(async (whId) => {
             try {
-              const opts = await fetchStorageLocationsForWarehouse(whId);
+              const [opts, hasLoc] = await Promise.all([
+                fetchStorageLocationsForWarehouse(whId),
+                probeWarehouseHasLocations(whId),
+              ]);
               if (!cancelled) {
                 setLocationOptionsByWh((prev) => ({ ...prev, [whId]: opts }));
+                setWhHasLoc((prev) => ({ ...prev, [whId]: hasLoc }));
               }
             } catch {
               /* optional */
@@ -708,10 +717,14 @@ const OutboundConfirmPreviewModal: React.FC<OutboundConfirmPreviewModalProps> = 
                   form.setFieldValue(`location_code_${lineId}`, '');
                   const nextWh = Number(v);
                   void refreshLineInventory(it, nextWh);
-                  if (nextWh > 0 && !locationOptionsByWh[nextWh]?.length) {
+                  if (nextWh > 0 && locationOptionsByWh[nextWh] === undefined) {
                     try {
-                      const opts = await fetchStorageLocationsForWarehouse(nextWh);
+                      const [opts, hasLoc] = await Promise.all([
+                        fetchStorageLocationsForWarehouse(nextWh),
+                        probeWarehouseHasLocations(nextWh),
+                      ]);
                       setLocationOptionsByWh((prev) => ({ ...prev, [nextWh]: opts }));
+                      setWhHasLoc((prev) => ({ ...prev, [nextWh]: hasLoc }));
                     } catch {
                       /* optional */
                     }
@@ -731,14 +744,32 @@ const OutboundConfirmPreviewModal: React.FC<OutboundConfirmPreviewModalProps> = 
           const formWh = Number(form.getFieldValue(`warehouse_${lineId}`) ?? 0);
           const lineWh = formWh > 0 ? formWh : lineWarehouseId(it, whId);
           const lineLocOptions = lineWh > 0 ? locationOptionsByWh[lineWh] ?? [] : locOptions;
+          if (lineWh > 0 && whHasLoc[lineWh] === false) {
+            return (
+              <>
+                <Form.Item name={`location_${lineId}`} hidden>
+                  <Input />
+                </Form.Item>
+                <span className="uni-wh-whole-location-auto">
+                  {t('app.kuaizhizao.warehouseOutbound.pull.wholeLocationAuto')}
+                </span>
+              </>
+            );
+          }
           return (
             <Form.Item
               name={`location_${lineId}`}
               style={{ marginBottom: 0 }}
               rules={[
                 {
-                  required: true,
-                  message: t('app.kuaizhizao.warehouseOutbound.msg.selectLocation'),
+                  validator: async (_, value) => {
+                    if (!(lineWh > 0)) return;
+                    const code = form.getFieldValue(`location_code_${lineId}`);
+                    const need = await lineLocationSelectionRequired(lineWh, value, code);
+                    if (need) {
+                      throw new Error(t('app.kuaizhizao.warehouseOutbound.msg.selectLocation'));
+                    }
+                  },
                 },
               ]}
             >
@@ -938,7 +969,12 @@ const OutboundConfirmPreviewModal: React.FC<OutboundConfirmPreviewModalProps> = 
       }
       const locId = Number(vals[`location_${lineId}`] ?? 0);
       const locCode = String(vals[`location_code_${lineId}`] ?? it.location_code ?? '').trim();
-      if (!(locId > 0) && !locCode) {
+      const needLoc = await lineLocationSelectionRequired(
+        lineWh,
+        locId > 0 ? locId : undefined,
+        locCode,
+      );
+      if (needLoc) {
         messageApi.error(
           t('app.kuaizhizao.warehouseOutbound.msg.selectLocationForMaterial', {
             material: String(it.material_code || it.material_name || '-'),

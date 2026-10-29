@@ -441,6 +441,32 @@ export const outsourceOrderApi = {
       params: { purchase_receipt_id: purchaseReceiptId },
     });
   },
+
+  release: async (id: string) => {
+    return apiRequest(`/apps/kuaizhizao/outsource-orders/${id}/release`, { method: 'POST' });
+  },
+
+  revokeRelease: async (id: string) => {
+    return apiRequest(`/apps/kuaizhizao/outsource-orders/${id}/revoke-release`, { method: 'POST' });
+  },
+
+  start: async (id: string) => {
+    return apiRequest(`/apps/kuaizhizao/outsource-orders/${id}/start`, { method: 'POST' });
+  },
+
+  registerReceipt: async (
+    id: string,
+    data: { received_quantity: number; qualified_quantity: number; unqualified_quantity: number },
+  ) => {
+    return apiRequest(`/apps/kuaizhizao/outsource-orders/${id}/register-receipt`, {
+      method: 'POST',
+      data,
+    });
+  },
+
+  complete: async (id: string) => {
+    return apiRequest(`/apps/kuaizhizao/outsource-orders/${id}/complete`, { method: 'POST' });
+  },
 };
 
 // 财务协同相关接口

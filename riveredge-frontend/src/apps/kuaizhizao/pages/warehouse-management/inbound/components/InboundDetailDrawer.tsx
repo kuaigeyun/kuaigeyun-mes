@@ -17,7 +17,13 @@ import {
 import { UniLifecycleStepper } from '../../../../../../components/uni-lifecycle';
 import { DocumentTrackingTimelineBody, useDocumentTracking } from '../../../../../../components/document-tracking-panel';
 import { alignDescriptionColumns } from '../../../sales-management/shared/documentFieldAlignment';
-import { formatDateBySiteSetting, formatDateTimeBySiteSetting, formatQuantity } from '../../../../../../utils/format';
+import {
+  formatCurrencyAmount,
+  formatDateBySiteSetting,
+  formatDateTimeBySiteSetting,
+  formatQuantity,
+} from '../../../../../../utils/format';
+import { payableLedgerRecognitionLabel } from '../../../../../../utils/documentLedgerRecognition';
 import { getInboundLifecycle } from '../../../../utils/inboundLifecycle';
 import { renderInboundReceiptTypeMarkerTag } from '../../shared/warehouseMarkerTags';
 import {
@@ -203,6 +209,39 @@ export const InboundDetailDrawer: React.FC<InboundDetailDrawerProps> = ({
           dataIndex: 'operator_name',
           render: (_, record) => resolveInboundHubOperator(record) || '-',
         },
+        ...(effective.receipt_type === 'purchase'
+          ? [
+              {
+                title: t('field.document.ledgerRecognition'),
+                key: 'payable_recognition',
+                render: (_: unknown, record: InboundDetailRecord) =>
+                  payableLedgerRecognitionLabel(
+                    t,
+                    (record as { payable_recognition?: string; payableRecognition?: string })
+                      .payable_recognition ??
+                      (record as { payableRecognition?: string }).payableRecognition,
+                  ),
+              },
+              {
+                title: t('app.kuaizhizao.purchaseOrder.col.exclAmount'),
+                key: 'purchase_receipt_excl',
+                render: (_: unknown, record: InboundDetailRecord) =>
+                  formatCurrencyAmount(
+                    (record as { total_amount?: number }).total_amount ?? 0,
+                  ),
+              },
+              {
+                title: t('app.kuaizhizao.purchaseOrder.col.inclTotal'),
+                key: 'purchase_receipt_incl',
+                render: (_: unknown, record: InboundDetailRecord) =>
+                  formatCurrencyAmount(
+                    (record as { net_amount?: number; total_amount?: number }).net_amount ??
+                      (record as { total_amount?: number }).total_amount ??
+                      0,
+                  ),
+              },
+            ]
+          : []),
         ...(effective.receipt_type === 'purchase' && effective.buyer_name
           ? [
               {

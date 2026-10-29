@@ -549,6 +549,7 @@ PARAMETER_KEYS = {
     "parameters.quality.finished_inspection",
     "parameters.quality.defect_handling",
     "parameters.quality.auto_create_iqc_on_purchase_receipt",
+    "parameters.quality.auto_push_purchase_receipt_after_iqc_pass",
     "parameters.quality.auto_create_ipqc_on_reporting",
     "parameters.quality.auto_create_fqc_on_last_reporting",
     "parameters.quality.auto_create_oqc_on_shipment_notice_notify",
@@ -644,6 +645,7 @@ IMPLEMENTED_PARAMETER_KEYS = {
     "parameters.quality.finished_inspection",
     "parameters.quality.defect_handling",
     "parameters.quality.auto_create_iqc_on_purchase_receipt",
+    "parameters.quality.auto_push_purchase_receipt_after_iqc_pass",
     "parameters.quality.auto_create_ipqc_on_reporting",
     "parameters.quality.auto_create_fqc_on_last_reporting",
     "parameters.quality.auto_create_oqc_on_shipment_notice_notify",
@@ -1178,6 +1180,7 @@ DEFAULT_PARAMETERS: Dict[str, Dict[str, Any]] = {
         "finished_inspection": True,
         "defect_handling": True,
         "auto_create_iqc_on_purchase_receipt": False,
+        "auto_push_purchase_receipt_after_iqc_pass": False,
         "auto_create_ipqc_on_reporting": True,
         # 成品检建单改由入库前 ensure + 工单手工下推；末道报工自动建默认关闭
         "auto_create_fqc_on_last_reporting": False,

@@ -5,7 +5,7 @@
 from __future__ import annotations
 
 from decimal import Decimal
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Tuple, Mapping
 
 from tortoise.functions import Sum
 
@@ -53,6 +53,7 @@ class PurchaseReceiptLineFinanceOccupancyService(AppBaseService):
         receipt_id: int,
         amount: Decimal,
         occupancy_kind: str,
+        line_amount_caps: Optional[Mapping[int, Decimal]] = None,
     ) -> List[Tuple[int, Decimal, Decimal]]:
         from apps.kuaizhizao.models.purchase_receipt_item import PurchaseReceiptItem
 
@@ -75,7 +76,10 @@ class PurchaseReceiptLineFinanceOccupancyService(AppBaseService):
         for item in items:
             if remaining <= 0:
                 break
-            line_cap = _q_money(item.total_amount or 0)
+            if line_amount_caps is not None:
+                line_cap = _q_money(line_amount_caps.get(int(item.id), Decimal("0")))
+            else:
+                line_cap = _q_money(item.total_amount or 0)
             if line_cap <= 0:
                 continue
             used = occupied.get(int(item.id), Decimal("0"))
@@ -83,16 +87,19 @@ class PurchaseReceiptLineFinanceOccupancyService(AppBaseService):
             if cap <= 0:
                 continue
             take = min(cap, remaining)
-            unit_price = Decimal(str(item.unit_price or 0))
             line_qty = Decimal(str(item.receipt_quantity or 0))
-            if unit_price > 0:
-                take_qty = (take / unit_price).quantize(_QTY)
-                if take_qty > line_qty:
-                    take_qty = _q_qty(line_qty)
-            elif take == cap:
-                take_qty = _q_qty(line_qty)
+            if line_amount_caps is not None and line_cap > 0:
+                take_qty = _q_qty((take / line_cap) * line_qty)
             else:
-                take_qty = Decimal("0")
+                unit_price = Decimal(str(item.unit_price or 0))
+                if unit_price > 0:
+                    take_qty = (take / unit_price).quantize(_QTY)
+                    if take_qty > line_qty:
+                        take_qty = _q_qty(line_qty)
+                elif take == cap:
+                    take_qty = _q_qty(line_qty)
+                else:
+                    take_qty = Decimal("0")
             slices.append((int(item.id), take_qty, take))
             remaining -= take
 
@@ -112,6 +119,7 @@ class PurchaseReceiptLineFinanceOccupancyService(AppBaseService):
         target_doc_type: str,
         target_doc_id: int,
         created_by: Optional[int] = None,
+        line_amount_caps: Optional[Mapping[int, Decimal]] = None,
     ) -> None:
         """按 FIFO 写入行占用（同一 target 重复调用前应由调用方保证幂等）。"""
         existing = await PurchaseReceiptLineFinanceOccupancy.filter(
@@ -124,7 +132,13 @@ class PurchaseReceiptLineFinanceOccupancyService(AppBaseService):
         if existing > 0:
             return
 
-        slices = await self._fifo_slices(tenant_id, receipt_id, amount, occupancy_kind)
+        slices = await self._fifo_slices(
+            tenant_id,
+            receipt_id,
+            amount,
+            occupancy_kind,
+            line_amount_caps=line_amount_caps,
+        )
         if not slices:
             return
 
@@ -562,6 +576,32 @@ class PurchaseReceiptLineFinanceOccupancyService(AppBaseService):
         return out
 
 
+async def _line_gross_caps_for_receipt(
+    tenant_id: int,
+    receipt_id: int,
+) -> Dict[int, Decimal]:
+    from apps.kuaizhizao.models.purchase_receipt import PurchaseReceipt
+    from apps.kuaizhizao.models.purchase_receipt_item import PurchaseReceiptItem
+    from apps.kuaizhizao.finance.services.purchase_settlement import (
+        proportional_line_gross,
+        purchase_receipt_settlement_gross,
+    )
+
+    receipt = await PurchaseReceipt.get_or_none(tenant_id=tenant_id, id=receipt_id)
+    if not receipt:
+        return {}
+    header_excl = _q_money(receipt.total_amount or 0)
+    header_gross = purchase_receipt_settlement_gross(receipt)
+    items = await PurchaseReceiptItem.filter(
+        tenant_id=tenant_id, receipt_id=receipt_id, deleted_at__isnull=True
+    ).all()
+    caps: Dict[int, Decimal] = {}
+    for item in items:
+        line_excl = _q_money(item.total_amount or 0)
+        caps[int(item.id)] = proportional_line_gross(line_excl, header_excl, header_gross)
+    return caps
+
+
 async def record_purchase_receipt_payable_occupancy(
     tenant_id: int,
     receipt_id: int,
@@ -570,6 +610,7 @@ async def record_purchase_receipt_payable_occupancy(
     *,
     line_selections: Optional[List[Any]] = None,
     created_by: Optional[int] = None,
+    settlement_gross: bool = False,
 ) -> None:
     from apps.kuaizhizao.finance.services.purchase_receipt_finance_pull_lines import (
         build_slices_from_pull_receipt_line_selections,
@@ -594,6 +635,7 @@ async def record_purchase_receipt_payable_occupancy(
             created_by=created_by,
         )
         return
+    line_caps = await _line_gross_caps_for_receipt(tenant_id, receipt_id) if settlement_gross else None
     await svc.record_receipt_finance_occupancy(
         tenant_id,
         receipt_id,
@@ -602,6 +644,7 @@ async def record_purchase_receipt_payable_occupancy(
         target_doc_type="Payable",
         target_doc_id=payable_id,
         created_by=created_by,
+        line_amount_caps=line_caps,
     )
 
 

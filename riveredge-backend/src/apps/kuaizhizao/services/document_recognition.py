@@ -118,6 +118,18 @@ def describe_purchase_return_payable_auto_skip(strategy: str) -> str | None:
     return None
 
 
+def describe_purchase_receipt_payable_auto_skip(strategy: str) -> str | None:
+    """确认入库未自动生成蓝字应付时的原因（供 finance_outcome 展示）。"""
+    s = coerce_payable_recognition(strategy)
+    if s == "on_purchase_invoice":
+        return "立账策略为以进项发票为准，确认入库时未自动生成应付"
+    if s == "manual":
+        return "立账策略为手工立账，确认入库时未自动生成应付"
+    if s == "on_partner_statement":
+        return "立账策略为对账立账，确认入库时未自动生成应付"
+    return None
+
+
 def should_auto_receivable_on_misc_voucher_approve(strategy: str) -> bool:
     s = coerce_revenue_recognition(strategy)
     return s not in ("manual", "on_partner_statement")

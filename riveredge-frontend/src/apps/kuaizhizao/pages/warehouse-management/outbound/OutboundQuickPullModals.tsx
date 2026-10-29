@@ -26,8 +26,10 @@ import {
   type WorkOrderPickingPullLine,
 } from '../../../services/warehouse-execution';
 import { getApiErrorMessage } from '../../../../../utils/errorHandler';
-import { UniWhLocationDropdown } from '../../../../../components/uni-wh-dropdown';
-import { fetchStorageLocationsForWarehouse } from '../inbound/inboundPoReceiptEntryUtils';
+import {
+  UniWhLocationDropdown,
+  probeWarehouseHasLocations,
+} from '../../../../../components/uni-wh-dropdown';
 import type { OutboundQuickPullKey } from './outboundPullEntryTypes';
 
 export type { OutboundQuickPullKey };
@@ -288,8 +290,7 @@ const OutboundQuickPullModals = forwardRef<OutboundQuickPullModalsRef, OutboundQ
           }
           let hasLoc = salesOrderPullWhHasLoc[wh];
           if (hasLoc === undefined) {
-            const opts = await fetchStorageLocationsForWarehouse(wh);
-            hasLoc = opts.length > 0;
+            hasLoc = await probeWarehouseHasLocations(wh);
             setSalesOrderPullWhHasLoc((prev) => ({ ...prev, [wh]: hasLoc }));
           }
           if (hasLoc) {
@@ -341,10 +342,9 @@ const OutboundQuickPullModals = forwardRef<OutboundQuickPullModalsRef, OutboundQ
     const probeSalesOrderPullWarehouseLocations = useCallback((warehouseId: number) => {
       const wid = Number(warehouseId);
       if (!(wid > 0)) return;
-      void fetchStorageLocationsForWarehouse(wid)
-        .then((opts) => {
+      void probeWarehouseHasLocations(wid)
+        .then((nextHas) => {
           setSalesOrderPullWhHasLoc((prev) => {
-            const nextHas = opts.length > 0;
             if (prev[wid] === nextHas) return prev;
             return { ...prev, [wid]: nextHas };
           });

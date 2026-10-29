@@ -1,5 +1,5 @@
 import React from 'react';
-import { UniWhDropdown, UniWhLocationDropdown } from '../../../../../components/uni-wh-dropdown';
+import { UniWhDropdown, UniWhLocationOrWholeAuto } from '../../../../../components/uni-wh-dropdown';
 import { DOCUMENT_DETAIL_CONTROL_SIZE } from '../../../components/document-detail-table/documentDetailTable';
 import { getPopupContainerInModal } from '../../../../../utils/modalEventIsolation';
 
@@ -70,7 +70,7 @@ export function PurchaseInboundLineLocationCell({
   const whId = warehouseId != null && warehouseId > 0 ? warehouseId : undefined;
   const mid = materialId != null && materialId > 0 ? materialId : undefined;
   return (
-    <UniWhLocationDropdown
+    <UniWhLocationOrWholeAuto
       style={{ width: '100%', minWidth: 118 }}
       size={DOCUMENT_DETAIL_CONTROL_SIZE}
       hostResource={PURCHASE_INBOUND_WH_HOST}
@@ -79,8 +79,9 @@ export function PurchaseInboundLineLocationCell({
       showStock={false}
       allowClear={false}
       value={locationId}
-      disabled={disabled || whId == null}
-      placeholder={whId != null ? selectLocationPlaceholder : selectWarehouseFirstPlaceholder}
+      disabled={disabled}
+      selectWarehouseFirstPlaceholder={selectWarehouseFirstPlaceholder}
+      selectLocationPlaceholder={selectLocationPlaceholder}
       getPopupContainer={getPopupContainer ?? getPopupContainerInModal}
       onChange={onChange}
     />

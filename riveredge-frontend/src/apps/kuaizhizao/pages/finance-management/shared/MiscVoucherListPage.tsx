@@ -5,6 +5,7 @@ import {
   ProFormDatePicker,
   ProFormDependency,
   ProFormSelect,
+  ProFormSwitch,
   ProFormText,
   ProFormTextArea,
 } from '@ant-design/pro-components';
@@ -42,6 +43,7 @@ import {
   assertBankAccountForPaymentMethod,
   BANK_TRANSFER_PAYMENT_METHOD,
   buildMiscVoucherStatusEnum,
+  EMPLOYEE_ADVANCE_PAYMENT_METHOD,
   formatBankAccountOptionLabel,
   getPaymentMethodOptions,
   isEmployeeAdvancePaymentMethod,
@@ -335,6 +337,8 @@ export const MiscVoucherListPage: React.FC<MiscVoucherListPageProps> = ({
 
   const catKind: MiscCategoryKind = kind;
   const isExpenseApplication = documentVariant === 'expense_application';
+  const isOtherExpenseDoc = kind === 'expense' && !isExpenseApplication;
+  const isExpenseKind = kind === 'expense';
   const codeField: 'income_code' | 'expense_code' | 'application_code' = isExpenseApplication
     ? 'application_code'
     : kind === 'income'
@@ -429,14 +433,14 @@ export const MiscVoucherListPage: React.FC<MiscVoucherListPageProps> = ({
   const ledgerRecognitionFieldName = kind === 'income' ? 'revenue_recognition' : 'payable_recognition';
 
   const counterpartyKindOptions = useMemo(() => {
-    const kinds = isExpenseApplication
+    const kinds = isExpenseKind
       ? COUNTERPARTY_KINDS.filter((value) => value !== 'none')
       : [...COUNTERPARTY_KINDS];
     return kinds.map((value) => ({
       value,
       label: t(`${i18nPrefix}.counterparty.${value}`),
     }));
-  }, [i18nPrefix, isExpenseApplication, t]);
+  }, [i18nPrefix, isExpenseKind, t]);
 
   const loadMeta = useCallback(async () => {
     try {
@@ -685,7 +689,7 @@ export const MiscVoucherListPage: React.FC<MiscVoucherListPageProps> = ({
         pendingFormValuesRef.current = {
           business_date: full.business_date ? dayjs(full.business_date) : dayjs(),
           counterparty_kind:
-            isExpenseApplication && loadedCounterpartyKind === 'none'
+            isExpenseKind && loadedCounterpartyKind === 'none'
               ? 'other'
               : loadedCounterpartyKind,
           counterparty_id: full.counterparty_id,
@@ -711,13 +715,23 @@ export const MiscVoucherListPage: React.FC<MiscVoucherListPageProps> = ({
                 payee_name: (l as LineFormRow).payee_name,
               }))
             : [{}],
+          ...(isOtherExpenseDoc
+            ? {
+                employee_advance_enabled: isEmployeeAdvancePaymentMethod(full.payment_method),
+                advance_payee_id: (
+                  (full.lines ?? []).find(
+                    (l) => (l as LineFormRow).payee_id != null,
+                  ) as LineFormRow | undefined
+                )?.payee_id,
+              }
+            : {}),
         };
         setModalOpen(true);
       } catch (e) {
         messageApi.error(getApiErrorMessage(e, t(`${i18nPrefix}.loadFailed`)));
       }
     },
-    [i18nPrefix, isExpenseApplication, messageApi, service, t],
+    [i18nPrefix, isExpenseApplication, isOtherExpenseDoc, messageApi, service, t],
   );
 
   const openDetail = useCallback(
@@ -738,10 +752,17 @@ export const MiscVoucherListPage: React.FC<MiscVoucherListPageProps> = ({
   );
 
   const handleSave = async (values: Record<string, unknown>) => {
-    const paymentMethodForSave = isExpenseApplication
-      ? BANK_TRANSFER_PAYMENT_METHOD
-      : String(values.payment_method ?? '');
-    if (!isExpenseApplication) {
+    let paymentMethodForSave: string;
+    if (isExpenseApplication) {
+      paymentMethodForSave = BANK_TRANSFER_PAYMENT_METHOD;
+    } else if (isOtherExpenseDoc) {
+      paymentMethodForSave = values.employee_advance_enabled
+        ? EMPLOYEE_ADVANCE_PAYMENT_METHOD
+        : BANK_TRANSFER_PAYMENT_METHOD;
+    } else {
+      paymentMethodForSave = String(values.payment_method ?? '');
+    }
+    if (kind === 'income') {
       assertBankAccountForPaymentMethod(
         paymentMethodForSave,
         values.bank_account_id as number | undefined,
@@ -749,34 +770,29 @@ export const MiscVoucherListPage: React.FC<MiscVoucherListPageProps> = ({
       );
     }
     const employeeAdvance =
-      kind === 'expense' &&
-      !isExpenseApplication &&
-      isEmployeeAdvancePaymentMethod(paymentMethodForSave);
+      isOtherExpenseDoc && Boolean(values.employee_advance_enabled);
+    const headerAdvancePayeeId = values.advance_payee_id as number | undefined;
+    const headerAdvancePayeeName = employeeAdvance
+      ? resolveAdvancePayeeName(headerAdvancePayeeId, employeeOptions)
+      : undefined;
+    if (employeeAdvance && (!headerAdvancePayeeId || !headerAdvancePayeeName)) {
+      throw new Error(t('app.kuaicaiwu.payment.advancePayeeRequired'));
+    }
     const lines = normalizeFormListItems<LineFormRow>(values.lines)
       .filter((l) => l.category_code && l.amount != null && Number(l.amount) > 0)
-      .map((l) => {
-        const payeeId = l.payee_id;
-        const payeeName = resolveAdvancePayeeName(payeeId, employeeOptions);
-        return {
-          category_code: l.category_code,
-          amount: l.amount,
-          description: l.description,
-          ...(employeeAdvance
-            ? {
-                payee_id: payeeId,
-                payee_name: payeeName,
-              }
-            : {}),
-        };
-      });
+      .map((l) => ({
+        category_code: l.category_code,
+        amount: l.amount,
+        description: l.description,
+        ...(employeeAdvance
+          ? {
+              payee_id: headerAdvancePayeeId,
+              payee_name: headerAdvancePayeeName,
+            }
+          : {}),
+      }));
     if (!lines.length) {
       throw new Error(t(`${i18nPrefix}.linesRequired`));
-    }
-    if (employeeAdvance) {
-      const missingPayee = lines.some((l) => !(l as LineFormRow).payee_id || !(l as LineFormRow).payee_name);
-      if (missingPayee) {
-        throw new Error(t(`${i18nPrefix}.line.payeeRequired`));
-      }
     }
     const kindValue = String(values.counterparty_kind || 'none');
     const counterpartyIdRaw = values.counterparty_id as number | undefined;
@@ -832,7 +848,8 @@ export const MiscVoucherListPage: React.FC<MiscVoucherListPageProps> = ({
           : undefined,
       counterparty_name: kindValue === 'none' ? undefined : counterpartyName,
       payment_method: paymentMethodForSave,
-      bank_account_id: isExpenseApplication ? undefined : values.bank_account_id,
+      bank_account_id:
+        isExpenseKind ? undefined : (values.bank_account_id as number | undefined),
       department_id: departmentIdRaw,
       department_name: departmentName,
       attachments: normalizeDocumentAttachments(values.attachments),
@@ -1274,9 +1291,12 @@ export const MiscVoucherListPage: React.FC<MiscVoucherListPageProps> = ({
           if (editing == null) {
             formRef.current?.setFieldsValue({
               business_date: dayjs(),
-              counterparty_kind: isExpenseApplication ? 'other' : 'none',
-              ...(isExpenseApplication
-                ? {}
+              counterparty_kind: isExpenseKind ? 'other' : 'none',
+              ...(isExpenseKind
+                ? {
+                    payment_method: BANK_TRANSFER_PAYMENT_METHOD,
+                    employee_advance_enabled: false,
+                  }
                 : { payment_method: BANK_TRANSFER_PAYMENT_METHOD }),
               related_purchase_receipts: [],
               lines: [{}],
@@ -1303,7 +1323,7 @@ export const MiscVoucherListPage: React.FC<MiscVoucherListPageProps> = ({
             />
           </Col>
           <Col span={12}>
-            {isExpenseApplication ? (
+            {isExpenseKind ? (
               <ProFormSelect
                 name="counterparty_kind"
                 label={t(`${i18nPrefix}.field.counterpartyKind`)}
@@ -1315,6 +1335,10 @@ export const MiscVoucherListPage: React.FC<MiscVoucherListPageProps> = ({
                       counterparty_name: undefined,
                       related_purchase_receipts: [],
                     });
+                    if (kind === 'expense') {
+                      pullReceiptSupplierIdRef.current = null;
+                      purchaseReceiptLinkQuery.closeModal();
+                    }
                   },
                 }}
               />
@@ -1328,7 +1352,7 @@ export const MiscVoucherListPage: React.FC<MiscVoucherListPageProps> = ({
             )}
           </Col>
         </Row>
-        {!isExpenseApplication ? (
+        {kind === 'income' ? (
           <Row gutter={16}>
             <Col span={12}>
               <ProFormSelect
@@ -1352,6 +1376,10 @@ export const MiscVoucherListPage: React.FC<MiscVoucherListPageProps> = ({
                       counterparty_name: undefined,
                       related_purchase_receipts: [],
                     });
+                    if (kind === 'expense') {
+                      pullReceiptSupplierIdRef.current = null;
+                      purchaseReceiptLinkQuery.closeModal();
+                    }
                   },
                 }}
               />
@@ -1382,11 +1410,17 @@ export const MiscVoucherListPage: React.FC<MiscVoucherListPageProps> = ({
                   fieldProps={{
                     showSearch: true,
                     optionFilterProp: 'label',
+                    allowClear: true,
                     onChange: (val: number | undefined) => {
                       formRef.current?.setFieldsValue({ related_purchase_receipts: [] });
-                      if (kind === 'expense' && val != null && Number(val) > 0) {
-                        pullReceiptSupplierIdRef.current = Number(val);
-                        purchaseReceiptLinkQuery.openModal();
+                      const supplierId =
+                        val != null && Number.isFinite(Number(val)) && Number(val) > 0
+                          ? Number(val)
+                          : null;
+                      pullReceiptSupplierIdRef.current = supplierId;
+                      if (supplierId == null) {
+                        purchaseReceiptLinkQuery.closeModal();
+                        return;
                       }
                     },
                   }}
@@ -1409,7 +1443,7 @@ export const MiscVoucherListPage: React.FC<MiscVoucherListPageProps> = ({
                   rules={[{ required: true, message: t('common.required') }]}
                 />
               ) : null;
-            if (isExpenseApplication) {
+            if (isExpenseKind) {
               const departmentSelect = (
                 <ProFormSelect
                   name="department_id"
@@ -1513,6 +1547,58 @@ export const MiscVoucherListPage: React.FC<MiscVoucherListPageProps> = ({
             }}
           </ProFormDependency>
         ) : null}
+        {isOtherExpenseDoc ? (
+          <>
+            <Form.Item name="payment_method" hidden>
+              <Input />
+            </Form.Item>
+            <Row gutter={16} align="middle">
+              <Col span={12}>
+                <ProFormSwitch
+                  name="employee_advance_enabled"
+                  label={t('app.kuaicaiwu.otherExpense.field.employeeAdvance')}
+                  fieldProps={{
+                    onChange: (checked: boolean) => {
+                      formRef.current?.setFieldsValue({
+                        payment_method: checked
+                          ? EMPLOYEE_ADVANCE_PAYMENT_METHOD
+                          : BANK_TRANSFER_PAYMENT_METHOD,
+                        ...(checked ? {} : { advance_payee_id: undefined }),
+                      });
+                    },
+                  }}
+                />
+              </Col>
+              <ProFormDependency name={['employee_advance_enabled']}>
+                {({ employee_advance_enabled: advanceOn }) =>
+                  advanceOn ? (
+                    <Col span={12}>
+                      <ProFormSelect
+                        name="advance_payee_id"
+                        label={t('app.kuaicaiwu.payment.advancePayee')}
+                        options={employeeOptions.map((o) => ({
+                          label: o.label,
+                          value: o.value,
+                        }))}
+                        rules={[
+                          {
+                            required: true,
+                            message: t('app.kuaicaiwu.payment.advancePayeeRequired'),
+                          },
+                        ]}
+                        fieldProps={{
+                          showSearch: true,
+                          optionFilterProp: 'label',
+                          allowClear: true,
+                        }}
+                      />
+                    </Col>
+                  ) : null
+                }
+              </ProFormDependency>
+            </Row>
+          </>
+        ) : null}
         <UniTableDetail
           name="lines"
           title={t(`${i18nPrefix}.linesTitle`)}
@@ -1583,47 +1669,6 @@ export const MiscVoucherListPage: React.FC<MiscVoucherListPageProps> = ({
                 </Form.Item>
               ),
             },
-            ...(kind === 'expense' && !isExpenseApplication
-              ? [
-                  {
-                    title: t(`${i18nPrefix}.line.payee`),
-                    dataIndex: 'payee_id',
-                    width: 160,
-                    render: (_: unknown, field: FormListFieldData) => (
-                      <Form.Item
-                        name={[field.name, 'payee_id']}
-                        style={{ margin: 0 }}
-                        rules={[
-                          {
-                            validator: async (_: unknown, value: unknown) => {
-                              const method = formRef.current?.getFieldValue('payment_method');
-                              if (
-                                isEmployeeAdvancePaymentMethod(String(method ?? '')) &&
-                                (value == null || value === '')
-                              ) {
-                                throw new Error(t(`${i18nPrefix}.line.payeeRequired`));
-                              }
-                            },
-                          },
-                        ]}
-                      >
-                        <Select
-                          size="small"
-                          showSearch
-                          optionFilterProp="label"
-                          allowClear
-                          options={employeeOptions.map((o) => ({
-                            label: o.label,
-                            value: o.value,
-                          }))}
-                          style={{ width: '100%' }}
-                          placeholder={t(`${i18nPrefix}.line.payeePlaceholder`)}
-                        />
-                      </Form.Item>
-                    ),
-                  },
-                ]
-              : []),
             {
               title: t(`${i18nPrefix}.line.description`),
               dataIndex: 'description',
@@ -1708,10 +1753,25 @@ export const MiscVoucherListPage: React.FC<MiscVoucherListPageProps> = ({
               <Descriptions.Item label={t(`${i18nPrefix}.field.department`)}>
                 {(detailRow as { department_name?: string }).department_name || '—'}
               </Descriptions.Item>
-              {!isExpenseApplication ? (
+              {!isExpenseApplication && !isOtherExpenseDoc ? (
                 <Descriptions.Item label={t(`${i18nPrefix}.field.paymentMethod`)}>
                   {detailRow.payment_method || '—'}
                 </Descriptions.Item>
+              ) : null}
+              {isOtherExpenseDoc ? (
+                <>
+                  <Descriptions.Item label={t('app.kuaicaiwu.otherExpense.field.employeeAdvance')}>
+                    {isEmployeeAdvancePaymentMethod(detailRow.payment_method)
+                      ? t('common.yes')
+                      : t('common.no')}
+                  </Descriptions.Item>
+                  {isEmployeeAdvancePaymentMethod(detailRow.payment_method) ? (
+                    <Descriptions.Item label={t('app.kuaicaiwu.payment.advancePayee')}>
+                      {(detailRow.lines ?? []).find((l) => (l as LineFormRow).payee_name)
+                        ?.payee_name || '—'}
+                    </Descriptions.Item>
+                  ) : null}
+                </>
               ) : null}
               {kind === 'expense' ? (
                 <Descriptions.Item label={t(`${i18nPrefix}.relatedPurchaseReceipts`)} span={2}>
@@ -1845,15 +1905,6 @@ export const MiscVoucherListPage: React.FC<MiscVoucherListPageProps> = ({
                   dataIndex: 'amount',
                   render: (v) => formatCurrencyAmount(v),
                 },
-                ...(kind === 'expense' && !isExpenseApplication
-                  ? [
-                      {
-                        title: t(`${i18nPrefix}.line.payee`),
-                        dataIndex: 'payee_name',
-                        render: (v: unknown) => (v ? String(v) : '—'),
-                      },
-                    ]
-                  : []),
                 { title: t(`${i18nPrefix}.line.description`), dataIndex: 'description' },
               ]}
             />
