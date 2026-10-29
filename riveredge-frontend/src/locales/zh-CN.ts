@@ -32500,7 +32500,7 @@ export default {
   'pages.dashboard.updateLog.entries.inspection-plan-code-type-short-r01.title':
     '质检方案编号按方案类型短码正确生成',
   'pages.dashboard.updateLog.entries.inspection-plan-code-type-short-r01.description':
-    '新建质检方案时，须先选择方案类型后再生成编号；规则中的方案类型短码（如 IQC）会写入编号，不再残留 [FIELD:plan_type_code] 占位。',
+    '新建质检方案须先选方案类型；短码就绪后才按编号规则生成（如 ZJFAOSQC…），与 BOM 依赖主物料后再出号同一路径，避免空类型写出字段占位。',
   'pages.dashboard.updateLog.entries.dark-header-site-name-white-r01.title':
     '修复暗黑模式顶栏站点名称颜色',
   'pages.dashboard.updateLog.entries.dark-header-site-name-white-r01.description':

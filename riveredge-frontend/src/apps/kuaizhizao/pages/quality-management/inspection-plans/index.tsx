@@ -44,7 +44,7 @@ import { InspectionSamplingTypeTag, InspectionValueTypeTag } from '../../../comp
 import { formatAcceptanceCriteriaPreview, normalizeValueType, bumpPlanVersion, stepsFingerprint } from '../../../types/inspectionStepSpec';
 import { valueTypeOptions } from '../../../components/InspectionStepValueSpecFields';
 import { useTranslation } from 'react-i18next';
-import { getQualityPlanTypeFallback, getQualityTypeText } from '../components/qualityMeta';
+import { getQualityPlanTypeFallback, getQualityTypeText, resolveQualityPlanTypeShortCode } from '../components/qualityMeta';
 import { formDateRangeFormItemProps } from '../../../../../utils/formDate';
 import {
   buildInspectionPlanActiveValueEnum,
@@ -616,22 +616,27 @@ const InspectionPlansPage: React.FC = () => {
         </ProFormItem>
         <Row gutter={16}>
           <ProFormDependency name={['plan_type']}>
-            {({ plan_type }) => (
-              <Col span={12}>
-                <CodeField
-                  pageCode="kuaizhizao-quality-inspection-plan"
-                  name="plan_code"
-                  label={t('app.kuaizhizao.quality.plans.form.planCode')}
-                  required
-                  autoGenerateOnCreate={!isEdit}
-                  showGenerateButton={false}
-                  documentId={isEdit ? currentPlan?.id : undefined}
-                  context={{
-                    plan_type: plan_type || '',
-                  }}
-                />
-              </Col>
-            )}
+            {({ plan_type }) => {
+              const planTypeCode = resolveQualityPlanTypeShortCode(plan_type);
+              return (
+                <Col span={12}>
+                  <CodeField
+                    pageCode="kuaizhizao-quality-inspection-plan"
+                    name="plan_code"
+                    label={t('app.kuaizhizao.quality.plans.form.planCode')}
+                    required
+                    autoGenerateOnCreate={!isEdit && Boolean(planTypeCode)}
+                    generateSessionKey={!isEdit && planTypeCode ? planTypeCode : undefined}
+                    showGenerateButton={false}
+                    documentId={isEdit ? currentPlan?.id : undefined}
+                    context={{
+                      plan_type: plan_type || '',
+                      plan_type_code: planTypeCode,
+                    }}
+                  />
+                </Col>
+              );
+            }}
           </ProFormDependency>
           <Col span={12}>
             <ProFormText
