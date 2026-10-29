@@ -287,15 +287,16 @@ class SupplierSyncService:
                 break
 
             def _filter_raw(raw_rows: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+                from core.services.integration.kingdee_cosmic_material_active import (
+                    filter_cosmic_material_rows_active,
+                    is_cosmic_material_row_active,
+                )
+
                 out = raw_rows
                 if req.active_only:
                     kept, skipped = filter_kingdee_approved_active_master_rows(out)
                     invalid_skipped_holder["n"] += skipped
                     out = kept
-                    from core.services.integration.kingdee_cosmic_material_active import (
-                        filter_cosmic_material_rows_active,
-                    )
-
                     cosmic_kept = filter_cosmic_material_rows_active(out)
                     invalid_skipped_holder["n"] += len(out) - len(cosmic_kept)
                     out = cosmic_kept
@@ -317,11 +318,27 @@ class SupplierSyncService:
                     before = len(out)
                     out = filter_cosmic_supplier_rows_by_org_numbers(out, org_allowed)
                     invalid_skipped_holder["n"] += before - len(out)
-                return out
+                # 写入 is_active：含不启用时停用行也要落库，不能一律 True
+                stamped: List[Dict[str, Any]] = []
+                for row in out:
+                    if not isinstance(row, dict):
+                        continue
+                    item = dict(row)
+                    item["sync_is_active"] = is_cosmic_material_row_active(item)
+                    stamped.append(item)
+                return stamped
+
+            sources_for_fetch: List[Dict[str, Any]] = []
+            for src in sources:
+                src_for_fetch = dict(src)
+                mapping = dict(src_for_fetch.get("field_mapping") or {})
+                mapping["sync_is_active"] = "is_active"
+                src_for_fetch["field_mapping"] = mapping
+                sources_for_fetch.append(src_for_fetch)
 
             rows, source_errors, _fetched = await fetch_mapped_rows_from_sources(
                 tenant_id,
-                sources,
+                sources_for_fetch,
                 since=since,
                 active_only=req.active_only,
                 transform_raw_rows=_filter_raw,
@@ -481,12 +498,13 @@ class SupplierSyncService:
                         apply_update_audit(existing, current_user)
                     to_update.append(existing)
                 else:
+                    active_flag = cell_optional_bool(mapped_row.get("is_active"))
                     payload: Dict[str, Any] = {
                         "tenant_id": tenant_id,
                         "code": code_key,
                         "name": _normalize_partner_name(name),
                         "short_name": cell_str(mapped_row.get("short_name")) or None,
-                        "is_active": True,
+                        "is_active": True if active_flag is None else bool(active_flag),
                         "qualification_status": create_qualification_status,
                         "qualifications": [],
                         "external_sync_at": sync_at,
