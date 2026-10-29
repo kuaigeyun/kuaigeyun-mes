@@ -25,6 +25,9 @@ from apps.kuaizhizao.schemas.quality_improvement import (
 from core.utils.timezone_utils import resolve_business_datetime, to_api_isoformat
 from infra.exceptions.exceptions import BusinessLogicError, NotFoundError
 
+from apps.kuaizhizao.services.quality_inspection_helpers import *  # noqa: F403
+
+
 class OQCInspectionService(AppBaseService[OQCInspection]):
     def __init__(self) -> None:
         super().__init__(OQCInspection)

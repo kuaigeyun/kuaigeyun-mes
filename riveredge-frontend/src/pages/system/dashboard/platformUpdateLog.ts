@@ -44,6 +44,35 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'oqc-pull-preview-summarize-r01',
+    date: '2026-10-29',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.oqc-pull-preview-summarize-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.oqc-pull-preview-summarize-r01.description',
+  },
+  {
+    id: 'slow-moving-stale-days-filter-r01',
+    date: '2026-10-29',
+    type: 'feature',
+    titleKey: 'pages.dashboard.updateLog.entries.slow-moving-stale-days-filter-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.slow-moving-stale-days-filter-r01.description',
+  },
+  {
+    id: 'master-sync-partner-active-flag-r01',
+    date: '2026-10-29',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.master-sync-partner-active-flag-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.master-sync-partner-active-flag-r01.description',
+  },
+  {
+    id: 'mobile-wecom-multi-app-tenant-r01',
+    date: '2026-10-29',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.mobile-wecom-multi-app-tenant-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.mobile-wecom-multi-app-tenant-r01.description',
+  },
+  {
     id: 'mobile-wecom-oauth-redirect-r01',
     date: '2026-10-29',
     type: 'fix',

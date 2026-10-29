@@ -20,6 +20,7 @@ from apps.kuaiconnect.services.inbound_sync.master_data_sync_common import (
     apply_mapped_custom_field_values,
     apply_mapped_scalar_fields,
     attach_sync_fetch_meta,
+    cell_optional_bool,
     cell_str,
     expand_legacy_partner_settlement_mapped_row,
     filter_kingdee_approved_active_master_rows,
@@ -203,6 +204,10 @@ class CustomerSyncService:
                 break
 
             def _filter_raw(raw_rows: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+                from core.services.integration.kingdee_cosmic_material_active import (
+                    is_cosmic_material_row_active,
+                )
+
                 out = raw_rows
                 if req.active_only:
                     kept, skipped = filter_kingdee_approved_active_master_rows(out)
@@ -218,11 +223,26 @@ class CustomerSyncService:
                         out, management_org
                     )
                     invalid_skipped_holder["n"] += before - len(out)
-                return out
+                stamped: List[Dict[str, Any]] = []
+                for row in out:
+                    if not isinstance(row, dict):
+                        continue
+                    item = dict(row)
+                    item["sync_is_active"] = is_cosmic_material_row_active(item)
+                    stamped.append(item)
+                return stamped
+
+            sources_for_fetch: List[Dict[str, Any]] = []
+            for src in sources:
+                src_for_fetch = dict(src)
+                mapping = dict(src_for_fetch.get("field_mapping") or {})
+                mapping["sync_is_active"] = "is_active"
+                src_for_fetch["field_mapping"] = mapping
+                sources_for_fetch.append(src_for_fetch)
 
             rows, source_errors, fetched = await fetch_mapped_rows_from_sources(
                 tenant_id,
-                sources,
+                sources_for_fetch,
                 since=since,
                 active_only=req.active_only,
                 transform_raw_rows=_filter_raw,
@@ -438,6 +458,7 @@ class CustomerSyncService:
                             update_fields.append(audit_field)
                     to_update.append((existing, update_fields, mapped_row))
                 else:
+                    active_flag = cell_optional_bool(mapped_row.get("is_active"))
                     payload: Dict[str, Any] = {
                         "tenant_id": tenant_id,
                         "code": code,
@@ -447,7 +468,7 @@ class CustomerSyncService:
                         "phone": cell_str(mapped_row.get("phone")) or None,
                         "email": cell_str(mapped_row.get("email")) or None,
                         "address": cell_str(mapped_row.get("address")) or None,
-                        "is_active": True,
+                        "is_active": True if active_flag is None else bool(active_flag),
                         "pool_status": "pool",
                         "salesman_id": None,
                         "salesman_name": None,
