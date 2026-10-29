@@ -365,8 +365,10 @@ class MaterialSyncService:
                 result.skipped += one.skipped
                 result.failed += one.failed
                 result.errors = (result.errors + source_errors + list(one.errors))[:20]
-                # 全量+仅有效：源端已停用/未分配本组织的历史同步行改为停用，树数量与苍穹「可用」对齐
-                if since is None and req.active_only and not source_errors:
+                # 全量：与金蝶本次源范围完全一致
+                # - 仅有效：范围外历史同步行停用（保留停用档，避免下次「含不启用」丢数）
+                # - 含不启用：范围外历史同步行软删（数量与组织交集完全一致）
+                if since is None and not source_errors:
                     synced_codes = {
                         cell_str(
                             row.get(match_key)
@@ -379,16 +381,30 @@ class MaterialSyncService:
                     }
                     synced_codes.discard("")
                     if synced_codes:
-                        deactivated = await Material.filter(
-                            tenant_id=tenant_id,
-                            deleted_at__isnull=True,
-                            is_active=True,
-                            external_sync_at__isnull=False,
-                        ).exclude(main_code__in=list(synced_codes)).update(is_active=False)
-                        if deactivated:
-                            await emit_sync_progress(
-                                f"已将 {deactivated} 条不在本次有效范围内的历史同步物料标为停用"
+                        if req.active_only:
+                            deactivated = await Material.filter(
+                                tenant_id=tenant_id,
+                                deleted_at__isnull=True,
+                                is_active=True,
+                                external_sync_at__isnull=False,
+                            ).exclude(main_code__in=list(synced_codes)).update(is_active=False)
+                            if deactivated:
+                                await emit_sync_progress(
+                                    f"已将 {deactivated} 条不在本次同步范围内的历史同步物料标为停用"
+                                )
+                        else:
+                            pruned = await Material.filter(
+                                tenant_id=tenant_id,
+                                deleted_at__isnull=True,
+                                external_sync_at__isnull=False,
+                            ).exclude(main_code__in=list(synced_codes)).update(
+                                deleted_at=resolve_business_datetime(),
+                                is_active=False,
                             )
+                            if pruned:
+                                await emit_sync_progress(
+                                    f"已将 {pruned} 条不在本次同步范围内的历史同步物料软删除"
+                                )
             await emit_sync_progress(f"字段映射完成，共处理 {fetched_total} 行源数据…")
             attach_sync_fetch_meta(result, fetched=fetched_total, since=since)
             if prerequisite_errors:

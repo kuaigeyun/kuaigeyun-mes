@@ -92,6 +92,7 @@ async def build_wecom_deployment_guide(
     oauth_callback = f"{origin}/login?provider=wecom_work" if origin else ""
     # 企微「应用主页」须指向手机 H5（与 riveredge-app/mobile/docs/H5.md 一致）
     mobile_home = f"{origin}/mobile/?tenant_id={int(tenant_id)}" if origin else ""
+    mobile_oauth_redirect = f"{origin}/mobile/" if origin else ""
     tenant_entry = f"{origin}/{tenant_domain}" if origin and tenant_domain else ""
     login_with_agent = ""
     if origin and corp_id and agent_id is not None:
@@ -111,6 +112,7 @@ async def build_wecom_deployment_guide(
         "origin": origin,
         "tenant_domain": tenant_domain,
         "oauth_callback_url": oauth_callback,
+        "mobile_oauth_redirect_url": mobile_oauth_redirect,
         "workbench_home_url": mobile_home,
         "pc_tenant_entry_url": tenant_entry,
         "login_with_agent_url": login_with_agent,

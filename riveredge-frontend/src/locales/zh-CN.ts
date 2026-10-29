@@ -30057,6 +30057,7 @@ export default {
   'pages.system.applicationConnections.wecomGuide.trustedDomain': '可信域名',
   'pages.system.applicationConnections.wecomGuide.oauthCallback': 'OAuth 回调（PC 登录）',
   'pages.system.applicationConnections.wecomGuide.workbenchHome': '应用主页（手机 H5）',
+  'pages.system.applicationConnections.wecomGuide.mobileOauthRedirect': '手机 H5 OAuth 回跳',
   'pages.system.applicationConnections.wecomGuide.pcTenantEntry': 'PC 组织入口（对照）',
   'pages.system.applicationConnections.wecomGuide.loginWithAgent': '带 Agent 的登录入口（可选）',
   'pages.system.applicationConnections.wecomGuide.nextSteps':
@@ -32476,6 +32477,13 @@ export default {
     '其他出库明细当前库存与物料查询对齐',
   'pages.dashboard.updateLog.entries.other-outbound-current-stock-display-r01.description':
     '新建其他出库单时，未选仓库也会按多选物料同口径展示可用库存；选仓后改为该仓可出库库存，避免查询有数而明细显示为空。',
+  'pages.dashboard.updateLog.entries.master-sync-org-scope-exact-r01.title':
+    '主数据同步与金蝶组织范围完全一致',
+  'pages.dashboard.updateLog.entries.master-sync-org-scope-exact-r01.description':
+    '物料/供应商/客户全量同步后，清除不在本次组织范围内的历史同步行（仅有效时停用，含不启用时软删），避免子公司残留集团全量；请各组织按同一「含不启用」选项重跑全量同步。',
+  'pages.dashboard.updateLog.entries.mobile-wecom-oauth-redirect-r01.title': '修复企微 H5 已绑定仍提示登录未完成',
+  'pages.dashboard.updateLog.entries.mobile-wecom-oauth-redirect-r01.description':
+    '手机端 OAuth 回跳固定为 /mobile/，与企微应用主页一致；授权中断时提示改为未收到凭证，登录页可重试企微登录。',
   'pages.dashboard.updateLog.entries.uni-wh-location-name-only-r01.title': '库位下拉仅展示库位名称',
   'pages.dashboard.updateLog.entries.uni-wh-location-name-only-r01.description':
     'uni-wh 库位选择与各入库出库库位列表的选项文案改为只显示名称，不再拼接库位编码；提交仍带 location_code。',

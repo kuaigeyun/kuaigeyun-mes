@@ -44,6 +44,20 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'mobile-wecom-oauth-redirect-r01',
+    date: '2026-10-29',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.mobile-wecom-oauth-redirect-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.mobile-wecom-oauth-redirect-r01.description',
+  },
+  {
+    id: 'master-sync-org-scope-exact-r01',
+    date: '2026-10-29',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.master-sync-org-scope-exact-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.master-sync-org-scope-exact-r01.description',
+  },
+  {
     id: 'uni-wh-location-name-only-r01',
     date: '2026-10-29',
     type: 'improvement',

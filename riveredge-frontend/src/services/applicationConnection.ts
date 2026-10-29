@@ -97,6 +97,8 @@ export interface WeComDeploymentGuide {
   origin: string;
   tenant_domain: string;
   oauth_callback_url: string;
+  /** 手机 H5 OAuth 回跳（固定 /mobile/） */
+  mobile_oauth_redirect_url?: string;
   /** 企微应用主页：手机 H5 `/mobile/?tenant_id=` */
   workbench_home_url: string;
   /** PC 组织入口（可选对照） */

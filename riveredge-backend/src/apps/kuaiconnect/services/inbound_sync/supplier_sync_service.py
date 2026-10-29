@@ -332,6 +332,43 @@ class SupplierSyncService:
                 result.errors = (source_errors + list(result.errors))[:20]
             if invalid_skipped:
                 result.skipped = int(getattr(result, "skipped", 0) or 0) + invalid_skipped
+            # 全量：getsupplier 按组织过滤后，清掉历史多拉的集团/他组织供应商，与金蝶完全一致
+            if since is None and not source_errors:
+                synced_codes = {
+                    cell_str(
+                        row.get(match_key if match_key == "code" else "code")
+                        or row.get(match_key)
+                        or row.get("number")
+                    )
+                    for row in rows
+                    if isinstance(row, dict)
+                }
+                synced_codes.discard("")
+                if synced_codes:
+                    if req.active_only:
+                        deactivated = await Supplier.filter(
+                            tenant_id=tenant_id,
+                            deleted_at__isnull=True,
+                            is_active=True,
+                            external_sync_at__isnull=False,
+                        ).exclude(code__in=list(synced_codes)).update(is_active=False)
+                        if deactivated:
+                            await emit_sync_progress(
+                                f"已将 {deactivated} 条不在本次同步范围内的历史同步供应商标为停用"
+                            )
+                    else:
+                        pruned = await Supplier.filter(
+                            tenant_id=tenant_id,
+                            deleted_at__isnull=True,
+                            external_sync_at__isnull=False,
+                        ).exclude(code__in=list(synced_codes)).update(
+                            deleted_at=resolve_business_datetime(),
+                            is_active=False,
+                        )
+                        if pruned:
+                            await emit_sync_progress(
+                                f"已将 {pruned} 条不在本次同步范围内的历史同步供应商软删除"
+                            )
             if binding:
                 if result.failed and not (result.created or result.updated):
                     await mark_binding_failure(binding, "; ".join(result.errors) or "供应商同步失败")
