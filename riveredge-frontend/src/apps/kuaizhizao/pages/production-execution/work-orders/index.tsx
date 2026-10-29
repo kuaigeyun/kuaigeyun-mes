@@ -10138,17 +10138,25 @@ const WorkOrdersPage: React.FC = () => {
             />
           </Form.Item>
         </Col>
-        <ProFormDigit
-          name="over_report_value"
-          label={formLabelWithHint(
-            t('field.operation.overReportValue'),
-            t('field.operation.overReportValueExtra')
+        <ProFormDependency name={['over_report_mode']}>
+          {({ over_report_mode }) => (
+            <ProFormDigit
+              name="over_report_value"
+              label={formLabelWithHint(
+                t('field.operation.overReportValue'),
+                t('field.operation.overReportValueExtra')
+              )}
+              placeholder={t('app.kuaizhizao.workOrder.formEnter')}
+              colProps={{ span: 12 }}
+              min={0}
+              max={over_report_mode === 'percent' ? 100 : undefined}
+              fieldProps={{
+                precision: 4,
+                max: over_report_mode === 'percent' ? 100 : undefined,
+              }}
+            />
           )}
-          placeholder={t('app.kuaizhizao.workOrder.formEnter')}
-          colProps={{ span: 12 }}
-          min={0}
-          fieldProps={{ precision: 4 }}
-        />
+        </ProFormDependency>
         <ProFormSwitch
           name="allow_operation_jump"
           label={formLabelWithHint(

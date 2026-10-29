@@ -1004,13 +1004,22 @@ export const OperationSequenceEditor: React.FC<OperationSequenceEditorProps> = (
                 { label: t('field.operation.overReportModePercent'), value: 'percent' },
               ]}
               {...selectPopupProps}
-              onChange={(v) =>
-                patchOverReport(record.uuid, { overReportMode: v as OperationItem['overReportMode'] })
-              }
+              onChange={(v) => {
+                const mode = v as OperationItem['overReportMode']
+                const next: Partial<Pick<OperationItem, 'overReportMode' | 'overReportValue'>> = {
+                  overReportMode: mode,
+                }
+                if (mode === 'none') next.overReportValue = 0
+                else if (mode === 'percent' && (record.overReportValue ?? 0) > 100) {
+                  next.overReportValue = 100
+                }
+                patchOverReport(record.uuid, next)
+              }}
             />
             <InputNumber
               size="small"
               min={0}
+              max={(record.overReportMode ?? 'none') === 'percent' ? 100 : undefined}
               style={{ width: 88, flexShrink: 0 }}
               value={record.overReportValue ?? 0}
               onChange={(v) => patchOverReport(record.uuid, { overReportValue: v ?? 0 })}

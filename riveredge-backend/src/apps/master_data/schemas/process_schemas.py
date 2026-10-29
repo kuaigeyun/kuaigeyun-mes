@@ -4,12 +4,13 @@
 定义工艺数据的 Pydantic Schema（不良品、工序、工艺路线、作业程序），用于数据验证和序列化。
 """
 
-from pydantic import BaseModel, Field, field_validator, validator, ConfigDict, AliasChoices
+from pydantic import BaseModel, Field, field_validator, model_validator, validator, ConfigDict, AliasChoices
 from typing import Optional, Dict, Any, List
 from datetime import datetime
 from decimal import Decimal
 
 from apps.master_data.schemas.material_schemas import InspectionStagePolicySchema
+from apps.kuaizhizao.services.over_report_rules import validate_over_report_value_for_mode
 
 
 class OperationInspectionStagesSchema(BaseModel):
@@ -157,13 +158,7 @@ class OperationBase(BaseModel):
     @classmethod
     def validate_over_report_value(cls, v: Decimal, info) -> Decimal:
         mode = info.data.get("over_report_mode") or info.data.get("overReportMode") or "none"
-        m = str(mode).lower().strip()
-        val = v if v is not None else Decimal("0")
-        if m == "percent" and val > Decimal("100"):
-            raise ValueError("按比例超报时，超报值须在 0–100 之间（百分数）")
-        if val < 0:
-            raise ValueError("超报值不能为负数")
-        return val
+        return validate_over_report_value_for_mode(mode, v if v is not None else Decimal("0"))
     
     @field_validator("code")
     @classmethod
@@ -242,6 +237,21 @@ class OperationUpdate(BaseModel):
         if m not in ("none", "fixed", "percent"):
             raise ValueError("超报模式必须是: none, fixed, percent")
         return m
+
+    @model_validator(mode="after")
+    def validate_over_report_pair_update(self) -> "OperationUpdate":
+        """请求内同时带 mode+value 时校验；仅改其一由 service 按合并后终态再验。"""
+        if self.over_report_mode is None and self.over_report_value is None:
+            return self
+        if self.over_report_value is not None and self.over_report_value < 0:
+            raise ValueError("超报值不能为负数")
+        if (
+            self.over_report_mode == "percent"
+            and self.over_report_value is not None
+            and self.over_report_value > Decimal("100")
+        ):
+            raise ValueError("按比例超报时，超报值须在 0–100 之间（百分数）")
+        return self
     
     @field_validator("code")
     @classmethod
@@ -348,6 +358,22 @@ class ProcessRouteBase(BaseModel):
             raise ValueError("工艺路线名称不能为空")
         return v.strip()
 
+    @field_validator("over_report_mode")
+    @classmethod
+    def validate_route_over_report_mode(cls, v: str) -> str:
+        if not v:
+            return "none"
+        m = str(v).lower().strip()
+        if m not in ("none", "fixed", "percent"):
+            raise ValueError("超报模式必须是: none, fixed, percent")
+        return m
+
+    @field_validator("over_report_value")
+    @classmethod
+    def validate_route_over_report_value(cls, v: Decimal, info) -> Decimal:
+        mode = info.data.get("over_report_mode") or info.data.get("overReportMode") or "none"
+        return validate_over_report_value_for_mode(mode, v if v is not None else Decimal("0"))
+
 
 class ProcessRouteCreate(ProcessRouteBase):
     """创建工艺路线 Schema"""
@@ -383,6 +409,30 @@ class ProcessRouteUpdate(BaseModel):
         if v is not None and (not v or not v.strip()):
             raise ValueError("工艺路线名称不能为空")
         return v.strip() if v else None
+
+    @field_validator("over_report_mode")
+    @classmethod
+    def validate_route_over_report_mode_update(cls, v: Optional[str]) -> Optional[str]:
+        if v is None:
+            return v
+        m = str(v).lower().strip()
+        if m not in ("none", "fixed", "percent"):
+            raise ValueError("超报模式必须是: none, fixed, percent")
+        return m
+
+    @model_validator(mode="after")
+    def validate_route_over_report_pair_update(self) -> "ProcessRouteUpdate":
+        if self.over_report_mode is None and self.over_report_value is None:
+            return self
+        if self.over_report_value is not None and self.over_report_value < 0:
+            raise ValueError("超报值不能为负数")
+        if (
+            self.over_report_mode == "percent"
+            and self.over_report_value is not None
+            and self.over_report_value > Decimal("100")
+        ):
+            raise ValueError("按比例超报时，超报值须在 0–100 之间（百分数）")
+        return self
 
 
 class ProcessRouteResponse(ProcessRouteBase):

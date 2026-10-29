@@ -5123,7 +5123,13 @@ const MaterialsManagementPage: React.FC = () => {
               style={{ width: '100%', marginTop: 8 }}
               disabled={!batchInspectionApplyOverReport || batchInspectionSubmitting}
               value={batchInspectionOverReportMode}
-              onChange={(v) => setBatchInspectionOverReportMode(v)}
+              onChange={(v) => {
+                setBatchInspectionOverReportMode(v)
+                if (v === 'none') setBatchInspectionOverReportValue(0)
+                else if (v === 'percent' && batchInspectionOverReportValue > 100) {
+                  setBatchInspectionOverReportValue(100)
+                }
+              }}
               options={[
                 { label: t('field.operation.overReportModeNone'), value: 'none' },
                 { label: t('field.operation.overReportModeFixed'), value: 'fixed' },
@@ -5133,6 +5139,7 @@ const MaterialsManagementPage: React.FC = () => {
             <InputNumber
               style={{ width: '100%', marginTop: 8 }}
               min={0}
+              max={batchInspectionOverReportMode === 'percent' ? 100 : undefined}
               disabled={
                 !batchInspectionApplyOverReport ||
                 batchInspectionSubmitting ||
