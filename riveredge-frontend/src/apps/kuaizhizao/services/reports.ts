@@ -37,6 +37,8 @@ export interface ReportParams {
   column_filters?: string;
   /** 供应商交货统计：receipt_time / required_date / order_date */
   period_basis?: string;
+  /** 呆滞物料统计：库龄阈值天数 */
+  stale_days?: number;
   filters?: Record<string, any>;
 }
 
@@ -282,6 +284,9 @@ function buildReportQueryParams(
   if (params.work_order_code) query.work_order_code = params.work_order_code;
   if (params.demand_type) query.demand_type = params.demand_type;
   if (params.period_basis) query.period_basis = params.period_basis;
+  if (params.stale_days != null && Number.isFinite(Number(params.stale_days))) {
+    query.stale_days = Number(params.stale_days);
+  }
   if (params.customer_id != null) query.customer_id = params.customer_id;
   if (params.filters?.customer_id != null) query.customer_id = params.filters.customer_id;
   if (params.filters?.warehouse_id != null) query.warehouse_id = params.filters.warehouse_id;

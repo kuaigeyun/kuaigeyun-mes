@@ -16335,6 +16335,8 @@ export default {
   'app.kuaizhizao.warehouseReports.colStockQty': '库存数量',
   'app.kuaizhizao.warehouseReports.colLastMoveDate': '最后变动日',
   'app.kuaizhizao.warehouseReports.colAgeDays': '库龄(天)',
+  'app.kuaizhizao.warehouseReports.staleDaysOption': '≥{{days}}天',
+  'app.kuaizhizao.warehouseReports.staleDaysLabel': '库龄筛选',
   'app.kuaizhizao.warehouseReports.colTransferCode': '调拨单号',
   'app.kuaizhizao.warehouseReports.colFromWarehouse': '调出仓库',
   'app.kuaizhizao.warehouseReports.colToWarehouse': '调入仓库',
@@ -32477,6 +32479,10 @@ export default {
     '其他出库明细当前库存与物料查询对齐',
   'pages.dashboard.updateLog.entries.other-outbound-current-stock-display-r01.description':
     '新建其他出库单时，未选仓库也会按多选物料同口径展示可用库存；选仓后改为该仓可出库库存，避免查询有数而明细显示为空。',
+  'pages.dashboard.updateLog.entries.slow-moving-stale-days-filter-r01.title':
+    '呆滞物料统计支持库龄天数筛选',
+  'pages.dashboard.updateLog.entries.slow-moving-stale-days-filter-r01.description':
+    '仓储呆滞物料统计工具栏增加 ≥7/14/30/60/90 天分段筛选，按批次最后变动日判定呆滞；默认 ≥7 天便于近期有库存时也能出数。',
   'pages.dashboard.updateLog.entries.master-sync-partner-active-flag-r01.title':
     '客商同步写入金蝶启用状态',
   'pages.dashboard.updateLog.entries.master-sync-partner-active-flag-r01.description':

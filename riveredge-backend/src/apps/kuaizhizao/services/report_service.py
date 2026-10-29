@@ -343,7 +343,9 @@ class ReportService:
         elif report_type in ["slow_moving", "slow-moving-analysis", "slow_moving_analysis"]:
             from apps.kuaizhizao.services.report_enhancements import build_slow_moving_inventory
             payload = await build_slow_moving_inventory(
-                tenant_id, warehouse_id=warehouse_id,
+                tenant_id,
+                warehouse_id=warehouse_id,
+                stale_days=90,
             )
             return self._wrap_report_payload(payload)
         else:
@@ -437,6 +439,7 @@ class ReportService:
         date_end: Optional[datetime] = None,
         warehouse_id: Optional[int] = None,
         *,
+        stale_days: int = 90,
         skip: int = 0,
         limit: int = 100,
     ) -> Dict[str, Any]:
@@ -444,6 +447,7 @@ class ReportService:
         from apps.kuaizhizao.services.report_enhancements import build_slow_moving_inventory
         return await build_slow_moving_inventory(
             tenant_id,
+            stale_days=stale_days,
             warehouse_id=warehouse_id,
             skip=skip,
             limit=limit,
@@ -5282,6 +5286,7 @@ class ReportService:
         material_id: Optional[int] = None,
         keyword: Optional[str] = None,
         *,
+        stale_days: int = 90,
         skip: int = 0,
         limit: int = 100,
     ) -> Dict[str, Any]:
@@ -5329,7 +5334,13 @@ class ReportService:
             return {"data": items, "success": True}
         elif report_type in ["slow-moving-analysis", "slow_moving"]:
             payload = await self._get_slow_moving_analysis(
-                tenant_id, date_start, date_end, warehouse_id, skip=sk, limit=lim,
+                tenant_id,
+                date_start,
+                date_end,
+                warehouse_id,
+                stale_days=stale_days,
+                skip=sk,
+                limit=lim,
             )
             return self._wrap_report_payload(payload)
         elif report_type in ["fifo_exception", "fifo-exception", "fifo_exception_audit"]:
