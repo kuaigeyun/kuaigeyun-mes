@@ -44,6 +44,21 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'shipment-notify-defer-location-r01',
+    date: '2026-10-29',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.shipment-notify-defer-location-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.shipment-notify-defer-location-r01.description',
+  },
+  {
+    id: 'kingdee-material-usable-alloc-r01',
+    date: '2026-10-29',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.kingdee-material-usable-alloc-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.kingdee-material-usable-alloc-r01.description',
+  },
+  {
     id: 'oqc-pull-preview-summarize-r01',
     date: '2026-10-29',
     type: 'fix',

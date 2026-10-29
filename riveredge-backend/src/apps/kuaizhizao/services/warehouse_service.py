@@ -6691,13 +6691,15 @@ class SalesDeliveryService(AppBaseService[SalesDelivery]):
                         raise ValidationError(
                             f"物料 {item_data.material_id} 缺少编码或名称，无法创建销售出库明细"
                         )
-                    _validate_location_if_required(
-                        location_required=location_required,
-                        location_id=getattr(item_data, 'location_id', None),
-                        location_code=getattr(item_data, 'location_code', None),
-                        scene="销售出库",
-                        material_label=material_name or material_code,
-                    )
+                    # 发货通知「通知仓库」等下推待出库：库位与批号同在确认出库前补录
+                    if require_batch_serial_on_create:
+                        _validate_location_if_required(
+                            location_required=location_required,
+                            location_id=getattr(item_data, 'location_id', None),
+                            location_code=getattr(item_data, 'location_code', None),
+                            scene="销售出库",
+                            material_label=material_name or material_code,
+                        )
                     
                     # 序列号信息（批号和序列号选择功能增强）
                     # 如果serial_numbers是列表，转换为JSON格式存储
@@ -9328,11 +9330,23 @@ class SalesDeliveryService(AppBaseService[SalesDelivery]):
                     .get("warehouse", {})
                     .get("fifo", False)
                 )
+                location_required, _auto_outbound = await _get_warehouse_policy_flags(tenant_id)
                 header_wh_id = delivery.warehouse_id if delivery.warehouse_id else None
                 for item in items:
                     qty = item.delivery_quantity or Decimal(0)
                     if qty <= 0:
                         continue
+                    _validate_location_if_required(
+                        location_required=location_required,
+                        location_id=getattr(item, "location_id", None),
+                        location_code=getattr(item, "location_code", None),
+                        scene="销售出库确认",
+                        material_label=str(
+                            getattr(item, "material_name", None)
+                            or getattr(item, "material_code", None)
+                            or item.material_id
+                        ),
+                    )
                     line_wh = getattr(item, "warehouse_id", None)
                     wh_id = int(line_wh) if line_wh and int(line_wh) > 0 else header_wh_id
                     if not wh_id:

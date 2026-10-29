@@ -32479,6 +32479,10 @@ export default {
     '其他出库明细当前库存与物料查询对齐',
   'pages.dashboard.updateLog.entries.other-outbound-current-stock-display-r01.description':
     '新建其他出库单时，未选仓库也会按多选物料同口径展示可用库存；选仓后改为该仓可出库库存，避免查询有数而明细显示为空。',
+  'pages.dashboard.updateLog.entries.shipment-notify-defer-location-r01.title':
+    '发货通知仓库不再要求提前选库位',
+  'pages.dashboard.updateLog.entries.shipment-notify-defer-location-r01.description':
+    '通知仓库生成待出库销售出库单时与批号策略一致，库位改在仓库确认出库前填写；避免销售侧通知时被「须选择库位」拦截。',
   'pages.dashboard.updateLog.entries.slow-moving-stale-days-filter-r01.title':
     '呆滞物料统计支持库龄天数筛选',
   'pages.dashboard.updateLog.entries.slow-moving-stale-days-filter-r01.description':
@@ -32491,6 +32495,10 @@ export default {
     '主数据同步与金蝶组织范围完全一致',
   'pages.dashboard.updateLog.entries.master-sync-org-scope-exact-r01.description':
     '物料/供应商/客户全量同步后，清除不在本次组织范围内的历史同步行（仅有效时停用，含不启用时软删），避免子公司残留集团全量；请各组织按同一「含不启用」选项重跑全量同步。',
+  'pages.dashboard.updateLog.entries.kingdee-material-usable-alloc-r01.title':
+    '金蝶物料「仅启用」同步对齐列表可用口径',
+  'pages.dashboard.updateLog.entries.kingdee-material-usable-alloc-r01.description':
+    '组织范围启用集合增加已分配（xkallocationtype）判断，与苍穹物料列表「使用状态=可用」一致，避免把未分配行算进启用数。',
   'pages.dashboard.updateLog.entries.oqc-pull-preview-summarize-r01.title': '修复出库检验从发货通知取单报错',
   'pages.dashboard.updateLog.entries.oqc-pull-preview-summarize-r01.description':
     '补全 OQC 取单候选列表对检验辅助函数的引用，从发货通知单创建出货检验单时不再出现未定义错误。',
