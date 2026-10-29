@@ -57,6 +57,32 @@ AFFILIATE_READ_ENTRIES: tuple[AffiliateReadEntry, ...] = (
         ),
         reason="物料表单单位下拉与单位目录只读",
     ),
+    # 出入库选仓走 warehouse 引用下拉（:read/:display）；库位却直打
+    # /storage-locations，缺 storage-location:read 时生产表现为「仓库有、库位暂无数据」。
+    AffiliateReadEntry(
+        id="master_data_storage_location_list_with_warehouse_read",
+        app_code=_MASTER_DATA_APP,
+        method="GET",
+        path_pattern=re.compile(r"/storage-locations(?:/|$)", re.IGNORECASE),
+        permission_codes=(
+            build_permission_code(_MASTER_DATA_APP, "warehouse:storage-location", "read"),
+            build_permission_code(_MASTER_DATA_APP, "warehouse:warehouse", "read"),
+            build_permission_code(_MASTER_DATA_APP, "warehouse:warehouse", "display"),
+        ),
+        reason="有仓库读/展示权限即可拉库位下拉（出入库选库位）",
+    ),
+    AffiliateReadEntry(
+        id="master_data_storage_area_list_with_warehouse_read",
+        app_code=_MASTER_DATA_APP,
+        method="GET",
+        path_pattern=re.compile(r"/storage-areas(?:/|$)", re.IGNORECASE),
+        permission_codes=(
+            build_permission_code(_MASTER_DATA_APP, "warehouse:storage-area", "read"),
+            build_permission_code(_MASTER_DATA_APP, "warehouse:warehouse", "read"),
+            build_permission_code(_MASTER_DATA_APP, "warehouse:warehouse", "display"),
+        ),
+        reason="按仓库过滤库位时需库区列表，与仓库读权限对齐",
+    ),
 )
 
 

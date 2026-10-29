@@ -53,8 +53,20 @@ export async function fetchStorageLocationsForWarehouse(
     } as Parameters<typeof storageLocationApi.list>[0]),
   ]);
 
-  const areas =
-    (saRes as { items?: { id: number; code?: string; name?: string }[] })?.items ?? [];
+  // 兼容 { items } / { data: { items } } / 偶发数组本体
+  const unwrapItems = <T,>(raw: unknown): T[] => {
+    if (Array.isArray(raw)) return raw as T[];
+    if (!raw || typeof raw !== 'object') return [];
+    const row = raw as { items?: T[]; data?: T[] | { items?: T[] } };
+    if (Array.isArray(row.items)) return row.items;
+    if (Array.isArray(row.data)) return row.data;
+    if (row.data && typeof row.data === 'object' && Array.isArray((row.data as { items?: T[] }).items)) {
+      return (row.data as { items: T[] }).items;
+    }
+    return [];
+  };
+
+  const areas = unwrapItems<{ id: number; code?: string; name?: string }>(saRes);
   const areaById = new Map(
     areas.map((a) => [
       a.id,
@@ -63,8 +75,7 @@ export async function fetchStorageLocationsForWarehouse(
   );
   const allowedAreaIds = new Set(areaById.keys());
 
-  const locs =
-    (locRes as { items?: StorageLocationListItem[] })?.items ?? [];
+  const locs = unwrapItems<StorageLocationListItem>(locRes);
 
   return locs
     .filter((l) => {

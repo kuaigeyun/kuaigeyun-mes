@@ -3,7 +3,7 @@
  */
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Select } from 'antd';
+import { App, Select } from 'antd';
 import { ProFormSelect } from '@ant-design/pro-components';
 import { useTranslation } from 'react-i18next';
 import { formatQuantity } from '../../utils/format';
@@ -19,6 +19,19 @@ import type {
 } from './types';
 
 type LocBase = { value: number; label: string; code: string };
+
+function errorDetail(err: unknown): string {
+  const e = err as { response?: { data?: { detail?: unknown; message?: string } }; message?: string };
+  const detail = e?.response?.data?.detail;
+  if (typeof detail === 'string' && detail.trim()) return detail;
+  if (detail && typeof detail === 'object' && 'message' in (detail as object)) {
+    const msg = (detail as { message?: unknown }).message;
+    if (typeof msg === 'string' && msg.trim()) return msg;
+  }
+  const nested = e?.response?.data?.message;
+  if (typeof nested === 'string' && nested.trim()) return nested;
+  return e?.message || '';
+}
 
 export const UniWhLocationDropdown: React.FC<UniWhLocationDropdownProps> = ({
   name,
@@ -38,6 +51,7 @@ export const UniWhLocationDropdown: React.FC<UniWhLocationDropdownProps> = ({
   ...restProForm
 }) => {
   const { t } = useTranslation();
+  const { message } = App.useApp();
   const [baseOptions, setBaseOptions] = useState<LocBase[]>([]);
   const [loading, setLoading] = useState(false);
   const [stockMaps, setStockMaps] = useState<LocationStockMaps>({ byId: {}, byCode: {} });
@@ -58,12 +72,20 @@ export const UniWhLocationDropdown: React.FC<UniWhLocationDropdownProps> = ({
     try {
       const opts = await fetchStorageLocationsForWarehouse(id);
       setBaseOptions(opts);
-    } catch {
+    } catch (err) {
+      console.error('Failed to load storage locations:', err);
       setBaseOptions([]);
+      const detail = errorDetail(err);
+      message.error(
+        detail
+          || t('components.uniWhDropdown.loadLocationFailed', {
+            defaultValue: '库位加载失败，请确认有仓库/库位读取权限',
+          }),
+      );
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [message, t]);
 
   const refreshStock = useCallback(async () => {
     if (!stockEnabled || !(mid > 0) || !(whId > 0)) {
