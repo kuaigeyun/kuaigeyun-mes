@@ -32485,6 +32485,9 @@ export default {
     '主数据同步与金蝶组织范围完全一致',
   'pages.dashboard.updateLog.entries.master-sync-org-scope-exact-r01.description':
     '物料/供应商/客户全量同步后，清除不在本次组织范围内的历史同步行（仅有效时停用，含不启用时软删），避免子公司残留集团全量；请各组织按同一「含不启用」选项重跑全量同步。',
+  'pages.dashboard.updateLog.entries.oqc-pull-preview-summarize-r01.title': '修复出库检验从发货通知取单报错',
+  'pages.dashboard.updateLog.entries.oqc-pull-preview-summarize-r01.description':
+    '补全 OQC 取单候选列表对检验辅助函数的引用，从发货通知单创建出货检验单时不再出现未定义错误。',
   'pages.dashboard.updateLog.entries.mobile-wecom-multi-app-tenant-r01.title': '修复企微多个 MES 应用进同一租户',
   'pages.dashboard.updateLog.entries.mobile-wecom-multi-app-tenant-r01.description':
     '从工作台不同自建应用进入时，按 URL 或 CorpId+AgentId 解析组织；与 JWT 实际组织不一致时清除会话并重新企微登录，避免 URL tenant_id 被提前写入存储导致误判。',
