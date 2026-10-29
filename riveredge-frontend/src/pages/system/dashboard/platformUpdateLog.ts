@@ -44,6 +44,22 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'cosmic-location-omit-empty-data-r01',
+    date: '2026-10-29',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.cosmic-location-omit-empty-data-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.cosmic-location-omit-empty-data-r01.description',
+  },
+  {
+    id: 'master-data-drawing-menu-fileimage-r01',
+    date: '2026-10-29',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.master-data-drawing-menu-fileimage-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.master-data-drawing-menu-fileimage-r01.description',
+  },
+  {
     id: 'kingdee-warehouse-push-submit-flag-r01',
     date: '2026-10-29',
     type: 'improvement',

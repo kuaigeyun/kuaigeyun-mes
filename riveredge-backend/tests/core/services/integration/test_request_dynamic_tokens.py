@@ -55,3 +55,10 @@ def test_leave_unrelated_values():
     assert resolve_request_dynamic_tokens("__NOW_AT__", now_text="x") == "__NOW_AT__"
     assert resolve_request_dynamic_tokens(None) is None
     assert resolve_request_dynamic_tokens(12) == 12
+
+
+def test_keep_empty_data_object_for_cosmic_getlist():
+    """仓位 getList 体形：空 data 不得被 omit 掉。"""
+    body = {"data": {}, "pageNo": 1, "pageSize": 1000}
+    out = resolve_request_dynamic_tokens(body, now_text="2026-10-29 09:00:00")
+    assert out == {"data": {}, "pageNo": 1, "pageSize": 1000}

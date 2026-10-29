@@ -32403,6 +32403,14 @@ export default {
   'pages.dashboard.updateLogTab.all': '全部',
   'pages.dashboard.updateLogTab.dedicated': '定制',
   'pages.dashboard.updateLog.badge.dedicated': '定制',
+  'pages.dashboard.updateLog.entries.cosmic-location-omit-empty-data-r01.title':
+    '仓位同步不再误删空 data 导致苍穹报错',
+  'pages.dashboard.updateLog.entries.cosmic-location-omit-empty-data-r01.description':
+    '出站解析动态占位符时误删空对象，仓位/仓库 getList 的 data:{} 被剥掉后苍穹报「请求参数没有 data 数据」；现与前端一致保留空对象。',
+  'pages.dashboard.updateLog.entries.master-data-drawing-menu-fileimage-r01.title':
+    '工程图纸菜单图标不再报未登记',
+  'pages.dashboard.updateLog.entries.master-data-drawing-menu-fileimage-r01.description':
+    '主数据「工程图纸」manifest 使用 fileImage，已在 ManufacturingIcons 登记对应 Lucide 图标；侧栏与快捷入口不再警告未登记或空显。',
   'pages.dashboard.updateLog.entries.kingdee-warehouse-push-submit-flag-r01.title':
     '仓储外推可配置仅保存、不自动提交审核',
   'pages.dashboard.updateLog.entries.kingdee-warehouse-push-submit-flag-r01.description':

@@ -70,6 +70,7 @@ import {
   FileCheck,
   FileCode,
   FileEdit,
+  FileImage,
   FileMinus,
   FilePenLine,
   FilePlus,
@@ -259,6 +260,7 @@ const LUCIDE_BY_NAME: Record<string, React.ComponentType<any>> = {
   FileCheck,
   FileCode,
   FileEdit,
+  FileImage,
   FileMinus,
   FilePenLine,
   FilePlus,
@@ -601,6 +603,7 @@ export const ManufacturingIcons = {
   network: getLucideIcon('Network'), // API/网络接口
   fileText: getLucideIcon('FileText'), // 模板/文件
   'file-text': getLucideIcon('FileText'), // 历史库表/旧 manifest kebab 键，与 fileText 同图
+  fileImage: getLucideIcon('FileImage'), // 主数据工程图纸
   fileSpreadsheet: getLucideIcon('FileSpreadsheet'), // 报表中心 - 表格图标
   fileBarChart: getLucideIcon('FileBarChart'), // 自制报表 - 报表/图表图标（与仪表盘、大屏中心区分）
   logIn: getLucideIcon('LogIn'), // 登录日志
