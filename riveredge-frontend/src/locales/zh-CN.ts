@@ -32628,6 +32628,10 @@ export default {
   'pages.dashboard.updateLog.entries.oqc-pull-preview-summarize-r01.title': '修复出库检验从发货通知取单报错',
   'pages.dashboard.updateLog.entries.oqc-pull-preview-summarize-r01.description':
     '补全 OQC 取单候选列表对检验辅助函数的引用，从发货通知单创建出货检验单时不再出现未定义错误。',
+  'pages.dashboard.updateLog.entries.approval-or-sign-notify-all-pending-r01.title':
+    '修复或签多人待办只推送给其中一人',
+  'pages.dashboard.updateLog.entries.approval-or-sign-notify-all-pending-r01.description':
+    '提交审批后按当前节点全部待办任务通知站内信与企微，不再只推 current_approver_id；或签指定多人时每位待办人均可收到。',
   'pages.dashboard.updateLog.entries.sync-cosmic-incremental-source-filter-r01.title':
     '修复苍穹增量同步仍全量翻页拖垮源站',
   'pages.dashboard.updateLog.entries.sync-cosmic-incremental-source-filter-r01.description':

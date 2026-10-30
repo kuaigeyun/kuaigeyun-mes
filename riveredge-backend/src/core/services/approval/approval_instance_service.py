@@ -4473,38 +4473,57 @@ class ApprovalInstanceService:
             logger.warning("催办通知失败: %s", e)
 
     @staticmethod
-    async def _send_approval_submitted_notification(
+    async def _pending_approver_ids_for_instance(
         tenant_id: int,
         approval_instance: ApprovalInstance,
-        process: Optional[ApprovalProcess] = None,
+    ) -> List[int]:
+        """当前节点全部待办审批人（或签/会签多人）；无任务时回落 current_approver_id。"""
+        node_id = str(approval_instance.current_node or "").strip()
+        ids: List[int] = []
+        if node_id:
+            rows = await ApprovalTask.filter(
+                tenant_id=tenant_id,
+                approval_instance_id=approval_instance.id,
+                node_id=node_id,
+                status="pending",
+            ).values_list("approver_id", flat=True)
+            ids = [int(uid) for uid in rows if uid is not None]
+        if not ids and approval_instance.current_approver_id:
+            ids = [int(approval_instance.current_approver_id)]
+        # 保序去重
+        return list(dict.fromkeys(ids))
+
+    @staticmethod
+    async def _notify_pending_approvers(
+        *,
+        tenant_id: int,
+        approval_instance: ApprovalInstance,
+        process: ApprovalProcess,
+        submitter_name: str,
+        approver_ids: Optional[List[int]] = None,
     ) -> None:
-        """提交后仅通知当前审批人（待办）；不给提交人刷「已提交」以免打扰。"""
-        try:
-            if process is None:
-                await approval_instance.fetch_related("process")
-                process = approval_instance.process
-            if not process:
-                return
-            submitter = await User.filter(
-                id=approval_instance.submitter_id,
-                tenant_id=tenant_id,
-                deleted_at__isnull=True
-            ).first()
-            if not approval_instance.current_approver_id:
-                return
-            approver = await User.filter(
-                id=approval_instance.current_approver_id,
-                tenant_id=tenant_id,
-                deleted_at__isnull=True
-            ).first()
-            if not approver:
-                return
-            submitter_name = (
-                (submitter.full_name or submitter.username) if submitter else "—"
+        """向当前节点每位待办人发站内信+企微（或签指定多人时不得只推第一个）。"""
+        target_ids = (
+            list(dict.fromkeys(int(uid) for uid in (approver_ids or []) if uid is not None))
+            if approver_ids is not None
+            else await ApprovalInstanceService._pending_approver_ids_for_instance(
+                tenant_id, approval_instance
             )
+        )
+        if not target_ids:
+            return
+        users = await User.filter(
+            id__in=target_ids,
+            tenant_id=tenant_id,
+            deleted_at__isnull=True,
+        )
+        by_id = {int(u.id): u for u in users}
+        for uid in target_ids:
+            if uid not in by_id:
+                continue
             await ApprovalInstanceService._send_internal_to_user(
                 tenant_id=tenant_id,
-                user_id=approver.id,
+                user_id=uid,
                 subject=f"待审批：{approval_instance.title}",
                 content=(
                     f"您有一个待审批的申请：{approval_instance.title}，"
@@ -4517,6 +4536,34 @@ class ApprovalInstanceService:
                     "submitter_name": submitter_name,
                     "process_name": process.name,
                 },
+            )
+
+    @staticmethod
+    async def _send_approval_submitted_notification(
+        tenant_id: int,
+        approval_instance: ApprovalInstance,
+        process: Optional[ApprovalProcess] = None,
+    ) -> None:
+        """提交后通知当前节点全部待办审批人；不给提交人刷「已提交」以免打扰。"""
+        try:
+            if process is None:
+                await approval_instance.fetch_related("process")
+                process = approval_instance.process
+            if not process:
+                return
+            submitter = await User.filter(
+                id=approval_instance.submitter_id,
+                tenant_id=tenant_id,
+                deleted_at__isnull=True
+            ).first()
+            submitter_name = (
+                (submitter.full_name or submitter.username) if submitter else "—"
+            )
+            await ApprovalInstanceService._notify_pending_approvers(
+                tenant_id=tenant_id,
+                approval_instance=approval_instance,
+                process=process,
+                submitter_name=submitter_name,
             )
         except Exception as e:
             logger.error(f"发送审批提交通知失败: {str(e)}")
@@ -4533,7 +4580,7 @@ class ApprovalInstanceService:
         """
         审批操作通知（站内信，少打扰）：
         - 驳回 → 通知提交人
-        - 进入下一审批人 / 转交 → 通知新审批人
+        - 进入下一审批人 / 转交 → 通知新节点全部待办人（或签多人）
         - 通过/取消 → 不额外刷成功信
         """
         try:
@@ -4579,35 +4626,19 @@ class ApprovalInstanceService:
                 )
 
             if (
-                approval_instance.current_approver_id
+                approval_instance.status == "pending"
+                and approval_instance.current_approver_id
                 and approval_instance.current_approver_id != old_current_approver_id
-                and approval_instance.status == "pending"
             ):
-                new_approver = await User.filter(
-                    id=approval_instance.current_approver_id,
+                submitter_name = (
+                    (submitter.full_name or submitter.username) if submitter else "—"
+                )
+                await ApprovalInstanceService._notify_pending_approvers(
                     tenant_id=tenant_id,
-                    deleted_at__isnull=True
-                ).first()
-                if new_approver:
-                    submitter_name = (
-                        (submitter.full_name or submitter.username) if submitter else "—"
-                    )
-                    await ApprovalInstanceService._send_internal_to_user(
-                        tenant_id=tenant_id,
-                        user_id=new_approver.id,
-                        subject=f"待审批：{approval_instance.title}",
-                        content=(
-                            f"您有一个待审批的申请：{approval_instance.title}，"
-                            f"提交人：{submitter_name}，流程：{process.name}。"
-                        ),
-                        trigger_action="pending",
-                        instance=approval_instance,
-                        template_code="approval_pending",
-                        extra_variables={
-                            "submitter_name": submitter_name,
-                            "process_name": process.name,
-                        },
-                    )
+                    approval_instance=approval_instance,
+                    process=process,
+                    submitter_name=submitter_name,
+                )
         except Exception as e:
             logger.error(f"发送审批操作通知失败: {str(e)}")
     
