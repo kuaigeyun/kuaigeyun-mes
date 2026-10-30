@@ -1,0 +1,67 @@
+"""仓储苍穹出站：Save 接口样例头字段解析。"""
+
+import importlib.util
+from pathlib import Path
+
+_SRC = Path(__file__).resolve().parents[4] / "src"
+_PATH = _SRC / "core/services/integration/kingdee_warehouse_document_push_config.py"
+_spec = importlib.util.spec_from_file_location("kingdee_warehouse_push_cfg_mod", _PATH)
+assert _spec and _spec.loader
+_mod = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(_mod)
+_header_row_from_save_api_body = _mod._header_row_from_save_api_body
+_apply_entry_fallback_fields = _mod._apply_entry_fallback_fields
+
+
+def test_header_row_unwraps_data_dict_purinbill_add():
+    body = {
+        "data": {
+            "billtype_number": "im_PurInBill_STD_BT_S",
+            "biztype_number": "110",
+            "invscheme_number": "110",
+            "billentry": [
+                {
+                    "linetype_number": "010",
+                    "invstatus_number": "110",
+                    "invtype_number": "110",
+                }
+            ],
+        }
+    }
+    row = _header_row_from_save_api_body(body)
+    assert row is not None
+    assert row["billtype_number"] == "im_PurInBill_STD_BT_S"
+    assert row["biztype_number"] == "110"
+
+
+def test_header_row_unwraps_data_list_salout_batch_add():
+    body = {
+        "data_list": [
+            {
+                "billtype_number": "im_SalOutBill_STD_BT_S",
+                "biztype_number": "210",
+                "billentry": [{"linetype_number": "010"}],
+            }
+        ]
+    }
+    row = _header_row_from_save_api_body(body)
+    assert row is not None
+    assert row["billtype_number"] == "im_SalOutBill_STD_BT_S"
+
+
+def test_header_row_skips_replace_via_entry_fallback():
+    out: dict = {}
+    row = {
+        "billtype_number": "im_PurInBill_STD_BT_S",
+        "billentry": [
+            {
+                "linetype_number": "REPLACE_LINETYPE",
+                "invstatus_number": "110",
+                "invtype_number": "110",
+            }
+        ],
+    }
+    _apply_entry_fallback_fields(out, row)
+    assert out.get("linetype_number") is None
+    assert out["invstatus_number"] == "110"
+    assert out["invtype_number"] == "110"

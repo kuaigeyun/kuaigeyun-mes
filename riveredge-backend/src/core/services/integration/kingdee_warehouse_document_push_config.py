@@ -4,8 +4,6 @@ from __future__ import annotations
 
 from typing import Any, Dict, Optional
 
-from core.services.integration.kingdee_cosmic_paths import resolve_kingdee_cosmic_createorg_number
-
 # 仅跨单据安全共用：可从采购入库推送配置继承。
 # 禁止继承 billtype/biztype/invscheme/save_api_uuid 等单据专属项
 # （否则销售出库会带上「标准采购入库单 + 110 物料类采购」导致苍穹关联校验失败）。
@@ -86,15 +84,48 @@ def _is_placeholder_header_value(value: Any) -> bool:
     return not text or text.upper().startswith("REPLACE_")
 
 
+# 样例常把库存状态/类型/行类型写在首行 billentry，头为空时从明细补齐
+_API_SAMPLE_ENTRY_FALLBACK_KEYS = (
+    "linetype_number",
+    "invstatus_number",
+    "invtype_number",
+    "outinvstatus_number",
+    "outinvtype_number",
+)
+
+
 def _header_row_from_save_api_body(body: Any) -> Optional[Dict[str, Any]]:
+    """从 Save 接口 request_body 取出单据头行。
+
+    兼容：``{data: {...}}``（采购入库 add/add2）、``{data: [{...}]}``、
+    ``{data_list: [{...}]}``（销售出库 batchAdd）、无包裹且含 billentry 的头行。
+    """
     if not isinstance(body, dict):
         return None
     data = body.get("data")
+    if isinstance(data, dict):
+        return data
     if isinstance(data, list) and data and isinstance(data[0], dict):
         return data[0]
+    data_list = body.get("data_list")
+    if isinstance(data_list, list) and data_list and isinstance(data_list[0], dict):
+        return data_list[0]
     if "billentry" in body and isinstance(body.get("billentry"), list):
         return body
     return None
+
+
+def _apply_entry_fallback_fields(out: Dict[str, Any], row: Dict[str, Any]) -> None:
+    entries = row.get("billentry")
+    if not (isinstance(entries, list) and entries and isinstance(entries[0], dict)):
+        return
+    first = entries[0]
+    for key in _API_SAMPLE_ENTRY_FALLBACK_KEYS:
+        if _non_empty(out.get(key)):
+            continue
+        val = first.get(key)
+        if not _is_placeholder_header_value(val):
+            out[key] = val
 
 
 async def _merge_header_from_save_api(tenant_id: int, config: Dict[str, Any]) -> Dict[str, Any]:
@@ -118,12 +149,7 @@ async def _merge_header_from_save_api(tenant_id: int, config: Dict[str, Any]) ->
             val = row.get(key)
             if not _is_placeholder_header_value(val):
                 out[key] = val
-        if not _non_empty(out.get("linetype_number")):
-            entries = row.get("billentry")
-            if isinstance(entries, list) and entries and isinstance(entries[0], dict):
-                lt = entries[0].get("linetype_number")
-                if not _is_placeholder_header_value(lt):
-                    out["linetype_number"] = lt
+        _apply_entry_fallback_fields(out, row)
     except Exception:
         return out
     return out
@@ -141,6 +167,9 @@ async def enrich_kingdee_warehouse_push_config(
     if _has_org(out):
         return out
     from core.models.integration_config import IntegrationConfig
+    from core.services.integration.kingdee_cosmic_paths import (
+        resolve_kingdee_cosmic_createorg_number,
+    )
 
     code = str(out.get("connection_code") or "").strip()
     query = IntegrationConfig.filter(

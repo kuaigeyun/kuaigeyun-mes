@@ -32628,6 +32628,10 @@ export default {
   'pages.dashboard.updateLog.entries.oqc-pull-preview-summarize-r01.title': '修复出库检验从发货通知取单报错',
   'pages.dashboard.updateLog.entries.oqc-pull-preview-summarize-r01.description':
     '补全 OQC 取单候选列表对检验辅助函数的引用，从发货通知单创建出货检验单时不再出现未定义错误。',
+  'pages.dashboard.updateLog.entries.kingdee-warehouse-push-api-sample-data-dict-r01.title':
+    '修复仓储推送金蝶未读取接口库单据头样例',
+  'pages.dashboard.updateLog.entries.kingdee-warehouse-push-api-sample-data-dict-r01.description':
+    '采购入库等 Save 接口样例为 data 对象时，推送会从接口库补齐单据类型、业务类型、库存事务等编码；此前只认数组导致仍报缺少配置。请在接口库样例中填写本环境真实编码（勿留 REPLACE_*），并绑定 save_api_uuid。',
   'pages.dashboard.updateLog.entries.mobile-approval-branch-decision-r01.title':
     '手机审批支持选择是否总经理特批等分支',
   'pages.dashboard.updateLog.entries.mobile-approval-branch-decision-r01.description':
