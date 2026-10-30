@@ -44,6 +44,14 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'wecom-workbench-path-entry-r01',
+    date: '2026-10-30',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.wecom-workbench-path-entry-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.wecom-workbench-path-entry-r01.description',
+  },
+  {
     id: 'purchase-receipt-edit-unidropdown-import-r01',
     date: '2026-10-30',
     type: 'fix',

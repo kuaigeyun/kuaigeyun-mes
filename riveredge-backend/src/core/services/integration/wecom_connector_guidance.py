@@ -91,13 +91,13 @@ async def build_wecom_deployment_guide(
 
     oauth_callback = f"{origin}/login?provider=wecom_work" if origin else ""
     # 企微「应用主页」须指向手机 H5（与 riveredge-app/mobile/docs/H5.md 一致）
-    # 多自建应用同站时优先 corp_id+agent_id，避免仅 tenant_id 导致进错组织或无法静默登录
+    # 多自建应用同站时用路径型 /mobile/wecom/<CorpId>/<AgentId>（部分企微版本会丢掉主页 query）
     mobile_home = ""
     if origin:
         corp = (corp_id or "").strip()
         if corp and agent_id is not None:
             mobile_home = (
-                f"{origin}/mobile/?corp_id={quote(corp)}&agent_id={int(agent_id)}"
+                f"{origin}/mobile/wecom/{quote(corp, safe='')}/{int(agent_id)}"
             )
         else:
             mobile_home = f"{origin}/mobile/?tenant_id={int(tenant_id)}"

@@ -30105,7 +30105,7 @@ export default {
     '手机打开企微审批卡片、部署说明中的工作台主页均用此地址。填写手机可访问的 HTTPS 根地址（勿填内网 IP）；留空则回落服务器环境变量 BASE_URL。',
   'pages.system.applicationConnections.formWecomBaseUrlInvalid': '请填写以 http:// 或 https:// 开头的完整地址',
   'pages.system.applicationConnections.wecomGuide.intro':
-    '将下列地址配置到企业微信管理后台（可信域名、网页授权回调、自建应用主页）。同一站点多组织时，每个组织应使用独立 AgentId。',
+    '将下列地址配置到企业微信管理后台（可信域名、网页授权回调、自建应用主页）。同一站点多组织或多自建应用时，每个应用须使用独立 AgentId，应用主页推荐路径型地址（勿配裸 /mobile/）。',
   'pages.system.applicationConnections.wecomGuide.trustedDomain': '可信域名',
   'pages.system.applicationConnections.wecomGuide.oauthCallback': 'OAuth 回调（PC 登录）',
   'pages.system.applicationConnections.wecomGuide.workbenchHome': '应用主页（手机 H5）',
@@ -30113,7 +30113,7 @@ export default {
   'pages.system.applicationConnections.wecomGuide.pcTenantEntry': 'PC 组织入口（对照）',
   'pages.system.applicationConnections.wecomGuide.loginWithAgent': '带 Agent 的登录入口（可选）',
   'pages.system.applicationConnections.wecomGuide.nextSteps':
-    '下一步：将「应用主页」完整粘贴到企微自建应用配置并保存；同站点多组织或多自建应用时务必使用含 CorpId 与 AgentId 的地址。然后在「消息配置」新建推送渠道（企业微信），并在「业务配置 / 消息提醒」规则中勾选该渠道。',
+    '下一步：将「应用主页」完整粘贴到企微自建应用配置并保存（推荐 /mobile/wecom/CorpId/AgentId，勿用裸 /mobile/）；保存后完全关闭应用再从工作台打开。然后在「消息配置」新建推送渠道（企业微信），并在「业务配置 / 消息提醒」规则中勾选该渠道。',
   'pages.system.applicationConnections.wecomGuide.copyEmpty': '暂无可复制内容',
   'pages.system.applicationConnections.wecomGuide.copied': '已复制{{label}}',
   'pages.system.applicationConnections.wecomGuide.copyFailed': '复制失败，请手动选择复制',
@@ -32628,6 +32628,9 @@ export default {
   'pages.dashboard.updateLog.entries.oqc-pull-preview-summarize-r01.title': '修复出库检验从发货通知取单报错',
   'pages.dashboard.updateLog.entries.oqc-pull-preview-summarize-r01.description':
     '补全 OQC 取单候选列表对检验辅助函数的引用，从发货通知单创建出货检验单时不再出现未定义错误。',
+  'pages.dashboard.updateLog.entries.wecom-workbench-path-entry-r01.title': '修复企微工作台打开手机端报多个组织',
+  'pages.dashboard.updateLog.entries.wecom-workbench-path-entry-r01.description':
+    '应用主页改为路径型 /mobile/wecom/CorpId/AgentId，避免企微丢掉 query 导致无法静默登录；部署说明同步推荐该地址。',
   'pages.dashboard.updateLog.entries.purchase-receipt-edit-unidropdown-import-r01.title': '修复仓储入库页应用加载失败',
   'pages.dashboard.updateLog.entries.purchase-receipt-edit-unidropdown-import-r01.description':
     '采购入库编辑弹窗误用 UniDropdown 默认导入导致模块加载报错，已改为命名导入。',
