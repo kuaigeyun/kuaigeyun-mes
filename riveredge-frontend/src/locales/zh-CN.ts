@@ -32629,6 +32629,10 @@ export default {
   'pages.dashboard.updateLog.entries.oqc-pull-preview-summarize-r01.title': '修复出库检验从发货通知取单报错',
   'pages.dashboard.updateLog.entries.oqc-pull-preview-summarize-r01.description':
     '补全 OQC 取单候选列表对检验辅助函数的引用，从发货通知单创建出货检验单时不再出现未定义错误。',
+  'pages.dashboard.updateLog.entries.api-request-db-timeout-worker-hang-r01.title':
+    '修复 API 单 worker 卡死导致网关 504',
+  'pages.dashboard.updateLog.entries.api-request-db-timeout-worker-hang-r01.description':
+    '数据库命令/语句超时与网关对齐（默认 25s），增加 API 请求硬截止；平台设置热路径加短时缓存，避免一次挂起拖垮整站。',
   'pages.dashboard.updateLog.entries.kingdee-warehouse-push-api-sample-data-dict-r01.title':
     '修复仓储推送金蝶未读取接口库单据头样例',
   'pages.dashboard.updateLog.entries.kingdee-warehouse-push-api-sample-data-dict-r01.description':

@@ -44,6 +44,15 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'api-request-db-timeout-worker-hang-r01',
+    date: '2026-10-30',
+    type: 'fix',
+    titleKey:
+      'pages.dashboard.updateLog.entries.api-request-db-timeout-worker-hang-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.api-request-db-timeout-worker-hang-r01.description',
+  },
+  {
     id: 'kingdee-warehouse-push-api-sample-data-dict-r01',
     date: '2026-10-30',
     type: 'fix',
