@@ -25,6 +25,7 @@ from core.services.user.user_administrator_guard import authorize_administrator_
 from infra.services.tenant_service import TenantService
 from infra.exceptions.exceptions import NotFoundError, ValidationError, AuthorizationError
 from core.utils.timezone_utils import resolve_business_datetime, to_api_isoformat
+from core.utils.oauth_binding_flags import resolve_oauth_binding_flags
 
 # 向后兼容别名
 PermissionDeniedError = AuthorizationError
@@ -327,6 +328,9 @@ class UserService:
                         "role_type": (getattr(r, "role_type", None) or "").strip().lower() or None,
                     })
                 user_dict["roles"] = roles_data
+                user_dict["oauth_bindings"] = resolve_oauth_binding_flags(
+                    getattr(user, "contact_info", None)
+                )
 
                 items.append(user_dict)
 

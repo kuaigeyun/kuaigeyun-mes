@@ -44,6 +44,22 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'mobile-approval-branch-decision-r01',
+    date: '2026-10-30',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.mobile-approval-branch-decision-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.mobile-approval-branch-decision-r01.description',
+  },
+  {
+    id: 'user-list-oauth-bind-icons-r01',
+    date: '2026-10-30',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.user-list-oauth-bind-icons-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.user-list-oauth-bind-icons-r01.description',
+  },
+  {
     id: 'approval-or-sign-notify-all-pending-r01',
     date: '2026-10-30',
     type: 'fix',

@@ -11,7 +11,12 @@ import { useTranslation } from 'react-i18next';
 import { ActionType, ProColumns, ProDescriptionsItemProps } from '@ant-design/pro-components';
 import { App, Button, List, Modal, Popconfirm, Select, Space, Tag, Typography } from 'antd';
 import { alignProColumns, GLOBAL_DOC_LIST_FIELD_RANK } from '../../../../apps/kuaizhizao/pages/sales-management/shared/documentFieldAlignment';
-import { renderSystemActiveTag, renderSystemYesNoTag, SystemUserAvatar } from '../../utils/systemListPresentation';
+import {
+  renderSystemActiveTag,
+  renderSystemYesNoTag,
+  SystemUserAvatar,
+  UserOauthBindingIcons,
+} from '../../utils/systemListPresentation';
 import { renderInlineMarkerTagGroupPreview } from '../../../../components/inline-marker-tag-preview';
 import { UNI_TABLE_MARKER_BADGE_COLUMN_DEFAULTS } from '../../../../utils/uniTableLayoutColumns';
 import { buildDocumentAuditColumns } from '../../../../apps/kuaizhizao/pages/shared/documentAuditColumns';
@@ -600,12 +605,27 @@ const UserListPage: React.FC = () => {
     {
       title: t('field.user.username'),
       dataIndex: 'username',
-      width: 140,
-      minWidth: 140,
+      width: 168,
+      minWidth: 168,
       uniTableKeepWidth: true,
       resizable: false,
       ellipsis: true,
       sorter: true,
+      render: (_, record) => (
+        <span
+          style={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            maxWidth: '100%',
+            minWidth: 0,
+          }}
+        >
+          <Typography.Text ellipsis style={{ margin: 0, minWidth: 0 }}>
+            {record.username}
+          </Typography.Text>
+          <UserOauthBindingIcons bindings={record.oauth_bindings} t={t} />
+        </span>
+      ),
     },
     {
       title: t('field.user.fullName'),
@@ -821,7 +841,7 @@ const UserListPage: React.FC = () => {
         <UniTable<User>
         viewTypes={['table', 'help']}
           helpViewConfig={buildListPageHelpViewConfig('system.users')}
-        columnPersistenceId="pages.system.users.list-v8"
+        columnPersistenceId="pages.system.users.list-v9"
         actionRef={actionRef}
         columns={columns}
         request={async (params, _, __, searchFormValues) => {

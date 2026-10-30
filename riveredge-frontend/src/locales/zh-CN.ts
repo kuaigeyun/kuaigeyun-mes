@@ -32628,6 +32628,14 @@ export default {
   'pages.dashboard.updateLog.entries.oqc-pull-preview-summarize-r01.title': '修复出库检验从发货通知取单报错',
   'pages.dashboard.updateLog.entries.oqc-pull-preview-summarize-r01.description':
     '补全 OQC 取单候选列表对检验辅助函数的引用，从发货通知单创建出货检验单时不再出现未定义错误。',
+  'pages.dashboard.updateLog.entries.mobile-approval-branch-decision-r01.title':
+    '手机审批支持选择是否总经理特批等分支',
+  'pages.dashboard.updateLog.entries.mobile-approval-branch-decision-r01.description':
+    '与 PC 审核弹窗一致：当前节点需选边时，详情底栏上方展示选项按钮，选定后再可同意并通过 instance_data_patch 写入。',
+  'pages.dashboard.updateLog.entries.user-list-oauth-bind-icons-r01.title':
+    '账户列表用户名旁显示企微钉钉飞书绑定图标',
+  'pages.dashboard.updateLog.entries.user-list-oauth-bind-icons-r01.description':
+    '已扫码绑定企业微信、钉钉或飞书的用户，在用户名右侧显示对应小图标，悬停可查看绑定说明。',
   'pages.dashboard.updateLog.entries.approval-or-sign-notify-all-pending-r01.title':
     '修复或签多人待办只推送给其中一人',
   'pages.dashboard.updateLog.entries.approval-or-sign-notify-all-pending-r01.description':
@@ -43246,6 +43254,9 @@ export default {
 
   // 用户/账户管理
   'field.user.username': '用户名',
+  'field.user.oauthBoundWecom': '已绑定企业微信',
+  'field.user.oauthBoundDingtalk': '已绑定钉钉',
+  'field.user.oauthBoundFeishu': '已绑定飞书',
   'field.user.avatar': '头像',
   'field.user.fullName': '姓名',
   'field.user.email': '邮箱',

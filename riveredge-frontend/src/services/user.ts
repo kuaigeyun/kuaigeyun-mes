@@ -14,6 +14,13 @@ import { requestDisplayResolve, requestDisplaySearch } from './displayContract';
 /**
  * 用户信息接口
  */
+/** 用户列表：第三方扫码登录是否已绑定 */
+export interface UserOauthBindings {
+  wecom?: boolean;
+  dingtalk?: boolean;
+  feishu?: boolean;
+}
+
 export interface User {
   id: number;
   uuid: string;
@@ -44,6 +51,7 @@ export interface User {
     code: string;
     role_type?: string;
   }>;
+  oauth_bindings?: UserOauthBindings | null;
   last_login?: string;
   created_at: string;
   updated_at: string;

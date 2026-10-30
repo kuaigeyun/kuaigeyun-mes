@@ -116,6 +116,14 @@ class UserResponse(SoilUserResponse):
     model_config = ConfigDict(from_attributes=True)
 
 
+class UserOauthBindings(BaseModel):
+    """用户第三方扫码登录是否已绑定（列表角标用，不含联系方式手填字段）。"""
+
+    wecom: bool = Field(False, description="是否已绑定企业微信")
+    dingtalk: bool = Field(False, description="是否已绑定钉钉")
+    feishu: bool = Field(False, description="是否已绑定飞书")
+
+
 class UserListItem(BaseModel):
     """
     用户列表项 Schema
@@ -138,6 +146,9 @@ class UserListItem(BaseModel):
     position_uuid: Optional[str] = Field(None, description="所属职位UUID（用于显示）")
     position: Optional[dict] = Field(None, description="职位信息（如果关联）")
     roles: Optional[List[dict]] = Field(None, description="角色列表（如果关联）")
+    oauth_bindings: Optional[UserOauthBindings] = Field(
+        None, description="企微/钉钉/飞书扫码登录绑定标志"
+    )
     last_login: Optional[datetime] = Field(None, description="最后登录时间")
     created_at: datetime = Field(..., description="创建时间")
     updated_at: datetime = Field(..., description="更新时间")
