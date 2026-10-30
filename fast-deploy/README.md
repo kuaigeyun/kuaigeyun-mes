@@ -37,7 +37,8 @@ cd riveredge
 | **构建并发布 Web**（推 `kuaigeyun-dist`，主仓只保留源码） | `BUILD_WEB_SKIP_HISTORY_REWRITE=1 ./fast-deploy/build.web.sh` |
 | **部署机同步 Web dist** | `./fast-deploy/deploy.sh install-web-dist`（`update` 默认自动同步） |
 | **发布 AOCI 索引** | `./fast-deploy/publish.aoci.sh` → `kuaigeyun-aoci` |
-| **源码 + AOCI 一起推送（推荐）** | `./fast-deploy/push.sh [remote] [branch]` |
+| **推送主仓源码** | `./fast-deploy/push.sh [remote] [branch]`（默认只推源码） |
+| **源码 + AOCI 一次推** | `PUSH_WITH_AOCI=1 ./fast-deploy/push.sh [remote] [branch]` |
 | **完整 AOCI/Git SOP** | [`docs/aoci-git-push-sop.md`](../docs/aoci-git-push-sop.md) |
 | **克隆后安装 AOCI** | `./fast-deploy/deploy.sh install-aoci` |
 | **移动端 H5**（本地构建 → `web-dist`） | [`build.mobile.web.sh`](build.mobile.web.sh) |
