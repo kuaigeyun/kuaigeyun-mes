@@ -39,6 +39,8 @@ export const ROUTES = {
   WORK_ORDERS: `${APP_BASE}/production-execution/work-orders`,
   OUTSOURCE_WORK_ORDERS: `${APP_BASE}/outsource-management/outsource-work-orders`,
   OUTSOURCE_ORDERS: `${APP_BASE}/outsource-management/outsource-orders`,
+  OUTSOURCE_RECEIPT: `${APP_BASE}/outsource-management/outsource-receipt`,
+  OUTSOURCE_SETTLEMENTS: `${APP_BASE}/outsource-management/settlements`,
   REPORTING: `${APP_BASE}/production-execution/reporting`,
   PACKING_BINDING: `${APP_BASE}/production-execution/packing-binding`,
   INSTALL_EXECUTION: `${APP_BASE}/after-sales-service/install-execution`,

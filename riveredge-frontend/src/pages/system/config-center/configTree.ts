@@ -954,6 +954,17 @@ export const AUTOMATION_CATEGORIES: ConfigCategory[] = createCategories({
       sectionDescriptionKey: 'pages.system.configCenter.paramSection.automation_quality_auto_create_desc',
     },
     {
+      key: 'quality.auto_push_purchase_receipt_after_iqc_pass',
+      nameKey: 'pages.system.configCenter.param.quality_auto_push_purchase_receipt_after_iqc_pass',
+      descriptionKey:
+        'pages.system.configCenter.param.quality_auto_push_purchase_receipt_after_iqc_pass_desc',
+      source: 'business_config',
+      sourcePath: 'parameters.quality.auto_push_purchase_receipt_after_iqc_pass',
+      type: 'boolean',
+      sectionKey: 'automation.quality_auto_create',
+      sectionNameKey: 'pages.system.configCenter.paramSection.automation_quality_auto_create',
+    },
+    {
       key: 'quality.auto_create_ipqc_on_reporting',
       nameKey: 'pages.system.configCenter.param.quality_auto_create_ipqc_on_reporting',
       descriptionKey: 'pages.system.configCenter.param.quality_auto_create_ipqc_on_reporting_desc',

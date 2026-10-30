@@ -4185,11 +4185,11 @@ const MaterialSourceTab: React.FC<MaterialSourceTabProps> = ({
       bordered
       style={{
         marginBottom: 16,
-        backgroundColor: '#fafafa',
+        backgroundColor: token.colorFillAlter,
         borderColor: token.colorBorder,
         borderRadius: token.borderRadius,
       }}
-      styles={{ body: { padding: 16 } }}
+      styles={{ body: { padding: 16, backgroundColor: token.colorFillAlter } }}
     >
       <Row gutter={16}>
         <Col span={12}>

@@ -56,6 +56,10 @@ class OtherExpenseApplication(BaseModel):
 
     notes = fields.TextField(null=True, description="备注")
     attachments = fields.JSONField(null=True, description="附件")
+    related_purchase_receipts = fields.JSONField(
+        null=True,
+        description="关联采购入库单 [{id, code}]",
+    )
     payable_recognition = fields.CharField(
         max_length=32,
         default="on_receipt",

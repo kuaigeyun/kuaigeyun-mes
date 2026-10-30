@@ -9,7 +9,11 @@ from typing import Any, Dict, List, Optional
 from pydantic import ConfigDict, Field, field_validator
 
 from core.schemas.base import BaseSchema
-from apps.kuaizhizao.schemas.other_voucher import OtherVoucherLineInput, OtherVoucherLineResponse
+from apps.kuaizhizao.schemas.other_voucher import (
+    OtherVoucherLineInput,
+    OtherVoucherLineResponse,
+    RelatedPurchaseReceiptRef,
+)
 
 
 class OtherExpenseApplicationCreate(BaseSchema):
@@ -32,6 +36,7 @@ class OtherExpenseApplicationCreate(BaseSchema):
         max_length=32,
         alias="payableRecognition",
     )
+    related_purchase_receipts: Optional[List[RelatedPurchaseReceiptRef]] = None
     lines: List[OtherVoucherLineInput]
 
     @field_validator("lines")
@@ -61,6 +66,7 @@ class OtherExpenseApplicationUpdate(BaseSchema):
         max_length=32,
         alias="payableRecognition",
     )
+    related_purchase_receipts: Optional[List[RelatedPurchaseReceiptRef]] = None
     lines: Optional[List[OtherVoucherLineInput]] = None
 
 
@@ -93,6 +99,7 @@ class OtherExpenseApplicationResponse(BaseSchema):
         max_length=32,
         alias="payableRecognition",
     )
+    related_purchase_receipts: Optional[List[RelatedPurchaseReceiptRef]] = None
     created_at: Optional[datetime] = None
     updated_at: Optional[datetime] = None
     created_by_name: Optional[str] = None

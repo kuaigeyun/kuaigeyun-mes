@@ -20,11 +20,16 @@ from apps.kuaizhizao.schemas.other_expense_application import (
     OtherExpenseApplicationUpdate,
 )
 from apps.kuaizhizao.schemas.other_voucher import OtherVoucherLineInput, OtherVoucherLineResponse
+from apps.kuaizhizao.services.document_action_policy.other_expense import (
+    is_other_expense_draft_status,
+    is_other_expense_rejected_status,
+)
 from apps.kuaizhizao.services.document_action_policy.other_expense_application import (
     assert_other_expense_application_capability,
     derive_other_expense_application_capabilities,
 )
 from apps.kuaizhizao.services.finance_misc_category_service import FinanceMiscCategoryService
+from apps.kuaizhizao.services.other_expense_service import OtherExpenseService
 from apps.kuaizhizao.services.other_voucher_codes import allocate_other_expense_application_code
 from core.utils.timezone_utils import resolve_business_datetime
 from infra.exceptions.exceptions import BusinessLogicError, NotFoundError, ValidationError
@@ -151,6 +156,25 @@ class OtherExpenseApplicationService(AppBaseService[OtherExpenseApplication]):
             audit_enabled=True,
         )
 
+    async def _auto_submit_when_audit_disabled(
+        self, tenant_id: int, application_id: int, user_id: int
+    ) -> OtherExpenseApplicationResponse:
+        """未开启审核流程时，保存后自动提交并自动通过（与 submit_application 无审分支一致）。"""
+        audit_required = await self._config.check_audit_required(
+            tenant_id, "other_expense_application"
+        )
+        if audit_required:
+            return await self.get_by_id(tenant_id, application_id)
+        head = await OtherExpenseApplication.get_or_none(
+            tenant_id=tenant_id, id=application_id, deleted_at__isnull=True
+        )
+        if not head:
+            raise NotFoundError(f"其他费用支出申请不存在: {application_id}")
+        st = str(head.status or "")
+        if is_other_expense_draft_status(st) or is_other_expense_rejected_status(st):
+            return await self.submit_application(tenant_id, application_id, user_id)
+        return await self.get_by_id(tenant_id, application_id)
+
     async def create_application(
         self, tenant_id: int, data: OtherExpenseApplicationCreate, created_by: int
     ) -> OtherExpenseApplicationResponse:
@@ -173,6 +197,13 @@ class OtherExpenseApplicationService(AppBaseService[OtherExpenseApplication]):
             supplier_id,
             getattr(data, "payable_recognition", None),
         )
+        expense_svc = OtherExpenseService()
+        related_receipts = await expense_svc.normalize_related_purchase_receipts(
+            tenant_id,
+            counterparty_kind=data.counterparty_kind or "none",
+            counterparty_id=supplier_id,
+            related=data.related_purchase_receipts,
+        )
         async with in_transaction():
             head = await OtherExpenseApplication.create(
                 tenant_id=tenant_id,
@@ -184,7 +215,7 @@ class OtherExpenseApplicationService(AppBaseService[OtherExpenseApplication]):
                 total_amount=total,
                 pushed_amount=Decimal("0"),
                 remaining_amount=total,
-                payment_method=data.payment_method,
+                payment_method=str(data.payment_method or "银行转账"),
                 bank_account_id=data.bank_account_id,
                 bank_account=data.bank_account,
                 status="Draft",
@@ -194,6 +225,7 @@ class OtherExpenseApplicationService(AppBaseService[OtherExpenseApplication]):
                 project_name=data.project_name,
                 notes=data.notes,
                 attachments=data.attachments,
+                related_purchase_receipts=related_receipts,
                 payable_recognition=payable_recognition,
                 created_by=created_by,
                 created_by_name=user["name"],
@@ -205,7 +237,7 @@ class OtherExpenseApplicationService(AppBaseService[OtherExpenseApplication]):
                     tenant_id=tenant_id, application_id=head.id, **row
                 )
             head_id = head.id
-        return await self.get_by_id(tenant_id, head_id)
+        return await self._auto_submit_when_audit_disabled(tenant_id, head_id, created_by)
 
     async def get_by_id(self, tenant_id: int, application_id: int) -> OtherExpenseApplicationResponse:
         head = await OtherExpenseApplication.get_or_none(
@@ -264,7 +296,26 @@ class OtherExpenseApplicationService(AppBaseService[OtherExpenseApplication]):
         lines_provided = "lines" in dump
         dump.pop("lines", None)
         user = await self.get_user_info(updated_by)
-        payment_method = str(dump.get("payment_method") or head.payment_method or "")
+        payment_method = str(dump.get("payment_method") or head.payment_method or "银行转账")
+        if "related_purchase_receipts" in dump:
+            cp_kind = str(
+                dump.get("counterparty_kind") or head.counterparty_kind or "none"
+            )
+            cp_id = dump.get("counterparty_id")
+            if cp_id is None:
+                cp_id = head.counterparty_id
+            supplier_id = (
+                int(cp_id)
+                if str(cp_kind).lower() == "supplier" and cp_id is not None
+                else None
+            )
+            expense_svc = OtherExpenseService()
+            dump["related_purchase_receipts"] = await expense_svc.normalize_related_purchase_receipts(
+                tenant_id,
+                counterparty_kind=cp_kind,
+                counterparty_id=supplier_id,
+                related=dump.get("related_purchase_receipts"),
+            )
         async with in_transaction():
             if lines_provided and data.lines is not None:
                 total, line_rows = await self._sum_and_validate_lines(
@@ -282,7 +333,9 @@ class OtherExpenseApplicationService(AppBaseService[OtherExpenseApplication]):
             dump["updated_by"] = updated_by
             dump["updated_by_name"] = user["name"]
             await head.update_from_dict(dump).save()
-        return await self.get_by_id(tenant_id, application_id)
+        return await self._auto_submit_when_audit_disabled(
+            tenant_id, application_id, updated_by
+        )
 
     async def delete_application(self, tenant_id: int, application_id: int) -> None:
         head = await OtherExpenseApplication.get_or_none(

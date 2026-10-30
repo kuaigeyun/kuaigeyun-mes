@@ -119,6 +119,11 @@ async def get_quality_effective_config(tenant_id: int) -> QualityEffectiveConfig
             "oqc_on_shipment_notice_notify": bool(q.get("auto_create_oqc_on_shipment_notice_notify", False)),
             "oqc_on_sales_delivery": bool(q.get("auto_create_oqc_on_sales_delivery", False)),
         },
+        "auto_push": {
+            "purchase_receipt_after_iqc_pass": bool(
+                q.get("auto_push_purchase_receipt_after_iqc_pass", False)
+            ),
+        },
         "gate": {
             "require_iqc_before_receipt_confirm": bool(q.get("require_incoming_inspection_for_receipt", False)),
             "require_iqc_before_customer_material_confirm": bool(
@@ -145,8 +150,9 @@ def validate_quality_business_parameters(quality_params: Dict[str, Any]) -> None
     iqc_auto = bool(quality_params.get("auto_create_iqc_on_purchase_receipt", False))
     iqc_gate = bool(quality_params.get("require_incoming_inspection_for_receipt", False))
     cm_iqc_gate = bool(quality_params.get("require_incoming_inspection_for_customer_material", False))
-    if not incoming and (iqc_auto or iqc_gate or cm_iqc_gate):
-        raise ValidationError("未启用来料检验时，不能开启来料自动建单或收货门禁")
+    iqc_auto_push = bool(quality_params.get("auto_push_purchase_receipt_after_iqc_pass", False))
+    if not incoming and (iqc_auto or iqc_gate or cm_iqc_gate or iqc_auto_push):
+        raise ValidationError("未启用来料检验时，不能开启来料自动建单、自动下推入库或收货门禁")
     outsource = bool(quality_params.get("outsource_inspection", True))
     osqc_auto = bool(quality_params.get("auto_create_osqc_on_outsource_receipt", False))
     osqc_gate = bool(quality_params.get("require_outsource_inspection_for_receipt", False))

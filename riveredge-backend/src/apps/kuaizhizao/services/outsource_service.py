@@ -33,6 +33,7 @@ from apps.kuaizhizao.schemas.outsource_order import (
     OutsourceOrderResponse,
     OutsourceOrderListResponse,
     OutsourceOptionResponse,
+    OutsourceOrderRegisterReceipt,
 )
 from apps.master_data.models.supplier import Supplier
 from apps.kuaizhizao.services.over_report_rules import (
@@ -505,7 +506,11 @@ class OutsourceService(AppBaseService[OutsourceOrder]):
         if not outsource_order:
             raise NotFoundError(f"委外单不存在: {outsource_order_id}")
 
-        return OutsourceOrderResponse.model_validate(outsource_order)
+        from apps.kuaizhizao.services.document_lifecycle_service import get_outsource_order_lifecycle
+
+        payload = OutsourceOrderResponse.model_validate(outsource_order).model_dump()
+        payload["lifecycle"] = get_outsource_order_lifecycle(outsource_order)
+        return OutsourceOrderResponse.model_validate(payload)
 
     async def list_outsource_orders(
         self,
@@ -595,8 +600,15 @@ class OutsourceService(AppBaseService[OutsourceOrder]):
         order_clause = order_by if order_by else "-created_at"
         outsource_orders = await query.offset(skip).limit(limit).order_by(order_clause).all()
 
+        from apps.kuaizhizao.services.document_lifecycle_service import get_outsource_order_lifecycle
+
+        rows: list[dict] = []
+        for row in outsource_orders:
+            item = OutsourceOrderListResponse.model_validate(row).model_dump()
+            item["lifecycle"] = get_outsource_order_lifecycle(row)
+            rows.append(item)
         return {
-            "data": [OutsourceOrderListResponse.model_validate(os).model_dump() for os in outsource_orders],
+            "data": rows,
             "total": total,
             "success": True,
         }
@@ -637,12 +649,17 @@ class OutsourceService(AppBaseService[OutsourceOrder]):
             # 如果状态为completed或cancelled，不允许更新
             if outsource_order.status in ['completed', 'cancelled']:
                 raise BusinessLogicError(f"委外单状态为 {outsource_order.status}，不允许更新")
+            if outsource_order.status != "draft":
+                raise BusinessLogicError("仅草稿可编辑；已下达请使用撤回下达，执行中请使用登记收货或完成")
 
             # 获取更新人信息
             user_info = await self.get_user_info(updated_by)
 
             # 更新字段
             update_dict = outsource_order_data.model_dump(exclude_unset=True, exclude_none=True)
+            if "status" in update_dict and update_dict["status"] != "draft":
+                raise BusinessLogicError("状态须通过下达、撤回下达、开始执行、登记收货或完成变更")
+            update_dict.pop("status", None)
 
             # 如果更新了单价或数量，重新计算总金额
             if 'unit_price' in update_dict or 'outsource_quantity' in update_dict:
@@ -716,9 +733,8 @@ class OutsourceService(AppBaseService[OutsourceOrder]):
             if not outsource_order:
                 raise NotFoundError(f"委外单不存在: {outsource_order_id}")
 
-            # 如果状态为completed或in_progress，不允许删除
-            if outsource_order.status in ['completed', 'in_progress']:
-                raise BusinessLogicError(f"委外单状态为 {outsource_order.status}，不允许删除")
+            if outsource_order.status != "draft":
+                raise BusinessLogicError("仅草稿可删除；已下达请使用撤回下达回到草稿后再删")
 
             # 获取删除人信息
             user_info = await self.get_user_info(deleted_by)
@@ -730,6 +746,163 @@ class OutsourceService(AppBaseService[OutsourceOrder]):
             await outsource_order.save()
 
             logger.info(f"删除委外单成功: {outsource_order.code}")
+
+    async def _get_outsource_order_row(
+        self,
+        tenant_id: int,
+        outsource_order_id: int,
+    ) -> OutsourceOrder:
+        row = await OutsourceOrder.filter(
+            tenant_id=tenant_id,
+            id=outsource_order_id,
+            deleted_at__isnull=True,
+        ).first()
+        if not row:
+            raise NotFoundError(f"委外单不存在: {outsource_order_id}")
+        return row
+
+    @staticmethod
+    def _validate_outsource_receipt_quantities(
+        *,
+        outsource_quantity: Decimal,
+        received_quantity: Decimal,
+        qualified_quantity: Decimal,
+        unqualified_quantity: Decimal,
+    ) -> None:
+        if received_quantity < 0 or qualified_quantity < 0 or unqualified_quantity < 0:
+            raise ValidationError("收货数量不能为负数")
+        if received_quantity > outsource_quantity:
+            raise BusinessLogicError(
+                f"已接收数量({received_quantity})不能超过委外数量({outsource_quantity})"
+            )
+        if qualified_quantity + unqualified_quantity != received_quantity:
+            raise BusinessLogicError("合格数量与不合格数量之和须等于已接收数量")
+
+    async def release_outsource_order(
+        self,
+        tenant_id: int,
+        outsource_order_id: int,
+        updated_by: int,
+    ) -> OutsourceOrderResponse:
+        async with in_transaction():
+            row = await self._get_outsource_order_row(tenant_id, outsource_order_id)
+            if row.status != "draft":
+                raise BusinessLogicError(f"当前状态为 {row.status}，仅草稿可下达")
+            user_info = await self.get_user_info(updated_by)
+            row.status = "released"
+            row.updated_by = updated_by
+            row.updated_by_name = user_info["name"]
+            await row.save()
+        return await self.get_outsource_order_by_id(tenant_id, outsource_order_id)
+
+    @staticmethod
+    def can_revoke_outsource_order_release(record: OutsourceOrder) -> bool:
+        if str(getattr(record, "status", "") or "").strip() != "released":
+            return False
+        if getattr(record, "purchase_receipt_id", None):
+            return False
+        recv = Decimal(str(getattr(record, "received_quantity", 0) or 0))
+        if recv > 0:
+            return False
+        if getattr(record, "actual_start_date", None):
+            return False
+        return True
+
+    async def revoke_outsource_order_release(
+        self,
+        tenant_id: int,
+        outsource_order_id: int,
+        updated_by: int,
+    ) -> OutsourceOrderResponse:
+        async with in_transaction():
+            row = await self._get_outsource_order_row(tenant_id, outsource_order_id)
+            if not self.can_revoke_outsource_order_release(row):
+                raise BusinessLogicError("当前不可撤回下达（须为已下达且未入库、未收货、未开始执行）")
+            user_info = await self.get_user_info(updated_by)
+            row.status = "draft"
+            row.updated_by = updated_by
+            row.updated_by_name = user_info["name"]
+            await row.save()
+        return await self.get_outsource_order_by_id(tenant_id, outsource_order_id)
+
+    async def start_outsource_order(
+        self,
+        tenant_id: int,
+        outsource_order_id: int,
+        updated_by: int,
+    ) -> OutsourceOrderResponse:
+        async with in_transaction():
+            row = await self._get_outsource_order_row(tenant_id, outsource_order_id)
+            if row.status != "released":
+                raise BusinessLogicError(f"当前状态为 {row.status}，仅已下达可开始执行")
+            user_info = await self.get_user_info(updated_by)
+            row.status = "in_progress"
+            if not row.actual_start_date:
+                row.actual_start_date = resolve_business_datetime()
+            row.updated_by = updated_by
+            row.updated_by_name = user_info["name"]
+            await row.save()
+        return await self.get_outsource_order_by_id(tenant_id, outsource_order_id)
+
+    async def register_outsource_order_receipt(
+        self,
+        tenant_id: int,
+        outsource_order_id: int,
+        receipt_data: OutsourceOrderRegisterReceipt,
+        updated_by: int,
+    ) -> OutsourceOrderResponse:
+        async with in_transaction():
+            row = await self._get_outsource_order_row(tenant_id, outsource_order_id)
+            if row.status not in ("released", "in_progress"):
+                raise BusinessLogicError(f"当前状态为 {row.status}，无法登记收货")
+            out_qty = Decimal(str(row.outsource_quantity or 0))
+            recv = Decimal(str(receipt_data.received_quantity))
+            qual = Decimal(str(receipt_data.qualified_quantity))
+            unqual = Decimal(str(receipt_data.unqualified_quantity))
+            self._validate_outsource_receipt_quantities(
+                outsource_quantity=out_qty,
+                received_quantity=recv,
+                qualified_quantity=qual,
+                unqualified_quantity=unqual,
+            )
+            user_info = await self.get_user_info(updated_by)
+            row.received_quantity = recv
+            row.qualified_quantity = qual
+            row.unqualified_quantity = unqual
+            if row.status == "released":
+                row.status = "in_progress"
+                if not row.actual_start_date:
+                    row.actual_start_date = resolve_business_datetime()
+            row.updated_by = updated_by
+            row.updated_by_name = user_info["name"]
+            await row.save()
+        return await self.get_outsource_order_by_id(tenant_id, outsource_order_id)
+
+    async def complete_outsource_order(
+        self,
+        tenant_id: int,
+        outsource_order_id: int,
+        updated_by: int,
+    ) -> OutsourceOrderResponse:
+        async with in_transaction():
+            row = await self._get_outsource_order_row(tenant_id, outsource_order_id)
+            if row.status != "in_progress":
+                raise BusinessLogicError(f"当前状态为 {row.status}，仅执行中可完成")
+            out_qty = Decimal(str(row.outsource_quantity or 0))
+            recv = Decimal(str(row.received_quantity or 0))
+            if out_qty <= 0:
+                raise BusinessLogicError("委外数量无效，无法完成")
+            if recv < out_qty:
+                raise BusinessLogicError(
+                    f"已接收数量({recv})未达到委外数量({out_qty})，请先登记收货"
+                )
+            user_info = await self.get_user_info(updated_by)
+            row.status = "completed"
+            row.actual_end_date = resolve_business_datetime()
+            row.updated_by = updated_by
+            row.updated_by_name = user_info["name"]
+            await row.save()
+        return await self.get_outsource_order_by_id(tenant_id, outsource_order_id)
 
     async def link_purchase_receipt(
         self,
@@ -788,5 +961,5 @@ class OutsourceService(AppBaseService[OutsourceOrder]):
             await outsource_order.save()
 
             logger.info(f"委外单 {outsource_order.code} 关联采购入库单 {purchase_receipt.receipt_code} 成功")
-            return OutsourceOrderResponse.model_validate(outsource_order)
+        return await self.get_outsource_order_by_id(tenant_id, outsource_order_id)
 

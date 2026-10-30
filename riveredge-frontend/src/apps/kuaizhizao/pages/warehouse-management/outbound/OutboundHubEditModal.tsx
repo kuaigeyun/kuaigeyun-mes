@@ -20,6 +20,10 @@ import {
   useOutboundOperatorSelect,
 } from './outboundEntryShared';
 import { fetchStorageLocationsForWarehouse } from '../inbound/inboundPoReceiptEntryUtils';
+import {
+  lineLocationSelectionRequired,
+  probeWarehouseHasLocations,
+} from '../../../../../components/uni-wh-dropdown';
 import OutboundSerialPickerField from './OutboundSerialPickerField';
 import {
   filterWarehouseTrackingColumns,
@@ -137,6 +141,7 @@ export const OutboundHubEditModal: React.FC<OutboundHubEditModalProps> = ({
 
   const [pickingWarehouseOptions, setPickingWarehouseOptions] = useState<WarehouseSelectOption[]>([]);
   const [deliveryWarehouseOptions, setDeliveryWarehouseOptions] = useState<WarehouseSelectOption[]>([]);
+  const [whHasLoc, setWhHasLoc] = useState<Record<number, boolean>>({});
   const [locOptionsByWarehouse, setLocOptionsByWarehouse] = useState<
     Record<number, { value: number; label: string; code: string }[]>
   >({});
@@ -540,11 +545,15 @@ export const OutboundHubEditModal: React.FC<OutboundHubEditModalProps> = ({
       ];
       await Promise.all(
         whIds.map(async (whId) => {
-          const opts = await fetchStorageLocationsForWarehouse(whId);
+          const [opts, hasLoc] = await Promise.all([
+            fetchStorageLocationsForWarehouse(whId),
+            probeWarehouseHasLocations(whId),
+          ]);
           if (cancelled) return;
           setLocOptionsByWarehouse((prev) =>
             prev[whId]?.length ? prev : { ...prev, [whId]: opts },
           );
+          setWhHasLoc((prev) => ({ ...prev, [whId]: hasLoc }));
         }),
       );
     })();
@@ -707,6 +716,35 @@ export const OutboundHubEditModal: React.FC<OutboundHubEditModalProps> = ({
       messageApi.warning(t('app.kuaizhizao.warehouseOutbound.msg.noEditableLines'));
       return;
     }
+    try {
+      for (const it of items) {
+        if (it.id == null) continue;
+        const rid = Number(it.id);
+        const wh = editableDeliveryWarehouses[rid];
+        const warehouseId = Number(wh?.id ?? it.warehouse_id ?? detail.warehouse_id ?? 0);
+        if (!(warehouseId > 0)) {
+          throw new Error(
+            t('app.kuaizhizao.warehouseOutbound.msg.selectLineWarehouse', {
+              material: it.material_code || it.material_name || '-',
+            }),
+          );
+        }
+        const loc = editableDeliveryLocations[rid];
+        const locId = loc?.id != null && loc.id > 0 ? loc.id : null;
+        const locCode = loc?.code?.trim() ? loc.code.trim() : null;
+        const needLoc = await lineLocationSelectionRequired(warehouseId, locId, locCode);
+        if (needLoc) {
+          throw new Error(
+            t('app.kuaizhizao.warehouseOutbound.msg.selectLocationForMaterial', {
+              material: it.material_code || it.material_name || '-',
+            }),
+          );
+        }
+      }
+    } catch (e: unknown) {
+      messageApi.error(e instanceof Error ? e.message : String(e));
+      return;
+    }
     const mappedItems = items
       .filter((it) => it.id != null)
       .map((it) => {
@@ -731,13 +769,6 @@ export const OutboundHubEditModal: React.FC<OutboundHubEditModalProps> = ({
         const loc = editableDeliveryLocations[rid];
         const locId = loc?.id != null && loc.id > 0 ? loc.id : null;
         const locCode = loc?.code?.trim() ? loc.code.trim() : null;
-        if (locId == null && !locCode) {
-          throw new Error(
-            t('app.kuaizhizao.warehouseOutbound.msg.selectLocationForMaterial', {
-              material: it.material_code || it.material_name || '-',
-            }),
-          );
-        }
         const allocs = editableDeliveryBatchAllocs[rid] ?? [];
         const payload: {
           id: number;
@@ -1056,9 +1087,13 @@ export const OutboundHubEditModal: React.FC<OutboundHubEditModalProps> = ({
                       delete next[rid];
                       return next;
                     });
-                    if (whId > 0 && !locOptionsByWarehouse[whId]?.length) {
-                      const opts = await fetchStorageLocationsForWarehouse(whId);
+                    if (whId > 0 && locOptionsByWarehouse[whId] === undefined) {
+                      const [opts, hasLoc] = await Promise.all([
+                        fetchStorageLocationsForWarehouse(whId),
+                        probeWarehouseHasLocations(whId),
+                      ]);
                       setLocOptionsByWarehouse((prev) => ({ ...prev, [whId]: opts }));
+                      setWhHasLoc((prev) => ({ ...prev, [whId]: hasLoc }));
                     }
                   }}
                   showSearch
@@ -1077,6 +1112,13 @@ export const OutboundHubEditModal: React.FC<OutboundHubEditModalProps> = ({
               const whId = Number(editableDeliveryWarehouses[rid]?.id ?? 0);
               const locOpts = whId > 0 ? locOptionsByWarehouse[whId] ?? [] : [];
               const locVal = editableDeliveryLocations[rid]?.id;
+              if (whId > 0 && whHasLoc[whId] === false) {
+                return (
+                  <span className="uni-wh-whole-location-auto">
+                    {t('app.kuaizhizao.warehouseOutbound.pull.wholeLocationAuto')}
+                  </span>
+                );
+              }
               return (
                 <Select
                   size="small"

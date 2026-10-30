@@ -44,6 +44,234 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'purchase-receipt-edit-unidropdown-import-r01',
+    date: '2026-10-30',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-receipt-edit-unidropdown-import-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-receipt-edit-unidropdown-import-r01.description',
+  },
+  {
+    id: 'outsource-order-revoke-release-r03',
+    date: '2026-10-30',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.outsource-order-revoke-release-r03.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.outsource-order-revoke-release-r03.description',
+  },
+  {
+    id: 'outsource-order-progress-row-actions-r02',
+    date: '2026-10-30',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.outsource-order-progress-row-actions-r02.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.outsource-order-progress-row-actions-r02.description',
+  },
+  {
+    id: 'outsource-order-progress-actions-r01',
+    date: '2026-10-30',
+    type: 'feature',
+    titleKey: 'pages.dashboard.updateLog.entries.outsource-order-progress-actions-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.outsource-order-progress-actions-r01.description',
+  },
+  {
+    id: 'outsource-order-list-no-row-drawer-r01',
+    date: '2026-10-30',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.outsource-order-list-no-row-drawer-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.outsource-order-list-no-row-drawer-r01.description',
+  },
+  {
+    id: 'outsource-order-lifecycle-next-r01',
+    date: '2026-10-30',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.outsource-order-lifecycle-next-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.outsource-order-lifecycle-next-r01.description',
+  },
+  {
+    id: 'quality-auto-push-pr-after-iqc-r01',
+    date: '2026-10-30',
+    type: 'feature',
+    titleKey: 'pages.dashboard.updateLog.entries.quality-auto-push-pr-after-iqc-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.quality-auto-push-pr-after-iqc-r01.description',
+  },
+  {
+    id: 'inbound-pull-iqc-scope-r01',
+    date: '2026-10-30',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.inbound-pull-iqc-scope-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.inbound-pull-iqc-scope-r01.description',
+  },
+  {
+    id: 'mobile-wecom-multi-app-tenant-r02',
+    date: '2026-10-30',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.mobile-wecom-multi-app-tenant-r02.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.mobile-wecom-multi-app-tenant-r02.description',
+  },
+  {
+    id: 'finance-payment-account-group-dark-r01',
+    date: '2026-10-30',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.finance-payment-account-group-dark-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.finance-payment-account-group-dark-r01.description',
+  },
+  {
+    id: 'warehouse-whole-location-auto-r01',
+    date: '2026-10-30',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.warehouse-whole-location-auto-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.warehouse-whole-location-auto-r01.description',
+  },
+  {
+    id: 'purchase-push-settlement-gross-r01',
+    date: '2026-10-30',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-push-settlement-gross-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-push-settlement-gross-r01.description',
+  },
+  {
+    id: 'other-expense-supplier-clear-no-receipt-modal-r01',
+    date: '2026-10-30',
+    type: 'fix',
+    titleKey:
+      'pages.dashboard.updateLog.entries.other-expense-supplier-clear-no-receipt-modal-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.other-expense-supplier-clear-no-receipt-modal-r01.description',
+  },
+  {
+    id: 'sales-delivery-pull-location-r01',
+    date: '2026-10-30',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.sales-delivery-pull-location-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.sales-delivery-pull-location-r01.description',
+  },
+  {
+    id: 'other-expense-employee-advance-toggle-r01',
+    date: '2026-10-30',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.other-expense-employee-advance-toggle-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.other-expense-employee-advance-toggle-r01.description',
+  },
+  {
+    id: 'other-expense-application-auto-submit-r01',
+    date: '2026-10-30',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.other-expense-application-auto-submit-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.other-expense-application-auto-submit-r01.description',
+  },
+  {
+    id: 'other-expense-application-form-slim-r01',
+    date: '2026-10-30',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.other-expense-application-form-slim-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.other-expense-application-form-slim-r01.description',
+  },
+  {
+    id: 'mobile-wecom-auto-login-hint-r01',
+    date: '2026-10-30',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.mobile-wecom-auto-login-hint-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.mobile-wecom-auto-login-hint-r01.description',
+  },
+  {
+    id: 'dark-header-site-name-white-r01',
+    date: '2026-10-29',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.dark-header-site-name-white-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.dark-header-site-name-white-r01.description',
+  },
+  {
+    id: 'inspection-plan-code-type-short-r01',
+    date: '2026-10-29',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.inspection-plan-code-type-short-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.inspection-plan-code-type-short-r01.description',
+  },
+  {
+    id: 'work-order-split-by-serial-r01',
+    date: '2026-10-29',
+    type: 'feature',
+    titleKey: 'pages.dashboard.updateLog.entries.work-order-split-by-serial-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.work-order-split-by-serial-r01.description',
+  },
+  {
+    id: 'work-order-list-sn-badge-r01',
+    date: '2026-10-29',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.work-order-list-sn-badge-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.work-order-list-sn-badge-r01.description',
+  },
+  {
+    id: 'work-order-serial-manual-entry-r01',
+    date: '2026-10-29',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.work-order-serial-manual-entry-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.work-order-serial-manual-entry-r01.description',
+  },
+  {
+    id: 'work-order-manual-no-roster-r01',
+    date: '2026-10-29',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.work-order-manual-no-roster-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.work-order-manual-no-roster-r01.description',
+  },
+  {
+    id: 'material-source-card-dark-r01',
+    date: '2026-10-29',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.material-source-card-dark-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.material-source-card-dark-r01.description',
+  },
+  {
+    id: 'shipment-notify-defer-location-r01',
+    date: '2026-10-29',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.shipment-notify-defer-location-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.shipment-notify-defer-location-r01.description',
+  },
+  {
+    id: 'kingdee-material-usable-alloc-r01',
+    date: '2026-10-29',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.kingdee-material-usable-alloc-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.kingdee-material-usable-alloc-r01.description',
+  },
+  {
+    id: 'purchase-requisition-push-po-direct-create-r01',
+    date: '2026-10-29',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-requisition-push-po-direct-create-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-requisition-push-po-direct-create-r01.description',
+  },
+  {
+    id: 'purchase-requisition-unit-inline-push-auto-r01',
+    date: '2026-10-29',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-requisition-unit-inline-push-auto-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-requisition-unit-inline-push-auto-r01.description',
+  },
+  {
+    id: 'demand-push-pr-po-direct-create-r01',
+    date: '2026-10-29',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.demand-push-pr-po-direct-create-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.demand-push-pr-po-direct-create-r01.description',
+  },
+  {
     id: 'oqc-pull-preview-summarize-r01',
     date: '2026-10-29',
     type: 'fix',

@@ -175,11 +175,7 @@ import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
 import { useInvalidateMenuBadgeCounts } from '../../../../../hooks/useInvalidateMenuBadgeCounts'
 import { buildKuaizhizaoPullCreateMenuItems, resolveKuaizhizaoDocumentAction } from '../../../constants/documentActionRegistry'
-import {
-  handoffDemandComputationToPurchaseOrderCreate,
-  handoffDemandComputationToPurchaseRequisitionCreate,
-  handoffDemandComputationToWorkOrderPull,
-} from '../../../utils/documentFlowHandoff'
+import { handoffDemandComputationToWorkOrderPull } from '../../../utils/documentFlowHandoff'
 import { useResourcePermissions } from '../../../../../hooks/useResourcePermissions'
 import { SupplierSelectDropdown } from '../../../../master-data/components/SupplierSelectDropdown'
 import {
@@ -2180,71 +2176,7 @@ const DemandComputationPage: React.FC = () => {
             productionItemIds = selected
           }
         }
-        if (
-          hasPurchase &&
-          !hasProduction &&
-          pushConfig.purchase === 'requisition' &&
-          purchaseRequisitionItemIds &&
-          purchaseRequisitionItemIds.length > 0
-        ) {
-          await handoffDemandComputationToPurchaseRequisitionCreate(
-            navigate,
-            purchaseRequisitionItemIds,
-            undefined,
-            {
-              includeSalesOrderAttachments:
-                showIncludeSalesOrderAttachmentsOption && includeSalesOrderAttachments,
-            },
-          )
-          messageApi.success(
-            t('app.kuaizhizao.documentFlow.openedDownstreamCreate', {
-              target: pushToPurchaseRequisitionAction.targetLabel,
-            }),
-          )
-          setPushPanelRecord(null)
-          setIncludeSalesOrderAttachments(false)
-          invalidateStatistics()
-          actionRef.current?.reload()
-          if (drawerVisible && currentComputation?.id === record.id) {
-            void getDemandComputation(record.id!, true)
-              .then(setCurrentComputation)
-              .catch(() => {})
-            setComputationTrackingRefreshKey((k) => k + 1)
-          }
-          return
-        }
-        if (
-          hasPurchase &&
-          !hasProduction &&
-          pushConfig.purchase === 'purchase_order' &&
-          purchaseOrderItemIds &&
-          purchaseOrderItemIds.length > 0
-        ) {
-          await handoffDemandComputationToPurchaseOrderCreate(
-            navigate,
-            purchaseOrderItemIds,
-            {
-              includeSalesOrderAttachments:
-                showIncludeSalesOrderAttachmentsOption && includeSalesOrderAttachments,
-            },
-          )
-          messageApi.success(
-            t('app.kuaizhizao.documentFlow.openedDownstreamCreate', {
-              target: pushToPurchaseOrderAction.targetLabel,
-            }),
-          )
-          setPushPanelRecord(null)
-          setIncludeSalesOrderAttachments(false)
-          invalidateStatistics()
-          actionRef.current?.reload()
-          if (drawerVisible && currentComputation?.id === record.id) {
-            void getDemandComputation(record.id!, true)
-              .then(setCurrentComputation)
-              .catch(() => {})
-            setComputationTrackingRefreshKey((k) => k + 1)
-          }
-          return
-        }
+        // 仅采购申请 / 仅采购订单：与「工单+采购」一致，确认后直接建单，不跳转新建页 handoff
         if (
           hasProduction &&
           !hasPurchase &&

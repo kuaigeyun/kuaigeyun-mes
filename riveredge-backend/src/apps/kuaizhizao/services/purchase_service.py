@@ -2777,7 +2777,20 @@ class PurchaseService(AppBaseService[PurchaseOrder]):
         pull_svc = PurchaseInvoicePullService()
         oid = int(order_model.id)
         code = str(order_model.order_code or oid)
-        order_total = quantize_money(Decimal(str(order_model.total_amount or 0)))
+        from apps.kuaizhizao.finance.services.purchase_settlement import (
+            normalize_po_tax_rate_to_percent,
+            rollup_purchase_receipt_header_tax,
+        )
+
+        order_excl = quantize_money(Decimal(str(order_model.total_amount or 0)))
+        stored_net = Decimal(str(getattr(order_model, "net_amount", 0) or 0))
+        if stored_net > 0:
+            order_total = quantize_money(stored_net)
+        else:
+            _, _, order_total = rollup_purchase_receipt_header_tax(
+                order_excl,
+                normalize_po_tax_rate_to_percent(getattr(order_model, "tax_rate", None)),
+            )
         pushed_map = await pull_svc._sum_pushed_totals_by_source(
             tenant_id, "purchase_order", [oid], {oid: code}
         )
@@ -3398,6 +3411,9 @@ class PurchaseService(AppBaseService[PurchaseOrder]):
         if not wh_name:
             raise BusinessLogicError(f"仓库名称未配置: {wh.id}")
 
+        from apps.kuaizhizao.finance.services.purchase_settlement import normalize_po_tax_rate_to_percent
+
+        po_tax_percent = float(normalize_po_tax_rate_to_percent(getattr(order, "tax_rate", None)))
         receipt_data = PurchaseReceiptCreate(
             purchase_order_id=int(order.id),
             purchase_order_code=str(order.order_code or ""),
@@ -3405,6 +3421,8 @@ class PurchaseService(AppBaseService[PurchaseOrder]):
             supplier_name=str(order.supplier_name or ""),
             department_id=getattr(order, "department_id", None),
             department_name=getattr(order, "department_name", None),
+            tax_rate=po_tax_percent if po_tax_percent > 0 else None,
+            currency=str(getattr(order, "currency", None) or "CNY").strip() or "CNY",
             warehouse_id=int(wh.id),
             warehouse_name=wh_name,
             status="草稿",

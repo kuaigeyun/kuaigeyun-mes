@@ -44,6 +44,7 @@ import {
   getPoItemReceivableMax,
   normalizePurchaseOrderDetail,
 } from './inboundPoReceiptEntryUtils';
+import { lineLocationSelectionRequired } from '../../../../../components/uni-wh-dropdown';
 import { loadPullWarehouseReferenceOptions } from '../../../../../components/uni-pull-query';
 import {
   PURCHASE_INBOUND_WH_HOST,
@@ -484,7 +485,8 @@ const InboundPoPullEntryPage: React.FC = () => {
         }
         const locId = lineLoc[it.id];
         const locCode = lineLocCode[it.id];
-        if (!(locId != null && locId > 0) && !String(locCode || '').trim()) {
+        const needLoc = await lineLocationSelectionRequired(wh, locId, locCode);
+        if (needLoc) {
           messageApi.error(
             t('app.kuaizhizao.warehouseInbound.msg.selectLocationForMaterial', {
               material: it.material_code || it.material_name || '-',

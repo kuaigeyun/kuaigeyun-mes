@@ -40,6 +40,8 @@ import { UniMaterialSelect } from '../../../../../components/uni-material-select
 import {
   UniWhDropdown,
   UniWhLocationDropdown,
+  useWarehouseHasLocations,
+  lineLocationSelectionRequired,
 } from '../../../../../components/uni-wh-dropdown';
 import { CustomerSelectDropdown } from '../../../../master-data/components/CustomerSelectDropdown';
 import { warehouseApi } from '../../../services/production';
@@ -132,34 +134,53 @@ function SalesDeliveryCreateLocationCell({
 }) {
   const materialId = Number(AntForm.useWatch(['items', index, 'material_id']) || 0);
   const warehouseId = Number(AntForm.useWatch(['items', index, 'warehouse_id']) || 0);
+  const hasLocations = useWarehouseHasLocations(warehouseId > 0 ? warehouseId : undefined);
   return (
     <>
       <AntForm.Item name={[index, 'location_code']} hidden>
         <Input />
       </AntForm.Item>
-      <AntForm.Item
-        name={[index, 'location_id']}
-        rules={[
-          {
-            required: true,
-            message: t('app.kuaizhizao.warehouseOutbound.msg.selectLocation'),
-          },
-        ]}
-        noStyle
-      >
-        <UniWhLocationDropdown
-          warehouseId={warehouseId > 0 ? warehouseId : undefined}
-          materialId={materialId > 0 ? materialId : undefined}
-          showStock={materialId > 0 && warehouseId > 0}
-          sortByStock={materialId > 0 && warehouseId > 0}
-          allowClear={false}
-          size={DOCUMENT_DETAIL_CONTROL_SIZE}
-          getPopupContainer={getPopupContainerInModal}
-          onChange={(_value, loc) => {
-            formRef.current?.setFieldValue(['items', index, 'location_code'], loc?.code ?? '');
-          }}
-        />
-      </AntForm.Item>
+      {hasLocations === false ? (
+        <>
+          <AntForm.Item name={[index, 'location_id']} hidden>
+            <Input />
+          </AntForm.Item>
+          <span className="uni-wh-whole-location-auto">
+            {t('app.kuaizhizao.warehouseOutbound.pull.wholeLocationAuto')}
+          </span>
+        </>
+      ) : (
+        <AntForm.Item
+          name={[index, 'location_id']}
+          rules={[
+            {
+              validator: async (_, value) => {
+                if (!(warehouseId > 0)) return;
+                const code = formRef.current?.getFieldValue(['items', index, 'location_code']);
+                const need = await lineLocationSelectionRequired(warehouseId, value, code);
+                if (need) {
+                  throw new Error(t('app.kuaizhizao.warehouseOutbound.msg.selectLocation'));
+                }
+              },
+            },
+          ]}
+          noStyle
+        >
+          <UniWhLocationDropdown
+            warehouseId={warehouseId > 0 ? warehouseId : undefined}
+            materialId={materialId > 0 ? materialId : undefined}
+            showStock={materialId > 0 && warehouseId > 0}
+            sortByStock={materialId > 0 && warehouseId > 0}
+            allowClear={false}
+            size={DOCUMENT_DETAIL_CONTROL_SIZE}
+            getPopupContainer={getPopupContainerInModal}
+            disabled={!(warehouseId > 0) || hasLocations === undefined}
+            onChange={(_value, loc) => {
+              formRef.current?.setFieldValue(['items', index, 'location_code'], loc?.code ?? '');
+            }}
+          />
+        </AntForm.Item>
+      )}
     </>
   );
 }

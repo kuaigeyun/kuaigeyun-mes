@@ -1,10 +1,18 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import { ProColumns } from '@ant-design/pro-components';
 import { useTranslation } from 'react-i18next';
 import KuaizhizaoReport from '../../../components/KuaizhizaoReport';
+import { ThemedSegmented } from '../../../../../components/themed-segmented';
+
+/** 呆滞判定：批次 updated_at 早于「今天 − N 天」 */
+type StaleDays = 7 | 14 | 30 | 60 | 90;
+
+const STALE_DAY_OPTIONS: StaleDays[] = [7, 14, 30, 60, 90];
 
 const SlowMovingInventory: React.FC = () => {
   const { t } = useTranslation();
+  const [staleDays, setStaleDays] = useState<StaleDays>(7);
+
   const columns: ProColumns[] = useMemo(
     () => [
       {
@@ -54,13 +62,32 @@ const SlowMovingInventory: React.FC = () => {
     [t],
   );
 
+  const staleOptions = useMemo(
+    () =>
+      STALE_DAY_OPTIONS.map((value) => ({
+        value,
+        label: t('app.kuaizhizao.warehouseReports.staleDaysOption', { days: value }),
+      })),
+    [t],
+  );
+
   return (
     <KuaizhizaoReport
       title={t('app.kuaizhizao.menu.reports.slow-moving-inventory')}
       reportType="slow_moving"
       columns={columns}
-      columnPersistenceId="apps.kuaizhizao.pages.warehouse-management.reports.SlowMovingInventory-v2"
+      columnPersistenceId="apps.kuaizhizao.pages.warehouse-management.reports.SlowMovingInventory-v3"
       summaryFields={['quantity']}
+      params={{ stale_days: staleDays }}
+      beforeSearchButtons={
+        <ThemedSegmented
+          surfaceBackground
+          size="medium"
+          value={staleDays}
+          onChange={(value) => setStaleDays(value as StaleDays)}
+          options={staleOptions}
+        />
+      }
     />
   );
 };

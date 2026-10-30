@@ -94,6 +94,7 @@ export function isQualityParamDisabled(paramKey: string, values: Record<string, 
   if (
     paramKey === 'quality.require_incoming_inspection_for_receipt'
     || paramKey === 'quality.auto_create_iqc_on_purchase_receipt'
+    || paramKey === 'quality.auto_push_purchase_receipt_after_iqc_pass'
     || paramKey === 'quality.require_incoming_inspection_for_customer_material'
   ) {
     return !(incoming && iqcStage);

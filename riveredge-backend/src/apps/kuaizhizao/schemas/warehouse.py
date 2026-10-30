@@ -927,7 +927,9 @@ class PurchaseReceiptBase(BaseSchema):
     review_remarks: Optional[str] = Field(None, description="审核备注")
     status: str = Field("待入库", max_length=20, description="入库状态")
     total_quantity: float = Field(0, ge=0, description="总入库数量")
-    total_amount: float = Field(0, ge=0, description="总金额")
+    total_amount: float = Field(0, ge=0, description="未税合计")
+    tax_amount: float = Field(0, ge=0, description="税额")
+    net_amount: float = Field(0, ge=0, description="价税合计")
     delivery_note: Optional[str] = Field(None, max_length=100, description="送货单号")
     invoice_number: Optional[str] = Field(None, max_length=100, description="发票号")
     notes: Optional[str] = Field(None, description="备注")
@@ -1010,6 +1012,15 @@ class PurchaseReceiptUpdate(PurchaseReceiptBase):
     )
 
 
+class PurchaseReceiptFinanceOutcome(BaseSchema):
+    """采购入库确认后的应付立账结果。"""
+
+    payable_recognition: str = Field(..., description="入库单立账策略")
+    auto_payable_skipped: bool = Field(False, description="是否未在确认入库时自动生成应付")
+    auto_payable_skip_reason: Optional[str] = Field(None, description="未自动立应付的原因")
+    auto_payable_id: Optional[int] = Field(None, description="自动生成的应付单 ID")
+
+
 class PurchaseReceiptResponse(PurchaseReceiptBase):
     """采购入库单响应schema"""
     id: int = Field(..., description="入库单ID")
@@ -1031,6 +1042,9 @@ class PurchaseReceiptResponse(PurchaseReceiptBase):
     )
     items: Optional[List[DocumentLineMaterialPreview]] = Field(
         None, description="明细物料名预览（列表「明细」列）",
+    )
+    finance_outcome: Optional[PurchaseReceiptFinanceOutcome] = Field(
+        None, description="确认入库时的应付立账结果（仅确认接口返回）",
     )
 
     class Config:

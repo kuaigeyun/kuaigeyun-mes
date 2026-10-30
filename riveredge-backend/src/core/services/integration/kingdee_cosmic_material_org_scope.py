@@ -7,14 +7,15 @@ from uuid import UUID
 
 from core.services.data.sync_source_rows import normalize_api_body_to_rows
 from core.services.integration.kingdee_cosmic_material_active import (
-    filter_cosmic_material_rows_active,
+    is_cosmic_material_row_active,
 )
 from core.services.integration.kingdee_cosmic_paths import resolve_kingdee_cosmic_createorg_number
 from core.services.integration.kingdee_cosmic_since_filter import cosmic_paged_response_is_last_page
 from infra.exceptions.exceptions import ValidationError
 
 MATERIALCOMMON_BATCHQUERY_PATH = "kapi/v2/basedata/bd_materialcommon/batchQuery"
-MATERIAL_ORG_SCOPE_SELECT = "masterid.number,enable,status"
+# xkallocationtype=1 与苍穹物料列表「使用状态=可用」一致；仅 enable/status 会多出未分配行
+MATERIAL_ORG_SCOPE_SELECT = "masterid.number,enable,status,xkallocationtype"
 
 
 def _material_number_from_common_row(row: Dict[str, Any]) -> str:
@@ -90,21 +91,20 @@ async def fetch_cosmic_material_org_allowed_numbers(
         # 末页判定必须用过滤前条数；active 过滤后再比 pageSize 会误判末页（曾卡在 999）
         raw_chunk_len = len(chunk)
         if active_only:
-            chunk = filter_cosmic_material_rows_active(
-                [
-                    {
-                        "number": _material_number_from_common_row(r),
-                        "enable": r.get("enable"),
-                        "status": r.get("status"),
-                    }
-                    for r in chunk
-                    if isinstance(r, dict)
-                ]
-            )
-            for row in chunk:
-                num = str(row.get("number") or "").strip()
-                if num:
-                    allowed.add(num)
+            for r in chunk:
+                if not isinstance(r, dict):
+                    continue
+                num = _material_number_from_common_row(r)
+                if not num:
+                    continue
+                if not is_cosmic_material_row_active(
+                    {"enable": r.get("enable"), "status": r.get("status")}
+                ):
+                    continue
+                # 与界面「可用」一致：须已分配（xkallocationtype=1）
+                if str(r.get("xkallocationtype") or "").strip() != "1":
+                    continue
+                allowed.add(num)
         else:
             for row in chunk:
                 if not isinstance(row, dict):

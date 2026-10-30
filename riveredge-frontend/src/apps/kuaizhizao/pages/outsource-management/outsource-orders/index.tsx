@@ -67,7 +67,12 @@ import CodeField from '../../../../../components/code-field';
 import { outsourceOrderApi, workOrderApi } from '../../../services/production';
 import { getApiErrorMessage } from '../../../../../utils/errorHandler';
 import { getAntdModal } from '../../../../../utils/antdAppApis';
-import { getOutsourceOrderLifecycle, buildOutsourceOrderLifecycleValueEnum, resolveOutsourceOrderListApiParams } from '../../../utils/outsourceOrderLifecycle';
+import {
+  getOutsourceOrderLifecycle,
+  buildOutsourceOrderLifecycleValueEnum,
+  resolveOutsourceOrderListApiParams,
+  isOutsourceOrderDraftEditable,
+} from '../../../utils/outsourceOrderLifecycle';
 import { UniLifecycle, UniLifecycleStepper } from '../../../../../components/uni-lifecycle';
 import { DocumentTrackingTimelineBody, useDocumentTracking } from '../../../../../components/document-tracking-panel';
 import { WarehouseTraceBriefPrimaryActions } from '../../warehouse-management/WarehouseTraceBriefFooter';
@@ -93,6 +98,14 @@ import DocumentAttachmentsField from '../../../components/DocumentAttachmentsFie
 import { mapAttachmentsToUploadList, normalizeDocumentAttachments } from '../../../utils/documentAttachments';
 import { withSingleNewShortcutHint } from '../../../../../utils/globalNewShortcut';
 import { buildDocumentListHelpViewConfig, DOCUMENT_LIST_HELP_KEYS } from '../../../../../components/page-help-wiki';
+import { useOptionalLinkedDocumentDetail } from '../../../../../components/linked-document-detail';
+import {
+  OutsourceOrderProgressButtons,
+  OutsourceOrderRegisterReceiptModal,
+  appendOutsourceOrderProgressRowActions,
+  useOutsourceOrderProgressHandlers,
+  type OutsourceOrderProgressRecord,
+} from '../../../components/OutsourceOrderProgressKit';
 const OUTSOURCE_ORDER_CUSTOM_FIELD_TABLE = 'apps_kuaizhizao_outsource_orders';
 const OUTSOURCE_ORDER_HOST_RESOURCE = 'kuaizhizao:outsource-order';
 
@@ -160,6 +173,7 @@ const OO_STAT_SPARK_3 = [3, 4, 5, 6, 5, 7, 8];
 
 export const OutsourceOrdersTable: React.FC = () => {
   const navigate = useNavigate();
+  const linkedDetail = useOptionalLinkedDocumentDetail();
   const { t } = useTranslation();
   const { message: messageApi } = App.useApp();
   const { token } = AntdTheme.useToken();
@@ -208,6 +222,22 @@ export const OutsourceOrdersTable: React.FC = () => {
   const [outsourceOrderDetail, setOutsourceOrderDetail] = useState<OutsourceOrder | null>(null);
 
   const [ooTrackingRefreshKey, setOoTrackingRefreshKey] = useState(0);
+  const [registerReceiptTarget, setRegisterReceiptTarget] = useState<OutsourceOrderProgressRecord | null>(null);
+
+  const refreshAfterOutsourceProgress = useCallback(
+    (updated: OutsourceOrderProgressRecord) => {
+      setStatsVersion((v) => v + 1);
+      invalidateMenuBadgeCounts();
+      actionRef.current?.reload();
+      if (outsourceOrderDetail?.id != null && updated.id === outsourceOrderDetail.id) {
+        setOutsourceOrderDetail(updated as OutsourceOrder);
+        setOoTrackingRefreshKey((k) => k + 1);
+      }
+    },
+    [invalidateMenuBadgeCounts, outsourceOrderDetail?.id],
+  );
+
+  const outsourceProgressHandlers = useOutsourceOrderProgressHandlers(t, refreshAfterOutsourceProgress);
 
   const outsourceOrderTracking = useDocumentTracking(
     detailDrawerVisible && outsourceOrderDetail?.id ? 'outsource_order' : undefined,
@@ -484,17 +514,6 @@ export const OutsourceOrdersTable: React.FC = () => {
     [t],
   );
 
-  const statusFormOptions = useMemo(
-    () => [
-      { label: t('app.kuaizhizao.outsourceOrder.statusDraft'), value: 'draft' },
-      { label: t('app.kuaizhizao.outsourceOrder.statusReleased'), value: 'released' },
-      { label: t('app.kuaizhizao.outsourceOrder.statusInProgress'), value: 'in_progress' },
-      { label: t('app.kuaizhizao.outsourceOrder.statusCompleted'), value: 'completed' },
-      { label: t('app.kuaizhizao.outsourceOrder.statusCancelled'), value: 'cancelled' },
-    ],
-    [t],
-  );
-
   const detailBaseColumns: ProDescriptionsItemProps<OutsourceOrder>[] = useMemo(
     () =>
       alignDescriptionColumns([
@@ -719,6 +738,14 @@ export const OutsourceOrdersTable: React.FC = () => {
 
   const renderOoRowActionNodes = (record: OutsourceOrder): React.ReactNode[] => {
     const nodes: React.ReactNode[] = [];
+    appendOutsourceOrderProgressRowActions(nodes, {
+      record,
+      t,
+      navigate,
+      linkedDetail: linkedDetail ?? null,
+      handlers: outsourceProgressHandlers,
+      onOpenRegisterReceipt: (r) => setRegisterReceiptTarget(r),
+    });
     nodes.push(
       <Button {...rowActionKind('read')}
         key="detail"
@@ -739,7 +766,7 @@ export const OutsourceOrdersTable: React.FC = () => {
         type="link"
         size="small"
         icon={<EditOutlined />}
-        disabled={record.status === 'completed' || record.status === 'cancelled'}
+        disabled={!isOutsourceOrderDraftEditable(record.status)}
         onClick={(e) => {
           e.stopPropagation();
           void handleEditFromRecord(record);
@@ -755,7 +782,7 @@ export const OutsourceOrdersTable: React.FC = () => {
         size="small"
         danger
         icon={<DeleteOutlined />}
-        disabled={record.status === 'completed' || record.status === 'in_progress'}
+        disabled={!isOutsourceOrderDraftEditable(record.status)}
         onClick={(e) => {
           e.stopPropagation();
           handleDeleteFromRecord(record);
@@ -1015,10 +1042,11 @@ export const OutsourceOrdersTable: React.FC = () => {
         key: 'option',
         fixed: 'right',
         hideInSearch: true,
+        uniActionRenderOptions: { directMax: 6, minPrimaryVisible: 4 },
         render: (_, record) => renderOoRowActionNodes(record),
       },
     ], SALES_DOC_LIST_FIELD_RANK),
-    [outsourceCustomFieldColumns, outsourceOrderLifecycleValueEnum, supplierSearchValueEnum, t],
+    [outsourceCustomFieldColumns, outsourceOrderLifecycleValueEnum, outsourceProgressHandlers, supplierSearchValueEnum, linkedDetail, navigate, t],
   );
 
   /**
@@ -1115,10 +1143,6 @@ export const OutsourceOrdersTable: React.FC = () => {
         skipFuzzyPinyinClientFilter
         pinnedTabsField="status"
         pinnedTabsValueEnum={outsourceOrderLifecycleValueEnum}
-        onRow={(record) => ({
-          onClick: () => void handleDetail(record),
-          style: { cursor: 'pointer' },
-        })}
       />
       </ListPageTemplate>
 
@@ -1335,12 +1359,6 @@ export const OutsourceOrdersTable: React.FC = () => {
             min={0}
             fieldProps={{ precision: 2 }}
           />
-          <ProFormSelect
-            name="status"
-            label={t('common.status')}
-            placeholder={t('app.kuaizhizao.outsourceOrder.placeholderStatus')}
-            options={statusFormOptions}
-          />
           <ProFormDatePicker
             name="planned_start_date"
             label={t('app.kuaizhizao.outsourceOrder.fieldPlannedStart')}
@@ -1360,30 +1378,6 @@ export const OutsourceOrdersTable: React.FC = () => {
               t,
               fieldProps: { showTime: true },
             })}
-          />
-          <ProFormDigit
-            name="received_quantity"
-            label={t('app.kuaizhizao.outsourceOrder.fieldReceivedQty')}
-            placeholder={t('app.kuaizhizao.outsourceOrder.placeholderReceivedQty')}
-            initialValue={0}
-            min={0}
-            fieldProps={{ precision: 2 }}
-          />
-          <ProFormDigit
-            name="qualified_quantity"
-            label={t('app.kuaizhizao.outsourceOrder.fieldQualifiedQty')}
-            placeholder={t('app.kuaizhizao.outsourceOrder.placeholderQualifiedQty')}
-            initialValue={0}
-            min={0}
-            fieldProps={{ precision: 2 }}
-          />
-          <ProFormDigit
-            name="unqualified_quantity"
-            label={t('app.kuaizhizao.outsourceOrder.fieldUnqualifiedQty')}
-            placeholder={t('app.kuaizhizao.outsourceOrder.placeholderUnqualifiedQty')}
-            initialValue={0}
-            min={0}
-            fieldProps={{ precision: 2 }}
           />
           <CustomFieldsFormSection
             customFields={outsourceFormCustomFields}
@@ -1412,10 +1406,22 @@ export const OutsourceOrdersTable: React.FC = () => {
         size={DRAWER_CONFIG.HALF_WIDTH}
         extra={
           outsourceOrderDetail ? (
-            <Space>
+            <Space wrap>
+              <OutsourceOrderProgressButtons
+                record={outsourceOrderDetail}
+                t={t}
+                navigate={navigate}
+                linkedDetail={linkedDetail ?? null}
+                handlers={outsourceProgressHandlers}
+                onOpenRegisterReceipt={(r) => setRegisterReceiptTarget(r)}
+                closeDrawer={() => {
+                  setDetailDrawerVisible(false);
+                  setOutsourceOrderDetail(null);
+                }}
+              />
               <Button
                 icon={<EditOutlined />}
-                disabled={outsourceOrderDetail.status === 'completed' || outsourceOrderDetail.status === 'cancelled'}
+                disabled={!isOutsourceOrderDraftEditable(outsourceOrderDetail.status)}
                 onClick={() => void handleEditFromRecord(outsourceOrderDetail)}
               >
                 {t('common.edit')}
@@ -1424,7 +1430,7 @@ export const OutsourceOrdersTable: React.FC = () => {
               <Button
                 danger
                 icon={<DeleteOutlined />}
-                disabled={outsourceOrderDetail.status === 'completed' || outsourceOrderDetail.status === 'in_progress'}
+                disabled={!isOutsourceOrderDraftEditable(outsourceOrderDetail.status)}
                 onClick={(e) => e.stopPropagation()}
               >
                 {t('common.delete')}
@@ -1514,6 +1520,14 @@ export const OutsourceOrdersTable: React.FC = () => {
               }
             : undefined
         }
+      />
+
+      <OutsourceOrderRegisterReceiptModal
+        open={registerReceiptTarget != null}
+        record={registerReceiptTarget}
+        onClose={() => setRegisterReceiptTarget(null)}
+        onSaved={refreshAfterOutsourceProgress}
+        t={t}
       />
     </>
   );

@@ -3,8 +3,11 @@
  */
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { App, InputNumber, Table, Typography } from 'antd';
+import { App, Col, InputNumber, Row, Table, Typography } from 'antd';
 import { useTranslation } from 'react-i18next';
+import { UniDropdown } from '../../../../../components/uni-dropdown';
+import { buildPayableLedgerRecognitionOptions } from '../../../../../utils/documentLedgerRecognition';
+import { formatCurrencyAmount } from '../../../../../utils/format';
 import { FormModalTemplate, MODAL_CONFIG, WAREHOUSE_FORM_DETAIL_TABLE_FRAME_STYLES } from '../../../../../components/layout-templates';
 import { warehouseApi } from '../../../services/production';
 import { formatQuantity } from '../../../../../utils/format';
@@ -41,6 +44,11 @@ type InboundLineItem = {
 type PurchaseReceiptDetail = InboundHubOrder & {
   items?: InboundLineItem[];
   attachments?: unknown;
+  payable_recognition?: string;
+  payableRecognition?: string;
+  total_amount?: number;
+  tax_amount?: number;
+  net_amount?: number;
 };
 
 export type PurchaseReceiptEditModalProps = {
@@ -63,6 +71,11 @@ export const PurchaseReceiptEditModal: React.FC<PurchaseReceiptEditModalProps> =
   const [saving, setSaving] = useState(false);
   const [detail, setDetail] = useState<PurchaseReceiptDetail | null>(null);
   const [editableReceiptQuantities, setEditableReceiptQuantities] = useState<Record<number, number>>({});
+  const [payableRecognition, setPayableRecognition] = useState<string>('on_receipt');
+  const payableLedgerRecognitionOptions = useMemo(
+    () => buildPayableLedgerRecognitionOptions(t),
+    [t],
+  );
 
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
@@ -104,7 +117,11 @@ export const PurchaseReceiptEditModal: React.FC<PurchaseReceiptEditModalProps> =
           onCloseRef.current();
           return;
         }
-        setDetail(merged);
+        setDetail(merged as PurchaseReceiptDetail);
+        const pr = merged as PurchaseReceiptDetail;
+        setPayableRecognition(
+          String(pr.payable_recognition ?? pr.payableRecognition ?? 'on_receipt').trim() || 'on_receipt',
+        );
         const quantities: Record<number, number> = {};
         (merged.items || []).forEach((it) => {
           if (it?.id != null) quantities[Number(it.id)] = Number(it.receipt_quantity ?? 0);
@@ -183,6 +200,7 @@ export const PurchaseReceiptEditModal: React.FC<PurchaseReceiptEditModalProps> =
         warehouse_name: detail.warehouse_name || '',
         status: detail.status || '草稿',
         review_status: detail.review_status || '待审核',
+        payable_recognition: payableRecognition,
         notes: detail.notes || undefined,
         attachments: normalizeDocumentAttachments(detail.attachments),
         items: mappedItems,
@@ -266,6 +284,31 @@ export const PurchaseReceiptEditModal: React.FC<PurchaseReceiptEditModalProps> =
       width={MODAL_CONFIG.LARGE_WIDTH}
       grid={false}
     >
+      <Row gutter={16} style={{ marginBottom: 16 }}>
+        <Col span={12}>
+          <Typography.Text type="secondary">{t('field.document.ledgerRecognition')}</Typography.Text>
+          <UniDropdown
+            style={{ width: '100%', marginTop: 4 }}
+            options={payableLedgerRecognitionOptions}
+            value={payableRecognition}
+            onChange={(val) => setPayableRecognition(String(val ?? 'on_receipt'))}
+          />
+        </Col>
+        <Col span={12}>
+          <Typography.Text type="secondary">{t('app.kuaizhizao.purchaseOrder.col.inclTotal')}</Typography.Text>
+          <div style={{ marginTop: 4 }}>
+            <Typography.Text strong>
+              {formatCurrencyAmount(detail?.net_amount ?? detail?.total_amount ?? 0)}
+            </Typography.Text>
+            {detail?.tax_amount != null && Number(detail.tax_amount) > 0 ? (
+              <Typography.Text type="secondary" style={{ marginLeft: 8 }}>
+                {t('app.kuaizhizao.purchaseOrder.col.exclAmount')}{' '}
+                {formatCurrencyAmount(detail.total_amount ?? 0)}
+              </Typography.Text>
+            ) : null}
+          </div>
+        </Col>
+      </Row>
       <Typography.Text strong style={{ display: 'block', marginBottom: 8 }}>
         {t('app.kuaizhizao.warehouseInbound.section.detailInfo')}
       </Typography.Text>

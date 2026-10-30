@@ -782,7 +782,10 @@ export const warehouseApi = {
     pullFromSalesOrderItems: async (
       selectedItemIds: number[],
       deliveryQuantities?: Record<number, number>,
-      options?: { lineWarehouses?: Record<number, number> },
+      options?: {
+        lineWarehouses?: Record<number, number>;
+        lineLocationIds?: Record<number, number>;
+      },
     ): Promise<{
       success: boolean;
       message: string;
@@ -797,6 +800,9 @@ export const warehouseApi = {
           ...(deliveryQuantities ? { delivery_quantities: deliveryQuantities } : {}),
           ...(options?.lineWarehouses && Object.keys(options.lineWarehouses).length > 0
             ? { line_warehouses: options.lineWarehouses }
+            : {}),
+          ...(options?.lineLocationIds && Object.keys(options.lineLocationIds).length > 0
+            ? { line_location_ids: options.lineLocationIds }
             : {}),
         },
       }),

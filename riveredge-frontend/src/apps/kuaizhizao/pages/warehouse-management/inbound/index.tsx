@@ -73,6 +73,7 @@ import {
   PurchaseInboundLineLocationCell,
   PurchaseInboundLineWarehouseCell,
 } from './PurchaseInboundLineWhCells';
+import { lineLocationSelectionRequired } from '../../../../../components/uni-wh-dropdown';
 import {
   loadConfirmPreviewMaterialMeta,
   type ConfirmPreviewMaterialMeta,
@@ -1262,27 +1263,42 @@ const InboundPage: React.FC<InboundHubPageProps> = ({
 
     let mappedItems: any[];
     try {
-      mappedItems = items
-        .filter((it) => it.material_id != null)
-        .map((it) => {
+      const filtered = items.filter((it) => it.material_id != null);
+      for (const it of filtered) {
+        const rowId = Number(it.id);
+        const qty = Number(purchaseConfirmPreviewQty[rowId] ?? it.receipt_quantity ?? it.return_quantity ?? 0);
+        if (!(qty > 0)) {
+          throw new Error(
+            t('app.kuaizhizao.warehouseInbound.msg.actualQtyMustBePositive', {
+              material: it.material_code || it.material_name || '-',
+            }),
+          );
+        }
+        const lineWh = purchaseConfirmLineWh[rowId];
+        if (lineWh == null || !(lineWh > 0)) {
+          throw new Error(
+            t('app.kuaizhizao.warehouseInbound.msg.selectWarehouseForMaterial', {
+              material: it.material_code || it.material_name || '-',
+            }),
+          );
+        }
+        const locId = purchaseConfirmLineLoc[rowId];
+        const locCode = purchaseConfirmLineLocCode[rowId];
+        const needLoc = await lineLocationSelectionRequired(lineWh, locId, locCode);
+        if (needLoc) {
+          throw new Error(
+            t('app.kuaizhizao.warehouseInbound.msg.selectLocationForMaterial', {
+              material: it.material_code || it.material_name || '-',
+            }),
+          );
+        }
+      }
+      mappedItems = filtered.map((it) => {
           const rowId = Number(it.id);
           const qty = Number(purchaseConfirmPreviewQty[rowId] ?? it.receipt_quantity ?? it.return_quantity ?? 0);
-          if (!(qty > 0)) {
-            throw new Error(t('app.kuaizhizao.warehouseInbound.msg.actualQtyMustBePositive', { material: it.material_code || it.material_name || '-' }));
-          }
           const lineWh = purchaseConfirmLineWh[rowId];
-          if (lineWh == null || !(lineWh > 0)) {
-            throw new Error(t('app.kuaizhizao.warehouseInbound.msg.selectWarehouseForMaterial', { material: it.material_code || it.material_name || '-' }));
-          }
           const locId = purchaseConfirmLineLoc[rowId];
           const locCode = purchaseConfirmLineLocCode[rowId];
-          if (!(locId != null && locId > 0) && !String(locCode || '').trim()) {
-            throw new Error(
-              t('app.kuaizhizao.warehouseInbound.msg.selectLocationForMaterial', {
-                material: it.material_code || it.material_name || '-',
-              }),
-            );
-          }
           const unitPrice = Number(it.unit_price ?? 0);
           const qualified = Number(it.qualified_quantity ?? it.receipt_quantity ?? qty);
           const unqualified = Number(it.unqualified_quantity ?? 0);
@@ -1374,13 +1390,22 @@ const InboundPage: React.FC<InboundHubPageProps> = ({
           messageApi.error(t('app.kuaizhizao.warehouseInbound.msg.lineIdAbnormal'));
           return;
         }
-        await warehouseApi.purchaseReceipt.confirm(String(order.id), {
+        const confirmRes = (await warehouseApi.purchaseReceipt.confirm(String(order.id), {
           warehouse_id: headerWh,
           warehouse_name: headerWhName,
           items: confirmItems,
           ...receiverPayload,
           ...receiptTimePayload,
-        });
+        })) as {
+          finance_outcome?: {
+            auto_payable_skipped?: boolean;
+            auto_payable_skip_reason?: string | null;
+          };
+        };
+        const skipReason = confirmRes?.finance_outcome?.auto_payable_skip_reason;
+        if (confirmRes?.finance_outcome?.auto_payable_skipped && skipReason) {
+          messageApi.info(skipReason);
+        }
       } else if (order.receipt_type === 'finished_goods') {
         await warehouseApi.finishedGoodsReceipt.confirm(String(order.id), {
            warehouse_id: headerWh,

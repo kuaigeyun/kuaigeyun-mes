@@ -643,6 +643,7 @@ const InboundQuickPullModals = forwardRef<InboundQuickPullModalsRef, InboundQuic
       scopeOptions: pullDocumentScopeOptions,
       defaultScope: 'pullable',
       loadData: async (params) => {
+        const { scope } = params;
         try {
           const response = await qualityApi.finishedGoodsInspection.list({
             ...toUniPullQueryHttpParams(params),
@@ -715,6 +716,7 @@ const InboundQuickPullModals = forwardRef<InboundQuickPullModalsRef, InboundQuic
       scopeOptions: pullDocumentScopeOptions,
       defaultScope: 'pullable',
       loadData: async (params) => {
+        const { scope } = params;
         try {
           const response = await qualityApi.incomingInspection.list({
             ...toUniPullQueryHttpParams(params),

@@ -4873,6 +4873,7 @@ export default {
   'app.kuaicaiwu.otherExpense.field.counterpartyName': '往来对象',
   'app.kuaicaiwu.otherExpense.field.notes': '备注',
   'app.kuaicaiwu.otherExpense.field.department': '部门',
+  'app.kuaicaiwu.otherExpense.field.employeeAdvance': '员工垫付',
   'app.kuaicaiwu.otherExpense.field.attachments': '附件',
   'app.kuaicaiwu.otherExpense.amountTotal': '金额合计',
   'app.kuaicaiwu.otherExpense.relatedPurchaseReceipts': '关联采购入库',
@@ -4959,6 +4960,7 @@ export default {
   'app.kuaicaiwu.otherExpenseApplication.field.department': '部门',
   'app.kuaicaiwu.otherExpenseApplication.field.attachments': '附件',
   'app.kuaicaiwu.otherExpenseApplication.field.payableRecognition': '立账策略',
+  'app.kuaicaiwu.otherExpenseApplication.line.estimatedAmount': '预估金额',
   'app.kuaicaiwu.otherExpenseApplication.linesRequired': '请至少填写一行明细',
   'app.kuaicaiwu.otherExpenseApplication.loadFailed': '加载申请单失败',
   'app.kuaicaiwu.otherExpenseApplication.confirmBatchDelete': '确定删除选中的 {{count}} 条申请吗？',
@@ -13750,6 +13752,29 @@ export default {
   'app.kuaizhizao.outsourceOrder.formSourceLocked': '委外源由加载选定，不可手工更改',
   'app.kuaizhizao.outsourceOrder.createModalTitle': '新建工序委外单',
   'app.kuaizhizao.outsourceOrder.createSuccess': '工序委外创建成功',
+  'app.kuaizhizao.outsourceOrder.actionInbound': '去仓储入库',
+  'app.kuaizhizao.outsourceOrder.actionOpenInboundDoc': '打开关联入库单',
+  'app.kuaizhizao.outsourceOrder.actionSettlement': '委外结算',
+  'app.kuaizhizao.outsourceOrder.actionRevokeRelease': '撤回下达',
+  'app.kuaizhizao.outsourceOrder.revokeReleaseSuccess': '已撤回下达，单据回到草稿',
+  'app.kuaizhizao.outsourceOrder.revokeReleaseFailed': '撤回下达失败',
+  'app.kuaizhizao.outsourceOrder.revokeReleaseConfirmTitle': '确认撤回下达',
+  'app.kuaizhizao.outsourceOrder.revokeReleaseConfirmContent': '确认将 {{code}} 从已下达撤回为草稿？须未入库、未收货、未开始执行。',
+  'app.kuaizhizao.outsourceOrder.actionRelease': '下达',
+  'app.kuaizhizao.outsourceOrder.actionStart': '开始执行',
+  'app.kuaizhizao.outsourceOrder.actionRegisterReceipt': '登记收货',
+  'app.kuaizhizao.outsourceOrder.actionComplete': '完成',
+  'app.kuaizhizao.outsourceOrder.releaseSuccess': '工序委外已下达',
+  'app.kuaizhizao.outsourceOrder.releaseFailed': '下达失败',
+  'app.kuaizhizao.outsourceOrder.startSuccess': '工序委外已开始执行',
+  'app.kuaizhizao.outsourceOrder.startFailed': '开始执行失败',
+  'app.kuaizhizao.outsourceOrder.registerReceiptTitle': '登记委外收货',
+  'app.kuaizhizao.outsourceOrder.registerReceiptSuccess': '收货数量已登记',
+  'app.kuaizhizao.outsourceOrder.registerReceiptFailed': '登记收货失败',
+  'app.kuaizhizao.outsourceOrder.completeSuccess': '工序委外已完成',
+  'app.kuaizhizao.outsourceOrder.completeFailed': '完成失败',
+  'app.kuaizhizao.outsourceOrder.completeConfirmTitle': '确认完成工序委外',
+  'app.kuaizhizao.outsourceOrder.completeConfirmContent': '确认将 {{code}} 标记为已完成？需已收数量达到委外数量。',
   'app.kuaizhizao.outsourceOrder.createFailed': '创建工序委外失败',
   'app.kuaizhizao.outsourceOrder.updateSuccess': '工序委外单更新成功',
   'app.kuaizhizao.outsourceOrder.fieldCode': '工序委外单编号',
@@ -14532,6 +14557,24 @@ export default {
   'app.kuaizhizao.workOrder.formSerialQtyTooltip': '数量须与计划数量一致；留空则下达时按规则生成',
   'app.kuaizhizao.workOrder.formSerialRule': '序列号规则',
   'app.kuaizhizao.workOrder.formSerialTagsPlaceholder': '输入或预览生成，每件一个序列号',
+  'app.kuaizhizao.workOrder.formSerialEntryMode': '序列号录入方式',
+  'app.kuaizhizao.workOrder.formSerialEntryByRule': '按规则',
+  'app.kuaizhizao.workOrder.formSerialEntryManual': '手工输入',
+  'app.kuaizhizao.workOrder.formSerialManualPlaceholder': '逐件输入序列号，可用逗号或空格分隔',
+  'app.kuaizhizao.workOrder.formSerialRulePreviewPlaceholder': '可选：点预览生成填入，留空则下达时按规则占号',
+  'app.kuaizhizao.workOrder.formSerialRulePreviewHint': '预览仅用于查看规则结果；不填序列号时保存后可在下达时自动生成',
+  'app.kuaizhizao.workOrder.formTrackingPreviewGenerate': '预览生成',
+  'app.kuaizhizao.workOrder.msgSerialManualRequired': '手工录入须填写全部投产序列号',
+  'app.kuaizhizao.workOrder.msgSerialManualCountMismatch': '已录入 {{count}} 个序列号，须与计划数量 {{qty}} 一致',
+  'app.kuaizhizao.workOrder.msgSerialManualDuplicate': '投产序列号不能重复',
+  'app.kuaizhizao.workOrder.formSplitBySerial': '按投产序列号',
+  'app.kuaizhizao.workOrder.formSplitSerialNosLabel': '投产序列号（每件一张子工单）',
+  'app.kuaizhizao.workOrder.formSplitSerialNosPlaceholder': '输入本次要拆出的序列号，可用逗号或空格分隔',
+  'app.kuaizhizao.workOrder.formSplitSerialNosHint': '已选 {{selected}} 个，可拆 {{budget}} 件；每个序列号生成一张数量为 1 的子工单',
+  'app.kuaizhizao.workOrder.formSplitSerialIntegerOnly': '可拆数量须为整数，请改用按投产序列号拆分',
+  'app.kuaizhizao.workOrder.formSplitSerialAllocated': '已占用序列号：{{list}}',
+  'app.kuaizhizao.workOrder.msgSplitSerialRequired': '请至少填写一个投产序列号',
+  'app.kuaizhizao.workOrder.msgSplitSerialOverBudget': '序列号数量（{{count}}）不能大于可拆件数（{{budget}}）',
   'app.kuaizhizao.workOrder.formSourceOrderPlaceholder': '销售订单编号，如 XS202605280002',
   'app.kuaizhizao.workOrder.formCustomerNamePlaceholder': '按客户名称筛选',
   'app.kuaizhizao.workOrder.formTrackingBatch': '批号',
@@ -16335,6 +16378,8 @@ export default {
   'app.kuaizhizao.warehouseReports.colStockQty': '库存数量',
   'app.kuaizhizao.warehouseReports.colLastMoveDate': '最后变动日',
   'app.kuaizhizao.warehouseReports.colAgeDays': '库龄(天)',
+  'app.kuaizhizao.warehouseReports.staleDaysOption': '≥{{days}}天',
+  'app.kuaizhizao.warehouseReports.staleDaysLabel': '库龄筛选',
   'app.kuaizhizao.warehouseReports.colTransferCode': '调拨单号',
   'app.kuaizhizao.warehouseReports.colFromWarehouse': '调出仓库',
   'app.kuaizhizao.warehouseReports.colToWarehouse': '调入仓库',
@@ -16465,6 +16510,9 @@ export default {
   'app.kuaizhizao.warehouseOutbound.pull.batchWarehouseNoLines': '请先勾选明细或加载可出库行后再批量设仓',
   'app.kuaizhizao.warehouseOutbound.pull.batchWarehouseApplied': '已将 {{count}} 行出库仓库设置为同一仓库',
   'app.kuaizhizao.warehouseOutbound.pull.warehouseHint': '创建前请为每行选择出库仓库；也可上方批量设仓',
+  'app.kuaizhizao.warehouseOutbound.pull.warehouseLocationHint':
+    '创建前请为每行选择出库仓库；有库位时请选库位，未划分库位的仓库将自动使用整仓',
+  'app.kuaizhizao.warehouseOutbound.pull.wholeLocationAuto': '整仓（自动）',
   'app.kuaizhizao.warehouseOutbound.pull.selectWarehouseForMaterial': '请为物料 {{material}} 选择出库仓库',
   'app.kuaizhizao.warehouseOutbound.pull.os.ok': '创建委外发料单',
   'app.kuaizhizao.warehouseOutbound.pull.os.searchPlaceholder': '按物料编码/名称搜索',
@@ -27800,7 +27848,7 @@ export default {
     '仅在「收入确认=销项发票」时生效：创建销售发票时自动生成应收；关闭则需手工建应收。若选「以出库为准」或「手工立账」，本开关不可用（出库路径/手工路径另有规则）。',
   'pages.system.configCenter.param.finance_auto_generate_payable_from_purchase_invoice': '采购开票自动生成应付',
   'pages.system.configCenter.param.finance_auto_generate_payable_from_purchase_invoice_desc':
-    '仅在「应付确认=进项发票」时生效：创建采购发票时自动生成应付；关闭则需手工建应付。若选「以入库为准」或「手工立账」，本开关不可用。',
+    '仅在「应付确认=进项发票」时生效：创建采购发票时自动生成应付；关闭则需手工建应付或从入库/订单加载进项。若选「以入库为准」或「手工立账」，本开关不可用。选进项立账时建议开启，否则确认入库后应付台账不会出现该笔。',
   'pages.system.configCenter.param.finance_credit_limit_enabled': '启用客户信用额度管控',
   'pages.system.configCenter.param.finance_credit_limit_enabled_desc': '开启后，销售订单审核与出库确认将校验客户信用额度（主数据维护额度）。',
   'pages.system.configCenter.param.sales_low_margin_threshold_percent': '低毛利预警阈值 (%)',
@@ -27868,6 +27916,10 @@ export default {
   'pages.system.configCenter.param.quality_stage_oqc_enabled_desc': '组织是否启用出货检验环节；关闭后出库/通知仓库不会触发 OQC 门禁。',
   'pages.system.configCenter.param.quality_auto_create_iqc_on_purchase_receipt': '采购入库自动创建 IQC',
   'pages.system.configCenter.param.quality_auto_create_iqc_on_purchase_receipt_desc': '采购入库单保存（待入库）时，按物料质检模式自动创建来料检验待检单。',
+  'pages.system.configCenter.param.quality_auto_push_purchase_receipt_after_iqc_pass':
+    '来料检验合格后自动下推采购入库',
+  'pages.system.configCenter.param.quality_auto_push_purchase_receipt_after_iqc_pass_desc':
+    '采购订单来源的来料检验在检验完成且审核通过（未开审核时检验合格即通过）后，按可下推合格数量自动生成待入库的采购入库单；失败仅记日志，不回滚检验。',
   'pages.system.configCenter.param.quality_auto_create_ipqc_on_reporting': '报工自动创建 IPQC',
   'pages.system.configCenter.param.quality_auto_create_ipqc_on_reporting_desc': '报工生效（含自动审核）时，按工序/物料质检模式自动创建过程检验待检单。',
   'pages.system.configCenter.param.quality_auto_create_fqc_on_last_reporting': '末道报工自动创建 FQC（已停用）',
@@ -30061,7 +30113,7 @@ export default {
   'pages.system.applicationConnections.wecomGuide.pcTenantEntry': 'PC 组织入口（对照）',
   'pages.system.applicationConnections.wecomGuide.loginWithAgent': '带 Agent 的登录入口（可选）',
   'pages.system.applicationConnections.wecomGuide.nextSteps':
-    '下一步：在「消息配置」新建推送渠道（企业微信），并在「业务配置 / 消息提醒」规则中勾选该渠道。',
+    '下一步：将「应用主页」完整粘贴到企微自建应用配置并保存；同站点多组织或多自建应用时务必使用含 CorpId 与 AgentId 的地址。然后在「消息配置」新建推送渠道（企业微信），并在「业务配置 / 消息提醒」规则中勾选该渠道。',
   'pages.system.applicationConnections.wecomGuide.copyEmpty': '暂无可复制内容',
   'pages.system.applicationConnections.wecomGuide.copied': '已复制{{label}}',
   'pages.system.applicationConnections.wecomGuide.copyFailed': '复制失败，请手动选择复制',
@@ -32477,6 +32529,78 @@ export default {
     '其他出库明细当前库存与物料查询对齐',
   'pages.dashboard.updateLog.entries.other-outbound-current-stock-display-r01.description':
     '新建其他出库单时，未选仓库也会按多选物料同口径展示可用库存；选仓后改为该仓可出库库存，避免查询有数而明细显示为空。',
+  'pages.dashboard.updateLog.entries.inspection-plan-code-type-short-r01.title':
+    '质检方案编号按方案类型短码正确生成',
+  'pages.dashboard.updateLog.entries.inspection-plan-code-type-short-r01.description':
+    '新建质检方案须先选方案类型；短码就绪后才按编号规则生成（如 ZJFAOSQC…），与 BOM 依赖主物料后再出号同一路径，避免空类型写出字段占位。',
+  'pages.dashboard.updateLog.entries.sales-delivery-pull-location-r01.title':
+    '从销售订单创建销售出库单支持整仓库位',
+  'pages.dashboard.updateLog.entries.sales-delivery-pull-location-r01.description':
+    '取单有库位时按行选择；仓库未划分库位时自动建立并使用「整仓」，无需先手工建库位。',
+  'pages.dashboard.updateLog.entries.finance-payment-account-group-dark-r01.title':
+    '付款单账户分组适配深色模式',
+  'pages.dashboard.updateLog.entries.finance-payment-account-group-dark-r01.description':
+    '从付款申请单创建付款单等弹窗中「出款账户」「对方账户」分组背景与标题随主题切换，深色模式下不再出现白底。',
+  'pages.dashboard.updateLog.entries.warehouse-whole-location-auto-r01.title':
+    '无货架仓出入库自动整仓库位',
+  'pages.dashboard.updateLog.entries.warehouse-whole-location-auto-r01.description':
+    '仓库下未维护库位时，采购入库、销售出库及其他出入库等页面库位列显示「整仓（自动）」，提交后由系统写入整仓库位并过账；已有库位时仍须手选。',
+  'pages.dashboard.updateLog.entries.purchase-push-settlement-gross-r01.title':
+    '采购下推与应付按价税合计立账',
+  'pages.dashboard.updateLog.entries.purchase-push-settlement-gross-r01.description':
+    '采购订单下推入库继承税率并汇总价税合计；确认入库自动应付、采购收票可开上限按含税金额计算。采购入库编辑与详情可查看/修改立账策略；进项立账时确认入库会提示未自动生成应付。',
+  'pages.dashboard.updateLog.entries.other-expense-supplier-clear-no-receipt-modal-r01.title':
+    '其他费用支出取消供应商不再弹入库单',
+  'pages.dashboard.updateLog.entries.other-expense-supplier-clear-no-receipt-modal-r01.description':
+    '新建其他费用支出或申请时，清空供应商或切换往来类型不再自动打开采购入库单选择窗；关联入库请点「选择采购入库单」。',
+  'pages.dashboard.updateLog.entries.other-expense-employee-advance-toggle-r01.title':
+    '其他费用支出改为员工垫付开关',
+  'pages.dashboard.updateLog.entries.other-expense-employee-advance-toggle-r01.description':
+    '新建其他费用支出不再填写收付方式与银行账户；打开「员工垫付」后选择垫付人，保存时写入各明细领款人。未开启时默认银行转账且不填账户。',
+  'pages.dashboard.updateLog.entries.other-expense-application-auto-submit-r01.title':
+    '其他费用支出申请关审核时保存即生效',
+  'pages.dashboard.updateLog.entries.other-expense-application-auto-submit-r01.description':
+    '未开启「其他费用支出申请」审核流程时，新建或编辑保存后自动提交并审核通过，无需再点提交；开启审核时仍走待审与人工审核。',
+  'pages.dashboard.updateLog.entries.other-expense-application-form-slim-r01.title':
+    '其他费用支出申请表单精简与关联入库',
+  'pages.dashboard.updateLog.entries.other-expense-application-form-slim-r01.description':
+    '新建申请不再填写收付方式、银行账户与立账策略；明细金额为预估金额且无领款人列。修复选择采购入库单无响应，关联入库可保存并在下推支出单时带入。',
+  'pages.dashboard.updateLog.entries.mobile-wecom-auto-login-hint-r01.title':
+    '修复企微内打开移动工作台不自动静默登录',
+  'pages.dashboard.updateLog.entries.mobile-wecom-auto-login-hint-r01.description':
+    '无法解析组织时不再静默落到仅账密页；会提示检查应用主页 URL，登录页始终可重试企微登录。应用连接部署说明的应用主页优先生成带 CorpId 与 AgentId 的地址，多自建应用同站时按应用区分组织。',
+  'pages.dashboard.updateLog.entries.dark-header-site-name-white-r01.title':
+    '修复暗黑模式顶栏站点名称颜色',
+  'pages.dashboard.updateLog.entries.dark-header-site-name-white-r01.description':
+    '深色顶栏下站点名称与面包屑一致使用白色，不再误用主题色或 colorText 导致发蓝难读。',
+  'pages.dashboard.updateLog.entries.work-order-split-by-serial-r01.title':
+    '序列号投产物料支持按投产序列号拆分工单',
+  'pages.dashboard.updateLog.entries.work-order-split-by-serial-r01.description':
+    '启用序列号或批号+序列号追踪的工单，拆分弹窗增加「按投产序列号」：每个序列号生成一张数量为 1 的子工单并写入计划序列号，可部分拆分剩余件数。',
+  'pages.dashboard.updateLog.entries.work-order-list-sn-badge-r01.title':
+    '工单列表序列号物料显示 SN 徽章',
+  'pages.dashboard.updateLog.entries.work-order-list-sn-badge-r01.description':
+    '追踪模式为序列号或批号+序列号的工单，产品名称后展示 SN 徽章并在旁显示投产序列号；仅有追踪无号时只显示 SN；子行不再重复「序 xxx」副行。',
+  'pages.dashboard.updateLog.entries.work-order-serial-manual-entry-r01.title':
+    '工单投产序列号支持手工录入',
+  'pages.dashboard.updateLog.entries.work-order-serial-manual-entry-r01.description':
+    '新建工单开启序列号投产后，可在「按规则」与「手工输入」间切换：规则模式选规则并预览或下达占号；手工模式逐件录入序列号并校验数量与计划数量一致。',
+  'pages.dashboard.updateLog.entries.work-order-manual-no-roster-r01.title':
+    '修复无排班时手工创建工单失败',
+  'pages.dashboard.updateLog.entries.work-order-manual-no-roster-r01.description':
+    '租户尚未发布排班时，工序计划时刻回退日历固定上下班；序列号拆分子工单复制主单工序计划时间，手工指定计划窗口时不再重复按班次 snap，避免「未找到工作时段」阻断建单。',
+  'pages.dashboard.updateLog.entries.material-source-card-dark-r01.title':
+    '修复物料来源区域深色模式背景',
+  'pages.dashboard.updateLog.entries.material-source-card-dark-r01.description':
+    '物料新建/编辑中「物料来源类型」卡片改用主题色填充，深色模式下不再出现浅色块。',
+  'pages.dashboard.updateLog.entries.shipment-notify-defer-location-r01.title':
+    '发货通知仓库不再要求提前选库位',
+  'pages.dashboard.updateLog.entries.shipment-notify-defer-location-r01.description':
+    '通知仓库生成待出库销售出库单时与批号策略一致，库位改在仓库确认出库前填写；避免销售侧通知时被「须选择库位」拦截。',
+  'pages.dashboard.updateLog.entries.slow-moving-stale-days-filter-r01.title':
+    '呆滞物料统计支持库龄天数筛选',
+  'pages.dashboard.updateLog.entries.slow-moving-stale-days-filter-r01.description':
+    '仓储呆滞物料统计工具栏增加 ≥7/14/30/60/90 天分段筛选，按批次最后变动日判定呆滞；默认 ≥7 天便于近期有库存时也能出数。',
   'pages.dashboard.updateLog.entries.master-sync-partner-active-flag-r01.title':
     '客商同步写入金蝶启用状态',
   'pages.dashboard.updateLog.entries.master-sync-partner-active-flag-r01.description':
@@ -32485,9 +32609,52 @@ export default {
     '主数据同步与金蝶组织范围完全一致',
   'pages.dashboard.updateLog.entries.master-sync-org-scope-exact-r01.description':
     '物料/供应商/客户全量同步后，清除不在本次组织范围内的历史同步行（仅有效时停用，含不启用时软删），避免子公司残留集团全量；请各组织按同一「含不启用」选项重跑全量同步。',
+  'pages.dashboard.updateLog.entries.kingdee-material-usable-alloc-r01.title':
+    '金蝶物料「仅启用」同步对齐列表可用口径',
+  'pages.dashboard.updateLog.entries.kingdee-material-usable-alloc-r01.description':
+    '组织范围启用集合增加已分配（xkallocationtype）判断，与苍穹物料列表「使用状态=可用」一致，避免把未分配行算进启用数。',
+  'pages.dashboard.updateLog.entries.purchase-requisition-push-po-direct-create-r01.title':
+    '采购申请下推采购订单改为直接建单',
+  'pages.dashboard.updateLog.entries.purchase-requisition-push-po-direct-create-r01.description':
+    '采购申请确认下推采购订单时不再跳转新建页，按所选明细与供应商直接生成采购订单并回写转单状态。',
+  'pages.dashboard.updateLog.entries.purchase-requisition-unit-inline-push-auto-r01.title':
+    '采购申请单位并入数量列，下推无审自动确认',
+  'pages.dashboard.updateLog.entries.purchase-requisition-unit-inline-push-auto-r01.description':
+    '采购申请明细不再单独展示单位列，单位跟在数量旁；需求计算下推生成的采购申请在未开启审核门禁时自动提交确认。',
+  'pages.dashboard.updateLog.entries.demand-push-pr-po-direct-create-r01.title':
+    '需求计算下推采购申请/采购单改为直接建单',
+  'pages.dashboard.updateLog.entries.demand-push-pr-po-direct-create-r01.description':
+    '在需求计算勾选明细确认下推采购申请或采购订单时，不再跳转新建页；确认后直接生成单据并回写关联，与工单一并下推时行为一致。',
   'pages.dashboard.updateLog.entries.oqc-pull-preview-summarize-r01.title': '修复出库检验从发货通知取单报错',
   'pages.dashboard.updateLog.entries.oqc-pull-preview-summarize-r01.description':
     '补全 OQC 取单候选列表对检验辅助函数的引用，从发货通知单创建出货检验单时不再出现未定义错误。',
+  'pages.dashboard.updateLog.entries.purchase-receipt-edit-unidropdown-import-r01.title': '修复仓储入库页应用加载失败',
+  'pages.dashboard.updateLog.entries.purchase-receipt-edit-unidropdown-import-r01.description':
+    '采购入库编辑弹窗误用 UniDropdown 默认导入导致模块加载报错，已改为命名导入。',
+  'pages.dashboard.updateLog.entries.outsource-order-revoke-release-r03.title': '工序委外下达后仅可撤回不可改删',
+  'pages.dashboard.updateLog.entries.outsource-order-revoke-release-r03.description':
+    '已下达未执行时可撤回下达回草稿；非草稿禁止编辑删除，状态仅通过流程按钮变更。',
+  'pages.dashboard.updateLog.entries.outsource-order-progress-row-actions-r02.title': '工序委外后续操作直出操作列',
+  'pages.dashboard.updateLog.entries.outsource-order-progress-row-actions-r02.description':
+    '登记收货、下达、完成等后续动作拆成操作列独立链接并放宽直出槽位，执行中不必进详情或「更多」。',
+  'pages.dashboard.updateLog.entries.outsource-order-progress-actions-r01.title': '工序委外执行中可登记收货与完成',
+  'pages.dashboard.updateLog.entries.outsource-order-progress-actions-r01.description':
+    '详情与行操作增加下达、开始执行、去仓储入库、登记收货、完成与委外结算入口，与生命周期下一步一致。',
+  'pages.dashboard.updateLog.entries.outsource-order-list-no-row-drawer-r01.title': '工序委外列表勾选不再弹出详情',
+  'pages.dashboard.updateLog.entries.outsource-order-list-no-row-drawer-r01.description':
+    '取消行点击打开详情抽屉；勾选或点行选中仅用于批量操作，查看详情请用操作列「详情」。',
+  'pages.dashboard.updateLog.entries.outsource-order-lifecycle-next-r01.title': '修复工序委外完成后无后续指引',
+  'pages.dashboard.updateLog.entries.outsource-order-lifecycle-next-r01.description':
+    '工序委外生命周期不再误用工单报工逻辑；已下达与执行中会提示委外入库与登记收货，详情可跳转仓储入库或委外结算。',
+  'pages.dashboard.updateLog.entries.quality-auto-push-pr-after-iqc-r01.title': '来料检验合格后可配置自动下推采购入库',
+  'pages.dashboard.updateLog.entries.quality-auto-push-pr-after-iqc-r01.description':
+    '业务配置新增开关：采购订单来源 IQC 在审核通过（或关审下检验合格）且可下推时，自动生成待入库采购入库单；与手工下推共用同一门禁与数量规则。',
+  'pages.dashboard.updateLog.entries.inbound-pull-iqc-scope-r01.title': '修复入库从来料检验取单报错',
+  'pages.dashboard.updateLog.entries.inbound-pull-iqc-scope-r01.description':
+    '「从来料检验创建采购入库单」取单弹窗加载列表时未从查询参数读取 scope，导致 scope is not defined；已与其它取单入口对齐。',
+  'pages.dashboard.updateLog.entries.mobile-wecom-multi-app-tenant-r02.title': '恢复企微多应用静默登录并按应用进对应组织',
+  'pages.dashboard.updateLog.entries.mobile-wecom-multi-app-tenant-r02.description':
+    '自举时从验签入口 URL 读取 tenant_id 或 CorpId+AgentId，避免路由清 query 后无法 OAuth；切换应用时清除错误熔断与旧 JWT，禁止仅用 switchTenant 顶替企微登录。',
   'pages.dashboard.updateLog.entries.mobile-wecom-multi-app-tenant-r01.title': '修复企微多个 MES 应用进同一租户',
   'pages.dashboard.updateLog.entries.mobile-wecom-multi-app-tenant-r01.description':
     '从工作台不同自建应用进入时，按 URL 或 CorpId+AgentId 解析组织；与 JWT 实际组织不一致时清除会话并重新企微登录，避免 URL tenant_id 被提前写入存储导致误判。',

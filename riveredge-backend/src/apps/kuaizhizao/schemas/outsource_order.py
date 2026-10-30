@@ -8,7 +8,7 @@ Date: 2025-01-04
 """
 
 from datetime import datetime
-from typing import Optional, List
+from typing import Any, Dict, List, Optional
 from pydantic import BaseModel, Field, ConfigDict
 from decimal import Decimal
 
@@ -96,6 +96,14 @@ class OutsourceOrderCreateFromWorkOrder(BaseModel):
     remarks: Optional[str] = Field(None, description="备注")
 
 
+class OutsourceOrderRegisterReceipt(BaseModel):
+    """登记工序委外收货数量（执行阶段）。"""
+
+    received_quantity: Decimal = Field(..., description="已接收数量")
+    qualified_quantity: Decimal = Field(..., description="合格数量")
+    unqualified_quantity: Decimal = Field(..., description="不合格数量")
+
+
 class OutsourceOrderUpdate(BaseModel):
     """
     委外单更新Schema
@@ -139,6 +147,7 @@ class OutsourceOrderResponse(OutsourceOrderBase):
     updated_by_name: Optional[str] = Field(None, description="更新人姓名")
     created_at: datetime = Field(..., description="创建时间")
     updated_at: datetime = Field(..., description="更新时间")
+    lifecycle: Optional[Dict[str, Any]] = Field(None, description="生命周期（后端计算）")
 
 
 class OutsourceOrderListResponse(BaseModel):
@@ -169,3 +178,4 @@ class OutsourceOrderListResponse(BaseModel):
     created_by_name: Optional[str] = Field(None, description="创建人姓名")
     updated_by: Optional[int] = Field(None, description="更新人ID")
     updated_by_name: Optional[str] = Field(None, description="更新人姓名")
+    lifecycle: Optional[Dict[str, Any]] = Field(None, description="生命周期（后端计算）")

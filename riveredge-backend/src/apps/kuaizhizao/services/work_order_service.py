@@ -1483,13 +1483,23 @@ class WorkOrderService(AppBaseService[WorkOrder]):
         """
         if not operations:
             return
+
+        sorted_ops = sorted(operations, key=lambda x: x.sequence)
+        if _work_order_has_user_planned_window(work_order):
+            await self._inherit_work_order_planned_window_to_operations(
+                tenant_id,
+                work_order,
+                sorted_ops,
+                updated_by=updated_by,
+            )
+            return
+
         from apps.kuaizhizao.utils.work_order_operation_scheduling import (
             build_operation_time_slots,
             build_operation_time_slots_in_planned_window,
             operation_total_hours,
         )
 
-        sorted_ops = sorted(operations, key=lambda x: x.sequence)
         durations = [
             operation_total_hours(op.setup_time, op.standard_time, work_order.quantity)
             for op in sorted_ops
@@ -2269,15 +2279,27 @@ class WorkOrderService(AppBaseService[WorkOrder]):
             )
 
         async def _load_split_meta():
-            if (work_order.status or "") != "split" or work_order.parent_work_order_id is not None:
-                return None, None
+            if work_order.parent_work_order_id is not None:
+                return None, None, None
             remaining = await self.compute_split_remaining_quantity(tenant_id, work_order_id)
             child_count = await WorkOrder.filter(
                 tenant_id=tenant_id,
                 parent_work_order_id=work_order_id,
                 deleted_at__isnull=True,
             ).count()
-            return remaining, child_count
+            allocated_serial_nos: List[str] = []
+            child_rows = await WorkOrder.filter(
+                tenant_id=tenant_id,
+                parent_work_order_id=work_order_id,
+                deleted_at__isnull=True,
+            ).only("planned_serial_no", "confirmed_serial_no")
+            for child_row in child_rows:
+                sn = WorkOrderTrackingService.effective_serial_no(child_row)
+                if sn:
+                    allocated_serial_nos.append(sn)
+            if (work_order.status or "") != "split" and child_count == 0 and not allocated_serial_nos:
+                return None, None, None
+            return remaining, child_count, allocated_serial_nos or None
 
         (
             product,
@@ -2331,16 +2353,28 @@ class WorkOrderService(AppBaseService[WorkOrder]):
             from apps.kuaizhizao.utils.material_unit_utils import build_work_order_unit_fields
 
             response = response.model_copy(update=build_work_order_unit_fields(product, work_order))
+            response = response.model_copy(
+                update={
+                    "product_serial_managed": bool(getattr(product, "serial_managed", False)),
+                }
+            )
         else:
             response.manufacturing_mode = "fabrication"
         if sales_snap and sales_snap[0] is not None:
             response.sales_order_code = sales_snap[0]
             response.sales_order_name = sales_snap[1]
         if split_meta and split_meta[0] is not None:
-            remaining, child_count = split_meta
+            remaining, child_count, allocated_serial_nos = split_meta
             response = response.model_copy(update={"split_remaining_quantity": remaining})
             if child_count:
                 response = response.model_copy(update={"serial_split_child_count": child_count})
+            if allocated_serial_nos:
+                response = response.model_copy(update={"allocated_serial_nos": allocated_serial_nos})
+        elif split_meta and split_meta[2]:
+            _, child_count, allocated_serial_nos = split_meta
+            if child_count:
+                response = response.model_copy(update={"serial_split_child_count": child_count})
+            response = response.model_copy(update={"allocated_serial_nos": allocated_serial_nos})
         response = response.model_copy(
             update=WorkOrderTrackingService.tracking_fields_for_response(work_order)
         )
@@ -3132,6 +3166,7 @@ class WorkOrderService(AppBaseService[WorkOrder]):
         for wo in work_orders:
             try:
                 item_dict = WorkOrderListResponse.model_validate(wo).model_dump()
+                item_dict.update(WorkOrderTrackingService.tracking_fields_for_response(wo))
 
                 if include_operations:
                     item_dict["operations"] = operations_map.get(wo.id, [])
@@ -3148,7 +3183,9 @@ class WorkOrderService(AppBaseService[WorkOrder]):
                 if wo.product_id and wo.product_id in material_by_product:
                     from apps.kuaizhizao.utils.material_unit_utils import build_work_order_unit_fields
 
-                    item_dict.update(build_work_order_unit_fields(material_by_product[wo.product_id], wo))
+                    mat_row = material_by_product[wo.product_id]
+                    item_dict.update(build_work_order_unit_fields(mat_row, wo))
+                    item_dict["product_serial_managed"] = bool(getattr(mat_row, "serial_managed", False))
 
                 if wo.sales_order_id:
                     snap = so_snapshot_map.get(wo.sales_order_id)
@@ -5097,6 +5134,25 @@ class WorkOrderService(AppBaseService[WorkOrder]):
             "work_orders": delayed_orders
         }
 
+    @staticmethod
+    def _split_child_tracking_create_fields(
+        original_work_order: WorkOrder,
+        *,
+        planned_serial_no: Optional[str] = None,
+        tracking_mode_override: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        fields: Dict[str, Any] = {
+            "tracking_mode": tracking_mode_override
+            or getattr(original_work_order, "tracking_mode", None)
+            or "none",
+            "planned_batch_no": original_work_order.planned_batch_no,
+            "batch_rule_id": original_work_order.batch_rule_id,
+            "serial_rule_id": original_work_order.serial_rule_id,
+        }
+        if planned_serial_no and str(planned_serial_no).strip():
+            fields["planned_serial_no"] = str(planned_serial_no).strip()
+        return fields
+
     async def split_work_order(
         self,
         tenant_id: int,
@@ -5224,6 +5280,7 @@ class WorkOrderService(AppBaseService[WorkOrder]):
                             remarks=split_data.remarks or f"从工单{original_work_order.code}拆分",
                             created_by=created_by,
                             created_by_name=user_info["name"],
+                            **self._split_child_tracking_create_fields(original_work_order),
                         )
                         split_work_orders.append(split_work_order)
 
@@ -5272,11 +5329,84 @@ class WorkOrderService(AppBaseService[WorkOrder]):
                             remarks=split_data.remarks or f"从工单{original_work_order.code}拆分",
                             created_by=created_by,
                             created_by_name=user_info["name"],
+                            **self._split_child_tracking_create_fields(original_work_order),
                         )
                         split_work_orders.append(split_work_order)
                 else:
                     raise ValidationError("按数量拆分时必须提供split_quantities或split_count")
-            
+
+            elif split_data.split_type == "serial":
+                tracking_service = WorkOrderTrackingService()
+                mode = getattr(original_work_order, "tracking_mode", None) or "none"
+                split_material = None
+                if original_work_order.product_id:
+                    split_material = await Material.get_or_none(
+                        id=original_work_order.product_id,
+                        tenant_id=tenant_id,
+                        deleted_at__isnull=True,
+                    )
+                if mode not in (TRACKING_SERIAL, TRACKING_BOTH):
+                    if split_material and bool(getattr(split_material, "serial_managed", False)):
+                        mode = TRACKING_SERIAL
+                    else:
+                        raise ValidationError(
+                            "该产品未启用序列号管理，不能使用按投产序列号拆分"
+                        )
+
+                raw_serials = split_data.split_serial_nos or []
+                serial_nos = [str(s).strip() for s in raw_serials if str(s).strip()]
+                if not serial_nos:
+                    raise ValidationError("请至少填写一个投产序列号")
+                if len(set(serial_nos)) != len(serial_nos):
+                    raise ValidationError("投产序列号不能重复")
+
+                budget_int = int(quantity_budget)
+                if Decimal(budget_int) != quantity_budget:
+                    raise ValidationError("序列号投产物料须按整件拆分，可拆数量须为整数")
+                if len(serial_nos) > budget_int:
+                    raise ValidationError(
+                        f"投产序列号数量（{len(serial_nos)}）不能大于可拆件数（{budget_int}）"
+                    )
+
+                child_status = "released" if is_follow_up_split else original_work_order.status
+                for offset, serial_no in enumerate(serial_nos):
+                    await tracking_service.validate_serial_no_available(tenant_id, serial_no)
+                    idx = next_split_idx + offset
+                    split_code = f"{original_work_order.code}-{idx:03d}"
+                    split_work_order = await WorkOrder.create(
+                        tenant_id=tenant_id,
+                        uuid=str(uuid.uuid4()),
+                        code=split_code,
+                        name=f"{original_work_order.name}-序列{serial_no}",
+                        parent_work_order_id=work_order_id,
+                        product_id=original_work_order.product_id,
+                        product_code=original_work_order.product_code,
+                        product_name=original_work_order.product_name,
+                        quantity=Decimal("1"),
+                        production_mode=original_work_order.production_mode,
+                        sales_order_id=original_work_order.sales_order_id,
+                        sales_order_code=original_work_order.sales_order_code,
+                        sales_order_name=original_work_order.sales_order_name,
+                        workshop_id=original_work_order.workshop_id,
+                        workshop_name=original_work_order.workshop_name,
+                        work_center_id=original_work_order.work_center_id,
+                        work_center_name=original_work_order.work_center_name,
+                        work_order_group_id=original_work_order.work_order_group_id,
+                        status=child_status,
+                        priority=original_work_order.priority,
+                        planned_start_date=original_work_order.planned_start_date,
+                        planned_end_date=original_work_order.planned_end_date,
+                        remarks=split_data.remarks or f"从工单{original_work_order.code}按序列号{serial_no}拆分",
+                        created_by=created_by,
+                        created_by_name=user_info["name"],
+                        **self._split_child_tracking_create_fields(
+                            original_work_order,
+                            planned_serial_no=serial_no,
+                            tracking_mode_override=mode,
+                        ),
+                    )
+                    split_work_orders.append(split_work_order)
+
             elif split_data.split_type == 'operation':
                 # 按工序拆分（TODO: 需要工序模型支持，暂时返回错误）
                 raise ValidationError("按工序拆分功能暂未实现，请使用按数量拆分")
@@ -5487,6 +5617,8 @@ class WorkOrderService(AppBaseService[WorkOrder]):
                 inspection_mode=getattr(op, "inspection_mode", None),
                 inspection_plan_id=getattr(op, "inspection_plan_id", None),
                 inspection_plan_ids=getattr(op, "inspection_plan_ids", None),
+                planned_start_date=op.planned_start_date,
+                planned_end_date=op.planned_end_date,
                 status="pending",
                 completed_quantity=Decimal("0"),
                 qualified_quantity=Decimal("0"),
@@ -5498,9 +5630,22 @@ class WorkOrderService(AppBaseService[WorkOrder]):
             created_ops.append(new_op)
 
         if created_ops:
-            await self.compute_and_apply_operation_planned_times(
-                tenant_id, target_work_order, created_ops, created_by
-            )
+            if all(
+                getattr(op, "planned_start_date", None) and getattr(op, "planned_end_date", None)
+                for op in created_ops
+            ):
+                return created_ops
+            if _work_order_has_user_planned_window(target_work_order):
+                await self._inherit_work_order_planned_window_to_operations(
+                    tenant_id,
+                    target_work_order,
+                    created_ops,
+                    updated_by=created_by,
+                )
+            else:
+                await self.compute_and_apply_operation_planned_times(
+                    tenant_id, target_work_order, created_ops, created_by
+                )
         return created_ops
 
     async def backfill_split_child_operations(self, tenant_id: int, split_work_order: WorkOrder) -> bool:

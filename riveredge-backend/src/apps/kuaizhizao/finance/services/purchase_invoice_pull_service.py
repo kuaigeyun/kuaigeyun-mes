@@ -25,6 +25,33 @@ class PurchaseInvoicePullService(AppBaseService[PurchaseInvoice]):
 
     _EXCLUDED_INVOICE_STATUSES = frozenset({"已作废", "已红冲"})
 
+    @staticmethod
+    def _purchase_order_settlement_total(order: Any) -> Decimal:
+        from apps.kuaizhizao.finance.services.purchase_settlement import (
+            normalize_po_tax_rate_to_percent,
+            rollup_purchase_receipt_header_tax,
+        )
+
+        stored_net = Decimal(str(getattr(order, "net_amount", 0) or 0))
+        if stored_net > 0:
+            return stored_net.quantize(Decimal("0.01"))
+        excl = Decimal(str(getattr(order, "total_amount", 0) or 0))
+        if excl <= 0:
+            return Decimal("0.00")
+        _, _, gross = rollup_purchase_receipt_header_tax(
+            excl,
+            normalize_po_tax_rate_to_percent(getattr(order, "tax_rate", None)),
+        )
+        return gross
+
+    @staticmethod
+    def _purchase_receipt_settlement_total(receipt: Any) -> Decimal:
+        from apps.kuaizhizao.finance.services.purchase_settlement import (
+            purchase_receipt_settlement_gross,
+        )
+
+        return purchase_receipt_settlement_gross(receipt)
+
     _PO_ELIGIBLE_STATUSES = frozenset(
         {
             "AUDITED",
@@ -387,7 +414,7 @@ class PurchaseInvoicePullService(AppBaseService[PurchaseInvoice]):
     ) -> List[Dict[str, Any]]:
         oid = int(order.id)
         code = str(order.order_code or oid)
-        total = Decimal(str(order.total_amount or 0))
+        total = self._purchase_order_settlement_total(order)
         if total <= 0:
             return []
         if pushed is None:
@@ -414,7 +441,7 @@ class PurchaseInvoicePullService(AppBaseService[PurchaseInvoice]):
     ) -> List[Dict[str, Any]]:
         rid = int(receipt.id)
         code = str(receipt.receipt_code or rid)
-        total = Decimal(str(receipt.total_amount or 0))
+        total = self._purchase_receipt_settlement_total(receipt)
         if total <= 0:
             return []
         if pushed is None:
@@ -473,9 +500,8 @@ class PurchaseInvoicePullService(AppBaseService[PurchaseInvoice]):
             raise NotFoundError(f"采购订单不存在: {order_id}")
 
         status = str(getattr(order, "status", "") or "").strip()
-        source_allowed = status in self._PO_ELIGIBLE_STATUSES and Decimal(
-            str(order.total_amount or 0)
-        ) > 0
+        settlement_total = self._purchase_order_settlement_total(order)
+        source_allowed = status in self._PO_ELIGIBLE_STATUSES and settlement_total > 0
         preview_items = await self._build_preview_items_for_purchase_order(tenant_id, order)
         allowed, reason = self._derive_pull_capability(
             source_allowed=source_allowed,
@@ -520,9 +546,8 @@ class PurchaseInvoicePullService(AppBaseService[PurchaseInvoice]):
             raise NotFoundError(f"采购入库单不存在: {receipt_id}")
 
         status = str(getattr(receipt, "status", "") or "").strip()
-        source_allowed = status in self._PR_ELIGIBLE_STATUSES and Decimal(
-            str(receipt.total_amount or 0)
-        ) > 0
+        settlement_total = self._purchase_receipt_settlement_total(receipt)
+        source_allowed = status in self._PR_ELIGIBLE_STATUSES and settlement_total > 0
         preview_items = await self._build_preview_items_for_purchase_receipt(tenant_id, receipt)
         allowed, reason = self._derive_pull_capability(
             source_allowed=source_allowed,
