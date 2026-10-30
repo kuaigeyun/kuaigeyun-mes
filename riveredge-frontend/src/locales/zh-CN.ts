@@ -32628,6 +32628,9 @@ export default {
   'pages.dashboard.updateLog.entries.oqc-pull-preview-summarize-r01.title': '修复出库检验从发货通知取单报错',
   'pages.dashboard.updateLog.entries.oqc-pull-preview-summarize-r01.description':
     '补全 OQC 取单候选列表对检验辅助函数的引用，从发货通知单创建出货检验单时不再出现未定义错误。',
+  'pages.dashboard.updateLog.entries.wecom-same-corp-discover-bind-r01.title': '企微同企业多应用可按绑定自动进组织',
+  'pages.dashboard.updateLog.entries.wecom-same-corp-discover-bind-r01.description':
+    '工作台打开未带组织参数时，若多个组织共用同一 CorpId，先静默授权再按企微账号绑定反查唯一组织；已登录会话不再被多组织误清。',
   'pages.dashboard.updateLog.entries.wecom-workbench-path-entry-r01.title': '修复企微工作台打开手机端报多个组织',
   'pages.dashboard.updateLog.entries.wecom-workbench-path-entry-r01.description':
     '应用主页改为路径型 /mobile/wecom/CorpId/AgentId，避免企微丢掉 query 导致无法静默登录；部署说明同步推荐该地址。',

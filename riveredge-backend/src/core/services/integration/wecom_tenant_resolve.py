@@ -73,3 +73,66 @@ async def list_wecom_enabled_tenant_ids() -> list[int]:
         seen.add(tid)
         ids.append(tid)
     return ids
+
+
+@dataclass(frozen=True)
+class WeComBootstrapSummary:
+    """无 corp+agent 时的组织发现：同 Corp 多应用可先任选一租户发起 OAuth，再按绑定反查。"""
+
+    tenant_id: int | None
+    candidates_count: int
+    tenant_domain: str | None = None
+    shared_corp_id: str | None = None
+    """全站启用连接器共用同一 CorpId 时填充；供前端走发现授权。"""
+    bootstrap_tenant_id: int | None = None
+    """发现授权用的租户（取其 Agent 换 code）；与 tenant_id 在唯一命中时相同。"""
+
+
+async def summarize_wecom_bootstrap_without_entry() -> WeComBootstrapSummary:
+    rows = await IntegrationConfig.filter(
+        type="wecom",
+        is_active=True,
+        deleted_at__isnull=True,
+    ).all()
+    by_corp: dict[str, list[int]] = {}
+    for row in rows:
+        cfg = row.config if isinstance(row.config, dict) else {}
+        corp = _normalize_corp_id(cfg)
+        if not corp or _parse_wecom_agent_id(cfg) is None:
+            continue
+        by_corp.setdefault(corp, [])
+        tid = int(row.tenant_id)
+        if tid not in by_corp[corp]:
+            by_corp[corp].append(tid)
+
+    all_ids = sorted({tid for ids in by_corp.values() for tid in ids})
+    if not all_ids:
+        return WeComBootstrapSummary(tenant_id=None, candidates_count=0)
+
+    if len(all_ids) == 1:
+        tid = all_ids[0]
+        tenant = await Tenant.get_or_none(id=tid)
+        domain = (tenant.domain or "").strip() if tenant else ""
+        return WeComBootstrapSummary(
+            tenant_id=tid,
+            candidates_count=1,
+            tenant_domain=domain or None,
+            shared_corp_id=next(iter(by_corp.keys())),
+            bootstrap_tenant_id=tid,
+        )
+
+    if len(by_corp) == 1:
+        corp = next(iter(by_corp.keys()))
+        ids = sorted(by_corp[corp])
+        boot = ids[0]
+        return WeComBootstrapSummary(
+            tenant_id=None,
+            candidates_count=len(ids),
+            shared_corp_id=corp,
+            bootstrap_tenant_id=boot,
+        )
+
+    return WeComBootstrapSummary(
+        tenant_id=None,
+        candidates_count=len(all_ids),
+    )
