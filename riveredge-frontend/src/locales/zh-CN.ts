@@ -32628,6 +32628,10 @@ export default {
   'pages.dashboard.updateLog.entries.oqc-pull-preview-summarize-r01.title': '修复出库检验从发货通知取单报错',
   'pages.dashboard.updateLog.entries.oqc-pull-preview-summarize-r01.description':
     '补全 OQC 取单候选列表对检验辅助函数的引用，从发货通知单创建出货检验单时不再出现未定义错误。',
+  'pages.dashboard.updateLog.entries.sync-cosmic-incremental-source-filter-r01.title':
+    '修复苍穹增量同步仍全量翻页拖垮源站',
+  'pages.dashboard.updateLog.entries.sync-cosmic-incremental-source-filter-r01.description':
+    '手动更新/定时增量在苍穹 batchQuery 空 data 时改为写入顶层与 Query 的 modifytime 水位，源端只拉变更；单据前置的单位/分组不再强制全量（单位常走物料查询）。请选用「手动更新」或「定时增量」，首次仍全量并写入成功时间戳。',
   'pages.dashboard.updateLog.entries.wecom-same-corp-discover-bind-r01.title': '企微同企业多应用可按绑定自动进组织',
   'pages.dashboard.updateLog.entries.wecom-same-corp-discover-bind-r01.description':
     '工作台打开未带组织参数时，若多个组织共用同一 CorpId，先静默授权再按企微账号绑定反查唯一组织；已登录会话不再被多组织误清。',

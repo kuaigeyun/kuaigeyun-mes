@@ -32,17 +32,17 @@ def cell_str(value: Any) -> str:
         return ""
     return str(value).strip()
 
-# 客户/供应商/物料：单据前置按成功水位增量（无水位仍全量）；禁止每次硬全量重扫
+# 客户/供应商/物料/单位/分组：单据前置一律按成功水位增量（无水位仍首次全量）。
+# 禁止强制全量：单位同步底层常走物料 batchQuery，全量会拖死源站与本机。
+# 缺编码时由单据步骤报错，再到主数据页做一次「仅手动全量」补齐。
 _PREREQUISITE_SYNC_REQUEST = MasterDataSyncFromSourceRequest(
     incremental=True,
     active_only=True,
 )
-# 单位/物料分组体量小，仍全量，避免物料增量行引用到未变更的旧分组缺失
-_MASTER_DEP_FULL_SYNC_REQUEST = MasterDataSyncFromSourceRequest(
-    incremental=False,
+_MASTER_DEP_INCREMENTAL_SYNC_REQUEST = MasterDataSyncFromSourceRequest(
+    incremental=True,
     active_only=True,
 )
-# 物料与客商同策略：有水位增量，缺码时由单据同步显式报错，再去主数据页全量补齐
 _MATERIAL_PREREQUISITE_SYNC_REQUEST = MasterDataSyncFromSourceRequest(
     incremental=True,
     active_only=True,
@@ -63,14 +63,14 @@ async def run_material_prerequisite_syncs(
     tenant_id: int,
     current_user: User,
 ) -> List[str]:
-    """物料同步前：按已保存绑定依次全量同步单位、物料分组。"""
+    """物料同步前：按已保存绑定依次增量同步单位、物料分组（无水位则首次全量）。"""
     from apps.common.inbound_sync_gate import inbound_sync_service
 
     errors: List[str] = []
     unit_service = inbound_sync_service("unit_sync_service", "MaterialUnitSyncService")
     if await unit_service.has_binding(tenant_id):
         unit_result = await unit_service.sync_from_source(
-            tenant_id, current_user, _MASTER_DEP_FULL_SYNC_REQUEST
+            tenant_id, current_user, _MASTER_DEP_INCREMENTAL_SYNC_REQUEST
         )
         errors.extend(_merge_prerequisite_errors("单位同步", unit_result))
 
@@ -79,7 +79,7 @@ async def run_material_prerequisite_syncs(
     )
     if await group_service.has_binding(tenant_id):
         group_result = await group_service.sync_from_source(
-            tenant_id, current_user, _MASTER_DEP_FULL_SYNC_REQUEST
+            tenant_id, current_user, _MASTER_DEP_INCREMENTAL_SYNC_REQUEST
         )
         errors.extend(_merge_prerequisite_errors("物料分组同步", group_result))
 
@@ -90,7 +90,7 @@ async def run_sales_order_prerequisite_syncs(
     tenant_id: int,
     current_user: User,
 ) -> List[str]:
-    """销售订单同步前：客户（增量）→ 单位（全量）→ 物料（增量）。
+    """销售订单同步前：客户（增量）→ 单位（增量）→ 物料（增量）。
 
     故意不同步物料分组（bd_materialgroup）；分组仍由物料主数据页等路径处理。
     """
@@ -110,7 +110,7 @@ async def run_sales_order_prerequisite_syncs(
         unit_service = inbound_sync_service("unit_sync_service", "MaterialUnitSyncService")
         if await unit_service.has_binding(tenant_id):
             unit_result = await unit_service.sync_from_source(
-                tenant_id, current_user, _MASTER_DEP_FULL_SYNC_REQUEST
+                tenant_id, current_user, _MASTER_DEP_INCREMENTAL_SYNC_REQUEST
             )
             errors.extend(_merge_prerequisite_errors("单位同步", unit_result))
         material_result = await inbound_sync_service(
@@ -130,7 +130,7 @@ async def run_purchase_order_prerequisite_syncs(
     tenant_id: int,
     current_user: User,
 ) -> List[str]:
-    """采购订单同步前：供应商（增量）→ 单位/分组（全量）→ 物料（增量）。"""
+    """采购订单同步前：供应商（增量）→ 单位/分组（增量）→ 物料（增量）。"""
     from apps.common.inbound_sync_gate import inbound_sync_service
 
     errors: List[str] = []
@@ -162,7 +162,7 @@ async def run_work_order_prerequisite_syncs(
     tenant_id: int,
     current_user: User,
 ) -> List[str]:
-    """生产工单同步前：单位/分组（全量）→ 物料（增量）→ 销售订单。"""
+    """生产工单同步前：单位/分组（增量）→ 物料（增量）→ 销售订单。"""
     from apps.common.inbound_sync_gate import inbound_sync_service
 
     errors: List[str] = []

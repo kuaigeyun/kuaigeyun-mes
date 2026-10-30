@@ -44,6 +44,14 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'sync-cosmic-incremental-source-filter-r01',
+    date: '2026-10-30',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.sync-cosmic-incremental-source-filter-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.sync-cosmic-incremental-source-filter-r01.description',
+  },
+  {
     id: 'wecom-same-corp-discover-bind-r01',
     date: '2026-10-30',
     type: 'fix',
