@@ -775,6 +775,10 @@ export function resolveOutboundHubListParams(
 ): Record<string, string | number | readonly string[] | undefined> {
   const { created_start_date, created_end_date, updated_start_date, updated_end_date } =
     resolveCommonDateRanges(searchFormValues);
+  const { date_start: delivery_start_date, date_end: delivery_end_date } = parseSalesReportDateRange(
+    searchFormValues ?? {},
+    ['delivery_date_range', 'deliveryDateRange'],
+  );
   const hubScopedOutboundTypesRaw = pickSearchRaw(searchFormValues, 'hub_scoped_outbound_types');
   const hubScopedOutboundTypes = Array.isArray(hubScopedOutboundTypesRaw)
     ? hubScopedOutboundTypesRaw.filter(
@@ -799,6 +803,8 @@ export function resolveOutboundHubListParams(
     customer_name: pickSearchString(searchFormValues, 'customer_name'),
     total_quantity: pickFiniteNumber(searchFormValues, 'total_quantity'),
     total_items: pickFiniteNumber(searchFormValues, 'total_items'),
+    delivery_start_date,
+    delivery_end_date,
     created_start_date,
     created_end_date,
     updated_start_date,

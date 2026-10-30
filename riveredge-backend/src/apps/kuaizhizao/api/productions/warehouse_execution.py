@@ -4027,6 +4027,8 @@ async def list_sales_deliveries(
     keyword: Optional[str] = Query(None, description="模糊搜索（出库单号/客户/仓库/订单号）"),
     search: Optional[str] = Query(None, description="搜索关键词（与 keyword 等价）"),
     order_by: Optional[str] = Query(None, description="排序字段"),
+    delivery_start_date: Optional[str] = Query(None, description="制单日期起（delivery_time）"),
+    delivery_end_date: Optional[str] = Query(None, description="制单日期止（delivery_time）"),
     created_start_date: Optional[str] = Query(None, description="创建日起"),
     created_end_date: Optional[str] = Query(None, description="创建日止"),
     updated_start_date: Optional[str] = Query(None, description="更新日起"),
@@ -4037,7 +4039,7 @@ async def list_sales_deliveries(
     """
     获取销售出库单列表
 
-    支持状态、客户、仓库、数量与关键词筛选。
+    支持状态、客户、仓库、数量、制单日期与关键词筛选。
     """
     items, total = await SalesDeliveryService().list_sales_deliveries(
         tenant_id=tenant_id,
@@ -4054,6 +4056,8 @@ async def list_sales_deliveries(
         keyword=keyword,
         search=search,
         order_by=order_by,
+        delivery_start_date=delivery_start_date,
+        delivery_end_date=delivery_end_date,
         created_start_date=created_start_date,
         created_end_date=created_end_date,
         updated_start_date=updated_start_date,

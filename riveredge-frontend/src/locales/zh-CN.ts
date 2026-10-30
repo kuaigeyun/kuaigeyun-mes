@@ -3493,6 +3493,7 @@ export default {
   'app.kuaizhizao.common.materialBatchSourcePlaceholder': '来源类型',
   /** 单据列表「明细」列（物料名预览） */
   'app.kuaizhizao.common.colLineMaterials': '明细',
+  'app.kuaizhizao.common.colLineMaterialSpecs': '规格型号',
   'app.kuaizhizao.common.linesAndMore': '等共{{count}}条',
   'app.uniDetail.sectionBasic': '基本信息',
   'app.uniDetail.sectionCollaboration': '生命周期',
@@ -32654,6 +32655,9 @@ export default {
   'pages.dashboard.updateLog.entries.wecom-workbench-path-entry-r01.title': '修复企微工作台打开手机端报多个组织',
   'pages.dashboard.updateLog.entries.wecom-workbench-path-entry-r01.description':
     '应用主页改为路径型 /mobile/wecom/CorpId/AgentId，避免企微丢掉 query 导致无法静默登录；部署说明同步推荐该地址。',
+  'pages.dashboard.updateLog.entries.sales-delivery-spec-date-filter-r01.title': '销售出库单增加规格型号列与日期筛选',
+  'pages.dashboard.updateLog.entries.sales-delivery-spec-date-filter-r01.description':
+    '列表在明细后展示规格型号（列设置可勾选），高级筛选支持按制单日期、更新时间筛选。',
   'pages.dashboard.updateLog.entries.purchase-receipt-edit-unidropdown-import-r01.title': '修复仓储入库页应用加载失败',
   'pages.dashboard.updateLog.entries.purchase-receipt-edit-unidropdown-import-r01.description':
     '采购入库编辑弹窗误用 UniDropdown 默认导入导致模块加载报错，已改为命名导入。',

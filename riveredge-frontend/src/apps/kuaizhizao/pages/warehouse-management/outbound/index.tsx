@@ -28,8 +28,11 @@ import {
 import { UNI_TABLE_MARKER_BADGE_COLUMN_DEFAULTS } from '../../../../../utils/uniTableLayoutColumns';
 import {
   DOCUMENT_LINE_MATERIALS_COLUMN_WIDTH_FLAGS,
+  DOCUMENT_LINE_MATERIAL_SPECS_COLUMN_WIDTH_FLAGS,
   renderDocumentLineMaterialsPreview,
+  renderDocumentLineMaterialSpecsPreview,
 } from '../../sales-management/shared/documentLineMaterialsPreview';
+import { formDateRangeFormItemProps } from '../../../../../utils/formDate';
 import { useNewShortcut } from '../../../../../hooks/useNewShortcut';
 import { withSingleNewShortcutHint } from '../../../../../utils/globalNewShortcut';
 import { useCustomFieldsForList } from '../../../../../hooks/useCustomFieldsForList';
@@ -152,6 +155,7 @@ interface OutboundOrderItem {
   material_id?: number;
   material_code?: string;
   material_name?: string;
+  material_spec?: string;
   quantity?: number;
   unit?: string;
   notes?: string;
@@ -1231,6 +1235,25 @@ const OutboundPage: React.FC<OutboundHubPageProps> = ({
       render: (_, record) => renderDocumentLineMaterialsPreview(record.items, t),
     },
     {
+      title: t('app.kuaizhizao.common.colLineMaterialSpecs'),
+      ...DOCUMENT_LINE_MATERIAL_SPECS_COLUMN_WIDTH_FLAGS,
+      render: (_, record) => renderDocumentLineMaterialSpecsPreview(record.items, t),
+    },
+    {
+      title: t('app.kuaizhizao.warehouseOutbound.field.documentDate'),
+      dataIndex: 'delivery_date_range',
+      valueType: 'dateRange',
+      hideInTable: true,
+      formItemProps: formDateRangeFormItemProps,
+    },
+    {
+      title: t('common.updatedAt'),
+      dataIndex: 'updated_at_range',
+      valueType: 'dateRange',
+      hideInTable: true,
+      formItemProps: formDateRangeFormItemProps,
+    },
+    {
       title: t('app.kuaizhizao.warehouseOutbound.col.totalQuantity'),
       dataIndex: 'total_quantity',
       width: 100,
@@ -1587,7 +1610,7 @@ const OutboundPage: React.FC<OutboundHubPageProps> = ({
         viewTypes={['table', 'help']}
           helpViewConfig={buildDocumentListHelpViewConfig(DOCUMENT_LIST_HELP_KEYS.salesDelivery)}
         columnPersistenceId={
-          columnPersistenceId ?? 'apps.kuaizhizao.pages.warehouse-management.outbound-width-v9'
+          columnPersistenceId ?? 'apps.kuaizhizao.pages.warehouse-management.outbound-width-v10'
         }
         actionRef={actionRef}
         formRef={searchFormRef}

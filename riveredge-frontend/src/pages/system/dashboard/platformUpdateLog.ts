@@ -101,6 +101,14 @@ export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
       'pages.dashboard.updateLog.entries.wecom-workbench-path-entry-r01.description',
   },
   {
+    id: 'sales-delivery-spec-date-filter-r01',
+    date: '2026-10-30',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.sales-delivery-spec-date-filter-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.sales-delivery-spec-date-filter-r01.description',
+  },
+  {
     id: 'purchase-receipt-edit-unidropdown-import-r01',
     date: '2026-10-30',
     type: 'fix',
