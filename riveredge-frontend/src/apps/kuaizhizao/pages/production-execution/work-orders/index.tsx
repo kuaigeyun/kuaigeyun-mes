@@ -3101,15 +3101,10 @@ const WorkOrdersPage: React.FC = () => {
           op.reportingType ??
           (op as any).reporting_type ??
           'quantity'
-        const orm =
-          item.overReportMode ??
-          item.over_report_mode ??
-          (op as any).overReportMode ??
-          (op as any).over_report_mode ??
-          'none'
-        const orv = Number(
-          item.overReportValue ?? item.over_report_value ?? (op as any).overReportValue ?? (op as any).over_report_value ?? 0
-        ) || 0
+        // 仅取路线节点上的超报；档案/路线头由后端 merge，勿把档案塞成行显式
+        const orm = String(item.overReportMode ?? item.over_report_mode ?? 'none')
+        const orv =
+          Number(item.overReportValue ?? item.over_report_value ?? 0) || 0
         result.push({
           operation_id: op.id,
           operation_code: op.code ?? op.mainCode ?? '',
@@ -3117,8 +3112,8 @@ const WorkOrdersPage: React.FC = () => {
           sequence: item.sequence ?? item._idx ?? index + 1,
           is_node_operation: Boolean(isNode),
           reporting_type: reportingType === 'status' ? 'status' : 'quantity',
-          over_report_mode: String(orm || 'none'),
-          over_report_value: orv,
+          over_report_mode: orm === 'fixed' || orm === 'percent' ? orm : 'none',
+          over_report_value: orm === 'fixed' || orm === 'percent' ? orv : 0,
         })
       }
     })
@@ -5601,17 +5596,23 @@ const WorkOrdersPage: React.FC = () => {
           : selectedOperations
         const headerOrm = String(values.over_report_mode ?? 'none').trim() || 'none'
         const headerOrv = Number(values.over_report_value ?? 0) || 0
+        const headerOverReportChanged =
+          String(currentWorkOrder?.over_report_mode ?? 'none') !== headerOrm ||
+          Number(currentWorkOrder?.over_report_value ?? 0) !== headerOrv
         const opsPayload = opsSource.map((op: any, i: number) => {
-          // 未报工：跟表单「工单默认超报」，避免旧行快照盖掉头上新比例
           const opReported =
             Boolean(op.has_reporting) ||
             Number(op.completed_quantity ?? op.completedQuantity ?? 0) > 0
-          const orm = opReported
-            ? String(op.over_report_mode ?? 'none')
-            : headerOrm
-          const orv = opReported
-            ? Number(op.over_report_value ?? 0) || 0
-            : headerOrv
+          // 已报工：保留行快照。未报工且头超报有变更：跟头（含改为 none，避免清单 merge 又灌回档案）。
+          // 未报工且头未改：不传超报字段，保留开单落好的档案/行快照。
+          const overReportFields = opReported
+            ? {
+                over_report_mode: String(op.over_report_mode ?? 'none'),
+                over_report_value: Number(op.over_report_value ?? 0) || 0,
+              }
+            : headerOverReportChanged
+              ? { over_report_mode: headerOrm, over_report_value: headerOrv }
+              : {}
           return {
             ...(routeChangedOnEdit || op.id == null ? {} : { id: Number(op.id) }),
             operation_id: op.operation_id,
@@ -5631,8 +5632,7 @@ const WorkOrdersPage: React.FC = () => {
               Boolean(values.allow_operation_jump ?? currentWorkOrder?.allow_operation_jump) &&
               !Boolean(op.is_node_operation),
             is_node_operation: op.is_node_operation ?? false,
-            over_report_mode: orm,
-            over_report_value: orv,
+            ...overReportFields,
             ...(Array.isArray(op.assigned_worker_ids) && op.assigned_worker_ids.length
               ? { assigned_worker_ids: op.assigned_worker_ids }
               : {}),

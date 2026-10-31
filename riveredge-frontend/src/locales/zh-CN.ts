@@ -32665,6 +32665,10 @@ export default {
   'pages.dashboard.updateLog.entries.oqc-pull-preview-summarize-r01.title': '修复出库检验从发货通知取单报错',
   'pages.dashboard.updateLog.entries.oqc-pull-preview-summarize-r01.description':
     '补全 OQC 取单候选列表对检验辅助函数的引用，从发货通知单创建出货检验单时不再出现未定义错误。',
+  'pages.dashboard.updateLog.entries.process-route-step-over-report-create-wo-r01.title':
+    '修复工艺路线节点超报在新建工单时不生效',
+  'pages.dashboard.updateLog.entries.process-route-step-over-report-create-wo-r01.description':
+    '选工艺路线开单时，各工序节点单独配置的超报比例会写入对应工序行；工单头未设默认超报时由后端合并路线默认与节点配置，不再在提交时清空或用档案冒充行显式。若开单时填写了工单默认超报，仍以工单头为准统一各行。',
   'pages.dashboard.updateLog.entries.work-order-edit-over-report-unreported-r01.title':
     '修复未报工时变更工单超报比例不生效',
   'pages.dashboard.updateLog.entries.work-order-edit-over-report-unreported-r01.description':

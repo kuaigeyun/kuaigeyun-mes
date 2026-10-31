@@ -44,6 +44,14 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'process-route-step-over-report-create-wo-r01',
+    date: '2026-10-31',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.process-route-step-over-report-create-wo-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.process-route-step-over-report-create-wo-r01.description',
+  },
+  {
     id: 'work-order-edit-over-report-unreported-r01',
     date: '2026-10-31',
     type: 'fix',

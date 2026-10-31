@@ -2096,14 +2096,17 @@ class WorkOrderService(AppBaseService[WorkOrder]):
                         tuple_from_model,
                         normalize_over_report_mode,
                         to_decimal,
+                        parse_over_report_from_extra,
+                        is_route_step_over_report_explicit,
                     )
 
                     mat_t = tuple_from_model(material)
                     route_empty = (OVER_REPORT_NONE, Decimal("0"))
                     wo_head_t = tuple_from_model(work_order)
 
-                    # 手工带工序时仍解析产品工艺/路线默认派工，避免预绑定人员丢失
+                    # 手工带工序时仍解析产品工艺/路线：默认派工 + 路线默认/节点超报
                     route_step_by_op_id: Dict[int, Dict[str, Any]] = {}
+                    route_def_t = route_empty
                     pr_for_defaults = process_route_resolved
                     if pr_for_defaults is None:
                         pr_for_defaults = await self._match_process_route_for_material(
@@ -2111,6 +2114,7 @@ class WorkOrderService(AppBaseService[WorkOrder]):
                             material_id=product_id,
                         )
                     if pr_for_defaults is not None:
+                        route_def_t = tuple_from_model(pr_for_defaults)
                         seq_for_defaults, _ = (
                             await MaterialProductProcessService.resolve_sequence_for_material(
                                 tenant_id,
@@ -2199,12 +2203,15 @@ class WorkOrderService(AppBaseService[WorkOrder]):
                             )
                         else:
                             line_t = (OVER_REPORT_NONE, Decimal("0"))
+                        step_payload = route_step_by_op_id.get(int(operation.id)) or {}
+                        step_explicit = is_route_step_over_report_explicit(step_payload)
+                        step_t = parse_over_report_from_extra(step_payload)
                         orm, orv = merge_over_report_layers(
                             mat_t,
                             tuple_from_model(operation),
-                            route_empty,
-                            route_empty,
-                            False,
+                            route_def_t,
+                            step_t,
+                            step_explicit,
                             wo_head_t,
                             line_t,
                             line_explicit,
@@ -6781,13 +6788,15 @@ class WorkOrderService(AppBaseService[WorkOrder]):
                     if is_line_over_report_explicit(fs_or, line_mode, line_val):
                         existing_op.over_report_mode = normalize_over_report_mode(line_mode)
                         existing_op.over_report_value = to_decimal(line_val)
-                    elif (fs_or & {"over_report_mode", "over_report_value"}) or (
-                        op_id_changed and master_op
-                    ):
-                        # 行默认 none：按头/档案重新合并，避免前端回写 none 抹掉超报
+                    elif fs_or & {"over_report_mode", "over_report_value"}:
+                        # 前端显式传 none：跟头改为「不超报」，禁止再 merge 档案盖回来
+                        existing_op.over_report_mode = OVER_REPORT_NONE
+                        existing_op.over_report_value = Decimal("0")
+                    elif op_id_changed and master_op:
+                        # 换工序档案：未传行超报时按头/档案重新合并
                         orm, orv = merge_over_report_layers(
                             mat_t,
-                            tuple_from_model(master_op) if master_op else (OVER_REPORT_NONE, Decimal("0")),
+                            tuple_from_model(master_op),
                             route_empty,
                             route_empty,
                             False,
@@ -6924,10 +6933,8 @@ class WorkOrderService(AppBaseService[WorkOrder]):
                     force=False,
                 )
 
-            # 编辑清单常回写打开时的行超报快照；未报工行最终以工单头「默认超报」为准
-            await self._propagate_header_over_report_to_unreported_operations(
-                tenant_id, work_order, updated_by=updated_by
-            )
+            # 不在此强制把头超报灌进全部未报工行：
+            # 头为 none 时灌入会冲掉开单 merge 落好的档案超报；头变更只在 update_work_order 改超报字段时 propagate。
 
             logger.info(f"工单 {work_order.code} 的工序已更新")
 
