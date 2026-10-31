@@ -4027,6 +4027,71 @@ export default {
   'app.kuaioa.attendanceAnalysis.result.other': '其他',
   'app.kuaioa.attendanceAnalysis.exportFileName': '考勤分析报表',
   'app.kuaioa.menu.group.payroll': '薪酬管理',
+  'app.kuaioa.menu.group.payroll-reports': '薪酬报表',
+  'pages.dashboard.updateLog.entries.kuaioa-payroll-column-source-tooltip-r01.title':
+    '工资结算列标题悬停显示来源',
+  'pages.dashboard.updateLog.entries.kuaioa-payroll-column-source-tooltip-r01.description':
+    '好力 GO 结算明细表头改为 Popover：点击可查看列数据来源，有读权限时提供最低工资、基础架构、考勤、福利等维护页跳转。',
+  'pages.dashboard.updateLog.entries.kuaioa-payroll-detail-header-groups-r01.title':
+    '工资结算明细双层表头分组',
+  'pages.dashboard.updateLog.entries.kuaioa-payroll-detail-header-groups-r01.description':
+    '好力 GO 结算明细表头第一行分为应得部分、扣除部分、结余部分，第二行展示各金额列，贴近纸质工资表结构。',
+  'pages.dashboard.updateLog.entries.kuaioa-payroll-holiday-from-welfare-r01.title':
+    '工资结算节日福利取自节日福利发放',
+  'pages.dashboard.updateLog.entries.kuaioa-payroll-holiday-from-welfare-r01.description':
+    '好力 GO 结算明细「节日福利」列汇总当月已确认的节日福利发放单金额，不再从工资基础架构录入；重建结算时自动带入。',
+  'pages.dashboard.updateLog.entries.kuaioa-payroll-haoligo-earning-columns-r01.title':
+    '好力 GO 工资结算应发列与计薪规则',
+  'pages.dashboard.updateLog.entries.kuaioa-payroll-haoligo-earning-columns-r01.description':
+    '结算明细按基本工资、绩效、基础架构补贴、加班（21.75 口径）、夜班次数×单次补贴排列；重建时自动计算加班与夜班。',
+  'pages.dashboard.updateLog.entries.kuaioa-payroll-hide-post-wage-col-r01.title':
+    '工资结算明细去掉岗位工资列',
+  'pages.dashboard.updateLog.entries.kuaioa-payroll-hide-post-wage-col-r01.description':
+    '好力 GO 岗位类补贴已在工资基础架构拆为岗位津贴、高温、工龄、等级；结算表不再展示易混淆的岗位工资列。',
+  'pages.dashboard.updateLog.entries.kuaioa-payroll-detail-table-scroll-r01.title':
+    '工资结算明细表体限高滚动',
+  'pages.dashboard.updateLog.entries.kuaioa-payroll-detail-table-scroll-r01.description':
+    '结算明细与月度考勤一致：汇总与提示固定在上部，表体在可视区内纵向滚动。',
+  'pages.dashboard.updateLog.entries.kuaioa-payroll-detail-line-search-r01.title':
+    '工资结算明细支持姓名工号筛选',
+  'pages.dashboard.updateLog.entries.kuaioa-payroll-detail-line-search-r01.description':
+    '结算详情工具栏增加关键字搜索，仅过滤表内人员，便于在大车间单中定位员工。',
+  'pages.dashboard.updateLog.entries.kuaioa-payroll-hide-line-totals-r01.title':
+    '工资结算页隐藏产线总产量与总工资',
+  'pages.dashboard.updateLog.entries.kuaioa-payroll-hide-line-totals-r01.description':
+    '结算详情暂不提供产线总产量、产线总工资输入，避免与计时计件流程混淆；后端分摊能力保留，后续需要可再加回界面。',
+  'pages.dashboard.updateLog.entries.kuaioa-payroll-detail-seq-col-r01.title':
+    '工资结算明细去掉重复序号列',
+  'pages.dashboard.updateLog.entries.kuaioa-payroll-detail-seq-col-r01.description':
+    '结算明细表仅保留一列序号，移除与序号重复的「分线序号」列。',
+  'pages.dashboard.updateLog.entries.kuaioa-attendance-fill-scroll-load-r01.title':
+    '月度考勤填报名单改为下滑加载',
+  'pages.dashboard.updateLog.entries.kuaioa-attendance-fill-scroll-load-r01.description':
+    '取消底部分页，先展示少量人员，表内滚到底部自动追加加载，减轻首屏卡顿。',
+  'pages.dashboard.updateLog.entries.kuaioa-attendance-fill-keyword-filter-r01.title':
+    '月度考勤填报改为关键字筛选人员',
+  'pages.dashboard.updateLog.entries.kuaioa-attendance-fill-keyword-filter-r01.description':
+    '去掉表内人员下拉多选，统一用工具栏关键字输入筛选；批量休息/夜班在有关键字时仅作用于当前筛选结果。',
+  'pages.dashboard.updateLog.entries.kuaioa-attendance-fill-perf-r01.title':
+    '月度考勤填报性能与人员搜索优化',
+  'pages.dashboard.updateLog.entries.kuaioa-attendance-fill-perf-r01.description':
+    '考勤填报改为默认分页展示（约 10 人/页），定位搜索后只渲染匹配行；日格组件 memo 化；批量人员下拉按需加载，避免一次挂载百余人乘整月日格导致严重卡顿。',
+  'pages.dashboard.updateLog.entries.kuaioa-attendance-fill-roster-search-r01.title':
+    '月度考勤填报可按姓名工号定位',
+  'pages.dashboard.updateLog.entries.kuaioa-attendance-fill-roster-search-r01.description':
+    '填报页工具栏增加「定位姓名或工号」筛表内人员；批量人员多选改为自管姓名工号过滤，并区分文案避免误当成表内定位。',
+  'pages.dashboard.updateLog.entries.kuaioa-payroll-attendance-linkage-r01.title':
+    '轻办公薪酬考勤联动补强',
+  'pages.dashboard.updateLog.entries.kuaioa-payroll-attendance-linkage-r01.description':
+    '出差审批回写月度考勤为出勤满标准工时；提交考勤前自动同步休息/夜班/请假；工资重建纳入当月确认的节日福利；好力 GO 工资基础架构增加夜班补贴列并写入结算。',
+  'pages.dashboard.updateLog.entries.kuaioa-attendance-menu-order-r01.title':
+    '人事基础考勤菜单按登记到汇总排序',
+  'pages.dashboard.updateLog.entries.kuaioa-attendance-menu-order-r01.description':
+    '请假出差、休息登记、夜班登记排在月度考勤之前，月度考勤作为汇总入口放在夜班登记之后。',
+  'pages.dashboard.updateLog.entries.kuaioa-payroll-reports-menu-group-r01.title':
+    '薪酬管理报表收拢为子菜单',
+  'pages.dashboard.updateLog.entries.kuaioa-payroll-reports-menu-group-r01.description':
+    '生活费发放表、个人工资明细、年度工资统计归入「薪酬报表」分组，业务登记与工资结算仍平铺在薪酬管理下。',
   'app.kuaioa.menu.living-advances': '生活费预支',
   'app.kuaioa.menu.rewards': '奖励登记',
   'app.kuaioa.menu.payroll-wage-register': '工资登记',
@@ -4036,6 +4101,7 @@ export default {
   'app.kuaioa.menu.annual-payroll-stats': '年度工资统计',
   'app.kuaioa.menu.personal-payroll': '个人工资明细',
   'app.kuaioa.menu.post-subsidies': '岗位补贴',
+  'app.kuaioa.menu.salary-base-structure': '工资基础架构',
   'app.kuaioa.menu.minimum-wage': '最低工资配置',
   'app.kuaioa.menu.employee-movements': '入离职明细',
   'app.kuaioa.menu.skills': '技能管理',
@@ -4162,6 +4228,9 @@ export default {
   'app.kuaioa.postSubsidy.exportFileName': '岗位补贴',
   'app.kuaioa.postSubsidy.importTitle': '导入岗位补贴',
   'app.kuaioa.postSubsidy.importSuccess': '成功导入 {{count}} 条岗位补贴',
+  'app.kuaioa.salaryBaseStructure.exportFileName': '工资基础架构',
+  'app.kuaioa.salaryBaseStructure.importTitle': '导入工资基础架构',
+  'app.kuaioa.salaryBaseStructure.importSuccess': '成功导入 {{count}} 条工资基础架构',
   'app.kuaioa.minimumWage.exportFileName': '最低工资配置',
   'app.kuaioa.minimumWage.importTitle': '导入最低工资配置',
   'app.kuaioa.minimumWage.importSuccess': '成功导入 {{count}} 条最低工资配置',
@@ -4293,7 +4362,11 @@ export default {
   'app.kuaioa.attendance.restDaysTotal': '休息天',
   'app.kuaioa.attendance.batchDateRange': '批量日期',
   'app.kuaioa.attendance.batchEmployees': '批量人员',
-  'app.kuaioa.attendance.batchEmployeesPlaceholder': '不选则本表全员',
+  'app.kuaioa.attendance.rosterKeywordPlaceholder': '输入姓名或工号筛选',
+  'app.kuaioa.attendance.rosterPageTotal': '共 {{total}} 人',
+  'app.kuaioa.attendance.rosterScrollLoadHint':
+    '本表共 {{total}} 人，先展示 {{shown}} 人；表内下滑到底自动每次加载 {{chunk}} 人。工具栏输入姓名或工号可只看待查人员。',
+  'app.kuaioa.attendance.rosterFilteredHint': '已筛选，当前展示 {{count}} 人',
   'app.kuaioa.attendance.batchMarkSuccess': '已更新 {{count}} 个日格',
   'app.kuaioa.attendance.refreshRosterConfirmTitle': '确认刷新名单？',
   'app.kuaioa.attendance.refreshRosterHint':
@@ -4402,6 +4475,20 @@ export default {
   'app.kuaioa.payroll.registerButton': '工资登记',
   'app.kuaioa.payroll.code': '结算单号',
   'app.kuaioa.payroll.yearMonth': '年月',
+  'app.kuaioa.payroll.yearMonthRange': '月份范围',
+  'app.kuaioa.payroll.yearMonthRangeStart': '起始月份',
+  'app.kuaioa.payroll.yearMonthRangeEnd': '截止月份',
+  'app.kuaioa.payroll.yearMonthEndPresent': '至今',
+  'app.kuaioa.payroll.yearMonthRangeStartRequired': '请选择起始月份',
+  'app.kuaioa.payroll.yearMonthRangeEndRequired': '请选择截止月份或勾选至今',
+  'pages.dashboard.updateLog.entries.kuaioa-month-range-end-present-r01.title':
+    '轻办公月份范围截止可选至今',
+  'pages.dashboard.updateLog.entries.kuaioa-month-range-end-present-r01.description':
+    '列表年月筛选与工资基础架构新建月份范围支持勾选「至今」，截止月按站点当前自然月解析，批量录入会生成至当月。',
+  'pages.dashboard.updateLog.entries.kuaioa-month-field-range-r01.title':
+    '轻办公年月字段支持范围筛选与录入',
+  'pages.dashboard.updateLog.entries.kuaioa-month-field-range-r01.description':
+    '列表中带「年月」的轻办公页高级搜索改为月份范围；好力 GO 工资基础架构新建可选起止月，按自然月批量生成每人每月一行四列津贴。',
   'app.kuaioa.payroll.settlementMonth': '结算月份',
   'app.kuaioa.payroll.yearMonthInvalid': '请输入正确年月，格式 YYYY-MM',
   'app.kuaioa.payroll.otMultiplier': '加班倍率',
@@ -4418,8 +4505,40 @@ export default {
     '工资登记＝按车间+月份开结算单并录入明细（与「奖励登记」同级入口）。① 人事基础维护员工档案（车间、小时单价、生活费等）；② 填写同车间月度考勤并提交；③ 按需登记生活费预支、奖励、岗位补贴；④ 点「工资登记」选择年月与车间，保存后进入结算明细核对（可导入基本工资/计件或手改），确认后锁定。计件还需绩效汇总已确认且档案关联系统用户。',
   'app.kuaioa.payroll.help': '帮助',
   'app.kuaioa.payroll.helpNoIssue': '当前无额外提示，可按上方说明操作。',
+  'app.kuaioa.payroll.lineKeywordPlaceholder': '输入姓名或工号筛选',
+  'app.kuaioa.payroll.lineFilteredHint': '已筛选，当前展示 {{count}} / 共 {{total}} 人',
   'app.kuaioa.payroll.detailHint':
-    '基本工资=结算月落在执行期间内的最低工资；计时=已提交考勤工时×档案小时单价（加班×本单加班倍率）；计件=已确认绩效汇总（档案须关联用户）；生活费扣除=档案生活费+当月已确认预支；奖励进补助奖励；岗位补贴按项目写入夜班/高温/岗位津贴。个税、打卡金额等须手改或导入。改配置或产线总产量/总工资后请点「按考勤重建」。确认后锁定。',
+    '点击带虚线的表头可查看来源说明，有权限时可跳转维护页。改来源数据后请点「按考勤重建」。确认后锁定。',
+  'app.kuaioa.payroll.columnSource.goto': '前往维护',
+  'app.kuaioa.payroll.columnSource.earningGroup':
+    '应发项合计前的各列，数据来自最低工资、奖励登记、工资基础架构、节日福利发放与已提交考勤。',
+  'app.kuaioa.payroll.columnSource.deductGroup':
+    '扣款项：员工档案标准、生活费预支、考勤请假扣款等；个税与赔款默认可手工维护。',
+  'app.kuaioa.payroll.columnSource.balanceGroup': '打卡金额与结余工资，结余由应发小计减扣款小计再减打卡得出。',
+  'app.kuaioa.payroll.columnSource.basicWage':
+    '最低工资配置：结算月落在执行区间内的金额，全车间各行相同；重建时写入，可手工改行。',
+  'app.kuaioa.payroll.columnSource.performanceBonus':
+    '奖励绩效登记：当月已确认记录，按员工汇总。',
+  'app.kuaioa.payroll.columnSource.heatSubsidy': '工资基础架构：当月该员工高温补贴。',
+  'app.kuaioa.payroll.columnSource.seniorityBonus': '工资基础架构：当月该员工工龄奖。',
+  'app.kuaioa.payroll.columnSource.gradeAllowance': '工资基础架构：当月该员工等级津贴。',
+  'app.kuaioa.payroll.columnSource.holidayAllowance':
+    '节日福利发放：本车间、确认日所在月等于结算月的已确认发放单，按员工汇总。',
+  'app.kuaioa.payroll.columnSource.nightSubsidy':
+    '已提交考勤统计夜班次数，乘以工资基础架构「夜班单次补贴」（未填按 30 元/次）。',
+  'app.kuaioa.payroll.columnSource.timeWage':
+    '基本工资÷21.75×日常加班 + 基本工资÷21.75×周末加班×2 + 基本工资÷21.75×法定加班×3；时长来自已提交考勤。',
+  'app.kuaioa.payroll.columnSource.earningSubtotal': '系统按左侧应发各列自动合计。',
+  'app.kuaioa.payroll.columnSource.livingDeduct':
+    '员工档案生活费标准 + 当月已确认生活费预支。',
+  'app.kuaioa.payroll.columnSource.rentUtilityDeduct': '员工档案房租电费标准；年度宽表导入可覆盖各月。',
+  'app.kuaioa.payroll.columnSource.insuranceDeduct': '员工档案社保金额与住房公积金之和。',
+  'app.kuaioa.payroll.columnSource.leaveDeduct': '已提交考勤各行请假/旷工扣款金额汇总。',
+  'app.kuaioa.payroll.columnSource.taxDeduct': '按考勤重建默认为 0；可手工改行或由年度薪酬宽表导入。',
+  'app.kuaioa.payroll.columnSource.compensation': '按考勤重建默认为 0；可手工改行录入赔款。',
+  'app.kuaioa.payroll.columnSource.deductSubtotal': '系统按左侧扣款各列自动合计。',
+  'app.kuaioa.payroll.columnSource.cardPay': '可手工维护；按考勤重建默认为 0。',
+  'app.kuaioa.payroll.columnSource.balance': '应发小计 − 扣款小计 − 打卡金额。',
   'app.kuaioa.payroll.emptyLinesTip':
     '明细为空：该车间当月没有可结算的员工档案，请先在员工档案填写所属车间。',
   'app.kuaioa.payroll.noAttendanceTip':
@@ -4431,6 +4550,11 @@ export default {
   'app.kuaioa.payroll.lineShareHint':
     '计薪方式为产线的员工：填产线总产量与产线总工资后须点「按考勤重建」才按工时分摊。',
   'app.kuaioa.payroll.timeWage': '计时工资',
+  'app.kuaioa.payroll.overtimeWage': '加班工资',
+  'app.kuaioa.payroll.performanceBonus': '绩效奖金',
+  'app.kuaioa.payroll.holidayAllowance': '节日福利',
+  'app.kuaioa.payroll.nightSubsidyCalculated': '夜班补贴',
+  'app.kuaioa.salaryBaseStructure.nightRate': '夜班单次补贴',
   'app.kuaioa.payroll.pieceWage': '计件工资',
   'app.kuaioa.payroll.nightSubsidy': '夜班补贴',
   'app.kuaioa.payroll.allowance': '补助奖励',
@@ -4557,6 +4681,10 @@ export default {
   'app.kuaioa.postSubsidy.code': '补贴单号',
   'app.kuaioa.postSubsidy.itemName': '补贴项目',
   'app.kuaioa.postSubsidy.amount': '金额',
+  'app.kuaioa.salaryBaseStructure.createButton': '新建个人基础工资架构',
+  'app.kuaioa.salaryBaseStructure.code': '架构单号',
+  'app.kuaioa.salaryBaseStructure.seniorityBonus': '工龄奖',
+  'app.kuaioa.salaryBaseStructure.gradeAllowance': '等级津贴',
   'app.kuaioa.minimumWage.createButton': '新建最低工资',
   'app.kuaioa.minimumWage.amount': '最新金额',
   'app.kuaioa.minimumWage.effectiveDate': '执行开始时间',

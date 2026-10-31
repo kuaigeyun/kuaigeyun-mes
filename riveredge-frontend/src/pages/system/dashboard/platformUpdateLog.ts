@@ -44,6 +44,148 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'kuaioa-payroll-column-source-tooltip-r01',
+    date: '2026-10-31',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.kuaioa-payroll-column-source-tooltip-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.kuaioa-payroll-column-source-tooltip-r01.description',
+  },
+  {
+    id: 'kuaioa-payroll-detail-header-groups-r01',
+    date: '2026-10-31',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.kuaioa-payroll-detail-header-groups-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.kuaioa-payroll-detail-header-groups-r01.description',
+  },
+  {
+    id: 'kuaioa-payroll-holiday-from-welfare-r01',
+    date: '2026-10-31',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.kuaioa-payroll-holiday-from-welfare-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.kuaioa-payroll-holiday-from-welfare-r01.description',
+  },
+  {
+    id: 'kuaioa-payroll-haoligo-earning-columns-r01',
+    date: '2026-10-31',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.kuaioa-payroll-haoligo-earning-columns-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.kuaioa-payroll-haoligo-earning-columns-r01.description',
+  },
+  {
+    id: 'kuaioa-payroll-hide-post-wage-col-r01',
+    date: '2026-10-31',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.kuaioa-payroll-hide-post-wage-col-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.kuaioa-payroll-hide-post-wage-col-r01.description',
+  },
+  {
+    id: 'kuaioa-payroll-detail-table-scroll-r01',
+    date: '2026-10-31',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.kuaioa-payroll-detail-table-scroll-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.kuaioa-payroll-detail-table-scroll-r01.description',
+  },
+  {
+    id: 'kuaioa-payroll-detail-line-search-r01',
+    date: '2026-10-31',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.kuaioa-payroll-detail-line-search-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.kuaioa-payroll-detail-line-search-r01.description',
+  },
+  {
+    id: 'kuaioa-payroll-hide-line-totals-r01',
+    date: '2026-10-31',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.kuaioa-payroll-hide-line-totals-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.kuaioa-payroll-hide-line-totals-r01.description',
+  },
+  {
+    id: 'kuaioa-payroll-detail-seq-col-r01',
+    date: '2026-10-31',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.kuaioa-payroll-detail-seq-col-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.kuaioa-payroll-detail-seq-col-r01.description',
+  },
+  {
+    id: 'kuaioa-attendance-fill-scroll-load-r01',
+    date: '2026-10-31',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.kuaioa-attendance-fill-scroll-load-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.kuaioa-attendance-fill-scroll-load-r01.description',
+  },
+  {
+    id: 'kuaioa-attendance-fill-keyword-filter-r01',
+    date: '2026-10-31',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.kuaioa-attendance-fill-keyword-filter-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.kuaioa-attendance-fill-keyword-filter-r01.description',
+  },
+  {
+    id: 'kuaioa-attendance-fill-perf-r01',
+    date: '2026-10-31',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.kuaioa-attendance-fill-perf-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.kuaioa-attendance-fill-perf-r01.description',
+  },
+  {
+    id: 'kuaioa-attendance-fill-roster-search-r01',
+    date: '2026-10-31',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.kuaioa-attendance-fill-roster-search-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.kuaioa-attendance-fill-roster-search-r01.description',
+  },
+  {
+    id: 'kuaioa-payroll-attendance-linkage-r01',
+    date: '2026-10-31',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.kuaioa-payroll-attendance-linkage-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.kuaioa-payroll-attendance-linkage-r01.description',
+  },
+  {
+    id: 'kuaioa-attendance-menu-order-r01',
+    date: '2026-10-31',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.kuaioa-attendance-menu-order-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.kuaioa-attendance-menu-order-r01.description',
+  },
+  {
+    id: 'kuaioa-payroll-reports-menu-group-r01',
+    date: '2026-10-31',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.kuaioa-payroll-reports-menu-group-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.kuaioa-payroll-reports-menu-group-r01.description',
+  },
+  {
+    id: 'kuaioa-month-range-end-present-r01',
+    date: '2026-10-31',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.kuaioa-month-range-end-present-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.kuaioa-month-range-end-present-r01.description',
+  },
+  {
+    id: 'kuaioa-month-field-range-r01',
+    date: '2026-10-31',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.kuaioa-month-field-range-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.kuaioa-month-field-range-r01.description',
+  },
+  {
     id: 'kingdee-warehouse-push-api-sample-data-dict-r01',
     date: '2026-10-30',
     type: 'fix',
