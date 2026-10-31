@@ -44,6 +44,14 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'equipment-repair-collab-reassign-r01',
+    date: '2026-10-31',
+    type: 'feature',
+    titleKey: 'pages.dashboard.updateLog.entries.equipment-repair-collab-reassign-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.equipment-repair-collab-reassign-r01.description',
+  },
+  {
     id: 'rework-assign-and-exec-r01',
     date: '2026-10-31',
     type: 'feature',
