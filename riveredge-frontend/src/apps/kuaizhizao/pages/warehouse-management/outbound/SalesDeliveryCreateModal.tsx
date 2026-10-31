@@ -28,6 +28,11 @@ import dayjs from 'dayjs';
 import { useQuery } from '@tanstack/react-query';
 import { FormModalTemplate, MODAL_CONFIG } from '../../../../../components/layout-templates';
 import { UniTableDetail } from '../../../../../components/uni-table-detail';
+import { normalizeDocumentAttachments } from '../../../utils/documentAttachments';
+import {
+  buildDocumentLineAttachmentsFormColumn,
+  DOCUMENT_LINE_ATTACHMENT_UPLOAD_CATEGORY,
+} from '../../../components/documentLineAttachmentsColumns';
 import {
   DOCUMENT_DETAIL_COL_WIDTH,
   DOCUMENT_DETAIL_CONTROL_SIZE,
@@ -56,6 +61,11 @@ import { DocumentLineDualQuantityFormCell } from '../../../../../components/quan
 import { validateDualQuantityBeforeSave } from '../../../../../utils/materialDualQuantity';
 import { fetchMaterialForUnitSelectCache } from '../../../../../components/material-unit-select';
 import type { Material } from '../../../../master-data/types/material';
+import {
+  applySalesDocumentLineMaterialPricing,
+  repriceUnlockedSalesDocumentLineIfNeeded,
+} from '../../../../master-data/utils/resolve-partner-material-price';
+import { normalizeFormListItems } from '../../../../../utils/formListItems';
 import { getBusinessConfig } from '../../../../../services/businessConfig';
 import { applyCustomerFormFields } from '../../sales-management/shared/applyCustomerFormFields';
 import {
@@ -510,6 +520,9 @@ export const SalesDeliveryCreateModal: React.FC<SalesDeliveryCreateModalProps> =
                     void ensureBatchOptions(Number(mat.id), primaryWh.id);
                   }
                 }
+                void applySalesDocumentLineMaterialPricing(formRef.current, index, mat, {
+                  asOfField: 'delivery_time',
+                });
               }}
             />
           </div>
@@ -542,6 +555,11 @@ export const SalesDeliveryCreateModal: React.FC<SalesDeliveryCreateModalProps> =
                   quantityPrecision={quantityDecimals}
                   materialId={materialId}
                   inlineUnitWithQuantity
+                  onAfterQuantityChange={() => {
+                    void repriceUnlockedSalesDocumentLineIfNeeded(formRef.current, index, {
+                      asOfField: 'delivery_time',
+                    });
+                  }}
                 />
               );
             }}
@@ -683,6 +701,10 @@ export const SalesDeliveryCreateModal: React.FC<SalesDeliveryCreateModalProps> =
           </AntForm.Item>
         ),
       },
+      buildDocumentLineAttachmentsFormColumn(
+        t,
+        DOCUMENT_LINE_ATTACHMENT_UPLOAD_CATEGORY.salesDelivery,
+      ),
     ],
     [
       batchOptionsByKey,
@@ -820,6 +842,7 @@ export const SalesDeliveryCreateModal: React.FC<SalesDeliveryCreateModalProps> =
                 ? String(it.location_code).trim()
                 : undefined,
             batch_number: String(it.batch_number ?? '').trim() || undefined,
+            attachments: normalizeDocumentAttachments(it.attachments as any),
           };
         }),
       });
@@ -884,6 +907,14 @@ export const SalesDeliveryCreateModal: React.FC<SalesDeliveryCreateModalProps> =
                   customer_id: customer.id,
                   customer_name: customer.name ?? '',
                 });
+                const items = normalizeFormListItems<Record<string, unknown>>(
+                  formRef.current?.getFieldValue('items'),
+                );
+                items.forEach((_, idx) => {
+                  void repriceUnlockedSalesDocumentLineIfNeeded(formRef.current, idx, {
+                    asOfField: 'delivery_time',
+                  });
+                });
               }}
               onChange={(val) => {
                 if (val == null || val === '') {
@@ -918,7 +949,19 @@ export const SalesDeliveryCreateModal: React.FC<SalesDeliveryCreateModalProps> =
           <ProFormDatePicker
             name="delivery_time"
             label={t('app.kuaizhizao.warehouseOutbound.field.documentDate')}
-            fieldProps={{ style: { width: '100%' } }}
+            fieldProps={{
+              style: { width: '100%' },
+              onChange: () => {
+                const items = normalizeFormListItems<Record<string, unknown>>(
+                  formRef.current?.getFieldValue('items'),
+                );
+                items.forEach((_, idx) => {
+                  void repriceUnlockedSalesDocumentLineIfNeeded(formRef.current, idx, {
+                    asOfField: 'delivery_time',
+                  });
+                });
+              },
+            }}
           />
         </Col>
         <Col span={12}>

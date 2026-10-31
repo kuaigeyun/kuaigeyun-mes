@@ -54,9 +54,9 @@ import {
   type InvoiceAmountInputMode,
 } from '../../../utils/invoiceAmountInput';
 import {
-  buildPullReceiptLinesPayload,
   initPullReceiptLineSelection,
   sumPullReceiptLineAmounts,
+  reconcilePullReceiptLinesForHeaderAmount,
   type PullReceiptFinanceDetailLine,
 } from '../../../utils/pullReceiptFinanceLines';
 import dayjs from 'dayjs';
@@ -510,23 +510,31 @@ const PurchaseInvoiceList: React.FC = () => {
         messageApi.warning(t(`${P}.pull.selectAtLeastOneLine`));
         return false;
       }
-      const lineSum = sumPullReceiptLineAmounts(pullReceiptSelectedIds, pullReceiptLineAmounts);
-      if (Math.abs(lineSum - estimatedTotal) > 0.009) {
+      const detailLines = (pullPreviewData.detail_lines ?? []) as PullReceiptFinanceDetailLine[];
+      const reconciled = reconcilePullReceiptLinesForHeaderAmount(
+        pullReceiptSelectedIds,
+        detailLines,
+        estimatedTotal,
+        pullReceiptLineAmounts,
+      );
+      if (reconciled.selectedItemIds.length === 0) {
+        messageApi.warning(t(`${P}.pull.selectAtLeastOneLine`));
+        return false;
+      }
+      if (Math.abs(reconciled.lineSum - estimatedTotal) > 0.009) {
         messageApi.warning(t(`${P}.pull.lineAmountMismatch`));
         return false;
       }
-      const detailById = new Map(
-        (pullPreviewData.detail_lines ?? []).map((row) => [row.purchase_receipt_item_id, row]),
-      );
-      for (const id of pullReceiptSelectedIds) {
+      const detailById = new Map(detailLines.map((row) => [row.purchase_receipt_item_id, row]));
+      for (const id of reconciled.selectedItemIds) {
         const cap = Number(detailById.get(id)?.max_push_amount ?? 0);
-        const amt = Number(pullReceiptLineAmounts[id] ?? 0);
+        const amt = Number(reconciled.amounts[id] ?? 0);
         if (amt <= 0 || amt > cap + 0.009) {
           messageApi.warning(t(`${P}.pull.lineExceedMax`));
           return false;
         }
       }
-      pullReceiptLines = buildPullReceiptLinesPayload(pullReceiptSelectedIds, pullReceiptLineAmounts);
+      pullReceiptLines = reconciled.payload;
     }
     const sourceLabel =
       pullPreviewKind === 'purchase_order'
@@ -964,6 +972,41 @@ const PurchaseInvoiceList: React.FC = () => {
   const pullAmountInputMode = Form.useWatch('amount_input_mode', pullForm) as InvoiceAmountInputMode | undefined;
   const pullTaxRateWatch = Form.useWatch('tax_rate', pullForm);
   const pullInvoiceAmountWatch = Form.useWatch('invoice_amount', pullForm);
+
+  useEffect(() => {
+    if (!pullPreviewOpen || !pullReceiptLineSelectEnabled || !pullPreviewData) return;
+    if (pullReceiptSelectedIds.length === 0) return;
+    const entered = Number(pullInvoiceAmountWatch || 0);
+    if (!(entered > 0)) return;
+    const taxRate = Number(pullTaxRateWatch) || 13;
+    const mode = (pullAmountInputMode || 'tax_inclusive') as InvoiceAmountInputMode;
+    const { totalIncl } = resolveInvoiceAmountsForSubmit(entered, taxRate, mode, {
+      maxTotalIncl: pullPreviewMaxPush,
+    });
+    const detailLines = (pullPreviewData.detail_lines ?? []) as PullReceiptFinanceDetailLine[];
+    const currentSum = sumPullReceiptLineAmounts(pullReceiptSelectedIds, pullReceiptLineAmounts);
+    if (Math.abs(currentSum - totalIncl) <= 0.009) return;
+    const reconciled = reconcilePullReceiptLinesForHeaderAmount(
+      pullReceiptSelectedIds,
+      detailLines,
+      totalIncl,
+    );
+    setPullReceiptLineAmounts(reconciled.amounts);
+    if (reconciled.selectedItemIds.join(',') !== pullReceiptSelectedIds.join(',')) {
+      setPullReceiptSelectedIds(reconciled.selectedItemIds);
+    }
+  }, [
+    pullPreviewOpen,
+    pullReceiptLineSelectEnabled,
+    pullPreviewData,
+    pullReceiptSelectedIds,
+    pullReceiptLineAmounts,
+    pullInvoiceAmountWatch,
+    pullAmountInputMode,
+    pullTaxRateWatch,
+    pullPreviewMaxPush,
+  ]);
+
   const pullAmountCounterpartHint = useMemo(() => {
     const entered = Number(pullInvoiceAmountWatch || 0);
     const taxRate = Number(pullTaxRateWatch) || 13;

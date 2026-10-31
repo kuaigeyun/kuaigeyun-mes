@@ -23,6 +23,10 @@ import {
   formatDateTimeBySiteSetting,
   formatQuantity,
 } from '../../../../../../utils/format';
+import {
+  buildDocumentLineAttachmentsDrawerColumn,
+  DOCUMENT_LINE_ATTACHMENT_UPLOAD_CATEGORY,
+} from '../../../../components/documentLineAttachmentsColumns';
 import { payableLedgerRecognitionLabel } from '../../../../../../utils/documentLedgerRecognition';
 import { getInboundLifecycle } from '../../../../utils/inboundLifecycle';
 import { renderInboundReceiptTypeMarkerTag } from '../../shared/warehouseMarkerTags';
@@ -393,6 +397,14 @@ export const InboundDetailDrawer: React.FC<InboundDetailDrawerProps> = ({
               width: 100,
               render: (v) => (v != null && String(v).trim() ? String(v) : '—'),
             },
+            ...(effective.receipt_type === 'purchase'
+              ? [
+                  buildDocumentLineAttachmentsDrawerColumn(
+                    t,
+                    DOCUMENT_LINE_ATTACHMENT_UPLOAD_CATEGORY.purchaseReceipt,
+                  ),
+                ]
+              : []),
           ]}
         />
       ) : (

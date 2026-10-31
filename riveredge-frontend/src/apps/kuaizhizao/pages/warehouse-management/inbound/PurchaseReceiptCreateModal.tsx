@@ -17,6 +17,11 @@ import { useTranslation } from 'react-i18next';
 import dayjs from 'dayjs';
 import { FormModalTemplate, MODAL_CONFIG } from '../../../../../components/layout-templates';
 import { UniTableDetail } from '../../../../../components/uni-table-detail';
+import { normalizeDocumentAttachments } from '../../../utils/documentAttachments';
+import {
+  buildDocumentLineAttachmentsFormColumn,
+  DOCUMENT_LINE_ATTACHMENT_UPLOAD_CATEGORY,
+} from '../../../components/documentLineAttachmentsColumns';
 import {
   DOCUMENT_DETAIL_COL_WIDTH,
   DOCUMENT_DETAIL_CONTROL_SIZE,
@@ -46,6 +51,11 @@ import { validateDualQuantityBeforeSave } from '../../../../../utils/materialDua
 import { fetchMaterialForUnitSelectCache } from '../../../../../components/material-unit-select';
 import { materialApi, materialBatchApi } from '../../../../master-data/services/material';
 import type { Material } from '../../../../master-data/types/material';
+import {
+  applyPurchaseDocumentLineMaterialPricing,
+  repriceUnlockedPurchaseDocumentLineIfNeeded,
+} from '../../../../master-data/utils/resolve-partner-material-price';
+import { normalizeFormListItems } from '../../../../../utils/formListItems';
 import {
   applyMaterialTrackingToFormRow,
   readMaterialTrackingFromPicker,
@@ -514,6 +524,12 @@ export const PurchaseReceiptCreateModal: React.FC<PurchaseReceiptCreateModalProp
                   formRef.current?.setFieldValue(['items', index, 'warehouse_id'], primaryWh.id);
                   formRef.current?.setFieldValue(['items', index, 'warehouse_name'], primaryWh.name);
                 }
+                const supplierId = Number(formRef.current?.getFieldValue('supplier_id'));
+                void applyPurchaseDocumentLineMaterialPricing(formRef.current, index, mat, {
+                  asOfField: 'receipt_time',
+                  unitPriceField: 'unit_price',
+                  supplierId: Number.isFinite(supplierId) && supplierId > 0 ? supplierId : undefined,
+                });
               }}
             />
           </div>
@@ -546,6 +562,14 @@ export const PurchaseReceiptCreateModal: React.FC<PurchaseReceiptCreateModalProp
                   quantityPrecision={quantityDecimals}
                   materialId={materialId}
                   inlineUnitWithQuantity
+                  onAfterQuantityChange={() => {
+                    const supplierId = Number(formRef.current?.getFieldValue('supplier_id'));
+                    void repriceUnlockedPurchaseDocumentLineIfNeeded(formRef.current, index, {
+                      asOfField: 'receipt_time',
+                      unitPriceField: 'unit_price',
+                      supplierId: Number.isFinite(supplierId) && supplierId > 0 ? supplierId : undefined,
+                    });
+                  }}
                 />
               );
             }}
@@ -636,6 +660,10 @@ export const PurchaseReceiptCreateModal: React.FC<PurchaseReceiptCreateModalProp
           </AntForm.Item>
         ),
       },
+      buildDocumentLineAttachmentsFormColumn(
+        t,
+        DOCUMENT_LINE_ATTACHMENT_UPLOAD_CATEGORY.purchaseReceipt,
+      ),
     ],
     [
       clearLineWarehouseDependents,
@@ -770,6 +798,7 @@ export const PurchaseReceiptCreateModal: React.FC<PurchaseReceiptCreateModalProp
                 ? String(it.location_code).trim()
                 : undefined,
             batch_number: String(it.batch_number ?? '').trim() || undefined,
+            attachments: normalizeDocumentAttachments(it.attachments as any),
           };
         }),
       });
@@ -830,6 +859,16 @@ export const PurchaseReceiptCreateModal: React.FC<PurchaseReceiptCreateModalProp
                 formRef.current?.setFieldsValue({
                   supplier_id: supplier.id,
                   supplier_name: supplier.name ?? '',
+                });
+                const sid = Number(supplier.id);
+                const lineItems = normalizeFormListItems<Record<string, unknown>>(
+                  formRef.current?.getFieldValue('items'),
+                );
+                lineItems.forEach((_, idx) => {
+                  void repriceUnlockedPurchaseDocumentLineIfNeeded(formRef.current, idx, {
+                    asOfField: 'receipt_time',
+                    supplierId: Number.isFinite(sid) && sid > 0 ? sid : undefined,
+                  });
                 });
               }}
               onChange={(val) => {
@@ -903,7 +942,21 @@ export const PurchaseReceiptCreateModal: React.FC<PurchaseReceiptCreateModalProp
           <ProFormDatePicker
             name="receipt_time"
             label={t('app.kuaizhizao.warehouseInbound.field.receiptDate')}
-            fieldProps={{ style: { width: '100%' } }}
+            fieldProps={{
+              style: { width: '100%' },
+              onChange: () => {
+                const lineItems = normalizeFormListItems<Record<string, unknown>>(
+                  formRef.current?.getFieldValue('items'),
+                );
+                const supplierId = Number(formRef.current?.getFieldValue('supplier_id'));
+                lineItems.forEach((_, idx) => {
+                  void repriceUnlockedPurchaseDocumentLineIfNeeded(formRef.current, idx, {
+                    asOfField: 'receipt_time',
+                    supplierId: Number.isFinite(supplierId) && supplierId > 0 ? supplierId : undefined,
+                  });
+                });
+              },
+            }}
           />
         </Col>
         <Col span={6}>

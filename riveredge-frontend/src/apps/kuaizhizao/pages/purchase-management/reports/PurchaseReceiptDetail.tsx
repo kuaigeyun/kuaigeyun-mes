@@ -5,6 +5,10 @@ import React, { useMemo } from 'react';
 import { ProColumns } from '@ant-design/pro-components';
 import { useTranslation } from 'react-i18next';
 import KuaizhizaoReport from '../../../components/KuaizhizaoReport';
+import {
+  buildDocumentLineAttachmentsReportColumn,
+  DOCUMENT_LINE_ATTACHMENT_UPLOAD_CATEGORY,
+} from '../../../components/documentLineAttachmentsColumns';
 import { purchaseOrderStatusEnum, reportDocumentStatusText } from '../../../utils/reportPresentation';
 
 const PurchaseReceiptDetail: React.FC = () => {
@@ -156,6 +160,10 @@ const PurchaseReceiptDetail: React.FC = () => {
         width: 100,
         hideInSearch: true,
       },
+      buildDocumentLineAttachmentsReportColumn(
+        t,
+        DOCUMENT_LINE_ATTACHMENT_UPLOAD_CATEGORY.purchaseReceipt,
+      ),
     ],
     [t],
   );
@@ -165,7 +173,7 @@ const PurchaseReceiptDetail: React.FC = () => {
       title={t('app.kuaizhizao.menu.reports.purchase-receipt-detail')}
       reportType="purchase-receipt-detail"
       summaryFields={['quantity', 'amount']}
-      columnPersistenceId="apps.kuaizhizao.pages.purchase-management.reports.PurchaseReceiptDetail-v2"
+      columnPersistenceId="apps.kuaizhizao.pages.purchase-management.reports.PurchaseReceiptDetail-v3"
       rowKey="id"
       columns={columns}
     />

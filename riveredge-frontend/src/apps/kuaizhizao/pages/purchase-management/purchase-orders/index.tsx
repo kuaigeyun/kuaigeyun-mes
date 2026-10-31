@@ -41,6 +41,14 @@ import { PlusOutlined, EditOutlined, DeleteOutlined, DownOutlined, FileTextOutli
 import { getDataDictionaryByCode, getDictionaryItemList, type DictionaryItem } from '../../../../../services/dataDictionary';
 import { mapSystemDictionaryItemOptions, resolveSystemDictionaryItemLabel } from '../../../../../utils/systemDictionaryI18n';
 import { getFileDownloadUrl } from '../../../../../services/file';
+import {
+  mapAttachmentsToUploadList,
+  normalizeDocumentAttachments,
+} from '../../../utils/documentAttachments';
+import {
+  buildDocumentLineAttachmentsFormColumn,
+  DOCUMENT_LINE_ATTACHMENT_UPLOAD_CATEGORY,
+} from '../../../components/documentLineAttachmentsColumns';
 import DocumentAttachmentsField from '../../../components/DocumentAttachmentsField';
 import { LineUnitPriceWithTrendTrigger } from '../../../components/partner-material-price-trend';
 import { UniTable, readPersistedUniTableViewType, type UniTableRequestMeta} from '../../../../../components/uni-table';
@@ -159,7 +167,10 @@ import {
   previewPushToPaymentApplication, pushPurchaseOrderToPaymentApplication, previewPushToPurchaseReturn,
   type DocumentPushPreview,
   type PurchaseInvoicePushMode,
-  PurchaseOrder, PurchaseOrderItem
+  PurchaseOrder,
+  PurchaseOrderItem,
+  listPurchaseOrderSalesOrderPullOrders,
+  type PurchaseOrderSalesOrderPullCandidate,
 } from '../../../services/purchase';
 import {
   listPurchaseRequisitions,
@@ -175,6 +186,7 @@ import {
   continuePoHandoffQueueIfAny,
   handoffInquiryToPurchaseOrderCreate,
   handoffRequisitionToPurchaseOrderCreate,
+  handoffSalesOrderToPurchaseOrderCreate,
   hydrateDocumentFlowCreateFormValues,
 } from '../../../utils/documentFlowHandoff';
 import {
@@ -196,6 +208,7 @@ import LandingCostAllocationModal from './LandingCostAllocationModal';
 import { formatApiErrorDetail } from '../../../../../services/api';
 import {
   applyPurchaseDocumentLineMaterialPricing,
+  repriceUnlockedPurchaseDocumentLineIfNeeded,
   resolvePurchaseDocumentMaterialLinesPricing,
 } from '../../../../master-data/utils/resolve-partner-material-price';
 import { UniWorkflowActions } from '../../../../../components/uni-workflow-actions';
@@ -496,6 +509,7 @@ const PurchaseOrdersPage: React.FC = () => {
   const { message: messageApi } = App.useApp();
   const pullFromRequisitionAction = resolveKuaizhizaoDocumentAction(t, 'purchase_order.pull_from_requisition');
   const pullFromInquiryAction = resolveKuaizhizaoDocumentAction(t, 'purchase_order.pull_from_inquiry');
+  const pullFromSalesOrderAction = resolveKuaizhizaoDocumentAction(t, 'purchase_order.pull_from_sales_order');
   const pushToReceiptNoticeAction = resolveKuaizhizaoDocumentAction(t, 'receipt_notice.pull_from_purchase_order');
   const pushToReceiptAction = resolveKuaizhizaoDocumentAction(t, 'purchase_receipt.pull_from_purchase_order');
   const pushToInvoiceAction = resolveKuaizhizaoDocumentAction(t, 'purchase_invoice.pull_from_purchase_order');
@@ -2616,6 +2630,7 @@ const PurchaseOrdersPage: React.FC = () => {
         work_order_code: it.work_order_code ?? it.workOrderCode ?? null,
         received_quantity: Number(it.received_quantity ?? it.receivedQuantity) || 0,
         notes: it.notes ?? '',
+        attachments: mapAttachmentsToUploadList(it.attachments),
       }));
       window.setTimeout(() => {
         const deliveryDate = detail.delivery_date ? dayjs(detail.delivery_date) : undefined;
@@ -3069,6 +3084,37 @@ const PurchaseOrdersPage: React.FC = () => {
     [t],
   );
 
+  const pullSalesOrderColumns = useMemo(
+    () => [
+      {
+        title: t('app.kuaizhizao.salesOrder.orderCode'),
+        dataIndex: 'order_code',
+        width: 168,
+        ellipsis: true,
+      },
+      {
+        title: t('app.kuaizhizao.salesOrder.customerName'),
+        dataIndex: 'customer_name',
+        ellipsis: true,
+        render: (v: string | null | undefined) => (v && String(v).trim() ? String(v) : '-'),
+      },
+      {
+        title: t('components.uniPullQuery.documentDateColumn'),
+        dataIndex: 'order_date',
+        width: 112,
+        render: (v: string | null | undefined) => (v ? formatBusinessDateOnly(String(v)) : '-'),
+      },
+      {
+        title: t('common.quantity'),
+        dataIndex: 'total_quantity',
+        width: 100,
+        align: 'right' as const,
+        render: (v: number) => formatQuantity(v),
+      },
+    ],
+    [t],
+  );
+
   const isPullLineSelectable = useCallback(
     (record: { remaining_quantity?: number }) => Number(record.remaining_quantity ?? 0) > 0,
     [],
@@ -3218,6 +3264,53 @@ const PurchaseOrdersPage: React.FC = () => {
     },
   });
 
+  const pullFromSalesOrderQuery = useUniPullQuery<PurchaseOrderSalesOrderPullCandidate>({
+    rowKey: 'id',
+    selectionType: 'radio',
+    scopeOptions: pullDocumentScopeOptions,
+    defaultScope: 'pullable',
+    loadData: async ({ keyword, page, pageSize, scope }) => {
+      try {
+        const listRes = await listPurchaseOrderSalesOrderPullOrders({
+          skip: (page - 1) * pageSize,
+          limit: pageSize,
+          keyword: keyword.trim() || undefined,
+          pullable_only: isPullableScope(scope),
+        });
+        return { data: listRes?.data ?? [], total: listRes?.total ?? 0 };
+      } catch (error: unknown) {
+        messageApi.error(getApiErrorMessage(error, t('app.kuaizhizao.purchaseOrder.pull.loadSourceFailed')));
+        return { data: [], total: 0 };
+      }
+    },
+    onConfirm: async (_keys, rows) => {
+      const orderId = Number(rows[0]?.id);
+      if (!orderId) {
+        messageApi.warning(t('app.kuaizhizao.purchaseOrder.pull.selectLinesFirst'));
+        return;
+      }
+      try {
+        await handoffSalesOrderToPurchaseOrderCreate(navigate, orderId, {});
+        messageApi.success(
+          t('app.kuaizhizao.documentFlow.openedDownstreamCreate', {
+            target: pullFromSalesOrderAction.targetLabel,
+          }),
+        );
+        pullFromSalesOrderQuery.closeModal();
+      } catch (error: unknown) {
+        messageApi.error(
+          getApiErrorMessage(
+            error,
+            t('app.kuaizhizao.purchaseOrder.createFromRequisitionFailed', {
+              source: pullFromSalesOrderAction.sourceLabel,
+              target: pullFromSalesOrderAction.targetLabel,
+            }),
+          ),
+        );
+      }
+    },
+  });
+
   // 处理表单提交（创建/更新）
   const handleFormSubmit = async (values: any): Promise<void> => {
     try {
@@ -3348,6 +3441,7 @@ const PurchaseOrdersPage: React.FC = () => {
               : null,
           work_order_code: it.work_order_code || null,
           notes: it.notes || null,
+          attachments: normalizeDocumentAttachments(it.attachments),
         };
       });
 
@@ -3677,6 +3771,15 @@ const PurchaseOrdersPage: React.FC = () => {
                   price_type: DEFAULT_PURCHASE_PRICE_TYPE,
                   items: nextItems.length > 0 ? nextItems : [{ ...defaultOrderItem, tax_rate: taxRate }],
                 });
+                const sid = Number((s as { id?: number })?.id);
+                const lineItems = normalizeFormListItems<any>(formRef.current?.getFieldValue('items'));
+                lineItems.forEach((_, idx) => {
+                  void repriceUnlockedPurchaseDocumentLineIfNeeded(formRef.current, idx, {
+                    asOfField: 'order_date',
+                    supplierId: Number.isFinite(sid) && sid > 0 ? sid : undefined,
+                    fallbackTaxRate: taxRate,
+                  });
+                });
               }}
             />
           </ProForm.Item>
@@ -3690,7 +3793,23 @@ const PurchaseOrdersPage: React.FC = () => {
             label={t('app.kuaizhizao.purchaseOrder.form.orderDate')}
             placeholder={t('app.kuaizhizao.purchaseOrder.form.orderDateRequired')}
             rules={[{ required: true, message: t('app.kuaizhizao.purchaseOrder.form.orderDateRequired') }]}
-            fieldProps={{ style: { width: '100%' } }}
+            fieldProps={{
+              style: { width: '100%' },
+              onChange: () => {
+                const items = normalizeFormListItems<any>(formRef.current?.getFieldValue('items'));
+                const taxRate = resolveSupplierDefaultTaxRatePercent(
+                  (supplierList.find(
+                    (x) => Number(x.id) === Number(formRef.current?.getFieldValue('supplier_id')),
+                  ) as Record<string, unknown> | undefined) ?? null,
+                );
+                items.forEach((_, idx) => {
+                  void repriceUnlockedPurchaseDocumentLineIfNeeded(formRef.current, idx, {
+                    asOfField: 'order_date',
+                    fallbackTaxRate: taxRate,
+                  });
+                });
+              },
+            }}
           />
         </Col>
         <Col flex="1 1 0" style={{ minWidth: 0 }}>
@@ -4048,6 +4167,18 @@ const PurchaseOrdersPage: React.FC = () => {
                               scenario="purchase"
                               quantityPrecision={quantityDecimals}
                               materialId={materialId}
+                              onAfterQuantityChange={() => {
+                                void repriceUnlockedPurchaseDocumentLineIfNeeded(formRef.current, index, {
+                                  asOfField: 'order_date',
+                                  fallbackTaxRate: resolveSupplierDefaultTaxRatePercent(
+                                    (supplierList.find(
+                                      (x) =>
+                                        Number(x.id) ===
+                                        Number(formRef.current?.getFieldValue('supplier_id')),
+                                    ) as Record<string, unknown> | undefined) ?? null,
+                                  ),
+                                });
+                              }}
                             />
                           );
                         }}
@@ -4299,6 +4430,10 @@ const PurchaseOrdersPage: React.FC = () => {
                     ),
                   },
                   ...buildDocumentDetailPartnerMaterialFormColumns(t, 'supplier'),
+                  buildDocumentLineAttachmentsFormColumn(
+                    t,
+                    DOCUMENT_LINE_ATTACHMENT_UPLOAD_CATEGORY.purchaseOrder,
+                  ),
                   {
                     title: t('app.kuaizhizao.purchaseOrder.form.lineNotes'),
                     dataIndex: 'notes',
@@ -4560,6 +4695,11 @@ const PurchaseOrdersPage: React.FC = () => {
                         key: 'pull-from-inquiry',
                         actionKey: 'purchase_order.pull_from_inquiry',
                         onClick: pullFromInquiryQuery.openModal,
+                      },
+                      {
+                        key: 'pull-from-sales-order',
+                        actionKey: 'purchase_order.pull_from_sales_order',
+                        onClick: pullFromSalesOrderQuery.openModal,
                       },
                     ],
               )}
@@ -4949,6 +5089,37 @@ const PurchaseOrdersPage: React.FC = () => {
         scopeOptions={pullFromInquiryQuery.scopeOptions}
         scope={pullFromInquiryQuery.scope}
         onScopeChange={pullFromInquiryQuery.handleScopeChange}
+        okText={t('app.kuaizhizao.purchaseOrder.pull.ok')}
+      />
+
+      <UniPullQueryModal<PurchaseOrderSalesOrderPullCandidate>
+        open={pullFromSalesOrderQuery.open}
+        title={pullFromSalesOrderAction.label}
+        onCancel={pullFromSalesOrderQuery.closeModal}
+        onOk={pullFromSalesOrderQuery.handleConfirm}
+        rowKey="id"
+        columns={pullSalesOrderColumns}
+        dataSource={pullFromSalesOrderQuery.dataSource}
+        loading={pullFromSalesOrderQuery.loading}
+        confirmLoading={pullFromSalesOrderQuery.confirmLoading}
+        selectionType={pullFromSalesOrderQuery.selectionType}
+        selectedRowKeys={pullFromSalesOrderQuery.selectedRowKeys}
+        selectedRows={pullFromSalesOrderQuery.selectedRows}
+        onSelectedRowKeysChange={pullFromSalesOrderQuery.handleSelectedRowKeysChange}
+        searchDraft={pullFromSalesOrderQuery.searchDraft}
+        onSearchDraftChange={pullFromSalesOrderQuery.setSearchDraft}
+        onSearchApply={pullFromSalesOrderQuery.handleSearchApply}
+        onSearchClear={pullFromSalesOrderQuery.handleSearchClear}
+        appliedKeyword={pullFromSalesOrderQuery.appliedKeyword}
+        searchPlaceholder={t('app.kuaizhizao.purchaseOrder.pull.searchPlaceholder')}
+        getRowLabel={(row) => String(row.order_code || row.id)}
+        page={pullFromSalesOrderQuery.page}
+        pageSize={pullFromSalesOrderQuery.pageSize}
+        total={pullFromSalesOrderQuery.total}
+        onPageChange={pullFromSalesOrderQuery.handlePageChange}
+        scopeOptions={pullFromSalesOrderQuery.scopeOptions}
+        scope={pullFromSalesOrderQuery.scope}
+        onScopeChange={pullFromSalesOrderQuery.handleScopeChange}
         okText={t('app.kuaizhizao.purchaseOrder.pull.ok')}
       />
 

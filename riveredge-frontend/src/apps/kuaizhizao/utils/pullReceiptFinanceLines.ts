@@ -48,3 +48,76 @@ export function buildPullReceiptLinesPayload(
     }))
     .filter((row) => row.amount > 0);
 }
+
+/** 按行号顺序将表头价税合计分摊到已选行（不超过各行 max_push_amount），用于分批开票/立应付。 */
+export function allocatePullReceiptLineAmountsToHeader(
+  selectedItemIds: number[],
+  detailLines: PullReceiptFinanceDetailLine[],
+  targetHeaderAmount: number,
+): Record<number, number> {
+  const target = Math.round(Number(targetHeaderAmount) * 100) / 100;
+  if (!(target > 0) || selectedItemIds.length === 0) {
+    return {};
+  }
+  const capById = new Map(
+    detailLines.map((d) => [d.purchase_receipt_item_id, Number(d.max_push_amount ?? 0)]),
+  );
+  const lineNoById = new Map(
+    detailLines.map((d) => [d.purchase_receipt_item_id, Number(d.line_no ?? 0)]),
+  );
+  const orderedIds = [...selectedItemIds].sort(
+    (a, b) => (lineNoById.get(a) ?? 0) - (lineNoById.get(b) ?? 0),
+  );
+  let remaining = target;
+  const out: Record<number, number> = {};
+  for (const id of orderedIds) {
+    if (remaining <= 0) {
+      out[id] = 0;
+      continue;
+    }
+    const cap = Math.max(0, capById.get(id) ?? 0);
+    const take = Math.min(cap, remaining);
+    out[id] = Math.round(take * 100) / 100;
+    remaining = Math.round((remaining - take) * 100) / 100;
+  }
+  return out;
+}
+
+export function reconcilePullReceiptLinesForHeaderAmount(
+  selectedItemIds: number[],
+  detailLines: PullReceiptFinanceDetailLine[],
+  targetHeaderAmount: number,
+  currentAmounts?: Record<number, number>,
+): {
+  selectedItemIds: number[];
+  amounts: Record<number, number>;
+  payload: { purchase_receipt_item_id: number; amount: number }[];
+  lineSum: number;
+} {
+  const target = Math.round(Number(targetHeaderAmount) * 100) / 100;
+  if (currentAmounts && selectedItemIds.length > 0) {
+    const currentSum = sumPullReceiptLineAmounts(selectedItemIds, currentAmounts);
+    if (Math.abs(currentSum - target) <= 0.009) {
+      const effectiveIds = selectedItemIds.filter((id) => Number(currentAmounts[id] ?? 0) > 0);
+      return {
+        selectedItemIds: effectiveIds,
+        amounts: currentAmounts,
+        payload: buildPullReceiptLinesPayload(effectiveIds, currentAmounts),
+        lineSum: currentSum,
+      };
+    }
+  }
+  const amounts = allocatePullReceiptLineAmountsToHeader(
+    selectedItemIds,
+    detailLines,
+    target,
+  );
+  const effectiveIds = selectedItemIds.filter((id) => Number(amounts[id] ?? 0) > 0);
+  const lineSum = sumPullReceiptLineAmounts(effectiveIds, amounts);
+  return {
+    selectedItemIds: effectiveIds,
+    amounts,
+    payload: buildPullReceiptLinesPayload(effectiveIds, amounts),
+    lineSum,
+  };
+}

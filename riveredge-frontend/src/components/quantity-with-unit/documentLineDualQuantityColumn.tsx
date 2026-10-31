@@ -18,6 +18,8 @@ export type DocumentLineDualQuantityColumnOptions = {
   materialId?: number | string | null;
   /** 明细表已有独立单位列时为 false（默认）；无单位列的弹窗传 true */
   inlineUnitWithQuantity?: boolean;
+  /** 数量写入表单后回调（用于未锁定行阶梯重算等） */
+  onAfterQuantityChange?: (quantity: number, rowIndex: number) => void;
 };
 
 export const DocumentLineDualQuantityFormCell: React.FC<DocumentLineDualQuantityColumnOptions> = ({
@@ -30,6 +32,7 @@ export const DocumentLineDualQuantityFormCell: React.FC<DocumentLineDualQuantity
   quantityPrecision = 4,
   materialId,
   inlineUnitWithQuantity = false,
+  onAfterQuantityChange,
 }) => {
   const [material, setMaterial] = React.useState<Material | null>(null);
 
@@ -88,6 +91,10 @@ export const DocumentLineDualQuantityFormCell: React.FC<DocumentLineDualQuantity
                   unit_conversion_rate: next.unit_conversion_rate,
                 };
                 form.setFieldsValue({ [listName]: nextItems });
+                const n = Number(rowQty);
+                if (onAfterQuantityChange && Number.isFinite(n) && n > 0) {
+                  onAfterQuantityChange(n, rowIndex);
+                }
               }}
             />
           );

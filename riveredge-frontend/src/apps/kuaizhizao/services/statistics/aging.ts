@@ -7,8 +7,8 @@ export type AgingBucket = {
 
 export type AgingAnalysis = Record<string, AgingBucket>;
 
-const RECEIVABLE_API = '/apps/kuaicaiwu/receivables';
-const PAYABLE_API = '/apps/kuaicaiwu/payables';
+const RECEIVABLE_API = '/apps/kuaizhizao/receivables';
+const PAYABLE_API = '/apps/kuaizhizao/payables';
 
 export const agingService = {
   getReceivableAging: () =>

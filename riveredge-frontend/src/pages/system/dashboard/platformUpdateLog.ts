@@ -44,6 +44,114 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'document-line-material-attachments-r01',
+    date: '2026-11-01',
+    type: 'feature',
+    titleKey: 'pages.dashboard.updateLog.entries.document-line-material-attachments-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.document-line-material-attachments-r01.description',
+  },
+  {
+    id: 'material-tracking-create-default-r01',
+    date: '2026-11-01',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.material-tracking-create-default-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.material-tracking-create-default-r01.description',
+  },
+  {
+    id: 'partner-price-tier-enable-switch-r01',
+    date: '2026-11-01',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.partner-price-tier-enable-switch-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.partner-price-tier-enable-switch-r01.description',
+  },
+  {
+    id: 'partner-price-tier-table-ui-r01',
+    date: '2026-11-01',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.partner-price-tier-table-ui-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.partner-price-tier-table-ui-r01.description',
+  },
+  {
+    id: 'partner-price-tier-wrap-r01',
+    date: '2026-11-01',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.partner-price-tier-wrap-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.partner-price-tier-wrap-r01.description',
+  },
+  {
+    id: 'partner-price-tier-import-returns-r01',
+    date: '2026-11-01',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.partner-price-tier-import-returns-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.partner-price-tier-import-returns-r01.description',
+  },
+  {
+    id: 'partner-price-tier-order-change-r01',
+    date: '2026-11-01',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.partner-price-tier-order-change-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.partner-price-tier-order-change-r01.description',
+  },
+  {
+    id: 'partner-price-tier-sales-r01',
+    date: '2026-11-01',
+    type: 'feature',
+    titleKey: 'pages.dashboard.updateLog.entries.partner-price-tier-sales-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.partner-price-tier-sales-r01.description',
+  },
+  {
+    id: 'partner-price-tier-purchase-r01',
+    date: '2026-11-01',
+    type: 'feature',
+    titleKey: 'pages.dashboard.updateLog.entries.partner-price-tier-purchase-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.partner-price-tier-purchase-r01.description',
+  },
+  {
+    id: 'material-shortage-processing-resolve-r01',
+    date: '2026-11-01',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.material-shortage-processing-resolve-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.material-shortage-processing-resolve-r01.description',
+  },
+  {
+    id: 'finance-pull-receipt-line-allocate-r01',
+    date: '2026-11-01',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.finance-pull-receipt-line-allocate-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.finance-pull-receipt-line-allocate-r01.description',
+  },
+  {
+    id: 'inventory-transfer-serial-numbers-r01',
+    date: '2026-11-01',
+    type: 'feature',
+    titleKey: 'pages.dashboard.updateLog.entries.inventory-transfer-serial-numbers-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.inventory-transfer-serial-numbers-r01.description',
+  },
+  {
+    id: 'so-purchase-fulfill-link-r01',
+    date: '2026-11-01',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.so-purchase-fulfill-link-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.so-purchase-fulfill-link-r01.description',
+  },
+  {
+    id: 'finance-center-default-connection-r01',
+    date: '2026-11-01',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.finance-center-default-connection-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.finance-center-default-connection-r01.description',
+  },
+  {
     id: 'kuaioa-attendance-line-col-width-r01',
     date: '2026-11-01',
     type: 'improvement',

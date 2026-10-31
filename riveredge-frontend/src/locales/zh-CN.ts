@@ -1423,9 +1423,11 @@ export default {
   'pages.system.businessConfig.param.reporting.auto_approve.name': '自动审核',
   'pages.system.businessConfig.param.reporting.auto_approve.description': '开启后，提交的报工记录将自动通过审核，无需人工确认。',
   'pages.system.businessConfig.param.warehouse.batch_management.name': '批号管理',
-  'pages.system.businessConfig.param.warehouse.batch_management.description': '是否启用批号管理',
+  'pages.system.businessConfig.param.warehouse.batch_management.description':
+    '开启后启用批号能力，且新建物料默认打开批号管理，避免漏点；关闭后全站不强制批号，新建物料也不再默认打开。单物料仍可在主数据改。',
   'pages.system.businessConfig.param.warehouse.serial_management.name': '序列号管理',
-  'pages.system.businessConfig.param.warehouse.serial_management.description': '是否启用序列号管理',
+  'pages.system.businessConfig.param.warehouse.serial_management.description':
+    '开启后启用序列号能力，且新建物料默认打开序列号管理，避免漏点；关闭后全站不强制序列号，新建物料也不再默认打开。单物料仍可在主数据改。',
   'pages.system.businessConfig.param.warehouse.multi_unit.name': '多单位管理',
   'pages.system.businessConfig.param.warehouse.multi_unit.description': '是否启用多单位管理',
   'pages.system.businessConfig.param.warehouse.fifo.name': '先进先出（FIFO）',
@@ -4029,6 +4031,55 @@ export default {
   'app.kuaioa.attendanceAnalysis.exportFileName': '考勤分析报表',
   'app.kuaioa.menu.group.payroll': '薪酬管理',
   'app.kuaioa.menu.group.payroll-reports': '薪酬报表',
+  'pages.dashboard.updateLog.entries.partner-price-tier-enable-switch-r01.title': '价格本阶梯价启用开关',
+  'pages.dashboard.updateLog.entries.partner-price-tier-enable-switch-r01.description':
+    '客户/供应商价格本可开关是否维护数量阶梯价，关闭时不保存阶梯并仅走标准价。',
+  'pages.dashboard.updateLog.entries.partner-price-tier-table-ui-r01.title': '数量阶梯价表格式编辑',
+  'pages.dashboard.updateLog.entries.partner-price-tier-table-ui-r01.description':
+    '客户/供应商价格本与物料默认值中的数量阶梯价改为表格式录入，列对齐更清晰。',
+  'pages.dashboard.updateLog.entries.partner-price-tier-wrap-r01.title': '阶梯取价计划扫尾',
+  'pages.dashboard.updateLog.entries.partner-price-tier-wrap-r01.description':
+    '采购退货换供应商或改日期会重算未锁定行；销售变更编辑新增行取价对齐源订单日期；补充 resolver 单测与价本手测清单。',
+  'pages.dashboard.updateLog.entries.partner-price-tier-import-returns-r01.title': '价本导入与销售退货阶梯取价',
+  'pages.dashboard.updateLog.entries.partner-price-tier-import-returns-r01.description':
+    '客户/供应商价格本支持 Excel 导入标准价与数量阶梯；销售退货手工行随客户、日期与数量重算单价，关联出库批次的行保持原价。空白出入库改供应商或业务日期时未锁定行同步重算。',
+  'pages.dashboard.updateLog.entries.partner-price-tier-order-change-r01.title': '订单变更与销售合同阶梯取价',
+  'pages.dashboard.updateLog.entries.partner-price-tier-order-change-r01.description':
+    '销售/采购变更单新增行支持按数量阶梯取价，源订单行改数量仍保持原价；销售合同与空白销售出库换客户或改日期时未锁定行会重算单价。',
+  'pages.dashboard.updateLog.entries.partner-price-tier-purchase-r01.title': '采购阶梯价与客商取价顺序',
+  'pages.dashboard.updateLog.entries.partner-price-tier-purchase-r01.description':
+    '供应商价格本与物料默认采购价支持数量阶梯；配置中心可调整最近成交价、价本标准价、价本阶梯价的尝试顺序；采购申请、采购订单与空白采购入库在未锁定来源行上改数量可跳档取价。',
+  'pages.dashboard.updateLog.entries.partner-price-tier-sales-r01.title': '销售阶梯价与报价取价',
+  'pages.dashboard.updateLog.entries.partner-price-tier-sales-r01.description':
+    '客户价格本与物料默认销售价支持阶梯售价（与行情定价并存）；销售报价、销售订单在未锁定来源行上改数量可随阶梯重算单价。',
+  'pages.dashboard.updateLog.entries.finance-pull-receipt-line-allocate-r01.title':
+    '分批进项发票与应付按行分摊修复',
+  'pages.dashboard.updateLog.entries.finance-pull-receipt-line-allocate-r01.description':
+    '从应付单或入库单创建进项发票、分批填写价税合计时，系统按表头金额自动分摊到所选入库行，不再因行合计与表头不一致而拦截；并补全采购发票取单相关中文提示。',
+  'pages.dashboard.updateLog.entries.so-purchase-fulfill-link-r01.title':
+    '销售订单采产下推与采购取单完善',
+  'pages.dashboard.updateLog.entries.so-purchase-fulfill-link-r01.description':
+    '多来源物料含外购时可直推采购；工单与采购共用订单余量（已下推一侧会占用另一侧可下推量）；采购订单新建菜单增加从销售订单创建。仅外购或仅自制单源场景行为与改前一致。',
+  'pages.dashboard.updateLog.entries.document-line-material-attachments-r01.title':
+    '六类单据明细行附件与物料附件快捷',
+  'pages.dashboard.updateLog.entries.document-line-material-attachments-r01.description':
+    '请购、采购订单、采购入库、报价、销售订单、销售出库明细可上传行附件，并从物料图片与工程图纸勾选复制到行；详情与相关行级报表可预览。选物料不会自动带入附件，下推默认不带行附件。',
+  'pages.dashboard.updateLog.entries.material-tracking-create-default-r01.title':
+    '仓储配置驱动新建物料批号/序列号默认',
+  'pages.dashboard.updateLog.entries.material-tracking-create-default-r01.description':
+    '配置中心开启批号或序列号管理后，新建物料默认打开对应开关，减少漏点；关闭配置则新建不再默认打开。已有物料与暂存草稿不受影响，单物料仍可手改。',
+  'pages.dashboard.updateLog.entries.material-shortage-processing-resolve-r01.title':
+    '缺料异常处理中可结案',
+  'pages.dashboard.updateLog.entries.material-shortage-processing-resolve-r01.description':
+    '点「采购」进入处理中后仍可点「已解决」或取消；此前操作按钮只在待处理显示，导致采购后关不掉异常。',
+  'pages.dashboard.updateLog.entries.inventory-transfer-serial-numbers-r01.title':
+    '库存调拨支持序列号',
+  'pages.dashboard.updateLog.entries.inventory-transfer-serial-numbers-r01.description':
+    '调拨明细可选择在库序列号；启用序列号管理的物料在保存与执行调拨时须数量与序列号一致，过账同步序列号台账。',
+  'pages.dashboard.updateLog.entries.finance-center-default-connection-r01.title':
+    '财务中心 KPI 连接错误修复',
+  'pages.dashboard.updateLog.entries.finance-center-default-connection-r01.description':
+    '财务中心摘要与账龄改走快制造财务管理 API；轻财务侧应收/收款等模型改为再导出宿主类，消除 default_connection cannot be None。',
   'pages.dashboard.updateLog.entries.kuaioa-attendance-line-col-width-r01.title':
     '月度考勤列表产线列加宽',
   'pages.dashboard.updateLog.entries.kuaioa-attendance-line-col-width-r01.description':
@@ -12843,6 +12894,18 @@ export default {
   'app.kuaizhizao.purchaseRequisition.col.requiredDate': '要求到货日期',
   'app.kuaizhizao.purchaseRequisition.col.itemCount': '明细数',
   'app.kuaizhizao.purchaseRequisition.col.lifecycle': '执行状态',
+  'app.kuaizhizao.documentLineAttachments.columnTitle': '行附件',
+  'app.kuaizhizao.documentLineAttachments.materialShort': '物料附件',
+  'app.kuaizhizao.documentLineAttachments.materialPickerTitle': '物料附件（图片与工程图纸）',
+  'app.kuaizhizao.documentLineAttachments.copyToLine': '复制到行（{{count}}）',
+  'app.kuaizhizao.documentLineAttachments.selectMaterialFirst': '请先选择物料',
+  'app.kuaizhizao.documentLineAttachments.materialSourcesEmpty': '该物料暂无图片或已发布工程图纸',
+  'app.kuaizhizao.documentLineAttachments.materialSourcesLoadFailed': '加载物料附件失败',
+  'app.kuaizhizao.documentLineAttachments.colName': '名称',
+  'app.kuaizhizao.documentLineAttachments.colSource': '来源',
+  'app.kuaizhizao.documentLineAttachments.sourceDrawing': '工程图纸',
+  'app.kuaizhizao.documentLineAttachments.sourceMaterialImage': '物料图片',
+  'app.kuaizhizao.documentLineAttachments.lineCountHint': '已挂行附件',
   'app.kuaizhizao.purchaseRequisition.col.materialCode': '物料编码',
   'app.kuaizhizao.purchaseRequisition.col.materialName': '物料名称',
   'app.kuaizhizao.purchaseRequisition.col.spec': '规格',
@@ -18307,6 +18370,11 @@ export default {
   'app.kuaizhizao.inventoryTransfer.formBatchNoRequired': '请选择批号',
   'app.kuaizhizao.inventoryTransfer.formBatchNoSelectPlaceholder': '请选择在库批号',
   'app.kuaizhizao.inventoryTransfer.msgBatchRequired': '物料 {{material}} 须选择在库批号',
+  'app.kuaizhizao.inventoryTransfer.msgSerialRequired':
+    '物料 {{material}} 启用了序列号管理，须选择 {{expected}} 个序列号（当前 {{actual}} 个）',
+  'app.kuaizhizao.inventoryTransfer.msgSerialSingleBatch':
+    '物料 {{material}} 启用了序列号管理，同一明细只能选择一个批号',
+  'app.kuaizhizao.inventoryTransfer.serialCount': '已选 {{count}} 个',
   'app.kuaizhizao.inventoryTransfer.msgNoBatchInWarehouse': '该仓库暂无可用批号',
   'app.kuaizhizao.inventoryTransfer.msgEditDraftOnly': '仅草稿状态调拨单可编辑',
   'app.kuaizhizao.inventoryTransfer.msgUpdateSuccess': '调拨单更新成功',
@@ -22255,6 +22323,10 @@ export default {
   'app.kuaicaiwu.purchaseInvoice.pull.col.thisInvoiceAmount': '本次开票',
   'app.kuaicaiwu.purchaseInvoice.pull.converted': '已创建',
   'app.kuaicaiwu.purchaseInvoice.pull.convertible': '可创建',
+  'app.kuaicaiwu.purchaseInvoice.pull.selectAtLeastOneLine': '请至少勾选一行入库明细',
+  'app.kuaicaiwu.purchaseInvoice.pull.lineAmountMismatch':
+    '价税合计超过所选入库行可分摊上限，请减少开票金额或调整勾选行',
+  'app.kuaicaiwu.purchaseInvoice.pull.lineExceedMax': '某行本次开票超过该行可开票上限',
   'app.kuaicaiwu.purchaseInvoice.form.invoiceNumberRequired': '请输入发票号码',
   'app.kuaicaiwu.purchaseInvoice.form.invoiceNumberPlaceholder': '请输入票面号码',
   'app.kuaicaiwu.purchaseInvoice.form.invoiceTypeRequired': '请选择发票类型',
@@ -23698,6 +23770,22 @@ export default {
   'app.master-data.priceBook.effectiveFrom': '生效起始',
   'app.master-data.priceBook.createCustomer': '新建客户价格本',
   'app.master-data.priceBook.createSupplier': '新建供应商价格本',
+  'app.master-data.priceBook.import.partnerCode': '伙伴编号',
+  'app.master-data.priceBook.import.partnerName': '伙伴名称',
+  'app.master-data.priceBook.import.materialCode': '物料主编号',
+  'app.master-data.priceBook.import.tierMinQty': '阶梯起订量',
+  'app.master-data.priceBook.import.tierMaxQty': '阶梯上限量',
+  'app.master-data.priceBook.import.tierUnitPrice': '阶梯单价',
+  'app.master-data.priceBook.import.examplePartnerName': '示例伙伴',
+  'app.master-data.priceBook.import.rowPartnerRequired': '第 {{row}} 行：请填写伙伴编号或名称',
+  'app.master-data.priceBook.import.rowMaterialRequired': '第 {{row}} 行：请填写物料主编号',
+  'app.master-data.priceBook.import.rowPartnerNotFound': '第 {{row}} 行：未找到伙伴 {{code}}',
+  'app.master-data.priceBook.import.rowMaterialNotFound': '第 {{row}} 行：未找到物料 {{code}}',
+  'app.master-data.priceBook.import.rowPriceRequired': '第 {{row}} 行起：须填写标准价或阶梯起订量与阶梯单价',
+  'app.master-data.priceBook.import.bulkFailed': '伙伴 {{partnerId}} 批量写入失败',
+  'app.master-data.priceBook.import.resultSummary':
+    '导入完成：新建 {{created}} 条，覆盖 {{updated}} 条，跳过 {{skipped}} 条',
+  'app.master-data.priceBook.import.moreErrors': '另有 {{count}} 条错误未展示',
   'app.master-data.priceBook.bulkRegister': '批量登记',
   'app.master-data.priceBook.bulkRegisterCustomer': '批量登记客户价格本',
   'app.master-data.priceBook.bulkRegisterSupplier': '批量登记供应商价格本',
@@ -23735,6 +23823,34 @@ export default {
   'app.master-data.priceBook.standardUnitPrice': '标准价',
   'app.master-data.priceBook.standardUnitPriceHint': '统一价；未匹配到属性 SKU 时使用',
   'app.master-data.priceBook.standardUnitPriceTypeHint': '标准价与下方 SKU 单价共用价类；切换时按税率换算',
+  'app.master-data.priceBook.tierPricesSection': '数量阶梯价',
+  'app.master-data.priceBook.tierMinQty': '起订量',
+  'app.master-data.priceBook.tierMinQtyRequired': '请填写起订量',
+  'app.master-data.priceBook.tierMaxQty': '截止量',
+  'app.master-data.priceBook.tierUnitPrice': '阶梯单价',
+  'app.master-data.priceBook.tierUnitPriceRequired': '请填写阶梯单价',
+  'app.master-data.priceBook.tierAddLine': '添加阶梯档',
+  'app.master-data.priceBook.tierTableEmpty': '暂无阶梯，点击下方添加',
+  'app.master-data.priceBook.tierPricesEnable': '启用阶梯价',
+  'app.master-data.priceBook.tierPricesDisabledHint': '未启用阶梯价，仅使用上方标准价；开启后可维护数量阶梯。',
+  'app.master-data.defaults.salePriceMethodTier': '阶梯售价',
+  'app.master-data.defaults.saleTierPricesHint': '按订购数量维护销售阶梯价；未命中阶梯时不使用本表（仍走固定价或价本）',
+  'app.master-data.defaults.saleTierPricesRequired': '请至少维护一档销售阶梯价',
+  'app.master-data.defaults.purchasePriceMethod': '采购定价方式',
+  'app.master-data.defaults.purchasePriceMethodHint': '固定价或按数量阶梯；采购侧不提供行情定价',
+  'app.master-data.defaults.purchasePriceMethodFixed': '固定采购价',
+  'app.master-data.defaults.purchasePriceMethodTier': '阶梯采购价',
+  'app.master-data.defaults.purchaseTierPricesHint': '按订购数量维护采购阶梯价',
+  'app.master-data.defaults.purchaseTierPricesRequired': '请至少维护一档采购阶梯价',
+  'pages.system.configCenter.param.supply_chain_partner_price_resolution_order': '客商取价顺序',
+  'pages.system.configCenter.param.supply_chain_partner_price_resolution_order_desc':
+    '未锁定来源的单据行取价时，依次尝试最近成交价、价本标准价、价本阶梯价',
+  'pages.system.configCenter.param.supply_chain_partner_price_resolution_order_opt_rsb': '最近价 然后 标准价 然后 阶梯价',
+  'pages.system.configCenter.param.supply_chain_partner_price_resolution_order_opt_rbs': '最近价 然后 阶梯价 然后 标准价',
+  'pages.system.configCenter.param.supply_chain_partner_price_resolution_order_opt_sbr': '标准价 然后 阶梯价 然后 最近价',
+  'pages.system.configCenter.param.supply_chain_partner_price_resolution_order_opt_srb': '标准价 然后 最近价 然后 阶梯价',
+  'pages.system.configCenter.param.supply_chain_partner_price_resolution_order_opt_bsr': '阶梯价 然后 标准价 然后 最近价',
+  'pages.system.configCenter.param.supply_chain_partner_price_resolution_order_opt_brs': '阶梯价 然后 最近价 然后 标准价',
   'app.master-data.priceBook.variantPricesInclHint': 'SKU 单价与标准价同为含税价',
   'app.master-data.priceBook.variantPricesExclHint': 'SKU 单价与标准价同为不含税价',
   'app.master-data.priceBook.variantPricesSection': '属性 SKU 单价',
@@ -28006,9 +28122,11 @@ export default {
   'pages.system.configCenter.param.work_order_picking_issue_strategy': '下达后自动生成领料单',
   'pages.system.configCenter.param.work_order_picking_issue_strategy_desc': '开启后，工单下达时自动生成领料申请/领料单；关闭则需手动创建。',
   'pages.system.configCenter.param.warehouse_batch_management': '批号管理',
-  'pages.system.configCenter.param.warehouse_batch_management_desc': '是否启用批号管理',
+  'pages.system.configCenter.param.warehouse_batch_management_desc':
+    '开启后启用批号能力，且新建物料默认打开批号管理，避免漏点；关闭后全站不强制批号，新建物料也不再默认打开。单物料仍可在主数据改。',
   'pages.system.configCenter.param.warehouse_serial_management': '序列号管理',
-  'pages.system.configCenter.param.warehouse_serial_management_desc': '是否启用序列号管理',
+  'pages.system.configCenter.param.warehouse_serial_management_desc':
+    '开启后启用序列号能力，且新建物料默认打开序列号管理，避免漏点；关闭后全站不强制序列号，新建物料也不再默认打开。单物料仍可在主数据改。',
   'pages.system.configCenter.param.warehouse_multi_unit': '多单位管理',
   'pages.system.configCenter.param.warehouse_multi_unit_desc': '是否启用多单位管理',
   'pages.system.configCenter.param.warehouse_fifo': '先进先出（FIFO）',

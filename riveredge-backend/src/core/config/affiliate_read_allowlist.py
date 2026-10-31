@@ -83,6 +83,27 @@ AFFILIATE_READ_ENTRIES: tuple[AffiliateReadEntry, ...] = (
         ),
         reason="按仓库过滤库位时需库区列表，与仓库读权限对齐",
     ),
+    AffiliateReadEntry(
+        id="kuaizhizao_document_line_material_attachment_sources",
+        app_code="kuaizhizao",
+        method="GET",
+        path_pattern=re.compile(
+            r"/document-relations/material-line-attachment-sources(?:/|$)",
+            re.IGNORECASE,
+        ),
+        permission_codes=(
+            build_permission_code("kuaizhizao", "purchase-requisition", "read"),
+            build_permission_code("kuaizhizao", "purchase-order", "read"),
+            build_permission_code("kuaizhizao", "inbound", "read"),
+            build_permission_code("kuaizhizao", "quotation", "read"),
+            build_permission_code("kuaizhizao", "sales-order", "read"),
+            build_permission_code("kuaizhizao", "outbound", "read"),
+            build_permission_code(_MASTER_DATA_APP, "material", "read"),
+            build_permission_code(_MASTER_DATA_APP, "material", "display"),
+            build_permission_code(_MASTER_DATA_APP, "process:engineering-drawing", "read"),
+        ),
+        reason="六类单据行「物料附件」弹窗：宿主单据读或物料/图纸读",
+    ),
 )
 
 

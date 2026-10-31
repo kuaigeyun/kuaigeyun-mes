@@ -19,6 +19,8 @@ export type DocumentLineDualQuantityFormColumnOptions = {
   alignQuantity?: 'left' | 'right' | 'center';
   unitColumnSpread?: Record<string, unknown>;
   quantityColumnSpread?: Record<string, unknown>;
+  /** 数量变更后（未锁定行阶梯重算等） */
+  onAfterQuantityChange?: (rowIndex: number) => void;
 };
 
 /** 单据明细表：单位列 + 主/副数量列（与采购/销售订单同一套交互）。 */
@@ -97,6 +99,11 @@ export function buildDocumentLineDualQuantityFormColumns(
                 scenario={scenario}
                 quantityPrecision={quantityDecimals}
                 materialId={materialId}
+                onAfterQuantityChange={
+                  params.onAfterQuantityChange
+                    ? () => params.onAfterQuantityChange?.(index)
+                    : undefined
+                }
               />
             );
           }}

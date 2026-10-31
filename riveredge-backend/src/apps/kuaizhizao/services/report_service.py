@@ -1283,6 +1283,7 @@ class ReportService:
         rows = await item_q.order_by("-sales_order_id", "id").values(
             "id",
             "sales_order_id",
+            "material_id",
             "material_code",
             "material_name",
             "material_spec",
@@ -1292,6 +1293,7 @@ class ReportService:
             "total_amount",
             "delivery_date",
             "notes",
+            "attachments",
         )
         page_order_ids = list({int(r["sales_order_id"]) for r in rows})
         orders_map: Dict[int, Dict[str, Any]] = {}
@@ -1327,10 +1329,12 @@ class ReportService:
                     "order_date": head.get("order_date"),
                     "customer_code": code_map.get(int(cid), "") if cid is not None else "",
                     "customer_name": head.get("customer_name"),
+                    "material_id": r.get("material_id"),
                     "material_code": r.get("material_code"),
                     "material_name": r.get("material_name"),
                     "material_spec": r.get("material_spec"),
                     "material_unit": r.get("material_unit"),
+                    "attachments": r.get("attachments"),
                     "quantity": float(r.get("order_quantity") or 0),
                     "unit_price": float(r.get("unit_price") or 0),
                     "amount": float(r.get("total_amount") or 0),
@@ -1814,6 +1818,7 @@ class ReportService:
         rows = await item_q.order_by("-id").values(
             "id",
             "delivery_id",
+            "material_id",
             "material_code",
             "material_name",
             "material_spec",
@@ -1822,6 +1827,7 @@ class ReportService:
             "unit_price",
             "total_amount",
             "batch_number",
+            "attachments",
         )
         dids = list({r["delivery_id"] for r in rows})
         dmap = {}
@@ -1849,10 +1855,12 @@ class ReportService:
             items.append({
                 "id": r["id"],
                 "delivery_id": r["delivery_id"],
+                "material_id": r.get("material_id"),
                 "material_code": r.get("material_code"),
                 "material_name": r.get("material_name"),
                 "material_spec": r.get("material_spec"),
                 "material_unit": r.get("material_unit"),
+                "attachments": r.get("attachments"),
                 "batch_number": r.get("batch_number"),
                 "delivery_code": head.get("delivery_code"),
                 "customer_code": code_map.get(int(cid), "") if cid is not None else "",
@@ -2119,6 +2127,7 @@ class ReportService:
         rows = await item_q.order_by("-id").values(
             "id",
             "receipt_id",
+            "material_id",
             "material_code",
             "material_name",
             "material_spec",
@@ -2128,6 +2137,7 @@ class ReportService:
             "total_amount",
             "batch_number",
             "warehouse_name",
+            "attachments",
         )
         rids = list({r["receipt_id"] for r in rows})
         rmap: Dict[Any, Dict[str, Any]] = {}
@@ -2167,10 +2177,12 @@ class ReportService:
             items.append({
                 "id": r["id"],
                 "receipt_id": r["receipt_id"],
+                "material_id": r.get("material_id"),
                 "material_code": r.get("material_code"),
                 "material_name": r.get("material_name"),
                 "material_spec": r.get("material_spec"),
                 "material_unit": r.get("material_unit"),
+                "attachments": r.get("attachments"),
                 "batch_number": r.get("batch_number"),
                 "receipt_code": head.get("receipt_code"),
                 "supplier_code": code_map.get(int(sid), "") if sid is not None else "",
@@ -2360,6 +2372,7 @@ class ReportService:
         rows = await item_q.order_by("-quotation_id", "id").values(
             "id",
             "quotation_id",
+            "material_id",
             "material_code",
             "material_name",
             "material_spec",
@@ -2369,6 +2382,7 @@ class ReportService:
             "total_amount",
             "delivery_date",
             "notes",
+            "attachments",
         )
         page_qids = list({int(r["quotation_id"]) for r in rows})
         qmap: Dict[int, Dict[str, Any]] = {}
@@ -2405,10 +2419,12 @@ class ReportService:
                     "valid_until": head.get("valid_until"),
                     "customer_code": code_map.get(int(cid), "") if cid is not None else "",
                     "customer_name": head.get("customer_name"),
+                    "material_id": r.get("material_id"),
                     "material_code": r.get("material_code"),
                     "material_name": r.get("material_name"),
                     "material_spec": r.get("material_spec"),
                     "material_unit": r.get("material_unit"),
+                    "attachments": r.get("attachments"),
                     "quantity": float(r.get("quote_quantity") or 0),
                     "unit_price": float(r.get("unit_price") or 0),
                     "amount": float(r.get("total_amount") or 0),
@@ -3846,6 +3862,7 @@ class ReportService:
             items = await item_q.order_by("-id").values(
                 "id",
                 "requisition_id",
+                "material_id",
                 "material_code",
                 "material_name",
                 "material_spec",
@@ -3854,6 +3871,7 @@ class ReportService:
                 "required_date",
                 "purchase_order_id",
                 "notes",
+                "attachments",
             )
             heads = await PurchaseRequisition.filter(id__in=[it["requisition_id"] for it in items]).values(
                 "id", "requisition_code", "requisition_date", "applicant_name", "status", "notes",
@@ -3951,6 +3969,7 @@ class ReportService:
             items = await item_q.order_by("-id").values(
                 "id",
                 "order_id",
+                "material_id",
                 "material_code",
                 "material_name",
                 "material_spec",
@@ -3960,6 +3979,7 @@ class ReportService:
                 "total_price",
                 "required_date",
                 "notes",
+                "attachments",
             )
             heads = await po_q.filter(
                 id__in=[it["order_id"] for it in items]

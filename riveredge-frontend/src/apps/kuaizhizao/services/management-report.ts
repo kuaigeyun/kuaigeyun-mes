@@ -1,6 +1,6 @@
 import { apiRequest } from '../../../services/api';
 
-const REPORT_API = '/apps/kuaicaiwu/management-report';
+const REPORT_API = '/apps/kuaizhizao/management-report';
 
 export type FinancialKPIs = {
   period_days: number;

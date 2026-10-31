@@ -82,9 +82,9 @@ import MergeFinanceDocsModal, {
   type MergeFinanceSourceRow,
 } from '../../../components/MergeFinanceDocsModal';
 import {
-  buildPullReceiptLinesPayload,
   initPullReceiptLineSelection,
   sumPullReceiptLineAmounts,
+  reconcilePullReceiptLinesForHeaderAmount,
   type PullReceiptFinanceDetailLine,
 } from '../../../utils/pullReceiptFinanceLines';
 
@@ -509,23 +509,31 @@ const PayableList: React.FC = () => {
                 messageApi.warning(t(`${P}.pull.selectAtLeastOneLine`));
                 return false;
             }
-            const lineSum = sumPullReceiptLineAmounts(pullReceiptSelectedIds, pullReceiptLineAmounts);
-            if (Math.abs(lineSum - totalAmount) > 0.009) {
+            const detailLines = pullPreviewData.detail_lines ?? [];
+            const reconciled = reconcilePullReceiptLinesForHeaderAmount(
+                pullReceiptSelectedIds,
+                detailLines,
+                totalAmount,
+                pullReceiptLineAmounts,
+            );
+            if (reconciled.selectedItemIds.length === 0) {
+                messageApi.warning(t(`${P}.pull.selectAtLeastOneLine`));
+                return false;
+            }
+            if (Math.abs(reconciled.lineSum - totalAmount) > 0.009) {
                 messageApi.warning(t(`${P}.pull.lineAmountMismatch`));
                 return false;
             }
-            const detailById = new Map(
-                (pullPreviewData.detail_lines ?? []).map((row) => [row.purchase_receipt_item_id, row]),
-            );
-            for (const id of pullReceiptSelectedIds) {
+            const detailById = new Map(detailLines.map((row) => [row.purchase_receipt_item_id, row]));
+            for (const id of reconciled.selectedItemIds) {
                 const cap = Number(detailById.get(id)?.max_push_amount ?? 0);
-                const amt = Number(pullReceiptLineAmounts[id] ?? 0);
+                const amt = Number(reconciled.amounts[id] ?? 0);
                 if (amt <= 0 || amt > cap + 0.009) {
                     messageApi.warning(t(`${P}.pull.lineExceedMax`));
                     return false;
                 }
             }
-            pullReceiptLines = buildPullReceiptLinesPayload(pullReceiptSelectedIds, pullReceiptLineAmounts);
+            pullReceiptLines = reconciled.payload;
         }
         const sourceLabel =
             pullPreviewKind === 'purchase_order'
@@ -639,6 +647,34 @@ const PayableList: React.FC = () => {
             pullForm.setFieldsValue({ total_amount: sum });
         }
     }, [pullPreviewOpen, pullPreviewKind, pullPreviewData, pullForm]);
+
+    const pullTotalAmountWatch = Form.useWatch('total_amount', pullForm);
+
+    useEffect(() => {
+        if (!pullPreviewOpen || pullPreviewKind !== 'purchase_receipt' || !pullPreviewData) return;
+        if (pullReceiptSelectedIds.length === 0) return;
+        const target = Number(pullTotalAmountWatch || 0);
+        if (!(target > 0)) return;
+        const detailLines = (pullPreviewData.detail_lines ?? []) as PullReceiptFinanceDetailLine[];
+        const currentSum = sumPullReceiptLineAmounts(pullReceiptSelectedIds, pullReceiptLineAmounts);
+        if (Math.abs(currentSum - target) <= 0.009) return;
+        const reconciled = reconcilePullReceiptLinesForHeaderAmount(
+            pullReceiptSelectedIds,
+            detailLines,
+            target,
+        );
+        setPullReceiptLineAmounts(reconciled.amounts);
+        if (reconciled.selectedItemIds.join(',') !== pullReceiptSelectedIds.join(',')) {
+            setPullReceiptSelectedIds(reconciled.selectedItemIds);
+        }
+    }, [
+        pullPreviewOpen,
+        pullPreviewKind,
+        pullPreviewData,
+        pullReceiptSelectedIds,
+        pullReceiptLineAmounts,
+        pullTotalAmountWatch,
+    ]);
 
     const handlePullPreviewOk = async () => {
         if (pullPreviewLoading || !pullPreviewData) {

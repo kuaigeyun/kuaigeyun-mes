@@ -43,7 +43,7 @@ const FinanceCenterDashboard: React.FC = () => {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const { data: financeSummary, loading: summaryLoading } = useDashboardRequest(
-    () => apiRequest<Record<string, number>>('/apps/kuaicaiwu/management-report/finance-summary', { method: 'GET' }),
+    () => apiRequest<Record<string, number>>('/apps/kuaizhizao/management-report/finance-summary', { method: 'GET' }),
     'kz:finance-dashboard:summary',
   );
   const { data: kpis, loading: kpiLoading } = useDashboardRequest(

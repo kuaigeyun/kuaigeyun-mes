@@ -44,6 +44,7 @@ import {
   ContractMaterialSelectCell,
   defaultContractItem,
 } from './contract-line-items-shared';
+import { repriceUnlockedSalesDocumentLineIfNeeded } from '../../../../master-data/utils/resolve-partner-material-price';
 import { normalizeFormListItems } from '../../../../../utils/formListItems';
 import { buildFutureDateShortcutFieldProps, FutureDatePicker } from '../../../../../utils/futureDatePickerShortcuts';
 import {
@@ -152,6 +153,11 @@ export const SalesContractItemsFormTable: React.FC<ContractItemsFormTableProps> 
                       controlSize: DOCUMENT_DETAIL_CONTROL_SIZE,
                       unitColumnSpread: DOCUMENT_DETAIL_TEXT_COL,
                       quantityColumnSpread: DOCUMENT_DETAIL_NUM_COL,
+                      onAfterQuantityChange: (rowIndex) => {
+                        void repriceUnlockedSalesDocumentLineIfNeeded(formRef.current, rowIndex, {
+                          asOfField: 'contract_date',
+                        });
+                      },
                     }),
                     {
                       title:

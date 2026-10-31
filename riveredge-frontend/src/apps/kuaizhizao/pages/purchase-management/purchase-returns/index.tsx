@@ -106,7 +106,12 @@ import { UniMaterialSelect } from '../../../../../components/uni-material-select
 import { UniMaterialBatchPicker } from '../../../../../components/uni-material-batch-picker';
 import { UniWarehouseSelect } from '../../../../../components/uni-warehouse-select';
 import type { Material } from '../../../../master-data/types/material';
-import { getMaterialDefaultPurchasePrice } from '../../../../master-data/utils/resolve-partner-material-price';
+import {
+  applyPurchaseDocumentLineMaterialPricing,
+  getMaterialDefaultPurchasePrice,
+  repriceUnlockedPurchaseDocumentLineIfNeeded,
+} from '../../../../master-data/utils/resolve-partner-material-price';
+import { normalizeFormListItems } from '../../../../../utils/formListItems';
 import { SimpleSparkline } from '../../../../../components';
 import { UniLifecycle, UniLifecycleStepper } from '../../../../../components/uni-lifecycle';
 import { DocumentTrackingTimelineBody, useDocumentTracking } from '../../../../../components/document-tracking-panel';
@@ -2019,7 +2024,16 @@ const PurchaseReturnsPage: React.FC = () => {
             listFieldName="items"
             fillMapping={withMaterialLineFillMapping({ material_unit: 'baseUnit' })}
             showAdvancedSearch
-          skipFuzzyPinyinClientFilter
+            skipFuzzyPinyinClientFilter
+            onChange={(_v, material) => {
+              if (!material || !formRef.current) return;
+              const supplierId = Number(formRef.current.getFieldValue('supplier_id'));
+              void applyPurchaseDocumentLineMaterialPricing(formRef.current, index, material, {
+                asOfField: 'return_time',
+                unitPriceField: 'unit_price',
+                supplierId: Number.isFinite(supplierId) && supplierId > 0 ? supplierId : undefined,
+              });
+            }}
           />
         ),
       },
@@ -2037,6 +2051,14 @@ const PurchaseReturnsPage: React.FC = () => {
         controlSize: DOCUMENT_DETAIL_CONTROL_SIZE,
         unitColumnSpread: DOCUMENT_DETAIL_TEXT_COL,
         quantityColumnSpread: DOCUMENT_DETAIL_NUM_COL,
+        onAfterQuantityChange: (rowIndex) => {
+          const supplierId = Number(formRef.current?.getFieldValue('supplier_id'));
+          void repriceUnlockedPurchaseDocumentLineIfNeeded(formRef.current, rowIndex, {
+            asOfField: 'return_time',
+            unitPriceField: 'unit_price',
+            supplierId: Number.isFinite(supplierId) && supplierId > 0 ? supplierId : undefined,
+          });
+        },
       }),
       {
         title: t('app.kuaizhizao.purchaseReturn.batchNumber'),
@@ -2853,8 +2875,19 @@ const PurchaseReturnsPage: React.FC = () => {
               fieldProps={{
                 showSearch: true,
                 optionFilterProp: 'label',
-                onChange: (_, option) => {
+                onChange: (value, option) => {
                   formRef.current?.setFieldsValue({ supplier_name: (option as any)?.label ?? '' });
+                  const supplierId = Number(value);
+                  const lineItems = normalizeFormListItems<Record<string, unknown>>(
+                    formRef.current?.getFieldValue('items'),
+                  );
+                  lineItems.forEach((_, idx) => {
+                    void repriceUnlockedPurchaseDocumentLineIfNeeded(formRef.current, idx, {
+                      asOfField: 'return_time',
+                      unitPriceField: 'unit_price',
+                      supplierId: Number.isFinite(supplierId) && supplierId > 0 ? supplierId : undefined,
+                    });
+                  });
                 },
               }}
               rules={[{ required: true, message: t('app.kuaizhizao.purchaseReturn.selectSupplier') }]}
@@ -2880,7 +2913,22 @@ const PurchaseReturnsPage: React.FC = () => {
               name="return_time"
               label={t('app.kuaizhizao.purchaseReturn.returnDate')}
               required
-              fieldProps={{ style: { width: '100%' } }}
+              fieldProps={{
+                style: { width: '100%' },
+                onChange: () => {
+                  const supplierId = Number(formRef.current?.getFieldValue('supplier_id'));
+                  const lineItems = normalizeFormListItems<Record<string, unknown>>(
+                    formRef.current?.getFieldValue('items'),
+                  );
+                  lineItems.forEach((_, idx) => {
+                    void repriceUnlockedPurchaseDocumentLineIfNeeded(formRef.current, idx, {
+                      asOfField: 'return_time',
+                      unitPriceField: 'unit_price',
+                      supplierId: Number.isFinite(supplierId) && supplierId > 0 ? supplierId : undefined,
+                    });
+                  });
+                },
+              }}
               initialValue={dayjs()}
             />
           </Col>
