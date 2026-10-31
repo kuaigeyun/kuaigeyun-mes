@@ -511,11 +511,17 @@ async def _resolve_sales_order_snapshot_fields(
 
 
 def _max_reportable_quantity_for_op(work_order: WorkOrder, op: WorkOrderOperation) -> Decimal:
-    from apps.kuaizhizao.services.over_report_rules import max_completed_quantity_for_plan, tuple_from_model
+    """展示用上限：工序行 → 工单头（报工门禁另走 resolve_effective_over_report_async 含档案）。"""
+    from apps.kuaizhizao.services.over_report_rules import (
+        effective_over_report_for_reporting,
+        max_completed_quantity_for_plan,
+    )
 
     plan_qty = work_order.quantity or Decimal("0")
-    om, ov = tuple_from_model(op)
+    om, ov = effective_over_report_for_reporting(work_order, op)
     return max_completed_quantity_for_plan(plan_qty, om, ov)
+
+
 
 
 # 交期延期检测：与菜单工单「逾期」徽章同一口径（排除终态，不按白名单漏掉「执行中」等）
@@ -1218,7 +1224,7 @@ class WorkOrderService(AppBaseService[WorkOrder]):
             merge_over_report_layers,
             tuple_from_model,
             parse_over_report_from_extra,
-            extra_has_over_report_keys,
+            is_route_step_over_report_explicit,
         )
 
         material_row = await Material.get_or_none(
@@ -1310,7 +1316,7 @@ class WorkOrderService(AppBaseService[WorkOrder]):
                 assigned_equipment_id = None
                 assigned_equipment_name = None
 
-            step_explicit = extra_has_over_report_keys(extra_data)
+            step_explicit = is_route_step_over_report_explicit(extra_data)
             step_t = parse_over_report_from_extra(extra_data)
             line_t = (OVER_REPORT_NONE, Decimal("0"))
             orm, orv = merge_over_report_layers(
@@ -1579,6 +1585,134 @@ class WorkOrderService(AppBaseService[WorkOrder]):
             planned_end_date=wo_end,
             updated_by=updated_by,
         )
+
+    async def _work_order_operation_has_reporting_qty(
+        self,
+        tenant_id: int,
+        work_order_id: int,
+        op: WorkOrderOperation,
+    ) -> bool:
+        """工序是否已有报工数量（完成量或已审核报工），有则不允许头超报覆盖行快照。"""
+        from apps.kuaizhizao.models.reporting_record import ReportingRecord
+        from tortoise.expressions import Q
+
+        completed_qty = Decimal(str(getattr(op, "completed_quantity", None) or 0))
+        if completed_qty > 0:
+            return True
+        master_id = getattr(op, "operation_id", None)
+        q = ReportingRecord.filter(
+            tenant_id=tenant_id,
+            work_order_id=int(work_order_id),
+            status="approved",
+            deleted_at__isnull=True,
+        )
+        if master_id is not None:
+            q = q.filter(Q(operation_id=int(master_id)) | Q(operation_id=int(op.id)))
+        else:
+            q = q.filter(operation_id=int(op.id))
+        return await q.exists()
+
+    async def _propagate_header_over_report_to_none_operations(
+        self,
+        tenant_id: int,
+        work_order: WorkOrder,
+        *,
+        updated_by: Optional[int] = None,
+    ) -> int:
+        """兼容旧名：未报工工序同步工单头超报。"""
+        return await self._propagate_header_over_report_to_unreported_operations(
+            tenant_id, work_order, updated_by=updated_by
+        )
+
+    async def _propagate_header_over_report_to_unreported_operations(
+        self,
+        tenant_id: int,
+        work_order: WorkOrder,
+        *,
+        updated_by: Optional[int] = None,
+    ) -> int:
+        """
+        工单头超报变更：同步到尚未报工的工序行（含改为 none）。
+
+        创建/编辑页仅有「工单默认超报」；未报工时改比例必须落到行快照才生效。
+        已有完成数量或已审核报工的行不覆盖。
+        """
+        from apps.kuaizhizao.services.over_report_rules import (
+            normalize_over_report_mode,
+            to_decimal,
+            tuple_from_model,
+        )
+
+        hm, hv = tuple_from_model(work_order)
+        hm = normalize_over_report_mode(hm)
+        hv = to_decimal(hv)
+        wo_id = int(work_order.id)
+        ops = await WorkOrderOperation.filter(
+            tenant_id=tenant_id,
+            work_order_id=wo_id,
+            deleted_at__isnull=True,
+        ).all()
+        changed = 0
+        for op in ops:
+            if await self._work_order_operation_has_reporting_qty(tenant_id, wo_id, op):
+                continue
+            if (
+                normalize_over_report_mode(getattr(op, "over_report_mode", None)) == hm
+                and to_decimal(getattr(op, "over_report_value", None)) == hv
+            ):
+                continue
+            op.over_report_mode = hm
+            op.over_report_value = hv
+            if updated_by is not None:
+                op.updated_by = updated_by
+            await op.save()
+            changed += 1
+        return changed
+
+    async def _apply_header_over_report_default_on_create(
+        self,
+        tenant_id: int,
+        work_order: WorkOrder,
+        *,
+        updated_by: Optional[int] = None,
+    ) -> int:
+        """
+        开单「默认超报」：头为 fixed/percent 时写入全部工序行。
+
+        创建页无按行超报编辑；前端常把工序档案 percent 一并写入行，会被当成行显式而盖掉头。
+        头非 none 时以头为准落快照，与表单「工单默认超报」一致。
+        """
+        from apps.kuaizhizao.services.over_report_rules import (
+            OVER_REPORT_NONE,
+            normalize_over_report_mode,
+            to_decimal,
+            tuple_from_model,
+        )
+
+        hm, hv = tuple_from_model(work_order)
+        hm = normalize_over_report_mode(hm)
+        hv = to_decimal(hv)
+        if hm == OVER_REPORT_NONE:
+            return 0
+        ops = await WorkOrderOperation.filter(
+            tenant_id=tenant_id,
+            work_order_id=int(work_order.id),
+            deleted_at__isnull=True,
+        ).all()
+        changed = 0
+        for op in ops:
+            if (
+                normalize_over_report_mode(getattr(op, "over_report_mode", None)) == hm
+                and to_decimal(getattr(op, "over_report_value", None)) == hv
+            ):
+                continue
+            op.over_report_mode = hm
+            op.over_report_value = hv
+            if updated_by is not None:
+                op.updated_by = updated_by
+            await op.save()
+            changed += 1
+        return changed
 
     async def resync_operations_to_work_order_planned_window(
         self,
@@ -1962,14 +2096,17 @@ class WorkOrderService(AppBaseService[WorkOrder]):
                         tuple_from_model,
                         normalize_over_report_mode,
                         to_decimal,
+                        parse_over_report_from_extra,
+                        is_route_step_over_report_explicit,
                     )
 
                     mat_t = tuple_from_model(material)
                     route_empty = (OVER_REPORT_NONE, Decimal("0"))
                     wo_head_t = tuple_from_model(work_order)
 
-                    # 手工带工序时仍解析产品工艺/路线默认派工，避免预绑定人员丢失
+                    # 手工带工序时仍解析产品工艺/路线：默认派工 + 路线默认/节点超报
                     route_step_by_op_id: Dict[int, Dict[str, Any]] = {}
+                    route_def_t = route_empty
                     pr_for_defaults = process_route_resolved
                     if pr_for_defaults is None:
                         pr_for_defaults = await self._match_process_route_for_material(
@@ -1977,6 +2114,7 @@ class WorkOrderService(AppBaseService[WorkOrder]):
                             material_id=product_id,
                         )
                     if pr_for_defaults is not None:
+                        route_def_t = tuple_from_model(pr_for_defaults)
                         seq_for_defaults, _ = (
                             await MaterialProductProcessService.resolve_sequence_for_material(
                                 tenant_id,
@@ -2051,20 +2189,29 @@ class WorkOrderService(AppBaseService[WorkOrder]):
                             aj = bool(aj)
 
                         fs = getattr(op_data, "model_fields_set", set()) or set()
-                        line_explicit = bool(fs & {"over_report_mode", "over_report_value"})
+                        from apps.kuaizhizao.services.over_report_rules import (
+                            is_line_over_report_explicit,
+                        )
+
+                        line_mode = getattr(op_data, "over_report_mode", None)
+                        line_val = getattr(op_data, "over_report_value", None)
+                        line_explicit = is_line_over_report_explicit(fs, line_mode, line_val)
                         if line_explicit:
                             line_t = (
-                                normalize_over_report_mode(getattr(op_data, "over_report_mode", None)),
-                                to_decimal(getattr(op_data, "over_report_value", None)),
+                                normalize_over_report_mode(line_mode),
+                                to_decimal(line_val),
                             )
                         else:
                             line_t = (OVER_REPORT_NONE, Decimal("0"))
+                        step_payload = route_step_by_op_id.get(int(operation.id)) or {}
+                        step_explicit = is_route_step_over_report_explicit(step_payload)
+                        step_t = parse_over_report_from_extra(step_payload)
                         orm, orv = merge_over_report_layers(
                             mat_t,
                             tuple_from_model(operation),
-                            route_empty,
-                            route_empty,
-                            False,
+                            route_def_t,
+                            step_t,
+                            step_explicit,
                             wo_head_t,
                             line_t,
                             line_explicit,
@@ -2182,6 +2329,11 @@ class WorkOrderService(AppBaseService[WorkOrder]):
                 except Exception as e:
                     logger.error(f"为工单 {work_order.code} 自动生成工序单失败: {e}", exc_info=True)
                     raise ValidationError(f"自动生成工序单失败: {str(e)}")
+
+            # 开单头「默认超报」覆盖档案误写入的行快照（创建页无按行超报）
+            await self._apply_header_over_report_default_on_create(
+                tenant_id, work_order, updated_by=created_by
+            )
 
             serial_split_children: List[WorkOrder] = []
             if tracking_mode in (TRACKING_SERIAL, TRACKING_BOTH):
@@ -3469,6 +3621,12 @@ class WorkOrderService(AppBaseService[WorkOrder]):
             if any(field in update_data for field in ("planned_start_date", "planned_end_date")):
                 work_order = await self.get_by_id(
                     tenant_id, work_order_id, raise_if_not_found=True
+                )
+
+            # 头表超报变更：未报工工序行同步为头配置（已报工行不改）
+            if any(field in update_data for field in ("over_report_mode", "over_report_value")):
+                await self._propagate_header_over_report_to_unreported_operations(
+                    tenant_id, work_order, updated_by=updated_by
                 )
 
             # 头表计划起止变更，或工序仍停在旧系统排程时刻时：对齐到工单窗口（手工窗口仅继承，不重算）
@@ -6178,7 +6336,9 @@ class WorkOrderService(AppBaseService[WorkOrder]):
         from apps.kuaizhizao.services.over_report_rules import first_operation_material_incoming
 
         prev_transfer = (
-            first_operation_material_incoming(Decimal(str(plan_qty)), operations[0])
+            first_operation_material_incoming(
+                Decimal(str(plan_qty)), operations[0], work_order
+            )
             if operations
             else Decimal(str(plan_qty))
         )
@@ -6619,12 +6779,21 @@ class WorkOrderService(AppBaseService[WorkOrder]):
                     elif op_id_changed:
                         existing_op.is_node_operation = False
                     fs_or = getattr(op_data, "model_fields_set", set()) or set()
-                    if fs_or & {"over_report_mode", "over_report_value"}:
-                        existing_op.over_report_mode = normalize_over_report_mode(
-                            getattr(op_data, "over_report_mode", None)
-                        )
-                        existing_op.over_report_value = to_decimal(getattr(op_data, "over_report_value", None))
+                    from apps.kuaizhizao.services.over_report_rules import (
+                        is_line_over_report_explicit,
+                    )
+
+                    line_mode = getattr(op_data, "over_report_mode", None)
+                    line_val = getattr(op_data, "over_report_value", None)
+                    if is_line_over_report_explicit(fs_or, line_mode, line_val):
+                        existing_op.over_report_mode = normalize_over_report_mode(line_mode)
+                        existing_op.over_report_value = to_decimal(line_val)
+                    elif fs_or & {"over_report_mode", "over_report_value"}:
+                        # 前端显式传 none：跟头改为「不超报」，禁止再 merge 档案盖回来
+                        existing_op.over_report_mode = OVER_REPORT_NONE
+                        existing_op.over_report_value = Decimal("0")
                     elif op_id_changed and master_op:
+                        # 换工序档案：未传行超报时按头/档案重新合并
                         orm, orv = merge_over_report_layers(
                             mat_t,
                             tuple_from_model(master_op),
@@ -6661,11 +6830,17 @@ class WorkOrderService(AppBaseService[WorkOrder]):
                         else False
                     )
                     fs_new = getattr(op_data, "model_fields_set", set()) or set()
-                    line_explicit = bool(fs_new & {"over_report_mode", "over_report_value"})
+                    from apps.kuaizhizao.services.over_report_rules import (
+                        is_line_over_report_explicit,
+                    )
+
+                    line_mode = getattr(op_data, "over_report_mode", None)
+                    line_val = getattr(op_data, "over_report_value", None)
+                    line_explicit = is_line_over_report_explicit(fs_new, line_mode, line_val)
                     if line_explicit:
                         line_t = (
-                            normalize_over_report_mode(getattr(op_data, "over_report_mode", None)),
-                            to_decimal(getattr(op_data, "over_report_value", None)),
+                            normalize_over_report_mode(line_mode),
+                            to_decimal(line_val),
                         )
                     else:
                         line_t = (OVER_REPORT_NONE, Decimal("0"))
@@ -6757,6 +6932,9 @@ class WorkOrderService(AppBaseService[WorkOrder]):
                     updated_by=updated_by,
                     force=False,
                 )
+
+            # 不在此强制把头超报灌进全部未报工行：
+            # 头为 none 时灌入会冲掉开单 merge 落好的档案超报；头变更只在 update_work_order 改超报字段时 propagate。
 
             logger.info(f"工单 {work_order.code} 的工序已更新")
 

@@ -17,14 +17,20 @@ from apps.kuaizhizao.schemas.equipment_fault import (
     EquipmentFaultUpdate,
     EquipmentFaultResponse,
     EquipmentFaultListResponse,
+    EquipmentRepairAddCollaboratorRequest,
     EquipmentRepairCompleteRequest,
     EquipmentRepairCreate,
+    EquipmentRepairReassignRequest,
     EquipmentRepairUpdate,
     EquipmentRepairResponse,
     EquipmentRepairListResponse,
 )
 from apps.kuaizhizao.api._kuaizhizao_route_access import require_kuaizhizao_module_access
-from apps.kuaizhizao.services.equipment_fault_service import EquipmentFaultService, EquipmentRepairService
+from apps.kuaizhizao.services.equipment_fault_service import (
+    EquipmentFaultService,
+    EquipmentRepairService,
+    serialize_equipment_repair,
+)
 from apps.kuaizhizao.services.equipment_fault_reminder_service import (
     fault_has_arrival,
     is_fault_response_overdue,
@@ -145,7 +151,7 @@ async def create_equipment_repair(
             data=data,
             created_by=current_user.id
         )
-        return EquipmentRepairResponse.model_validate(repair)
+        return await serialize_equipment_repair(tenant_id, repair)
     except ValidationError as e:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
@@ -219,7 +225,57 @@ async def complete_equipment_repair(
             data=data,
             operator=current_user,
         )
-        return EquipmentRepairResponse.model_validate(repair)
+        return await serialize_equipment_repair(tenant_id, repair)
+    except NotFoundError as e:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))
+    except ValidationError as e:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(e))
+
+
+@router.post(
+    "/repairs/{uuid}/collaborators",
+    response_model=EquipmentRepairResponse,
+)
+async def add_equipment_repair_collaborator(
+    uuid: str,
+    data: EquipmentRepairAddCollaboratorRequest,
+    current_user: User = Depends(soil_get_current_user),
+    tenant_id: int = Depends(get_current_tenant),
+):
+    """维修中添加协作人（记录介入开始时间）。"""
+    try:
+        repair = await EquipmentRepairService.add_collaborator(
+            tenant_id=tenant_id,
+            uuid=uuid,
+            data=data,
+            operator=current_user,
+        )
+        return await serialize_equipment_repair(tenant_id, repair)
+    except NotFoundError as e:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))
+    except ValidationError as e:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(e))
+
+
+@router.post(
+    "/repairs/{uuid}/reassign",
+    response_model=EquipmentRepairResponse,
+)
+async def reassign_equipment_repair(
+    uuid: str,
+    data: EquipmentRepairReassignRequest,
+    current_user: User = Depends(soil_get_current_user),
+    tenant_id: int = Depends(get_current_tenant),
+):
+    """临时转派主责：原主责记为已转派，新主责记录介入时间。"""
+    try:
+        repair = await EquipmentRepairService.reassign_primary(
+            tenant_id=tenant_id,
+            uuid=uuid,
+            data=data,
+            operator=current_user,
+        )
+        return await serialize_equipment_repair(tenant_id, repair)
     except NotFoundError as e:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))
     except ValidationError as e:
@@ -239,7 +295,7 @@ async def get_equipment_repair(
     """
     try:
         repair = await EquipmentRepairService.get_equipment_repair_by_uuid(tenant_id, uuid)
-        return EquipmentRepairResponse.model_validate(repair)
+        return await serialize_equipment_repair(tenant_id, repair)
     except NotFoundError as e:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -265,7 +321,7 @@ async def update_equipment_repair(
             uuid=uuid,
             data=data
         )
-        return EquipmentRepairResponse.model_validate(repair)
+        return await serialize_equipment_repair(tenant_id, repair)
     except NotFoundError as e:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -313,7 +369,7 @@ async def arrive_equipment_fault(
             data=data,
             operator=current_user,
         )
-        return EquipmentRepairResponse.model_validate(repair)
+        return await serialize_equipment_repair(tenant_id, repair)
     except NotFoundError as e:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))
     except ValidationError as e:

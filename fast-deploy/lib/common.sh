@@ -339,10 +339,34 @@ load_deploy_env() {
         fi
     fi
     if [ -f "$DEPLOY_ENV_FILE" ]; then
-        # shellcheck disable=SC1090
-        set -a
-        source "$DEPLOY_ENV_FILE"
-        set +a
+        if [ -r "$DEPLOY_ENV_FILE" ]; then
+            # shellcheck disable=SC1090
+            set -a
+            source "$DEPLOY_ENV_FILE"
+            set +a
+        else
+            # 常见：root 编辑后 chmod 600；运维台用普通用户 SSH 会 Permission denied。
+            # 有 SUDO_ASKPASS（ops）或免密 sudo 时用 sudo 读入；否则给出可操作提示。
+            _deploy_env_sudo=""
+            if [ -n "${SUDO_ASKPASS:-}" ] && command -v sudo >/dev/null 2>&1; then
+                _deploy_env_sudo="sudo -A"
+            elif command -v sudo >/dev/null 2>&1 && sudo -n true 2>/dev/null; then
+                _deploy_env_sudo="sudo -n"
+            fi
+            if [ -n "$_deploy_env_sudo" ] && $_deploy_env_sudo test -r "$DEPLOY_ENV_FILE" 2>/dev/null; then
+                log_warn "当前用户无法直接读取 deploy.env，已通过 sudo 加载；建议修复归属："
+                log_warn "  sudo chown \"\${SERVICE_USER:-部署用户}:\${SERVICE_USER:-部署用户}\" \"$DEPLOY_ENV_FILE\" && sudo chmod 640 \"$DEPLOY_ENV_FILE\""
+                # shellcheck disable=SC1090
+                set -a
+                source <($_deploy_env_sudo cat "$DEPLOY_ENV_FILE")
+                set +a
+            else
+                log_error "无法读取 ${DEPLOY_ENV_FILE}（Permission denied）"
+                log_error "请用部署用户执行，或：sudo chown <部署用户> \"$DEPLOY_ENV_FILE\" && sudo chmod 640 \"$DEPLOY_ENV_FILE\""
+                return 1
+            fi
+            unset _deploy_env_sudo
+        fi
     fi
     BACKEND_PORT="${BACKEND_PORT:-8200}"
     FRONTEND_PORT="${FRONTEND_PORT:-8100}"
@@ -4931,8 +4955,12 @@ start_backend_prod() {
         export PYTHONPATH="$BACKEND_DIR/src"
         playwright_export_env
         export_production_malloc_tuning
+        backend_workers="${BACKEND_UVICORN_WORKERS:-1}"
+        case "$backend_workers" in
+            ''|*[!0-9]*|0) backend_workers=1 ;;
+        esac
         nohup "$(resolve_uv)" run $(backend_uv_extra_args) uvicorn server.main:app \
-            --host 127.0.0.1 --port "$BACKEND_PORT" --workers 1 \
+            --host 127.0.0.1 --port "$BACKEND_PORT" --workers "$backend_workers" \
             > "$LOGS_DIR/backend.log" 2>&1 &
         echo $! > "$LOGS_DIR/backend.pid"
     )
@@ -5808,14 +5836,37 @@ cmd_uninstall_service() {
     log_ok "已移除 ${SYSTEMD_UNIT_NAME} 开机自启"
 }
 
+_systemctl_restart_unit() {
+    local unit=$1
+    if [ "$(id -u)" -eq 0 ]; then
+        systemctl restart "$unit"
+    elif sudo -n true 2>/dev/null; then
+        sudo systemctl restart "$unit"
+    else
+        log_error "需要 sudo 重启单元: sudo systemctl restart ${unit}"
+        return 1
+    fi
+}
+
 cmd_restart_backend() {
     load_deploy_env
+    if [ "$DEPLOY_MODE" = "prod" ] && systemd_managed_prod_stack; then
+        log_info "systemd 重启 ${SYSTEMD_BACKEND_UNIT_NAME}..."
+        _systemctl_restart_unit "$SYSTEMD_BACKEND_UNIT_NAME" || return 1
+        log_info "等待后端就绪（最多 ${BACKEND_START_TIMEOUT}s）..."
+        if ! wait_for_backend_health; then
+            log_error "后端重启后未通过 /health，查看: journalctl -u ${SYSTEMD_BACKEND_UNIT_NAME} -n 50 --no-pager"
+            return 1
+        fi
+        log_ok "后端已重启"
+        return 0
+    fi
     stop_service backend
     kill_port "$BACKEND_PORT"
     if [ "$DEPLOY_MODE" = "dev" ]; then
         start_backend_dev
     else
-        start_backend_prod
+        FORCE_BACKEND_RESTART=1 start_backend_prod
     fi
 }
 
@@ -5826,15 +5877,57 @@ cmd_restart_frontend() {
         rm -f "$LOGS_DIR/frontend.pid"
         start_frontend_dev
     else
-        stop_service caddy
-        start_caddy_prod
+        # 生产前端为静态 dist，由 Caddy 提供
+        cmd_restart_caddy
     fi
+}
+
+cmd_restart_caddy() {
+    load_deploy_env
+    if [ "$DEPLOY_MODE" = "prod" ] && systemd_managed_prod_stack; then
+        log_info "systemd 重启 ${SYSTEMD_CADDY_UNIT_NAME}..."
+        _systemctl_restart_unit "$SYSTEMD_CADDY_UNIT_NAME" || return 1
+        if ! verify_caddy_serving; then
+            log_error "Caddy 重启后校验失败，查看: journalctl -u ${SYSTEMD_CADDY_UNIT_NAME} -n 50 --no-pager"
+            return 1
+        fi
+        log_ok "Caddy 已重启"
+        return 0
+    fi
+    stop_service caddy
+    CADDY_START_FORCE=1 start_caddy_prod
 }
 
 cmd_restart_worker() {
     load_deploy_env
+    if [ "$DEPLOY_MODE" = "prod" ] && systemd_managed_prod_stack; then
+        log_info "systemd 重启 ${SYSTEMD_TASKIQ_WORKER_UNIT_NAME}..."
+        _systemctl_restart_unit "$SYSTEMD_TASKIQ_WORKER_UNIT_NAME" || return 1
+        log_ok "Worker 已重启"
+        return 0
+    fi
     stop_service worker
+    if [ "$DEPLOY_MODE" = "dev" ]; then
+        # 开发态 worker 启动脚本通常一并拉起 scheduler；单独停 worker 后走完整 start
+        stop_service scheduler
+        start_worker_dev
+    else
+        # 仅重启 worker：清 pid 后复用 start_worker_prod（scheduler 仍在则跳过）
+        rm -f "$LOGS_DIR/worker.pid"
+        start_worker_prod
+    fi
+}
+
+cmd_restart_scheduler() {
+    load_deploy_env
+    if [ "$DEPLOY_MODE" = "prod" ] && systemd_managed_prod_stack; then
+        log_info "systemd 重启 ${SYSTEMD_TASKIQ_SCHEDULER_UNIT_NAME}..."
+        _systemctl_restart_unit "$SYSTEMD_TASKIQ_SCHEDULER_UNIT_NAME" || return 1
+        log_ok "Scheduler 已重启"
+        return 0
+    fi
     stop_service scheduler
+    rm -f "$LOGS_DIR/scheduler.pid"
     if [ "$DEPLOY_MODE" = "dev" ]; then
         start_worker_dev
     else
@@ -6231,9 +6324,28 @@ cmd_status() {
     echo "  低配模式: $(low_spec_mode_status_label)"
     for name in backend frontend worker scheduler caddy; do
         local pidf="$LOGS_DIR/${name}.pid"
+        local unit=""
         if [ -f "$pidf" ] && kill -0 "$(cat "$pidf")" 2>/dev/null; then
             echo "  $name: 运行中 (PID $(cat "$pidf"))"
-        elif [ "$name" = "frontend" ] && [ "$DEPLOY_MODE" = "prod" ]; then
+            continue
+        fi
+        if [ "$DEPLOY_MODE" = "prod" ] && systemd_managed_prod_stack; then
+            case "$name" in
+                backend) unit="$SYSTEMD_BACKEND_UNIT_NAME" ;;
+                worker) unit="$SYSTEMD_TASKIQ_WORKER_UNIT_NAME" ;;
+                scheduler) unit="$SYSTEMD_TASKIQ_SCHEDULER_UNIT_NAME" ;;
+                caddy|frontend) unit="$SYSTEMD_CADDY_UNIT_NAME" ;;
+            esac
+            if [ -n "$unit" ] && systemctl is-active --quiet "$unit" 2>/dev/null; then
+                if [ "$name" = "frontend" ]; then
+                    echo "  frontend: 静态 dist（由 Caddy/systemd 提供）"
+                else
+                    echo "  $name: 运行中 (systemd ${unit})"
+                fi
+                continue
+            fi
+        fi
+        if [ "$name" = "frontend" ] && [ "$DEPLOY_MODE" = "prod" ]; then
             if [ -f "$FRONTEND_DIR/dist/index.html" ]; then
                 echo "  frontend: 静态 dist（由 Caddy 提供，无需独立进程）"
             else
@@ -8796,6 +8908,11 @@ fd_dispatch() {
         update)
             if [ "$DEPLOY_MODE" = "dev" ]; then cmd_update_dev; else cmd_update_prod; fi
             ;;
+        restart-backend)   cmd_restart_backend ;;
+        restart-frontend)  cmd_restart_frontend ;;
+        restart-worker)    cmd_restart_worker ;;
+        restart-scheduler) cmd_restart_scheduler ;;
+        restart-caddy)     cmd_restart_caddy ;;
         install-service)   cmd_install_service ;;
         uninstall-service) cmd_uninstall_service ;;
         pro-apps|install-pro|ext-apps)
@@ -8822,7 +8939,7 @@ fd_dispatch() {
         wizard|""|deploy) cmd_wizard ;;
         *)
             log_error "未知命令: $cmd"
-            echo "用法: wizard | check | install | configure | migrate | low-spec-mode [on|off|status] | setup-swap | free-memory | build | start | stop | status | update | diag-workbuddy-mcp | pro-apps [pro|custom|all] | install-custom | install-service | uninstall-service"
+            echo "用法: wizard | check | install | configure | migrate | low-spec-mode [on|off|status] | setup-swap | free-memory | build | start | stop | status | update | restart-backend | restart-frontend | restart-worker | restart-scheduler | restart-caddy | diag-workbuddy-mcp | pro-apps [pro|custom|all] | install-custom | install-service | uninstall-service"
             exit 1
             ;;
     esac

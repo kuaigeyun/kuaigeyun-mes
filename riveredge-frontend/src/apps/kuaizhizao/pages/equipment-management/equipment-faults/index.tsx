@@ -155,6 +155,7 @@ const EquipmentFaultsPage: React.FC = () => {
     repair_no?: string;
     created_at?: string;
     arrival_at?: string;
+    started_at?: string;
     completed_at?: string;
   };
   const [linkedRepair, setLinkedRepair] = useState<FaultLinkedRepairSummary | null>(null);
@@ -1281,6 +1282,13 @@ const EquipmentFaultsPage: React.FC = () => {
                     label: t(`${P_REPAIR}.col.arrivalAt`),
                     children: linkedRepair.arrival_at
                       ? formatDateTimeBySiteSetting(linkedRepair.arrival_at)
+                      : '-',
+                  },
+                  {
+                    key: 'started_at',
+                    label: t(`${P_REPAIR}.col.startedAt`),
+                    children: linkedRepair.started_at
+                      ? formatDateTimeBySiteSetting(linkedRepair.started_at)
                       : '-',
                   },
                   {

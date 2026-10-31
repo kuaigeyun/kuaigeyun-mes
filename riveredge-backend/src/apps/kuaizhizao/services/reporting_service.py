@@ -218,9 +218,9 @@ async def _compute_operation_reportable_remaining(
     """本次可报上限：min(计划剩余, 物料剩余)，与拉源 reportable_quantity_max 一致。"""
     from apps.kuaizhizao.models.process_inspection import ProcessInspection
     from apps.kuaizhizao.services.over_report_rules import (
-        first_operation_material_incoming,
+        max_completed_quantity_for_plan,
         remaining_completed_headroom,
-        tuple_from_model,
+        resolve_effective_over_report_async,
     )
     from apps.kuaizhizao.services.operation_jump_rules import resolve_material_incoming_qty
     from apps.kuaizhizao.services.operation_transfer_service import (
@@ -233,7 +233,9 @@ async def _compute_operation_reportable_remaining(
     from apps.kuaizhizao.services.inspection_policy_service import get_quality_effective_config
 
     plan_qty = Decimal(str(work_order.quantity or 0))
-    om, ov = tuple_from_model(work_order_operation)
+    om, ov = await resolve_effective_over_report_async(
+        tenant_id, work_order, work_order_operation
+    )
     completed = Decimal(str(work_order_operation.completed_quantity or 0))
     plan_remaining = remaining_completed_headroom(plan_qty, completed, om, ov)
 
@@ -249,7 +251,8 @@ async def _compute_operation_reportable_remaining(
             break
 
     if op_index == 0:
-        adjacent_prev = first_operation_material_incoming(plan_qty, work_order_operation)
+        # 与计划剩余同一套有效超报（含工序档案回落）
+        adjacent_prev = max_completed_quantity_for_plan(plan_qty, om, ov)
     else:
         adjacent_prev = await resolve_operation_transfer_qualified(
             tenant_id, int(work_order.id), ops[op_index - 1]
@@ -1595,10 +1598,23 @@ class ReportingService(AppBaseService[ReportingRecord]):
             reported_quantity_dec = Decimal(str(reporting_data.reported_quantity))
 
             if reporting_type == "status":
-                from apps.kuaizhizao.services.over_report_rules import status_reporting_complete_delta
+                from apps.kuaizhizao.services.over_report_rules import (
+                    max_completed_quantity_for_plan,
+                    resolve_effective_over_report_async,
+                    to_decimal as _or_to_decimal,
+                )
 
                 if reported_quantity_dec > 0:
-                    delta = status_reporting_complete_delta(work_order, work_order_operation)
+                    om_s, ov_s = await resolve_effective_over_report_async(
+                        tenant_id, work_order, work_order_operation
+                    )
+                    target_s = max_completed_quantity_for_plan(
+                        work_order.quantity, om_s, ov_s
+                    )
+                    current_s = _or_to_decimal(
+                        getattr(work_order_operation, "completed_quantity", None)
+                    )
+                    delta = max(_or_to_decimal(0), target_s - current_s)
                     if delta <= 0:
                         raise BusinessLogicError("按状态报工：工序已达完成上限，无需重复报工")
                     reporting_data.reported_quantity = delta
@@ -1639,8 +1655,8 @@ class ReportingService(AppBaseService[ReportingRecord]):
                             raise BusinessLogicError(
                                 f"工序跳转规则：请先完成前序工序「{previous_operation.operation_name}」后，再将当前工序报为完成"
                             )
-                    
-                    # 检查前序工序转入量：累计完成不可超过上道合格转出（不允许跳转时）
+
+                    # 累计完成不可超过上道合格转出（数量/状态报工均卡；不允许跳转时）
                     from apps.kuaizhizao.services.operation_jump_rules import qualified_transfer_quantity_async
 
                     previous_transfer = await qualified_transfer_quantity_async(
@@ -1651,7 +1667,7 @@ class ReportingService(AppBaseService[ReportingRecord]):
                     current_completed = Decimal(str(work_order_operation.completed_quantity or 0))
                     new_completed = current_completed + reported_quantity_dec
 
-                    if reporting_type == "quantity" and new_completed > previous_transfer:
+                    if reported_quantity_dec > 0 and new_completed > previous_transfer:
                         raise BusinessLogicError(
                             f"工序跳转规则：当前工序累计报工数量（{new_completed}）不能超过"
                             f"前序工序「{previous_operation.operation_name}」的合格产出（{previous_transfer}）"
@@ -1681,11 +1697,13 @@ class ReportingService(AppBaseService[ReportingRecord]):
             if reporting_type == "quantity":
                 from apps.kuaizhizao.services.over_report_rules import (
                     max_completed_quantity_for_plan,
-                    tuple_from_model,
+                    resolve_effective_over_report_async,
                 )
 
                 plan_qty = work_order.quantity or Decimal("0")
-                om, ov = tuple_from_model(work_order_operation)
+                om, ov = await resolve_effective_over_report_async(
+                    tenant_id, work_order, work_order_operation
+                )
                 max_completed = max_completed_quantity_for_plan(plan_qty, om, ov)
                 current_completed = Decimal(str(work_order_operation.completed_quantity or 0))
                 allowed_additional = await _compute_operation_reportable_remaining(
@@ -2307,7 +2325,7 @@ class ReportingService(AppBaseService[ReportingRecord]):
 
             from apps.kuaizhizao.services.over_report_rules import first_operation_material_incoming
 
-            prev_transfer = first_operation_material_incoming(plan_qty, wo_ops[0])
+            prev_transfer = first_operation_material_incoming(plan_qty, wo_ops[0], wo)
             for op_index, op in enumerate(wo_ops):
                 master_id = int(op.operation_id) if op.operation_id is not None else 0
                 mode = "none"

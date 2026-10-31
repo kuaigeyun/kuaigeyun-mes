@@ -175,7 +175,6 @@ import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
 import { useInvalidateMenuBadgeCounts } from '../../../../../hooks/useInvalidateMenuBadgeCounts'
 import { buildKuaizhizaoPullCreateMenuItems, resolveKuaizhizaoDocumentAction } from '../../../constants/documentActionRegistry'
-import { handoffDemandComputationToWorkOrderPull } from '../../../utils/documentFlowHandoff'
 import { useResourcePermissions } from '../../../../../hooks/useResourcePermissions'
 import { SupplierSelectDropdown } from '../../../../master-data/components/SupplierSelectDropdown'
 import {
@@ -2176,34 +2175,7 @@ const DemandComputationPage: React.FC = () => {
             productionItemIds = selected
           }
         }
-        // 仅采购申请 / 仅采购订单：与「工单+采购」一致，确认后直接建单，不跳转新建页 handoff
-        if (
-          hasProduction &&
-          !hasPurchase &&
-          pushConfig.production === 'work_order'
-        ) {
-          handoffDemandComputationToWorkOrderPull(navigate, record.id!, {
-            selectedItemIds: productionItemIds,
-            pushMode,
-            workOrderGranularity,
-          })
-          messageApi.success(
-            t('app.kuaizhizao.documentFlow.openedDownstreamCreate', {
-              target: pushToWorkOrderAction.targetLabel,
-            }),
-          )
-          setPushPanelRecord(null)
-          setIncludeSalesOrderAttachments(false)
-          invalidateStatistics()
-          actionRef.current?.reload()
-          if (drawerVisible && currentComputation?.id === record.id) {
-            void getDemandComputation(record.id!, true)
-              .then(setCurrentComputation)
-              .catch(() => {})
-            setComputationTrackingRefreshKey((k) => k + 1)
-          }
-          return
-        }
+        // 工单 / 采购申请 / 采购订单：确认后一律 pushAll 自动建单，不跳转工单列表 handoff（避免连弹预览窗）
         await pushAll(record.id!, {
           production: pushConfig.production,
           purchase: pushConfig.purchase,

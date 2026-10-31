@@ -3493,6 +3493,7 @@ export default {
   'app.kuaizhizao.common.materialBatchSourcePlaceholder': '来源类型',
   /** 单据列表「明细」列（物料名预览） */
   'app.kuaizhizao.common.colLineMaterials': '明细',
+  'app.kuaizhizao.common.colLineMaterialSpecs': '规格型号',
   'app.kuaizhizao.common.linesAndMore': '等共{{count}}条',
   'app.uniDetail.sectionBasic': '基本信息',
   'app.uniDetail.sectionCollaboration': '生命周期',
@@ -9301,6 +9302,12 @@ export default {
   'app.kuaizhizao.reworkOrder.lifecycleCompleted': '已完成',
   'app.kuaizhizao.reworkOrder.lifecycleCancelled': '已取消',
   'app.kuaizhizao.reworkOrder.lifecycleOnHold': '已暂停',
+  'app.kuaizhizao.reworkOrder.colAssignees': '指派人员',
+  'app.kuaizhizao.reworkOrder.formAssignees': '指派人员',
+  'app.kuaizhizao.reworkOrder.actionAssign': '指派',
+  'app.kuaizhizao.reworkOrder.assignModalTitle': '指派返工人员',
+  'app.kuaizhizao.reworkOrder.assignWorkersRequired': '请至少选择一名指派人员',
+  'app.kuaizhizao.reworkOrder.assignSuccess': '指派成功',
   'app.kuaizhizao.reworkOrder.actionRelease': '下达',
   'app.kuaizhizao.reworkOrder.actionSubmit': '提交审核',
   'app.kuaizhizao.reworkOrder.submitSuccess': '已提交审核',
@@ -17714,7 +17721,11 @@ export default {
   'app.kuaizhizao.batchingCenter.pickingWarehouse': '拣选仓库',
   'app.kuaizhizao.batchingCenter.selectPickingWarehouse': '请选择拣选源仓库',
   'app.kuaizhizao.batchingCenter.targetLineSideWarehouse': '目标线边仓（可选）',
+  'app.kuaizhizao.batchingCenter.targetLineSideWarehouseRequired': '目标线边仓',
   'app.kuaizhizao.batchingCenter.selectTargetLineSideWarehouse': '请选择目标线边仓',
+  'app.kuaizhizao.batchingCenter.syncShortageManualOnly': '手工备料单无关联工单，无需同步缺料',
+  'app.kuaizhizao.batchingCenter.confirmDeleteDraftTitle': '删除草稿备料单',
+  'app.kuaizhizao.batchingCenter.confirmDeleteDraft': '确定删除该草稿线边备料单？删除后不可恢复。',
   'app.kuaizhizao.batchingCenter.lineSideWarehousePickModalTitle': '选择目标线边仓',
   'app.kuaizhizao.batchingCenter.lineSideWarehousePickModalHint':
     '系统未找到默认线边仓，请手动选择备料目标仓库后继续创建。',
@@ -19298,8 +19309,20 @@ export default {
   'app.kuaizhizao.equipmentRepair.col.repairContent': '维修内容',
   'app.kuaizhizao.equipmentRepair.col.taskCreatedAt': '任务创建时间',
   'app.kuaizhizao.equipmentRepair.col.arrivalAt': '到场时间',
+  'app.kuaizhizao.equipmentRepair.col.startedAt': '维修开始时间',
   'app.kuaizhizao.equipmentRepair.col.completedAt': '完修时间',
   'app.kuaizhizao.equipmentRepair.col.arrivalBy': '到场人',
+  'app.kuaizhizao.equipmentRepair.col.participants': '参与人',
+  'app.kuaizhizao.equipmentRepair.col.joinedAt': '介入时间',
+  'app.kuaizhizao.equipmentRepair.col.leftAt': '结束时间',
+  'app.kuaizhizao.equipmentRepair.col.participantRole': '角色',
+  'app.kuaizhizao.equipmentRepair.col.participantStatus': '参与状态',
+  'app.kuaizhizao.equipmentRepair.role.primary': '主责',
+  'app.kuaizhizao.equipmentRepair.role.collaborator': '协作',
+  'app.kuaizhizao.equipmentRepair.partStatus.active': '进行中',
+  'app.kuaizhizao.equipmentRepair.partStatus.reassigned': '已转派',
+  'app.kuaizhizao.equipmentRepair.partStatus.done': '已完成',
+  'app.kuaizhizao.equipmentRepair.partStatus.left': '已退出',
   'app.kuaizhizao.equipmentRepair.faultCauseRequired': '请填写故障原因',
   'app.kuaizhizao.equipmentRepair.repairContentRequired': '请填写维修内容',
   'app.kuaizhizao.equipmentRepair.arriveRequiredFirst': '请先到场签到后再完修',
@@ -19307,6 +19330,17 @@ export default {
   'app.kuaizhizao.equipmentRepair.status.completed': '已完成',
   'app.kuaizhizao.equipmentRepair.status.cancelled': '已取消',
   'app.kuaizhizao.equipmentRepair.action.complete': '完修',
+  'app.kuaizhizao.equipmentRepair.action.addCollaborator': '添加协作人',
+  'app.kuaizhizao.equipmentRepair.action.reassign': '临时转派',
+  'app.kuaizhizao.equipmentRepair.collaboratorModal': '添加协作人',
+  'app.kuaizhizao.equipmentRepair.reassignModal': '临时转派主责',
+  'app.kuaizhizao.equipmentRepair.form.selectCollaborator': '请选择协作人',
+  'app.kuaizhizao.equipmentRepair.form.selectReassignTo': '请选择转派对象',
+  'app.kuaizhizao.equipmentRepair.form.remark': '备注',
+  'app.kuaizhizao.equipmentRepair.collaboratorSuccess': '已添加协作人',
+  'app.kuaizhizao.equipmentRepair.reassignSuccess': '已转派，原主责记为已转派',
+  'app.kuaizhizao.equipmentRepair.section.participants': '维修参与人',
+  'app.kuaizhizao.equipmentRepair.participantsEmpty': '暂无参与人记录',
   'app.kuaizhizao.equipmentRepair.completeModal': '完修确认',
   'app.kuaizhizao.equipmentRepair.completeSuccess': '故障已同步修复，设备状态已更新',
   'app.kuaizhizao.equipmentRepair.col.linkedFault': '关联故障',
@@ -25076,13 +25110,16 @@ export default {
   'app.master-data.fabricationWizard.selectExistingRequired': '请选择采购件作为加工原料',
   'app.master-data.fabricationWizard.quantity': '单件用量',
   'app.master-data.fabricationWizard.summaryTitle': '即将创建草稿 BOM',
-  'app.master-data.fabricationWizard.draftBomHint': 'BOM 将以草稿保存，可在 BOM 设计器中审核发布；原料信息可随时修改。',
+  'app.master-data.fabricationWizard.draftBomHint': 'BOM 将以草稿保存；请到 BOM 设计器「保存并生效」或审核通过后，生产领料才会展开原料。',
   'app.master-data.fabricationWizard.skipLater': '稍后再说',
   'app.master-data.fabricationWizard.confirmCreate': '完成配置',
-  'app.master-data.fabricationWizard.success': '加工原料 BOM 已创建（草稿）',
+  'app.master-data.fabricationWizard.success': '加工原料 BOM 已创建（草稿），请保存并生效后再领料',
   'app.master-data.fabricationWizard.failed': '配置失败，请重试',
   'app.master-data.fabricationWizard.configureRawMaterial': '配置加工原料',
   'app.master-data.fabricationWizard.promptAfterCreate': '检测到工艺型物料，是否现在配置加工原料？',
+  'app.master-data.fabricationWizard.rawMaterialLinkedTitle': '已关联加工原料',
+  'app.master-data.fabricationWizard.rawMaterialLinkedDraftHint':
+    '下级采购件已写入本 BOM。当前版本仍为草稿时，生产领料不会展开这些物料；请使用「保存并生效」或完成审核后再领料。',
   'app.master-data.bom.deleteNode': '删除节点',
   'app.master-data.bom.mainMaterial': '主物料：',
   'app.master-data.bom.version': '版本：',
@@ -32799,6 +32836,70 @@ export default {
   'pages.dashboard.updateLog.entries.oqc-pull-preview-summarize-r01.title': '修复出库检验从发货通知取单报错',
   'pages.dashboard.updateLog.entries.oqc-pull-preview-summarize-r01.description':
     '补全 OQC 取单候选列表对检验辅助函数的引用，从发货通知单创建出货检验单时不再出现未定义错误。',
+  'pages.dashboard.updateLog.entries.process-route-step-over-report-create-wo-r01.title':
+    '修复工艺路线节点超报在新建工单时不生效',
+  'pages.dashboard.updateLog.entries.process-route-step-over-report-create-wo-r01.description':
+    '选工艺路线开单时，各工序节点单独配置的超报比例会写入对应工序行；工单头未设默认超报时由后端合并路线默认与节点配置，不再在提交时清空或用档案冒充行显式。若开单时填写了工单默认超报，仍以工单头为准统一各行。',
+  'pages.dashboard.updateLog.entries.work-order-edit-over-report-unreported-r01.title':
+    '修复未报工时变更工单超报比例不生效',
+  'pages.dashboard.updateLog.entries.work-order-edit-over-report-unreported-r01.description':
+    '工单更新接口此前只认 camelCase，表单提交的 over_report_mode 被静默丢弃；已同时接收 snake/camel。未报工工序行会同步为新的默认超报；报工可报上限按当前超报现场重算，并刷新工序展开缓存，避免仍显示旧可报数量。',
+  'pages.dashboard.updateLog.entries.work-order-create-default-over-report-r01.title':
+    '修复创建工单时设置的默认超报比例不生效',
+  'pages.dashboard.updateLog.entries.work-order-create-default-over-report-r01.description':
+    '开单表单「工单默认超报」写入工序行快照；不再把工序档案超报当成行显式配置盖掉头上比例；报工可报上限优先认后端计算并回落工单头。',
+  'pages.dashboard.updateLog.entries.operation-archive-over-report-create-wo-r01.title':
+    '修复工序档案超报在新建工单后不生效',
+  'pages.dashboard.updateLog.entries.operation-archive-over-report-create-wo-r01.description':
+    '从产品工艺/手工添加工序时继承工序档案超报，不再默认写成不超报；报工在行与工单头均为空时回落工序档案；已回填 GX0011 相关工单工序快照。',
+  'pages.dashboard.updateLog.entries.work-order-header-over-report-inherit-r01.title':
+    '修复工单头超报比例在报工时不生效',
+  'pages.dashboard.updateLog.entries.work-order-header-over-report-inherit-r01.description':
+    '工序行为默认「不超报」时回落工单头超报配置；前端回写默认 none 不再覆盖头上的比例/固定超报；已对问题工单回填工序快照。',
+  'pages.dashboard.updateLog.entries.batching-manual-draft-delete-r01.title':
+    '物料中心草稿线边备料单可删除，并校正手工建单确认逻辑',
+  'pages.dashboard.updateLog.entries.batching-manual-draft-delete-r01.description':
+    '草稿备料单支持删除；手工建单须指定目标线边仓，确认拣选不再误调工单缺料同步，无工单时隐藏刷新缺料。',
+  'pages.dashboard.updateLog.entries.batching-manual-create-list-r01.title':
+    '修复物料中心手工创建线边备料单后列表不显示',
+  'pages.dashboard.updateLog.entries.batching-manual-create-list-r01.description':
+    '手工建单无关联工单时，任务队列不再被「仅开放工单」条件滤掉；创建时写入目标线边仓，成功后立即刷新备料单列表。',
+  'pages.dashboard.updateLog.entries.equipment-repair-collab-reassign-r01.title':
+    '设备维修支持协作人与临时转派并记录起止时间',
+  'pages.dashboard.updateLog.entries.equipment-repair-collab-reassign-r01.description':
+    '同一设备未闭环报修不可重复开单；接取/到场记录维修开始时间；维修中可添加协作人或临时转派，参与人台账记录介入与结束时间，转派后原主责记为已转派；完修收口全部进行中参与人。PC 维修台账与手机维修详情均可操作。',
+  'pages.dashboard.updateLog.entries.rework-assign-and-exec-r01.title':
+    '返工单支持指派人员并可在工位与手机端执行',
+  'pages.dashboard.updateLog.entries.rework-assign-and-exec-r01.description':
+    '返工工序可指派多人/班组，报工须在指派范围内；PC 可指派与执行，工位可建单并报工，手机端可查看指派给我的返工并报工。不合格处置建返工同步校验可返工数量。',
+  'pages.dashboard.updateLog.entries.status-report-prev-transfer-gate-r01.title':
+    '按状态报工同样校验上道合格转入量',
+  'pages.dashboard.updateLog.entries.status-report-prev-transfer-gate-r01.description':
+    '不允许工序跳转时，按状态报完成与按数量报工一致，累计完成不得超过紧邻上道合格产出，避免仅凭上道状态完成而超量报工。',
+  'pages.dashboard.updateLog.entries.backflush-report-deduct-idempotent-r01.title':
+    '修复报工倒冲可能重复扣减与静默跳过',
+  'pages.dashboard.updateLog.entries.backflush-report-deduct-idempotent-r01.description':
+    '倒冲幂等按已完成状态跳过已扣物料，展开用量对齐工单 BOM 版本；无线边仓时写入失败记录待补偿，不再只打日志跳过。',
+  'pages.dashboard.updateLog.entries.wo-push-picking-backflush-reason-r01.title':
+    '工单下推领料区分倒冲与无 BOM',
+  'pages.dashboard.updateLog.entries.wo-push-picking-backflush-reason-r01.description':
+    'BOM 子件均为倒冲或不发料时，明确提示无需下推生产领料（报工扣减），不再笼统报「无可领料明细」。',
+  'pages.dashboard.updateLog.entries.bom-fabrication-manual-raw-linked-r01.title':
+    '修复工艺型物料已加下级仍提示配置加工原料',
+  'pages.dashboard.updateLog.entries.bom-fabrication-manual-raw-linked-r01.description':
+    'BOM 设计中自制工艺件已手动添加下级采购件后不再提示配置加工原料；草稿版本提示需「保存并生效」后生产领料才能识别；向导默认发料方式改为领料。',
+  'pages.dashboard.updateLog.entries.mrp-numeric-overflow-20-6-r01.title':
+    '修复需求计算执行时数量字段溢出报错',
+  'pages.dashboard.updateLog.entries.mrp-numeric-overflow-20-6-r01.description':
+    '将需求计算明细等遗留 NUMERIC(14,6) 数量列对齐为平台标准 DECIMAL(20,6)，落库前校验数量上限，避免可用库存较大时执行计算报 numeric field overflow。',
+  'pages.dashboard.updateLog.entries.demand-computation-push-wo-auto-r01.title':
+    '修复需求计算下推工单连弹窗口',
+  'pages.dashboard.updateLog.entries.demand-computation-push-wo-auto-r01.description':
+    '仅下推工单时改为与采购一致，确认后直接自动建单，不再跳转工单列表打开预览弹窗。',
+  'pages.dashboard.updateLog.entries.api-request-db-timeout-worker-hang-r01.title':
+    '修复 API 单 worker 卡死导致网关 504',
+  'pages.dashboard.updateLog.entries.api-request-db-timeout-worker-hang-r01.description':
+    '数据库命令/语句超时与网关对齐（默认 25s），增加 API 请求硬截止；平台设置热路径加短时缓存，避免一次挂起拖垮整站。',
   'pages.dashboard.updateLog.entries.kingdee-warehouse-push-api-sample-data-dict-r01.title':
     '修复仓储推送金蝶未读取接口库单据头样例',
   'pages.dashboard.updateLog.entries.kingdee-warehouse-push-api-sample-data-dict-r01.description':
@@ -32825,6 +32926,9 @@ export default {
   'pages.dashboard.updateLog.entries.wecom-workbench-path-entry-r01.title': '修复企微工作台打开手机端报多个组织',
   'pages.dashboard.updateLog.entries.wecom-workbench-path-entry-r01.description':
     '应用主页改为路径型 /mobile/wecom/CorpId/AgentId，避免企微丢掉 query 导致无法静默登录；部署说明同步推荐该地址。',
+  'pages.dashboard.updateLog.entries.sales-delivery-spec-date-filter-r01.title': '销售出库单增加规格型号列与日期筛选',
+  'pages.dashboard.updateLog.entries.sales-delivery-spec-date-filter-r01.description':
+    '列表在明细后展示规格型号（列设置可勾选），高级筛选支持按制单日期、更新时间筛选。',
   'pages.dashboard.updateLog.entries.purchase-receipt-edit-unidropdown-import-r01.title': '修复仓储入库页应用加载失败',
   'pages.dashboard.updateLog.entries.purchase-receipt-edit-unidropdown-import-r01.description':
     '采购入库编辑弹窗误用 UniDropdown 默认导入导致模块加载报错，已改为命名导入。',

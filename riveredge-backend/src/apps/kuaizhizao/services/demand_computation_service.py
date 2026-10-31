@@ -91,6 +91,7 @@ from apps.kuaizhizao.utils.mrp_quantity import (
     mrp_qty_float,
 )
 from core.services.business.code_generation_service import CodeGenerationService
+from core.utils.decimal_limits import assert_quantity
 from infra.exceptions.exceptions import NotFoundError, ValidationError, BusinessLogicError
 from infra.services.business_config_service import BusinessConfigService
 from core.utils.timezone_utils import (
@@ -104,6 +105,44 @@ from core.utils.timezone_utils import (
 
 # 草稿下推采购单时，无默认供应商的物料归入同一分组（supplier_id=0，名称「待定供应商」）
 PURCHASE_ORDER_NO_SUPPLIER_GROUP = 0
+
+_MRP_ITEM_QTY_FIELDS = (
+    "required_quantity",
+    "available_inventory",
+    "net_requirement",
+    "gross_requirement",
+    "safety_stock",
+    "reorder_point",
+    "planned_receipt",
+    "planned_release",
+    "planned_production",
+    "planned_procurement",
+    "suggested_work_order_quantity",
+    "suggested_purchase_order_quantity",
+)
+
+
+def _assert_mrp_item_quantities(payload: Dict[str, Any], *, material_code: str = "") -> None:
+    """落库前按 DECIMAL(20,6) 校验，避免 PostgreSQL numeric overflow 变 500。"""
+    prefix = f"物料 {material_code} " if material_code else ""
+    labels = {
+        "required_quantity": "需求数量",
+        "available_inventory": "可用库存",
+        "net_requirement": "净需求",
+        "gross_requirement": "毛需求",
+        "safety_stock": "安全库存",
+        "reorder_point": "再订货点",
+        "planned_receipt": "计划入库",
+        "planned_release": "计划发放",
+        "planned_production": "计划生产",
+        "planned_procurement": "计划采购",
+        "suggested_work_order_quantity": "建议工单数量",
+        "suggested_purchase_order_quantity": "建议采购数量",
+    }
+    for key in _MRP_ITEM_QTY_FIELDS:
+        if key not in payload:
+            continue
+        assert_quantity(payload.get(key), f"{prefix}{labels.get(key, key)}")
 
 
 def _extract_firmed_planned_orders(
@@ -1053,10 +1092,15 @@ class DemandComputationService(AppBaseService):
             # 2. 创建需求计算结果明细 (若创建时带了已计算好的明细)
             items = []
             for item_data in computation_data.items or []:
+                item_payload = item_data.model_dump()
+                _assert_mrp_item_quantities(
+                    item_payload,
+                    material_code=str(item_payload.get("material_code") or ""),
+                )
                 item = await DemandComputationItem.create(
                     tenant_id=tenant_id,
                     computation_id=computation.id,
-                    **item_data.model_dump()
+                    **item_payload,
                 )
                 items.append(item)
 
@@ -3487,51 +3531,65 @@ class DemandComputationService(AppBaseService):
                 seed_material_ids=seed_material_ids,
             )
 
-            await DemandComputationItem.create(
-                tenant_id=tenant_id,
-                computation_id=computation.id,
-                material_id=material_id,
-                material_code=pending["material_code"],
-                material_name=pending["material_name"],
-                bom_id=item_bom_id,
-                bom_version=item_bom_version,
-                material_spec=pending["material_spec"],
-                material_unit=pending["material_unit"],
-                required_quantity=mrp_qty(pending["gross_requirement"]),
-                available_inventory=mrp_qty(pending["available_inventory"]),
-                net_requirement=mrp_qty(pending["net_requirement"]),
-                gross_requirement=mrp_qty(pending["gross_requirement"]),
-                safety_stock=Decimal(str(pending["safety_stock"]))
-                if netting_params_for_supply.get("include_safety_stock", True)
-                else None,
-                reorder_point=Decimal(str(pending["reorder_point"]))
-                if netting_params_for_supply.get("include_reorder_point", False)
-                else None,
-                delivery_date=pending["delivery_date"],
-                planned_production=pending["planned_production"]
-                if pending["planned_production"] > 0
-                else None,
-                planned_procurement=pending["planned_procurement"]
-                if pending["planned_procurement"] > 0
-                else None,
-                production_start_date=production_start_date,
-                production_completion_date=production_completion_date,
-                procurement_start_date=procurement_start_date,
-                procurement_completion_date=procurement_completion_date,
-                suggested_work_order_quantity=pending["suggested_work_order_quantity"]
-                if pending["suggested_work_order_quantity"] > 0
-                else None,
-                suggested_purchase_order_quantity=pending["suggested_purchase_order_quantity"]
-                if pending["suggested_purchase_order_quantity"] > 0
-                else None,
-                material_source_type=pending["source_type"],
-                material_source_config=pending["source_config"],
-                source_validation_passed=pending["validation_passed"],
-                source_validation_errors=pending["validation_errors"]
-                if not pending["validation_passed"]
-                else None,
-                demand_item_ids=pending["demand_item_ids"],
-                detail_results={
+            create_kwargs: Dict[str, Any] = {
+                "tenant_id": tenant_id,
+                "computation_id": computation.id,
+                "material_id": material_id,
+                "material_code": pending["material_code"],
+                "material_name": pending["material_name"],
+                "bom_id": item_bom_id,
+                "bom_version": item_bom_version,
+                "material_spec": pending["material_spec"],
+                "material_unit": pending["material_unit"],
+                "required_quantity": mrp_qty(pending["gross_requirement"]),
+                "available_inventory": mrp_qty(pending["available_inventory"]),
+                "net_requirement": mrp_qty(pending["net_requirement"]),
+                "gross_requirement": mrp_qty(pending["gross_requirement"]),
+                "safety_stock": (
+                    Decimal(str(pending["safety_stock"]))
+                    if netting_params_for_supply.get("include_safety_stock", True)
+                    else None
+                ),
+                "reorder_point": (
+                    Decimal(str(pending["reorder_point"]))
+                    if netting_params_for_supply.get("include_reorder_point", False)
+                    else None
+                ),
+                "delivery_date": pending["delivery_date"],
+                "planned_production": (
+                    pending["planned_production"]
+                    if pending["planned_production"] > 0
+                    else None
+                ),
+                "planned_procurement": (
+                    pending["planned_procurement"]
+                    if pending["planned_procurement"] > 0
+                    else None
+                ),
+                "production_start_date": production_start_date,
+                "production_completion_date": production_completion_date,
+                "procurement_start_date": procurement_start_date,
+                "procurement_completion_date": procurement_completion_date,
+                "suggested_work_order_quantity": (
+                    pending["suggested_work_order_quantity"]
+                    if pending["suggested_work_order_quantity"] > 0
+                    else None
+                ),
+                "suggested_purchase_order_quantity": (
+                    pending["suggested_purchase_order_quantity"]
+                    if pending["suggested_purchase_order_quantity"] > 0
+                    else None
+                ),
+                "material_source_type": pending["source_type"],
+                "material_source_config": pending["source_config"],
+                "source_validation_passed": pending["validation_passed"],
+                "source_validation_errors": (
+                    pending["validation_errors"]
+                    if not pending["validation_passed"]
+                    else None
+                ),
+                "demand_item_ids": pending["demand_item_ids"],
+                "detail_results": {
                     "demand_item_ids": pending["demand_item_ids"] or [],
                     "in_transit_quantity": pending["in_transit_qty"],
                     "reserved_quantity": pending["reserved_qty"],
@@ -3545,7 +3603,12 @@ class DemandComputationService(AppBaseService):
                     "llc": pending.get("llc"),
                     "planned_orders_frozen": bool(firm_entry.get("frozen")),
                 },
+            }
+            _assert_mrp_item_quantities(
+                create_kwargs,
+                material_code=str(pending.get("material_code") or ""),
             )
+            await DemandComputationItem.create(**create_kwargs)
 
         # 6) 需求行 BOM 生产树（供工单组下推）
         from apps.kuaizhizao.utils.work_order_group_bom_tree import (

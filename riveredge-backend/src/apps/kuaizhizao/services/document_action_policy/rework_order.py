@@ -99,6 +99,19 @@ def derive_rework_order_capabilities(
         else None,
     )
 
+    assign_allowed = status in (
+        "draft",
+        "pending",
+        "approved",
+        "released",
+        "in_progress",
+        "on_hold",
+    )
+    assign_cap = _cap(
+        assign_allowed,
+        "rework_order.assign.not_allowed" if not assign_allowed else None,
+    )
+
     advance_allowed = (
         routing_mode == ROUTING_MODE_DYNAMIC
         and status == "in_progress"
@@ -210,6 +223,7 @@ def derive_rework_order_capabilities(
         delete=delete_cap,
         release=release_cap,
         execute=execute_cap,
+        assign=assign_cap,
         advance_next=advance_cap,
         request_complete=request_complete_cap,
         quality_release=quality_release_cap,
@@ -231,6 +245,7 @@ def assert_rework_order_capability(record: Any, action: str, caps: Optional[Rewo
         "delete": resolved.delete,
         "release": resolved.release,
         "execute": resolved.execute,
+        "assign": resolved.assign,
         "advance_next": resolved.advance_next,
         "request_complete": resolved.request_complete,
         "quality_release": resolved.quality_release,

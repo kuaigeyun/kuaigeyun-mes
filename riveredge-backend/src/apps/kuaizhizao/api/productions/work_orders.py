@@ -13,7 +13,12 @@ from loguru import logger
 
 from core.api.deps import get_current_user, get_current_tenant
 from apps.kuaizhizao.api._kuaizhizao_route_access import require_kuaizhizao_work_order_access
-from core.api.deps.access import require_permission_codes
+from core.api.deps.access import (
+    AuthContext,
+    ensure_permission_codes,
+    get_auth_context,
+    require_permission_codes,
+)
 from infra.models.user import User
 from infra.exceptions.exceptions import NotFoundError, BusinessLogicError, ValidationError
 
@@ -90,6 +95,7 @@ from apps.kuaizhizao.schemas.material_stock_movement import (
 )
 from apps.kuaizhizao.services.work_order_score_service import WorkOrderScoreService
 from apps.kuaizhizao.schemas.rework_order import (
+    ReworkOrderAssignRequest,
     ReworkOrderCreate,
     ReworkOrderUpdate,
     ReworkOrderResponse,
@@ -1683,6 +1689,9 @@ async def list_rework_orders(
     planned_start_to: Optional[date] = Query(None, description="计划开始日期止"),
     created_start_date: Optional[date] = Query(None, description="创建日期起"),
     created_end_date: Optional[date] = Query(None, description="创建日期止"),
+    assigned_worker_id: Optional[int] = Query(
+        None, description="指派员工ID（本人派工 + 所在班组被指派）"
+    ),
     order_by: Optional[str] = Query(None, description="排序字段，如 code、-created_at"),
     current_user: User = Depends(get_current_user),
     tenant_id: int = Depends(get_current_tenant),
@@ -1715,6 +1724,7 @@ async def list_rework_orders(
         planned_start_to=planned_start_to,
         created_start_date=created_start_date,
         created_end_date=created_end_date,
+        assigned_worker_id=assigned_worker_id,
         order_by=safe_order_by,
     )
 
@@ -1796,6 +1806,27 @@ async def get_rework_order_reporting_options(
     )
 
 
+@router.patch(
+    "/rework-orders/{rework_order_id}/assign",
+    response_model=ReworkOrderResponse,
+    summary="Assign workers/team on rework order operation",
+    dependencies=[Depends(require_permission_codes("kuaizhizao:rework-order:update"))],
+)
+async def assign_rework_order_endpoint(
+    rework_order_id: int,
+    body: ReworkOrderAssignRequest,
+    current_user: User = Depends(get_current_user),
+    tenant_id: int = Depends(get_current_tenant),
+) -> ReworkOrderResponse:
+    """指派返工工序人员或班组；同步头表主责操作员。"""
+    return await ReworkOrderService().assign_rework_order(
+        tenant_id=tenant_id,
+        rework_order_id=rework_order_id,
+        request=body,
+        assigned_by=current_user.id,
+    )
+
+
 @router.post(
     "/rework-orders/{rework_order_id}/report",
     response_model=ReportingRecordResponse,
@@ -1806,11 +1837,22 @@ async def create_rework_order_reporting(
     rework_order_id: int,
     reporting_data: ReworkReportingCreate,
     request: Request,
+    auth: AuthContext = Depends(get_auth_context),
     current_user: User = Depends(get_current_user),
     tenant_id: int = Depends(get_current_tenant),
 ) -> ReportingRecordResponse:
     """返工报工：仅可在当前激活工序上报。"""
     from core.utils.client_channel import resolve_client_channel_code_from_request
+
+    allow_proxy = False
+    if int(reporting_data.worker_id) != int(current_user.id):
+        await ensure_permission_codes(
+            auth,
+            tenant_id,
+            request,
+            ["kuaizhizao:production-execution-reporting:assign"],
+        )
+        allow_proxy = True
 
     return await ReworkOrderService().create_rework_reporting(
         tenant_id=tenant_id,
@@ -1818,6 +1860,7 @@ async def create_rework_order_reporting(
         reporting_data=reporting_data,
         reported_by=current_user.id,
         client_channel=resolve_client_channel_code_from_request(request),
+        allow_proxy_report=allow_proxy,
     )
 
 

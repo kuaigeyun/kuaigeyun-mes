@@ -58,6 +58,26 @@ class BatchingOrderService(AppBaseService[BatchingOrder]):
         items: Optional[List[BatchingOrderItemCreate]] = None,
     ) -> BatchingOrderResponse:
         async with in_transaction():
+            target_warehouse_id = order_data.target_warehouse_id
+            target_warehouse_name = order_data.target_warehouse_name
+            # 手工建单无工单：无法按车间/工作中心解析线边仓，目标仓必填且须为线边仓
+            if not order_data.work_order_id:
+                if not target_warehouse_id:
+                    raise ValidationError("手工创建线边备料单必须指定目标线边仓")
+                from apps.master_data.models.warehouse import Warehouse
+
+                tgt = await Warehouse.get_or_none(
+                    id=target_warehouse_id,
+                    tenant_id=tenant_id,
+                    deleted_at__isnull=True,
+                    is_active=True,
+                )
+                if not tgt:
+                    raise ValidationError(f"目标仓库不存在或已停用: {target_warehouse_id}")
+                if (tgt.warehouse_type or "").strip() != "line_side":
+                    raise ValidationError("目标仓库必须是线边仓")
+                target_warehouse_name = target_warehouse_name or (tgt.name or "")
+
             today = today_site_str()
             code = await self.generate_code(
                 tenant_id=tenant_id,
@@ -78,8 +98,8 @@ class BatchingOrderService(AppBaseService[BatchingOrder]):
                 batching_date=order_data.batching_date,
                 status="draft",
                 total_items=0,
-                target_warehouse_id=order_data.target_warehouse_id,
-                target_warehouse_name=order_data.target_warehouse_name,
+                target_warehouse_id=target_warehouse_id,
+                target_warehouse_name=target_warehouse_name,
                 remarks=order_data.remarks,
                 attachments=order_data.attachments,
                 created_by=created_by,
@@ -602,10 +622,12 @@ class BatchingOrderService(AppBaseService[BatchingOrder]):
                 raise ValidationError(f"线边备料单状态为 {order.status}，不能确认备料")
 
             if not order.target_warehouse_id:
-                wo = None
-                if order.work_order_id:
-                    wo = await WorkOrder.get_or_none(id=order.work_order_id, tenant_id=tenant_id)
-                tgt_id, tgt_name = await resolve_line_side_warehouse_for_work_order(tenant_id, wo, None)
+                if not order.work_order_id:
+                    raise ValidationError("线边备料单未指定目标线边仓，无法确认备料")
+                wo = await WorkOrder.get_or_none(id=order.work_order_id, tenant_id=tenant_id)
+                tgt_id, tgt_name = await resolve_line_side_warehouse_for_work_order(
+                    tenant_id, wo, None
+                )
                 order.target_warehouse_id = tgt_id
                 order.target_warehouse_name = tgt_name
                 await order.save()

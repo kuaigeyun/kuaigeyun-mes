@@ -2044,6 +2044,7 @@ const ReportingPage: React.FC = () => {
                 workOrderQuantity={Number(reportSelectedWorkOrder.quantity ?? 0) || 0}
                 operations={reportOperations}
                 workOrderId={reportWorkOrderId ?? undefined}
+                workOrder={reportSelectedWorkOrder}
                 unitContext={reportSelectedWorkOrder}
               />
             </Col>

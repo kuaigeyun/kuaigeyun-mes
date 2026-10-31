@@ -78,7 +78,9 @@ class OutsourceService(AppBaseService[OutsourceOrder]):
         already_outsourced: Decimal,
     ) -> Dict[str, Decimal]:
         plan_qty = work_order.quantity or Decimal("0")
-        om, ov = tuple_from_model(work_order_operation)
+        from apps.kuaizhizao.services.over_report_rules import effective_over_report_for_reporting
+
+        om, ov = effective_over_report_for_reporting(work_order, work_order_operation)
         max_quantity = max_completed_quantity_for_plan(plan_qty, om, ov)
         completed_quantity = work_order_operation.completed_quantity or Decimal("0")
         outsourceable_quantity = max_quantity - completed_quantity - already_outsourced

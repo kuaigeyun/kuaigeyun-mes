@@ -80,7 +80,7 @@ async def resolve_material_incoming_qty(
         nodes = await list_node_predecessors(tenant_id, work_order_id, current_seq)
 
     if not nodes:
-        return first_operation_material_incoming(plan, work_order_operation)
+        return first_operation_material_incoming(plan, work_order_operation, work_order)
 
     caps: List[Decimal] = []
     for n in nodes:
@@ -93,7 +93,11 @@ async def resolve_material_incoming_qty(
                 inspections_by_op=inspections_by_op,
             )
         )
-    return min(caps) if caps else first_operation_material_incoming(plan, work_order_operation)
+    return (
+        min(caps)
+        if caps
+        else first_operation_material_incoming(plan, work_order_operation, work_order)
+    )
 
 
 async def list_node_predecessors(

@@ -9,7 +9,7 @@ Date: 2026-01-05
 
 import uuid
 from datetime import datetime, date, time
-from typing import List, Optional, Dict, Any
+from typing import List, Optional, Dict, Any, Set
 from decimal import Decimal
 
 from core.utils.timezone_utils import resolve_business_datetime, today_site_str
@@ -43,6 +43,7 @@ from apps.kuaizhizao.models.work_order import WorkOrder
 from apps.kuaizhizao.models.work_order_operation import WorkOrderOperation
 from apps.kuaizhizao.models.reporting_record import ReportingRecord
 from apps.kuaizhizao.schemas.rework_order import (
+    ReworkOrderAssignRequest,
     ReworkOrderCreate,
     ReworkOrderUpdate,
     ReworkOrderResponse,
@@ -67,6 +68,7 @@ from apps.kuaizhizao.schemas.rework_order import (
     ReworkHoldRequest,
     ReworkOrderFormProfile,
 )
+from apps.kuaizhizao.services.work_order_service import _parse_assigned_worker_ids
 from apps.kuaizhizao.schemas.reporting_record import ReportingRecordResponse
 from core.services.application.industry_extension_runtime_service import (
     IndustryExtensionRuntimeService,
@@ -133,6 +135,39 @@ def _dec(value) -> Decimal:
         return Decimal(str(value or 0))
     except Exception:
         return Decimal("0")
+
+
+def _link_assignee_user_ids(link: ReworkOrderOperation) -> List[int]:
+    return _parse_assigned_worker_ids(
+        getattr(link, "assigned_worker_ids", None),
+        getattr(link, "assigned_worker_id", None),
+    )
+
+
+async def _rework_order_ids_assigned_to_worker(tenant_id: int, worker_id: int) -> Set[int]:
+    """本人派工 + 所在班组被指派的返工工序对应返工单。"""
+    ids_primary = await ReworkOrderOperation.filter(
+        tenant_id=tenant_id,
+        assigned_worker_id=worker_id,
+    ).values_list("rework_order_id", flat=True)
+    ids_multi = await ReworkOrderOperation.filter(
+        tenant_id=tenant_id,
+        assigned_worker_ids__contains=[worker_id],
+    ).values_list("rework_order_id", flat=True)
+    from apps.master_data.models.factory import WorkGroupMember
+
+    team_ids = await WorkGroupMember.filter(
+        tenant_id=tenant_id,
+        employee_id=worker_id,
+        deleted_at__isnull=True,
+    ).values_list("work_group_id", flat=True)
+    ids_team: List[int] = []
+    if team_ids:
+        ids_team = await ReworkOrderOperation.filter(
+            tenant_id=tenant_id,
+            assigned_team_id__in=list(team_ids),
+        ).values_list("rework_order_id", flat=True)
+    return set(ids_primary) | set(ids_multi) | set(ids_team)
 
 
 class ReworkOrderService(AppBaseService[ReworkOrder]):
@@ -415,6 +450,167 @@ class ReworkOrderService(AppBaseService[ReworkOrder]):
             predefined_operation_ids=predefined_operation_ids,
             quantity=qty,
         )
+
+    async def _resolve_assign_target_link(
+        self,
+        tenant_id: int,
+        rework_order: ReworkOrder,
+        *,
+        work_order_operation_link_id: Optional[int] = None,
+    ) -> ReworkOrderOperation:
+        if work_order_operation_link_id is not None:
+            link = await ReworkOrderOperation.get_or_none(
+                tenant_id=tenant_id,
+                id=work_order_operation_link_id,
+                rework_order_id=rework_order.id,
+            )
+            if not link:
+                raise ValidationError("返工工序行不存在或不属于该返工单")
+            return link
+        if rework_order.current_operation_link_id:
+            link = await ReworkOrderOperation.get_or_none(
+                tenant_id=tenant_id,
+                id=rework_order.current_operation_link_id,
+                rework_order_id=rework_order.id,
+            )
+            if link:
+                return link
+        start_link = await ReworkOrderOperation.filter(
+            tenant_id=tenant_id,
+            rework_order_id=rework_order.id,
+        ).order_by("sequence", "id").first()
+        if not start_link:
+            raise BusinessLogicError("返工单未配置工序路线，无法指派")
+        return start_link
+
+    async def _apply_assignment_to_link(
+        self,
+        tenant_id: int,
+        rework_order: ReworkOrder,
+        link: ReworkOrderOperation,
+        *,
+        worker_ids: List[int],
+        team_id: Optional[int],
+        actor_id: int,
+        actor_name: str,
+    ) -> None:
+        names: List[str] = []
+        for uid in worker_ids:
+            info = await self.get_user_info(uid)
+            names.append(info.get("name") or f"用户{uid}")
+        team_name = None
+        if team_id is not None:
+            from apps.master_data.models.factory import WorkGroup
+
+            team = await WorkGroup.get_or_none(
+                tenant_id=tenant_id, id=team_id, deleted_at__isnull=True
+            )
+            if not team:
+                raise ValidationError(f"工作小组不存在: {team_id}")
+            team_name = team.name
+
+        link.assigned_worker_ids = worker_ids
+        link.assigned_worker_id = worker_ids[0] if worker_ids else None
+        link.assigned_worker_name = "、".join(names) if names else None
+        link.assigned_team_id = team_id
+        link.assigned_team_name = team_name
+        link.assigned_at = resolve_business_datetime()
+        link.assigned_by = actor_id
+        link.assigned_by_name = actor_name
+        await link.save()
+
+        if worker_ids:
+            rework_order.operator_id = worker_ids[0]
+            rework_order.operator_name = names[0] if names else None
+        elif team_id is not None:
+            rework_order.operator_id = None
+            rework_order.operator_name = team_name
+        else:
+            rework_order.operator_id = None
+            rework_order.operator_name = None
+        rework_order.updated_by = actor_id
+        rework_order.updated_by_name = actor_name
+        await rework_order.save()
+
+    async def assign_rework_order(
+        self,
+        tenant_id: int,
+        rework_order_id: int,
+        request: ReworkOrderAssignRequest,
+        assigned_by: int,
+    ) -> ReworkOrderResponse:
+        rework_order = await self.get_by_id(tenant_id, rework_order_id, raise_if_not_found=True)
+        ctx = await compute_capability_context(tenant_id, rework_order)
+        caps = derive_rework_order_capabilities(
+            rework_order, **capability_kwargs_from_context(ctx)
+        )
+        from apps.kuaizhizao.services.document_action_policy.rework_order import (
+            assert_rework_order_capability,
+        )
+
+        assert_rework_order_capability(rework_order, "assign", caps)
+
+        worker_ids = _parse_assigned_worker_ids(
+            request.assigned_worker_ids, request.assigned_worker_id
+        )
+        team_id = request.assigned_team_id
+        if team_id is not None:
+            try:
+                team_id = int(team_id)
+            except (TypeError, ValueError):
+                team_id = None
+            if team_id is not None and team_id <= 0:
+                team_id = None
+        if not worker_ids and team_id is None:
+            raise ValidationError("请至少指派一名人员或一个班组")
+
+        link = await self._resolve_assign_target_link(
+            tenant_id,
+            rework_order,
+            work_order_operation_link_id=request.work_order_operation_link_id,
+        )
+        user_info = await self.get_user_info(assigned_by)
+        await self._apply_assignment_to_link(
+            tenant_id,
+            rework_order,
+            link,
+            worker_ids=worker_ids,
+            team_id=team_id,
+            actor_id=assigned_by,
+            actor_name=user_info.get("name") or "",
+        )
+        return await self.get_rework_order_by_id(tenant_id, rework_order_id)
+
+    async def _assert_rework_reporter_allowed(
+        self,
+        tenant_id: int,
+        link: ReworkOrderOperation,
+        *,
+        worker_id: int,
+        reported_by: int,
+        allow_proxy_report: bool,
+    ) -> None:
+        assignees = _link_assignee_user_ids(link)
+        team_id = getattr(link, "assigned_team_id", None)
+        if not assignees and not team_id:
+            raise BusinessLogicError("该返工工序尚未指派，请先指派后再报工")
+
+        allowed_ids = set(assignees)
+        if team_id:
+            from apps.master_data.models.factory import WorkGroupMember
+
+            member_ids = await WorkGroupMember.filter(
+                tenant_id=tenant_id,
+                work_group_id=int(team_id),
+                deleted_at__isnull=True,
+            ).values_list("employee_id", flat=True)
+            allowed_ids |= {int(x) for x in member_ids if x}
+
+        if int(worker_id) not in allowed_ids:
+            raise BusinessLogicError("报工人员不在当前返工工序指派范围内")
+
+        if int(worker_id) != int(reported_by) and not allow_proxy_report:
+            raise BusinessLogicError("代他人返工报工需要报工指派权限")
 
     async def _enrich_rework_order_response(
         self,
@@ -915,6 +1111,23 @@ class ReworkOrderService(AppBaseService[ReworkOrder]):
         )
 
         await InventoryVerifyReminderService.sync_after_order_saved(tenant_id, rework_order)
+
+        # 创建时若带操作员，同步写到起始工序行指派
+        op_id = getattr(rework_order_data, "operator_id", None)
+        if op_id and start_work_order_operation_id is not None:
+            try:
+                return await self.assign_rework_order(
+                    tenant_id,
+                    rework_order.id,
+                    ReworkOrderAssignRequest(assigned_worker_id=int(op_id)),
+                    assigned_by=created_by,
+                )
+            except (ValidationError, BusinessLogicError) as exc:
+                logger.warning(
+                    "返工单创建后同步指派失败 rework={} err={}",
+                    rework_order.id,
+                    exc,
+                )
         return resp
 
     async def create_rework_order_from_work_order(
@@ -1021,13 +1234,32 @@ class ReworkOrderService(AppBaseService[ReworkOrder]):
             start_work_order_operation_id=request_data.start_work_order_operation_id,
             predefined_operation_ids=request_data.predefined_operation_ids,
             remarks=request_data.remarks,
+            operator_id=getattr(request_data, "operator_id", None),
+            operator_name=getattr(request_data, "operator_name", None),
         )
 
-        return await self.create_rework_order(
+        created = await self.create_rework_order(
             tenant_id=tenant_id,
             rework_order_data=rework_order_data,
             created_by=created_by
         )
+        assign_worker_ids = _parse_assigned_worker_ids(
+            getattr(request_data, "assigned_worker_ids", None),
+            getattr(request_data, "assigned_worker_id", None)
+            or getattr(request_data, "operator_id", None),
+        )
+        assign_team_id = getattr(request_data, "assigned_team_id", None)
+        if assign_worker_ids or assign_team_id:
+            return await self.assign_rework_order(
+                tenant_id,
+                created.id,
+                ReworkOrderAssignRequest(
+                    assigned_worker_ids=assign_worker_ids or None,
+                    assigned_team_id=assign_team_id,
+                ),
+                assigned_by=created_by,
+            )
+        return created
 
     async def get_rework_order_by_id(
         self,
@@ -1118,6 +1350,7 @@ class ReworkOrderService(AppBaseService[ReworkOrder]):
         planned_start_to: Optional[date] = None,
         created_start_date: Optional[date] = None,
         created_end_date: Optional[date] = None,
+        assigned_worker_id: Optional[int] = None,
         order_by: Optional[str] = None,
     ) -> Dict[str, Any]:
         """
@@ -1132,6 +1365,7 @@ class ReworkOrderService(AppBaseService[ReworkOrder]):
             product_name: 产品名称（模糊搜索）
             status: 返工单状态
             rework_type: 返工类型
+            assigned_worker_id: 指派给我（含班组成员）
 
         Returns:
             List[ReworkOrderListResponse]: 返工单列表
@@ -1148,6 +1382,16 @@ class ReworkOrderService(AppBaseService[ReworkOrder]):
             current_user=current_user,
             resource="kuaizhizao:rework-order",
         )
+        if assigned_worker_id is not None:
+            try:
+                awid = int(assigned_worker_id)
+            except (TypeError, ValueError):
+                awid = 0
+            if awid > 0:
+                assigned_ids = await _rework_order_ids_assigned_to_worker(tenant_id, awid)
+                if not assigned_ids:
+                    return {"data": [], "total": 0, "success": True}
+                query = query.filter(id__in=list(assigned_ids))
 
         # 应用过滤条件
         kw = (keyword or "").strip()
@@ -1587,6 +1831,8 @@ class ReworkOrderService(AppBaseService[ReworkOrder]):
         reporting_data: ReworkReportingCreate,
         reported_by: int,
         client_channel: Optional[str] = None,
+        *,
+        allow_proxy_report: bool = False,
     ) -> ReportingRecordResponse:
         rework_order = await self.get_by_id(tenant_id, rework_order_id, raise_if_not_found=True)
         ctx = await compute_capability_context(tenant_id, rework_order)
@@ -1601,6 +1847,14 @@ class ReworkOrderService(AppBaseService[ReworkOrder]):
             raise BusinessLogicError("当前无激活工序，无法报工")
         if reporting_data.work_order_operation_id != current_link.work_order_operation_id:
             raise BusinessLogicError("报工必须落在当前激活工序上")
+
+        await self._assert_rework_reporter_allowed(
+            tenant_id,
+            current_link,
+            worker_id=int(reporting_data.worker_id),
+            reported_by=int(reported_by),
+            allow_proxy_report=allow_proxy_report,
+        )
 
         work_order = await WorkOrder.get_or_none(
             tenant_id=tenant_id,

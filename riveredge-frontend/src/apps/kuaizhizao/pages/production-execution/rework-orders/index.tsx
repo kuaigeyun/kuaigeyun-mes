@@ -123,6 +123,8 @@ interface ReworkOrder {
   workshop_name?: string;
   work_center_id?: number;
   work_center_name?: string;
+  operator_id?: number;
+  operator_name?: string;
   completed_quantity?: number;
   qualified_quantity?: number;
   unqualified_quantity?: number;
@@ -294,6 +296,12 @@ const ReworkOrdersPage: React.FC = () => {
   const [oqcNotifySubmitting, setOqcNotifySubmitting] = useState(false);
   const [oqcNotifyForm] = Form.useForm<{ recipient_uuids?: string[]; remarks?: string }>();
   const oqcNotifyRecipientsRef = useRef<Array<{ user_id: number; user_name: string }>>([]);
+  const [assignOpen, setAssignOpen] = useState(false);
+  const [assignTarget, setAssignTarget] = useState<ReworkOrder | null>(null);
+  const [assignSubmitting, setAssignSubmitting] = useState(false);
+  const [assignForm] = Form.useForm<{ assignee_uuids?: string[] }>();
+  const assignWorkersRef = useRef<Array<{ user_id: number; user_name: string }>>([]);
+  const createFromWoAssigneesRef = useRef<Array<{ user_id: number; user_name: string }>>([]);
   const [selectedRowKeys, setSelectedRowKeys] = useState<React.Key[]>([]);
 
   const [pullPreviewOpen, setPullPreviewOpen] = useState(false);
@@ -442,6 +450,11 @@ const ReworkOrdersPage: React.FC = () => {
     {
       title: t('app.kuaizhizao.reworkOrder.colWorkCenter'),
       dataIndex: 'work_center_name',
+    },
+    {
+      title: t('app.kuaizhizao.reworkOrder.colAssignees'),
+      dataIndex: 'operator_name',
+      render: (text) => String(text || '').trim() || '-',
     },
     {
       title: t('app.kuaizhizao.reworkOrder.colPlannedStart'),
@@ -664,6 +677,17 @@ const ReworkOrdersPage: React.FC = () => {
       hideInSearch: false,
     },
     {
+      title: t('app.kuaizhizao.reworkOrder.colAssignees'),
+      dataIndex: 'operator_name',
+      width: 120,
+      minWidth: 120,
+      uniTableKeepWidth: true,
+      resizable: false,
+      hideInSearch: true,
+      ellipsis: true,
+      render: (_, record) => String(record.operator_name || '').trim() || '-',
+    },
+    {
       title: t('app.kuaizhizao.reworkOrder.colQuantity'),
       dataIndex: 'quantity',
       width: 100,
@@ -793,6 +817,15 @@ const ReworkOrdersPage: React.FC = () => {
             onClick={() => void handleReleaseRework(record)}
           >
             {t('app.kuaizhizao.reworkOrder.actionRelease')}
+          </Button>
+        ) : null,
+        reworkCapabilityAllowed(record, 'assign') ? (
+          <Button
+            key="assign"
+            {...rowActionKind('update')}
+            onClick={() => openAssignModal(record)}
+          >
+            {t('app.kuaizhizao.reworkOrder.actionAssign')}
           </Button>
         ) : null,
         reworkCapabilityAllowed(record, 'execute') ? (
@@ -1124,6 +1157,39 @@ const ReworkOrdersPage: React.FC = () => {
     setOqcNotifyOpen(true);
   };
 
+  const openAssignModal = (record: ReworkOrder) => {
+    setAssignTarget(record);
+    assignWorkersRef.current = [];
+    assignForm.resetFields();
+    setAssignOpen(true);
+  };
+
+  const handleAssignSubmit = async () => {
+    if (!assignTarget?.id) return;
+    try {
+      await assignForm.validateFields();
+      const ids = assignWorkersRef.current.map((x) => x.user_id).filter((id) => id > 0);
+      if (ids.length < 1) {
+        messageApi.warning(t('app.kuaizhizao.reworkOrder.assignWorkersRequired'));
+        return;
+      }
+      setAssignSubmitting(true);
+      await reworkOrderApi.assign(String(assignTarget.id), {
+        assigned_worker_ids: ids,
+      });
+      messageApi.success(t('app.kuaizhizao.reworkOrder.assignSuccess'));
+      setAssignOpen(false);
+      setAssignTarget(null);
+      actionRef.current?.reload();
+      if (reworkOrderDetail?.id === assignTarget.id) await refreshReworkDetail(assignTarget.id);
+    } catch (error: any) {
+      if (error?.errorFields) return;
+      messageApi.error(error.message || t('common.operationFailed'));
+    } finally {
+      setAssignSubmitting(false);
+    }
+  };
+
   const handleOqcNotifySubmit = async () => {
     if (!oqcNotifyTarget?.id) return;
     try {
@@ -1334,6 +1400,7 @@ const ReworkOrdersPage: React.FC = () => {
     setPullWorkOrderOperations([]);
     setPullWorkOrderReworkableQty(0);
     setPullWorkOrderDefaultStartOpId(undefined);
+    createFromWoAssigneesRef.current = [];
   };
 
   const refreshPullWorkOrderReworkPreview = useCallback(
@@ -1381,6 +1448,9 @@ const ReworkOrdersPage: React.FC = () => {
     }
     setCreateFromWorkOrderSubmitLoading(true);
     try {
+      const assigneeIds = createFromWoAssigneesRef.current
+        .map((x) => x.user_id)
+        .filter((id) => id > 0);
       const payload = {
         rework_reason: values.rework_reason,
         rework_type: values.rework_type,
@@ -1394,6 +1464,9 @@ const ReworkOrdersPage: React.FC = () => {
         planned_start_date: toApiDateTimeString(values.planned_start_date),
         planned_end_date: toApiDateTimeString(values.planned_end_date),
         remarks: values.remarks || undefined,
+        assigned_worker_ids: assigneeIds.length > 0 ? assigneeIds : undefined,
+        operator_id: assigneeIds[0],
+        operator_name: createFromWoAssigneesRef.current[0]?.user_name,
       };
       const created = await reworkOrderApi.createFromWorkOrder(String(pullWorkOrderDetail.id), payload);
       messageApi.success(
@@ -1893,6 +1966,9 @@ const ReworkOrdersPage: React.FC = () => {
         onStartOperationChange={(startOpId) => {
           if (!pullWorkOrderDetail?.id) return;
           void refreshPullWorkOrderReworkPreview(Number(pullWorkOrderDetail.id), startOpId);
+        }}
+        onAssigneesChange={(workers) => {
+          createFromWoAssigneesRef.current = workers;
         }}
         onFinish={handleSubmitFromWorkOrder}
       />
@@ -2482,6 +2558,15 @@ const ReworkOrdersPage: React.FC = () => {
                     ),
                   },
                   {
+                    key: 'assign',
+                    visible: reworkCapabilityAllowed(detail, 'assign'),
+                    render: () => (
+                      <Button onClick={() => openAssignModal(detail)}>
+                        {t('app.kuaizhizao.reworkOrder.actionAssign')}
+                      </Button>
+                    ),
+                  },
+                  {
                     key: 'report',
                     visible: reworkCapabilityAllowed(detail, 'execute'),
                     render: () => (
@@ -2766,6 +2851,41 @@ const ReworkOrdersPage: React.FC = () => {
           ) : undefined
         }
       />
+
+      <Modal
+        title={t('app.kuaizhizao.reworkOrder.assignModalTitle')}
+        open={assignOpen}
+        confirmLoading={assignSubmitting}
+        onOk={() => void handleAssignSubmit()}
+        onCancel={() => {
+          setAssignOpen(false);
+          setAssignTarget(null);
+          assignForm.resetFields();
+        }}
+        destroyOnHidden
+      >
+        <Form form={assignForm} layout="vertical">
+          <UniUserSelect
+            name="assignee_uuids"
+            label={t('app.kuaizhizao.reworkOrder.formAssignees')}
+            mode="multiple"
+            required
+            onChange={(_uuids, users) => {
+              const list = (Array.isArray(users) ? users : users ? [users] : []) as Array<{
+                id?: number;
+                full_name?: string;
+                username?: string;
+              }>;
+              assignWorkersRef.current = list
+                .filter((u) => u?.id)
+                .map((u) => ({
+                  user_id: Number(u.id),
+                  user_name: u.full_name || u.username || '',
+                }));
+            }}
+          />
+        </Form>
+      </Modal>
 
       <Modal
         title={t('app.kuaizhizao.reworkOrder.oqcNotifyTitle')}

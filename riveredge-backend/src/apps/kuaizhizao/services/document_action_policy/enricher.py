@@ -179,7 +179,7 @@ async def batch_document_item_material_previews(
     material_name_field: str = "material_name",
 ) -> Dict[int, List[Dict[str, Any]]]:
     """
-    批量拉取列表明细物料名预览（仅 material_name，供前端「明细」列 MarkerTag）。
+    批量拉取列表明细物料预览（material_name + 可选 material_spec，供「明细」「规格型号」列）。
     按 parent_id、id 升序；前端只展示前 2 条 + 等 N 项。
 
     快照 material_name 为空时：先走 `_hydrate_item_material_snapshot` 写回主数据编码/名称，
@@ -195,9 +195,12 @@ async def batch_document_item_material_previews(
     if hasattr(item_model, "deleted_at"):
         filter_kwargs["deleted_at__isnull"] = True
 
+    has_material_spec = hasattr(item_model, "material_spec")
     value_fields = [parent_field, material_name_field, "id"]
     if hasattr(item_model, "material_id"):
         value_fields.append("material_id")
+    if has_material_spec:
+        value_fields.append("material_spec")
 
     rows = await (
         item_model.filter(**filter_kwargs)
@@ -235,7 +238,12 @@ async def batch_document_item_material_previews(
         name = str(row.get(material_name_field) or "").strip()
         if not name:
             continue
-        out.setdefault(pid, []).append({"material_name": name})
+        preview: Dict[str, Any] = {"material_name": name}
+        if has_material_spec:
+            spec = str(row.get("material_spec") or "").strip()
+            if spec:
+                preview["material_spec"] = spec
+        out.setdefault(pid, []).append(preview)
     return out
 
 

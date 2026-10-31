@@ -11,8 +11,9 @@ import { toApiDateTimeString, nowSiteDateTimeString } from '../../../../../utils
 import React, { useEffect, useRef, useState, useCallback, useMemo } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useInvalidateMenuBadgeCounts } from '../../../../../hooks/useInvalidateMenuBadgeCounts';
-import { ProFormTextArea, ProFormDatePicker, ProFormRadio, ProFormDependency, ProFormItem } from '@ant-design/pro-components';
+import { ProFormTextArea, ProFormDatePicker, ProFormRadio, ProFormDependency, ProFormItem, ProFormSelect } from '@ant-design/pro-components';
 import { App, Button, Tag, Space, Table, Form as AntForm, InputNumber, Row, Col, Tooltip } from 'antd';
+import { warehouseApi as masterWarehouseApi } from '../../../../master-data/services/warehouse';
 import {
   PlusOutlined,
   DeleteOutlined,
@@ -83,6 +84,11 @@ const BatchingCenterPage: React.FC = () => {
   const perms = useResourcePermissions(MATERIAL_CENTER_RESOURCE);
 
   const invalidateMenuBadgeCounts = useInvalidateMenuBadgeCounts();
+  const [batchingListReloadKey, setBatchingListReloadKey] = useState(0);
+  const bumpBatchingList = useCallback(() => {
+    setBatchingListReloadKey((k) => k + 1);
+    invalidateMenuBadgeCounts();
+  }, [invalidateMenuBadgeCounts]);
   const [searchParams] = useSearchParams();
   const materialCenterTabs = useMemo(() => getMaterialCenterTabs(t), [t]);
   const workOrderStatusValueEnum = useMemo(() => buildWorkOrderLifecycleValueEnum(t), [t]);
@@ -213,7 +219,7 @@ const BatchingCenterPage: React.FC = () => {
         pullFromWorkOrderQuery.closeModal();
         setCreateModalVisible(false);
         formRef.current?.resetFields();
-        invalidateMenuBadgeCounts();
+        bumpBatchingList();
       } catch (error: unknown) {
         messageApi.error(getApiErrorMessage(error, t('app.kuaizhizao.batchingCenter.createFailed')));
       }
@@ -231,9 +237,15 @@ const BatchingCenterPage: React.FC = () => {
         messageApi.error(t('app.kuaizhizao.batchingCenter.manualNeedItems'));
         throw new Error(t('app.kuaizhizao.batchingCenter.manualNeedItems'));
       }
+      if (!values.target_warehouse_id) {
+        messageApi.error(t('app.kuaizhizao.batchingCenter.selectTargetLineSideWarehouse'));
+        throw new Error(t('app.kuaizhizao.batchingCenter.selectTargetLineSideWarehouse'));
+      }
       const orderData: any = {
         warehouse_id: values.warehouse_id,
         warehouse_name: values._warehouse_name || '',
+        target_warehouse_id: values.target_warehouse_id,
+        target_warehouse_name: values._target_warehouse_name || '',
         batching_date: toApiDateTimeString(values.batching_date) ?? nowSiteDateTimeString(),
         remarks: values.remarks,
         attachments: normalizeDocumentAttachments(values.attachments),
@@ -252,7 +264,7 @@ const BatchingCenterPage: React.FC = () => {
       messageApi.success(t('app.kuaizhizao.batchingCenter.createSuccess'));
       setCreateModalVisible(false);
       formRef.current?.resetFields();
-      invalidateMenuBadgeCounts();
+      bumpBatchingList();
     } catch (error: any) {
       if (error.message && !error.message.includes('请选择') && !error.message.includes('请添加')) {
         messageApi.error(error.message || t('app.kuaizhizao.batchingCenter.createFailed'));
@@ -328,18 +340,20 @@ const BatchingCenterPage: React.FC = () => {
               onCreate={() => handleCreate()}
               onOpenDetail={openMaterialCenterDetail}
               canRead={perms.canRead}
-              onRefreshBatchingList={invalidateMenuBadgeCounts}
+              listReloadKey={batchingListReloadKey}
+              onRefreshBatchingList={bumpBatchingList}
             />
           ) : (
             <BatchingTaskQueue
               taskType={tab.key as BatchingTaskTabKey}
               onOpenDetail={openMaterialCenterDetail}
               canRead={perms.canRead}
-              onRefreshBatchingList={invalidateMenuBadgeCounts}
+              listReloadKey={batchingListReloadKey}
+              onRefreshBatchingList={bumpBatchingList}
             />
           ),
       })),
-    [materialCenterTabs, invalidateMenuBadgeCounts, openMaterialCenterDetail, perms.canRead, t],
+    [materialCenterTabs, batchingListReloadKey, bumpBatchingList, openMaterialCenterDetail, perms.canRead, t],
   );
 
   return (
@@ -506,11 +520,37 @@ const BatchingCenterPage: React.FC = () => {
                     />
                   </Col>
                   <Col span={12}>
-                    <UniWarehouseSelect
+                    <ProFormSelect
                       name="target_warehouse_id"
-                      label={t('app.kuaizhizao.batchingCenter.targetLineSideWarehouse')}
+                      label={t('app.kuaizhizao.batchingCenter.targetLineSideWarehouseRequired')}
                       placeholder={t('app.kuaizhizao.batchingCenter.selectTargetLineSideWarehouse')}
-                      onChange={(val, wh) => formRef.current?.setFieldsValue({ _target_warehouse_name: wh?.name })}
+                      rules={[
+                        {
+                          required: true,
+                          message: t('app.kuaizhizao.batchingCenter.selectTargetLineSideWarehouse'),
+                        },
+                      ]}
+                      showSearch
+                      fieldProps={{
+                        optionFilterProp: 'label',
+                        onChange: (_val: number, option: { name?: string; label?: React.ReactNode } | undefined) => {
+                          formRef.current?.setFieldsValue({
+                            _target_warehouse_name: String(option?.name || option?.label || ''),
+                          });
+                        },
+                      }}
+                      request={async () => {
+                        const res = await masterWarehouseApi.list({
+                          warehouse_type: 'line_side',
+                          is_active: true,
+                          limit: 200,
+                        });
+                        return (res.items ?? []).map((wh) => ({
+                          value: wh.id,
+                          name: wh.name || '',
+                          label: `${wh.name || ''}${wh.code ? ` / ${wh.code}` : ''}`.trim() || String(wh.id),
+                        }));
+                      }}
                     />
                   </Col>
                 </Row>

@@ -234,6 +234,134 @@ export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
     descriptionKey: 'pages.dashboard.updateLog.entries.kuaioa-month-field-range-r01.description',
   },
   {
+    id: 'process-route-step-over-report-create-wo-r01',
+    date: '2026-10-31',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.process-route-step-over-report-create-wo-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.process-route-step-over-report-create-wo-r01.description',
+  },
+  {
+    id: 'work-order-edit-over-report-unreported-r01',
+    date: '2026-10-31',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.work-order-edit-over-report-unreported-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.work-order-edit-over-report-unreported-r01.description',
+  },
+  {
+    id: 'work-order-create-default-over-report-r01',
+    date: '2026-10-31',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.work-order-create-default-over-report-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.work-order-create-default-over-report-r01.description',
+  },
+  {
+    id: 'operation-archive-over-report-create-wo-r01',
+    date: '2026-10-31',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.operation-archive-over-report-create-wo-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.operation-archive-over-report-create-wo-r01.description',
+  },
+  {
+    id: 'work-order-header-over-report-inherit-r01',
+    date: '2026-10-31',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.work-order-header-over-report-inherit-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.work-order-header-over-report-inherit-r01.description',
+  },
+  {
+    id: 'batching-manual-draft-delete-r01',
+    date: '2026-10-31',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.batching-manual-draft-delete-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.batching-manual-draft-delete-r01.description',
+  },
+  {
+    id: 'batching-manual-create-list-r01',
+    date: '2026-10-31',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.batching-manual-create-list-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.batching-manual-create-list-r01.description',
+  },
+  {
+    id: 'equipment-repair-collab-reassign-r01',
+    date: '2026-10-31',
+    type: 'feature',
+    titleKey: 'pages.dashboard.updateLog.entries.equipment-repair-collab-reassign-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.equipment-repair-collab-reassign-r01.description',
+  },
+  {
+    id: 'rework-assign-and-exec-r01',
+    date: '2026-10-31',
+    type: 'feature',
+    titleKey: 'pages.dashboard.updateLog.entries.rework-assign-and-exec-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.rework-assign-and-exec-r01.description',
+  },
+  {
+    id: 'status-report-prev-transfer-gate-r01',
+    date: '2026-10-31',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.status-report-prev-transfer-gate-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.status-report-prev-transfer-gate-r01.description',
+  },
+  {
+    id: 'backflush-report-deduct-idempotent-r01',
+    date: '2026-10-31',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.backflush-report-deduct-idempotent-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.backflush-report-deduct-idempotent-r01.description',
+  },
+  {
+    id: 'wo-push-picking-backflush-reason-r01',
+    date: '2026-10-31',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.wo-push-picking-backflush-reason-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.wo-push-picking-backflush-reason-r01.description',
+  },
+  {
+    id: 'bom-fabrication-manual-raw-linked-r01',
+    date: '2026-10-31',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.bom-fabrication-manual-raw-linked-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.bom-fabrication-manual-raw-linked-r01.description',
+  },
+  {
+    id: 'mrp-numeric-overflow-20-6-r01',
+    date: '2026-10-31',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.mrp-numeric-overflow-20-6-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.mrp-numeric-overflow-20-6-r01.description',
+  },
+  {
+    id: 'demand-computation-push-wo-auto-r01',
+    date: '2026-10-31',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.demand-computation-push-wo-auto-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.demand-computation-push-wo-auto-r01.description',
+  },
+  {
+    id: 'api-request-db-timeout-worker-hang-r01',
+    date: '2026-10-30',
+    type: 'fix',
+    titleKey:
+      'pages.dashboard.updateLog.entries.api-request-db-timeout-worker-hang-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.api-request-db-timeout-worker-hang-r01.description',
+  },
+  {
     id: 'kingdee-warehouse-push-api-sample-data-dict-r01',
     date: '2026-10-30',
     type: 'fix',
@@ -289,6 +417,14 @@ export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
     titleKey: 'pages.dashboard.updateLog.entries.wecom-workbench-path-entry-r01.title',
     descriptionKey:
       'pages.dashboard.updateLog.entries.wecom-workbench-path-entry-r01.description',
+  },
+  {
+    id: 'sales-delivery-spec-date-filter-r01',
+    date: '2026-10-30',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.sales-delivery-spec-date-filter-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.sales-delivery-spec-date-filter-r01.description',
   },
   {
     id: 'purchase-receipt-edit-unidropdown-import-r01',

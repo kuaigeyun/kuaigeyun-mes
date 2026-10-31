@@ -203,6 +203,7 @@ const BatchingTaskQueue: React.FC<Props> = ({
   const outboundPerms = useResourcePermissions('kuaizhizao:outbound');
   const batchingPerms = useResourcePermissions('kuaizhizao:warehouse-management-batching-center');
   const canExecuteBatching = batchingPerms.canAction?.('execute') ?? false;
+  const canDeleteBatching = Boolean(batchingPerms.canDelete);
   const taskTypeLabel = useMemo(() => getBatchingTaskTypeLabel(t), [t]);
   const taskTypeMap = useMemo(
     () => ({
@@ -328,7 +329,11 @@ const BatchingTaskQueue: React.FC<Props> = ({
 
   const openBatchingConfirm = async (record: BatchingTaskRow) => {
     try {
-      const detail = await batchingOrderApi.syncFromWorkOrder(record.task_id);
+      // 手工单无工单：不可 sync 缺料，直接取详情明细
+      const hasWorkOrder = Number(record.work_order_id) > 0;
+      const detail = hasWorkOrder
+        ? await batchingOrderApi.syncFromWorkOrder(record.task_id)
+        : await batchingOrderApi.get(String(record.task_id));
       const allItems = detail?.items ?? [];
       const pendingItems = allItems.filter((it: { status?: string }) => it.status !== 'picked');
       if (!pendingItems.length) {
@@ -357,6 +362,10 @@ const BatchingTaskQueue: React.FC<Props> = ({
   };
 
   const handleSyncBatchingDraft = async (record: BatchingTaskRow) => {
+    if (!(Number(record.work_order_id) > 0)) {
+      messageApi.info(t('app.kuaizhizao.batchingCenter.syncShortageManualOnly'));
+      return;
+    }
     try {
       const detail = await batchingOrderApi.syncFromWorkOrder(record.task_id);
       const count = detail?.items?.length ?? 0;
@@ -364,6 +373,16 @@ const BatchingTaskQueue: React.FC<Props> = ({
       reload();
     } catch (e: any) {
       messageApi.error(e.message || t('app.kuaizhizao.batchingCenter.syncShortageFailed'));
+    }
+  };
+
+  const handleDeleteBatchingDraft = async (record: BatchingTaskRow) => {
+    try {
+      await batchingOrderApi.delete(String(record.task_id));
+      messageApi.success(t('common.deleteSuccess'));
+      reload();
+    } catch (e: unknown) {
+      messageApi.error(getApiErrorMessage(e, t('common.deleteFailed')));
     }
   };
 
@@ -828,6 +847,7 @@ const BatchingTaskQueue: React.FC<Props> = ({
           return actions.length ? actions : null;
         }
         if (record.task_type === 'batching_draft') {
+          const hasWorkOrder = Number(record.work_order_id) > 0;
           if (canRead) {
             actions.push(
               <Button
@@ -841,16 +861,18 @@ const BatchingTaskQueue: React.FC<Props> = ({
             );
           }
           if (['draft', 'picking'].includes(record.status ?? '')) {
-            actions.push(
-              <Button
-                key="refresh-shortage"
-                {...rowActionKind('recycle')}
-                size="small"
-                onClick={() => handleSyncBatchingDraft(record)}
-              >
-                {t('app.kuaizhizao.batchingCenter.refreshShortage')}
-              </Button>,
-            );
+            if (hasWorkOrder) {
+              actions.push(
+                <Button
+                  key="refresh-shortage"
+                  {...rowActionKind('recycle')}
+                  size="small"
+                  onClick={() => handleSyncBatchingDraft(record)}
+                >
+                  {t('app.kuaizhizao.batchingCenter.refreshShortage')}
+                </Button>,
+              );
+            }
             if (canExecuteBatching) {
               actions.push(
                 <Button
@@ -863,6 +885,25 @@ const BatchingTaskQueue: React.FC<Props> = ({
                 </Button>,
               );
             }
+          }
+          if (record.status === 'draft' && canDeleteBatching) {
+            actions.push(
+              <ActionConfirmPopconfirm
+                key="delete-batching"
+                title={t('app.kuaizhizao.batchingCenter.confirmDeleteDraftTitle')}
+                description={t('app.kuaizhizao.batchingCenter.confirmDeleteDraft')}
+                onConfirm={() => handleDeleteBatchingDraft(record)}
+              >
+                <Button
+                  {...rowActionKind('delete')}
+                  size="small"
+                  danger
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  {t('common.delete')}
+                </Button>
+              </ActionConfirmPopconfirm>,
+            );
           }
           return actions;
         }
@@ -897,7 +938,17 @@ const BatchingTaskQueue: React.FC<Props> = ({
         ],
         WAREHOUSE_DOC_LIST_FIELD_RANK,
       ),
-    [t, taskType, taskTypeLabel, taskTypeMap, onOpenDetail, canRead, pullFromWorkOrderAction.label],
+    [
+      t,
+      taskType,
+      taskTypeLabel,
+      taskTypeMap,
+      onOpenDetail,
+      canRead,
+      canExecuteBatching,
+      canDeleteBatching,
+      pullFromWorkOrderAction.label,
+    ],
   );
 
   const completeItems: any[] =
