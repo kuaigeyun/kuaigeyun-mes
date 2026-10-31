@@ -221,7 +221,9 @@ class WorkOrderUpdate(BaseModel):
 
     用于更新工单的数据验证，允许部分字段更新。
     """
-    model_config = ConfigDict(from_attributes=True)
+    # populate_by_name：前端表单多为 snake_case；字段带 camelCase alias 时须同时收两者，
+    # 否则 over_report_mode 等会被静默丢掉，改超报比例永远不生效。
+    model_config = ConfigDict(from_attributes=True, populate_by_name=True)
 
     name: Optional[str] = Field(None, description="工单名称")
     quantity: Optional[Decimal] = Field(None, description="计划生产数量")

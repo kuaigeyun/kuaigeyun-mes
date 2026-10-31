@@ -44,6 +44,54 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'work-order-edit-over-report-unreported-r01',
+    date: '2026-10-31',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.work-order-edit-over-report-unreported-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.work-order-edit-over-report-unreported-r01.description',
+  },
+  {
+    id: 'work-order-create-default-over-report-r01',
+    date: '2026-10-31',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.work-order-create-default-over-report-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.work-order-create-default-over-report-r01.description',
+  },
+  {
+    id: 'operation-archive-over-report-create-wo-r01',
+    date: '2026-10-31',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.operation-archive-over-report-create-wo-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.operation-archive-over-report-create-wo-r01.description',
+  },
+  {
+    id: 'work-order-header-over-report-inherit-r01',
+    date: '2026-10-31',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.work-order-header-over-report-inherit-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.work-order-header-over-report-inherit-r01.description',
+  },
+  {
+    id: 'batching-manual-draft-delete-r01',
+    date: '2026-10-31',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.batching-manual-draft-delete-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.batching-manual-draft-delete-r01.description',
+  },
+  {
+    id: 'batching-manual-create-list-r01',
+    date: '2026-10-31',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.batching-manual-create-list-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.batching-manual-create-list-r01.description',
+  },
+  {
     id: 'equipment-repair-collab-reassign-r01',
     date: '2026-10-31',
     type: 'feature',

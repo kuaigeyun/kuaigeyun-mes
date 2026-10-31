@@ -17550,7 +17550,11 @@ export default {
   'app.kuaizhizao.batchingCenter.pickingWarehouse': '拣选仓库',
   'app.kuaizhizao.batchingCenter.selectPickingWarehouse': '请选择拣选源仓库',
   'app.kuaizhizao.batchingCenter.targetLineSideWarehouse': '目标线边仓（可选）',
+  'app.kuaizhizao.batchingCenter.targetLineSideWarehouseRequired': '目标线边仓',
   'app.kuaizhizao.batchingCenter.selectTargetLineSideWarehouse': '请选择目标线边仓',
+  'app.kuaizhizao.batchingCenter.syncShortageManualOnly': '手工备料单无关联工单，无需同步缺料',
+  'app.kuaizhizao.batchingCenter.confirmDeleteDraftTitle': '删除草稿备料单',
+  'app.kuaizhizao.batchingCenter.confirmDeleteDraft': '确定删除该草稿线边备料单？删除后不可恢复。',
   'app.kuaizhizao.batchingCenter.lineSideWarehousePickModalTitle': '选择目标线边仓',
   'app.kuaizhizao.batchingCenter.lineSideWarehousePickModalHint':
     '系统未找到默认线边仓，请手动选择备料目标仓库后继续创建。',
@@ -32661,6 +32665,30 @@ export default {
   'pages.dashboard.updateLog.entries.oqc-pull-preview-summarize-r01.title': '修复出库检验从发货通知取单报错',
   'pages.dashboard.updateLog.entries.oqc-pull-preview-summarize-r01.description':
     '补全 OQC 取单候选列表对检验辅助函数的引用，从发货通知单创建出货检验单时不再出现未定义错误。',
+  'pages.dashboard.updateLog.entries.work-order-edit-over-report-unreported-r01.title':
+    '修复未报工时变更工单超报比例不生效',
+  'pages.dashboard.updateLog.entries.work-order-edit-over-report-unreported-r01.description':
+    '工单更新接口此前只认 camelCase，表单提交的 over_report_mode 被静默丢弃；已同时接收 snake/camel。未报工工序行会同步为新的默认超报；报工可报上限按当前超报现场重算，并刷新工序展开缓存，避免仍显示旧可报数量。',
+  'pages.dashboard.updateLog.entries.work-order-create-default-over-report-r01.title':
+    '修复创建工单时设置的默认超报比例不生效',
+  'pages.dashboard.updateLog.entries.work-order-create-default-over-report-r01.description':
+    '开单表单「工单默认超报」写入工序行快照；不再把工序档案超报当成行显式配置盖掉头上比例；报工可报上限优先认后端计算并回落工单头。',
+  'pages.dashboard.updateLog.entries.operation-archive-over-report-create-wo-r01.title':
+    '修复工序档案超报在新建工单后不生效',
+  'pages.dashboard.updateLog.entries.operation-archive-over-report-create-wo-r01.description':
+    '从产品工艺/手工添加工序时继承工序档案超报，不再默认写成不超报；报工在行与工单头均为空时回落工序档案；已回填 GX0011 相关工单工序快照。',
+  'pages.dashboard.updateLog.entries.work-order-header-over-report-inherit-r01.title':
+    '修复工单头超报比例在报工时不生效',
+  'pages.dashboard.updateLog.entries.work-order-header-over-report-inherit-r01.description':
+    '工序行为默认「不超报」时回落工单头超报配置；前端回写默认 none 不再覆盖头上的比例/固定超报；已对问题工单回填工序快照。',
+  'pages.dashboard.updateLog.entries.batching-manual-draft-delete-r01.title':
+    '物料中心草稿线边备料单可删除，并校正手工建单确认逻辑',
+  'pages.dashboard.updateLog.entries.batching-manual-draft-delete-r01.description':
+    '草稿备料单支持删除；手工建单须指定目标线边仓，确认拣选不再误调工单缺料同步，无工单时隐藏刷新缺料。',
+  'pages.dashboard.updateLog.entries.batching-manual-create-list-r01.title':
+    '修复物料中心手工创建线边备料单后列表不显示',
+  'pages.dashboard.updateLog.entries.batching-manual-create-list-r01.description':
+    '手工建单无关联工单时，任务队列不再被「仅开放工单」条件滤掉；创建时写入目标线边仓，成功后立即刷新备料单列表。',
   'pages.dashboard.updateLog.entries.equipment-repair-collab-reassign-r01.title':
     '设备维修支持协作人与临时转派并记录起止时间',
   'pages.dashboard.updateLog.entries.equipment-repair-collab-reassign-r01.description':

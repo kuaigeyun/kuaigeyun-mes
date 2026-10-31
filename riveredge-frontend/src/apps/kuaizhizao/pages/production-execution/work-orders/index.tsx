@@ -2230,8 +2230,20 @@ const WorkOrdersPage: React.FC = () => {
               allow_jump: ppAllowJump && !isNode,
               reporting_type:
                 ln.reportingType ?? op.reportingType ?? (op as any).reporting_type ?? 'quantity',
-              over_report_mode: ln.overReportMode ?? 'none',
-              over_report_value: ln.overReportValue ?? 0,
+              // 产品工艺行未写超报时继承工序档案，禁止默认 none 盖掉档案配置
+              over_report_mode:
+                ln.overReportMode ??
+                ln.over_report_mode ??
+                op.overReportMode ??
+                (op as any).over_report_mode ??
+                'none',
+              over_report_value: Number(
+                ln.overReportValue ??
+                  ln.over_report_value ??
+                  op.overReportValue ??
+                  (op as any).over_report_value ??
+                  0,
+              ) || 0,
               assigned_worker_ids: operatorIds,
               assigned_worker_id: operatorIds[0],
               assigned_team_id: teamIds[0],
@@ -2294,8 +2306,9 @@ const WorkOrdersPage: React.FC = () => {
         sequence: selectedOperations.length + index + 1,
         is_node_operation: false,
         reporting_type: op.reportingType ?? (op as any).reporting_type ?? 'quantity',
-        over_report_mode: 'none',
-        over_report_value: 0,
+        over_report_mode: op.overReportMode ?? (op as any).over_report_mode ?? 'none',
+        over_report_value:
+          Number(op.overReportValue ?? (op as any).over_report_value ?? 0) || 0,
       }))
 
     if (!appendRows.length) {
@@ -2735,7 +2748,11 @@ const WorkOrdersPage: React.FC = () => {
         report_team_id: undefined,
       }
     }
-    const remBase = getRemainingReportableQuantity(quickReportingOperation, qtyBase)
+    const remBase = getRemainingReportableQuantity(
+      quickReportingOperation,
+      qtyBase,
+      quickReportingWorkOrder,
+    )
     const rem = convertBaseQtyToProductionDisplay(remBase, quickReportingWorkOrder)
     return {
       ...resolveDefaultReportingQuantityFields(
@@ -4130,7 +4147,7 @@ const WorkOrdersPage: React.FC = () => {
     }
     if (operation.reporting_type === 'quantity') {
       const woQty = Number(workOrder.quantity) || 0
-      const rem = getRemainingReportableQuantity(operation, woQty)
+      const rem = getRemainingReportableQuantity(operation, woQty, workOrder)
       if (rem <= 0) {
         if (isReportBlockedByUpstreamQc(operation, woQty)) {
           messageApi.warning(t('app.kuaizhizao.workOrder.reportBlockedByPrevQc'))
@@ -4159,7 +4176,8 @@ const WorkOrdersPage: React.FC = () => {
       if (!isBlankNumericInput(v)) return
       const rem = getRemainingReportableQuantity(
         quickReportingOperation,
-        Number(quickReportingWorkOrder.quantity) || 0
+        Number(quickReportingWorkOrder.quantity) || 0,
+        quickReportingWorkOrder,
       )
       const remDisplay = convertBaseQtyToProductionDisplay(rem, quickReportingWorkOrder)
       const fallback = resolveDefaultReportingQuantityFields(
@@ -4263,6 +4281,7 @@ const WorkOrdersPage: React.FC = () => {
         const remBase = getRemainingReportableQuantity(
           quickReportingOperation,
           Number(quickReportingWorkOrder.quantity) || 0,
+          quickReportingWorkOrder,
         )
         const rem = convertBaseQtyToProductionDisplay(remBase, quickReportingWorkOrder)
         if (rq > rem + 1e-9) {
@@ -5580,41 +5599,87 @@ const WorkOrdersPage: React.FC = () => {
         const opsSource = routeChangedOnEdit
           ? selectedOperations.map(({ id: _woOpId, ...op }) => op)
           : selectedOperations
-        const opsPayload = opsSource.map((op: any, i: number) => ({
-          ...(routeChangedOnEdit || op.id == null ? {} : { id: Number(op.id) }),
-          operation_id: op.operation_id,
-          operation_code: op.operation_code,
-          operation_name: op.operation_name,
-          sequence: i + 1,
-          workshop_id: op.workshop_id,
-          workshop_name: op.workshop_name,
-          work_center_id: op.work_center_id,
-          work_center_name: op.work_center_name,
-          // 工序计划时刻由后端按工单头计划起止窗口继承；勿回写打开表单时的旧系统排程时间
-          standard_time: op.standard_time,
-          setup_time: op.setup_time,
-          remarks: op.remarks,
-          reporting_type: op.reporting_type ?? 'quantity',
-          allow_jump:
-            Boolean(values.allow_operation_jump ?? currentWorkOrder?.allow_operation_jump) &&
-            !Boolean(op.is_node_operation),
-          is_node_operation: op.is_node_operation ?? false,
-          over_report_mode: op.over_report_mode ?? 'none',
-          over_report_value: Number(op.over_report_value ?? 0) || 0,
-          ...(Array.isArray(op.assigned_worker_ids) && op.assigned_worker_ids.length
-            ? { assigned_worker_ids: op.assigned_worker_ids }
-            : {}),
-          ...(op.assigned_worker_id != null ? { assigned_worker_id: op.assigned_worker_id } : {}),
-          ...(op.assigned_team_id != null ? { assigned_team_id: op.assigned_team_id } : {}),
-          ...(op.assigned_equipment_id != null
-            ? { assigned_equipment_id: op.assigned_equipment_id }
-            : {}),
-        }))
+        const headerOrm = String(values.over_report_mode ?? 'none').trim() || 'none'
+        const headerOrv = Number(values.over_report_value ?? 0) || 0
+        const opsPayload = opsSource.map((op: any, i: number) => {
+          // 未报工：跟表单「工单默认超报」，避免旧行快照盖掉头上新比例
+          const opReported =
+            Boolean(op.has_reporting) ||
+            Number(op.completed_quantity ?? op.completedQuantity ?? 0) > 0
+          const orm = opReported
+            ? String(op.over_report_mode ?? 'none')
+            : headerOrm
+          const orv = opReported
+            ? Number(op.over_report_value ?? 0) || 0
+            : headerOrv
+          return {
+            ...(routeChangedOnEdit || op.id == null ? {} : { id: Number(op.id) }),
+            operation_id: op.operation_id,
+            operation_code: op.operation_code,
+            operation_name: op.operation_name,
+            sequence: i + 1,
+            workshop_id: op.workshop_id,
+            workshop_name: op.workshop_name,
+            work_center_id: op.work_center_id,
+            work_center_name: op.work_center_name,
+            // 工序计划时刻由后端按工单头计划起止窗口继承；勿回写打开表单时的旧系统排程时间
+            standard_time: op.standard_time,
+            setup_time: op.setup_time,
+            remarks: op.remarks,
+            reporting_type: op.reporting_type ?? 'quantity',
+            allow_jump:
+              Boolean(values.allow_operation_jump ?? currentWorkOrder?.allow_operation_jump) &&
+              !Boolean(op.is_node_operation),
+            is_node_operation: op.is_node_operation ?? false,
+            over_report_mode: orm,
+            over_report_value: orv,
+            ...(Array.isArray(op.assigned_worker_ids) && op.assigned_worker_ids.length
+              ? { assigned_worker_ids: op.assigned_worker_ids }
+              : {}),
+            ...(op.assigned_worker_id != null ? { assigned_worker_id: op.assigned_worker_id } : {}),
+            ...(op.assigned_team_id != null ? { assigned_team_id: op.assigned_team_id } : {}),
+            ...(op.assigned_equipment_id != null
+              ? { assigned_equipment_id: op.assigned_equipment_id }
+              : {}),
+          }
+        })
         await workOrderApi.updateOperations(currentWorkOrder.id.toString(), {
           operations: opsPayload,
         })
         if (submittedRouteId != null) {
           editInitialProcessRouteIdRef.current = submittedRouteId
+        }
+        // 超报等头字段变更后写穿工序展开缓存，避免可报/剩余物料仍用旧 maxReportable
+        const editedWoId = Number(currentWorkOrder.id)
+        if (Number.isFinite(editedWoId) && editedWoId > 0) {
+          const sourceId =
+            getWorkOrderOperationSourceId(currentWorkOrder) ?? editedWoId
+          try {
+            const bundle = await syncWorkOrderRowExpand(
+              queryClient,
+              editedWoId,
+              sourceId,
+              expandedWorkOrderDetailMap[editedWoId]?.manufacturing_mode ||
+                (currentWorkOrder as any).manufacturing_mode ||
+                'fabrication',
+            )
+            applyWorkOrderExpandBundle(editedWoId, bundle, currentWorkOrder)
+            if (workOrderDetail?.id === editedWoId) {
+              setWorkOrderOperations(bundle.operations || [])
+            }
+          } catch (syncErr) {
+            console.warn('编辑后刷新工序可报缓存失败', syncErr)
+          }
+          const orPatch = {
+            over_report_mode: values.over_report_mode,
+            over_report_value: values.over_report_value,
+          }
+          setCurrentWorkOrder((prev) =>
+            prev && Number(prev.id) === editedWoId ? { ...prev, ...orPatch } : prev,
+          )
+          setWorkOrderDetail((prev) =>
+            prev && Number(prev.id) === editedWoId ? { ...prev, ...orPatch } : prev,
+          )
         }
         messageApi.success('工单更新成功')
         if (currentWorkOrder.id != null) {
@@ -9623,6 +9688,7 @@ const WorkOrdersPage: React.FC = () => {
                   workOrderQuantity={Number(quickReportingWorkOrder.quantity) || 0}
                   operations={quickReportingRouteOperations}
                   workOrderId={quickReportingWorkOrder.id}
+                  workOrder={quickReportingWorkOrder}
                   unitContext={quickReportingWorkOrder}
                 />
               </Col>
@@ -9671,6 +9737,7 @@ const WorkOrdersPage: React.FC = () => {
                     ? getRemainingReportableQuantity(
                         quickReportingOperation,
                         Number(quickReportingWorkOrder.quantity) || 0,
+                        quickReportingWorkOrder,
                       )
                     : 0
                 const rem = quickReportingWorkOrder
