@@ -1118,6 +1118,9 @@ async def build_operation_items(
     for link in links:
         op = op_map.get(link.work_order_operation_id)
         await sync_link_quantities_from_reports(tenant_id, link)
+        worker_ids = getattr(link, "assigned_worker_ids", None) or []
+        if not isinstance(worker_ids, list):
+            worker_ids = []
         items.append(
             {
                 "id": link.id,
@@ -1137,6 +1140,11 @@ async def build_operation_items(
                 "decided_at": link.decided_at,
                 "is_start": link.role == OPERATION_ROLE_START or link.sequence == 0,
                 "is_current": link.id == rework_order.current_operation_link_id,
+                "assigned_worker_id": getattr(link, "assigned_worker_id", None),
+                "assigned_worker_name": getattr(link, "assigned_worker_name", None),
+                "assigned_worker_ids": worker_ids,
+                "assigned_team_id": getattr(link, "assigned_team_id", None),
+                "assigned_team_name": getattr(link, "assigned_team_name", None),
             }
         )
     return items

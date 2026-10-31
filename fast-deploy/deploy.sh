@@ -52,7 +52,7 @@ case "$SUBCMD" in
 esac
 export DEPLOY_MODE="${DEPLOY_MODE:-prod}"
 
-KNOWN_CMDS="wizard check install configure migrate low-spec-mode low_spec_mode lowspec setup-swap setup_swap swap free-memory build start stop status update install-service uninstall-service deploy pro-apps install-pro install-custom install-client install-h5 install-web-dist install-dist install-aoci aoci-install ext-apps pro-apps-status ext-apps-status diag-workbuddy-mcp workbuddy-mcp-diag"
+KNOWN_CMDS="wizard check install configure migrate low-spec-mode low_spec_mode lowspec setup-swap setup_swap swap free-memory build start stop status update install-service uninstall-service deploy pro-apps install-pro install-custom install-client install-h5 install-web-dist install-dist install-aoci aoci-install ext-apps pro-apps-status ext-apps-status diag-workbuddy-mcp workbuddy-mcp-diag restart-backend restart-frontend restart-worker restart-scheduler restart-caddy"
 is_known_cmd() {
     case " ${KNOWN_CMDS} " in
         *" $1 "*) return 0 ;;

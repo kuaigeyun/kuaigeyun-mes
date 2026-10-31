@@ -3534,7 +3534,12 @@ class ProductionPickingService(AppBaseService[ProductionPicking]):
 
         pending_picking = await _find_open_picking_for_work_order(tenant_id, work_order_id)
 
-        from apps.kuaizhizao.utils.issue_method_resolver import is_pick_list_material
+        from apps.kuaizhizao.utils.issue_method_resolver import (
+            ISSUE_METHOD_BACKFLUSH,
+            ISSUE_METHOD_NONE,
+            is_pick_list_material,
+            resolve_issue_method,
+        )
 
         kitting = await WorkOrderService().get_work_order_kitting_analysis(tenant_id, work_order_id)
         from apps.master_data.models.material import Material
@@ -3606,18 +3611,41 @@ class ProductionPickingService(AppBaseService[ProductionPicking]):
                 "已存在待领料单，请先处理后再下推",
             )
         elif not preview_items:
-            blocking_reason = "BOM 中无可领料明细，无法下推生产领料"
+            kitting_rows = list(kitting.items or [])
+            if not kitting_rows or getattr(kitting, "status", None) == "no_bom":
+                blocking_reason = (
+                    "工单产品无可用 BOM（或不存在已审核版本），无法下推生产领料"
+                )
+            else:
+                methods = {
+                    resolve_issue_method(
+                        getattr(item, "issue_method", None),
+                        getattr(item, "source_type", None),
+                    )
+                    for item in kitting_rows
+                }
+                if methods and methods <= {ISSUE_METHOD_BACKFLUSH, ISSUE_METHOD_NONE}:
+                    blocking_reason = (
+                        "BOM 子件均为倒冲或不发料，无需下推生产领料；"
+                        "倒冲料在报工时扣减。若需事前领料，请在 BOM 将发料方式改为「领料」并审核生效"
+                    )
+                else:
+                    blocking_reason = "BOM 中无可领料明细，无法下推生产领料"
         elif all(float(row.get("max_push_quantity") or 0) <= 0 for row in preview_items):
             blocking_reason = "工单物料已全部领齐，无需再下推生产领料"
 
         pushable_count = sum(
             1 for row in preview_items if float(row.get("max_push_quantity") or 0) > 0
         )
+        if preview_items:
+            summary = f"工单 {work_order.code}：{pushable_count}/{len(preview_items)} 行可领料"
+        elif blocking_reason and "倒冲" in (blocking_reason or ""):
+            summary = f"工单 {work_order.code}：BOM 仅含倒冲/不发料，无需领料"
+        else:
+            summary = f"工单 {work_order.code}：无可领料明细"
         return {
             "target_type": "production_picking",
-            "summary": f"工单 {work_order.code}：{pushable_count}/{len(preview_items)} 行可领料"
-            if preview_items
-            else f"工单 {work_order.code}：无可领料明细",
+            "summary": summary,
             "items": preview_items,
             "tip": "确认后将进入生产领料录入页，按齐套明细生成领料单。",
             "has_blocking_issues": bool(blocking_reason),

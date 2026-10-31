@@ -1639,8 +1639,8 @@ class ReportingService(AppBaseService[ReportingRecord]):
                             raise BusinessLogicError(
                                 f"工序跳转规则：请先完成前序工序「{previous_operation.operation_name}」后，再将当前工序报为完成"
                             )
-                    
-                    # 检查前序工序转入量：累计完成不可超过上道合格转出（不允许跳转时）
+
+                    # 累计完成不可超过上道合格转出（数量/状态报工均卡；不允许跳转时）
                     from apps.kuaizhizao.services.operation_jump_rules import qualified_transfer_quantity_async
 
                     previous_transfer = await qualified_transfer_quantity_async(
@@ -1651,7 +1651,7 @@ class ReportingService(AppBaseService[ReportingRecord]):
                     current_completed = Decimal(str(work_order_operation.completed_quantity or 0))
                     new_completed = current_completed + reported_quantity_dec
 
-                    if reporting_type == "quantity" and new_completed > previous_transfer:
+                    if reported_quantity_dec > 0 and new_completed > previous_transfer:
                         raise BusinessLogicError(
                             f"工序跳转规则：当前工序累计报工数量（{new_completed}）不能超过"
                             f"前序工序「{previous_operation.operation_name}」的合格产出（{previous_transfer}）"

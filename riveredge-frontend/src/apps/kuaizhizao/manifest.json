@@ -6406,6 +6406,13 @@
                 "badge_key": "work_order"
               },
               {
+                "key": "my-rework",
+                "label": "我的返工",
+                "icon": "rollback",
+                "route": "/mes/rework",
+                "permission": "kuaizhizao:rework-order:read"
+              },
+              {
                 "key": "reporting-history",
                 "label": "我的报工",
                 "icon": "history",

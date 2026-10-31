@@ -3352,24 +3352,34 @@ const BOMDesignerPage: React.FC = () => {
                 {t('app.master-data.bom.mainMaterialCannotEdit')}
               </p>
               {rootMaterial && isFabricationMaterial(rootMaterial) && (
-                <Alert
-                  type="info"
-                  showIcon
-                  style={{ marginTop: 16 }}
-                  title={t('app.master-data.fabricationWizard.introTitle')}
-                  description={
-                    <Space orientation="vertical" size={8}>
-                      <span>{t('app.master-data.fabricationWizard.promptAfterCreate')}</span>
-                      <Button
-                        type="primary"
-                        size="small"
-                        onClick={() => openFabricationWizard(rootMaterial, 'root')}
-                      >
-                        {t('app.master-data.fabricationWizard.configureRawMaterial')}
-                      </Button>
-                    </Space>
-                  }
-                />
+                !(mindMapData?.children?.length) ? (
+                  <Alert
+                    type="info"
+                    showIcon
+                    style={{ marginTop: 16 }}
+                    title={t('app.master-data.fabricationWizard.introTitle')}
+                    description={
+                      <Space orientation="vertical" size={8}>
+                        <span>{t('app.master-data.fabricationWizard.promptAfterCreate')}</span>
+                        <Button
+                          type="primary"
+                          size="small"
+                          onClick={() => openFabricationWizard(rootMaterial, 'root')}
+                        >
+                          {t('app.master-data.fabricationWizard.configureRawMaterial')}
+                        </Button>
+                      </Space>
+                    }
+                  />
+                ) : bomStatus !== 'approved' ? (
+                  <Alert
+                    type="warning"
+                    showIcon
+                    style={{ marginTop: 16 }}
+                    title={t('app.master-data.fabricationWizard.rawMaterialLinkedTitle')}
+                    description={t('app.master-data.fabricationWizard.rawMaterialLinkedDraftHint')}
+                  />
+                ) : null
               )}
             </div>
           ) : (

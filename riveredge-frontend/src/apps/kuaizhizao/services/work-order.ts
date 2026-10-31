@@ -537,6 +537,7 @@ export interface ReworkOrderListParams {
   planned_start_to?: string;
   created_start_date?: string;
   created_end_date?: string;
+  assigned_worker_id?: number;
   order_by?: string;
 }
 
@@ -605,6 +606,15 @@ export const reworkOrderApi = {
       `/apps/kuaizhizao/work-orders/${workOrderId}/rework-preview`,
       { method: 'GET', params },
     ),
+  assign: async (
+    id: string,
+    data: {
+      assigned_worker_ids?: number[];
+      assigned_worker_id?: number;
+      assigned_team_id?: number;
+      work_order_operation_link_id?: number;
+    },
+  ) => apiRequest(`/apps/kuaizhizao/rework-orders/${id}/assign`, { method: 'PATCH', data }),
   getReportingOptions: async (id: string) =>
     apiRequest(`/apps/kuaizhizao/rework-orders/${id}/reporting-options`, { method: 'GET' }),
   report: async (id: string, data: any) =>

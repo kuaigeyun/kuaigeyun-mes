@@ -44,6 +44,61 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'rework-assign-and-exec-r01',
+    date: '2026-10-31',
+    type: 'feature',
+    titleKey: 'pages.dashboard.updateLog.entries.rework-assign-and-exec-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.rework-assign-and-exec-r01.description',
+  },
+  {
+    id: 'status-report-prev-transfer-gate-r01',
+    date: '2026-10-31',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.status-report-prev-transfer-gate-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.status-report-prev-transfer-gate-r01.description',
+  },
+  {
+    id: 'backflush-report-deduct-idempotent-r01',
+    date: '2026-10-31',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.backflush-report-deduct-idempotent-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.backflush-report-deduct-idempotent-r01.description',
+  },
+  {
+    id: 'wo-push-picking-backflush-reason-r01',
+    date: '2026-10-31',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.wo-push-picking-backflush-reason-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.wo-push-picking-backflush-reason-r01.description',
+  },
+  {
+    id: 'bom-fabrication-manual-raw-linked-r01',
+    date: '2026-10-31',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.bom-fabrication-manual-raw-linked-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.bom-fabrication-manual-raw-linked-r01.description',
+  },
+  {
+    id: 'mrp-numeric-overflow-20-6-r01',
+    date: '2026-10-31',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.mrp-numeric-overflow-20-6-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.mrp-numeric-overflow-20-6-r01.description',
+  },
+  {
+    id: 'demand-computation-push-wo-auto-r01',
+    date: '2026-10-31',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.demand-computation-push-wo-auto-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.demand-computation-push-wo-auto-r01.description',
+  },
+  {
     id: 'api-request-db-timeout-worker-hang-r01',
     date: '2026-10-30',
     type: 'fix',

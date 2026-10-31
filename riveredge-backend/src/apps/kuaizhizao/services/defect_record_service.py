@@ -1566,8 +1566,11 @@ class DefectRecordService(AppBaseService[DefectRecord]):
                 raise BusinessLogicError("来料不合格品无法直接返工，请先关联工单或选择其他处置方式")
             if defect_record.rework_order_id:
                 return
+            from decimal import Decimal
+
             from apps.kuaizhizao.services.rework_order_service import ReworkOrderService
             from apps.kuaizhizao.schemas.rework_order import ReworkOrderCreate
+            from apps.kuaizhizao.models.work_order_operation import WorkOrderOperation
 
             work_order = await WorkOrder.get_or_none(
                 id=defect_record.work_order_id, tenant_id=tenant_id, deleted_at__isnull=True
@@ -1575,7 +1578,36 @@ class DefectRecordService(AppBaseService[DefectRecord]):
             if not work_order:
                 raise NotFoundError(f"工单不存在: {defect_record.work_order_id}")
 
-            rework_order = await ReworkOrderService().create_rework_order(
+            qty = Decimal(str(defect_record.defect_quantity or 0))
+            start_woo_id = None
+            if defect_record.operation_id:
+                # 台账 operation_id 多为工艺主数据 ID；优先按工单工序匹配，其次按工序行主键
+                woo = await WorkOrderOperation.filter(
+                    tenant_id=tenant_id,
+                    work_order_id=int(defect_record.work_order_id),
+                    operation_id=int(defect_record.operation_id),
+                    deleted_at__isnull=True,
+                ).order_by("sequence", "id").first()
+                if not woo:
+                    woo = await WorkOrderOperation.get_or_none(
+                        tenant_id=tenant_id,
+                        id=int(defect_record.operation_id),
+                        work_order_id=int(defect_record.work_order_id),
+                        deleted_at__isnull=True,
+                    )
+                if woo and woo.id is not None:
+                    start_woo_id = int(woo.id)
+
+            rework_svc = ReworkOrderService()
+            await rework_svc._validate_rework_quantity(
+                tenant_id,
+                int(work_order.id),
+                work_order,
+                qty,
+                start_work_order_operation_id=start_woo_id,
+            )
+
+            rework_order = await rework_svc.create_rework_order(
                 tenant_id=tenant_id,
                 rework_order_data=ReworkOrderCreate(
                     original_work_order_id=work_order.id,
@@ -1583,13 +1615,12 @@ class DefectRecordService(AppBaseService[DefectRecord]):
                     product_id=defect_record.product_id,
                     product_code=defect_record.product_code,
                     product_name=defect_record.product_name,
-                    quantity=defect_record.defect_quantity,
-                    rework_reason=defect_record.defect_reason,
+                    quantity=qty,
+                    rework_reason=defect_record.defect_reason or "不合格品处置返工",
                     rework_type="返工",
-                    workshop_id=work_order.workshop_id,
-                    workshop_name=work_order.workshop_name,
                     work_center_id=work_order.work_center_id,
                     work_center_name=work_order.work_center_name,
+                    start_work_order_operation_id=start_woo_id,
                     remarks=f"从不合格品台账 {defect_record.code} 处置返工",
                 ),
                 created_by=updated_by,

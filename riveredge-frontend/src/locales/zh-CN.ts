@@ -9131,6 +9131,12 @@ export default {
   'app.kuaizhizao.reworkOrder.lifecycleCompleted': '已完成',
   'app.kuaizhizao.reworkOrder.lifecycleCancelled': '已取消',
   'app.kuaizhizao.reworkOrder.lifecycleOnHold': '已暂停',
+  'app.kuaizhizao.reworkOrder.colAssignees': '指派人员',
+  'app.kuaizhizao.reworkOrder.formAssignees': '指派人员',
+  'app.kuaizhizao.reworkOrder.actionAssign': '指派',
+  'app.kuaizhizao.reworkOrder.assignModalTitle': '指派返工人员',
+  'app.kuaizhizao.reworkOrder.assignWorkersRequired': '请至少选择一名指派人员',
+  'app.kuaizhizao.reworkOrder.assignSuccess': '指派成功',
   'app.kuaizhizao.reworkOrder.actionRelease': '下达',
   'app.kuaizhizao.reworkOrder.actionSubmit': '提交审核',
   'app.kuaizhizao.reworkOrder.submitSuccess': '已提交审核',
@@ -24906,13 +24912,16 @@ export default {
   'app.master-data.fabricationWizard.selectExistingRequired': '请选择采购件作为加工原料',
   'app.master-data.fabricationWizard.quantity': '单件用量',
   'app.master-data.fabricationWizard.summaryTitle': '即将创建草稿 BOM',
-  'app.master-data.fabricationWizard.draftBomHint': 'BOM 将以草稿保存，可在 BOM 设计器中审核发布；原料信息可随时修改。',
+  'app.master-data.fabricationWizard.draftBomHint': 'BOM 将以草稿保存；请到 BOM 设计器「保存并生效」或审核通过后，生产领料才会展开原料。',
   'app.master-data.fabricationWizard.skipLater': '稍后再说',
   'app.master-data.fabricationWizard.confirmCreate': '完成配置',
-  'app.master-data.fabricationWizard.success': '加工原料 BOM 已创建（草稿）',
+  'app.master-data.fabricationWizard.success': '加工原料 BOM 已创建（草稿），请保存并生效后再领料',
   'app.master-data.fabricationWizard.failed': '配置失败，请重试',
   'app.master-data.fabricationWizard.configureRawMaterial': '配置加工原料',
   'app.master-data.fabricationWizard.promptAfterCreate': '检测到工艺型物料，是否现在配置加工原料？',
+  'app.master-data.fabricationWizard.rawMaterialLinkedTitle': '已关联加工原料',
+  'app.master-data.fabricationWizard.rawMaterialLinkedDraftHint':
+    '下级采购件已写入本 BOM。当前版本仍为草稿时，生产领料不会展开这些物料；请使用「保存并生效」或完成审核后再领料。',
   'app.master-data.bom.deleteNode': '删除节点',
   'app.master-data.bom.mainMaterial': '主物料：',
   'app.master-data.bom.version': '版本：',
@@ -32629,6 +32638,34 @@ export default {
   'pages.dashboard.updateLog.entries.oqc-pull-preview-summarize-r01.title': '修复出库检验从发货通知取单报错',
   'pages.dashboard.updateLog.entries.oqc-pull-preview-summarize-r01.description':
     '补全 OQC 取单候选列表对检验辅助函数的引用，从发货通知单创建出货检验单时不再出现未定义错误。',
+  'pages.dashboard.updateLog.entries.rework-assign-and-exec-r01.title':
+    '返工单支持指派人员并可在工位与手机端执行',
+  'pages.dashboard.updateLog.entries.rework-assign-and-exec-r01.description':
+    '返工工序可指派多人/班组，报工须在指派范围内；PC 可指派与执行，工位可建单并报工，手机端可查看指派给我的返工并报工。不合格处置建返工同步校验可返工数量。',
+  'pages.dashboard.updateLog.entries.status-report-prev-transfer-gate-r01.title':
+    '按状态报工同样校验上道合格转入量',
+  'pages.dashboard.updateLog.entries.status-report-prev-transfer-gate-r01.description':
+    '不允许工序跳转时，按状态报完成与按数量报工一致，累计完成不得超过紧邻上道合格产出，避免仅凭上道状态完成而超量报工。',
+  'pages.dashboard.updateLog.entries.backflush-report-deduct-idempotent-r01.title':
+    '修复报工倒冲可能重复扣减与静默跳过',
+  'pages.dashboard.updateLog.entries.backflush-report-deduct-idempotent-r01.description':
+    '倒冲幂等按已完成状态跳过已扣物料，展开用量对齐工单 BOM 版本；无线边仓时写入失败记录待补偿，不再只打日志跳过。',
+  'pages.dashboard.updateLog.entries.wo-push-picking-backflush-reason-r01.title':
+    '工单下推领料区分倒冲与无 BOM',
+  'pages.dashboard.updateLog.entries.wo-push-picking-backflush-reason-r01.description':
+    'BOM 子件均为倒冲或不发料时，明确提示无需下推生产领料（报工扣减），不再笼统报「无可领料明细」。',
+  'pages.dashboard.updateLog.entries.bom-fabrication-manual-raw-linked-r01.title':
+    '修复工艺型物料已加下级仍提示配置加工原料',
+  'pages.dashboard.updateLog.entries.bom-fabrication-manual-raw-linked-r01.description':
+    'BOM 设计中自制工艺件已手动添加下级采购件后不再提示配置加工原料；草稿版本提示需「保存并生效」后生产领料才能识别；向导默认发料方式改为领料。',
+  'pages.dashboard.updateLog.entries.mrp-numeric-overflow-20-6-r01.title':
+    '修复需求计算执行时数量字段溢出报错',
+  'pages.dashboard.updateLog.entries.mrp-numeric-overflow-20-6-r01.description':
+    '将需求计算明细等遗留 NUMERIC(14,6) 数量列对齐为平台标准 DECIMAL(20,6)，落库前校验数量上限，避免可用库存较大时执行计算报 numeric field overflow。',
+  'pages.dashboard.updateLog.entries.demand-computation-push-wo-auto-r01.title':
+    '修复需求计算下推工单连弹窗口',
+  'pages.dashboard.updateLog.entries.demand-computation-push-wo-auto-r01.description':
+    '仅下推工单时改为与采购一致，确认后直接自动建单，不再跳转工单列表打开预览弹窗。',
   'pages.dashboard.updateLog.entries.api-request-db-timeout-worker-hang-r01.title':
     '修复 API 单 worker 卡死导致网关 504',
   'pages.dashboard.updateLog.entries.api-request-db-timeout-worker-hang-r01.description':

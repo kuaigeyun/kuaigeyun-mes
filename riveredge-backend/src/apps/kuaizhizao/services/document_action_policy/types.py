@@ -272,6 +272,7 @@ class ReworkOrderCapabilities(BaseModel):
     delete: ActionCapability
     release: ActionCapability
     execute: ActionCapability
+    assign: ActionCapability
     advance_next: ActionCapability
     request_complete: ActionCapability
     quality_release: ActionCapability
@@ -761,6 +762,7 @@ CAPABILITY_REASON_MESSAGES: dict[str, str] = {
     "rework_order.release.awaiting_approval": "会签型返工单须审核通过后方可下达",
     "rework_order.execute.not_allowed": "当前状态不可报工",
     "rework_order.execute.awaiting_decision": "当前工序已完成，请选择下一工序或申请完修",
+    "rework_order.assign.not_allowed": "当前状态不可指派人员",
     "rework_order.advance.not_dynamic": "仅动态路线可追加下一工序",
     "rework_order.advance.not_allowed": "当前不可追加下一工序",
     "rework_order.request_complete.not_allowed": "当前不可申请完修",
