@@ -44,6 +44,54 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'kuaioa-attendance-line-col-width-r01',
+    date: '2026-11-01',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.kuaioa-attendance-line-col-width-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.kuaioa-attendance-line-col-width-r01.description',
+  },
+  {
+    id: 'kuaioa-attendance-list-line-scope-r01',
+    date: '2026-11-01',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.kuaioa-attendance-list-line-scope-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.kuaioa-attendance-list-line-scope-r01.description',
+  },
+  {
+    id: 'kuaioa-payroll-hide-sign-col-screen-r01',
+    date: '2026-11-01',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.kuaioa-payroll-hide-sign-col-screen-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.kuaioa-payroll-hide-sign-col-screen-r01.description',
+  },
+  {
+    id: 'kuaioa-payroll-import-template-r01',
+    date: '2026-11-01',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.kuaioa-payroll-import-template-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.kuaioa-payroll-import-template-r01.description',
+  },
+  {
+    id: 'kuaioa-payroll-line-pay-method-label-r01',
+    date: '2026-11-01',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.kuaioa-payroll-line-pay-method-label-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.kuaioa-payroll-line-pay-method-label-r01.description',
+  },
+  {
+    id: 'kuaioa-payroll-pay-method-rules-r01',
+    date: '2026-11-01',
+    type: 'feature',
+    titleKey: 'pages.dashboard.updateLog.entries.kuaioa-payroll-pay-method-rules-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.kuaioa-payroll-pay-method-rules-r01.description',
+  },
+  {
     id: 'kuaioa-payroll-column-source-tooltip-r01',
     date: '2026-10-31',
     type: 'improvement',

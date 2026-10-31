@@ -49,6 +49,7 @@ import { getImportDataRows } from './import-preview-utils';
 import { readImportSheetStringMatrix, mergeLiveImportRowsWithPrecisionCache } from './read-import-sheet-matrix';
 import { translatePathTitle } from '../../utils/menuTranslation';
 import { resolveSystemFieldKey } from './apply-import-mapping';
+import { resolveFactoryImportHeaderIndexMap } from '../../utils/spreadsheetImportTemplate';
 import { useUserPreferenceStore } from '../../stores/userPreferenceStore';
 import ErrorBoundary from '../error-boundary';
 
@@ -387,12 +388,50 @@ export const UniImport: React.FC<UniImportProps> = ({
         sheetHeaderKeys.every((key, idx) => key === selectedImportFieldKeys[idx]);
 
       // 自定义导入 / 上传 Excel 后，表格已是 effectiveHeaders 顺序，不能再用全量模板下标重排。
-      if (alreadyProjected || trimmedHeader.length !== headers.length) {
+      if (alreadyProjected) {
         const width =
           effectiveCount > 0 && trimmedHeader.length >= effectiveCount
             ? effectiveCount
             : trimmedHeader.length;
         return stringRows.map((row) => sliceToWidth(row, width));
+      }
+
+      /** 客户表列数与系统模板不一致（如导出含合格率/不良率列）：按表头名映射，禁止截断前 N 列 */
+      if (trimmedHeader.length !== headers.length) {
+        const fm = importFieldMapRef.current ?? {};
+        const headerIndexMap = resolveFactoryImportHeaderIndexMap(trimmedHeader, fm);
+        const headerOut =
+          effectiveHeaders && effectiveHeaders.length > 0
+            ? effectiveHeaders.map((h) => String(h ?? ''))
+            : selectedImportFieldKeys.map((fieldKey) => {
+                const pair = Object.entries(fm).find(([, f]) => f === fieldKey);
+                return pair ? String(pair[0]).replace(/^\*+/, '').trim() : fieldKey;
+              });
+        const exampleOut =
+          effectiveExampleRow && effectiveExampleRow.length > 0
+            ? effectiveExampleRow.map((v) => String(v ?? ''))
+            : headerOut.map(() => '');
+
+        const rowLooksLikeTemplateExample = (row: string[]): boolean => {
+          const joined = row.map((c) => String(c ?? '').trim()).join('\t');
+          return /示例|example|MAT-001|MOLD-001/i.test(joined);
+        };
+
+        const remapped: string[][] = [headerOut, exampleOut];
+        for (let r = 1; r < stringRows.length; r += 1) {
+          const srcRow = stringRows[r] ?? [];
+          if (!srcRow.some((c) => String(c ?? '').trim() !== '')) continue;
+          if (r === 1 && rowLooksLikeTemplateExample(srcRow)) continue;
+          const outRow = selectedImportFieldKeys.map((fieldKey) => {
+            const colIdx = headerIndexMap[fieldKey];
+            if (colIdx === undefined) return '';
+            return String(srcRow[colIdx] ?? '').trim();
+          });
+          if (outRow.some((c) => c !== '')) {
+            remapped.push(outRow);
+          }
+        }
+        return remapped;
       }
 
       const selectedIndexes = selectedImportFieldKeys

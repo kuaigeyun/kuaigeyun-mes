@@ -9,6 +9,200 @@ import type { PlatformUpdateLogEntry } from './platformUpdateLog';
 
 export const PLATFORM_UPDATE_LOG_DEDICATED: PlatformUpdateLogEntry[] = [
   {
+    id: 'haoligo-horizontal-injection-output-list-hide-sheet-no-r01',
+    date: '2026-11-01',
+    type: 'improvement',
+    scope: 'dedicated',
+    dedicatedAppCode: 'haoligo',
+    titleKey:
+      'pages.dashboard.updateLog.entries.haoligo-horizontal-injection-output-list-hide-sheet-no-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.haoligo-horizontal-injection-output-list-hide-sheet-no-r01.description',
+  },
+  {
+    id: 'haoligo-horizontal-injection-output-list-three-bucket-r02',
+    date: '2026-11-01',
+    type: 'fix',
+    scope: 'dedicated',
+    dedicatedAppCode: 'haoligo',
+    titleKey:
+      'pages.dashboard.updateLog.entries.haoligo-horizontal-injection-output-list-three-bucket-r02.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.haoligo-horizontal-injection-output-list-three-bucket-r02.description',
+  },
+  {
+    id: 'haoligo-horizontal-injection-output-list-export-order-r01',
+    date: '2026-11-01',
+    type: 'fix',
+    scope: 'dedicated',
+    dedicatedAppCode: 'haoligo',
+    titleKey:
+      'pages.dashboard.updateLog.entries.haoligo-horizontal-injection-output-list-export-order-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.haoligo-horizontal-injection-output-list-export-order-r01.description',
+  },
+  {
+    id: 'haoligo-horizontal-injection-output-list-rates-r01',
+    date: '2026-11-01',
+    type: 'improvement',
+    scope: 'dedicated',
+    dedicatedAppCode: 'haoligo',
+    titleKey:
+      'pages.dashboard.updateLog.entries.haoligo-horizontal-injection-output-list-rates-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.haoligo-horizontal-injection-output-list-rates-r01.description',
+  },
+  {
+    id: 'haoligo-horizontal-injection-output-batch-delete-r01',
+    date: '2026-11-01',
+    type: 'improvement',
+    scope: 'dedicated',
+    dedicatedAppCode: 'haoligo',
+    titleKey:
+      'pages.dashboard.updateLog.entries.haoligo-horizontal-injection-output-batch-delete-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.haoligo-horizontal-injection-output-batch-delete-r01.description',
+  },
+  {
+    id: 'haoligo-horizontal-injection-output-list-full-cols-r01',
+    date: '2026-11-01',
+    type: 'improvement',
+    scope: 'dedicated',
+    dedicatedAppCode: 'haoligo',
+    titleKey:
+      'pages.dashboard.updateLog.entries.haoligo-horizontal-injection-output-list-full-cols-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.haoligo-horizontal-injection-output-list-full-cols-r01.description',
+  },
+  {
+    id: 'haoligo-horizontal-injection-output-import-defect-r01',
+    date: '2026-11-01',
+    type: 'fix',
+    scope: 'dedicated',
+    dedicatedAppCode: 'haoligo',
+    titleKey:
+      'pages.dashboard.updateLog.entries.haoligo-horizontal-injection-output-import-defect-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.haoligo-horizontal-injection-output-import-defect-r01.description',
+  },
+  {
+    id: 'haoligo-horizontal-injection-output-list-layout-r01',
+    date: '2026-11-01',
+    type: 'improvement',
+    scope: 'dedicated',
+    dedicatedAppCode: 'haoligo',
+    titleKey:
+      'pages.dashboard.updateLog.entries.haoligo-horizontal-injection-output-list-layout-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.haoligo-horizontal-injection-output-list-layout-r01.description',
+  },
+  {
+    id: 'haoligo-payroll-piece-overtime-dash-r01',
+    date: '2026-10-31',
+    type: 'improvement',
+    scope: 'dedicated',
+    dedicatedAppCode: 'haoligo',
+    titleKey: 'pages.dashboard.updateLog.entries.haoligo-payroll-piece-overtime-dash-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.haoligo-payroll-piece-overtime-dash-r01.description',
+  },
+  {
+    id: 'haoligo-payroll-time-subtotal-recalc-r01',
+    date: '2026-10-31',
+    type: 'fix',
+    scope: 'dedicated',
+    dedicatedAppCode: 'haoligo',
+    titleKey: 'pages.dashboard.updateLog.entries.haoligo-payroll-time-subtotal-recalc-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.haoligo-payroll-time-subtotal-recalc-r01.description',
+  },
+  {
+    id: 'haoligo-payroll-line-pay-method-filter-r01',
+    date: '2026-10-31',
+    type: 'improvement',
+    scope: 'dedicated',
+    dedicatedAppCode: 'haoligo',
+    titleKey:
+      'pages.dashboard.updateLog.entries.haoligo-payroll-line-pay-method-filter-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.haoligo-payroll-line-pay-method-filter-r01.description',
+  },
+  {
+    id: 'haoligo-payroll-quick-subtotal-piece-only-r01',
+    date: '2026-10-31',
+    type: 'fix',
+    scope: 'dedicated',
+    dedicatedAppCode: 'haoligo',
+    titleKey:
+      'pages.dashboard.updateLog.entries.haoligo-payroll-quick-subtotal-piece-only-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.haoligo-payroll-quick-subtotal-piece-only-r01.description',
+  },
+  {
+    id: 'haoligo-payroll-detail-input-perf-r01',
+    date: '2026-10-31',
+    type: 'improvement',
+    scope: 'dedicated',
+    dedicatedAppCode: 'haoligo',
+    titleKey: 'pages.dashboard.updateLog.entries.haoligo-payroll-detail-input-perf-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.haoligo-payroll-detail-input-perf-r01.description',
+  },
+  {
+    id: 'haoligo-payroll-quick-subtotal-batch-r01',
+    date: '2026-10-31',
+    type: 'fix',
+    scope: 'dedicated',
+    dedicatedAppCode: 'haoligo',
+    titleKey:
+      'pages.dashboard.updateLog.entries.haoligo-payroll-quick-subtotal-batch-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.haoligo-payroll-quick-subtotal-batch-r01.description',
+  },
+  {
+    id: 'haoligo-payroll-pay-method-from-profile-r01',
+    date: '2026-10-31',
+    type: 'fix',
+    scope: 'dedicated',
+    dedicatedAppCode: 'haoligo',
+    titleKey:
+      'pages.dashboard.updateLog.entries.haoligo-payroll-pay-method-from-profile-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.haoligo-payroll-pay-method-from-profile-r01.description',
+  },
+  {
+    id: 'haoligo-payroll-piece-wage-time-dash-r01',
+    date: '2026-10-31',
+    type: 'fix',
+    scope: 'dedicated',
+    dedicatedAppCode: 'haoligo',
+    titleKey:
+      'pages.dashboard.updateLog.entries.haoligo-payroll-piece-wage-time-dash-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.haoligo-payroll-piece-wage-time-dash-r01.description',
+  },
+  {
+    id: 'haoligo-payroll-piece-wage-column-r01',
+    date: '2026-10-31',
+    type: 'improvement',
+    scope: 'dedicated',
+    dedicatedAppCode: 'haoligo',
+    titleKey: 'pages.dashboard.updateLog.entries.haoligo-payroll-piece-wage-column-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.haoligo-payroll-piece-wage-column-r01.description',
+  },
+  {
+    id: 'haoligo-payroll-quick-earning-subtotal-r01',
+    date: '2026-10-31',
+    type: 'improvement',
+    scope: 'dedicated',
+    dedicatedAppCode: 'haoligo',
+    titleKey:
+      'pages.dashboard.updateLog.entries.haoligo-payroll-quick-earning-subtotal-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.haoligo-payroll-quick-earning-subtotal-r01.description',
+  },
+  {
     id: 'haoligo-leave-destination-trip-only-r01',
     date: '2026-10-28',
     type: 'improvement',

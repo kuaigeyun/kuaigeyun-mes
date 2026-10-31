@@ -4028,6 +4028,30 @@ export default {
   'app.kuaioa.attendanceAnalysis.exportFileName': '考勤分析报表',
   'app.kuaioa.menu.group.payroll': '薪酬管理',
   'app.kuaioa.menu.group.payroll-reports': '薪酬报表',
+  'pages.dashboard.updateLog.entries.kuaioa-attendance-line-col-width-r01.title':
+    '月度考勤列表产线列加宽',
+  'pages.dashboard.updateLog.entries.kuaioa-attendance-line-col-width-r01.description':
+    '考勤填报列表产线列固定宽度加大，编码加名称类产线不再被截断。',
+  'pages.dashboard.updateLog.entries.kuaioa-attendance-list-line-scope-r01.title':
+    '月度考勤列表按产线负责人收窄',
+  'pages.dashboard.updateLog.entries.kuaioa-attendance-list-line-scope-r01.description':
+    '员工档案已关联登录用户并填写产线时，考勤填报列表与单据操作仅展示本产线考勤单，车间级整单不再出现在产线负责人列表中。',
+  'pages.dashboard.updateLog.entries.kuaioa-payroll-hide-sign-col-screen-r01.title':
+    '工资结算屏上隐藏签字列',
+  'pages.dashboard.updateLog.entries.kuaioa-payroll-hide-sign-col-screen-r01.description':
+    '好力 GO 结算明细屏上表格不含签字列，打印专用表含签字栏，避免表头留空列。',
+  'pages.dashboard.updateLog.entries.kuaioa-payroll-import-template-r01.title':
+    '工资结算导入去掉基本工资并预置模板',
+  'pages.dashboard.updateLog.entries.kuaioa-payroll-import-template-r01.description':
+    '好力 GO 结算导入仅保留应发小计与计件工资，可下载对应 Excel 模板（姓名+金额列）再上传写入明细。',
+  'pages.dashboard.updateLog.entries.kuaioa-payroll-line-pay-method-label-r01.title':
+    '工资结算明细姓名旁显示计薪方式',
+  'pages.dashboard.updateLog.entries.kuaioa-payroll-line-pay-method-label-r01.description':
+    '好力 GO 结算表姓名后以 filled 徽章区分计件、计时、产线或月薪，便于核对加班与小计规则。',
+  'pages.dashboard.updateLog.entries.kuaioa-payroll-pay-method-rules-r01.title':
+    '好力 GO 工资结算按计薪方式分规则',
+  'pages.dashboard.updateLog.entries.kuaioa-payroll-pay-method-rules-r01.description':
+    '员工档案计薪方式为月薪时按考勤计算加班并合计小计；计件/计时/产线可导入应发小计并由小计反推加班工资，重建保留已填小计。',
   'pages.dashboard.updateLog.entries.kuaioa-payroll-column-source-tooltip-r01.title':
     '工资结算列标题悬停显示来源',
   'pages.dashboard.updateLog.entries.kuaioa-payroll-column-source-tooltip-r01.description':
@@ -4506,9 +4530,10 @@ export default {
   'app.kuaioa.payroll.help': '帮助',
   'app.kuaioa.payroll.helpNoIssue': '当前无额外提示，可按上方说明操作。',
   'app.kuaioa.payroll.lineKeywordPlaceholder': '输入姓名或工号筛选',
+  'app.kuaioa.payroll.linePayMethodFilterPlaceholder': '计薪方式',
   'app.kuaioa.payroll.lineFilteredHint': '已筛选，当前展示 {{count}} / 共 {{total}} 人',
   'app.kuaioa.payroll.detailHint':
-    '点击带虚线的表头可查看来源说明，有权限时可跳转维护页。改来源数据后请点「按考勤重建」。确认后锁定。',
+    '计薪方式「月薪/计时」：应发小计为各列自动合计，加班工资按考勤与 21.75 公式计算。「计件/产线」：可导入或编辑应发小计，加班工资由小计减其余应发列反推（重建保留计件/产线已填小计）。点击虚线表头可看来源并跳转。确认后锁定。',
   'app.kuaioa.payroll.columnSource.goto': '前往维护',
   'app.kuaioa.payroll.columnSource.earningGroup':
     '应发项合计前的各列，数据来自最低工资、奖励登记、工资基础架构、节日福利发放与已提交考勤。',
@@ -4526,9 +4551,12 @@ export default {
     '节日福利发放：本车间、确认日所在月等于结算月的已确认发放单，按员工汇总。',
   'app.kuaioa.payroll.columnSource.nightSubsidy':
     '已提交考勤统计夜班次数，乘以工资基础架构「夜班单次补贴」（未填按 30 元/次）。',
+  'app.kuaioa.payroll.columnSource.pieceWage':
+    '计薪方式为计件或产线：应发小计减基本工资，再减岗位津贴、高温补贴、工龄奖、等级津贴之和；计件且已填小计时保存后写入计件字段。计时行本列显示为横线。月薪行展示绩效汇总等带入的计件金额。',
   'app.kuaioa.payroll.columnSource.timeWage':
-    '基本工资÷21.75×日常加班 + 基本工资÷21.75×周末加班×2 + 基本工资÷21.75×法定加班×3；时长来自已提交考勤。',
-  'app.kuaioa.payroll.columnSource.earningSubtotal': '系统按左侧应发各列自动合计。',
+    '月薪/计时：按考勤与 21.75 公式自动计算。产线：在已填应发小计时由小计减其余应发列反推。计件行本列显示为横线（应发在计件工资与小计列体现）。',
+  'app.kuaioa.payroll.columnSource.earningSubtotal':
+    '月薪/计时：各应发列自动合计。计件/产线：可 Excel 导入或手工维护小计，作为应发总额真源。',
   'app.kuaioa.payroll.columnSource.livingDeduct':
     '员工档案生活费标准 + 当月已确认生活费预支。',
   'app.kuaioa.payroll.columnSource.rentUtilityDeduct': '员工档案房租电费标准；年度宽表导入可覆盖各月。',
@@ -4576,6 +4604,11 @@ export default {
   'app.kuaioa.payroll.earningTotal': '应发合计',
   'app.kuaioa.payroll.deductTotal': '扣除合计',
   'app.kuaioa.payroll.balanceTotal': '结余合计',
+  'app.kuaioa.payroll.quickSubtotalPlaceholder': '计件应发小计',
+  'app.kuaioa.payroll.quickSubtotalApply': '写入计件小计',
+  'app.kuaioa.payroll.quickSubtotalNoTargets':
+    '当前列表无计件员工；计时与月薪小计由系统计算，不在此批量写入',
+  'app.kuaioa.payroll.quickSubtotalApplied': '已写入 {{count}} 名计件员工应发小计',
   'app.kuaioa.payroll.exportPdf': '导出PDF',
   'app.kuaioa.payroll.print': '打印',
   'app.kuaioa.livingPayout.title': '生活费发放登记表',
@@ -4697,6 +4730,12 @@ export default {
   'app.kuaioa.payroll.exportFileName': '工资结算列表',
   'app.kuaioa.payroll.import': '导入明细',
   'app.kuaioa.payroll.importHint': 'Excel 须含列「姓名」「金额」，导入后写入所选工资项。',
+  'app.kuaioa.payroll.importHintEarningSubtotal':
+    '一线计薪常用：下载模板，保留表头与示例行，从第 3 行填「姓名」「应发小计」。导入后系统按计薪方式反推加班工资。',
+  'app.kuaioa.payroll.importHintPieceWage':
+    '计件员工：下载模板，保留表头与示例行，从第 3 行填「姓名」「计件工资」。',
+  'app.kuaioa.payroll.importTemplateEarningSubtotal': '工资结算导入应发小计',
+  'app.kuaioa.payroll.importTemplatePieceWage': '工资结算导入计件工资',
   'app.kuaioa.payroll.importSelect': '选择 Excel 文件',
   'app.kuaioa.payroll.importEmpty': '未解析到有效行',
   'app.kuaioa.payroll.importSuccess': '已导入结算明细',
@@ -7764,6 +7803,10 @@ export default {
   'app.haoligo.horizontalInjectionOutput.okQty': '本批合格总数',
   'app.haoligo.horizontalInjectionOutput.firstPassOkQty': '本批一次合格数',
   'app.haoligo.horizontalInjectionOutput.reworkOkQty': '不良品返工后为良品总数',
+  'app.haoligo.horizontalInjectionOutput.yieldRate': '本批总合格率',
+  'app.haoligo.horizontalInjectionOutput.rtyRate': '本批一次合格率',
+  'app.haoligo.horizontalInjectionOutput.defectRate': '本批总不良率',
+  'app.haoligo.horizontalInjectionOutput.defectTotal': '不良数',
   'app.haoligo.horizontalInjectionOutput.sheetNo': '单号',
   'app.haoligo.horizontalInjectionOutput.defectSection': '注塑成品不良品特征',
   'app.haoligo.horizontalInjectionOutput.defectShortage': '缺料',
@@ -35704,6 +35747,46 @@ export default {
     '设备产出单可回填历史生产部门',
   'pages.dashboard.updateLog.entries.haoligo-output-record-backfill-prod-dept-r01.description':
     '配置数据集生产部门列后，列表可一键回填空部门历史单：优先用已存带出快照，否则按制令单重查数据集；已有部门不覆盖。带出列名匹配忽略大小写。',
+  'pages.dashboard.updateLog.entries.haoligo-payroll-piece-overtime-dash-r01.title':
+    '计件员工加班工资列显示横线',
+  'pages.dashboard.updateLog.entries.haoligo-payroll-piece-overtime-dash-r01.description':
+    '工资结算明细中计薪方式为计件的行，加班工资列不再显示 0，统一为横线；与计件工资列对计时行的展示方式一致。',
+  'pages.dashboard.updateLog.entries.haoligo-payroll-time-subtotal-recalc-r01.title':
+    '计时员工应发小计改由分项合计',
+  'pages.dashboard.updateLog.entries.haoligo-payroll-time-subtotal-recalc-r01.description':
+    '计时与月薪一致：加班按考勤 21.75 计算，小计为各应发列合计；不再保留导入小计反推加班。计件/产线仍可导入小计。',
+  'pages.dashboard.updateLog.entries.haoligo-payroll-line-pay-method-filter-r01.title':
+    '工资结算增加计薪方式筛选',
+  'pages.dashboard.updateLog.entries.haoligo-payroll-line-pay-method-filter-r01.description':
+    '结算明细工具栏可按计件、计时、产线、月薪筛选列表，并与姓名筛选、写入计件小计联动。',
+  'pages.dashboard.updateLog.entries.haoligo-payroll-quick-subtotal-piece-only-r01.title':
+    '批量小计仅写入计件员工',
+  'pages.dashboard.updateLog.entries.haoligo-payroll-quick-subtotal-piece-only-r01.description':
+    '汇总区「写入计件小计」只更新计薪方式为计件的行；计时与月薪小计不再被覆盖，仍由分项或考勤规则计算。',
+  'pages.dashboard.updateLog.entries.haoligo-payroll-detail-input-perf-r01.title':
+    '工资结算页录入不再卡顿',
+  'pages.dashboard.updateLog.entries.haoligo-payroll-detail-input-perf-r01.description':
+    '汇总小计与姓名筛选改为独立输入组件，明细大表 memo 且打印表按需挂载，避免每键重绘百行双表。',
+  'pages.dashboard.updateLog.entries.haoligo-payroll-quick-subtotal-batch-r01.title':
+    '批量写入应发小计加速',
+  'pages.dashboard.updateLog.entries.haoligo-payroll-quick-subtotal-batch-r01.description':
+    '「写入当前列表」改为一次导入请求批量更新，完成后用返回数据刷新表格，避免逐行保存极慢或不刷新。',
+  'pages.dashboard.updateLog.entries.haoligo-payroll-pay-method-from-profile-r01.title':
+    '工资结算计薪徽章读员工档案',
+  'pages.dashboard.updateLog.entries.haoligo-payroll-pay-method-from-profile-r01.description':
+    '结算明细姓名旁计薪方式改为按本车间员工档案刷新，避免接口缺字段时一律显示计时。',
+  'pages.dashboard.updateLog.entries.haoligo-payroll-piece-wage-time-dash-r01.title':
+    '计时员工计件工资列显示横线',
+  'pages.dashboard.updateLog.entries.haoligo-payroll-piece-wage-time-dash-r01.description':
+    '工资结算明细中计薪方式为计时的行，计件工资列不再展示推算金额，统一显示为横线，避免与加班工资重复。',
+  'pages.dashboard.updateLog.entries.haoligo-payroll-piece-wage-column-r01.title':
+    '工资结算增加计件工资列',
+  'pages.dashboard.updateLog.entries.haoligo-payroll-piece-wage-column-r01.description':
+    '夜班补贴与加班工资之间展示计件工资（小计减基本与岗位津贴、高温、工龄、等级之和）；计件计薪保存小计时同步写入计件字段。',
+  'pages.dashboard.updateLog.entries.haoligo-payroll-quick-earning-subtotal-r01.title':
+    '工资结算应发小计可录入',
+  'pages.dashboard.updateLog.entries.haoligo-payroll-quick-earning-subtotal-r01.description':
+    '结算详情汇总区增加应发小计录入与「写入当前列表」；表内小计列对计时、计件、产线显示输入框，保存后反推加班工资。',
   'pages.dashboard.updateLog.entries.haoligo-leave-destination-trip-only-r01.title':
     '请假出差目的地仅出差显示',
   'pages.dashboard.updateLog.entries.haoligo-leave-destination-trip-only-r01.description':
@@ -35748,6 +35831,38 @@ export default {
     'HaoliGO 奖励登记恢复绩效得分',
   'pages.dashboard.updateLog.entries.haoligo-reward-performance-score-r01.description':
     '定制应用奖励绩效登记页（/apps/haoligo/hr/rewards）新建编辑表单、列表、导入导出补回绩效得分字段。',
+  'pages.dashboard.updateLog.entries.haoligo-horizontal-injection-output-list-hide-sheet-no-r01.title':
+    '卧式注塑机产出单列表隐藏单号列',
+  'pages.dashboard.updateLog.entries.haoligo-horizontal-injection-output-list-hide-sheet-no-r01.description':
+    '列表不再展示产出单号列，导出与编辑弹窗仍可查看单号；列宽缓存已更新。',
+  'pages.dashboard.updateLog.entries.haoligo-horizontal-injection-output-list-three-bucket-r02.title':
+    '卧式注塑机产出单列表恢复三桶布局',
+  'pages.dashboard.updateLog.entries.haoligo-horizontal-injection-output-list-three-bucket-r02.description':
+    '在保持与导出一致的列顺序前提下，业务列定宽、物料名称单独吃余量，长表头列加宽，审计与操作列仍由引擎固定。',
+  'pages.dashboard.updateLog.entries.haoligo-horizontal-injection-output-list-export-order-r01.title':
+    '卧式注塑机产出单列表对齐导出列序',
+  'pages.dashboard.updateLog.entries.haoligo-horizontal-injection-output-list-export-order-r01.description':
+    '列表列顺序与导出及品质日报 D 至 AI 一致，取消单号前置与模具叠列，合格率与不良率位置与模板相同。',
+  'pages.dashboard.updateLog.entries.haoligo-horizontal-injection-output-list-rates-r01.title':
+    '卧式注塑机产出单列表显示合格率',
+  'pages.dashboard.updateLog.entries.haoligo-horizontal-injection-output-list-rates-r01.description':
+    '列表在数量列后展示本批总合格率、本批一次合格率与本批总不良率，与导出及后端按投入数计算一致。',
+  'pages.dashboard.updateLog.entries.haoligo-horizontal-injection-output-batch-delete-r01.title':
+    '卧式注塑机产出单批量删除',
+  'pages.dashboard.updateLog.entries.haoligo-horizontal-injection-output-batch-delete-r01.description':
+    '列表勾选后工具栏提供批量删除，与新建按钮并列，按删除权限门控并二次确认。',
+  'pages.dashboard.updateLog.entries.haoligo-horizontal-injection-output-list-full-cols-r01.title':
+    '卧式注塑机产出单列表补全列',
+  'pages.dashboard.updateLog.entries.haoligo-horizontal-injection-output-list-full-cols-r01.description':
+    '列表展示单号、客户、受订单、模号、打印张数、一次合格、返工良品、不良数及十一项不良特征与备注；数量列按整数显示不再带 .0000。',
+  'pages.dashboard.updateLog.entries.haoligo-horizontal-injection-output-import-defect-r01.title':
+    '卧式注塑机产出导入不良品特征',
+  'pages.dashboard.updateLog.entries.haoligo-horizontal-injection-output-import-defect-r01.description':
+    '修复导入时列宽截断导致缺料至变形等不良项未写入；上传导出表或品质日报宽表时按表头名映射列，并兼容无示例行的 Excel。',
+  'pages.dashboard.updateLog.entries.haoligo-horizontal-injection-output-list-layout-r01.title':
+    '卧式注塑机产出单列表列宽三桶',
+  'pages.dashboard.updateLog.entries.haoligo-horizontal-injection-output-list-layout-r01.description':
+    '列表按 UniTable 三桶布局：单号与数量定宽、模具叠列、物料名称吃余量，更新时间叠列与操作列由引擎固定，减少截断与假横滚。',
   'pages.dashboard.updateLog.entries.haoligo-horizontal-injection-output-mold-select-r01.title':
     '卧式注塑机产出单模具号关联台账',
   'pages.dashboard.updateLog.entries.haoligo-horizontal-injection-output-mold-select-r01.description':
