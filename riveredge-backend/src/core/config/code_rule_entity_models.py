@@ -34,6 +34,10 @@ ENTITY_MODEL_BY_RULE_CODE: Dict[str, Tuple[str, str]] = {
     "EIGHT_D_REPORT_CODE": ("apps.kuaizhizao.models.quality_8d_report", "Quality8DReport"),
     "QMS_SYSTEM_DOCUMENT_CODE": ("apps.kuaizhizao.models.qms_system_document", "QmsSystemDocument"),
     "QMS_INTERNAL_AUDIT_CODE": ("apps.kuaizhizao.models.qms_internal_audit", "QmsInternalAudit"),
+    "QMS_NONCONFORMITY_REPORT_CODE": (
+        "apps.kuaizhizao.models.qms_nonconformity_report",
+        "QmsNonconformityReport",
+    ),
     "QMS_MANAGEMENT_REVIEW_CODE": ("apps.kuaizhizao.models.qms_management_review", "QmsManagementReview"),
     "FAI_ORDER_CODE": ("apps.kuaizhizao.models.fai_order", "FaiOrder"),
     "DRAWING_BALLOON_SHEET_CODE": (

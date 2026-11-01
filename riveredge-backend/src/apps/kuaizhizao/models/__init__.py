@@ -81,7 +81,17 @@ from .qms_document_clause import QmsDocumentClause
 from .qms_audit_clause import QmsAuditClause
 from .qms_review_standard import QmsReviewStandard
 from .qms_system_document import QmsSystemDocument
+from .qms_system_document_circulation import QmsSystemDocumentCirculation
 from .qms_system_document_version import QmsSystemDocumentVersion
+from .qms_internal_audit_annual_plan import QmsInternalAuditAnnualPlan
+from .qms_internal_audit_checklist_item import QmsInternalAuditChecklistItem
+from .qms_nonconformity_report import QmsNonconformityReport
+from .qms_corrective_action import QmsCorrectiveAction
+from .qms_management_review_resolution import QmsManagementReviewResolution
+from .qms_quality_objective import QmsQualityObjective, QmsQualityObjectiveLine
+from .qms_legal_regulation import QmsLegalRegulation
+from .qms_external_audit import QmsExternalAudit
+from .qms_certificate import QmsCertificate
 from .spc_sample import SPCSample
 
 # 仓储管理模块
@@ -352,8 +362,12 @@ __all__ = [
     'FaiOrder',
     'FaiCharacteristic',
     'QmsSystemDocument',
+    'QmsSystemDocumentCirculation',
     'QmsSystemDocumentVersion',
     'QmsInternalAudit',
+    'QmsInternalAuditAnnualPlan',
+    'QmsInternalAuditChecklistItem',
+    'QmsNonconformityReport',
     'QmsManagementReview',
     'SPCSample',
 

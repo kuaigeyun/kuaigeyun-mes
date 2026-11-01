@@ -41,13 +41,14 @@ import {
   QMS_DOC_TYPE_OPTIONS,
 } from '../qms/qmsMeta';
 import QmsClauseSelect from '../qms/QmsClauseSelect';
+import SystemDocumentCirculationModal from './SystemDocumentCirculationModal';
 import { buildListPageHelpViewConfig } from '../../../../../components/page-help-wiki';
 import { hasDocumentGlobalView } from '../../../../../utils/permissionContract';
 import { useCurrentUser } from '../../../../../hooks/useCurrentUser';
 
 const RESOURCE = 'kuaizhizao:quality-management-system-documents';
 
-type CatalogZone = 'formal' | 'pending';
+type CatalogZone = 'formal' | 'pending' | 'review_due';
 
 const SystemDocumentsPage: React.FC = () => {
   const { t } = useTranslation();
@@ -63,6 +64,7 @@ const SystemDocumentsPage: React.FC = () => {
   const [historyRows, setHistoryRows] = useState<QmsSystemDocumentVersion[]>([]);
   const [historyAudience, setHistoryAudience] = useState('');
   const [historyLoading, setHistoryLoading] = useState(false);
+  const [circulationDoc, setCirculationDoc] = useState<QmsSystemDocument | null>(null);
   const { canCreate, canUpdate, canDelete, canAction } = useResourcePermissions(RESOURCE);
   const canPublish = !!canAction?.('publish');
   const canSubmit = !!canAction?.('submit');
@@ -116,12 +118,6 @@ const SystemDocumentsPage: React.FC = () => {
     const items = standardsEnvelope?.items ?? [];
     return Object.fromEntries(items.map((s) => [s.id, { text: s.code }]));
   }, [standardsEnvelope?.items]);
-
-  const isReviewDue = useCallback((row: QmsSystemDocument) => {
-    if (row.status !== 'effective' || !row.next_review_at) return false;
-    const due = new Date(row.next_review_at).getTime();
-    return Number.isFinite(due) && due <= Date.now();
-  }, []);
 
   const openVersionHistory = useCallback(
     async (row: QmsSystemDocument) => {
@@ -226,11 +222,21 @@ const SystemDocumentsPage: React.FC = () => {
             hideInSearch: true,
             render: (_, row) => {
               const text = formatDateTimeBySiteSetting(row.next_review_at) || '-';
-              if (isReviewDue(row)) {
+              if (row.review_due) {
                 return <MarkerTag color="warning">{text}</MarkerTag>;
               }
               return text;
             },
+          },
+          {
+            title: t('app.kuaizhizao.quality.qms.circulation.outstandingColumn'),
+            dataIndex: 'outstanding_copies',
+            width: 96,
+            minWidth: 96,
+            uniTableKeepWidth: true,
+            resizable: false,
+            hideInSearch: true,
+            render: (_, row) => row.outstanding_copies ?? 0,
           },
           {
             title: t('common.status'),
@@ -238,7 +244,7 @@ const SystemDocumentsPage: React.FC = () => {
             dataIndex: 'status',
             fixed: 'right',
             valueEnum: statusEnum,
-            hideInSearch: zone === 'formal',
+            hideInSearch: zone === 'formal' || zone === 'review_due',
             render: (_, row) =>
               renderDocumentStatusTag(
                 statusEnum[row.status]?.text || row.status || '-',
@@ -251,6 +257,14 @@ const SystemDocumentsPage: React.FC = () => {
             fixed: 'right',
             hideInSearch: true,
             render: (_, row) => [
+              <Button
+                key="circulation"
+                {...rowActionKind('read')}
+                {...rowActionLabelKeep()}
+                onClick={() => setCirculationDoc(row)}
+              >
+                {t('app.kuaizhizao.quality.qms.circulation.action')}
+              </Button>,
               <Button
                 key="history"
                 {...rowActionKind('read')}
@@ -369,7 +383,6 @@ const SystemDocumentsPage: React.FC = () => {
       canSubmit,
       canReject,
       canUpdate,
-      isReviewDue,
       messageApi,
       openVersionHistory,
       statusEnum,
@@ -402,7 +415,7 @@ const SystemDocumentsPage: React.FC = () => {
           rowKey="id"
           columns={columns}
           showAdvancedSearch
-          columnPersistenceId="apps.kuaizhizao.pages.quality-management.system-documents-width-v6"
+          columnPersistenceId="apps.kuaizhizao.pages.quality-management.system-documents-width-v7"
           skipFuzzyPinyinClientFilter
           params={{ zone }}
           beforeSearchButtons={
@@ -413,6 +426,7 @@ const SystemDocumentsPage: React.FC = () => {
               onChange={(v) => setZone(v as CatalogZone)}
               options={[
                 { label: t('app.kuaizhizao.quality.qms.zone.formal'), value: 'formal' },
+                { label: t('app.kuaizhizao.quality.qms.zone.reviewDue'), value: 'review_due' },
                 { label: t('app.kuaizhizao.quality.qms.zone.pending'), value: 'pending' },
               ]}
             />
@@ -460,7 +474,8 @@ const SystemDocumentsPage: React.FC = () => {
                 standardIdRaw != null && Number.isFinite(Number(standardIdRaw))
                   ? Number(standardIdRaw)
                   : undefined,
-              zone,
+              zone: zone === 'review_due' ? 'formal' : zone,
+              review_due: zone === 'review_due' ? true : undefined,
             });
             return { success: true, data: res.items || [], total: res.total || 0 };
           }}
@@ -535,6 +550,14 @@ const SystemDocumentsPage: React.FC = () => {
             ]}
           />
         </Modal>
+
+        <SystemDocumentCirculationModal
+          open={circulationDoc != null}
+          document={circulationDoc}
+          canUpdate={canUpdate}
+          onClose={() => setCirculationDoc(null)}
+          onChanged={() => actionRef.current?.reload()}
+        />
 
         <FormModalTemplate
           title={

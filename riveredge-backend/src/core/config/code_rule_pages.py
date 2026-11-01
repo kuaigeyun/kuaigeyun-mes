@@ -1374,6 +1374,18 @@ CODE_RULE_PAGES: List[CodeRulePageConfig] = [
         "allow_manual_edit": True,
     },
     {
+        "page_code": "kuaizhizao-quality-nonconformity-report",
+        "page_name": "不符合报告",
+        "page_path": "/apps/kuaizhizao/quality-management/nonconformity-reports",
+        "code_field": "report_code",
+        "code_field_label": "不符合报告编号",
+        "module": "快格轻制造",
+        "module_icon": "tool",
+        "auto_generate": True,
+        "rule_code": "QMS_NONCONFORMITY_REPORT_CODE",
+        "allow_manual_edit": True,
+    },
+    {
         "page_code": "kuaizhizao-quality-management-review",
         "page_name": "管理评审",
         "page_path": "/apps/kuaizhizao/quality-management/management-reviews",

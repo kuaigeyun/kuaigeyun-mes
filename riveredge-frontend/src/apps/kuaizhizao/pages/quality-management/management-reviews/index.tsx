@@ -7,7 +7,7 @@ import {
   ProFormText,
   ProFormTextArea,
 } from '@ant-design/pro-components';
-import { App, Button, Col, Empty, Row, Tag, Alert } from 'antd';
+import { App, Button, Col, Empty, Row, Tag, Alert, Table } from 'antd';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import CodeField from '../../../../../components/code-field';
@@ -23,13 +23,27 @@ import { formatDateTimeBySiteSetting } from '../../../../../utils/format';
 import { pickListSearchKeyword, pickSearchString } from '../../../../../utils/tableQueryKey';
 import DocumentAttachmentsField from '../../../components/DocumentAttachmentsField';
 import { mapAttachmentsToUploadList, normalizeDocumentAttachments } from '../../../utils/documentAttachments';
-import { qualityQmsApi, QmsManagementReview } from '../../../services/quality-qms';
+import {
+  qualityQmsApi,
+  QmsManagementReview,
+  type QmsEvidenceLink,
+} from '../../../services/quality-qms';
 import { buildDocumentListHelpViewConfig, DOCUMENT_LIST_HELP_KEYS } from '../../../../../components/page-help-wiki';
 import { parseEvidenceLinksText, stringifyEvidenceLinks, QMS_REVIEW_STATUS_OPTIONS } from '../qms/qmsMeta';
 import QmsReviewInputLinksField, {
   mergeReviewInputLinks,
   splitReviewInputLinks,
 } from '../qms/QmsReviewInputLinksField';
+import ManagementReviewResolutionsPanel from './ManagementReviewResolutionsPanel';
+
+type BroughtDoc = {
+  ref_type: string;
+  ref_id: number;
+  ref_code?: string | null;
+  ref_name?: string | null;
+  status?: string | null;
+  note?: string | null;
+};
 
 const RESOURCE = 'kuaizhizao:quality-management-management-reviews';
 
@@ -46,11 +60,13 @@ const ManagementReviewsPage: React.FC = () => {
   const [inputAuditIds, setInputAuditIds] = useState<number[]>([]);
   const [inputNcIds, setInputNcIds] = useState<number[]>([]);
   const [inputEightDIds, setInputEightDIds] = useState<number[]>([]);
-  const inputLinkCacheRef = useRef<Map<string, import('../../../services/quality-qms').QmsEvidenceLink>>(
-    new Map(),
-  );
-  const otherInputLinksRef = useRef<import('../../../services/quality-qms').QmsEvidenceLink[]>([]);
+  const [broughtDocs, setBroughtDocs] = useState<BroughtDoc[]>([]);
+  const inputLinkCacheRef = useRef<Map<string, QmsEvidenceLink>>(new Map());
+  const otherInputLinksRef = useRef<QmsEvidenceLink[]>([]);
   const { canCreate, canUpdate, canDelete } = useResourcePermissions(RESOURCE);
+  const { canCreate: canCreateCa } = useResourcePermissions(
+    'kuaizhizao:quality-management-corrective-actions',
+  );
 
   const { data: standardsEnvelope } = useQuery({
     queryKey: ['qms-standards'],
@@ -79,6 +95,8 @@ const ManagementReviewsPage: React.FC = () => {
       setInputAuditIds([]);
       setInputNcIds([]);
       setInputEightDIds([]);
+      setBroughtDocs([]);
+      setInputSummaryText('');
       otherInputLinksRef.current = [];
     }, 0);
   }, []);
@@ -90,24 +108,54 @@ const ManagementReviewsPage: React.FC = () => {
     setInputSummaryLoading(true);
     try {
       const reviewDate = formRef.current?.getFieldValue?.('review_date');
-      const res = await qualityQmsApi.managementReviews.inputSummary(
-        reviewDate
-          ? {
-              period_end: reviewDate,
-            }
-          : undefined,
-      );
+      const res = await qualityQmsApi.managementReviews.inputSummary({
+        ...(reviewDate ? { period_end: reviewDate } : {}),
+        ...(editing?.id ? { current_review_id: editing.id } : {}),
+      });
       setInputSummaryText(res.summary_text || '');
       const current = formRef.current?.getFieldValue?.('inputs_summary');
       if (!String(current || '').trim()) {
         formRef.current?.setFieldsValue({ inputs_summary: res.summary_text });
+      }
+
+      const docs = [
+        ...(res.documents || []),
+        ...(res.open_resolutions_from_last || []),
+        ...(res.quality_objectives_unmet || []),
+      ];
+      setBroughtDocs(docs);
+
+      const nextOther = [...otherInputLinksRef.current];
+      const otherKeys = new Set(nextOther.map((l) => `${l.ref_type}:${l.ref_id ?? ''}`));
+      const auditIdsToAdd: number[] = [];
+
+      for (const doc of docs) {
+        const link: QmsEvidenceLink = {
+          ref_type: doc.ref_type,
+          ref_id: doc.ref_id,
+          ref_code: doc.ref_code,
+          ref_name: doc.ref_name,
+          note: doc.note,
+        };
+        const key = `${doc.ref_type}:${doc.ref_id}`;
+        inputLinkCacheRef.current.set(key, link);
+        if (doc.ref_type === 'qms_internal_audit') {
+          auditIdsToAdd.push(doc.ref_id);
+        } else if (!otherKeys.has(key)) {
+          nextOther.push(link);
+          otherKeys.add(key);
+        }
+      }
+      otherInputLinksRef.current = nextOther;
+      if (auditIdsToAdd.length) {
+        setInputAuditIds((prev) => Array.from(new Set([...prev, ...auditIdsToAdd])));
       }
     } catch (e: any) {
       messageApi.error(e?.message || t('common.loadFailed'));
     } finally {
       setInputSummaryLoading(false);
     }
-  }, [messageApi, t]);
+  }, [editing?.id, messageApi, t]);
 
   const columns: ProColumns<QmsManagementReview>[] = useMemo(
     () =>
@@ -189,6 +237,8 @@ const ManagementReviewsPage: React.FC = () => {
                   onClick={() => {
                     setEditing(row);
                     setOpen(true);
+                    setBroughtDocs([]);
+                    setInputSummaryText('');
                     const split = splitReviewInputLinks(row.input_links);
                     otherInputLinksRef.current = split.other;
                     setInputDocIds(split.docIds);
@@ -216,7 +266,7 @@ const ManagementReviewsPage: React.FC = () => {
                   onClick={async () => {
                     await qualityQmsApi.managementReviews.delete(row.id);
                     messageApi.success(t('common.deleteSuccess'));
-    actionRef.current?.reload();
+                    actionRef.current?.reload();
                   }}
                 />
               ) : null,
@@ -286,6 +336,8 @@ const ManagementReviewsPage: React.FC = () => {
           onClose={() => {
             setOpen(false);
             setEditing(null);
+            setBroughtDocs([]);
+            setInputSummaryText('');
           }}
           onFinish={async (values) => {
             try {
@@ -308,11 +360,15 @@ const ManagementReviewsPage: React.FC = () => {
               if (editing?.id) {
                 await qualityQmsApi.managementReviews.update(editing.id, payload);
               } else {
-                await qualityQmsApi.managementReviews.create(payload);
+                const created = await qualityQmsApi.managementReviews.create(payload);
+                setEditing(created);
+                messageApi.success(t('common.saveSuccess'));
+                actionRef.current?.reload();
+                return false;
               }
               messageApi.success(t('common.saveSuccess'));
               setOpen(false);
-    actionRef.current?.reload();
+              actionRef.current?.reload();
               return true;
             } catch (e: any) {
               messageApi.error(e?.message || t('common.saveFailed'));
@@ -381,13 +437,43 @@ const ManagementReviewsPage: React.FC = () => {
                 fieldProps={{ rows: 3 }}
               />
             </Col>
-            <Col span={24}>
-              <ProFormTextArea
-                name="outputs_summary"
-                label={t('app.kuaizhizao.quality.qms.outputsSummary')}
-                fieldProps={{ rows: 3 }}
-              />
-            </Col>
+            {broughtDocs.length ? (
+              <Col span={24}>
+                <Table<BroughtDoc>
+                  size="small"
+                  pagination={false}
+                  rowKey={(r) => `${r.ref_type}-${r.ref_id}`}
+                  style={{ marginBottom: 12 }}
+                  dataSource={broughtDocs}
+                  columns={[
+                    {
+                      title: t('app.kuaizhizao.quality.qms.broughtDocType'),
+                      dataIndex: 'ref_type',
+                      width: 140,
+                      render: (v) => t(`app.kuaizhizao.quality.qms.broughtType.${v}`, { defaultValue: v }),
+                    },
+                    {
+                      title: t('app.kuaizhizao.quality.qms.broughtDocCode'),
+                      dataIndex: 'ref_code',
+                      width: 140,
+                      render: (v) => v || '-',
+                    },
+                    {
+                      title: t('app.kuaizhizao.quality.qms.broughtDocName'),
+                      dataIndex: 'ref_name',
+                      ellipsis: true,
+                      render: (v) => v || '-',
+                    },
+                    {
+                      title: t('common.status'),
+                      dataIndex: 'status',
+                      width: 100,
+                      render: (v) => v || '-',
+                    },
+                  ]}
+                />
+              </Col>
+            ) : null}
             <Col span={24}>
               <QmsReviewInputLinksField
                 docIds={inputDocIds}
@@ -419,6 +505,33 @@ const ManagementReviewsPage: React.FC = () => {
                 name="calibration_refs_text"
                 label={t('app.kuaizhizao.quality.qms.calibrationRefs')}
                 tooltip={t('app.kuaizhizao.quality.qms.crossAppRefsHint')}
+                fieldProps={{ rows: 2 }}
+              />
+            </Col>
+          </Row>
+
+          {editing?.id ? (
+            <div style={{ marginTop: 16, marginBottom: 16 }}>
+              <ManagementReviewResolutionsPanel
+                reviewId={editing.id}
+                canUpdate={canUpdate}
+                canCreateCa={canCreateCa}
+              />
+            </div>
+          ) : (
+            <Alert
+              type="info"
+              showIcon
+              style={{ marginTop: 16, marginBottom: 16 }}
+              title={t('app.kuaizhizao.quality.qms.resolutionSaveHint')}
+            />
+          )}
+
+          <Row gutter={16}>
+            <Col span={24}>
+              <ProFormTextArea
+                name="outputs_summary"
+                label={t('app.kuaizhizao.quality.qms.outputsSummaryOptional')}
                 fieldProps={{ rows: 2 }}
               />
             </Col>

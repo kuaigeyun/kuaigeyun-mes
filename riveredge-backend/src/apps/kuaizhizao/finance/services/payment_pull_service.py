@@ -434,12 +434,12 @@ class PaymentPullService(AppBaseService[Payment]):
         )
         if not payable:
             return
+        # DocumentRelation 无 soft-delete 字段，禁止 deleted_at__isnull
         relations = await DocumentRelation.filter(
             tenant_id=tenant_id,
             source_type="payable",
             source_id=int(payable_id),
             target_type="payment",
-            deleted_at__isnull=True,
         ).all()
         payment_ids = [int(rel.target_id) for rel in relations if rel.target_id]
         if not payment_ids:
@@ -487,7 +487,6 @@ class PaymentPullService(AppBaseService[Payment]):
             source_type="payable",
             target_type="payment",
             target_id=payment_id,
-            deleted_at__isnull=True,
         ).first()
         if not rel or not rel.source_id:
             return payment

@@ -44,6 +44,49 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'qms-objectives-legal-external-r01',
+    date: '2026-11-01',
+    type: 'feature',
+    titleKey: 'pages.dashboard.updateLog.entries.qms-objectives-legal-external-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.qms-objectives-legal-external-r01.description',
+  },
+  {
+    id: 'payment-document-relation-no-deleted-at-r01',
+    date: '2026-11-01',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.payment-document-relation-no-deleted-at-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.payment-document-relation-no-deleted-at-r01.description',
+  },
+  {
+    id: 'qms-management-review-resolutions-r01',
+    date: '2026-11-01',
+    type: 'feature',
+    titleKey: 'pages.dashboard.updateLog.entries.qms-management-review-resolutions-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.qms-management-review-resolutions-r01.description',
+  },
+  {
+    id: 'qms-corrective-actions-r01',
+    date: '2026-11-01',
+    type: 'feature',
+    titleKey: 'pages.dashboard.updateLog.entries.qms-corrective-actions-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.qms-corrective-actions-r01.description',
+  },
+  {
+    id: 'qms-internal-audit-checklist-nc-r01',
+    date: '2026-11-01',
+    type: 'feature',
+    titleKey: 'pages.dashboard.updateLog.entries.qms-internal-audit-checklist-nc-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.qms-internal-audit-checklist-nc-r01.description',
+  },
+  {
+    id: 'qms-system-document-circulation-r01',
+    date: '2026-11-01',
+    type: 'feature',
+    titleKey: 'pages.dashboard.updateLog.entries.qms-system-document-circulation-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.qms-system-document-circulation-r01.description',
+  },
+  {
     id: 'menu-sync-prompt-close-after-sync-r01',
     date: '2026-11-01',
     type: 'fix',

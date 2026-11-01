@@ -479,12 +479,12 @@ class ReceiptPullService(AppBaseService[Receipt]):
         )
         if not receivable:
             return
+        # DocumentRelation 无 soft-delete 字段，禁止 deleted_at__isnull
         relations = await DocumentRelation.filter(
             tenant_id=tenant_id,
             source_type="receivable",
             source_id=int(receivable_id),
             target_type="receipt",
-            deleted_at__isnull=True,
         ).all()
         receipt_ids = [int(rel.target_id) for rel in relations if rel.target_id]
         if not receipt_ids:
@@ -534,7 +534,6 @@ class ReceiptPullService(AppBaseService[Receipt]):
             source_type="receivable",
             target_type="receipt",
             target_id=receipt_id,
-            deleted_at__isnull=True,
         ).first()
         if not rel or not rel.source_id:
             return receipt

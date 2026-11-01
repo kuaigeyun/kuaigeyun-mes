@@ -57,8 +57,10 @@ import {
   type QualityComplaintStatus,
 } from '../../../services/quality-complaint';
 import { qualityImprovementApi } from '../../../services/quality-improvement';
+import { qualityQmsApi } from '../../../services/quality-qms';
 
 const RESOURCE = 'kuaizhizao:quality-complaint';
+const CA_RESOURCE = 'kuaizhizao:quality-management-corrective-actions';
 
 const BUSINESS_TYPES: QualityComplaintBusinessType[] = [
   'iqc_incoming',
@@ -100,6 +102,7 @@ const QualityComplaintsPage: React.FC = () => {
   const navigate = useNavigate();
   const { message: messageApi } = App.useApp();
   const perms = useResourcePermissions(RESOURCE);
+  const { canCreate: canCreateCa } = useResourcePermissions(CA_RESOURCE);
   const actionRef = useRef<ActionType>();
   const formRef = useRef<ProFormInstance>();
   const tableRowsRef = useRef<QualityComplaint[]>([]);
@@ -338,6 +341,30 @@ const QualityComplaintsPage: React.FC = () => {
                   {t('app.kuaizhizao.qualityComplaint.actionSubmit')}
                 </Button>
               ) : null,
+              canCreateCa &&
+              record.status !== 'closed' &&
+              record.status !== 'revoked' ? (
+                <Button
+                  key="gen-ca"
+                  type="link"
+                  size="small"
+                  onClick={async () => {
+                    try {
+                      await qualityQmsApi.correctiveActions.fromSource({
+                        source_type: 'quality_complaint',
+                        source_id: Number(record.id),
+                        problem_summary: record.title || record.description || undefined,
+                      });
+                      messageApi.success(t('app.kuaizhizao.quality.qms.messages.caCreatedFromSource'));
+                      actionRef.current?.reload();
+                    } catch (e) {
+                      messageApi.error(getApiErrorMessage(e));
+                    }
+                  }}
+                >
+                  {t('app.kuaizhizao.quality.qms.actions.generateCa')}
+                </Button>
+              ) : null,
               record.status === 'processing' ? (
                 <Button
                   key="close"
@@ -375,7 +402,7 @@ const QualityComplaintsPage: React.FC = () => {
         ],
         GLOBAL_DOC_LIST_FIELD_RANK,
       ),
-    [t, typeOptions, defectOptions, statusEnum, perms, messageApi],
+    [t, typeOptions, defectOptions, statusEnum, perms, canCreateCa, messageApi],
   );
 
   const detailColumns: ProDescriptionsItemProps<QualityComplaint>[] = useMemo(

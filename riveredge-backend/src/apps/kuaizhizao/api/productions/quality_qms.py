@@ -6,10 +6,31 @@ from fastapi import APIRouter, Depends, Query
 from datetime import datetime
 
 from apps.kuaizhizao.schemas.quality_qms import (
+    QmsInternalAuditAnnualPlanCreate,
+    QmsInternalAuditAnnualPlanListResponse,
+    QmsInternalAuditAnnualPlanResponse,
+    QmsInternalAuditAnnualPlanUpdate,
+    QmsInternalAuditChecklistItemCreate,
+    QmsInternalAuditChecklistItemListResponse,
+    QmsInternalAuditChecklistItemResponse,
+    QmsInternalAuditChecklistItemUpdate,
     QmsInternalAuditCreate,
     QmsInternalAuditListResponse,
     QmsInternalAuditResponse,
     QmsInternalAuditUpdate,
+    QmsNonconformityReportCreate,
+    QmsNonconformityReportListResponse,
+    QmsNonconformityReportResponse,
+    QmsNonconformityReportUpdate,
+    QmsCorrectiveActionCreate,
+    QmsCorrectiveActionFromSource,
+    QmsCorrectiveActionListResponse,
+    QmsCorrectiveActionResponse,
+    QmsCorrectiveActionUpdate,
+    QmsManagementReviewResolutionCreate,
+    QmsManagementReviewResolutionListResponse,
+    QmsManagementReviewResolutionResponse,
+    QmsManagementReviewResolutionUpdate,
     QmsIsoClauseComplianceSummary,
     QmsIsoClauseCreate,
     QmsIsoClauseListResponse,
@@ -24,6 +45,9 @@ from apps.kuaizhizao.schemas.quality_qms import (
     QmsManagementReviewResponse,
     QmsManagementReviewUpdate,
     QmsManagementReviewInputSummary,
+    QmsSystemDocumentCirculationCreate,
+    QmsSystemDocumentCirculationListResponse,
+    QmsSystemDocumentCirculationResponse,
     QmsSystemDocumentCreate,
     QmsSystemDocumentListResponse,
     QmsSystemDocumentResponse,
@@ -36,6 +60,22 @@ from apps.kuaizhizao.schemas.quality_qms import (
     QmsStandardListResponse,
     QmsStandardResponse,
     QmsStandardUpdate,
+    QmsQualityObjectiveCreate,
+    QmsQualityObjectiveListResponse,
+    QmsQualityObjectiveResponse,
+    QmsQualityObjectiveUpdate,
+    QmsLegalRegulationCreate,
+    QmsLegalRegulationListResponse,
+    QmsLegalRegulationResponse,
+    QmsLegalRegulationUpdate,
+    QmsExternalAuditCreate,
+    QmsExternalAuditListResponse,
+    QmsExternalAuditResponse,
+    QmsExternalAuditUpdate,
+    QmsCertificateCreate,
+    QmsCertificateListResponse,
+    QmsCertificateResponse,
+    QmsCertificateUpdate,
 )
 from apps.kuaizhizao.services.qms_iso_clause_service import iso_clause_service
 from apps.kuaizhizao.services.qms_standard_service import qms_standard_service
@@ -43,6 +83,21 @@ from apps.kuaizhizao.services.quality_qms_service import (
     QmsInternalAuditService,
     QmsManagementReviewService,
     QmsSystemDocumentService,
+)
+from apps.kuaizhizao.services.qms_audit_nc_service import (
+    annual_plan_service,
+    checklist_service,
+    nonconformity_service,
+)
+from apps.kuaizhizao.services.qms_corrective_action_service import (
+    corrective_action_service,
+    resolution_service,
+)
+from apps.kuaizhizao.services.qms_phase5_service import (
+    certificate_service,
+    external_audit_service,
+    legal_regulation_service,
+    quality_objective_service,
 )
 from core.api.deps import get_current_tenant, get_current_user
 from core.api.deps.access import require_permission_codes
@@ -70,6 +125,18 @@ _AUDIT_CREATE = Depends(require_permission_codes("kuaizhizao:quality-management-
 _AUDIT_UPDATE = Depends(require_permission_codes("kuaizhizao:quality-management-internal-audits:update"))
 _AUDIT_DELETE = Depends(require_permission_codes("kuaizhizao:quality-management-internal-audits:delete"))
 
+_NC_READ = Depends(require_permission_codes("kuaizhizao:quality-management-nonconformity-reports:read"))
+_NC_CREATE = Depends(require_permission_codes("kuaizhizao:quality-management-nonconformity-reports:create"))
+_NC_UPDATE = Depends(require_permission_codes("kuaizhizao:quality-management-nonconformity-reports:update"))
+_NC_DELETE = Depends(require_permission_codes("kuaizhizao:quality-management-nonconformity-reports:delete"))
+_NC_CLOSE = Depends(require_permission_codes("kuaizhizao:quality-management-nonconformity-reports:close"))
+
+_CA_READ = Depends(require_permission_codes("kuaizhizao:quality-management-corrective-actions:read"))
+_CA_CREATE = Depends(require_permission_codes("kuaizhizao:quality-management-corrective-actions:create"))
+_CA_UPDATE = Depends(require_permission_codes("kuaizhizao:quality-management-corrective-actions:update"))
+_CA_DELETE = Depends(require_permission_codes("kuaizhizao:quality-management-corrective-actions:delete"))
+_CA_CLOSE = Depends(require_permission_codes("kuaizhizao:quality-management-corrective-actions:close"))
+
 _REVIEW_READ = Depends(require_permission_codes("kuaizhizao:quality-management-management-reviews:read"))
 _REVIEW_CREATE = Depends(require_permission_codes("kuaizhizao:quality-management-management-reviews:create"))
 _REVIEW_UPDATE = Depends(require_permission_codes("kuaizhizao:quality-management-management-reviews:update"))
@@ -80,6 +147,21 @@ _CLAUSE_CREATE = Depends(require_permission_codes("kuaizhizao:quality-management
 _CLAUSE_UPDATE = Depends(require_permission_codes("kuaizhizao:quality-management-iso-clauses:update"))
 _CLAUSE_DELETE = Depends(require_permission_codes("kuaizhizao:quality-management-iso-clauses:delete"))
 _CLAUSE_EXPORT = Depends(require_permission_codes("kuaizhizao:quality-management-iso-clauses:export"))
+
+_OBJ_READ = Depends(require_permission_codes("kuaizhizao:quality-management-quality-objectives:read"))
+_OBJ_CREATE = Depends(require_permission_codes("kuaizhizao:quality-management-quality-objectives:create"))
+_OBJ_UPDATE = Depends(require_permission_codes("kuaizhizao:quality-management-quality-objectives:update"))
+_OBJ_DELETE = Depends(require_permission_codes("kuaizhizao:quality-management-quality-objectives:delete"))
+
+_LEGAL_READ = Depends(require_permission_codes("kuaizhizao:quality-management-legal-regulations:read"))
+_LEGAL_CREATE = Depends(require_permission_codes("kuaizhizao:quality-management-legal-regulations:create"))
+_LEGAL_UPDATE = Depends(require_permission_codes("kuaizhizao:quality-management-legal-regulations:update"))
+_LEGAL_DELETE = Depends(require_permission_codes("kuaizhizao:quality-management-legal-regulations:delete"))
+
+_EXT_READ = Depends(require_permission_codes("kuaizhizao:quality-management-external-audits:read"))
+_EXT_CREATE = Depends(require_permission_codes("kuaizhizao:quality-management-external-audits:create"))
+_EXT_UPDATE = Depends(require_permission_codes("kuaizhizao:quality-management-external-audits:update"))
+_EXT_DELETE = Depends(require_permission_codes("kuaizhizao:quality-management-external-audits:delete"))
 
 
 @router.post("/qms/system-documents", response_model=QmsSystemDocumentResponse, summary="Create system document")
@@ -112,6 +194,7 @@ async def list_system_documents(
         "formal",
         description="目录分区：formal 正式目录 / pending 待审区 / all 全部（受权限约束）",
     ),
+    review_due: bool = Query(False, description="仅待复审：生效且下次复审时间已到"),
     skip: int = Query(0, ge=0),
     limit: int = Query(50, ge=1, le=500),
     _auth=_DOC_READ,
@@ -131,6 +214,7 @@ async def list_system_documents(
         doc_type=doc_type,
         standard_id=standard_id,
         zone=zone,
+        review_due=review_due,
         current_user_id=current_user.id,
         permission_codes=permission_codes,
         skip=skip,
@@ -188,6 +272,59 @@ async def list_system_document_versions(
         current_user_id=current_user.id,
         permission_codes=permission_codes,
     )
+
+
+@router.get(
+    "/qms/system-documents/{document_id}/circulations",
+    response_model=QmsSystemDocumentCirculationListResponse,
+    summary="List system document issue, recall and briefing records",
+)
+async def list_system_document_circulations(
+    document_id: int,
+    _auth=_DOC_READ,
+    tenant_id: int = Depends(get_current_tenant),
+) -> QmsSystemDocumentCirculationListResponse:
+    return await doc_service.list_circulations(tenant_id=tenant_id, document_id=document_id)
+
+
+@router.post(
+    "/qms/system-documents/{document_id}/circulations",
+    response_model=QmsSystemDocumentCirculationResponse,
+    summary="Create system document issue, recall or briefing record",
+)
+async def create_system_document_circulation(
+    document_id: int,
+    payload: QmsSystemDocumentCirculationCreate,
+    _auth=_DOC_UPDATE,
+    current_user: User = Depends(get_current_user),
+    tenant_id: int = Depends(get_current_tenant),
+) -> QmsSystemDocumentCirculationResponse:
+    return await doc_service.create_circulation(
+        tenant_id=tenant_id,
+        document_id=document_id,
+        payload=payload,
+        actor=current_user,
+    )
+
+
+@router.delete(
+    "/qms/system-documents/{document_id}/circulations/{circulation_id}",
+    summary="Delete system document circulation record",
+)
+async def delete_system_document_circulation(
+    document_id: int,
+    circulation_id: int,
+    _auth=_DOC_UPDATE,
+    current_user: User = Depends(get_current_user),
+    tenant_id: int = Depends(get_current_tenant),
+) -> dict:
+    await doc_service.delete_circulation(
+        tenant_id=tenant_id,
+        document_id=document_id,
+        circulation_id=circulation_id,
+        actor=current_user,
+    )
+    return {"success": True}
 
 
 @router.post(
@@ -320,6 +457,66 @@ async def delete_system_document(
     return {"success": True}
 
 
+@router.get(
+    "/qms/internal-audit-annual-plans",
+    response_model=QmsInternalAuditAnnualPlanListResponse,
+    summary="List internal audit annual plans",
+)
+async def list_internal_audit_annual_plans(
+    skip: int = Query(0, ge=0),
+    limit: int = Query(50, ge=1, le=500),
+    _auth=_AUDIT_READ,
+    tenant_id: int = Depends(get_current_tenant),
+) -> QmsInternalAuditAnnualPlanListResponse:
+    return await annual_plan_service.list_plans(tenant_id=tenant_id, skip=skip, limit=limit)
+
+
+@router.post(
+    "/qms/internal-audit-annual-plans",
+    response_model=QmsInternalAuditAnnualPlanResponse,
+    summary="Create internal audit annual plan",
+)
+async def create_internal_audit_annual_plan(
+    payload: QmsInternalAuditAnnualPlanCreate,
+    _auth=_AUDIT_CREATE,
+    current_user: User = Depends(get_current_user),
+    tenant_id: int = Depends(get_current_tenant),
+) -> QmsInternalAuditAnnualPlanResponse:
+    return await annual_plan_service.create_plan(
+        tenant_id=tenant_id, payload=payload, actor=current_user
+    )
+
+
+@router.put(
+    "/qms/internal-audit-annual-plans/{plan_id}",
+    response_model=QmsInternalAuditAnnualPlanResponse,
+    summary="Update internal audit annual plan",
+)
+async def update_internal_audit_annual_plan(
+    plan_id: int,
+    payload: QmsInternalAuditAnnualPlanUpdate,
+    _auth=_AUDIT_UPDATE,
+    current_user: User = Depends(get_current_user),
+    tenant_id: int = Depends(get_current_tenant),
+) -> QmsInternalAuditAnnualPlanResponse:
+    return await annual_plan_service.update_plan(
+        tenant_id=tenant_id, plan_id=plan_id, payload=payload, actor=current_user
+    )
+
+
+@router.delete("/qms/internal-audit-annual-plans/{plan_id}", summary="Delete internal audit annual plan")
+async def delete_internal_audit_annual_plan(
+    plan_id: int,
+    _auth=_AUDIT_DELETE,
+    current_user: User = Depends(get_current_user),
+    tenant_id: int = Depends(get_current_tenant),
+):
+    await annual_plan_service.delete_plan(
+        tenant_id=tenant_id, plan_id=plan_id, actor=current_user
+    )
+    return {"success": True}
+
+
 @router.post("/qms/internal-audits", response_model=QmsInternalAuditResponse, summary="Create internal audit")
 async def create_internal_audit(
     payload: QmsInternalAuditCreate,
@@ -335,6 +532,7 @@ async def list_internal_audits(
     keyword: Optional[str] = Query(None),
     status: Optional[str] = Query(None),
     standard_id: Optional[int] = Query(None),
+    annual_plan_id: Optional[int] = Query(None),
     skip: int = Query(0, ge=0),
     limit: int = Query(50, ge=1, le=500),
     _auth=_AUDIT_READ,
@@ -346,6 +544,7 @@ async def list_internal_audits(
         keyword=keyword,
         status=status,
         standard_id=standard_id,
+        annual_plan_id=annual_plan_id,
         skip=skip,
         limit=limit,
     )
@@ -384,6 +583,377 @@ async def delete_internal_audit(
     tenant_id: int = Depends(get_current_tenant),
 ):
     await audit_service.delete_audit(tenant_id=tenant_id, audit_id=audit_id)
+    return {"success": True}
+
+
+@router.get(
+    "/qms/internal-audits/{audit_id}/checklist-items",
+    response_model=QmsInternalAuditChecklistItemListResponse,
+    summary="List internal audit checklist items",
+)
+async def list_internal_audit_checklist_items(
+    audit_id: int,
+    _auth=_AUDIT_READ,
+    tenant_id: int = Depends(get_current_tenant),
+) -> QmsInternalAuditChecklistItemListResponse:
+    return await checklist_service.list_items(tenant_id=tenant_id, audit_id=audit_id)
+
+
+@router.post(
+    "/qms/internal-audits/{audit_id}/checklist-items",
+    response_model=QmsInternalAuditChecklistItemResponse,
+    summary="Create internal audit checklist item",
+)
+async def create_internal_audit_checklist_item(
+    audit_id: int,
+    payload: QmsInternalAuditChecklistItemCreate,
+    _auth=_AUDIT_UPDATE,
+    current_user: User = Depends(get_current_user),
+    tenant_id: int = Depends(get_current_tenant),
+) -> QmsInternalAuditChecklistItemResponse:
+    return await checklist_service.create_item(
+        tenant_id=tenant_id, audit_id=audit_id, payload=payload, actor=current_user
+    )
+
+
+@router.put(
+    "/qms/internal-audits/{audit_id}/checklist-items/{item_id}",
+    response_model=QmsInternalAuditChecklistItemResponse,
+    summary="Update internal audit checklist item",
+)
+async def update_internal_audit_checklist_item(
+    audit_id: int,
+    item_id: int,
+    payload: QmsInternalAuditChecklistItemUpdate,
+    _auth=_AUDIT_UPDATE,
+    current_user: User = Depends(get_current_user),
+    tenant_id: int = Depends(get_current_tenant),
+) -> QmsInternalAuditChecklistItemResponse:
+    return await checklist_service.update_item(
+        tenant_id=tenant_id,
+        audit_id=audit_id,
+        item_id=item_id,
+        payload=payload,
+        actor=current_user,
+    )
+
+
+@router.delete(
+    "/qms/internal-audits/{audit_id}/checklist-items/{item_id}",
+    summary="Delete internal audit checklist item",
+)
+async def delete_internal_audit_checklist_item(
+    audit_id: int,
+    item_id: int,
+    _auth=_AUDIT_UPDATE,
+    current_user: User = Depends(get_current_user),
+    tenant_id: int = Depends(get_current_tenant),
+):
+    await checklist_service.delete_item(
+        tenant_id=tenant_id, audit_id=audit_id, item_id=item_id, actor=current_user
+    )
+    return {"success": True}
+
+
+@router.get(
+    "/qms/nonconformity-reports",
+    response_model=QmsNonconformityReportListResponse,
+    summary="List nonconformity reports",
+)
+async def list_nonconformity_reports(
+    keyword: Optional[str] = Query(None),
+    status: Optional[str] = Query(None),
+    source_type: Optional[str] = Query(None),
+    source_id: Optional[int] = Query(None),
+    skip: int = Query(0, ge=0),
+    limit: int = Query(50, ge=1, le=500),
+    _auth=_NC_READ,
+    tenant_id: int = Depends(get_current_tenant),
+) -> QmsNonconformityReportListResponse:
+    return await nonconformity_service.list_reports(
+        tenant_id=tenant_id,
+        keyword=keyword,
+        status=status,
+        source_type=source_type,
+        source_id=source_id,
+        skip=skip,
+        limit=limit,
+    )
+
+
+@router.post(
+    "/qms/nonconformity-reports",
+    response_model=QmsNonconformityReportResponse,
+    summary="Create nonconformity report",
+)
+async def create_nonconformity_report(
+    payload: QmsNonconformityReportCreate,
+    _auth=_NC_CREATE,
+    current_user: User = Depends(get_current_user),
+    tenant_id: int = Depends(get_current_tenant),
+) -> QmsNonconformityReportResponse:
+    return await nonconformity_service.create_report(
+        tenant_id=tenant_id, payload=payload, actor=current_user
+    )
+
+
+@router.get(
+    "/qms/nonconformity-reports/{report_id}",
+    response_model=QmsNonconformityReportResponse,
+    summary="Get nonconformity report",
+)
+async def get_nonconformity_report(
+    report_id: int,
+    _auth=_NC_READ,
+    tenant_id: int = Depends(get_current_tenant),
+) -> QmsNonconformityReportResponse:
+    return await nonconformity_service.get_report(tenant_id=tenant_id, report_id=report_id)
+
+
+@router.put(
+    "/qms/nonconformity-reports/{report_id}",
+    response_model=QmsNonconformityReportResponse,
+    summary="Update nonconformity report",
+)
+async def update_nonconformity_report(
+    report_id: int,
+    payload: QmsNonconformityReportUpdate,
+    _auth=_NC_UPDATE,
+    current_user: User = Depends(get_current_user),
+    tenant_id: int = Depends(get_current_tenant),
+) -> QmsNonconformityReportResponse:
+    return await nonconformity_service.update_report(
+        tenant_id=tenant_id, report_id=report_id, payload=payload, actor=current_user
+    )
+
+
+@router.post(
+    "/qms/nonconformity-reports/{report_id}/close",
+    response_model=QmsNonconformityReportResponse,
+    summary="Close nonconformity report",
+)
+async def close_nonconformity_report(
+    report_id: int,
+    payload: QmsNonconformityReportUpdate,
+    _auth=_NC_CLOSE,
+    current_user: User = Depends(get_current_user),
+    tenant_id: int = Depends(get_current_tenant),
+) -> QmsNonconformityReportResponse:
+    data = payload.model_dump(exclude_unset=True)
+    data["status"] = "closed"
+    return await nonconformity_service.update_report(
+        tenant_id=tenant_id,
+        report_id=report_id,
+        payload=QmsNonconformityReportUpdate(**data),
+        actor=current_user,
+    )
+
+
+@router.delete("/qms/nonconformity-reports/{report_id}", summary="Delete nonconformity report")
+async def delete_nonconformity_report(
+    report_id: int,
+    _auth=_NC_DELETE,
+    current_user: User = Depends(get_current_user),
+    tenant_id: int = Depends(get_current_tenant),
+):
+    await nonconformity_service.delete_report(
+        tenant_id=tenant_id, report_id=report_id, actor=current_user
+    )
+    return {"success": True}
+
+
+@router.get(
+    "/qms/corrective-actions",
+    response_model=QmsCorrectiveActionListResponse,
+    summary="List corrective actions",
+)
+async def list_corrective_actions(
+    keyword: Optional[str] = Query(None),
+    status: Optional[str] = Query(None),
+    source_type: Optional[str] = Query(None),
+    source_id: Optional[int] = Query(None),
+    skip: int = Query(0, ge=0),
+    limit: int = Query(50, ge=1, le=500),
+    _auth=_CA_READ,
+    tenant_id: int = Depends(get_current_tenant),
+) -> QmsCorrectiveActionListResponse:
+    return await corrective_action_service.list_actions(
+        tenant_id=tenant_id,
+        keyword=keyword,
+        status=status,
+        source_type=source_type,
+        source_id=source_id,
+        skip=skip,
+        limit=limit,
+    )
+
+
+@router.post(
+    "/qms/corrective-actions",
+    response_model=QmsCorrectiveActionResponse,
+    summary="Create corrective action",
+)
+async def create_corrective_action(
+    payload: QmsCorrectiveActionCreate,
+    _auth=_CA_CREATE,
+    current_user: User = Depends(get_current_user),
+    tenant_id: int = Depends(get_current_tenant),
+) -> QmsCorrectiveActionResponse:
+    return await corrective_action_service.create_action(
+        tenant_id=tenant_id, payload=payload, actor=current_user
+    )
+
+
+@router.post(
+    "/qms/corrective-actions/from-source",
+    response_model=QmsCorrectiveActionResponse,
+    summary="Create corrective action from source document",
+)
+async def create_corrective_action_from_source(
+    payload: QmsCorrectiveActionFromSource,
+    _auth=_CA_CREATE,
+    current_user: User = Depends(get_current_user),
+    tenant_id: int = Depends(get_current_tenant),
+) -> QmsCorrectiveActionResponse:
+    return await corrective_action_service.create_from_source(
+        tenant_id=tenant_id, payload=payload, actor=current_user
+    )
+
+
+@router.get(
+    "/qms/corrective-actions/{action_id}",
+    response_model=QmsCorrectiveActionResponse,
+    summary="Get corrective action",
+)
+async def get_corrective_action(
+    action_id: int,
+    _auth=_CA_READ,
+    tenant_id: int = Depends(get_current_tenant),
+) -> QmsCorrectiveActionResponse:
+    return await corrective_action_service.get_action(tenant_id=tenant_id, action_id=action_id)
+
+
+@router.put(
+    "/qms/corrective-actions/{action_id}",
+    response_model=QmsCorrectiveActionResponse,
+    summary="Update corrective action",
+)
+async def update_corrective_action(
+    action_id: int,
+    payload: QmsCorrectiveActionUpdate,
+    _auth=_CA_UPDATE,
+    current_user: User = Depends(get_current_user),
+    tenant_id: int = Depends(get_current_tenant),
+) -> QmsCorrectiveActionResponse:
+    return await corrective_action_service.update_action(
+        tenant_id=tenant_id, action_id=action_id, payload=payload, actor=current_user
+    )
+
+
+@router.post(
+    "/qms/corrective-actions/{action_id}/close",
+    response_model=QmsCorrectiveActionResponse,
+    summary="Close corrective action",
+)
+async def close_corrective_action(
+    action_id: int,
+    payload: QmsCorrectiveActionUpdate,
+    _auth=_CA_CLOSE,
+    current_user: User = Depends(get_current_user),
+    tenant_id: int = Depends(get_current_tenant),
+) -> QmsCorrectiveActionResponse:
+    data = payload.model_dump(exclude_unset=True)
+    data["status"] = "closed"
+    return await corrective_action_service.update_action(
+        tenant_id=tenant_id,
+        action_id=action_id,
+        payload=QmsCorrectiveActionUpdate(**data),
+        actor=current_user,
+    )
+
+
+@router.delete("/qms/corrective-actions/{action_id}", summary="Delete corrective action")
+async def delete_corrective_action(
+    action_id: int,
+    _auth=_CA_DELETE,
+    current_user: User = Depends(get_current_user),
+    tenant_id: int = Depends(get_current_tenant),
+):
+    await corrective_action_service.delete_action(
+        tenant_id=tenant_id, action_id=action_id, actor=current_user
+    )
+    return {"success": True}
+
+
+@router.get(
+    "/qms/management-reviews/{review_id}/resolutions",
+    response_model=QmsManagementReviewResolutionListResponse,
+    summary="List management review resolutions",
+)
+async def list_management_review_resolutions(
+    review_id: int,
+    _auth=_REVIEW_READ,
+    tenant_id: int = Depends(get_current_tenant),
+) -> QmsManagementReviewResolutionListResponse:
+    return await resolution_service.list_resolutions(tenant_id=tenant_id, review_id=review_id)
+
+
+@router.post(
+    "/qms/management-reviews/{review_id}/resolutions",
+    response_model=QmsManagementReviewResolutionResponse,
+    summary="Create management review resolution",
+)
+async def create_management_review_resolution(
+    review_id: int,
+    payload: QmsManagementReviewResolutionCreate,
+    _auth=_REVIEW_UPDATE,
+    current_user: User = Depends(get_current_user),
+    tenant_id: int = Depends(get_current_tenant),
+) -> QmsManagementReviewResolutionResponse:
+    return await resolution_service.create_resolution(
+        tenant_id=tenant_id, review_id=review_id, payload=payload, actor=current_user
+    )
+
+
+@router.put(
+    "/qms/management-reviews/{review_id}/resolutions/{resolution_id}",
+    response_model=QmsManagementReviewResolutionResponse,
+    summary="Update management review resolution",
+)
+async def update_management_review_resolution(
+    review_id: int,
+    resolution_id: int,
+    payload: QmsManagementReviewResolutionUpdate,
+    _auth=_REVIEW_UPDATE,
+    current_user: User = Depends(get_current_user),
+    tenant_id: int = Depends(get_current_tenant),
+) -> QmsManagementReviewResolutionResponse:
+    return await resolution_service.update_resolution(
+        tenant_id=tenant_id,
+        review_id=review_id,
+        resolution_id=resolution_id,
+        payload=payload,
+        actor=current_user,
+    )
+
+
+@router.delete(
+    "/qms/management-reviews/{review_id}/resolutions/{resolution_id}",
+    summary="Delete management review resolution",
+)
+async def delete_management_review_resolution(
+    review_id: int,
+    resolution_id: int,
+    _auth=_REVIEW_UPDATE,
+    current_user: User = Depends(get_current_user),
+    tenant_id: int = Depends(get_current_tenant),
+):
+    await resolution_service.delete_resolution(
+        tenant_id=tenant_id,
+        review_id=review_id,
+        resolution_id=resolution_id,
+        actor=current_user,
+    )
     return {"success": True}
 
 
@@ -428,6 +998,7 @@ async def list_management_reviews(
 async def get_management_review_input_summary(
     period_start: Optional[datetime] = Query(None, description="统计起始（站点墙钟）"),
     period_end: Optional[datetime] = Query(None, description="统计截止（站点墙钟）"),
+    current_review_id: Optional[int] = Query(None, description="当前评审ID（排除自身）"),
     _auth=_REVIEW_READ,
     current_user: User = Depends(get_current_user),
     tenant_id: int = Depends(get_current_tenant),
@@ -436,6 +1007,7 @@ async def get_management_review_input_summary(
         tenant_id=tenant_id,
         period_start=period_start,
         period_end=period_end,
+        current_review_id=current_review_id,
     )
 
 
@@ -673,3 +1245,335 @@ async def list_iso_clause_related_audits(
         tenant_id=tenant_id, clause_id=clause_id, limit=limit
     )
     return QmsIsoClauseRelatedAuditsResponse(items=items)
+
+
+@router.get(
+    "/qms/quality-objectives",
+    response_model=QmsQualityObjectiveListResponse,
+    summary="List quality objectives",
+)
+async def list_quality_objectives(
+    keyword: Optional[str] = Query(None),
+    status: Optional[str] = Query(None),
+    plan_year: Optional[int] = Query(None),
+    skip: int = Query(0, ge=0),
+    limit: int = Query(50, ge=1, le=500),
+    _auth=_OBJ_READ,
+    tenant_id: int = Depends(get_current_tenant),
+) -> QmsQualityObjectiveListResponse:
+    return await quality_objective_service.list_objectives(
+        tenant_id=tenant_id,
+        keyword=keyword,
+        status=status,
+        plan_year=plan_year,
+        skip=skip,
+        limit=limit,
+    )
+
+
+@router.post(
+    "/qms/quality-objectives",
+    response_model=QmsQualityObjectiveResponse,
+    summary="Create quality objective",
+)
+async def create_quality_objective(
+    payload: QmsQualityObjectiveCreate,
+    _auth=_OBJ_CREATE,
+    current_user: User = Depends(get_current_user),
+    tenant_id: int = Depends(get_current_tenant),
+) -> QmsQualityObjectiveResponse:
+    return await quality_objective_service.create_objective(
+        tenant_id=tenant_id, payload=payload, actor=current_user
+    )
+
+
+@router.get(
+    "/qms/quality-objectives/{objective_id}",
+    response_model=QmsQualityObjectiveResponse,
+    summary="Get quality objective",
+)
+async def get_quality_objective(
+    objective_id: int,
+    _auth=_OBJ_READ,
+    tenant_id: int = Depends(get_current_tenant),
+) -> QmsQualityObjectiveResponse:
+    return await quality_objective_service.get_objective(
+        tenant_id=tenant_id, objective_id=objective_id
+    )
+
+
+@router.put(
+    "/qms/quality-objectives/{objective_id}",
+    response_model=QmsQualityObjectiveResponse,
+    summary="Update quality objective",
+)
+async def update_quality_objective(
+    objective_id: int,
+    payload: QmsQualityObjectiveUpdate,
+    _auth=_OBJ_UPDATE,
+    current_user: User = Depends(get_current_user),
+    tenant_id: int = Depends(get_current_tenant),
+) -> QmsQualityObjectiveResponse:
+    return await quality_objective_service.update_objective(
+        tenant_id=tenant_id, objective_id=objective_id, payload=payload, actor=current_user
+    )
+
+
+@router.delete("/qms/quality-objectives/{objective_id}", summary="Delete quality objective")
+async def delete_quality_objective(
+    objective_id: int,
+    _auth=_OBJ_DELETE,
+    current_user: User = Depends(get_current_user),
+    tenant_id: int = Depends(get_current_tenant),
+):
+    await quality_objective_service.delete_objective(
+        tenant_id=tenant_id, objective_id=objective_id, actor=current_user
+    )
+    return {"success": True}
+
+
+@router.get(
+    "/qms/legal-regulations",
+    response_model=QmsLegalRegulationListResponse,
+    summary="List legal regulations",
+)
+async def list_legal_regulations(
+    keyword: Optional[str] = Query(None),
+    due_only: bool = Query(False),
+    skip: int = Query(0, ge=0),
+    limit: int = Query(50, ge=1, le=500),
+    _auth=_LEGAL_READ,
+    tenant_id: int = Depends(get_current_tenant),
+) -> QmsLegalRegulationListResponse:
+    return await legal_regulation_service.list_regulations(
+        tenant_id=tenant_id,
+        keyword=keyword,
+        due_only=due_only,
+        skip=skip,
+        limit=limit,
+    )
+
+
+@router.post(
+    "/qms/legal-regulations",
+    response_model=QmsLegalRegulationResponse,
+    summary="Create legal regulation",
+)
+async def create_legal_regulation(
+    payload: QmsLegalRegulationCreate,
+    _auth=_LEGAL_CREATE,
+    current_user: User = Depends(get_current_user),
+    tenant_id: int = Depends(get_current_tenant),
+) -> QmsLegalRegulationResponse:
+    return await legal_regulation_service.create_regulation(
+        tenant_id=tenant_id, payload=payload, actor=current_user
+    )
+
+
+@router.get(
+    "/qms/legal-regulations/{regulation_id}",
+    response_model=QmsLegalRegulationResponse,
+    summary="Get legal regulation",
+)
+async def get_legal_regulation(
+    regulation_id: int,
+    _auth=_LEGAL_READ,
+    tenant_id: int = Depends(get_current_tenant),
+) -> QmsLegalRegulationResponse:
+    return await legal_regulation_service.get_regulation(
+        tenant_id=tenant_id, regulation_id=regulation_id
+    )
+
+
+@router.put(
+    "/qms/legal-regulations/{regulation_id}",
+    response_model=QmsLegalRegulationResponse,
+    summary="Update legal regulation",
+)
+async def update_legal_regulation(
+    regulation_id: int,
+    payload: QmsLegalRegulationUpdate,
+    _auth=_LEGAL_UPDATE,
+    current_user: User = Depends(get_current_user),
+    tenant_id: int = Depends(get_current_tenant),
+) -> QmsLegalRegulationResponse:
+    return await legal_regulation_service.update_regulation(
+        tenant_id=tenant_id, regulation_id=regulation_id, payload=payload, actor=current_user
+    )
+
+
+@router.delete("/qms/legal-regulations/{regulation_id}", summary="Delete legal regulation")
+async def delete_legal_regulation(
+    regulation_id: int,
+    _auth=_LEGAL_DELETE,
+    current_user: User = Depends(get_current_user),
+    tenant_id: int = Depends(get_current_tenant),
+):
+    await legal_regulation_service.delete_regulation(
+        tenant_id=tenant_id, regulation_id=regulation_id, actor=current_user
+    )
+    return {"success": True}
+
+
+@router.get(
+    "/qms/external-audits",
+    response_model=QmsExternalAuditListResponse,
+    summary="List external audits",
+)
+async def list_external_audits(
+    keyword: Optional[str] = Query(None),
+    audit_type: Optional[str] = Query(None),
+    skip: int = Query(0, ge=0),
+    limit: int = Query(50, ge=1, le=500),
+    _auth=_EXT_READ,
+    tenant_id: int = Depends(get_current_tenant),
+) -> QmsExternalAuditListResponse:
+    return await external_audit_service.list_audits(
+        tenant_id=tenant_id,
+        keyword=keyword,
+        audit_type=audit_type,
+        skip=skip,
+        limit=limit,
+    )
+
+
+@router.post(
+    "/qms/external-audits",
+    response_model=QmsExternalAuditResponse,
+    summary="Create external audit",
+)
+async def create_external_audit(
+    payload: QmsExternalAuditCreate,
+    _auth=_EXT_CREATE,
+    current_user: User = Depends(get_current_user),
+    tenant_id: int = Depends(get_current_tenant),
+) -> QmsExternalAuditResponse:
+    return await external_audit_service.create_audit(
+        tenant_id=tenant_id, payload=payload, actor=current_user
+    )
+
+
+@router.get(
+    "/qms/external-audits/{audit_id}",
+    response_model=QmsExternalAuditResponse,
+    summary="Get external audit",
+)
+async def get_external_audit(
+    audit_id: int,
+    _auth=_EXT_READ,
+    tenant_id: int = Depends(get_current_tenant),
+) -> QmsExternalAuditResponse:
+    return await external_audit_service.get_audit(tenant_id=tenant_id, audit_id=audit_id)
+
+
+@router.put(
+    "/qms/external-audits/{audit_id}",
+    response_model=QmsExternalAuditResponse,
+    summary="Update external audit",
+)
+async def update_external_audit(
+    audit_id: int,
+    payload: QmsExternalAuditUpdate,
+    _auth=_EXT_UPDATE,
+    current_user: User = Depends(get_current_user),
+    tenant_id: int = Depends(get_current_tenant),
+) -> QmsExternalAuditResponse:
+    return await external_audit_service.update_audit(
+        tenant_id=tenant_id, audit_id=audit_id, payload=payload, actor=current_user
+    )
+
+
+@router.delete("/qms/external-audits/{audit_id}", summary="Delete external audit")
+async def delete_external_audit(
+    audit_id: int,
+    _auth=_EXT_DELETE,
+    current_user: User = Depends(get_current_user),
+    tenant_id: int = Depends(get_current_tenant),
+):
+    await external_audit_service.delete_audit(
+        tenant_id=tenant_id, audit_id=audit_id, actor=current_user
+    )
+    return {"success": True}
+
+
+@router.get(
+    "/qms/certificates",
+    response_model=QmsCertificateListResponse,
+    summary="List certificates",
+)
+async def list_certificates(
+    keyword: Optional[str] = Query(None),
+    status: Optional[str] = Query(None),
+    skip: int = Query(0, ge=0),
+    limit: int = Query(50, ge=1, le=500),
+    _auth=_EXT_READ,
+    tenant_id: int = Depends(get_current_tenant),
+) -> QmsCertificateListResponse:
+    return await certificate_service.list_certificates(
+        tenant_id=tenant_id,
+        keyword=keyword,
+        status=status,
+        skip=skip,
+        limit=limit,
+    )
+
+
+@router.post(
+    "/qms/certificates",
+    response_model=QmsCertificateResponse,
+    summary="Create certificate",
+)
+async def create_certificate(
+    payload: QmsCertificateCreate,
+    _auth=_EXT_CREATE,
+    current_user: User = Depends(get_current_user),
+    tenant_id: int = Depends(get_current_tenant),
+) -> QmsCertificateResponse:
+    return await certificate_service.create_certificate(
+        tenant_id=tenant_id, payload=payload, actor=current_user
+    )
+
+
+@router.get(
+    "/qms/certificates/{certificate_id}",
+    response_model=QmsCertificateResponse,
+    summary="Get certificate",
+)
+async def get_certificate(
+    certificate_id: int,
+    _auth=_EXT_READ,
+    tenant_id: int = Depends(get_current_tenant),
+) -> QmsCertificateResponse:
+    return await certificate_service.get_certificate(
+        tenant_id=tenant_id, certificate_id=certificate_id
+    )
+
+
+@router.put(
+    "/qms/certificates/{certificate_id}",
+    response_model=QmsCertificateResponse,
+    summary="Update certificate",
+)
+async def update_certificate(
+    certificate_id: int,
+    payload: QmsCertificateUpdate,
+    _auth=_EXT_UPDATE,
+    current_user: User = Depends(get_current_user),
+    tenant_id: int = Depends(get_current_tenant),
+) -> QmsCertificateResponse:
+    return await certificate_service.update_certificate(
+        tenant_id=tenant_id, certificate_id=certificate_id, payload=payload, actor=current_user
+    )
+
+
+@router.delete("/qms/certificates/{certificate_id}", summary="Delete certificate")
+async def delete_certificate(
+    certificate_id: int,
+    _auth=_EXT_DELETE,
+    current_user: User = Depends(get_current_user),
+    tenant_id: int = Depends(get_current_tenant),
+):
+    await certificate_service.delete_certificate(
+        tenant_id=tenant_id, certificate_id=certificate_id, actor=current_user
+    )
+    return {"success": True}

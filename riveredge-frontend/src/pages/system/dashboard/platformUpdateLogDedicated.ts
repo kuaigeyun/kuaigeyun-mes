@@ -9,6 +9,17 @@ import type { PlatformUpdateLogEntry } from './platformUpdateLog';
 
 export const PLATFORM_UPDATE_LOG_DEDICATED: PlatformUpdateLogEntry[] = [
   {
+    id: 'funide-oa-remove-structure-drawing-quick-links-r01',
+    date: '2026-11-01',
+    type: 'improvement',
+    scope: 'dedicated',
+    dedicatedAppCode: 'funide-oa',
+    titleKey:
+      'pages.dashboard.updateLog.entries.funide-oa-remove-structure-drawing-quick-links-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.funide-oa-remove-structure-drawing-quick-links-r01.description',
+  },
+  {
     id: 'funide-oa-qms-system-quality-pages-copy-r01',
     date: '2026-11-01',
     type: 'feature',
