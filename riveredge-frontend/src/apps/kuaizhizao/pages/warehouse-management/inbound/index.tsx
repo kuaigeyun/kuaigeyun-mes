@@ -130,7 +130,6 @@ import {
 import { fetchPurchaseReceiptIqcEnsure } from './inboundPurchaseIqcGate';
 import { pullPaymentApplicationFromPurchaseReceipt } from '../../../services/payment-application';
 import { PurchaseReceiptIqcReviewModal } from './PurchaseReceiptIqcReviewModal';
-import PurchaseReceiptEditModal from './PurchaseReceiptEditModal';
 import PurchaseReceiptCreateModal from './PurchaseReceiptCreateModal';
 import OtherInboundEditModal from './OtherInboundEditModal';
 import { fetchCustomerMaterialIqcEnsure } from './inboundCustomerMaterialIqcGate';
@@ -672,6 +671,7 @@ const InboundPage: React.FC<InboundHubPageProps> = ({
   const [currentOrder, setCurrentOrder] = useState<InboundOrder | null>(null);
   const [inboundTrackingRefreshKey, setInboundTrackingRefreshKey] = useState(0);
   const detailRetryRecordRef = useRef<InboundOrder | null>(null);
+  const inboundDetailLoadSeqRef = useRef(0);
   const [editModalRecord, setEditModalRecord] = useState<InboundOrder | null>(null);
   const [purchaseReceiptAttachments, setPurchaseReceiptAttachments] = useState<any[]>([]);
 
@@ -734,6 +734,7 @@ const InboundPage: React.FC<InboundHubPageProps> = ({
     : undefined;
 
   const handleDetail = async (record: InboundOrder) => {
+    const loadSeq = ++inboundDetailLoadSeqRef.current;
     detailRetryRecordRef.current = record;
     setDetailDrawerVisible(true);
     setDetailLoading(true);
@@ -765,11 +766,14 @@ const InboundPage: React.FC<InboundHubPageProps> = ({
       } else if (record.receipt_type === 'outsource_product_return') {
         detailData = await outsourceProductReturnApi.get(record.id!.toString());
       }
+      if (loadSeq !== inboundDetailLoadSeqRef.current) return;
+
       if (detailData) {
         const rawItems = Array.isArray(detailData.items) ? detailData.items : [];
         const materialById = await prefetchMaterialsForUnitSelect(
           rawItems.map((it: { material_id?: number }) => it?.material_id),
         );
+        if (loadSeq !== inboundDetailLoadSeqRef.current) return;
         const items = enrichInboundItemsMaterialSpecModel(rawItems, materialById);
         const detailWithItems = { ...detailData, items };
         if (record.receipt_type === 'purchase') {
@@ -790,8 +794,10 @@ const InboundPage: React.FC<InboundHubPageProps> = ({
         } else if (record.receipt_type === 'finished_goods' && record.id != null) {
           await loadFinishedGoodsReceiptFieldValuesForDetail(record.id);
         }
+        if (loadSeq !== inboundDetailLoadSeqRef.current) return;
       }
     } catch (error: any) {
+      if (loadSeq !== inboundDetailLoadSeqRef.current) return;
       const msg =
         error?.response?.data?.detail ??
         error?.response?.data?.message ??
@@ -801,7 +807,9 @@ const InboundPage: React.FC<InboundHubPageProps> = ({
       setDetailError(text);
       messageApi.error(text);
     } finally {
-      setDetailLoading(false);
+      if (loadSeq === inboundDetailLoadSeqRef.current) {
+        setDetailLoading(false);
+      }
     }
   };
 
@@ -815,6 +823,12 @@ const InboundPage: React.FC<InboundHubPageProps> = ({
     isEditablePurchaseReceipt(order) || isEditableOtherInbound(order);
 
   const handleEdit = useCallback((record: InboundOrder) => {
+    inboundDetailLoadSeqRef.current += 1;
+    setDetailDrawerVisible(false);
+    setDetailLoading(false);
+    setDetailError(null);
+    setCurrentOrder(null);
+    setPurchaseReceiptCreateOpen(false);
     setEditModalRecord(record);
   }, []);
 
@@ -1233,7 +1247,12 @@ const InboundPage: React.FC<InboundHubPageProps> = ({
       try {
         const id = await resolveInboundDeepLinkId(filter);
         if (id) {
-          await handleDetail(inboundHubDeepLinkStub({ ...filter, id }));
+          const stub = inboundHubDeepLinkStub({ ...filter, id });
+          if (filter.action === 'edit') {
+            handleEdit(stub as InboundOrder);
+          } else {
+            await handleDetail(stub as InboundOrder);
+          }
         }
       } catch {
         messageApi.error(t('app.kuaizhizao.warehouseInbound.msg.loadListFailed'));
@@ -1401,10 +1420,15 @@ const InboundPage: React.FC<InboundHubPageProps> = ({
             auto_payable_skipped?: boolean;
             auto_payable_skip_reason?: string | null;
           };
+          external_push_message?: string | null;
         };
         const skipReason = confirmRes?.finance_outcome?.auto_payable_skip_reason;
         if (confirmRes?.finance_outcome?.auto_payable_skipped && skipReason) {
           messageApi.info(skipReason);
+        }
+        const pushMessage = String(confirmRes?.external_push_message || '').trim();
+        if (pushMessage) {
+          messageApi.warning(pushMessage);
         }
       } else if (order.receipt_type === 'finished_goods') {
         await warehouseApi.finishedGoodsReceipt.confirm(String(order.id), {
@@ -2057,7 +2081,10 @@ const InboundPage: React.FC<InboundHubPageProps> = ({
             <Button
               {...rowActionKind('update')}
               key="edit"
-              onClick={() => handleEdit(record)}
+              onClick={(e) => {
+                e.stopPropagation();
+                handleEdit(record);
+              }}
             />,
           );
         }
@@ -3075,9 +3102,7 @@ const InboundPage: React.FC<InboundHubPageProps> = ({
                 <Button
                   {...rowActionKind('update')}
                   onClick={() => {
-                    const order = currentOrder;
-                    setDetailDrawerVisible(false);
-                    handleEdit(order);
+                    handleEdit(currentOrder);
                   }}
                 />
               ) : null}
@@ -3202,18 +3227,28 @@ const InboundPage: React.FC<InboundHubPageProps> = ({
         onContinue={() => void handleFqcReviewContinue()}
       />
       <PurchaseReceiptCreateModal
-        open={purchaseReceiptCreateOpen}
-        onClose={() => setPurchaseReceiptCreateOpen(false)}
+        open={purchaseReceiptCreateOpen || editModalRecord?.receipt_type === 'purchase'}
+        receiptId={
+          purchaseReceiptCreateOpen
+            ? null
+            : editModalRecord?.receipt_type === 'purchase'
+              ? editModalRecord.id ?? null
+              : null
+        }
+        onClose={() => {
+          setPurchaseReceiptCreateOpen(false);
+          if (editModalRecord?.receipt_type === 'purchase') {
+            handleEditModalClose();
+          }
+        }}
         onSuccess={() => {
+          if (!purchaseReceiptCreateOpen && editModalRecord?.receipt_type === 'purchase') {
+            handleEditModalSuccess();
+            return;
+          }
           invalidateMenuBadgeCounts();
           actionRef.current?.reload();
         }}
-      />
-      <PurchaseReceiptEditModal
-        open={editModalRecord?.receipt_type === 'purchase'}
-        record={editModalRecord?.receipt_type === 'purchase' ? editModalRecord : null}
-        onClose={handleEditModalClose}
-        onSuccess={handleEditModalSuccess}
       />
       <OtherInboundEditModal
         open={editModalRecord?.receipt_type === 'other_inbound'}

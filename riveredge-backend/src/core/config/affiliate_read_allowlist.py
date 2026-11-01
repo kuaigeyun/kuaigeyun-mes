@@ -100,7 +100,7 @@ AFFILIATE_READ_ENTRIES: tuple[AffiliateReadEntry, ...] = (
             build_permission_code("kuaizhizao", "outbound", "read"),
             build_permission_code(_MASTER_DATA_APP, "material", "read"),
             build_permission_code(_MASTER_DATA_APP, "material", "display"),
-            build_permission_code(_MASTER_DATA_APP, "process:engineering-drawing", "read"),
+            build_permission_code(_MASTER_DATA_APP, "process:drawing", "read"),
         ),
         reason="六类单据行「物料附件」弹窗：宿主单据读或物料/图纸读",
     ),

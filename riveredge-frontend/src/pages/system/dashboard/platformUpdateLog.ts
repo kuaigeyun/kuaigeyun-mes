@@ -44,6 +44,77 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'material-sync-enablelot-r01',
+    date: '2026-11-01',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.material-sync-enablelot-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.material-sync-enablelot-r01.description',
+  },
+  {
+    id: 'purchase-receipt-edit-uses-create-modal-r01',
+    date: '2026-11-01',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-receipt-edit-uses-create-modal-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-receipt-edit-uses-create-modal-r01.description',
+  },
+  {
+    id: 'purchase-receipt-confirm-push-error-r01',
+    date: '2026-11-01',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-receipt-confirm-push-error-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-receipt-confirm-push-error-r01.description',
+  },
+  {
+    id: 'warehouse-location-dropdown-local-filter-r01',
+    date: '2026-11-01',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.warehouse-location-dropdown-local-filter-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.warehouse-location-dropdown-local-filter-r01.description',
+  },
+  {
+    id: 'partner-line-price-resolve-permission-r01',
+    date: '2026-11-01',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.partner-line-price-resolve-permission-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.partner-line-price-resolve-permission-r01.description',
+  },
+  {
+    id: 'kingdee-purchase-receipt-audit-after-save-r01',
+    date: '2026-11-01',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.kingdee-purchase-receipt-audit-after-save-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.kingdee-purchase-receipt-audit-after-save-r01.description',
+  },
+  {
+    id: 'kingdee-push-location-source-code-r01',
+    date: '2026-11-01',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.kingdee-push-location-source-code-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.kingdee-push-location-source-code-r01.description',
+  },
+  {
+    id: 'inbound-purchase-edit-direct-r01',
+    date: '2026-11-01',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.inbound-purchase-edit-direct-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.inbound-purchase-edit-direct-r01.description',
+  },
+  {
+    id: 'document-line-attachments-inline-r02',
+    date: '2026-11-01',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.document-line-attachments-inline-r02.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.document-line-attachments-inline-r02.description',
+  },
+  {
     id: 'document-line-material-attachments-r01',
     date: '2026-11-01',
     type: 'feature',

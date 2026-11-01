@@ -1048,6 +1048,9 @@ class PurchaseReceiptResponse(PurchaseReceiptBase):
     finance_outcome: Optional[PurchaseReceiptFinanceOutcome] = Field(
         None, description="确认入库时的应付立账结果（仅确认接口返回）",
     )
+    external_push_message: Optional[str] = Field(
+        None, description="确认入库后外推失败原因（仅确认接口返回）",
+    )
 
     class Config:
         from_attributes = True

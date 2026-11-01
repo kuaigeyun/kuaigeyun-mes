@@ -1,9 +1,9 @@
 import React, { useState } from 'react';
 import { Button, Space } from 'antd';
-import { FolderOpenOutlined, PaperClipOutlined } from '@ant-design/icons';
+import { FolderOpenOutlined } from '@ant-design/icons';
 import { useTranslation } from 'react-i18next';
 import LineAttachmentsUpload from './LineAttachmentsUpload';
-import { DocumentAttachmentsReadonly, hasDocumentAttachments } from './DocumentAttachmentsReadonly';
+import { DocumentAttachmentsReadonly } from './DocumentAttachmentsReadonly';
 import MaterialAttachmentsPickerModal from './MaterialAttachmentsPickerModal';
 import {
   mergeMaterialSourcesIntoLineAttachments,
@@ -37,7 +37,7 @@ export const DocumentLineAttachmentsCell: React.FC<DocumentLineAttachmentsCellPr
 
   if (readOnly) {
     return (
-      <Space size={4} wrap>
+      <Space size={4} wrap align="center">
         <DocumentAttachmentsReadonly attachments={value} variant="count" />
         {hasMaterial ? (
           <Button
@@ -60,30 +60,24 @@ export const DocumentLineAttachmentsCell: React.FC<DocumentLineAttachmentsCellPr
   }
 
   return (
-    <Space direction="vertical" size={4} style={{ width: '100%' }}>
+    <Space size={4} wrap align="center">
       <LineAttachmentsUpload
+        variant="inline"
         value={value}
         onChange={onChange}
         category={category}
         maxCount={maxCount}
         disabled={disabled}
       />
-      <Space size={4} wrap>
-        {hasDocumentAttachments(value) ? (
-          <span style={{ fontSize: 12, color: 'rgba(0,0,0,0.45)' }}>
-            <PaperClipOutlined /> {t('app.kuaizhizao.documentLineAttachments.lineCountHint')}
-          </span>
-        ) : null}
-        <Button
-          type="link"
-          size="small"
-          icon={<FolderOpenOutlined />}
-          disabled={disabled || !hasMaterial}
-          onClick={() => setMaterialOpen(true)}
-        >
-          {t('app.kuaizhizao.documentLineAttachments.materialShort')}
-        </Button>
-      </Space>
+      <Button
+        type="link"
+        size="small"
+        icon={<FolderOpenOutlined />}
+        disabled={disabled || !hasMaterial}
+        onClick={() => setMaterialOpen(true)}
+      >
+        {t('app.kuaizhizao.documentLineAttachments.materialShort')}
+      </Button>
       <MaterialAttachmentsPickerModal
         open={materialOpen}
         materialId={mid}

@@ -338,6 +338,12 @@ class MaterialSyncService:
                 src_for_fetch = dict(src)
                 mapping = dict(src_for_fetch.get("field_mapping") or {})
                 mapping["sync_is_active"] = "is_active"
+                mapped_targets = {str(target).strip() for target in mapping.values()}
+                # 苍穹物料主档开关：未单独映射时写入本地批号/序列号管理
+                if "batch_managed" not in mapped_targets:
+                    mapping["enablelot"] = "batch_managed"
+                if "serial_managed" not in mapped_targets:
+                    mapping["enableserial"] = "serial_managed"
                 src_for_fetch["field_mapping"] = mapping
 
                 rows, source_errors, fetched = await fetch_mapped_rows_from_sources(

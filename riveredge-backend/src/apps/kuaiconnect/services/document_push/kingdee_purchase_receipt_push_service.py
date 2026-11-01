@@ -15,6 +15,7 @@ from apps.kuaizhizao.models.purchase_receipt_item import PurchaseReceiptItem
 from apps.kuaiconnect.services.document_push.kingdee_push_location import (
     build_kingdee_location_number_by_item_id,
     kingdee_location_number_for_item,
+    warehouse_number_by_item_id_from_wh_map,
 )
 from core.services.integration.document_push_codes import (
     DEFAULT_UNIT_NUMBER,
@@ -52,6 +53,8 @@ from infra.services.business_config_service import BusinessConfigService
 DEFAULT_FORM_ID = BIZ_IM_PURINBILL
 # 默认标品 add；自定义含验收人时在配置改 save_path=…/add2 且 acceptor_field=fd81_yanshou
 DEFAULT_SAVE_PATH = IM_PURINBILL_ADD_PATH
+DEFAULT_SUBMIT_PATH = "kapi/v2/im/im_purinbill/batchSubmit"
+DEFAULT_AUDIT_PATH = "kapi/v2/im/im_purinbill/batchAudit"
 TARGET_TYPE = "kingdee_im_purinbill"
 TARGET_PROFILE = "kingdee_im_purinbill"
 SOURCE_TYPE = "purchase_receipt"
@@ -515,15 +518,26 @@ class KingdeePurchaseReceiptPushService:
             unit_hint=first_unit or None,
             unit_code_map=unit_code_map,
         )
+        submit_path = str(config.get("submit_path") or "").strip() or DEFAULT_SUBMIT_PATH
+        audit_path = str(config.get("audit_path") or "").strip() or DEFAULT_AUDIT_PATH
         config = {
             **config,
             **units,
             "api_unit_code_map": unit_code_map,
             "save_path": save_path,
+            "submit_path": submit_path,
+            "audit_path": audit_path,
+            "operate_body_wrap": str(config.get("operate_body_wrap") or "data").strip() or "data",
+            # 保存后提交并审核，金蝶单据为已审核；缺省为开（与业务配置默认一致）
+            "submit_after_save": bool(config.get("submit_after_save", True)),
+            "audit_after_save": bool(config.get("audit_after_save", True)),
         }
 
         location_number_by_item_id = await build_kingdee_location_number_by_item_id(
-            tenant_id, items, config
+            tenant_id,
+            items,
+            config,
+            warehouse_number_by_item_id=warehouse_number_by_item_id_from_wh_map(items, wh_map),
         )
         model = build_kingdee_purchase_receipt_model(
             receipt=receipt,

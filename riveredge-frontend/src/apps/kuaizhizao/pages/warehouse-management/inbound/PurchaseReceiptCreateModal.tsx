@@ -244,7 +244,33 @@ export type PurchaseReceiptCreateModalProps = {
   open: boolean;
   onClose: () => void;
   onSuccess?: () => void;
+  /** 有值时用同一套新建表单编辑已有采购入库单 */
+  receiptId?: number | null;
 };
+
+function positiveId(value: unknown): number | null {
+  const n = Number(value);
+  return Number.isFinite(n) && n > 0 ? n : null;
+}
+
+function parseSerialNumbers(raw: unknown): string[] | undefined {
+  if (Array.isArray(raw)) {
+    const list = raw.map((item) => String(item).trim()).filter(Boolean);
+    return list.length ? list : undefined;
+  }
+  const text = String(raw ?? '').trim();
+  if (!text) return undefined;
+  try {
+    const parsed = JSON.parse(text) as unknown;
+    if (Array.isArray(parsed)) {
+      const list = parsed.map((item) => String(item).trim()).filter(Boolean);
+      return list.length ? list : undefined;
+    }
+  } catch {
+    return [text];
+  }
+  return undefined;
+}
 
 function UserPickField({
   name,
@@ -321,6 +347,7 @@ export const PurchaseReceiptCreateModal: React.FC<PurchaseReceiptCreateModalProp
   open,
   onClose,
   onSuccess,
+  receiptId = null,
 }) => {
   const { t } = useTranslation();
   const { message: messageApi } = App.useApp();
@@ -336,6 +363,14 @@ export const PurchaseReceiptCreateModal: React.FC<PurchaseReceiptCreateModalProp
   const [generatingBatchIdx, setGeneratingBatchIdx] = useState<number | null>(null);
   const [users, setUsers] = useState<User[]>([]);
   const [usersLoading, setUsersLoading] = useState(false);
+  const [formLoading, setFormLoading] = useState(false);
+  const sourceLinkRef = useRef<{ purchase_order_id: number | null; purchase_order_code: string }>({
+    purchase_order_id: null,
+    purchase_order_code: '',
+  });
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+  const editingId = open && receiptId != null && Number(receiptId) > 0 ? Number(receiptId) : null;
   const { data: businessConfig } = useQuery({
     queryKey: ['businessConfigFinanceRecognition'],
     queryFn: getBusinessConfig,
@@ -460,8 +495,10 @@ export const PurchaseReceiptCreateModal: React.FC<PurchaseReceiptCreateModalProp
   );
 
   useEffect(() => {
-    if (!open) return;
-    resetForm();
+    if (!open) {
+      setFormLoading(false);
+      return;
+    }
     let cancelled = false;
     (async () => {
       setUsersLoading(true);
@@ -474,10 +511,106 @@ export const PurchaseReceiptCreateModal: React.FC<PurchaseReceiptCreateModalProp
         if (!cancelled) setUsersLoading(false);
       }
     })();
+
+    if (!editingId) {
+      sourceLinkRef.current = { purchase_order_id: null, purchase_order_code: '' };
+      resetForm();
+      return () => {
+        cancelled = true;
+      };
+    }
+
+    setFormLoading(true);
+    void (async () => {
+      try {
+        const detail = (await warehouseApi.purchaseReceipt.get(String(editingId))) as Record<
+          string,
+          unknown
+        >;
+        if (cancelled) return;
+        const poId = positiveId(detail.purchase_order_id);
+        sourceLinkRef.current = {
+          purchase_order_id: poId,
+          purchase_order_code: String(detail.purchase_order_code ?? '').trim(),
+        };
+        const rawItems = Array.isArray(detail.items) ? detail.items : [];
+        const items = rawItems.length
+          ? rawItems.map((row) => {
+              const line = row as Record<string, unknown>;
+              const serials = Array.isArray(line.serial_numbers)
+                ? line.serial_numbers.map((item) => String(item))
+                : [];
+              return {
+                material_id: positiveId(line.material_id) ?? undefined,
+                material_code: String(line.material_code ?? ''),
+                material_name: String(line.material_name ?? ''),
+                material_spec: line.material_spec != null ? String(line.material_spec) : undefined,
+                material_model: line.material_model != null ? String(line.material_model) : undefined,
+                material_unit: String(line.material_unit ?? line.unit ?? ''),
+                receipt_quantity: Number(line.receipt_quantity) || 0,
+                unit_price: Number(line.unit_price) || 0,
+                warehouse_id: positiveId(line.warehouse_id) ?? undefined,
+                warehouse_name: String(line.warehouse_name ?? ''),
+                location_id: positiveId(line.location_id) ?? undefined,
+                location_code: line.location_code != null ? String(line.location_code) : '',
+                batch_number: line.batch_number != null ? String(line.batch_number) : undefined,
+                aux_quantity: line.aux_quantity != null ? Number(line.aux_quantity) : undefined,
+                aux_unit: line.aux_unit != null ? String(line.aux_unit) : undefined,
+                unit_conversion_rate:
+                  line.unit_conversion_rate != null ? Number(line.unit_conversion_rate) : undefined,
+                purchase_order_item_id: positiveId(line.purchase_order_item_id) ?? undefined,
+                receipt_notice_item_id: positiveId(line.receipt_notice_item_id) ?? undefined,
+                serial_numbers_json: serials.length ? JSON.stringify(serials) : '',
+                unqualified_quantity: Number(line.unqualified_quantity) || 0,
+                quality_status: String(line.quality_status || '合格'),
+                line_status: String(line.status || '待入库'),
+                attachments: line.attachments,
+              };
+            })
+          : [{ ...defaultLineItem }];
+        const receiptTimeRaw = detail.receipt_time;
+        formRef.current?.setFieldsValue({
+          supplier_id: positiveId(detail.supplier_id) ?? undefined,
+          supplier_name: String(detail.supplier_name ?? ''),
+          payable_recognition: String(detail.payable_recognition ?? orgPayableDefault),
+          buyer_id: positiveId(detail.buyer_id) ?? undefined,
+          buyer_name: String(detail.buyer_name ?? ''),
+          buyer_operator_number: String(detail.buyer_operator_number ?? ''),
+          department_id: positiveId(detail.department_id) ?? undefined,
+          department_name: String(detail.department_name ?? ''),
+          receiver_id: positiveId(detail.receiver_id) ?? undefined,
+          receiver_name: String(detail.receiver_name ?? ''),
+          receipt_time: receiptTimeRaw ? dayjs(String(receiptTimeRaw)) : dayjs(),
+          delivery_note: String(detail.delivery_note ?? ''),
+          pay_mode: String(detail.pay_mode ?? 'CREDIT'),
+          tax_rate: detail.tax_rate != null ? Number(detail.tax_rate) : 13,
+          currency: String(detail.currency ?? 'CNY'),
+          notes: String(detail.notes ?? ''),
+          items,
+        });
+        await Promise.all(
+          items.map(async (row, index) => {
+            const materialId = Number(row.material_id);
+            if (!(materialId > 0)) return;
+            const material = await fetchMaterialForUnitSelectCache(materialId);
+            if (cancelled || !material) return;
+            await syncLineMaterialTracking(index, material);
+          }),
+        );
+      } catch (error: unknown) {
+        if (cancelled) return;
+        const err = error as { message?: string };
+        messageApi.error(err?.message || t('app.kuaizhizao.warehouseInbound.msg.loadDetailFailed'));
+        onCloseRef.current();
+      } finally {
+        if (!cancelled) setFormLoading(false);
+      }
+    })();
+
     return () => {
       cancelled = true;
     };
-  }, [open, resetForm]);
+  }, [editingId, messageApi, open, orgPayableDefault, resetForm, syncLineMaterialTracking, t]);
 
   const formItemColumns = useMemo(
     () => [
@@ -492,6 +625,24 @@ export const PurchaseReceiptCreateModal: React.FC<PurchaseReceiptCreateModalProp
               <Input />
             </AntForm.Item>
             <AntForm.Item name={[index, 'material_name']} hidden>
+              <Input />
+            </AntForm.Item>
+            <AntForm.Item name={[index, 'purchase_order_item_id']} hidden>
+              <Input />
+            </AntForm.Item>
+            <AntForm.Item name={[index, 'receipt_notice_item_id']} hidden>
+              <Input />
+            </AntForm.Item>
+            <AntForm.Item name={[index, 'serial_numbers_json']} hidden>
+              <Input />
+            </AntForm.Item>
+            <AntForm.Item name={[index, 'unqualified_quantity']} hidden>
+              <Input />
+            </AntForm.Item>
+            <AntForm.Item name={[index, 'quality_status']} hidden>
+              <Input />
+            </AntForm.Item>
+            <AntForm.Item name={[index, 'line_status']} hidden>
               <Input />
             </AntForm.Item>
             <UniMaterialSelect
@@ -738,10 +889,9 @@ export const PurchaseReceiptCreateModal: React.FC<PurchaseReceiptCreateModalProp
     const headerWhId = Number(validItems[0]?.warehouse_id) || 0;
     const headerWhName = String(validItems[0]?.warehouse_name ?? '').trim();
 
-    try {
-      await warehouseApi.purchaseReceipt.create({
-        purchase_order_id: null,
-        purchase_order_code: '',
+    const payload = {
+        purchase_order_id: editingId ? sourceLinkRef.current.purchase_order_id : null,
+        purchase_order_code: editingId ? sourceLinkRef.current.purchase_order_code : '',
         supplier_id: supplierId,
         supplier_name: String(values.supplier_name ?? '').trim(),
         buyer_id: values.buyer_id != null ? Number(values.buyer_id) : undefined,
@@ -770,8 +920,11 @@ export const PurchaseReceiptCreateModal: React.FC<PurchaseReceiptCreateModalProp
           const qty = Number(it.receipt_quantity) || 0;
           const price = Number(it.unit_price) || 0;
           const lineWhId = Number(it.warehouse_id) || 0;
+          const unqualified = Number(it.unqualified_quantity) || 0;
+          const serials = parseSerialNumbers(it.serial_numbers_json);
           return {
-            purchase_order_item_id: null,
+            purchase_order_item_id: positiveId(it.purchase_order_item_id),
+            receipt_notice_item_id: positiveId(it.receipt_notice_item_id),
             material_id: Number(it.material_id),
             material_code: String(it.material_code ?? ''),
             material_name: String(it.material_name ?? ''),
@@ -784,9 +937,11 @@ export const PurchaseReceiptCreateModal: React.FC<PurchaseReceiptCreateModalProp
             receipt_quantity: qty,
             unit_price: price,
             total_amount: Number((qty * price).toFixed(2)),
-            qualified_quantity: qty,
-            unqualified_quantity: 0,
-            quality_status: '合格',
+            qualified_quantity: Math.max(qty - unqualified, 0),
+            unqualified_quantity: unqualified,
+            quality_status: String(it.quality_status || '合格'),
+            status: String(it.line_status || '待入库'),
+            serial_numbers: serials,
             warehouse_id: lineWhId,
             warehouse_name: String(it.warehouse_name ?? '').trim() || undefined,
             location_id:
@@ -801,14 +956,23 @@ export const PurchaseReceiptCreateModal: React.FC<PurchaseReceiptCreateModalProp
             attachments: normalizeDocumentAttachments(it.attachments as any),
           };
         }),
-      });
-      messageApi.success(t('common.createSuccess'));
+    };
+    try {
+      if (editingId) {
+        await warehouseApi.purchaseReceipt.update(String(editingId), payload);
+        messageApi.success(t('common.updateSuccess'));
+      } else {
+        await warehouseApi.purchaseReceipt.create(payload);
+        messageApi.success(t('common.createSuccess'));
+      }
       onClose();
       onSuccess?.();
     } catch (error: unknown) {
       const err = error as { message?: string };
       if (err?.message !== t('app.kuaizhizao.warehouseInbound.msg.needValidPurchaseLine')) {
-        messageApi.error(err?.message || t('common.createFailed'));
+        messageApi.error(
+          err?.message || (editingId ? t('common.updateFailed') : t('common.createFailed')),
+        );
       }
       throw error;
     }
@@ -816,11 +980,17 @@ export const PurchaseReceiptCreateModal: React.FC<PurchaseReceiptCreateModalProp
 
   return (
     <FormModalTemplate
-      title={t('app.kuaizhizao.warehouseInbound.createPurchaseReceiptModal')}
+      title={
+        editingId
+          ? t('app.kuaizhizao.warehouseInbound.editPurchaseReceiptModal')
+          : t('app.kuaizhizao.warehouseInbound.createPurchaseReceiptModal')
+      }
       open={open}
       onClose={onClose}
       formRef={formRef}
       onFinish={handleFinish}
+      isEdit={editingId != null}
+      loading={formLoading}
       width={MODAL_CONFIG.EXTRA_LARGE_WIDTH}
       grid={false}
       initialValues={{

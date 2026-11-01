@@ -4060,6 +4060,42 @@ export default {
     '销售订单采产下推与采购取单完善',
   'pages.dashboard.updateLog.entries.so-purchase-fulfill-link-r01.description':
     '多来源物料含外购时可直推采购；工单与采购共用订单余量（已下推一侧会占用另一侧可下推量）；采购订单新建菜单增加从销售订单创建。仅外购或仅自制单源场景行为与改前一致。',
+  'pages.dashboard.updateLog.entries.material-sync-enablelot-r01.title':
+    '物料同步带上批号与序列号开关',
+  'pages.dashboard.updateLog.entries.material-sync-enablelot-r01.description':
+    '从金蝶同步物料时一并读取启用批号、启用序列号，写入本地批号管理与序列号管理。重新同步物料后，已启用批号的物料才能在入库单填写批号。',
+  'pages.dashboard.updateLog.entries.purchase-receipt-edit-uses-create-modal-r01.title':
+    '编辑采购入库单与新建同一表单',
+  'pages.dashboard.updateLog.entries.purchase-receipt-edit-uses-create-modal-r01.description':
+    '采购入库编辑改为打开新建采购入库单那套表单，可改供应商、仓库、库位、批号、价税和人员，不再只有数量和立账策略。',
+  'pages.dashboard.updateLog.entries.purchase-receipt-confirm-push-error-r01.title':
+    '确认入库推送失败会提示',
+  'pages.dashboard.updateLog.entries.purchase-receipt-confirm-push-error-r01.description':
+    '采购入库确认后若金蝶拒收，页面会提示金蝶返回的原因，不再只记后台日志。',
+  'pages.dashboard.updateLog.entries.warehouse-location-dropdown-local-filter-r01.title':
+    '库位下拉只查当前仓库',
+  'pages.dashboard.updateLog.entries.warehouse-location-dropdown-local-filter-r01.description':
+    '入库明细选库位改为只读本地主数据中当前仓库的库位，同一仓库不重复请求，不再每次拉全量库位。',
+  'pages.dashboard.updateLog.entries.partner-line-price-resolve-permission-r01.title':
+    '选明细取价权限校验修复',
+  'pages.dashboard.updateLog.entries.partner-line-price-resolve-permission-r01.description':
+    '采购入库等单据选择明细物料时取价接口补上请求对象，不再报缺少 permission_codes。',
+  'pages.dashboard.updateLog.entries.kingdee-purchase-receipt-audit-after-save-r01.title':
+    '采购入库推送金蝶后自动审核',
+  'pages.dashboard.updateLog.entries.kingdee-purchase-receipt-audit-after-save-r01.description':
+    '采购入库外推金蝶在保存成功后继续提交并审核，单据状态为已审核。此前保存后停在暂存，是因为推送配置未打开提交和审核。',
+  'pages.dashboard.updateLog.entries.kingdee-push-location-source-code-r01.title':
+    '金蝶下推仓位号按苍穹编码',
+  'pages.dashboard.updateLog.entries.kingdee-push-location-source-code-r01.description':
+    '同一苍穹库位挂多仓时本地编码形如仓库_库位；下推金蝶与库存余额入站同步均按库位档案苍穹仓位号解析并落本地编码，避免把复合编码当作金蝶仓位导致导入或挂账失败。',
+  'pages.dashboard.updateLog.entries.inbound-purchase-edit-direct-r01.title':
+    '采购入库列表编辑直达弹窗',
+  'pages.dashboard.updateLog.entries.inbound-purchase-edit-direct-r01.description':
+    '采购管理采购入库与仓储入库 Hub 列表点编辑不再先闪详情抽屉，直接进入编辑弹窗；进行中详情请求会被取消；URL 可带 action=edit 深链打开编辑。',
+  'pages.dashboard.updateLog.entries.document-line-attachments-inline-r02.title':
+    '行附件紧凑展示与物料附件加载修复',
+  'pages.dashboard.updateLog.entries.document-line-attachments-inline-r02.description':
+    '明细表行附件改为上传与计数文字链，不再占用大块上传框；修复物料附件弹窗加载失败时误显示为空，并校正工程图纸读权限码。',
   'pages.dashboard.updateLog.entries.document-line-material-attachments-r01.title':
     '六类单据明细行附件与物料附件快捷',
   'pages.dashboard.updateLog.entries.document-line-material-attachments-r01.description':
@@ -16961,6 +16997,7 @@ export default {
   'app.kuaizhizao.warehouseInbound.title': '入库管理',
   'app.kuaizhizao.warehouseInbound.createPurchaseReceipt': '新建采购入库单',
   'app.kuaizhizao.warehouseInbound.createPurchaseReceiptModal': '新建采购入库单',
+  'app.kuaizhizao.warehouseInbound.editPurchaseReceiptModal': '编辑采购入库单',
   'app.kuaizhizao.warehouseInbound.createLinesTitle': '入库明细',
   'app.kuaizhizao.warehouseInbound.selectSupplier': '请选择供应商',
   'app.kuaizhizao.warehouseInbound.selectSupplierOptional': '可选，请选择供应商',

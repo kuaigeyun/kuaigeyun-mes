@@ -444,7 +444,10 @@ class KingdeeStocktakingDeficitPushService:
         }
 
         location_number_by_item_id = await build_kingdee_location_number_by_item_id(
-            tenant_id, loss_items, config
+            tenant_id,
+            loss_items,
+            config,
+            default_warehouse_number=warehouse_number,
         )
         model = build_kingdee_deficit_model(
             stocktaking=stocktaking,

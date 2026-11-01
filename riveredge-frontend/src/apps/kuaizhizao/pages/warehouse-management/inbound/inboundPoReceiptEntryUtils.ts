@@ -38,16 +38,43 @@ function storageLocationAreaId(loc: StorageLocationListItem): number | null {
   return Number.isFinite(n) && n > 0 ? n : null;
 }
 
+type WarehouseLocationOption = { value: number; label: string; code: string };
+
+/** 同一仓库的库位下拉只打一次本地列表，不在打开下拉时重复请求。 */
+const storageLocationOptionsCache = new Map<number, Promise<WarehouseLocationOption[]>>();
+
+export function invalidateStorageLocationOptionsCache(warehouseId?: number): void {
+  if (warehouseId == null) {
+    storageLocationOptionsCache.clear();
+    return;
+  }
+  const wid = Number(warehouseId);
+  if (Number.isFinite(wid) && wid > 0) {
+    storageLocationOptionsCache.delete(wid);
+  }
+}
+
 /**
- * 某仓库可选库位：本仓库区下 + 直挂本仓 + 未挂库区/仓库的独立仓位（金蝶）。
- * 禁止只查「仓库→库区→库位」漏掉直挂与独立仓位。
+ * 某仓库可选库位：只查本仓（直挂 + 本仓库区下），读本地主数据，不同步金蝶。
  */
 export async function fetchStorageLocationsForWarehouse(
   warehouseId: number,
-): Promise<{ value: number; label: string; code: string }[]> {
+): Promise<WarehouseLocationOption[]> {
   const wid = Number(warehouseId);
   if (!Number.isFinite(wid) || wid <= 0) return [];
+  const cached = storageLocationOptionsCache.get(wid);
+  if (cached) return cached;
+  const pending = loadStorageLocationsForWarehouse(wid).catch((err) => {
+    storageLocationOptionsCache.delete(wid);
+    throw err;
+  });
+  storageLocationOptionsCache.set(wid, pending);
+  return pending;
+}
 
+async function loadStorageLocationsForWarehouse(
+  wid: number,
+): Promise<WarehouseLocationOption[]> {
   const [saRes, locRes] = await Promise.all([
     storageAreaApi.list({
       warehouse_id: wid,
@@ -55,6 +82,7 @@ export async function fetchStorageLocationsForWarehouse(
       is_active: true,
     } as Parameters<typeof storageAreaApi.list>[0]),
     storageLocationApi.list({
+      warehouse_id: wid,
       limit: 1000,
       is_active: true,
     } as Parameters<typeof storageLocationApi.list>[0]),

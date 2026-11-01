@@ -6,7 +6,7 @@ from datetime import date
 from typing import Annotated, Any, Dict, Optional
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Query, status
+from fastapi import APIRouter, Depends, Query, Request, status
 from loguru import logger
 
 from apps.master_data.schemas.partner_price_book_schemas import (
@@ -257,6 +257,7 @@ _register_price_book_routes("supplier", "supplier-price-books")
 )
 async def resolve_partner_material_line_price(
     data: PartnerMaterialLinePriceResolveRequest,
+    request: Request,
     auth: Annotated[AuthContext, Depends(get_auth_context)],
     tenant_id: Annotated[int, Depends(get_current_tenant)],
 ):
@@ -268,6 +269,7 @@ async def resolve_partner_material_line_price(
     await ensure_permission_codes(
         auth,
         tenant_id,
+        request,
         [build_permission_code("master-data", module, "read")],
         check_abac=False,
     )

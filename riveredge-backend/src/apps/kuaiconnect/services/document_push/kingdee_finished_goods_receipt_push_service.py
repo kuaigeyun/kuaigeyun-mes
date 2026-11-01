@@ -429,7 +429,10 @@ class KingdeeFinishedGoodsReceiptPushService:
         }
 
         location_number_by_item_id = await build_kingdee_location_number_by_item_id(
-            tenant_id, items, config
+            tenant_id,
+            items,
+            config,
+            default_warehouse_number=warehouse_number,
         )
         model = build_kingdee_finished_goods_receipt_model(
             receipt=receipt,

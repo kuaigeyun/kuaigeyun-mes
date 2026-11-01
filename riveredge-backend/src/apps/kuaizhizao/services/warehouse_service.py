@@ -11517,13 +11517,15 @@ class PurchaseReceiptService(AppBaseService[PurchaseReceipt]):
         # #endregion
         from core.services.integration.document_push_silent import maybe_silent_push_after_audit
 
-        await maybe_silent_push_after_audit(
+        push_error = await maybe_silent_push_after_audit(
             tenant_id=tenant_id,
             user_id=confirmed_by,
             entity_type="purchase_receipt",
             entity_id=receipt_id,
             action="confirm",
         )
+        if push_error:
+            updated_receipt.external_push_message = f"推送金蝶失败：{push_error}"
         return updated_receipt
 
     @serialize_stock_document("purchase_receipt", "receipt_id")

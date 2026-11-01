@@ -660,7 +660,11 @@ class KingdeeSalesDeliveryPushService:
         }
 
         location_number_by_item_id = await build_kingdee_location_number_by_item_id(
-            tenant_id, items, config
+            tenant_id,
+            items,
+            config,
+            warehouse_number_by_item_id=warehouse_number_by_item_id,
+            default_warehouse_number=warehouse_number,
         )
         model = build_kingdee_sales_delivery_model(
             delivery=delivery,

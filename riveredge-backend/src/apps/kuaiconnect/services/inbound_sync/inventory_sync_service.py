@@ -41,6 +41,10 @@ from apps.kuaiconnect.services.inbound_sync.master_data_sync_common import (
     upsert_sync_binding,
 )
 from apps.kuaiconnect.services.inbound_sync.sync_binding_sources import fetch_mapped_rows_from_sources
+from apps.master_data.utils.kingdee_location_number import (
+    index_storage_locations_for_inbound_sync,
+    resolve_storage_location_for_inbound_sync,
+)
 from core.services.data.sync_progress import emit_sync_progress
 
 
@@ -51,6 +55,8 @@ INVENTORY_MAP_EMPTY_FALLBACKS = {
     "batch_no": ["lotnum", "lot_number", "lot.number", "batch_no", "batch_number"],
     "location_code": [
         "location.number",
+        "location_number",
+        "locationNumber",
         "location_code",
         "locationCode",
         "location",
@@ -303,16 +309,9 @@ class InventorySyncService:
         storage_locations = await StorageLocation.filter(
             tenant_id=tenant_id, deleted_at__isnull=True
         ).all()
-        location_by_code = {
-            str(loc.code).strip(): loc
-            for loc in storage_locations
-            if str(loc.code or "").strip()
-        }
-        location_by_name = {
-            str(loc.name).strip(): loc
-            for loc in storage_locations
-            if str(loc.name or "").strip()
-        }
+        location_by_code, location_by_wh_source, location_by_name = (
+            index_storage_locations_for_inbound_sync(storage_locations)
+        )
 
         materials = await Material.filter(
             tenant_id=tenant_id, deleted_at__isnull=True
@@ -377,20 +376,25 @@ class InventorySyncService:
                 "location_code",
                 "locationCode",
                 "location.number",
+                "location_number",
+                "locationNumber",
                 "location",
             )[:50]
             location_name = _inventory_cell(
                 row, "location_name", "locationName", "location.name"
             )
             location_id: Optional[int] = None
-            if location_code and location_code in location_by_code:
-                loc = location_by_code[location_code]
+            loc = resolve_storage_location_for_inbound_sync(
+                warehouse_id=int(warehouse.id),
+                source_location_key=location_code,
+                location_by_code=location_by_code,
+                location_by_wh_source=location_by_wh_source,
+                location_by_name=location_by_name,
+                location_name=location_name,
+            )
+            if loc is not None:
                 location_id = int(loc.id)
-            elif location_name and location_name in location_by_name:
-                loc = location_by_name[location_name]
-                location_id = int(loc.id)
-                if not location_code:
-                    location_code = str(loc.code or "").strip()[:50]
+                location_code = str(loc.code or "").strip()[:50]
             elif not location_code and location_name:
                 # 苍穹仓位可能只有名称（如「无货架」）；无主数据时用名称作编码落账
                 location_code = location_name[:50]

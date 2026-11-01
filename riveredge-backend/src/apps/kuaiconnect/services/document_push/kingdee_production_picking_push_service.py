@@ -15,6 +15,7 @@ from apps.kuaizhizao.models.production_picking_item import ProductionPickingItem
 from apps.kuaiconnect.services.document_push.kingdee_push_location import (
     build_kingdee_location_number_by_item_id,
     kingdee_location_number_for_item,
+    warehouse_number_by_item_id_from_wh_map,
 )
 from apps.kuaiconnect.services.document_push.kingdee_other_outbound_push_service import (
     _resolve_warehouse_number,
@@ -492,7 +493,10 @@ class KingdeeProductionPickingPushService:
         }
 
         location_number_by_item_id = await build_kingdee_location_number_by_item_id(
-            tenant_id, items, config
+            tenant_id,
+            items,
+            config,
+            warehouse_number_by_item_id=warehouse_number_by_item_id_from_wh_map(items, wh_numbers),
         )
         model = build_kingdee_production_picking_model(
             picking=picking,

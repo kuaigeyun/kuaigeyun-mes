@@ -243,7 +243,7 @@ def test_material_preset_needs_upgrade_when_select_missing():
 
     path = "kapi/v2/basedata/bd_material/batchQuery"
     assert material_preset_needs_upgrade(path, {"data": {}, "pageNo": 1, "pageSize": 100})
-    assert not material_preset_needs_upgrade(
+    assert material_preset_needs_upgrade(
         path,
         {
             "data": {},
@@ -252,6 +252,18 @@ def test_material_preset_needs_upgrade_when_select_missing():
             "select": (
                 "number,name,modelnum,baseunit.number,baseunit.name,"
                 "group.number,group.name,status,enable"
+            ),
+        },
+    )
+    assert not material_preset_needs_upgrade(
+        path,
+        {
+            "data": {},
+            "pageNo": 1,
+            "pageSize": 100,
+            "select": (
+                "number,name,modelnum,baseunit.number,baseunit.name,"
+                "group.number,group.name,status,enable,enablelot,enableserial"
             ),
         },
     )

@@ -72,6 +72,25 @@ async def _load_binding_row(entity_type: str, tenant_id: int) -> Optional[Any]:
     return None
 
 
+def _push_failure_text(result: Any) -> Optional[str]:
+    if not isinstance(result, dict) or result.get("success") is not False:
+        return None
+    parts: List[str] = []
+    details = result.get("results")
+    if isinstance(details, list):
+        for one in details:
+            if isinstance(one, dict) and one.get("success") is False:
+                msg = str(one.get("message") or "").strip()
+                if msg:
+                    parts.append(msg)
+    if not parts:
+        msg = str(result.get("message") or "").strip()
+        if msg:
+            parts.append(msg)
+    text = "；".join(parts).strip()
+    return text or None
+
+
 async def maybe_silent_push_after_audit(
     *,
     tenant_id: int,
@@ -79,7 +98,7 @@ async def maybe_silent_push_after_audit(
     entity_type: str,
     entity_id: int,
     action: str,
-) -> None:
+) -> Optional[str]:
     act = str(action or "").strip().lower()
     source_type = _ENTITY_SOURCE_TYPE.get(entity_type)
     if not source_type or int(entity_id or 0) <= 0:
@@ -183,6 +202,7 @@ async def maybe_silent_push_after_audit(
     from apps.common.document_push_gate import document_push_service
 
     svc = document_push_service()
+    failures: List[str] = []
     for target in targets:
         profile = str(target.get("target_profile") or "").strip()
         if not profile:
@@ -198,7 +218,7 @@ async def maybe_silent_push_after_audit(
         elif act not in triggers:
             continue
         try:
-            await svc.push(
+            result = await svc.push(
                 tenant_id=tenant_id,
                 acting_user_id=int(user_id),
                 source_type=source_type,
@@ -206,6 +226,17 @@ async def maybe_silent_push_after_audit(
                 targets=[target],
                 dry_run=False,
             )
+            failure = _push_failure_text(result)
+            if failure:
+                logger.warning(
+                    "无感外推失败 tenant_id={} entity_type={} entity_id={} profile={} err={}",
+                    tenant_id,
+                    entity_type,
+                    entity_id,
+                    profile,
+                    failure,
+                )
+                failures.append(failure)
         except Exception as exc:
             logger.warning(
                 "无感外推失败 tenant_id={} entity_type={} entity_id={} profile={} err={}",
@@ -215,3 +246,7 @@ async def maybe_silent_push_after_audit(
                 profile,
                 exc,
             )
+            failures.append(str(exc))
+    if not failures:
+        return None
+    return "；".join(failures)

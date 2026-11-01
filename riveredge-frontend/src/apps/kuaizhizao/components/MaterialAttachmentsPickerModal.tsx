@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { App, Button, Empty, Modal, Space, Table, Typography } from 'antd';
+import { App, Button, Empty, Modal, Result, Space, Table, Typography } from 'antd';
+import { formatApiErrorDetail } from '../../../services/api';
 import type { ColumnsType } from 'antd/es/table';
 import { useTranslation } from 'react-i18next';
 import FilePreviewModal from '../../../components/file-preview';
@@ -26,6 +27,7 @@ export const MaterialAttachmentsPickerModal: React.FC<MaterialAttachmentsPickerM
   const { t } = useTranslation();
   const { message } = App.useApp();
   const [loading, setLoading] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [rows, setRows] = useState<MaterialLineAttachmentSource[]>([]);
   const [selectedKeys, setSelectedKeys] = useState<React.Key[]>([]);
   const [previewOpen, setPreviewOpen] = useState(false);
@@ -39,13 +41,21 @@ export const MaterialAttachmentsPickerModal: React.FC<MaterialAttachmentsPickerM
       return;
     }
     setLoading(true);
+    setLoadError(null);
     try {
       const items = await fetchMaterialLineAttachmentSources(mid);
       setRows(items);
       setSelectedKeys([]);
-    } catch {
-      message.error(t('app.kuaizhizao.documentLineAttachments.materialSourcesLoadFailed'));
+    } catch (err: unknown) {
+      const detail =
+        formatApiErrorDetail(
+          (err as { response?: { data?: { detail?: unknown } } })?.response?.data?.detail,
+        ) ||
+        (err instanceof Error ? err.message : '') ||
+        t('app.kuaizhizao.documentLineAttachments.materialSourcesLoadFailed');
+      setLoadError(detail);
       setRows([]);
+      message.error(t('app.kuaizhizao.documentLineAttachments.materialSourcesLoadFailed'));
     } finally {
       setLoading(false);
     }
@@ -130,6 +140,17 @@ export const MaterialAttachmentsPickerModal: React.FC<MaterialAttachmentsPickerM
           <Typography.Text type="secondary">
             {t('app.kuaizhizao.documentLineAttachments.selectMaterialFirst')}
           </Typography.Text>
+        ) : loadError ? (
+          <Result
+            status="error"
+            title={t('app.kuaizhizao.documentLineAttachments.materialSourcesLoadFailed')}
+            subTitle={loadError}
+            extra={
+              <Button type="primary" onClick={() => void load()}>
+                {t('common.retry')}
+              </Button>
+            }
+          />
         ) : rows.length === 0 && !loading ? (
           <Empty description={t('app.kuaizhizao.documentLineAttachments.materialSourcesEmpty')} />
         ) : (

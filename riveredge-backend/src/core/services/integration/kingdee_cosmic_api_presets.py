@@ -140,9 +140,10 @@ MULTIMEASUREUNIT_SYNC_SELECT = (
     "measureunitid.number,measureunitid.name,"
     "numerator,denominator,converttype,precision"
 )
-# 物料同步：编码/名称/规格/基础单位/分组（字段以本环境模型为准，可微调）
+# 物料同步：编码/名称/规格/基础单位/分组/启用状态/批号与序列号开关
 MATERIAL_SYNC_SELECT = (
-    "number,name,modelnum,baseunit.number,baseunit.name,group.number,group.name,status,enable"
+    "number,name,modelnum,baseunit.number,baseunit.name,group.number,group.name,"
+    "status,enable,enablelot,enableserial"
 )
 def build_warehouse_get_list_preset_body() -> Dict[str, Any]:
     """仓库列表 getList：组织编码由连接器 org_number 在出站时写入，预设不硬编码。"""
@@ -705,6 +706,8 @@ def material_preset_needs_upgrade(
         return True
     if "status" not in select or "enable" not in select:
         return True
+    if "enablelot" not in select or "enableserial" not in select:
+        return True
     return False
 
 
@@ -812,7 +815,8 @@ def build_material_batch_query_preset() -> KingdeeCosmicApiPreset:
             "基础资料物料批量查询 /v2/basedata/bd_material/batchQuery。"
             f"请求 select={MATERIAL_SYNC_SELECT}，便于同步自动映射："
             "主编码←number，名称←name，规格←modelnum，"
-            "基础单位←baseunit.number/name，分组←group.number/name。"
+            "基础单位←baseunit.number/name，分组←group.number/name，"
+            "批号管理←enablelot，序列号管理←enableserial。"
             "集团创建、子公司管理时，勿写 createorg_number（创建组织）；"
             "若需与苍穹列表同范围，可在 data 按开放平台字段试 org_number（管理组织.编码）。"
             "字段名若与本环境模型不一致，请在接口管理中微调 select。"

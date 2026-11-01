@@ -1254,7 +1254,14 @@ const PurchaseOrdersPage: React.FC = () => {
         ];
         if (canEdit) {
           parts.push(
-            <Button {...rowActionKind('update')} key="e" onClick={() => handleEdit(record)}>
+            <Button
+              {...rowActionKind('update')}
+              key="e"
+              onClick={(e) => {
+                e.stopPropagation();
+                handleEdit(record);
+              }}
+            >
               {t('common.edit')}
             </Button>,
           );
@@ -2797,6 +2804,8 @@ const PurchaseOrdersPage: React.FC = () => {
 
   const handleEdit = (record: PurchaseOrder) => {
     if (!record.id) return;
+    setDetailDrawerVisible(false);
+    setOrderDetail(null);
     navigate(purchaseOrderEditPath(record.id));
   };
 
