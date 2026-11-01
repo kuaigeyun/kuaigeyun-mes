@@ -61,6 +61,12 @@ export interface PaymentApplication {
     mode?: string;
     allowed_actions?: string[];
     entity_type?: string;
+    viewer_actions?: {
+      has_my_pending_task?: boolean;
+      approve?: boolean;
+      my_acted?: boolean;
+      block_reason?: string | null;
+    } | null;
   };
   createdAt?: string;
   updatedAt?: string;

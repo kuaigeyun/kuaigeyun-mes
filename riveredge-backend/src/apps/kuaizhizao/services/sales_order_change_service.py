@@ -472,6 +472,7 @@ class SalesOrderChangeService(AppBaseService[SalesOrderChangeOrder]):
         docs: List[SalesOrderChangeOrder],
         lifecycle_stage: Optional[str] = None,
         include_items: bool = False,
+        viewer_id: Optional[int] = None,
     ) -> List[SalesOrderChangeListResponse]:
         change_ids = [d.id for d in docs]
         all_items = await SalesOrderChangeItem.filter(
@@ -534,7 +535,9 @@ class SalesOrderChangeService(AppBaseService[SalesOrderChangeOrder]):
             )
         from core.services.approval.audit_record_enricher import enrich_items
 
-        return await enrich_items(tenant_id, "sales_order_change", result)
+        return await enrich_items(
+            tenant_id, "sales_order_change", result, viewer_id=viewer_id
+        )
 
     async def list_change_orders(
         self,
@@ -589,18 +592,29 @@ class SalesOrderChangeService(AppBaseService[SalesOrderChangeOrder]):
 
         order_clause = order_by if order_by else "-created_at"
         lifecycle_filter = (lifecycle_stage or "").strip()
+        viewer_id = (
+            int(current_user.id)
+            if current_user is not None and getattr(current_user, "id", None) is not None
+            else None
+        )
 
         if lifecycle_filter:
             docs = await qs.order_by(order_clause, "-id").all()
             rows = await self._build_change_list_rows(
-                tenant_id, docs, lifecycle_stage=lifecycle_filter, include_items=include_items
+                tenant_id,
+                docs,
+                lifecycle_stage=lifecycle_filter,
+                include_items=include_items,
+                viewer_id=viewer_id,
             )
             total = len(rows)
             return rows[skip : skip + limit], total
 
         total = await qs.count()
         docs = await qs.order_by(order_clause, "-id").offset(skip).limit(limit)
-        rows = await self._build_change_list_rows(tenant_id, docs, include_items=include_items)
+        rows = await self._build_change_list_rows(
+            tenant_id, docs, include_items=include_items, viewer_id=viewer_id
+        )
         return rows, total
 
     async def get_by_id(

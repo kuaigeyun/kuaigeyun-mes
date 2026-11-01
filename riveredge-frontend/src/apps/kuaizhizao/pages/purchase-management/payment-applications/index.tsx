@@ -60,6 +60,7 @@ import {
 } from '../../../utils/documentAttachments';
 import { renderDocumentStatusTag } from '../../../../../utils/documentLifecycleStatusTag';
 import { alignProColumns, SALES_DOC_LIST_FIELD_RANK } from '../../sales-management/shared/documentFieldAlignment';
+import { createListAuditPhaseColumn } from '../../sales-management/shared/listAuditPhaseColumn';
 import { buildDocumentAuditColumns } from '../../shared/documentAuditColumns';
 import { financeDocCodePartnerSearchColumns } from '../../../utils/financeListCore';
 import {
@@ -169,6 +170,10 @@ const PaymentApplicationsPage: React.FC = () => {
   const perms = useResourcePermissions(RESOURCE);
   const { openPrint, PrintModal } = useKuaizhizaoPrintModal();
   const auditEnabled = useAuditRequired('payment_application', true);
+  const paymentApplicationAuditColumn = useMemo(
+    () => createListAuditPhaseColumn<PaymentApplication>({ t, auditEnabled }),
+    [t, auditEnabled],
+  );
   const paymentApplicationWorkflowStatuses = useMemo(
     () => ({
       draftStatuses: ['草稿', 'draft', 'DRAFT'],
@@ -461,6 +466,7 @@ const PaymentApplicationsPage: React.FC = () => {
             render: (_, r) => r.notes?.trim() || '—',
           },
           ...buildDocumentAuditColumns<PaymentApplication>(t),
+          ...(paymentApplicationAuditColumn ? [paymentApplicationAuditColumn] : []),
           {
             title: t('app.kuaizhizao.paymentApplication.status'),
             key: 'lifecycle',
@@ -533,6 +539,7 @@ const PaymentApplicationsPage: React.FC = () => {
       executeDeleteOne,
       openDetail,
       openEdit,
+      paymentApplicationAuditColumn,
       paymentApplicationWorkflowStatuses,
       perms.canDelete,
       perms.canRead,
@@ -646,7 +653,7 @@ const PaymentApplicationsPage: React.FC = () => {
         <UniTable<PaymentApplication>
           actionRef={actionRef}
           permissionResource={RESOURCE}
-          columnPersistenceId="apps.kuaizhizao.pages.purchase-management.payment-applications-width-v5"
+          columnPersistenceId="apps.kuaizhizao.pages.purchase-management.payment-applications-width-v6"
           headerTitle={t('app.kuaizhizao.menu.purchase-management.payment-applications')}
           rowKey="id"
           columns={columns}

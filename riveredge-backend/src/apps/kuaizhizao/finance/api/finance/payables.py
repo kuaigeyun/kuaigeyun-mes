@@ -169,6 +169,7 @@ async def list_payables(
     ),
     overdue_only: bool = Query(False, description="仅返回已逾期且未结清的单据"),
     _auth: object = Depends(require_permission_codes("kuaicaiwu:payable:read")),
+    current_user: User = Depends(get_current_user),
     tenant_id: int = Depends(get_current_tenant)
 ):
     payables, total = await payable_service.list_payables(
@@ -194,6 +195,7 @@ async def list_payables(
         sort_order=sort_order,
         aging_bucket=aging_bucket,
         overdue_only=overdue_only,
+        viewer_id=current_user.id,
     )
     enriched = await payable_pull_service.enrich_push_capabilities(tenant_id, payables)
     items = [PayableResponse.model_validate(row) for row in enriched]

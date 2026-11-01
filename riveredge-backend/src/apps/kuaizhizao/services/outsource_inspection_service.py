@@ -115,6 +115,7 @@ class OutsourceInspectionService(AppBaseService[OutsourceInspection]):
         inspection_end_date: Optional[str] = None,
         created_start_date: Optional[str] = None,
         created_end_date: Optional[str] = None,
+        viewer_id: Optional[int] = None,
     ) -> Dict[str, Any]:
         from apps.kuaizhizao.services.quality_service import (
             _apply_quality_inspection_list_filters,
@@ -166,7 +167,9 @@ class OutsourceInspectionService(AppBaseService[OutsourceInspection]):
             "total": total,
             "success": True,
         }
-        return await enrich_items_payload(tenant_id, "outsource_inspection", payload)
+        return await enrich_items_payload(
+            tenant_id, "outsource_inspection", payload, viewer_id=viewer_id
+        )
 
     async def update(
         self,

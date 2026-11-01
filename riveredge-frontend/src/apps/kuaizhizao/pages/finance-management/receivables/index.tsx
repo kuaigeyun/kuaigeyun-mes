@@ -48,6 +48,7 @@ import DocumentAttachmentsField from '../../../components/DocumentAttachmentsFie
 import { normalizeDocumentAttachments } from '../../../utils/documentAttachments';
 import { formatDateTime, todaySiteDateString, formatCurrencyAmount, formatAmount } from '../../../../../utils/format';
 import { alignProColumns, SALES_DOC_LIST_FIELD_RANK } from '../../sales-management/shared/documentFieldAlignment';
+import { createListAuditPhaseColumn } from '../../sales-management/shared/listAuditPhaseColumn';
 import {
   DocumentPushProgressBar,
   DOCUMENT_PROGRESS_COLUMN_DEFAULTS,
@@ -127,6 +128,10 @@ const ReceivableList: React.FC = () => {
     const pullFromSalesDeliveryAction = getKuaicaiwuDocumentAction('receivable.pull_from_sales_delivery');
 
     const receivableAuditEnabled = useAuditRequired('receivable', false);
+    const receivableAuditColumn = useMemo(
+        () => createListAuditPhaseColumn<Receivable>({ t, auditEnabled: receivableAuditEnabled }),
+        [t, receivableAuditEnabled],
+    );
     const receivablePerms = useResourcePermissions(RECEIVABLE_RESOURCE);
     const receiptPerms = useResourcePermissions(RECEIPT_RESOURCE);
     const salesInvoicePerms = useResourcePermissions(SALES_INVOICE_RESOURCE);
@@ -896,6 +901,7 @@ const ReceivableList: React.FC = () => {
             render: (_, record) => record.notes || '—',
         },
         ...financeDocCreatedUpdatedColumns<Receivable>(t),
+        ...(receivableAuditColumn ? [receivableAuditColumn] : []),
         {
             title: t('app.kuaicaiwu.common.lifecycle'),
             key: 'lifecycle',
@@ -1012,7 +1018,7 @@ const ReceivableList: React.FC = () => {
                 return acts;
             },
         },
-    ], [t, navigate, customerOptions, receiptPerms, salesInvoicePerms, receivablePerms]);
+    ], [t, navigate, customerOptions, receiptPerms, salesInvoicePerms, receivablePerms, receivableAuditColumn]);
 
     const alignedReceivableColumns = useMemo(
         () => alignProColumns(columns, SALES_DOC_LIST_FIELD_RANK),
@@ -1081,7 +1087,7 @@ const ReceivableList: React.FC = () => {
           helpViewConfig={buildDocumentListHelpViewConfig(DOCUMENT_LIST_HELP_KEYS.receivable)}
                 actionRef={actionRef}
                 columns={alignedReceivableColumns}
-                columnPersistenceId="apps.kuaicaiwu.pages.finance-management.receivables.list-v7"
+                columnPersistenceId="apps.kuaicaiwu.pages.finance-management.receivables.list-v8"
                 summary={receivableTableSummary}
                 request={async (params, sort, _filter, searchFormValues) => {
                     const { current, pageSize } = params;

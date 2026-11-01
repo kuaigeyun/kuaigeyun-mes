@@ -147,6 +147,7 @@ async def list_partner_statements(
     sort_field: Optional[str] = Query(None),
     sort_order: Optional[str] = Query(None),
     _auth: object = Depends(require_permission_codes("kuaicaiwu:partner-statement:read")),
+    current_user: User = Depends(get_current_user),
     tenant_id: int = Depends(get_current_tenant),
 ):
     items, total = await service.list_statements(
@@ -167,11 +168,13 @@ async def list_partner_statements(
         sort_field=sort_field,
         sort_order=sort_order,
     )
-    # 列表不展开明细层级，避免对每行做核销关联查询；仍挂 audit 供 UniWorkflow
+    # 列表不展开明细层级，避免对每行做核销关联查询；仍挂 audit 供 UniWorkflow / 待我审核
     from core.services.approval.audit_record_enricher import enrich_items
 
     raw_items = [PartnerStatementResponse.model_validate(i) for i in items]
-    enriched = await enrich_items(tenant_id, "partner_statement", raw_items)
+    enriched = await enrich_items(
+        tenant_id, "partner_statement", raw_items, viewer_id=current_user.id
+    )
     return PartnerStatementListResponse(
         items=enriched,
         total=total,

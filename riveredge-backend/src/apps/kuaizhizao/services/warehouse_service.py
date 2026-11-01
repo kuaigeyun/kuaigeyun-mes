@@ -2219,11 +2219,19 @@ class ProductionPickingService(AppBaseService[ProductionPicking]):
                 logger.warning(f"生产领料列表评分 enrichment 失败，已跳过: {e}")
 
         if rows:
-            from core.services.approval.audit_record_enricher import audit_enabled_for, enrich_items
+            from core.services.approval.audit_record_enricher import (
+                audit_enabled_for,
+                enrich_items,
+                resolve_viewer_id,
+            )
 
             audit_required = await audit_enabled_for(tenant_id, "production_picking")
             rows = await enrich_items(
-                tenant_id, "production_picking", rows, audit_enabled=audit_required
+                tenant_id,
+                "production_picking",
+                rows,
+                audit_enabled=audit_required,
+                viewer_id=resolve_viewer_id(filters.get("current_user")),
             )
         return rows, total
 
@@ -7269,15 +7277,22 @@ class SalesDeliveryService(AppBaseService[SalesDelivery]):
         delivery_audit_required = await self.business_config_service.check_audit_required(
             tenant_id, "sales_delivery"
         )
-        rows = await enrich_items(tenant_id, "sales_delivery", enrich_outbound_hub_list_capabilities(
-            deliveries,
-            out,
+        from core.services.approval.audit_record_enricher import resolve_viewer_id
+
+        rows = await enrich_items(
+            tenant_id,
             "sales_delivery",
-            item_counts=item_counts,
-            item_previews=item_previews,
-            quantity_units=quantity_units,
-            audit_required=delivery_audit_required,
-        ))
+            enrich_outbound_hub_list_capabilities(
+                deliveries,
+                out,
+                "sales_delivery",
+                item_counts=item_counts,
+                item_previews=item_previews,
+                quantity_units=quantity_units,
+                audit_required=delivery_audit_required,
+            ),
+            viewer_id=resolve_viewer_id(current_user),
+        )
         # 附带 push_delivery_notice，供销售出库列表「下推送货单」门禁（按剩余可通知量）
         from apps.kuaizhizao.services.delivery_notice_service import DeliveryNoticeService
         from apps.kuaizhizao.services.document_action_policy.sales_delivery import (
@@ -10150,6 +10165,24 @@ class PurchaseReceiptService(AppBaseService[PurchaseReceipt]):
                     normalize_po_tax_rate_to_percent(receipt_dict.get("tax_rate"))
                 )
 
+            from apps.master_data.config.partner_settlement_codes import (
+                coerce_partner_payment_method_code,
+                normalize_purchase_receipt_pay_mode,
+            )
+
+            # 付款方式以采购订单为准：未显式传入或空时继承订单 payment_method_code
+            pay_mode_provided = "pay_mode" in pay_fields_set
+            normalized_pay = (
+                normalize_purchase_receipt_pay_mode(receipt_dict.get("pay_mode"))
+                if pay_mode_provided
+                else None
+            )
+            if normalized_pay is None and po_upstream is not None:
+                normalized_pay = coerce_partner_payment_method_code(
+                    getattr(po_upstream, "payment_method_code", None)
+                )
+            receipt_dict["pay_mode"] = normalized_pay
+
             receipt = await PurchaseReceipt.create(**receipt_dict)
             
             # 创建入库单明细
@@ -10615,7 +10648,7 @@ class PurchaseReceiptService(AppBaseService[PurchaseReceipt]):
                     department_name=getattr(primary, "department_name", None),
                     tax_rate=po_tax_pct if po_tax_pct > 0 else None,
                     currency=str(getattr(primary, "currency", None) or "CNY").strip() or "CNY",
-                    pay_mode="CREDIT",
+                    pay_mode=getattr(primary, "payment_method_code", None),
                     warehouse_id=header_wh_id,
                     warehouse_name=header_wh_name or await _resolve_warehouse_name_by_id(
                         tenant_id, header_wh_id
@@ -11040,6 +11073,14 @@ class PurchaseReceiptService(AppBaseService[PurchaseReceipt]):
                 receipt_dict.pop("purchase_order_id", None)
             if not str(receipt_dict.get("purchase_order_code") or "").strip():
                 receipt_dict.pop("purchase_order_code", None)
+            if "pay_mode" in receipt_dict:
+                from apps.master_data.config.partner_settlement_codes import (
+                    normalize_purchase_receipt_pay_mode,
+                )
+
+                receipt_dict["pay_mode"] = normalize_purchase_receipt_pay_mode(
+                    receipt_dict.get("pay_mode")
+                )
             receipt_dict["updated_by"] = updated_by
             receipt_dict["updated_by_name"] = user_info.get("name", "")
             await PurchaseReceipt.filter(tenant_id=tenant_id, id=receipt_id).update(**receipt_dict)
@@ -14190,8 +14231,17 @@ class SalesReturnService(AppBaseService[SalesReturn]):
         )
 
         audit_required = await audit_enabled_for(tenant_id, "sales_return")
+        viewer_id = (
+            int(current_user.id)
+            if current_user is not None and getattr(current_user, "id", None) is not None
+            else None
+        )
         audited = await enrich_items(
-            tenant_id, "sales_return", list_responses, audit_enabled=audit_required
+            tenant_id,
+            "sales_return",
+            list_responses,
+            audit_enabled=audit_required,
+            viewer_id=viewer_id,
         )
         from core.services.approval.approval_instance_service import ApprovalInstanceService
         from core.services.approval.review_submission_state import is_review_label_pending
@@ -16753,8 +16803,14 @@ class PurchaseReturnService(AppBaseService[PurchaseReturn]):
             list_responses.append(resp)
 
         audit_required = await audit_enabled_for(tenant_id, "purchase_return")
+        from core.services.approval.audit_record_enricher import resolve_viewer_id
+
         audited = await enrich_items(
-            tenant_id, "purchase_return", list_responses, audit_enabled=audit_required
+            tenant_id,
+            "purchase_return",
+            list_responses,
+            audit_enabled=audit_required,
+            viewer_id=resolve_viewer_id(filters.get("current_user")),
         )
         from core.services.approval.approval_instance_service import ApprovalInstanceService
         from core.services.approval.review_submission_state import is_review_label_pending

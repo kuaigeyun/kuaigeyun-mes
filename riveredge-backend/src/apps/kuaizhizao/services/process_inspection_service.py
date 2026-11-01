@@ -158,18 +158,26 @@ class ProcessInspectionService(AppBaseService[ProcessInspection]):
         from apps.kuaizhizao.services.document_action_policy.enricher import (
             enrich_quality_inspection_list_capabilities,
         )
-        from core.services.approval.audit_record_enricher import enrich_data_payload
+        from core.services.approval.audit_record_enricher import (
+            enrich_data_payload,
+            resolve_viewer_id,
+        )
 
         inspection_models = list(inspections)
         rows = enrich_quality_inspection_list_capabilities(
             inspection_models,
             [ProcessInspectionListResponse.model_validate(i) for i in inspection_models],
         )
-        return await enrich_data_payload(tenant_id, "process_inspection", {
-            "data": [r.model_dump() for r in rows],
-            "total": total,
-            "success": True,
-        })
+        return await enrich_data_payload(
+            tenant_id,
+            "process_inspection",
+            {
+                "data": [r.model_dump() for r in rows],
+                "total": total,
+                "success": True,
+            },
+            viewer_id=resolve_viewer_id(filters.get("current_user")),
+        )
 
     async def delete_process_inspection(
         self, tenant_id: int, inspection_id: int, deleted_by: int

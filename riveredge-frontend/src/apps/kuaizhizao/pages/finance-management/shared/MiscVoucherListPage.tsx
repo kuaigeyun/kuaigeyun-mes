@@ -83,6 +83,7 @@ import {
   type MiscCategoryKind,
 } from '../../../services/finance/finance-misc-category';
 import { alignProColumns, SALES_DOC_LIST_FIELD_RANK } from '../../sales-management/shared/documentFieldAlignment';
+import { createListAuditPhaseColumn } from '../../sales-management/shared/listAuditPhaseColumn';
 import { buildDocumentAuditColumns } from '../../shared/documentAuditColumns';
 import {
   FINANCE_DOC_PINNED_STATUS_FIELD,
@@ -315,6 +316,10 @@ export const MiscVoucherListPage: React.FC<MiscVoucherListPageProps> = ({
   const perms = useResourcePermissions(resource);
   const miscCategoryPerms = useResourcePermissions('kuaicaiwu:finance-misc-category');
   const auditEnabled = useAuditRequired(auditEntityType, true);
+  const miscAuditColumn = useMemo(
+    () => createListAuditPhaseColumn<VoucherRow>({ t, auditEnabled }),
+    [t, auditEnabled],
+  );
   const [selectedRowKeys, setSelectedRowKeys] = useState<React.Key[]>([]);
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<VoucherRow | null>(null);
@@ -1035,6 +1040,7 @@ export const MiscVoucherListPage: React.FC<MiscVoucherListPageProps> = ({
             valueEnum: miscStatusEnum,
           },
           ...buildDocumentAuditColumns<VoucherRow>(t),
+          ...(miscAuditColumn ? [miscAuditColumn] : []),
           {
             title: t('common.status'),
             key: 'lifecycle',
@@ -1174,6 +1180,7 @@ export const MiscVoucherListPage: React.FC<MiscVoucherListPageProps> = ({
       i18nPrefix,
       kind,
       menuTitleKey,
+      miscAuditColumn,
       miscStatusEnum,
       miscWorkflowStatuses,
       openDetail,

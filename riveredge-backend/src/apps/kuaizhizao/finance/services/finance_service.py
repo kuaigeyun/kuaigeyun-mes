@@ -241,7 +241,9 @@ class PayableService(AppBaseService[Payable]):
                 )
         raise ValidationError("应付单编码已存在，请关闭弹窗后重新新建") from last_error
 
-    async def get_payable_by_id(self, tenant_id: int, payable_id: int) -> PayableResponse:
+    async def get_payable_by_id(
+        self, tenant_id: int, payable_id: int, *, viewer_id: Optional[int] = None
+    ) -> PayableResponse:
         """根据ID获取应付单"""
         payable = await Payable.get_or_none(tenant_id=tenant_id, id=payable_id)
         if not payable:
@@ -249,7 +251,7 @@ class PayableService(AppBaseService[Payable]):
         resp = PayableResponse.model_validate(payable)
         from core.services.approval.audit_record_enricher import enrich_record
 
-        return await enrich_record(tenant_id, "payable", resp)
+        return await enrich_record(tenant_id, "payable", resp, viewer_id=viewer_id)
 
     async def list_payables(self, tenant_id: int, skip: int = 0, limit: int = 20, **filters) -> tuple[List[PayableResponse], int]:
         """获取应付单列表"""
@@ -298,7 +300,8 @@ class PayableService(AppBaseService[Payable]):
         from core.services.approval.audit_record_enricher import enrich_items
 
         rows = [PayableResponse.model_validate(payable) for payable in payables]
-        return await enrich_items(tenant_id, "payable", rows), total
+        viewer_id = filters.get("viewer_id")
+        return await enrich_items(tenant_id, "payable", rows, viewer_id=viewer_id), total
 
     async def update_payable(self, tenant_id: int, payable_id: int, payable_data: PayableUpdate, updated_by: int) -> PayableResponse:
         """更新应付单（无付款、无退款时可改）"""
@@ -866,7 +869,9 @@ class PurchaseInvoiceService(AppBaseService[PurchaseInvoice]):
             logger.warning("创建采购发票→应付单 单据关联失败: {}", rel_e)
         return int(payable.id)
 
-    async def get_purchase_invoice_by_id(self, tenant_id: int, invoice_id: int) -> PurchaseInvoiceResponse:
+    async def get_purchase_invoice_by_id(
+        self, tenant_id: int, invoice_id: int, *, viewer_id: Optional[int] = None
+    ) -> PurchaseInvoiceResponse:
         """根据ID获取采购发票"""
         invoice = await PurchaseInvoice.get_or_none(
             tenant_id=tenant_id, id=invoice_id, deleted_at__isnull=True
@@ -876,7 +881,9 @@ class PurchaseInvoiceService(AppBaseService[PurchaseInvoice]):
         resp = PurchaseInvoiceResponse.model_validate(invoice)
         from core.services.approval.audit_record_enricher import enrich_record
 
-        return await enrich_record(tenant_id, "purchase_invoice", resp)
+        return await enrich_record(
+            tenant_id, "purchase_invoice", resp, viewer_id=viewer_id
+        )
 
     async def delete_purchase_invoice(self, tenant_id: int, invoice_id: int) -> None:
         """
@@ -993,7 +1000,10 @@ class PurchaseInvoiceService(AppBaseService[PurchaseInvoice]):
         from core.services.approval.audit_record_enricher import enrich_items
 
         rows = [PurchaseInvoiceResponse.model_validate(invoice) for invoice in invoices]
-        return await enrich_items(tenant_id, "purchase_invoice", rows), total
+        viewer_id = filters.get("viewer_id")
+        return await enrich_items(
+            tenant_id, "purchase_invoice", rows, viewer_id=viewer_id
+        ), total
 
     async def approve_invoice(
         self,
@@ -1262,7 +1272,9 @@ class ReceivableService(AppBaseService[Receivable]):
                 )
         raise ValidationError("应收单编码已存在，请关闭弹窗后重新新建") from last_error
 
-    async def get_receivable_by_id(self, tenant_id: int, receivable_id: int) -> ReceivableResponse:
+    async def get_receivable_by_id(
+        self, tenant_id: int, receivable_id: int, *, viewer_id: Optional[int] = None
+    ) -> ReceivableResponse:
         """根据ID获取应收单"""
         receivable = await Receivable.get_or_none(tenant_id=tenant_id, id=receivable_id)
         if not receivable:
@@ -1270,7 +1282,7 @@ class ReceivableService(AppBaseService[Receivable]):
         resp = ReceivableResponse.model_validate(receivable)
         from core.services.approval.audit_record_enricher import enrich_record
 
-        return await enrich_record(tenant_id, "receivable", resp)
+        return await enrich_record(tenant_id, "receivable", resp, viewer_id=viewer_id)
 
     async def list_receivables(self, tenant_id: int, skip: int = 0, limit: int = 20, **filters) -> tuple[List[ReceivableResponse], int]:
         """获取应收单列表"""
@@ -1319,7 +1331,8 @@ class ReceivableService(AppBaseService[Receivable]):
         from core.services.approval.audit_record_enricher import enrich_items
 
         rows = [ReceivableResponse.model_validate(receivable) for receivable in receivables]
-        return await enrich_items(tenant_id, "receivable", rows), total
+        viewer_id = filters.get("viewer_id")
+        return await enrich_items(tenant_id, "receivable", rows, viewer_id=viewer_id), total
 
     async def record_receipt(self, tenant_id: int, receivable_id: int, receipt_data: ReceiptRecordCreate, recorded_by: int) -> ReceivableResponse:
         """登记收款：创建收款单并核销至当前应收单。

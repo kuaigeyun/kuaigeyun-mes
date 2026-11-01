@@ -2453,6 +2453,7 @@ class ReportingService(AppBaseService[ReportingRecord]):
         reported_at_end: Optional[datetime] = None,
         keyword: Optional[str] = None,
         order_by: Optional[str] = None,
+        viewer_id: Optional[int] = None,
     ) -> Dict[str, Any]:
         """
         获取报工记录列表
@@ -2561,7 +2562,9 @@ class ReportingService(AppBaseService[ReportingRecord]):
                 resp.product_code = product_info.get("product_code")
                 resp.material_spec = product_info.get("material_spec")
             rows.append(resp)
-        rows = await enrich_items(tenant_id, "reporting_record", rows)
+        rows = await enrich_items(
+            tenant_id, "reporting_record", rows, viewer_id=viewer_id
+        )
         outbound_by_wo = await self.batch_work_orders_have_posted_sales_outbound(
             tenant_id, wo_ids
         )

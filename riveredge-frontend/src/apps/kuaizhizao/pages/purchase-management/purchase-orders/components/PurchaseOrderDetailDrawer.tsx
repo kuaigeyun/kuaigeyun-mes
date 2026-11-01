@@ -54,10 +54,50 @@ import { useKuaizhizaoPrintModal } from '../../../../hooks/useKuaizhizaoPrintMod
 import { DocumentStatus, ReviewStatusEnum } from '../../../../constants/documentStatus';
 import type { CustomField } from '../../../../../../services/customField';
 import type { AuditPhaseRecord } from '../../../../../../components/uni-audit/AuditPhaseBadge';
+import { calcDocumentLineAmounts } from '../../../../utils/documentLineAmounts';
 
 const PURCHASE_ORDER_RESOURCE = 'kuaizhizao:purchase-order';
 const PLACEHOLDER: PurchaseOrder = { id: 0 };
 const DETAIL_ITEMS_MIN_WIDTH = 1200;
+
+/** 采购订单头表 tax_rate 存小数（0.13），展示/行价税换算用百分比 */
+function purchaseOrderTaxRateToPercent(raw: unknown): number {
+  const n = Number(raw);
+  if (!Number.isFinite(n) || n <= 0) return 0;
+  return n <= 1 ? n * 100 : n;
+}
+
+/** 详情展示用价税合计：优先 net_amount，否则未税合计 + 税额 */
+function resolvePurchaseOrderInclAmount(order: {
+  net_amount?: number | null;
+  total_amount?: number | null;
+  tax_amount?: number | null;
+  tax_rate?: number | null;
+}): number {
+  const net = Number(order.net_amount);
+  if (Number.isFinite(net) && net > 0) return net;
+  const excl = Number(order.total_amount) || 0;
+  const tax = Number(order.tax_amount);
+  if (Number.isFinite(tax) && tax >= 0 && (excl > 0 || tax > 0)) return excl + tax;
+  const pct = purchaseOrderTaxRateToPercent(order.tax_rate);
+  return calcDocumentLineAmounts(1, excl, pct, 'tax_exclusive').incl;
+}
+
+function resolvePurchaseOrderLineInclAmounts(
+  item: Pick<PurchaseOrderItem, 'ordered_quantity' | 'unit_price' | 'total_price'>,
+  taxRatePercent: number,
+): { unitIncl: number; totalIncl: number } {
+  const qty = Number(item.ordered_quantity) || 0;
+  const unitExcl = Number(item.unit_price) || 0;
+  const line = calcDocumentLineAmounts(qty, unitExcl, taxRatePercent, 'tax_exclusive');
+  const storedTotal = Number(item.total_price);
+  const totalIncl =
+    Number.isFinite(storedTotal) && taxRatePercent > 0
+      ? calcDocumentLineAmounts(1, storedTotal, taxRatePercent, 'tax_exclusive').incl
+      : line.incl;
+  const unitIncl = qty > 0 ? totalIncl / qty : calcDocumentLineAmounts(1, unitExcl, taxRatePercent, 'tax_exclusive').incl;
+  return { unitIncl, totalIncl };
+}
 
 export const PURCHASE_ORDER_WORKFLOW_PROPS = {
   entityType: 'purchase_order' as const,
@@ -308,8 +348,8 @@ export const PurchaseOrderDetailDrawer: React.FC<PurchaseOrderDetailDrawerProps>
           },
           {
             title: t('app.kuaizhizao.purchaseOrder.col.orderAmount'),
-            dataIndex: 'total_amount',
-            render: (text) => formatCurrencyAmount(text),
+            dataIndex: 'net_amount',
+            render: (_, entity) => formatCurrencyAmount(resolvePurchaseOrderInclAmount(entity)),
           },
           {
             title: t('app.kuaizhizao.purchaseOrder.totalFeeAmount'),
@@ -329,12 +369,13 @@ export const PurchaseOrderDetailDrawer: React.FC<PurchaseOrderDetailDrawerProps>
             title: t('app.kuaizhizao.purchaseOrder.amountEstimatedPayableAfterPrepayment'),
             dataIndex: 'estimated_payable_after_prepayment',
             render: (_, entity) => {
-              const unsettled = (entity as { prepayment_unsettled_balance?: number | null })
-                .prepayment_unsettled_balance;
-              const net = (entity as { estimated_payable_after_prepayment?: number | null })
-                .estimated_payable_after_prepayment;
-              if (unsettled == null || Number(unsettled) <= 0) return '-';
-              return net != null ? formatCurrencyAmount(net) : '-';
+              const unsettled = Number(
+                (entity as { prepayment_unsettled_balance?: number | null })
+                  .prepayment_unsettled_balance,
+              );
+              if (!Number.isFinite(unsettled) || unsettled <= 0) return '-';
+              // 与财务应付一致：按价税合计扣未结预付（勿用未税 total_amount 快照）
+              return formatCurrencyAmount(resolvePurchaseOrderInclAmount(entity) - unsettled);
             },
           },
         ] as ProDescriptionsItemProps<PurchaseOrder>[],
@@ -540,26 +581,34 @@ export const PurchaseOrderDetailDrawer: React.FC<PurchaseOrderDetailDrawerProps>
                   ),
                 },
                 {
-                  title: t('app.kuaizhizao.purchaseOrder.col.unitPrice'),
+                  title: t('app.kuaizhizao.purchaseOrder.col.taxUnitPrice'),
                   dataIndex: 'unit_price',
                   width: 100,
                   align: 'right',
-                  render: (text: number, row: PurchaseOrderItem) => (
-                    <span style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'flex-end', gap: 4 }}>
-                      {formatCurrencyPrice(text)}
-                      {(row as PurchaseOrderItem & { price_settlement_status?: string }).price_settlement_status ===
-                      'PROVISIONAL' ? (
-                        <MarkerTag color="warning">{t('app.kuaizhizao.purchaseOrder.priceProvisional')}</MarkerTag>
-                      ) : null}
-                    </span>
-                  ),
+                  render: (_text: number, row: PurchaseOrderItem) => {
+                    const taxPct = purchaseOrderTaxRateToPercent(effective.tax_rate);
+                    const { unitIncl } = resolvePurchaseOrderLineInclAmounts(row, taxPct);
+                    return (
+                      <span style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'flex-end', gap: 4 }}>
+                        {formatCurrencyPrice(unitIncl)}
+                        {(row as PurchaseOrderItem & { price_settlement_status?: string }).price_settlement_status ===
+                        'PROVISIONAL' ? (
+                          <MarkerTag color="warning">{t('app.kuaizhizao.purchaseOrder.priceProvisional')}</MarkerTag>
+                        ) : null}
+                      </span>
+                    );
+                  },
                 },
                 {
-                  title: t('app.kuaizhizao.purchaseOrder.col.totalPrice'),
+                  title: t('app.kuaizhizao.purchaseOrder.col.inclTotal'),
                   dataIndex: 'total_price',
                   width: 120,
                   align: 'right',
-                  render: (text: number) => formatCurrencyAmount(text),
+                  render: (_text: number, row: PurchaseOrderItem) => {
+                    const taxPct = purchaseOrderTaxRateToPercent(effective.tax_rate);
+                    const { totalIncl } = resolvePurchaseOrderLineInclAmounts(row, taxPct);
+                    return formatCurrencyAmount(totalIncl);
+                  },
                 },
                 {
                   title: t('app.kuaizhizao.purchaseOrder.col.receivedQty'),

@@ -64,6 +64,7 @@ import { buildUniReportSummaryFooter } from '../../../../../components/uni-repor
 import { formatAgingBucket } from '../../../utils/financeUiLabels';
 import type { PayableListParams } from '../../../types/finance/payable';
 import { alignProColumns, SALES_DOC_LIST_FIELD_RANK } from '../../sales-management/shared/documentFieldAlignment';
+import { createListAuditPhaseColumn } from '../../sales-management/shared/listAuditPhaseColumn';
 import {
   DocumentPushProgressBar,
   DOCUMENT_PROGRESS_COLUMN_DEFAULTS,
@@ -140,6 +141,10 @@ const PayableList: React.FC = () => {
     const pullFromPurchaseReceiptAction = getKuaicaiwuDocumentAction('payable.pull_from_purchase_receipt');
 
     const payableAuditEnabled = useAuditRequired('payable', false);
+    const payableAuditColumn = useMemo(
+        () => createListAuditPhaseColumn<Payable>({ t, auditEnabled: payableAuditEnabled }),
+        [t, payableAuditEnabled],
+    );
     const payablePerms = useResourcePermissions(PAYABLE_RESOURCE);
     const paymentPerms = useResourcePermissions(PAYMENT_RESOURCE);
     const purchaseInvoicePerms = useResourcePermissions(PURCHASE_INVOICE_RESOURCE);
@@ -1003,6 +1008,7 @@ const PayableList: React.FC = () => {
             render: (_, record) => record.notes || '—',
         },
         ...financeDocCreatedUpdatedColumns<Payable>(t),
+        ...(payableAuditColumn ? [payableAuditColumn] : []),
         {
             title: t('app.kuaicaiwu.common.lifecycle'),
             key: 'lifecycle',
@@ -1119,7 +1125,7 @@ const PayableList: React.FC = () => {
                 return acts;
             },
         },
-    ], [t, navigate, supplierOptions, paymentPerms, purchaseInvoicePerms, payablePerms]);
+    ], [t, navigate, supplierOptions, paymentPerms, purchaseInvoicePerms, payablePerms, payableAuditColumn]);
 
     const alignedPayableColumns = useMemo(
         () => alignProColumns(columns, SALES_DOC_LIST_FIELD_RANK),
@@ -1188,7 +1194,7 @@ const PayableList: React.FC = () => {
           helpViewConfig={buildDocumentListHelpViewConfig(DOCUMENT_LIST_HELP_KEYS.payable)}
                 actionRef={actionRef}
                 columns={alignedPayableColumns}
-                columnPersistenceId="apps.kuaicaiwu.pages.finance-management.payables.list-v4"
+                columnPersistenceId="apps.kuaicaiwu.pages.finance-management.payables.list-v5"
                 summary={payableTableSummary}
                 request={async (params, sort, _filter, searchFormValues) => {
                     const { current, pageSize } = params;

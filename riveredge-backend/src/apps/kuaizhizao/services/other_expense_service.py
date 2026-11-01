@@ -396,6 +396,7 @@ class OtherExpenseService(AppBaseService[OtherExpense]):
         limit: int = 20,
         status: Optional[str] = None,
         keyword: Optional[str] = None,
+        viewer_id: Optional[int] = None,
     ) -> Dict[str, Any]:
         q = OtherExpense.filter(tenant_id=tenant_id, deleted_at__isnull=True)
         if status:
@@ -410,6 +411,11 @@ class OtherExpenseService(AppBaseService[OtherExpense]):
         total = await q.count()
         rows = await q.offset(skip).limit(limit).order_by("-created_at")
         items = [await self._to_response(r) for r in rows]
+        from core.services.approval.audit_record_enricher import enrich_items
+
+        items = await enrich_items(
+            tenant_id, "other_expense", items, viewer_id=viewer_id
+        )
         return {"items": items, "total": total}
 
     async def update_expense(

@@ -691,6 +691,7 @@ async def list_oqc_inspections(
         inspection_end_date=inspection_end_date,
         created_start_date=created_start_date,
         created_end_date=created_end_date,
+        viewer_id=current_user.id,
     )
 
 

@@ -392,7 +392,10 @@ class FinishedGoodsInspectionService(AppBaseService[FinishedGoodsInspection]):
         from apps.kuaizhizao.services.document_action_policy.enricher import (
             enrich_quality_inspection_list_capabilities,
         )
-        from core.services.approval.audit_record_enricher import enrich_data_payload
+        from core.services.approval.audit_record_enricher import (
+            enrich_data_payload,
+            resolve_viewer_id,
+        )
 
         inspection_models = list(inspections)
         pushed_rework_map = await self._pushed_rework_qty_by_inspection_ids(
@@ -417,11 +420,16 @@ class FinishedGoodsInspectionService(AppBaseService[FinishedGoodsInspection]):
             },
             fqc_audit_required=fqc_audit_required,
         )
-        return await enrich_data_payload(tenant_id, "finished_goods_inspection", {
-            "data": [r.model_dump() for r in rows],
-            "total": total,
-            "success": True,
-        })
+        return await enrich_data_payload(
+            tenant_id,
+            "finished_goods_inspection",
+            {
+                "data": [r.model_dump() for r in rows],
+                "total": total,
+                "success": True,
+            },
+            viewer_id=resolve_viewer_id(filters.get("current_user")),
+        )
 
     async def delete_finished_goods_inspection(
         self, tenant_id: int, inspection_id: int, deleted_by: int

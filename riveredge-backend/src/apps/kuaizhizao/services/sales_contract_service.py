@@ -754,6 +754,11 @@ class SalesContractService(AppBaseService[SalesContract]):
                 }
         from core.services.approval.audit_record_enricher import enrich_items
 
+        viewer_id = (
+            int(current_user.id)
+            if current_user is not None and getattr(current_user, "id", None) is not None
+            else None
+        )
         items = await enrich_items(
             tenant_id,
             "sales_contract",
@@ -768,6 +773,7 @@ class SalesContractService(AppBaseService[SalesContract]):
                 )
                 for r in row_list
             ],
+            viewer_id=viewer_id,
         )
         return SalesContractListResponse(
             items=items,

@@ -936,13 +936,21 @@ class PurchaseService(AppBaseService[PurchaseOrder]):
         )
 
         # 返回前端期望的格式 { data, total, success }
-        from core.services.approval.audit_record_enricher import enrich_data_payload
+        from core.services.approval.audit_record_enricher import (
+            enrich_data_payload,
+            resolve_viewer_id,
+        )
 
-        return await enrich_data_payload(tenant_id, "purchase_order", {
-            "data": [item.model_dump() for item in enriched],
-            "total": total,
-            "success": True
-        })
+        return await enrich_data_payload(
+            tenant_id,
+            "purchase_order",
+            {
+                "data": [item.model_dump() for item in enriched],
+                "total": total,
+                "success": True,
+            },
+            viewer_id=resolve_viewer_id(current_user),
+        )
 
     async def _batch_order_items_count(
         self, tenant_id: int, order_ids: List[int]

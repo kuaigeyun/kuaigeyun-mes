@@ -71,6 +71,7 @@ import { MarkerTag } from '../../../../../constants/statusBadges';
 import { UNI_TABLE_MARKER_BADGE_COLUMN_DEFAULTS } from '../../../../../utils/uniTableLayoutColumns';
 import { buildReportHelpViewConfig } from '../../../../../components/page-help-wiki';
 import { alignProColumns, SALES_DOC_LIST_FIELD_RANK } from '../../sales-management/shared/documentFieldAlignment';
+import { createListAuditPhaseColumn } from '../../sales-management/shared/listAuditPhaseColumn';
 const money = (v: number | string | undefined) =>
   formatCurrencyAmount(v ?? 0);
 
@@ -110,6 +111,14 @@ const PartnerStatementsPage: React.FC = () => {
   const { message: messageApi } = App.useApp();
   const statementPerms = useResourcePermissions(PARTNER_STATEMENT_RESOURCE);
   const partnerStatementAuditEnabled = useAuditRequired(PARTNER_STATEMENT_ENTITY, false);
+  const partnerStatementAuditColumn = useMemo(
+    () =>
+      createListAuditPhaseColumn<PartnerStatement>({
+        t,
+        auditEnabled: partnerStatementAuditEnabled,
+      }),
+    [t, partnerStatementAuditEnabled],
+  );
   const partnerStatementAuditBatchHandlers = useMemo(
     () => createUniAuditBatchHandlers(PARTNER_STATEMENT_ENTITY),
     [],
@@ -393,6 +402,7 @@ const PartnerStatementsPage: React.FC = () => {
         render: (_, r) => r.notes || '—',
       },
       ...financeDocCreatedUpdatedColumns<PartnerStatement>(t),
+      ...(partnerStatementAuditColumn ? [partnerStatementAuditColumn] : []),
       {
         title: t('common.actions'),
         key: 'action',
@@ -459,6 +469,7 @@ const PartnerStatementsPage: React.FC = () => {
       partnerOptions,
       statementPerms.canDelete,
       partnerStatementAuditEnabled,
+      partnerStatementAuditColumn,
     ],
   );
 
@@ -538,7 +549,7 @@ const PartnerStatementsPage: React.FC = () => {
       selectedRowKeys={customerSelectedRowKeys}
       onRowSelectionChange={setCustomerSelectedRowKeys}
       rowKey="id"
-      columnPersistenceId="apps.kuaicaiwu.pages.finance-management.partner-statements.Customer.list-v5"
+      columnPersistenceId="apps.kuaicaiwu.pages.finance-management.partner-statements.Customer.list-v6"
       showAdvancedSearch
       viewTypes={['table', 'help']}
       helpViewConfig={buildReportHelpViewConfig()}
@@ -587,7 +598,7 @@ const PartnerStatementsPage: React.FC = () => {
       selectedRowKeys={supplierSelectedRowKeys}
       onRowSelectionChange={setSupplierSelectedRowKeys}
       rowKey="id"
-      columnPersistenceId="apps.kuaicaiwu.pages.finance-management.partner-statements.Supplier.list-v5"
+      columnPersistenceId="apps.kuaicaiwu.pages.finance-management.partner-statements.Supplier.list-v6"
       showAdvancedSearch
       viewTypes={['table', 'help']}
       helpViewConfig={buildReportHelpViewConfig()}

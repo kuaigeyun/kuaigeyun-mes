@@ -913,7 +913,11 @@ class PurchaseReceiptBase(BaseSchema):
     )
     department_id: Optional[int] = Field(None, description="部门ID")
     department_name: Optional[str] = Field(None, max_length=100, description="部门名称")
-    pay_mode: Optional[str] = Field("CREDIT", max_length=32, description="金蝶付款方式")
+    pay_mode: Optional[str] = Field(
+        None,
+        max_length=32,
+        description="付款方式（客商码 cash/bank_transfer/…；外推映射金蝶 CREDIT/CASH）",
+    )
     tax_rate: Optional[float] = Field(None, ge=0, description="税率（百分比）")
     currency: Optional[str] = Field("CNY", max_length=10, description="币别")
     warehouse_id: int = Field(..., description="入库仓库ID")

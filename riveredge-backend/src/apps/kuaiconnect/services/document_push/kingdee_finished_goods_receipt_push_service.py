@@ -246,7 +246,7 @@ def build_kingdee_finished_goods_receipt_model(
             )
         if key == "comment":
             return _compact_text(
-                "快格云成品入库",
+                "从MES系统成品入库",
                 receipt.receipt_code,
                 receipt.work_order_code,
                 receipt.notes,

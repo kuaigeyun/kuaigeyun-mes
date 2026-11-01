@@ -119,7 +119,12 @@ class OtherExpenseApplicationService(AppBaseService[OtherExpenseApplication]):
         pushed = Decimal(str(app.pushed_amount or 0))
         app.remaining_amount = max(Decimal("0"), total - pushed)
 
-    async def _to_response(self, app: OtherExpenseApplication) -> OtherExpenseApplicationResponse:
+    async def _to_response(
+        self,
+        app: OtherExpenseApplication,
+        *,
+        viewer_id: Optional[int] = None,
+    ) -> OtherExpenseApplicationResponse:
         lines = await OtherExpenseApplicationLine.filter(
             tenant_id=app.tenant_id, application_id=app.id
         ).order_by("line_no")
@@ -154,6 +159,7 @@ class OtherExpenseApplicationService(AppBaseService[OtherExpenseApplication]):
             "other_expense_application",
             resp,
             audit_enabled=True,
+            viewer_id=viewer_id,
         )
 
     async def _auto_submit_when_audit_disabled(
@@ -239,13 +245,19 @@ class OtherExpenseApplicationService(AppBaseService[OtherExpenseApplication]):
             head_id = head.id
         return await self._auto_submit_when_audit_disabled(tenant_id, head_id, created_by)
 
-    async def get_by_id(self, tenant_id: int, application_id: int) -> OtherExpenseApplicationResponse:
+    async def get_by_id(
+        self,
+        tenant_id: int,
+        application_id: int,
+        *,
+        viewer_id: Optional[int] = None,
+    ) -> OtherExpenseApplicationResponse:
         head = await OtherExpenseApplication.get_or_none(
             tenant_id=tenant_id, id=application_id, deleted_at__isnull=True
         )
         if not head:
             raise NotFoundError(f"其他费用支出申请不存在: {application_id}")
-        return await self._to_response(head)
+        return await self._to_response(head, viewer_id=viewer_id)
 
     async def list_applications(
         self,
@@ -257,6 +269,7 @@ class OtherExpenseApplicationService(AppBaseService[OtherExpenseApplication]):
         keyword: Optional[str] = None,
         approved_only: bool = False,
         with_remaining: bool = False,
+        viewer_id: Optional[int] = None,
     ) -> Dict[str, Any]:
         q = OtherExpenseApplication.filter(tenant_id=tenant_id, deleted_at__isnull=True)
         if status:
@@ -274,7 +287,7 @@ class OtherExpenseApplicationService(AppBaseService[OtherExpenseApplication]):
             )
         total = await q.count()
         rows = await q.offset(skip).limit(limit).order_by("-created_at")
-        items = [await self._to_response(r) for r in rows]
+        items = [await self._to_response(r, viewer_id=viewer_id) for r in rows]
         return {"items": items, "total": total}
 
     async def update_application(

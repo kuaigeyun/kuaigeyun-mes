@@ -164,7 +164,10 @@ class IncomingInspectionService(AppBaseService[IncomingInspection]):
         from apps.kuaizhizao.services.document_action_policy.enricher import (
             enrich_quality_inspection_list_capabilities,
         )
-        from core.services.approval.audit_record_enricher import enrich_data_payload
+        from core.services.approval.audit_record_enricher import (
+            enrich_data_payload,
+            resolve_viewer_id,
+        )
 
         inspection_models = list(inspections)
         inspection_ids = [int(i.id) for i in inspection_models if i.id is not None]
@@ -188,11 +191,16 @@ class IncomingInspectionService(AppBaseService[IncomingInspection]):
             },
             fqc_audit_required=iqc_audit_required,
         )
-        return await enrich_data_payload(tenant_id, "incoming_inspection", {
-            "data": [r.model_dump() for r in responses],
-            "total": total,
-            "success": True
-        })
+        return await enrich_data_payload(
+            tenant_id,
+            "incoming_inspection",
+            {
+                "data": [r.model_dump() for r in responses],
+                "total": total,
+                "success": True,
+            },
+            viewer_id=resolve_viewer_id(filters.get("current_user")),
+        )
 
     async def update_incoming_inspection(self, tenant_id: int, inspection_id: int, inspection_data: IncomingInspectionUpdate, updated_by: int) -> IncomingInspectionResponse:
         """更新来料检验单"""

@@ -175,6 +175,7 @@ class QualityPatrolService(AppBaseService[QualityPatrol]):
         inspection_end_date: Optional[str] = None,
         created_start_date: Optional[str] = None,
         created_end_date: Optional[str] = None,
+        viewer_id: Optional[int] = None,
     ) -> Dict[str, Any]:
         from apps.kuaizhizao.services.quality_service import (
             _apply_quality_inspection_list_filters,
@@ -226,7 +227,9 @@ class QualityPatrolService(AppBaseService[QualityPatrol]):
             "total": total,
             "success": True,
         }
-        return await enrich_items_payload(tenant_id, "quality_patrol", payload)
+        return await enrich_items_payload(
+            tenant_id, "quality_patrol", payload, viewer_id=viewer_id
+        )
 
     async def update(
         self,

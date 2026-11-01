@@ -1782,7 +1782,12 @@ class QuotationService:
             )
         from core.services.approval.audit_record_enricher import enrich_items
 
-        data = await enrich_items(tenant_id, "quotation", data)
+        viewer_id = (
+            int(current_user.id)
+            if current_user is not None and getattr(current_user, "id", None) is not None
+            else None
+        )
+        data = await enrich_items(tenant_id, "quotation", data, viewer_id=viewer_id)
         data = await enrich_quotation_list_capabilities(
             tenant_id,
             list(quotations),

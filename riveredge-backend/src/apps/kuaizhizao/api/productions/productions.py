@@ -427,6 +427,7 @@ async def list_sales_forecasts(
         include_items=include_items,
         pullable_only=pullable_only,
         pull_target=pull_target,
+        current_user=current_user,
     )
     return SalesForecastListResult(**result)
     

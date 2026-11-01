@@ -265,6 +265,7 @@ async def list_purchase_invoices(
     sort_field: Optional[str] = Query(None),
     sort_order: Optional[str] = Query(None),
     _auth: object = Depends(require_permission_codes("kuaicaiwu:purchase-invoice:read")),
+    current_user: User = Depends(get_current_user),
     tenant_id: int = Depends(get_current_tenant)
 ):
     doc_date_start = start_date.isoformat() if start_date else None
@@ -291,6 +292,7 @@ async def list_purchase_invoices(
         sort_order=sort_order,
         verification_status=verification_status,
         tax_period=tax_period,
+        viewer_id=current_user.id,
     )
     return PurchaseInvoiceListResponse(
         items=invoices,

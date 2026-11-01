@@ -420,7 +420,7 @@ def build_kingdee_sales_delivery_model(
         if key == "customer_number":
             return customer_number or config.get("customer_number")
         if key == "comment":
-            return _compact_text("快格云销售出库", delivery.delivery_code, delivery.notes)
+            return _compact_text("从MES系统销售出库", delivery.delivery_code, delivery.notes)
         return getattr(delivery, key, None)
 
     apply_field_map(model, dict(default_field_map), local_value)

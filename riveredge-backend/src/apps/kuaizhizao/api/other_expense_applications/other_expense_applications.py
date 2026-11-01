@@ -43,6 +43,7 @@ async def list_other_expense_applications(
     keyword: Optional[str] = None,
     approved_only: bool = Query(False),
     with_remaining: bool = Query(False),
+    current_user: User = Depends(get_current_user),
     tenant_id: int = Depends(get_current_tenant),
     _auth: object = Depends(require_permission_codes("kuaicaiwu:other-expense-application:read")),
 ):
@@ -54,6 +55,7 @@ async def list_other_expense_applications(
         keyword=keyword,
         approved_only=approved_only,
         with_remaining=with_remaining,
+        viewer_id=current_user.id,
     )
     return OtherExpenseApplicationListResponse(**result)
 

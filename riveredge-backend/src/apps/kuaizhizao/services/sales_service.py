@@ -489,9 +489,18 @@ class SalesForecastService(AppBaseService[SalesForecast]):
         result = [r.model_dump() for r in enriched]
         from core.services.approval.audit_record_enricher import enrich_data_payload
 
-        return await enrich_data_payload(tenant_id, "sales_forecast", {
-            "data": result, "total": total, "success": True
-        })
+        current_user = filters.get("current_user")
+        viewer_id = (
+            int(current_user.id)
+            if current_user is not None and getattr(current_user, "id", None) is not None
+            else None
+        )
+        return await enrich_data_payload(
+            tenant_id,
+            "sales_forecast",
+            {"data": result, "total": total, "success": True},
+            viewer_id=viewer_id,
+        )
         
     async def get_forecast_statistics(self, tenant_id: int) -> Dict[str, Any]:
         """获取销售预测统计（列表页指标卡，字段与销售订单 statistics 对齐）"""

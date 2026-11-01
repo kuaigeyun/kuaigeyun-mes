@@ -309,7 +309,7 @@ def build_kingdee_production_picking_model(
             return str(config.get("consumingorg_number") or org_number).strip() or None
         if key == "comment":
             return _compact_text(
-                "快格云生产领料",
+                "从MES系统生产领料",
                 picking.picking_code,
                 picking.work_order_code,
                 picking.notes,

@@ -64,6 +64,38 @@ def coerce_partner_payment_method_code(value: Optional[str]) -> Optional[str]:
     return s if s in PARTNER_PAYMENT_METHOD_CODES else None
 
 
+def normalize_purchase_receipt_pay_mode(value: Optional[str]) -> Optional[str]:
+    """采购入库付款方式落库：客商付款方式码；历史金蝶 CREDIT/CASH 原样保留直至用户改选。"""
+    if value is None:
+        return None
+    s = str(value).strip()
+    if not s:
+        return None
+    partner = coerce_partner_payment_method_code(s)
+    if partner is not None:
+        return partner
+    upper = s.upper()
+    if upper in {"CREDIT", "CASH"}:
+        return upper
+    return None
+
+
+def kingdee_paymode_from_receipt_pay_mode(value: Optional[str]) -> str:
+    """外推苍穹 paymode：现金→CASH；其余（含历史赊购 CREDIT、银行类客商码）→CREDIT。"""
+    s = str(value or "").strip()
+    if not s:
+        return "CREDIT"
+    upper = s.upper()
+    if upper == "CASH":
+        return "CASH"
+    if upper == "CREDIT":
+        return "CREDIT"
+    code = coerce_partner_payment_method_code(s)
+    if code == "cash":
+        return "CASH"
+    return "CREDIT"
+
+
 def coerce_partner_settlement_terms_code(value: Optional[str]) -> Optional[str]:
     if value is None:
         return None

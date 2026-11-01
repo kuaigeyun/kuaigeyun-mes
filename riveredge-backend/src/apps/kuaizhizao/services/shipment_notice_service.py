@@ -705,12 +705,22 @@ class ShipmentNoticeService(AppBaseService[ShipmentNotice]):
             if include_items:
                 resp.items = items_by_notice.get(int(r.id), [])
             list_responses.append(resp)
-        enriched = await enrich_items(tenant_id, "shipment_notice", enrich_shipment_notice_list_capabilities(
-            notice_list,
-            list_responses,
-            has_items_by_id=has_items_by_id,
-            delivery_withdrawable_by_id=withdrawable_by_id,
-        ))
+        viewer_id = (
+            int(current_user.id)
+            if current_user is not None and getattr(current_user, "id", None) is not None
+            else None
+        )
+        enriched = await enrich_items(
+            tenant_id,
+            "shipment_notice",
+            enrich_shipment_notice_list_capabilities(
+                notice_list,
+                list_responses,
+                has_items_by_id=has_items_by_id,
+                delivery_withdrawable_by_id=withdrawable_by_id,
+            ),
+            viewer_id=viewer_id,
+        )
         return {
             "data": [item.model_dump() for item in enriched],
             "total": total,

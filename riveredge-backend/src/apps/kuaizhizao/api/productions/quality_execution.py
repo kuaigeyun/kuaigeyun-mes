@@ -433,6 +433,7 @@ async def list_incoming_inspections(
         tenant_id=tenant_id,
         skip=skip,
         limit=limit,
+        current_user=current_user,
         status=status,
         quality_status=quality_status,
         supplier_id=supplier_id,
@@ -1300,6 +1301,7 @@ async def list_process_inspections(
         tenant_id=tenant_id,
         skip=skip,
         limit=limit,
+        current_user=current_user,
         status=status,
         quality_status=quality_status,
         work_order_id=work_order_id,
@@ -1769,6 +1771,7 @@ async def list_finished_goods_inspections(
         tenant_id=tenant_id,
         skip=skip,
         limit=limit,
+        current_user=current_user,
         status=status,
         quality_status=quality_status,
         work_order_id=work_order_id,
@@ -2435,6 +2438,7 @@ async def list_outsource_inspections(
         inspection_end_date=inspection_end_date,
         created_start_date=created_start_date,
         created_end_date=created_end_date,
+        viewer_id=current_user.id,
     )
 
 
@@ -2634,6 +2638,7 @@ async def list_quality_patrols(
     created_start_date: Optional[str] = Query(None),
     created_end_date: Optional[str] = Query(None),
     _auth=_PATROL_READ,
+    current_user: User = Depends(get_current_user),
     tenant_id: int = Depends(get_current_tenant),
 ):
     return await _quality_patrol_service.list(
@@ -2647,6 +2652,7 @@ async def list_quality_patrols(
         inspection_end_date=inspection_end_date,
         created_start_date=created_start_date,
         created_end_date=created_end_date,
+        viewer_id=current_user.id,
     )
 
 

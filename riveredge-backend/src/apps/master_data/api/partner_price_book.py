@@ -261,16 +261,30 @@ async def resolve_partner_material_line_price(
     auth: Annotated[AuthContext, Depends(get_auth_context)],
     tenant_id: Annotated[int, Depends(get_current_tenant)],
 ):
-    module = (
-        "supply-chain:customer-price-book"
-        if data.side == "sales"
-        else "supply-chain:supplier-price-book"
-    )
+    # 单据改数量取价：价本 :read 或宿主单据 :read 任一即可（OR）
+    if data.side == "sales":
+        permission_codes = [
+            build_permission_code("master-data", "supply-chain:customer-price-book", "read"),
+            build_permission_code("kuaizhizao", "sales-order", "read"),
+            build_permission_code("kuaizhizao", "quotation", "read"),
+            build_permission_code("kuaizhizao", "sales-contract", "read"),
+            build_permission_code("kuaizhizao", "sales-return", "read"),
+            build_permission_code("kuaizhizao", "sales-delivery", "read"),
+        ]
+    else:
+        permission_codes = [
+            build_permission_code("master-data", "supply-chain:supplier-price-book", "read"),
+            build_permission_code("kuaizhizao", "purchase-order", "read"),
+            build_permission_code("kuaizhizao", "purchase-requisition", "read"),
+            build_permission_code("kuaizhizao", "purchase-return", "read"),
+            build_permission_code("kuaizhizao", "purchase-receipt", "read"),
+        ]
     await ensure_permission_codes(
         auth,
         tenant_id,
         request,
-        [build_permission_code("master-data", module, "read")],
+        permission_codes,
+        require_all=False,
         check_abac=False,
     )
     result = await PartnerMaterialPriceResolver.resolve(

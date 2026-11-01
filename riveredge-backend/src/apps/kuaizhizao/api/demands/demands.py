@@ -313,6 +313,7 @@ async def list_demands(
             tenant_id=tenant_id,
             skip=skip,
             limit=limit,
+            current_user=current_user,
             **filters
         )
         return result

@@ -463,13 +463,21 @@ class DemandService(AppBaseService[Demand]):
                 ]
             data.append(payload)
 
-        from core.services.approval.audit_record_enricher import enrich_data_payload
+        from core.services.approval.audit_record_enricher import (
+            enrich_data_payload,
+            resolve_viewer_id,
+        )
 
-        return await enrich_data_payload(tenant_id, "demand", {
-            "data": data,
-            "total": total,
-            "success": True
-        })
+        return await enrich_data_payload(
+            tenant_id,
+            "demand",
+            {
+                "data": data,
+                "total": total,
+                "success": True,
+            },
+            viewer_id=resolve_viewer_id(filters.get("current_user")),
+        )
 
     async def update_demand(
         self, 

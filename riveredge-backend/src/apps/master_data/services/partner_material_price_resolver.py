@@ -50,6 +50,9 @@ class PartnerMaterialPriceResolver:
         order = await get_partner_price_resolution_order(tenant_id)
         as_of = as_of or date.today()
         qty = Decimal(str(quantity)) if quantity is not None else None
+        # 价本标准价与阶梯价属于同一本：有数量时按 auto（命中阶梯优先，否则标准价），
+        # 禁止 book_standard 先命中后永远跳过 book_tier。
+        book_consumed = False
 
         for step in order:
             if step == "recent":
@@ -62,7 +65,16 @@ class PartnerMaterialPriceResolver:
                         unit_price=recent,
                         price_source="recent",
                     )
-            elif step == "book_standard":
+            elif step in ("book_standard", "book_tier"):
+                if book_consumed:
+                    continue
+                if step == "book_tier" and (qty is None or qty <= 0):
+                    # 无数量时阶梯位跳过，留给后续标准价位
+                    continue
+                book_consumed = True
+                resolve_mode = (
+                    "auto" if qty is not None and qty > 0 else "standard_only"
+                )
                 book = await PartnerPriceBookService.resolve(
                     tenant_id,
                     partner_type,
@@ -72,7 +84,7 @@ class PartnerMaterialPriceResolver:
                         variant_attributes=variant_attributes,
                         as_of=as_of,
                         quantity=qty,
-                        resolve_mode="standard_only",
+                        resolve_mode=resolve_mode,
                     ),
                 )
                 if book.found and book.unit_price is not None and book.unit_price > 0:
@@ -81,31 +93,6 @@ class PartnerMaterialPriceResolver:
                         unit_price=book.unit_price,
                         tax_rate=book.tax_rate,
                         price_source=book.price_source or "book_standard",
-                        currency_code=book.currency_code,
-                        partner_material_code=book.partner_material_code,
-                        partner_material_name=book.partner_material_name,
-                    )
-            elif step == "book_tier":
-                if qty is None or qty <= 0:
-                    continue
-                book = await PartnerPriceBookService.resolve(
-                    tenant_id,
-                    partner_type,
-                    PartnerPriceResolveRequest(
-                        partner_id=partner_id,
-                        material_id=material_id,
-                        variant_attributes=variant_attributes,
-                        as_of=as_of,
-                        quantity=qty,
-                        resolve_mode="tier_only",
-                    ),
-                )
-                if book.found and book.unit_price is not None and book.unit_price > 0:
-                    return PartnerMaterialPriceResult(
-                        found=True,
-                        unit_price=book.unit_price,
-                        tax_rate=book.tax_rate,
-                        price_source=book.price_source or "book_tier",
                         currency_code=book.currency_code,
                         partner_material_code=book.partner_material_code,
                         partner_material_name=book.partner_material_name,

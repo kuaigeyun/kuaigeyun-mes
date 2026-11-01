@@ -3313,7 +3313,10 @@ class WorkOrderService(AppBaseService[WorkOrder]):
                 ),
             )
 
-        from core.services.approval.audit_record_enricher import enrich_items
+        from core.services.approval.audit_record_enricher import (
+            enrich_items,
+            resolve_viewer_id,
+        )
 
         for wo in work_orders:
             try:
@@ -3381,7 +3384,11 @@ class WorkOrderService(AppBaseService[WorkOrder]):
                 continue
 
         result = await enrich_items(
-            tenant_id, "work_order", result, audit_enabled=audit_required
+            tenant_id,
+            "work_order",
+            result,
+            audit_enabled=audit_required,
+            viewer_id=resolve_viewer_id(current_user),
         )
 
         result = await WorkOrderTreeService().attach_tree_children(

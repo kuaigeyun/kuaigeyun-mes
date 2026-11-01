@@ -222,6 +222,7 @@ class OQCInspectionService(AppBaseService[OQCInspection]):
         inspection_end_date: Optional[str] = None,
         created_start_date: Optional[str] = None,
         created_end_date: Optional[str] = None,
+        viewer_id: Optional[int] = None,
     ) -> Dict[str, Any]:
         from apps.kuaizhizao.services.quality_service import (
             OQC_INSPECTION_SORTABLE_FIELDS,
@@ -286,7 +287,9 @@ class OQCInspectionService(AppBaseService[OQCInspection]):
             "total": total,
             "success": True,
         }
-        return await enrich_items_payload(tenant_id, "oqc_inspection", payload)
+        return await enrich_items_payload(
+            tenant_id, "oqc_inspection", payload, viewer_id=viewer_id
+        )
 
     async def conduct(self, tenant_id: int, inspection_id: int, user_id: int, payload: OQCInspectionConduct) -> OQCInspectionResponse:
         from apps.kuaizhizao.services.document_action_policy.oqc_inspection import (

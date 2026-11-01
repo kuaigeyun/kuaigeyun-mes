@@ -65,7 +65,11 @@ import { getBusinessConfig } from '../../../../../services/businessConfig';
 import {
   applySupplierLedgerRecognition,
   resolveOrgPayableDefaultFromBusinessConfig,
+  resolveSupplierFormFieldValues,
 } from '../../purchase-management/shared/applySupplierFormFields';
+import {
+  partnerPaymentMethodSelectOptions,
+} from '../../../../master-data/utils/partner-static-labels';
 import {
   PurchaseDepartmentFormField,
   resolvePurchaseDepartmentPayload,
@@ -235,10 +239,15 @@ function PurchaseReceiptCreateWarehouseCell({
   );
 }
 
-const PAY_MODE_OPTIONS = [
-  { value: 'CREDIT', labelKey: 'app.kuaizhizao.warehouseInbound.payMode.credit' },
-  { value: 'CASH', labelKey: 'app.kuaizhizao.warehouseInbound.payMode.cash' },
-] as const;
+/** 历史金蝶 CREDIT/CASH → 表单码；客商码原样 */
+function normalizeReceiptPayModeForForm(raw: unknown): string | undefined {
+  const s = String(raw ?? '').trim();
+  if (!s) return undefined;
+  const upper = s.toUpperCase();
+  if (upper === 'CASH') return 'cash';
+  if (upper === 'CREDIT') return 'CREDIT';
+  return s;
+}
 
 export type PurchaseReceiptCreateModalProps = {
   open: boolean;
@@ -364,6 +373,8 @@ export const PurchaseReceiptCreateModal: React.FC<PurchaseReceiptCreateModalProp
   const [users, setUsers] = useState<User[]>([]);
   const [usersLoading, setUsersLoading] = useState(false);
   const [formLoading, setFormLoading] = useState(false);
+  /** 仅编辑历史「赊购 CREDIT」时追加选项，新建不再提供赊购 */
+  const [includeLegacyCreditOption, setIncludeLegacyCreditOption] = useState(false);
   const sourceLinkRef = useRef<{ purchase_order_id: number | null; purchase_order_code: string }>({
     purchase_order_id: null,
     purchase_order_code: '',
@@ -384,10 +395,18 @@ export const PurchaseReceiptCreateModal: React.FC<PurchaseReceiptCreateModalProp
     () => resolveOrgPayableDefaultFromBusinessConfig(businessConfig),
     [businessConfig],
   );
-  const payModeOptions = useMemo(
-    () => PAY_MODE_OPTIONS.map((o) => ({ value: o.value, label: t(o.labelKey) })),
-    [t],
-  );
+  const payModeOptions = useMemo(() => {
+    const base = partnerPaymentMethodSelectOptions(t);
+    if (!includeLegacyCreditOption) return base;
+    if (base.some((o) => o.value === 'CREDIT')) return base;
+    return [
+      ...base,
+      {
+        value: 'CREDIT',
+        label: t('app.kuaizhizao.warehouseInbound.payMode.credit'),
+      },
+    ];
+  }, [t, includeLegacyCreditOption]);
 
   const defaultPerson = useMemo(() => {
     if (!currentUser) return { id: undefined as number | undefined, name: '' };
@@ -397,11 +416,12 @@ export const PurchaseReceiptCreateModal: React.FC<PurchaseReceiptCreateModalProp
   }, [currentUser]);
 
   const resetForm = useCallback(() => {
+    setIncludeLegacyCreditOption(false);
     formRef.current?.resetFields();
     formRef.current?.setFieldsValue({
       items: [{ ...defaultLineItem }],
       receipt_time: dayjs(),
-      pay_mode: 'CREDIT',
+      pay_mode: undefined,
       tax_rate: 13,
       currency: 'CNY',
       buyer_id: defaultPerson.id,
@@ -569,6 +589,8 @@ export const PurchaseReceiptCreateModal: React.FC<PurchaseReceiptCreateModalProp
             })
           : [{ ...defaultLineItem }];
         const receiptTimeRaw = detail.receipt_time;
+        const formPayMode = normalizeReceiptPayModeForForm(detail.pay_mode);
+        setIncludeLegacyCreditOption(formPayMode === 'CREDIT');
         formRef.current?.setFieldsValue({
           supplier_id: positiveId(detail.supplier_id) ?? undefined,
           supplier_name: String(detail.supplier_name ?? ''),
@@ -582,7 +604,7 @@ export const PurchaseReceiptCreateModal: React.FC<PurchaseReceiptCreateModalProp
           receiver_name: String(detail.receiver_name ?? ''),
           receipt_time: receiptTimeRaw ? dayjs(String(receiptTimeRaw)) : dayjs(),
           delivery_note: String(detail.delivery_note ?? ''),
-          pay_mode: String(detail.pay_mode ?? 'CREDIT'),
+          pay_mode: formPayMode,
           tax_rate: detail.tax_rate != null ? Number(detail.tax_rate) : 13,
           currency: String(detail.currency ?? 'CNY'),
           notes: String(detail.notes ?? ''),
@@ -902,7 +924,7 @@ export const PurchaseReceiptCreateModal: React.FC<PurchaseReceiptCreateModalProp
           resolveDepartmentName,
           values.department_name,
         ),
-        pay_mode: String(values.pay_mode ?? 'CREDIT').trim() || 'CREDIT',
+        pay_mode: String(values.pay_mode ?? '').trim() || undefined,
         tax_rate: values.tax_rate != null ? Number(values.tax_rate) : 13,
         currency: String(values.currency ?? 'CNY').trim() || 'CNY',
         receiver_id: values.receiver_id != null ? Number(values.receiver_id) : undefined,
@@ -996,7 +1018,7 @@ export const PurchaseReceiptCreateModal: React.FC<PurchaseReceiptCreateModalProp
       initialValues={{
         receipt_time: dayjs(),
         items: [{ ...defaultLineItem }],
-        pay_mode: 'CREDIT',
+        pay_mode: undefined,
         tax_rate: 13,
         currency: 'CNY',
       }}
@@ -1017,8 +1039,13 @@ export const PurchaseReceiptCreateModal: React.FC<PurchaseReceiptCreateModalProp
               placeholder={t('app.kuaizhizao.warehouseInbound.selectSupplierRequired')}
               onSupplierPick={(supplier) => {
                 if (!supplier) {
-                  formRef.current?.setFieldsValue({ supplier_id: undefined, supplier_name: '' });
+                  formRef.current?.setFieldsValue({
+                    supplier_id: undefined,
+                    supplier_name: '',
+                    pay_mode: undefined,
+                  });
                   applySupplierLedgerRecognition(formRef, null, orgPayableDefault);
+                  setIncludeLegacyCreditOption(false);
                   return;
                 }
                 applySupplierLedgerRecognition(
@@ -1026,9 +1053,17 @@ export const PurchaseReceiptCreateModal: React.FC<PurchaseReceiptCreateModalProp
                   supplier as Record<string, unknown>,
                   orgPayableDefault,
                 );
+                const resolved = resolveSupplierFormFieldValues(
+                  supplier as Record<string, unknown>,
+                  [],
+                  orgPayableDefault,
+                );
+                setIncludeLegacyCreditOption(false);
                 formRef.current?.setFieldsValue({
                   supplier_id: supplier.id,
                   supplier_name: supplier.name ?? '',
+                  pay_mode: resolved.payment_method_code,
+                  ...(resolved.currency != null ? { currency: resolved.currency } : {}),
                 });
                 const sid = Number(supplier.id);
                 const lineItems = normalizeFormListItems<Record<string, unknown>>(
@@ -1140,10 +1175,15 @@ export const PurchaseReceiptCreateModal: React.FC<PurchaseReceiptCreateModalProp
           <ProFormItem
             name="pay_mode"
             label={t('app.kuaizhizao.warehouseInbound.field.payMode')}
-            initialValue="CREDIT"
-            rules={[{ required: true, message: t('app.kuaizhizao.warehouseInbound.field.payModeRequired') }]}
           >
-            <UniDropdown options={payModeOptions} style={{ width: '100%' }} />
+            <UniDropdown
+              allowClear
+              showSearch
+              optionFilterProp="label"
+              options={payModeOptions}
+              placeholder={t('app.kuaizhizao.purchaseOrder.selectPaymentMethod')}
+              style={{ width: '100%' }}
+            />
           </ProFormItem>
         </Col>
         <Col span={6}>

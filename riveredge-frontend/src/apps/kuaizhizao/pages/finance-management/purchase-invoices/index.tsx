@@ -88,6 +88,7 @@ import {
 import { formDateRangeFormItemProps } from '../../../../../utils/formDate';
 import type { PurchaseInvoiceListParams } from '../../../types/finance/purchase-invoice';
 import { alignProColumns, SALES_DOC_LIST_FIELD_RANK } from '../../sales-management/shared/documentFieldAlignment';
+import { createListAuditPhaseColumn } from '../../sales-management/shared/listAuditPhaseColumn';
 import { UniTableStackedPrimaryCell } from '../../../../../components/uni-table/stackedPrimaryColumn';
 import { MarkerTag } from '../../../../../constants/statusBadges';
 import { buildDocumentListHelpViewConfig, DOCUMENT_LIST_HELP_KEYS } from '../../../../../components/page-help-wiki';
@@ -153,6 +154,10 @@ const PurchaseInvoiceList: React.FC = () => {
   const pullFromPayableAction = getKuaicaiwuDocumentAction('purchase_invoice.pull_from_payable');
 
   const purchaseInvoiceAuditEnabled = useAuditRequired('purchase_invoice', false);
+  const purchaseInvoiceAuditColumn = useMemo(
+    () => createListAuditPhaseColumn<PurchaseInvoice>({ t, auditEnabled: purchaseInvoiceAuditEnabled }),
+    [t, purchaseInvoiceAuditEnabled],
+  );
   const purchaseInvoicePerms = useResourcePermissions(PURCHASE_INVOICE_RESOURCE);
   const paymentPerms = useResourcePermissions('kuaicaiwu:payment');
   const concurrentPaymentEnabled = Form.useWatch('concurrent_payment_enabled', pullForm);
@@ -759,6 +764,7 @@ const PurchaseInvoiceList: React.FC = () => {
         valueEnum: reviewStatusEnum,
       },
       ...financeDocCreatedUpdatedColumns<PurchaseInvoice>(t),
+      ...(purchaseInvoiceAuditColumn ? [purchaseInvoiceAuditColumn] : []),
       {
         title: t('app.kuaicaiwu.common.lifecycle'),
         key: 'lifecycle',
@@ -838,7 +844,15 @@ const PurchaseInvoiceList: React.FC = () => {
         },
       },
     ],
-    [t, navigate, supplierOptions, reviewStatusEnum, purchaseInvoicePerms.canDelete, purchaseInvoicePerms.canUpdate],
+    [
+      t,
+      navigate,
+      supplierOptions,
+      reviewStatusEnum,
+      purchaseInvoicePerms.canDelete,
+      purchaseInvoicePerms.canUpdate,
+      purchaseInvoiceAuditColumn,
+    ],
   );
 
 
@@ -1061,7 +1075,7 @@ const PurchaseInvoiceList: React.FC = () => {
         onRowSelectionChange={setSelectedRowKeys}
         onTableDataChange={setTableRows}
         columns={alignProColumns(columns, SALES_DOC_LIST_FIELD_RANK)}
-        columnPersistenceId="apps.kuaicaiwu.pages.finance-management.purchase-invoices.list-v3"
+        columnPersistenceId="apps.kuaicaiwu.pages.finance-management.purchase-invoices.list-v4"
         showAdvancedSearch
         request={async (params, sort, _filter, searchFormValues) => {
           const listParams = resolvePurchaseInvoiceListParams(searchFormValues, sort);

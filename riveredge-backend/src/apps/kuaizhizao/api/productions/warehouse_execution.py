@@ -863,6 +863,7 @@ async def list_production_pickings(
         tenant_id=tenant_id,
         skip=skip,
         limit=limit,
+        current_user=current_user,
         status=status,
         work_order_id=work_order_id,
         warehouse_id=warehouse_id,
@@ -5871,6 +5872,7 @@ async def list_purchase_returns(
         tenant_id=tenant_id,
         skip=skip,
         limit=limit,
+        current_user=current_user,
         **{k: v for k, v in filters.items() if v is not None},
     )
     return PurchaseReturnListPaginatedResponse(**result)

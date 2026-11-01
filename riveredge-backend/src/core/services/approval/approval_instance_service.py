@@ -5251,6 +5251,35 @@ class ApprovalInstanceService:
                     )
                 logger.info(f"采购发票 {entity_id} 审批回调完成: {approval_instance.status}")
 
+            async def _handle_payment_application() -> None:
+                from apps.kuaizhizao.services.payment_application_service import (
+                    PaymentApplicationService,
+                )
+
+                if not entity_id:
+                    return
+                service = PaymentApplicationService()
+                if approval_instance.status == "approved":
+                    await service.approve_application(
+                        tenant_id,
+                        int(entity_id),
+                        approved=True,
+                        approved_by=int(approver_id),
+                        is_auto_approve=True,
+                    )
+                elif approval_instance.status == "rejected":
+                    await service.approve_application(
+                        tenant_id,
+                        int(entity_id),
+                        approved=False,
+                        approved_by=int(approver_id),
+                        review_remarks="审批驳回",
+                        is_auto_approve=True,
+                    )
+                logger.info(
+                    f"付款申请 {entity_id} 审批回调完成: {approval_instance.status}"
+                )
+
             async def _handle_product_firmware() -> None:
                 from apps.common.optional_pro import require_pro_orm
                 require_pro_orm('kuaiplm')
@@ -5706,6 +5735,7 @@ class ApprovalInstanceService:
                 "receivable": _handle_receivable,
                 "partner_statement": _handle_partner_statement,
                 "purchase_invoice": _handle_purchase_invoice,
+                "payment_application": _handle_payment_application,
                 "product_firmware": _handle_product_firmware,
                 "lab_request": _handle_lab_request,
                 "production_file": _handle_production_file,
@@ -5734,6 +5764,25 @@ class ApprovalInstanceService:
                 if data.pop("writeback_failure", None) is not None:
                     approval_instance.data = data
                     await approval_instance.save(update_fields=["data", "updated_at"])
+            else:
+                # 流程已结束但无业务写回 → 单据会永久停在待审核（非延迟）
+                logger.error(
+                    "审批完成回调未注册业务写回: entity_type={} entity_id={} "
+                    "instance_id={} status={}",
+                    entity_type,
+                    entity_id,
+                    approval_instance.id,
+                    approval_instance.status,
+                )
+                data = dict(approval_instance.data or {})
+                data["writeback_failure"] = {
+                    "error": f"missing_completion_handler:{entity_type}",
+                    "entity_type": entity_type,
+                    "entity_id": entity_id,
+                    "instance_status": approval_instance.status,
+                }
+                approval_instance.data = data
+                await approval_instance.save(update_fields=["data", "updated_at"])
 
         except Exception as e:
             logger.error(f"处理审批完成回调失败: {str(e)}")

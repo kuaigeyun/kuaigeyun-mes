@@ -34,10 +34,16 @@ async def list_other_incomes(
     status: Optional[str] = None,
     keyword: Optional[str] = None,
     _auth: object = Depends(require_permission_codes("kuaicaiwu:other-income:read")),
+    current_user: User = Depends(get_current_user),
     tenant_id: int = Depends(get_current_tenant),
 ):
     return await service.list_incomes(
-        tenant_id, skip=skip, limit=limit, status=status, keyword=keyword
+        tenant_id,
+        skip=skip,
+        limit=limit,
+        status=status,
+        keyword=keyword,
+        viewer_id=current_user.id,
     )
 
 

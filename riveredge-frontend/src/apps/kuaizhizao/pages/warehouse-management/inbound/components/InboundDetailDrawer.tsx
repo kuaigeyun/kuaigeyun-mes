@@ -28,6 +28,7 @@ import {
   DOCUMENT_LINE_ATTACHMENT_UPLOAD_CATEGORY,
 } from '../../../../components/documentLineAttachmentsColumns';
 import { payableLedgerRecognitionLabel } from '../../../../../../utils/documentLedgerRecognition';
+import { partnerDefaultPaymentMethodLabel } from '../../../../../master-data/utils/partner-static-labels';
 import { getInboundLifecycle } from '../../../../utils/inboundLifecycle';
 import { renderInboundReceiptTypeMarkerTag } from '../../shared/warehouseMarkerTags';
 import {
@@ -276,10 +277,15 @@ export const InboundDetailDrawer: React.FC<InboundDetailDrawerProps> = ({
                 title: t('app.kuaizhizao.warehouseInbound.field.payMode'),
                 dataIndex: 'pay_mode' as const,
                 render: (_: unknown, record: InboundDetailRecord) => {
-                  const mode = String(record.pay_mode || '').trim().toUpperCase();
-                  if (mode === 'CREDIT') return t('app.kuaizhizao.warehouseInbound.payMode.credit');
-                  if (mode === 'CASH') return t('app.kuaizhizao.warehouseInbound.payMode.cash');
-                  return mode || '-';
+                  const raw = String(record.pay_mode || '').trim();
+                  if (!raw) return '-';
+                  const upper = raw.toUpperCase();
+                  // 历史金蝶值：仅展示，新建已改为客商付款方式码
+                  if (upper === 'CREDIT') return t('app.kuaizhizao.warehouseInbound.payMode.credit');
+                  if (upper === 'CASH') {
+                    return partnerDefaultPaymentMethodLabel(t, 'cash');
+                  }
+                  return partnerDefaultPaymentMethodLabel(t, raw);
                 },
               },
             ]

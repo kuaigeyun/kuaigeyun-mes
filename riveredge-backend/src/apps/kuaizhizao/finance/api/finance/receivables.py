@@ -169,6 +169,7 @@ async def list_receivables(
     ),
     overdue_only: bool = Query(False, description="仅返回已逾期且未结清的单据"),
     _auth: object = Depends(require_permission_codes("kuaicaiwu:receivable:read")),
+    current_user: User = Depends(get_current_user),
     tenant_id: int = Depends(get_current_tenant)
 ):
     receivables, total = await receivable_service.list_receivables(
@@ -194,6 +195,7 @@ async def list_receivables(
         sort_order=sort_order,
         aging_bucket=aging_bucket,
         overdue_only=overdue_only,
+        viewer_id=current_user.id,
     )
     enriched = await receivable_pull_service.enrich_push_receipt_capabilities(tenant_id, receivables)
     enriched = await receivable_pull_service.enrich_push_sales_invoice_capabilities(

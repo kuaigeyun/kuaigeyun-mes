@@ -4060,6 +4060,54 @@ export default {
     '销售订单采产下推与采购取单完善',
   'pages.dashboard.updateLog.entries.so-purchase-fulfill-link-r01.description':
     '多来源物料含外购时可直推采购；工单与采购共用订单余量（已下推一侧会占用另一侧可下推量）；采购订单新建菜单增加从销售订单创建。仅外购或仅自制单源场景行为与改前一致。',
+  'pages.dashboard.updateLog.entries.partner-price-resolve-permission-arg-r01.title':
+    '销售采购改数量取价报权限参数错误',
+  'pages.dashboard.updateLog.entries.partner-price-resolve-permission-arg-r01.description':
+    '销售订单等单据改数量调用统一取价时，权限校验少传 Request 导致接口 500。已补齐参数，并允许价本读权限或对应销售/采购单据读权限任一即可取价。',
+  'pages.dashboard.updateLog.entries.price-book-effective-open-ended-r01.title':
+    '价格本生效起止不填表示一直生效',
+  'pages.dashboard.updateLog.entries.price-book-effective-open-ended-r01.description':
+    '客户/供应商价格本未填生效起始或截止时，列表与详情显示「一直生效」；表单提示不填即长期有效。取价逻辑本就按空日期为不限处理，清空日期保存时会写回空值。',
+  'pages.dashboard.updateLog.entries.partner-price-tier-doc-resolve-r01.title':
+    '销售采购单据按数量接入价本阶梯价',
+  'pages.dashboard.updateLog.entries.partner-price-tier-doc-resolve-r01.description':
+    '报价、销售订单、采购订单等未锁定行取价时，有订购数量且价本启用阶梯价，优先按数量命中阶梯单价，不再被同本标准价短路；关闭阶梯价保存时会清空库内阶梯档。',
+  'pages.dashboard.updateLog.entries.price-book-partner-code-optional-r01.title':
+    '价格本客户料号改为非必填',
+  'pages.dashboard.updateLog.entries.price-book-partner-code-optional-r01.description':
+    '新建或编辑客户/供应商价格本时，客户料号（供应商料号）不再因开启「同步到物料编号映射」而强制必填；未填料号时仅保存价格，不同步编号映射。',
+  'pages.dashboard.updateLog.entries.payment-app-approval-completion-writeback-r01.title':
+    '付款申请流程结束后状态未变为已批准',
+  'pages.dashboard.updateLog.entries.payment-app-approval-completion-writeback-r01.description':
+    '多级审批全部通过后，流程实例已结束，但付款申请单据未回写为「已批准」。根因是审批完成回调未注册付款申请写回；现已补齐。已卡住的单据可再点一次「审核」补写状态，或等发版后由运维补齐。',
+  'pages.dashboard.updateLog.entries.common-list-audit-phase-pending-mine-r01.title':
+    '常用单据列表待我审核补齐',
+  'pages.dashboard.updateLog.entries.common-list-audit-phase-pending-mine-r01.description':
+    '采购订单/变更/退货/询价、销售出库、生产领料、工单、报工、需求计划，以及来料/过程/成品/出货/委外检验与质量巡检等列表，补传当前用户身份后，轮到自己审核时显示「待我审核」，本级已过显示「您已审核」。',
+  'pages.dashboard.updateLog.entries.sales-list-audit-phase-pending-mine-r01.title':
+    '销售单据列表待我审核可点亮',
+  'pages.dashboard.updateLog.entries.sales-list-audit-phase-pending-mine-r01.description':
+    '报价单、销售合同、订单变更、发货通知、销售退货、销售预测列表原先只有审核状态列，列表接口未带当前用户身份，轮到自己时仍显示「待审核」。现已与销售订单对齐，可显示「待我审核」「您已审核」。',
+  'pages.dashboard.updateLog.entries.doc-list-audit-phase-pending-mine-r01.title':
+    '付款申请等单据列表补齐待我审核状态',
+  'pages.dashboard.updateLog.entries.doc-list-audit-phase-pending-mine-r01.description':
+    '付款申请、应收应付、进项发票、往来对账、其他费用收支/申请等列表接入与采购申请同一套审核状态列；流程轮到当前登录人时显示「待我审核」，已审本级显示「您已审核」。',
+  'pages.dashboard.updateLog.entries.purchase-receipt-pay-mode-align-po-r01.title':
+    '采购入库付款方式与采购订单对齐',
+  'pages.dashboard.updateLog.entries.purchase-receipt-pay-mode-align-po-r01.description':
+    '入库单付款方式改用与采购订单相同的客商码表（现金、银行转账等）；下推时继承订单付款方式；不再默认「赊购」。外推金蝶时仍映射为 CREDIT/CASH。',
+  'pages.dashboard.updateLog.entries.po-detail-incl-amount-r01.title':
+    '采购订单详情改为展示含税金额',
+  'pages.dashboard.updateLog.entries.po-detail-incl-amount-r01.description':
+    '详情抽屉订单金额、含税单价、价税合计与扣预付后预计应付按含税口径展示，与财务应付立账一致；库内未税字段不变。',
+  'pages.dashboard.updateLog.entries.warehouse-push-comment-mes-r01.title':
+    '其他出入库与销售出库外推备注改为从MES系统',
+  'pages.dashboard.updateLog.entries.warehouse-push-comment-mes-r01.description':
+    '推送到金蝶的其他出库、其他入库、生产领料、成品入库、销售出库备注不再写产品名，改为「从MES系统」加单据类型和本单号。',
+  'pages.dashboard.updateLog.entries.purinbill-comment-mes-r01.title':
+    '采购入库外推备注改为从MES系统',
+  'pages.dashboard.updateLog.entries.purinbill-comment-mes-r01.description':
+    '推送到金蝶的采购入库备注不再写产品名，改为「从MES系统采购入库」加本单号。',
   'pages.dashboard.updateLog.entries.purinbill-preset-keep-sample-r01.title':
     '加载采购入库预设不再覆盖已填编码',
   'pages.dashboard.updateLog.entries.purinbill-preset-keep-sample-r01.description':
@@ -23809,6 +23857,8 @@ export default {
   'app.master-data.menu.supply-chain.customer-price-books': '客户价格本',
   'app.master-data.menu.supply-chain.supplier-price-books': '供应商价格本',
   'app.master-data.priceBook.effectiveFrom': '生效起始',
+  'app.master-data.priceBook.effectiveOpenEnded': '一直生效',
+  'app.master-data.priceBook.effectiveOpenEndedHelp': '不填表示一直生效',
   'app.master-data.priceBook.createCustomer': '新建客户价格本',
   'app.master-data.priceBook.createSupplier': '新建供应商价格本',
   'app.master-data.priceBook.import.partnerCode': '伙伴编号',
@@ -23885,7 +23935,7 @@ export default {
   'app.master-data.defaults.purchaseTierPricesRequired': '请至少维护一档采购阶梯价',
   'pages.system.configCenter.param.supply_chain_partner_price_resolution_order': '客商取价顺序',
   'pages.system.configCenter.param.supply_chain_partner_price_resolution_order_desc':
-    '未锁定来源的单据行取价时，依次尝试最近成交价、价本标准价、价本阶梯价',
+    '未锁定来源的单据行取价时，依次尝试最近成交价与价本；价本有订购数量时优先命中阶梯价，未命中再用标准价（同本标准/阶梯不互相短路）',
   'pages.system.configCenter.param.supply_chain_partner_price_resolution_order_opt_rsb': '最近价 然后 标准价 然后 阶梯价',
   'pages.system.configCenter.param.supply_chain_partner_price_resolution_order_opt_rbs': '最近价 然后 阶梯价 然后 标准价',
   'pages.system.configCenter.param.supply_chain_partner_price_resolution_order_opt_sbr': '标准价 然后 阶梯价 然后 最近价',

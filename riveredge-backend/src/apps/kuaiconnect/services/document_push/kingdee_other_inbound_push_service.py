@@ -311,7 +311,7 @@ def build_kingdee_other_inbound_model(
             )
         if key == "comment":
             return _compact_text(
-                "快格云其他入库",
+                "从MES系统其他入库",
                 inbound.inbound_code,
                 inbound.reason_type,
                 inbound.reason_desc,

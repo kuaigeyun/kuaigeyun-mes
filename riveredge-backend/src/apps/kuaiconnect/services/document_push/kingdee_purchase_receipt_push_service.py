@@ -278,11 +278,16 @@ def build_kingdee_purchase_receipt_model(
         if key in {"biztime", "exratedate", "bookdate"}:
             return bill_date
         if key == "paymode":
-            return (
-                str(getattr(receipt, "pay_mode", None) or "").strip()
-                or config.get("paymode")
-                or "CREDIT"
+            from apps.master_data.config.partner_settlement_codes import (
+                kingdee_paymode_from_receipt_pay_mode,
             )
+
+            mapped = kingdee_paymode_from_receipt_pay_mode(
+                getattr(receipt, "pay_mode", None)
+            )
+            if mapped:
+                return mapped
+            return str(config.get("paymode") or "CREDIT").strip() or "CREDIT"
         if key == "istax":
             raw = config.get("istax")
             if raw is None:
@@ -305,7 +310,7 @@ def build_kingdee_purchase_receipt_model(
         if key == "supplier_number":
             return supplier_number or config.get("supplier_number")
         if key == "comment":
-            return _compact_text("快格云采购入库", receipt.receipt_code, receipt.notes)
+            return _compact_text("从MES系统采购入库", receipt.receipt_code, receipt.notes)
         return getattr(receipt, key, None)
 
     apply_field_map(model, dict(default_field_map), local_value)

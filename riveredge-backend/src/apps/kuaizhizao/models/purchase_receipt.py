@@ -43,12 +43,12 @@ class PurchaseReceipt(BaseModel):
     department_id = fields.IntField(null=True, description="部门ID")
     department_name = fields.CharField(max_length=100, null=True, description="部门名称")
 
-    # 价税/结算（外推苍穹 paymode / taxrate / currency）
+    # 价税/结算（存客商付款方式码；外推苍穹时映射 paymode CREDIT/CASH）
     pay_mode = fields.CharField(
         max_length=32,
         null=True,
-        default="CREDIT",
-        description="金蝶付款方式（如 CREDIT）",
+        default=None,
+        description="付款方式（客商码；历史可含 CREDIT/CASH）",
     )
     tax_rate = fields.DecimalField(
         max_digits=5,

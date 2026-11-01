@@ -399,6 +399,7 @@ class PurchaseInquiryService(AppBaseService[PurchaseInquiry]):
         source_id: Optional[int] = None,
         order_by: Optional[str] = None,
         include_items: bool = False,
+        viewer_id: Optional[int] = None,
     ) -> Dict[str, Any]:
         qs = PurchaseInquiry.filter(tenant_id=tenant_id, deleted_at__isnull=True)
         if source_id:
@@ -494,7 +495,9 @@ class PurchaseInquiryService(AppBaseService[PurchaseInquiry]):
         enriched = enrich_purchase_inquiry_list_capabilities(page_rows, out)
         from core.services.approval.audit_record_enricher import enrich_items
 
-        enriched_items = await enrich_items(tenant_id, "purchase_inquiry", enriched)
+        enriched_items = await enrich_items(
+            tenant_id, "purchase_inquiry", enriched, viewer_id=viewer_id
+        )
         return {
             "data": [item.model_dump() for item in enriched_items],
             "total": total,

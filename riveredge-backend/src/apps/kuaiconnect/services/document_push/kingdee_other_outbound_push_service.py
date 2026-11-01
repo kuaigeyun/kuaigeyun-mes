@@ -452,7 +452,7 @@ def build_kingdee_other_outbound_model(
             return str(config.get("consumingorg_number") or org_number).strip() or None
         if key == "comment":
             return _compact_text(
-                "快格云其他出库",
+                "从MES系统其他出库",
                 outbound.outbound_code,
                 outbound.reason_type,
                 outbound.reason_desc,
