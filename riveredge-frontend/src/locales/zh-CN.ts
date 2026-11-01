@@ -3970,8 +3970,10 @@ export default {
   'app.kuaizhizao.menu.quality-management.iso-clauses': '条款管理',
   'app.kuaizhizao.menu.quality-management.clause-management': '条款管理',
   'app.kuaizhizao.menu.quality-management.system-documents': '体系文件',
-  'app.kuaizhizao.menu.quality-management.qc-sop': 'QC 材料 SOP',
-  'app.kuaizhizao.qcSop.createTitle': '新建 QC 材料 SOP',
+  'app.kuaizhizao.menu.quality-management.qc-sop': '检验作业指导书',
+  'app.kuaizhizao.qcSop.createTitle': '新建检验作业指导书',
+  'app.kuaizhizao.qcSop.editTitle': '编辑检验作业指导书',
+  'app.kuaizhizao.menu.quality-management.internal-audit-annual-plans': '年度审核计划',
   'app.kuaizhizao.menu.quality-management.internal-audits': '内部审核',
   'app.kuaizhizao.menu.quality-management.nonconformity-reports': '不符合报告',
   'app.kuaizhizao.menu.quality-management.corrective-actions': '纠正预防',
@@ -4069,6 +4071,28 @@ export default {
     '付款单列表金额为零时报错',
   'pages.dashboard.updateLog.entries.payment-voucher-response-total-ge0-r01.description':
     '应付剩余对齐后草稿付款总额可为 0；列表/详情响应改为允许大于等于 0，新建编辑仍须大于 0。收款单同步。',
+  'pages.dashboard.updateLog.entries.qms-system-documents-nav-layout-r01.title': '体系文件左栏目录排版优化',
+  'pages.dashboard.updateLog.entries.qms-system-documents-nav-layout-r01.description':
+    '体系维度标准改为编码加名称双行展示并带图标，侧栏树对齐文件管理样式，体系下可筛选标准。',
+  'pages.dashboard.updateLog.entries.qms-system-documents-nav-r01.title': '体系文件支持多维目录浏览',
+  'pages.dashboard.updateLog.entries.qms-system-documents-nav-r01.description':
+    '质量体系体系文件改为左栏目录加右栏台账，可按适用标准、文件功能与生命周期切换查看，并支持浏览已作废文件。',
+  'pages.dashboard.updateLog.entries.qms-internal-audit-annual-plans-menu-r01.title':
+    '质量体系增加年度审核计划菜单',
+  'pages.dashboard.updateLog.entries.qms-internal-audit-annual-plans-menu-r01.description':
+    '快质量「质量体系」新增独立「年度审核计划」入口；内部审核页改为只管单次审核，无计划时会引导到年度计划页。',
+  'pages.dashboard.updateLog.entries.qms-preset-ansiesd-s2020-r01.title':
+    '体系条款预置增加防静电管理体系',
+  'pages.dashboard.updateLog.entries.qms-preset-ansiesd-s2020-r01.description':
+    '条款管理预置标准新增 ANSI/ESD S20.20:2021 防静电管理体系及公开目录条款树；打开标准目录或点预置即可自动写入。',
+  'pages.dashboard.updateLog.entries.kuaiqms-inspection-plans-to-basic-data-r01.title':
+    '质检方案改挂到基础资料',
+  'pages.dashboard.updateLog.entries.kuaiqms-inspection-plans-to-basic-data-r01.description':
+    '快质量侧栏将质检方案从检验业务挪到「基础资料」，并排在检验作业指导书之前；检验业务只保留检验单据。',
+  'pages.dashboard.updateLog.entries.kuaiqms-qc-sop-menu-rename-r01.title':
+    '检验作业指导书菜单改名',
+  'pages.dashboard.updateLog.entries.kuaiqms-qc-sop-menu-rename-r01.description':
+    '快质量「基础资料」下原「QC 材料 SOP」改为「检验作业指导书」，新建/编辑弹窗同步中文名称，避免英文缩写难懂。',
   'pages.dashboard.updateLog.entries.kuaiqms-qc-sop-to-basic-data-r01.title':
     'QC 材料 SOP 改挂到基础资料',
   'pages.dashboard.updateLog.entries.kuaiqms-qc-sop-to-basic-data-r01.description':
@@ -4105,6 +4129,10 @@ export default {
     '体系文件可登记发放、回收和宣贯',
   'pages.dashboard.updateLog.entries.qms-system-document-circulation-r01.description':
     '生效的体系文件可登记发放、回收和宣贯，列表可筛选待复审。未到复审日不会改文件状态，作废后仍可查看发放记录和未回收份数。',
+  'pages.dashboard.updateLog.entries.menu-sync-prompt-relax-r01.title':
+    '菜单更新提示不再频繁打扰',
+  'pages.dashboard.updateLog.entries.menu-sync-prompt-relax-r01.description':
+    '仅当侧栏缺路由、多出旧菜单或菜单挂错层级时才提示同步；清单 JSON 与库内不一致但侧栏已对齐时不再弹窗。同一会话只自动提醒一次，切换窗口也不会反复拉取。',
   'pages.dashboard.updateLog.entries.menu-sync-prompt-close-after-sync-r01.title':
     '菜单同步完成后右下角提醒会关掉',
   'pages.dashboard.updateLog.entries.menu-sync-prompt-close-after-sync-r01.description':
@@ -6336,6 +6364,14 @@ export default {
   'app.kuaiplm.bomCollab.status.entered': '已录入',
   'app.kuaiplm.bomCollab.status.rejected': '已驳回',
   'app.kuaiplm.bomCollab.actions.enter': '文员录入',
+  'app.kuaiplm.bomCollab.actions.saveSection': '保存本分区',
+  'app.kuaiplm.bomCollab.actions.addLine': '新增行',
+  'app.kuaiplm.bomCollab.section.electronics': '电子',
+  'app.kuaiplm.bomCollab.section.structure': '结构',
+  'app.kuaiplm.bomCollab.workbench.backToList': '全部 BOM 协同',
+  'app.kuaiplm.bomCollab.workbench.sectionNav': '分区导航',
+  'app.kuaiplm.bomCollab.workbench.headerInfo': '协同概览',
+  'app.kuaiplm.bomCollab.fields.masterBomPlaceholder': '录入后主数据 BOM 编码',
   'app.kuaiplm.bomCollab.actions.downloadTemplate': '下载填写模板',
   'app.kuaiplm.bomCollab.actions.importExcel': 'Excel导入',
   'app.kuaiplm.bomCollab.actions.importKingdeeBom': '导入ERP多级BOM',
@@ -6471,11 +6507,57 @@ export default {
   'app.kuaiplm.trialFlow.actions.close': '关闭',
   'app.kuaiplm.trialFlow.backToList': '返回试流列表',
   'app.kuaiplm.trialFlow.workbench.stepNav': '工序步进',
+  'app.kuaiplm.trialFlow.workbench.stepProgress': '{{done}}/{{total}}',
+  'app.kuaiplm.trialFlow.workbench.structureStepMismatchTitle': '结构试流工序数与 L51 验收不一致',
+  'app.kuaiplm.trialFlow.workbench.structureStepMismatchBody':
+    '结构试流应为 {{expected}} 道工序；当前行业 profile {{profileCount}} 道、本单已生成 {{docCount}} 道。请核对 ind-electronics 试流 form-profile 与提交后工序链。',
   'app.kuaiplm.trialFlow.workbench.currentStepFill': '当前工序填报',
   'app.kuaiplm.trialFlow.workbench.initiateInfo': '研发发起信息',
   'app.kuaiplm.trialFlow.workbench.noStepFields': '本工序无可填字段',
   'app.kuaiplm.trialFlow.workbench.stepDone': '已完成',
   'app.kuaiplm.trialFlow.workbench.stepCurrent': '当前',
+  'app.kuaiplm.trialFlow.deptCode.iqc': '来料检验',
+  'app.kuaiplm.trialFlow.deptCode.rd': '研发',
+  'app.kuaiplm.trialFlow.deptCode.rd_manager': '研发管理',
+  'app.kuaiplm.trialFlow.deptCode.pe': '工艺工程',
+  'app.kuaiplm.trialFlow.deptCode.qa': '质量',
+  'app.kuaiplm.trialFlow.deptCode.plan': '计划',
+  'app.kuaiplm.trialFlow.deptCode.prod': '生产',
+  'app.kuaiplm.trialFlow.deptCode.pqc': '过程检验',
+  'app.kuaiplm.trialFlow.deptCode.oqc': '出货检验',
+  'app.kuaiplm.trialFlow.deptCode.purchasing': '采购',
+  'app.kuaiplm.trialFlow.deptCode.production_trial': '生产试流',
+  'app.kuaiplm.trialFlow.deptCode.production_feedback': '生产反馈',
+  'app.kuaiplm.trialFlow.deptCode.conclusion_rd': '研发结论',
+  'app.kuaiplm.trialFlow.deptCode.conclusion_pe': '工艺结论',
+  'app.kuaiplm.trialFlow.deptCode.conclusion_qa': '质量结论',
+  'app.kuaiplm.trialFlow.deptCode.conclusion_plan': '计划结论',
+  'app.kuaiplm.trialFlow.deptCode.conclusion_prod': '生产结论',
+  'app.kuaiplm.trialFlow.deptCode.wh': '仓库',
+  'app.kuaiplm.trialFlow.deptCode.warehouse': '仓库',
+  'app.kuaiplm.trialFlow.deptCode.wms': '仓储',
+  'app.kuaiplm.prototypeBuildSheet.workbench.sectionNav': '协同分区',
+  'app.kuaiplm.prototypeBuildSheet.workbench.sectionProject': '项目区',
+  'app.kuaiplm.prototypeBuildSheet.workbench.sectionElectronics': '电子区',
+  'app.kuaiplm.prototypeBuildSheet.workbench.sectionStructure': '结构区',
+  'app.kuaiplm.prototypeBuildSheet.workbench.sectionSignoff': '制造质量会签',
+  'app.kuaiplm.prototypeBuildSheet.workbench.headerInfo': '制作书概览',
+  'app.kuaiplm.prototypeBuildSheet.workbench.backToList': '全部样机制作书',
+  'app.kuaiplm.ecn.workbench.deptNav': '会签部门',
+  'app.kuaiplm.ecn.workbench.headerInfo': '变更概览',
+  'app.kuaiplm.ecn.workbench.signoffFill': '本部门会签',
+  'app.kuaiplm.ecn.workbench.backToList': '返回变更管理',
+  'app.kuaiplm.ecn.workbench.dcrPhaseHint':
+    '当前为设计更改申请阶段：四部门发起与审批；下发研发后将进入 ECN 八部门会签链。',
+  'app.kuaiplm.ecn.workbench.signoffReadonly': '该部门会签已完成或当前不可编辑',
+  'app.kuaizhizao.reworkOrder.workbench.nodeNav': '会签节点',
+  'app.kuaizhizao.reworkOrder.workbench.headerInfo': '返工单概览',
+  'app.kuaizhizao.reworkOrder.workbench.nodeDetail': '节点与子表',
+  'app.kuaizhizao.reworkOrder.workbench.backToList': '全部返工单',
+  'app.kuaizhizao.reworkOrder.workbench.multiSignoffOnly': '仅多部门会签类型返工单可使用本工作台',
+  'app.kuaizhizao.reworkOrder.workbench.editOnList': '返回列表编辑子表',
+  'app.kuaizhizao.reworkOrder.workbench.approvalHint':
+    '审批中的会签节点请在个人中心待办或列表行内审核操作处理；本页展示当前节点与子表快照。',
   'app.kuaiplm.trialFlow.messages.resultRequired': '请填写判定结果',
   'app.kuaiplm.trialFlow.messages.submitSuccess': '已提交审核',
   'app.kuaiplm.trialFlow.messages.approveSuccess': '审核通过，进入工序填报',
@@ -6521,6 +6603,7 @@ export default {
   'app.kuaiplm.prototypeBuildSheet.actions.signoff': '制造质量会签',
   'app.kuaiplm.prototypeBuildSheet.messages.issued': '已下发制造样机组',
   'app.kuaiplm.prototypeBuildSheet.messages.submitSuccess': '样机制作书已提交',
+  'app.kuaiplm.prototypeBuildSheet.messages.closeSuccess': '样机制作书已关闭归档',
   'app.kuaiplm.prototypeBuildSheet.messages.deleteOnlyDraft': '仅草稿或已驳回可删除，请重新勾选',
   'app.kuaiplm.prototypeBuildSheet.messages.noExportData': '没有可导出的样机制作书',
   'app.kuaiplm.prototypeBuildSheet.status.draft': '草稿',
@@ -7024,6 +7107,11 @@ export default {
   'app.kuaiplm.rdProjects.gateStepper.failedHint': '当前阶段评审未通过，请完善交付物后重新评审',
   'app.kuaiplm.change.pageTitle': '工程变更',
   'app.kuaiplm.change.entityName': '工程变更',
+  'app.kuaiplm.change.createMenu.trigger': '新建变更',
+  'app.kuaiplm.change.createMenu.bom': '新建 BOM 变更',
+  'app.kuaiplm.change.createMenu.route': '新建工艺变更',
+  'app.kuaiplm.change.createMenu.drawing': '新建图纸变更',
+  'app.kuaiplm.change.createMenu.ecn': '新建工程变更',
   'app.kuaiplm.change.createBomButton': '在主数据新建 BOM 变更',
   'app.kuaiplm.change.createRouteButton': '在主数据新建工艺变更',
   'app.kuaiplm.change.tab.all': '全部变更',
@@ -7338,7 +7426,9 @@ export default {
   // 福尼特 OA（funide-oa）专用定制应用
   'app.funide-oa.name': '福尼特OA',
   'app.funide-oa.menu.workbench': '工作台',
-  'app.funide-oa.menu.dept.rdElectronics': '研发电子/结构',
+  'app.funide-oa.menu.dept.rdManagement': '研发管理',
+  'app.funide-oa.menu.dept.rdElectronics': '研发电子',
+  'app.funide-oa.menu.dept.rdStructure': '研发结构',
   'app.funide-oa.menu.dept.rdProject': '研发项目',
   'app.funide-oa.menu.dept.laboratory': '实验部门',
   'app.funide-oa.menu.dept.quality': '质量管理',
@@ -7356,10 +7446,15 @@ export default {
   'app.funide-oa.menu.projectDocs': '项目单据',
   'app.funide-oa.menu.sampleBuild': '样品打样',
   'app.funide-oa.menu.lab': '实验管理',
-  'app.funide-oa.menu.qualityLoop': '质量闭环',
+  'app.funide-oa.menu.qualityLoop': '质量改善',
   'app.funide-oa.menu.signoff': '会签审批',
   'app.funide-oa.menu.signoff.formTemplates': '会签模板',
   'app.funide-oa.menu.signoff.formRequests': '会签申请',
+  'app.funide-oa.menu.signoff.fiveMChange': '5M变更报告',
+  'app.funide-oa.menu.signoff.techWorkContact': '技术工作联系单',
+  'app.funide-oa.menu.signoff.confirmation': '确认书',
+  'app.funide-oa.menu.signoff.reviewSheet': '评审单',
+  'app.funide-oa.menu.signoff.materialIssue': '领料单',
   'app.funide-oa.menu.production': '生产作业',
   'app.funide-oa.menu.production.dailySummary': '日报汇总',
   'app.funide-oa.menu.equipment': '设备工装',
@@ -7398,14 +7493,22 @@ export default {
   'app.funide-oa.menu.r01.structureMoldDfm': '模具图及DFM',
   'app.funide-oa.menu.r01.drawingDistributions': '图纸下发',
   'app.funide-oa.menu.r01.drawingLoans': '图纸借用',
-  'app.funide-oa.menu.r01.peSop': '工艺 SOP',
-  'app.funide-oa.menu.r01.qcSop': 'QC SOP',
+  'app.funide-oa.menu.r01.peSop': '工艺指导书',
+  'app.funide-oa.menu.r01.qcSop': '检验指导书',
   'app.funide-oa.menu.r01.clauseManagement': '条款管理',
   'app.funide-oa.menu.r01.systemDocuments': '体系文件',
+  'app.funide-oa.menu.r01.internalAuditAnnualPlans': '年度审核计划',
   'app.funide-oa.menu.r01.internalAudits': '内部审核',
+  'app.funide-oa.menu.r01.nonconformityReports': '不符合报告',
+  'app.funide-oa.menu.r01.correctiveActions': '纠正预防',
   'app.funide-oa.menu.r01.managementReviews': '管理评审',
+  'app.funide-oa.menu.r01.qualityObjectives': '质量目标',
+  'app.funide-oa.menu.r01.legalRegulations': '法律法规',
+  'app.funide-oa.menu.r01.externalAudits': '外审与证书',
   'app.funide-oa.menu.r01.knowledgeBase': '知识库',
   'app.funide-oa.menu.r02.labRequests': '实验委托',
+  'app.funide-oa.menu.r02.labRequestsProcess': '处理实验委托',
+  'app.funide-oa.menu.r02.initiateLabRequests': '发起实验委托',
   'app.funide-oa.menu.r02.trialLabRequests': '试验委托',
   'app.funide-oa.menu.r02.labBoard': '委托看板',
   'app.funide-oa.menu.r02.labJudgmentRules': '判定规则',
@@ -7416,7 +7519,7 @@ export default {
   'app.funide-oa.menu.r04.sampleProcess': '样品加工',
   'app.funide-oa.menu.r05.complaints': '质量投诉',
   'app.funide-oa.menu.r05.complaintAnalysis': '投诉月度分析',
-  'app.funide-oa.menu.r06.deliverables': '交付物',
+  'app.funide-oa.menu.r06.deliverables': '电子交付物',
   'app.funide-oa.menu.r06.productFirmwares': '产品固件',
   'app.funide-oa.productFirmware.fields.softwareItemCode': '软件12位编码',
   'app.funide-oa.productFirmware.fields.softwareItemCodePlaceholder': '请输入软件12位编码',
@@ -7425,7 +7528,7 @@ export default {
   'app.funide-oa.productFirmware.messages.softwareItemCodeMaxLength': '软件12位编码不能超过50个字符',
   'app.funide-oa.productFirmware.messages.softwareDescriptionMaxLength': '软件描述不能超过200个字符',
   'app.funide-oa.menu.r06.productionFiles': '生产软件',
-  'app.funide-oa.menu.docControl.deliverables': '交付物',
+  'app.funide-oa.menu.docControl.deliverables': '结构交付物',
   'app.funide-oa.menu.r07.annualLabPlans': '年度例试计划',
   'app.funide-oa.menu.r08.trialFlows': '试流单',
   'app.funide-oa.menu.r08.prototypeBuild': '样机制作书',
@@ -7575,7 +7678,7 @@ export default {
   'app.funide-oa.workbench.hint.sampleBuild': '样机制作、试流、样品加工、物料评审与打样订单。',
   'app.funide-oa.workbench.hint.projectDocs': '生产软件、产品固件。',
   'app.funide-oa.workbench.hint.lab': '实验委托、看板、判定规则与年度例试。',
-  'app.funide-oa.workbench.hint.qualityLoop': '返工、返工策划、投诉、8D、供方评价与让步放行。',
+  'app.funide-oa.workbench.hint.qualityLoop': '质量改善：返工、返工策划、投诉、8D、供方评价与让步放行。',
   'app.funide-oa.workbench.hint.signoff': '会签模板与会签申请。',
   'app.funide-oa.workbench.hint.production': '生产日报、标签工位、装箱与 OEM 签样。',
   'app.funide-oa.workbench.hint.equipment': '台账验收、点检保养、计量外校与 ESD。',
@@ -9490,7 +9593,9 @@ export default {
   'app.kuaizhizao.reworkOrder.report': '报工',
   'app.kuaizhizao.reworkOrder.colCode': '返工单编号',
   'app.kuaizhizao.reworkOrder.colOriginalWorkOrderId': '原工单号',
+  'app.kuaizhizao.reworkOrder.colProduct': '产品',
   'app.kuaizhizao.reworkOrder.colProductName': '产品名称',
+  'app.kuaizhizao.reworkOrder.colReworkReason': '返工原因',
   'app.kuaizhizao.reworkOrder.colQuantity': '返工数量',
   'app.kuaizhizao.reworkOrder.colReworkType': '返工类型',
   'app.kuaizhizao.reworkOrder.colStartOperation': '返工起始工序',
@@ -35595,6 +35700,98 @@ export default {
     '表单保存失败会提示原因',
   'pages.dashboard.updateLog.entries.form-modal-save-error-visible-r01.description':
     '新建编辑弹窗保存时，接口校验失败会弹出具体原因，不再出现点了保存却没有任何提示。',
+  'pages.dashboard.updateLog.entries.funide-oa-drawing-row-actions-more-r01.title':
+    '福尼特 OA 工程图纸操作列收拢为更多',
+  'pages.dashboard.updateLog.entries.funide-oa-drawing-row-actions-more-r01.description':
+    '工程图纸列表操作列仅保留详情与「更多」下拉，反查、下发、借阅、升版、作废、打印等按分组收入菜单，与主数据工程图纸一致，避免一行挤满八个按钮。',
+  'pages.dashboard.updateLog.entries.funide-oa-drawing-dist-loan-in-drawings-r01.title':
+    '福尼特 OA 图纸下发借用并入工程图纸',
+  'pages.dashboard.updateLog.entries.funide-oa-drawing-dist-loan-in-drawings-r01.description':
+    '文控资料移除「图纸下发」「图纸借用」独立菜单；已发布图纸在工程图纸操作列可下发、借用，详情抽屉「记录」页签可查看下发与借用历史。请同步 funide-oa manifest 0.2.27。',
+  'pages.dashboard.updateLog.entries.funide-oa-change-desk-create-menu-r01.title':
+    '福尼特 OA 工程变更新建入口简化',
+  'pages.dashboard.updateLog.entries.funide-oa-change-desk-create-menu-r01.description':
+    '变更工作台「全部」仅保留一个「新建变更」下拉；切换到 BOM、工艺、图纸或工程变更页签时，只显示对应一种新建按钮，不再并排四个入口。',
+  'pages.dashboard.updateLog.entries.funide-oa-rework-workbench-layout-r01.title':
+    '福尼特 OA 返工单工作台顶栏排版优化',
+  'pages.dashboard.updateLog.entries.funide-oa-rework-workbench-layout-r01.description':
+    '生命周期步进从标题行挪到独立一行；标题行仅保留单据状态与返工类型徽章；补全概览区产品、返工原因中文标签。',
+  'pages.dashboard.updateLog.entries.funide-oa-rework-workbench-type-render-r01.title':
+    '福尼特 OA 返工单工作台加载修复',
+  'pages.dashboard.updateLog.entries.funide-oa-rework-workbench-type-render-r01.description':
+    '修复返工单会签工作台将返工类型对象直接渲染导致的白屏；返工类型现与列表一致以徽章展示。',
+  'pages.dashboard.updateLog.entries.funide-oa-doc-control-sop-menu-label-r01.title':
+    '福尼特 OA 文控 SOP 菜单改为指导书',
+  'pages.dashboard.updateLog.entries.funide-oa-doc-control-sop-menu-label-r01.description':
+    '文控资料下「工艺 SOP」「QC SOP」分别改为「工艺指导书」「检验指导书」，与现场用语一致；路径与权限不变，刷新页面即可。',
+  'pages.dashboard.updateLog.entries.funide-oa-rd-menu-structure-fix-r01.title':
+    '福尼特 OA 研发管理菜单结构修正',
+  'pages.dashboard.updateLog.entries.funide-oa-rd-menu-structure-fix-r01.description':
+    '研发管理下拆出「研发结构」（发起实验委托、结构交付物）；「研发电子」恢复试流单、样品加工、物料评审快捷入口（带 entry 独立路径，不与样品试流冲突）；文控仅保留 ECN 与工程图纸发放。请同步 funide-oa manifest 0.2.26 后刷新。',
+  'pages.dashboard.updateLog.entries.funide-oa-rd-electronics-group-rename-r01.title':
+    '福尼特 OA 研发电子菜单组改名',
+  'pages.dashboard.updateLog.entries.funide-oa-rd-electronics-group-rename-r01.description':
+    '「研发电子/结构」改为「研发电子」；结构类 PLM 交付物请从文控资料进入「结构交付物」。请同步 funide-oa manifest 0.2.25。',
+  'pages.dashboard.updateLog.entries.funide-oa-rd-menu-dedupe-r01.title':
+    '福尼特 OA 研发管理菜单去重与交付物改名',
+  'pages.dashboard.updateLog.entries.funide-oa-rd-menu-dedupe-r01.description':
+    '研发项目保留全量「交付物」并理顺与跨项目待办顺序；研发电子仅保留发起试验、电子交付物、固件与生产软件；文控为 ECN 唯一入口，结构类快捷改为「结构交付物」。试流、样品加工、物料评审请从「样品试流」进入。请同步 funide-oa manifest 0.2.24。',
+  'pages.dashboard.updateLog.entries.funide-oa-lab-menu-initiate-vs-process-r01.title':
+    '福尼特 OA 实验委托菜单区分发起与处理',
+  'pages.dashboard.updateLog.entries.funide-oa-lab-menu-initiate-vs-process-r01.description':
+    '实验部门「委托看板」置顶；实验部门入口改为「处理实验委托」，研发电子等发起部门改为「发起实验委托」。',
+  'pages.dashboard.updateLog.entries.funide-oa-doc-control-trim-drawing-shortcuts-r01.title':
+    '福尼特 OA 文控资料精简图纸快捷入口',
+  'pages.dashboard.updateLog.entries.funide-oa-doc-control-trim-drawing-shortcuts-r01.description':
+    '文控资料下移除 2D图、3D图、模具图及 DFM 三个交付物快捷菜单，后续由电子文档与结构文档管理统一入口。',
+  'pages.dashboard.updateLog.entries.funide-oa-doc-control-under-rd-r01.title':
+    '福尼特 OA 文控资料归入研发管理',
+  'pages.dashboard.updateLog.entries.funide-oa-doc-control-under-rd-r01.description':
+    '侧栏取消独立一级「文控资料」，改为「研发管理」下第三个分组，子菜单路径与权限不变。',
+  'pages.dashboard.updateLog.entries.funide-oa-rd-management-menu-r01.title':
+    '福尼特 OA 研发管理菜单归组',
+  'pages.dashboard.updateLog.entries.funide-oa-rd-management-menu-r01.description':
+    '侧栏新增一级「研发管理」，其下挂「研发项目」与「研发电子/结构」两个分组，原两项一级菜单不再并列展示。',
+  'pages.dashboard.updateLog.entries.funide-oa-quality-improvement-group-label-r01.title':
+    '福尼特 OA 质量改善分组命名对齐通用',
+  'pages.dashboard.updateLog.entries.funide-oa-quality-improvement-group-label-r01.description':
+    '质量管理下原「质量闭环」分组改为与快质量一致的「质量改善」菜单标题。',
+  'pages.dashboard.updateLog.entries.funide-oa-quality-menu-merge-r01.title':
+    '福尼特 OA 质量管理菜单合并',
+  'pages.dashboard.updateLog.entries.funide-oa-quality-menu-merge-r01.description':
+    '取消侧栏独立「质量体系」一级菜单，并入「质量管理」下「质量闭环」与「质量体系」两个分组，避免与质量业务菜单重复并列。',
+  'pages.dashboard.updateLog.entries.funide-oa-qms-system-full-copy-r01.title':
+    '福尼特 OA 质量体系菜单对齐快质量',
+  'pages.dashboard.updateLog.entries.funide-oa-qms-system-full-copy-r01.description':
+    '福尼特 OA「质量体系」同步条款、体系文件多维浏览、年度审核计划、内审、不符合、纠正预防、管理评审、质量目标、法规与外审证书等独立页面与路由，菜单 path 均为 funide-oa。',
+  'pages.dashboard.updateLog.entries.funide-oa-step3-mounted-forms-r01.title':
+    '福尼特 OA Step3 预置会签菜单与挂载页',
+  'pages.dashboard.updateLog.entries.funide-oa-step3-mounted-forms-r01.description':
+    'funide-oa 新增 forms 路由复用轻办公挂载会签页；会签审批下可直接进入 5M变更、技术工作联系单、确认书、评审单、领料单预置模板，列表含上传下发与会签能力列。',
+  'pages.dashboard.updateLog.entries.funide-oa-trial-workbench-l51-r01.title':
+    '福尼特 OA 试流工作台 L51 步进提示',
+  'pages.dashboard.updateLog.entries.funide-oa-trial-workbench-l51-r01.description':
+    '结构/整机试流详情工作台展示工序完成进度；结构试流工序数偏离 13 步时告警；草稿态可在工作台直接编辑头表与物料行。',
+  'pages.dashboard.updateLog.entries.funide-oa-l59-bom-collab-workbench-r01.title':
+    '福尼特 OA BOM 协同双分区工作台',
+  'pages.dashboard.updateLog.entries.funide-oa-l59-bom-collab-workbench-r01.description':
+    'BOM 协同从列表进入独立工作台，电子与结构分区并行维护行项目，顶栏支持提交审核与文员录入。',
+  'pages.dashboard.updateLog.entries.funide-oa-workbench-step3-flow-r02.title':
+    '福尼特 OA 跨部门单据工作台 Step3 流程补齐',
+  'pages.dashboard.updateLog.entries.funide-oa-workbench-step3-flow-r02.description':
+    '样机制作书支持分区附件与顶栏提交审下发关闭；ECN 支持编辑头表物料、下发研发与 ERP 稽核；返工会签工作台可回列表维护子表并提交审核。',
+  'pages.dashboard.updateLog.entries.funide-oa-cross-dept-workbenches-r01.title':
+    '福尼特 OA 样机制作书 ECN 与返工协同工作台',
+  'pages.dashboard.updateLog.entries.funide-oa-cross-dept-workbenches-r01.description':
+    '样机制作书三分区协同、变更 ECN 八部门会签、返工多部门会签链从列表进入独立工作台，与试流工序步进壳一致。',
+  'pages.dashboard.updateLog.entries.funide-oa-trial-flow-workbench-step-nav-r01.title':
+    '试流工序步进样式与部门文案',
+  'pages.dashboard.updateLog.entries.funide-oa-trial-flow-workbench-step-nav-r01.description':
+    '福尼特试流工作台左侧工序列表改用选中/当前态统一配色，责任部门码改为中文展示，不再裸露英文 dept_code。',
+  'pages.dashboard.updateLog.entries.funide-oa-trial-flow-workbench-layout-r01.title':
+    '试流工作台视口内布局',
+  'pages.dashboard.updateLog.entries.funide-oa-trial-flow-workbench-layout-r01.description':
+    '福尼特试流详情工作台改为项目工作台顶栏与左右分栏，页签外层不再出现整页竖向滚动；发起信息仅展示已填字段，元件类工序默认可填判定结果。',
   'pages.dashboard.updateLog.entries.funide-oa-trial-flow-dedicated-client-r01.title':
     '试流前端迁入福尼特定制仓',
   'pages.dashboard.updateLog.entries.funide-oa-trial-flow-dedicated-client-r01.description':
@@ -47197,20 +47394,32 @@ export default {
   'app.kuaizhizao.quality.qms.actions.reject': '驳回',
   'app.kuaizhizao.quality.qms.actions.revise': '升版',
   'app.kuaizhizao.quality.qms.actions.versionHistory': '版本履历',
+  'app.kuaizhizao.quality.qms.nav.filterStandards': '筛选标准',
+  'app.kuaizhizao.quality.qms.nav.all': '全部',
+  'app.kuaizhizao.quality.qms.nav.unlinkedStandard': '未关联标准',
+  'app.kuaizhizao.quality.qms.nav.dimension.standard': '体系',
+  'app.kuaizhizao.quality.qms.nav.dimension.docType': '文件功能',
+  'app.kuaizhizao.quality.qms.nav.dimension.lifecycle': '生命周期',
+  'app.kuaizhizao.quality.qms.nav.pendingAudit': '待审',
+  'app.kuaizhizao.quality.qms.nav.draftRejected': '草稿与驳回',
+  'app.kuaizhizao.quality.qms.nav.obsolete': '已作废',
   'app.kuaizhizao.quality.qms.zone.formal': '正式目录',
   'app.kuaizhizao.quality.qms.zone.pending': '待审区',
   'app.kuaizhizao.quality.qms.zone.reviewDue': '待复审',
   'app.kuaizhizao.quality.qms.zone.audits': '单次审核',
-  'app.kuaizhizao.quality.qms.zone.annualPlans': '年度计划',
-  'app.kuaizhizao.quality.qms.annualPlan.label': '年度计划',
+  'app.kuaizhizao.quality.qms.zone.annualPlans': '年度审核计划',
+  'app.kuaizhizao.quality.qms.annualPlan.label': '年度审核计划',
   'app.kuaizhizao.quality.qms.annualPlan.year': '年度',
   'app.kuaizhizao.quality.qms.annualPlan.months': '计划月份',
   'app.kuaizhizao.quality.qms.annualPlan.monthN': '{{n}}月',
   'app.kuaizhizao.quality.qms.annualPlan.coveredProcesses': '覆盖过程',
-  'app.kuaizhizao.quality.qms.annualPlan.create': '新建年度计划',
-  'app.kuaizhizao.quality.qms.annualPlan.edit': '编辑年度计划',
-  'app.kuaizhizao.quality.qms.annualPlan.required': '请选择年度计划',
-  'app.kuaizhizao.quality.qms.annualPlan.requiredFirst': '请先新建年度计划，再建单次审核',
+  'app.kuaizhizao.quality.qms.annualPlan.create': '新建年度审核计划',
+  'app.kuaizhizao.quality.qms.annualPlan.edit': '编辑年度审核计划',
+  'app.kuaizhizao.quality.qms.annualPlan.createTitle': '新建年度审核计划',
+  'app.kuaizhizao.quality.qms.annualPlan.editTitle': '编辑年度审核计划',
+  'app.kuaizhizao.quality.qms.annualPlan.required': '请选择年度审核计划',
+  'app.kuaizhizao.quality.qms.annualPlan.requiredFirst':
+    '请先在「年度审核计划」中新建计划，再建单次内部审核',
   'app.kuaizhizao.quality.qms.checklist.rows': '检查表行',
   'app.kuaizhizao.quality.qms.checklist.checkpoint': '审核要点',
   'app.kuaizhizao.quality.qms.checklist.conclusion': '结论',

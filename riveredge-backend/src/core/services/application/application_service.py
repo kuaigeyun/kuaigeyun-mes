@@ -1829,13 +1829,12 @@ class ApplicationService:
         return MenuService._is_synced_i18n_menu_name(name)
 
     @staticmethod
-    async def _application_menu_hierarchy_stale(
+    async def _application_menu_orphan_hierarchy_stale(
         tenant_id: int,
         application_uuid: str,
         app_code: str,
-        manifest_menu_config: Any = None,
     ) -> bool:
-        """manifest 同步菜单是否存在 parent_id 为空的孤儿分组/页面，或叶子父级与 manifest 不一致。"""
+        """manifest 菜单被误挂到根级（parent_id 为空）时视为待同步。"""
         from core.models.menu import Menu
 
         rows = await Menu.filter(
@@ -1852,6 +1851,28 @@ class ApplicationService:
                 app_code=app_code,
             ):
                 return True
+        return False
+
+    @staticmethod
+    async def _application_menu_hierarchy_stale(
+        tenant_id: int,
+        application_uuid: str,
+        app_code: str,
+        manifest_menu_config: Any = None,
+    ) -> bool:
+        """manifest 同步菜单是否存在 parent_id 为空的孤儿分组/页面，或叶子父级与 manifest 不一致。"""
+        from core.models.menu import Menu
+
+        if await ApplicationService._application_menu_orphan_hierarchy_stale(
+            tenant_id, application_uuid, app_code
+        ):
+            return True
+
+        rows = await Menu.filter(
+            tenant_id=tenant_id,
+            application_uuid=str(application_uuid),
+            deleted_at__isnull=True,
+        )
 
         if manifest_menu_config:
             expected_parents = ApplicationService.collect_manifest_leaf_immediate_parent_titles(
@@ -1935,9 +1956,11 @@ class ApplicationService:
     @staticmethod
     async def get_menu_sync_status(tenant_id: int) -> Dict[str, Any]:
         """
-        检测已启用应用的库内 menu_config 是否与当前部署 manifest 一致。
+        检测已启用应用侧栏菜单是否与当前 manifest 路由/层级一致。
 
         供租户管理员登录后提示「需要同步菜单」；仅读比对，不写库。
+        仅当 core_menus 缺/多路由或存在孤儿菜单时 needs_sync=true；
+        库内 menu_config JSON 与磁盘 digest 不一致但侧栏已对齐时不弹窗打扰。
         """
         from core.services.system.menu_service import MenuService
 
@@ -1965,11 +1988,8 @@ class ApplicationService:
             if not manifest and not disk_manifest:
                 continue
             manifest_menu_config = (disk_manifest or manifest or {}).get("menu_config")
-            manifest_digest = ApplicationService.stable_menu_config_digest(manifest_menu_config)
-            db_digest = ApplicationService.stable_menu_config_digest(app.get("menu_config"))
-            config_stale = manifest_digest != db_digest
             rows_stale = False
-            hierarchy_stale = False
+            orphan_stale = False
             app_uuid = app.get("uuid")
             if app_uuid and manifest_menu_config:
                 rows_stale = await ApplicationService._application_menu_paths_missing(
@@ -1978,13 +1998,12 @@ class ApplicationService:
                     manifest_menu_config,
                 )
             if app_uuid:
-                hierarchy_stale = await ApplicationService._application_menu_hierarchy_stale(
+                orphan_stale = await ApplicationService._application_menu_orphan_hierarchy_stale(
                     tenant_id,
                     str(app_uuid),
                     code,
-                    manifest_menu_config,
                 )
-            if config_stale or rows_stale or hierarchy_stale:
+            if rows_stale or orphan_stale:
                 stale_app_codes.append(code)
 
         return {

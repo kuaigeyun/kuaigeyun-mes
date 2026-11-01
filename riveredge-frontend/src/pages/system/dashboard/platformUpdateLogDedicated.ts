@@ -9,6 +9,235 @@ import type { PlatformUpdateLogEntry } from './platformUpdateLog';
 
 export const PLATFORM_UPDATE_LOG_DEDICATED: PlatformUpdateLogEntry[] = [
   {
+    id: 'funide-oa-drawing-row-actions-more-r01',
+    date: '2026-11-02',
+    type: 'improvement',
+    scope: 'dedicated',
+    dedicatedAppCode: 'funide-oa',
+    titleKey: 'pages.dashboard.updateLog.entries.funide-oa-drawing-row-actions-more-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.funide-oa-drawing-row-actions-more-r01.description',
+  },
+  {
+    id: 'funide-oa-drawing-dist-loan-in-drawings-r01',
+    date: '2026-11-02',
+    type: 'improvement',
+    scope: 'dedicated',
+    dedicatedAppCode: 'funide-oa',
+    titleKey: 'pages.dashboard.updateLog.entries.funide-oa-drawing-dist-loan-in-drawings-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.funide-oa-drawing-dist-loan-in-drawings-r01.description',
+  },
+  {
+    id: 'funide-oa-change-desk-create-menu-r01',
+    date: '2026-11-02',
+    type: 'improvement',
+    scope: 'dedicated',
+    dedicatedAppCode: 'funide-oa',
+    titleKey: 'pages.dashboard.updateLog.entries.funide-oa-change-desk-create-menu-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.funide-oa-change-desk-create-menu-r01.description',
+  },
+  {
+    id: 'funide-oa-rework-workbench-layout-r01',
+    date: '2026-11-02',
+    type: 'improvement',
+    scope: 'dedicated',
+    dedicatedAppCode: 'funide-oa',
+    titleKey: 'pages.dashboard.updateLog.entries.funide-oa-rework-workbench-layout-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.funide-oa-rework-workbench-layout-r01.description',
+  },
+  {
+    id: 'funide-oa-rework-workbench-type-render-r01',
+    date: '2026-11-02',
+    type: 'fix',
+    scope: 'dedicated',
+    dedicatedAppCode: 'funide-oa',
+    titleKey: 'pages.dashboard.updateLog.entries.funide-oa-rework-workbench-type-render-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.funide-oa-rework-workbench-type-render-r01.description',
+  },
+  {
+    id: 'funide-oa-doc-control-sop-menu-label-r01',
+    date: '2026-11-02',
+    type: 'improvement',
+    scope: 'dedicated',
+    dedicatedAppCode: 'funide-oa',
+    titleKey: 'pages.dashboard.updateLog.entries.funide-oa-doc-control-sop-menu-label-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.funide-oa-doc-control-sop-menu-label-r01.description',
+  },
+  {
+    id: 'funide-oa-rd-menu-structure-fix-r01',
+    date: '2026-11-02',
+    type: 'improvement',
+    scope: 'dedicated',
+    dedicatedAppCode: 'funide-oa',
+    titleKey: 'pages.dashboard.updateLog.entries.funide-oa-rd-menu-structure-fix-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.funide-oa-rd-menu-structure-fix-r01.description',
+  },
+  {
+    id: 'funide-oa-rd-electronics-group-rename-r01',
+    date: '2026-11-02',
+    type: 'improvement',
+    scope: 'dedicated',
+    dedicatedAppCode: 'funide-oa',
+    titleKey: 'pages.dashboard.updateLog.entries.funide-oa-rd-electronics-group-rename-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.funide-oa-rd-electronics-group-rename-r01.description',
+  },
+  {
+    id: 'funide-oa-rd-menu-dedupe-r01',
+    date: '2026-11-02',
+    type: 'improvement',
+    scope: 'dedicated',
+    dedicatedAppCode: 'funide-oa',
+    titleKey: 'pages.dashboard.updateLog.entries.funide-oa-rd-menu-dedupe-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.funide-oa-rd-menu-dedupe-r01.description',
+  },
+  {
+    id: 'funide-oa-lab-menu-initiate-vs-process-r01',
+    date: '2026-11-02',
+    type: 'improvement',
+    scope: 'dedicated',
+    dedicatedAppCode: 'funide-oa',
+    titleKey: 'pages.dashboard.updateLog.entries.funide-oa-lab-menu-initiate-vs-process-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.funide-oa-lab-menu-initiate-vs-process-r01.description',
+  },
+  {
+    id: 'funide-oa-doc-control-trim-drawing-shortcuts-r01',
+    date: '2026-11-02',
+    type: 'improvement',
+    scope: 'dedicated',
+    dedicatedAppCode: 'funide-oa',
+    titleKey: 'pages.dashboard.updateLog.entries.funide-oa-doc-control-trim-drawing-shortcuts-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.funide-oa-doc-control-trim-drawing-shortcuts-r01.description',
+  },
+  {
+    id: 'funide-oa-doc-control-under-rd-r01',
+    date: '2026-11-02',
+    type: 'improvement',
+    scope: 'dedicated',
+    dedicatedAppCode: 'funide-oa',
+    titleKey: 'pages.dashboard.updateLog.entries.funide-oa-doc-control-under-rd-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.funide-oa-doc-control-under-rd-r01.description',
+  },
+  {
+    id: 'funide-oa-rd-management-menu-r01',
+    date: '2026-11-02',
+    type: 'improvement',
+    scope: 'dedicated',
+    dedicatedAppCode: 'funide-oa',
+    titleKey: 'pages.dashboard.updateLog.entries.funide-oa-rd-management-menu-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.funide-oa-rd-management-menu-r01.description',
+  },
+  {
+    id: 'funide-oa-quality-improvement-group-label-r01',
+    date: '2026-11-02',
+    type: 'improvement',
+    scope: 'dedicated',
+    dedicatedAppCode: 'funide-oa',
+    titleKey: 'pages.dashboard.updateLog.entries.funide-oa-quality-improvement-group-label-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.funide-oa-quality-improvement-group-label-r01.description',
+  },
+  {
+    id: 'funide-oa-quality-menu-merge-r01',
+    date: '2026-11-02',
+    type: 'improvement',
+    scope: 'dedicated',
+    dedicatedAppCode: 'funide-oa',
+    titleKey: 'pages.dashboard.updateLog.entries.funide-oa-quality-menu-merge-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.funide-oa-quality-menu-merge-r01.description',
+  },
+  {
+    id: 'funide-oa-qms-system-full-copy-r01',
+    date: '2026-11-02',
+    type: 'feature',
+    scope: 'dedicated',
+    dedicatedAppCode: 'funide-oa',
+    titleKey: 'pages.dashboard.updateLog.entries.funide-oa-qms-system-full-copy-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.funide-oa-qms-system-full-copy-r01.description',
+  },
+  {
+    id: 'funide-oa-step3-mounted-forms-r01',
+    date: '2026-11-01',
+    type: 'feature',
+    scope: 'dedicated',
+    dedicatedAppCode: 'funide-oa',
+    titleKey: 'pages.dashboard.updateLog.entries.funide-oa-step3-mounted-forms-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.funide-oa-step3-mounted-forms-r01.description',
+  },
+  {
+    id: 'funide-oa-trial-workbench-l51-r01',
+    date: '2026-11-01',
+    type: 'improvement',
+    scope: 'dedicated',
+    dedicatedAppCode: 'funide-oa',
+    titleKey: 'pages.dashboard.updateLog.entries.funide-oa-trial-workbench-l51-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.funide-oa-trial-workbench-l51-r01.description',
+  },
+  {
+    id: 'funide-oa-l59-bom-collab-workbench-r01',
+    date: '2026-11-01',
+    type: 'feature',
+    scope: 'dedicated',
+    dedicatedAppCode: 'funide-oa',
+    titleKey: 'pages.dashboard.updateLog.entries.funide-oa-l59-bom-collab-workbench-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.funide-oa-l59-bom-collab-workbench-r01.description',
+  },
+  {
+    id: 'funide-oa-workbench-step3-flow-r02',
+    date: '2026-11-01',
+    type: 'improvement',
+    scope: 'dedicated',
+    dedicatedAppCode: 'funide-oa',
+    titleKey: 'pages.dashboard.updateLog.entries.funide-oa-workbench-step3-flow-r02.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.funide-oa-workbench-step3-flow-r02.description',
+  },
+  {
+    id: 'funide-oa-cross-dept-workbenches-r01',
+    date: '2026-11-01',
+    type: 'feature',
+    scope: 'dedicated',
+    dedicatedAppCode: 'funide-oa',
+    titleKey: 'pages.dashboard.updateLog.entries.funide-oa-cross-dept-workbenches-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.funide-oa-cross-dept-workbenches-r01.description',
+  },
+  {
+    id: 'funide-oa-trial-flow-workbench-step-nav-r01',
+    date: '2026-11-01',
+    type: 'improvement',
+    scope: 'dedicated',
+    dedicatedAppCode: 'funide-oa',
+    titleKey:
+      'pages.dashboard.updateLog.entries.funide-oa-trial-flow-workbench-step-nav-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.funide-oa-trial-flow-workbench-step-nav-r01.description',
+  },
+  {
+    id: 'funide-oa-trial-flow-workbench-layout-r01',
+    date: '2026-11-01',
+    type: 'improvement',
+    scope: 'dedicated',
+    dedicatedAppCode: 'funide-oa',
+    titleKey:
+      'pages.dashboard.updateLog.entries.funide-oa-trial-flow-workbench-layout-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.funide-oa-trial-flow-workbench-layout-r01.description',
+  },
+  {
     id: 'funide-oa-trial-flow-dedicated-client-r01',
     date: '2026-11-01',
     type: 'improvement',

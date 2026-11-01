@@ -12,10 +12,10 @@ import {
 import { App, Button, Col, Empty, Row, Alert } from 'antd';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
+import { useNavigate } from 'react-router-dom';
 import CodeField from '../../../../../components/code-field';
 import { UniTable } from '../../../../../components/uni-table';
 import { rowActionKind } from '../../../../../components/uni-action';
-import { ThemedSegmented } from '../../../../../components/themed-segmented';
 import { FormModalTemplate, ListPageTemplate, MODAL_CONFIG } from '../../../../../components/layout-templates';
 import PermissionGuard from '../../../../../components/permission/PermissionGuard';
 import { useResourcePermissions } from '../../../../../hooks/useResourcePermissions';
@@ -30,7 +30,6 @@ import { mapAttachmentsToUploadList, normalizeDocumentAttachments } from '../../
 import {
   qualityQmsApi,
   QmsInternalAudit,
-  QmsInternalAuditAnnualPlan,
 } from '../../../services/quality-qms';
 import QmsFindingLinksField, { mergeFindingLinks, splitFindingLinks } from '../qms/QmsFindingLinksField';
 import {
@@ -43,21 +42,17 @@ import InternalAuditChecklistPanel from './InternalAuditChecklistPanel';
 import { buildDocumentListHelpViewConfig, DOCUMENT_LIST_HELP_KEYS } from '../../../../../components/page-help-wiki';
 
 const RESOURCE = 'kuaizhizao:quality-management-internal-audits';
-type PageZone = 'audits' | 'plans';
+const ANNUAL_PLANS_PATH = '/apps/kuaizhizao/quality-management/internal-audit-annual-plans';
 
 const InternalAuditsPage: React.FC = () => {
   const { t } = useTranslation();
   const { message: messageApi } = App.useApp();
+  const navigate = useNavigate();
   const actionRef = useRef<ActionType>(null);
-  const planActionRef = useRef<ActionType>(null);
   const formRef = useRef<any>(null);
-  const planFormRef = useRef<any>(null);
   const tableRowsRef = useRef<QmsInternalAudit[]>([]);
-  const [zone, setZone] = useState<PageZone>('audits');
   const [open, setOpen] = useState(false);
-  const [planOpen, setPlanOpen] = useState(false);
   const [editing, setEditing] = useState<QmsInternalAudit | null>(null);
-  const [editingPlan, setEditingPlan] = useState<QmsInternalAuditAnnualPlan | null>(null);
   const [findingNcIds, setFindingNcIds] = useState<number[]>([]);
   const [finding8dIds, setFinding8dIds] = useState<number[]>([]);
   const findingLinkCacheRef = useRef(new Map<string, import('../../../services/quality-qms').QmsEvidenceLink>());
@@ -75,7 +70,7 @@ const InternalAuditsPage: React.FC = () => {
     queryFn: () => qualityQmsApi.standards.list({ limit: 200 }),
   });
 
-  const { data: plansEnvelope, refetch: refetchPlans } = useQuery({
+  const { data: plansEnvelope } = useQuery({
     queryKey: ['qms-internal-audit-annual-plans'],
     queryFn: () => qualityQmsApi.annualPlans.list({ limit: 200 }),
   });
@@ -97,7 +92,7 @@ const InternalAuditsPage: React.FC = () => {
   const openCreate = useCallback(() => {
     if (!(plansEnvelope?.items?.length)) {
       messageApi.warning(t('app.kuaizhizao.quality.qms.annualPlan.requiredFirst'));
-      setZone('plans');
+      navigate(ANNUAL_PLANS_PATH);
       return;
     }
     setEditing(null);
@@ -114,10 +109,10 @@ const InternalAuditsPage: React.FC = () => {
       setFindingNcIds([]);
       setFinding8dIds([]);
     }, 0);
-  }, [messageApi, plansEnvelope?.items, t]);
+  }, [messageApi, navigate, plansEnvelope?.items, t]);
 
   useNewShortcut(() => {
-    if (zone === 'audits' && canCreate) openCreate();
+    if (canCreate) openCreate();
   });
 
   const columns: ProColumns<QmsInternalAudit>[] = useMemo(
@@ -257,179 +252,52 @@ const InternalAuditsPage: React.FC = () => {
     [canDelete, canUpdate, messageApi, standardValueEnum, statusEnum, t],
   );
 
-  const planColumns: ProColumns<QmsInternalAuditAnnualPlan>[] = useMemo(
-    () => [
-      {
-        title: t('app.kuaizhizao.quality.qms.annualPlan.year'),
-        dataIndex: 'plan_year',
-        width: 100,
-      },
-      {
-        title: t('app.kuaizhizao.quality.qms.annualPlan.coveredProcesses'),
-        dataIndex: 'covered_processes',
-        ellipsis: true,
-      },
-      {
-        title: t('app.kuaizhizao.quality.qms.annualPlan.months'),
-        dataIndex: 'planned_months',
-        width: 160,
-        render: (_, row) => (row.planned_months || []).join('、') || '-',
-      },
-      {
-        title: t('app.kuaizhizao.quality.qms.leadAuditor'),
-        dataIndex: 'lead_auditor',
-        width: 120,
-      },
-      {
-        title: t('common.actions'),
-        key: 'option',
-        width: 120,
-        render: (_, row) => [
-          canUpdate ? (
-            <Button
-              key="edit"
-              {...rowActionKind('update')}
-              onClick={() => {
-                setEditingPlan(row);
-                setPlanOpen(true);
-                setTimeout(() => planFormRef.current?.setFieldsValue(row), 0);
-              }}
-            />
-          ) : null,
-          canDelete ? (
-            <Button
-              key="delete"
-              {...rowActionKind('delete')}
-              onClick={async () => {
-                await qualityQmsApi.annualPlans.delete(row.id);
-                messageApi.success(t('common.deleteSuccess'));
-                planActionRef.current?.reload();
-                void refetchPlans();
-              }}
-            />
-          ) : null,
-        ],
-      },
-    ],
-    [canDelete, canUpdate, messageApi, refetchPlans, t],
-  );
-
   return (
     <PermissionGuard
       permission="kuaizhizao:quality-management-internal-audits:read"
       fallback={<Empty description={t('app.kuaizhizao.quality.qms.noPermission')} style={{ marginTop: 120 }} />}
     >
       <ListPageTemplate>
-        {zone === 'audits' ? (
-          <UniTable<QmsInternalAudit>
-            viewTypes={['table', 'help']}
-            helpViewConfig={buildDocumentListHelpViewConfig(DOCUMENT_LIST_HELP_KEYS.internalAudit)}
-            headerTitle={t('app.kuaizhizao.menu.quality-management.internal-audits')}
-            actionRef={actionRef}
-            rowKey="id"
-            columns={columns}
-            showAdvancedSearch
-            columnPersistenceId="apps.kuaizhizao.pages.quality-management.internal-audits-width-v5"
-            skipFuzzyPinyinClientFilter
-            params={{ zone }}
-            beforeSearchButtons={
-              <ThemedSegmented
-                surfaceBackground
-                size="medium"
-                value={zone}
-                onChange={(v) => setZone(v as PageZone)}
-                options={[
-                  { label: t('app.kuaizhizao.quality.qms.zone.audits'), value: 'audits' },
-                  { label: t('app.kuaizhizao.quality.qms.zone.annualPlans'), value: 'plans' },
-                ]}
-              />
-            }
-            toolBarRender={() =>
-              canCreate
-                ? [
-                    <Button key="add" type="primary" onClick={openCreate}>
-                      {withSingleNewShortcutHint(t('app.kuaizhizao.quality.qms.createAudit'))}
-                    </Button>,
-                  ]
-                : []
-            }
-            enableRowSelection={canDelete}
-            showDeleteButton={canDelete}
-            onTableDataChange={(rows) => {
-              tableRowsRef.current = rows;
-            }}
-            onDelete={async (keys) => {
-              await Promise.all(keys.map((key) => qualityQmsApi.internalAudits.delete(Number(key))));
-              messageApi.success(t('common.batchDeleteSuccess', { count: keys.length }));
-              actionRef.current?.reload();
-            }}
-            request={async (params, _sort, _filter, searchFormValues) => {
-              const pageSize = params.pageSize || 20;
-              const skip = ((params.current || 1) - 1) * pageSize;
-              const standardIdRaw = pickSearchString(searchFormValues, 'standard_id');
-              const res = await qualityQmsApi.internalAudits.list({
-                skip,
-                limit: pageSize,
-                keyword: pickListSearchKeyword(searchFormValues),
-                status: pickSearchString(searchFormValues, 'status'),
-                standard_id:
-                  standardIdRaw != null && Number.isFinite(Number(standardIdRaw))
-                    ? Number(standardIdRaw)
-                    : undefined,
-              });
-              return { success: true, data: res.items || [], total: res.total || 0 };
-            }}
-          />
-        ) : (
-          <UniTable<QmsInternalAuditAnnualPlan>
-            headerTitle={t('app.kuaizhizao.menu.quality-management.internal-audits')}
-            actionRef={planActionRef}
-            rowKey="id"
-            columns={planColumns}
-            columnPersistenceId="apps.kuaizhizao.pages.quality-management.internal-audit-plans-width-v1"
-            params={{ zone }}
-            beforeSearchButtons={
-              <ThemedSegmented
-                surfaceBackground
-                size="medium"
-                value={zone}
-                onChange={(v) => setZone(v as PageZone)}
-                options={[
-                  { label: t('app.kuaizhizao.quality.qms.zone.audits'), value: 'audits' },
-                  { label: t('app.kuaizhizao.quality.qms.zone.annualPlans'), value: 'plans' },
-                ]}
-              />
-            }
-            toolBarRender={() =>
-              canCreate
-                ? [
-                    <Button
-                      key="add-plan"
-                      type="primary"
-                      onClick={() => {
-                        setEditingPlan(null);
-                        setPlanOpen(true);
-                        setTimeout(() => {
-                          planFormRef.current?.resetFields();
-                          planFormRef.current?.setFieldsValue({
-                            plan_year: new Date().getFullYear(),
-                          });
-                        }, 0);
-                      }}
-                    >
-                      {t('app.kuaizhizao.quality.qms.annualPlan.create')}
-                    </Button>,
-                  ]
-                : []
-            }
-            request={async (params) => {
-              const pageSize = params.pageSize || 20;
-              const skip = ((params.current || 1) - 1) * pageSize;
-              const res = await qualityQmsApi.annualPlans.list({ skip, limit: pageSize });
-              return { success: true, data: res.items || [], total: res.total || 0 };
-            }}
-          />
-        )}
+        <UniTable<QmsInternalAudit>
+          viewTypes={['table', 'help']}
+          helpViewConfig={buildDocumentListHelpViewConfig(DOCUMENT_LIST_HELP_KEYS.internalAudit)}
+          headerTitle={t('app.kuaizhizao.menu.quality-management.internal-audits')}
+          actionRef={actionRef}
+          rowKey="id"
+          columns={columns}
+          showAdvancedSearch
+          columnPersistenceId="apps.kuaizhizao.pages.quality-management.internal-audits-width-v6"
+          skipFuzzyPinyinClientFilter
+          showCreateButton={canCreate}
+          createButtonText={withSingleNewShortcutHint(t('app.kuaizhizao.quality.qms.createAudit'))}
+          onCreate={openCreate}
+          enableRowSelection={canDelete}
+          showDeleteButton={canDelete}
+          onTableDataChange={(rows) => {
+            tableRowsRef.current = rows;
+          }}
+          onDelete={async (keys) => {
+            await Promise.all(keys.map((key) => qualityQmsApi.internalAudits.delete(Number(key))));
+            messageApi.success(t('common.batchDeleteSuccess', { count: keys.length }));
+            actionRef.current?.reload();
+          }}
+          request={async (params, _sort, _filter, searchFormValues) => {
+            const pageSize = params.pageSize || 20;
+            const skip = ((params.current || 1) - 1) * pageSize;
+            const standardIdRaw = pickSearchString(searchFormValues, 'standard_id');
+            const res = await qualityQmsApi.internalAudits.list({
+              skip,
+              limit: pageSize,
+              keyword: pickListSearchKeyword(searchFormValues),
+              status: pickSearchString(searchFormValues, 'status'),
+              standard_id:
+                standardIdRaw != null && Number.isFinite(Number(standardIdRaw))
+                  ? Number(standardIdRaw)
+                  : undefined,
+            });
+            return { success: true, data: res.items || [], total: res.total || 0 };
+          }}
+        />
 
         <FormModalTemplate
           title={
@@ -638,82 +506,6 @@ const InternalAuditsPage: React.FC = () => {
               <DocumentAttachmentsField category="qms_internal_audit_attachments" />
             </Col>
           </Row>
-        </FormModalTemplate>
-
-        <FormModalTemplate
-          title={
-            editingPlan
-              ? t('app.kuaizhizao.quality.qms.annualPlan.edit')
-              : t('app.kuaizhizao.quality.qms.annualPlan.create')
-          }
-          open={planOpen}
-          width={MODAL_CONFIG.STANDARD_WIDTH}
-          grid
-          formRef={planFormRef}
-          onClose={() => {
-            setPlanOpen(false);
-            setEditingPlan(null);
-          }}
-          onFinish={async (values) => {
-            try {
-              const payload = {
-                ...values,
-                planned_months: (values.planned_months || []).map((m: string | number) => Number(m)),
-              };
-              if (editingPlan?.id) {
-                await qualityQmsApi.annualPlans.update(editingPlan.id, payload);
-              } else {
-                await qualityQmsApi.annualPlans.create(payload);
-              }
-              messageApi.success(t('common.saveSuccess'));
-              setPlanOpen(false);
-              planActionRef.current?.reload();
-              void refetchPlans();
-              return true;
-            } catch (e: any) {
-              messageApi.error(e?.message || t('common.saveFailed'));
-              return false;
-            }
-          }}
-        >
-          <ProFormSelect
-            name="plan_year"
-            label={t('app.kuaizhizao.quality.qms.annualPlan.year')}
-            options={Array.from({ length: 8 }).map((_, i) => {
-              const year = new Date().getFullYear() - 2 + i;
-              return { value: year, label: String(year) };
-            })}
-            rules={[{ required: true }]}
-            disabled={!!editingPlan}
-            colProps={{ span: 12 }}
-          />
-          <ProFormText
-            name="lead_auditor"
-            label={t('app.kuaizhizao.quality.qms.leadAuditor')}
-            colProps={{ span: 12 }}
-          />
-          <ProFormSelect
-            name="planned_months"
-            label={t('app.kuaizhizao.quality.qms.annualPlan.months')}
-            mode="multiple"
-            options={Array.from({ length: 12 }).map((_, i) => ({
-              value: i + 1,
-              label: t('app.kuaizhizao.quality.qms.annualPlan.monthN', { n: i + 1 }),
-            }))}
-            colProps={{ span: 24 }}
-          />
-          <ProFormTextArea
-            name="covered_processes"
-            label={t('app.kuaizhizao.quality.qms.annualPlan.coveredProcesses')}
-            fieldProps={{ rows: 3 }}
-            colProps={{ span: 24 }}
-          />
-          <ProFormTextArea
-            name="remarks"
-            label={t('common.remark')}
-            fieldProps={{ rows: 2 }}
-            colProps={{ span: 24 }}
-          />
         </FormModalTemplate>
       </ListPageTemplate>
     </PermissionGuard>

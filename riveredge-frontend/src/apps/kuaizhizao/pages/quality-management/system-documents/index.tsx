@@ -9,14 +9,13 @@ import {
   ProFormText,
   ProFormTextArea,
 } from '@ant-design/pro-components';
-import { App, Button, Col, Empty, Row, Table, Alert, Modal } from 'antd';
+import { App, Breadcrumb, Button, Col, Empty, Row, Table, Alert, Modal } from 'antd';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import CodeField from '../../../../../components/code-field';
 import { UniTable } from '../../../../../components/uni-table';
 import { rowActionKind, rowActionLabelKeep } from '../../../../../components/uni-action';
-import { ThemedSegmented } from '../../../../../components/themed-segmented';
-import { FormModalTemplate, ListPageTemplate, MODAL_CONFIG } from '../../../../../components/layout-templates';
+import { FormModalTemplate, MODAL_CONFIG, TwoColumnLayout } from '../../../../../components/layout-templates';
 import PermissionGuard from '../../../../../components/permission/PermissionGuard';
 import { useResourcePermissions } from '../../../../../hooks/useResourcePermissions';
 import { useNewShortcut } from '../../../../../hooks/useNewShortcut';
@@ -42,13 +41,23 @@ import {
 } from '../qms/qmsMeta';
 import QmsClauseSelect from '../qms/QmsClauseSelect';
 import SystemDocumentCirculationModal from './SystemDocumentCirculationModal';
+import SystemDocumentNavTree from './SystemDocumentNavTree';
+import {
+  buildLifecycleTreeKey,
+  dimensionLabel,
+  loadStoredSystemDocumentNav,
+  navHidesStatusSearch,
+  navSelectionToListParams,
+  resolveNavNodeTitle,
+  saveStoredSystemDocumentNav,
+  type StoredSystemDocumentNav,
+  type SystemDocumentNavDimension,
+} from './systemDocumentNav';
 import { buildListPageHelpViewConfig } from '../../../../../components/page-help-wiki';
 import { hasDocumentGlobalView } from '../../../../../utils/permissionContract';
 import { useCurrentUser } from '../../../../../hooks/useCurrentUser';
 
 const RESOURCE = 'kuaizhizao:quality-management-system-documents';
-
-type CatalogZone = 'formal' | 'pending' | 'review_due';
 
 const SystemDocumentsPage: React.FC = () => {
   const { t } = useTranslation();
@@ -58,7 +67,7 @@ const SystemDocumentsPage: React.FC = () => {
   const tableRowsRef = useRef<QmsSystemDocument[]>([]);
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState<QmsSystemDocument | null>(null);
-  const [zone, setZone] = useState<CatalogZone>('formal');
+  const [nav, setNav] = useState<StoredSystemDocumentNav>(() => loadStoredSystemDocumentNav());
   const [historyOpen, setHistoryOpen] = useState(false);
   const [historyDoc, setHistoryDoc] = useState<QmsSystemDocument | null>(null);
   const [historyRows, setHistoryRows] = useState<QmsSystemDocumentVersion[]>([]);
@@ -119,6 +128,42 @@ const SystemDocumentsPage: React.FC = () => {
     return Object.fromEntries(items.map((s) => [s.id, { text: s.code }]));
   }, [standardsEnvelope?.items]);
 
+  const standardNavItems = useMemo(
+    () =>
+      (standardsEnvelope?.items ?? []).map((s) => ({
+        id: s.id,
+        code: s.code,
+        name: s.name,
+      })),
+    [standardsEnvelope?.items],
+  );
+
+  const navListParams = useMemo(
+    () => navSelectionToListParams(nav.dimension, nav.selectedKey),
+    [nav.dimension, nav.selectedKey],
+  );
+
+  const updateNav = useCallback((dimension: SystemDocumentNavDimension, selectedKey: string) => {
+    const next = { dimension, selectedKey };
+    setNav(next);
+    saveStoredSystemDocumentNav(next);
+  }, []);
+
+  const focusLifecycle = useCallback(
+    (part: string) => {
+      updateNav('lifecycle', buildLifecycleTreeKey(part));
+    },
+    [updateNav],
+  );
+
+  const navBreadcrumbTitle = useMemo(
+    () =>
+      `${dimensionLabel(nav.dimension, t)} / ${resolveNavNodeTitle(nav.dimension, nav.selectedKey, t, standardNavItems)}`,
+    [nav.dimension, nav.selectedKey, standardNavItems, t],
+  );
+
+  const hideStatusInSearch = navHidesStatusSearch(nav.dimension, nav.selectedKey);
+
   const openVersionHistory = useCallback(
     async (row: QmsSystemDocument) => {
       setHistoryDoc(row);
@@ -175,6 +220,7 @@ const SystemDocumentsPage: React.FC = () => {
             uniTableKeepWidth: true,
             resizable: false,
             valueEnum: typeEnum,
+            hideInSearch: nav.dimension === 'doc_type',
           },
           {
             title: t('app.kuaizhizao.quality.qms.version'),
@@ -195,6 +241,7 @@ const SystemDocumentsPage: React.FC = () => {
             valueEnum: standardValueEnum,
             render: (_, row) =>
               (row.standard_id != null && standardValueEnum[row.standard_id]?.text) || '-',
+            hideInSearch: nav.dimension === 'standard',
           },
           {
             title: t('app.kuaizhizao.quality.qms.clauseLabel'),
@@ -244,7 +291,7 @@ const SystemDocumentsPage: React.FC = () => {
             dataIndex: 'status',
             fixed: 'right',
             valueEnum: statusEnum,
-            hideInSearch: zone === 'formal' || zone === 'review_due',
+            hideInSearch: hideStatusInSearch,
             render: (_, row) =>
               renderDocumentStatusTag(
                 statusEnum[row.status]?.text || row.status || '-',
@@ -299,7 +346,7 @@ const SystemDocumentsPage: React.FC = () => {
                   onClick={async () => {
                     await qualityQmsApi.systemDocuments.revise(row.id, {});
                     messageApi.success(t('app.kuaizhizao.quality.qms.messages.reviseSuccess'));
-                    setZone('pending');
+                    focusLifecycle('pending');
                     actionRef.current?.reload();
                   }}
                 >
@@ -313,7 +360,7 @@ const SystemDocumentsPage: React.FC = () => {
                   onClick={async () => {
                     await qualityQmsApi.systemDocuments.submit(row.id);
                     messageApi.success(t('app.kuaizhizao.quality.qms.messages.submitSuccess'));
-                    setZone('pending');
+                    focusLifecycle('pending');
                     actionRef.current?.reload();
                   }}
                 >
@@ -328,7 +375,7 @@ const SystemDocumentsPage: React.FC = () => {
                   onClick={async () => {
                     await qualityQmsApi.systemDocuments.publish(row.id);
                     messageApi.success(t('app.kuaizhizao.quality.qms.messages.publishSuccess'));
-                    setZone('formal');
+                    focusLifecycle('formal');
                     actionRef.current?.reload();
                   }}
                 >
@@ -356,6 +403,7 @@ const SystemDocumentsPage: React.FC = () => {
                   onClick={async () => {
                     await qualityQmsApi.systemDocuments.obsolete(row.id);
                     messageApi.success(t('app.kuaizhizao.quality.qms.messages.obsoleteSuccess'));
+                    focusLifecycle('obsolete');
                     actionRef.current?.reload();
                   }}
                 />
@@ -388,7 +436,9 @@ const SystemDocumentsPage: React.FC = () => {
       statusEnum,
       t,
       typeEnum,
-      zone,
+      hideStatusInSearch,
+      nav.dimension,
+      focusLifecycle,
       standardValueEnum,
     ],
   );
@@ -398,16 +448,44 @@ const SystemDocumentsPage: React.FC = () => {
       permission="kuaizhizao:quality-management-system-documents:read"
       fallback={<Empty description={t('app.kuaizhizao.quality.qms.noPermission')} style={{ marginTop: 120 }} />}
     >
-      <ListPageTemplate>
-        {reviewDueSummary && reviewDueSummary.due_count > 0 ? (
-          <Alert
-            type="warning"
-            showIcon
-            style={{ marginBottom: 16 }}
-            title={t('app.kuaizhizao.quality.qms.reviewDueBanner', { count: reviewDueSummary.due_count })}
-          />
-        ) : null}
-        <UniTable<QmsSystemDocument>
+      <TwoColumnLayout
+        layoutPersistenceId="apps.kuaizhizao.pages.quality-management.system-documents-nav"
+        leftPanel={{
+          width: 280,
+          minWidth: 248,
+          maxWidth: 360,
+          leftContent: (
+            <SystemDocumentNavTree
+              dimension={nav.dimension}
+              selectedKey={nav.selectedKey}
+              standards={standardNavItems}
+              onDimensionChange={(dimension, selectedKey) => updateNav(dimension, selectedKey)}
+              onSelectKey={(selectedKey) => updateNav(nav.dimension, selectedKey)}
+            />
+          ),
+        }}
+        rightPanel={{
+          header: (
+            <Breadcrumb
+              items={[
+                { title: t('app.kuaizhizao.menu.quality-management.system-documents') },
+                { title: navBreadcrumbTitle },
+              ]}
+            />
+          ),
+          content: (
+            <>
+              {reviewDueSummary && reviewDueSummary.due_count > 0 ? (
+                <Alert
+                  type="warning"
+                  showIcon
+                  style={{ marginBottom: 16 }}
+                  title={t('app.kuaizhizao.quality.qms.reviewDueBanner', {
+                    count: reviewDueSummary.due_count,
+                  })}
+                />
+              ) : null}
+              <UniTable<QmsSystemDocument>
           viewTypes={['table', 'help']}
           helpViewConfig={buildListPageHelpViewConfig('kuaizhizao.systemDocuments')}
           headerTitle={t('app.kuaizhizao.menu.quality-management.system-documents')}
@@ -415,22 +493,9 @@ const SystemDocumentsPage: React.FC = () => {
           rowKey="id"
           columns={columns}
           showAdvancedSearch
-          columnPersistenceId="apps.kuaizhizao.pages.quality-management.system-documents-width-v7"
+          columnPersistenceId="apps.kuaizhizao.pages.quality-management.system-documents-width-v8"
           skipFuzzyPinyinClientFilter
-          params={{ zone }}
-          beforeSearchButtons={
-            <ThemedSegmented
-              surfaceBackground
-              size="medium"
-              value={zone}
-              onChange={(v) => setZone(v as CatalogZone)}
-              options={[
-                { label: t('app.kuaizhizao.quality.qms.zone.formal'), value: 'formal' },
-                { label: t('app.kuaizhizao.quality.qms.zone.reviewDue'), value: 'review_due' },
-                { label: t('app.kuaizhizao.quality.qms.zone.pending'), value: 'pending' },
-              ]}
-            />
-          }
+          params={{ navDimension: nav.dimension, navKey: nav.selectedKey }}
           toolBarRender={() =>
             canCreate
               ? [
@@ -464,22 +529,31 @@ const SystemDocumentsPage: React.FC = () => {
             const pageSize = params.pageSize || 20;
             const skip = ((params.current || 1) - 1) * pageSize;
             const standardIdRaw = pickSearchString(searchFormValues, 'standard_id');
+            const searchDocType = pickSearchString(searchFormValues, 'doc_type');
+            const searchStatus = pickSearchString(searchFormValues, 'status');
             const res = await qualityQmsApi.systemDocuments.list({
               skip,
               limit: pageSize,
               keyword: pickListSearchKeyword(searchFormValues),
-              status: pickSearchString(searchFormValues, 'status'),
-              doc_type: pickSearchString(searchFormValues, 'doc_type'),
+              status: navListParams.status ?? searchStatus ?? undefined,
+              status_in: navListParams.status_in,
+              doc_type: navListParams.doc_type ?? searchDocType ?? undefined,
               standard_id:
-                standardIdRaw != null && Number.isFinite(Number(standardIdRaw))
+                navListParams.standard_id ??
+                (standardIdRaw != null && Number.isFinite(Number(standardIdRaw))
                   ? Number(standardIdRaw)
-                  : undefined,
-              zone: zone === 'review_due' ? 'formal' : zone,
-              review_due: zone === 'review_due' ? true : undefined,
+                  : undefined),
+              standard_id_null: navListParams.standard_id_null,
+              zone: navListParams.zone ?? 'all',
+              review_due: navListParams.review_due,
             });
             return { success: true, data: res.items || [], total: res.total || 0 };
           }}
         />
+            </>
+          ),
+        }}
+      />
 
         <Modal
           title={
@@ -587,7 +661,7 @@ const SystemDocumentsPage: React.FC = () => {
                 await qualityQmsApi.systemDocuments.update(editing.id, payload);
               } else {
                 await qualityQmsApi.systemDocuments.create(payload);
-                setZone('pending');
+                focusLifecycle('pending');
               }
               messageApi.success(t('common.saveSuccess'));
               setOpen(false);
@@ -685,7 +759,6 @@ const SystemDocumentsPage: React.FC = () => {
             </Col>
           </Row>
         </FormModalTemplate>
-      </ListPageTemplate>
     </PermissionGuard>
   );
 };

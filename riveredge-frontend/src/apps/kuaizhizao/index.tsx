@@ -149,6 +149,9 @@ const SPCMonitorPage = lazy(() => import('./pages/quality-management/spc-monitor
 const SystemDocumentsPage = lazy(() => import('./pages/quality-management/system-documents'));
 const QcSopPage = lazy(() => import('./pages/quality-management/qc-sop'));
 const InternalAuditsPage = lazy(() => import('./pages/quality-management/internal-audits'));
+const InternalAuditAnnualPlansPage = lazy(
+  () => import('./pages/quality-management/internal-audit-annual-plans'),
+);
 const NonconformityReportsPage = lazy(
   () => import('./pages/quality-management/nonconformity-reports'),
 );
@@ -574,6 +577,10 @@ const KuaizhizaoApp: React.FC = () => {
       <Route path="quality-management/system-documents" element={withPageSuspense(SystemDocumentsPage)} />
       <Route path="quality-management/qc-sop" element={withPageSuspense(QcSopPage)} />
       <Route path="quality-management/internal-audits" element={withPageSuspense(InternalAuditsPage)} />
+      <Route
+        path="quality-management/internal-audit-annual-plans"
+        element={withPageSuspense(InternalAuditAnnualPlansPage)}
+      />
       <Route
         path="quality-management/nonconformity-reports"
         element={withPageSuspense(NonconformityReportsPage)}

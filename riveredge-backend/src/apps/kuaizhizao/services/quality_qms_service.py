@@ -271,8 +271,10 @@ class QmsSystemDocumentService(AppBaseService[QmsSystemDocument], _QmsCrudMixin)
         *,
         keyword: Optional[str] = None,
         status: Optional[str] = None,
+        status_in: Optional[List[str]] = None,
         doc_type: Optional[str] = None,
         standard_id: Optional[int] = None,
+        standard_id_null: bool = False,
         zone: Optional[str] = None,
         review_due: bool = False,
         current_user_id: Optional[int] = None,
@@ -319,11 +321,17 @@ class QmsSystemDocumentService(AppBaseService[QmsSystemDocument], _QmsCrudMixin)
 
         if keyword:
             query = query.filter(title__icontains=keyword)
-        if status:
+        if status_in:
+            allowed = [s for s in status_in if s in DOC_STATUSES]
+            if allowed:
+                query = query.filter(status__in=allowed)
+        elif status:
             query = query.filter(status=status)
         if doc_type:
             query = query.filter(doc_type=doc_type)
-        if standard_id is not None:
+        if standard_id_null:
+            query = query.filter(standard_id__isnull=True)
+        elif standard_id is not None:
             query = query.filter(standard_id=standard_id)
         if review_due:
             now = resolve_business_datetime()

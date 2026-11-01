@@ -20,12 +20,17 @@ import { useGlobalStore } from '../../stores';
 import { NAVIGATION_MENU_TREE_QUERY_KEY } from '../../hooks/useUnifiedMenuData';
 
 const DISMISS_STORAGE_KEY_PREFIX = 'menu-sync-prompt:dismissed';
+const SESSION_SHOWN_KEY_PREFIX = 'menu-sync-prompt:session-shown';
 const NOTIFICATION_KEY_PREFIX = 'menu-sync-prompt';
 /** 抬高于右下角 IterationFloatButton（bottom: 24），避免被盖住 */
 const NOTIFICATION_BOTTOM_OFFSET = 88;
 
 function buildDismissStorageKey(tenantId: number, manifestFingerprint: string): string {
   return `${DISMISS_STORAGE_KEY_PREFIX}:${tenantId}:${manifestFingerprint}`;
+}
+
+function buildSessionShownKey(tenantId: number, manifestFingerprint: string): string {
+  return `${SESSION_SHOWN_KEY_PREFIX}:${tenantId}:${manifestFingerprint}`;
 }
 
 const MenuSyncPrompt: React.FC = () => {
@@ -49,8 +54,8 @@ const MenuSyncPrompt: React.FC = () => {
     queryKey: [...MENU_SYNC_STATUS_QUERY_KEY, tenantId],
     queryFn: getMenuSyncStatus,
     enabled: tenantId != null && !!currentUser && bootstrapStatus?.pending !== true,
-    staleTime: 5 * 60 * 1000,
-    refetchOnWindowFocus: true,
+    staleTime: 30 * 60 * 1000,
+    refetchOnWindowFocus: false,
   });
 
   useEffect(() => {
@@ -87,7 +92,14 @@ const MenuSyncPrompt: React.FC = () => {
       return;
     }
 
+    const sessionShownKey = buildSessionShownKey(tenantId, fingerprint);
+    if (sessionStorage.getItem(sessionShownKey) === '1') {
+      shownFingerprintRef.current = fingerprint;
+      return;
+    }
+
     shownFingerprintRef.current = fingerprint;
+    sessionStorage.setItem(sessionShownKey, '1');
     const notificationKey = `${NOTIFICATION_KEY_PREFIX}-${tenantId}-${fingerprint}`;
     const staleCount = syncStatus.stale_app_count;
 

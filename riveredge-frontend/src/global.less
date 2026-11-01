@@ -1084,6 +1084,78 @@ code {
   min-height: 24px !important;
 }
 
+/* 体系文件左栏：维度切换 + 标准双行目录（与文件管理侧栏树同套行高） */
+.two-column-layout-left-custom .qms-system-document-nav {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  box-sizing: border-box;
+}
+
+.qms-system-document-nav-dimension {
+  flex-shrink: 0;
+  padding: 8px 8px 0;
+}
+
+.qms-system-document-nav-filter {
+  flex-shrink: 0;
+  padding: 8px;
+}
+
+.qms-system-document-nav-tree-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 0 8px 8px;
+}
+
+.two-column-layout-left-tree .qms-system-document-nav-tree.file-manager-tree.ant-tree .ant-tree-treenode {
+  height: auto !important;
+  min-height: 32px !important;
+  align-items: flex-start !important;
+}
+
+.two-column-layout-left-tree .qms-system-document-nav-tree.file-manager-tree.ant-tree .ant-tree-node-content-wrapper {
+  align-items: flex-start !important;
+  min-height: 32px !important;
+  padding-top: 3px !important;
+  padding-bottom: 3px !important;
+}
+
+.two-column-layout-left-tree .qms-system-document-nav-tree.file-manager-tree.ant-tree .ant-tree-node-content-wrapper > .ant-tree-iconEle {
+  margin-top: 2px !important;
+}
+
+.two-column-layout-left-tree .qms-system-document-nav-tree.file-manager-tree.ant-tree .ant-tree-title {
+  white-space: normal !important;
+  line-height: 1.35 !important;
+}
+
+.qms-system-document-nav-title--stacked {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  width: 100%;
+}
+
+.qms-system-document-nav-title-primary {
+  font-weight: 600;
+  font-size: 13px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.qms-system-document-nav-title-secondary {
+  font-size: 12px;
+  color: var(--ant-color-text-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .two-column-layout-left-tree .drawing-nav-tree.ant-tree .ant-tree-node-content-wrapper > .ant-tree-iconEle {
   flex-shrink: 0 !important;
   display: flex !important;

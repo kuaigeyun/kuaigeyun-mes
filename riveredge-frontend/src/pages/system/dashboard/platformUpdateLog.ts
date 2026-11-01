@@ -44,6 +44,58 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'menu-sync-prompt-relax-r01',
+    date: '2026-11-02',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.menu-sync-prompt-relax-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.menu-sync-prompt-relax-r01.description',
+  },
+  {
+    id: 'qms-system-documents-nav-layout-r01',
+    date: '2026-11-02',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.qms-system-documents-nav-layout-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.qms-system-documents-nav-layout-r01.description',
+  },
+  {
+    id: 'qms-system-documents-nav-r01',
+    date: '2026-11-01',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.qms-system-documents-nav-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.qms-system-documents-nav-r01.description',
+  },
+  {
+    id: 'qms-internal-audit-annual-plans-menu-r01',
+    date: '2026-11-01',
+    type: 'feature',
+    titleKey: 'pages.dashboard.updateLog.entries.qms-internal-audit-annual-plans-menu-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.qms-internal-audit-annual-plans-menu-r01.description',
+  },
+  {
+    id: 'qms-preset-ansiesd-s2020-r01',
+    date: '2026-11-01',
+    type: 'feature',
+    titleKey: 'pages.dashboard.updateLog.entries.qms-preset-ansiesd-s2020-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.qms-preset-ansiesd-s2020-r01.description',
+  },
+  {
+    id: 'kuaiqms-inspection-plans-to-basic-data-r01',
+    date: '2026-11-01',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.kuaiqms-inspection-plans-to-basic-data-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.kuaiqms-inspection-plans-to-basic-data-r01.description',
+  },
+  {
+    id: 'kuaiqms-qc-sop-menu-rename-r01',
+    date: '2026-11-01',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.kuaiqms-qc-sop-menu-rename-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.kuaiqms-qc-sop-menu-rename-r01.description',
+  },
+  {
     id: 'kuaiqms-qc-sop-to-basic-data-r01',
     date: '2026-11-01',
     type: 'fix',

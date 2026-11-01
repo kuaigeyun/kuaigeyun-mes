@@ -188,8 +188,10 @@ async def create_system_document(
 async def list_system_documents(
     keyword: Optional[str] = Query(None),
     status: Optional[str] = Query(None),
+    status_in: Optional[str] = Query(None, description="逗号分隔状态，与 status 二选一"),
     doc_type: Optional[str] = Query(None),
     standard_id: Optional[int] = Query(None),
+    standard_id_null: bool = Query(False, description="仅未关联标准的文件"),
     zone: Optional[str] = Query(
         "formal",
         description="目录分区：formal 正式目录 / pending 待审区 / all 全部（受权限约束）",
@@ -207,12 +209,17 @@ async def list_system_documents(
             tenant_id=tenant_id,
         )
     )
+    parsed_status_in = None
+    if status_in:
+        parsed_status_in = [s.strip() for s in status_in.split(",") if s.strip()]
     return await doc_service.list_documents(
         tenant_id=tenant_id,
         keyword=keyword,
         status=status,
+        status_in=parsed_status_in,
         doc_type=doc_type,
         standard_id=standard_id,
+        standard_id_null=standard_id_null,
         zone=zone,
         review_due=review_due,
         current_user_id=current_user.id,

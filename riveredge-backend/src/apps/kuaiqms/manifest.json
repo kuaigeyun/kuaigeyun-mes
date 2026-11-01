@@ -1,7 +1,7 @@
 {
   "code": "kuaiqms",
   "name": "快质量",
-  "version": "1.0.0",
+  "version": "1.0.4",
   "description": "质量管理应用：检验、改善、体系与质量报表（业务能力由快制造提供）",
   "icon": "quality",
   "author": "RiverEdge Team",
@@ -42,9 +42,18 @@
         "sort_order": 1,
         "children": [
           {
+            "title": "app.kuaizhizao.menu.quality-management.inspection-plans",
+            "path": "/apps/kuaizhizao/quality-management/inspection-plans",
+            "sort_order": 0,
+            "meta": {
+              "module": "quality"
+            },
+            "permission": "kuaizhizao:quality-management-inspection-plans:read"
+          },
+          {
             "title": "app.kuaizhizao.menu.quality-management.qc-sop",
             "path": "/apps/kuaizhizao/quality-management/qc-sop",
-            "sort_order": 0,
+            "sort_order": 1,
             "meta": {
               "module": "quality"
             },
@@ -58,18 +67,9 @@
         "sort_order": 2,
         "children": [
           {
-            "title": "app.kuaizhizao.menu.quality-management.inspection-plans",
-            "path": "/apps/kuaizhizao/quality-management/inspection-plans",
-            "sort_order": 0,
-            "meta": {
-              "module": "quality"
-            },
-            "permission": "kuaizhizao:quality-management-inspection-plans:read"
-          },
-          {
             "title": "app.kuaizhizao.menu.quality-management.incoming-inspection",
             "path": "/apps/kuaizhizao/quality-management/incoming-inspection",
-            "sort_order": 1,
+            "sort_order": 0,
             "meta": {
               "module": "quality"
             },
@@ -78,7 +78,7 @@
           {
             "title": "app.kuaizhizao.menu.quality-management.outsource-inspection",
             "path": "/apps/kuaizhizao/quality-management/outsource-inspection",
-            "sort_order": 2,
+            "sort_order": 1,
             "meta": {
               "module": "quality"
             },
@@ -87,7 +87,7 @@
           {
             "title": "app.kuaizhizao.menu.quality-management.process-inspection",
             "path": "/apps/kuaizhizao/quality-management/process-inspection",
-            "sort_order": 3,
+            "sort_order": 2,
             "meta": {
               "module": "quality"
             },
@@ -96,7 +96,7 @@
           {
             "title": "app.kuaizhizao.menu.quality-management.finished-goods-inspection",
             "path": "/apps/kuaizhizao/quality-management/finished-goods-inspection",
-            "sort_order": 4,
+            "sort_order": 3,
             "meta": {
               "module": "quality"
             },
@@ -105,7 +105,7 @@
           {
             "title": "app.kuaizhizao.menu.quality-management.oqc-inspection",
             "path": "/apps/kuaizhizao/quality-management/oqc-inspection",
-            "sort_order": 5,
+            "sort_order": 4,
             "meta": {
               "module": "quality"
             },
@@ -114,7 +114,7 @@
           {
             "title": "app.kuaizhizao.menu.quality-management.fai-orders",
             "path": "/apps/kuaizhizao/quality-management/fai-orders",
-            "sort_order": 6,
+            "sort_order": 5,
             "meta": {
               "module": "quality"
             },
@@ -123,7 +123,7 @@
           {
             "title": "app.kuaizhizao.menu.quality-management.quality-patrol",
             "path": "/apps/kuaizhizao/quality-management/quality-patrol",
-            "sort_order": 7,
+            "sort_order": 6,
             "meta": {
               "module": "quality"
             },
@@ -132,7 +132,7 @@
           {
             "title": "app.kuaizhizao.menu.quality-management.drawing-balloon-sheets",
             "path": "/apps/kuaizhizao/quality-management/drawing-balloon-sheets",
-            "sort_order": 8,
+            "sort_order": 7,
             "meta": {
               "module": "quality",
               "is_pro": true
@@ -142,7 +142,7 @@
           {
             "title": "app.kuaizhizao.menu.quality-management.nonconforming-ledger",
             "path": "/apps/kuaizhizao/quality-management/nonconforming-ledger",
-            "sort_order": 9,
+            "sort_order": 8,
             "meta": {
               "module": "quality"
             },
@@ -226,45 +226,51 @@
             "permission": "kuaizhizao:quality-management-system-documents:read"
           },
           {
+            "title": "app.kuaizhizao.menu.quality-management.internal-audit-annual-plans",
+            "path": "/apps/kuaizhizao/quality-management/internal-audit-annual-plans",
+            "sort_order": 2,
+            "permission": "kuaizhizao:quality-management-internal-audits:read"
+          },
+          {
             "title": "app.kuaizhizao.menu.quality-management.internal-audits",
             "path": "/apps/kuaizhizao/quality-management/internal-audits",
-            "sort_order": 2,
+            "sort_order": 3,
             "permission": "kuaizhizao:quality-management-internal-audits:read"
           },
           {
             "title": "app.kuaizhizao.menu.quality-management.nonconformity-reports",
             "path": "/apps/kuaizhizao/quality-management/nonconformity-reports",
-            "sort_order": 3,
+            "sort_order": 4,
             "permission": "kuaizhizao:quality-management-nonconformity-reports:read"
           },
           {
             "title": "app.kuaizhizao.menu.quality-management.corrective-actions",
             "path": "/apps/kuaizhizao/quality-management/corrective-actions",
-            "sort_order": 4,
+            "sort_order": 5,
             "permission": "kuaizhizao:quality-management-corrective-actions:read"
           },
           {
             "title": "app.kuaizhizao.menu.quality-management.management-reviews",
             "path": "/apps/kuaizhizao/quality-management/management-reviews",
-            "sort_order": 5,
+            "sort_order": 6,
             "permission": "kuaizhizao:quality-management-management-reviews:read"
           },
           {
             "title": "app.kuaizhizao.menu.quality-management.quality-objectives",
             "path": "/apps/kuaizhizao/quality-management/quality-objectives",
-            "sort_order": 6,
+            "sort_order": 7,
             "permission": "kuaizhizao:quality-management-quality-objectives:read"
           },
           {
             "title": "app.kuaizhizao.menu.quality-management.legal-regulations",
             "path": "/apps/kuaizhizao/quality-management/legal-regulations",
-            "sort_order": 7,
+            "sort_order": 8,
             "permission": "kuaizhizao:quality-management-legal-regulations:read"
           },
           {
             "title": "app.kuaizhizao.menu.quality-management.external-audits",
             "path": "/apps/kuaizhizao/quality-management/external-audits",
-            "sort_order": 8,
+            "sort_order": 9,
             "permission": "kuaizhizao:quality-management-external-audits:read"
           }
         ]

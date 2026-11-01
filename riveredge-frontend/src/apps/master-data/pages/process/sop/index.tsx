@@ -1578,7 +1578,15 @@ const SOPPage: React.FC<SOPPageProps> = ({ fixedSopDomain = 'pe' }) => {
       </Modal>
 
       <FormModalTemplate
-        title={isEdit ? t('app.master-data.sop.editTitle') : t('app.master-data.sop.createTitle')}
+        title={
+          fixedSopDomain === 'qc'
+            ? isEdit
+              ? t('app.kuaizhizao.qcSop.editTitle')
+              : t('app.kuaizhizao.qcSop.createTitle')
+            : isEdit
+              ? t('app.master-data.sop.editTitle')
+              : t('app.master-data.sop.createTitle')
+        }
         open={modalVisible}
         onClose={handleCloseModal}
         onFinish={handleSubmit}
