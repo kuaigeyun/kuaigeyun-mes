@@ -114,6 +114,9 @@ async def _attach_batch_flow_withdraw_revoke(
             allowed = [a for a in allowed if a != "withdraw"]
         if "revoke" in allowed and not flags.get("viewer_can_revoke"):
             allowed = [a for a in allowed if a != "revoke"]
+        # 实例已通过但单据 phase 仍 pending 时，仍须露出撤销审核（勿与撤回提交混用）
+        if flags.get("viewer_can_revoke") and "revoke" not in allowed:
+            allowed.append("revoke")
         if flags.get("viewer_can_recall_own") and "recall_own" not in allowed:
             allowed.append("recall_own")
         gated_audit = {

@@ -44,6 +44,34 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'menu-sync-prompt-close-after-sync-r01',
+    date: '2026-11-01',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.menu-sync-prompt-close-after-sync-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.menu-sync-prompt-close-after-sync-r01.description',
+  },
+  {
+    id: 'receipt-draft-shrink-after-receivable-settle-r01',
+    date: '2026-11-01',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.receipt-draft-shrink-after-receivable-settle-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.receipt-draft-shrink-after-receivable-settle-r01.description',
+  },
+  {
+    id: 'payment-draft-shrink-after-payable-settle-r01',
+    date: '2026-11-01',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.payment-draft-shrink-after-payable-settle-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.payment-draft-shrink-after-payable-settle-r01.description',
+  },
+  {
+    id: 'audit-hub-withdraw-revoke-mixup-r01',
+    date: '2026-11-01',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.audit-hub-withdraw-revoke-mixup-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.audit-hub-withdraw-revoke-mixup-r01.description',
+  },
+  {
     id: 'partner-price-resolve-permission-arg-r01',
     date: '2026-11-01',
     type: 'fix',

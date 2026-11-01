@@ -3,7 +3,7 @@
 
 主流 ERP 统一规则：草稿不产生资金流水与往来核销；确认（过账）后一次性执行。
 
-过账顺序：账户校验 → 余额预检 → 资金流水 → 往来核销 → 状态确认。
+过账顺序：来源草稿按应付或应收剩余对齐 → 账户校验 → 余额预检 → 资金流水 → 往来核销 → 状态确认。
 任一步失败则回滚本单已写流水，并保持/恢复为草稿，避免「列表仍显示草稿、库内已确认」。
 """
 
@@ -123,6 +123,11 @@ class FinanceVoucherPostingService:
         if op_id is None:
             raise ValidationError("缺少操作人")
 
+        was_draft = receipt.status == "Draft"
+        if was_draft:
+            receipt = await ReceiptPullService().prepare_linked_draft_before_confirm(
+                tenant_id, receipt_id
+            )
         bank_svc = BankAccountService()
         await bank_svc.validate_voucher_account(
             tenant_id,
@@ -133,7 +138,6 @@ class FinanceVoucherPostingService:
             bank_svc, tenant_id, voucher_type="receipt", row=receipt
         )
 
-        was_draft = receipt.status == "Draft"
         try:
             if receipt.bank_account_id:
                 await bank_svc.sync_from_confirmed_voucher(
@@ -204,6 +208,11 @@ class FinanceVoucherPostingService:
         if op_id is None:
             raise ValidationError("缺少操作人")
 
+        was_draft = payment.status == "Draft"
+        if was_draft:
+            payment = await PaymentPullService().prepare_linked_draft_before_confirm(
+                tenant_id, payment_id
+            )
         bank_svc = BankAccountService()
         await bank_svc.validate_voucher_account(
             tenant_id,
@@ -218,7 +227,6 @@ class FinanceVoucherPostingService:
             bank_svc, tenant_id, voucher_type="payment", row=payment
         )
 
-        was_draft = payment.status == "Draft"
         try:
             if payment.bank_account_id:
                 await bank_svc.sync_from_confirmed_voucher(

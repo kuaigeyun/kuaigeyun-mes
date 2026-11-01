@@ -4060,6 +4060,22 @@ export default {
     '销售订单采产下推与采购取单完善',
   'pages.dashboard.updateLog.entries.so-purchase-fulfill-link-r01.description':
     '多来源物料含外购时可直推采购；工单与采购共用订单余量（已下推一侧会占用另一侧可下推量）；采购订单新建菜单增加从销售订单创建。仅外购或仅自制单源场景行为与改前一致。',
+  'pages.dashboard.updateLog.entries.menu-sync-prompt-close-after-sync-r01.title':
+    '菜单同步完成后右下角提醒会关掉',
+  'pages.dashboard.updateLog.entries.menu-sync-prompt-close-after-sync-r01.description':
+    '应用菜单已经和当前清单一致时，右下角「应用菜单结构已更新」会关掉。此前一键同步成功后这条提醒仍一直挂着。',
+  'pages.dashboard.updateLog.entries.receipt-draft-shrink-after-receivable-settle-r01.title':
+    '先开的收款草稿会随应收核销下调',
+  'pages.dashboard.updateLog.entries.receipt-draft-shrink-after-receivable-settle-r01.description':
+    '应收被其他收款或预收核销后，仍挂在该应收上的草稿收款单会按剩余金额下调总额和待核销。先开满额草稿、后确认预收时，原单可按剩余金额继续审核。',
+  'pages.dashboard.updateLog.entries.payment-draft-shrink-after-payable-settle-r01.title':
+    '先开的付款草稿会随应付核销下调',
+  'pages.dashboard.updateLog.entries.payment-draft-shrink-after-payable-settle-r01.description':
+    '应付被其他付款核销后，仍挂在该应付上的草稿付款单会按剩余金额下调总额和待核销。先开满额草稿、后确认预付时，原单可按剩余金额继续审核，不再报核销金额超过单据剩余。',
+  'pages.dashboard.updateLog.entries.audit-hub-withdraw-revoke-mixup-r01.title':
+    '终审撤销审核不再误走撤回提交',
+  'pages.dashboard.updateLog.entries.audit-hub-withdraw-revoke-mixup-r01.description':
+    '审核弹窗在流程已通过后仍可能留下「撤回提交」，终审人一点就报没有可撤回流程。现已区分撤回提交与撤销审核：已通过实例页脚改为撤销审核，待审仅发起人可见撤回提交，误审本级仍走撤销审核。',
   'pages.dashboard.updateLog.entries.partner-price-resolve-permission-arg-r01.title':
     '销售采购改数量取价报权限参数错误',
   'pages.dashboard.updateLog.entries.partner-price-resolve-permission-arg-r01.description':
@@ -7328,7 +7344,10 @@ export default {
   'app.funide-oa.menu.r01.drawingLoans': '图纸借用',
   'app.funide-oa.menu.r01.peSop': '工艺 SOP',
   'app.funide-oa.menu.r01.qcSop': 'QC SOP',
+  'app.funide-oa.menu.r01.clauseManagement': '条款管理',
   'app.funide-oa.menu.r01.systemDocuments': '体系文件',
+  'app.funide-oa.menu.r01.internalAudits': '内部审核',
+  'app.funide-oa.menu.r01.managementReviews': '管理评审',
   'app.funide-oa.menu.r01.knowledgeBase': '知识库',
   'app.funide-oa.menu.r02.labRequests': '实验委托',
   'app.funide-oa.menu.r02.trialLabRequests': '试验委托',
@@ -35520,6 +35539,10 @@ export default {
     '表单保存失败会提示原因',
   'pages.dashboard.updateLog.entries.form-modal-save-error-visible-r01.description':
     '新建编辑弹窗保存时，接口校验失败会弹出具体原因，不再出现点了保存却没有任何提示。',
+  'pages.dashboard.updateLog.entries.funide-oa-qms-system-quality-pages-copy-r01.title':
+    '质量体系四页独立副本',
+  'pages.dashboard.updateLog.entries.funide-oa-qms-system-quality-pages-copy-r01.description':
+    '福尼特OA「质量体系」下条款管理、体系文件、内部审核、管理评审改为应用内独立页面副本，与快制造前端模块隔离，菜单仍走定制路径。',
   'pages.dashboard.updateLog.entries.funide-oa-rd-dashboard-structure-drawings-r01.title':
     '研发看板增加 2D/3D/模具图入口',
   'pages.dashboard.updateLog.entries.funide-oa-rd-dashboard-structure-drawings-r01.description':
@@ -47830,6 +47853,8 @@ export default {
   'components.uniAudit.delegate': '委托',
   'components.uniAudit.urge': '催办',
   'components.uniAudit.recallOwnAction': '撤销审核',
+  'components.uniAudit.revokeAction': '撤销审核',
+  'components.uniAudit.withdrawSubmitAction': '撤回提交',
   'components.uniAudit.submitterAwaitingOthers': '您为发起人，请等待当前节点审批人处理',
   'pages.dashboard.updateLog.entries.kuaiplm-design-docs-optional-project-title-first-r01.title':
     '快研发设计类单据统一标题优先与可选项目',

@@ -89,13 +89,22 @@ export function resolveAuditActionVisibility(
   if (audit && typeof audit === 'object' && typeof audit.phase === 'string') {
     const allowedActions = Array.isArray(audit.allowed_actions) ? audit.allowed_actions : [];
     const manualAuditEnabled = isManualAuditEnabled(audit);
+    // 有 live 身份门禁字段时必须为 true 才展示；缺字段时仍认 allowed_actions（遗留列表）
     const flowWithdraw =
       includesAuditAction(allowedActions, 'withdraw')
-      && audit.viewer_can_withdraw_submit !== false;
+      && (typeof audit.viewer_can_withdraw_submit === 'boolean'
+        ? audit.viewer_can_withdraw_submit
+        : true);
     const flowRevoke =
       includesAuditAction(allowedActions, 'revoke')
-      && audit.viewer_can_revoke !== false;
-    const flowRecallOwn = includesAuditAction(allowedActions, 'recall_own');
+      && (typeof audit.viewer_can_revoke === 'boolean'
+        ? audit.viewer_can_revoke
+        : true);
+    const flowRecallOwn =
+      includesAuditAction(allowedActions, 'recall_own')
+      && (typeof audit.viewer_can_recall_own === 'boolean'
+        ? audit.viewer_can_recall_own
+        : true);
     return {
       authoritative: true,
       allowedActions,
@@ -106,6 +115,7 @@ export function resolveAuditActionVisibility(
       showReject: includesAuditAction(allowedActions, 'reject'),
       showRevoke: flowRevoke,
       showRecallOwn: flowRecallOwn,
+      // 已通过反审走行内「撤销审核」，不进审核 hub（避免与「撤回提交」混在同一入口）
       showAuditHub:
         flowWithdraw
         || flowRecallOwn

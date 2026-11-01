@@ -427,7 +427,17 @@ async def viewer_may_recall_own_on_instance(
             approver_id=vid,
             status="approved",
         ).first()
-        if not approved_task or str(instance.current_node or "") == nid:
+        if not approved_task:
+            continue
+        # 本人在该节点仍有待办 → 审批未完成，不能撤本级（勿用 current_node==nid 卡死终审误点）
+        still_pending_mine = await ApprovalTask.filter(
+            tenant_id=tenant_id,
+            approval_instance_id=instance.id,
+            node_id=nid,
+            approver_id=vid,
+            status="pending",
+        ).exists()
+        if still_pending_mine:
             continue
         if await _subsequent_approval_has_human_pass(
             tenant_id, instance, process_nodes, nid

@@ -13,7 +13,7 @@ from apps.common.base_service import AppBaseService
 from apps.kuaizhizao.finance.models.receipt import Receipt
 from apps.kuaizhizao.finance.models.receivable import Receivable
 from apps.kuaizhizao.models.document_relation import DocumentRelation
-from infra.exceptions.exceptions import BusinessLogicError, NotFoundError
+from infra.exceptions.exceptions import BusinessLogicError, NotFoundError, ValidationError
 
 
 class ReceiptPullService(AppBaseService[Receipt]):
@@ -465,6 +465,90 @@ class ReceiptPullService(AppBaseService[Receipt]):
             operator_id=operator_id,
         )
 
+    async def align_draft_receipts_to_receivable_remaining(
+        self,
+        tenant_id: int,
+        receivable_id: int,
+    ) -> None:
+        """应收剩余变化后，把仍挂在该应收上的草稿货款收款单总额/待核销下调到不超过剩余。
+
+        已确认收款单不改。预收、退款单不参与占额。占额顺序与付款草稿相同。
+        """
+        receivable = await Receivable.get_or_none(
+            tenant_id=tenant_id, id=int(receivable_id), deleted_at__isnull=True
+        )
+        if not receivable:
+            return
+        relations = await DocumentRelation.filter(
+            tenant_id=tenant_id,
+            source_type="receivable",
+            source_id=int(receivable_id),
+            target_type="receipt",
+            deleted_at__isnull=True,
+        ).all()
+        receipt_ids = [int(rel.target_id) for rel in relations if rel.target_id]
+        if not receipt_ids:
+            return
+        drafts = await Receipt.filter(
+            tenant_id=tenant_id,
+            id__in=receipt_ids,
+            status="Draft",
+            deleted_at__isnull=True,
+        ).order_by("id").all()
+        claims: List[tuple[int, Decimal]] = []
+        for draft in drafts:
+            kind = str(getattr(draft, "settlement_type", "normal") or "normal")
+            if kind in ("prepayment", "refund"):
+                continue
+            claims.append((int(draft.id), Decimal(str(draft.unsettled_amount or 0))))
+        from apps.kuaizhizao.finance.services.payment_pull_service import PaymentPullService
+
+        updates = PaymentPullService.allocate_draft_claims_to_remaining(
+            Decimal(str(receivable.remaining_amount or 0)),
+            claims,
+        )
+        for receipt_id, allowed in updates:
+            await Receipt.filter(tenant_id=tenant_id, id=receipt_id, status="Draft").update(
+                total_amount=allowed,
+                settled_amount=Decimal("0.00"),
+                unsettled_amount=allowed,
+            )
+
+    async def prepare_linked_draft_before_confirm(
+        self,
+        tenant_id: int,
+        receipt_id: int,
+    ) -> Receipt:
+        """确认前按应收剩余回写来源草稿，使银行入账与随后核销使用同一金额。"""
+        receipt = await Receipt.get_or_none(
+            tenant_id=tenant_id, id=receipt_id, deleted_at__isnull=True
+        )
+        if not receipt or receipt.status != "Draft":
+            if not receipt:
+                raise NotFoundError(f"收款单不存在: {receipt_id}")
+            return receipt
+        if str(getattr(receipt, "settlement_type", "normal") or "normal") in ("prepayment", "refund"):
+            return receipt
+        rel = await DocumentRelation.filter(
+            tenant_id=tenant_id,
+            source_type="receivable",
+            target_type="receipt",
+            target_id=receipt_id,
+            deleted_at__isnull=True,
+        ).first()
+        if not rel or not rel.source_id:
+            return receipt
+        await self.align_draft_receipts_to_receivable_remaining(tenant_id, int(rel.source_id))
+        receipt = await Receipt.get_or_none(
+            tenant_id=tenant_id, id=receipt_id, deleted_at__isnull=True
+        )
+        if not receipt:
+            raise NotFoundError(f"收款单不存在: {receipt_id}")
+        unsettled = Decimal(str(receipt.unsettled_amount or 0))
+        if unsettled <= 0:
+            raise ValidationError("应收已由其他收款核销，本单已无待收金额")
+        return receipt
+
     async def settle_draft_receipt_if_linked(
         self,
         tenant_id: int,
@@ -472,9 +556,10 @@ class ReceiptPullService(AppBaseService[Receipt]):
         receipt_id: int,
         operator_id: int,
     ) -> bool:
-        """确认草稿收款单时：若由应收单加载创建且尚未核销，补做核销。预收款不自动核销。"""
-        from apps.kuaizhizao.models.document_relation import DocumentRelation
+        """确认草稿收款单时：若由应收单加载创建且尚未核销，补做核销。预收款不自动核销。
 
+        确认前先按应收剩余回写本单及同应收上更晚的草稿，避免先开满额草稿、后核销预收时按旧总额审核失败。
+        """
         rel = await DocumentRelation.filter(
             tenant_id=tenant_id,
             source_type="receivable",
@@ -490,9 +575,15 @@ class ReceiptPullService(AppBaseService[Receipt]):
         if str(getattr(receipt, "settlement_type", "normal") or "normal") == "prepayment":
             # 预收款保留未核销余额，供预收预付余额与「预收转核销」使用，不因来源应收单自动核销。
             return False
+        await self.align_draft_receipts_to_receivable_remaining(
+            tenant_id, int(rel.source_id)
+        )
+        receipt = await Receipt.get_or_none(tenant_id=tenant_id, id=receipt_id, deleted_at__isnull=True)
+        if not receipt:
+            return False
         unsettled = Decimal(str(receipt.unsettled_amount or 0))
         if unsettled <= 0:
-            return False
+            raise ValidationError("应收已由其他收款核销，本单已无待收金额")
 
         await self.settle_pull_created_receipt(
             tenant_id=tenant_id,

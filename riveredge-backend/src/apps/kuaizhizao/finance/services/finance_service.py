@@ -2174,6 +2174,12 @@ class AccountSettlementService(AppBaseService[SettlementRecord]):
             },
         )
 
+        from apps.kuaizhizao.finance.services.receipt_pull_service import ReceiptPullService
+
+        await ReceiptPullService().align_draft_receipts_to_receivable_remaining(
+            tenant_id, int(receivable_id)
+        )
+
         return settlement
 
     async def settle_payable(
@@ -2396,6 +2402,12 @@ class AccountSettlementService(AppBaseService[SettlementRecord]):
             amount,
             int(settlement.id),
             created_by=operator_id,
+        )
+
+        from apps.kuaizhizao.finance.services.payment_pull_service import PaymentPullService
+
+        await PaymentPullService().align_draft_payments_to_payable_remaining(
+            tenant_id, int(payable_id)
         )
 
         return settlement

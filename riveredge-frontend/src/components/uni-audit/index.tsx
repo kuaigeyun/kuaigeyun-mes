@@ -338,11 +338,19 @@ export const UniAuditActions: React.FC<UniAuditActionsProps> = ({
 
   const canExecuteByAction: Record<UniAuditAction, boolean> = {
     submit: canSubmit,
-    withdraw: canSubmit && viewerCanWithdraw !== false,
+    withdraw:
+      canSubmit
+      && (typeof viewerCanWithdraw === 'boolean' ? viewerCanWithdraw : true),
     approve: flowApprove.canExecute,
     reject: flowReject.canExecute,
-    revoke: canRevoke && viewerCanRevoke !== false,
-    recall_own: canReview,
+    revoke:
+      canRevoke
+      && (typeof viewerCanRevoke === 'boolean' ? viewerCanRevoke : true),
+    recall_own:
+      canReview
+      && (typeof auditState?.viewer_can_recall_own === 'boolean'
+        ? Boolean(auditState.viewer_can_recall_own)
+        : true),
     transfer: canReview,
     add_sign: canReview,
     delegate: canReview,
@@ -369,6 +377,7 @@ export const UniAuditActions: React.FC<UniAuditActionsProps> = ({
 
   const hubActions = useMemo((): UniAuditHubAction[] => {
     const items: UniAuditHubAction[] = [];
+    // 撤回提交（发起人）与撤销审核（recall_own / revoke）分轨，禁止混用文案或互相顶替
     if (showWithdraw && channelByAction.withdraw) {
       items.push({ action: 'withdraw', title: '撤回提交', canExecute: canExecuteByAction.withdraw });
     }
@@ -378,6 +387,16 @@ export const UniAuditActions: React.FC<UniAuditActionsProps> = ({
         title: '撤销审核',
         canExecute: canExecuteByAction.recall_own,
         rbacAllowed: canReview,
+      });
+    }
+    // revoke 以行内按钮为主；hub 仍带上以便弹窗 live 在实例已通过时能立刻展示「撤销审核」
+    if (showRevoke && channelByAction.revoke) {
+      items.push({
+        action: 'revoke',
+        title: '撤销审核',
+        canExecute: canExecuteByAction.revoke,
+        rbacAllowed: canRevoke,
+        danger: true,
       });
     }
     if (showApprove && channelByAction.approve) {
@@ -405,16 +424,21 @@ export const UniAuditActions: React.FC<UniAuditActionsProps> = ({
   }, [
     showWithdraw,
     showRecallOwn,
+    showRevoke,
     showApprove,
     showReject,
     channelByAction.withdraw,
     channelByAction.recall_own,
+    channelByAction.revoke,
     channelByAction.approve,
     channelByAction.reject,
     canExecuteByAction.withdraw,
+    canExecuteByAction.recall_own,
+    canExecuteByAction.revoke,
     canExecuteByAction.approve,
     canExecuteByAction.reject,
     canReview,
+    canRevoke,
     flowApprove.blockReason,
     flowReject.blockReason,
     approveLabel,
@@ -500,9 +524,11 @@ export const UniAuditActions: React.FC<UniAuditActionsProps> = ({
     if (adminOpen) return true;
     if (action === 'urge') return canSubmit;
     if (action === 'transfer' || action === 'add_sign' || action === 'delegate') return canReview;
-    // approve/reject：此处只验 RBAC。列表态 viewer_actions 可能尚未补齐待办（batch 只读），
-    // 弹窗 getApprovalStatus 会同步任务后再用 live 门控按钮；后端 execute_approval 仍校验待办人。
-    if (action === 'approve' || action === 'reject') return canReview;
+    // approve/reject/recall_own/revoke：此处只验 RBAC。列表态 viewer_can_* 可能滞后于弹窗 live；
+    // 按钮可见性由 UniAuditModal live 裁剪，后端 assert_* / recall_own / revoke 仍做身份门禁。
+    if (action === 'approve' || action === 'reject' || action === 'recall_own') return canReview;
+    if (action === 'revoke') return canRevoke;
+    if (action === 'withdraw') return canSubmit;
     return Boolean(canExecuteByAction[action as keyof typeof canExecuteByAction]);
   };
 

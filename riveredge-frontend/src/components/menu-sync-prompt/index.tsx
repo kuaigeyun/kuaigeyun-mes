@@ -35,6 +35,7 @@ const MenuSyncPrompt: React.FC = () => {
   const currentUser = useCurrentUser();
   const tenantId = currentUser?.tenant_id;
   const shownFingerprintRef = useRef<string | null>(null);
+  const openKeyRef = useRef<string | null>(null);
   const busyRef = useRef(false);
 
   const { data: bootstrapStatus } = useQuery({
@@ -53,12 +54,24 @@ const MenuSyncPrompt: React.FC = () => {
   });
 
   useEffect(() => {
+    const closeOpen = () => {
+      if (!openKeyRef.current) {
+        return;
+      }
+      notification.destroy(openKeyRef.current);
+      openKeyRef.current = null;
+    };
+
     if (
       tenantId == null
       || bootstrapStatus?.pending
       || !syncStatus?.needs_sync
       || !syncStatus.manifest_fingerprint
     ) {
+      if (tenantId != null && syncStatus?.manifest_fingerprint) {
+        notification.destroy(`${NOTIFICATION_KEY_PREFIX}-${tenantId}-${syncStatus.manifest_fingerprint}`);
+      }
+      closeOpen();
       return;
     }
 
@@ -81,9 +94,11 @@ const MenuSyncPrompt: React.FC = () => {
     const dismiss = () => {
       localStorage.setItem(dismissKey, '1');
       notification.destroy(notificationKey);
+      openKeyRef.current = null;
     };
 
     const openIdle = () => {
+      openKeyRef.current = notificationKey;
       notification.open({
         key: notificationKey,
         title: t('components.menuSyncPrompt.title'),
@@ -107,6 +122,7 @@ const MenuSyncPrompt: React.FC = () => {
     };
 
     const openBusy = () => {
+      openKeyRef.current = notificationKey;
       notification.open({
         key: notificationKey,
         title: t('components.menuSyncPrompt.title'),

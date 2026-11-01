@@ -13,7 +13,7 @@ from apps.common.base_service import AppBaseService
 from apps.kuaizhizao.finance.models.payment import Payment
 from apps.kuaizhizao.finance.models.payable import Payable
 from apps.kuaizhizao.models.document_relation import DocumentRelation
-from infra.exceptions.exceptions import BusinessLogicError, NotFoundError
+from infra.exceptions.exceptions import BusinessLogicError, NotFoundError, ValidationError
 
 
 class PaymentPullService(AppBaseService[Payment]):
@@ -397,6 +397,111 @@ class PaymentPullService(AppBaseService[Payment]):
             operator_id=operator_id,
         )
 
+    @staticmethod
+    def allocate_draft_claims_to_remaining(
+        remaining: Decimal,
+        claims: List[tuple[int, Decimal]],
+    ) -> List[tuple[int, Decimal]]:
+        """按创建先后把草稿占额压进应付剩余。先创建的草稿优先保留，超出部分从后创建的草稿扣减。
+
+        claims 须已按付款单 id 升序。返回需要改写的 (payment_id, 新待核销)。
+        """
+        left = Decimal(str(remaining or 0)).quantize(Decimal("0.01"))
+        if left < 0:
+            left = Decimal("0.00")
+        changed: List[tuple[int, Decimal]] = []
+        for payment_id, claim in claims:
+            amount = Decimal(str(claim or 0)).quantize(Decimal("0.01"))
+            if amount < 0:
+                amount = Decimal("0.00")
+            allowed = min(amount, left) if left > 0 else Decimal("0.00")
+            left -= allowed
+            if allowed != amount:
+                changed.append((int(payment_id), allowed))
+        return changed
+
+    async def align_draft_payments_to_payable_remaining(
+        self,
+        tenant_id: int,
+        payable_id: int,
+    ) -> None:
+        """应付剩余变化后，把仍挂在该应付上的草稿货款付款单总额/待核销下调到不超过剩余。
+
+        已确认付款单不改。预付、退款单不参与占额。
+        """
+        payable = await Payable.get_or_none(
+            tenant_id=tenant_id, id=int(payable_id), deleted_at__isnull=True
+        )
+        if not payable:
+            return
+        relations = await DocumentRelation.filter(
+            tenant_id=tenant_id,
+            source_type="payable",
+            source_id=int(payable_id),
+            target_type="payment",
+            deleted_at__isnull=True,
+        ).all()
+        payment_ids = [int(rel.target_id) for rel in relations if rel.target_id]
+        if not payment_ids:
+            return
+        drafts = await Payment.filter(
+            tenant_id=tenant_id,
+            id__in=payment_ids,
+            status="Draft",
+            deleted_at__isnull=True,
+        ).order_by("id").all()
+        claims: List[tuple[int, Decimal]] = []
+        for draft in drafts:
+            kind = str(getattr(draft, "settlement_type", "normal") or "normal")
+            if kind in ("prepayment", "refund"):
+                continue
+            claims.append((int(draft.id), Decimal(str(draft.unsettled_amount or 0))))
+        updates = self.allocate_draft_claims_to_remaining(
+            Decimal(str(payable.remaining_amount or 0)),
+            claims,
+        )
+        for payment_id, allowed in updates:
+            await Payment.filter(tenant_id=tenant_id, id=payment_id, status="Draft").update(
+                total_amount=allowed,
+                settled_amount=Decimal("0.00"),
+                unsettled_amount=allowed,
+            )
+
+    async def prepare_linked_draft_before_confirm(
+        self,
+        tenant_id: int,
+        payment_id: int,
+    ) -> Payment:
+        """确认前按应付剩余回写来源草稿，使银行出账与随后核销使用同一金额。"""
+        payment = await Payment.get_or_none(
+            tenant_id=tenant_id, id=payment_id, deleted_at__isnull=True
+        )
+        if not payment or payment.status != "Draft":
+            if not payment:
+                raise NotFoundError(f"付款单不存在: {payment_id}")
+            return payment
+        if str(getattr(payment, "settlement_type", "normal") or "normal") in ("prepayment", "refund"):
+            return payment
+        rel = await DocumentRelation.filter(
+            tenant_id=tenant_id,
+            source_type="payable",
+            target_type="payment",
+            target_id=payment_id,
+            deleted_at__isnull=True,
+        ).first()
+        if not rel or not rel.source_id:
+            return payment
+        await self.align_draft_payments_to_payable_remaining(tenant_id, int(rel.source_id))
+        payment = await Payment.get_or_none(
+            tenant_id=tenant_id, id=payment_id, deleted_at__isnull=True
+        )
+        if not payment:
+            raise NotFoundError(f"付款单不存在: {payment_id}")
+        unsettled = Decimal(str(payment.unsettled_amount or 0))
+        if unsettled <= 0:
+            raise ValidationError("应付已由其他付款核销，本单已无待付金额")
+        return payment
+
     async def settle_draft_payment_if_linked(
         self,
         tenant_id: int,
@@ -404,9 +509,10 @@ class PaymentPullService(AppBaseService[Payment]):
         payment_id: int,
         operator_id: int,
     ) -> bool:
-        """确认草稿付款单时：若由应付单加载创建且尚未核销，补做核销。预付款不自动核销。"""
-        from apps.kuaizhizao.models.document_relation import DocumentRelation
+        """确认草稿付款单时：若由应付单加载创建且尚未核销，补做核销。预付款不自动核销。
 
+        确认前先按应付剩余回写本单及同应付上更晚的草稿，避免先开满额草稿、后核销预付时按旧总额审核失败。
+        """
         rel = await DocumentRelation.filter(
             tenant_id=tenant_id,
             source_type="payable",
@@ -422,9 +528,15 @@ class PaymentPullService(AppBaseService[Payment]):
         if str(getattr(payment, "settlement_type", "normal") or "normal") == "prepayment":
             # 预付款保留未核销余额，供预收预付余额与「预付转核销」使用，不因来源应付单自动核销。
             return False
+        await self.align_draft_payments_to_payable_remaining(
+            tenant_id, int(rel.source_id)
+        )
+        payment = await Payment.get_or_none(tenant_id=tenant_id, id=payment_id, deleted_at__isnull=True)
+        if not payment:
+            return False
         unsettled = Decimal(str(payment.unsettled_amount or 0))
         if unsettled <= 0:
-            return False
+            raise ValidationError("应付已由其他付款核销，本单已无待付金额")
 
         await self.settle_pull_created_payment(
             tenant_id=tenant_id,
