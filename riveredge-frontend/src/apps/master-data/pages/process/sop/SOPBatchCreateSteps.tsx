@@ -5,7 +5,7 @@
  * 供新建 Modal 的批量模式使用。
  */
 
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 import { App, Button, Card, Select, Space, Table, Steps, Modal, Input, Form, Typography, Segmented, Alert } from 'antd';
 import { HighlightOutlined, FormOutlined, PlusOutlined, DeleteOutlined } from '@ant-design/icons';
@@ -14,7 +14,7 @@ import { processRouteApi, operationApi, sopApi, unwrapProcessPagedList } from '.
 import { materialApi, materialGroupApi } from '../../../services/material';
 import { rowActionKind } from '../../../../../components/uni-action';
 import type { ProcessRoute, Operation } from '../../../types/process';
-import type { Material, MaterialGroup, MaterialListResponse } from '../../../types/material';
+import type { Material, MaterialGroup } from '../../../types/material';
 import type { SOP } from '../../../types/process';
 import { fetchAllListItems } from '../../../../../utils/fetchAllListPages';
 import {
@@ -158,25 +158,50 @@ const SOPBatchCreateSteps: React.FC<SOPBatchCreateStepsProps> = ({ onSuccess, on
     type,
   ]);
 
+  const mergeMaterialsIntoCache = useCallback((incoming: Material[]) => {
+    if (!incoming.length) return;
+    setMaterials((prev) => {
+      const map = new Map(prev.map((m) => [String(m.uuid), m]));
+      for (const m of incoming) {
+        if (m?.uuid) map.set(String(m.uuid), m);
+      }
+      return Array.from(map.values());
+    });
+  }, []);
+
+  const searchMaterialsForSelect = useCallback(
+    async (keyword?: string) => {
+      setMaterialsLoading(true);
+      try {
+        const res = await materialApi.list({
+          limit: 50,
+          isActive: true,
+          mastersOnly: true,
+          ...(keyword?.trim() ? { keyword: keyword.trim() } : {}),
+        });
+        mergeMaterialsIntoCache(Array.isArray(res?.items) ? res.items : []);
+      } catch (e) {
+        console.error('搜索物料失败:', e);
+      } finally {
+        setMaterialsLoading(false);
+      }
+    },
+    [mergeMaterialsIntoCache],
+  );
+
   useEffect(() => {
     const load = async () => {
       try {
-        setMaterialsLoading(true);
         setOperationsLoading(true);
-        const [matRes, mgRes, opRes] = await Promise.all([
-          materialApi.list({ limit: 1000, isActive: true }).catch(() => []),
+        const [mgRes, opRes] = await Promise.all([
           materialGroupApi.list({ limit: 1000 }).catch(() => []),
           operationApi.list({ isActive: true, limit: 1000 }),
         ]);
-        setMaterials(
-          Array.isArray(matRes) ? matRes : ((matRes as MaterialListResponse | undefined)?.items ?? [])
-        );
         setMaterialGroups(Array.isArray(mgRes) ? mgRes : []);
         setAllOperations(unwrapProcessPagedList(opRes));
       } catch (e) {
         console.error('加载基础数据失败:', e);
       } finally {
-        setMaterialsLoading(false);
         setOperationsLoading(false);
       }
     };
@@ -535,11 +560,15 @@ const SOPBatchCreateSteps: React.FC<SOPBatchCreateStepsProps> = ({ onSuccess, on
                   onChange={setSelectedMaterialUuids}
                   loading={materialsLoading}
                   showSearch
+                  filterOption={false}
+                  onSearch={(keyword) => {
+                    void searchMaterialsForSelect(keyword);
+                  }}
+                  onOpenChange={(open) => {
+                    if (open && materials.length === 0) void searchMaterialsForSelect();
+                  }}
                   listItemHeight={MATERIAL_SELECT_OPTION_ITEM_HEIGHT}
                   popupMatchSelectWidth={480}
-                  filterOption={(input, opt) =>
-                    (opt?.label ?? '').toString().toLowerCase().includes((input || '').toLowerCase())
-                  }
                   optionRender={(option) => {
                     const material = materials.find((m: any) => m.uuid === option.value);
                     return (

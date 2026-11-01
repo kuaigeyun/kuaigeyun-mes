@@ -416,6 +416,8 @@ class PaymentVoucherUpdate(BaseSchema):
 
 class PaymentVoucherResponse(PaymentVoucherBase):
     """付款单响应schema"""
+    # 读侧允许 0：align_draft_payments_to_payable_remaining 会把超出应付剩余的草稿压到 0
+    total_amount: Decimal = Field(..., ge=0, description="付款总额")
     id: int
     tenant_id: int
     payment_code: str
@@ -491,6 +493,8 @@ class ReceiptVoucherUpdate(BaseSchema):
 
 class ReceiptVoucherResponse(ReceiptVoucherBase):
     """收款单响应schema"""
+    # 读侧允许 0：align_draft_receipts_to_receivable_remaining 会把超出应收剩余的草稿压到 0
+    total_amount: Decimal = Field(..., ge=0, description="收款总额")
     id: int
     tenant_id: int
     receipt_code: str

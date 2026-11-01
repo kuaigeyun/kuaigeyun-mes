@@ -4,7 +4,7 @@
  * 提供标准操作SOP的 CRUD 功能，包括列表展示、创建、编辑、删除等操作。
  */
 
-import React, { useRef, useState, useEffect, useMemo } from 'react';
+import React, { useRef, useState, useEffect, useMemo, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ActionType, ProColumns, ProFormText, ProFormTextArea, ProFormSwitch, ProFormInstance, ProDescriptionsItemProps, ProFormDependency } from '@ant-design/pro-components';
 import SafeProFormSelect from '../../../../../components/safe-pro-form-select';
@@ -57,7 +57,6 @@ import {
   resolveSopListParams,
 } from '../../../utils/processListCore';
 import { materialApi, materialGroupApi } from '../../../services/material';
-import type { MaterialListResponse } from '../../../types/material';
 import type { SOP, SOPCreate, SOPUpdate, Operation } from '../../../types/process';
 import {
   MATERIAL_SELECT_OPTION_ITEM_HEIGHT,
@@ -129,18 +128,84 @@ const SOPPage: React.FC<SOPPageProps> = ({ fixedSopDomain = 'pe' }) => {
   const [operationsLoading, setOperationsLoading] = useState(false);
   // 物料组/物料/工艺路线（绑定与载入用）
   const [materialGroups, setMaterialGroups] = useState<{ uuid: string; code: string; name: string }[]>([]);
-  const [materials, setMaterials] = useState<
-    Array<{
-      uuid: string;
-      code: string;
-      mainCode?: string;
-      name: string;
-      specification?: string;
-      model?: string;
-      images?: Array<string | { uuid?: string; uid?: string }>;
-    }>
-  >([]);
+  type SopMaterialOption = {
+    uuid: string;
+    code: string;
+    mainCode?: string;
+    name: string;
+    specification?: string;
+    model?: string;
+    images?: Array<string | { uuid?: string; uid?: string }>;
+  };
+  const [materials, setMaterials] = useState<SopMaterialOption[]>([]);
+  const materialsRef = useRef<SopMaterialOption[]>([]);
+  const [materialsLoading, setMaterialsLoading] = useState(false);
   const [routes, setRoutes] = useState<{ uuid: string; code: string; name: string }[]>([]);
+
+  const mapMaterialOption = useCallback((m: any): SopMaterialOption => ({
+    uuid: m.uuid,
+    code: m.mainCode ?? m.main_code ?? m.code ?? '',
+    mainCode: m.mainCode ?? m.main_code ?? m.code ?? '',
+    name: m.name ?? '',
+    specification: m.specification ?? undefined,
+    model: m.model ?? undefined,
+    images: Array.isArray(m.images) ? m.images : undefined,
+  }), []);
+
+  const mergeMaterialsIntoCache = useCallback((incoming: SopMaterialOption[]) => {
+    if (!incoming.length) return;
+    setMaterials((prev) => {
+      const map = new Map(prev.map((m) => [m.uuid, m]));
+      for (const m of incoming) {
+        if (m?.uuid) map.set(m.uuid, m);
+      }
+      const next = Array.from(map.values());
+      materialsRef.current = next;
+      return next;
+    });
+  }, []);
+
+  /** 按关键字远程搜物料；禁止 limit=2000 全表预载（会拖垮后端并弹出「服务器暂时不可用」） */
+  const searchMaterialsForSelect = useCallback(
+    async (keyword?: string) => {
+      setMaterialsLoading(true);
+      try {
+        const res = await materialApi.list({
+          limit: 50,
+          isActive: true,
+          mastersOnly: true,
+          ...(keyword?.trim() ? { keyword: keyword.trim() } : {}),
+        });
+        const items = Array.isArray(res?.items) ? res.items : [];
+        mergeMaterialsIntoCache(items.map(mapMaterialOption));
+      } catch (e) {
+        console.error('搜索物料失败:', e);
+      } finally {
+        setMaterialsLoading(false);
+      }
+    },
+    [mapMaterialOption, mergeMaterialsIntoCache],
+  );
+
+  const ensureMaterialsByUuids = useCallback(
+    async (uuids: string[]) => {
+      const unique = [...new Set((uuids || []).filter(Boolean))];
+      if (!unique.length) return;
+      const missing = unique.filter((u) => !materialsRef.current.some((m) => m.uuid === u));
+      if (!missing.length) return;
+      const loaded = await Promise.all(
+        missing.map(async (uuid) => {
+          try {
+            return mapMaterialOption(await materialApi.get(uuid));
+          } catch {
+            return null;
+          }
+        }),
+      );
+      mergeMaterialsIntoCache(loaded.filter(Boolean) as SopMaterialOption[]);
+    },
+    [mapMaterialOption, mergeMaterialsIntoCache],
+  );
   const [existingSopsForCheck, setExistingSopsForCheck] = useState<SOP[]>([]);
   const [sopPreviewCode, setSopPreviewCode] = useState<string | null>(null);
 
@@ -236,34 +301,19 @@ const SOPPage: React.FC<SOPPageProps> = ({ fixedSopDomain = 'pe' }) => {
   }, [searchParams.get('editUuid'), searchParams.get('create')]);
 
   /**
-   * 加载工序、物料组、物料、工艺路线列表
+   * 加载工序、物料组、工艺路线；物料改为远程搜索，不在进页时全表预载
    */
   useEffect(() => {
     const load = async () => {
       try {
         setOperationsLoading(true);
-        const [opRes, mgRes, matRes, routeRes] = await Promise.all([
+        const [opRes, mgRes, routeRes] = await Promise.all([
           operationApi.list({ limit: 1000, isActive: true }),
           materialGroupApi.list({ limit: 1000 }).catch(() => []),
-          materialApi.list({ limit: 2000, isActive: true }).catch(() => []),
           processRouteApi.list({ limit: 500, isActive: true }).catch(() => []),
         ]);
         setOperations(unwrapProcessPagedList(opRes));
         setMaterialGroups(Array.isArray(mgRes) ? mgRes : []);
-        const rawMats = Array.isArray(matRes)
-          ? matRes
-          : ((matRes as MaterialListResponse | undefined)?.items ?? []);
-        setMaterials(
-          rawMats.map((m: any) => ({
-            uuid: m.uuid,
-            code: m.mainCode ?? m.main_code ?? m.code ?? '',
-            mainCode: m.mainCode ?? m.main_code ?? m.code ?? '',
-            name: m.name ?? '',
-            specification: m.specification ?? undefined,
-            model: m.model ?? undefined,
-            images: Array.isArray(m.images) ? m.images : undefined,
-          }))
-        );
         setRoutes(
           unwrapProcessPagedList(routeRes).map((r: any) => ({
             uuid: r.uuid,
@@ -318,6 +368,8 @@ const SOPPage: React.FC<SOPPageProps> = ({ fixedSopDomain = 'pe' }) => {
 
       const detail = await sopApi.get(record.uuid);
       const d = detail as any;
+      const materialUuids: string[] = d.material_uuids ?? d.materialUuids ?? [];
+      await ensureMaterialsByUuids(materialUuids);
       formRef.current?.setFieldsValue({
         code: detail.code,
         name: detail.name,
@@ -333,7 +385,7 @@ const SOPPage: React.FC<SOPPageProps> = ({ fixedSopDomain = 'pe' }) => {
         attachments: mapSopAttachmentsToUploadList(detail.attachments),
         isActive: detail.isActive ?? d.is_active ?? true,
         material_group_uuids: d.material_group_uuids ?? d.materialGroupUuids ?? undefined,
-        material_uuids: d.material_uuids ?? d.materialUuids ?? undefined,
+        material_uuids: materialUuids.length ? materialUuids : undefined,
       });
       const fieldFormValues = await loadSopFormFieldValues(detail.id);
       formRef.current?.setFieldsValue(fieldFormValues);
@@ -407,6 +459,9 @@ const SOPPage: React.FC<SOPPageProps> = ({ fixedSopDomain = 'pe' }) => {
     setDetailError(null);
     try {
       const detail = await sopApi.get(uuid);
+      const d = detail as any;
+      const materialUuids: string[] = d.material_uuids ?? d.materialUuids ?? [];
+      await ensureMaterialsByUuids(materialUuids);
       setSopDetail(normalizeSopRecord(detail as SOP & Record<string, unknown>));
       setCurrentSOPUuid(detail.uuid);
       if (detail.id != null) {
@@ -1148,6 +1203,14 @@ const SOPPage: React.FC<SOPPageProps> = ({ fixedSopDomain = 'pe' }) => {
           value: m.uuid,
         })),
         showSearch: true,
+        filterOption: false,
+        loading: materialsLoading,
+        onSearch: (keyword: string) => {
+          void searchMaterialsForSelect(keyword);
+        },
+        onOpenChange: (open: boolean) => {
+          if (open && materials.length === 0) void searchMaterialsForSelect();
+        },
         listItemHeight: MATERIAL_SELECT_OPTION_ITEM_HEIGHT,
         popupMatchSelectWidth: 480,
         optionRender: (option: { value?: string | number; label?: React.ReactNode }) => {
@@ -1325,7 +1388,20 @@ const SOPPage: React.FC<SOPPageProps> = ({ fixedSopDomain = 'pe' }) => {
       },
     },
   ];
-  }, [sopListCustomFields, generateSopCustomFieldColumns, operations, materials, materialGroups, routes, navigate, getOperationName, t, sopActiveValueEnum]);
+  }, [
+    sopListCustomFields,
+    generateSopCustomFieldColumns,
+    operations,
+    materials,
+    materialsLoading,
+    searchMaterialsForSelect,
+    materialGroups,
+    routes,
+    navigate,
+    getOperationName,
+    t,
+    sopActiveValueEnum,
+  ]);
 
   return (
     <ListPageTemplate>
@@ -1568,10 +1644,14 @@ const SOPPage: React.FC<SOPPageProps> = ({ fixedSopDomain = 'pe' }) => {
                 }))}
                 fieldProps={{
                   showSearch: true,
-                  filterOption: (i: string, o: any) =>
-                    String(o?.label ?? '')
-                      .toLowerCase()
-                      .includes((i || '').toLowerCase()),
+                  filterOption: false,
+                  loading: materialsLoading,
+                  onSearch: (keyword: string) => {
+                    void searchMaterialsForSelect(keyword);
+                  },
+                  onOpenChange: (open: boolean) => {
+                    if (open && materials.length === 0) void searchMaterialsForSelect();
+                  },
                   listItemHeight: MATERIAL_SELECT_OPTION_ITEM_HEIGHT,
                   popupMatchSelectWidth: 480,
                   optionRender: (option: { value?: string | number; label?: React.ReactNode }) => {

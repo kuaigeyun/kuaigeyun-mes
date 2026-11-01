@@ -44,6 +44,36 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'kuaiqms-qc-sop-to-basic-data-r01',
+    date: '2026-11-01',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.kuaiqms-qc-sop-to-basic-data-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.kuaiqms-qc-sop-to-basic-data-r01.description',
+  },
+  {
+    id: 'payment-voucher-response-total-ge0-r01',
+    date: '2026-11-01',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.payment-voucher-response-total-ge0-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.payment-voucher-response-total-ge0-r01.description',
+  },
+  {
+    id: 'sop-material-remote-search-no-limit-2000-r01',
+    date: '2026-11-01',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.sop-material-remote-search-no-limit-2000-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.sop-material-remote-search-no-limit-2000-r01.description',
+  },
+  {
+    id: 'kuaiqms-qc-sop-to-inspection-docs-r01',
+    date: '2026-11-01',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.kuaiqms-qc-sop-to-inspection-docs-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.kuaiqms-qc-sop-to-inspection-docs-r01.description',
+  },
+  {
     id: 'qms-objectives-legal-external-r01',
     date: '2026-11-01',
     type: 'feature',

@@ -4065,6 +4065,22 @@ export default {
     '销售订单采产下推与采购取单完善',
   'pages.dashboard.updateLog.entries.so-purchase-fulfill-link-r01.description':
     '多来源物料含外购时可直推采购；工单与采购共用订单余量（已下推一侧会占用另一侧可下推量）；采购订单新建菜单增加从销售订单创建。仅外购或仅自制单源场景行为与改前一致。',
+  'pages.dashboard.updateLog.entries.payment-voucher-response-total-ge0-r01.title':
+    '付款单列表金额为零时报错',
+  'pages.dashboard.updateLog.entries.payment-voucher-response-total-ge0-r01.description':
+    '应付剩余对齐后草稿付款总额可为 0；列表/详情响应改为允许大于等于 0，新建编辑仍须大于 0。收款单同步。',
+  'pages.dashboard.updateLog.entries.kuaiqms-qc-sop-to-basic-data-r01.title':
+    'QC 材料 SOP 改挂到基础资料',
+  'pages.dashboard.updateLog.entries.kuaiqms-qc-sop-to-basic-data-r01.description':
+    '快质量侧栏新增「基础资料」分组，QC 材料 SOP 从检验业务挪入该组；它与主数据工艺 SOP 同属资料维护，不是检验单据。',
+  'pages.dashboard.updateLog.entries.sop-material-remote-search-no-limit-2000-r01.title':
+    'SOP 物料选择改为按关键字搜索',
+  'pages.dashboard.updateLog.entries.sop-material-remote-search-no-limit-2000-r01.description':
+    'PE/QC 的 SOP 列表与批量创建不再进页就拉全量物料（此前 limit=2000 易超时并弹出「服务器暂时不可用」）；改为打开下拉时按关键字搜索，已绑定物料按编号精确回填。',
+  'pages.dashboard.updateLog.entries.kuaiqms-qc-sop-to-inspection-docs-r01.title':
+    'QC 材料 SOP 改挂到检验业务',
+  'pages.dashboard.updateLog.entries.kuaiqms-qc-sop-to-inspection-docs-r01.description':
+    '快质量侧栏将 QC 材料 SOP 从质量体系移到检验业务，与检验方案等同属检验作业配置，不再和条款、内审、管理评审混在一组。',
   'pages.dashboard.updateLog.entries.qms-objectives-legal-external-r01.title':
     '质量体系新增质量目标、法律法规与外审证书',
   'pages.dashboard.updateLog.entries.qms-objectives-legal-external-r01.description':
@@ -6448,8 +6464,19 @@ export default {
   'app.kuaiplm.trialFlow.conclusion.fail': '不通过',
   'app.kuaiplm.trialFlow.conclusion.conditional': '有条件通过',
   'app.kuaiplm.trialFlow.actions.fillStep': '填报',
+  'app.kuaiplm.trialFlow.actions.submit': '提交审核',
+  'app.kuaiplm.trialFlow.actions.approve': '审核通过',
+  'app.kuaiplm.trialFlow.actions.reject': '驳回',
   'app.kuaiplm.trialFlow.actions.conclude': '填写结论',
   'app.kuaiplm.trialFlow.actions.close': '关闭',
+  'app.kuaiplm.trialFlow.backToList': '返回试流列表',
+  'app.kuaiplm.trialFlow.workbench.stepNav': '工序步进',
+  'app.kuaiplm.trialFlow.workbench.currentStepFill': '当前工序填报',
+  'app.kuaiplm.trialFlow.workbench.initiateInfo': '研发发起信息',
+  'app.kuaiplm.trialFlow.workbench.noStepFields': '本工序无可填字段',
+  'app.kuaiplm.trialFlow.workbench.stepDone': '已完成',
+  'app.kuaiplm.trialFlow.workbench.stepCurrent': '当前',
+  'app.kuaiplm.trialFlow.messages.resultRequired': '请填写判定结果',
   'app.kuaiplm.trialFlow.messages.submitSuccess': '已提交审核',
   'app.kuaiplm.trialFlow.messages.approveSuccess': '审核通过，进入工序填报',
   'app.kuaiplm.trialFlow.messages.rejectSuccess': '已驳回，退回草稿',
@@ -35568,6 +35595,14 @@ export default {
     '表单保存失败会提示原因',
   'pages.dashboard.updateLog.entries.form-modal-save-error-visible-r01.description':
     '新建编辑弹窗保存时，接口校验失败会弹出具体原因，不再出现点了保存却没有任何提示。',
+  'pages.dashboard.updateLog.entries.funide-oa-trial-flow-dedicated-client-r01.title':
+    '试流前端迁入福尼特定制仓',
+  'pages.dashboard.updateLog.entries.funide-oa-trial-flow-dedicated-client-r01.description':
+    '福尼特OA试流列表、工作台与发起弹窗的 API client、项目选择与进度徽章改为 funide-oa 内副本，不再 import 通用 kuaiplm 前端模块。',
+  'pages.dashboard.updateLog.entries.funide-oa-trial-flow-workbench-collab-r01.title':
+    '试流多部门协同工作台',
+  'pages.dashboard.updateLog.entries.funide-oa-trial-flow-workbench-collab-r01.description':
+    '福尼特OA试流单改为研发精简发起，详情进入工序步进工作台按部门顺序填报；采购型号与订单号在采购工序填写，经理审核仍走试流审核节点。',
   'pages.dashboard.updateLog.entries.funide-oa-qms-system-quality-pages-copy-r01.title':
     '质量体系四页独立副本',
   'pages.dashboard.updateLog.entries.funide-oa-qms-system-quality-pages-copy-r01.description':

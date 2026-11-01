@@ -37,9 +37,25 @@
         ]
       },
       {
+        "title": "app.kuaiqms.menu.group.basic-data",
+        "icon": "database",
+        "sort_order": 1,
+        "children": [
+          {
+            "title": "app.kuaizhizao.menu.quality-management.qc-sop",
+            "path": "/apps/kuaizhizao/quality-management/qc-sop",
+            "sort_order": 0,
+            "meta": {
+              "module": "quality"
+            },
+            "permission": "master-data:process:sop:read"
+          }
+        ]
+      },
+      {
         "title": "app.kuaiqms.menu.group.inspection-docs",
         "icon": "clipboardCheck",
-        "sort_order": 1,
+        "sort_order": 2,
         "children": [
           {
             "title": "app.kuaizhizao.menu.quality-management.inspection-plans",
@@ -137,7 +153,7 @@
       {
         "title": "app.kuaiqms.menu.group.improvement",
         "icon": "trendingUp",
-        "sort_order": 2,
+        "sort_order": 3,
         "children": [
           {
             "title": "app.kuaizhizao.menu.quality-management.eight-d-reports",
@@ -195,7 +211,7 @@
       {
         "title": "app.kuaiqms.menu.group.qms-system",
         "icon": "shield",
-        "sort_order": 3,
+        "sort_order": 4,
         "children": [
           {
             "title": "app.kuaizhizao.menu.quality-management.clause-management",
@@ -250,19 +266,13 @@
             "path": "/apps/kuaizhizao/quality-management/external-audits",
             "sort_order": 8,
             "permission": "kuaizhizao:quality-management-external-audits:read"
-          },
-          {
-            "title": "app.kuaizhizao.menu.quality-management.qc-sop",
-            "path": "/apps/kuaizhizao/quality-management/qc-sop",
-            "sort_order": 9,
-            "permission": "master-data:process:sop:read"
           }
         ]
       },
       {
         "title": "app.kuaiqms.menu.group.reports",
         "icon": "chartBar",
-        "sort_order": 4,
+        "sort_order": 5,
         "children": [
           {
             "title": "app.kuaizhizao.menu.reports.incoming-inspection-report",

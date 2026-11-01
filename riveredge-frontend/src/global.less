@@ -322,6 +322,19 @@
   overflow: hidden;
 }
 
+/* 试流单工作台：视口内分栏，外层不滚动 */
+.uni-tabs-content:has(.trial-flow-workbench-shell) {
+  overflow: hidden !important;
+}
+
+.uni-tabs-content-page-inner:has(.trial-flow-workbench-shell) {
+  overflow: hidden;
+}
+
+.uni-tabs-content-page-inner:has(.trial-flow-workbench-shell) > .riveredge-route-transition {
+  overflow: hidden;
+}
+
 /* 项目/8D 等工作台：节点面板+关联单据可超出视口，由 uni-tabs-content 滚动 */
 .uni-tabs-content-page-outer:has(.project-workbench-shell) {
   height: auto;
