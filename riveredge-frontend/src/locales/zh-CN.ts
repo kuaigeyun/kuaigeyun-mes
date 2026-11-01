@@ -4060,6 +4060,10 @@ export default {
     '销售订单采产下推与采购取单完善',
   'pages.dashboard.updateLog.entries.so-purchase-fulfill-link-r01.description':
     '多来源物料含外购时可直推采购；工单与采购共用订单余量（已下推一侧会占用另一侧可下推量）；采购订单新建菜单增加从销售订单创建。仅外购或仅自制单源场景行为与改前一致。',
+  'pages.dashboard.updateLog.entries.purinbill-preset-keep-sample-r01.title':
+    '加载采购入库预设不再覆盖已填编码',
+  'pages.dashboard.updateLog.entries.purinbill-preset-keep-sample-r01.description':
+    '采购入库自定义新增接口补名称或路径时，已填写的单据类型、业务类型、库存事务等编码会保留。外推缺这些编码时会标明当前绑定的 Save 接口，样例中的 REPLACE_ 占位须改成该账套真实编码。',
   'pages.dashboard.updateLog.entries.material-sync-enablelot-r01.title':
     '物料同步带上批号与序列号开关',
   'pages.dashboard.updateLog.entries.material-sync-enablelot-r01.description':

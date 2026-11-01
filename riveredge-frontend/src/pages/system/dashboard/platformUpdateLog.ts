@@ -44,6 +44,14 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'purinbill-preset-keep-sample-r01',
+    date: '2026-11-01',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.purinbill-preset-keep-sample-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purinbill-preset-keep-sample-r01.description',
+  },
+  {
     id: 'material-sync-enablelot-r01',
     date: '2026-11-01',
     type: 'improvement',

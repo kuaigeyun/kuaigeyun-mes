@@ -115,6 +115,34 @@ def _header_row_from_save_api_body(body: Any) -> Optional[Dict[str, Any]]:
     return None
 
 
+def purinbill_save_sample_has_real_codes(body: Any) -> bool:
+    """采购入库 Save 样例已写真实编码时，加载预设不得用 REPLACE_* 样例覆盖。"""
+    row = _header_row_from_save_api_body(body)
+    if not isinstance(row, dict):
+        return False
+    header_keys = (
+        "billtype_number",
+        "bill_type_number",
+        "biztype_number",
+        "invscheme_number",
+        "inwscheme_number",
+        "inv_scheme_number",
+        "invstatus_number",
+        "invtype_number",
+        "linetype_number",
+    )
+    for key in header_keys:
+        if not _is_placeholder_header_value(row.get(key)):
+            return True
+    entries = row.get("billentry")
+    if isinstance(entries, list) and entries and isinstance(entries[0], dict):
+        first = entries[0]
+        for key in ("invstatus_number", "invtype_number", "linetype_number"):
+            if not _is_placeholder_header_value(first.get(key)):
+                return True
+    return False
+
+
 def _apply_entry_fallback_fields(out: Dict[str, Any], row: Dict[str, Any]) -> None:
     entries = row.get("billentry")
     if not (isinstance(entries, list) and entries and isinstance(entries[0], dict)):

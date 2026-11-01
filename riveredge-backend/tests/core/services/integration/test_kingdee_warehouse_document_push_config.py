@@ -11,6 +11,7 @@ _mod = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(_mod)
 _header_row_from_save_api_body = _mod._header_row_from_save_api_body
 _apply_entry_fallback_fields = _mod._apply_entry_fallback_fields
+purinbill_save_sample_has_real_codes = _mod.purinbill_save_sample_has_real_codes
 
 
 def test_header_row_unwraps_data_dict_purinbill_add():
@@ -65,3 +66,32 @@ def test_header_row_skips_replace_via_entry_fallback():
     assert out.get("linetype_number") is None
     assert out["invstatus_number"] == "110"
     assert out["invtype_number"] == "110"
+
+
+def test_purinbill_sample_with_real_billtype_is_kept():
+    body = {
+        "data": {
+            "billtype_number": "im_PurInBill_STD_BT_S",
+            "biztype_number": "110",
+            "billentry": [{"linetype_number": "010", "invstatus_number": "110"}],
+        }
+    }
+    assert purinbill_save_sample_has_real_codes(body) is True
+
+
+def test_purinbill_replace_placeholder_sample_is_not_real():
+    body = {
+        "data": {
+            "billtype_number": "REPLACE_BILLTYPE",
+            "biztype_number": "REPLACE_BIZTYPE",
+            "invscheme_number": "REPLACE_INVSCHEME",
+            "billentry": [
+                {
+                    "invstatus_number": "REPLACE_INVSTATUS",
+                    "invtype_number": "REPLACE_INVTYPE",
+                    "linetype_number": "REPLACE_LINETYPE",
+                }
+            ],
+        }
+    }
+    assert purinbill_save_sample_has_real_codes(body) is False

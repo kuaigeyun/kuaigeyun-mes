@@ -433,7 +433,13 @@ class KingdeePurchaseReceiptPushService:
             )
             if bool(config.get("fail_on_error", False)):
                 raise BusinessLogicError(f"推送金蝶采购入库失败：{exc}")
-            return {"success": False, "message": str(exc)}
+            return {
+                "success": False,
+                "source_type": SOURCE_TYPE,
+                "source_id": int(purchase_receipt_id),
+                "target_profile": TARGET_PROFILE,
+                "message": str(exc),
+            }
 
     async def get_push_config(self, tenant_id: int) -> Dict[str, Any]:
         biz_config = await BusinessConfigService().get_business_config(tenant_id)
@@ -488,9 +494,16 @@ class KingdeePurchaseReceiptPushService:
             elif not str(config.get(key) or "").strip():
                 missing.append(key)
         if missing and not dry_run:
+            bound_api = str(config.get("save_api_uuid") or "").strip()
+            where = (
+                f"当前绑定 Save 接口 {bound_api}"
+                if bound_api
+                else "当前未绑定 Save 接口"
+            )
             raise BusinessLogicError(
                 "金蝶采购入库推送缺少配置：" + "、".join(missing)
-                + "（业务配置 parameters.warehouse.kingdee_purchase_receipt_push）"
+                + "（业务配置 parameters.warehouse.kingdee_purchase_receipt_push，"
+                + f"{where}。接口样例里的 REPLACE_ 占位会被跳过，须写成该账套真实编码）"
             )
 
         supplier_number = await _resolve_supplier_number(tenant_id, receipt, config)
