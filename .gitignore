@@ -169,10 +169,25 @@ riveredge-panel/
 htmlcov/
 .tox/
 
-# ===== 审计报告 / 法务文书（本地保留，Git 忽略） =====
+# ===== 审计报告 / 法务文书 / 内部文档（本地保留，Git 忽略） =====
+# 入库仅保留：docs/core（产品契约）与 docs/screenshots（对外截图素材）
 docs/optimize/
 docs/feedback/
 docs/legal/
+docs/apps/
+docs/*.md
+# 根目录中文工作笔记（与 docs/*.md 重叠兜底；勿再跟踪）
+/docs/报工.md
+/docs/报工思路.md
+/docs/报工新思路.md
+/docs/文件路径.md
+/docs/功能清单.md
+/docs/部署指南.md
+/docs/供应商.md
+/docs/客户信息.md
+/docs/即时库存.md
+/docs/销售订单.md
+/docs/单公网IP双机Caddy反向代理.md
 
 # ===== 定制化应用（不入库）：规划文档、客户资料、独立移动端工程等 =====
 .custom/
