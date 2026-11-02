@@ -12,6 +12,7 @@ _spec.loader.exec_module(_mod)
 _header_row_from_save_api_body = _mod._header_row_from_save_api_body
 _apply_entry_fallback_fields = _mod._apply_entry_fallback_fields
 purinbill_save_sample_has_real_codes = _mod.purinbill_save_sample_has_real_codes
+read_kingdee_push_workflow_bool = _mod.read_kingdee_push_workflow_bool
 
 
 def test_header_row_unwraps_data_dict_purinbill_add():
@@ -95,3 +96,15 @@ def test_purinbill_replace_placeholder_sample_is_not_real():
         }
     }
     assert purinbill_save_sample_has_real_codes(body) is False
+
+
+def test_read_kingdee_push_workflow_bool_null_means_default_true():
+    cfg = {"submit_after_save": None, "audit_after_save": None}
+    assert read_kingdee_push_workflow_bool(cfg, "submit_after_save", default=True) is True
+    assert read_kingdee_push_workflow_bool(cfg, "audit_after_save", default=True) is True
+    assert read_kingdee_push_workflow_bool(cfg, "submit_after_save", default=False) is False
+
+
+def test_read_kingdee_push_workflow_bool_explicit_false():
+    cfg = {"submit_after_save": False}
+    assert read_kingdee_push_workflow_bool(cfg, "submit_after_save", default=True) is False

@@ -630,6 +630,17 @@ export const GLOBAL_DOC_LIST_FIELD_RANK = {
   source_type: 20.3,
   version_no: 20.5,
   version: 20.5,
+  /**
+   * 质量体系文件（列须设专用 key，勿用共用 doc_type）
+   * 表单序：编号/标题 → 类型 → 版本 → 体系 → 条款
+   */
+  qms_system_doc_type: 20.4,
+  qms_system_standard: 20.51,
+  qms_system_clause_labels: 20.515,
+  /** 体系文件未回收份数 */
+  qms_system_outstanding_copies: 32.2,
+  /** 体系文件下次复审时刻 */
+  qms_system_next_review_at: 62.2,
   /** 研发/项目单据业务日期（发布日、期望日等；列 key 统一 business_date） */
   business_date: 20.52,
   change_version: 20.55,
@@ -1164,6 +1175,17 @@ export const GLOBAL_DOC_DETAIL_BASIC_FIELD_RANK = {
   inspection_code: 10,
   report_code: 10,
   document_code: 10,
+  /**
+   * 质量体系文件详情：类型 → 版本 → 适用体系 → 关联条款 → 复审 → 文件地址
+   * （列/描述项须设专用 key，勿用共用 doc_type）
+   */
+  qms_system_doc_type: 20.4,
+  qms_system_version: 20.5,
+  qms_system_standard: 20.51,
+  qms_system_clause_labels: 20.56,
+  qms_system_next_review_at: 62.2,
+  qms_system_file_url: 81.05,
+  qms_system_effective_at: 12.2,
   node_id: 10,
   node_type: 20,
   document_type: 21,

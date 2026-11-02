@@ -19,7 +19,8 @@ from apps.kuaiconnect.services.document_push.kingdee_push_location import (
 )
 from apps.kuaiconnect.services.document_push.kingdee_other_outbound_push_service import (
     _resolve_warehouse_number,
-    _resolve_user_department_code,
+    apply_kingdee_other_outbill_picker_header,
+    enrich_pick_header_config,
     validate_kingdee_other_outbound_header,
 )
 from core.services.integration.document_push_codes import (
@@ -42,6 +43,7 @@ from core.services.integration.kingdee_cosmic_api_presets import (
 )
 from core.services.integration.kingdee_warehouse_document_push_config import (
     enrich_kingdee_warehouse_push_config,
+    read_kingdee_push_workflow_bool,
 )
 from core.services.integration.kingdee_warehouse_push_routing import (
     PRODUCTION_PICKING_KEY,
@@ -112,47 +114,18 @@ def _compact_text(*parts: Any) -> str:
     return " ".join(str(part).strip() for part in parts if str(part or "").strip())
 
 
-def _config_text(config: Dict[str, Any], *keys: str) -> str:
-    for key in keys:
-        text = str(config.get(key) or "").strip()
-        if text:
-            return text
-    return ""
-
-
 async def enrich_production_picking_header_config(
     tenant_id: int,
     picking: ProductionPicking,
     acting_user_id: int,
     config: Dict[str, Any],
 ) -> Dict[str, Any]:
-    out = dict(config)
-    picker = _config_text(
-        out,
-        "pickeroperator_operatornumber",
-        "pickeroperator_number",
-        "picker_number",
-        "bizoperator_operatornumber",
+    return await enrich_pick_header_config(
+        tenant_id,
+        acting_user_id=acting_user_id,
+        picker_user_id=int(getattr(picking, "picker_id", None) or 0) or None,
+        config=config,
     )
-    if picker:
-        out["pickeroperator_operatornumber"] = picker
-        out["pickeroperator_number"] = picker
-        if not _config_text(out, "picker_number"):
-            out["picker_number"] = picker
-    pickdept = _config_text(out, "pickdept_number", "bizdept_number", "dept_number")
-    if pickdept:
-        # 与其他出库一致：领用部门须同步写入 bizdept_number，否则苍穹提交仍报未填领用部门
-        out["pickdept_number"] = pickdept
-        if not _config_text(out, "bizdept_number"):
-            out["bizdept_number"] = pickdept
-    if not _config_text(out, "pickdept_number"):
-        actor_id = int(getattr(picking, "picker_id", None) or acting_user_id or 0)
-        dept_code = await _resolve_user_department_code(tenant_id, actor_id)
-        if dept_code:
-            out["pickdept_number"] = dept_code
-            if not _config_text(out, "bizdept_number"):
-                out["bizdept_number"] = dept_code
-    return out
 
 
 def build_kingdee_production_picking_model(
@@ -317,6 +290,7 @@ def build_kingdee_production_picking_model(
         return getattr(picking, key, None)
 
     apply_field_map(model, dict(default_field_map), local_value)
+    apply_kingdee_other_outbill_picker_header(model, config)
 
     fixed_values = config.get("fixed_values")
     if isinstance(fixed_values, dict):
@@ -488,8 +462,12 @@ class KingdeeProductionPickingPushService:
             or "data",
             "submit_path": submit_path,
             "audit_path": audit_path,
-            "submit_after_save": bool(config.get("submit_after_save", True)),
-            "audit_after_save": bool(config.get("audit_after_save", True)),
+            "submit_after_save": read_kingdee_push_workflow_bool(
+                config, "submit_after_save", default=True
+            ),
+            "audit_after_save": read_kingdee_push_workflow_bool(
+                config, "audit_after_save", default=True
+            ),
         }
 
         location_number_by_item_id = await build_kingdee_location_number_by_item_id(

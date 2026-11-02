@@ -6664,6 +6664,28 @@ class SalesDeliveryService(AppBaseService[SalesDelivery]):
         super().__init__(SalesDelivery)
         self.business_config_service = BusinessConfigService()
 
+    async def _finish_sales_delivery_confirm_with_silent_push(
+        self,
+        tenant_id: int,
+        confirmed_by: int,
+        delivery_id: int,
+        response: SalesDeliveryResponse,
+    ) -> SalesDeliveryResponse:
+        from core.services.integration.document_push_silent import maybe_silent_push_after_audit
+
+        push_error = await maybe_silent_push_after_audit(
+            tenant_id=tenant_id,
+            user_id=confirmed_by,
+            entity_type="sales_delivery",
+            entity_id=delivery_id,
+            action="confirm",
+        )
+        if push_error:
+            return response.model_copy(
+                update={"external_push_message": f"推送金蝶失败：{push_error}"}
+            )
+        return response
+
     async def create_sales_delivery(
         self,
         tenant_id: int,
@@ -9656,7 +9678,9 @@ class SalesDeliveryService(AppBaseService[SalesDelivery]):
 
         delivery_strategy = revenue_recognition_from_doc(updated_delivery)
         if not should_auto_receivable_on_sales_delivery(delivery_strategy):
-            return updated_delivery
+            return await self._finish_sales_delivery_confirm_with_silent_push(
+                tenant_id, confirmed_by, delivery_id, updated_delivery
+            )
         try:
             require_finance_orm()
             from apps.kuaizhizao.finance.services.finance_service import ReceivableService
@@ -9694,7 +9718,9 @@ class SalesDeliveryService(AppBaseService[SalesDelivery]):
                                 delivery_row.delivery_code,
                                 milestone_exc,
                             )
-                        return updated_delivery
+                        return await self._finish_sales_delivery_confirm_with_silent_push(
+                            tenant_id, confirmed_by, delivery_id, updated_delivery
+                        )
             pull_preview = await receivable_pull_service.preview_pull_from_sales_delivery(
                 tenant_id, delivery_id
             )
@@ -9704,14 +9730,18 @@ class SalesDeliveryService(AppBaseService[SalesDelivery]):
                     delivery_row.delivery_code,
                     pull_preview.get("blocking_reason"),
                 )
-                return updated_delivery
+                return await self._finish_sales_delivery_confirm_with_silent_push(
+                    tenant_id, confirmed_by, delivery_id, updated_delivery
+                )
             preview_row = (pull_preview.get("items") or [{}])[0]
             remaining_gross = (
                 Decimal(str(preview_row.get("quantity") or 0))
                 - Decimal(str(preview_row.get("pushed_quantity") or 0))
             ).quantize(Decimal("0.01"))
             if remaining_gross <= 0:
-                return updated_delivery
+                return await self._finish_sales_delivery_confirm_with_silent_push(
+                    tenant_id, confirmed_by, delivery_id, updated_delivery
+                )
             pull_plan = await receivable_pull_service.plan_pull_receivable_amounts(
                 tenant_id=tenant_id,
                 source_type="sales_delivery",
@@ -9803,7 +9833,9 @@ class SalesDeliveryService(AppBaseService[SalesDelivery]):
                 "自动生成应收或核销预收失败"
             ) from e
 
-        return updated_delivery
+        return await self._finish_sales_delivery_confirm_with_silent_push(
+            tenant_id, confirmed_by, delivery_id, updated_delivery
+        )
 
     async def import_from_data(
         self,

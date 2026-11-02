@@ -97,7 +97,7 @@ def extract_cosmic_saved_bill_ref(payload: Any, fallback: str = "") -> Tuple[int
         or 0
     )
     try:
-        target_id = int(raw_id)
+        target_id = int(str(raw_id).strip())
     except (TypeError, ValueError):
         target_id = 0
     number = str(
@@ -252,6 +252,49 @@ class KingdeeCosmicPushAdapter:
 
     def parse_bill_ref(self, payload: Any, fallback: str = "") -> Tuple[int, str]:
         return extract_cosmic_saved_bill_ref(payload, fallback=fallback)
+
+
+_IM_BILL_QUERY_PATH: Dict[str, str] = {
+    "im_purinbill": "kapi/v2/im/im_purinbill/query",
+    "im_saloutbill": "kapi/v2/im/im_saloutbill/query",
+    "im_otheroutbill": "kapi/v2/im/im_otheroutbill/query",
+    "im_otherinbill": "kapi/v2/im/im_otherinbill/query",
+}
+
+
+async def resolve_kingdee_cosmic_bill_id_by_billno(
+    connection: IntegrationConfig,
+    *,
+    form_id: str,
+    bill_no: str,
+    timeout: float = 30.0,
+) -> int:
+    """Save 未回内码时，用开放平台 query 按 billno 取 id，供 batchSubmit/batchAudit。"""
+    path = _IM_BILL_QUERY_PATH.get(str(form_id or "").strip())
+    bill = str(bill_no or "").strip()
+    if not path or not bill:
+        return 0
+    adapter = KingdeeCosmicPushAdapter()
+    response = await adapter.call_direct(
+        connection,
+        path,
+        {"data": {"billno": bill}},
+        timeout=timeout,
+    )
+    ok, _ = extract_cosmic_response_status(response)
+    if not ok or not isinstance(response, dict):
+        return 0
+    data = response.get("data")
+    if not isinstance(data, dict):
+        return 0
+    rows = data.get("rows")
+    if not (isinstance(rows, list) and rows and isinstance(rows[0], dict)):
+        return 0
+    raw_id = rows[0].get("id")
+    try:
+        return int(str(raw_id).strip())
+    except (TypeError, ValueError):
+        return 0
 
 
 def _safe_json(resp: Any) -> Any:

@@ -1223,6 +1223,52 @@ export interface SalesOrderSyncFromSourceResult {
   errors: string[];
 }
 
+export async function getSalesOrderPushBinding(): Promise<{
+  targets: Array<{
+    target_profile: string;
+    connection_code?: string;
+    save_api_uuid?: string;
+    push_mode?: 'auto' | 'manual';
+    trigger_actions?: string[];
+    destination_kind?: 'api' | 'data_source';
+    data_source_uuid?: string;
+    dataset_uuid?: string;
+    user_saved?: boolean;
+  }>;
+  trigger_actions?: string[];
+  connection_code?: string;
+  save_api_uuid?: string;
+  sync_mode?: string;
+  schedule_interval_minutes?: number;
+  targets_configured?: boolean;
+}> {
+  return apiRequest('/apps/kuaizhizao/sales-orders/push-binding');
+}
+
+export async function saveSalesOrderPushBinding(payload: {
+  targets: Array<{
+    target_profile: string;
+    connection_code?: string;
+    save_api_uuid?: string;
+    push_mode?: 'auto' | 'manual';
+    trigger_actions?: string[];
+    destination_kind?: 'api' | 'data_source';
+    data_source_uuid?: string;
+    dataset_uuid?: string;
+    user_saved?: boolean;
+  }>;
+  trigger_actions?: string[];
+  connection_code?: string;
+  save_api_uuid?: string;
+  sync_mode?: string;
+  schedule_interval_minutes?: number;
+}): Promise<unknown> {
+  return apiRequest('/apps/kuaizhizao/sales-orders/push-binding', {
+    method: 'PUT',
+    data: payload,
+  });
+}
+
 export async function getSalesOrderSyncBinding(): Promise<SalesOrderSyncBinding> {
   return apiRequest<SalesOrderSyncBinding>('/apps/kuaizhizao/sales-orders/sync-binding');
 }

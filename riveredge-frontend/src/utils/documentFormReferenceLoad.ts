@@ -10,6 +10,7 @@ import {
   searchReferenceDisplayAll,
   resolveReferenceDisplay,
   referenceDisplayToIdOptions,
+  ReferenceDisplayAccessError,
   type ReferenceDisplayItem,
 } from './referenceDisplay';
 
@@ -30,6 +31,7 @@ export const KUAIZHIZAO_DOC_HOST = {
   paymentApplication: 'kuaizhizao:payment-application',
   otherIncome: 'kuaicaiwu:other-income',
   otherExpense: 'kuaicaiwu:other-expense',
+  otherExpenseApplication: 'kuaicaiwu:other-expense-application',
   purchaseReturn: 'kuaizhizao:purchase-return',
   receiptNotice: 'kuaizhizao:receipt-notice',
   purchaseInquiry: 'kuaizhizao:purchase-inquiry',
@@ -89,7 +91,10 @@ export async function loadCustomerFormReferenceList(hostResource: string): Promi
       2000,
     );
     return referenceDisplayItemsToCustomers(items);
-  } catch {
+  } catch (err) {
+    if (err instanceof ReferenceDisplayAccessError) {
+      throw err;
+    }
     return [];
   }
 }
@@ -108,6 +113,27 @@ export function referenceDisplayItemsToCustomers(items: ReferenceDisplayItem[]):
     );
 }
 
+export async function loadDepartmentFormReferenceOptions(
+  hostResource: string,
+): Promise<DocumentFormSelectOption[]> {
+  try {
+    const items = await searchReferenceDisplayAll(
+      {
+        resource: 'system:department',
+        hostResource,
+        isActive: true,
+      },
+      500,
+    );
+    return referenceDisplayToIdOptions(items);
+  } catch (err) {
+    if (err instanceof ReferenceDisplayAccessError) {
+      throw err;
+    }
+    return [];
+  }
+}
+
 export async function loadUserFormReferenceOptions(
   hostResource: string,
 ): Promise<DocumentFormSelectOption[]> {
@@ -121,7 +147,10 @@ export async function loadUserFormReferenceOptions(
       500,
     );
     return referenceDisplayToIdOptions(items);
-  } catch {
+  } catch (err) {
+    if (err instanceof ReferenceDisplayAccessError) {
+      throw err;
+    }
     return [];
   }
 }
@@ -137,7 +166,10 @@ export async function loadSupplierFormReferenceList(hostResource: string): Promi
       2000,
     );
     return referenceDisplayItemsToSuppliers(items);
-  } catch {
+  } catch (err) {
+    if (err instanceof ReferenceDisplayAccessError) {
+      throw err;
+    }
     return [];
   }
 }

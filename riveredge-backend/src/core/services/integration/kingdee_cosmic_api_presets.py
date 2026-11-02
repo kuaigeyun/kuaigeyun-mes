@@ -57,13 +57,14 @@ IM_SALOUTBILL_BATCH_ADD_PRESET_CODE_SUFFIX = "batch_add_im_saloutbill"
 BIZ_IM_OTHEROUTBILL = "im_otheroutbill"
 IM_OTHEROUTBILL_BATCH_ADD_PATH = f"kapi/v2/im/{BIZ_IM_OTHEROUTBILL}/batchAdd"
 IM_OTHEROUTBILL_BATCH_SUBMIT_PATH = f"kapi/v2/im/{BIZ_IM_OTHEROUTBILL}/batchSubmit"
-IM_OTHEROUTBILL_BATCH_AUDIT_PATH = f"kapi/v2/im/{BIZ_IM_OTHEROUTBILL}/batchAudit"
+IM_OTHEROUTBILL_BATCH_AUDIT_PATH = f"kapi/v2/im/{BIZ_IM_OTHEROUTBILL}/billbatchAudit"
 IM_OTHEROUTBILL_BATCH_ADD_PRESET_CODE_SUFFIX = "batch_add_im_otheroutbill"
 # 库存管理：其他入库单批量新增（出站）
 BIZ_IM_OTHERINBILL = "im_otherinbill"
 IM_OTHERINBILL_BATCH_ADD_PATH = f"kapi/v2/im/{BIZ_IM_OTHERINBILL}/batchAdd"
 IM_OTHERINBILL_BATCH_SUBMIT_PATH = f"kapi/v2/im/{BIZ_IM_OTHERINBILL}/batchSubmit"
-IM_OTHERINBILL_BATCH_AUDIT_PATH = f"kapi/v2/im/{BIZ_IM_OTHERINBILL}/batchAudit"
+# 开放平台 API 编码 billbatchAudit（非 im_saloutbill 等使用的 batchAudit）
+IM_OTHERINBILL_BATCH_AUDIT_PATH = f"kapi/v2/im/{BIZ_IM_OTHERINBILL}/billbatchAudit"
 IM_OTHERINBILL_BATCH_ADD_PRESET_CODE_SUFFIX = "batch_add_im_otherinbill"
 # 库存管理：盘盈单批量新增（出站）
 BIZ_IM_SURPLUSBILL = "im_surplusbill"
@@ -1366,23 +1367,30 @@ def build_im_otherinbill_batch_add_sample_body() -> Dict[str, Any]:
                 "biztime": "2026-01-01",
                 "bookdate": "2026-01-01",
                 "org_number": "REPLACE_ORG",
-                "billtype_number": "REPLACE_BILLTYPE",
-                "biztype_number": "REPLACE_BIZTYPE",
-                "invscheme_number": "REPLACE_INVSCHEME",
+                "billtype_number": "im_OtherInBill_STD_BT_S",
+                "biztype_number": "354",
+                "invscheme_number": "354",
                 "billno": "LOCAL-OI-SAMPLE",
                 "comment": "快格云其他入库出站样例",
                 "bizdept_number": "REPLACE_DEPT",
+                "operator_operatornumber": "REPLACE_OPERATOR",
                 "bizoperator_operatornumber": "REPLACE_OPERATOR",
                 "billentry": [
                     {
                         "material_number": "REPLACE_MATERIAL",
-                        "linetype_number": "REPLACE_LINETYPE",
-                        "invstatus_number": "REPLACE_INVSTATUS",
-                        "invtype_number": "REPLACE_INVTYPE",
+                        "linetype_number": "010",
+                        "invstatus_number": "110",
+                        "invtype_number": "110",
+                        "outinvstatus_number": "110",
+                        "outinvtype_number": "110",
                         "ownertype": "bos_org",
                         "keepertype": "bos_org",
                         "owner_number": "REPLACE_ORG",
                         "keeper_number": "REPLACE_ORG",
+                        "outownertype": "bos_org",
+                        "outkeepertype": "bos_org",
+                        "outowner_number": "REPLACE_ORG",
+                        "outkeeper_number": "REPLACE_ORG",
                         "warehouse_number": "REPLACE_WAREHOUSE",
                         "unit_number": "pcs",
                         "qty": 1,
@@ -1403,13 +1411,60 @@ def build_im_otherinbill_batch_add_preset() -> KingdeeCosmicApiPreset:
             "请求体 data 为单据数组；头必填含 org_number、billtype_number、biztype_number、"
             "invscheme_number、biztime、billentry；"
             "明细必填 linetype_number、material_number、unit_number、qty、warehouse_number、"
-            "invstatus_number、invtype_number、ownertype、keepertype、owner_number、keeper_number。"
+            "invstatus_number、invtype_number、outinvstatus_number、outinvtype_number、"
+            "ownertype、keepertype、owner_number、keeper_number。"
             "样例中 REPLACE_* 请改为本环境真实编码后联调；billno 可写本地入库单号。"
+            "外推保存后自动提交 batchSubmit、审核 billbatchAudit（非 batchAudit）。"
         ),
         "path": IM_OTHERINBILL_BATCH_ADD_PATH,
         "method": "POST",
         "sync_direction": "push",
         "request_body": build_im_otherinbill_batch_add_sample_body(),
+    }
+
+
+def _build_im_batch_operate_sample_body(*, billno: str) -> Dict[str, Any]:
+    """batchSubmit / billbatchAudit：data 为 Map，含 id/ids/billno。"""
+    return {
+        "data": {
+            "id": "REPLACE_BILL_ID",
+            "ids": "REPLACE_BILL_ID",
+            "billno": billno,
+        }
+    }
+
+
+def build_im_otherinbill_batch_submit_preset() -> KingdeeCosmicApiPreset:
+    return {
+        "code_suffix": "batch_submit_im_otherinbill",
+        "name": "苍穹其他入库单批量提交",
+        "description": (
+            f"库存管理其他入库单批量提交（开放平台 API 编码 batchSubmit）。"
+            f"请求地址 /v2/im/{BIZ_IM_OTHERINBILL}/batchSubmit。"
+            "请求体 data 为 Map，含 id/ids/billno；快格云外推保存成功后自动调用。"
+            "审核须用 billbatchAudit，勿与 batchAudit 混用。"
+        ),
+        "path": IM_OTHERINBILL_BATCH_SUBMIT_PATH,
+        "method": "POST",
+        "sync_direction": "push",
+        "request_body": _build_im_batch_operate_sample_body(billno="LOCAL-OI-BILLNO"),
+    }
+
+
+def build_im_otherinbill_billbatch_audit_preset() -> KingdeeCosmicApiPreset:
+    return {
+        "code_suffix": "billbatch_audit_im_otherinbill",
+        "name": "苍穹其他入库单批量审核",
+        "description": (
+            f"库存管理其他入库单批量审核（开放平台 API 编码 billbatchAudit）。"
+            f"请求地址 /v2/im/{BIZ_IM_OTHERINBILL}/billbatchAudit。"
+            "请求体 data 为 Map，含 id/ids/billno（与 batchSubmit 相同 wrap_operate 形态）。"
+            "勿使用 batchAudit（连枝横等环境对该路径返回 HTTP 404）。"
+        ),
+        "path": IM_OTHERINBILL_BATCH_AUDIT_PATH,
+        "method": "POST",
+        "sync_direction": "push",
+        "request_body": _build_im_batch_operate_sample_body(billno="LOCAL-OI-BILLNO"),
     }
 
 
@@ -1427,11 +1482,46 @@ def build_im_otheroutbill_batch_add_preset() -> KingdeeCosmicApiPreset:
             "领用部门与客户 customer_number 不能同时为空。"
             "明细必填 linetype_number、material_number、unit_number、qty、warehouse_number。"
             "样例中 REPLACE_* 请改为本环境真实编码后联调；billno 可写本地出库单号。"
+            "外推保存后自动提交 batchSubmit、审核 billbatchAudit（非 batchAudit）。"
         ),
         "path": IM_OTHEROUTBILL_BATCH_ADD_PATH,
         "method": "POST",
         "sync_direction": "push",
         "request_body": build_im_otheroutbill_batch_add_sample_body(),
+    }
+
+
+def build_im_otheroutbill_batch_submit_preset() -> KingdeeCosmicApiPreset:
+    return {
+        "code_suffix": "batch_submit_im_otheroutbill",
+        "name": "苍穹其他出库单批量提交",
+        "description": (
+            f"库存管理其他出库单批量提交（开放平台 API 编码 batchSubmit）。"
+            f"请求地址 /v2/im/{BIZ_IM_OTHEROUTBILL}/batchSubmit。"
+            "请求体 data 为 Map，含 id/ids/billno；快格云外推保存成功后自动调用。"
+            "须先满足领用人等必填校验；审核须用 billbatchAudit。"
+        ),
+        "path": IM_OTHEROUTBILL_BATCH_SUBMIT_PATH,
+        "method": "POST",
+        "sync_direction": "push",
+        "request_body": _build_im_batch_operate_sample_body(billno="LOCAL-OO-BILLNO"),
+    }
+
+
+def build_im_otheroutbill_billbatch_audit_preset() -> KingdeeCosmicApiPreset:
+    return {
+        "code_suffix": "billbatch_audit_im_otheroutbill",
+        "name": "苍穹其他出库单批量审核",
+        "description": (
+            f"库存管理其他出库单批量审核（开放平台 API 编码 billbatchAudit）。"
+            f"请求地址 /v2/im/{BIZ_IM_OTHEROUTBILL}/billbatchAudit。"
+            "请求体 data 为 Map，含 id/ids/billno（与 batchSubmit 相同 wrap_operate 形态）。"
+            "勿使用 batchAudit（连枝横等环境对该路径返回 HTTP 404）。"
+        ),
+        "path": IM_OTHEROUTBILL_BATCH_AUDIT_PATH,
+        "method": "POST",
+        "sync_direction": "push",
+        "request_body": _build_im_batch_operate_sample_body(billno="LOCAL-OO-BILLNO"),
     }
 
 
@@ -1614,7 +1704,11 @@ def list_kingdee_cosmic_api_presets() -> List[KingdeeCosmicApiPreset]:
         build_im_purinbill_add2_preset(),
         build_im_saloutbill_batch_add_preset(),
         build_im_otheroutbill_batch_add_preset(),
+        build_im_otheroutbill_batch_submit_preset(),
+        build_im_otheroutbill_billbatch_audit_preset(),
         build_im_otherinbill_batch_add_preset(),
+        build_im_otherinbill_batch_submit_preset(),
+        build_im_otherinbill_billbatch_audit_preset(),
         build_im_surplusbill_batch_add_preset(),
         build_im_deficitbill_batch_add_preset(),
     ]

@@ -9,6 +9,26 @@ import type { PlatformUpdateLogEntry } from './platformUpdateLog';
 
 export const PLATFORM_UPDATE_LOG_DEDICATED: PlatformUpdateLogEntry[] = [
   {
+    id: 'funide-oa-qms-circulation-tabs-r01',
+    date: '2026-11-02',
+    type: 'improvement',
+    scope: 'dedicated',
+    dedicatedAppCode: 'funide-oa',
+    titleKey: 'pages.dashboard.updateLog.entries.funide-oa-qms-circulation-tabs-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.funide-oa-qms-circulation-tabs-r01.description',
+  },
+  {
+    id: 'funide-oa-qms-system-documents-parity-r01',
+    date: '2026-11-02',
+    type: 'improvement',
+    scope: 'dedicated',
+    dedicatedAppCode: 'funide-oa',
+    titleKey: 'pages.dashboard.updateLog.entries.funide-oa-qms-system-documents-parity-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.funide-oa-qms-system-documents-parity-r01.description',
+  },
+  {
     id: 'funide-oa-drawing-row-actions-more-r01',
     date: '2026-11-02',
     type: 'improvement',

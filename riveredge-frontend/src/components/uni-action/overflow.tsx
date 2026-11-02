@@ -22,7 +22,8 @@ import {
   readActionVisualProfile,
   ROW_ACTION_KIND_ATTR,
 } from './actionText'
-import { rowActionSortRank } from './actionCatalog'
+import { rowActionLabel, rowActionSortRank } from './actionCatalog'
+import type { RowActionPermissionKind } from './actionText'
 import { normalizeActionTree } from './normalize'
 import { ActionConfirmPopconfirm } from '../action-confirm'
 /**
@@ -264,9 +265,20 @@ function invokeRowActionClick(
   } as React.MouseEvent)
 }
 
+function resolveOverflowMenuLabel(node: React.ReactNode, interactive: React.ReactElement | null): string {
+  const fromText = normalizeActionLabelText(readNodeText(node))
+  if (fromText) return fromText
+  const kind =
+    readExplicitActionKind(node) ??
+    (interactive ? readExplicitActionKind(interactive) : null) ??
+    resolveActionKind(interactive ?? node)
+  if (kind) return rowActionLabel(kind as RowActionPermissionKind)
+  return i18next.t('common.action', { defaultValue: '操作' })
+}
+
 function toMenuItem(node: React.ReactNode, key: string) {
-  const text = normalizeActionLabelText(readNodeText(node)) || '操作'
   const interactive = findInteractiveElement(node)
+  const text = resolveOverflowMenuLabel(node, interactive)
   const popconfirm = findPopconfirmElement(node)
   const inheritedExplicit = readExplicitActionKind(node)
   const tone = resolveButtonToneFromNode(interactive ?? node, inheritedExplicit)

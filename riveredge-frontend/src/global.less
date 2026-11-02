@@ -1110,26 +1110,53 @@ code {
   padding: 0 8px 8px;
 }
 
+/* 单行：图标与文字垂直居中（继承 file-manager-tree）；双行叠标再顶对齐 */
 .two-column-layout-left-tree .qms-system-document-nav-tree.file-manager-tree.ant-tree .ant-tree-treenode {
   height: auto !important;
   min-height: 32px !important;
-  align-items: flex-start !important;
+  align-items: center !important;
 }
 
 .two-column-layout-left-tree .qms-system-document-nav-tree.file-manager-tree.ant-tree .ant-tree-node-content-wrapper {
-  align-items: flex-start !important;
+  align-items: center !important;
   min-height: 32px !important;
   padding-top: 3px !important;
   padding-bottom: 3px !important;
 }
 
 .two-column-layout-left-tree .qms-system-document-nav-tree.file-manager-tree.ant-tree .ant-tree-node-content-wrapper > .ant-tree-iconEle {
-  margin-top: 2px !important;
+  margin-top: 0 !important;
+  align-self: center !important;
 }
 
 .two-column-layout-left-tree .qms-system-document-nav-tree.file-manager-tree.ant-tree .ant-tree-title {
-  white-space: normal !important;
   line-height: 1.35 !important;
+}
+
+.two-column-layout-left-tree
+  .qms-system-document-nav-tree.file-manager-tree.ant-tree
+  .ant-tree-treenode:has(.qms-system-document-nav-title--stacked) {
+  align-items: flex-start !important;
+}
+
+.two-column-layout-left-tree
+  .qms-system-document-nav-tree.file-manager-tree.ant-tree
+  .ant-tree-node-content-wrapper:has(.qms-system-document-nav-title--stacked) {
+  align-items: flex-start !important;
+}
+
+.two-column-layout-left-tree
+  .qms-system-document-nav-tree.file-manager-tree.ant-tree
+  .ant-tree-node-content-wrapper:has(.qms-system-document-nav-title--stacked)
+  > .ant-tree-iconEle {
+  margin-top: 2px !important;
+  align-self: flex-start !important;
+}
+
+.two-column-layout-left-tree
+  .qms-system-document-nav-tree.file-manager-tree.ant-tree
+  .ant-tree-title:has(.qms-system-document-nav-title--stacked) {
+  white-space: normal !important;
 }
 
 .qms-system-document-nav-title--stacked {

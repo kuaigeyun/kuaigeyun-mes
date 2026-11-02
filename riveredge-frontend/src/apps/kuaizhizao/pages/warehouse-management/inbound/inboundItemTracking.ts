@@ -176,7 +176,12 @@ export async function loadConfirmPreviewMaterialMeta(
       missingNumericIds.push(Number(materialId));
     }
     const code = String(it.material_code || '').trim();
-    if (code && materialId == null) {
+    if (!code) continue;
+    const resolvedById =
+      materialId != null &&
+      Number(materialId) > 0 &&
+      mergedByMaterialId.has(String(materialId));
+    if (!resolvedById) {
       missingCodes.push(code);
     }
   }

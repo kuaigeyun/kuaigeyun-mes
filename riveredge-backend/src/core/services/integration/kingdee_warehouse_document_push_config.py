@@ -19,6 +19,19 @@ _CROSS_DOC_INHERIT_KEYS = (
     "exratetable_number",
 )
 
+# 明细/领料人与采购入库同源（不继承 billtype/biztype/invscheme）
+_ENTRY_INHERIT_FROM_PURCHASE_KEYS = (
+    "invstatus_number",
+    "invtype_number",
+    "linetype_number",
+    "unit_number",
+    "bizoperator_operatornumber",
+    "operator_operatornumber",
+    "pickeroperator_operatornumber",
+    "outinvstatus_number",
+    "outinvtype_number",
+)
+
 # 本单据 Save 接口样例可补齐的头字段（含单据专属类型，不来自采购配置）
 _API_SAMPLE_HEADER_KEYS = (
     *_CROSS_DOC_INHERIT_KEYS,
@@ -40,6 +53,9 @@ _API_SAMPLE_HEADER_KEYS = (
     "consumer_number",
     "customer_number",
     "bizoperator_operatornumber",
+    "operator_operatornumber",
+    "ownertype",
+    "keepertype",
     "outownertype",
     "outkeepertype",
     "outowner_number",
@@ -50,6 +66,21 @@ _WORKFLOW_BOOL_KEYS = (
     "submit_after_save",
     "audit_after_save",
 )
+
+
+def read_kingdee_push_workflow_bool(
+    config: Dict[str, Any],
+    key: str,
+    *,
+    default: bool = True,
+) -> bool:
+    """业务配置 JSON 里显式 null 时 bool(None) 为 False，会误关保存后提交/审核。"""
+    if key not in config:
+        return default
+    val = config.get(key)
+    if val is None:
+        return default
+    return bool(val)
 
 
 def _non_empty(value: Any) -> bool:
@@ -71,6 +102,15 @@ def merge_warehouse_kingdee_push_config(warehouse: Dict[str, Any], config_key: s
             continue
         if key in purchase and _non_empty(purchase.get(key)):
             out[key] = purchase[key]
+    for key in _ENTRY_INHERIT_FROM_PURCHASE_KEYS:
+        if _non_empty(out.get(key)):
+            continue
+        if key in purchase and _non_empty(purchase.get(key)):
+            out[key] = purchase[key]
+    if not _non_empty(out.get("pickeroperator_operatornumber")) and _non_empty(
+        purchase.get("bizoperator_operatornumber")
+    ):
+        out["pickeroperator_operatornumber"] = purchase["bizoperator_operatornumber"]
     for key in _WORKFLOW_BOOL_KEYS:
         if key in out and out.get(key) is not None:
             continue
@@ -218,4 +258,7 @@ async def enrich_kingdee_warehouse_push_config(
     out["org_number"] = org
     if not _non_empty(out.get("bizorg_number")):
         out["bizorg_number"] = org
+    for key in _WORKFLOW_BOOL_KEYS:
+        if out.get(key) is None:
+            out[key] = True
     return out

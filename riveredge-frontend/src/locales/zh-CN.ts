@@ -4071,6 +4071,21 @@ export default {
     '付款单列表金额为零时报错',
   'pages.dashboard.updateLog.entries.payment-voucher-response-total-ge0-r01.description':
     '应付剩余对齐后草稿付款总额可为 0；列表/详情响应改为允许大于等于 0，新建编辑仍须大于 0。收款单同步。',
+  'pages.dashboard.updateLog.entries.sales-order-push-delivery-capability-r01.title': '销售订单直接下推出库修复',
+  'pages.dashboard.updateLog.entries.sales-order-push-delivery-capability-r01.description':
+    '修复下推销售出库时门禁校验误引用未赋值变量导致报错的问题。',
+  'pages.dashboard.updateLog.entries.sales-order-push-shipment-notice-date-r01.title': '销售订单下推发货通知修复',
+  'pages.dashboard.updateLog.entries.sales-order-push-shipment-notice-date-r01.description':
+    '修复订单交期为日历日时通知仓库生成出库单失败的问题，下推失败时接口会返回具体原因便于排查。',
+  'pages.dashboard.updateLog.entries.uni-table-row-more-action-label-r01.title': '列表更多菜单动作文案修正',
+  'pages.dashboard.updateLog.entries.uni-table-row-more-action-label-r01.description':
+    '仅图标行操作收入更多时，按动作目录显示驳回、提交等文案，不再误显示为操作。',
+  'pages.dashboard.updateLog.entries.qms-system-document-circulation-tabs-r01.title': '体系文件受控副本分 Tab 登记',
+  'pages.dashboard.updateLog.entries.qms-system-document-circulation-tabs-r01.description':
+    '发放、回收与宣贯改为独立页签，弹窗标题改为受控副本，未回收份数仅在发放与回收页展示。',
+  'pages.dashboard.updateLog.entries.funide-oa-qms-circulation-tabs-r01.title': '体系文件受控副本分 Tab 登记',
+  'pages.dashboard.updateLog.entries.funide-oa-qms-circulation-tabs-r01.description':
+    '与快制造一致，发放、回收与宣贯分开展示，便于按业务登记与查阅。',
   'pages.dashboard.updateLog.entries.qms-system-documents-nav-layout-r01.title': '体系文件左栏目录排版优化',
   'pages.dashboard.updateLog.entries.qms-system-documents-nav-layout-r01.description':
     '体系维度标准改为编码加名称双行展示并带图标，侧栏树对齐文件管理样式，体系下可筛选标准。',
@@ -4129,6 +4144,7 @@ export default {
     '体系文件可登记发放、回收和宣贯',
   'pages.dashboard.updateLog.entries.qms-system-document-circulation-r01.description':
     '生效的体系文件可登记发放、回收和宣贯，列表可筛选待复审。未到复审日不会改文件状态，作废后仍可查看发放记录和未回收份数。',
+<<<<<<< HEAD
   'pages.dashboard.updateLog.entries.master-sync-galaxy-cosmic-audit-r01.title':
     '主数据同步星空/苍穹错绑与物料分组空拉修复',
   'pages.dashboard.updateLog.entries.master-sync-galaxy-cosmic-audit-r01.description':
@@ -4137,6 +4153,36 @@ export default {
     '物料同步空拉提示按接口类型区分',
   'pages.dashboard.updateLog.entries.material-sync-zero-fetch-source-hint-r01.description':
     '全量同步返回 0 行时，不再一律提示苍穹 createorg_number。绑的是星空 ExecuteBillQuery 会明确说明应改选「苍穹查询物料」；苍穹 batchQuery 还会清理勾选未填的空筛选项，避免误筛成 0 条。',
+=======
+  'pages.dashboard.updateLog.entries.collab-function-category-presets-r01.title':
+    '协同配置支持按功能域预置分类',
+  'pages.dashboard.updateLog.entries.collab-function-category-presets-r01.description':
+    '审批、消息与打印模板左栏可一键预置销售、采购、制造等功能分类，并自动把已有预设模板挂到对应分类；新建与加载预设时也会按规则归类。',
+  'pages.dashboard.updateLog.entries.collab-config-resource-categories-r01.title':
+    '审批流程、消息模板与打印模板支持分类管理',
+  'pages.dashboard.updateLog.entries.collab-config-resource-categories-r01.description':
+    '协同配置三页左侧可维护分类，右侧列表按分类筛选；新建时可挂当前分类，与接口、数据集分类体验一致。',
+  'pages.dashboard.updateLog.entries.header-user-trigger-no-warp-r01.title':
+    '顶栏用户下拉菜单打开时不再形变',
+  'pages.dashboard.updateLog.entries.header-user-trigger-no-warp-r01.description':
+    '右上角用户菜单关闭滑入缩放动画，下拉面板按最终尺寸直接出现，不再在展开瞬间轻微拉扯变形。',
+  'pages.dashboard.updateLog.entries.kuaizhizao-system-documents-nav-single-align-r01.title':
+    '体系文件左栏单行目录图标与文字对齐',
+  'pages.dashboard.updateLog.entries.kuaizhizao-system-documents-nav-single-align-r01.description':
+    '左栏「全部」、文件功能、生命周期等单行项图标与文字垂直居中；双行标准名称仍顶对齐主标题。',
+  'pages.dashboard.updateLog.entries.kuaizhizao-system-documents-detail-r01.title':
+    '体系文件列表增加详情查看',
+  'pages.dashboard.updateLog.entries.kuaizhizao-system-documents-detail-r01.description':
+    '操作列增加「详情」，打开详情抽屉可查看基本信息与附件，附件支持在线预览，便于查阅体系文件正文材料。',
+  'pages.dashboard.updateLog.entries.kuaizhizao-system-documents-nav-filter-keep-r01.title':
+    '体系文件左栏切换维度仍保留筛选框',
+  'pages.dashboard.updateLog.entries.kuaizhizao-system-documents-nav-filter-keep-r01.description':
+    '体系、文件功能、生命周期三个维度标签下均显示筛选框，可按当前维度过滤左侧目录项；切换维度时清空关键字并换对应占位文案。',
+  'pages.dashboard.updateLog.entries.kuaizhizao-system-documents-three-bucket-r01.title':
+    '体系文件列表对齐三桶列宽',
+  'pages.dashboard.updateLog.entries.kuaizhizao-system-documents-three-bucket-r01.description':
+    '质量体系文件列表按三桶定宽：编号/版本/类型/体系/条款/复审/未回收 KeepWidth，标题吃余量；文件类型改 MarkerTag；状态右固定；行操作改为发放/履历/升版等双字目录文案。',
+>>>>>>> 58e6ab9e4d23e2256fa5de0bcdfe5fc43cd8965e
   'pages.dashboard.updateLog.entries.menu-sync-prompt-relax-r01.title':
     '菜单更新提示不再频繁打扰',
   'pages.dashboard.updateLog.entries.menu-sync-prompt-relax-r01.description':
@@ -17776,7 +17822,12 @@ export default {
   'app.kuaizhizao.warehouseOtherInbound.field.quantityMin': '>0',
   'app.kuaizhizao.warehouseOtherInbound.field.dictManage': '数据字典管理',
   'app.kuaizhizao.warehouseOtherInbound.confirm.title': '确认入库',
+  'app.kuaizhizao.warehouseOtherInbound.confirm.previewTitle': '确认入库 {{code}}',
+  'app.kuaizhizao.warehouseOtherInbound.confirm.previewHint':
+    '请核对明细并补全批号、序列号（若物料已启用）；确认后将过账并可用于外推金蝶。',
   'app.kuaizhizao.warehouseOtherInbound.confirm.content': '确定要确认入库单 "{{code}}" 吗？确认后将更新库存。',
+  'app.kuaizhizao.warehouseOtherInbound.msg.batchRequiredForConfirm':
+    '物料 {{material}} 已启用批号管理，请填写批号',
   'app.kuaizhizao.warehouseOtherInbound.confirm.deleteTitle': '删除入库单',
   'app.kuaizhizao.warehouseOtherInbound.confirm.deleteContent': '确定要删除入库单 "{{code}}" 吗？',
   'app.kuaizhizao.warehouseOtherInbound.confirm.withdrawTitle': '确认撤销入库',
@@ -32171,6 +32222,10 @@ export default {
   'pages.system.resourceCategory.updateSuccess': '分类更新成功',
   'pages.system.resourceCategory.deleteSuccess': '分类删除成功',
   'pages.system.resourceCategory.deleteConfirm': '确定删除该分类吗？分类下的资源将变为未分类',
+  'pages.system.resourceCategory.loadFunctionPresetsButton': '预置功能分类',
+  'pages.system.resourceCategory.loadFunctionPresetsSuccess':
+    '已预置功能分类（新建 {{categories}} 个），回填 {{items}} 条未分类记录',
+  'pages.system.resourceCategory.loadFunctionPresetsFailed': '预置功能分类失败',
 
   // 接口管理
   'pages.system.apis.getDetailFailed': '获取接口详情失败',
@@ -33563,6 +33618,26 @@ export default {
     '修复付款申请「需上传付款凭证」下推后无效',
   'pages.dashboard.updateLog.entries.payment-require-voucher-persist-r01.description':
     '付款申请开启「是否需要上传付款凭证」后，下推或取单生成的付款单会正确带上该要求；确认过账时未上传凭证将被拦截，并回填历史已关联申请的付款单标志。',
+  'pages.dashboard.updateLog.entries.kingdee-other-inbound-outinv-fallback-r01.title':
+    '金蝶其他入库推送补齐出库库存类型状态',
+  'pages.dashboard.updateLog.entries.kingdee-other-inbound-outinv-fallback-r01.description':
+    '其他入库外推 im_otherinbill 时明细 outinvtype/outinvstatus 未配置则与 invtype/invstatus 一致，并在 Save 前校验，避免苍穹报明细出库库存类型或状态为空。',
+  'pages.dashboard.updateLog.entries.other-inbound-confirm-batch-input-r01.title':
+    '其他入库确认始终可填批号',
+  'pages.dashboard.updateLog.entries.other-inbound-confirm-batch-input-r01.description':
+    '确认入库预览在租户启用批号管理时一律展示批号录入框，不再因物料未勾选批号管理而只显示横线，便于外推金蝶前补录。',
+  'pages.dashboard.updateLog.entries.other-inbound-confirm-preview-loop-r01.title':
+    '修复其他入库确认弹窗卡死',
+  'pages.dashboard.updateLog.entries.other-inbound-confirm-preview-loop-r01.description':
+    '确认入库预览不再因 effect 依赖变化反复拉详情与批号预取，避免页面卡死与 failed to fetch。',
+  'pages.dashboard.updateLog.entries.other-inbound-confirm-batch-r01.title':
+    '其他入库确认可补录批号与序列号',
+  'pages.dashboard.updateLog.entries.other-inbound-confirm-batch-r01.description':
+    '其他入库单确认入库改为预览弹窗，按物料批号/序列号管理展示录入列并提交过账，便于外推金蝶带批号。',
+  'pages.dashboard.updateLog.entries.other-inbound-push-binding-route-r01.title':
+    '修复其他入库外推保存绑定失败',
+  'pages.dashboard.updateLog.entries.other-inbound-push-binding-route-r01.description':
+    '出站绑定接口路由注册顺序已修正，保存金蝶目标与列表推送不再误命中「更新其他入库单」校验。',
   'pages.dashboard.updateLog.entries.other-inbound-kingdee-push-bind-r01.title':
     '其他入库外推与采购入库对齐',
   'pages.dashboard.updateLog.entries.other-inbound-kingdee-push-bind-r01.description':
@@ -33571,6 +33646,50 @@ export default {
     '其他出库新建可填领用部门与领用人',
   'pages.dashboard.updateLog.entries.other-outbound-kingdee-header-fields-r01.description':
     '新建其他出库单表头增加领用部门、领用人、金蝶工号与客户，外推金蝶时优先使用单据字段，与采购入库采购员字段同一思路。',
+  'pages.dashboard.updateLog.entries.other-expense-application-reference-load-r01.title':
+    '其他费用支出申请可选往来对象',
+  'pages.dashboard.updateLog.entries.other-expense-application-reference-load-r01.description':
+    '修复表单加载时部门接口失败会连带清空客户、供应商、职员下拉的问题；申请页改用正确宿主引用键，部门走引用回显；缺目标查看或回显权限时会提示而非静默暂无数据。',
+  'pages.dashboard.updateLog.entries.config-partner-price-order-string-r01.title':
+    '参数设置客商取价顺序可保存',
+  'pages.dashboard.updateLog.entries.config-partner-price-order-string-r01.description':
+    '修复配置中心保存时将客商取价顺序写成数组导致校验「须为字符串」失败；与后端契约一致，以逗号分隔字符串存储，取价逻辑仍按三步顺序解析。',
+  'pages.dashboard.updateLog.entries.sales-delivery-confirm-batch-line-r01.title':
+    '销售出库确认可选批号分摊',
+  'pages.dashboard.updateLog.entries.sales-delivery-confirm-batch-line-r01.description':
+    '仓储出库确认预览中，销售出库在租户开启批号管理时展示批号分摊列，按行仓库加载在库批号；有批号库存时须分摊至出库数量后再确认过账。',
+  'pages.dashboard.updateLog.entries.kingdee-other-io-batch-submit-presets-r01.title':
+    '金蝶其他出入库批量提交接口预置',
+  'pages.dashboard.updateLog.entries.kingdee-other-io-batch-submit-presets-r01.description':
+    '常用接口包增加其他入库/其他出库 batchSubmit 预置，与外推 submit_path 一致；提交后审核仍走 billbatchAudit。',
+  'pages.dashboard.updateLog.entries.kingdee-otherout-billbatch-audit-r01.title':
+    '其他出库外推金蝶审核路径修正',
+  'pages.dashboard.updateLog.entries.kingdee-otherout-billbatch-audit-r01.description':
+    '生产领料与其他出库推送保存后自动审核改为调用开放平台 billbatchAudit（im_otheroutbill/billbatchAudit），不再误用 batchAudit 导致 HTTP 404。',
+  'pages.dashboard.updateLog.entries.kingdee-otherin-billbatch-audit-r01.title':
+    '其他入库外推金蝶审核路径修正',
+  'pages.dashboard.updateLog.entries.kingdee-otherin-billbatch-audit-r01.description':
+    '成品入库与其他入库推送保存后自动审核改为调用开放平台 billbatchAudit（im_otherinbill/billbatchAudit），不再误用 batchAudit 导致 HTTP 404、单据停在已提交。',
+  'pages.dashboard.updateLog.entries.kingdee-pp-otherout-picker-save-r02.title':
+    '生产领料外推金蝶补全领用人',
+  'pages.dashboard.updateLog.entries.kingdee-pp-otherout-picker-save-r02.description':
+    '生产领料与其他出库推送其他出库单时，保存报文显式写入 pickeroperator_operatornumber 领用人写键，并与业务配置、采购入库业务员编码同源；保存后仍按配置自动提交审核。',
+  'pages.dashboard.updateLog.entries.kingdee-other-inbound-push-fields-r01.title':
+    '金蝶其他入库外推组包对齐开放平台',
+  'pages.dashboard.updateLog.entries.kingdee-other-inbound-push-fields-r01.description':
+    '其他入库与成品入库推送 im_otherinbill 时，明细补齐入库与出库库存类型状态及货主保管者字段，头表同步库管员 operator 写键，与生产领料其他出库对称；Save 接口样例与业务配置 schema 同步。',
+  'pages.dashboard.updateLog.entries.kingdee-push-submit-audit-null-r01.title':
+    '仓储外推金蝶默认可提交并审核',
+  'pages.dashboard.updateLog.entries.kingdee-push-submit-audit-null-r01.description':
+    '修复业务配置里提交/审核开关为 null 时被当成关闭、单据只保存为暂存的问题；其他入库外推补齐提交与审核路径；保存后仍按 batchSubmit 与 batchAudit 推到已审核。',
+  'pages.dashboard.updateLog.entries.sales-order-push-binding-r01.title':
+    '销售订单外推绑定与采购订单一致',
+  'pages.dashboard.updateLog.entries.sales-order-push-binding-r01.description':
+    '销售订单推送 Hub 可保存出站目标与触发动作（提交/审核），与采购订单相同；审核通过后按绑定自动外推金蝶销售订单。',
+  'pages.dashboard.updateLog.entries.sales-delivery-push-bind-confirm-r01.title':
+    '销售出库外推绑定按钮与采购入库对齐',
+  'pages.dashboard.updateLog.entries.sales-delivery-push-bind-confirm-r01.description':
+    '外推目标设置中绑定按钮改为「确认出库」，可保存出站配置；自动推送在确认出库成功后触发，与采购入库确认入库一致。',
   'pages.dashboard.updateLog.entries.other-outbound-push-bind-confirm-r01.title':
     '其他出库外推绑定按钮与采购入库对齐',
   'pages.dashboard.updateLog.entries.other-outbound-push-bind-confirm-r01.description':
@@ -35772,6 +35891,10 @@ export default {
     '福尼特 OA 质量体系菜单对齐快质量',
   'pages.dashboard.updateLog.entries.funide-oa-qms-system-full-copy-r01.description':
     '福尼特 OA「质量体系」同步条款、体系文件多维浏览、年度审核计划、内审、不符合、纠正预防、管理评审、质量目标、法规与外审证书等独立页面与路由，菜单 path 均为 funide-oa。',
+  'pages.dashboard.updateLog.entries.funide-oa-qms-system-documents-parity-r01.title':
+    '福尼特 OA 体系文件页对齐通用优化',
+  'pages.dashboard.updateLog.entries.funide-oa-qms-system-documents-parity-r01.description':
+    'funide-oa 质量体系文件副本同步通用版：左侧三维度均可筛选、列表列序与列宽优化、查看详情抽屉与附件在线预览、行操作图标与图纸类动作一致。',
   'pages.dashboard.updateLog.entries.funide-oa-step3-mounted-forms-r01.title':
     '福尼特 OA Step3 预置会签菜单与挂载页',
   'pages.dashboard.updateLog.entries.funide-oa-step3-mounted-forms-r01.description':
@@ -47403,6 +47526,8 @@ export default {
   'app.kuaizhizao.quality.qms.actions.revise': '升版',
   'app.kuaizhizao.quality.qms.actions.versionHistory': '版本履历',
   'app.kuaizhizao.quality.qms.nav.filterStandards': '筛选标准',
+  'app.kuaizhizao.quality.qms.nav.filterDocTypes': '筛选文件功能',
+  'app.kuaizhizao.quality.qms.nav.filterLifecycle': '筛选生命周期',
   'app.kuaizhizao.quality.qms.nav.all': '全部',
   'app.kuaizhizao.quality.qms.nav.unlinkedStandard': '未关联标准',
   'app.kuaizhizao.quality.qms.nav.dimension.standard': '体系',
@@ -47595,8 +47720,8 @@ export default {
   'app.kuaizhizao.quality.qms.messages.resolutionContentRequired': '请填写决议内容',
   'app.kuaizhizao.quality.qms.messages.resolutionDone': '决议已关闭',
   'app.kuaizhizao.quality.qms.messages.resolutionSaveFirst': '请先保存决议再生成纠正预防',
-  'app.kuaizhizao.quality.qms.circulation.action': '发放宣贯',
-  'app.kuaizhizao.quality.qms.circulation.title': '发放宣贯 {{code}}',
+  'app.kuaizhizao.quality.qms.circulation.action': '受控副本',
+  'app.kuaizhizao.quality.qms.circulation.title': '受控副本 {{code}}',
   'app.kuaizhizao.quality.qms.circulation.outstanding': '未回收份数 {{count}}',
   'app.kuaizhizao.quality.qms.circulation.outstandingColumn': '未回收',
   'app.kuaizhizao.quality.qms.circulation.effectiveOnly': '仅生效文件可登记发放、回收和宣贯。作废或升版后仍可查看已有记录。',
@@ -47623,7 +47748,7 @@ export default {
   'app.kuaizhizao.quality.qms.circulation.audienceRequired': '请填写宣贯对象',
   'app.kuaizhizao.quality.qms.circulation.copiesRequired': '请填写份数',
   'app.kuaizhizao.quality.qms.circulation.dateRequired': '请选择日期',
-  'app.kuaizhizao.quality.qms.versionHistoryTitle': '版本履历 · {{code}}',
+  'app.kuaizhizao.quality.qms.versionHistoryTitle': '版本履历 {{code}}',
   'app.kuaizhizao.quality.qms.versionHistoryGlobalHint': '您持有全局档案总查看权限，可浏览完整版本链（不含驳回）。',
   'app.kuaizhizao.quality.qms.versionHistoryConsumerHint': '按 INF-05 可见性策略展示（受众：{{audience}}）；使用方仅见现行有效版。',
   'app.kuaizhizao.quality.qms.changeSummary': '升版说明',

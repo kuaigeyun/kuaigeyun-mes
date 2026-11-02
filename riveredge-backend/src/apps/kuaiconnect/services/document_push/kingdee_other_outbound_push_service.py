@@ -31,6 +31,7 @@ from core.services.integration.document_push_pipeline import (
 from core.services.integration.kingdee_warehouse_document_push_config import (
     enrich_kingdee_warehouse_push_config,
     merge_warehouse_kingdee_push_config,
+    read_kingdee_push_workflow_bool,
 )
 from core.services.integration.kingdee_warehouse_push_routing import (
     OTHER_OUTBOUND_BASE_KEY,
@@ -174,35 +175,81 @@ async def _resolve_user_department_code(tenant_id: int, user_id: Optional[int]) 
         return None
 
 
-async def enrich_other_outbound_pick_header_config(
+async def enrich_pick_header_config(
     tenant_id: int,
-    outbound: OtherOutbound,
+    *,
     acting_user_id: int,
+    picker_user_id: Optional[int],
     config: Dict[str, Any],
+    doc_picker_operator: Optional[str] = None,
+    doc_pickdept: Optional[str] = None,
+    doc_customer_number: Optional[str] = None,
 ) -> Dict[str, Any]:
     out = normalize_other_outbound_pick_header_config(config)
-    doc_pickdept = str(getattr(outbound, "pick_department_code", None) or "").strip()
-    if doc_pickdept:
-        out["pickdept_number"] = doc_pickdept
+    pickdept = str(doc_pickdept or "").strip()
+    if pickdept:
+        out["pickdept_number"] = pickdept
         if not _config_text(out, "bizdept_number"):
-            out["bizdept_number"] = doc_pickdept
-    doc_picker = str(getattr(outbound, "picker_operator_number", None) or "").strip()
-    if doc_picker:
-        out["pickeroperator_operatornumber"] = doc_picker
-        out["pickeroperator_number"] = doc_picker
+            out["bizdept_number"] = pickdept
+    picker = str(doc_picker_operator or "").strip()
+    if picker:
+        out["pickeroperator_operatornumber"] = picker
+        out["pickeroperator_number"] = picker
         if not _config_text(out, "picker_number"):
-            out["picker_number"] = doc_picker
-    doc_customer = str(getattr(outbound, "customer_number", None) or "").strip()
-    if doc_customer:
-        out["customer_number"] = doc_customer
-    if not _config_text(out, "pickdept_number"):
-        actor_id = int(outbound.picker_id or outbound.deliverer_id or acting_user_id or 0)
+            out["picker_number"] = picker
+    customer = str(doc_customer_number or "").strip()
+    if customer:
+        out["customer_number"] = customer
+        out["consumer_number"] = customer
+    actor_id = int(picker_user_id or acting_user_id or 0)
+    if not _config_text(out, "pickdept_number", "bizdept_number", "dept_number"):
         dept_code = await _resolve_user_department_code(tenant_id, actor_id)
         if dept_code:
             out["pickdept_number"] = dept_code
             if not _config_text(out, "bizdept_number"):
                 out["bizdept_number"] = dept_code
     return out
+
+
+def apply_kingdee_other_outbill_picker_header(
+    model: Dict[str, Any],
+    config: Dict[str, Any],
+    *,
+    doc_picker_operator: Optional[str] = None,
+) -> None:
+    """保存报文显式写入领用人（苍穹只认 pickeroperator_operatornumber 写键）。"""
+    picker = str(doc_picker_operator or "").strip()
+    if not picker:
+        picker = _config_text(
+            config,
+            "pickeroperator_operatornumber",
+            "pickeroperator_number",
+            "picker_number",
+            "bizoperator_operatornumber",
+        )
+    if not picker:
+        return
+    model["pickeroperator_operatornumber"] = picker
+    model["pickeroperator_number"] = picker
+    model["picker_number"] = picker
+
+
+async def enrich_other_outbound_pick_header_config(
+    tenant_id: int,
+    outbound: OtherOutbound,
+    acting_user_id: int,
+    config: Dict[str, Any],
+) -> Dict[str, Any]:
+    return await enrich_pick_header_config(
+        tenant_id,
+        acting_user_id=acting_user_id,
+        picker_user_id=int(outbound.picker_id or outbound.deliverer_id or 0) or None,
+        config=config,
+        doc_picker_operator=str(getattr(outbound, "picker_operator_number", None) or "").strip()
+        or None,
+        doc_pickdept=str(getattr(outbound, "pick_department_code", None) or "").strip() or None,
+        doc_customer_number=str(getattr(outbound, "customer_number", None) or "").strip() or None,
+    )
 
 
 def validate_kingdee_other_outbound_header(model: Dict[str, Any]) -> None:
@@ -311,8 +358,18 @@ def build_kingdee_other_outbound_model(
             entry["expirydate"] = _date_string(item.expiry_date)
         if item.notes:
             entry["entrycomment"] = str(item.notes)
-        out_invstatus = str(config.get("outinvstatus_number") or "").strip()
-        out_invtype = str(config.get("outinvtype_number") or "").strip()
+        invstatus = str(
+            config.get("invstatus_number") or config.get("outinvstatus_number") or ""
+        ).strip()
+        invtype = str(
+            config.get("invtype_number") or config.get("outinvtype_number") or ""
+        ).strip()
+        if invstatus:
+            entry["invstatus_number"] = invstatus
+        if invtype:
+            entry["invtype_number"] = invtype
+        out_invstatus = str(config.get("outinvstatus_number") or invstatus or "").strip()
+        out_invtype = str(config.get("outinvtype_number") or invtype or "").strip()
         if out_invstatus:
             entry["outinvstatus_number"] = out_invstatus
         if out_invtype:
@@ -461,6 +518,12 @@ def build_kingdee_other_outbound_model(
         return getattr(outbound, key, None)
 
     apply_field_map(model, dict(default_field_map), local_value)
+    apply_kingdee_other_outbill_picker_header(
+        model,
+        config,
+        doc_picker_operator=str(getattr(outbound, "picker_operator_number", None) or "").strip()
+        or None,
+    )
 
     fixed_values = config.get("fixed_values")
     if isinstance(fixed_values, dict):
@@ -637,8 +700,12 @@ class KingdeeOtherOutboundPushService:
             "submit_path": submit_path,
             "audit_path": audit_path,
             # 默认保存后提交+审核；业务配置可关（联调可先只推送暂存）
-            "submit_after_save": bool(config.get("submit_after_save", True)),
-            "audit_after_save": bool(config.get("audit_after_save", True)),
+            "submit_after_save": read_kingdee_push_workflow_bool(
+                config, "submit_after_save", default=True
+            ),
+            "audit_after_save": read_kingdee_push_workflow_bool(
+                config, "audit_after_save", default=True
+            ),
         }
 
         location_number_by_item_id = await build_kingdee_location_number_by_item_id(

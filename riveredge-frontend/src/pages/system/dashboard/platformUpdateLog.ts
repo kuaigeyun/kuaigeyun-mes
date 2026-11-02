@@ -44,6 +44,7 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+<<<<<<< HEAD
     id: 'master-sync-galaxy-cosmic-audit-r01',
     date: '2026-11-02',
     type: 'fix',
@@ -58,6 +59,181 @@ export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
     titleKey: 'pages.dashboard.updateLog.entries.material-sync-zero-fetch-source-hint-r01.title',
     descriptionKey:
       'pages.dashboard.updateLog.entries.material-sync-zero-fetch-source-hint-r01.description',
+=======
+    id: 'kingdee-other-inbound-outinv-fallback-r01',
+    date: '2026-11-02',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.kingdee-other-inbound-outinv-fallback-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.kingdee-other-inbound-outinv-fallback-r01.description',
+  },
+  {
+    id: 'other-inbound-confirm-batch-input-r01',
+    date: '2026-11-02',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.other-inbound-confirm-batch-input-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.other-inbound-confirm-batch-input-r01.description',
+  },
+  {
+    id: 'other-inbound-confirm-preview-loop-r01',
+    date: '2026-11-02',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.other-inbound-confirm-preview-loop-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.other-inbound-confirm-preview-loop-r01.description',
+  },
+  {
+    id: 'other-inbound-confirm-batch-r01',
+    date: '2026-11-02',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.other-inbound-confirm-batch-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.other-inbound-confirm-batch-r01.description',
+  },
+  {
+    id: 'other-inbound-push-binding-route-r01',
+    date: '2026-11-02',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.other-inbound-push-binding-route-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.other-inbound-push-binding-route-r01.description',
+  },
+  {
+    id: 'config-partner-price-order-string-r01',
+    date: '2026-11-02',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.config-partner-price-order-string-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.config-partner-price-order-string-r01.description',
+  },
+  {
+    id: 'sales-delivery-confirm-batch-line-r01',
+    date: '2026-11-02',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.sales-delivery-confirm-batch-line-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.sales-delivery-confirm-batch-line-r01.description',
+  },
+  {
+    id: 'kingdee-other-io-batch-submit-presets-r01',
+    date: '2026-11-02',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.kingdee-other-io-batch-submit-presets-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.kingdee-other-io-batch-submit-presets-r01.description',
+  },
+  {
+    id: 'kingdee-otherout-billbatch-audit-r01',
+    date: '2026-11-02',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.kingdee-otherout-billbatch-audit-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.kingdee-otherout-billbatch-audit-r01.description',
+  },
+  {
+    id: 'kingdee-otherin-billbatch-audit-r01',
+    date: '2026-11-02',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.kingdee-otherin-billbatch-audit-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.kingdee-otherin-billbatch-audit-r01.description',
+  },
+  {
+    id: 'kingdee-pp-otherout-picker-save-r02',
+    date: '2026-11-02',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.kingdee-pp-otherout-picker-save-r02.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.kingdee-pp-otherout-picker-save-r02.description',
+  },
+  {
+    id: 'kingdee-other-inbound-push-fields-r01',
+    date: '2026-11-02',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.kingdee-other-inbound-push-fields-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.kingdee-other-inbound-push-fields-r01.description',
+  },
+  {
+    id: 'other-expense-application-reference-load-r01',
+    date: '2026-11-02',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.other-expense-application-reference-load-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.other-expense-application-reference-load-r01.description',
+  },
+  {
+    id: 'kingdee-push-submit-audit-null-r01',
+    date: '2026-11-02',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.kingdee-push-submit-audit-null-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.kingdee-push-submit-audit-null-r01.description',
+  },
+  {
+    id: 'sales-order-push-binding-r01',
+    date: '2026-11-02',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.sales-order-push-binding-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.sales-order-push-binding-r01.description',
+  },
+  {
+    id: 'sales-delivery-push-bind-confirm-r01',
+    date: '2026-11-02',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.sales-delivery-push-bind-confirm-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.sales-delivery-push-bind-confirm-r01.description',
+  },
+  {
+    id: 'collab-function-category-presets-r01',
+    date: '2026-11-02',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.collab-function-category-presets-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.collab-function-category-presets-r01.description',
+  },
+  {
+    id: 'collab-config-resource-categories-r01',
+    date: '2026-11-02',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.collab-config-resource-categories-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.collab-config-resource-categories-r01.description',
+  },
+  {
+    id: 'header-user-trigger-no-warp-r01',
+    date: '2026-11-02',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.header-user-trigger-no-warp-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.header-user-trigger-no-warp-r01.description',
+  },
+  {
+    id: 'kuaizhizao-system-documents-nav-single-align-r01',
+    date: '2026-11-02',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.kuaizhizao-system-documents-nav-single-align-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.kuaizhizao-system-documents-nav-single-align-r01.description',
+  },
+  {
+    id: 'kuaizhizao-system-documents-detail-r01',
+    date: '2026-11-02',
+    type: 'feature',
+    titleKey: 'pages.dashboard.updateLog.entries.kuaizhizao-system-documents-detail-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.kuaizhizao-system-documents-detail-r01.description',
+  },
+  {
+    id: 'kuaizhizao-system-documents-nav-filter-keep-r01',
+    date: '2026-11-02',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.kuaizhizao-system-documents-nav-filter-keep-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.kuaizhizao-system-documents-nav-filter-keep-r01.description',
+  },
+  {
+    id: 'kuaizhizao-system-documents-three-bucket-r01',
+    date: '2026-11-02',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.kuaizhizao-system-documents-three-bucket-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.kuaizhizao-system-documents-three-bucket-r01.description',
+>>>>>>> 58e6ab9e4d23e2256fa5de0bcdfe5fc43cd8965e
   },
   {
     id: 'menu-sync-prompt-relax-r01',
@@ -65,6 +241,38 @@ export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
     type: 'improvement',
     titleKey: 'pages.dashboard.updateLog.entries.menu-sync-prompt-relax-r01.title',
     descriptionKey: 'pages.dashboard.updateLog.entries.menu-sync-prompt-relax-r01.description',
+  },
+  {
+    id: 'sales-order-push-delivery-capability-r01',
+    date: '2026-11-02',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.sales-order-push-delivery-capability-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.sales-order-push-delivery-capability-r01.description',
+  },
+  {
+    id: 'sales-order-push-shipment-notice-date-r01',
+    date: '2026-11-02',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.sales-order-push-shipment-notice-date-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.sales-order-push-shipment-notice-date-r01.description',
+  },
+  {
+    id: 'uni-table-row-more-action-label-r01',
+    date: '2026-11-02',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.uni-table-row-more-action-label-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.uni-table-row-more-action-label-r01.description',
+  },
+  {
+    id: 'qms-system-document-circulation-tabs-r01',
+    date: '2026-11-02',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.qms-system-document-circulation-tabs-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.qms-system-document-circulation-tabs-r01.description',
   },
   {
     id: 'qms-system-documents-nav-layout-r01',

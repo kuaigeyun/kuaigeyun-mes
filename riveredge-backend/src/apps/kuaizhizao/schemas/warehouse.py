@@ -793,6 +793,9 @@ class SalesDeliveryResponse(SalesDeliveryBase):
     items: Optional[List[DocumentLineMaterialPreview]] = Field(
         None, description="明细物料名预览（列表「明细」列）",
     )
+    external_push_message: Optional[str] = Field(
+        None, description="确认出库后外推失败原因（仅确认接口返回）",
+    )
 
     class Config:
         from_attributes = True

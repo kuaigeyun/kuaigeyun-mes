@@ -283,8 +283,21 @@ class TenantInitDataService:
 
         if key == "approval_process_preset":
             from core.services.approval.audit_binding_service import AuditBindingService
+            from core.models.resource_category import RESOURCE_TYPE_APPROVAL_PROCESS
+            from core.services.resource.collab_function_category_service import (
+                CollabFunctionCategoryService,
+            )
 
-            return await AuditBindingService.ensure_binding_rows(tenant_id)
+            await CollabFunctionCategoryService().load_function_presets(
+                tenant_id,
+                RESOURCE_TYPE_APPROVAL_PROCESS,
+            )
+            result = await AuditBindingService.ensure_binding_rows(tenant_id)
+            await CollabFunctionCategoryService().backfill_resource_categories(
+                tenant_id,
+                RESOURCE_TYPE_APPROVAL_PROCESS,
+            )
+            return result
 
         if key == "message_template_preset":
             from core.services.messaging.message_template_service import MessageTemplateService

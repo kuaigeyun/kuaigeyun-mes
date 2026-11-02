@@ -14,7 +14,13 @@ import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import CodeField from '../../../../../components/code-field';
 import { UniTable } from '../../../../../components/uni-table';
-import { rowActionKind, rowActionLabelKeep } from '../../../../../components/uni-action';
+import {
+  rowActionDrawingDistribute,
+  rowActionDrawingNewRevision,
+  rowActionKind,
+  rowActionLabelKeep,
+  rowActionViewHistory,
+} from '../../../../../components/uni-action';
 import { FormModalTemplate, MODAL_CONFIG, TwoColumnLayout } from '../../../../../components/layout-templates';
 import PermissionGuard from '../../../../../components/permission/PermissionGuard';
 import { useResourcePermissions } from '../../../../../hooks/useResourcePermissions';
@@ -24,6 +30,7 @@ import { alignProColumns, GLOBAL_DOC_LIST_FIELD_RANK } from '../../sales-managem
 import { formatDateTimeBySiteSetting } from '../../../../../utils/format';
 import { renderDocumentStatusTag } from '../../../../../utils/documentLifecycleStatusTag';
 import { MarkerTag } from '../../../../../constants/statusBadges';
+import { UNI_TABLE_SITE_DATETIME_COLUMN_DEFAULTS } from '../../../../../utils/uniTableLayoutColumns';
 import { pickListSearchKeyword, pickSearchString } from '../../../../../utils/tableQueryKey';
 import DocumentAttachmentsField from '../../../components/DocumentAttachmentsField';
 import { mapAttachmentsToUploadList, normalizeDocumentAttachments } from '../../../utils/documentAttachments';
@@ -41,7 +48,9 @@ import {
 } from '../qms/qmsMeta';
 import QmsClauseSelect from '../qms/QmsClauseSelect';
 import SystemDocumentCirculationModal from './SystemDocumentCirculationModal';
+import SystemDocumentDetailDrawer from './SystemDocumentDetailDrawer';
 import SystemDocumentNavTree from './SystemDocumentNavTree';
+import { getApiErrorMessage } from '../../../../../utils/errorHandler';
 import {
   buildLifecycleTreeKey,
   dimensionLabel,
@@ -74,6 +83,11 @@ const SystemDocumentsPage: React.FC = () => {
   const [historyAudience, setHistoryAudience] = useState('');
   const [historyLoading, setHistoryLoading] = useState(false);
   const [circulationDoc, setCirculationDoc] = useState<QmsSystemDocument | null>(null);
+  const [detailOpen, setDetailOpen] = useState(false);
+  const [detailDoc, setDetailDoc] = useState<QmsSystemDocument | null>(null);
+  const [detailLoading, setDetailLoading] = useState(false);
+  const [detailError, setDetailError] = useState<string | null>(null);
+  const detailIdRef = useRef<number | null>(null);
   const { canCreate, canUpdate, canDelete, canAction } = useResourcePermissions(RESOURCE);
   const canPublish = !!canAction?.('publish');
   const canSubmit = !!canAction?.('submit');
@@ -183,6 +197,46 @@ const SystemDocumentsPage: React.FC = () => {
     [messageApi, t],
   );
 
+  const loadDetail = useCallback(async (id: number) => {
+    detailIdRef.current = id;
+    setDetailOpen(true);
+    setDetailLoading(true);
+    setDetailError(null);
+    try {
+      const doc = await qualityQmsApi.systemDocuments.get(id);
+      if (detailIdRef.current !== id) return;
+      setDetailDoc(doc);
+    } catch (e) {
+      if (detailIdRef.current !== id) return;
+      setDetailDoc(null);
+      setDetailError(getApiErrorMessage(e, t('common.loadFailed')));
+    } finally {
+      if (detailIdRef.current === id) setDetailLoading(false);
+    }
+  }, [t]);
+
+  const openDetail = useCallback(
+    (row: QmsSystemDocument) => {
+      setDetailDoc(null);
+      void loadDetail(row.id);
+    },
+    [loadDetail],
+  );
+
+  const openEditFromDetail = useCallback((row: QmsSystemDocument) => {
+    setDetailOpen(false);
+    setEditing(row);
+    setOpen(true);
+    setTimeout(() => {
+      formRef.current?.setFieldsValue({
+        ...row,
+        evidence_links_text: stringifyEvidenceLinks(row.evidence_links),
+        training_refs_text: stringifyEvidenceLinks(row.training_refs),
+        attachments: mapAttachmentsToUploadList(row.attachments as any),
+      });
+    }, 0);
+  }, []);
+
   const columns: ProColumns<QmsSystemDocument>[] = useMemo(
     () =>
       alignProColumns(
@@ -190,14 +244,15 @@ const SystemDocumentsPage: React.FC = () => {
           {
             title: t('app.kuaizhizao.quality.qms.documentCode'),
             dataIndex: 'document_code',
-            width: 140,
-            minWidth: 140,
+            width: 176,
+            minWidth: 176,
             uniTableKeepWidth: true,
             resizable: false,
             copyable: true,
             hideInSearch: true,
           },
           {
+            // 标题长短不一：唯一 RemainderFlex
             title: t('app.kuaizhizao.quality.qms.title'),
             dataIndex: 'title',
             minWidth: 200,
@@ -215,18 +270,23 @@ const SystemDocumentsPage: React.FC = () => {
           {
             title: t('app.kuaizhizao.quality.qms.docTypeLabel'),
             dataIndex: 'doc_type',
-            width: 110,
-            minWidth: 110,
+            key: 'qms_system_doc_type',
+            width: 120,
+            minWidth: 120,
             uniTableKeepWidth: true,
             resizable: false,
             valueEnum: typeEnum,
             hideInSearch: nav.dimension === 'doc_type',
+            render: (_, row) => {
+              const text = typeEnum[row.doc_type]?.text || row.doc_type;
+              return text ? <MarkerTag color="geekblue">{text}</MarkerTag> : '-';
+            },
           },
           {
             title: t('app.kuaizhizao.quality.qms.version'),
             dataIndex: 'version',
-            width: 72,
-            minWidth: 72,
+            width: 88,
+            minWidth: 88,
             uniTableKeepWidth: true,
             resizable: false,
             hideInSearch: true,
@@ -234,8 +294,9 @@ const SystemDocumentsPage: React.FC = () => {
           {
             title: t('app.kuaizhizao.quality.qms.applicableStandard'),
             dataIndex: 'standard_id',
-            width: 120,
-            minWidth: 120,
+            key: 'qms_system_standard',
+            width: 136,
+            minWidth: 136,
             uniTableKeepWidth: true,
             resizable: false,
             valueEnum: standardValueEnum,
@@ -246,8 +307,9 @@ const SystemDocumentsPage: React.FC = () => {
           {
             title: t('app.kuaizhizao.quality.qms.clauseLabel'),
             dataIndex: 'clause_labels',
-            width: 140,
-            minWidth: 140,
+            key: 'qms_system_clause_labels',
+            width: 160,
+            minWidth: 160,
             uniTableKeepWidth: true,
             resizable: false,
             hideInSearch: true,
@@ -262,11 +324,8 @@ const SystemDocumentsPage: React.FC = () => {
           {
             title: t('app.kuaizhizao.quality.qms.nextReviewAt'),
             dataIndex: 'next_review_at',
-            width: 140,
-            minWidth: 140,
-            uniTableKeepWidth: true,
-            resizable: false,
-            hideInSearch: true,
+            key: 'qms_system_next_review_at',
+            ...UNI_TABLE_SITE_DATETIME_COLUMN_DEFAULTS,
             render: (_, row) => {
               const text = formatDateTimeBySiteSetting(row.next_review_at) || '-';
               if (row.review_due) {
@@ -278,8 +337,9 @@ const SystemDocumentsPage: React.FC = () => {
           {
             title: t('app.kuaizhizao.quality.qms.circulation.outstandingColumn'),
             dataIndex: 'outstanding_copies',
-            width: 96,
-            minWidth: 96,
+            key: 'qms_system_outstanding_copies',
+            width: 88,
+            minWidth: 88,
             uniTableKeepWidth: true,
             resizable: false,
             hideInSearch: true,
@@ -300,26 +360,25 @@ const SystemDocumentsPage: React.FC = () => {
           },
           {
             title: t('common.actions'),
-            key: 'option',
+            key: 'action',
             fixed: 'right',
             hideInSearch: true,
             render: (_, row) => [
               <Button
-                key="circulation"
+                key="view"
                 {...rowActionKind('read')}
-                {...rowActionLabelKeep()}
+                onClick={() => openDetail(row)}
+              />,
+              <Button
+                key="circulation"
+                {...rowActionDrawingDistribute('skip')}
                 onClick={() => setCirculationDoc(row)}
-              >
-                {t('app.kuaizhizao.quality.qms.circulation.action')}
-              </Button>,
+              />,
               <Button
                 key="history"
-                {...rowActionKind('read')}
-                {...rowActionLabelKeep()}
+                {...rowActionViewHistory()}
                 onClick={() => void openVersionHistory(row)}
-              >
-                {t('app.kuaizhizao.quality.qms.actions.versionHistory')}
-              </Button>,
+              />,
               canUpdate ? (
                 <Button
                   key="edit"
@@ -341,17 +400,14 @@ const SystemDocumentsPage: React.FC = () => {
               canUpdate && row.status === 'effective' ? (
                 <Button
                   key="revise"
-                  {...rowActionKind('update')}
-                  {...rowActionLabelKeep()}
+                  {...rowActionDrawingNewRevision('skip')}
                   onClick={async () => {
                     await qualityQmsApi.systemDocuments.revise(row.id, {});
                     messageApi.success(t('app.kuaizhizao.quality.qms.messages.reviseSuccess'));
                     focusLifecycle('pending');
                     actionRef.current?.reload();
                   }}
-                >
-                  {t('app.kuaizhizao.quality.qms.actions.revise')}
-                </Button>
+                />
               ) : null,
               canSubmit && (row.status === 'draft' || row.status === 'rejected') ? (
                 <Button
@@ -363,9 +419,7 @@ const SystemDocumentsPage: React.FC = () => {
                     focusLifecycle('pending');
                     actionRef.current?.reload();
                   }}
-                >
-                  {t('app.kuaizhizao.quality.qms.actions.submit')}
-                </Button>
+                />
               ) : null,
               canPublish && row.status === 'draft' ? (
                 <Button
@@ -386,15 +440,12 @@ const SystemDocumentsPage: React.FC = () => {
                 <Button
                   key="reject"
                   {...rowActionKind('reject')}
-                  {...rowActionLabelKeep()}
                   onClick={async () => {
                     await qualityQmsApi.systemDocuments.reject(row.id, {});
                     messageApi.success(t('app.kuaizhizao.quality.qms.messages.rejectSuccess'));
                     actionRef.current?.reload();
                   }}
-                >
-                  {t('app.kuaizhizao.quality.qms.actions.reject')}
-                </Button>
+                />
               ) : null,
               canObsolete && row.status === 'effective' ? (
                 <Button
@@ -432,6 +483,7 @@ const SystemDocumentsPage: React.FC = () => {
       canReject,
       canUpdate,
       messageApi,
+      openDetail,
       openVersionHistory,
       statusEnum,
       t,
@@ -493,7 +545,7 @@ const SystemDocumentsPage: React.FC = () => {
           rowKey="id"
           columns={columns}
           showAdvancedSearch
-          columnPersistenceId="apps.kuaizhizao.pages.quality-management.system-documents-width-v8"
+          columnPersistenceId="apps.kuaizhizao.pages.quality-management.system-documents-width-v9"
           skipFuzzyPinyinClientFilter
           params={{ navDimension: nav.dimension, navKey: nav.selectedKey }}
           toolBarRender={() =>
@@ -624,6 +676,27 @@ const SystemDocumentsPage: React.FC = () => {
             ]}
           />
         </Modal>
+
+        <SystemDocumentDetailDrawer
+          open={detailOpen}
+          document={detailDoc}
+          loading={detailLoading}
+          error={detailError}
+          onRetry={() => {
+            if (detailIdRef.current != null) void loadDetail(detailIdRef.current);
+          }}
+          onClose={() => {
+            setDetailOpen(false);
+            setDetailDoc(null);
+            setDetailError(null);
+            detailIdRef.current = null;
+          }}
+          canUpdate={canUpdate}
+          onEdit={openEditFromDetail}
+          standardLabel={(id) =>
+            id != null && standardValueEnum[id]?.text ? String(standardValueEnum[id].text) : ''
+          }
+        />
 
         <SystemDocumentCirculationModal
           open={circulationDoc != null}

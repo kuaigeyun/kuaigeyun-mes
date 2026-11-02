@@ -2206,21 +2206,21 @@
       "kuaicaiwu:bank-account",
       "master-data:supply-chain:customer",
       "master-data:supply-chain:supplier",
-      "master-data:department:read",
+      "system:department",
       "system:user"
     ],
     "other-expense": [
       "kuaicaiwu:bank-account",
       "master-data:supply-chain:customer",
       "master-data:supply-chain:supplier",
-      "master-data:department:read",
+      "system:department",
       "system:user"
     ],
     "other-expense-application": [
       "kuaicaiwu:bank-account",
       "master-data:supply-chain:customer",
       "master-data:supply-chain:supplier",
-      "master-data:department:read",
+      "system:department",
       "system:user"
     ],
     "work-order": [
