@@ -371,6 +371,8 @@ export interface MaterialListParams {
   code?: string;
   name?: string;
   sourceType?: string; // 物料来源类型（Make/Buy/Outsource/Phantom/CustomerProvided/Gift/Service）
+  /** 批号台账模糊匹配，返回拥有该批号的物料 */
+  batchNo?: string;
   /** 按物料主键精确查询（BOM 列表按引用补齐名称） */
   ids?: number[];
   /** 后端：main_code | name | created_at | updated_at */

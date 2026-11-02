@@ -6656,6 +6656,9 @@ class FinishedGoodsReceiptService(AppBaseService[FinishedGoodsReceipt]):
         return results
 
 
+class _SkipAutoReceivableOnConfirm(Exception):
+    """出库确认流程内：跳过自动生成应收，仍须走确认收尾（无感外推等）。"""
+
 
 class SalesDeliveryService(AppBaseService[SalesDelivery]):
     """销售出库单服务"""
@@ -6673,13 +6676,21 @@ class SalesDeliveryService(AppBaseService[SalesDelivery]):
     ) -> SalesDeliveryResponse:
         from core.services.integration.document_push_silent import maybe_silent_push_after_audit
 
-        push_error = await maybe_silent_push_after_audit(
-            tenant_id=tenant_id,
-            user_id=confirmed_by,
-            entity_type="sales_delivery",
-            entity_id=delivery_id,
-            action="confirm",
-        )
+        try:
+            push_error = await maybe_silent_push_after_audit(
+                tenant_id=tenant_id,
+                user_id=confirmed_by,
+                entity_type="sales_delivery",
+                entity_id=delivery_id,
+                action="confirm",
+            )
+        except Exception as push_exc:
+            logger.warning(
+                "销售出库单 %s 确认后无感外推异常（不影响出库过账）: %s",
+                getattr(response, "delivery_code", delivery_id),
+                push_exc,
+            )
+            push_error = str(push_exc).strip() or push_exc.__class__.__name__
         if push_error:
             return response.model_copy(
                 update={"external_push_message": f"推送金蝶失败：{push_error}"}
@@ -9718,9 +9729,7 @@ class SalesDeliveryService(AppBaseService[SalesDelivery]):
                                 delivery_row.delivery_code,
                                 milestone_exc,
                             )
-                        return await self._finish_sales_delivery_confirm_with_silent_push(
-                            tenant_id, confirmed_by, delivery_id, updated_delivery
-                        )
+                        raise _SkipAutoReceivableOnConfirm()
             pull_preview = await receivable_pull_service.preview_pull_from_sales_delivery(
                 tenant_id, delivery_id
             )
@@ -9730,18 +9739,14 @@ class SalesDeliveryService(AppBaseService[SalesDelivery]):
                     delivery_row.delivery_code,
                     pull_preview.get("blocking_reason"),
                 )
-                return await self._finish_sales_delivery_confirm_with_silent_push(
-                    tenant_id, confirmed_by, delivery_id, updated_delivery
-                )
+                raise _SkipAutoReceivableOnConfirm()
             preview_row = (pull_preview.get("items") or [{}])[0]
             remaining_gross = (
                 Decimal(str(preview_row.get("quantity") or 0))
                 - Decimal(str(preview_row.get("pushed_quantity") or 0))
             ).quantize(Decimal("0.01"))
             if remaining_gross <= 0:
-                return await self._finish_sales_delivery_confirm_with_silent_push(
-                    tenant_id, confirmed_by, delivery_id, updated_delivery
-                )
+                raise _SkipAutoReceivableOnConfirm()
             pull_plan = await receivable_pull_service.plan_pull_receivable_amounts(
                 tenant_id=tenant_id,
                 source_type="sales_delivery",
@@ -9773,19 +9778,28 @@ class SalesDeliveryService(AppBaseService[SalesDelivery]):
                 notes=f"由销售出库单 {delivery_row.delivery_code} 自动生成",
             )
             sales_order_id_for_prepay = pull_plan.get("sales_order_id")
-            async with reuse_or_begin_transaction():
-                receivable = await receivable_service.create_receivable(
-                    tenant_id=tenant_id,
-                    receivable_data=receivable_data,
-                    created_by=confirmed_by,
+            # 勿再包 reuse_or_begin_transaction：create_receivable 内已有 in_transaction()，二层嵌套会死锁或导致提交后读不到单据。
+            receivable = await receivable_service.create_receivable(
+                tenant_id=tenant_id,
+                receivable_data=receivable_data,
+                created_by=confirmed_by,
+            )
+            await receivable_pull_service.create_pull_relation(
+                tenant_id=tenant_id,
+                source_type="sales_delivery",
+                source_id=delivery_id,
+                source_code=str(delivery_row.delivery_code or delivery_id),
+                receivable_id=int(receivable.id),
+                receivable_code=str(receivable.receivable_code),
+                created_by=confirmed_by,
+            )
+            if sales_order_id_for_prepay:
+                await receivable_pull_service.auto_apply_after_receivable_created(
+                    tenant_id,
+                    receivable_id=int(receivable.id),
+                    sales_order_id=int(sales_order_id_for_prepay),
+                    operator_id=confirmed_by,
                 )
-                if sales_order_id_for_prepay:
-                    await receivable_pull_service.auto_apply_after_receivable_created(
-                        tenant_id,
-                        receivable_id=int(receivable.id),
-                        sales_order_id=int(sales_order_id_for_prepay),
-                        operator_id=confirmed_by,
-                    )
             try:
                 require_finance_orm()
                 from apps.kuaizhizao.finance.services.finance_integration_hooks import (
@@ -9820,6 +9834,8 @@ class SalesDeliveryService(AppBaseService[SalesDelivery]):
                 )
             except Exception as rel_e:
                 logger.warning("创建销售出库→应收单 单据关联/会计事件失败: %s", rel_e)
+        except _SkipAutoReceivableOnConfirm:
+            pass
         except BusinessLogicError:
             raise
         except Exception as e:
@@ -9828,9 +9844,10 @@ class SalesDeliveryService(AppBaseService[SalesDelivery]):
                 getattr(updated_delivery, "delivery_code", delivery_id),
                 e,
             )
+            detail = str(e).strip() if str(e).strip() else e.__class__.__name__
             raise BusinessLogicError(
                 f"销售出库单 {getattr(updated_delivery, 'delivery_code', delivery_id)} "
-                "自动生成应收或核销预收失败"
+                f"自动生成应收或核销预收失败：{detail}"
             ) from e
 
         return await self._finish_sales_delivery_confirm_with_silent_push(

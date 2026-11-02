@@ -208,6 +208,11 @@ class DocumentPushPipeline:
             connector_type=prepared.connector_type,
             config=config,
         )
+        operate_connection = await self._resolve_operate_connection(
+            tenant_id,
+            save_api_uuid=save_api_uuid,
+            fallback=connection,
+        )
 
         if save_api_uuid:
             response = await adapter.call_via_api_library(
@@ -245,7 +250,7 @@ class DocumentPushPipeline:
             )
 
             resolved = await resolve_kingdee_cosmic_bill_id_by_billno(
-                connection,
+                operate_connection,
                 form_id=form_id,
                 bill_no=str(bill_no).strip(),
                 timeout=timeout,
@@ -253,59 +258,33 @@ class DocumentPushPipeline:
             if resolved > 0:
                 target_id = resolved
 
-        # Submit/Audit：Adapter 声明支持，或业务配置显式给出 submit_path/audit_path（苍穹）
-        submit_path = str(
-            config.get("submit_path") or getattr(adapter, "submit_path", "") or ""
-        ).strip()
-        audit_path = str(
-            config.get("audit_path") or getattr(adapter, "audit_path", "") or ""
-        ).strip()
-        if adapter.supports_submit_audit() or submit_path or audit_path:
-            from core.services.integration.kingdee_warehouse_document_push_config import (
-                read_kingdee_push_workflow_bool,
-            )
+        workflow_message, submit_after, audit_after = await self._run_submit_audit_workflow(
+            tenant_id=tenant_id,
+            adapter=adapter,
+            connection=operate_connection,
+            connector_type=str(prepared.connector_type or "").strip(),
+            config=config,
+            form_id=form_id,
+            bill_id=int(target_id or 0),
+            bill_no=str(bill_no or ""),
+            timeout=timeout,
+        )
 
-            submit_after = read_kingdee_push_workflow_bool(
-                config, "submit_after_save", default=False
+        result_message = message
+        if workflow_message:
+            base = (message or "保存成功").rstrip("。")
+            result_message = f"{base}；{workflow_message}"
+        elif (
+            str(prepared.connector_type or "").strip() == "kingdee_cosmic"
+            and (
+                str(config.get("submit_path") or "").strip()
+                or str(config.get("audit_path") or "").strip()
             )
-            audit_after = read_kingdee_push_workflow_bool(
-                config, "audit_after_save", default=False
-            )
-            need_operate = submit_after or audit_after
-            connector = str(
-                getattr(adapter, "connector_type", "") or prepared.connector_type or ""
-            ).strip()
-            if (
-                need_operate
-                and connector == "kingdee_cosmic"
-                and int(target_id or 0) <= 0
-                and not str(bill_no or "").strip()
-            ):
-                raise BusinessLogicError(
-                    "金蝶苍穹保存成功但未返回单据内码或单号，无法自动提交/审核"
-                )
-            if submit_after and submit_path:
-                await self._submit_or_audit(
-                    adapter,
-                    connection,
-                    submit_path,
-                    form_id,
-                    bill_id=target_id,
-                    bill_no=bill_no,
-                    timeout=timeout,
-                    config=config,
-                )
-            if audit_after and audit_path:
-                await self._submit_or_audit(
-                    adapter,
-                    connection,
-                    audit_path,
-                    form_id,
-                    bill_id=target_id,
-                    bill_no=bill_no,
-                    timeout=timeout,
-                    config=config,
-                )
+            and not submit_after
+            and not audit_after
+        ):
+            suffix = "（未执行提交/审核，金蝶侧可能仍为暂存；可在业务配置开启 submit_after_save / audit_after_save）"
+            result_message = f"{(message or '保存成功').rstrip('。')}{suffix}"
 
         result = {
             "success": True,
@@ -321,7 +300,7 @@ class DocumentPushPipeline:
             or f"{source_type} → {target_profile}",
             "bill_id": target_id,
             "bill_no": bill_no,
-            "message": message,
+            "message": result_message,
             "acting_user_id": acting_user_id,
         }
         if persist_relation is not None:
@@ -416,6 +395,171 @@ class DocumentPushPipeline:
         ensure_default_adapters_registered()
         return get_push_adapter(connector_type)
 
+    async def _resolve_operate_connection(
+        self,
+        tenant_id: int,
+        *,
+        save_api_uuid: str,
+        fallback: IntegrationConfig,
+    ) -> IntegrationConfig:
+        """Save 走接口库时，提交/审核 direct 调用须与 Save 同一连接器换票。"""
+        api_uuid = str(save_api_uuid or "").strip()
+        if not api_uuid:
+            return fallback
+        try:
+            from uuid import UUID
+
+            from core.models.api import API
+
+            api = await API.filter(tenant_id=tenant_id, uuid=UUID(api_uuid)).first()
+            conn_id = int(getattr(api, "integration_config_id", 0) or 0) if api else 0
+            if conn_id <= 0:
+                return fallback
+            conn = await IntegrationConfig.filter(
+                tenant_id=tenant_id,
+                id=conn_id,
+                is_active=True,
+                deleted_at__isnull=True,
+            ).first()
+            return conn or fallback
+        except Exception:
+            return fallback
+
+    async def _run_submit_audit_workflow(
+        self,
+        *,
+        tenant_id: int,
+        adapter: DocumentPushAdapter,
+        connection: IntegrationConfig,
+        connector_type: str,
+        config: Dict[str, Any],
+        form_id: str,
+        bill_id: int,
+        bill_no: str,
+        timeout: float,
+    ) -> tuple[str, bool, bool]:
+        submit_path = str(
+            config.get("submit_path") or getattr(adapter, "submit_path", "") or ""
+        ).strip()
+        audit_path = str(
+            config.get("audit_path") or getattr(adapter, "audit_path", "") or ""
+        ).strip()
+        submit_after = False
+        audit_after = False
+        if not (adapter.supports_submit_audit() or submit_path or audit_path):
+            return "", submit_after, audit_after
+
+        from core.services.integration.kingdee_warehouse_document_push_config import (
+            read_kingdee_push_workflow_bool,
+        )
+
+        workflow_default = bool(submit_path or audit_path)
+        submit_after = read_kingdee_push_workflow_bool(
+            config, "submit_after_save", default=workflow_default
+        )
+        audit_after = read_kingdee_push_workflow_bool(
+            config, "audit_after_save", default=workflow_default
+        )
+        need_operate = submit_after or audit_after
+        connector = str(connector_type or getattr(adapter, "connector_type", "") or "").strip()
+        target_id = int(bill_id or 0)
+        billno = str(bill_no or "").strip()
+        if (
+            need_operate
+            and connector == "kingdee_cosmic"
+            and target_id <= 0
+            and not billno
+        ):
+            raise BusinessLogicError(
+                "金蝶苍穹未返回单据内码或单号，无法自动提交/审核"
+            )
+        if need_operate and connector == "kingdee_cosmic" and target_id <= 0 and billno:
+            from core.services.integration.kingdee_cosmic_push_adapter import (
+                resolve_kingdee_cosmic_bill_id_by_billno,
+            )
+
+            resolved = await resolve_kingdee_cosmic_bill_id_by_billno(
+                connection,
+                form_id=form_id,
+                bill_no=billno,
+                timeout=timeout,
+            )
+            if resolved > 0:
+                target_id = resolved
+
+        steps: list[str] = []
+        if submit_after and submit_path:
+            _, submit_msg = await self._submit_or_audit(
+                tenant_id=tenant_id,
+                adapter=adapter,
+                connection=connection,
+                path=submit_path,
+                form_id=form_id,
+                bill_id=target_id,
+                bill_no=billno,
+                timeout=timeout,
+                config=config,
+                operate_api_uuid=str(config.get("submit_api_uuid") or "").strip() or None,
+            )
+            steps.append(f"已提交（{submit_msg or '成功'}）")
+        if audit_after and audit_path:
+            _, audit_msg = await self._submit_or_audit(
+                tenant_id=tenant_id,
+                adapter=adapter,
+                connection=connection,
+                path=audit_path,
+                form_id=form_id,
+                bill_id=target_id,
+                bill_no=billno,
+                timeout=timeout,
+                config=config,
+                operate_api_uuid=str(config.get("audit_api_uuid") or "").strip() or None,
+            )
+            steps.append(f"已审核（{audit_msg or '成功'}）")
+        workflow_message = "金蝶" + "、".join(steps) if steps else ""
+        return workflow_message, submit_after, audit_after
+
+    async def cosmic_im_submit_audit_only(
+        self,
+        *,
+        tenant_id: int,
+        connector_type: str,
+        config: Dict[str, Any],
+        form_id: str,
+        bill_id: int = 0,
+        bill_no: str = "",
+    ) -> Dict[str, Any]:
+        """已保存过的苍穹 im 单：仅 batchSubmit / batchAudit（补提交流程）。"""
+        adapter = self._resolve_adapter(connector_type)
+        save_api_uuid = str(config.get("save_api_uuid") or "").strip()
+        connection = await self._resolve_connection(
+            tenant_id,
+            connector_type=connector_type,
+            config=config,
+        )
+        operate_connection = await self._resolve_operate_connection(
+            tenant_id,
+            save_api_uuid=save_api_uuid,
+            fallback=connection,
+        )
+        timeout = max(1.0, min(float(config.get("timeout") or 30.0), 120.0))
+        workflow_message, _, _ = await self._run_submit_audit_workflow(
+            tenant_id=tenant_id,
+            adapter=adapter,
+            connection=operate_connection,
+            connector_type=connector_type,
+            config=config,
+            form_id=form_id,
+            bill_id=int(bill_id or 0),
+            bill_no=str(bill_no or "").strip(),
+            timeout=timeout,
+        )
+        if not workflow_message:
+            raise BusinessLogicError(
+                "未执行金蝶提交/审核（请确认 submit_after_save / audit_after_save 与 submit_path / audit_path）"
+            )
+        return {"success": True, "message": workflow_message, "bill_id": bill_id, "bill_no": bill_no}
+
     async def _resolve_connection(
         self,
         tenant_id: int,
@@ -438,23 +582,35 @@ class DocumentPushPipeline:
 
     async def _submit_or_audit(
         self,
+        *,
+        tenant_id: int,
         adapter: DocumentPushAdapter,
         connection: IntegrationConfig,
         path: str,
         form_id: str,
-        *,
         bill_id: int,
         bill_no: str,
         timeout: float,
         config: Optional[Dict[str, Any]] = None,
-    ) -> None:
+        operate_api_uuid: Optional[str] = None,
+    ) -> tuple[bool, str]:
         body = adapter.wrap_operate(
             form_id=form_id,
             bill_id=bill_id,
             bill_no=bill_no,
             cfg=config,
         )
-        response = await adapter.call_direct(connection, path, body, timeout=timeout)
+        api_uuid = str(operate_api_uuid or "").strip()
+        if api_uuid:
+            response = await adapter.call_via_api_library(
+                tenant_id=tenant_id,
+                api_uuid=api_uuid,
+                body=body,
+                timeout=timeout,
+            )
+        else:
+            response = await adapter.call_direct(connection, path, body, timeout=timeout)
         ok, message = adapter.parse_status(response)
         if not ok:
             raise BusinessLogicError(message)
+        return ok, message

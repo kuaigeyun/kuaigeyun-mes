@@ -1950,6 +1950,7 @@ async def list_materials(
     brand: Optional[str] = Query(None, description="品牌（模糊匹配）"),
     model: Optional[str] = Query(None, description="型号（模糊匹配）"),
     base_unit: Optional[str] = Query(None, alias="baseUnit", description="基础单位（精确匹配）"),
+    batch_no: Optional[str] = Query(None, alias="batchNo", description="批号（模糊匹配批号台账，筛选拥有该批号的物料）"),
     ids: Optional[List[int]] = Query(None, description="物料主键ID列表（精确匹配，用于按引用补齐）"),
     sort_by: Optional[str] = Query(
         None,
@@ -1993,6 +1994,7 @@ async def list_materials(
     - **brand**: 品牌（可选，模糊匹配）
     - **model**: 型号（可选，模糊匹配）
     - **base_unit**: 基础单位（可选，精确匹配）
+    - **batch_no**: 批号（可选，模糊匹配批号台账）
     - **ids**: 物料主键ID列表（可选，精确匹配）
     """
     effective_limit = limit
@@ -2013,6 +2015,7 @@ async def list_materials(
         brand,
         model,
         base_unit,
+        batch_no,
         sort_by,
         sort_order,
         no_group,
