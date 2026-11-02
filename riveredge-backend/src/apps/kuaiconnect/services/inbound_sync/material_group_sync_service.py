@@ -227,10 +227,11 @@ class MaterialGroupSyncService:
                     zero_msg = (
                         "物料分组源端未返回任何行。"
                         "当前同步源是金蝶星空 QueryGroupInfo（分组信息查询）。"
-                        "parameters 须为单个 JSON（内含 FormId=UN_MaterialGroupStockGroup），"
-                        "勿发 [formid,data] 两参；响应取 Result.NeedReturnData，"
-                        "字段映射 FNUMBER→编码、FNAME→名称。"
-                        "若仍报 data 无法解析为 JSON，请在连接器重新「加载常用接口」升级预置。"
+                        "parameters 须为单个 JSON："
+                        "FormId=BD_MATERIAL，GroupFieldKey=FMaterialGroup。"
+                        "若仍用 UN_MaterialGroupStockGroup，常出现 IsSuccess 但 NeedReturnData=null；"
+                        "请在连接器重新「加载常用接口」升级预置。"
+                        "响应取 Result.NeedReturnData，字段映射 FNUMBER→编码、FNAME→名称。"
                     )
                 elif "executebillquery" in path_norm or path_norm.endswith(".kdsvc"):
                     zero_msg = (

@@ -69,13 +69,31 @@ class APIService:
         code: str,
         **fields: Any,
     ) -> API:
-        """创建接口；同 code 的软删残留先硬删，避免幽灵行与 revive 脏配置。"""
+        """创建接口；同 code 的软删残留先硬删。活跃行已存在则明确报错（按租户隔离，不跨租户）。"""
+        code_norm = str(code or "").strip()
+        if not code_norm:
+            raise ValidationError("接口代码不能为空")
         await API.filter(
             tenant_id=tenant_id,
-            code=code,
+            code=code_norm,
             deleted_at__isnull=False,
         ).delete()
-        return await API.create(tenant_id=tenant_id, code=code, **fields)
+        live = await API.filter(
+            tenant_id=tenant_id,
+            code=code_norm,
+            deleted_at__isnull=True,
+        ).first()
+        if live:
+            raise ValidationError(
+                f"接口代码 '{code_norm}' 在本组织已存在，请直接编辑该接口或更换代码。"
+                "各组织接口相互独立，不会写入其他组织。"
+            )
+        try:
+            return await API.create(tenant_id=tenant_id, code=code_norm, **fields)
+        except IntegrityError as exc:
+            raise ValidationError(
+                f"接口代码 '{code_norm}' 在本组织已存在，请直接编辑该接口或更换代码。"
+            ) from exc
 
     @staticmethod
     def build_api_response(api: API) -> APIResponse:
@@ -449,6 +467,7 @@ class APIService:
             build_unit_query_preset_body,
             build_warehouse_query_preset_body,
             customer_preset_needs_upgrade,
+            extract_material_group_query_form_id,
             list_kingdee_galaxy_api_presets,
             master_data_scope_preset_needs_upgrade,
             material_group_preset_needs_upgrade,
@@ -526,8 +545,11 @@ class APIService:
                         existing.request_body, existing.path
                     )
                 ):
+                    keep_form_id = extract_material_group_query_form_id(existing.request_body)
                     existing.path = preset["path"]
-                    existing.request_body = build_material_group_query_preset_body()
+                    existing.request_body = build_material_group_query_preset_body(
+                        form_id=keep_form_id
+                    )
                     existing.description = preset["description"]
                     await existing.save(
                         update_fields=["path", "request_body", "description", "updated_at"]
@@ -557,29 +579,49 @@ class APIService:
                     existing.description = preset["description"]
                     await existing.save(update_fields=["request_body", "description", "updated_at"])
                     upgraded.append(code)
+                # 已存在则绑到当前连接器，避免同 code 再创建撞唯一键；租户内一份即可个性化编辑
+                bind_fields: List[str] = []
+                if existing.integration_config_id != integration.id:
+                    existing.integration_config_id = integration.id
+                    bind_fields.append("integration_config_id")
                 if category_id is not None and existing.category_id is None:
                     existing.category_id = category_id
-                    await existing.save(update_fields=["category_id", "updated_at"])
+                    bind_fields.append("category_id")
                     categorized.append(code)
+                if bind_fields:
+                    bind_fields.append("updated_at")
+                    await existing.save(update_fields=bind_fields)
                 skipped.append(code)
                 continue
-            api = await self._create_api(
-                tenant_id,
-                code=code,
-                name=preset["name"],
-                description=preset["description"],
-                path=preset["path"],
-                method=preset["method"],
-                request_headers={"Content-Type": "application/json"},
-                request_params=None,
-                request_body=preset["request_body"],
-                response_format=None,
-                response_example=None,
-                is_active=True,
-                is_system=False,
-                integration_config_id=integration.id,
-                category_id=category_id,
-            )
+            try:
+                api = await self._create_api(
+                    tenant_id,
+                    code=code,
+                    name=preset["name"],
+                    description=preset["description"],
+                    path=preset["path"],
+                    method=preset["method"],
+                    request_headers={"Content-Type": "application/json"},
+                    request_params=None,
+                    request_body=preset["request_body"],
+                    response_format=None,
+                    response_example=None,
+                    is_active=True,
+                    is_system=False,
+                    integration_config_id=integration.id,
+                    category_id=category_id,
+                )
+            except ValidationError:
+                # 并发下已有活跃行：回读并跳过创建，避免 uk_core_apis_tenant_code 冒泡成 500
+                existing = await API.filter(
+                    tenant_id=tenant_id,
+                    code=code,
+                    deleted_at__isnull=True,
+                ).first()
+                if existing is None:
+                    raise
+                skipped.append(code)
+                continue
             created.append(api.code)
 
         return {
@@ -1491,17 +1533,22 @@ class APIService:
         """
         # 获取接口
         api = await self.get_api_by_uuid(tenant_id, api_uuid)
-        
-        # 如果更新了代码，检查是否重复
-        if api_data.code and api_data.code != api.code:
+        api_uuid_str = str(api.uuid)
+
+        # 如果更新了代码，检查是否与本组织其它活跃接口冲突（唯一约束按租户隔离）
+        if api_data.code and str(api_data.code).strip() != str(api.code or "").strip():
+            target_code = str(api_data.code).strip()
             existing_api = await API.filter(
                 tenant_id=tenant_id,
-                code=api_data.code,
+                code=target_code,
                 deleted_at__isnull=True,
-            ).exclude(uuid=api_uuid).first()
-            
+            ).exclude(uuid=api_uuid_str).first()
+
             if existing_api:
-                raise ValidationError(f"接口代码 '{api_data.code}' 已存在")
+                raise ValidationError(
+                    f"接口代码 '{target_code}' 在本组织已存在，请更换代码。"
+                    "各组织接口相互独立，修改只影响当前组织。"
+                )
         
         # 记录变更前的状态（用于通知数据集管理）
         old_code = api.code
@@ -1533,8 +1580,23 @@ class APIService:
                     RESOURCE_TYPE_API,
                     api_data.category_uuid,
                 )
-        
-        await api.save()
+
+        # 清同 code 软删幽灵，避免部分唯一索引 / 并发写入时撞 uk_core_apis_tenant_code
+        final_code = str(api.code or "").strip()
+        if final_code:
+            await API.filter(
+                tenant_id=tenant_id,
+                code=final_code,
+                deleted_at__isnull=False,
+            ).delete()
+
+        try:
+            await api.save()
+        except IntegrityError as exc:
+            raise ValidationError(
+                f"接口代码 '{final_code}' 在本组织已存在，请更换代码后保存。"
+                "各组织接口相互独立，不会影响其他组织。"
+            ) from exc
         
         await api.fetch_related("integration_config", "category")
         
@@ -1839,14 +1901,19 @@ class APIService:
             "query_material_group" in str(api.code or "").lower()
         ):
             from core.services.integration.kingdee_galaxy_api_presets import (
-                kingdee_galaxy_material_group_api_upgrade_fields,
+                QUERY_GROUP_INFO_PATH,
+                build_material_group_query_preset_body,
+                extract_material_group_query_form_id,
                 material_group_preset_needs_upgrade as galaxy_material_group_preset_needs_upgrade,
             )
 
             if galaxy_material_group_preset_needs_upgrade(call_request_body, call_path):
-                fields = kingdee_galaxy_material_group_api_upgrade_fields()
-                call_path = str(fields["path"] or "").strip()
-                call_request_body = fields.get("request_body") or {}
+                # 仅修结构；保留租户已填 FormId，避免个性化被预置默认值冲掉
+                keep_form_id = extract_material_group_query_form_id(call_request_body)
+                call_path = QUERY_GROUP_INFO_PATH
+                call_request_body = build_material_group_query_preset_body(
+                    form_id=keep_form_id
+                )
             api_path = call_path
         elif conn_type in ("kingdee_cosmic", "kingdee_xinghan", "kingdee_ai_suite") and (
             "query_warehouse" in str(api.code or "")

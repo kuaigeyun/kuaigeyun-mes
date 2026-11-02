@@ -44,6 +44,23 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'galaxy-material-group-bd-material-fieldkey-r01',
+    date: '2026-11-02',
+    type: 'fix',
+    titleKey:
+      'pages.dashboard.updateLog.entries.galaxy-material-group-bd-material-fieldkey-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.galaxy-material-group-bd-material-fieldkey-r01.description',
+  },
+  {
+    id: 'api-tenant-code-unique-personalize-r01',
+    date: '2026-11-02',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.api-tenant-code-unique-personalize-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.api-tenant-code-unique-personalize-r01.description',
+  },
+  {
     id: 'galaxy-material-group-querygroupinfo-single-param-r01',
     date: '2026-11-02',
     type: 'fix',

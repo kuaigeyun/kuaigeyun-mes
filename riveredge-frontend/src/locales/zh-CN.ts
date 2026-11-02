@@ -4147,6 +4147,14 @@ export default {
     '体系文件可登记发放、回收和宣贯',
   'pages.dashboard.updateLog.entries.qms-system-document-circulation-r01.description':
     '生效的体系文件可登记发放、回收和宣贯，列表可筛选待复审。未到复审日不会改文件状态，作废后仍可查看发放记录和未回收份数。',
+  'pages.dashboard.updateLog.entries.galaxy-material-group-bd-material-fieldkey-r01.title':
+    '星空物料分组改为 BD_MATERIAL 与 FMaterialGroup',
+  'pages.dashboard.updateLog.entries.galaxy-material-group-bd-material-fieldkey-r01.description':
+    'QueryGroupInfo 官方样例是 FormId=BD_MATERIAL、GroupFieldKey=FMaterialGroup。此前误用 UN_MaterialGroupStockGroup 时接口虽成功，但 NeedReturnData 常为 null。加载常用接口或接口测试会自动升级；响应仍取 Result.NeedReturnData。',
+  'pages.dashboard.updateLog.entries.api-tenant-code-unique-personalize-r01.title':
+    '接口按组织隔离保存，避免同代码撞唯一键',
+  'pages.dashboard.updateLog.entries.api-tenant-code-unique-personalize-r01.description':
+    '接口唯一约束本就是「组织 + 代码」。保存/加载常用接口时若同组织已有同代码，改为明确提示或跳过创建，不再冒出 duplicate key；物料分组预置升级只修错误结构，不再因 FormId 与默认值不同而覆盖租户个性化配置。',
   'pages.dashboard.updateLog.entries.galaxy-material-group-querygroupinfo-single-param-r01.title':
     '星空物料分组查询修正为单参 JSON',
   'pages.dashboard.updateLog.entries.galaxy-material-group-querygroupinfo-single-param-r01.description':
