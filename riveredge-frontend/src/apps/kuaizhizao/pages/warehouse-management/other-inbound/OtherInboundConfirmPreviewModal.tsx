@@ -198,10 +198,15 @@ export const OtherInboundConfirmPreviewModal: React.FC<OtherInboundConfirmPrevie
             render: (_: unknown, row: LineRow) => {
               const rid = Number(row.id);
               const meta = materialMeta[rid];
-              if (!isMaterialBatchEntryEnabled(trackingFlags, meta?.batchManaged)) return '—';
+              const batchStrict = isMaterialBatchEntryEnabled(trackingFlags, meta?.batchManaged);
               return (
                 <Input
                   size="small"
+                  placeholder={
+                    batchStrict
+                      ? undefined
+                      : t('app.kuaizhizao.warehouseInbound.field.optional')
+                  }
                   value={batchByLineId[rid] ?? ''}
                   onChange={(e) =>
                     setBatchByLineId((prev) => ({ ...prev, [rid]: e.target.value }))

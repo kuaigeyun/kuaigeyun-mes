@@ -33607,6 +33607,10 @@ export default {
     '修复付款申请「需上传付款凭证」下推后无效',
   'pages.dashboard.updateLog.entries.payment-require-voucher-persist-r01.description':
     '付款申请开启「是否需要上传付款凭证」后，下推或取单生成的付款单会正确带上该要求；确认过账时未上传凭证将被拦截，并回填历史已关联申请的付款单标志。',
+  'pages.dashboard.updateLog.entries.other-inbound-confirm-batch-input-r01.title':
+    '其他入库确认始终可填批号',
+  'pages.dashboard.updateLog.entries.other-inbound-confirm-batch-input-r01.description':
+    '确认入库预览在租户启用批号管理时一律展示批号录入框，不再因物料未勾选批号管理而只显示横线，便于外推金蝶前补录。',
   'pages.dashboard.updateLog.entries.other-inbound-confirm-preview-loop-r01.title':
     '修复其他入库确认弹窗卡死',
   'pages.dashboard.updateLog.entries.other-inbound-confirm-preview-loop-r01.description':
