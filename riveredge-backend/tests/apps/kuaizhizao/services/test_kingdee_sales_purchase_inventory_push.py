@@ -215,6 +215,7 @@ def test_build_kingdee_other_inbound_model_inventory_fields():
         "invstatus_number": "110",
         "invtype_number": "110",
         "bizdept_number": "Org-00015",
+        "operatorgroup_number": "KGZ-001",
         "operator_operatornumber": "ID-000081",
     }
     model = build_kingdee_other_inbound_model(
@@ -225,7 +226,7 @@ def test_build_kingdee_other_inbound_model_inventory_fields():
     )
     line = model["billentry"][0]
     assert line["invstatus_number"] == "110"
-    assert line["outinvstatus_number"] == "110"
-    assert line["outowner_number"] == "BU-00001"
+    assert line.get("outinvstatus_number") is None
+    assert line["owner_number"] == "BU-00001"
     assert model["operator_operatornumber"] == "ID-000081"
     assert model["bizoperator_operatornumber"] == "ID-000081"

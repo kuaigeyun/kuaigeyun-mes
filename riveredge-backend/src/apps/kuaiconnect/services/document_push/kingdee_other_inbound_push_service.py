@@ -115,15 +115,28 @@ def _config_text(config: Dict[str, Any], *keys: str) -> str:
 def normalize_other_inbound_header_config(config: Dict[str, Any]) -> Dict[str, Any]:
     """库管部门/库管员：与采购入库 bizoperator、bizdept 及开放平台 Operator 写键对齐。"""
     out = dict(config)
+    keeper_group = _config_text(
+        out, "operatorgroup_number", "bizoperatorgroup_number"
+    )
     operator = _config_text(
         out,
         "operator_operatornumber",
         "bizoperator_operatornumber",
         "operator_number",
     )
-    if operator:
+    # 与采购入库一致：无库管组时不写库管员，避免苍穹报「没有对应可用的库管组」
+    if operator and keeper_group:
         out["operator_operatornumber"] = operator
         out["bizoperator_operatornumber"] = operator
+        out["operatorgroup_number"] = keeper_group
+    else:
+        for key in (
+            "operator_operatornumber",
+            "bizoperator_operatornumber",
+            "operator_number",
+            "operatorgroup_number",
+        ):
+            out.pop(key, None)
     dept = _config_text(out, "bizdept_number", "dept_number")
     if dept:
         out["bizdept_number"] = dept
@@ -145,8 +158,8 @@ def apply_kingdee_other_inbill_entry_line_fields(
         entry["invstatus_number"] = invstatus
     if invtype:
         entry["invtype_number"] = invtype
-    out_invstatus = str(config.get("outinvstatus_number") or invstatus or "").strip()
-    out_invtype = str(config.get("outinvtype_number") or invtype or "").strip()
+    out_invstatus = str(config.get("outinvstatus_number") or "").strip()
+    out_invtype = str(config.get("outinvtype_number") or "").strip()
     if out_invstatus:
         entry["outinvstatus_number"] = out_invstatus
     if out_invtype:
@@ -163,16 +176,12 @@ def apply_kingdee_other_inbill_entry_line_fields(
     if keeper_number:
         entry["keeper_number"] = keeper_number
 
-    out_owner_type = str(config.get("outownertype") or owner_type).strip() or owner_type
-    out_keeper_type = str(config.get("outkeepertype") or keeper_type).strip() or keeper_type
-    out_owner_number = str(
-        config.get("outowner_number") or config.get("owner_number") or org_number
-    ).strip()
-    out_keeper_number = str(
-        config.get("outkeeper_number") or config.get("keeper_number") or org_number
-    ).strip()
-    entry["outownertype"] = out_owner_type
-    entry["outkeepertype"] = out_keeper_type
+    if str(config.get("outownertype") or "").strip():
+        entry["outownertype"] = str(config.get("outownertype")).strip()
+    if str(config.get("outkeepertype") or "").strip():
+        entry["outkeepertype"] = str(config.get("outkeepertype")).strip()
+    out_owner_number = str(config.get("outowner_number") or "").strip()
+    out_keeper_number = str(config.get("outkeeper_number") or "").strip()
     if out_owner_number:
         entry["outowner_number"] = out_owner_number
     if out_keeper_number:
