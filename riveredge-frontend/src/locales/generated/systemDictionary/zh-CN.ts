@@ -273,6 +273,8 @@ const systemDictionaryzhCN = {
   'systemDictionary.INBOUND_REASON_TYPE.item.其他.label': '其他',
   'systemDictionary.INBOUND_REASON_TYPE.item.报废.desc': '报废相关入库',
   'systemDictionary.INBOUND_REASON_TYPE.item.报废.label': '报废',
+  'systemDictionary.INBOUND_REASON_TYPE.item.生产完工入库.desc': '生产完工成品或其他物料入库',
+  'systemDictionary.INBOUND_REASON_TYPE.item.生产完工入库.label': '生产完工入库',
   'systemDictionary.INBOUND_REASON_TYPE.item.样品.desc': '样品入库',
   'systemDictionary.INBOUND_REASON_TYPE.item.样品.label': '样品',
   'systemDictionary.INBOUND_REASON_TYPE.item.盘盈.desc': '盘点盘盈入库',

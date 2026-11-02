@@ -1,7 +1,7 @@
 /**
  * 其他入库单管理页面
  *
- * 提供其他入库单的创建、查看、确认和管理功能（盘盈/调拨/样品/报废/其他）
+ * 提供其他入库单的创建、查看、确认和管理功能（原因类型见数据字典 INBOUND_REASON_TYPE）
  * 支持批号规则选择与自动生成批号
  *
  * @author RiverEdge Team
@@ -35,7 +35,7 @@ import { UniWarehouseSelect } from '../../../../../components/uni-warehouse-sele
 import { UniDropdown } from '../../../../../components/uni-dropdown';
 import { UniTableDetailHeader } from '../../../../../components/uni-table-detail/UniTableDetail';
 import CodeField from '../../../../../components/code-field';
-import { getDataDictionaryList, getDictionaryItemList } from '../../../../../services/dataDictionary';
+import { getDataDictionaryByCode, getDictionaryItemList } from '../../../../../services/dataDictionary';
 import {   useDetailDrawerDescriptionItems, detailDrawerBasicColumn, DetailDrawerTemplate, DRAWER_CONFIG, FormModalTemplate, ListPageTemplate, MODAL_CONFIG, WAREHOUSE_DETAIL_TABLE_STYLES } from '../../../../../components/layout-templates';
 import { warehouseApi } from '../../../services/production';
 import { getOtherInboundLifecycle } from '../../../utils/otherInboundLifecycle';
@@ -88,6 +88,7 @@ const REASON_TYPES_FALLBACK = [
   { value: '调拨', label: '调拨' },
   { value: '样品', label: '样品' },
   { value: '报废', label: '报废' },
+  { value: '生产完工入库', label: '生产完工入库' },
   { value: '降级回用', label: '降级回用' },
   { value: '其他', label: '其他' },
 ];
@@ -98,6 +99,7 @@ const REASON_TYPE_I18N: Record<string, string> = {
   '调拨入库': 'app.kuaizhizao.warehouseOtherInbound.reason.transfer',
   '样品': 'app.kuaizhizao.warehouseOtherInbound.reason.sample',
   '报废': 'app.kuaizhizao.warehouseOtherInbound.reason.scrap',
+  '生产完工入库': 'app.kuaizhizao.warehouseOtherInbound.reason.productionFinished',
   '降级回用': 'app.kuaizhizao.warehouseOtherInbound.reason.downgrade',
   '其他': 'app.kuaizhizao.warehouseOtherInbound.reason.other',
 };
@@ -256,13 +258,8 @@ const OtherInboundPage: React.FC = () => {
     const loadReasonType = async () => {
       setReasonTypeLoading(true);
       try {
-        const dictList = await getDataDictionaryList({
-          code: 'INBOUND_REASON_TYPE',
-          page: 1,
-          page_size: 1,
-        });
-        const dict = dictList.items?.[0];
-        if (!dict) {
+        const dict = await getDataDictionaryByCode('INBOUND_REASON_TYPE');
+        if (!dict?.uuid) {
           setReasonTypeOptions(fallbackReasonTypeOptions);
           return;
         }
