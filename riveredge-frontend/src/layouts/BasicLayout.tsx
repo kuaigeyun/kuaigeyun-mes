@@ -2984,6 +2984,9 @@ export default function BasicLayout({ children }: { children: React.ReactNode })
                   onClick: handleUserMenuClick,
                 }}
                 placement="bottomRight"
+                // 关闭滑入缩放动画，避免下拉面板打开时轻微形变
+                transitionName=""
+                classNames={{ root: 'riveredge-header-user-dropdown' }}
               >
                 <Space
                   size={8}

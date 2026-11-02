@@ -14,7 +14,15 @@ from tortoise.expressions import Q
 
 from core.models.approval_process import ApprovalProcess
 from core.models.approval_instance import ApprovalInstance
-from core.schemas.approval_process import ApprovalProcessCreate, ApprovalProcessUpdate
+from core.schemas.approval_process import (
+    ApprovalProcessCreate,
+    ApprovalProcessUpdate,
+    ApprovalProcessResponse,
+)
+from core.models.resource_category import RESOURCE_TYPE_APPROVAL_PROCESS
+from core.services.resource.resource_category_service import ResourceCategoryService
+from core.services.resource.resource_category_refs import read_category_uuid_name
+from core.services.resource.collab_function_category_service import CollabFunctionCategoryService
 from infra.exceptions.exceptions import NotFoundError, ValidationError
 from core.config.audit_registry import all_entries as _audit_entries, entry_by_node_key, is_auditable_node_key
 from core.schemas.approval_flow_schema import normalize_and_validate_flow
@@ -136,6 +144,33 @@ class ApprovalProcessService:
         return await ApprovalProcessService.create_approval_process(tenant_id, data)
 
     @staticmethod
+    def build_approval_process_response(
+        approval_process: ApprovalProcess,
+    ) -> ApprovalProcessResponse:
+        category_uuid, category_name = read_category_uuid_name(approval_process)
+        payload = {
+            key: getattr(approval_process, key)
+            for key in (
+                "uuid",
+                "tenant_id",
+                "name",
+                "code",
+                "description",
+                "nodes",
+                "config",
+                "is_active",
+                "version",
+                "published_version",
+                "draft_nodes",
+                "created_at",
+                "updated_at",
+            )
+        }
+        payload["category_uuid"] = category_uuid
+        payload["category_name"] = category_name
+        return ApprovalProcessResponse.model_validate(payload)
+
+    @staticmethod
     async def create_approval_process(
         tenant_id: int,
         data: ApprovalProcessCreate
@@ -154,7 +189,19 @@ class ApprovalProcessService:
             ValidationError: 当流程代码已存在时抛出
         """
         try:
-            payload = data.model_dump()
+            payload = data.model_dump(exclude={"category_uuid"})
+            category_id = None
+            if data.category_uuid:
+                category_id = await ResourceCategoryService().resolve_category_id(
+                    tenant_id,
+                    RESOURCE_TYPE_APPROVAL_PROCESS,
+                    data.category_uuid,
+                )
+            elif data.code:
+                category_id = await CollabFunctionCategoryService().resolve_category_id_for_approval(
+                    tenant_id,
+                    data.code,
+                )
             canonical_name = ApprovalProcessService._resolve_canonical_name(
                 payload.get("code"),
                 payload.get("name"),
@@ -177,10 +224,11 @@ class ApprovalProcessService:
                 payload["nodes"] = normalize_and_validate_flow(raw_nodes)
             approval_process = ApprovalProcess(
                 tenant_id=tenant_id,
+                category_id=category_id,
                 **payload
             )
             await approval_process.save()
-
+            await approval_process.fetch_related("category")
             return approval_process
         except IntegrityError:
             raise ValidationError(f"审批流程代码 {data.code} 已存在")
@@ -211,7 +259,8 @@ class ApprovalProcessService:
         
         if not approval_process:
             raise NotFoundError("审批流程不存在")
-        
+
+        await approval_process.fetch_related("category")
         return approval_process
     
     @staticmethod
@@ -252,6 +301,8 @@ class ApprovalProcessService:
         keyword: Optional[str] = None,
         installed_app_codes: Optional[Set[str]] = None,
         for_audit_config: bool = False,
+        category_uuid: Optional[UUID] = None,
+        no_category: bool = False,
     ) -> List[ApprovalProcess]:
         """
         获取审批流程列表
@@ -278,6 +329,16 @@ class ApprovalProcessService:
 
         query = ApprovalProcessService._apply_approval_process_keyword(query, keyword)
 
+        if no_category:
+            query = query.filter(category_id__isnull=True)
+        elif category_uuid:
+            category_id = await ResourceCategoryService().resolve_category_id(
+                tenant_id,
+                RESOURCE_TYPE_APPROVAL_PROCESS,
+                category_uuid,
+            )
+            query = query.filter(category_id=category_id)
+
         if installed_app_codes is not None:
             from core.config.audit_registry import all_entries
             from core.services.system.installed_feature_scope import (
@@ -295,7 +356,8 @@ class ApprovalProcessService:
             if hidden_codes:
                 query = query.filter(~Q(code__in=hidden_codes))
         
-        return await query.order_by("-created_at").offset(skip).limit(limit).all()
+        rows = await query.order_by("-created_at").offset(skip).limit(limit).prefetch_related("category").all()
+        return rows
     
     @staticmethod
     async def update_approval_process(
@@ -319,7 +381,19 @@ class ApprovalProcessService:
         """
         approval_process = await ApprovalProcessService.get_approval_process_by_uuid(tenant_id, uuid)
         
-        update_data = data.model_dump(exclude_unset=True)
+        update_data = data.model_dump(
+            exclude_unset=True,
+            exclude={"category_uuid"},
+        )
+        if "category_uuid" in data.model_fields_set:
+            if data.category_uuid is None:
+                approval_process.category_id = None
+            else:
+                approval_process.category_id = await ResourceCategoryService().resolve_category_id(
+                    tenant_id,
+                    RESOURCE_TYPE_APPROVAL_PROCESS,
+                    data.category_uuid,
+                )
         if "name" in update_data:
             canonical_name = ApprovalProcessService._resolve_canonical_name(
                 getattr(approval_process, "code", None),
@@ -346,7 +420,7 @@ class ApprovalProcessService:
         
         await approval_process.save()
         await ApprovalProcessService._normalize_process_name_if_needed(approval_process)
-
+        await approval_process.fetch_related("category")
         return approval_process
     
     @staticmethod

@@ -44,6 +44,22 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'other-expense-application-reference-load-r01',
+    date: '2026-11-02',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.other-expense-application-reference-load-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.other-expense-application-reference-load-r01.description',
+  },
+  {
+    id: 'kingdee-push-submit-audit-null-r01',
+    date: '2026-11-02',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.kingdee-push-submit-audit-null-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.kingdee-push-submit-audit-null-r01.description',
+  },
+  {
     id: 'sales-order-push-binding-r01',
     date: '2026-11-02',
     type: 'improvement',

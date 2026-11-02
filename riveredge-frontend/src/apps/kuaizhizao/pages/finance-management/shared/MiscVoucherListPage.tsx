@@ -54,8 +54,6 @@ import {
   normalizeDocumentAttachments,
   openDocumentAttachment,
 } from '../../../utils/documentAttachments';
-import { getDepartmentTree } from '../../../../../services/department';
-import { flattenDepartmentTreeOptions } from '../../../../master-data/utils/flattenDepartmentTreeOptions';
 import { resolveAdvancePayeeName } from './PaymentAdvancePayeeField';
 import {
   UniPullQueryModal,
@@ -91,10 +89,12 @@ import {
 } from '../../../utils/financeListCore';
 import {
   loadCustomerFormReferenceList,
+  loadDepartmentFormReferenceOptions,
   loadSupplierFormReferenceList,
   loadUserFormReferenceOptions,
   type DocumentFormSelectOption,
 } from '../../../../../utils/documentFormReferenceLoad';
+import { ReferenceDisplayAccessError } from '../../../../../utils/referenceDisplay';
 import { useQuery } from '@tanstack/react-query';
 import { getBusinessConfig } from '../../../../../services/businessConfig';
 import {
@@ -448,45 +448,71 @@ export const MiscVoucherListPage: React.FC<MiscVoucherListPageProps> = ({
   }, [i18nPrefix, isExpenseKind, t]);
 
   const loadMeta = useCallback(async () => {
-    try {
-      const [banks, cats, customers, suppliers, employees, deptTree] = await Promise.all([
-        bankAccountService.list({ limit: 200, is_active: true }),
-        financeMiscCategoryService.list(catKind, { is_active: true, ensure_defaults: true }),
-        loadCustomerFormReferenceList(hostResource),
-        loadSupplierFormReferenceList(hostResource),
-        loadUserFormReferenceOptions(hostResource),
-        getDepartmentTree({ is_active: true }),
-      ]);
-      setBankAccounts(banks.data ?? []);
-      setCategories(Array.isArray(cats) ? cats : []);
+    const settled = await Promise.allSettled([
+      bankAccountService.list({ limit: 200, is_active: true }),
+      financeMiscCategoryService.list(catKind, { is_active: true, ensure_defaults: true }),
+      loadCustomerFormReferenceList(hostResource),
+      loadSupplierFormReferenceList(hostResource),
+      loadUserFormReferenceOptions(hostResource),
+      loadDepartmentFormReferenceOptions(hostResource),
+    ]);
+
+    const warnReferenceDenied = (result: PromiseSettledResult<unknown>, label: string) => {
+      if (result.status !== 'rejected') {
+        return;
+      }
+      const reason = result.reason;
+      if (reason instanceof ReferenceDisplayAccessError) {
+        messageApi.warning(
+          reason.message ||
+            t('app.kuaicaiwu.otherExpense.referenceLoadDenied', { label, defaultValue: `${label}加载被拒绝，请授予查看或回显权限` }),
+        );
+      }
+    };
+
+    const [banksR, catsR, customersR, suppliersR, employeesR, deptR] = settled;
+    warnReferenceDenied(customersR, t('app.kuaicaiwu.otherExpense.counterparty.customer', { defaultValue: '客户' }));
+    warnReferenceDenied(suppliersR, t('app.kuaicaiwu.otherExpense.counterparty.supplier', { defaultValue: '供应商' }));
+    warnReferenceDenied(employeesR, t('app.kuaicaiwu.otherExpense.counterparty.employee', { defaultValue: '职员' }));
+    warnReferenceDenied(deptR, t(`${i18nPrefix}.field.department`));
+
+    if (banksR.status === 'fulfilled') {
+      setBankAccounts(banksR.value.data ?? []);
+    }
+    if (catsR.status === 'fulfilled') {
+      setCategories(Array.isArray(catsR.value) ? catsR.value : []);
+    }
+    if (customersR.status === 'fulfilled') {
       setCustomerOptions(
-        customers.map((c) => ({
+        customersR.value.map((c) => ({
           value: c.id,
           label: String(c.name ?? c.code ?? c.id),
         })),
       );
+    } else {
+      setCustomerOptions([]);
+    }
+    if (suppliersR.status === 'fulfilled') {
       setSupplierOptions(
-        suppliers.map((s) => ({
+        suppliersR.value.map((s) => ({
           value: s.id,
           label: String(s.name ?? s.code ?? s.id),
         })),
       );
-      setEmployeeOptions(employees);
-      setDepartmentOptions(
-        flattenDepartmentTreeOptions(deptTree?.items ?? []).map((d) => ({
-          label: d.label,
-          value: d.value,
-        })),
-      );
-    } catch {
-      setBankAccounts([]);
-      setCategories([]);
-      setCustomerOptions([]);
+    } else {
       setSupplierOptions([]);
+    }
+    if (employeesR.status === 'fulfilled') {
+      setEmployeeOptions(employeesR.value);
+    } else {
       setEmployeeOptions([]);
+    }
+    if (deptR.status === 'fulfilled') {
+      setDepartmentOptions(deptR.value);
+    } else {
       setDepartmentOptions([]);
     }
-  }, [catKind, hostResource]);
+  }, [catKind, hostResource, i18nPrefix, messageApi, t]);
 
   useEffect(() => {
     void loadMeta();

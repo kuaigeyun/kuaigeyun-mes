@@ -31,6 +31,7 @@ from core.services.integration.document_push_pipeline import (
 )
 from core.services.integration.kingdee_cosmic_api_presets import (
     BIZ_IM_PURINBILL,
+    IM_PURINBILL_ACCEPTOR_FIELD,
     IM_PURINBILL_ADD_PATH,
 )
 from core.utils.timezone_utils import (
@@ -42,6 +43,7 @@ from core.utils.timezone_utils import (
 from core.services.integration.kingdee_warehouse_document_push_config import (
     enrich_kingdee_warehouse_push_config,
     merge_warehouse_kingdee_push_config,
+    read_kingdee_push_workflow_bool,
 )
 from core.services.integration.kingdee_warehouse_push_routing import (
     PURCHASE_RECEIPT_BASE_KEY,
@@ -451,6 +453,26 @@ class KingdeePurchaseReceiptPushService:
         warehouse = (biz_config.get("parameters", {}) or {}).get("warehouse", {}) or {}
         return merge_warehouse_kingdee_push_config(warehouse, PURCHASE_RECEIPT_BASE_KEY)
 
+    async def _apply_add2_acceptor_field(
+        self, tenant_id: int, config: Dict[str, Any]
+    ) -> Dict[str, Any]:
+        out = dict(config)
+        if str(out.get("acceptor_field") or "").strip():
+            return out
+        save_path = str(out.get("save_path") or "").lower()
+        if "add2" in save_path:
+            out["acceptor_field"] = IM_PURINBILL_ACCEPTOR_FIELD
+            return out
+        api_uuid = str(out.get("save_api_uuid") or "").strip()
+        if not api_uuid:
+            return out
+        from core.models.api import API
+
+        api_obj = await API.filter(tenant_id=tenant_id, uuid=api_uuid).first()
+        if api_obj and "add2" in str(api_obj.path or "").lower():
+            out["acceptor_field"] = IM_PURINBILL_ACCEPTOR_FIELD
+        return out
+
     async def _push_now(
         self,
         *,
@@ -462,6 +484,7 @@ class KingdeePurchaseReceiptPushService:
         dry_run: bool = False,
     ) -> Dict[str, Any]:
         config = await enrich_kingdee_warehouse_push_config(tenant_id, config)
+        config = await self._apply_add2_acceptor_field(tenant_id, config)
         form_id = str(config.get("form_id") or DEFAULT_FORM_ID).strip() or DEFAULT_FORM_ID
         save_path = str(config.get("save_path") or DEFAULT_SAVE_PATH).strip() or DEFAULT_SAVE_PATH
 
@@ -547,8 +570,12 @@ class KingdeePurchaseReceiptPushService:
             "audit_path": audit_path,
             "operate_body_wrap": str(config.get("operate_body_wrap") or "data").strip() or "data",
             # 保存后提交并审核，金蝶单据为已审核；缺省为开（与业务配置默认一致）
-            "submit_after_save": bool(config.get("submit_after_save", True)),
-            "audit_after_save": bool(config.get("audit_after_save", True)),
+            "submit_after_save": read_kingdee_push_workflow_bool(
+                config, "submit_after_save", default=True
+            ),
+            "audit_after_save": read_kingdee_push_workflow_bool(
+                config, "audit_after_save", default=True
+            ),
         }
 
         location_number_by_item_id = await build_kingdee_location_number_by_item_id(
@@ -567,6 +594,20 @@ class KingdeePurchaseReceiptPushService:
         )
         if not (model.get("billentry") or []) and not dry_run:
             raise BusinessLogicError("采购入库单无有效明细数量，无法推送")
+
+        acceptor_field = str(config.get("acceptor_field") or "").strip()
+        if acceptor_field and not dry_run:
+            acceptor_text = str(
+                getattr(receipt, "receiver_name", None)
+                or config.get("acceptor_text")
+                or config.get("acceptor")
+                or ""
+            ).strip()
+            if not acceptor_text:
+                raise BusinessLogicError(
+                    "采购入库推送金蝶须填写验收人（入库单 receiver_name 或业务配置 acceptor_text），"
+                    "否则保存后无法提交到已审核"
+                )
 
         request = DocumentPushRequest(
             source_type=SOURCE_TYPE,

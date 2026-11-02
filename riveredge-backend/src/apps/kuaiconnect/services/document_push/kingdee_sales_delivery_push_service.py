@@ -41,6 +41,7 @@ from core.utils.timezone_utils import (
 from core.services.integration.kingdee_warehouse_document_push_config import (
     enrich_kingdee_warehouse_push_config,
     merge_warehouse_kingdee_push_config,
+    read_kingdee_push_workflow_bool,
 )
 from infra.exceptions.exceptions import BusinessLogicError
 from infra.services.business_config_service import BusinessConfigService
@@ -665,8 +666,12 @@ class KingdeeSalesDeliveryPushService:
             "currency_number": str(config.get("currency_number") or settle_currency).strip()
             or settle_currency,
             # 与采购入库一致：保存成功后连提交、审核到已审核
-            "submit_after_save": bool(config.get("submit_after_save", True)),
-            "audit_after_save": bool(config.get("audit_after_save", True)),
+            "submit_after_save": read_kingdee_push_workflow_bool(
+                config, "submit_after_save", default=True
+            ),
+            "audit_after_save": read_kingdee_push_workflow_bool(
+                config, "audit_after_save", default=True
+            ),
         }
 
         location_number_by_item_id = await build_kingdee_location_number_by_item_id(

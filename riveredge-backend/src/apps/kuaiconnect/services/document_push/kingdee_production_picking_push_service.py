@@ -42,6 +42,7 @@ from core.services.integration.kingdee_cosmic_api_presets import (
 )
 from core.services.integration.kingdee_warehouse_document_push_config import (
     enrich_kingdee_warehouse_push_config,
+    read_kingdee_push_workflow_bool,
 )
 from core.services.integration.kingdee_warehouse_push_routing import (
     PRODUCTION_PICKING_KEY,
@@ -488,8 +489,12 @@ class KingdeeProductionPickingPushService:
             or "data",
             "submit_path": submit_path,
             "audit_path": audit_path,
-            "submit_after_save": bool(config.get("submit_after_save", True)),
-            "audit_after_save": bool(config.get("audit_after_save", True)),
+            "submit_after_save": read_kingdee_push_workflow_bool(
+                config, "submit_after_save", default=True
+            ),
+            "audit_after_save": read_kingdee_push_workflow_bool(
+                config, "audit_after_save", default=True
+            ),
         }
 
         location_number_by_item_id = await build_kingdee_location_number_by_item_id(

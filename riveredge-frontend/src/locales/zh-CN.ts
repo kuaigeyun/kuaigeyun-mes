@@ -33604,6 +33604,14 @@ export default {
     '其他出库新建可填领用部门与领用人',
   'pages.dashboard.updateLog.entries.other-outbound-kingdee-header-fields-r01.description':
     '新建其他出库单表头增加领用部门、领用人、金蝶工号与客户，外推金蝶时优先使用单据字段，与采购入库采购员字段同一思路。',
+  'pages.dashboard.updateLog.entries.other-expense-application-reference-load-r01.title':
+    '其他费用支出申请可选往来对象',
+  'pages.dashboard.updateLog.entries.other-expense-application-reference-load-r01.description':
+    '修复表单加载时部门接口失败会连带清空客户、供应商、职员下拉的问题；申请页改用正确宿主引用键，部门走引用回显；缺目标查看或回显权限时会提示而非静默暂无数据。',
+  'pages.dashboard.updateLog.entries.kingdee-push-submit-audit-null-r01.title':
+    '仓储外推金蝶默认可提交并审核',
+  'pages.dashboard.updateLog.entries.kingdee-push-submit-audit-null-r01.description':
+    '修复业务配置里提交/审核开关为 null 时被当成关闭、单据只保存为暂存的问题；其他入库外推补齐提交与审核路径；保存后仍按 batchSubmit 与 batchAudit 推到已审核。',
   'pages.dashboard.updateLog.entries.sales-order-push-binding-r01.title':
     '销售订单外推绑定与采购订单一致',
   'pages.dashboard.updateLog.entries.sales-order-push-binding-r01.description':

@@ -232,6 +232,27 @@ class DocumentPushPipeline:
         fallback = str(request.source_code or request.source_id or "")
         target_id, bill_no = adapter.parse_bill_ref(response, fallback=fallback)
 
+        connector_for_resolve = str(
+            getattr(adapter, "connector_type", "") or prepared.connector_type or ""
+        ).strip()
+        if (
+            connector_for_resolve == "kingdee_cosmic"
+            and int(target_id or 0) <= 0
+            and str(bill_no or "").strip()
+        ):
+            from core.services.integration.kingdee_cosmic_push_adapter import (
+                resolve_kingdee_cosmic_bill_id_by_billno,
+            )
+
+            resolved = await resolve_kingdee_cosmic_bill_id_by_billno(
+                connection,
+                form_id=form_id,
+                bill_no=str(bill_no).strip(),
+                timeout=timeout,
+            )
+            if resolved > 0:
+                target_id = resolved
+
         # Submit/Audit：Adapter 声明支持，或业务配置显式给出 submit_path/audit_path（苍穹）
         submit_path = str(
             config.get("submit_path") or getattr(adapter, "submit_path", "") or ""
@@ -240,11 +261,17 @@ class DocumentPushPipeline:
             config.get("audit_path") or getattr(adapter, "audit_path", "") or ""
         ).strip()
         if adapter.supports_submit_audit() or submit_path or audit_path:
-            need_operate = bool(config.get("submit_after_save", False)) or bool(
-                config.get("audit_after_save", False)
+            from core.services.integration.kingdee_warehouse_document_push_config import (
+                read_kingdee_push_workflow_bool,
             )
-            # 苍穹：缺内码时仅带 billno 提交可能成功、审核空转 → 单据停在「已提交」；须暴露根因。
-            # 星空可用 Numbers 按单号操作，不在此拦截。
+
+            submit_after = read_kingdee_push_workflow_bool(
+                config, "submit_after_save", default=False
+            )
+            audit_after = read_kingdee_push_workflow_bool(
+                config, "audit_after_save", default=False
+            )
+            need_operate = submit_after or audit_after
             connector = str(
                 getattr(adapter, "connector_type", "") or prepared.connector_type or ""
             ).strip()
@@ -252,12 +279,12 @@ class DocumentPushPipeline:
                 need_operate
                 and connector == "kingdee_cosmic"
                 and int(target_id or 0) <= 0
+                and not str(bill_no or "").strip()
             ):
                 raise BusinessLogicError(
-                    "金蝶苍穹保存成功但未返回单据内码，无法自动提交/审核"
-                    + (f"（bill_no={bill_no}）" if bill_no else "")
+                    "金蝶苍穹保存成功但未返回单据内码或单号，无法自动提交/审核"
                 )
-            if bool(config.get("submit_after_save", False)) and submit_path:
+            if submit_after and submit_path:
                 await self._submit_or_audit(
                     adapter,
                     connection,
@@ -268,7 +295,7 @@ class DocumentPushPipeline:
                     timeout=timeout,
                     config=config,
                 )
-            if bool(config.get("audit_after_save", False)) and audit_path:
+            if audit_after and audit_path:
                 await self._submit_or_audit(
                     adapter,
                     connection,

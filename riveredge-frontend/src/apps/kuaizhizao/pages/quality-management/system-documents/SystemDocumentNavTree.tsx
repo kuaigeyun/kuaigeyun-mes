@@ -23,7 +23,6 @@ import { useTranslation } from 'react-i18next';
 import { ThemedSegmented } from '../../../../../components/themed-segmented';
 import {
   buildSystemDocumentNavTreeData,
-  buildStandardTreeKey,
   defaultNavSelection,
   SYSTEM_DOCUMENT_NAV_ALL_KEY,
   type QmsStandardNavItem,
@@ -140,17 +139,21 @@ const SystemDocumentNavTree: React.FC<SystemDocumentNavTreeProps> = ({
     const base = buildSystemDocumentNavTreeData(dimension, t, standards);
     const enriched = enrichTreeNodes(base, dimension, standards);
     const q = filterText.trim().toLowerCase();
-    if (!q || dimension !== 'standard') {
-      return enriched;
-    }
+    if (!q) return enriched;
     return enriched.filter((node) => {
       const key = String(node.key ?? '');
-      if (key === buildStandardTreeKey(SYSTEM_DOCUMENT_NAV_ALL_KEY)) {
-        return true;
-      }
+      const part = key.split(':')[1];
+      // 「全部」在各维度筛选时始终保留，避免树被筛空
+      if (part === SYSTEM_DOCUMENT_NAV_ALL_KEY) return true;
       return nodeSearchText(node, standards).toLowerCase().includes(q);
     });
   }, [dimension, filterText, standards, t]);
+
+  const filterPlaceholder = useMemo(() => {
+    if (dimension === 'standard') return t('app.kuaizhizao.quality.qms.nav.filterStandards');
+    if (dimension === 'doc_type') return t('app.kuaizhizao.quality.qms.nav.filterDocTypes');
+    return t('app.kuaizhizao.quality.qms.nav.filterLifecycle');
+  }, [dimension, t]);
 
   return (
     <div className="qms-system-document-nav">
@@ -172,18 +175,16 @@ const SystemDocumentNavTree: React.FC<SystemDocumentNavTreeProps> = ({
           ]}
         />
       </div>
-      {dimension === 'standard' && standards.length > 0 ? (
-        <div className="qms-system-document-nav-filter">
-          <Input
-            allowClear
-            size="medium"
-            prefix={<SearchOutlined style={{ opacity: 0.45 }} />}
-            placeholder={t('app.kuaizhizao.quality.qms.nav.filterStandards')}
-            value={filterText}
-            onChange={(e) => setFilterText(e.target.value)}
-          />
-        </div>
-      ) : null}
+      <div className="qms-system-document-nav-filter">
+        <Input
+          allowClear
+          size="medium"
+          prefix={<SearchOutlined style={{ opacity: 0.45 }} />}
+          placeholder={filterPlaceholder}
+          value={filterText}
+          onChange={(e) => setFilterText(e.target.value)}
+        />
+      </div>
       <div className="two-column-layout-left-tree qms-system-document-nav-tree-scroll">
         <Tree
           className="file-manager-tree qms-system-document-nav-tree"

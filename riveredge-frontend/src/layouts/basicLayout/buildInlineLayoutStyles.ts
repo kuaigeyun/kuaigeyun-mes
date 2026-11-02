@@ -1913,6 +1913,30 @@ export function buildThemeLayoutStyles(ctx: BasicLayoutStyleContext): string {
           border-color: transparent !important;
           box-shadow: none !important;
         }
+        /* 顶栏用户下拉：关闭缩放形变，面板按最终几何直接出现 */
+        .riveredge-header-user-dropdown.ant-dropdown,
+        .riveredge-header-user-dropdown.ant-dropdown-placement-bottomRight,
+        .riveredge-header-user-dropdown.ant-dropdown-placement-bottomLeft,
+        .riveredge-header-user-dropdown.ant-slide-up,
+        .riveredge-header-user-dropdown.ant-slide-down,
+        .riveredge-header-user-dropdown.ant-zoom-big,
+        .riveredge-header-user-dropdown.ant-zoom-big-enter,
+        .riveredge-header-user-dropdown.ant-zoom-big-appear,
+        .riveredge-header-user-dropdown.ant-zoom-big-leave,
+        .riveredge-header-user-dropdown.ant-slide-up-enter,
+        .riveredge-header-user-dropdown.ant-slide-up-appear,
+        .riveredge-header-user-dropdown.ant-slide-up-leave,
+        .riveredge-header-user-dropdown.ant-slide-down-enter,
+        .riveredge-header-user-dropdown.ant-slide-down-appear,
+        .riveredge-header-user-dropdown.ant-slide-down-leave {
+          animation: none !important;
+          transition: none !important;
+          transform: none !important;
+        }
+        .riveredge-header-user-dropdown .ant-dropdown-menu {
+          transform: none !important;
+          transform-origin: top right !important;
+        }
         /* 用户头像按钮样式 */
         .ant-pro-layout .ant-pro-layout-header .ant-btn .ant-avatar,
         .ant-pro-layout .ant-pro-layout-header .ant-pro-layout-header-actions .ant-avatar {

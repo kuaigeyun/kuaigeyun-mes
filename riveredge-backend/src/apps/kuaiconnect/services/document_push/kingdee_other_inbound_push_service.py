@@ -31,10 +31,13 @@ from core.services.integration.document_push_pipeline import (
 from core.services.integration.kingdee_warehouse_document_push_config import (
     enrich_kingdee_warehouse_push_config,
     merge_warehouse_kingdee_push_config,
+    read_kingdee_push_workflow_bool,
 )
 from core.services.integration.kingdee_cosmic_api_presets import (
     BIZ_IM_OTHERINBILL,
     IM_OTHERINBILL_BATCH_ADD_PATH,
+    IM_OTHERINBILL_BATCH_AUDIT_PATH,
+    IM_OTHERINBILL_BATCH_SUBMIT_PATH,
 )
 from core.utils.timezone_utils import (
     resolve_business_datetime,
@@ -476,12 +479,24 @@ class KingdeeOtherInboundPushService:
             unit_hint=None,
             unit_code_map=unit_code_map,
         )
+        submit_path = str(config.get("submit_path") or "").strip() or IM_OTHERINBILL_BATCH_SUBMIT_PATH
+        audit_path = str(config.get("audit_path") or "").strip() or IM_OTHERINBILL_BATCH_AUDIT_PATH
         config = {
             **config,
             **units,
             "api_unit_code_map": unit_code_map,
             "save_path": save_path,
             "body_wrap": str(config.get("body_wrap") or "data_list").strip() or "data_list",
+            "operate_body_wrap": str(config.get("operate_body_wrap") or "data").strip()
+            or "data",
+            "submit_path": submit_path,
+            "audit_path": audit_path,
+            "submit_after_save": read_kingdee_push_workflow_bool(
+                config, "submit_after_save", default=True
+            ),
+            "audit_after_save": read_kingdee_push_workflow_bool(
+                config, "audit_after_save", default=True
+            ),
         }
 
         location_number_by_item_id = await build_kingdee_location_number_by_item_id(

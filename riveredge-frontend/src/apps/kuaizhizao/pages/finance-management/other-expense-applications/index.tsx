@@ -12,7 +12,7 @@ const OtherExpenseApplicationsPage: React.FC = () => (
     documentVariant="expense_application"
     auditEntityType="other_expense_application"
     resource={OTHER_EXPENSE_APPLICATION_RESOURCE}
-    hostResource={KUAIZHIZAO_DOC_HOST.otherExpense}
+    hostResource={KUAIZHIZAO_DOC_HOST.otherExpenseApplication}
     menuTitleKey="app.kuaicaiwu.menu.finance-management.other-expense-applications"
     i18nPrefix="app.kuaicaiwu.otherExpense"
     createButtonI18nKey="app.kuaicaiwu.otherExpenseApplication.createButton"

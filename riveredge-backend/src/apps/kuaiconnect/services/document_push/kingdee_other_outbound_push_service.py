@@ -31,6 +31,7 @@ from core.services.integration.document_push_pipeline import (
 from core.services.integration.kingdee_warehouse_document_push_config import (
     enrich_kingdee_warehouse_push_config,
     merge_warehouse_kingdee_push_config,
+    read_kingdee_push_workflow_bool,
 )
 from core.services.integration.kingdee_warehouse_push_routing import (
     OTHER_OUTBOUND_BASE_KEY,
@@ -647,8 +648,12 @@ class KingdeeOtherOutboundPushService:
             "submit_path": submit_path,
             "audit_path": audit_path,
             # 默认保存后提交+审核；业务配置可关（联调可先只推送暂存）
-            "submit_after_save": bool(config.get("submit_after_save", True)),
-            "audit_after_save": bool(config.get("audit_after_save", True)),
+            "submit_after_save": read_kingdee_push_workflow_bool(
+                config, "submit_after_save", default=True
+            ),
+            "audit_after_save": read_kingdee_push_workflow_bool(
+                config, "audit_after_save", default=True
+            ),
         }
 
         location_number_by_item_id = await build_kingdee_location_number_by_item_id(

@@ -13,9 +13,11 @@ import { twoColumnLeftPanelWidthStorageKey } from '../../../components/layout-te
 import {
   deleteResourceCategory,
   listResourceCategories,
+  loadFunctionCategoryPresets,
   RESOURCE_CATEGORY_ALL_KEY,
   RESOURCE_CATEGORY_UNCATEGORIZED_KEY,
   resolveResourceCategoryListFilter,
+  supportsFunctionCategoryPresets,
   type ResourceCategory,
   type ResourceCategoryListFilter,
   type ResourceCategoryType,
@@ -26,6 +28,8 @@ export interface UseResourceCategoryPanelOptions {
   resourceType: ResourceCategoryType;
   /** 分类切换时同步传入下一筛选条件，避免 reload 早于 state 提交导致列表错位 */
   onSelectionChange?: (nextFilter: ResourceCategoryListFilter) => void;
+  /** 功能域预置完成并回填条目后刷新右侧列表 */
+  onFunctionPresetsApplied?: () => void;
 }
 
 export interface UseResourceCategoryPanelResult {
@@ -50,7 +54,7 @@ function stopTreeNodeActionEvent(event: React.MouseEvent | React.KeyboardEvent) 
 export function useResourceCategoryPanel(
   options: UseResourceCategoryPanelOptions,
 ): UseResourceCategoryPanelResult {
-  const { resourceType, onSelectionChange } = options;
+  const { resourceType, onSelectionChange, onFunctionPresetsApplied } = options;
   const { t } = useTranslation();
   const { message: messageApi, modal: modalApi } = App.useApp();
 
@@ -65,6 +69,9 @@ export function useResourceCategoryPanel(
   const [formOpen, setFormOpen] = useState(false);
   const [formIsEdit, setFormIsEdit] = useState(false);
   const [editingCategory, setEditingCategory] = useState<ResourceCategory | null>(null);
+  const [loadFunctionPresetsLoading, setLoadFunctionPresetsLoading] = useState(false);
+
+  const showFunctionPresets = supportsFunctionCategoryPresets(resourceType);
 
   const reloadCategories = useCallback(async () => {
     try {
@@ -80,6 +87,26 @@ export function useResourceCategoryPanel(
       setLoading(false);
     }
   }, [messageApi, resourceType, t]);
+
+  const handleLoadFunctionPresets = useCallback(async () => {
+    try {
+      setLoadFunctionPresetsLoading(true);
+      const result = await loadFunctionCategoryPresets(resourceType);
+      messageApi.success(
+        t('pages.system.resourceCategory.loadFunctionPresetsSuccess', {
+          categories: result.categories_created,
+          items: result.items_categorized,
+        }),
+      );
+      await reloadCategories();
+      onFunctionPresetsApplied?.();
+    } catch (error: unknown) {
+      const err = error as { message?: string };
+      messageApi.error(err?.message || t('pages.system.resourceCategory.loadFunctionPresetsFailed'));
+    } finally {
+      setLoadFunctionPresetsLoading(false);
+    }
+  }, [messageApi, onFunctionPresetsApplied, reloadCategories, resourceType, t]);
 
   useEffect(() => {
     void reloadCategories();
@@ -279,6 +306,18 @@ export function useResourceCategoryPanel(
       >
         {t('pages.system.resourceCategory.createButton')}
       </Button>,
+      ...(showFunctionPresets
+        ? [
+            <Button
+              key="load-function-presets"
+              block
+              loading={loadFunctionPresetsLoading}
+              onClick={() => void handleLoadFunctionPresets()}
+            >
+              {t('pages.system.resourceCategory.loadFunctionPresetsButton')}
+            </Button>,
+          ]
+        : []),
     ],
     tree: {
       treeData,

@@ -64,6 +64,21 @@ _WORKFLOW_BOOL_KEYS = (
 )
 
 
+def read_kingdee_push_workflow_bool(
+    config: Dict[str, Any],
+    key: str,
+    *,
+    default: bool = True,
+) -> bool:
+    """业务配置 JSON 里显式 null 时 bool(None) 为 False，会误关保存后提交/审核。"""
+    if key not in config:
+        return default
+    val = config.get(key)
+    if val is None:
+        return default
+    return bool(val)
+
+
 def _non_empty(value: Any) -> bool:
     return bool(str(value or "").strip())
 
@@ -239,4 +254,7 @@ async def enrich_kingdee_warehouse_push_config(
     out["org_number"] = org
     if not _non_empty(out.get("bizorg_number")):
         out["bizorg_number"] = org
+    for key in _WORKFLOW_BOOL_KEYS:
+        if out.get(key) is None:
+            out[key] = True
     return out
