@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { App, Col, DatePicker, Empty, Form, Input, Modal, Row, Spin, Table } from 'antd';
 import type { Dayjs } from 'dayjs';
@@ -54,6 +54,11 @@ export const OtherInboundConfirmPreviewModal: React.FC<OtherInboundConfirmPrevie
   const { message: messageApi } = App.useApp();
   const trackingFlags = useWarehouseTrackingFlags();
   const receiverHook = useInboundReceiverSelect();
+  const { restoreReceiver } = receiverHook;
+  const restoreReceiverRef = useRef(restoreReceiver);
+  restoreReceiverRef.current = restoreReceiver;
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
 
   const [loading, setLoading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -75,8 +80,8 @@ export const OtherInboundConfirmPreviewModal: React.FC<OtherInboundConfirmPrevie
     setSerialByLineId({});
     setMaterialMeta({});
     setGeneratingSerialLineId(null);
-    receiverHook.restoreReceiver({});
-  }, [receiverHook]);
+    restoreReceiverRef.current({});
+  }, []);
 
   useEffect(() => {
     if (!open || inboundId == null || inboundId <= 0) return;
@@ -90,7 +95,7 @@ export const OtherInboundConfirmPreviewModal: React.FC<OtherInboundConfirmPrevie
         const items = (Array.isArray(detail.items) ? detail.items : []) as LineRow[];
         setLines(items.filter((it) => it.id != null));
         setWarehouseName(String(detail.warehouse_name || ''));
-        receiverHook.restoreReceiver(resolveInboundConfirmReceiverFromDetail(detail));
+        restoreReceiverRef.current(resolveInboundConfirmReceiverFromDetail(detail));
         const rawDate = detail.receipt_time ?? detail.created_at;
         if (rawDate != null && String(rawDate).trim()) {
           const parsed = dayjs(String(rawDate));
@@ -122,7 +127,7 @@ export const OtherInboundConfirmPreviewModal: React.FC<OtherInboundConfirmPrevie
             e?.message ||
             t('app.kuaizhizao.warehouseOtherInbound.msg.loadDetailFailed'),
         );
-        onClose();
+        onCloseRef.current();
         reset();
       } finally {
         if (!cancelled) setLoading(false);
@@ -131,7 +136,7 @@ export const OtherInboundConfirmPreviewModal: React.FC<OtherInboundConfirmPrevie
     return () => {
       cancelled = true;
     };
-  }, [open, inboundId, messageApi, onClose, receiverHook, reset, t]);
+  }, [open, inboundId, messageApi, reset, t]);
 
   const handleGenerateSerial = useCallback(
     async (lineId: number, qty: number) => {
