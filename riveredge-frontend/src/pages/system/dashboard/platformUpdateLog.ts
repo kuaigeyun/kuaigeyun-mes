@@ -44,7 +44,53 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
-<<<<<<< HEAD
+    id: 'material-group-infer-parent-by-code-r01',
+    date: '2026-11-02',
+    type: 'feature',
+    titleKey: 'pages.dashboard.updateLog.entries.material-group-infer-parent-by-code-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.material-group-infer-parent-by-code-r01.description',
+  },
+  {
+    id: 'api-test-needreturndata-table-r01',
+    date: '2026-11-02',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.api-test-needreturndata-table-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.api-test-needreturndata-table-r01.description',
+  },
+  {
+    id: 'galaxy-material-group-querygroupinfo-r01',
+    date: '2026-11-02',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.galaxy-material-group-querygroupinfo-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.galaxy-material-group-querygroupinfo-r01.description',
+  },
+  {
+    id: 'connector-api-hard-delete-r01',
+    date: '2026-11-02',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.connector-api-hard-delete-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.connector-api-hard-delete-r01.description',
+  },
+  {
+    id: 'sync-api-test-parity-upgrade-order-r01',
+    date: '2026-11-02',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.sync-api-test-parity-upgrade-order-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.sync-api-test-parity-upgrade-order-r01.description',
+  },
+  {
+    id: 'material-group-sync-kingdee-error-unwrap-r01',
+    date: '2026-11-02',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.material-group-sync-kingdee-error-unwrap-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.material-group-sync-kingdee-error-unwrap-r01.description',
+  },
+  {
     id: 'master-sync-galaxy-cosmic-audit-r01',
     date: '2026-11-02',
     type: 'fix',
@@ -59,7 +105,8 @@ export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
     titleKey: 'pages.dashboard.updateLog.entries.material-sync-zero-fetch-source-hint-r01.title',
     descriptionKey:
       'pages.dashboard.updateLog.entries.material-sync-zero-fetch-source-hint-r01.description',
-=======
+  },
+  {
     id: 'kingdee-other-inbound-outinv-fallback-r01',
     date: '2026-11-02',
     type: 'fix',
@@ -233,7 +280,6 @@ export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
     titleKey: 'pages.dashboard.updateLog.entries.kuaizhizao-system-documents-three-bucket-r01.title',
     descriptionKey:
       'pages.dashboard.updateLog.entries.kuaizhizao-system-documents-three-bucket-r01.description',
->>>>>>> 58e6ab9e4d23e2256fa5de0bcdfe5fc43cd8965e
   },
   {
     id: 'menu-sync-prompt-relax-r01',

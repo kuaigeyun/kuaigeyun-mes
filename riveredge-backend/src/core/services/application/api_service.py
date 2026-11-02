@@ -62,25 +62,19 @@ class APIService:
             raise ValidationError("仅支持绑定业务系统类应用连接器（ERP/PLM/CRM/OA/WMS/IoT）")
         return integration_config
 
-    async def _create_or_revive_api(
+    async def _create_api(
         self,
         tenant_id: int,
         *,
         code: str,
         **fields: Any,
     ) -> API:
-        """创建接口；若同 code 已软删则恢复，避免撞 unique (tenant_id, code)。"""
-        trashed = await API.filter(
+        """创建接口；同 code 的软删残留先硬删，避免幽灵行与 revive 脏配置。"""
+        await API.filter(
             tenant_id=tenant_id,
             code=code,
             deleted_at__isnull=False,
-        ).order_by("-deleted_at", "-id").first()
-        if trashed:
-            trashed.deleted_at = None
-            for key, value in fields.items():
-                setattr(trashed, key, value)
-            await trashed.save()
-            return trashed
+        ).delete()
         return await API.create(tenant_id=tenant_id, code=code, **fields)
 
     @staticmethod
@@ -163,8 +157,9 @@ class APIService:
         
         if existing_api:
             raise ValidationError(f"接口代码 '{api_data.code}' 已存在")
-        
+
         create_data = api_data.model_dump(exclude={"connection_uuid", "category_uuid"})
+        code = str(create_data.pop("code") or "").strip()
         integration_config_id = None
         if api_data.connection_uuid:
             integration_config = await self._resolve_business_connector(
@@ -181,14 +176,14 @@ class APIService:
                 api_data.category_uuid,
             )
 
-        # 创建接口
-        api = await API.create(
-            tenant_id=tenant_id,
+        api = await self._create_api(
+            tenant_id,
+            code=code,
             integration_config_id=integration_config_id,
             category_id=category_id,
             **create_data,
         )
-        
+
         if integration_config_id or category_id:
             await api.fetch_related("integration_config", "category")
         return api
@@ -203,7 +198,7 @@ class APIService:
 
         - 同批内预取已有接口 / 连接器 / 分类，避免 N+1
         - 命中已有（含规范化 code 相同）则更新且不改原 code
-        - 新建走 create_or_revive，避免软删撞唯一键
+        - 新建走硬创建（先清同 code 软删残留）
         - 单条失败不回滚整批
         """
         requested = list(items or [])
@@ -372,7 +367,7 @@ class APIService:
                         "integration_config_id": integration_config_id,
                         "category_id": category_id,
                     }
-                    created = await self._create_or_revive_api(
+                    created = await self._create_api(
                         tenant_id,
                         code=code_norm,
                         **fields,
@@ -527,11 +522,16 @@ class APIService:
                     upgraded.append(code)
                 elif (
                     code_suffix == MATERIAL_GROUP_PRESET_CODE_SUFFIX
-                    and material_group_preset_needs_upgrade(existing.request_body)
+                    and material_group_preset_needs_upgrade(
+                        existing.request_body, existing.path
+                    )
                 ):
+                    existing.path = preset["path"]
                     existing.request_body = build_material_group_query_preset_body()
                     existing.description = preset["description"]
-                    await existing.save(update_fields=["request_body", "description", "updated_at"])
+                    await existing.save(
+                        update_fields=["path", "request_body", "description", "updated_at"]
+                    )
                     upgraded.append(code)
                 elif (
                     code_suffix == WAREHOUSE_PRESET_CODE_SUFFIX
@@ -563,7 +563,7 @@ class APIService:
                     categorized.append(code)
                 skipped.append(code)
                 continue
-            api = await self._create_or_revive_api(
+            api = await self._create_api(
                 tenant_id,
                 code=code,
                 name=preset["name"],
@@ -669,23 +669,17 @@ class APIService:
         skipped: List[str] = []
         categorized: List[str] = []
         upgraded: List[str] = []
-        # 废弃 GMC 商品分类预设：软删本连接器下遗留接口，不再加载
+        # 废弃 GMC 商品分类预设：硬删本连接器下遗留接口，不再加载
         from tortoise.expressions import Q
 
-        from core.utils.timezone_utils import resolve_business_datetime
-
-        obsolete_goods = await API.filter(
+        await API.filter(
             tenant_id=tenant_id,
             integration_config_id=integration.id,
-            deleted_at__isnull=True,
         ).filter(
             Q(code__endswith="query_goods_class")
             | Q(path__icontains="mdr_goodsclass")
             | Q(path__icontains="getMalGoodsClass")
-        )
-        for row in obsolete_goods:
-            row.deleted_at = resolve_business_datetime()
-            await row.save(update_fields=["deleted_at", "updated_at"])
+        ).delete()
         for preset in presets:
             code_suffix = str(preset["code_suffix"] or "").strip()
             if allowed_suffixes is not None and code_suffix not in allowed_suffixes:
@@ -1026,7 +1020,7 @@ class APIService:
                 skipped.append(code)
                 continue
             request_params = preset.get("request_params")
-            api = await self._create_or_revive_api(
+            api = await self._create_api(
                 tenant_id,
                 code=code,
                 name=preset["name"],
@@ -1244,7 +1238,7 @@ class APIService:
                     categorized.append(code)
                 skipped.append(code)
                 continue
-            await self._create_or_revive_api(
+            await self._create_api(
                 tenant_id,
                 code=code,
                 name=item["name"],
@@ -1572,7 +1566,7 @@ class APIService:
         api_uuid: UUID,
     ) -> None:
         """
-        删除接口（软删除）
+        删除接口（硬删除）
         
         Args:
             tenant_id: 组织ID
@@ -1580,7 +1574,7 @@ class APIService:
             
         Raises:
             NotFoundError: 接口不存在
-            ValidationError: 系统接口不可删除
+            ValidationError: 系统接口不可删除，或仍被同步绑定引用
         """
         # 获取接口
         api = await self.get_api_by_uuid(tenant_id, api_uuid)
@@ -1588,6 +1582,8 @@ class APIService:
         # 检查是否为系统接口
         if api.is_system:
             raise ValidationError("系统接口不可删除")
+
+        await self._assert_api_not_bound_by_sync(tenant_id, str(api.uuid))
         
         # 通知数据集管理接口将被删除（异步，不阻塞主流程）
         import asyncio
@@ -1600,10 +1596,59 @@ class APIService:
             )
         )
         
-        # 软删除
-        from datetime import datetime
-        api.deleted_at = resolve_business_datetime()
-        await api.save()
+        await api.delete()
+
+    @staticmethod
+    async def _assert_api_not_bound_by_sync(tenant_id: int, api_uuid: str) -> None:
+        """硬删前检查主数据同步绑定是否仍引用该接口 UUID。"""
+        from apps.master_data.models.master_data_sync_binding import (
+            CustomerSyncBinding,
+            EngineeringBomSyncBinding,
+            MaterialGroupSyncBinding,
+            MaterialMultiUnitSyncBinding,
+            MaterialSyncBinding,
+            MaterialUnitSyncBinding,
+            OperationSyncBinding,
+            StorageLocationSyncBinding,
+            SupplierSyncBinding,
+            WarehouseLocationRefSyncBinding,
+            WarehouseSyncBinding,
+        )
+
+        binding_models = (
+            ("客户同步", CustomerSyncBinding),
+            ("供应商同步", SupplierSyncBinding),
+            ("仓库同步", WarehouseSyncBinding),
+            ("库位同步", StorageLocationSyncBinding),
+            ("仓位参照同步", WarehouseLocationRefSyncBinding),
+            ("物料同步", MaterialSyncBinding),
+            ("物料多单位同步", MaterialMultiUnitSyncBinding),
+            ("计量单位同步", MaterialUnitSyncBinding),
+            ("物料分组同步", MaterialGroupSyncBinding),
+            ("工程BOM同步", EngineeringBomSyncBinding),
+            ("工序同步", OperationSyncBinding),
+        )
+        target = str(api_uuid or "").strip()
+        if not target:
+            return
+        for label, model in binding_models:
+            row = await model.filter(tenant_id=tenant_id).first()
+            if not row:
+                continue
+            if str(getattr(row, "api_uuid", "") or "").strip() == target:
+                raise ValidationError(
+                    f"接口仍被「{label}」引用，请先在对应同步设置中更换来源后再删除"
+                )
+            sources = getattr(row, "sources", None)
+            if isinstance(sources, list):
+                for item in sources:
+                    if not isinstance(item, dict):
+                        continue
+                    src_uuid = str(item.get("api_uuid") or item.get("uuid") or "").strip()
+                    if src_uuid == target:
+                        raise ValidationError(
+                            f"接口仍被「{label}」多来源配置引用，请先在对应同步设置中更换来源后再删除"
+                        )
     
     @staticmethod
     async def _notify_datasets(
@@ -1704,6 +1749,16 @@ class APIService:
         call_request_body = (
             _copy.deepcopy(api.request_body) if api.request_body else {}
         )
+        # 必须先合并测试/同步覆盖，再跑预置升级。
+        # 若先升级再 update(test_request.body)，同步传入的库内脏 body 会把
+        # createorg/空筛等又盖回去，导致接口调试（常传空/已改 body）正常、
+        # 物料管理同步异常。
+        if test_request.params:
+            call_request_params.update(_copy.deepcopy(test_request.params))
+        if test_request.body:
+            if not isinstance(call_request_body, dict):
+                call_request_body = {}
+            call_request_body.update(_copy.deepcopy(test_request.body))
 
         if conn_type in ("kingdee_cosmic", "kingdee_xinghan", "kingdee_ai_suite") and (
             is_cosmic_supplier_getsupplier_api(path=call_path, code=str(api.code or ""))
@@ -1780,6 +1835,19 @@ class APIService:
                 call_method = fields["method"]
                 call_request_body = fields.get("request_body") or {}
             api_path = call_path
+        elif conn_type == "kingdee_galaxy" and (
+            "query_material_group" in str(api.code or "").lower()
+        ):
+            from core.services.integration.kingdee_galaxy_api_presets import (
+                kingdee_galaxy_material_group_api_upgrade_fields,
+                material_group_preset_needs_upgrade as galaxy_material_group_preset_needs_upgrade,
+            )
+
+            if galaxy_material_group_preset_needs_upgrade(call_request_body, call_path):
+                fields = kingdee_galaxy_material_group_api_upgrade_fields()
+                call_path = str(fields["path"] or "").strip()
+                call_request_body = fields.get("request_body") or {}
+            api_path = call_path
         elif conn_type in ("kingdee_cosmic", "kingdee_xinghan", "kingdee_ai_suite") and (
             "query_warehouse" in str(api.code or "")
             or "bd_warehouse" in call_path.lower()
@@ -1842,6 +1910,52 @@ class APIService:
                 call_request_body = fields.get("request_body") or {}
                 call_request_params = fields.get("request_params") or {}
             api_path = call_path
+        elif conn_type in ("kingdee_cosmic", "kingdee_xinghan", "kingdee_ai_suite") and (
+            (
+                "query_material" in str(api.code or "")
+                and "group" not in str(api.code or "").lower()
+                and "unit" not in str(api.code or "").lower()
+            )
+            or "/bd_material/batchquery" in call_path.lower().replace("\\", "/")
+        ):
+            from core.services.integration.kingdee_cosmic_api_presets import (
+                kingdee_material_api_upgrade_fields,
+                material_preset_needs_upgrade,
+            )
+
+            if material_preset_needs_upgrade(
+                call_path,
+                call_request_body,
+                call_request_params,
+            ):
+                fields = kingdee_material_api_upgrade_fields()
+                call_path = str(fields["path"] or "").strip() or call_path
+                call_method = fields.get("method") or call_method or "POST"
+                call_request_body = fields.get("request_body") or call_request_body
+                if fields.get("request_params") is not None:
+                    call_request_params = fields.get("request_params") or {}
+            api_path = call_path
+        elif conn_type in ("kingdee_cosmic", "kingdee_xinghan", "kingdee_ai_suite") and (
+            "query_measureunits" in str(api.code or "")
+            or "bd_measureunits" in call_path.lower().replace("\\", "/")
+        ):
+            from core.services.integration.kingdee_cosmic_api_presets import (
+                kingdee_measureunits_api_upgrade_fields,
+                measureunits_preset_needs_upgrade,
+            )
+
+            if measureunits_preset_needs_upgrade(
+                call_path,
+                call_request_body,
+                call_request_params,
+            ):
+                fields = kingdee_measureunits_api_upgrade_fields()
+                call_path = str(fields["path"] or "").strip() or call_path
+                call_method = fields.get("method") or call_method or "POST"
+                call_request_body = fields.get("request_body") or call_request_body
+                if fields.get("request_params") is not None:
+                    call_request_params = fields.get("request_params") or {}
+            api_path = call_path
         path_lower = api_path.lower().replace("\\", "/")
         if "bd_supplier" in path_lower and "/batchquery" in path_lower:
             return {
@@ -1886,19 +2000,13 @@ class APIService:
         # 1. 合并请求头（测试请求头优先）
         request_headers = dict(api.request_headers or {})
         
-        # 2. 合并请求参数（测试参数优先；基于本次调用副本，不改库）
+        # 2/3. 请求参数与请求体：已在上方与 test_request 合并并完成预置升级
         request_params = (
             _copy.deepcopy(call_request_params) if call_request_params else {}
         )
-        if test_request.params:
-            request_params.update(test_request.params)
-        
-        # 3. 合并请求体（测试请求体优先；基于本次调用副本，不改库）
         request_body = (
             _copy.deepcopy(call_request_body) if call_request_body else {}
         )
-        if test_request.body:
-            request_body.update(test_request.body)
 
         cosmic_cfg = None
         is_cosmic_oauth = False

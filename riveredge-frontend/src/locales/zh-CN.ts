@@ -4144,7 +4144,30 @@ export default {
     '体系文件可登记发放、回收和宣贯',
   'pages.dashboard.updateLog.entries.qms-system-document-circulation-r01.description':
     '生效的体系文件可登记发放、回收和宣贯，列表可筛选待复审。未到复审日不会改文件状态，作废后仍可查看发放记录和未回收份数。',
-<<<<<<< HEAD
+  'pages.dashboard.updateLog.entries.material-group-infer-parent-by-code-r01.title':
+    '物料分组同步支持按编码智能归类',
+  'pages.dashboard.updateLog.entries.material-group-infer-parent-by-code-r01.description':
+    '同步物料分组弹窗可开启「按编码智能归类」：06.01、06.02 自动挂到 06，多级段同理；缺省祖先先占位再挂下级。默认关闭，不影响仅按映射父编码同步。',
+  'pages.dashboard.updateLog.entries.api-test-needreturndata-table-r01.title':
+    '接口测试响应表格支持分组信息查询',
+  'pages.dashboard.updateLog.entries.api-test-needreturndata-table-r01.description':
+    '星空 QueryGroupInfo（如物料分组）成功体在 Result.NeedReturnData。接口测试原先只解 data/items 等键，响应只剩 JSON。现已与同步解析对齐，可切「表格」展示分组行。',
+  'pages.dashboard.updateLog.entries.galaxy-material-group-querygroupinfo-r01.title':
+    '星空物料分组改用分组信息查询',
+  'pages.dashboard.updateLog.entries.galaxy-material-group-querygroupinfo-r01.description':
+    '金蝶查询物料分组预置改为 WebAPI「分组信息查询」QueryGroupInfo（UN_MaterialGroupStockGroup），不再走 ExecuteBillQuery / BD_MATERIALGROUP。加载常用接口或接口测试会自动升级路径与请求体；同步解析 Result.NeedReturnData，字段映射 FNUMBER/FNAME/FPARENTID。',
+  'pages.dashboard.updateLog.entries.connector-api-hard-delete-r01.title':
+    '应用连接器与接口管理改为硬删除',
+  'pages.dashboard.updateLog.entries.connector-api-hard-delete-r01.description':
+    '删除应用连接器或接口时不再软删占位。软删残留曾导致同 code 幽灵行、同步绑定仍指向已删 UUID（例如物料同步 yunxingkong_query_material 调试正常但同步失败）。现为硬删除；删除接口前若仍被同步绑定引用会明确拦截；新建同 code 会先清软删残留。',
+  'pages.dashboard.updateLog.entries.sync-api-test-parity-upgrade-order-r01.title':
+    '同步与接口调试出站对齐：先合并再升级预置',
+  'pages.dashboard.updateLog.entries.sync-api-test-parity-upgrade-order-r01.description':
+    '主数据/单据同步与接口管理共用 test_api。此前先升级预置再被同步脏请求体覆盖，造成接口调试正常、同步异常。现改为先合并同步参数再升级，并补齐物料/单位出站升级；星空嵌套错误与摊平行也会直接抛出原文。',
+  'pages.dashboard.updateLog.entries.material-group-sync-kingdee-error-unwrap-r01.title':
+    '物料分组同步不再把星空错误当成分组行',
+  'pages.dashboard.updateLog.entries.material-group-sync-kingdee-error-unwrap-r01.description':
+    '星空 ExecuteBillQuery 失败时常返回嵌套 Result 错误体。接口调试能看到真实原因，同步却曾摊成空编码行并提示缺少分组编码。现已剥开嵌套错误并直接抛出金蝶原文，避免物料管理与接口调试表现不一致。',
   'pages.dashboard.updateLog.entries.master-sync-galaxy-cosmic-audit-r01.title':
     '主数据同步星空/苍穹错绑与物料分组空拉修复',
   'pages.dashboard.updateLog.entries.master-sync-galaxy-cosmic-audit-r01.description':
@@ -4153,7 +4176,6 @@ export default {
     '物料同步空拉提示按接口类型区分',
   'pages.dashboard.updateLog.entries.material-sync-zero-fetch-source-hint-r01.description':
     '全量同步返回 0 行时，不再一律提示苍穹 createorg_number。绑的是星空 ExecuteBillQuery 会明确说明应改选「苍穹查询物料」；苍穹 batchQuery 还会清理勾选未填的空筛选项，避免误筛成 0 条。',
-=======
   'pages.dashboard.updateLog.entries.collab-function-category-presets-r01.title':
     '协同配置支持按功能域预置分类',
   'pages.dashboard.updateLog.entries.collab-function-category-presets-r01.description':
@@ -4182,7 +4204,6 @@ export default {
     '体系文件列表对齐三桶列宽',
   'pages.dashboard.updateLog.entries.kuaizhizao-system-documents-three-bucket-r01.description':
     '质量体系文件列表按三桶定宽：编号/版本/类型/体系/条款/复审/未回收 KeepWidth，标题吃余量；文件类型改 MarkerTag；状态右固定；行操作改为发放/履历/升版等双字目录文案。',
->>>>>>> 58e6ab9e4d23e2256fa5de0bcdfe5fc43cd8965e
   'pages.dashboard.updateLog.entries.menu-sync-prompt-relax-r01.title':
     '菜单更新提示不再频繁打扰',
   'pages.dashboard.updateLog.entries.menu-sync-prompt-relax-r01.description':
@@ -25122,6 +25143,13 @@ export default {
   'app.master-data.materials.multiUnitSyncField.conversionType': '换算类型',
   'app.master-data.materials.groupSyncFromSource': '同步物料分组',
   'app.master-data.materials.groupSyncHint': '从外部系统同步物料分组',
+  'app.master-data.materials.groupSyncInferParentByCode': '按编码智能归类',
+  'app.master-data.materials.groupSyncInferParentByCodeOn': '开启',
+  'app.master-data.materials.groupSyncInferParentByCodeOff': '关闭',
+  'app.master-data.materials.groupSyncInferParentByCodeHintOn':
+    '按编码段自动挂父级（如 06.01、06.02 归入 06）；缺省祖先会先占位创建，再挂下级。',
+  'app.master-data.materials.groupSyncInferParentByCodeHintOff':
+    '关闭时仅按字段映射的父分组编码挂接，不会按编码段自动推断。',
   'app.master-data.materials.groupSyncApiHint': '确认同步后将按字段映射写入物料分组',
   'app.master-data.materials.groupSyncDatasetHint': '确认同步后将按字段映射写入物料分组',
   'app.master-data.materials.groupSyncComplete': '同步完成：新建 {{created}}，更新 {{updated}}，跳过 {{skipped}}',

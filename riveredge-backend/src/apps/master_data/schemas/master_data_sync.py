@@ -57,6 +57,8 @@ class MasterDataSyncFromSourceRequest(BaseSchema):
     incremental: Optional[bool] = None
     """仅同步有效主数据（已审核未禁用）或未完成单据（已审核未关闭）。默认开启。"""
     active_only: bool = True
+    """物料分组：按编码段（如 06.01→06）智能推断父级；默认关闭，由同步弹窗勾选。"""
+    infer_parent_by_code: bool = False
 
 
 class MasterDataSyncFromSourceOut(BaseSchema):

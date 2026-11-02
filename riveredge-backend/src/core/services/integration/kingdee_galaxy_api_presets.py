@@ -26,6 +26,9 @@ EXECUTE_BILL_QUERY_PATH = (
     "Kingdee.BOS.WebApi.ServicesStub.DynamicFormService.ExecuteBillQuery.common.kdsvc"
 )
 VIEW_PATH = "Kingdee.BOS.WebApi.ServicesStub.DynamicFormService.View.common.kdsvc"
+QUERY_GROUP_INFO_PATH = (
+    "Kingdee.BOS.WebApi.ServicesStub.DynamicFormService.QueryGroupInfo.common.kdsvc"
+)
 
 # 销售订单 ExecuteBillQuery：表头 + 行（一行一明细）
 SAL_SALE_ORDER_LINE_FIELD_KEYS = (
@@ -56,12 +59,11 @@ UNIT_PRESET_CODE_SUFFIX = "query_unit"
 UNIT_QUERY_FIELD_KEYS = "FUNITID,FNumber,FName,FDocumentStatus,FForbidStatus"
 
 MATERIAL_GROUP_PRESET_CODE_SUFFIX = "query_material_group"
-# 分组树字段因金蝶版本差异大：勿默认带 FParentId.FNumber / 状态列，否则整次查询失败只回 1 条错误对象
-MATERIAL_GROUP_QUERY_FIELD_KEYS = "FID,FNumber,FName"
-# 分组主数据常见无「已审核」语义；仅排除禁用，避免 FilterString 把全部分组滤空
-MATERIAL_GROUP_ACTIVE_FILTER = "FForbidStatus='A'"
-MATERIAL_GROUP_ACTIVE_FILTER_MARKER = "FForbidStatus='A'"
-MATERIAL_GROUP_FIELD_KEYS_MARKER = "FNumber,FName"
+# 物料分组真源：WebAPI「分组信息查询」QueryGroupInfo（非 ExecuteBillQuery BD_MATERIALGROUP）。
+# 现场控制台样例：QueryGroupInfo("UN_MaterialGroupStockGroup", {FormId,GroupFieldKey,GroupPkIds,Ids})。
+# 勿与存货类别 BD_MATERIALCATEGORY、ExecuteBillQuery BD_MATERIALGROUP 混淆。
+MATERIAL_GROUP_FORM_ID = "UN_MaterialGroupStockGroup"
+MATERIAL_GROUP_QUERY_GROUP_FORM_ID = MATERIAL_GROUP_FORM_ID
 
 WAREHOUSE_PRESET_CODE_SUFFIX = "query_warehouse"
 WAREHOUSE_QUERY_FIELD_KEYS = (
@@ -691,8 +693,13 @@ def list_kingdee_galaxy_api_presets() -> List[KingdeeGalaxyApiPreset]:
         {
             "code_suffix": MATERIAL_GROUP_PRESET_CODE_SUFFIX,
             "name": "金蝶查询物料分组",
-            "description": "ExecuteBillQuery：物料分组（BD_MATERIALGROUP）",
-            "path": EXECUTE_BILL_QUERY_PATH,
+            "description": (
+                "QueryGroupInfo（分组信息查询）：FormId=UN_MaterialGroupStockGroup。"
+                "勿用 ExecuteBillQuery 查 BD_MATERIALGROUP（多数账套报对象不存在）；"
+                "勿与存货类别 BD_MATERIALCATEGORY 混淆。"
+                "响应取 Result.NeedReturnData；字段映射：FNUMBER→编码，FNAME→名称，FPARENTID→父分组。"
+            ),
+            "path": QUERY_GROUP_INFO_PATH,
             "method": "POST",
             "request_body": build_material_group_query_preset_body(),
         },
@@ -1042,18 +1049,34 @@ def build_unit_query_preset_body(
 
 def build_material_group_query_preset_body(
     *,
-    filter_string: str = MATERIAL_GROUP_ACTIVE_FILTER,
-    start_row: int = 0,
-    limit: int = 2000,
+    form_id: str = "",
+    group_field_key: str = "",
+    group_pk_ids: str = "",
+    ids: str = "",
 ) -> Dict[str, Any]:
-    return build_execute_bill_query_body(
-        form_id="BD_MATERIALGROUP",
-        field_keys=MATERIAL_GROUP_QUERY_FIELD_KEYS,
-        filter_string=filter_string,
-        order_string="FNumber ASC",
-        start_row=start_row,
-        limit=limit,
+    """星空分组信息查询：parameters = [formid, dataJson]。"""
+    data = {
+        "FormId": form_id,
+        "GroupFieldKey": group_field_key,
+        "GroupPkIds": group_pk_ids,
+        "Ids": ids,
+    }
+    return build_kdsvc_envelope(
+        [MATERIAL_GROUP_QUERY_GROUP_FORM_ID, json.dumps(data, ensure_ascii=False)]
     )
+
+
+def kingdee_galaxy_material_group_api_upgrade_fields() -> Dict[str, Any]:
+    return {
+        "path": QUERY_GROUP_INFO_PATH,
+        "method": "POST",
+        "request_body": build_material_group_query_preset_body(),
+        "description": (
+            "QueryGroupInfo（分组信息查询）：FormId=UN_MaterialGroupStockGroup。"
+            "勿用 ExecuteBillQuery 查 BD_MATERIALGROUP；"
+            "响应取 Result.NeedReturnData；FNUMBER/FNAME/FPARENTID 映射编码/名称/父分组。"
+        ),
+    }
 
 
 def build_sales_order_query_preset_body(
@@ -1200,23 +1223,39 @@ def master_data_scope_preset_needs_upgrade(request_body: Any) -> bool:
     return MASTER_DATA_APPROVED_STATUS_MARKER not in filter_string.replace(" ", "")
 
 
-def material_group_preset_needs_upgrade(request_body: Any) -> bool:
-    """物料分组预置：旧版 FieldKeys 含父级/状态列或仍用审核过滤时需升级。"""
-    query = _parse_execute_bill_query(request_body)
-    if query is None:
+def material_group_preset_needs_upgrade(
+    request_body: Any,
+    path: Any = None,
+) -> bool:
+    """物料分组预置：非 QueryGroupInfo / 非 UN_MaterialGroupStockGroup 时需升级。"""
+    path_l = str(path or "").lower().replace("\\", "/")
+    if path is not None and "querygroupinfo" not in path_l:
         return True
-    field_keys = str(query.get("FieldKeys") or query.get("fieldKeys") or "").replace(" ", "")
-    upper_keys = field_keys.upper()
-    if "PARENTID.FNUMBER" in upper_keys:
+    if not isinstance(request_body, dict):
         return True
-    if "FDOCUMENTSTATUS" in upper_keys or "FFORBIDSTATUS" in upper_keys:
+    params = request_body.get("parameters")
+    if not isinstance(params, list) or len(params) < 2:
         return True
-    if "FNUMBER" not in upper_keys or "FNAME" not in upper_keys:
+    first = str(params[0] or "").strip().upper()
+    if first != MATERIAL_GROUP_QUERY_GROUP_FORM_ID.upper():
         return True
-    filter_string = str(query.get("FilterString") or query.get("filterString") or "").replace(" ", "")
-    if "FDocumentStatus" in filter_string:
+    second = params[1]
+    query: Any = None
+    if isinstance(second, str):
+        try:
+            query = json.loads(second)
+        except json.JSONDecodeError:
+            return True
+    elif isinstance(second, dict):
+        query = second
+    if not isinstance(query, dict):
         return True
-    if MATERIAL_GROUP_ACTIVE_FILTER_MARKER.replace(" ", "") not in filter_string:
+    # ExecuteBillQuery 单参 JSON（含 FieldKeys/FilterString）一律升级
+    if "FieldKeys" in query or "fieldKeys" in query or "FilterString" in query:
+        return True
+    lowered = {str(k).lower() for k in query.keys()}
+    required = {"formid", "groupfieldkey", "grouppkids", "ids"}
+    if not required.issubset(lowered):
         return True
     return False
 

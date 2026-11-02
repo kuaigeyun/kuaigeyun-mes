@@ -441,13 +441,47 @@ function readCosmicPagedRowsOrEmpty(obj: Record<string, unknown>): unknown[] | n
   return hasPaging ? [] : null;
 }
 
-/** 与接口测试预览一致：解包 data.rows / items / records 等嵌套数组。 */
+/** 与接口测试预览 / 后端 sync_source_rows 一致：含 QueryGroupInfo NeedReturnData。 */
+function coerceArrayCandidate(value: unknown, depth: number): unknown[] | null {
+  if (Array.isArray(value)) {
+    return value;
+  }
+  if (
+    typeof value === 'string' &&
+    (value.trim().startsWith('[') || value.trim().startsWith('{'))
+  ) {
+    try {
+      const parsed = JSON.parse(value) as unknown;
+      if (Array.isArray(parsed)) {
+        return parsed;
+      }
+      if (isPlainObject(parsed) && depth < 2) {
+        return extractArrayFromObject(parsed, depth + 1);
+      }
+    } catch {
+      return null;
+    }
+  }
+  return null;
+}
+
 function extractArrayFromObject(body: Record<string, unknown>, depth = 0): unknown[] | null {
-  const candidates = ['data', 'items', 'rows', 'records', 'Results', 'result', 'list'];
+  const candidates = [
+    'data',
+    'items',
+    'rows',
+    'records',
+    'Results',
+    'result',
+    'Result',
+    'list',
+    'NeedReturnData',
+    'needReturnData',
+  ];
   for (const key of candidates) {
-    const value = body[key];
-    if (Array.isArray(value)) {
-      return value;
+    const hit = coerceArrayCandidate(body[key], depth);
+    if (hit != null) {
+      return hit;
     }
   }
   // 当前对象本身就是分页壳（或 rows: null）
