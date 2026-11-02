@@ -67,6 +67,9 @@ _WORKFLOW_BOOL_KEYS = (
     "audit_after_save",
 )
 
+# 仅继承 operate_body_wrap；submit_path/audit_path 按单据 im_* 不同，禁止跨单据继承
+_WORKFLOW_PATH_KEYS = ("operate_body_wrap",)
+
 
 def read_kingdee_push_workflow_bool(
     config: Dict[str, Any],
@@ -111,11 +114,93 @@ def merge_warehouse_kingdee_push_config(warehouse: Dict[str, Any], config_key: s
         purchase.get("bizoperator_operatornumber")
     ):
         out["pickeroperator_operatornumber"] = purchase["bizoperator_operatornumber"]
+    for key in _WORKFLOW_PATH_KEYS:
+        if _non_empty(out.get(key)):
+            continue
+        if key in purchase and _non_empty(purchase.get(key)):
+            out[key] = purchase[key]
     for key in _WORKFLOW_BOOL_KEYS:
         if key in out and out.get(key) is not None:
             continue
         if key in purchase and purchase.get(key) is not None:
             out[key] = purchase[key]
+    return out
+
+
+def finalize_kingdee_warehouse_im_push_config(
+    config: Dict[str, Any],
+    *,
+    default_submit_path: str,
+    default_audit_path: str,
+    default_body_wrap: Optional[str] = None,
+) -> Dict[str, Any]:
+    """采购/销售等 im_* 出站：与采购入库 push 对齐 submit/audit 路径与工作流开关。"""
+    submit_path = str(config.get("submit_path") or "").strip() or default_submit_path
+    audit_path = str(config.get("audit_path") or "").strip() or default_audit_path
+    out = {
+        **config,
+        "submit_path": submit_path,
+        "audit_path": audit_path,
+        "operate_body_wrap": str(config.get("operate_body_wrap") or "data").strip() or "data",
+        "submit_after_save": read_kingdee_push_workflow_bool(
+            config, "submit_after_save", default=True
+        ),
+        "audit_after_save": read_kingdee_push_workflow_bool(
+            config, "audit_after_save", default=True
+        ),
+    }
+    if default_body_wrap:
+        out["body_wrap"] = str(config.get("body_wrap") or default_body_wrap).strip() or default_body_wrap
+    return out
+
+
+def _haystack(api: Any) -> str:
+    return f"{getattr(api, 'path', '')} {getattr(api, 'code', '')} {getattr(api, 'name', '')}".lower()
+
+
+async def attach_im_operate_apis_from_save_binding(
+    tenant_id: int,
+    config: Dict[str, Any],
+    *,
+    im_bill: str,
+) -> Dict[str, Any]:
+    """Save 走接口库时，在同连接器上解析 batchSubmit / batchAudit（与 batchAdd 同一换票通道）。"""
+    out = dict(config)
+    save_uuid = str(out.get("save_api_uuid") or "").strip()
+    if not save_uuid:
+        return out
+    try:
+        from core.models.api import API
+
+        save_api = await API.filter(tenant_id=tenant_id, uuid=save_uuid).first()
+        if not save_api or not getattr(save_api, "integration_config_id", None):
+            return out
+        conn_id = int(save_api.integration_config_id)
+        apis = await API.filter(
+            tenant_id=tenant_id,
+            integration_config_id=conn_id,
+            deleted_at__isnull=True,
+            is_active=True,
+            sync_direction="push",
+        ).all()
+        hint = str(im_bill or "").strip().lower()
+        for api in apis:
+            hay = _haystack(api).replace("_", "")
+            if hint and hint.replace("_", "") not in hay:
+                continue
+            path = str(getattr(api, "path", None) or "").strip()
+            if "batchsubmit" in hay:
+                out["submit_api_uuid"] = str(api.uuid)
+                if not str(out.get("submit_path") or "").strip() and path:
+                    out["submit_path"] = path
+            if "billbatchaudit" in hay or (
+                "batchaudit" in hay and "unaudit" not in hay
+            ):
+                out["audit_api_uuid"] = str(api.uuid)
+                if not str(out.get("audit_path") or "").strip() and path:
+                    out["audit_path"] = path
+    except Exception:
+        return out
     return out
 
 
@@ -232,6 +317,14 @@ async def enrich_kingdee_warehouse_push_config(
     """推送前：采购入库头字段继承、Save 样例、连接器组织编码。"""
     out = dict(config)
     out = await _merge_header_from_save_api(tenant_id, out)
+    for key in _WORKFLOW_BOOL_KEYS:
+        if out.get(key) is None:
+            out[key] = True
+    form_id = str(out.get("form_id") or "").strip()
+    if form_id.startswith("im_"):
+        out = await attach_im_operate_apis_from_save_binding(
+            tenant_id, out, im_bill=form_id
+        )
     if _has_org(out):
         return out
     from core.models.integration_config import IntegrationConfig

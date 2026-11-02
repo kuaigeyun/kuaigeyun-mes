@@ -13,6 +13,8 @@ _header_row_from_save_api_body = _mod._header_row_from_save_api_body
 _apply_entry_fallback_fields = _mod._apply_entry_fallback_fields
 purinbill_save_sample_has_real_codes = _mod.purinbill_save_sample_has_real_codes
 read_kingdee_push_workflow_bool = _mod.read_kingdee_push_workflow_bool
+finalize_kingdee_warehouse_im_push_config = _mod.finalize_kingdee_warehouse_im_push_config
+merge_warehouse_kingdee_push_config = _mod.merge_warehouse_kingdee_push_config
 
 
 def test_header_row_unwraps_data_dict_purinbill_add():
@@ -108,3 +110,15 @@ def test_read_kingdee_push_workflow_bool_null_means_default_true():
 def test_read_kingdee_push_workflow_bool_explicit_false():
     cfg = {"submit_after_save": False}
     assert read_kingdee_push_workflow_bool(cfg, "submit_after_save", default=True) is False
+
+
+def test_finalize_im_push_config_sets_salout_defaults():
+    out = finalize_kingdee_warehouse_im_push_config(
+        {},
+        default_submit_path="kapi/v2/im/im_saloutbill/batchSubmit",
+        default_audit_path="kapi/v2/im/im_saloutbill/batchAudit",
+        default_body_wrap="data_list",
+    )
+    assert out["submit_after_save"] is True
+    assert out["body_wrap"] == "data_list"
+    assert "batchSubmit" in out["submit_path"]

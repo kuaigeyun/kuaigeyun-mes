@@ -639,6 +639,12 @@ SYSTEM_DICTIONARIES: List[Dict[str, Any]] = [
             {"label": "调拨", "value": "调拨", "description": "调拨入库", "sort_order": 2},
             {"label": "样品", "value": "样品", "description": "样品入库", "sort_order": 3},
             {"label": "报废", "value": "报废", "description": "报废相关入库", "sort_order": 4},
+            {
+                "label": "生产完工入库",
+                "value": "生产完工入库",
+                "description": "生产完工成品或其他物料入库",
+                "sort_order": 5,
+            },
             {"label": "其他", "value": "其他", "description": "其他原因入库", "sort_order": 99},
         ],
     },

@@ -42,8 +42,8 @@ from core.utils.timezone_utils import (
 )
 from core.services.integration.kingdee_warehouse_document_push_config import (
     enrich_kingdee_warehouse_push_config,
+    finalize_kingdee_warehouse_im_push_config,
     merge_warehouse_kingdee_push_config,
-    read_kingdee_push_workflow_bool,
 )
 from core.services.integration.kingdee_warehouse_push_routing import (
     PURCHASE_RECEIPT_BASE_KEY,
@@ -483,6 +483,10 @@ class KingdeePurchaseReceiptPushService:
         config: Dict[str, Any],
         dry_run: bool = False,
     ) -> Dict[str, Any]:
+        config = {
+            **config,
+            "form_id": str(config.get("form_id") or DEFAULT_FORM_ID).strip() or DEFAULT_FORM_ID,
+        }
         config = await enrich_kingdee_warehouse_push_config(tenant_id, config)
         config = await self._apply_add2_acceptor_field(tenant_id, config)
         form_id = str(config.get("form_id") or DEFAULT_FORM_ID).strip() or DEFAULT_FORM_ID
@@ -559,24 +563,16 @@ class KingdeePurchaseReceiptPushService:
             unit_hint=first_unit or None,
             unit_code_map=unit_code_map,
         )
-        submit_path = str(config.get("submit_path") or "").strip() or DEFAULT_SUBMIT_PATH
-        audit_path = str(config.get("audit_path") or "").strip() or DEFAULT_AUDIT_PATH
-        config = {
-            **config,
-            **units,
-            "api_unit_code_map": unit_code_map,
-            "save_path": save_path,
-            "submit_path": submit_path,
-            "audit_path": audit_path,
-            "operate_body_wrap": str(config.get("operate_body_wrap") or "data").strip() or "data",
-            # 保存后提交并审核，金蝶单据为已审核；缺省为开（与业务配置默认一致）
-            "submit_after_save": read_kingdee_push_workflow_bool(
-                config, "submit_after_save", default=True
-            ),
-            "audit_after_save": read_kingdee_push_workflow_bool(
-                config, "audit_after_save", default=True
-            ),
-        }
+        config = finalize_kingdee_warehouse_im_push_config(
+            {
+                **config,
+                **units,
+                "api_unit_code_map": unit_code_map,
+                "save_path": save_path,
+            },
+            default_submit_path=DEFAULT_SUBMIT_PATH,
+            default_audit_path=DEFAULT_AUDIT_PATH,
+        )
 
         location_number_by_item_id = await build_kingdee_location_number_by_item_id(
             tenant_id,

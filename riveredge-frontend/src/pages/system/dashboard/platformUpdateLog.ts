@@ -44,6 +44,7 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+<<<<<<< HEAD
     id: 'material-group-infer-parent-by-code-r01',
     date: '2026-11-02',
     type: 'feature',
@@ -89,6 +90,82 @@ export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
     titleKey: 'pages.dashboard.updateLog.entries.material-group-sync-kingdee-error-unwrap-r01.title',
     descriptionKey:
       'pages.dashboard.updateLog.entries.material-group-sync-kingdee-error-unwrap-r01.description',
+=======
+    id: 'kingdee-salout-operate-connection-retry-r01',
+    date: '2026-11-02',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.kingdee-salout-operate-connection-retry-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.kingdee-salout-operate-connection-retry-r01.description',
+  },
+  {
+    id: 'kingdee-salout-batchsubmit-failcount-r01',
+    date: '2026-11-02',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.kingdee-salout-batchsubmit-failcount-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.kingdee-salout-batchsubmit-failcount-r01.description',
+  },
+  {
+    id: 'kingdee-salout-submit-audit-like-purin-r01',
+    date: '2026-11-02',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.kingdee-salout-submit-audit-like-purin-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.kingdee-salout-submit-audit-like-purin-r01.description',
+  },
+  {
+    id: 'kingdee-salout-submit-audit-default-r01',
+    date: '2026-11-02',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.kingdee-salout-submit-audit-default-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.kingdee-salout-submit-audit-default-r01.description',
+  },
+  {
+    id: 'sales-delivery-sync-binding-migration-r01',
+    date: '2026-11-02',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.sales-delivery-sync-binding-migration-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.sales-delivery-sync-binding-migration-r01.description',
+  },
+  {
+    id: 'sales-delivery-confirm-receivable-tx-r01',
+    date: '2026-11-02',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.sales-delivery-confirm-receivable-tx-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.sales-delivery-confirm-receivable-tx-r01.description',
+  },
+  {
+    id: 'sales-delivery-create-fifo-batch-r01',
+    date: '2026-11-02',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.sales-delivery-create-fifo-batch-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.sales-delivery-create-fifo-batch-r01.description',
+  },
+  {
+    id: 'sales-delivery-create-batch-select-r01',
+    date: '2026-11-02',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.sales-delivery-create-batch-select-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.sales-delivery-create-batch-select-r01.description',
+  },
+  {
+    id: 'material-list-search-batch-no-r01',
+    date: '2026-11-02',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.material-list-search-batch-no-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.material-list-search-batch-no-r01.description',
+  },
+  {
+    id: 'other-inbound-reason-production-finished-r01',
+    date: '2026-11-02',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.other-inbound-reason-production-finished-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.other-inbound-reason-production-finished-r01.description',
+>>>>>>> 021accd566ded9f210b9a277d83224bb1e9529b6
   },
   {
     id: 'master-sync-galaxy-cosmic-audit-r01',
@@ -287,6 +364,14 @@ export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
     type: 'improvement',
     titleKey: 'pages.dashboard.updateLog.entries.menu-sync-prompt-relax-r01.title',
     descriptionKey: 'pages.dashboard.updateLog.entries.menu-sync-prompt-relax-r01.description',
+  },
+  {
+    id: 'mobile-tenant-header-sync-r01',
+    date: '2026-11-02',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.mobile-tenant-header-sync-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.mobile-tenant-header-sync-r01.description',
   },
   {
     id: 'sales-order-push-delivery-capability-r01',

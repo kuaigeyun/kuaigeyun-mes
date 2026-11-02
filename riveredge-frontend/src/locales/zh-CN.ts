@@ -4071,6 +4071,9 @@ export default {
     '付款单列表金额为零时报错',
   'pages.dashboard.updateLog.entries.payment-voucher-response-total-ge0-r01.description':
     '应付剩余对齐后草稿付款总额可为 0；列表/详情响应改为允许大于等于 0，新建编辑仍须大于 0。收款单同步。',
+  'pages.dashboard.updateLog.entries.mobile-tenant-header-sync-r01.title': '移动端登录与消息组织上下文修复',
+  'pages.dashboard.updateLog.entries.mobile-tenant-header-sync-r01.description':
+    '避免本地缓存的组织 ID 与登录会话不一致导致组织不存在或消息中心 403；App 账密登录不再误带过期组织。',
   'pages.dashboard.updateLog.entries.sales-order-push-delivery-capability-r01.title': '销售订单直接下推出库修复',
   'pages.dashboard.updateLog.entries.sales-order-push-delivery-capability-r01.description':
     '修复下推销售出库时门禁校验误引用未赋值变量导致报错的问题。',
@@ -4144,6 +4147,7 @@ export default {
     '体系文件可登记发放、回收和宣贯',
   'pages.dashboard.updateLog.entries.qms-system-document-circulation-r01.description':
     '生效的体系文件可登记发放、回收和宣贯，列表可筛选待复审。未到复审日不会改文件状态，作废后仍可查看发放记录和未回收份数。',
+<<<<<<< HEAD
   'pages.dashboard.updateLog.entries.material-group-infer-parent-by-code-r01.title':
     '物料分组同步支持按编码智能归类',
   'pages.dashboard.updateLog.entries.material-group-infer-parent-by-code-r01.description':
@@ -4168,6 +4172,8 @@ export default {
     '物料分组同步不再把星空错误当成分组行',
   'pages.dashboard.updateLog.entries.material-group-sync-kingdee-error-unwrap-r01.description':
     '星空 ExecuteBillQuery 失败时常返回嵌套 Result 错误体。接口调试能看到真实原因，同步却曾摊成空编码行并提示缺少分组编码。现已剥开嵌套错误并直接抛出金蝶原文，避免物料管理与接口调试表现不一致。',
+=======
+>>>>>>> 021accd566ded9f210b9a277d83224bb1e9529b6
   'pages.dashboard.updateLog.entries.master-sync-galaxy-cosmic-audit-r01.title':
     '主数据同步星空/苍穹错绑与物料分组空拉修复',
   'pages.dashboard.updateLog.entries.master-sync-galaxy-cosmic-audit-r01.description':
@@ -17814,6 +17820,7 @@ export default {
   'app.kuaizhizao.warehouseOtherInbound.reason.transfer': '调拨',
   'app.kuaizhizao.warehouseOtherInbound.reason.sample': '样品',
   'app.kuaizhizao.warehouseOtherInbound.reason.scrap': '报废',
+  'app.kuaizhizao.warehouseOtherInbound.reason.productionFinished': '生产完工入库',
   'app.kuaizhizao.warehouseOtherInbound.reason.downgrade': '降级回用',
   'app.kuaizhizao.warehouseOtherInbound.reason.other': '其他',
   'app.kuaizhizao.warehouseOtherInbound.status.pending': '待入库',
@@ -33646,6 +33653,46 @@ export default {
     '修复付款申请「需上传付款凭证」下推后无效',
   'pages.dashboard.updateLog.entries.payment-require-voucher-persist-r01.description':
     '付款申请开启「是否需要上传付款凭证」后，下推或取单生成的付款单会正确带上该要求；确认过账时未上传凭证将被拦截，并回填历史已关联申请的付款单标志。',
+  'pages.dashboard.updateLog.entries.kingdee-salout-operate-connection-retry-r01.title':
+    '销售出库金蝶补提交与换票连接器',
+  'pages.dashboard.updateLog.entries.kingdee-salout-operate-connection-retry-r01.description':
+    'Save 走接口库时提交/审核与 Save 同一连接器换票；已推送关联的单据再次外推将补 batchSubmit/batchAudit，外推结果文案标明是否已提交/已审核。',
+  'pages.dashboard.updateLog.entries.kingdee-salout-batchsubmit-failcount-r01.title':
+    '金蝶 batchSubmit 失败数识别与出库提交预置',
+  'pages.dashboard.updateLog.entries.kingdee-salout-batchsubmit-failcount-r01.description':
+    '销售出库 batchSubmit 返回 data.failCount 或 successCount 为 0 时不再误判成功；接口库常用预置增加销售出库 batchSubmit 与 batchAudit 样例（data 含 id、ids、billno）。',
+  'pages.dashboard.updateLog.entries.kingdee-salout-submit-audit-like-purin-r01.title':
+    '销售出库推金蝶对齐采购入库提交审核',
+  'pages.dashboard.updateLog.entries.kingdee-salout-submit-audit-like-purin-r01.description':
+    '与采购入库相同：batchAdd 保存后自动 batchSubmit、batchAudit；Save 走接口库时在同连接器解析提交/审核接口并用同一换票通道调用，避免只落暂存。',
+  'pages.dashboard.updateLog.entries.kingdee-salout-submit-audit-default-r01.title':
+    '销售出库推金蝶默认可提交审核',
+  'pages.dashboard.updateLog.entries.kingdee-salout-submit-audit-default-r01.description':
+    'batchAdd 仅落暂存时，外推编排与配置补齐默认在保存后调用 batchSubmit、batchAudit；若业务配置显式关闭 submit_after_save / audit_after_save 则仍为暂存并在推送结果提示。',
+  'pages.dashboard.updateLog.entries.sales-delivery-sync-binding-migration-r01.title':
+    '销售出库确认与外推绑定表',
+  'pages.dashboard.updateLog.entries.sales-delivery-sync-binding-migration-r01.description':
+    '补齐销售出库出站绑定表迁移；确认出库后无感外推异常不再误报为应收失败，并在响应中提示外推问题。',
+  'pages.dashboard.updateLog.entries.sales-delivery-confirm-receivable-tx-r01.title':
+    '销售出库确认自动生成应收与预收核销',
+  'pages.dashboard.updateLog.entries.sales-delivery-confirm-receivable-tx-r01.description':
+    '出库过账后创建应收不再嵌套外层事务，并登记出库与应收的加载关联，避免确认成功却提示自动生成应收或核销预收失败。',
+  'pages.dashboard.updateLog.entries.sales-delivery-create-fifo-batch-r01.title':
+    '新建销售出库默认选中 FIFO 建议批号',
+  'pages.dashboard.updateLog.entries.sales-delivery-create-fifo-batch-r01.description':
+    '选仓加载在库批号后按先入先出规则自动带出应优先批次，下拉标注建议 FIFO，减少防呆拦截。',
+  'pages.dashboard.updateLog.entries.sales-delivery-create-batch-select-r01.title':
+    '新建销售出库可选批次号',
+  'pages.dashboard.updateLog.entries.sales-delivery-create-batch-select-r01.description':
+    '空白建销售出库单与确认出库一致：租户启用批号管理时展示批次下拉并按仓加载在库批号，不再因物料未勾选批号管理而只显示横线。',
+  'pages.dashboard.updateLog.entries.material-list-search-batch-no-r01.title':
+    '物料管理支持按批号筛选',
+  'pages.dashboard.updateLog.entries.material-list-search-batch-no-r01.description':
+    '物料列表搜索条件增加批号字段，按批号台账模糊匹配并列出对应物料。',
+  'pages.dashboard.updateLog.entries.other-inbound-reason-production-finished-r01.title':
+    '其他入库新增原因类型生产完工入库',
+  'pages.dashboard.updateLog.entries.other-inbound-reason-production-finished-r01.description':
+    '系统字典 INBOUND_REASON_TYPE 预置「生产完工入库」；打开新建其他入库单时会自动同步到租户字典。',
   'pages.dashboard.updateLog.entries.kingdee-other-inbound-outinv-fallback-r01.title':
     '金蝶其他入库推送补齐出库库存类型状态',
   'pages.dashboard.updateLog.entries.kingdee-other-inbound-outinv-fallback-r01.description':

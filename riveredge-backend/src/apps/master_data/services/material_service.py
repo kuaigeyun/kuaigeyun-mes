@@ -2507,6 +2507,7 @@ class MaterialService:
         brand: Optional[str] = None,
         model: Optional[str] = None,
         base_unit: Optional[str] = None,
+        batch_no: Optional[str] = None,
         sort_by: Optional[str] = None,
         sort_order: Optional[str] = None,
         no_group: Optional[bool] = None,
@@ -2535,6 +2536,7 @@ class MaterialService:
             brand: 品牌（可选，模糊匹配）
             model: 型号（可选，模糊匹配）
             base_unit: 基础单位（可选，精确匹配）
+            batch_no: 批号（可选，模糊匹配批号台账，返回拥有该批号的物料）
             ids: 按物料主键批量精确查询（可选，用于 BOM 等场景补齐名称）
 
         Returns:
@@ -2636,6 +2638,21 @@ class MaterialService:
         if model:
             # 模糊匹配型号
             query = query.filter(model__icontains=model)
+
+        if batch_no:
+            from apps.master_data.models.material_batch import MaterialBatch
+
+            bn = str(batch_no or "").strip()
+            if bn:
+                material_ids = await MaterialBatch.filter(
+                    tenant_id=tenant_id,
+                    batch_no__icontains=bn,
+                    deleted_at__isnull=True,
+                ).values_list("material_id", flat=True)
+                unique_material_ids = list(dict.fromkeys(int(mid) for mid in material_ids if mid))
+                if not unique_material_ids:
+                    return MaterialListResponse(items=[], total=0)
+                query = query.filter(id__in=unique_material_ids)
 
         from apps.master_data.services.master_data_list_core import (
             apply_master_crud_created_date_range,

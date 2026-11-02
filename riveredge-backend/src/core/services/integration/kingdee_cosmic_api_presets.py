@@ -1350,6 +1350,40 @@ def build_im_saloutbill_batch_add_preset() -> KingdeeCosmicApiPreset:
     }
 
 
+def build_im_saloutbill_batch_submit_preset() -> KingdeeCosmicApiPreset:
+    return {
+        "code_suffix": "batch_submit_im_saloutbill",
+        "name": "苍穹销售出库单批量提交",
+        "description": (
+            f"库存管理销售出库单批量提交（开放平台 API 编码 batchSubmit）。"
+            f"请求地址 /v2/im/{BIZ_IM_SALOUTBILL}/batchSubmit。"
+            "请求体 data 为 Map，含 id、ids、billno（与 batchAdd 返回内码/单号一致）；"
+            "快格云外推 batchAdd 保存成功后自动调用，再 batchAudit。"
+            "返回 data.failCount / successCount 非 0 时视为失败。"
+        ),
+        "path": IM_SALOUTBILL_BATCH_SUBMIT_PATH,
+        "method": "POST",
+        "sync_direction": "push",
+        "request_body": _build_im_batch_operate_sample_body(billno="LOCAL-SO-BILLNO"),
+    }
+
+
+def build_im_saloutbill_batch_audit_preset() -> KingdeeCosmicApiPreset:
+    return {
+        "code_suffix": "batch_audit_im_saloutbill",
+        "name": "苍穹销售出库单批量审核",
+        "description": (
+            f"库存管理销售出库单批量审核（开放平台 API 编码 batchAudit）。"
+            f"请求地址 /v2/im/{BIZ_IM_SALOUTBILL}/batchAudit。"
+            "请求体 data 为 Map，含 id、ids、billno（与 batchSubmit 相同形态）。"
+        ),
+        "path": IM_SALOUTBILL_BATCH_AUDIT_PATH,
+        "method": "POST",
+        "sync_direction": "push",
+        "request_body": _build_im_batch_operate_sample_body(billno="LOCAL-SO-BILLNO"),
+    }
+
+
 def build_im_otheroutbill_batch_add_sample_body() -> Dict[str, Any]:
     """
     其他出库单批量新增最小可编辑样例（开放平台 im_otheroutbill/batchAdd）。
@@ -1727,6 +1761,8 @@ def list_kingdee_cosmic_api_presets() -> List[KingdeeCosmicApiPreset]:
         build_im_purinbill_add_preset(),
         build_im_purinbill_add2_preset(),
         build_im_saloutbill_batch_add_preset(),
+        build_im_saloutbill_batch_submit_preset(),
+        build_im_saloutbill_batch_audit_preset(),
         build_im_otheroutbill_batch_add_preset(),
         build_im_otheroutbill_batch_submit_preset(),
         build_im_otheroutbill_billbatch_audit_preset(),

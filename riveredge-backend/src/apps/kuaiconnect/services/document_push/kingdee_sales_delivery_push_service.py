@@ -31,6 +31,8 @@ from core.services.integration.document_push_pipeline import (
 from core.services.integration.kingdee_cosmic_api_presets import (
     BIZ_IM_SALOUTBILL,
     IM_SALOUTBILL_BATCH_ADD_PATH,
+    IM_SALOUTBILL_BATCH_AUDIT_PATH,
+    IM_SALOUTBILL_BATCH_SUBMIT_PATH,
 )
 from core.utils.timezone_utils import (
     resolve_business_datetime,
@@ -40,14 +42,16 @@ from core.utils.timezone_utils import (
 )
 from core.services.integration.kingdee_warehouse_document_push_config import (
     enrich_kingdee_warehouse_push_config,
+    finalize_kingdee_warehouse_im_push_config,
     merge_warehouse_kingdee_push_config,
-    read_kingdee_push_workflow_bool,
 )
 from infra.exceptions.exceptions import BusinessLogicError
 from infra.services.business_config_service import BusinessConfigService
 
 DEFAULT_FORM_ID = BIZ_IM_SALOUTBILL
 DEFAULT_SAVE_PATH = IM_SALOUTBILL_BATCH_ADD_PATH
+DEFAULT_SUBMIT_PATH = IM_SALOUTBILL_BATCH_SUBMIT_PATH
+DEFAULT_AUDIT_PATH = IM_SALOUTBILL_BATCH_AUDIT_PATH
 TARGET_TYPE = "kingdee_im_saloutbill"
 TARGET_PROFILE = "kingdee_im_saloutbill"
 SOURCE_TYPE = "sales_delivery"
@@ -484,19 +488,39 @@ class KingdeeSalesDeliveryPushService:
             deleted_at__isnull=True,
         ).order_by("id")
 
-        already_pushed = await DocumentRelation.filter(
+        relation = await DocumentRelation.filter(
             tenant_id=tenant_id,
             source_type=SOURCE_TYPE,
             source_id=sales_delivery_id,
             target_type=TARGET_TYPE,
-        ).exists()
+        ).first()
+        already_pushed = relation is not None
         skip_reason = sales_delivery_push_skip_reason(
             delivery,
-            already_pushed=already_pushed,
+            already_pushed=False,
             items=list(items),
         )
         if skip_reason:
             return {"success": True, "skipped": True, "message": skip_reason}
+
+        if already_pushed and relation is not None:
+            try:
+                return await self._kingdee_submit_audit_only(
+                    tenant_id=tenant_id,
+                    config=config,
+                    relation=relation,
+                    dry_run=dry_run,
+                )
+            except Exception as exc:
+                logger.warning(
+                    "销售出库补提交/审核金蝶失败 tenant_id={} sales_delivery_id={} err={}",
+                    tenant_id,
+                    sales_delivery_id,
+                    exc,
+                )
+                if bool(config.get("fail_on_error", False)):
+                    raise BusinessLogicError(f"金蝶销售出库补提交/审核失败：{exc}")
+                return {"success": False, "message": str(exc)}
 
         try:
             return await self._push_now(
@@ -523,6 +547,45 @@ class KingdeeSalesDeliveryPushService:
         warehouse = (biz_config.get("parameters", {}) or {}).get("warehouse", {}) or {}
         return merge_warehouse_kingdee_push_config(warehouse, "kingdee_sales_delivery_push")
 
+    async def _kingdee_submit_audit_only(
+        self,
+        *,
+        tenant_id: int,
+        config: Dict[str, Any],
+        relation: DocumentRelation,
+        dry_run: bool,
+    ) -> Dict[str, Any]:
+        """已有关联时只调 batchSubmit / batchAudit（修复金蝶仍暂存/已提交未审核）。"""
+        config = {
+            **config,
+            "form_id": str(config.get("form_id") or DEFAULT_FORM_ID).strip() or DEFAULT_FORM_ID,
+        }
+        config = await enrich_kingdee_warehouse_push_config(tenant_id, config)
+        config = finalize_kingdee_warehouse_im_push_config(
+            config,
+            default_submit_path=DEFAULT_SUBMIT_PATH,
+            default_audit_path=DEFAULT_AUDIT_PATH,
+            default_body_wrap="data_list",
+        )
+        bill_no = str(relation.target_code or "").strip()
+        bill_id = int(relation.target_id or 0)
+        if dry_run:
+            return {
+                "success": True,
+                "dry_run": True,
+                "message": f"将补金蝶提交/审核 bill_no={bill_no or bill_id}",
+                "bill_no": bill_no,
+                "bill_id": bill_id,
+            }
+        return await DocumentPushPipeline().cosmic_im_submit_audit_only(
+            tenant_id=tenant_id,
+            connector_type="kingdee_cosmic",
+            config=config,
+            form_id=str(config.get("form_id") or DEFAULT_FORM_ID).strip() or DEFAULT_FORM_ID,
+            bill_id=bill_id,
+            bill_no=bill_no,
+        )
+
     async def _push_now(
         self,
         *,
@@ -533,6 +596,10 @@ class KingdeeSalesDeliveryPushService:
         config: Dict[str, Any],
         dry_run: bool = False,
     ) -> Dict[str, Any]:
+        config = {
+            **config,
+            "form_id": str(config.get("form_id") or DEFAULT_FORM_ID).strip() or DEFAULT_FORM_ID,
+        }
         config = await enrich_kingdee_warehouse_push_config(tenant_id, config)
         form_id = str(config.get("form_id") or DEFAULT_FORM_ID).strip() or DEFAULT_FORM_ID
         save_path = str(config.get("save_path") or DEFAULT_SAVE_PATH).strip() or DEFAULT_SAVE_PATH
@@ -638,12 +705,6 @@ class KingdeeSalesDeliveryPushService:
             unit_hint=first_unit or None,
             unit_code_map=unit_code_map,
         )
-        submit_path = str(config.get("submit_path") or "").strip() or (
-            f"kapi/v2/im/{BIZ_IM_SALOUTBILL}/batchSubmit"
-        )
-        audit_path = str(config.get("audit_path") or "").strip() or (
-            f"kapi/v2/im/{BIZ_IM_SALOUTBILL}/batchAudit"
-        )
         # 结算币别：配置 / 单据币种 / CNY（开放平台字段名 settlecurrency_number）
         settle_currency = str(
             config.get("settlecurrency_number")
@@ -651,28 +712,20 @@ class KingdeeSalesDeliveryPushService:
             or getattr(delivery, "currency_code", None)
             or "CNY"
         ).strip() or "CNY"
-        config = {
-            **config,
-            **units,
-            "api_unit_code_map": unit_code_map,
-            "save_path": save_path,
-            # batchAdd：data 为单据数组；batchSubmit/batchAudit：data 为单对象 Map
-            "body_wrap": str(config.get("body_wrap") or "data_list").strip() or "data_list",
-            "operate_body_wrap": str(config.get("operate_body_wrap") or "data").strip()
-            or "data",
-            "submit_path": submit_path,
-            "audit_path": audit_path,
-            "settlecurrency_number": settle_currency,
-            "currency_number": str(config.get("currency_number") or settle_currency).strip()
-            or settle_currency,
-            # 与采购入库一致：保存成功后连提交、审核到已审核
-            "submit_after_save": read_kingdee_push_workflow_bool(
-                config, "submit_after_save", default=True
-            ),
-            "audit_after_save": read_kingdee_push_workflow_bool(
-                config, "audit_after_save", default=True
-            ),
-        }
+        config = finalize_kingdee_warehouse_im_push_config(
+            {
+                **config,
+                **units,
+                "api_unit_code_map": unit_code_map,
+                "save_path": save_path,
+                "settlecurrency_number": settle_currency,
+                "currency_number": str(config.get("currency_number") or settle_currency).strip()
+                or settle_currency,
+            },
+            default_submit_path=DEFAULT_SUBMIT_PATH,
+            default_audit_path=DEFAULT_AUDIT_PATH,
+            default_body_wrap="data_list",
+        )
 
         location_number_by_item_id = await build_kingdee_location_number_by_item_id(
             tenant_id,

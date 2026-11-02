@@ -205,6 +205,8 @@ export function resolveMaterialListParams(
   if (model) params.model = model;
   const baseUnit = pickOptionalString(search, 'baseUnit');
   if (baseUnit) params.baseUnit = baseUnit;
+  const batchNo = pickSearchString(searchFormValues, 'batchNo');
+  if (batchNo) params.batchNo = batchNo;
 
   return params;
 }

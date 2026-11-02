@@ -4293,6 +4293,13 @@ const MaterialsManagementPage: React.FC = () => {
         hideInTable: true,
       },
       {
+        title: t('app.master-data.batches.batchNo'),
+        dataIndex: 'batchNo',
+        hideInTable: true,
+        order: 15,
+        fieldProps: { allowClear: true },
+      },
+      {
         title: t('app.master-data.materials.enabledStatus'),
         dataIndex: 'isActive',
         hideInTable: true,

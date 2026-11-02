@@ -83,10 +83,12 @@ import {
 import { getPopupContainerInModal } from '../../../../../utils/modalEventIsolation';
 import {
   isMaterialBatchEntryEnabled,
+  isOutboundConfirmBatchLineEnabled,
   useWarehouseTrackingFlags,
 } from '../shared/warehouseTrackingFlags';
 import {
   loadBatchOptionsByMaterialId,
+  resolveOutboundConfirmBatchValue,
   type InventoryPickOption,
 } from './outboundConfirmInventoryOptions';
 import SplitByWarehouseModal, {
@@ -111,6 +113,13 @@ const defaultLineItem = {
 
 function batchOptionsCacheKey(materialId: number, warehouseId: number): string {
   return `${materialId}:${warehouseId}`;
+}
+
+function salesDeliveryCreateBatchLineEnabled(
+  trackingFlags: ReturnType<typeof useWarehouseTrackingFlags>,
+  batchManaged?: boolean | null,
+): boolean {
+  return isOutboundConfirmBatchLineEnabled('sales_delivery', trackingFlags, batchManaged);
 }
 
 /** 物料默认仓库列表按 priority 取首个有效仓 */
@@ -207,7 +216,7 @@ function SalesDeliveryCreateWarehouseCell({
   index: number;
   trackingFlags: ReturnType<typeof useWarehouseTrackingFlags>;
   clearLineWarehouseDependents: (index: number) => void;
-  ensureBatchOptions: (materialId: number, warehouseId: number) => Promise<void>;
+  ensureBatchOptions: (materialId: number, warehouseId: number, lineIndex: number) => Promise<void>;
   formRef: React.MutableRefObject<ProFormInstance | undefined>;
   t: (key: string, opts?: Record<string, unknown>) => string;
 }) {
@@ -251,8 +260,8 @@ function SalesDeliveryCreateWarehouseCell({
                 index,
                 'batch_managed',
               ]);
-              if (mid > 0 && isMaterialBatchEntryEnabled(trackingFlags, batchManaged)) {
-                void ensureBatchOptions(mid, whId);
+              if (mid > 0 && salesDeliveryCreateBatchLineEnabled(trackingFlags, batchManaged)) {
+                void ensureBatchOptions(mid, whId, index);
               }
             }
           }}
@@ -406,8 +415,20 @@ export const SalesDeliveryCreateModal: React.FC<SalesDeliveryCreateModalProps> =
     [t],
   );
 
+  const applyFifoPreferredBatchToLine = useCallback(
+    (lineIndex: number, opts: InventoryPickOption[]) => {
+      if (!formRef.current || !opts.length) return;
+      const current = formRef.current.getFieldValue(['items', lineIndex, 'batch_number']);
+      const picked = resolveOutboundConfirmBatchValue(current, opts);
+      if (picked) {
+        formRef.current.setFieldValue(['items', lineIndex, 'batch_number'], picked);
+      }
+    },
+    [],
+  );
+
   const ensureBatchOptions = useCallback(
-    async (materialId: number, warehouseId: number) => {
+    async (materialId: number, warehouseId: number, lineIndex: number) => {
       const mid = Number(materialId);
       const whId = Number(warehouseId);
       if (!(mid > 0) || !(whId > 0)) return;
@@ -415,15 +436,14 @@ export const SalesDeliveryCreateModal: React.FC<SalesDeliveryCreateModalProps> =
       setBatchOptionsLoadingKey(key);
       try {
         const map = await loadBatchOptionsByMaterialId([mid], whId, batchOptionLabel);
-        setBatchOptionsByKey((prev) => {
-          if (prev[key]) return prev;
-          return { ...prev, [key]: map[mid] ?? [] };
-        });
+        const opts = map[mid] ?? [];
+        setBatchOptionsByKey((prev) => ({ ...prev, [key]: opts }));
+        applyFifoPreferredBatchToLine(lineIndex, opts);
       } finally {
         setBatchOptionsLoadingKey((cur) => (cur === key ? null : cur));
       }
     },
-    [batchOptionLabel],
+    [applyFifoPreferredBatchToLine, batchOptionLabel],
   );
 
   const clearLineWarehouseDependents = useCallback((index: number) => {
@@ -516,8 +536,8 @@ export const SalesDeliveryCreateModal: React.FC<SalesDeliveryCreateModalProps> =
                 if (primaryWh) {
                   formRef.current?.setFieldValue(['items', index, 'warehouse_id'], primaryWh.id);
                   formRef.current?.setFieldValue(['items', index, 'warehouse_name'], primaryWh.name);
-                  if (isMaterialBatchEntryEnabled(trackingFlags, !!mat.batchManaged)) {
-                    void ensureBatchOptions(Number(mat.id), primaryWh.id);
+                  if (salesDeliveryCreateBatchLineEnabled(trackingFlags, !!mat.batchManaged)) {
+                    void ensureBatchOptions(Number(mat.id), primaryWh.id, index);
                   }
                 }
                 void applySalesDocumentLineMaterialPricing(formRef.current, index, mat, {
@@ -610,12 +630,17 @@ export const SalesDeliveryCreateModal: React.FC<SalesDeliveryCreateModalProps> =
               const materialId = Number(getFieldValue(['items', index, 'material_id']) || 0);
               const whId = Number(getFieldValue(['items', index, 'warehouse_id']) || 0);
               const batchManaged = !!getFieldValue(['items', index, 'batch_managed']);
-              if (!isMaterialBatchEntryEnabled(trackingFlags, batchManaged)) {
+              if (!salesDeliveryCreateBatchLineEnabled(trackingFlags, batchManaged)) {
                 return <span>—</span>;
               }
               const key =
                 materialId > 0 && whId > 0 ? batchOptionsCacheKey(materialId, whId) : '';
               const opts = key ? batchOptionsByKey[key] ?? [] : [];
+              const fifoTag = t('app.kuaizhizao.warehouseOutbound.confirm.batchPicker.fifoRecommended');
+              const selectOptions = opts.map((o) => ({
+                value: o.value,
+                label: o.fifoRecommended ? `${o.label} ${fifoTag}` : o.label,
+              }));
               const loading = !!key && batchOptionsLoadingKey === key;
               return (
                 <AntForm.Item name={[index, 'batch_number']} noStyle>
@@ -625,7 +650,7 @@ export const SalesDeliveryCreateModal: React.FC<SalesDeliveryCreateModalProps> =
                     allowClear
                     showSearch
                     optionFilterProp="label"
-                    options={opts}
+                    options={selectOptions}
                     loading={loading}
                     disabled={!(whId > 0) || !(materialId > 0)}
                     placeholder={
@@ -636,7 +661,7 @@ export const SalesDeliveryCreateModal: React.FC<SalesDeliveryCreateModalProps> =
                     getPopupContainer={getPopupContainerInModal}
                     onOpenChange={(openSel) => {
                       if (openSel && materialId > 0 && whId > 0 && !batchOptionsByKey[key]?.length) {
-                        void ensureBatchOptions(materialId, whId);
+                        void ensureBatchOptions(materialId, whId, index);
                       }
                     }}
                   />
@@ -765,10 +790,14 @@ export const SalesDeliveryCreateModal: React.FC<SalesDeliveryCreateModalProps> =
         it.batch_managed != null
           ? !!it.batch_managed
           : !!(material as Material | null)?.batchManaged;
-      if (
-        isMaterialBatchEntryEnabled(trackingFlags, batchManaged) &&
-        !String(it.batch_number ?? '').trim()
-      ) {
+      const materialId = Number(it.material_id) || 0;
+      const batchLine = salesDeliveryCreateBatchLineEnabled(trackingFlags, batchManaged);
+      const batchStrict = isMaterialBatchEntryEnabled(trackingFlags, batchManaged);
+      const batchKey =
+        materialId > 0 && lineWhId > 0 ? batchOptionsCacheKey(materialId, lineWhId) : '';
+      const batchOpts = batchKey ? batchOptionsByKey[batchKey] ?? [] : [];
+      const batchRequired = batchStrict || batchOpts.length > 0;
+      if (batchLine && batchRequired && !String(it.batch_number ?? '').trim()) {
         throw new Error(
           `${materialLabel}：${t('app.kuaizhizao.warehouseCommon.batchRequiredOutbound')}`,
         );
