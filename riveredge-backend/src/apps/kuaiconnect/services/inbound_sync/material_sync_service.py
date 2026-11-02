@@ -254,6 +254,7 @@ class MaterialSyncService:
             result = MasterDataSyncFromSourceOut()
             fetched_total = 0
             fetch_had_source_errors = False
+            last_source_api_path = ""
             for src in sources:
                 field_mapping = src.get("field_mapping") or {}
                 source_field_names = {
@@ -275,6 +276,8 @@ class MaterialSyncService:
                     elif isinstance(conv, dict):
                         conversion_entries = [{"field_name": "source_type", "mapping": conv}]
                     path_lower = str(getattr(api_obj, "path", "") or "").lower()
+                    if api_obj:
+                        last_source_api_path = path_lower
                     if api_obj and "/bd_material/batchquery" in path_lower.replace("\\", "/"):
                         from core.services.integration.kingdee_cosmic_api_presets import (
                             MATERIAL_SYNC_SELECT,
@@ -415,18 +418,33 @@ class MaterialSyncService:
             attach_sync_fetch_meta(result, fetched=fetched_total, since=since)
             if prerequisite_errors:
                 result.errors = (prerequisite_errors + list(result.errors))[:20]
-            # 已有接口异常时勿再盖 createorg 空拉文案（否则掩盖 NoneType 等真错）
+            # 已有接口异常时勿再盖空拉诊断文案（否则掩盖 NoneType 等真错）
             if (
                 since is None
                 and fetched_total == 0
                 and not (result.created or result.updated)
                 and not fetch_had_source_errors
             ):
-                zero_msg = (
-                    "源端未返回任何物料行（fetched=0）。"
-                    "云苍穹常见为集团创建物料再分配子公司，物料 batchQuery 的 data 勿写 createorg_number；"
-                    "请检查「苍穹查询物料」接口 request_body 是否仍含组织筛选项，或连接器换票后重试。"
-                )
+                path_norm = last_source_api_path.replace("\\", "/")
+                if "/bd_material/batchquery" in path_norm:
+                    zero_msg = (
+                        "源端未返回任何物料行（fetched=0）。"
+                        "云苍穹常见为集团创建物料再分配子公司，物料 batchQuery 的 data 勿写 createorg_number，"
+                        "也勿保留空的 id/number 等勾选未填项；"
+                        "请检查「苍穹查询物料」接口 request_body，或连接器换票后重试。"
+                    )
+                elif "executebillquery" in path_norm or path_norm.endswith(".kdsvc"):
+                    zero_msg = (
+                        "源端未返回任何物料行（fetched=0）。"
+                        "当前同步源是金蝶星空 ExecuteBillQuery（金蝶查询物料），不是苍穹 batchQuery；"
+                        "请确认星空连接器可访问且账套确有已审核未禁用物料。"
+                        "若应从云苍穹同步，请在同步配置中改选「苍穹查询物料」并重新映射 number/name 等字段。"
+                    )
+                else:
+                    zero_msg = (
+                        "源端未返回任何物料行（fetched=0）。"
+                        "请检查物料同步绑定的接口、连接器与请求体筛选条件。"
+                    )
                 result.errors = ([zero_msg] + list(result.errors))[:20]
             if binding:
                 if (result.failed and not (result.created or result.updated)) or (

@@ -328,6 +328,28 @@ def test_material_batchquery_strips_createorg_from_data():
     assert body["data"] == {"number": ["M1"]}
 
 
+def test_material_batchquery_strips_blank_checkbox_filters():
+    prepare = _mod.prepare_kingdee_cosmic_outbound
+    _, _, _, body = prepare(
+        {"org_number": "BU-00001"},
+        "https://x/kapi/v2/basedata/bd_material/batchQuery",
+        "POST",
+        {},
+        {
+            "data": {
+                "id": "",
+                "number": "",
+                "status": "C",
+                "createorg_number": 100,
+                "start_createtime": "",
+            },
+            "pageNo": 1,
+            "pageSize": 1000,
+        },
+    )
+    assert body["data"] == {"status": "C"}
+
+
 def test_material_batchquery_strips_createorg_from_top_level_and_params():
     prepare = _mod.prepare_kingdee_cosmic_outbound
     _, _, params, body = prepare(
@@ -363,6 +385,29 @@ def test_material_batchquery_keeps_management_org_number_in_data():
     )
     assert body["data"]["org_number"] == ["BU-00001"]
     assert body["data"]["number"] == ["M1"]
+
+
+def test_material_group_batchquery_strips_createorg_and_blank_filters():
+    """物料分类 batchQuery 与物料同契约：剥离 createorg 与空筛选项。"""
+    prepare = _mod.prepare_kingdee_cosmic_outbound
+    _, _, _, body = prepare(
+        {"org_number": "100"},
+        "https://x/kapi/v2/basedata/bd_materialgroup/batchQuery",
+        "POST",
+        {},
+        {
+            "data": {
+                "id": "",
+                "number": "",
+                "status": "C",
+                "createorg_number": 100,
+                "start_createtime": "",
+            },
+            "pageNo": 1,
+            "pageSize": 1000,
+        },
+    )
+    assert body["data"] == {"status": "C"}
 
 
 def test_supplier_query_does_not_inject_createorg_into_params():

@@ -120,6 +120,22 @@ export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
     descriptionKey: 'pages.dashboard.updateLog.entries.other-inbound-reason-production-finished-r01.description',
   },
   {
+    id: 'master-sync-galaxy-cosmic-audit-r01',
+    date: '2026-11-02',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.master-sync-galaxy-cosmic-audit-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.master-sync-galaxy-cosmic-audit-r01.description',
+  },
+  {
+    id: 'material-sync-zero-fetch-source-hint-r01',
+    date: '2026-11-02',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.material-sync-zero-fetch-source-hint-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.material-sync-zero-fetch-source-hint-r01.description',
+  },
+  {
     id: 'kingdee-other-inbound-outinv-fallback-r01',
     date: '2026-11-02',
     type: 'fix',
