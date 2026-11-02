@@ -311,8 +311,18 @@ def build_kingdee_other_outbound_model(
             entry["expirydate"] = _date_string(item.expiry_date)
         if item.notes:
             entry["entrycomment"] = str(item.notes)
-        out_invstatus = str(config.get("outinvstatus_number") or "").strip()
-        out_invtype = str(config.get("outinvtype_number") or "").strip()
+        invstatus = str(
+            config.get("invstatus_number") or config.get("outinvstatus_number") or ""
+        ).strip()
+        invtype = str(
+            config.get("invtype_number") or config.get("outinvtype_number") or ""
+        ).strip()
+        if invstatus:
+            entry["invstatus_number"] = invstatus
+        if invtype:
+            entry["invtype_number"] = invtype
+        out_invstatus = str(config.get("outinvstatus_number") or invstatus or "").strip()
+        out_invtype = str(config.get("outinvtype_number") or invtype or "").strip()
         if out_invstatus:
             entry["outinvstatus_number"] = out_invstatus
         if out_invtype:

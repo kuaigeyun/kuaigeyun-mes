@@ -309,8 +309,18 @@ def build_kingdee_sales_delivery_model(
             entry["entrycomment"] = str(item.notes)
         if bool(getattr(item, "is_gift", False)):
             entry["ispresent"] = True
-        out_invstatus = str(config.get("outinvstatus_number") or "").strip()
-        out_invtype = str(config.get("outinvtype_number") or "").strip()
+        invstatus = str(
+            config.get("invstatus_number") or config.get("outinvstatus_number") or ""
+        ).strip()
+        invtype = str(
+            config.get("invtype_number") or config.get("outinvtype_number") or ""
+        ).strip()
+        if invstatus:
+            entry["invstatus_number"] = invstatus
+        if invtype:
+            entry["invtype_number"] = invtype
+        out_invstatus = str(config.get("outinvstatus_number") or invstatus or "").strip()
+        out_invtype = str(config.get("outinvtype_number") or invtype or "").strip()
         if out_invstatus:
             entry["outinvstatus_number"] = out_invstatus
         if out_invtype:
