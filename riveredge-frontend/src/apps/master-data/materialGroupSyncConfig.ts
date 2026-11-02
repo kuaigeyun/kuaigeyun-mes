@@ -25,5 +25,12 @@ export function createMaterialGroupSyncConfig(): SyncFromSourceConfig {
     completePartialKey: 'app.master-data.materials.groupSyncPartial',
     failedKey: 'app.master-data.materials.groupSyncFailed',
     historySourceType: 'material_group',
+    inferParentByCodeOption: {
+      labelKey: 'app.master-data.materials.groupSyncInferParentByCode',
+      onKey: 'app.master-data.materials.groupSyncInferParentByCodeOn',
+      offKey: 'app.master-data.materials.groupSyncInferParentByCodeOff',
+      hintOnKey: 'app.master-data.materials.groupSyncInferParentByCodeHintOn',
+      hintOffKey: 'app.master-data.materials.groupSyncInferParentByCodeHintOff',
+    },
   };
 }

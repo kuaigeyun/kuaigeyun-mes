@@ -939,6 +939,18 @@ def build_material_inventory_info_batch_query_preset() -> KingdeeCosmicApiPreset
     }
 
 
+def kingdee_material_api_upgrade_fields() -> Dict[str, Any]:
+    preset = build_material_batch_query_preset()
+    return {
+        "path": preset["path"],
+        "method": preset["method"],
+        "name": preset["name"],
+        "description": preset["description"],
+        "request_params": preset.get("request_params") or {},
+        "request_body": preset.get("request_body") or {},
+    }
+
+
 def build_material_group_batch_query_preset_body(
     *,
     createorg_numbers: Optional[List[str]] = None,
@@ -1081,6 +1093,18 @@ def build_measureunits_batch_query_preset() -> KingdeeCosmicApiPreset:
             "pageSize": 500,
             "select": UNIT_SYNC_MATERIAL_SELECT,
         },
+    }
+
+
+def kingdee_measureunits_api_upgrade_fields() -> Dict[str, Any]:
+    preset = build_measureunits_batch_query_preset()
+    return {
+        "path": preset["path"],
+        "method": preset["method"],
+        "name": preset["name"],
+        "description": preset["description"],
+        "request_params": preset.get("request_params") or {},
+        "request_body": preset.get("request_body") or {},
     }
 
 

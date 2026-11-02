@@ -4167,6 +4167,42 @@ export default {
     '仓库列表默认按编码升序',
   'pages.dashboard.updateLog.entries.master-warehouse-list-code-asc-r01.description':
     '基础资料仓库列表默认按仓库编码从小到大排列（如 1001、1003）；未点列头排序时与下拉选仓等接口一致。',
+  'pages.dashboard.updateLog.entries.galaxy-material-group-bd-material-fieldkey-r01.title':
+    '星空物料分组改为 BD_MATERIAL 与 FMaterialGroup',
+  'pages.dashboard.updateLog.entries.galaxy-material-group-bd-material-fieldkey-r01.description':
+    'QueryGroupInfo 官方样例是 FormId=BD_MATERIAL、GroupFieldKey=FMaterialGroup。此前误用 UN_MaterialGroupStockGroup 时接口虽成功，但 NeedReturnData 常为 null。加载常用接口或接口测试会自动升级；响应仍取 Result.NeedReturnData。',
+  'pages.dashboard.updateLog.entries.api-tenant-code-unique-personalize-r01.title':
+    '接口按组织隔离保存，避免同代码撞唯一键',
+  'pages.dashboard.updateLog.entries.api-tenant-code-unique-personalize-r01.description':
+    '接口唯一约束本就是「组织 + 代码」。保存/加载常用接口时若同组织已有同代码，改为明确提示或跳过创建，不再冒出 duplicate key；物料分组预置升级只修错误结构，不再因 FormId 与默认值不同而覆盖租户个性化配置。',
+  'pages.dashboard.updateLog.entries.galaxy-material-group-querygroupinfo-single-param-r01.title':
+    '星空物料分组查询修正为单参 JSON',
+  'pages.dashboard.updateLog.entries.galaxy-material-group-querygroupinfo-single-param-r01.description':
+    'QueryGroupInfo 官方 parameters 只有一个 JSON 字符串（FormId 写在 JSON 内）。此前误发 [UN_MaterialGroupStockGroup, data] 两参，生产环境报「data格式错误…Unexpected character U」。加载常用接口或接口测试会自动升级；同步/调试共用同一预置。',
+  'pages.dashboard.updateLog.entries.material-group-infer-parent-by-code-r01.title':
+    '物料分组同步支持按编码智能归类',
+  'pages.dashboard.updateLog.entries.material-group-infer-parent-by-code-r01.description':
+    '同步物料分组弹窗可开启「按编码智能归类」：06.01、06.02 自动挂到 06，多级段同理；缺省祖先先占位再挂下级。默认关闭，不影响仅按映射父编码同步。',
+  'pages.dashboard.updateLog.entries.api-test-needreturndata-table-r01.title':
+    '接口测试响应表格支持分组信息查询',
+  'pages.dashboard.updateLog.entries.api-test-needreturndata-table-r01.description':
+    '星空 QueryGroupInfo（如物料分组）成功体在 Result.NeedReturnData。接口测试原先只解 data/items 等键，响应只剩 JSON。现已与同步解析对齐，可切「表格」展示分组行。',
+  'pages.dashboard.updateLog.entries.galaxy-material-group-querygroupinfo-r01.title':
+    '星空物料分组改用分组信息查询',
+  'pages.dashboard.updateLog.entries.galaxy-material-group-querygroupinfo-r01.description':
+    '金蝶查询物料分组预置改为 WebAPI「分组信息查询」QueryGroupInfo（UN_MaterialGroupStockGroup），不再走 ExecuteBillQuery / BD_MATERIALGROUP。加载常用接口或接口测试会自动升级路径与请求体；同步解析 Result.NeedReturnData，字段映射 FNUMBER/FNAME/FPARENTID。',
+  'pages.dashboard.updateLog.entries.connector-api-hard-delete-r01.title':
+    '应用连接器与接口管理改为硬删除',
+  'pages.dashboard.updateLog.entries.connector-api-hard-delete-r01.description':
+    '删除应用连接器或接口时不再软删占位。软删残留曾导致同 code 幽灵行、同步绑定仍指向已删 UUID（例如物料同步 yunxingkong_query_material 调试正常但同步失败）。现为硬删除；删除接口前若仍被同步绑定引用会明确拦截；新建同 code 会先清软删残留。',
+  'pages.dashboard.updateLog.entries.sync-api-test-parity-upgrade-order-r01.title':
+    '同步与接口调试出站对齐：先合并再升级预置',
+  'pages.dashboard.updateLog.entries.sync-api-test-parity-upgrade-order-r01.description':
+    '主数据/单据同步与接口管理共用 test_api。此前先升级预置再被同步脏请求体覆盖，造成接口调试正常、同步异常。现改为先合并同步参数再升级，并补齐物料/单位出站升级；星空嵌套错误与摊平行也会直接抛出原文。',
+  'pages.dashboard.updateLog.entries.material-group-sync-kingdee-error-unwrap-r01.title':
+    '物料分组同步不再把星空错误当成分组行',
+  'pages.dashboard.updateLog.entries.material-group-sync-kingdee-error-unwrap-r01.description':
+    '星空 ExecuteBillQuery 失败时常返回嵌套 Result 错误体。接口调试能看到真实原因，同步却曾摊成空编码行并提示缺少分组编码。现已剥开嵌套错误并直接抛出金蝶原文，避免物料管理与接口调试表现不一致。',
   'pages.dashboard.updateLog.entries.master-sync-galaxy-cosmic-audit-r01.title':
     '主数据同步星空/苍穹错绑与物料分组空拉修复',
   'pages.dashboard.updateLog.entries.master-sync-galaxy-cosmic-audit-r01.description':
@@ -25335,6 +25371,13 @@ export default {
   'app.master-data.materials.multiUnitSyncField.conversionType': '换算类型',
   'app.master-data.materials.groupSyncFromSource': '同步物料分组',
   'app.master-data.materials.groupSyncHint': '从外部系统同步物料分组',
+  'app.master-data.materials.groupSyncInferParentByCode': '按编码智能归类',
+  'app.master-data.materials.groupSyncInferParentByCodeOn': '开启',
+  'app.master-data.materials.groupSyncInferParentByCodeOff': '关闭',
+  'app.master-data.materials.groupSyncInferParentByCodeHintOn':
+    '按编码段自动挂父级（如 06.01、06.02 归入 06）；缺省祖先会先占位创建，再挂下级。',
+  'app.master-data.materials.groupSyncInferParentByCodeHintOff':
+    '关闭时仅按字段映射的父分组编码挂接，不会按编码段自动推断。',
   'app.master-data.materials.groupSyncApiHint': '确认同步后将按字段映射写入物料分组',
   'app.master-data.materials.groupSyncDatasetHint': '确认同步后将按字段映射写入物料分组',
   'app.master-data.materials.groupSyncComplete': '同步完成：新建 {{created}}，更新 {{updated}}，跳过 {{skipped}}',

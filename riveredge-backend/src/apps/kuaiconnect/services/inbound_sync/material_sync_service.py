@@ -300,7 +300,16 @@ class MaterialSyncService:
                 conn = None
                 conn_type = ""
                 if api_uuid:
-                    api_obj = await API.filter(tenant_id=tenant_id, uuid=api_uuid).first()
+                    api_obj = await API.filter(
+                        tenant_id=tenant_id,
+                        uuid=api_uuid,
+                        deleted_at__isnull=True,
+                    ).first()
+                    if api_obj is None:
+                        raise ValidationError(
+                            f"物料同步绑定的接口不存在或已删除（api_uuid={api_uuid}）。"
+                            "请在物料管理「来源设置」中重新选择接口。"
+                        )
                     conv = getattr(api_obj, "source_type_conversion_map", None) if api_obj else None
                     if isinstance(conv, list):
                         conversion_entries = conv

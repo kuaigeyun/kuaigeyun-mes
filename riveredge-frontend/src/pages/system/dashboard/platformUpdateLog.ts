@@ -608,6 +608,79 @@ export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
       'pages.dashboard.updateLog.entries.api-library-related-document-type-r01.description',
   },
   {
+    id: 'galaxy-material-group-bd-material-fieldkey-r01',
+    date: '2026-11-02',
+    type: 'fix',
+    titleKey:
+      'pages.dashboard.updateLog.entries.galaxy-material-group-bd-material-fieldkey-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.galaxy-material-group-bd-material-fieldkey-r01.description',
+  },
+  {
+    id: 'api-tenant-code-unique-personalize-r01',
+    date: '2026-11-02',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.api-tenant-code-unique-personalize-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.api-tenant-code-unique-personalize-r01.description',
+  },
+  {
+    id: 'galaxy-material-group-querygroupinfo-single-param-r01',
+    date: '2026-11-02',
+    type: 'fix',
+    titleKey:
+      'pages.dashboard.updateLog.entries.galaxy-material-group-querygroupinfo-single-param-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.galaxy-material-group-querygroupinfo-single-param-r01.description',
+  },
+  {
+    id: 'material-group-infer-parent-by-code-r01',
+    date: '2026-11-02',
+    type: 'feature',
+    titleKey: 'pages.dashboard.updateLog.entries.material-group-infer-parent-by-code-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.material-group-infer-parent-by-code-r01.description',
+  },
+  {
+    id: 'api-test-needreturndata-table-r01',
+    date: '2026-11-02',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.api-test-needreturndata-table-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.api-test-needreturndata-table-r01.description',
+  },
+  {
+    id: 'galaxy-material-group-querygroupinfo-r01',
+    date: '2026-11-02',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.galaxy-material-group-querygroupinfo-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.galaxy-material-group-querygroupinfo-r01.description',
+  },
+  {
+    id: 'connector-api-hard-delete-r01',
+    date: '2026-11-02',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.connector-api-hard-delete-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.connector-api-hard-delete-r01.description',
+  },
+  {
+    id: 'sync-api-test-parity-upgrade-order-r01',
+    date: '2026-11-02',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.sync-api-test-parity-upgrade-order-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.sync-api-test-parity-upgrade-order-r01.description',
+  },
+  {
+    id: 'material-group-sync-kingdee-error-unwrap-r01',
+    date: '2026-11-02',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.material-group-sync-kingdee-error-unwrap-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.material-group-sync-kingdee-error-unwrap-r01.description',
+  },
+  {
     id: 'kingdee-salout-operate-connection-retry-r01',
     date: '2026-11-02',
     type: 'fix',

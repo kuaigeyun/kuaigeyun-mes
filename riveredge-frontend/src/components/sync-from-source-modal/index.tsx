@@ -163,6 +163,7 @@ export const SyncFromSourceModal: React.FC<SyncFromSourceModalProps> = ({
   const [syncElapsedSec, setSyncElapsedSec] = useState(0);
   const [saveBinding, setSaveBinding] = useState(true);
   const [activeOnly, setActiveOnly] = useState(true);
+  const [inferParentByCode, setInferParentByCode] = useState(false);
   const [syncMode, setSyncMode] = useState<string>('manual_full');
   const [scheduleIntervalMinutes, setScheduleIntervalMinutes] = useState<number>(15);
   const [bindingMeta, setBindingMeta] = useState<Pick<
@@ -576,6 +577,9 @@ export const SyncFromSourceModal: React.FC<SyncFromSourceModalProps> = ({
               incremental:
                 syncMode === 'scheduled_incremental' || syncMode === 'manual_incremental',
               active_only: activeOnly,
+              ...(config.inferParentByCodeOption
+                ? { infer_parent_by_code: inferParentByCode }
+                : {}),
             },
             (message) => {
               patchProgress(step.id, {
@@ -624,6 +628,9 @@ export const SyncFromSourceModal: React.FC<SyncFromSourceModalProps> = ({
           incremental:
             syncMode === 'scheduled_incremental' || syncMode === 'manual_incremental',
           active_only: activeOnly,
+          ...(config.inferParentByCodeOption
+            ? { infer_parent_by_code: inferParentByCode }
+            : {}),
         },
         (message) => {
           patchProgress(mainStepId, {
@@ -881,6 +888,35 @@ export const SyncFromSourceModal: React.FC<SyncFromSourceModalProps> = ({
             )}
           </Typography.Text>
         </div>
+
+        {config.inferParentByCodeOption ? (
+          <div
+            style={{
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              flexWrap: 'wrap',
+              gap: 12,
+            }}
+          >
+            <Space size="medium" align="center">
+              <Typography.Text>{t(config.inferParentByCodeOption.labelKey)}</Typography.Text>
+              <Switch
+                checked={inferParentByCode}
+                onChange={setInferParentByCode}
+                checkedChildren={t(config.inferParentByCodeOption.onKey)}
+                unCheckedChildren={t(config.inferParentByCodeOption.offKey)}
+              />
+            </Space>
+            <Typography.Text type="secondary" style={{ fontSize: 12, flex: 1, minWidth: 240 }}>
+              {t(
+                inferParentByCode
+                  ? config.inferParentByCodeOption.hintOnKey
+                  : config.inferParentByCodeOption.hintOffKey,
+              )}
+            </Typography.Text>
+          </div>
+        ) : null}
 
         <div style={SYNC_FIELD_GRID_STYLE}>
           <Typography.Text type="secondary" style={SYNC_FIELD_LABEL_STYLE}>
