@@ -24,6 +24,19 @@ from apps.master_data.schemas.master_data_sync import (
 )
 from apps.kuaizhizao.models.sales_order import SalesOrder
 from apps.kuaizhizao.models.sales_order_sync_binding import SalesOrderSyncBinding
+from core.services.data.sync_trigger_kind import SYNC_TRIGGER_KIND_TRIGGER, sync_run_trigger_kind
+
+
+async def _prerequisite_sync_from_source(
+    service: Any,
+    tenant_id: int,
+    actor: Any,
+    request: Any,
+    /,
+    **kwargs: Any,
+):
+    with sync_run_trigger_kind(SYNC_TRIGGER_KIND_TRIGGER):
+        return await service.sync_from_source(tenant_id, actor, request, **kwargs)
 
 
 def cell_str(value: Any) -> str:
@@ -69,8 +82,8 @@ async def run_material_prerequisite_syncs(
     errors: List[str] = []
     unit_service = inbound_sync_service("unit_sync_service", "MaterialUnitSyncService")
     if await unit_service.has_binding(tenant_id):
-        unit_result = await unit_service.sync_from_source(
-            tenant_id, current_user, _MASTER_DEP_INCREMENTAL_SYNC_REQUEST
+        unit_result = await _prerequisite_sync_from_source(
+            unit_service, tenant_id, current_user, _MASTER_DEP_INCREMENTAL_SYNC_REQUEST
         )
         errors.extend(_merge_prerequisite_errors("单位同步", unit_result))
 
@@ -78,8 +91,8 @@ async def run_material_prerequisite_syncs(
         "material_group_sync_service", "MaterialGroupSyncService"
     )
     if await group_service.has_binding(tenant_id):
-        group_result = await group_service.sync_from_source(
-            tenant_id, current_user, _MASTER_DEP_INCREMENTAL_SYNC_REQUEST
+        group_result = await _prerequisite_sync_from_source(
+            group_service, tenant_id, current_user, _MASTER_DEP_INCREMENTAL_SYNC_REQUEST
         )
         errors.extend(_merge_prerequisite_errors("物料分组同步", group_result))
 
@@ -100,22 +113,24 @@ async def run_sales_order_prerequisite_syncs(
 
     customer_binding = await CustomerSyncBinding.filter(tenant_id=tenant_id).first()
     if customer_binding and (customer_binding.source_type or "").strip():
-        customer_result = await inbound_sync_service(
-            "customer_sync_service", "CustomerSyncService"
-        ).sync_from_source(tenant_id, current_user, _PREREQUISITE_SYNC_REQUEST)
+        customer_result = await _prerequisite_sync_from_source(
+            inbound_sync_service("customer_sync_service", "CustomerSyncService"),
+            tenant_id,
+            current_user,
+            _PREREQUISITE_SYNC_REQUEST,
+        )
         errors.extend(_merge_prerequisite_errors("客户同步", customer_result))
 
     material_binding = await MaterialSyncBinding.filter(tenant_id=tenant_id).first()
     if material_binding and (material_binding.source_type or "").strip():
         unit_service = inbound_sync_service("unit_sync_service", "MaterialUnitSyncService")
         if await unit_service.has_binding(tenant_id):
-            unit_result = await unit_service.sync_from_source(
-                tenant_id, current_user, _MASTER_DEP_INCREMENTAL_SYNC_REQUEST
+            unit_result = await _prerequisite_sync_from_source(
+                unit_service, tenant_id, current_user, _MASTER_DEP_INCREMENTAL_SYNC_REQUEST
             )
             errors.extend(_merge_prerequisite_errors("单位同步", unit_result))
-        material_result = await inbound_sync_service(
-            "material_sync_service", "MaterialSyncService"
-        ).sync_from_source(
+        material_result = await _prerequisite_sync_from_source(
+            inbound_sync_service("material_sync_service", "MaterialSyncService"),
             tenant_id,
             current_user,
             _MATERIAL_PREREQUISITE_SYNC_REQUEST,
@@ -137,17 +152,19 @@ async def run_purchase_order_prerequisite_syncs(
 
     supplier_binding = await SupplierSyncBinding.filter(tenant_id=tenant_id).first()
     if supplier_binding and (supplier_binding.source_type or "").strip():
-        supplier_result = await inbound_sync_service(
-            "supplier_sync_service", "SupplierSyncService"
-        ).sync_from_source(tenant_id, current_user, _PREREQUISITE_SYNC_REQUEST)
+        supplier_result = await _prerequisite_sync_from_source(
+            inbound_sync_service("supplier_sync_service", "SupplierSyncService"),
+            tenant_id,
+            current_user,
+            _PREREQUISITE_SYNC_REQUEST,
+        )
         errors.extend(_merge_prerequisite_errors("供应商同步", supplier_result))
 
     material_binding = await MaterialSyncBinding.filter(tenant_id=tenant_id).first()
     if material_binding and (material_binding.source_type or "").strip():
         errors.extend(await run_material_prerequisite_syncs(tenant_id, current_user))
-        material_result = await inbound_sync_service(
-            "material_sync_service", "MaterialSyncService"
-        ).sync_from_source(
+        material_result = await _prerequisite_sync_from_source(
+            inbound_sync_service("material_sync_service", "MaterialSyncService"),
             tenant_id,
             current_user,
             _MATERIAL_PREREQUISITE_SYNC_REQUEST,
@@ -170,9 +187,8 @@ async def run_work_order_prerequisite_syncs(
     material_binding = await MaterialSyncBinding.filter(tenant_id=tenant_id).first()
     if material_binding and (material_binding.source_type or "").strip():
         errors.extend(await run_material_prerequisite_syncs(tenant_id, current_user))
-        material_result = await inbound_sync_service(
-            "material_sync_service", "MaterialSyncService"
-        ).sync_from_source(
+        material_result = await _prerequisite_sync_from_source(
+            inbound_sync_service("material_sync_service", "MaterialSyncService"),
             tenant_id,
             current_user,
             _MATERIAL_PREREQUISITE_SYNC_REQUEST,
@@ -184,9 +200,8 @@ async def run_work_order_prerequisite_syncs(
     if sales_order_binding and (sales_order_binding.source_type or "").strip():
         from apps.kuaizhizao.schemas.sales_order_sync import SalesOrderSyncFromSourceRequest
 
-        sales_order_result = await inbound_sync_service(
-            "sales_order_sync_service", "SalesOrderSyncService"
-        ).sync_from_source(
+        sales_order_result = await _prerequisite_sync_from_source(
+            inbound_sync_service("sales_order_sync_service", "SalesOrderSyncService"),
             tenant_id,
             int(current_user.id),
             SalesOrderSyncFromSourceRequest(

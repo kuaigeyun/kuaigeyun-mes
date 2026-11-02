@@ -11,6 +11,7 @@ from core.schemas.sync_binding_contract import SyncSourceItem
 VALID_SYNC_MODES = frozenset(
     {
         "manual_full",
+        "manual_force",
         "manual_incremental",
         "scheduled_full",
         "scheduled_incremental",

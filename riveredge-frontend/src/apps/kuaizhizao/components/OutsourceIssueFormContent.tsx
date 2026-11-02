@@ -14,6 +14,13 @@ import {
   Table,
   Typography,
 } from 'antd';
+import { PurchaseInboundLineLocationCell } from '../pages/warehouse-management/inbound/PurchaseInboundLineWhCells';
+import {
+  filterWarehouseTrackingColumns,
+  isMaterialBatchEntryEnabled,
+  type WarehouseTrackingFlags,
+} from '../pages/warehouse-management/shared/warehouseTrackingFlags';
+import type { ConfirmPreviewMaterialMeta } from '../pages/warehouse-management/inbound/inboundItemTracking';
 import type { ColumnsType } from 'antd/es/table';
 import { PlusOutlined } from '@ant-design/icons';
 import { useTranslation } from 'react-i18next';
@@ -35,6 +42,9 @@ export type OutsourceIssueLine = {
   availableQuantity: number;
   issueQuantity: number;
   warehouseId?: number;
+  locationId?: number;
+  locationCode?: string;
+  batchNumber?: string;
   isManual?: boolean;
 };
 
@@ -65,6 +75,11 @@ interface OutsourceIssueFormContentProps {
   stockByMaterialWh?: Record<number, Record<number, number>>;
   stockByWhStatus?: 'idle' | 'loading' | 'ready';
   onBatchSetWarehouse?: (warehouseId: number) => void;
+  trackingFlags?: WarehouseTrackingFlags;
+  lineMaterialMeta?: Record<number, ConfirmPreviewMaterialMeta>;
+  batchOptionsByMaterialId?: Record<number, { label: string; value: string }[]>;
+  batchLoadingMaterialId?: number | null;
+  onEnsureBatchOptions?: (materialId: number, warehouseId: number) => void;
 }
 
 const OutsourceIssueFormContent: React.FC<OutsourceIssueFormContentProps> = ({
@@ -78,6 +93,11 @@ const OutsourceIssueFormContent: React.FC<OutsourceIssueFormContentProps> = ({
   stockByMaterialWh,
   stockByWhStatus = 'idle',
   onBatchSetWarehouse,
+  trackingFlags,
+  lineMaterialMeta,
+  batchOptionsByMaterialId,
+  batchLoadingMaterialId,
+  onEnsureBatchOptions,
 }) => {
   const { t } = useTranslation();
   const quantityDecimals = useNumericPrecisionPlaces('quantity');
@@ -100,8 +120,29 @@ const OutsourceIssueFormContent: React.FC<OutsourceIssueFormContentProps> = ({
           stockByWhStatus === 'ready'
             ? Number(stockByMaterialWh?.[materialId]?.[warehouseId] ?? 0)
             : l.availableQuantity;
-        return { ...l, warehouseId, availableQuantity: available };
+        return {
+          ...l,
+          warehouseId,
+          availableQuantity: available,
+          locationId: undefined,
+          locationCode: undefined,
+          batchNumber: undefined,
+        };
       }),
+    );
+  };
+
+  const updateLineLocation = (materialId: number, locationId: number | undefined, locationCode: string) => {
+    onLinesChange(
+      lines.map((l) =>
+        l.materialId === materialId ? { ...l, locationId, locationCode } : l,
+      ),
+    );
+  };
+
+  const updateLineBatch = (materialId: number, batchNumber: string | undefined) => {
+    onLinesChange(
+      lines.map((l) => (l.materialId === materialId ? { ...l, batchNumber } : l)),
     );
   };
 
@@ -172,8 +213,12 @@ const OutsourceIssueFormContent: React.FC<OutsourceIssueFormContentProps> = ({
     return Number(r.availableQuantity ?? 0);
   };
 
+  const trackingEnabled = trackingFlags != null;
+
   const columns: ColumnsType<OutsourceIssueLine> = useMemo(
-    () => [
+    () =>
+      filterWarehouseTrackingColumns(
+        [
       {
         title: t('app.kuaizhizao.salesOrder.materialCode'),
         dataIndex: 'materialCode',
@@ -249,6 +294,67 @@ const OutsourceIssueFormContent: React.FC<OutsourceIssueFormContentProps> = ({
             } as ColumnsType<OutsourceIssueLine>[number],
           ]
         : []),
+      ...(trackingEnabled && lineWarehouseEnabled
+        ? [
+            {
+              title: t('app.kuaizhizao.warehouseOutbound.col.location'),
+              key: 'location',
+              width: 150,
+              render: (_: unknown, r: OutsourceIssueLine) => {
+                const whId = Number(r.warehouseId ?? 0);
+                if (!(whId > 0)) {
+                  return (
+                    <Typography.Text type="secondary">
+                      {t('app.kuaizhizao.warehouseInbound.field.selectWarehouseFirst')}
+                    </Typography.Text>
+                  );
+                }
+                return (
+                  <PurchaseInboundLineLocationCell
+                    materialId={r.materialId}
+                    warehouseId={whId}
+                    locationId={r.locationId}
+                    selectWarehouseFirstPlaceholder={t('app.kuaizhizao.warehouseInbound.field.selectWarehouseFirst')}
+                    selectLocationPlaceholder={t('app.kuaizhizao.warehouseInbound.field.selectLocation')}
+                    onChange={(v, loc) => updateLineLocation(r.materialId, v ?? undefined, loc?.code ?? '')}
+                  />
+                );
+              },
+            } as ColumnsType<OutsourceIssueLine>[number],
+            {
+              title: t('app.kuaizhizao.warehouseOutbound.col.batchNo'),
+              key: 'batch',
+              width: 140,
+              render: (_: unknown, r: OutsourceIssueLine) => {
+                const meta = lineMaterialMeta?.[r.materialId];
+                if (!trackingFlags || !isMaterialBatchEntryEnabled(trackingFlags, meta?.batchManaged)) {
+                  return '—';
+                }
+                const whId = Number(r.warehouseId ?? 0);
+                const opts = batchOptionsByMaterialId?.[r.materialId] ?? [];
+                return (
+                  <Select
+                    size="small"
+                    style={{ width: 128 }}
+                    showSearch
+                    optionFilterProp="label"
+                    loading={batchLoadingMaterialId === r.materialId}
+                    placeholder={t('app.kuaizhizao.warehouseOutbound.field.selectBatch')}
+                    options={opts}
+                    value={r.batchNumber || undefined}
+                    disabled={!(whId > 0)}
+                    onOpenChange={(open) => {
+                      if (open && whId > 0 && onEnsureBatchOptions) {
+                        onEnsureBatchOptions(r.materialId, whId);
+                      }
+                    }}
+                    onChange={(v) => updateLineBatch(r.materialId, v ? String(v) : undefined)}
+                  />
+                );
+              },
+            } as ColumnsType<OutsourceIssueLine>[number],
+          ]
+        : []),
       {
         title: t('app.kuaizhizao.outsourceWorkOrder.issueAvailableStock'),
         dataIndex: 'availableQuantity',
@@ -304,7 +410,9 @@ const OutsourceIssueFormContent: React.FC<OutsourceIssueFormContentProps> = ({
             },
           ]
         : []),
-    ],
+        ],
+        trackingFlags ?? { batchManagement: true, serialManagement: true },
+      ),
     [
       allowManualLines,
       lineWarehouseEnabled,
@@ -315,6 +423,12 @@ const OutsourceIssueFormContent: React.FC<OutsourceIssueFormContentProps> = ({
       stockByWhStatus,
       t,
       warehouseOptionsForMaterial,
+      trackingEnabled,
+      trackingFlags,
+      lineMaterialMeta,
+      batchOptionsByMaterialId,
+      batchLoadingMaterialId,
+      onEnsureBatchOptions,
     ],
   );
 

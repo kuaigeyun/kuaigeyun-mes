@@ -23,7 +23,8 @@ _INBOUND_HISTORY_SELECT_COLUMNS = """
     error_summary,
     started_at,
     finished_at,
-    created_at
+    created_at,
+    trigger_kind
 """
 
 
@@ -107,7 +108,8 @@ async def list_sync_run_history_rows(
             created_at,
             category,
             connector_type,
-            target_profile
+            target_profile,
+            trigger_kind
         FROM core_sync_run_logs
         WHERE {where_sql}
         ORDER BY created_at DESC

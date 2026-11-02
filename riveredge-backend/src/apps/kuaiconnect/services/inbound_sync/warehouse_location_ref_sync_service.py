@@ -16,16 +16,15 @@ from apps.master_data.schemas.master_data_sync import (
     MasterDataSyncFromSourceOut,
     MasterDataSyncFromSourceRequest,
 )
-from apps.master_data.schemas.warehouse_schemas import StorageLocationCreate, StorageLocationUpdate
-from apps.master_data.services.warehouse_service import WarehouseService
+from apps.common.audit_actor import apply_create_audit, apply_restore_audit, apply_update_audit
 from apps.kuaiconnect.services.inbound_sync.master_data_sync_common import (
     attach_sync_fetch_meta,
     cell_str,
     mark_binding_failure,
     mark_binding_success,
-    mark_external_sync_record,
     normalize_schedule_interval,
     normalize_sync_mode,
+    record_fields_unchanged,
     resolve_incremental_since,
     resolve_sync_sources,
     serialize_binding_row,
@@ -33,6 +32,19 @@ from apps.kuaiconnect.services.inbound_sync.master_data_sync_common import (
     upsert_sync_binding,
 )
 from apps.kuaiconnect.services.inbound_sync.sync_binding_sources import fetch_mapped_rows_from_sources
+from core.services.data.sync_progress import emit_sync_progress
+from core.utils.timezone_utils import resolve_business_datetime
+
+LOCATION_REF_BULK_UPDATE_FIELDS = [
+    "name",
+    "warehouse_id",
+    "source_location_code",
+    "external_sync_at",
+    "updated_at",
+    "updated_by",
+    "updated_by_name",
+]
+_WRITE_BATCH = 500
 
 
 def _coerce_is_default_loc(raw: object) -> bool:
@@ -53,6 +65,7 @@ async def _inject_warehouse_batch_fill_sources(
     wh_rows = await Warehouse.filter(
         tenant_id=tenant_id,
         deleted_at__isnull=True,
+        is_active=True,
     ).values_list("code", flat=True)
     codes = [str(code).strip() for code in wh_rows if str(code).strip()]
     if not codes:
@@ -192,6 +205,7 @@ class WarehouseLocationRefSyncService:
             request_incremental=req.incremental,
         )
         try:
+            await emit_sync_progress("开始同步仓库库位关系…")
             sources = await _inject_warehouse_batch_fill_sources(tenant_id, sources)
             rows, source_errors, fetched = await fetch_mapped_rows_from_sources(
                 tenant_id,
@@ -230,6 +244,7 @@ class WarehouseLocationRefSyncService:
         skipped = 0
         failed = 0
         errors: List[str] = []
+        sync_at = resolve_business_datetime()
 
         loc_to_whs = _warehouse_codes_per_source_location(rows, match_key)
         multi_wh_locs = {loc for loc, whs in loc_to_whs.items() if len(whs) > 1}
@@ -254,6 +269,8 @@ class WarehouseLocationRefSyncService:
             wh_key = wh_code.strip().upper()
             grouped[(loc_key, wh_key)].append(row)
 
+        PendingRow = Tuple[str, str, str, str]
+        pending: List[PendingRow] = []
         for (source_loc_code, wh_key), group_rows in grouped.items():
             winner, ignored = _pick_warehouse_row(group_rows)
             if ignored > 0:
@@ -261,7 +278,6 @@ class WarehouseLocationRefSyncService:
                 errors.append(
                     f"库位 {source_loc_code} / 仓库 {wh_key}：重复关系已忽略（共 {ignored} 条）"
                 )
-            wh_code = cell_str(winner.get("warehouse_code"))
             loc_name = cell_str(winner.get("location_name"))
             local_code = _resolve_local_storage_location_code(
                 source_loc_code,
@@ -274,70 +290,163 @@ class WarehouseLocationRefSyncService:
                     f"库位 {source_loc_code}（本地 {local_code}）缺少名称（请映射 location_name），无法创建"
                 )
                 continue
-            try:
-                warehouse = await Warehouse.filter(
-                    tenant_id=tenant_id,
-                    code=wh_key,
-                    deleted_at__isnull=True,
-                ).first()
-                if not warehouse:
-                    failed += 1
-                    errors.append(f"仓库 {wh_code} 不存在，请先同步仓库")
-                    continue
-                location = await StorageLocation.filter(
-                    tenant_id=tenant_id,
-                    code=local_code,
-                    deleted_at__isnull=True,
-                ).first()
-                if not location:
-                    create_data = StorageLocationCreate(
-                        code=local_code,
-                        source_location_code=source_loc_code,
-                        name=loc_name,
-                        warehouse_id=warehouse.id,
-                        storage_area_id=None,
-                        is_active=True,
-                    )
-                    created_loc = await WarehouseService.create_storage_location(
-                        tenant_id, create_data, current_user=current_user
-                    )
-                    location = await StorageLocation.filter(
-                        tenant_id=tenant_id,
-                        uuid=created_loc.uuid,
-                        deleted_at__isnull=True,
-                    ).first()
-                    if location:
-                        await mark_external_sync_record(location)
-                    created += 1
-                    continue
-                update_fields: Dict[str, Any] = {}
-                if location.warehouse_id != warehouse.id:
-                    update_fields["warehouse_id"] = warehouse.id
-                if loc_name and loc_name != location.name:
-                    update_fields["name"] = loc_name
-                if source_loc_code and source_loc_code != (
-                    str(location.source_location_code or "").strip().upper()
-                ):
-                    update_fields["source_location_code"] = source_loc_code
-                if not update_fields:
-                    skipped += 1
-                    continue
-                await WarehouseService.update_storage_location(
-                    tenant_id,
-                    location.uuid,
-                    StorageLocationUpdate(**update_fields),
-                    current_user=current_user,
-                )
-                await location.refresh_from_db()
-                await mark_external_sync_record(location)
-                updated += 1
-            except ValidationError as exc:
+            pending.append((source_loc_code, wh_key, local_code, loc_name))
+
+        if not pending:
+            return MasterDataSyncFromSourceOut(
+                created=created,
+                updated=updated,
+                skipped=skipped,
+                failed=failed,
+                errors=errors[:20],
+            )
+
+        total = len(pending)
+        await emit_sync_progress(f"正在预加载仓库与库位，准备写入 {total} 条关系…")
+
+        wh_codes = sorted({item[1] for item in pending})
+        warehouse_by_code: Dict[str, Warehouse] = {}
+        for offset in range(0, len(wh_codes), 2000):
+            chunk = wh_codes[offset : offset + 2000]
+            for wh in await Warehouse.filter(
+                tenant_id=tenant_id,
+                code__in=chunk,
+                deleted_at__isnull=True,
+            ).all():
+                warehouse_by_code[wh.code.upper()] = wh
+
+        local_codes = [item[2] for item in pending]
+        location_by_code: Dict[str, StorageLocation] = {}
+        soft_deleted_by_code: Dict[str, StorageLocation] = {}
+        for offset in range(0, len(local_codes), 2000):
+            chunk = local_codes[offset : offset + 2000]
+            for loc in await StorageLocation.filter(
+                tenant_id=tenant_id,
+                code__in=chunk,
+                deleted_at__isnull=True,
+            ).all():
+                location_by_code[loc.code.upper()] = loc
+            for loc in await StorageLocation.filter(
+                tenant_id=tenant_id,
+                code__in=chunk,
+                deleted_at__isnull=False,
+            ).all():
+                soft_deleted_by_code[loc.code.upper()] = loc
+
+        to_update: List[StorageLocation] = []
+        to_create: List[StorageLocation] = []
+
+        for index, (source_loc_code, wh_key, local_code, loc_name) in enumerate(
+            pending, start=1
+        ):
+            if index == 1 or index == total or index % 200 == 0:
+                await emit_sync_progress(f"正在解析库位关系 {index}/{total}：{local_code}")
+            warehouse = warehouse_by_code.get(wh_key)
+            if not warehouse:
                 failed += 1
-                errors.append(f"库位 {source_loc_code}（本地 {local_code}）：{exc}")
+                errors.append(f"仓库 {wh_key} 不存在，请先同步仓库")
+                continue
+            wh_id = int(warehouse.id)
+            loc_key = local_code.upper()
+            existing = location_by_code.get(loc_key)
+            proposed = {
+                "name": loc_name,
+                "warehouse_id": wh_id,
+                "source_location_code": source_loc_code,
+            }
+            try:
+                if existing:
+                    if record_fields_unchanged(existing, proposed):
+                        skipped += 1
+                        continue
+                    existing.name = loc_name
+                    existing.warehouse_id = wh_id
+                    existing.source_location_code = source_loc_code
+                    existing.external_sync_at = sync_at
+                    existing.updated_at = sync_at
+                    if current_user is not None:
+                        apply_update_audit(existing, current_user)
+                    to_update.append(existing)
+                    continue
+                soft = soft_deleted_by_code.get(loc_key)
+                if soft:
+                    soft.deleted_at = None
+                    soft.name = loc_name
+                    soft.warehouse_id = wh_id
+                    soft.source_location_code = source_loc_code
+                    soft.is_active = True
+                    soft.external_sync_at = sync_at
+                    soft.updated_at = sync_at
+                    apply_restore_audit(soft, current_user)
+                    to_update.append(soft)
+                    continue
+                payload: Dict[str, Any] = {
+                    "tenant_id": tenant_id,
+                    "code": local_code,
+                    "name": loc_name,
+                    "source_location_code": source_loc_code,
+                    "warehouse_id": wh_id,
+                    "storage_area_id": None,
+                    "is_active": True,
+                    "external_sync_at": sync_at,
+                }
+                if current_user is not None:
+                    apply_create_audit(payload, current_user)
+                to_create.append(StorageLocation(**payload))
             except Exception as exc:
                 failed += 1
                 errors.append(f"库位 {source_loc_code}（本地 {local_code}）：{exc}")
 
+        async def _flush_updates(batch: List[StorageLocation], start_index: int) -> None:
+            nonlocal updated, failed
+            if not batch:
+                return
+            end_index = start_index + len(batch) - 1
+            await emit_sync_progress(
+                f"正在批量更新库位 {start_index}-{end_index}/{len(to_update)}…"
+            )
+            try:
+                await StorageLocation.bulk_update(
+                    batch, fields=LOCATION_REF_BULK_UPDATE_FIELDS, batch_size=_WRITE_BATCH
+                )
+                updated += len(batch)
+            except Exception:
+                for record in batch:
+                    try:
+                        await record.save(update_fields=LOCATION_REF_BULK_UPDATE_FIELDS)
+                        updated += 1
+                    except Exception as row_exc:
+                        failed += 1
+                        errors.append(f"库位 {record.code}：{row_exc}")
+
+        async def _flush_creates(batch: List[StorageLocation], start_index: int) -> None:
+            nonlocal created, failed
+            if not batch:
+                return
+            end_index = start_index + len(batch) - 1
+            await emit_sync_progress(
+                f"正在批量新建库位 {start_index}-{end_index}/{len(to_create)}…"
+            )
+            try:
+                await StorageLocation.bulk_create(batch, batch_size=_WRITE_BATCH)
+                created += len(batch)
+            except Exception:
+                for record in batch:
+                    try:
+                        await record.save()
+                        created += 1
+                    except Exception as row_exc:
+                        failed += 1
+                        errors.append(f"库位 {record.code}：{row_exc}")
+
+        for offset in range(0, len(to_update), _WRITE_BATCH):
+            await _flush_updates(to_update[offset : offset + _WRITE_BATCH], offset + 1)
+        for offset in range(0, len(to_create), _WRITE_BATCH):
+            await _flush_creates(to_create[offset : offset + _WRITE_BATCH], offset + 1)
+
+        await emit_sync_progress(
+            f"库位关系写入完成：新建 {created}，更新 {updated}，跳过 {skipped}，失败 {failed}"
+        )
         return MasterDataSyncFromSourceOut(
             created=created,
             updated=updated,

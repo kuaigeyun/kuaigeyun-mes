@@ -400,6 +400,34 @@ const CustomerMaterialRegistrationPage: React.FC = () => {
         messageApi.error(t('app.kuaizhizao.customerMaterialRegistration.minOneValidItem'));
         throw new Error('no items');
       }
+      for (const it of validItems) {
+        const material = it.material_code || it.material_name || '-';
+        if (it.batch_managed && !String(it.batch_number ?? '').trim()) {
+          messageApi.error(
+            t('app.kuaizhizao.warehouseOutbound.confirm.batchRequired', {
+              material,
+              batches: '—',
+            }),
+          );
+          throw new Error('batch required');
+        }
+        if (it.serial_managed) {
+          const qty = Math.floor(Number(it.quantity) || 0);
+          const serials = (Array.isArray(it.serial_numbers) ? it.serial_numbers : [])
+            .map((s) => String(s ?? '').trim())
+            .filter(Boolean);
+          if (serials.length !== qty) {
+            messageApi.error(
+              t('app.kuaizhizao.warehouseOutbound.entry.serialCountMismatch', {
+                material,
+                required: qty,
+                actual: serials.length,
+              }),
+            );
+            throw new Error('serial mismatch');
+          }
+        }
+      }
       payload.items = validItems.map((it: RegistrationItem) => ({
         material_id: it.material_id,
         material_code: it.material_code || '',
@@ -415,6 +443,29 @@ const CustomerMaterialRegistrationPage: React.FC = () => {
       if (!values.material_id) {
         messageApi.error(t('app.kuaizhizao.customerMaterialRegistration.selectMaterialOrCreate'));
         throw new Error('no material');
+      }
+      const material = values.material_code || values.material_name || '-';
+      if (scanBatchManaged && !String(values.batch_number ?? '').trim()) {
+        messageApi.error(
+          t('app.kuaizhizao.warehouseOutbound.confirm.batchRequired', { material, batches: '—' }),
+        );
+        throw new Error('batch required');
+      }
+      if (scanSerialManaged) {
+        const qty = Math.floor(Number(values.quantity) || 0);
+        const serials = (Array.isArray(values.serial_numbers) ? values.serial_numbers : [])
+          .map((s: unknown) => String(s ?? '').trim())
+          .filter(Boolean);
+        if (serials.length !== qty) {
+          messageApi.error(
+            t('app.kuaizhizao.warehouseOutbound.entry.serialCountMismatch', {
+              material,
+              required: qty,
+              actual: serials.length,
+            }),
+          );
+          throw new Error('serial mismatch');
+        }
       }
       payload.barcode = values.barcode;
       payload.barcode_type = values.barcode_type || '1d';
@@ -490,7 +541,13 @@ const CustomerMaterialRegistrationPage: React.FC = () => {
       invalidateMenuBadgeCounts();
       actionRef.current?.reload();
     } catch (error: any) {
-      if (error?.message !== 'no items' && error?.message !== 'no material' && error?.message !== 'no customer') {
+      if (
+        error?.message !== 'no items' &&
+        error?.message !== 'no material' &&
+        error?.message !== 'no customer' &&
+        error?.message !== 'batch required' &&
+        error?.message !== 'serial mismatch'
+      ) {
         messageApi.error(error.message || t('app.kuaizhizao.customerMaterialRegistration.inboundFailed'));
       }
       throw error;

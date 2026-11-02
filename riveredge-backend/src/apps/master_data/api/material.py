@@ -1942,6 +1942,9 @@ async def list_materials(
     group_id: Optional[int] = Query(None, alias="groupId", description="物料分组ID（过滤）"),
     no_group: Optional[bool] = Query(None, alias="noGroup", description="仅查询未设置分组的物料"),
     is_active: Optional[bool] = Query(None, alias="isActive", description="是否启用"),
+    batch_managed: Optional[bool] = Query(
+        None, alias="batchManaged", description="是否启用批号管理"
+    ),
     keyword: Optional[str] = Query(None, description="搜索关键词（物料编码、名称或规格）"),
     code: Optional[str] = Query(None, description="物料编码（精确匹配）"),
     name: Optional[str] = Query(None, description="物料名称（模糊匹配）"),
@@ -2007,6 +2010,7 @@ async def list_materials(
         effective_limit,
         group_id,
         is_active,
+        batch_managed,
         keyword,
         code,
         name,

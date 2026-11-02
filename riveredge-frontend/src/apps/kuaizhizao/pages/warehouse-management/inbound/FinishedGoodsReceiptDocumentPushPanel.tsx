@@ -25,15 +25,30 @@ export interface FinishedGoodsReceiptDocumentPushPanelProps {
 }
 
 const FG_KINGDEE_PROFILES = ['kingdee_im_otherinbill'];
-const FG_SAVE_API_HINTS = ['otherinbill', '其他入库', 'im_otherinbill', 'batch_add_im_otherinbill'];
+const FG_SAVE_API_HINTS = [
+  'batch_add_im_otherinbill_finished_goods_receipt',
+  '成品入库',
+  '生产完工入库',
+  'otherinbill',
+  '其他入库',
+  'im_otherinbill',
+];
 
 const PUSHABLE_STATUSES = new Set(['已入库', '已完成', 'processed', 'COMPLETED', 'POSTED']);
 
-function preferOtherinbillApiUuid(items: API[]): string | undefined {
+function preferFinishedGoodsOtherinbillApiUuid(items: API[]): string | undefined {
+  const codeOf = (api: API) => String(api.code || '').toLowerCase();
   const preferred =
-    items.find((api) => String(api.code || '').toLowerCase().includes('batch_add_im_otherinbill')) ||
+    items.find((api) => codeOf(api).includes('batch_add_im_otherinbill_finished_goods_receipt')) ||
+    items.find(
+      (api) =>
+        String(api.name || '').includes('成品入库') || String(api.name || '').includes('生产完工入库'),
+    ) ||
+    items.find((api) => {
+      const code = codeOf(api);
+      return code.includes('batch_add_im_otherinbill') && !code.includes('finished_goods');
+    }) ||
     items.find((api) => String(api.path || '').toLowerCase().includes('im_otherinbill')) ||
-    items.find((api) => String(api.name || '').includes('其他入库')) ||
     items[0];
   return preferred?.uuid;
 }
@@ -164,7 +179,7 @@ export const FinishedGoodsReceiptDocumentPushPanel: React.FC<
       getRowLabel={(row) => row.receipt_code || String(row.id)}
       loadCandidates={loadCandidates}
       matchSaveApi={() => true}
-      preferSaveApi={preferOtherinbillApiUuid}
+      preferSaveApi={preferFinishedGoodsOtherinbillApiUuid}
       saveApiSearchHints={FG_SAVE_API_HINTS}
       loadBinding={loadBinding}
       saveBinding={saveBinding}

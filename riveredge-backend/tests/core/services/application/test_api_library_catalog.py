@@ -36,7 +36,7 @@ def test_kingdee_cosmic_presets_use_concrete_sys_query_paths():
     presets = list_kingdee_cosmic_api_presets()
     suffixes = {item["code_suffix"] for item in presets}
     assert "query_material" in suffixes
-    assert "query_purchase_order" in suffixes
+    assert "query_purchase_order" not in suffixes
     assert "query_measureunits" in suffixes
     assert "query_multimeasureunit" in suffixes
     assert "query_goods_class" not in suffixes
@@ -296,3 +296,71 @@ def test_kingdee_cosmic_mfg_presets_include_production_aux_basedata():
     assert len([p for p in presets if "/basedata/" in p["path"]]) >= 12
     multi = next(p for p in presets if p["path"].endswith("bd_multimeasureunit/batchQuery"))
     assert "计量单位" in (multi.get("description") or "")
+
+
+def test_production_picking_otheroutbill_preset_related_document():
+    from core.config.api_library_contract import infer_related_document_from_kingdee_api
+    from core.services.integration.kingdee_cosmic_api_presets import (
+        IM_OTHEROUTBILL_BATCH_ADD_PATH,
+        IM_OTHEROUTBILL_PRODUCTION_PICKING_BATCH_ADD_PRESET_CODE_SUFFIX,
+        list_kingdee_cosmic_api_presets,
+    )
+
+    presets = list_kingdee_cosmic_api_presets()
+    pp = next(
+        p
+        for p in presets
+        if p["code_suffix"] == IM_OTHEROUTBILL_PRODUCTION_PICKING_BATCH_ADD_PRESET_CODE_SUFFIX
+    )
+    assert pp["path"] == IM_OTHEROUTBILL_BATCH_ADD_PATH
+    assert "生产领料" in (pp.get("name") or "")
+    row = ((pp.get("request_body") or {}).get("data") or [{}])[0]
+    assert str(row.get("billtype_number") or "").endswith("PRODUCTION_PICKING")
+    assert (
+        infer_related_document_from_kingdee_api(
+            path=pp["path"],
+            preset_code_suffix=pp["code_suffix"],
+        )
+        == "production_picking"
+    )
+    assert (
+        infer_related_document_from_kingdee_api(
+            path=IM_OTHEROUTBILL_BATCH_ADD_PATH,
+            preset_code_suffix="batch_add_im_otheroutbill",
+        )
+        == "other_outbound"
+    )
+
+
+def test_finished_goods_otherinbill_preset_related_document():
+    from core.config.api_library_contract import infer_related_document_from_kingdee_api
+    from core.services.integration.kingdee_cosmic_api_presets import (
+        IM_OTHERINBILL_BATCH_ADD_PATH,
+        IM_OTHERINBILL_FINISHED_GOODS_BATCH_ADD_PRESET_CODE_SUFFIX,
+        list_kingdee_cosmic_api_presets,
+    )
+
+    presets = list_kingdee_cosmic_api_presets()
+    fg = next(
+        p
+        for p in presets
+        if p["code_suffix"] == IM_OTHERINBILL_FINISHED_GOODS_BATCH_ADD_PRESET_CODE_SUFFIX
+    )
+    assert fg["path"] == IM_OTHERINBILL_BATCH_ADD_PATH
+    assert "成品入库" in (fg.get("name") or "")
+    row = ((fg.get("request_body") or {}).get("data") or [{}])[0]
+    assert str(row.get("billtype_number") or "").endswith("FINISHED_GOODS_RECEIPT")
+    assert (
+        infer_related_document_from_kingdee_api(
+            path=fg["path"],
+            preset_code_suffix=fg["code_suffix"],
+        )
+        == "finished_goods_receipt"
+    )
+    assert (
+        infer_related_document_from_kingdee_api(
+            path=IM_OTHERINBILL_BATCH_ADD_PATH,
+            preset_code_suffix="batch_add_im_otherinbill",
+        )
+        == "other_inbound"
+    )

@@ -258,17 +258,49 @@ class DocumentPushPipeline:
             if resolved > 0:
                 target_id = resolved
 
-        workflow_message, submit_after, audit_after = await self._run_submit_audit_workflow(
-            tenant_id=tenant_id,
-            adapter=adapter,
-            connection=operate_connection,
-            connector_type=str(prepared.connector_type or "").strip(),
-            config=config,
-            form_id=form_id,
-            bill_id=int(target_id or 0),
-            bill_no=str(bill_no or ""),
-            timeout=timeout,
-        )
+        result = {
+            "success": True,
+            "source_type": source_type,
+            "source_id": int(request.source_id),
+            "source_code": request.source_code,
+            "source_name": request.source_name,
+            "target_profile": target_profile,
+            "target_type": prepared.target_type,
+            "target_name": prepared.target_name or prepared.target_type,
+            "connector_type": prepared.connector_type,
+            "relation_desc": prepared.relation_desc
+            or f"{source_type} → {target_profile}",
+            "bill_id": target_id,
+            "bill_no": bill_no,
+            "message": message,
+            "acting_user_id": acting_user_id,
+        }
+
+        # 保存已成功：即使后续提交/审核失败也先落关联，便于金蝶侧补字段后再次推送走补审。
+        async def _persist_saved_relation() -> None:
+            if persist_relation is None:
+                return
+            await persist_relation(result)
+
+        try:
+            workflow_message, submit_after, audit_after = await self._run_submit_audit_workflow(
+                tenant_id=tenant_id,
+                adapter=adapter,
+                connection=operate_connection,
+                connector_type=str(prepared.connector_type or "").strip(),
+                config=config,
+                form_id=form_id,
+                bill_id=int(target_id or 0),
+                bill_no=str(bill_no or ""),
+                timeout=timeout,
+            )
+        except Exception as workflow_exc:
+            await _persist_saved_relation()
+            bill_hint = str(bill_no or target_id or "").strip()
+            detail = str(workflow_exc).strip() or "金蝶提交/审核失败"
+            if bill_hint and bill_hint not in detail:
+                detail = f"{detail}（金蝶单号 {bill_hint} 已保存；补全必填后可再次推送以补提交/审核）"
+            raise BusinessLogicError(detail) from workflow_exc
 
         result_message = message
         if workflow_message:
@@ -285,26 +317,9 @@ class DocumentPushPipeline:
         ):
             suffix = "（未执行提交/审核，金蝶侧可能仍为暂存；可在业务配置开启 submit_after_save / audit_after_save）"
             result_message = f"{(message or '保存成功').rstrip('。')}{suffix}"
+        result["message"] = result_message
 
-        result = {
-            "success": True,
-            "source_type": source_type,
-            "source_id": int(request.source_id),
-            "source_code": request.source_code,
-            "source_name": request.source_name,
-            "target_profile": target_profile,
-            "target_type": prepared.target_type,
-            "target_name": prepared.target_name or prepared.target_type,
-            "connector_type": prepared.connector_type,
-            "relation_desc": prepared.relation_desc
-            or f"{source_type} → {target_profile}",
-            "bill_id": target_id,
-            "bill_no": bill_no,
-            "message": result_message,
-            "acting_user_id": acting_user_id,
-        }
-        if persist_relation is not None:
-            await persist_relation(result)
+        await _persist_saved_relation()
 
         logger.info(
             "document_push ok tenant_id={} source={}/{} profile={} bill_no={}",
@@ -331,6 +346,7 @@ class DocumentPushPipeline:
     ) -> None:
         """正式推送写 core_sync_run_logs（entity_type=document_push）；失败不影响主流程。"""
         from core.models.sync_run_log import SyncRunLog
+        from core.services.data.sync_trigger_kind import current_sync_trigger_kind
         from core.utils.timezone_utils import resolve_business_datetime
 
         now = resolve_business_datetime()
@@ -380,6 +396,7 @@ class DocumentPushPipeline:
                 category=category,
                 connector_type=str(connector_type or "").strip() or None,
                 target_profile=str(target_profile or "").strip() or None,
+                trigger_kind=current_sync_trigger_kind(),
             )
         except Exception:
             logger.warning(
@@ -612,5 +629,18 @@ class DocumentPushPipeline:
             response = await adapter.call_direct(connection, path, body, timeout=timeout)
         ok, message = adapter.parse_status(response)
         if not ok:
-            raise BusinessLogicError(message)
+            detail = str(message or "").strip() or "金蝶提交/审核失败"
+            path_l = str(path or "").lower().replace("_", "")
+            if "领用人" in detail and "otheroutbill" in path_l:
+                base = detail.rstrip("。.;； ")
+                detail = (
+                    f"{base}。"
+                    "MES 单据/外推报文可以已带领用人，但连枝横等环境的 "
+                    "im_otheroutbill/batchAdd 若未在开放平台发布 pickeroperator_operatornumber，"
+                    "该写参会被网关静默丢弃，金蝶落单后仍无领用人，提交即报此错"
+                    "（销售出库/采购入库接口无此限制）。"
+                    "请在苍穹开放平台为 batchAdd 发布该写参后删暂存重推；"
+                    "或在金蝶打开已保存暂存单手工补领用人并保存，再在 MES 推送一次（走补提交/审核）。"
+                )
+            raise BusinessLogicError(detail)
         return ok, message

@@ -178,8 +178,8 @@ SYSTEM_DICTIONARIES: List[Dict[str, Any]] = [
         "name": "订单类型",
         "description": "采购订单等业务单据的订单类型",
         "items": [
-            {"label": "标准采购", "value": "标准采购", "description": "常规采购订单", "sort_order": 1},
-            {"label": "框架协议", "value": "框架协议", "description": "按框架协议执行的采购订单", "sort_order": 2},
+            {"label": "标准采购", "value": "标准采购", "description": "常规采购订单与标准采购入库", "sort_order": 1},
+            {"label": "资产采购", "value": "资产采购", "description": "固定资产类采购订单与资产采购入库", "sort_order": 2},
         ],
     },
     {

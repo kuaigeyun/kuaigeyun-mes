@@ -1,4 +1,4 @@
-"""业务适配：生产领料单 → 金蝶云苍穹其他出库单（im_otheroutbill/batchAdd，生产类 billtype 由租户配置）。"""
+"""业务适配：生产领料单 → 金蝶云苍穹其他出库单（im_otheroutbill/batchAdd，单据类型=生产领料）。"""
 
 from __future__ import annotations
 
@@ -40,10 +40,12 @@ from core.services.integration.kingdee_cosmic_api_presets import (
     IM_OTHEROUTBILL_BATCH_ADD_PATH,
     IM_OTHEROUTBILL_BATCH_AUDIT_PATH,
     IM_OTHEROUTBILL_BATCH_SUBMIT_PATH,
+    is_im_otheroutbill_add3_path,
 )
 from core.services.integration.kingdee_warehouse_document_push_config import (
     enrich_kingdee_warehouse_push_config,
-    read_kingdee_push_workflow_bool,
+    finalize_kingdee_warehouse_im_push_config,
+    is_standard_other_outbill_billtype,
 )
 from core.services.integration.kingdee_warehouse_push_routing import (
     PRODUCTION_PICKING_KEY,
@@ -60,6 +62,8 @@ from infra.services.business_config_service import BusinessConfigService
 
 DEFAULT_FORM_ID = BIZ_IM_OTHEROUTBILL
 DEFAULT_SAVE_PATH = IM_OTHEROUTBILL_BATCH_ADD_PATH
+DEFAULT_SUBMIT_PATH = IM_OTHEROUTBILL_BATCH_SUBMIT_PATH
+DEFAULT_AUDIT_PATH = IM_OTHEROUTBILL_BATCH_AUDIT_PATH
 TARGET_TYPE = "kingdee_im_otheroutbill"
 TARGET_PROFILE = "kingdee_im_otheroutbill"
 SOURCE_TYPE = "production_picking"
@@ -73,8 +77,8 @@ def production_picking_push_skip_reason(
     already_pushed: bool = False,
     items: Optional[List[ProductionPickingItem]] = None,
 ) -> Optional[str]:
-    if already_pushed:
-        return "已推送过金蝶生产领料出库单"
+    # 已推送不在此跳过：对齐销售出库，可补 batchSubmit / billbatchAudit
+    _ = already_pushed
     status = str(getattr(picking, "status", None) or "").strip()
     status_upper = status.upper()
     if status not in PUSHABLE_STATUSES and status_upper not in PUSHABLE_STATUSES:
@@ -341,19 +345,38 @@ class KingdeeProductionPickingPushService:
             picking_id=production_picking_id,
         ).order_by("id")
 
-        already_pushed = await DocumentRelation.filter(
+        relation = await DocumentRelation.filter(
             tenant_id=tenant_id,
             source_type=SOURCE_TYPE,
             source_id=production_picking_id,
             target_type=TARGET_TYPE,
-        ).exists()
+        ).first()
         skip_reason = production_picking_push_skip_reason(
             picking,
-            already_pushed=already_pushed,
+            already_pushed=False,
             items=list(items),
         )
         if skip_reason:
             return {"success": True, "skipped": True, "message": skip_reason}
+
+        if relation is not None:
+            try:
+                return await self._kingdee_submit_audit_only(
+                    tenant_id=tenant_id,
+                    config=config,
+                    relation=relation,
+                    dry_run=dry_run,
+                )
+            except Exception as exc:
+                logger.warning(
+                    "生产领料补提交/审核金蝶失败 tenant_id={} production_picking_id={} err={}",
+                    tenant_id,
+                    production_picking_id,
+                    exc,
+                )
+                if bool(config.get("fail_on_error", False)):
+                    raise BusinessLogicError(f"金蝶生产领料补提交/审核失败：{exc}")
+                return {"success": False, "message": str(exc)}
 
         try:
             return await self._push_now(
@@ -380,6 +403,49 @@ class KingdeeProductionPickingPushService:
         warehouse = (biz_config.get("parameters", {}) or {}).get("warehouse", {}) or {}
         return resolve_production_picking_push_config(warehouse)
 
+    async def _kingdee_submit_audit_only(
+        self,
+        *,
+        tenant_id: int,
+        config: Dict[str, Any],
+        relation: DocumentRelation,
+        dry_run: bool,
+    ) -> Dict[str, Any]:
+        """已有关联时只调 batchSubmit / billbatchAudit（对齐销售出库，修复金蝶仍暂存）。"""
+        config = {
+            **config,
+            "form_id": str(config.get("form_id") or DEFAULT_FORM_ID).strip() or DEFAULT_FORM_ID,
+        }
+        config = await enrich_kingdee_warehouse_push_config(
+            tenant_id,
+            config,
+            expected_related_document=SOURCE_TYPE,
+        )
+        config = finalize_kingdee_warehouse_im_push_config(
+            config,
+            default_submit_path=DEFAULT_SUBMIT_PATH,
+            default_audit_path=DEFAULT_AUDIT_PATH,
+            default_body_wrap="data_list",
+        )
+        bill_no = str(relation.target_code or "").strip()
+        bill_id = int(relation.target_id or 0)
+        if dry_run:
+            return {
+                "success": True,
+                "dry_run": True,
+                "message": f"将补金蝶提交/审核 bill_no={bill_no or bill_id}",
+                "bill_no": bill_no,
+                "bill_id": bill_id,
+            }
+        return await DocumentPushPipeline().cosmic_im_submit_audit_only(
+            tenant_id=tenant_id,
+            connector_type="kingdee_cosmic",
+            config=config,
+            form_id=str(config.get("form_id") or DEFAULT_FORM_ID).strip() or DEFAULT_FORM_ID,
+            bill_id=bill_id,
+            bill_no=bill_no,
+        )
+
     async def _push_now(
         self,
         *,
@@ -390,7 +456,15 @@ class KingdeeProductionPickingPushService:
         config: Dict[str, Any],
         dry_run: bool = False,
     ) -> Dict[str, Any]:
-        config = await enrich_kingdee_warehouse_push_config(tenant_id, config)
+        config = {
+            **config,
+            "form_id": str(config.get("form_id") or DEFAULT_FORM_ID).strip() or DEFAULT_FORM_ID,
+        }
+        config = await enrich_kingdee_warehouse_push_config(
+            tenant_id,
+            config,
+            expected_related_document=SOURCE_TYPE,
+        )
         config = await enrich_production_picking_header_config(
             tenant_id, picking, acting_user_id, config
         )
@@ -425,10 +499,21 @@ class KingdeeProductionPickingPushService:
                     missing.append(key)
             elif not str(config.get(key) or "").strip():
                 missing.append(key)
+        billtype = str(
+            config.get("billtype_number") or config.get("bill_type_number") or ""
+        ).strip()
+        if billtype and is_standard_other_outbill_billtype(billtype) and not dry_run:
+            raise BusinessLogicError(
+                "生产领料外推单据类型不能是标准其他出库单；"
+                "请在接口库「苍穹生产领料其他出库批量新增」样例的 billtype_number "
+                "填写本账套「生产领料」编码（勿用 im_OtherOutBill_STD_*），"
+                f"或修正业务配置 parameters.warehouse.{PRODUCTION_PICKING_KEY}.billtype_number"
+            )
         if missing and not dry_run:
             raise BusinessLogicError(
                 "金蝶生产领料推送缺少配置：" + "、".join(missing)
-                + f"（业务配置 parameters.warehouse.{PRODUCTION_PICKING_KEY}）"
+                + f"（请在「苍穹生产领料其他出库批量新增」样例或 "
+                f"parameters.warehouse.{PRODUCTION_PICKING_KEY} 填写生产领料单据类型等编码）"
             )
 
         wh_numbers: Dict[int, Optional[str]] = {}
@@ -450,25 +535,25 @@ class KingdeeProductionPickingPushService:
             unit_hint=None,
             unit_code_map=unit_code_map,
         )
-        submit_path = str(config.get("submit_path") or "").strip() or IM_OTHEROUTBILL_BATCH_SUBMIT_PATH
-        audit_path = str(config.get("audit_path") or "").strip() or IM_OTHEROUTBILL_BATCH_AUDIT_PATH
-        config = {
-            **config,
-            **units,
-            "api_unit_code_map": unit_code_map,
-            "save_path": save_path,
-            "body_wrap": str(config.get("body_wrap") or "data_list").strip() or "data_list",
-            "operate_body_wrap": str(config.get("operate_body_wrap") or "data").strip()
-            or "data",
-            "submit_path": submit_path,
-            "audit_path": audit_path,
-            "submit_after_save": read_kingdee_push_workflow_bool(
-                config, "submit_after_save", default=True
-            ),
-            "audit_after_save": read_kingdee_push_workflow_bool(
-                config, "audit_after_save", default=True
-            ),
-        }
+        # 误配的 batchAudit 纠正为 billbatchAudit（与销售出库 finalize 对齐）
+        raw_audit = str(config.get("audit_path") or "").strip().lower().replace("_", "")
+        if "otheroutbill" in raw_audit and "batchaudit" in raw_audit and "billbatchaudit" not in raw_audit:
+            config = {**config, "audit_path": DEFAULT_AUDIT_PATH}
+        # 自定义 add3：单对象 data；标品 batchAdd：data 数组
+        body_wrap = "data" if is_im_otheroutbill_add3_path(save_path) else "data_list"
+        config = finalize_kingdee_warehouse_im_push_config(
+            {
+                **config,
+                **units,
+                "api_unit_code_map": unit_code_map,
+                "save_path": save_path,
+            },
+            default_submit_path=DEFAULT_SUBMIT_PATH,
+            default_audit_path=DEFAULT_AUDIT_PATH,
+            default_body_wrap=body_wrap,
+        )
+        if is_im_otheroutbill_add3_path(str(config.get("save_path") or save_path)):
+            config = {**config, "body_wrap": "data"}
 
         location_number_by_item_id = await build_kingdee_location_number_by_item_id(
             tenant_id,

@@ -30,6 +30,22 @@ import { warehouseApi } from '../../../services/production';
 import { getMaterialBorrowLifecycle } from '../../../utils/materialBorrowLifecycle';
 import { UniLifecycle, UniLifecycleStepper } from '../../../../../components/uni-lifecycle';
 import { warehouseApi as masterDataWarehouseApi } from '../../../../master-data/services/warehouse';
+import { materialApi } from '../../../../master-data/services/material';
+import { getPopupContainerInModal } from '../../../../../utils/modalEventIsolation';
+import { resolveMaterialScenarioUnit } from '../../../../../utils/materialScenarioUnit';
+import {
+  filterWarehouseTrackingColumns,
+  isMaterialBatchEntryEnabled,
+  useWarehouseTrackingFlags,
+} from '../shared/warehouseTrackingFlags';
+import {
+  loadBatchOptionsByMaterialId,
+  type InventoryPickOption,
+} from '../outbound/outboundConfirmInventoryOptions';
+import {
+  runOutboundHubConfirmFromRecord,
+  formatOutboundConfirmError,
+} from '../outbound/outboundHubRunConfirm';
 import DocumentAttachmentsField from '../../../components/DocumentAttachmentsField';
 import { DocumentLineUnitSelect } from '../../../../../components/quantity-with-unit';
 import { DocumentLineDualQuantityFormCell } from '../../../../../components/quantity-with-unit/documentLineDualQuantityColumn';
@@ -107,6 +123,18 @@ const MATERIAL_BORROW_STATUS_I18N: Record<string, string> = {
   '已取消': 'app.kuaizhizao.materialBorrow.status.cancelled',
 };
 
+function borrowMaterialIdsKey(items: unknown): string {
+  if (!Array.isArray(items)) return '';
+  const ids = [
+    ...new Set(
+      items
+        .map((it) => Number((it as { material_id?: unknown })?.material_id))
+        .filter((id) => Number.isFinite(id) && id > 0),
+    ),
+  ].sort((a, b) => a - b);
+  return ids.join(',');
+}
+
 function translateMaterialBorrowStatus(t: (key: string) => string, status?: string): string {
   if (!status) return '-';
   const key = MATERIAL_BORROW_STATUS_I18N[status];
@@ -143,14 +171,97 @@ const MaterialBorrowsPage: React.FC = () => {
     updateSelectedWarehouseId,
     resetSelectedWarehouseId,
   } = useWarehouseLocationOptions();
+  const trackingFlags = useWarehouseTrackingFlags();
+  const [batchOptionsByKey, setBatchOptionsByKey] = useState<Record<string, InventoryPickOption[]>>({});
+  const [batchOptionsLoadingKey, setBatchOptionsLoadingKey] = useState<string | null>(null);
+  const [lineMaterialKey, setLineMaterialKey] = useState('');
   const defaultBorrowItem = {
     material_id: undefined,
     material_code: '',
     material_name: '',
     material_unit: '',
     location_code: undefined,
+    batch_number: undefined as string | undefined,
+    batch_managed: false,
     borrow_quantity: 1,
   };
+
+  const syncLineMaterialKeyFromForm = useCallback(() => {
+    setLineMaterialKey(borrowMaterialIdsKey(formRef.current?.getFieldValue('items')));
+  }, []);
+
+  const batchOptionLabel = useCallback(
+    (batch: string, qty: number, warehouseName?: string) =>
+      warehouseName
+        ? t('app.kuaizhizao.warehouseOutbound.confirm.batchAvailableWithWh', {
+            batch,
+            qty,
+            warehouse: warehouseName,
+          })
+        : t('app.kuaizhizao.warehouseOutbound.confirm.batchAvailable', { batch, qty }),
+    [t],
+  );
+
+  const ensureBatchOptions = useCallback(
+    async (materialId: number, warehouseId: number) => {
+      const mid = Number(materialId);
+      const whId = Number(warehouseId);
+      if (!(mid > 0) || !(whId > 0)) return;
+      const key = `${mid}:${whId}`;
+      setBatchOptionsLoadingKey(key);
+      try {
+        const map = await loadBatchOptionsByMaterialId([mid], whId, batchOptionLabel);
+        setBatchOptionsByKey((prev) => ({ ...prev, [key]: map[mid] ?? [] }));
+      } finally {
+        setBatchOptionsLoadingKey((cur) => (cur === key ? null : cur));
+      }
+    },
+    [batchOptionLabel],
+  );
+
+  const applyMaterialBatchFlags = useCallback(
+    async (idx: number, material: Material | undefined) => {
+      if (!material) return;
+      const uuid = material.uuid;
+      let batchManaged = material.batchManaged ?? false;
+      if (uuid) {
+        try {
+          const full = await materialApi.get(uuid);
+          batchManaged = full.batchManaged ?? false;
+        } catch {
+          /* 使用列表字段 */
+        }
+      }
+      formRef.current?.setFieldValue(
+        ['items', idx, 'batch_managed'],
+        isMaterialBatchEntryEnabled(trackingFlags, batchManaged),
+      );
+    },
+    [trackingFlags],
+  );
+
+  useEffect(() => {
+    if (!createModalVisible) {
+      setLineMaterialKey('');
+      setBatchOptionsByKey({});
+      setBatchOptionsLoadingKey(null);
+      return;
+    }
+    syncLineMaterialKeyFromForm();
+  }, [createModalVisible, syncLineMaterialKeyFromForm]);
+
+  useEffect(() => {
+    if (!createModalVisible) return;
+    const mids = lineMaterialKey
+      .split(',')
+      .map((s) => Number(s))
+      .filter((id) => Number.isFinite(id) && id > 0);
+    const whId = Number(selectedWarehouseId) || 0;
+    if (!mids.length || !whId) return;
+    for (const mid of mids) {
+      void ensureBatchOptions(mid, whId);
+    }
+  }, [createModalVisible, selectedWarehouseId, lineMaterialKey, ensureBatchOptions]);
 
   useEffect(() => {
     const load = async () => {
@@ -430,13 +541,18 @@ const MaterialBorrowsPage: React.FC = () => {
   }, [searchParams, handleDetail, messageApi, t]);
 
   const executeConfirm = async (record: MaterialBorrow) => {
+    if (record.id == null) return;
     try {
-      await warehouseApi.materialBorrow.confirm(record.id!.toString());
+      await runOutboundHubConfirmFromRecord({
+        t,
+        record: { id: record.id, outbound_type: 'material_borrow' },
+        trackingFlags,
+      });
       messageApi.success(t('app.kuaizhizao.materialBorrow.msg.confirmSuccess'));
       invalidateMenuBadgeCounts();
       actionRef.current?.reload();
-    } catch (error: any) {
-      messageApi.error(error.message || t('app.kuaizhizao.materialBorrow.msg.confirmFailed'));
+    } catch (error: unknown) {
+      messageApi.error(formatOutboundConfirmError(error, t));
     }
   };
 
@@ -532,17 +648,36 @@ const MaterialBorrowsPage: React.FC = () => {
   const appendBorrowItemsFromMaterials = useCallback(
     (selected: Material[]) => {
       const current = formRef.current?.getFieldValue('items') ?? [];
+      const startIdx = (Array.isArray(current) ? current.length : 0);
       const newRows = selected.map((m) => ({
         ...defaultBorrowItem,
         material_id: m.id,
         material_code: m.mainCode ?? m.code ?? '',
         material_name: m.name ?? '',
-        material_unit: m.baseUnit ?? '',
+        material_unit: resolveMaterialScenarioUnit(m, 'purchase') || m.baseUnit || '',
+        batch_managed: isMaterialBatchEntryEnabled(trackingFlags, m.batchManaged),
       }));
       formRef.current?.setFieldsValue({ items: [...current, ...newRows] });
+      void (async () => {
+        for (let i = 0; i < selected.length; i += 1) {
+          await applyMaterialBatchFlags(startIdx + i, selected[i]);
+          const mid = Number(selected[i]?.id ?? 0);
+          const whId = Number(selectedWarehouseId ?? 0);
+          if (mid > 0 && whId > 0) void ensureBatchOptions(mid, whId);
+        }
+        syncLineMaterialKeyFromForm();
+      })();
       messageApi.success(t('app.kuaizhizao.common.materialBatchAdded', { count: selected.length }));
     },
-    [messageApi, t]
+    [
+      applyMaterialBatchFlags,
+      ensureBatchOptions,
+      messageApi,
+      selectedWarehouseId,
+      syncLineMaterialKeyFromForm,
+      t,
+      trackingFlags,
+    ],
   );
 
   /** 参考销售订单：先打开弹窗，再让 CodeField 自动生成编号 */
@@ -565,10 +700,18 @@ const MaterialBorrowsPage: React.FC = () => {
         throw new Error(t('app.kuaizhizao.materialBorrow.msg.needValidLinesRule'));
       }
       for (const it of validItems) {
+        const material = it.material_code || it.material_name || '-';
         if (!String(it.location_code || '').trim()) {
-          const material = it.material_code || it.material_name || '-';
           const msg = t('app.kuaizhizao.warehouseOutbound.msg.selectLocationForMaterial', {
             material,
+          });
+          messageApi.error(msg);
+          throw new Error(msg);
+        }
+        if (it.batch_managed && !String(it.batch_number ?? '').trim()) {
+          const msg = t('app.kuaizhizao.warehouseOutbound.confirm.batchRequired', {
+            material,
+            batches: '—',
           });
           messageApi.error(msg);
           throw new Error(msg);
@@ -593,6 +736,7 @@ const MaterialBorrowsPage: React.FC = () => {
           material_unit: it.material_unit || '',
           ...pickDocumentLineDualQuantityFields(it as Record<string, unknown>),
           location_code: it.location_code || undefined,
+          batch_number: it.batch_number?.trim() || undefined,
           borrow_quantity: Number(it.borrow_quantity) || 0,
           warehouse_id: values.warehouse_id,
           warehouse_name: warehouseName,
@@ -764,15 +908,48 @@ const MaterialBorrowsPage: React.FC = () => {
                 className="warehouse-detail-table"
                 size="small"
                 rowKey="id"
-                columns={[
-                  { title: t('app.kuaizhizao.warehouseOutbound.col.materialCode'), dataIndex: 'material_code', width: 120 },
-                  { title: t('app.kuaizhizao.warehouseOutbound.col.materialName'), dataIndex: 'material_name', width: 150 },
-                  { title: t('common.unit'), dataIndex: 'material_unit', width: 60 },
-                  { title: t('app.kuaizhizao.warehouseOutbound.col.location'), dataIndex: 'location_code', width: 120, render: (v) => v || '-' },
-                  { title: t('app.kuaizhizao.materialBorrow.col.borrowQty'), dataIndex: 'borrow_quantity', width: 100, align: 'right' },
-                  { title: t('app.kuaizhizao.materialBorrow.col.returnedQty'), dataIndex: 'returned_quantity', width: 100, align: 'right' },
-                  { title: t('common.status'), dataIndex: 'status', width: 80 },
-                ]}
+                columns={filterWarehouseTrackingColumns(
+                  [
+                    {
+                      title: t('app.kuaizhizao.warehouseOutbound.col.materialCode'),
+                      dataIndex: 'material_code',
+                      width: 120,
+                    },
+                    {
+                      title: t('app.kuaizhizao.warehouseOutbound.col.materialName'),
+                      dataIndex: 'material_name',
+                      width: 150,
+                    },
+                    { title: t('common.unit'), dataIndex: 'material_unit', width: 60 },
+                    {
+                      title: t('app.kuaizhizao.warehouseOutbound.col.location'),
+                      dataIndex: 'location_code',
+                      width: 120,
+                      render: (v) => v || '-',
+                    },
+                    {
+                      title: t('app.kuaizhizao.warehouseOutbound.col.batchNo'),
+                      key: 'batch',
+                      dataIndex: 'batch_number',
+                      width: 100,
+                      render: (v) => (v ? String(v) : '-'),
+                    },
+                    {
+                      title: t('app.kuaizhizao.materialBorrow.col.borrowQty'),
+                      dataIndex: 'borrow_quantity',
+                      width: 100,
+                      align: 'right',
+                    },
+                    {
+                      title: t('app.kuaizhizao.materialBorrow.col.returnedQty'),
+                      dataIndex: 'returned_quantity',
+                      width: 100,
+                      align: 'right',
+                    },
+                    { title: t('common.status'), dataIndex: 'status', width: 80 },
+                  ],
+                  trackingFlags,
+                )}
                 dataSource={borrowDetail.items}
                 pagination={false}
               />
@@ -823,8 +1000,11 @@ const MaterialBorrowsPage: React.FC = () => {
                     material_name: '',
                     material_unit: '',
                     location_code: undefined,
+                    batch_number: undefined,
+                    batch_managed: false,
                   })),
                 });
+                syncLineMaterialKeyFromForm();
               }}
             />
           </Col>
@@ -917,6 +1097,22 @@ const MaterialBorrowsPage: React.FC = () => {
                                   material_name: 'name',
                                   material_unit: 'baseUnit',
                                 }}
+                                onChange={async (_val, material) => {
+                                  formRef.current?.setFieldValue(['items', index, 'batch_number'], undefined);
+                                  if (material) {
+                                    formRef.current?.setFieldValue(
+                                      ['items', index, 'material_unit'],
+                                      resolveMaterialScenarioUnit(material, 'purchase') || material.baseUnit || '',
+                                    );
+                                    await applyMaterialBatchFlags(index, material);
+                                    const mid = Number(_val ?? material.id ?? 0);
+                                    const whId = Number(selectedWarehouseId ?? 0);
+                                    if (mid > 0 && whId > 0) {
+                                      void ensureBatchOptions(mid, whId);
+                                    }
+                                  }
+                                  syncLineMaterialKeyFromForm();
+                                }}
                                 fallbackOption={fallback}
                                 formItemProps={{ style: { margin: 0 } }}
                                 showQuickCreate
@@ -982,6 +1178,56 @@ const MaterialBorrowsPage: React.FC = () => {
                     ),
                   },
                   {
+                    title: t('app.kuaizhizao.warehouseOutbound.col.batchNo'),
+                    key: 'batch',
+                    dataIndex: 'batch_number',
+                    width: 160,
+                    render: (_: any, __: any, index: number) => (
+                      <AntForm.Item
+                        noStyle
+                        shouldUpdate={(prev, curr) =>
+                          prev?.items?.[index] !== curr?.items?.[index] ||
+                          prev?.warehouse_id !== curr?.warehouse_id
+                        }
+                      >
+                        {({ getFieldValue }) => {
+                          const row = getFieldValue('items')?.[index];
+                          if (!row?.batch_managed) return '—';
+                          const materialId = Number(row?.material_id ?? 0);
+                          const whId = Number(selectedWarehouseId ?? 0);
+                          const key = materialId > 0 && whId > 0 ? `${materialId}:${whId}` : '';
+                          const opts = key ? batchOptionsByKey[key] ?? [] : [];
+                          const loading = !!key && batchOptionsLoadingKey === key;
+                          return (
+                            <AntForm.Item name={[index, 'batch_number']} style={{ margin: 0 }}>
+                              <Select
+                                size="small"
+                                style={{ width: '100%' }}
+                                allowClear
+                                showSearch
+                                optionFilterProp="label"
+                                options={opts}
+                                loading={loading}
+                                disabled={!(whId > 0) || !(materialId > 0)}
+                                placeholder={
+                                  whId > 0
+                                    ? t('app.kuaizhizao.warehouseCommon.selectBatchPlaceholder')
+                                    : t('app.kuaizhizao.warehouseOutbound.field.selectWarehouseFirst')
+                                }
+                                getPopupContainer={getPopupContainerInModal}
+                                onOpenChange={(openSel) => {
+                                  if (openSel && materialId > 0 && whId > 0 && !batchOptionsByKey[key]?.length) {
+                                    void ensureBatchOptions(materialId, whId);
+                                  }
+                                }}
+                              />
+                            </AntForm.Item>
+                          );
+                        }}
+                      </AntForm.Item>
+                    ),
+                  },
+                  {
                     title: t('common.quantity'),
                     dataIndex: 'borrow_quantity',
                     width: 180,
@@ -1018,7 +1264,8 @@ const MaterialBorrowsPage: React.FC = () => {
                     ),
                   },
                 ];
-                const totalWidth = cols.reduce((s, c) => s + (c.width as number || 0), 0);
+                const visibleCols = filterWarehouseTrackingColumns(cols, trackingFlags);
+                const totalWidth = visibleCols.reduce((s, c) => s + (c.width as number || 0), 0);
                 return (
                   <div style={{ width: '100%', minWidth: 0, boxSizing: 'border-box' }}>
                     <style>{WAREHOUSE_DETAIL_TABLE_STYLES}</style>
@@ -1029,7 +1276,7 @@ const MaterialBorrowsPage: React.FC = () => {
                         dataSource={fields.map((f, i) => ({ ...f, key: f.key ?? i }))}
                         rowKey="key"
                         pagination={false}
-                        columns={cols}
+                        columns={visibleCols}
                         scroll={fields.length > 0 ? { x: totalWidth } : undefined}
                         style={{ width: '100%', margin: 0 }}
                         footer={() => (

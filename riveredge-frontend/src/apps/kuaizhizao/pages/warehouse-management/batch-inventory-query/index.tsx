@@ -382,15 +382,20 @@ const BatchInventoryQuery: React.FC = () => {
       {
         title: t('app.kuaizhizao.batchInventoryQuery.colBatchNo'),
         dataIndex: 'batch_no',
-        width: 120,
-        minWidth: 120,
+        width: 200,
+        minWidth: 160,
         uniTableKeepWidth: true,
         resizable: false,
+        ellipsis: true,
         sorter: true,
         render: (_, record) => {
           const display = formatBatchNoForDisplay(record.batch_no);
           if (!display) return '—';
-          return display;
+          return (
+            <Typography.Text ellipsis={{ tooltip: display }} style={{ maxWidth: '100%' }}>
+              {display}
+            </Typography.Text>
+          );
         },
         copyable: (_, record) => {
           const display = formatBatchNoForDisplay(record.batch_no);
@@ -524,7 +529,16 @@ const BatchInventoryQuery: React.FC = () => {
         minWidth: 120,
         uniTableKeepWidth: true,
         resizable: false,
-        render: (_, record) => record.supplier_batch_no || '-',
+        ellipsis: true,
+        render: (_, record) => {
+          const text = record.supplier_batch_no?.trim();
+          if (!text) return '—';
+          return (
+            <Typography.Text ellipsis={{ tooltip: text }} style={{ maxWidth: '100%' }}>
+              {text}
+            </Typography.Text>
+          );
+        },
       },
       {
         title: t('app.kuaizhizao.warehouseReports.colWarehouse'),
@@ -712,7 +726,7 @@ const BatchInventoryQuery: React.FC = () => {
         headerActions={tableHeaderActions}
         actionRef={actionRef}
         columns={alignProColumns(columns, WAREHOUSE_DOC_LIST_FIELD_RANK)}
-        columnPersistenceId="apps.kuaizhizao.pages.warehouse-management.batch-inventory-query-width-v9"
+        columnPersistenceId="apps.kuaizhizao.pages.warehouse-management.batch-inventory-query-width-v10"
         request={fetchBatchInventory}
         showAdvancedSearch
         skipFuzzyPinyinClientFilter

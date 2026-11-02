@@ -228,6 +228,8 @@ class OutsourceMaterialIssueLineCreate(BaseModel):
     unit: str = Field(..., description="单位")
     warehouse_id: Optional[int] = Field(None, description="仓库ID")
     warehouse_name: Optional[str] = Field(None, description="仓库名称")
+    location_id: Optional[int] = Field(None, description="库位ID")
+    location_name: Optional[str] = Field(None, description="库位名称")
     batch_number: Optional[str] = Field(None, description="批次号")
 
 
@@ -605,6 +607,10 @@ class OutsourceProductReturnPreviewLine(BaseModel):
     returnable_quantity: Decimal = Field(..., description="可退数量")
     warehouse_id: Optional[int] = Field(None, description="收货仓库ID")
     warehouse_name: Optional[str] = Field(None, description="收货仓库名称")
+    location_id: Optional[int] = Field(None, description="收货库位ID（扣减库存快照）")
+    location_name: Optional[str] = Field(None, description="收货库位名称")
+    batch_number: Optional[str] = Field(None, description="收货批号（扣减库存快照）")
+    product_id: Optional[int] = Field(None, description="委外产品物料ID")
 
 
 class OutsourceProductReturnPreviewResponse(BaseModel):

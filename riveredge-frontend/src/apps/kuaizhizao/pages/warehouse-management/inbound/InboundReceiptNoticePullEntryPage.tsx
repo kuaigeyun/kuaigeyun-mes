@@ -167,16 +167,11 @@ const InboundReceiptNoticePullEntryPage: React.FC = () => {
           ? t('app.kuaizhizao.receiptNotice.notifySuccessWithDraft', { receiptCode: res.purchase_receipt_code })
           : t('app.kuaizhizao.receiptNotice.notifySuccess'),
       );
+      const hubEditPath = `${INBOUND_LIST_PATH}?documentType=purchase_receipt&receipt_id=${Number(receiptId)}&action=edit`;
       navigateLeavingPullEntry(
         navigate,
-        INBOUND_LIST_PATH,
+        hubEditPath,
         pullEntryTabKey(location.pathname, location.search),
-        {
-          inboundDirectConfirm: {
-            id: Number(receiptId),
-            receipt_type: 'purchase',
-          },
-        },
       );
     } catch (error: unknown) {
       messageApi.error(getApiErrorMessage(error, t('app.kuaizhizao.shipmentNotice.notifyFailed')));

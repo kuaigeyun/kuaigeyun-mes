@@ -35,6 +35,7 @@ import { reportDocumentStatusText } from '../../../utils/reportPresentation';
 import { loadConfirmPreviewMaterialMeta, type ConfirmPreviewMaterialMeta } from './inboundItemTracking';
 import {
   filterWarehouseTrackingColumns,
+  isMaterialBatchEntryEnabled,
   isMaterialSerialEntryEnabled,
   useWarehouseTrackingFlags,
 } from '../shared/warehouseTrackingFlags';
@@ -493,6 +494,35 @@ const InboundPoPullEntryPage: React.FC = () => {
             }),
           );
           return;
+        }
+        const rid = it.id;
+        const materialLabel = it.material_code || it.material_name || '-';
+        const meta = materialMeta[rid];
+        if (isMaterialBatchEntryEnabled(trackingFlags, meta?.batchManaged)) {
+          if (!String(batchNumbers[rid] ?? '').trim()) {
+            messageApi.error(
+              t('app.kuaizhizao.warehouseOutbound.confirm.batchRequired', {
+                material: materialLabel,
+                batches: '—',
+              }),
+            );
+            return;
+          }
+        }
+        if (isMaterialSerialEntryEnabled(trackingFlags, meta?.serialManaged)) {
+          const qty = Number(quantities[rid] ?? 0);
+          const serialList = (serials[rid] ?? []).map((s) => String(s).trim()).filter(Boolean);
+          const expected = Math.floor(qty);
+          if (serialList.length !== expected) {
+            messageApi.error(
+              t('app.kuaizhizao.warehouseOutbound.entry.serialCountMismatch', {
+                material: materialLabel,
+                required: expected,
+                actual: serialList.length,
+              }),
+            );
+            return;
+          }
         }
       }
     }

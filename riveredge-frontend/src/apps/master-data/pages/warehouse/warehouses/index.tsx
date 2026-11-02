@@ -647,6 +647,7 @@ const WarehousesPage: React.FC = () => {
       fixed: 'left',
       ellipsis: true,
       sorter: true,
+      defaultSortOrder: 'ascend',
       hideInSearch: true,
     },
     {
@@ -835,13 +836,15 @@ const WarehousesPage: React.FC = () => {
     <>
       <ListPageTemplate>
         <UniTable<Warehouse>
-        columnPersistenceId="apps.master-data.pages.warehouse.warehouses.list-v4"
+        columnPersistenceId="apps.master-data.pages.warehouse.warehouses.list-v5"
         actionRef={actionRef}
         columns={alignProColumns(columns, MASTER_DATA_LIST_FIELD_RANK)}
         request={async (params, sort, _filter, searchFormValues, meta?: UniTableRequestMeta) => {
           const pageSize = params.pageSize || 20;
           const skip = ((params.current || 1) - 1) * pageSize;
           const listParams = resolveMasterCrudListParams(searchFormValues, sort, {
+            defaultSortField: 'code',
+            defaultSortOrder: 'asc',
             extra: (search) => {
               const warehouse_type = pickOptionalString(search, 'warehouseType');
               return warehouse_type ? { warehouse_type } : {};

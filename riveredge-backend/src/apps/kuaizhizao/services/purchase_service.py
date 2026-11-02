@@ -361,6 +361,13 @@ class PurchaseService(AppBaseService[PurchaseOrder]):
                 order_dict.get("payable_recognition"),
             )
 
+            from apps.kuaizhizao.constants.purchase_order_type import (
+                load_and_assert_purchase_order_type_materials,
+                normalize_purchase_order_type,
+            )
+
+            order_dict["order_type"] = normalize_purchase_order_type(order_dict.get("order_type"))
+
             order = await PurchaseOrder.create(**order_dict)
 
             # 创建订单明细
@@ -430,6 +437,13 @@ class PurchaseService(AppBaseService[PurchaseOrder]):
 
                 total_quantity += ordered_qty
                 total_amount += total_price
+
+            await load_and_assert_purchase_order_type_materials(
+                tenant_id,
+                order_dict["order_type"],
+                [item.material_id for item in order_data.items],
+                document_label="采购订单",
+            )
 
             # 更新订单头金额信息
             tax_amount = total_amount * order_data.tax_rate
@@ -1365,6 +1379,11 @@ class PurchaseService(AppBaseService[PurchaseOrder]):
 
                 await assert_supplier_purchasable_for_tenant(tenant_id, supplier)
 
+            from apps.kuaizhizao.constants.purchase_order_type import normalize_purchase_order_type
+
+            if "order_type" in update_dict:
+                update_dict["order_type"] = normalize_purchase_order_type(update_dict.get("order_type"))
+
             await order.update_from_dict(update_dict).save()
 
             # 如果有明细更新，重新计算金额
@@ -1561,6 +1580,30 @@ class PurchaseService(AppBaseService[PurchaseOrder]):
                     tenant_id, order_id, order_data.payment_milestones
                 )
 
+            from apps.kuaizhizao.constants.purchase_order_type import (
+                load_and_assert_purchase_order_type_materials,
+                normalize_purchase_order_type,
+            )
+
+            refreshed_order = await PurchaseOrder.get(tenant_id=tenant_id, id=order_id)
+            effective_order_type = normalize_purchase_order_type(refreshed_order.order_type)
+            if order_data.items:
+                material_ids = [int(item.material_id) for item in order_data.items]
+            else:
+                material_ids = list(
+                    await PurchaseOrderItem.filter(
+                        tenant_id=tenant_id,
+                        order_id=order_id,
+                        deleted_at__isnull=True,
+                    ).values_list("material_id", flat=True)
+                )
+            await load_and_assert_purchase_order_type_materials(
+                tenant_id,
+                effective_order_type,
+                material_ids,
+                document_label="采购订单",
+            )
+
             return await self.get_purchase_order_by_id(tenant_id, order_id)
 
     async def submit_purchase_order(
@@ -1600,6 +1643,23 @@ class PurchaseService(AppBaseService[PurchaseOrder]):
         )
 
         await assert_supplier_purchasable_for_tenant(tenant_id, supplier)
+
+        from apps.kuaizhizao.constants.purchase_order_type import (
+            load_and_assert_purchase_order_type_materials,
+            normalize_purchase_order_type,
+        )
+
+        po_items = await PurchaseOrderItem.filter(
+            tenant_id=tenant_id,
+            order_id=order_id,
+            deleted_at__isnull=True,
+        ).all()
+        await load_and_assert_purchase_order_type_materials(
+            tenant_id,
+            normalize_purchase_order_type(order.order_type),
+            [int(it.material_id) for it in po_items],
+            document_label="采购订单",
+        )
 
         # 检查业务配置：若无需审核，则提交后直接设为已审核（考虑中小企业实情）
         from infra.services.business_config_service import BusinessConfigService
@@ -3422,9 +3482,12 @@ class PurchaseService(AppBaseService[PurchaseOrder]):
         from apps.kuaizhizao.finance.services.purchase_settlement import normalize_po_tax_rate_to_percent
 
         po_tax_percent = float(normalize_po_tax_rate_to_percent(getattr(order, "tax_rate", None)))
+        from apps.kuaizhizao.constants.purchase_order_type import normalize_purchase_order_type
+
         receipt_data = PurchaseReceiptCreate(
             purchase_order_id=int(order.id),
             purchase_order_code=str(order.order_code or ""),
+            order_type=normalize_purchase_order_type(getattr(order, "order_type", None)),
             supplier_id=int(order.supplier_id),
             supplier_name=str(order.supplier_name or ""),
             department_id=getattr(order, "department_id", None),

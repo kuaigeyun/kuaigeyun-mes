@@ -43,6 +43,7 @@ export function createWarehouseSyncConfig(): SyncFromSourceConfig {
     requiredTargets: WAREHOUSE_SYNC_REQUIRED_TARGETS,
     getBinding: getWarehouseSyncBinding,
     syncFromSource: syncWarehousesFromSource,
+    preferredApiCodeSuffixes: ['query_warehouse'],
     completeSuccessKey: 'app.master-data.warehouses.syncComplete',
     completePartialKey: 'app.master-data.warehouses.syncPartial',
     failedKey: 'app.master-data.warehouses.syncFailed',

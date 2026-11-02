@@ -35,11 +35,22 @@ const OI_SAVE_API_HINTS = ['otherinbill', '其他入库', 'im_otherinbill', 'bat
 const PUSHABLE_STATUSES = new Set(['已入库', '已完成', 'processed', 'COMPLETED', 'POSTED']);
 
 function preferOtherinbillApiUuid(items: API[]): string | undefined {
+  const codeOf = (api: API) => String(api.code || '').toLowerCase();
+  const isFinishedGoodsApi = (api: API) =>
+    codeOf(api).includes('finished_goods') ||
+    String(api.name || '').includes('成品入库') ||
+    String(api.name || '').includes('生产完工入库');
   const preferred =
-    items.find((api) => String(api.code || '').toLowerCase().includes('batch_add_im_otherinbill')) ||
-    items.find((api) => String(api.code || '').toLowerCase().includes('push_im_otherinbill')) ||
-    items.find((api) => String(api.path || '').toLowerCase().includes('im_otherinbill')) ||
-    items.find((api) => String(api.name || '').includes('其他入库')) ||
+    items.find((api) => {
+      const code = codeOf(api);
+      return code.includes('batch_add_im_otherinbill') && !isFinishedGoodsApi(api);
+    }) ||
+    items.find((api) => codeOf(api).includes('push_im_otherinbill') && !isFinishedGoodsApi(api)) ||
+    items.find(
+      (api) =>
+        String(api.path || '').toLowerCase().includes('im_otherinbill') && !isFinishedGoodsApi(api),
+    ) ||
+    items.find((api) => String(api.name || '').includes('其他入库') && !isFinishedGoodsApi(api)) ||
     items[0];
   return preferred?.uuid;
 }

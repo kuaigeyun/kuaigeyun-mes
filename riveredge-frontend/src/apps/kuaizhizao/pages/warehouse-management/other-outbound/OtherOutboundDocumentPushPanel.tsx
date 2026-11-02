@@ -31,16 +31,38 @@ export interface OtherOutboundDocumentPushPanelProps {
 
 const OO_DEFAULT_PROFILES: string[] = [];
 const OO_KINGDEE_PROFILES = ['kingdee_im_otheroutbill'];
-const OO_SAVE_API_HINTS = ['otheroutbill', '其他出库', 'im_otheroutbill', 'batch_add_im_otheroutbill'];
+const OO_SAVE_API_HINTS = [
+  'add3_im_otheroutbill',
+  'batch_add_im_otheroutbill',
+  'otheroutbill',
+  '其他出库',
+  'im_otheroutbill',
+];
 
 const PUSHABLE_STATUSES = new Set(['已出库', '已完成', 'processed', 'COMPLETED', 'POSTED']);
 
 function preferOtheroutbillApiUuid(items: API[]): string | undefined {
+  const codeOf = (api: API) => String(api.code || '').toLowerCase();
+  const pathOf = (api: API) => String(api.path || '').toLowerCase();
+  const isProductionPickingApi = (api: API) =>
+    codeOf(api).includes('production_picking') || String(api.name || '').includes('生产领料');
   const preferred =
-    items.find((api) => String(api.code || '').toLowerCase().includes('batch_add_im_otheroutbill')) ||
-    items.find((api) => String(api.code || '').toLowerCase().includes('push_im_otheroutbill')) ||
-    items.find((api) => String(api.path || '').toLowerCase().includes('im_otheroutbill')) ||
-    items.find((api) => String(api.name || '').includes('其他出库')) ||
+    items.find((api) => {
+      const code = codeOf(api);
+      return (
+        (code.includes('add3_im_otheroutbill') || pathOf(api).includes('/add3')) &&
+        !isProductionPickingApi(api)
+      );
+    }) ||
+    items.find((api) => {
+      const code = codeOf(api);
+      return code.includes('batch_add_im_otheroutbill') && !isProductionPickingApi(api);
+    }) ||
+    items.find((api) => codeOf(api).includes('push_im_otheroutbill') && !isProductionPickingApi(api)) ||
+    items.find(
+      (api) => pathOf(api).includes('im_otheroutbill') && !isProductionPickingApi(api),
+    ) ||
+    items.find((api) => String(api.name || '').includes('其他出库') && !isProductionPickingApi(api)) ||
     items[0];
   return preferred?.uuid;
 }

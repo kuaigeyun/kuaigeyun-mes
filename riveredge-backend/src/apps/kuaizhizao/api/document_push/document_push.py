@@ -88,6 +88,7 @@ class DocumentPushRunHistoryItem(BaseSchema):
     category: Optional[str] = None
     connector_type: Optional[str] = None
     target_profile: Optional[str] = None
+    trigger_kind: str = "manual"
 
 
 class DocumentPushRunHistoryListResponse(BaseSchema):
@@ -192,6 +193,7 @@ async def list_document_push_run_history(
                 category=row.get("category"),
                 connector_type=row.get("connector_type"),
                 target_profile=row.get("target_profile"),
+                trigger_kind=str(row.get("trigger_kind") or "manual"),
             )
             for row in rows
         ],

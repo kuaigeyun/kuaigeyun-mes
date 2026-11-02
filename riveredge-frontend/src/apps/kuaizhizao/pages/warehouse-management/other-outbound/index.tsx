@@ -26,13 +26,13 @@ import {
   ProColumns,
   ProDescriptionsItemProps,
   ProFormItem,
-  ProFormText,
   ProFormTextArea,
+  type ProFormInstance,
 } from '@ant-design/pro-components';
 import { App, Button, Tag, Space, Modal, Table, Form as AntForm, Input, Row, Col, Select, Typography, Descriptions } from 'antd';
 import { UniInputNumber } from '../../../../../components/uni-input-number/UniInputNumber';
-import { PlusOutlined, EyeOutlined, CheckCircleOutlined, DeleteOutlined, ShoppingOutlined } from '@ant-design/icons';
-import OutboundConfirmPreviewModal from '../outbound/OutboundConfirmPreviewModal';
+import { PlusOutlined, ShoppingOutlined } from '@ant-design/icons';
+import { runOutboundHubConfirmFromRecord, formatOutboundConfirmError } from '../outbound/outboundHubRunConfirm';
 import type { OutboundHubOrder } from '../outbound/outboundHubTypes';
 import {
   isMaterialBatchEntryEnabled,
@@ -48,15 +48,25 @@ import { UniTable, type UniTableRequestMeta} from '../../../../../components/uni
 import { UniMaterialSelect } from '../../../../../components/uni-material-select';
 import { UniMaterialBatchPicker } from '../../../../../components/uni-material-batch-picker';
 import { fetchBatchMaterialInventory } from '../../../../../components/uni-material-batch-picker/utils';
-import { MaterialUnitSelect } from '../../../../../components/material-unit-select';
-import { DocumentLineUnitSelect } from '../../../../../components/quantity-with-unit';
 import { DocumentLineDualQuantityFormCell } from '../../../../../components/quantity-with-unit/documentLineDualQuantityColumn';
-import { pickDocumentLineDualQuantityFields } from '../../../../../utils/materialDualQuantity';
 import { resolveMaterialScenarioUnit } from '../../../../../utils/materialScenarioUnit';
 import type { Material } from '../../../../master-data/types/material';
-import { UniWarehouseSelect } from '../../../../../components/uni-warehouse-select';
 import { UniDropdown } from '../../../../../components/uni-dropdown';
-import { UniTableDetailHeader } from '../../../../../components/uni-table-detail/UniTableDetail';
+import {
+  UniWhDropdown,
+  UniWhLocationDropdown,
+  useWarehouseHasLocations,
+  lineLocationSelectionRequired,
+} from '../../../../../components/uni-wh-dropdown';
+import { UniTableDetail } from '../../../../../components/uni-table-detail';
+import {
+  DocumentDetailTableStyles,
+  DOCUMENT_DETAIL_COL_WIDTH,
+  DOCUMENT_DETAIL_CONTROL_SIZE,
+  DOCUMENT_DETAIL_NUM_COL,
+  DOCUMENT_DETAIL_TABLE_PROPS,
+  DOCUMENT_DETAIL_TEXT_COL,
+} from '../../../components/document-detail-table/documentDetailTable';
 import CodeField from '../../../../../components/code-field';
 import { MaterialUnitLabel } from '../../../../../components/material-unit-label';
 import { getDataDictionaryList, getDictionaryItemList } from '../../../../../services/dataDictionary';
@@ -65,11 +75,13 @@ import { warehouseApi } from '../../../services/production';
 import { getOtherOutboundLifecycle } from '../../../utils/otherOutboundLifecycle';
 import { UniLifecycle, UniLifecycleStepper } from '../../../../../components/uni-lifecycle';
 import dayjs from 'dayjs';
-import { warehouseApi as masterDataWarehouseApi } from '../../../../master-data/services/warehouse';
 import { useTranslation } from 'react-i18next';
 import { useNumericPrecision } from '../../../../../hooks/useNumericPrecision';
-import { useWarehouseLocationOptions } from '../../../hooks/useWarehouseLocationOptions';
 import DocumentAttachmentsField from '../../../components/DocumentAttachmentsField';
+import {
+  buildDocumentDetailSpecModelFormColumns,
+  withMaterialLineFillMapping,
+} from '../../sales-management/shared/materialLineFormDetail';
 import { normalizeDocumentAttachments } from '../../../utils/documentAttachments';
 import { rowActionKind, rowActionLabelKeep } from '../../../../../components/uni-action';
 import { ActionConfirmPopconfirm } from '../../../../../components/action-confirm';
@@ -110,17 +122,163 @@ import {
 import { CustomerSelectDropdown } from '../../../../master-data/components/CustomerSelectDropdown';
 import type { Customer } from '../../../../master-data/types/supply-chain';
 
-/** 明细物料 ID 指纹：仅物料变化时触发库存重拉，忽略数量改动 */
-function otherOutboundMaterialIdsKey(items: unknown): string {
+const OTHER_OUTBOUND_HOST_RESOURCE = 'kuaizhizao:other-outbound';
+
+/** 明细物料+仓库指纹：触发按行仓库存重拉 */
+function otherOutboundStockFingerprint(items: unknown): string {
   if (!Array.isArray(items)) return '';
-  const ids = [
+  return [
     ...new Set(
       items
-        .map((it) => Number((it as { material_id?: unknown })?.material_id))
-        .filter((id) => Number.isFinite(id) && id > 0),
+        .map((raw) => {
+          const it = raw as { material_id?: unknown; warehouse_id?: unknown };
+          const mid = Number(it?.material_id);
+          const wh = Number(it?.warehouse_id);
+          if (!(mid > 0)) return '';
+          return wh > 0 ? `${mid}:${wh}` : `${mid}:`;
+        })
+        .filter(Boolean),
     ),
-  ].sort((a, b) => a - b);
-  return ids.join(',');
+  ]
+    .sort()
+    .join(',');
+}
+
+function resolvePrimaryDefaultWarehouse(material: Material): { id: number; name: string } | null {
+  const wh = material.defaultWarehouse ?? (material as { default_warehouse?: { id?: number; name?: string } }).default_warehouse;
+  if (wh && typeof wh === 'object' && 'id' in wh && wh.id) {
+    return { id: Number(wh.id), name: String((wh as { name?: string }).name ?? '') };
+  }
+  return null;
+}
+
+function OtherOutboundCreateWarehouseCell({
+  index,
+  clearLineWarehouseDependents,
+  ensureBatchOptions,
+  formRef,
+  t,
+}: {
+  index: number;
+  clearLineWarehouseDependents: (index: number) => void;
+  ensureBatchOptions: (materialId: number, warehouseId: number) => Promise<void>;
+  formRef: React.MutableRefObject<ProFormInstance | undefined>;
+  t: (key: string, opts?: Record<string, unknown>) => string;
+}) {
+  const materialId = Number(AntForm.useWatch(['items', index, 'material_id']) || 0);
+  return (
+    <div>
+      <AntForm.Item name={[index, 'warehouse_name']} hidden>
+        <Input />
+      </AntForm.Item>
+      <AntForm.Item
+        name={[index, 'warehouse_id']}
+        rules={[
+          {
+            required: true,
+            message: t('app.kuaizhizao.warehouseOutbound.msg.selectWarehouse'),
+          },
+        ]}
+        noStyle
+      >
+        <UniWhDropdown
+          size={DOCUMENT_DETAIL_CONTROL_SIZE}
+          hostResource={OTHER_OUTBOUND_HOST_RESOURCE}
+          materialId={materialId > 0 ? materialId : undefined}
+          showStock={materialId > 0}
+          sortByStock={materialId > 0}
+          placeholder={t('app.kuaizhizao.warehouseOutbound.msg.selectWarehouse')}
+          getPopupContainer={getPopupContainerInModal}
+          onChange={(_id, wh) => {
+            clearLineWarehouseDependents(index);
+            const whId = Number(wh?.id ?? _id ?? 0);
+            formRef.current?.setFieldValue(['items', index, 'warehouse_name'], wh?.name ?? '');
+            if (whId > 0) {
+              const mid = Number(
+                formRef.current?.getFieldValue(['items', index, 'material_id']) || 0,
+              );
+              const batchManaged = !!formRef.current?.getFieldValue([
+                'items',
+                index,
+                'batch_managed',
+              ]);
+              if (mid > 0 && batchManaged) {
+                void ensureBatchOptions(mid, whId);
+              }
+            }
+          }}
+        />
+      </AntForm.Item>
+    </div>
+  );
+}
+
+function OtherOutboundCreateLocationCell({
+  index,
+  formRef,
+  t,
+}: {
+  index: number;
+  formRef: React.MutableRefObject<ProFormInstance | undefined>;
+  t: (key: string, opts?: Record<string, unknown>) => string;
+}) {
+  const materialId = Number(AntForm.useWatch(['items', index, 'material_id']) || 0);
+  const warehouseId = Number(AntForm.useWatch(['items', index, 'warehouse_id']) || 0);
+  const hasLocations = useWarehouseHasLocations(warehouseId > 0 ? warehouseId : undefined);
+
+  return (
+    <>
+      <AntForm.Item name={[index, 'location_code']} hidden>
+        <Input />
+      </AntForm.Item>
+      {hasLocations === false ? (
+        <>
+          <AntForm.Item name={[index, 'location_id']} hidden>
+            <Input />
+          </AntForm.Item>
+          <span className="uni-wh-whole-location-auto">
+            {t('app.kuaizhizao.warehouseOutbound.pull.wholeLocationAuto')}
+          </span>
+        </>
+      ) : (
+        <AntForm.Item
+          name={[index, 'location_id']}
+          rules={[
+            {
+              validator: async (_, value) => {
+                if (!(warehouseId > 0)) return;
+                const code = formRef.current?.getFieldValue(['items', index, 'location_code']);
+                const need = await lineLocationSelectionRequired(warehouseId, value, code);
+                if (need) {
+                  throw new Error(t('app.kuaizhizao.warehouseOutbound.msg.selectLocation'));
+                }
+              },
+            },
+          ]}
+          noStyle
+        >
+          <UniWhLocationDropdown
+            warehouseId={warehouseId > 0 ? warehouseId : undefined}
+            materialId={materialId > 0 ? materialId : undefined}
+            hostResource={OTHER_OUTBOUND_HOST_RESOURCE}
+            showStock={false}
+            allowClear={false}
+            size={DOCUMENT_DETAIL_CONTROL_SIZE}
+            getPopupContainer={getPopupContainerInModal}
+            disabled={!(warehouseId > 0) || hasLocations === undefined}
+            placeholder={
+              warehouseId > 0
+                ? t('app.kuaizhizao.warehouseOutbound.col.location')
+                : t('app.kuaizhizao.warehouseOutbound.field.selectWarehouseFirst')
+            }
+            onChange={(_value, loc) => {
+              formRef.current?.setFieldValue(['items', index, 'location_code'], loc?.code ?? '');
+            }}
+          />
+        </AntForm.Item>
+      )}
+    </>
+  );
 }
 
 const REASON_TYPES_FALLBACK = [
@@ -164,6 +322,9 @@ interface OtherOutboundItem {
   material_name?: string;
   material_spec?: string;
   material_unit?: string;
+  warehouse_id?: number;
+  warehouse_name?: string;
+  location_id?: number;
   location_code?: string;
   outbound_quantity?: number;
   unit_price?: number;
@@ -296,23 +457,14 @@ const OtherOutboundPage: React.FC = () => {
     loadFieldValuesForDetail: loadOtherOutboundFieldValuesForDetail,
     resetDetailFieldValues: resetOtherOutboundDetailFieldValues,
   } = useCustomFieldsForList<OtherOutbound>({ tableName: OTHER_OUTBOUND_CUSTOM_FIELD_TABLE });
-  const [warehouseList, setWarehouseList] = useState<any[]>([]);
-  const {
-    selectedWarehouseId,
-    locationOptions,
-    updateSelectedWarehouseId,
-    resetSelectedWarehouseId,
-  } = useWarehouseLocationOptions();
   const [reasonTypeOptions, setReasonTypeOptions] = useState<Array<{ label: string; value: string }>>([]);
-  /** 表头仓库下明细物料可出库库存（自购在库，与确认出库扣减口径一致） */
-  const [stockByMaterialId, setStockByMaterialId] = useState<Record<number, number>>({});
+  /** 按「物料:仓库」键的可出库库存（自购在库，与确认出库扣减口径一致） */
+  const [stockByKey, setStockByKey] = useState<Record<string, number>>({});
   const [stockLoading, setStockLoading] = useState(false);
-  const [lineMaterialKey, setLineMaterialKey] = useState('');
+  const [lineStockKey, setLineStockKey] = useState('');
   const trackingFlags = useWarehouseTrackingFlags();
   const [batchOptionsByKey, setBatchOptionsByKey] = useState<Record<string, InventoryPickOption[]>>({});
   const [batchOptionsLoadingKey, setBatchOptionsLoadingKey] = useState<string | null>(null);
-  const [confirmPreviewOpen, setConfirmPreviewOpen] = useState(false);
-  const [confirmPreviewRecord, setConfirmPreviewRecord] = useState<OutboundHubOrder | null>(null);
   const [departmentOptions, setDepartmentOptions] = useState<Array<{ value: number; label: string; code?: string }>>(
     [],
   );
@@ -374,8 +526,13 @@ const OtherOutboundPage: React.FC = () => {
     material_uuid: undefined as string | undefined,
     material_code: '',
     material_name: '',
+    material_spec: '',
+    material_model: '',
     material_unit: '',
-    location_code: undefined,
+    warehouse_id: undefined as number | undefined,
+    warehouse_name: undefined as string | undefined,
+    location_id: undefined as number | undefined,
+    location_code: undefined as string | undefined,
     batch_number: undefined as string | undefined,
     batch_managed: false,
     batch_rule_id: undefined as string | undefined,
@@ -385,9 +542,16 @@ const OtherOutboundPage: React.FC = () => {
   };
   const [reasonTypeLoading, setReasonTypeLoading] = useState(false);
 
-  const syncLineMaterialKeyFromForm = useCallback(() => {
-    setLineMaterialKey(otherOutboundMaterialIdsKey(formRef.current?.getFieldValue('items')));
+  const syncLineStockKeyFromForm = useCallback(() => {
+    setLineStockKey(otherOutboundStockFingerprint(formRef.current?.getFieldValue('items')));
   }, []);
+
+  const clearLineWarehouseDependents = useCallback((index: number) => {
+    formRef.current?.setFieldValue(['items', index, 'location_id'], undefined);
+    formRef.current?.setFieldValue(['items', index, 'location_code'], undefined);
+    formRef.current?.setFieldValue(['items', index, 'batch_number'], undefined);
+    syncLineStockKeyFromForm();
+  }, [syncLineStockKeyFromForm]);
 
   const applyMaterialBatchFlags = useCallback(
     async (idx: number, material: Material | undefined) => {
@@ -414,27 +578,25 @@ const OtherOutboundPage: React.FC = () => {
     [trackingFlags],
   );
 
-  const openConfirmPreview = useCallback((record: OtherOutbound) => {
-    if (record.id == null) return;
-    setConfirmPreviewRecord({
-      id: record.id,
-      outbound_type: 'other_outbound',
-      warehouse_id: record.warehouse_id,
-      outbound_code: record.outbound_code,
-    });
-    setConfirmPreviewOpen(true);
-  }, []);
-
-  const closeConfirmPreview = useCallback(() => {
-    setConfirmPreviewOpen(false);
-    setConfirmPreviewRecord(null);
-  }, []);
-
-  const handleConfirmPreviewSuccess = useCallback(() => {
-    closeConfirmPreview();
-    invalidateMenuBadgeCounts();
-    actionRef.current?.reload();
-  }, [closeConfirmPreview, invalidateMenuBadgeCounts]);
+  const executeConfirmOutbound = useCallback(
+    async (record: OtherOutbound) => {
+      if (record.id == null) return;
+      try {
+        await runOutboundHubConfirmFromRecord({
+          t,
+          record: { id: record.id, outbound_type: 'other_outbound' },
+          trackingFlags,
+        });
+        messageApi.success(t('app.kuaizhizao.warehouseOutbound.confirm.success'));
+        invalidateMenuBadgeCounts();
+        actionRef.current?.reload();
+      } catch (error: unknown) {
+        messageApi.error(formatOutboundConfirmError(error, t));
+        throw error;
+      }
+    },
+    [invalidateMenuBadgeCounts, messageApi, t, trackingFlags],
+  );
 
   const batchOptionLabel = useCallback(
     (batch: string, qty: number, warehouseName?: string) =>
@@ -467,54 +629,66 @@ const OtherOutboundPage: React.FC = () => {
 
   useEffect(() => {
     if (!createModalVisible) {
-      setStockByMaterialId({});
+      setStockByKey({});
       setStockLoading(false);
-      setLineMaterialKey('');
+      setLineStockKey('');
       setBatchOptionsByKey({});
       setBatchOptionsLoadingKey(null);
       return;
     }
-    const mids = lineMaterialKey
+    const pairs = lineStockKey
       .split(',')
-      .map((s) => Number(s))
-      .filter((id) => Number.isFinite(id) && id > 0);
-    const wid = Number(selectedWarehouseId) || 0;
-    if (!mids.length) {
-      setStockByMaterialId({});
+      .map((s) => s.trim())
+      .filter(Boolean)
+      .map((s) => {
+        const [midRaw, whRaw] = s.split(':');
+        return { mid: Number(midRaw), wh: Number(whRaw) };
+      })
+      .filter((p) => Number.isFinite(p.mid) && p.mid > 0);
+    if (!pairs.length) {
+      setStockByKey({});
       setStockLoading(false);
       return;
     }
     let cancelled = false;
     setStockLoading(true);
-    // 已选仓：与出库扣减同口径；未选仓：与多选物料「可用库存」同口径（全仓汇总），避免查询有数表体却为 —
-    const stockPromise =
-      wid > 0 ? loadAvailableQtyByMaterialId(mids, wid) : fetchBatchMaterialInventory(mids);
-    void stockPromise
-      .then((map) => {
-        if (!cancelled) setStockByMaterialId(map);
-      })
-      .catch(() => {
-        if (!cancelled) setStockByMaterialId({});
-      })
-      .finally(() => {
+    void (async () => {
+      const next: Record<string, number> = {};
+      const withWh = new Map<number, number[]>();
+      const noWh: number[] = [];
+      for (const p of pairs) {
+        if (p.wh > 0) {
+          const list = withWh.get(p.wh) ?? [];
+          list.push(p.mid);
+          withWh.set(p.wh, list);
+        } else {
+          noWh.push(p.mid);
+        }
+      }
+      try {
+        for (const [whId, mids] of withWh) {
+          const map = await loadAvailableQtyByMaterialId([...new Set(mids)], whId);
+          for (const mid of mids) {
+            next[`${mid}:${whId}`] = map[mid] ?? 0;
+          }
+        }
+        if (noWh.length) {
+          const map = await fetchBatchMaterialInventory([...new Set(noWh)]);
+          for (const mid of noWh) {
+            next[`${mid}:`] = map[mid] ?? 0;
+          }
+        }
+        if (!cancelled) setStockByKey(next);
+      } catch {
+        if (!cancelled) setStockByKey({});
+      } finally {
         if (!cancelled) setStockLoading(false);
-      });
+      }
+    })();
     return () => {
       cancelled = true;
     };
-  }, [createModalVisible, selectedWarehouseId, lineMaterialKey]);
-
-  useEffect(() => {
-    const load = async () => {
-      try {
-        const wh = await masterDataWarehouseApi.list({ limit: 1000, is_active: true });
-        setWarehouseList(Array.isArray(wh) ? wh : (wh as any)?.items || []);
-      } catch (e) {
-        console.error('加载仓库失败', e);
-      }
-    };
-    load();
-  }, []);
+  }, [createModalVisible, lineStockKey]);
 
   const fallbackReasonTypeOptions = useMemo(
     () => mapOtherOutboundReasonTypeOptions(REASON_TYPES_FALLBACK, t),
@@ -702,17 +876,20 @@ const OtherOutboundPage: React.FC = () => {
         ];
         if (record.status === '待出库' && canConfirmOutbound) {
           actions.push(
-            <Button
+            <ActionConfirmPopconfirm
               key="confirm"
-              {...rowActionKind('execute')}
-              {...rowActionLabelKeep()}
-              onClick={(e) => {
-                e.stopPropagation();
-                openConfirmPreview(record);
-              }}
+              title={t('app.kuaizhizao.warehouseOutbound.action.confirmOutbound')}
+              description={t('app.kuaizhizao.warehouseOutbound.confirm.hintMultiBatch')}
+              onConfirm={() => executeConfirmOutbound(record)}
             >
-              {t('app.kuaizhizao.warehouseOutbound.action.confirmOutbound')}
-            </Button>,
+              <Button
+                {...rowActionKind('execute')}
+                {...rowActionLabelKeep()}
+                onClick={(e) => e.stopPropagation()}
+              >
+                {t('app.kuaizhizao.warehouseOutbound.action.confirmOutbound')}
+              </Button>
+            </ActionConfirmPopconfirm>,
           );
         }
         if (record.status === '待出库' && canDeleteOutbound) {
@@ -743,7 +920,7 @@ const OtherOutboundPage: React.FC = () => {
     canConfirmOutbound,
     canDeleteOutbound,
     canRevokeOutbound,
-    openConfirmPreview,
+    executeConfirmOutbound,
   ]);
 
   const handleDetail = async (record: OtherOutbound) => {
@@ -842,25 +1019,291 @@ const OtherOutboundPage: React.FC = () => {
   const appendOtherOutboundItemsFromMaterials = useCallback(
     (selected: Material[]) => {
       const current = formRef.current?.getFieldValue('items') ?? [];
-      const newRows = selected.map((m) => ({
-        ...defaultOutboundItem,
-        material_id: m.id,
-        material_code: m.mainCode ?? m.code ?? '',
-        material_name: m.name ?? '',
-        material_unit: m.baseUnit ?? '',
-      }));
+      const newRows = selected.map((m) => {
+        const primaryWh = resolvePrimaryDefaultWarehouse(m);
+        return {
+          ...defaultOutboundItem,
+          material_id: m.id,
+          material_code: m.mainCode ?? m.code ?? '',
+          material_name: m.name ?? '',
+          material_spec: m.specification ?? '',
+          material_model: m.model ?? '',
+          material_unit: m.baseUnit ?? '',
+          warehouse_id: primaryWh?.id,
+          warehouse_name: primaryWh?.name,
+          batch_managed: isMaterialBatchEntryEnabled(trackingFlags, !!m.batchManaged),
+        };
+      });
       const nextItems = [...current, ...newRows];
       formRef.current?.setFieldsValue({ items: nextItems });
-      // setFieldsValue 不触发 onValuesChange，需显式同步库存查询指纹
-      setLineMaterialKey(otherOutboundMaterialIdsKey(nextItems));
+      setLineStockKey(otherOutboundStockFingerprint(nextItems));
       messageApi.success(t('app.kuaizhizao.common.materialBatchAdded', { count: selected.length }));
     },
-    [messageApi, t]
+    [messageApi, t, trackingFlags],
+  );
+
+  const formItemColumns = useMemo(
+    () => [
+      {
+        title: t('app.kuaizhizao.warehouseOutbound.field.material'),
+        dataIndex: 'material_id',
+        width: DOCUMENT_DETAIL_COL_WIDTH.material,
+        ...DOCUMENT_DETAIL_TEXT_COL,
+        render: (_: unknown, __: unknown, index: number) => (
+          <div className="uni-detail-material-cell">
+            <AntForm.Item name={[index, 'material_code']} hidden>
+              <Input />
+            </AntForm.Item>
+            <AntForm.Item name={[index, 'material_name']} hidden>
+              <Input />
+            </AntForm.Item>
+            <AntForm.Item name={[index, 'batch_managed']} hidden>
+              <Input />
+            </AntForm.Item>
+            <AntForm.Item noStyle shouldUpdate={(prev: any, curr: any) => prev?.items?.[index] !== curr?.items?.[index]}>
+              {({ getFieldValue }: any) => {
+                const row = getFieldValue('items')?.[index];
+                const mid = row?.material_id ? Number(row.material_id) : null;
+                const fallback =
+                  mid && (row?.material_code || row?.material_name)
+                    ? {
+                        value: mid,
+                        label:
+                          `${row.material_code || ''} - ${row.material_name || ''}`.trim() ||
+                          String(mid),
+                      }
+                    : undefined;
+                return (
+                  <UniMaterialSelect
+                    name={[index, 'material_id']}
+                    label=""
+                    placeholder={t('app.kuaizhizao.warehouseOutbound.field.selectMaterial')}
+                    required
+                    size={DOCUMENT_DETAIL_CONTROL_SIZE}
+                    listFieldKey={index}
+                    listFieldName="items"
+                    warehouseId={
+                      Number(row?.warehouse_id) > 0 ? Number(row.warehouse_id) : undefined
+                    }
+                    fillMapping={withMaterialLineFillMapping()}
+                    onChange={async (_val, material) => {
+                      clearLineWarehouseDependents(index);
+                      formRef.current?.setFieldValue(['items', index, 'warehouse_id'], undefined);
+                      formRef.current?.setFieldValue(['items', index, 'warehouse_name'], undefined);
+                      if (material) {
+                        formRef.current?.setFieldValue(
+                          ['items', index, 'material_unit'],
+                          resolveMaterialScenarioUnit(material, 'sale'),
+                        );
+                        await applyMaterialBatchFlags(index, material);
+                        const primaryWh = resolvePrimaryDefaultWarehouse(material);
+                        if (primaryWh) {
+                          formRef.current?.setFieldValue(
+                            ['items', index, 'warehouse_id'],
+                            primaryWh.id,
+                          );
+                          formRef.current?.setFieldValue(
+                            ['items', index, 'warehouse_name'],
+                            primaryWh.name,
+                          );
+                        }
+                        const midNum = Number(_val ?? material.id ?? 0);
+                        const whId = Number(
+                          formRef.current?.getFieldValue(['items', index, 'warehouse_id']) || 0,
+                        );
+                        if (midNum > 0 && whId > 0) {
+                          void ensureBatchOptions(midNum, whId);
+                        }
+                      }
+                      syncLineStockKeyFromForm();
+                    }}
+                    fallbackOption={fallback}
+                    formItemProps={{ style: { margin: 0 } }}
+                    showQuickCreate
+                    showAdvancedSearch
+                  />
+                );
+              }}
+            </AntForm.Item>
+          </div>
+        ),
+      },
+      ...buildDocumentDetailSpecModelFormColumns(t),
+      {
+        title: t('common.quantity'),
+        dataIndex: 'outbound_quantity',
+        width: DOCUMENT_DETAIL_COL_WIDTH.quantity + 80,
+        ...DOCUMENT_DETAIL_NUM_COL,
+        render: (_: unknown, __: unknown, index: number) => (
+          <AntForm.Item
+            noStyle
+            shouldUpdate={(prev, curr) =>
+              prev?.items?.[index]?.material_id !== curr?.items?.[index]?.material_id
+            }
+          >
+            {({ getFieldValue }) => {
+              const materialId = getFieldValue(['items', index, 'material_id']);
+              if (!formRef.current) return null;
+              return (
+                <DocumentLineDualQuantityFormCell
+                  form={formRef.current}
+                  listName="items"
+                  rowIndex={index}
+                  quantityField="outbound_quantity"
+                  unitField="material_unit"
+                  scenario="purchase"
+                  quantityPrecision={quantityDecimals}
+                  materialId={materialId}
+                  inlineUnitWithQuantity
+                />
+              );
+            }}
+          </AntForm.Item>
+        ),
+      },
+      {
+        title: t('app.kuaizhizao.warehouseOutbound.field.warehouse'),
+        dataIndex: 'warehouse_id',
+        width: 220,
+        ...DOCUMENT_DETAIL_TEXT_COL,
+        render: (_: unknown, __: unknown, index: number) => (
+          <OtherOutboundCreateWarehouseCell
+            index={index}
+            clearLineWarehouseDependents={clearLineWarehouseDependents}
+            ensureBatchOptions={ensureBatchOptions}
+            formRef={formRef}
+            t={t}
+          />
+        ),
+      },
+      {
+        title: t('app.kuaizhizao.warehouseOutbound.pull.colCurrentStock'),
+        key: 'current_stock',
+        width: 100,
+        ...DOCUMENT_DETAIL_NUM_COL,
+        render: (_: unknown, __: unknown, index: number) => (
+          <AntForm.Item
+            noStyle
+            shouldUpdate={(prev, curr) =>
+              prev?.items?.[index]?.material_id !== curr?.items?.[index]?.material_id ||
+              prev?.items?.[index]?.warehouse_id !== curr?.items?.[index]?.warehouse_id ||
+              prev?.items?.[index]?.outbound_quantity !== curr?.items?.[index]?.outbound_quantity
+            }
+          >
+            {({ getFieldValue }) => {
+              const mid = Number(getFieldValue(['items', index, 'material_id']) || 0);
+              const whId = Number(getFieldValue(['items', index, 'warehouse_id']) || 0);
+              if (!(mid > 0)) return '—';
+              if (stockLoading) return '…';
+              const key = whId > 0 ? `${mid}:${whId}` : `${mid}:`;
+              const stock = stockByKey[key];
+              if (stock == null) return '—';
+              const qty = Number(getFieldValue(['items', index, 'outbound_quantity']) || 0);
+              const insufficient = qty > 0 && stock < qty;
+              return (
+                <Typography.Text type={insufficient ? 'danger' : undefined}>
+                  {formatQuantity(stock)}
+                </Typography.Text>
+              );
+            }}
+          </AntForm.Item>
+        ),
+      },
+      {
+        title: t('app.kuaizhizao.warehouseOutbound.col.location'),
+        dataIndex: 'location_id',
+        width: 180,
+        ...DOCUMENT_DETAIL_TEXT_COL,
+        render: (_: unknown, __: unknown, index: number) => (
+          <OtherOutboundCreateLocationCell index={index} formRef={formRef} t={t} />
+        ),
+      },
+      {
+        title: t('app.kuaizhizao.warehouseOutbound.col.batchNo'),
+        dataIndex: 'batch_number',
+        width: 180,
+        ...DOCUMENT_DETAIL_TEXT_COL,
+        render: (_: unknown, __: unknown, index: number) => (
+          <AntForm.Item
+            noStyle
+            shouldUpdate={(prev, curr) =>
+              prev?.items?.[index]?.material_id !== curr?.items?.[index]?.material_id ||
+              prev?.items?.[index]?.warehouse_id !== curr?.items?.[index]?.warehouse_id ||
+              prev?.items?.[index]?.batch_managed !== curr?.items?.[index]?.batch_managed
+            }
+          >
+            {({ getFieldValue }) => {
+              const row = getFieldValue('items')?.[index];
+              if (!row?.batch_managed) return '—';
+              const materialId = Number(row?.material_id ?? 0);
+              const whId = Number(row?.warehouse_id ?? 0);
+              const key = materialId > 0 && whId > 0 ? `${materialId}:${whId}` : '';
+              const opts = key ? batchOptionsByKey[key] ?? [] : [];
+              const loading = !!key && batchOptionsLoadingKey === key;
+              return (
+                <AntForm.Item name={[index, 'batch_number']} style={{ margin: 0 }}>
+                  <Select
+                    size={DOCUMENT_DETAIL_CONTROL_SIZE}
+                    style={{ width: '100%' }}
+                    allowClear
+                    showSearch
+                    optionFilterProp="label"
+                    options={opts}
+                    loading={loading}
+                    disabled={!(whId > 0) || !(materialId > 0)}
+                    placeholder={
+                      whId > 0
+                        ? t('app.kuaizhizao.warehouseCommon.selectBatchPlaceholder')
+                        : t('app.kuaizhizao.warehouseOutbound.field.selectWarehouseFirst')
+                    }
+                    getPopupContainer={getPopupContainerInModal}
+                    onOpenChange={(openSel) => {
+                      if (openSel && materialId > 0 && whId > 0 && !batchOptionsByKey[key]?.length) {
+                        void ensureBatchOptions(materialId, whId);
+                      }
+                    }}
+                  />
+                </AntForm.Item>
+              );
+            }}
+          </AntForm.Item>
+        ),
+      },
+      {
+        title: t('app.kuaizhizao.warehouseOutbound.field.unitPrice'),
+        dataIndex: 'unit_price',
+        width: DOCUMENT_DETAIL_COL_WIDTH.unitPrice,
+        ...DOCUMENT_DETAIL_NUM_COL,
+        render: (_: unknown, __: unknown, index: number) => (
+          <AntForm.Item name={[index, 'unit_price']} style={{ margin: 0 }}>
+            <UniInputNumber
+              placeholder="0"
+              min={0}
+              precision={priceDecimals}
+              style={{ width: '100%' }}
+              size={DOCUMENT_DETAIL_CONTROL_SIZE}
+            />
+          </AntForm.Item>
+        ),
+      },
+    ],
+    [
+      applyMaterialBatchFlags,
+      batchOptionsByKey,
+      batchOptionsLoadingKey,
+      clearLineWarehouseDependents,
+      ensureBatchOptions,
+      priceDecimals,
+      quantityDecimals,
+      stockByKey,
+      stockLoading,
+      syncLineStockKeyFromForm,
+      t,
+    ],
   );
 
   /** 参考销售订单：先打开弹窗，再让 CodeField 自动生成编号 */
   const handleCreate = () => {
-    resetSelectedWarehouseId();
     setCreateModalVisible(true);
     // FormModalTemplate 设置了 destroyOnHidden，ProForm 每次打开都是全新挂载，无需 setTimeout + resetFields
   };
@@ -879,30 +1322,43 @@ const OtherOutboundPage: React.FC = () => {
         throw new Error(needValidLinesMsg);
       }
       for (const it of validItems) {
+        const material = it.material_code || it.material_name || '-';
+        if (!(Number(it.warehouse_id) > 0)) {
+          const msg = t('app.kuaizhizao.warehouseOutbound.msg.selectWarehouse');
+          messageApi.error(msg);
+          throw new Error(msg);
+        }
         if (!String(it.location_code || '').trim()) {
-          const material = it.material_code || it.material_name || '-';
           const msg = t('app.kuaizhizao.warehouseOutbound.msg.selectLocationForMaterial', {
             material,
           });
           messageApi.error(msg);
           throw new Error(msg);
         }
+        if (it.batch_managed && !String(it.batch_number ?? '').trim()) {
+          const msg = t('app.kuaizhizao.warehouseOutbound.confirm.batchRequired', {
+            material,
+            batches: '—',
+          });
+          messageApi.error(msg);
+          throw new Error(msg);
+        }
       }
-      const wh = warehouseList.find((w: any) => (w.id ?? w.warehouse_id) === values.warehouse_id);
-      const warehouseName = values.warehouse_name ?? wh?.name ?? wh?.warehouse_name ?? '';
+      const headerWhId = Number(validItems[0]?.warehouse_id) || 0;
+      const headerWhName = String(validItems[0]?.warehouse_name ?? '').trim();
       const { standardValues, customData } = extractOtherOutboundFormValues(values);
       const created = await warehouseApi.otherOutbound.create({
         outbound_code: standardValues.outbound_code,
         reason_type: standardValues.reason_type,
-        reason_desc: standardValues.reason_desc,
-        warehouse_id: standardValues.warehouse_id,
-        warehouse_name: warehouseName,
+        // 表头仓仅列表汇总：取首行；真源在明细行
+        warehouse_id: headerWhId,
+        warehouse_name: headerWhName,
         pick_department_id: values.pick_department_id ?? undefined,
         pick_department_code: values.pick_department_code || undefined,
         pick_department_name: values.pick_department_name || undefined,
         picker_id: values.picker_id ?? undefined,
         picker_name: values.picker_name || undefined,
-        picker_operator_number: String(values.picker_operator_number ?? '').trim() || undefined,
+        // 领用人工号暂不填表：外推走业务配置固定 bizuser_number（对齐生产领料）
         customer_id: values.customer_id ?? undefined,
         customer_name: values.customer_name || undefined,
         customer_number: values.customer_number || undefined,
@@ -911,11 +1367,19 @@ const OtherOutboundPage: React.FC = () => {
         items: validItems.map((it: any) => {
           const outboundQty = Number(it.outbound_quantity) || 0;
           const unitPrice = Number(it.unit_price) || 0;
+          const lineWhId = Number(it.warehouse_id) || 0;
           return {
             material_id: it.material_id,
             material_code: it.material_code || undefined,
             material_name: it.material_name || undefined,
+            material_spec: it.material_spec != null ? String(it.material_spec).trim() || undefined : undefined,
             material_unit: it.material_unit || '',
+            warehouse_id: lineWhId,
+            warehouse_name: String(it.warehouse_name ?? '').trim() || undefined,
+            location_id:
+              it.location_id != null && Number(it.location_id) > 0
+                ? Number(it.location_id)
+                : undefined,
             location_code: it.location_code || undefined,
             batch_number: it.batch_number || undefined,
             outbound_quantity: outboundQty,
@@ -930,7 +1394,6 @@ const OtherOutboundPage: React.FC = () => {
       }
       messageApi.success(t('common.createSuccess'));
       resetOtherOutboundFormFieldValues();
-      resetSelectedWarehouseId();
       setCreateModalVisible(false);
       invalidateMenuBadgeCounts();
 
@@ -952,7 +1415,7 @@ const OtherOutboundPage: React.FC = () => {
           record.reason_type,
         ),
     },
-    { title: t('app.kuaizhizao.otherOutbound.field.reasonDesc'), dataIndex: 'reason_desc', span: 3 },
+    { title: t('app.kuaizhizao.otherOutbound.field.picker'), dataIndex: 'picker_name' },
     {
       title: t('app.kuaizhizao.otherOutbound.field.pickDepartment'),
       dataIndex: 'pick_department_name',
@@ -961,8 +1424,6 @@ const OtherOutboundPage: React.FC = () => {
           ? `${r.pick_department_code} ${r.pick_department_name || ''}`.trim()
           : r.pick_department_name || '-',
     },
-    { title: t('app.kuaizhizao.otherOutbound.field.picker'), dataIndex: 'picker_name' },
-    { title: t('app.kuaizhizao.otherOutbound.field.pickerOperatorNumber'), dataIndex: 'picker_operator_number' },
     { title: t('app.kuaizhizao.otherOutbound.field.customer'), dataIndex: 'customer_name' },
     { title: t('app.kuaizhizao.warehouseReports.colWarehouse'), dataIndex: 'warehouse_name' },
     {
@@ -1166,11 +1627,25 @@ const OtherOutboundPage: React.FC = () => {
                   { title: t('app.kuaizhizao.warehouseOutbound.col.materialCode'), dataIndex: 'material_code', width: 120 },
                   { title: t('app.kuaizhizao.warehouseOutbound.col.materialName'), dataIndex: 'material_name', width: 150 },
                   {
+                    title: t('app.kuaizhizao.warehouseInbound.col.spec'),
+                    dataIndex: 'material_spec',
+                    width: 120,
+                    ellipsis: true,
+                    render: (v: unknown) => (v != null && String(v).trim() ? String(v) : '—'),
+                  },
+                  {
                     title: t('common.unit'),
                     dataIndex: 'material_unit',
                     width: 60,
                     render: (val) => <MaterialUnitLabel value={val} />,
                   },
+                  {
+                    title: t('app.kuaizhizao.warehouseReports.colWarehouse'),
+                    dataIndex: 'warehouse_name',
+                    width: 120,
+                    ellipsis: true,
+                  },
+                  { title: t('app.kuaizhizao.warehouseOutbound.col.location'), dataIndex: 'location_code', width: 100 },
                   { title: t('app.kuaizhizao.warehouseOutbound.col.deliveryQty'), dataIndex: 'outbound_quantity', width: 100, align: 'right' },
                   { title: t('app.kuaizhizao.warehouseOutbound.field.unitPrice'), dataIndex: 'unit_price', width: 100, align: 'right' },
                   { title: t('app.kuaizhizao.warehouseOutbound.field.amount'), dataIndex: 'total_amount', width: 100, align: 'right' },
@@ -1189,18 +1664,17 @@ const OtherOutboundPage: React.FC = () => {
         title={t('app.kuaizhizao.otherOutbound.createModal')}
         open={createModalVisible}
         onClose={() => {
-          resetSelectedWarehouseId();
           setCreateModalVisible(false);
           resetOtherOutboundFormFieldValues();
         }}
         formRef={formRef}
         onFinish={handleCreateSubmit}
-        width={MODAL_CONFIG.LARGE_WIDTH}
-        initialValues={{ reason_type: '其他' }}
+        width={MODAL_CONFIG.EXTRA_LARGE_WIDTH}
+        initialValues={{ reason_type: '其他', items: [{ ...defaultOutboundItem }] }}
         grid={false}
         onValuesChange={(changed, all) => {
-          if (changed.items !== undefined || changed.warehouse_id !== undefined) {
-            setLineMaterialKey(otherOutboundMaterialIdsKey(all?.items));
+          if (changed.items !== undefined) {
+            setLineStockKey(otherOutboundStockFingerprint(all?.items));
           }
         }}
       >
@@ -1215,38 +1689,6 @@ const OtherOutboundPage: React.FC = () => {
               context={{}}
             />
           </Col>
-          <Col span={12}>
-            <UniWarehouseSelect
-              name="warehouse_id"
-              label={t('app.kuaizhizao.warehouseReports.colWarehouse')}
-              placeholder={t('app.kuaizhizao.warehouseOutbound.field.selectWarehouse')}
-              required
-              onChange={(val, wh) => {
-                updateSelectedWarehouseId(val);
-                formRef.current?.setFieldsValue({ warehouse_name: wh?.name ?? '' });
-                setBatchOptionsByKey({});
-                const items = (formRef.current?.getFieldValue('items') ?? []) as Array<{
-                  material_id?: number;
-                  batch_number?: string;
-                }>;
-                if (items.length) {
-                  formRef.current?.setFieldsValue({
-                    items: items.map((it) => ({ ...it, batch_number: undefined })),
-                  });
-                }
-                const whId = Number(val ?? 0);
-                if (whId > 0) {
-                  items.forEach((it) => {
-                    const mid = Number(it.material_id ?? 0);
-                    if (mid > 0) void ensureBatchOptions(mid, whId);
-                  });
-                }
-              }}
-            />
-          </Col>
-        </Row>
-        <AntForm.Item name="warehouse_name" hidden />
-        <Row gutter={16}>
           <Col span={12}>
             <ProFormItem name="reason_type" label={t('app.kuaizhizao.otherOutbound.field.reasonType')} rules={[{ required: true }]}>
               <UniDropdown
@@ -1263,13 +1705,19 @@ const OtherOutboundPage: React.FC = () => {
               />
             </ProFormItem>
           </Col>
-          <Col span={12}>
-            <ProFormItem name="reason_desc" label={t('app.kuaizhizao.otherOutbound.field.reasonDesc')}>
-              <Input.TextArea rows={2} placeholder={t('app.kuaizhizao.warehouseOutbound.field.optional')} />
-            </ProFormItem>
-          </Col>
         </Row>
         <Row gutter={16}>
+          <Col span={12}>
+            <OtherOutboundUserPickField
+              name="picker_id"
+              nameField="picker_name"
+              label={t('app.kuaizhizao.otherOutbound.field.picker')}
+              placeholder={t('app.kuaizhizao.otherOutbound.field.pickerPlaceholder')}
+              required
+              userList={pickerUsers}
+              loading={pickerUsersLoading}
+            />
+          </Col>
           <Col span={12}>
             <ProFormItem
               name="pick_department_id"
@@ -1315,26 +1763,6 @@ const OtherOutboundPage: React.FC = () => {
             </AntForm.Item>
           </Col>
           <Col span={12}>
-            <OtherOutboundUserPickField
-              name="picker_id"
-              nameField="picker_name"
-              label={t('app.kuaizhizao.otherOutbound.field.picker')}
-              placeholder={t('app.kuaizhizao.otherOutbound.field.pickerPlaceholder')}
-              required
-              userList={pickerUsers}
-              loading={pickerUsersLoading}
-            />
-          </Col>
-          <Col span={12}>
-            <ProFormText
-              name="picker_operator_number"
-              label={t('app.kuaizhizao.otherOutbound.field.pickerOperatorNumber')}
-              placeholder={t('app.kuaizhizao.otherOutbound.field.pickerOperatorNumberPlaceholder')}
-              rules={[{ required: true, message: t('app.kuaizhizao.otherOutbound.field.pickerOperatorNumberPlaceholder') }]}
-              extra={t('app.kuaizhizao.otherOutbound.field.pickerOperatorNumberExtra')}
-            />
-          </Col>
-          <Col span={12}>
             <ProFormItem name="customer_id" label={t('app.kuaizhizao.otherOutbound.field.customer')}>
               <CustomerSelectDropdown
                 allowClear
@@ -1372,288 +1800,42 @@ const OtherOutboundPage: React.FC = () => {
             embedInParentRow
           />
         </Row>
-        <div className="uni-table-detail" style={{ width: '100%' }}>
-          <UniTableDetailHeader title={t('app.kuaizhizao.warehouseOutbound.section.lines')} required />
-          <AntForm.List name="items">
-              {(fields, { add, remove }) => {
-                const cols = [
-                  {
-                    title: t('app.kuaizhizao.warehouseOutbound.field.material'),
-                    dataIndex: 'material_id',
-                    width: 260,
-                    render: (_: any, __: any, index: number) => (
-                      <AntForm.Item noStyle shouldUpdate={(prev: any, curr: any) => prev?.items?.[index] !== curr?.items?.[index]}>
-                        {({ getFieldValue }: any) => {
-                          const row = getFieldValue('items')?.[index];
-                          const mid = row?.material_id ? Number(row.material_id) : null;
-                          const fallback = mid && (row?.material_code || row?.material_name)
-                            ? { value: mid, label: `${row.material_code || ''} - ${row.material_name || ''}`.trim() || String(mid) }
-                            : undefined;
-                          return (
-                            <div className="warehouse-detail-material-cell">
-                              <AntForm.Item name={[index, 'material_code']} hidden>
-                                <input type="hidden" />
-                              </AntForm.Item>
-                              <AntForm.Item name={[index, 'material_name']} hidden>
-                                <input type="hidden" />
-                              </AntForm.Item>
-                              <UniMaterialSelect
-                                name={[index, 'material_id']}
-                                label=""
-                                placeholder={t('app.kuaizhizao.warehouseOutbound.field.selectMaterial')}
-                                required
-                                size="small"
-                                listFieldKey={index}
-                                listFieldName="items"
-                                warehouseId={selectedWarehouseId ?? undefined}
-                                fillMapping={{
-                                  material_code: 'mainCode',
-                                  material_name: 'name',
-                                }}
-                                onChange={async (_val, material) => {
-                                  formRef.current?.setFieldValue(['items', index, 'batch_number'], undefined);
-                                  if (material) {
-                                    formRef.current?.setFieldValue(
-                                      ['items', index, 'material_unit'],
-                                      resolveMaterialScenarioUnit(material, 'sale'),
-                                    );
-                                    await applyMaterialBatchFlags(index, material);
-                                    const mid = Number(_val ?? material.id ?? 0);
-                                    const whId = Number(selectedWarehouseId ?? 0);
-                                    if (mid > 0 && whId > 0) {
-                                      void ensureBatchOptions(mid, whId);
-                                    }
-                                  }
-                                  syncLineMaterialKeyFromForm();
-                                }}
-                                fallbackOption={fallback}
-                                formItemProps={{ style: { margin: 0 } }}
-                                showQuickCreate
-                                showAdvancedSearch
-                              />
-                            </div>
-                          );
-                        }}
-                      </AntForm.Item>
-                    ),
-                  },
-                  {
-                    title: t('common.unit'),
-                    dataIndex: 'material_unit',
-                    width: 100,
-                    render: (_: any, __: any, index: number) => (
-                      <AntForm.Item noStyle shouldUpdate={(prev, curr) => prev?.items?.[index]?.material_id !== curr?.items?.[index]?.material_id}>
-                        {({ getFieldValue }) => {
-                          const materialId = getFieldValue(['items', index, 'material_id']);
-                          if (!formRef.current) return null;
-                          return (
-                            <AntForm.Item name={[index, 'material_unit']} style={{ margin: 0 }}>
-                              <DocumentLineUnitSelect
-                                form={formRef.current}
-                                listName="items"
-                                rowIndex={index}
-                                fields={{ quantity: 'outbound_quantity', unit: 'material_unit' }}
-                                materialId={materialId}
-                                size="small"
-                                noStyle
-                              />
-                            </AntForm.Item>
-                          );
-                        }}
-                      </AntForm.Item>
-                    ),
-                  },
-                  {
-                    title: t('app.kuaizhizao.warehouseOutbound.pull.colCurrentStock'),
-                    key: 'current_stock',
-                    width: 100,
-                    align: 'right' as const,
-                    render: (_: any, __: any, index: number) => (
-                      <AntForm.Item
-                        noStyle
-                        shouldUpdate={(prev, curr) =>
-                          prev?.items?.[index]?.material_id !== curr?.items?.[index]?.material_id ||
-                          prev?.items?.[index]?.outbound_quantity !== curr?.items?.[index]?.outbound_quantity ||
-                          prev?.warehouse_id !== curr?.warehouse_id
-                        }
-                      >
-                        {({ getFieldValue }) => {
-                          const mid = Number(getFieldValue(['items', index, 'material_id']) || 0);
-                          if (!(mid > 0)) return '—';
-                          if (stockLoading) return '…';
-                          const stock = stockByMaterialId[mid];
-                          if (stock == null) return '—';
-                          const qty = Number(getFieldValue(['items', index, 'outbound_quantity']) || 0);
-                          const insufficient = qty > 0 && stock < qty;
-                          return (
-                            <Typography.Text type={insufficient ? 'danger' : undefined}>
-                              {formatQuantity(stock)}
-                            </Typography.Text>
-                          );
-                        }}
-                      </AntForm.Item>
-                    ),
-                  },
-                  {
-                    title: t('common.quantity'),
-                    dataIndex: 'outbound_quantity',
-                    width: 180,
-                    align: 'right' as const,
-                    render: (_: any, __: any, index: number) => (
-                      <AntForm.Item
-                        noStyle
-                        shouldUpdate={(prev, curr) => prev?.items?.[index]?.material_id !== curr?.items?.[index]?.material_id}
-                      >
-                        {({ getFieldValue }) => {
-                          const materialId = getFieldValue(['items', index, 'material_id']);
-                          if (!formRef.current) return null;
-                          return (
-                            <DocumentLineDualQuantityFormCell
-                              form={formRef.current}
-                              listName="items"
-                              rowIndex={index}
-                              quantityField="outbound_quantity"
-                              unitField="material_unit"
-                              scenario="purchase"
-                              quantityPrecision={quantityDecimals}
-                              materialId={materialId}
-                            />
-                          );
-                        }}
-                      </AntForm.Item>
-                    ),
-                  },
-                  {
-                    title: t('app.kuaizhizao.warehouseOutbound.col.location'),
-                    dataIndex: 'location_code',
-                    width: 180,
-                    render: (_: any, __: any, index: number) => (
-                      <AntForm.Item
-                        name={[index, 'location_code']}
-                        style={{ margin: 0 }}
-                        rules={[
-                          {
-                            required: true,
-                            message: t('app.kuaizhizao.warehouseOutbound.field.selectLocation'),
-                          },
-                        ]}
-                      >
-                        <Select
-                          options={locationOptions}
-                          placeholder={selectedWarehouseId ? t('app.kuaizhizao.warehouseOutbound.field.selectLocation') : t('app.kuaizhizao.warehouseOutbound.field.selectWarehouseFirst')}
-                          style={{ width: '100%' }}
-                          size="small"
-                          showSearch
-                          optionFilterProp="label"
-                          disabled={!selectedWarehouseId}
-                        />
-                      </AntForm.Item>
-                    ),
-                  },
-                  {
-                    title: t('app.kuaizhizao.warehouseOutbound.col.batchNo'),
-                    dataIndex: 'batch_number',
-                    width: 160,
-                    render: (_: any, __: any, index: number) => (
-                      <AntForm.Item
-                        noStyle
-                        shouldUpdate={(prev, curr) =>
-                          prev?.items?.[index] !== curr?.items?.[index] ||
-                          prev?.warehouse_id !== curr?.warehouse_id
-                        }
-                      >
-                        {({ getFieldValue }) => {
-                          const row = getFieldValue('items')?.[index];
-                          if (!row?.batch_managed) return '—';
-                          const materialId = Number(row?.material_id ?? 0);
-                          const whId = Number(selectedWarehouseId ?? 0);
-                          const key = materialId > 0 && whId > 0 ? `${materialId}:${whId}` : '';
-                          const opts = key ? batchOptionsByKey[key] ?? [] : [];
-                          const loading = !!key && batchOptionsLoadingKey === key;
-                          return (
-                            <AntForm.Item name={[index, 'batch_number']} style={{ margin: 0 }}>
-                              <Select
-                                size="small"
-                                style={{ width: '100%' }}
-                                allowClear
-                                showSearch
-                                optionFilterProp="label"
-                                options={opts}
-                                loading={loading}
-                                disabled={!(whId > 0) || !(materialId > 0)}
-                                placeholder={
-                                  whId > 0
-                                    ? t('app.kuaizhizao.warehouseCommon.selectBatchPlaceholder')
-                                    : t('app.kuaizhizao.warehouseOutbound.field.selectWarehouseFirst')
-                                }
-                                getPopupContainer={getPopupContainerInModal}
-                                onOpenChange={(openSel) => {
-                                  if (openSel && materialId > 0 && whId > 0 && !batchOptionsByKey[key]?.length) {
-                                    void ensureBatchOptions(materialId, whId);
-                                  }
-                                }}
-                              />
-                            </AntForm.Item>
-                          );
-                        }}
-                      </AntForm.Item>
-                    ),
-                  },
-                  {
-                    title: t('app.kuaizhizao.warehouseOutbound.field.unitPrice'),
-                    dataIndex: 'unit_price',
-                    width: 100,
-                    align: 'right' as const,
-                    render: (_: any, __: any, index: number) => (
-                      <AntForm.Item name={[index, 'unit_price']} style={{ margin: 0 }}>
-                        <UniInputNumber placeholder="0" min={0} precision={priceDecimals} style={{ width: '100%' }} size="small" />
-                      </AntForm.Item>
-                    ),
-                  },
-                  {
-                    title: t('common.actions'),
-                    width: 60,
-                    render: (_: any, __: any, index: number) => (
-                      <Button type="link" danger size="small" icon={<DeleteOutlined />} onClick={() => remove(index)} disabled={fields.length <= 1} />
-                    ),
-                  },
-                ];
-                const totalWidth = cols.reduce((s, c) => s + (c.width as number || 0), 0);
-                return (
-                  <div style={{ width: '100%', minWidth: 0, boxSizing: 'border-box' }}>
-                    <style>{WAREHOUSE_DETAIL_TABLE_STYLES}</style>
-                    <div style={{ width: '100%', overflowX: 'auto' }}>
-                      <Table
-                        className="warehouse-detail-table"
-                        size="small"
-                        dataSource={fields.map((f, i) => ({ ...f, key: f.key ?? i }))}
-                        rowKey="key"
-                        pagination={false}
-                        columns={cols}
-                        scroll={fields.length > 0 ? { x: totalWidth } : undefined}
-                        style={{ width: '100%', margin: 0 }}
-                        footer={() => (
-                          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', width: '100%' }}>
-                            <Button type="dashed" icon={<PlusOutlined />} style={{ flex: 1, minWidth: 120 }} onClick={() => add(defaultOutboundItem)}>
-                              {t('app.kuaizhizao.warehouseOutbound.action.addLine')}
-                            </Button>
-                            <Button
-                              type="default"
-                              icon={<ShoppingOutlined />}
-                              style={{ flex: 1, minWidth: 120 }}
-                              onClick={() => setMaterialPickerOpen(true)}
-                            >
-                              {t('app.kuaizhizao.common.materialBatchSelect')}
-                            </Button>
-                          </div>
-                        )}
-                      />
-                    </div>
-                  </div>
-                );
-              }}
-            </AntForm.List>
-        </div>
+        <DocumentDetailTableStyles />
+        <UniTableDetail
+          name="items"
+          title={t('app.kuaizhizao.warehouseOutbound.createLinesTitle')}
+          required
+          requiredMessage={t('app.kuaizhizao.otherOutbound.msg.needValidLines')}
+          headerExtra={
+            <Space size={8}>
+              <Button
+                type="default"
+                icon={<PlusOutlined />}
+                onClick={() => {
+                  const next = [
+                    ...(formRef.current?.getFieldValue('items') ?? []),
+                    { ...defaultOutboundItem },
+                  ];
+                  formRef.current?.setFieldsValue({ items: next });
+                }}
+              >
+                {t('common.addDetail')}
+              </Button>
+              <Button
+                type="default"
+                icon={<ShoppingOutlined />}
+                onClick={() => setMaterialPickerOpen(true)}
+              >
+                {t('app.kuaizhizao.common.materialBatchSelect')}
+              </Button>
+            </Space>
+          }
+          columns={formItemColumns}
+          disabledAdd
+          initialValue={{ ...defaultOutboundItem }}
+          tableProps={DOCUMENT_DETAIL_TABLE_PROPS}
+        />
+
         <DocumentAttachmentsField category="other_outbound_attachments" />
         <ProFormTextArea name="notes" label={t('common.remark')} placeholder={t('app.kuaizhizao.warehouseOutbound.field.optional')} fieldProps={{ rows: 2 }} />
       </FormModalTemplate>
@@ -1662,16 +1844,8 @@ const OtherOutboundPage: React.FC = () => {
         open={materialPickerOpen}
         onCancel={() => setMaterialPickerOpen(false)}
         onConfirm={appendOtherOutboundItemsFromMaterials}
-        warehouseId={selectedWarehouseId ?? undefined}
       />
 
-      <OutboundConfirmPreviewModal
-        open={confirmPreviewOpen}
-        record={confirmPreviewRecord}
-        executionConfig={null}
-        onClose={closeConfirmPreview}
-        onSuccess={handleConfirmPreviewSuccess}
-      />
       {PrintModal}
     </>
   );

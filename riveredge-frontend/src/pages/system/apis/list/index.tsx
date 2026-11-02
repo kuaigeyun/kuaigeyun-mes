@@ -163,6 +163,7 @@ const APIListPage: React.FC = () => {
     setFormInitialValues({
       method: 'GET',
       sync_direction: 'pull',
+      api_interface_type: 'custom',
       is_active: true,
       is_system: false,
       category_uuid: presetCategoryUuid,
@@ -608,6 +609,31 @@ const APIListPage: React.FC = () => {
           colors[direction] || 'default',
         )
       },
+    },
+    {
+      title: t('pages.system.apis.columnRelatedDocument'),
+      dataIndex: 'related_document_code',
+      width: 120,
+      minWidth: 120,
+      uniTableKeepWidth: true,
+      resizable: false,
+      hideInSearch: true,
+      render: (_, record) => {
+        const code = record.related_document_code?.trim()
+        if (!code) return '-'
+        return t(`pages.system.apis.relatedDocument.${code}`, code)
+      },
+    },
+    {
+      title: t('pages.system.apis.columnApiInterfaceType'),
+      dataIndex: 'api_interface_type',
+      width: 112,
+      minWidth: 112,
+      uniTableKeepWidth: true,
+      resizable: false,
+      hideInSearch: true,
+      render: (_, record) =>
+        t(`pages.system.apis.apiInterfaceType.${record.api_interface_type || 'custom'}`),
     },
     {
       title: t('pages.system.apis.columnConnection'),

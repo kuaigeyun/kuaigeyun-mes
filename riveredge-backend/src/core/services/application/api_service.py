@@ -125,6 +125,8 @@ class APIService:
                 "source_type_conversion_map",
                 "is_active",
                 "is_system",
+                "related_document_code",
+                "api_interface_type",
                 "created_at",
                 "updated_at",
             )
@@ -135,6 +137,127 @@ class APIService:
         payload["category_uuid"] = category_uuid
         payload["category_name"] = category_name
         return APIResponse(**payload)
+
+    @staticmethod
+    def list_related_document_options():
+        from core.config.api_library_contract import API_RELATED_DOCUMENT_SPECS
+        from core.schemas.api import APIRelatedDocumentOption
+
+        return [
+            APIRelatedDocumentOption(code=code, label=label)
+            for code, label in API_RELATED_DOCUMENT_SPECS
+        ]
+
+    async def _backfill_kingdee_preset_api_attrs(
+        self,
+        existing: API,
+        preset: Dict[str, Any],
+    ) -> None:
+        from core.config.api_library_contract import (
+            infer_related_document_from_kingdee_api,
+            is_kingdee_standard_library_api,
+        )
+
+        preset_path = str(preset.get("path") or "")
+        inferred = infer_related_document_from_kingdee_api(
+            path=preset_path,
+            code=str(existing.code or ""),
+            name=str(preset.get("name") or existing.name or ""),
+            preset_code_suffix=str(preset.get("code_suffix") or ""),
+        )
+        update_fields: list[str] = []
+        if inferred and not str(existing.related_document_code or "").strip():
+            existing.related_document_code = inferred
+            update_fields.append("related_document_code")
+        if is_kingdee_standard_library_api(
+            path=preset_path or str(existing.path or ""),
+            code=str(existing.code or ""),
+            name=str(preset.get("name") or existing.name or ""),
+        ):
+            if str(existing.api_interface_type or "custom").strip().lower() != "standard":
+                existing.api_interface_type = "standard"
+                update_fields.append("api_interface_type")
+        if update_fields:
+            update_fields.append("updated_at")
+            await existing.save(update_fields=update_fields)
+
+    async def get_api_related_document_group_counts(
+        self,
+        tenant_id: int,
+    ) -> List[Dict[str, Any]]:
+        """按分类 × 关联单据统计接口数量（左栏二级菜单）。"""
+        from uuid import UUID
+
+        from core.models.resource_category import ResourceCategory, RESOURCE_TYPE_API
+
+        rows = await API.filter(tenant_id=tenant_id, deleted_at__isnull=True).values(
+            "category_id",
+            "related_document_code",
+        )
+        tally: Dict[tuple[Optional[int], str], int] = {}
+        for row in rows:
+            cat_id = row.get("category_id")
+            doc = str(row.get("related_document_code") or "").strip()
+            tally[(cat_id, doc)] = tally.get((cat_id, doc), 0) + 1
+
+        cat_ids = {cat for cat, _ in tally if cat is not None}
+        id_to_uuid: Dict[int, str] = {}
+        if cat_ids:
+            cats = await ResourceCategory.filter(
+                tenant_id=tenant_id,
+                resource_type=RESOURCE_TYPE_API,
+                id__in=list(cat_ids),
+            ).values("id", "uuid")
+            id_to_uuid = {int(c["id"]): str(c["uuid"]) for c in cats}
+
+        items: List[Dict[str, Any]] = []
+        for (cat_id, doc), count in tally.items():
+            items.append(
+                {
+                    "category_uuid": UUID(id_to_uuid[cat_id]) if cat_id in id_to_uuid else None,
+                    "related_document_code": doc or None,
+                    "count": int(count),
+                }
+            )
+        return items
+
+    async def backfill_api_library_metadata(self, tenant_id: int) -> Dict[str, int]:
+        """回填苍穹接口库：关联单据 + 标准API（已有值不覆盖关联单据）。"""
+        from core.config.api_library_contract import (
+            infer_related_document_from_kingdee_api,
+            is_kingdee_standard_library_api,
+        )
+        from core.utils.timezone_utils import resolve_business_datetime
+
+        rows = await API.filter(tenant_id=tenant_id, deleted_at__isnull=True).all()
+        updated = 0
+        now = resolve_business_datetime()
+        for api in rows:
+            if not is_kingdee_standard_library_api(
+                path=str(api.path or ""),
+                code=str(api.code or ""),
+                name=str(api.name or ""),
+            ):
+                continue
+            inferred = infer_related_document_from_kingdee_api(
+                path=str(api.path or ""),
+                code=str(api.code or ""),
+                name=str(api.name or ""),
+            )
+            fields: list[str] = []
+            if inferred and not str(api.related_document_code or "").strip():
+                api.related_document_code = inferred
+                fields.append("related_document_code")
+            if str(api.api_interface_type or "custom").strip().lower() != "standard":
+                api.api_interface_type = "standard"
+                fields.append("api_interface_type")
+            if not fields:
+                continue
+            api.updated_at = now
+            fields.append("updated_at")
+            await api.save(update_fields=fields)
+            updated += 1
+        return {"scanned": len(rows), "updated": updated}
 
     async def create_api(
         self,
@@ -286,6 +409,8 @@ class APIService:
             "is_active",
             "integration_config_id",
             "category_id",
+            "related_document_code",
+            "api_interface_type",
             "updated_at",
         ]
 
@@ -344,6 +469,9 @@ class APIService:
                     existing.response_example = item.response_example
                     existing.source_type_conversion_map = item.source_type_conversion_map
                     existing.is_active = True if item.is_active is None else bool(item.is_active)
+                    existing.related_document_code = item.related_document_code
+                    if item.api_interface_type is not None:
+                        existing.api_interface_type = item.api_interface_type
                     existing.integration_config_id = integration_config_id
                     existing.category_id = category_id
                     existing.updated_at = now
@@ -369,6 +497,8 @@ class APIService:
                         "source_type_conversion_map": item.source_type_conversion_map,
                         "is_active": True if item.is_active is None else bool(item.is_active),
                         "is_system": bool(item.is_system) if item.is_system is not None else False,
+                        "related_document_code": item.related_document_code,
+                        "api_interface_type": item.api_interface_type or "custom",
                         "integration_config_id": integration_config_id,
                         "category_id": category_id,
                     }
@@ -438,7 +568,6 @@ class APIService:
             MATERIAL_GROUP_PRESET_CODE_SUFFIX,
             MATERIAL_PRESET_CODE_SUFFIX,
             PRD_MO_PRESET_CODE_SUFFIX,
-            PURCHASE_ORDER_PRESET_CODE_SUFFIX,
             SALES_ORDER_PRESET_CODE_SUFFIX,
             SUPPLIER_PRESET_CODE_SUFFIX,
             UNIT_PRESET_CODE_SUFFIX,
@@ -448,7 +577,6 @@ class APIService:
             build_material_group_query_preset_body,
             build_material_query_preset_body,
             build_prd_mo_query_preset_body,
-            build_purchase_order_query_preset_body,
             build_sales_order_query_preset_body,
             build_supplier_query_preset_body,
             build_unit_query_preset_body,
@@ -458,7 +586,6 @@ class APIService:
             master_data_scope_preset_needs_upgrade,
             material_group_preset_needs_upgrade,
             material_preset_needs_upgrade,
-            purchase_order_preset_needs_upgrade,
             resolve_preset_api_code,
             sales_order_preset_needs_upgrade,
             supplier_preset_needs_upgrade,
@@ -542,14 +669,6 @@ class APIService:
                     await existing.save(update_fields=["request_body", "description", "updated_at"])
                     upgraded.append(code)
                 elif (
-                    code_suffix == PURCHASE_ORDER_PRESET_CODE_SUFFIX
-                    and purchase_order_preset_needs_upgrade(existing.request_body)
-                ):
-                    existing.request_body = build_purchase_order_query_preset_body()
-                    existing.description = preset["description"]
-                    await existing.save(update_fields=["request_body", "description", "updated_at"])
-                    upgraded.append(code)
-                elif (
                     code_suffix == PRD_MO_PRESET_CODE_SUFFIX
                     and bill_open_preset_needs_upgrade(existing.request_body)
                 ):
@@ -607,7 +726,6 @@ class APIService:
     ) -> Dict[str, Any]:
         """加载金蝶云苍穹 OpenAPI 常用 / 制造链路接口预设。"""
         from core.services.integration.kingdee_cosmic_api_presets import (
-            INVENTORY_BALANCE_PRESET_CODE_SUFFIX,
             LEGACY_SUPPLIER_LIST_PRESET_CODE_SUFFIX,
             MATERIAL_GROUP_PRESET_CODE_SUFFIX,
             MATERIAL_PRESET_CODE_SUFFIX,
@@ -620,11 +738,9 @@ class APIService:
             IM_PURINBILL_ADD2_PRESET_CODE_SUFFIX,
             CUSTOMER_GETCUSTOMER_PRESET_CODE_SUFFIX,
             SUPPLIER_GETSUPPLIER_PRESET_CODE_SUFFIX,
-            inventory_balance_preset_needs_upgrade,
             im_purinbill_add2_preset_needs_upgrade,
             customer_getcustomer_preset_needs_upgrade,
             supplier_getsupplier_preset_needs_upgrade,
-            kingdee_inventory_balance_api_upgrade_fields,
             kingdee_material_group_api_upgrade_fields,
             kingdee_supplier_api_upgrade_fields,
             list_kingdee_cosmic_api_presets,
@@ -761,33 +877,6 @@ class APIService:
                     )
                 ):
                     fields = kingdee_warelocareference_api_upgrade_fields()
-                    existing.path = fields["path"]
-                    existing.name = fields["name"]
-                    existing.description = fields["description"]
-                    existing.method = fields.get("method") or existing.method or "POST"
-                    existing.request_params = fields.get("request_params")
-                    existing.request_body = fields.get("request_body") or {}
-                    await existing.save(
-                        update_fields=[
-                            "path",
-                            "name",
-                            "description",
-                            "method",
-                            "request_params",
-                            "request_body",
-                            "updated_at",
-                        ]
-                    )
-                    upgraded.append(code)
-                elif (
-                    code_suffix == INVENTORY_BALANCE_PRESET_CODE_SUFFIX
-                    and inventory_balance_preset_needs_upgrade(
-                        existing.path,
-                        existing.request_body,
-                        existing.method,
-                    )
-                ):
-                    fields = kingdee_inventory_balance_api_upgrade_fields()
                     existing.path = fields["path"]
                     existing.name = fields["name"]
                     existing.description = fields["description"]
@@ -1023,9 +1112,13 @@ class APIService:
                     existing.category_id = category_id
                     await existing.save(update_fields=["category_id", "updated_at"])
                     categorized.append(code)
+                await self._backfill_kingdee_preset_api_attrs(existing, preset)
                 skipped.append(code)
                 continue
             request_params = preset.get("request_params")
+            from core.config.api_library_contract import infer_related_document_from_kingdee_api
+
+            preset_path = str(preset.get("path") or "")
             api = await self._create_or_revive_api(
                 tenant_id,
                 code=code,
@@ -1041,6 +1134,12 @@ class APIService:
                 response_example=None,
                 is_active=True,
                 is_system=False,
+                related_document_code=infer_related_document_from_kingdee_api(
+                    path=preset_path,
+                    name=str(preset.get("name") or ""),
+                    preset_code_suffix=str(preset.get("code_suffix") or ""),
+                ),
+                api_interface_type="standard",
                 integration_config_id=integration.id,
                 category_id=category_id,
             )
@@ -1385,6 +1484,8 @@ class APIService:
         sort_order: Optional[str] = None,
         category_uuid: Optional[UUID] = None,
         no_category: bool = False,
+        related_document_code: Optional[str] = None,
+        no_related_document: bool = False,
     ) -> tuple[List[API], int]:
         """
         获取接口列表
@@ -1441,6 +1542,20 @@ class APIService:
                 category_uuid,
             )
             query = query.filter(category_id=category_id)
+
+        if related_document_code and no_related_document:
+            raise ValidationError("related_document_code 与 no_related_document 不能同时使用")
+        if no_related_document:
+            from tortoise.expressions import Q
+
+            query = query.filter(
+                Q(related_document_code__isnull=True) | Q(related_document_code="")
+            )
+        elif related_document_code:
+            from core.config.api_library_contract import normalize_api_related_document_code
+
+            doc = normalize_api_related_document_code(related_document_code)
+            query = query.filter(related_document_code=doc)
         
         # 优化分页查询：先查询总数，再查询数据
         total = await query.count()

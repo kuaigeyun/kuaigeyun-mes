@@ -1,4 +1,4 @@
-"""业务适配：其他出库单 → 金蝶云苍穹其他出库单批量新增（im_otheroutbill/batchAdd）。"""
+"""业务适配：其他出库单 → 金蝶云苍穹标准其他出库（batchAdd 或自定义 add3）。"""
 
 from __future__ import annotations
 
@@ -15,6 +15,7 @@ from apps.kuaizhizao.models.other_outbound_item import OtherOutboundItem
 from apps.kuaiconnect.services.document_push.kingdee_push_location import (
     build_kingdee_location_number_by_item_id,
     kingdee_location_number_for_item,
+    warehouse_number_by_item_id_from_wh_map,
 )
 from core.services.integration.document_push_codes import (
     DEFAULT_UNIT_NUMBER,
@@ -30,8 +31,8 @@ from core.services.integration.document_push_pipeline import (
 )
 from core.services.integration.kingdee_warehouse_document_push_config import (
     enrich_kingdee_warehouse_push_config,
+    finalize_kingdee_warehouse_im_push_config,
     merge_warehouse_kingdee_push_config,
-    read_kingdee_push_workflow_bool,
 )
 from core.services.integration.kingdee_warehouse_push_routing import (
     OTHER_OUTBOUND_BASE_KEY,
@@ -42,6 +43,7 @@ from core.services.integration.kingdee_cosmic_api_presets import (
     IM_OTHEROUTBILL_BATCH_ADD_PATH,
     IM_OTHEROUTBILL_BATCH_AUDIT_PATH,
     IM_OTHEROUTBILL_BATCH_SUBMIT_PATH,
+    is_im_otheroutbill_add3_path,
 )
 from core.utils.timezone_utils import (
     resolve_business_datetime,
@@ -67,8 +69,8 @@ def other_outbound_push_skip_reason(
     already_pushed: bool = False,
     items: Optional[List[OtherOutboundItem]] = None,
 ) -> Optional[str]:
-    if already_pushed:
-        return "已推送过金蝶其他出库单"
+    # 已推送不在此跳过：可补 batchSubmit / billbatchAudit（对齐销售出库/生产领料）
+    _ = already_pushed
     status = str(getattr(outbound, "status", None) or "").strip()
     status_upper = status.upper()
     if status not in PUSHABLE_STATUSES and status_upper not in PUSHABLE_STATUSES:
@@ -217,11 +219,16 @@ def apply_kingdee_other_outbill_picker_header(
     *,
     doc_picker_operator: Optional[str] = None,
 ) -> None:
-    """保存报文显式写入领用人（苍穹只认 pickeroperator_operatornumber 写键）。"""
+    """保存报文写入领用人。
+
+    - 标品 batchAdd：pickeroperator_operatornumber（多数环境未发布，会被静默丢弃）
+    - 自定义 add3：bizuser_number=人员工号（连枝横实测 ID-000081 可提交审核）
+    """
     picker = str(doc_picker_operator or "").strip()
     if not picker:
         picker = _config_text(
             config,
+            "bizuser_number",
             "pickeroperator_operatornumber",
             "pickeroperator_number",
             "picker_number",
@@ -232,6 +239,17 @@ def apply_kingdee_other_outbill_picker_header(
     model["pickeroperator_operatornumber"] = picker
     model["pickeroperator_number"] = picker
     model["picker_number"] = picker
+    # 自定义 add3 等：开放平台对象属性 bizuser.* → 参数 bizuser_number
+    model["bizuser_number"] = picker
+    picker_name = _config_text(config, "bizuser_name", "picker_name", "pickeroperator_name")
+    if picker_name:
+        model["bizuser_name"] = picker_name
+    raw_id = config.get("bizuser_id")
+    if raw_id is not None and str(raw_id).strip() != "":
+        try:
+            model["bizuser_id"] = int(raw_id)
+        except (TypeError, ValueError):
+            pass
 
 
 async def enrich_other_outbound_pick_header_config(
@@ -308,6 +326,7 @@ def build_kingdee_other_outbound_model(
     items: List[OtherOutboundItem],
     cfg: Optional[Dict[str, Any]] = None,
     warehouse_number: Optional[str] = None,
+    warehouse_numbers: Optional[Dict[int, Optional[str]]] = None,
     location_number_by_item_id: Optional[Dict[int, str]] = None,
 ) -> Dict[str, Any]:
     config = cfg or {}
@@ -321,6 +340,7 @@ def build_kingdee_other_outbound_model(
         config.get("org_number") or config.get("bizorg_number") or config.get("createorg_number") or ""
     ).strip()
     bill_date = _date_string(outbound.delivery_time or outbound.created_at)
+    wh_map = warehouse_numbers or {}
 
     entries: List[Dict[str, Any]] = []
     unit_map = (
@@ -338,6 +358,11 @@ def build_kingdee_other_outbound_model(
             or str(config.get("unit_number") or DEFAULT_UNIT_NUMBER).strip()
             or DEFAULT_UNIT_NUMBER
         )
+        line_wh = (
+            wh_map.get(int(item.id or 0))
+            or wh_map.get(int(getattr(item, "warehouse_id", 0) or 0))
+            or warehouse_number
+        )
         entry: Dict[str, Any] = {
             "material_number": str(item.material_code or "").strip(),
             "materialname": str(item.material_name or "").strip() or None,
@@ -345,8 +370,8 @@ def build_kingdee_other_outbound_model(
             "unit_number": unit_number,
             "linetype_number": str(config.get("linetype_number") or "").strip(),
         }
-        if warehouse_number:
-            entry["warehouse_number"] = warehouse_number
+        if line_wh:
+            entry["warehouse_number"] = line_wh
         location_number = kingdee_location_number_for_item(
             item, config, location_number_by_item_id
         )
@@ -578,19 +603,38 @@ class KingdeeOtherOutboundPushService:
         if not bool(config.get("enabled", False)):
             return None
 
-        already_pushed = await DocumentRelation.filter(
+        relation = await DocumentRelation.filter(
             tenant_id=tenant_id,
             source_type=SOURCE_TYPE,
             source_id=other_outbound_id,
             target_type=TARGET_TYPE,
-        ).exists()
+        ).first()
         skip_reason = other_outbound_push_skip_reason(
             outbound,
-            already_pushed=already_pushed,
+            already_pushed=False,
             items=list(items),
         )
         if skip_reason:
             return {"success": True, "skipped": True, "message": skip_reason}
+
+        if relation is not None:
+            try:
+                return await self._kingdee_submit_audit_only(
+                    tenant_id=tenant_id,
+                    config=config,
+                    relation=relation,
+                    dry_run=dry_run,
+                )
+            except Exception as exc:
+                logger.warning(
+                    "其他出库补提交/审核金蝶失败 tenant_id={} other_outbound_id={} err={}",
+                    tenant_id,
+                    other_outbound_id,
+                    exc,
+                )
+                if bool(config.get("fail_on_error", False)):
+                    raise BusinessLogicError(f"金蝶其他出库补提交/审核失败：{exc}")
+                return {"success": False, "message": str(exc)}
 
         try:
             return await self._push_now(
@@ -617,6 +661,49 @@ class KingdeeOtherOutboundPushService:
         warehouse = (biz_config.get("parameters", {}) or {}).get("warehouse", {}) or {}
         return merge_warehouse_kingdee_push_config(warehouse, OTHER_OUTBOUND_BASE_KEY)
 
+    async def _kingdee_submit_audit_only(
+        self,
+        *,
+        tenant_id: int,
+        config: Dict[str, Any],
+        relation: DocumentRelation,
+        dry_run: bool,
+    ) -> Dict[str, Any]:
+        """已有关联时只调 batchSubmit / billbatchAudit。"""
+        config = {
+            **config,
+            "form_id": str(config.get("form_id") or DEFAULT_FORM_ID).strip() or DEFAULT_FORM_ID,
+        }
+        config = await enrich_kingdee_warehouse_push_config(
+            tenant_id,
+            config,
+            expected_related_document=SOURCE_TYPE,
+        )
+        config = finalize_kingdee_warehouse_im_push_config(
+            config,
+            default_submit_path=IM_OTHEROUTBILL_BATCH_SUBMIT_PATH,
+            default_audit_path=IM_OTHEROUTBILL_BATCH_AUDIT_PATH,
+            default_body_wrap="data_list",
+        )
+        bill_no = str(relation.target_code or "").strip()
+        bill_id = int(relation.target_id or 0)
+        if dry_run:
+            return {
+                "success": True,
+                "dry_run": True,
+                "message": f"将补金蝶提交/审核 bill_no={bill_no or bill_id}",
+                "bill_no": bill_no,
+                "bill_id": bill_id,
+            }
+        return await DocumentPushPipeline().cosmic_im_submit_audit_only(
+            tenant_id=tenant_id,
+            connector_type="kingdee_cosmic",
+            config=config,
+            form_id=str(config.get("form_id") or DEFAULT_FORM_ID).strip() or DEFAULT_FORM_ID,
+            bill_id=bill_id,
+            bill_no=bill_no,
+        )
+
     async def _push_now(
         self,
         *,
@@ -627,7 +714,15 @@ class KingdeeOtherOutboundPushService:
         config: Dict[str, Any],
         dry_run: bool = False,
     ) -> Dict[str, Any]:
-        config = await enrich_kingdee_warehouse_push_config(tenant_id, config)
+        config = {
+            **config,
+            "form_id": str(config.get("form_id") or DEFAULT_FORM_ID).strip() or DEFAULT_FORM_ID,
+        }
+        config = await enrich_kingdee_warehouse_push_config(
+            tenant_id,
+            config,
+            expected_related_document=SOURCE_TYPE,
+        )
         config = await enrich_other_outbound_pick_header_config(
             tenant_id, outbound, acting_user_id, config
         )
@@ -670,10 +765,18 @@ class KingdeeOtherOutboundPushService:
                 + "（业务配置 parameters.warehouse.kingdee_other_outbound_push）"
             )
 
-        warehouse_number = await _resolve_warehouse_number(
+        header_warehouse_number = await _resolve_warehouse_number(
             tenant_id, warehouse_id=outbound.warehouse_id, cfg=config
         )
-        if not warehouse_number and not dry_run:
+        wh_numbers: Dict[int, Optional[str]] = {}
+        for item in items:
+            wh_id = int(getattr(item, "warehouse_id", None) or outbound.warehouse_id or 0)
+            if wh_id <= 0:
+                continue
+            wh_numbers[int(item.id or 0)] = await _resolve_warehouse_number(
+                tenant_id, warehouse_id=wh_id, cfg=config
+            )
+        if not header_warehouse_number and not any(wh_numbers.values()) and not dry_run:
             raise BusinessLogicError("缺少仓库编码，无法推送金蝶其他出库单")
 
         first_code = items[0].material_code if items else None
@@ -686,39 +789,37 @@ class KingdeeOtherOutboundPushService:
             unit_hint=None,
             unit_code_map=unit_code_map,
         )
-        submit_path = str(config.get("submit_path") or "").strip() or IM_OTHEROUTBILL_BATCH_SUBMIT_PATH
-        audit_path = str(config.get("audit_path") or "").strip() or IM_OTHEROUTBILL_BATCH_AUDIT_PATH
-        config = {
-            **config,
-            **units,
-            "api_unit_code_map": unit_code_map,
-            "save_path": save_path,
-            # batchAdd：data 为单据数组；batchSubmit/batchAudit：data 为单对象 Map
-            "body_wrap": str(config.get("body_wrap") or "data_list").strip() or "data_list",
-            "operate_body_wrap": str(config.get("operate_body_wrap") or "data").strip()
-            or "data",
-            "submit_path": submit_path,
-            "audit_path": audit_path,
-            # 默认保存后提交+审核；业务配置可关（联调可先只推送暂存）
-            "submit_after_save": read_kingdee_push_workflow_bool(
-                config, "submit_after_save", default=True
-            ),
-            "audit_after_save": read_kingdee_push_workflow_bool(
-                config, "audit_after_save", default=True
-            ),
-        }
+        raw_audit = str(config.get("audit_path") or "").strip().lower().replace("_", "")
+        if "otheroutbill" in raw_audit and "batchaudit" in raw_audit and "billbatchaudit" not in raw_audit:
+            config = {**config, "audit_path": IM_OTHEROUTBILL_BATCH_AUDIT_PATH}
+        body_wrap = "data" if is_im_otheroutbill_add3_path(save_path) else "data_list"
+        config = finalize_kingdee_warehouse_im_push_config(
+            {
+                **config,
+                **units,
+                "api_unit_code_map": unit_code_map,
+                "save_path": save_path,
+            },
+            default_submit_path=IM_OTHEROUTBILL_BATCH_SUBMIT_PATH,
+            default_audit_path=IM_OTHEROUTBILL_BATCH_AUDIT_PATH,
+            default_body_wrap=body_wrap,
+        )
+        if is_im_otheroutbill_add3_path(str(config.get("save_path") or save_path)):
+            config = {**config, "body_wrap": "data"}
 
         location_number_by_item_id = await build_kingdee_location_number_by_item_id(
             tenant_id,
             items,
             config,
-            default_warehouse_number=warehouse_number,
+            default_warehouse_number=header_warehouse_number,
+            warehouse_number_by_item_id=warehouse_number_by_item_id_from_wh_map(items, wh_numbers),
         )
         model = build_kingdee_other_outbound_model(
             outbound=outbound,
             items=items,
             cfg=config,
-            warehouse_number=warehouse_number,
+            warehouse_number=header_warehouse_number,
+            warehouse_numbers=wh_numbers,
             location_number_by_item_id=location_number_by_item_id,
         )
         if not (model.get("billentry") or []) and not dry_run:

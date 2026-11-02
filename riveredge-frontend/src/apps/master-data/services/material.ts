@@ -100,6 +100,12 @@ function normalizeMaterialRow(item: Material): Material {
   if (row.externalSyncAt === undefined && row.external_sync_at !== undefined) {
     row.externalSyncAt = row.external_sync_at
   }
+  if (row.batchManaged === undefined && row.batch_managed !== undefined) {
+    row.batchManaged = row.batch_managed
+  }
+  if (row.serialManaged === undefined && row.serial_managed !== undefined) {
+    row.serialManaged = row.serial_managed
+  }
   return row as Material
 }
 

@@ -2082,6 +2082,7 @@ export default {
   'common.add': '添加',
   'common.sort': '排序',
   'common.fetchDetailFailed': '获取详情失败',
+  'common.material': '物料',
   'common.selectMaterial': '选择物料',
   'common.addDetail': '添加明细',
   'common.itemsRequired': '请至少添加一行明细',
@@ -2577,16 +2578,19 @@ export default {
   'components.syncFromSource.completeEmpty':
     '同步结束但未写入数据（拉取 {{fetched}} 条，跳过 {{skipped}}）。请检查物料主数据、字段映射与接口调用参数。',
   'components.syncFromSource.syncMode': '同步方式',
-  'components.syncFromSource.syncMode.manualFull': '仅手动全量',
-  'components.syncFromSource.syncMode.manualIncremental': '手动更新',
+  'components.syncFromSource.syncMode.manualFull': '手动全量重拉',
+  'components.syncFromSource.syncMode.manualForce': '手动全量（强制）',
+  'components.syncFromSource.syncMode.manualIncremental': '手动增量（仅变更）',
+  'components.syncFromSource.syncMode.manualForceHint':
+    '全量拉取；本地已有物料一律按本次源端映射覆盖写入，不因「字段未变」跳过（适合补批号、改映射后整表刷新）',
   'components.syncFromSource.syncMode.scheduledIncremental': '定时增量',
   'components.syncFromSource.syncMode.scheduledFull': '定时全量',
   'components.syncFromSource.syncMode.manualIncrementalHint':
-    '确认同步时按上次成功时间增量拉取变更；不会启动定时任务，适合日常点一下更新',
+    '只拉金蝶上变更时间晚于上次成功的行；金蝶未改动的物料不会再次写入（补批号、改映射后请改选「手动全量重拉」）',
   'components.syncFromSource.syncMode.incrementalHint':
     '确认同步时按上次成功时间增量拉取；后台定时任务同样增量',
   'components.syncFromSource.syncMode.fullHint':
-    '确认同步将全量拉取；适合首次或需要整体对齐时',
+    '重新拉取源端全部行并写回本地，适合首次同步、字段映射修复后补批号/序列号等；耗时比增量长',
   'components.syncPushHub.button': '同步',
   'components.syncPushHub.title': '数据互通',
   'components.syncPushHub.tabSync': '入站方向',
@@ -2595,6 +2599,10 @@ export default {
   'components.syncPushHub.historyLoadFailed': '加载同步记录失败',
   'components.syncPushHub.historyColStartedAt': '开始时间',
   'components.syncPushHub.historyColMode': '模式',
+  'components.syncPushHub.historyColTriggerKind': '触发方式',
+  'components.syncPushHub.historyTriggerManual': '手动',
+  'components.syncPushHub.historyTriggerChain': '触发',
+  'components.syncPushHub.historyTriggerScheduled': '定时',
   'components.syncPushHub.historyModePush': '推送',
   'components.syncPushHub.historyModeIncremental': '增量',
   'components.syncPushHub.historyModeFull': '全量',
@@ -4147,6 +4155,18 @@ export default {
     '体系文件可登记发放、回收和宣贯',
   'pages.dashboard.updateLog.entries.qms-system-document-circulation-r01.description':
     '生效的体系文件可登记发放、回收和宣贯，列表可筛选待复审。未到复审日不会改文件状态，作废后仍可查看发放记录和未回收份数。',
+  'pages.dashboard.updateLog.entries.customer-private-sea-admin-assign-r01.title':
+    '新建客户进私海权限修复',
+  'pages.dashboard.updateLog.entries.customer-private-sea-admin-assign-r01.description':
+    '组织管理员或系统管理员角色新建客户并指定归属业务员时，不再误报「无权分配客户归属」；业务员认领自己为负责人时按客户池认领权限校验。',
+  'pages.dashboard.updateLog.entries.sync-run-history-trigger-kind-r01.title':
+    '同步记录展示触发方式',
+  'pages.dashboard.updateLog.entries.sync-run-history-trigger-kind-r01.description':
+    '数据互通「同步记录」在模式与状态之间增加触发方式列：手动、链式前置触发的触发、后台定时任务的定时。',
+  'pages.dashboard.updateLog.entries.master-warehouse-list-code-asc-r01.title':
+    '仓库列表默认按编码升序',
+  'pages.dashboard.updateLog.entries.master-warehouse-list-code-asc-r01.description':
+    '基础资料仓库列表默认按仓库编码从小到大排列（如 1001、1003）；未点列头排序时与下拉选仓等接口一致。',
   'pages.dashboard.updateLog.entries.master-sync-galaxy-cosmic-audit-r01.title':
     '主数据同步星空/苍穹错绑与物料分组空拉修复',
   'pages.dashboard.updateLog.entries.master-sync-galaxy-cosmic-audit-r01.description':
@@ -9251,6 +9271,9 @@ export default {
   'app.kuaizhizao.documentPush.batch.bindActions': '绑定按钮',
   'app.kuaizhizao.documentPush.batch.confirmAuto': '确认',
   'app.kuaizhizao.documentPush.batch.autoSaved': '已记住自动推送配置',
+  'app.kuaizhizao.documentPush.batch.autoSaveFailed': '保存推送配置失败',
+  'app.kuaizhizao.documentPush.batch.needRememberBinding':
+    '请勾选「记住推送配置」后再点确认，否则不会写入账套',
   'app.kuaizhizao.documentPush.batch.autoNeedBinding': '当前单据尚未接入自动推送保存',
   'app.kuaizhizao.documentPush.batch.intervalLabel': '推送间隔',
   'app.kuaizhizao.documentPush.batch.interval': '每 {{n}} 分钟',
@@ -13619,7 +13642,170 @@ export default {
   'app.kuaizhizao.purchaseOrder.importNoValidData': '未检测到有效数据（请确保物料编码不为空）',
   'app.kuaizhizao.purchaseOrder.orderTypeFallback': '订单类型数据字典未配置，已使用内置选项',
   'app.kuaizhizao.purchaseOrder.orderTypeStandard': '标准采购',
-  'app.kuaizhizao.purchaseOrder.orderTypeFramework': '框架协议',
+  'app.kuaizhizao.purchaseOrder.orderTypeAsset': '资产采购',
+  'app.kuaizhizao.purchaseReceipt.field.orderType': '类型',
+  'app.kuaizhizao.purchaseReceipt.orderTypeStandard': '标准采购入库单',
+  'app.kuaizhizao.purchaseReceipt.orderTypeAsset': '资产采购入库单',
+  'app.kuaizhizao.purchaseReceipt.orderTypeRequired': '请选择采购入库类型',
+  'pages.dashboard.updateLog.entries.gl-tax-settings-orm-bridge-r01.title':
+    '税务管理进项认证 ORM 修复',
+  'pages.dashboard.updateLog.entries.gl-tax-settings-orm-bridge-r01.description':
+    '修复税务设置 GlTaxSettings 未绑定数据库连接导致进项认证、税务设置页报错；轻财务 API 路由改走快制造宿主税务接口，与 FINANCE_MANAGEMENT ORM 清单一致。',
+  'pages.dashboard.updateLog.entries.gl-coa-aux-off-profit-loss-transfer-r01.title':
+    '科目可关闭辅助核算与结转损益凭证',
+  'pages.dashboard.updateLog.entries.gl-coa-aux-off-profit-loss-transfer-r01.description':
+    '科目已有发生额或余额时仍可在会计科目中取消客户等辅助核算（不可反向新启用或改编码/类型）；期末结转损益与自定义转账生成的凭证不再强制填写客户等辅助项，与汇总结转口径一致。',
+  'pages.dashboard.updateLog.entries.kuaioa-attendance-export-blob-r01.title':
+    '月度考勤导出下载修复',
+  'pages.dashboard.updateLog.entries.kuaioa-attendance-export-blob-r01.description':
+    '月度考勤导出改为正确接收 Excel 二进制并解析 Content-Disposition 文件名（含中文车间名）；后端同步修复响应头编码并一次性返回文件体，避免导出失败后服务异常。',
+  'pages.dashboard.updateLog.entries.other-outbound-line-spec-column-r01.title':
+    '其他出库明细规格独立列',
+  'pages.dashboard.updateLog.entries.other-outbound-line-spec-column-r01.description':
+    '新建其他出库单明细表与生产领料等一致：物料选择器只显示编码与名称，规格、型号单独成列并在选料后自动回填；详情抽屉同步展示规格。',
+  'pages.dashboard.updateLog.entries.inbound-confirm-external-push-warn-r01.title':
+    '入库确认外推失败可见提示',
+  'pages.dashboard.updateLog.entries.inbound-confirm-external-push-warn-r01.description':
+    '入库 Hub 确认成功后若金蝶无感外推失败，会额外弹出警告展示后端返回的外推错误，避免只看到入库成功却以为未触发同步。',
+  'pages.dashboard.updateLog.entries.finished-goods-receipt-silent-push-trigger-r01.title':
+    '成品入库自动推送未触发修复',
+  'pages.dashboard.updateLog.entries.finished-goods-receipt-silent-push-trigger-r01.description':
+    '自动推送默认勾选「确认入库」绑定按钮；未勾选时确认入库也会外推。确认失败时返回外推错误提示。',
+  'pages.dashboard.updateLog.entries.finished-goods-receipt-push-binding-route-r01.title':
+    '成品入库数据互通保存路由冲突修复',
+  'pages.dashboard.updateLog.entries.finished-goods-receipt-push-binding-route-r01.description':
+    '成品入库 push-binding 接口不再被误匹配为入库单详情；选好写入接口点确认后，下次打开数据互通仍能回显推送目标。',
+  'pages.dashboard.updateLog.entries.finished-goods-receipt-line-wh-location-r01.title':
+    '成品入库库位归属误报修复',
+  'pages.dashboard.updateLog.entries.finished-goods-receipt-line-wh-location-r01.description':
+    '空白新建成品入库时明细行仓库可写入并参与库位归属校验，缺省回落表头仓库；修复「无货架」等库位误报不属于所选入库仓库。',
+  'pages.dashboard.updateLog.entries.finished-goods-receipt-uni-wh-dropdown-r01.title':
+    '成品入库明细仓库改用 uni-wh-dropdown',
+  'pages.dashboard.updateLog.entries.finished-goods-receipt-uni-wh-dropdown-r01.description':
+    '空白新建成品/半成品入库明细的入库仓库对齐采购入库：UniWhDropdown 按物料显示库存、修正占位文案误显 common.selectWarehouse。',
+  'pages.dashboard.updateLog.entries.other-outbound-modal-detail-align-pp-r01.title':
+    '其他出库新建弹窗对齐领料单',
+  'pages.dashboard.updateLog.entries.other-outbound-modal-detail-align-pp-r01.description':
+    '新建其他出库单 Modal 改为超大宽度，明细表改用与生产领料一致的 UniTableDetail 与单据明细列宽规范。',
+  'pages.dashboard.updateLog.entries.other-outbound-form-picker-order-r01.title':
+    '其他出库新建表头精简',
+  'pages.dashboard.updateLog.entries.other-outbound-form-picker-order-r01.description':
+    '新建其他出库去掉原因说明与领用人工号；领用人在领用部门之前；外推领用人工号暂走业务配置固定值（与生产领料一致）。',
+  'pages.dashboard.updateLog.entries.other-outbound-line-warehouse-r01.title':
+    '其他出库仓库改到明细行',
+  'pages.dashboard.updateLog.entries.other-outbound-line-warehouse-r01.description':
+    '新建其他出库单时仓库、库位按明细行选择（对齐销售出库/生产领料）；表头仓库仅作列表汇总，确认出库与金蝶外推按行仓库扣库、写分录。',
+  'pages.dashboard.updateLog.entries.other-outbound-kingdee-std-add3-r01.title':
+    '其他出库对接金蝶标准其他出库单',
+  'pages.dashboard.updateLog.entries.other-outbound-kingdee-std-add3-r01.description':
+    '已出库的其他出库单可外推金蝶标准其他出库（单据类型 STD）；连枝横可绑自定义 add3 写入领用人工号后自动提交、审核，已推送暂存单可再推补审。',
+  'pages.dashboard.updateLog.entries.production-picking-kingdee-add3-bizuser-r01.title':
+    '生产领料支持金蝶自定义 add3 写入领用人',
+  'pages.dashboard.updateLog.entries.production-picking-kingdee-add3-bizuser-r01.description':
+    '连枝横标品 batchAdd 落不了领用人时，可绑自定义 add3（bizuser_number=人员工号，如 ID-000081）保存后自动提交审核；登录名或中文姓名不是工号。',
+  'pages.dashboard.updateLog.entries.document-push-persist-relation-before-submit-fail-r01.title':
+    '外推保存成功后即使提交失败也会记下金蝶单号',
+  'pages.dashboard.updateLog.entries.document-push-persist-relation-before-submit-fail-r01.description':
+    '金蝶 batchAdd 已保存但提交/审核失败时仍写入单据关联；在金蝶补全领用人等必填后再推，会走补提交/审核，而不是重复新建。',
+  'pages.dashboard.updateLog.entries.production-picking-submit-audit-after-save-r01.title':
+    '生产领料外推后自动提交审核',
+  'pages.dashboard.updateLog.entries.production-picking-submit-audit-after-save-r01.description':
+    '生产领料推送金蝶对齐销售出库：保存后自动 batchSubmit / billbatchAudit；已推送仍为暂存可再推补审。若金蝶报请填写领用人，属开放平台 batchAdd 未发布 pickeroperator_operatornumber（MES 已选领用人也会被静默丢弃），需金蝶侧发布写参或在金蝶暂存单手工补领用人后再补审。',
+  'pages.dashboard.updateLog.entries.production-picking-reject-std-billtype-r01.title':
+    '生产领料不再误推标准其他出库单据类型',
+  'pages.dashboard.updateLog.entries.production-picking-reject-std-billtype-r01.description':
+    '生产领料/成品入库外推会剔除业务配置中误填的标准其他出/入库单据类型；须使用本账套「生产领料」或「生产完工入库」编码。若仍配置为 STD 类型将明确报错，避免金蝶落成标准其他出库单。',
+  'pages.dashboard.updateLog.entries.document-push-target-api-name-r01.title':
+    '外推目标名称显示所选数据接口',
+  'pages.dashboard.updateLog.entries.document-push-target-api-name-r01.description':
+    '数据互通推送目标列表的名称列改为显示已选写入接口（如生产领料其他出库批量新增），不再只显示金蝶单据 profile 固定文案；并按目标记住 save_api_uuid，避免设置保存后看起来仍像旧接口。',
+  'pages.dashboard.updateLog.entries.finished-goods-kingdee-billtype-api-r01.title':
+    '成品入库外推专用金蝶接口',
+  'pages.dashboard.updateLog.entries.finished-goods-kingdee-billtype-api-r01.description':
+    '新增「苍穹成品入库其他入库批量新增」预置接口（关联单据=成品入库）；成品入库外推优先绑定该接口，单据类型须为本账套「生产完工入库」，不再从标准其他入库 Save 样例继承 STD 单据类型。加载预置后请把样例 REPLACE_* 改为真实编码并重新绑定推送目标。',
+  'pages.dashboard.updateLog.entries.production-picking-kingdee-billtype-api-r01.title':
+    '生产领料外推专用金蝶接口',
+  'pages.dashboard.updateLog.entries.production-picking-kingdee-billtype-api-r01.description':
+    '新增「苍穹生产领料其他出库批量新增」预置接口（关联单据=生产领料）；领料外推优先绑定该接口，单据类型须为本账套「生产领料」，不再从标准其他出库 Save 样例继承 STD 单据类型。加载预置后请把样例 REPLACE_* 改为真实编码并重新绑定推送目标。',
+  'pages.dashboard.updateLog.entries.production-picking-blank-header-fields-r01.title':
+    '空白生产领料补齐单据编号与领用信息',
+  'pages.dashboard.updateLog.entries.production-picking-blank-header-fields-r01.description':
+    '新建生产领料单表头增加单据编号（编码规则自动生成）、领用人、领用部门；制单日期默认当天，并默认当前用户为领用人。',
+  'pages.dashboard.updateLog.entries.production-picking-uni-wh-dropdown-r01.title':
+    '生产领料仓库改为统一仓位下拉',
+  'pages.dashboard.updateLog.entries.production-picking-uni-wh-dropdown-r01.description':
+    '空白新建生产领料、工单取单领料与领料编辑明细的出库仓库统一为 uni-wh-dropdown；有物料时按仓显示可出库库存并优先排有货仓库，修正占位文案显示成 common.selectWarehouse 的问题。',
+  'pages.dashboard.updateLog.entries.warelocareference-active-filter-fix-r01.title':
+    '库位关系同步不再被有效过滤清空',
+  'pages.dashboard.updateLog.entries.warelocareference-active-filter-fix-r01.description':
+    '修正 bd_warelocareference/query 被误当作主数据 getList：开启「仅同步有效」时请求注入 status/enable 且拉取后按 status=C 过滤，关系行无该字段导致 1017 等仓的仓位全部被丢弃却仍显示同步成功。现关系接口不再套用该过滤，请重新执行库位关系同步。',
+  'pages.dashboard.updateLog.entries.sales-delivery-manual-confirm-default-r01.title':
+    '销售出库默认须手动确认',
+  'pages.dashboard.updateLog.entries.sales-delivery-manual-confirm-default-r01.description':
+    '新建销售出库单不再随仓储「自动出库」直接过账；默认待出库，须在出库执行中心手动确认。若需建单即过账，可在配置中心流程设置开启「销售出库单自动确认出库」。',
+  'pages.dashboard.updateLog.entries.purchase-receipt-push-warehouse-doc-first-r01.title':
+    '采购入库推送金蝶以单据仓库为准',
+  'pages.dashboard.updateLog.entries.purchase-receipt-push-warehouse-doc-first-r01.description':
+    '修正外推采购入库时业务配置固定 warehouse_number 覆盖入库单/明细仓库的问题；有选仓时推送编码与 MES 一致，配置仅作未选仓缺省。',
+  'pages.dashboard.updateLog.entries.batch-inventory-query-batch-no-ellipsis-r01.title':
+    '批次库存查询批号列不再叠字',
+  'pages.dashboard.updateLog.entries.batch-inventory-query-batch-no-ellipsis-r01.description':
+    '批次库存查询批号列加宽并启用省略号与悬停全文，长批号不再压到生产日期等邻列。',
+  'pages.dashboard.updateLog.entries.material-sync-getmatinfo-fallback-r01.title':
+    '物料批号同步支持自建 getmatinfo',
+  'pages.dashboard.updateLog.entries.material-sync-getmatinfo-fallback-r01.description':
+    '标品 batchQuery 返回 612 时，物料从源同步会自动改调 fd81/sbd/bd_materialinventoryinfo/getmatinfo（须开放平台发布且代理用户具备 bd_materialinventoryinfo 查询功能权限）。',
+  'pages.dashboard.updateLog.entries.material-sync-inventory-info-sbd-path-r01.title':
+    '物料批号同步改走 sbd 库存信息接口',
+  'pages.dashboard.updateLog.entries.material-sync-inventory-info-sbd-path-r01.description':
+    '物料库存信息 batchQuery 在供应链 sbd 路径（非 basedata）；同步按 enablelot 覆盖主档。若报 612 须在金蝶开放服务云为集成用户授权 bd_materialinventoryinfo 查询后全量重拉。',
+  'pages.dashboard.updateLog.entries.sync-mode-manual-force-r01.title':
+    '入站同步增加手动全量（强制）',
+  'pages.dashboard.updateLog.entries.sync-mode-manual-force-r01.description':
+    '来源设置同步方式可选「手动全量（强制）」：全量拉取且已存在记录不因无变更跳过，按源端覆盖写入（物料批号补数等场景）。',
+  'pages.dashboard.updateLog.entries.material-sync-inventory-info-enablelot-r01.title':
+    '物料同步批号改读库存信息页签',
+  'pages.dashboard.updateLog.entries.material-sync-inventory-info-enablelot-r01.description':
+    '金蝶界面启用批号在库存信息页签，同步时会按连接器管理组织拉 sbd/bd_materialinventoryinfo 的 enablelot 覆盖主档后再写本地批号管理；请手动全量重拉物料。',
+  'pages.dashboard.updateLog.entries.sync-mode-label-full-repull-r01.title':
+    '入站同步方式文案区分重拉与增量',
+  'pages.dashboard.updateLog.entries.sync-mode-label-full-repull-r01.description':
+    '「手动全量重拉」用于补批号等全量写回；「手动增量（仅变更）」只拉金蝶有变更的行，避免与重拉混淆。',
+  'pages.dashboard.updateLog.entries.material-sync-batch-managed-write-r01.title':
+    '物料同步写入批号管理开关',
+  'pages.dashboard.updateLog.entries.material-sync-batch-managed-write-r01.description':
+    '修正金蝶 enablelot 与批号管理映射被绑错列挡住的问题，并补星空 FIsBatchManage 字段；请对物料做一次全量同步后，列表「批号管理=是」筛选才会与金蝶一致。',
+  'pages.dashboard.updateLog.entries.material-list-batch-managed-search-r01.title':
+    '物料列表恢复批号管理筛选',
+  'pages.dashboard.updateLog.entries.material-list-batch-managed-search-r01.description':
+    '物料管理搜索条件中可再次按是否启用批号管理筛选，列表请求会带上 batchManaged 参数并在服务端过滤。',
+  'pages.dashboard.updateLog.entries.warehouse-location-ref-sync-stream-r01.title':
+    '库位关系同步改为流式进度并并发拉取',
+  'pages.dashboard.updateLog.entries.warehouse-location-ref-sync-stream-r01.description':
+    '仓库仓位关系须按仓分批调金蝶，已改 NDJSON 进度流避开 25 秒 API 硬超时，金蝶请求最多 5 路并发，本地库位 bulk 写入；后续步骤与主同步方式一致不再误开增量。',
+  'pages.dashboard.updateLog.entries.warehouse-sync-bulk-stream-r01.title':
+    '仓库入站同步改为批量写入与进度流',
+  'pages.dashboard.updateLog.entries.warehouse-sync-bulk-stream-r01.description':
+    '仓库同步与物料一致：预加载本地档案后 bulk 写入，并通过 NDJSON 推送拉取/写入进度，避免逐条走完整 CRUD 导致超时或进程吃满。',
+  'pages.dashboard.updateLog.entries.warehouse-sync-audited-active-only-r01.title':
+    '仓库入站同步排除暂存与未启用',
+  'pages.dashboard.updateLog.entries.warehouse-sync-audited-active-only-r01.description':
+    '苍穹查询仓库同步以数据状态已审核为准，并须使用状态可用；暂存或未启用行不再写入仓库档案（与物料/供应商口径一致）。',
+  'pages.dashboard.updateLog.entries.sync-preview-cosmic-pagesize-cap-r01.title':
+    '主数据同步预览限制苍穹分页条数',
+  'pages.dashboard.updateLog.entries.sync-preview-cosmic-pagesize-cap-r01.description':
+    '仓库等来源设置的「拉取预览」会将苍穹 pageSize 压至 50 条样例，不再按接口预设一次请求上千条，缩短金蝶往返与解析时间。',
+  'pages.dashboard.updateLog.entries.kingdee-inventory-balance-preset-off-r01.title':
+    '接口库下线苍穹查询库存余额预置',
+  'pages.dashboard.updateLog.entries.kingdee-inventory-balance-preset-off-r01.description':
+    '即时库存入站同步以「苍穹查询即时库存明细」为准（含批号）；库存余额汇总接口不再从接口库预置安装。已安装的余额查询接口可在接口管理中删除。',
+  'pages.dashboard.updateLog.entries.purchase-order-inbound-query-api-off-r01.title':
+    '下线苍穹查询采购订单预置接口',
+  'pages.dashboard.updateLog.entries.purchase-order-inbound-query-api-off-r01.description':
+    '接口库不再提供金蝶采购订单入站查询预置；采购订单列表暂关闭入站同步入口。已安装的同名接口可在接口管理中手动删除。外推金蝶采购订单不受影响。',
+  'pages.dashboard.updateLog.entries.purchase-standard-asset-type-r01.title': '采购区分标准采购与资产采购',
+  'pages.dashboard.updateLog.entries.purchase-standard-asset-type-r01.description':
+    '采购订单与采购入库单增加标准采购、资产采购类型，下推入库与金蝶外推按类型选用单据配置；行物料须与类型一致，混推固定资产与其它类别须拆单。',
   'app.kuaizhizao.purchaseOrder.currencyCny': '人民币(CNY)',
   'app.kuaizhizao.purchaseOrder.currencyUsd': '美元(USD)',
   'app.kuaizhizao.purchaseOrder.currencyEur': '欧元(EUR)',
@@ -17283,6 +17469,13 @@ export default {
   'app.kuaizhizao.warehouseInbound.title': '入库管理',
   'app.kuaizhizao.warehouseInbound.createPurchaseReceipt': '新建采购入库单',
   'app.kuaizhizao.warehouseInbound.createPurchaseReceiptModal': '新建采购入库单',
+  'app.kuaizhizao.warehouseInbound.createFinishedGoodsReceipt': '新建成品入库单',
+  'app.kuaizhizao.warehouseInbound.createFinishedGoodsReceiptModal': '新建成品入库单',
+  'app.kuaizhizao.warehouseInbound.createSemiFinishedGoodsReceipt': '新建半成品入库单',
+  'app.kuaizhizao.warehouseInbound.createSemiFinishedGoodsReceiptModal': '新建半成品入库单',
+  'app.kuaizhizao.warehouseInbound.msg.needValidFinishedGoodsLine': '请至少填写一行有效入库明细（物料与数量）',
+  'app.kuaizhizao.warehouseInbound.msg.finishedGoodsBlankCreated': '成品入库单已创建',
+  'app.kuaizhizao.warehouseInbound.msg.semiFinishedGoodsBlankCreated': '半成品入库单已创建',
   'app.kuaizhizao.warehouseInbound.editPurchaseReceiptModal': '编辑采购入库单',
   'app.kuaizhizao.warehouseInbound.createLinesTitle': '入库明细',
   'app.kuaizhizao.warehouseInbound.selectSupplier': '请选择供应商',
@@ -17551,6 +17744,10 @@ export default {
   'app.kuaizhizao.warehouseInbound.simpleConfirmPreview.description': '请核对明细数量与仓库信息后再确认。',
   'app.kuaizhizao.warehouseInbound.capability.inbound_hub.confirm.not_pending': '当前状态不可确认入库',
   'app.kuaizhizao.warehouseInbound.capability.inbound_hub.confirm.use_single_preview': '委外退料/退货请使用单行确认预览',
+  'app.kuaizhizao.warehouseInbound.capability.inbound_hub.confirm.outsource_already_posted':
+    '委外退料/退货已在取单建单时过账，无需在入库 Hub 再次确认',
+  'app.kuaizhizao.warehouseInbound.capability.inbound_hub.confirm.outsource_use_pull_entry':
+    '委外退料/退货请在委外取单页保存并确认，Hub 不支持二次确认',
   'app.kuaizhizao.warehouseInbound.capability.customer_material.confirm.not_pending': '只有待入库状态的代工来料单才能确认入库',
   'app.kuaizhizao.warehouseInbound.confirm.customerMaterial.title': '确认代工来料入库',
   'app.kuaizhizao.warehouseInbound.confirm.customerMaterial.content': '确定确认入库单据「{{code}}」吗？',
@@ -17599,6 +17796,8 @@ export default {
   'app.kuaizhizao.warehouseInbound.msg.otherInboundConfirmed': '其他入库已确认',
   'app.kuaizhizao.warehouseInbound.msg.materialReturnConfirmed': '还料单已确认入库',
   'app.kuaizhizao.warehouseInbound.msg.outsourceReceiptConfirmed': '委外收货已确认入库',
+  'app.kuaizhizao.warehouseInbound.msg.outsourceMaterialReturnConfirmed': '委外退料已入库（{{count}} 张）',
+  'app.kuaizhizao.warehouseInbound.msg.outsourceProductReturnConfirmed': '委外退货已处理（{{count}} 张）',
   'app.kuaizhizao.warehouseInbound.msg.useConfirmPreviewForOutsource': '委外退料/退货请使用确认入库预览',
   'app.kuaizhizao.warehouseInbound.iqc.ensureBlocked.title': '需先完成来料检验',
   'app.kuaizhizao.warehouseInbound.iqc.ensureBlocked.content':
@@ -18412,15 +18611,17 @@ export default {
   'app.kuaizhizao.warehouseInbound.documentPush.searchPlaceholder': '按入库单号/供应商搜索',
   'app.kuaizhizao.warehouseInbound.documentPush.needSelect': '请先勾选要推送的采购入库单',
   'app.kuaizhizao.finishedGoods.documentPush.title': '推送外部系统',
-  'app.kuaizhizao.finishedGoods.documentPush.hint': '按已添加的推送目标写出已入库的成品入库单',
+  'app.kuaizhizao.finishedGoods.documentPush.hint':
+    '按已添加的推送目标写出已入库的成品入库单；金蝶写入接口请选「苍穹成品入库其他入库批量新增」（单据类型须为生产完工入库）',
   'app.kuaizhizao.finishedGoods.documentPush.pipelineDesc':
-    '成品入库单确认过账后可手工推送，或在绑定中开启确认入库后无感外推',
+    '成品入库确认后可手工推送，或在绑定中开启确认入库后无感外推。外推写入苍穹其他入库单，单据类型为生产完工入库，勿绑标准其他入库接口。',
   'app.kuaizhizao.finishedGoods.documentPush.searchPlaceholder': '按入库单号或工单号搜索',
   'app.kuaizhizao.finishedGoods.documentPush.needSelect': '请先勾选要推送的成品入库单',
   'app.kuaizhizao.productionPicking.documentPush.title': '推送外部系统',
-  'app.kuaizhizao.productionPicking.documentPush.hint': '按已添加的推送目标写出已领料的生产领料单',
+  'app.kuaizhizao.productionPicking.documentPush.hint':
+    '按已添加的推送目标写出已领料的生产领料单；金蝶写入接口请选「苍穹生产领料其他出库批量新增」（单据类型须为生产领料）',
   'app.kuaizhizao.productionPicking.documentPush.pipelineDesc':
-    '生产领料确认后可手工推送，或在绑定中开启确认领料后无感外推',
+    '生产领料确认后可手工推送，或在绑定中开启确认领料后无感外推。外推写入苍穹其他出库单，单据类型为生产领料，勿绑标准其他出库接口。',
   'app.kuaizhizao.productionPicking.documentPush.searchPlaceholder': '按领料单号或工单号搜索',
   'app.kuaizhizao.productionPicking.documentPush.needSelect': '请先勾选要推送的生产领料单',
   'app.kuaizhizao.documentPush.profile.kingdee_im_purinbill': '金蝶苍穹采购入库单',
@@ -18850,6 +19051,11 @@ export default {
   'app.kuaizhizao.warehouseOutbound.title': '出库管理',
   'app.kuaizhizao.warehouseOutbound.createSalesDelivery': '新建销售出库单',
   'app.kuaizhizao.warehouseOutbound.createSalesDeliveryModal': '新建销售出库单',
+  'app.kuaizhizao.warehouseOutbound.createProductionPicking': '新建生产领料单',
+  'app.kuaizhizao.warehouseOutbound.createProductionPickingModal': '新建生产领料单',
+  'app.kuaizhizao.warehouseOutbound.msg.needValidProductionPickingLine':
+    '请至少填写一行有效领料明细（物料与数量）',
+  'app.kuaizhizao.warehouseOutbound.msg.productionPickingBlankCreated': '生产领料单已创建',
   'app.kuaizhizao.warehouseOutbound.createLinesTitle': '出库明细',
   'app.kuaizhizao.warehouseOutbound.field.customer': '客户',
   'app.kuaizhizao.warehouseOutbound.selectCustomerRequired': '请选择客户',
@@ -18947,7 +19153,13 @@ export default {
   'app.kuaizhizao.warehouseOutbound.field.warehouse': '出库仓库',
   'app.kuaizhizao.warehouseOutbound.field.operator': '出库人',
   'app.kuaizhizao.warehouseOutbound.field.picker': '领料人',
+  'app.kuaizhizao.warehouseOutbound.field.requester': '领用人',
+  'app.kuaizhizao.warehouseOutbound.field.requesterPlaceholder': '请选择领用人',
+  'app.kuaizhizao.warehouseOutbound.field.pickDepartment': '领用部门',
+  'app.kuaizhizao.warehouseOutbound.field.pickDepartmentPlaceholder': '请选择领用部门',
+  'app.kuaizhizao.warehouseOutbound.field.documentNumber': '单据编号',
   'app.kuaizhizao.warehouseOutbound.field.documentDate': '制单日期',
+  'app.kuaizhizao.warehouseOutbound.field.documentDateRequired': '请选择制单日期',
   'app.kuaizhizao.warehouseOutbound.field.remarks': '出库备注',
   'app.kuaizhizao.warehouseOutbound.field.remarksPlaceholder': '出库单备注',
   'app.kuaizhizao.warehouseOutbound.field.optional': '可选',
@@ -28477,8 +28689,9 @@ export default {
   'pages.system.configCenter.param.warehouse_lifo_desc': '是否启用后进先出规则',
   'pages.system.configCenter.param.warehouse_location_management': '库位管理',
   'pages.system.configCenter.param.warehouse_location_management_desc': '启用库位主数据与出入库选库位；出入库单据仓库、库位一律必填',
-  'pages.system.configCenter.param.warehouse_auto_outbound': '自动出库',
-  'pages.system.configCenter.param.warehouse_auto_outbound_desc': '是否支持自动出库',
+  'pages.system.configCenter.param.warehouse_auto_outbound': '借料自动确认借出',
+  'pages.system.configCenter.param.warehouse_auto_outbound_desc':
+    '借料单创建后是否自动确认借出过账。销售出库见流程设置中的「销售出库单自动确认出库」。',
   'pages.system.configCenter.param.warehouse_allow_negative_inventory': '允许负库存出库',
   'pages.system.configCenter.param.warehouse_allow_negative_inventory_desc':
     '开启后出库过账可将账面库存扣为负数；关闭时可用库存不足不可过账。默认关闭。不解除生产领料超 BOM、发货预占等其它业务限制。',
@@ -28540,6 +28753,9 @@ export default {
   'pages.system.configCenter.param.sales_require_shipment_notice_before_delivery': '出库前须发货通知',
   'pages.system.configCenter.param.sales_require_shipment_notice_before_delivery_desc':
     '开启后禁止销售订单直连出库；须先下推发货通知，再从发货通知生成销售出库单。',
+  'pages.system.configCenter.param.sales_auto_confirm_sales_delivery': '销售出库单自动确认出库',
+  'pages.system.configCenter.param.sales_auto_confirm_sales_delivery_desc':
+    '销售出库草稿生成后，自动确认出库过账（默认关闭；须批号序列号等在创建时已齐备）。',
   'pages.system.configCenter.param.sales_require_audit_before_print': '报价单/销售订单打印须审核',
   'pages.system.configCenter.param.sales_require_audit_before_print_desc':
     '默认关闭。开启后，未审核通过的报价单与销售订单不可打印，打印按钮会提示原因。',
@@ -32250,6 +32466,34 @@ export default {
   'pages.system.apis.columnCode': '接口代码',
   'pages.system.apis.columnMethod': '请求方法',
   'pages.system.apis.columnSyncDirection': '同步方向',
+  'pages.system.apis.columnRelatedDocument': '关联单据',
+  'pages.system.apis.columnApiInterfaceType': '接口类型',
+  'pages.system.apis.labelRelatedDocument': '关联单据',
+  'pages.system.apis.relatedDocumentPlaceholder': '可选，便于外推匹配提交/审核接口',
+  'pages.system.apis.relatedDocumentNone': '未关联单据',
+  'pages.system.apis.labelApiInterfaceType': '接口类型',
+  'pages.system.apis.apiInterfaceTypeRequired': '请选择接口类型',
+  'pages.system.apis.apiInterfaceTypePlaceholder': '标准API 或 自定义API',
+  'pages.system.apis.apiInterfaceType.standard': '标准API',
+  'pages.system.apis.apiInterfaceType.custom': '自定义API',
+  'pages.system.apis.relatedDocument.customer': '客户',
+  'pages.system.apis.relatedDocument.supplier': '供应商',
+  'pages.system.apis.relatedDocument.warehouse': '仓库',
+  'pages.system.apis.relatedDocument.sales_order': '销售订单',
+  'pages.system.apis.relatedDocument.purchase_order': '采购订单',
+  'pages.system.apis.relatedDocument.purchase_receipt': '采购入库',
+  'pages.system.apis.relatedDocument.sales_delivery': '销售出库',
+  'pages.system.apis.relatedDocument.other_outbound': '其他出库',
+  'pages.system.apis.relatedDocument.other_inbound': '其他入库',
+  'pages.system.apis.relatedDocument.finished_goods_receipt': '成品入库',
+  'pages.system.apis.relatedDocument.production_picking': '生产领料',
+  'pages.system.apis.relatedDocument.stocktaking': '盘点单',
+  'pages.system.apis.relatedDocument.work_order': '生产工单',
+  'pages.system.apis.relatedDocument.reporting_record': '报工记录',
+  'pages.system.apis.relatedDocument.material': '物料',
+  'pages.system.apis.relatedDocument.material_batch': '即时库存',
+  'pages.system.apis.relatedDocument.engineering_bom': '工程 BOM',
+  'pages.system.apis.relatedDocument.process_operation': '工序',
   'pages.system.apis.columnPath': '接口路径',
   'pages.system.apis.columnActive': '启用状态',
   'pages.system.apis.columnSystem': '系统接口',
@@ -33619,6 +33863,14 @@ export default {
     '修复付款申请「需上传付款凭证」下推后无效',
   'pages.dashboard.updateLog.entries.payment-require-voucher-persist-r01.description':
     '付款申请开启「是否需要上传付款凭证」后，下推或取单生成的付款单会正确带上该要求；确认过账时未上传凭证将被拦截，并回填历史已关联申请的付款单标志。',
+  'pages.dashboard.updateLog.entries.api-library-related-document-tree-r01.title':
+    '接口库左栏按关联单据二级分组',
+  'pages.dashboard.updateLog.entries.api-library-related-document-tree-r01.description':
+    '接口管理分类下展开关联单据分组（如采购订单、仓库、销售出库），点选后列表按分类与单据联合筛选。',
+  'pages.dashboard.updateLog.entries.api-library-related-document-type-r01.title':
+    '接口库增加关联单据与接口类型',
+  'pages.dashboard.updateLog.entries.api-library-related-document-type-r01.description':
+    '编辑接口可选关联 MES 单据（如销售出库）与接口类型（标准API/自定义API）；苍穹预置加载自动回填；外推匹配提交/审核接口时优先同关联单据。',
   'pages.dashboard.updateLog.entries.kingdee-salout-operate-connection-retry-r01.title':
     '销售出库金蝶补提交与换票连接器',
   'pages.dashboard.updateLog.entries.kingdee-salout-operate-connection-retry-r01.description':
@@ -34465,6 +34717,110 @@ export default {
     '付款申请可直接关联采购订单',
   'pages.dashboard.updateLog.entries.payment-application-po-without-milestone-r01.description':
     '从采购订单创建付款申请时，不再强制先在订单填写预付付款节点；已审核订单可按预付计划或订单总额减已请款作为可请款上限。',
+  'pages.dashboard.updateLog.entries.warehouse-outbound-pull-edit-r01.title':
+    '销售取单出库与其他出库 Hub 编辑跟踪',
+  'pages.dashboard.updateLog.entries.warehouse-outbound-pull-edit-r01.description':
+    '从销售订单取单开销售出库支持行级库位、在库批号与序列号；出库 Hub 可编辑其他出库与借料单的库位/批号；后端支持其他出库与借料单明细更新。',
+  'pages.dashboard.updateLog.entries.warehouse-customer-material-create-tracking-r01.title':
+    '代工来料登记保存校验批号序列号',
+  'pages.dashboard.updateLog.entries.warehouse-customer-material-create-tracking-r01.description':
+    '代工来料登记（明细或扫码）保存与开生产前，对批号管控与序列号管控物料校验批号及序列号条数与数量一致。',
+  'pages.dashboard.updateLog.entries.warehouse-other-in-out-create-tracking-r01.title':
+    '其他入出库新建校验位批序',
+  'pages.dashboard.updateLog.entries.warehouse-other-in-out-create-tracking-r01.description':
+    '其他入库与其他出库新建保存时，在库位校验基础上增加批号管控物料批号必填；其他入库另校验序列号条数与入库数量一致。',
+  'pages.dashboard.updateLog.entries.warehouse-purchase-receipt-modal-batch-r01.title':
+    '采购入库编辑保存校验批号',
+  'pages.dashboard.updateLog.entries.warehouse-purchase-receipt-modal-batch-r01.description':
+    'Hub 新建或编辑采购入库单保存时，对批号管控物料校验行批号，与取单确认及 Hub 入库确认一致。',
+  'pages.dashboard.updateLog.entries.warehouse-po-pull-tracking-confirm-r01.title':
+    '采购订单取单确认前校验批号序列号',
+  'pages.dashboard.updateLog.entries.warehouse-po-pull-tracking-confirm-r01.description':
+    '从采购订单取单直接确认入库前，与库位一并校验批号管控与序列号数量；生产入库 Hub 取单菜单可新建半成品入库单。',
+  'pages.dashboard.updateLog.entries.warehouse-outsource-product-return-tracking-r01.title':
+    '委外退货取单展示收货位批并校验',
+  'pages.dashboard.updateLog.entries.warehouse-outsource-product-return-tracking-r01.description':
+    '委外退货取单按关联收货单展示仓库、库位与批号，保存前校验与扣减库存一致；采购退货手工保存时对批号管控物料校验批号。',
+  'pages.dashboard.updateLog.entries.warehouse-semi-finished-blank-create-r01.title':
+    '半成品入库支持空白建单',
+  'pages.dashboard.updateLog.entries.warehouse-semi-finished-blank-create-r01.description':
+    '在半成品入库 Hub 可像成品一样无来源工单新建单据，明细行支持库位、批号与序列号，保存后走 FQC 与确认入库流程。',
+  'pages.dashboard.updateLog.entries.warehouse-inbound-outsource-hub-confirm-r01.title':
+    '入库 Hub 委外退料退货确认说明',
+  'pages.dashboard.updateLog.entries.warehouse-inbound-outsource-hub-confirm-r01.description':
+    '委外退料与委外退货在取单建单时即过账，Hub 确认按钮会提示无需二次确认或请回到委外取单页；采购退货从入库单取单时展示建议库位列。',
+  'pages.dashboard.updateLog.entries.warehouse-purchase-return-pull-location-r01.title':
+    '采购退货取单继承原入库库位',
+  'pages.dashboard.updateLog.entries.warehouse-purchase-return-pull-location-r01.description':
+    '从采购订单或入库单取单建退货时写入原入库库位与批号；取单与手工保存前校验库位，确认仍走出库 Hub 明细校验。',
+  'pages.dashboard.updateLog.entries.warehouse-receipt-notice-edit-r01.title':
+    '收货通知下推采购入库先补位批',
+  'pages.dashboard.updateLog.entries.warehouse-receipt-notice-edit-r01.description':
+    '从收货通知生成采购入库草稿后跳转入库 Hub 并打开编辑，补全库位与批号后再走检验与确认，不再跳过明细直接过账。',
+  'pages.dashboard.updateLog.entries.warehouse-purchase-return-confirm-r01.title':
+    '采购退货确认与出库 Hub 校验对齐',
+  'pages.dashboard.updateLog.entries.warehouse-purchase-return-confirm-r01.description':
+    '采购退货单列表与批量确认在过账前按出库 Hub 规则校验行库位与批号，与出库中心行为一致。',
+  'pages.dashboard.updateLog.entries.warehouse-material-return-tracking-r01.title':
+    '还料单归还位批与确认校验',
+  'pages.dashboard.updateLog.entries.warehouse-material-return-tracking-r01.description':
+    '还料新建继承借料行库位与批号并可调整上架库位；列表确认与入库 Hub 共用明细校验后再过账。',
+  'pages.dashboard.updateLog.entries.warehouse-material-borrow-batch-r01.title':
+    '借料单新建与确认批号跟踪',
+  'pages.dashboard.updateLog.entries.warehouse-material-borrow-batch-r01.description':
+    '借料单新建明细支持按物料选择在库批号并写入创建接口；确认借出与出库 Hub 共用明细校验后再过账。',
+  'pages.dashboard.updateLog.entries.warehouse-hub-outbound-edit-r01.title':
+    '出库 Hub 编辑入口补齐',
+  'pages.dashboard.updateLog.entries.warehouse-hub-outbound-edit-r01.description':
+    '出库 Hub 列表与详情抽屉支持编辑其他出库、借料单；采购退货跳转采购退货单页编辑库位与批号后再回 Hub 确认出库。',
+  'pages.dashboard.updateLog.entries.warehouse-hub-outbound-confirm-detail-r01.title':
+    '出库 Hub 过账前明细跟踪校验',
+  'pages.dashboard.updateLog.entries.warehouse-hub-outbound-confirm-detail-r01.description':
+    '出库 Hub 确认出库改按详情明细校验库位、批号与序列号并回填单头仓库；采购退货确认前同样校验；移除已废弃的大确认预览弹窗。',
+  'pages.dashboard.updateLog.entries.warehouse-pull-tracking-batch-r03.title':
+    '委外取单出入库跟踪与过账路径对齐',
+  'pages.dashboard.updateLog.entries.warehouse-pull-tracking-batch-r03.description':
+    '委外工单取单开委外发料支持行级库位与在库批号并写入批量创建接口；委外收货与委外退料取单支持库位与批号校验；委外退料/退货确认入库不再误走进 Hub 不支持确认流程。',
+  'pages.dashboard.updateLog.entries.warehouse-pull-tracking-batch-r02.title':
+    '销售退货与工单取单入库跟踪补齐',
+  'pages.dashboard.updateLog.entries.warehouse-pull-tracking-batch-r02.description':
+    '从销售订单取单开销售退货支持行级库位、批号与序列号并在草稿中保存；从工单取单开成品/半成品入库支持批号与序列号；销售退货 Hub 过账校验补齐单头仓库回填。',
+  'pages.dashboard.updateLog.entries.warehouse-pull-tracking-batch-r01.title':
+    '生产退料取单与其他出库过账跟踪补齐',
+  'pages.dashboard.updateLog.entries.warehouse-pull-tracking-batch-r01.description':
+    '生产退料取单支持行级库位与批号；成品空白建单支持批号/序列号；其他出库列表确认改为直过账（须先在单据中保存批序）。',
+  'pages.dashboard.updateLog.entries.warehouse-hub-confirm-minimal-popconfirm-r01.title':
+    '出入库 Hub 过账改为确认后直过账',
+  'pages.dashboard.updateLog.entries.warehouse-hub-confirm-minimal-popconfirm-r01.description':
+    '入库与出库 Hub、其他入库列表确认入库时不再弹出预览层；质检门禁保留，过账前须在编辑或建单中保存仓/位/批/序。',
+  'pages.dashboard.updateLog.entries.warehouse-tracking-detail-edit-r01.title':
+    '出入库明细跟踪展示与编辑补齐',
+  'pages.dashboard.updateLog.entries.warehouse-tracking-detail-edit-r01.description':
+    '详情抽屉与 Hub 明细统一展示仓库/库位/批号/序列号；其他入库 Hub 编辑与其他入库列表确认对齐；销售出库空白建单支持序列号录入。',
+  'pages.dashboard.updateLog.entries.production-picking-blank-batch-serial-r01.title':
+    '新建生产领料单支持批号与序列号',
+  'pages.dashboard.updateLog.entries.production-picking-blank-batch-serial-r01.description':
+    '空白建单明细表头文案已补齐；租户开启批号/序列号管理且物料启用追踪时，可录入批号与序列号并随建单保存。',
+  'pages.dashboard.updateLog.entries.production-picking-push-binding-route-r01.title':
+    '生产领料数据互通保存路由冲突修复',
+  'pages.dashboard.updateLog.entries.production-picking-push-binding-route-r01.description':
+    '生产领料 push-binding 接口不再被误匹配为领料单详情，保存出站配置时不再报 picking_id 须为整数。',
+  'pages.dashboard.updateLog.entries.document-push-confirm-feedback-r01.title':
+    '数据互通确认保存不再无反馈',
+  'pages.dashboard.updateLog.entries.document-push-confirm-feedback-r01.description':
+    '其他出库、生产领料等出站配置未完成或保存失败时会弹出明确提示；保存成功会提示并关闭弹窗，不再出现点确认无反应。',
+  'pages.dashboard.updateLog.entries.production-picking-blank-create-r01.title':
+    '生产领料支持独立新建领料单',
+  'pages.dashboard.updateLog.entries.production-picking-blank-create-r01.description':
+    '制造生产领料页与采购入库、销售出库一致，工具栏提供新建入口，可直接录入仓库与明细建单，无需先从工单加载。',
+  'pages.dashboard.updateLog.entries.production-inbound-blank-create-r01.title':
+    '生产入库支持独立新建成品入库单',
+  'pages.dashboard.updateLog.entries.production-inbound-blank-create-r01.description':
+    '制造生产入库页与采购入库、销售出库一致，工具栏提供新建入口，可直接录入仓库与明细建单，无需先从工单或检验加载。',
+  'pages.dashboard.updateLog.entries.work-order-finished-inbound-location-r01.title':
+    '从工单创建成品入库可选库位',
+  'pages.dashboard.updateLog.entries.work-order-finished-inbound-location-r01.description':
+    '工单下推成品/半成品入库录入页入库明细增加库位选择，保存与确认前校验库位，避免确认入库时报须选择库位。',
   'pages.dashboard.updateLog.entries.work-order-inbound-batch-pushable-qty-r01.title':
     '工单分批成品入库可下推数量按已入库扣减',
   'pages.dashboard.updateLog.entries.work-order-inbound-batch-pushable-qty-r01.description':

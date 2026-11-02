@@ -2499,6 +2499,7 @@ class MaterialService:
         limit: int = 100,
         group_id: Optional[int] = None,
         is_active: Optional[bool] = None,
+        batch_managed: Optional[bool] = None,
         keyword: Optional[str] = None,
         code: Optional[str] = None,
         name: Optional[str] = None,
@@ -2528,6 +2529,7 @@ class MaterialService:
             limit: 限制数量
             group_id: 物料分组ID（可选，用于过滤）
             is_active: 是否启用（可选）
+            batch_managed: 是否启用批号管理（可选）
             keyword: 搜索关键词（物料编码、名称或规格）
             code: 物料编码（精确匹配）
             name: 物料名称（模糊匹配）
@@ -2581,6 +2583,9 @@ class MaterialService:
 
         if is_active is not None:
             query = query.filter(is_active=is_active)
+
+        if batch_managed is not None:
+            query = query.filter(batch_managed=batch_managed)
 
         if source_type is not None:
             query = query.filter(source_type=source_type)

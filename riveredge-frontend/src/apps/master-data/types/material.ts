@@ -367,6 +367,8 @@ export interface MaterialListParams {
   groupId?: number;
   noGroup?: boolean;
   isActive?: boolean;
+  /** 是否启用批号管理 */
+  batchManaged?: boolean;
   keyword?: string;
   code?: string;
   name?: string;

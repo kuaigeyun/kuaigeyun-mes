@@ -24,15 +24,26 @@ export interface ProductionPickingDocumentPushPanelProps {
 }
 
 const PP_KINGDEE_PROFILES = ['kingdee_im_otheroutbill'];
-const PP_SAVE_API_HINTS = ['otheroutbill', '其他出库', 'im_otheroutbill', 'batch_add_im_otheroutbill'];
+const PP_SAVE_API_HINTS = [
+  'batch_add_im_otheroutbill_production_picking',
+  '生产领料',
+  'otheroutbill',
+  '其他出库',
+  'im_otheroutbill',
+];
 
 const PUSHABLE_STATUSES = new Set(['已领料', '已确认', 'picked', 'confirmed', 'COMPLETED', 'POSTED']);
 
-function preferOtheroutbillApiUuid(items: API[]): string | undefined {
+function preferProductionPickingOtheroutbillApiUuid(items: API[]): string | undefined {
+  const codeOf = (api: API) => String(api.code || '').toLowerCase();
   const preferred =
-    items.find((api) => String(api.code || '').toLowerCase().includes('batch_add_im_otheroutbill')) ||
+    items.find((api) => codeOf(api).includes('batch_add_im_otheroutbill_production_picking')) ||
+    items.find((api) => String(api.name || '').includes('生产领料')) ||
+    items.find((api) => {
+      const code = codeOf(api);
+      return code.includes('batch_add_im_otheroutbill') && !code.includes('production_picking');
+    }) ||
     items.find((api) => String(api.path || '').toLowerCase().includes('im_otheroutbill')) ||
-    items.find((api) => String(api.name || '').includes('其他出库')) ||
     items[0];
   return preferred?.uuid;
 }
@@ -160,7 +171,7 @@ export const ProductionPickingDocumentPushPanel: React.FC<ProductionPickingDocum
       getRowLabel={(row) => row.picking_code || String(row.id)}
       loadCandidates={loadCandidates}
       matchSaveApi={() => true}
-      preferSaveApi={preferOtheroutbillApiUuid}
+      preferSaveApi={preferProductionPickingOtheroutbillApiUuid}
       saveApiSearchHints={PP_SAVE_API_HINTS}
       loadBinding={loadBinding}
       saveBinding={saveBinding}

@@ -28,6 +28,8 @@ export type PurchaseReceiptReturnPullLine = {
   warehouse_name?: string | null;
   requires_batch_number?: boolean;
   suggested_batch_number?: string | null;
+  location_id?: number | null;
+  suggested_location_code?: string | null;
 };
 
 export type PurchaseReturnPullLine = {
@@ -56,6 +58,8 @@ export type PurchaseReturnPullLine = {
     batch_number: string;
     purchase_receipt_item_id?: number;
     receipt_quantity?: number;
+    location_id?: number | null;
+    location_code?: string | null;
   }>;
 };
 
@@ -1029,6 +1033,7 @@ export const warehouseApi = {
         lineBatches?: Record<number, string>;
         lineWarehouses?: Record<number, number>;
         lineQuantities?: Record<number, number>;
+        lineLocationCodes?: Record<number, string>;
       },
     ): Promise<{
       success: boolean;
@@ -1050,6 +1055,9 @@ export const warehouseApi = {
           ...(options?.lineQuantities && Object.keys(options.lineQuantities).length > 0
             ? { line_quantities: options.lineQuantities }
             : {}),
+          ...(options?.lineLocationCodes && Object.keys(options.lineLocationCodes).length > 0
+            ? { line_location_codes: options.lineLocationCodes }
+            : {}),
         },
       }),
     pullFromPurchaseOrderItems: async (
@@ -1057,6 +1065,7 @@ export const warehouseApi = {
       options?: {
         lineBatches?: Record<number, string>;
         lineWarehouses?: Record<number, number>;
+        lineLocationCodes?: Record<number, string>;
       },
     ): Promise<{
       success: boolean;
@@ -1074,6 +1083,9 @@ export const warehouseApi = {
             : {}),
           ...(options?.lineWarehouses && Object.keys(options.lineWarehouses).length > 0
             ? { line_warehouses: options.lineWarehouses }
+            : {}),
+          ...(options?.lineLocationCodes && Object.keys(options.lineLocationCodes).length > 0
+            ? { line_location_codes: options.lineLocationCodes }
             : {}),
         },
       }),
