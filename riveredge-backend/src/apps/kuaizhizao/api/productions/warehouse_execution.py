@@ -59,6 +59,10 @@ from apps.kuaizhizao.schemas.purchase_receipt_sync import (
     PurchaseReceiptPushBindingOut,
     PurchaseReceiptPushBindingUpsert,
 )
+from apps.kuaizhizao.schemas.sales_delivery_sync import (
+    SalesDeliveryPushBindingOut,
+    SalesDeliveryPushBindingUpsert,
+)
 from apps.kuaizhizao.schemas.other_outbound_sync import (
     OtherOutboundPushBindingOut,
     OtherOutboundPushBindingUpsert,
@@ -3991,6 +3995,41 @@ async def cancel_customer_material_registration(
 
 
 # ============ 销售出库管理 API ============
+
+def _sales_delivery_sync_service():
+    from apps.common.inbound_sync_gate import inbound_sync_service
+
+    return inbound_sync_service("sales_delivery_sync_service", "SalesDeliverySyncService")
+
+
+@router.get(
+    "/sales-deliveries/push-binding",
+    response_model=SalesDeliveryPushBindingOut,
+    summary="销售出库单出站目标",
+)
+async def get_sales_delivery_push_binding(
+    current_user: User = Depends(get_current_user),
+    tenant_id: int = Depends(get_current_tenant),
+    _auth: object = Depends(require_permission_codes("kuaizhizao:outbound:read")),
+):
+    _ = current_user
+    return await _sales_delivery_sync_service().get_push_binding(tenant_id)
+
+
+@router.put(
+    "/sales-deliveries/push-binding",
+    response_model=SalesDeliveryPushBindingOut,
+    summary="保存销售出库单出站目标",
+)
+async def put_sales_delivery_push_binding(
+    body: SalesDeliveryPushBindingUpsert,
+    current_user: User = Depends(get_current_user),
+    tenant_id: int = Depends(get_current_tenant),
+    _auth: object = Depends(require_permission_codes("kuaizhizao:outbound:update")),
+):
+    _ = current_user
+    return await _sales_delivery_sync_service().upsert_push_binding(tenant_id, body)
+
 
 @router.post("/sales-deliveries", response_model=SalesDeliveryResponse, summary="Create sales delivery")
 async def create_sales_delivery(

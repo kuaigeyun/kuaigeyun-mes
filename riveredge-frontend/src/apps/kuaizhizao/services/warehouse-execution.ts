@@ -744,6 +744,48 @@ export const warehouseApi = {
         notes?: string;
       },
     ) => apiRequest(`/apps/kuaizhizao/sales-deliveries/${id}/confirm`, { method: 'POST', data: data ?? {} }),
+    getPushBinding: async () =>
+      apiRequest<{
+        targets?: Array<{
+          target_profile: string;
+          connection_code?: string;
+          save_api_uuid?: string;
+          push_mode?: 'auto' | 'manual';
+          trigger_actions?: string[];
+          destination_kind?: 'api' | 'data_source';
+          data_source_uuid?: string;
+          dataset_uuid?: string;
+          user_saved?: boolean;
+        }>;
+        trigger_actions?: string[];
+        connection_code?: string;
+        save_api_uuid?: string;
+        sync_mode?: string;
+        schedule_interval_minutes?: number;
+        targets_configured?: boolean;
+      }>('/apps/kuaizhizao/sales-deliveries/push-binding'),
+    savePushBinding: async (payload: {
+      targets: Array<{
+        target_profile: string;
+        connection_code?: string;
+        save_api_uuid?: string;
+        push_mode?: 'auto' | 'manual';
+        trigger_actions?: string[];
+        destination_kind?: 'api' | 'data_source';
+        data_source_uuid?: string;
+        dataset_uuid?: string;
+        user_saved?: boolean;
+      }>;
+      trigger_actions?: string[];
+      connection_code?: string;
+      save_api_uuid?: string;
+      sync_mode?: string;
+      schedule_interval_minutes?: number;
+    }) =>
+      apiRequest('/apps/kuaizhizao/sales-deliveries/push-binding', {
+        method: 'PUT',
+        data: payload,
+      }),
     withdraw: async (id: string) => apiRequest(`/apps/kuaizhizao/sales-deliveries/${id}/withdraw`, { method: 'POST' }),
     import: async (data: any[][]) => apiRequest('/apps/kuaizhizao/sales-deliveries/import', { method: 'POST', data: { data } }),
     export: async (params?: any) =>

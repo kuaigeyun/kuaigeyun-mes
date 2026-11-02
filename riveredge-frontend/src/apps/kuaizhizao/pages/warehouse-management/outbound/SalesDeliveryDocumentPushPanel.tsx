@@ -122,6 +122,23 @@ export const SalesDeliveryDocumentPushPanel: React.FC<SalesDeliveryDocumentPushP
     [t],
   );
 
+  const bindActionOptions = useMemo(
+    () => [
+      {
+        label: t('app.kuaizhizao.warehouseOutbound.action.confirmOutbound'),
+        value: 'confirm',
+      },
+    ],
+    [t],
+  );
+
+  const loadBinding = useCallback(() => warehouseApi.salesDelivery.getPushBinding(), []);
+  const saveBinding = useCallback(
+    (payload: Parameters<typeof warehouseApi.salesDelivery.savePushBinding>[0]) =>
+      warehouseApi.salesDelivery.savePushBinding(payload),
+    [],
+  );
+
   const loadCandidates = useCallback(
     async ({
       keyword,
@@ -181,6 +198,9 @@ export const SalesDeliveryDocumentPushPanel: React.FC<SalesDeliveryDocumentPushP
       matchSaveApi={isKingdeeImSaloutbillBatchAddApi}
       preferSaveApi={preferSaloutbillApiUuid}
       saveApiSearchHints={SD_SAVE_API_HINTS}
+      loadBinding={loadBinding}
+      saveBinding={saveBinding}
+      bindActionOptions={bindActionOptions}
       showScheduleControls={false}
       successCountKey="app.kuaizhizao.documentPush.batch.success"
       partialCountKey="app.kuaizhizao.documentPush.batch.partial"

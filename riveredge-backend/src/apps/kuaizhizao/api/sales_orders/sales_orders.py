@@ -60,6 +60,8 @@ from apps.kuaizhizao.schemas.quote import QuoteBreakdownResponse
 from apps.kuaizhizao.schemas.sales_order_ocr import SalesOrderOcrParseTextRequest, SalesOrderOcrResult
 from apps.kuaizhizao.schemas.partner_material_price_trend import PartnerMaterialPriceTrendResponse
 from apps.kuaizhizao.schemas.sales_order_sync import (
+    SalesOrderPushBindingOut,
+    SalesOrderPushBindingUpsert,
     SalesOrderSyncBindingOut,
     SalesOrderSyncBindingUpsert,
     SalesOrderSyncFromSourceOut,
@@ -761,6 +763,35 @@ async def put_sales_order_sync_binding(
         return await _sales_order_sync_service().upsert_binding(tenant_id, body)
     except ValidationError as e:
         raise _http_exception_with_trace(http_status.HTTP_422_UNPROCESSABLE_ENTITY, str(e), "/sales-orders/sync-binding", tenant_id)
+
+
+@router.get(
+    "/push-binding",
+    response_model=SalesOrderPushBindingOut,
+    summary="销售订单出站目标",
+)
+async def get_sales_order_push_binding(
+    current_user: User = Depends(get_current_user),
+    tenant_id: int = Depends(get_current_tenant),
+    _auth: object = Depends(require_permission_codes("kuaizhizao:sales-order:read")),
+):
+    _ = current_user
+    return await _sales_order_sync_service().get_push_binding(tenant_id)
+
+
+@router.put(
+    "/push-binding",
+    response_model=SalesOrderPushBindingOut,
+    summary="保存销售订单出站目标",
+)
+async def put_sales_order_push_binding(
+    body: SalesOrderPushBindingUpsert,
+    current_user: User = Depends(get_current_user),
+    tenant_id: int = Depends(get_current_tenant),
+    _auth: object = Depends(require_permission_codes("kuaizhizao:sales-order:update")),
+):
+    _ = current_user
+    return await _sales_order_sync_service().upsert_push_binding(tenant_id, body)
 
 
 @router.post("/sync-from-source", response_model=SalesOrderSyncFromSourceOut, summary="从数据接口或数据集同步销售订单")

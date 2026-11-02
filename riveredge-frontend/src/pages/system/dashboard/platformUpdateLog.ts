@@ -44,11 +44,94 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'sales-order-push-binding-r01',
+    date: '2026-11-02',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.sales-order-push-binding-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.sales-order-push-binding-r01.description',
+  },
+  {
+    id: 'sales-delivery-push-bind-confirm-r01',
+    date: '2026-11-02',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.sales-delivery-push-bind-confirm-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.sales-delivery-push-bind-confirm-r01.description',
+  },
+  {
+    id: 'collab-function-category-presets-r01',
+    date: '2026-11-02',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.collab-function-category-presets-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.collab-function-category-presets-r01.description',
+  },
+  {
+    id: 'collab-config-resource-categories-r01',
+    date: '2026-11-02',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.collab-config-resource-categories-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.collab-config-resource-categories-r01.description',
+  },
+  {
+    id: 'header-user-trigger-no-warp-r01',
+    date: '2026-11-02',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.header-user-trigger-no-warp-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.header-user-trigger-no-warp-r01.description',
+  },
+  {
+    id: 'kuaizhizao-system-documents-nav-single-align-r01',
+    date: '2026-11-02',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.kuaizhizao-system-documents-nav-single-align-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.kuaizhizao-system-documents-nav-single-align-r01.description',
+  },
+  {
+    id: 'kuaizhizao-system-documents-detail-r01',
+    date: '2026-11-02',
+    type: 'feature',
+    titleKey: 'pages.dashboard.updateLog.entries.kuaizhizao-system-documents-detail-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.kuaizhizao-system-documents-detail-r01.description',
+  },
+  {
+    id: 'kuaizhizao-system-documents-nav-filter-keep-r01',
+    date: '2026-11-02',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.kuaizhizao-system-documents-nav-filter-keep-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.kuaizhizao-system-documents-nav-filter-keep-r01.description',
+  },
+  {
+    id: 'kuaizhizao-system-documents-three-bucket-r01',
+    date: '2026-11-02',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.kuaizhizao-system-documents-three-bucket-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.kuaizhizao-system-documents-three-bucket-r01.description',
+  },
+  {
     id: 'menu-sync-prompt-relax-r01',
     date: '2026-11-02',
     type: 'improvement',
     titleKey: 'pages.dashboard.updateLog.entries.menu-sync-prompt-relax-r01.title',
     descriptionKey: 'pages.dashboard.updateLog.entries.menu-sync-prompt-relax-r01.description',
+  },
+  {
+    id: 'uni-table-row-more-action-label-r01',
+    date: '2026-11-02',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.uni-table-row-more-action-label-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.uni-table-row-more-action-label-r01.description',
+  },
+  {
+    id: 'qms-system-document-circulation-tabs-r01',
+    date: '2026-11-02',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.qms-system-document-circulation-tabs-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.qms-system-document-circulation-tabs-r01.description',
   },
   {
     id: 'qms-system-documents-nav-layout-r01',

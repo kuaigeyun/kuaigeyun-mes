@@ -4071,6 +4071,15 @@ export default {
     '付款单列表金额为零时报错',
   'pages.dashboard.updateLog.entries.payment-voucher-response-total-ge0-r01.description':
     '应付剩余对齐后草稿付款总额可为 0；列表/详情响应改为允许大于等于 0，新建编辑仍须大于 0。收款单同步。',
+  'pages.dashboard.updateLog.entries.uni-table-row-more-action-label-r01.title': '列表更多菜单动作文案修正',
+  'pages.dashboard.updateLog.entries.uni-table-row-more-action-label-r01.description':
+    '仅图标行操作收入更多时，按动作目录显示驳回、提交等文案，不再误显示为操作。',
+  'pages.dashboard.updateLog.entries.qms-system-document-circulation-tabs-r01.title': '体系文件受控副本分 Tab 登记',
+  'pages.dashboard.updateLog.entries.qms-system-document-circulation-tabs-r01.description':
+    '发放、回收与宣贯改为独立页签，弹窗标题改为受控副本，未回收份数仅在发放与回收页展示。',
+  'pages.dashboard.updateLog.entries.funide-oa-qms-circulation-tabs-r01.title': '体系文件受控副本分 Tab 登记',
+  'pages.dashboard.updateLog.entries.funide-oa-qms-circulation-tabs-r01.description':
+    '与快制造一致，发放、回收与宣贯分开展示，便于按业务登记与查阅。',
   'pages.dashboard.updateLog.entries.qms-system-documents-nav-layout-r01.title': '体系文件左栏目录排版优化',
   'pages.dashboard.updateLog.entries.qms-system-documents-nav-layout-r01.description':
     '体系维度标准改为编码加名称双行展示并带图标，侧栏树对齐文件管理样式，体系下可筛选标准。',
@@ -4129,6 +4138,34 @@ export default {
     '体系文件可登记发放、回收和宣贯',
   'pages.dashboard.updateLog.entries.qms-system-document-circulation-r01.description':
     '生效的体系文件可登记发放、回收和宣贯，列表可筛选待复审。未到复审日不会改文件状态，作废后仍可查看发放记录和未回收份数。',
+  'pages.dashboard.updateLog.entries.collab-function-category-presets-r01.title':
+    '协同配置支持按功能域预置分类',
+  'pages.dashboard.updateLog.entries.collab-function-category-presets-r01.description':
+    '审批、消息与打印模板左栏可一键预置销售、采购、制造等功能分类，并自动把已有预设模板挂到对应分类；新建与加载预设时也会按规则归类。',
+  'pages.dashboard.updateLog.entries.collab-config-resource-categories-r01.title':
+    '审批流程、消息模板与打印模板支持分类管理',
+  'pages.dashboard.updateLog.entries.collab-config-resource-categories-r01.description':
+    '协同配置三页左侧可维护分类，右侧列表按分类筛选；新建时可挂当前分类，与接口、数据集分类体验一致。',
+  'pages.dashboard.updateLog.entries.header-user-trigger-no-warp-r01.title':
+    '顶栏用户下拉菜单打开时不再形变',
+  'pages.dashboard.updateLog.entries.header-user-trigger-no-warp-r01.description':
+    '右上角用户菜单关闭滑入缩放动画，下拉面板按最终尺寸直接出现，不再在展开瞬间轻微拉扯变形。',
+  'pages.dashboard.updateLog.entries.kuaizhizao-system-documents-nav-single-align-r01.title':
+    '体系文件左栏单行目录图标与文字对齐',
+  'pages.dashboard.updateLog.entries.kuaizhizao-system-documents-nav-single-align-r01.description':
+    '左栏「全部」、文件功能、生命周期等单行项图标与文字垂直居中；双行标准名称仍顶对齐主标题。',
+  'pages.dashboard.updateLog.entries.kuaizhizao-system-documents-detail-r01.title':
+    '体系文件列表增加详情查看',
+  'pages.dashboard.updateLog.entries.kuaizhizao-system-documents-detail-r01.description':
+    '操作列增加「详情」，打开详情抽屉可查看基本信息与附件，附件支持在线预览，便于查阅体系文件正文材料。',
+  'pages.dashboard.updateLog.entries.kuaizhizao-system-documents-nav-filter-keep-r01.title':
+    '体系文件左栏切换维度仍保留筛选框',
+  'pages.dashboard.updateLog.entries.kuaizhizao-system-documents-nav-filter-keep-r01.description':
+    '体系、文件功能、生命周期三个维度标签下均显示筛选框，可按当前维度过滤左侧目录项；切换维度时清空关键字并换对应占位文案。',
+  'pages.dashboard.updateLog.entries.kuaizhizao-system-documents-three-bucket-r01.title':
+    '体系文件列表对齐三桶列宽',
+  'pages.dashboard.updateLog.entries.kuaizhizao-system-documents-three-bucket-r01.description':
+    '质量体系文件列表按三桶定宽：编号/版本/类型/体系/条款/复审/未回收 KeepWidth，标题吃余量；文件类型改 MarkerTag；状态右固定；行操作改为发放/履历/升版等双字目录文案。',
   'pages.dashboard.updateLog.entries.menu-sync-prompt-relax-r01.title':
     '菜单更新提示不再频繁打扰',
   'pages.dashboard.updateLog.entries.menu-sync-prompt-relax-r01.description':
@@ -32163,6 +32200,10 @@ export default {
   'pages.system.resourceCategory.updateSuccess': '分类更新成功',
   'pages.system.resourceCategory.deleteSuccess': '分类删除成功',
   'pages.system.resourceCategory.deleteConfirm': '确定删除该分类吗？分类下的资源将变为未分类',
+  'pages.system.resourceCategory.loadFunctionPresetsButton': '预置功能分类',
+  'pages.system.resourceCategory.loadFunctionPresetsSuccess':
+    '已预置功能分类（新建 {{categories}} 个），回填 {{items}} 条未分类记录',
+  'pages.system.resourceCategory.loadFunctionPresetsFailed': '预置功能分类失败',
 
   // 接口管理
   'pages.system.apis.getDetailFailed': '获取接口详情失败',
@@ -33563,6 +33604,14 @@ export default {
     '其他出库新建可填领用部门与领用人',
   'pages.dashboard.updateLog.entries.other-outbound-kingdee-header-fields-r01.description':
     '新建其他出库单表头增加领用部门、领用人、金蝶工号与客户，外推金蝶时优先使用单据字段，与采购入库采购员字段同一思路。',
+  'pages.dashboard.updateLog.entries.sales-order-push-binding-r01.title':
+    '销售订单外推绑定与采购订单一致',
+  'pages.dashboard.updateLog.entries.sales-order-push-binding-r01.description':
+    '销售订单推送 Hub 可保存出站目标与触发动作（提交/审核），与采购订单相同；审核通过后按绑定自动外推金蝶销售订单。',
+  'pages.dashboard.updateLog.entries.sales-delivery-push-bind-confirm-r01.title':
+    '销售出库外推绑定按钮与采购入库对齐',
+  'pages.dashboard.updateLog.entries.sales-delivery-push-bind-confirm-r01.description':
+    '外推目标设置中绑定按钮改为「确认出库」，可保存出站配置；自动推送在确认出库成功后触发，与采购入库确认入库一致。',
   'pages.dashboard.updateLog.entries.other-outbound-push-bind-confirm-r01.title':
     '其他出库外推绑定按钮与采购入库对齐',
   'pages.dashboard.updateLog.entries.other-outbound-push-bind-confirm-r01.description':
@@ -35764,6 +35813,10 @@ export default {
     '福尼特 OA 质量体系菜单对齐快质量',
   'pages.dashboard.updateLog.entries.funide-oa-qms-system-full-copy-r01.description':
     '福尼特 OA「质量体系」同步条款、体系文件多维浏览、年度审核计划、内审、不符合、纠正预防、管理评审、质量目标、法规与外审证书等独立页面与路由，菜单 path 均为 funide-oa。',
+  'pages.dashboard.updateLog.entries.funide-oa-qms-system-documents-parity-r01.title':
+    '福尼特 OA 体系文件页对齐通用优化',
+  'pages.dashboard.updateLog.entries.funide-oa-qms-system-documents-parity-r01.description':
+    'funide-oa 质量体系文件副本同步通用版：左侧三维度均可筛选、列表列序与列宽优化、查看详情抽屉与附件在线预览、行操作图标与图纸类动作一致。',
   'pages.dashboard.updateLog.entries.funide-oa-step3-mounted-forms-r01.title':
     '福尼特 OA Step3 预置会签菜单与挂载页',
   'pages.dashboard.updateLog.entries.funide-oa-step3-mounted-forms-r01.description':
@@ -47395,6 +47448,8 @@ export default {
   'app.kuaizhizao.quality.qms.actions.revise': '升版',
   'app.kuaizhizao.quality.qms.actions.versionHistory': '版本履历',
   'app.kuaizhizao.quality.qms.nav.filterStandards': '筛选标准',
+  'app.kuaizhizao.quality.qms.nav.filterDocTypes': '筛选文件功能',
+  'app.kuaizhizao.quality.qms.nav.filterLifecycle': '筛选生命周期',
   'app.kuaizhizao.quality.qms.nav.all': '全部',
   'app.kuaizhizao.quality.qms.nav.unlinkedStandard': '未关联标准',
   'app.kuaizhizao.quality.qms.nav.dimension.standard': '体系',
@@ -47587,8 +47642,8 @@ export default {
   'app.kuaizhizao.quality.qms.messages.resolutionContentRequired': '请填写决议内容',
   'app.kuaizhizao.quality.qms.messages.resolutionDone': '决议已关闭',
   'app.kuaizhizao.quality.qms.messages.resolutionSaveFirst': '请先保存决议再生成纠正预防',
-  'app.kuaizhizao.quality.qms.circulation.action': '发放宣贯',
-  'app.kuaizhizao.quality.qms.circulation.title': '发放宣贯 {{code}}',
+  'app.kuaizhizao.quality.qms.circulation.action': '受控副本',
+  'app.kuaizhizao.quality.qms.circulation.title': '受控副本 {{code}}',
   'app.kuaizhizao.quality.qms.circulation.outstanding': '未回收份数 {{count}}',
   'app.kuaizhizao.quality.qms.circulation.outstandingColumn': '未回收',
   'app.kuaizhizao.quality.qms.circulation.effectiveOnly': '仅生效文件可登记发放、回收和宣贯。作废或升版后仍可查看已有记录。',
@@ -47615,7 +47670,7 @@ export default {
   'app.kuaizhizao.quality.qms.circulation.audienceRequired': '请填写宣贯对象',
   'app.kuaizhizao.quality.qms.circulation.copiesRequired': '请填写份数',
   'app.kuaizhizao.quality.qms.circulation.dateRequired': '请选择日期',
-  'app.kuaizhizao.quality.qms.versionHistoryTitle': '版本履历 · {{code}}',
+  'app.kuaizhizao.quality.qms.versionHistoryTitle': '版本履历 {{code}}',
   'app.kuaizhizao.quality.qms.versionHistoryGlobalHint': '您持有全局档案总查看权限，可浏览完整版本链（不含驳回）。',
   'app.kuaizhizao.quality.qms.versionHistoryConsumerHint': '按 INF-05 可见性策略展示（受众：{{audience}}）；使用方仅见现行有效版。',
   'app.kuaizhizao.quality.qms.changeSummary': '升版说明',
