@@ -44,7 +44,15 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
-<<<<<<< HEAD
+    id: 'galaxy-material-group-querygroupinfo-single-param-r01',
+    date: '2026-11-02',
+    type: 'fix',
+    titleKey:
+      'pages.dashboard.updateLog.entries.galaxy-material-group-querygroupinfo-single-param-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.galaxy-material-group-querygroupinfo-single-param-r01.description',
+  },
+  {
     id: 'material-group-infer-parent-by-code-r01',
     date: '2026-11-02',
     type: 'feature',
@@ -90,7 +98,8 @@ export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
     titleKey: 'pages.dashboard.updateLog.entries.material-group-sync-kingdee-error-unwrap-r01.title',
     descriptionKey:
       'pages.dashboard.updateLog.entries.material-group-sync-kingdee-error-unwrap-r01.description',
-=======
+  },
+  {
     id: 'kingdee-salout-operate-connection-retry-r01',
     date: '2026-11-02',
     type: 'fix',
@@ -165,7 +174,6 @@ export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
     type: 'improvement',
     titleKey: 'pages.dashboard.updateLog.entries.other-inbound-reason-production-finished-r01.title',
     descriptionKey: 'pages.dashboard.updateLog.entries.other-inbound-reason-production-finished-r01.description',
->>>>>>> 021accd566ded9f210b9a277d83224bb1e9529b6
   },
   {
     id: 'master-sync-galaxy-cosmic-audit-r01',

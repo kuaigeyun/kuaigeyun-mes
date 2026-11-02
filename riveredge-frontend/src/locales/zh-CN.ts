@@ -4147,7 +4147,10 @@ export default {
     '体系文件可登记发放、回收和宣贯',
   'pages.dashboard.updateLog.entries.qms-system-document-circulation-r01.description':
     '生效的体系文件可登记发放、回收和宣贯，列表可筛选待复审。未到复审日不会改文件状态，作废后仍可查看发放记录和未回收份数。',
-<<<<<<< HEAD
+  'pages.dashboard.updateLog.entries.galaxy-material-group-querygroupinfo-single-param-r01.title':
+    '星空物料分组查询修正为单参 JSON',
+  'pages.dashboard.updateLog.entries.galaxy-material-group-querygroupinfo-single-param-r01.description':
+    'QueryGroupInfo 官方 parameters 只有一个 JSON 字符串（FormId 写在 JSON 内）。此前误发 [UN_MaterialGroupStockGroup, data] 两参，生产环境报「data格式错误…Unexpected character U」。加载常用接口或接口测试会自动升级；同步/调试共用同一预置。',
   'pages.dashboard.updateLog.entries.material-group-infer-parent-by-code-r01.title':
     '物料分组同步支持按编码智能归类',
   'pages.dashboard.updateLog.entries.material-group-infer-parent-by-code-r01.description':
@@ -4172,8 +4175,6 @@ export default {
     '物料分组同步不再把星空错误当成分组行',
   'pages.dashboard.updateLog.entries.material-group-sync-kingdee-error-unwrap-r01.description':
     '星空 ExecuteBillQuery 失败时常返回嵌套 Result 错误体。接口调试能看到真实原因，同步却曾摊成空编码行并提示缺少分组编码。现已剥开嵌套错误并直接抛出金蝶原文，避免物料管理与接口调试表现不一致。',
-=======
->>>>>>> 021accd566ded9f210b9a277d83224bb1e9529b6
   'pages.dashboard.updateLog.entries.master-sync-galaxy-cosmic-audit-r01.title':
     '主数据同步星空/苍穹错绑与物料分组空拉修复',
   'pages.dashboard.updateLog.entries.master-sync-galaxy-cosmic-audit-r01.description':

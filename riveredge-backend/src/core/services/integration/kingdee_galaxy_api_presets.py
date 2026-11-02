@@ -60,10 +60,13 @@ UNIT_QUERY_FIELD_KEYS = "FUNITID,FNumber,FName,FDocumentStatus,FForbidStatus"
 
 MATERIAL_GROUP_PRESET_CODE_SUFFIX = "query_material_group"
 # 物料分组真源：WebAPI「分组信息查询」QueryGroupInfo（非 ExecuteBillQuery BD_MATERIALGROUP）。
-# 现场控制台样例：QueryGroupInfo("UN_MaterialGroupStockGroup", {FormId,GroupFieldKey,GroupPkIds,Ids})。
-# 勿与存货类别 BD_MATERIALCATEGORY、ExecuteBillQuery BD_MATERIALGROUP 混淆。
+# 官方 .kdsvc：parameters 仅 1 个 JSON 字符串（FormId/GroupFieldKey/…在 JSON 内），
+# 与 GroupSave 的 [formid, data] 两参不同；误把 FormId 放 parameters[0] 会报
+# 「data格式错误…Unexpected character…U」。
+# 现场控制台样例 FormId=UN_MaterialGroupStockGroup；勿与存货类别 BD_MATERIALCATEGORY 混淆。
 MATERIAL_GROUP_FORM_ID = "UN_MaterialGroupStockGroup"
 MATERIAL_GROUP_QUERY_GROUP_FORM_ID = MATERIAL_GROUP_FORM_ID
+MATERIAL_GROUP_QUERY_GROUP_FIELD_KEY = ""
 
 WAREHOUSE_PRESET_CODE_SUFFIX = "query_warehouse"
 WAREHOUSE_QUERY_FIELD_KEYS = (
@@ -694,8 +697,9 @@ def list_kingdee_galaxy_api_presets() -> List[KingdeeGalaxyApiPreset]:
             "code_suffix": MATERIAL_GROUP_PRESET_CODE_SUFFIX,
             "name": "金蝶查询物料分组",
             "description": (
-                "QueryGroupInfo（分组信息查询）：FormId=UN_MaterialGroupStockGroup。"
-                "勿用 ExecuteBillQuery 查 BD_MATERIALGROUP（多数账套报对象不存在）；"
+                "QueryGroupInfo（分组信息查询）：parameters 仅 1 个 JSON，"
+                "FormId=UN_MaterialGroupStockGroup。"
+                "勿发 [formid,data] 两参；勿用 ExecuteBillQuery 查 BD_MATERIALGROUP；"
                 "勿与存货类别 BD_MATERIALCATEGORY 混淆。"
                 "响应取 Result.NeedReturnData；字段映射：FNUMBER→编码，FNAME→名称，FPARENTID→父分组。"
             ),
@@ -1054,16 +1058,14 @@ def build_material_group_query_preset_body(
     group_pk_ids: str = "",
     ids: str = "",
 ) -> Dict[str, Any]:
-    """星空分组信息查询：parameters = [formid, dataJson]。"""
+    """星空分组信息查询：parameters = [dataJson]（官方单参，FormId 写在 JSON 内）。"""
     data = {
-        "FormId": form_id,
-        "GroupFieldKey": group_field_key,
+        "FormId": (form_id or MATERIAL_GROUP_QUERY_GROUP_FORM_ID).strip(),
+        "GroupFieldKey": str(group_field_key or MATERIAL_GROUP_QUERY_GROUP_FIELD_KEY),
         "GroupPkIds": group_pk_ids,
         "Ids": ids,
     }
-    return build_kdsvc_envelope(
-        [MATERIAL_GROUP_QUERY_GROUP_FORM_ID, json.dumps(data, ensure_ascii=False)]
-    )
+    return build_kdsvc_envelope([json.dumps(data, ensure_ascii=False)])
 
 
 def kingdee_galaxy_material_group_api_upgrade_fields() -> Dict[str, Any]:
@@ -1072,7 +1074,9 @@ def kingdee_galaxy_material_group_api_upgrade_fields() -> Dict[str, Any]:
         "method": "POST",
         "request_body": build_material_group_query_preset_body(),
         "description": (
-            "QueryGroupInfo（分组信息查询）：FormId=UN_MaterialGroupStockGroup。"
+            "QueryGroupInfo（分组信息查询）：parameters 仅 1 个 JSON，"
+            "FormId=UN_MaterialGroupStockGroup。"
+            "勿用 [formid,data] 两参（会报 data 无法解析为 JSON）；"
             "勿用 ExecuteBillQuery 查 BD_MATERIALGROUP；"
             "响应取 Result.NeedReturnData；FNUMBER/FNAME/FPARENTID 映射编码/名称/父分组。"
         ),
@@ -1227,27 +1231,25 @@ def material_group_preset_needs_upgrade(
     request_body: Any,
     path: Any = None,
 ) -> bool:
-    """物料分组预置：非 QueryGroupInfo / 非 UN_MaterialGroupStockGroup 时需升级。"""
+    """物料分组预置：非 QueryGroupInfo 单参 JSON / FormId 不对时需升级。"""
     path_l = str(path or "").lower().replace("\\", "/")
     if path is not None and "querygroupinfo" not in path_l:
         return True
     if not isinstance(request_body, dict):
         return True
     params = request_body.get("parameters")
-    if not isinstance(params, list) or len(params) < 2:
+    # 旧误发 [formid, data] 两参会导致生产「data格式错误…U」；须升级为单参 JSON
+    if not isinstance(params, list) or len(params) != 1:
         return True
-    first = str(params[0] or "").strip().upper()
-    if first != MATERIAL_GROUP_QUERY_GROUP_FORM_ID.upper():
-        return True
-    second = params[1]
+    first = params[0]
     query: Any = None
-    if isinstance(second, str):
+    if isinstance(first, str):
         try:
-            query = json.loads(second)
+            query = json.loads(first)
         except json.JSONDecodeError:
             return True
-    elif isinstance(second, dict):
-        query = second
+    elif isinstance(first, dict):
+        query = first
     if not isinstance(query, dict):
         return True
     # ExecuteBillQuery 单参 JSON（含 FieldKeys/FilterString）一律升级
@@ -1256,6 +1258,9 @@ def material_group_preset_needs_upgrade(
     lowered = {str(k).lower() for k in query.keys()}
     required = {"formid", "groupfieldkey", "grouppkids", "ids"}
     if not required.issubset(lowered):
+        return True
+    form_id = str(query.get("FormId") or query.get("formId") or "").strip().upper()
+    if form_id != MATERIAL_GROUP_QUERY_GROUP_FORM_ID.upper():
         return True
     return False
 
