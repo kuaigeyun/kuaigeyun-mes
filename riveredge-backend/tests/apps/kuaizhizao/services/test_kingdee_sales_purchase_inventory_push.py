@@ -178,3 +178,54 @@ def test_build_kingdee_other_outbound_model_pick_header():
     assert model["pickdept_number"] == "BM-00001"
     assert model["pickeroperator_number"] == "ID-000081"
     validate_kingdee_other_outbound_header(model)
+
+
+def test_build_kingdee_other_inbound_model_inventory_fields():
+    from apps.kuaizhizao.services.kingdee_other_inbound_push_service import (
+        build_kingdee_other_inbound_model,
+    )
+
+    inbound = SimpleNamespace(
+        inbound_code="QTRK001",
+        receipt_time=None,
+        created_at=datetime(2026, 11, 2),
+        reason_type="其他",
+        reason_desc=None,
+        notes=None,
+    )
+    items = [
+        SimpleNamespace(
+            material_code="0102000002",
+            material_name="螺旋边丝刀",
+            material_unit="件",
+            inbound_quantity=Decimal("1"),
+            unit_price=Decimal("0"),
+            location_code=None,
+            batch_number="123",
+            expiry_date=None,
+            notes=None,
+        )
+    ]
+    cfg = {
+        "org_number": "BU-00001",
+        "billtype_number": "im_OtherInBill_STD_BT_S",
+        "biztype_number": "354",
+        "invscheme_number": "354",
+        "linetype_number": "010",
+        "invstatus_number": "110",
+        "invtype_number": "110",
+        "bizdept_number": "Org-00015",
+        "operator_operatornumber": "ID-000081",
+    }
+    model = build_kingdee_other_inbound_model(
+        inbound=inbound,
+        items=items,
+        cfg=cfg,
+        warehouse_number="1001",
+    )
+    line = model["billentry"][0]
+    assert line["invstatus_number"] == "110"
+    assert line["outinvstatus_number"] == "110"
+    assert line["outowner_number"] == "BU-00001"
+    assert model["operator_operatornumber"] == "ID-000081"
+    assert model["bizoperator_operatornumber"] == "ID-000081"

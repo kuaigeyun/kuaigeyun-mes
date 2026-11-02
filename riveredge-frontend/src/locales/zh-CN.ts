@@ -4071,6 +4071,9 @@ export default {
     '付款单列表金额为零时报错',
   'pages.dashboard.updateLog.entries.payment-voucher-response-total-ge0-r01.description':
     '应付剩余对齐后草稿付款总额可为 0；列表/详情响应改为允许大于等于 0，新建编辑仍须大于 0。收款单同步。',
+  'pages.dashboard.updateLog.entries.sales-order-push-shipment-notice-date-r01.title': '销售订单下推发货通知修复',
+  'pages.dashboard.updateLog.entries.sales-order-push-shipment-notice-date-r01.description':
+    '修复订单交期为日历日时通知仓库生成出库单失败的问题，下推失败时接口会返回具体原因便于排查。',
   'pages.dashboard.updateLog.entries.uni-table-row-more-action-label-r01.title': '列表更多菜单动作文案修正',
   'pages.dashboard.updateLog.entries.uni-table-row-more-action-label-r01.description':
     '仅图标行操作收入更多时，按动作目录显示驳回、提交等文案，不再误显示为操作。',
@@ -33608,6 +33611,10 @@ export default {
     '其他费用支出申请可选往来对象',
   'pages.dashboard.updateLog.entries.other-expense-application-reference-load-r01.description':
     '修复表单加载时部门接口失败会连带清空客户、供应商、职员下拉的问题；申请页改用正确宿主引用键，部门走引用回显；缺目标查看或回显权限时会提示而非静默暂无数据。',
+  'pages.dashboard.updateLog.entries.kingdee-other-inbound-push-fields-r01.title':
+    '金蝶其他入库外推组包对齐开放平台',
+  'pages.dashboard.updateLog.entries.kingdee-other-inbound-push-fields-r01.description':
+    '其他入库与成品入库推送 im_otherinbill 时，明细补齐入库与出库库存类型状态及货主保管者字段，头表同步库管员 operator 写键，与生产领料其他出库对称；Save 接口样例与业务配置 schema 同步。',
   'pages.dashboard.updateLog.entries.kingdee-push-submit-audit-null-r01.title':
     '仓储外推金蝶默认可提交并审核',
   'pages.dashboard.updateLog.entries.kingdee-push-submit-audit-null-r01.description':

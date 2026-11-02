@@ -15,6 +15,8 @@ from apps.kuaizhizao.models.finished_goods_receipt_item import FinishedGoodsRece
 from apps.kuaiconnect.services.document_push.kingdee_other_inbound_push_service import (
     _resolve_warehouse_number,
     _resolve_user_department_code,
+    apply_kingdee_other_inbill_entry_line_fields,
+    normalize_other_inbound_header_config,
 )
 from apps.kuaiconnect.services.document_push.kingdee_push_location import (
     build_kingdee_location_number_by_item_id,
@@ -117,7 +119,7 @@ async def enrich_finished_goods_header_config(
     acting_user_id: int,
     config: Dict[str, Any],
 ) -> Dict[str, Any]:
-    out = dict(config)
+    out = normalize_other_inbound_header_config(config)
     dept_keys = ("bizdept_number", "dept_number")
     if not any(str(out.get(k) or "").strip() for k in dept_keys):
         actor_id = int(getattr(receipt, "receiver_id", None) or acting_user_id or 0)
@@ -147,11 +149,6 @@ def build_kingdee_finished_goods_receipt_model(
         config.get("org_number") or config.get("bizorg_number") or config.get("createorg_number") or ""
     ).strip()
     bill_date = _date_string(receipt.receipt_time or receipt.created_at)
-    owner_type = str(config.get("ownertype") or "bos_org").strip() or "bos_org"
-    keeper_type = str(config.get("keepertype") or "bos_org").strip() or "bos_org"
-    owner_number = str(config.get("owner_number") or org_number).strip()
-    keeper_number = str(config.get("keeper_number") or org_number).strip()
-
     entries: List[Dict[str, Any]] = []
     unit_map = (
         config.get("api_unit_code_map")
@@ -174,13 +171,10 @@ def build_kingdee_finished_goods_receipt_model(
             "qty": qty,
             "unit_number": unit_number,
             "linetype_number": str(config.get("linetype_number") or "").strip(),
-            "invstatus_number": str(config.get("invstatus_number") or "").strip(),
-            "invtype_number": str(config.get("invtype_number") or "").strip(),
-            "ownertype": owner_type,
-            "keepertype": keeper_type,
-            "owner_number": owner_number,
-            "keeper_number": keeper_number,
         }
+        apply_kingdee_other_inbill_entry_line_fields(
+            entry, config=config, org_number=org_number
+        )
         if warehouse_number:
             entry["warehouse_number"] = warehouse_number
         location_number = kingdee_location_number_for_item(
@@ -212,6 +206,7 @@ def build_kingdee_finished_goods_receipt_model(
         "invscheme_number": "invscheme_number",
         "dept_number": "dept_number",
         "bizdept_number": "bizdept_number",
+        "operator_operatornumber": "operator_operatornumber",
         "bizoperator_operatornumber": "bizoperator_operatornumber",
         "comment": "comment",
     }
@@ -240,9 +235,13 @@ def build_kingdee_finished_goods_receipt_model(
                 str(config.get("bizdept_number") or config.get("dept_number") or "").strip()
                 or None
             )
-        if key == "bizoperator_operatornumber":
+        if key in {"bizoperator_operatornumber", "operator_operatornumber"}:
             return (
-                str(config.get("bizoperator_operatornumber") or "").strip()
+                str(
+                    config.get("operator_operatornumber")
+                    or config.get("bizoperator_operatornumber")
+                    or ""
+                ).strip()
                 or None
             )
         if key == "comment":

@@ -44,6 +44,14 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'kingdee-other-inbound-push-fields-r01',
+    date: '2026-11-02',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.kingdee-other-inbound-push-fields-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.kingdee-other-inbound-push-fields-r01.description',
+  },
+  {
     id: 'other-expense-application-reference-load-r01',
     date: '2026-11-02',
     type: 'fix',
@@ -132,6 +140,14 @@ export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
     type: 'improvement',
     titleKey: 'pages.dashboard.updateLog.entries.menu-sync-prompt-relax-r01.title',
     descriptionKey: 'pages.dashboard.updateLog.entries.menu-sync-prompt-relax-r01.description',
+  },
+  {
+    id: 'sales-order-push-shipment-notice-date-r01',
+    date: '2026-11-02',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.sales-order-push-shipment-notice-date-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.sales-order-push-shipment-notice-date-r01.description',
   },
   {
     id: 'uni-table-row-more-action-label-r01',
