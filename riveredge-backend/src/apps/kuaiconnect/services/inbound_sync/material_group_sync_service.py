@@ -122,6 +122,22 @@ class MaterialGroupSyncService:
             request_incremental=req.incremental,
         )
         try:
+            last_source_api_path = ""
+            for src in sources:
+                if str(src.get("kind") or "").strip() != "api":
+                    continue
+                api_uuid = str(src.get("api_uuid") or "").strip()
+                if not api_uuid:
+                    continue
+                from core.models.api import API
+
+                api_obj = await API.filter(
+                    tenant_id=tenant_id, uuid=api_uuid, deleted_at__isnull=True
+                ).first()
+                if api_obj:
+                    last_source_api_path = str(getattr(api_obj, "path", "") or "").lower()
+                    break
+
             rows, source_errors, fetched = await fetch_mapped_rows_from_sources(
                 tenant_id,
                 sources,
@@ -133,12 +149,29 @@ class MaterialGroupSyncService:
                 result.errors = (source_errors + list(result.errors))[:20]
             attach_sync_fetch_meta(result, fetched=fetched, since=since)
             if not fetched:
-                raise ValidationError(
-                    "物料分组源端未返回任何行。"
-                    "星空请确认 FormId=BD_MATERIALGROUP；"
-                    "苍穹请使用 bd_materialgroup/batchQuery（POST，默认空 data 分页，同物料 batchQuery），"
-                    "并在连接器重新「加载常用接口」升级「苍穹查询物料分类」后重试"
-                )
+                path_norm = last_source_api_path.replace("\\", "/")
+                if "/bd_materialgroup/batchquery" in path_norm:
+                    zero_msg = (
+                        "物料分组源端未返回任何行。"
+                        "当前同步源是云苍穹 bd_materialgroup/batchQuery；"
+                        "data 勿写 createorg_number，也勿保留空的 id/number 等勾选未填项；"
+                        "请检查「苍穹查询物料分类/分组」接口 request_body，"
+                        "或在连接器重新「加载常用接口」升级预置后重试。"
+                    )
+                elif "executebillquery" in path_norm or path_norm.endswith(".kdsvc"):
+                    zero_msg = (
+                        "物料分组源端未返回任何行。"
+                        "当前同步源是金蝶星空 ExecuteBillQuery（金蝶查询物料分组），不是苍穹 batchQuery；"
+                        "请确认 FormId=BD_MATERIALGROUP 且账套确有分组数据。"
+                        "若应从云苍穹同步，请在同步配置中改选「苍穹查询物料分类/分组」并重新映射。"
+                    )
+                else:
+                    zero_msg = (
+                        "物料分组源端未返回任何行。"
+                        "请检查同步绑定的接口、连接器与请求体筛选条件；"
+                        "苍穹应使用 bd_materialgroup/batchQuery（POST，默认空 data 分页）。"
+                    )
+                raise ValidationError(zero_msg)
             if result.created == 0 and result.updated == 0 and (result.skipped or result.failed):
                 raise ValidationError(
                     "物料分组拉取后未能写入任何有效分组："

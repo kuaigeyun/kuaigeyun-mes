@@ -4129,6 +4129,14 @@ export default {
     '体系文件可登记发放、回收和宣贯',
   'pages.dashboard.updateLog.entries.qms-system-document-circulation-r01.description':
     '生效的体系文件可登记发放、回收和宣贯，列表可筛选待复审。未到复审日不会改文件状态，作废后仍可查看发放记录和未回收份数。',
+  'pages.dashboard.updateLog.entries.master-sync-galaxy-cosmic-audit-r01.title':
+    '主数据同步星空/苍穹错绑与物料分组空拉修复',
+  'pages.dashboard.updateLog.entries.master-sync-galaxy-cosmic-audit-r01.description':
+    '排查其它主数据同步后：供应商存在与物料同类的星空错绑（已改绑苍穹并改用 number/name 映射）；物料分类 batchQuery 出站同样剥离 createorg 与空筛选项；物料分组空拉提示按星空/苍穹接口类型分别说明，避免再套错文案。',
+  'pages.dashboard.updateLog.entries.material-sync-zero-fetch-source-hint-r01.title':
+    '物料同步空拉提示按接口类型区分',
+  'pages.dashboard.updateLog.entries.material-sync-zero-fetch-source-hint-r01.description':
+    '全量同步返回 0 行时，不再一律提示苍穹 createorg_number。绑的是星空 ExecuteBillQuery 会明确说明应改选「苍穹查询物料」；苍穹 batchQuery 还会清理勾选未填的空筛选项，避免误筛成 0 条。',
   'pages.dashboard.updateLog.entries.menu-sync-prompt-relax-r01.title':
     '菜单更新提示不再频繁打扰',
   'pages.dashboard.updateLog.entries.menu-sync-prompt-relax-r01.description':
