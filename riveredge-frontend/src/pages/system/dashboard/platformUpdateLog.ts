@@ -44,6 +44,46 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'config-partner-price-order-string-r01',
+    date: '2026-11-02',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.config-partner-price-order-string-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.config-partner-price-order-string-r01.description',
+  },
+  {
+    id: 'sales-delivery-confirm-batch-line-r01',
+    date: '2026-11-02',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.sales-delivery-confirm-batch-line-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.sales-delivery-confirm-batch-line-r01.description',
+  },
+  {
+    id: 'kingdee-other-io-batch-submit-presets-r01',
+    date: '2026-11-02',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.kingdee-other-io-batch-submit-presets-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.kingdee-other-io-batch-submit-presets-r01.description',
+  },
+  {
+    id: 'kingdee-otherout-billbatch-audit-r01',
+    date: '2026-11-02',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.kingdee-otherout-billbatch-audit-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.kingdee-otherout-billbatch-audit-r01.description',
+  },
+  {
+    id: 'kingdee-otherin-billbatch-audit-r01',
+    date: '2026-11-02',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.kingdee-otherin-billbatch-audit-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.kingdee-otherin-billbatch-audit-r01.description',
+  },
+  {
     id: 'kingdee-pp-otherout-picker-save-r02',
     date: '2026-11-02',
     type: 'fix',

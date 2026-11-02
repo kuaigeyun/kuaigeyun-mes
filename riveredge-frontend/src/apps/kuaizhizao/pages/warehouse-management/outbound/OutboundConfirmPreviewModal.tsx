@@ -59,6 +59,7 @@ import {
   filterWarehouseTrackingColumns,
   isMaterialBatchEntryEnabled,
   isMaterialSerialEntryEnabled,
+  isOutboundConfirmBatchLineEnabled,
   useWarehouseTrackingFlags,
 } from '../shared/warehouseTrackingFlags';
 
@@ -435,7 +436,13 @@ const OutboundConfirmPreviewModal: React.FC<OutboundConfirmPreviewModalProps> = 
       try {
         const stock = await loadAvailableQtyByMaterialId([mid], whFilter);
         setStockQtyByMaterialId((prev) => ({ ...prev, [lineId]: stock[mid] ?? 0 }));
-        if (isMaterialBatchEntryEnabled(trackingFlags, materialMeta[lineId]?.batchManaged)) {
+        if (
+          isOutboundConfirmBatchLineEnabled(
+            outboundType,
+            trackingFlags,
+            materialMeta[lineId]?.batchManaged,
+          )
+        ) {
           const batchByMid = await loadBatchOptionsByMaterialId([mid], whFilter, batchOptionLabel);
           setBatchOptionsByMaterialId((prev) => ({ ...prev, [lineId]: batchByMid[mid] ?? [] }));
           form.setFieldValue(`batch_alloc_${lineId}`, undefined);
@@ -453,7 +460,7 @@ const OutboundConfirmPreviewModal: React.FC<OutboundConfirmPreviewModalProps> = 
         setBatchOptionsByMaterialId((prev) => ({ ...prev, [lineId]: [] }));
       }
     },
-    [batchOptionLabel, form, materialMeta, trackingFlags],
+    [batchOptionLabel, form, materialMeta, outboundType, trackingFlags],
   );
 
   useEffect(() => {
@@ -475,7 +482,11 @@ const OutboundConfirmPreviewModal: React.FC<OutboundConfirmPreviewModalProps> = 
     let cancelled = false;
     void (async () => {
       const needBatch = activeLines.some((it) =>
-        isMaterialBatchEntryEnabled(trackingFlags, materialMeta[Number(it.id)]?.batchManaged),
+        isOutboundConfirmBatchLineEnabled(
+          outboundType,
+          trackingFlags,
+          materialMeta[Number(it.id)]?.batchManaged,
+        ),
       );
       setBatchOptionsLoading(needBatch);
       setStockQtyLoading(true);
@@ -492,7 +503,13 @@ const OutboundConfirmPreviewModal: React.FC<OutboundConfirmPreviewModalProps> = 
             const whFilter = whFilterRaw > 0 ? whFilterRaw : undefined;
             const stock = await loadAvailableQtyByMaterialId([mid], whFilter);
             stockMap[lineId] = stock[mid] ?? 0;
-            if (isMaterialBatchEntryEnabled(trackingFlags, materialMeta[lineId]?.batchManaged)) {
+            if (
+              isOutboundConfirmBatchLineEnabled(
+                outboundType,
+                trackingFlags,
+                materialMeta[lineId]?.batchManaged,
+              )
+            ) {
               const batchByMid = await loadBatchOptionsByMaterialId(
                 [mid],
                 whFilter,
@@ -538,7 +555,9 @@ const OutboundConfirmPreviewModal: React.FC<OutboundConfirmPreviewModalProps> = 
     for (const it of activeLines) {
       const lineId = Number(it.id);
       const meta = materialMeta[lineId];
-      if (!isMaterialBatchEntryEnabled(trackingFlags, meta?.batchManaged)) continue;
+      if (!isOutboundConfirmBatchLineEnabled(outboundType, trackingFlags, meta?.batchManaged)) {
+        continue;
+      }
       const lookupKey = inventoryLookupKey(outboundType, it);
       const opts = batchOptionsByMaterialId[lookupKey] ?? [];
       if (!opts.length) continue;
@@ -807,7 +826,9 @@ const OutboundConfirmPreviewModal: React.FC<OutboundConfirmPreviewModalProps> = 
         render: (_: unknown, it) => {
           const lineId = Number(it.id);
           const meta = materialMeta[lineId];
-          if (!isMaterialBatchEntryEnabled(trackingFlags, meta?.batchManaged)) return '—';
+          if (!isOutboundConfirmBatchLineEnabled(outboundType, trackingFlags, meta?.batchManaged)) {
+            return '—';
+          }
           const opts = batchOptionsByMaterialId[inventoryLookupKey(outboundType, it)] ?? [];
           const qty = lineOutboundQty(it);
           const materialLabel = [it.material_code, it.material_name].filter(Boolean).join(' - ');
@@ -987,11 +1008,37 @@ const OutboundConfirmPreviewModal: React.FC<OutboundConfirmPreviewModalProps> = 
       const qty = lineOutboundQty(it);
       const opts = batchOptionsByMaterialId[lookupKey] ?? [];
 
-      if (!isMaterialBatchEntryEnabled(trackingFlags, meta?.batchManaged)) {
+      const batchLine = isOutboundConfirmBatchLineEnabled(
+        outboundType,
+        trackingFlags,
+        meta?.batchManaged,
+      );
+      const batchStrict = isMaterialBatchEntryEnabled(trackingFlags, meta?.batchManaged);
+      const batchRequired =
+        batchStrict || (outboundType === 'sales_delivery' && opts.length > 0);
+
+      if (!batchLine || !batchRequired) {
         const available =
           opts.length > 0
             ? opts.reduce((sum, o) => sum + (Number(o.quantity) || 0), 0)
             : Number(stockQtyByMaterialId[lookupKey] ?? 0);
+        if (batchLine && !batchStrict && opts.length > 0) {
+          const allocsOptional =
+            (vals[`batch_alloc_${lineId}`] as OutboundBatchAllocation[] | undefined) ?? [];
+          if (
+            allocsOptional.length > 0 &&
+            !isValidOutboundBatchAllocations(allocsOptional, opts, qty)
+          ) {
+            messageApi.error(
+              t('app.kuaizhizao.warehouseOutbound.confirm.batchAllocationRequired', {
+                material: String(it.material_code ?? ''),
+                qty,
+                batches: opts.map((o) => o.value).join('、') || '—',
+              }),
+            );
+            return;
+          }
+        }
         if (qty > 0 && !stockQtyLoading && available < qty) {
           if (allowNegativeInventory) {
             negativeStockWarnings.push(

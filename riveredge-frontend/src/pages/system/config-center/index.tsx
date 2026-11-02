@@ -495,14 +495,6 @@ const ConfigCenterPage: React.FC = () => {
       }
 
       const bizParams = toBusinessParams(values, bizKeys);
-      const rawOrder = bizParams.supply_chain?.partner_price_resolution_order;
-      if (typeof rawOrder === 'string' && rawOrder.trim()) {
-        if (!bizParams.supply_chain) bizParams.supply_chain = {};
-        bizParams.supply_chain.partner_price_resolution_order = rawOrder
-          .split(',')
-          .map((s) => s.trim())
-          .filter(Boolean);
-      }
       if (Object.keys(bizParams).length > 0) {
         await batchUpdateProcessParameters({ parameters: bizParams });
       }

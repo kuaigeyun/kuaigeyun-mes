@@ -33614,6 +33614,26 @@ export default {
     '其他费用支出申请可选往来对象',
   'pages.dashboard.updateLog.entries.other-expense-application-reference-load-r01.description':
     '修复表单加载时部门接口失败会连带清空客户、供应商、职员下拉的问题；申请页改用正确宿主引用键，部门走引用回显；缺目标查看或回显权限时会提示而非静默暂无数据。',
+  'pages.dashboard.updateLog.entries.config-partner-price-order-string-r01.title':
+    '参数设置客商取价顺序可保存',
+  'pages.dashboard.updateLog.entries.config-partner-price-order-string-r01.description':
+    '修复配置中心保存时将客商取价顺序写成数组导致校验「须为字符串」失败；与后端契约一致，以逗号分隔字符串存储，取价逻辑仍按三步顺序解析。',
+  'pages.dashboard.updateLog.entries.sales-delivery-confirm-batch-line-r01.title':
+    '销售出库确认可选批号分摊',
+  'pages.dashboard.updateLog.entries.sales-delivery-confirm-batch-line-r01.description':
+    '仓储出库确认预览中，销售出库在租户开启批号管理时展示批号分摊列，按行仓库加载在库批号；有批号库存时须分摊至出库数量后再确认过账。',
+  'pages.dashboard.updateLog.entries.kingdee-other-io-batch-submit-presets-r01.title':
+    '金蝶其他出入库批量提交接口预置',
+  'pages.dashboard.updateLog.entries.kingdee-other-io-batch-submit-presets-r01.description':
+    '常用接口包增加其他入库/其他出库 batchSubmit 预置，与外推 submit_path 一致；提交后审核仍走 billbatchAudit。',
+  'pages.dashboard.updateLog.entries.kingdee-otherout-billbatch-audit-r01.title':
+    '其他出库外推金蝶审核路径修正',
+  'pages.dashboard.updateLog.entries.kingdee-otherout-billbatch-audit-r01.description':
+    '生产领料与其他出库推送保存后自动审核改为调用开放平台 billbatchAudit（im_otheroutbill/billbatchAudit），不再误用 batchAudit 导致 HTTP 404。',
+  'pages.dashboard.updateLog.entries.kingdee-otherin-billbatch-audit-r01.title':
+    '其他入库外推金蝶审核路径修正',
+  'pages.dashboard.updateLog.entries.kingdee-otherin-billbatch-audit-r01.description':
+    '成品入库与其他入库推送保存后自动审核改为调用开放平台 billbatchAudit（im_otherinbill/billbatchAudit），不再误用 batchAudit 导致 HTTP 404、单据停在已提交。',
   'pages.dashboard.updateLog.entries.kingdee-pp-otherout-picker-save-r02.title':
     '生产领料外推金蝶补全领用人',
   'pages.dashboard.updateLog.entries.kingdee-pp-otherout-picker-save-r02.description':
