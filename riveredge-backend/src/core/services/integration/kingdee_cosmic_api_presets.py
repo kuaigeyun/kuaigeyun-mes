@@ -1390,7 +1390,8 @@ def build_im_otherinbill_batch_add_preset() -> KingdeeCosmicApiPreset:
             "请求体 data 为单据数组；头必填含 org_number、billtype_number、biztype_number、"
             "invscheme_number、biztime、billentry；"
             "明细必填 linetype_number、material_number、unit_number、qty、warehouse_number、"
-            "invstatus_number、invtype_number、ownertype、keepertype、owner_number、keeper_number。"
+            "invstatus_number、invtype_number、outinvstatus_number、outinvtype_number、"
+            "ownertype、keepertype、owner_number、keeper_number。"
             "样例中 REPLACE_* 请改为本环境真实编码后联调；billno 可写本地入库单号。"
             "外推保存后自动提交 batchSubmit、审核 billbatchAudit（非 batchAudit）。"
         ),

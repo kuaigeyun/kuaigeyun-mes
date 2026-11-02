@@ -33607,6 +33607,10 @@ export default {
     '修复付款申请「需上传付款凭证」下推后无效',
   'pages.dashboard.updateLog.entries.payment-require-voucher-persist-r01.description':
     '付款申请开启「是否需要上传付款凭证」后，下推或取单生成的付款单会正确带上该要求；确认过账时未上传凭证将被拦截，并回填历史已关联申请的付款单标志。',
+  'pages.dashboard.updateLog.entries.kingdee-other-inbound-outinv-fallback-r01.title':
+    '金蝶其他入库推送补齐出库库存类型状态',
+  'pages.dashboard.updateLog.entries.kingdee-other-inbound-outinv-fallback-r01.description':
+    '其他入库外推 im_otherinbill 时明细 outinvtype/outinvstatus 未配置则与 invtype/invstatus 一致，并在 Save 前校验，避免苍穹报明细出库库存类型或状态为空。',
   'pages.dashboard.updateLog.entries.other-inbound-confirm-batch-input-r01.title':
     '其他入库确认始终可填批号',
   'pages.dashboard.updateLog.entries.other-inbound-confirm-batch-input-r01.description':

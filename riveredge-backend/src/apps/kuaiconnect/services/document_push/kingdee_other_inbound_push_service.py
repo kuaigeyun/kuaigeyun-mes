@@ -158,8 +158,9 @@ def apply_kingdee_other_inbill_entry_line_fields(
         entry["invstatus_number"] = invstatus
     if invtype:
         entry["invtype_number"] = invtype
-    out_invstatus = str(config.get("outinvstatus_number") or "").strip()
-    out_invtype = str(config.get("outinvtype_number") or "").strip()
+    # 苍穹其他入库明细同样校验「出库库存类型/状态」；未单独配置时与入库 inv* 同源（与其他出库对称）
+    out_invstatus = str(config.get("outinvstatus_number") or invstatus or "").strip()
+    out_invtype = str(config.get("outinvtype_number") or invtype or "").strip()
     if out_invstatus:
         entry["outinvstatus_number"] = out_invstatus
     if out_invtype:
@@ -403,6 +404,27 @@ def build_kingdee_other_inbound_model(
     return model
 
 
+def validate_kingdee_other_inbound_entry_lines(entries: List[Dict[str, Any]]) -> None:
+    """Save 前校验明细，避免苍穹报「出库库存类型/状态不能为空」。"""
+    for idx, entry in enumerate(entries, start=1):
+        missing: List[str] = []
+        if not str(entry.get("outinvtype_number") or "").strip():
+            missing.append("出库库存类型")
+        if not str(entry.get("outinvstatus_number") or "").strip():
+            missing.append("出库库存状态")
+        if not str(entry.get("invtype_number") or "").strip():
+            missing.append("入库库存类型")
+        if not str(entry.get("invstatus_number") or "").strip():
+            missing.append("入库库存状态")
+        if missing:
+            raise BusinessLogicError(
+                f"金蝶其他入库明细第{idx}行缺少：{'、'.join(missing)}。"
+                "请在业务配置 parameters.warehouse.kingdee_other_inbound_push 或所绑 Save 接口样例中填写 "
+                "invstatus_number、invtype_number（outinv* 可留空，将与 inv* 一致），"
+                "或从采购入库推送配置继承上述字段。"
+            )
+
+
 class KingdeeOtherInboundPushService:
     TARGET_PROFILE = TARGET_PROFILE
 
@@ -583,8 +605,11 @@ class KingdeeOtherInboundPushService:
             warehouse_number=warehouse_number,
             location_number_by_item_id=location_number_by_item_id,
         )
-        if not (model.get("billentry") or []) and not dry_run:
+        billentry = model.get("billentry") or []
+        if not billentry and not dry_run:
             raise BusinessLogicError("其他入库单无有效明细数量，无法推送")
+        if billentry and not dry_run:
+            validate_kingdee_other_inbound_entry_lines(billentry)
 
         request = DocumentPushRequest(
             source_type=SOURCE_TYPE,
