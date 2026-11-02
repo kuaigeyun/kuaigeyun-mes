@@ -177,7 +177,53 @@ def test_build_kingdee_other_outbound_model_pick_header():
     )
     assert model["pickdept_number"] == "BM-00001"
     assert model["pickeroperator_number"] == "ID-000081"
+    assert model["pickeroperator_operatornumber"] == "ID-000081"
     validate_kingdee_other_outbound_header(model)
+
+
+def test_build_kingdee_production_picking_model_picker_operator_write_key():
+    from apps.kuaiconnect.services.document_push.kingdee_production_picking_push_service import (
+        build_kingdee_production_picking_model,
+    )
+
+    picking = SimpleNamespace(
+        picking_code="LL202611020001",
+        picking_time=None,
+        created_at=datetime(2026, 11, 2),
+        work_order_code="WO1",
+        notes=None,
+    )
+    items = [
+        SimpleNamespace(
+            id=1,
+            material_code="0102000002",
+            material_name="螺旋边丝刀",
+            material_unit="件",
+            picked_quantity=Decimal("1"),
+            required_quantity=Decimal("1"),
+            warehouse_id=1,
+            batch_number=None,
+            expiry_date=None,
+            notes=None,
+        )
+    ]
+    cfg = {
+        "org_number": "BU-00001",
+        "billtype_number": "im_otheroutbill_BT",
+        "biztype_number": "355",
+        "invscheme_number": "355",
+        "linetype_number": "010",
+        "pickdept_number": "Org-00015",
+        "bizoperator_operatornumber": "ID-000081",
+    }
+    model = build_kingdee_production_picking_model(
+        picking=picking,
+        items=items,
+        cfg=cfg,
+        warehouse_numbers={1: "1001"},
+    )
+    assert model["pickeroperator_operatornumber"] == "ID-000081"
+    assert model["bizdept_number"] == "Org-00015"
 
 
 def test_build_kingdee_other_inbound_model_inventory_fields():

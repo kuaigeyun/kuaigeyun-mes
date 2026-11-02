@@ -44,6 +44,14 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'kingdee-pp-otherout-picker-save-r02',
+    date: '2026-11-02',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.kingdee-pp-otherout-picker-save-r02.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.kingdee-pp-otherout-picker-save-r02.description',
+  },
+  {
     id: 'kingdee-other-inbound-push-fields-r01',
     date: '2026-11-02',
     type: 'improvement',
@@ -140,6 +148,14 @@ export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
     type: 'improvement',
     titleKey: 'pages.dashboard.updateLog.entries.menu-sync-prompt-relax-r01.title',
     descriptionKey: 'pages.dashboard.updateLog.entries.menu-sync-prompt-relax-r01.description',
+  },
+  {
+    id: 'sales-order-push-delivery-capability-r01',
+    date: '2026-11-02',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.sales-order-push-delivery-capability-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.sales-order-push-delivery-capability-r01.description',
   },
   {
     id: 'sales-order-push-shipment-notice-date-r01',
