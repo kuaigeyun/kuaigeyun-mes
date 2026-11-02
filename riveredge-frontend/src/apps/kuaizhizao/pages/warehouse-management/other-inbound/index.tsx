@@ -81,6 +81,7 @@ import { buildDocumentListHelpViewConfig, DOCUMENT_LIST_HELP_KEYS } from '../../
 import { SyncPushHubButton } from '../../../../../components/sync-push-hub';
 import { useToolbarSyncPushFlags } from '../../../../../hooks/useToolbarSyncPushFlags';
 import OtherInboundDocumentPushPanel from './OtherInboundDocumentPushPanel';
+import OtherInboundConfirmPreviewModal from './OtherInboundConfirmPreviewModal';
 
 const REASON_TYPES_FALLBACK = [
   { value: '盘盈', label: '盘盈' },
@@ -193,6 +194,8 @@ const OtherInboundPage: React.FC = () => {
   const [inboundDetail, setInboundDetail] = useState<OtherInboundDetail | null>(null);
 
   const [createModalVisible, setCreateModalVisible] = useState(false);
+  const [confirmPreviewOpen, setConfirmPreviewOpen] = useState(false);
+  const [confirmPreviewTarget, setConfirmPreviewTarget] = useState<OtherInbound | null>(null);
   const formRef = useRef<any>(null);
 
   const {
@@ -437,16 +440,19 @@ const OtherInboundPage: React.FC = () => {
           ];
           if (record.status === '待入库') {
             actions.push(
-              <ActionConfirmPopconfirm title={t('app.kuaizhizao.warehouseOtherInbound.confirm.title')} description={t('app.kuaizhizao.warehouseOtherInbound.confirm.content', { code: record.inbound_code })} onConfirm={() => executeConfirm(record)}>
               <Button
                 key="confirm"
                 {...rowActionKind('execute')}
                 {...rowActionLabelKeep()}
-                onClick={(e) => e.stopPropagation()}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  if (record.id == null) return;
+                  setConfirmPreviewTarget(record);
+                  setConfirmPreviewOpen(true);
+                }}
               >
                 {t('app.kuaizhizao.warehouseOtherInbound.action.confirmInbound')}
-              </Button>
-            </ActionConfirmPopconfirm>,
+              </Button>,
             );
             actions.push(
               <ActionConfirmPopconfirm title={t('app.kuaizhizao.warehouseOtherInbound.confirm.deleteTitle')} description={t('app.kuaizhizao.warehouseOtherInbound.confirm.deleteContent', { code: record.inbound_code })} onConfirm={() => executeDelete(record)}>
@@ -491,17 +497,6 @@ const OtherInboundPage: React.FC = () => {
       setDetailDrawerVisible(false);
     } finally {
       setDetailLoading(false);
-    }
-  };
-
-  const executeConfirm = async (record: OtherInbound) => {
-    try {
-      await warehouseApi.otherInbound.confirm(record.id!.toString());
-      messageApi.success(t('app.kuaizhizao.warehouseOtherInbound.msg.confirmSuccess'));
-      invalidateMenuBadgeCounts();
-      actionRef.current?.reload();
-    } catch (error: any) {
-      messageApi.error(error.message || t('app.kuaizhizao.warehouseOtherInbound.msg.confirmFailed'));
     }
   };
 
@@ -1364,6 +1359,19 @@ const OtherInboundPage: React.FC = () => {
         open={materialPickerOpen}
         onCancel={() => setMaterialPickerOpen(false)}
         onConfirm={appendOtherInboundItemsFromMaterials}
+      />
+      <OtherInboundConfirmPreviewModal
+        open={confirmPreviewOpen}
+        inboundId={confirmPreviewTarget?.id ?? null}
+        inboundCode={confirmPreviewTarget?.inbound_code}
+        onClose={() => {
+          setConfirmPreviewOpen(false);
+          setConfirmPreviewTarget(null);
+        }}
+        onSuccess={() => {
+          invalidateMenuBadgeCounts();
+          actionRef.current?.reload();
+        }}
       />
       {PrintModal}
     </>
