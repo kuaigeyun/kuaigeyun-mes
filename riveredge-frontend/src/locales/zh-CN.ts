@@ -33602,6 +33602,10 @@ export default {
     '修复付款申请「需上传付款凭证」下推后无效',
   'pages.dashboard.updateLog.entries.payment-require-voucher-persist-r01.description':
     '付款申请开启「是否需要上传付款凭证」后，下推或取单生成的付款单会正确带上该要求；确认过账时未上传凭证将被拦截，并回填历史已关联申请的付款单标志。',
+  'pages.dashboard.updateLog.entries.other-inbound-push-binding-route-r01.title':
+    '修复其他入库外推保存绑定失败',
+  'pages.dashboard.updateLog.entries.other-inbound-push-binding-route-r01.description':
+    '出站绑定接口路由注册顺序已修正，保存金蝶目标与列表推送不再误命中「更新其他入库单」校验。',
   'pages.dashboard.updateLog.entries.other-inbound-kingdee-push-bind-r01.title':
     '其他入库外推与采购入库对齐',
   'pages.dashboard.updateLog.entries.other-inbound-kingdee-push-bind-r01.description':

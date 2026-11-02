@@ -1358,6 +1358,41 @@ async def create_other_inbound(
     )
 
 
+def _other_inbound_sync_service():
+    from apps.common.inbound_sync_gate import inbound_sync_service
+
+    return inbound_sync_service("other_inbound_sync_service", "OtherInboundSyncService")
+
+
+@router.get(
+    "/other-inbounds/push-binding",
+    response_model=OtherInboundPushBindingOut,
+    summary="其他入库单出站目标",
+)
+async def get_other_inbound_push_binding(
+    current_user: User = Depends(get_current_user),
+    tenant_id: int = Depends(get_current_tenant),
+    _auth: object = Depends(require_permission_codes("kuaizhizao:other-inbound:read")),
+):
+    _ = current_user
+    return await _other_inbound_sync_service().get_push_binding(tenant_id)
+
+
+@router.put(
+    "/other-inbounds/push-binding",
+    response_model=OtherInboundPushBindingOut,
+    summary="保存其他入库单出站目标",
+)
+async def put_other_inbound_push_binding(
+    body: OtherInboundPushBindingUpsert,
+    current_user: User = Depends(get_current_user),
+    tenant_id: int = Depends(get_current_tenant),
+    _auth: object = Depends(require_permission_codes("kuaizhizao:other-inbound:update")),
+):
+    _ = current_user
+    return await _other_inbound_sync_service().upsert_push_binding(tenant_id, body)
+
+
 @router.post(
     "/other-inbounds/{inbound_id}/repair-inventory",
     response_model=OtherInboundResponse,
@@ -1459,41 +1494,6 @@ async def delete_other_inbound(
         tenant_id=tenant_id,
         inbound_id=inbound_id
     )
-
-
-def _other_inbound_sync_service():
-    from apps.common.inbound_sync_gate import inbound_sync_service
-
-    return inbound_sync_service("other_inbound_sync_service", "OtherInboundSyncService")
-
-
-@router.get(
-    "/other-inbounds/push-binding",
-    response_model=OtherInboundPushBindingOut,
-    summary="其他入库单出站目标",
-)
-async def get_other_inbound_push_binding(
-    current_user: User = Depends(get_current_user),
-    tenant_id: int = Depends(get_current_tenant),
-    _auth: object = Depends(require_permission_codes("kuaizhizao:other-inbound:read")),
-):
-    _ = current_user
-    return await _other_inbound_sync_service().get_push_binding(tenant_id)
-
-
-@router.put(
-    "/other-inbounds/push-binding",
-    response_model=OtherInboundPushBindingOut,
-    summary="保存其他入库单出站目标",
-)
-async def put_other_inbound_push_binding(
-    body: OtherInboundPushBindingUpsert,
-    current_user: User = Depends(get_current_user),
-    tenant_id: int = Depends(get_current_tenant),
-    _auth: object = Depends(require_permission_codes("kuaizhizao:other-inbound:update")),
-):
-    _ = current_user
-    return await _other_inbound_sync_service().upsert_push_binding(tenant_id, body)
 
 
 @router.post("/other-inbounds/{inbound_id}/confirm", response_model=OtherInboundResponse, summary="Confirm inbound")

@@ -44,6 +44,14 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'other-inbound-push-binding-route-r01',
+    date: '2026-11-02',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.other-inbound-push-binding-route-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.other-inbound-push-binding-route-r01.description',
+  },
+  {
     id: 'config-partner-price-order-string-r01',
     date: '2026-11-02',
     type: 'fix',
