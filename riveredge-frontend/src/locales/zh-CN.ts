@@ -13683,6 +13683,10 @@ export default {
   'app.kuaizhizao.purchaseReceipt.orderTypeStandard': '标准采购入库单',
   'app.kuaizhizao.purchaseReceipt.orderTypeAsset': '资产采购入库单',
   'app.kuaizhizao.purchaseReceipt.orderTypeRequired': '请选择采购入库类型',
+  'pages.dashboard.updateLog.entries.wecom-h5-reentry-spinner-r01.title':
+    '企微 H5 退出再进不再一直转圈',
+  'pages.dashboard.updateLog.entries.wecom-h5-reentry-spinner-r01.description':
+    '企业微信内第一次登录正常、退出后再打开一直转圈：本地过期令牌不再冒充已登录；静默续期增加超时；会话失效时重新静默授权，不再卡在空工作台。',
   'pages.dashboard.updateLog.entries.mobile-auth-restore-1031-r01.title':
     '移动端登录鉴权回退到 10-31',
   'pages.dashboard.updateLog.entries.mobile-auth-restore-1031-r01.description':
