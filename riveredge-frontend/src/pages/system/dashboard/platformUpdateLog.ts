@@ -44,6 +44,22 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'wecom-h5-reopen-any-page-r02',
+    date: '2026-11-03',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.wecom-h5-reopen-any-page-r02.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.wecom-h5-reopen-any-page-r02.description',
+  },
+  {
+    id: 'print-pdf-target-crashed-r02',
+    date: '2026-11-03',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.print-pdf-target-crashed-r02.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.print-pdf-target-crashed-r02.description',
+  },
+  {
     id: 'print-pdf-target-crashed-r01',
     date: '2026-11-03',
     type: 'fix',
