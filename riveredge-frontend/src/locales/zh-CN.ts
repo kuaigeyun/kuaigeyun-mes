@@ -13683,6 +13683,10 @@ export default {
   'app.kuaizhizao.purchaseReceipt.orderTypeStandard': '标准采购入库单',
   'app.kuaizhizao.purchaseReceipt.orderTypeAsset': '资产采购入库单',
   'app.kuaizhizao.purchaseReceipt.orderTypeRequired': '请选择采购入库类型',
+  'pages.dashboard.updateLog.entries.wecom-h5-same-app-reopen-r01.title':
+    '企微同一应用关掉再开不再转圈',
+  'pages.dashboard.updateLog.entries.wecom-h5-same-app-reopen-r01.description':
+    '工作台多个 MES 应用时，A 切 B 正常、关掉 A 再开 A 一直转圈：企微复用冻结 WebView 导致自举 Promise 挂死；恢复可见时清运行时锁并在入口页整页重载。',
   'pages.dashboard.updateLog.entries.wecom-h5-reentry-spinner-r01.title':
     '企微 H5 退出再进不再一直转圈',
   'pages.dashboard.updateLog.entries.wecom-h5-reentry-spinner-r01.description':
