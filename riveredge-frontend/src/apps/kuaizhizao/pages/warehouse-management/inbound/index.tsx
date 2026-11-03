@@ -47,6 +47,7 @@ import { useResourcePermissions } from '../../../../../hooks/useResourcePermissi
 import { useToolbarSyncPushFlags } from '../../../../../hooks/useToolbarSyncPushFlags';
 import PurchaseReceiptDocumentPushPanel from './PurchaseReceiptDocumentPushPanel';
 import FinishedGoodsReceiptDocumentPushPanel from './FinishedGoodsReceiptDocumentPushPanel';
+import { pushDocumentExternal } from '../../../services/document-push';
 import { useGlobalStore } from '../../../../../stores';
 import { UniTableDetailHeader } from '../../../../../components/uni-table-detail/UniTableDetail';
 import { InboundDetailDrawer } from './components/InboundDetailDrawer';
@@ -1381,6 +1382,7 @@ const InboundPage: React.FC<InboundHubPageProps> = ({
         : {};
 
     setPurchaseConfirmPreviewSubmitting(true);
+    let pendingExternalPushMessage = '';
     try {
       if (order.receipt_type === 'purchase') {
         // 确认入库仅需 inbound:execute；仓/库位/批号/序列号/实收数量均走 confirm，勿先 PUT update（需 update 权）
@@ -1426,10 +1428,7 @@ const InboundPage: React.FC<InboundHubPageProps> = ({
         if (confirmRes?.finance_outcome?.auto_payable_skipped && skipReason) {
           messageApi.info(skipReason);
         }
-        const pushMessage = String(confirmRes?.external_push_message || '').trim();
-        if (pushMessage) {
-          messageApi.warning(pushMessage);
-        }
+        pendingExternalPushMessage = String(confirmRes?.external_push_message || '').trim();
       } else if (order.receipt_type === 'finished_goods') {
         await warehouseApi.finishedGoodsReceipt.confirm(String(order.id), {
            warehouse_id: headerWh,
@@ -1461,6 +1460,12 @@ const InboundPage: React.FC<InboundHubPageProps> = ({
       messageApi.success(
         order.receipt_type === 'production_return' ? t('app.kuaizhizao.warehouseInbound.msg.returnConfirmSuccess') : t('app.kuaizhizao.warehouseInbound.msg.inboundConfirmSuccess'),
       );
+      if (pendingExternalPushMessage) {
+        getAntdModal().warning({
+          title: t('app.kuaizhizao.warehouseInbound.msg.externalPushFailedTitle'),
+          content: pendingExternalPushMessage,
+        });
+      }
       resetPurchaseConfirmPreview();
       invalidateMenuBadgeCounts();
 
@@ -1758,6 +1763,103 @@ const InboundPage: React.FC<InboundHubPageProps> = ({
   const listRowsRef = useRef<Map<string, InboundOrder>>(new Map());
   const [selectedRowKeys, setSelectedRowKeys] = useState<React.Key[]>([]);
   const toolbarSyncPush = useToolbarSyncPushFlags('kuaizhizao:inbound');
+  const [purchaseExternalPushingId, setPurchaseExternalPushingId] = useState<number | null>(null);
+
+  const handlePurchaseExternalPush = useCallback(
+    async (record: InboundOrder) => {
+      const receiptId = Number(record.id);
+      if (!Number.isFinite(receiptId) || receiptId <= 0) return;
+      if (record.receipt_type !== 'purchase' || !isInboundStockPosted(record)) return;
+      setPurchaseExternalPushingId(receiptId);
+      try {
+        const binding = await warehouseApi.purchaseReceipt.getPushBinding();
+        const savedTargets = (binding.targets || []).filter(
+          (row) =>
+            row.user_saved !== false &&
+            String(row.target_profile || '').trim() &&
+            (row.destination_kind ?? 'api') === 'api',
+        );
+        const purinTargets = savedTargets.filter(
+          (row) => String(row.target_profile || '').trim() === 'kingdee_im_purinbill',
+        );
+        const useTargets = purinTargets.length ? purinTargets : savedTargets;
+        const fallbackConn = String(binding.connection_code || '').trim();
+        const fallbackApi = String(binding.save_api_uuid || '').trim();
+        const payloadTargets =
+          useTargets.length > 0
+            ? useTargets.map((row) => ({
+                target_profile: String(row.target_profile || '').trim(),
+                connection_code: String(row.connection_code || fallbackConn || '').trim() || undefined,
+                save_api_uuid: String(row.save_api_uuid || fallbackApi || '').trim() || undefined,
+              }))
+            : fallbackConn || fallbackApi
+              ? [
+                  {
+                    target_profile: 'kingdee_im_purinbill',
+                    connection_code: fallbackConn || undefined,
+                    save_api_uuid: fallbackApi || undefined,
+                  },
+                ]
+              : [];
+        if (!payloadTargets.length) {
+          messageApi.warning(t('app.kuaizhizao.warehouseInbound.msg.externalPushNeedTarget'));
+          return;
+        }
+        const result = await pushDocumentExternal({
+          source_type: 'purchase_receipt',
+          source_id: receiptId,
+          targets: payloadTargets,
+          dry_run: false,
+        });
+        const collectErrors = (): string[] => {
+          const errors: string[] = [];
+          if (result.multi && Array.isArray(result.results)) {
+            for (const one of result.results) {
+              if (one?.success === false) {
+                const msg = String(one.message || '').trim();
+                if (msg) errors.push(msg);
+              }
+            }
+          } else if (result.success === false) {
+            const msg = String(result.message || '').trim();
+            if (msg) errors.push(msg);
+          }
+          return errors;
+        };
+        const errors = collectErrors();
+        if (errors.length) {
+          getAntdModal().warning({
+            title: t('app.kuaizhizao.warehouseInbound.msg.externalPushFailedTitle'),
+            content: errors.join('\n'),
+          });
+          return;
+        }
+        if (result.skipped) {
+          messageApi.info(
+            t('app.kuaizhizao.warehouseInbound.msg.externalPushSkipped', {
+              reason: String(result.message || '-'),
+            }),
+          );
+          return;
+        }
+        messageApi.success(t('app.kuaizhizao.warehouseInbound.msg.externalPushSuccess'));
+        actionRef.current?.reload?.();
+      } catch (error: unknown) {
+        const err = error as { response?: { data?: { detail?: unknown } }; message?: string };
+        const reason =
+          formatApiErrorDetail(err?.response?.data?.detail) ||
+          err?.message ||
+          t('app.kuaizhizao.documentPush.pushFailed');
+        getAntdModal().warning({
+          title: t('app.kuaizhizao.warehouseInbound.msg.externalPushFailedTitle'),
+          content: t('app.kuaizhizao.warehouseInbound.msg.externalPushFailed', { reason }),
+        });
+      } finally {
+        setPurchaseExternalPushingId(null);
+      }
+    },
+    [messageApi, t],
+  );
 
   const inboundRowKey = (record: InboundOrder) => `${record.receipt_type}::${record.id}`;
 
@@ -2141,6 +2243,31 @@ const InboundPage: React.FC<InboundHubPageProps> = ({
             </Button>
           );
         }
+        if (record.receipt_type === 'purchase' && record.id && toolbarSyncPush.pushEnabled) {
+          const rid = Number(record.id);
+          nodes.push(
+            <Button
+              {...rowActionKind('execute')}
+              {...rowActionLabelKeep()}
+              key="external-push"
+              loading={purchaseExternalPushingId === rid}
+              disabled={!posted}
+              title={
+                posted
+                  ? undefined
+                  : t('app.kuaizhizao.warehouseInbound.msg.externalPushNeedConfirmFirst')
+              }
+              data-row-action-visible-when-disabled
+              onClick={(e) => {
+                e.stopPropagation();
+                if (!posted) return;
+                void handlePurchaseExternalPush(record);
+              }}
+            >
+              {t('app.kuaizhizao.warehouseInbound.action.pushExternal')}
+            </Button>,
+          );
+        }
         if (inboundPerms.canDelete && isInboundDeletable(record)) {
           nodes.push(
             <ActionConfirmPopconfirm title={t('app.kuaizhizao.warehouseInbound.confirm.delete.title', { type: typeLabel })} description={t('app.kuaizhizao.warehouseInbound.confirm.delete.content', { code: code || '-' })} okType="danger" onConfirm={() => executeDelete(record)}>
@@ -2234,6 +2361,9 @@ const InboundPage: React.FC<InboundHubPageProps> = ({
     showAmount,
     paymentApplicationPerms.canCreate,
     purchaseReturnPerms.canCreate,
+    toolbarSyncPush.pushEnabled,
+    purchaseExternalPushingId,
+    handlePurchaseExternalPush,
   ],
   );
 
@@ -3155,6 +3285,25 @@ const InboundPage: React.FC<InboundHubPageProps> = ({
                     : t('app.kuaizhizao.warehouseInbound.action.withdrawInbound')}
                 </Button>
               )}
+              {currentOrder.receipt_type === 'purchase' &&
+              currentOrder.id &&
+              toolbarSyncPush.pushEnabled ? (
+                <Button
+                  loading={purchaseExternalPushingId === Number(currentOrder.id)}
+                  disabled={!isInboundStockPosted(currentOrder)}
+                  title={
+                    isInboundStockPosted(currentOrder)
+                      ? undefined
+                      : t('app.kuaizhizao.warehouseInbound.msg.externalPushNeedConfirmFirst')
+                  }
+                  onClick={() => {
+                    if (!isInboundStockPosted(currentOrder)) return;
+                    void handlePurchaseExternalPush(currentOrder);
+                  }}
+                >
+                  {t('app.kuaizhizao.warehouseInbound.action.pushExternal')}
+                </Button>
+              ) : null}
             </Space>
           ) : null
         }

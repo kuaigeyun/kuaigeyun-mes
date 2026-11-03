@@ -42,6 +42,10 @@ class APIBase(BaseModel):
         None,
         description='来源类型编码转换映射（如金蝶 FErpClsID: {"1":"Buy"}），用于物料同步时自动转换编码',
     )
+    outbound_field_mappings: Optional[List[Dict[str, Any]]] = Field(
+        None,
+        description="出站字段映射：enabled/level/local_field/remote_field/default_value",
+    )
     is_active: bool = Field(True, description="是否启用")
     is_system: bool = Field(False, description="是否系统接口")
 
@@ -77,6 +81,10 @@ class APIUpdate(BaseModel):
     source_type_conversion_map: Optional[List[Dict[str, Any]]] = Field(
         None,
         description='来源类型编码转换映射（如金蝶 FErpClsID: {"1":"Buy"}），用于物料同步时自动转换编码',
+    )
+    outbound_field_mappings: Optional[List[Dict[str, Any]]] = Field(
+        None,
+        description="出站字段映射：enabled/level/local_field/remote_field/default_value",
     )
     is_active: Optional[bool] = Field(None, description="是否启用")
 
@@ -142,6 +150,34 @@ class KingdeeExecuteBillQueryFormCatalogItem(BaseModel):
 
 class KingdeeExecuteBillQueryCatalogResponse(BaseModel):
     items: List[KingdeeExecuteBillQueryFormCatalogItem] = Field(default_factory=list)
+
+
+class OutboundSourceFieldOption(BaseModel):
+    field: str = Field(..., description="本地字段名")
+    label: str = Field(..., description="字段中文名")
+
+
+class OutboundSourceTableItem(BaseModel):
+    profile_code: Optional[str] = Field(None, description="业务档案编码")
+    profile_name: Optional[str] = Field(None, description="业务档案名称")
+    table: str = Field(..., description="本地表名")
+    label: str = Field(..., description="表显示名")
+    level: Literal["header", "entry"] = Field("header", description="建议映射层级")
+    fields: List[OutboundSourceFieldOption] = Field(default_factory=list, description="表字段")
+
+
+class OutboundSourceProfileItem(BaseModel):
+    code: str
+    name: str
+    match_paths: List[str] = Field(default_factory=list)
+
+
+class OutboundSourceCatalogResponse(BaseModel):
+    profiles: List[OutboundSourceProfileItem] = Field(default_factory=list)
+    tables: List[OutboundSourceTableItem] = Field(default_factory=list)
+    recommended_profile: Optional[str] = Field(
+        None, description="按接口路径推荐的本地单据/实体 code"
+    )
 
 
 class ApiLibraryItemPreview(BaseModel):

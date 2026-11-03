@@ -24,6 +24,11 @@ from core.services.integration.document_push_codes import (
     resolve_unit_for_push,
 )
 from core.services.integration.document_push_mapping import apply_field_map, set_path
+from core.services.integration.outbound_field_mappings import (
+    apply_outbound_field_mappings,
+    ensure_purchase_receipt_outbound_mappings,
+    outbound_mappings_need_purchase_receipt_defaults,
+)
 from core.services.integration.document_push_pipeline import (
     DocumentPushPipeline,
     DocumentPushPrepared,
@@ -42,6 +47,7 @@ from core.utils.timezone_utils import (
 )
 from core.services.integration.kingdee_warehouse_document_push_config import (
     enrich_kingdee_warehouse_push_config,
+    hydrate_purchase_receipt_push_config_defaults,
     merge_warehouse_kingdee_push_config,
     read_kingdee_push_workflow_bool,
 )
@@ -177,8 +183,15 @@ def build_kingdee_purchase_receipt_model(
     else:
         model = {"billentry": []}
 
+    def _receipt_code(attr: str) -> str:
+        return str(getattr(receipt, attr, None) or "").strip()
+
     org_number = str(
-        config.get("org_number") or config.get("bizorg_number") or config.get("createorg_number") or ""
+        _receipt_code("org_number")
+        or config.get("org_number")
+        or config.get("bizorg_number")
+        or config.get("createorg_number")
+        or ""
     ).strip()
     bill_date = _date_string(receipt.receipt_time or receipt.created_at)
     wh_map = warehouse_numbers or {}
@@ -193,9 +206,15 @@ def build_kingdee_purchase_receipt_model(
         qty = _to_float(item.receipt_quantity)
         if qty <= 0:
             continue
+        unit_by_item = (
+            config.get("unit_number_by_item_id")
+            if isinstance(config.get("unit_number_by_item_id"), dict)
+            else {}
+        )
         unit_raw = str(item.material_unit or "").strip()
         unit_number = (
-            apply_unit_code_map(unit_raw, unit_map)
+            str(unit_by_item.get(int(item.id or 0)) or "").strip()
+            or apply_unit_code_map(unit_raw, unit_map)
             or str(config.get("unit_number") or DEFAULT_UNIT_NUMBER).strip()
             or DEFAULT_UNIT_NUMBER
         )
@@ -298,14 +317,23 @@ def build_kingdee_purchase_receipt_model(
         if key == "org_number":
             return org_number
         if key == "bizorg_number":
-            return str(config.get("bizorg_number") or org_number).strip()
+            return str(
+                _receipt_code("bizorg_number")
+                or config.get("bizorg_number")
+                or org_number
+            ).strip()
         if key == "billtype_number":
-            return config.get("billtype_number") or config.get("bill_type_number")
+            return (
+                _receipt_code("billtype_number")
+                or config.get("billtype_number")
+                or config.get("bill_type_number")
+            )
         if key == "biztype_number":
-            return config.get("biztype_number")
+            return _receipt_code("biztype_number") or config.get("biztype_number")
         if key == "invscheme_number":
             return (
-                config.get("invscheme_number")
+                _receipt_code("invscheme_number")
+                or config.get("invscheme_number")
                 or config.get("inwscheme_number")
                 or config.get("inv_scheme_number")
             )
@@ -358,6 +386,70 @@ def build_kingdee_purchase_receipt_model(
     if isinstance(fixed_values, dict):
         for target_path, value in fixed_values.items():
             set_path(model, str(target_path), value)
+
+    # 接口管理配置的出站字段映射（覆盖/补齐头与明细）
+    api_mappings = config.get("outbound_field_mappings")
+    if isinstance(api_mappings, list) and api_mappings:
+
+        def resolve_header_for_mapping(key: str) -> Any:
+            if key in {
+                "receipt_code",
+                "trdbillno",
+                "biztime",
+                "exratedate",
+                "bookdate",
+                "pay_mode",
+                "paymode",
+                "istax",
+                "org_number",
+                "bizorg_number",
+                "billtype_number",
+                "biztype_number",
+                "invscheme_number",
+                "supplier_number",
+                "comment",
+            }:
+                # 与 default_field_map 同源解析
+                alias = {
+                    "receipt_code": "trdbillno",
+                    "pay_mode": "paymode",
+                }.get(key, key)
+                return local_value(alias)
+            if key == "buyer_operator_number":
+                return str(
+                    getattr(receipt, "buyer_operator_number", None)
+                    or config.get("bizoperator_operatornumber")
+                    or ""
+                ).strip() or None
+            if key == "receiver_name":
+                return str(getattr(receipt, "receiver_name", None) or "").strip() or None
+            if key in model and model.get(key) not in (None, ""):
+                return model.get(key)
+            return local_value(key)
+
+        def resolve_entry_for_mapping(entry: Dict[str, Any], key: str) -> Any:
+            # 表字段名 → 已组装 entry 键
+            aliases = {
+                "material_code": "material_number",
+                "receipt_quantity": "qty",
+                "qty": "qty",
+                "material_unit": "unit_number",
+                "batch_number": "lotnumber",
+                "lotnumber": "lotnumber",
+            }
+            lookup = aliases.get(key, key)
+            if lookup in entry and entry.get(lookup) not in (None, ""):
+                return entry.get(lookup)
+            if key in entry and entry.get(key) not in (None, ""):
+                return entry.get(key)
+            return None
+
+        apply_outbound_field_mappings(
+            model,
+            api_mappings,
+            resolve_header=resolve_header_for_mapping,
+            resolve_entry=resolve_entry_for_mapping,
+        )
 
     return model
 
@@ -485,6 +577,29 @@ class KingdeePurchaseReceiptPushService:
     ) -> Dict[str, Any]:
         config = await enrich_kingdee_warehouse_push_config(tenant_id, config)
         config = await self._apply_add2_acceptor_field(tenant_id, config)
+        # 接口管理未配本地单据映射时：仅采购入库新增接口启用代码默认对齐，并回写到该接口
+        if outbound_mappings_need_purchase_receipt_defaults(
+            config.get("outbound_field_mappings")
+        ):
+            loaded_maps = await ensure_purchase_receipt_outbound_mappings(
+                tenant_id,
+                str(config.get("save_api_uuid") or "").strip() or None,
+                persist=not dry_run,
+            )
+            if loaded_maps:
+                config = {**config, "outbound_field_mappings": loaded_maps}
+        config = hydrate_purchase_receipt_push_config_defaults(config)
+        # 单据上填写的编码优先写入推送配置（校验与组报文共用）
+        for _rk in (
+            "org_number",
+            "bizorg_number",
+            "billtype_number",
+            "biztype_number",
+            "invscheme_number",
+        ):
+            _rv = str(getattr(receipt, _rk, None) or "").strip()
+            if _rv:
+                config[_rk] = _rv
         form_id = str(config.get("form_id") or DEFAULT_FORM_ID).strip() or DEFAULT_FORM_ID
         save_path = str(config.get("save_path") or DEFAULT_SAVE_PATH).strip() or DEFAULT_SAVE_PATH
 
@@ -530,8 +645,11 @@ class KingdeePurchaseReceiptPushService:
             )
             raise BusinessLogicError(
                 "金蝶采购入库推送缺少配置：" + "、".join(missing)
-                + "（业务配置 parameters.warehouse.kingdee_purchase_receipt_push，"
-                + f"{where}。接口样例里的 REPLACE_ 占位会被跳过，须写成该账套真实编码）"
+                + f"。请在采购入库单填写对应编码，或到接口管理（{where}）"
+                "出站映射「默认值」/请求体样例中填写："
+                "org_number、bizorg_number（组织编码，也可配连接器）、"
+                "billtype_number（默认标准采购入库）、biztype_number（默认 110）、"
+                "invscheme_number（默认 110）。"
             )
 
         supplier_number = await _resolve_supplier_number(tenant_id, receipt, config)
@@ -553,6 +671,18 @@ class KingdeePurchaseReceiptPushService:
         unit_code_map = await load_save_api_unit_code_map(
             tenant_id, str(config.get("save_api_uuid") or "").strip() or None
         )
+        unit_number_by_item_id: Dict[int, str] = {}
+        for item in items:
+            line_hint = str(getattr(item, "material_unit", None) or "").strip() or None
+            line_units = await resolve_unit_for_push(
+                tenant_id,
+                product_code=str(getattr(item, "material_code", None) or "").strip() or None,
+                unit_hint=line_hint,
+                unit_code_map=unit_code_map,
+            )
+            unit_number_by_item_id[int(item.id or 0)] = str(
+                line_units.get("unit_number") or ""
+            ).strip()
         units = await resolve_unit_for_push(
             tenant_id,
             product_code=first_code,
@@ -564,6 +694,7 @@ class KingdeePurchaseReceiptPushService:
         config = {
             **config,
             **units,
+            "unit_number_by_item_id": unit_number_by_item_id,
             "api_unit_code_map": unit_code_map,
             "save_path": save_path,
             "submit_path": submit_path,
