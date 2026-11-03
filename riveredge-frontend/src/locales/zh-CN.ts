@@ -33588,6 +33588,14 @@ export default {
   'pages.dashboard.updateLog.entries.oqc-pull-preview-summarize-r01.title': '修复出库检验从发货通知取单报错',
   'pages.dashboard.updateLog.entries.oqc-pull-preview-summarize-r01.description':
     '补全 OQC 取单候选列表对检验辅助函数的引用，从发货通知单创建出货检验单时不再出现未定义错误。',
+  'pages.dashboard.updateLog.entries.sales-order-push-fulfillable-map-r01.title':
+    '修复销售订单下推与撤销审核报生产可下推变量未赋值',
+  'pages.dashboard.updateLog.entries.sales-order-push-fulfillable-map-r01.description':
+    '下推/撤销审核门禁中误在异步加载生产可下推映射之前读取该变量，导致 UnboundLocalError；已删除无效提前读取，能力判断仍按加载结果执行。',
+  'pages.dashboard.updateLog.entries.sales-order-create-gl-book-settings-r01.title':
+    '修复未启用轻财务时创建销售订单失败',
+  'pages.dashboard.updateLog.entries.sales-order-create-gl-book-settings-r01.description':
+    '创建订单解析本位币时不再误判轻财务 ORM 已就绪去查未注册的账套参数表；无总账连接时按默认汇率 1 继续建单。',
   'pages.dashboard.updateLog.entries.process-route-step-over-report-create-wo-r01.title':
     '修复工艺路线节点超报在新建工单时不生效',
   'pages.dashboard.updateLog.entries.process-route-step-over-report-create-wo-r01.description':

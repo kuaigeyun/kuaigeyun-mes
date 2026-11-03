@@ -46,7 +46,6 @@ from apps.common.optional_pro import (
     import_pro_attr,
     import_pro_module,
     pro_app_available,
-    pro_orm_ready,
 )
 from apps.kuaizhizao.models.shipment_notice import ShipmentNotice
 from apps.kuaizhizao.models.shipment_notice_item import ShipmentNoticeItem
@@ -106,7 +105,33 @@ class SalesOrderService:
 
     @staticmethod
     async def _tenant_base_currency(tenant_id: int) -> str:
-        if not pro_orm_ready("kuaicaiwu"):
+        """
+        读账套本位币。真源：快制造宿主 GlBookSettings。
+
+        轻财务未挂 ORM 时模型无 default_connection，返回空（外币汇率默认 1）。
+        禁止用 pro_orm_ready("kuaicaiwu") 当门禁：伴生未进启用集时该函数仍可能为 True，
+        随后查 Pro 未注册副本会 500。
+        """
+
+        def _bound(model: Any) -> bool:
+            meta = getattr(model, "_meta", None)
+            return bool(meta is not None and getattr(meta, "default_connection", None) is not None)
+
+        from apps.kuaizhizao.finance.models.gl_book_settings import GlBookSettings as HostGl
+
+        if _bound(HostGl):
+            from apps.kuaizhizao.finance.services.gl.settings_service import GlSettingsService
+
+            row = await GlSettingsService().get_or_create(tenant_id)
+            return (row.base_currency or "").strip()
+
+        if not pro_app_available("kuaicaiwu"):
+            return ""
+        try:
+            ProGl = import_pro_attr("apps.kuaicaiwu.models.gl_book_settings", "GlBookSettings")
+        except BusinessLogicError:
+            return ""
+        if not _bound(ProGl):
             return ""
         GlSettingsService = import_pro_attr(
             "apps.kuaicaiwu.services.gl.settings_service", "GlSettingsService"
@@ -1362,7 +1387,6 @@ class SalesOrderService:
         has_existing_delivery_project = await self._order_has_delivery_project(
             tenant_id, order.id
         )
-        remaining_wo = production_fulfillable_map.get(int(order.id), False)
         invoice_remainder = Decimal("0")
         if finance_orm_ready():
             SalesInvoiceService = import_pro_attr(

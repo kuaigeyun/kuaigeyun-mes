@@ -701,13 +701,7 @@ def list_kingdee_galaxy_api_presets() -> List[KingdeeGalaxyApiPreset]:
         {
             "code_suffix": MATERIAL_GROUP_PRESET_CODE_SUFFIX,
             "name": "金蝶查询物料分组",
-            "description": (
-                "QueryGroupInfo（分组信息查询）：parameters 仅 1 个 JSON，"
-                "FormId=BD_MATERIAL，GroupFieldKey=FMaterialGroup。"
-                "勿发 [formid,data] 两参；勿用 UN_MaterialGroupStockGroup（常 NeedReturnData=null）；"
-                "勿用 ExecuteBillQuery 查 BD_MATERIALGROUP；勿与存货类别 BD_MATERIALCATEGORY 混淆。"
-                "响应取 Result.NeedReturnData；字段映射：FNUMBER→编码，FNAME→名称，FPARENTID→父分组。"
-            ),
+            "description": "QueryGroupInfo：物料分组（BD_MATERIAL / FMaterialGroup）",
             "path": QUERY_GROUP_INFO_PATH,
             "method": "POST",
             "request_body": build_material_group_query_preset_body(),
@@ -1070,13 +1064,7 @@ def kingdee_galaxy_material_group_api_upgrade_fields() -> Dict[str, Any]:
         "path": QUERY_GROUP_INFO_PATH,
         "method": "POST",
         "request_body": build_material_group_query_preset_body(),
-        "description": (
-            "QueryGroupInfo（分组信息查询）：parameters 仅 1 个 JSON，"
-            "FormId=BD_MATERIAL，GroupFieldKey=FMaterialGroup。"
-            "勿用 [formid,data] 两参；勿用 UN_MaterialGroupStockGroup（常 NeedReturnData=null）；"
-            "勿用 ExecuteBillQuery 查 BD_MATERIALGROUP；"
-            "响应取 Result.NeedReturnData；FNUMBER/FNAME/FPARENTID 映射编码/名称/父分组。"
-        ),
+        "description": "QueryGroupInfo：物料分组（BD_MATERIAL / FMaterialGroup）",
     }
 
 
