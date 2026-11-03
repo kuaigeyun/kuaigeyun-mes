@@ -44,12 +44,28 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'wecom-h5-keep-page-r03',
+    date: '2026-11-03',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.wecom-h5-keep-page-r03.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.wecom-h5-keep-page-r03.description',
+  },
+  {
     id: 'wecom-h5-reopen-any-page-r02',
     date: '2026-11-03',
     type: 'fix',
     titleKey: 'pages.dashboard.updateLog.entries.wecom-h5-reopen-any-page-r02.title',
     descriptionKey:
       'pages.dashboard.updateLog.entries.wecom-h5-reopen-any-page-r02.description',
+  },
+  {
+    id: 'print-pdf-emulate-media-regression-r04',
+    date: '2026-11-03',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.print-pdf-emulate-media-regression-r04.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.print-pdf-emulate-media-regression-r04.description',
   },
   {
     id: 'print-pdf-chromium-root-cause-r03',

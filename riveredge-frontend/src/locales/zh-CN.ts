@@ -13687,10 +13687,10 @@ export default {
     '库存台账支持库存单位与基本单位双计量',
   'pages.dashboard.updateLog.entries.dual-inventory-unit-ledger-r01.description':
     '物料可单独指定库存单位；批次与即时库存同时展示库存数量与基本数量；金蝶库存同步分别写入 qty 与 baseqty。',
-  'pages.dashboard.updateLog.entries.print-pdf-chromium-root-cause-r03.title':
-    '保存为 PDF 修复 Chromium 真因路径',
-  'pages.dashboard.updateLog.entries.print-pdf-chromium-root-cause-r03.description':
-    '压图覆盖 CSS 背景公章、禁止打印时拉外链图；修正明细表分页 CSS 避免多行 printToPDF 崩溃；失败提示带 HTML 诊断而非仅归因图片 KB。',
+  'pages.dashboard.updateLog.entries.print-pdf-emulate-media-regression-r04.title':
+    '保存为 PDF 回退错误引擎改动',
+  'pages.dashboard.updateLog.entries.print-pdf-emulate-media-regression-r04.description':
+    '撤销打印子进程拦截外链与 emulate_media 步骤（该步骤在部分环境会直接 Target crashed）；恢复与原先一致的 load 等待，仅对过大内嵌图缩略。',
   'pages.dashboard.updateLog.entries.print-pdf-chromium-root-cause-r03.title':
     '保存为 PDF 修复 Chromium 真因路径',
   'pages.dashboard.updateLog.entries.print-pdf-chromium-root-cause-r03.description':
@@ -13703,6 +13703,10 @@ export default {
     '保存为 PDF 不再因公章崩溃',
   'pages.dashboard.updateLog.entries.print-pdf-target-crashed-r01.description':
     '销售订单等单据「保存为 PDF」报 Playwright Target crashed：打印前缩略过大公章/Logo，去掉易崩的 fonts.ready 注入；崩溃时再强缩略重试一次并给出明确提示。',
+  'pages.dashboard.updateLog.entries.wecom-h5-keep-page-r03.title':
+    '企微再进同一应用不再整页刷新',
+  'pages.dashboard.updateLog.entries.wecom-h5-keep-page-r03.description':
+    '关掉再打开同一应用会连着整页刷新：已进入的工作台保持不动；只有还停在入口转圈时，才丢掉这一次等待并重新登录自举。',
   'pages.dashboard.updateLog.entries.wecom-h5-same-app-reopen-r01.title':
     '企微同一应用关掉再开不再转圈',
   'pages.dashboard.updateLog.entries.wecom-h5-same-app-reopen-r01.description':

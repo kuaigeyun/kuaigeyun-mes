@@ -171,10 +171,10 @@ def prepare_html_for_playwright_pdf(
     *,
     max_side: int = _PRINT_IMAGE_MAX_SIDE_PX,
     max_b64_chars: int = _MAX_DATA_IMAGE_B64_CHARS,
-    force_all: bool = True,
-    strip_page_margin_boxes: bool = False,
+    force_all: bool = False,
+    strip_page_margin_boxes: bool = True,
 ) -> str:
-    """打印入 Chromium 前统一压图（含 CSS 背景公章）。"""
+    """打印入 Chromium 前：仅压过大内嵌图；默认去掉 @page 边距盒页码（部分 Chromium 在 emulate_media 崩溃）。"""
     out = shrink_oversized_data_images_in_html(
         html_string,
         max_side=max_side,
@@ -369,15 +369,6 @@ async def _html_to_pdf_once(
         try:
             page = await browser.new_page()
 
-            async def _block_external_requests(route) -> None:
-                url = (route.request.url or "").strip().lower()
-                if url.startswith("data:") or url.startswith("about:"):
-                    await route.continue_()
-                    return
-                await route.abort()
-
-            await page.route("**/*", _block_external_requests)
-
             if os.environ.get("RIVEREDGE_PRINT_DEBUG", "").strip().lower() in ("1", "true", "yes"):
                 debug_path = os.path.join(os.getcwd(), "debug_last_print.html")
                 with open(debug_path, "w", encoding="utf-8") as f:
@@ -385,9 +376,9 @@ async def _html_to_pdf_once(
                 logger.info("DEBUG: Final HTML captured to {}", debug_path)
 
             # 静态 HTML 用 load；networkidle 易因长连接挂起。
-            # 禁止再 page.evaluate(document.fonts.ready)：公章等大图场景下易 Target crashed。
-            await page.set_content(html_for_playwright, wait_until="domcontentloaded")
-            await page.emulate_media(media="print")
+            await page.set_content(html_for_playwright, wait_until="load")
+            # page.pdf() 已按打印介质排版；单独 emulate_media 在部分 Chromium 上会 Target crashed。
+            # 不再 page.evaluate(document.fonts.ready)：大图场景下 evaluate 也可能崩溃。
 
             pdf_kwargs: dict = {
                 "print_background": True,
@@ -417,7 +408,7 @@ async def html_to_pdf_bytes_playwright_async(html_string: str) -> bytes:
             "并执行：uv run --extra pdf python -m playwright install chromium。"
         ) from e
 
-    launch_args: list[str] = ["--disable-gpu", "--font-render-hinting=none"]
+    launch_args: list[str] = []
     if platform.system() == "Linux":
         launch_args.extend(["--no-sandbox", "--disable-dev-shm-usage"])
 
@@ -433,11 +424,6 @@ async def html_to_pdf_bytes_playwright_async(html_string: str) -> bytes:
     )
     page_size = parse_css_page_size(html_for_playwright)
 
-    retry_tiers: list[tuple[int, int, bool, bool]] = [
-        (256, 80_000, True, False),
-        (160, 48_000, True, True),
-    ]
-
     try:
         return await _html_to_pdf_once(
             html_for_playwright,
@@ -448,48 +434,36 @@ async def html_to_pdf_bytes_playwright_async(html_string: str) -> bytes:
         if not _is_playwright_target_crashed(first_error):
             raise
         logger.warning(
-            "打印 PDF Chromium 渲染失败，将更强缩略后重试: {}",
+            "打印 PDF Chromium 渲染失败，将更强缩略内嵌图后重试: {}",
             first_error,
         )
-        last_error: BaseException = first_error
-        for max_side, max_b64, force_all, strip_margins in retry_tiers:
-            html_retry = inject_base_href_for_playwright(
-                prepare_html_for_playwright_pdf(
-                    html_string,
-                    max_side=max_side,
-                    max_b64_chars=max_b64,
-                    force_all=force_all,
-                    strip_page_margin_boxes=strip_margins,
-                ),
-                base_url,
+        html_retry = inject_base_href_for_playwright(
+            prepare_html_for_playwright_pdf(
+                html_string,
+                max_side=256,
+                max_b64_chars=80_000,
+                force_all=True,
+                strip_page_margin_boxes=True,
+            ),
+            base_url,
+        )
+        try:
+            return await _html_to_pdf_once(
+                html_retry,
+                page_size=page_size,
+                launch_args=launch_args,
             )
-            try:
-                return await _html_to_pdf_once(
-                    html_retry,
-                    page_size=page_size,
-                    launch_args=launch_args,
-                )
-            except Exception as retry_error:
-                last_error = retry_error
-                if not _is_playwright_target_crashed(retry_error):
-                    raise
-                logger.warning(
-                    "打印 PDF 重试仍失败 (max_side={}): {}",
-                    max_side,
-                    retry_error,
-                )
-        if _is_playwright_target_crashed(last_error):
+        except Exception as retry_error:
+            if not _is_playwright_target_crashed(retry_error):
+                raise
             diag = describe_print_html_for_error(html_string)
-            detail = str(last_error).strip() or type(last_error).__name__
+            detail = str(retry_error).strip() or type(retry_error).__name__
             raise RuntimeError(
-                "打印 PDF 失败：Chromium 渲染引擎异常（Target crashed / printToPDF）。"
+                "打印 PDF 失败：Chromium 渲染进程异常退出（Target crashed）。"
                 f"（{diag}；原始错误：{detail}）。"
-                "常见原因包括：模板 CSS 背景图公章未内联、明细行过多时的打印分页样式、"
-                "@page 页眉页脚、或服务器 Chromium/内存/SHM 不足；"
-                "并非单看上传文件 KB 数。请检查打印模板与服务器 Playwright 环境，"
-                "或开启 RIVEREDGE_PRINT_DEBUG=1 保留 debug_last_print.html 供排查。"
-            ) from last_error
-        raise last_error
+                "这与单据行数、HTML 体积通常无关；请核对 Playwright Chromium 版本与系统依赖，"
+                "或开启 RIVEREDGE_PRINT_DEBUG=1 在 API 工作目录查看 debug_last_print.html。"
+            ) from retry_error
 
 
 def run_playwright_with_dedicated_loop(html_string: str) -> bytes:
