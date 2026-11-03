@@ -132,6 +132,7 @@ import { fetchPurchaseReceiptIqcEnsure } from './inboundPurchaseIqcGate';
 import { pullPaymentApplicationFromPurchaseReceipt } from '../../../services/payment-application';
 import { PurchaseReceiptIqcReviewModal } from './PurchaseReceiptIqcReviewModal';
 import PurchaseReceiptCreateModal from './PurchaseReceiptCreateModal';
+import FinishedGoodsReceiptCreateModal from './FinishedGoodsReceiptCreateModal';
 import OtherInboundEditModal from './OtherInboundEditModal';
 import { fetchCustomerMaterialIqcEnsure } from './inboundCustomerMaterialIqcGate';
 import { CustomerMaterialIqcReviewModal } from './CustomerMaterialIqcReviewModal';
@@ -161,6 +162,7 @@ import {
   resolveInboundHubDateRaw,
   filterInboundPullCreateMenuSpecs,
   resolveDefaultInboundQuickPullKey,
+  isProductionInboundHubScope,
 } from './inboundHubTypes';
 import { toApiBusinessDocumentDateTime } from '../../../../../utils/formDate';
 import { inboundReceiptTypeMarkerValueEnum, renderInboundReceiptTypeMarkerTag } from '../shared/warehouseMarkerTags';
@@ -189,6 +191,11 @@ import {
   resolveInboundConfirmReceiverFromDetail,
   useInboundReceiverSelect,
 } from './inboundEntryShared';
+import { runInboundHubConfirmFromRecord } from './inboundHubRunConfirm';
+import {
+  buildInboundHubDetailLineColumns,
+  INBOUND_DETAIL_ITEMS_MIN_WIDTH,
+} from '../shared/warehouseLineDetailColumns';
 
 interface InboundOrder extends InboundHubOrder {
   workshop_name?: string;
@@ -368,8 +375,6 @@ async function prefetchPurchasePreviewSerialNumbers(
 
   return out;
 }
-
-const INBOUND_DETAIL_ITEMS_MIN_WIDTH = 1480;
 
 /** 详情明细：物料编码/名称后接规格、型号（与库存即时查询列一致） */
 function buildInboundDetailMaterialCols(t: (key: string) => string) {
@@ -599,21 +604,73 @@ const InboundPage: React.FC<InboundHubPageProps> = ({
   );
   const inboundPerms = useResourcePermissions(permissionResource);
   const [purchaseReceiptCreateOpen, setPurchaseReceiptCreateOpen] = useState(false);
+  const [finishedGoodsReceiptCreateOpen, setFinishedGoodsReceiptCreateOpen] = useState(false);
+  const [productionBlankReceiptKind, setProductionBlankReceiptKind] = useState<
+    'finished_goods' | 'semi_finished_goods'
+  >('finished_goods');
   const enablePurchaseBlankCreate = fixedReceiptType === 'purchase' && inboundPerms.canCreate;
+  const enableFinishedGoodsBlankCreate =
+    inboundPerms.canCreate &&
+    (fixedReceiptType === 'finished_goods' ||
+      fixedReceiptType === 'semi_finished_goods' ||
+      isProductionInboundHubScope(hubScopedReceiptTypes));
+
+  useEffect(() => {
+    if (fixedReceiptType === 'semi_finished_goods') {
+      setProductionBlankReceiptKind('semi_finished_goods');
+    } else if (fixedReceiptType === 'finished_goods') {
+      setProductionBlankReceiptKind('finished_goods');
+    }
+  }, [fixedReceiptType]);
+
+  const productionInboundDualBlankCreate = useMemo(
+    () =>
+      enableFinishedGoodsBlankCreate &&
+      isProductionInboundHubScope(hubScopedReceiptTypes) &&
+      !fixedReceiptType,
+    [enableFinishedGoodsBlankCreate, hubScopedReceiptTypes, fixedReceiptType],
+  );
+
+  const openProductionBlankCreate = useCallback(
+    (kind: 'finished_goods' | 'semi_finished_goods') => {
+      setProductionBlankReceiptKind(kind);
+      setFinishedGoodsReceiptCreateOpen(true);
+    },
+    [],
+  );
 
   const handleCreate = useCallback(() => {
     if (enablePurchaseBlankCreate) {
       setPurchaseReceiptCreateOpen(true);
       return;
     }
+    if (enableFinishedGoodsBlankCreate) {
+      openProductionBlankCreate(
+        fixedReceiptType === 'semi_finished_goods' ? 'semi_finished_goods' : 'finished_goods',
+      );
+      return;
+    }
     quickPullRef.current?.open(defaultInboundQuickPullKey);
-  }, [enablePurchaseBlankCreate, defaultInboundQuickPullKey]);
+  }, [
+    enableFinishedGoodsBlankCreate,
+    enablePurchaseBlankCreate,
+    fixedReceiptType,
+    openProductionBlankCreate,
+    defaultInboundQuickPullKey,
+  ]);
   useNewShortcut(handleCreate);
 
   const purchaseCreateButtonLabel = useMemo(
     () => withSingleNewShortcutHint(t('app.kuaizhizao.warehouseInbound.createPurchaseReceipt')),
     [t],
   );
+  const finishedGoodsCreateButtonLabel = useMemo(() => {
+    const key =
+      fixedReceiptType === 'semi_finished_goods'
+        ? 'app.kuaizhizao.warehouseInbound.createSemiFinishedGoodsReceipt'
+        : 'app.kuaizhizao.warehouseInbound.createFinishedGoodsReceipt';
+    return withSingleNewShortcutHint(t(key));
+  }, [fixedReceiptType, t]);
 
   const paymentApplicationPerms = useResourcePermissions('kuaizhizao:payment-application');
   const purchaseReturnPerms = useResourcePermissions('kuaizhizao:purchase-return');
@@ -676,24 +733,6 @@ const InboundPage: React.FC<InboundHubPageProps> = ({
   const [editModalRecord, setEditModalRecord] = useState<InboundOrder | null>(null);
   const [purchaseReceiptAttachments, setPurchaseReceiptAttachments] = useState<any[]>([]);
 
-  const [purchaseConfirmPreviewOpen, setPurchaseConfirmPreviewOpen] = useState(false);
-  const [purchaseConfirmPreviewLoading, setPurchaseConfirmPreviewLoading] = useState(false);
-  const [purchaseConfirmPreviewSubmitting, setPurchaseConfirmPreviewSubmitting] = useState(false);
-  const [purchaseConfirmPreviewDetail, setPurchaseConfirmPreviewDetail] = useState<InboundOrder | null>(null);
-  const [simpleConfirmPreviewOpen, setSimpleConfirmPreviewOpen] = useState(false);
-  const [simpleConfirmPreviewLoading, setSimpleConfirmPreviewLoading] = useState(false);
-  const [simpleConfirmPreviewSubmitting, setSimpleConfirmPreviewSubmitting] = useState(false);
-  const [simpleConfirmPreviewTarget, setSimpleConfirmPreviewTarget] = useState<InboundOrder | null>(null);
-  const [simpleConfirmPreviewDetail, setSimpleConfirmPreviewDetail] = useState<Record<string, unknown> | null>(null);
-  const [purchaseConfirmLineWh, setPurchaseConfirmLineWh] = useState<Record<number, number>>({});
-  const [purchaseConfirmLineLoc, setPurchaseConfirmLineLoc] = useState<Record<number, number | undefined>>({});
-  const [purchaseConfirmLineLocCode, setPurchaseConfirmLineLocCode] = useState<Record<number, string>>({});
-  const [purchaseConfirmLineWhName, setPurchaseConfirmLineWhName] = useState<Record<number, string>>({});
-  const [purchaseConfirmPreviewQty, setPurchaseConfirmPreviewQty] = useState<Record<number, number>>({});
-  const [purchaseConfirmPreviewBatch, setPurchaseConfirmPreviewBatch] = useState<Record<number, string>>({});
-  const [purchaseConfirmPreviewSerial, setPurchaseConfirmPreviewSerial] = useState<Record<number, string[]>>({});
-  const [purchaseConfirmMaterialMeta, setPurchaseConfirmMaterialMeta] = useState<Record<number, ConfirmPreviewMaterialMeta>>({});
-  const [purchaseConfirmGeneratingSerialId, setPurchaseConfirmGeneratingSerialId] = useState<number | null>(null);
   const [iqcReviewOpen, setIqcReviewOpen] = useState(false);
   const [iqcReviewLoading, setIqcReviewLoading] = useState(false);
   const [iqcReviewEnsure, setIqcReviewEnsure] = useState<EnsureIqcForPurchaseReceiptResult | null>(null);
@@ -709,26 +748,11 @@ const InboundPage: React.FC<InboundHubPageProps> = ({
   const pendingConfirmRecordRef = useRef<InboundOrder | null>(null);
   const pendingConfirmHandoffRef = useRef<PurchaseReceiptEntryHandoff | undefined>(undefined);
 
-  const productionReturnConfirmFormRef = useRef<ProFormInstance>();
-  const {
-    customFields: productionReturnFormCustomFields,
-    customFieldValues: productionReturnFormCustomFieldValues,
-    extractFormValues: extractProductionReturnFormValues,
-    saveCustomFieldValues: saveProductionReturnCustomFieldValues,
-    loadFieldValues: loadProductionReturnFormFieldValues,
-    resetFieldValues: resetProductionReturnFormFieldValues,
-  } = useCustomFields({
+  const { saveCustomFieldValues: saveProductionReturnCustomFieldValues } = useCustomFields({
     tableName: PRODUCTION_RETURN_CUSTOM_FIELD_TABLE,
-    loadWhenOpen: true,
-    open:
-      purchaseConfirmPreviewOpen &&
-      purchaseConfirmPreviewDetail?.receipt_type === 'production_return',
+    loadWhenOpen: false,
+    open: false,
   });
-
-  const purchaseConfirmReceiverHook = useInboundReceiverSelect();
-  const simpleConfirmReceiverHook = useInboundReceiverSelect();
-  const [purchaseConfirmDocumentDate, setPurchaseConfirmDocumentDate] = useState<Dayjs | null>(null);
-  const [simpleConfirmDocumentDate, setSimpleConfirmDocumentDate] = useState<Dayjs | null>(null);
 
   const inboundDocTrackingType = currentOrder
     ? inboundDocumentTrackingType(currentOrder)
@@ -846,196 +870,51 @@ const InboundPage: React.FC<InboundHubPageProps> = ({
     }
   }, [currentOrder?.id, editModalRecord, invalidateMenuBadgeCounts]);
 
-  const resetPurchaseConfirmPreview = () => {
-    setPurchaseConfirmPreviewOpen(false);
-    setPurchaseConfirmPreviewDetail(null);
-    setPurchaseConfirmPreviewQty({});
-    setPurchaseConfirmPreviewBatch({});
-    setPurchaseConfirmPreviewSerial({});
-    setPurchaseConfirmMaterialMeta({});
-    setPurchaseConfirmGeneratingSerialId(null);
-    setPurchaseConfirmLineWh({});
-    setPurchaseConfirmLineLoc({});
-    setPurchaseConfirmLineLocCode({});
-    setPurchaseConfirmLineWhName({});
-    setPurchaseConfirmDocumentDate(null);
-    productionReturnConfirmFormRef.current?.resetFields();
-    resetProductionReturnFormFieldValues();
-    purchaseConfirmReceiverHook.restoreReceiver({});
-  };
-
-  /** 打开采购入库确认预览（加载最新详情，合并抽屉内未保存的实际数量） */
-  const handleConfirmPreviewGenerateSerial = async (rowId: number, qty: number): Promise<string[] | void> => {
-    const meta = purchaseConfirmMaterialMeta[rowId];
-    if (!isMaterialSerialEntryEnabled(trackingFlags, meta?.serialManaged) || !meta?.materialUuid) return;
-    const count = Math.max(1, Math.floor(Number(qty) || 1));
-    if (count > MATERIAL_SERIAL_GENERATE_MAX_COUNT) {
-      messageApi.warning(
-        t('app.kuaizhizao.warehouseInbound.msg.serialMax100', {
-          max: MATERIAL_SERIAL_GENERATE_MAX_COUNT,
-        }),
-      );
-      return;
-    }
-    setPurchaseConfirmGeneratingSerialId(rowId);
-    try {
-      const res = await materialSerialApi.generate(meta.materialUuid, count, {
-        ruleId: meta.defaultSerialRuleId ?? undefined,
-      });
-      setPurchaseConfirmPreviewSerial((prev) => ({ ...prev, [rowId]: res.serial_nos }));
-      messageApi.success(t('app.kuaizhizao.warehouseInbound.msg.serialGenerated', { count: res.count }));
-      return res.serial_nos;
-    } catch (e: any) {
-      messageApi.error(e?.message || t('app.kuaizhizao.warehouseInbound.msg.serialGenerateFailed'));
-    } finally {
-      setPurchaseConfirmGeneratingSerialId(null);
-    }
-  };
-
-  const proceedOpenConfirmPreview = async (
-    record: InboundOrder,
-    purchaseReceiptHandoff?: PurchaseReceiptEntryHandoff,
-  ) => {
-    if (!record.id) return;
-
-    setPurchaseConfirmPreviewOpen(true);
-    setPurchaseConfirmPreviewLoading(true);
-    try {
-      const fetchDetail = async () => {
-        const idStr = String(record.id);
-        if (record.receipt_type === 'finished_goods') return warehouseApi.finishedGoodsReceipt.get(idStr);
-        if (record.receipt_type === 'semi_finished_goods')
-          return warehouseApi.semiFinishedGoodsReceipt.get(idStr);
-        if (record.receipt_type === 'production_return') return warehouseApi.productionReturn.get(idStr);
-        return warehouseApi.purchaseReceipt.get(idStr);
-      };
-
-      const detailData = await fetchDetail();
-      const materialById = await prefetchMaterialsForUnitSelect((detailData.items || []).map((it: any) => it?.material_id));
-      registerMaterialsForUnitSelect([...materialById.values()]);
-      const qty: Record<number, number> = {};
-      const batch: Record<number, string> = {};
-      const serial: Record<number, string[]> = {};
-      const lineWh: Record<number, number> = {};
-      const lineLoc: Record<number, number | undefined> = {};
-      const lineLocLb: Record<number, string> = {};
-      const lineWhName: Record<number, string> = {};
-      const headerWh =
-        detailData.warehouse_id != null && Number(detailData.warehouse_id) > 0
-          ? Number(detailData.warehouse_id)
-          : undefined;
-      (detailData.items || []).forEach((it: any) => {
-        if (it?.id == null) return;
-        const id = Number(it.id);
-        qty[id] = Number(it.receipt_quantity ?? it.return_quantity ?? 0);
-        batch[id] = String(it.batch_number ?? '');
-        const poItemIdForBatch = Number(it.purchase_order_item_id ?? 0);
-        if (purchaseReceiptHandoff && poItemIdForBatch > 0) {
-          const handoffBatch = purchaseReceiptHandoff.lineBatchByPoItemId[poItemIdForBatch];
-          if (handoffBatch) batch[id] = handoffBatch;
-        }
-        const existingSerial = Array.isArray(it.serial_numbers)
-          ? it.serial_numbers.filter((s: unknown) => String(s ?? '').trim())
-          : [];
-        if (existingSerial.length) serial[id] = existingSerial.map(String);
-        if (purchaseReceiptHandoff && poItemIdForBatch > 0) {
-          const handoffSerial = purchaseReceiptHandoff.lineSerialByPoItemId[poItemIdForBatch];
-          if (handoffSerial?.length) serial[id] = handoffSerial;
-        }
-        let rowWh =
-          it.warehouse_id != null && Number(it.warehouse_id) > 0 ? Number(it.warehouse_id) : undefined;
-        
-        if (rowWh == null && it.material_id) {
-          const material = materialById.get(String(it.material_id));
-          const defWhs = material?.defaults?.defaultWarehouses;
-          if (defWhs && defWhs.length > 0) {
-            const sortedWhs = [...defWhs].sort((a, b) => (a.priority ?? 999) - (b.priority ?? 999));
-            if (sortedWhs.length > 0 && sortedWhs[0].warehouseId > 0) {
-              rowWh = sortedWhs[0].warehouseId;
-            }
-          }
-        }
-
-        if (rowWh == null) {
-          rowWh = headerWh;
-        }
-
-        const poItemId = Number(it.purchase_order_item_id ?? 0);
-        if (purchaseReceiptHandoff && poItemId > 0) {
-          const handoffWh = purchaseReceiptHandoff.lineWhByPoItemId[poItemId];
-          if (handoffWh != null && handoffWh > 0) rowWh = handoffWh;
-        }
-
-        if (rowWh != null) lineWh[id] = rowWh;
-        const whName = String(it.warehouse_name ?? '').trim();
-        if (whName) lineWhName[id] = whName;
-        if (it.location_id != null && Number(it.location_id) > 0) lineLoc[id] = Number(it.location_id);
-        if (it.location_code) lineLocLb[id] = String(it.location_code);
-        if (purchaseReceiptHandoff && poItemId > 0) {
-          const handoffLoc = purchaseReceiptHandoff.lineLocByPoItemId[poItemId];
-          if (handoffLoc != null && handoffLoc > 0) lineLoc[id] = handoffLoc;
-          const handoffLocCode = purchaseReceiptHandoff.lineLocCodeByPoItemId[poItemId];
-          if (handoffLocCode) lineLocLb[id] = handoffLocCode;
-        }
-      });
-      setPurchaseConfirmPreviewDetail({ ...detailData, receipt_type: record.receipt_type });
-      purchaseConfirmReceiverHook.restoreReceiver(
-        resolveInboundConfirmReceiverFromDetail(detailData as Record<string, unknown>),
-      );
-      {
-        const rawDate = resolveInboundHubDateRaw({
-          ...(detailData as Record<string, unknown>),
-          receipt_type: record.receipt_type,
-        } as InboundOrder);
-        if (rawDate != null && String(rawDate).trim() !== '') {
-          const parsed = dayjs(String(rawDate));
-          setPurchaseConfirmDocumentDate(parsed.isValid() ? parsed.startOf('day') : null);
-        } else {
-          setPurchaseConfirmDocumentDate(null);
-        }
-      }
-      const missingWhNameIds = Object.keys(lineWh).filter((id) => !lineWhName[Number(id)]);
-      if (missingWhNameIds.length) {
-        const refOpts = await loadPullWarehouseReferenceOptions(PURCHASE_INBOUND_WH_HOST);
-        const nameByWhId = new Map(refOpts.map((w) => [w.value, w.label]));
-        missingWhNameIds.forEach((id) => {
-          const rid = Number(id);
-          const whId = lineWh[rid];
-          const label = whId != null ? nameByWhId.get(whId) : undefined;
-          if (label) lineWhName[rid] = label;
+  const executeStoredInboundConfirm = useCallback(
+    async (record: InboundOrder) => {
+      try {
+        const confirmResult = await runInboundHubConfirmFromRecord({
+          t,
+          record,
+          trackingFlags,
+          onSaveProductionReturnCustomFields: saveProductionReturnCustomFieldValues,
         });
+        messageApi.success(
+          record.receipt_type === 'production_return'
+            ? t('app.kuaizhizao.warehouseInbound.msg.returnConfirmSuccess')
+            : t('app.kuaizhizao.warehouseInbound.msg.inboundConfirmSuccess'),
+        );
+        if (confirmResult.externalPushMessage) {
+          messageApi.warning(confirmResult.externalPushMessage);
+        }
+        invalidateMenuBadgeCounts();
+        await actionRef.current?.reload?.();
+        if (currentOrder?.id === record.id && currentOrder?.receipt_type === record.receipt_type) {
+          void handleDetail(record);
+        }
+        setInboundTrackingRefreshKey((k) => k + 1);
+      } catch (error: unknown) {
+        const err = error as { message?: string; response?: { data?: { detail?: unknown } } };
+        messageApi.error(
+          formatApiErrorDetail(err?.response?.data?.detail) ||
+            err?.message ||
+            t('app.kuaizhizao.warehouseInbound.msg.confirmFailed'),
+        );
+        throw error;
       }
-      setPurchaseConfirmLineWh(lineWh);
-      setPurchaseConfirmLineLoc(lineLoc);
-      setPurchaseConfirmLineLocCode(lineLocLb);
-      setPurchaseConfirmLineWhName(lineWhName);
-      setPurchaseConfirmPreviewQty(qty);
-      const [batchPrefilled, materialMeta] = await Promise.all([
-        prefetchPurchasePreviewBatchNumbers(detailData.items, batch),
-        loadConfirmPreviewMaterialMeta(detailData.items || [], materialById),
-      ]);
-      const serialPrefilled = await prefetchPurchasePreviewSerialNumbers(
-        detailData.items,
-        serial,
-        materialMeta,
-        qty,
-      );
-      setPurchaseConfirmPreviewBatch(batchPrefilled);
-      setPurchaseConfirmPreviewSerial(serialPrefilled);
-      setPurchaseConfirmMaterialMeta(materialMeta);
-      if (record.receipt_type === 'production_return' && record.id != null) {
-        const fieldFormValues = await loadProductionReturnFormFieldValues(record.id);
-        productionReturnConfirmFormRef.current?.setFieldsValue(fieldFormValues);
-      }
-    } catch (error: unknown) {
-      messageApi.error(
-        getApiErrorMessage(error, t('app.kuaizhizao.warehouseInbound.msg.loadConfirmPreviewFailed')),
-      );
-      resetPurchaseConfirmPreview();
-    } finally {
-      setPurchaseConfirmPreviewLoading(false);
-    }
-  };
+    },
+    [
+      currentOrder?.id,
+      currentOrder?.receipt_type,
+      handleDetail,
+      invalidateMenuBadgeCounts,
+      messageApi,
+      saveProductionReturnCustomFieldValues,
+      t,
+      trackingFlags,
+    ],
+  );
+
 
   const openConfirmPreview = async (
     record: InboundOrder,
@@ -1114,16 +993,6 @@ const InboundPage: React.FC<InboundHubPageProps> = ({
       }
       return;
     }
-    if (
-      record.receipt_type === 'outsource_receipt' ||
-      record.receipt_type === 'sales_return' ||
-      record.receipt_type === 'other_inbound' ||
-      record.receipt_type === 'material_return'
-    ) {
-      await openSimpleConfirmPreview(record);
-      return;
-    }
-    await proceedOpenConfirmPreview(record, purchaseReceiptHandoff);
   };
 
   const openCustomerMaterialIqcReview = async (record: InboundOrder) => {
@@ -1180,8 +1049,12 @@ const InboundPage: React.FC<InboundHubPageProps> = ({
     setFqcReviewEnsure(null);
     pendingConfirmRecordRef.current = null;
     pendingConfirmHandoffRef.current = undefined;
-    if (!record) return;
-    await proceedOpenConfirmPreview(record, handoff);
+    if (!record?.id) return;
+    try {
+      await executeStoredInboundConfirm(record);
+    } catch {
+      /* toast in executeStoredInboundConfirm */
+    }
   };
 
   const handleFqcReviewCancel = () => {
@@ -1198,8 +1071,12 @@ const InboundPage: React.FC<InboundHubPageProps> = ({
     setIqcReviewEnsure(null);
     pendingConfirmRecordRef.current = null;
     pendingConfirmHandoffRef.current = undefined;
-    if (!record) return;
-    await proceedOpenConfirmPreview(record, handoff);
+    if (!record?.id) return;
+    try {
+      await executeStoredInboundConfirm(record);
+    } catch {
+      /* toast in executeStoredInboundConfirm */
+    }
   };
 
   const handleIqcReviewCancel = () => {
@@ -1216,17 +1093,27 @@ const InboundPage: React.FC<InboundHubPageProps> = ({
     if (handledDirectConfirmKeyRef.current === key) return;
     handledDirectConfirmKeyRef.current = key;
     navigate(`${location.pathname}${location.search}`, { replace: true, state: null });
-    if (dc.receipt_type === 'outsource_receipt') {
-      messageApi.success(t('app.kuaizhizao.warehouseInbound.msg.outsourceReceiptConfirmed'));
+    if (
+      dc.receipt_type === 'outsource_receipt' ||
+      dc.receipt_type === 'outsource_material_return' ||
+      dc.receipt_type === 'outsource_product_return'
+    ) {
+      if (dc.receipt_type === 'outsource_receipt') {
+        messageApi.success(t('app.kuaizhizao.warehouseInbound.msg.outsourceReceiptConfirmed'));
+      } else if (dc.receipt_type === 'outsource_material_return') {
+        messageApi.success(t('app.kuaizhizao.warehouseInbound.msg.outsourceMaterialReturnConfirmed', { count: 1 }));
+      } else {
+        messageApi.success(t('app.kuaizhizao.warehouseInbound.msg.outsourceProductReturnConfirmed', { count: 1 }));
+      }
       invalidateMenuBadgeCounts();
       void actionRef.current?.reload?.();
       return;
     }
-    void openConfirmPreview(
-      { id: dc.id, receipt_type: dc.receipt_type } as InboundOrder,
-      dc.purchaseReceiptHandoff,
-    );
-  }, [location.state, location.pathname, location.search, navigate]);
+    void executeStoredInboundConfirm({
+      id: dc.id,
+      receipt_type: dc.receipt_type,
+    } as InboundOrder);
+  }, [location.state, location.pathname, location.search, navigate, executeStoredInboundConfirm]);
 
   useEffect(() => {
     const filter = parseInboundHubDeepLink(searchParams);
@@ -1262,362 +1149,10 @@ const InboundPage: React.FC<InboundHubPageProps> = ({
     })();
   }, [searchParams, handleReceiptTypeFilterChange, messageApi, t]);
 
-  const submitConfirmPreview = async () => {
-    const order = purchaseConfirmPreviewDetail;
-    if (!order?.id) return;
-    const items = (order.items || []) as InboundOrderItem[];
-    if (!items.length) {
-      messageApi.warning(t('app.kuaizhizao.warehouseInbound.msg.noInboundLines'));
-      return;
-    }
-
-    let productionReturnCustomData: Record<string, any> = {};
-    if (order.receipt_type === 'production_return') {
-      const cfValues = await productionReturnConfirmFormRef.current?.validateFieldsReturnFormatValue?.();
-      if (!cfValues) {
-        await productionReturnConfirmFormRef.current?.validateFields();
-        return;
-      }
-      productionReturnCustomData = extractProductionReturnFormValues(cfValues).customData;
-    }
-
-    let mappedItems: any[];
-    try {
-      const filtered = items.filter((it) => it.material_id != null);
-      for (const it of filtered) {
-        const rowId = Number(it.id);
-        const qty = Number(purchaseConfirmPreviewQty[rowId] ?? it.receipt_quantity ?? it.return_quantity ?? 0);
-        if (!(qty > 0)) {
-          throw new Error(
-            t('app.kuaizhizao.warehouseInbound.msg.actualQtyMustBePositive', {
-              material: it.material_code || it.material_name || '-',
-            }),
-          );
-        }
-        const lineWh = purchaseConfirmLineWh[rowId];
-        if (lineWh == null || !(lineWh > 0)) {
-          throw new Error(
-            t('app.kuaizhizao.warehouseInbound.msg.selectWarehouseForMaterial', {
-              material: it.material_code || it.material_name || '-',
-            }),
-          );
-        }
-        const locId = purchaseConfirmLineLoc[rowId];
-        const locCode = purchaseConfirmLineLocCode[rowId];
-        const needLoc = await lineLocationSelectionRequired(lineWh, locId, locCode);
-        if (needLoc) {
-          throw new Error(
-            t('app.kuaizhizao.warehouseInbound.msg.selectLocationForMaterial', {
-              material: it.material_code || it.material_name || '-',
-            }),
-          );
-        }
-      }
-      mappedItems = filtered.map((it) => {
-          const rowId = Number(it.id);
-          const qty = Number(purchaseConfirmPreviewQty[rowId] ?? it.receipt_quantity ?? it.return_quantity ?? 0);
-          const lineWh = purchaseConfirmLineWh[rowId];
-          const locId = purchaseConfirmLineLoc[rowId];
-          const locCode = purchaseConfirmLineLocCode[rowId];
-          const unitPrice = Number(it.unit_price ?? 0);
-          const qualified = Number(it.qualified_quantity ?? it.receipt_quantity ?? qty);
-          const unqualified = Number(it.unqualified_quantity ?? 0);
-          const batchStr = (purchaseConfirmPreviewBatch[rowId] ?? it.batch_number ?? '').trim();
-          const serialList = purchaseConfirmPreviewSerial[rowId];
-          const lineMeta = purchaseConfirmMaterialMeta[rowId];
-          if (isMaterialSerialEntryEnabled(trackingFlags, lineMeta?.serialManaged)) {
-            const expected = Math.floor(qty);
-            const actual = serialList?.length ?? 0;
-            if (actual !== expected) {
-              throw new Error(
-                `物料 ${it.material_code || it.material_name || '-'} 需要 ${expected} 个序列号（当前 ${actual} 个）`,
-              );
-            }
-          }
-          const mapped: any = {
-            item_id: rowId,
-            material_id: Number(it.material_id),
-            material_code: it.material_code || '',
-            material_name: it.material_name || '',
-            material_spec: it.material_spec || undefined,
-            material_unit: it.material_unit || it.unit || '个',
-            receipt_quantity: qty,
-            unit_price: unitPrice,
-            total_amount: Number((qty * unitPrice).toFixed(2)),
-            qualified_quantity: Number((qualified + unqualified > qty ? qty : qualified).toFixed(2)),
-            unqualified_quantity: Number((qualified + unqualified > qty ? 0 : unqualified).toFixed(2)),
-            batch_number: batchStr || undefined,
-            serial_numbers: serialList?.length ? serialList : undefined,
-            warehouse_id: lineWh,
-            warehouse_name: purchaseConfirmLineWhName[rowId] ?? '',
-            location_id: locId != null && locId > 0 ? locId : undefined,
-            location_code: locCode || undefined,
-            status: it.status || order.status || '草稿',
-            notes: it.notes || undefined,
-          };
-          if (order.receipt_type === 'purchase') {
-            mapped.purchase_order_item_id = Number(it.purchase_order_item_id ?? 0);
-          }
-          return mapped;
-        });
-    } catch (e: any) {
-      messageApi.error(e?.message || t('app.kuaizhizao.warehouseInbound.msg.checkLines'));
-      return;
-    }
-
-    const headerWh = Number(mappedItems[0]?.warehouse_id || order.warehouse_id || 0);
-    const headerWhName =
-      purchaseConfirmLineWhName[Number(mappedItems[0]?.item_id)] ??
-      mappedItems[0]?.warehouse_name ??
-      order.warehouse_name ??
-      '';
-    const receiverPayload = buildInboundConfirmReceiverPayload(purchaseConfirmReceiverHook);
-    if (!receiverPayload.receiver_id && !receiverPayload.receiver_name) {
-      messageApi.warning(t('app.kuaizhizao.warehouseInbound.msg.selectReceiverRequired'));
-      return;
-    }
-    const receiptTimePayload =
-      purchaseConfirmDocumentDate?.isValid()
-        ? { receipt_time: toApiBusinessDocumentDateTime(purchaseConfirmDocumentDate) }
-        : {};
-
-    setPurchaseConfirmPreviewSubmitting(true);
-    let pendingExternalPushMessage = '';
-    try {
-      if (order.receipt_type === 'purchase') {
-        // 确认入库仅需 inbound:execute；仓/库位/批号/序列号/实收数量均走 confirm，勿先 PUT update（需 update 权）
-        const confirmItems = items
-          .filter((it) => it.material_id != null && it.id != null && Number(it.id) > 0)
-          .map((src) => {
-            const rowId = Number(src.id);
-            const lineWh = purchaseConfirmLineWh[rowId];
-            const batchStr = (purchaseConfirmPreviewBatch[rowId] ?? '').trim();
-            const serialList = purchaseConfirmPreviewSerial[rowId];
-            const locId = purchaseConfirmLineLoc[rowId];
-            const locCode = purchaseConfirmLineLocCode[rowId];
-            const qty = Number(purchaseConfirmPreviewQty[rowId] ?? src.receipt_quantity ?? 0);
-            return {
-              item_id: rowId,
-              warehouse_id: lineWh,
-              warehouse_name: purchaseConfirmLineWhName[rowId] ?? '',
-              location_id: locId != null && locId > 0 ? locId : undefined,
-              location_code: locCode || undefined,
-              batch_number: batchStr || undefined,
-              serial_numbers: serialList?.length ? serialList : undefined,
-              receipt_quantity: qty,
-            };
-          });
-        if (confirmItems.length !== mappedItems.length) {
-          messageApi.error(t('app.kuaizhizao.warehouseInbound.msg.lineIdAbnormal'));
-          return;
-        }
-        const confirmRes = (await warehouseApi.purchaseReceipt.confirm(String(order.id), {
-          warehouse_id: headerWh,
-          warehouse_name: headerWhName,
-          items: confirmItems,
-          ...receiverPayload,
-          ...receiptTimePayload,
-        })) as {
-          finance_outcome?: {
-            auto_payable_skipped?: boolean;
-            auto_payable_skip_reason?: string | null;
-          };
-          external_push_message?: string | null;
-        };
-        const skipReason = confirmRes?.finance_outcome?.auto_payable_skip_reason;
-        if (confirmRes?.finance_outcome?.auto_payable_skipped && skipReason) {
-          messageApi.info(skipReason);
-        }
-        pendingExternalPushMessage = String(confirmRes?.external_push_message || '').trim();
-      } else if (order.receipt_type === 'finished_goods') {
-        await warehouseApi.finishedGoodsReceipt.confirm(String(order.id), {
-           warehouse_id: headerWh,
-           warehouse_name: headerWhName,
-           items: mappedItems,
-           ...receiverPayload,
-           ...receiptTimePayload,
-        });
-      } else if (order.receipt_type === 'semi_finished_goods') {
-        await warehouseApi.semiFinishedGoodsReceipt.confirm(String(order.id), {
-          warehouse_id: headerWh,
-          warehouse_name: headerWhName,
-          items: mappedItems,
-          ...receiverPayload,
-          ...receiptTimePayload,
-        });
-      } else if (order.receipt_type === 'production_return') {
-        await warehouseApi.productionReturn.confirm(String(order.id), {
-           warehouse_id: headerWh,
-           warehouse_name: headerWhName,
-           items: mappedItems,
-           ...receiverPayload,
-           ...receiptTimePayload,
-        });
-        if (Object.keys(productionReturnCustomData).length > 0) {
-          await saveProductionReturnCustomFieldValues(order.id, productionReturnCustomData);
-        }
-      }
-      messageApi.success(
-        order.receipt_type === 'production_return' ? t('app.kuaizhizao.warehouseInbound.msg.returnConfirmSuccess') : t('app.kuaizhizao.warehouseInbound.msg.inboundConfirmSuccess'),
-      );
-      if (pendingExternalPushMessage) {
-        getAntdModal().warning({
-          title: t('app.kuaizhizao.warehouseInbound.msg.externalPushFailedTitle'),
-          content: pendingExternalPushMessage,
-        });
-      }
-      resetPurchaseConfirmPreview();
-      invalidateMenuBadgeCounts();
-
-      await actionRef.current?.reload?.();
-      if (currentOrder?.id === order.id && currentOrder?.receipt_type === order.receipt_type) {
-        try {
-          let detailData: any;
-          if (order.receipt_type === 'purchase') detailData = await warehouseApi.purchaseReceipt.get(String(order.id));
-          else if (order.receipt_type === 'finished_goods')
-            detailData = await warehouseApi.finishedGoodsReceipt.get(String(order.id));
-          else if (order.receipt_type === 'semi_finished_goods')
-            detailData = await warehouseApi.semiFinishedGoodsReceipt.get(String(order.id));
-          else detailData = await warehouseApi.productionReturn.get(String(order.id));
-
-          setCurrentOrder(
-            normalizeInboundHubDetail(order.receipt_type!, detailData as Record<string, unknown>, order),
-          );
-          if (order.receipt_type === 'purchase' && order.id != null) {
-            await loadPurchaseReceiptFieldValuesForDetail(order.id);
-          } else if (order.receipt_type === 'production_return' && order.id != null) {
-            await loadProductionReturnFieldValuesForDetail(order.id);
-          } else if (order.receipt_type === 'finished_goods' && order.id != null) {
-            await loadFinishedGoodsReceiptFieldValuesForDetail(order.id);
-          }
-        } catch {
-          /* ignore */
-        }
-      }
-      setInboundTrackingRefreshKey((k) => k + 1);
-    } catch (error: any) {
-      messageApi.error(
-        formatApiErrorDetail(error?.response?.data?.detail) ||
-          error?.message ||
-          t('app.kuaizhizao.warehouseInbound.msg.confirmFailed'),
-      );
-      throw error;
-    } finally {
-      setPurchaseConfirmPreviewSubmitting(false);
-    }
-  };
 
   /**
    * 处理确认入库/退料
    */
-  const resetSimpleConfirmPreview = useCallback(() => {
-    setSimpleConfirmPreviewOpen(false);
-    setSimpleConfirmPreviewTarget(null);
-    setSimpleConfirmPreviewDetail(null);
-    setSimpleConfirmPreviewLoading(false);
-    setSimpleConfirmPreviewSubmitting(false);
-    setSimpleConfirmDocumentDate(null);
-    simpleConfirmReceiverHook.restoreReceiver({});
-  }, [simpleConfirmReceiverHook]);
-
-  const openSimpleConfirmPreview = useCallback(
-    async (record: InboundOrder) => {
-      if (!record.id) return;
-      setSimpleConfirmPreviewOpen(true);
-      setSimpleConfirmPreviewLoading(true);
-      setSimpleConfirmPreviewSubmitting(false);
-      setSimpleConfirmPreviewTarget(record);
-      setSimpleConfirmPreviewDetail(null);
-      try {
-        const detail = await fetchInboundHubDetail(record);
-        if (!detail) {
-          throw new Error(t('app.kuaizhizao.warehouseInbound.msg.loadConfirmPreviewFailed'));
-        }
-        setSimpleConfirmPreviewDetail(detail);
-        simpleConfirmReceiverHook.restoreReceiver(resolveInboundConfirmReceiverFromDetail(detail));
-        const rawDate = resolveInboundHubDateRaw({
-          ...detail,
-          receipt_type: record.receipt_type,
-        } as InboundOrder);
-        if (rawDate != null && String(rawDate).trim() !== '') {
-          const parsed = dayjs(String(rawDate));
-          setSimpleConfirmDocumentDate(parsed.isValid() ? parsed.startOf('day') : null);
-        } else {
-          setSimpleConfirmDocumentDate(null);
-        }
-      } catch (error: unknown) {
-        const err = error as { message?: string };
-        messageApi.error(err?.message || t('app.kuaizhizao.warehouseInbound.msg.loadConfirmPreviewFailed'));
-        resetSimpleConfirmPreview();
-      } finally {
-        setSimpleConfirmPreviewLoading(false);
-      }
-    },
-    [messageApi, resetSimpleConfirmPreview, simpleConfirmReceiverHook, t],
-  );
-
-  const submitSimpleConfirmPreview = useCallback(async () => {
-    const record = simpleConfirmPreviewTarget;
-    if (!record?.id || !simpleConfirmPreviewDetail) return;
-    const receiverPayload = buildInboundConfirmReceiverPayload(simpleConfirmReceiverHook);
-    if (!receiverPayload.receiver_id && !receiverPayload.receiver_name) {
-      messageApi.warning(t('app.kuaizhizao.warehouseInbound.msg.selectReceiverRequired'));
-      return;
-    }
-    const confirmPayload = {
-      ...receiverPayload,
-      ...(simpleConfirmDocumentDate?.isValid()
-        ? { receipt_time: toApiBusinessDocumentDateTime(simpleConfirmDocumentDate) }
-        : {}),
-    };
-    setSimpleConfirmPreviewSubmitting(true);
-    try {
-      const id = String(record.id);
-      if (record.receipt_type === 'sales_return') {
-        await warehouseApi.salesReturn.confirm(id, confirmPayload);
-        messageApi.success(t('app.kuaizhizao.warehouseInbound.msg.salesReturnConfirmed'));
-      } else if (record.receipt_type === 'other_inbound') {
-        await warehouseApi.otherInbound.confirm(id, confirmPayload);
-        messageApi.success(t('app.kuaizhizao.warehouseInbound.msg.otherInboundConfirmed'));
-      } else if (record.receipt_type === 'material_return') {
-        await warehouseApi.materialReturn.confirm(id, confirmPayload);
-        messageApi.success(t('app.kuaizhizao.warehouseInbound.msg.materialReturnConfirmed'));
-      } else if (record.receipt_type === 'outsource_receipt') {
-        await outsourceMaterialReceiptApi.complete(id, confirmPayload);
-        messageApi.success(t('app.kuaizhizao.warehouseInbound.msg.outsourceReceiptConfirmed'));
-      } else {
-        throw new Error(t('app.kuaizhizao.warehouseInbound.msg.unsupportedReceiptType'));
-      }
-      resetSimpleConfirmPreview();
-      invalidateMenuBadgeCounts();
-      await actionRef.current?.reload?.();
-      if (currentOrder?.id === record.id && currentOrder?.receipt_type === record.receipt_type) {
-        setDetailDrawerVisible(false);
-        setCurrentOrder(null);
-      }
-      setInboundTrackingRefreshKey((k) => k + 1);
-    } catch (error: unknown) {
-      const err = error as { message?: string; response?: { data?: { detail?: unknown } } };
-      messageApi.error(
-        formatApiErrorDetail(err?.response?.data?.detail) ||
-          err?.message ||
-          t('app.kuaizhizao.warehouseInbound.msg.confirmFailed'),
-      );
-    } finally {
-      setSimpleConfirmPreviewSubmitting(false);
-    }
-  }, [
-    currentOrder?.id,
-    currentOrder?.receipt_type,
-    invalidateMenuBadgeCounts,
-    messageApi,
-    resetSimpleConfirmPreview,
-    simpleConfirmDocumentDate,
-    simpleConfirmPreviewDetail,
-    simpleConfirmPreviewTarget,
-    simpleConfirmReceiverHook,
-    t,
-  ]);
 
   const handleConfirm = async (record: InboundOrder) => {
     if (!(inboundPerms.canAction?.('execute') ?? false)) {
@@ -1631,7 +1166,6 @@ const InboundPage: React.FC<InboundHubPageProps> = ({
       );
       return;
     }
-    const code = record.receipt_code || record.return_code || '';
     if (record.receipt_type === 'customer_material') {
       await openCustomerMaterialIqcReview(record);
       return;
@@ -1640,19 +1174,14 @@ const InboundPage: React.FC<InboundHubPageProps> = ({
       record.receipt_type === 'sales_return' ||
       record.receipt_type === 'other_inbound' ||
       record.receipt_type === 'material_return' ||
-      record.receipt_type === 'outsource_receipt'
+      record.receipt_type === 'outsource_receipt' ||
+      record.receipt_type === 'production_return'
     ) {
-      await openSimpleConfirmPreview(record);
-      return;
-    }
-    if (
-      record.receipt_type === 'outsource_material_return' ||
-      record.receipt_type === 'outsource_product_return'
-    ) {
-      messageApi.warning(
-        inboundConfirmCapabilityReasonMessage(record, t) ||
-          t('app.kuaizhizao.warehouseInbound.msg.useConfirmPreviewForOutsource'),
-      );
+      getAntdModal().confirm({
+        title: t('app.kuaizhizao.warehouseInbound.action.confirmInbound'),
+        content: t('app.kuaizhizao.warehouseInbound.simpleConfirmPreview.description'),
+        onOk: () => executeStoredInboundConfirm(record),
+      });
       return;
     }
     await openConfirmPreview(record);
@@ -2509,144 +2038,15 @@ const InboundPage: React.FC<InboundHubPageProps> = ({
 
   const inboundDetailLineColumns = useMemo(() => {
     if (!currentOrder) return [];
-    const materialCols = buildInboundDetailMaterialCols(t);
-    if (currentOrder.receipt_type === 'production_return') {
-      return appendWarehouseLineAmountColumns(
-        [
-          ...materialCols,
-          {
-            title: t('common.unit'),
-            dataIndex: 'material_unit',
-            width: 72,
-            render: (_: unknown, row: InboundOrderItem) => renderInboundDetailUnitCell(row),
-          },
-          {
-            title: t('app.kuaizhizao.warehouseInbound.col.returnQty'),
-            dataIndex: 'return_quantity',
-            width: 120,
-            align: 'right' as const,
-            render: (_: unknown, row: InboundOrderItem) =>
-              renderWarehouseLineQuantity(row.return_quantity, row.material_unit ?? row.unit),
-          },
-          { title: t('app.kuaizhizao.warehouseInbound.col.warehouseName'), dataIndex: 'warehouse_name', width: 120, ellipsis: true },
-          { title: t('app.kuaizhizao.warehouseInbound.col.locationCode'), dataIndex: 'location_code', width: 100, ellipsis: true, render: (v: unknown) => (v ? String(v) : '—') },
-          { title: t('app.kuaizhizao.warehouseInbound.col.batchNumber'), dataIndex: 'batch_number', width: 100, ellipsis: true, render: (v: unknown) => (v ? String(v) : '—') },
-        ],
-        t,
-        showAmount,
-      );
-    }
-    if (currentOrder.receipt_type === 'purchase') {
-      return appendWarehouseLineAmountColumns(
-        [
-          ...materialCols,
-          {
-            title: t('app.kuaizhizao.warehouseInbound.col.actualQty'),
-            dataIndex: 'receipt_quantity',
-            width: 140,
-            align: 'right' as const,
-            render: (_: unknown, row: InboundOrderItem) => formatQuantity(row.receipt_quantity),
-          },
-          {
-            title: t('common.unit'),
-            dataIndex: 'material_unit',
-            width: 72,
-            render: (_: unknown, row: InboundOrderItem) => renderInboundDetailUnitCell(row),
-          },
-          { title: t('app.kuaizhizao.warehouseInbound.col.locationCode'), dataIndex: 'location_code', width: 100, ellipsis: true, render: (v: unknown) => (v ? String(v) : '—') },
-          { title: t('app.kuaizhizao.warehouseInbound.col.batchNumber'), dataIndex: 'batch_number', width: 100, ellipsis: true, render: (v: unknown) => (v ? String(v) : '—') },
-          {
-            title: t('app.kuaizhizao.warehouseInbound.col.serialNo'),
-            dataIndex: 'serial_numbers',
-            width: 88,
-            render: (v: unknown) => renderInboundDetailSerialCell(t, v),
-          },
-        ],
-        t,
-        showAmount,
-        -3,
-      );
-    }
-    if (currentOrder.receipt_type === 'outsource_receipt') {
-      return appendWarehouseLineAmountColumns(
-        [
-          ...materialCols,
-          {
-            title: t('app.kuaizhizao.warehouseInbound.col.thisReceiptOutsource'),
-            dataIndex: 'receipt_quantity',
-            width: 100,
-            align: 'right' as const,
-            render: (_: unknown, row: InboundOrderItem) => formatQuantity(row.receipt_quantity),
-          },
-          {
-            title: t('app.kuaizhizao.warehouseInbound.col.qualified'),
-            dataIndex: 'qualified_quantity',
-            width: 88,
-            align: 'right' as const,
-            render: (v: unknown) => formatQuantity(v),
-          },
-          {
-            title: t('app.kuaizhizao.warehouseInbound.col.unqualified'),
-            dataIndex: 'unqualified_quantity',
-            width: 88,
-            align: 'right' as const,
-            render: (v: unknown) => formatQuantity(v),
-          },
-          {
-            title: t('app.kuaizhizao.warehouseInbound.col.processWaste'),
-            dataIndex: 'process_waste_qty',
-            width: 72,
-            align: 'right' as const,
-            render: (v: unknown) => formatQuantity(v),
-          },
-          {
-            title: t('app.kuaizhizao.warehouseInbound.col.materialWaste'),
-            dataIndex: 'material_waste_qty',
-            width: 72,
-            align: 'right' as const,
-            render: (v: unknown) => formatQuantity(v),
-          },
-          {
-            title: t('common.unit'),
-            dataIndex: 'material_unit',
-            width: 72,
-            render: (_: unknown, row: InboundOrderItem) => renderInboundDetailUnitCell(row),
-          },
-          { title: t('app.kuaizhizao.warehouseInbound.col.locationCode'), dataIndex: 'location_code', width: 100, ellipsis: true, render: (v: unknown) => (v ? String(v) : '—') },
-          { title: t('app.kuaizhizao.warehouseInbound.col.batchNumber'), dataIndex: 'batch_number', width: 100, ellipsis: true, render: (v: unknown) => (v ? String(v) : '—') },
-        ],
-        t,
-        true,
-      );
-    }
-    return appendWarehouseLineAmountColumns(
-      [
-        ...materialCols,
-        {
-          title: t('common.quantity'),
-          dataIndex: 'receipt_quantity',
-          width: 100,
-          align: 'right' as const,
-          render: (_: unknown, row: InboundOrderItem) =>
-            formatQuantity(resolveInboundHubLineQuantity(row as Record<string, unknown>)),
-        },
-        {
-          title: t('common.unit'),
-          dataIndex: 'material_unit',
-          width: 72,
-          render: (_: unknown, row: InboundOrderItem) => renderInboundDetailUnitCell(row),
-        },
-        { title: t('app.kuaizhizao.warehouseInbound.col.locationCode'), dataIndex: 'location_code', width: 100, ellipsis: true, render: (v: unknown) => (v ? String(v) : '—') },
-        { title: t('app.kuaizhizao.warehouseInbound.col.batchNumber'), dataIndex: 'batch_number', width: 100, ellipsis: true, render: (v: unknown) => (v ? String(v) : '—') },
-      ],
+    return buildInboundHubDetailLineColumns({
       t,
+      receiptType: currentOrder.receipt_type,
+      trackingFlags,
       showAmount,
-    );
-  }, [
-    currentOrder,
-    t,
-    showAmount,
-  ]);
+      renderUnitCell: renderInboundDetailUnitCell,
+      renderLineQuantity: (qty, unit) => renderWarehouseLineQuantity(qty, unit),
+    });
+  }, [currentOrder, t, showAmount, trackingFlags]);
 
   return (
     <ListPageTemplate>
@@ -2790,21 +2190,46 @@ const InboundPage: React.FC<InboundHubPageProps> = ({
           listRowsRef.current = next;
         }}
         toolBarRender={() => {
-          if (!inboundPullMenuSpecs.length && !enablePurchaseBlankCreate) return [];
-          const pullMenuItems = buildKuaizhizaoPullCreateMenuItems(t, inboundPullMenuSpecs);
-          if (enablePurchaseBlankCreate && inboundPullMenuSpecs.length) {
+          const pullMenuItems = [
+            ...(productionInboundDualBlankCreate
+              ? [
+                  {
+                    key: 'inbound-blank-semi-finished-goods',
+                    label: t('app.kuaizhizao.warehouseInbound.createSemiFinishedGoodsReceipt'),
+                    onClick: () => openProductionBlankCreate('semi_finished_goods'),
+                  },
+                ]
+              : []),
+            ...buildKuaizhizaoPullCreateMenuItems(t, inboundPullMenuSpecs),
+          ];
+          const blankCreateEnabled = enablePurchaseBlankCreate || enableFinishedGoodsBlankCreate;
+          if (!inboundPullMenuSpecs.length && !blankCreateEnabled) return [];
+          const createLabel = enablePurchaseBlankCreate
+            ? purchaseCreateButtonLabel
+            : finishedGoodsCreateButtonLabel;
+          if (blankCreateEnabled && inboundPullMenuSpecs.length) {
             return [
               <UniPullCreateToolbar
-                key="inbound-purchase-blank-create"
-                compactKey="inbound-purchase-blank-create"
+                key="inbound-blank-create-with-pull"
+                compactKey={
+                  enablePurchaseBlankCreate
+                    ? 'inbound-purchase-blank-create'
+                    : 'inbound-finished-goods-blank-create'
+                }
                 createIcon={<PlusOutlined />}
-                createLabel={purchaseCreateButtonLabel}
+                createLabel={createLabel}
                 onCreate={handleCreate}
                 menuItems={pullMenuItems}
               />,
             ];
           }
-          if (!inboundPullMenuSpecs.length) return [];
+          if (blankCreateEnabled) {
+            return [
+              <Button key="inbound-blank-create-only" type="primary" icon={<PlusOutlined />} onClick={handleCreate}>
+                {createLabel}
+              </Button>,
+            ];
+          }
           return [
             <UniPullLoadButton
               key="inbound-pull-load"
@@ -2839,371 +2264,6 @@ const InboundPage: React.FC<InboundHubPageProps> = ({
     actionRef.current?.reload();
         }}
       />
-
-      <Modal
-        title={
-          purchaseConfirmPreviewDetail?.receipt_type === 'production_return'
-            ? t('app.kuaizhizao.warehouseInbound.confirmPreview.titleReturn')
-            : t('app.kuaizhizao.warehouseInbound.confirmPreview.titleInbound')
-        }
-        open={purchaseConfirmPreviewOpen}
-        onCancel={() => {
-          if (!purchaseConfirmPreviewSubmitting) resetPurchaseConfirmPreview();
-        }}
-        onOk={submitConfirmPreview}
-        confirmLoading={purchaseConfirmPreviewSubmitting}
-        width={MODAL_CONFIG.EXTRA_LARGE_WIDTH}
-        style={{ maxWidth: 'min(1400px, calc(100vw - 48px))' }}
-        okText={
-          purchaseConfirmPreviewDetail?.receipt_type === 'production_return' ? t('app.kuaizhizao.warehouseInbound.action.confirmReturn') : t('app.kuaizhizao.warehouseInbound.action.confirmInbound')
-        }
-        destroyOnHidden
-      >
-        <Spin spinning={purchaseConfirmPreviewLoading}>
-          <p style={{ marginBottom: 12, color: '#666' }}>
-            {t('app.kuaizhizao.warehouseInbound.confirmPreview.description')}
-          </p>
-          <Table
-            size="small"
-            pagination={false}
-            scroll={{ x: 1000 }}
-            rowKey={(r) => (r.id != null ? String(r.id) : `m-${r.material_id}`)}
-            dataSource={(purchaseConfirmPreviewDetail?.items || []) as InboundOrderItem[]}
-            columns={filterWarehouseTrackingColumns(
-              [
-              { title: t('app.kuaizhizao.warehouseInbound.col.materialCode'), dataIndex: 'material_code', width: 100, ellipsis: true },
-              { title: t('app.kuaizhizao.warehouseInbound.col.materialName'), dataIndex: 'material_name', width: 150, ellipsis: true },
-              {
-                title: t('app.kuaizhizao.warehouseInbound.col.warehouse'),
-                dataIndex: 'warehouse_id',
-                width: 150,
-                render: (_: unknown, row: InboundOrderItem) => {
-                  if (row.id == null) return '-';
-                  const rid = Number(row.id);
-                  const materialId = Number(row.material_id ?? 0);
-                  return (
-                    <PurchaseInboundLineWarehouseCell
-                      materialId={materialId > 0 ? materialId : undefined}
-                      warehouseId={purchaseConfirmLineWh[rid]}
-                      disabled={purchaseConfirmPreviewLoading}
-                      placeholder={t('app.kuaizhizao.warehouseInbound.field.select')}
-                      onChange={(nv, wh) => {
-                        if (nv == null) return;
-                        setPurchaseConfirmLineWh((prev) => ({ ...prev, [rid]: nv }));
-                        setPurchaseConfirmLineWhName((prev) => ({
-                          ...prev,
-                          [rid]: wh?.name ?? prev[rid] ?? '',
-                        }));
-                        setPurchaseConfirmLineLoc((prev) => {
-                          const next = { ...prev };
-                          delete next[rid];
-                          return next;
-                        });
-                        setPurchaseConfirmLineLocCode((prev) => {
-                          const next = { ...prev };
-                          delete next[rid];
-                          return next;
-                        });
-                      }}
-                    />
-                  );
-                },
-              },
-              {
-                title: t('app.kuaizhizao.warehouseInbound.col.location'),
-                dataIndex: 'location_id',
-                width: 150,
-                render: (_: unknown, row: InboundOrderItem) => {
-                  if (row.id == null) return '-';
-                  const rid = Number(row.id);
-                  const wh = purchaseConfirmLineWh[rid];
-                  const materialId = Number(row.material_id ?? 0);
-                  return (
-                    <PurchaseInboundLineLocationCell
-                      materialId={materialId > 0 ? materialId : undefined}
-                      warehouseId={wh}
-                      locationId={purchaseConfirmLineLoc[rid]}
-                      disabled={purchaseConfirmPreviewLoading}
-                      selectWarehouseFirstPlaceholder={t(
-                        'app.kuaizhizao.warehouseInbound.field.selectWarehouseFirst',
-                      )}
-                      selectLocationPlaceholder={t('app.kuaizhizao.warehouseInbound.field.selectLocation')}
-                      onChange={(v, loc) => {
-                        setPurchaseConfirmLineLoc((prev) => ({ ...prev, [rid]: v ?? undefined }));
-                        setPurchaseConfirmLineLocCode((prev) => {
-                          const next = { ...prev };
-                          if (v == null) delete next[rid];
-                          else next[rid] = loc?.code ?? '';
-                          return next;
-                        });
-                      }}
-                    />
-                  );
-                },
-              },
-              {
-                title: t('app.kuaizhizao.warehouseInbound.col.actualQty'),
-                dataIndex: 'receipt_quantity',
-                width: 100,
-                align: 'right' as const,
-                render: (_: unknown, row: InboundOrderItem) => {
-                  if (row.id == null) return '-';
-                  const rid = Number(row.id);
-                  return (
-                    <InputNumber
-                      min={0.01}
-                      precision={quantityDecimals}
-                      value={purchaseConfirmPreviewQty[rid]}
-                      onChange={(v) =>
-                        setPurchaseConfirmPreviewQty((prev) => ({ ...prev, [rid]: Number(v) || 0 }))
-                      }
-                      style={{ width: 88 }}
-                      size="small"
-                    />
-                  );
-                },
-              },
-              {
-                title: t('common.unit'),
-                dataIndex: 'material_unit',
-                width: 72,
-                render: (_: unknown, row: InboundOrderItem) => {
-                  if (row.material_id == null) return '-';
-                  return (
-                    <MaterialUnitSelect
-                      materialId={row.material_id}
-                      value={row.material_unit ?? row.unit}
-                      size="small"
-                      disabled
-                      noStyle
-                    />
-                  );
-                },
-              },
-              {
-                title: t('app.kuaizhizao.warehouseInbound.col.batchNo'),
-                key: 'batch_number',
-                dataIndex: 'batch_number',
-                width: 138,
-                render: (_: unknown, row: InboundOrderItem) => {
-                  if (row.id == null) return '-';
-                  const rid = Number(row.id);
-                  return (
-                    <Input
-                      placeholder={t('app.kuaizhizao.warehouseInbound.field.optional')}
-                      value={purchaseConfirmPreviewBatch[rid] ?? ''}
-                      onChange={(e) =>
-                        setPurchaseConfirmPreviewBatch((prev) => ({ ...prev, [rid]: e.target.value }))
-                      }
-                      size="small"
-                    />
-                  );
-                },
-              },
-              {
-                title: t('app.kuaizhizao.warehouseInbound.col.serialNo'),
-                key: 'serial_numbers',
-                dataIndex: 'serial_numbers',
-                width: 150,
-                render: (_: unknown, row: InboundOrderItem) => {
-                  if (row.id == null) return '-';
-                  const rid = Number(row.id);
-                  const meta = purchaseConfirmMaterialMeta[rid];
-                  if (!isMaterialSerialEntryEnabled(trackingFlags, meta?.serialManaged)) return '—';
-                  const qty = Number(
-                    purchaseConfirmPreviewQty[rid] ?? row.receipt_quantity ?? row.return_quantity ?? 0,
-                  );
-                  const serials = purchaseConfirmPreviewSerial[rid] ?? [];
-                  return (
-                    <SerialNumbersImportTrigger
-                      serials={serials}
-                      expectedCount={qty > 0 ? qty : undefined}
-                      materialLabel={row.material_code || row.material_name}
-                      generateLoading={purchaseConfirmGeneratingSerialId === rid}
-                      onSerialsChange={(next) =>
-                        setPurchaseConfirmPreviewSerial((prev) => ({ ...prev, [rid]: next }))
-                      }
-                      onGenerate={
-                        qty > 0 && !purchaseConfirmPreviewLoading
-                          ? () => handleConfirmPreviewGenerateSerial(rid, qty)
-                          : undefined
-                      }
-                    />
-                  );
-                },
-              },
-            ],
-              trackingFlags,
-            )}
-          />
-          <Form layout="vertical" style={{ marginTop: 16, marginBottom: 0 }} requiredMark={false}>
-            <Row gutter={16}>
-              <Col xs={24} sm={12} md={8}>
-                <Form.Item label={t('app.kuaizhizao.warehouseInbound.field.documentDate')}>
-                  <DatePicker
-                    style={{ width: '100%' }}
-                    value={purchaseConfirmDocumentDate}
-                    onChange={(v) => setPurchaseConfirmDocumentDate(v ? v.startOf('day') : null)}
-                    disabled={purchaseConfirmPreviewLoading || purchaseConfirmPreviewSubmitting}
-                  />
-                </Form.Item>
-              </Col>
-              <Col xs={24} sm={12} md={8}>
-                <InboundEntryReceiverField
-                  hook={purchaseConfirmReceiverHook}
-                  label={
-                    purchaseConfirmPreviewDetail?.receipt_type === 'production_return'
-                      ? t('app.kuaizhizao.warehouseInbound.field.returner')
-                      : t('app.kuaizhizao.warehouseInbound.field.receiver')
-                  }
-                />
-              </Col>
-            </Row>
-          </Form>
-          {purchaseConfirmPreviewDetail?.receipt_type === 'production_return' ? (
-            <ProForm
-              formRef={productionReturnConfirmFormRef}
-              submitter={false}
-              layout="vertical"
-              style={{ marginTop: 16 }}
-            >
-              <CustomFieldsFormSection
-                customFields={productionReturnFormCustomFields}
-                customFieldValues={productionReturnFormCustomFieldValues}
-                gridColumns={1}
-              />
-            </ProForm>
-          ) : null}
-        </Spin>
-      </Modal>
-
-      <Modal
-        title={
-          simpleConfirmPreviewTarget?.receipt_type === 'sales_return'
-            ? t('app.kuaizhizao.warehouseInbound.confirm.salesReturn.title')
-            : simpleConfirmPreviewTarget?.receipt_type === 'other_inbound'
-              ? t('app.kuaizhizao.warehouseInbound.confirm.otherInbound.title')
-              : simpleConfirmPreviewTarget?.receipt_type === 'material_return'
-                ? t('app.kuaizhizao.warehouseInbound.confirm.materialReturn.title')
-                : t('app.kuaizhizao.warehouseInbound.confirm.outsourceReceipt.title')
-        }
-        open={simpleConfirmPreviewOpen}
-        onCancel={() => {
-          if (!simpleConfirmPreviewSubmitting) resetSimpleConfirmPreview();
-        }}
-        onOk={() => void submitSimpleConfirmPreview()}
-        confirmLoading={simpleConfirmPreviewSubmitting}
-        width={MODAL_CONFIG.EXTRA_LARGE_WIDTH}
-        style={{ maxWidth: 'min(1400px, calc(100vw - 48px))' }}
-        okText={
-          simpleConfirmPreviewTarget?.receipt_type === 'production_return'
-            ? t('app.kuaizhizao.warehouseInbound.action.confirmReturn')
-            : t('app.kuaizhizao.warehouseInbound.action.confirmInbound')
-        }
-        destroyOnHidden
-        okButtonProps={{
-          disabled: simpleConfirmPreviewLoading || !simpleConfirmPreviewDetail,
-        }}
-      >
-        <Spin spinning={simpleConfirmPreviewLoading}>
-          <p style={{ marginBottom: 12, color: '#666' }}>
-            {t('app.kuaizhizao.warehouseInbound.simpleConfirmPreview.description')}
-          </p>
-          {simpleConfirmPreviewTarget?.receipt_type === 'outsource_receipt' ? (
-            <Descriptions
-              size="small"
-              column={2}
-              items={[
-                {
-                  key: 'code',
-                  label: t('app.kuaizhizao.warehouseInbound.col.docNo'),
-                  children: String(simpleConfirmPreviewDetail?.code || simpleConfirmPreviewTarget.receipt_code || '—'),
-                },
-                {
-                  key: 'quantity',
-                  label: t('common.quantity'),
-                  children: String(simpleConfirmPreviewDetail?.quantity ?? simpleConfirmPreviewTarget.total_quantity ?? '—'),
-                },
-                {
-                  key: 'warehouse',
-                  label: t('app.kuaizhizao.warehouseInbound.col.warehouse'),
-                  children: String(
-                    simpleConfirmPreviewDetail?.warehouse_name || simpleConfirmPreviewTarget.warehouse_name || '—',
-                  ),
-                },
-              ]}
-            />
-          ) : (
-            <Table
-              size="small"
-              pagination={false}
-              scroll={{ x: 720 }}
-              rowKey={(row, index) => String((row as { id?: number }).id ?? index)}
-              dataSource={
-                Array.isArray(simpleConfirmPreviewDetail?.items)
-                  ? (simpleConfirmPreviewDetail?.items as Record<string, unknown>[])
-                  : []
-              }
-              locale={{ emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} /> }}
-              columns={[
-                {
-                  title: t('app.kuaizhizao.warehouseInbound.col.materialCode'),
-                  dataIndex: 'material_code',
-                  width: 120,
-                  ellipsis: true,
-                },
-                {
-                  title: t('app.kuaizhizao.warehouseInbound.col.materialName'),
-                  dataIndex: 'material_name',
-                  width: 160,
-                  ellipsis: true,
-                },
-                {
-                  title: t('common.quantity'),
-                  key: 'qty',
-                  width: 100,
-                  align: 'right',
-                  render: (_: unknown, row: Record<string, unknown>) =>
-                    resolveInboundHubLineQuantity(row) ?? 0,
-                },
-                {
-                  title: t('app.kuaizhizao.warehouseInbound.col.warehouse'),
-                  dataIndex: 'warehouse_name',
-                  width: 140,
-                  ellipsis: true,
-                  render: (v: unknown, row: Record<string, unknown>) =>
-                    String(v || simpleConfirmPreviewDetail?.warehouse_name || simpleConfirmPreviewTarget?.warehouse_name || '—'),
-                },
-              ]}
-            />
-          )}
-          <Form layout="vertical" style={{ marginTop: 16, marginBottom: 0 }} requiredMark={false}>
-            <Row gutter={16}>
-              <Col xs={24} sm={12} md={8}>
-                <Form.Item label={t('app.kuaizhizao.warehouseInbound.field.documentDate')}>
-                  <DatePicker
-                    style={{ width: '100%' }}
-                    value={simpleConfirmDocumentDate}
-                    onChange={(v) => setSimpleConfirmDocumentDate(v ? v.startOf('day') : null)}
-                    disabled={simpleConfirmPreviewLoading || simpleConfirmPreviewSubmitting}
-                  />
-                </Form.Item>
-              </Col>
-              <Col xs={24} sm={12} md={8}>
-                <InboundEntryReceiverField
-                  hook={simpleConfirmReceiverHook}
-                  label={
-                    simpleConfirmPreviewTarget?.receipt_type === 'sales_return' ||
-                    simpleConfirmPreviewTarget?.receipt_type === 'material_return'
-                      ? t('app.kuaizhizao.warehouseInbound.field.returner')
-                      : t('app.kuaizhizao.warehouseInbound.field.receiver')
-                  }
-                />
-              </Col>
-            </Row>
-          </Form>
-        </Spin>
-      </Modal>
 
       <InboundDetailDrawer
         open={detailDrawerVisible}
@@ -3374,6 +2434,15 @@ const InboundPage: React.FC<InboundHubPageProps> = ({
         navigate={navigate}
         onCancel={handleFqcReviewCancel}
         onContinue={() => void handleFqcReviewContinue()}
+      />
+      <FinishedGoodsReceiptCreateModal
+        open={finishedGoodsReceiptCreateOpen}
+        receiptKind={productionBlankReceiptKind}
+        onClose={() => setFinishedGoodsReceiptCreateOpen(false)}
+        onSuccess={() => {
+          invalidateMenuBadgeCounts();
+          actionRef.current?.reload();
+        }}
       />
       <PurchaseReceiptCreateModal
         open={purchaseReceiptCreateOpen || editModalRecord?.receipt_type === 'purchase'}

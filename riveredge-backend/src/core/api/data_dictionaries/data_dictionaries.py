@@ -195,13 +195,16 @@ async def get_dictionary_by_code(
     Raises:
         HTTPException: 当字典不存在时抛出
     """
-    dictionary = await DataDictionaryService.get_dictionary_by_code(
-        tenant_id=tenant_id,
-        code=code
-    )
+    from core.config.system_dictionaries import SYSTEM_DICTIONARIES
 
-    if not dictionary:
+    is_system_preset = any(d.get("code") == code for d in SYSTEM_DICTIONARIES)
+    if is_system_preset:
         dictionary = await DataDictionaryService.ensure_system_dictionary_exists(
+            tenant_id=tenant_id,
+            code=code,
+        )
+    else:
+        dictionary = await DataDictionaryService.get_dictionary_by_code(
             tenant_id=tenant_id,
             code=code,
         )

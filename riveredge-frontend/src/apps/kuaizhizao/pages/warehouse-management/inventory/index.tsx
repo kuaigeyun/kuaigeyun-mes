@@ -46,7 +46,10 @@ interface InventoryItem {
   texture?: string | null;
   model?: string | null;
   material_unit?: string | null;
+  inventory_unit?: string | null;
+  base_unit?: string | null;
   quantity: number;
+  base_quantity?: number;
   in_transit_quantity?: number;
   in_transit_breakdown?: InTransitBreakdown | null;
   alert_status?: string | null;
@@ -381,16 +384,18 @@ const InventoryPage: React.FC = () => {
             render: (_, r) => renderCell(r.texture),
           },
           {
-            title: t('common.unit'),
-            dataIndex: 'material_unit',
-            width: 96,
-            minWidth: 96,
+            title: t('app.kuaizhizao.warehouseInventory.colInventoryUnit'),
+            dataIndex: 'inventory_unit',
+            key: 'inventory_unit',
+            width: 88,
+            minWidth: 88,
             uniTableKeepWidth: true,
             resizable: false,
             align: 'left',
             hideInSearch: true,
-            // 单位只在本列展示；库存数量列只出数字，避免长短单位把右对齐数量顶歪
-            render: (_, r) => <MaterialUnitLabel value={r.material_unit} />,
+            render: (_, r) => (
+              <MaterialUnitLabel value={r.inventory_unit ?? r.material_unit} />
+            ),
           },
           {
             title: t('app.kuaizhizao.warehouseReports.colStockQty'),
@@ -404,6 +409,37 @@ const InventoryPage: React.FC = () => {
             sorter: true,
             render: (_, record) => {
               const qty = Number(record.quantity || 0);
+              return (
+                <span style={{ color: qty <= 0 ? '#ff4d4f' : undefined }}>
+                  {formatQuantity(qty)}
+                </span>
+              );
+            },
+          },
+          {
+            title: t('app.kuaizhizao.warehouseInventory.colBaseUnit'),
+            dataIndex: 'base_unit',
+            key: 'base_unit',
+            width: 88,
+            minWidth: 88,
+            uniTableKeepWidth: true,
+            resizable: false,
+            align: 'left',
+            hideInSearch: true,
+            render: (_, r) => <MaterialUnitLabel value={r.base_unit} />,
+          },
+          {
+            title: t('app.kuaizhizao.warehouseInventory.colBaseQuantity'),
+            dataIndex: 'base_quantity',
+            key: 'base_quantity',
+            width: 110,
+            minWidth: 110,
+            uniTableKeepWidth: true,
+            resizable: false,
+            align: 'right',
+            hideInSearch: true,
+            render: (_, record) => {
+              const qty = Number(record.base_quantity ?? record.quantity ?? 0);
               return (
                 <span style={{ color: qty <= 0 ? '#ff4d4f' : undefined }}>
                   {formatQuantity(qty)}
@@ -565,7 +601,7 @@ const InventoryPage: React.FC = () => {
         viewTypes={['table', 'help']}
           helpViewConfig={buildListPageHelpViewConfig('kuaizhizao.inventory')}
         headerActions={tableHeaderActions}
-        columnPersistenceId="apps.kuaizhizao.pages.warehouse-management.inventory-width-v9"
+        columnPersistenceId="apps.kuaizhizao.pages.warehouse-management.inventory-width-v10-dual-unit"
         actionRef={actionRef}
         columns={columns}
         request={fetchInventory}

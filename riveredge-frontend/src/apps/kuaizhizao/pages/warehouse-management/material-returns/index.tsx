@@ -7,12 +7,12 @@
  * @date 2026-02-19
  */
 
-import React, { useRef, useState, useEffect, useMemo } from 'react';
+import React, { useRef, useState, useEffect, useMemo, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 import { useInvalidateMenuBadgeCounts } from '../../../../../hooks/useInvalidateMenuBadgeCounts';
 import { ActionType, ProColumns, ProDescriptionsItemProps, ProFormItem, ProFormTextArea } from '@ant-design/pro-components';
-import { App, Button, Col, Descriptions, Form, InputNumber, Modal, Row, Table, Tag, Typography } from 'antd';
+import { App, Button, Col, Descriptions, Form, InputNumber, Modal, Row, Select, Table, Tag, Typography } from 'antd';
 import { EyeOutlined, CheckCircleOutlined, DeleteOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import { UniTable } from '../../../../../components/uni-table';
@@ -49,6 +49,16 @@ import { withSingleNewShortcutHint } from '../../../../../utils/globalNewShortcu
 import { SUBMIT_SHORTCUT_HINT } from '../../../../../utils/globalSubmitShortcut';
 import { ROUTES } from '../../../constants/routes';
 import { buildDocumentListHelpViewConfig, DOCUMENT_LIST_HELP_KEYS } from '../../../../../components/page-help-wiki';
+import { fetchMaterialForUnitSelectCache } from '../../../../../components/material-unit-select';
+import { getPopupContainerInModal } from '../../../../../utils/modalEventIsolation';
+import {
+  filterWarehouseTrackingColumns,
+  isMaterialBatchEntryEnabled,
+  useWarehouseTrackingFlags,
+} from '../shared/warehouseTrackingFlags';
+import { useWarehouseLocationOptions } from '../../../hooks/useWarehouseLocationOptions';
+import { runInboundHubConfirmFromRecord } from '../inbound/inboundHubRunConfirm';
+import { formatApiErrorDetail } from '../../../../../services/api';
 interface MaterialReturn {
   id?: number;
   tenant_id?: number;
@@ -94,7 +104,18 @@ interface BorrowItemForReturn {
   returned_quantity: number;
   warehouse_id: number;
   warehouse_name: string;
+  location_id?: number;
+  location_code?: string;
+  batch_number?: string;
+  batch_managed?: boolean;
 }
+
+type ReturnLineTrackingDraft = {
+  location_code?: string;
+  location_id?: number;
+  batch_number?: string;
+  batch_managed?: boolean;
+};
 
 const MaterialReturnsPage: React.FC = () => {
   const { t } = useTranslation();
@@ -115,6 +136,13 @@ const MaterialReturnsPage: React.FC = () => {
   const [borrowLoading, setBorrowLoading] = useState(false);
   const [selectedBorrowDetail, setSelectedBorrowDetail] = useState<{ borrow_id: number; borrow_code: string; warehouse_id: number; warehouse_name: string; items: BorrowItemForReturn[] } | null>(null);
   const [returnQuantities, setReturnQuantities] = useState<Record<number, number>>({});
+  const [returnLineTracking, setReturnLineTracking] = useState<Record<number, ReturnLineTrackingDraft>>({});
+  const trackingFlags = useWarehouseTrackingFlags();
+  const {
+    locationOptions,
+    updateSelectedWarehouseId,
+    resetSelectedWarehouseId,
+  } = useWarehouseLocationOptions();
 
   useEffect(() => {
     const load = async () => {
@@ -143,42 +171,73 @@ const MaterialReturnsPage: React.FC = () => {
     load();
   }, [createModalVisible]);
 
+  const resolveBorrowItemBatchManaged = useCallback(
+    async (materialId: number) => {
+      const m = await fetchMaterialForUnitSelectCache(materialId);
+      return isMaterialBatchEntryEnabled(trackingFlags, m?.batchManaged);
+    },
+    [trackingFlags],
+  );
+
   const onBorrowSelect = async (borrowId: number) => {
     if (!borrowId) {
       setSelectedBorrowDetail(null);
       setReturnQuantities({});
+      setReturnLineTracking({});
+      resetSelectedWarehouseId();
       return;
     }
     try {
       const detail = await warehouseApi.materialBorrow.get(borrowId.toString());
       const items = (detail as any).items || [];
-      const borrowItems: BorrowItemForReturn[] = items.map((it: any) => ({
-        id: it.id,
-        material_id: it.material_id,
-        material_code: it.material_code,
-        material_name: it.material_name,
-        material_unit: it.material_unit,
-        borrow_quantity: it.borrow_quantity ?? 0,
-        returned_quantity: it.returned_quantity ?? 0,
-        warehouse_id: it.warehouse_id ?? (detail as any).warehouse_id,
-        warehouse_name: it.warehouse_name ?? (detail as any).warehouse_name,
-      }));
+      const whId = (detail as any).warehouse_id;
+      updateSelectedWarehouseId(whId);
+      const borrowItems: BorrowItemForReturn[] = await Promise.all(
+        items.map(async (it: any) => {
+          const batchManaged = await resolveBorrowItemBatchManaged(Number(it.material_id));
+          return {
+            id: it.id,
+            material_id: it.material_id,
+            material_code: it.material_code,
+            material_name: it.material_name,
+            material_unit: it.material_unit,
+            borrow_quantity: it.borrow_quantity ?? 0,
+            returned_quantity: it.returned_quantity ?? 0,
+            warehouse_id: it.warehouse_id ?? whId,
+            warehouse_name: it.warehouse_name ?? (detail as any).warehouse_name,
+            location_id: it.location_id ?? undefined,
+            location_code: it.location_code ?? undefined,
+            batch_number: it.batch_number ?? undefined,
+            batch_managed: batchManaged,
+          };
+        }),
+      );
       setSelectedBorrowDetail({
         borrow_id: (detail as any).id,
         borrow_code: (detail as any).borrow_code,
-        warehouse_id: (detail as any).warehouse_id,
+        warehouse_id: whId,
         warehouse_name: (detail as any).warehouse_name,
         items: borrowItems,
       });
       const qtyMap: Record<number, number> = {};
+      const trackMap: Record<number, ReturnLineTrackingDraft> = {};
       borrowItems.forEach((it) => {
         const maxRet = Math.max(0, it.borrow_quantity - it.returned_quantity);
         qtyMap[it.id] = maxRet > 0 ? maxRet : 0;
+        trackMap[it.id] = {
+          location_id: it.location_id,
+          location_code: it.location_code,
+          batch_number: it.batch_number,
+          batch_managed: it.batch_managed,
+        };
       });
       setReturnQuantities(qtyMap);
+      setReturnLineTracking(trackMap);
     } catch {
       messageApi.error(t('app.kuaizhizao.warehouseMaterialReturn.msg.loadBorrowDetailFailed'));
       setSelectedBorrowDetail(null);
+      setReturnLineTracking({});
+      resetSelectedWarehouseId();
     }
   };
 
@@ -198,14 +257,27 @@ const MaterialReturnsPage: React.FC = () => {
   };
 
   const executeConfirm = async (record: MaterialReturn) => {
+    if (record.id == null) return;
     try {
-          await warehouseApi.materialReturn.confirm(record.id!.toString());
-          messageApi.success(t('app.kuaizhizao.warehouseMaterialReturn.msg.confirmSuccess'));
-          invalidateMenuBadgeCounts();
-    actionRef.current?.reload();
-        } catch (error: any) {
-          messageApi.error(error.message || t('app.kuaizhizao.warehouseMaterialReturn.msg.confirmFailed'));
-        }
+      const confirmResult = await runInboundHubConfirmFromRecord({
+        t,
+        record: { id: record.id, receipt_type: 'material_return' },
+        trackingFlags,
+      });
+      messageApi.success(t('app.kuaizhizao.warehouseMaterialReturn.msg.confirmSuccess'));
+      if (confirmResult.externalPushMessage) {
+        messageApi.warning(confirmResult.externalPushMessage);
+      }
+      invalidateMenuBadgeCounts();
+      actionRef.current?.reload();
+    } catch (error: unknown) {
+      const err = error as { message?: string; response?: { data?: { detail?: unknown } } };
+      messageApi.error(
+        formatApiErrorDetail(err?.response?.data?.detail) ||
+          err?.message ||
+          t('app.kuaizhizao.warehouseMaterialReturn.msg.confirmFailed'),
+      );
+    }
   };
 
   const executeDelete = async (record: MaterialReturn) => {
@@ -267,6 +339,8 @@ const MaterialReturnsPage: React.FC = () => {
     setCreateModalVisible(true);
     setSelectedBorrowDetail(null);
     setReturnQuantities({});
+    setReturnLineTracking({});
+    resetSelectedWarehouseId();
   };
   useNewShortcut(handleCreate);
   const createButtonLabel = useMemo(
@@ -281,16 +355,39 @@ const MaterialReturnsPage: React.FC = () => {
     }
     const validItems = selectedBorrowDetail.items
       .filter((it) => (returnQuantities[it.id] ?? 0) > 0)
-      .map((it) => ({
-        borrow_item_id: it.id,
-        material_id: it.material_id,
-        material_code: it.material_code,
-        material_name: it.material_name,
-        material_unit: it.material_unit,
-        return_quantity: returnQuantities[it.id],
-        warehouse_id: selectedBorrowDetail.warehouse_id,
-        warehouse_name: selectedBorrowDetail.warehouse_name,
-      }));
+      .map((it) => {
+        const track = returnLineTracking[it.id] ?? {};
+        const locationCode = String(track.location_code ?? it.location_code ?? '').trim();
+        if (!locationCode) {
+          const msg = t('app.kuaizhizao.warehouseOutbound.msg.selectLocationForMaterial', {
+            material: it.material_code || it.material_name || '-',
+          });
+          messageApi.error(msg);
+          throw new Error(msg);
+        }
+        const batch = String(track.batch_number ?? it.batch_number ?? '').trim();
+        if (track.batch_managed && !batch) {
+          const msg = t('app.kuaizhizao.warehouseOutbound.confirm.batchRequired', {
+            material: it.material_code || it.material_name || '-',
+            batches: '—',
+          });
+          messageApi.error(msg);
+          throw new Error(msg);
+        }
+        return {
+          borrow_item_id: it.id,
+          material_id: it.material_id,
+          material_code: it.material_code,
+          material_name: it.material_name,
+          material_unit: it.material_unit,
+          return_quantity: returnQuantities[it.id],
+          warehouse_id: selectedBorrowDetail.warehouse_id,
+          warehouse_name: selectedBorrowDetail.warehouse_name,
+          location_id: track.location_id ?? it.location_id,
+          location_code: locationCode,
+          batch_number: batch || undefined,
+        };
+      });
     if (!validItems.length) {
       messageApi.error(t('app.kuaizhizao.warehouseMaterialReturn.msg.needValidReturnQty'));
       throw new Error(t('app.kuaizhizao.warehouseMaterialReturn.msg.needValidReturnQty'));
@@ -561,14 +658,45 @@ const MaterialReturnsPage: React.FC = () => {
   );
 
   const detailItemColumns = useMemo(
-    () => [
-      { title: t('app.kuaizhizao.warehouseMaterialReturn.col.materialCode'), dataIndex: 'material_code', width: 120 },
-      { title: t('app.kuaizhizao.warehouseMaterialReturn.col.materialName'), dataIndex: 'material_name', width: 150 },
-      { title: t('common.unit'), dataIndex: 'material_unit', width: 60 },
-      { title: t('app.kuaizhizao.warehouseMaterialReturn.col.returnQty'), dataIndex: 'return_quantity', width: 100, align: 'right' as const , render: formatQuantity },
-      { title: t('common.status'), dataIndex: 'status', width: 80 },
-    ],
-    [t],
+    () =>
+      filterWarehouseTrackingColumns(
+        [
+          {
+            title: t('app.kuaizhizao.warehouseMaterialReturn.col.materialCode'),
+            dataIndex: 'material_code',
+            width: 120,
+          },
+          {
+            title: t('app.kuaizhizao.warehouseMaterialReturn.col.materialName'),
+            dataIndex: 'material_name',
+            width: 150,
+          },
+          { title: t('common.unit'), dataIndex: 'material_unit', width: 60 },
+          {
+            title: t('app.kuaizhizao.warehouseOutbound.col.location'),
+            dataIndex: 'location_code',
+            width: 100,
+            render: (v) => v || '-',
+          },
+          {
+            title: t('app.kuaizhizao.warehouseOutbound.col.batchNo'),
+            key: 'batch',
+            dataIndex: 'batch_number',
+            width: 100,
+            render: (v) => (v ? String(v) : '-'),
+          },
+          {
+            title: t('app.kuaizhizao.warehouseMaterialReturn.col.returnQty'),
+            dataIndex: 'return_quantity',
+            width: 100,
+            align: 'right' as const,
+            render: formatQuantity,
+          },
+          { title: t('common.status'), dataIndex: 'status', width: 80 },
+        ],
+        trackingFlags,
+      ),
+    [t, trackingFlags],
   );
 
   const detailCollaboration = useMemo(() => {
@@ -587,30 +715,92 @@ const MaterialReturnsPage: React.FC = () => {
   }, [returnDetail, t]);
 
   const createFormItemColumns = useMemo(
-    () => [
-      { title: t('app.kuaizhizao.warehouseMaterialReturn.col.materialCode'), dataIndex: 'material_code', width: 120 },
-      { title: t('app.kuaizhizao.warehouseMaterialReturn.col.materialName'), dataIndex: 'material_name', width: 150 },
-      { title: t('common.unit'), dataIndex: 'material_unit', width: 60 },
-      { title: t('app.kuaizhizao.warehouseMaterialReturn.col.borrowQty'), dataIndex: 'borrow_quantity', width: 90, align: 'right' as const },
-      { title: t('app.kuaizhizao.warehouseMaterialReturn.col.returnedQty'), dataIndex: 'returned_quantity', width: 90, align: 'right' as const },
-      {
-        title: t('app.kuaizhizao.warehouseMaterialReturn.col.thisReturnQty'),
-        width: 120,
-        render: (_: unknown, record: BorrowItemForReturn) => {
-          const maxRet = Math.max(0, record.borrow_quantity - record.returned_quantity);
-          return (
-            <InputNumber
-              min={0}
-              max={maxRet}
-              value={returnQuantities[record.id] ?? 0}
-              onChange={(v) => setReturnQuantities((prev) => ({ ...prev, [record.id]: v ?? 0 }))}
-              style={{ width: '100%' }}
-            />
-          );
-        },
-      },
-    ],
-    [t, returnQuantities],
+    () =>
+      filterWarehouseTrackingColumns(
+        [
+          {
+            title: t('app.kuaizhizao.warehouseMaterialReturn.col.materialCode'),
+            dataIndex: 'material_code',
+            width: 120,
+          },
+          {
+            title: t('app.kuaizhizao.warehouseMaterialReturn.col.materialName'),
+            dataIndex: 'material_name',
+            width: 150,
+          },
+          { title: t('common.unit'), dataIndex: 'material_unit', width: 60 },
+          {
+            title: t('app.kuaizhizao.warehouseOutbound.col.location'),
+            key: 'location',
+            width: 130,
+            render: (_: unknown, record: BorrowItemForReturn) => (
+              <Select
+                size="small"
+                style={{ width: '100%' }}
+                showSearch
+                optionFilterProp="label"
+                options={locationOptions}
+                value={returnLineTracking[record.id]?.location_code ?? record.location_code}
+                placeholder={t('app.kuaizhizao.warehouseOutbound.field.selectLocation')}
+                getPopupContainer={getPopupContainerInModal}
+                onChange={(code) => {
+                  setReturnLineTracking((prev) => ({
+                    ...prev,
+                    [record.id]: {
+                      ...prev[record.id],
+                      location_code: code,
+                      location_id: prev[record.id]?.location_id ?? record.location_id,
+                      batch_number: prev[record.id]?.batch_number ?? record.batch_number,
+                      batch_managed: prev[record.id]?.batch_managed ?? record.batch_managed,
+                    },
+                  }));
+                }}
+              />
+            ),
+          },
+          {
+            title: t('app.kuaizhizao.warehouseOutbound.col.batchNo'),
+            key: 'batch',
+            width: 110,
+            render: (_: unknown, record: BorrowItemForReturn) => {
+              const batch =
+                returnLineTracking[record.id]?.batch_number ?? record.batch_number ?? '';
+              if (!record.batch_managed) return '—';
+              return batch ? String(batch) : '—';
+            },
+          },
+          {
+            title: t('app.kuaizhizao.warehouseMaterialReturn.col.borrowQty'),
+            dataIndex: 'borrow_quantity',
+            width: 90,
+            align: 'right' as const,
+          },
+          {
+            title: t('app.kuaizhizao.warehouseMaterialReturn.col.returnedQty'),
+            dataIndex: 'returned_quantity',
+            width: 90,
+            align: 'right' as const,
+          },
+          {
+            title: t('app.kuaizhizao.warehouseMaterialReturn.col.thisReturnQty'),
+            width: 120,
+            render: (_: unknown, record: BorrowItemForReturn) => {
+              const maxRet = Math.max(0, record.borrow_quantity - record.returned_quantity);
+              return (
+                <InputNumber
+                  min={0}
+                  max={maxRet}
+                  value={returnQuantities[record.id] ?? 0}
+                  onChange={(v) => setReturnQuantities((prev) => ({ ...prev, [record.id]: v ?? 0 }))}
+                  style={{ width: '100%' }}
+                />
+              );
+            },
+          },
+        ],
+        trackingFlags,
+      ),
+    [locationOptions, returnLineTracking, returnQuantities, t, trackingFlags],
   );
 
   const timeconfigBasicItems = useDetailDrawerDescriptionItems(

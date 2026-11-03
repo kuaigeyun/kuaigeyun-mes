@@ -225,7 +225,15 @@ async def _build_image_data_url_for_local_file(
     except Exception as e:
         raise ValidationError(f"打印图片缩略失败：{file_uuid}") from e
 
-    return f"data:{mime};base64,{base64.standard_b64encode(data).decode('ascii')}"
+    from core.services.pdf.playwright_engine import shrink_data_image_url
+
+    data_url = f"data:{mime};base64,{base64.standard_b64encode(data).decode('ascii')}"
+    return shrink_data_image_url(
+        data_url,
+        max_side=target,
+        max_b64_chars=120_000,
+        force=True,
+    )
 
 
 _HTML_IMG_TAG_RE = re.compile(
@@ -553,10 +561,11 @@ async def _resolve_site_image_setting_for_print(tenant_id: int, setting_key: str
     """
     解析站点图片类配置（site_logo / company_seal 等）为可打印值：
     - 优先返回 data URL（UUID 文件）
-    - 其次返回 http(s)/data URL 原值
+    - 其次返回 http(s)/data URL 原值（data URL 过大则缩略，避免 Playwright Target crashed）
     - 其他格式返回空串
     """
     try:
+        from core.services.pdf.playwright_engine import shrink_data_image_url
         from core.services.system.site_setting_service import SiteSettingService
         from infra.config.infra_config import infra_settings as settings
 
@@ -565,8 +574,16 @@ async def _resolve_site_image_setting_for_print(tenant_id: int, setting_key: str
         if not raw:
             return ""
         if raw.startswith("data:image/"):
-            return raw
+            return shrink_data_image_url(raw, max_side=384, max_b64_chars=120_000)
         if raw.startswith("http://") or raw.startswith("https://"):
+            file_uuid, size = _parse_local_file_download_src(raw)
+            if file_uuid:
+                data_url = await _build_image_data_url_for_local_file(
+                    tenant_id, file_uuid, size
+                )
+                return shrink_data_image_url(
+                    data_url, max_side=384, max_b64_chars=120_000
+                )
             return raw
         if raw.startswith("/"):
             base_url = settings.BASE_URL

@@ -80,9 +80,24 @@ def _categories_on_lines(
     return {category_by_id.get(int(mid)) for mid in material_ids if int(mid or 0) > 0}
 
 
+def resolve_purchase_receipt_variant_key_from_order_type(
+    order_type: Optional[str],
+) -> Optional[str]:
+    from apps.kuaizhizao.constants.purchase_order_type import (
+        PURCHASE_ORDER_TYPE_ASSET,
+        normalize_purchase_order_type,
+    )
+
+    normalized = normalize_purchase_order_type(order_type)
+    if normalized == PURCHASE_ORDER_TYPE_ASSET:
+        return PURCHASE_RECEIPT_ASSET_KEY
+    return None
+
+
 def resolve_purchase_receipt_variant_key(
     categories: Set[Optional[str]],
 ) -> Optional[str]:
+    """按行物料类别推断 variant（无单据头类型时的遗留路径）。"""
     if not categories:
         return None
     asset = INVENTORY_CATEGORY_ASSET
@@ -94,6 +109,23 @@ def resolve_purchase_receipt_variant_key(
             )
         return PURCHASE_RECEIPT_ASSET_KEY
     return None
+
+
+def assert_purchase_receipt_order_type_matches_categories(
+    order_type: Optional[str],
+    categories: Set[Optional[str]],
+) -> None:
+    from apps.kuaizhizao.constants.purchase_order_type import (
+        PURCHASE_ORDER_TYPE_STANDARD,
+        assert_purchase_order_type_matches_material_categories,
+        normalize_purchase_order_type,
+    )
+
+    assert_purchase_order_type_matches_material_categories(
+        normalize_purchase_order_type(order_type or PURCHASE_ORDER_TYPE_STANDARD),
+        categories,
+        document_label="采购入库单",
+    )
 
 
 def resolve_other_outbound_variant_key(
@@ -119,16 +151,48 @@ async def resolve_purchase_receipt_push_config(
     warehouse: Dict[str, Any],
     *,
     material_ids: Iterable[int],
+    order_type: Optional[str] = None,
 ) -> Dict[str, Any]:
     category_by_id = await load_material_inventory_categories(tenant_id, material_ids)
-    variant_key = resolve_purchase_receipt_variant_key(
-        _categories_on_lines(material_ids, category_by_id)
-    )
+    categories = _categories_on_lines(material_ids, category_by_id)
+    assert_purchase_receipt_order_type_matches_categories(order_type, categories)
+    variant_key = resolve_purchase_receipt_variant_key_from_order_type(order_type)
+    if variant_key is None and order_type is None:
+        variant_key = resolve_purchase_receipt_variant_key(categories)
     return merge_warehouse_push_variant(
         warehouse,
         base_key=PURCHASE_RECEIPT_BASE_KEY,
         variant_key=variant_key,
     )
+
+
+PURCHASE_ORDER_PUSH_BASE_KEY = "kingdee_purchase_order_push"
+PURCHASE_ORDER_PUSH_ASSET_KEY = "kingdee_purchase_order_push_asset"
+
+
+def resolve_purchase_order_push_config(
+    purchase_params: Dict[str, Any],
+    *,
+    order_type: Optional[str],
+) -> Dict[str, Any]:
+    from apps.kuaizhizao.constants.purchase_order_type import (
+        PURCHASE_ORDER_TYPE_ASSET,
+        normalize_purchase_order_type,
+    )
+
+    base = dict(purchase_params.get(PURCHASE_ORDER_PUSH_BASE_KEY) or {})
+    normalized_type = normalize_purchase_order_type(order_type)
+    variant_key = (
+        PURCHASE_ORDER_PUSH_ASSET_KEY
+        if normalized_type == PURCHASE_ORDER_TYPE_ASSET
+        else None
+    )
+    if not variant_key:
+        return base
+    raw_variant = purchase_params.get(variant_key)
+    if not isinstance(raw_variant, dict):
+        return base
+    return _overlay_variant_config(base, raw_variant)
 
 
 async def resolve_other_outbound_push_config(

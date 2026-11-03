@@ -111,6 +111,17 @@ export const SyncRunHistoryPanel: React.FC<SyncRunHistoryPanelProps> = ({
         },
       },
       {
+        title: t('components.syncPushHub.historyColTriggerKind'),
+        dataIndex: 'trigger_kind',
+        key: 'trigger_kind',
+        width: 88,
+        render: (value?: string | null) => {
+          if (value === 'scheduled') return t('components.syncPushHub.historyTriggerScheduled');
+          if (value === 'trigger') return t('components.syncPushHub.historyTriggerChain');
+          return t('components.syncPushHub.historyTriggerManual');
+        },
+      },
+      {
         title: t('components.syncPushHub.historyColStatus'),
         dataIndex: 'status',
         key: 'status',

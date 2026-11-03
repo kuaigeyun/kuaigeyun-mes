@@ -100,6 +100,12 @@ function normalizeMaterialRow(item: Material): Material {
   if (row.externalSyncAt === undefined && row.external_sync_at !== undefined) {
     row.externalSyncAt = row.external_sync_at
   }
+  if (row.batchManaged === undefined && row.batch_managed !== undefined) {
+    row.batchManaged = row.batch_managed
+  }
+  if (row.serialManaged === undefined && row.serial_managed !== undefined) {
+    row.serialManaged = row.serial_managed
+  }
   return row as Material
 }
 
@@ -1592,6 +1598,7 @@ export async function syncMaterialGroupsFromSource(payload: {
   schedule_interval_minutes?: number;
   incremental?: boolean;
   active_only?: boolean;
+  infer_parent_by_code?: boolean;
 }): Promise<MasterDataSyncFromSourceResult> {
   return apiRequest<MasterDataSyncFromSourceResult>(
     '/apps/master-data/materials/groups/sync-from-source',

@@ -107,6 +107,10 @@ class OutsourceProductReturnService(AppBaseService[OutsourceProductReturn]):
                     returnable_quantity=returnable,
                     warehouse_id=receipt.warehouse_id,
                     warehouse_name=receipt.warehouse_name,
+                    location_id=receipt.location_id,
+                    location_name=receipt.location_name,
+                    batch_number=receipt.batch_number,
+                    product_id=int(owo.product_id) if owo.product_id else None,
                 )
             )
 
@@ -190,6 +194,52 @@ class OutsourceProductReturnService(AppBaseService[OutsourceProductReturn]):
 
             if not receipt.warehouse_id:
                 raise ValidationError("关联收货单缺少仓库信息，无法扣减库存")
+
+            from apps.kuaizhizao.services.warehouse_service import (
+                _get_warehouse_policy_flags,
+                _resolve_line_location_pair,
+                _validate_batch_serial_policy,
+                _validate_location_if_required,
+            )
+            from apps.master_data.models.material import Material
+
+            product_id = owo.product_id
+            if not product_id:
+                raise ValidationError("委外工单缺少产品信息，无法扣减库存")
+
+            material_label = str(owo.product_name or owo.product_code or product_id)
+            location_required, _auto_out = await _get_warehouse_policy_flags(tenant_id)
+            del _auto_out
+            loc_id, loc_code = await _resolve_line_location_pair(
+                tenant_id,
+                warehouse_id=int(receipt.warehouse_id),
+                location_id=receipt.location_id,
+                location_code=receipt.location_name,
+                material_label=material_label,
+                direction_label="出库",
+            )
+            _validate_location_if_required(
+                location_required=location_required,
+                location_id=loc_id,
+                location_code=loc_code,
+                scene="委外退货",
+                material_label=material_label,
+            )
+
+            material = await Material.filter(
+                tenant_id=tenant_id,
+                id=int(product_id),
+                deleted_at__isnull=True,
+            ).first()
+            if material:
+                await _validate_batch_serial_policy(
+                    tenant_id,
+                    material,
+                    receipt.batch_number,
+                    None,
+                    return_data.quantity,
+                    "委外退货",
+                )
 
             code = return_data.code
             if not code:

@@ -130,6 +130,8 @@ export interface Material {
   groupId?: number;
   specification?: string;
   baseUnit: string;
+  /** 库存单位（金蝶库存单位；默认等于 baseUnit） */
+  inventoryUnit?: string;
   units?: MaterialUnits;
   batchManaged: boolean;
   defaultBatchRuleId?: number;
@@ -367,10 +369,14 @@ export interface MaterialListParams {
   groupId?: number;
   noGroup?: boolean;
   isActive?: boolean;
+  /** 是否启用批号管理 */
+  batchManaged?: boolean;
   keyword?: string;
   code?: string;
   name?: string;
   sourceType?: string; // 物料来源类型（Make/Buy/Outsource/Phantom/CustomerProvided/Gift/Service）
+  /** 批号台账模糊匹配，返回拥有该批号的物料 */
+  batchNo?: string;
   /** 按物料主键精确查询（BOM 列表按引用补齐名称） */
   ids?: number[];
   /** 后端：main_code | name | created_at | updated_at */

@@ -1,7 +1,7 @@
 /**
  * 其他入库单管理页面
  *
- * 提供其他入库单的创建、查看、确认和管理功能（盘盈/调拨/样品/报废/其他）
+ * 提供其他入库单的创建、查看、确认和管理功能（原因类型见数据字典 INBOUND_REASON_TYPE）
  * 支持批号规则选择与自动生成批号
  *
  * @author RiverEdge Team
@@ -35,7 +35,7 @@ import { UniWarehouseSelect } from '../../../../../components/uni-warehouse-sele
 import { UniDropdown } from '../../../../../components/uni-dropdown';
 import { UniTableDetailHeader } from '../../../../../components/uni-table-detail/UniTableDetail';
 import CodeField from '../../../../../components/code-field';
-import { getDataDictionaryList, getDictionaryItemList } from '../../../../../services/dataDictionary';
+import { getDataDictionaryByCode, getDictionaryItemList } from '../../../../../services/dataDictionary';
 import {   useDetailDrawerDescriptionItems, detailDrawerBasicColumn, DetailDrawerTemplate, DRAWER_CONFIG, FormModalTemplate, ListPageTemplate, MODAL_CONFIG, WAREHOUSE_DETAIL_TABLE_STYLES } from '../../../../../components/layout-templates';
 import { warehouseApi } from '../../../services/production';
 import { getOtherInboundLifecycle } from '../../../utils/otherInboundLifecycle';
@@ -81,13 +81,15 @@ import { buildDocumentListHelpViewConfig, DOCUMENT_LIST_HELP_KEYS } from '../../
 import { SyncPushHubButton } from '../../../../../components/sync-push-hub';
 import { useToolbarSyncPushFlags } from '../../../../../hooks/useToolbarSyncPushFlags';
 import OtherInboundDocumentPushPanel from './OtherInboundDocumentPushPanel';
-import OtherInboundConfirmPreviewModal from './OtherInboundConfirmPreviewModal';
+import { runInboundHubConfirmFromRecord } from '../inbound/inboundHubRunConfirm';
+import { formatApiErrorDetail } from '../../../../../services/api';
 
 const REASON_TYPES_FALLBACK = [
   { value: '盘盈', label: '盘盈' },
   { value: '调拨', label: '调拨' },
   { value: '样品', label: '样品' },
   { value: '报废', label: '报废' },
+  { value: '生产完工入库', label: '生产完工入库' },
   { value: '降级回用', label: '降级回用' },
   { value: '其他', label: '其他' },
 ];
@@ -98,6 +100,7 @@ const REASON_TYPE_I18N: Record<string, string> = {
   '调拨入库': 'app.kuaizhizao.warehouseOtherInbound.reason.transfer',
   '样品': 'app.kuaizhizao.warehouseOtherInbound.reason.sample',
   '报废': 'app.kuaizhizao.warehouseOtherInbound.reason.scrap',
+  '生产完工入库': 'app.kuaizhizao.warehouseOtherInbound.reason.productionFinished',
   '降级回用': 'app.kuaizhizao.warehouseOtherInbound.reason.downgrade',
   '其他': 'app.kuaizhizao.warehouseOtherInbound.reason.other',
 };
@@ -194,8 +197,6 @@ const OtherInboundPage: React.FC = () => {
   const [inboundDetail, setInboundDetail] = useState<OtherInboundDetail | null>(null);
 
   const [createModalVisible, setCreateModalVisible] = useState(false);
-  const [confirmPreviewOpen, setConfirmPreviewOpen] = useState(false);
-  const [confirmPreviewTarget, setConfirmPreviewTarget] = useState<OtherInbound | null>(null);
   const formRef = useRef<any>(null);
 
   const {
@@ -256,13 +257,8 @@ const OtherInboundPage: React.FC = () => {
     const loadReasonType = async () => {
       setReasonTypeLoading(true);
       try {
-        const dictList = await getDataDictionaryList({
-          code: 'INBOUND_REASON_TYPE',
-          page: 1,
-          page_size: 1,
-        });
-        const dict = dictList.items?.[0];
-        if (!dict) {
+        const dict = await getDataDictionaryByCode('INBOUND_REASON_TYPE');
+        if (!dict?.uuid) {
           setReasonTypeOptions(fallbackReasonTypeOptions);
           return;
         }
@@ -293,6 +289,34 @@ const OtherInboundPage: React.FC = () => {
 
   const otherInboundCustomFieldColumns = generateOtherInboundCustomFieldColumns();
   const otherInboundStatusValueEnum = useMemo(() => buildOtherInboundStatusValueEnum(t), [t]);
+
+  const executeConfirmInbound = useCallback(
+    async (record: OtherInbound) => {
+      if (record.id == null) return;
+      try {
+        const confirmResult = await runInboundHubConfirmFromRecord({
+          t,
+          record: { id: record.id, receipt_type: 'other_inbound' },
+          trackingFlags,
+        });
+        messageApi.success(t('app.kuaizhizao.warehouseInbound.msg.otherInboundConfirmed'));
+        if (confirmResult.externalPushMessage) {
+          messageApi.warning(confirmResult.externalPushMessage);
+        }
+        invalidateMenuBadgeCounts();
+        actionRef.current?.reload();
+      } catch (error: unknown) {
+        const err = error as { message?: string; response?: { data?: { detail?: unknown } } };
+        messageApi.error(
+          formatApiErrorDetail(err?.response?.data?.detail) ||
+            err?.message ||
+            t('app.kuaizhizao.warehouseInbound.msg.confirmFailed'),
+        );
+        throw error;
+      }
+    },
+    [invalidateMenuBadgeCounts, messageApi, t, trackingFlags],
+  );
 
   const columns: ProColumns<OtherInbound>[] = useMemo(
     () => alignProColumns<OtherInbound>([
@@ -440,19 +464,20 @@ const OtherInboundPage: React.FC = () => {
           ];
           if (record.status === '待入库') {
             actions.push(
-              <Button
+              <ActionConfirmPopconfirm
                 key="confirm"
-                {...rowActionKind('execute')}
-                {...rowActionLabelKeep()}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  if (record.id == null) return;
-                  setConfirmPreviewTarget(record);
-                  setConfirmPreviewOpen(true);
-                }}
+                title={t('app.kuaizhizao.warehouseInbound.action.confirmInbound')}
+                description={t('app.kuaizhizao.warehouseInbound.simpleConfirmPreview.description')}
+                onConfirm={() => executeConfirmInbound(record)}
               >
-                {t('app.kuaizhizao.warehouseOtherInbound.action.confirmInbound')}
-              </Button>,
+                <Button
+                  {...rowActionKind('execute')}
+                  {...rowActionLabelKeep()}
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  {t('app.kuaizhizao.warehouseOtherInbound.action.confirmInbound')}
+                </Button>
+              </ActionConfirmPopconfirm>,
             );
             actions.push(
               <ActionConfirmPopconfirm title={t('app.kuaizhizao.warehouseOtherInbound.confirm.deleteTitle')} description={t('app.kuaizhizao.warehouseOtherInbound.confirm.deleteContent', { code: record.inbound_code })} onConfirm={() => executeDelete(record)}>
@@ -478,7 +503,7 @@ const OtherInboundPage: React.FC = () => {
         },
       },
     ], WAREHOUSE_DOC_LIST_FIELD_RANK),
-    [t, otherInboundCustomFieldColumns, otherInboundStatusValueEnum, reasonTypeOptions, reasonTypeLoading],
+    [executeConfirmInbound, t, otherInboundCustomFieldColumns, otherInboundStatusValueEnum, reasonTypeOptions, reasonTypeLoading],
   );
 
   const handleDetail = async (record: OtherInbound) => {
@@ -636,14 +661,37 @@ const OtherInboundPage: React.FC = () => {
         throw new Error(t('app.kuaizhizao.warehouseOtherInbound.msg.needValidLine'));
       }
       for (const it of validItems) {
+        const material = it.material_code || it.material_name || '-';
         if (!String(it.location_code || '').trim()) {
-          const material = it.material_code || it.material_name || '-';
           messageApi.error(
             t('app.kuaizhizao.warehouseInbound.msg.selectLocationForMaterial', { material }),
           );
           throw new Error(
             t('app.kuaizhizao.warehouseInbound.msg.selectLocationForMaterial', { material }),
           );
+        }
+        if (it.batch_managed && !String(it.batch_number ?? '').trim()) {
+          const msg = t('app.kuaizhizao.warehouseOutbound.confirm.batchRequired', {
+            material,
+            batches: '—',
+          });
+          messageApi.error(msg);
+          throw new Error(msg);
+        }
+        if (it.serial_managed) {
+          const qty = Math.floor(Number(it.inbound_quantity) || 0);
+          const serials = (Array.isArray(it.serial_numbers) ? it.serial_numbers : [])
+            .map((s: unknown) => String(s ?? '').trim())
+            .filter(Boolean);
+          if (serials.length !== qty) {
+            const msg = t('app.kuaizhizao.warehouseOutbound.entry.serialCountMismatch', {
+              material,
+              required: qty,
+              actual: serials.length,
+            });
+            messageApi.error(msg);
+            throw new Error(msg);
+          }
         }
       }
       const wh = warehouseList.find((w: any) => (w.id ?? w.warehouse_id) === values.warehouse_id);
@@ -1359,19 +1407,6 @@ const OtherInboundPage: React.FC = () => {
         open={materialPickerOpen}
         onCancel={() => setMaterialPickerOpen(false)}
         onConfirm={appendOtherInboundItemsFromMaterials}
-      />
-      <OtherInboundConfirmPreviewModal
-        open={confirmPreviewOpen}
-        inboundId={confirmPreviewTarget?.id ?? null}
-        inboundCode={confirmPreviewTarget?.inbound_code}
-        onClose={() => {
-          setConfirmPreviewOpen(false);
-          setConfirmPreviewTarget(null);
-        }}
-        onSuccess={() => {
-          invalidateMenuBadgeCounts();
-          actionRef.current?.reload();
-        }}
       />
       {PrintModal}
     </>

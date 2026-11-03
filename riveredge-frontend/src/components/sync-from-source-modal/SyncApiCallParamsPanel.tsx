@@ -473,9 +473,17 @@ export const SyncApiCallParamsPanel: React.FC<SyncApiCallParamsPanelProps> = ({
                       {t('components.syncFromSource.removeFilteredCodes')}
                     </Button>
                   </Space>
-                  <div>
+                  <div
+                    style={{
+                      display: 'flex',
+                      flexWrap: 'wrap',
+                      alignItems: 'center',
+                      gap: 8,
+                      marginBlock: '8px 12px',
+                    }}
+                  >
                     {pagedCodes.map((code) => (
-                      <Tag key={code} closable onClose={() => handleRemoveCode(code)} style={{ marginBottom: 6 }}>
+                      <Tag key={code} variant="filled" closable onClose={() => handleRemoveCode(code)}>
                         {code}
                       </Tag>
                     ))}

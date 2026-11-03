@@ -76,7 +76,10 @@ def derive_inbound_hub_capabilities(
     confirm_allowed = False
     confirm_reason = "inbound_hub.confirm.not_pending"
     if rt in _OUTSOURCE_PREVIEW_ONLY:
-        confirm_reason = "inbound_hub.confirm.use_single_preview"
+        if _is_posted(rt, status):
+            confirm_reason = "inbound_hub.confirm.outsource_already_posted"
+        else:
+            confirm_reason = "inbound_hub.confirm.outsource_use_pull_entry"
     elif rt == "customer_material":
         if status == "pending":
             confirm_allowed = True

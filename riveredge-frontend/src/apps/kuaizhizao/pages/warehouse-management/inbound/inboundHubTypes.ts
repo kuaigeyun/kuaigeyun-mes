@@ -142,6 +142,20 @@ export const INBOUND_RECEIPT_TYPES: InboundReceiptType[] = [
   'material_return',
 ];
 
+/** 制造「生产入库」菜单：成品/半成品/生产退料，不含采购入库 */
+export function isProductionInboundHubScope(
+  scoped?: readonly InboundReceiptType[],
+): boolean {
+  if (!scoped?.length) return false;
+  const set = new Set(scoped);
+  return (
+    set.has('finished_goods') &&
+    set.has('semi_finished_goods') &&
+    set.has('production_return') &&
+    !set.has('purchase')
+  );
+}
+
 export function inboundReceiptTypeLabel(t: TFunction, type: InboundReceiptType): string {
   return t(`app.kuaizhizao.warehouseInbound.receiptType.${type}`);
 }

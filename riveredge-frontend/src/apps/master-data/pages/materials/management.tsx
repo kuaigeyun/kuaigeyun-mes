@@ -580,6 +580,10 @@ function buildMaterialEditFormValues(material: Material): Record<string, unknown
       undefined,
     specification: material.specification,
     baseUnit: material.baseUnit ?? (material as any).base_unit,
+    inventoryUnit:
+      (material as any).inventoryUnit ??
+      (material as any).inventory_unit ??
+      undefined,
     units: material.units ?? (material as any).units ?? undefined,
     batchManaged: material.batchManaged ?? (material as any).batch_managed,
     defaultBatchRuleId:
@@ -737,6 +741,10 @@ const MaterialsManagementPage: React.FC = () => {
 
   const materialActiveValueEnum = useMemo(
     () => buildMasterCrudActiveValueEnum(t, 'common.enabled', 'common.disabled'),
+    [t],
+  )
+  const materialYesNoValueEnum = useMemo(
+    () => buildMasterCrudActiveValueEnum(t, 'common.yes', 'common.no'),
     [t],
   )
 
@@ -4248,6 +4256,15 @@ const MaterialsManagementPage: React.FC = () => {
       {
         title: t('app.master-data.materials.batchManaged'),
         dataIndex: 'batchManaged',
+        hideInTable: true,
+        order: 16,
+        valueType: 'select',
+        valueEnum: materialYesNoValueEnum,
+        fieldProps: { allowClear: true },
+      },
+      {
+        title: t('app.master-data.materials.batchManaged'),
+        dataIndex: 'batchManaged',
         width: 100,
         minWidth: 100,
         uniTableKeepWidth: true,
@@ -4258,7 +4275,7 @@ const MaterialsManagementPage: React.FC = () => {
             record,
             renderMasterYesNoTag(
               t,
-              record.batchManaged,
+              record.batchManaged ?? (record as { batch_managed?: boolean }).batch_managed,
               'common.yes',
               'common.no',
             ),
@@ -4291,6 +4308,13 @@ const MaterialsManagementPage: React.FC = () => {
         title: t('app.master-data.materials.model'),
         dataIndex: 'model',
         hideInTable: true,
+      },
+      {
+        title: t('app.master-data.batches.batchNo'),
+        dataIndex: 'batchNo',
+        hideInTable: true,
+        order: 15,
+        fieldProps: { allowClear: true },
       },
       {
         title: t('app.master-data.materials.enabledStatus'),
@@ -4399,6 +4423,7 @@ const MaterialsManagementPage: React.FC = () => {
       messageApi,
       token,
       materialActiveValueEnum,
+      materialYesNoValueEnum,
       handleViewMaterial,
       handleEditMaterial,
       handleDeleteMaterial,

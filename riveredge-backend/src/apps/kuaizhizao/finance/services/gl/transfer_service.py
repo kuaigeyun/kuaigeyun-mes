@@ -9,7 +9,10 @@ from typing import Any, Dict, List, Optional
 from apps.kuaizhizao.finance.models.chart_of_account import ChartOfAccount
 from apps.kuaizhizao.finance.models.gl_transfer_template import GlTransferTemplate
 from apps.kuaizhizao.finance.models.account_balance import AccountBalance
-from apps.kuaizhizao.finance.services.posting_service import PostingService
+from apps.kuaizhizao.finance.services.posting_service import (
+    PostingService,
+    VOUCHER_SOURCE_DOC_TYPE_GL_AUTO_TRANSFER,
+)
 from infra.exceptions.exceptions import NotFoundError, ValidationError
 
 
@@ -240,9 +243,11 @@ class GlTransferService:
                 "period_month": month,
                 "summary": f"{tpl.template_name} {year:04d}-{month:02d}",
                 "voucher_word": "记",
+                "source_doc_type": VOUCHER_SOURCE_DOC_TYPE_GL_AUTO_TRANSFER,
                 "lines": lines,
             },
             allow_controlled=True,
+            require_aux=False,
         )
         return {"created": True, "voucher": posting.voucher_to_dict(voucher)}
 
@@ -383,8 +388,10 @@ class GlTransferService:
                 "period_month": month,
                 "summary": f"结转损益 {year:04d}-{month:02d}",
                 "voucher_word": "记",
+                "source_doc_type": VOUCHER_SOURCE_DOC_TYPE_GL_AUTO_TRANSFER,
                 "lines": lines,
             },
             allow_controlled=True,
+            require_aux=False,
         )
         return {"created": True, "voucher": posting.voucher_to_dict(voucher)}

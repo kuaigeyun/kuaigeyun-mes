@@ -200,6 +200,10 @@ class ApplicationRegistryService:
                 # 将应用代码中的连字符转换为下划线，以匹配Python模块命名规范
                 module_code = app_code.replace('-', '_')
                 route_module_path = f"apps.{module_code}.api.router"
+                if module_code == "kuaicaiwu":
+                    bridge = "apps.kuaizhizao.finance.api.kuaicaiwu_app_router"
+                    if cls._module_exists(bridge):
+                        route_module_path = bridge
 
                 # 检查模块是否存在
                 if cls._module_exists(route_module_path):

@@ -68,6 +68,8 @@ export interface SyncFromSourcePayload {
   incremental?: boolean;
   /** 仅同步有效主数据或未完成单据，默认 true */
   active_only?: boolean;
+  /** 物料分组：按编码段智能推断父级（如 06.01→06） */
+  infer_parent_by_code?: boolean;
 }
 
 export type SyncProgressHandler = (message: string) => void;
@@ -169,4 +171,15 @@ export interface SyncFromSourceConfig {
   historySourceType: string;
   /** 可选覆盖；缺省由 SyncFromSourceModal 按 historySourceType 自动选择 API */
   listSyncRunHistory?: import('../../apps/kuaizhizao/services/document-push').ListSyncRunHistoryFn;
+  /**
+   * 展示「按编码智能归类」开关：开启后请求体带 infer_parent_by_code。
+   * 仅物料分组等需要时配置；文案 key 由业务页提供，避免弹窗壳绑死 master-data i18n。
+   */
+  inferParentByCodeOption?: {
+    labelKey: string;
+    onKey: string;
+    offKey: string;
+    hintOnKey: string;
+    hintOffKey: string;
+  };
 }

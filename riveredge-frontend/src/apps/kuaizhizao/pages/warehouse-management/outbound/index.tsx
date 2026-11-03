@@ -75,9 +75,12 @@ import OutboundQuickPullModals, {
   type OutboundQuickPullModalsRef,
   type OutboundQuickPullSuccessDetail,
 } from './OutboundQuickPullModals';
-import OutboundConfirmPreviewModal from './OutboundConfirmPreviewModal';
 import OutboundHubEditModal from './OutboundHubEditModal';
+import { runOutboundHubConfirmFromRecord, formatOutboundConfirmError } from './outboundHubRunConfirm';
+import { buildOutboundHubDetailLineColumns } from '../shared/warehouseLineDetailColumns';
+import { useWarehouseTrackingFlags } from '../shared/warehouseTrackingFlags';
 import SalesDeliveryCreateModal from './SalesDeliveryCreateModal';
+import ProductionPickingCreateModal from './ProductionPickingCreateModal';
 import { formatBusinessDateOnly, formatQuantity } from '../../../../../utils/format';
 import { renderWarehouseHeaderQuantity } from '../shared/warehouseListQuantity';
 import { getAntdModal } from '../../../../../utils/antdAppApis';
@@ -85,7 +88,6 @@ import { alignProColumns } from '../../sales-management/shared/documentFieldAlig
 import { WAREHOUSE_DOC_LIST_FIELD_RANK } from '../shared/warehouseDocListFieldRank';
 import {
   WarehouseShowAmountSwitch,
-  appendWarehouseLineAmountColumns,
   buildWarehouseTotalAmountListColumn,
   useWarehouseShowAmount,
 } from '../shared/warehouseAmountDisplay';
@@ -174,21 +176,6 @@ interface OutboundOrderItem {
 const SALES_DELIVERY_CUSTOM_FIELD_TABLE = 'apps_kuaizhizao_sales_deliveries';
 const PRODUCTION_PICKING_CUSTOM_FIELD_TABLE = 'apps_kuaizhizao_production_pickings';
 const OUTBOUND_RESOURCE = 'kuaizhizao:outbound';
-
-function parseOutboundLineSerialNumbers(raw: unknown): string[] {
-  if (Array.isArray(raw)) return raw.map((x) => String(x).trim()).filter(Boolean);
-  if (typeof raw === 'string' && raw.trim()) {
-    try {
-      const parsed = JSON.parse(raw) as unknown;
-      if (Array.isArray(parsed)) {
-        return parsed.map((x) => String(x).trim()).filter(Boolean);
-      }
-    } catch {
-      /* ignore */
-    }
-  }
-  return [];
-}
 
 /** UniWorkflowActions 状态集合（与后端 review_status / status 对齐；领料/销售出库共用） */
 const OUTBOUND_WORKFLOW_DRAFT_STATUSES = ['草稿', 'draft'];
@@ -309,8 +296,6 @@ const OutboundPage: React.FC<OutboundHubPageProps> = ({
     permissionResource === 'kuaizhizao:outbound' ? 'kuaizhizao:outbound' : permissionResource,
   );
 
-  const [confirmPreviewOpen, setConfirmPreviewOpen] = useState(false);
-  const [confirmPreviewRecord, setConfirmPreviewRecord] = useState<OutboundOrder | null>(null);
   const handledDirectConfirmKeyRef = useRef<string | null>(null);
   const handledOutboundHubEntryKeyRef = useRef<string | null>(null);
   const outboundDeepLinkRef = useRef<OutboundHubDeepLinkFilter | null>(null);
@@ -318,6 +303,8 @@ const OutboundPage: React.FC<OutboundHubPageProps> = ({
   const productionPickingAuditEnabled = useAuditRequired('production_picking', false);
   const salesDeliveryAuditEnabled = useAuditRequired('sales_delivery', false);
   const outboundAuditColumnEnabled = productionPickingAuditEnabled || salesDeliveryAuditEnabled;
+  const trackingFlags = useWarehouseTrackingFlags();
+
   const outboundAuditColumn = useMemo(
     () =>
       createListAuditPhaseColumn<OutboundOrder>({
@@ -332,27 +319,42 @@ const OutboundPage: React.FC<OutboundHubPageProps> = ({
     [inboundPerms.canUpdate, outboundPerms.canUpdate],
   );
 
-  const isEditableProductionPicking = useCallback(
-    (order?: OutboundOrder | null) =>
-      !!order &&
-      order.outbound_type === 'production_picking' &&
-      isOutboundEditable(order) &&
-      canUpdateOutboundDocument(),
-    [canUpdateOutboundDocument],
-  );
-
-  const isEditableSalesDelivery = useCallback(
-    (order?: OutboundOrder | null) =>
-      !!order &&
-      order.outbound_type === 'sales_delivery' &&
-      isOutboundEditable(order) &&
-      canUpdateOutboundDocument(),
-    [canUpdateOutboundDocument],
+  const isEditableHubOutboundRecord = useCallback(
+    (order?: OutboundOrder | null) => {
+      if (!order?.outbound_type || !isOutboundEditable(order)) return false;
+      if (order.outbound_type === 'purchase_return') {
+        return purchaseReturnPerms.canUpdate === true;
+      }
+      if (
+        order.outbound_type === 'production_picking' ||
+        order.outbound_type === 'sales_delivery' ||
+        order.outbound_type === 'other_outbound' ||
+        order.outbound_type === 'material_borrow'
+      ) {
+        return canUpdateOutboundDocument();
+      }
+      return false;
+    },
+    [canUpdateOutboundDocument, purchaseReturnPerms.canUpdate],
   );
 
   const handleEdit = useCallback((record: OutboundOrder) => {
     setEditModalRecord(record);
   }, []);
+
+  const handleOutboundEdit = useCallback(
+    (record: OutboundOrder) => {
+      if (record.outbound_type === 'purchase_return') {
+        if (!(record.id != null && record.id > 0)) return;
+        navigate(
+          `/apps/kuaizhizao/purchase-management/purchase-returns?openEditId=${record.id}`,
+        );
+        return;
+      }
+      handleEdit(record);
+    },
+    [handleEdit, navigate],
+  );
 
   const handleProductionPickingAuditSuccess = useCallback(async () => {
     invalidateMenuBadgeCounts();
@@ -390,6 +392,26 @@ const OutboundPage: React.FC<OutboundHubPageProps> = ({
     }
   }, [currentOrder, invalidateMenuBadgeCounts]);
 
+  const executeStoredOutboundConfirm = useCallback(
+    async (record: OutboundOrder) => {
+      try {
+        await runOutboundHubConfirmFromRecord({ t, record, trackingFlags });
+        messageApi.success(t('app.kuaizhizao.warehouseOutbound.confirm.success'));
+        invalidateMenuBadgeCounts();
+        await actionRef.current?.reload?.();
+        if (currentOrder?.id === record.id && currentOrder?.outbound_type === record.outbound_type) {
+          setDetailDrawerVisible(false);
+          setCurrentOrder(null);
+        }
+        setOutboundTrackingRefreshKey((k) => k + 1);
+      } catch (error: unknown) {
+        messageApi.error(formatOutboundConfirmError(error, t));
+        throw error;
+      }
+    },
+    [currentOrder?.id, currentOrder?.outbound_type, invalidateMenuBadgeCounts, messageApi, t, trackingFlags],
+  );
+
   const outboundDocTrackingType = currentOrder ? outboundDocumentTrackingType(currentOrder) : undefined;
 
   useEffect(() => {
@@ -404,16 +426,6 @@ const OutboundPage: React.FC<OutboundHubPageProps> = ({
     loadExecutionConfig();
   }, []);
 
-  const openConfirmPreview = useCallback((record: OutboundOrder) => {
-    setConfirmPreviewRecord(record);
-    setConfirmPreviewOpen(true);
-  }, []);
-
-  const closeConfirmPreview = useCallback(() => {
-    setConfirmPreviewOpen(false);
-    setConfirmPreviewRecord(null);
-  }, []);
-
   useEffect(() => {
     const dc = (location.state as OutboundPullEntryNavigationState | null)?.outboundDirectConfirm;
     if (!dc?.id || !dc.outbound_type) return;
@@ -421,8 +433,8 @@ const OutboundPage: React.FC<OutboundHubPageProps> = ({
     if (handledDirectConfirmKeyRef.current === key) return;
     handledDirectConfirmKeyRef.current = key;
     navigate(`${location.pathname}${location.search}`, { replace: true, state: null });
-    openConfirmPreview({ id: dc.id, outbound_type: dc.outbound_type });
-  }, [location.pathname, location.search, location.state, navigate, openConfirmPreview]);
+    void executeStoredOutboundConfirm({ id: dc.id, outbound_type: dc.outbound_type });
+  }, [location.pathname, location.search, location.state, navigate, executeStoredOutboundConfirm]);
 
   useEffect(() => {
     const entry = (location.state as OutboundPullEntryNavigationState | null)?.outboundHubEntry;
@@ -502,21 +514,36 @@ const OutboundPage: React.FC<OutboundHubPageProps> = ({
     [hubScopedOutboundTypes, requireShipmentNoticeBeforeDelivery, t],
   );
   const [salesDeliveryCreateOpen, setSalesDeliveryCreateOpen] = useState(false);
+  const [productionPickingCreateOpen, setProductionPickingCreateOpen] = useState(false);
   const enableSalesDeliveryBlankCreate =
     fixedOutboundType === 'sales_delivery' && outboundPerms.canCreate;
+  const enableProductionPickingBlankCreate =
+    fixedOutboundType === 'production_picking' && outboundPerms.canCreate;
 
   const handleCreate = useCallback(() => {
     if (enableSalesDeliveryBlankCreate) {
       setSalesDeliveryCreateOpen(true);
       return;
     }
+    if (enableProductionPickingBlankCreate) {
+      setProductionPickingCreateOpen(true);
+      return;
+    }
     quickPullRef.current?.open(defaultOutboundQuickPullKey);
-  }, [enableSalesDeliveryBlankCreate, defaultOutboundQuickPullKey]);
+  }, [
+    enableProductionPickingBlankCreate,
+    enableSalesDeliveryBlankCreate,
+    defaultOutboundQuickPullKey,
+  ]);
 
   useNewShortcut(handleCreate);
 
   const salesDeliveryCreateButtonLabel = useMemo(
     () => withSingleNewShortcutHint(t('app.kuaizhizao.warehouseOutbound.createSalesDelivery')),
+    [t],
+  );
+  const productionPickingCreateButtonLabel = useMemo(
+    () => withSingleNewShortcutHint(t('app.kuaizhizao.warehouseOutbound.createProductionPicking')),
     [t],
   );
   const pullLoadLabel = useMemo(
@@ -664,15 +691,6 @@ const OutboundPage: React.FC<OutboundHubPageProps> = ({
       } catch {
         /* ignore */
       }
-    }
-    setOutboundTrackingRefreshKey((k) => k + 1);
-  };
-
-  const handleConfirmPreviewSuccess = async () => {
-    invalidateMenuBadgeCounts();
-    actionRef.current?.reload();
-    if (confirmPreviewRecord && currentOrder?.id === confirmPreviewRecord.id) {
-      await refreshOrderAfterConfirm(confirmPreviewRecord);
     }
     setOutboundTrackingRefreshKey((k) => k + 1);
   };
@@ -1039,20 +1057,6 @@ const OutboundPage: React.FC<OutboundHubPageProps> = ({
     }
   };
 
-  const executePurchaseReturnConfirm = async (record: OutboundOrder) => {
-    try {
-      await warehouseApi.purchaseReturn.confirm(String(record.id));
-      messageApi.success(t('app.kuaizhizao.purchaseReturn.confirmSuccess'));
-      invalidateMenuBadgeCounts();
-      await refreshOrderAfterConfirm(record);
-    } catch (e: unknown) {
-      const err = e as { message?: string; response?: { data?: { detail?: string } } };
-      messageApi.error(
-        err?.message || err?.response?.data?.detail || t('app.kuaizhizao.purchaseReturn.confirmFailed'),
-      );
-    }
-  };
-
   const handleConfirm = async (record: OutboundOrder) => {
     if (record.outbound_type === 'outsource_issue') return;
     if (!isOutboundConfirmable(record)) {
@@ -1062,17 +1066,19 @@ const OutboundPage: React.FC<OutboundHubPageProps> = ({
       );
       return;
     }
-    if (record.outbound_type === 'purchase_return') {
-      getAntdModal().confirm({
-        title: t('app.kuaizhizao.purchaseReturn.confirmTitle'),
-        content: t('app.kuaizhizao.purchaseReturn.confirmContent', {
-          code: outboundDocumentCode(record),
-        }),
-        onOk: () => executePurchaseReturnConfirm(record),
-      });
-      return;
-    }
-    openConfirmPreview(record);
+    getAntdModal().confirm({
+      title:
+        record.outbound_type === 'purchase_return'
+          ? t('app.kuaizhizao.purchaseReturn.confirmTitle')
+          : t('app.kuaizhizao.warehouseOutbound.action.confirmAndPost'),
+      content:
+        record.outbound_type === 'purchase_return'
+          ? t('app.kuaizhizao.purchaseReturn.confirmContent', {
+              code: outboundDocumentCode(record),
+            })
+          : t('app.kuaizhizao.warehouseOutbound.confirm.hintMultiBatch'),
+      onOk: () => executeStoredOutboundConfirm(record),
+    });
   };
 
   /**
@@ -1090,72 +1096,15 @@ const OutboundPage: React.FC<OutboundHubPageProps> = ({
     return t('app.kuaizhizao.warehouseOutbound.fallbackDoc');
   };
 
-  const pickingDetailColumns = useMemo(
-    () => [
-      { title: t('app.kuaizhizao.warehouseOutbound.col.materialCode'), dataIndex: 'material_code', width: 120 },
-      { title: t('app.kuaizhizao.warehouseOutbound.col.materialName'), dataIndex: 'material_name', width: 150 },
-      {
-        title: t('app.kuaizhizao.warehouseOutbound.col.requiredQty'),
-        dataIndex: 'required_quantity',
-        width: 100,
-        align: 'right' as const,
-        render: (_: unknown, row: OutboundOrderItem) => formatQuantity(row.required_quantity),
-      },
-      {
-        title: t('app.kuaizhizao.warehouseOutbound.col.pickedQty'),
-        dataIndex: 'picked_quantity',
-        width: 100,
-        align: 'right' as const,
-        render: (_: unknown, row: OutboundOrderItem) => formatQuantity(row.picked_quantity),
-      },
-      { title: t('common.unit'), dataIndex: 'material_unit', width: 60 },
-      { title: t('app.kuaizhizao.warehouseOutbound.col.warehouseName'), dataIndex: 'warehouse_name', width: 120 },
-      {
-        title: t('app.kuaizhizao.warehouseOutbound.col.batchNo'),
-        dataIndex: 'batch_number',
-        width: 100,
-        render: (_: unknown, row: OutboundOrderItem) => row.batch_number || '-',
-      },
-    ],
-    [t],
-  );
-
-  const deliveryDetailColumns = useMemo(
-    () =>
-      appendWarehouseLineAmountColumns(
-        [
-          { title: t('app.kuaizhizao.warehouseOutbound.col.materialCode'), dataIndex: 'material_code', width: 120 },
-          { title: t('app.kuaizhizao.warehouseOutbound.col.materialName'), dataIndex: 'material_name', width: 150 },
-          {
-            title: t('app.kuaizhizao.warehouseOutbound.col.deliveryQty'),
-            dataIndex: 'delivery_quantity',
-            width: 100,
-            align: 'right' as const,
-            render: (_: unknown, row: OutboundOrderItem) => formatQuantity(row.delivery_quantity),
-          },
-          { title: t('common.unit'), dataIndex: 'material_unit', width: 60 },
-          {
-            title: t('app.kuaizhizao.warehouseOutbound.col.batchNo'),
-            dataIndex: 'batch_number',
-            width: 100,
-            render: (_: unknown, row: OutboundOrderItem) => row.batch_number || '-',
-          },
-          {
-            title: t('app.kuaizhizao.warehouseOutbound.col.serialNo'),
-            dataIndex: 'serial_numbers',
-            width: 140,
-            render: (_: unknown, row: OutboundOrderItem) => {
-              const serials = parseOutboundLineSerialNumbers(row.serial_numbers);
-              return serials.length ? serials.join(', ') : '-';
-            },
-          },
-          { title: t('common.remark'), dataIndex: 'notes' },
-        ],
+  const resolveOutboundDetailLineColumns = useCallback(
+    (outboundType: OutboundOrder['outbound_type']) =>
+      buildOutboundHubDetailLineColumns({
         t,
+        outboundType,
+        trackingFlags,
         showAmount,
-        -2,
-      ),
-    [t, showAmount],
+      }),
+    [showAmount, t, trackingFlags],
   );
 
   const columns: ProColumns<OutboundOrder>[] = useMemo(
@@ -1379,11 +1328,9 @@ const OutboundPage: React.FC<OutboundHubPageProps> = ({
       render: (_, record) => (
         <Space wrap>
           <Button {...rowActionKind('read')} onClick={() => void handleDetail(record)} />
-          {(record.outbound_type === 'production_picking' || record.outbound_type === 'sales_delivery') &&
-            isOutboundEditable(record) &&
-            canUpdateOutboundDocument() && (
-              <Button {...rowActionKind('update')} onClick={() => handleEdit(record)} />
-            )}
+          {isEditableHubOutboundRecord(record) && (
+            <Button {...rowActionKind('update')} onClick={() => handleOutboundEdit(record)} />
+          )}
           {record.outbound_type === 'sales_delivery' && record.id && packingBindingPerms.canRead && (
             <Button
               {...rowActionKind('execute')}
@@ -1500,7 +1447,8 @@ const OutboundPage: React.FC<OutboundHubPageProps> = ({
       t,
       executionConfig,
       handleDetail,
-      handleEdit,
+      handleOutboundEdit,
+      isEditableHubOutboundRecord,
       handleConfirm,
       handleWithdraw,
       handleDelete,
@@ -1748,26 +1696,39 @@ const OutboundPage: React.FC<OutboundHubPageProps> = ({
         toolBarRender={() => {
           const items: React.ReactNode[] = [];
           const pullMenuItems = buildKuaizhizaoPullCreateMenuItems(t, outboundPullMenuSpecs);
-          if (enableSalesDeliveryBlankCreate && outboundPullMenuSpecs.length) {
+          const blankCreateEnabled =
+            enableSalesDeliveryBlankCreate || enableProductionPickingBlankCreate;
+          const createLabel = enableSalesDeliveryBlankCreate
+            ? salesDeliveryCreateButtonLabel
+            : productionPickingCreateButtonLabel;
+          if (blankCreateEnabled && outboundPullMenuSpecs.length) {
             items.push(
               <UniPullCreateToolbar
-                key="outbound-sales-delivery-blank-create"
-                compactKey="outbound-sales-delivery-blank-create"
+                key={
+                  enableSalesDeliveryBlankCreate
+                    ? 'outbound-sales-delivery-blank-create'
+                    : 'outbound-production-picking-blank-create'
+                }
+                compactKey={
+                  enableSalesDeliveryBlankCreate
+                    ? 'outbound-sales-delivery-blank-create'
+                    : 'outbound-production-picking-blank-create'
+                }
                 createIcon={<PlusOutlined />}
-                createLabel={salesDeliveryCreateButtonLabel}
+                createLabel={createLabel}
                 onCreate={handleCreate}
                 menuItems={pullMenuItems}
               />,
             );
-          } else if (enableSalesDeliveryBlankCreate) {
+          } else if (blankCreateEnabled) {
             items.push(
               <Button
-                key="outbound-sales-delivery-blank-create-only"
+                key="outbound-blank-create-only"
                 type="primary"
                 icon={<PlusOutlined />}
                 onClick={handleCreate}
               >
-                {salesDeliveryCreateButtonLabel}
+                {createLabel}
               </Button>,
             );
           } else if (outboundPullMenuSpecs.length) {
@@ -1833,14 +1794,6 @@ const OutboundPage: React.FC<OutboundHubPageProps> = ({
 
       <OutboundQuickPullModals ref={quickPullRef} onSuccess={handleQuickPullSuccess} />
 
-      <OutboundConfirmPreviewModal
-        open={confirmPreviewOpen}
-        record={confirmPreviewRecord}
-        executionConfig={executionConfig}
-        onClose={closeConfirmPreview}
-        onSuccess={() => void handleConfirmPreviewSuccess()}
-      />
-
       <Suspense fallback={null}>
         <LazyOutboundDetailDrawer
           open={detailDrawerVisible}
@@ -1863,13 +1816,13 @@ const OutboundPage: React.FC<OutboundHubPageProps> = ({
           extra={
             currentOrder ? (
               <Space>
-                {(isEditableProductionPicking(currentOrder) || isEditableSalesDelivery(currentOrder)) ? (
+                {isEditableHubOutboundRecord(currentOrder) ? (
                   <Button
                     {...rowActionKind('update')}
                     onClick={() => {
                       const order = currentOrder;
                       setDetailDrawerVisible(false);
-                      handleEdit(order);
+                      handleOutboundEdit(order);
                     }}
                   />
                 ) : null}
@@ -1956,11 +1909,7 @@ const OutboundPage: React.FC<OutboundHubPageProps> = ({
                     return r.id != null ? String(r.id) : `row-${idx ?? 0}`;
                   }}
                   pagination={false}
-                  columns={
-                    currentOrder.outbound_type === 'production_picking'
-                      ? pickingDetailColumns
-                      : deliveryDetailColumns
-                  }
+                  columns={resolveOutboundDetailLineColumns(currentOrder.outbound_type)}
                   dataSource={currentOrder.items}
                 />
               </>
@@ -1978,6 +1927,14 @@ const OutboundPage: React.FC<OutboundHubPageProps> = ({
       <SalesDeliveryCreateModal
         open={salesDeliveryCreateOpen}
         onClose={() => setSalesDeliveryCreateOpen(false)}
+        onSuccess={() => {
+          invalidateMenuBadgeCounts();
+          actionRef.current?.reload();
+        }}
+      />
+      <ProductionPickingCreateModal
+        open={productionPickingCreateOpen}
+        onClose={() => setProductionPickingCreateOpen(false)}
         onSuccess={() => {
           invalidateMenuBadgeCounts();
           actionRef.current?.reload();

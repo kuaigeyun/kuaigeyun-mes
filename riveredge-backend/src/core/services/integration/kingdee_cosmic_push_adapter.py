@@ -43,6 +43,20 @@ def extract_cosmic_response_status(payload: Any) -> Tuple[bool, str]:
     status = payload.get("status")
     message = str(payload.get("message") or payload.get("msg") or "").strip()
     ok = status is True or str(status).lower() == "true" or error_code in {"0", "success", "SUCCESS"}
+    data = payload.get("data")
+    if isinstance(data, dict):
+        fail_count = str(data.get("failCount") or "").strip()
+        success_count = str(data.get("successCount") or "").strip()
+        if fail_count and fail_count not in {"0", "0.0"}:
+            ok = False
+        elif success_count == "0" and fail_count in {"0", "0.0", ""}:
+            total = str(data.get("totalCount") or "").strip()
+            if total and total not in {"0", "0.0"}:
+                ok = False
+        if not ok and not message:
+            filt = str(data.get("filter") or "").strip()
+            if filt:
+                message = filt[:500]
     first = _cosmic_batch_first_result(payload)
     if isinstance(first, dict):
         bill_status = first.get("billStatus")
@@ -62,11 +76,6 @@ def extract_cosmic_response_status(payload: Any) -> Tuple[bool, str]:
                         chunks.append(str(item))
                 if chunks:
                     message = "；".join(chunks)[:500]
-        data = payload.get("data")
-        if isinstance(data, dict):
-            fail_count = str(data.get("failCount") or "").strip()
-            if fail_count and fail_count not in {"0", "0.0"}:
-                ok = False
     if ok:
         return True, (message or "成功")[:500]
     if message:

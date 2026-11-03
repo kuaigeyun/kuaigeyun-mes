@@ -4,7 +4,7 @@
  */
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { App, Button, Col, Form as AntForm, Input, InputNumber, Row, Space, Tooltip } from 'antd';
+import { App, Button, Col, Form as AntForm, Input, InputNumber, Row, Select, Space, Tooltip } from 'antd';
 import {
   ProFormDatePicker,
   ProFormItem,
@@ -95,6 +95,11 @@ import {
 } from '../shared/warehouseTrackingFlags';
 
 const INBOUND_HOST_RESOURCE = 'kuaizhizao:inbound';
+
+const PURCHASE_RECEIPT_ORDER_TYPE_FALLBACK: { value: string; labelKey: string }[] = [
+  { value: '标准采购', labelKey: 'app.kuaizhizao.purchaseReceipt.orderTypeStandard' },
+  { value: '资产采购', labelKey: 'app.kuaizhizao.purchaseReceipt.orderTypeAsset' },
+];
 
 const defaultLineItem = {
   receipt_quantity: 1,
@@ -375,8 +380,17 @@ export const PurchaseReceiptCreateModal: React.FC<PurchaseReceiptCreateModalProp
   const [users, setUsers] = useState<User[]>([]);
   const [usersLoading, setUsersLoading] = useState(false);
   const [formLoading, setFormLoading] = useState(false);
+  const [linkedPoId, setLinkedPoId] = useState<number | null>(null);
   /** 仅编辑历史「赊购 CREDIT」时追加选项，新建不再提供赊购 */
   const [includeLegacyCreditOption, setIncludeLegacyCreditOption] = useState(false);
+  const orderTypeSelectOptions = useMemo(
+    () =>
+      PURCHASE_RECEIPT_ORDER_TYPE_FALLBACK.map((item) => ({
+        value: item.value,
+        label: t(item.labelKey),
+      })),
+    [t],
+  );
   const sourceLinkRef = useRef<{ purchase_order_id: number | null; purchase_order_code: string }>({
     purchase_order_id: null,
     purchase_order_code: '',
@@ -536,6 +550,7 @@ export const PurchaseReceiptCreateModal: React.FC<PurchaseReceiptCreateModalProp
 
     if (!editingId) {
       sourceLinkRef.current = { purchase_order_id: null, purchase_order_code: '' };
+      setLinkedPoId(null);
       resetForm();
       return () => {
         cancelled = true;
@@ -555,6 +570,7 @@ export const PurchaseReceiptCreateModal: React.FC<PurchaseReceiptCreateModalProp
           purchase_order_id: poId,
           purchase_order_code: String(detail.purchase_order_code ?? '').trim(),
         };
+        setLinkedPoId(poId);
         const rawItems = Array.isArray(detail.items) ? detail.items : [];
         const items = rawItems.length
           ? rawItems.map((row) => {
@@ -594,9 +610,14 @@ export const PurchaseReceiptCreateModal: React.FC<PurchaseReceiptCreateModalProp
         const formPayMode = normalizeReceiptPayModeForForm(detail.pay_mode);
         setIncludeLegacyCreditOption(formPayMode === 'CREDIT');
         formRef.current?.setFieldsValue({
+          order_type: String(detail.order_type ?? '标准采购').trim() || '标准采购',
           supplier_id: positiveId(detail.supplier_id) ?? undefined,
           supplier_name: String(detail.supplier_name ?? ''),
-          payable_recognition: String(detail.payable_recognition ?? orgPayableDefault),
+          payable_recognition: String(
+            (detail.payable_recognition as string | undefined)
+              ?? (detail.payableRecognition as string | undefined)
+              ?? orgPayableDefault,
+          ),
           buyer_id: positiveId(detail.buyer_id) ?? undefined,
           buyer_name: String(detail.buyer_name ?? ''),
           buyer_operator_number: String(detail.buyer_operator_number ?? ''),
@@ -925,6 +946,17 @@ export const PurchaseReceiptCreateModal: React.FC<PurchaseReceiptCreateModalProp
         messageApi.error(msg);
         throw new Error(msg);
       }
+      if (
+        isMaterialBatchEntryEnabled(trackingFlags, Boolean(it.batch_managed)) &&
+        !String(it.batch_number ?? '').trim()
+      ) {
+        const msg = t('app.kuaizhizao.warehouseOutbound.confirm.batchRequired', {
+          material: materialLabel,
+          batches: '—',
+        });
+        messageApi.error(msg);
+        throw new Error(msg);
+      }
       const material = await fetchMaterialForUnitSelectCache(Number(it.material_id));
       const dualErr = validateDualQuantityBeforeSave({
         material: material as Material | null,
@@ -949,6 +981,7 @@ export const PurchaseReceiptCreateModal: React.FC<PurchaseReceiptCreateModalProp
     const payload = {
         purchase_order_id: editingId ? sourceLinkRef.current.purchase_order_id : null,
         purchase_order_code: editingId ? sourceLinkRef.current.purchase_order_code : '',
+        order_type: String(values.order_type ?? '标准采购').trim() || '标准采购',
         supplier_id: supplierId,
         supplier_name: String(values.supplier_name ?? '').trim(),
         buyer_id: values.buyer_id != null ? Number(values.buyer_id) : undefined,
@@ -1052,6 +1085,7 @@ export const PurchaseReceiptCreateModal: React.FC<PurchaseReceiptCreateModalProp
       width={MODAL_CONFIG.EXTRA_LARGE_WIDTH}
       grid={false}
       initialValues={{
+        order_type: '标准采购',
         receipt_time: dayjs(),
         items: [{ ...defaultLineItem }],
         pay_mode: undefined,
@@ -1061,6 +1095,25 @@ export const PurchaseReceiptCreateModal: React.FC<PurchaseReceiptCreateModalProp
       }}
     >
       <Row gutter={16}>
+        <Col span={6}>
+          <ProFormItem
+            name="order_type"
+            label={t('app.kuaizhizao.purchaseReceipt.field.orderType')}
+            rules={[
+              {
+                required: true,
+                message: t('app.kuaizhizao.purchaseReceipt.orderTypeRequired'),
+              },
+            ]}
+          >
+            <Select
+              options={orderTypeSelectOptions}
+              disabled={linkedPoId != null && linkedPoId > 0}
+              placeholder={t('app.kuaizhizao.purchaseOrder.form.orderTypePlaceholder')}
+              getPopupContainer={getPopupContainerInModal}
+            />
+          </ProFormItem>
+        </Col>
         <Col span={6}>
           <ProFormItem
             name="supplier_id"

@@ -23,6 +23,11 @@ class PurchaseReceipt(BaseModel):
     # 采购订单信息（空白建单无来源订单时为 NULL；禁止写 0，与 FK 冲突）
     purchase_order_id = fields.IntField(null=True, description="采购订单ID（空白建单可空）")
     purchase_order_code = fields.CharField(max_length=50, description="采购订单编码")
+    order_type = fields.CharField(
+        max_length=20,
+        default="标准采购",
+        description="采购类型（标准采购/资产采购，与采购订单及金蝶单据类型对齐）",
+    )
     supplier_id = fields.IntField(description="供应商ID")
     supplier_name = fields.CharField(max_length=200, description="供应商名称")
     payable_recognition = fields.CharField(

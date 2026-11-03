@@ -16,6 +16,23 @@ from apps.kuaizhizao.finance.services.gl.coa_templates import (
 from apps.kuaizhizao.finance.services.gl.settings_service import GlSettingsService
 from infra.exceptions.exceptions import NotFoundError, ValidationError
 
+AUX_ACCOUNT_LOCK_KEYS = frozenset(
+    {
+        "aux_customer",
+        "aux_supplier",
+        "aux_department",
+        "aux_employee",
+        "aux_project",
+    }
+)
+
+
+def allows_account_field_change_with_activity(key: str, old_value: Any, new_value: Any) -> bool:
+    """已有发生额时仍允许关闭辅助核算；编码/类型及新开辅助项仍禁止。"""
+    if key not in AUX_ACCOUNT_LOCK_KEYS:
+        return False
+    return bool(old_value) and not bool(new_value)
+
 
 class CoaService:
     @staticmethod
@@ -166,18 +183,12 @@ class CoaService:
         if not row:
             raise NotFoundError("科目不存在")
         has_activity = await self._has_activity(tenant_id, account_id)
-        locked = {
-            "aux_customer",
-            "aux_supplier",
-            "aux_department",
-            "aux_employee",
-            "aux_project",
-            "account_code",
-            "account_type",
-        }
+        locked = set(AUX_ACCOUNT_LOCK_KEYS) | {"account_code", "account_type"}
         for key, value in data.items():
             if key in locked and has_activity and getattr(row, key, None) != value:
-                raise ValidationError("科目已有发生额或余额，禁止修改编码/类型/辅助核算")
+                old_value = getattr(row, key, None)
+                if not allows_account_field_change_with_activity(key, old_value, value):
+                    raise ValidationError("科目已有发生额或余额，禁止修改编码/类型/辅助核算")
             if hasattr(row, key) and key not in {"id", "tenant_id", "uuid"}:
                 setattr(row, key, value)
         await row.save()

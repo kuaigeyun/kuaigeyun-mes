@@ -137,6 +137,8 @@ export interface ApiFormRawValues {
   path: string;
   method: string;
   sync_direction?: 'pull' | 'push' | 'bidirectional';
+  related_document_code?: string;
+  api_interface_type?: 'standard' | 'custom';
   is_active?: boolean;
   is_system?: boolean;
   request_headers?: ApiKeyValueRow[];
@@ -161,6 +163,8 @@ export interface ApiFormSubmitValues {
   path: string;
   method: string;
   sync_direction: 'pull' | 'push' | 'bidirectional';
+  related_document_code?: string | null;
+  api_interface_type: 'standard' | 'custom';
   is_active?: boolean;
   is_system?: boolean;
   request_headers: Record<string, unknown>;
@@ -184,6 +188,8 @@ export function transformApiFormValues(values: ApiFormRawValues): ApiFormSubmitV
     path: values.path,
     method: values.method,
     sync_direction: syncDirection,
+    related_document_code: values.related_document_code?.trim() || null,
+    api_interface_type: values.api_interface_type || 'custom',
     is_active: values.is_active,
     is_system: values.is_system,
     request_headers: keyValueListToObject(values.request_headers),

@@ -2166,6 +2166,20 @@ const MaterialUnitsEditor: React.FC<MaterialUnitsEditorProps> = ({ value, onChan
 
   const allUnits = baseUnit ? [baseUnit, ...units.map(u => u.unit).filter(Boolean)] : [];
 
+  const inventoryUnitChoices = useMemo(() => {
+    const names: string[] = [];
+    if (baseUnit) names.push(baseUnit);
+    for (const row of units) {
+      const name = String(row.unit ?? '').trim();
+      if (!name || names.includes(name)) continue;
+      if (normalizeMaterialConversionType(row.conversionType) === CONVERSION_TYPE_FLOATING) {
+        continue;
+      }
+      names.push(name);
+    }
+    return names;
+  }, [baseUnit, units]);
+
   const columns = [
     {
       title: t('app.master-data.materialForm.unitName'),
@@ -2388,10 +2402,16 @@ const MaterialUnitsEditor: React.FC<MaterialUnitsEditorProps> = ({ value, onChan
             </Col>
             <Col span={6}>
               <div style={{ marginBottom: 8 }}>{t('app.master-data.materialForm.inventoryUnit')}</div>
-              <Input
-                value={baseUnit || ''}
-                disabled
+              <Select
+                value={scenarios.inventory ?? baseUnit ?? undefined}
+                onChange={(unitValue: string) => handleScenarioChange('inventory', unitValue)}
                 placeholder={t('app.master-data.materialForm.baseUnitLabel')}
+                style={{ width: '100%' }}
+                showSearch
+                options={inventoryUnitChoices.map((u) => ({ label: u, value: u }))}
+                filterOption={(input, option) =>
+                  (option?.label ?? '').toLowerCase().includes(input.toLowerCase())
+                }
               />
             </Col>
           </Row>

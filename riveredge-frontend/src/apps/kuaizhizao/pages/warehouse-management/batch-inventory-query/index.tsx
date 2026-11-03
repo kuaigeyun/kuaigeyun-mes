@@ -40,11 +40,14 @@ interface BatchInventoryItem {
   texture?: string | null;
   model?: string | null;
   material_unit?: string | null;
+  inventory_unit?: string | null;
+  base_unit?: string | null;
   batch_no: string;
   production_date: string | null;
   shelf_life_days?: number | null;
   expiry_date: string | null;
   quantity: number;
+  base_quantity?: number;
   in_transit_quantity?: number;
   in_transit_breakdown?: InTransitBreakdown | null;
   alert_status?: string | null;
@@ -370,27 +373,33 @@ const BatchInventoryQuery: React.FC = () => {
         render: (_, r) => renderCell(r.texture),
       },
       {
-        title: t('common.unit'),
-        dataIndex: 'material_unit',
+        title: t('app.kuaizhizao.warehouseInventory.colInventoryUnit'),
+        dataIndex: 'inventory_unit',
+        key: 'inventory_unit',
         width: 72,
         minWidth: 72,
         uniTableKeepWidth: true,
         resizable: false,
         hideInSearch: true,
-        render: (_, r) => renderCell(r.material_unit),
+        render: (_, r) => renderCell(r.inventory_unit ?? r.material_unit),
       },
       {
         title: t('app.kuaizhizao.batchInventoryQuery.colBatchNo'),
         dataIndex: 'batch_no',
-        width: 120,
-        minWidth: 120,
+        width: 200,
+        minWidth: 160,
         uniTableKeepWidth: true,
         resizable: false,
+        ellipsis: true,
         sorter: true,
         render: (_, record) => {
           const display = formatBatchNoForDisplay(record.batch_no);
           if (!display) return '—';
-          return display;
+          return (
+            <Typography.Text ellipsis={{ tooltip: display }} style={{ maxWidth: '100%' }}>
+              {display}
+            </Typography.Text>
+          );
         },
         copyable: (_, record) => {
           const display = formatBatchNoForDisplay(record.batch_no);
@@ -484,6 +493,34 @@ const BatchInventoryQuery: React.FC = () => {
         },
       },
       {
+        title: t('app.kuaizhizao.warehouseInventory.colBaseUnit'),
+        dataIndex: 'base_unit',
+        key: 'base_unit',
+        width: 72,
+        minWidth: 72,
+        uniTableKeepWidth: true,
+        resizable: false,
+        hideInSearch: true,
+        render: (_, r) => renderCell(r.base_unit),
+      },
+      {
+        title: t('app.kuaizhizao.warehouseInventory.colBaseQuantity'),
+        dataIndex: 'base_quantity',
+        key: 'base_quantity',
+        width: 100,
+        minWidth: 100,
+        uniTableKeepWidth: true,
+        resizable: false,
+        align: 'right',
+        hideInSearch: true,
+        render: (_, record) => {
+          const qty = Number(record.base_quantity ?? record.quantity ?? 0);
+          return (
+            <span style={{ color: qty <= 0 ? '#ff4d4f' : undefined }}>{formatQuantity(qty)}</span>
+          );
+        },
+      },
+      {
         title: t('app.kuaizhizao.warehouseInventory.colLocation'),
         dataIndex: 'location_name',
         key: 'location_name',
@@ -524,7 +561,16 @@ const BatchInventoryQuery: React.FC = () => {
         minWidth: 120,
         uniTableKeepWidth: true,
         resizable: false,
-        render: (_, record) => record.supplier_batch_no || '-',
+        ellipsis: true,
+        render: (_, record) => {
+          const text = record.supplier_batch_no?.trim();
+          if (!text) return '—';
+          return (
+            <Typography.Text ellipsis={{ tooltip: text }} style={{ maxWidth: '100%' }}>
+              {text}
+            </Typography.Text>
+          );
+        },
       },
       {
         title: t('app.kuaizhizao.warehouseReports.colWarehouse'),
@@ -712,7 +758,7 @@ const BatchInventoryQuery: React.FC = () => {
         headerActions={tableHeaderActions}
         actionRef={actionRef}
         columns={alignProColumns(columns, WAREHOUSE_DOC_LIST_FIELD_RANK)}
-        columnPersistenceId="apps.kuaizhizao.pages.warehouse-management.batch-inventory-query-width-v9"
+        columnPersistenceId="apps.kuaizhizao.pages.warehouse-management.batch-inventory-query-width-v11-dual-unit"
         request={fetchBatchInventory}
         showAdvancedSearch
         skipFuzzyPinyinClientFilter

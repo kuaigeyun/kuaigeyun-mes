@@ -799,6 +799,8 @@ CAPABILITY_REASON_MESSAGES: dict[str, str] = {
     "packing_binding.consumed": "装箱已核销，不可修改或删除",
     "inbound_hub.confirm.not_pending": "当前状态不可确认入库",
     "inbound_hub.confirm.use_single_preview": "委外退料/退货请使用单行确认预览",
+    "inbound_hub.confirm.outsource_already_posted": "委外退料/退货已在取单建单时过账，无需在入库 Hub 再次确认",
+    "inbound_hub.confirm.outsource_use_pull_entry": "委外退料/退货请在委外取单页保存并确认，Hub 不支持二次确认",
     "inbound_hub.update.not_allowed": "当前状态不可编辑",
     "inbound_hub.update.posted": "已入库单据不可编辑，请先撤回",
     "inbound_hub.update.unsupported_type": "当前入库类型不支持编辑",

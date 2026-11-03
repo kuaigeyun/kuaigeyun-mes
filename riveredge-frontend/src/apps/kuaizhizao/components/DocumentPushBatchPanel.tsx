@@ -27,6 +27,7 @@ import {
   pushDocumentExternal,
 } from '../services/document-push';
 import { DocumentPushApiDefaultsModal } from './DocumentPushApiDefaultsModal';
+import { getApiErrorMessage } from '../../../utils/errorHandler';
 
 export const DOCUMENT_PUSH_PROFILE_LABEL_KEYS: Record<string, string> = {
   kingdee_prd_mo: 'app.kuaizhizao.documentPush.profile.kingdee_prd_mo',
@@ -164,10 +165,17 @@ export function DocumentPushBatchPanel<T extends { id: number }>({
           ],
     [bindActionOptions, t],
   );
+  /** 自动推送默认勾选全部绑定按钮（如确认入库），避免空 trigger_actions 导致无感外推永不触发 */
+  const defaultAutoBindActions = useMemo(
+    () => resolvedBindActionOptions.map((option) => String(option.value)).filter(Boolean),
+    [resolvedBindActionOptions],
+  );
   const [connectors, setConnectors] = useState<ApplicationConnection[]>([]);
   const [connectionCode, setConnectionCode] = useState<string | undefined>();
   const [saveApis, setSaveApis] = useState<API[]>([]);
   const [saveApiUuid, setSaveApiUuid] = useState<string | undefined>();
+  /** 按目标记住写入接口；列表名称与落库均优先用它，避免只显示 profile 文案或被 prefer 冲掉 */
+  const [saveApiUuids, setSaveApiUuids] = useState<Record<string, string | undefined>>({});
   const [syncMode, setSyncMode] = useState<string>('manual_full');
   const [targetModes, setTargetModes] = useState<Record<string, 'auto' | 'manual'>>({});
   const [targetActionMap, setTargetActionMap] = useState<Record<string, string[]>>({});
@@ -195,6 +203,7 @@ export function DocumentPushBatchPanel<T extends { id: number }>({
   const [pendingNewProfile, setPendingNewProfile] = useState<string | null>(null);
   const connectionCodeRef = useRef<string | undefined>();
   const saveApiUuidRef = useRef<string | undefined>();
+  const saveApiUuidsRef = useRef<Record<string, string | undefined>>({});
   const syncModeRef = useRef('manual_full');
   const settingSnapshotRef = useRef<{
     connection?: string;
@@ -219,6 +228,7 @@ export function DocumentPushBatchPanel<T extends { id: number }>({
   const resolveSaveApiForProfileRef = useRef(resolveSaveApiForProfile);
   connectionCodeRef.current = connectionCode;
   saveApiUuidRef.current = saveApiUuid;
+  saveApiUuidsRef.current = saveApiUuids;
   syncModeRef.current = syncMode;
   scheduleIntervalRef.current = scheduleIntervalMinutes;
   rememberBindingRef.current = rememberBinding;
@@ -234,6 +244,8 @@ export function DocumentPushBatchPanel<T extends { id: number }>({
 
   const pickSaveApiUuidForProfile = useCallback(
     (profile: string, fallback?: string) => {
+      const bound = String(saveApiUuidsRef.current[profile] || '').trim();
+      if (bound) return bound;
       const resolve = resolveSaveApiForProfileRef.current;
       if (resolve) {
         const picked = resolve(profile, saveApisRef.current);
@@ -314,6 +326,10 @@ export function DocumentPushBatchPanel<T extends { id: number }>({
         setSaveApis(items);
         setSaveApiUuid((prev) => {
           if (prev && items.some((api) => api.uuid === prev)) return prev;
+          const bound = Object.values(saveApiUuidsRef.current).find(
+            (uuid) => uuid && items.some((api) => api.uuid === uuid),
+          );
+          if (bound) return bound;
           return preferSaveApi(items);
         });
       } catch {
@@ -381,6 +397,7 @@ export function DocumentPushBatchPanel<T extends { id: number }>({
         if (cancelled) return;
         if (!binding) {
           setTargetProfiles([]);
+          setSaveApiUuids({});
           return;
         }
         const rows = (binding.targets || []).filter((row) =>
@@ -392,6 +409,7 @@ export function DocumentPushBatchPanel<T extends { id: number }>({
         const kinds: Record<string, 'api' | 'data_source'> = {};
         const sources: Record<string, string | undefined> = {};
         const datasets: Record<string, string | undefined> = {};
+        const apis: Record<string, string | undefined> = {};
         for (const row of rows) {
           modes[row.target_profile] = row.push_mode === 'manual' ? 'manual' : 'auto';
           actions[row.target_profile] = row.trigger_actions?.length
@@ -401,12 +419,14 @@ export function DocumentPushBatchPanel<T extends { id: number }>({
             row.destination_kind === 'data_source' ? 'data_source' : 'api';
           sources[row.target_profile] = row.data_source_uuid;
           datasets[row.target_profile] = row.dataset_uuid;
+          if (row.save_api_uuid) apis[row.target_profile] = row.save_api_uuid;
         }
         setTargetModes(modes);
         setTargetActionMap(actions);
         setDestinationKinds(kinds);
         setDataSourceUuids(sources);
         setDatasetUuids(datasets);
+        setSaveApiUuids(apis);
         const kd = rows.find((row) => row.connection_code || row.save_api_uuid);
         if (kd?.connection_code) setConnectionCode(kd.connection_code);
         else if (binding.connection_code) setConnectionCode(binding.connection_code);
@@ -604,33 +624,40 @@ export function DocumentPushBatchPanel<T extends { id: number }>({
             onlyProfile && allowed.has(onlyProfile) && !listed.includes(onlyProfile)
               ? [...listed, onlyProfile]
               : listed;
-          const bound = allProfiles.map((profile) => ({
-            target_profile: profile,
-            push_mode: targetModesRef.current[profile] ?? 'auto',
-            destination_kind: destinationKindsRef.current[profile] ?? 'api',
-            data_source_uuid:
-              (destinationKindsRef.current[profile] ?? 'api') === 'data_source'
-                ? dataSourceUuidsRef.current[profile]
-                : undefined,
-            dataset_uuid:
-              (destinationKindsRef.current[profile] ?? 'api') === 'data_source'
-                ? datasetUuidsRef.current[profile]
-                : undefined,
-            trigger_actions:
-              (targetModesRef.current[profile] ?? 'auto') === 'auto'
-                ? targetActionMapRef.current[profile] ?? []
-                : [],
-            connection_code:
-              kingdeeProfiles.includes(profile) &&
-              (destinationKindsRef.current[profile] ?? 'api') === 'api'
-                ? conn
-                : undefined,
-            save_api_uuid:
-              kingdeeProfiles.includes(profile) &&
-              (destinationKindsRef.current[profile] ?? 'api') === 'api'
-                ? pickSaveApiUuidForProfile(profile, apiUuid)
-                : undefined,
-          }));
+          const bound = allProfiles.map((profile) => {
+            const mode = targetModesRef.current[profile] ?? 'auto';
+            const actions =
+              mode === 'auto'
+                ? targetActionMapRef.current[profile]?.length
+                  ? targetActionMapRef.current[profile]
+                  : defaultAutoBindActions
+                : [];
+            return {
+              target_profile: profile,
+              push_mode: mode,
+              destination_kind: destinationKindsRef.current[profile] ?? 'api',
+              data_source_uuid:
+                (destinationKindsRef.current[profile] ?? 'api') === 'data_source'
+                  ? dataSourceUuidsRef.current[profile]
+                  : undefined,
+              dataset_uuid:
+                (destinationKindsRef.current[profile] ?? 'api') === 'data_source'
+                  ? datasetUuidsRef.current[profile]
+                  : undefined,
+              trigger_actions: actions,
+              connection_code:
+                kingdeeProfiles.includes(profile) &&
+                (destinationKindsRef.current[profile] ?? 'api') === 'api'
+                  ? conn
+                  : undefined,
+              save_api_uuid:
+                kingdeeProfiles.includes(profile) &&
+                (destinationKindsRef.current[profile] ?? 'api') === 'api'
+                  ? pickSaveApiUuidForProfile(profile, apiUuid)
+                  : undefined,
+              user_saved: true,
+            };
+          });
           const autoActions = [
             ...new Set(bound.flatMap((row) => row.trigger_actions)),
           ];
@@ -932,20 +959,73 @@ export function DocumentPushBatchPanel<T extends { id: number }>({
 
   settingProfileRef.current = settingProfile;
 
+  const profileConfigNotReadyReason = useCallback(
+    (profile: string): string | null => {
+      const p = String(profile || '').trim();
+      if (!p || !allowedProfileSet.has(p)) {
+        return t('app.kuaizhizao.documentPush.batch.needTargetProfile');
+      }
+      const kind = destinationKinds[p] ?? 'api';
+      if (kind === 'data_source') {
+        if (!dataSourceUuids[p]) {
+          return t('app.kuaizhizao.documentPush.batch.needDataSource');
+        }
+        if (!datasetUuids[p]) {
+          return t('app.kuaizhizao.documentPush.batch.needWriteDataset');
+        }
+        return null;
+      }
+      if (kingdeeProfiles.includes(p)) {
+        if (!connectionCode) {
+          return t('app.kuaizhizao.documentPush.batch.needConnector');
+        }
+        if (!pickSaveApiUuidForProfile(p, saveApiUuid)) {
+          return t('app.kuaizhizao.documentPush.batch.needApi');
+        }
+      }
+      return null;
+    },
+    [
+      allowedProfileSet,
+      connectionCode,
+      dataSourceUuids,
+      datasetUuids,
+      destinationKinds,
+      kingdeeProfiles,
+      pickSaveApiUuidForProfile,
+      saveApiUuid,
+      t,
+    ],
+  );
+
   const closeTargetSetting = (apply: boolean) => {
     if (!apply && settingSnapshotRef.current && settingProfile) {
       const snap = settingSnapshotRef.current;
       setConnectionCode(snap.connection);
       setSaveApiUuid(snap.api);
+      setSaveApiUuids((prev) => ({ ...prev, [settingProfile]: snap.api }));
       setTargetModes((prev) => ({ ...prev, [settingProfile]: snap.mode }));
       setTargetActionMap((prev) => ({ ...prev, [settingProfile]: snap.actions }));
       setDestinationKinds((prev) => ({ ...prev, [settingProfile]: snap.destination }));
       setDataSourceUuids((prev) => ({ ...prev, [settingProfile]: snap.dataSourceUuid }));
     }
-    if (apply && pendingNewProfile && settingProfile) {
-      setTargetProfiles((prev) =>
-        prev.includes(settingProfile) ? prev : [...prev, settingProfile],
-      );
+    if (apply && settingProfile) {
+      const blockReason = profileConfigNotReadyReason(settingProfile);
+      if (blockReason) {
+        Modal.warning({
+          title: t('app.kuaizhizao.documentPush.batch.targetSettingTitle'),
+          content: blockReason,
+        });
+        return;
+      }
+      if (saveApiUuid) {
+        setSaveApiUuids((prev) => ({ ...prev, [settingProfile]: saveApiUuid }));
+      }
+      if (pendingNewProfile) {
+        setTargetProfiles((prev) =>
+          prev.includes(settingProfile) ? prev : [...prev, settingProfile],
+        );
+      }
     }
     setPendingNewProfile(null);
     setSettingProfile(null);
@@ -1128,7 +1208,12 @@ export function DocumentPushBatchPanel<T extends { id: number }>({
               placeholder={t('app.kuaizhizao.documentPush.batch.apiPlaceholder')}
               options={apiOptions}
               value={saveApiUuid}
-              onChange={(value) => setSaveApiUuid(value)}
+              onChange={(value) => {
+                setSaveApiUuid(value);
+                if (settingProfile) {
+                  setSaveApiUuids((prev) => ({ ...prev, [settingProfile]: value }));
+                }
+              }}
               allowClear={false}
               showSearch
               optionFilterProp="label"
@@ -1223,12 +1308,29 @@ export function DocumentPushBatchPanel<T extends { id: number }>({
 
   if (!open) return null;
 
-  const targetRows = targetProfiles.map((profile, index) => ({
-    key: profile,
-    index: index + 1,
-    profile,
-    name: profileLabel(profile),
-  }));
+  const targetRows = targetProfiles.map((profile, index) => {
+    const kind = destinationKinds[profile] ?? 'api';
+    let name = profileLabel(profile);
+    if (kind === 'api' && kingdeeProfiles.includes(profile)) {
+      const apiUuid = pickSaveApiUuidForProfile(profile, saveApiUuid);
+      const api = saveApis.find((row) => row.uuid === apiUuid);
+      if (api?.name) name = api.name;
+      else if (api?.code) name = api.code;
+    } else if (kind === 'data_source') {
+      const dataset = writeDatasets.find((row) => row.uuid === datasetUuids[profile]);
+      const dataSource = dataSources.find((row) => row.uuid === dataSourceUuids[profile]);
+      if (dataset?.name) name = dataset.name;
+      else if (dataset?.code) name = dataset.code;
+      else if (dataSource?.name) name = dataSource.name;
+      else if (dataSource?.code) name = dataSource.code;
+    }
+    return {
+      key: profile,
+      index: index + 1,
+      profile,
+      name,
+    };
+  });
 
   const addTarget = () => {
     const preferred = (defaultProfilesRef.current || []).filter(Boolean);
@@ -1244,11 +1346,15 @@ export function DocumentPushBatchPanel<T extends { id: number }>({
     }
     setPendingNewProfile(next.value);
     setTargetModes((prev) => ({ ...prev, [next.value]: prev[next.value] ?? 'auto' }));
+    setTargetActionMap((prev) => ({
+      ...prev,
+      [next.value]: prev[next.value]?.length ? prev[next.value] : defaultAutoBindActions,
+    }));
     settingSnapshotRef.current = {
       connection: connectionCode,
       api: saveApiUuid,
       mode: 'auto',
-      actions: [],
+      actions: defaultAutoBindActions,
       destination: destinationKinds[next.value] ?? 'api',
       dataSourceUuid: dataSourceUuids[next.value],
     };
@@ -1268,10 +1374,17 @@ export function DocumentPushBatchPanel<T extends { id: number }>({
       return;
     }
     if (!rememberBinding) {
-      onClose();
+      messageApi.warning(t('app.kuaizhizao.documentPush.batch.needRememberBinding'));
       return;
     }
     const profiles = targetProfiles.filter((profile) => allowedProfileSet.has(profile));
+    if (!profiles.length) {
+      Modal.warning({
+        title,
+        content: t('app.kuaizhizao.documentPush.batch.targetsEmpty'),
+      });
+      return;
+    }
     if (
       profiles.some(
         (profile) =>
@@ -1296,35 +1409,51 @@ export function DocumentPushBatchPanel<T extends { id: number }>({
       });
       return;
     }
-    const bound = profiles.map((profile) => ({
-      target_profile: profile,
-      push_mode: targetModes[profile] ?? 'auto',
-      destination_kind: destinationKinds[profile] ?? 'api',
-      data_source_uuid:
-        (destinationKinds[profile] ?? 'api') === 'data_source' ? dataSourceUuids[profile] : undefined,
-      dataset_uuid:
-        (destinationKinds[profile] ?? 'api') === 'data_source' ? datasetUuids[profile] : undefined,
-      trigger_actions:
-        (targetModes[profile] ?? 'auto') === 'auto' ? targetActionMap[profile] ?? [] : [],
-      connection_code:
-        kingdeeProfiles.includes(profile) && (destinationKinds[profile] ?? 'api') === 'api'
-          ? connectionCode
-          : undefined,
-      save_api_uuid:
-        kingdeeProfiles.includes(profile) && (destinationKinds[profile] ?? 'api') === 'api'
-          ? pickSaveApiUuidForProfile(profile, saveApiUuid)
-          : undefined,
-      user_saved: true,
-    }));
-    await saveBinding({
-      targets: bound,
-      trigger_actions: [...new Set(bound.flatMap((row) => row.trigger_actions))],
-      connection_code: connectionCode,
-      save_api_uuid: saveApiUuid,
-      sync_mode: syncMode,
-      schedule_interval_minutes: scheduleIntervalMinutes,
+    const bound = profiles.map((profile) => {
+      const mode = targetModes[profile] ?? 'auto';
+      const actions =
+        mode === 'auto'
+          ? targetActionMap[profile]?.length
+            ? targetActionMap[profile]
+            : defaultAutoBindActions
+          : [];
+      return {
+        target_profile: profile,
+        push_mode: mode,
+        destination_kind: destinationKinds[profile] ?? 'api',
+        data_source_uuid:
+          (destinationKinds[profile] ?? 'api') === 'data_source'
+            ? dataSourceUuids[profile]
+            : undefined,
+        dataset_uuid:
+          (destinationKinds[profile] ?? 'api') === 'data_source' ? datasetUuids[profile] : undefined,
+        trigger_actions: actions,
+        connection_code:
+          kingdeeProfiles.includes(profile) && (destinationKinds[profile] ?? 'api') === 'api'
+            ? connectionCode
+            : undefined,
+        save_api_uuid:
+          kingdeeProfiles.includes(profile) && (destinationKinds[profile] ?? 'api') === 'api'
+            ? pickSaveApiUuidForProfile(profile, saveApiUuid)
+            : undefined,
+        user_saved: true,
+      };
     });
-    messageApi.success(t('app.kuaizhizao.documentPush.batch.autoSaved'));
+    try {
+      await saveBinding({
+        targets: bound,
+        trigger_actions: [...new Set(bound.flatMap((row) => row.trigger_actions))],
+        connection_code: connectionCode,
+        save_api_uuid: saveApiUuid,
+        sync_mode: syncMode,
+        schedule_interval_minutes: scheduleIntervalMinutes,
+      });
+      messageApi.success(t('app.kuaizhizao.documentPush.batch.autoSaved'));
+      onClose();
+      onComplete?.();
+    } catch (error: unknown) {
+      messageApi.error(getApiErrorMessage(error, t('app.kuaizhizao.documentPush.batch.autoSaveFailed')));
+    }
   };
 
   const footer = (
@@ -1332,7 +1461,6 @@ export function DocumentPushBatchPanel<T extends { id: number }>({
       <Button onClick={onClose}>{t('common.cancel')}</Button>
       <Button
         type="primary"
-        disabled={targetProfiles.length > 0 && !pushReady}
         onClick={() => {
           void confirmAuto();
         }}
@@ -1418,14 +1546,18 @@ export function DocumentPushBatchPanel<T extends { id: number }>({
                     type="link"
                     size="small"
                     onClick={() => {
+                      const apiForProfile =
+                        saveApiUuids[record.profile] ||
+                        pickSaveApiUuidForProfile(record.profile, saveApiUuid);
                       settingSnapshotRef.current = {
                         connection: connectionCode,
-                        api: saveApiUuid,
+                        api: apiForProfile,
                         mode: targetModes[record.profile] ?? 'auto',
                         actions: targetActionMap[record.profile] ?? [],
                         destination: destinationKinds[record.profile] ?? 'api',
                         dataSourceUuid: dataSourceUuids[record.profile],
                       };
+                      if (apiForProfile) setSaveApiUuid(apiForProfile);
                       setSettingProfile(record.profile);
                     }}
                   >

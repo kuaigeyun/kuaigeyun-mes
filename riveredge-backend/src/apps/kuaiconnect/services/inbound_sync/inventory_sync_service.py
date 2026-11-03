@@ -49,7 +49,7 @@ from core.services.data.sync_progress import emit_sync_progress
 
 
 INVENTORY_WRITE_CHUNK = 500
-# 金蝶即时库存：数量优先 avbqty，其次 qty；批号 lotnum。映射到空列（如 baseqty）时回退。
+# 金蝶即时库存：库存量 avbqty/qty → quantity；基本量 baseqty/FBaseQty → base_quantity（互不混用）。
 INVENTORY_MAP_EMPTY_FALLBACKS = {
     "quantity": ["avbqty", "qty", "baseqty"],
     "batch_no": ["lotnum", "lot_number", "lot.number", "batch_no", "batch_number"],

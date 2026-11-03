@@ -17,28 +17,49 @@ bg_enabled() {
     return 1
 }
 
-# update 时是否走蓝绿（交互选择；非交互与传统模式默认 stop-start，UPDATE_BLUE_GREEN=1 启用蓝绿）
+# update 时是否走蓝绿：
+# - 低配：强制传统
+# - UPDATE_BLUE_GREEN 显式 0/1：跟从
+# - BLUE_GREEN_DEPLOY=1（一般模式）：默认蓝绿（含运维台非交互 update）
+# - 否则交互询问（回车=传统）；非交互默认传统
 update_use_blue_green() {
     load_deploy_env
     if low_spec_mode_enabled; then
-        log_info "低配模式已开启：更新固定为传统 stop → migrate → start（跳过蓝绿选择）"
+        log_info "低配模式已开启：更新固定为传统 stop → migrate → start（跳过蓝绿）"
         return 1
     fi
     if [ -n "${UPDATE_BLUE_GREEN:-}" ]; then
         case "${UPDATE_BLUE_GREEN}" in
-            1|yes|true|Y|y) return 0 ;;
-            *) return 1 ;;
+            1|yes|true|Y|y|on|ON)
+                log_info "UPDATE_BLUE_GREEN=1：本次更新使用蓝绿"
+                return 0
+                ;;
+            *)
+                log_info "UPDATE_BLUE_GREEN=${UPDATE_BLUE_GREEN}：本次更新使用传统 stop-start"
+                return 1
+                ;;
         esac
     fi
+    case "${BLUE_GREEN_DEPLOY:-0}" in
+        1|yes|true|Y|y|on|ON)
+            log_info "一般模式（BLUE_GREEN_DEPLOY=1）：本次更新使用蓝绿"
+            return 0
+            ;;
+    esac
+    # 运维台 SSH 常带 PTY（为了实时日志），[ -t 0 ] 为真但不能 read；禁止卡住
+    if [ "${FAST_DEPLOY_NONINTERACTIVE:-0}" = "1" ] || [ "${CI:-}" = "true" ] || [ "${CI:-0}" = "1" ]; then
+        log_info "非交互 update 且未启用 BLUE_GREEN_DEPLOY：传统 stop-start（一般模式请 low-spec-mode off）"
+        return 1
+    fi
     if [ ! -t 0 ]; then
-        log_info "非交互 update，默认传统 stop-start（export UPDATE_BLUE_GREEN=1 可启用蓝绿）"
+        log_info "非交互 update 且未启用 BLUE_GREEN_DEPLOY：传统 stop-start"
         return 1
     fi
     local input
     echo ""
     log_info "更新方式："
-    echo "  [0] 传统 stop → migrate → start（默认，低配友好）"
-    echo "  [1] 蓝绿部署（备选，尽量不停机；低配机可能卡顿）"
+    echo "  [0] 传统 stop → migrate → start（默认）"
+    echo "  [1] 蓝绿部署（尽量不停机）"
     read -rp "请选择 [0/1，回车=0 传统]: " input
     input="${input:-0}"
     case "$input" in

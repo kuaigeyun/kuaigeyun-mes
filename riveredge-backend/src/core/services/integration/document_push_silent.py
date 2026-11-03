@@ -226,11 +226,14 @@ async def maybe_silent_push_after_audit(
         if mode == "manual":
             continue
         owned = target.get("trigger_actions")
-        if isinstance(owned, list):
-            owned_actions = [str(item).strip().lower() for item in owned if str(item or "").strip()]
+        # 目标/行级都未勾选绑定按钮时：自动推送仍响应本次业务动作（避免「自动推送」形同虚设）
+        if isinstance(owned, list) and owned:
+            owned_actions = [
+                str(item).strip().lower() for item in owned if str(item or "").strip()
+            ]
             if act not in owned_actions:
                 continue
-        elif act not in triggers:
+        elif triggers and act not in triggers:
             continue
         try:
             result = await svc.push(

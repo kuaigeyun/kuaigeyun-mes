@@ -62,10 +62,25 @@ _API_SAMPLE_HEADER_KEYS = (
     "outkeeper_number",
 )
 
+# 关联单据不一致时禁止从 Save 样例继承（避免领料绑标准其他出库带上 STD billtype）
+_DOC_TYPE_SAMPLE_KEYS = frozenset(
+    {
+        "billtype_number",
+        "bill_type_number",
+        "biztype_number",
+        "invscheme_number",
+        "inwscheme_number",
+        "inv_scheme_number",
+    }
+)
+
 _WORKFLOW_BOOL_KEYS = (
     "submit_after_save",
     "audit_after_save",
 )
+
+# 仅继承 operate_body_wrap；submit_path/audit_path 按单据 im_* 不同，禁止跨单据继承
+_WORKFLOW_PATH_KEYS = ("operate_body_wrap",)
 
 
 def read_kingdee_push_workflow_bool(
@@ -111,6 +126,11 @@ def merge_warehouse_kingdee_push_config(warehouse: Dict[str, Any], config_key: s
         purchase.get("bizoperator_operatornumber")
     ):
         out["pickeroperator_operatornumber"] = purchase["bizoperator_operatornumber"]
+    for key in _WORKFLOW_PATH_KEYS:
+        if _non_empty(out.get(key)):
+            continue
+        if key in purchase and _non_empty(purchase.get(key)):
+            out[key] = purchase[key]
     for key in _WORKFLOW_BOOL_KEYS:
         if key in out and out.get(key) is not None:
             continue
@@ -119,9 +139,157 @@ def merge_warehouse_kingdee_push_config(warehouse: Dict[str, Any], config_key: s
     return out
 
 
+def finalize_kingdee_warehouse_im_push_config(
+    config: Dict[str, Any],
+    *,
+    default_submit_path: str,
+    default_audit_path: str,
+    default_body_wrap: Optional[str] = None,
+) -> Dict[str, Any]:
+    """采购/销售等 im_* 出站：与采购入库 push 对齐 submit/audit 路径与工作流开关。"""
+    submit_path = str(config.get("submit_path") or "").strip() or default_submit_path
+    audit_path = str(config.get("audit_path") or "").strip() or default_audit_path
+    out = {
+        **config,
+        "submit_path": submit_path,
+        "audit_path": audit_path,
+        "operate_body_wrap": str(config.get("operate_body_wrap") or "data").strip() or "data",
+        "submit_after_save": read_kingdee_push_workflow_bool(
+            config, "submit_after_save", default=True
+        ),
+        "audit_after_save": read_kingdee_push_workflow_bool(
+            config, "audit_after_save", default=True
+        ),
+    }
+    if default_body_wrap:
+        out["body_wrap"] = str(config.get("body_wrap") or default_body_wrap).strip() or default_body_wrap
+    return out
+
+
+def _haystack(api: Any) -> str:
+    return f"{getattr(api, 'path', '')} {getattr(api, 'code', '')} {getattr(api, 'name', '')}".lower()
+
+
+def _compatible_related_for_im_operate(expected: Optional[str]) -> Optional[frozenset[str]]:
+    """同一 im_* 对象上，MES 关联单据可与标准出/入库单据共享提交/审核接口。"""
+    code = str(expected or "").strip()
+    if not code:
+        return None
+    if code in ("other_outbound", "production_picking"):
+        return frozenset({"other_outbound", "production_picking"})
+    if code in ("other_inbound", "finished_goods_receipt"):
+        return frozenset({"other_inbound", "finished_goods_receipt"})
+    return frozenset({code})
+
+
+async def attach_im_operate_apis_from_save_binding(
+    tenant_id: int,
+    config: Dict[str, Any],
+    *,
+    im_bill: str,
+) -> Dict[str, Any]:
+    """Save 走接口库时，在同连接器上解析 batchSubmit / batchAudit（与 batchAdd 同一换票通道）。"""
+    out = dict(config)
+    save_uuid = str(out.get("save_api_uuid") or "").strip()
+    if not save_uuid:
+        return out
+    try:
+        from core.models.api import API
+
+        save_api = await API.filter(tenant_id=tenant_id, uuid=save_uuid).first()
+        if not save_api or not getattr(save_api, "integration_config_id", None):
+            return out
+        conn_id = int(save_api.integration_config_id)
+        apis = await API.filter(
+            tenant_id=tenant_id,
+            integration_config_id=conn_id,
+            deleted_at__isnull=True,
+            is_active=True,
+            sync_direction="push",
+        ).all()
+        hint = str(im_bill or "").strip().lower()
+        from core.config.api_library_contract import related_document_for_im_bill_form
+
+        expected_related = related_document_for_im_bill_form(hint)
+        save_related = str(getattr(save_api, "related_document_code", None) or "").strip()
+        allowed_related = _compatible_related_for_im_operate(expected_related)
+        if save_related:
+            save_allowed = _compatible_related_for_im_operate(save_related)
+            if save_allowed:
+                allowed_related = (
+                    save_allowed
+                    if allowed_related is None
+                    else frozenset(allowed_related | save_allowed)
+                )
+        for api in apis:
+            hay = _haystack(api).replace("_", "")
+            if hint and hint.replace("_", "") not in hay:
+                continue
+            api_related = str(getattr(api, "related_document_code", None) or "").strip()
+            if allowed_related and api_related and api_related not in allowed_related:
+                continue
+            path = str(getattr(api, "path", None) or "").strip()
+            if "batchsubmit" in hay:
+                out["submit_api_uuid"] = str(api.uuid)
+                # 以接口库路径为准（纠正业务配置误写的 batchAudit 等）
+                if path:
+                    out["submit_path"] = path
+            if "billbatchaudit" in hay:
+                out["audit_api_uuid"] = str(api.uuid)
+                if path:
+                    out["audit_path"] = path
+            elif "batchaudit" in hay and "unaudit" not in hay:
+                # 其他出/入库开放平台须 billbatchAudit；勿挂 batchAudit
+                if "otheroutbill" in hay or "otherinbill" in hay:
+                    continue
+                out["audit_api_uuid"] = str(api.uuid)
+                if path:
+                    out["audit_path"] = path
+    except Exception:
+        return out
+    return out
+
+
 def _is_placeholder_header_value(value: Any) -> bool:
     text = str(value or "").strip()
     return not text or text.upper().startswith("REPLACE_")
+
+
+def is_standard_other_outbill_billtype(value: Any) -> bool:
+    """标准其他出库单据类型（不可用于生产领料）。"""
+    text = str(value or "").strip()
+    if not text:
+        return False
+    compact = text.lower().replace("-", "").replace("_", "")
+    return "otheroutbill" in compact and "std" in compact
+
+
+def is_standard_other_inbill_billtype(value: Any) -> bool:
+    """标准其他入库单据类型（不可用于成品入库/生产完工入库）。"""
+    text = str(value or "").strip()
+    if not text:
+        return False
+    compact = text.lower().replace("-", "").replace("_", "")
+    return "otherinbill" in compact and "std" in compact
+
+
+def strip_mismatched_std_document_types(
+    config: Dict[str, Any],
+    *,
+    expected_related_document: Optional[str] = None,
+) -> Dict[str, Any]:
+    """领料/成品入库业务配置若误填 STD 其他出/入库单据类型，推送前剔除，避免盖过专用接口。"""
+    out = dict(config)
+    expected = str(expected_related_document or "").strip()
+    if expected == "production_picking":
+        for key in ("billtype_number", "bill_type_number"):
+            if is_standard_other_outbill_billtype(out.get(key)):
+                out.pop(key, None)
+    elif expected == "finished_goods_receipt":
+        for key in ("billtype_number", "bill_type_number"):
+            if is_standard_other_inbill_billtype(out.get(key)):
+                out.pop(key, None)
+    return out
 
 
 # 样例常把库存状态/类型/行类型写在首行 billentry，头为空时从明细补齐
@@ -196,7 +364,12 @@ def _apply_entry_fallback_fields(out: Dict[str, Any], row: Dict[str, Any]) -> No
             out[key] = val
 
 
-async def _merge_header_from_save_api(tenant_id: int, config: Dict[str, Any]) -> Dict[str, Any]:
+async def _merge_header_from_save_api(
+    tenant_id: int,
+    config: Dict[str, Any],
+    *,
+    expected_related_document: Optional[str] = None,
+) -> Dict[str, Any]:
     """Save 接口 request_body 样例头字段补齐推送配置（跳过 REPLACE_*）。"""
     out = dict(config)
     api_uuid = str(out.get("save_api_uuid") or "").strip()
@@ -211,12 +384,37 @@ async def _merge_header_from_save_api(tenant_id: int, config: Dict[str, Any]) ->
         row = _header_row_from_save_api_body(getattr(api_obj, "request_body", None))
         if not row:
             return out
+        expected = str(expected_related_document or "").strip()
+        api_related = str(getattr(api_obj, "related_document_code", None) or "").strip()
+        skip_doc_type = bool(expected and api_related != expected)
         for key in _API_SAMPLE_HEADER_KEYS:
-            if _non_empty(out.get(key)):
+            if skip_doc_type and key in _DOC_TYPE_SAMPLE_KEYS:
                 continue
             val = row.get(key)
-            if not _is_placeholder_header_value(val):
-                out[key] = val
+            if _is_placeholder_header_value(val):
+                continue
+            if key in _DOC_TYPE_SAMPLE_KEYS and expected == "production_picking":
+                if is_standard_other_outbill_billtype(val):
+                    continue
+            if key in _DOC_TYPE_SAMPLE_KEYS and expected == "finished_goods_receipt":
+                if is_standard_other_inbill_billtype(val):
+                    continue
+            existing = out.get(key)
+            if _non_empty(existing):
+                # 已有 STD 误配时允许被专用接口真实编码覆盖
+                if key in ("billtype_number", "bill_type_number"):
+                    if expected == "production_picking" and is_standard_other_outbill_billtype(
+                        existing
+                    ):
+                        out[key] = val
+                        continue
+                    if expected == "finished_goods_receipt" and is_standard_other_inbill_billtype(
+                        existing
+                    ):
+                        out[key] = val
+                        continue
+                continue
+            out[key] = val
         _apply_entry_fallback_fields(out, row)
     except Exception:
         return out
@@ -337,10 +535,26 @@ async def enrich_kingdee_warehouse_push_config(
     config: Dict[str, Any],
     *,
     connector_type: str = "kingdee_cosmic",
+    expected_related_document: Optional[str] = None,
 ) -> Dict[str, Any]:
     """推送前：采购入库头字段继承、Save 样例、连接器组织编码。"""
-    out = dict(config)
-    out = await _merge_header_from_save_api(tenant_id, out)
+    out = strip_mismatched_std_document_types(
+        dict(config),
+        expected_related_document=expected_related_document,
+    )
+    out = await _merge_header_from_save_api(
+        tenant_id,
+        out,
+        expected_related_document=expected_related_document,
+    )
+    for key in _WORKFLOW_BOOL_KEYS:
+        if out.get(key) is None:
+            out[key] = True
+    form_id = str(out.get("form_id") or "").strip()
+    if form_id.startswith("im_"):
+        out = await attach_im_operate_apis_from_save_binding(
+            tenant_id, out, im_bill=form_id
+        )
     if _has_org(out):
         return out
     from core.models.integration_config import IntegrationConfig

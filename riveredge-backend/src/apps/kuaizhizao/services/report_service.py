@@ -2781,24 +2781,30 @@ class ReportService:
                     continue
                 expiry_iso = to_api_isoformat(b.expiry_date) if b.expiry_date else None
                 qty = float(b.quantity or 0)
+                base_qty = float(getattr(b, "base_quantity", None) if getattr(b, "base_quantity", None) is not None else b.quantity or 0)
                 if qty <= 0 and not include_zero_stock:
                     continue
                 status = "已过期" if b.expiry_date and b.expiry_date < today else "在库"
+                mat = b.material
+                inv_unit = None
+                base_unit = None
+                if mat:
+                    base_unit = str(getattr(mat, "base_unit", None) or "").strip() or None
+                    inv_unit = str(getattr(mat, "inventory_unit", None) or "").strip() or base_unit
                 rows.append({
                     "id": 1000000 + b.id,
                     "material_id": b.material_id,
                     "material_code": b.material.main_code if b.material else "UNKNOWN",
                     "material_name": b.material.name if b.material else "UNKNOWN",
-                    "material_unit": (
-                        str(getattr(b.material, "base_unit", None) or "").strip() or None
-                        if b.material
-                        else None
-                    ),
+                    "material_unit": inv_unit,
+                    "inventory_unit": inv_unit,
+                    "base_unit": base_unit,
                     "batch_no": self._normalize_batch_no_for_report(b.batch_no),
                     "production_date": to_api_isoformat(b.production_date) if b.production_date else None,
                     "expiry_date": expiry_iso,
                     "supplier_batch_no": b.supplier_batch_no,
                     "quantity": qty,
+                    "base_quantity": base_qty,
                     "status": status,
                     "warehouse_id": resolved_wh_id,
                     "warehouse_name": resolved_wh_name,
@@ -2807,6 +2813,11 @@ class ReportService:
                 })
         for l in lines:
             qty = float((l.quantity or 0) - (l.reserved_quantity or 0))
+            base_qty = float(
+                getattr(l, "base_quantity", None)
+                if getattr(l, "base_quantity", None) is not None
+                else (l.quantity or 0) - (l.reserved_quantity or 0)
+            )
             if qty <= 0 and not include_zero_stock:
                 continue
             status = "已过期" if l.expiry_date and l.expiry_date < today else "在库"
@@ -2823,11 +2834,14 @@ class ReportService:
                 "material_code": l.material_code,
                 "material_name": l.material_name,
                 "material_unit": getattr(l, "material_unit", None),
+                "inventory_unit": getattr(l, "material_unit", None),
+                "base_unit": None,
                 "batch_no": self._normalize_batch_no_for_report(l.batch_no),
                 "production_date": to_api_isoformat(l.production_date) if l.production_date else None,
                 "expiry_date": to_api_isoformat(l.expiry_date) if l.expiry_date else None,
                 "supplier_batch_no": None,
                 "quantity": qty,
+                "base_quantity": base_qty,
                 "status": status,
                 "warehouse_id": wh_id,
                 "warehouse_name": self._normalize_warehouse_display_name(wh_name),
@@ -2898,10 +2912,13 @@ class ReportService:
                         balance["shelf_life_days"] = None
                 else:
                     balance["shelf_life_days"] = None
-                # 即时库存单位跟当前物料基础单位，不用线边快照残留的旧编码
                 base_unit = str(getattr(material, "base_unit", None) or "").strip()
+                inv_unit = str(getattr(material, "inventory_unit", None) or "").strip() or base_unit
+                if inv_unit:
+                    balance["material_unit"] = inv_unit
+                    balance["inventory_unit"] = inv_unit
                 if base_unit:
-                    balance["material_unit"] = base_unit
+                    balance["base_unit"] = base_unit
 
             transit = in_transit_map.get(mid_int) or {
                 "purchase_quantity": 0.0,
@@ -3181,7 +3198,10 @@ class ReportService:
                     "material_code": it.get("material_code"),
                     "material_name": it.get("material_name"),
                     "material_unit": it.get("material_unit"),
+                    "inventory_unit": it.get("inventory_unit"),
+                    "base_unit": it.get("base_unit"),
                     "quantity": 0.0,
+                    "base_quantity": 0.0,
                     "status": "无库存",
                     "warehouse_id": warehouse_id_key if warehouse_id_key > 0 else None,
                     "warehouse_name": warehouse_name,
@@ -3192,6 +3212,11 @@ class ReportService:
                     "storage_area_code": it.get("storage_area_code"),
                 }
             grouped[key]["quantity"] += float(it.get("quantity") or 0)
+            grouped[key]["base_quantity"] += float(it.get("base_quantity") or 0)
+            if not grouped[key].get("inventory_unit") and it.get("inventory_unit"):
+                grouped[key]["inventory_unit"] = it.get("inventory_unit")
+            if not grouped[key].get("base_unit") and it.get("base_unit"):
+                grouped[key]["base_unit"] = it.get("base_unit")
             if not grouped[key].get("location_name") and it.get("location_name"):
                 grouped[key]["location_name"] = it.get("location_name")
         balances = list(grouped.values())

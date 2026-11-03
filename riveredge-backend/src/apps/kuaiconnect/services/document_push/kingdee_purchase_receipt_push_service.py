@@ -47,9 +47,9 @@ from core.utils.timezone_utils import (
 )
 from core.services.integration.kingdee_warehouse_document_push_config import (
     enrich_kingdee_warehouse_push_config,
+    finalize_kingdee_warehouse_im_push_config,
     hydrate_purchase_receipt_push_config_defaults,
     merge_warehouse_kingdee_push_config,
-    read_kingdee_push_workflow_bool,
 )
 from core.services.integration.kingdee_warehouse_push_routing import (
     PURCHASE_RECEIPT_BASE_KEY,
@@ -146,24 +146,24 @@ async def _resolve_warehouse_number(
     warehouse_id: Optional[int],
     cfg: Dict[str, Any],
 ) -> Optional[str]:
+    """单据/行仓库优先；配置 warehouse_number 仅作未选仓时的缺省（不覆盖已选入库仓）。"""
+    wh_id = int(warehouse_id or 0)
+    if wh_id > 0:
+        try:
+            from apps.master_data.models.warehouse import Warehouse
+
+            warehouse = await Warehouse.get_or_none(
+                tenant_id=tenant_id,
+                id=wh_id,
+                deleted_at__isnull=True,
+            )
+            if warehouse and str(warehouse.code or "").strip():
+                return str(warehouse.code).strip()
+        except Exception as exc:
+            logger.warning("resolve warehouse number failed warehouse_id={} err={}", wh_id, exc)
     configured = str(cfg.get("warehouse_number") or cfg.get("stock_number") or "").strip()
     if configured:
         return configured
-    wh_id = int(warehouse_id or 0)
-    if wh_id <= 0:
-        return None
-    try:
-        from apps.master_data.models.warehouse import Warehouse
-
-        warehouse = await Warehouse.get_or_none(
-            tenant_id=tenant_id,
-            id=wh_id,
-            deleted_at__isnull=True,
-        )
-        if warehouse and str(warehouse.code or "").strip():
-            return str(warehouse.code).strip()
-    except Exception as exc:
-        logger.warning("resolve warehouse number failed warehouse_id={} err={}", wh_id, exc)
     return None
 
 
@@ -487,6 +487,7 @@ class KingdeePurchaseReceiptPushService:
             tenant_id,
             warehouse,
             material_ids=[int(it.material_id) for it in items if getattr(it, "material_id", None)],
+            order_type=getattr(receipt, "order_type", None),
         )
         code = str(connection_code or "").strip()
         api_uuid = str(save_api_uuid or "").strip()
@@ -575,6 +576,10 @@ class KingdeePurchaseReceiptPushService:
         config: Dict[str, Any],
         dry_run: bool = False,
     ) -> Dict[str, Any]:
+        config = {
+            **config,
+            "form_id": str(config.get("form_id") or DEFAULT_FORM_ID).strip() or DEFAULT_FORM_ID,
+        }
         config = await enrich_kingdee_warehouse_push_config(tenant_id, config)
         config = await self._apply_add2_acceptor_field(tenant_id, config)
         # 接口管理未配本地单据映射时：仅采购入库新增接口启用代码默认对齐，并回写到该接口
@@ -689,25 +694,17 @@ class KingdeePurchaseReceiptPushService:
             unit_hint=first_unit or None,
             unit_code_map=unit_code_map,
         )
-        submit_path = str(config.get("submit_path") or "").strip() or DEFAULT_SUBMIT_PATH
-        audit_path = str(config.get("audit_path") or "").strip() or DEFAULT_AUDIT_PATH
-        config = {
-            **config,
-            **units,
-            "unit_number_by_item_id": unit_number_by_item_id,
-            "api_unit_code_map": unit_code_map,
-            "save_path": save_path,
-            "submit_path": submit_path,
-            "audit_path": audit_path,
-            "operate_body_wrap": str(config.get("operate_body_wrap") or "data").strip() or "data",
-            # 保存后提交并审核，金蝶单据为已审核；缺省为开（与业务配置默认一致）
-            "submit_after_save": read_kingdee_push_workflow_bool(
-                config, "submit_after_save", default=True
-            ),
-            "audit_after_save": read_kingdee_push_workflow_bool(
-                config, "audit_after_save", default=True
-            ),
-        }
+        config = finalize_kingdee_warehouse_im_push_config(
+            {
+                **config,
+                **units,
+                "unit_number_by_item_id": unit_number_by_item_id,
+                "api_unit_code_map": unit_code_map,
+                "save_path": save_path,
+            },
+            default_submit_path=DEFAULT_SUBMIT_PATH,
+            default_audit_path=DEFAULT_AUDIT_PATH,
+        )
 
         location_number_by_item_id = await build_kingdee_location_number_by_item_id(
             tenant_id,

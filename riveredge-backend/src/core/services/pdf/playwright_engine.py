@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import asyncio
+import base64
 import os
 import platform
 import re
+from io import BytesIO
 from pathlib import Path
 from typing import Optional, Tuple
 
@@ -36,6 +38,25 @@ _NAMED_PAPER_SIZE_MM: dict[str, tuple[float, float]] = {
 }
 
 
+_RELATIVE_ASSET_IN_HTML_RE = re.compile(
+    r"(?:\bsrc|\bhref)\s*=\s*[\"']/(?!/)",
+    re.IGNORECASE,
+)
+_RELATIVE_CSS_URL_RE = re.compile(
+    r"url\(\s*[\"']?/(?!/)",
+    re.IGNORECASE,
+)
+
+
+def should_inject_base_href_for_pdf(html_string: str) -> bool:
+    """打印 HTML 已内联 data URL 时不注入 base，避免 Chromium 去拉 BASE_URL 外链。"""
+    if not html_string:
+        return False
+    if _RELATIVE_ASSET_IN_HTML_RE.search(html_string):
+        return True
+    return _RELATIVE_CSS_URL_RE.search(html_string) is not None
+
+
 def inject_base_href_for_playwright(html_string: str, base_url: str) -> str:
     if not base_url:
         return html_string
@@ -59,6 +80,149 @@ def inject_base_href_for_playwright(html_string: str, base_url: str) -> str:
             flags=re.IGNORECASE,
         )
     return f'<!DOCTYPE html><html><head><base href="{base}"/></head><body>{html_string}</body></html>'
+
+
+_DATA_IMAGE_URL_RE = re.compile(
+    r"(data:image/(?:png|jpeg|jpg|gif|webp);base64,)([A-Za-z0-9+/=\s]+)",
+    flags=re.IGNORECASE,
+)
+
+# 公章/Logo 等 data URL 过大时 Chromium 易在 evaluate/pdf 阶段 Target crashed
+_MAX_DATA_IMAGE_B64_CHARS = 120_000
+_PRINT_IMAGE_MAX_SIDE_PX = 384
+
+
+def shrink_data_image_url(
+    data_url: str,
+    *,
+    max_side: int = _PRINT_IMAGE_MAX_SIDE_PX,
+    max_b64_chars: int = _MAX_DATA_IMAGE_B64_CHARS,
+    force: bool = False,
+) -> str:
+    """将过大的 data:image URL 缩略为 PNG/JPEG，避免打印 Chromium 崩溃。"""
+    raw = (data_url or "").strip()
+    if not raw.lower().startswith("data:image/"):
+        return raw
+    comma = raw.find(",")
+    if comma < 0:
+        return raw
+    payload = raw[comma + 1 :].strip()
+    try:
+        from PIL import Image
+
+        binary = base64.b64decode(payload, validate=False)
+        img = Image.open(BytesIO(binary))
+        side = max(64, min(int(max_side), 1024))
+        oversized_bytes = len(payload) > max_b64_chars
+        oversized_pixels = max(img.size) > side
+        if not force and not oversized_bytes and not oversized_pixels:
+            return raw
+        if img.mode in ("RGBA", "LA", "P"):
+            img = img.convert("RGBA")
+            img.thumbnail((side, side), Image.Resampling.LANCZOS)
+            buf = BytesIO()
+            img.save(buf, format="PNG", optimize=True)
+            return "data:image/png;base64," + base64.b64encode(buf.getvalue()).decode("ascii")
+        if img.mode not in ("RGB", "L"):
+            img = img.convert("RGB")
+        img.thumbnail((side, side), Image.Resampling.LANCZOS)
+        buf = BytesIO()
+        img.save(buf, format="JPEG", quality=85, optimize=True)
+        return "data:image/jpeg;base64," + base64.b64encode(buf.getvalue()).decode("ascii")
+    except Exception as e:
+        logger.warning("打印 data:image 缩略失败，保留原图: {}", e)
+        return raw
+
+
+def shrink_oversized_data_images_in_html(
+    html_string: str,
+    *,
+    max_side: int = _PRINT_IMAGE_MAX_SIDE_PX,
+    max_b64_chars: int = _MAX_DATA_IMAGE_B64_CHARS,
+    force_all: bool = False,
+) -> str:
+    """压缩 HTML 内 data:image（含 img src、CSS background-image:url(...)）。"""
+    if not html_string or "data:image/" not in html_string.lower():
+        return html_string
+
+    def _repl(match: re.Match[str]) -> str:
+        return shrink_data_image_url(
+            match.group(0),
+            max_side=max_side,
+            max_b64_chars=max_b64_chars,
+            force=force_all,
+        )
+
+    return _DATA_IMAGE_URL_RE.sub(_repl, html_string)
+
+
+def describe_print_html_for_error(html_string: str) -> str:
+    """失败诊断：避免一律归因于「图片文件体积」。"""
+    if not html_string:
+        return "HTML 为空"
+    raw = html_string.encode("utf-8")
+    lower = html_string.lower()
+    data_img = lower.count("data:image/")
+    bg_data = lower.count("background-image") + lower.count("background_image")
+    return (
+        f"HTML 约 {len(raw)} 字节，"
+        f"明细行约 {lower.count('<tr')}，"
+        f"img 标签约 {lower.count('<img')}，"
+        f"内嵌 data:image 约 {data_img} 处，"
+        f"背景图样式约 {bg_data} 处"
+    )
+
+
+def strip_chromium_risky_print_margin_boxes(html_string: str) -> str:
+    """Chromium printToPDF 对 @page 边距盒页码支持不稳，崩溃时降级去掉。"""
+    if not html_string or "@bottom-center" not in html_string:
+        return html_string
+    return re.sub(
+        r"\s*@page\s*\{\s*@bottom-center\s*\{[^}]*\}\s*\}",
+        "",
+        html_string,
+        flags=re.IGNORECASE,
+    )
+
+
+def prepare_html_for_playwright_pdf(
+    html_string: str,
+    *,
+    max_side: int = _PRINT_IMAGE_MAX_SIDE_PX,
+    max_b64_chars: int = _MAX_DATA_IMAGE_B64_CHARS,
+    force_all: bool = False,
+    strip_page_margin_boxes: bool = True,
+) -> str:
+    """打印入 Chromium 前：仅压过大内嵌图；默认去掉 @page 边距盒页码（部分 Chromium 在 emulate_media 崩溃）。"""
+    out = shrink_oversized_data_images_in_html(
+        html_string,
+        max_side=max_side,
+        max_b64_chars=max_b64_chars,
+        force_all=force_all,
+    )
+    if strip_page_margin_boxes:
+        out = strip_chromium_risky_print_margin_boxes(out)
+    return out
+
+
+def _is_playwright_set_content_timeout(error: BaseException) -> bool:
+    msg = str(error) or ""
+    low = msg.lower()
+    return "set_content" in low and (
+        "timeout" in low or 'waiting until "load"' in low or "waiting until 'load'" in low
+    )
+
+
+def _is_playwright_target_crashed(error: BaseException) -> bool:
+    msg = str(error) or ""
+    low = msg.lower()
+    if "target crashed" in low or "page crashed" in low or "target closed" in low:
+        return True
+    if "printtopdf" in low and "printing failed" in low:
+        return True
+    if "protocol error" in low and "printtopdf" in low:
+        return True
+    return False
 
 
 def parse_css_page_size(html_string: str) -> Optional[Tuple[str, str]]:
@@ -196,28 +360,13 @@ def _playwright_chromium_missing_hint(executable_path: str | None) -> str:
     )
 
 
-async def html_to_pdf_bytes_playwright_async(html_string: str) -> bytes:
-    apply_usable_playwright_browsers_path()
-    try:
-        from playwright.async_api import async_playwright
-    except Exception as e:
-        raise RuntimeError(
-            "Playwright 不可用，请先安装依赖：uv sync --extra pdf "
-            "并执行：uv run --extra pdf python -m playwright install chromium。"
-        ) from e
-
-    launch_args: list[str] = []
-    if platform.system() == "Linux":
-        launch_args.extend(["--no-sandbox", "--disable-dev-shm-usage"])
-
-    from infra.config.infra_config import infra_settings as settings
-
-    base_url = settings.BASE_URL
-    if not base_url:
-        host = "localhost" if settings.HOST == "0.0.0.0" else settings.HOST
-        base_url = f"http://{host}:{settings.PORT}"
-    html_for_playwright = inject_base_href_for_playwright(html_string, base_url)
-    page_size = parse_css_page_size(html_for_playwright)
+async def _html_to_pdf_once(
+    html_for_playwright: str,
+    *,
+    page_size: Optional[Tuple[str, str]],
+    launch_args: list[str],
+) -> bytes:
+    from playwright.async_api import async_playwright
 
     async with async_playwright() as p:
         exe = p.chromium.executable_path
@@ -246,18 +395,30 @@ async def html_to_pdf_bytes_playwright_async(html_string: str) -> bytes:
             ) from e
         try:
             page = await browser.new_page()
+
+            async def _abort_non_inline_resource(route) -> None:
+                url = (route.request.url or "").strip().lower()
+                if url.startswith(("data:", "about:", "blob:")):
+                    await route.continue_()
+                    return
+                await route.abort()
+
+            await page.route("**/*", _abort_non_inline_resource)
+
             if os.environ.get("RIVEREDGE_PRINT_DEBUG", "").strip().lower() in ("1", "true", "yes"):
                 debug_path = os.path.join(os.getcwd(), "debug_last_print.html")
                 with open(debug_path, "w", encoding="utf-8") as f:
                     f.write(html_for_playwright)
                 logger.info("DEBUG: Final HTML captured to {}", debug_path)
 
-            # 静态 HTML 用 load；networkidle 易因长连接挂起
-            await page.set_content(html_for_playwright, wait_until="load")
-            await page.emulate_media(media="print")
-            await page.evaluate(
-                "() => (document.fonts && document.fonts.ready) ? document.fonts.ready : null"
+            # 勿用 load：线上 BASE_URL 外链（字体/未内联图）子进程拉不到会一直等。
+            await page.set_content(
+                html_for_playwright,
+                wait_until="domcontentloaded",
+                timeout=45_000,
             )
+            # page.pdf() 已按打印介质排版；单独 emulate_media 在部分 Chromium 上会 Target crashed。
+            # 不再 page.evaluate(document.fonts.ready)：大图场景下 evaluate 也可能崩溃。
 
             pdf_kwargs: dict = {
                 "print_background": True,
@@ -275,6 +436,85 @@ async def html_to_pdf_bytes_playwright_async(html_string: str) -> bytes:
             return await page.pdf(**pdf_kwargs)
         finally:
             await browser.close()
+
+
+async def html_to_pdf_bytes_playwright_async(html_string: str) -> bytes:
+    apply_usable_playwright_browsers_path()
+    try:
+        from playwright.async_api import async_playwright  # noqa: F401
+    except Exception as e:
+        raise RuntimeError(
+            "Playwright 不可用，请先安装依赖：uv sync --extra pdf "
+            "并执行：uv run --extra pdf python -m playwright install chromium。"
+        ) from e
+
+    launch_args: list[str] = []
+    if platform.system() == "Linux":
+        launch_args.extend(["--no-sandbox", "--disable-dev-shm-usage"])
+
+    from infra.config.infra_config import infra_settings as settings
+
+    base_url = settings.BASE_URL
+    if not base_url:
+        host = "localhost" if settings.HOST == "0.0.0.0" else settings.HOST
+        base_url = f"http://{host}:{settings.PORT}"
+    prepared = prepare_html_for_playwright_pdf(html_string)
+    if should_inject_base_href_for_pdf(prepared):
+        html_for_playwright = inject_base_href_for_playwright(prepared, base_url)
+    else:
+        html_for_playwright = prepared
+    page_size = parse_css_page_size(html_for_playwright)
+
+    try:
+        return await _html_to_pdf_once(
+            html_for_playwright,
+            page_size=page_size,
+            launch_args=launch_args,
+        )
+    except Exception as first_error:
+        if _is_playwright_set_content_timeout(first_error):
+            diag = describe_print_html_for_error(html_string)
+            detail = str(first_error).strip() or type(first_error).__name__
+            raise RuntimeError(
+                "打印 PDF 失败：Chromium 加载 HTML 超时。"
+                f"（{diag}；{detail}）。"
+                "线上常见原因：模板仍引用站点 BASE_URL 下未内联的图片或字体，"
+                "打印子进程访问公网域名失败或挂起；与服务器内存无关。"
+            ) from first_error
+        if not _is_playwright_target_crashed(first_error):
+            raise
+        logger.warning(
+            "打印 PDF Chromium 渲染失败，将更强缩略内嵌图后重试: {}",
+            first_error,
+        )
+        prepared_retry = prepare_html_for_playwright_pdf(
+            html_string,
+            max_side=256,
+            max_b64_chars=80_000,
+            force_all=True,
+            strip_page_margin_boxes=True,
+        )
+        if should_inject_base_href_for_pdf(prepared_retry):
+            html_retry = inject_base_href_for_playwright(prepared_retry, base_url)
+        else:
+            html_retry = prepared_retry
+        try:
+            return await _html_to_pdf_once(
+                html_retry,
+                page_size=page_size,
+                launch_args=launch_args,
+            )
+        except Exception as retry_error:
+            if not _is_playwright_target_crashed(retry_error):
+                raise
+            diag = describe_print_html_for_error(html_string)
+            detail = str(retry_error).strip() or type(retry_error).__name__
+            raise RuntimeError(
+                "打印 PDF 失败：Chromium 渲染进程异常退出（Target crashed）。"
+                f"（{diag}；原始错误：{detail}）。"
+                "这与单据行数、HTML 体积通常无关；请核对 Playwright Chromium 版本与系统依赖，"
+                "或开启 RIVEREDGE_PRINT_DEBUG=1 在 API 工作目录查看 debug_last_print.html。"
+            ) from retry_error
 
 
 def run_playwright_with_dedicated_loop(html_string: str) -> bytes:

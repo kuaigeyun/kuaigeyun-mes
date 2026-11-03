@@ -818,7 +818,12 @@ async def pull_production_pickings_from_work_order_items(
         raise HTTPException(status_code=http_status.HTTP_400_BAD_REQUEST, detail=str(e))
 
 
-@router.post("/production-pickings", response_model=ProductionPickingResponse, summary="Create production picking")
+@router.post(
+    "/production-pickings",
+    response_model=ProductionPickingResponse,
+    summary="Create production picking",
+    dependencies=[Depends(require_permission_codes("kuaizhizao:outbound:create"))],
+)
 async def create_production_picking(
     picking: ProductionPickingCreate,
     current_user: User = Depends(get_current_user),
@@ -883,6 +888,54 @@ async def list_production_pickings(
     return {"items": items, "total": total, "skip": skip, "limit": limit}
 
 
+def _production_picking_sync_service():
+    from apps.common.inbound_sync_gate import inbound_sync_service
+
+    return inbound_sync_service("production_picking_sync_service", "ProductionPickingSyncService")
+
+
+@router.get(
+    "/production-pickings/push-binding",
+    response_model=ProductionPickingPushBindingOut,
+    summary="生产领料单出站目标",
+)
+async def get_production_picking_push_binding(
+    current_user: User = Depends(get_current_user),
+    tenant_id: int = Depends(get_current_tenant),
+    _auth: object = Depends(require_permission_codes("kuaizhizao:inbound:read")),
+):
+    _ = current_user
+    return await _production_picking_sync_service().get_push_binding(tenant_id)
+
+
+@router.put(
+    "/production-pickings/push-binding",
+    response_model=ProductionPickingPushBindingOut,
+    summary="保存生产领料单出站目标",
+)
+async def put_production_picking_push_binding(
+    body: ProductionPickingPushBindingUpsert,
+    current_user: User = Depends(get_current_user),
+    tenant_id: int = Depends(get_current_tenant),
+    _auth: object = Depends(require_permission_codes("kuaizhizao:inbound:update")),
+):
+    _ = current_user
+    return await _production_picking_sync_service().upsert_push_binding(tenant_id, body)
+
+
+@router.get("/production-pickings/material-prep-reminders", response_model=MaterialPrepReminderResponse, summary="List warehouse prep reminders")
+async def get_material_prep_reminders(
+    skip: int = Query(0, ge=0),
+    limit: int = Query(50, ge=1, le=100),
+    current_user: User = Depends(get_current_user),
+    tenant_id: int = Depends(get_current_tenant),
+) -> MaterialPrepReminderResponse:
+    """
+    获取推荐备料的工单列表（齐套且未领料）。
+    """
+    return await ProductionPickingService().get_material_prep_reminders(tenant_id, skip, limit)
+
+
 @router.get("/production-pickings/{picking_id}", response_model=ProductionPickingWithItemsResponse, summary="Get production picking")
 async def get_production_picking(
     picking_id: int,
@@ -923,41 +976,6 @@ async def update_production_picking(
         picking_data=picking,
         updated_by=current_user.id,
     )
-
-
-def _production_picking_sync_service():
-    from apps.common.inbound_sync_gate import inbound_sync_service
-
-    return inbound_sync_service("production_picking_sync_service", "ProductionPickingSyncService")
-
-
-@router.get(
-    "/production-pickings/push-binding",
-    response_model=ProductionPickingPushBindingOut,
-    summary="生产领料单出站目标",
-)
-async def get_production_picking_push_binding(
-    current_user: User = Depends(get_current_user),
-    tenant_id: int = Depends(get_current_tenant),
-    _auth: object = Depends(require_permission_codes("kuaizhizao:inbound:read")),
-):
-    _ = current_user
-    return await _production_picking_sync_service().get_push_binding(tenant_id)
-
-
-@router.put(
-    "/production-pickings/push-binding",
-    response_model=ProductionPickingPushBindingOut,
-    summary="保存生产领料单出站目标",
-)
-async def put_production_picking_push_binding(
-    body: ProductionPickingPushBindingUpsert,
-    current_user: User = Depends(get_current_user),
-    tenant_id: int = Depends(get_current_tenant),
-    _auth: object = Depends(require_permission_codes("kuaizhizao:inbound:update")),
-):
-    _ = current_user
-    return await _production_picking_sync_service().upsert_push_binding(tenant_id, body)
 
 
 @router.post("/production-pickings/{picking_id}/confirm", response_model=ProductionPickingResponse, summary="Confirm picking")
@@ -1023,19 +1041,6 @@ async def delete_production_picking(
         tenant_id=tenant_id,
         picking_id=picking_id,
     )
-
-
-@router.get("/production-pickings/material-prep-reminders", response_model=MaterialPrepReminderResponse, summary="List warehouse prep reminders")
-async def get_material_prep_reminders(
-    skip: int = Query(0, ge=0),
-    limit: int = Query(50, ge=1, le=100),
-    current_user: User = Depends(get_current_user),
-    tenant_id: int = Depends(get_current_tenant),
-) -> MaterialPrepReminderResponse:
-    """
-    获取推荐备料的工单列表（齐套且未领料）。
-    """
-    return await ProductionPickingService().get_material_prep_reminders(tenant_id, skip, limit)
 
 
 # ============ 生产退料管理 API ============
@@ -2348,23 +2353,6 @@ async def list_finished_goods_receipts(
     return {"items": items, "total": total, "skip": skip, "limit": limit}
 
 
-@router.get("/finished-goods-receipts/{receipt_id}", response_model=FinishedGoodsReceiptWithItemsResponse, summary="Get finished goods receipt")
-async def get_finished_goods_receipt(
-    receipt_id: int,
-    current_user: User = Depends(get_current_user),
-    tenant_id: int = Depends(get_current_tenant),
-) -> FinishedGoodsReceiptWithItemsResponse:
-    """
-    根据ID获取成品入库单详情
-
-    - **receipt_id**: 入库单ID
-    """
-    return await FinishedGoodsReceiptService().get_finished_goods_receipt_by_id(
-        tenant_id=tenant_id,
-        receipt_id=receipt_id
-    )
-
-
 def _finished_goods_receipt_sync_service():
     from apps.common.inbound_sync_gate import inbound_sync_service
 
@@ -2373,6 +2361,7 @@ def _finished_goods_receipt_sync_service():
     )
 
 
+# push-binding 须在 {receipt_id} 之前注册，否则 GET …/push-binding 会被当成详情 id
 @router.get(
     "/finished-goods-receipts/push-binding",
     response_model=FinishedGoodsReceiptPushBindingOut,
@@ -2400,6 +2389,23 @@ async def put_finished_goods_receipt_push_binding(
 ):
     _ = current_user
     return await _finished_goods_receipt_sync_service().upsert_push_binding(tenant_id, body)
+
+
+@router.get("/finished-goods-receipts/{receipt_id}", response_model=FinishedGoodsReceiptWithItemsResponse, summary="Get finished goods receipt")
+async def get_finished_goods_receipt(
+    receipt_id: int,
+    current_user: User = Depends(get_current_user),
+    tenant_id: int = Depends(get_current_tenant),
+) -> FinishedGoodsReceiptWithItemsResponse:
+    """
+    根据ID获取成品入库单详情
+
+    - **receipt_id**: 入库单ID
+    """
+    return await FinishedGoodsReceiptService().get_finished_goods_receipt_by_id(
+        tenant_id=tenant_id,
+        receipt_id=receipt_id
+    )
 
 
 @router.post("/finished-goods-receipts/{receipt_id}/confirm", response_model=FinishedGoodsReceiptResponse, summary="Confirm finished goods receipt")
@@ -6074,6 +6080,17 @@ async def pull_purchase_returns_from_purchase_receipt_items(
                 continue
             if item_key > 0 and qty_val > 0:
                 line_quantities[item_key] = qty_val
+    line_location_codes: Dict[int, str] = {}
+    raw_line_loc = request.get("line_location_codes")
+    if isinstance(raw_line_loc, dict):
+        for k, v in raw_line_loc.items():
+            try:
+                item_key = int(k)
+            except (TypeError, ValueError):
+                continue
+            loc_val = str(v or "").strip()
+            if item_key > 0 and loc_val:
+                line_location_codes[item_key] = loc_val
     from apps.kuaizhizao.models.purchase_receipt_item import PurchaseReceiptItem
 
     source_items = await PurchaseReceiptItem.filter(tenant_id=tenant_id, id__in=selected_ids).only(
@@ -6093,6 +6110,7 @@ async def pull_purchase_returns_from_purchase_receipt_items(
             line_batches=line_batches or None,
             line_warehouses=line_warehouses or None,
             line_quantities=line_quantities or None,
+            line_location_codes=line_location_codes or None,
         )
     except NotFoundError as e:
         raise HTTPException(status_code=http_status.HTTP_404_NOT_FOUND, detail=str(e))
@@ -6170,6 +6188,17 @@ async def pull_purchase_returns_from_purchase_order_items(
                 continue
             if item_key > 0 and wh_val > 0:
                 line_warehouses[item_key] = wh_val
+    line_location_codes: Dict[int, str] = {}
+    raw_line_loc = request.get("line_location_codes")
+    if isinstance(raw_line_loc, dict):
+        for k, v in raw_line_loc.items():
+            try:
+                item_key = int(k)
+            except (TypeError, ValueError):
+                continue
+            loc_val = str(v or "").strip()
+            if item_key > 0 and loc_val:
+                line_location_codes[item_key] = loc_val
     from apps.kuaizhizao.models.purchase_order import PurchaseOrderItem
 
     source_items = await PurchaseOrderItem.filter(tenant_id=tenant_id, id__in=selected_ids).only("order_id")
@@ -6186,6 +6215,7 @@ async def pull_purchase_returns_from_purchase_order_items(
             created_by=current_user.id,
             line_batches=line_batches or None,
             line_warehouses=line_warehouses or None,
+            line_location_codes=line_location_codes or None,
         )
     except NotFoundError as e:
         raise HTTPException(status_code=http_status.HTTP_404_NOT_FOUND, detail=str(e))

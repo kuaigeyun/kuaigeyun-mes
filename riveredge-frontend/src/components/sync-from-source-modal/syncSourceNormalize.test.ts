@@ -3,6 +3,8 @@ import {
   extractKingdeeApiError,
   normalizeApiBodyToRows,
   suggestTargetToSourceMapping,
+  SYNC_PREVIEW_ROW_LIMIT,
+  withKingdeePreviewLimit,
 } from './syncSourceUtils';
 import {
   SALES_ORDER_SYNC_TARGET_ALIASES,
@@ -88,5 +90,28 @@ describe('normalizeApiBodyToRows cosmic empty rows', () => {
     expect(mapping.order_code).toBe('billno');
     expect(mapping.order_date).toBe('bizdate');
     expect(Object.keys(mapping).length).toBeGreaterThan(1);
+  });
+});
+
+describe('withKingdeePreviewLimit', () => {
+  it('caps Cosmic getList pageSize for warehouse preview', () => {
+    const limited = withKingdeePreviewLimit(
+      { data: {}, pageNo: 3, pageSize: 1000 },
+      SYNC_PREVIEW_ROW_LIMIT,
+    );
+    expect(limited?.pageNo).toBe(1);
+    expect(limited?.pageSize).toBe(SYNC_PREVIEW_ROW_LIMIT);
+    expect(limited?.data).toEqual({});
+  });
+
+  it('still caps Galaxy ExecuteBillQuery Limit', () => {
+    const limited = withKingdeePreviewLimit({
+      parameters: [
+        JSON.stringify({ FormId: 'BD_MATERIAL', FieldKeys: 'FNumber', Limit: 2000, StartRow: 100 }),
+      ],
+    });
+    const query = JSON.parse(String(limited?.parameters?.[0])) as Record<string, unknown>;
+    expect(query.Limit).toBe(SYNC_PREVIEW_ROW_LIMIT);
+    expect(query.StartRow).toBe(0);
   });
 });

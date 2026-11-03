@@ -1942,6 +1942,9 @@ async def list_materials(
     group_id: Optional[int] = Query(None, alias="groupId", description="物料分组ID（过滤）"),
     no_group: Optional[bool] = Query(None, alias="noGroup", description="仅查询未设置分组的物料"),
     is_active: Optional[bool] = Query(None, alias="isActive", description="是否启用"),
+    batch_managed: Optional[bool] = Query(
+        None, alias="batchManaged", description="是否启用批号管理"
+    ),
     keyword: Optional[str] = Query(None, description="搜索关键词（物料编码、名称或规格）"),
     code: Optional[str] = Query(None, description="物料编码（精确匹配）"),
     name: Optional[str] = Query(None, description="物料名称（模糊匹配）"),
@@ -1950,6 +1953,7 @@ async def list_materials(
     brand: Optional[str] = Query(None, description="品牌（模糊匹配）"),
     model: Optional[str] = Query(None, description="型号（模糊匹配）"),
     base_unit: Optional[str] = Query(None, alias="baseUnit", description="基础单位（精确匹配）"),
+    batch_no: Optional[str] = Query(None, alias="batchNo", description="批号（模糊匹配批号台账，筛选拥有该批号的物料）"),
     ids: Optional[List[int]] = Query(None, description="物料主键ID列表（精确匹配，用于按引用补齐）"),
     sort_by: Optional[str] = Query(
         None,
@@ -1993,6 +1997,7 @@ async def list_materials(
     - **brand**: 品牌（可选，模糊匹配）
     - **model**: 型号（可选，模糊匹配）
     - **base_unit**: 基础单位（可选，精确匹配）
+    - **batch_no**: 批号（可选，模糊匹配批号台账）
     - **ids**: 物料主键ID列表（可选，精确匹配）
     """
     effective_limit = limit
@@ -2005,6 +2010,7 @@ async def list_materials(
         effective_limit,
         group_id,
         is_active,
+        batch_managed,
         keyword,
         code,
         name,
@@ -2013,6 +2019,7 @@ async def list_materials(
         brand,
         model,
         base_unit,
+        batch_no,
         sort_by,
         sort_order,
         no_group,

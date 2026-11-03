@@ -1,6 +1,15 @@
 """会计科目编码规则与级次解析。"""
 
 from apps.kuaicaiwu.services.gl.coa_service import CoaService
+from apps.kuaizhizao.finance.services.gl.coa_service import (
+    allows_account_field_change_with_activity,
+)
+
+
+def test_allows_turn_off_aux_with_activity_not_turn_on_or_code():
+    assert allows_account_field_change_with_activity("aux_customer", True, False) is True
+    assert allows_account_field_change_with_activity("aux_customer", False, True) is False
+    assert allows_account_field_change_with_activity("account_code", "6001", "6002") is False
 
 
 def test_code_lengths_from_rule_default():

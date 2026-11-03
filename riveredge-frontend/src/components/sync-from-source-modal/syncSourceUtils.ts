@@ -211,9 +211,22 @@ export function extractKingdeeFieldKeys(requestBody?: Record<string, unknown> | 
     .filter(Boolean);
 }
 
+function applyCosmicPreviewPageLimit(body: Record<string, unknown>, limit: number): void {
+  const hasPage =
+    'pageSize' in body ||
+    'page_size' in body ||
+    'pageNo' in body ||
+    'page_no' in body;
+  if (!hasPage) return;
+  body.pageNo = 1;
+  body.page_no = 1;
+  body.pageSize = limit;
+  body.page_size = limit;
+}
+
 /**
- * 预览时压低金蝶 ExecuteBillQuery 的 Limit，避免一次拉 2000 行进弹窗。
- * 浅拷贝 body 并重写 parameters[0] 内 Limit/StartRow；无法解析时原样返回供调用方兜底 slice。
+ * 预览时压低金蝶拉取量：星空 ExecuteBillQuery 的 Limit，或苍穹 pageSize。
+ * 正式同步仍走服务端分页全量；预览仅用于字段映射样例。
  */
 export function withKingdeePreviewLimit(
   requestBody: Record<string, unknown> | null | undefined,
@@ -222,26 +235,30 @@ export function withKingdeePreviewLimit(
   if (!requestBody || typeof requestBody !== 'object') return undefined;
   const cloned = structuredClone(requestBody) as Record<string, unknown>;
   const params = cloned.parameters;
-  if (!Array.isArray(params) || params.length === 0) return cloned;
-
-  let query: Record<string, unknown>;
-  const first = params[0];
-  if (typeof first === 'string') {
-    try {
-      query = JSON.parse(first) as Record<string, unknown>;
-    } catch {
+  if (Array.isArray(params) && params.length > 0) {
+    let query: Record<string, unknown>;
+    const first = params[0];
+    if (typeof first === 'string') {
+      try {
+        query = JSON.parse(first) as Record<string, unknown>;
+      } catch {
+        applyCosmicPreviewPageLimit(cloned, limit);
+        return cloned;
+      }
+    } else if (typeof first === 'object' && first !== null) {
+      query = { ...(first as Record<string, unknown>) };
+    } else {
+      applyCosmicPreviewPageLimit(cloned, limit);
       return cloned;
     }
-  } else if (typeof first === 'object' && first !== null) {
-    query = { ...(first as Record<string, unknown>) };
-  } else {
-    return cloned;
+
+    query.Limit = limit;
+    query.StartRow = 0;
+    params[0] = JSON.stringify(query);
+    cloned.parameters = params;
   }
 
-  query.Limit = limit;
-  query.StartRow = 0;
-  params[0] = JSON.stringify(query);
-  cloned.parameters = params;
+  applyCosmicPreviewPageLimit(cloned, limit);
   return cloned;
 }
 
@@ -441,13 +458,47 @@ function readCosmicPagedRowsOrEmpty(obj: Record<string, unknown>): unknown[] | n
   return hasPaging ? [] : null;
 }
 
-/** 与接口测试预览一致：解包 data.rows / items / records 等嵌套数组。 */
+/** 与接口测试预览 / 后端 sync_source_rows 一致：含 QueryGroupInfo NeedReturnData。 */
+function coerceArrayCandidate(value: unknown, depth: number): unknown[] | null {
+  if (Array.isArray(value)) {
+    return value;
+  }
+  if (
+    typeof value === 'string' &&
+    (value.trim().startsWith('[') || value.trim().startsWith('{'))
+  ) {
+    try {
+      const parsed = JSON.parse(value) as unknown;
+      if (Array.isArray(parsed)) {
+        return parsed;
+      }
+      if (isPlainObject(parsed) && depth < 2) {
+        return extractArrayFromObject(parsed, depth + 1);
+      }
+    } catch {
+      return null;
+    }
+  }
+  return null;
+}
+
 function extractArrayFromObject(body: Record<string, unknown>, depth = 0): unknown[] | null {
-  const candidates = ['data', 'items', 'rows', 'records', 'Results', 'result', 'list'];
+  const candidates = [
+    'data',
+    'items',
+    'rows',
+    'records',
+    'Results',
+    'result',
+    'Result',
+    'list',
+    'NeedReturnData',
+    'needReturnData',
+  ];
   for (const key of candidates) {
-    const value = body[key];
-    if (Array.isArray(value)) {
-      return value;
+    const hit = coerceArrayCandidate(body[key], depth);
+    if (hit != null) {
+      return hit;
     }
   }
   // 当前对象本身就是分页壳（或 rows: null）

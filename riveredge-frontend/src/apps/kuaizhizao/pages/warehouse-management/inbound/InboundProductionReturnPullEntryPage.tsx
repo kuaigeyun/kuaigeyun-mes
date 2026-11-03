@@ -5,7 +5,8 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
-import { App, Button, Card, Col, DatePicker, Form, InputNumber, Row, Select, Space, Spin, Table, Typography } from 'antd';
+import { App, Button, Card, Col, DatePicker, Form, Input, InputNumber, Row, Select, Space, Spin, Table, Typography } from 'antd';
+import { ThunderboltOutlined } from '@ant-design/icons';
 import { ArrowLeftOutlined } from '@ant-design/icons';
 import { type Dayjs } from 'dayjs';
 import {
@@ -44,6 +45,19 @@ import {
 import { recalculateQuantityOnUnitChange } from '../../../../../components/quantity-with-unit/formHelpers';
 import { formatQuantityWithUnit } from '../../../../../utils/materialUnitDisplay';
 import { toApiBusinessDocumentDateTime } from '../../../../../utils/formDate';
+import { PurchaseInboundLineLocationCell } from './PurchaseInboundLineWhCells';
+import { lineLocationSelectionRequired } from '../../../../../components/uni-wh-dropdown';
+import {
+  filterWarehouseTrackingColumns,
+  isMaterialBatchEntryEnabled,
+  useWarehouseTrackingFlags,
+} from '../shared/warehouseTrackingFlags';
+import {
+  enrichInboundFormItemsTracking,
+  loadConfirmPreviewMaterialMeta,
+  type ConfirmPreviewMaterialMeta,
+} from './inboundItemTracking';
+import { materialBatchApi } from '../../../../master-data/services/material';
 
 type PreviewPicking = {
   picking_id: number;
@@ -72,6 +86,11 @@ type ReturnLine = {
   material_unit?: string;
   picked_quantity: number;
   return_quantity: number;
+  location_id?: number;
+  location_code?: string;
+  batch_number?: string;
+  batch_managed?: boolean;
+  material_uuid?: string;
 };
 
 const InboundProductionReturnPullEntryPage: React.FC = () => {
@@ -84,6 +103,9 @@ const InboundProductionReturnPullEntryPage: React.FC = () => {
   const pullFromProductionReturnAction = resolveKuaizhizaoDocumentAction(t, 'inbound.pull_from_work_order_for_production_return');
   const invalidateMenuBadgeCounts = useInvalidateMenuBadgeCounts();
   const receiverHook = useInboundReceiverSelect();
+  const trackingFlags = useWarehouseTrackingFlags();
+  const [lineMaterialMeta, setLineMaterialMeta] = useState<Record<number, ConfirmPreviewMaterialMeta>>({});
+  const [generatingBatchKey, setGeneratingBatchKey] = useState<number | null>(null);
   const initRef = useRef(false);
 
   const [loading, setLoading] = useState(false);
@@ -152,17 +174,28 @@ const InboundProductionReturnPullEntryPage: React.FC = () => {
           picked_quantity: Number(line.source_pending_quantity ?? 0),
           return_quantity: 0,
         }));
-      if (qtyByItemId) {
-        setLines(
-          nextLines.map((row) =>
+      const qtyApplied = qtyByItemId
+        ? nextLines.map((row) =>
             qtyByItemId[row.key] != null
               ? { ...row, return_quantity: Number(qtyByItemId[row.key]) }
               : row,
-          ),
-        );
-      } else {
-        setLines(nextLines);
-      }
+          )
+        : nextLines;
+      void (async () => {
+        const enriched = (await enrichInboundFormItemsTracking(
+          qtyApplied as unknown as Record<string, unknown>[],
+        )) as ReturnLine[];
+        const withKeys = enriched.map((row, idx) => ({
+          ...row,
+          key: qtyApplied[idx]?.key ?? row.key,
+          picking_item_id: qtyApplied[idx]?.picking_item_id,
+          picked_quantity: qtyApplied[idx]?.picked_quantity ?? row.picked_quantity,
+          return_quantity: qtyApplied[idx]?.return_quantity ?? row.return_quantity,
+          material_uuid: String(row.material_uuid ?? enriched[idx]?.material_uuid ?? ''),
+        }));
+        setLines(withKeys);
+        setLineMaterialMeta(await loadConfirmPreviewMaterialMeta(withKeys, new Map()));
+      })();
     },
     [previewPickings],
   );
@@ -297,6 +330,30 @@ const InboundProductionReturnPullEntryPage: React.FC = () => {
         );
         return;
       }
+      const materialLabel = it.material_code || it.material_name || '-';
+      const needLoc = await lineLocationSelectionRequired(
+        warehouseId,
+        it.location_id,
+        it.location_code,
+      );
+      if (needLoc) {
+        messageApi.error(
+          t('app.kuaizhizao.warehouseInbound.msg.selectLocationForMaterial', { material: materialLabel }),
+        );
+        return;
+      }
+      const meta = lineMaterialMeta[it.key];
+      if (isMaterialBatchEntryEnabled(trackingFlags, meta?.batchManaged)) {
+        if (!String(it.batch_number ?? '').trim()) {
+          messageApi.error(
+            t('app.kuaizhizao.warehouseOutbound.confirm.batchRequired', {
+              material: materialLabel,
+              batches: '—',
+            }),
+          );
+          return;
+        }
+      }
     }
 
     setSubmitting(true);
@@ -322,6 +379,10 @@ const InboundProductionReturnPullEntryPage: React.FC = () => {
           return_quantity: it.return_quantity,
           warehouse_id: warehouseId,
           warehouse_name: whOpt.name,
+          location_id:
+            it.location_id != null && Number(it.location_id) > 0 ? Number(it.location_id) : undefined,
+          location_code: String(it.location_code ?? '').trim() || undefined,
+          batch_number: String(it.batch_number ?? '').trim() || undefined,
         })),
       })) as { id?: number; return_code?: string };
       if (created?.id == null) {
@@ -361,7 +422,9 @@ const InboundProductionReturnPullEntryPage: React.FC = () => {
   };
 
   const entryColumns = useMemo(
-    () => [
+    () =>
+      filterWarehouseTrackingColumns(
+        [
       { title: t('app.kuaizhizao.warehouseInbound.col.materialCode'), dataIndex: 'material_code', width: 120, ellipsis: true },
       { title: t('app.kuaizhizao.warehouseInbound.col.materialName'), dataIndex: 'material_name', width: 150, ellipsis: true },
       { title: t('app.kuaizhizao.warehouseInbound.col.spec'), dataIndex: 'material_spec', width: 120, ellipsis: true, render: (v: unknown) => v || '—' },
@@ -434,8 +497,93 @@ const InboundProductionReturnPullEntryPage: React.FC = () => {
           />
         ),
       },
+      {
+        title: t('app.kuaizhizao.warehouseInbound.col.location'),
+        width: 150,
+        render: (_: unknown, record: ReturnLine) => {
+          if (!warehouseId) {
+            return t('app.kuaizhizao.warehouseInbound.field.selectWarehouseFirst');
+          }
+          const materialId = Number(record.material_id ?? 0);
+          return (
+            <PurchaseInboundLineLocationCell
+              materialId={materialId > 0 ? materialId : undefined}
+              warehouseId={warehouseId}
+              locationId={record.location_id}
+              selectWarehouseFirstPlaceholder={t('app.kuaizhizao.warehouseInbound.field.selectWarehouseFirst')}
+              selectLocationPlaceholder={t('app.kuaizhizao.warehouseInbound.field.selectLocation')}
+              onChange={(v, loc) => {
+                setLines((prev) =>
+                  prev.map((row) =>
+                    row.key === record.key
+                      ? {
+                          ...row,
+                          location_id: v ?? undefined,
+                          location_code: loc?.code ?? '',
+                        }
+                      : row,
+                  ),
+                );
+              }}
+            />
+          );
+        },
+      },
+      {
+        title: t('app.kuaizhizao.warehouseInbound.col.batchNo'),
+        width: 130,
+        render: (_: unknown, record: ReturnLine) => {
+          const meta = lineMaterialMeta[record.key];
+          if (!isMaterialBatchEntryEnabled(trackingFlags, meta?.batchManaged)) return '—';
+          return (
+            <Space size={2}>
+              <Input
+                size="small"
+                style={{ width: 96 }}
+                value={record.batch_number ?? ''}
+                onChange={(e) => {
+                  const v = e.target.value;
+                  setLines((prev) =>
+                    prev.map((row) => (row.key === record.key ? { ...row, batch_number: v } : row)),
+                  );
+                }}
+              />
+              <Button
+                type="link"
+                size="small"
+                icon={<ThunderboltOutlined />}
+                loading={generatingBatchKey === record.key}
+                style={{ padding: 0 }}
+                onClick={() => {
+                  const uuid = record.material_uuid || meta?.materialUuid;
+                  if (!uuid) return;
+                  setGeneratingBatchKey(record.key);
+                  void materialBatchApi
+                    .generate(uuid, {})
+                    .then((res) => {
+                      setLines((prev) =>
+                        prev.map((row) =>
+                          row.key === record.key ? { ...row, batch_number: res.batch_no } : row,
+                        ),
+                      );
+                      messageApi.success(t('app.kuaizhizao.warehouseOtherInbound.msg.batchGenerated'));
+                    })
+                    .catch((e: Error) => {
+                      messageApi.error(
+                        e?.message || t('app.kuaizhizao.warehouseOtherInbound.msg.batchGenerateFailed'),
+                      );
+                    })
+                    .finally(() => setGeneratingBatchKey(null));
+                }}
+              />
+            </Space>
+          );
+        },
+      },
     ],
-    [t],
+        trackingFlags,
+      ),
+    [generatingBatchKey, lineMaterialMeta, messageApi, t, trackingFlags, warehouseId],
   );
 
   return (

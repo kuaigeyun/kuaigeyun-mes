@@ -138,6 +138,7 @@ async def sync_warehouses_from_source(
     body: MasterDataSyncFromSourceRequest,
     current_user: Annotated[User, Depends(get_current_user)],
     tenant_id: Annotated[int, Depends(get_current_tenant)],
+    stream: bool = Query(False, description="为 true 时以 NDJSON 流式返回进度"),
 ):
     from apps.master_data.api._sync_from_source_run_log import master_data_sync_from_source_with_run_log
     from apps.master_data.models.master_data_sync_binding import WarehouseSyncBinding
@@ -147,6 +148,7 @@ async def sync_warehouses_from_source(
             tenant_id=tenant_id,
             entity_type="warehouse",
             binding_model=WarehouseSyncBinding,
+            stream=stream,
             run_sync=lambda: _warehouse_sync_service().sync_from_source(tenant_id, current_user, body),
         )
     except ValidationError as e:
@@ -227,6 +229,7 @@ async def sync_warehouse_location_refs_from_source(
     body: MasterDataSyncFromSourceRequest,
     current_user: Annotated[User, Depends(get_current_user)],
     tenant_id: Annotated[int, Depends(get_current_tenant)],
+    stream: bool = Query(False, description="为 true 时以 NDJSON 流式返回进度"),
 ):
     from apps.master_data.api._sync_from_source_run_log import master_data_sync_from_source_with_run_log
     from apps.master_data.models.master_data_sync_binding import WarehouseLocationRefSyncBinding
@@ -236,6 +239,7 @@ async def sync_warehouse_location_refs_from_source(
             tenant_id=tenant_id,
             entity_type="warehouse_location_ref",
             binding_model=WarehouseLocationRefSyncBinding,
+            stream=stream,
             run_sync=lambda: _warehouse_location_ref_sync_service().sync_from_source(
                 tenant_id, current_user, body
             ),
@@ -709,6 +713,7 @@ async def sync_storage_locations_from_source(
     body: MasterDataSyncFromSourceRequest,
     current_user: Annotated[User, Depends(get_current_user)],
     tenant_id: Annotated[int, Depends(get_current_tenant)],
+    stream: bool = Query(False, description="为 true 时以 NDJSON 流式返回进度"),
 ):
     from apps.master_data.api._sync_from_source_run_log import master_data_sync_from_source_with_run_log
     from apps.master_data.models.master_data_sync_binding import StorageLocationSyncBinding
@@ -718,6 +723,7 @@ async def sync_storage_locations_from_source(
             tenant_id=tenant_id,
             entity_type="storage_location",
             binding_model=StorageLocationSyncBinding,
+            stream=stream,
             run_sync=lambda: _storage_location_sync_service().sync_from_source(
                 tenant_id, current_user, body
             ),

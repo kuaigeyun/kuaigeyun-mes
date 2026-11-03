@@ -180,6 +180,12 @@ class MaterialBase(BaseModel):
     group_id: Optional[int] = Field(None, alias="groupId", description="物料分组ID")
     specification: Optional[str] = Field(None, max_length=500, description="规格")
     base_unit: str = Field(..., alias="baseUnit", max_length=20, description="基础单位")
+    inventory_unit: Optional[str] = Field(
+        None,
+        alias="inventoryUnit",
+        max_length=20,
+        description="库存单位（金蝶库存单位；默认等于基础单位）",
+    )
     units: Optional[Dict[str, Any]] = Field(None, description="多单位管理（JSON格式）")
     batch_managed: bool = Field(False, alias="batchManaged", description="是否启用批号管理")
     default_batch_rule_id: Optional[int] = Field(None, alias="defaultBatchRuleId", description="默认批号规则ID（可选）")
@@ -338,6 +344,12 @@ class MaterialUpdate(BaseModel):
     process_route_id: Optional[int] = Field(None, alias="processRouteId", description="默认工艺路线ID（自制件时使用）")
     specification: Optional[str] = Field(None, max_length=500, description="规格")
     base_unit: Optional[str] = Field(None, max_length=20, description="基础单位")
+    inventory_unit: Optional[str] = Field(
+        None,
+        alias="inventoryUnit",
+        max_length=20,
+        description="库存单位（默认等于基础单位）",
+    )
     units: Optional[Dict[str, Any]] = Field(None, description="多单位管理（JSON格式）")
     batch_managed: Optional[bool] = Field(None, description="是否启用批号管理")
     default_batch_rule_id: Optional[int] = Field(None, alias="defaultBatchRuleId", description="默认批号规则ID（可选）")

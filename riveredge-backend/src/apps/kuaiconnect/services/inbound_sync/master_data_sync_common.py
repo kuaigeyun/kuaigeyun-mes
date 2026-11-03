@@ -17,6 +17,7 @@ from apps.kuaiconnect.services.inbound_sync.sync_binding_sources import (
     validate_sources_for_match_key,
 )
 from core.services.data.sync_from_source_fetch import fetch_rows_from_api, fetch_rows_from_dataset
+from core.services.data.sync_trigger_kind import current_sync_trigger_kind
 from core.utils.timezone_utils import resolve_business_datetime
 
 logger = logging.getLogger(__name__)
@@ -30,7 +31,7 @@ def normalize_sync_mode(value: Optional[str]) -> str:
     mode = (value or "manual_full").strip() or "manual_full"
     if mode not in VALID_SYNC_MODES:
         raise ValidationError(
-            "同步模式须为 manual_full、manual_incremental、"
+            "同步模式须为 manual_full、manual_force、manual_incremental、"
             "scheduled_full 或 scheduled_incremental"
         )
     return mode
@@ -39,6 +40,11 @@ def normalize_sync_mode(value: Optional[str]) -> str:
 def is_incremental_sync_mode(value: Optional[str]) -> bool:
     """手动更新 / 定时增量：均按 last_success_at 水位拉变更。"""
     return (value or "").strip() in ("manual_incremental", "scheduled_incremental")
+
+
+def is_force_rewrite_sync_mode(value: Optional[str]) -> bool:
+    """手动全量（强制）：全量拉取且已存在行不按「无变更」跳过，按源端覆盖写入。"""
+    return (value or "").strip() == "manual_force"
 
 
 def normalize_sync_direction(value: Optional[str]) -> str:
@@ -743,14 +749,13 @@ async def record_sync_run_log(
             error_summary=error_summary,
             started_at=started_at,
             finished_at=now,
+            trigger_kind=current_sync_trigger_kind(),
         )
     except Exception as exc:
         logger.error(
-            "记录同步运行日志失败 tenant_id=%s entity_type=%s",
+            "记录同步运行日志失败 tenant_id=%s entity_type=%s：%s",
             tenant_id,
             entity_type,
+            exc,
             exc_info=True,
         )
-        raise ValidationError(
-            f"同步运行记录写入失败（{entity_type}），请确认已执行数据库迁移 core_sync_run_logs：{exc}"
-        ) from exc

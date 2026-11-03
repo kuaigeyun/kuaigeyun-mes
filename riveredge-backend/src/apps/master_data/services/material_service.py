@@ -177,6 +177,39 @@ def _has_auxiliary_unit(units: Any) -> bool:
     return False
 
 
+def _apply_inventory_unit_on_write(
+    material_data: dict,
+    *,
+    fallback_base_unit: Optional[str] = None,
+) -> None:
+    from apps.master_data.utils.material_inventory_unit_validation import (
+        sync_inventory_unit_to_units_json,
+        validate_material_inventory_unit,
+    )
+    from apps.kuaizhizao.utils.material_unit_utils import _parse_material_units_cfg
+
+    base = str(material_data.get("base_unit") or fallback_base_unit or "").strip()
+    if not base:
+        return
+    inv_in = material_data.get("inventory_unit")
+    if inv_in is None:
+        parsed = _parse_material_units_cfg(material_data.get("units"))
+        if parsed:
+            inv_in = (parsed.get("scenarios") or {}).get("inventory")
+    inv = validate_material_inventory_unit(
+        base_unit=base,
+        inventory_unit=inv_in,
+        units_cfg=material_data.get("units"),
+    )
+    material_data["inventory_unit"] = inv
+    if material_data.get("units") is not None:
+        material_data["units"] = sync_inventory_unit_to_units_json(
+            base_unit=base,
+            inventory_unit=inv,
+            units_cfg=material_data["units"],
+        )
+
+
 def _normalize_material_units_json(units: Any) -> Any:
     """规范化副单位换算类型与固定换算分子分母。"""
     from apps.master_data.constants.material_conversion_type import (
@@ -743,6 +776,7 @@ def _material_to_response_data(material) -> Dict[str, Any]:
         "group_id": getattr(material, "group_id", None),
         "specification": getattr(material, "specification", None),
         "base_unit": material.base_unit,
+        "inventory_unit": getattr(material, "inventory_unit", None) or material.base_unit,
         "units": getattr(material, "units", None),
         "batch_managed": getattr(material, "batch_managed", False),
         "default_batch_rule_id": getattr(material, "default_batch_rule_id", None),
@@ -1426,6 +1460,7 @@ class MaterialService:
             material_data["units"] = _drop_hidden_unit_scenarios(
                 _normalize_material_units_json(material_data.get("units"))
             )
+        _apply_inventory_unit_on_write(material_data)
         material_data["source_type"] = require_canonical_material_source_type(
             material_data.get("source_type"),
             material_code=material_data.get("main_code") or material_data.get("code"),
@@ -2499,6 +2534,7 @@ class MaterialService:
         limit: int = 100,
         group_id: Optional[int] = None,
         is_active: Optional[bool] = None,
+        batch_managed: Optional[bool] = None,
         keyword: Optional[str] = None,
         code: Optional[str] = None,
         name: Optional[str] = None,
@@ -2507,6 +2543,7 @@ class MaterialService:
         brand: Optional[str] = None,
         model: Optional[str] = None,
         base_unit: Optional[str] = None,
+        batch_no: Optional[str] = None,
         sort_by: Optional[str] = None,
         sort_order: Optional[str] = None,
         no_group: Optional[bool] = None,
@@ -2527,6 +2564,7 @@ class MaterialService:
             limit: 限制数量
             group_id: 物料分组ID（可选，用于过滤）
             is_active: 是否启用（可选）
+            batch_managed: 是否启用批号管理（可选）
             keyword: 搜索关键词（物料编码、名称或规格）
             code: 物料编码（精确匹配）
             name: 物料名称（模糊匹配）
@@ -2535,6 +2573,7 @@ class MaterialService:
             brand: 品牌（可选，模糊匹配）
             model: 型号（可选，模糊匹配）
             base_unit: 基础单位（可选，精确匹配）
+            batch_no: 批号（可选，模糊匹配批号台账，返回拥有该批号的物料）
             ids: 按物料主键批量精确查询（可选，用于 BOM 等场景补齐名称）
 
         Returns:
@@ -2579,6 +2618,9 @@ class MaterialService:
 
         if is_active is not None:
             query = query.filter(is_active=is_active)
+
+        if batch_managed is not None:
+            query = query.filter(batch_managed=batch_managed)
 
         if source_type is not None:
             query = query.filter(source_type=source_type)
@@ -2636,6 +2678,21 @@ class MaterialService:
         if model:
             # 模糊匹配型号
             query = query.filter(model__icontains=model)
+
+        if batch_no:
+            from apps.master_data.models.material_batch import MaterialBatch
+
+            bn = str(batch_no or "").strip()
+            if bn:
+                material_ids = await MaterialBatch.filter(
+                    tenant_id=tenant_id,
+                    batch_no__icontains=bn,
+                    deleted_at__isnull=True,
+                ).values_list("material_id", flat=True)
+                unique_material_ids = list(dict.fromkeys(int(mid) for mid in material_ids if mid))
+                if not unique_material_ids:
+                    return MaterialListResponse(items=[], total=0)
+                query = query.filter(id__in=unique_material_ids)
 
         from apps.master_data.services.master_data_list_core import (
             apply_master_crud_created_date_range,
@@ -2989,6 +3046,11 @@ class MaterialService:
         if "units" in update_data:
             update_data["units"] = _drop_hidden_unit_scenarios(
                 _normalize_material_units_json(update_data.get("units"))
+            )
+        if {"inventory_unit", "units", "base_unit"} & set(update_data.keys()):
+            _apply_inventory_unit_on_write(
+                update_data,
+                fallback_base_unit=str(material.base_unit or ""),
             )
 
         if "over_report_mode" in update_data or "over_report_value" in update_data:
