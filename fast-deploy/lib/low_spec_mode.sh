@@ -125,9 +125,8 @@ low_spec_apply_normal_profile() {
     set_deploy_env_value TASKIQ_START_TIMEOUT "$tsto"
     set_deploy_env_value BACKEND_START_TIMEOUT "$bsto"
     set_deploy_env_value BLUE_GREEN_DEPLOY "$bg"
-    # 低配曾写入 UPDATE_BLUE_GREEN=0 会锁死 update 为传统；一般模式清空以便交互可选蓝绿
-    set_deploy_env_value UPDATE_BLUE_GREEN ""
-    unset UPDATE_BLUE_GREEN 2>/dev/null || true
+    # 运维台/非交互 update 认 UPDATE_BLUE_GREEN；一般模式写成 1，低配写成 0
+    set_deploy_env_value UPDATE_BLUE_GREEN "1"
 
     set_env_value RIVEREDGE_DB_POOL_MIN "$dm"
     set_env_value RIVEREDGE_DB_POOL_MAX "$dmax"
@@ -135,9 +134,7 @@ low_spec_apply_normal_profile() {
     set_env_value RIVEREDGE_TASKIQ_POOL_MAX "$tmax"
 
     load_deploy_env
-    # source 空值后仍可能残留；确保当前 shell 不强制传统
-    unset UPDATE_BLUE_GREEN 2>/dev/null || true
-    log_info "一般模式已启用蓝绿支持（BLUE_GREEN_DEPLOY=${BLUE_GREEN_DEPLOY:-1}；update 时可选手动蓝绿）"
+    log_info "一般模式已启用蓝绿（BLUE_GREEN_DEPLOY=${BLUE_GREEN_DEPLOY:-1} UPDATE_BLUE_GREEN=${UPDATE_BLUE_GREEN:-1}）"
 }
 
 _low_spec_print_profile_summary() {
@@ -145,7 +142,7 @@ _low_spec_print_profile_summary() {
     echo "  PLAYWRIGHT_POSTINSTALL_ENABLE=${PLAYWRIGHT_POSTINSTALL_ENABLE:-—}"
     echo "  RIVEREDGE_DB_POOL_MIN/MAX=$(read_env_value RIVEREDGE_DB_POOL_MIN 2>/dev/null || echo —)/$(read_env_value RIVEREDGE_DB_POOL_MAX 2>/dev/null || echo —)"
     echo "  RIVEREDGE_TASKIQ_POOL_MIN/MAX=$(read_env_value RIVEREDGE_TASKIQ_POOL_MIN 2>/dev/null || echo —)/$(read_env_value RIVEREDGE_TASKIQ_POOL_MAX 2>/dev/null || echo —)"
-    echo "  BLUE_GREEN_DEPLOY=${BLUE_GREEN_DEPLOY:-0}  UPDATE_BLUE_GREEN=${UPDATE_BLUE_GREEN:-（空=update 可交互选）}"
+    echo "  BLUE_GREEN_DEPLOY=${BLUE_GREEN_DEPLOY:-0}  UPDATE_BLUE_GREEN=${UPDATE_BLUE_GREEN:-—}"
     echo "  ALLOW_SERVER_BUILD=${ALLOW_SERVER_BUILD:-0}"
     echo "  NODE_BUILD_MEM=${NODE_BUILD_MEM:-—}  TASKIQ_START_TIMEOUT=${TASKIQ_START_TIMEOUT:-—}"
 }
@@ -389,11 +386,10 @@ cmd_low_spec_mode() {
     echo "  开启低配: Taskiq 单 worker、缩小 DB 连接池、关闭蓝绿（BLUE_GREEN_DEPLOY=0，"
     echo "            update 固定传统 stop-start）、延长启动等待；Chromium 补装不受影响；"
     echo "            无 swap 时尝试自动创建（见 deploy.env SWAP_*）；适合约 4GB 及以下内存。"
-    echo "  恢复一般: 重新启用蓝绿支持（BLUE_GREEN_DEPLOY=1），并清除 UPDATE_BLUE_GREEN 强制传统，"
-    echo "            之后 update 可再选蓝绿部署。"
+    echo "  恢复一般: BLUE_GREEN_DEPLOY=1 且 UPDATE_BLUE_GREEN=1，之后 update（含运维台）默认蓝绿。"
     echo ""
     echo "  [1] 开启低配模式（关闭蓝绿）"
-    echo "  [2] 恢复一般模式（支持蓝绿）"
+    echo "  [2] 恢复一般模式（默认蓝绿更新）"
     echo "  [0] 返回 / 取消"
     echo ""
     if [ ! -t 0 ]; then
