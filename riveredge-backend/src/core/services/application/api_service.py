@@ -683,6 +683,21 @@ class APIService:
                     )
                     upgraded.append(code)
                 elif (
+                    code_suffix == MATERIAL_GROUP_PRESET_CODE_SUFFIX
+                    and str(existing.description or "").strip() != str(preset["description"] or "").strip()
+                    and (
+                        "勿发" in str(existing.description or "")
+                        or "勿用" in str(existing.description or "")
+                        or "UN_MaterialGroup" in str(existing.description or "")
+                        or "NeedReturnData" in str(existing.description or "")
+                        or "parameters" in str(existing.description or "").lower()
+                    )
+                ):
+                    # 结构已正确时只把历史冗长备注收成与其它星空预置同风格的短介绍
+                    existing.description = preset["description"]
+                    await existing.save(update_fields=["description", "updated_at"])
+                    upgraded.append(code)
+                elif (
                     code_suffix == WAREHOUSE_PRESET_CODE_SUFFIX
                     and master_data_scope_preset_needs_upgrade(existing.request_body)
                 ):

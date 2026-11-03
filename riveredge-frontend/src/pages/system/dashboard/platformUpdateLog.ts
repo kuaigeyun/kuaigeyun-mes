@@ -44,6 +44,22 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'sales-order-push-fulfillable-map-r01',
+    date: '2026-11-03',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.sales-order-push-fulfillable-map-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.sales-order-push-fulfillable-map-r01.description',
+  },
+  {
+    id: 'sales-order-create-gl-book-settings-r01',
+    date: '2026-11-03',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.sales-order-create-gl-book-settings-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.sales-order-create-gl-book-settings-r01.description',
+  },
+  {
     id: 'gl-tax-settings-orm-bridge-r01',
     date: '2026-11-03',
     type: 'fix',
