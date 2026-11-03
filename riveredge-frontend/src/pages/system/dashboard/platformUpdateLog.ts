@@ -44,7 +44,87 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
-<<<<<<< HEAD
+    id: 'supplier-customer-sync-galaxy-active-filter-r01',
+    date: '2026-11-03',
+    type: 'fix',
+    titleKey:
+      'pages.dashboard.updateLog.entries.supplier-customer-sync-galaxy-active-filter-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.supplier-customer-sync-galaxy-active-filter-r01.description',
+  },
+  {
+    id: 'drawing-form-material-remote-search-r01',
+    date: '2026-11-03',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.drawing-form-material-remote-search-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.drawing-form-material-remote-search-r01.description',
+  },
+  {
+    id: 'drawing-mgmt-flow-station-align-r01',
+    date: '2026-11-03',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.drawing-mgmt-flow-station-align-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.drawing-mgmt-flow-station-align-r01.description',
+  },
+  {
+    id: 'station-docs-drawing-by-operation-r01',
+    date: '2026-11-03',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.station-docs-drawing-by-operation-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.station-docs-drawing-by-operation-r01.description',
+  },
+  {
+    id: 'material-base-unit-sync-writes-name-r01',
+    date: '2026-11-03',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.material-base-unit-sync-writes-name-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.material-base-unit-sync-writes-name-r01.description',
+  },
+  {
+    id: 'saas-erp-connector-call-isolation-r01',
+    date: '2026-11-03',
+    type: 'security',
+    titleKey: 'pages.dashboard.updateLog.entries.saas-erp-connector-call-isolation-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.saas-erp-connector-call-isolation-r01.description',
+  },
+  {
+    id: 'unit-sync-galaxy-bd-unit-collapse-r01',
+    date: '2026-11-03',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.unit-sync-galaxy-bd-unit-collapse-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.unit-sync-galaxy-bd-unit-collapse-r01.description',
+  },
+  {
+    id: 'material-sync-galaxy-active-filter-r01',
+    date: '2026-11-03',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.material-sync-galaxy-active-filter-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.material-sync-galaxy-active-filter-r01.description',
+  },
+  {
+    id: 'equipment-ops-master-code-rules-r01',
+    date: '2026-11-03',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.equipment-ops-master-code-rules-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.equipment-ops-master-code-rules-r01.description',
+  },
+  {
+    id: 'equipment-inspection-scheme-code-rule-r01',
+    date: '2026-11-03',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.equipment-inspection-scheme-code-rule-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.equipment-inspection-scheme-code-rule-r01.description',
+  },
+  {
     id: 'sales-order-push-fulfillable-map-r01',
     date: '2026-11-03',
     type: 'fix',
@@ -59,7 +139,8 @@ export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
     titleKey: 'pages.dashboard.updateLog.entries.sales-order-create-gl-book-settings-r01.title',
     descriptionKey:
       'pages.dashboard.updateLog.entries.sales-order-create-gl-book-settings-r01.description',
-=======
+  },
+  {
     id: 'mobile-login-401-detail-r01',
     date: '2026-11-03',
     type: 'fix',
@@ -74,7 +155,6 @@ export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
     titleKey: 'pages.dashboard.updateLog.entries.po-receipt-payable-recognition-alias-r01.title',
     descriptionKey:
       'pages.dashboard.updateLog.entries.po-receipt-payable-recognition-alias-r01.description',
->>>>>>> 5b7cebd2906d420b2fb4010db8dd51c5535786d9
   },
   {
     id: 'gl-tax-settings-orm-bridge-r01',

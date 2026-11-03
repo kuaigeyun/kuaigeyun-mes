@@ -225,16 +225,24 @@ async def find_material_by_code(tenant_id: int, material_code: str) -> Optional[
     ).filter(Q(main_code=code) | Q(code=code)).first()
 
 
+def _material_unit_business_value(unit: MaterialUnit) -> str:
+    """业务字段存单位名称（见 material-unit-display-name）；名称为空时回落编码。"""
+    name = cell_str(getattr(unit, "name", None))
+    if name:
+        return name
+    return cell_str(getattr(unit, "code", None))
+
+
 async def resolve_material_base_unit(
     tenant_id: int,
     unit_code: str = "",
     unit_name: str = "",
 ) -> str:
     """
-    将外部单位解析为本地 MaterialUnit.code（物料/单据真源）。
+    将外部单位解析为本地 MaterialUnit.**name**（物料/单据业务真源）。
 
-    金蝶常见 FNumber=001、FName=吨；本系统预设编码为「吨」。
-    有名称时优先按名称对齐本地单位，避免把金蝶内部编码写入物料。
+    金蝶常见 FNumber=001、FName=吨；目录仍保留 code，但写入物料 base_unit 必须是名称，
+    禁止把金蝶内部编码（如 004）写进业务字段导致列表直出编码。
     """
     code = cell_str(unit_code)
     name = cell_str(unit_name)
@@ -273,11 +281,11 @@ async def resolve_material_base_unit(
             f"基础单位 {label} 不存在，请先在单位管理加载预设或完成单位同步"
             "（金蝶请将单位编码映射到名称，或同时映射基础单位名称）"
         )
-    return unit.code
+    return _material_unit_business_value(unit)
 
 
 async def resolve_material_unit_code(tenant_id: int, unit_code: str) -> str:
-    """兼容旧调用：仅编码解析。"""
+    """兼容旧调用：按编码/名称解析后返回业务单位名称。"""
     return await resolve_material_base_unit(tenant_id, unit_code=unit_code)
 
 
@@ -320,7 +328,7 @@ def resolve_material_base_unit_from_lookup(
     unit_code: str = "",
     unit_name: str = "",
 ) -> str:
-    """与 resolve_material_base_unit 相同规则，走内存映射，避免逐条查库。"""
+    """与 resolve_material_base_unit 相同规则，走内存映射，避免逐条查库；返回名称。"""
     code = cell_str(unit_code)
     name = cell_str(unit_name)
     if not code and not name:
@@ -346,7 +354,7 @@ def resolve_material_base_unit_from_lookup(
             f"基础单位 {label} 不存在，请先在单位管理加载预设或完成单位同步"
             "（金蝶请将单位编码映射到名称，或同时映射基础单位名称）"
         )
-    return unit.code
+    return _material_unit_business_value(unit)
 
 
 async def load_material_group_id_lookup(tenant_id: int) -> Dict[str, int]:

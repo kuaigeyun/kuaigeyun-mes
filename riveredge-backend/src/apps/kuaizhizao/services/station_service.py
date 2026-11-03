@@ -670,7 +670,7 @@ class StationService(WorkOrderService):
         """
         工位工序文档聚合（唯一入口）：
         - ESOP：ProcessService.get_sop_for_reporting（物料(+可选工序) → 物料组(+可选工序) → 仅工序；未绑工序视为适用全部工序）
-        - 图纸：已发布工程图纸（按物料，再按路线/工序收窄）+ 物料 images + 工单附件 + SOP 附件
+        - 图纸：已发布工程图纸（物料/路线/工序任一命中后按非空绑定收窄）+ 物料 images + 工单附件 + SOP 附件
         """
         from apps.kuaizhizao.models.work_order import WorkOrder
         from apps.master_data.models.material import Material
@@ -810,59 +810,72 @@ class StationService(WorkOrderService):
             seen_keys.add(dedupe)
             drawings.append(item)
 
-        # 1) 快研发 / 主数据工程图纸（已发布，按物料；路线/工序有绑定时再收窄）
-        if material_uuid:
-            eng_rows = await DrawingService.list_by_context(
-                tenant_id, material_uuid=material_uuid, current_user=current_user
+        # 1) 已发布工程图纸：物料 / 工艺路线 / 工序任一维度命中后合并，再按各维度非空绑定收窄
+        # （仅挂工序、未挂物料的图纸也必须能在对应工序报工/移动端看到）
+        eng_by_uuid: Dict[str, Any] = {}
+        for kwargs in (
+            {"material_uuid": material_uuid} if material_uuid else None,
+            {"process_route_uuid": process_route_uuid} if process_route_uuid else None,
+            {"operation_uuid": operation_uuid} if operation_uuid else None,
+        ):
+            if not kwargs:
+                continue
+            for d in await DrawingService.list_by_context(
+                tenant_id, current_user=current_user, **kwargs
+            ):
+                eng_by_uuid[str(d.uuid)] = d
+
+        for d in eng_by_uuid.values():
+            mat_uuids = list(getattr(d, "material_uuids", None) or [])
+            op_uuids = list(getattr(d, "operation_uuids", None) or [])
+            route_uuids = list(getattr(d, "process_route_uuids", None) or [])
+            if mat_uuids and material_uuid and material_uuid not in mat_uuids:
+                continue
+            if op_uuids and operation_uuid and operation_uuid not in op_uuids:
+                continue
+            if route_uuids and process_route_uuid and process_route_uuid not in route_uuids:
+                continue
+            file_uuid = getattr(d, "file_uuid", None) or (
+                getattr(getattr(d, "file", None), "uuid", None)
             )
-            for d in eng_rows:
-                op_uuids = list(getattr(d, "operation_uuids", None) or [])
-                route_uuids = list(getattr(d, "process_route_uuids", None) or [])
-                if op_uuids and operation_uuid and operation_uuid not in op_uuids:
-                    continue
-                if route_uuids and process_route_uuid and process_route_uuid not in route_uuids:
-                    continue
-                file_uuid = getattr(d, "file_uuid", None) or (
-                    getattr(getattr(d, "file", None), "uuid", None)
-                )
-                file_brief = getattr(d, "file", None)
-                name = (
-                    (getattr(file_brief, "original_name", None) if file_brief else None)
-                    or f"{d.code}-{d.name}"
-                )
-                preview = (
-                    getattr(file_brief, "preview_url", None)
-                    if file_brief
-                    else None
-                )
-                if file_uuid:
-                    _push(
-                        StationDocFileItem(
-                            key=f"engineering_drawing-{d.uuid}",
-                            name=str(name),
-                            file_uuid=str(file_uuid),
-                            url=preview or _station_file_preview_url(str(file_uuid)),
-                            source="engineering_drawing",
-                            drawing_code=d.code,
-                            drawing_revision=d.revision,
-                        )
+            file_brief = getattr(d, "file", None)
+            name = (
+                (getattr(file_brief, "original_name", None) if file_brief else None)
+                or f"{d.code}-{d.name}"
+            )
+            preview = (
+                getattr(file_brief, "preview_url", None)
+                if file_brief
+                else None
+            )
+            if file_uuid:
+                _push(
+                    StationDocFileItem(
+                        key=f"engineering_drawing-{d.uuid}",
+                        name=str(name),
+                        file_uuid=str(file_uuid),
+                        url=preview or _station_file_preview_url(str(file_uuid)),
+                        source="engineering_drawing",
+                        drawing_code=d.code,
+                        drawing_revision=d.revision,
                     )
-                for j, supp in enumerate(getattr(d, "supplementary_files", None) or []):
-                    suuid = getattr(supp, "uuid", None)
-                    if not suuid:
-                        continue
-                    _push(
-                        StationDocFileItem(
-                            key=f"engineering_drawing-{d.uuid}-supp-{j}",
-                            name=str(getattr(supp, "original_name", None) or f"{d.code}-附加{j + 1}"),
-                            file_uuid=str(suuid),
-                            url=getattr(supp, "preview_url", None)
-                            or _station_file_preview_url(str(suuid)),
-                            source="engineering_drawing",
-                            drawing_code=d.code,
-                            drawing_revision=d.revision,
-                        )
+                )
+            for j, supp in enumerate(getattr(d, "supplementary_files", None) or []):
+                suuid = getattr(supp, "uuid", None)
+                if not suuid:
+                    continue
+                _push(
+                    StationDocFileItem(
+                        key=f"engineering_drawing-{d.uuid}-supp-{j}",
+                        name=str(getattr(supp, "original_name", None) or f"{d.code}-附加{j + 1}"),
+                        file_uuid=str(suuid),
+                        url=getattr(supp, "preview_url", None)
+                        or _station_file_preview_url(str(suuid)),
+                        source="engineering_drawing",
+                        drawing_code=d.code,
+                        drawing_revision=d.revision,
                     )
+                )
 
         # 2) 物料附件（Material.images：图片 / PDF / DWG 等）
         if material and getattr(material, "images", None):
@@ -1013,21 +1026,6 @@ class StationService(WorkOrderService):
         material_by_product_id = {int(m.id): m for m in materials}
         material_uuids = [str(m.uuid) for m in materials if getattr(m, "uuid", None)]
 
-        material_has_drawing: set[str] = set()
-        if material_uuids:
-            q = Q()
-            for mu in material_uuids:
-                q |= Q(material_uuids__contains=[mu])
-            eng_rows = await EngineeringDrawing.filter(
-                tenant_id=tenant_id,
-                status="Released",
-                deleted_at__isnull=True,
-            ).filter(q).all()
-            for row in eng_rows:
-                for mu in _norm_uuid_list_local(getattr(row, "material_uuids", None)):
-                    if mu in material_uuids:
-                        material_has_drawing.add(mu)
-
         wo_ops = await WorkOrderOperation.filter(
             tenant_id=tenant_id,
             work_order_id__in=ids,
@@ -1046,6 +1044,33 @@ class StationService(WorkOrderService):
             deleted_at__isnull=True,
         ).all() if master_op_ids else []
         master_uuid_by_id = {int(o.id): str(o.uuid) for o in master_ops}
+        operation_uuids = list(master_uuid_by_id.values())
+
+        # 已发布图纸：按物料或工序维度预取；角标按「非空绑定才收窄」逐工单判定
+        eng_bindings: List[tuple[set[str], set[str]]] = []
+        eng_q = Q()
+        has_eng_filter = False
+        if material_uuids:
+            for mu in material_uuids:
+                eng_q |= Q(material_uuids__contains=[mu])
+                has_eng_filter = True
+        if operation_uuids:
+            for ou in operation_uuids:
+                eng_q |= Q(operation_uuids__contains=[ou])
+                has_eng_filter = True
+        if has_eng_filter:
+            eng_rows = await EngineeringDrawing.filter(
+                tenant_id=tenant_id,
+                status="Released",
+                deleted_at__isnull=True,
+            ).filter(eng_q).all()
+            for row in eng_rows:
+                eng_bindings.append(
+                    (
+                        set(_norm_uuid_list_local(getattr(row, "material_uuids", None))),
+                        set(_norm_uuid_list_local(getattr(row, "operation_uuids", None))),
+                    )
+                )
 
         sop_cache: dict[tuple[str, Optional[str]], bool] = {}
 
@@ -1099,8 +1124,20 @@ class StationService(WorkOrderService):
                 images = material.images if isinstance(material.images, list) else []
                 if any(images):
                     has_drawings = True
-            if not has_drawings and material_uuid and material_uuid in material_has_drawing:
-                has_drawings = True
+            if not has_drawings and eng_bindings:
+                wo_op_uuids = {
+                    master_uuid_by_id.get(int(op.operation_id))
+                    for op in ops_by_wo.get(wo_id, [])
+                    if op.operation_id is not None
+                    and master_uuid_by_id.get(int(op.operation_id))
+                }
+                for mats, ops in eng_bindings:
+                    if mats and (not material_uuid or material_uuid not in mats):
+                        continue
+                    if ops and not (ops & wo_op_uuids):
+                        continue
+                    has_drawings = True
+                    break
 
             has_esop = False
             for op in ops_by_wo.get(wo_id, []):
