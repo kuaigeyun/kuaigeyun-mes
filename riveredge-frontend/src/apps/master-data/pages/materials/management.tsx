@@ -580,6 +580,10 @@ function buildMaterialEditFormValues(material: Material): Record<string, unknown
       undefined,
     specification: material.specification,
     baseUnit: material.baseUnit ?? (material as any).base_unit,
+    inventoryUnit:
+      (material as any).inventoryUnit ??
+      (material as any).inventory_unit ??
+      undefined,
     units: material.units ?? (material as any).units ?? undefined,
     batchManaged: material.batchManaged ?? (material as any).batch_managed,
     defaultBatchRuleId:

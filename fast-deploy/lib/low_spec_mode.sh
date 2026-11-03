@@ -111,7 +111,8 @@ low_spec_apply_normal_profile() {
     nb="$(_low_spec_read_snap_deploy NODE_BUILD_MEM "4096")"
     tsto="$(_low_spec_read_snap_deploy TASKIQ_START_TIMEOUT "180")"
     bsto="$(_low_spec_read_snap_deploy BACKEND_START_TIMEOUT "120")"
-    bg="$(_low_spec_read_snap_deploy BLUE_GREEN_DEPLOY "0")"
+    # 一般模式固定支持蓝绿（与低配互斥）；不沿用快照里的 0
+    bg="1"
     dm="$(_low_spec_read_snap_deploy RIVEREDGE_DB_POOL_MIN "2")"
     dmax="$(_low_spec_read_snap_deploy RIVEREDGE_DB_POOL_MAX "10")"
     tmin="$(_low_spec_read_snap_deploy RIVEREDGE_TASKIQ_POOL_MIN "1")"
@@ -124,6 +125,8 @@ low_spec_apply_normal_profile() {
     set_deploy_env_value TASKIQ_START_TIMEOUT "$tsto"
     set_deploy_env_value BACKEND_START_TIMEOUT "$bsto"
     set_deploy_env_value BLUE_GREEN_DEPLOY "$bg"
+    # 运维台/非交互 update 认 UPDATE_BLUE_GREEN；一般模式写成 1，低配写成 0
+    set_deploy_env_value UPDATE_BLUE_GREEN "1"
 
     set_env_value RIVEREDGE_DB_POOL_MIN "$dm"
     set_env_value RIVEREDGE_DB_POOL_MAX "$dmax"
@@ -131,6 +134,7 @@ low_spec_apply_normal_profile() {
     set_env_value RIVEREDGE_TASKIQ_POOL_MAX "$tmax"
 
     load_deploy_env
+    log_info "一般模式已启用蓝绿（BLUE_GREEN_DEPLOY=${BLUE_GREEN_DEPLOY:-1} UPDATE_BLUE_GREEN=${UPDATE_BLUE_GREEN:-1}）"
 }
 
 _low_spec_print_profile_summary() {
@@ -138,7 +142,8 @@ _low_spec_print_profile_summary() {
     echo "  PLAYWRIGHT_POSTINSTALL_ENABLE=${PLAYWRIGHT_POSTINSTALL_ENABLE:-—}"
     echo "  RIVEREDGE_DB_POOL_MIN/MAX=$(read_env_value RIVEREDGE_DB_POOL_MIN 2>/dev/null || echo —)/$(read_env_value RIVEREDGE_DB_POOL_MAX 2>/dev/null || echo —)"
     echo "  RIVEREDGE_TASKIQ_POOL_MIN/MAX=$(read_env_value RIVEREDGE_TASKIQ_POOL_MIN 2>/dev/null || echo —)/$(read_env_value RIVEREDGE_TASKIQ_POOL_MAX 2>/dev/null || echo —)"
-    echo "  BLUE_GREEN_DEPLOY=${BLUE_GREEN_DEPLOY:-0}  ALLOW_SERVER_BUILD=${ALLOW_SERVER_BUILD:-0}"
+    echo "  BLUE_GREEN_DEPLOY=${BLUE_GREEN_DEPLOY:-0}  UPDATE_BLUE_GREEN=${UPDATE_BLUE_GREEN:-—}"
+    echo "  ALLOW_SERVER_BUILD=${ALLOW_SERVER_BUILD:-0}"
     echo "  NODE_BUILD_MEM=${NODE_BUILD_MEM:-—}  TASKIQ_START_TIMEOUT=${TASKIQ_START_TIMEOUT:-—}"
 }
 
@@ -378,12 +383,13 @@ cmd_low_spec_mode() {
     echo "  内存: $(host_mem_summary)"
     _low_spec_swap_hint
     echo ""
-    echo "  开启后: Taskiq 单 worker、缩小 DB 连接池、禁用蓝绿双后端（更新固定传统部署）、"
-    echo "          延长启动等待；Chromium 后台补装不受影响（仍可按 OPT_PDF_PRINT 补装）；"
-    echo "          无 swap 时尝试自动创建（见 deploy.env SWAP_*）；适合约 4GB 及以下内存。"
+    echo "  开启低配: Taskiq 单 worker、缩小 DB 连接池、关闭蓝绿（BLUE_GREEN_DEPLOY=0，"
+    echo "            update 固定传统 stop-start）、延长启动等待；Chromium 补装不受影响；"
+    echo "            无 swap 时尝试自动创建（见 deploy.env SWAP_*）；适合约 4GB 及以下内存。"
+    echo "  恢复一般: BLUE_GREEN_DEPLOY=1 且 UPDATE_BLUE_GREEN=1，之后 update（含运维台）默认蓝绿。"
     echo ""
-    echo "  [1] 开启低配模式"
-    echo "  [2] 恢复一般模式"
+    echo "  [1] 开启低配模式（关闭蓝绿）"
+    echo "  [2] 恢复一般模式（默认蓝绿更新）"
     echo "  [0] 返回 / 取消"
     echo ""
     if [ ! -t 0 ]; then
@@ -411,7 +417,7 @@ cmd_low_spec_mode() {
                 return 0
             fi
             low_spec_apply_normal_profile
-            log_ok "已恢复一般模式（自开启低配前的快照；若无快照则使用默认推荐值）"
+            log_ok "已恢复一般模式（支持蓝绿；其它项自开启低配前快照恢复，无快照则用推荐默认）"
             _low_spec_print_profile_summary
             _low_spec_offer_restart
             ;;
@@ -432,12 +438,12 @@ cmd_low_spec_mode_cli() {
     case "$action" in
         on|enable|1)
             low_spec_apply_profile
-            log_ok "低配模式已开启"
+            log_ok "低配模式已开启（蓝绿已关闭）"
             _low_spec_print_profile_summary
             ;;
         off|disable|0)
             low_spec_apply_normal_profile
-            log_ok "已恢复一般模式"
+            log_ok "已恢复一般模式（蓝绿已启用）"
             _low_spec_print_profile_summary
             ;;
         status)

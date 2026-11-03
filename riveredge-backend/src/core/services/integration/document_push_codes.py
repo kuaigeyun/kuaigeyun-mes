@@ -6,15 +6,11 @@ from typing import Any, Dict, Optional
 
 from loguru import logger
 
-# 默认计量单位：金蝶 FNumber（常见账套「个」= 006）
+# 仅目录与接口映射都未命中时的兜底（常见账套「个」= 006）
 DEFAULT_UNIT_NUMBER = "006"
+# 不再把 pcs/kg 强改成 006/004：以单位管理 code 为准；仅保留无目录时的中文弱别名
 BUILTIN_UNIT_ALIASES: Dict[str, str] = {
     "个": "006",
-    "pcs": "006",
-    "Pcs": "006",
-    "PCS": "006",
-    "kg": "004",
-    "KG": "004",
 }
 
 # Save 接口 source_type_conversion_map 中视为「单位」的 field_name（大小写不敏感）
@@ -86,15 +82,25 @@ async def load_save_api_unit_code_map(
 
 
 def apply_unit_code_map(
-    unit: str, unit_code_map: Optional[Dict[str, Any]] = None
+    unit: str,
+    unit_code_map: Optional[Dict[str, Any]] = None,
+    *,
+    include_builtin: bool = False,
 ) -> str:
-    """接口单位 map + 内置别名 → 目标系统单位编码。不再读取 BusinessConfig。"""
+    """Save 接口单位 map（可选内置弱别名）→ 目标系统单位编码。
+
+    默认不用内置别名，避免把单位管理里真实的 pcs/kg code 改写成 006/004。
+    """
     raw = str(unit or "").strip()
     if not raw:
         return ""
-    mapping: Dict[str, Any] = dict(BUILTIN_UNIT_ALIASES)
+    mapping: Dict[str, Any] = {}
+    if include_builtin:
+        mapping.update(BUILTIN_UNIT_ALIASES)
     if isinstance(unit_code_map, dict) and unit_code_map:
         mapping.update(unit_code_map)
+    if not mapping:
+        return raw
     if raw in mapping:
         return str(mapping.get(raw) or "").strip() or raw
     lowered = {str(k).strip().lower(): v for k, v in mapping.items() if str(k).strip()}
@@ -105,7 +111,7 @@ def apply_unit_code_map(
 
 
 async def resolve_unit_catalog_code(tenant_id: int, unit_ref: str) -> Optional[str]:
-    """单位编码或名称 → 单位目录 code（常作金蝶 FNumber）。"""
+    """单位编码或名称 → 单位目录 code；未命中返回 None。"""
     raw = str(unit_ref or "").strip()
     if not raw:
         return None
@@ -124,16 +130,15 @@ async def resolve_unit_catalog_code(tenant_id: int, unit_ref: str) -> Optional[s
             return str(unit.code).strip()
     except Exception as exc:
         logger.warning("resolve unit catalog code failed ref={} err={}", raw, exc)
-    return raw
+    return None
 
 
 async def resolve_material_base_unit(tenant_id: int, product_code: Optional[str]) -> Optional[str]:
-    """物料基本单位 → 目录 code。"""
+    """物料基本单位 → 目录 code；无目录则返回物料上的原始值。"""
     code = str(product_code or "").strip()
     if not code:
         return None
     try:
-        from apps.master_data.models.unit import MaterialUnit
         from apps.master_data.services.sync_association_service import find_material_by_code
 
         material = await find_material_by_code(tenant_id, code)
@@ -142,17 +147,7 @@ async def resolve_material_base_unit(tenant_id: int, product_code: Optional[str]
         base = str(getattr(material, "base_unit", None) or "").strip()
         if not base:
             return None
-        unit = await MaterialUnit.filter(
-            tenant_id=tenant_id, code=base, deleted_at__isnull=True
-        ).first()
-        if unit:
-            return str(unit.code).strip()
-        unit = await MaterialUnit.filter(
-            tenant_id=tenant_id, name=base, deleted_at__isnull=True
-        ).first()
-        if unit:
-            return str(unit.code).strip()
-        return base
+        return await resolve_unit_catalog_code(tenant_id, base) or base
     except Exception as exc:
         logger.warning("resolve material unit failed code={} err={}", code, exc)
     return None
@@ -169,17 +164,22 @@ async def resolve_unit_for_push(
     """解析推送用单位编码。
 
     真相链（禁止读 BusinessConfig 单位键）：
-    业务单据 unit_hint / 物料主数据 MaterialUnit.code
+    业务单据 unit_hint（物料基础单位 / 单据所选单位）
+    → 单位管理目录 code（名称或编码均可命中）
     → Save 接口 source_type_conversion_map 单位条目
-    → BUILTIN_UNIT_ALIASES
+    → 内置弱别名（仅「个」等，目录未命中时）
     → DEFAULT_UNIT_NUMBER
     """
     unit = str(unit_hint or "").strip()
     if not unit:
         unit = await resolve_material_base_unit(tenant_id, product_code) or ""
-    if unit:
-        unit = await resolve_unit_catalog_code(tenant_id, unit) or unit
-    unit = apply_unit_code_map(unit, unit_code_map) if unit else ""
+    catalog_code = await resolve_unit_catalog_code(tenant_id, unit) if unit else None
+    if catalog_code:
+        unit = catalog_code
+    if unit and unit_code_map:
+        unit = apply_unit_code_map(unit, unit_code_map) or unit
+    elif unit and not catalog_code:
+        unit = apply_unit_code_map(unit, None, include_builtin=True) or unit
     if not unit:
         unit = DEFAULT_UNIT_NUMBER
 
@@ -188,7 +188,8 @@ async def resolve_unit_for_push(
         base = unit
     else:
         base = await resolve_unit_catalog_code(tenant_id, base_raw) or base_raw
-        base = apply_unit_code_map(base, unit_code_map) or unit
+        if unit_code_map:
+            base = apply_unit_code_map(base, unit_code_map) or unit
         if not base:
             base = unit
 

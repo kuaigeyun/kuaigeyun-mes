@@ -75,7 +75,12 @@ Node.js 22+ · Python 3.12+（系统）/ 3.11（uv 虚拟环境）· uv · npm �
 
 非交互脚本默认传统；要蓝绿：`UPDATE_BLUE_GREEN=1 ./fast-deploy/deploy.sh update`
 
-**`deploy.env` 的 `BLUE_GREEN_DEPLOY=1`** 仅影响 start/stop/status（无 state 文件时强制双槽位）；日常不必修改。
+**`deploy.env` 的 `BLUE_GREEN_DEPLOY=1`** 影响 start/stop/status（无 state 文件时强制双槽位）。与低配模式互斥：
+
+| 模式 | 蓝绿 |
+|------|------|
+| **一般模式**（`low-spec-mode off`） | `BLUE_GREEN_DEPLOY=1` + `UPDATE_BLUE_GREEN=1`；`update`（含运维台非交互）默认蓝绿 |
+| **低配模式**（`low-spec-mode on`） | `BLUE_GREEN_DEPLOY=0`、`UPDATE_BLUE_GREEN=0`，清除 `blue-green.state`，`update` 固定传统 |
 
 也可手动编辑 `fast-deploy/config/deploy.env` 中的 `BLUE_GREEN_DEPLOY=1`（高级用法）。
 

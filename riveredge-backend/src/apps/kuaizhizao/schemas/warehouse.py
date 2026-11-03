@@ -953,6 +953,13 @@ class PurchaseReceiptBase(BaseSchema):
         max_length=32,
         description="付款方式（客商码 cash/bank_transfer/…；外推映射金蝶 CREDIT/CASH）",
     )
+    org_number: Optional[str] = Field(None, max_length=64, description="库存组织编码")
+    bizorg_number: Optional[str] = Field(None, max_length=64, description="采购组织编码")
+    billtype_number: Optional[str] = Field(None, max_length=64, description="单据类型编码")
+    biztype_number: Optional[str] = Field("110", max_length=64, description="业务类型编码（默认 110）")
+    invscheme_number: Optional[str] = Field(
+        "110", max_length=64, description="库存事务编码（默认 110）"
+    )
     tax_rate: Optional[float] = Field(None, ge=0, description="税率（百分比）")
     currency: Optional[str] = Field("CNY", max_length=10, description="币别")
     warehouse_id: int = Field(..., description="入库仓库ID")

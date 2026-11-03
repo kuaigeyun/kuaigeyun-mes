@@ -144,6 +144,11 @@ class Material(BaseModel):
     name = fields.CharField(max_length=200, description="物料名称")
     specification = fields.CharField(max_length=500, null=True, description="规格")
     base_unit = fields.CharField(max_length=20, description="基础单位")
+    inventory_unit = fields.CharField(
+        max_length=20,
+        null=True,
+        description="库存单位（金蝶库存单位；默认同基础单位）",
+    )
     
     # 兼容字段：保留code字段作为main_code的别名（向后兼容）
     code = fields.CharField(max_length=50, null=True, description="物料编码（已废弃，使用main_code，保留用于向后兼容）")

@@ -164,6 +164,25 @@ export const PurchaseReceiptDocumentPushPanel: React.FC<PurchaseReceiptDocumentP
 
       if (preferIds.length && page === 1) {
         const preferSet = new Set(preferIds);
+        const missing = preferIds.filter((id) => !data.some((row) => row.id === id));
+        if (missing.length) {
+          const extras = (
+            await Promise.all(
+              missing.map(async (id) => {
+                try {
+                  const one = (await warehouseApi.purchaseReceipt.get(String(id))) as Record<
+                    string,
+                    unknown
+                  >;
+                  return toCandidate({ ...one, id });
+                } catch {
+                  return null;
+                }
+              }),
+            )
+          ).filter((row): row is PurchaseReceiptPushCandidate => !!row);
+          data = [...extras, ...data];
+        }
         const preferred = data.filter((row) => preferSet.has(row.id));
         const rest = data.filter((row) => !preferSet.has(row.id));
         data = [...preferred, ...rest];

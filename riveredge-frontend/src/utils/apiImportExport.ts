@@ -131,14 +131,39 @@ const API_IMPORT_FIELDS: FactoryImportFieldDef[] = [
     labelKey: 'pages.system.apis.exportColumnSourceTypeConversionMap',
     aliases: ['来源类型编码转换', 'source_type_conversion_map'],
   },
+  {
+    field: 'outbound_field_mappings',
+    labelKey: 'pages.system.apis.outboundFieldMappingLabel',
+    aliases: ['出站字段映射', 'outbound_field_mappings'],
+  },
 ];
 
+/** 示例行：出站同步 + 出站字段映射，便于对照格式再导入 */
+const API_IMPORT_EXAMPLE_OUTBOUND_MAPPINGS = JSON.stringify([
+  {
+    enabled: true,
+    level: 'header',
+    source_table: 'apps_kuaizhizao_purchase_receipts',
+    local_field: 'receipt_code',
+    remote_field: 'trdbillno',
+    default_value: '',
+  },
+  {
+    enabled: true,
+    level: 'entry',
+    source_table: 'apps_kuaizhizao_purchase_receipt_items',
+    local_field: 'material_code',
+    remote_field: 'material_number',
+    default_value: '',
+  },
+]);
+
 const API_IMPORT_EXAMPLE: string[] = [
-  '示例接口',
+  '示例出站接口',
   'example_api',
-  '/api/v1/example',
+  '/kapi/v2/im/im_purinbill/add',
   'POST',
-  'pull',
+  'push',
   '',
   'true',
   'false',
@@ -149,10 +174,11 @@ const API_IMPORT_EXAMPLE: string[] = [
   '',
   '{}',
   '{}',
-  '{"pageNo":1,"pageSize":1000}',
+  '{}',
   '{}',
   '{}',
   '[]',
+  API_IMPORT_EXAMPLE_OUTBOUND_MAPPINGS,
 ];
 
 export function buildApiImportTemplate(t: TFunction) {
@@ -263,6 +289,69 @@ function resolveSyncDirection(
   return map[text] || map[text.toLowerCase()] || 'pull';
 }
 
+/** 导出用：统一出站字段映射行结构（含 source_table） */
+function serializeOutboundFieldMappingsForExport(
+  raw: API['outbound_field_mappings'],
+): string {
+  if (!Array.isArray(raw) || raw.length === 0) return '[]';
+  const cleaned = raw
+    .filter(row => row != null && String(row.remote_field || '').trim())
+    .map(row => ({
+      enabled: row.enabled !== false,
+      level: row.level === 'entry' ? 'entry' : 'header',
+      source_table: String(row.source_table || '').trim(),
+      local_field: String(row.local_field || '').trim(),
+      remote_field: String(row.remote_field || '').trim(),
+      default_value: row.default_value ?? '',
+    }));
+  return jsonCell(cleaned);
+}
+
+/** 导入用：规范化出站字段映射，丢弃无对方字段的脏行 */
+function normalizeOutboundMappingsForImport(
+  raw: Array<Record<string, unknown>> | undefined,
+): CreateAPIData['outbound_field_mappings'] {
+  if (raw === undefined) return undefined;
+  if (!Array.isArray(raw) || raw.length === 0) return [];
+  return raw
+    .filter(row => row != null && String(row.remote_field || row.target_field || '').trim())
+    .map(row => ({
+      enabled: row.enabled !== false,
+      level: (String(row.level || 'header').toLowerCase() === 'entry'
+        ? 'entry'
+        : 'header') as 'header' | 'entry',
+      source_table: String(
+        row.source_table || row.local_table || row.table || '',
+      ).trim(),
+      local_field: String(row.local_field || row.source_field || '').trim(),
+      remote_field: String(row.remote_field || row.target_field || '').trim(),
+      default_value:
+        row.default_value === undefined || row.default_value === null
+          ? ''
+          : (row.default_value as string | number | boolean),
+    }));
+}
+
+function apiNeedsExportDetail(item: API): boolean {
+  // 列表偶发不带详情 JSON 时，拉详情补齐
+  if (
+    item.request_body == null &&
+    item.request_params == null &&
+    item.request_headers == null
+  ) {
+    return true;
+  }
+  const direction = item.sync_direction || 'pull';
+  // 出站/双向必须带上 outbound_field_mappings，缺字段时补拉详情
+  if (
+    (direction === 'push' || direction === 'bidirectional') &&
+    item.outbound_field_mappings == null
+  ) {
+    return true;
+  }
+  return false;
+}
+
 export function buildApiExportColumns(t: TFunction): ExportXlsxColumn[] {
   const tpl = buildApiImportTemplate(t);
   return API_IMPORT_FIELDS.map((field, index) => ({
@@ -278,12 +367,14 @@ export function buildApiExportRecords(
   const byUuid = new Map(connections.map(c => [c.uuid, c]));
   return apis.map(api => {
     const conn = api.connection_uuid ? byUuid.get(api.connection_uuid) : undefined;
+    const syncDirection = api.sync_direction || 'pull';
     return {
       name: api.name,
       code: api.code,
       path: api.path,
       method: api.method,
-      sync_direction: api.sync_direction || 'pull',
+      // 导出规范值 push/pull/bidirectional（导入同时认「出站同步」等中文）
+      sync_direction: syncDirection,
       description: api.description || '',
       is_active: api.is_active !== false,
       is_system: !!api.is_system,
@@ -298,6 +389,10 @@ export function buildApiExportRecords(
       response_format: jsonCell(api.response_format ?? {}),
       response_example: jsonCell(api.response_example ?? {}),
       source_type_conversion_map: jsonCell(api.source_type_conversion_map ?? []),
+      // 出站同步数据：字段映射一并导出
+      outbound_field_mappings: serializeOutboundFieldMappingsForExport(
+        api.outbound_field_mappings,
+      ),
     };
   });
 }
@@ -314,7 +409,7 @@ function assertExportCellsWithinLimit(records: Array<Record<string, unknown>>): 
   }
 }
 
-/** 按导出范围收集接口（全部时分页拉全量，保证含请求体等详情） */
+/** 按导出范围收集接口（全部时分页拉全量，保证含请求体、出站字段映射等详情） */
 export async function collectApisForExport(
   type: ApiExportScope,
   keys?: Array<string | number>,
@@ -324,13 +419,16 @@ export async function collectApisForExport(
     return Promise.all(keys.map(k => getAPIByUuid(String(k))));
   }
   if (type === 'currentPage' && pageData?.length) {
-    const needDetail = pageData.some(
-      item => item.request_body == null && item.request_params == null && item.request_headers == null,
-    );
-    if (!needDetail) return pageData;
+    if (!pageData.some(apiNeedsExportDetail)) return pageData;
     return Promise.all(pageData.map(item => getAPIByUuid(item.uuid)));
   }
-  return getAPIListAllMatching();
+  const all = await getAPIListAllMatching();
+  // 全量列表若缺出站映射，对出站/双向接口补拉详情，避免导出空映射
+  const needFix = all.some(apiNeedsExportDetail);
+  if (!needFix) return all;
+  return Promise.all(
+    all.map(item => (apiNeedsExportDetail(item) ? getAPIByUuid(item.uuid) : Promise.resolve(item))),
+  );
 }
 
 export async function exportApisToXlsx(options: {
@@ -570,6 +668,9 @@ export async function importApisFromSpreadsheet(options: {
       source_type_conversion_map: parseJsonArrayCell(
         cell(row, 'source_type_conversion_map'),
       ) as CreateAPIData['source_type_conversion_map'],
+      outbound_field_mappings: normalizeOutboundMappingsForImport(
+        parseJsonArrayCell(cell(row, 'outbound_field_mappings')),
+      ),
     };
     const connectionUuid = resolveConnectionUuid(
       {

@@ -26,6 +26,7 @@ import {
   listDocumentPushProfiles,
   pushDocumentExternal,
 } from '../services/document-push';
+import { DocumentPushApiDefaultsModal } from './DocumentPushApiDefaultsModal';
 import { getApiErrorMessage } from '../../../utils/errorHandler';
 
 export const DOCUMENT_PUSH_PROFILE_LABEL_KEYS: Record<string, string> = {
@@ -186,6 +187,8 @@ export function DocumentPushBatchPanel<T extends { id: number }>({
   const [writeDatasets, setWriteDatasets] = useState<Dataset[]>([]);
   const [rememberBinding, setRememberBinding] = useState(true);
   const [settingProfile, setSettingProfile] = useState<string | null>(null);
+  const [apiDefaultsOpen, setApiDefaultsOpen] = useState(false);
+  const [apiDefaultsUuid, setApiDefaultsUuid] = useState<string | undefined>();
   const [scheduleIntervalMinutes, setScheduleIntervalMinutes] = useState<number>(15);
   const [connectorsLoading, setConnectorsLoading] = useState(false);
   const [apisLoading, setApisLoading] = useState(false);
@@ -1198,23 +1201,34 @@ export function DocumentPushBatchPanel<T extends { id: number }>({
           <Typography.Text type="secondary" style={{ whiteSpace: 'nowrap', lineHeight: '32px' }}>
             {t('app.kuaizhizao.documentPush.batch.apiPlaceholder')}
           </Typography.Text>
-          <Select
-            style={{ width: '100%', maxWidth: 520 }}
-            loading={apisLoading}
-            placeholder={t('app.kuaizhizao.documentPush.batch.apiPlaceholder')}
-            options={apiOptions}
-            value={saveApiUuid}
-            onChange={(value) => {
-              setSaveApiUuid(value);
-              if (settingProfile) {
-                setSaveApiUuids((prev) => ({ ...prev, [settingProfile]: value }));
-              }
-            }}
-            allowClear={false}
-            showSearch
-            optionFilterProp="label"
-            notFoundContent={t('app.kuaizhizao.documentPush.batch.apiEmpty')}
-          />
+          <Space wrap style={{ width: '100%', maxWidth: 520 }}>
+            <Select
+              style={{ minWidth: 320, flex: 1 }}
+              loading={apisLoading}
+              placeholder={t('app.kuaizhizao.documentPush.batch.apiPlaceholder')}
+              options={apiOptions}
+              value={saveApiUuid}
+              onChange={(value) => {
+                setSaveApiUuid(value);
+                if (settingProfile) {
+                  setSaveApiUuids((prev) => ({ ...prev, [settingProfile]: value }));
+                }
+              }}
+              allowClear={false}
+              showSearch
+              optionFilterProp="label"
+              notFoundContent={t('app.kuaizhizao.documentPush.batch.apiEmpty')}
+            />
+            <Button
+              disabled={!saveApiUuid}
+              onClick={() => {
+                setApiDefaultsUuid(saveApiUuid);
+                setApiDefaultsOpen(true);
+              }}
+            >
+              {t('app.kuaizhizao.documentPush.apiDefaults.edit')}
+            </Button>
+          </Space>
         </>
           </>
         ) : null}
@@ -1520,9 +1534,14 @@ export function DocumentPushBatchPanel<T extends { id: number }>({
           {
             title: t('common.actions'),
             key: 'actions',
-            width: 140,
-            render: (_value, record: { profile: string }) => (
-              <Space size="small">
+            width: 200,
+            render: (_value, record: { profile: string }) => {
+              const apiUuid = pickSaveApiUuidForProfile(record.profile, saveApiUuid);
+              const showApiDefaults =
+                kingdeeProfiles.includes(record.profile) &&
+                (destinationKinds[record.profile] ?? 'api') === 'api';
+              return (
+                <Space size="small">
                   <Button
                     type="link"
                     size="small"
@@ -1544,20 +1563,51 @@ export function DocumentPushBatchPanel<T extends { id: number }>({
                   >
                     {t('components.syncFromSource.configureSource')}
                   </Button>
-                <Button
-                  type="link"
-                  size="small"
-                  danger
-                  icon={<DeleteOutlined />}
-                  onClick={() => {
-                    setTargetProfiles((prev) => prev.filter((item) => item !== record.profile));
-                    if (settingProfile === record.profile) setSettingProfile(null);
-                  }}
-                />
-              </Space>
-            ),
+                  {showApiDefaults ? (
+                    <Button
+                      type="link"
+                      size="small"
+                      disabled={!apiUuid}
+                      title={
+                        apiUuid
+                          ? undefined
+                          : t('app.kuaizhizao.documentPush.apiDefaults.needApiFirst')
+                      }
+                      onClick={() => {
+                        if (!apiUuid) {
+                          messageApi.warning(t('app.kuaizhizao.documentPush.apiDefaults.needApiFirst'));
+                          return;
+                        }
+                        setApiDefaultsUuid(apiUuid);
+                        setApiDefaultsOpen(true);
+                      }}
+                    >
+                      {t('app.kuaizhizao.documentPush.apiDefaults.edit')}
+                    </Button>
+                  ) : null}
+                  <Button
+                    type="link"
+                    size="small"
+                    danger
+                    icon={<DeleteOutlined />}
+                    onClick={() => {
+                      setTargetProfiles((prev) => prev.filter((item) => item !== record.profile));
+                      if (settingProfile === record.profile) setSettingProfile(null);
+                    }}
+                  />
+                </Space>
+              );
+            },
           },
         ]}
+      />
+      <DocumentPushApiDefaultsModal
+        open={apiDefaultsOpen}
+        apiUuid={apiDefaultsUuid}
+        onClose={() => {
+          setApiDefaultsOpen(false);
+          setApiDefaultsUuid(undefined);
+        }}
       />
     </Space>
   );

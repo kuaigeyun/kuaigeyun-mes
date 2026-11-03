@@ -44,6 +44,7 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+<<<<<<< HEAD
     id: 'supplier-customer-sync-galaxy-active-filter-r01',
     date: '2026-11-03',
     type: 'fix',
@@ -123,6 +124,94 @@ export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
     titleKey: 'pages.dashboard.updateLog.entries.equipment-inspection-scheme-code-rule-r01.title',
     descriptionKey:
       'pages.dashboard.updateLog.entries.equipment-inspection-scheme-code-rule-r01.description',
+=======
+    id: 'wecom-h5-keep-page-r03',
+    date: '2026-11-03',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.wecom-h5-keep-page-r03.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.wecom-h5-keep-page-r03.description',
+  },
+  {
+    id: 'wecom-h5-reopen-any-page-r02',
+    date: '2026-11-03',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.wecom-h5-reopen-any-page-r02.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.wecom-h5-reopen-any-page-r02.description',
+  },
+  {
+    id: 'print-pdf-online-load-timeout-r05',
+    date: '2026-11-03',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.print-pdf-online-load-timeout-r05.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.print-pdf-online-load-timeout-r05.description',
+  },
+  {
+    id: 'print-pdf-emulate-media-regression-r04',
+    date: '2026-11-03',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.print-pdf-emulate-media-regression-r04.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.print-pdf-emulate-media-regression-r04.description',
+  },
+  {
+    id: 'print-pdf-chromium-root-cause-r03',
+    date: '2026-11-03',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.print-pdf-chromium-root-cause-r03.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.print-pdf-chromium-root-cause-r03.description',
+  },
+  {
+    id: 'print-pdf-target-crashed-r02',
+    date: '2026-11-03',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.print-pdf-target-crashed-r02.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.print-pdf-target-crashed-r02.description',
+  },
+  {
+    id: 'print-pdf-target-crashed-r01',
+    date: '2026-11-03',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.print-pdf-target-crashed-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.print-pdf-target-crashed-r01.description',
+  },
+  {
+    id: 'wecom-h5-same-app-reopen-r01',
+    date: '2026-11-03',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.wecom-h5-same-app-reopen-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.wecom-h5-same-app-reopen-r01.description',
+  },
+  {
+    id: 'dual-inventory-unit-ledger-r01',
+    date: '2026-11-03',
+    type: 'feature',
+    titleKey: 'pages.dashboard.updateLog.entries.dual-inventory-unit-ledger-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.dual-inventory-unit-ledger-r01.description',
+  },
+  {
+    id: 'wecom-h5-reentry-spinner-r01',
+    date: '2026-11-03',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.wecom-h5-reentry-spinner-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.wecom-h5-reentry-spinner-r01.description',
+  },
+  {
+    id: 'mobile-auth-restore-1031-r01',
+    date: '2026-11-03',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.mobile-auth-restore-1031-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.mobile-auth-restore-1031-r01.description',
+>>>>>>> dbe0e4a44716060d1ebe68dda8014e2a410f8091
   },
   {
     id: 'sales-order-push-fulfillable-map-r01',
@@ -155,6 +244,17 @@ export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
     titleKey: 'pages.dashboard.updateLog.entries.po-receipt-payable-recognition-alias-r01.title',
     descriptionKey:
       'pages.dashboard.updateLog.entries.po-receipt-payable-recognition-alias-r01.description',
+<<<<<<< HEAD
+=======
+  },
+  {
+    id: 'role-functional-domain-save-r01',
+    date: '2026-11-03',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.role-functional-domain-save-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.role-functional-domain-save-r01.description',
+>>>>>>> dbe0e4a44716060d1ebe68dda8014e2a410f8091
   },
   {
     id: 'gl-tax-settings-orm-bridge-r01',

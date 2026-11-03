@@ -20,6 +20,7 @@ from core.schemas.api import (
     APITestResponse,
     APIProbeRequest,
     KingdeeExecuteBillQueryCatalogResponse,
+    OutboundSourceCatalogResponse,
     ApiLibraryListResponse,
     InstallApiLibraryPackRequest,
     InstallApiLibraryPackResponse,
@@ -469,6 +470,20 @@ async def get_kingdee_execute_bill_query_catalog(
     )
 
     return KingdeeExecuteBillQueryCatalogResponse(items=list_kingdee_execute_bill_query_catalog())
+
+
+@router.get(
+    "/outbound-source-catalog",
+    response_model=OutboundSourceCatalogResponse,
+)
+async def get_outbound_source_catalog(
+    path: Optional[str] = Query(None, description="接口路径，用于匹配推荐单据"),
+    current_user: User = Depends(soil_get_current_user),
+):
+    """出站字段映射：本地单据表与字段目录（顶部选一次单据，行内再选字段）。"""
+    from core.services.integration.outbound_source_catalog import list_outbound_source_catalog
+
+    return OutboundSourceCatalogResponse(**list_outbound_source_catalog(path))
 
 
 @router.post(

@@ -135,6 +135,7 @@ class APIService:
                 "response_format",
                 "response_example",
                 "source_type_conversion_map",
+                "outbound_field_mappings",
                 "is_active",
                 "is_system",
                 "related_document_code",
@@ -419,6 +420,7 @@ class APIService:
             "response_format",
             "response_example",
             "source_type_conversion_map",
+            "outbound_field_mappings",
             "is_active",
             "integration_config_id",
             "category_id",
@@ -481,6 +483,7 @@ class APIService:
                     existing.response_format = item.response_format
                     existing.response_example = item.response_example
                     existing.source_type_conversion_map = item.source_type_conversion_map
+                    existing.outbound_field_mappings = item.outbound_field_mappings
                     existing.is_active = True if item.is_active is None else bool(item.is_active)
                     existing.related_document_code = item.related_document_code
                     if item.api_interface_type is not None:
@@ -508,6 +511,7 @@ class APIService:
                         "response_format": item.response_format,
                         "response_example": item.response_example,
                         "source_type_conversion_map": item.source_type_conversion_map,
+                        "outbound_field_mappings": item.outbound_field_mappings,
                         "is_active": True if item.is_active is None else bool(item.is_active),
                         "is_system": bool(item.is_system) if item.is_system is not None else False,
                         "related_document_code": item.related_document_code,
@@ -740,6 +744,7 @@ class APIService:
                     request_body=preset["request_body"],
                     response_format=None,
                     response_example=None,
+                    outbound_field_mappings=preset.get("outbound_field_mappings"),
                     is_active=True,
                     is_system=False,
                     integration_config_id=integration.id,
@@ -953,6 +958,21 @@ class APIService:
                 ):
                     existing.sync_direction = "push"
                     await existing.save(update_fields=["sync_direction", "updated_at"])
+                    upgraded.append(code)
+                elif (
+                    preset.get("outbound_field_mappings")
+                    and not getattr(existing, "outbound_field_mappings", None)
+                ):
+                    existing.outbound_field_mappings = preset.get("outbound_field_mappings")
+                    if str(getattr(existing, "sync_direction", "") or "").strip().lower() != "push":
+                        existing.sync_direction = resolve_preset_sync_direction(preset)
+                    await existing.save(
+                        update_fields=[
+                            "outbound_field_mappings",
+                            "sync_direction",
+                            "updated_at",
+                        ]
+                    )
                     upgraded.append(code)
                 elif (
                     code_suffix == IM_PURINBILL_ADD2_PRESET_CODE_SUFFIX
@@ -1183,6 +1203,7 @@ class APIService:
                 request_body=preset.get("request_body") or {},
                 response_format=None,
                 response_example=None,
+                outbound_field_mappings=preset.get("outbound_field_mappings"),
                 is_active=True,
                 is_system=False,
                 related_document_code=infer_related_document_from_kingdee_api(

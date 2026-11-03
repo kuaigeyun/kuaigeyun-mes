@@ -10784,6 +10784,7 @@ export default {
   'app.kuaizhizao.warehouseInbound.col.issuedQty': 'Issued',
   'app.kuaizhizao.warehouseInbound.col.pendingOutsourceReceipt': 'Pending Receipt',
   'app.kuaizhizao.warehouseInbound.action.confirmInbound': 'Confirm Inbound',
+  'app.kuaizhizao.warehouseInbound.action.pushExternal': 'Push',
   'app.kuaizhizao.warehouseInbound.action.confirmReturn': 'Confirm Return',
   'app.kuaizhizao.warehouseInbound.action.withdrawInbound': 'Withdraw Inbound',
   'app.kuaizhizao.warehouseInbound.action.withdrawReturn': 'Withdraw Return',
@@ -10922,6 +10923,14 @@ export default {
   'app.kuaizhizao.warehouseInbound.msg.lineIdAbnormal': 'Abnormal line IDs after save. Close preview and retry.',
   'app.kuaizhizao.warehouseInbound.msg.returnConfirmSuccess': 'Return confirmed; stock updated',
   'app.kuaizhizao.warehouseInbound.msg.inboundConfirmSuccess': 'Inbound confirmed; stock updated',
+  'app.kuaizhizao.warehouseInbound.msg.externalPushFailedTitle': 'External push failed',
+  'app.kuaizhizao.warehouseInbound.msg.externalPushSuccess': 'Pushed successfully',
+  'app.kuaizhizao.warehouseInbound.msg.externalPushSkipped': 'Push skipped: {{reason}}',
+  'app.kuaizhizao.warehouseInbound.msg.externalPushNeedTarget':
+    'Add a push target in Data Exchange first (connector + purchase receipt create API)',
+  'app.kuaizhizao.warehouseInbound.msg.externalPushNeedConfirmFirst':
+    'Confirm inbound before pushing',
+  'app.kuaizhizao.warehouseInbound.msg.externalPushFailed': 'Push failed: {{reason}}',
   'app.kuaizhizao.warehouseInbound.msg.confirmFailed': 'Confirm failed',
   'app.kuaizhizao.warehouseInbound.msg.customerMaterialConfirmed': 'Customer material inbound confirmed',
   'app.kuaizhizao.warehouseInbound.msg.salesReturnConfirmed': 'Sales return inbound confirmed',

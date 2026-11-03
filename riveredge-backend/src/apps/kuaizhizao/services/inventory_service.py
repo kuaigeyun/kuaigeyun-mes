@@ -164,6 +164,9 @@ class InventoryService:
         quantity: Decimal,
         qty_before: Optional[Decimal],
         qty_after: Optional[Decimal],
+        base_quantity: Optional[Decimal] = None,
+        base_qty_before: Optional[Decimal] = None,
+        base_qty_after: Optional[Decimal] = None,
         batch_no: Optional[str] = None,
         movement_type: Optional[str] = None,
         from_warehouse_id: Optional[int] = None,
@@ -232,6 +235,11 @@ class InventoryService:
                 to_warehouse_id
             )
 
+        signed_base = (
+            Decimal(str(base_quantity))
+            if base_quantity is not None
+            else Decimal(str(quantity))
+        )
         await MaterialStockMovement.create(
             tenant_id=tenant_id,
             material_id=material_id,
@@ -240,8 +248,11 @@ class InventoryService:
             batch_no=batch_no,
             movement_type=mt,
             quantity=Decimal(str(quantity)),
+            base_quantity=signed_base,
             qty_before=qty_before,
             qty_after=qty_after,
+            base_qty_before=base_qty_before,
+            base_qty_after=base_qty_after,
             from_warehouse_id=from_warehouse_id,
             from_warehouse_name=from_warehouse_name,
             to_warehouse_id=to_warehouse_id,
@@ -398,6 +409,7 @@ class InventoryService:
         material_id: int,
         batch_no: str,
         quantity: Decimal,
+        base_quantity: Optional[Decimal] = None,
         ownership_type: Optional[str] = None,
         customer_id: Optional[int] = None,
         customer_name: Optional[str] = None,
@@ -416,6 +428,7 @@ class InventoryService:
         主仓批次数量增加（按 warehouse_id 拆分）。包含软删行：若唯一键已存在但 deleted_at 有值，
         仅查未删行会误判为不存在，insert 会撞唯一约束。
         """
+        base_q = Decimal(str(base_quantity if base_quantity is not None else quantity))
         from apps.master_data.models.material_batch import MaterialBatch
         from apps.master_data.models.material import Material
         from apps.master_data.services.material_batch_service import MaterialBatchService
@@ -460,6 +473,7 @@ class InventoryService:
             if batch.deleted_at is not None:
                 batch.deleted_at = None
             batch.quantity = (batch.quantity or Decimal(0)) + quantity
+            batch.base_quantity = (batch.base_quantity or Decimal(0)) + base_q
             batch.status = "in_stock"
             if wh_name and not str(batch.warehouse_name or "").strip():
                 batch.warehouse_name = wh_name
@@ -497,6 +511,7 @@ class InventoryService:
                 material_id=material_id,
                 batch_no=bn,
                 quantity=quantity,
+                base_quantity=base_q,
                 status="in_stock",
                 quality_status=quality_status,
                 production_date=create_production_date,
@@ -547,6 +562,7 @@ class InventoryService:
             if batch.deleted_at is not None:
                 batch.deleted_at = None
             batch.quantity = (batch.quantity or Decimal(0)) + quantity
+            batch.base_quantity = (batch.base_quantity or Decimal(0)) + base_q
             batch.status = "in_stock"
             if wh_name and not str(batch.warehouse_name or "").strip():
                 batch.warehouse_name = wh_name
@@ -565,6 +581,7 @@ class InventoryService:
         material_id: int,
         batch_no: str,
         quantity: Decimal,
+        base_quantity: Optional[Decimal] = None,
         warehouse_id: Optional[int] = None,
         warehouse_name: Optional[str] = None,
     ) -> None:
@@ -582,10 +599,12 @@ class InventoryService:
             batch_no=bn,
             warehouse_id=wh_id,
         ).select_for_update().first()
+        base_q = base_quantity if base_quantity is not None else quantity
         if batch:
             if batch.deleted_at is not None:
                 batch.deleted_at = None
             batch.quantity = quantity
+            batch.base_quantity = base_q
             batch.status = "in_stock" if quantity > 0 else "out_stock"
             if wh_name and not str(batch.warehouse_name or "").strip():
                 batch.warehouse_name = wh_name
@@ -598,6 +617,7 @@ class InventoryService:
                     material_id=material_id,
                     batch_no=bn,
                     quantity=quantity,
+                    base_quantity=base_q,
                     status="in_stock" if quantity > 0 else "out_stock",
                     warehouse_id=wh_id,
                     warehouse_name=wh_name,
@@ -614,6 +634,7 @@ class InventoryService:
             if batch.deleted_at is not None:
                 batch.deleted_at = None
             batch.quantity = quantity
+            batch.base_quantity = base_q
             batch.status = "in_stock" if quantity > 0 else "out_stock"
             if wh_name and not str(batch.warehouse_name or "").strip():
                 batch.warehouse_name = wh_name
@@ -625,6 +646,7 @@ class InventoryService:
         tenant_id: int,
         material_id: int,
         quantity: Decimal,
+        base_quantity: Optional[Decimal] = None,
         warehouse_id: Optional[int] = None,
         batch_no: Optional[str] = None,
         serial_nos: Optional[list[str]] = None,
@@ -656,8 +678,21 @@ class InventoryService:
         """
         try:
             from apps.master_data.services.material_batch_service import MaterialBatchService
+            from apps.kuaizhizao.utils.inventory_posting_utils import (
+                normalize_inventory_posting_quantities,
+            )
 
             quantity = Decimal(str(quantity or 0))
+            from apps.master_data.models.material import Material
+
+            material_for_posting = await Material.get_or_none(
+                tenant_id=tenant_id, id=material_id, deleted_at__isnull=True
+            )
+            quantity, base_qty_post = normalize_inventory_posting_quantities(
+                material_for_posting,
+                quantity,
+                base_quantity=base_quantity,
+            )
             to_wh_id = to_warehouse_id if to_warehouse_id is not None else warehouse_id
             to_wh_name = to_warehouse_name
             from_wh_id = from_warehouse_id
@@ -722,8 +757,10 @@ class InventoryService:
                             material_code = getattr(material, "main_code", None) or getattr(material, "code", "")
                             raise BusinessLogicError(f"物料 {material.name}（{material_code}）启用了序列号管理，入库必须提供序列号")
                         expected = Decimal(len(serial_nos))
-                        if abs(Decimal(str(quantity)) - expected) > Decimal("0.001"):
-                            raise BusinessLogicError(f"入库数量（{quantity}）与序列号数量（{len(serial_nos)}）不一致")
+                        if abs(Decimal(str(base_qty_post)) - expected) > Decimal("0.001"):
+                            raise BusinessLogicError(
+                                f"入库基本数量（{base_qty_post}）与序列号数量（{len(serial_nos)}）不一致"
+                            )
 
                 if (
                     material
@@ -754,11 +791,15 @@ class InventoryService:
                     quality_status=quality_status,
                 )
                 qty_before = Decimal(str(existing_batch.quantity or 0)) if existing_batch else Decimal(0)
+                base_qty_before = (
+                    Decimal(str(existing_batch.base_quantity or 0)) if existing_batch else Decimal(0)
+                )
                 await InventoryService._material_batch_increase_or_restore(
                     tenant_id=tenant_id,
                     material_id=material_id,
                     batch_no=batch_no or "DEFAULT",
                     quantity=quantity,
+                    base_quantity=base_qty_post,
                     ownership_type=ownership_type,
                     customer_id=customer_id,
                     customer_name=customer_name,
@@ -774,12 +815,16 @@ class InventoryService:
                     quality_status=quality_status,
                 )
                 qty_after = qty_before + quantity
+                base_qty_after = base_qty_before + base_qty_post
                 await InventoryService._record_stock_movement(
                     tenant_id=tenant_id,
                     material_id=material_id,
                     quantity=quantity,
                     qty_before=qty_before,
                     qty_after=qty_after,
+                    base_quantity=base_qty_post,
+                    base_qty_before=base_qty_before,
+                    base_qty_after=base_qty_after,
                     batch_no=bn_norm,
                     movement_type=movement_type,
                     from_warehouse_id=from_wh_id,
@@ -855,9 +900,11 @@ class InventoryService:
                     inv_filter["batch_no"] = batch_no
                 inv = await LineSideInventory.filter(**inv_filter).select_for_update().first()
                 qty_before = Decimal(str(inv.quantity or 0)) if inv else Decimal(0)
+                base_qty_before = Decimal(str(inv.base_quantity or 0)) if inv else Decimal(0)
                 loc_kwargs = InventoryService._normalize_location_kwargs(location_id, location_code)
                 if inv:
                     inv.quantity = qty_before + quantity
+                    inv.base_quantity = base_qty_before + base_qty_post
                     if work_order_id and not inv.work_order_id:
                         inv.work_order_id = work_order_id
                         inv.work_order_code = work_order_code
@@ -876,6 +923,7 @@ class InventoryService:
                         material_name=mat.name if mat else "",
                         batch_no=batch_no or "",
                         quantity=quantity,
+                        base_quantity=base_qty_post,
                         reserved_quantity=Decimal(0),
                         status="available",
                         source_type=source_type or "direct",
@@ -891,6 +939,9 @@ class InventoryService:
                     quantity=quantity,
                     qty_before=qty_before,
                     qty_after=qty_before + quantity,
+                    base_quantity=base_qty_post,
+                    base_qty_before=base_qty_before,
+                    base_qty_after=base_qty_before + base_qty_post,
                     batch_no=batch_no,
                     movement_type=movement_type,
                     from_warehouse_id=from_wh_id,
@@ -926,6 +977,7 @@ class InventoryService:
         tenant_id: int,
         material_id: int,
         quantity: Decimal,
+        base_quantity: Optional[Decimal] = None,
         warehouse_id: Optional[int] = None,
         batch_no: Optional[str] = None,
         serial_nos: Optional[list[str]] = None,
@@ -959,6 +1011,7 @@ class InventoryService:
             tenant_id=tenant_id,
             material_id=material_id,
             quantity=quantity,
+            base_quantity=base_quantity,
             warehouse_id=warehouse_id,
             batch_no=batch_no,
             serial_nos=serial_nos,
@@ -1021,6 +1074,7 @@ class InventoryService:
         tenant_id: int,
         material_id: int,
         quantity: Decimal,
+        base_quantity: Optional[Decimal] = None,
         warehouse_id: Optional[int] = None,
         batch_no: Optional[str] = None,
         serial_nos: Optional[list[str]] = None,
@@ -1048,10 +1102,23 @@ class InventoryService:
         """
         try:
             from infra.exceptions.exceptions import BusinessLogicError
+            from apps.kuaizhizao.utils.inventory_posting_utils import (
+                normalize_inventory_posting_quantities,
+            )
+            from apps.master_data.models.material import Material
 
             quantity = Decimal(str(quantity or 0))
             if quantity <= 0:
                 raise BusinessLogicError(f"扣减数量必须大于0: {quantity}")
+
+            material_for_posting = await Material.get_or_none(
+                tenant_id=tenant_id, id=material_id, deleted_at__isnull=True
+            )
+            quantity, base_qty_post = normalize_inventory_posting_quantities(
+                material_for_posting,
+                quantity,
+                base_quantity=base_quantity,
+            )
 
             from_wh_id = from_warehouse_id if from_warehouse_id is not None else warehouse_id
             from_wh_name = from_warehouse_name
@@ -1182,6 +1249,7 @@ class InventoryService:
                             material_id=material_id,
                             batch_no=ledger_bn,
                             quantity=next_qty,
+                            base_quantity=-base_qty_post,
                             status="in_stock",
                             quality_status=stock_quality_status,
                             ownership_type=own["ownership_type"],
@@ -1195,6 +1263,9 @@ class InventoryService:
                             quantity=-quantity,
                             qty_before=qty_before,
                             qty_after=next_qty,
+                            base_quantity=-base_qty_post,
+                            base_qty_before=Decimal(0),
+                            base_qty_after=-base_qty_post,
                             batch_no=ledger_bn,
                             movement_type=movement_type,
                             from_warehouse_id=from_wh_id,
@@ -1275,13 +1346,16 @@ class InventoryService:
                                     f"请优先领用最新批次。"
                                 )
                         qty_before = Decimal(str(batch.quantity or 0))
+                        base_qty_before = Decimal(str(batch.base_quantity or 0))
                         next_qty = qty_before - quantity
+                        next_base_qty = base_qty_before - base_qty_post
                         if next_qty < 0 and not allow_negative:
                             raise BusinessLogicError(
                                 f"并发扣减导致库存不足: material={material_id} batch={ledger_bn} "
                                 f"need={quantity} have={batch.quantity or 0}"
                             )
                         batch.quantity = next_qty
+                        batch.base_quantity = next_base_qty
                         InventoryService._sync_material_batch_status_after_qty_change(batch)
                         await batch.save()
                         await InventoryService._record_stock_movement(
@@ -1290,6 +1364,9 @@ class InventoryService:
                             quantity=-quantity,
                             qty_before=qty_before,
                             qty_after=next_qty,
+                            base_quantity=-base_qty_post,
+                            base_qty_before=base_qty_before,
+                            base_qty_after=next_base_qty,
                             batch_no=ledger_bn,
                             movement_type=movement_type,
                             from_warehouse_id=from_wh_id,
@@ -1341,6 +1418,11 @@ class InventoryService:
                             ),
                         )
                     remaining = quantity
+                    remaining_base = base_qty_post
+                    from apps.kuaizhizao.utils.inventory_posting_utils import (
+                        split_base_deduct_for_inventory_deduct,
+                    )
+
                     have_before = sum((b.quantity or Decimal(0)) for b in batches)
                     available_hint = "、".join(
                         f"{InventoryService._normalize_batch_no_for_ledger(str(b.batch_no))}({b.quantity})"
@@ -1359,7 +1441,15 @@ class InventoryService:
                         deduct = min(remaining, b.quantity or Decimal(0))
                         if deduct > 0:
                             qty_before = Decimal(str(b.quantity or 0))
+                            base_qty_before = Decimal(str(b.base_quantity or 0))
+                            deduct_base = split_base_deduct_for_inventory_deduct(
+                                quantity,
+                                base_qty_post,
+                                deduct,
+                                remaining_base=remaining_base if remaining - deduct <= 0 else None,
+                            )
                             b.quantity = qty_before - deduct
+                            b.base_quantity = base_qty_before - deduct_base
                             InventoryService._sync_material_batch_status_after_qty_change(b)
                             await b.save()
                             key = idempotency_key
@@ -1371,6 +1461,9 @@ class InventoryService:
                                 quantity=-deduct,
                                 qty_before=qty_before,
                                 qty_after=Decimal(str(b.quantity or 0)),
+                                base_quantity=-deduct_base,
+                                base_qty_before=base_qty_before,
+                                base_qty_after=Decimal(str(b.base_quantity or 0)),
                                 batch_no=InventoryService._normalize_batch_no_for_ledger(
                                     str(b.batch_no)
                                 ),
@@ -1391,6 +1484,7 @@ class InventoryService:
                                 idempotency_key=key,
                             )
                             remaining -= deduct
+                            remaining_base -= deduct_base
                             part_idx += 1
                     if remaining > 0:
                         if not allow_negative:
@@ -1420,7 +1514,9 @@ class InventoryService:
                                 tail.warehouse_id = main_wh_id
                                 tail.warehouse_name = wh_name
                             qty_before = Decimal(str(tail.quantity or 0))
+                            base_qty_before = Decimal(str(tail.base_quantity or 0))
                             tail.quantity = qty_before - remaining
+                            tail.base_quantity = base_qty_before - remaining_base
                             InventoryService._sync_material_batch_status_after_qty_change(tail)
                             await tail.save()
                             tail_bn = InventoryService._normalize_batch_no_for_ledger(
@@ -1432,6 +1528,9 @@ class InventoryService:
                                 quantity=-remaining,
                                 qty_before=qty_before,
                                 qty_after=Decimal(str(tail.quantity or 0)),
+                                base_quantity=-remaining_base,
+                                base_qty_before=base_qty_before,
+                                base_qty_after=Decimal(str(tail.base_quantity or 0)),
                                 batch_no=tail_bn,
                                 movement_type=movement_type,
                                 from_warehouse_id=from_wh_id,
@@ -1461,6 +1560,7 @@ class InventoryService:
                                 material_id=material_id,
                                 batch_no="DEFAULT",
                                 quantity=next_qty,
+                                base_quantity=-remaining_base,
                                 status="in_stock",
                                 quality_status=stock_quality_status,
                                 ownership_type=own["ownership_type"],
@@ -1474,6 +1574,9 @@ class InventoryService:
                                 quantity=-remaining,
                                 qty_before=qty_before,
                                 qty_after=next_qty,
+                                base_quantity=-remaining_base,
+                                base_qty_before=Decimal(0),
+                                base_qty_after=-remaining_base,
                                 batch_no="DEFAULT",
                                 movement_type=movement_type,
                                 from_warehouse_id=from_wh_id,
@@ -1542,6 +1645,7 @@ class InventoryService:
                     )
                     qty_before = Decimal(0)
                     next_qty = -quantity
+                    next_base_qty = -base_qty_post
                     await LineSideInventory.create(
                         tenant_id=tenant_id,
                         warehouse_id=warehouse_id,
@@ -1555,6 +1659,7 @@ class InventoryService:
                         material_name=getattr(mat, "name", "") if mat else "",
                         batch_no=_bn,
                         quantity=next_qty,
+                        base_quantity=next_base_qty,
                         reserved_quantity=Decimal(0),
                         status="available",
                         source_type=source_type or "direct",
@@ -1569,6 +1674,9 @@ class InventoryService:
                         quantity=-quantity,
                         qty_before=qty_before,
                         qty_after=next_qty,
+                        base_quantity=-base_qty_post,
+                        base_qty_before=Decimal(0),
+                        base_qty_after=next_base_qty,
                         batch_no=batch_no,
                         movement_type=movement_type,
                         from_warehouse_id=from_wh_id,
@@ -1596,13 +1704,16 @@ class InventoryService:
                             f"need={quantity} available={available}"
                         )
                     qty_before = Decimal(str(inv.quantity or 0))
+                    base_qty_before = Decimal(str(getattr(inv, "base_quantity", None) or 0))
                     next_qty = qty_before - quantity
+                    next_base_qty = base_qty_before - base_qty_post
                     if next_qty < 0 and not allow_negative:
                         raise BusinessLogicError(
                             f"并发扣减导致线边仓负库存: warehouse={warehouse_id} material={material_id} "
                             f"need={quantity} have={inv.quantity or 0}"
                         )
                     inv.quantity = next_qty
+                    inv.base_quantity = next_base_qty
                     await inv.save()
                     await InventoryService._record_stock_movement(
                         tenant_id=tenant_id,
@@ -1610,6 +1721,9 @@ class InventoryService:
                         quantity=-quantity,
                         qty_before=qty_before,
                         qty_after=next_qty,
+                        base_quantity=-base_qty_post,
+                        base_qty_before=base_qty_before,
+                        base_qty_after=next_base_qty,
                         batch_no=batch_no or getattr(inv, "batch_no", None),
                         movement_type=movement_type,
                         from_warehouse_id=from_wh_id,
@@ -1648,6 +1762,7 @@ class InventoryService:
         tenant_id: int,
         material_id: int,
         quantity: Decimal,
+        base_quantity: Optional[Decimal] = None,
         warehouse_id: Optional[int] = None,
         batch_no: Optional[str] = None,
         serial_nos: Optional[list[str]] = None,
@@ -1679,6 +1794,7 @@ class InventoryService:
             tenant_id=tenant_id,
             material_id=material_id,
             quantity=quantity,
+            base_quantity=base_quantity,
             warehouse_id=warehouse_id,
             batch_no=batch_no,
             serial_nos=serial_nos,
@@ -1728,6 +1844,7 @@ class InventoryService:
         tenant_id: int,
         material_id: int,
         quantity: Decimal,
+        base_quantity: Optional[Decimal] = None,
         warehouse_id: Optional[int] = None,
         batch_no: Optional[str] = None,
         reason: Optional[str] = None,
@@ -1755,12 +1872,27 @@ class InventoryService:
                 if wh and wh.warehouse_type == "line_side":
                     use_line_side = True
 
+            from apps.kuaizhizao.utils.inventory_posting_utils import (
+                normalize_inventory_posting_quantities,
+            )
+            from apps.master_data.models.material import Material
+
+            material = await Material.get_or_none(
+                tenant_id=tenant_id, id=material_id, deleted_at__isnull=True
+            )
+            inv_qty, base_qty = normalize_inventory_posting_quantities(
+                material,
+                quantity,
+                base_quantity=base_quantity,
+            )
+
             if not use_line_side:
                 await InventoryService._material_batch_adjust_set(
                     tenant_id=tenant_id,
                     material_id=material_id,
                     batch_no=batch_no or "DEFAULT",
-                    quantity=quantity,
+                    quantity=inv_qty,
+                    base_quantity=base_qty,
                     warehouse_id=warehouse_id,
                 )
                 logger.info(
@@ -1777,12 +1909,11 @@ class InventoryService:
                     deleted_at__isnull=True,
                 ).select_for_update().first()
                 if inv:
-                    inv.quantity = quantity
+                    inv.quantity = inv_qty
+                    inv.base_quantity = base_qty
                     await inv.save()
                 else:
-                    from apps.master_data.models.material import Material
-
-                    mat = await Material.get_or_none(id=material_id)
+                    mat = material
                     await LineSideInventory.create(
                         tenant_id=tenant_id,
                         warehouse_id=warehouse_id,
@@ -1790,7 +1921,8 @@ class InventoryService:
                         material_code=mat.code if mat else "",
                         material_name=mat.name if mat else "",
                         batch_no=batch_no or "",
-                        quantity=quantity,
+                        quantity=inv_qty,
+                        base_quantity=base_qty,
                         reserved_quantity=Decimal(0),
                         status="available",
                         source_type="stocktaking",

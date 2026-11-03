@@ -104,8 +104,13 @@ class MaterialBatch(BaseModel):
     source_doc_id = fields.IntField(null=True, description="来源单据ID（如代工来料单）")
     source_doc_code = fields.CharField(max_length=50, null=True, description="来源单据编码")
     
-    # 批号数量（当前库存数量）
-    quantity = fields.DecimalField(max_digits=18, decimal_places=4, default=0, description="批号数量（当前库存数量）")
+    # 批号数量（库存单位 / 基本单位双计量）
+    quantity = fields.DecimalField(
+        max_digits=18, decimal_places=4, default=0, description="库存单位数量（当前库存）"
+    )
+    base_quantity = fields.DecimalField(
+        max_digits=18, decimal_places=4, default=0, description="基本单位数量（当前库存）"
+    )
     
     # 批号状态
     STATUS_CHOICES = [

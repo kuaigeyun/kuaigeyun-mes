@@ -16,6 +16,7 @@ import { PlusOutlined, QuestionCircleOutlined, ThunderboltOutlined } from '@ant-
 import { useTranslation } from 'react-i18next';
 import dayjs from 'dayjs';
 import { FormModalTemplate, MODAL_CONFIG } from '../../../../../components/layout-templates';
+import { DictionarySelect } from '../../../../../components/dictionary-select';
 import { UniTableDetail } from '../../../../../components/uni-table-detail';
 import { normalizeDocumentAttachments } from '../../../utils/documentAttachments';
 import {
@@ -46,6 +47,7 @@ import {
   withMaterialLineFillMapping,
 } from '../../sales-management/shared/materialLineFormDetail';
 import { resolveMaterialScenarioUnit } from '../../../../../utils/materialScenarioUnit';
+import { DocumentLineUnitSelect } from '../../../../../components/quantity-with-unit';
 import { DocumentLineDualQuantityFormCell } from '../../../../../components/quantity-with-unit/documentLineDualQuantityColumn';
 import { validateDualQuantityBeforeSave } from '../../../../../utils/materialDualQuantity';
 import { fetchMaterialForUnitSelectCache } from '../../../../../components/material-unit-select';
@@ -626,6 +628,7 @@ export const PurchaseReceiptCreateModal: React.FC<PurchaseReceiptCreateModalProp
           receipt_time: receiptTimeRaw ? dayjs(String(receiptTimeRaw)) : dayjs(),
           delivery_note: String(detail.delivery_note ?? ''),
           pay_mode: formPayMode,
+          billtype_number: String(detail.billtype_number ?? 'im_PurInBill_STD_BT_S'),
           tax_rate: detail.tax_rate != null ? Number(detail.tax_rate) : 13,
           currency: String(detail.currency ?? 'CNY'),
           notes: String(detail.notes ?? ''),
@@ -731,6 +734,38 @@ export const PurchaseReceiptCreateModal: React.FC<PurchaseReceiptCreateModalProp
       },
       ...buildDocumentDetailSpecModelFormColumns(t),
       {
+        title: t('common.unit'),
+        dataIndex: 'material_unit',
+        width: DOCUMENT_DETAIL_COL_WIDTH.unit,
+        ...DOCUMENT_DETAIL_TEXT_COL,
+        render: (_: unknown, __: unknown, index: number) => (
+          <AntForm.Item
+            noStyle
+            shouldUpdate={(prev, curr) =>
+              prev?.items?.[index]?.material_id !== curr?.items?.[index]?.material_id
+            }
+          >
+            {({ getFieldValue }) => {
+              const materialId = getFieldValue(['items', index, 'material_id']);
+              if (!formRef.current) return null;
+              return (
+                <AntForm.Item name={[index, 'material_unit']} style={{ margin: 0 }}>
+                  <DocumentLineUnitSelect
+                    form={formRef.current}
+                    listName="items"
+                    rowIndex={index}
+                    fields={{ quantity: 'receipt_quantity', unit: 'material_unit' }}
+                    materialId={materialId}
+                    size={DOCUMENT_DETAIL_CONTROL_SIZE}
+                    noStyle
+                  />
+                </AntForm.Item>
+              );
+            }}
+          </AntForm.Item>
+        ),
+      },
+      {
         title: t('common.quantity'),
         dataIndex: 'receipt_quantity',
         width: DOCUMENT_DETAIL_COL_WIDTH.quantity + 80,
@@ -755,7 +790,7 @@ export const PurchaseReceiptCreateModal: React.FC<PurchaseReceiptCreateModalProp
                   scenario="purchase"
                   quantityPrecision={quantityDecimals}
                   materialId={materialId}
-                  inlineUnitWithQuantity
+                  inlineUnitWithQuantity={false}
                   onAfterQuantityChange={() => {
                     const supplierId = Number(formRef.current?.getFieldValue('supplier_id'));
                     void repriceUnlockedPurchaseDocumentLineIfNeeded(formRef.current, index, {
@@ -958,6 +993,7 @@ export const PurchaseReceiptCreateModal: React.FC<PurchaseReceiptCreateModalProp
           values.department_name,
         ),
         pay_mode: String(values.pay_mode ?? '').trim() || undefined,
+        billtype_number: String(values.billtype_number ?? '').trim() || undefined,
         tax_rate: values.tax_rate != null ? Number(values.tax_rate) : 13,
         currency: String(values.currency ?? 'CNY').trim() || 'CNY',
         receiver_id: values.receiver_id != null ? Number(values.receiver_id) : undefined,
@@ -1053,6 +1089,7 @@ export const PurchaseReceiptCreateModal: React.FC<PurchaseReceiptCreateModalProp
         receipt_time: dayjs(),
         items: [{ ...defaultLineItem }],
         pay_mode: undefined,
+        billtype_number: 'im_PurInBill_STD_BT_S',
         tax_rate: 13,
         currency: 'CNY',
       }}
@@ -1238,6 +1275,18 @@ export const PurchaseReceiptCreateModal: React.FC<PurchaseReceiptCreateModalProp
               style={{ width: '100%' }}
             />
           </ProFormItem>
+        </Col>
+        <Col span={6}>
+          <DictionarySelect
+            dictionaryCode="PURCHASE_RECEIPT_BILL_TYPE"
+            name="billtype_number"
+            label={t('app.kuaizhizao.warehouseInbound.field.billType')}
+            placeholder={t('app.kuaizhizao.warehouseInbound.field.billTypePlaceholder')}
+            formRef={formRef}
+            simpleQuickCreate
+            valueEqualsLabel={false}
+            quickCreatePopoverZIndex={(MODAL_CONFIG.zIndex || 1000) + 20}
+          />
         </Col>
         <Col span={6}>
           <ProFormItem

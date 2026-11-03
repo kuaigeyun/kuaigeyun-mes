@@ -5,6 +5,7 @@ import { getInventorySyncBinding, syncInventoryFromSource } from './services/inv
 export const INVENTORY_SYNC_TARGET_FIELDS: import('../../components/sync-from-source-modal/types').SyncTargetField[] = [
   { value: 'material_code', labelKey: 'app.kuaizhizao.warehouseInventory.syncField.materialCode', required: true },
   { value: 'quantity', labelKey: 'app.kuaizhizao.warehouseInventory.syncField.quantity', required: true },
+  { value: 'base_quantity', labelKey: 'app.kuaizhizao.warehouseInventory.syncField.baseQuantity' },
   { value: 'warehouse_code', labelKey: 'app.kuaizhizao.warehouseInventory.syncField.warehouseCode' },
   { value: 'warehouse_name', labelKey: 'app.kuaizhizao.warehouseInventory.syncField.warehouseName' },
   { value: 'location_code', labelKey: 'app.kuaizhizao.warehouseInventory.syncField.locationCode' },

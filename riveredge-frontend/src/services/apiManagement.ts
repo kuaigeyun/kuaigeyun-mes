@@ -34,6 +34,15 @@ export interface API {
     field_name: string;
     mapping: Record<string, string>;
   }> | null;
+  /** 出站字段映射：本地字段 → 对方字段 */
+  outbound_field_mappings?: Array<{
+    enabled?: boolean;
+    level?: 'header' | 'entry';
+    source_table?: string;
+    local_field?: string;
+    remote_field?: string;
+    default_value?: string | number | boolean | null;
+  }> | null;
   is_active: boolean;
   is_system: boolean;
   /** 关联 MES 单据 source_type（可选） */
@@ -91,6 +100,14 @@ export interface CreateAPIData {
     field_name: string;
     mapping: Record<string, string>;
   }> | null;
+  outbound_field_mappings?: Array<{
+    enabled?: boolean;
+    level?: 'header' | 'entry';
+    source_table?: string;
+    local_field?: string;
+    remote_field?: string;
+    default_value?: string | number | boolean | null;
+  }> | null;
   is_active?: boolean;
   is_system?: boolean;
   related_document_code?: string | null;
@@ -114,6 +131,14 @@ export interface UpdateAPIData {
   source_type_conversion_map?: Array<{
     field_name: string;
     mapping: Record<string, string>;
+  }> | null;
+  outbound_field_mappings?: Array<{
+    enabled?: boolean;
+    level?: 'header' | 'entry';
+    source_table?: string;
+    local_field?: string;
+    remote_field?: string;
+    default_value?: string | number | boolean | null;
   }> | null;
   is_active?: boolean;
   related_document_code?: string | null;
@@ -406,6 +431,35 @@ export async function getKingdeeExecuteBillQueryCatalog(): Promise<KingdeeExecut
     '/core/apis/integrations/kingdee-galaxy/execute-bill-query/catalog',
   );
   return res.items ?? [];
+}
+
+export interface OutboundSourceFieldOption {
+  field: string;
+  label: string;
+}
+
+export interface OutboundSourceTableItem {
+  profile_code?: string | null;
+  profile_name?: string | null;
+  table: string;
+  label: string;
+  level: 'header' | 'entry';
+  fields: OutboundSourceFieldOption[];
+}
+
+export interface OutboundSourceCatalogResponse {
+  profiles: Array<{ code: string; name: string; match_paths: string[] }>;
+  tables: OutboundSourceTableItem[];
+  /** 按接口路径推荐的本地单据/实体 code */
+  recommended_profile?: string | null;
+}
+
+/** 出站映射：本地表/字段目录（先选表再选字段） */
+export async function getOutboundSourceCatalog(
+  path?: string,
+): Promise<OutboundSourceCatalogResponse> {
+  const q = path ? `?path=${encodeURIComponent(path)}` : '';
+  return apiRequest<OutboundSourceCatalogResponse>(`/core/apis/outbound-source-catalog${q}`);
 }
 
 /**

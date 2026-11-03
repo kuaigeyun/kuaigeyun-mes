@@ -421,6 +421,115 @@ async def _merge_header_from_save_api(
     return out
 
 
+# 采购入库推送：配置/样例都空时的安全默认（与对方常见主数据、默认映射一致）
+_PURCHASE_RECEIPT_CODE_DEFAULTS = {
+    "invstatus_number": "110",  # 可用
+    "invtype_number": "110",  # 普通
+    "linetype_number": "010",
+    "outinvstatus_number": "110",
+    "outinvtype_number": "110",
+    "biztype_number": "110",  # 常见「物料类采购」；可按账套改
+    "invscheme_number": "110",  # 常见采购入库库存事务；可按账套改
+}
+
+
+def hydrate_purchase_receipt_push_config_defaults(config: Dict[str, Any]) -> Dict[str, Any]:
+    """
+    推送闸口前补齐编码：
+    1) 出站映射行的 default_value（对方字段名 = 配置键）
+    2) 采购入库内置默认（库存状态/类型/行类型等）
+    不覆盖已有非空配置；不填组织/单据类型（须账套真实编码）。
+    """
+    out = dict(config)
+    try:
+        from core.services.integration.outbound_field_mappings import (
+            normalize_outbound_field_mappings,
+        )
+
+        for row in normalize_outbound_field_mappings(out.get("outbound_field_mappings")):
+            if not row.get("enabled"):
+                continue
+            remote = str(row.get("remote_field") or "").strip()
+            if not remote or _non_empty(out.get(remote)):
+                continue
+            dv = row.get("default_value")
+            if dv is None or str(dv).strip() == "":
+                continue
+            if _is_placeholder_header_value(dv):
+                continue
+            out[remote] = dv
+    except Exception:
+        pass
+    for key, value in _PURCHASE_RECEIPT_CODE_DEFAULTS.items():
+        if not _non_empty(out.get(key)):
+            out[key] = value
+    return out
+
+
+# 采购入库常用固定编码（与对方主数据一致；组织仍须按账套/单据填写）
+_PURCHASE_RECEIPT_CODE_FALLBACKS = {
+    "billtype_number": "im_PurInBill_STD_BT_S",
+    "biztype_number": "110",
+    "invscheme_number": "110",
+    "invstatus_number": "110",
+    "invtype_number": "110",
+    "linetype_number": "010",
+    "outinvstatus_number": "110",
+    "outinvtype_number": "110",
+}
+
+_CONFIG_KEYS_FROM_MAPPING_DEFAULTS = (
+    "org_number",
+    "bizorg_number",
+    "billtype_number",
+    "bill_type_number",
+    "biztype_number",
+    "invscheme_number",
+    "inwscheme_number",
+    "inv_scheme_number",
+    "invstatus_number",
+    "invtype_number",
+    "linetype_number",
+    "outinvstatus_number",
+    "outinvtype_number",
+    "ownertype",
+    "keepertype",
+    "paymode",
+)
+
+
+def hydrate_purchase_receipt_push_config_defaults(config: Dict[str, Any]) -> Dict[str, Any]:
+    """
+    推送校验前：用出站映射默认值 + 采购入库常用编码补齐配置空项。
+    不覆盖业务配置 / 接口样例已写入的真实编码。
+    """
+    out = dict(config)
+    raw_maps = out.get("outbound_field_mappings")
+    if isinstance(raw_maps, list):
+        from core.services.integration.outbound_field_mappings import (
+            normalize_outbound_field_mappings,
+        )
+
+        for row in normalize_outbound_field_mappings(raw_maps):
+            if not row.get("enabled"):
+                continue
+            remote = str(row.get("remote_field") or "").strip()
+            if remote not in _CONFIG_KEYS_FROM_MAPPING_DEFAULTS:
+                continue
+            if _non_empty(out.get(remote)):
+                continue
+            dv = row.get("default_value")
+            if dv is None or dv == "":
+                continue
+            if _is_placeholder_header_value(dv):
+                continue
+            out[remote] = dv
+    for key, value in _PURCHASE_RECEIPT_CODE_FALLBACKS.items():
+        if not _non_empty(out.get(key)):
+            out[key] = value
+    return out
+
+
 async def enrich_kingdee_warehouse_push_config(
     tenant_id: int,
     config: Dict[str, Any],

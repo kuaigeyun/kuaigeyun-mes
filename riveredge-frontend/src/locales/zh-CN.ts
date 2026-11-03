@@ -9299,6 +9299,21 @@ export default {
   'app.kuaizhizao.documentPush.batch.targetRemoveFailed': '删除推送目标失败，请重试',
   'app.kuaizhizao.documentPush.batch.targetSettingTitle': '目标设置',
   'app.kuaizhizao.documentPush.batch.noMoreTargets': '可用推送目标都已添加',
+  'app.kuaizhizao.documentPush.apiDefaults.edit': '编辑',
+  'app.kuaizhizao.documentPush.apiDefaults.title': '编辑推送默认值',
+  'app.kuaizhizao.documentPush.apiDefaults.hint':
+    '配置后写入绑定接口的出站默认值；勾选「记住推送配置」后，之后推送都用这里的默认值（建单不再填这几项）',
+  'app.kuaizhizao.documentPush.apiDefaults.orgNumber': '库存组织编码',
+  'app.kuaizhizao.documentPush.apiDefaults.orgNumberPlaceholder': '对方库存组织编码（必填）',
+  'app.kuaizhizao.documentPush.apiDefaults.orgNumberRequired': '请填写库存组织编码',
+  'app.kuaizhizao.documentPush.apiDefaults.bizOrgNumber': '采购组织编码',
+  'app.kuaizhizao.documentPush.apiDefaults.bizOrgNumberPlaceholder': '空则跟库存组织编码',
+  'app.kuaizhizao.documentPush.apiDefaults.bizType': '业务类型',
+  'app.kuaizhizao.documentPush.apiDefaults.bizTypeRequired': '请填写业务类型编码',
+  'app.kuaizhizao.documentPush.apiDefaults.invScheme': '库存事务',
+  'app.kuaizhizao.documentPush.apiDefaults.invSchemeRequired': '请填写库存事务编码',
+  'app.kuaizhizao.documentPush.apiDefaults.saveSuccess': '推送默认值已保存',
+  'app.kuaizhizao.documentPush.apiDefaults.needApiFirst': '请先在「设置」里选择数据接口',
   'app.kuaizhizao.documentPush.batch.rememberBinding': '记住推送配置',
   'app.kuaizhizao.documentPush.batch.targetKind': '推送目标',
   'app.kuaizhizao.documentPush.batch.modeManualHint': '在下方勾选单据后手动推送',
@@ -13683,6 +13698,46 @@ export default {
   'app.kuaizhizao.purchaseReceipt.orderTypeStandard': '标准采购入库单',
   'app.kuaizhizao.purchaseReceipt.orderTypeAsset': '资产采购入库单',
   'app.kuaizhizao.purchaseReceipt.orderTypeRequired': '请选择采购入库类型',
+  'pages.dashboard.updateLog.entries.dual-inventory-unit-ledger-r01.title':
+    '库存台账支持库存单位与基本单位双计量',
+  'pages.dashboard.updateLog.entries.dual-inventory-unit-ledger-r01.description':
+    '物料可单独指定库存单位；批次与即时库存同时展示库存数量与基本数量；金蝶库存同步分别写入 qty 与 baseqty。',
+  'pages.dashboard.updateLog.entries.print-pdf-online-load-timeout-r05.title':
+    '线上保存 PDF 不再卡在 load',
+  'pages.dashboard.updateLog.entries.print-pdf-online-load-timeout-r05.description':
+    '打印子进程改用 domcontentloaded、阻断未内联外链，无相对路径时不注入 base href，避免线上等 BASE_URL 资源挂起。',
+  'pages.dashboard.updateLog.entries.print-pdf-emulate-media-regression-r04.title':
+    '保存为 PDF 回退错误引擎改动',
+  'pages.dashboard.updateLog.entries.print-pdf-emulate-media-regression-r04.description':
+    '撤销打印子进程拦截外链与 emulate_media 步骤（该步骤在部分环境会直接 Target crashed）；恢复与原先一致的 load 等待，仅对过大内嵌图缩略。',
+  'pages.dashboard.updateLog.entries.print-pdf-chromium-root-cause-r03.title':
+    '保存为 PDF 修复 Chromium 真因路径',
+  'pages.dashboard.updateLog.entries.print-pdf-chromium-root-cause-r03.description':
+    '压图覆盖 CSS 背景公章、禁止打印时拉外链图；修正明细表分页 CSS 避免多行 printToPDF 崩溃；失败提示带 HTML 诊断而非仅归因图片 KB。',
+  'pages.dashboard.updateLog.entries.print-pdf-target-crashed-r02.title':
+    '保存为 PDF 压图与重试增强',
+  'pages.dashboard.updateLog.entries.print-pdf-target-crashed-r02.description':
+    '打印前对内联 Logo/公章与模板内 data URL 统一强制缩略；识别 printToPDF 协议失败并多档重试，降低销售合同等复杂模板 Chromium 崩溃概率。',
+  'pages.dashboard.updateLog.entries.print-pdf-target-crashed-r01.title':
+    '保存为 PDF 不再因公章崩溃',
+  'pages.dashboard.updateLog.entries.print-pdf-target-crashed-r01.description':
+    '销售订单等单据「保存为 PDF」报 Playwright Target crashed：打印前缩略过大公章/Logo，去掉易崩的 fonts.ready 注入；崩溃时再强缩略重试一次并给出明确提示。',
+  'pages.dashboard.updateLog.entries.wecom-h5-keep-page-r03.title':
+    '企微再进同一应用不再整页刷新',
+  'pages.dashboard.updateLog.entries.wecom-h5-keep-page-r03.description':
+    '关掉再打开同一应用会连着整页刷新：已进入的工作台保持不动；只有还停在入口转圈时，才丢掉这一次等待并重新登录自举。',
+  'pages.dashboard.updateLog.entries.wecom-h5-same-app-reopen-r01.title':
+    '企微同一应用关掉再开不再转圈',
+  'pages.dashboard.updateLog.entries.wecom-h5-same-app-reopen-r01.description':
+    '工作台多个 MES 应用时，A 切 B 正常、关掉 A 再开 A 一直转圈：企微复用冻结 WebView 导致自举 Promise 挂死；恢复可见时清运行时锁并在入口页整页重载。',
+  'pages.dashboard.updateLog.entries.wecom-h5-reentry-spinner-r01.title':
+    '企微 H5 退出再进不再一直转圈',
+  'pages.dashboard.updateLog.entries.wecom-h5-reentry-spinner-r01.description':
+    '企业微信内第一次登录正常、退出后再打开一直转圈：本地过期令牌不再冒充已登录；静默续期增加超时；会话失效时重新静默授权，不再卡在空工作台。',
+  'pages.dashboard.updateLog.entries.mobile-auth-restore-1031-r01.title':
+    '移动端登录鉴权回退到 10-31',
+  'pages.dashboard.updateLog.entries.mobile-auth-restore-1031-r01.description':
+    '撤销 11-02「组织头对齐」对登录、401 提示与企微入口的改动，H5 鉴权恢复为 10-31 已验证可用状态；后续改组织头须单独增量，禁止覆盖已修好的公开认证保护。',
   'pages.dashboard.updateLog.entries.mobile-login-401-detail-r01.title':
     '移动端登录失败提示修复',
   'pages.dashboard.updateLog.entries.mobile-login-401-detail-r01.description':
@@ -13691,6 +13746,10 @@ export default {
     '采购入库继承立账策略',
   'pages.dashboard.updateLog.entries.po-receipt-payable-recognition-alias-r01.description':
     '修复采购订单立账策略因接口字段别名无法落库/回显，导致下推采购入库始终显示组织默认「以采购入库确认为准」；下推时显式带入订单立账策略。已生成的错误单据请改订单后重新下推或手工更正入库单。',
+  'pages.dashboard.updateLog.entries.role-functional-domain-save-r01.title':
+    '角色职能域编辑保存修复',
+  'pages.dashboard.updateLog.entries.role-functional-domain-save-r01.description':
+    '编辑角色时会正确回填已保存的职能域；保存时始终提交职能域字段（含清空为未设置），避免选仓库等职能后更新无效。',
   'pages.dashboard.updateLog.entries.gl-tax-settings-orm-bridge-r01.title':
     '税务管理进项认证 ORM 修复',
   'pages.dashboard.updateLog.entries.gl-tax-settings-orm-bridge-r01.description':
@@ -17535,6 +17594,22 @@ export default {
   'app.kuaizhizao.warehouseInbound.field.acceptorPlaceholder': '请选择验收人',
   'app.kuaizhizao.warehouseInbound.field.payMode': '付款方式',
   'app.kuaizhizao.warehouseInbound.field.payModeRequired': '请选择付款方式',
+  'app.kuaizhizao.warehouseInbound.field.billType': '单据类型',
+  'app.kuaizhizao.warehouseInbound.field.billTypePlaceholder': '选择或新增单据类型',
+  'app.kuaizhizao.warehouseInbound.field.bizType': '业务类型',
+  'app.kuaizhizao.warehouseInbound.field.bizTypePlaceholder': '默认 110（物料类采购）',
+  'app.kuaizhizao.warehouseInbound.field.bizTypeTip': '对方业务类型编码，默认物料类采购 110；可在单据或接口管理默认值中改',
+  'app.kuaizhizao.warehouseInbound.field.invScheme': '库存事务',
+  'app.kuaizhizao.warehouseInbound.field.invSchemePlaceholder': '默认 110（普通采购入库）',
+  'app.kuaizhizao.warehouseInbound.field.invSchemeTip': '对方库存事务编码，默认普通采购入库 110；可在单据或接口管理默认值中改',
+  'app.kuaizhizao.warehouseInbound.field.orgNumber': '库存组织编码',
+  'app.kuaizhizao.warehouseInbound.field.orgNumberPlaceholder': '对方库存组织编码',
+  'app.kuaizhizao.warehouseInbound.field.orgNumberTip':
+    '空则用接口管理默认值或连接器组织编码；推送时单据填写优先',
+  'app.kuaizhizao.warehouseInbound.field.bizOrgNumber': '采购组织编码',
+  'app.kuaizhizao.warehouseInbound.field.bizOrgNumberPlaceholder': '对方采购组织编码',
+  'app.kuaizhizao.warehouseInbound.field.bizOrgNumberTip':
+    '空则跟库存组织或接口管理默认值；推送时单据填写优先',
   'app.kuaizhizao.warehouseInbound.field.taxRate': '税率',
   'app.kuaizhizao.warehouseInbound.field.taxRateRequired': '请填写税率',
   'app.kuaizhizao.warehouseInbound.field.currency': '币别',
@@ -17686,6 +17761,7 @@ export default {
   'app.kuaizhizao.warehouseInbound.col.issuedQty': '已发料',
   'app.kuaizhizao.warehouseInbound.col.pendingOutsourceReceipt': '待收货',
   'app.kuaizhizao.warehouseInbound.action.confirmInbound': '确认入库',
+  'app.kuaizhizao.warehouseInbound.action.pushExternal': '推送',
   'app.kuaizhizao.warehouseInbound.action.confirmReturn': '确认退料',
   'app.kuaizhizao.warehouseInbound.action.withdrawInbound': '撤回入库',
   'app.kuaizhizao.warehouseInbound.action.withdrawReturn': '撤回退料',
@@ -17834,6 +17910,13 @@ export default {
   'app.kuaizhizao.warehouseInbound.msg.lineIdAbnormal': '保存后明细 id 异常，请关闭预览后重试',
   'app.kuaizhizao.warehouseInbound.msg.returnConfirmSuccess': '退料确认成功，库存已更新',
   'app.kuaizhizao.warehouseInbound.msg.inboundConfirmSuccess': '入库确认成功，库存已更新',
+  'app.kuaizhizao.warehouseInbound.msg.externalPushFailedTitle': '外推失败',
+  'app.kuaizhizao.warehouseInbound.msg.externalPushSuccess': '推送成功',
+  'app.kuaizhizao.warehouseInbound.msg.externalPushSkipped': '已跳过推送：{{reason}}',
+  'app.kuaizhizao.warehouseInbound.msg.externalPushNeedTarget':
+    '请先在「数据互通」添加推送目标（连接器 + 采购入库单新增接口）',
+  'app.kuaizhizao.warehouseInbound.msg.externalPushNeedConfirmFirst': '请先确认入库后再推送',
+  'app.kuaizhizao.warehouseInbound.msg.externalPushFailed': '推送失败：{{reason}}',
   'app.kuaizhizao.warehouseInbound.msg.confirmFailed': '确认失败',
   'app.kuaizhizao.warehouseInbound.msg.customerMaterialConfirmed': '代工来料已确认入库',
   'app.kuaizhizao.warehouseInbound.msg.salesReturnConfirmed': '销售退货已确认入库',
@@ -18727,7 +18810,11 @@ export default {
   'app.kuaizhizao.warehouseInventory.syncField.warehouseName': '仓库名称（warehouse.name）',
   'app.kuaizhizao.warehouseInventory.syncField.locationCode': '库位编码（location.number）',
   'app.kuaizhizao.warehouseInventory.syncField.locationName': '库位名称（location.name）',
-  'app.kuaizhizao.warehouseInventory.syncField.quantity': '库存数量（avbqty / qty）',
+  'app.kuaizhizao.warehouseInventory.syncField.quantity': '库存数量（avbqty / qty，库存单位）',
+  'app.kuaizhizao.warehouseInventory.syncField.baseQuantity': '基本数量（baseqty / FBaseQty）',
+  'app.kuaizhizao.warehouseInventory.colInventoryUnit': '库存单位',
+  'app.kuaizhizao.warehouseInventory.colBaseUnit': '基本单位',
+  'app.kuaizhizao.warehouseInventory.colBaseQuantity': '基本数量',
   'app.kuaizhizao.warehouseInventory.syncField.unit': '单位',
   'app.kuaizhizao.warehouseInventory.syncWarehouseRequired':
     '请映射仓库编码或仓库名称（至少一项）',
@@ -26267,6 +26354,7 @@ export default {
   'app.master-data.materialForm.saleUnit': '销售单位',
   'app.master-data.materialForm.productionUnit': '生产单位',
   'app.master-data.materialForm.inventoryUnit': '库存单位',
+  'app.master-data.materialForm.baseUnitField': '基本单位',
   'app.master-data.materialForm.images': '附件',
   'app.master-data.materialForm.loadVariantDefFailed': '加载属性定义失败',
   'app.master-data.materialForm.loading': '加载中...',
@@ -32726,6 +32814,40 @@ export default {
   'pages.system.apis.targetTypeHint': '多个值用逗号分隔，如：Buy,Make,Outsource',
   'pages.system.apis.sourceFieldLabel': '来源字段名',
   'pages.system.apis.sourceFieldPlaceholder': '如 FErpClsID',
+  'pages.system.apis.outboundFieldMappingLabel': '出站字段映射',
+  'pages.system.apis.outboundFieldMappingHint':
+    '选出站同步后配置：本地字段 → 对方字段；本地为空时用默认值。单据头填 header，明细填 entry。采购入库可点下方「加载采购入库默认映射」。',
+  'pages.system.apis.outboundFieldMappingHintTableFirst':
+    '顶部先选一次本地单据（如采购入库单），每行再选层级与字段，映射到对方字段；本地字段可留空只用默认值。可点「加载采购入库默认映射」。',
+  'pages.system.apis.addOutboundMappingRow': '添加映射行',
+  'pages.system.apis.outboundMappingEnabled': '启用',
+  'pages.system.apis.outboundMappingLevel': '层级',
+  'pages.system.apis.outboundMappingLevelHeader': '单据头',
+  'pages.system.apis.outboundMappingLevelEntry': '明细',
+  'pages.system.apis.outboundSourceDoc': '本地单据 / 实体表',
+  'pages.system.apis.outboundSourceDocPlaceholder': '搜索并选择系统表或实体（如采购入库、销售订单）',
+  'pages.system.apis.outboundSourceDocRequired': '请选择本地单据或实体表',
+  'pages.system.apis.outboundSourceDocHint': '可下拉选系统全部注册表；只选一次，表头/明细由下方「层级」决定',
+  'pages.system.apis.outboundSourceTable': '本地表',
+  'pages.system.apis.outboundSourceTablePlaceholder': '先选表',
+  'pages.system.apis.outboundLocalField': '本地字段',
+  'pages.system.apis.outboundLocalFieldPlaceholder': '如 receipt_code / material_code',
+  'pages.system.apis.outboundLocalFieldSelectPlaceholder': '选择字段',
+  'pages.system.apis.outboundLocalFieldNeedTable': '请先选表',
+  'pages.system.apis.outboundLocalFieldNeedDoc': '请先选择本地单据',
+  'pages.system.apis.outboundRemoteField': '对方字段',
+  'pages.system.apis.outboundRemoteFieldPlaceholder': '如 trdbillno / material_number',
+  'pages.system.apis.outboundRemoteFieldRequired': '请填写对方字段',
+  'pages.system.apis.outboundDefaultValue': '默认值',
+  'pages.system.apis.outboundDefaultValuePlaceholder': '固定值，如 110 / bos_org',
+  'pages.system.apis.loadPurchaseReceiptMappingPreset': '加载采购入库默认映射',
+  'pages.system.apis.fillRemoteFromBody': '从请求体填充对方字段',
+  'pages.system.apis.fillRemoteFromBodyHint':
+    '先配好下方请求体 JSON，点此把键名写入映射「对方字段」（已有对方字段的行不改）',
+  'pages.system.apis.fillRemoteFromBodyDone': '已从请求体新增 {{count}} 个对方字段，请再选本地字段',
+  'pages.system.apis.fillRemoteFromBodyNone': '请求体没有可新增的对方字段（可能已全部在映射中）',
+  'pages.system.apis.bodyJsonPlaceholderPush':
+    '出站样例 JSON，如 {"data":{...}}；默认编码可写在样例或映射默认值里',
   'pages.system.apis.labelResponseFormat': '响应格式',
   'pages.system.apis.addFormatField': '添加字段',
   'pages.system.apis.formatKeyPlaceholder': '键（如 code、message）',
