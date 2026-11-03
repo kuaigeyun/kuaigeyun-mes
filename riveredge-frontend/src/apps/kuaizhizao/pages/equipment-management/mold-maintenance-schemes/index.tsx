@@ -29,6 +29,7 @@ import type { ColumnsType } from 'antd/es/table';
 import { UniTable } from '../../../../../components/uni-table';
 
 import { ListPageTemplate, FormModalTemplate, MODAL_CONFIG } from '../../../../../components/layout-templates';
+import CodeField from '../../../../../components/code-field';
 
 import { FormListDetailTable } from '../../../../../components/form-list-detail-table';
 
@@ -151,6 +152,7 @@ const MoldMaintenanceSchemesPage: React.FC = () => {
   const [isEdit, setIsEdit] = useState(false);
 
   const [current, setCurrent] = useState<MaintenanceScheme | null>(null);
+  const [createCodeSessionKey, setCreateCodeSessionKey] = useState(0);
 
   const [formInitialValues, setFormInitialValues] = useState<Record<string, unknown> | undefined>(
     undefined,
@@ -215,6 +217,8 @@ const MoldMaintenanceSchemesPage: React.FC = () => {
     setIsEdit(false);
 
     setCurrent(null);
+
+    setCreateCodeSessionKey((k) => k + 1);
 
     setFormInitialValues({
       is_active: true,
@@ -735,7 +739,22 @@ const MoldMaintenanceSchemesPage: React.FC = () => {
 
           <Col span={12}>
 
-            <ProFormText name="code" label={t('common.code')} rules={[{ required: true }]} />
+            <CodeField
+              key={
+                isEdit
+                  ? `mold-maint-scheme-code-edit-${current?.id ?? 'none'}`
+                  : `mold-maint-scheme-code-create-${createCodeSessionKey}`
+              }
+              pageCode="kuaizhizao-mold-maintenance-scheme"
+              name="code"
+              label={t('common.code')}
+              required={false}
+              autoGenerateOnCreate={!isEdit}
+              showGenerateButton={false}
+              documentId={isEdit ? current?.id : undefined}
+              formRef={formRef}
+              generateSessionKey={createCodeSessionKey}
+            />
 
           </Col>
 

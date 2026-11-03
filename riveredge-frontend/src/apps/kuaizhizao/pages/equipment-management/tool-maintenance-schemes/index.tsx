@@ -19,6 +19,7 @@ import {
   type FormListDetailTableHandle,
 } from '../../../../../components/form-list-detail-table';
 import { UniDropdown } from '../../../../../components/uni-dropdown';
+import CodeField from '../../../../../components/code-field';
 import { useResourcePermissions } from '../../../../../hooks/useResourcePermissions';
 import { useNewShortcut } from '../../../../../hooks/useNewShortcut';
 import { withSingleNewShortcutHint } from '../../../../../utils/globalNewShortcut';
@@ -99,6 +100,7 @@ const ToolMaintenanceSchemesPage: React.FC = () => {
   const [formInitialValues, setFormInitialValues] = useState<Record<string, unknown> | undefined>(
     undefined,
   );
+  const [createCodeSessionKey, setCreateCodeSessionKey] = useState(0);
   const [itemOptions, setItemOptions] = useState<{ label: string; value: number }[]>([]);
   const [itemQuickCreateOpen, setItemQuickCreateOpen] = useState(false);
   const itemQuickCreateTargetRef = useRef<'bulk' | number | null>(null);
@@ -161,6 +163,7 @@ const ToolMaintenanceSchemesPage: React.FC = () => {
   const handleCreate = () => {
     setIsEdit(false);
     setCurrent(null);
+    setCreateCodeSessionKey((k) => k + 1);
     setFormInitialValues({
       is_active: true,
       trigger_type: 'usage_count',
@@ -469,7 +472,22 @@ const ToolMaintenanceSchemesPage: React.FC = () => {
       >
         <Row gutter={16}>
           <Col span={12}>
-            <ProFormText name="code" label={t('common.code')} rules={[{ required: true }]} />
+            <CodeField
+              key={
+                isEdit
+                  ? `tool-maint-scheme-code-edit-${current?.id ?? 'none'}`
+                  : `tool-maint-scheme-code-create-${createCodeSessionKey}`
+              }
+              pageCode="kuaizhizao-tool-maintenance-scheme"
+              name="code"
+              label={t('common.code')}
+              required={false}
+              autoGenerateOnCreate={!isEdit}
+              showGenerateButton={false}
+              documentId={isEdit ? current?.id : undefined}
+              formRef={formRef}
+              generateSessionKey={createCodeSessionKey}
+            />
           </Col>
           <Col span={12}>
             <ProFormText name="name" label={t('common.name')} rules={[{ required: true }]} />

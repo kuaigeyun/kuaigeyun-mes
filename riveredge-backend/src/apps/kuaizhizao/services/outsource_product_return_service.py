@@ -9,6 +9,7 @@ from datetime import datetime
 from decimal import Decimal
 from typing import Dict, List, Optional
 
+from tortoise import Tortoise
 from tortoise.queryset import Q
 from tortoise.transactions import in_transaction
 
@@ -28,7 +29,10 @@ from infra.exceptions.exceptions import NotFoundError, ValidationError
 from loguru import logger
 
 from apps.kuaizhizao.utils.outsource_settlement_helpers import receipt_base_qty
-from apps.kuaizhizao.utils.outsource_work_order_state import resolve_outsource_work_order_product_unit
+from apps.kuaizhizao.utils.outsource_work_order_state import (
+    apply_outsource_work_order_receipt_reopen,
+    resolve_outsource_work_order_product_unit,
+)
 from core.utils.timezone_utils import resolve_business_datetime, today_site_str
 
 
@@ -175,11 +179,13 @@ class OutsourceProductReturnService(AppBaseService[OutsourceProductReturn]):
         created_by: int,
     ) -> OutsourceProductReturnResponse:
         async with in_transaction():
+            conn = Tortoise.get_connection("default")
+            await conn.execute_query("SET LOCAL lock_timeout = '8000'")
             owo = await OutsourceWorkOrder.filter(
                 tenant_id=tenant_id,
                 id=return_data.outsource_work_order_id,
                 deleted_at__isnull=True,
-            ).first()
+            ).select_for_update().first()
             if not owo:
                 raise NotFoundError(f"委外工单ID {return_data.outsource_work_order_id} 不存在")
 
@@ -188,6 +194,9 @@ class OutsourceProductReturnService(AppBaseService[OutsourceProductReturn]):
             )
 
             assert_outsource_work_order_capability(owo, "push_outsource_product_return")
+
+            if return_data.quantity <= 0:
+                raise ValidationError("退货数量必须大于 0")
 
             receipt = await self._resolve_receipt_for_return(tenant_id, return_data)
             await self._validate_return_quantity(tenant_id, return_data, receipt)
@@ -302,6 +311,7 @@ class OutsourceProductReturnService(AppBaseService[OutsourceProductReturn]):
                 Decimal("0"),
                 (owo.qualified_quantity or Decimal("0")) - return_data.quantity,
             )
+            apply_outsource_work_order_receipt_reopen(owo)
             await owo.save()
 
             from apps.kuaizhizao.services.inventory_service import InventoryService

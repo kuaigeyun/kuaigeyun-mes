@@ -34,6 +34,15 @@ ENTITY_MODEL_BY_RULE_CODE: Dict[str, Tuple[str, str]] = {
     "EIGHT_D_REPORT_CODE": ("apps.kuaizhizao.models.quality_8d_report", "Quality8DReport"),
     "QMS_SYSTEM_DOCUMENT_CODE": ("apps.kuaizhizao.models.qms_system_document", "QmsSystemDocument"),
     "QMS_INTERNAL_AUDIT_CODE": ("apps.kuaizhizao.models.qms_internal_audit", "QmsInternalAudit"),
+    "QMS_CORRECTIVE_ACTION_CODE": (
+        "apps.kuaizhizao.models.qms_corrective_action",
+        "QmsCorrectiveAction",
+    ),
+    "QMS_QUALITY_OBJECTIVE_CODE": (
+        "apps.kuaizhizao.models.qms_quality_objective",
+        "QmsQualityObjective",
+    ),
+    "QMS_EXTERNAL_AUDIT_CODE": ("apps.kuaizhizao.models.qms_external_audit", "QmsExternalAudit"),
     "QMS_NONCONFORMITY_REPORT_CODE": (
         "apps.kuaizhizao.models.qms_nonconformity_report",
         "QmsNonconformityReport",
@@ -51,6 +60,34 @@ ENTITY_MODEL_BY_RULE_CODE: Dict[str, Tuple[str, str]] = {
         "apps.kuaizhizao.models.equipment_acceptance",
         "EquipmentAcceptance",
     ),
+    "EQUIPMENT_INSPECTION_ITEM_CODE": (
+        "apps.kuaizhizao.models.equipment_ops",
+        "EquipmentInspectionItem",
+    ),
+    "EQUIPMENT_INSPECTION_SCHEME_CODE": (
+        "apps.kuaizhizao.models.equipment_ops",
+        "EquipmentInspectionScheme",
+    ),
+    "EQUIPMENT_MAINTENANCE_ITEM_CODE": (
+        "apps.kuaizhizao.models.equipment_ops",
+        "EquipmentMaintenanceItem",
+    ),
+    "EQUIPMENT_MAINTENANCE_SCHEME_CODE": (
+        "apps.kuaizhizao.models.equipment_ops",
+        "EquipmentMaintenanceScheme",
+    ),
+    "EQUIPMENT_PATROL_ROUTE_CODE": (
+        "apps.kuaizhizao.models.equipment_ops",
+        "EquipmentPatrolRoute",
+    ),
+    "MOLD_MAINTENANCE_ITEM_CODE": ("apps.kuaizhizao.models.mold_ops", "MoldMaintenanceItem"),
+    "MOLD_MAINTENANCE_SCHEME_CODE": ("apps.kuaizhizao.models.mold_ops", "MoldMaintenanceScheme"),
+    "MOLD_REPAIR_ITEM_CODE": ("apps.kuaizhizao.models.mold_ops", "MoldRepairItem"),
+    "MOLD_REPAIR_SCHEME_CODE": ("apps.kuaizhizao.models.mold_ops", "MoldRepairScheme"),
+    "TOOL_MAINTENANCE_ITEM_CODE": ("apps.kuaizhizao.models.tool_ops", "ToolMaintenanceItem"),
+    "TOOL_MAINTENANCE_SCHEME_CODE": ("apps.kuaizhizao.models.tool_ops", "ToolMaintenanceScheme"),
+    "TOOL_REPAIR_ITEM_CODE": ("apps.kuaizhizao.models.tool_ops", "ToolRepairItem"),
+    "TOOL_REPAIR_SCHEME_CODE": ("apps.kuaizhizao.models.tool_ops", "ToolRepairScheme"),
     "EQUIPMENT_LINE_REBIND_CODE": (
         "apps.kuaizhizao.models.equipment_line_rebind",
         "EquipmentLineRebind",

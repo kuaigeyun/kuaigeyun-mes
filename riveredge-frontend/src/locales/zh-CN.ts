@@ -2576,7 +2576,7 @@ export default {
   'components.syncFromSource.stepFetched': '拉取 {{count}} 条',
   'components.syncFromSource.stepIncrementalEmpty': '水位内无变更',
   'components.syncFromSource.completeEmpty':
-    '同步结束但未写入数据（拉取 {{fetched}} 条，跳过 {{skipped}}）。请检查物料主数据、字段映射与接口调用参数。',
+    '同步结束但未写入数据（拉取 {{fetched}} 条，跳过 {{skipped}}）。请检查同步来源接口、字段映射与接口调用参数。',
   'components.syncFromSource.syncMode': '同步方式',
   'components.syncFromSource.syncMode.manualFull': '手动全量重拉',
   'components.syncFromSource.syncMode.manualForce': '手动全量（强制）',
@@ -33723,6 +33723,54 @@ export default {
   'pages.dashboard.updateLog.entries.oqc-pull-preview-summarize-r01.title': '修复出库检验从发货通知取单报错',
   'pages.dashboard.updateLog.entries.oqc-pull-preview-summarize-r01.description':
     '补全 OQC 取单候选列表对检验辅助函数的引用，从发货通知单创建出货检验单时不再出现未定义错误。',
+  'pages.dashboard.updateLog.entries.drawing-form-material-remote-search-r01.title':
+    '图纸关联物料改为与物料管理同源搜索',
+  'pages.dashboard.updateLog.entries.drawing-form-material-remote-search-r01.description':
+    '新建/编辑图纸时关联物料不再一次性截取前几百条本地过滤；改为按编码/名称远程搜索启用中的主物料，与物料管理、SOP 选料一致，避免下拉与物料台账对不上。',
+  'pages.dashboard.updateLog.entries.drawing-mgmt-flow-station-align-r01.title':
+    '图纸管理流转与工位图纸对齐修复',
+  'pages.dashboard.updateLog.entries.drawing-mgmt-flow-station-align-r01.description':
+    '未开审核节点时提交即发布；发布接口与审核同路径不可旁路；工位端图纸/ESOP 可用性改走工序文档聚合 API，并完整展示 PDF 等工程图纸，与移动端一致。',
+  'pages.dashboard.updateLog.entries.station-docs-drawing-by-operation-r01.title':
+    '修复仅关联工序的图纸在移动端显示暂无',
+  'pages.dashboard.updateLog.entries.station-docs-drawing-by-operation-r01.description':
+    '工位/移动端工序图纸改为按物料、工艺路线、工序任一关联命中后合并展示（已发布图纸）；不再只按工单物料查找，导致只挂工序的工程图纸一直显示暂无。',
+  'pages.dashboard.updateLog.entries.material-base-unit-sync-writes-name-r01.title':
+    '修复物料基础单位显示成编码',
+  'pages.dashboard.updateLog.entries.material-base-unit-sync-writes-name-r01.description':
+    '物料同步写入基础单位时改为落单位名称（如编码 004 对应名称），并回填已误存为编码的存量；列表直出名称，不再出现 004 等类工序码。',
+  'pages.dashboard.updateLog.entries.saas-erp-connector-call-isolation-r01.title':
+    '强化 SaaS 多租户 ERP 调用隔离',
+  'pages.dashboard.updateLog.entries.saas-erp-connector-call-isolation-r01.description':
+    '接口/连接器配置本就按租户分库；出站 HTTP 不再把金蝶会话 Cookie 写入进程共享 jar，苍穹 Token 缓存按租户与连接器分键，避免多 ERP 租户互相串会话或互清令牌。',
+  'pages.dashboard.updateLog.entries.unit-sync-galaxy-bd-unit-collapse-r01.title':
+    '修复星空计量单位同步写入 0 条',
+  'pages.dashboard.updateLog.entries.unit-sync-galaxy-bd-unit-collapse-r01.description':
+    '绑定「金蝶查询计量单位」(BD_UNIT) 时，不再按物料基础单位列误去重成空；独立单位行原样映射写入，并正确回传拉取条数。',
+  'pages.dashboard.updateLog.entries.outsource-op-flow-incoming-gate-r01.title':
+    '工序委外对齐上道转入门禁',
+  'pages.dashboard.updateLog.entries.outsource-op-flow-incoming-gate-r01.description':
+    '可执行委外量与厂内报工同一套工艺流转：下达/开始/收货不可超过上道转入；收货回写工序完成量供下道转入；草稿仍可按计划预建以保留提前期。',
+  'pages.dashboard.updateLog.entries.outsource-qty-flow-gate-r01.title':
+    '修复委外数量流转门禁异常',
+  'pages.dashboard.updateLog.entries.outsource-qty-flow-gate-r01.description':
+    '满收后退货可重开再收；发料按净量（发减退）卡待发上限；收货仅合格入库并校验数量合计；退料退货加行锁；协作完工申请不再覆盖已收累计。',
+  'pages.dashboard.updateLog.entries.supplier-customer-sync-galaxy-active-filter-r01.title':
+    '修复星空供应商/客户同步成功但不写入',
+  'pages.dashboard.updateLog.entries.supplier-customer-sync-galaxy-active-filter-r01.description':
+    '供应商、客户同步绑定金蝶星空 ExecuteBillQuery 时，不再误用苍穹 status/enable 把有效行滤空；按 FDocumentStatus/FForbidStatus 判定启用态并写入 is_active。',
+  'pages.dashboard.updateLog.entries.material-sync-galaxy-active-filter-r01.title':
+    '修复星空物料同步「仅有效」拉成 0 行',
+  'pages.dashboard.updateLog.entries.material-sync-galaxy-active-filter-r01.description':
+    '绑定金蝶星空 ExecuteBillQuery 时，不再误用苍穹 status/enable 过滤；按 FDocumentStatus/FForbidStatus 判定有效，避免开启「仅有效」后源端有数却显示 fetched=0。',
+  'pages.dashboard.updateLog.entries.equipment-ops-master-code-rules-r01.title':
+    '补齐设备维保主数据编码规则',
+  'pages.dashboard.updateLog.entries.equipment-ops-master-code-rules-r01.description':
+    '计量器具、点检/保养项与方案、巡检路线及模具工装保养维修方案与项目已登记编码规则页并接入自动编号；缺种子规则已补种，新建时可正确预览与生成编码。',
+  'pages.dashboard.updateLog.entries.equipment-inspection-scheme-code-rule-r01.title':
+    '修复点检方案编码规则无法加载',
+  'pages.dashboard.updateLog.entries.equipment-inspection-scheme-code-rule-r01.description':
+    '点检方案已登记编码规则页与默认规则（DJFA+4位流水）；新建弹窗接入自动编号，系统编码规则配置可正确加载与预览。',
   'pages.dashboard.updateLog.entries.sales-order-push-fulfillable-map-r01.title':
     '修复销售订单下推与撤销审核报生产可下推变量未赋值',
   'pages.dashboard.updateLog.entries.sales-order-push-fulfillable-map-r01.description':

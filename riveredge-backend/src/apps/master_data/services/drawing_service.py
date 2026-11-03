@@ -801,7 +801,7 @@ class DrawingService:
     async def delete_drawing(tenant_id: int, drawing_uuid: str) -> None:
         drawing = await DrawingService._get_active_or_404(tenant_id, drawing_uuid)
         if (drawing.status or "") == "Editing":
-            raise ValidationError("检出中的图纸请先撤销检出再删除")
+            raise ValidationError("签出中的图纸请先撤销签出再删除")
         if (drawing.status or "") != "Draft":
             raise ValidationError("仅草稿状态图纸可删除；已发布或作废图纸只能升版，不可删除")
         drawing.deleted_at = _utcnow()
@@ -814,10 +814,11 @@ class DrawingService:
         released_by: Optional[int] = None,
         current_user: Optional[User] = None,
     ) -> EngineeringDrawingResponse:
-        drawing = await DrawingService._get_active_or_404(tenant_id, drawing_uuid)
-        if (drawing.status or "") != "Pending":
-            raise ValidationError("仅待审图纸可发布，请先提交签审")
-        return await DrawingService._publish_pending(tenant_id, drawing, released_by, current_user)
+        """与审核通过同一路径，禁止旁路 PLM 人工审核门控。"""
+        _ = released_by
+        if current_user is None:
+            raise ValidationError("发布图纸须登录用户")
+        return await DrawingService.approve_drawing(tenant_id, drawing_uuid, current_user)
 
     @staticmethod
     async def checkout_drawing(
@@ -828,9 +829,9 @@ class DrawingService:
     ) -> EngineeringDrawingResponse:
         drawing = await DrawingService._get_active_or_404(tenant_id, drawing_uuid)
         if (drawing.status or "") != "Draft":
-            raise ValidationError("仅草稿状态图纸可检出")
+            raise ValidationError("仅草稿状态图纸可签出")
         if drawing.checked_out_by:
-            raise ValidationError(f"图纸已被 {drawing.checked_out_by_name or drawing.checked_out_by} 检出")
+            raise ValidationError(f"图纸已被 {drawing.checked_out_by_name or drawing.checked_out_by} 签出")
         drawing.status = "Editing"
         drawing.checked_out_by = int(current_user.id)
         drawing.checked_out_by_name = operator_name_from_user(current_user) or None
@@ -847,7 +848,7 @@ class DrawingService:
         current_user: User,
     ) -> EngineeringDrawingResponse:
         drawing = await DrawingService._get_active_or_404(tenant_id, drawing_uuid)
-        DrawingService._require_checkout_owner(drawing, current_user, action="检入")
+        DrawingService._require_checkout_owner(drawing, current_user, action="签入")
         DrawingService._clear_checkout(drawing)
         drawing.status = "Draft"
         apply_update_audit(drawing, current_user)
@@ -861,7 +862,7 @@ class DrawingService:
         current_user: User,
     ) -> EngineeringDrawingResponse:
         drawing = await DrawingService._get_active_or_404(tenant_id, drawing_uuid)
-        DrawingService._require_checkout_owner(drawing, current_user, action="撤销检出")
+        DrawingService._require_checkout_owner(drawing, current_user, action="撤销签出")
         DrawingService._clear_checkout(drawing)
         drawing.status = "Draft"
         apply_update_audit(drawing, current_user)
@@ -888,34 +889,38 @@ class DrawingService:
     ) -> EngineeringDrawingResponse:
         drawing = await DrawingService._get_active_or_404(tenant_id, drawing_uuid)
         if (drawing.status or "") != "Draft":
-            raise ValidationError("仅已检入的草稿可提交签审")
+            raise ValidationError("仅已签入的草稿可提交签审")
         if not str(drawing.file_uuid or "").strip():
             raise ValidationError("提交前须上传主文件")
         await DrawingService._require_change_summary_if_revision(tenant_id, drawing)
+
+        # 未开启审核节点：与体系文件一致，提交即发布（移动端/工位只认 Released）
+        if not await AuditBindingService.is_audit_enabled(tenant_id, AUDIT_NODE):
+            return await DrawingService._publish_pending(
+                tenant_id, drawing, int(current_user.id), current_user
+            )
 
         drawing.status = "Pending"
         drawing.submitted_at = resolve_business_datetime()
         apply_update_audit(drawing, current_user)
         await drawing.save()
 
-        approval_instance = None
-        if await AuditBindingService.is_audit_enabled(tenant_id, AUDIT_NODE):
-            approval_instance = await ApprovalInstanceService.start_approval_for_node(
-                tenant_id=tenant_id,
-                user_id=current_user.id,
-                node_key=AUDIT_NODE,
-                entity_type=ENTITY_TYPE,
-                entity_id=drawing.id,
-                entity_uuid=str(drawing.uuid),
-                title=f"工程图纸审核 {drawing.code}-{drawing.revision}",
-                content=drawing.name,
-                business_type=drawing.drawing_type or "",
-                send_notification=True,
+        approval_instance = await ApprovalInstanceService.start_approval_for_node(
+            tenant_id=tenant_id,
+            user_id=current_user.id,
+            node_key=AUDIT_NODE,
+            entity_type=ENTITY_TYPE,
+            entity_id=drawing.id,
+            entity_uuid=str(drawing.uuid),
+            title=f"工程图纸审核 {drawing.code}-{drawing.revision}",
+            content=drawing.name,
+            business_type=drawing.drawing_type or "",
+            send_notification=True,
+        )
+        if approval_instance is None:
+            raise ValidationError(
+                f"审核已开启但未找到可用审批流程，请检查 {AUDIT_NODE} 绑定"
             )
-            if approval_instance is None:
-                raise ValidationError(
-                    f"审核已开启但未找到可用审批流程，请检查 {AUDIT_NODE} 绑定"
-                )
 
         from apps.kuaiplm.services.plm_audit_flow_sync import submit_instance_auto_passed
         from apps.kuaiplm.services.plm_pending_approval_reminder_service import (
@@ -1083,12 +1088,12 @@ class DrawingService:
         action: str,
     ) -> None:
         if (drawing.status or "") != "Editing":
-            raise ValidationError(f"请先检出后再{action}")
+            raise ValidationError(f"请先签出后再{action}")
         if current_user is None:
-            raise ValidationError(f"请先检出后再{action}")
+            raise ValidationError(f"请先签出后再{action}")
         if drawing.checked_out_by != int(current_user.id):
             owner = drawing.checked_out_by_name or str(drawing.checked_out_by)
-            raise ValidationError(f"图纸已被 {owner} 检出，无法{action}")
+            raise ValidationError(f"图纸已被 {owner} 签出，无法{action}")
 
     @staticmethod
     async def obsolete_drawing(

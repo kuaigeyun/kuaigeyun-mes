@@ -411,10 +411,24 @@ class MaterialSyncService:
                     from core.services.integration.kingdee_cosmic_material_inventory_info import (
                         apply_inventory_tracking_to_material_rows,
                     )
+                    from core.services.integration.kingdee_galaxy_material_active import (
+                        filter_galaxy_material_rows_active,
+                        is_galaxy_execute_bill_query_path,
+                        is_galaxy_material_row_active,
+                    )
+
+                    path_for_active = last_source_api_path.replace("\\", "/")
+                    is_cosmic_material = "/bd_material/batchquery" in path_for_active
+                    is_galaxy_material = is_galaxy_execute_bill_query_path(path_for_active)
 
                     out = rows
+                    # 苍穹看 status/enable；星空看 FDocumentStatus/FForbidStatus。
+                    # 禁止对星空行套用苍穹过滤器，否则「仅有效」会把全部行滤成 fetched=0。
                     if req.active_only:
-                        out = filter_cosmic_material_rows_active(out)
+                        if is_cosmic_material:
+                            out = filter_cosmic_material_rows_active(out)
+                        elif is_galaxy_material:
+                            out = filter_galaxy_material_rows_active(out)
                     if org_allowed is not None:
                         from core.services.integration.kingdee_cosmic_material_org_scope import (
                             filter_cosmic_material_rows_by_org_numbers,
@@ -430,7 +444,12 @@ class MaterialSyncService:
                         if not isinstance(row, dict):
                             continue
                         item = dict(row)
-                        item["sync_is_active"] = is_cosmic_material_row_active(item)
+                        if is_cosmic_material:
+                            item["sync_is_active"] = is_cosmic_material_row_active(item)
+                        elif is_galaxy_material:
+                            item["sync_is_active"] = is_galaxy_material_row_active(item)
+                        else:
+                            item["sync_is_active"] = True
                         stamped.append(item)
                     return stamped
 
