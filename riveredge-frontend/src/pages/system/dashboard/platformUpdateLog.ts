@@ -60,6 +60,14 @@ export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
       'pages.dashboard.updateLog.entries.wecom-h5-reopen-any-page-r02.description',
   },
   {
+    id: 'print-pdf-online-load-timeout-r05',
+    date: '2026-11-03',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.print-pdf-online-load-timeout-r05.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.print-pdf-online-load-timeout-r05.description',
+  },
+  {
     id: 'print-pdf-emulate-media-regression-r04',
     date: '2026-11-03',
     type: 'fix',

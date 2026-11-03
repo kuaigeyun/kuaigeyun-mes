@@ -38,6 +38,25 @@ _NAMED_PAPER_SIZE_MM: dict[str, tuple[float, float]] = {
 }
 
 
+_RELATIVE_ASSET_IN_HTML_RE = re.compile(
+    r"(?:\bsrc|\bhref)\s*=\s*[\"']/(?!/)",
+    re.IGNORECASE,
+)
+_RELATIVE_CSS_URL_RE = re.compile(
+    r"url\(\s*[\"']?/(?!/)",
+    re.IGNORECASE,
+)
+
+
+def should_inject_base_href_for_pdf(html_string: str) -> bool:
+    """打印 HTML 已内联 data URL 时不注入 base，避免 Chromium 去拉 BASE_URL 外链。"""
+    if not html_string:
+        return False
+    if _RELATIVE_ASSET_IN_HTML_RE.search(html_string):
+        return True
+    return _RELATIVE_CSS_URL_RE.search(html_string) is not None
+
+
 def inject_base_href_for_playwright(html_string: str, base_url: str) -> str:
     if not base_url:
         return html_string
@@ -184,6 +203,14 @@ def prepare_html_for_playwright_pdf(
     if strip_page_margin_boxes:
         out = strip_chromium_risky_print_margin_boxes(out)
     return out
+
+
+def _is_playwright_set_content_timeout(error: BaseException) -> bool:
+    msg = str(error) or ""
+    low = msg.lower()
+    return "set_content" in low and (
+        "timeout" in low or 'waiting until "load"' in low or "waiting until 'load'" in low
+    )
 
 
 def _is_playwright_target_crashed(error: BaseException) -> bool:
@@ -369,14 +396,27 @@ async def _html_to_pdf_once(
         try:
             page = await browser.new_page()
 
+            async def _abort_non_inline_resource(route) -> None:
+                url = (route.request.url or "").strip().lower()
+                if url.startswith(("data:", "about:", "blob:")):
+                    await route.continue_()
+                    return
+                await route.abort()
+
+            await page.route("**/*", _abort_non_inline_resource)
+
             if os.environ.get("RIVEREDGE_PRINT_DEBUG", "").strip().lower() in ("1", "true", "yes"):
                 debug_path = os.path.join(os.getcwd(), "debug_last_print.html")
                 with open(debug_path, "w", encoding="utf-8") as f:
                     f.write(html_for_playwright)
                 logger.info("DEBUG: Final HTML captured to {}", debug_path)
 
-            # 静态 HTML 用 load；networkidle 易因长连接挂起。
-            await page.set_content(html_for_playwright, wait_until="load")
+            # 勿用 load：线上 BASE_URL 外链（字体/未内联图）子进程拉不到会一直等。
+            await page.set_content(
+                html_for_playwright,
+                wait_until="domcontentloaded",
+                timeout=45_000,
+            )
             # page.pdf() 已按打印介质排版；单独 emulate_media 在部分 Chromium 上会 Target crashed。
             # 不再 page.evaluate(document.fonts.ready)：大图场景下 evaluate 也可能崩溃。
 
@@ -418,10 +458,11 @@ async def html_to_pdf_bytes_playwright_async(html_string: str) -> bytes:
     if not base_url:
         host = "localhost" if settings.HOST == "0.0.0.0" else settings.HOST
         base_url = f"http://{host}:{settings.PORT}"
-    html_for_playwright = inject_base_href_for_playwright(
-        prepare_html_for_playwright_pdf(html_string),
-        base_url,
-    )
+    prepared = prepare_html_for_playwright_pdf(html_string)
+    if should_inject_base_href_for_pdf(prepared):
+        html_for_playwright = inject_base_href_for_playwright(prepared, base_url)
+    else:
+        html_for_playwright = prepared
     page_size = parse_css_page_size(html_for_playwright)
 
     try:
@@ -431,22 +472,32 @@ async def html_to_pdf_bytes_playwright_async(html_string: str) -> bytes:
             launch_args=launch_args,
         )
     except Exception as first_error:
+        if _is_playwright_set_content_timeout(first_error):
+            diag = describe_print_html_for_error(html_string)
+            detail = str(first_error).strip() or type(first_error).__name__
+            raise RuntimeError(
+                "打印 PDF 失败：Chromium 加载 HTML 超时。"
+                f"（{diag}；{detail}）。"
+                "线上常见原因：模板仍引用站点 BASE_URL 下未内联的图片或字体，"
+                "打印子进程访问公网域名失败或挂起；与服务器内存无关。"
+            ) from first_error
         if not _is_playwright_target_crashed(first_error):
             raise
         logger.warning(
             "打印 PDF Chromium 渲染失败，将更强缩略内嵌图后重试: {}",
             first_error,
         )
-        html_retry = inject_base_href_for_playwright(
-            prepare_html_for_playwright_pdf(
-                html_string,
-                max_side=256,
-                max_b64_chars=80_000,
-                force_all=True,
-                strip_page_margin_boxes=True,
-            ),
-            base_url,
+        prepared_retry = prepare_html_for_playwright_pdf(
+            html_string,
+            max_side=256,
+            max_b64_chars=80_000,
+            force_all=True,
+            strip_page_margin_boxes=True,
         )
+        if should_inject_base_href_for_pdf(prepared_retry):
+            html_retry = inject_base_href_for_playwright(prepared_retry, base_url)
+        else:
+            html_retry = prepared_retry
         try:
             return await _html_to_pdf_once(
                 html_retry,

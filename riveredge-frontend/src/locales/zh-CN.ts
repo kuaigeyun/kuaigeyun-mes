@@ -13687,6 +13687,10 @@ export default {
     '库存台账支持库存单位与基本单位双计量',
   'pages.dashboard.updateLog.entries.dual-inventory-unit-ledger-r01.description':
     '物料可单独指定库存单位；批次与即时库存同时展示库存数量与基本数量；金蝶库存同步分别写入 qty 与 baseqty。',
+  'pages.dashboard.updateLog.entries.print-pdf-online-load-timeout-r05.title':
+    '线上保存 PDF 不再卡在 load',
+  'pages.dashboard.updateLog.entries.print-pdf-online-load-timeout-r05.description':
+    '打印子进程改用 domcontentloaded、阻断未内联外链，无相对路径时不注入 base href，避免线上等 BASE_URL 资源挂起。',
   'pages.dashboard.updateLog.entries.print-pdf-emulate-media-regression-r04.title':
     '保存为 PDF 回退错误引擎改动',
   'pages.dashboard.updateLog.entries.print-pdf-emulate-media-regression-r04.description':
