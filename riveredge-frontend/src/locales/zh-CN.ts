@@ -33730,6 +33730,14 @@ export default {
     '修复星空计量单位同步写入 0 条',
   'pages.dashboard.updateLog.entries.unit-sync-galaxy-bd-unit-collapse-r01.description':
     '绑定「金蝶查询计量单位」(BD_UNIT) 时，不再按物料基础单位列误去重成空；独立单位行原样映射写入，并正确回传拉取条数。',
+  'pages.dashboard.updateLog.entries.outsource-op-flow-incoming-gate-r01.title':
+    '工序委外对齐上道转入门禁',
+  'pages.dashboard.updateLog.entries.outsource-op-flow-incoming-gate-r01.description':
+    '可执行委外量与厂内报工同一套工艺流转：下达/开始/收货不可超过上道转入；收货回写工序完成量供下道转入；草稿仍可按计划预建以保留提前期。',
+  'pages.dashboard.updateLog.entries.outsource-qty-flow-gate-r01.title':
+    '修复委外数量流转门禁异常',
+  'pages.dashboard.updateLog.entries.outsource-qty-flow-gate-r01.description':
+    '满收后退货可重开再收；发料按净量（发减退）卡待发上限；收货仅合格入库并校验数量合计；退料退货加行锁；协作完工申请不再覆盖已收累计。',
   'pages.dashboard.updateLog.entries.supplier-customer-sync-galaxy-active-filter-r01.title':
     '修复星空供应商/客户同步成功但不写入',
   'pages.dashboard.updateLog.entries.supplier-customer-sync-galaxy-active-filter-r01.description':

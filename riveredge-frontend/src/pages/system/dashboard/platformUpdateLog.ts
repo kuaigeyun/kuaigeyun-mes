@@ -44,7 +44,21 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
-<<<<<<< HEAD
+    id: 'outsource-op-flow-incoming-gate-r01',
+    date: '2026-11-03',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.outsource-op-flow-incoming-gate-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.outsource-op-flow-incoming-gate-r01.description',
+  },
+  {
+    id: 'outsource-qty-flow-gate-r01',
+    date: '2026-11-03',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.outsource-qty-flow-gate-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.outsource-qty-flow-gate-r01.description',
+  },
+  {
     id: 'supplier-customer-sync-galaxy-active-filter-r01',
     date: '2026-11-03',
     type: 'fix',
@@ -124,7 +138,8 @@ export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
     titleKey: 'pages.dashboard.updateLog.entries.equipment-inspection-scheme-code-rule-r01.title',
     descriptionKey:
       'pages.dashboard.updateLog.entries.equipment-inspection-scheme-code-rule-r01.description',
-=======
+  },
+  {
     id: 'wecom-h5-keep-page-r03',
     date: '2026-11-03',
     type: 'fix',
@@ -211,7 +226,6 @@ export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
     titleKey: 'pages.dashboard.updateLog.entries.mobile-auth-restore-1031-r01.title',
     descriptionKey:
       'pages.dashboard.updateLog.entries.mobile-auth-restore-1031-r01.description',
->>>>>>> dbe0e4a44716060d1ebe68dda8014e2a410f8091
   },
   {
     id: 'sales-order-push-fulfillable-map-r01',
@@ -244,8 +258,6 @@ export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
     titleKey: 'pages.dashboard.updateLog.entries.po-receipt-payable-recognition-alias-r01.title',
     descriptionKey:
       'pages.dashboard.updateLog.entries.po-receipt-payable-recognition-alias-r01.description',
-<<<<<<< HEAD
-=======
   },
   {
     id: 'role-functional-domain-save-r01',
@@ -254,7 +266,6 @@ export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
     titleKey: 'pages.dashboard.updateLog.entries.role-functional-domain-save-r01.title',
     descriptionKey:
       'pages.dashboard.updateLog.entries.role-functional-domain-save-r01.description',
->>>>>>> dbe0e4a44716060d1ebe68dda8014e2a410f8091
   },
   {
     id: 'gl-tax-settings-orm-bridge-r01',

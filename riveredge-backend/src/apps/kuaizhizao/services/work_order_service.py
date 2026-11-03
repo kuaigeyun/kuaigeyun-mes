@@ -5088,6 +5088,7 @@ class WorkOrderService(AppBaseService[WorkOrder]):
             if not supplier:
                 missing_supplier.append(op.operation_name or str(op.id))
                 continue
+            # 下达时仅按计划量预建草稿（提前期）；真正占用上道转入在委外下达/收货时硬卡
             qty = Decimal(str(work_order.quantity or 0)) - Decimal(str(op.completed_quantity or 0))
             if qty <= 0:
                 continue
