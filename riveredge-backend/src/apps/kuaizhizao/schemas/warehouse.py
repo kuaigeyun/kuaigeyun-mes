@@ -740,7 +740,6 @@ class SalesDeliveryBase(BaseSchema):
         None,
         max_length=32,
         description="立账策略（应收确认时点）",
-        alias="revenueRecognition",
     )
     warehouse_id: int = Field(..., description="出库仓库ID")
     warehouse_name: str = Field(..., max_length=100, description="出库仓库名称")
@@ -939,7 +938,6 @@ class PurchaseReceiptBase(BaseSchema):
         None,
         max_length=32,
         description="立账策略（应付确认时点）",
-        alias="payableRecognition",
     )
     buyer_id: Optional[int] = Field(None, description="采购员用户ID")
     buyer_name: Optional[str] = Field(None, max_length=100, description="采购员姓名")
@@ -1122,7 +1120,6 @@ class SalesReturnBase(BaseSchema):
         None,
         max_length=32,
         description="立账策略（应收确认时点）",
-        alias="revenueRecognition",
     )
     warehouse_id: int = Field(..., description="退货入库仓库ID")
     warehouse_name: str = Field(..., max_length=100, description="退货入库仓库名称")
@@ -1273,7 +1270,6 @@ class PurchaseReturnBase(BaseSchema):
         None,
         max_length=32,
         description="立账策略（应付确认时点）",
-        alias="payableRecognition",
     )
     warehouse_id: int = Field(..., description="退货出库仓库ID")
     warehouse_name: str = Field(..., max_length=100, description="退货出库仓库名称")

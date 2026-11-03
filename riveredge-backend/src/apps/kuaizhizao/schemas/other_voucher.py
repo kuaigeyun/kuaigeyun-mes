@@ -64,7 +64,6 @@ class OtherIncomeCreate(BaseSchema):
         None,
         max_length=32,
         description="立账策略（应收确认时点）",
-        alias="revenueRecognition",
     )
     lines: List[OtherVoucherLineInput]
 
@@ -93,7 +92,6 @@ class OtherIncomeUpdate(BaseSchema):
     revenue_recognition: Optional[str] = Field(
         None,
         max_length=32,
-        alias="revenueRecognition",
     )
     lines: Optional[List[OtherVoucherLineInput]] = None
 
@@ -126,7 +124,6 @@ class OtherExpenseCreate(BaseSchema):
         None,
         max_length=32,
         description="立账策略（应付确认时点）",
-        alias="payableRecognition",
     )
     lines: List[OtherVoucherLineInput]
 
@@ -156,7 +153,6 @@ class OtherExpenseUpdate(BaseSchema):
     payable_recognition: Optional[str] = Field(
         None,
         max_length=32,
-        alias="payableRecognition",
     )
     lines: Optional[List[OtherVoucherLineInput]] = None
 
@@ -198,7 +194,6 @@ class OtherIncomeResponse(BaseSchema):
     revenue_recognition: Optional[str] = Field(
         None,
         max_length=32,
-        alias="revenueRecognition",
     )
     created_at: Optional[datetime] = None
     updated_at: Optional[datetime] = None
@@ -241,7 +236,6 @@ class OtherExpenseResponse(BaseSchema):
     payable_recognition: Optional[str] = Field(
         None,
         max_length=32,
-        alias="payableRecognition",
     )
     created_at: Optional[datetime] = None
     updated_at: Optional[datetime] = None

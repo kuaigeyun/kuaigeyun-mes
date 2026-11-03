@@ -10925,6 +10925,7 @@ class PurchaseReceiptService(AppBaseService[PurchaseReceipt]):
                     tax_rate=po_tax_pct if po_tax_pct > 0 else None,
                     currency=str(getattr(primary, "currency", None) or "CNY").strip() or "CNY",
                     pay_mode=getattr(primary, "payment_method_code", None),
+                    payable_recognition=getattr(primary, "payable_recognition", None),
                     warehouse_id=header_wh_id,
                     warehouse_name=header_wh_name or await _resolve_warehouse_name_by_id(
                         tenant_id, header_wh_id

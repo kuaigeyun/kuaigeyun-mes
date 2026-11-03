@@ -13683,6 +13683,14 @@ export default {
   'app.kuaizhizao.purchaseReceipt.orderTypeStandard': '标准采购入库单',
   'app.kuaizhizao.purchaseReceipt.orderTypeAsset': '资产采购入库单',
   'app.kuaizhizao.purchaseReceipt.orderTypeRequired': '请选择采购入库类型',
+  'pages.dashboard.updateLog.entries.mobile-login-401-detail-r01.title':
+    '移动端登录失败提示修复',
+  'pages.dashboard.updateLog.entries.mobile-login-401-detail-r01.description':
+    '修复移动端账密/企微登录失败时只显示英文 Request failed with status code 401、并把登录失败误当成会话过期踢出的问题；现展示后端真实原因（如用户名或密码错误），公开登录接口不再附带旧令牌。',
+  'pages.dashboard.updateLog.entries.po-receipt-payable-recognition-alias-r01.title':
+    '采购入库继承立账策略',
+  'pages.dashboard.updateLog.entries.po-receipt-payable-recognition-alias-r01.description':
+    '修复采购订单立账策略因接口字段别名无法落库/回显，导致下推采购入库始终显示组织默认「以采购入库确认为准」；下推时显式带入订单立账策略。已生成的错误单据请改订单后重新下推或手工更正入库单。',
   'pages.dashboard.updateLog.entries.gl-tax-settings-orm-bridge-r01.title':
     '税务管理进项认证 ORM 修复',
   'pages.dashboard.updateLog.entries.gl-tax-settings-orm-bridge-r01.description':

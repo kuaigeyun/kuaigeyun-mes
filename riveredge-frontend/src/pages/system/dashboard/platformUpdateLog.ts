@@ -44,6 +44,22 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'mobile-login-401-detail-r01',
+    date: '2026-11-03',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.mobile-login-401-detail-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.mobile-login-401-detail-r01.description',
+  },
+  {
+    id: 'po-receipt-payable-recognition-alias-r01',
+    date: '2026-11-03',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.po-receipt-payable-recognition-alias-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.po-receipt-payable-recognition-alias-r01.description',
+  },
+  {
     id: 'gl-tax-settings-orm-bridge-r01',
     date: '2026-11-03',
     type: 'fix',
