@@ -4,7 +4,7 @@
  * SyncPushHub 内嵌时设 embedded。
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, App, Button, Checkbox, Empty, Flex, Modal, Select, Space, Table, Typography } from 'antd';
+import { Alert, App, Button, Checkbox, Empty, Flex, Modal, Select, Space, Switch, Table, Typography } from 'antd';
 import { DeleteOutlined, PlusOutlined } from '@ant-design/icons';
 import type { TableColumnsType } from 'antd';
 import { useTranslation } from 'react-i18next';
@@ -59,6 +59,8 @@ export interface DocumentPushTargetBinding {
   dataset_uuid?: string;
   /** 仅点过确认保存的目标。缺省的历史行不展示。 */
   user_saved?: boolean;
+  /** 是否推送；关闭后自动外推/列表推送按钮/详情外推记录均关闭。缺省 true。 */
+  push_enabled?: boolean;
 }
 
 export interface DocumentPushBindingState {
@@ -178,6 +180,7 @@ export function DocumentPushBatchPanel<T extends { id: number }>({
   const [saveApiUuids, setSaveApiUuids] = useState<Record<string, string | undefined>>({});
   const [syncMode, setSyncMode] = useState<string>('manual_full');
   const [targetModes, setTargetModes] = useState<Record<string, 'auto' | 'manual'>>({});
+  const [targetPushEnabled, setTargetPushEnabled] = useState<Record<string, boolean>>({});
   const [targetActionMap, setTargetActionMap] = useState<Record<string, string[]>>({});
   const [destinationKinds, setDestinationKinds] = useState<Record<string, 'api' | 'data_source'>>({});
   const [dataSourceUuids, setDataSourceUuids] = useState<Record<string, string | undefined>>({});
@@ -209,6 +212,7 @@ export function DocumentPushBatchPanel<T extends { id: number }>({
     connection?: string;
     api?: string;
     mode: 'auto' | 'manual';
+    pushEnabled: boolean;
     actions: string[];
     destination: 'api' | 'data_source';
     dataSourceUuid?: string;
@@ -216,6 +220,7 @@ export function DocumentPushBatchPanel<T extends { id: number }>({
   const scheduleIntervalRef = useRef(15);
   const rememberBindingRef = useRef(true);
   const targetModesRef = useRef<Record<string, 'auto' | 'manual'>>({});
+  const targetPushEnabledRef = useRef<Record<string, boolean>>({});
   const destinationKindsRef = useRef<Record<string, 'api' | 'data_source'>>({});
   const dataSourceUuidsRef = useRef<Record<string, string | undefined>>({});
   const datasetUuidsRef = useRef<Record<string, string | undefined>>({});
@@ -233,6 +238,7 @@ export function DocumentPushBatchPanel<T extends { id: number }>({
   scheduleIntervalRef.current = scheduleIntervalMinutes;
   rememberBindingRef.current = rememberBinding;
   targetModesRef.current = targetModes;
+  targetPushEnabledRef.current = targetPushEnabled;
   destinationKindsRef.current = destinationKinds;
   dataSourceUuidsRef.current = dataSourceUuids;
   datasetUuidsRef.current = datasetUuids;
@@ -405,6 +411,7 @@ export function DocumentPushBatchPanel<T extends { id: number }>({
         );
         setTargetProfiles(rows.map((row) => row.target_profile).filter(Boolean));
         const modes: Record<string, 'auto' | 'manual'> = {};
+        const enabledMap: Record<string, boolean> = {};
         const actions: Record<string, string[]> = {};
         const kinds: Record<string, 'api' | 'data_source'> = {};
         const sources: Record<string, string | undefined> = {};
@@ -412,6 +419,7 @@ export function DocumentPushBatchPanel<T extends { id: number }>({
         const apis: Record<string, string | undefined> = {};
         for (const row of rows) {
           modes[row.target_profile] = row.push_mode === 'manual' ? 'manual' : 'auto';
+          enabledMap[row.target_profile] = row.push_enabled !== false;
           actions[row.target_profile] = row.trigger_actions?.length
             ? row.trigger_actions
             : binding.trigger_actions || [];
@@ -422,6 +430,7 @@ export function DocumentPushBatchPanel<T extends { id: number }>({
           if (row.save_api_uuid) apis[row.target_profile] = row.save_api_uuid;
         }
         setTargetModes(modes);
+        setTargetPushEnabled(enabledMap);
         setTargetActionMap(actions);
         setDestinationKinds(kinds);
         setDataSourceUuids(sources);
@@ -569,17 +578,22 @@ export function DocumentPushBatchPanel<T extends { id: number }>({
       const allowed = new Set(profileOptionsRef.current.map((o) => o.value));
       const onlyProfile = pushOnlyProfileRef.current;
       // 设置弹窗内推送：onlyProfile 可能仍是 pending，尚未写入 targetProfiles
-      const profiles = onlyProfile
-        ? allowed.has(onlyProfile)
-          ? [onlyProfile]
-          : []
-        : targetProfilesRef.current.filter(
-            (p) => p && allowed.has(p) && (targetModesRef.current[p] ?? 'auto') === 'manual',
-          );
+      const profiles = (
+        onlyProfile
+          ? allowed.has(onlyProfile)
+            ? [onlyProfile]
+            : []
+          : targetProfilesRef.current.filter(
+              (p) => p && allowed.has(p) && (targetModesRef.current[p] ?? 'auto') === 'manual',
+            )
+      ).filter((p) => targetPushEnabledRef.current[p] !== false);
       if (!profiles.length) {
         Modal.warning({
           title,
-          content: t('app.kuaizhizao.documentPush.batch.needTargetProfile'),
+          content:
+            onlyProfile && targetPushEnabledRef.current[onlyProfile] === false
+              ? t('app.kuaizhizao.documentPush.batch.pushEnabledOffHint')
+              : t('app.kuaizhizao.documentPush.batch.needTargetProfile'),
         });
         return;
       }
@@ -635,6 +649,7 @@ export function DocumentPushBatchPanel<T extends { id: number }>({
             return {
               target_profile: profile,
               push_mode: mode,
+              push_enabled: targetPushEnabledRef.current[profile] !== false,
               destination_kind: destinationKindsRef.current[profile] ?? 'api',
               data_source_uuid:
                 (destinationKindsRef.current[profile] ?? 'api') === 'data_source'
@@ -659,7 +674,11 @@ export function DocumentPushBatchPanel<T extends { id: number }>({
             };
           });
           const autoActions = [
-            ...new Set(bound.flatMap((row) => row.trigger_actions)),
+            ...new Set(
+              bound
+                .filter((row) => row.push_enabled !== false)
+                .flatMap((row) => row.trigger_actions),
+            ),
           ];
           await saveBinding({
             targets: bound,
@@ -675,35 +694,37 @@ export function DocumentPushBatchPanel<T extends { id: number }>({
         let skipped = 0;
         let failed = 0;
         const errors: string[] = [];
+        const alreadyPushedIds: number[] = [];
+        const buildTargets = () =>
+          profiles.map((profile) => ({
+            target_profile: profile,
+            destination_kind: destinationKindsRef.current[profile] ?? 'api',
+            data_source_uuid:
+              (destinationKindsRef.current[profile] ?? 'api') === 'data_source'
+                ? dataSourceUuidsRef.current[profile]
+                : undefined,
+            dataset_uuid:
+              (destinationKindsRef.current[profile] ?? 'api') === 'data_source'
+                ? datasetUuidsRef.current[profile]
+                : undefined,
+            connection_code:
+              kingdeeProfiles.includes(profile) &&
+              (destinationKindsRef.current[profile] ?? 'api') === 'api'
+                ? conn
+                : undefined,
+            save_api_uuid:
+              kingdeeProfiles.includes(profile) &&
+              (destinationKindsRef.current[profile] ?? 'api') === 'api'
+                ? pickSaveApiUuidForProfile(profile, apiUuid)
+                : undefined,
+          }));
 
         for (const id of ids) {
           try {
-            const targets = profiles.map((profile) => ({
-              target_profile: profile,
-              destination_kind: destinationKindsRef.current[profile] ?? 'api',
-              data_source_uuid:
-                (destinationKindsRef.current[profile] ?? 'api') === 'data_source'
-                  ? dataSourceUuidsRef.current[profile]
-                  : undefined,
-              dataset_uuid:
-                (destinationKindsRef.current[profile] ?? 'api') === 'data_source'
-                  ? datasetUuidsRef.current[profile]
-                  : undefined,
-              connection_code:
-                kingdeeProfiles.includes(profile) &&
-                (destinationKindsRef.current[profile] ?? 'api') === 'api'
-                  ? conn
-                  : undefined,
-              save_api_uuid:
-                kingdeeProfiles.includes(profile) &&
-                (destinationKindsRef.current[profile] ?? 'api') === 'api'
-                  ? pickSaveApiUuidForProfile(profile, apiUuid)
-                  : undefined,
-            }));
             const result = await pushDocumentExternal({
               source_type: sourceType,
               source_id: id,
-              targets,
+              targets: buildTargets(),
               dry_run: false,
             });
             if (result.multi) {
@@ -715,6 +736,8 @@ export function DocumentPushBatchPanel<T extends { id: number }>({
                   errors.push(
                     `${id}/${one.target_profile}: ${one.message || t(failedTitleKey)}`,
                   );
+                } else if (one.skipped && String(one.message || '').includes('已推送')) {
+                  alreadyPushedIds.push(id);
                 }
               }
             } else if (result.success === false) {
@@ -722,6 +745,9 @@ export function DocumentPushBatchPanel<T extends { id: number }>({
               errors.push(`${id}: ${result.message || t(failedTitleKey)}`);
             } else if (result.skipped) {
               skipped += 1;
+              if (String(result.message || '').includes('已推送')) {
+                alreadyPushedIds.push(id);
+              }
             } else {
               created += 1;
             }
@@ -733,6 +759,73 @@ export function DocumentPushBatchPanel<T extends { id: number }>({
         }
 
         const notify = embedded ? messageApi : null;
+        const uniqueAlreadyPushed = [...new Set(alreadyPushedIds)];
+        if (
+          sourceType === 'purchase_receipt' &&
+          uniqueAlreadyPushed.length > 0 &&
+          created === 0 &&
+          failed === 0
+        ) {
+          const confirmed = await new Promise<boolean>((resolve) => {
+            Modal.confirm({
+              title: t('app.kuaizhizao.warehouseInbound.msg.externalPushRepushTitle'),
+              content: t('app.kuaizhizao.warehouseInbound.msg.externalPushRepushConfirm', {
+                reason: t(skippedHintKey, { skipped: uniqueAlreadyPushed.length }),
+              }),
+              okText: t('app.kuaizhizao.warehouseInbound.action.repush'),
+              onOk: () => resolve(true),
+              onCancel: () => resolve(false),
+            });
+          });
+          if (confirmed) {
+            let forceCreated = 0;
+            let forceFailed = 0;
+            const forceErrors: string[] = [];
+            for (const id of uniqueAlreadyPushed) {
+              try {
+                const result = await pushDocumentExternal({
+                  source_type: sourceType,
+                  source_id: id,
+                  targets: buildTargets(),
+                  dry_run: false,
+                  force: true,
+                });
+                if (result.multi) {
+                  forceCreated += Number(result.created || 0);
+                  forceFailed += Number(result.failed || 0);
+                  for (const one of result.results || []) {
+                    if (one.success === false) {
+                      forceErrors.push(
+                        `${id}/${one.target_profile}: ${one.message || t(failedTitleKey)}`,
+                      );
+                    }
+                  }
+                } else if (result.success === false) {
+                  forceFailed += 1;
+                  forceErrors.push(`${id}: ${result.message || t(failedTitleKey)}`);
+                } else if (!result.skipped) {
+                  forceCreated += 1;
+                }
+              } catch (err: unknown) {
+                forceFailed += 1;
+                const msg = err instanceof Error ? err.message : String(err || '');
+                forceErrors.push(`${id}: ${msg || t(failedTitleKey)}`);
+              }
+            }
+            if (forceFailed > 0 && forceCreated === 0) {
+              const detail = forceErrors.slice(0, 5).join('\n') || t(failedTitleKey);
+              if (notify) notify.error(detail);
+              else Modal.error({ title: t(failedTitleKey), content: detail });
+              return;
+            }
+            const title = t('app.kuaizhizao.warehouseInbound.msg.externalPushRepushSuccess');
+            if (notify) notify.success(title);
+            else Modal.success({ title });
+            onComplete?.();
+            onClose();
+            return;
+          }
+        }
         if (failed > 0 && created === 0) {
           const detail = errors.slice(0, 5).join('\n') || t(failedTitleKey);
           if (notify) notify.error(detail);
@@ -965,6 +1058,10 @@ export function DocumentPushBatchPanel<T extends { id: number }>({
       if (!p || !allowedProfileSet.has(p)) {
         return t('app.kuaizhizao.documentPush.batch.needTargetProfile');
       }
+      // 关闭「是否推送」时仍允许保存，不强制校验连接器/接口
+      if (targetPushEnabled[p] === false) {
+        return null;
+      }
       const kind = destinationKinds[p] ?? 'api';
       if (kind === 'data_source') {
         if (!dataSourceUuids[p]) {
@@ -995,6 +1092,7 @@ export function DocumentPushBatchPanel<T extends { id: number }>({
       pickSaveApiUuidForProfile,
       saveApiUuid,
       t,
+      targetPushEnabled,
     ],
   );
 
@@ -1005,6 +1103,7 @@ export function DocumentPushBatchPanel<T extends { id: number }>({
       setSaveApiUuid(snap.api);
       setSaveApiUuids((prev) => ({ ...prev, [settingProfile]: snap.api }));
       setTargetModes((prev) => ({ ...prev, [settingProfile]: snap.mode }));
+      setTargetPushEnabled((prev) => ({ ...prev, [settingProfile]: snap.pushEnabled }));
       setTargetActionMap((prev) => ({ ...prev, [settingProfile]: snap.actions }));
       setDestinationKinds((prev) => ({ ...prev, [settingProfile]: snap.destination }));
       setDataSourceUuids((prev) => ({ ...prev, [settingProfile]: snap.dataSourceUuid }));
@@ -1043,6 +1142,7 @@ export function DocumentPushBatchPanel<T extends { id: number }>({
         <Button key="cancel" onClick={() => closeTargetSetting(false)}>
           {t('common.cancel')}
         </Button>,
+        targetPushEnabled[settingProfile] !== false &&
         (targetModes[settingProfile] ?? 'auto') === 'manual' &&
         (destinationKinds[settingProfile] ?? 'api') === 'api' ? (
           <Button
@@ -1054,6 +1154,7 @@ export function DocumentPushBatchPanel<T extends { id: number }>({
             {t('app.kuaizhizao.documentPush.preview')}
           </Button>
         ) : null,
+        targetPushEnabled[settingProfile] !== false &&
         (targetModes[settingProfile] ?? 'auto') === 'manual' ? (
           <Button
             key="push"
@@ -1085,6 +1186,22 @@ export function DocumentPushBatchPanel<T extends { id: number }>({
           alignItems: 'center',
         }}
       >
+        <Typography.Text type="secondary" style={{ whiteSpace: 'nowrap', lineHeight: '32px' }}>
+          {t('app.kuaizhizao.documentPush.batch.pushEnabled')}
+        </Typography.Text>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
+          <Switch
+            checked={targetPushEnabled[settingProfile] !== false}
+            onChange={(checked) =>
+              setTargetPushEnabled((prev) => ({ ...prev, [settingProfile]: checked }))
+            }
+          />
+          <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+            {targetPushEnabled[settingProfile] !== false
+              ? t('app.kuaizhizao.documentPush.batch.pushEnabledOnHint')
+              : t('app.kuaizhizao.documentPush.batch.pushEnabledOffHint')}
+          </Typography.Text>
+        </div>
         <Typography.Text type="secondary" style={{ whiteSpace: 'nowrap', lineHeight: '32px' }}>
           {t('app.kuaizhizao.documentPush.batch.destinationKind')}
         </Typography.Text>
@@ -1346,6 +1463,7 @@ export function DocumentPushBatchPanel<T extends { id: number }>({
     }
     setPendingNewProfile(next.value);
     setTargetModes((prev) => ({ ...prev, [next.value]: prev[next.value] ?? 'auto' }));
+    setTargetPushEnabled((prev) => ({ ...prev, [next.value]: prev[next.value] !== false }));
     setTargetActionMap((prev) => ({
       ...prev,
       [next.value]: prev[next.value]?.length ? prev[next.value] : defaultAutoBindActions,
@@ -1354,6 +1472,7 @@ export function DocumentPushBatchPanel<T extends { id: number }>({
       connection: connectionCode,
       api: saveApiUuid,
       mode: 'auto',
+      pushEnabled: true,
       actions: defaultAutoBindActions,
       destination: destinationKinds[next.value] ?? 'api',
       dataSourceUuid: dataSourceUuids[next.value],
@@ -1362,13 +1481,6 @@ export function DocumentPushBatchPanel<T extends { id: number }>({
   };
 
   const confirmAuto = async () => {
-    if (targetProfiles.length > 0 && !pushReady) {
-      Modal.warning({
-        title,
-        content: notReadyReason || t('components.syncPushHub.pushNotReady'),
-      });
-      return;
-    }
     if (!saveBinding) {
       messageApi.info(t('app.kuaizhizao.documentPush.batch.autoNeedBinding'));
       return;
@@ -1385,8 +1497,18 @@ export function DocumentPushBatchPanel<T extends { id: number }>({
       });
       return;
     }
+    const enabledProfiles = profiles.filter(
+      (profile) => targetPushEnabled[profile] !== false,
+    );
+    if (enabledProfiles.length > 0 && !pushReady) {
+      Modal.warning({
+        title,
+        content: notReadyReason || t('components.syncPushHub.pushNotReady'),
+      });
+      return;
+    }
     if (
-      profiles.some(
+      enabledProfiles.some(
         (profile) =>
           (destinationKinds[profile] ?? 'api') === 'data_source' && !dataSourceUuids[profile],
       )
@@ -1398,7 +1520,7 @@ export function DocumentPushBatchPanel<T extends { id: number }>({
       return;
     }
     if (
-      profiles.some(
+      enabledProfiles.some(
         (profile) =>
           (destinationKinds[profile] ?? 'api') === 'data_source' && !datasetUuids[profile],
       )
@@ -1411,8 +1533,9 @@ export function DocumentPushBatchPanel<T extends { id: number }>({
     }
     const bound = profiles.map((profile) => {
       const mode = targetModes[profile] ?? 'auto';
+      const enabled = targetPushEnabled[profile] !== false;
       const actions =
-        mode === 'auto'
+        mode === 'auto' && enabled
           ? targetActionMap[profile]?.length
             ? targetActionMap[profile]
             : defaultAutoBindActions
@@ -1420,6 +1543,7 @@ export function DocumentPushBatchPanel<T extends { id: number }>({
       return {
         target_profile: profile,
         push_mode: mode,
+        push_enabled: enabled,
         destination_kind: destinationKinds[profile] ?? 'api',
         data_source_uuid:
           (destinationKinds[profile] ?? 'api') === 'data_source'
@@ -1442,7 +1566,11 @@ export function DocumentPushBatchPanel<T extends { id: number }>({
     try {
       await saveBinding({
         targets: bound,
-        trigger_actions: [...new Set(bound.flatMap((row) => row.trigger_actions))],
+        trigger_actions: [
+          ...new Set(
+            bound.filter((row) => row.push_enabled !== false).flatMap((row) => row.trigger_actions),
+          ),
+        ],
         connection_code: connectionCode,
         save_api_uuid: saveApiUuid,
         sync_mode: syncMode,
@@ -1523,6 +1651,15 @@ export function DocumentPushBatchPanel<T extends { id: number }>({
             ellipsis: true,
           },
           {
+            title: t('app.kuaizhizao.documentPush.batch.pushEnabled'),
+            dataIndex: 'profile',
+            width: 88,
+            render: (profile: string) =>
+              targetPushEnabled[profile] !== false
+                ? t('app.kuaizhizao.documentPush.batch.pushEnabledOn')
+                : t('app.kuaizhizao.documentPush.batch.pushEnabledOff'),
+          },
+          {
             title: t('app.kuaizhizao.documentPush.batch.modeLabel'),
             dataIndex: 'profile',
             width: 96,
@@ -1553,6 +1690,7 @@ export function DocumentPushBatchPanel<T extends { id: number }>({
                         connection: connectionCode,
                         api: apiForProfile,
                         mode: targetModes[record.profile] ?? 'auto',
+                        pushEnabled: targetPushEnabled[record.profile] !== false,
                         actions: targetActionMap[record.profile] ?? [],
                         destination: destinationKinds[record.profile] ?? 'api',
                         dataSourceUuid: dataSourceUuids[record.profile],

@@ -222,6 +222,8 @@ async def maybe_silent_push_after_audit(
         profile = str(target.get("target_profile") or "").strip()
         if not profile:
             continue
+        if target.get("push_enabled") is False:
+            continue
         mode = str(target.get("push_mode") or "auto").strip()
         if mode == "manual":
             continue
