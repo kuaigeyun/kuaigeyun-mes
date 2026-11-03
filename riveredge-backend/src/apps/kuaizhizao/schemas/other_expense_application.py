@@ -34,7 +34,7 @@ class OtherExpenseApplicationCreate(BaseSchema):
     payable_recognition: Optional[str] = Field(
         None,
         max_length=32,
-        alias="payableRecognition",
+        description="立账策略（应付确认时点）",
     )
     related_purchase_receipts: Optional[List[RelatedPurchaseReceiptRef]] = None
     lines: List[OtherVoucherLineInput]
@@ -64,7 +64,7 @@ class OtherExpenseApplicationUpdate(BaseSchema):
     payable_recognition: Optional[str] = Field(
         None,
         max_length=32,
-        alias="payableRecognition",
+        description="立账策略（应付确认时点）",
     )
     related_purchase_receipts: Optional[List[RelatedPurchaseReceiptRef]] = None
     lines: Optional[List[OtherVoucherLineInput]] = None
@@ -97,7 +97,7 @@ class OtherExpenseApplicationResponse(BaseSchema):
     payable_recognition: Optional[str] = Field(
         None,
         max_length=32,
-        alias="payableRecognition",
+        description="立账策略（应付确认时点）",
     )
     related_purchase_receipts: Optional[List[RelatedPurchaseReceiptRef]] = None
     created_at: Optional[datetime] = None

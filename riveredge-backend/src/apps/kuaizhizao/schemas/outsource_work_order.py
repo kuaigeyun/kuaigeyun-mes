@@ -52,7 +52,6 @@ class OutsourceWorkOrderBase(BaseModel):
         None,
         max_length=32,
         description="立账策略（应付确认时点）",
-        alias="payableRecognition",
     )
 
 
@@ -284,7 +283,6 @@ class OutsourceMaterialReceiptBase(BaseModel):
         None,
         max_length=32,
         description="立账策略（应付确认时点）",
-        alias="payableRecognition",
     )
 
 

@@ -185,7 +185,6 @@ class SalesOrderBase(BaseSchema):
         None,
         max_length=32,
         description="立账策略（应收确认时点）",
-        alias="revenueRecognition",
     )
 
     prepayment_amount: Optional[Decimal] = Field(None, ge=0, description="预收款金额")

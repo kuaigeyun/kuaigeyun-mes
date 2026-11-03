@@ -87,7 +87,6 @@ class PurchaseOrderBase(BaseSchema):
         None,
         max_length=32,
         description="立账策略（应付确认时点）",
-        alias="payableRecognition",
     )
     status: str = Field(default=DocumentStatus.DRAFT.value, max_length=20, description="订单状态")
     source_type: Optional[str] = Field(None, max_length=50, description="来源类型")

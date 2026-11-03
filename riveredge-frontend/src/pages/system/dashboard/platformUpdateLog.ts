@@ -44,6 +44,7 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+<<<<<<< HEAD
     id: 'sales-order-push-fulfillable-map-r01',
     date: '2026-11-03',
     type: 'fix',
@@ -58,6 +59,22 @@ export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
     titleKey: 'pages.dashboard.updateLog.entries.sales-order-create-gl-book-settings-r01.title',
     descriptionKey:
       'pages.dashboard.updateLog.entries.sales-order-create-gl-book-settings-r01.description',
+=======
+    id: 'mobile-login-401-detail-r01',
+    date: '2026-11-03',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.mobile-login-401-detail-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.mobile-login-401-detail-r01.description',
+  },
+  {
+    id: 'po-receipt-payable-recognition-alias-r01',
+    date: '2026-11-03',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.po-receipt-payable-recognition-alias-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.po-receipt-payable-recognition-alias-r01.description',
+>>>>>>> 5b7cebd2906d420b2fb4010db8dd51c5535786d9
   },
   {
     id: 'gl-tax-settings-orm-bridge-r01',

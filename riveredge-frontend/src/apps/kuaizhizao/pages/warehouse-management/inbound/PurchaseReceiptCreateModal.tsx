@@ -611,7 +611,11 @@ export const PurchaseReceiptCreateModal: React.FC<PurchaseReceiptCreateModalProp
           order_type: String(detail.order_type ?? '标准采购').trim() || '标准采购',
           supplier_id: positiveId(detail.supplier_id) ?? undefined,
           supplier_name: String(detail.supplier_name ?? ''),
-          payable_recognition: String(detail.payable_recognition ?? orgPayableDefault),
+          payable_recognition: String(
+            (detail.payable_recognition as string | undefined)
+              ?? (detail.payableRecognition as string | undefined)
+              ?? orgPayableDefault,
+          ),
           buyer_id: positiveId(detail.buyer_id) ?? undefined,
           buyer_name: String(detail.buyer_name ?? ''),
           buyer_operator_number: String(detail.buyer_operator_number ?? ''),
