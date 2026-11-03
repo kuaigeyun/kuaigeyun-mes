@@ -1591,7 +1591,13 @@ class PrintTemplateService:
         )
         parts.append("  th { background-color: #f8fafc; font-weight: 600; color: #475569; }")
         parts.append("  thead { display: table-header-group; }")
-        parts.append("  tr, td, th { page-break-inside: avoid; }")
+        # 勿对全部 tr/td/th 禁止内部分页：明细行多或单元格内容长时 Chromium printToPDF 易崩溃
+        parts.append(
+            "  .print-detail-table tr { page-break-inside: avoid; break-inside: avoid; }"
+        )
+        parts.append(
+            "  .print-detail-table td, .print-detail-table th { page-break-inside: auto; break-inside: auto; }"
+        )
         parts.append("  img { max-width: 100%; height: auto; display: block; }")
         parts.append(
             "  .print-detail-image-frame {"

@@ -13687,6 +13687,14 @@ export default {
     '库存台账支持库存单位与基本单位双计量',
   'pages.dashboard.updateLog.entries.dual-inventory-unit-ledger-r01.description':
     '物料可单独指定库存单位；批次与即时库存同时展示库存数量与基本数量；金蝶库存同步分别写入 qty 与 baseqty。',
+  'pages.dashboard.updateLog.entries.print-pdf-chromium-root-cause-r03.title':
+    '保存为 PDF 修复 Chromium 真因路径',
+  'pages.dashboard.updateLog.entries.print-pdf-chromium-root-cause-r03.description':
+    '压图覆盖 CSS 背景公章、禁止打印时拉外链图；修正明细表分页 CSS 避免多行 printToPDF 崩溃；失败提示带 HTML 诊断而非仅归因图片 KB。',
+  'pages.dashboard.updateLog.entries.print-pdf-chromium-root-cause-r03.title':
+    '保存为 PDF 修复 Chromium 真因路径',
+  'pages.dashboard.updateLog.entries.print-pdf-chromium-root-cause-r03.description':
+    '压图覆盖 CSS 背景公章、禁止打印时拉外链图；修正明细表分页 CSS 避免多行 printToPDF 崩溃；失败提示带 HTML 诊断而非仅归因图片 KB。',
   'pages.dashboard.updateLog.entries.print-pdf-target-crashed-r02.title':
     '保存为 PDF 压图与重试增强',
   'pages.dashboard.updateLog.entries.print-pdf-target-crashed-r02.description':

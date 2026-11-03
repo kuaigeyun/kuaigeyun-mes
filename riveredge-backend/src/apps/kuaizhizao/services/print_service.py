@@ -580,7 +580,17 @@ async def _resolve_site_image_setting_for_print(tenant_id: int, setting_key: str
             # 公章常存高清 PNG；原样进 Chromium 易在 evaluate/pdf 阶段崩溃
             return shrink_data_image_url(raw, max_side=384, force=True)
         if raw.startswith("http://") or raw.startswith("https://"):
-            return raw
+            file_uuid, size = _parse_local_file_download_src(raw)
+            if file_uuid:
+                data_url = await _build_image_data_url_for_local_file(
+                    tenant_id, file_uuid, size
+                )
+                return shrink_data_image_url(data_url, max_side=384, force=True)
+            logger.warning(
+                "站点图片 {} 为外链 URL，打印 PDF 无法内联，已忽略（避免 Chromium 拉取异常页崩溃）",
+                setting_key,
+            )
+            return ""
         if raw.startswith("/"):
             base_url = settings.BASE_URL
             if not base_url:

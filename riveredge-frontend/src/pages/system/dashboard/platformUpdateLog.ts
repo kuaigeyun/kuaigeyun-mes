@@ -52,6 +52,14 @@ export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
       'pages.dashboard.updateLog.entries.wecom-h5-reopen-any-page-r02.description',
   },
   {
+    id: 'print-pdf-chromium-root-cause-r03',
+    date: '2026-11-03',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.print-pdf-chromium-root-cause-r03.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.print-pdf-chromium-root-cause-r03.description',
+  },
+  {
     id: 'print-pdf-target-crashed-r02',
     date: '2026-11-03',
     type: 'fix',

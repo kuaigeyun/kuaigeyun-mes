@@ -122,7 +122,7 @@ def shrink_oversized_data_images_in_html(
     max_b64_chars: int = _MAX_DATA_IMAGE_B64_CHARS,
     force_all: bool = False,
 ) -> str:
-    """压缩 HTML 内过大的 data:image，降低 Playwright Target crashed 概率。"""
+    """压缩 HTML 内 data:image（含 img src、CSS background-image:url(...)）。"""
     if not html_string or "data:image/" not in html_string.lower():
         return html_string
 
@@ -137,20 +137,53 @@ def shrink_oversized_data_images_in_html(
     return _DATA_IMAGE_URL_RE.sub(_repl, html_string)
 
 
+def describe_print_html_for_error(html_string: str) -> str:
+    """失败诊断：避免一律归因于「图片文件体积」。"""
+    if not html_string:
+        return "HTML 为空"
+    raw = html_string.encode("utf-8")
+    lower = html_string.lower()
+    data_img = lower.count("data:image/")
+    bg_data = lower.count("background-image") + lower.count("background_image")
+    return (
+        f"HTML 约 {len(raw)} 字节，"
+        f"明细行约 {lower.count('<tr')}，"
+        f"img 标签约 {lower.count('<img')}，"
+        f"内嵌 data:image 约 {data_img} 处，"
+        f"背景图样式约 {bg_data} 处"
+    )
+
+
+def strip_chromium_risky_print_margin_boxes(html_string: str) -> str:
+    """Chromium printToPDF 对 @page 边距盒页码支持不稳，崩溃时降级去掉。"""
+    if not html_string or "@bottom-center" not in html_string:
+        return html_string
+    return re.sub(
+        r"\s*@page\s*\{\s*@bottom-center\s*\{[^}]*\}\s*\}",
+        "",
+        html_string,
+        flags=re.IGNORECASE,
+    )
+
+
 def prepare_html_for_playwright_pdf(
     html_string: str,
     *,
     max_side: int = _PRINT_IMAGE_MAX_SIDE_PX,
     max_b64_chars: int = _MAX_DATA_IMAGE_B64_CHARS,
     force_all: bool = True,
+    strip_page_margin_boxes: bool = False,
 ) -> str:
-    """打印入 Chromium 前统一压图（含模板内嵌 data URL）。"""
-    return shrink_oversized_data_images_in_html(
+    """打印入 Chromium 前统一压图（含 CSS 背景公章）。"""
+    out = shrink_oversized_data_images_in_html(
         html_string,
         max_side=max_side,
         max_b64_chars=max_b64_chars,
         force_all=force_all,
     )
+    if strip_page_margin_boxes:
+        out = strip_chromium_risky_print_margin_boxes(out)
+    return out
 
 
 def _is_playwright_target_crashed(error: BaseException) -> bool:
@@ -335,6 +368,16 @@ async def _html_to_pdf_once(
             ) from e
         try:
             page = await browser.new_page()
+
+            async def _block_external_requests(route) -> None:
+                url = (route.request.url or "").strip().lower()
+                if url.startswith("data:") or url.startswith("about:"):
+                    await route.continue_()
+                    return
+                await route.abort()
+
+            await page.route("**/*", _block_external_requests)
+
             if os.environ.get("RIVEREDGE_PRINT_DEBUG", "").strip().lower() in ("1", "true", "yes"):
                 debug_path = os.path.join(os.getcwd(), "debug_last_print.html")
                 with open(debug_path, "w", encoding="utf-8") as f:
@@ -343,7 +386,7 @@ async def _html_to_pdf_once(
 
             # 静态 HTML 用 load；networkidle 易因长连接挂起。
             # 禁止再 page.evaluate(document.fonts.ready)：公章等大图场景下易 Target crashed。
-            await page.set_content(html_for_playwright, wait_until="load")
+            await page.set_content(html_for_playwright, wait_until="domcontentloaded")
             await page.emulate_media(media="print")
 
             pdf_kwargs: dict = {
@@ -390,10 +433,10 @@ async def html_to_pdf_bytes_playwright_async(html_string: str) -> bytes:
     )
     page_size = parse_css_page_size(html_for_playwright)
 
-    retry_tiers = (
-        (256, 80_000, True),
-        (160, 48_000, True),
-    )
+    retry_tiers: list[tuple[int, int, bool, bool]] = [
+        (256, 80_000, True, False),
+        (160, 48_000, True, True),
+    ]
 
     try:
         return await _html_to_pdf_once(
@@ -409,13 +452,14 @@ async def html_to_pdf_bytes_playwright_async(html_string: str) -> bytes:
             first_error,
         )
         last_error: BaseException = first_error
-        for max_side, max_b64, force_all in retry_tiers:
+        for max_side, max_b64, force_all, strip_margins in retry_tiers:
             html_retry = inject_base_href_for_playwright(
                 prepare_html_for_playwright_pdf(
                     html_string,
                     max_side=max_side,
                     max_b64_chars=max_b64,
                     force_all=force_all,
+                    strip_page_margin_boxes=strip_margins,
                 ),
                 base_url,
             )
@@ -435,10 +479,15 @@ async def html_to_pdf_bytes_playwright_async(html_string: str) -> bytes:
                     retry_error,
                 )
         if _is_playwright_target_crashed(last_error):
+            diag = describe_print_html_for_error(html_string)
+            detail = str(last_error).strip() or type(last_error).__name__
             raise RuntimeError(
-                "打印 PDF 失败：Chromium 渲染崩溃（Target crashed）。"
-                "常见原因是公章/Logo 等图片过大或机器内存不足；"
-                "请缩小站点公章后重试，或联系管理员检查服务器内存。"
+                "打印 PDF 失败：Chromium 渲染引擎异常（Target crashed / printToPDF）。"
+                f"（{diag}；原始错误：{detail}）。"
+                "常见原因包括：模板 CSS 背景图公章未内联、明细行过多时的打印分页样式、"
+                "@page 页眉页脚、或服务器 Chromium/内存/SHM 不足；"
+                "并非单看上传文件 KB 数。请检查打印模板与服务器 Playwright 环境，"
+                "或开启 RIVEREDGE_PRINT_DEBUG=1 保留 debug_last_print.html 供排查。"
             ) from last_error
         raise last_error
 
