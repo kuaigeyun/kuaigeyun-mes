@@ -130,6 +130,8 @@ export interface Material {
   groupId?: number;
   specification?: string;
   baseUnit: string;
+  /** 库存单位（金蝶库存单位；默认等于 baseUnit） */
+  inventoryUnit?: string;
   units?: MaterialUnits;
   batchManaged: boolean;
   defaultBatchRuleId?: number;

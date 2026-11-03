@@ -177,6 +177,39 @@ def _has_auxiliary_unit(units: Any) -> bool:
     return False
 
 
+def _apply_inventory_unit_on_write(
+    material_data: dict,
+    *,
+    fallback_base_unit: Optional[str] = None,
+) -> None:
+    from apps.master_data.utils.material_inventory_unit_validation import (
+        sync_inventory_unit_to_units_json,
+        validate_material_inventory_unit,
+    )
+    from apps.kuaizhizao.utils.material_unit_utils import _parse_material_units_cfg
+
+    base = str(material_data.get("base_unit") or fallback_base_unit or "").strip()
+    if not base:
+        return
+    inv_in = material_data.get("inventory_unit")
+    if inv_in is None:
+        parsed = _parse_material_units_cfg(material_data.get("units"))
+        if parsed:
+            inv_in = (parsed.get("scenarios") or {}).get("inventory")
+    inv = validate_material_inventory_unit(
+        base_unit=base,
+        inventory_unit=inv_in,
+        units_cfg=material_data.get("units"),
+    )
+    material_data["inventory_unit"] = inv
+    if material_data.get("units") is not None:
+        material_data["units"] = sync_inventory_unit_to_units_json(
+            base_unit=base,
+            inventory_unit=inv,
+            units_cfg=material_data["units"],
+        )
+
+
 def _normalize_material_units_json(units: Any) -> Any:
     """规范化副单位换算类型与固定换算分子分母。"""
     from apps.master_data.constants.material_conversion_type import (
@@ -743,6 +776,7 @@ def _material_to_response_data(material) -> Dict[str, Any]:
         "group_id": getattr(material, "group_id", None),
         "specification": getattr(material, "specification", None),
         "base_unit": material.base_unit,
+        "inventory_unit": getattr(material, "inventory_unit", None) or material.base_unit,
         "units": getattr(material, "units", None),
         "batch_managed": getattr(material, "batch_managed", False),
         "default_batch_rule_id": getattr(material, "default_batch_rule_id", None),
@@ -1426,6 +1460,7 @@ class MaterialService:
             material_data["units"] = _drop_hidden_unit_scenarios(
                 _normalize_material_units_json(material_data.get("units"))
             )
+        _apply_inventory_unit_on_write(material_data)
         material_data["source_type"] = require_canonical_material_source_type(
             material_data.get("source_type"),
             material_code=material_data.get("main_code") or material_data.get("code"),
@@ -3011,6 +3046,11 @@ class MaterialService:
         if "units" in update_data:
             update_data["units"] = _drop_hidden_unit_scenarios(
                 _normalize_material_units_json(update_data.get("units"))
+            )
+        if {"inventory_unit", "units", "base_unit"} & set(update_data.keys()):
+            _apply_inventory_unit_on_write(
+                update_data,
+                fallback_base_unit=str(material.base_unit or ""),
             )
 
         if "over_report_mode" in update_data or "over_report_value" in update_data:

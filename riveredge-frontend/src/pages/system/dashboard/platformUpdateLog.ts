@@ -44,12 +44,28 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'print-pdf-target-crashed-r01',
+    date: '2026-11-03',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.print-pdf-target-crashed-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.print-pdf-target-crashed-r01.description',
+  },
+  {
     id: 'wecom-h5-same-app-reopen-r01',
     date: '2026-11-03',
     type: 'fix',
     titleKey: 'pages.dashboard.updateLog.entries.wecom-h5-same-app-reopen-r01.title',
     descriptionKey:
       'pages.dashboard.updateLog.entries.wecom-h5-same-app-reopen-r01.description',
+  },
+  {
+    id: 'dual-inventory-unit-ledger-r01',
+    date: '2026-11-03',
+    type: 'feature',
+    titleKey: 'pages.dashboard.updateLog.entries.dual-inventory-unit-ledger-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.dual-inventory-unit-ledger-r01.description',
   },
   {
     id: 'wecom-h5-reentry-spinner-r01',

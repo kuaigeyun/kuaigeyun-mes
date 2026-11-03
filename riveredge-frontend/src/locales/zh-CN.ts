@@ -13683,6 +13683,14 @@ export default {
   'app.kuaizhizao.purchaseReceipt.orderTypeStandard': '标准采购入库单',
   'app.kuaizhizao.purchaseReceipt.orderTypeAsset': '资产采购入库单',
   'app.kuaizhizao.purchaseReceipt.orderTypeRequired': '请选择采购入库类型',
+  'pages.dashboard.updateLog.entries.dual-inventory-unit-ledger-r01.title':
+    '库存台账支持库存单位与基本单位双计量',
+  'pages.dashboard.updateLog.entries.dual-inventory-unit-ledger-r01.description':
+    '物料可单独指定库存单位；批次与即时库存同时展示库存数量与基本数量；金蝶库存同步分别写入 qty 与 baseqty。',
+  'pages.dashboard.updateLog.entries.print-pdf-target-crashed-r01.title':
+    '保存为 PDF 不再因公章崩溃',
+  'pages.dashboard.updateLog.entries.print-pdf-target-crashed-r01.description':
+    '销售订单等单据「保存为 PDF」报 Playwright Target crashed：打印前缩略过大公章/Logo，去掉易崩的 fonts.ready 注入；崩溃时再强缩略重试一次并给出明确提示。',
   'pages.dashboard.updateLog.entries.wecom-h5-same-app-reopen-r01.title':
     '企微同一应用关掉再开不再转圈',
   'pages.dashboard.updateLog.entries.wecom-h5-same-app-reopen-r01.description':
@@ -18739,7 +18747,11 @@ export default {
   'app.kuaizhizao.warehouseInventory.syncField.warehouseName': '仓库名称（warehouse.name）',
   'app.kuaizhizao.warehouseInventory.syncField.locationCode': '库位编码（location.number）',
   'app.kuaizhizao.warehouseInventory.syncField.locationName': '库位名称（location.name）',
-  'app.kuaizhizao.warehouseInventory.syncField.quantity': '库存数量（avbqty / qty）',
+  'app.kuaizhizao.warehouseInventory.syncField.quantity': '库存数量（avbqty / qty，库存单位）',
+  'app.kuaizhizao.warehouseInventory.syncField.baseQuantity': '基本数量（baseqty / FBaseQty）',
+  'app.kuaizhizao.warehouseInventory.colInventoryUnit': '库存单位',
+  'app.kuaizhizao.warehouseInventory.colBaseUnit': '基本单位',
+  'app.kuaizhizao.warehouseInventory.colBaseQuantity': '基本数量',
   'app.kuaizhizao.warehouseInventory.syncField.unit': '单位',
   'app.kuaizhizao.warehouseInventory.syncWarehouseRequired':
     '请映射仓库编码或仓库名称（至少一项）',
@@ -26279,6 +26291,7 @@ export default {
   'app.master-data.materialForm.saleUnit': '销售单位',
   'app.master-data.materialForm.productionUnit': '生产单位',
   'app.master-data.materialForm.inventoryUnit': '库存单位',
+  'app.master-data.materialForm.baseUnitField': '基本单位',
   'app.master-data.materialForm.images': '附件',
   'app.master-data.materialForm.loadVariantDefFailed': '加载属性定义失败',
   'app.master-data.materialForm.loading': '加载中...',

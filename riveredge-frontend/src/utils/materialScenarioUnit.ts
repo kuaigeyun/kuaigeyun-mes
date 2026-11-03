@@ -5,6 +5,8 @@ export type MaterialScenario = 'purchase' | 'sale' | 'production' | 'inventory';
 
 type MaterialUnitLike = Pick<Material, 'baseUnit' | 'units'> & {
   base_unit?: string;
+  inventoryUnit?: string;
+  inventory_unit?: string;
   units?: MaterialUnits | string | null;
 };
 
@@ -77,7 +79,18 @@ export function resolveMaterialScenarioUnit(
   scenario: MaterialScenario,
 ): string {
   const baseUnit = readBaseUnit(material);
-  if (scenario === 'inventory') return baseUnit;
+  if (scenario === 'inventory') {
+    const invField = String(material?.inventoryUnit ?? material?.inventory_unit ?? '').trim();
+    if (invField) return invField;
+    const unitsCfg = parseMaterialUnitsConfig(material?.units);
+    const mappedInv = unitsCfg?.scenarios?.inventory;
+    if (mappedInv != null && String(mappedInv).trim()) {
+      const unit = String(mappedInv).trim();
+      const allowed = collectAllowedUnits(baseUnit, unitsCfg);
+      if (allowed.has(unit)) return unit;
+    }
+    return baseUnit;
+  }
 
   const unitsCfg = parseMaterialUnitsConfig(material?.units);
   const mapped = unitsCfg?.scenarios?.[scenario];

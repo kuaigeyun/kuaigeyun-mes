@@ -306,7 +306,31 @@ def _convert_line_quantity_to_base(
     unit_conversion_rate: Any = None,
     unit_attr: str = "material_unit",
 ) -> Decimal:
-    """把业务行数量按物料多单位规则换算为主单位数量。"""
+    """把业务行数量按物料多单位规则换算为基本单位数量（兼容旧调用）。"""
+    return _convert_line_to_posting_quantities(
+        quantity=quantity,
+        material_unit=material_unit,
+        material=material,
+        item=item,
+        aux_quantity=aux_quantity,
+        unit_conversion_rate=unit_conversion_rate,
+        unit_attr=unit_attr,
+    ).base_quantity
+
+
+def _convert_line_to_posting_quantities(
+    *,
+    quantity: Decimal,
+    material_unit: Optional[str],
+    material: Optional[Any],
+    item: Optional[Any] = None,
+    aux_quantity: Any = None,
+    unit_conversion_rate: Any = None,
+    unit_attr: str = "material_unit",
+):
+    """业务行 → 库存单位数量 + 基本单位数量（金蝶双计量过账）。"""
+    from apps.kuaizhizao.utils.inventory_posting_utils import convert_line_to_posting_quantities
+
     if item is not None:
         if material_unit is None:
             material_unit = getattr(item, unit_attr, None)
@@ -314,7 +338,7 @@ def _convert_line_quantity_to_base(
             aux_quantity = getattr(item, "aux_quantity", None)
         if unit_conversion_rate is None:
             unit_conversion_rate = getattr(item, "unit_conversion_rate", None)
-    return convert_document_line_quantity_to_base(
+    return convert_line_to_posting_quantities(
         material=material,
         quantity=quantity,
         material_unit=material_unit,
@@ -3302,7 +3326,7 @@ class ProductionPickingService(AppBaseService[ProductionPicking]):
                     qty = issue_qty_by_item_id.get(item.id) or Decimal(0)
                     if qty <= 0:
                         continue
-                    base_qty = _convert_line_quantity_to_base(
+                    posting = _convert_line_to_posting_quantities(
                         quantity=qty,
                         material_unit=getattr(item, "material_unit", None),
                         material=material_by_id.get(item.material_id),
@@ -3313,7 +3337,8 @@ class ProductionPickingService(AppBaseService[ProductionPicking]):
                     await InventoryService._decrease_stock_no_atomic(
                         tenant_id=tenant_id,
                         material_id=item.material_id,
-                        quantity=base_qty,
+                        quantity=posting.inventory_quantity,
+                        base_quantity=posting.base_quantity,
                         warehouse_id=wh_id,
                         batch_no=item.batch_number or None,
                         serial_nos=item_serial_nos or None,
@@ -5236,7 +5261,7 @@ class ProductionReturnService(AppBaseService[ProductionReturn]):
                     qty = item.return_quantity or Decimal(0)
                     if qty <= 0:
                         continue
-                    base_qty = _convert_line_quantity_to_base(
+                    posting = _convert_line_to_posting_quantities(
                         quantity=qty,
                         material_unit=getattr(item, "material_unit", None),
                         material=material_by_id.get(item.material_id),
@@ -5246,7 +5271,8 @@ class ProductionReturnService(AppBaseService[ProductionReturn]):
                     await InventoryService._increase_stock_no_atomic(
                         tenant_id=tenant_id,
                         material_id=item.material_id,
-                        quantity=base_qty,
+                        quantity=posting.inventory_quantity,
+                        base_quantity=posting.base_quantity,
                         warehouse_id=wh_id,
                         batch_no=item.batch_number or None,
                         **InventoryService.location_kwargs_from_line_item(item),
@@ -5293,7 +5319,7 @@ class ProductionReturnService(AppBaseService[ProductionReturn]):
                     qty = item.return_quantity or Decimal(0)
                     if qty <= 0:
                         continue
-                    base_qty = _convert_line_quantity_to_base(
+                    posting = _convert_line_to_posting_quantities(
                         quantity=qty,
                         material_unit=getattr(item, "material_unit", None),
                         material=material_by_id.get(item.material_id),
@@ -5303,7 +5329,8 @@ class ProductionReturnService(AppBaseService[ProductionReturn]):
                     await InventoryService._decrease_stock_no_atomic(
                         tenant_id=tenant_id,
                         material_id=item.material_id,
-                        quantity=base_qty,
+                        quantity=posting.inventory_quantity,
+                        base_quantity=posting.base_quantity,
                         warehouse_id=wh_id,
                         batch_no=getattr(item, "batch_number", None) or None,
                         source_type="production_return_revoke",
@@ -5895,7 +5922,7 @@ class FinishedGoodsReceiptService(AppBaseService[FinishedGoodsReceipt]):
                     qty = item.receipt_quantity or item.qualified_quantity or Decimal(0)
                     if qty <= 0:
                         continue
-                    base_qty = _convert_line_quantity_to_base(
+                    posting = _convert_line_to_posting_quantities(
                         quantity=qty,
                         material_unit=getattr(item, "material_unit", None),
                         material=material_by_id.get(item.material_id),
@@ -5909,7 +5936,8 @@ class FinishedGoodsReceiptService(AppBaseService[FinishedGoodsReceipt]):
                     await InventoryService._increase_stock_no_atomic(
                         tenant_id=tenant_id,
                         material_id=item.material_id,
-                        quantity=base_qty,
+                        quantity=posting.inventory_quantity,
+                        base_quantity=posting.base_quantity,
                         warehouse_id=wh_id,
                         batch_no=item.batch_number or None,
                         **InventoryService.location_kwargs_from_line_item(item),
@@ -6004,7 +6032,7 @@ class FinishedGoodsReceiptService(AppBaseService[FinishedGoodsReceipt]):
                     qty = item.receipt_quantity or item.qualified_quantity or Decimal(0)
                     if qty <= 0:
                         continue
-                    base_qty = _convert_line_quantity_to_base(
+                    posting = _convert_line_to_posting_quantities(
                         quantity=qty,
                         material_unit=getattr(item, "material_unit", None),
                         material=material_by_id.get(item.material_id),
@@ -6013,7 +6041,8 @@ class FinishedGoodsReceiptService(AppBaseService[FinishedGoodsReceipt]):
                     await InventoryService._decrease_stock_no_atomic(
                         tenant_id=tenant_id,
                         material_id=item.material_id,
-                        quantity=base_qty,
+                        quantity=posting.inventory_quantity,
+                        base_quantity=posting.base_quantity,
                         warehouse_id=wh_id,
                         batch_no=item.batch_number or None,
                         source_type="finished_goods_receipt_revoke",
@@ -8184,7 +8213,7 @@ class SalesDeliveryService(AppBaseService[SalesDelivery]):
                 qty = item.delivery_quantity or Decimal(0)
                 if qty <= 0:
                     continue
-                base_qty = _convert_line_quantity_to_base(
+                posting = _convert_line_to_posting_quantities(
                     quantity=Decimal(str(qty)),
                     material_unit=getattr(item, "material_unit", None),
                     material=material_by_id.get(item.material_id),
@@ -8198,13 +8227,14 @@ class SalesDeliveryService(AppBaseService[SalesDelivery]):
                         material=mat,
                         batch_number=getattr(item, "batch_number", None),
                         serial_numbers=serial_nos,
-                        quantity=base_qty,
+                        quantity=posting.base_quantity,
                         scene="销售出库撤回",
                     )
                 await InventoryService.increase_stock(
                     tenant_id=tenant_id,
                     material_id=item.material_id,
-                    quantity=base_qty,
+                    quantity=posting.inventory_quantity,
+                    base_quantity=posting.base_quantity,
                     warehouse_id=delivery.warehouse_id,
                     batch_no=item.batch_number or None,
                     serial_nos=serial_nos or None,
@@ -9812,7 +9842,7 @@ class SalesDeliveryService(AppBaseService[SalesDelivery]):
                         raise BusinessLogicError(
                             f"物料 {item.material_code} 缺少出库仓库，无法确认出库"
                         )
-                    base_qty = _convert_line_quantity_to_base(
+                    posting = _convert_line_to_posting_quantities(
                         quantity=Decimal(str(qty)),
                         material_unit=getattr(item, "material_unit", None),
                         material=material_by_id.get(item.material_id),
@@ -9822,7 +9852,8 @@ class SalesDeliveryService(AppBaseService[SalesDelivery]):
                     await InventoryService._decrease_stock_no_atomic(
                         tenant_id=tenant_id,
                         material_id=item.material_id,
-                        quantity=base_qty,
+                        quantity=posting.inventory_quantity,
+                        base_quantity=posting.base_quantity,
                         warehouse_id=wh_id,
                         batch_no=item.batch_number or None,
                         serial_nos=item_serial_nos or None,
@@ -12124,7 +12155,7 @@ class PurchaseReceiptService(AppBaseService[PurchaseReceipt]):
                             ).update(**loc_patch)
                             item.location_id = loc_patch["location_id"]
                             item.location_code = loc_patch["location_code"]
-                    base_qty = _convert_line_quantity_to_base(
+                    posting = _convert_line_to_posting_quantities(
                         quantity=qty,
                         material_unit=getattr(item, "material_unit", None),
                         material=material_by_id.get(item.material_id),
@@ -12159,7 +12190,8 @@ class PurchaseReceiptService(AppBaseService[PurchaseReceipt]):
                     await InventoryService._increase_stock_no_atomic(
                         tenant_id=tenant_id,
                         material_id=item.material_id,
-                        quantity=base_qty,
+                        quantity=posting.inventory_quantity,
+                        base_quantity=posting.base_quantity,
                         warehouse_id=line_wh,
                         batch_no=item.batch_number or None,
                         **InventoryService.location_kwargs_from_line_item(item),
@@ -12274,7 +12306,7 @@ class PurchaseReceiptService(AppBaseService[PurchaseReceipt]):
                     qty = item.receipt_quantity or Decimal(0)
                     if qty <= 0:
                         continue
-                    base_qty = _convert_line_quantity_to_base(
+                    posting = _convert_line_to_posting_quantities(
                         quantity=qty,
                         material_unit=getattr(item, "material_unit", None),
                         material=material_by_id.get(item.material_id),
@@ -12291,7 +12323,8 @@ class PurchaseReceiptService(AppBaseService[PurchaseReceipt]):
                     await InventoryService._decrease_stock_no_atomic(
                         tenant_id=tenant_id,
                         material_id=item.material_id,
-                        quantity=base_qty,
+                        quantity=posting.inventory_quantity,
+                        base_quantity=posting.base_quantity,
                         warehouse_id=line_wh,
                         batch_no=item.batch_number or None,
                         serial_nos=serial_nos or None,
@@ -17997,7 +18030,7 @@ class OtherInboundService(AppBaseService[OtherInbound]):
                 qty = Decimal(str(item.inbound_quantity or 0))
                 if qty <= 0:
                     continue
-                base_qty = _convert_line_quantity_to_base(
+                posting = _convert_line_to_posting_quantities(
                     quantity=qty,
                     material_unit=getattr(item, "material_unit", None),
                     material=material_by_id.get(item.material_id),
@@ -18006,7 +18039,8 @@ class OtherInboundService(AppBaseService[OtherInbound]):
                 await InventoryService._decrease_stock_no_atomic(
                     tenant_id=tenant_id,
                     material_id=item.material_id,
-                    quantity=base_qty,
+                    quantity=posting.inventory_quantity,
+                    base_quantity=posting.base_quantity,
                     warehouse_id=wh_id,
                     batch_no=item.batch_number or None,
                     source_type="other_inbound_delete_cleanup",
@@ -18170,7 +18204,7 @@ class OtherInboundService(AppBaseService[OtherInbound]):
                     qty = Decimal(str(item.inbound_quantity or 0))
                     if qty <= 0:
                         continue
-                    base_qty = _convert_line_quantity_to_base(
+                    posting = _convert_line_to_posting_quantities(
                         quantity=qty,
                         material_unit=getattr(item, "material_unit", None),
                         material=material_by_id.get(item.material_id),
@@ -18180,7 +18214,8 @@ class OtherInboundService(AppBaseService[OtherInbound]):
                     await InventoryService._increase_stock_no_atomic(
                         tenant_id=tenant_id,
                         material_id=item.material_id,
-                        quantity=base_qty,
+                        quantity=posting.inventory_quantity,
+                        base_quantity=posting.base_quantity,
                         warehouse_id=wh_id,
                         batch_no=item.batch_number or None,
                         **InventoryService.location_kwargs_from_line_item(item),
@@ -18275,7 +18310,7 @@ class OtherInboundService(AppBaseService[OtherInbound]):
                     qty = Decimal(str(item.inbound_quantity or 0))
                     if qty <= 0:
                         continue
-                    base_qty = _convert_line_quantity_to_base(
+                    posting = _convert_line_to_posting_quantities(
                         quantity=qty,
                         material_unit=getattr(item, "material_unit", None),
                         material=material_by_id.get(item.material_id),
@@ -18286,7 +18321,8 @@ class OtherInboundService(AppBaseService[OtherInbound]):
                     await InventoryService._decrease_stock_no_atomic(
                         tenant_id=tenant_id,
                         material_id=item.material_id,
-                        quantity=base_qty,
+                        quantity=posting.inventory_quantity,
+                        base_quantity=posting.base_quantity,
                         warehouse_id=wh_id,
                         batch_no=item.batch_number or None,
                         source_type="other_inbound_revoke",
@@ -18888,7 +18924,7 @@ class OtherOutboundService(AppBaseService[OtherOutbound]):
                     if qty <= 0:
                         continue
                     line_wh = getattr(item, "warehouse_id", None) or outbound_obj.warehouse_id
-                    base_qty = _convert_line_quantity_to_base(
+                    posting = _convert_line_to_posting_quantities(
                         quantity=qty,
                         material_unit=getattr(item, "material_unit", None),
                         material=material_by_id.get(item.material_id),
@@ -18897,7 +18933,8 @@ class OtherOutboundService(AppBaseService[OtherOutbound]):
                     await InventoryService._decrease_stock_no_atomic(
                         tenant_id=tenant_id,
                         material_id=item.material_id,
-                        quantity=base_qty,
+                        quantity=posting.inventory_quantity,
+                        base_quantity=posting.base_quantity,
                         warehouse_id=line_wh,
                         batch_no=item.batch_number or None,
                         source_type="other_outbound",
@@ -19000,7 +19037,7 @@ class OtherOutboundService(AppBaseService[OtherOutbound]):
                     if qty <= 0:
                         continue
                     line_wh = getattr(item, "warehouse_id", None) or outbound_obj.warehouse_id
-                    base_qty = _convert_line_quantity_to_base(
+                    posting = _convert_line_to_posting_quantities(
                         quantity=qty,
                         material_unit=getattr(item, "material_unit", None),
                         material=material_by_id.get(item.material_id),
@@ -19009,7 +19046,8 @@ class OtherOutboundService(AppBaseService[OtherOutbound]):
                     await InventoryService.increase_stock(
                         tenant_id=tenant_id,
                         material_id=item.material_id,
-                        quantity=base_qty,
+                        quantity=posting.inventory_quantity,
+                        base_quantity=posting.base_quantity,
                         warehouse_id=line_wh,
                         batch_no=item.batch_number or None,
                         source_type="other_outbound_revoke",
@@ -19590,7 +19628,7 @@ class MaterialBorrowService(AppBaseService[MaterialBorrow]):
                     qty = item.borrow_quantity or Decimal(0)
                     if qty <= 0:
                         continue
-                    base_qty = _convert_line_quantity_to_base(
+                    posting = _convert_line_to_posting_quantities(
                         quantity=qty,
                         material_unit=getattr(item, "material_unit", None),
                         material=material_by_id.get(item.material_id),
@@ -19605,7 +19643,8 @@ class MaterialBorrowService(AppBaseService[MaterialBorrow]):
                     await InventoryService._decrease_stock_no_atomic(
                         tenant_id=tenant_id,
                         material_id=item.material_id,
-                        quantity=base_qty,
+                        quantity=posting.inventory_quantity,
+                        base_quantity=posting.base_quantity,
                         warehouse_id=wh_id,
                         batch_no=item.batch_number or None,
                         source_type="material_borrow",
@@ -19659,7 +19698,7 @@ class MaterialBorrowService(AppBaseService[MaterialBorrow]):
                     qty = item.borrow_quantity or Decimal(0)
                     if qty <= 0:
                         continue
-                    base_qty = _convert_line_quantity_to_base(
+                    posting = _convert_line_to_posting_quantities(
                         quantity=qty,
                         material_unit=getattr(item, "material_unit", None),
                         material=material_by_id.get(item.material_id),
@@ -19669,7 +19708,8 @@ class MaterialBorrowService(AppBaseService[MaterialBorrow]):
                     await InventoryService.increase_stock(
                         tenant_id=tenant_id,
                         material_id=item.material_id,
-                        quantity=base_qty,
+                        quantity=posting.inventory_quantity,
+                        base_quantity=posting.base_quantity,
                         warehouse_id=wh_id,
                         batch_no=item.batch_number or None,
                         source_type="material_borrow_withdraw",
@@ -20047,7 +20087,7 @@ class MaterialReturnService(AppBaseService[MaterialReturn]):
                     qty = item.return_quantity or Decimal(0)
                     if qty <= 0:
                         continue
-                    base_qty = _convert_line_quantity_to_base(
+                    posting = _convert_line_to_posting_quantities(
                         quantity=qty,
                         material_unit=getattr(item, "material_unit", None),
                         material=material_by_id.get(item.material_id),
@@ -20061,7 +20101,8 @@ class MaterialReturnService(AppBaseService[MaterialReturn]):
                     await InventoryService._increase_stock_no_atomic(
                         tenant_id=tenant_id,
                         material_id=item.material_id,
-                        quantity=base_qty,
+                        quantity=posting.inventory_quantity,
+                        base_quantity=posting.base_quantity,
                         warehouse_id=wh_id,
                         batch_no=item.batch_number or None,
                         **InventoryService.location_kwargs_from_line_item(item),
