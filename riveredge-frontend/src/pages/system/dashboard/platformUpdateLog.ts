@@ -44,6 +44,14 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'mobile-auth-restore-1031-r01',
+    date: '2026-11-03',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.mobile-auth-restore-1031-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.mobile-auth-restore-1031-r01.description',
+  },
+  {
     id: 'mobile-login-401-detail-r01',
     date: '2026-11-03',
     type: 'fix',

@@ -13683,6 +13683,10 @@ export default {
   'app.kuaizhizao.purchaseReceipt.orderTypeStandard': '标准采购入库单',
   'app.kuaizhizao.purchaseReceipt.orderTypeAsset': '资产采购入库单',
   'app.kuaizhizao.purchaseReceipt.orderTypeRequired': '请选择采购入库类型',
+  'pages.dashboard.updateLog.entries.mobile-auth-restore-1031-r01.title':
+    '移动端登录鉴权回退到 10-31',
+  'pages.dashboard.updateLog.entries.mobile-auth-restore-1031-r01.description':
+    '撤销 11-02「组织头对齐」对登录、401 提示与企微入口的改动，H5 鉴权恢复为 10-31 已验证可用状态；后续改组织头须单独增量，禁止覆盖已修好的公开认证保护。',
   'pages.dashboard.updateLog.entries.mobile-login-401-detail-r01.title':
     '移动端登录失败提示修复',
   'pages.dashboard.updateLog.entries.mobile-login-401-detail-r01.description':
