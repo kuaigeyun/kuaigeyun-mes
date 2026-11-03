@@ -11,6 +11,7 @@ from uuid import UUID
 
 ApiSyncDirection = Literal["pull", "push", "bidirectional"]
 VALID_API_SYNC_DIRECTIONS = frozenset({"pull", "push", "bidirectional"})
+ApiInterfaceType = Literal["standard", "custom"]
 
 
 def normalize_api_sync_direction(value: Optional[str]) -> ApiSyncDirection:
@@ -44,16 +45,40 @@ class APIBase(BaseModel):
     )
     is_active: bool = Field(True, description="是否启用")
     is_system: bool = Field(False, description="是否系统接口")
+    related_document_code: Optional[str] = Field(
+        None,
+        max_length=64,
+        description="关联 MES 单据 source_type（可选）",
+    )
+    api_interface_type: ApiInterfaceType = Field(
+        default="custom",
+        description="接口类型：standard 标准API、custom 自定义API",
+    )
 
     @field_validator("sync_direction", mode="before")
     @classmethod
     def _validate_sync_direction(cls, value: Optional[str]) -> ApiSyncDirection:
         return normalize_api_sync_direction(value)
 
+    @field_validator("api_interface_type", mode="before")
+    @classmethod
+    def _validate_api_interface_type(cls, value: Optional[str]) -> ApiInterfaceType:
+        from core.config.api_library_contract import normalize_api_interface_type
+
+        return normalize_api_interface_type(value)
+
 
 class APICreate(APIBase):
     """创建接口 Schema"""
-    pass
+
+    @field_validator("related_document_code", mode="before")
+    @classmethod
+    def _validate_related_document(cls, value: Optional[str]) -> Optional[str]:
+        from core.config.api_library_contract import normalize_api_related_document_code
+
+        if value is None or str(value).strip() == "":
+            return None
+        return normalize_api_related_document_code(value)
 
 
 class APIUpdate(BaseModel):
@@ -79,6 +104,15 @@ class APIUpdate(BaseModel):
         description='来源类型编码转换映射（如金蝶 FErpClsID: {"1":"Buy"}），用于物料同步时自动转换编码',
     )
     is_active: Optional[bool] = Field(None, description="是否启用")
+    related_document_code: Optional[str] = Field(
+        None,
+        max_length=64,
+        description="关联 MES 单据 source_type（可选，传 null 清除）",
+    )
+    api_interface_type: Optional[ApiInterfaceType] = Field(
+        None,
+        description="接口类型：standard 标准API、custom 自定义API",
+    )
 
     @field_validator("sync_direction", mode="before")
     @classmethod
@@ -86,6 +120,24 @@ class APIUpdate(BaseModel):
         if value is None:
             return None
         return normalize_api_sync_direction(value)
+
+    @field_validator("related_document_code", mode="before")
+    @classmethod
+    def _validate_related_document(cls, value: Optional[str]) -> Optional[str]:
+        from core.config.api_library_contract import normalize_api_related_document_code
+
+        if value is None or str(value).strip() == "":
+            return None
+        return normalize_api_related_document_code(value)
+
+    @field_validator("api_interface_type", mode="before")
+    @classmethod
+    def _validate_api_interface_type(cls, value: Optional[str]) -> Optional[ApiInterfaceType]:
+        if value is None or str(value).strip() == "":
+            return None
+        from core.config.api_library_contract import normalize_api_interface_type
+
+        return normalize_api_interface_type(value)
 
 
 class APIResponse(APIBase):
@@ -100,6 +152,28 @@ class APIResponse(APIBase):
     updated_at: datetime = Field(..., description="更新时间")
     
     model_config = ConfigDict(from_attributes=True)
+
+
+class APIRelatedDocumentOption(BaseModel):
+    code: str = Field(..., description="关联单据 source_type 编码")
+    label: str = Field(..., description="展示名称")
+
+
+class APIRelatedDocumentOptionsResponse(BaseModel):
+    items: List[APIRelatedDocumentOption] = Field(default_factory=list)
+
+
+class APIRelatedDocumentGroupCount(BaseModel):
+    category_uuid: Optional[UUID] = Field(None, description="分类 UUID；空表示未分类")
+    related_document_code: Optional[str] = Field(
+        None,
+        description="关联单据编码；空表示未填写",
+    )
+    count: int = Field(..., ge=0, description="接口数量")
+
+
+class APIRelatedDocumentGroupCountsResponse(BaseModel):
+    items: List[APIRelatedDocumentGroupCount] = Field(default_factory=list)
 
 
 class APITestRequest(BaseModel):

@@ -197,6 +197,7 @@ export interface DocumentPushRunHistoryItem {
   category?: string | null;
   connector_type?: string | null;
   target_profile?: string | null;
+  trigger_kind?: string;
 }
 
 export interface DocumentPushRunHistoryListResponse {

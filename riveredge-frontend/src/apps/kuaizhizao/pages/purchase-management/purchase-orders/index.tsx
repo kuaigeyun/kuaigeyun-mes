@@ -452,7 +452,7 @@ function purchaseOrderTaxRateToDecimal(percent: unknown): number {
 
 const ORDER_TYPE_FALLBACK_ITEMS: Pick<DictionaryItem, 'value' | 'label' | 'is_system_managed' | 'sort_order'>[] = [
   { value: '标准采购', label: '标准采购', is_system_managed: true, sort_order: 0 },
-  { value: '框架协议', label: '框架协议', is_system_managed: true, sort_order: 1 },
+  { value: '资产采购', label: '资产采购', is_system_managed: true, sort_order: 1 },
 ];
 
 const PURCHASE_ORDER_RESOURCE = 'kuaizhizao:purchase-order';
@@ -4867,7 +4867,7 @@ const PurchaseOrdersPage: React.FC = () => {
             toolbarSyncPush.hubVisible
               ? () => (
                   <SyncPushHubButton
-                    syncEnabled={toolbarSyncPush.syncEnabled}
+                    syncEnabled={false}
                     pushEnabled={toolbarSyncPush.pushEnabled}
                     historySourceType="purchase_order"
                     historyTargetProfiles={['kingdee_pur_purchaseorder']}

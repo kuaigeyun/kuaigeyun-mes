@@ -739,6 +739,10 @@ const MaterialsManagementPage: React.FC = () => {
     () => buildMasterCrudActiveValueEnum(t, 'common.enabled', 'common.disabled'),
     [t],
   )
+  const materialYesNoValueEnum = useMemo(
+    () => buildMasterCrudActiveValueEnum(t, 'common.yes', 'common.no'),
+    [t],
+  )
 
   /** 批量批号/序列号管理（后端 batch-tracking 单接口） */
   const [batchSerialModalOpen, setBatchSerialModalOpen] = useState(false)
@@ -4248,6 +4252,15 @@ const MaterialsManagementPage: React.FC = () => {
       {
         title: t('app.master-data.materials.batchManaged'),
         dataIndex: 'batchManaged',
+        hideInTable: true,
+        order: 16,
+        valueType: 'select',
+        valueEnum: materialYesNoValueEnum,
+        fieldProps: { allowClear: true },
+      },
+      {
+        title: t('app.master-data.materials.batchManaged'),
+        dataIndex: 'batchManaged',
         width: 100,
         minWidth: 100,
         uniTableKeepWidth: true,
@@ -4258,7 +4271,7 @@ const MaterialsManagementPage: React.FC = () => {
             record,
             renderMasterYesNoTag(
               t,
-              record.batchManaged,
+              record.batchManaged ?? (record as { batch_managed?: boolean }).batch_managed,
               'common.yes',
               'common.no',
             ),
@@ -4406,6 +4419,7 @@ const MaterialsManagementPage: React.FC = () => {
       messageApi,
       token,
       materialActiveValueEnum,
+      materialYesNoValueEnum,
       handleViewMaterial,
       handleEditMaterial,
       handleDeleteMaterial,

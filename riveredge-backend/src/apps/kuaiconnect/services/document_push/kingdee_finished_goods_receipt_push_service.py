@@ -1,4 +1,4 @@
-"""业务适配：成品入库单 → 金蝶云苍穹其他入库单（im_otherinbill/batchAdd，成品 billtype 由租户配置）。"""
+"""业务适配：成品入库单 → 金蝶云苍穹其他入库单（im_otherinbill/batchAdd，单据类型=生产完工入库）。"""
 
 from __future__ import annotations
 
@@ -42,6 +42,7 @@ from core.services.integration.kingdee_cosmic_api_presets import (
 )
 from core.services.integration.kingdee_warehouse_document_push_config import (
     enrich_kingdee_warehouse_push_config,
+    is_standard_other_inbill_billtype,
     read_kingdee_push_workflow_bool,
 )
 from core.services.integration.kingdee_warehouse_push_routing import (
@@ -353,7 +354,11 @@ class KingdeeFinishedGoodsReceiptPushService:
         config: Dict[str, Any],
         dry_run: bool = False,
     ) -> Dict[str, Any]:
-        config = await enrich_kingdee_warehouse_push_config(tenant_id, config)
+        config = await enrich_kingdee_warehouse_push_config(
+            tenant_id,
+            config,
+            expected_related_document=SOURCE_TYPE,
+        )
         config = await enrich_finished_goods_header_config(
             tenant_id, receipt, acting_user_id, config
         )
@@ -390,10 +395,21 @@ class KingdeeFinishedGoodsReceiptPushService:
                     missing.append(key)
             elif not str(config.get(key) or "").strip():
                 missing.append(key)
+        billtype = str(
+            config.get("billtype_number") or config.get("bill_type_number") or ""
+        ).strip()
+        if billtype and is_standard_other_inbill_billtype(billtype) and not dry_run:
+            raise BusinessLogicError(
+                "成品入库外推单据类型不能是标准其他入库单；"
+                "请在接口库「苍穹成品入库其他入库批量新增」样例的 billtype_number "
+                "填写本账套「生产完工入库」编码（勿用 im_OtherInBill_STD_*），"
+                f"或修正业务配置 parameters.warehouse.{FINISHED_GOODS_RECEIPT_KEY}.billtype_number"
+            )
         if missing and not dry_run:
             raise BusinessLogicError(
                 "金蝶成品入库推送缺少配置：" + "、".join(missing)
-                + f"（业务配置 parameters.warehouse.{FINISHED_GOODS_RECEIPT_KEY}）"
+                + f"（请在「苍穹成品入库其他入库批量新增」样例或 "
+                f"parameters.warehouse.{FINISHED_GOODS_RECEIPT_KEY} 填写生产完工入库单据类型等编码）"
             )
 
         warehouse_number = await _resolve_warehouse_number(

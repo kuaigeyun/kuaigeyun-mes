@@ -56,6 +56,11 @@ class SyncRunLog(LogBaseModel):
     category = fields.CharField(max_length=32, null=True, description="连接器品类")
     connector_type = fields.CharField(max_length=64, null=True, description="连接器类型")
     target_profile = fields.CharField(max_length=64, null=True, description="外推目标 profile")
+    trigger_kind = fields.CharField(
+        max_length=20,
+        default="manual",
+        description="manual | trigger | scheduled",
+    )
 
     class Meta:
         table = "core_sync_run_logs"

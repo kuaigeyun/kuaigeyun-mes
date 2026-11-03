@@ -18,10 +18,19 @@ import {
   RESOURCE_CATEGORY_UNCATEGORIZED_KEY,
   resolveResourceCategoryListFilter,
   supportsFunctionCategoryPresets,
+  type APIRelatedDocumentGroupCount,
   type ResourceCategory,
   type ResourceCategoryListFilter,
   type ResourceCategoryType,
 } from '../../../services/resourceCategory';
+import {
+  API_TREE_DOC_ALL,
+  API_TREE_DOC_NONE,
+  buildApiCategoryTreeDocKey,
+  groupCountsForCategory,
+  normalizeApiCategoryTreeSelectKey,
+  resolveApiCategoryTreeKey,
+} from '../apis/apiCategoryTree';
 import { ResourceCategoryFormModal } from './ResourceCategoryFormModal';
 
 export interface UseResourceCategoryPanelOptions {
@@ -70,8 +79,11 @@ export function useResourceCategoryPanel(
   const [formIsEdit, setFormIsEdit] = useState(false);
   const [editingCategory, setEditingCategory] = useState<ResourceCategory | null>(null);
   const [loadFunctionPresetsLoading, setLoadFunctionPresetsLoading] = useState(false);
+  const [apiDocGroupCounts, setApiDocGroupCounts] = useState<APIRelatedDocumentGroupCount[]>([]);
+  const [apiDocOptionCodes, setApiDocOptionCodes] = useState<string[]>([]);
 
   const showFunctionPresets = supportsFunctionCategoryPresets(resourceType);
+  const enableApiRelatedDocumentGroups = resourceType === 'api';
 
   const reloadCategories = useCallback(async () => {
     try {
@@ -80,13 +92,19 @@ export function useResourceCategoryPanel(
       setCategories(result.items);
       setTotalCount(result.total_count);
       setUncategorizedCount(result.uncategorized_count);
+      if (enableApiRelatedDocumentGroups) {
+        setApiDocGroupCounts(result.related_document_group_counts ?? []);
+        setApiDocOptionCodes(
+          (result.related_document_options ?? []).map(item => item.code),
+        );
+      }
     } catch (error: unknown) {
       const err = error as { message?: string };
       messageApi.error(err?.message || t('pages.system.resourceCategory.loadFailed'));
     } finally {
       setLoading(false);
     }
-  }, [messageApi, resourceType, t]);
+  }, [enableApiRelatedDocumentGroups, messageApi, resourceType, t]);
 
   const handleLoadFunctionPresets = useCallback(async () => {
     try {
@@ -132,7 +150,11 @@ export function useResourceCategoryPanel(
         if (selectedCategoryKey === category.uuid) {
           const nextKey = RESOURCE_CATEGORY_ALL_KEY;
           setSelectedCategoryKey(nextKey);
-          onSelectionChange?.(resolveResourceCategoryListFilter(nextKey));
+          onSelectionChange?.(
+            enableApiRelatedDocumentGroups
+              ? resolveApiCategoryTreeKey(nextKey)
+              : resolveResourceCategoryListFilter(nextKey),
+          );
         }
         await reloadCategories();
       } catch (error: unknown) {
@@ -220,6 +242,43 @@ export function useResourceCategoryPanel(
     [confirmDeleteCategory, handleEditCategory, t],
   );
 
+  const buildApiRelatedDocumentChildren = useCallback(
+    (categoryKey: string, categoryUuid: string | null, categoryTotal: number): DataNode[] => {
+      const rows = groupCountsForCategory(apiDocGroupCounts, categoryUuid);
+      const byDoc = new Map<string, number>();
+      for (const row of rows) {
+        const doc = String(row.related_document_code || '').trim();
+        byDoc.set(doc, (byDoc.get(doc) || 0) + row.count);
+      }
+      const children: DataNode[] = [
+        {
+          title: withCount(t('pages.system.resourceCategory.all'), categoryTotal),
+          key: buildApiCategoryTreeDocKey(categoryKey, API_TREE_DOC_ALL),
+          isLeaf: true,
+        },
+      ];
+      for (const code of apiDocOptionCodes) {
+        const count = byDoc.get(code);
+        if (!count) continue;
+        children.push({
+          title: withCount(t(`pages.system.apis.relatedDocument.${code}`, code), count),
+          key: buildApiCategoryTreeDocKey(categoryKey, code),
+          isLeaf: true,
+        });
+      }
+      const noneCount = byDoc.get('') || 0;
+      if (noneCount > 0) {
+        children.push({
+          title: withCount(t('pages.system.apis.relatedDocumentNone'), noneCount),
+          key: buildApiCategoryTreeDocKey(categoryKey, API_TREE_DOC_NONE),
+          isLeaf: true,
+        });
+      }
+      return children;
+    },
+    [apiDocGroupCounts, apiDocOptionCodes, t],
+  );
+
   const treeData = useMemo((): DataNode[] => {
     const keyword = searchValue.trim().toLowerCase();
     const filteredCategories = categories.filter(category => {
@@ -242,22 +301,57 @@ export function useResourceCategoryPanel(
         key: RESOURCE_CATEGORY_ALL_KEY,
         icon: <FolderOutlined />,
         children: [
-          ...filteredCategories.map(category => ({
-            title: renderCategoryTitle(category),
-            key: category.uuid,
-            icon: <FolderOutlined />,
-            isLeaf: true,
-          })),
-          {
-            title: uncategorizedLabel,
-            key: RESOURCE_CATEGORY_UNCATEGORIZED_KEY,
-            icon: <FolderOutlined />,
-            isLeaf: true,
-          },
+          ...filteredCategories.map(category =>
+            enableApiRelatedDocumentGroups
+              ? {
+                  title: renderCategoryTitle(category),
+                  key: category.uuid,
+                  icon: <FolderOutlined />,
+                  isLeaf: false,
+                  children: buildApiRelatedDocumentChildren(
+                    category.uuid,
+                    category.uuid,
+                    category.item_count,
+                  ),
+                }
+              : {
+                  title: renderCategoryTitle(category),
+                  key: category.uuid,
+                  icon: <FolderOutlined />,
+                  isLeaf: true,
+                },
+          ),
+          enableApiRelatedDocumentGroups
+            ? {
+                title: uncategorizedLabel,
+                key: RESOURCE_CATEGORY_UNCATEGORIZED_KEY,
+                icon: <FolderOutlined />,
+                isLeaf: false,
+                children: buildApiRelatedDocumentChildren(
+                  RESOURCE_CATEGORY_UNCATEGORIZED_KEY,
+                  null,
+                  uncategorizedCount,
+                ),
+              }
+            : {
+                title: uncategorizedLabel,
+                key: RESOURCE_CATEGORY_UNCATEGORIZED_KEY,
+                icon: <FolderOutlined />,
+                isLeaf: true,
+              },
         ],
       },
     ];
-  }, [categories, renderCategoryTitle, searchValue, t, totalCount, uncategorizedCount]);
+  }, [
+    buildApiRelatedDocumentChildren,
+    categories,
+    enableApiRelatedDocumentGroups,
+    renderCategoryTitle,
+    searchValue,
+    t,
+    totalCount,
+    uncategorizedCount,
+  ]);
 
   const [contextMenuCategory, setContextMenuCategory] = useState<ResourceCategory | null>(null);
   const [contextMenuPos, setContextMenuPos] = useState<{ x: number; y: number } | null>(null);
@@ -266,18 +360,37 @@ export function useResourceCategoryPanel(
     keys => {
       const key = keys[0];
       if (!key) return;
-      const nextKey = String(key);
+      const nextKey = normalizeApiCategoryTreeSelectKey(String(key));
       if (nextKey === selectedCategoryKey) return;
       setSelectedCategoryKey(nextKey);
-      onSelectionChange?.(resolveResourceCategoryListFilter(nextKey));
+      onSelectionChange?.(
+        enableApiRelatedDocumentGroups
+          ? resolveApiCategoryTreeKey(nextKey)
+          : resolveResourceCategoryListFilter(nextKey),
+      );
     },
-    [onSelectionChange, selectedCategoryKey],
+    [enableApiRelatedDocumentGroups, onSelectionChange, selectedCategoryKey],
   );
 
   const listFilter = useMemo(
-    () => resolveResourceCategoryListFilter(selectedCategoryKey),
-    [selectedCategoryKey],
+    () =>
+      enableApiRelatedDocumentGroups
+        ? resolveApiCategoryTreeKey(selectedCategoryKey)
+        : resolveResourceCategoryListFilter(selectedCategoryKey),
+    [enableApiRelatedDocumentGroups, selectedCategoryKey],
   );
+
+  useEffect(() => {
+    if (!enableApiRelatedDocumentGroups) return;
+    setExpandedKeys(prev => {
+      const next = new Set<React.Key>([...prev, RESOURCE_CATEGORY_ALL_KEY]);
+      for (const category of categories) {
+        next.add(category.uuid);
+      }
+      next.add(RESOURCE_CATEGORY_UNCATEGORIZED_KEY);
+      return Array.from(next);
+    });
+  }, [categories, enableApiRelatedDocumentGroups, apiDocGroupCounts]);
 
   const categorySelectOptions = useMemo(
     () =>
@@ -352,7 +465,11 @@ export function useResourceCategoryPanel(
         category={editingCategory}
         onSuccess={() => {
           void reloadCategories();
-          onSelectionChange?.(resolveResourceCategoryListFilter(selectedCategoryKey));
+          onSelectionChange?.(
+            enableApiRelatedDocumentGroups
+              ? resolveApiCategoryTreeKey(selectedCategoryKey)
+              : resolveResourceCategoryListFilter(selectedCategoryKey),
+          );
         }}
       />
       {contextMenuCategory && contextMenuPos ? (

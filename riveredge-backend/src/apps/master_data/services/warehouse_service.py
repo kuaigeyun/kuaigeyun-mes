@@ -484,6 +484,7 @@ class WarehouseService:
             sort_field=sort_field,
             sort_order=sort_order,
             default_sort_col="code",
+            default_sort_order="asc",
         )
 
         total = await query.count()

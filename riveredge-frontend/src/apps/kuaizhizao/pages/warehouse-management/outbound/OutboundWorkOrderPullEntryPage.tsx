@@ -15,7 +15,6 @@ import {
   InputNumber,
   Modal,
   Row,
-  Select,
   Space,
   Spin,
   Table,
@@ -74,7 +73,6 @@ import {
   type ConfirmPreviewMaterialMeta,
 } from './outboundItemTracking';
 import {
-  loadAvailableQtyByMaterialWarehouse,
   loadBatchOptionsByMaterialId,
   loadInStockSerialOptions,
   resolveOutboundConfirmBatchValue,
@@ -98,6 +96,10 @@ import {
 import { getBusinessConfig } from '../../../../../services/businessConfig';
 import { TOOLBAR_SYNC_PUSH_FLAGS_QUERY_KEY } from '../../../../../hooks/useToolbarSyncPushFlags';
 import { UniMaterialSelect } from '../../../../../components/uni-material-select';
+import { UniWhDropdown } from '../../../../../components/uni-wh-dropdown';
+import { getPopupContainerInModal } from '../../../../../utils/modalEventIsolation';
+
+const OUTBOUND_HOST_RESOURCE = 'kuaizhizao:outbound';
 import { resolveMaterialScenarioUnit } from '../../../../../utils/materialScenarioUnit';
 
 type PickLine = {
@@ -157,11 +159,8 @@ const OutboundWorkOrderPullEntryPage: React.FC = () => {
   const [workOrder, setWorkOrder] = useState<Record<string, unknown> | null>(null);
   const [previewSummary, setPreviewSummary] = useState<string | null>(null);
   const [warehouseOptions, setWarehouseOptions] = useState<{ label: string; value: number; name: string }[]>([]);
-  /** 物料 → 仓库 → 可出库库存（与确认扣减同口径；仅用于选仓提示） */
-  const [stockByMaterialWh, setStockByMaterialWh] = useState<Record<number, Record<number, number>>>({});
-  /** null=未拉取/失败（仅仓名）；loading|ready 控制是否展示库存后缀 */
-  const [stockByWhStatus, setStockByWhStatus] = useState<'idle' | 'loading' | 'ready'>('idle');
   const [lineWh, setLineWh] = useState<Record<number, number>>({});
+  const [lineWhName, setLineWhName] = useState<Record<number, string>>({});
   const [batchAllocations, setBatchAllocations] = useState<Record<number, OutboundBatchAllocation[]>>(
     {},
   );
@@ -193,50 +192,11 @@ const OutboundWorkOrderPullEntryPage: React.FC = () => {
     [pickLines],
   );
 
-  const pickMaterialIdsKey = useMemo(
-    () =>
-      [
-        ...new Set(
-          pickLines
-            .map((line) => line.materialId)
-            .filter((id) => Number.isFinite(id) && id > 0),
-        ),
-      ]
-        .sort((a, b) => a - b)
-        .join(','),
-    [pickLines],
-  );
-
-  /** 行级仓库下拉：展示各仓可出库库存，有库存的仓排前；不隐藏无库存仓 */
-  const warehouseOptionsForMaterial = useCallback(
-    (materialId: number) => {
-      const stockMap = stockByMaterialWh[materialId] ?? {};
-      const showStock = stockByWhStatus === 'ready';
-      const enriched = warehouseOptions.map((o) => {
-        const qty = Number(stockMap[o.value] ?? 0);
-        const baseName = String(o.name || o.label || o.value).trim();
-        const label = showStock
-          ? qty > 0
-            ? t('app.kuaizhizao.warehouseOutbound.option.warehouseWithStock', {
-                warehouse: baseName,
-                qty: formatQuantity(qty),
-              })
-            : t('app.kuaizhizao.warehouseOutbound.option.warehouseWithStockEmpty', {
-                warehouse: baseName,
-              })
-          : baseName;
-        return { ...o, label, stockQty: qty };
-      });
-      if (!showStock) return enriched;
-      return enriched.sort((a, b) => {
-        if (a.stockQty !== b.stockQty) return b.stockQty - a.stockQty;
-        return String(a.name || a.label).localeCompare(String(b.name || b.label), 'zh');
-      });
-    },
-    [stockByMaterialWh, stockByWhStatus, t, warehouseOptions],
-  );
-
-  const applyLineWarehouse = useCallback((lineIds: number[], warehouseId: number) => {
+  const applyLineWarehouse = useCallback((
+    lineIds: number[],
+    warehouseId: number,
+    warehouseName?: string,
+  ) => {
     if (!lineIds.length) return;
     const idSet = new Set(lineIds);
     setLineWh((prev) => {
@@ -246,7 +206,23 @@ const OutboundWorkOrderPullEntryPage: React.FC = () => {
       });
       return next;
     });
+    if (warehouseName != null) {
+      setLineWhName((prev) => {
+        const next = { ...prev };
+        lineIds.forEach((id) => {
+          next[id] = warehouseName;
+        });
+        return next;
+      });
+    }
     setBatchAllocations((prev) => {
+      const next = { ...prev };
+      lineIds.forEach((id) => {
+        delete next[id];
+      });
+      return next;
+    });
+    setSerials((prev) => {
       const next = { ...prev };
       lineIds.forEach((id) => {
         delete next[id];
@@ -272,12 +248,14 @@ const OutboundWorkOrderPullEntryPage: React.FC = () => {
         messageApi.warning(t('app.kuaizhizao.warehouseInbound.msg.noLinesToSetWarehouse'));
         return;
       }
-      applyLineWarehouse(lineIds, warehouseId);
+      const whName =
+        warehouseOptions.find((o) => o.value === warehouseId)?.name ?? '';
+      applyLineWarehouse(lineIds, warehouseId, whName);
       messageApi.success(
         t('app.kuaizhizao.warehouseOutbound.entry.batchWarehouseApplied', { count: lineIds.length }),
       );
     },
-    [applyLineWarehouse, messageApi, pickLines, t],
+    [applyLineWarehouse, messageApi, pickLines, t, warehouseOptions],
   );
 
   const handleBatchWhModalConfirm = async () => {
@@ -293,36 +271,6 @@ const OutboundWorkOrderPullEntryPage: React.FC = () => {
       setBatchWhApplying(false);
     }
   };
-
-  useEffect(() => {
-    const mids = pickMaterialIdsKey
-      .split(',')
-      .map((s) => Number(s))
-      .filter((id) => Number.isFinite(id) && id > 0);
-    if (!mids.length) {
-      setStockByMaterialWh({});
-      setStockByWhStatus('idle');
-      return;
-    }
-    let cancelled = false;
-    setStockByWhStatus('loading');
-    void loadAvailableQtyByMaterialWarehouse(mids)
-      .then((map) => {
-        if (!cancelled) {
-          setStockByMaterialWh(map);
-          setStockByWhStatus('ready');
-        }
-      })
-      .catch(() => {
-        if (!cancelled) {
-          setStockByMaterialWh({});
-          setStockByWhStatus('idle');
-        }
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [pickMaterialIdsKey]);
 
   useEffect(() => {
     const pairs = pickLines
@@ -546,17 +494,19 @@ const OutboundWorkOrderPullEntryPage: React.FC = () => {
         key: 'warehouse',
         width: 220,
         render: (_: unknown, line: PickLine) => (
-          <Select
+          <UniWhDropdown
             style={{ width: '100%', minWidth: 160 }}
+            hostResource={OUTBOUND_HOST_RESOURCE}
+            materialId={line.materialId > 0 ? line.materialId : undefined}
+            showStock={line.materialId > 0}
+            sortByStock={line.materialId > 0}
             placeholder={t('app.kuaizhizao.warehouseOutbound.msg.selectWarehouse')}
-            showSearch
-            optionFilterProp="label"
-            options={warehouseOptionsForMaterial(line.materialId)}
             value={lineWh[line.materialId]}
-            onChange={(nv) => {
-              const wh = Number(nv);
-              if (!(wh > 0)) return;
-              applyLineWarehouse([line.materialId], wh);
+            getPopupContainer={getPopupContainerInModal}
+            onChange={(nv, wh) => {
+              const warehouseId = Number(nv || 0);
+              if (!(warehouseId > 0)) return;
+              applyLineWarehouse([line.materialId], warehouseId, wh?.name ?? '');
             }}
           />
         ),
@@ -689,7 +639,6 @@ const OutboundWorkOrderPullEntryPage: React.FC = () => {
       serials,
       t,
       trackingFlags,
-      warehouseOptionsForMaterial,
     ],
   );
 
@@ -705,10 +654,12 @@ const OutboundWorkOrderPullEntryPage: React.FC = () => {
   useEffect(() => {
     bindSnapshot(() => ({
       lineWh,
+      lineWhName,
       batchAllocations,
       serials,
       notes,
-      pickingTime: pickingTime?.isValid() ? pickingTime.toISOString() : undefined,
+      pickingTime:
+        pickingTime?.isValid() ? toApiBusinessDocumentDateTime(pickingTime) : undefined,
       receiverUuid: operatorHook.receiverUuid,
       receiverName: operatorHook.receiverName,
       issueQuantities: Object.fromEntries(pickLines.map((line) => [line.materialId, line.issueQuantity])),
@@ -717,6 +668,7 @@ const OutboundWorkOrderPullEntryPage: React.FC = () => {
     persistNow();
   }, [
     lineWh,
+    lineWhName,
     batchAllocations,
     serials,
     notes,
@@ -817,6 +769,9 @@ const OutboundWorkOrderPullEntryPage: React.FC = () => {
             setLineWh(mergeRecordMaps({}, draft.lineWh as Record<number, number>));
           } else if (legacyHeaderWhId != null) {
             setLineWh(Object.fromEntries(lines.map((line) => [line.materialId, legacyHeaderWhId])));
+          }
+          if (draft.lineWhName) {
+            setLineWhName(mergeRecordMaps({}, draft.lineWhName as Record<number, string>));
           }
           const draftBatchRaw = (draft.batchAllocations ?? draft.batchNumbers) as
             | Record<number, unknown>
@@ -930,7 +885,6 @@ const OutboundWorkOrderPullEntryPage: React.FC = () => {
     try {
       const submitLines = activeLines.flatMap((line) => {
         const whId = lineWh[line.materialId];
-        const whOpt = warehouseOptions.find((o) => o.value === whId);
         const lineSerials = serials[line.materialId] ?? [];
         const meta = materialMeta[line.materialId];
         const allocs = (batchAllocations[line.materialId] ?? []).filter(
@@ -942,7 +896,9 @@ const OutboundWorkOrderPullEntryPage: React.FC = () => {
           material_name: line.materialName,
           material_unit: line.unit || '个',
           warehouse_id: whId,
-          warehouse_name: whOpt?.name,
+          warehouse_name:
+            lineWhName[line.materialId] ||
+            warehouseOptions.find((o) => o.value === whId)?.name,
           serial_numbers: lineSerials.length ? lineSerials : undefined,
         };
         // 批号管理：按批拆行（同物料多批 → 多条 ProductionPickingItem）
@@ -1240,14 +1196,13 @@ const OutboundWorkOrderPullEntryPage: React.FC = () => {
         confirmLoading={batchWhApplying}
         destroyOnHidden
       >
-        <Select
+        <UniWhDropdown
           style={{ width: '100%' }}
+          hostResource={OUTBOUND_HOST_RESOURCE}
           placeholder={t('app.kuaizhizao.warehouseOutbound.msg.selectWarehouse')}
-          showSearch
-          optionFilterProp="label"
-          options={warehouseOptions}
           value={batchWhSelectedId}
-          onChange={(v) => setBatchWhSelectedId(Number(v))}
+          getPopupContainer={getPopupContainerInModal}
+          onChange={(v) => setBatchWhSelectedId(v != null ? Number(v) : undefined)}
         />
       </Modal>
     </DocumentFormPageLayout>

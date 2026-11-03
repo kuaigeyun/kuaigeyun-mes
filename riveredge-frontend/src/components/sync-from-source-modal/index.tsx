@@ -574,7 +574,8 @@ export const SyncFromSourceModal: React.FC<SyncFromSourceModalProps> = ({
           const stepResult = await step.syncFromSource(
             {
               save_binding: false,
-              incremental: true,
+              incremental:
+                syncMode === 'scheduled_incremental' || syncMode === 'manual_incremental',
               active_only: activeOnly,
               ...(config.inferParentByCodeOption
                 ? { infer_parent_by_code: inferParentByCode }
@@ -932,6 +933,10 @@ export const SyncFromSourceModal: React.FC<SyncFromSourceModalProps> = ({
                   label: t('components.syncFromSource.syncMode.manualFull'),
                 },
                 {
+                  value: 'manual_force',
+                  label: t('components.syncFromSource.syncMode.manualForce'),
+                },
+                {
                   value: 'manual_incremental',
                   label: t('components.syncFromSource.syncMode.manualIncremental'),
                 },
@@ -970,9 +975,11 @@ export const SyncFromSourceModal: React.FC<SyncFromSourceModalProps> = ({
             {t(
               syncMode === 'manual_incremental'
                 ? 'components.syncFromSource.syncMode.manualIncrementalHint'
-                : syncMode === 'scheduled_incremental'
-                  ? 'components.syncFromSource.syncMode.incrementalHint'
-                  : 'components.syncFromSource.syncMode.fullHint',
+                : syncMode === 'manual_force'
+                  ? 'components.syncFromSource.syncMode.manualForceHint'
+                  : syncMode === 'scheduled_incremental'
+                    ? 'components.syncFromSource.syncMode.incrementalHint'
+                    : 'components.syncFromSource.syncMode.fullHint',
             )}
           </Typography.Text>
         </div>

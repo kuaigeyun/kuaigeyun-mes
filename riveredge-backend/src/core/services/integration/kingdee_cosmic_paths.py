@@ -401,6 +401,11 @@ def _is_customer_getcustomer_path(path: str) -> bool:
     lower = _path_without_query(path).lower().replace("\\", "/")
     return lower.endswith("/bd_customer/getcustomer")
 
+
+def _is_material_inventory_getmatinfo_path(path: str) -> bool:
+    lower = _path_without_query(path).lower().replace("\\", "/")
+    return lower.endswith("/bd_materialinventoryinfo/getmatinfo")
+
 def _is_blank_material_batchquery_filter_value(value: Any) -> bool:
     """勾选未填的空串/空数组不当作有效筛选，否则苍穹常直接返回 0 行。"""
     if value is None:
@@ -547,6 +552,12 @@ def prepare_kingdee_cosmic_outbound(
             body_out["data"] = data
             method_out = "POST"
         elif _is_customer_getcustomer_path(url_out) and org.upper() != "BU-00000":
+            data = body_out.get("data") if isinstance(body_out.get("data"), dict) else {}
+            data = dict(data)
+            data["org_number"] = [org]
+            body_out["data"] = data
+            method_out = "POST"
+        elif _is_material_inventory_getmatinfo_path(url_out) and org.upper() != "BU-00000":
             data = body_out.get("data") if isinstance(body_out.get("data"), dict) else {}
             data = dict(data)
             data["org_number"] = [org]

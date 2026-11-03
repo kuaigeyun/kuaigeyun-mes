@@ -211,9 +211,19 @@ def _format_customer_delete_guard_message(customer_name: str, summary: Dict[str,
     return f"客户「{customer_name}」存在业务单据（{labels_text}），无法删除。请先处理相关单据后再删除。"
 
 
-async def _assert_can_assign_customer_ownership(user: User, tenant_id: int) -> None:
-    if user.is_tenant_admin or user.is_infra_admin:
+async def _assert_can_assign_customer_ownership(
+    user: User,
+    tenant_id: int,
+    *,
+    target_salesman_id: Optional[int] = None,
+) -> None:
+    if await UserPermissionService.is_admin_bypass(user, tenant_id):
         return
+    if target_salesman_id is not None and int(target_salesman_id) == int(user.id):
+        if await UserPermissionService.has_permission(
+            user.id, tenant_id, "kuaizhizao:customer-pool:claim"
+        ):
+            return
     if await UserPermissionService.has_permission(
         user.id, tenant_id, "kuaizhizao:customer-pool:assign"
     ):
@@ -222,7 +232,7 @@ async def _assert_can_assign_customer_ownership(user: User, tenant_id: int) -> N
 
 
 async def _assert_can_release_customer_ownership(user: User, tenant_id: int) -> None:
-    if user.is_tenant_admin or user.is_infra_admin:
+    if await UserPermissionService.is_admin_bypass(user, tenant_id):
         return
     if await UserPermissionService.has_permission(
         user.id, tenant_id, "kuaizhizao:customer-pool:release"
@@ -499,7 +509,9 @@ class SupplyChainService:
             raise
 
         if salesman_id:
-            await _assert_can_assign_customer_ownership(current_user, tenant_id)
+            await _assert_can_assign_customer_ownership(
+                current_user, tenant_id, target_salesman_id=int(salesman_id)
+            )
             target_user = await User.filter(id=salesman_id, tenant_id=tenant_id).first()
             if not target_user:
                 raise ValidationError(f"业务员不存在: {salesman_id}")
@@ -722,7 +734,9 @@ class SupplyChainService:
 
         if salesman_changed:
             if salesman_change:
-                await _assert_can_assign_customer_ownership(current_user, tenant_id)
+                await _assert_can_assign_customer_ownership(
+                    current_user, tenant_id, target_salesman_id=int(salesman_change)
+                )
                 target_user = await User.filter(id=salesman_change, tenant_id=tenant_id).first()
                 if not target_user:
                     raise ValidationError(f"业务员不存在: {salesman_change}")

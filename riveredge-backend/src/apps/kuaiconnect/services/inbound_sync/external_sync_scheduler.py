@@ -76,12 +76,32 @@ from apps.kuaiconnect.services.inbound_sync.storage_location_sync_service import
 
 from core.utils.timezone_utils import resolve_business_datetime
 
+from apps.kuaiconnect.services.inbound_sync.master_data_sync_common import run_inbound_sync_with_run_log
+
+from core.services.data.sync_trigger_kind import SYNC_TRIGGER_KIND_SCHEDULED, sync_run_trigger_kind
+
+# 采购订单金蝶入站同步暂未产品化（无预置查询接口）。
+PURCHASE_ORDER_INBOUND_SYNC_SCHEDULE_ENABLED = False
+
 
 
 SCHEDULED_MODES = ("scheduled_full", "scheduled_incremental")
 
 
-
+async def _scheduled_inbound_sync_with_run_log(
+    *,
+    tenant_id: int,
+    entity_type: str,
+    binding: Any,
+    run: Any,
+) -> Any:
+    with sync_run_trigger_kind(SYNC_TRIGGER_KIND_SCHEDULED):
+        return await run_inbound_sync_with_run_log(
+            tenant_id=tenant_id,
+            entity_type=entity_type,
+            binding=binding,
+            run=run,
+        )
 
 
 def _due(binding: Any) -> bool:
@@ -405,35 +425,30 @@ class ExternalSyncSchedulerService:
 
         try:
 
-            kwargs: dict[str, Any] = {
+            request = MasterDataSyncFromSourceRequest(
 
-                "request": MasterDataSyncFromSourceRequest(
+                incremental=incremental if incremental else False,
 
-                    incremental=incremental if incremental else False,
+                skip_prerequisite_syncs=skip_prerequisite,
 
-                    skip_prerequisite_syncs=skip_prerequisite,
+            )
 
-                ),
+            async def _execute() -> Any:
+                if skip_prerequisite:
+                    return await service.sync_from_source(
+                        tenant_id,
+                        actor,
+                        request,
+                        skip_prerequisite_syncs=True,
+                    )
+                return await service.sync_from_source(tenant_id, actor, request)
 
-            }
-
-            if skip_prerequisite:
-
-                result = await service.sync_from_source(
-
-                    tenant_id,
-
-                    actor,
-
-                    kwargs["request"],
-
-                    skip_prerequisite_syncs=True,
-
-                )
-
-            else:
-
-                result = await service.sync_from_source(tenant_id, actor, kwargs["request"])
+            result = await _scheduled_inbound_sync_with_run_log(
+                tenant_id=tenant_id,
+                entity_type=key,
+                binding=binding,
+                run=_execute,
+            )
 
             stats[key] += 1
 
@@ -485,20 +500,21 @@ class ExternalSyncSchedulerService:
 
         try:
 
-            result = await SalesOrderSyncService().sync_from_source(
+            async def _execute() -> Any:
+                return await SalesOrderSyncService().sync_from_source(
+                    tenant_id,
+                    int(actor.id),
+                    SalesOrderSyncFromSourceRequest(
+                        incremental=incremental if incremental else False,
+                        skip_prerequisite_syncs=True,
+                    ),
+                )
 
-                tenant_id,
-
-                int(actor.id),
-
-                SalesOrderSyncFromSourceRequest(
-
-                    incremental=incremental if incremental else False,
-
-                    skip_prerequisite_syncs=True,
-
-                ),
-
+            result = await _scheduled_inbound_sync_with_run_log(
+                tenant_id=tenant_id,
+                entity_type="sales_order",
+                binding=binding,
+                run=_execute,
             )
 
             stats["sales_order"] += 1
@@ -528,6 +544,8 @@ class ExternalSyncSchedulerService:
     @classmethod
 
     async def _run_purchase_order(cls, tenant_id: int, stats: dict[str, int]) -> None:
+        if not PURCHASE_ORDER_INBOUND_SYNC_SCHEDULE_ENABLED:
+            return
 
         binding = await PurchaseOrderSyncBinding.filter(tenant_id=tenant_id).first()
 
@@ -549,20 +567,21 @@ class ExternalSyncSchedulerService:
 
         try:
 
-            result = await PurchaseOrderSyncService().sync_from_source(
+            async def _execute() -> Any:
+                return await PurchaseOrderSyncService().sync_from_source(
+                    tenant_id,
+                    int(actor.id),
+                    PurchaseOrderSyncFromSourceRequest(
+                        incremental=incremental if incremental else False,
+                        skip_prerequisite_syncs=True,
+                    ),
+                )
 
-                tenant_id,
-
-                int(actor.id),
-
-                PurchaseOrderSyncFromSourceRequest(
-
-                    incremental=incremental if incremental else False,
-
-                    skip_prerequisite_syncs=True,
-
-                ),
-
+            result = await _scheduled_inbound_sync_with_run_log(
+                tenant_id=tenant_id,
+                entity_type="purchase_order",
+                binding=binding,
+                run=_execute,
             )
 
             stats["purchase_order"] += 1
@@ -613,20 +632,21 @@ class ExternalSyncSchedulerService:
 
         try:
 
-            result = await WorkOrderSyncService().sync_from_source(
+            async def _execute() -> Any:
+                return await WorkOrderSyncService().sync_from_source(
+                    tenant_id,
+                    int(actor.id),
+                    WorkOrderSyncFromSourceRequest(
+                        incremental=incremental if incremental else False,
+                        skip_prerequisite_syncs=True,
+                    ),
+                )
 
-                tenant_id,
-
-                int(actor.id),
-
-                WorkOrderSyncFromSourceRequest(
-
-                    incremental=incremental if incremental else False,
-
-                    skip_prerequisite_syncs=True,
-
-                ),
-
+            result = await _scheduled_inbound_sync_with_run_log(
+                tenant_id=tenant_id,
+                entity_type="work_order",
+                binding=binding,
+                run=_execute,
             )
 
             stats["work_order"] += 1

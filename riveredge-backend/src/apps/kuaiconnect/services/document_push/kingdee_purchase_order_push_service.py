@@ -29,6 +29,9 @@ from core.services.integration.kingdee_galaxy_api_presets import (
 )
 from core.utils.timezone_utils import to_api_isoformat
 from infra.exceptions.exceptions import BusinessLogicError
+from core.services.integration.kingdee_warehouse_push_routing import (
+    resolve_purchase_order_push_config,
+)
 from infra.services.business_config_service import BusinessConfigService
 
 DEFAULT_FORM_ID = PUR_PURCHASE_ORDER_FORM_ID
@@ -198,7 +201,15 @@ class KingdeePurchaseOrderPushService:
         save_api_uuid: Optional[str] = None,
         dry_run: bool = False,
     ) -> Optional[Dict[str, Any]]:
-        config = await self.get_push_config(tenant_id)
+        order = await PurchaseOrder.get_or_none(
+            tenant_id=tenant_id,
+            id=purchase_order_id,
+            deleted_at__isnull=True,
+        )
+        if not order:
+            return None
+
+        config = await self.get_push_config(tenant_id, order_type=getattr(order, "order_type", None))
         code = str(connection_code or "").strip()
         api_uuid = str(save_api_uuid or "").strip()
         if code or api_uuid:
@@ -209,14 +220,6 @@ class KingdeePurchaseOrderPushService:
                 "enabled": True,
             }
         if not bool(config.get("enabled", False)):
-            return None
-
-        order = await PurchaseOrder.get_or_none(
-            tenant_id=tenant_id,
-            id=purchase_order_id,
-            deleted_at__isnull=True,
-        )
-        if not order:
             return None
 
         items = await PurchaseOrderItem.filter(
@@ -259,11 +262,15 @@ class KingdeePurchaseOrderPushService:
                 raise BusinessLogicError(f"推送金蝶采购订单失败：{exc}")
             return {"success": False, "message": str(exc)}
 
-    async def get_push_config(self, tenant_id: int) -> Dict[str, Any]:
+    async def get_push_config(
+        self,
+        tenant_id: int,
+        *,
+        order_type: Optional[str] = None,
+    ) -> Dict[str, Any]:
         biz_config = await BusinessConfigService().get_business_config(tenant_id)
         purchase = (biz_config.get("parameters", {}) or {}).get("purchase", {}) or {}
-        raw = purchase.get("kingdee_purchase_order_push") or {}
-        return dict(raw) if isinstance(raw, dict) else {}
+        return resolve_purchase_order_push_config(purchase, order_type=order_type)
 
     async def _push_now(
         self,

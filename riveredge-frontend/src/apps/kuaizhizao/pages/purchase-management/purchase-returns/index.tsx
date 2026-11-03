@@ -138,6 +138,16 @@ import {
 import { UniWorkflowActions } from '../../../../../components/uni-workflow-actions';
 import { isManualAuditEnabled } from '../../../../../utils/auditMode';
 import { useWarehouseLocationOptions } from '../../../hooks/useWarehouseLocationOptions';
+import { lineLocationSelectionRequired } from '../../../../../components/uni-wh-dropdown';
+import {
+  isMaterialBatchEntryEnabled,
+  useWarehouseTrackingFlags,
+} from '../../warehouse-management/shared/warehouseTrackingFlags';
+import { loadConfirmPreviewMaterialMeta } from '../../warehouse-management/inbound/inboundItemTracking';
+import {
+  runOutboundHubConfirmFromRecord,
+  formatOutboundConfirmError,
+} from '../../warehouse-management/outbound/outboundHubRunConfirm';
 import { getDictionaryOptions } from '../../../../master-data/services/supply-chain';
 import { initializeSystemDictionaries } from '../../../../../services/dataDictionary';
 import {
@@ -489,6 +499,20 @@ const PurchaseReturnsPage: React.FC = () => {
     updateSelectedWarehouseId,
     resetSelectedWarehouseId,
   } = useWarehouseLocationOptions();
+  const trackingFlags = useWarehouseTrackingFlags();
+
+  const confirmPurchaseReturnWithValidation = useCallback(
+    async (id: number): Promise<PurchaseReturnDetail> => {
+      await runOutboundHubConfirmFromRecord({
+        t,
+        record: { id, outbound_type: 'purchase_return' },
+        trackingFlags,
+      });
+      return (await warehouseApi.purchaseReturn.get(String(id))) as PurchaseReturnDetail;
+    },
+    [t, trackingFlags],
+  );
+
   const [returnReasonOptions, setReturnReasonOptions] = useState(fallbackReturnReasonOptions);
   const [returnTypeOptions, setReturnTypeOptions] = useState(fallbackReturnTypeOptions);
   const [shippingMethodOptions, setShippingMethodOptions] = useState(fallbackShippingMethodOptions);
@@ -633,10 +657,11 @@ const PurchaseReturnsPage: React.FC = () => {
   };
 
   const executeConfirm = async (record: PurchaseReturn) => {
+    if (record.id == null) return;
     try {
-          const confirmed = await warehouseApi.purchaseReturn.confirm(String(record.id));
+          const confirmed = await confirmPurchaseReturnWithValidation(record.id);
           messageApi.success(t('app.kuaizhizao.purchaseReturn.confirmSuccess'));
-          const outcome = (confirmed as PurchaseReturnDetail)?.finance_outcome;
+          const outcome = confirmed?.finance_outcome;
           if (outcome?.needs_payment_refund && outcome.refund_remainder > 0) {
             messageApi.warning(
               t('app.kuaizhizao.purchaseReturn.financeOutcome.confirmRefundHint', {
@@ -656,7 +681,10 @@ const PurchaseReturnsPage: React.FC = () => {
           invalidateMenuBadgeCounts();
     actionRef.current?.reload();
         } catch (error: unknown) {
-          messageApi.error(getApiErrorMessage(error, t('app.kuaizhizao.purchaseReturn.confirmFailed')));
+          messageApi.error(
+            formatOutboundConfirmError(error, t) ||
+              getApiErrorMessage(error, t('app.kuaizhizao.purchaseReturn.confirmFailed')),
+          );
           throw error;
         }
   };
@@ -755,6 +783,7 @@ const PurchaseReturnsPage: React.FC = () => {
       }
       const lineBatches: Record<number, string> = {};
       const lineWarehouses: Record<number, number> = {};
+      const lineLocationCodes: Record<number, string> = {};
       for (const row of selectedRows) {
         const id = Number(row.id);
         if (!(id > 0)) continue;
@@ -783,11 +812,29 @@ const PurchaseReturnsPage: React.FC = () => {
           return;
         }
         lineWarehouses[id] = wh;
+        const batchRow = row.available_batches?.find((b) => b.batch_number === batch);
+        const locCode = String(batchRow?.location_code ?? '').trim() || undefined;
+        const locId =
+          batchRow?.location_id != null && Number(batchRow.location_id) > 0
+            ? Number(batchRow.location_id)
+            : undefined;
+        const needLoc = await lineLocationSelectionRequired(wh, locId, locCode);
+        if (needLoc) {
+          messageApi.error(
+            t('app.kuaizhizao.warehouseOutbound.msg.selectLocationForMaterial', {
+              material: row.material_code || row.material_name || '-',
+            }),
+          );
+          return;
+        }
+        if (locCode) lineLocationCodes[id] = locCode;
       }
       try {
         const res = await warehouseApi.purchaseReturn.pullFromPurchaseOrderItems(selectedIds, {
           lineBatches,
           lineWarehouses,
+          lineLocationCodes:
+            Object.keys(lineLocationCodes).length > 0 ? lineLocationCodes : undefined,
         });
         messageApi.success(
           res.message ||
@@ -950,6 +997,7 @@ const PurchaseReturnsPage: React.FC = () => {
       const lineBatches: Record<number, string> = {};
       const lineWarehouses: Record<number, number> = {};
       const lineQuantities: Record<number, number> = {};
+      const lineLocationCodes: Record<number, string> = {};
       for (const row of selectedRows) {
         const id = Number(row.id);
         if (!(id > 0)) continue;
@@ -978,6 +1026,19 @@ const PurchaseReturnsPage: React.FC = () => {
           return;
         }
         lineWarehouses[id] = wh;
+        const locCode = String(row.suggested_location_code ?? '').trim() || undefined;
+        const locId =
+          row.location_id != null && Number(row.location_id) > 0 ? Number(row.location_id) : undefined;
+        const needLoc = await lineLocationSelectionRequired(wh, locId, locCode);
+        if (needLoc) {
+          messageApi.error(
+            t('app.kuaizhizao.warehouseOutbound.msg.selectLocationForMaterial', {
+              material: row.material_code || row.material_name || '-',
+            }),
+          );
+          return;
+        }
+        if (locCode) lineLocationCodes[id] = locCode;
         const maxQty = Number(row.remaining_quantity ?? row.suggested_quantity ?? 0);
         const qty = Number(prPullLineQty[id] ?? maxQty);
         if (!Number.isFinite(qty) || qty <= 0) {
@@ -1003,6 +1064,8 @@ const PurchaseReturnsPage: React.FC = () => {
           lineBatches,
           lineWarehouses,
           lineQuantities,
+          lineLocationCodes:
+            Object.keys(lineLocationCodes).length > 0 ? lineLocationCodes : undefined,
         });
         messageApi.success(
           res.message ||
@@ -1045,6 +1108,25 @@ const PurchaseReturnsPage: React.FC = () => {
     const next = new URLSearchParams(searchParams);
     next.delete('pullPurchaseReceiptId');
     setSearchParams(next, { replace: true });
+  }, []);
+
+  useEffect(() => {
+    const raw = searchParams.get('openEditId');
+    const id = raw ? Number(raw) : NaN;
+    if (!Number.isFinite(id) || id <= 0) return;
+    const next = new URLSearchParams(searchParams);
+    next.delete('openEditId');
+    setSearchParams(next, { replace: true });
+    void (async () => {
+      try {
+        const detail = (await warehouseApi.purchaseReturn.get(String(id))) as PurchaseReturnDetail;
+        await handleEdit({ ...detail, id: detail.id ?? id } as PurchaseReturn);
+      } catch {
+        messageApi.error(t('app.kuaizhizao.purchaseReturn.loadDetailFailed'));
+      }
+    })();
+    // 深链仅首屏消费一次（与 pullPurchaseReceiptId 一致）
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {
@@ -1247,6 +1329,43 @@ const PurchaseReturnsPage: React.FC = () => {
       if (itemsPayload.some((line) => !(line.return_quantity > 0))) {
         messageApi.warning(t('app.kuaizhizao.purchaseReturn.returnQuantityRequired'));
         return;
+      }
+      const headerWhId = Number(standardValues.warehouse_id ?? editingDetail?.warehouse_id ?? 0);
+      const materialMeta = await loadConfirmPreviewMaterialMeta(
+        itemsPayload
+          .filter((line) => line.material_id != null && Number(line.material_id) > 0)
+          .map((line) => ({
+            id: Number(line.material_id),
+            material_id: Number(line.material_id),
+            material_code: line.material_code,
+          })),
+      );
+      for (const line of itemsPayload) {
+        const material = line.material_code || line.material_name || '-';
+        const needLoc = await lineLocationSelectionRequired(
+          headerWhId,
+          undefined,
+          line.location_code,
+        );
+        if (needLoc) {
+          messageApi.error(
+            t('app.kuaizhizao.warehouseOutbound.msg.selectLocationForMaterial', { material }),
+          );
+          return;
+        }
+        const mid = Number(line.material_id);
+        const meta = materialMeta[mid];
+        if (isMaterialBatchEntryEnabled(trackingFlags, meta?.batchManaged)) {
+          if (!String(line.batch_number ?? '').trim()) {
+            messageApi.error(
+              t('app.kuaizhizao.warehouseOutbound.confirm.batchRequired', {
+                material,
+                batches: '—',
+              }),
+            );
+            return;
+          }
+        }
       }
       const returnTime =
         standardValues.return_time && typeof standardValues.return_time.format === 'function'
@@ -2277,6 +2396,20 @@ const PurchaseReturnsPage: React.FC = () => {
         },
       },
       {
+        title: t('app.kuaizhizao.purchaseReturn.location'),
+        key: 'location',
+        width: 96,
+        ellipsis: true,
+        render: (_: unknown, record: PurchaseReturnPullLine) => {
+          const batch = String(
+            poPullLineBatch[record.id] ?? record.suggested_batch_number ?? '',
+          ).trim();
+          const batchRow = record.available_batches?.find((b) => b.batch_number === batch);
+          const loc = String(batchRow?.location_code ?? '').trim();
+          return loc || '—';
+        },
+      },
+      {
         title: t('app.kuaizhizao.receiptNotice.supplier'),
         dataIndex: 'supplier_name',
         width: 120,
@@ -2446,6 +2579,16 @@ const PurchaseReturnsPage: React.FC = () => {
               }}
             />
           );
+        },
+      },
+      {
+        title: t('app.kuaizhizao.purchaseReturn.location'),
+        key: 'location',
+        width: 96,
+        ellipsis: true,
+        render: (_: unknown, record: PurchaseReceiptReturnPullLine) => {
+          const loc = String(record.suggested_location_code ?? '').trim();
+          return loc || '—';
         },
       },
       {
@@ -2784,7 +2927,7 @@ const PurchaseReturnsPage: React.FC = () => {
               capabilityKey="confirm"
               permAllowed={purchaseReturnPerms.canAction?.('execute') ?? false}
               batchAllowed={purchaseReturnBatchConfirmAllowed}
-              onRun={(id) => warehouseApi.purchaseReturn.confirm(String(id))}
+              onRun={(id) => confirmPurchaseReturnWithValidation(Number(id))}
               notAllowedMessage={t('app.kuaizhizao.purchaseReturn.batchConfirmPartial', { count: 1 })}
               onSuccess={() => {
                 setSelectedRowKeys([]);

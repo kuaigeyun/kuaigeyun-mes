@@ -270,23 +270,29 @@ export async function listWarehouseSyncRunHistory(params: {
   );
 }
 
-export async function syncWarehousesFromSource(payload: {
-  source_type?: 'api' | 'dataset';
-  api_uuid?: string;
-  dataset_uuid?: string;
-  field_mapping?: Record<string, string>;
-  save_binding?: boolean;
-  sync_mode?: string;
-  schedule_interval_minutes?: number;
-  incremental?: boolean;
-  active_only?: boolean;
-}): Promise<WarehouseSyncFromSourceResult> {
-  return apiRequest<WarehouseSyncFromSourceResult>(
+export async function syncWarehousesFromSource(
+  payload: {
+    source_type?: 'api' | 'dataset';
+    api_uuid?: string;
+    dataset_uuid?: string;
+    field_mapping?: Record<string, string>;
+    save_binding?: boolean;
+    sync_mode?: string;
+    schedule_interval_minutes?: number;
+    incremental?: boolean;
+    active_only?: boolean;
+  },
+  onProgress?: (message: string) => void,
+): Promise<WarehouseSyncFromSourceResult> {
+  const { apiRequestSyncNdjson } = await import(
+    '../../../components/sync-from-source-modal/apiRequestSyncNdjson'
+  );
+  return apiRequestSyncNdjson<WarehouseSyncFromSourceResult>(
     '/apps/master-data/warehouse/warehouses/sync-from-source',
     {
-      method: 'POST',
       data: payload,
       timeoutMs: 600_000,
+      onProgress,
     },
   );
 }
@@ -298,23 +304,29 @@ export async function getStorageLocationSyncBinding(): Promise<StorageLocationSy
   return api.get('/apps/master-data/warehouse/storage-locations/sync-binding');
 }
 
-export async function syncStorageLocationsFromSource(payload: {
-  source_type?: 'api' | 'dataset';
-  api_uuid?: string;
-  dataset_uuid?: string;
-  field_mapping?: Record<string, string>;
-  save_binding?: boolean;
-  sync_mode?: string;
-  schedule_interval_minutes?: number;
-  incremental?: boolean;
-  active_only?: boolean;
-}): Promise<StorageLocationSyncFromSourceResult> {
-  return apiRequest<StorageLocationSyncFromSourceResult>(
+export async function syncStorageLocationsFromSource(
+  payload: {
+    source_type?: 'api' | 'dataset';
+    api_uuid?: string;
+    dataset_uuid?: string;
+    field_mapping?: Record<string, string>;
+    save_binding?: boolean;
+    sync_mode?: string;
+    schedule_interval_minutes?: number;
+    incremental?: boolean;
+    active_only?: boolean;
+  },
+  onProgress?: (message: string) => void,
+): Promise<StorageLocationSyncFromSourceResult> {
+  const { apiRequestSyncNdjson } = await import(
+    '../../../components/sync-from-source-modal/apiRequestSyncNdjson'
+  );
+  return apiRequestSyncNdjson<StorageLocationSyncFromSourceResult>(
     '/apps/master-data/warehouse/storage-locations/sync-from-source',
     {
-      method: 'POST',
       data: payload,
       timeoutMs: 600_000,
+      onProgress,
     },
   );
 }
@@ -341,23 +353,29 @@ export async function listWarehouseLocationRefSyncRunHistory(params: {
   );
 }
 
-export async function syncWarehouseLocationRefsFromSource(payload: {
-  source_type?: 'api' | 'dataset';
-  api_uuid?: string;
-  dataset_uuid?: string;
-  field_mapping?: Record<string, string>;
-  save_binding?: boolean;
-  sync_mode?: string;
-  schedule_interval_minutes?: number;
-  incremental?: boolean;
-  active_only?: boolean;
-}): Promise<WarehouseLocationRefSyncFromSourceResult> {
-  return apiRequest<WarehouseLocationRefSyncFromSourceResult>(
+export async function syncWarehouseLocationRefsFromSource(
+  payload: {
+    source_type?: 'api' | 'dataset';
+    api_uuid?: string;
+    dataset_uuid?: string;
+    field_mapping?: Record<string, string>;
+    save_binding?: boolean;
+    sync_mode?: string;
+    schedule_interval_minutes?: number;
+    incremental?: boolean;
+    active_only?: boolean;
+  },
+  onProgress?: (message: string) => void,
+): Promise<WarehouseLocationRefSyncFromSourceResult> {
+  const { apiRequestSyncNdjson } = await import(
+    '../../../components/sync-from-source-modal/apiRequestSyncNdjson'
+  );
+  return apiRequestSyncNdjson<WarehouseLocationRefSyncFromSourceResult>(
     '/apps/master-data/warehouse/warehouses/location-ref/sync-from-source',
     {
-      method: 'POST',
       data: payload,
       timeoutMs: 600_000,
+      onProgress,
     },
   );
 }

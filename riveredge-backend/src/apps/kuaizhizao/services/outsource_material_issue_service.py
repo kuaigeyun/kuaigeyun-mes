@@ -342,6 +342,8 @@ class OutsourceMaterialIssueService(AppBaseService[OutsourceMaterialIssue]):
                 unit=line.unit,
                 warehouse_id=wh_id,
                 warehouse_name=wh_name,
+                location_id=line.location_id,
+                location_name=line.location_name,
                 batch_number=line.batch_number,
                 issued_at=batch_data.issued_at,
                 issued_by=batch_data.issued_by,

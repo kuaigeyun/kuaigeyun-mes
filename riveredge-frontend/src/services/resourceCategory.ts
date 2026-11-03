@@ -25,10 +25,24 @@ export interface ResourceCategory {
   updated_at: string;
 }
 
+export interface APIRelatedDocumentGroupCount {
+  category_uuid?: string | null;
+  related_document_code?: string | null;
+  count: number;
+}
+
+export interface APIRelatedDocumentOption {
+  code: string;
+  label: string;
+}
+
 export interface ResourceCategoryListResponse {
   items: ResourceCategory[];
   total_count: number;
   uncategorized_count: number;
+  /** 仅接口库：左栏二级「关联单据」分组统计 */
+  related_document_group_counts?: APIRelatedDocumentGroupCount[];
+  related_document_options?: APIRelatedDocumentOption[];
 }
 
 export interface CreateResourceCategoryData {

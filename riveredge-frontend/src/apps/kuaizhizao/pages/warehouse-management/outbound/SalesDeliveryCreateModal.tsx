@@ -82,10 +82,13 @@ import {
 } from '../../../../../utils/userDisplay';
 import { getPopupContainerInModal } from '../../../../../utils/modalEventIsolation';
 import {
+  filterWarehouseTrackingColumns,
   isMaterialBatchEntryEnabled,
+  isMaterialSerialEntryEnabled,
   isOutboundConfirmBatchLineEnabled,
   useWarehouseTrackingFlags,
 } from '../shared/warehouseTrackingFlags';
+import { SerialNumbersImportTrigger } from '../../../../../components/serial-numbers-import';
 import {
   loadBatchOptionsByMaterialId,
   resolveOutboundConfirmBatchValue,
@@ -106,6 +109,8 @@ const defaultLineItem = {
   location_code: undefined as string | undefined,
   batch_number: undefined as string | undefined,
   batch_managed: false,
+  serial_managed: false,
+  serial_numbers: undefined as string[] | undefined,
   aux_quantity: undefined,
   aux_unit: undefined,
   unit_conversion_rate: undefined,
@@ -450,6 +455,7 @@ export const SalesDeliveryCreateModal: React.FC<SalesDeliveryCreateModalProps> =
     formRef.current?.setFieldValue(['items', index, 'location_id'], undefined);
     formRef.current?.setFieldValue(['items', index, 'location_code'], '');
     formRef.current?.setFieldValue(['items', index, 'batch_number'], undefined);
+    formRef.current?.setFieldValue(['items', index, 'serial_numbers'], undefined);
   }, []);
 
   const resetForm = useCallback(() => {
@@ -488,8 +494,8 @@ export const SalesDeliveryCreateModal: React.FC<SalesDeliveryCreateModalProps> =
     };
   }, [open, resetForm]);
 
-  const formItemColumns = useMemo(
-    () => [
+  const formItemColumns = useMemo(() => {
+    const cols = [
       {
         title: t('app.kuaizhizao.shipmentNotice.import.materialName'),
         dataIndex: 'material_id',
@@ -532,6 +538,11 @@ export const SalesDeliveryCreateModal: React.FC<SalesDeliveryCreateModalProps> =
                   ['items', index, 'batch_managed'],
                   !!mat.batchManaged,
                 );
+                formRef.current?.setFieldValue(
+                  ['items', index, 'serial_managed'],
+                  !!mat.serialManaged,
+                );
+                formRef.current?.setFieldValue(['items', index, 'serial_numbers'], undefined);
                 const primaryWh = resolvePrimaryDefaultWarehouse(mat);
                 if (primaryWh) {
                   formRef.current?.setFieldValue(['items', index, 'warehouse_id'], primaryWh.id);
@@ -672,6 +683,37 @@ export const SalesDeliveryCreateModal: React.FC<SalesDeliveryCreateModalProps> =
         ),
       },
       {
+        title: t('app.kuaizhizao.warehouseOutbound.col.serialNo'),
+        dataIndex: 'serial_numbers',
+        width: 160,
+        ...DOCUMENT_DETAIL_TEXT_COL,
+        render: (_: unknown, __: unknown, index: number) => (
+          <AntForm.Item
+            noStyle
+            shouldUpdate={(prev, curr) => prev?.items?.[index] !== curr?.items?.[index]}
+          >
+            {({ getFieldValue }) => {
+              const row = getFieldValue('items')?.[index];
+              if (!isMaterialSerialEntryEnabled(trackingFlags, row?.serial_managed)) {
+                return <span>—</span>;
+              }
+              const qty = Number(row?.delivery_quantity ?? 0);
+              const sn = getFieldValue(['items', index, 'serial_numbers']);
+              return (
+                <SerialNumbersImportTrigger
+                  serials={Array.isArray(sn) ? sn : []}
+                  expectedCount={qty > 0 ? qty : undefined}
+                  materialLabel={row?.material_code || row?.material_name}
+                  onSerialsChange={(next) =>
+                    formRef.current?.setFieldValue(['items', index, 'serial_numbers'], next)
+                  }
+                />
+              );
+            }}
+          </AntForm.Item>
+        ),
+      },
+      {
         title: t('app.kuaizhizao.warehouseOutbound.splitByWarehouse.actionCol'),
         width: 96,
         ...DOCUMENT_DETAIL_TEXT_COL,
@@ -730,17 +772,17 @@ export const SalesDeliveryCreateModal: React.FC<SalesDeliveryCreateModalProps> =
         t,
         DOCUMENT_LINE_ATTACHMENT_UPLOAD_CATEGORY.salesDelivery,
       ),
-    ],
-    [
-      batchOptionsByKey,
-      batchOptionsLoadingKey,
-      clearLineWarehouseDependents,
-      ensureBatchOptions,
-      quantityDecimals,
-      t,
-      trackingFlags,
-    ],
-  );
+    ];
+    return filterWarehouseTrackingColumns(cols, trackingFlags);
+  }, [
+    batchOptionsByKey,
+    batchOptionsLoadingKey,
+    clearLineWarehouseDependents,
+    ensureBatchOptions,
+    quantityDecimals,
+    t,
+    trackingFlags,
+  ]);
 
   const splitLineContext = useMemo(() => {
     if (splitLineIndex == null) return null;
@@ -801,6 +843,25 @@ export const SalesDeliveryCreateModal: React.FC<SalesDeliveryCreateModalProps> =
         throw new Error(
           `${materialLabel}：${t('app.kuaizhizao.warehouseCommon.batchRequiredOutbound')}`,
         );
+      }
+      const serialManaged =
+        it.serial_managed != null
+          ? !!it.serial_managed
+          : !!(material as Material | null)?.serialManaged;
+      if (isMaterialSerialEntryEnabled(trackingFlags, serialManaged)) {
+        const serials = Array.isArray(it.serial_numbers)
+          ? it.serial_numbers.map((s: unknown) => String(s ?? '').trim()).filter(Boolean)
+          : [];
+        const qty = Number(it.delivery_quantity) || 0;
+        if (serials.length !== qty) {
+          throw new Error(
+            t('app.kuaizhizao.warehouseOutbound.confirm.serialCountMismatch', {
+              material: materialLabel,
+              expected: qty,
+              actual: serials.length,
+            }),
+          );
+        }
       }
       const dualErr = validateDualQuantityBeforeSave({
         material: material as Material | null,
@@ -871,6 +932,9 @@ export const SalesDeliveryCreateModal: React.FC<SalesDeliveryCreateModalProps> =
                 ? String(it.location_code).trim()
                 : undefined,
             batch_number: String(it.batch_number ?? '').trim() || undefined,
+            serial_numbers: Array.isArray(it.serial_numbers)
+              ? it.serial_numbers.map((s: unknown) => String(s ?? '').trim()).filter(Boolean)
+              : undefined,
             attachments: normalizeDocumentAttachments(it.attachments as any),
           };
         }),

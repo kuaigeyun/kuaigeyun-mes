@@ -50,8 +50,10 @@ MATERIAL_QUERY_FIELD_KEYS = (
     "FBaseUnitId.FNumber,FBaseUnitId.FName,"
     "FMaterialGroup.FNumber,FMaterialGroup.FName,"
     "FErpClsID,"
+    "FIsBatchManage,FIsSNManage,"
     "FDocumentStatus,FForbidStatus"
 )
+MATERIAL_BATCH_SERIAL_FIELD_MARKER = "FIsBatchManage"
 MATERIAL_UNIT_NAME_MARKER = "FBaseUnitId.FName"
 MATERIAL_ERP_CLS_MARKER = "FErpClsID"
 
@@ -735,14 +737,6 @@ def list_kingdee_galaxy_api_presets() -> List[KingdeeGalaxyApiPreset]:
             "request_body": build_warehouse_query_preset_body(),
         },
         {
-            "code_suffix": PURCHASE_ORDER_PRESET_CODE_SUFFIX,
-            "name": "金蝶查询采购订单",
-            "description": "ExecuteBillQuery：采购订单（PUR_PurchaseOrder，含行明细）",
-            "path": EXECUTE_BILL_QUERY_PATH,
-            "method": "POST",
-            "request_body": build_purchase_order_query_preset_body(),
-        },
-        {
             "code_suffix": PUR_PURCHASE_ORDER_SAVE_PRESET_CODE_SUFFIX,
             "name": "金蝶保存采购订单",
             "description": (
@@ -1216,6 +1210,8 @@ def material_preset_needs_upgrade(request_body: Any) -> bool:
         return True
     # 来源类型转换依赖 FErpClsID；缺列则映射/转换永远无值
     if MATERIAL_ERP_CLS_MARKER not in field_keys:
+        return True
+    if MATERIAL_BATCH_SERIAL_FIELD_MARKER not in field_keys:
         return True
     filter_string = str(query.get("FilterString") or query.get("filterString") or "")
     return MASTER_DATA_APPROVED_STATUS_MARKER not in filter_string.replace(" ", "")

@@ -30,6 +30,7 @@ from apps.kuaiconnect.services.inbound_sync.master_data_sync_common import (
     mark_binding_failure,
     mark_binding_success,
     normalize_schedule_interval,
+    is_force_rewrite_sync_mode,
     normalize_sync_mode,
     record_fields_unchanged,
     resolve_incremental_since,
@@ -103,6 +104,28 @@ MATERIAL_SYNC_DECIMAL_FIELDS = frozenset(
     }
 )
 MATERIAL_SYNC_INT_FIELDS = frozenset({"shelf_life_days"})
+
+# 批号/序列号：映射为空或绑错列时仍从金蝶主档开关列回填
+MATERIAL_SYNC_MAP_EMPTY_FALLBACKS: Dict[str, List[str]] = {
+    "batch_managed": ["enablelot", "enableLot", "FIsBatchManage"],
+    "serial_managed": ["enableserial", "enableSerial", "FIsSNManage"],
+}
+
+
+def _merge_material_sync_field_mapping(field_mapping: Dict[str, Any]) -> Dict[str, str]:
+    """合并同步映射：启用状态 + 批号/序列号主档列（不被错误 batch_managed 映射挡住）。"""
+    mapping = {str(k): str(v) for k, v in (field_mapping or {}).items() if str(k).strip() and str(v).strip()}
+    mapping["sync_is_active"] = "is_active"
+    if "FIsBatchManage" not in mapping:
+        mapping["FIsBatchManage"] = "batch_managed"
+    if "FIsSNManage" not in mapping:
+        mapping["FIsSNManage"] = "serial_managed"
+    # 苍穹 enablelot 优先于星空 FIsBatchManage（同 dict 内后写覆盖）
+    if "enablelot" not in mapping:
+        mapping["enablelot"] = "batch_managed"
+    if "enableserial" not in mapping:
+        mapping["enableserial"] = "serial_managed"
+    return mapping
 
 
 def _coerce_material_extra_value(
@@ -246,8 +269,13 @@ class MaterialSyncService:
             sync_mode=sync_mode,
             request_incremental=req.incremental,
         )
+        force_rewrite = is_force_rewrite_sync_mode(sync_mode)
 
         try:
+            if force_rewrite:
+                await emit_sync_progress(
+                    "强制同步：全量拉取，已存在物料按源端覆盖写入（不跳过无变更行）…"
+                )
             await emit_sync_progress("开始同步物料…")
             from core.models.api import API
 
@@ -266,8 +294,11 @@ class MaterialSyncService:
                 api_uuid = str(src.get("api_uuid") or "").strip() or None
                 api_obj = None
                 org_allowed = None
+                inventory_tracking_by_number: Dict[str, Dict[str, Any]] = {}
                 request_body_override = None
                 request_params_override = None
+                conn = None
+                conn_type = ""
                 if api_uuid:
                     api_obj = await API.filter(
                         tenant_id=tenant_id,
@@ -287,24 +318,53 @@ class MaterialSyncService:
                     path_lower = str(getattr(api_obj, "path", "") or "").lower()
                     if api_obj:
                         last_source_api_path = path_lower
-                    if api_obj and "/bd_material/batchquery" in path_lower.replace("\\", "/"):
+                    path_norm = path_lower.replace("\\", "/")
+                    if api_obj and "/bd_material/batchquery" in path_norm:
                         from core.services.integration.kingdee_cosmic_api_presets import (
                             MATERIAL_SYNC_SELECT,
                         )
 
                         request_body_override = {"select": MATERIAL_SYNC_SELECT}
                         request_params_override = {"select": MATERIAL_SYNC_SELECT}
+                    elif api_obj and "executebillquery" in path_norm:
+                        from core.services.integration.kingdee_galaxy_api_presets import (
+                            MATERIAL_QUERY_FIELD_KEYS,
+                            _parse_execute_bill_query,
+                        )
+
+                        base_body = _parse_execute_bill_query(getattr(api_obj, "request_body", None)) or {}
+                        form_id = str(
+                            base_body.get("FormId") or base_body.get("formId") or ""
+                        ).strip()
+                        if form_id.upper() == "BD_MATERIAL":
+                            merged_keys = str(
+                                base_body.get("FieldKeys") or base_body.get("fieldKeys") or ""
+                            ).strip()
+                            for part in MATERIAL_QUERY_FIELD_KEYS.split(","):
+                                key = part.strip()
+                                if key and key not in merged_keys:
+                                    merged_keys = f"{merged_keys},{key}" if merged_keys else key
+                            request_body_override = {**base_body, "FieldKeys": merged_keys}
+                    if api_obj:
                         await api_obj.fetch_related("integration_config")
                         conn = getattr(api_obj, "integration_config", None)
                         conn_type = str(getattr(conn, "type", "") or "").strip()
-                        if conn and conn_type in (
-                            "kingdee_cosmic",
-                            "kingdee_xinghan",
-                            "kingdee_ai_suite",
+                        if (
+                            conn
+                            and conn_type
+                            in (
+                                "kingdee_cosmic",
+                                "kingdee_xinghan",
+                                "kingdee_ai_suite",
+                            )
+                            and "/bd_material/batchquery" in path_norm
                         ):
                             from core.services.integration.kingdee_cosmic_material_org_scope import (
                                 fetch_cosmic_material_org_allowed_numbers,
                                 resolve_connector_org_for_material_scope,
+                            )
+                            from core.services.integration.kingdee_cosmic_material_inventory_info import (
+                                fetch_cosmic_material_inventory_tracking_by_number,
                             )
 
                             org = resolve_connector_org_for_material_scope(conn.get_config())
@@ -321,11 +381,35 @@ class MaterialSyncService:
                                 await emit_sync_progress(
                                     f"管理组织物料使用范围 {len(org_allowed)} 个编码"
                                 )
+                            try:
+                                await emit_sync_progress(
+                                    "拉取物料库存信息（批号/序列号开关）…"
+                                )
+                                inventory_tracking_by_number = (
+                                    await fetch_cosmic_material_inventory_tracking_by_number(
+                                        tenant_id,
+                                        connection_uuid=conn.uuid,
+                                        org_number=org or None,
+                                        active_only=req.active_only,
+                                    )
+                                )
+                                await emit_sync_progress(
+                                    f"库存信息批号/序列号 {len(inventory_tracking_by_number)} 个物料编码"
+                                )
+                            except ValidationError as inv_exc:
+                                fetch_had_source_errors = True
+                                result.errors = (
+                                    [str(inv_exc)]
+                                    + list(getattr(result, "errors", None) or [])
+                                )[:20]
 
                 def transform_raw(rows: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
                     from core.services.integration.kingdee_cosmic_material_active import (
                         filter_cosmic_material_rows_active,
                         is_cosmic_material_row_active,
+                    )
+                    from core.services.integration.kingdee_cosmic_material_inventory_info import (
+                        apply_inventory_tracking_to_material_rows,
                     )
 
                     out = rows
@@ -337,6 +421,9 @@ class MaterialSyncService:
                         )
 
                         out = filter_cosmic_material_rows_by_org_numbers(out, org_allowed)
+                    out = apply_inventory_tracking_to_material_rows(
+                        out, inventory_tracking_by_number
+                    )
                     # 写入 is_active：映射目标列，避免「仅有效」关掉后仍全量标启用
                     stamped: List[Dict[str, Any]] = []
                     for row in out:
@@ -348,15 +435,9 @@ class MaterialSyncService:
                     return stamped
 
                 src_for_fetch = dict(src)
-                mapping = dict(src_for_fetch.get("field_mapping") or {})
-                mapping["sync_is_active"] = "is_active"
-                mapped_targets = {str(target).strip() for target in mapping.values()}
-                # 苍穹物料主档开关：未单独映射时写入本地批号/序列号管理
-                if "batch_managed" not in mapped_targets:
-                    mapping["enablelot"] = "batch_managed"
-                if "serial_managed" not in mapped_targets:
-                    mapping["enableserial"] = "serial_managed"
-                src_for_fetch["field_mapping"] = mapping
+                src_for_fetch["field_mapping"] = _merge_material_sync_field_mapping(
+                    src_for_fetch.get("field_mapping") or {}
+                )
 
                 rows, source_errors, fetched = await fetch_mapped_rows_from_sources(
                     tenant_id,
@@ -364,6 +445,7 @@ class MaterialSyncService:
                     since=since,
                     active_only=req.active_only,
                     transform_raw_rows=transform_raw,
+                    empty_fallbacks=MATERIAL_SYNC_MAP_EMPTY_FALLBACKS,
                     request_body_override=request_body_override,
                     request_params_override=request_params_override,
                 )
@@ -377,6 +459,7 @@ class MaterialSyncService:
                     match_key,
                     conversion_entries=conversion_entries,
                     source_field_names=source_field_names,
+                    force_rewrite=force_rewrite,
                 )
                 result.created += one.created
                 result.updated += one.updated
@@ -480,6 +563,7 @@ class MaterialSyncService:
         *,
         conversion_entries: Optional[List[Dict[str, Any]]] = None,
         source_field_names: Optional[set[str]] = None,
+        force_rewrite: bool = False,
     ) -> MasterDataSyncFromSourceOut:
         created = 0
         updated = 0
@@ -686,7 +770,11 @@ class MaterialSyncService:
                     has_custom_mapping = any(
                         str(key).startswith("custom:") for key in mapped_row.keys()
                     )
-                    if not has_custom_mapping and record_fields_unchanged(existing, proposed):
+                    if (
+                        not force_rewrite
+                        and not has_custom_mapping
+                        and record_fields_unchanged(existing, proposed)
+                    ):
                         skipped += 1
                         continue
                     existing.name = name

@@ -122,3 +122,19 @@ def test_finalize_im_push_config_sets_salout_defaults():
     assert out["submit_after_save"] is True
     assert out["body_wrap"] == "data_list"
     assert "batchSubmit" in out["submit_path"]
+
+
+def test_strip_std_other_outbill_for_production_picking():
+    is_std = _mod.is_standard_other_outbill_billtype
+    strip = _mod.strip_mismatched_std_document_types
+    assert is_std("im_OtherOutBill_STD_BT_S")
+    assert not is_std("im_otheroutbill_BT")
+    out = strip(
+        {
+            "billtype_number": "im_OtherOutBill_STD_BT_S",
+            "biztype_number": "355",
+        },
+        expected_related_document="production_picking",
+    )
+    assert "billtype_number" not in out
+    assert out["biztype_number"] == "355"

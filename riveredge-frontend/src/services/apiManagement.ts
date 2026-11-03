@@ -7,6 +7,8 @@
 
 import { apiRequest } from './api';
 
+export type ApiInterfaceType = 'standard' | 'custom';
+
 export interface API {
   uuid: string;
   tenant_id: number;
@@ -34,8 +36,17 @@ export interface API {
   }> | null;
   is_active: boolean;
   is_system: boolean;
+  /** 关联 MES 单据 source_type（可选） */
+  related_document_code?: string | null;
+  /** standard 标准API / custom 自定义API */
+  api_interface_type?: ApiInterfaceType;
   created_at: string;
   updated_at: string;
+}
+
+export interface APIRelatedDocumentOption {
+  code: string;
+  label: string;
 }
 
 export type ApiSyncDirection = 'pull' | 'push' | 'bidirectional';
@@ -51,6 +62,8 @@ export interface APIListParams {
   sort_order?: 'asc' | 'desc';
   category_uuid?: string;
   no_category?: boolean;
+  related_document_code?: string;
+  no_related_document?: boolean;
 }
 
 export interface APIListResponse {
@@ -80,6 +93,8 @@ export interface CreateAPIData {
   }> | null;
   is_active?: boolean;
   is_system?: boolean;
+  related_document_code?: string | null;
+  api_interface_type?: ApiInterfaceType;
 }
 
 export interface UpdateAPIData {
@@ -101,6 +116,30 @@ export interface UpdateAPIData {
     mapping: Record<string, string>;
   }> | null;
   is_active?: boolean;
+  related_document_code?: string | null;
+  api_interface_type?: ApiInterfaceType;
+}
+
+export async function getAPIRelatedDocumentOptions(): Promise<APIRelatedDocumentOption[]> {
+  const res = await apiRequest<{ items: APIRelatedDocumentOption[] }>(
+    '/api/v1/core/apis/related-document-options',
+    { method: 'GET' },
+  );
+  return res.items ?? [];
+}
+
+export interface APIRelatedDocumentGroupCount {
+  category_uuid?: string | null;
+  related_document_code?: string | null;
+  count: number;
+}
+
+export async function getAPIRelatedDocumentGroupCounts(): Promise<APIRelatedDocumentGroupCount[]> {
+  const res = await apiRequest<{ items: APIRelatedDocumentGroupCount[] }>(
+    '/api/v1/core/apis/related-document-group-counts',
+    { method: 'GET' },
+  );
+  return res.items ?? [];
 }
 
 export interface APITestRequest {

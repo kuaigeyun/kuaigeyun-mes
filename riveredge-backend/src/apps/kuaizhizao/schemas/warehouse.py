@@ -33,15 +33,18 @@ class DocumentLineMaterialPreview(BaseSchema):
 
 class ProductionPickingBase(BaseSchema):
     """生产领料单基础schema"""
-    picking_code: str = Field(..., max_length=50, description="领料单编码")
-    work_order_id: int = Field(..., description="工单ID")
-    work_order_code: str = Field(..., max_length=500, description="工单编码（多工单合并时可拼接）")
+    picking_code: Optional[str] = Field(None, max_length=50, description="领料单编码（不传则自动生成）")
+    work_order_id: Optional[int] = Field(None, description="工单ID（空白建单可空；勿传0）")
+    work_order_code: str = Field("", max_length=500, description="工单编码（手动创建时为空）")
     workshop_id: Optional[int] = Field(None, description="车间ID")
     workshop_name: Optional[str] = Field(None, max_length=100, description="车间名称")
     status: str = Field("待领料", max_length=20, description="领料状态")
-    picker_id: Optional[int] = Field(None, description="领料人ID")
-    picker_name: Optional[str] = Field(None, max_length=100, description="领料人姓名")
-    picking_time: Optional[datetime] = Field(None, description="领料时间")
+    picker_id: Optional[int] = Field(None, description="领用人ID")
+    picker_name: Optional[str] = Field(None, max_length=100, description="领用人姓名")
+    picking_time: Optional[datetime] = Field(None, description="制单日期/领料业务日")
+    pick_department_id: Optional[int] = Field(None, description="领用部门ID")
+    pick_department_code: Optional[str] = Field(None, max_length=64, description="领用部门编码")
+    pick_department_name: Optional[str] = Field(None, max_length=100, description="领用部门名称")
     reviewer_id: Optional[int] = Field(None, description="审核人ID")
     reviewer_name: Optional[str] = Field(None, max_length=100, description="审核人姓名")
     review_time: Optional[datetime] = Field(None, description="审核时间")
@@ -50,9 +53,27 @@ class ProductionPickingBase(BaseSchema):
     notes: Optional[str] = Field(None, description="备注")
 
 
+class ProductionPickingBlankItemCreate(BaseSchema):
+    """生产领料空白建单明细行"""
+    material_id: int = Field(..., description="物料ID")
+    material_code: str = Field(..., max_length=50, description="物料编码")
+    material_name: str = Field(..., max_length=200, description="物料名称")
+    material_spec: Optional[str] = Field(None, max_length=200, description="物料规格")
+    material_unit: str = Field(..., max_length=20, description="物料单位")
+    required_quantity: float = Field(..., gt=0, description="应领数量")
+    warehouse_id: int = Field(..., description="出库仓库ID")
+    warehouse_name: str = Field(..., max_length=100, description="出库仓库名称")
+    location_id: Optional[int] = Field(None, description="库位ID")
+    location_code: Optional[str] = Field(None, max_length=50, description="库位编码")
+    batch_number: Optional[str] = Field(None, max_length=50, description="批次号")
+    serial_numbers: Optional[List[str]] = Field(None, description="序列号列表")
+
+
 class ProductionPickingCreate(ProductionPickingBase):
     """生产领料单创建schema"""
-    pass
+    items: Optional[List[ProductionPickingBlankItemCreate]] = Field(
+        None, description="领料明细（空白建单必填）"
+    )
 
 
 class OutboundConfirmationBatchAllocation(BaseSchema):
@@ -76,11 +97,14 @@ class ProductionPickingItemEditLine(BaseSchema):
 
 
 class ProductionPickingUpdate(BaseSchema):
-    """生产领料单更新（确认领料前可改备注/领料人/明细数量与仓库）"""
+    """生产领料单更新（确认领料前可改备注/领用人/领用部门/明细数量与仓库）"""
     notes: Optional[str] = Field(None, description="备注")
-    picker_id: Optional[int] = Field(None, description="领料人ID")
-    picker_name: Optional[str] = Field(None, max_length=100, description="领料人姓名")
+    picker_id: Optional[int] = Field(None, description="领用人ID")
+    picker_name: Optional[str] = Field(None, max_length=100, description="领用人姓名")
     picking_time: Optional[datetime] = Field(None, description="制单日期/领料业务日")
+    pick_department_id: Optional[int] = Field(None, description="领用部门ID")
+    pick_department_code: Optional[str] = Field(None, max_length=64, description="领用部门编码")
+    pick_department_name: Optional[str] = Field(None, max_length=100, description="领用部门名称")
     workshop_id: Optional[int] = Field(None, description="车间ID")
     workshop_name: Optional[str] = Field(None, max_length=100, description="车间名称")
     items: Optional[List[ProductionPickingItemEditLine]] = Field(None, description="明细编辑行")
@@ -452,8 +476,8 @@ class CustomerOutboundBatchOption(BaseSchema):
 class FinishedGoodsReceiptBase(BaseSchema):
     """成品入库单基础schema"""
     receipt_code: Optional[str] = Field(None, max_length=50, description="入库单编码（可选，如果不提供则自动生成）")
-    work_order_id: int = Field(..., description="工单ID")
-    work_order_code: str = Field(..., max_length=50, description="工单编码")
+    work_order_id: Optional[int] = Field(None, description="工单ID（空白建单可空；勿传0）")
+    work_order_code: str = Field("", max_length=50, description="工单编码（手动创建时为空）")
     sales_order_id: Optional[int] = Field(None, description="销售订单ID")
     sales_order_code: Optional[str] = Field(None, max_length=50, description="销售订单编码")
     warehouse_id: int = Field(..., description="入库仓库ID")
@@ -509,6 +533,9 @@ class FinishedGoodsReceiptResponse(FinishedGoodsReceiptBase):
     items: Optional[List[DocumentLineMaterialPreview]] = Field(
         None, description="明细物料名预览（列表「明细」列）",
     )
+    external_push_message: Optional[str] = Field(
+        None, description="确认入库后外推失败原因（仅确认接口返回）",
+    )
 
     class Config:
         from_attributes = True
@@ -534,9 +561,12 @@ class FinishedGoodsReceiptItemBase(BaseSchema):
     receipt_quantity: float = Field(..., gt=0, description="入库数量")
     qualified_quantity: float = Field(..., ge=0, description="合格数量")
     unqualified_quantity: float = Field(..., ge=0, description="不合格数量")
+    warehouse_id: Optional[int] = Field(None, description="行入库仓库ID（空白建单明细仓；缺省回落表头）")
+    warehouse_name: Optional[str] = Field(None, max_length=100, description="行入库仓库名称")
     location_id: Optional[int] = Field(None, description="库位ID")
     location_code: Optional[str] = Field(None, max_length=50, description="库位编码")
     batch_number: Optional[str] = Field(None, max_length=50, description="批次号")
+    serial_numbers: Optional[List[str]] = Field(None, description="序列号列表")
     expiry_date: Optional[datetime] = Field(None, description="到期日期")
     quality_status: str = Field("合格", max_length=20, description="质量状态")
     quality_inspection_id: Optional[int] = Field(None, description="质量检验单ID")
@@ -572,8 +602,8 @@ class FinishedGoodsReceiptItemResponse(FinishedGoodsReceiptItemBase):
 class SemiFinishedGoodsReceiptBase(BaseSchema):
     """半成品入库单基础 schema"""
     receipt_code: Optional[str] = Field(None, max_length=50, description="入库单编码（可选，如果不提供则自动生成）")
-    work_order_id: int = Field(..., description="工单ID")
-    work_order_code: str = Field(..., max_length=50, description="工单编码")
+    work_order_id: Optional[int] = Field(None, description="工单ID（空白建单可空；勿传0）")
+    work_order_code: str = Field("", max_length=50, description="工单编码（手动创建时为空）")
     sales_order_id: Optional[int] = Field(None, description="销售订单ID")
     sales_order_code: Optional[str] = Field(None, max_length=50, description="销售订单编码")
     warehouse_id: int = Field(..., description="入库仓库ID")
@@ -649,9 +679,12 @@ class SemiFinishedGoodsReceiptItemBase(BaseSchema):
     receipt_quantity: float = Field(..., gt=0, description="入库数量")
     qualified_quantity: float = Field(..., ge=0, description="合格数量")
     unqualified_quantity: float = Field(..., ge=0, description="不合格数量")
+    warehouse_id: Optional[int] = Field(None, description="行入库仓库ID（空白建单明细仓；缺省回落表头）")
+    warehouse_name: Optional[str] = Field(None, max_length=100, description="行入库仓库名称")
     location_id: Optional[int] = Field(None, description="库位ID")
     location_code: Optional[str] = Field(None, max_length=50, description="库位编码")
     batch_number: Optional[str] = Field(None, max_length=50, description="批次号")
+    serial_numbers: Optional[List[str]] = Field(None, description="序列号列表")
     expiry_date: Optional[datetime] = Field(None, description="到期日期")
     quality_status: str = Field("合格", max_length=20, description="质量状态")
     quality_inspection_id: Optional[int] = Field(None, description="质量检验单ID")
@@ -899,6 +932,7 @@ class PurchaseReceiptBase(BaseSchema):
     receipt_code: Optional[str] = Field(None, max_length=50, description="入库单编码（可选，不提供则自动生成）")
     purchase_order_id: Optional[int] = Field(None, description="采购订单ID（空白建单可空；勿传0）")
     purchase_order_code: str = Field("", max_length=50, description="采购订单编码（手动创建时为空）")
+    order_type: str = Field("标准采购", max_length=20, description="采购类型（标准采购/资产采购）")
     supplier_id: int = Field(0, description="供应商ID（无供应商时为0）")
     supplier_name: str = Field("", max_length=200, description="供应商名称（无供应商时为空）")
     payable_recognition: Optional[str] = Field(
@@ -1603,9 +1637,24 @@ class OtherOutboundCreate(OtherOutboundBase):
     items: Optional[List["OtherOutboundItemCreate"]] = Field(None, description="出库明细列表")
 
 
+class OtherOutboundItemEditLine(BaseSchema):
+    """其他出库单明细编辑行（确认出库前）"""
+    id: int = Field(..., description="明细ID")
+    outbound_quantity: Optional[float] = Field(None, gt=0, description="出库数量")
+    location_id: Optional[int] = Field(None, description="库位ID")
+    location_code: Optional[str] = Field(None, max_length=50, description="库位编码")
+    batch_number: Optional[str] = Field(None, max_length=50, description="批次号（单批时使用；多批请用 batch_allocations）")
+    batch_allocations: Optional[List[OutboundConfirmationBatchAllocation]] = Field(
+        None,
+        description="多批号分摊；保存时按批拆明细",
+    )
+    notes: Optional[str] = Field(None, description="明细备注")
+
+
 class OtherOutboundUpdate(OtherOutboundBase):
     """其他出库单更新schema"""
     outbound_code: Optional[str] = Field(None, max_length=50, description="出库单编码")
+    items: Optional[List[OtherOutboundItemEditLine]] = Field(None, description="明细编辑行")
 
 
 class OtherOutboundResponse(OtherOutboundBase):
@@ -1652,6 +1701,8 @@ class OtherOutboundItemBase(DocumentLineDualQuantitySchemaMixin, BaseSchema):
     outbound_quantity: float = Field(..., gt=0, description="出库数量")
     unit_price: float = Field(0, ge=0, description="单价")
     total_amount: float = Field(0, ge=0, description="金额")
+    warehouse_id: Optional[int] = Field(None, description="行出库仓库ID")
+    warehouse_name: Optional[str] = Field(None, max_length=100, description="行出库仓库名称")
     location_id: Optional[int] = Field(None, description="库位ID")
     location_code: Optional[str] = Field(None, max_length=50, description="库位编码")
     batch_number: Optional[str] = Field(None, max_length=50, description="批次号")
@@ -1666,6 +1717,8 @@ class OtherOutboundItemCreate(OtherOutboundItemBase):
     material_code: Optional[str] = Field(None, max_length=50, description="物料编码")
     material_name: Optional[str] = Field(None, max_length=200, description="物料名称")
     total_amount: Optional[float] = Field(None, ge=0, description="金额")
+    warehouse_id: int = Field(..., description="行出库仓库ID")
+    warehouse_name: Optional[str] = Field(None, max_length=100, description="行出库仓库名称")
 
 
 class OtherOutboundItemUpdate(OtherOutboundItemBase):
@@ -1719,9 +1772,26 @@ class MaterialBorrowCreate(MaterialBorrowBase):
     items: Optional[List["MaterialBorrowItemCreate"]] = Field(None, description="借料明细列表")
 
 
+class MaterialBorrowItemEditLine(BaseSchema):
+    """借料单明细编辑行（确认借出前）"""
+    id: int = Field(..., description="明细ID")
+    borrow_quantity: Optional[float] = Field(None, gt=0, description="借出数量")
+    warehouse_id: Optional[int] = Field(None, description="出库仓库ID")
+    warehouse_name: Optional[str] = Field(None, max_length=100, description="出库仓库名称")
+    location_id: Optional[int] = Field(None, description="库位ID")
+    location_code: Optional[str] = Field(None, max_length=50, description="库位编码")
+    batch_number: Optional[str] = Field(None, max_length=50, description="批次号（单批时使用；多批请用 batch_allocations）")
+    batch_allocations: Optional[List[OutboundConfirmationBatchAllocation]] = Field(
+        None,
+        description="多批号分摊；保存时按批拆明细",
+    )
+    notes: Optional[str] = Field(None, description="明细备注")
+
+
 class MaterialBorrowUpdate(MaterialBorrowBase):
     """借料单更新schema"""
     borrow_code: Optional[str] = Field(None, max_length=50, description="借料单编码")
+    items: Optional[List[MaterialBorrowItemEditLine]] = Field(None, description="明细编辑行")
 
 
 class MaterialBorrowResponse(MaterialBorrowBase):

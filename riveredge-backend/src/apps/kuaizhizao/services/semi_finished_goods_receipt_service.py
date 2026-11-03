@@ -79,12 +79,14 @@ class SemiFinishedGoodsReceiptService(AppBaseService[SemiFinishedGoodsReceipt]):
             items = getattr(receipt_data, "items", None) or []
         total_quantity = sum(item.receipt_quantity for item in items) if items else 0
 
-        if receipt_data.work_order_id:
+        raw_wo_id = getattr(receipt_data, "work_order_id", None)
+        work_order_id = int(raw_wo_id) if raw_wo_id not in (None, 0, "0") else None
+        if work_order_id:
             from apps.kuaizhizao.services.warehouse_service import FinishedGoodsReceiptService
 
             await FinishedGoodsReceiptService()._assert_work_order_inbound_quantity(
                 tenant_id,
-                int(receipt_data.work_order_id),
+                int(work_order_id),
                 float(total_quantity or 0),
             )
 
@@ -94,8 +96,8 @@ class SemiFinishedGoodsReceiptService(AppBaseService[SemiFinishedGoodsReceipt]):
                 tenant_id=tenant_id,
                 uuid=str(uuid.uuid4()),
                 receipt_code=code,
-                work_order_id=receipt_data.work_order_id,
-                work_order_code=receipt_data.work_order_code,
+                work_order_id=work_order_id,
+                work_order_code=str(receipt_data.work_order_code or "").strip(),
                 sales_order_id=receipt_data.sales_order_id,
                 sales_order_code=receipt_data.sales_order_code,
                 warehouse_id=receipt_data.warehouse_id,

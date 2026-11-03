@@ -165,6 +165,7 @@ export function resolveMaterialListParams(
 
   const params: Record<string, string | number | boolean | undefined> = {
     isActive: pickSearchTriStateBoolean(searchFormValues, 'isActive'),
+    batchManaged: pickSearchTriStateBoolean(searchFormValues, 'batchManaged'),
     sortBy: sortKey,
     sortOrder,
     created_start_date,

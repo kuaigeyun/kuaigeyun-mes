@@ -675,6 +675,14 @@ export const FLOW_CATEGORIES: ConfigCategory[] = createCategories({
       sourcePath: 'parameters.sales.require_shipment_notice_before_delivery',
       type: 'boolean',
     },
+    {
+      key: 'sales.auto_confirm_sales_delivery',
+      nameKey: 'pages.system.configCenter.param.sales_auto_confirm_sales_delivery',
+      descriptionKey: 'pages.system.configCenter.param.sales_auto_confirm_sales_delivery_desc',
+      source: 'business_config',
+      sourcePath: 'parameters.sales.auto_confirm_sales_delivery',
+      type: 'boolean',
+    },
   ],
   procurement: [
     {
