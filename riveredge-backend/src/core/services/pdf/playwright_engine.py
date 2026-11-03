@@ -69,8 +69,8 @@ _DATA_IMAGE_URL_RE = re.compile(
 )
 
 # 公章/Logo 等 data URL 过大时 Chromium 易在 evaluate/pdf 阶段 Target crashed
-_MAX_DATA_IMAGE_B64_CHARS = 180_000
-_PRINT_IMAGE_MAX_SIDE_PX = 512
+_MAX_DATA_IMAGE_B64_CHARS = 120_000
+_PRINT_IMAGE_MAX_SIDE_PX = 384
 
 
 def shrink_data_image_url(
@@ -120,6 +120,7 @@ def shrink_oversized_data_images_in_html(
     *,
     max_side: int = _PRINT_IMAGE_MAX_SIDE_PX,
     max_b64_chars: int = _MAX_DATA_IMAGE_B64_CHARS,
+    force_all: bool = False,
 ) -> str:
     """压缩 HTML 内过大的 data:image，降低 Playwright Target crashed 概率。"""
     if not html_string or "data:image/" not in html_string.lower():
@@ -130,15 +131,38 @@ def shrink_oversized_data_images_in_html(
             match.group(0),
             max_side=max_side,
             max_b64_chars=max_b64_chars,
+            force=force_all,
         )
 
     return _DATA_IMAGE_URL_RE.sub(_repl, html_string)
 
 
+def prepare_html_for_playwright_pdf(
+    html_string: str,
+    *,
+    max_side: int = _PRINT_IMAGE_MAX_SIDE_PX,
+    max_b64_chars: int = _MAX_DATA_IMAGE_B64_CHARS,
+    force_all: bool = True,
+) -> str:
+    """打印入 Chromium 前统一压图（含模板内嵌 data URL）。"""
+    return shrink_oversized_data_images_in_html(
+        html_string,
+        max_side=max_side,
+        max_b64_chars=max_b64_chars,
+        force_all=force_all,
+    )
+
+
 def _is_playwright_target_crashed(error: BaseException) -> bool:
     msg = str(error) or ""
     low = msg.lower()
-    return "target crashed" in low or "page crashed" in low or "target closed" in low
+    if "target crashed" in low or "page crashed" in low or "target closed" in low:
+        return True
+    if "printtopdf" in low and "printing failed" in low:
+        return True
+    if "protocol error" in low and "printtopdf" in low:
+        return True
+    return False
 
 
 def parse_css_page_size(html_string: str) -> Optional[Tuple[str, str]]:
@@ -361,10 +385,15 @@ async def html_to_pdf_bytes_playwright_async(html_string: str) -> bytes:
         host = "localhost" if settings.HOST == "0.0.0.0" else settings.HOST
         base_url = f"http://{host}:{settings.PORT}"
     html_for_playwright = inject_base_href_for_playwright(
-        shrink_oversized_data_images_in_html(html_string),
+        prepare_html_for_playwright_pdf(html_string),
         base_url,
     )
     page_size = parse_css_page_size(html_for_playwright)
+
+    retry_tiers = (
+        (256, 80_000, True),
+        (160, 48_000, True),
+    )
 
     try:
         return await _html_to_pdf_once(
@@ -376,31 +405,42 @@ async def html_to_pdf_bytes_playwright_async(html_string: str) -> bytes:
         if not _is_playwright_target_crashed(first_error):
             raise
         logger.warning(
-            "打印 PDF Chromium Target crashed，更强缩略后重试一次: {}",
+            "打印 PDF Chromium 渲染失败，将更强缩略后重试: {}",
             first_error,
         )
-        html_retry = inject_base_href_for_playwright(
-            shrink_oversized_data_images_in_html(
-                html_string,
-                max_side=256,
-                max_b64_chars=80_000,
-            ),
-            base_url,
-        )
-        try:
-            return await _html_to_pdf_once(
-                html_retry,
-                page_size=page_size,
-                launch_args=launch_args,
+        last_error: BaseException = first_error
+        for max_side, max_b64, force_all in retry_tiers:
+            html_retry = inject_base_href_for_playwright(
+                prepare_html_for_playwright_pdf(
+                    html_string,
+                    max_side=max_side,
+                    max_b64_chars=max_b64,
+                    force_all=force_all,
+                ),
+                base_url,
             )
-        except Exception as second_error:
-            if _is_playwright_target_crashed(second_error):
-                raise RuntimeError(
-                    "打印 PDF 失败：Chromium 渲染崩溃（Target crashed）。"
-                    "常见原因是公章/Logo 等图片过大或机器内存不足；"
-                    "请缩小站点公章后重试，或联系管理员检查服务器内存。"
-                ) from second_error
-            raise
+            try:
+                return await _html_to_pdf_once(
+                    html_retry,
+                    page_size=page_size,
+                    launch_args=launch_args,
+                )
+            except Exception as retry_error:
+                last_error = retry_error
+                if not _is_playwright_target_crashed(retry_error):
+                    raise
+                logger.warning(
+                    "打印 PDF 重试仍失败 (max_side={}): {}",
+                    max_side,
+                    retry_error,
+                )
+        if _is_playwright_target_crashed(last_error):
+            raise RuntimeError(
+                "打印 PDF 失败：Chromium 渲染崩溃（Target crashed）。"
+                "常见原因是公章/Logo 等图片过大或机器内存不足；"
+                "请缩小站点公章后重试，或联系管理员检查服务器内存。"
+            ) from last_error
+        raise last_error
 
 
 def run_playwright_with_dedicated_loop(html_string: str) -> bytes:

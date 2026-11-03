@@ -11,6 +11,7 @@ from apps.kuaizhizao.services.html_to_pdf_engine import (
     inject_base_href_for_playwright,
     parse_css_page_size,
 )
+from core.services.pdf.playwright_engine import _is_playwright_target_crashed
 from apps.kuaizhizao.services.print_service import (
     _MAX_PRINT_HTML_BYTES,
     _MAX_PRINT_INLINE_IMAGES,
@@ -20,6 +21,11 @@ from apps.kuaizhizao.services.print_service import (
     _run_html_to_pdf_subprocess,
 )
 from infra.exceptions.exceptions import BusinessLogicError, ValidationError
+
+
+def test_is_playwright_target_crashed_printtopdf_protocol():
+    err = Exception("Page.pdf: Protocol error (Page.printToPDF): Printing failed")
+    assert _is_playwright_target_crashed(err) is True
 
 
 def test_inject_base_href_into_head():

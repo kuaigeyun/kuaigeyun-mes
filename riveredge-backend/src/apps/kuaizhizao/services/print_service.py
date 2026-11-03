@@ -225,7 +225,15 @@ async def _build_image_data_url_for_local_file(
     except Exception as e:
         raise ValidationError(f"打印图片缩略失败：{file_uuid}") from e
 
-    return f"data:{mime};base64,{base64.standard_b64encode(data).decode('ascii')}"
+    from core.services.pdf.playwright_engine import shrink_data_image_url
+
+    data_url = f"data:{mime};base64,{base64.standard_b64encode(data).decode('ascii')}"
+    return shrink_data_image_url(
+        data_url,
+        max_side=target,
+        max_b64_chars=120_000,
+        force=True,
+    )
 
 
 _HTML_IMG_TAG_RE = re.compile(
@@ -388,9 +396,12 @@ def _run_html_to_pdf_subprocess(html_string: str) -> bytes:
 
 async def _html_to_pdf_bytes(html_string: str, *, tenant_id: Optional[int] = None) -> Tuple[bytes, str]:
     """将完整 HTML 转为 PDF。Chromium 只在独立子进程里启动。"""
+    from core.services.pdf.playwright_engine import prepare_html_for_playwright_pdf
+
     prepared_html = html_string
     if tenant_id is not None:
         prepared_html = await _inline_local_file_images_in_html(tenant_id, html_string)
+    prepared_html = prepare_html_for_playwright_pdf(prepared_html)
     try:
         pdf = await asyncio.to_thread(_run_html_to_pdf_subprocess, prepared_html)
     except (ValidationError, BusinessLogicError):
@@ -567,7 +578,7 @@ async def _resolve_site_image_setting_for_print(tenant_id: int, setting_key: str
             return ""
         if raw.startswith("data:image/"):
             # 公章常存高清 PNG；原样进 Chromium 易在 evaluate/pdf 阶段崩溃
-            return shrink_data_image_url(raw, max_side=512)
+            return shrink_data_image_url(raw, max_side=384, force=True)
         if raw.startswith("http://") or raw.startswith("https://"):
             return raw
         if raw.startswith("/"):
@@ -580,7 +591,7 @@ async def _resolve_site_image_setting_for_print(tenant_id: int, setting_key: str
             data_url = await _material_image_data_url_for_pdfme(tenant_id, raw)
             if not data_url:
                 return ""
-            return shrink_data_image_url(data_url, max_side=512)
+            return shrink_data_image_url(data_url, max_side=384, force=True)
         return ""
     except Exception as e:
         logger.warning("解析打印图片配置失败 tenant_id={} key={}: {}", tenant_id, setting_key, e)

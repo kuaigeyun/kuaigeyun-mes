@@ -132,6 +132,14 @@ export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
       'pages.dashboard.updateLog.entries.po-receipt-payable-recognition-alias-r01.description',
   },
   {
+    id: 'role-functional-domain-save-r01',
+    date: '2026-11-03',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.role-functional-domain-save-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.role-functional-domain-save-r01.description',
+  },
+  {
     id: 'gl-tax-settings-orm-bridge-r01',
     date: '2026-11-03',
     type: 'fix',

@@ -13715,6 +13715,10 @@ export default {
     '采购入库继承立账策略',
   'pages.dashboard.updateLog.entries.po-receipt-payable-recognition-alias-r01.description':
     '修复采购订单立账策略因接口字段别名无法落库/回显，导致下推采购入库始终显示组织默认「以采购入库确认为准」；下推时显式带入订单立账策略。已生成的错误单据请改订单后重新下推或手工更正入库单。',
+  'pages.dashboard.updateLog.entries.role-functional-domain-save-r01.title':
+    '角色职能域编辑保存修复',
+  'pages.dashboard.updateLog.entries.role-functional-domain-save-r01.description':
+    '编辑角色时会正确回填已保存的职能域；保存时始终提交职能域字段（含清空为未设置），避免选仓库等职能后更新无效。',
   'pages.dashboard.updateLog.entries.gl-tax-settings-orm-bridge-r01.title':
     '税务管理进项认证 ORM 修复',
   'pages.dashboard.updateLog.entries.gl-tax-settings-orm-bridge-r01.description':
