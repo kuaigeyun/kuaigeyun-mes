@@ -28,10 +28,7 @@ import { EditOutlined, DeleteOutlined, EyeOutlined, PlusOutlined } from '@ant-de
 import { UniTable } from '../../../../components/uni-table';
 import { FormModalTemplate, MODAL_CONFIG, TwoColumnLayout } from '../../../../components/layout-templates';
 import { useResourceCategoryPanel } from '../../shared/useResourceCategoryPanel';
-import {
-  RESOURCE_CATEGORY_UNCATEGORIZED_KEY,
-  type ResourceCategoryListFilter,
-} from '../../../../services/resourceCategory';
+import { type ResourceCategoryListFilter } from '../../../../services/resourceCategory';
 import { getApiErrorMessage } from '../../../../utils/errorHandler';
 import { buildDetailDrawerEditExtra } from '../../../../apps/kuaizhizao/pages/equipment-management/shared/equipmentMasterDataDetail';
 import { SystemMasterDetailDrawer } from '../../shared/systemMasterDetailDrawer';
@@ -121,14 +118,10 @@ const MessageTemplateListPage: React.FC = () => {
     setCurrentMessageTemplateUuid(null);
     setModalVisible(true);
     formRef.current?.resetFields();
-    const presetCategoryUuid =
-      selectedCategoryKey !== 'all' && selectedCategoryKey !== RESOURCE_CATEGORY_UNCATEGORIZED_KEY
-        ? selectedCategoryKey
-        : undefined;
     formRef.current?.setFieldsValue({
       type: 'email',
       is_active: true,
-      category_uuid: presetCategoryUuid,
+      category_uuid: categoryListFilter.category_uuid,
     });
   };
 

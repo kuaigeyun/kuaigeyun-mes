@@ -105,6 +105,8 @@ export interface WeComDeploymentGuide {
   pc_tenant_entry_url?: string;
   login_with_agent_url: string;
   trusted_domain: string;
+  /** 企微「接收消息」URL（可更新审批模板卡） */
+  receive_message_url?: string;
 }
 
 export async function getWecomDeploymentGuide(params?: {

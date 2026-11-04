@@ -5,9 +5,9 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
-import { App, Button, Card, Col, DatePicker, Form, Input, InputNumber, Modal, Row, Select, Space, Spin, Table, Typography } from 'antd';
-import { ArrowLeftOutlined } from '@ant-design/icons';
-import { type Dayjs } from 'dayjs';
+import { App, Button, Card, Col, DatePicker, Form, Input, InputNumber, Modal, Row, Select, Space, Spin, Table, Tooltip, Typography } from 'antd';
+import { ArrowLeftOutlined, ThunderboltOutlined } from '@ant-design/icons';
+import dayjs, { type Dayjs } from 'dayjs';
 import { prefetchMaterialsForUnitSelect } from '../../../../../components/material-unit-select';
 import { SerialNumbersImportTrigger } from '../../../../../components/serial-numbers-import';
 import {
@@ -17,8 +17,13 @@ import {
   PAGE_SPACING,
   WAREHOUSE_DETAIL_TABLE_STYLES,
 } from '../../../../../components/layout-templates';
+import { DOCUMENT_DETAIL_CONTROL_SIZE } from '../../../components/document-detail-table/documentDetailTable';
 import { UniTableDetailHeader } from '../../../../../components/uni-table-detail/UniTableDetail';
-import { materialSerialApi, MATERIAL_SERIAL_GENERATE_MAX_COUNT } from '../../../../master-data/services/material';
+import {
+  materialBatchApi,
+  materialSerialApi,
+  MATERIAL_SERIAL_GENERATE_MAX_COUNT,
+} from '../../../../master-data/services/material';
 import {
   getPurchaseOrder,
   pushPurchaseOrderToReceipt,
@@ -61,16 +66,34 @@ import {
   useInboundReceiverSelect,
 } from './inboundEntryShared';
 import { inboundReceiptTypeLabel } from './inboundHubTypes';
-import { INBOUND_LIST_PATH, inboundPoEntryPath } from './inboundPaths';
 import {
-  draftDayjs,
+  INBOUND_LIST_PATH,
+  PURCHASE_INBOUND_LIST_PATH,
+  inboundPoEntryPath,
+  purchaseReceiptHubDetailPath,
+  purchaseReceiptHubEditPath,
+} from './inboundPaths';
+import {
   draftOptionalNumber,
   mergeRecordMaps,
+  sanitizePullEntryLineQuantities,
   usePullEntryFormDraft,
 } from '../shared/pullEntryFormDraft';
 import { navigateLeavingPullEntry, pullEntryTabKey } from '../shared/pullEntryCloseTab';
 import { resolveKuaizhizaoDocumentAction } from '../../../constants/documentActionRegistry';
-import { toApiBusinessDocumentDateTime } from '../../../../../utils/formDate';
+import { coerceFormDate, toApiBusinessDocumentDateTime } from '../../../../../utils/formDate';
+
+const MIN_INBOUND_RECEIPT_YEAR = 2000;
+
+function resolveInboundReceiptDate(draftValue: unknown): Dayjs {
+  if (draftValue != null && draftValue !== '') {
+    const parsed = coerceFormDate(draftValue);
+    if (parsed?.isValid() && parsed.year() >= MIN_INBOUND_RECEIPT_YEAR) {
+      return parsed.startOf('day');
+    }
+  }
+  return dayjs().startOf('day');
+}
 
 const InboundPoPullEntryPage: React.FC = () => {
   const { poId: poIdParam } = useParams<{ poId: string }>();
@@ -99,6 +122,7 @@ const InboundPoPullEntryPage: React.FC = () => {
   const [materialMeta, setMaterialMeta] = useState<Record<number, ConfirmPreviewMaterialMeta>>({});
   const [serials, setSerials] = useState<Record<number, string[]>>({});
   const [generatingSerialId, setGeneratingSerialId] = useState<number | null>(null);
+  const [generatingBatchId, setGeneratingBatchId] = useState<number | null>(null);
   const [batchWhModalOpen, setBatchWhModalOpen] = useState(false);
   const [batchWhSelectedId, setBatchWhSelectedId] = useState<number | undefined>();
   const [batchWhSelectedName, setBatchWhSelectedName] = useState<string | undefined>();
@@ -137,7 +161,7 @@ const InboundPoPullEntryPage: React.FC = () => {
 
   useEffect(() => {
     bindSnapshot(() => ({
-      quantities,
+      quantities: sanitizePullEntryLineQuantities(quantities),
       batchNumbers,
       lineWh,
       lineLoc,
@@ -302,7 +326,7 @@ const InboundPoPullEntryPage: React.FC = () => {
           if (rowWh != null) whMap[it.id] = rowWh;
         });
         setOrder(detail);
-        setQuantities(qtyMap);
+        let mergedQuantities = sanitizePullEntryLineQuantities(qtyMap);
         setLineWh(whMap);
         const whValues = [...new Set(Object.values(whMap))];
         if (whValues.length) {
@@ -340,9 +364,13 @@ const InboundPoPullEntryPage: React.FC = () => {
         } catch {
           /* 物料属性加载失败不阻断录入 */
         }
+        let receiptFromDraft: Dayjs | undefined;
         applyDraftOnce((draft) => {
           if (draft.quantities) {
-            setQuantities((prev) => mergeRecordMaps(prev, draft.quantities as Record<number, number>));
+            mergedQuantities = mergeRecordMaps(
+              mergedQuantities,
+              sanitizePullEntryLineQuantities(draft.quantities as Record<string, unknown>),
+            );
           }
           if (draft.batchNumbers) {
             setBatchNumbers((prev) => mergeRecordMaps(prev, draft.batchNumbers as Record<number, string>));
@@ -361,9 +389,11 @@ const InboundPoPullEntryPage: React.FC = () => {
           }
           const whId = draftOptionalNumber(draft.defaultWarehouseId);
           if (whId != null) setDefaultWarehouseId(whId);
-          if (draft.receiptTime) {
-            const parsed = draftDayjs(draft.receiptTime);
-            setReceiptTime(parsed?.isValid() ? parsed.startOf('day') : null);
+          if (draft.receiptTime != null && draft.receiptTime !== '') {
+            const parsed = coerceFormDate(draft.receiptTime);
+            if (parsed?.isValid() && parsed.year() >= MIN_INBOUND_RECEIPT_YEAR) {
+              receiptFromDraft = parsed.startOf('day');
+            }
           }
           if (typeof draft.deliveryNote === 'string') setDeliveryNote(draft.deliveryNote);
           if (typeof draft.receiptNotes === 'string') setReceiptNotes(draft.receiptNotes);
@@ -372,6 +402,8 @@ const InboundPoPullEntryPage: React.FC = () => {
             name: typeof draft.receiverName === 'string' ? draft.receiverName : undefined,
           });
         });
+        setQuantities(sanitizePullEntryLineQuantities(mergedQuantities));
+        setReceiptTime(receiptFromDraft ?? resolveInboundReceiptDate(undefined));
       } catch (e: unknown) {
         messageApi.error((e as Error)?.message || t('app.kuaizhizao.warehouseInbound.entry.purchase.loadFailed'));
         leavePage();
@@ -380,6 +412,31 @@ const InboundPoPullEntryPage: React.FC = () => {
       }
     })();
   }, [poId, leavePage, messageApi, applyDraftOnce, receiverHook.restoreReceiver]);
+
+  const handleGenerateBatch = useCallback(
+    async (poItemId: number) => {
+      const meta = materialMeta[poItemId];
+      if (!isMaterialBatchEntryEnabled(trackingFlags, meta?.batchManaged) || !meta?.materialUuid) {
+        messageApi.warning(t('app.kuaizhizao.warehouseOtherInbound.msg.selectMaterialFirst'));
+        return;
+      }
+      setGeneratingBatchId(poItemId);
+      try {
+        const res = await materialBatchApi.generate(meta.materialUuid, {
+          ruleId: meta.defaultBatchRuleId ?? undefined,
+        });
+        setBatchNumbers((prev) => ({ ...prev, [poItemId]: res.batch_no }));
+        messageApi.success(t('app.kuaizhizao.warehouseOtherInbound.msg.batchGenerated'));
+      } catch (e: unknown) {
+        messageApi.error(
+          (e as Error)?.message || t('app.kuaizhizao.warehouseOtherInbound.msg.batchGenerateFailed'),
+        );
+      } finally {
+        setGeneratingBatchId(null);
+      }
+    },
+    [materialMeta, messageApi, t, trackingFlags],
+  );
 
   const handleGenerateSerial = async (poItemId: number, qty: number) => {
     const meta = materialMeta[poItemId];
@@ -565,7 +622,7 @@ const InboundPoPullEntryPage: React.FC = () => {
       if (mode === 'confirm') {
         navigateLeavingPullEntry(
           navigate,
-          INBOUND_LIST_PATH,
+          purchaseReceiptHubDetailPath(Number(created.id), PURCHASE_INBOUND_LIST_PATH),
           pullEntryTabKey(location.pathname, location.search),
           {
             inboundDirectConfirm: {
@@ -583,7 +640,11 @@ const InboundPoPullEntryPage: React.FC = () => {
               : '',
           }),
         );
-        leavePage();
+        navigateLeavingPullEntry(
+          navigate,
+          purchaseReceiptHubEditPath(Number(created.id)),
+          pullEntryTabKey(location.pathname, location.search),
+        );
       }
     } catch (e: unknown) {
       const err = e as { message?: string; response?: { data?: { detail?: string } } };
@@ -693,18 +754,35 @@ const InboundPoPullEntryPage: React.FC = () => {
       {
         title: t('app.kuaizhizao.warehouseInbound.col.batchNo'),
         key: 'batch_number',
-        width: 130,
+        width: 188,
         render: (_: unknown, record: PurchaseOrderItem) => {
           if (record.id == null) return '—';
           const rid = record.id;
+          const meta = materialMeta[rid];
+          if (!isMaterialBatchEntryEnabled(trackingFlags, meta?.batchManaged)) return '—';
           if (previewLoading && !batchNumbers[rid]) return t('app.kuaizhizao.warehouseInbound.field.loading');
           return (
-            <Input
-              placeholder={t('app.kuaizhizao.warehouseInbound.field.optional')}
-              value={batchNumbers[rid] ?? ''}
-              onChange={(e) => setBatchNumbers((prev) => ({ ...prev, [rid]: e.target.value }))}
-              size="small"
-            />
+            <Space size={4} align="center">
+              <Input
+                placeholder={t('app.kuaizhizao.warehouseInbound.field.optional')}
+                value={batchNumbers[rid] ?? ''}
+                onChange={(e) => setBatchNumbers((prev) => ({ ...prev, [rid]: e.target.value }))}
+                size={DOCUMENT_DETAIL_CONTROL_SIZE}
+                allowClear
+                style={{ width: 128 }}
+              />
+              <Tooltip title={t('app.kuaizhizao.warehouseInbound.action.generateBatchNo')}>
+                <Button
+                  type="text"
+                  size="small"
+                  icon={<ThunderboltOutlined />}
+                  loading={generatingBatchId === rid}
+                  aria-label={t('app.kuaizhizao.warehouseInbound.action.generateBatchNo')}
+                  onClick={() => void handleGenerateBatch(rid)}
+                  style={{ padding: 0, height: 'auto', color: 'var(--ant-color-text-tertiary)' }}
+                />
+              </Tooltip>
+            </Space>
           );
         },
       },
@@ -736,17 +814,21 @@ const InboundPoPullEntryPage: React.FC = () => {
         title: t('app.kuaizhizao.warehouseInbound.col.thisReceipt'),
         width: 130,
         align: 'right' as const,
-        render: (_: unknown, record: PurchaseOrderItem) =>
-          record.id != null ? (
+        render: (_: unknown, record: PurchaseOrderItem) => {
+          if (record.id == null) return null;
+          const rid = record.id;
+          const lineQty = sanitizePullEntryLineQuantities({ [rid]: quantities[rid] })[rid] ?? 0;
+          return (
             <InputNumber
               min={0}
               max={getPoItemReceivableMax(record)}
               precision={4}
-              value={quantities[record.id] ?? 0}
-              onChange={(v) => setQuantities((prev) => ({ ...prev, [record.id!]: Number(v) || 0 }))}
+              value={lineQty}
+              onChange={(v) => setQuantities((prev) => ({ ...prev, [rid]: Number(v) || 0 }))}
               style={{ width: 110 }}
             />
-          ) : null,
+          );
+        },
       },
         ],
         trackingFlags,
@@ -756,7 +838,9 @@ const InboundPoPullEntryPage: React.FC = () => {
       trackingFlags,
       applyLineWarehouse,
       batchNumbers,
+      generatingBatchId,
       generatingSerialId,
+      handleGenerateBatch,
       lineLoc,
       lineLocCode,
       lineWh,
@@ -845,8 +929,10 @@ const InboundPoPullEntryPage: React.FC = () => {
                     <Form.Item label={t('app.kuaizhizao.warehouseInbound.field.receiptDate')}>
                       <DatePicker
                         style={{ width: '100%' }}
-                        value={receiptTime}
-                        onChange={(v) => setReceiptTime(v ? v.startOf('day') : null)}
+                        value={receiptTime?.isValid() ? receiptTime : null}
+                        onChange={(v) =>
+                          setReceiptTime(v?.isValid() ? v.startOf('day') : dayjs().startOf('day'))
+                        }
                       />
                     </Form.Item>
                   </Col>

@@ -8,6 +8,15 @@ export function normalizeImportHeader(name: unknown): string {
     .trim();
 }
 
+/**
+ * 客户「工资明细总表」等：首行多为「年份 / 2026年」，真实表头在第 2 行。
+ * 用于映射弹窗默认表头行、以及确认导入前的列投影。
+ */
+export function isImportYearPreambleFirstCell(value: unknown): boolean {
+  const first = normalizeImportHeader(value);
+  return first === '年份' || first === '年度' || /^year$/i.test(first);
+}
+
 /** 系统列索引 → Excel 列索引；-1 表示不导入 */
 export type ColumnMapping = number[];
 

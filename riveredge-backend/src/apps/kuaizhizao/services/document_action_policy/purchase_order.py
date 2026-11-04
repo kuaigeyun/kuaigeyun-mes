@@ -248,11 +248,8 @@ def derive_purchase_order_capabilities(
 
     prepay_allowed = False
     prepay_reason = "purchase_order.push_prepayment.not_audited"
-    prepay_amount = Decimal(str(getattr(order, "prepayment_amount", 0) or 0))
     if _is_audited_status(status):
-        if prepay_amount <= 0:
-            prepay_reason = "purchase_order.push_prepayment.no_amount"
-        elif require_payment_application:
+        if require_payment_application:
             prepay_reason = "purchase_order.push_prepayment.require_application"
         elif has_prepayment_payment:
             prepay_reason = "purchase_order.push_prepayment.already_exists"

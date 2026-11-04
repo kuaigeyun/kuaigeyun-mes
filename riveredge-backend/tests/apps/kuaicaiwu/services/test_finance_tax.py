@@ -2,7 +2,8 @@
 
 from decimal import Decimal
 
-from apps.kuaicaiwu.services.finance_tax import (
+from apps.kuaizhizao.finance.services.finance_tax import (
+    compute_purchase_order_header_amounts,
     compute_tax_from_excluding,
     compute_tax_from_including,
     resolve_invoice_amounts_for_create,
@@ -42,8 +43,15 @@ def test_resolve_invoice_amounts_excludes_total_when_exclusive_entry():
     assert total == Decimal("60000.01")
 
 
+def test_purchase_order_header_1000_times_10_zero_tax():
+    excl, tax, net = compute_purchase_order_header_amounts(Decimal("10000"), Decimal("0"))
+    assert excl == Decimal("10000.00")
+    assert tax == Decimal("0.00")
+    assert net == Decimal("10000.00")
+
+
 def test_money_exceeds_max_treats_equal_quantized_as_not_exceed():
-    from apps.kuaicaiwu.services.finance_tax import money_exceeds_max
+    from apps.kuaizhizao.finance.services.finance_tax import money_exceeds_max
 
     assert money_exceeds_max(Decimal("65044.25"), Decimal("65044.25")) is False
     assert money_exceeds_max(Decimal("100000.00"), Decimal("100000.00")) is False

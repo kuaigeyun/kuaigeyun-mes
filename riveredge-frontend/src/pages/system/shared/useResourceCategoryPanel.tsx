@@ -16,7 +16,6 @@ import {
   loadFunctionCategoryPresets,
   RESOURCE_CATEGORY_ALL_KEY,
   RESOURCE_CATEGORY_UNCATEGORIZED_KEY,
-  resolveResourceCategoryListFilter,
   supportsFunctionCategoryPresets,
   type APIRelatedDocumentGroupCount,
   type ResourceCategory,
@@ -26,6 +25,7 @@ import {
 import {
   API_TREE_DOC_ALL,
   API_TREE_DOC_NONE,
+  API_TREE_DOC_SEP,
   buildApiCategoryTreeDocKey,
   groupCountsForCategory,
   normalizeApiCategoryTreeSelectKey,
@@ -150,11 +150,7 @@ export function useResourceCategoryPanel(
         if (selectedCategoryKey === category.uuid) {
           const nextKey = RESOURCE_CATEGORY_ALL_KEY;
           setSelectedCategoryKey(nextKey);
-          onSelectionChange?.(
-            enableApiRelatedDocumentGroups
-              ? resolveApiCategoryTreeKey(nextKey)
-              : resolveResourceCategoryListFilter(nextKey),
-          );
+          onSelectionChange?.(resolveApiCategoryTreeKey(nextKey));
         }
         await reloadCategories();
       } catch (error: unknown) {
@@ -360,25 +356,32 @@ export function useResourceCategoryPanel(
     keys => {
       const key = keys[0];
       if (!key) return;
-      const nextKey = normalizeApiCategoryTreeSelectKey(String(key));
+      const rawKey = String(key);
+      // 仅接口库有「关联单据」二级树；审批/消息/打印/数据集必须保留纯 UUID，
+      // 否则 list/create 会把 uuid::doc::__all__ 当成 category_uuid（第 37 位冒号校验失败）。
+      const nextKey = enableApiRelatedDocumentGroups
+        ? normalizeApiCategoryTreeSelectKey(rawKey)
+        : rawKey;
       if (nextKey === selectedCategoryKey) return;
       setSelectedCategoryKey(nextKey);
-      onSelectionChange?.(
-        enableApiRelatedDocumentGroups
-          ? resolveApiCategoryTreeKey(nextKey)
-          : resolveResourceCategoryListFilter(nextKey),
-      );
+      onSelectionChange?.(resolveApiCategoryTreeKey(nextKey));
     },
     [enableApiRelatedDocumentGroups, onSelectionChange, selectedCategoryKey],
   );
 
+  // resolveApiCategoryTreeKey 对纯 UUID / all / uncategorized 与 resolveResourceCategoryListFilter 等价，
+  // 且能拆掉误残留的 uuid::doc:: 复合键（HMR 后 state 未重置时仍可筛）。
   const listFilter = useMemo(
-    () =>
-      enableApiRelatedDocumentGroups
-        ? resolveApiCategoryTreeKey(selectedCategoryKey)
-        : resolveResourceCategoryListFilter(selectedCategoryKey),
-    [enableApiRelatedDocumentGroups, selectedCategoryKey],
+    () => resolveApiCategoryTreeKey(selectedCategoryKey),
+    [selectedCategoryKey],
   );
+
+  useEffect(() => {
+    if (enableApiRelatedDocumentGroups) return;
+    if (!selectedCategoryKey.includes(API_TREE_DOC_SEP)) return;
+    const sanitized = selectedCategoryKey.split(API_TREE_DOC_SEP, 2)[0] || RESOURCE_CATEGORY_ALL_KEY;
+    setSelectedCategoryKey(sanitized);
+  }, [enableApiRelatedDocumentGroups, selectedCategoryKey]);
 
   useEffect(() => {
     if (!enableApiRelatedDocumentGroups) return;
@@ -465,11 +468,7 @@ export function useResourceCategoryPanel(
         category={editingCategory}
         onSuccess={() => {
           void reloadCategories();
-          onSelectionChange?.(
-            enableApiRelatedDocumentGroups
-              ? resolveApiCategoryTreeKey(selectedCategoryKey)
-              : resolveResourceCategoryListFilter(selectedCategoryKey),
-          );
+          onSelectionChange?.(resolveApiCategoryTreeKey(selectedCategoryKey));
         }}
       />
       {contextMenuCategory && contextMenuPos ? (

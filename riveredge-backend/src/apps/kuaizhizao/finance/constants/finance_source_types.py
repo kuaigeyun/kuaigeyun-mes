@@ -17,6 +17,26 @@ PAYABLE_SOURCE_PURCHASE_RETURN = "采购退货"
 PAYABLE_SOURCE_PRICE_SETTLEMENT = "采购调价"
 PAYABLE_SOURCE_ORDER_MILESTONE = "订单里程碑"
 
+PAYABLE_EARLY_SOURCE_TYPES = frozenset(
+    {
+        PAYABLE_SOURCE_ORDER_MILESTONE,
+        PAYABLE_SOURCE_PURCHASE_RECEIPT,
+        PAYABLE_SOURCE_PURCHASE_INVOICE,
+    }
+)
+
+
+def payable_source_diagnosis_key(source_type: str | None) -> str | None:
+    """应付来源诊断 i18n key（区分「建单即应付」误报）。"""
+    st = str(source_type or "").strip()
+    if st == PAYABLE_SOURCE_ORDER_MILESTONE:
+        return "app.kuaicaiwu.payable.sourceDiagnosis.orderMilestone"
+    if st in (PAYABLE_SOURCE_PURCHASE_RECEIPT, "purchase_receipt", "PurchaseReceipt"):
+        return "app.kuaicaiwu.payable.sourceDiagnosis.purchaseReceipt"
+    if st in (PAYABLE_SOURCE_PURCHASE_INVOICE, "purchase_invoice", "PurchaseInvoice"):
+        return "app.kuaicaiwu.payable.sourceDiagnosis.purchaseInvoice"
+    return None
+
 
 def is_sales_return_offset_receivable(source_type: str | None) -> bool:
     """销售退货确认生成的红字/冲减应收（往来贷方冲减，非正向待收款）。"""

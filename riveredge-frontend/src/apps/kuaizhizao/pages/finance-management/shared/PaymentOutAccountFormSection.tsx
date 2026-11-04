@@ -27,6 +27,7 @@ export function PaymentOutAccountFormSection({
         accountLabel={t(`${P}.outBankAccount`)}
         noteLabel={t(`${P}.outAccountNote`)}
         omitColProps
+        parentProvidesRow
         rowNestedSpans={{ account: 12, note: 12 }}
         acceptanceNoteDirection={acceptanceNoteDirection}
         partnerFieldName={partnerFieldName}

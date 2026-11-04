@@ -48,6 +48,8 @@ import {
   withMaterialLineFillMapping,
 } from '../../sales-management/shared/materialLineFormDetail';
 import { resolveMaterialScenarioUnit } from '../../../../../utils/materialScenarioUnit';
+import { calcDocumentLineAmounts } from '../../../utils/documentLineAmounts';
+import { purchaseOrderTaxRateToPercent } from '../../purchase-management/shared/purchaseOrderAmounts';
 import { DocumentLineUnitSelect } from '../../../../../components/quantity-with-unit';
 import { DocumentLineDualQuantityFormCell } from '../../../../../components/quantity-with-unit/documentLineDualQuantityColumn';
 import { validateDualQuantityBeforeSave } from '../../../../../utils/materialDualQuantity';
@@ -809,6 +811,7 @@ export const PurchaseReceiptCreateModal: React.FC<PurchaseReceiptCreateModalProp
                     void repriceUnlockedPurchaseDocumentLineIfNeeded(formRef.current, index, {
                       asOfField: 'receipt_time',
                       unitPriceField: 'unit_price',
+                      trigger: 'quantity',
                       supplierId: Number.isFinite(supplierId) && supplierId > 0 ? supplierId : undefined,
                     });
                   }}
@@ -1023,6 +1026,8 @@ export const PurchaseReceiptCreateModal: React.FC<PurchaseReceiptCreateModalProp
         items: validItems.map((it) => {
           const qty = Number(it.receipt_quantity) || 0;
           const price = Number(it.unit_price) || 0;
+          const taxPct = purchaseOrderTaxRateToPercent(values.tax_rate ?? 13);
+          const lineExcl = calcDocumentLineAmounts(qty, price, taxPct, 'tax_exclusive').excl;
           const lineWhId = Number(it.warehouse_id) || 0;
           const unqualified = Number(it.unqualified_quantity) || 0;
           const serials = parseSerialNumbers(it.serial_numbers_json);
@@ -1040,7 +1045,7 @@ export const PurchaseReceiptCreateModal: React.FC<PurchaseReceiptCreateModalProp
               it.unit_conversion_rate != null ? Number(it.unit_conversion_rate) : undefined,
             receipt_quantity: qty,
             unit_price: price,
-            total_amount: Number((qty * price).toFixed(2)),
+            total_amount: lineExcl,
             qualified_quantity: Math.max(qty - unqualified, 0),
             unqualified_quantity: unqualified,
             quality_status: String(it.quality_status || '合格'),

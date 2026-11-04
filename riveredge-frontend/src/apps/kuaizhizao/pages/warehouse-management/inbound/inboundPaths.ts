@@ -1,5 +1,32 @@
 export const INBOUND_LIST_PATH = '/apps/kuaizhizao/warehouse-management/inbound';
 
+/** 采购中心入库列表（与仓储入库 Hub 同壳，菜单 path 不同） */
+export const PURCHASE_INBOUND_LIST_PATH = '/apps/kuaizhizao/purchase-management/inbound';
+
+function purchaseReceiptHubDeepLinkPath(
+  receiptId: number,
+  action: 'detail' | 'edit',
+  listPath: string = INBOUND_LIST_PATH,
+): string {
+  return `${listPath}?documentType=purchase_receipt&receipt_id=${Number(receiptId)}&action=${action}`;
+}
+
+/** 深链打开采购入库详情抽屉（Hub `action=detail`） */
+export function purchaseReceiptHubDetailPath(
+  receiptId: number,
+  listPath: string = INBOUND_LIST_PATH,
+): string {
+  return purchaseReceiptHubDeepLinkPath(receiptId, 'detail', listPath);
+}
+
+/** 深链打开采购入库编辑弹窗（Hub `action=edit`） */
+export function purchaseReceiptHubEditPath(
+  receiptId: number,
+  listPath: string = INBOUND_LIST_PATH,
+): string {
+  return purchaseReceiptHubDeepLinkPath(receiptId, 'edit', listPath);
+}
+
 export const inboundPoEntryPath = (poId: number) =>
   `${INBOUND_LIST_PATH}/entry/purchase-order/${poId}`;
 

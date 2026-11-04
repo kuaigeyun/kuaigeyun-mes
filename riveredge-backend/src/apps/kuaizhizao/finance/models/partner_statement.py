@@ -64,6 +64,13 @@ class PartnerStatement(BaseModel):
 
     notes = fields.TextField(null=True, description="备注")
     attachments = fields.JSONField(null=True, description="附件列表")
+
+    ledger_posting_mode = fields.CharField(
+        max_length=20, default="immediate", description="立账方式 immediate/by_invoice"
+    )
+    ledger_posted_at = fields.DatetimeField(null=True, description="审核立账时间")
+    ledger_posted_by = fields.IntField(null=True, description="审核立账操作人")
+
     created_at = fields.DatetimeField(auto_now_add=True, description="创建时间")
     deleted_at = fields.DatetimeField(null=True, description="删除时间")
 

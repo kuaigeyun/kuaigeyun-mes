@@ -1,4 +1,4 @@
-"""付款申请自采购订单取单：无预付节点时按订单总额计可请款。"""
+"""付款申请自采购订单取单：无预付节点时按订单价税合计计可请款。"""
 
 from decimal import Decimal
 from types import SimpleNamespace
@@ -16,9 +16,14 @@ from apps.kuaizhizao.services.payment_application_pull_service import (
 )
 
 
-def test_base_amount_uses_total_when_no_prepayment():
-    order = SimpleNamespace(prepayment_amount=Decimal("0"), total_amount=Decimal("10000"))
-    assert prepayment_application_base_amount(order) == Decimal("10000")
+def test_base_amount_uses_gross_when_no_prepayment():
+    order = SimpleNamespace(
+        prepayment_amount=Decimal("0"),
+        total_amount=Decimal("1000"),
+        net_amount=Decimal("1130"),
+        tax_rate=Decimal("0.13"),
+    )
+    assert prepayment_application_base_amount(order) == Decimal("1130.00")
 
 
 def test_base_amount_uses_prepayment_when_set():
@@ -26,9 +31,25 @@ def test_base_amount_uses_prepayment_when_set():
     assert prepayment_application_base_amount(order) == Decimal("3000")
 
 
-def test_remaining_subtracts_reserved_from_total_when_no_prepay():
-    order = SimpleNamespace(prepayment_amount=None, total_amount=Decimal("810"))
-    assert compute_prepayment_application_remaining(order, Decimal("310")) == Decimal("500")
+def test_base_amount_upgrades_prepay_when_equals_excl_header():
+    order = SimpleNamespace(
+        prepayment_amount=Decimal("176.99"),
+        total_amount=Decimal("176.99"),
+        tax_amount=Decimal("23.01"),
+        net_amount=Decimal("0"),
+        tax_rate=Decimal("0.13"),
+    )
+    assert prepayment_application_base_amount(order) == Decimal("200.00")
+
+
+def test_remaining_subtracts_reserved_from_gross_when_no_prepay():
+    order = SimpleNamespace(
+        prepayment_amount=None,
+        total_amount=Decimal("1000"),
+        net_amount=Decimal("1130"),
+        tax_rate=Decimal("0.13"),
+    )
+    assert compute_prepayment_application_remaining(order, Decimal("310")) == Decimal("820.00")
 
 
 def test_push_payment_application_allowed_without_prepayment_node():
@@ -45,6 +66,23 @@ def test_push_payment_application_allowed_without_prepayment_node():
         prepayment_application_remaining=Decimal("5000"),
     )
     assert caps.push_payment_application.allowed is True
+
+
+def test_push_prepayment_allowed_without_prepayment_amount():
+    order = SimpleNamespace(
+        status="CONFIRMED",
+        review_status="APPROVED",
+        supplier_id=1,
+        prepayment_amount=Decimal("0"),
+        total_amount=Decimal("1000"),
+    )
+    caps = derive_purchase_order_capabilities(
+        order,
+        has_items=True,
+        has_prepayment_payment=False,
+        require_payment_application=False,
+    )
+    assert caps.push_prepayment.allowed is True
 
 
 def test_push_payment_application_denied_when_remaining_zero():
@@ -65,14 +103,16 @@ def test_push_payment_application_denied_when_remaining_zero():
 
 
 @pytest.mark.asyncio
-async def test_preview_max_push_without_prepayment_uses_order_total():
+async def test_preview_max_push_without_prepayment_uses_order_gross():
     order = SimpleNamespace(
         id=1,
         order_code="PO001",
         supplier_id=10,
         supplier_name="供应商A",
         prepayment_amount=Decimal("0"),
-        total_amount=Decimal("810"),
+        total_amount=Decimal("1000"),
+        net_amount=Decimal("1130"),
+        tax_rate=Decimal("0.13"),
         status="CONFIRMED",
     )
     svc = PaymentApplicationPullService()
@@ -93,4 +133,4 @@ async def test_preview_max_push_without_prepayment_uses_order_total():
         preview = await svc.preview_from_purchase_order(1, 1)
 
     assert preview["has_blocking_issues"] is False
-    assert preview["max_push_quantity"] == 500.0
+    assert preview["max_push_quantity"] == 820.0

@@ -1149,7 +1149,19 @@ const PurchaseRequisitionsPage: React.FC = () => {
     const requiredDate =
       coerceFormDate(values.required_date)?.format('YYYY-MM-DD') ??
       (typeof values.required_date === 'string' ? values.required_date : undefined);
-    const validItems = normalizeFormListItems<any>(values.items).filter(
+    if (!requiredDate) {
+      messageApi.error(t('app.kuaizhizao.purchaseRequisition.form.requiredDateRequired'));
+      return;
+    }
+    const formItems = normalizeFormListItems<any>(values.items);
+    const zeroQtyItems = formItems.filter(
+      (i) => i.material_id && (Number(i.quantity) || 0) <= 0,
+    );
+    if (zeroQtyItems.length > 0) {
+      messageApi.warning(t('app.kuaizhizao.purchaseRequisition.form.quantityMustBePositive'));
+      return;
+    }
+    const validItems = formItems.filter(
       (i) => i.material_id && (Number(i.quantity) || 0) > 0,
     );
     if (validItems.length === 0) {
@@ -2129,6 +2141,12 @@ const PurchaseRequisitionsPage: React.FC = () => {
                   <ProFormDatePicker
                     name="required_date"
                     label={t('app.kuaizhizao.purchaseRequisition.form.requiredDate')}
+                    rules={[
+                      {
+                        required: true,
+                        message: t('app.kuaizhizao.purchaseRequisition.form.requiredDateRequired'),
+                      },
+                    ]}
                     fieldProps={buildFutureDateShortcutFieldProps({
                       getForm: () => createFormRef.current,
                       fieldName: 'required_date',
@@ -2156,6 +2174,12 @@ const PurchaseRequisitionsPage: React.FC = () => {
                   <ProFormDatePicker
                     name="required_date"
                     label={t('app.kuaizhizao.purchaseRequisition.form.requiredDate')}
+                    rules={[
+                      {
+                        required: true,
+                        message: t('app.kuaizhizao.purchaseRequisition.form.requiredDateRequired'),
+                      },
+                    ]}
                     fieldProps={buildFutureDateShortcutFieldProps({
                       getForm: () => createFormRef.current,
                       fieldName: 'required_date',
@@ -2369,6 +2393,7 @@ const PurchaseRequisitionsPage: React.FC = () => {
                                     {
                                       asOfField: 'requisition_date',
                                       unitPriceField: 'suggested_unit_price',
+                                      trigger: 'quantity',
                                     },
                                   );
                                 }}

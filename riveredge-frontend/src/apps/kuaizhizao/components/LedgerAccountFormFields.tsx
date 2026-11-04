@@ -30,6 +30,8 @@ type Props = {
   omitColProps?: boolean;
   /** 与 `FinanceFormFieldGroup` 内 Row 联用：字段外包 Col，须同时 omitColProps */
   rowNestedSpans?: { account: number; note: number };
+  /** 父级已包 Row 时：直接输出 Col 子项，不再套 Col24/内层 Row */
+  parentProvidesRow?: boolean;
   /** 付款方式为「票据」时关联应收/应付票据台账 */
   acceptanceNoteDirection?: FinanceNoteDirection;
   partnerFieldName?: 'customer_id' | 'supplier_id';
@@ -82,25 +84,28 @@ export const LedgerAccountFormFields: React.FC<Props> = ({
   noteColProps = { span: 12 },
   omitColProps = false,
   rowNestedSpans,
+  parentProvidesRow = false,
   acceptanceNoteDirection,
   partnerFieldName = 'customer_id',
 }) => {
   const { t } = useTranslation();
   const nested = rowNestedSpans != null;
+  const inlineInParentRow = nested && parentProvidesRow;
   const accountCols = omitColProps || nested ? undefined : accountColProps;
   const noteCols = omitColProps || nested ? undefined : noteColProps;
 
   const wrapNested = (node: React.ReactNode, span: number) =>
     nested ? <Col span={span}>{node}</Col> : node;
 
-  const nestedRow = (cols: React.ReactNode) =>
-    nested ? (
+  const layoutNested = (cols: React.ReactNode) => {
+    if (!nested) return cols;
+    if (inlineInParentRow) return cols;
+    return (
       <Row gutter={FORM_LAYOUT.GRID_GUTTER} className="finance-form-field-group__row" wrap>
         {cols}
       </Row>
-    ) : (
-      cols
     );
+  };
 
   const dependencyBody = (
     <ProFormDependency name={['payment_method']}>
@@ -116,9 +121,9 @@ export const LedgerAccountFormFields: React.FC<Props> = ({
                   rowNestedFieldSpan={nested ? 12 : undefined}
                 />
               );
-              return nested ? nestedRow(acceptanceFields) : acceptanceFields;
+              return layoutNested(acceptanceFields);
             }
-            return nestedRow(
+            return layoutNested(
               wrapNested(
                 <ProFormText
                   name={noteName}
@@ -139,9 +144,6 @@ export const LedgerAccountFormFields: React.FC<Props> = ({
           }));
           const cash = isCashPaymentMethod(payment_method);
           const required = requiresLedgerAccount(payment_method);
-          const emptyHint = cash
-            ? t('app.kuaicaiwu.receipt.bankAccountCashEmptyHint')
-            : t('app.kuaicaiwu.receipt.bankAccountEmptyHint');
           const placeholder = options.length === 0
             ? (cash
               ? t('app.kuaicaiwu.common.noCashAccountHint')
@@ -149,7 +151,7 @@ export const LedgerAccountFormFields: React.FC<Props> = ({
             : (cash
               ? t('app.kuaicaiwu.receipt.bankAccountCashPlaceholder')
               : t('app.kuaicaiwu.receipt.bankAccountPlaceholder'));
-          return nestedRow(
+          return layoutNested(
             <>
               {wrapNested(
                 <ProFormSelect
@@ -160,7 +162,6 @@ export const LedgerAccountFormFields: React.FC<Props> = ({
                   placeholder={placeholder}
                   showSearch
                   allowClear={!required}
-                  extra={options.length === 0 && required ? emptyHint : undefined}
                   rules={[
                     ({ getFieldValue }) => ({
                       validator: async (_, value) => {
@@ -194,7 +195,7 @@ export const LedgerAccountFormFields: React.FC<Props> = ({
   return (
     <>
       <SyncLedgerAccountWithPaymentMethod accounts={accounts} />
-      {nested ? <Col span={24}>{dependencyBody}</Col> : dependencyBody}
+      {dependencyBody}
     </>
   );
 };

@@ -28,6 +28,7 @@ import {
   buildInboundHubDetailLineColumns,
   INBOUND_DETAIL_ITEMS_MIN_WIDTH,
 } from '../../shared/warehouseLineDetailColumns';
+import { resolvePurchaseReceiptDisplayAmount } from '../../../purchase-management/shared/purchaseOrderAmounts';
 import { payableLedgerRecognitionLabel } from '../../../../../../utils/documentLedgerRecognition';
 import { partnerDefaultPaymentMethodLabel } from '../../../../../master-data/utils/partner-static-labels';
 import { getInboundLifecycle } from '../../../../utils/inboundLifecycle';
@@ -256,11 +257,7 @@ export const InboundDetailDrawer: React.FC<InboundDetailDrawerProps> = ({
                 title: t('app.kuaizhizao.purchaseOrder.col.inclTotal'),
                 key: 'purchase_receipt_incl',
                 render: (_: unknown, record: InboundDetailRecord) =>
-                  formatCurrencyAmount(
-                    (record as { net_amount?: number; total_amount?: number }).net_amount ??
-                      (record as { total_amount?: number }).total_amount ??
-                      0,
-                  ),
+                  formatCurrencyAmount(resolvePurchaseReceiptDisplayAmount(record)),
               },
             ]
           : []),

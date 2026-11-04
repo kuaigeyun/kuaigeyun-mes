@@ -21,6 +21,21 @@ def money_to_json_float(value: Decimal) -> float:
     return float(str(quantize_money(value)))
 
 
+def compute_purchase_order_header_amounts(
+    total_excl: Decimal | str | int | float,
+    tax_rate_decimal: Decimal | str | int | float,
+) -> tuple[Decimal, Decimal, Decimal]:
+    """
+    采购订单头：未税合计 × 税率（小数，如 0.13）→ 税额、价税合计。
+    与前端 calcDocumentLineAmountsFromExclTotal 同口径（分位量化）。
+    """
+    excl = quantize_money(total_excl)
+    rate = Decimal(str(tax_rate_decimal or 0))
+    tax = quantize_money(excl * rate)
+    net = quantize_money(excl + tax)
+    return excl, tax, net
+
+
 def compute_tax_from_excluding(
     amount_excl: Decimal,
     tax_rate_percent: Decimal,

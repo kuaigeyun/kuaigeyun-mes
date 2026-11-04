@@ -1115,6 +1115,10 @@ class PurchaseReceiptResponse(PurchaseReceiptBase):
     external_withdraw_message: Optional[str] = Field(
         None, description="撤回入库时苍穹同步失败原因（本地已撤回时仍可能返回）",
     )
+    settlement_gross: Optional[float] = Field(
+        None,
+        description="价税合计（按明细与来源采购订单行 total_price 比例重算，列表/详情展示真源）",
+    )
 
     class Config:
         from_attributes = True

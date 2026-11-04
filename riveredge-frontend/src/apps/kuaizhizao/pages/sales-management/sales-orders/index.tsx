@@ -293,7 +293,7 @@ import {
 import { OrderLineVariantAttributesCell } from '../../../../master-data/components/OrderLineVariantAttributesCell';
 import { parseVariantAttributesValue } from '../../../../master-data/components/VariantAttributeFields';
 import dayjs from 'dayjs';
-import { normalizeFormListItems } from '../../../../../utils/formListItems';
+import { normalizeFormListItems, resolveFormListFieldForSubmit } from '../../../../../utils/formListItems';
 import {
   buildDocumentCreateDraftKey,
   clearDocumentFormDraft,
@@ -2118,7 +2118,9 @@ const SalesOrdersPage: React.FC = () => {
         return { uid: f.uid, name: f.name, status: 'done', url: f.url };
       });
 
-      const milestoneRows = normalizeFormListItems<any>(values.payment_milestones).filter(
+      const milestoneRows = normalizeFormListItems<any>(
+        resolveFormListFieldForSubmit(formRef, values, 'payment_milestones'),
+      ).filter(
         (ms: any) =>
           ms?.milestone_name?.trim() ||
           ms?.planned_date ||
@@ -2131,9 +2133,13 @@ const SalesOrdersPage: React.FC = () => {
         messageApi.error(t('app.kuaizhizao.salesOrder.prepaymentOnlyOne'));
         throw new Error('sales_order_prepayment_only_one');
       }
-      values.payment_milestones = milestoneRows
-        .filter((ms: any) => ms?.milestone_name?.trim() && toApiDateString(ms.planned_date))
-        .map((ms: any) => ({
+      for (const ms of milestoneRows) {
+        if (!String(ms?.milestone_name || '').trim() || !toApiDateString(ms.planned_date)) {
+          messageApi.error(t('app.kuaizhizao.salesOrder.paymentPlanRowIncomplete'));
+          throw new Error('sales_order_payment_plan_incomplete');
+        }
+      }
+      values.payment_milestones = milestoneRows.map((ms: any) => ({
           milestone_name: String(ms.milestone_name).trim(),
           planned_date: toApiDateString(ms.planned_date)!,
           planned_amount: ms.planned_amount != null ? Number(ms.planned_amount) : 0,

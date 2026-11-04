@@ -134,12 +134,16 @@ export type ConfirmPreviewMaterialMeta = {
   batchManaged: boolean;
   serialManaged: boolean;
   materialUuid: string;
+  defaultBatchRuleId: number | null;
   defaultSerialRuleId: number | null;
 };
 
 function confirmPreviewMetaFromMaterial(m: Material): ConfirmPreviewMaterialMeta | null {
   const uuid = String(m?.uuid ?? '').trim();
   if (!uuid) return null;
+  const defaultBatchRuleId = (m.defaultBatchRuleId ??
+    (m as { default_batch_rule_id?: number | null }).default_batch_rule_id ??
+    null) as number | null;
   const defaultSerialRuleId = (m.defaultSerialRuleId ?? (m as { default_serial_rule_id?: number | null }).default_serial_rule_id ?? null) as
     | number
     | null;
@@ -147,6 +151,8 @@ function confirmPreviewMetaFromMaterial(m: Material): ConfirmPreviewMaterialMeta
     batchManaged: !!(m.batchManaged ?? (m as { batch_managed?: boolean }).batch_managed),
     serialManaged: !!(m.serialManaged ?? (m as { serial_managed?: boolean }).serial_managed),
     materialUuid: uuid,
+    defaultBatchRuleId:
+      defaultBatchRuleId != null && Number(defaultBatchRuleId) > 0 ? Number(defaultBatchRuleId) : null,
     defaultSerialRuleId:
       defaultSerialRuleId != null && Number(defaultSerialRuleId) > 0 ? Number(defaultSerialRuleId) : null,
   };

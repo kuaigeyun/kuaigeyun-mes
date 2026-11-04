@@ -124,6 +124,7 @@ class DynamicDatabaseConfigService:
             "core.models.audit_document_binding",
             "core.models.approval_instance",
             "core.models.approval_task",
+            "core.models.approval_wecom_card",
             "core.models.data_backup",
             "core.models.approval_history",
             "core.models.script",

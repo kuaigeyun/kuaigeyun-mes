@@ -117,7 +117,7 @@ class PurchaseRequisitionCreate(BaseModel):
     requisition_code: Optional[str] = None
     requisition_name: Optional[str] = None
     requisition_date: Optional[date] = Field(None, description="申请日期，未传则默认当天")
-    required_date: Optional[date] = None
+    required_date: date = Field(..., description="要求到货日期")
     applicant_id: Optional[int] = Field(None, description="申请人ID，未传则默认当前用户")
     applicant_name: Optional[str] = Field(None, max_length=100, description="申请人姓名")
     department_id: Optional[int] = Field(None, description="申请部门ID")

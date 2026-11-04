@@ -548,6 +548,104 @@ class ReceiptPullService(AppBaseService[Receipt]):
             raise ValidationError("应收已由其他收款核销，本单已无待收金额")
         return receipt
 
+    @staticmethod
+    def normal_receipt_requires_settlement_source_before_confirm(receipt: Receipt) -> bool:
+        kind = str(getattr(receipt, "settlement_type", "normal") or "normal")
+        if kind in ("prepayment", "refund"):
+            return False
+        unsettled = Decimal(str(getattr(receipt, "unsettled_amount", 0) or 0))
+        settled = Decimal(str(getattr(receipt, "settled_amount", 0) or 0))
+        if unsettled <= 0 and settled > 0:
+            return False
+        return True
+
+    async def assert_normal_receipt_has_settlement_source(
+        self,
+        tenant_id: int,
+        receipt_id: int,
+        *,
+        receipt: Optional[Receipt] = None,
+    ) -> None:
+        row = receipt
+        if row is None:
+            row = await Receipt.get_or_none(
+                tenant_id=tenant_id, id=receipt_id, deleted_at__isnull=True
+            )
+        if not row:
+            raise NotFoundError(f"收款单不存在: {receipt_id}")
+        if not self.normal_receipt_requires_settlement_source_before_confirm(row):
+            return
+
+        has_rel = await DocumentRelation.filter(
+            tenant_id=tenant_id,
+            source_type="receivable",
+            target_type="receipt",
+            target_id=receipt_id,
+        ).exists()
+        if has_rel:
+            return
+
+        raise ValidationError(
+            "货款收款单须从应收单加载创建并关联应收后再确认"
+        )
+
+    async def assert_normal_receipt_fully_settled_after_confirm(
+        self,
+        tenant_id: int,
+        receipt_id: int,
+        *,
+        receipt: Optional[Receipt] = None,
+    ) -> None:
+        row = receipt
+        if row is None:
+            row = await Receipt.get_or_none(
+                tenant_id=tenant_id, id=receipt_id, deleted_at__isnull=True
+            )
+        if not row:
+            raise NotFoundError(f"收款单不存在: {receipt_id}")
+        if not self.normal_receipt_requires_settlement_source_before_confirm(row):
+            return
+        unsettled = Decimal(str(getattr(row, "unsettled_amount", 0) or 0))
+        if unsettled > 0:
+            raise ValidationError(
+                "确认后仍有待核销金额，请检查收款单是否已从应收加载且金额与应收剩余一致"
+            )
+
+    async def repair_confirmed_receipt_settlement(
+        self,
+        tenant_id: int,
+        *,
+        receipt_id: int,
+        operator_id: int,
+    ) -> None:
+        payment = await Receipt.get_or_none(
+            tenant_id=tenant_id, id=receipt_id, deleted_at__isnull=True
+        )
+        if not payment:
+            raise NotFoundError(f"收款单不存在: {receipt_id}")
+        if str(getattr(payment, "status", "") or "") != "Confirmed":
+            raise ValidationError("仅已确认且有待核销的收款单可执行补核销")
+        unsettled = Decimal(str(getattr(payment, "unsettled_amount", 0) or 0))
+        if unsettled <= 0:
+            raise ValidationError("该收款单已无待核销金额")
+        await self.assert_normal_receipt_has_settlement_source(
+            tenant_id, receipt_id, receipt=payment
+        )
+        settled = await self.settle_draft_receipt_if_linked(
+            tenant_id=tenant_id,
+            receipt_id=receipt_id,
+            operator_id=operator_id,
+        )
+        if not settled:
+            raise ValidationError("未能按已关联应收完成核销，请检查应收剩余")
+        payment = await Receipt.get_or_none(
+            tenant_id=tenant_id, id=receipt_id, deleted_at__isnull=True
+        )
+        if payment:
+            await self.assert_normal_receipt_fully_settled_after_confirm(
+                tenant_id, receipt_id, receipt=payment
+            )
+
     async def settle_draft_receipt_if_linked(
         self,
         tenant_id: int,

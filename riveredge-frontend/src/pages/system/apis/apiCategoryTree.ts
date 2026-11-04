@@ -45,6 +45,11 @@ export function resolveApiCategoryTreeKey(selectedKey: string): ApiCategoryListF
   return { ...base, related_document_code: docKey };
 }
 
+/** 新建表单预填分类：从左栏选中 key（含接口库 uuid::doc:: 复合键）取出纯 UUID */
+export function categoryUuidFromTreeSelectKey(selectedKey: string): string | undefined {
+  return resolveApiCategoryTreeKey(selectedKey).category_uuid;
+}
+
 export function normalizeApiCategoryTreeSelectKey(rawKey: string): string {
   const key = String(rawKey || '').trim();
   if (!key || key === RESOURCE_CATEGORY_ALL_KEY) {

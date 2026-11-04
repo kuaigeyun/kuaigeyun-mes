@@ -583,6 +583,54 @@ const MaterialAttachmentThumb: React.FC<{ fileUuid: string; alt?: string }> = ({
   )
 }
 
+function resolveMaterialAttachmentItems(
+  images: Material['images'] | undefined,
+): Array<{ key: string; fileUuid: string; name?: string }> {
+  if (!images?.length) return []
+  const out: Array<{ key: string; fileUuid: string; name?: string }> = []
+  images.forEach((img, index) => {
+    if (typeof img === 'string') {
+      const uuid = img.trim()
+      if (uuid) out.push({ key: uuid, fileUuid: uuid })
+      return
+    }
+    const fileUuid = String(img.uid ?? img.uuid ?? '').trim()
+    if (!fileUuid) return
+    out.push({
+      key: `${fileUuid}-${index}`,
+      fileUuid,
+      name: img.name,
+    })
+  })
+  return out
+}
+
+const MaterialDetailAttachmentsPanel: React.FC<{
+  images: Material['images'] | undefined
+  emptyColor?: string
+}> = ({ images, emptyColor }) => {
+  const { t } = useTranslation()
+  const items = resolveMaterialAttachmentItems(images)
+  if (!items.length) {
+    return (
+      <span style={{ color: emptyColor }}>
+        {t('app.master-data.materials.noAttachments')}
+      </span>
+    )
+  }
+  return (
+    <Space size={12} wrap>
+      {items.map((item) => (
+        <MaterialAttachmentThumb
+          key={item.key}
+          fileUuid={item.fileUuid}
+          alt={item.name || t('app.master-data.materials.openAttachment')}
+        />
+      ))}
+    </Space>
+  )
+}
+
 type StandardPartFlatRow = {
   presetKey: string
   industryId: string
@@ -5807,6 +5855,15 @@ const MaterialsManagementPage: React.FC = () => {
               showCardTitle={false}
               size={6}
               noCard={true}
+            />
+          ) : undefined
+        }
+        afterBasicTitle={t('app.master-data.materials.attachmentsSection')}
+        afterBasic={
+          currentMaterial ? (
+            <MaterialDetailAttachmentsPanel
+              images={currentMaterial.images}
+              emptyColor={token.colorTextSecondary}
             />
           ) : undefined
         }

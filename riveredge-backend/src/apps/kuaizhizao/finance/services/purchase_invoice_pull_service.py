@@ -28,29 +28,10 @@ class PurchaseInvoicePullService(AppBaseService[PurchaseInvoice]):
     @staticmethod
     def _purchase_order_settlement_total(order: Any) -> Decimal:
         from apps.kuaizhizao.finance.services.purchase_settlement import (
-            normalize_po_tax_rate_to_percent,
-            rollup_purchase_receipt_header_tax,
+            purchase_order_settlement_gross,
         )
 
-        stored_net = Decimal(str(getattr(order, "net_amount", 0) or 0))
-        if stored_net > 0:
-            return stored_net.quantize(Decimal("0.01"))
-        excl = Decimal(str(getattr(order, "total_amount", 0) or 0))
-        if excl <= 0:
-            return Decimal("0.00")
-        _, _, gross = rollup_purchase_receipt_header_tax(
-            excl,
-            normalize_po_tax_rate_to_percent(getattr(order, "tax_rate", None)),
-        )
-        return gross
-
-    @staticmethod
-    def _purchase_receipt_settlement_total(receipt: Any) -> Decimal:
-        from apps.kuaizhizao.finance.services.purchase_settlement import (
-            purchase_receipt_settlement_gross,
-        )
-
-        return purchase_receipt_settlement_gross(receipt)
+        return purchase_order_settlement_gross(order)
 
     _PO_ELIGIBLE_STATUSES = frozenset(
         {
@@ -441,7 +422,11 @@ class PurchaseInvoicePullService(AppBaseService[PurchaseInvoice]):
     ) -> List[Dict[str, Any]]:
         rid = int(receipt.id)
         code = str(receipt.receipt_code or rid)
-        total = self._purchase_receipt_settlement_total(receipt)
+        from apps.kuaizhizao.finance.services.purchase_settlement import (
+            purchase_receipt_settlement_gross_async,
+        )
+
+        total = await purchase_receipt_settlement_gross_async(tenant_id, receipt)
         if total <= 0:
             return []
         if pushed is None:
@@ -512,6 +497,19 @@ class PurchaseInvoicePullService(AppBaseService[PurchaseInvoice]):
         )
         code = str(order.order_code or order_id)
         pushable = float(preview_items[0]["max_push_quantity"]) if preview_items else 0.0
+        pushed_map = await self._sum_pushed_totals_by_source(
+            tenant_id, "purchase_order", [int(order_id)], {int(order_id): code}
+        )
+        pushed_total = pushed_map.get(int(order_id), Decimal("0"))
+        from apps.kuaizhizao.finance.services.purchase_receipt_finance_pull_lines import (
+            build_purchase_order_invoice_detail_lines,
+        )
+
+        detail_lines = await build_purchase_order_invoice_detail_lines(
+            tenant_id,
+            int(order_id),
+            header_pushed=pushed_total,
+        )
         return {
             "target_type": "purchase_invoice",
             "source_type": "purchase_order",
@@ -523,6 +521,7 @@ class PurchaseInvoicePullService(AppBaseService[PurchaseInvoice]):
                 else f"采购订单 {code} 当前不可加载进项发票"
             ),
             "items": preview_items,
+            "detail_lines": detail_lines,
             "has_blocking_issues": not allowed,
             "blocking_reason": reason,
             "tip": "价税合计不可超过可开票金额；删除未审核进项发票后，可开票金额自动回退。",
@@ -530,6 +529,7 @@ class PurchaseInvoicePullService(AppBaseService[PurchaseInvoice]):
             "supplier_name": order.supplier_name,
             "purchase_order_id": order.id,
             "purchase_order_code": code,
+            "max_push_total": pushable,
         }
 
     async def preview_pull_from_purchase_receipt(
@@ -546,7 +546,11 @@ class PurchaseInvoicePullService(AppBaseService[PurchaseInvoice]):
             raise NotFoundError(f"采购入库单不存在: {receipt_id}")
 
         status = str(getattr(receipt, "status", "") or "").strip()
-        settlement_total = self._purchase_receipt_settlement_total(receipt)
+        from apps.kuaizhizao.finance.services.purchase_settlement import (
+            purchase_receipt_settlement_gross_async,
+        )
+
+        settlement_total = await purchase_receipt_settlement_gross_async(tenant_id, receipt)
         source_allowed = status in self._PR_ELIGIBLE_STATUSES and settlement_total > 0
         preview_items = await self._build_preview_items_for_purchase_receipt(tenant_id, receipt)
         allowed, reason = self._derive_pull_capability(
@@ -868,8 +872,13 @@ class PurchaseInvoicePullService(AppBaseService[PurchaseInvoice]):
                 order,
                 pushed=pushed_map.get(oid, Decimal("0")),
             )
+            from apps.kuaizhizao.finance.services.purchase_settlement import (
+                purchase_order_settlement_gross,
+            )
+
+            order_gross = purchase_order_settlement_gross(order)
             allowed, reason = self._derive_pull_capability(
-                source_allowed=Decimal(str(order.total_amount or 0)) > 0,
+                source_allowed=order_gross > 0,
                 preview_items=preview_items,
                 not_allowed_reason="purchase_invoice.pull_from_purchase_order.not_allowed",
                 no_lines_reason="purchase_invoice.pull_from_purchase_order.no_lines",
@@ -886,7 +895,7 @@ class PurchaseInvoicePullService(AppBaseService[PurchaseInvoice]):
                     "supplier_name": order.supplier_name,
                     "source_status": order.status,
                     "source_date": str(getattr(order, "order_date", "") or ""),
-                    "amount": float(order.total_amount or 0),
+                    "amount": float(order_gross),
                     "capabilities": {
                         "pull_purchase_invoice": {
                             "allowed": allowed,

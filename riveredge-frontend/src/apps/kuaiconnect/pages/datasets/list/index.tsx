@@ -57,7 +57,7 @@ import { rowActionKind, rowActionLabelKeep, rowActionCopyCreate } from '../../..
 import { todaySiteDateString } from '../../../../utils/format';
 import { buildListPageHelpViewConfig } from '../../../../components/page-help-wiki';
 import { useResourceCategoryPanel } from '../../shared/useResourceCategoryPanel';
-import { RESOURCE_CATEGORY_UNCATEGORIZED_KEY, type ResourceCategoryListFilter } from '../../../../services/resourceCategory';
+import { type ResourceCategoryListFilter } from '../../../../services/resourceCategory';
 /**
  * 数据集管理列表页面组件
  */
@@ -178,13 +178,9 @@ const DatasetListPage: React.FC = () => {
   const handleCreate = () => {
     setIsEdit(false);
     setCurrentDatasetUuid(null);
-    const presetCategoryUuid =
-      selectedCategoryKey !== 'all' && selectedCategoryKey !== RESOURCE_CATEGORY_UNCATEGORIZED_KEY
-        ? selectedCategoryKey
-        : undefined;
     setFormInitialValues({
       is_active: true,
-      category_uuid: presetCategoryUuid,
+      category_uuid: categoryListFilter.category_uuid,
     });
     setModalVisible(true);
   };

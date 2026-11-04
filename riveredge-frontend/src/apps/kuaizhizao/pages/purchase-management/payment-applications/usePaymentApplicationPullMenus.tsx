@@ -21,6 +21,10 @@ import {
   resolveKuaizhizaoDocumentAction,
 } from '../../../constants/documentActionRegistry';
 import { listPurchaseOrders } from '../../../services/purchase';
+import {
+  resolvePurchaseOrderDisplayAmount,
+  resolvePurchaseReceiptDisplayAmount,
+} from '../shared/purchaseOrderAmounts';
 import { warehouseApi } from '../../../services/warehouse-execution';
 import { partnerStatementService } from '../../../services/finance/partnerStatement';
 import { otherExpenseService, type OtherExpenseVoucher } from '../../../services/finance/other-expense';
@@ -158,7 +162,7 @@ export function usePaymentApplicationPullMenus({ onCreated, onOpenPayablePull }:
         const rows: PullRow[] = items.map((o) => {
           const cap = o.capabilities?.push_payment_application;
           const prepay = Number(o.prepayment_amount ?? 0);
-          const orderTotal = Number(o.total_amount ?? 0);
+          const orderTotal = resolvePurchaseOrderDisplayAmount(o);
           const displayAmount = prepay > 0 ? prepay : orderTotal;
           const reasonCode = cap?.reason ? String(cap.reason) : '';
           const orderDate = o.order_date ? String(o.order_date).slice(0, 10) : null;
@@ -263,7 +267,7 @@ export function usePaymentApplicationPullMenus({ onCreated, onOpenPayablePull }:
             code: String(o.receipt_code ?? o.receiptCode ?? o.id),
             documentDate,
             partnerName: String(o.supplier_name ?? o.supplierName ?? ''),
-            amount: Number(o.total_amount ?? o.totalAmount ?? 0) || undefined,
+            amount: resolvePurchaseReceiptDisplayAmount(o) || undefined,
             status,
             pullable,
             disableReason,

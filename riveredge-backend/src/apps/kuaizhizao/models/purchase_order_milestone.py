@@ -22,7 +22,7 @@ class PurchaseOrderMilestone(BaseModel):
     )
     is_prepayment = fields.BooleanField(
         default=False,
-        description="是否预付节点（审单自动生成预付付款单；金额/账户回写订单预付字段）",
+        description="是否预付节点（金额/账户回写订单预付字段；预付付款单须下推或付款申请）",
     )
     auto_generate_payable = fields.BooleanField(
         default=False,

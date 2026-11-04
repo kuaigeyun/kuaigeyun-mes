@@ -335,6 +335,10 @@ REGISTRY_PARAM_CONTROL_META: Dict[str, Dict[str, Any]] = {
                 "value": "manual",
                 "labelKey": "pages.system.configCenter.param.finance_payable_recognition_opt_manual",
             },
+            {
+                "value": "on_partner_statement",
+                "labelKey": "pages.system.configCenter.param.finance_payable_recognition_opt_on_partner_statement",
+            },
         ],
     },
     "parameters.sales.low_margin_threshold_percent": {"type": "number", "min": 0, "max": 100},

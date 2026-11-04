@@ -26,11 +26,23 @@ from infra.exceptions.exceptions import NotFoundError, BusinessLogicError, Valid
 
 
 def prepayment_application_base_amount(order: Any) -> Decimal:
-    """付款申请自采购订单取单：有预付计划用预付额，否则用订单总额。"""
+    """付款申请自采购订单取单：有预付计划用预付额，否则用订单价税合计。"""
+    from apps.kuaizhizao.finance.services.finance_tax import quantize_money
+    from apps.kuaizhizao.finance.services.purchase_settlement import (
+        purchase_order_settlement_gross,
+    )
+
+    gross = purchase_order_settlement_gross(order)
     prepay = Decimal(str(getattr(order, "prepayment_amount", 0) or 0))
-    if prepay > 0:
-        return prepay
-    return Decimal(str(getattr(order, "total_amount", 0) or 0))
+    if prepay <= 0:
+        return gross
+    prepay_q = quantize_money(prepay)
+    if gross > 0 and prepay_q > gross:
+        return gross
+    excl = quantize_money(Decimal(str(getattr(order, "total_amount", 0) or 0)))
+    if excl > 0 and prepay_q == excl and gross > prepay_q:
+        return gross
+    return prepay_q
 
 
 def compute_prepayment_application_remaining(order: Any, reserved: Decimal) -> Decimal:
@@ -88,7 +100,10 @@ class PaymentApplicationPullService:
         return reserved_map.get(purchase_order_id, Decimal("0"))
 
     async def preview_from_purchase_order(
-        self, tenant_id: int, purchase_order_id: int
+        self,
+        tenant_id: int,
+        purchase_order_id: int,
+        amount: Optional[Decimal] = None,
     ) -> Dict[str, Any]:
         order = await PurchaseOrder.get_or_none(tenant_id=tenant_id, id=purchase_order_id)
         if not order:
@@ -113,6 +128,26 @@ class PaymentApplicationPullService:
         )
         app_cap = caps.push_payment_application
         allowed = bool(app_cap.allowed) and max_push > 0
+        preview_items: List[Dict[str, Any]] = []
+        if allowed:
+            from apps.kuaizhizao.services.payment_application_line_materials import (
+                lines_from_purchase_order_items,
+            )
+
+            req_amt = Decimal(str(amount)) if amount is not None else max_push
+            if req_amt > max_push:
+                raise ValidationError(f"申请金额超过可预付请款额度 {max_push}")
+            if req_amt <= 0:
+                raise ValidationError("申请金额必须大于 0")
+            line_models = await lines_from_purchase_order_items(
+                tenant_id=tenant_id,
+                order=order,
+                request_amount=req_amt,
+                line_kind="prepayment",
+            )
+            preview_items = [
+                ln.model_dump(by_alias=True, mode="json") for ln in line_models
+            ]
         return {
             "target_type": "payment_application",
             "source_type": "purchase_order",
@@ -125,7 +160,7 @@ class PaymentApplicationPullService:
                 if allowed
                 else "当前采购订单不可下推付款申请"
             ),
-            "items": [],
+            "items": preview_items,
             "has_blocking_issues": not allowed,
             "blocking_reason": app_cap.reason if not app_cap.allowed else (
                 "payment_application.pull_from_purchase_order.no_amount" if max_push <= 0 else None
@@ -389,6 +424,7 @@ class PaymentApplicationPullService:
                     "id": app.id,
                     "code": f"{app.application_code} - {app.supplier_name}",
                     "application_code": app.application_code,
+                    "supplier_id": int(app.supplier_id or 0) or None,
                     "supplier_name": app.supplier_name,
                     "remaining_amount": float(app.remaining_amount or 0),
                     "capabilities": {
