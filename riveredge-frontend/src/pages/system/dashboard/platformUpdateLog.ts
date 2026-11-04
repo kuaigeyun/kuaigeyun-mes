@@ -338,6 +338,102 @@ export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
       'pages.dashboard.updateLog.entries.ledger-dual-unit-warehouse-r01.description',
   },
   {
+    id: 'outsource-op-flow-incoming-gate-r01',
+    date: '2026-11-03',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.outsource-op-flow-incoming-gate-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.outsource-op-flow-incoming-gate-r01.description',
+  },
+  {
+    id: 'outsource-qty-flow-gate-r01',
+    date: '2026-11-03',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.outsource-qty-flow-gate-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.outsource-qty-flow-gate-r01.description',
+  },
+  {
+    id: 'supplier-customer-sync-galaxy-active-filter-r01',
+    date: '2026-11-03',
+    type: 'fix',
+    titleKey:
+      'pages.dashboard.updateLog.entries.supplier-customer-sync-galaxy-active-filter-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.supplier-customer-sync-galaxy-active-filter-r01.description',
+  },
+  {
+    id: 'drawing-form-material-remote-search-r01',
+    date: '2026-11-03',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.drawing-form-material-remote-search-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.drawing-form-material-remote-search-r01.description',
+  },
+  {
+    id: 'drawing-mgmt-flow-station-align-r01',
+    date: '2026-11-03',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.drawing-mgmt-flow-station-align-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.drawing-mgmt-flow-station-align-r01.description',
+  },
+  {
+    id: 'station-docs-drawing-by-operation-r01',
+    date: '2026-11-03',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.station-docs-drawing-by-operation-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.station-docs-drawing-by-operation-r01.description',
+  },
+  {
+    id: 'material-base-unit-sync-writes-name-r01',
+    date: '2026-11-03',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.material-base-unit-sync-writes-name-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.material-base-unit-sync-writes-name-r01.description',
+  },
+  {
+    id: 'saas-erp-connector-call-isolation-r01',
+    date: '2026-11-03',
+    type: 'security',
+    titleKey: 'pages.dashboard.updateLog.entries.saas-erp-connector-call-isolation-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.saas-erp-connector-call-isolation-r01.description',
+  },
+  {
+    id: 'unit-sync-galaxy-bd-unit-collapse-r01',
+    date: '2026-11-03',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.unit-sync-galaxy-bd-unit-collapse-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.unit-sync-galaxy-bd-unit-collapse-r01.description',
+  },
+  {
+    id: 'material-sync-galaxy-active-filter-r01',
+    date: '2026-11-03',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.material-sync-galaxy-active-filter-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.material-sync-galaxy-active-filter-r01.description',
+  },
+  {
+    id: 'equipment-ops-master-code-rules-r01',
+    date: '2026-11-03',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.equipment-ops-master-code-rules-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.equipment-ops-master-code-rules-r01.description',
+  },
+  {
+    id: 'equipment-inspection-scheme-code-rule-r01',
+    date: '2026-11-03',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.equipment-inspection-scheme-code-rule-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.equipment-inspection-scheme-code-rule-r01.description',
+  },
+  {
     id: 'wecom-h5-keep-page-r03',
     date: '2026-11-03',
     type: 'fix',
@@ -352,14 +448,6 @@ export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
     titleKey: 'pages.dashboard.updateLog.entries.wecom-h5-reopen-any-page-r02.title',
     descriptionKey:
       'pages.dashboard.updateLog.entries.wecom-h5-reopen-any-page-r02.description',
-  },
-  {
-    id: 'warehouse-dedicated-list-edit-r01',
-    date: '2026-11-03',
-    type: 'improvement',
-    titleKey: 'pages.dashboard.updateLog.entries.warehouse-dedicated-list-edit-r01.title',
-    descriptionKey:
-      'pages.dashboard.updateLog.entries.warehouse-dedicated-list-edit-r01.description',
   },
   {
     id: 'print-pdf-online-load-timeout-r05',

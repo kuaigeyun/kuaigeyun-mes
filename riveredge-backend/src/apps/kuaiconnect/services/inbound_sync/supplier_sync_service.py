@@ -233,6 +233,7 @@ class SupplierSyncService:
             org_allowed = None
             management_org: Optional[str] = None
             use_getsupplier_org_rows = False
+            last_source_api_path = ""
             for src in sources:
                 api_uuid = str(src.get("api_uuid") or "").strip() or None
                 if not api_uuid:
@@ -241,6 +242,8 @@ class SupplierSyncService:
                 if not api_obj:
                     continue
                 path_lower = str(getattr(api_obj, "path", "") or "").lower().replace("\\", "/")
+                if not last_source_api_path:
+                    last_source_api_path = path_lower
                 from core.services.integration.kingdee_cosmic_supplier_org_scope import (
                     fetch_cosmic_supplier_org_allowed_numbers,
                     is_cosmic_supplier_getsupplier_api,
@@ -291,15 +294,35 @@ class SupplierSyncService:
                     filter_cosmic_material_rows_active,
                     is_cosmic_material_row_active,
                 )
+                from core.services.integration.kingdee_galaxy_material_active import (
+                    filter_galaxy_material_rows_active,
+                    is_galaxy_execute_bill_query_path,
+                    is_galaxy_material_row_active,
+                )
+
+                path_for_active = last_source_api_path.replace("\\", "/")
+                is_galaxy_supplier = is_galaxy_execute_bill_query_path(path_for_active)
+                is_cosmic_supplier = (
+                    "/bd_supplier/query" in path_for_active
+                    or "/bd_supplier/getsupplier" in path_for_active
+                ) and not is_galaxy_supplier
 
                 out = raw_rows
+                # 苍穹看 status/enable；星空看 FDocumentStatus/FForbidStatus。
+                # 禁止对星空行套用苍穹过滤器，否则「仅有效」会把全部行滤成 0 写入。
                 if req.active_only:
-                    kept, skipped = filter_kingdee_approved_active_master_rows(out)
-                    invalid_skipped_holder["n"] += skipped
-                    out = kept
-                    cosmic_kept = filter_cosmic_material_rows_active(out)
-                    invalid_skipped_holder["n"] += len(out) - len(cosmic_kept)
-                    out = cosmic_kept
+                    if is_cosmic_supplier:
+                        before = len(out)
+                        out = filter_cosmic_material_rows_active(out)
+                        invalid_skipped_holder["n"] += before - len(out)
+                    elif is_galaxy_supplier:
+                        before = len(out)
+                        out = filter_galaxy_material_rows_active(out)
+                        invalid_skipped_holder["n"] += before - len(out)
+                    else:
+                        kept, skipped = filter_kingdee_approved_active_master_rows(out)
+                        invalid_skipped_holder["n"] += skipped
+                        out = kept
                 if use_getsupplier_org_rows and management_org:
                     from core.services.integration.kingdee_cosmic_supplier_org_scope import (
                         filter_cosmic_supplier_rows_by_management_org_number,
@@ -324,7 +347,12 @@ class SupplierSyncService:
                     if not isinstance(row, dict):
                         continue
                     item = dict(row)
-                    item["sync_is_active"] = is_cosmic_material_row_active(item)
+                    if is_cosmic_supplier:
+                        item["sync_is_active"] = is_cosmic_material_row_active(item)
+                    elif is_galaxy_supplier:
+                        item["sync_is_active"] = is_galaxy_material_row_active(item)
+                    else:
+                        item["sync_is_active"] = True
                     stamped.append(item)
                 return stamped
 

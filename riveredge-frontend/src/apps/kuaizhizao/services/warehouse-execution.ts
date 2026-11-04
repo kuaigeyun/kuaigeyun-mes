@@ -1252,6 +1252,7 @@ export const warehouseApi = {
           connection_code?: string;
           save_api_uuid?: string;
           push_mode?: 'auto' | 'manual';
+          push_enabled?: boolean;
           trigger_actions?: string[];
           destination_kind?: 'api' | 'data_source';
           data_source_uuid?: string;
@@ -1268,6 +1269,7 @@ export const warehouseApi = {
     savePushBinding: async (payload: {
       targets: Array<{
         target_profile: string;
+        push_enabled?: boolean;
         connection_code?: string;
         save_api_uuid?: string;
         push_mode?: 'auto' | 'manual';

@@ -145,6 +145,8 @@ class KingdeeCosmicApiPreset(TypedDict, total=False):
     request_params: Dict[str, Any]
     # pull=入站 / push=出站 / bidirectional=双向；缺省按入站 pull
     sync_direction: str
+    # 出站字段映射（采购入库等 Save 接口）
+    outbound_field_mappings: List[Dict[str, Any]]
 
 
 WAREHOUSE_PRESET_CODE_SUFFIX = "query_warehouse"
@@ -1265,10 +1267,10 @@ def build_im_purinbill_add_sample_body() -> Dict[str, Any]:
             "exratedate": "2026-01-01",
             "paymode": "CREDIT",
             "org_number": "REPLACE_ORG",
-            "billtype_number": "REPLACE_BILLTYPE",
+            "billtype_number": "im_PurInBill_STD_BT_S",
             "bizorg_number": "REPLACE_ORG",
-            "biztype_number": "REPLACE_BIZTYPE",
-            "invscheme_number": "REPLACE_INVSCHEME",
+            "biztype_number": "110",
+            "invscheme_number": "110",
             "supplier_number": "REPLACE_SUPPLIER",
             "trdbillno": "LOCAL-PR-SAMPLE",
             "comment": "快格云采购入库出站样例",
@@ -1276,14 +1278,15 @@ def build_im_purinbill_add_sample_body() -> Dict[str, Any]:
                 {
                     "material_number": "REPLACE_MATERIAL",
                     "qty": 1,
-                    "unit_number": "pcs",
+"unit_number": "pcs",
                     "baseqty": 1,
                     "unit2nd_number": "REPLACE_AUX_UNIT",
                     "qtyunit2nd": 1,
                     "warehouse_number": "REPLACE_WAREHOUSE",
-                    "invstatus_number": "REPLACE_INVSTATUS",
-                    "invtype_number": "REPLACE_INVTYPE",
-                    "linetype_number": "REPLACE_LINETYPE",
+                    # 可用 / 普通 / 标准行；组织仍须按账套替换 REPLACE_ORG
+                    "invstatus_number": "110",
+                    "invtype_number": "110",
+                    "linetype_number": "010",
                 }
             ],
         }
@@ -1325,6 +1328,10 @@ def outbound_preset_sync_direction_needs_upgrade(
 
 
 def build_im_purinbill_add_preset() -> KingdeeCosmicApiPreset:
+    from core.services.integration.outbound_field_mappings import (
+        default_purchase_receipt_outbound_mappings,
+    )
+
     return {
         "code_suffix": IM_PURINBILL_ADD_PRESET_CODE_SUFFIX,
         "name": "苍穹采购入库单新增",
@@ -1335,12 +1342,14 @@ def build_im_purinbill_add_preset() -> KingdeeCosmicApiPreset:
             "billtype_number、bizorg_number、biztype_number、invscheme_number、supplier_number、billentry；"
             "明细必填 material_number、qty、invstatus_number、invtype_number、linetype_number。"
             "样例中 REPLACE_* 请改为本环境真实编码后联调；trdbillno 可写本地入库单号。"
-            "标品 add 无验收人；需验收人请加载「【自定义】苍穹采购入库单新增(含验收人)」add2。"
+            "出站字段映射可在接口管理中维护（本地字段→对方字段）；标品 add 无验收人；"
+            "需验收人请加载「【自定义】苍穹采购入库单新增(含验收人)」add2。"
         ),
         "path": IM_PURINBILL_ADD_PATH,
         "method": "POST",
         "sync_direction": "push",
         "request_body": build_im_purinbill_add_sample_body(),
+        "outbound_field_mappings": default_purchase_receipt_outbound_mappings(),
     }
 
 
@@ -1370,6 +1379,10 @@ def im_purinbill_add2_preset_needs_upgrade(name: Any, path: Any) -> bool:
 
 
 def build_im_purinbill_add2_preset() -> KingdeeCosmicApiPreset:
+    from core.services.integration.outbound_field_mappings import (
+        default_purchase_receipt_outbound_mappings,
+    )
+
     return {
         "code_suffix": IM_PURINBILL_ADD2_PRESET_CODE_SUFFIX,
         "name": IM_PURINBILL_ADD2_PRESET_NAME,
@@ -1380,11 +1393,13 @@ def build_im_purinbill_add2_preset() -> KingdeeCosmicApiPreset:
             "采购员仍为 bizoperator_operatornumber（供应链业务员编码）；库管员非必填。"
             "样例中 REPLACE_* 与验收人文本请按本环境修改后联调。"
             "推送配置须将 save_path / save_api_uuid 指向本接口，并设 acceptor_field。"
+            "出站字段映射同标品 add，可在接口管理中调整。"
         ),
         "path": IM_PURINBILL_ADD2_PATH,
         "method": "POST",
         "sync_direction": "push",
         "request_body": build_im_purinbill_add2_sample_body(),
+        "outbound_field_mappings": default_purchase_receipt_outbound_mappings(),
     }
 
 

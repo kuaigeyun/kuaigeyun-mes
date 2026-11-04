@@ -11,8 +11,6 @@ import uuid
 from datetime import date, datetime, time
 from typing import Any, Dict, List, Optional
 from decimal import Decimal
-from collections import defaultdict
-
 from tortoise.queryset import Q
 from tortoise.transactions import in_transaction
 
@@ -38,7 +36,6 @@ from apps.kuaizhizao.schemas.outsource_order import (
 from apps.master_data.models.supplier import Supplier
 from apps.kuaizhizao.services.over_report_rules import (
     max_completed_quantity_for_plan,
-    tuple_from_model,
 )
 from loguru import logger
 from core.utils.timezone_utils import resolve_business_datetime, today_site_str
@@ -71,25 +68,184 @@ class OutsourceService(AppBaseService[OutsourceOrder]):
     def __init__(self):
         super().__init__(OutsourceOrder)
 
-    def _compute_outsourceable_breakdown(
+    async def _resolve_operation_flow_caps(
         self,
+        tenant_id: int,
         work_order: WorkOrder,
         work_order_operation: WorkOrderOperation,
-        already_outsourced: Decimal,
+        *,
+        ordered_operations: Optional[List[WorkOrderOperation]] = None,
     ) -> Dict[str, Decimal]:
-        plan_qty = work_order.quantity or Decimal("0")
-        from apps.kuaizhizao.services.over_report_rules import effective_over_report_for_reporting
+        """
+        与厂内报工同一套工艺流转上限：
+        计划(+超报)剩余 ∩ 上道转入剩余（允许跳转时按 resolve_material_incoming_qty）。
+        """
+        from apps.kuaizhizao.services.inspection_policy_service import get_quality_effective_config
+        from apps.kuaizhizao.services.operation_jump_rules import resolve_material_incoming_qty
+        from apps.kuaizhizao.services.operation_transfer_service import (
+            build_operation_policy_cache,
+            material_consumed_against_incoming,
+            resolve_ipqc_for_work_order_operation,
+            resolve_operation_transfer_qualified,
+            sum_process_inspection_quality_quantities,
+        )
+        from apps.kuaizhizao.services.over_report_rules import (
+            remaining_completed_headroom,
+            resolve_effective_over_report_async,
+        )
 
-        om, ov = effective_over_report_for_reporting(work_order, work_order_operation)
+        plan_qty = Decimal(str(work_order.quantity or 0))
+        om, ov = await resolve_effective_over_report_async(
+            tenant_id, work_order, work_order_operation
+        )
         max_quantity = max_completed_quantity_for_plan(plan_qty, om, ov)
-        completed_quantity = work_order_operation.completed_quantity or Decimal("0")
-        outsourceable_quantity = max_quantity - completed_quantity - already_outsourced
-        if outsourceable_quantity < 0:
-            outsourceable_quantity = Decimal("0")
+        completed = Decimal(str(work_order_operation.completed_quantity or 0))
+        plan_remaining = remaining_completed_headroom(plan_qty, completed, om, ov)
+
+        ops = ordered_operations
+        if ops is None:
+            ops = await WorkOrderOperation.filter(
+                tenant_id=tenant_id,
+                work_order_id=int(work_order.id),
+                deleted_at__isnull=True,
+            ).order_by("sequence", "id").all()
+
+        op_index = 0
+        for i, op in enumerate(ops):
+            if int(op.id) == int(work_order_operation.id):
+                op_index = i
+                break
+
+        if op_index == 0:
+            adjacent_prev = max_quantity
+        else:
+            adjacent_prev = await resolve_operation_transfer_qualified(
+                tenant_id, int(work_order.id), ops[op_index - 1]
+            )
+        incoming = await resolve_material_incoming_qty(
+            tenant_id,
+            work_order,
+            work_order_operation,
+            plan_qty=plan_qty,
+            adjacent_prev_transfer=adjacent_prev,
+            ordered_operations=ops,
+        )
+
+        master_id = int(work_order_operation.operation_id) if work_order_operation.operation_id else 0
+        mode = "none"
+        insp_q, insp_u = Decimal("0"), Decimal("0")
+        if master_id > 0:
+            policy_cache = await build_operation_policy_cache(tenant_id, [master_id])
+            quality_cfg = await get_quality_effective_config(tenant_id)
+            mode, _, _ = resolve_ipqc_for_work_order_operation(
+                quality_cfg,
+                work_order_operation,
+                policy_cache.get(master_id, ("none", None, "default_none")),
+            )
+            if mode == "plan":
+                from apps.kuaizhizao.models.process_inspection import ProcessInspection
+
+                inspections = await ProcessInspection.filter(
+                    tenant_id=tenant_id,
+                    work_order_id=int(work_order.id),
+                    operation_id=master_id,
+                    deleted_at__isnull=True,
+                ).all()
+                insp_q, insp_u = sum_process_inspection_quality_quantities(inspections)
+
+        qualified = Decimal(str(work_order_operation.qualified_quantity or 0))
+        scrap_qty = Decimal("0")
+        if master_id > 0:
+            from apps.kuaizhizao.models.scrap_record import ScrapRecord
+
+            scrap_rows = await ScrapRecord.filter(
+                tenant_id=tenant_id,
+                work_order_id=int(work_order.id),
+                operation_id=master_id,
+                status__in=["draft", "confirmed"],
+                deleted_at__isnull=True,
+            ).all()
+            for sr in scrap_rows:
+                scrap_qty += Decimal(str(sr.scrap_quantity or 0))
+
+        consumed = material_consumed_against_incoming(
+            is_first_operation=op_index == 0,
+            inspection_mode=mode,
+            completed=completed,
+            qualified=qualified,
+            inspection_qualified=insp_q,
+            inspection_unqualified=insp_u,
+            scrap_qty=scrap_qty,
+        )
+        material_remaining = incoming - consumed
+        if material_remaining < 0:
+            material_remaining = Decimal("0")
+
         return {
             "max_quantity": max_quantity,
-            "completed_quantity": completed_quantity,
+            "completed_quantity": completed,
+            "incoming_quantity": incoming,
+            "material_remaining": material_remaining,
+            "plan_remaining": plan_remaining,
+        }
+
+    @staticmethod
+    def _open_outsource_reserved_qty(orders: List[OutsourceOrder]) -> Decimal:
+        """未收完的委外占用（出单数量 − 已收），避免与工序已完成重复扣减。"""
+        reserved = Decimal("0")
+        for row in orders:
+            out_qty = Decimal(str(row.outsource_quantity or 0))
+            recv = Decimal(str(row.received_quantity or 0))
+            open_qty = out_qty - recv
+            if open_qty > 0:
+                reserved += open_qty
+        return reserved
+
+    async def _compute_outsourceable_breakdown(
+        self,
+        tenant_id: int,
+        work_order: WorkOrder,
+        work_order_operation: WorkOrderOperation,
+        *,
+        exclude_outsource_order_id: Optional[int] = None,
+        ordered_operations: Optional[List[WorkOrderOperation]] = None,
+        apply_incoming_gate: bool = True,
+    ) -> Dict[str, Decimal]:
+        """
+        apply_incoming_gate=True：可执行量（计划剩余 ∩ 上道转入剩余），用于列表/下达/收货。
+        False：仅计划(+超报)剩余，用于草稿预建（提前期），不卡上道转入。
+        """
+        caps = await self._resolve_operation_flow_caps(
+            tenant_id,
+            work_order,
+            work_order_operation,
+            ordered_operations=ordered_operations,
+        )
+        q = OutsourceOrder.filter(
+            tenant_id=tenant_id,
+            work_order_operation_id=int(work_order_operation.id),
+            deleted_at__isnull=True,
+        ).exclude(status="cancelled")
+        if exclude_outsource_order_id:
+            q = q.exclude(id=int(exclude_outsource_order_id))
+        orders = await q.all()
+        already_outsourced = sum(
+            (Decimal(str(r.outsource_quantity or 0)) for r in orders),
+            Decimal("0"),
+        )
+        open_reserved = self._open_outsource_reserved_qty(orders)
+        plan_remaining = max(Decimal("0"), caps["plan_remaining"] - open_reserved)
+        material_remaining = max(Decimal("0"), caps["material_remaining"] - open_reserved)
+        if apply_incoming_gate:
+            outsourceable_quantity = min(plan_remaining, material_remaining)
+        else:
+            outsourceable_quantity = plan_remaining
+        return {
+            "max_quantity": caps["max_quantity"],
+            "completed_quantity": caps["completed_quantity"],
+            "incoming_quantity": caps["incoming_quantity"],
             "already_outsourced_quantity": already_outsourced,
+            "open_reserved_quantity": open_reserved,
             "outsourceable_quantity": outsourceable_quantity,
         }
 
@@ -112,22 +268,13 @@ class OutsourceService(AppBaseService[OutsourceOrder]):
             deleted_at__isnull=True,
         ).order_by("sequence").all()
 
-        existing_outsource_rows = await OutsourceOrder.filter(
-            tenant_id=tenant_id,
-            work_order_id=work_order_id,
-            deleted_at__isnull=True,
-        ).exclude(status="cancelled").values_list("work_order_operation_id", "outsource_quantity")
-
-        outsourced_by_op: Dict[int, Decimal] = defaultdict(lambda: Decimal("0"))
-        for op_id, qty in existing_outsource_rows:
-            outsourced_by_op[int(op_id)] += Decimal(str(qty or 0))
-
         options: List[OutsourceOptionResponse] = []
         for operation in operations:
-            breakdown = self._compute_outsourceable_breakdown(
+            breakdown = await self._compute_outsourceable_breakdown(
+                tenant_id,
                 work_order,
                 operation,
-                outsourced_by_op.get(operation.id, Decimal("0")),
+                ordered_operations=operations,
             )
             options.append(
                 OutsourceOptionResponse(
@@ -136,7 +283,10 @@ class OutsourceService(AppBaseService[OutsourceOrder]):
                     operation_code=operation.operation_code,
                     operation_name=operation.operation_name,
                     sequence=operation.sequence,
-                    **breakdown,
+                    max_quantity=breakdown["max_quantity"],
+                    completed_quantity=breakdown["completed_quantity"],
+                    already_outsourced_quantity=breakdown["already_outsourced_quantity"],
+                    outsourceable_quantity=breakdown["outsourceable_quantity"],
                 )
             )
         return options
@@ -199,25 +349,19 @@ class OutsourceService(AppBaseService[OutsourceOrder]):
             if outsource_order_data.outsource_quantity <= 0:
                 raise ValidationError("委外数量必须大于 0")
 
-            existing_outsource_rows = await OutsourceOrder.filter(
-                tenant_id=tenant_id,
-                work_order_operation_id=outsource_order_data.work_order_operation_id,
-                deleted_at__isnull=True,
-            ).exclude(status="cancelled").values_list("outsource_quantity", flat=True)
-            already_outsourced = sum(
-                (Decimal(str(q)) for q in existing_outsource_rows),
-                Decimal("0"),
-            )
-            breakdown = self._compute_outsourceable_breakdown(
+            # 建草稿只卡计划(+超报)；上道转入在下达/收货时硬卡（允许提前备单）
+            breakdown = await self._compute_outsourceable_breakdown(
+                tenant_id,
                 work_order,
                 work_order_operation,
-                already_outsourced,
+                apply_incoming_gate=False,
             )
             outsourceable_quantity = breakdown["outsourceable_quantity"]
 
             if outsource_order_data.outsource_quantity > outsourceable_quantity:
                 raise ValidationError(
-                    f"委外数量({outsource_order_data.outsource_quantity})不能超过可委外数量({outsourceable_quantity})"
+                    f"委外数量({outsource_order_data.outsource_quantity})不能超过可委外数量"
+                    f"({outsourceable_quantity})"
                 )
 
             # 生成委外单编码（如果未提供）
@@ -379,6 +523,9 @@ class OutsourceService(AppBaseService[OutsourceOrder]):
             deleted_at__isnull=True,
         ).exclude(status="cancelled").exists()
         if still_active:
+            await self._sync_work_order_operation_from_outsource_receipts(
+                tenant_id, work_order_operation_id
+            )
             return
         kind = normalize_outsource_kind(getattr(op, "outsource_kind", None))
         if kind == OUTSOURCE_KIND_AD_HOC:
@@ -391,6 +538,9 @@ class OutsourceService(AppBaseService[OutsourceOrder]):
         elif kind == OUTSOURCE_KIND_PLANNED:
             # 计划委外单取消后仍保持 planned（可再次下达补建草稿）
             pass
+        await self._sync_work_order_operation_from_outsource_receipts(
+            tenant_id, work_order_operation_id
+        )
 
     async def create_outsource_order_from_work_order(
         self,
@@ -780,6 +930,40 @@ class OutsourceService(AppBaseService[OutsourceOrder]):
         if qualified_quantity + unqualified_quantity != received_quantity:
             raise BusinessLogicError("合格数量与不合格数量之和须等于已接收数量")
 
+    async def _assert_outsource_order_within_executable_flow(
+        self,
+        tenant_id: int,
+        row: OutsourceOrder,
+    ) -> None:
+        """下达/开始执行：委外数量不可超过上道转入与计划共同约束的可执行量。"""
+        work_order = await WorkOrder.filter(
+            tenant_id=tenant_id,
+            id=int(row.work_order_id),
+            deleted_at__isnull=True,
+        ).first()
+        op = await WorkOrderOperation.filter(
+            tenant_id=tenant_id,
+            id=int(row.work_order_operation_id),
+            deleted_at__isnull=True,
+        ).first()
+        if not work_order or not op:
+            raise NotFoundError("委外单关联的工单或工序不存在")
+        breakdown = await self._compute_outsourceable_breakdown(
+            tenant_id,
+            work_order,
+            op,
+            exclude_outsource_order_id=int(row.id),
+            apply_incoming_gate=True,
+        )
+        out_qty = Decimal(str(row.outsource_quantity or 0))
+        executable = breakdown["outsourceable_quantity"]
+        if out_qty > executable:
+            incoming = breakdown["incoming_quantity"]
+            raise BusinessLogicError(
+                f"工序流转门禁：委外数量({out_qty})超过当前可执行量({executable})"
+                f"（上道转入 {incoming}，已占用见可委外量）"
+            )
+
     async def release_outsource_order(
         self,
         tenant_id: int,
@@ -790,6 +974,7 @@ class OutsourceService(AppBaseService[OutsourceOrder]):
             row = await self._get_outsource_order_row(tenant_id, outsource_order_id)
             if row.status != "draft":
                 raise BusinessLogicError(f"当前状态为 {row.status}，仅草稿可下达")
+            await self._assert_outsource_order_within_executable_flow(tenant_id, row)
             user_info = await self.get_user_info(updated_by)
             row.status = "released"
             row.updated_by = updated_by
@@ -837,6 +1022,7 @@ class OutsourceService(AppBaseService[OutsourceOrder]):
             row = await self._get_outsource_order_row(tenant_id, outsource_order_id)
             if row.status != "released":
                 raise BusinessLogicError(f"当前状态为 {row.status}，仅已下达可开始执行")
+            await self._assert_outsource_order_within_executable_flow(tenant_id, row)
             user_info = await self.get_user_info(updated_by)
             row.status = "in_progress"
             if not row.actual_start_date:
@@ -845,6 +1031,93 @@ class OutsourceService(AppBaseService[OutsourceOrder]):
             row.updated_by_name = user_info["name"]
             await row.save()
         return await self.get_outsource_order_by_id(tenant_id, outsource_order_id)
+
+    async def _sync_work_order_operation_from_outsource_receipts(
+        self,
+        tenant_id: int,
+        work_order_operation_id: int,
+        *,
+        now: Optional[datetime] = None,
+    ) -> None:
+        """委外收货真源回写工序完成量，供下道转入使用。"""
+        op = await WorkOrderOperation.filter(
+            tenant_id=tenant_id,
+            id=int(work_order_operation_id),
+            deleted_at__isnull=True,
+        ).first()
+        if not op:
+            return
+        orders = await OutsourceOrder.filter(
+            tenant_id=tenant_id,
+            work_order_operation_id=int(work_order_operation_id),
+            deleted_at__isnull=True,
+        ).exclude(status="cancelled").all()
+        total_recv = Decimal("0")
+        total_qual = Decimal("0")
+        total_unqual = Decimal("0")
+        for o in orders:
+            total_recv += Decimal(str(o.received_quantity or 0))
+            total_qual += Decimal(str(o.qualified_quantity or 0))
+            total_unqual += Decimal(str(o.unqualified_quantity or 0))
+        op.completed_quantity = total_recv
+        op.qualified_quantity = total_qual
+        op.unqualified_quantity = total_unqual
+        stamp = now or resolve_business_datetime()
+        if total_recv > 0 and not op.actual_start_date:
+            op.actual_start_date = stamp
+        if total_recv > 0 and str(op.status or "").strip() in ("pending", "assigned", ""):
+            op.status = "in_progress"
+        # 本道委外单均已完成且累计接收达到各单委外量时，工序可结为 completed
+        active = [o for o in orders if str(o.status or "").strip() != "cancelled"]
+        if active and all(str(o.status or "").strip() == "completed" for o in active):
+            planned = sum((Decimal(str(o.outsource_quantity or 0)) for o in active), Decimal("0"))
+            if planned > 0 and total_recv >= planned:
+                op.status = "completed"
+                if not op.actual_end_date:
+                    op.actual_end_date = stamp
+        await op.save()
+
+    async def _assert_outsource_receipt_within_incoming(
+        self,
+        tenant_id: int,
+        row: OutsourceOrder,
+        *,
+        received_quantity: Decimal,
+    ) -> None:
+        """登记收货后本道累计完成不可超过上道转入（与报工门禁一致）。"""
+        work_order = await WorkOrder.filter(
+            tenant_id=tenant_id,
+            id=int(row.work_order_id),
+            deleted_at__isnull=True,
+        ).first()
+        op = await WorkOrderOperation.filter(
+            tenant_id=tenant_id,
+            id=int(row.work_order_operation_id),
+            deleted_at__isnull=True,
+        ).first()
+        if not work_order or not op:
+            return
+        from apps.kuaizhizao.services.operation_jump_rules import effective_allow_jump
+
+        if effective_allow_jump(work_order, op):
+            return
+        caps = await self._resolve_operation_flow_caps(tenant_id, work_order, op)
+        incoming = caps["incoming_quantity"]
+        siblings = await OutsourceOrder.filter(
+            tenant_id=tenant_id,
+            work_order_operation_id=int(row.work_order_operation_id),
+            deleted_at__isnull=True,
+        ).exclude(status="cancelled").all()
+        total_recv = Decimal("0")
+        for o in siblings:
+            if int(o.id) == int(row.id):
+                total_recv += received_quantity
+            else:
+                total_recv += Decimal(str(o.received_quantity or 0))
+        if total_recv > incoming:
+            raise BusinessLogicError(
+                f"工序流转门禁：本道累计接收数量（{total_recv}）不能超过上道转入数量（{incoming}）"
+            )
 
     async def register_outsource_order_receipt(
         self,
@@ -867,17 +1140,29 @@ class OutsourceService(AppBaseService[OutsourceOrder]):
                 qualified_quantity=qual,
                 unqualified_quantity=unqual,
             )
+            await self._assert_outsource_receipt_within_incoming(
+                tenant_id,
+                row,
+                received_quantity=recv,
+            )
             user_info = await self.get_user_info(updated_by)
+            now = resolve_business_datetime()
             row.received_quantity = recv
             row.qualified_quantity = qual
             row.unqualified_quantity = unqual
             if row.status == "released":
                 row.status = "in_progress"
                 if not row.actual_start_date:
-                    row.actual_start_date = resolve_business_datetime()
+                    row.actual_start_date = now
             row.updated_by = updated_by
             row.updated_by_name = user_info["name"]
             await row.save()
+            if row.work_order_operation_id:
+                await self._sync_work_order_operation_from_outsource_receipts(
+                    tenant_id,
+                    int(row.work_order_operation_id),
+                    now=now,
+                )
         return await self.get_outsource_order_by_id(tenant_id, outsource_order_id)
 
     async def complete_outsource_order(
@@ -899,11 +1184,18 @@ class OutsourceService(AppBaseService[OutsourceOrder]):
                     f"已接收数量({recv})未达到委外数量({out_qty})，请先登记收货"
                 )
             user_info = await self.get_user_info(updated_by)
+            now = resolve_business_datetime()
             row.status = "completed"
-            row.actual_end_date = resolve_business_datetime()
+            row.actual_end_date = now
             row.updated_by = updated_by
             row.updated_by_name = user_info["name"]
             await row.save()
+            if row.work_order_operation_id:
+                await self._sync_work_order_operation_from_outsource_receipts(
+                    tenant_id,
+                    int(row.work_order_operation_id),
+                    now=now,
+                )
         return await self.get_outsource_order_by_id(tenant_id, outsource_order_id)
 
     async def link_purchase_receipt(

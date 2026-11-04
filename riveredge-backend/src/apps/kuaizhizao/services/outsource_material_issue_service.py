@@ -22,7 +22,11 @@ from tortoise import Tortoise
 from infra.exceptions.exceptions import NotFoundError, ValidationError, BusinessLogicError
 
 from apps.common.base_service import AppBaseService
-from apps.kuaizhizao.models.outsource_work_order import OutsourceMaterialIssue, OutsourceWorkOrder
+from apps.kuaizhizao.models.outsource_work_order import (
+    OutsourceMaterialIssue,
+    OutsourceMaterialReturn,
+    OutsourceWorkOrder,
+)
 from apps.kuaizhizao.schemas.outsource_work_order import (
     OutsourceMaterialIssueCreate,
     OutsourceMaterialIssueUpdate,
@@ -95,6 +99,9 @@ class OutsourceMaterialIssueService(AppBaseService[OutsourceMaterialIssue]):
 
         assert_outsource_work_order_capability(outsource_work_order, "push_outsource_issue")
 
+        if issue_data.quantity <= 0:
+            raise ValidationError("发料数量必须大于 0")
+
         if not issue_data.warehouse_id or int(issue_data.warehouse_id) <= 0:
             raise ValidationError(
                 f"物料 {issue_data.material_code or issue_data.material_name} 须指定出库仓库"
@@ -113,6 +120,16 @@ class OutsourceMaterialIssueService(AppBaseService[OutsourceMaterialIssue]):
             ).select_for_update().first()
             if not locked_work_order:
                 raise NotFoundError(f"委外工单ID {issue_data.outsource_work_order_id} 不存在")
+
+            await self._assert_issue_quantity_within_bom_pending(
+                tenant_id=tenant_id,
+                outsource_work_order=locked_work_order,
+                material_id=int(issue_data.material_id),
+                quantity=Decimal(str(issue_data.quantity)),
+                material_label=str(
+                    issue_data.material_code or issue_data.material_name or issue_data.material_id
+                ),
+            )
 
             code = issue_data.code
             if not code:
@@ -222,6 +239,86 @@ class OutsourceMaterialIssueService(AppBaseService[OutsourceMaterialIssue]):
             return False
         return resolve_issue_method(issue_method, source_type) != ISSUE_METHOD_NONE
 
+    async def _net_issued_qty_by_material(
+        self,
+        tenant_id: int,
+        outsource_work_order_id: int,
+    ) -> Dict[int, Decimal]:
+        """按物料净发数量：已发 − 已退（退料后可再发）。"""
+        issues = await OutsourceMaterialIssue.filter(
+            tenant_id=tenant_id,
+            outsource_work_order_id=outsource_work_order_id,
+            deleted_at__isnull=True,
+        ).all()
+        returns = await OutsourceMaterialReturn.filter(
+            tenant_id=tenant_id,
+            outsource_work_order_id=outsource_work_order_id,
+            deleted_at__isnull=True,
+            status="completed",
+        ).all()
+        net: Dict[int, Decimal] = {}
+        for issue in issues:
+            mid = int(issue.material_id)
+            net[mid] = net.get(mid, Decimal("0")) + Decimal(str(issue.quantity or 0))
+        for row in returns:
+            mid = int(row.material_id)
+            net[mid] = net.get(mid, Decimal("0")) - Decimal(str(row.quantity or 0))
+        return {mid: max(Decimal("0"), qty) for mid, qty in net.items()}
+
+    async def _bom_required_qty_by_material(
+        self,
+        tenant_id: int,
+        outsource_work_order: OutsourceWorkOrder,
+    ) -> Dict[int, Decimal]:
+        from apps.kuaizhizao.utils.bom_helper import calculate_material_requirements_from_bom
+
+        if not outsource_work_order.product_id:
+            return {}
+        try:
+            reqs = await calculate_material_requirements_from_bom(
+                tenant_id=tenant_id,
+                material_id=outsource_work_order.product_id,
+                required_quantity=float(outsource_work_order.quantity or 0),
+                only_approved=True,
+                for_kitting_analysis=True,
+            )
+        except NotFoundError:
+            return {}
+        required: Dict[int, Decimal] = {}
+        for r in reqs:
+            if not self._should_issue_for_outsource(
+                getattr(r, "issue_method", None),
+                getattr(r, "component_type", None),
+            ):
+                continue
+            mid = int(r.component_id)
+            qty = Decimal(str(r.net_requirement or r.gross_requirement or 0))
+            required[mid] = required.get(mid, Decimal("0")) + qty
+        return required
+
+    async def _assert_issue_quantity_within_bom_pending(
+        self,
+        *,
+        tenant_id: int,
+        outsource_work_order: OutsourceWorkOrder,
+        material_id: int,
+        quantity: Decimal,
+        material_label: str,
+    ) -> None:
+        """BOM 内物料硬卡待发上限；BOM 外手工行不按配方卡（仍受库存扣减约束）。"""
+        required_map = await self._bom_required_qty_by_material(tenant_id, outsource_work_order)
+        required = required_map.get(int(material_id))
+        if required is None:
+            return
+        net_issued = (
+            await self._net_issued_qty_by_material(tenant_id, int(outsource_work_order.id))
+        ).get(int(material_id), Decimal("0"))
+        pending = max(Decimal("0"), required - net_issued)
+        if quantity > pending:
+            raise ValidationError(
+                f"物料 {material_label} 发料数量 {quantity} 不能超过待发数量 {pending}"
+            )
+
     async def get_issue_preview(
         self,
         tenant_id: int,
@@ -266,15 +363,7 @@ class OutsourceMaterialIssueService(AppBaseService[OutsourceMaterialIssue]):
             )
         ]
 
-        existing = await OutsourceMaterialIssue.filter(
-            tenant_id=tenant_id,
-            outsource_work_order_id=outsource_work_order_id,
-            deleted_at__isnull=True,
-        ).all()
-        issued_map: Dict[int, float] = {}
-        for issue in existing:
-            mid = int(issue.material_id)
-            issued_map[mid] = issued_map.get(mid, 0.0) + float(issue.quantity or 0)
+        issued_map = await self._net_issued_qty_by_material(tenant_id, outsource_work_order_id)
 
         mat_ids = [int(r.component_id) for r in issue_reqs]
         inv_map = await batch_get_material_inventory(tenant_id, mat_ids)
@@ -283,7 +372,7 @@ class OutsourceMaterialIssueService(AppBaseService[OutsourceMaterialIssue]):
         for r in issue_reqs:
             mid = int(r.component_id)
             required = Decimal(str(r.net_requirement or r.gross_requirement or 0))
-            issued = Decimal(str(issued_map.get(mid, 0)))
+            issued = issued_map.get(mid, Decimal("0"))
             pending = max(Decimal("0"), required - issued)
             inv_row = inv_map.get(mid) or {}
             available = Decimal(str(inv_row.get("available_quantity") or 0))

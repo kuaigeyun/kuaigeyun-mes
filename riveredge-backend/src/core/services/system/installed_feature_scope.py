@@ -106,6 +106,7 @@ _SYSTEM_DICTIONARY_REQUIRES_APPS: Dict[str, FrozenSet[str]] = {
     "PAYMENT_TERMS": frozenset({"kuaizhizao"}),
     "TRADE_MODE": frozenset({"kuaizhizao"}),
     "ORDER_TYPE": frozenset({"kuaizhizao"}),
+    "PURCHASE_RECEIPT_BILL_TYPE": frozenset({"kuaizhizao"}),
     "RETURN_REASON": frozenset({"kuaizhizao"}),
     "RETURN_TYPE": frozenset({"kuaizhizao"}),
     "FEE_TYPE": frozenset({"kuaizhizao"}),

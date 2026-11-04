@@ -286,6 +286,14 @@ class OutsourceMaterialReceiptService(AppBaseService[OutsourceMaterialReceipt]):
         if receipt_data.quantity <= 0:
             raise ValidationError("收货数量必须大于 0")
 
+        qty = Decimal(str(receipt_data.quantity))
+        qualified = Decimal(str(receipt_data.qualified_quantity or 0))
+        unqualified = Decimal(str(receipt_data.unqualified_quantity or 0))
+        if qualified < 0 or unqualified < 0:
+            raise ValidationError("合格数量与不合格数量不能为负数")
+        if qualified + unqualified != qty:
+            raise ValidationError("收货数量必须等于合格数量加不合格数量")
+
         product_id = outsource_work_order.product_id
         if product_id and not receipt_data.warehouse_id:
             raise ValidationError("请选择入库仓库")
@@ -417,11 +425,12 @@ class OutsourceMaterialReceiptService(AppBaseService[OutsourceMaterialReceipt]):
                     logger.warning(
                         f"委外收货 {material_receipt.id} 触发自动委外检验异常: {auto_exc}"
                     )
-                if product_id:
+                qualified_stock = Decimal(str(receipt_data.qualified_quantity or 0))
+                if product_id and qualified_stock > 0:
                     stock_payload = {
                         "tenant_id": tenant_id,
                         "material_id": int(product_id),
-                        "quantity": receipt_data.qualified_quantity or receipt_data.quantity,
+                        "quantity": qualified_stock,
                         "warehouse_id": receipt_data.warehouse_id,
                         "batch_no": getattr(receipt_data, "batch_number", None),
                         "source_type": "outsource_material_receipt",

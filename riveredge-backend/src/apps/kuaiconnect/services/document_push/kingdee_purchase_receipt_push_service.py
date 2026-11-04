@@ -24,6 +24,7 @@ from core.services.integration.document_push_codes import (
     resolve_unit_for_push,
 )
 from core.services.integration.document_push_mapping import apply_field_map, set_path
+from core.services.integration.outbound_field_mappings import apply_outbound_field_mappings
 from core.services.integration.document_push_pipeline import (
     DocumentPushPipeline,
     DocumentPushPrepared,
@@ -376,6 +377,70 @@ def build_kingdee_purchase_receipt_model(
         for target_path, value in fixed_values.items():
             set_path(model, str(target_path), value)
 
+# 接口管理配置的出站字段映射（覆盖/补齐头与明细）
+    api_mappings = config.get("outbound_field_mappings")
+    if isinstance(api_mappings, list) and api_mappings:
+
+        def resolve_header_for_mapping(key: str) -> Any:
+            if key in {
+                "receipt_code",
+                "trdbillno",
+                "biztime",
+                "exratedate",
+                "bookdate",
+                "pay_mode",
+                "paymode",
+                "istax",
+                "org_number",
+                "bizorg_number",
+                "billtype_number",
+                "biztype_number",
+                "invscheme_number",
+                "supplier_number",
+                "comment",
+            }:
+                # 与 default_field_map 同源解析
+                alias = {
+                    "receipt_code": "trdbillno",
+                    "pay_mode": "paymode",
+                }.get(key, key)
+                return local_value(alias)
+            if key == "buyer_operator_number":
+                return str(
+                    getattr(receipt, "buyer_operator_number", None)
+                    or config.get("bizoperator_operatornumber")
+                    or ""
+                ).strip() or None
+            if key == "receiver_name":
+                return str(getattr(receipt, "receiver_name", None) or "").strip() or None
+            if key in model and model.get(key) not in (None, ""):
+                return model.get(key)
+            return local_value(key)
+
+        def resolve_entry_for_mapping(entry: Dict[str, Any], key: str) -> Any:
+            # 表字段名 → 已组装 entry 键
+            aliases = {
+                "material_code": "material_number",
+                "receipt_quantity": "qty",
+                "qty": "qty",
+                "material_unit": "unit_number",
+                "batch_number": "lotnumber",
+                "lotnumber": "lotnumber",
+            }
+            lookup = aliases.get(key, key)
+            if lookup in entry and entry.get(lookup) not in (None, ""):
+                return entry.get(lookup)
+            if key in entry and entry.get(key) not in (None, ""):
+                return entry.get(key)
+            return None
+
+        apply_outbound_field_mappings(
+            model,
+            api_mappings,
+            resolve_header=resolve_header_for_mapping,
+            resolve_entry=resolve_entry_for_mapping,
+        )
+
     # 原模式：采购员只用业务配置「指定工号」；不写采购组；不用单据实际采购员。
     # （单据实际工号常无可用采购组；配置指定 ID 如 ID-000081 可过苍穹必填与组校验。）
     for key in (
@@ -404,6 +469,7 @@ class KingdeePurchaseReceiptPushService:
         connection_code: Optional[str] = None,
         save_api_uuid: Optional[str] = None,
         dry_run: bool = False,
+        force: bool = False,
     ) -> Optional[Dict[str, Any]]:
         receipt = await PurchaseReceipt.get_or_none(
             tenant_id=tenant_id,
@@ -445,6 +511,8 @@ class KingdeePurchaseReceiptPushService:
             source_id=purchase_receipt_id,
             target_type=TARGET_TYPE,
         ).first()
+        already_pushed = relation is not None
+        # force=True：人工重新推送，跳过「已推送」拦截与补提交，走完整保存；静默自动推送勿传 force
         skip_reason = purchase_receipt_push_skip_reason(
             receipt,
             already_pushed=False,
@@ -452,6 +520,18 @@ class KingdeePurchaseReceiptPushService:
         )
         if skip_reason:
             return {"success": True, "skipped": True, "message": skip_reason}
+        if already_pushed and not force:
+            # 兼容旧调用仍可能看 already_pushed 文案；补提交路径处理
+            pass
+        elif already_pushed and force:
+            # 强制重推：清关联后完整保存（与远程「跳过已推送拦截」对齐）
+            await DocumentRelation.filter(
+                tenant_id=tenant_id,
+                source_type=SOURCE_TYPE,
+                source_id=purchase_receipt_id,
+                target_type=TARGET_TYPE,
+            ).delete()
+            relation = None
 
         if relation is not None:
             try:

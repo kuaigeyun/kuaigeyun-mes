@@ -66,6 +66,8 @@ export interface DocumentPushTargetBinding {
   dataset_uuid?: string;
   /** 仅点过确认保存的目标。缺省的历史行不展示。 */
   user_saved?: boolean;
+  /** 是否推送；关闭后自动外推/列表推送按钮/详情外推记录均关闭。缺省 true。 */
+  push_enabled?: boolean;
 }
 
 export interface DocumentPushBindingState {
@@ -273,6 +275,7 @@ export function DocumentPushBatchPanel<T extends { id: number }>({
   const [saveApiUuids, setSaveApiUuids] = useState<Record<string, string | undefined>>({});
   const [syncMode, setSyncMode] = useState<string>('manual_full');
   const [targetModes, setTargetModes] = useState<Record<string, 'auto' | 'manual'>>({});
+  const [targetPushEnabled, setTargetPushEnabled] = useState<Record<string, boolean>>({});
   const [targetActionMap, setTargetActionMap] = useState<Record<string, string[]>>({});
   const [targetActionApiMap, setTargetActionApiMap] = useState<
     Record<string, Record<string, string | undefined>>
@@ -320,6 +323,7 @@ export function DocumentPushBatchPanel<T extends { id: number }>({
   const dataSourceUuidsRef = useRef<Record<string, string | undefined>>({});
   const datasetUuidsRef = useRef<Record<string, string | undefined>>({});
   const targetActionMapRef = useRef<Record<string, string[]>>({});
+  const targetPushEnabledRef = useRef<Record<string, boolean>>({});
   const targetActionApiMapRef = useRef<Record<string, Record<string, string | undefined>>>({});
   const perActionApiBindingRef = useRef(perActionApiBinding);
   const multiApiTargetRowsRef = useRef(multiApiTargetRows);
@@ -342,6 +346,7 @@ export function DocumentPushBatchPanel<T extends { id: number }>({
   dataSourceUuidsRef.current = dataSourceUuids;
   datasetUuidsRef.current = datasetUuids;
   targetActionMapRef.current = targetActionMap;
+  targetPushEnabledRef.current = targetPushEnabled;
   targetActionApiMapRef.current = targetActionApiMap;
   perActionApiBindingRef.current = perActionApiBinding;
   multiApiTargetRowsRef.current = multiApiTargetRows;
@@ -1045,6 +1050,7 @@ export function DocumentPushBatchPanel<T extends { id: number }>({
         }
 
         let created = 0;
+        const alreadyPushedIds: number[] = [];
         let skipped = 0;
         let failed = 0;
         const errors: string[] = [];
@@ -1095,6 +1101,7 @@ export function DocumentPushBatchPanel<T extends { id: number }>({
               errors.push(`${id}: ${result.message || t(failedTitleKey)}`);
             } else if (result.skipped) {
               skipped += 1;
+              alreadyPushedIds.push(id);
             } else {
               created += 1;
             }
@@ -1106,6 +1113,96 @@ export function DocumentPushBatchPanel<T extends { id: number }>({
         }
 
         const notify = embedded ? messageApi : null;
+        const uniqueAlreadyPushed = [...new Set(alreadyPushedIds)];
+        if (
+          sourceType === 'purchase_receipt' &&
+          uniqueAlreadyPushed.length > 0 &&
+          created === 0 &&
+          failed === 0
+        ) {
+          const confirmed = await new Promise<boolean>((resolve) => {
+            Modal.confirm({
+              title: t('app.kuaizhizao.warehouseInbound.msg.externalPushRepushTitle'),
+              content: t('app.kuaizhizao.warehouseInbound.msg.externalPushRepushConfirm', {
+                reason: t(skippedHintKey, { skipped: uniqueAlreadyPushed.length }),
+              }),
+              okText: t('app.kuaizhizao.warehouseInbound.action.repush'),
+              onOk: () => resolve(true),
+              onCancel: () => resolve(false),
+            });
+          });
+          if (confirmed) {
+            let forceCreated = 0;
+            let forceFailed = 0;
+            const forceErrors: string[] = [];
+            const forceTargets = profiles.map((profile) => ({
+              target_profile: profile,
+              destination_kind: destinationKindsRef.current[profile] ?? 'api',
+              data_source_uuid:
+                (destinationKindsRef.current[profile] ?? 'api') === 'data_source'
+                  ? dataSourceUuidsRef.current[profile]
+                  : undefined,
+              dataset_uuid:
+                (destinationKindsRef.current[profile] ?? 'api') === 'data_source'
+                  ? datasetUuidsRef.current[profile]
+                  : undefined,
+              connection_code:
+                kingdeeProfiles.includes(profile) &&
+                (destinationKindsRef.current[profile] ?? 'api') === 'api'
+                  ? conn
+                  : undefined,
+              save_api_uuid:
+                kingdeeProfiles.includes(profile) &&
+                (destinationKindsRef.current[profile] ?? 'api') === 'api'
+                  ? pickSaveApiUuidForProfile(profile, apiUuid)
+                  : undefined,
+            }));
+            for (const id of uniqueAlreadyPushed) {
+              try {
+                const result = await pushDocumentExternal({
+                  source_type: sourceType,
+                  source_id: id,
+                  targets: forceTargets,
+                  dry_run: false,
+                  force: true,
+                });
+                if (result.multi) {
+                  forceCreated += Number(result.created || 0);
+                  forceFailed += Number(result.failed || 0);
+                  for (const one of result.results || []) {
+                    if (one.success === false) {
+                      forceErrors.push(
+                        `${id}/${one.target_profile}: ${one.message || t(failedTitleKey)}`,
+                      );
+                    }
+                  }
+                } else if (result.success === false) {
+                  forceFailed += 1;
+                  forceErrors.push(`${id}: ${result.message || t(failedTitleKey)}`);
+                } else if (!result.skipped) {
+                  forceCreated += 1;
+                }
+              } catch (err: unknown) {
+                forceFailed += 1;
+                const msg = err instanceof Error ? err.message : String(err || '');
+                forceErrors.push(`${id}: ${msg || t(failedTitleKey)}`);
+              }
+            }
+            if (forceFailed > 0 && forceCreated === 0) {
+              const detail = forceErrors.slice(0, 5).join('\n') || t(failedTitleKey);
+              if (notify) notify.error(detail);
+              else Modal.error({ title: t(failedTitleKey), content: detail });
+              return;
+            }
+            const title = t('app.kuaizhizao.warehouseInbound.msg.externalPushRepushSuccess');
+            if (notify) notify.success(title);
+            else Modal.success({ title });
+            onComplete?.();
+            onClose();
+            return;
+          }
+        }
+
         if (failed > 0 && created === 0) {
           const detail = errors.slice(0, 5).join('\n') || t(failedTitleKey);
           if (notify) notify.error(detail);

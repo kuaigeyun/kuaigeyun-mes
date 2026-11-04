@@ -183,6 +183,67 @@ SYSTEM_DICTIONARIES: List[Dict[str, Any]] = [
         ],
     },
     {
+        "code": "PURCHASE_RECEIPT_BILL_TYPE",
+        "name": "采购入库单据类型",
+        "description": "采购入库单推送金蝶单据类型编码（可自行新增）",
+        "items": [
+            {
+                "label": "标准采购入库单",
+                "value": "im_PurInBill_STD_BT_S",
+                "description": "标准采购入库",
+                "sort_order": 1,
+            },
+            {
+                "label": "资产采购入库单",
+                "value": "im_PurInBill_Asset_BT_S",
+                "description": "资产采购入库",
+                "sort_order": 2,
+            },
+            {
+                "label": "费用采购入库单",
+                "value": "im_PurInBill_Cost_BT_S",
+                "description": "费用采购入库",
+                "sort_order": 3,
+            },
+            {
+                "label": "服务采购入库单",
+                "value": "im_PurInBill_Serv_BT_S",
+                "description": "服务采购入库",
+                "sort_order": 4,
+            },
+            {
+                "label": "直运采购入库单",
+                "value": "im_PurInBill_ST_BT_S",
+                "description": "直运采购入库",
+                "sort_order": 5,
+            },
+            {
+                "label": "VMI采购入库单",
+                "value": "im_PurInBill_VMI_BT_S",
+                "description": "VMI采购入库",
+                "sort_order": 6,
+            },
+            {
+                "label": "项目服务采购入库单",
+                "value": "im_PurInBill_MPM_BT_S",
+                "description": "项目服务采购入库",
+                "sort_order": 7,
+            },
+            {
+                "label": "农产品采购入库单",
+                "value": "im_PurInBill_FARM_BT_S",
+                "description": "农产品采购入库",
+                "sort_order": 8,
+            },
+            {
+                "label": "委外采购入库单",
+                "value": "im_PurInBill_PSUB_BT_S",
+                "description": "委外采购入库",
+                "sort_order": 9,
+            },
+        ],
+    },
+    {
         "code": "RETURN_REASON",
         "name": "退货原因",
         "description": "销售退货、采购退货等业务的退货原因",

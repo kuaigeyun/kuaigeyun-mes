@@ -55,6 +55,26 @@ class PurchaseReceipt(BaseModel):
         default=None,
         description="付款方式（客商码；历史可含 CREDIT/CASH）",
     )
+    # 苍穹出站常用编码：单据可改；空则回落接口管理默认值 / 业务配置
+    org_number = fields.CharField(max_length=64, null=True, description="库存组织编码（推送 org_number）")
+    bizorg_number = fields.CharField(max_length=64, null=True, description="采购组织编码（推送 bizorg_number）")
+    billtype_number = fields.CharField(
+        max_length=64,
+        null=True,
+        description="单据类型编码（推送 billtype_number）",
+    )
+    biztype_number = fields.CharField(
+        max_length=64,
+        null=True,
+        default="110",
+        description="业务类型编码（推送 biztype_number，默认物料类采购 110）",
+    )
+    invscheme_number = fields.CharField(
+        max_length=64,
+        null=True,
+        default="110",
+        description="库存事务编码（推送 invscheme_number，默认普通采购入库 110）",
+    )
     tax_rate = fields.DecimalField(
         max_digits=5,
         decimal_places=2,

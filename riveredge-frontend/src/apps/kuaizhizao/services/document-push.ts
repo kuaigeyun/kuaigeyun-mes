@@ -26,6 +26,8 @@ export interface DocumentPushPayload {
   connection_code?: string;
   save_api_uuid?: string;
   dry_run?: boolean;
+  /** 强制重新推送（已有外推关联时仍新建外部单并记录二次推送） */
+  force?: boolean;
 }
 
 export interface DocumentPushResult {

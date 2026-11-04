@@ -167,6 +167,7 @@ class CustomerSyncService:
             invalid_skipped_holder = {"n": 0}
             management_org: Optional[str] = None
             use_getcustomer_org_rows = False
+            last_source_api_path = ""
 
             # 对齐供应商 getsupplier：自定义 getcustomer 按连接器组织过滤返回行
             from core.models.api import API
@@ -183,6 +184,8 @@ class CustomerSyncService:
                 if not api_obj:
                     continue
                 path_lower = str(getattr(api_obj, "path", "") or "").lower().replace("\\", "/")
+                if not last_source_api_path:
+                    last_source_api_path = path_lower
                 api_code = str(getattr(api_obj, "code", "") or "").strip()
                 if not is_cosmic_customer_getcustomer_api(path=path_lower, code=api_code):
                     continue
@@ -205,14 +208,37 @@ class CustomerSyncService:
 
             def _filter_raw(raw_rows: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
                 from core.services.integration.kingdee_cosmic_material_active import (
+                    filter_cosmic_material_rows_active,
                     is_cosmic_material_row_active,
                 )
+                from core.services.integration.kingdee_galaxy_material_active import (
+                    filter_galaxy_material_rows_active,
+                    is_galaxy_execute_bill_query_path,
+                    is_galaxy_material_row_active,
+                )
+
+                path_for_active = last_source_api_path.replace("\\", "/")
+                is_cosmic_customer = (
+                    "/bd_customer/" in path_for_active
+                    or "getcustomer" in path_for_active
+                ) and not is_galaxy_execute_bill_query_path(path_for_active)
+                is_galaxy_customer = is_galaxy_execute_bill_query_path(path_for_active)
 
                 out = raw_rows
+                # 苍穹看 status/enable；星空看 FDocumentStatus/FForbidStatus。
                 if req.active_only:
-                    kept, skipped = filter_kingdee_approved_active_master_rows(out)
-                    invalid_skipped_holder["n"] += skipped
-                    out = kept
+                    if is_cosmic_customer:
+                        before = len(out)
+                        out = filter_cosmic_material_rows_active(out)
+                        invalid_skipped_holder["n"] += before - len(out)
+                    elif is_galaxy_customer:
+                        before = len(out)
+                        out = filter_galaxy_material_rows_active(out)
+                        invalid_skipped_holder["n"] += before - len(out)
+                    else:
+                        kept, skipped = filter_kingdee_approved_active_master_rows(out)
+                        invalid_skipped_holder["n"] += skipped
+                        out = kept
                 if use_getcustomer_org_rows and management_org:
                     from core.services.integration.kingdee_cosmic_customer_org_scope import (
                         filter_cosmic_customer_rows_by_management_org_number,
@@ -228,7 +254,12 @@ class CustomerSyncService:
                     if not isinstance(row, dict):
                         continue
                     item = dict(row)
-                    item["sync_is_active"] = is_cosmic_material_row_active(item)
+                    if is_cosmic_customer:
+                        item["sync_is_active"] = is_cosmic_material_row_active(item)
+                    elif is_galaxy_customer:
+                        item["sync_is_active"] = is_galaxy_material_row_active(item)
+                    else:
+                        item["sync_is_active"] = True
                     stamped.append(item)
                 return stamped
 
