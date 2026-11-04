@@ -44,6 +44,14 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'po-push-receipt-whole-wh-location-r01',
+    date: '2026-11-04',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.po-push-receipt-whole-wh-location-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.po-push-receipt-whole-wh-location-r01.description',
+  },
+  {
     id: 'purchase-order-inbound-sync-tab-r01',
     date: '2026-11-04',
     type: 'fix',

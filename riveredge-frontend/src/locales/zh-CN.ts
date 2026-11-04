@@ -33997,6 +33997,10 @@ export default {
     '修复委外数量流转门禁异常',
   'pages.dashboard.updateLog.entries.outsource-qty-flow-gate-r01.description':
     '满收后退货可重开再收；发料按净量（发减退）卡待发上限；收货仅合格入库并校验数量合计；退料退货加行锁；协作完工申请不再覆盖已收累计。',
+  'pages.dashboard.updateLog.entries.po-push-receipt-whole-wh-location-r01.title':
+    '采购订单下推入库整仓可提交',
+  'pages.dashboard.updateLog.entries.po-push-receipt-whole-wh-location-r01.description':
+    '仓库无库位时库位列显示「整仓（自动）」，下推采购入库不再误拦「请选择库位」，与入库确认校验及后端自动建整仓一致。',
   'pages.dashboard.updateLog.entries.purchase-order-inbound-sync-tab-r01.title':
     '恢复采购订单同步入站入口',
   'pages.dashboard.updateLog.entries.purchase-order-inbound-sync-tab-r01.description':
