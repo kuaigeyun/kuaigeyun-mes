@@ -4868,7 +4868,7 @@ const PurchaseOrdersPage: React.FC = () => {
             toolbarSyncPush.hubVisible
               ? () => (
                   <SyncPushHubButton
-                    syncEnabled={false}
+                    syncEnabled={toolbarSyncPush.syncEnabled}
                     pushEnabled={toolbarSyncPush.pushEnabled}
                     historySourceType="purchase_order"
                     historyTargetProfiles={['kingdee_pur_purchaseorder']}

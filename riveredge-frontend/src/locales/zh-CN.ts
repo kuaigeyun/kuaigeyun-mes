@@ -33997,6 +33997,10 @@ export default {
     '修复委外数量流转门禁异常',
   'pages.dashboard.updateLog.entries.outsource-qty-flow-gate-r01.description':
     '满收后退货可重开再收；发料按净量（发减退）卡待发上限；收货仅合格入库并校验数量合计；退料退货加行锁；协作完工申请不再覆盖已收累计。',
+  'pages.dashboard.updateLog.entries.purchase-order-inbound-sync-tab-r01.title':
+    '恢复采购订单同步入站入口',
+  'pages.dashboard.updateLog.entries.purchase-order-inbound-sync-tab-r01.description':
+    '采购订单工具栏同步中心误关入站 Tab；已按角色「显示同步」权限重新打开，与销售订单一致。',
   'pages.dashboard.updateLog.entries.finished-goods-receipt-edit-put-r01.title':
     '修复成品入库单编辑 Method Not Allowed',
   'pages.dashboard.updateLog.entries.finished-goods-receipt-edit-put-r01.description':
