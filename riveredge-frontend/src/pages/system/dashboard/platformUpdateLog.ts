@@ -44,6 +44,30 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'purchase-requisition-save-draft-button-r01',
+    date: '2026-11-05',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-requisition-save-draft-button-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-requisition-save-draft-button-r01.description',
+  },
+  {
+    id: 'purchase-requisition-review-draft-align-r01',
+    date: '2026-11-05',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-requisition-review-draft-align-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-requisition-review-draft-align-r01.description',
+  },
+  {
+    id: 'finance-auto-apply-supplier-prepay-default-off-r01',
+    date: '2026-11-05',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.finance-auto-apply-supplier-prepay-default-off-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.finance-auto-apply-supplier-prepay-default-off-r01.description',
+  },
+  {
     id: 'resource-category-uuid-doc-key-leak-r01',
     date: '2026-11-05',
     type: 'fix',

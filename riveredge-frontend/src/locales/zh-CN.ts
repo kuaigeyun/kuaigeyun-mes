@@ -10435,7 +10435,7 @@ export default {
   'pages.system.configCenter.param.finance_auto_apply_supplier_prepayment_to_payable':
     '采购应付开立自动冲预付',
   'pages.system.configCenter.param.finance_auto_apply_supplier_prepayment_to_payable_desc':
-    '采购入库或订单里程碑生成应付后，按 FIFO 用同采购订单未核销预付付款单冲减应付待付（对标销售出库自动冲预收）',
+    '开启后，采购入库或订单里程碑生成应付时，按 FIFO 用同采购订单未核销预付付款单冲减应付待付（对标销售出库自动冲预收）；默认关闭，须自动冲销时再打开',
   'pages.system.configCenter.param.finance_require_payment_application': '预付款须走付款申请',
   'pages.system.configCenter.param.finance_require_payment_application_desc':
     '开启后采购订单不可直达预付付款单，须先下推付款申请并由财务审核后再付款',
@@ -18976,6 +18976,18 @@ export default {
     '采购订单下推预付付款单对齐付款单表单',
   'pages.dashboard.updateLog.entries.purchase-order-prepayment-payment-form-r01.description':
     '从采购订单创建预付付款单的预览改为与付款单取单一致的字段布局，可填写付款日期、方式、付款账户与备注，并带出订单预付款账户。',
+  'pages.dashboard.updateLog.entries.purchase-requisition-save-draft-button-r01.title':
+    '采购申请新建页可保存为草稿',
+  'pages.dashboard.updateLog.entries.purchase-requisition-save-draft-button-r01.description':
+    '新建/编辑采购申请表单增加「保存为草稿」，仅落库不提交审核；「保存并提交」与 Ctrl+S 仍为保存后提交。',
+  'pages.dashboard.updateLog.entries.purchase-requisition-review-draft-align-r01.title':
+    '采购申请保存提交与审核列对齐',
+  'pages.dashboard.updateLog.entries.purchase-requisition-review-draft-align-r01.description':
+    '新建采购申请不再预置「待审」审核字段；列表提交/审核按钮与「保存并提交」结果一致；新建页主按钮文案改为「保存并提交」。历史草稿若仍显示待审可点「提交」或重新保存并提交。',
+  'pages.dashboard.updateLog.entries.finance-auto-apply-supplier-prepay-default-off-r01.title':
+    '采购应付自动冲预付默认改为关闭',
+  'pages.dashboard.updateLog.entries.finance-auto-apply-supplier-prepay-default-off-r01.description':
+    '配置中心「采购应付开立自动冲预付」新租户与未单独保存过该项的账套默认关闭；已在库内保存为开启的不变，需自动冲销时请手动打开。',
   'pages.dashboard.updateLog.entries.payment-create-pull-payable-multi-r01.title':
     '新建付款单取应付支持多选',
   'pages.dashboard.updateLog.entries.payment-create-pull-payable-multi-r01.description':
