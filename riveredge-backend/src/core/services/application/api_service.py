@@ -1977,22 +1977,20 @@ class APIService:
 
         call_path = api_path
         call_method = api.method
-        call_request_params = (
-            _copy.deepcopy(api.request_params) if api.request_params else {}
-        )
-        call_request_body = (
-            _copy.deepcopy(api.request_body) if api.request_body else {}
-        )
-        # 必须先合并测试/同步覆盖，再跑预置升级。
+        # 必须先合并测试/同步覆盖，再跑预置升级（见 api_test_request_merge）。
         # 若先升级再 update(test_request.body)，同步传入的库内脏 body 会把
         # createorg/空筛等又盖回去，导致接口调试（常传空/已改 body）正常、
         # 物料管理同步异常。
-        if test_request.params:
-            call_request_params.update(_copy.deepcopy(test_request.params))
-        if test_request.body:
-            if not isinstance(call_request_body, dict):
-                call_request_body = {}
-            call_request_body.update(_copy.deepcopy(test_request.body))
+        from core.services.application.api_test_request_merge import (
+            merge_api_test_request_overrides,
+        )
+
+        call_request_params, call_request_body = merge_api_test_request_overrides(
+            stored_params=api.request_params,
+            stored_body=api.request_body,
+            override_params=test_request.params if test_request.params else None,
+            override_body=test_request.body if test_request.body else None,
+        )
 
         if conn_type in ("kingdee_cosmic", "kingdee_xinghan", "kingdee_ai_suite") and (
             is_cosmic_supplier_getsupplier_api(path=call_path, code=str(api.code or ""))

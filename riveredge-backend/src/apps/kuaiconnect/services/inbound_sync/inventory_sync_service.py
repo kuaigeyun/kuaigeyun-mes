@@ -21,12 +21,9 @@ from apps.master_data.models.material import Material
 from apps.master_data.models.material_batch import MaterialBatch
 from apps.master_data.models.warehouse import StorageLocation, Warehouse
 from apps.kuaiconnect.services.inbound_sync.master_data_sync_common import (
-    attach_sync_fetch_meta,
     serialize_binding_row,
     cell_optional_decimal,
     cell_str,
-    fetch_sync_rows,
-    map_sync_rows,
     mark_binding_failure,
     mark_binding_partial_success,
     mark_binding_success,
@@ -37,6 +34,7 @@ from apps.kuaiconnect.services.inbound_sync.master_data_sync_common import (
     resolve_business_datetime,
     resolve_incremental_since,
     resolve_sync_sources,
+    settle_sync_run_outcome,
     sources_from_upsert_body,
     upsert_sync_binding,
 )
@@ -433,7 +431,7 @@ class InventorySyncService:
         started_at = resolve_business_datetime()
         try:
             await emit_sync_progress("开始同步即时库存…")
-            rows, source_errors, fetched = await fetch_mapped_rows_from_sources(
+            rows, source_errors, fetched, after_filter = await fetch_mapped_rows_from_sources(
                 tenant_id,
                 sources,
                 since=since,
@@ -442,9 +440,16 @@ class InventorySyncService:
             )
             await emit_sync_progress(f"字段映射完成，准备写入 {len(rows)} 条库存记录…")
             result = await self._upsert_batches(tenant_id, current_user, rows, match_key)
-            if source_errors:
-                result.errors = (source_errors + list(result.errors))[:20]
-            attach_sync_fetch_meta(result, fetched=fetched, since=since, truncated=False)
+            await settle_sync_run_outcome(
+                result,
+                binding=None,
+                fetched=fetched,
+                after_filter=after_filter,
+                mapped_count=len(rows),
+                since=since,
+                source_errors=source_errors,
+                update_binding=False,
+            )
             result.errors = _compact_sync_errors(list(result.errors or []))
             wrote = bool(result.created or result.updated)
             if binding:
@@ -457,6 +462,11 @@ class InventorySyncService:
                     )
                     if incremental_noop:
                         await mark_binding_success(binding)
+                    elif result.empty_reason:
+                        await mark_binding_failure(
+                            binding,
+                            "; ".join(result.errors) or "即时库存同步失败",
+                        )
                     else:
                         await mark_binding_failure(
                             binding,

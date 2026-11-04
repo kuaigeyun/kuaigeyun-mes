@@ -23,7 +23,7 @@ from apps.kuaiconnect.services.inbound_sync.master_data_sync_common import (
     cell_optional_bool,
     cell_str,
     expand_legacy_partner_settlement_mapped_row,
-    filter_kingdee_approved_active_master_rows,
+    finalize_sync_run_outcome,
     load_custom_fields_by_code,
     mark_binding_failure,
     mark_binding_success,
@@ -207,38 +207,19 @@ class CustomerSyncService:
                 break
 
             def _filter_raw(raw_rows: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
-                from core.services.integration.kingdee_cosmic_material_active import (
-                    filter_cosmic_material_rows_active,
-                    is_cosmic_material_row_active,
-                )
-                from core.services.integration.kingdee_galaxy_material_active import (
-                    filter_galaxy_material_rows_active,
-                    is_galaxy_execute_bill_query_path,
-                    is_galaxy_material_row_active,
+                from core.services.integration.erp_adapters.kingdee_active_rows import (
+                    filter_kingdee_master_rows_active,
+                    stamp_kingdee_sync_is_active,
                 )
 
                 path_for_active = last_source_api_path.replace("\\", "/")
-                is_cosmic_customer = (
-                    "/bd_customer/" in path_for_active
-                    or "getcustomer" in path_for_active
-                ) and not is_galaxy_execute_bill_query_path(path_for_active)
-                is_galaxy_customer = is_galaxy_execute_bill_query_path(path_for_active)
-
-                out = raw_rows
-                # 苍穹看 status/enable；星空看 FDocumentStatus/FForbidStatus。
-                if req.active_only:
-                    if is_cosmic_customer:
-                        before = len(out)
-                        out = filter_cosmic_material_rows_active(out)
-                        invalid_skipped_holder["n"] += before - len(out)
-                    elif is_galaxy_customer:
-                        before = len(out)
-                        out = filter_galaxy_material_rows_active(out)
-                        invalid_skipped_holder["n"] += before - len(out)
-                    else:
-                        kept, skipped = filter_kingdee_approved_active_master_rows(out)
-                        invalid_skipped_holder["n"] += skipped
-                        out = kept
+                out, skipped = filter_kingdee_master_rows_active(
+                    raw_rows,
+                    api_path=path_for_active,
+                    active_only=req.active_only,
+                    entity="customer",
+                )
+                invalid_skipped_holder["n"] += skipped
                 if use_getcustomer_org_rows and management_org:
                     from core.services.integration.kingdee_cosmic_customer_org_scope import (
                         filter_cosmic_customer_rows_by_management_org_number,
@@ -249,19 +230,7 @@ class CustomerSyncService:
                         out, management_org
                     )
                     invalid_skipped_holder["n"] += before - len(out)
-                stamped: List[Dict[str, Any]] = []
-                for row in out:
-                    if not isinstance(row, dict):
-                        continue
-                    item = dict(row)
-                    if is_cosmic_customer:
-                        item["sync_is_active"] = is_cosmic_material_row_active(item)
-                    elif is_galaxy_customer:
-                        item["sync_is_active"] = is_galaxy_material_row_active(item)
-                    else:
-                        item["sync_is_active"] = True
-                    stamped.append(item)
-                return stamped
+                return stamp_kingdee_sync_is_active(out, api_path=path_for_active)
 
             sources_for_fetch: List[Dict[str, Any]] = []
             for src in sources:
@@ -271,7 +240,7 @@ class CustomerSyncService:
                 src_for_fetch["field_mapping"] = mapping
                 sources_for_fetch.append(src_for_fetch)
 
-            rows, source_errors, fetched = await fetch_mapped_rows_from_sources(
+            rows, source_errors, fetched, after_filter = await fetch_mapped_rows_from_sources(
                 tenant_id,
                 sources_for_fetch,
                 since=since,
@@ -284,12 +253,22 @@ class CustomerSyncService:
                     f"已排除无效客户 {invalid_skipped} 条（未审核或已禁用），"
                     f"剩余 {len(rows)} 条…"
                 )
-                fetched += invalid_skipped
             await emit_sync_progress(f"字段映射完成，准备写入 {len(rows)} 条客户…")
             result = await self._upsert_customers(tenant_id, current_user, rows, match_key)
             if source_errors:
                 result.errors = (source_errors + list(result.errors))[:20]
-            attach_sync_fetch_meta(result, fetched=fetched, since=since)
+            attach_sync_fetch_meta(
+                result,
+                fetched=fetched,
+                after_filter=after_filter,
+                since=since,
+            )
+            finalize_sync_run_outcome(
+                result,
+                since=since,
+                mapped_count=len(rows),
+                had_source_errors=bool(source_errors),
+            )
             if invalid_skipped:
                 result.skipped = int(getattr(result, "skipped", 0) or 0) + invalid_skipped
             # 全量：按组织过滤后清掉历史多拉，与金蝶使用组织口径完全一致
@@ -330,7 +309,10 @@ class CustomerSyncService:
                                 f"已将 {pruned} 条不在本次同步范围内的历史同步客户软删除"
                             )
             if binding:
-                if result.failed and not (result.created or result.updated):
+                wrote = bool(result.created or result.updated)
+                if (result.failed and not wrote) or (
+                    since is None and not wrote and result.empty_reason
+                ):
                     await mark_binding_failure(binding, "; ".join(result.errors) or "客户同步失败")
                 else:
                     await mark_binding_success(binding)

@@ -1,7 +1,6 @@
 """供应商从数据接口/数据集同步。"""
 from __future__ import annotations
 from typing import Any, Dict, List, Optional, Tuple
-from infra.exceptions.exceptions import ValidationError
 from infra.models.user import User
 from apps.common.audit_actor import apply_create_audit, apply_update_audit
 from apps.master_data.models.master_data_sync_binding import SupplierSyncBinding
@@ -15,15 +14,14 @@ from apps.master_data.schemas.master_data_sync import (
 from apps.kuaiconnect.services.inbound_sync.master_data_sync_common import (
     apply_mapped_custom_field_values,
     apply_mapped_scalar_fields,
+    attach_sync_fetch_meta,
     cell_optional_bool,
     cell_optional_decimal,
     cell_optional_int,
     cell_str,
     expand_legacy_partner_settlement_mapped_row,
-    fetch_sync_rows,
-    filter_kingdee_approved_active_master_rows,
+    finalize_sync_run_outcome,
     load_custom_fields_by_code,
-    map_sync_rows,
     mark_binding_failure,
     mark_binding_success,
     normalize_schedule_interval,
@@ -290,39 +288,19 @@ class SupplierSyncService:
                 break
 
             def _filter_raw(raw_rows: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
-                from core.services.integration.kingdee_cosmic_material_active import (
-                    filter_cosmic_material_rows_active,
-                    is_cosmic_material_row_active,
-                )
-                from core.services.integration.kingdee_galaxy_material_active import (
-                    filter_galaxy_material_rows_active,
-                    is_galaxy_execute_bill_query_path,
-                    is_galaxy_material_row_active,
+                from core.services.integration.erp_adapters.kingdee_active_rows import (
+                    filter_kingdee_master_rows_active,
+                    stamp_kingdee_sync_is_active,
                 )
 
                 path_for_active = last_source_api_path.replace("\\", "/")
-                is_galaxy_supplier = is_galaxy_execute_bill_query_path(path_for_active)
-                is_cosmic_supplier = (
-                    "/bd_supplier/query" in path_for_active
-                    or "/bd_supplier/getsupplier" in path_for_active
-                ) and not is_galaxy_supplier
-
-                out = raw_rows
-                # 苍穹看 status/enable；星空看 FDocumentStatus/FForbidStatus。
-                # 禁止对星空行套用苍穹过滤器，否则「仅有效」会把全部行滤成 0 写入。
-                if req.active_only:
-                    if is_cosmic_supplier:
-                        before = len(out)
-                        out = filter_cosmic_material_rows_active(out)
-                        invalid_skipped_holder["n"] += before - len(out)
-                    elif is_galaxy_supplier:
-                        before = len(out)
-                        out = filter_galaxy_material_rows_active(out)
-                        invalid_skipped_holder["n"] += before - len(out)
-                    else:
-                        kept, skipped = filter_kingdee_approved_active_master_rows(out)
-                        invalid_skipped_holder["n"] += skipped
-                        out = kept
+                out, skipped = filter_kingdee_master_rows_active(
+                    raw_rows,
+                    api_path=path_for_active,
+                    active_only=req.active_only,
+                    entity="supplier",
+                )
+                invalid_skipped_holder["n"] += skipped
                 if use_getsupplier_org_rows and management_org:
                     from core.services.integration.kingdee_cosmic_supplier_org_scope import (
                         filter_cosmic_supplier_rows_by_management_org_number,
@@ -341,20 +319,7 @@ class SupplierSyncService:
                     before = len(out)
                     out = filter_cosmic_supplier_rows_by_org_numbers(out, org_allowed)
                     invalid_skipped_holder["n"] += before - len(out)
-                # 写入 is_active：含不启用时停用行也要落库，不能一律 True
-                stamped: List[Dict[str, Any]] = []
-                for row in out:
-                    if not isinstance(row, dict):
-                        continue
-                    item = dict(row)
-                    if is_cosmic_supplier:
-                        item["sync_is_active"] = is_cosmic_material_row_active(item)
-                    elif is_galaxy_supplier:
-                        item["sync_is_active"] = is_galaxy_material_row_active(item)
-                    else:
-                        item["sync_is_active"] = True
-                    stamped.append(item)
-                return stamped
+                return stamp_kingdee_sync_is_active(out, api_path=path_for_active)
 
             sources_for_fetch: List[Dict[str, Any]] = []
             for src in sources:
@@ -364,7 +329,7 @@ class SupplierSyncService:
                 src_for_fetch["field_mapping"] = mapping
                 sources_for_fetch.append(src_for_fetch)
 
-            rows, source_errors, _fetched = await fetch_mapped_rows_from_sources(
+            rows, source_errors, fetched, after_filter = await fetch_mapped_rows_from_sources(
                 tenant_id,
                 sources_for_fetch,
                 since=since,
@@ -375,6 +340,18 @@ class SupplierSyncService:
             result = await self._upsert_suppliers(tenant_id, current_user, rows, match_key)
             if source_errors:
                 result.errors = (source_errors + list(result.errors))[:20]
+            attach_sync_fetch_meta(
+                result,
+                fetched=fetched,
+                after_filter=after_filter,
+                since=since,
+            )
+            finalize_sync_run_outcome(
+                result,
+                since=since,
+                mapped_count=len(rows),
+                had_source_errors=bool(source_errors),
+            )
             if invalid_skipped:
                 result.skipped = int(getattr(result, "skipped", 0) or 0) + invalid_skipped
             # 全量：getsupplier 按组织过滤后，清掉历史多拉的集团/他组织供应商，与金蝶完全一致
@@ -415,7 +392,10 @@ class SupplierSyncService:
                                 f"已将 {pruned} 条不在本次同步范围内的历史同步供应商软删除"
                             )
             if binding:
-                if result.failed and not (result.created or result.updated):
+                wrote = bool(result.created or result.updated)
+                if (result.failed and not wrote) or (
+                    since is None and not wrote and result.empty_reason
+                ):
                     await mark_binding_failure(binding, "; ".join(result.errors) or "供应商同步失败")
                 else:
                     await mark_binding_success(binding)
@@ -424,6 +404,7 @@ class SupplierSyncService:
             if binding:
                 await mark_binding_failure(binding, str(exc))
             raise
+
     async def _upsert_suppliers(
         self,
         tenant_id: int,

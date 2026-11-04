@@ -242,7 +242,7 @@ export default {
   'pages.infra.openApi.pageHintTitle': '对接鉴权说明',
   'pages.infra.openApi.pageHintButton': '鉴权说明',
   'pages.infra.openApi.pageHintDesc':
-    '官方 PC 与 App 仍使用登录 Token。外部对接与脚本须使用账套 ID 与应用秘钥换票，请求头携带 X-Client-Channel: integration。授权可按 GET、POST 等动作细粒度勾选。',
+    '本页面向外部系统调用本平台开放 API（integration 渠道换票）。官方 PC 与 App 仍用登录 Token。外部对接与脚本须使用账套 ID 与应用秘钥，请求头携带 X-Client-Channel: integration；授权可按 GET、POST 等动作细粒度勾选。从金蝶等 ERP 拉主数据或外推单据请用应用连接器与接口管理，不属于本页。',
   'pages.infra.openApi.createApp': '新建应用',
   'pages.infra.openApi.rotateAcctId': '重置账套 ID',
   'pages.infra.openApi.rotateAcctConfirmTitle': '重置账套 ID 后，对接方须同步更新，确认继续？',
@@ -2584,6 +2584,12 @@ export default {
   'components.syncFromSource.stepIncrementalEmpty': '水位内无变更',
   'components.syncFromSource.completeEmpty':
     '同步结束但未写入数据（拉取 {{fetched}} 条，跳过 {{skipped}}）。请检查同步来源接口、字段映射与接口调用参数。',
+  'components.syncFromSource.completeEmptySource':
+    '同步未写入：源端未返回任何行（拉取 0 条）。请检查同步绑定的接口、连接器与请求筛选。',
+  'components.syncFromSource.completeEmptyFiltered':
+    '同步未写入：源端拉取 {{fetched}} 条，经「仅有效」或组织过滤后为 0 条。可关闭仅有效或检查连接器组织后重试。',
+  'components.syncFromSource.completeEmptyMapping':
+    '同步未写入：过滤后仍有行，但字段映射后为 0 条。请检查同步字段映射是否与接口返回列一致。',
   'components.syncFromSource.syncMode': '同步方式',
   'components.syncFromSource.syncMode.manualFull': '手动全量重拉',
   'components.syncFromSource.syncMode.manualForce': '手动全量（强制）',
@@ -31190,6 +31196,11 @@ export default {
   'pages.system.applicationConnections.getListFailed': '获取列表失败',
   'pages.system.applicationConnections.marketTitle': '选择应用连接器',
   'pages.system.applicationConnections.marketConfigured': '已配置',
+  'pages.system.applicationConnections.marketPlannedBadge': '规划中',
+  'pages.system.applicationConnections.marketPlannedTitle': '该连接器尚在规划中',
+  'pages.system.applicationConnections.marketPlannedContent':
+    '当前产品尚未提供与该厂商的同步或深对接能力，可先创建占位连接器配置凭证；入站同步与单据外推请优先选用金蝶苍穹/星空等已对接类型。',
+  'pages.system.applicationConnections.marketPlannedContinue': '仍要创建',
   'pages.system.applicationConnections.searchPlaceholder': '搜索连接器名称、类型...',
   'pages.system.applicationConnections.noMatch': '暂无匹配的连接器',
   'pages.system.applicationConnections.categoryAll': '全部',
@@ -34008,6 +34019,22 @@ export default {
     '成品检验下推入库可选库位',
   'pages.dashboard.updateLog.entries.fqc-push-inbound-location-r01.description':
     '成品检验确认下推入库时须选择仓库与库位（仓下已有库位时），与采购入库下推一致，避免提交后提示「请选择入库库位」。',
+  'pages.dashboard.updateLog.entries.sync-run-outcome-unify-r01.title':
+    '同步结果语义全入口统一',
+  'pages.dashboard.updateLog.entries.sync-run-outcome-unify-r01.description':
+    '仓库、库位、单位、分组、库存、工单、销采订单等入站同步与物料/客商一致：返回 fetched、过滤后行数与空结果原因，全量无写入时按源空/全过滤/映射空给出明确提示，增量无变更仍视为成功。',
+  'pages.dashboard.updateLog.entries.connector-market-planned-depth-r01.title':
+    '连接器市场标出规划中类型',
+  'pages.dashboard.updateLog.entries.connector-market-planned-depth-r01.description':
+    '未深对接的 ERP 等类型显示「规划中」，创建前确认说明；金蝶苍穹/星空等已对接类型可直接配置。同步有效行过滤收敛到金蝶 Adapter。',
+  'pages.dashboard.updateLog.entries.api-open-direction-hint-r01.title':
+    '开放平台与 ERP 对接入口说明',
+  'pages.dashboard.updateLog.entries.api-open-direction-hint-r01.description':
+    '开放平台鉴权说明改为外部调本平台；从金蝶等 ERP 拉数或外推请用应用连接器与接口管理，避免选错入口。',
+  'pages.dashboard.updateLog.entries.sync-stale-api-uuid-error-r01.title':
+    '同步绑定已删接口时提示更明确',
+  'pages.dashboard.updateLog.entries.sync-stale-api-uuid-error-r01.description':
+    '来源接口已硬删或 UUID 失效时，拉数统一报「请在来源设置中重新选择接口」，不再只显示笼统「接口不存在」。',
   'pages.dashboard.updateLog.entries.sync-save-binding-unbind-r01.title':
     '同步配置可单独保存或取消绑定',
   'pages.dashboard.updateLog.entries.sync-save-binding-unbind-r01.description':

@@ -44,6 +44,35 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'sync-run-outcome-unify-r01',
+    date: '2026-11-04',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.sync-run-outcome-unify-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.sync-run-outcome-unify-r01.description',
+  },
+  {
+    id: 'connector-market-planned-depth-r01',
+    date: '2026-11-04',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.connector-market-planned-depth-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.connector-market-planned-depth-r01.description',
+  },
+  {
+    id: 'api-open-direction-hint-r01',
+    date: '2026-11-04',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.api-open-direction-hint-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.api-open-direction-hint-r01.description',
+  },
+  {
+    id: 'sync-stale-api-uuid-error-r01',
+    date: '2026-11-04',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.sync-stale-api-uuid-error-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.sync-stale-api-uuid-error-r01.description',
+  },
+  {
     id: 'sync-save-binding-unbind-r01',
     date: '2026-11-04',
     type: 'fix',

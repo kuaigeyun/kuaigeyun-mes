@@ -93,13 +93,19 @@ export interface SyncProgressItem {
   description?: string;
 }
 
+export type SyncEmptyReason = 'source_empty' | 'filtered_all' | 'mapping_empty';
+
 export interface SyncFromSourceResult {
   created: number;
   updated: number;
   skipped: number;
   failed: number;
-  /** 源端本轮拉取行数 */
+  /** 源端本轮拉取行数（过滤前） */
   fetched?: number;
+  /** 活跃/组织过滤后行数 */
+  after_filter?: number;
+  /** 全量无写入时的空结果原因 */
+  empty_reason?: SyncEmptyReason | string | null;
   /** full | incremental */
   mode?: string;
   errors: string[];

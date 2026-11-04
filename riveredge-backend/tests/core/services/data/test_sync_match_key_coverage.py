@@ -106,7 +106,7 @@ def test_sources_for_persist_keeps_batch_fill_when_remembered():
 
 
 def test_map_sync_rows_reads_dotted_keys_and_nested_objects():
-    from apps.master_data.services.master_data_sync_common import map_sync_rows
+    from apps.kuaiconnect.services.inbound_sync.master_data_sync_common import map_sync_rows
 
     mapping = {
         "material.number": "material_code",
@@ -127,8 +127,10 @@ def test_map_sync_rows_reads_dotted_keys_and_nested_objects():
 
 
 def test_map_sync_rows_quantity_fallback_skips_empty_baseqty():
-    from apps.master_data.services.master_data_sync_common import map_sync_rows
-    from apps.kuaizhizao.services.inventory_sync_service import INVENTORY_MAP_EMPTY_FALLBACKS
+    from apps.kuaiconnect.services.inbound_sync.master_data_sync_common import map_sync_rows
+    from apps.kuaiconnect.services.inbound_sync.inventory_sync_service import (
+        INVENTORY_MAP_EMPTY_FALLBACKS,
+    )
 
     mapping = {
         "material.number": "material_code",
@@ -152,7 +154,9 @@ def test_map_sync_rows_quantity_fallback_skips_empty_baseqty():
 
 
 def test_empty_inventory_write_message_includes_fetch_count():
-    from apps.kuaizhizao.services.inventory_sync_service import _empty_inventory_write_message
+    from apps.kuaiconnect.services.inbound_sync.inventory_sync_service import (
+        _empty_inventory_write_message,
+    )
     from types import SimpleNamespace
 
     msg = _empty_inventory_write_message(

@@ -26,13 +26,13 @@ from apps.kuaiconnect.services.inbound_sync.master_data_sync_common import (
     fetch_sync_rows,
     load_custom_fields_by_code,
     mark_binding_failure,
-    mark_binding_success,
     mark_external_sync_record,
     normalize_schedule_interval,
     normalize_sync_mode,
     resolve_incremental_since,
     resolve_sync_sources,
     serialize_binding_row,
+    settle_sync_run_outcome,
     sources_from_upsert_body,
     upsert_sync_binding,
 )
@@ -41,10 +41,6 @@ from apps.master_data.services.sync_association_service import (
     find_material_by_code,
     resolve_supplier_by_header,
     run_purchase_order_prerequisite_syncs,
-)
-from core.services.data.sync_from_source_fetch import (
-    fetch_rows_from_api,
-    fetch_rows_from_dataset,
 )
 class PurchaseOrderSyncService:
     ITEM_PREFIX = "item."
@@ -173,6 +169,7 @@ class PurchaseOrderSyncService:
         try:
             order_map: Dict[str, Dict[str, Any]] = {}
             source_errors: List[str] = []
+            fetched_total = 0
             for src in sources:
                 kind = str(src.get("kind") or "").strip()
                 field_mapping = src.get("field_mapping") or {}
@@ -193,6 +190,7 @@ class PurchaseOrderSyncService:
                             else None
                         ),
                     )
+                    fetched_total += len(raw_rows)
                     for order in self._build_orders_from_rows(raw_rows, field_mapping, match_key):
                         key_val = self._stringify(order.get(match_key))
                         if key_val:
@@ -210,15 +208,19 @@ class PurchaseOrderSyncService:
                     tenant_id, current_user
                 )
             result = await self._upsert_orders(tenant_id, user_id, orders, match_key)
-            if prerequisite_errors or source_errors:
-                result.errors = (prerequisite_errors + source_errors + list(result.errors))[:20]
-            if binding:
-                if result.failed and not (result.created or result.updated):
-                    await mark_binding_failure(
-                        binding, "; ".join(result.errors) or "采购订单同步失败"
-                    )
-                else:
-                    await mark_binding_success(binding)
+            combined_errors = (prerequisite_errors + source_errors) if (
+                prerequisite_errors or source_errors
+            ) else source_errors
+            await settle_sync_run_outcome(
+                result,
+                binding=binding,
+                fetched=fetched_total,
+                after_filter=fetched_total,
+                mapped_count=len(orders),
+                since=since,
+                source_errors=combined_errors,
+                failure_label="采购订单同步失败",
+            )
             return result
         except Exception as exc:
             if binding:

@@ -18,18 +18,15 @@ from apps.master_data.schemas.master_data_sync import (
 )
 from apps.kuaiconnect.services.inbound_sync.master_data_sync_common import (
     apply_sync_extras_after_write,
-    attach_sync_fetch_meta,
     cell_str,
-    fetch_sync_rows,
     load_custom_fields_by_code,
-    map_sync_rows,
     mark_binding_failure,
-    mark_binding_success,
     normalize_schedule_interval,
     normalize_sync_mode,
     resolve_incremental_since,
     resolve_sync_sources,
     serialize_binding_row,
+    settle_sync_run_outcome,
     sources_from_upsert_body,
     upsert_sync_binding,
 )
@@ -197,7 +194,7 @@ class MaterialGroupSyncService:
                     last_source_api_path = str(getattr(api_obj, "path", "") or "").lower()
                     break
 
-            rows, source_errors, fetched = await fetch_mapped_rows_from_sources(
+            rows, source_errors, fetched, after_filter = await fetch_mapped_rows_from_sources(
                 tenant_id,
                 sources,
                 since=since,
@@ -210,54 +207,60 @@ class MaterialGroupSyncService:
                 match_key,
                 infer_parent_by_code=bool(req.infer_parent_by_code),
             )
-            if source_errors:
-                result.errors = (source_errors + list(result.errors))[:20]
-            attach_sync_fetch_meta(result, fetched=fetched, since=since)
-            if not fetched:
-                path_norm = last_source_api_path.replace("\\", "/")
-                if "/bd_materialgroup/batchquery" in path_norm:
-                    zero_msg = (
-                        "物料分组源端未返回任何行。"
-                        "当前同步源是云苍穹 bd_materialgroup/batchQuery；"
-                        "data 勿写 createorg_number，也勿保留空的 id/number 等勾选未填项；"
-                        "请检查「苍穹查询物料分类/分组」接口 request_body，"
-                        "或在连接器重新「加载常用接口」升级预置后重试。"
-                    )
-                elif "querygroupinfo" in path_norm:
-                    zero_msg = (
-                        "物料分组源端未返回任何行。"
-                        "当前同步源是金蝶星空 QueryGroupInfo（分组信息查询）。"
-                        "parameters 须为单个 JSON："
-                        "FormId=BD_MATERIAL，GroupFieldKey=FMaterialGroup。"
-                        "若仍用 UN_MaterialGroupStockGroup，常出现 IsSuccess 但 NeedReturnData=null；"
-                        "请在连接器重新「加载常用接口」升级预置。"
-                        "响应取 Result.NeedReturnData，字段映射 FNUMBER→编码、FNAME→名称。"
-                    )
-                elif "executebillquery" in path_norm or path_norm.endswith(".kdsvc"):
-                    zero_msg = (
-                        "物料分组源端未返回任何行。"
-                        "当前同步源仍是金蝶星空 ExecuteBillQuery，应改为 QueryGroupInfo。"
-                        "请在连接器重新「加载常用接口」升级为 UN_MaterialGroupStockGroup 分组信息查询；"
-                        "勿用 BD_MATERIALGROUP（多数账套报对象不存在）。"
-                        "若应从云苍穹同步，请改选「苍穹查询物料分类/分组」并重新映射。"
-                    )
-                else:
-                    zero_msg = (
-                        "物料分组源端未返回任何行。"
-                        "请检查同步绑定的接口、连接器与请求体筛选条件；"
-                        "苍穹应使用 bd_materialgroup/batchQuery（POST，默认空 data 分页）。"
-                    )
-                raise ValidationError(zero_msg)
-            if result.created == 0 and result.updated == 0 and (result.skipped or result.failed):
+            path_norm = last_source_api_path.replace("\\", "/")
+            if "/bd_materialgroup/batchquery" in path_norm:
+                zero_msg = (
+                    "物料分组源端未返回任何行。"
+                    "当前同步源是云苍穹 bd_materialgroup/batchQuery；"
+                    "data 勿写 createorg_number，也勿保留空的 id/number 等勾选未填项；"
+                    "请检查「苍穹查询物料分类/分组」接口 request_body，"
+                    "或在连接器重新「加载常用接口」升级预置后重试。"
+                )
+            elif "querygroupinfo" in path_norm:
+                zero_msg = (
+                    "物料分组源端未返回任何行。"
+                    "当前同步源是金蝶星空 QueryGroupInfo（分组信息查询）。"
+                    "parameters 须为单个 JSON："
+                    "FormId=BD_MATERIAL，GroupFieldKey=FMaterialGroup。"
+                    "若仍用 UN_MaterialGroupStockGroup，常出现 IsSuccess 但 NeedReturnData=null；"
+                    "请在连接器重新「加载常用接口」升级预置。"
+                    "响应取 Result.NeedReturnData，字段映射 FNUMBER→编码、FNAME→名称。"
+                )
+            elif "executebillquery" in path_norm or path_norm.endswith(".kdsvc"):
+                zero_msg = (
+                    "物料分组源端未返回任何行。"
+                    "当前同步源仍是金蝶星空 ExecuteBillQuery，应改为 QueryGroupInfo。"
+                    "请在连接器重新「加载常用接口」升级为 UN_MaterialGroupStockGroup 分组信息查询；"
+                    "勿用 BD_MATERIALGROUP（多数账套报对象不存在）。"
+                    "若应从云苍穹同步，请改选「苍穹查询物料分类/分组」并重新映射。"
+                )
+            else:
+                zero_msg = (
+                    "物料分组源端未返回任何行。"
+                    "请检查同步绑定的接口、连接器与请求体筛选条件；"
+                    "苍穹应使用 bd_materialgroup/batchQuery（POST，默认空 data 分页）。"
+                )
+            await settle_sync_run_outcome(
+                result,
+                binding=binding,
+                fetched=fetched,
+                after_filter=after_filter,
+                mapped_count=len(rows),
+                since=since,
+                source_errors=source_errors,
+                failure_label="物料分组同步失败",
+                source_empty_detail=zero_msg,
+            )
+            if (
+                not result.empty_reason
+                and result.created == 0
+                and result.updated == 0
+                and (result.skipped or result.failed)
+            ):
                 raise ValidationError(
                     "物料分组拉取后未能写入任何有效分组："
                     + ("；".join(result.errors) or "请检查字段映射是否包含编码与名称")
                 )
-            if binding:
-                if result.failed and not (result.created or result.updated):
-                    await mark_binding_failure(binding, "; ".join(result.errors) or "物料分组同步失败")
-                else:
-                    await mark_binding_success(binding)
             return result
         except Exception as exc:
             if binding:

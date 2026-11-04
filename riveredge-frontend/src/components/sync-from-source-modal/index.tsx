@@ -741,8 +741,13 @@ export const SyncFromSourceModal: React.FC<SyncFromSourceModalProps> = ({
         result.mode === 'incremental' &&
         (result.fetched ?? 0) === 0 &&
         result.failed === 0;
+      const emptyReason = String(result.empty_reason || '').trim();
+      const emptyFailed = Boolean(emptyReason) && wrote === 0 && !incrementalNoop;
       patchProgress(mainStepId, {
-        status: result.failed > 0 || (wrote === 0 && !incrementalNoop) ? 'error' : 'finish',
+        status:
+          result.failed > 0 || emptyFailed || (wrote === 0 && !incrementalNoop)
+            ? 'error'
+            : 'finish',
         description: formatStepResult(result),
       });
 
@@ -759,6 +764,22 @@ export const SyncFromSourceModal: React.FC<SyncFromSourceModalProps> = ({
             failed: result.failed,
           }),
         );
+      } else if (emptyFailed) {
+        const emptyKey =
+          emptyReason === 'filtered_all'
+            ? 'components.syncFromSource.completeEmptyFiltered'
+            : emptyReason === 'mapping_empty'
+              ? 'components.syncFromSource.completeEmptyMapping'
+              : 'components.syncFromSource.completeEmptySource';
+        const detail =
+          Array.isArray(result.errors) && result.errors.length
+            ? String(result.errors[0])
+            : t(emptyKey, {
+                fetched: result.fetched ?? 0,
+                afterFilter: result.after_filter ?? 0,
+                skipped: result.skipped,
+              });
+        messageApi.error(detail);
       } else if (wrote === 0 && !incrementalNoop) {
         messageApi.warning(
           t('components.syncFromSource.completeEmpty', {
