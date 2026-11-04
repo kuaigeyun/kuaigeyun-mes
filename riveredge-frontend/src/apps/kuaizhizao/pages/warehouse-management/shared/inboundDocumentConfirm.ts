@@ -25,7 +25,10 @@ export type InboundConfirmLineInput = Record<string, unknown> & {
   material_unit?: string;
   unit?: string;
   receipt_quantity?: number;
+  inbound_quantity?: number;
   return_quantity?: number;
+  aux_quantity?: number;
+  secondary_quantity?: number;
   unit_price?: number;
   qualified_quantity?: number;
   unqualified_quantity?: number;
@@ -39,6 +42,10 @@ export type InboundConfirmLineInput = Record<string, unknown> & {
   status?: string;
   notes?: string;
 };
+
+function resolveInboundConfirmLineQuantity(it: InboundConfirmLineInput): number {
+  return Number(it.receipt_quantity ?? it.inbound_quantity ?? it.return_quantity ?? 0);
+}
 
 export type InboundConfirmReceiverPayload = {
   receiver_id?: number;
@@ -56,7 +63,7 @@ async function validateInboundLinesForConfirm(
 ): Promise<InboundConfirmLineInput[]> {
   const filtered = items.filter((it) => it.material_id != null && it.id != null);
   for (const it of filtered) {
-    const qty = Number(it.receipt_quantity ?? it.return_quantity ?? 0);
+    const qty = resolveInboundConfirmLineQuantity(it);
     if (!(qty > 0)) {
       throw new Error(
         t('app.kuaizhizao.warehouseInbound.msg.actualQtyMustBePositive', {
@@ -121,7 +128,7 @@ function mapInboundConfirmItems(
 ): Record<string, unknown>[] {
   return items.map((it) => {
     const rowId = Number(it.id);
-    const qty = Number(it.receipt_quantity ?? it.return_quantity ?? 0);
+    const qty = resolveInboundConfirmLineQuantity(it);
     const lineWh = Number(it.warehouse_id);
     const locId = it.location_id;
     const locCode = it.location_code;
@@ -241,7 +248,9 @@ export async function executeInboundConfirmFromDetail(options: {
         serial_numbers: Array.isArray(src.serial_numbers)
           ? src.serial_numbers.map(String)
           : undefined,
-        receipt_quantity: qty,
+        primary_quantity: qty,
+        secondary_quantity:
+          src.secondary_quantity != null ? Number(src.secondary_quantity) : undefined,
       };
     });
     const resp = await warehouseApi.purchaseReceipt.confirm(idStr, {
@@ -303,7 +312,30 @@ export async function executeInboundConfirmFromDetail(options: {
   }
 
   if (receiptType === 'other_inbound') {
+    const confirmItems = validated.map((src) => {
+      const rowId = Number(src.id);
+      const qty = Number(src.inbound_quantity ?? 0);
+      const secondaryRaw = src.secondary_quantity ?? src.aux_quantity;
+      return {
+        item_id: rowId,
+        warehouse_id: Number(src.warehouse_id) || undefined,
+        warehouse_name: String(src.warehouse_name ?? '') || undefined,
+        location_id:
+          src.location_id != null && Number(src.location_id) > 0 ? Number(src.location_id) : undefined,
+        location_code: src.location_code ? String(src.location_code) : undefined,
+        batch_number: String(src.batch_number ?? '').trim() || undefined,
+        serial_numbers: Array.isArray(src.serial_numbers)
+          ? src.serial_numbers.map(String)
+          : undefined,
+        primary_quantity: qty > 0 ? qty : undefined,
+        secondary_quantity:
+          secondaryRaw != null && secondaryRaw !== '' ? Number(secondaryRaw) : undefined,
+      };
+    });
     const resp = await warehouseApi.otherInbound.confirm(idStr, {
+      warehouse_id: headerWh > 0 ? headerWh : undefined,
+      warehouse_name: headerWhName || undefined,
+      items: confirmItems,
       ...receiverPayload,
       ...receiptTimePayload,
     });

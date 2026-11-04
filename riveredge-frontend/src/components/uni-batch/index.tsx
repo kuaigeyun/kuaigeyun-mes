@@ -174,71 +174,93 @@ export const UniBatchMenuButton: React.FC<UniBatchMenuButtonProps> = ({
 }) => {
   const { t } = useTranslation();
   const [open, setOpen] = React.useState(false);
+  /** 需确认的菜单项：确认气泡挂在触发按钮上（Dropdown 内嵌 Popconfirm 会随菜单关闭被卸载 → 点了没反应） */
+  const [pendingConfirm, setPendingConfirm] = React.useState<UniBatchMenuItem | null>(null);
   const count = selectedRowKeys.length;
   const emptyDisabled = count === 0 || menuItems.length === 0;
   const disabled = disabledProp ?? emptyDisabled;
 
   // 批量成功后会清空选中 → Dropdown disabled；受控关闭，避免浮层挂住不消失
   React.useEffect(() => {
-    if (disabled) setOpen(false);
+    if (disabled) {
+      setOpen(false);
+      setPendingConfirm(null);
+    }
   }, [disabled]);
 
-  const closeThenRun = React.useCallback(
-    (run: () => void) => {
-      setOpen(false);
-      run();
-    },
-    [],
-  );
+  const closeThenRun = React.useCallback((run: () => void) => {
+    setOpen(false);
+    run();
+  }, []);
 
   const dropdownMenu: MenuProps = {
     items: menuItems.map((it) => {
-      const confirmTitle =
-        typeof it.confirmTitle === 'function' ? it.confirmTitle(count) : it.confirmTitle;
-      const confirmDescription =
-        typeof it.confirmDescription === 'function'
-          ? it.confirmDescription(count)
-          : it.confirmDescription;
       const run = () => void it.onClick(selectedRowKeys);
       return {
         key: it.key,
         icon: it.icon,
+        label: it.label,
         disabled: it.disabled ?? disabled,
-        label: it.requireConfirm ? (
-          <ActionConfirmPopconfirm
-            title={confirmTitle}
-            description={confirmDescription}
-            onConfirm={() => closeThenRun(run)}
-          >
-            <span onClick={(e) => e.stopPropagation()}>{it.label}</span>
-          </ActionConfirmPopconfirm>
-        ) : (
-          it.label
-        ),
-        onClick: it.requireConfirm ? undefined : () => closeThenRun(run),
+        onClick: () => {
+          if (it.requireConfirm) {
+            setOpen(false);
+            setPendingConfirm(it);
+            return;
+          }
+          closeThenRun(run);
+        },
       };
     }),
   };
 
+  const pendingTitle =
+    typeof pendingConfirm?.confirmTitle === 'function'
+      ? pendingConfirm.confirmTitle(count)
+      : pendingConfirm?.confirmTitle;
+  const pendingDescription =
+    typeof pendingConfirm?.confirmDescription === 'function'
+      ? pendingConfirm.confirmDescription(count)
+      : pendingConfirm?.confirmDescription;
+
+  const triggerButton = (
+    <Button type="default" disabled={disabled} size={toolBarButtonSize}>
+      {buttonText ?? t('components.uniBatch.batchActions')}
+      <DownOutlined style={{ fontSize: 10, marginLeft: 4, opacity: 0.75 }} />
+    </Button>
+  );
+
   return (
-    <Dropdown
-      menu={dropdownMenu}
-      trigger={['click']}
-      disabled={disabled}
-      open={open}
+    <ActionConfirmPopconfirm
+      open={pendingConfirm != null}
+      title={pendingTitle}
+      description={pendingDescription}
+      onConfirm={() => {
+        const item = pendingConfirm;
+        setPendingConfirm(null);
+        if (item) void item.onClick(selectedRowKeys);
+      }}
+      onCancel={() => setPendingConfirm(null)}
       onOpenChange={(next) => {
-        if (disabled) {
-          setOpen(false);
-          return;
-        }
-        setOpen(next);
+        if (!next) setPendingConfirm(null);
       }}
     >
-      <Button type="default" disabled={disabled} size={toolBarButtonSize}>
-        {buttonText ?? t('components.uniBatch.batchActions')}
-        <DownOutlined style={{ fontSize: 10, marginLeft: 4, opacity: 0.75 }} />
-      </Button>
-    </Dropdown>
+      <Dropdown
+        menu={dropdownMenu}
+        trigger={['click']}
+        disabled={disabled || pendingConfirm != null}
+        open={open}
+        onOpenChange={(next) => {
+          if (disabled || pendingConfirm != null) {
+            setOpen(false);
+            return;
+          }
+          setOpen(next);
+        }}
+      >
+        {/* Popconfirm 需要可点击子节点；Dropdown 触发器包一层 span 以免受控 open 冲突 */}
+        <span style={{ display: 'inline-block' }}>{triggerButton}</span>
+      </Dropdown>
+    </ActionConfirmPopconfirm>
   );
 };
 

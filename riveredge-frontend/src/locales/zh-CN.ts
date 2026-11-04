@@ -185,7 +185,7 @@ export default {
   'menu.system.roles': '角色管理',
   'menu.system.permissions': '权限管理',
   'menu.system.departments': '部门管理',
-  'menu.system.positions': '职位管理',
+  'menu.system.positions': '岗位管理',
   'menu.system.users': '账户管理',
   'menu.system.applications': '应用中心',
   'menu.system.menus': '菜单管理',
@@ -1824,7 +1824,7 @@ export default {
   'path.code-rules': '编号规则',
   'path.custom-fields': '自定义字段',
   'path.departments': '部门管理',
-  'path.positions': '职位管理',
+  'path.positions': '岗位管理',
   'path.roles': '角色权限',
   'path.users': '用户管理',
   'path.files': '文件管理',
@@ -9293,6 +9293,19 @@ export default {
   'app.kuaizhizao.documentPush.batch.modeLabel': '推送方式',
   'app.kuaizhizao.documentPush.batch.targetsHint':
     '在列表中点「设置」选择数据接口或数据集，确认时按列表中的目标写出',
+  'app.kuaizhizao.documentPush.batch.targetsHintPerAction':
+    '金蝶目标通常只需一条；点「设置」或「配置按钮接口」，勾选确认入库、撤回、删除并为每个按钮选择对应苍穹接口',
+  'app.kuaizhizao.documentPush.batch.targetsHintMultiApiRows':
+    '每条记录对应一个苍穹数据接口，可多次添加；点「设置」选择接口用途与具体接口',
+  'app.kuaizhizao.documentPush.batch.apiBindingSlot': '接口用途',
+  'app.kuaizhizao.documentPush.batch.bindBehaviorCol': '绑定行为',
+  'app.kuaizhizao.documentPush.batch.bindBehavior.confirm': '确认入库',
+  'app.kuaizhizao.documentPush.batch.bindBehavior.withdraw': '反审核',
+  'app.kuaizhizao.documentPush.batch.bindBehavior.unsubmit': '撤销提交',
+  'app.kuaizhizao.documentPush.batch.bindBehavior.delete': '删除',
+  'app.kuaizhizao.documentPush.batch.noMoreTargetsUseSettings':
+    '推送目标已添加，请点列表「设置」为各按钮分别选择接口，无需再点添加目标',
+  'app.kuaizhizao.documentPush.batch.configureActionApis': '配置按钮接口',
   'app.kuaizhizao.documentPush.batch.targetsEmpty': '暂无推送目标，请点「添加目标」',
   'app.kuaizhizao.documentPush.batch.addTarget': '添加目标',
   'app.kuaizhizao.documentPush.batch.targetRemoved': '已删除推送目标',
@@ -9303,8 +9316,15 @@ export default {
   'app.kuaizhizao.documentPush.batch.targetKind': '推送目标',
   'app.kuaizhizao.documentPush.batch.modeManualHint': '在下方勾选单据后手动推送',
   'app.kuaizhizao.documentPush.batch.modeAutoHint':
-    '勾选要绑定的按钮，对应操作成功后自动推送，此处不选择单据',
+    '勾选要绑定的按钮并为每个按钮选择对应接口，操作成功后自动同步苍穹',
   'app.kuaizhizao.documentPush.batch.bindActions': '绑定按钮',
+  'app.kuaizhizao.documentPush.batch.bindActionsPerApiHint':
+    '不同按钮可绑定不同数据接口，例如确认入库用新增、撤回用反审核与撤销提交',
+  'app.kuaizhizao.documentPush.batch.needActionApi': '请为已勾选的绑定按钮选择全部对应接口',
+  'app.kuaizhizao.documentPush.batch.actionApi.confirm': '确认入库接口',
+  'app.kuaizhizao.documentPush.batch.actionApi.withdraw': '反审核接口',
+  'app.kuaizhizao.documentPush.batch.actionApi.unsubmit': '撤销提交接口',
+  'app.kuaizhizao.documentPush.batch.actionApi.delete': '删除接口',
   'app.kuaizhizao.documentPush.batch.confirmAuto': '确认',
   'app.kuaizhizao.documentPush.batch.autoSaved': '已记住自动推送配置',
   'app.kuaizhizao.documentPush.batch.autoSaveFailed': '保存推送配置失败',
@@ -13687,6 +13707,10 @@ export default {
     '库存台账支持库存单位与基本单位双计量',
   'pages.dashboard.updateLog.entries.dual-inventory-unit-ledger-r01.description':
     '物料可单独指定库存单位；批次与即时库存同时展示库存数量与基本数量；金蝶库存同步分别写入 qty 与 baseqty。',
+  'pages.dashboard.updateLog.entries.warehouse-dedicated-list-edit-r01.title':
+    '仓储专用列表待确认前可编辑',
+  'pages.dashboard.updateLog.entries.warehouse-dedicated-list-edit-r01.description':
+    '其他出入库、借料、还料专用页与入库 Hub 还料单在过账前补「编辑」，复用出入库 Hub 弹窗或还料更新接口。',
   'pages.dashboard.updateLog.entries.print-pdf-online-load-timeout-r05.title':
     '线上保存 PDF 不再卡在 load',
   'pages.dashboard.updateLog.entries.print-pdf-online-load-timeout-r05.description':
@@ -17559,6 +17583,7 @@ export default {
   'app.kuaizhizao.warehouseInbound.createPurchaseReceiptModal': '新建采购入库单',
   'app.kuaizhizao.warehouseInbound.createFinishedGoodsReceipt': '新建成品入库单',
   'app.kuaizhizao.warehouseInbound.createFinishedGoodsReceiptModal': '新建成品入库单',
+  'app.kuaizhizao.warehouseInbound.editFinishedGoodsReceiptModal': '编辑成品入库单',
   'app.kuaizhizao.warehouseInbound.createSemiFinishedGoodsReceipt': '新建半成品入库单',
   'app.kuaizhizao.warehouseInbound.createSemiFinishedGoodsReceiptModal': '新建半成品入库单',
   'app.kuaizhizao.warehouseInbound.msg.needValidFinishedGoodsLine': '请至少填写一行有效入库明细（物料与数量）',
@@ -18138,6 +18163,8 @@ export default {
   'app.kuaizhizao.warehouseMaterialReturn.title': '还料单',
   'app.kuaizhizao.warehouseMaterialReturn.create': '新建还料单',
   'app.kuaizhizao.warehouseMaterialReturn.createModal': '新建还料单',
+  'app.kuaizhizao.warehouseMaterialReturn.editModal': '编辑还料单',
+  'app.kuaizhizao.warehouseMaterialReturn.msg.editPendingOnly': '仅待归还状态的还料单可编辑',
   'app.kuaizhizao.warehouseMaterialReturn.detailTitle': '还料单详情',
   'app.kuaizhizao.warehouseMaterialReturn.col.returnCode': '还料单号',
   'app.kuaizhizao.warehouseMaterialReturn.col.borrowCode': '借料单号',
@@ -18772,10 +18799,161 @@ export default {
   'app.kuaizhizao.warehouseInventory.syncField.locationCode': '库位编码（location.number）',
   'app.kuaizhizao.warehouseInventory.syncField.locationName': '库位名称（location.name）',
   'app.kuaizhizao.warehouseInventory.syncField.quantity': '库存数量（avbqty / qty，库存单位）',
-  'app.kuaizhizao.warehouseInventory.syncField.baseQuantity': '基本数量（baseqty / FBaseQty）',
+  'app.kuaizhizao.warehouseInventory.syncField.baseQuantity': '基本数量（baseqty / FBaseQty，写入基本量）',
+  'app.kuaizhizao.warehouseInventory.syncField.auxQuantity':
+    '辅助数量（苍穹 avbqty2nd/qty2nd；写入副数量；无固定辅助单位时若同时有辅助单位字段会按本行数量比写入物料换算）',
+  'app.kuaizhizao.warehouseInventory.syncField.auxUnit':
+    '辅助单位（苍穹 unit2nd.number；写入物料固定辅助单位，台账副单位据此展示）',
   'app.kuaizhizao.warehouseInventory.colInventoryUnit': '库存单位',
   'app.kuaizhizao.warehouseInventory.colBaseUnit': '基本单位',
   'app.kuaizhizao.warehouseInventory.colBaseQuantity': '基本数量',
+  'app.kuaizhizao.warehouseInventory.colPrimaryUnit': '主单位',
+  'app.kuaizhizao.warehouseInventory.colSecondaryUnit': '副单位',
+  'app.kuaizhizao.warehouseInventory.colPrimaryQuantity': '主数量',
+  'app.kuaizhizao.warehouseInventory.colSecondaryQuantity': '副数量',
+  'pages.dashboard.updateLog.entries.purchase-receipt-buyer-resubmit-r01.title':
+    '采购入库缺采购员暂存可再次推送补审',
+  'pages.dashboard.updateLog.entries.purchase-receipt-buyer-resubmit-r01.description':
+    '已保存未提交的金蝶采购入库可再次推送补提交/审核；若仍报请填写采购员，会按配置指定工号删除暂存后重推，不再卡在已推送。',
+  'pages.dashboard.updateLog.entries.purchase-receipt-buyer-group-pair-r01.title':
+    '采购入库外推恢复为配置指定采购员',
+  'pages.dashboard.updateLog.entries.purchase-receipt-buyer-group-pair-r01.description':
+    '外推采购员只用业务配置指定工号，不写采购组、不用单据实际采购员，避免苍穹报缺采购员或无可用采购组。',
+  'pages.dashboard.updateLog.entries.uni-batch-menu-confirm-r01.title':
+    '修复批量操作下拉确认点了没反应',
+  'pages.dashboard.updateLog.entries.uni-batch-menu-confirm-r01.description':
+    '「批量操作」菜单内嵌确认气泡会随下拉关闭被卸载；确认改为挂在触发按钮上，部门/账户等批量启停可正常弹出并执行。',
+  'pages.dashboard.updateLog.entries.department-batch-status-r01.title':
+    '部门管理支持批量启用与停用',
+  'pages.dashboard.updateLog.entries.department-batch-status-r01.description':
+    '勾选部门后可在批量操作中启用或停用，交互与结果提示对齐账户管理。',
+  'pages.dashboard.updateLog.entries.department-name-editable-r01.title':
+    '编辑部门时可修改部门名称',
+  'pages.dashboard.updateLog.entries.department-name-editable-r01.description':
+    '预设部门（如采购部）编辑时名称不再只读；名称以库内值为准，保存后列表与下拉同步显示修改结果。',
+  'pages.dashboard.updateLog.entries.work-order-inbound-fqc-hint-r01.title':
+    '工单下推入库缺成品检验时提示纠正',
+  'pages.dashboard.updateLog.entries.work-order-inbound-fqc-hint-r01.description':
+    '物料启用成品检验方案时，若尚未产生 FQC 合格数量，下推入库不再误报「可入库数量已用尽」，改为明确提示须先完成成品检验。',
+  'pages.dashboard.updateLog.entries.kingdee-warehouse-operator-employee-number-r01.title':
+    '仓储外推领用人员改用账户工号',
+  'pages.dashboard.updateLog.entries.kingdee-warehouse-operator-employee-number-r01.description':
+    '其他出库、生产领料、采购入库等单据选人后写入工号字段；外推优先单据工号与用户 employee_number，已选领用人时不再回落业务配置固定工号；领用部门仍走部门编码。',
+  'pages.dashboard.updateLog.entries.system-menu-edit-parent-r01.title': '菜单管理编辑时可调整父级',
+  'pages.dashboard.updateLog.entries.system-menu-edit-parent-r01.description':
+    '应用同步菜单在编辑弹窗中可重新选择父菜单，保存后按租户覆盖保留；应用根菜单仍不可改父级。',
+  'pages.dashboard.updateLog.entries.kingdee-org-person-manual-import-r01.title':
+    '组织账户适配金蝶部门岗位与工号手工导入',
+  'pages.dashboard.updateLog.entries.kingdee-org-person-manual-import-r01.description':
+    '账户支持工号、岗位、角色（金蝶职位）、兼职与直接上级；用户与岗位可按金蝶导出列批量导入；仓储外推与采购员选择优先使用工号，金蝶职位请在角色中维护。',
+  'pages.dashboard.updateLog.entries.im-warehouse-withdraw-kingdee-align-r01.title':
+    '销售出库等 IM 出入库撤回与采购入库对齐',
+  'pages.dashboard.updateLog.entries.im-warehouse-withdraw-kingdee-align-r01.description':
+    '销售出库、其他出/入库、生产领料、成品入库撤回会先调苍穹反审核与撤销提交；失败时默认不阻断 MES 冲账，页面以警告展示 external_withdraw_message。数据互通可分别绑定确认、撤回、删除接口。',
+  'pages.dashboard.updateLog.entries.purchase-receipt-withdraw-kingdee-nonblocking-r01.title':
+    '采购入库撤回默认不因金蝶失败阻断本地',
+  'pages.dashboard.updateLog.entries.purchase-receipt-withdraw-kingdee-nonblocking-r01.description':
+    '撤回入库仍会尽力调苍穹反审核与撤销提交；失败时默认继续冲减 MES 库存并改回待入库，响应字段 external_withdraw_message 提示金蝶侧未完全同步。业务配置 remote_withdraw_blocks_local 为 true 时可恢复阻断。',
+  'pages.dashboard.updateLog.entries.purchase-receipt-unsubmit-404-skip-r01.title':
+    '采购入库撤回：batchUnsubmit 未发布时不挡本地',
+  'pages.dashboard.updateLog.entries.purchase-receipt-unsubmit-404-skip-r01.description':
+    '撤回入库反审核成功后，若苍穹 batchUnsubmit 网关 HTTP 404（未发布或未授权），不再阻断 MES 冲库存与改回待入库；未在数据互通绑定撤销提交接口时也不再误调默认路径。建议在开放平台发布 batchUnsubmit 以保持金蝶单为暂存。',
+  'pages.dashboard.updateLog.entries.purchase-receipt-withdraw-local-after-kingdee-r01.title':
+    '采购入库撤回：苍穹已成功时本地可继续',
+  'pages.dashboard.updateLog.entries.purchase-receipt-withdraw-local-after-kingdee-r01.description':
+    '修复金蝶 batchUnaudit 已成功但 successCount 为空或第二步撤销提交报「未提交/暂存」时仍阻断本地撤回的问题；分步报错区分反审核与撤销提交，重复操作时按幂等继续冲减库存。金蝶已为非审核态时重试「单据非审核态，不能反审核」亦视为反审核已完成并继续本地撤回。',
+  'pages.dashboard.updateLog.entries.purchase-receipt-kingdee-unaudit-404-r01.title':
+    '采购入库撤回苍穹反审核 404 排查与误绑拦截',
+  'pages.dashboard.updateLog.entries.purchase-receipt-kingdee-unaudit-404-r01.description':
+    '撤回已外推采购入库时若误绑 add/add2 新增接口或苍穹未发布 batchUnaudit，网关会 HTTP 404。现按接口用途过滤可选 API、保存前校验 operate 路径，并在报错中提示接口名与路径及开放平台发布授权。',
+  'pages.dashboard.updateLog.entries.purchase-receipt-withdraw-config-fix-r01.title':
+    '采购入库撤回苍穹配置解析修复',
+  'pages.dashboard.updateLog.entries.purchase-receipt-withdraw-config-fix-r01.description':
+    '修复已外推金蝶单撤回入库时报 resolve_purchase_receipt_push_config 缺少 warehouse 参数的问题，撤回与删除会按该入库单正确加载外推配置后再调苍穹反审核与撤销提交。',
+  'pages.dashboard.updateLog.entries.document-push-bind-behavior-col-r01.title':
+    '数据互通列表增加绑定行为列',
+  'pages.dashboard.updateLog.entries.document-push-bind-behavior-col-r01.description':
+    '出站推送目标表格在推送方式后展示绑定行为（确认入库、反审核、撤销提交、删除等），名称列仅显示接口名称。',
+  'pages.dashboard.updateLog.entries.document-push-multi-api-rows-r01.title':
+    '采购入库数据互通可多行绑接口',
+  'pages.dashboard.updateLog.entries.document-push-multi-api-rows-r01.description':
+    '恢复列表一行一条数据接口的交互，可多次添加；每行在设置里选择接口用途（确认入库、反审核、撤销提交、删除）与对应苍穹 API，保存后仍合并为按按钮触发的 action_apis。',
+  'pages.dashboard.updateLog.entries.kingdee-im-operate-presets-warehouse-r01.title':
+    '仓储外推苍穹反审核撤销删除接口补齐',
+  'pages.dashboard.updateLog.entries.kingdee-im-operate-presets-warehouse-r01.description':
+    '金蝶苍穹接口库新增销售出库、其他出/入库、生产领料、成品入库的批量反审核、撤销提交与删除预设，形态与采购入库一致；业务配置默认路径已对齐，便于数据互通按按钮绑定。',
+  'pages.dashboard.updateLog.entries.purchase-receipt-kingdee-revoke-bind-r01.title':
+    '采购入库撤回与删除同步苍穹',
+  'pages.dashboard.updateLog.entries.purchase-receipt-kingdee-revoke-bind-r01.description':
+    '已外推金蝶的采购入库单，本地撤回入库会尽力反审核并撤销提交，删除会同步苍穹删单；数据互通可为确认入库、撤回、删除分别绑定接口。撤回默认不因苍穹失败阻断本地冲库存，删除仍可在远程失败时阻断。',
+  'pages.dashboard.updateLog.entries.finished-goods-receipt-date-confirm-r01.title':
+    '成品入库确认不再缺入库日期',
+  'pages.dashboard.updateLog.entries.finished-goods-receipt-date-confirm-r01.description':
+    '成品/半成品入库确认时，若单据未填入库日期则按确认时刻写入批号台账；编辑弹窗字段文案改为入库日期，与采购入库一致。',
+  'pages.dashboard.updateLog.entries.finished-goods-receipt-edit-pending-r01.title':
+    '成品入库待入库可编辑',
+  'pages.dashboard.updateLog.entries.finished-goods-receipt-edit-pending-r01.description':
+    '成品入库单在确认入库前可编辑表头与明细（含副数量/副单位），列表与详情提供编辑入口，对齐采购入库交互。',
+  'pages.dashboard.updateLog.entries.warehouse-docs-dual-qty-align-r01.title':
+    '销售出库领料成品入库其他出库多单位对齐',
+  'pages.dashboard.updateLog.entries.warehouse-docs-dual-qty-align-r01.description':
+    '销售出库、生产领料、成品入库、其他出库明细的副数量/副单位/行换算率保存与回显对齐采购入库；外推金蝶苍穹分录统一写入 unit2nd_number 与 qtyunit2nd。',
+  'pages.dashboard.updateLog.entries.purchase-receipt-kingdee-aux-qty2nd-r01.title':
+    '采购入库外推金蝶辅助数量纠正',
+  'pages.dashboard.updateLog.entries.purchase-receipt-kingdee-aux-qty2nd-r01.description':
+    '采购入库推送金蝶苍穹时，明细写入辅助单位 unit2nd_number 与辅助数量 qtyunit2nd（单据分录真源字段，不是即时库存的 qty2nd），避免辅助数量被默认成与库存数量相同。',
+  'pages.dashboard.updateLog.entries.doc-line-aux-quantity-persist-r01.title':
+    '采购销售出入库副单位可保存',
+  'pages.dashboard.updateLog.entries.doc-line-aux-quantity-persist-r01.description':
+    '采购入库、销售出库及采购/销售退货明细的副数量、副单位、行换算率会随保存写入并在编辑时回显；明细表单不再因 Form.List 漏注册字段而丢副单位。',
+  'pages.dashboard.updateLog.entries.inbound-withdraw-mid-batch-enable-r01.title':
+    '中途启用批号后可撤回原入库',
+  'pages.dashboard.updateLog.entries.inbound-withdraw-mid-batch-enable-r01.description':
+    '物料入库时未启用批号、确认后再打开批号管理时，撤回采购入库等单据会按原无批号台账冲减，不再误报「出库必须指定批号」。',
+  'pages.dashboard.updateLog.entries.purchase-receipt-kingdee-inventory-unit-r01.title':
+    '采购入库外推金蝶库存单位编码纠正',
+  'pages.dashboard.updateLog.entries.purchase-receipt-kingdee-inventory-unit-r01.description':
+    '采购入库推送金蝶苍穹时，明细库存单位改为取物料库存单位与单位目录编码，数量换算到库存单位；不再把 kg 等展示名硬映射成错误编码 004。',
+  'pages.dashboard.updateLog.entries.other-io-ledger-dual-align-r01.title':
+    '其他出入库主副单位与库存对齐',
+  'pages.dashboard.updateLog.entries.other-io-ledger-dual-align-r01.description':
+    '其他出入库详情与确认接口的主单位/主数量、副单位/副数量与即时库存同口径（库存单位与固定辅助单位）；确认过账按确认体主副数量写入台账。',
+  'pages.dashboard.updateLog.entries.inventory-cosmic-unit2nd-r01.title':
+    '苍穹即时库存辅助单位字段对齐',
+  'pages.dashboard.updateLog.entries.inventory-cosmic-unit2nd-r01.description':
+    '苍穹 getInventoryDetail 的辅助单位/辅助量字段为 unit2nd、qty2nd/avbqty2nd；同步已按此写入台账副单位与副数量，并把浮动辅助单位按本行数量比落成固定换算。',
+  'pages.dashboard.updateLog.entries.inventory-aux-unit-sync-r01.title':
+    '即时库存同步补齐金蝶辅助单位',
+  'pages.dashboard.updateLog.entries.inventory-aux-unit-sync-r01.description':
+    '金蝶即时库存的辅助单位与辅助量会写入台账副单位/副数量；若物料尚无固定辅助单位，同步按本行数量比补写换算，避免副单位回落成主单位。',
+  'pages.dashboard.updateLog.entries.material-batch-sync-decouple-r01.title':
+    '主物料同步不再写批号管理',
+  'pages.dashboard.updateLog.entries.material-batch-sync-decouple-r01.description':
+    '物料主档同步不再合并或映射批号管理开关；启用批号管理请用「其他同步 → 批号管理同步」拉取金蝶物料库存信息批量查询的 enablelot。',
+  'pages.dashboard.updateLog.entries.material-other-sync-batch-manage-r01.title':
+    '物料其他同步与批号管理同步',
+  'pages.dashboard.updateLog.entries.material-other-sync-batch-manage-r01.description':
+    '物料管理将「同步多单位」改为「其他同步」下拉，含多单位同步与批号管理同步；批号管理开关取自金蝶物料库存信息的启用批号管理。',
+  'pages.dashboard.updateLog.entries.material-tools-dropdown-r01.title':
+    '物料管理工具收入下拉',
+  'pages.dashboard.updateLog.entries.material-tools-dropdown-r01.description':
+    '物料管理列表将重写物料编码、防重助手、物料健康助手等工具类入口收拢到「工具」下拉按钮，减少工具栏占位。',
+  'pages.dashboard.updateLog.entries.ledger-secondary-aux-unit-fix-r01.title':
+    '即时库存副单位纠正为辅助单位',
+  'pages.dashboard.updateLog.entries.ledger-secondary-aux-unit-fix-r01.description':
+    '台账 API 的副单位/副数量对应金蝶辅助单位（物料第一个固定辅助单位），不再误用基本单位；批次新增辅助量字段，金蝶同步 baseqty 仍写基本量；有固定辅助单位的库存建议全量重同步。',
+  'pages.dashboard.updateLog.entries.inventory-qty-columns-layout-r01.title':
+    '即时库存主副单位数量列布局调整',
+  'pages.dashboard.updateLog.entries.inventory-qty-columns-layout-r01.description':
+    '主单位、主数量、副单位、副数量四列右对齐，并紧挨在途数量列之前展示（规格型号等品牌列之后）。',
+  'pages.dashboard.updateLog.entries.inventory-material-balance-keyword-r01.title':
+    '即时库存查询模糊搜索恢复生效',
+  'pages.dashboard.updateLog.entries.inventory-material-balance-keyword-r01.description':
+    '即时库存与批次库存查询的关键词会在分组前按物料编码、名称、规格等字段过滤，顶栏与高级搜索物料条件均会传给后端。',
+  'pages.dashboard.updateLog.entries.ledger-dual-unit-warehouse-r01.title':
+    '即时库存与仓储确认支持台账主副单位',
+  'pages.dashboard.updateLog.entries.ledger-dual-unit-warehouse-r01.description':
+    '即时库存与批次查询 API 统一返回主单位、副单位、主数量、副数量；金蝶同步分别写入库存量与基本量；副单位语义后续纠正为辅助单位（见 ledger-secondary-aux-unit-fix-r01）。',
   'app.kuaizhizao.warehouseInventory.syncField.unit': '单位',
   'app.kuaizhizao.warehouseInventory.syncWarehouseRequired':
     '请映射仓库编码或仓库名称（至少一项）',
@@ -25407,7 +25585,9 @@ export default {
   'app.master-data.materials.syncComplete': '同步完成：新建 {{created}}，更新 {{updated}}，跳过 {{skipped}}',
   'app.master-data.materials.syncPartial': '同步完成：新建 {{created}}，更新 {{updated}}，跳过 {{skipped}}，失败 {{failed}}',
   'app.master-data.materials.syncFailed': '物料同步失败',
+  'app.master-data.materials.otherSyncMenu': '其他同步',
   'app.master-data.materials.multiUnitSync': '同步多单位',
+  'app.master-data.materials.multiUnitSyncMenu': '多单位同步',
   'app.master-data.materials.multiUnitSyncFromSource': '同步物料多单位',
   'app.master-data.materials.multiUnitSyncHint':
     '从苍穹多计量单位接口拉取换算行，写入已存在物料的辅单位列表（不新建物料，不覆盖场景单位）',
@@ -25425,6 +25605,20 @@ export default {
   'app.master-data.materials.multiUnitSyncField.numerator': '换算分子',
   'app.master-data.materials.multiUnitSyncField.denominator': '换算分母',
   'app.master-data.materials.multiUnitSyncField.conversionType': '换算类型',
+  'app.master-data.materials.batchManageSyncMenu': '批号管理同步',
+  'app.master-data.materials.batchManageSyncFromSource': '同步物料批号管理',
+  'app.master-data.materials.batchManageSyncHint':
+    '从金蝶「物料库存信息批量查询」全量拉取启用批号管理；物料编码仅作对账匹配键（不是按编码去查），与多单位一样选好接口即可，无需手填必填映射',
+  'app.master-data.materials.batchManageSyncApiHint':
+    '请选用「苍穹查询物料库存信息」（batchQuery）。默认：物料编码←masterid_number，批号管理←enablelot；不必按物料编码筛选查询',
+  'app.master-data.materials.batchManageSyncDatasetHint': '确认同步后按库存信息行更新本地物料批号管理开关',
+  'app.master-data.materials.batchManageSyncComplete':
+    '批号管理同步完成：更新 {{updated}} 个物料，跳过 {{skipped}}',
+  'app.master-data.materials.batchManageSyncPartial':
+    '批号管理同步完成：更新 {{updated}}，跳过 {{skipped}}，失败 {{failed}}',
+  'app.master-data.materials.batchManageSyncFailed': '物料批号管理同步失败',
+  'app.master-data.materials.batchManageSyncField.materialCode': '物料编码',
+  'app.master-data.materials.batchManageSyncField.batchManaged': '批号管理',
   'app.master-data.materials.groupSyncFromSource': '同步物料分组',
   'app.master-data.materials.groupSyncHint': '从外部系统同步物料分组',
   'app.master-data.materials.groupSyncInferParentByCode': '按编码智能归类',
@@ -25621,6 +25815,7 @@ export default {
   'app.master-data.materials.linkedDrawings': '关联图纸',
   'app.master-data.materials.noLinkedDrawings': '暂无已发布关联图纸',
   'app.master-data.materials.loadStandardPreset': '加载标准件预设',
+  'app.master-data.materials.toolsMenu': '工具',
   'app.master-data.materials.rewriteMainCodes': '重写物料编码',
   'app.master-data.materials.rewriteMainCodesTitle': '重写物料编码',
   'app.master-data.materials.rewriteMainCodesHintSelected':
@@ -27255,6 +27450,14 @@ export default {
   'field.department.batchDeleteBlocked': '批量删除受阻',
   'field.department.batchDeleteBlockedList': '以下部门不满足删除条件：',
   'field.department.batchDeleteBlockedHint': '请处理后再试。',
+  'field.department.batchEnable': '批量启用',
+  'field.department.batchDisable': '批量停用',
+  'field.department.batchEnableConfirmTitle': '确定要批量启用选中的部门吗？',
+  'field.department.batchEnableConfirmDescription': '将启用 {{count}} 个部门。',
+  'field.department.batchDisableConfirmTitle': '确定要批量停用选中的部门吗？',
+  'field.department.batchDisableConfirmDescription': '将停用 {{count}} 个部门，停用后相关业务引用需自行确认影响。',
+  'field.department.batchUpdateSuccess': '成功更新 {{count}} 个部门',
+  'field.department.batchUpdatePartial': '更新完成：成功 {{success}} 条，失败 {{fail}} 条',
   'field.department.checkHasChildren': '该部门包含子部门，请先删除或移动子部门',
   'field.department.checkHasPositions': '该部门包含关联职位，请先处理关联职位',
   'field.department.checkHasUsers': '该部门包含关联人员，请先移除人员',
@@ -27294,26 +27497,30 @@ export default {
   'field.department.syncNeedBinding': '请先在「数据集」中选择数据集，并填写部门名称列映射后保存',
   'field.department.syncComplete': '同步完成：新增 {{created}} 条，更新 {{updated}} 条，跳过 {{skipped}} 行（无部门名称）',
   'field.department.bindingColumnsLoaded': '已加载 {{count}} 个列，可从下拉选择映射',
-  'field.position.name': '职位名称',
-  'field.position.code': '职位代码',
+  'field.position.name': '岗位名称',
+  'field.position.code': '岗位代码',
   'field.position.departmentUuid': '所属部门',
   'field.position.remarkPlaceholder': '请输入备注',
   'field.position.sortOrder': '排序',
-  'field.position.namePlaceholder': '请输入职位名称',
-  'field.position.codeRequired': '请输入职位代码',
-  'field.position.nameRequired': '请输入职位名称',
-  'field.position.codePlaceholder': '请输入职位代码',
+  'field.position.namePlaceholder': '请输入岗位名称',
+  'field.position.codeRequired': '请输入岗位代码',
+  'field.position.nameRequired': '请输入岗位名称',
+  'field.position.codePlaceholder': '请输入岗位代码',
   'field.position.departmentUuidPlaceholder': '请选择所属部门（可选）',
   'field.position.descriptionPlaceholder': '请输入备注',
-  'field.position.createTitle': '新建职位',
+  'field.position.createTitle': '新建岗位',
   'field.position.loadPreset': '加载预设',
-  'field.position.editTitle': '编辑职位',
-  'field.position.detailTitle': '职位详情',
+  'field.position.editTitle': '编辑岗位',
+  'field.position.detailTitle': '岗位详情',
   'field.position.userCount': '用户数',
-  'field.position.deleteConfirm': '确定要删除这个职位吗？',
+  'field.position.deleteConfirm': '确定要删除这个岗位吗？',
   'field.position.batchDeleteConfirm': '确定要删除选中的 {{count}} 条记录吗？此操作不可恢复。',
-  'field.position.batchDeleteTitle': '确定要批量删除选中的职位吗？',
-  'field.position.batchDeleteDescription': '将删除 {{count}} 个职位，删除后无法恢复，请谨慎操作。',
+  'field.position.batchDeleteTitle': '确定要批量删除选中的岗位吗？',
+  'field.position.batchDeleteDescription': '将删除 {{count}} 个岗位，删除后无法恢复，请谨慎操作。',
+  'field.position.importing': '正在导入岗位',
+  'field.position.importSuccess': '成功导入 {{count}} 条岗位',
+  'field.position.importPartialFail': '部分岗位导入失败',
+  'field.position.importFail': '岗位导入失败',
 
   // 平台级字段
   'field.tenant.name': '组织名称',
@@ -33191,6 +33398,9 @@ export default {
   'pages.system.menus.parentMenuPlaceholder': '请选择父菜单',
   'pages.system.menus.parentMenuManifestLockedHint':
     '应用 manifest 同步菜单的层级由同步维护，此处不可改；仅可调整启用状态或展示名。',
+  'pages.system.menus.parentMenuManifestOverrideHint':
+    '可调整挂载父级；保存后写入租户覆盖，后续应用 manifest 同步不会改回默认层级。不可选自身或其子菜单。',
+  'pages.system.menus.parentMenuAppRootLockedHint': '应用根菜单不可变更父级。',
   'pages.system.menus.relatedApp': '关联应用',
   'pages.system.menus.relatedAppPlaceholder': '请选择应用',
   'pages.system.menus.permissionCode': '权限代码',
@@ -44741,8 +44951,31 @@ export default {
   'field.user.fullName': '姓名',
   'field.user.email': '邮箱',
   'field.user.phone': '手机号',
+  'field.user.employeeNumber': '工号',
+  'field.user.employeeNumberPlaceholder': '请输入工号（金蝶人员编码）',
+  'field.user.employeeNumberExtra': '外推金蝶业务操作员以工号为准，勿用登录名代替',
+  'field.user.employeeNumberMax': '工号最多 64 个字符',
+  'field.user.gender': '性别',
+  'field.user.genderPlaceholder': '请选择性别',
+  'field.user.genderMale': '男',
+  'field.user.genderFemale': '女',
+  'field.user.genderOther': '其他',
+  'field.user.supervisor': '直接上级',
+  'field.user.supervisorPlaceholder': '请选择直接上级（可按姓名或工号搜索）',
+  'field.user.secondaryDepartments': '兼职部门',
+  'field.user.secondaryDepartmentsPlaceholder': '请选择兼职部门，可多选',
+  'field.user.personCategory': '人员类型',
+  'field.user.personCategoryPlaceholder': '请选择人员类型',
+  'field.user.personCategoryFormal': '正式员工',
+  'field.user.employmentStatus': '人员使用状态',
+  'field.user.employmentStatusPlaceholder': '请选择人员使用状态',
+  'field.user.employmentStatusActive': '在职',
+  'field.user.userDisabledImport': '用户禁用',
+  'field.user.rolesKingdee': '职位',
+  'field.user.rolesKingdeeExtra': '对应金蝶「职位」，在本系统中维护为角色权限',
+  'field.user.positionKingdeeExtra': '对应金蝶「岗位」，在岗位管理中维护',
   'field.user.department': '部门',
-  'field.user.position': '职位',
+  'field.user.position': '岗位',
   'field.user.roles': '角色',
   'field.user.rolesAndMore': '等共{{count}}项',
   'field.user.isTenantAdmin': '组织管理员',
@@ -44760,12 +44993,12 @@ export default {
   'field.user.batchDeleteSuccess': '成功删除 {{count}} 条记录',
   'field.user.batchDeletePartial': '删除完成：成功 {{success}} 条，失败 {{fail}} 条',
   'field.user.batchSetDepartment': '批量设置部门',
-  'field.user.batchSetPosition': '批量设置职位',
+  'field.user.batchSetPosition': '批量设置岗位',
   'field.user.batchSetRoles': '批量设置角色',
   'field.user.batchEnable': '批量启用',
   'field.user.batchDisable': '批量停用',
   'field.user.batchSetDepartmentRequired': '请选择要设置的部门',
-  'field.user.batchSetPositionRequired': '请选择要设置的职位',
+  'field.user.batchSetPositionRequired': '请选择要设置的岗位',
   'field.user.batchSetRolesRequired': '请至少选择一个角色',
   'field.user.batchSetSelectedHint': '将应用于已选的 {{count}} 个用户',
   'field.user.batchEnableConfirmTitle': '确定要批量启用选中的用户吗？',

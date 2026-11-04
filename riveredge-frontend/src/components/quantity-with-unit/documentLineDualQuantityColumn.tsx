@@ -52,8 +52,17 @@ export const DocumentLineDualQuantityFormCell: React.FC<DocumentLineDualQuantity
 
   return (
     <>
-      {/* Form.List 提交只收集带 name 的字段；主/副数量 UI 须注册数量键 */}
+      {/* Form.List 提交只收集带 name 的字段；主/副数量与换算率须全部注册，否则 setFieldsValue 写入也会在 finish 时丢掉 */}
       <AntForm.Item name={[rowIndex, quantityField]} hidden preserve>
+        <Input type="hidden" />
+      </AntForm.Item>
+      <AntForm.Item name={[rowIndex, 'aux_quantity']} hidden preserve>
+        <Input type="hidden" />
+      </AntForm.Item>
+      <AntForm.Item name={[rowIndex, 'aux_unit']} hidden preserve>
+        <Input type="hidden" />
+      </AntForm.Item>
+      <AntForm.Item name={[rowIndex, 'unit_conversion_rate']} hidden preserve>
         <Input type="hidden" />
       </AntForm.Item>
       <AntForm.Item noStyle shouldUpdate>

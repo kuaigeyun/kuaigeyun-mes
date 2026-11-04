@@ -803,4 +803,25 @@ SYSTEM_DICTIONARIES: List[Dict[str, Any]] = [
             {"label": "测试报告", "value": "test", "sort_order": 29},
         ],
     },
+    {
+        "code": "USER_PERSON_CATEGORY",
+        "name": "人员类型",
+        "description": "账户人员类型，对应金蝶人员类型手工维护",
+        "items": [
+            {"label": "正式员工", "value": "formal", "description": "", "sort_order": 1},
+            {"label": "外包人员", "value": "outsource", "description": "", "sort_order": 2},
+            {"label": "实习", "value": "intern", "description": "", "sort_order": 3},
+            {"label": "临时工", "value": "temp", "description": "", "sort_order": 4},
+        ],
+    },
+    {
+        "code": "USER_EMPLOYMENT_STATUS",
+        "name": "人员使用状态",
+        "description": "HR 在册状态，与账户启用（用户禁用）区分",
+        "items": [
+            {"label": "在职", "value": "active", "description": "", "sort_order": 1},
+            {"label": "离职", "value": "left", "description": "", "sort_order": 2},
+            {"label": "停薪留职", "value": "suspended", "description": "", "sort_order": 3},
+        ],
+    },
 ]

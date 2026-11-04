@@ -46,12 +46,42 @@ from apps.master_data.utils.kingdee_location_number import (
     resolve_storage_location_for_inbound_sync,
 )
 from core.services.data.sync_progress import emit_sync_progress
+from apps.kuaizhizao.utils.ledger_dual_quantity_utils import resolve_sync_ledger_quantities
 
 
 INVENTORY_WRITE_CHUNK = 500
-# 金蝶即时库存：库存量 avbqty/qty → quantity；基本量 baseqty/FBaseQty → base_quantity（互不混用）。
+# 金蝶即时库存：avbqty/qty→库存量；baseqty→基本量；
+# 苍穹 getInventoryDetail 辅助量/单位真源为 qty2nd|avbqty2nd、unit2nd.*（非星空 secqty/secunit）
 INVENTORY_MAP_EMPTY_FALLBACKS = {
-    "quantity": ["avbqty", "qty", "baseqty"],
+    "quantity": ["avbqty", "qty"],
+    "base_quantity": ["baseqty", "avbbaseqty", "FBaseQty", "base_qty"],
+    "aux_quantity": [
+        "avbqty2nd",
+        "qty2nd",
+        "secqty",
+        "sec_qty",
+        "secQty",
+        "auxqty",
+        "aux_qty",
+        "FSecQty",
+        "FExtAuxUnitQty",
+        "muqty",
+        "auxunitqty",
+    ],
+    "aux_unit": [
+        "unit2nd.number",
+        "unit2nd.name",
+        "unit2nd",
+        "secunit_number",
+        "secunit.number",
+        "secunit_name",
+        "secunit.name",
+        "secunit",
+        "auxunit_number",
+        "auxunit.number",
+        "aux_unit",
+        "auxUnit",
+    ],
     "batch_no": ["lotnum", "lot_number", "lot.number", "batch_no", "batch_number"],
     "location_code": [
         "location.number",
@@ -121,8 +151,8 @@ def _inventory_cell(row: Dict[str, Any], *keys: str) -> str:
     return ""
 
 
-def _inventory_quantity(row: Dict[str, Any]) -> Optional[float]:
-    for key in ("quantity", "avbqty", "qty", "baseqty"):
+def _inventory_primary_quantity(row: Dict[str, Any]) -> Optional[float]:
+    for key in ("quantity", "avbqty", "qty"):
         raw = row.get(key)
         if raw in (None, ""):
             continue
@@ -133,6 +163,182 @@ def _inventory_quantity(row: Dict[str, Any]) -> Optional[float]:
         if qty is not None:
             return float(qty)
     return None
+
+
+def _inventory_base_quantity(row: Dict[str, Any]) -> Optional[float]:
+    for key in ("base_quantity", "baseqty", "avbbaseqty", "FBaseQty", "base_qty"):
+        raw = row.get(key)
+        if raw in (None, ""):
+            continue
+        text = str(raw).strip()
+        if not text or text in {"-", "--"}:
+            continue
+        qty = cell_optional_decimal(raw)
+        if qty is not None:
+            return float(qty)
+    return None
+
+
+def _inventory_auxiliary_quantity(row: Dict[str, Any]) -> Optional[float]:
+    for key in (
+        "aux_quantity",
+        "avbqty2nd",
+        "qty2nd",
+        "secqty",
+        "sec_qty",
+        "secQty",
+        "auxqty",
+        "aux_qty",
+        "FSecQty",
+        "FExtAuxUnitQty",
+        "muqty",
+        "auxunitqty",
+    ):
+        raw = row.get(key)
+        if raw in (None, ""):
+            continue
+        text = str(raw).strip()
+        if not text or text in {"-", "--"}:
+            continue
+        qty = cell_optional_decimal(raw)
+        if qty is not None:
+            return float(qty)
+    return None
+
+
+def _inventory_auxiliary_unit(row: Dict[str, Any]) -> str:
+    return _inventory_cell(
+        row,
+        "aux_unit",
+        "unit2nd.number",
+        "unit2nd.name",
+        "unit2nd",
+        "secunit_number",
+        "secunit.number",
+        "secunit_name",
+        "secunit.name",
+        "secunit",
+        "auxunit_number",
+        "auxunit.number",
+        "auxUnit",
+    )
+
+
+def _aux_base_ratio_n_d(base_quantity: Decimal, aux_quantity: Decimal) -> Tuple[int, int]:
+    """由基本量/辅助量推「1 辅助单位 = (n/d) × 基本单位」。"""
+    from fractions import Fraction
+
+    if aux_quantity <= 0 or base_quantity < 0:
+        raise ValidationError("无法由基本量/辅助量推算换算率")
+    frac = Fraction(base_quantity) / Fraction(aux_quantity)
+    n, d = int(frac.numerator), int(frac.denominator)
+    if n <= 0 or d <= 0:
+        raise ValidationError("推算换算率无效")
+    return n, d
+
+
+async def ensure_material_fixed_aux_from_inventory_row(
+    material: Material,
+    *,
+    aux_unit: str,
+    base_quantity: Decimal,
+    aux_quantity: Decimal,
+    current_user: Optional[User],
+) -> bool:
+    """
+    金蝶即时库存行带辅助单位/辅助量，但物料尚无固定辅助单位时：
+    按本行数量比写入 units.units 固定换算，供台账副单位展示与后续同步使用。
+    """
+    from apps.common.audit_actor import apply_update_audit
+    from apps.kuaizhizao.utils.ledger_dual_quantity_utils import resolve_ledger_auxiliary_unit
+    from apps.kuaizhizao.utils.material_unit_utils import _parse_material_units_cfg
+    from apps.master_data.constants.material_conversion_type import (
+        CONVERSION_TYPE_FIXED,
+        is_floating_aux_unit_row,
+    )
+    from apps.master_data.services.material_service import _normalize_material_units_json
+
+    unit = str(aux_unit or "").strip()
+    base_unit = str(getattr(material, "base_unit", None) or "").strip()
+    if not unit or not base_unit or unit.upper() == base_unit.upper():
+        return False
+
+    existing_aux = resolve_ledger_auxiliary_unit(material)
+    if existing_aux and existing_aux.upper() == unit.upper():
+        return False
+
+    try:
+        numerator, denominator = _aux_base_ratio_n_d(
+            Decimal(str(base_quantity)), Decimal(str(aux_quantity))
+        )
+    except (ValidationError, Exception):
+        return False
+
+    parsed = _parse_material_units_cfg(getattr(material, "units", None)) or {
+        "units": [],
+        "scenarios": {},
+    }
+    rows = list(parsed.get("units") or []) if isinstance(parsed.get("units"), list) else []
+    next_rows: List[Dict[str, Any]] = []
+    replaced = False
+    for row in rows:
+        if not isinstance(row, dict):
+            continue
+        name = str(row.get("unit") or "").strip()
+        if name.upper() != unit.upper():
+            next_rows.append(row)
+            continue
+        # 同单位浮动行或无换算：用库存行推算的固定换算覆盖
+        if is_floating_aux_unit_row(row) or not row.get("numerator"):
+            next_rows.append(
+                {
+                    "unit": unit,
+                    "numerator": numerator,
+                    "denominator": denominator,
+                    "conversionType": CONVERSION_TYPE_FIXED,
+                }
+            )
+            replaced = True
+        else:
+            next_rows.append(row)
+            return False
+
+    if not replaced:
+        if existing_aux:
+            # 已有其它固定辅助单位时不抢「第一个」位，追加本单位供换算
+            next_rows.append(
+                {
+                    "unit": unit,
+                    "numerator": numerator,
+                    "denominator": denominator,
+                    "conversionType": CONVERSION_TYPE_FIXED,
+                }
+            )
+        else:
+            next_rows.insert(
+                0,
+                {
+                    "unit": unit,
+                    "numerator": numerator,
+                    "denominator": denominator,
+                    "conversionType": CONVERSION_TYPE_FIXED,
+                },
+            )
+
+    payload = dict(parsed)
+    payload["units"] = next_rows
+    normalized = _normalize_material_units_json(payload)
+    if normalized == material.units:
+        return False
+    material.units = normalized
+    if current_user is not None:
+        apply_update_audit(material, current_user)
+        await material.save(
+            update_fields=["units", "updated_at", "updated_by", "updated_by_name"]
+        )
+    else:
+        await material.save(update_fields=["units", "updated_at"])
+    return True
 
 
 def _chunks(items: Sequence[Any], size: int) -> Iterable[Sequence[Any]]:
@@ -365,10 +571,38 @@ class InventorySyncService:
                 errors.append(f"物料 {material_code} 不存在，请先同步物料主数据")
                 continue
 
-            quantity = _inventory_quantity(row)
-            if quantity is None:
+            primary_raw = _inventory_primary_quantity(row)
+            if primary_raw is None:
                 failed += 1
-                errors.append(f"物料 {material_code} 缺少库存数量")
+                errors.append(f"物料 {material_code} 缺少主数量")
+                continue
+            base_raw = _inventory_base_quantity(row)
+            aux_raw = _inventory_auxiliary_quantity(row)
+            aux_unit = _inventory_auxiliary_unit(row)
+            # 金蝶库存辅助单位常来自 secunit，未必已在多计量单位表；无固定辅助时按本行数量比写入
+            if aux_unit and aux_raw is not None:
+                base_for_ratio = (
+                    Decimal(str(base_raw))
+                    if base_raw is not None
+                    else Decimal(str(primary_raw))
+                )
+                await ensure_material_fixed_aux_from_inventory_row(
+                    material,
+                    aux_unit=aux_unit,
+                    base_quantity=base_for_ratio,
+                    aux_quantity=Decimal(str(aux_raw)),
+                    current_user=current_user,
+                )
+            try:
+                synced = resolve_sync_ledger_quantities(
+                    material,
+                    primary_quantity=primary_raw,
+                    base_quantity_raw=base_raw,
+                    aux_quantity_raw=aux_raw,
+                )
+            except ValidationError as exc:
+                failed += 1
+                errors.append(f"物料 {material_code}：{exc}")
                 continue
 
             location_code = _inventory_cell(
@@ -408,7 +642,9 @@ class InventorySyncService:
                 "warehouse_name": (warehouse.name or warehouse_name or None),
                 "location_id": location_id,
                 "location_code": location_code,
-                "quantity": Decimal(str(quantity)),
+                "quantity": synced.quantity,
+                "base_quantity": synced.base_quantity,
+                "aux_quantity": synced.aux_quantity,
             }
 
         if not payloads:
@@ -494,30 +730,32 @@ class InventorySyncService:
         sql = """
             UPDATE apps_master_data_material_batches AS b
             SET quantity = v.quantity,
+                base_quantity = v.base_quantity,
+                aux_quantity = v.aux_quantity,
                 status = CASE WHEN v.quantity > 0 THEN 'in_stock' ELSE 'out_stock' END,
                 warehouse_name = COALESCE(v.warehouse_name, b.warehouse_name),
                 location_id = COALESCE(v.location_id, b.location_id),
-                updated_at = $8,
-                updated_by = $9,
-                updated_by_name = $10
+                updated_at = $10,
+                updated_by = $11,
+                updated_by_name = $12
             FROM (
                 SELECT *
                 FROM unnest(
                     $1::int[], $2::varchar[], $3::int[], $4::varchar[],
-                    $5::numeric[], $6::varchar[], $7::int[]
+                    $5::numeric[], $6::numeric[], $7::numeric[], $8::varchar[], $9::int[]
                 ) AS t(
                     material_id, batch_no, warehouse_id, location_code,
-                    quantity, warehouse_name, location_id
+                    quantity, base_quantity, aux_quantity, warehouse_name, location_id
                 )
             ) AS v
-            WHERE b.tenant_id = $11
+            WHERE b.tenant_id = $13
               AND b.material_id = v.material_id
               AND b.batch_no = v.batch_no
               AND b.warehouse_id = v.warehouse_id
               AND b.location_code = v.location_code
               AND b.ownership_type = 'company_owned'
               AND b.customer_id = 0
-              AND b.quality_status = $12
+              AND b.quality_status = $14
               AND b.deleted_at IS NULL
         """
         written = 0
@@ -530,6 +768,8 @@ class InventorySyncService:
                     [item["warehouse_id"] for item in chunk],
                     [item["location_code"] for item in chunk],
                     [item["quantity"] for item in chunk],
+                    [item["base_quantity"] for item in chunk],
+                    [item["aux_quantity"] for item in chunk],
                     [item["warehouse_name"] for item in chunk],
                     [item.get("location_id") for item in chunk],
                     now,
@@ -555,10 +795,10 @@ class InventorySyncService:
             INSERT INTO apps_master_data_material_batches (
                 uuid, tenant_id, material_id, batch_no, warehouse_id, warehouse_name,
                 location_id, location_code,
-                quantity, status, ownership_type, customer_id, quality_status,
+                quantity, base_quantity, aux_quantity, status, ownership_type, customer_id, quality_status,
                 created_at, updated_at, created_by, created_by_name, updated_by, updated_by_name
             ) VALUES (
-                $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,'company_owned',0,$11,$12,$12,$13,$14,$13,$14
+                $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,'company_owned',0,$13,$14,$14,$15,$16,$15,$16
             )
             ON CONFLICT (
                 tenant_id, material_id, batch_no, ownership_type, customer_id,
@@ -567,6 +807,8 @@ class InventorySyncService:
             WHERE (deleted_at IS NULL)
             DO UPDATE SET
                 quantity = EXCLUDED.quantity,
+                base_quantity = EXCLUDED.base_quantity,
+                aux_quantity = EXCLUDED.aux_quantity,
                 status = EXCLUDED.status,
                 warehouse_name = COALESCE(
                     EXCLUDED.warehouse_name, apps_master_data_material_batches.warehouse_name
@@ -591,6 +833,8 @@ class InventorySyncService:
                     item.get("location_id"),
                     item["location_code"],
                     item["quantity"],
+                    item["base_quantity"],
+                    item["aux_quantity"],
                     "in_stock" if item["quantity"] > 0 else "out_stock",
                     QUALIFIED,
                     now,

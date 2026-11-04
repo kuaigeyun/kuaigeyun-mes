@@ -13,6 +13,7 @@ from apps.kuaizhizao.models.document_relation import DocumentRelation
 from apps.kuaizhizao.models.finished_goods_receipt import FinishedGoodsReceipt
 from apps.kuaizhizao.models.finished_goods_receipt_item import FinishedGoodsReceiptItem
 from apps.kuaiconnect.services.document_push.kingdee_other_inbound_push_service import (
+    _config_text,
     _resolve_warehouse_number,
     _resolve_user_department_code,
     apply_kingdee_other_inbill_entry_line_fields,
@@ -120,14 +121,31 @@ async def enrich_finished_goods_header_config(
     acting_user_id: int,
     config: Dict[str, Any],
 ) -> Dict[str, Any]:
+    from apps.kuaizhizao.utils.kingdee_warehouse_operator_utils import (
+        KINGDEE_INBOUND_OPERATOR_CONFIG_KEYS,
+        resolve_document_operator_number,
+        strip_kingdee_operator_config_keys,
+    )
+
     out = normalize_other_inbound_header_config(config)
+    receiver_id = int(getattr(receipt, "receiver_id", None) or 0)
     dept_keys = ("bizdept_number", "dept_number")
     if not any(str(out.get(k) or "").strip() for k in dept_keys):
-        actor_id = int(getattr(receipt, "receiver_id", None) or acting_user_id or 0)
+        actor_id = receiver_id or int(acting_user_id or 0)
         dept_code = await _resolve_user_department_code(tenant_id, actor_id)
         if dept_code:
             out["bizdept_number"] = dept_code
             out["dept_number"] = dept_code
+    keeper_group = _config_text(out, "operatorgroup_number", "bizoperatorgroup_number")
+    if receiver_id > 0:
+        operator = await resolve_document_operator_number(tenant_id, receiver_id)
+        if operator and keeper_group:
+            out["operator_operatornumber"] = operator
+            out["bizoperator_operatornumber"] = operator
+        else:
+            out = strip_kingdee_operator_config_keys(
+                out, keys=KINGDEE_INBOUND_OPERATOR_CONFIG_KEYS
+            )
     return out
 
 
@@ -138,7 +156,12 @@ def build_kingdee_finished_goods_receipt_model(
     cfg: Optional[Dict[str, Any]] = None,
     warehouse_number: Optional[str] = None,
     location_number_by_item_id: Optional[Dict[int, str]] = None,
+    line_unit_qty_by_item_id: Optional[Dict[int, Dict[str, Any]]] = None,
 ) -> Dict[str, Any]:
+    from apps.kuaiconnect.services.document_push.kingdee_warehouse_billentry_dual_qty import (
+        apply_billentry_dual_qty_fields,
+    )
+
     config = cfg or {}
     template = config.get("model_template")
     if isinstance(template, dict) and template:
@@ -150,6 +173,7 @@ def build_kingdee_finished_goods_receipt_model(
         config.get("org_number") or config.get("bizorg_number") or config.get("createorg_number") or ""
     ).strip()
     bill_date = _date_string(receipt.receipt_time or receipt.created_at)
+    line_plan = line_unit_qty_by_item_id or {}
     entries: List[Dict[str, Any]] = []
     unit_map = (
         config.get("api_unit_code_map")
@@ -157,12 +181,16 @@ def build_kingdee_finished_goods_receipt_model(
         else None
     )
     for item in items:
-        qty = _to_float(item.receipt_quantity or item.qualified_quantity)
+        planned = line_plan.get(int(getattr(item, "id", 0) or 0)) or {}
+        qty = _to_float(
+            planned.get("qty", item.receipt_quantity or item.qualified_quantity)
+        )
         if qty <= 0:
             continue
         unit_raw = str(item.material_unit or "").strip()
         unit_number = (
-            apply_unit_code_map(unit_raw, unit_map)
+            str(planned.get("unit_number") or "").strip()
+            or apply_unit_code_map(unit_raw, unit_map)
             or str(config.get("unit_number") or DEFAULT_UNIT_NUMBER).strip()
             or DEFAULT_UNIT_NUMBER
         )
@@ -173,6 +201,7 @@ def build_kingdee_finished_goods_receipt_model(
             "unit_number": unit_number,
             "linetype_number": str(config.get("linetype_number") or "").strip(),
         }
+        apply_billentry_dual_qty_fields(entry, planned)
         apply_kingdee_other_inbill_entry_line_fields(
             entry, config=config, org_number=org_number
         )
@@ -448,6 +477,20 @@ class KingdeeFinishedGoodsReceiptPushService:
             ),
         }
 
+        from apps.kuaiconnect.services.document_push.kingdee_warehouse_billentry_dual_qty import (
+            log_billentry_dual_qty,
+            resolve_warehouse_bill_line_unit_qty,
+        )
+
+        line_unit_qty_by_item_id = await resolve_warehouse_bill_line_unit_qty(
+            tenant_id,
+            items,
+            quantity_field=lambda it: getattr(it, "receipt_quantity", None)
+            or getattr(it, "qualified_quantity", None),
+            scene_label="成品入库",
+            unit_code_map=unit_code_map,
+            config_unit_number=str(config.get("unit_number") or "").strip() or None,
+        )
         location_number_by_item_id = await build_kingdee_location_number_by_item_id(
             tenant_id,
             items,
@@ -460,6 +503,12 @@ class KingdeeFinishedGoodsReceiptPushService:
             cfg=config,
             warehouse_number=warehouse_number,
             location_number_by_item_id=location_number_by_item_id,
+            line_unit_qty_by_item_id=line_unit_qty_by_item_id,
+        )
+        log_billentry_dual_qty(
+            doc_label="finished_goods_receipt",
+            doc_code=receipt.receipt_code,
+            entries=model.get("billentry") or [],
         )
         if not (model.get("billentry") or []) and not dry_run:
             raise BusinessLogicError("成品入库单无有效明细数量，无法推送")

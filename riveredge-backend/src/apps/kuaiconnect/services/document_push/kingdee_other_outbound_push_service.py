@@ -187,6 +187,11 @@ async def enrich_pick_header_config(
     doc_pickdept: Optional[str] = None,
     doc_customer_number: Optional[str] = None,
 ) -> Dict[str, Any]:
+    from apps.kuaizhizao.utils.kingdee_warehouse_operator_utils import (
+        resolve_document_operator_number,
+        strip_kingdee_operator_config_keys,
+    )
+
     out = normalize_other_outbound_pick_header_config(config)
     pickdept = str(doc_pickdept or "").strip()
     if pickdept:
@@ -194,18 +199,37 @@ async def enrich_pick_header_config(
         if not _config_text(out, "bizdept_number"):
             out["bizdept_number"] = pickdept
     picker = str(doc_picker_operator or "").strip()
-    if picker:
-        out["pickeroperator_operatornumber"] = picker
-        out["pickeroperator_number"] = picker
-        if not _config_text(out, "picker_number"):
-            out["picker_number"] = picker
+    explicit_picker_user = int(picker_user_id or 0) > 0
+    if explicit_picker_user and not picker:
+        picker = (
+            await resolve_document_operator_number(tenant_id, int(picker_user_id))
+        ) or ""
+    if explicit_picker_user:
+        if picker:
+            out["pickeroperator_operatornumber"] = picker
+            out["pickeroperator_number"] = picker
+            if not _config_text(out, "picker_number"):
+                out["picker_number"] = picker
+        else:
+            out = strip_kingdee_operator_config_keys(out)
+    elif not picker:
+        actor_id = int(acting_user_id or 0)
+        if actor_id > 0:
+            picker = (
+                await resolve_document_operator_number(tenant_id, actor_id)
+            ) or ""
+        if picker:
+            out["pickeroperator_operatornumber"] = picker
+            out["pickeroperator_number"] = picker
+            if not _config_text(out, "picker_number"):
+                out["picker_number"] = picker
     customer = str(doc_customer_number or "").strip()
     if customer:
         out["customer_number"] = customer
         out["consumer_number"] = customer
-    actor_id = int(picker_user_id or acting_user_id or 0)
+    dept_actor_id = int(picker_user_id or acting_user_id or 0)
     if not _config_text(out, "pickdept_number", "bizdept_number", "dept_number"):
-        dept_code = await _resolve_user_department_code(tenant_id, actor_id)
+        dept_code = await _resolve_user_department_code(tenant_id, dept_actor_id)
         if dept_code:
             out["pickdept_number"] = dept_code
             if not _config_text(out, "bizdept_number"):
@@ -328,7 +352,12 @@ def build_kingdee_other_outbound_model(
     warehouse_number: Optional[str] = None,
     warehouse_numbers: Optional[Dict[int, Optional[str]]] = None,
     location_number_by_item_id: Optional[Dict[int, str]] = None,
+    line_unit_qty_by_item_id: Optional[Dict[int, Dict[str, Any]]] = None,
 ) -> Dict[str, Any]:
+    from apps.kuaiconnect.services.document_push.kingdee_warehouse_billentry_dual_qty import (
+        apply_billentry_dual_qty_fields,
+    )
+
     config = cfg or {}
     template = config.get("model_template")
     if isinstance(template, dict) and template:
@@ -341,6 +370,7 @@ def build_kingdee_other_outbound_model(
     ).strip()
     bill_date = _date_string(outbound.delivery_time or outbound.created_at)
     wh_map = warehouse_numbers or {}
+    line_plan = line_unit_qty_by_item_id or {}
 
     entries: List[Dict[str, Any]] = []
     unit_map = (
@@ -349,12 +379,14 @@ def build_kingdee_other_outbound_model(
         else None
     )
     for item in items:
-        qty = _to_float(item.outbound_quantity)
+        planned = line_plan.get(int(item.id or 0)) or {}
+        qty = _to_float(planned.get("qty", item.outbound_quantity))
         if qty <= 0:
             continue
         unit_raw = str(item.material_unit or "").strip()
         unit_number = (
-            apply_unit_code_map(unit_raw, unit_map)
+            str(planned.get("unit_number") or "").strip()
+            or apply_unit_code_map(unit_raw, unit_map)
             or str(config.get("unit_number") or DEFAULT_UNIT_NUMBER).strip()
             or DEFAULT_UNIT_NUMBER
         )
@@ -370,6 +402,7 @@ def build_kingdee_other_outbound_model(
             "unit_number": unit_number,
             "linetype_number": str(config.get("linetype_number") or "").strip(),
         }
+        apply_billentry_dual_qty_fields(entry, planned)
         if line_wh:
             entry["warehouse_number"] = line_wh
         location_number = kingdee_location_number_for_item(
@@ -807,6 +840,19 @@ class KingdeeOtherOutboundPushService:
         if is_im_otheroutbill_add3_path(str(config.get("save_path") or save_path)):
             config = {**config, "body_wrap": "data"}
 
+        from apps.kuaiconnect.services.document_push.kingdee_warehouse_billentry_dual_qty import (
+            log_billentry_dual_qty,
+            resolve_warehouse_bill_line_unit_qty,
+        )
+
+        line_unit_qty_by_item_id = await resolve_warehouse_bill_line_unit_qty(
+            tenant_id,
+            items,
+            quantity_field="outbound_quantity",
+            scene_label="其他出库",
+            unit_code_map=unit_code_map,
+            config_unit_number=str(config.get("unit_number") or "").strip() or None,
+        )
         location_number_by_item_id = await build_kingdee_location_number_by_item_id(
             tenant_id,
             items,
@@ -821,6 +867,12 @@ class KingdeeOtherOutboundPushService:
             warehouse_number=header_warehouse_number,
             warehouse_numbers=wh_numbers,
             location_number_by_item_id=location_number_by_item_id,
+            line_unit_qty_by_item_id=line_unit_qty_by_item_id,
+        )
+        log_billentry_dual_qty(
+            doc_label="other_outbound",
+            doc_code=outbound.outbound_code,
+            entries=model.get("billentry") or [],
         )
         if not (model.get("billentry") or []) and not dry_run:
             raise BusinessLogicError("其他出库单无有效明细数量，无法推送")

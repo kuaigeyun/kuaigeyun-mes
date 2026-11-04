@@ -36,6 +36,8 @@ import { useCurrentUser } from '../../../../hooks/useCurrentUser';
 import { DepartmentFormModal } from '../../departments/components/DepartmentFormModal';
 import { PositionFormModal } from '../../positions/components/PositionFormModal';
 import { RoleFormModal } from '../../roles/components/RoleFormModal';
+import { UniUserSelect } from '../../../../components/uni-user-select';
+import { DictionarySelect } from '../../../../components/dictionary-select';
 
 /** 账户用户名：2-50 字符，支持中文、字母、数字、下划线、连字符 */
 const USERNAME_PATTERN = /^[\u4e00-\u9fa5a-zA-Z0-9_-]+$/;
@@ -279,6 +281,12 @@ export const UserFormModal: React.FC<UserFormModalProps> = ({
           email: detail.email,
           full_name: detail.full_name,
           phone: detail.phone,
+          employee_number: detail.employee_number,
+          gender: detail.gender,
+          supervisor_uuid: detail.supervisor_uuid,
+          person_category: detail.person_category,
+          employment_status: detail.employment_status,
+          secondary_department_uuids: detail.secondary_departments?.map((d) => d.uuid) ?? [],
           department_uuid: detail.department_uuid,
           position_uuid: detail.position_uuid,
           role_uuids: editRoleUuids,
@@ -464,6 +472,18 @@ export const UserFormModal: React.FC<UserFormModalProps> = ({
       if (isEdit) {
         submitData.department_uuid = submitData.department_uuid || null;
         submitData.position_uuid = submitData.position_uuid || null;
+        submitData.supervisor_uuid = submitData.supervisor_uuid || null;
+        submitData.employee_number = String(submitData.employee_number ?? '').trim() || null;
+        submitData.gender = submitData.gender || null;
+        submitData.person_category = submitData.person_category || null;
+        submitData.employment_status = submitData.employment_status || null;
+        submitData.secondary_department_uuids = Array.isArray(submitData.secondary_department_uuids)
+          ? submitData.secondary_department_uuids.map(String).filter(Boolean)
+          : [];
+      } else {
+        const emp = String(submitData.employee_number ?? '').trim();
+        if (emp) submitData.employee_number = emp;
+        else delete submitData.employee_number;
       }
 
       const latestRoleValue = formRef.current?.getFieldValue?.('role_uuids');
@@ -571,6 +591,14 @@ export const UserFormModal: React.FC<UserFormModalProps> = ({
         colProps={{ span: 12 }}
       />
       <ProFormText
+        name="employee_number"
+        label={t('field.user.employeeNumber')}
+        placeholder={t('field.user.employeeNumberPlaceholder')}
+        extra={t('field.user.employeeNumberExtra')}
+        rules={[{ max: 64, message: t('field.user.employeeNumberMax') }]}
+        colProps={{ span: 12 }}
+      />
+      <ProFormText
         name="full_name"
         label={t('field.user.fullName')}
         rules={[
@@ -593,6 +621,18 @@ export const UserFormModal: React.FC<UserFormModalProps> = ({
           },
         ]}
         placeholder={t('field.user.fullNamePlaceholder')}
+        colProps={{ span: 12 }}
+      />
+      <ProFormSelect
+        name="gender"
+        label={t('field.user.gender')}
+        placeholder={t('field.user.genderPlaceholder')}
+        allowClear
+        options={[
+          { label: t('field.user.genderMale'), value: 'male' },
+          { label: t('field.user.genderFemale'), value: 'female' },
+          { label: t('field.user.genderOther'), value: 'other' },
+        ]}
         colProps={{ span: 12 }}
       />
       <ProFormText
@@ -675,12 +715,48 @@ export const UserFormModal: React.FC<UserFormModalProps> = ({
           showSearch: true,
           popupRender: positionPopupRender,
         }}
+        extra={t('field.user.positionKingdeeExtra')}
         colProps={{ span: 8 }}
+      />
+      <UniUserSelect
+        name="supervisor_uuid"
+        label={t('field.user.supervisor')}
+        placeholder={t('field.user.supervisorPlaceholder')}
+        showDepartmentInLabel
+        modalZIndex={nestedModalZIndex}
+        colProps={{ span: 8 }}
+      />
+      <ProFormSelect
+        name="secondary_department_uuids"
+        label={t('field.user.secondaryDepartments')}
+        placeholder={t('field.user.secondaryDepartmentsPlaceholder')}
+        allowClear
+        options={departmentOptions}
+        fieldProps={{
+          mode: 'multiple',
+          showSearch: true,
+        }}
+        colProps={{ span: 24 }}
+      />
+      <DictionarySelect
+        name="person_category"
+        label={t('field.user.personCategory')}
+        dictionaryCode="USER_PERSON_CATEGORY"
+        placeholder={t('field.user.personCategoryPlaceholder')}
+        colProps={{ span: 12 }}
+      />
+      <DictionarySelect
+        name="employment_status"
+        label={t('field.user.employmentStatus')}
+        dictionaryCode="USER_EMPLOYMENT_STATUS"
+        placeholder={t('field.user.employmentStatusPlaceholder')}
+        colProps={{ span: 12 }}
       />
       <ProFormSelect
         name="role_uuids"
         label={t('field.user.roles')}
         placeholder={t('field.user.rolesPlaceholder')}
+        extra={t('field.user.rolesKingdeeExtra')}
         options={roleOptions}
         fieldProps={{
           mode: 'multiple',

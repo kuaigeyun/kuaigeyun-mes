@@ -137,7 +137,7 @@ def _personal_weak_tokens(user_context: Optional[Mapping[str, Any]]) -> list[str
     if not user_context:
         return []
     tokens: list[str] = []
-    for key in ("username", "full_name", "phone", "employee_code"):
+    for key in ("username", "full_name", "phone", "employee_code", "employee_number"):
         raw = user_context.get(key)
         if raw is None:
             continue

@@ -13,6 +13,7 @@ from decimal import Decimal
 
 from apps.common.base_service import AppBaseService
 from apps.kuaizhizao.utils.inventory_helper import get_material_available_quantity, get_material_inventory_info
+from apps.kuaizhizao.utils.ledger_dual_quantity_utils import apply_ledger_fields_to_inventory_row
 from core.services.authorization.data_scope_service import DataScopeService
 from core.utils.timezone_utils import (
     coerce_business_datetime_to_utc,
@@ -2781,7 +2782,11 @@ class ReportService:
                     continue
                 expiry_iso = to_api_isoformat(b.expiry_date) if b.expiry_date else None
                 qty = float(b.quantity or 0)
-                base_qty = float(getattr(b, "base_quantity", None) if getattr(b, "base_quantity", None) is not None else b.quantity or 0)
+                aux_qty = float(
+                    getattr(b, "aux_quantity", None)
+                    if getattr(b, "aux_quantity", None) is not None
+                    else b.quantity or 0
+                )
                 if qty <= 0 and not include_zero_stock:
                     continue
                 status = "已过期" if b.expiry_date and b.expiry_date < today else "在库"
@@ -2804,7 +2809,7 @@ class ReportService:
                     "expiry_date": expiry_iso,
                     "supplier_batch_no": b.supplier_batch_no,
                     "quantity": qty,
-                    "base_quantity": base_qty,
+                    "aux_quantity": aux_qty,
                     "status": status,
                     "warehouse_id": resolved_wh_id,
                     "warehouse_name": resolved_wh_name,
@@ -2813,10 +2818,10 @@ class ReportService:
                 })
         for l in lines:
             qty = float((l.quantity or 0) - (l.reserved_quantity or 0))
-            base_qty = float(
-                getattr(l, "base_quantity", None)
-                if getattr(l, "base_quantity", None) is not None
-                else (l.quantity or 0) - (l.reserved_quantity or 0)
+            aux_qty = float(
+                getattr(l, "aux_quantity", None)
+                if getattr(l, "aux_quantity", None) is not None
+                else qty
             )
             if qty <= 0 and not include_zero_stock:
                 continue
@@ -2841,7 +2846,7 @@ class ReportService:
                 "expiry_date": to_api_isoformat(l.expiry_date) if l.expiry_date else None,
                 "supplier_batch_no": None,
                 "quantity": qty,
-                "base_quantity": base_qty,
+                "aux_quantity": aux_qty,
                 "status": status,
                 "warehouse_id": wh_id,
                 "warehouse_name": self._normalize_warehouse_display_name(wh_name),
@@ -2850,6 +2855,36 @@ class ReportService:
             })
         await self._enrich_inventory_rows_location_fields(tenant_id, rows)
         return rows
+
+    @staticmethod
+    def _inventory_row_primary_qty(row: Dict[str, Any]) -> float:
+        if "primary_quantity" in row:
+            return float(row.get("primary_quantity") or 0)
+        return float(row.get("quantity") or 0)
+
+    async def _finalize_inventory_api_rows(
+        self,
+        tenant_id: int,
+        rows: List[Dict[str, Any]],
+    ) -> List[Dict[str, Any]]:
+        from apps.master_data.models.material import Material
+
+        material_ids = {
+            int(r["material_id"])
+            for r in rows
+            if r.get("material_id") is not None
+        }
+        materials = (
+            await Material.filter(tenant_id=tenant_id, id__in=list(material_ids)).all()
+            if material_ids
+            else []
+        )
+        by_id = {int(m.id): m for m in materials}
+        finalized: List[Dict[str, Any]] = []
+        for row in rows:
+            mat = by_id.get(int(row.get("material_id") or 0))
+            finalized.append(apply_ledger_fields_to_inventory_row(dict(row), mat))
+        return finalized
 
     async def _enrich_inventory_balance_material_fields(
         self,
@@ -3016,6 +3051,34 @@ class ReportService:
         }
 
     @staticmethod
+    def _inventory_keyword_haystack(row: Dict[str, Any]) -> str:
+        parts = (
+            row.get("material_code"),
+            row.get("material_name"),
+            row.get("material_spec"),
+            row.get("brand"),
+            row.get("texture"),
+            row.get("model"),
+            row.get("batch_no"),
+            row.get("warehouse_name"),
+            row.get("location_name"),
+            row.get("location_code"),
+            row.get("storage_area_name"),
+        )
+        return " ".join(str(p or "") for p in parts).lower()
+
+    @classmethod
+    def _filter_inventory_rows_by_keyword(
+        cls,
+        rows: List[Dict[str, Any]],
+        keyword: Optional[str],
+    ) -> List[Dict[str, Any]]:
+        k = str(keyword or "").strip().lower()
+        if not k:
+            return rows
+        return [r for r in rows if k in cls._inventory_keyword_haystack(r)]
+
+    @staticmethod
     def _apply_inventory_filters(
         rows: List[Dict[str, Any]],
         include_zero_stock: bool = True,
@@ -3025,12 +3088,16 @@ class ReportService:
     ) -> List[Dict[str, Any]]:
         out = rows
         if not include_zero_stock:
-            out = [r for r in out if float(r.get("quantity") or 0) > 0]
+            out = [r for r in out if ReportService._inventory_row_primary_qty(r) > 0]
         if status_filter in {"in_stock", "zero", "expired"}:
             if status_filter == "in_stock":
-                out = [r for r in out if float(r.get("quantity") or 0) > 0 and r.get("status") != "已过期"]
+                out = [
+                    r
+                    for r in out
+                    if ReportService._inventory_row_primary_qty(r) > 0 and r.get("status") != "已过期"
+                ]
             elif status_filter == "zero":
-                out = [r for r in out if float(r.get("quantity") or 0) <= 0]
+                out = [r for r in out if ReportService._inventory_row_primary_qty(r) <= 0]
             else:
                 out = [r for r in out if r.get("status") == "已过期"]
         if aging_bucket in {"expired", "0-30", "31-90", "90+"}:
@@ -3054,19 +3121,7 @@ class ReportService:
                     filtered.append(r)
             out = filtered
         if keyword:
-            k = str(keyword).strip().lower()
-            if k:
-                out = [
-                    r for r in out
-                    if k in str(r.get("material_code") or "").lower()
-                    or k in str(r.get("material_name") or "").lower()
-                    or k in str(r.get("material_spec") or "").lower()
-                    or k in str(r.get("brand") or "").lower()
-                    or k in str(r.get("texture") or "").lower()
-                    or k in str(r.get("model") or "").lower()
-                    or k in str(r.get("batch_no") or "").lower()
-                    or k in str(r.get("warehouse_name") or "").lower()
-                ]
+            out = ReportService._filter_inventory_rows_by_keyword(out, keyword)
         return out
 
     @staticmethod
@@ -3123,6 +3178,7 @@ class ReportService:
             INVENTORY_BATCH_LINE_SORTABLE_FIELDS,
             "material_code",
         )
+        rows = await self._finalize_inventory_api_rows(tenant_id, rows)
         return self._paginate(rows, current=current, page_size=page_size)
 
     async def get_inventory_batch_lines_summary(
@@ -3177,6 +3233,8 @@ class ReportService:
             include_expired=False,
             include_zero_stock=include_zero_stock,
         )
+        await self._enrich_inventory_balance_material_fields(tenant_id, rows)
+        rows = self._filter_inventory_rows_by_keyword(rows, keyword)
         grouped: Dict[tuple, Dict[str, Any]] = {}
         for it in rows:
             warehouse_name = self._normalize_warehouse_display_name(it.get("warehouse_name"))
@@ -3201,7 +3259,7 @@ class ReportService:
                     "inventory_unit": it.get("inventory_unit"),
                     "base_unit": it.get("base_unit"),
                     "quantity": 0.0,
-                    "base_quantity": 0.0,
+                    "aux_quantity": 0.0,
                     "status": "无库存",
                     "warehouse_id": warehouse_id_key if warehouse_id_key > 0 else None,
                     "warehouse_name": warehouse_name,
@@ -3212,7 +3270,7 @@ class ReportService:
                     "storage_area_code": it.get("storage_area_code"),
                 }
             grouped[key]["quantity"] += float(it.get("quantity") or 0)
-            grouped[key]["base_quantity"] += float(it.get("base_quantity") or 0)
+            grouped[key]["aux_quantity"] += float(it.get("aux_quantity") or 0)
             if not grouped[key].get("inventory_unit") and it.get("inventory_unit"):
                 grouped[key]["inventory_unit"] = it.get("inventory_unit")
             if not grouped[key].get("base_unit") and it.get("base_unit"):
@@ -3224,11 +3282,12 @@ class ReportService:
             b["status"] = "在库" if float(b.get("quantity") or 0) > 0 else "无库存"
         await self._enrich_inventory_rows_location_fields(tenant_id, balances)
         await self._enrich_inventory_balance_material_fields(tenant_id, balances)
+        balances = await self._finalize_inventory_api_rows(tenant_id, balances)
         balances = self._apply_inventory_filters(
             balances,
             include_zero_stock=include_zero_stock,
             status_filter=status_filter,
-            keyword=keyword,
+            keyword=None,
         )
         from apps.kuaizhizao.services.warehouse_list_core import (
             INVENTORY_MATERIAL_BALANCE_SORTABLE_FIELDS,
@@ -3330,7 +3389,9 @@ class ReportService:
         logger.info(f"query_batch_inventory found {len(batches)} batches and {len(line_items)} line items")
         if summary_only:
             target_ids = material_ids if material_ids else ([material_id] if material_id else [])
-            totals = {str(mid): 0.0 for mid in target_ids}
+            totals = {
+                str(mid): {"primary_quantity": 0.0, "secondary_quantity": 0.0} for mid in target_ids
+            }
             for b in batches:
                 # 与出库扣减默认口径一致：仅自购在库；客供不计入 summary
                 if (getattr(b, "status", None) or "") != "in_stock":
@@ -3342,7 +3403,12 @@ class ReportService:
                 if (b.quantity or 0) <= 0:
                     continue
                 key = str(b.material_id)
-                totals[key] = totals.get(key, 0) + float(b.quantity or 0)
+                if key not in totals:
+                    totals[key] = {"primary_quantity": 0.0, "secondary_quantity": 0.0}
+                totals[key]["primary_quantity"] += float(b.quantity or 0)
+                totals[key]["secondary_quantity"] += float(
+                    b.aux_quantity if b.aux_quantity is not None else b.quantity or 0
+                )
             for l in line_items:
                 if (getattr(l, "ownership_type", None) or "company_owned") != "company_owned":
                     continue
@@ -3352,7 +3418,13 @@ class ReportService:
                 avail = float((l.quantity or 0) - (l.reserved_quantity or 0))
                 if avail <= 0:
                     continue
-                totals[key] = totals.get(key, 0) + avail
+                if key not in totals:
+                    totals[key] = {"primary_quantity": 0.0, "secondary_quantity": 0.0}
+                totals[key]["primary_quantity"] += avail
+                line_aux = getattr(l, "aux_quantity", None)
+                totals[key]["secondary_quantity"] += float(
+                    line_aux if line_aux is not None else avail
+                )
             if include_sales_commitment:
                 from apps.kuaizhizao.models.sales_order import SalesOrder
                 from apps.kuaizhizao.models.sales_order_item import SalesOrderItem
@@ -3375,9 +3447,11 @@ class ReportService:
                     committed_rows = await item_query.values_list("material_id", "remaining_quantity")
                     for mid, qty in committed_rows:
                         key = str(mid)
-                        current = float(totals.get(key, 0) or 0)
+                        bucket = totals.get(key) or {"primary_quantity": 0.0, "secondary_quantity": 0.0}
+                        current = float(bucket.get("primary_quantity") or 0)
                         next_qty = current - float(qty or 0)
-                        totals[key] = next_qty if next_qty > 0 else 0.0
+                        bucket["primary_quantity"] = next_qty if next_qty > 0 else 0.0
+                        totals[key] = bucket
             return {"material_totals": totals}
         items = []
         main_wh_cache: Dict[int, Optional[Tuple[int, str]]] = {}
@@ -3413,8 +3487,11 @@ class ReportService:
                 "production_date": to_api_isoformat(b.production_date) if b.production_date else None,
                 "expiry_date": to_api_isoformat(effective_expiry) if effective_expiry else None,
                 "supplier_batch_no": b.supplier_batch_no,
-                "quantity": float(b.quantity or 0), 
-                "status": status, 
+                "quantity": float(b.quantity or 0),
+                "aux_quantity": float(
+                    b.aux_quantity if b.aux_quantity is not None else b.quantity or 0
+                ),
+                "status": status,
                 "warehouse_id": resolved_wh_id,
                 "warehouse_name": resolved_wh_name,
                 "ownership_type": getattr(b, "ownership_type", None) or "company_owned",
@@ -3432,13 +3509,19 @@ class ReportService:
                 "production_date": to_api_isoformat(l.production_date) if l.production_date else None,
                 "expiry_date": to_api_isoformat(l.expiry_date) if l.expiry_date else None,
                 "supplier_batch_no": None,
-                "quantity": qty, 
+                "quantity": qty,
+                "aux_quantity": float(
+                    getattr(l, "aux_quantity", None)
+                    if getattr(l, "aux_quantity", None) is not None
+                    else qty
+                ),
                 "status": "在库" if qty > 0 else "无库存",
                 "warehouse_id": line_wh_id,
                 "warehouse_name": self._normalize_warehouse_display_name(getattr(l, "warehouse_name", None)),
                 "ownership_type": getattr(l, "ownership_type", None) or "company_owned",
                 "customer_id": int(getattr(l, "customer_id", 0) or 0),
             })
+        items = await self._finalize_inventory_api_rows(tenant_id, items)
         if aggregate_by_material:
             # 即时库存口径：按物料（可按仓库）汇总，不按批次拆分
             grouped: Dict[tuple, Dict[str, Any]] = {}
@@ -3451,18 +3534,20 @@ class ReportService:
                         "material_id": it.get("material_id"),
                         "material_code": it.get("material_code"),
                         "material_name": it.get("material_name"),
-                        "quantity": 0.0,
+                        "primary_quantity": 0.0,
+                        "secondary_quantity": 0.0,
                         "status": "无库存",
                         "warehouse_name": warehouse_name,
                     }
-                grouped[key]["quantity"] += float(it.get("quantity") or 0)
+                grouped[key]["primary_quantity"] += float(it.get("primary_quantity") or 0)
+                grouped[key]["secondary_quantity"] += float(it.get("secondary_quantity") or 0)
             agg_items = []
             for row in grouped.values():
-                qty = float(row["quantity"] or 0)
+                qty = float(row["primary_quantity"] or 0)
                 row["status"] = "在库" if qty > 0 else "无库存"
                 agg_items.append(row)
             if not include_zero_stock:
-                agg_items = [row for row in agg_items if float(row.get("quantity") or 0) > 0]
+                agg_items = [row for row in agg_items if float(row.get("primary_quantity") or 0) > 0]
             agg_items.sort(key=lambda x: ((x.get("material_code") or ""), (x.get("warehouse_name") or "")))
             summary = self._build_inventory_items_summary(agg_items)
             grouped = self._group_inventory_items(agg_items, group_by)
@@ -3482,7 +3567,7 @@ class ReportService:
                 },
             }
         if not include_zero_stock:
-            items = [it for it in items if float(it.get("quantity") or 0) > 0]
+            items = [it for it in items if float(it.get("primary_quantity") or 0) > 0]
         summary = self._build_inventory_items_summary(items)
         grouped = self._group_inventory_items(items, group_by)
         return {
@@ -5601,9 +5686,9 @@ class ReportService:
 
     @staticmethod
     def _build_inventory_items_summary(items: List[Dict[str, Any]]) -> Dict[str, Any]:
-        total_quantity = sum(float(it.get("quantity") or 0) for it in items)
-        in_stock_count = sum(1 for it in items if float(it.get("quantity") or 0) > 0)
-        zero_stock_count = sum(1 for it in items if float(it.get("quantity") or 0) <= 0)
+        total_quantity = sum(ReportService._inventory_row_primary_qty(it) for it in items)
+        in_stock_count = sum(1 for it in items if ReportService._inventory_row_primary_qty(it) > 0)
+        zero_stock_count = sum(1 for it in items if ReportService._inventory_row_primary_qty(it) <= 0)
         expired_count = sum(1 for it in items if it.get("status") == "已过期")
         near_expiry_count = 0
         today = date.today()
@@ -5619,7 +5704,7 @@ class ReportService:
                 continue
         return {
             "total_records": len(items),
-            "total_quantity": round(total_quantity, 4),
+            "total_primary_quantity": round(total_quantity, 4),
             "in_stock_count": in_stock_count,
             "zero_stock_count": zero_stock_count,
             "expired_count": expired_count,

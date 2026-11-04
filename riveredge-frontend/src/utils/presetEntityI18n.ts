@@ -31,7 +31,19 @@ function resolvePresetField(
   return translateOrFallback(t, presetEntityKey(entity, code, field), fallback);
 }
 
+/**
+ * 部门名称以库内真源为准（租户可改）。
+ * 预设目录预览请用 `resolvePresetDepartmentCatalogName`。
+ */
 export function resolvePresetDepartmentName(
+  record: { code?: string; name?: string | null },
+  _t?: TFunction,
+): string {
+  return record.name ?? '';
+}
+
+/** 预设部门目录预览：按 code 走 i18n，库内业务部门勿用 */
+export function resolvePresetDepartmentCatalogName(
   record: { code?: string; name?: string | null },
   t: TFunction,
 ): string {
@@ -59,7 +71,7 @@ export function resolvePresetRoleDescription(
   return resolvePresetField('role', record.code, 'desc', record.description ?? '', t);
 }
 
-/** 编辑表单展示：预设实体用 i18n 解析名称（及角色描述） */
+/** 编辑表单展示：职位/角色预设用 i18n；部门名称始终用库内值 */
 export function localizedPresetFormFields(
   entity: PresetEntityKind,
   record: { code?: string; name?: string | null; description?: string | null },
@@ -67,7 +79,7 @@ export function localizedPresetFormFields(
 ): { name: string; description?: string } {
   const name =
     entity === 'department'
-      ? resolvePresetDepartmentName(record, t)
+      ? (record.name ?? '')
       : entity === 'position'
         ? resolvePresetPositionName(record, t)
         : resolvePresetRoleName(record, t);
@@ -78,13 +90,17 @@ export function localizedPresetFormFields(
   return fields;
 }
 
-/** 保存预设实体时勿将界面译文写回库（名称/描述仍以 code + 翻译模块为准） */
+/**
+ * 保存预设实体时勿将界面译文写回库（职位/角色名称、角色描述仍以 code + 翻译为准）。
+ * 部门名称是租户可改业务字段，不在此剥离。
+ */
 export function omitPresetLocalizedPayloadFields(
   entity: PresetEntityKind,
   code: string | undefined | null,
   values: Record<string, unknown>,
 ): Record<string, unknown> {
   if (!isPresetEntityCode(entity, code)) return values;
+  if (entity === 'department') return values;
   const next = { ...values };
   delete next.name;
   if (entity === 'role') {

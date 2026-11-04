@@ -21,6 +21,13 @@ from core.models.user_role import UserRole
 from core.schemas.user import UserCreate, UserUpdate
 from core.services.authorization.permission_version_service import PermissionVersionService
 from core.services.user.user_import_reference_service import UserImportReferenceService
+from core.services.user.user_department_assignment_service import UserDepartmentAssignmentService
+from core.services.user.user_import_field_utils import (
+    normalize_import_employee_number,
+    parse_import_gender,
+    parse_import_user_disabled,
+    split_import_list,
+)
 from core.services.user.user_administrator_guard import authorize_administrator_management
 from infra.services.tenant_service import TenantService
 from infra.exceptions.exceptions import NotFoundError, ValidationError, AuthorizationError
@@ -44,6 +51,67 @@ class UserService:
     
     提供用户的 CRUD 操作、导入导出和批量操作。
     """
+
+    @staticmethod
+    def _normalize_employee_number(raw: Optional[str]) -> Optional[str]:
+        if raw is None:
+            return None
+        text = str(raw).strip()
+        return text or None
+
+    @staticmethod
+    async def _assert_employee_number_unique(
+        tenant_id: int,
+        employee_number: Optional[str],
+        *,
+        exclude_user_id: Optional[int] = None,
+    ) -> None:
+        code = UserService._normalize_employee_number(employee_number)
+        if not code:
+            return
+        qs = User.filter(
+            tenant_id=tenant_id,
+            employee_number=code,
+            deleted_at__isnull=True,
+        )
+        if exclude_user_id:
+            qs = qs.exclude(id=int(exclude_user_id))
+        if await qs.exists():
+            raise ValidationError(f"工号「{code}」已被其他账户使用")
+
+    @staticmethod
+    async def _resolve_supervisor_id(
+        tenant_id: int,
+        supervisor_uuid: Optional[str],
+        *,
+        supervisor_ref: Optional[str] = None,
+    ) -> Optional[int]:
+        if supervisor_uuid:
+            sup = await User.filter(
+                uuid=str(supervisor_uuid).strip(),
+                tenant_id=tenant_id,
+                deleted_at__isnull=True,
+            ).first()
+            if not sup:
+                raise ValidationError("所选直接上级不存在或不属于当前组织")
+            return sup.id
+        ref = str(supervisor_ref or "").strip()
+        if not ref:
+            return None
+        sup = await User.filter(
+            tenant_id=tenant_id,
+            username=ref,
+            deleted_at__isnull=True,
+        ).first()
+        if not sup:
+            sup = await User.filter(
+                tenant_id=tenant_id,
+                employee_number=ref,
+                deleted_at__isnull=True,
+            ).first()
+        if not sup:
+            raise ValidationError(f"直接上级「{ref}」不存在（请填用户名或工号）")
+        return sup.id
     
     @staticmethod
     async def create_user(
@@ -130,6 +198,15 @@ class UserService:
                 raise ValidationError("所选角色中存在无效或不属于当前组织的角色，请重新选择")
             
             role_ids = [role.id for role in roles]
+
+        employee_number = UserService._normalize_employee_number(
+            getattr(data, "employee_number", None)
+        )
+        await UserService._assert_employee_number_unique(tenant_id, employee_number)
+        supervisor_id = await UserService._resolve_supervisor_id(
+            tenant_id,
+            getattr(data, "supervisor_uuid", None),
+        )
         
         from core.domain.security.password_policy import validate_login_password
         from core.services.security.password_policy_service import PasswordPolicyService
@@ -143,6 +220,7 @@ class UserService:
                 "username": data.username,
                 "full_name": data.full_name,
                 "phone": getattr(data, "phone", None),
+                "employee_number": employee_number,
             },
         )
         password_changed_at = resolve_business_datetime()
@@ -167,6 +245,11 @@ class UserService:
                 phone=getattr(data, 'phone', None),
                 department_id=department_id,
                 position_id=position_id,
+                employee_number=employee_number,
+                gender=getattr(data, "gender", None),
+                supervisor_id=supervisor_id,
+                person_category=getattr(data, "person_category", None),
+                employment_status=getattr(data, "employment_status", None),
                 is_active=data.is_active if data.is_active is not None else True,
                 is_tenant_admin=data.is_tenant_admin if data.is_tenant_admin is not None else False,
                 remark=getattr(data, 'remark', None),
@@ -181,6 +264,23 @@ class UserService:
                     [UserRole(user_id=user.id, role_id=r.id) for r in roles],
                     using_db=conn,
                 )
+        secondary_dept_ids: List[int] = []
+        secondary_uuids = getattr(data, "secondary_department_uuids", None) or []
+        for du in secondary_uuids:
+            dept = await Department.filter(
+                uuid=str(du).strip(),
+                tenant_id=tenant_id,
+                deleted_at__isnull=True,
+            ).first()
+            if not dept:
+                raise ValidationError("所选兼职部门不存在或不属于当前组织")
+            secondary_dept_ids.append(dept.id)
+        await UserDepartmentAssignmentService.replace_assignments(
+            tenant_id,
+            user.id,
+            department_id,
+            secondary_dept_ids,
+        )
         await PermissionVersionService.bump(tenant_id=tenant_id, user_id=user.id)
 
         return user
@@ -287,6 +387,10 @@ class UserService:
                     "email": user.email,
                     "full_name": user.full_name,
                     "phone": user.phone,
+                    "employee_number": user.employee_number,
+                    "gender": user.gender,
+                    "person_category": user.person_category,
+                    "employment_status": user.employment_status,
                     "is_active": user.is_active,
                     "is_tenant_admin": user.is_tenant_admin,
                     "last_login": user.last_login,
@@ -469,9 +573,34 @@ class UserService:
                 user.position_id = position.id
             else:
                 user.position_id = None
+
+        if "employee_number" in data.model_fields_set:
+            emp_no = UserService._normalize_employee_number(data.employee_number)
+            await UserService._assert_employee_number_unique(
+                tenant_id, emp_no, exclude_user_id=user.id
+            )
+            user.employee_number = emp_no
+
+        if "supervisor_uuid" in data.model_fields_set:
+            if data.supervisor_uuid:
+                user.supervisor_id = await UserService._resolve_supervisor_id(
+                    tenant_id, data.supervisor_uuid
+                )
+            else:
+                user.supervisor_id = None
         
         # 更新其他字段
-        update_data = data.model_dump(exclude_unset=True, exclude={'department_uuid', 'position_uuid', 'role_uuids'})
+        update_data = data.model_dump(
+            exclude_unset=True,
+            exclude={
+                "department_uuid",
+                "position_uuid",
+                "role_uuids",
+                "employee_number",
+                "supervisor_uuid",
+                "secondary_department_uuids",
+            },
+        )
         if old_is_active is False and update_data.get("is_active") is True:
             await TenantService().assert_shared_user_quota_capacity(
                 tenant_id=tenant_id,
@@ -539,6 +668,33 @@ class UserService:
                         [UserRole(user_id=db_user.id, role_id=r.id) for r in roles],
                         using_db=conn,
                     )
+        if "secondary_department_uuids" in data.model_fields_set:
+            secondary_dept_ids: List[int] = []
+            for du in data.secondary_department_uuids or []:
+                dept = await Department.filter(
+                    uuid=str(du).strip(),
+                    tenant_id=tenant_id,
+                    deleted_at__isnull=True,
+                ).first()
+                if not dept:
+                    raise ValidationError("所选兼职部门不存在或不属于当前组织")
+                secondary_dept_ids.append(dept.id)
+            await UserDepartmentAssignmentService.replace_assignments(
+                tenant_id,
+                user.id,
+                user.department_id,
+                secondary_dept_ids,
+            )
+        elif "department_uuid" in data.model_fields_set:
+            secondaries = await UserDepartmentAssignmentService.list_secondary_departments(
+                tenant_id, user.id
+            )
+            await UserDepartmentAssignmentService.replace_assignments(
+                tenant_id,
+                user.id,
+                user.department_id,
+                [d.id for d in secondaries],
+            )
         await PermissionVersionService.bump(tenant_id=tenant_id, user_id=user.id)
         
         # 重新加载关联数据
@@ -864,12 +1020,28 @@ class UserService:
         '部门': 'department',
         'department': 'department',
         'Department': 'department',
-        '职位': 'position',
+        '岗位': 'position',
         'position': 'position',
         'Position': 'position',
+        '职位': 'roles',
         '角色': 'roles',
         'roles': 'roles',
         'Roles': 'roles',
+        '工号': 'employee_number',
+        'employee_number': 'employee_number',
+        'Employee Number': 'employee_number',
+        '性别': 'gender',
+        'gender': 'gender',
+        '直接上级': 'supervisor',
+        'supervisor': 'supervisor',
+        '兼职': 'secondary_departments',
+        'secondary_departments': 'secondary_departments',
+        '类型': 'person_category',
+        'person_category': 'person_category',
+        '人员使用状态': 'employment_status',
+        'employment_status': 'employment_status',
+        '用户禁用': 'user_disabled',
+        'user_disabled': 'user_disabled',
     }
 
     @staticmethod
@@ -1082,7 +1254,7 @@ class UserService:
                         else:
                             errors.append({
                                 "row": row_idx,
-                                "error": f"职位 {pos_val} 不存在",
+                                "error": f"岗位 {pos_val} 不存在",
                             })
                             failure_count += 1
                             continue
@@ -1120,6 +1292,63 @@ class UserService:
                             })
                             failure_count += 1
                             continue
+
+                employee_number = normalize_import_employee_number(user_data.get("employee_number"))
+                if employee_number:
+                    try:
+                        await UserService._assert_employee_number_unique(
+                            tenant_id, employee_number
+                        )
+                    except ValidationError as exc:
+                        errors.append({"row": row_idx, "error": str(exc)})
+                        failure_count += 1
+                        continue
+
+                supervisor_id = None
+                if user_data.get("supervisor"):
+                    try:
+                        supervisor_id = await UserService._resolve_supervisor_id(
+                            tenant_id,
+                            None,
+                            supervisor_ref=user_data.get("supervisor"),
+                        )
+                    except ValidationError as exc:
+                        errors.append({"row": row_idx, "error": str(exc)})
+                        failure_count += 1
+                        continue
+
+                secondary_department_ids: List[int] = []
+                secondary_failed = False
+                for sec_name in split_import_list(user_data.get("secondary_departments")):
+                    sec_dept = await UserImportReferenceService.lookup_department(
+                        tenant_id, sec_name
+                    )
+                    if not sec_dept:
+                        errors.append(
+                            {"row": row_idx, "error": f"兼职部门 {sec_name} 不存在"}
+                        )
+                        failure_count += 1
+                        secondary_failed = True
+                        break
+                    if department_id and sec_dept.id == department_id:
+                        errors.append(
+                            {"row": row_idx, "error": f"兼职部门 {sec_name} 不得与主部门相同"}
+                        )
+                        failure_count += 1
+                        secondary_failed = True
+                        break
+                    secondary_department_ids.append(sec_dept.id)
+                if secondary_failed:
+                    continue
+
+                is_active = True
+                disabled = parse_import_user_disabled(user_data.get("user_disabled"))
+                if disabled is not None:
+                    is_active = disabled
+
+                gender = parse_import_gender(user_data.get("gender"))
+                person_category = (user_data.get("person_category") or "").strip() or None
+                employment_status = (user_data.get("employment_status") or "").strip() or None
                 
                 from core.domain.security.password_policy import validate_login_password
                 from core.services.security.password_policy_service import PasswordPolicyService
@@ -1133,6 +1362,7 @@ class UserService:
                         "username": user_data.get("username"),
                         "full_name": user_data.get("full_name"),
                         "phone": user_data.get("phone"),
+                        "employee_number": employee_number,
                     },
                 )
                 password_changed_at = resolve_business_datetime()
@@ -1153,7 +1383,12 @@ class UserService:
                     phone=user_data.get('phone'),
                     department_id=department_id,
                     position_id=position_id,
-                    is_active=True,
+                    employee_number=employee_number,
+                    gender=gender,
+                    supervisor_id=supervisor_id,
+                    person_category=person_category,
+                    employment_status=employment_status,
+                    is_active=is_active,
                     password_changed_at=password_changed_at,
                     must_change_password=False,
                     **create_audit,
@@ -1163,6 +1398,13 @@ class UserService:
                 if role_ids:
                     roles = await Role.filter(id__in=role_ids).all()
                     await user.roles.add(*roles)
+
+                await UserDepartmentAssignmentService.replace_assignments(
+                    tenant_id,
+                    user.id,
+                    department_id,
+                    secondary_department_ids,
+                )
                 
                 success_count += 1
                 
@@ -1237,7 +1479,26 @@ class UserService:
             writer = csv.writer(csvfile)
             
             # 写入表头
-            headers = ['用户名', '邮箱', '姓名', '手机号', '部门', '职位', '角色', '状态', '组织管理员', '最后登录', '创建时间']
+            headers = [
+                '用户名',
+                '工号',
+                '姓名',
+                '手机号码',
+                '性别',
+                '部门',
+                '岗位',
+                '职位',
+                '兼职',
+                '直接上级',
+                '类型',
+                '人员使用状态',
+                '用户禁用',
+                '邮箱',
+                '状态',
+                '组织管理员',
+                '最后登录',
+                '创建时间',
+            ]
             writer.writerow(headers)
             
             # 写入数据
@@ -1267,14 +1528,42 @@ class UserService:
                     else:
                         created_at_str = str(user_dict['created_at'])
                 
+                secondaries = await UserDepartmentAssignmentService.list_secondary_departments(
+                    tenant_id, int(user_dict["id"])
+                )
+                secondary_names = ", ".join(d.name for d in secondaries if d.name)
+                supervisor_label = ""
+                sup_id = getattr(
+                    await User.get_or_none(id=int(user_dict["id"]), tenant_id=tenant_id),
+                    "supervisor_id",
+                    None,
+                )
+                if sup_id:
+                    sup = await User.get_or_none(id=int(sup_id), tenant_id=tenant_id)
+                    if sup:
+                        supervisor_label = sup.employee_number or sup.username
+
+                gender_label = user_dict.get("gender") or ""
+                if gender_label == "male":
+                    gender_label = "男"
+                elif gender_label == "female":
+                    gender_label = "女"
+
                 row = [
                     user_dict.get('username', ''),
-                    user_dict.get('email', ''),
+                    user_dict.get('employee_number', '') or '',
                     user_dict.get('full_name', ''),
                     user_dict.get('phone', ''),
+                    gender_label,
                     department_name,
                     position_name,
                     role_names,
+                    secondary_names,
+                    supervisor_label,
+                    user_dict.get('person_category', '') or '',
+                    user_dict.get('employment_status', '') or '',
+                    '是' if not user_dict.get('is_active') else '否',
+                    user_dict.get('email', ''),
                     '启用' if user_dict.get('is_active') else '禁用',
                     '是' if user_dict.get('is_tenant_admin') else '否',
                     last_login_str,

@@ -39,6 +39,9 @@ class MaterialStockMovement(BaseModel):
     base_quantity = fields.DecimalField(
         max_digits=18, decimal_places=4, null=True, description="有符号基本单位数量（出库负、入库正）"
     )
+    aux_quantity = fields.DecimalField(
+        max_digits=18, decimal_places=4, null=True, description="有符号辅助单位数量（出库负、入库正）"
+    )
     qty_before = fields.DecimalField(
         max_digits=18, decimal_places=4, null=True, description="变动前库存单位余额"
     )

@@ -133,6 +133,7 @@ import { PurchaseReceiptIqcReviewModal } from './PurchaseReceiptIqcReviewModal';
 import PurchaseReceiptCreateModal from './PurchaseReceiptCreateModal';
 import FinishedGoodsReceiptCreateModal from './FinishedGoodsReceiptCreateModal';
 import OtherInboundEditModal from './OtherInboundEditModal';
+import { ROUTES } from '../../../constants/routes';
 import { fetchCustomerMaterialIqcEnsure } from './inboundCustomerMaterialIqcGate';
 import { CustomerMaterialIqcReviewModal } from './CustomerMaterialIqcReviewModal';
 import {
@@ -165,6 +166,7 @@ import {
 } from './inboundHubTypes';
 import { toApiBusinessDocumentDateTime } from '../../../../../utils/formDate';
 import { inboundReceiptTypeMarkerValueEnum, renderInboundReceiptTypeMarkerTag } from '../shared/warehouseMarkerTags';
+import { readExternalWithdrawMessage } from '../shared/externalWithdrawMessage';
 import {
   normalizeInboundHubDetail,
   resolveInboundHubDetailItems,
@@ -843,10 +845,23 @@ const InboundPage: React.FC<InboundHubPageProps> = ({
   const isEditableOtherInbound = (order?: InboundOrder | null) =>
     order?.receipt_type === 'other_inbound' && isInboundEditable(order);
 
+  const isEditableMaterialReturn = (order?: InboundOrder | null) =>
+    order?.receipt_type === 'material_return' && isInboundEditable(order);
+
+  const isEditableFinishedGoodsReceipt = (order?: InboundOrder | null) =>
+    order?.receipt_type === 'finished_goods' && isInboundEditable(order);
+
   const isInboundHubEditable = (order?: InboundOrder | null) =>
-    isEditablePurchaseReceipt(order) || isEditableOtherInbound(order);
+    isEditablePurchaseReceipt(order) ||
+    isEditableOtherInbound(order) ||
+    isEditableMaterialReturn(order) ||
+    isEditableFinishedGoodsReceipt(order);
 
   const handleEdit = useCallback((record: InboundOrder) => {
+    if (record.receipt_type === 'material_return' && record.id != null) {
+      navigate(`${ROUTES.WM_MATERIAL_RETURNS}?editId=${record.id}`);
+      return;
+    }
     inboundDetailLoadSeqRef.current += 1;
     setDetailDrawerVisible(false);
     setDetailLoading(false);
@@ -854,7 +869,7 @@ const InboundPage: React.FC<InboundHubPageProps> = ({
     setCurrentOrder(null);
     setPurchaseReceiptCreateOpen(false);
     setEditModalRecord(record);
-  }, []);
+  }, [navigate]);
 
   const handleEditModalClose = useCallback(() => {
     setEditModalRecord(null);
@@ -1193,16 +1208,19 @@ const InboundPage: React.FC<InboundHubPageProps> = ({
     const isReturn = record.receipt_type === 'production_return';
     const idStr = String(record.id);
     try {
+      let kingdeeWarn: string | undefined;
       if (record.receipt_type === 'finished_goods') {
-        await warehouseApi.finishedGoodsReceipt.withdraw(idStr);
+        kingdeeWarn = readExternalWithdrawMessage(
+          await warehouseApi.finishedGoodsReceipt.withdraw(idStr),
+        );
       } else if (record.receipt_type === 'semi_finished_goods') {
         await warehouseApi.semiFinishedGoodsReceipt.withdraw(idStr);
       } else if (record.receipt_type === 'purchase') {
-        await warehouseApi.purchaseReceipt.withdraw(idStr);
+        kingdeeWarn = readExternalWithdrawMessage(await warehouseApi.purchaseReceipt.withdraw(idStr));
       } else if (record.receipt_type === 'customer_material') {
         await customerMaterialRegistrationApi.withdraw(idStr);
       } else if (record.receipt_type === 'other_inbound') {
-        await warehouseApi.otherInbound.withdraw(idStr);
+        kingdeeWarn = readExternalWithdrawMessage(await warehouseApi.otherInbound.withdraw(idStr));
       } else if (record.receipt_type === 'sales_return') {
         await warehouseApi.salesReturn.withdraw(idStr);
       } else if (record.receipt_type === 'production_return') {
@@ -1216,6 +1234,9 @@ const InboundPage: React.FC<InboundHubPageProps> = ({
           }),
         );
         return;
+      }
+      if (kingdeeWarn) {
+        messageApi.warning(kingdeeWarn);
       }
       messageApi.success(
         isReturn
@@ -2291,10 +2312,35 @@ const InboundPage: React.FC<InboundHubPageProps> = ({
         onContinue={() => void handleFqcReviewContinue()}
       />
       <FinishedGoodsReceiptCreateModal
-        open={finishedGoodsReceiptCreateOpen}
-        receiptKind={productionBlankReceiptKind}
-        onClose={() => setFinishedGoodsReceiptCreateOpen(false)}
+        open={
+          finishedGoodsReceiptCreateOpen || editModalRecord?.receipt_type === 'finished_goods'
+        }
+        receiptKind={
+          editModalRecord?.receipt_type === 'finished_goods'
+            ? 'finished_goods'
+            : productionBlankReceiptKind
+        }
+        receiptId={
+          finishedGoodsReceiptCreateOpen
+            ? null
+            : editModalRecord?.receipt_type === 'finished_goods'
+              ? editModalRecord.id ?? null
+              : null
+        }
+        onClose={() => {
+          setFinishedGoodsReceiptCreateOpen(false);
+          if (editModalRecord?.receipt_type === 'finished_goods') {
+            handleEditModalClose();
+          }
+        }}
         onSuccess={() => {
+          if (
+            !finishedGoodsReceiptCreateOpen &&
+            editModalRecord?.receipt_type === 'finished_goods'
+          ) {
+            handleEditModalSuccess();
+            return;
+          }
           invalidateMenuBadgeCounts();
           actionRef.current?.reload();
         }}

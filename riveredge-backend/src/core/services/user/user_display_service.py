@@ -16,9 +16,15 @@ from infra.models.user import User
 
 class UserDisplayService:
     @staticmethod
-    def format_label(*, full_name: Optional[str], username: Optional[str], user_id: int) -> str:
+    def format_label(
+        *,
+        full_name: Optional[str],
+        username: Optional[str],
+        user_id: int,
+        employee_number: Optional[str] = None,
+    ) -> str:
         name = (full_name or "").strip()
-        login = (username or "").strip()
+        login = (employee_number or "").strip() or (username or "").strip()
         if name and login:
             return f"{name} ({login})"
         if name:
@@ -75,10 +81,12 @@ class UserDisplayService:
             uuid=user.uuid,
             username=user.username,
             full_name=user.full_name,
+            employee_number=user.employee_number,
             label=UserDisplayService.format_label(
                 full_name=user.full_name,
                 username=user.username,
                 user_id=user.id,
+                employee_number=user.employee_number,
             ),
             avatar=user.avatar,
             department_uuid=dept_uuid,

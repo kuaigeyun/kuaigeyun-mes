@@ -203,6 +203,37 @@ def _normalize_optional_datetime(value: Any) -> Optional[datetime]:
     return None
 
 
+def _document_line_dual_quantity_payload(item: Any) -> Dict[str, Any]:
+    """单据行副数量/副单位/行换算率；手工拼 payload 时勿漏（否则编辑回显为空）。"""
+    aux_q = getattr(item, "aux_quantity", None)
+    aux_u = getattr(item, "aux_unit", None)
+    rate = getattr(item, "unit_conversion_rate", None)
+    return {
+        "aux_quantity": float(aux_q) if aux_q is not None else None,
+        "aux_unit": (str(aux_u).strip() or None) if aux_u is not None else None,
+        "unit_conversion_rate": float(rate) if rate is not None else None,
+    }
+
+
+def _document_line_dual_quantity_write_kwargs(item_data: Any) -> Dict[str, Any]:
+    """创建/克隆明细时写入副数量三字段（显式 kwargs 路径，非 model_dump）。"""
+    return {
+        "aux_quantity": getattr(item_data, "aux_quantity", None),
+        "aux_unit": getattr(item_data, "aux_unit", None),
+        "unit_conversion_rate": getattr(item_data, "unit_conversion_rate", None),
+    }
+
+
+def _document_line_dual_quantity_update_fields(line: Any) -> Dict[str, Any]:
+    """编辑明细：仅当请求体显式带了副数量字段时写入（尊重 exclude_unset）。"""
+    fields_set = getattr(line, "model_fields_set", set()) or set()
+    out: Dict[str, Any] = {}
+    for key in ("aux_quantity", "aux_unit", "unit_conversion_rate"):
+        if key in fields_set:
+            out[key] = getattr(line, key, None)
+    return out
+
+
 def _build_purchase_receipt_item_response(item: Any) -> PurchaseReceiptItemResponse:
     """统一采购入库明细响应，兼容历史 serial_numbers/date 存储格式。"""
     payload = {
@@ -219,6 +250,7 @@ def _build_purchase_receipt_item_response(item: Any) -> PurchaseReceiptItemRespo
         "partner_material_code": getattr(item, "partner_material_code", None),
         "partner_material_name": getattr(item, "partner_material_name", None),
         "material_unit": str(getattr(item, "material_unit", "") or ""),
+        **_document_line_dual_quantity_payload(item),
         "receipt_quantity": float(getattr(item, "receipt_quantity", 0) or 0),
         "unit_price": float(getattr(item, "unit_price", 0) or 0),
         "total_amount": float(getattr(item, "total_amount", 0) or 0),
@@ -278,6 +310,7 @@ def _build_sales_return_item_response(item: Any) -> SalesReturnItemResponse:
         "material_name": str(getattr(item, "material_name", "") or ""),
         "material_spec": getattr(item, "material_spec", None),
         "material_unit": str(getattr(item, "material_unit", "") or ""),
+        **_document_line_dual_quantity_payload(item),
         "return_quantity": float(getattr(item, "return_quantity", 0) or 0),
         "unit_price": float(getattr(item, "unit_price", 0) or 0),
         "total_amount": float(getattr(item, "total_amount", 0) or 0),
@@ -327,9 +360,21 @@ def _convert_line_to_posting_quantities(
     aux_quantity: Any = None,
     unit_conversion_rate: Any = None,
     unit_attr: str = "material_unit",
+    confirmation_item: Any = None,
 ):
     """业务行 → 库存单位数量 + 基本单位数量（金蝶双计量过账）。"""
     from apps.kuaizhizao.utils.inventory_posting_utils import convert_line_to_posting_quantities
+    from apps.kuaizhizao.utils.ledger_dual_quantity_utils import resolve_confirmation_ledger_pair
+
+    if confirmation_item is not None and getattr(confirmation_item, "primary_quantity", None) is not None:
+        inv_q, base_q = resolve_confirmation_ledger_pair(
+            material,
+            primary_quantity=confirmation_item.primary_quantity,
+            secondary_quantity_raw=getattr(confirmation_item, "secondary_quantity", None),
+        )
+        from apps.kuaizhizao.utils.inventory_posting_utils import InventoryPostingQuantities
+
+        return InventoryPostingQuantities(inventory_quantity=inv_q, base_quantity=base_q)
 
     if item is not None:
         if material_unit is None:
@@ -362,6 +407,50 @@ async def _load_materials_by_ids(
         deleted_at__isnull=True,
     ).all()
     return {int(m.id): m for m in materials}
+
+
+def _apply_confirm_ledger_quantities_to_item_update(
+    item_update: Dict[str, Any],
+    item_data: Any,
+    *,
+    quantity_field: str,
+) -> None:
+    """确认体 primary/secondary → 行主数量 + aux_quantity（与库存台账口径一致）。"""
+    if getattr(item_data, "primary_quantity", None) is not None:
+        qty = Decimal(str(item_data.primary_quantity))
+        if qty <= 0:
+            raise BusinessLogicError("确认主数量须大于 0")
+        item_update[quantity_field] = qty
+    if getattr(item_data, "secondary_quantity", None) is not None:
+        item_update["aux_quantity"] = Decimal(str(item_data.secondary_quantity))
+
+
+async def _enrich_other_doc_item_responses_ledger(
+    tenant_id: int,
+    items: List[Any],
+    *,
+    quantity_attr: str,
+) -> None:
+    """为其他出入库明细响应补齐 primary_*/secondary_*（与即时库存 API 同口径）。"""
+    from apps.kuaizhizao.utils.ledger_dual_quantity_utils import document_line_ledger_fields
+
+    if not items:
+        return
+    material_ids = [
+        int(getattr(it, "material_id"))
+        for it in items
+        if getattr(it, "material_id", None)
+    ]
+    material_by_id = await _load_materials_by_ids(tenant_id, material_ids)
+    for it in items:
+        mid = int(getattr(it, "material_id", 0) or 0)
+        fields = document_line_ledger_fields(
+            material_by_id.get(mid),
+            line_quantity=getattr(it, quantity_attr, None),
+            aux_quantity=getattr(it, "aux_quantity", None),
+        )
+        for key, value in fields.items():
+            setattr(it, key, value)
 
 
 def _aggregate_warehouse_from_picking_item_rows(
@@ -523,6 +612,7 @@ def _build_sales_delivery_item_response(item: Any) -> SalesDeliveryItemResponse:
         "material_name": str(getattr(item, "material_name", "") or ""),
         "material_spec": getattr(item, "material_spec", None),
         "material_unit": str(getattr(item, "material_unit", "") or ""),
+        **_document_line_dual_quantity_payload(item),
         "delivery_quantity": float(getattr(item, "delivery_quantity", 0) or 0),
         "unit_price": float(getattr(item, "unit_price", 0) or 0),
         "total_amount": float(getattr(item, "total_amount", 0) or 0),
@@ -557,6 +647,7 @@ def _build_production_picking_item_response(item: Any) -> ProductionPickingItemR
         "material_name": str(getattr(item, "material_name", "") or ""),
         "material_spec": getattr(item, "material_spec", None),
         "material_unit": str(getattr(item, "material_unit", "") or ""),
+        **_document_line_dual_quantity_payload(item),
         "required_quantity": float(getattr(item, "required_quantity", 0) or 0),
         "picked_quantity": float(getattr(item, "picked_quantity", 0) or 0),
         "remaining_quantity": float(getattr(item, "remaining_quantity", 0) or 0),
@@ -2161,6 +2252,7 @@ class ProductionPickingService(AppBaseService[ProductionPicking]):
                     material_name=str(item_data.material_name or material.name or ""),
                     material_spec=item_data.material_spec or getattr(material, "specification", None),
                     material_unit=str(item_data.material_unit or material.base_unit or "个"),
+                    **_document_line_dual_quantity_write_kwargs(item_data),
                     required_quantity=req_qty,
                     picked_quantity=Decimal("0"),
                     remaining_quantity=req_qty,
@@ -2509,6 +2601,7 @@ class ProductionPickingService(AppBaseService[ProductionPicking]):
                         item_updates["warehouse_name"] = str(line.warehouse_name).strip()
                     if line.notes is not None:
                         item_updates["notes"] = line.notes
+                    item_updates.update(_document_line_dual_quantity_update_fields(line))
 
                     cleaned_allocs = _clean_outbound_batch_allocations(line.batch_allocations)
                     target_qty = (
@@ -2630,10 +2723,16 @@ class ProductionPickingService(AppBaseService[ProductionPicking]):
 
     async def delete_production_picking(self, tenant_id: int, picking_id: int) -> bool:
         """删除生产领料单（未审核/草稿/已取消可删；审核通过后须先撤销审核）。"""
+        from apps.kuaiconnect.services.document_push.kingdee_im_warehouse_revoke_service import (
+            sync_production_picking_kingdee_after_delete,
+        )
         from apps.kuaizhizao.services.document_action_policy.warehouse_outbound_hub import (
             assert_outbound_hub_delete,
         )
 
+        await sync_production_picking_kingdee_after_delete(
+            tenant_id, picking_id, acting_user_id=0
+        )
         picking = await ProductionPicking.get_or_none(tenant_id=tenant_id, id=picking_id)
         if not picking:
             raise NotFoundError(f"生产领料单不存在: {picking_id}")
@@ -2975,6 +3074,7 @@ class ProductionPickingService(AppBaseService[ProductionPicking]):
                 material_name=item.material_name,
                 material_spec=item.material_spec,
                 material_unit=item.material_unit,
+                **_document_line_dual_quantity_write_kwargs(item),
                 required_quantity=qty,
                 picked_quantity=qty,
                 remaining_quantity=Decimal(0),
@@ -3427,6 +3527,15 @@ class ProductionPickingService(AppBaseService[ProductionPicking]):
         updated_by: int,
     ) -> ProductionPickingResponse:
         """撤回生产领料确认（库存回冲并恢复待领料）。"""
+        from apps.kuaiconnect.services.document_push.kingdee_im_warehouse_revoke_service import (
+            sync_production_picking_kingdee_after_withdraw,
+        )
+
+        kingdee_withdraw_warning = await sync_production_picking_kingdee_after_withdraw(
+            tenant_id,
+            picking_id,
+            acting_user_id=updated_by,
+        )
         async with in_transaction():
             picking = await self.get_production_picking_by_id(tenant_id, picking_id)
 
@@ -3552,6 +3661,8 @@ class ProductionPickingService(AppBaseService[ProductionPicking]):
                         related_wo_id,
                         e,
                     )
+            if kingdee_withdraw_warning:
+                updated_picking.external_withdraw_message = kingdee_withdraw_warning
             return updated_picking
 
     async def quick_pick_from_work_order(
@@ -5632,6 +5743,7 @@ class FinishedGoodsReceiptService(AppBaseService[FinishedGoodsReceipt]):
                         material_spec=getattr(item_data, 'material_spec', None) or enriched[0].get("material_spec"),
                         material_unit=item_data.material_unit,
                         **snap,
+                        **_document_line_dual_quantity_write_kwargs(item_data),
                         receipt_quantity=item_data.receipt_quantity,
                         qualified_quantity=item_data.qualified_quantity,
                         unqualified_quantity=item_data.unqualified_quantity,
@@ -5688,9 +5800,169 @@ class FinishedGoodsReceiptService(AppBaseService[FinishedGoodsReceipt]):
         resp = FinishedGoodsReceiptWithItemsResponse.model_validate(receipt)
         resp.items = [FinishedGoodsReceiptItemResponse.model_validate(i) for i in items]
         from apps.kuaizhizao.services.document_lifecycle_service import get_other_inbound_lifecycle
+        from apps.kuaizhizao.services.document_action_policy.warehouse_inbound_hub import (
+            derive_inbound_hub_capabilities,
+        )
 
         resp.lifecycle = get_other_inbound_lifecycle(receipt)
-        return resp
+        caps = derive_inbound_hub_capabilities(receipt, receipt_type="finished_goods")
+        return resp.model_copy(update={"capabilities": caps})
+
+    async def update_finished_goods_receipt(
+        self,
+        tenant_id: int,
+        receipt_id: int,
+        receipt_data: FinishedGoodsReceiptUpdate,
+        updated_by: int,
+    ) -> FinishedGoodsReceiptWithItemsResponse:
+        """更新成品入库单（待入库可改表头与明细，含副数量）。"""
+        from apps.kuaizhizao.services.document_action_policy.warehouse_inbound_hub import (
+            assert_inbound_hub_capability,
+        )
+
+        async with in_transaction():
+            receipt = await FinishedGoodsReceipt.get_or_none(
+                tenant_id=tenant_id, id=receipt_id, deleted_at__isnull=True
+            )
+            if not receipt:
+                raise NotFoundError(f"成品入库单不存在: {receipt_id}")
+            assert_inbound_hub_capability(receipt, "update", receipt_type="finished_goods")
+
+            user_info = await self.get_user_info(updated_by)
+            dump = receipt_data.model_dump(
+                exclude_unset=True,
+                exclude={"receipt_code", "items", "status", "review_status"},
+            )
+            if dump.get("receipt_time") is not None:
+                dump["receipt_time"] = resolve_business_datetime(dump["receipt_time"])
+            dump["updated_by"] = updated_by
+            dump["updated_by_name"] = user_info.get("name", "")
+            if dump:
+                await FinishedGoodsReceipt.filter(tenant_id=tenant_id, id=receipt_id).update(**dump)
+
+            if receipt_data.items is not None:
+                if not receipt_data.items:
+                    raise ValidationError("入库明细不能为空")
+                await FinishedGoodsReceiptItem.filter(
+                    tenant_id=tenant_id, receipt_id=receipt_id
+                ).delete()
+
+                from apps.master_data.models.material import Material
+                from apps.kuaizhizao.services.batch_serial_helper import ensure_batch_no_for_item
+                from apps.kuaizhizao.utils.document_line_material_snapshot import (
+                    enrich_line_dicts_with_partner_snapshots,
+                    resolve_customer_id_for_finished_goods_receipt,
+                    snapshot_kwargs_for_orm,
+                )
+
+                location_required, _ = await _get_warehouse_policy_flags(tenant_id)
+                refreshed = await FinishedGoodsReceipt.get(tenant_id=tenant_id, id=receipt_id)
+                header_wh_id = int(
+                    getattr(receipt_data, "warehouse_id", None)
+                    or getattr(refreshed, "warehouse_id", 0)
+                    or 0
+                )
+                customer_id = await resolve_customer_id_for_finished_goods_receipt(
+                    tenant_id,
+                    sales_order_id=getattr(refreshed, "sales_order_id", None),
+                )
+                total_quantity = Decimal(0)
+                for item_data in receipt_data.items:
+                    qty = Decimal(str(item_data.receipt_quantity or 0))
+                    if qty <= 0:
+                        raise ValidationError(
+                            f"物料 {item_data.material_code or item_data.material_id} 的入库数量必须大于 0"
+                        )
+                    material = await Material.get_or_none(
+                        tenant_id=tenant_id,
+                        id=item_data.material_id,
+                        deleted_at__isnull=True,
+                    )
+                    batch_number = getattr(item_data, "batch_number", None)
+                    if material:
+                        batch_number = await ensure_batch_no_for_item(
+                            tenant_id=tenant_id,
+                            material=material,
+                            item_data=item_data,
+                            supplier_code=None,
+                        )
+                    material_label = (
+                        getattr(item_data, "material_name", None)
+                        or getattr(item_data, "material_code", None)
+                        or str(item_data.material_id)
+                    )
+                    line_wh_id = int(
+                        getattr(item_data, "warehouse_id", None) or header_wh_id or 0
+                    ) or None
+                    loc_id, loc_code = await _resolve_line_location_pair(
+                        tenant_id,
+                        warehouse_id=line_wh_id,
+                        location_id=getattr(item_data, "location_id", None),
+                        location_code=getattr(item_data, "location_code", None),
+                        material_label=material_label,
+                        direction_label="入库",
+                    )
+                    _validate_location_if_required(
+                        location_required=location_required,
+                        location_id=loc_id,
+                        location_code=loc_code,
+                        scene="成品入库",
+                        material_label=material_label,
+                    )
+                    line_payload = {
+                        "material_id": item_data.material_id,
+                        "material_spec": getattr(item_data, "material_spec", None),
+                    }
+                    enriched = await enrich_line_dicts_with_partner_snapshots(
+                        tenant_id,
+                        partner_type="customer" if customer_id else None,
+                        partner_id=customer_id,
+                        lines=[line_payload],
+                    )
+                    snap = snapshot_kwargs_for_orm(enriched[0])
+                    await FinishedGoodsReceiptItem.create(
+                        tenant_id=tenant_id,
+                        receipt_id=receipt_id,
+                        material_id=item_data.material_id,
+                        material_code=item_data.material_code,
+                        material_name=item_data.material_name,
+                        material_spec=getattr(item_data, "material_spec", None)
+                        or enriched[0].get("material_spec"),
+                        material_unit=item_data.material_unit,
+                        **snap,
+                        **_document_line_dual_quantity_write_kwargs(item_data),
+                        receipt_quantity=qty,
+                        qualified_quantity=Decimal(
+                            str(getattr(item_data, "qualified_quantity", None) or qty)
+                        ),
+                        unqualified_quantity=Decimal(
+                            str(getattr(item_data, "unqualified_quantity", None) or 0)
+                        ),
+                        location_id=loc_id,
+                        location_code=loc_code,
+                        batch_number=batch_number,
+                        expiry_date=getattr(item_data, "expiry_date", None),
+                        quality_status=getattr(item_data, "quality_status", "合格"),
+                        quality_inspection_id=getattr(
+                            item_data, "quality_inspection_id", None
+                        ),
+                        status=getattr(item_data, "status", "待入库") or "待入库",
+                        receipt_time=getattr(item_data, "receipt_time", None),
+                        notes=getattr(item_data, "notes", None),
+                        serial_numbers=(
+                            json.dumps(item_data.serial_numbers)
+                            if isinstance(getattr(item_data, "serial_numbers", None), list)
+                            and item_data.serial_numbers
+                            else getattr(item_data, "serial_numbers", None)
+                        ),
+                    )
+                    total_quantity += qty
+
+                await FinishedGoodsReceipt.filter(tenant_id=tenant_id, id=receipt_id).update(
+                    total_quantity=total_quantity
+                )
+
+        return await self.get_finished_goods_receipt_by_id(tenant_id, receipt_id)
 
     async def list_finished_goods_receipts(
         self, tenant_id: int, skip: int = 0, limit: int = 20, **filters
@@ -5868,11 +6140,11 @@ class FinishedGoodsReceiptService(AppBaseService[FinishedGoodsReceipt]):
             )
 
             # 3. 执行入库确认（更新状态和时间）
-            # 确认未传入库时间时保留建单所选业务时刻，禁止一律写成「此刻」
+            # 优先确认体/单据 receipt_time；皆空则用确认时刻（对齐其他入库，供批号台账入库日）
             confirmer_name = await self.get_user_name(confirmed_by)
             from apps.kuaizhizao.utils.inbound_confirm_helper import (
-                resolve_inbound_confirm_business_time,
                 resolve_inbound_confirm_receiver,
+                resolve_inbound_posting_business_time,
             )
 
             receiver_id, receiver_name = await resolve_inbound_confirm_receiver(
@@ -5880,7 +6152,7 @@ class FinishedGoodsReceiptService(AppBaseService[FinishedGoodsReceipt]):
                 confirmation_data=confirmation_data,
                 get_user_name=self.get_user_name,
             )
-            receipt_time = resolve_inbound_confirm_business_time(
+            receipt_time = resolve_inbound_posting_business_time(
                 confirmation_data,
                 existing_time=getattr(receipt, "receipt_time", None),
             )
@@ -5988,6 +6260,15 @@ class FinishedGoodsReceiptService(AppBaseService[FinishedGoodsReceipt]):
         updated_by: int,
     ) -> FinishedGoodsReceiptWithItemsResponse:
         """撤回已确认的成品入库：冲减即时库存，单据回到待入库。"""
+        from apps.kuaiconnect.services.document_push.kingdee_im_warehouse_revoke_service import (
+            sync_finished_goods_receipt_kingdee_after_withdraw,
+        )
+
+        kingdee_withdraw_warning = await sync_finished_goods_receipt_kingdee_after_withdraw(
+            tenant_id,
+            receipt_id,
+            acting_user_id=updated_by,
+        )
         async with reuse_or_begin_transaction():
             receipt = await FinishedGoodsReceipt.get_or_none(
                 tenant_id=tenant_id, id=receipt_id, deleted_at__isnull=True
@@ -6071,7 +6352,10 @@ class FinishedGoodsReceiptService(AppBaseService[FinishedGoodsReceipt]):
                 logger.error("撤回成品入库-库存冲减失败: %s", e)
                 raise BusinessLogicError(f"撤回失败: {str(e)}")
 
-            return await self.get_finished_goods_receipt_by_id(tenant_id, receipt_id)
+            result = await self.get_finished_goods_receipt_by_id(tenant_id, receipt_id)
+            if kingdee_withdraw_warning:
+                result.external_withdraw_message = kingdee_withdraw_warning
+            return result
 
     @serialize_stock_document("finished_goods_receipt", "receipt_id")
     async def delete_finished_goods_receipt(self, tenant_id: int, receipt_id: int) -> bool:
@@ -6080,6 +6364,13 @@ class FinishedGoodsReceiptService(AppBaseService[FinishedGoodsReceipt]):
         若存在未删除的装箱绑定则禁止删除。
         """
         deletable_statuses = ("草稿", "draft", "DRAFT", "待入库")
+        from apps.kuaiconnect.services.document_push.kingdee_im_warehouse_revoke_service import (
+            sync_finished_goods_receipt_kingdee_after_delete,
+        )
+
+        await sync_finished_goods_receipt_kingdee_after_delete(
+            tenant_id, receipt_id, acting_user_id=0
+        )
         async with reuse_or_begin_transaction():
             receipt = await FinishedGoodsReceipt.filter(
                 tenant_id=tenant_id, id=receipt_id, deleted_at__isnull=True
@@ -6374,6 +6665,15 @@ class FinishedGoodsReceiptService(AppBaseService[FinishedGoodsReceipt]):
         )
         pending = quota["pending"]
         if pending <= 0:
+            fqc_rem = quota.get("fqc_qualified_remaining")
+            if (
+                fqc_rem is not None
+                and float(fqc_rem) <= 0
+                and float(quota.get("received") or 0) <= 0
+            ):
+                raise BusinessLogicError(
+                    "须先完成成品检验并产生合格数量后，才能下推成品入库"
+                )
             raise BusinessLogicError(
                 f"工单可入库数量已用尽（计划 {quota['planned']}，已入库 {quota['received']}），无法再次下推入库"
             )
@@ -6588,10 +6888,15 @@ class FinishedGoodsReceiptService(AppBaseService[FinishedGoodsReceipt]):
         )
         hint = None
         fqc_rem = quota.get("fqc_qualified_remaining")
-        if pending <= 0:
-            hint = "工单可入库数量已用尽，无法再取单入库"
-        elif effective_pending <= 0 and fqc_rem is not None:
+        # pending 已含 FQC 合格余量上限；received=0 且 fqc_rem=0 时是「缺检验」不是「已用尽」
+        if (
+            fqc_rem is not None
+            and float(fqc_rem) <= 0
+            and float(quota.get("received") or 0) <= 0
+        ):
             hint = "须先完成成品检验且存在合格数量后才能下推入库"
+        elif pending <= 0:
+            hint = "工单可入库数量已用尽，无法再取单入库"
         elif effective_pending <= 0 and suggested <= 0:
             hint = "暂无质检合格或末道已审报工数量，请手工填写入库数量"
         elif fqc_rem is not None and float(fqc_rem) <= 0:
@@ -7206,6 +7511,7 @@ class SalesDeliveryService(AppBaseService[SalesDelivery]):
                         material_unit=material_unit,
                         **line_snap,
                         delivery_quantity=item_data.delivery_quantity,
+                        **_document_line_dual_quantity_write_kwargs(item_data),
                         unit_price=item_data.unit_price,
                         total_amount=item_data.total_amount,
                         warehouse_id=int(line_wh_id) if line_wh_id else None,
@@ -7697,6 +8003,7 @@ class SalesDeliveryService(AppBaseService[SalesDelivery]):
                         )
                     if line.notes is not None:
                         item_updates["notes"] = line.notes
+                    item_updates.update(_document_line_dual_quantity_update_fields(line))
 
                     cleaned_allocs = _clean_outbound_batch_allocations(line.batch_allocations)
                     effective_serials = (
@@ -7794,12 +8101,18 @@ class SalesDeliveryService(AppBaseService[SalesDelivery]):
     @serialize_stock_document("sales_delivery", "delivery_id")
     async def delete_sales_delivery(self, tenant_id: int, delivery_id: int) -> None:
         """删除销售出库单（软删除：未审核/草稿/已取消可删；审核通过后须先撤销审核）。"""
+        from apps.kuaiconnect.services.document_push.kingdee_im_warehouse_revoke_service import (
+            sync_sales_delivery_kingdee_after_delete,
+        )
         from apps.kuaizhizao.models.delivery_notice import DeliveryNotice
         from apps.kuaizhizao.models.sales_return import SalesReturn
         from apps.kuaizhizao.services.document_action_policy.warehouse_outbound_hub import (
             assert_outbound_hub_delete,
         )
 
+        await sync_sales_delivery_kingdee_after_delete(
+            tenant_id, delivery_id, acting_user_id=0
+        )
         async with reuse_or_begin_transaction():
             delivery = await SalesDelivery.filter(
                 id=delivery_id,
@@ -8141,6 +8454,15 @@ class SalesDeliveryService(AppBaseService[SalesDelivery]):
         updated_by: int,
     ) -> SalesDeliveryResponse:
         """撤回销售出库确认（库存回冲并恢复待出库）。"""
+        from apps.kuaiconnect.services.document_push.kingdee_im_warehouse_revoke_service import (
+            sync_sales_delivery_kingdee_after_withdraw,
+        )
+
+        kingdee_withdraw_warning = await sync_sales_delivery_kingdee_after_withdraw(
+            tenant_id,
+            delivery_id,
+            acting_user_id=updated_by,
+        )
         async with in_transaction():
             delivery = await SalesDelivery.get_or_none(
                 id=delivery_id,
@@ -8267,7 +8589,10 @@ class SalesDeliveryService(AppBaseService[SalesDelivery]):
             delivery.updated_by = updated_by
             delivery.updated_by_name = user_info.get("name", "")
             await delivery.save()
-            return SalesDeliveryResponse.model_validate(delivery)
+            result = SalesDeliveryResponse.model_validate(delivery)
+            if kingdee_withdraw_warning:
+                result.external_withdraw_message = kingdee_withdraw_warning
+            return result
 
     async def pull_from_sales_order(
         self,
@@ -9508,6 +9833,7 @@ class SalesDeliveryService(AppBaseService[SalesDelivery]):
                 material_name=item.material_name,
                 material_spec=item.material_spec,
                 material_unit=item.material_unit,
+                **_document_line_dual_quantity_write_kwargs(item),
                 delivery_quantity=qty,
                 unit_price=item.unit_price,
                 unit_cost=item.unit_cost,
@@ -10391,6 +10717,19 @@ class PurchaseReceiptService(AppBaseService[PurchaseReceipt]):
                 'updated_by': created_by,
                 'updated_by_name': user_info.get("name", ""),
             })
+            from apps.kuaizhizao.utils.kingdee_warehouse_operator_utils import (
+                resolve_document_operator_number,
+            )
+
+            buyer_id = int(receipt_dict.get("buyer_id") or 0)
+            if buyer_id > 0:
+                buyer_op = await resolve_document_operator_number(
+                    tenant_id,
+                    buyer_id,
+                    explicit=receipt_dict.get("buyer_operator_number"),
+                )
+                if buyer_op:
+                    receipt_dict["buyer_operator_number"] = buyer_op
 
             from apps.kuaizhizao.models.purchase_order import PurchaseOrder
             from apps.kuaizhizao.services.document_recognition import resolve_payable_for_downstream
@@ -11998,10 +12337,10 @@ class PurchaseReceiptService(AppBaseService[PurchaseReceipt]):
                             item_update["expiry_date"] = item_data.expiry_date
                         if item_data.manufacturing_date:
                             item_update["manufacturing_date"] = item_data.manufacturing_date
-                        if item_data.receipt_quantity is not None:
-                            qty = Decimal(str(item_data.receipt_quantity))
+                        if item_data.primary_quantity is not None:
+                            qty = Decimal(str(item_data.primary_quantity))
                             if qty <= 0:
-                                raise BusinessLogicError("确认入库数量须大于 0")
+                                raise BusinessLogicError("确认入库主数量须大于 0")
                             item_update["receipt_quantity"] = qty
                             existing = await PurchaseReceiptItem.get_or_none(
                                 tenant_id=tenant_id, id=item_data.item_id, receipt_id=receipt_id
@@ -12124,6 +12463,11 @@ class PurchaseReceiptService(AppBaseService[PurchaseReceipt]):
                 ).all()
                 material_ids = list({int(it.material_id) for it in items if getattr(it, "material_id", None)})
                 material_by_id = await _load_materials_by_ids(tenant_id, material_ids)
+                confirm_by_item_id: Dict[int, Any] = {}
+                if confirmation_data and confirmation_data.items:
+                    confirm_by_item_id = {
+                        int(ci.item_id): ci for ci in confirmation_data.items
+                    }
                 _stock_snap = []
                 for item in items:
                     qty = item.receipt_quantity or Decimal(0)
@@ -12155,11 +12499,13 @@ class PurchaseReceiptService(AppBaseService[PurchaseReceipt]):
                             ).update(**loc_patch)
                             item.location_id = loc_patch["location_id"]
                             item.location_code = loc_patch["location_code"]
+                    confirm_row = confirm_by_item_id.get(int(item.id))
                     posting = _convert_line_to_posting_quantities(
                         quantity=qty,
                         material_unit=getattr(item, "material_unit", None),
                         material=material_by_id.get(item.material_id),
                         item=item,
+                        confirmation_item=confirm_row,
                     )
                     line_wh = await _resolve_purchase_receipt_line_warehouse_id_for_stock(
                         tenant_id, item, receipt
@@ -12272,6 +12618,15 @@ class PurchaseReceiptService(AppBaseService[PurchaseReceipt]):
         updated_by: int,
     ) -> PurchaseReceiptWithItemsResponse:
         """撤回已确认的采购入库：按明细冲减即时库存，单据回到待入库。"""
+        from apps.kuaiconnect.services.document_push.kingdee_purchase_receipt_revoke_service import (
+            sync_purchase_receipt_kingdee_after_withdraw,
+        )
+
+        kingdee_withdraw_warning = await sync_purchase_receipt_kingdee_after_withdraw(
+            tenant_id,
+            receipt_id,
+            acting_user_id=updated_by,
+        )
         async with in_transaction():
             receipt = await PurchaseReceipt.get_or_none(
                 tenant_id=tenant_id, id=receipt_id, deleted_at__isnull=True
@@ -12370,7 +12725,10 @@ class PurchaseReceiptService(AppBaseService[PurchaseReceipt]):
         )
         if po_id > 0:
             await sync_purchase_order_receipt_quantities(tenant_id, po_id)
-        return await self.get_purchase_receipt_by_id(tenant_id, receipt_id)
+        result = await self.get_purchase_receipt_by_id(tenant_id, receipt_id)
+        if kingdee_withdraw_warning:
+            result.external_withdraw_message = kingdee_withdraw_warning
+        return result
 
     @serialize_stock_document("purchase_receipt", "receipt_id")
     async def delete_purchase_receipt(self, tenant_id: int, receipt_id: int) -> bool:
@@ -12380,6 +12738,15 @@ class PurchaseReceiptService(AppBaseService[PurchaseReceipt]):
         撤回确认后残留的入库来源应付单一并清理（有付款/发票则拒绝删除）。
         """
         deletable_statuses = ("草稿", "draft", "DRAFT", "待入库")
+        from apps.kuaiconnect.services.document_push.kingdee_purchase_receipt_revoke_service import (
+            sync_purchase_receipt_kingdee_after_delete,
+        )
+
+        await sync_purchase_receipt_kingdee_after_delete(
+            tenant_id,
+            receipt_id,
+            acting_user_id=0,
+        )
         async with reuse_or_begin_transaction():
             receipt = await PurchaseReceipt.filter(
                 tenant_id=tenant_id, id=receipt_id, deleted_at__isnull=True
@@ -13086,6 +13453,7 @@ class SalesReturnService(AppBaseService[SalesReturn]):
                         material_name=material_name,
                         material_spec=material_spec,
                         material_unit=material_unit,
+                        **_document_line_dual_quantity_write_kwargs(item_data),
                         return_quantity=item_data.return_quantity,
                         unit_price=item_data.unit_price,
                         total_amount=item_data.total_amount,
@@ -15061,6 +15429,7 @@ class SalesReturnService(AppBaseService[SalesReturn]):
                         material_name=material_name,
                         material_spec=material_spec,
                         material_unit=material_unit,
+                        **_document_line_dual_quantity_write_kwargs(item_data),
                         return_quantity=item_data.return_quantity,
                         unit_price=item_data.unit_price,
                         total_amount=item_data.total_amount,
@@ -15540,6 +15909,7 @@ class PurchaseReturnService(AppBaseService[PurchaseReturn]):
                         material_name=item_data.material_name,
                         material_spec=getattr(item_data, 'material_spec', None),
                         material_unit=item_data.material_unit,
+                        **_document_line_dual_quantity_write_kwargs(item_data),
                         return_quantity=item_data.return_quantity,
                         unit_price=item_data.unit_price,
                         total_amount=line_amt,
@@ -17541,6 +17911,7 @@ class PurchaseReturnService(AppBaseService[PurchaseReturn]):
                         material_name=item_data.material_name,
                         material_spec=getattr(item_data, "material_spec", None),
                         material_unit=item_data.material_unit,
+                        **_document_line_dual_quantity_write_kwargs(item_data),
                         return_quantity=item_data.return_quantity,
                         unit_price=item_data.unit_price,
                         total_amount=self._purchase_return_line_amount(
@@ -17737,7 +18108,15 @@ class OtherInboundService(AppBaseService[OtherInbound]):
                     if not str(item_dict.get("material_name") or "").strip():
                         item_dict["material_name"] = getattr(material, "name", "") or ""
                     if not str(item_dict.get("material_unit") or "").strip():
-                        item_dict["material_unit"] = getattr(material, "base_unit", "") or ""
+                        from apps.kuaizhizao.utils.material_unit_utils import (
+                            resolve_material_inventory_unit,
+                        )
+
+                        item_dict["material_unit"] = (
+                            resolve_material_inventory_unit(material)
+                            or getattr(material, "base_unit", "")
+                            or ""
+                        )
 
                     batch_no = await ensure_batch_no_for_item(
                         tenant_id=tenant_id,
@@ -17806,6 +18185,9 @@ class OtherInboundService(AppBaseService[OtherInbound]):
         milestones = await get_document_milestones(inbound.tenant_id, "other_inbound", inbound.id)
         response.lifecycle = get_other_inbound_lifecycle(inbound, milestones=milestones)
         response.items = [OtherInboundItemResponse.model_validate(i) for i in items]
+        await _enrich_other_doc_item_responses_ledger(
+            tenant_id, response.items, quantity_attr="inbound_quantity"
+        )
         return response
 
     async def list_other_inbounds(
@@ -17944,7 +18326,15 @@ class OtherInboundService(AppBaseService[OtherInbound]):
                         if not str(item_dict.get("material_name") or "").strip():
                             item_dict["material_name"] = getattr(material, "name", "") or ""
                         if not str(item_dict.get("material_unit") or "").strip():
-                            item_dict["material_unit"] = getattr(material, "base_unit", "") or ""
+                            from apps.kuaizhizao.utils.material_unit_utils import (
+                                resolve_material_inventory_unit,
+                            )
+
+                            item_dict["material_unit"] = (
+                                resolve_material_inventory_unit(material)
+                                or getattr(material, "base_unit", "")
+                                or ""
+                            )
 
                         batch_no = await ensure_batch_no_for_item(
                             tenant_id=tenant_id,
@@ -17977,6 +18367,13 @@ class OtherInboundService(AppBaseService[OtherInbound]):
     @serialize_stock_document("other_inbound", "inbound_id")
     async def delete_other_inbound(self, tenant_id: int, inbound_id: int) -> bool:
         """删除其他入库单"""
+        from apps.kuaiconnect.services.document_push.kingdee_im_warehouse_revoke_service import (
+            sync_other_inbound_kingdee_after_delete,
+        )
+
+        await sync_other_inbound_kingdee_after_delete(
+            tenant_id, inbound_id, acting_user_id=0
+        )
         async with reuse_or_begin_transaction():
             inbound = await OtherInbound.filter(
                 tenant_id=tenant_id, id=inbound_id
@@ -18127,6 +18524,11 @@ class OtherInboundService(AppBaseService[OtherInbound]):
                             parsed_serials = _parse_serial_numbers(item_data.serial_numbers)
                             if parsed_serials:
                                 serial_nos_by_item_id[int(item_data.item_id)] = parsed_serials
+                        _apply_confirm_ledger_quantities_to_item_update(
+                            item_update,
+                            item_data,
+                            quantity_field="inbound_quantity",
+                        )
 
                         if item_update:
                             await OtherInboundItem.filter(
@@ -18200,6 +18602,11 @@ class OtherInboundService(AppBaseService[OtherInbound]):
                 reload_items = await OtherInboundItem.filter(tenant_id=tenant_id, inbound_id=inbound_id).all()
                 material_ids = list({int(it.material_id) for it in reload_items if getattr(it, "material_id", None)})
                 material_by_id = await _load_materials_by_ids(tenant_id, material_ids)
+                confirm_by_item_id = {
+                    int(row.item_id): row
+                    for row in (confirmation_data.items or [])
+                    if confirmation_data and confirmation_data.items
+                }
                 for item in reload_items:
                     qty = Decimal(str(item.inbound_quantity or 0))
                     if qty <= 0:
@@ -18209,6 +18616,7 @@ class OtherInboundService(AppBaseService[OtherInbound]):
                         material_unit=getattr(item, "material_unit", None),
                         material=material_by_id.get(item.material_id),
                         item=item,
+                        confirmation_item=confirm_by_item_id.get(int(item.id)),
                     )
                     wh_id = getattr(item, "warehouse_id", None) or inbound.warehouse_id
                     await InventoryService._increase_stock_no_atomic(
@@ -18290,6 +18698,15 @@ class OtherInboundService(AppBaseService[OtherInbound]):
         updated_by: int
     ) -> OtherInboundResponse:
         """撤回确认入库"""
+        from apps.kuaiconnect.services.document_push.kingdee_im_warehouse_revoke_service import (
+            sync_other_inbound_kingdee_after_withdraw,
+        )
+
+        kingdee_withdraw_warning = await sync_other_inbound_kingdee_after_withdraw(
+            tenant_id,
+            inbound_id,
+            acting_user_id=updated_by,
+        )
         async with in_transaction():
             inbound = await self.get_other_inbound_by_id(tenant_id, inbound_id)
             if inbound.status != "已入库":
@@ -18354,9 +18771,12 @@ class OtherInboundService(AppBaseService[OtherInbound]):
                 logger.error("撤回其他入库确认-未知错误: %s", e)
                 raise BusinessLogicError(f"系统错误: {str(e)}")
 
-            return OtherInboundResponse.model_validate(
+            result = OtherInboundResponse.model_validate(
                 await OtherInbound.get(tenant_id=tenant_id, id=inbound_id)
             )
+            if kingdee_withdraw_warning:
+                result.external_withdraw_message = kingdee_withdraw_warning
+            return result
 
 
 class OtherOutboundService(AppBaseService[OtherOutbound]):
@@ -18386,6 +18806,11 @@ class OtherOutboundService(AppBaseService[OtherOutbound]):
             dump = outbound_data.model_dump(exclude_unset=True, exclude={"created_by", "items", "outbound_code"})
             if outbound_data.outbound_code:
                 code = outbound_data.outbound_code
+            from apps.kuaizhizao.utils.kingdee_warehouse_operator_utils import (
+                sync_other_outbound_picker_operator_fields,
+            )
+
+            await sync_other_outbound_picker_operator_fields(tenant_id, dump)
 
             outbound = await OtherOutbound.create(
                 tenant_id=tenant_id,
@@ -18416,7 +18841,14 @@ class OtherOutboundService(AppBaseService[OtherOutbound]):
                 if not str(item_dict.get("material_name") or "").strip():
                     item_dict["material_name"] = str(material.name or "").strip()
                 if not str(item_dict.get("material_unit") or "").strip():
-                    item_dict["material_unit"] = str(material.base_unit or "").strip()
+                    from apps.kuaizhizao.utils.material_unit_utils import (
+                        resolve_material_inventory_unit,
+                    )
+
+                    item_dict["material_unit"] = (
+                        resolve_material_inventory_unit(material)
+                        or str(material.base_unit or "").strip()
+                    )
                 if not item_dict.get("material_code") or not item_dict.get("material_name"):
                     raise ValidationError(f"物料 {item_data.material_id} 缺少编码或名称")
                 material_label = item_dict.get("material_name") or item_dict.get("material_code") or "未知物料"
@@ -18496,6 +18928,9 @@ class OtherOutboundService(AppBaseService[OtherOutbound]):
 
         response = OtherOutboundWithItemsResponse.model_validate(outbound)
         response.items = [OtherOutboundItemResponse.model_validate(i) for i in items]
+        await _enrich_other_doc_item_responses_ledger(
+            tenant_id, response.items, quantity_attr="outbound_quantity"
+        )
         response.lifecycle = get_other_outbound_lifecycle(outbound)
         return response
 
@@ -18603,6 +19038,12 @@ class OtherOutboundService(AppBaseService[OtherOutbound]):
                 exclude_unset=True, exclude={"items", "outbound_code"}
             )
             if header_dump:
+                from apps.kuaizhizao.utils.kingdee_warehouse_operator_utils import (
+                    sync_other_outbound_picker_operator_fields,
+                )
+
+                if "picker_id" in header_dump or "picker_operator_number" in header_dump:
+                    await sync_other_outbound_picker_operator_fields(tenant_id, header_dump)
                 header_dump["updated_by"] = updated_by
                 header_dump["updated_by_name"] = user_info["name"]
                 await OtherOutbound.filter(tenant_id=tenant_id, id=outbound_id).update(**header_dump)
@@ -18664,6 +19105,7 @@ class OtherOutboundService(AppBaseService[OtherOutbound]):
                             item_updates["location_id"] = None
                     if line.notes is not None:
                         item_updates["notes"] = line.notes
+                    item_updates.update(_document_line_dual_quantity_update_fields(line))
 
                     cleaned_allocs = _clean_outbound_batch_allocations(line.batch_allocations)
 
@@ -18731,10 +19173,16 @@ class OtherOutboundService(AppBaseService[OtherOutbound]):
 
     async def delete_other_outbound(self, tenant_id: int, outbound_id: int) -> bool:
         """删除其他出库单（未审核/待出库未过审/已取消可删；审核通过后须先撤销审核）。"""
+        from apps.kuaiconnect.services.document_push.kingdee_im_warehouse_revoke_service import (
+            sync_other_outbound_kingdee_after_delete,
+        )
         from apps.kuaizhizao.services.document_action_policy.warehouse_outbound_hub import (
             assert_outbound_hub_delete,
         )
 
+        await sync_other_outbound_kingdee_after_delete(
+            tenant_id, outbound_id, acting_user_id=0
+        )
         outbound = await OtherOutbound.get_or_none(tenant_id=tenant_id, id=outbound_id)
         if not outbound:
             raise NotFoundError(f"其他出库单不存在: {outbound_id}")
@@ -18780,9 +19228,12 @@ class OtherOutboundService(AppBaseService[OtherOutbound]):
                 material_name=item.material_name,
                 material_spec=item.material_spec,
                 material_unit=item.material_unit,
+                **_document_line_dual_quantity_write_kwargs(item),
                 outbound_quantity=qty,
                 unit_price=item.unit_price,
                 total_amount=qty * unit_price,
+                warehouse_id=getattr(item, "warehouse_id", None),
+                warehouse_name=getattr(item, "warehouse_name", None),
                 location_id=item.location_id,
                 location_code=item.location_code,
                 batch_number=batch_no,
@@ -18811,9 +19262,19 @@ class OtherOutboundService(AppBaseService[OtherOutbound]):
                 item_update["location_code"] = item_data.location_code or f"库位{item_data.location_id}"
 
             cleaned_allocs = _clean_outbound_batch_allocations(item_data.batch_allocations)
+            _apply_confirm_ledger_quantities_to_item_update(
+                item_update,
+                item_data,
+                quantity_field="outbound_quantity",
+            )
 
             if len(cleaned_allocs) > 1:
-                target_qty = Decimal(str(item.outbound_quantity or 0))
+                target_raw = (
+                    item_update["outbound_quantity"]
+                    if "outbound_quantity" in item_update
+                    else (item.outbound_quantity or 0)
+                )
+                target_qty = Decimal(str(target_raw))
                 if target_qty <= 0:
                     raise ValidationError(f"物料 {item.material_code} 出库数量须大于 0")
                 await self._split_other_outbound_item_for_batch_allocations(
@@ -18919,6 +19380,11 @@ class OtherOutboundService(AppBaseService[OtherOutbound]):
                 )
                 material_ids = list({int(it.material_id) for it in fresh_items if getattr(it, "material_id", None)})
                 material_by_id = await _load_materials_by_ids(tenant_id, material_ids)
+                confirm_by_item_id = {
+                    int(row.item_id): row
+                    for row in (confirmation_data.items or [])
+                    if confirmation_data and confirmation_data.items
+                }
                 for item in fresh_items:
                     qty = Decimal(str(item.outbound_quantity or 0))
                     if qty <= 0:
@@ -18929,6 +19395,7 @@ class OtherOutboundService(AppBaseService[OtherOutbound]):
                         material_unit=getattr(item, "material_unit", None),
                         material=material_by_id.get(item.material_id),
                         item=item,
+                        confirmation_item=confirm_by_item_id.get(int(item.id)),
                     )
                     await InventoryService._decrease_stock_no_atomic(
                         tenant_id=tenant_id,
@@ -19012,6 +19479,15 @@ class OtherOutboundService(AppBaseService[OtherOutbound]):
         updated_by: int,
     ) -> OtherOutboundResponse:
         """撤回确认出库"""
+        from apps.kuaiconnect.services.document_push.kingdee_im_warehouse_revoke_service import (
+            sync_other_outbound_kingdee_after_withdraw,
+        )
+
+        kingdee_withdraw_warning = await sync_other_outbound_kingdee_after_withdraw(
+            tenant_id,
+            outbound_id,
+            acting_user_id=updated_by,
+        )
         async with in_transaction():
             outbound = await self.get_other_outbound_by_id(tenant_id, outbound_id)
 
@@ -19074,9 +19550,12 @@ class OtherOutboundService(AppBaseService[OtherOutbound]):
                 logger.error("撤回其他出库确认-未知错误: %s", e)
                 raise BusinessLogicError(f"系统错误: {str(e)}")
 
-            return OtherOutboundResponse.model_validate(
+            result = OtherOutboundResponse.model_validate(
                 await OtherOutbound.get(tenant_id=tenant_id, id=outbound_id)
             )
+            if kingdee_withdraw_warning:
+                result.external_withdraw_message = kingdee_withdraw_warning
+            return result
 
 
 class MaterialBorrowService(AppBaseService[MaterialBorrow]):
@@ -19968,10 +20447,71 @@ class MaterialReturnService(AppBaseService[MaterialReturn]):
             raise BusinessLogicError("只能更新待归还状态的还料单")
 
         async with in_transaction():
-            dump = return_data.model_dump(exclude_unset=True, exclude={"return_code"})
+            dump = return_data.model_dump(
+                exclude_unset=True,
+                exclude={"return_code", "items", "audit"},
+            )
             user_info = await self.get_user_info(updated_by)
             dump["updated_by"] = updated_by
             dump["updated_by_name"] = user_info["name"]
+
+            items = getattr(return_data, "items", None)
+            if items is not None:
+                borrow = await MaterialBorrow.get_or_none(
+                    tenant_id=tenant_id,
+                    id=return_obj.borrow_id,
+                    deleted_at__isnull=True,
+                )
+                if not borrow:
+                    raise NotFoundError(f"借料单不存在: {return_obj.borrow_id}")
+                await MaterialReturnItem.filter(tenant_id=tenant_id, return_id=return_id).delete()
+                total_quantity = Decimal(0)
+                for item_data in items:
+                    qty = Decimal(str(item_data.return_quantity))
+                    item_dump = item_data.model_dump(
+                        exclude_unset=True, exclude={"return_quantity", "audit"}
+                    )
+                    borrow_item_id = item_dump.get("borrow_item_id") or getattr(
+                        item_data, "borrow_item_id", None
+                    )
+                    borrow_item = None
+                    if borrow_item_id:
+                        borrow_item = await MaterialBorrowItem.get_or_none(
+                            tenant_id=tenant_id,
+                            id=int(borrow_item_id),
+                            borrow_id=borrow.id,
+                        )
+                    if borrow_item is None and item_dump.get("material_id"):
+                        borrow_item = await MaterialBorrowItem.get_or_none(
+                            tenant_id=tenant_id,
+                            borrow_id=borrow.id,
+                            material_id=int(item_dump["material_id"]),
+                        )
+                    if borrow_item:
+                        if not item_dump.get("batch_number") and borrow_item.batch_number:
+                            item_dump["batch_number"] = borrow_item.batch_number
+                        if not item_dump.get("expiry_date") and borrow_item.expiry_date:
+                            item_dump["expiry_date"] = borrow_item.expiry_date
+                        if not item_dump.get("location_id") and borrow_item.location_id:
+                            item_dump["location_id"] = borrow_item.location_id
+                        if not item_dump.get("location_code") and borrow_item.location_code:
+                            item_dump["location_code"] = borrow_item.location_code
+                        if not item_dump.get("borrow_item_id"):
+                            item_dump["borrow_item_id"] = borrow_item.id
+                    if not item_dump.get("warehouse_id"):
+                        item_dump["warehouse_id"] = return_obj.warehouse_id or borrow.warehouse_id
+                        item_dump["warehouse_name"] = (
+                            return_obj.warehouse_name or borrow.warehouse_name
+                        )
+                    await MaterialReturnItem.create(
+                        tenant_id=tenant_id,
+                        return_id=return_id,
+                        return_quantity=qty,
+                        **item_dump,
+                    )
+                    total_quantity += qty
+                dump["total_quantity"] = total_quantity
+
             await MaterialReturn.filter(tenant_id=tenant_id, id=return_id).update(**dump)
             return MaterialReturnResponse.model_validate(
                 await MaterialReturn.get(tenant_id=tenant_id, id=return_id)

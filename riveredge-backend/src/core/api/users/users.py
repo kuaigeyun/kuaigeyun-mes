@@ -102,6 +102,28 @@ async def _user_to_response(user) -> UserResponse:
         }
         for r in roles_list
     ]
+    supervisor_data = None
+    supervisor_uuid = None
+    if user.supervisor_id:
+        sup = await User.get_or_none(id=int(user.supervisor_id), tenant_id=user.tenant_id)
+        if sup:
+            supervisor_uuid = sup.uuid
+            supervisor_data = {
+                "uuid": sup.uuid,
+                "username": sup.username,
+                "full_name": sup.full_name,
+                "employee_number": sup.employee_number,
+            }
+    from core.services.user.user_department_assignment_service import (
+        UserDepartmentAssignmentService,
+    )
+
+    secondary_rows = await UserDepartmentAssignmentService.list_secondary_departments(
+        int(user.tenant_id), int(user.id)
+    )
+    secondary_departments = [
+        {"uuid": d.uuid, "name": d.name, "code": d.code} for d in secondary_rows
+    ]
     return model_to_response(
         user,
         UserResponse,
@@ -110,6 +132,9 @@ async def _user_to_response(user) -> UserResponse:
         position=position_data,
         position_uuid=position_uuid,
         roles=roles_data,
+        supervisor_uuid=supervisor_uuid,
+        supervisor=supervisor_data,
+        secondary_departments=secondary_departments,
     )
 
 router = APIRouter(prefix="/users", tags=["Core - Users"])
@@ -425,6 +450,12 @@ async def create_user(
             department_uuid=data.department_uuid,
             position_uuid=data.position_uuid,
             role_uuids=data.role_uuids,
+            employee_number=data.employee_number,
+            gender=data.gender,
+            supervisor_uuid=data.supervisor_uuid,
+            person_category=data.person_category,
+            employment_status=data.employment_status,
+            secondary_department_uuids=data.secondary_department_uuids,
             is_active=data.is_active if data.is_active is not None else True,
             is_tenant_admin=data.is_tenant_admin if data.is_tenant_admin is not None else False,
         )
@@ -467,12 +498,7 @@ async def create_user(
         } for role in roles_list]
 
         # 转换为响应格式
-        return model_to_response(
-            user, UserResponse,
-            department=department_data,
-            position=position_data,
-            roles=roles_data
-        )
+        return await _user_to_response(user)
     except ValidationError as e:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,

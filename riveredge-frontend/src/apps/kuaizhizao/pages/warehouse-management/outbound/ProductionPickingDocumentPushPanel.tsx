@@ -3,8 +3,17 @@
  */
 import React, { useCallback, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
+import type { ApplicationConnection } from '../../../../../services/applicationConnection';
 import type { API } from '../../../../../services/apiManagement';
-import { DocumentPushBatchPanel } from '../../../components/DocumentPushBatchPanel';
+import {
+  DocumentPushBatchPanel,
+  type DocumentPushBindActionOption,
+} from '../../../components/DocumentPushBatchPanel';
+import {
+  connectionMatchesApi,
+  createResolveActionApiUuid,
+  matchImWarehouseBindingApi,
+} from '../shared/imKingdeeWarehousePushBinding';
 import { warehouseApi } from '../../../services/production';
 import { renderDocumentStatusTag } from '../../../../../utils/documentLifecycleStatusTag';
 
@@ -24,13 +33,49 @@ export interface ProductionPickingDocumentPushPanelProps {
 }
 
 const PP_KINGDEE_PROFILES = ['kingdee_im_otheroutbill'];
+const PP_FORM_TOKENS = ['otheroutbill', 'im_otheroutbill', '其他出库', '生产领料'];
 const PP_SAVE_API_HINTS = [
   'batch_add_im_otheroutbill_production_picking',
   '生产领料',
   'otheroutbill',
   '其他出库',
   'im_otheroutbill',
+  'batchUnaudit',
+  'batchUnsubmit',
+  'batchDelete',
 ];
+
+function isKingdeeImProductionPickingOtheroutbillAddApi(
+  api: API,
+  connection: ApplicationConnection | undefined,
+): boolean {
+  if (!connectionMatchesApi(api, connection)) return false;
+  const code = String(api.code || '').toLowerCase();
+  const path = String(api.path || '').toLowerCase();
+  const name = String(api.name || '').toLowerCase();
+  const hay = `${code} ${path} ${name}`;
+  if (code.includes('batch_add_im_otheroutbill_production_picking')) {
+    return true;
+  }
+  if (name.includes('生产领料') && (hay.includes('batchadd') || hay.includes('batch_add'))) {
+    return true;
+  }
+  return false;
+}
+
+function matchProductionPickingBindingApi(
+  slot: string,
+  api: API,
+  connection: ApplicationConnection | undefined,
+): boolean {
+  return matchImWarehouseBindingApi(
+    slot,
+    api,
+    connection,
+    PP_FORM_TOKENS,
+    isKingdeeImProductionPickingOtheroutbillAddApi,
+  );
+}
 
 const PUSHABLE_STATUSES = new Set(['已领料', '已确认', 'picked', 'confirmed', 'COMPLETED', 'POSTED']);
 
@@ -98,14 +143,38 @@ export const ProductionPickingDocumentPushPanel: React.FC<ProductionPickingDocum
     [t],
   );
 
-  const bindActionOptions = useMemo(
+  const bindActionOptions = useMemo<DocumentPushBindActionOption[]>(
     () => [
       {
         label: t('app.kuaizhizao.warehouseOutbound.action.confirmPicking'),
         value: 'confirm',
+        apiKeys: ['confirm'],
+      },
+      {
+        label: t('app.kuaizhizao.warehouseOutbound.action.withdraw'),
+        value: 'withdraw',
+        apiKeys: ['withdraw', 'unsubmit'],
+      },
+      {
+        label: t('common.delete'),
+        value: 'delete',
+        apiKeys: ['delete'],
       },
     ],
     [t],
+  );
+
+  const resolveActionApiUuid = useCallback(
+    createResolveActionApiUuid(
+      {
+        confirm: PP_SAVE_API_HINTS,
+        withdraw: ['batchUnaudit', 'unaudit', 'im_otheroutbill'],
+        unsubmit: ['batchUnsubmit', 'unsubmit', 'im_otheroutbill'],
+        delete: ['batchDelete', 'delete', 'im_otheroutbill'],
+      },
+      preferProductionPickingOtheroutbillApiUuid,
+    ),
+    [],
   );
 
   const loadCandidates = useCallback(
@@ -170,12 +239,15 @@ export const ProductionPickingDocumentPushPanel: React.FC<ProductionPickingDocum
       columns={columns}
       getRowLabel={(row) => row.picking_code || String(row.id)}
       loadCandidates={loadCandidates}
-      matchSaveApi={() => true}
+      matchSaveApi={isKingdeeImProductionPickingOtheroutbillAddApi}
+      matchBindingApi={matchProductionPickingBindingApi}
       preferSaveApi={preferProductionPickingOtheroutbillApiUuid}
       saveApiSearchHints={PP_SAVE_API_HINTS}
       loadBinding={loadBinding}
       saveBinding={saveBinding}
       bindActionOptions={bindActionOptions}
+      multiApiTargetRows
+      resolveActionApiUuid={resolveActionApiUuid}
       showScheduleControls={false}
       successCountKey="app.kuaizhizao.documentPush.batch.success"
       partialCountKey="app.kuaizhizao.documentPush.batch.partial"

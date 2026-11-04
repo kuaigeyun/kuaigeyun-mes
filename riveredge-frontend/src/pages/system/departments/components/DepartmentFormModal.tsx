@@ -21,12 +21,7 @@ import {
   CreateDepartmentData,
   UpdateDepartmentData,
 } from '../../../../services/department';
-import {
-  isPresetEntityCode,
-  localizedPresetFormFields,
-  omitPresetLocalizedPayloadFields,
-  resolvePresetDepartmentName,
-} from '../../../../utils/presetEntityI18n';
+import { resolvePresetDepartmentName } from '../../../../utils/presetEntityI18n';
 
 function toTreeData(
   items: DepartmentTreeItem[],
@@ -63,22 +58,16 @@ export const DepartmentFormModal: React.FC<DepartmentFormModalProps> = ({
   deptTreeItems,
   zIndex,
 }) => {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const { message: messageApi } = App.useApp();
   const formRef = useRef<ProFormInstance>();
   const [formLoading, setFormLoading] = useState(false);
-  const [editPresetCode, setEditPresetCode] = useState<string | null>(null);
 
   const isEdit = Boolean(editUuid);
   const deptTreeData = useMemo(() => toTreeData(deptTreeItems, t), [deptTreeItems, t]);
-  const presetDisabledFields = useMemo(
-    () => (isEdit && editPresetCode && isPresetEntityCode('department', editPresetCode) ? ['name'] : []),
-    [isEdit, editPresetCode],
-  );
 
   useEffect(() => {
     if (!open) {
-      setEditPresetCode(null);
       return;
     }
     formRef.current?.resetFields();
@@ -88,15 +77,12 @@ export const DepartmentFormModal: React.FC<DepartmentFormModalProps> = ({
       parent_uuid: initialParentUuid || undefined,
     });
     if (!editUuid) {
-      setEditPresetCode(null);
       return;
     }
     getDepartmentByUuid(editUuid)
       .then((detail: Department) => {
-        const localized = localizedPresetFormFields('department', detail, t);
-        setEditPresetCode(detail.code ?? null);
         formRef.current?.setFieldsValue({
-          name: localized.name,
+          name: detail.name,
           code: detail.code,
           description: detail.description,
           parent_uuid: detail.parent_uuid || undefined,
@@ -108,12 +94,12 @@ export const DepartmentFormModal: React.FC<DepartmentFormModalProps> = ({
       .catch((err: any) => {
         messageApi.error(err?.message || t('common.loadFailed'));
       });
-  }, [open, editUuid, initialParentUuid, messageApi, t, i18n.language]);
+  }, [open, editUuid, initialParentUuid, messageApi, t]);
 
   const handleSubmit = async (values: any) => {
     try {
       setFormLoading(true);
-      let payload = { ...values };
+      const payload = { ...values };
       if (payload.parent_uuid === undefined || payload.parent_uuid === null || payload.parent_uuid === '') {
         payload.parent_uuid = undefined;
       }
@@ -125,7 +111,6 @@ export const DepartmentFormModal: React.FC<DepartmentFormModalProps> = ({
         }
       }
       if (isEdit && editUuid) {
-        payload = omitPresetLocalizedPayloadFields('department', editPresetCode, payload);
         await updateDepartment(editUuid, payload as UpdateDepartmentData);
         messageApi.success(t('common.updateSuccess'));
         onClose();
@@ -168,7 +153,6 @@ export const DepartmentFormModal: React.FC<DepartmentFormModalProps> = ({
         schema={departmentFormSchema}
         isEdit={isEdit}
         treeDataMap={{ parent_uuid: deptTreeData }}
-        disabledFields={presetDisabledFields}
         slots={{
           manager_uuid: (
             <UniUserSelect

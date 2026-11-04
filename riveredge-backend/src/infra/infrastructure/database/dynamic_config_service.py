@@ -133,6 +133,7 @@ class DynamicDatabaseConfigService:
             "core.models.department",
             "core.models.department_dataset_binding",
             "core.models.position",
+            "core.models.user_department_assignment",
             "infra.models.base",
             "infra.models.tenant",
             "infra.models.tenant_config",

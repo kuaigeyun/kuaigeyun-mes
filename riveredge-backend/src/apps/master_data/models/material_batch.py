@@ -111,6 +111,9 @@ class MaterialBatch(BaseModel):
     base_quantity = fields.DecimalField(
         max_digits=18, decimal_places=4, default=0, description="基本单位数量（当前库存）"
     )
+    aux_quantity = fields.DecimalField(
+        max_digits=18, decimal_places=4, default=0, description="辅助单位数量（台账副数量真源）"
+    )
     
     # 批号状态
     STATUS_CHOICES = [

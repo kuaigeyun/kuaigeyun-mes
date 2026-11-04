@@ -9,8 +9,10 @@
 
 import React, { useRef, useState, useEffect, useMemo, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useInvalidateMenuBadgeCounts } from '../../../../../hooks/useInvalidateMenuBadgeCounts';
+import { useResourcePermissions } from '../../../../../hooks/useResourcePermissions';
+import { isInboundEditable, type InboundHubOrder } from '../inbound/inboundHubTypes';
 import { ActionType, ProColumns, ProDescriptionsItemProps, ProFormItem, ProFormTextArea } from '@ant-design/pro-components';
 import { App, Button, Col, Descriptions, Form, InputNumber, Modal, Row, Select, Table, Tag, Typography } from 'antd';
 import { EyeOutlined, CheckCircleOutlined, DeleteOutlined } from '@ant-design/icons';
@@ -86,11 +88,15 @@ interface MaterialReturnDetail extends MaterialReturn {
 
 interface MaterialReturnItem {
   id?: number;
+  borrow_item_id?: number;
   material_id?: number;
   material_code?: string;
   material_name?: string;
   material_unit?: string;
   return_quantity?: number;
+  location_id?: number;
+  location_code?: string;
+  batch_number?: string;
   status?: string;
 }
 
@@ -120,11 +126,15 @@ type ReturnLineTrackingDraft = {
 const MaterialReturnsPage: React.FC = () => {
   const { t } = useTranslation();
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
   const { openPrint, PrintModal } = useKuaizhizaoPrintModal();
   const { message: messageApi } = App.useApp();
   const actionRef = useRef<ActionType>(null);
 
   const invalidateMenuBadgeCounts = useInvalidateMenuBadgeCounts();
+  const returnPerms = useResourcePermissions('kuaizhizao:material-return');
+  const canUpdateReturn = returnPerms.canUpdate ?? false;
+  const [editReturnId, setEditReturnId] = useState<number | null>(null);
   const [detailDrawerVisible, setDetailDrawerVisible] = useState(false);
   const [detailLoading, setDetailLoading] = useState(false);
   const [returnDetail, setReturnDetail] = useState<MaterialReturnDetail | null>(null);
@@ -336,12 +346,75 @@ const MaterialReturnsPage: React.FC = () => {
   };
 
   const handleCreate = () => {
+    setEditReturnId(null);
     setCreateModalVisible(true);
     setSelectedBorrowDetail(null);
     setReturnQuantities({});
     setReturnLineTracking({});
     resetSelectedWarehouseId();
   };
+
+  const openEditReturn = async (record: MaterialReturn) => {
+    if (record.id == null) return;
+    setEditReturnId(record.id);
+    setCreateModalVisible(true);
+    setSelectedBorrowDetail(null);
+    setReturnQuantities({});
+    setReturnLineTracking({});
+    resetSelectedWarehouseId();
+    try {
+      const detail = (await warehouseApi.materialReturn.get(String(record.id))) as MaterialReturnDetail;
+      if (detail.status !== '待归还') {
+        messageApi.warning(t('app.kuaizhizao.warehouseMaterialReturn.msg.editPendingOnly'));
+        setCreateModalVisible(false);
+        setEditReturnId(null);
+        return;
+      }
+      await onBorrowSelect(Number(detail.borrow_id));
+      const qtyMap: Record<number, number> = {};
+      const trackMap: Record<number, ReturnLineTrackingDraft> = {};
+      for (const line of detail.items ?? []) {
+        const borrowItemId = line.borrow_item_id;
+        if (borrowItemId == null) continue;
+        qtyMap[borrowItemId] = Number(line.return_quantity ?? 0);
+        trackMap[borrowItemId] = {
+          location_id: line.location_id,
+          location_code: line.location_code,
+          batch_number: line.batch_number,
+        };
+      }
+      setReturnQuantities(qtyMap);
+      setReturnLineTracking(trackMap);
+      formRef.current?.setFieldsValue({
+        return_code: detail.return_code,
+        borrow_id: detail.borrow_id,
+        returner_id: detail.returner_id,
+        returner_name: detail.returner_name,
+        notes: detail.notes,
+        attachments: detail.attachments,
+      });
+    } catch {
+      messageApi.error(t('app.kuaizhizao.warehouseMaterialReturn.msg.loadDetailFailed'));
+      setCreateModalVisible(false);
+      setEditReturnId(null);
+    }
+  };
+
+  const handledDeepLinkEditIdRef = useRef<string | null>(null);
+  useEffect(() => {
+    const rawEditId = searchParams.get('editId');
+    if (!rawEditId || handledDeepLinkEditIdRef.current === rawEditId) return;
+    const editId = Number(rawEditId);
+    if (!Number.isFinite(editId) || editId <= 0) return;
+    handledDeepLinkEditIdRef.current = rawEditId;
+    void openEditReturn({ id: editId });
+    setSearchParams((prev) => {
+      const next = new URLSearchParams(prev);
+      next.delete('editId');
+      return next;
+    }, { replace: true });
+  }, [searchParams, setSearchParams]);
+
   useNewShortcut(handleCreate);
   const createButtonLabel = useMemo(
     () => withSingleNewShortcutHint(t('app.kuaizhizao.warehouseMaterialReturn.create')),
@@ -394,35 +467,41 @@ const MaterialReturnsPage: React.FC = () => {
     }
     setCreateSubmitting(true);
     try {
-      await warehouseApi.materialReturn.create(
-        {
-          return_code: values.return_code,
-          borrow_id: selectedBorrowDetail.borrow_id,
-          borrow_code: selectedBorrowDetail.borrow_code,
-          warehouse_id: selectedBorrowDetail.warehouse_id,
-          warehouse_name: selectedBorrowDetail.warehouse_name,
-          returner_id: values.returner_id != null ? Number(values.returner_id) : undefined,
-          returner_name: values.returner_name,
-          notes: values.notes,
-          attachments: normalizeDocumentAttachments(values.attachments),
-          items: validItems,
-        },
-        { autoConfirm: andConfirm },
-      );
-      messageApi.success(
-        andConfirm
-          ? t('app.kuaizhizao.warehouseMaterialReturn.msg.createAndConfirmSuccess')
-          : t('app.kuaizhizao.warehouseMaterialReturn.msg.createSuccess'),
-      );
+      const payload = {
+        return_code: values.return_code,
+        borrow_id: selectedBorrowDetail.borrow_id,
+        borrow_code: selectedBorrowDetail.borrow_code,
+        warehouse_id: selectedBorrowDetail.warehouse_id,
+        warehouse_name: selectedBorrowDetail.warehouse_name,
+        returner_id: values.returner_id != null ? Number(values.returner_id) : undefined,
+        returner_name: values.returner_name,
+        notes: values.notes,
+        attachments: normalizeDocumentAttachments(values.attachments),
+        items: validItems,
+      };
+      if (editReturnId != null) {
+        await warehouseApi.materialReturn.update(String(editReturnId), payload);
+        messageApi.success(t('common.saveSuccess'));
+      } else {
+        await warehouseApi.materialReturn.create(payload, { autoConfirm: andConfirm });
+        messageApi.success(
+          andConfirm
+            ? t('app.kuaizhizao.warehouseMaterialReturn.msg.createAndConfirmSuccess')
+            : t('app.kuaizhizao.warehouseMaterialReturn.msg.createSuccess'),
+        );
+      }
       setCreateModalVisible(false);
+      setEditReturnId(null);
       invalidateMenuBadgeCounts();
       actionRef.current?.reload();
     } catch (error: any) {
       messageApi.error(
         error.message
-          || (andConfirm
-            ? t('app.kuaizhizao.warehouseMaterialReturn.msg.createAndConfirmFailed')
-            : t('common.createFailed')),
+          || (editReturnId != null
+            ? t('common.saveFailed')
+            : andConfirm
+              ? t('app.kuaizhizao.warehouseMaterialReturn.msg.createAndConfirmFailed')
+              : t('common.createFailed')),
       );
       throw error;
     } finally {
@@ -608,6 +687,19 @@ const MaterialReturnsPage: React.FC = () => {
           const actions: React.ReactNode[] = [
             <Button {...rowActionKind('read')} key="detail" onClick={() => handleDetail(record)} />,
           ];
+          const hubRecord: InboundHubOrder = { ...record, receipt_type: 'material_return' };
+          if (canUpdateReturn && isInboundEditable(hubRecord)) {
+            actions.push(
+              <Button
+                {...rowActionKind('update')}
+                key="edit"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  void openEditReturn(record);
+                }}
+              />,
+            );
+          }
           if (record.status === '待归还') {
             actions.push(
               <ActionConfirmPopconfirm title={t('app.kuaizhizao.warehouseMaterialReturn.confirm.title')} description={t('app.kuaizhizao.warehouseMaterialReturn.confirm.content', { code: record.return_code })} onConfirm={() => executeConfirm(record)}>
@@ -629,7 +721,7 @@ const MaterialReturnsPage: React.FC = () => {
         },
       },
     ], WAREHOUSE_DOC_LIST_FIELD_RANK),
-    [t, materialReturnStatusValueEnum, navigate],
+    [t, materialReturnStatusValueEnum, navigate, canUpdateReturn],
   );
 
   const detailColumns = useMemo(
@@ -904,9 +996,16 @@ const MaterialReturnsPage: React.FC = () => {
       />
 
       <FormModalTemplate
-        title={t('app.kuaizhizao.warehouseMaterialReturn.createModal')}
+        title={
+          editReturnId != null
+            ? t('app.kuaizhizao.warehouseMaterialReturn.editModal')
+            : t('app.kuaizhizao.warehouseMaterialReturn.createModal')
+        }
         open={createModalVisible}
-        onClose={() => setCreateModalVisible(false)}
+        onClose={() => {
+          setCreateModalVisible(false);
+          setEditReturnId(null);
+        }}
         formRef={formRef}
         onFinish={handleCreateSubmit}
         loading={createSubmitting}
@@ -927,9 +1026,11 @@ const MaterialReturnsPage: React.FC = () => {
           </Button>
         }
         extraFooterAfter={
-          <Button type="primary" loading={createSubmitting} onClick={() => void handleCreateAndConfirm()}>
-            {t('app.kuaizhizao.warehouseMaterialReturn.action.saveAndConfirm')}
-          </Button>
+          editReturnId == null ? (
+            <Button type="primary" loading={createSubmitting} onClick={() => void handleCreateAndConfirm()}>
+              {t('app.kuaizhizao.warehouseMaterialReturn.action.saveAndConfirm')}
+            </Button>
+          ) : null
         }
         width={MODAL_CONFIG.LARGE_WIDTH}
         grid={false}
@@ -940,7 +1041,7 @@ const MaterialReturnsPage: React.FC = () => {
               pageCode="kuaizhizao-warehouse-material-return"
               name="return_code"
               label={t('app.kuaizhizao.warehouseMaterialReturn.field.returnCode')}
-              autoGenerateOnCreate={true}
+              autoGenerateOnCreate={editReturnId == null}
               showGenerateButton={false}
               context={{}}
             />
@@ -955,6 +1056,7 @@ const MaterialReturnsPage: React.FC = () => {
                 placeholder={t('app.kuaizhizao.warehouseMaterialReturn.field.selectBorrowPlaceholder')}
                 showSearch
                 allowClear
+                disabled={editReturnId != null}
                 loading={borrowLoading}
                 style={{ width: '100%' }}
                 options={borrowList.map((b: any) => ({

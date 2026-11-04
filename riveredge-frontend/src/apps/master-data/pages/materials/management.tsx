@@ -38,6 +38,7 @@ import {
   Form,
   InputNumber,
   Tabs,
+  Dropdown,
 } from 'antd'
 import {
   ArrowLeftOutlined,
@@ -64,6 +65,9 @@ import {
   SettingOutlined,
   QuestionCircleOutlined,
   SafetyCertificateOutlined,
+  DownOutlined,
+  ToolOutlined,
+  HeartOutlined,
 } from '@ant-design/icons'
 import {
   ActionType,
@@ -98,6 +102,49 @@ function renderMaterialGroupFolderIcon(props: { expanded: boolean; isLeaf: boole
   )
 }
 
+/** 物料列表右侧「其他同步」：随 UniTable 窄栏收成图标按钮 */
+function MaterialOtherSyncDropdown(props: {
+  onMultiUnitSync: () => void
+  onBatchManageSync: () => void
+}) {
+  const { t } = useTranslation()
+  const iconOnly = useUniTableDataActionIconOnly()
+  const label = t('app.master-data.materials.otherSyncMenu')
+  const trigger = (
+    <Button icon={<SyncOutlined />} aria-label={label}>
+      {iconOnly ? null : (
+        <>
+          {label}
+          <DownOutlined style={{ fontSize: 10, marginLeft: 4, opacity: 0.75 }} />
+        </>
+      )}
+    </Button>
+  )
+  return (
+    <Dropdown
+      trigger={['click']}
+      menu={{
+        items: [
+          {
+            key: 'multiUnitSync',
+            icon: <SyncOutlined />,
+            label: t('app.master-data.materials.multiUnitSyncMenu'),
+            onClick: props.onMultiUnitSync,
+          },
+          {
+            key: 'batchManageSync',
+            icon: <TagsOutlined />,
+            label: t('app.master-data.materials.batchManageSyncMenu'),
+            onClick: props.onBatchManageSync,
+          },
+        ],
+      }}
+    >
+      {iconOnly ? <Tooltip title={label}>{trigger}</Tooltip> : trigger}
+    </Dropdown>
+  )
+}
+
 // 导入现有组件
 import SafeProFormSelect from '../../../../components/safe-pro-form-select'
 import { UniTable, type UniTableRequestMeta} from '../../../../components/uni-table'
@@ -121,11 +168,12 @@ import {
 import { MaterialForm } from '../../components/MaterialForm'
 import MaterialSyncFromSourceModal from '../../components/MaterialSyncFromSourceModal'
 import MaterialMultiUnitSyncFromSourceModal from '../../components/MaterialMultiUnitSyncFromSourceModal'
+import MaterialBatchManageSyncFromSourceModal from '../../components/MaterialBatchManageSyncFromSourceModal'
 import MaterialGroupSyncFromSourceModal from '../../components/MaterialGroupSyncFromSourceModal'
 import MaterialDocumentPushPanel from '../../components/MaterialDocumentPushPanel'
 import { SyncFreshnessBadge } from '../../../../components/sync-from-source-modal/SyncFreshnessBadge'
-import { UniSyncButton } from '../../../../components/uni-sync'
 import { SyncPushHubButton } from '../../../../components/sync-push-hub'
+import { useUniTableDataActionIconOnly } from '../../../../components/uni-table/dataActionIconOnlyContext'
 import { useToolbarSyncPushFlags } from '../../../../hooks/useToolbarSyncPushFlags'
 import { MaterialGroupFormModal } from '../../components/MaterialGroupFormModal'
 import { DEFAULT_MATERIAL_BASE_UNIT } from '../../constants/materialDefaults'
@@ -147,6 +195,7 @@ import type { VariantAttributeDefinition } from '../../types/variant-attribute'
 import FabricationRawMaterialWizard from '../../components/FabricationRawMaterialWizard'
 import { MaterialHealthAssistantTrigger } from '../../../../components/material-health/MaterialHealthAssistantTrigger';
 import { MaterialDedupConfigTrigger } from '../../components/MaterialDedupAssistant'
+import { useKuaiaiEntryAvailable } from '../../../../hooks/useKuaiaiEntryAvailable'
 import {
   fabricationMaterialNeedsRawMaterialSetup,
   isFabricationFromValues,
@@ -295,7 +344,6 @@ import {
   materialApi,
   materialGroupApi,
   getMaterialSyncBinding,
-  getMaterialMultiUnitSyncBinding,
   getMaterialGroupSyncBinding,
 } from '../../services/material'
 import { customerApi, unwrapSupplyPagedList } from '../../services/supply-chain'
@@ -704,11 +752,10 @@ const MaterialsManagementPage: React.FC = () => {
   const [importModalVisible, setImportModalVisible] = useState(false)
   const [groupSyncModalVisible, setGroupSyncModalVisible] = useState(false)
   const [multiUnitSyncModalVisible, setMultiUnitSyncModalVisible] = useState(false)
+  const [batchManageSyncModalVisible, setBatchManageSyncModalVisible] = useState(false)
   const [syncFreshnessKey, setSyncFreshnessKey] = useState(0)
-  const [multiUnitSyncFreshnessKey, setMultiUnitSyncFreshnessKey] = useState(0)
   const [groupSyncFreshnessKey, setGroupSyncFreshnessKey] = useState(0)
   const loadMaterialSyncBinding = useCallback(() => getMaterialSyncBinding(), [])
-  const loadMaterialMultiUnitSyncBinding = useCallback(() => getMaterialMultiUnitSyncBinding(), [])
   const loadMaterialGroupSyncBinding = useCallback(() => getMaterialGroupSyncBinding(), [])
 
   const resolveMaterialIdsFromRowKeys = useCallback((keys: React.Key[]): number[] => {
@@ -735,7 +782,10 @@ const MaterialsManagementPage: React.FC = () => {
   }, [])
 
   const handleMultiUnitSyncComplete = useCallback(() => {
-    setMultiUnitSyncFreshnessKey((key) => key + 1)
+    actionRef.current?.reload()
+  }, [])
+
+  const handleBatchManageSyncComplete = useCallback(() => {
     actionRef.current?.reload()
   }, [])
 
@@ -791,6 +841,9 @@ const MaterialsManagementPage: React.FC = () => {
   const [rewriteMainCodesSubmitting, setRewriteMainCodesSubmitting] = useState(false)
   const [rewriteMainCodesScope, setRewriteMainCodesScope] = useState<'selected' | 'group'>('selected')
   const [rewriteResetSequence, setRewriteResetSequence] = useState(false)
+  const [materialDedupOpen, setMaterialDedupOpen] = useState(false)
+  const [materialHealthOpen, setMaterialHealthOpen] = useState(false)
+  const kuaiaiAvailable = useKuaiaiEntryAvailable()
   const [bulkTrackingMode, setBulkTrackingMode] = useState<'enable' | 'disable'>('enable')
   const [bulkApplyBatch, setBulkApplyBatch] = useState(true)
   const [bulkApplySerial, setBulkApplySerial] = useState(true)
@@ -4625,11 +4678,6 @@ const MaterialsManagementPage: React.FC = () => {
                     <Button type="primary" icon={<PlusOutlined />} onClick={handleCreateMaterial}>
                       {t('app.master-data.materials.createMaterial') + NEW_SHORTCUT_HINT}
                     </Button>
-                    {trialRunMode && (
-                    <Button icon={<RedoOutlined />} onClick={handleOpenRewriteMainCodes}>
-                      {t('app.master-data.materials.rewriteMainCodes')}
-                    </Button>
-                    )}
                     <UniBatchSplitToolbar
                       selectedRowKeys={selectedRowKeys}
                       onDelete={executeBatchDelete}
@@ -4683,8 +4731,54 @@ const MaterialsManagementPage: React.FC = () => {
                         },
                       ]}
                     />
-                    <MaterialDedupConfigTrigger customFields={customFields} />
+                    <Dropdown
+                      trigger={['click']}
+                      menu={{
+                        items: [
+                          ...(trialRunMode
+                            ? [
+                                {
+                                  key: 'rewriteMainCodes',
+                                  icon: <RedoOutlined />,
+                                  label: t('app.master-data.materials.rewriteMainCodes'),
+                                  onClick: () => handleOpenRewriteMainCodes(),
+                                },
+                              ]
+                            : []),
+                          {
+                            key: 'materialDedup',
+                            icon: <SafetyCertificateOutlined />,
+                            label: t('app.master-data.materialDedup.trigger'),
+                            onClick: () => setMaterialDedupOpen(true),
+                          },
+                          ...(kuaiaiAvailable
+                            ? [
+                                {
+                                  key: 'materialHealth',
+                                  icon: <HeartOutlined />,
+                                  label: t('app.kuaiai.materialHealth.trigger'),
+                                  onClick: () => setMaterialHealthOpen(true),
+                                },
+                              ]
+                            : []),
+                        ],
+                      }}
+                    >
+                      <Button icon={<ToolOutlined />}>
+                        {t('app.master-data.materials.toolsMenu')}
+                        <DownOutlined style={{ fontSize: 10, marginLeft: 4, opacity: 0.75 }} />
+                      </Button>
+                    </Dropdown>
+                    <MaterialDedupConfigTrigger
+                      hideTrigger
+                      customFields={customFields}
+                      open={materialDedupOpen}
+                      onOpenChange={setMaterialDedupOpen}
+                    />
                     <MaterialHealthAssistantTrigger
+                      hideTrigger
+                      open={materialHealthOpen}
+                      onOpenChange={setMaterialHealthOpen}
                       groupId={healthCheckGroupId}
                       onOpenMaterial={handleOpenMaterialForEdit}
                     />
@@ -4785,15 +4879,10 @@ const MaterialsManagementPage: React.FC = () => {
                             )}
                           />
                           {toolbarSyncPush.syncEnabled ? (
-                            <SyncFreshnessBadge
-                              getBinding={loadMaterialMultiUnitSyncBinding}
-                              refreshKey={multiUnitSyncFreshnessKey}
-                            >
-                              <UniSyncButton
-                                buttonText={t('app.master-data.materials.multiUnitSync')}
-                                onSync={() => setMultiUnitSyncModalVisible(true)}
-                              />
-                            </SyncFreshnessBadge>
+                            <MaterialOtherSyncDropdown
+                              onMultiUnitSync={() => setMultiUnitSyncModalVisible(true)}
+                              onBatchManageSync={() => setBatchManageSyncModalVisible(true)}
+                            />
                           ) : null}
                         </Space>
                       )
@@ -5889,6 +5978,11 @@ const MaterialsManagementPage: React.FC = () => {
         open={multiUnitSyncModalVisible}
         onClose={() => setMultiUnitSyncModalVisible(false)}
         onComplete={handleMultiUnitSyncComplete}
+      />
+      <MaterialBatchManageSyncFromSourceModal
+        open={batchManageSyncModalVisible}
+        onClose={() => setBatchManageSyncModalVisible(false)}
+        onComplete={handleBatchManageSyncComplete}
       />
 
     </>

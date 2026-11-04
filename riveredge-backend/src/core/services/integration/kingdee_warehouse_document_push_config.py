@@ -170,6 +170,32 @@ def _haystack(api: Any) -> str:
     return f"{getattr(api, 'path', '')} {getattr(api, 'code', '')} {getattr(api, 'name', '')}".lower()
 
 
+_IM_OPERATE_SLOT_PATH_MARKERS: Dict[str, tuple[str, ...]] = {
+    "withdraw": ("batchunaudit", "billbatchunaudit"),
+    "unsubmit": ("batchunsubmit", "billbatchunsubmit"),
+    "delete": ("batchdelete", "billbatchdelete"),
+}
+
+
+def validate_im_operate_api_path(path: str, slot: str, *, doc_label: str = "仓储单据") -> None:
+    """operate 须为 batchUnaudit 等路径；误绑 add/add2 会在苍穹网关 HTTP 404。"""
+    from infra.exceptions.exceptions import BusinessLogicError
+
+    key = str(slot or "").strip()
+    markers = _IM_OPERATE_SLOT_PATH_MARKERS.get(key)
+    if not markers:
+        return
+    hay = str(path or "").lower().replace("_", "").replace("-", "")
+    if any(marker in hay for marker in markers):
+        return
+    slot_label = {"withdraw": "反审核", "unsubmit": "撤销提交", "delete": "删除"}.get(key, key)
+    raise BusinessLogicError(
+        f"金蝶{doc_label}{slot_label}接口路径不正确（当前：{str(path or '').strip() or '空'}）。"
+        f"须绑定开放平台 batch 接口（如 im_purinbill/batchUnaudit），"
+        "勿选采购入库新增 add/add2；并在苍穹开放服务云发布且授权该 API。"
+    )
+
+
 def _compatible_related_for_im_operate(expected: Optional[str]) -> Optional[frozenset[str]]:
     """同一 im_* 对象上，MES 关联单据可与标准出/入库单据共享提交/审核接口。"""
     code = str(expected or "").strip()
@@ -245,6 +271,18 @@ async def attach_im_operate_apis_from_save_binding(
                 out["audit_api_uuid"] = str(api.uuid)
                 if path:
                     out["audit_path"] = path
+            elif "batchunaudit" in hay:
+                out["unaudit_api_uuid"] = str(api.uuid)
+                if path:
+                    out["unaudit_path"] = path
+            elif "batchunsubmit" in hay:
+                out["unsubmit_api_uuid"] = str(api.uuid)
+                if path:
+                    out["unsubmit_path"] = path
+            elif "batchdelete" in hay:
+                out["delete_api_uuid"] = str(api.uuid)
+                if path:
+                    out["delete_path"] = path
     except Exception:
         return out
     return out

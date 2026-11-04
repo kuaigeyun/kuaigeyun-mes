@@ -138,3 +138,24 @@ def test_strip_std_other_outbill_for_production_picking():
     )
     assert "billtype_number" not in out
     assert out["biztype_number"] == "355"
+
+
+validate_im_operate_api_path = _mod.validate_im_operate_api_path
+
+
+def test_validate_im_operate_rejects_add2_path():
+    import pytest
+    from infra.exceptions.exceptions import BusinessLogicError
+
+    with pytest.raises(BusinessLogicError, match="batchUnaudit"):
+        validate_im_operate_api_path(
+            "kapi/v2/fd81/im/im_purinbill/add2",
+            "withdraw",
+        )
+
+
+def test_validate_im_operate_accepts_batch_unaudit():
+    validate_im_operate_api_path(
+        "kapi/v2/im/im_purinbill/batchUnaudit",
+        "withdraw",
+    )

@@ -3,8 +3,17 @@
  */
 import React, { useCallback, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
+import type { ApplicationConnection } from '../../../../../services/applicationConnection';
 import type { API } from '../../../../../services/apiManagement';
-import { DocumentPushBatchPanel } from '../../../components/DocumentPushBatchPanel';
+import {
+  DocumentPushBatchPanel,
+  type DocumentPushBindActionOption,
+} from '../../../components/DocumentPushBatchPanel';
+import {
+  connectionMatchesApi,
+  createResolveActionApiUuid,
+  matchImWarehouseBindingApi,
+} from '../shared/imKingdeeWarehousePushBinding';
 import { warehouseApi } from '../../../services/production';
 import { normalizeWarehouseListResponse } from '../../../utils/warehouseListCore';
 import { renderDocumentStatusTag } from '../../../../../utils/documentLifecycleStatusTag';
@@ -30,27 +39,79 @@ export interface OtherInboundDocumentPushPanelProps {
 
 const OI_DEFAULT_PROFILES: string[] = [];
 const OI_KINGDEE_PROFILES = ['kingdee_im_otherinbill'];
-const OI_SAVE_API_HINTS = ['otherinbill', '其他入库', 'im_otherinbill', 'batch_add_im_otherinbill'];
+const OI_FORM_TOKENS = ['otherinbill', 'im_otherinbill', '其他入库'];
+const OI_SAVE_API_HINTS = [
+  'otherinbill',
+  '其他入库',
+  'im_otherinbill',
+  'batch_add_im_otherinbill',
+  'batchUnaudit',
+  'batchUnsubmit',
+  'batchDelete',
+];
+
+function isFinishedGoodsReceiptApi(api: API): boolean {
+  const code = String(api.code || '').toLowerCase();
+  return (
+    code.includes('finished_goods') ||
+    String(api.name || '').includes('成品入库') ||
+    String(api.name || '').includes('生产完工入库')
+  );
+}
+
+function isKingdeeImOtherinbillBatchAddApi(
+  api: API,
+  connection: ApplicationConnection | undefined,
+): boolean {
+  if (!connectionMatchesApi(api, connection)) return false;
+  if (isFinishedGoodsReceiptApi(api)) return false;
+  const code = String(api.code || '').toLowerCase();
+  const path = String(api.path || '').toLowerCase();
+  const name = String(api.name || '').toLowerCase();
+  const hay = `${code} ${path} ${name}`;
+  if (code.includes('batch_add_im_otherinbill') || code.includes('push_im_otherinbill')) {
+    return true;
+  }
+  const isBatchAdd =
+    path.includes('/batchadd') || hay.includes('batchadd') || hay.includes('batch_add');
+  const isOtherIn =
+    hay.includes('otherinbill') || hay.includes('im_otherinbill') || name.includes('其他入库');
+  return isBatchAdd && isOtherIn;
+}
+
+function matchOtherinbillBindingApi(
+  slot: string,
+  api: API,
+  connection: ApplicationConnection | undefined,
+): boolean {
+  return matchImWarehouseBindingApi(
+    slot,
+    api,
+    connection,
+    OI_FORM_TOKENS,
+    isKingdeeImOtherinbillBatchAddApi,
+    isFinishedGoodsReceiptApi,
+  );
+}
 
 const PUSHABLE_STATUSES = new Set(['已入库', '已完成', 'processed', 'COMPLETED', 'POSTED']);
 
 function preferOtherinbillApiUuid(items: API[]): string | undefined {
   const codeOf = (api: API) => String(api.code || '').toLowerCase();
-  const isFinishedGoodsApi = (api: API) =>
-    codeOf(api).includes('finished_goods') ||
-    String(api.name || '').includes('成品入库') ||
-    String(api.name || '').includes('生产完工入库');
   const preferred =
     items.find((api) => {
       const code = codeOf(api);
-      return code.includes('batch_add_im_otherinbill') && !isFinishedGoodsApi(api);
+      return code.includes('batch_add_im_otherinbill') && !isFinishedGoodsReceiptApi(api);
     }) ||
-    items.find((api) => codeOf(api).includes('push_im_otherinbill') && !isFinishedGoodsApi(api)) ||
+    items.find((api) => codeOf(api).includes('push_im_otherinbill') && !isFinishedGoodsReceiptApi(api)) ||
     items.find(
       (api) =>
-        String(api.path || '').toLowerCase().includes('im_otherinbill') && !isFinishedGoodsApi(api),
+        String(api.path || '').toLowerCase().includes('im_otherinbill') &&
+        !isFinishedGoodsReceiptApi(api),
     ) ||
-    items.find((api) => String(api.name || '').includes('其他入库') && !isFinishedGoodsApi(api)) ||
+    items.find(
+      (api) => String(api.name || '').includes('其他入库') && !isFinishedGoodsReceiptApi(api),
+    ) ||
     items[0];
   return preferred?.uuid;
 }
@@ -115,14 +176,38 @@ export const OtherInboundDocumentPushPanel: React.FC<OtherInboundDocumentPushPan
     [t],
   );
 
-  const bindActionOptions = useMemo(
+  const bindActionOptions = useMemo<DocumentPushBindActionOption[]>(
     () => [
       {
         label: t('app.kuaizhizao.warehouseInbound.action.confirmInbound'),
         value: 'confirm',
+        apiKeys: ['confirm'],
+      },
+      {
+        label: t('app.kuaizhizao.warehouseInbound.action.withdrawInbound'),
+        value: 'withdraw',
+        apiKeys: ['withdraw', 'unsubmit'],
+      },
+      {
+        label: t('common.delete'),
+        value: 'delete',
+        apiKeys: ['delete'],
       },
     ],
     [t],
+  );
+
+  const resolveActionApiUuid = useCallback(
+    createResolveActionApiUuid(
+      {
+        confirm: OI_SAVE_API_HINTS,
+        withdraw: ['batchUnaudit', 'unaudit', 'im_otherinbill'],
+        unsubmit: ['batchUnsubmit', 'unsubmit', 'im_otherinbill'],
+        delete: ['batchDelete', 'delete', 'im_otherinbill'],
+      },
+      preferOtherinbillApiUuid,
+    ),
+    [],
   );
 
   const loadCandidates = useCallback(
@@ -188,11 +273,15 @@ export const OtherInboundDocumentPushPanel: React.FC<OtherInboundDocumentPushPan
       columns={columns}
       getRowLabel={(row) => row.inbound_code || String(row.id)}
       loadCandidates={loadCandidates}
+      matchSaveApi={isKingdeeImOtherinbillBatchAddApi}
+      matchBindingApi={matchOtherinbillBindingApi}
       preferSaveApi={preferOtherinbillApiUuid}
       saveApiSearchHints={OI_SAVE_API_HINTS}
       loadBinding={loadBinding}
       saveBinding={saveBinding}
       bindActionOptions={bindActionOptions}
+      multiApiTargetRows
+      resolveActionApiUuid={resolveActionApiUuid}
       showScheduleControls={false}
       successCountKey="app.kuaizhizao.documentPush.batch.success"
       partialCountKey="app.kuaizhizao.documentPush.batch.partial"

@@ -22,6 +22,7 @@ from apps.kuaizhizao.services.document_action_policy.types import (
 from apps.kuaizhizao.schemas.document_line_dual_quantity import (
     DocumentLineDualQuantitySchemaMixin,
 )
+from apps.kuaizhizao.schemas.ledger_dual_quantity import LedgerDualQuantityReadMixin
 
 
 class DocumentLineMaterialPreview(BaseSchema):
@@ -53,7 +54,7 @@ class ProductionPickingBase(BaseSchema):
     notes: Optional[str] = Field(None, description="备注")
 
 
-class ProductionPickingBlankItemCreate(BaseSchema):
+class ProductionPickingBlankItemCreate(DocumentLineDualQuantitySchemaMixin, BaseSchema):
     """生产领料空白建单明细行"""
     material_id: int = Field(..., description="物料ID")
     material_code: str = Field(..., max_length=50, description="物料编码")
@@ -82,7 +83,7 @@ class OutboundConfirmationBatchAllocation(BaseSchema):
     quantity: float = Field(..., gt=0, description="本批出库数量")
 
 
-class ProductionPickingItemEditLine(BaseSchema):
+class ProductionPickingItemEditLine(DocumentLineDualQuantitySchemaMixin, BaseSchema):
     """生产领料单明细编辑行（确认领料前）"""
     id: int = Field(..., description="明细ID")
     required_quantity: Optional[float] = Field(None, gt=0, description="应领数量")
@@ -126,6 +127,9 @@ class ProductionPickingResponse(ProductionPickingBase):
     lifecycle: Optional[dict] = Field(None, description="生命周期（后端计算，供 UniLifecycleStepper 展示）")
     capabilities: Optional[OutboundHubCapabilities] = Field(
         None, description="业务态 capabilities（出库 Hub，document_action_policy）",
+    )
+    external_withdraw_message: Optional[str] = Field(
+        None, description="撤回领料时苍穹同步失败原因（本地已撤回时仍可能返回）",
     )
 
     class Config:
@@ -207,7 +211,7 @@ class ProductionPickingPullFromMaterialCallRequest(BaseSchema):
 
 # === 生产领料单明细 ===
 
-class ProductionPickingItemBase(BaseSchema):
+class ProductionPickingItemBase(DocumentLineDualQuantitySchemaMixin, BaseSchema):
     """生产领料单明细基础schema"""
     material_id: int = Field(..., description="物料ID")
     material_code: str = Field(..., max_length=50, description="物料编码")
@@ -501,8 +505,13 @@ class FinishedGoodsReceiptCreate(FinishedGoodsReceiptBase):
 
 
 class FinishedGoodsReceiptUpdate(FinishedGoodsReceiptBase):
-    """成品入库单更新schema"""
+    """成品入库单更新schema（待入库可改表头与明细）"""
     receipt_code: Optional[str] = Field(None, max_length=50, description="入库单编码")
+    warehouse_id: Optional[int] = Field(None, description="入库仓库ID")
+    warehouse_name: Optional[str] = Field(None, max_length=100, description="入库仓库名称")
+    items: Optional[List["FinishedGoodsReceiptItemCreate"]] = Field(
+        None, description="入库明细列表（传入时全量替换，仅待入库可改）"
+    )
 
 
 class FinishedGoodsReceiptResponse(FinishedGoodsReceiptBase):
@@ -536,6 +545,9 @@ class FinishedGoodsReceiptResponse(FinishedGoodsReceiptBase):
     external_push_message: Optional[str] = Field(
         None, description="确认入库后外推失败原因（仅确认接口返回）",
     )
+    external_withdraw_message: Optional[str] = Field(
+        None, description="撤回入库时苍穹同步失败原因（本地已撤回时仍可能返回）",
+    )
 
     class Config:
         from_attributes = True
@@ -548,7 +560,7 @@ class FinishedGoodsReceiptWithItemsResponse(FinishedGoodsReceiptResponse):
 
 # === 成品入库单明细 ===
 
-class FinishedGoodsReceiptItemBase(BaseSchema):
+class FinishedGoodsReceiptItemBase(DocumentLineDualQuantitySchemaMixin, BaseSchema):
     """成品入库单明细基础schema"""
     material_id: int = Field(..., description="物料ID")
     material_code: str = Field(..., max_length=50, description="物料编码")
@@ -768,7 +780,7 @@ class SalesDeliveryCreate(SalesDeliveryBase):
     items: Optional[List["SalesDeliveryItemCreate"]] = Field(None, description="出库明细列表")
 
 
-class SalesDeliveryItemEditLine(BaseSchema):
+class SalesDeliveryItemEditLine(DocumentLineDualQuantitySchemaMixin, BaseSchema):
     """销售出库单明细编辑行（确认出库前）"""
     id: int = Field(..., description="明细ID")
     delivery_quantity: Optional[float] = Field(None, gt=0, description="出库数量")
@@ -828,6 +840,9 @@ class SalesDeliveryResponse(SalesDeliveryBase):
     external_push_message: Optional[str] = Field(
         None, description="确认出库后外推失败原因（仅确认接口返回）",
     )
+    external_withdraw_message: Optional[str] = Field(
+        None, description="撤回出库时苍穹同步失败原因（本地已撤回时仍可能返回）",
+    )
 
     class Config:
         from_attributes = True
@@ -840,7 +855,7 @@ class SalesDeliveryWithItemsResponse(SalesDeliveryResponse):
 
 # === 销售出库单明细 ===
 
-class SalesDeliveryItemBase(BaseSchema):
+class SalesDeliveryItemBase(DocumentLineDualQuantitySchemaMixin, BaseSchema):
     """销售出库单明细基础schema"""
     sales_order_item_id: Optional[int] = Field(None, description="销售订单明细ID")
     shipment_notice_item_id: Optional[int] = Field(None, description="发货通知明细ID")
@@ -1089,6 +1104,9 @@ class PurchaseReceiptResponse(PurchaseReceiptBase):
     )
     external_push_message: Optional[str] = Field(
         None, description="确认入库后外推失败原因（仅确认接口返回）",
+    )
+    external_withdraw_message: Optional[str] = Field(
+        None, description="撤回入库时苍穹同步失败原因（本地已撤回时仍可能返回）",
     )
 
     class Config:
@@ -1516,6 +1534,9 @@ class OtherInboundResponse(OtherInboundBase):
     items: Optional[List[DocumentLineMaterialPreview]] = Field(
         None, description="明细物料名预览（列表「明细」列）",
     )
+    external_withdraw_message: Optional[str] = Field(
+        None, description="撤回入库时苍穹同步失败原因（本地已撤回时仍可能返回）",
+    )
 
     class Config:
         from_attributes = True
@@ -1559,8 +1580,8 @@ class OtherInboundItemUpdate(OtherInboundItemBase):
     pass
 
 
-class OtherInboundItemResponse(OtherInboundItemBase):
-    """其他入库单明细响应schema"""
+class OtherInboundItemResponse(LedgerDualQuantityReadMixin, OtherInboundItemBase):
+    """其他入库单明细响应schema（含与库存一致的 primary_*/secondary_*）"""
     id: int = Field(..., description="明细ID")
     tenant_id: int = Field(..., description="租户ID")
     inbound_id: int = Field(..., description="入库单ID")
@@ -1633,7 +1654,7 @@ class OtherOutboundCreate(OtherOutboundBase):
     items: Optional[List["OtherOutboundItemCreate"]] = Field(None, description="出库明细列表")
 
 
-class OtherOutboundItemEditLine(BaseSchema):
+class OtherOutboundItemEditLine(DocumentLineDualQuantitySchemaMixin, BaseSchema):
     """其他出库单明细编辑行（确认出库前）"""
     id: int = Field(..., description="明细ID")
     outbound_quantity: Optional[float] = Field(None, gt=0, description="出库数量")
@@ -1674,6 +1695,9 @@ class OtherOutboundResponse(OtherOutboundBase):
     )
     items: Optional[List[DocumentLineMaterialPreview]] = Field(
         None, description="明细物料名预览（列表「明细」列）",
+    )
+    external_withdraw_message: Optional[str] = Field(
+        None, description="撤回出库时苍穹同步失败原因（本地已撤回时仍可能返回）",
     )
 
     class Config:
@@ -1722,8 +1746,8 @@ class OtherOutboundItemUpdate(OtherOutboundItemBase):
     pass
 
 
-class OtherOutboundItemResponse(OtherOutboundItemBase):
-    """其他出库单明细响应schema"""
+class OtherOutboundItemResponse(LedgerDualQuantityReadMixin, OtherOutboundItemBase):
+    """其他出库单明细响应schema（含与库存一致的 primary_*/secondary_*）"""
     id: int = Field(..., description="明细ID")
     tenant_id: int = Field(..., description="租户ID")
     outbound_id: int = Field(..., description="出库单ID")
@@ -1904,6 +1928,7 @@ class MaterialReturnCreate(MaterialReturnBase):
 class MaterialReturnUpdate(MaterialReturnBase):
     """还料单更新schema"""
     return_code: Optional[str] = Field(None, max_length=50, description="还料单编码")
+    items: Optional[List["MaterialReturnItemCreate"]] = Field(None, description="还料明细列表（待归还时可整单替换）")
 
 
 class MaterialReturnResponse(MaterialReturnBase):
@@ -2025,8 +2050,11 @@ class InboundConfirmationItem(BaseSchema):
     serial_numbers: Optional[List[str]] = Field(None, description="序列号列表")
     expiry_date: Optional[datetime] = Field(None, description="到期日期")
     manufacturing_date: Optional[datetime] = Field(None, description="生产日期")
-    receipt_quantity: Optional[float] = Field(
-        None, gt=0, description="确认时实收数量（可选；具备执行权即可改，无需 update）"
+    primary_quantity: Optional[float] = Field(
+        None, gt=0, description="确认时实收主数量（台账库存单位；可选）"
+    )
+    secondary_quantity: Optional[float] = Field(
+        None, ge=0, description="确认时实收副数量（辅助单位；有固定辅助单位时必填）"
     )
 
 
@@ -2056,6 +2084,12 @@ class OutboundConfirmationItem(BaseSchema):
         description="多批号分摊；确认出库/领料时按批拆明细后扣库存",
     )
     serial_numbers: Optional[List[str]] = Field(None, description="序列号列表")
+    primary_quantity: Optional[float] = Field(
+        None, gt=0, description="确认实发主数量（台账库存单位）"
+    )
+    secondary_quantity: Optional[float] = Field(
+        None, ge=0, description="确认实发副数量（辅助单位；有固定辅助单位时必填）"
+    )
 
 
 class OutboundConfirmationRequest(BaseSchema):

@@ -51,6 +51,7 @@ import type { User } from '../../../../../services/user';
 import { searchUserDisplay } from '../../../../../services/user';
 import {
   displayItemsToUsers,
+  formatUserDisplayLabel,
   normalizeUserDisplayName,
 } from '../../../../../utils/userDisplay';
 import {
@@ -126,6 +127,7 @@ function UserPickField({
   placeholder,
   userList,
   loading,
+  departmentOptions,
 }: {
   name: string;
   nameField: string;
@@ -133,6 +135,7 @@ function UserPickField({
   placeholder: string;
   userList: User[];
   loading: boolean;
+  departmentOptions?: Array<{ value: number; label: string; code?: string }>;
 }) {
   const { t } = useTranslation();
   const form = AntForm.useFormInstance();
@@ -142,7 +145,7 @@ function UserPickField({
   const options = useMemo(() => {
     const base = userList.map((u) => ({
       value: Number(u.id),
-      label: normalizeUserDisplayName(u.full_name || u.username),
+      label: formatUserDisplayLabel(u),
     }));
     const bid =
       pickedId != null && pickedId !== '' && Number.isFinite(Number(pickedId))
@@ -173,10 +176,27 @@ function UserPickField({
           loading={loading}
           style={{ width: '100%' }}
           options={options}
-          onChange={(_val, opt: { label?: React.ReactNode } | undefined) => {
-            form.setFieldsValue({
+          onChange={(val, opt: { label?: React.ReactNode } | undefined) => {
+            const patch: Record<string, unknown> = {
               [nameField]: typeof opt?.label === 'string' ? opt.label : undefined,
-            });
+            };
+            const uid =
+              val != null && val !== '' && Number.isFinite(Number(val)) ? Number(val) : NaN;
+            const picked = Number.isFinite(uid) ? userList.find((u) => Number(u.id) === uid) : undefined;
+            if (departmentOptions?.length && picked?.department?.code) {
+              const hasDept = form.getFieldValue('pick_department_id');
+              if (hasDept == null || hasDept === '') {
+                const row = departmentOptions.find((d) => d.code === picked.department?.code);
+                if (row) {
+                  patch.pick_department_id = row.value;
+                  patch.pick_department_code = row.code;
+                  patch.pick_department_name = row.label.includes(' - ')
+                    ? row.label.split(' - ').slice(1).join(' - ').trim()
+                    : row.label;
+                }
+              }
+            }
+            form.setFieldsValue(patch);
           }}
         />
       </ProFormItem>
@@ -828,6 +848,10 @@ export const ProductionPickingCreateModal: React.FC<ProductionPickingCreateModal
           material_name: String(it.material_name ?? ''),
           material_spec: it.material_spec != null ? String(it.material_spec) : undefined,
           material_unit: String(it.material_unit ?? ''),
+          aux_quantity: it.aux_quantity != null ? Number(it.aux_quantity) : undefined,
+          aux_unit: it.aux_unit != null ? String(it.aux_unit) : undefined,
+          unit_conversion_rate:
+            it.unit_conversion_rate != null ? Number(it.unit_conversion_rate) : undefined,
           required_quantity: qty,
           warehouse_id: Number(it.warehouse_id),
           warehouse_name: String(it.warehouse_name ?? '').trim(),
@@ -898,6 +922,7 @@ export const ProductionPickingCreateModal: React.FC<ProductionPickingCreateModal
             placeholder={t('app.kuaizhizao.warehouseOutbound.field.requesterPlaceholder')}
             userList={users}
             loading={usersLoading}
+            departmentOptions={departmentOptions}
           />
         </Col>
         <Col span={12}>

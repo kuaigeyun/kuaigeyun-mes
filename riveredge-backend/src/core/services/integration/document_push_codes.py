@@ -2,12 +2,13 @@
 
 from __future__ import annotations
 
-from typing import Any, Dict, Optional
+from typing import Any, Dict, Iterable, Optional, Sequence
 
 from loguru import logger
 
 # 默认计量单位：金蝶 FNumber（常见账套「个」= 006）
 DEFAULT_UNIT_NUMBER = "006"
+# 仅目录/接口映射都未命中时的展示名兜底；目录已同步的编码（含字面量 kg）不得再经此改写
 BUILTIN_UNIT_ALIASES: Dict[str, str] = {
     "个": "006",
     "pcs": "006",
@@ -85,27 +86,41 @@ async def load_save_api_unit_code_map(
         return {}
 
 
+def _map_lookup(raw: str, mapping: Dict[str, Any]) -> Optional[str]:
+    if raw in mapping:
+        val = str(mapping.get(raw) or "").strip()
+        return val or None
+    lowered = {str(k).strip().lower(): v for k, v in mapping.items() if str(k).strip()}
+    hit = lowered.get(raw.lower())
+    if hit is None:
+        return None
+    val = str(hit or "").strip()
+    return val or None
+
+
 def apply_unit_code_map(
-    unit: str, unit_code_map: Optional[Dict[str, Any]] = None
+    unit: str,
+    unit_code_map: Optional[Dict[str, Any]] = None,
+    *,
+    use_builtin_aliases: bool = True,
 ) -> str:
-    """接口单位 map + 内置别名 → 目标系统单位编码。不再读取 BusinessConfig。"""
+    """接口单位 map（可选内置别名）→ 目标系统单位编码。不再读取 BusinessConfig。"""
     raw = str(unit or "").strip()
     if not raw:
         return ""
-    mapping: Dict[str, Any] = dict(BUILTIN_UNIT_ALIASES)
     if isinstance(unit_code_map, dict) and unit_code_map:
-        mapping.update(unit_code_map)
-    if raw in mapping:
-        return str(mapping.get(raw) or "").strip() or raw
-    lowered = {str(k).strip().lower(): v for k, v in mapping.items() if str(k).strip()}
-    hit = lowered.get(raw.lower())
-    if hit is not None:
-        return str(hit or "").strip() or raw
+        api_hit = _map_lookup(raw, unit_code_map)
+        if api_hit:
+            return api_hit
+    if use_builtin_aliases:
+        builtin_hit = _map_lookup(raw, BUILTIN_UNIT_ALIASES)
+        if builtin_hit:
+            return builtin_hit
     return raw
 
 
-async def resolve_unit_catalog_code(tenant_id: int, unit_ref: str) -> Optional[str]:
-    """单位编码或名称 → 单位目录 code（常作金蝶 FNumber）。"""
+async def lookup_unit_catalog_code(tenant_id: int, unit_ref: str) -> Optional[str]:
+    """单位编码或名称 → 目录 code；未命中返回 None（不回落原串）。"""
     raw = str(unit_ref or "").strip()
     if not raw:
         return None
@@ -116,15 +131,24 @@ async def resolve_unit_catalog_code(tenant_id: int, unit_ref: str) -> Optional[s
             tenant_id=tenant_id, code=raw, deleted_at__isnull=True
         ).first()
         if unit:
-            return str(unit.code).strip()
+            return str(unit.code).strip() or None
         unit = await MaterialUnit.filter(
             tenant_id=tenant_id, name=raw, deleted_at__isnull=True
         ).first()
         if unit:
-            return str(unit.code).strip()
+            return str(unit.code).strip() or None
     except Exception as exc:
-        logger.warning("resolve unit catalog code failed ref={} err={}", raw, exc)
-    return raw
+        logger.warning("lookup unit catalog code failed ref={} err={}", raw, exc)
+    return None
+
+
+async def resolve_unit_catalog_code(tenant_id: int, unit_ref: str) -> Optional[str]:
+    """单位编码或名称 → 单位目录 code；未命中时回落原串（兼容旧调用）。"""
+    raw = str(unit_ref or "").strip()
+    if not raw:
+        return None
+    hit = await lookup_unit_catalog_code(tenant_id, raw)
+    return hit if hit else raw
 
 
 async def resolve_material_base_unit(tenant_id: int, product_code: Optional[str]) -> Optional[str]:
@@ -133,7 +157,6 @@ async def resolve_material_base_unit(tenant_id: int, product_code: Optional[str]
     if not code:
         return None
     try:
-        from apps.master_data.models.unit import MaterialUnit
         from apps.master_data.services.sync_association_service import find_material_by_code
 
         material = await find_material_by_code(tenant_id, code)
@@ -142,20 +165,56 @@ async def resolve_material_base_unit(tenant_id: int, product_code: Optional[str]
         base = str(getattr(material, "base_unit", None) or "").strip()
         if not base:
             return None
-        unit = await MaterialUnit.filter(
-            tenant_id=tenant_id, code=base, deleted_at__isnull=True
-        ).first()
-        if unit:
-            return str(unit.code).strip()
-        unit = await MaterialUnit.filter(
-            tenant_id=tenant_id, name=base, deleted_at__isnull=True
-        ).first()
-        if unit:
-            return str(unit.code).strip()
-        return base
+        hit = await lookup_unit_catalog_code(tenant_id, base)
+        return hit or base
     except Exception as exc:
         logger.warning("resolve material unit failed code={} err={}", code, exc)
     return None
+
+
+def _iter_unit_refs(*refs: Any) -> Iterable[str]:
+    seen: set[str] = set()
+    for ref in refs:
+        text = str(ref or "").strip()
+        if not text:
+            continue
+        key = text.casefold()
+        if key in seen:
+            continue
+        seen.add(key)
+        yield text
+
+
+async def resolve_push_unit_number(
+    tenant_id: int,
+    *,
+    unit_refs: Sequence[Any],
+    unit_code_map: Optional[Dict[str, Any]] = None,
+    allow_builtin_aliases: bool = True,
+) -> str:
+    """按优先级解析推送单位编码。
+
+    真相链：
+    1. MaterialUnit 目录（code / name）命中 → 用目录 code，**禁止**再套 BUILTIN
+    2. Save 接口 source_type_conversion_map
+    3. （可选）BUILTIN_UNIT_ALIASES
+    4. 原串透传
+    5. DEFAULT_UNIT_NUMBER
+    """
+    refs = list(_iter_unit_refs(*unit_refs))
+    for ref in refs:
+        hit = await lookup_unit_catalog_code(tenant_id, ref)
+        if hit:
+            return hit
+    for ref in refs:
+        mapped = apply_unit_code_map(
+            ref,
+            unit_code_map,
+            use_builtin_aliases=allow_builtin_aliases,
+        )
+        if mapped:
+            return mapped
+    return DEFAULT_UNIT_NUMBER
 
 
 async def resolve_unit_for_push(
@@ -165,31 +224,37 @@ async def resolve_unit_for_push(
     unit_hint: Optional[str] = None,
     base_unit_hint: Optional[str] = None,
     unit_code_map: Optional[Dict[str, Any]] = None,
+    allow_builtin_aliases: bool = True,
 ) -> Dict[str, str]:
     """解析推送用单位编码。
 
     真相链（禁止读 BusinessConfig 单位键）：
     业务单据 unit_hint / 物料主数据 MaterialUnit.code
     → Save 接口 source_type_conversion_map 单位条目
-    → BUILTIN_UNIT_ALIASES
+    →（可选）BUILTIN_UNIT_ALIASES
     → DEFAULT_UNIT_NUMBER
+
+    目录已命中的编码（例如同步下来的字面量 ``kg``）不得再被别名改成 ``004``。
     """
-    unit = str(unit_hint or "").strip()
-    if not unit:
-        unit = await resolve_material_base_unit(tenant_id, product_code) or ""
-    if unit:
-        unit = await resolve_unit_catalog_code(tenant_id, unit) or unit
-    unit = apply_unit_code_map(unit, unit_code_map) if unit else ""
-    if not unit:
-        unit = DEFAULT_UNIT_NUMBER
+    hint = str(unit_hint or "").strip()
+    if not hint:
+        hint = await resolve_material_base_unit(tenant_id, product_code) or ""
+    unit = await resolve_push_unit_number(
+        tenant_id,
+        unit_refs=[hint],
+        unit_code_map=unit_code_map,
+        allow_builtin_aliases=allow_builtin_aliases,
+    )
 
     base_raw = str(base_unit_hint or "").strip()
     if not base_raw:
         base = unit
     else:
-        base = await resolve_unit_catalog_code(tenant_id, base_raw) or base_raw
-        base = apply_unit_code_map(base, unit_code_map) or unit
-        if not base:
-            base = unit
+        base = await resolve_push_unit_number(
+            tenant_id,
+            unit_refs=[base_raw],
+            unit_code_map=unit_code_map,
+            allow_builtin_aliases=allow_builtin_aliases,
+        )
 
     return {"unit_number": unit, "base_unit_number": base}

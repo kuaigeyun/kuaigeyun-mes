@@ -46,10 +46,10 @@ interface InventoryItem {
   texture?: string | null;
   model?: string | null;
   material_unit?: string | null;
-  inventory_unit?: string | null;
-  base_unit?: string | null;
-  quantity: number;
-  base_quantity?: number;
+  primary_unit?: string | null;
+  secondary_unit?: string | null;
+  primary_quantity: number;
+  secondary_quantity?: number;
   in_transit_quantity?: number;
   in_transit_breakdown?: InTransitBreakdown | null;
   alert_status?: string | null;
@@ -66,7 +66,7 @@ interface InventoryItem {
 
 interface InventorySummary {
   total_records: number;
-  total_quantity: number;
+  total_primary_quantity: number;
   in_stock_count: number;
   zero_stock_count: number;
   expired_count: number;
@@ -179,7 +179,7 @@ const InventoryPage: React.FC = () => {
   const inventoryToolbarFilterMountedRef = useRef(false);
   const [summary, setSummary] = useState<InventorySummary | undefined>({
     total_records: 0,
-    total_quantity: 0,
+    total_primary_quantity: 0,
     in_stock_count: 0,
     zero_stock_count: 0,
     expired_count: 0,
@@ -384,22 +384,25 @@ const InventoryPage: React.FC = () => {
             render: (_, r) => renderCell(r.texture),
           },
           {
-            title: t('app.kuaizhizao.warehouseInventory.colInventoryUnit'),
-            dataIndex: 'inventory_unit',
-            key: 'inventory_unit',
+            title: t('app.kuaizhizao.warehouseInventory.colPrimaryUnit'),
+            dataIndex: 'primary_unit',
+            key: 'primary_unit',
             width: 88,
             minWidth: 88,
             uniTableKeepWidth: true,
             resizable: false,
-            align: 'left',
+            align: 'right',
             hideInSearch: true,
             render: (_, r) => (
-              <MaterialUnitLabel value={r.inventory_unit ?? r.material_unit} />
+              <div style={{ textAlign: 'right' }}>
+                <MaterialUnitLabel value={r.primary_unit ?? r.material_unit} />
+              </div>
             ),
           },
           {
-            title: t('app.kuaizhizao.warehouseReports.colStockQty'),
-            dataIndex: 'quantity',
+            title: t('app.kuaizhizao.warehouseInventory.colPrimaryQuantity'),
+            dataIndex: 'primary_quantity',
+            key: 'primary_quantity',
             width: 110,
             minWidth: 110,
             uniTableKeepWidth: true,
@@ -408,7 +411,7 @@ const InventoryPage: React.FC = () => {
             valueType: 'digit',
             sorter: true,
             render: (_, record) => {
-              const qty = Number(record.quantity || 0);
+              const qty = Number(record.primary_quantity || 0);
               return (
                 <span style={{ color: qty <= 0 ? '#ff4d4f' : undefined }}>
                   {formatQuantity(qty)}
@@ -417,21 +420,25 @@ const InventoryPage: React.FC = () => {
             },
           },
           {
-            title: t('app.kuaizhizao.warehouseInventory.colBaseUnit'),
-            dataIndex: 'base_unit',
-            key: 'base_unit',
+            title: t('app.kuaizhizao.warehouseInventory.colSecondaryUnit'),
+            dataIndex: 'secondary_unit',
+            key: 'secondary_unit',
             width: 88,
             minWidth: 88,
             uniTableKeepWidth: true,
             resizable: false,
-            align: 'left',
+            align: 'right',
             hideInSearch: true,
-            render: (_, r) => <MaterialUnitLabel value={r.base_unit} />,
+            render: (_, r) => (
+              <div style={{ textAlign: 'right' }}>
+                <MaterialUnitLabel value={r.secondary_unit} />
+              </div>
+            ),
           },
           {
-            title: t('app.kuaizhizao.warehouseInventory.colBaseQuantity'),
-            dataIndex: 'base_quantity',
-            key: 'base_quantity',
+            title: t('app.kuaizhizao.warehouseInventory.colSecondaryQuantity'),
+            dataIndex: 'secondary_quantity',
+            key: 'secondary_quantity',
             width: 110,
             minWidth: 110,
             uniTableKeepWidth: true,
@@ -439,13 +446,24 @@ const InventoryPage: React.FC = () => {
             align: 'right',
             hideInSearch: true,
             render: (_, record) => {
-              const qty = Number(record.base_quantity ?? record.quantity ?? 0);
+              const qty = Number(record.secondary_quantity ?? 0);
               return (
                 <span style={{ color: qty <= 0 ? '#ff4d4f' : undefined }}>
                   {formatQuantity(qty)}
                 </span>
               );
             },
+          },
+          {
+            title: t('app.kuaizhizao.warehouseInventory.colInTransit'),
+            dataIndex: 'in_transit_quantity',
+            width: 88,
+            minWidth: 88,
+            uniTableKeepWidth: true,
+            resizable: false,
+            align: 'right',
+            hideInSearch: true,
+            render: (_, record) => renderInTransitCell(record, t),
           },
           {
             title: t('app.kuaizhizao.warehouseInventory.colLocation'),
@@ -458,17 +476,6 @@ const InventoryPage: React.FC = () => {
             ellipsis: true,
             hideInSearch: true,
             render: (_, r) => renderCell(formatInventoryLocationDisplay(r)),
-          },
-          {
-            title: t('app.kuaizhizao.warehouseInventory.colInTransit'),
-            dataIndex: 'in_transit_quantity',
-            width: 88,
-            minWidth: 88,
-            uniTableKeepWidth: true,
-            resizable: false,
-            align: 'right',
-            hideInSearch: true,
-            render: (_, record) => renderInTransitCell(record, t),
           },
           {
             title: t('app.kuaizhizao.warehouseInventory.colAlert'),
@@ -581,7 +588,7 @@ const InventoryPage: React.FC = () => {
       { title: t('app.kuaizhizao.warehouseCommon.statRecords'), value: summary?.total_records ?? '-' },
       {
         title: t('app.kuaizhizao.warehouseCommon.statTotalQty'),
-        value: summary?.total_quantity ?? '-',
+        value: summary?.total_primary_quantity ?? '-',
         precision: summary == null ? undefined : 2,
       },
       { title: t('app.kuaizhizao.warehouseCommon.statInStock'), value: summary?.in_stock_count ?? '-' },
@@ -601,7 +608,7 @@ const InventoryPage: React.FC = () => {
         viewTypes={['table', 'help']}
           helpViewConfig={buildListPageHelpViewConfig('kuaizhizao.inventory')}
         headerActions={tableHeaderActions}
-        columnPersistenceId="apps.kuaizhizao.pages.warehouse-management.inventory-width-v10-dual-unit"
+        columnPersistenceId="apps.kuaizhizao.pages.warehouse-management.inventory-width-v11-qty-before-intransit"
         actionRef={actionRef}
         columns={columns}
         request={fetchInventory}

@@ -577,6 +577,84 @@ class DocumentPushPipeline:
             )
         return {"success": True, "message": workflow_message, "bill_id": bill_id, "bill_no": bill_no}
 
+    async def cosmic_im_operate_only(
+        self,
+        *,
+        tenant_id: int,
+        connector_type: str,
+        config: Dict[str, Any],
+        form_id: str,
+        path: str,
+        bill_id: int = 0,
+        bill_no: str = "",
+        operate_api_uuid: Optional[str] = None,
+        anchor_save_api_uuid: Optional[str] = None,
+        operate_slot: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        """苍穹 im 单：单步 batchUnaudit / batchUnsubmit / batchDelete 等 operate。"""
+        adapter = self._resolve_adapter(connector_type)
+        operate_path = str(path or "").strip()
+        if not operate_path:
+            raise BusinessLogicError("金蝶苍穹 operate 缺少 path")
+        connection = await self._resolve_connection(
+            tenant_id,
+            connector_type=connector_type,
+            config=config,
+        )
+        save_uuid = str(
+            anchor_save_api_uuid or config.get("save_api_uuid") or ""
+        ).strip()
+        operate_connection = await self._resolve_operate_connection(
+            tenant_id,
+            save_api_uuid=save_uuid,
+            fallback=connection,
+        )
+        timeout = max(1.0, min(float(config.get("timeout") or 30.0), 120.0))
+        target_id = int(bill_id or 0)
+        billno = str(bill_no or "").strip()
+        if (
+            str(connector_type or "").strip() == "kingdee_cosmic"
+            and target_id <= 0
+            and not billno
+        ):
+            raise BusinessLogicError("金蝶苍穹未返回单据内码或单号，无法执行 operate")
+        if (
+            str(connector_type or "").strip() == "kingdee_cosmic"
+            and target_id <= 0
+            and billno
+        ):
+            from core.services.integration.kingdee_cosmic_push_adapter import (
+                resolve_kingdee_cosmic_bill_id_by_billno,
+            )
+
+            resolved = await resolve_kingdee_cosmic_bill_id_by_billno(
+                operate_connection,
+                form_id=form_id,
+                bill_no=billno,
+                timeout=timeout,
+            )
+            if resolved > 0:
+                target_id = resolved
+        _, message = await self._submit_or_audit(
+            tenant_id=tenant_id,
+            adapter=adapter,
+            connection=operate_connection,
+            path=operate_path,
+            form_id=form_id,
+            bill_id=target_id,
+            bill_no=billno,
+            timeout=timeout,
+            config=config,
+            operate_api_uuid=operate_api_uuid,
+            operate_slot=operate_slot,
+        )
+        return {
+            "success": True,
+            "message": message or "成功",
+            "bill_id": target_id,
+            "bill_no": billno,
+        }
+
     async def _resolve_connection(
         self,
         tenant_id: int,
@@ -610,6 +688,7 @@ class DocumentPushPipeline:
         timeout: float,
         config: Optional[Dict[str, Any]] = None,
         operate_api_uuid: Optional[str] = None,
+        operate_slot: Optional[str] = None,
     ) -> tuple[bool, str]:
         body = adapter.wrap_operate(
             form_id=form_id,
@@ -627,7 +706,26 @@ class DocumentPushPipeline:
             )
         else:
             response = await adapter.call_direct(connection, path, body, timeout=timeout)
-        ok, message = adapter.parse_status(response)
+        im_batch = False
+        if str(getattr(adapter, "connector_type", "") or "").strip() == "kingdee_cosmic":
+            from core.services.integration.kingdee_cosmic_response_status import (
+                extract_cosmic_response_status,
+                is_im_batch_operate_path,
+                is_im_operate_idempotent_message,
+            )
+
+            im_batch = is_im_batch_operate_path(path)
+            ok, message = extract_cosmic_response_status(
+                response,
+                im_batch_operate=im_batch,
+            )
+            if not ok:
+                detail = str(message or "").strip() or "金蝶提交/审核失败"
+                slot = str(operate_slot or "").strip()
+                if im_batch and slot and is_im_operate_idempotent_message(detail, slot):
+                    return True, detail
+        else:
+            ok, message = adapter.parse_status(response)
         if not ok:
             detail = str(message or "").strip() or "金蝶提交/审核失败"
             path_l = str(path or "").lower().replace("_", "")

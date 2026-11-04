@@ -33,7 +33,40 @@ from infra.exceptions.exceptions import BusinessLogicError, ValidationError
 # 按原单批号追溯的逆向扣减：不适用 FIFO/LIFO「须先领更早/更新批次」防呆
 _BATCH_ORDER_ENFORCEMENT_EXEMPT_SOURCE_TYPES = frozenset({
     "purchase_return",
+    "purchase_receipt_revoke",
+    "finished_goods_receipt_revoke",
+    "semi_finished_goods_receipt_revoke",
+    "other_inbound_revoke",
+    "customer_material_inbound_revoke",
+    "production_return_revoke",
 })
+
+# 入库确认撤回：冲减原过账台账。原单无批号时落 DEFAULT；中途启用批号后不得按「出库须指定批号」拦截
+_INBOUND_REVOKE_ALLOW_DEFAULT_BATCH_SOURCE_TYPES = frozenset({
+    "purchase_receipt_revoke",
+    "finished_goods_receipt_revoke",
+    "semi_finished_goods_receipt_revoke",
+    "other_inbound_revoke",
+    "customer_material_inbound_revoke",
+    "production_return_revoke",
+})
+
+
+def resolve_managed_decrease_batch_no(
+    batch_no: Optional[str],
+    source_type: Optional[str],
+) -> Optional[str]:
+    """批号管理物料扣减用批号。
+
+    返回非空批号；返回 None 表示调用方应报「出库必须指定批号」。
+    入库撤回且原单无批号时回落 DEFAULT（与入库过账对称）。
+    """
+    raw = str(batch_no or "").strip()
+    if raw:
+        return raw
+    if str(source_type or "").strip() in _INBOUND_REVOKE_ALLOW_DEFAULT_BATCH_SOURCE_TYPES:
+        return "DEFAULT"
+    return None
 
 
 class InventoryService:
@@ -429,6 +462,10 @@ class InventoryService:
         仅查未删行会误判为不存在，insert 会撞唯一约束。
         """
         base_q = Decimal(str(base_quantity if base_quantity is not None else quantity))
+        from apps.kuaizhizao.utils.ledger_dual_quantity_utils import (
+            ledger_aux_delta_from_base_delta,
+            ledger_aux_quantity_from_base,
+        )
         from apps.master_data.models.material_batch import MaterialBatch
         from apps.master_data.models.material import Material
         from apps.master_data.services.material_batch_service import MaterialBatchService
@@ -474,6 +511,8 @@ class InventoryService:
                 batch.deleted_at = None
             batch.quantity = (batch.quantity or Decimal(0)) + quantity
             batch.base_quantity = (batch.base_quantity or Decimal(0)) + base_q
+            aux_d = ledger_aux_delta_from_base_delta(material, base_q) if material else base_q
+            batch.aux_quantity = (batch.aux_quantity or Decimal(0)) + aux_d
             batch.status = "in_stock"
             if wh_name and not str(batch.warehouse_name or "").strip():
                 batch.warehouse_name = wh_name
@@ -512,6 +551,7 @@ class InventoryService:
                 batch_no=bn,
                 quantity=quantity,
                 base_quantity=base_q,
+                aux_quantity=ledger_aux_quantity_from_base(material, base_q) if material else base_q,
                 status="in_stock",
                 quality_status=quality_status,
                 production_date=create_production_date,
@@ -563,6 +603,8 @@ class InventoryService:
                 batch.deleted_at = None
             batch.quantity = (batch.quantity or Decimal(0)) + quantity
             batch.base_quantity = (batch.base_quantity or Decimal(0)) + base_q
+            aux_d = ledger_aux_delta_from_base_delta(material, base_q) if material else base_q
+            batch.aux_quantity = (batch.aux_quantity or Decimal(0)) + aux_d
             batch.status = "in_stock"
             if wh_name and not str(batch.warehouse_name or "").strip():
                 batch.warehouse_name = wh_name
@@ -586,7 +628,9 @@ class InventoryService:
         warehouse_name: Optional[str] = None,
     ) -> None:
         """盘点等场景直接设定批次数量；与 increase 相同需处理软删行与并发 insert。"""
+        from apps.kuaizhizao.utils.ledger_dual_quantity_utils import ledger_aux_quantity_from_base
         from apps.master_data.models.material_batch import MaterialBatch
+        from apps.master_data.models.material import Material
 
         bn = InventoryService._normalize_batch_no_for_ledger(batch_no)
         wh_id = InventoryService._normalize_main_warehouse_id(warehouse_id)
@@ -600,11 +644,16 @@ class InventoryService:
             warehouse_id=wh_id,
         ).select_for_update().first()
         base_q = base_quantity if base_quantity is not None else quantity
+        material = await Material.get_or_none(
+            tenant_id=tenant_id, id=material_id, deleted_at__isnull=True
+        )
+        aux_q = ledger_aux_quantity_from_base(material, base_q) if material else base_q
         if batch:
             if batch.deleted_at is not None:
                 batch.deleted_at = None
             batch.quantity = quantity
             batch.base_quantity = base_q
+            batch.aux_quantity = aux_q
             batch.status = "in_stock" if quantity > 0 else "out_stock"
             if wh_name and not str(batch.warehouse_name or "").strip():
                 batch.warehouse_name = wh_name
@@ -618,6 +667,7 @@ class InventoryService:
                     batch_no=bn,
                     quantity=quantity,
                     base_quantity=base_q,
+                    aux_quantity=aux_q,
                     status="in_stock" if quantity > 0 else "out_stock",
                     warehouse_id=wh_id,
                     warehouse_name=wh_name,
@@ -635,6 +685,7 @@ class InventoryService:
                 batch.deleted_at = None
             batch.quantity = quantity
             batch.base_quantity = base_q
+            batch.aux_quantity = aux_q
             batch.status = "in_stock" if quantity > 0 else "out_stock"
             if wh_name and not str(batch.warehouse_name or "").strip():
                 batch.warehouse_name = wh_name
@@ -1183,21 +1234,31 @@ class InventoryService:
                     and material
                     and getattr(material, "batch_managed", False)
                 )
-                raw_batch = str(batch_no or "").strip()
-                if is_batch_managed and not raw_batch:
-                    material_code = getattr(material, "main_code", None) or getattr(material, "code", "")
-                    raise BusinessLogicError(
-                        f"物料 {material.name}（{material_code}）启用了批号管理，出库必须指定批号"
-                    )
+                src_type = str(source_type or "").strip()
+                if is_batch_managed:
+                    resolved_batch = resolve_managed_decrease_batch_no(batch_no, source_type)
+                    if resolved_batch is None:
+                        material_code = getattr(material, "main_code", None) or getattr(
+                            material, "code", ""
+                        )
+                        raise BusinessLogicError(
+                            f"物料 {material.name}（{material_code}）启用了批号管理，出库必须指定批号"
+                        )
+                    raw_batch = resolved_batch
+                else:
+                    raw_batch = str(batch_no or "").strip()
 
                 own = InventoryService._ownership_filter(ownership_type, customer_id)
                 main_wh_id = InventoryService._normalize_main_warehouse_id(warehouse_id)
                 stock_qs_filter = {"quality_status": stock_quality_status}
                 # 非批号管理物料：空批号或 DEFAULT 表示未指定，按 FIFO/LIFO 跨批扣减。
                 # 禁止把 DEFAULT 当成真实批号去查（前端曾把空串 normalize 成 DEFAULT 导致误报库存不足）。
+                # 入库撤回允许显式 DEFAULT：中途启用批号后仍须冲掉原无批号台账。
                 ledger_bn = InventoryService._normalize_batch_no_for_ledger(raw_batch) if raw_batch else ""
                 use_specific_batch = bool(raw_batch) and (
-                    is_batch_managed or ledger_bn != "DEFAULT"
+                    is_batch_managed
+                    or ledger_bn != "DEFAULT"
+                    or src_type in _INBOUND_REVOKE_ALLOW_DEFAULT_BATCH_SOURCE_TYPES
                 )
                 if use_specific_batch:
                     batch = await InventoryService._find_in_stock_material_batch(

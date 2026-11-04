@@ -10,6 +10,10 @@
 
 import React, { useRef, useState, useEffect, useCallback, useMemo } from 'react';
 import { useInvalidateMenuBadgeCounts } from '../../../../../hooks/useInvalidateMenuBadgeCounts';
+import { useResourcePermissions } from '../../../../../hooks/useResourcePermissions';
+import OtherInboundEditModal from '../inbound/OtherInboundEditModal';
+import { isInboundEditable, type InboundHubOrder } from '../inbound/inboundHubTypes';
+import { readExternalWithdrawMessage } from '../shared/externalWithdrawMessage';
 import { useCustomFields } from '../../../../../hooks/useCustomFields';
 import { useCustomFieldsForList } from '../../../../../hooks/useCustomFieldsForList';
 import {
@@ -192,6 +196,9 @@ const OtherInboundPage: React.FC = () => {
 
   const invalidateMenuBadgeCounts = useInvalidateMenuBadgeCounts();
   const toolbarSyncPush = useToolbarSyncPushFlags('kuaizhizao:other-inbound');
+  const inboundPerms = useResourcePermissions('kuaizhizao:other-inbound');
+  const canUpdateInbound = inboundPerms.canUpdate ?? false;
+  const [editModalRecord, setEditModalRecord] = useState<InboundHubOrder | null>(null);
   const [detailDrawerVisible, setDetailDrawerVisible] = useState(false);
   const [detailLoading, setDetailLoading] = useState(false);
   const [inboundDetail, setInboundDetail] = useState<OtherInboundDetail | null>(null);
@@ -459,9 +466,22 @@ const OtherInboundPage: React.FC = () => {
         fixed: 'right',
         hideInSearch: true,
         render: (_, record) => {
+          const hubRecord: InboundHubOrder = { ...record, receipt_type: 'other_inbound' };
           const actions: React.ReactNode[] = [
             <Button key="detail" {...rowActionKind('read')} onClick={() => handleDetail(record)} />,
           ];
+          if (canUpdateInbound && isInboundEditable(hubRecord)) {
+            actions.push(
+              <Button
+                key="edit"
+                {...rowActionKind('update')}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setEditModalRecord(hubRecord);
+                }}
+              />,
+            );
+          }
           if (record.status === '待入库') {
             actions.push(
               <ActionConfirmPopconfirm
@@ -503,7 +523,15 @@ const OtherInboundPage: React.FC = () => {
         },
       },
     ], WAREHOUSE_DOC_LIST_FIELD_RANK),
-    [executeConfirmInbound, t, otherInboundCustomFieldColumns, otherInboundStatusValueEnum, reasonTypeOptions, reasonTypeLoading],
+    [
+      executeConfirmInbound,
+      t,
+      otherInboundCustomFieldColumns,
+      otherInboundStatusValueEnum,
+      reasonTypeOptions,
+      reasonTypeLoading,
+      canUpdateInbound,
+    ],
   );
 
   const handleDetail = async (record: OtherInbound) => {
@@ -589,7 +617,12 @@ const OtherInboundPage: React.FC = () => {
 
   const executeWithdraw = async (record: OtherInbound) => {
     try {
-      await warehouseApi.otherInbound.withdraw(record.id!.toString());
+      const kingdeeWarn = readExternalWithdrawMessage(
+        await warehouseApi.otherInbound.withdraw(record.id!.toString()),
+      );
+      if (kingdeeWarn) {
+        messageApi.warning(kingdeeWarn);
+      }
       messageApi.success(t('app.kuaizhizao.warehouseOtherInbound.msg.withdrawSuccess'));
       invalidateMenuBadgeCounts();
       actionRef.current?.reload();
@@ -608,7 +641,7 @@ const OtherInboundPage: React.FC = () => {
             material_id: m.id,
             material_code: m.mainCode ?? m.code ?? '',
             material_name: m.name ?? '',
-            material_unit: m.baseUnit ?? '',
+            material_unit: m.inventoryUnit ?? m.baseUnit ?? '',
             material_uuid: m.uuid,
             batch_managed: isMaterialBatchEntryEnabled(trackingFlags, m.batchManaged ?? false),
             serial_managed: isMaterialSerialEntryEnabled(trackingFlags, m.serialManaged ?? false),
@@ -1245,7 +1278,7 @@ const OtherInboundPage: React.FC = () => {
                               rowIndex={index}
                               quantityField="inbound_quantity"
                               unitField="material_unit"
-                              scenario="purchase"
+                              scenario="inventory"
                               quantityPrecision={quantityDecimals}
                               materialId={materialId}
                             />
@@ -1408,6 +1441,17 @@ const OtherInboundPage: React.FC = () => {
         onCancel={() => setMaterialPickerOpen(false)}
         onConfirm={appendOtherInboundItemsFromMaterials}
       />
+      <OtherInboundEditModal
+        open={editModalRecord != null}
+        record={editModalRecord}
+        onClose={() => setEditModalRecord(null)}
+        onSuccess={() => {
+          invalidateMenuBadgeCounts();
+          actionRef.current?.reload();
+          setEditModalRecord(null);
+        }}
+      />
+
       {PrintModal}
     </>
   );

@@ -10,6 +10,7 @@ import {
 export type InventoryPickOption = {
   value: string;
   label: string;
+  primary_quantity?: number;
   quantity?: number;
   warehouseName?: string;
   /** MaterialBatch.id（主仓）；用于 FIFO 建档序 */
@@ -72,7 +73,7 @@ function isOutboundDeductibleInventoryRow(
   row: Record<string, unknown>,
   opts?: { includeLineSide?: boolean },
 ): boolean {
-  const qty = Number(row.quantity ?? 0);
+  const qty = Number(row.primary_quantity ?? row.quantity ?? 0);
   if (!(qty > 0)) return false;
   const status = String(row.status ?? '').trim();
   // 与 InventoryService 默认扣减口径一致：仅自购(company_owned)+在库；客供不计入可出库库存
@@ -100,7 +101,7 @@ function rowsToBatchOptionMap(
     if (!isOutboundDeductibleInventoryRow(row, opts)) continue;
     const mid = row.material_id as number;
     if (!mid) continue;
-    const qty = Number(row.quantity ?? 0);
+    const qty = Number(row.primary_quantity ?? row.quantity ?? 0);
     const bn = normalizeOutboundBatchNo(row.batch_no);
     if (!map[mid]) map[mid] = [];
     const existing = map[mid].find((o) => o.value === bn);
@@ -150,7 +151,7 @@ function sumDeductibleQtyByMaterialId(
     if (!isOutboundDeductibleInventoryRow(row, opts)) continue;
     const mid = Number(row.material_id);
     if (!Number.isFinite(mid) || mid <= 0) continue;
-    out[mid] = (out[mid] ?? 0) + (Number(row.quantity) || 0);
+    out[mid] = (out[mid] ?? 0) + (Number(row.primary_quantity ?? row.quantity) || 0);
   }
   return out;
 }
@@ -259,7 +260,7 @@ export async function loadAvailableQtyByMaterialWarehouse(
     if (!Number.isFinite(mid) || mid <= 0) continue;
     if (!Number.isFinite(wid) || wid <= 0) continue;
     if (!out[mid]) out[mid] = {};
-    out[mid][wid] = (out[mid][wid] ?? 0) + (Number(row.quantity) || 0);
+    out[mid][wid] = (out[mid][wid] ?? 0) + (Number(row.primary_quantity ?? row.quantity) || 0);
   }
   return out;
 }
@@ -292,7 +293,7 @@ export async function loadAvailableQtyByMaterialLocation(
     if (Number(row.material_id) !== mid) continue;
     const rowWh = Number(row.warehouse_id);
     if (Number.isFinite(rowWh) && rowWh > 0 && rowWh !== wid) continue;
-    const qty = Number(row.quantity) || 0;
+    const qty = Number(row.primary_quantity ?? row.quantity) || 0;
     if (!(qty > 0)) continue;
     const lid = Number(row.location_id ?? 0);
     const code = String(row.location_code ?? '').trim();

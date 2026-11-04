@@ -63,7 +63,7 @@ MATERIAL_SYNC_EXTRA_SCALAR_FIELDS = frozenset(
         "barcode",
         "source_type",
         "is_active",
-        "batch_managed",
+        # batch_managed 改由「批号管理同步」（bd_materialinventoryinfo）负责
         "serial_managed",
         "variant_managed",
         "weight",
@@ -85,7 +85,6 @@ MATERIAL_SYNC_EXTRA_SCALAR_FIELDS = frozenset(
 MATERIAL_SYNC_BOOL_FIELDS = frozenset(
     {
         "is_active",
-        "batch_managed",
         "serial_managed",
         "variant_managed",
         "shelf_life_managed",
@@ -105,24 +104,22 @@ MATERIAL_SYNC_DECIMAL_FIELDS = frozenset(
 )
 MATERIAL_SYNC_INT_FIELDS = frozenset({"shelf_life_days"})
 
-# 批号/序列号：映射为空或绑错列时仍从金蝶主档开关列回填
+# 序列号：映射为空或绑错列时仍从金蝶主档开关列回填（批号不走主物料同步）
 MATERIAL_SYNC_MAP_EMPTY_FALLBACKS: Dict[str, List[str]] = {
-    "batch_managed": ["enablelot", "enableLot", "FIsBatchManage"],
     "serial_managed": ["enableserial", "enableSerial", "FIsSNManage"],
 }
 
 
 def _merge_material_sync_field_mapping(field_mapping: Dict[str, Any]) -> Dict[str, str]:
-    """合并同步映射：启用状态 + 批号/序列号主档列（不被错误 batch_managed 映射挡住）。"""
-    mapping = {str(k): str(v) for k, v in (field_mapping or {}).items() if str(k).strip() and str(v).strip()}
+    """合并同步映射：启用状态 + 序列号主档列；剥离批号（改由库存信息批号管理同步）。"""
+    mapping = {
+        str(k): str(v)
+        for k, v in (field_mapping or {}).items()
+        if str(k).strip() and str(v).strip() and str(v).strip() != "batch_managed"
+    }
     mapping["sync_is_active"] = "is_active"
-    if "FIsBatchManage" not in mapping:
-        mapping["FIsBatchManage"] = "batch_managed"
     if "FIsSNManage" not in mapping:
         mapping["FIsSNManage"] = "serial_managed"
-    # 苍穹 enablelot 优先于星空 FIsBatchManage（同 dict 内后写覆盖）
-    if "enablelot" not in mapping:
-        mapping["enablelot"] = "batch_managed"
     if "enableserial" not in mapping:
         mapping["enableserial"] = "serial_managed"
     return mapping
@@ -294,7 +291,6 @@ class MaterialSyncService:
                 api_uuid = str(src.get("api_uuid") or "").strip() or None
                 api_obj = None
                 org_allowed = None
-                inventory_tracking_by_number: Dict[str, Dict[str, Any]] = {}
                 request_body_override = None
                 request_params_override = None
                 conn = None
@@ -363,9 +359,6 @@ class MaterialSyncService:
                                 fetch_cosmic_material_org_allowed_numbers,
                                 resolve_connector_org_for_material_scope,
                             )
-                            from core.services.integration.kingdee_cosmic_material_inventory_info import (
-                                fetch_cosmic_material_inventory_tracking_by_number,
-                            )
 
                             org = resolve_connector_org_for_material_scope(conn.get_config())
                             if org and org.upper() != "BU-00000":
@@ -381,35 +374,11 @@ class MaterialSyncService:
                                 await emit_sync_progress(
                                     f"管理组织物料使用范围 {len(org_allowed)} 个编码"
                                 )
-                            try:
-                                await emit_sync_progress(
-                                    "拉取物料库存信息（批号/序列号开关）…"
-                                )
-                                inventory_tracking_by_number = (
-                                    await fetch_cosmic_material_inventory_tracking_by_number(
-                                        tenant_id,
-                                        connection_uuid=conn.uuid,
-                                        org_number=org or None,
-                                        active_only=req.active_only,
-                                    )
-                                )
-                                await emit_sync_progress(
-                                    f"库存信息批号/序列号 {len(inventory_tracking_by_number)} 个物料编码"
-                                )
-                            except ValidationError as inv_exc:
-                                fetch_had_source_errors = True
-                                result.errors = (
-                                    [str(inv_exc)]
-                                    + list(getattr(result, "errors", None) or [])
-                                )[:20]
 
                 def transform_raw(rows: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
                     from core.services.integration.kingdee_cosmic_material_active import (
                         filter_cosmic_material_rows_active,
                         is_cosmic_material_row_active,
-                    )
-                    from core.services.integration.kingdee_cosmic_material_inventory_info import (
-                        apply_inventory_tracking_to_material_rows,
                     )
 
                     out = rows
@@ -421,10 +390,8 @@ class MaterialSyncService:
                         )
 
                         out = filter_cosmic_material_rows_by_org_numbers(out, org_allowed)
-                    out = apply_inventory_tracking_to_material_rows(
-                        out, inventory_tracking_by_number
-                    )
                     # 写入 is_active：映射目标列，避免「仅有效」关掉后仍全量标启用
+                    # 批号管理不在此合并库存信息；请用「其他同步 → 批号管理同步」
                     stamped: List[Dict[str, Any]] = []
                     for row in out:
                         if not isinstance(row, dict):

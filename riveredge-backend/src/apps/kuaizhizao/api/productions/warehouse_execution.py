@@ -106,6 +106,7 @@ from apps.kuaizhizao.schemas.warehouse import (
     ProductionReturnItemCreate,
     ProductionReturnItemUpdate,
     FinishedGoodsReceiptCreate,
+    FinishedGoodsReceiptUpdate,
     FinishedGoodsReceiptResponse,
     FinishedGoodsReceiptWithItemsResponse,
     SemiFinishedGoodsReceiptCreate,
@@ -2405,6 +2406,26 @@ async def get_finished_goods_receipt(
     return await FinishedGoodsReceiptService().get_finished_goods_receipt_by_id(
         tenant_id=tenant_id,
         receipt_id=receipt_id
+    )
+
+
+@router.put(
+    "/finished-goods-receipts/{receipt_id}",
+    response_model=FinishedGoodsReceiptWithItemsResponse,
+    summary="Update finished goods receipt",
+)
+async def update_finished_goods_receipt(
+    receipt_id: int,
+    receipt: FinishedGoodsReceiptUpdate,
+    current_user: User = Depends(get_current_user),
+    tenant_id: int = Depends(get_current_tenant),
+) -> FinishedGoodsReceiptWithItemsResponse:
+    """更新成品入库单（仅待入库可改表头与明细）。"""
+    return await FinishedGoodsReceiptService().update_finished_goods_receipt(
+        tenant_id=tenant_id,
+        receipt_id=receipt_id,
+        receipt_data=receipt,
+        updated_by=current_user.id,
     )
 
 

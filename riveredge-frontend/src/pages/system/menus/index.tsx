@@ -119,6 +119,19 @@ function findMenuInTree(uuid: string | undefined | null, nodes: MenuTree[]): Men
   return undefined;
 }
 
+/** 父菜单候选：编辑时排除自身及子树，避免循环引用 */
+function omitMenuSubtree(nodes: MenuTree[], excludeUuid: string): MenuTree[] {
+  const out: MenuTree[] = [];
+  for (const node of nodes) {
+    if (node.uuid === excludeUuid) continue;
+    out.push({
+      ...node,
+      children: node.children?.length ? omitMenuSubtree(node.children, excludeUuid) : node.children,
+    });
+  }
+  return out;
+}
+
 /** 叶子节点去掉空 children，避免表格把 [] 当成可展开而画出加号 */
 function stripEmptyMenuChildren(nodes: MenuTree[]): MenuTree[] {
   return nodes.map((node) => {
@@ -235,6 +248,11 @@ const MenuListPage: React.FC = () => {
     () => mapMenuTreeWithTranslatedLabels(menuTreeData, t),
     [menuTreeData, t, i18n.language],
   );
+  const parentMenuTreeSelectData = useMemo(() => {
+    const base =
+      isEdit && currentMenuUuid ? omitMenuSubtree(menuTreeData, currentMenuUuid) : menuTreeData;
+    return mapMenuTreeWithTranslatedLabels(base, t);
+  }, [menuTreeData, t, i18n.language, isEdit, currentMenuUuid]);
   // 应用列表
   const [applications, setApplications] = useState<Array<{ label: string; value: string }>>([]);
 
@@ -754,14 +772,6 @@ const MenuListPage: React.FC = () => {
           const v = payload[k];
           if (v === undefined) delete payload[k];
         });
-        const isManifestMenuEdit =
-          isEdit &&
-          !!formInitialValues?.application_uuid &&
-          isManifestSyncedAppMenuName(structuralName) &&
-          !isAppRootMenuPath(formInitialValues?.path);
-        if (isManifestMenuEdit) {
-          delete payload.parent_uuid;
-        }
         if (!isEdit) {
           const parent = findMenuInTree(values.parent_uuid, menuTreeData);
           if (parent?.application_uuid) {
@@ -1152,17 +1162,19 @@ const MenuListPage: React.FC = () => {
                 name="parent_uuid"
                 label={t('pages.system.menus.parentMenu')}
                 placeholder={t('pages.system.menus.parentMenuPlaceholder')}
-                disabled={isEdit && editingMenuMeta.isManifestMenu}
+                disabled={isEdit && editingMenuMeta.isAppRoot}
                 tooltip={
-                  isEdit && editingMenuMeta.isManifestMenu
-                    ? t('pages.system.menus.parentMenuManifestLockedHint')
-                    : undefined
+                  isEdit && editingMenuMeta.isAppRoot
+                    ? t('pages.system.menus.parentMenuAppRootLockedHint')
+                    : isEdit && editingMenuMeta.isManifestMenu
+                      ? t('pages.system.menus.parentMenuManifestOverrideHint')
+                      : undefined
                 }
                 fieldProps={{
-                    treeData: parentMenuTreeData,
+                    treeData: parentMenuTreeSelectData,
                     fieldNames: { label: 'name', value: 'uuid', children: 'children' },
                     showSearch: true,
-                    allowClear: !editingMenuMeta.isManifestMenu,
+                    allowClear: !(isEdit && editingMenuMeta.isAppRoot),
                     treeDefaultExpandAll: true,
                     variant: 'outlined',
                 }}

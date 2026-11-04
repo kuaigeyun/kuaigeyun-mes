@@ -77,6 +77,22 @@ class User(BaseModel):
     bio = fields.TextField(null=True, description="个人简介（可选）")
     contact_info = fields.JSONField(null=True, description="联系方式（JSON格式，可选）")
     gender = fields.CharField(max_length=10, null=True, description="性别（可选，如：male, female, other）")
+    employee_number = fields.CharField(
+        max_length=50,
+        null=True,
+        description="金蝶人员工号（租户内唯一，外推 bizuser_number 真源）",
+    )
+    supervisor_id = fields.IntField(null=True, description="直接上级用户 ID（内部关联）")
+    person_category = fields.CharField(
+        max_length=32,
+        null=True,
+        description="人员类型（字典 user_person_category）",
+    )
+    employment_status = fields.CharField(
+        max_length=32,
+        null=True,
+        description="人员使用状态（字典 user_employment_status）",
+    )
 
     # 软删除字段
     deleted_at = fields.DatetimeField(null=True, description="删除时间（软删除）")

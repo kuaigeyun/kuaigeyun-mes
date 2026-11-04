@@ -29,6 +29,18 @@ export interface User {
   email?: string;
   full_name?: string;
   phone?: string;
+  employee_number?: string | null;
+  gender?: string | null;
+  person_category?: string | null;
+  employment_status?: string | null;
+  supervisor_uuid?: string | null;
+  supervisor?: {
+    uuid: string;
+    username?: string;
+    full_name?: string;
+    employee_number?: string | null;
+  } | null;
+  secondary_departments?: Array<{ uuid: string; name: string; code?: string }>;
   is_active: boolean;
   is_infra_admin?: boolean;
   is_tenant_admin: boolean;
@@ -98,6 +110,12 @@ export interface CreateUserData {
   department_uuid?: string;
   position_uuid?: string;
   role_uuids?: string[];
+  employee_number?: string;
+  gender?: string;
+  supervisor_uuid?: string;
+  person_category?: string;
+  employment_status?: string;
+  secondary_department_uuids?: string[];
   is_active?: boolean;
   is_tenant_admin?: boolean;
 }
@@ -116,6 +134,12 @@ export interface UpdateUserData {
   /** 传 null 清空职位 */
   position_uuid?: string | null;
   role_uuids?: string[];
+  employee_number?: string | null;
+  gender?: string | null;
+  supervisor_uuid?: string | null;
+  person_category?: string | null;
+  employment_status?: string | null;
+  secondary_department_uuids?: string[];
   is_active?: boolean;
   is_tenant_admin?: boolean;
 }
@@ -485,6 +509,7 @@ export interface UserDisplayItem {
   uuid: string;
   username: string;
   full_name?: string | null;
+  employee_number?: string | null;
   label: string;
   /** 头像文件 UUID；无则空 */
   avatar?: string | null;

@@ -15,6 +15,7 @@ export const MASTER_DATA_SYNC_HISTORY_ENTITIES = new Set([
   'unit',
   'material',
   'material_multi_unit',
+  'material_batch_manage',
   'material_group',
   'engineering_bom',
   'process_operation',

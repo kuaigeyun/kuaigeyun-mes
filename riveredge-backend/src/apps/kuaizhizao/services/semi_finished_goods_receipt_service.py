@@ -398,10 +398,10 @@ class SemiFinishedGoodsReceiptService(AppBaseService[SemiFinishedGoodsReceipt]):
                 items,
             )
 
-            # 确认未传入库时间时保留建单所选业务时刻，禁止一律写成「此刻」
+            # 优先确认体/单据 receipt_time；皆空则用确认时刻（对齐其他入库/成品入库）
             from apps.kuaizhizao.utils.inbound_confirm_helper import (
-                resolve_inbound_confirm_business_time,
                 resolve_inbound_confirm_receiver,
+                resolve_inbound_posting_business_time,
             )
 
             receiver_id, receiver_name = await resolve_inbound_confirm_receiver(
@@ -409,7 +409,7 @@ class SemiFinishedGoodsReceiptService(AppBaseService[SemiFinishedGoodsReceipt]):
                 confirmation_data=confirmation_data,
                 get_user_name=self.get_user_name,
             )
-            receipt_time = resolve_inbound_confirm_business_time(
+            receipt_time = resolve_inbound_posting_business_time(
                 confirmation_data,
                 existing_time=getattr(receipt, "receipt_time", None),
             )

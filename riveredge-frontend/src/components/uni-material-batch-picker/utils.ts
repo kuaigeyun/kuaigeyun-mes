@@ -1,4 +1,8 @@
 import { apiRequest } from '../../services/api';
+import {
+  parseMaterialTotalsPrimary,
+  type MaterialTotalBucket,
+} from '../../utils/inventoryLedgerApi';
 
 /** 批量获取物料可用库存汇总 */
 export async function fetchBatchMaterialInventory(
@@ -7,7 +11,7 @@ export async function fetchBatchMaterialInventory(
 ): Promise<Record<number, number>> {
   if (materialIds.length === 0) return {};
   try {
-    const res = await apiRequest<{ material_totals?: Record<string, number> }>(
+    const res = await apiRequest<{ material_totals?: Record<string, number | MaterialTotalBucket> }>(
       '/apps/kuaizhizao/reports/inventory/batch-query',
       {
         method: 'GET',
@@ -19,12 +23,7 @@ export async function fetchBatchMaterialInventory(
         },
       },
     );
-    const totals = res?.material_totals ?? {};
-    const result: Record<number, number> = {};
-    for (const [k, v] of Object.entries(totals)) {
-      const id = parseInt(k, 10);
-      if (!Number.isNaN(id)) result[id] = Number(v) || 0;
-    }
+    const result = parseMaterialTotalsPrimary(res?.material_totals);
     for (const id of materialIds) {
       if (!(id in result)) result[id] = 0;
     }

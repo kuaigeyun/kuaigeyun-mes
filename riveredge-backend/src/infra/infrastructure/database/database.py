@@ -218,6 +218,7 @@ TORTOISE_ORM = {
                 "core.models.department",
                 "core.models.department_dataset_binding",
                 "core.models.position",
+                "core.models.user_department_assignment",
                 "core.models.data_dictionary",
                 "core.models.dictionary_item",
                 "core.models.system_parameter",

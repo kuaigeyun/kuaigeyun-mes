@@ -13,6 +13,7 @@ import { useResourcePermissions } from '../../../../../hooks/useResourcePermissi
 import { useToolbarSyncPushFlags } from '../../../../../hooks/useToolbarSyncPushFlags';
 import { SyncPushHubButton } from '../../../../../components/sync-push-hub';
 import OtherOutboundDocumentPushPanel from './OtherOutboundDocumentPushPanel';
+import { readExternalWithdrawMessage } from '../shared/externalWithdrawMessage';
 import { useCustomFields } from '../../../../../hooks/useCustomFields';
 import { useCustomFieldsForList } from '../../../../../hooks/useCustomFieldsForList';
 import {
@@ -33,7 +34,8 @@ import { App, Button, Tag, Space, Modal, Table, Form as AntForm, Input, Row, Col
 import { UniInputNumber } from '../../../../../components/uni-input-number/UniInputNumber';
 import { PlusOutlined, ShoppingOutlined } from '@ant-design/icons';
 import { runOutboundHubConfirmFromRecord, formatOutboundConfirmError } from '../outbound/outboundHubRunConfirm';
-import type { OutboundHubOrder } from '../outbound/outboundHubTypes';
+import OutboundHubEditModal from '../outbound/OutboundHubEditModal';
+import { isOutboundEditable, type OutboundHubOrder } from '../outbound/outboundHubTypes';
 import {
   isMaterialBatchEntryEnabled,
   useWarehouseTrackingFlags,
@@ -49,6 +51,10 @@ import { UniMaterialSelect } from '../../../../../components/uni-material-select
 import { UniMaterialBatchPicker } from '../../../../../components/uni-material-batch-picker';
 import { fetchBatchMaterialInventory } from '../../../../../components/uni-material-batch-picker/utils';
 import { DocumentLineDualQuantityFormCell } from '../../../../../components/quantity-with-unit/documentLineDualQuantityColumn';
+import {
+  pickDocumentLineDualQuantityFields,
+  validateDualQuantityBeforeSave,
+} from '../../../../../utils/materialDualQuantity';
 import { resolveMaterialScenarioUnit } from '../../../../../utils/materialScenarioUnit';
 import type { Material } from '../../../../master-data/types/material';
 import { UniDropdown } from '../../../../../components/uni-dropdown';
@@ -114,7 +120,11 @@ import {
 import { useCurrentUser } from '../../../../../hooks/useCurrentUser';
 import { searchUserDisplay } from '../../../../../services/user';
 import type { User } from '../../../../../services/user';
-import { displayItemsToUsers, normalizeUserDisplayName } from '../../../../../utils/userDisplay';
+import {
+  displayItemsToUsers,
+  formatUserDisplayLabel,
+  normalizeUserDisplayName,
+} from '../../../../../utils/userDisplay';
 import {
   getDepartmentTree,
   type DepartmentTreeItem,
@@ -355,6 +365,8 @@ function OtherOutboundUserPickField({
   required,
   userList,
   loading,
+  operatorNumberField,
+  departmentOptions,
 }: {
   name: string;
   nameField: string;
@@ -363,6 +375,8 @@ function OtherOutboundUserPickField({
   required?: boolean;
   userList: User[];
   loading: boolean;
+  operatorNumberField?: string;
+  departmentOptions?: Array<{ value: number; label: string; code?: string }>;
 }) {
   const form = AntForm.useFormInstance();
   const pickedId = AntForm.useWatch(name, form);
@@ -370,7 +384,7 @@ function OtherOutboundUserPickField({
   const options = useMemo(() => {
     const base = userList.map((u) => ({
       value: Number(u.id),
-      label: normalizeUserDisplayName(u.full_name || u.username),
+      label: formatUserDisplayLabel(u),
     }));
     const bid =
       pickedId != null && pickedId !== '' && Number.isFinite(Number(pickedId))
@@ -400,10 +414,31 @@ function OtherOutboundUserPickField({
           loading={loading}
           style={{ width: '100%' }}
           options={options}
-          onChange={(_val, opt: { label?: React.ReactNode } | undefined) => {
-            form.setFieldsValue({
+          onChange={(val, opt: { label?: React.ReactNode } | undefined) => {
+            const patch: Record<string, unknown> = {
               [nameField]: typeof opt?.label === 'string' ? opt.label : undefined,
-            });
+            };
+            const uid =
+              val != null && val !== '' && Number.isFinite(Number(val)) ? Number(val) : NaN;
+            const picked = Number.isFinite(uid) ? userList.find((u) => Number(u.id) === uid) : undefined;
+            if (operatorNumberField) {
+              const emp = picked?.employee_number?.trim();
+              patch[operatorNumberField] = emp || undefined;
+            }
+            if (departmentOptions?.length && picked?.department?.code) {
+              const hasDept = form.getFieldValue('pick_department_id');
+              if (hasDept == null || hasDept === '') {
+                const row = departmentOptions.find((d) => d.code === picked.department?.code);
+                if (row) {
+                  patch.pick_department_id = row.value;
+                  patch.pick_department_code = row.code;
+                  patch.pick_department_name = row.label.includes(' - ')
+                    ? row.label.split(' - ').slice(1).join(' - ').trim()
+                    : row.label;
+                }
+              }
+            }
+            form.setFieldsValue(patch);
           }}
         />
       </ProFormItem>
@@ -429,6 +464,8 @@ const OtherOutboundPage: React.FC = () => {
   const canConfirmOutbound = outboundPerms.canAction?.('execute') ?? false;
   const canRevokeOutbound = outboundPerms.canAction?.('revoke') ?? false;
   const canDeleteOutbound = outboundPerms.canDelete ?? false;
+  const canUpdateOutbound = outboundPerms.canUpdate ?? false;
+  const [editModalRecord, setEditModalRecord] = useState<OutboundHubOrder | null>(null);
   const [detailDrawerVisible, setDetailDrawerVisible] = useState(false);
   const [detailLoading, setDetailLoading] = useState(false);
   const [outboundDetail, setOutboundDetail] = useState<OtherOutboundDetail | null>(null);
@@ -515,9 +552,11 @@ const OtherOutboundPage: React.FC = () => {
     const id =
       currentUser.id != null && Number(currentUser.id) > 0 ? Number(currentUser.id) : undefined;
     const name = String(currentUser.full_name || currentUser.username || '').trim();
+    const emp = String(currentUser.employee_number ?? '').trim();
     formRef.current?.setFieldsValue({
       picker_id: id,
       picker_name: name,
+      ...(emp ? { picker_operator_number: emp } : {}),
     });
   }, [createModalVisible, currentUser]);
 
@@ -529,6 +568,9 @@ const OtherOutboundPage: React.FC = () => {
     material_spec: '',
     material_model: '',
     material_unit: '',
+    aux_quantity: undefined as number | undefined,
+    aux_unit: undefined as string | undefined,
+    unit_conversion_rate: undefined as number | undefined,
     warehouse_id: undefined as number | undefined,
     warehouse_name: undefined as string | undefined,
     location_id: undefined as number | undefined,
@@ -871,9 +913,22 @@ const OtherOutboundPage: React.FC = () => {
       fixed: 'right',
       hideInSearch: true,
       render: (_, record) => {
+        const hubRecord: OutboundHubOrder = { ...record, outbound_type: 'other_outbound' };
         const actions: React.ReactNode[] = [
           <Button key="detail" {...rowActionKind('read')} onClick={() => handleDetail(record)} />,
         ];
+        if (canUpdateOutbound && isOutboundEditable(hubRecord)) {
+          actions.push(
+            <Button
+              key="edit"
+              {...rowActionKind('update')}
+              onClick={(e) => {
+                e.stopPropagation();
+                setEditModalRecord(hubRecord);
+              }}
+            />,
+          );
+        }
         if (record.status === '待出库' && canConfirmOutbound) {
           actions.push(
             <ActionConfirmPopconfirm
@@ -920,6 +975,7 @@ const OtherOutboundPage: React.FC = () => {
     canConfirmOutbound,
     canDeleteOutbound,
     canRevokeOutbound,
+    canUpdateOutbound,
     executeConfirmOutbound,
   ]);
 
@@ -944,7 +1000,12 @@ const OtherOutboundPage: React.FC = () => {
 
   const executeWithdraw = async (record: OtherOutbound) => {
     try {
-      await warehouseApi.otherOutbound.withdraw(record.id!.toString());
+      const kingdeeWarn = readExternalWithdrawMessage(
+        await warehouseApi.otherOutbound.withdraw(record.id!.toString()),
+      );
+      if (kingdeeWarn) {
+        messageApi.warning(kingdeeWarn);
+      }
       messageApi.success(t('app.kuaizhizao.otherOutbound.msg.withdrawSuccess'));
       invalidateMenuBadgeCounts();
       actionRef.current?.reload();
@@ -1028,7 +1089,7 @@ const OtherOutboundPage: React.FC = () => {
           material_name: m.name ?? '',
           material_spec: m.specification ?? '',
           material_model: m.model ?? '',
-          material_unit: m.baseUnit ?? '',
+          material_unit: m.inventoryUnit ?? m.baseUnit ?? '',
           warehouse_id: primaryWh?.id,
           warehouse_name: primaryWh?.name,
           batch_managed: isMaterialBatchEntryEnabled(trackingFlags, !!m.batchManaged),
@@ -1151,7 +1212,7 @@ const OtherOutboundPage: React.FC = () => {
                   rowIndex={index}
                   quantityField="outbound_quantity"
                   unitField="material_unit"
-                  scenario="purchase"
+                  scenario="inventory"
                   quantityPrecision={quantityDecimals}
                   materialId={materialId}
                   inlineUnitWithQuantity
@@ -1343,6 +1404,21 @@ const OtherOutboundPage: React.FC = () => {
           messageApi.error(msg);
           throw new Error(msg);
         }
+        const dualErr = validateDualQuantityBeforeSave({
+          material: (it as { material?: Material }).material ?? null,
+          value: {
+            quantity: Number(it.outbound_quantity),
+            material_unit: String(it.material_unit ?? ''),
+            aux_quantity: it.aux_quantity != null ? Number(it.aux_quantity) : undefined,
+            aux_unit: it.aux_unit != null ? String(it.aux_unit) : undefined,
+            unit_conversion_rate:
+              it.unit_conversion_rate != null ? Number(it.unit_conversion_rate) : undefined,
+          },
+        });
+        if (dualErr) {
+          messageApi.error(dualErr);
+          throw new Error(dualErr);
+        }
       }
       const headerWhId = Number(validItems[0]?.warehouse_id) || 0;
       const headerWhName = String(validItems[0]?.warehouse_name ?? '').trim();
@@ -1358,7 +1434,7 @@ const OtherOutboundPage: React.FC = () => {
         pick_department_name: values.pick_department_name || undefined,
         picker_id: values.picker_id ?? undefined,
         picker_name: values.picker_name || undefined,
-        // 领用人工号暂不填表：外推走业务配置固定 bizuser_number（对齐生产领料）
+        picker_operator_number: String(values.picker_operator_number ?? '').trim() || undefined,
         customer_id: values.customer_id ?? undefined,
         customer_name: values.customer_name || undefined,
         customer_number: values.customer_number || undefined,
@@ -1374,6 +1450,7 @@ const OtherOutboundPage: React.FC = () => {
             material_name: it.material_name || undefined,
             material_spec: it.material_spec != null ? String(it.material_spec).trim() || undefined : undefined,
             material_unit: it.material_unit || '',
+            ...pickDocumentLineDualQuantityFields(it as Record<string, unknown>),
             warehouse_id: lineWhId,
             warehouse_name: String(it.warehouse_name ?? '').trim() || undefined,
             location_id:
@@ -1716,6 +1793,8 @@ const OtherOutboundPage: React.FC = () => {
               required
               userList={pickerUsers}
               loading={pickerUsersLoading}
+              operatorNumberField="picker_operator_number"
+              departmentOptions={departmentOptions}
             />
           </Col>
           <Col span={12}>
@@ -1759,6 +1838,9 @@ const OtherOutboundPage: React.FC = () => {
               <Input />
             </AntForm.Item>
             <AntForm.Item name="pick_department_name" hidden>
+              <Input />
+            </AntForm.Item>
+            <AntForm.Item name="picker_operator_number" hidden>
               <Input />
             </AntForm.Item>
           </Col>
@@ -1844,6 +1926,17 @@ const OtherOutboundPage: React.FC = () => {
         open={materialPickerOpen}
         onCancel={() => setMaterialPickerOpen(false)}
         onConfirm={appendOtherOutboundItemsFromMaterials}
+      />
+
+      <OutboundHubEditModal
+        open={editModalRecord != null}
+        record={editModalRecord}
+        onClose={() => setEditModalRecord(null)}
+        onSuccess={() => {
+          invalidateMenuBadgeCounts();
+          actionRef.current?.reload();
+          setEditModalRecord(null);
+        }}
       />
 
       {PrintModal}

@@ -3,8 +3,17 @@
  */
 import React, { useCallback, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
+import type { ApplicationConnection } from '../../../../../services/applicationConnection';
 import type { API } from '../../../../../services/apiManagement';
-import { DocumentPushBatchPanel } from '../../../components/DocumentPushBatchPanel';
+import {
+  DocumentPushBatchPanel,
+  type DocumentPushBindActionOption,
+} from '../../../components/DocumentPushBatchPanel';
+import {
+  connectionMatchesApi,
+  createResolveActionApiUuid,
+  matchImWarehouseBindingApi,
+} from '../shared/imKingdeeWarehousePushBinding';
 import { warehouseApi } from '../../../services/production';
 import { normalizeWarehouseListResponse } from '../../../utils/warehouseListCore';
 import { renderDocumentStatusTag } from '../../../../../utils/documentLifecycleStatusTag';
@@ -31,21 +40,72 @@ export interface OtherOutboundDocumentPushPanelProps {
 
 const OO_DEFAULT_PROFILES: string[] = [];
 const OO_KINGDEE_PROFILES = ['kingdee_im_otheroutbill'];
+const OO_FORM_TOKENS = ['otheroutbill', 'im_otheroutbill', '其他出库'];
 const OO_SAVE_API_HINTS = [
   'add3_im_otheroutbill',
   'batch_add_im_otheroutbill',
   'otheroutbill',
   '其他出库',
   'im_otheroutbill',
+  'batchUnaudit',
+  'batchUnsubmit',
+  'batchDelete',
 ];
+
+function isProductionPickingApi(api: API): boolean {
+  const code = String(api.code || '').toLowerCase();
+  return code.includes('production_picking') || String(api.name || '').includes('生产领料');
+}
+
+function isKingdeeImOtheroutbillBatchAddApi(
+  api: API,
+  connection: ApplicationConnection | undefined,
+): boolean {
+  if (!connectionMatchesApi(api, connection)) return false;
+  if (isProductionPickingApi(api)) return false;
+  const code = String(api.code || '').toLowerCase();
+  const path = String(api.path || '').toLowerCase();
+  const name = String(api.name || '').toLowerCase();
+  const hay = `${code} ${path} ${name}`;
+  if (
+    code.includes('add3_im_otheroutbill') ||
+    code.includes('batch_add_im_otheroutbill') ||
+    code.includes('push_im_otheroutbill')
+  ) {
+    return true;
+  }
+  const isBatchAdd =
+    path.includes('/batchadd') ||
+    path.includes('/add3') ||
+    hay.includes('batchadd') ||
+    hay.includes('batch_add');
+  const isOtherOut =
+    hay.includes('otheroutbill') ||
+    hay.includes('im_otheroutbill') ||
+    name.includes('其他出库');
+  return isBatchAdd && isOtherOut;
+}
+
+function matchOtheroutbillBindingApi(
+  slot: string,
+  api: API,
+  connection: ApplicationConnection | undefined,
+): boolean {
+  return matchImWarehouseBindingApi(
+    slot,
+    api,
+    connection,
+    OO_FORM_TOKENS,
+    isKingdeeImOtheroutbillBatchAddApi,
+    isProductionPickingApi,
+  );
+}
 
 const PUSHABLE_STATUSES = new Set(['已出库', '已完成', 'processed', 'COMPLETED', 'POSTED']);
 
 function preferOtheroutbillApiUuid(items: API[]): string | undefined {
   const codeOf = (api: API) => String(api.code || '').toLowerCase();
   const pathOf = (api: API) => String(api.path || '').toLowerCase();
-  const isProductionPickingApi = (api: API) =>
-    codeOf(api).includes('production_picking') || String(api.name || '').includes('生产领料');
   const preferred =
     items.find((api) => {
       const code = codeOf(api);
@@ -131,14 +191,38 @@ export const OtherOutboundDocumentPushPanel: React.FC<OtherOutboundDocumentPushP
     [t],
   );
 
-  const bindActionOptions = useMemo(
+  const bindActionOptions = useMemo<DocumentPushBindActionOption[]>(
     () => [
       {
         label: t('app.kuaizhizao.warehouseOutbound.action.confirmOutbound'),
         value: 'confirm',
+        apiKeys: ['confirm'],
+      },
+      {
+        label: t('app.kuaizhizao.warehouseOutbound.action.withdraw'),
+        value: 'withdraw',
+        apiKeys: ['withdraw', 'unsubmit'],
+      },
+      {
+        label: t('common.delete'),
+        value: 'delete',
+        apiKeys: ['delete'],
       },
     ],
     [t],
+  );
+
+  const resolveActionApiUuid = useCallback(
+    createResolveActionApiUuid(
+      {
+        confirm: OO_SAVE_API_HINTS,
+        withdraw: ['batchUnaudit', 'unaudit', 'im_otheroutbill'],
+        unsubmit: ['batchUnsubmit', 'unsubmit', 'im_otheroutbill'],
+        delete: ['batchDelete', 'delete', 'im_otheroutbill'],
+      },
+      preferOtheroutbillApiUuid,
+    ),
+    [],
   );
 
   const loadCandidates = useCallback(
@@ -204,11 +288,15 @@ export const OtherOutboundDocumentPushPanel: React.FC<OtherOutboundDocumentPushP
       columns={columns}
       getRowLabel={(row) => row.outbound_code || String(row.id)}
       loadCandidates={loadCandidates}
+      matchSaveApi={isKingdeeImOtheroutbillBatchAddApi}
+      matchBindingApi={matchOtheroutbillBindingApi}
       preferSaveApi={preferOtheroutbillApiUuid}
       saveApiSearchHints={OO_SAVE_API_HINTS}
       loadBinding={loadBinding}
       saveBinding={saveBinding}
       bindActionOptions={bindActionOptions}
+      multiApiTargetRows
+      resolveActionApiUuid={resolveActionApiUuid}
       showScheduleControls={false}
       successCountKey="app.kuaizhizao.documentPush.batch.success"
       partialCountKey="app.kuaizhizao.documentPush.batch.partial"

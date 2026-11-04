@@ -697,7 +697,10 @@ const OutboundPage: React.FC<OutboundHubPageProps> = ({
 
   const executeWithdraw = async (record: OutboundOrder) => {
     try {
-          await withdrawOutboundDocument(record);
+          const kingdeeWarn = await withdrawOutboundDocument(record);
+          if (kingdeeWarn) {
+            messageApi.warning(kingdeeWarn);
+          }
           messageApi.success(t('app.kuaizhizao.warehouseOutbound.msg.withdrawSuccess'));
           invalidateMenuBadgeCounts();
           await refreshOrderAfterConfirm(record);

@@ -811,7 +811,11 @@ class DocumentPushService:
                         source_id=int(source_id),
                         target_profile=profile,
                         connection_code=item.get("connection_code") or connection_code,
-                        save_api_uuid=item.get("save_api_uuid") or save_api_uuid,
+                        save_api_uuid=(
+                            (item.get("action_apis") or {}).get("confirm")
+                            or item.get("save_api_uuid")
+                            or save_api_uuid
+                        ),
                         dry_run=dry_run,
                     )
                 except Exception as exc:

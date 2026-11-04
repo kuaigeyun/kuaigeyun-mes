@@ -1,0 +1,112 @@
+from decimal import Decimal
+from types import SimpleNamespace
+
+import pytest
+
+from apps.kuaizhizao.utils.ledger_dual_quantity_utils import (
+    material_ledger_is_dual_unit,
+    resolve_confirmation_ledger_pair,
+    resolve_ledger_auxiliary_unit,
+    resolve_stored_ledger_quantities,
+    resolve_sync_ledger_quantities,
+)
+from infra.exceptions.exceptions import ValidationError
+
+
+def _mat(*, base="PCS", inv=None, units=None):
+    return SimpleNamespace(
+        base_unit=base,
+        inventory_unit=inv or base,
+        units=units,
+    )
+
+
+def _fixed_aux_units(aux="BOX"):
+    return {
+        "units": [
+            {"unit": aux, "numerator": 10, "denominator": 1, "conversionType": "fixed"},
+        ],
+        "scenarios": {},
+    }
+
+
+def test_single_unit_sync_without_aux_field():
+    m = _mat(base="PCS")
+    synced = resolve_sync_ledger_quantities(m, primary_quantity=10, base_quantity_raw=None)
+    assert synced.quantity == Decimal("10")
+    assert synced.base_quantity == Decimal("10")
+    assert synced.aux_quantity == Decimal("10")
+
+
+def test_dual_aux_sync_from_baseqty():
+    m = _mat(base="PCS", inv="PCS", units=_fixed_aux_units("BOX"))
+    synced = resolve_sync_ledger_quantities(
+        m,
+        primary_quantity=100,
+        base_quantity_raw=100,
+        aux_quantity_raw=None,
+    )
+    assert synced.quantity == Decimal("100")
+    assert synced.base_quantity == Decimal("100")
+    assert synced.aux_quantity == Decimal("10")
+
+
+def test_dual_aux_sync_requires_aux_when_base_zero():
+    m = _mat(base="PCS", units=_fixed_aux_units("BOX"))
+    with pytest.raises(ValidationError):
+        resolve_sync_ledger_quantities(
+            m,
+            primary_quantity=5,
+            base_quantity_raw=0,
+            aux_quantity_raw=None,
+        )
+
+
+def test_stored_single_unit_secondary_defaults_to_primary():
+    m = _mat(base="EA")
+    p, s = resolve_stored_ledger_quantities(m, primary_quantity=5, aux_quantity_raw=None)
+    assert p == Decimal("5")
+    assert s == Decimal("5")
+
+
+def test_stored_dual_unit_no_fallback():
+    m = _mat(base="PCS", units=_fixed_aux_units("BOX"))
+    p, s = resolve_stored_ledger_quantities(m, primary_quantity=3, aux_quantity_raw=None)
+    assert p == Decimal("3")
+    assert s == Decimal("0")
+
+
+def test_material_ledger_is_dual_unit_by_aux_not_inv_base_diff():
+    assert not material_ledger_is_dual_unit(_mat(base="A", inv="BOX"))
+    assert material_ledger_is_dual_unit(_mat(base="PCS", inv="BOX", units=_fixed_aux_units("BOX")))
+
+
+def test_resolve_ledger_auxiliary_unit_skips_floating():
+    m = _mat(
+        units={
+            "units": [
+                {"unit": "TON", "conversionType": "floating"},
+                {"unit": "BOX", "numerator": 1, "denominator": 1, "conversionType": "fixed"},
+            ],
+        },
+    )
+    assert resolve_ledger_auxiliary_unit(m) == "BOX"
+
+
+def test_confirmation_aux_to_base_posting():
+    m = _mat(base="PCS", inv="PCS", units=_fixed_aux_units("BOX"))
+    inv_q, base_q = resolve_confirmation_ledger_pair(
+        m,
+        primary_quantity=100,
+        secondary_quantity_raw=10,
+    )
+    assert inv_q == Decimal("100")
+    assert base_q == Decimal("100")
+
+
+def test_confirmation_single_primary_only():
+    m = _mat(base="PCS")
+    inv_q, base_q = resolve_confirmation_ledger_pair(
+        m, primary_quantity=7, secondary_quantity_raw=None
+    )
+    assert inv_q == base_q == Decimal("7")

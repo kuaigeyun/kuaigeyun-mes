@@ -50,10 +50,11 @@ MATERIAL_QUERY_FIELD_KEYS = (
     "FBaseUnitId.FNumber,FBaseUnitId.FName,"
     "FMaterialGroup.FNumber,FMaterialGroup.FName,"
     "FErpClsID,"
-    "FIsBatchManage,FIsSNManage,"
+    "FIsSNManage,"
     "FDocumentStatus,FForbidStatus"
 )
-MATERIAL_BATCH_SERIAL_FIELD_MARKER = "FIsBatchManage"
+# 批号改走苍穹库存信息同步；星空主档仅保留序列号列作升级检测
+MATERIAL_BATCH_SERIAL_FIELD_MARKER = "FIsSNManage"
 MATERIAL_UNIT_NAME_MARKER = "FBaseUnitId.FName"
 MATERIAL_ERP_CLS_MARKER = "FErpClsID"
 

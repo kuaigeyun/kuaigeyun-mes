@@ -96,7 +96,14 @@ export type FinishedGoodsReceiptCreateModalProps = {
   onSuccess?: () => void;
   /** 空白建单类型：成品或半成品（无来源工单） */
   receiptKind?: ProductionReceiptBlankKind;
+  /** 有值时用同一套新建表单编辑已有成品入库单（仅 finished_goods） */
+  receiptId?: number | null;
 };
+
+function positiveId(value: unknown): number | null {
+  const n = Number(value);
+  return Number.isFinite(n) && n > 0 ? n : null;
+}
 
 function UserPickField({
   name,
@@ -292,15 +299,23 @@ export const FinishedGoodsReceiptCreateModal: React.FC<FinishedGoodsReceiptCreat
   onClose,
   onSuccess,
   receiptKind = 'finished_goods',
+  receiptId = null,
 }) => {
   const { t } = useTranslation();
   const { message: messageApi } = App.useApp();
   const formRef = useRef<ProFormInstance>();
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
   const currentUser = useCurrentUser();
   const quantityDecimals = useNumericPrecisionPlaces('quantity');
   const trackingFlags = useWarehouseTrackingFlags();
   const [users, setUsers] = useState<User[]>([]);
   const [usersLoading, setUsersLoading] = useState(false);
+  const [formLoading, setFormLoading] = useState(false);
+  const editingId =
+    open && receiptKind === 'finished_goods' && receiptId != null && Number(receiptId) > 0
+      ? Number(receiptId)
+      : null;
 
   const defaultPerson = useMemo(() => {
     if (!currentUser) return { id: undefined as number | undefined, name: '' };
@@ -378,7 +393,10 @@ export const FinishedGoodsReceiptCreateModal: React.FC<FinishedGoodsReceiptCreat
   }, [defaultPerson]);
 
   useEffect(() => {
-    if (!open) return;
+    if (!open) {
+      setFormLoading(false);
+      return;
+    }
     let cancelled = false;
     (async () => {
       setUsersLoading(true);
@@ -391,11 +409,83 @@ export const FinishedGoodsReceiptCreateModal: React.FC<FinishedGoodsReceiptCreat
         if (!cancelled) setUsersLoading(false);
       }
     })();
-    resetForm();
+
+    if (!editingId) {
+      resetForm();
+      return () => {
+        cancelled = true;
+      };
+    }
+
+    setFormLoading(true);
+    void (async () => {
+      try {
+        const detail = (await warehouseApi.finishedGoodsReceipt.get(String(editingId))) as Record<
+          string,
+          unknown
+        >;
+        if (cancelled) return;
+        const headerWhId = positiveId(detail.warehouse_id);
+        const headerWhName = String(detail.warehouse_name ?? '').trim();
+        const rawItems = Array.isArray(detail.items) ? detail.items : [];
+        const items = rawItems.length
+          ? rawItems.map((row) => {
+              const line = row as Record<string, unknown>;
+              const serials = Array.isArray(line.serial_numbers)
+                ? line.serial_numbers.map((item) => String(item)).filter(Boolean)
+                : [];
+              return {
+                ...defaultLineItem,
+                material_id: positiveId(line.material_id) ?? undefined,
+                material_code: String(line.material_code ?? ''),
+                material_name: String(line.material_name ?? ''),
+                material_spec: line.material_spec != null ? String(line.material_spec) : undefined,
+                material_unit: String(line.material_unit ?? ''),
+                receipt_quantity: Number(line.receipt_quantity) || 0,
+                warehouse_id: positiveId(line.warehouse_id) ?? headerWhId ?? undefined,
+                warehouse_name: String(line.warehouse_name ?? headerWhName),
+                location_id: positiveId(line.location_id) ?? undefined,
+                location_code: line.location_code != null ? String(line.location_code) : '',
+                batch_number: line.batch_number != null ? String(line.batch_number) : undefined,
+                serial_numbers: serials.length ? serials : undefined,
+                aux_quantity: line.aux_quantity != null ? Number(line.aux_quantity) : undefined,
+                aux_unit: line.aux_unit != null ? String(line.aux_unit) : undefined,
+                unit_conversion_rate:
+                  line.unit_conversion_rate != null ? Number(line.unit_conversion_rate) : undefined,
+              };
+            })
+          : [{ ...defaultLineItem }];
+        const receiptTimeRaw = detail.receipt_time;
+        formRef.current?.setFieldsValue({
+          receiver_id: positiveId(detail.receiver_id) ?? undefined,
+          receiver_name: String(detail.receiver_name ?? ''),
+          receipt_time: receiptTimeRaw ? dayjs(String(receiptTimeRaw)) : dayjs(),
+          notes: String(detail.notes ?? ''),
+          items,
+        });
+        await Promise.all(
+          items.map(async (row, index) => {
+            const materialId = Number(row.material_id);
+            if (!(materialId > 0)) return;
+            const material = await fetchMaterialForUnitSelectCache(materialId);
+            if (cancelled || !material) return;
+            await syncLineMaterialTracking(index, material);
+          }),
+        );
+      } catch (error: unknown) {
+        if (cancelled) return;
+        const err = error as { message?: string };
+        messageApi.error(err?.message || t('app.kuaizhizao.warehouseInbound.msg.loadDetailFailed'));
+        onCloseRef.current();
+      } finally {
+        if (!cancelled) setFormLoading(false);
+      }
+    })();
+
     return () => {
       cancelled = true;
     };
-  }, [open, resetForm]);
+  }, [editingId, messageApi, open, resetForm, syncLineMaterialTracking, t]);
 
   const [generatingBatchIdx, setGeneratingBatchIdx] = useState<number | null>(null);
   const [generatingSerialIdx, setGeneratingSerialIdx] = useState<number | null>(null);
@@ -756,28 +846,46 @@ export const FinishedGoodsReceiptCreateModal: React.FC<FinishedGoodsReceiptCreat
       }),
     };
 
-    if (receiptKind === 'semi_finished_goods') {
-      await warehouseApi.semiFinishedGoodsReceipt.create(createPayload);
-      messageApi.success(t('app.kuaizhizao.warehouseInbound.msg.semiFinishedGoodsBlankCreated'));
-    } else {
-      await warehouseApi.finishedGoodsReceipt.create(createPayload);
-      messageApi.success(t('app.kuaizhizao.warehouseInbound.msg.finishedGoodsBlankCreated'));
+    try {
+      if (editingId) {
+        await warehouseApi.finishedGoodsReceipt.update(String(editingId), createPayload);
+        messageApi.success(t('common.updateSuccess'));
+      } else if (receiptKind === 'semi_finished_goods') {
+        await warehouseApi.semiFinishedGoodsReceipt.create(createPayload);
+        messageApi.success(t('app.kuaizhizao.warehouseInbound.msg.semiFinishedGoodsBlankCreated'));
+      } else {
+        await warehouseApi.finishedGoodsReceipt.create(createPayload);
+        messageApi.success(t('app.kuaizhizao.warehouseInbound.msg.finishedGoodsBlankCreated'));
+      }
+      onSuccess?.();
+      onClose();
+    } catch (error: unknown) {
+      const err = error as { message?: string };
+      const needMsg = t('app.kuaizhizao.warehouseInbound.msg.needValidFinishedGoodsLine');
+      if (err?.message !== needMsg) {
+        messageApi.error(
+          err?.message || (editingId ? t('common.updateFailed') : t('common.createFailed')),
+        );
+      }
+      throw error;
     }
-    onSuccess?.();
-    onClose();
   };
 
   return (
     <FormModalTemplate
       open={open}
       title={
-        receiptKind === 'semi_finished_goods'
-          ? t('app.kuaizhizao.warehouseInbound.createSemiFinishedGoodsReceiptModal')
-          : t('app.kuaizhizao.warehouseInbound.createFinishedGoodsReceiptModal')
+        editingId
+          ? t('app.kuaizhizao.warehouseInbound.editFinishedGoodsReceiptModal')
+          : receiptKind === 'semi_finished_goods'
+            ? t('app.kuaizhizao.warehouseInbound.createSemiFinishedGoodsReceiptModal')
+            : t('app.kuaizhizao.warehouseInbound.createFinishedGoodsReceiptModal')
       }
       width={MODAL_CONFIG.EXTRA_LARGE_WIDTH}
       grid={false}
       formRef={formRef}
+      isEdit={editingId != null}
+      loading={formLoading}
       onOpenChange={(visible) => {
         if (!visible) onClose();
       }}
@@ -799,7 +907,13 @@ export const FinishedGoodsReceiptCreateModal: React.FC<FinishedGoodsReceiptCreat
         <Col span={12}>
           <ProFormDatePicker
             name="receipt_time"
-            label={t('app.kuaizhizao.warehouseInbound.field.documentDate')}
+            label={t('app.kuaizhizao.warehouseInbound.field.receiptDate')}
+            rules={[
+              {
+                required: true,
+                message: t('app.kuaizhizao.warehouseInbound.msg.selectDocumentDateRequired'),
+              },
+            ]}
             fieldProps={{ style: { width: '100%' } }}
           />
         </Col>

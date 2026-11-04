@@ -44,6 +44,300 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'purchase-receipt-buyer-resubmit-r01',
+    date: '2026-11-04',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-receipt-buyer-resubmit-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-receipt-buyer-resubmit-r01.description',
+  },
+  {
+    id: 'purchase-receipt-buyer-group-pair-r01',
+    date: '2026-11-04',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-receipt-buyer-group-pair-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.purchase-receipt-buyer-group-pair-r01.description',
+  },
+  {
+    id: 'uni-batch-menu-confirm-r01',
+    date: '2026-11-04',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.uni-batch-menu-confirm-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.uni-batch-menu-confirm-r01.description',
+  },
+  {
+    id: 'department-batch-status-r01',
+    date: '2026-11-04',
+    type: 'feature',
+    titleKey: 'pages.dashboard.updateLog.entries.department-batch-status-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.department-batch-status-r01.description',
+  },
+  {
+    id: 'department-name-editable-r01',
+    date: '2026-11-04',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.department-name-editable-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.department-name-editable-r01.description',
+  },
+  {
+    id: 'work-order-inbound-fqc-hint-r01',
+    date: '2026-11-04',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.work-order-inbound-fqc-hint-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.work-order-inbound-fqc-hint-r01.description',
+  },
+  {
+    id: 'kingdee-warehouse-operator-employee-number-r01',
+    date: '2026-11-04',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.kingdee-warehouse-operator-employee-number-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.kingdee-warehouse-operator-employee-number-r01.description',
+  },
+  {
+    id: 'system-menu-edit-parent-r01',
+    date: '2026-11-04',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.system-menu-edit-parent-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.system-menu-edit-parent-r01.description',
+  },
+  {
+    id: 'kingdee-org-person-manual-import-r01',
+    date: '2026-11-04',
+    type: 'feature',
+    titleKey: 'pages.dashboard.updateLog.entries.kingdee-org-person-manual-import-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.kingdee-org-person-manual-import-r01.description',
+  },
+  {
+    id: 'im-warehouse-withdraw-kingdee-align-r01',
+    date: '2026-11-04',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.im-warehouse-withdraw-kingdee-align-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.im-warehouse-withdraw-kingdee-align-r01.description',
+  },
+  {
+    id: 'purchase-receipt-withdraw-kingdee-nonblocking-r01',
+    date: '2026-11-04',
+    type: 'improvement',
+    titleKey:
+      'pages.dashboard.updateLog.entries.purchase-receipt-withdraw-kingdee-nonblocking-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-receipt-withdraw-kingdee-nonblocking-r01.description',
+  },
+  {
+    id: 'purchase-receipt-unsubmit-404-skip-r01',
+    date: '2026-11-04',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-receipt-unsubmit-404-skip-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-receipt-unsubmit-404-skip-r01.description',
+  },
+  {
+    id: 'purchase-receipt-withdraw-local-after-kingdee-r01',
+    date: '2026-11-04',
+    type: 'fix',
+    titleKey:
+      'pages.dashboard.updateLog.entries.purchase-receipt-withdraw-local-after-kingdee-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-receipt-withdraw-local-after-kingdee-r01.description',
+  },
+  {
+    id: 'purchase-receipt-kingdee-unaudit-404-r01',
+    date: '2026-11-04',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-receipt-kingdee-unaudit-404-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-receipt-kingdee-unaudit-404-r01.description',
+  },
+  {
+    id: 'purchase-receipt-withdraw-config-fix-r01',
+    date: '2026-11-04',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-receipt-withdraw-config-fix-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-receipt-withdraw-config-fix-r01.description',
+  },
+  {
+    id: 'document-push-bind-behavior-col-r01',
+    date: '2026-11-04',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.document-push-bind-behavior-col-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.document-push-bind-behavior-col-r01.description',
+  },
+  {
+    id: 'document-push-multi-api-rows-r01',
+    date: '2026-11-04',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.document-push-multi-api-rows-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.document-push-multi-api-rows-r01.description',
+  },
+  {
+    id: 'kingdee-im-operate-presets-warehouse-r01',
+    date: '2026-11-04',
+    type: 'improvement',
+    titleKey:
+      'pages.dashboard.updateLog.entries.kingdee-im-operate-presets-warehouse-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.kingdee-im-operate-presets-warehouse-r01.description',
+  },
+  {
+    id: 'purchase-receipt-kingdee-revoke-bind-r01',
+    date: '2026-11-04',
+    type: 'feature',
+    titleKey:
+      'pages.dashboard.updateLog.entries.purchase-receipt-kingdee-revoke-bind-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-receipt-kingdee-revoke-bind-r01.description',
+  },
+  {
+    id: 'finished-goods-receipt-date-confirm-r01',
+    date: '2026-11-04',
+    type: 'fix',
+    titleKey:
+      'pages.dashboard.updateLog.entries.finished-goods-receipt-date-confirm-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.finished-goods-receipt-date-confirm-r01.description',
+  },
+  {
+    id: 'finished-goods-receipt-edit-pending-r01',
+    date: '2026-11-04',
+    type: 'feature',
+    titleKey:
+      'pages.dashboard.updateLog.entries.finished-goods-receipt-edit-pending-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.finished-goods-receipt-edit-pending-r01.description',
+  },
+  {
+    id: 'warehouse-docs-dual-qty-align-r01',
+    date: '2026-11-04',
+    type: 'feature',
+    titleKey:
+      'pages.dashboard.updateLog.entries.warehouse-docs-dual-qty-align-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.warehouse-docs-dual-qty-align-r01.description',
+  },
+  {
+    id: 'purchase-receipt-kingdee-aux-qty2nd-r01',
+    date: '2026-11-04',
+    type: 'fix',
+    titleKey:
+      'pages.dashboard.updateLog.entries.purchase-receipt-kingdee-aux-qty2nd-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-receipt-kingdee-aux-qty2nd-r01.description',
+  },
+  {
+    id: 'doc-line-aux-quantity-persist-r01',
+    date: '2026-11-04',
+    type: 'fix',
+    titleKey:
+      'pages.dashboard.updateLog.entries.doc-line-aux-quantity-persist-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.doc-line-aux-quantity-persist-r01.description',
+  },
+  {
+    id: 'inbound-withdraw-mid-batch-enable-r01',
+    date: '2026-11-04',
+    type: 'fix',
+    titleKey:
+      'pages.dashboard.updateLog.entries.inbound-withdraw-mid-batch-enable-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.inbound-withdraw-mid-batch-enable-r01.description',
+  },
+  {
+    id: 'purchase-receipt-kingdee-inventory-unit-r01',
+    date: '2026-11-04',
+    type: 'fix',
+    titleKey:
+      'pages.dashboard.updateLog.entries.purchase-receipt-kingdee-inventory-unit-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-receipt-kingdee-inventory-unit-r01.description',
+  },
+  {
+    id: 'other-io-ledger-dual-align-r01',
+    date: '2026-11-03',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.other-io-ledger-dual-align-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.other-io-ledger-dual-align-r01.description',
+  },
+  {
+    id: 'inventory-cosmic-unit2nd-r01',
+    date: '2026-11-03',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.inventory-cosmic-unit2nd-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.inventory-cosmic-unit2nd-r01.description',
+  },
+  {
+    id: 'inventory-aux-unit-sync-r01',
+    date: '2026-11-03',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.inventory-aux-unit-sync-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.inventory-aux-unit-sync-r01.description',
+  },
+  {
+    id: 'material-batch-sync-decouple-r01',
+    date: '2026-11-03',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.material-batch-sync-decouple-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.material-batch-sync-decouple-r01.description',
+  },
+  {
+    id: 'material-other-sync-batch-manage-r01',
+    date: '2026-11-03',
+    type: 'feature',
+    titleKey: 'pages.dashboard.updateLog.entries.material-other-sync-batch-manage-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.material-other-sync-batch-manage-r01.description',
+  },
+  {
+    id: 'material-tools-dropdown-r01',
+    date: '2026-11-03',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.material-tools-dropdown-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.material-tools-dropdown-r01.description',
+  },
+  {
+    id: 'ledger-secondary-aux-unit-fix-r01',
+    date: '2026-11-03',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.ledger-secondary-aux-unit-fix-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.ledger-secondary-aux-unit-fix-r01.description',
+  },
+  {
+    id: 'inventory-qty-columns-layout-r01',
+    date: '2026-11-03',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.inventory-qty-columns-layout-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.inventory-qty-columns-layout-r01.description',
+  },
+  {
+    id: 'inventory-material-balance-keyword-r01',
+    date: '2026-11-03',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.inventory-material-balance-keyword-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.inventory-material-balance-keyword-r01.description',
+  },
+  {
+    id: 'ledger-dual-unit-warehouse-r01',
+    date: '2026-11-03',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.ledger-dual-unit-warehouse-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.ledger-dual-unit-warehouse-r01.description',
+  },
+  {
     id: 'wecom-h5-keep-page-r03',
     date: '2026-11-03',
     type: 'fix',
@@ -58,6 +352,14 @@ export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
     titleKey: 'pages.dashboard.updateLog.entries.wecom-h5-reopen-any-page-r02.title',
     descriptionKey:
       'pages.dashboard.updateLog.entries.wecom-h5-reopen-any-page-r02.description',
+  },
+  {
+    id: 'warehouse-dedicated-list-edit-r01',
+    date: '2026-11-03',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.warehouse-dedicated-list-edit-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.warehouse-dedicated-list-edit-r01.description',
   },
   {
     id: 'print-pdf-online-load-timeout-r05',

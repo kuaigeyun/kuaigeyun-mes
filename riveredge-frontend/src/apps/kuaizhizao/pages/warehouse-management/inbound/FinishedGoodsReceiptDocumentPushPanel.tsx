@@ -3,8 +3,17 @@
  */
 import React, { useCallback, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
+import type { ApplicationConnection } from '../../../../../services/applicationConnection';
 import type { API } from '../../../../../services/apiManagement';
-import { DocumentPushBatchPanel } from '../../../components/DocumentPushBatchPanel';
+import {
+  DocumentPushBatchPanel,
+  type DocumentPushBindActionOption,
+} from '../../../components/DocumentPushBatchPanel';
+import {
+  connectionMatchesApi,
+  createResolveActionApiUuid,
+  matchImWarehouseBindingApi,
+} from '../shared/imKingdeeWarehousePushBinding';
 import { warehouseApi } from '../../../services/production';
 import { renderDocumentStatusTag } from '../../../../../utils/documentLifecycleStatusTag';
 
@@ -25,6 +34,7 @@ export interface FinishedGoodsReceiptDocumentPushPanelProps {
 }
 
 const FG_KINGDEE_PROFILES = ['kingdee_im_otherinbill'];
+const FG_FORM_TOKENS = ['otherinbill', 'im_otherinbill', '其他入库', '成品入库', '生产完工入库'];
 const FG_SAVE_API_HINTS = [
   'batch_add_im_otherinbill_finished_goods_receipt',
   '成品入库',
@@ -32,7 +42,45 @@ const FG_SAVE_API_HINTS = [
   'otherinbill',
   '其他入库',
   'im_otherinbill',
+  'batchUnaudit',
+  'batchUnsubmit',
+  'batchDelete',
 ];
+
+function isKingdeeImFinishedGoodsOtherinbillAddApi(
+  api: API,
+  connection: ApplicationConnection | undefined,
+): boolean {
+  if (!connectionMatchesApi(api, connection)) return false;
+  const code = String(api.code || '').toLowerCase();
+  const path = String(api.path || '').toLowerCase();
+  const name = String(api.name || '').toLowerCase();
+  const hay = `${code} ${path} ${name}`;
+  if (code.includes('batch_add_im_otherinbill_finished_goods_receipt')) {
+    return true;
+  }
+  if (
+    (name.includes('成品入库') || name.includes('生产完工入库')) &&
+    (hay.includes('batchadd') || hay.includes('batch_add'))
+  ) {
+    return true;
+  }
+  return false;
+}
+
+function matchFinishedGoodsBindingApi(
+  slot: string,
+  api: API,
+  connection: ApplicationConnection | undefined,
+): boolean {
+  return matchImWarehouseBindingApi(
+    slot,
+    api,
+    connection,
+    FG_FORM_TOKENS,
+    isKingdeeImFinishedGoodsOtherinbillAddApi,
+  );
+}
 
 const PUSHABLE_STATUSES = new Set(['已入库', '已完成', 'processed', 'COMPLETED', 'POSTED']);
 
@@ -106,14 +154,38 @@ export const FinishedGoodsReceiptDocumentPushPanel: React.FC<
     [t],
   );
 
-  const bindActionOptions = useMemo(
+  const bindActionOptions = useMemo<DocumentPushBindActionOption[]>(
     () => [
       {
         label: t('app.kuaizhizao.warehouseInbound.action.confirmInbound'),
         value: 'confirm',
+        apiKeys: ['confirm'],
+      },
+      {
+        label: t('app.kuaizhizao.warehouseInbound.action.withdrawInbound'),
+        value: 'withdraw',
+        apiKeys: ['withdraw', 'unsubmit'],
+      },
+      {
+        label: t('common.delete'),
+        value: 'delete',
+        apiKeys: ['delete'],
       },
     ],
     [t],
+  );
+
+  const resolveActionApiUuid = useCallback(
+    createResolveActionApiUuid(
+      {
+        confirm: FG_SAVE_API_HINTS,
+        withdraw: ['batchUnaudit', 'unaudit', 'im_otherinbill'],
+        unsubmit: ['batchUnsubmit', 'unsubmit', 'im_otherinbill'],
+        delete: ['batchDelete', 'delete', 'im_otherinbill'],
+      },
+      preferFinishedGoodsOtherinbillApiUuid,
+    ),
+    [],
   );
 
   const loadCandidates = useCallback(
@@ -178,12 +250,15 @@ export const FinishedGoodsReceiptDocumentPushPanel: React.FC<
       columns={columns}
       getRowLabel={(row) => row.receipt_code || String(row.id)}
       loadCandidates={loadCandidates}
-      matchSaveApi={() => true}
+      matchSaveApi={isKingdeeImFinishedGoodsOtherinbillAddApi}
+      matchBindingApi={matchFinishedGoodsBindingApi}
       preferSaveApi={preferFinishedGoodsOtherinbillApiUuid}
       saveApiSearchHints={FG_SAVE_API_HINTS}
       loadBinding={loadBinding}
       saveBinding={saveBinding}
       bindActionOptions={bindActionOptions}
+      multiApiTargetRows
+      resolveActionApiUuid={resolveActionApiUuid}
       showScheduleControls={false}
       successCountKey="app.kuaizhizao.documentPush.batch.success"
       partialCountKey="app.kuaizhizao.documentPush.batch.partial"

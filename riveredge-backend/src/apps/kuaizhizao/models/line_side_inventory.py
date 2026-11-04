@@ -66,6 +66,9 @@ class LineSideInventory(BaseModel):
     base_quantity = fields.DecimalField(
         max_digits=18, decimal_places=4, default=0, description="基本单位数量"
     )
+    aux_quantity = fields.DecimalField(
+        max_digits=18, decimal_places=4, default=0, description="辅助单位数量"
+    )
     reserved_quantity = fields.DecimalField(max_digits=18, decimal_places=4, default=0, description="预留数量")
     
     # 工单关联（可选，用于预留）

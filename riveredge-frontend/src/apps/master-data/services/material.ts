@@ -1556,6 +1556,46 @@ export async function syncMaterialMultiUnitsFromSource(payload: {
   );
 }
 
+export async function getMaterialBatchManageSyncBinding(): Promise<MasterDataSyncBinding> {
+  return api.get('/apps/master-data/materials/batch-manage/sync-binding');
+}
+
+export async function listMaterialBatchManageSyncRunHistory(params: {
+  skip?: number;
+  limit?: number;
+}): Promise<DocumentPushRunHistoryListResponse> {
+  return apiRequest<DocumentPushRunHistoryListResponse>(
+    '/apps/master-data/materials/batch-manage/sync-run-history',
+    {
+      params: {
+        skip: params.skip ?? 0,
+        limit: params.limit ?? 20,
+      },
+    },
+  );
+}
+
+export async function syncMaterialBatchManageFromSource(payload: {
+  source_type?: 'api' | 'dataset';
+  api_uuid?: string;
+  dataset_uuid?: string;
+  field_mapping?: Record<string, string>;
+  save_binding?: boolean;
+  sync_mode?: string;
+  schedule_interval_minutes?: number;
+  incremental?: boolean;
+  active_only?: boolean;
+}): Promise<MasterDataSyncFromSourceResult> {
+  return apiRequest<MasterDataSyncFromSourceResult>(
+    '/apps/master-data/materials/batch-manage/sync-from-source',
+    {
+      method: 'POST',
+      data: payload,
+      timeoutMs: 600_000,
+    },
+  );
+}
+
 export async function syncMaterialsFromSource(
   payload: {
     source_type?: 'api' | 'dataset';

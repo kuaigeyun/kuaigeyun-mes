@@ -19,8 +19,8 @@ from apps.kuaiconnect.services.document_push.kingdee_push_location import (
 )
 from core.services.integration.document_push_codes import (
     DEFAULT_UNIT_NUMBER,
-    apply_unit_code_map,
     load_save_api_unit_code_map,
+    resolve_push_unit_number,
     resolve_unit_for_push,
 )
 from core.services.integration.document_push_mapping import apply_field_map, set_path
@@ -70,8 +70,8 @@ def purchase_receipt_push_skip_reason(
     already_pushed: bool = False,
     items: Optional[List[PurchaseReceiptItem]] = None,
 ) -> Optional[str]:
-    if already_pushed:
-        return "已推送过金蝶采购入库单"
+    # 已推送不在此跳过：可补 batchSubmit / batchAudit；缺采购员暂存可删单后重推
+    _ = already_pushed
     status = str(getattr(receipt, "status", None) or "").strip()
     status_upper = status.upper()
     if status not in PUSHABLE_STATUSES and status_upper not in PUSHABLE_STATUSES:
@@ -79,6 +79,14 @@ def purchase_receipt_push_skip_reason(
     if items is not None and not items:
         return "采购入库单无明细行"
     return None
+
+
+def _config_buyer_operator_number(config: Dict[str, Any]) -> str:
+    return str(
+        config.get("bizoperator_operatornumber")
+        or config.get("buyer_operatornumber")
+        or ""
+    ).strip()
 
 
 def _to_float(value: Any) -> float:
@@ -161,6 +169,28 @@ async def _resolve_warehouse_number(
     return None
 
 
+async def resolve_purchase_receipt_line_unit_qty(
+    tenant_id: int,
+    items: List[PurchaseReceiptItem],
+    *,
+    unit_code_map: Optional[Dict[str, Any]] = None,
+    config_unit_number: Optional[str] = None,
+) -> Dict[int, Dict[str, Any]]:
+    """苍穹采购入库明细：库存单位/数量 + 辅助单位/数量（qtyunit2nd）。"""
+    from apps.kuaiconnect.services.document_push.kingdee_warehouse_billentry_dual_qty import (
+        resolve_warehouse_bill_line_unit_qty,
+    )
+
+    return await resolve_warehouse_bill_line_unit_qty(
+        tenant_id,
+        items,
+        quantity_field="receipt_quantity",
+        scene_label="采购入库",
+        unit_code_map=unit_code_map,
+        config_unit_number=config_unit_number,
+    )
+
+
 def build_kingdee_purchase_receipt_model(
     *,
     receipt: PurchaseReceipt,
@@ -169,6 +199,7 @@ def build_kingdee_purchase_receipt_model(
     supplier_number: Optional[str] = None,
     warehouse_numbers: Optional[Dict[int, Optional[str]]] = None,
     location_number_by_item_id: Optional[Dict[int, str]] = None,
+    line_unit_qty_by_item_id: Optional[Dict[int, Dict[str, Any]]] = None,
 ) -> Dict[str, Any]:
     config = cfg or {}
     template = config.get("model_template")
@@ -182,20 +213,16 @@ def build_kingdee_purchase_receipt_model(
     ).strip()
     bill_date = _date_string(receipt.receipt_time or receipt.created_at)
     wh_map = warehouse_numbers or {}
+    line_plan = line_unit_qty_by_item_id or {}
 
     entries: List[Dict[str, Any]] = []
-    unit_map = (
-        config.get("api_unit_code_map")
-        if isinstance(config.get("api_unit_code_map"), dict)
-        else None
-    )
     for item in items:
-        qty = _to_float(item.receipt_quantity)
+        planned = line_plan.get(int(item.id or 0)) or {}
+        qty = _to_float(planned.get("qty", item.receipt_quantity))
         if qty <= 0:
             continue
-        unit_raw = str(item.material_unit or "").strip()
         unit_number = (
-            apply_unit_code_map(unit_raw, unit_map)
+            str(planned.get("unit_number") or "").strip()
             or str(config.get("unit_number") or DEFAULT_UNIT_NUMBER).strip()
             or DEFAULT_UNIT_NUMBER
         )
@@ -208,6 +235,11 @@ def build_kingdee_purchase_receipt_model(
             "invtype_number": str(config.get("invtype_number") or "").strip(),
             "linetype_number": str(config.get("linetype_number") or "").strip(),
         }
+        from apps.kuaiconnect.services.document_push.kingdee_warehouse_billentry_dual_qty import (
+            apply_billentry_dual_qty_fields,
+        )
+
+        apply_billentry_dual_qty_fields(entry, planned)
         if line_wh:
             entry["warehouse_number"] = line_wh
         location_number = kingdee_location_number_for_item(
@@ -317,21 +349,6 @@ def build_kingdee_purchase_receipt_model(
 
     apply_field_map(model, dict(default_field_map), local_value)
 
-    # 采购员：供应链业务员（传工号/编码；单据 buyer_operator_number 优先于租户配置）
-    buyer = str(
-        getattr(receipt, "buyer_operator_number", None)
-        or config.get("bizoperator_operatornumber")
-        or config.get("buyer_operatornumber")
-        or ""
-    ).strip()
-    if buyer:
-        model["bizoperator_operatornumber"] = buyer
-    buyer_group = str(
-        config.get("bizoperatorgroup_number") or config.get("buyer_group_number") or ""
-    ).strip()
-    if buyer_group:
-        model["bizoperatorgroup_number"] = buyer_group
-
     # 验收人：仅自定义 add2 时配置 acceptor_field（如 fd81_yanshou）才写入；单据 receiver_name 优先
     acceptor_field = str(config.get("acceptor_field") or "").strip()
     acceptor_text = str(
@@ -358,6 +375,19 @@ def build_kingdee_purchase_receipt_model(
     if isinstance(fixed_values, dict):
         for target_path, value in fixed_values.items():
             set_path(model, str(target_path), value)
+
+    # 原模式：采购员只用业务配置「指定工号」；不写采购组；不用单据实际采购员。
+    # （单据实际工号常无可用采购组；配置指定 ID 如 ID-000081 可过苍穹必填与组校验。）
+    for key in (
+        "bizoperator_operatornumber",
+        "bizoperatorgroup_number",
+        "buyer_operatornumber",
+        "buyer_group_number",
+    ):
+        model.pop(key, None)
+    cfg_buyer = _config_buyer_operator_number(config)
+    if cfg_buyer:
+        model["bizoperator_operatornumber"] = cfg_buyer
 
     return model
 
@@ -409,19 +439,76 @@ class KingdeePurchaseReceiptPushService:
         if not bool(config.get("enabled", False)):
             return None
 
-        already_pushed = await DocumentRelation.filter(
+        relation = await DocumentRelation.filter(
             tenant_id=tenant_id,
             source_type=SOURCE_TYPE,
             source_id=purchase_receipt_id,
             target_type=TARGET_TYPE,
-        ).exists()
+        ).first()
         skip_reason = purchase_receipt_push_skip_reason(
             receipt,
-            already_pushed=already_pushed,
+            already_pushed=False,
             items=list(items),
         )
         if skip_reason:
             return {"success": True, "skipped": True, "message": skip_reason}
+
+        if relation is not None:
+            try:
+                return await self._kingdee_submit_audit_only(
+                    tenant_id=tenant_id,
+                    config=config,
+                    relation=relation,
+                    dry_run=dry_run,
+                )
+            except Exception as exc:
+                detail = str(exc).strip()
+                cfg_buyer = _config_buyer_operator_number(config)
+                if (
+                    not dry_run
+                    and cfg_buyer
+                    and "请填写采购员" in detail
+                ):
+                    logger.warning(
+                        "采购入库补提交缺采购员，将删暂存后按配置采购员重推 "
+                        "tenant_id={} purchase_receipt_id={} bill_no={} buyer={} err={}",
+                        tenant_id,
+                        purchase_receipt_id,
+                        relation.target_code,
+                        cfg_buyer,
+                        detail,
+                    )
+                    try:
+                        await self._discard_incomplete_draft_relation(
+                            tenant_id=tenant_id,
+                            purchase_receipt_id=purchase_receipt_id,
+                            config=config,
+                            relation=relation,
+                        )
+                    except Exception as discard_exc:
+                        logger.warning(
+                            "采购入库缺采购员暂存清理失败 tenant_id={} purchase_receipt_id={} err={}",
+                            tenant_id,
+                            purchase_receipt_id,
+                            discard_exc,
+                        )
+                        if bool(config.get("fail_on_error", False)):
+                            raise BusinessLogicError(
+                                f"金蝶采购入库补提交/审核失败：{exc}"
+                            ) from exc
+                        return {"success": False, "message": detail}
+                else:
+                    logger.warning(
+                        "采购入库补提交/审核金蝶失败 tenant_id={} purchase_receipt_id={} err={}",
+                        tenant_id,
+                        purchase_receipt_id,
+                        exc,
+                    )
+                    if bool(config.get("fail_on_error", False)):
+                        raise BusinessLogicError(
+                            f"金蝶采购入库补提交/审核失败：{exc}"
+                        ) from exc
+                    return {"success": False, "message": detail}
 
         try:
             return await self._push_now(
@@ -473,6 +560,113 @@ class KingdeePurchaseReceiptPushService:
         if api_obj and "add2" in str(api_obj.path or "").lower():
             out["acceptor_field"] = IM_PURINBILL_ACCEPTOR_FIELD
         return out
+
+    async def _kingdee_submit_audit_only(
+        self,
+        *,
+        tenant_id: int,
+        config: Dict[str, Any],
+        relation: DocumentRelation,
+        dry_run: bool,
+    ) -> Dict[str, Any]:
+        """已有关联时只调 batchSubmit / batchAudit（修复金蝶仍暂存/已提交未审核）。"""
+        config = {
+            **config,
+            "form_id": str(config.get("form_id") or DEFAULT_FORM_ID).strip() or DEFAULT_FORM_ID,
+        }
+        config = await enrich_kingdee_warehouse_push_config(tenant_id, config)
+        config = finalize_kingdee_warehouse_im_push_config(
+            config,
+            default_submit_path=DEFAULT_SUBMIT_PATH,
+            default_audit_path=DEFAULT_AUDIT_PATH,
+            default_body_wrap="data_list",
+        )
+        bill_no = str(relation.target_code or "").strip()
+        bill_id = int(relation.target_id or 0)
+        if dry_run:
+            return {
+                "success": True,
+                "dry_run": True,
+                "message": f"将补金蝶提交/审核 bill_no={bill_no or bill_id}",
+                "bill_no": bill_no,
+                "bill_id": bill_id,
+            }
+        return await DocumentPushPipeline().cosmic_im_submit_audit_only(
+            tenant_id=tenant_id,
+            connector_type="kingdee_cosmic",
+            config=config,
+            form_id=str(config.get("form_id") or DEFAULT_FORM_ID).strip() or DEFAULT_FORM_ID,
+            bill_id=bill_id,
+            bill_no=bill_no,
+        )
+
+    async def _discard_incomplete_draft_relation(
+        self,
+        *,
+        tenant_id: int,
+        purchase_receipt_id: int,
+        config: Dict[str, Any],
+        relation: DocumentRelation,
+    ) -> None:
+        """缺采购员暂存单：仅 batchDelete + 清关联，便于按配置采购员重新保存。"""
+        from core.services.integration.kingdee_cosmic_api_presets import (
+            IM_PURINBILL_BATCH_DELETE_PATH,
+        )
+        from core.services.integration.kingdee_warehouse_document_push_config import (
+            attach_im_operate_apis_from_save_binding,
+            validate_im_operate_api_path,
+        )
+
+        work = {
+            **config,
+            "form_id": str(config.get("form_id") or DEFAULT_FORM_ID).strip() or DEFAULT_FORM_ID,
+        }
+        work = await enrich_kingdee_warehouse_push_config(tenant_id, work)
+        work = await attach_im_operate_apis_from_save_binding(
+            tenant_id, work, im_bill=DEFAULT_FORM_ID
+        )
+        work = finalize_kingdee_warehouse_im_push_config(
+            work,
+            default_submit_path=DEFAULT_SUBMIT_PATH,
+            default_audit_path=DEFAULT_AUDIT_PATH,
+        )
+        bill_no = str(relation.target_code or "").strip()
+        bill_id = int(relation.target_id or 0)
+        form_id = str(work.get("form_id") or DEFAULT_FORM_ID).strip() or DEFAULT_FORM_ID
+        delete_path = str(
+            work.get("delete_path") or IM_PURINBILL_BATCH_DELETE_PATH
+        ).strip()
+        validate_im_operate_api_path(delete_path, "delete", doc_label="采购入库")
+        delete_api_uuid = str(work.get("delete_api_uuid") or "").strip() or None
+        try:
+            await DocumentPushPipeline().cosmic_im_operate_only(
+                tenant_id=tenant_id,
+                connector_type="kingdee_cosmic",
+                config=work,
+                form_id=form_id,
+                path=delete_path,
+                bill_id=bill_id,
+                bill_no=bill_no,
+                operate_api_uuid=delete_api_uuid,
+                anchor_save_api_uuid=str(work.get("save_api_uuid") or "").strip() or None,
+                operate_slot="delete",
+            )
+        except Exception as exc:
+            # 暂存删不掉仍清本地关联，避免永久卡在「已推送」；金蝶侧孤儿单可手工删
+            logger.warning(
+                "采购入库缺采购员暂存 batchDelete 失败，仍清本地关联 "
+                "tenant_id={} purchase_receipt_id={} bill_no={} err={}",
+                tenant_id,
+                purchase_receipt_id,
+                bill_no,
+                exc,
+            )
+        await DocumentRelation.filter(
+            tenant_id=tenant_id,
+            source_type=SOURCE_TYPE,
+            source_id=purchase_receipt_id,
+            target_type=TARGET_TYPE,
+        ).delete()
 
     async def _push_now(
         self,
@@ -539,6 +733,13 @@ class KingdeePurchaseReceiptPushService:
                 + f"{where}。接口样例里的 REPLACE_ 占位会被跳过，须写成该账套真实编码）"
             )
 
+        cfg_buyer = _config_buyer_operator_number(config)
+        if not cfg_buyer and not dry_run:
+            raise BusinessLogicError(
+                "金蝶采购入库推送缺少配置：bizoperator_operatornumber"
+                "（业务配置指定采购员工号，如 ID-000081；苍穹提交必填采购员，不写采购组）"
+            )
+
         supplier_number = await _resolve_supplier_number(tenant_id, receipt, config)
         if not supplier_number and not dry_run:
             raise BusinessLogicError("缺少供应商编码，无法推送金蝶采购入库单")
@@ -563,6 +764,7 @@ class KingdeePurchaseReceiptPushService:
             product_code=first_code,
             unit_hint=first_unit or None,
             unit_code_map=unit_code_map,
+            allow_builtin_aliases=False,
         )
         config = finalize_kingdee_warehouse_im_push_config(
             {
@@ -575,6 +777,12 @@ class KingdeePurchaseReceiptPushService:
             default_audit_path=DEFAULT_AUDIT_PATH,
         )
 
+        line_unit_qty_by_item_id = await resolve_purchase_receipt_line_unit_qty(
+            tenant_id,
+            items,
+            unit_code_map=unit_code_map,
+            config_unit_number=str(config.get("unit_number") or "").strip() or None,
+        )
         location_number_by_item_id = await build_kingdee_location_number_by_item_id(
             tenant_id,
             items,
@@ -588,6 +796,16 @@ class KingdeePurchaseReceiptPushService:
             supplier_number=supplier_number,
             warehouse_numbers=wh_map,
             location_number_by_item_id=location_number_by_item_id,
+            line_unit_qty_by_item_id=line_unit_qty_by_item_id,
+        )
+        from apps.kuaiconnect.services.document_push.kingdee_warehouse_billentry_dual_qty import (
+            log_billentry_dual_qty,
+        )
+
+        log_billentry_dual_qty(
+            doc_label="purchase_receipt",
+            doc_code=receipt.receipt_code,
+            entries=model.get("billentry") or [],
         )
         if not (model.get("billentry") or []) and not dry_run:
             raise BusinessLogicError("采购入库单无有效明细数量，无法推送")

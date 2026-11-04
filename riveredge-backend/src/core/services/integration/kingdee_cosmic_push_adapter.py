@@ -8,6 +8,11 @@ from core.models.integration_config import IntegrationConfig
 from core.services.integration.connector_request import resolve_connector_request
 from core.services.integration.kingdee_cosmic_api_presets import IM_PURINBILL_ADD_PATH
 from core.services.integration.kingdee_cosmic_paths import prepare_kingdee_cosmic_outbound
+from core.services.integration.kingdee_cosmic_response_status import (
+    extract_cosmic_response_status,
+    is_im_batch_operate_path,
+    is_im_operate_idempotent_message,
+)
 from core.services.integration.kingdee_cosmic_service import (
     apply_kingdee_cosmic_session_headers,
     is_kingdee_cosmic_access_token_rejected,
@@ -24,65 +29,33 @@ __all__ = [
 ]
 
 
+def _format_kingdee_cosmic_http_error(
+    status_code: int,
+    *,
+    path: str = "",
+    api_name: str = "",
+) -> str:
+    label = str(api_name or "").strip()
+    path_s = str(path or "").strip()
+    head = f"金蝶苍穹接口返回 HTTP {status_code}"
+    if label or path_s:
+        head = f"{head}（{label + ' ' if label else ''}{path_s}）".rstrip()
+    if int(status_code or 0) != 404:
+        return head
+    return (
+        f"{head}。"
+        "常见原因：开放平台未发布或未对第三方应用授权该 API；"
+        "或数据互通误绑了新增 add/add2 接口而非 batchUnaudit/batchUnsubmit/batchDelete。"
+        "请在接口库加载对应批量 operate 预设，在苍穹发布后在接口管理测试通过，再重试撤回。"
+    )
+
+
 def _cosmic_batch_first_result(payload: Dict[str, Any]) -> Optional[Dict[str, Any]]:
-    data = payload.get("data")
-    if isinstance(data, dict):
-        result = data.get("result")
-        if isinstance(result, list) and result and isinstance(result[0], dict):
-            return result[0]
-        return data
-    if isinstance(data, list) and data and isinstance(data[0], dict):
-        return data[0]
-    return None
+    from core.services.integration.kingdee_cosmic_response_status import (
+        _cosmic_batch_first_result as _first,
+    )
 
-
-def extract_cosmic_response_status(payload: Any) -> Tuple[bool, str]:
-    if not isinstance(payload, dict):
-        return False, "金蝶苍穹返回非 JSON 对象"
-    error_code = str(payload.get("errorCode") or payload.get("error_code") or "").strip()
-    status = payload.get("status")
-    message = str(payload.get("message") or payload.get("msg") or "").strip()
-    ok = status is True or str(status).lower() == "true" or error_code in {"0", "success", "SUCCESS"}
-    data = payload.get("data")
-    if isinstance(data, dict):
-        fail_count = str(data.get("failCount") or "").strip()
-        success_count = str(data.get("successCount") or "").strip()
-        if fail_count and fail_count not in {"0", "0.0"}:
-            ok = False
-        elif success_count == "0" and fail_count in {"0", "0.0", ""}:
-            total = str(data.get("totalCount") or "").strip()
-            if total and total not in {"0", "0.0"}:
-                ok = False
-        if not ok and not message:
-            filt = str(data.get("filter") or "").strip()
-            if filt:
-                message = filt[:500]
-    first = _cosmic_batch_first_result(payload)
-    if isinstance(first, dict):
-        bill_status = first.get("billStatus")
-        if bill_status is False or str(bill_status).lower() == "false":
-            ok = False
-            row_msgs = first.get("errors") or first.get("rowMsg") or []
-            if isinstance(row_msgs, list) and row_msgs:
-                chunks: list[str] = []
-                for item in row_msgs:
-                    if isinstance(item, dict):
-                        nested = item.get("rowMsg") or item.get("message")
-                        if isinstance(nested, list):
-                            chunks.extend(str(x) for x in nested if x)
-                        elif nested:
-                            chunks.append(str(nested))
-                    elif item:
-                        chunks.append(str(item))
-                if chunks:
-                    message = "；".join(chunks)[:500]
-    if ok:
-        return True, (message or "成功")[:500]
-    if message:
-        return False, message[:500]
-    if error_code:
-        return False, f"金蝶苍穹调用失败 errorCode={error_code}"[:500]
-    return False, "金蝶苍穹调用失败"[:500]
+    return _first(payload)
 
 
 def extract_cosmic_saved_bill_ref(payload: Any, fallback: str = "") -> Tuple[int, str]:
@@ -222,7 +195,9 @@ class KingdeeCosmicPushAdapter:
             )
             payload = _safe_json(resp)
         if resp.status_code >= 400:
-            raise BusinessLogicError(f"金蝶苍穹接口返回 HTTP {resp.status_code}")
+            raise BusinessLogicError(
+                _format_kingdee_cosmic_http_error(resp.status_code, path=path)
+            )
         if not isinstance(payload, dict):
             raise BusinessLogicError(f"金蝶苍穹接口返回非 JSON：{(resp.text or '')[:200]}")
         return payload
@@ -240,6 +215,17 @@ class KingdeeCosmicPushAdapter:
         from core.schemas.api import APITestRequest
         from core.services.application.api_service import APIService
 
+        api_path = ""
+        api_name = ""
+        try:
+            from core.models.api import API
+
+            api_row = await API.filter(tenant_id=tenant_id, uuid=UUID(str(api_uuid))).first()
+            if api_row:
+                api_path = str(api_row.path or "").strip()
+                api_name = str(api_row.name or api_row.code or "").strip()
+        except Exception:
+            pass
         result = await APIService().test_api(
             tenant_id,
             UUID(str(api_uuid)),
@@ -249,7 +235,13 @@ class KingdeeCosmicPushAdapter:
         status_code = int(result.get("status_code") or 0)
         payload = result.get("body")
         if status_code >= 400:
-            raise BusinessLogicError(f"金蝶苍穹接口返回 HTTP {status_code}")
+            raise BusinessLogicError(
+                _format_kingdee_cosmic_http_error(
+                    status_code,
+                    path=api_path,
+                    api_name=api_name,
+                )
+            )
         if status_code == 0 and isinstance(payload, dict) and payload.get("error"):
             raise BusinessLogicError(str(payload.get("error"))[:500])
         if not isinstance(payload, dict):

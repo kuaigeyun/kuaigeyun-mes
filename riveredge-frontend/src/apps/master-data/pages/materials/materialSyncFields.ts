@@ -23,7 +23,6 @@ export const MATERIAL_SYNC_AVAILABLE_TARGET_FIELDS: SyncTargetField[] = [
   { value: 'barcode', labelKey: 'app.master-data.materials.syncField.barcode' },
   { value: 'source_type', labelKey: 'app.master-data.materials.syncField.sourceType' },
   { value: 'is_active', labelKey: 'app.master-data.materials.syncField.isActive' },
-  { value: 'batch_managed', labelKey: 'app.master-data.materials.syncField.batchManaged' },
   { value: 'serial_managed', labelKey: 'app.master-data.materials.syncField.serialManaged' },
   { value: 'variant_managed', labelKey: 'app.master-data.materials.syncField.variantManaged' },
   { value: 'weight', labelKey: 'app.master-data.materials.syncField.weight' },

@@ -46,6 +46,8 @@ import {
   runOutboundHubConfirmFromRecord,
   formatOutboundConfirmError,
 } from '../outbound/outboundHubRunConfirm';
+import OutboundHubEditModal from '../outbound/OutboundHubEditModal';
+import { isOutboundEditable, type OutboundHubOrder } from '../outbound/outboundHubTypes';
 import DocumentAttachmentsField from '../../../components/DocumentAttachmentsField';
 import { DocumentLineUnitSelect } from '../../../../../components/quantity-with-unit';
 import { DocumentLineDualQuantityFormCell } from '../../../../../components/quantity-with-unit/documentLineDualQuantityColumn';
@@ -154,6 +156,8 @@ const MaterialBorrowsPage: React.FC = () => {
   const canConfirmBorrow = borrowPerms.canAction?.('execute') ?? false;
   const canRevokeBorrow = borrowPerms.canAction?.('revoke') ?? false;
   const canDeleteBorrow = borrowPerms.canDelete ?? false;
+  const canUpdateBorrow = borrowPerms.canUpdate ?? false;
+  const [editModalRecord, setEditModalRecord] = useState<OutboundHubOrder | null>(null);
 
   const [detailDrawerVisible, setDetailDrawerVisible] = useState(false);
   const [detailLoading, setDetailLoading] = useState(false);
@@ -454,9 +458,19 @@ const MaterialBorrowsPage: React.FC = () => {
       fixed: 'right',
       hideInSearch: true,
       render: (_, record) => {
+        const hubRecord: OutboundHubOrder = { ...record, outbound_type: 'material_borrow' };
         return (
           <Space size="small" wrap>
             <Button {...rowActionKind('read')} onClick={() => handleDetail(record)} />
+            {canUpdateBorrow && isOutboundEditable(hubRecord) ? (
+              <Button
+                {...rowActionKind('update')}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setEditModalRecord(hubRecord);
+                }}
+              />
+            ) : null}
             {record.status === '待借出' && canConfirmBorrow ? (
               <ActionConfirmPopconfirm title={t('app.kuaizhizao.materialBorrow.msg.confirmTitle')} description={t('app.kuaizhizao.materialBorrow.msg.confirmContent', { code: record.borrow_code })} onConfirm={() => executeConfirm(record)}>
               <Button
@@ -484,7 +498,7 @@ const MaterialBorrowsPage: React.FC = () => {
         );
       },
     },
-  ], WAREHOUSE_DOC_LIST_FIELD_RANK), [t, materialBorrowStatusValueEnum]);
+  ], WAREHOUSE_DOC_LIST_FIELD_RANK), [t, materialBorrowStatusValueEnum, canUpdateBorrow, canConfirmBorrow, canDeleteBorrow, canRevokeBorrow]);
 
   const handleDetail = useCallback(async (record: MaterialBorrow) => {
     if (record.id == null) return;
@@ -1326,6 +1340,17 @@ const MaterialBorrowsPage: React.FC = () => {
         onConfirm={appendBorrowItemsFromMaterials}
         warehouseId={selectedWarehouseId}
       />
+      <OutboundHubEditModal
+        open={editModalRecord != null}
+        record={editModalRecord}
+        onClose={() => setEditModalRecord(null)}
+        onSuccess={() => {
+          invalidateMenuBadgeCounts();
+          actionRef.current?.reload();
+          setEditModalRecord(null);
+        }}
+      />
+
       {PrintModal}
     </>
   );

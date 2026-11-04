@@ -361,7 +361,11 @@ export function resolveInventoryMaterialBalanceListParams(
 ): Record<string, string | number | undefined> {
   return {
     order_by: resolveOrderBy(sort),
-    keyword: pickListSearchKeyword(searchFormValues),
+    keyword: pickListSearchKeywordOrFields(
+      searchFormValues,
+      'material_code',
+      'material_name',
+    ),
     material_id: pickFiniteNumber(searchFormValues, 'material_id'),
     warehouse_id: pickFiniteNumber(searchFormValues, 'warehouse_id'),
   };
@@ -373,7 +377,12 @@ export function resolveInventoryBatchLineListParams(
 ): Record<string, string | number | undefined> {
   return {
     order_by: resolveOrderBy(sort),
-    keyword: pickListSearchKeyword(searchFormValues),
+    keyword: pickListSearchKeywordOrFields(
+      searchFormValues,
+      'material_code',
+      'material_name',
+      'batch_no',
+    ),
     material_id: pickFiniteNumber(searchFormValues, 'material_id'),
     warehouse_id: pickFiniteNumber(searchFormValues, 'warehouse_id'),
     batch_number: pickSearchString(searchFormValues, 'batch_no'),

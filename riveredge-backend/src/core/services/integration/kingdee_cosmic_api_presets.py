@@ -51,17 +51,26 @@ IM_PURINBILL_ADD_PRESET_CODE_SUFFIX = "add_im_purinbill"
 IM_PURINBILL_ADD2_PATH = f"kapi/v2/fd81/im/{BIZ_IM_PURINBILL}/add2"
 IM_PURINBILL_ADD2_PRESET_CODE_SUFFIX = "add2_im_purinbill"
 IM_PURINBILL_ACCEPTOR_FIELD = "fd81_yanshou"
+IM_PURINBILL_BATCH_UNAUDIT_PATH = f"kapi/v2/im/{BIZ_IM_PURINBILL}/batchUnaudit"
+IM_PURINBILL_BATCH_UNSUBMIT_PATH = f"kapi/v2/im/{BIZ_IM_PURINBILL}/batchUnsubmit"
+IM_PURINBILL_BATCH_DELETE_PATH = f"kapi/v2/im/{BIZ_IM_PURINBILL}/batchDelete"
 # 库存管理：销售出库单批量新增（出站）
 BIZ_IM_SALOUTBILL = "im_saloutbill"
 IM_SALOUTBILL_BATCH_ADD_PATH = f"kapi/v2/im/{BIZ_IM_SALOUTBILL}/batchAdd"
 IM_SALOUTBILL_BATCH_SUBMIT_PATH = f"kapi/v2/im/{BIZ_IM_SALOUTBILL}/batchSubmit"
 IM_SALOUTBILL_BATCH_AUDIT_PATH = f"kapi/v2/im/{BIZ_IM_SALOUTBILL}/batchAudit"
+IM_SALOUTBILL_BATCH_UNAUDIT_PATH = f"kapi/v2/im/{BIZ_IM_SALOUTBILL}/batchUnaudit"
+IM_SALOUTBILL_BATCH_UNSUBMIT_PATH = f"kapi/v2/im/{BIZ_IM_SALOUTBILL}/batchUnsubmit"
+IM_SALOUTBILL_BATCH_DELETE_PATH = f"kapi/v2/im/{BIZ_IM_SALOUTBILL}/batchDelete"
 IM_SALOUTBILL_BATCH_ADD_PRESET_CODE_SUFFIX = "batch_add_im_saloutbill"
 # 库存管理：其他出库单批量新增（出站）
 BIZ_IM_OTHEROUTBILL = "im_otheroutbill"
 IM_OTHEROUTBILL_BATCH_ADD_PATH = f"kapi/v2/im/{BIZ_IM_OTHEROUTBILL}/batchAdd"
 IM_OTHEROUTBILL_BATCH_SUBMIT_PATH = f"kapi/v2/im/{BIZ_IM_OTHEROUTBILL}/batchSubmit"
 IM_OTHEROUTBILL_BATCH_AUDIT_PATH = f"kapi/v2/im/{BIZ_IM_OTHEROUTBILL}/billbatchAudit"
+IM_OTHEROUTBILL_BATCH_UNAUDIT_PATH = f"kapi/v2/im/{BIZ_IM_OTHEROUTBILL}/batchUnaudit"
+IM_OTHEROUTBILL_BATCH_UNSUBMIT_PATH = f"kapi/v2/im/{BIZ_IM_OTHEROUTBILL}/batchUnsubmit"
+IM_OTHEROUTBILL_BATCH_DELETE_PATH = f"kapi/v2/im/{BIZ_IM_OTHEROUTBILL}/batchDelete"
 IM_OTHEROUTBILL_BATCH_ADD_PRESET_CODE_SUFFIX = "batch_add_im_otheroutbill"
 # 生产领料：同路径 im_otheroutbill/batchAdd，关联单据 production_picking；单据类型须为本环境「生产领料」
 IM_OTHEROUTBILL_PRODUCTION_PICKING_BATCH_ADD_PRESET_CODE_SUFFIX = (
@@ -86,6 +95,9 @@ IM_OTHERINBILL_BATCH_ADD_PATH = f"kapi/v2/im/{BIZ_IM_OTHERINBILL}/batchAdd"
 IM_OTHERINBILL_BATCH_SUBMIT_PATH = f"kapi/v2/im/{BIZ_IM_OTHERINBILL}/batchSubmit"
 # 开放平台 API 编码 billbatchAudit（非 im_saloutbill 等使用的 batchAudit）
 IM_OTHERINBILL_BATCH_AUDIT_PATH = f"kapi/v2/im/{BIZ_IM_OTHERINBILL}/billbatchAudit"
+IM_OTHERINBILL_BATCH_UNAUDIT_PATH = f"kapi/v2/im/{BIZ_IM_OTHERINBILL}/batchUnaudit"
+IM_OTHERINBILL_BATCH_UNSUBMIT_PATH = f"kapi/v2/im/{BIZ_IM_OTHERINBILL}/batchUnsubmit"
+IM_OTHERINBILL_BATCH_DELETE_PATH = f"kapi/v2/im/{BIZ_IM_OTHERINBILL}/batchDelete"
 IM_OTHERINBILL_BATCH_ADD_PRESET_CODE_SUFFIX = "batch_add_im_otherinbill"
 # 成品入库：同路径 im_otherinbill/batchAdd，关联单据 finished_goods_receipt；单据类型须为本环境「生产完工入库」
 IM_OTHERINBILL_FINISHED_GOODS_BATCH_ADD_PRESET_CODE_SUFFIX = (
@@ -169,10 +181,10 @@ MULTIMEASUREUNIT_SYNC_SELECT = (
     "measureunitid.number,measureunitid.name,"
     "numerator,denominator,converttype,precision"
 )
-# 物料同步：编码/名称/规格/基础单位/分组/启用状态/批号与序列号开关
+# 物料同步：编码/名称/规格/基础单位/分组/启用状态/序列号开关（批号改走库存信息同步）
 MATERIAL_SYNC_SELECT = (
     "number,name,modelnum,baseunit.number,baseunit.name,group.number,group.name,"
-    "status,enable,enablelot,enableserial"
+    "status,enable,enableserial"
 )
 def build_warehouse_get_list_preset_body() -> Dict[str, Any]:
     """仓库列表 getList：组织编码由连接器 org_number 在出站时写入，预设不硬编码。"""
@@ -751,7 +763,7 @@ def material_preset_needs_upgrade(
         return True
     if "status" not in select or "enable" not in select:
         return True
-    if "enablelot" not in select or "enableserial" not in select:
+    if "enableserial" not in select:
         return True
     return False
 
@@ -861,8 +873,9 @@ def build_material_batch_query_preset() -> KingdeeCosmicApiPreset:
             f"请求 select={MATERIAL_SYNC_SELECT}，便于同步自动映射："
             "主编码←number，名称←name，规格←modelnum，"
             "基础单位←baseunit.number/name，分组←group.number/name，"
-            "主档批号/序列号←enablelot/enableserial（可能与界面库存信息页签不一致）。"
-            "界面「启用批号管理」以 sbd/bd_materialinventoryinfo/batchQuery 为准，物料同步会自动合并。"
+            "主档序列号←enableserial。"
+            "启用批号管理请用「其他同步 → 批号管理同步」拉取 "
+            "sbd/bd_materialinventoryinfo/batchQuery 的 enablelot，主物料同步不再写入批号开关。"
             "集团创建、子公司管理时，勿写 createorg_number（创建组织）；"
             "若需与苍穹列表同范围，可在 data 按开放平台字段试 org_number（管理组织.编码）。"
             "字段名若与本环境模型不一致，请在接口管理中微调 select。"
@@ -1264,6 +1277,9 @@ def build_im_purinbill_add_sample_body() -> Dict[str, Any]:
                     "material_number": "REPLACE_MATERIAL",
                     "qty": 1,
                     "unit_number": "pcs",
+                    "baseqty": 1,
+                    "unit2nd_number": "REPLACE_AUX_UNIT",
+                    "qtyunit2nd": 1,
                     "warehouse_number": "REPLACE_WAREHOUSE",
                     "invstatus_number": "REPLACE_INVSTATUS",
                     "invtype_number": "REPLACE_INVTYPE",
@@ -1369,6 +1385,54 @@ def build_im_purinbill_add2_preset() -> KingdeeCosmicApiPreset:
         "method": "POST",
         "sync_direction": "push",
         "request_body": build_im_purinbill_add2_sample_body(),
+    }
+
+
+def build_im_purinbill_batch_unaudit_preset() -> KingdeeCosmicApiPreset:
+    return {
+        "code_suffix": "batch_unaudit_im_purinbill",
+        "name": "苍穹采购入库单批量反审核",
+        "description": (
+            f"库存管理采购入库单批量反审核（开放平台 API 编码 batchUnaudit）。"
+            f"请求地址 /v2/im/{BIZ_IM_PURINBILL}/batchUnaudit。"
+            "请求体 data 为 Map，含 id/ids/billno；MES 撤回入库时调用。"
+        ),
+        "path": IM_PURINBILL_BATCH_UNAUDIT_PATH,
+        "method": "POST",
+        "sync_direction": "push",
+        "request_body": _build_im_batch_operate_sample_body(billno="LOCAL-PR-BILLNO"),
+    }
+
+
+def build_im_purinbill_batch_unsubmit_preset() -> KingdeeCosmicApiPreset:
+    return {
+        "code_suffix": "batch_unsubmit_im_purinbill",
+        "name": "苍穹采购入库单批量撤销提交",
+        "description": (
+            f"库存管理采购入库单批量撤销提交（开放平台 API 编码 batchUnsubmit）。"
+            f"请求地址 /v2/im/{BIZ_IM_PURINBILL}/batchUnsubmit。"
+            "请求体 data 为 Map，含 id/ids/billno；MES 撤回入库时在反审核后调用。"
+        ),
+        "path": IM_PURINBILL_BATCH_UNSUBMIT_PATH,
+        "method": "POST",
+        "sync_direction": "push",
+        "request_body": _build_im_batch_operate_sample_body(billno="LOCAL-PR-BILLNO"),
+    }
+
+
+def build_im_purinbill_batch_delete_preset() -> KingdeeCosmicApiPreset:
+    return {
+        "code_suffix": "batch_delete_im_purinbill",
+        "name": "苍穹采购入库单批量删除",
+        "description": (
+            f"库存管理采购入库单批量删除（开放平台 API 编码 batchDelete）。"
+            f"请求地址 /v2/im/{BIZ_IM_PURINBILL}/batchDelete。"
+            "请求体 data 为 Map，含 id/ids/billno；MES 删除本地入库单时调用。"
+        ),
+        "path": IM_PURINBILL_BATCH_DELETE_PATH,
+        "method": "POST",
+        "sync_direction": "push",
+        "request_body": _build_im_batch_operate_sample_body(billno="LOCAL-PR-BILLNO"),
     }
 
 
@@ -1611,6 +1675,235 @@ def _build_im_batch_operate_sample_body(*, billno: str) -> Dict[str, Any]:
             "billno": billno,
         }
     }
+
+
+def _build_im_batch_operate_preset(
+    *,
+    code_suffix: str,
+    name: str,
+    description: str,
+    path: str,
+    billno: str,
+) -> KingdeeCosmicApiPreset:
+    return {
+        "code_suffix": code_suffix,
+        "name": name,
+        "description": description,
+        "path": path,
+        "method": "POST",
+        "sync_direction": "push",
+        "request_body": _build_im_batch_operate_sample_body(billno=billno),
+    }
+
+
+def build_im_saloutbill_batch_unaudit_preset() -> KingdeeCosmicApiPreset:
+    return _build_im_batch_operate_preset(
+        code_suffix="batch_unaudit_im_saloutbill",
+        name="苍穹销售出库单批量反审核",
+        description=(
+            f"库存管理销售出库单批量反审核（开放平台 API 编码 batchUnaudit）。"
+            f"请求地址 /v2/im/{BIZ_IM_SALOUTBILL}/batchUnaudit。"
+            "请求体 data 为 Map，含 id/ids/billno。"
+        ),
+        path=IM_SALOUTBILL_BATCH_UNAUDIT_PATH,
+        billno="LOCAL-SO-BILLNO",
+    )
+
+
+def build_im_saloutbill_batch_unsubmit_preset() -> KingdeeCosmicApiPreset:
+    return _build_im_batch_operate_preset(
+        code_suffix="batch_unsubmit_im_saloutbill",
+        name="苍穹销售出库单批量撤销提交",
+        description=(
+            f"库存管理销售出库单批量撤销提交（开放平台 API 编码 batchUnsubmit）。"
+            f"请求地址 /v2/im/{BIZ_IM_SALOUTBILL}/batchUnsubmit。"
+            "请求体 data 为 Map，含 id/ids/billno。"
+        ),
+        path=IM_SALOUTBILL_BATCH_UNSUBMIT_PATH,
+        billno="LOCAL-SO-BILLNO",
+    )
+
+
+def build_im_saloutbill_batch_delete_preset() -> KingdeeCosmicApiPreset:
+    return _build_im_batch_operate_preset(
+        code_suffix="batch_delete_im_saloutbill",
+        name="苍穹销售出库单批量删除",
+        description=(
+            f"库存管理销售出库单批量删除（开放平台 API 编码 batchDelete）。"
+            f"请求地址 /v2/im/{BIZ_IM_SALOUTBILL}/batchDelete。"
+            "请求体 data 为 Map，含 id/ids/billno。"
+        ),
+        path=IM_SALOUTBILL_BATCH_DELETE_PATH,
+        billno="LOCAL-SO-BILLNO",
+    )
+
+
+def build_im_otheroutbill_batch_unaudit_preset() -> KingdeeCosmicApiPreset:
+    return _build_im_batch_operate_preset(
+        code_suffix="batch_unaudit_im_otheroutbill",
+        name="苍穹其他出库单批量反审核",
+        description=(
+            f"库存管理其他出库单批量反审核（开放平台 API 编码 batchUnaudit）。"
+            f"请求地址 /v2/im/{BIZ_IM_OTHEROUTBILL}/batchUnaudit。"
+            "请求体 data 为 Map，含 id/ids/billno。"
+        ),
+        path=IM_OTHEROUTBILL_BATCH_UNAUDIT_PATH,
+        billno="LOCAL-OO-BILLNO",
+    )
+
+
+def build_im_otheroutbill_batch_unsubmit_preset() -> KingdeeCosmicApiPreset:
+    return _build_im_batch_operate_preset(
+        code_suffix="batch_unsubmit_im_otheroutbill",
+        name="苍穹其他出库单批量撤销提交",
+        description=(
+            f"库存管理其他出库单批量撤销提交（开放平台 API 编码 batchUnsubmit）。"
+            f"请求地址 /v2/im/{BIZ_IM_OTHEROUTBILL}/batchUnsubmit。"
+            "请求体 data 为 Map，含 id/ids/billno。"
+        ),
+        path=IM_OTHEROUTBILL_BATCH_UNSUBMIT_PATH,
+        billno="LOCAL-OO-BILLNO",
+    )
+
+
+def build_im_otheroutbill_batch_delete_preset() -> KingdeeCosmicApiPreset:
+    return _build_im_batch_operate_preset(
+        code_suffix="batch_delete_im_otheroutbill",
+        name="苍穹其他出库单批量删除",
+        description=(
+            f"库存管理其他出库单批量删除（开放平台 API 编码 batchDelete）。"
+            f"请求地址 /v2/im/{BIZ_IM_OTHEROUTBILL}/batchDelete。"
+            "请求体 data 为 Map，含 id/ids/billno。"
+        ),
+        path=IM_OTHEROUTBILL_BATCH_DELETE_PATH,
+        billno="LOCAL-OO-BILLNO",
+    )
+
+
+def build_im_otheroutbill_production_picking_batch_unaudit_preset() -> KingdeeCosmicApiPreset:
+    return _build_im_batch_operate_preset(
+        code_suffix="batch_unaudit_im_otheroutbill_production_picking",
+        name="苍穹生产领料其他出库批量反审核",
+        description=(
+            "MES 生产领料外推专用：其他出库单 batchUnaudit，"
+            f"请求地址 /v2/im/{BIZ_IM_OTHEROUTBILL}/batchUnaudit。"
+            "与标准其他出库同路径，关联单据 production_picking。"
+        ),
+        path=IM_OTHEROUTBILL_BATCH_UNAUDIT_PATH,
+        billno="LOCAL-PP-BILLNO",
+    )
+
+
+def build_im_otheroutbill_production_picking_batch_unsubmit_preset() -> KingdeeCosmicApiPreset:
+    return _build_im_batch_operate_preset(
+        code_suffix="batch_unsubmit_im_otheroutbill_production_picking",
+        name="苍穹生产领料其他出库批量撤销提交",
+        description=(
+            "MES 生产领料外推专用：其他出库单 batchUnsubmit，"
+            f"请求地址 /v2/im/{BIZ_IM_OTHEROUTBILL}/batchUnsubmit。"
+            "与标准其他出库同路径，关联单据 production_picking。"
+        ),
+        path=IM_OTHEROUTBILL_BATCH_UNSUBMIT_PATH,
+        billno="LOCAL-PP-BILLNO",
+    )
+
+
+def build_im_otheroutbill_production_picking_batch_delete_preset() -> KingdeeCosmicApiPreset:
+    return _build_im_batch_operate_preset(
+        code_suffix="batch_delete_im_otheroutbill_production_picking",
+        name="苍穹生产领料其他出库批量删除",
+        description=(
+            "MES 生产领料外推专用：其他出库单 batchDelete，"
+            f"请求地址 /v2/im/{BIZ_IM_OTHEROUTBILL}/batchDelete。"
+            "与标准其他出库同路径，关联单据 production_picking。"
+        ),
+        path=IM_OTHEROUTBILL_BATCH_DELETE_PATH,
+        billno="LOCAL-PP-BILLNO",
+    )
+
+
+def build_im_otherinbill_batch_unaudit_preset() -> KingdeeCosmicApiPreset:
+    return _build_im_batch_operate_preset(
+        code_suffix="batch_unaudit_im_otherinbill",
+        name="苍穹其他入库单批量反审核",
+        description=(
+            f"库存管理其他入库单批量反审核（开放平台 API 编码 batchUnaudit）。"
+            f"请求地址 /v2/im/{BIZ_IM_OTHERINBILL}/batchUnaudit。"
+            "请求体 data 为 Map，含 id/ids/billno。"
+        ),
+        path=IM_OTHERINBILL_BATCH_UNAUDIT_PATH,
+        billno="LOCAL-OI-BILLNO",
+    )
+
+
+def build_im_otherinbill_batch_unsubmit_preset() -> KingdeeCosmicApiPreset:
+    return _build_im_batch_operate_preset(
+        code_suffix="batch_unsubmit_im_otherinbill",
+        name="苍穹其他入库单批量撤销提交",
+        description=(
+            f"库存管理其他入库单批量撤销提交（开放平台 API 编码 batchUnsubmit）。"
+            f"请求地址 /v2/im/{BIZ_IM_OTHERINBILL}/batchUnsubmit。"
+            "请求体 data 为 Map，含 id/ids/billno。"
+        ),
+        path=IM_OTHERINBILL_BATCH_UNSUBMIT_PATH,
+        billno="LOCAL-OI-BILLNO",
+    )
+
+
+def build_im_otherinbill_batch_delete_preset() -> KingdeeCosmicApiPreset:
+    return _build_im_batch_operate_preset(
+        code_suffix="batch_delete_im_otherinbill",
+        name="苍穹其他入库单批量删除",
+        description=(
+            f"库存管理其他入库单批量删除（开放平台 API 编码 batchDelete）。"
+            f"请求地址 /v2/im/{BIZ_IM_OTHERINBILL}/batchDelete。"
+            "请求体 data 为 Map，含 id/ids/billno。"
+        ),
+        path=IM_OTHERINBILL_BATCH_DELETE_PATH,
+        billno="LOCAL-OI-BILLNO",
+    )
+
+
+def build_im_otherinbill_finished_goods_batch_unaudit_preset() -> KingdeeCosmicApiPreset:
+    return _build_im_batch_operate_preset(
+        code_suffix="batch_unaudit_im_otherinbill_finished_goods_receipt",
+        name="苍穹成品入库其他入库批量反审核",
+        description=(
+            "MES 成品入库外推专用：其他入库单 batchUnaudit，"
+            f"请求地址 /v2/im/{BIZ_IM_OTHERINBILL}/batchUnaudit。"
+            "与标准其他入库同路径，关联单据 finished_goods_receipt。"
+        ),
+        path=IM_OTHERINBILL_BATCH_UNAUDIT_PATH,
+        billno="LOCAL-FG-BILLNO",
+    )
+
+
+def build_im_otherinbill_finished_goods_batch_unsubmit_preset() -> KingdeeCosmicApiPreset:
+    return _build_im_batch_operate_preset(
+        code_suffix="batch_unsubmit_im_otherinbill_finished_goods_receipt",
+        name="苍穹成品入库其他入库批量撤销提交",
+        description=(
+            "MES 成品入库外推专用：其他入库单 batchUnsubmit，"
+            f"请求地址 /v2/im/{BIZ_IM_OTHERINBILL}/batchUnsubmit。"
+            "与标准其他入库同路径，关联单据 finished_goods_receipt。"
+        ),
+        path=IM_OTHERINBILL_BATCH_UNSUBMIT_PATH,
+        billno="LOCAL-FG-BILLNO",
+    )
+
+
+def build_im_otherinbill_finished_goods_batch_delete_preset() -> KingdeeCosmicApiPreset:
+    return _build_im_batch_operate_preset(
+        code_suffix="batch_delete_im_otherinbill_finished_goods_receipt",
+        name="苍穹成品入库其他入库批量删除",
+        description=(
+            "MES 成品入库外推专用：其他入库单 batchDelete，"
+            f"请求地址 /v2/im/{BIZ_IM_OTHERINBILL}/batchDelete。"
+            "与标准其他入库同路径，关联单据 finished_goods_receipt。"
+        ),
+        path=IM_OTHERINBILL_BATCH_DELETE_PATH,
+        billno="LOCAL-FG-BILLNO",
+    )
 
 
 def build_im_otherinbill_batch_submit_preset() -> KingdeeCosmicApiPreset:
@@ -1958,19 +2251,37 @@ def list_kingdee_cosmic_api_presets() -> List[KingdeeCosmicApiPreset]:
         build_inventory_detail_query_preset(),
         build_im_purinbill_add_preset(),
         build_im_purinbill_add2_preset(),
+        build_im_purinbill_batch_unaudit_preset(),
+        build_im_purinbill_batch_unsubmit_preset(),
+        build_im_purinbill_batch_delete_preset(),
         build_im_saloutbill_batch_add_preset(),
         build_im_saloutbill_batch_submit_preset(),
         build_im_saloutbill_batch_audit_preset(),
+        build_im_saloutbill_batch_unaudit_preset(),
+        build_im_saloutbill_batch_unsubmit_preset(),
+        build_im_saloutbill_batch_delete_preset(),
         build_im_otheroutbill_batch_add_preset(),
         build_im_otheroutbill_production_picking_batch_add_preset(),
         build_im_otheroutbill_add3_preset(),
         build_im_otheroutbill_production_picking_add3_preset(),
         build_im_otheroutbill_batch_submit_preset(),
         build_im_otheroutbill_billbatch_audit_preset(),
+        build_im_otheroutbill_batch_unaudit_preset(),
+        build_im_otheroutbill_batch_unsubmit_preset(),
+        build_im_otheroutbill_batch_delete_preset(),
+        build_im_otheroutbill_production_picking_batch_unaudit_preset(),
+        build_im_otheroutbill_production_picking_batch_unsubmit_preset(),
+        build_im_otheroutbill_production_picking_batch_delete_preset(),
         build_im_otherinbill_batch_add_preset(),
         build_im_otherinbill_finished_goods_batch_add_preset(),
         build_im_otherinbill_batch_submit_preset(),
         build_im_otherinbill_billbatch_audit_preset(),
+        build_im_otherinbill_batch_unaudit_preset(),
+        build_im_otherinbill_batch_unsubmit_preset(),
+        build_im_otherinbill_batch_delete_preset(),
+        build_im_otherinbill_finished_goods_batch_unaudit_preset(),
+        build_im_otherinbill_finished_goods_batch_unsubmit_preset(),
+        build_im_otherinbill_finished_goods_batch_delete_preset(),
         build_im_surplusbill_batch_add_preset(),
         build_im_deficitbill_batch_add_preset(),
     ]

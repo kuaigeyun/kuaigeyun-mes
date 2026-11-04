@@ -28,6 +28,10 @@ export type OutboundConfirmationItemPayload = {
   batch_no?: string;
   batch_allocations?: OutboundConfirmationBatchAllocation[];
   serial_numbers?: string[];
+  /** 台账主数量（库存单位），与即时库存 primary_quantity 一致 */
+  primary_quantity?: number;
+  /** 台账副数量（固定辅助单位），与即时库存 secondary_quantity 一致 */
+  secondary_quantity?: number;
 };
 
 export type OutboundConfirmationPayload = {
@@ -83,6 +87,12 @@ export function buildOutboundConfirmPayloadFromForm(
         formWhName || String(it.warehouse_name ?? '').trim();
       const resolvedWhId =
         Number.isFinite(lineWhId) && lineWhId > 0 ? lineWhId : warehouseId;
+      const primaryQty = Number(
+        it.delivery_quantity ?? it.picked_quantity ?? it.outbound_quantity ?? it.borrow_quantity ?? 0,
+      );
+      const secondaryRaw = it.secondary_quantity ?? it.aux_quantity;
+      const secondaryQty =
+        secondaryRaw != null && secondaryRaw !== '' ? Number(secondaryRaw) : undefined;
       return {
         item_id: lineId,
         warehouse_id: resolvedWhId,
@@ -95,6 +105,9 @@ export function buildOutboundConfirmPayloadFromForm(
         batch_no: batch || undefined,
         batch_allocations: allocs.length > 0 ? allocs : undefined,
         serial_numbers: Array.isArray(serials) ? (serials as string[]) : undefined,
+        primary_quantity: primaryQty > 0 ? primaryQty : undefined,
+        secondary_quantity:
+          secondaryQty != null && Number.isFinite(secondaryQty) ? secondaryQty : undefined,
       };
     })
     .filter(Boolean) as OutboundConfirmationItemPayload[];

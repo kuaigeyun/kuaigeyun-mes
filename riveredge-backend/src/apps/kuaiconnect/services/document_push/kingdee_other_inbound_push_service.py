@@ -223,14 +223,35 @@ async def enrich_other_inbound_header_config(
     acting_user_id: int,
     config: Dict[str, Any],
 ) -> Dict[str, Any]:
+    from apps.kuaizhizao.utils.kingdee_warehouse_operator_utils import (
+        KINGDEE_INBOUND_OPERATOR_CONFIG_KEYS,
+        resolve_document_operator_number,
+        strip_kingdee_operator_config_keys,
+    )
+
     out = normalize_other_inbound_header_config(config)
+    receiver_id = int(getattr(inbound, "receiver_id", None) or 0)
     if not _config_text(out, "bizdept_number", "dept_number"):
-        actor_id = int(inbound.receiver_id or acting_user_id or 0)
+        actor_id = receiver_id or int(acting_user_id or 0)
         dept_code = await _resolve_user_department_code(tenant_id, actor_id)
         if dept_code:
             out["bizdept_number"] = dept_code
             if not _config_text(out, "dept_number"):
                 out["dept_number"] = dept_code
+    keeper_group = _config_text(out, "operatorgroup_number", "bizoperatorgroup_number")
+    if receiver_id > 0:
+        operator = await resolve_document_operator_number(tenant_id, receiver_id)
+        if operator and keeper_group:
+            out["operator_operatornumber"] = operator
+            out["bizoperator_operatornumber"] = operator
+        elif operator and not keeper_group:
+            out = strip_kingdee_operator_config_keys(
+                out, keys=KINGDEE_INBOUND_OPERATOR_CONFIG_KEYS
+            )
+        else:
+            out = strip_kingdee_operator_config_keys(
+                out, keys=KINGDEE_INBOUND_OPERATOR_CONFIG_KEYS
+            )
     return out
 
 

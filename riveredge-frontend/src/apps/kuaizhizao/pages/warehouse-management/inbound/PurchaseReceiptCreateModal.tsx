@@ -84,6 +84,7 @@ import type { User } from '../../../../../services/user';
 import { searchUserDisplay } from '../../../../../services/user';
 import {
   displayItemsToUsers,
+  formatUserDisplayLabel,
   normalizeUserDisplayName,
 } from '../../../../../utils/userDisplay';
 import { getPopupContainerInModal } from '../../../../../utils/modalEventIsolation';
@@ -294,6 +295,7 @@ function UserPickField({
   required,
   userList,
   loading,
+  operatorNumberField,
 }: {
   name: string;
   nameField: string;
@@ -302,6 +304,7 @@ function UserPickField({
   required?: boolean;
   userList: User[];
   loading: boolean;
+  operatorNumberField?: string;
 }) {
   const { t } = useTranslation();
   const form = AntForm.useFormInstance();
@@ -311,7 +314,7 @@ function UserPickField({
   const options = useMemo(() => {
     const base = userList.map((u) => ({
       value: Number(u.id),
-      label: normalizeUserDisplayName(u.full_name || u.username),
+      label: formatUserDisplayLabel(u),
     }));
     const bid =
       pickedId != null && pickedId !== '' && Number.isFinite(Number(pickedId))
@@ -343,10 +346,19 @@ function UserPickField({
           loading={loading}
           style={{ width: '100%' }}
           options={options}
-          onChange={(_val, opt: { label?: React.ReactNode } | undefined) => {
-            form.setFieldsValue({
+          onChange={(val, opt: { label?: React.ReactNode } | undefined) => {
+            const patch: Record<string, unknown> = {
               [nameField]: typeof opt?.label === 'string' ? opt.label : undefined,
-            });
+            };
+            if (operatorNumberField) {
+              const uid = val != null && val !== '' && Number.isFinite(Number(val)) ? Number(val) : NaN;
+              const picked = Number.isFinite(uid) ? userList.find((u) => Number(u.id) === uid) : undefined;
+              const emp = picked?.employee_number?.trim();
+              if (emp) {
+                patch[operatorNumberField] = emp;
+              }
+            }
+            form.setFieldsValue(patch);
           }}
         />
       </ProFormItem>
@@ -1156,6 +1168,7 @@ export const PurchaseReceiptCreateModal: React.FC<PurchaseReceiptCreateModalProp
             placeholder={t('app.kuaizhizao.warehouseInbound.field.buyerPlaceholder')}
             userList={users}
             loading={usersLoading}
+            operatorNumberField="buyer_operator_number"
           />
         </Col>
         <Col span={6}>
