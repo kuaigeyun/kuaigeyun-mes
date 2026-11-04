@@ -76,5 +76,7 @@ class SalesOrderSyncFromSourceOut(BaseSchema):
     skipped: int = 0
     failed: int = 0
     fetched: int = 0
+    after_filter: int = 0
+    empty_reason: Optional[str] = None
     mode: str = "full"
     errors: List[str] = Field(default_factory=list)

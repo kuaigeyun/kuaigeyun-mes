@@ -93,13 +93,19 @@ export interface SyncProgressItem {
   description?: string;
 }
 
+export type SyncEmptyReason = 'source_empty' | 'filtered_all' | 'mapping_empty';
+
 export interface SyncFromSourceResult {
   created: number;
   updated: number;
   skipped: number;
   failed: number;
-  /** 源端本轮拉取行数 */
+  /** 源端本轮拉取行数（过滤前） */
   fetched?: number;
+  /** 活跃/组织过滤后行数 */
+  after_filter?: number;
+  /** 全量无写入时的空结果原因 */
+  empty_reason?: SyncEmptyReason | string | null;
   /** full | incremental */
   mode?: string;
   errors: string[];
@@ -129,6 +135,16 @@ export interface SyncFromSourceConfig {
   /** 保存/回填前清理错误映射（如把苍穹 warehouse 内码当成本地仓库ID） */
   sanitizeMapping?: (targetToSource: Record<string, string>) => Record<string, string>;
   getBinding: () => Promise<SyncBinding>;
+  /**
+   * 仅保存入站绑定（可不跑同步）。缺省时按 historySourceType 走统一 PUT。
+   * 传 sources: [] 可清空绑定，便于接口管理硬删前解绑。
+   */
+  putBinding?: (payload: {
+    sources: SyncSourceItem[];
+    match_key_field?: string;
+    sync_mode?: string;
+    schedule_interval_minutes?: number;
+  }) => Promise<unknown>;
   syncFromSource: (
     payload: SyncFromSourcePayload,
     onProgress?: SyncProgressHandler,

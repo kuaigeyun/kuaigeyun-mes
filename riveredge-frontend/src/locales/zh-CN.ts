@@ -242,7 +242,7 @@ export default {
   'pages.infra.openApi.pageHintTitle': '对接鉴权说明',
   'pages.infra.openApi.pageHintButton': '鉴权说明',
   'pages.infra.openApi.pageHintDesc':
-    '官方 PC 与 App 仍使用登录 Token。外部对接与脚本须使用账套 ID 与应用秘钥换票，请求头携带 X-Client-Channel: integration。授权可按 GET、POST 等动作细粒度勾选。',
+    '本页面向外部系统调用本平台开放 API（integration 渠道换票）。官方 PC 与 App 仍用登录 Token。外部对接与脚本须使用账套 ID 与应用秘钥，请求头携带 X-Client-Channel: integration；授权可按 GET、POST 等动作细粒度勾选。从金蝶等 ERP 拉主数据或外推单据请用应用连接器与接口管理，不属于本页。',
   'pages.infra.openApi.createApp': '新建应用',
   'pages.infra.openApi.rotateAcctId': '重置账套 ID',
   'pages.infra.openApi.rotateAcctConfirmTitle': '重置账套 ID 后，对接方须同步更新，确认继续？',
@@ -2529,6 +2529,8 @@ export default {
   'components.syncFromSource.addSource': '添加来源',
   'components.syncFromSource.activeSource': '当前来源',
   'components.syncFromSource.sourcesTableTitle': '同步来源',
+  'components.syncFromSource.sourcesTableHintUnbind':
+    '删除全部来源后点「保存绑定」可取消同步引用，随后可在接口管理中删除该接口。',
   'components.syncFromSource.sourcesTableHint':
     '映射字段来自本页「来源设置」里保存的目标字段↔接口返回列（记住同步配置后写入本页绑定，不会改接口管理模板）。点数字或「设置」可查看并修改。',
   'components.syncFromSource.sourcesEmpty': '暂无同步来源，请点「添加来源」',
@@ -2559,6 +2561,11 @@ export default {
     '预览无业务数据行（可能接口未返回 rows）。请检查筛选条件或接口配置后再拉取',
   'components.syncFromSource.previewFetch': '拉取预览',
   'components.syncFromSource.confirmSync': '确认同步',
+  'components.syncFromSource.saveBindingOnly': '保存绑定',
+  'components.syncFromSource.saveBindingSuccess': '同步绑定已保存',
+  'components.syncFromSource.saveBindingCleared': '已取消同步绑定，可在接口管理中删除该接口',
+  'components.syncFromSource.saveBindingFailed': '保存同步绑定失败',
+  'components.syncFromSource.saveBindingUnsupported': '当前业务未配置绑定保存接口',
   'components.syncFromSource.savedMappingReady':
     '已加载上次保存的字段映射，可直接确认同步；若要调整映射请先拉取预览',
   'components.syncFromSource.inactiveSourceHint':
@@ -2579,6 +2586,12 @@ export default {
   'components.syncFromSource.stepIncrementalEmpty': '水位内无变更',
   'components.syncFromSource.completeEmpty':
     '同步结束但未写入数据（拉取 {{fetched}} 条，跳过 {{skipped}}）。请检查同步来源接口、字段映射与接口调用参数。',
+  'components.syncFromSource.completeEmptySource':
+    '同步未写入：源端未返回任何行（拉取 0 条）。请检查同步绑定的接口、连接器与请求筛选。',
+  'components.syncFromSource.completeEmptyFiltered':
+    '同步未写入：源端拉取 {{fetched}} 条，经「仅有效」或组织过滤后为 0 条。可关闭仅有效或检查连接器组织后重试。',
+  'components.syncFromSource.completeEmptyMapping':
+    '同步未写入：过滤后仍有行，但字段映射后为 0 条。请检查同步字段映射是否与接口返回列一致。',
   'components.syncFromSource.syncMode': '同步方式',
   'components.syncFromSource.syncMode.manualFull': '手动全量重拉',
   'components.syncFromSource.syncMode.manualForce': '手动全量（强制）',
@@ -17651,6 +17664,7 @@ export default {
   'app.kuaizhizao.warehouseInbound.editFinishedGoodsReceiptModal': '编辑成品入库单',
   'app.kuaizhizao.warehouseInbound.createSemiFinishedGoodsReceipt': '新建半成品入库单',
   'app.kuaizhizao.warehouseInbound.createSemiFinishedGoodsReceiptModal': '新建半成品入库单',
+  'app.kuaizhizao.warehouseInbound.editSemiFinishedGoodsReceiptModal': '编辑半成品入库单',
   'app.kuaizhizao.warehouseInbound.msg.needValidFinishedGoodsLine': '请至少填写一行有效入库明细（物料与数量）',
   'app.kuaizhizao.warehouseInbound.msg.finishedGoodsBlankCreated': '成品入库单已创建',
   'app.kuaizhizao.warehouseInbound.msg.semiFinishedGoodsBlankCreated': '半成品入库单已创建',
@@ -31481,6 +31495,11 @@ export default {
   'pages.system.applicationConnections.getListFailed': '获取列表失败',
   'pages.system.applicationConnections.marketTitle': '选择应用连接器',
   'pages.system.applicationConnections.marketConfigured': '已配置',
+  'pages.system.applicationConnections.marketPlannedBadge': '规划中',
+  'pages.system.applicationConnections.marketPlannedTitle': '该连接器尚在规划中',
+  'pages.system.applicationConnections.marketPlannedContent':
+    '当前产品尚未提供与该厂商的同步或深对接能力，可先创建占位连接器配置凭证；入站同步与单据外推请优先选用金蝶苍穹/星空等已对接类型。',
+  'pages.system.applicationConnections.marketPlannedContinue': '仍要创建',
   'pages.system.applicationConnections.searchPlaceholder': '搜索连接器名称、类型...',
   'pages.system.applicationConnections.noMatch': '暂无匹配的连接器',
   'pages.system.applicationConnections.categoryAll': '全部',
@@ -34296,6 +34315,42 @@ export default {
     '修复委外数量流转门禁异常',
   'pages.dashboard.updateLog.entries.outsource-qty-flow-gate-r01.description':
     '满收后退货可重开再收；发料按净量（发减退）卡待发上限；收货仅合格入库并校验数量合计；退料退货加行锁；协作完工申请不再覆盖已收累计。',
+  'pages.dashboard.updateLog.entries.fqc-push-inbound-location-r01.title':
+    '成品检验下推入库可选库位',
+  'pages.dashboard.updateLog.entries.fqc-push-inbound-location-r01.description':
+    '成品检验确认下推入库时须选择仓库与库位（仓下已有库位时），与采购入库下推一致，避免提交后提示「请选择入库库位」。',
+  'pages.dashboard.updateLog.entries.sync-run-outcome-unify-r01.title':
+    '同步结果语义全入口统一',
+  'pages.dashboard.updateLog.entries.sync-run-outcome-unify-r01.description':
+    '仓库、库位、单位、分组、库存、工单、销采订单等入站同步与物料/客商一致：返回 fetched、过滤后行数与空结果原因，全量无写入时按源空/全过滤/映射空给出明确提示，增量无变更仍视为成功。',
+  'pages.dashboard.updateLog.entries.connector-market-planned-depth-r01.title':
+    '连接器市场标出规划中类型',
+  'pages.dashboard.updateLog.entries.connector-market-planned-depth-r01.description':
+    '未深对接的 ERP 等类型显示「规划中」，创建前确认说明；金蝶苍穹/星空等已对接类型可直接配置。同步有效行过滤收敛到金蝶 Adapter。',
+  'pages.dashboard.updateLog.entries.api-open-direction-hint-r01.title':
+    '开放平台与 ERP 对接入口说明',
+  'pages.dashboard.updateLog.entries.api-open-direction-hint-r01.description':
+    '开放平台鉴权说明改为外部调本平台；从金蝶等 ERP 拉数或外推请用应用连接器与接口管理，避免选错入口。',
+  'pages.dashboard.updateLog.entries.sync-stale-api-uuid-error-r01.title':
+    '同步绑定已删接口时提示更明确',
+  'pages.dashboard.updateLog.entries.sync-stale-api-uuid-error-r01.description':
+    '来源接口已硬删或 UUID 失效时，拉数统一报「请在来源设置中重新选择接口」，不再只显示笼统「接口不存在」。',
+  'pages.dashboard.updateLog.entries.sync-save-binding-unbind-r01.title':
+    '同步配置可单独保存或取消绑定',
+  'pages.dashboard.updateLog.entries.sync-save-binding-unbind-r01.description':
+    '同步弹窗增加「保存绑定」：可清空来源后落库解绑，再在接口管理硬删；删除拦截提示同步说明保存订单等单据绑定。',
+  'pages.dashboard.updateLog.entries.po-push-receipt-whole-wh-location-r01.title':
+    '采购订单下推入库整仓可提交',
+  'pages.dashboard.updateLog.entries.po-push-receipt-whole-wh-location-r01.description':
+    '仓库无库位时库位列显示「整仓（自动）」，下推采购入库不再误拦「请选择库位」，与入库确认校验及后端自动建整仓一致。',
+  'pages.dashboard.updateLog.entries.purchase-order-inbound-sync-tab-r01.title':
+    '恢复采购订单同步入站入口',
+  'pages.dashboard.updateLog.entries.purchase-order-inbound-sync-tab-r01.description':
+    '采购订单工具栏同步中心误关入站 Tab；已按角色「显示同步」权限重新打开，与销售订单一致。',
+  'pages.dashboard.updateLog.entries.finished-goods-receipt-edit-put-r01.title':
+    '修复成品入库单编辑 Method Not Allowed',
+  'pages.dashboard.updateLog.entries.finished-goods-receipt-edit-put-r01.description':
+    '补齐成品/半成品入库单 PUT 更新接口与编辑弹窗；草稿或待入库可改表头与明细，不再因缺少更新路由返回 405。',
   'pages.dashboard.updateLog.entries.supplier-customer-sync-galaxy-active-filter-r01.title':
     '修复星空供应商/客户同步成功但不写入',
   'pages.dashboard.updateLog.entries.supplier-customer-sync-galaxy-active-filter-r01.description':

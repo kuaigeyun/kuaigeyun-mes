@@ -1838,6 +1838,12 @@ class APIService:
             WarehouseSyncBinding,
         )
 
+        from apps.kuaizhizao.models.inventory_sync_binding import InventorySyncBinding
+        from apps.kuaizhizao.models.purchase_order_sync_binding import PurchaseOrderSyncBinding
+        from apps.kuaizhizao.models.reporting_sync_binding import ReportingSyncBinding
+        from apps.kuaizhizao.models.sales_order_sync_binding import SalesOrderSyncBinding
+        from apps.kuaizhizao.models.work_order_sync_binding import WorkOrderSyncBinding
+
         binding_models = (
             ("客户同步", CustomerSyncBinding),
             ("供应商同步", SupplierSyncBinding),
@@ -1851,18 +1857,22 @@ class APIService:
             ("物料分组同步", MaterialGroupSyncBinding),
             ("工程BOM同步", EngineeringBomSyncBinding),
             ("工序同步", OperationSyncBinding),
+            ("销售订单同步", SalesOrderSyncBinding),
+            ("采购订单同步", PurchaseOrderSyncBinding),
+            ("工单同步", WorkOrderSyncBinding),
+            ("报工同步", ReportingSyncBinding),
+            ("库存同步", InventorySyncBinding),
         )
         target = str(api_uuid or "").strip()
         if not target:
             return
+        hint = "请先在对应业务页的同步配置中删除该来源，再点「保存绑定」"
         for label, model in binding_models:
             row = await model.filter(tenant_id=tenant_id).first()
             if not row:
                 continue
             if str(getattr(row, "api_uuid", "") or "").strip() == target:
-                raise ValidationError(
-                    f"接口仍被「{label}」引用，请先在对应同步设置中更换来源后再删除"
-                )
+                raise ValidationError(f"接口仍被「{label}」引用，{hint}")
             sources = getattr(row, "sources", None)
             if isinstance(sources, list):
                 for item in sources:
@@ -1871,7 +1881,7 @@ class APIService:
                     src_uuid = str(item.get("api_uuid") or item.get("uuid") or "").strip()
                     if src_uuid == target:
                         raise ValidationError(
-                            f"接口仍被「{label}」多来源配置引用，请先在对应同步设置中更换来源后再删除"
+                            f"接口仍被「{label}」多来源配置引用，{hint}"
                         )
     
     @staticmethod
@@ -1967,22 +1977,20 @@ class APIService:
 
         call_path = api_path
         call_method = api.method
-        call_request_params = (
-            _copy.deepcopy(api.request_params) if api.request_params else {}
-        )
-        call_request_body = (
-            _copy.deepcopy(api.request_body) if api.request_body else {}
-        )
-        # 必须先合并测试/同步覆盖，再跑预置升级。
+        # 必须先合并测试/同步覆盖，再跑预置升级（见 api_test_request_merge）。
         # 若先升级再 update(test_request.body)，同步传入的库内脏 body 会把
         # createorg/空筛等又盖回去，导致接口调试（常传空/已改 body）正常、
         # 物料管理同步异常。
-        if test_request.params:
-            call_request_params.update(_copy.deepcopy(test_request.params))
-        if test_request.body:
-            if not isinstance(call_request_body, dict):
-                call_request_body = {}
-            call_request_body.update(_copy.deepcopy(test_request.body))
+        from core.services.application.api_test_request_merge import (
+            merge_api_test_request_overrides,
+        )
+
+        call_request_params, call_request_body = merge_api_test_request_overrides(
+            stored_params=api.request_params,
+            stored_body=api.request_body,
+            override_params=test_request.params if test_request.params else None,
+            override_body=test_request.body if test_request.body else None,
+        )
 
         if conn_type in ("kingdee_cosmic", "kingdee_xinghan", "kingdee_ai_suite") and (
             is_cosmic_supplier_getsupplier_api(path=call_path, code=str(api.code or ""))

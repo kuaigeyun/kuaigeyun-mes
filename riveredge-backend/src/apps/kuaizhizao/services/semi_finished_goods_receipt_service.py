@@ -27,6 +27,7 @@ from apps.kuaizhizao.utils.material_unit_utils import convert_to_base_quantity
 from apps.kuaizhizao.schemas.warehouse import (
     SemiFinishedGoodsReceiptCreate,
     SemiFinishedGoodsReceiptItemCreate,
+    SemiFinishedGoodsReceiptUpdate,
     SemiFinishedGoodsReceiptResponse,
     SemiFinishedGoodsReceiptWithItemsResponse,
     SemiFinishedGoodsReceiptItemResponse,
@@ -217,6 +218,140 @@ class SemiFinishedGoodsReceiptService(AppBaseService[SemiFinishedGoodsReceipt]):
                 logger.warning("建立工单→半成品入库 单据关联失败: %s", e)
 
         return SemiFinishedGoodsReceiptResponse.model_validate(receipt)
+
+    async def update_semi_finished_goods_receipt(
+        self,
+        tenant_id: int,
+        receipt_id: int,
+        receipt_data: SemiFinishedGoodsReceiptUpdate,
+        updated_by: int,
+    ) -> SemiFinishedGoodsReceiptResponse:
+        """更新半成品入库单（待入库/草稿可改表头与明细）。"""
+        async with in_transaction():
+            receipt = await SemiFinishedGoodsReceipt.get_or_none(
+                tenant_id=tenant_id, id=receipt_id, deleted_at__isnull=True
+            )
+            if not receipt:
+                raise NotFoundError(f"半成品入库单不存在: {receipt_id}")
+            if receipt.status not in ("待入库", "草稿", "draft", "DRAFT"):
+                raise BusinessLogicError("只有待入库状态的半成品入库单可修改")
+
+            items = getattr(receipt_data, "items", None)
+            if items is not None and len(items) == 0:
+                raise ValidationError("入库明细不能为空")
+
+            total_quantity = (
+                sum(float(item.receipt_quantity or 0) for item in items)
+                if items is not None
+                else float(receipt.total_quantity or 0)
+            )
+            work_order_id = receipt.work_order_id
+            raw_wo = getattr(receipt_data, "work_order_id", None)
+            if "work_order_id" in receipt_data.model_fields_set:
+                work_order_id = int(raw_wo) if raw_wo not in (None, 0, "0") else None
+            if work_order_id and items is not None:
+                from apps.kuaizhizao.services.warehouse_service import FinishedGoodsReceiptService
+
+                await FinishedGoodsReceiptService()._assert_work_order_inbound_quantity(
+                    tenant_id,
+                    int(work_order_id),
+                    float(total_quantity or 0),
+                    exclude_semi_receipt_id=receipt_id,
+                )
+
+            dump = receipt_data.model_dump(
+                exclude_unset=True,
+                exclude={"receipt_code", "items", "status", "total_quantity"},
+            )
+            if "work_order_id" in dump:
+                dump["work_order_id"] = work_order_id
+                dump["work_order_code"] = (
+                    str(getattr(receipt_data, "work_order_code", None) or "").strip()
+                    if work_order_id
+                    else ""
+                )
+            if dump.get("receipt_time") is not None:
+                dump["receipt_time"] = resolve_business_datetime(dump["receipt_time"])
+            user_info = await self.get_user_info(updated_by)
+            dump["updated_by"] = updated_by
+            dump["updated_by_name"] = user_info.get("name", "")
+            if items is not None:
+                dump["total_quantity"] = total_quantity
+            if dump:
+                await SemiFinishedGoodsReceipt.filter(
+                    tenant_id=tenant_id, id=receipt_id
+                ).update(**dump)
+
+            if items is not None:
+                from apps.master_data.models.material import Material
+                from apps.kuaizhizao.services.batch_serial_helper import ensure_batch_no_for_item
+
+                await SemiFinishedGoodsReceiptItem.filter(
+                    tenant_id=tenant_id, receipt_id=receipt_id
+                ).delete()
+                location_required, _ = await _get_warehouse_policy_flags(tenant_id)
+                header_wh_id = (
+                    dump.get("warehouse_id")
+                    if "warehouse_id" in dump
+                    else receipt.warehouse_id
+                )
+                for item_data in items:
+                    material = await Material.get_or_none(
+                        tenant_id=tenant_id,
+                        id=item_data.material_id,
+                        deleted_at__isnull=True,
+                    )
+                    batch_number = getattr(item_data, "batch_number", None)
+                    if material:
+                        batch_number = await ensure_batch_no_for_item(
+                            tenant_id=tenant_id,
+                            material=material,
+                            item_data=item_data,
+                            supplier_code=None,
+                        ) or batch_number
+                    material_label = (
+                        getattr(item_data, "material_name", None)
+                        or getattr(item_data, "material_code", "未知物料")
+                    )
+                    loc_id, loc_code = await _resolve_line_location_pair(
+                        tenant_id,
+                        warehouse_id=getattr(item_data, "warehouse_id", None) or header_wh_id,
+                        location_id=getattr(item_data, "location_id", None),
+                        location_code=getattr(item_data, "location_code", None),
+                        material_label=material_label,
+                        direction_label="入库",
+                    )
+                    _validate_location_if_required(
+                        location_required=location_required,
+                        location_id=loc_id,
+                        location_code=loc_code,
+                        scene="半成品入库",
+                        material_label=material_label,
+                    )
+                    await SemiFinishedGoodsReceiptItem.create(
+                        tenant_id=tenant_id,
+                        receipt_id=receipt_id,
+                        material_id=item_data.material_id,
+                        material_code=item_data.material_code,
+                        material_name=item_data.material_name,
+                        material_spec=getattr(item_data, "material_spec", None),
+                        material_unit=item_data.material_unit,
+                        receipt_quantity=item_data.receipt_quantity,
+                        qualified_quantity=item_data.qualified_quantity,
+                        unqualified_quantity=item_data.unqualified_quantity,
+                        location_id=loc_id,
+                        location_code=loc_code,
+                        batch_number=batch_number,
+                        expiry_date=getattr(item_data, "expiry_date", None),
+                        quality_status=getattr(item_data, "quality_status", "合格"),
+                        quality_inspection_id=getattr(item_data, "quality_inspection_id", None),
+                        status=getattr(item_data, "status", "待入库"),
+                        receipt_time=getattr(item_data, "receipt_time", None),
+                        notes=getattr(item_data, "notes", None),
+                    )
+
+            updated = await SemiFinishedGoodsReceipt.get(tenant_id=tenant_id, id=receipt_id)
+            return SemiFinishedGoodsReceiptResponse.model_validate(updated)
 
     async def get_semi_finished_goods_receipt_by_id(
         self, tenant_id: int, receipt_id: int

@@ -19,16 +19,15 @@ from apps.master_data.schemas.master_data_sync import (
     MasterDataSyncFromSourceRequest,
 )
 from apps.kuaiconnect.services.inbound_sync.master_data_sync_common import (
-    attach_sync_fetch_meta,
     cell_optional_bool,
     cell_str,
     mark_binding_failure,
-    mark_binding_success,
     normalize_schedule_interval,
     normalize_sync_mode,
     resolve_incremental_since,
     resolve_sync_sources,
     serialize_binding_row,
+    settle_sync_run_outcome,
     sources_from_upsert_body,
     upsert_sync_binding,
 )
@@ -151,6 +150,7 @@ class MaterialBatchManageSyncService:
         try:
             helper_ctx = await self._resolve_inventory_helper_context(tenant_id, sources)
             source_errors: List[str] = []
+            after_filter = 0
             if helper_ctx is not None:
                 from core.services.integration.kingdee_cosmic_material_inventory_info import (
                     fetch_cosmic_material_inventory_tracking_by_number,
@@ -172,8 +172,9 @@ class MaterialBatchManageSyncService:
                     if isinstance(flags, dict) and flags.get("enablelot") is not None
                 ]
                 fetched = len(tracking)
+                after_filter = len(rows)
             else:
-                rows, source_errors, fetched = await fetch_mapped_rows_from_sources(
+                rows, source_errors, fetched, after_filter = await fetch_mapped_rows_from_sources(
                     tenant_id,
                     sources,
                     since=since,
@@ -182,16 +183,16 @@ class MaterialBatchManageSyncService:
             result = await self._apply_batch_managed(
                 tenant_id, current_user, rows, match_key
             )
-            if source_errors:
-                result.errors = (source_errors + list(result.errors))[:20]
-            attach_sync_fetch_meta(result, fetched=fetched, since=since, truncated=False)
-            if binding:
-                if result.failed and not (result.updated or result.created):
-                    await mark_binding_failure(
-                        binding, "; ".join(result.errors) or "物料批号管理同步失败"
-                    )
-                else:
-                    await mark_binding_success(binding)
+            await settle_sync_run_outcome(
+                result,
+                binding=binding,
+                fetched=fetched,
+                after_filter=after_filter,
+                mapped_count=len(rows),
+                since=since,
+                source_errors=source_errors,
+                failure_label="物料批号管理同步失败",
+            )
             return result
         except Exception as exc:
             if binding:

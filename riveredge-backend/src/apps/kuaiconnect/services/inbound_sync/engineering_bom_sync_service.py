@@ -17,7 +17,6 @@ from apps.master_data.schemas.master_data_sync import (
 from apps.kuaiconnect.services.inbound_sync.master_data_sync_common import (
     cell_str,
     mark_binding_failure,
-    mark_binding_success,
     mark_external_sync_record,
     normalize_schedule_interval,
     normalize_sync_mode,
@@ -25,12 +24,12 @@ from apps.kuaiconnect.services.inbound_sync.master_data_sync_common import (
     resolve_incremental_since,
     resolve_sync_sources,
     serialize_binding_row,
+    settle_sync_run_outcome,
     sources_from_upsert_body,
     upsert_sync_binding,
 )
 from apps.kuaiconnect.services.inbound_sync.sync_binding_sources import fetch_mapped_rows_from_sources
 from core.utils.timezone_utils import resolve_business_datetime
-from infra.exceptions.exceptions import ValidationError
 from infra.models.user import User
 
 BOM_SYNC_STRING_FIELDS = frozenset({"unit", "description", "remark", "bom_code", "bom_name", "issue_method"})
@@ -145,7 +144,7 @@ class EngineeringBomSyncService:
             request_incremental=req.incremental,
         )
         try:
-            rows, source_errors, _fetched = await fetch_mapped_rows_from_sources(
+            rows, source_errors, fetched, after_filter = await fetch_mapped_rows_from_sources(
                 tenant_id,
                 sources,
                 since=since,
@@ -153,13 +152,16 @@ class EngineeringBomSyncService:
             )
             rows = _ensure_bom_line_keys(rows, match_key)
             result = await self._upsert_bom_lines(tenant_id, current_user, rows, match_key)
-            if source_errors:
-                result.errors = (source_errors + list(result.errors))[:20]
-            if binding:
-                if result.failed and not (result.created or result.updated):
-                    await mark_binding_failure(binding, "; ".join(result.errors) or "BOM同步失败")
-                else:
-                    await mark_binding_success(binding)
+            await settle_sync_run_outcome(
+                result,
+                binding=binding,
+                fetched=fetched,
+                after_filter=after_filter,
+                mapped_count=len(rows),
+                since=since,
+                source_errors=source_errors,
+                failure_label="BOM同步失败",
+            )
             return result
         except Exception as exc:
             if binding:

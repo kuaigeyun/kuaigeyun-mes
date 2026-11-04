@@ -468,6 +468,74 @@ export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
       'pages.dashboard.updateLog.entries.payable-recognition-ledger-closure-r01.description',
   },
   {
+    id: 'sync-run-outcome-unify-r01',
+    date: '2026-11-04',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.sync-run-outcome-unify-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.sync-run-outcome-unify-r01.description',
+  },
+  {
+    id: 'connector-market-planned-depth-r01',
+    date: '2026-11-04',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.connector-market-planned-depth-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.connector-market-planned-depth-r01.description',
+  },
+  {
+    id: 'api-open-direction-hint-r01',
+    date: '2026-11-04',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.api-open-direction-hint-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.api-open-direction-hint-r01.description',
+  },
+  {
+    id: 'sync-stale-api-uuid-error-r01',
+    date: '2026-11-04',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.sync-stale-api-uuid-error-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.sync-stale-api-uuid-error-r01.description',
+  },
+  {
+    id: 'sync-save-binding-unbind-r01',
+    date: '2026-11-04',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.sync-save-binding-unbind-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.sync-save-binding-unbind-r01.description',
+  },
+  {
+    id: 'fqc-push-inbound-location-r01',
+    date: '2026-11-04',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.fqc-push-inbound-location-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.fqc-push-inbound-location-r01.description',
+  },
+  {
+    id: 'po-push-receipt-whole-wh-location-r01',
+    date: '2026-11-04',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.po-push-receipt-whole-wh-location-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.po-push-receipt-whole-wh-location-r01.description',
+  },
+  {
+    id: 'purchase-order-inbound-sync-tab-r01',
+    date: '2026-11-04',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-order-inbound-sync-tab-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-order-inbound-sync-tab-r01.description',
+  },
+  {
+    id: 'finished-goods-receipt-edit-put-r01',
+    date: '2026-11-04',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.finished-goods-receipt-edit-put-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.finished-goods-receipt-edit-put-r01.description',
+  },
+  {
     id: 'purchase-order-list-incl-amount-r01',
     date: '2026-11-04',
     type: 'fix',

@@ -110,6 +110,7 @@ from apps.kuaizhizao.schemas.warehouse import (
     FinishedGoodsReceiptResponse,
     FinishedGoodsReceiptWithItemsResponse,
     SemiFinishedGoodsReceiptCreate,
+    SemiFinishedGoodsReceiptUpdate,
     SemiFinishedGoodsReceiptResponse,
     SemiFinishedGoodsReceiptWithItemsResponse,
     SalesDeliveryCreate,
@@ -2420,7 +2421,7 @@ async def update_finished_goods_receipt(
     current_user: User = Depends(get_current_user),
     tenant_id: int = Depends(get_current_tenant),
 ) -> FinishedGoodsReceiptWithItemsResponse:
-    """更新成品入库单（仅待入库可改表头与明细）。"""
+    """更新成品入库单（草稿/待入库可改表头与明细）。"""
     return await FinishedGoodsReceiptService().update_finished_goods_receipt(
         tenant_id=tenant_id,
         receipt_id=receipt_id,
@@ -2565,6 +2566,26 @@ async def get_semi_finished_goods_receipt(
     return await SemiFinishedGoodsReceiptService().get_semi_finished_goods_receipt_by_id(
         tenant_id=tenant_id,
         receipt_id=receipt_id,
+    )
+
+
+@router.put(
+    "/semi-finished-goods-receipts/{receipt_id}",
+    response_model=SemiFinishedGoodsReceiptResponse,
+    summary="Update semi-finished goods receipt",
+)
+async def update_semi_finished_goods_receipt(
+    receipt_id: int,
+    receipt: SemiFinishedGoodsReceiptUpdate,
+    current_user: User = Depends(get_current_user),
+    tenant_id: int = Depends(get_current_tenant),
+) -> SemiFinishedGoodsReceiptResponse:
+    """更新半成品入库单（草稿/待入库可改表头与明细）。"""
+    return await SemiFinishedGoodsReceiptService().update_semi_finished_goods_receipt(
+        tenant_id=tenant_id,
+        receipt_id=receipt_id,
+        receipt_data=receipt,
+        updated_by=current_user.id,
     )
 
 

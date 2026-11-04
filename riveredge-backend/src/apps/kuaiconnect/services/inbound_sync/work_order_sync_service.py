@@ -24,18 +24,15 @@ from apps.kuaiconnect.services.document_push.kingdee_production_order_push_servi
 from apps.kuaizhizao.services.work_order_service import WorkOrderService
 from apps.kuaizhizao.models.document_relation import DocumentRelation
 from apps.kuaiconnect.services.inbound_sync.master_data_sync_common import (
-    fetch_sync_rows,
-    map_sync_rows,
     mark_binding_failure,
-    mark_binding_success,
     mark_external_sync_record,
     normalize_schedule_interval,
     normalize_sync_direction,
     normalize_sync_mode,
-    record_sync_run_log,
     resolve_incremental_since,
     resolve_sync_sources,
     serialize_binding_row,
+    settle_sync_run_outcome,
     sources_from_upsert_body,
     upsert_sync_binding,
     apply_mapped_custom_field_values,
@@ -48,10 +45,6 @@ from apps.master_data.services.sync_association_service import (
     map_kingdee_mo_status,
     resolve_sales_order_by_code,
     run_work_order_prerequisite_syncs,
-)
-from core.services.data.sync_from_source_fetch import (
-    fetch_rows_from_api,
-    fetch_rows_from_dataset,
 )
 from core.utils.timezone_utils import resolve_business_datetime
 
@@ -279,7 +272,7 @@ class WorkOrderSyncService:
             request_incremental=req.incremental,
         )
         try:
-            rows, source_errors, _fetched = await fetch_mapped_rows_from_sources(
+            rows, source_errors, fetched, after_filter = await fetch_mapped_rows_from_sources(
                 tenant_id,
                 sources,
                 since=since,
@@ -295,15 +288,19 @@ class WorkOrderSyncService:
                     tenant_id, current_user
                 )
             result = await self._upsert_work_orders(tenant_id, user_id, rows, match_key)
-            if prerequisite_errors or source_errors:
-                result.errors = (prerequisite_errors + source_errors + list(result.errors))[:20]
-            if binding:
-                if result.failed and not (result.created or result.updated):
-                    await mark_binding_failure(
-                        binding, "; ".join(result.errors) or "生产工单同步失败"
-                    )
-                else:
-                    await mark_binding_success(binding)
+            combined_errors = (prerequisite_errors + source_errors) if (
+                prerequisite_errors or source_errors
+            ) else source_errors
+            await settle_sync_run_outcome(
+                result,
+                binding=binding,
+                fetched=fetched,
+                after_filter=after_filter,
+                mapped_count=len(rows),
+                since=since,
+                source_errors=combined_errors,
+                failure_label="生产工单同步失败",
+            )
             return result
         except Exception as exc:
             if binding:

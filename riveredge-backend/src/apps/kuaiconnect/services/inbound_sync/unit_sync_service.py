@@ -6,7 +6,6 @@ from typing import Any, Dict, List, Optional
 
 from tortoise.expressions import Q
 
-from infra.exceptions.exceptions import ValidationError
 from infra.models.user import User
 
 from apps.common.audit_actor import apply_create_audit, apply_update_audit
@@ -20,18 +19,15 @@ from apps.master_data.schemas.master_data_sync import (
 )
 from apps.kuaiconnect.services.inbound_sync.master_data_sync_common import (
     apply_sync_extras_after_write,
-    attach_sync_fetch_meta,
     cell_str,
-    fetch_sync_rows,
-    map_sync_rows,
     mark_binding_failure,
-    mark_binding_success,
     mark_external_sync_record,
     normalize_schedule_interval,
     normalize_sync_mode,
     resolve_incremental_since,
     resolve_sync_sources,
     serialize_binding_row,
+    settle_sync_run_outcome,
     sources_from_upsert_body,
     upsert_sync_binding,
 )
@@ -129,7 +125,7 @@ class MaterialUnitSyncService:
             # 单位源常走物料 batchQuery：先按基础单位去重再映射，避免把物料编码写成单位编码。
             # 独立计量单位接口（星空 BD_UNIT）无 baseunit_* 时原样保留，禁止滤成 0 行。
             # 去重不得在接口分页阶段做（否则会误判翻页结束）；仅在本服务写入前执行。
-            rows, source_errors, fetched = await fetch_mapped_rows_from_sources(
+            rows, source_errors, fetched, after_filter = await fetch_mapped_rows_from_sources(
                 tenant_id,
                 sources,
                 since=since,
@@ -137,32 +133,21 @@ class MaterialUnitSyncService:
                 transform_raw_rows=collapse_material_rows_to_unique_units,
             )
             result = await self._upsert_units(tenant_id, current_user, rows, match_key)
-            attach_sync_fetch_meta(result, fetched=fetched, since=since)
-            if source_errors:
-                result.errors = (source_errors + list(result.errors))[:20]
-            if (
-                since is None
-                and fetched == 0
-                and not (result.created or result.updated)
-                and not source_errors
-            ):
-                zero_msg = (
+            await settle_sync_run_outcome(
+                result,
+                binding=binding,
+                fetched=fetched,
+                after_filter=after_filter,
+                mapped_count=len(rows),
+                since=since,
+                source_errors=source_errors,
+                failure_label="单位同步失败",
+                source_empty_detail=(
                     "源端未返回任何单位行（fetched=0）。"
                     "请确认单位同步绑定的是「金蝶查询计量单位」(BD_UNIT) 或带基础单位列的物料/多计量单位接口，"
                     "且字段映射含编码与名称（星空 FNumber/FName，苍穹 baseunit_number/baseunit_name）。"
-                )
-                result.errors = ([zero_msg] + list(result.errors))[:20]
-            if binding:
-                if (result.failed and not (result.created or result.updated)) or (
-                    since is None
-                    and fetched == 0
-                    and not (result.created or result.updated)
-                ):
-                    await mark_binding_failure(
-                        binding, "; ".join(result.errors) or "单位同步失败"
-                    )
-                else:
-                    await mark_binding_success(binding)
+                ),
+            )
             return result
         except Exception as exc:
             if binding:

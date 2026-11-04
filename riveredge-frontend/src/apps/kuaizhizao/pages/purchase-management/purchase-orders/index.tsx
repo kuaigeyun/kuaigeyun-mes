@@ -300,6 +300,7 @@ import {
   PurchaseInboundLineLocationCell,
   PurchaseInboundLineWarehouseCell,
 } from '../../warehouse-management/inbound/PurchaseInboundLineWhCells';
+import { lineLocationSelectionRequired } from '../../../../../components/uni-wh-dropdown';
 import { materialApi } from '../../../../master-data/services/material';
 import { normalizeFormListItems } from '../../../../../utils/formListItems';
 import { buildFutureDateShortcutFieldProps, FutureDatePicker } from '../../../../../utils/futureDatePickerShortcuts';
@@ -1919,7 +1920,13 @@ const PurchaseOrdersPage: React.FC = () => {
         if (pushPreviewKind === 'receipt') {
           const locId = pushPreviewLineLoc[id];
           const locCode = pushPreviewLineLocCode[id];
-          if (!(locId != null && locId > 0) && !String(locCode || '').trim()) {
+          const lineWhId = lineWarehouses[id] ?? Number(pushPreviewLineWh[id] ?? 0);
+          // 仓下无库位时 UI 显示「整仓（自动）」，提交不必选手选库位（后端 ensure 整仓）
+          const needLoc =
+            lineWhId > 0
+              ? await lineLocationSelectionRequired(lineWhId, locId, locCode)
+              : true;
+          if (needLoc) {
             messageApi.warning(
               t('app.kuaizhizao.warehouseInbound.msg.selectLocationForMaterial', {
                 material: row?.material_code || row?.material_name || id,
@@ -4925,7 +4932,7 @@ const PurchaseOrdersPage: React.FC = () => {
             toolbarSyncPush.hubVisible
               ? () => (
                   <SyncPushHubButton
-                    syncEnabled={false}
+                    syncEnabled={toolbarSyncPush.syncEnabled}
                     pushEnabled={toolbarSyncPush.pushEnabled}
                     historySourceType="purchase_order"
                     historyTargetProfiles={['kingdee_pur_purchaseorder']}

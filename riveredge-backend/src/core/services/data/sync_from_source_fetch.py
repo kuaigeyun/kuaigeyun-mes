@@ -8,7 +8,7 @@ from datetime import datetime
 from typing import Any, Dict, List, Optional, Tuple
 from uuid import UUID
 
-from infra.exceptions.exceptions import ValidationError
+from infra.exceptions.exceptions import NotFoundError, ValidationError
 
 from core.services.data.sync_progress import emit_sync_progress
 from core.services.data.sync_source_rows import normalize_api_body_to_rows
@@ -222,7 +222,13 @@ async def fetch_rows_from_api(
     from core.services.application.api_service import APIService
 
     api_service = APIService()
-    api = await api_service.get_api_by_uuid(tenant_id, UUID(api_uuid))
+    try:
+        api = await api_service.get_api_by_uuid(tenant_id, UUID(api_uuid))
+    except NotFoundError as exc:
+        raise ValidationError(
+            f"同步绑定的接口不存在或已删除（api_uuid={api_uuid}）。"
+            "请在对应业务「来源设置」中重新选择接口。"
+        ) from exc
     request_body = _overlay_json_object(
         api.request_body if isinstance(api.request_body, dict) else {},
         request_body_override,

@@ -1088,7 +1088,7 @@ class FinishedGoodsInspectionService(AppBaseService[FinishedGoodsInspection]):
             "items": preview_items,
             "has_blocking_issues": has_blocking,
             "blocking_reason": blocking_reason,
-            "tip": "确认后将按所选数量生成待入库单；删除未确认的入库单后，可下推数量自动回退。",
+            "tip": "确认前请选择入库仓库与库位（仓下无库位时显示「整仓（自动）」）；确认后将按所选数量生成待入库单，删除未确认的入库单后可下推数量自动回退。",
             "warehouse_id": warehouse_id,
             "warehouse_name": warehouse_name or None,
         }
@@ -1102,6 +1102,8 @@ class FinishedGoodsInspectionService(AppBaseService[FinishedGoodsInspection]):
         quantity: Optional[float] = None,
         warehouse_id: Optional[int] = None,
         warehouse_name: Optional[str] = None,
+        location_id: Optional[int] = None,
+        location_code: Optional[str] = None,
     ) -> dict:
         """成品检验合格 -> 按可下推数量生成成品/半成品入库单"""
         from apps.kuaizhizao.services.document_action_policy.quality_inspection_record import (
@@ -1194,6 +1196,8 @@ class FinishedGoodsInspectionService(AppBaseService[FinishedGoodsInspection]):
         material_unit = (getattr(mat, "base_unit", None) or "个") if mat else "个"
         use_semi = await is_semi_finished_product_by_bom_role(tenant_id, inspection.material_id)
         notes = f"由成品检验单 {inspection.inspection_code} 下推创建"
+        loc_id = int(location_id) if location_id is not None and int(location_id) > 0 else None
+        loc_code = (location_code or "").strip() or None
 
         if use_semi:
             sf_svc = SemiFinishedGoodsReceiptService()
@@ -1216,6 +1220,10 @@ class FinishedGoodsInspectionService(AppBaseService[FinishedGoodsInspection]):
                 receipt_quantity=push_qty,
                 qualified_quantity=push_qty,
                 unqualified_quantity=0,
+                warehouse_id=int(wh_id),
+                warehouse_name=wh_name or None,
+                location_id=loc_id,
+                location_code=loc_code,
                 batch_number=inspection.batch_number,
                 quality_inspection_id=inspection.id,
                 quality_status="合格",
@@ -1250,6 +1258,10 @@ class FinishedGoodsInspectionService(AppBaseService[FinishedGoodsInspection]):
                 receipt_quantity=push_qty,
                 qualified_quantity=push_qty,
                 unqualified_quantity=0,
+                warehouse_id=int(wh_id),
+                warehouse_name=wh_name or None,
+                location_id=loc_id,
+                location_code=loc_code,
                 batch_number=inspection.batch_number,
                 quality_inspection_id=inspection.id,
                 quality_status="合格",

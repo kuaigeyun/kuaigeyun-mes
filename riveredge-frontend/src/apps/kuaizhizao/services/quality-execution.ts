@@ -398,13 +398,26 @@ export const qualityApi = {
       ),
     pushToInbound: async (
       id: string,
-      data?: { quantity?: number; warehouse_id?: number },
+      data?: {
+        quantity?: number;
+        warehouse_id?: number;
+        location_id?: number;
+        location_code?: string;
+      },
     ) =>
       apiRequest(`/apps/kuaizhizao/finished-goods-inspections/${id}/push-to-inbound`, {
         method: 'POST',
         data:
-          data?.quantity != null || data?.warehouse_id != null
-            ? { quantity: data?.quantity, warehouse_id: data?.warehouse_id }
+          data?.quantity != null ||
+          data?.warehouse_id != null ||
+          data?.location_id != null ||
+          data?.location_code != null
+            ? {
+                quantity: data?.quantity,
+                warehouse_id: data?.warehouse_id,
+                location_id: data?.location_id,
+                location_code: data?.location_code,
+              }
             : undefined,
       }),
     previewPushToInbound: async (id: string) =>

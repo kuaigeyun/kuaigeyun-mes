@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Any, Dict, List, Optional, Tuple, Type, TypeVar
+from typing import Any, Dict, List, Optional, Tuple
 
 from infra.exceptions.exceptions import ValidationError
 
@@ -11,8 +11,6 @@ from core.schemas.sync_binding_contract import (
     DocumentPushTargetItem,
     SyncSourceItem,
 )
-
-TBinding = TypeVar("TBinding")
 
 
 def _coerce_mapping(raw: Any) -> Dict[str, str]:
@@ -203,18 +201,39 @@ async def fetch_mapped_rows_from_sources(
     empty_fallbacks: Optional[Dict[str, List[str]]] = None,
     request_body_override: Optional[Dict[str, Any]] = None,
     request_params_override: Optional[Dict[str, Any]] = None,
-) -> Tuple[List[Dict[str, Any]], List[str], int]:
-    """按源拉取并映射；单源失败记入 errors，其余继续。"""
+) -> Tuple[List[Dict[str, Any]], List[str], int, int]:
+    """按源拉取并映射；单源失败记入 errors，其余继续。
+
+    返回：(mapped_rows, errors, fetched, after_filter)
+    - fetched：transform 前源端行数合计
+    - after_filter：transform（活跃/组织过滤）后、字段映射前行数合计
+    """
     from apps.kuaiconnect.services.inbound_sync.master_data_sync_common import fetch_sync_rows, map_sync_rows
+    from core.models.api import API
 
     mapped_all: List[Dict[str, Any]] = []
     errors: List[str] = []
     fetched_total = 0
+    after_filter_total = 0
     for idx, src in enumerate(sources):
         label = source_display_label(src, idx)
         kind = str(src.get("kind") or "").strip()
         mapping = _coerce_mapping(src.get("field_mapping"))
         try:
+            if kind == "api":
+                api_uuid = str(src.get("api_uuid") or "").strip()
+                if not api_uuid:
+                    raise ValidationError("数据接口同步须指定接口")
+                api_obj = await API.filter(
+                    tenant_id=tenant_id,
+                    uuid=api_uuid,
+                    deleted_at__isnull=True,
+                ).first()
+                if not api_obj:
+                    raise ValidationError(
+                        "同步绑定的数据接口已删除或不存在，"
+                        "请在同步配置中重新选择接口并点「保存绑定」"
+                    )
             # 绑定未带 request_body 时为 None；有 override 须按空 dict 合并，禁止 {**None, …}
             req_body = _as_object(src.get("request_body"))
             if isinstance(request_body_override, dict):
@@ -238,9 +257,10 @@ async def fetch_mapped_rows_from_sources(
                     else None
                 ),
             )
+            fetched_total += len(raw_rows)
             if transform_raw_rows is not None:
                 raw_rows = transform_raw_rows(raw_rows)
-            fetched_total += len(raw_rows)
+            after_filter_total += len(raw_rows)
             mapped = map_sync_rows(
                 raw_rows,
                 mapping,
@@ -248,13 +268,13 @@ async def fetch_mapped_rows_from_sources(
             )
             if raw_rows and mapping and not mapped:
                 errors.append(
-                    f"{label}：拉取 {len(raw_rows)} 条，字段映射后为 0 条，"
+                    f"{label}：过滤后 {len(raw_rows)} 条，字段映射后为 0 条，"
                     "请检查映射列名是否与接口返回字段一致"
                 )
             mapped_all.extend(mapped)
         except Exception as exc:
             errors.append(f"{label}：{exc}")
-    return mapped_all, errors, fetched_total
+    return mapped_all, errors, fetched_total, after_filter_total
 
 
 def legacy_push_row_to_targets(row: Any) -> List[Dict[str, Any]]:
