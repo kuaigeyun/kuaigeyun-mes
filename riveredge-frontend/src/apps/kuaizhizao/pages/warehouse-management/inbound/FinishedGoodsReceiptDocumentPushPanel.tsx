@@ -162,6 +162,11 @@ export const FinishedGoodsReceiptDocumentPushPanel: React.FC<
         apiKeys: ['confirm'],
       },
       {
+        label: t('app.kuaizhizao.documentPush.batch.bindAction.update'),
+        value: 'update',
+        apiKeys: ['update'],
+      },
+      {
         label: t('app.kuaizhizao.warehouseInbound.action.withdrawInbound'),
         value: 'withdraw',
         apiKeys: ['withdraw', 'unsubmit'],
@@ -179,6 +184,7 @@ export const FinishedGoodsReceiptDocumentPushPanel: React.FC<
     createResolveActionApiUuid(
       {
         confirm: FG_SAVE_API_HINTS,
+        update: ['batchUpdate', 'batch_update', 'im_otherinbill', 'finished_goods'],
         withdraw: ['batchUnaudit', 'unaudit', 'im_otherinbill'],
         unsubmit: ['batchUnsubmit', 'unsubmit', 'im_otherinbill'],
         delete: ['batchDelete', 'delete', 'im_otherinbill'],

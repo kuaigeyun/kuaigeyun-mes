@@ -158,6 +158,7 @@ function createBindingRowKey(): string {
 function triggerActionsForBindingSlot(slot: string): string[] {
   const key = String(slot || '').trim();
   if (key === 'confirm') return ['confirm'];
+  if (key === 'update') return ['update'];
   if (key === 'delete') return ['delete'];
   if (key === 'withdraw' || key === 'unsubmit') return ['withdraw'];
   return [];
@@ -261,6 +262,7 @@ export function DocumentPushBatchPanel<T extends { id: number }>({
         ? apiBindingSlotOptions
         : [
             { label: t('app.kuaizhizao.documentPush.batch.actionApi.confirm'), value: 'confirm' },
+            { label: t('app.kuaizhizao.documentPush.batch.actionApi.update'), value: 'update' },
             { label: t('app.kuaizhizao.documentPush.batch.actionApi.withdraw'), value: 'withdraw' },
             { label: t('app.kuaizhizao.documentPush.batch.actionApi.unsubmit'), value: 'unsubmit' },
             { label: t('app.kuaizhizao.documentPush.batch.actionApi.delete'), value: 'delete' },

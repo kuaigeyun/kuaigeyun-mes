@@ -51,12 +51,16 @@ IM_PURINBILL_ADD_PRESET_CODE_SUFFIX = "add_im_purinbill"
 IM_PURINBILL_ADD2_PATH = f"kapi/v2/fd81/im/{BIZ_IM_PURINBILL}/add2"
 IM_PURINBILL_ADD2_PRESET_CODE_SUFFIX = "add2_im_purinbill"
 IM_PURINBILL_ACCEPTOR_FIELD = "fd81_yanshou"
+IM_PURINBILL_BATCH_UPDATE_PATH = f"kapi/v2/im/{BIZ_IM_PURINBILL}/batchUpdate"
+IM_PURINBILL_BATCH_UPDATE_PRESET_CODE_SUFFIX = "batch_update_im_purinbill"
 IM_PURINBILL_BATCH_UNAUDIT_PATH = f"kapi/v2/im/{BIZ_IM_PURINBILL}/batchUnaudit"
 IM_PURINBILL_BATCH_UNSUBMIT_PATH = f"kapi/v2/im/{BIZ_IM_PURINBILL}/batchUnsubmit"
 IM_PURINBILL_BATCH_DELETE_PATH = f"kapi/v2/im/{BIZ_IM_PURINBILL}/batchDelete"
 # 库存管理：销售出库单批量新增（出站）
 BIZ_IM_SALOUTBILL = "im_saloutbill"
 IM_SALOUTBILL_BATCH_ADD_PATH = f"kapi/v2/im/{BIZ_IM_SALOUTBILL}/batchAdd"
+IM_SALOUTBILL_BATCH_UPDATE_PATH = f"kapi/v2/im/{BIZ_IM_SALOUTBILL}/batchUpdate"
+IM_SALOUTBILL_BATCH_UPDATE_PRESET_CODE_SUFFIX = "batch_update_im_saloutbill"
 IM_SALOUTBILL_BATCH_SUBMIT_PATH = f"kapi/v2/im/{BIZ_IM_SALOUTBILL}/batchSubmit"
 IM_SALOUTBILL_BATCH_AUDIT_PATH = f"kapi/v2/im/{BIZ_IM_SALOUTBILL}/batchAudit"
 IM_SALOUTBILL_BATCH_UNAUDIT_PATH = f"kapi/v2/im/{BIZ_IM_SALOUTBILL}/batchUnaudit"
@@ -66,12 +70,17 @@ IM_SALOUTBILL_BATCH_ADD_PRESET_CODE_SUFFIX = "batch_add_im_saloutbill"
 # 库存管理：其他出库单批量新增（出站）
 BIZ_IM_OTHEROUTBILL = "im_otheroutbill"
 IM_OTHEROUTBILL_BATCH_ADD_PATH = f"kapi/v2/im/{BIZ_IM_OTHEROUTBILL}/batchAdd"
+IM_OTHEROUTBILL_BATCH_UPDATE_PATH = f"kapi/v2/im/{BIZ_IM_OTHEROUTBILL}/batchUpdate"
+IM_OTHEROUTBILL_BATCH_UPDATE_PRESET_CODE_SUFFIX = "batch_update_im_otheroutbill"
 IM_OTHEROUTBILL_BATCH_SUBMIT_PATH = f"kapi/v2/im/{BIZ_IM_OTHEROUTBILL}/batchSubmit"
 IM_OTHEROUTBILL_BATCH_AUDIT_PATH = f"kapi/v2/im/{BIZ_IM_OTHEROUTBILL}/billbatchAudit"
 IM_OTHEROUTBILL_BATCH_UNAUDIT_PATH = f"kapi/v2/im/{BIZ_IM_OTHEROUTBILL}/batchUnaudit"
 IM_OTHEROUTBILL_BATCH_UNSUBMIT_PATH = f"kapi/v2/im/{BIZ_IM_OTHEROUTBILL}/batchUnsubmit"
 IM_OTHEROUTBILL_BATCH_DELETE_PATH = f"kapi/v2/im/{BIZ_IM_OTHEROUTBILL}/batchDelete"
 IM_OTHEROUTBILL_BATCH_ADD_PRESET_CODE_SUFFIX = "batch_add_im_otheroutbill"
+IM_OTHEROUTBILL_PRODUCTION_PICKING_BATCH_UPDATE_PRESET_CODE_SUFFIX = (
+    "batch_update_im_otheroutbill_production_picking"
+)
 # 生产领料：同路径 im_otheroutbill/batchAdd，关联单据 production_picking；单据类型须为本环境「生产领料」
 IM_OTHEROUTBILL_PRODUCTION_PICKING_BATCH_ADD_PRESET_CODE_SUFFIX = (
     "batch_add_im_otheroutbill_production_picking"
@@ -92,6 +101,8 @@ def is_im_otheroutbill_add3_path(path: Any) -> bool:
 # 库存管理：其他入库单批量新增（出站）
 BIZ_IM_OTHERINBILL = "im_otherinbill"
 IM_OTHERINBILL_BATCH_ADD_PATH = f"kapi/v2/im/{BIZ_IM_OTHERINBILL}/batchAdd"
+IM_OTHERINBILL_BATCH_UPDATE_PATH = f"kapi/v2/im/{BIZ_IM_OTHERINBILL}/batchUpdate"
+IM_OTHERINBILL_BATCH_UPDATE_PRESET_CODE_SUFFIX = "batch_update_im_otherinbill"
 IM_OTHERINBILL_BATCH_SUBMIT_PATH = f"kapi/v2/im/{BIZ_IM_OTHERINBILL}/batchSubmit"
 # 开放平台 API 编码 billbatchAudit（非 im_saloutbill 等使用的 batchAudit）
 IM_OTHERINBILL_BATCH_AUDIT_PATH = f"kapi/v2/im/{BIZ_IM_OTHERINBILL}/billbatchAudit"
@@ -102,6 +113,9 @@ IM_OTHERINBILL_BATCH_ADD_PRESET_CODE_SUFFIX = "batch_add_im_otherinbill"
 # 成品入库：同路径 im_otherinbill/batchAdd，关联单据 finished_goods_receipt；单据类型须为本环境「生产完工入库」
 IM_OTHERINBILL_FINISHED_GOODS_BATCH_ADD_PRESET_CODE_SUFFIX = (
     "batch_add_im_otherinbill_finished_goods_receipt"
+)
+IM_OTHERINBILL_FINISHED_GOODS_BATCH_UPDATE_PRESET_CODE_SUFFIX = (
+    "batch_update_im_otherinbill_finished_goods_receipt"
 )
 # 库存管理：盘盈单批量新增（出站）
 BIZ_IM_SURPLUSBILL = "im_surplusbill"
@@ -160,10 +174,18 @@ KINGDEE_COSMIC_OUTBOUND_PRESET_CODE_SUFFIXES = frozenset(
     {
         IM_PURINBILL_ADD_PRESET_CODE_SUFFIX,
         IM_PURINBILL_ADD2_PRESET_CODE_SUFFIX,
+        IM_PURINBILL_BATCH_UPDATE_PRESET_CODE_SUFFIX,
         IM_SALOUTBILL_BATCH_ADD_PRESET_CODE_SUFFIX,
+        IM_SALOUTBILL_BATCH_UPDATE_PRESET_CODE_SUFFIX,
         IM_OTHEROUTBILL_BATCH_ADD_PRESET_CODE_SUFFIX,
+        IM_OTHEROUTBILL_BATCH_UPDATE_PRESET_CODE_SUFFIX,
+        IM_OTHEROUTBILL_PRODUCTION_PICKING_BATCH_UPDATE_PRESET_CODE_SUFFIX,
         IM_OTHEROUTBILL_ADD3_PRESET_CODE_SUFFIX,
         IM_OTHEROUTBILL_PRODUCTION_PICKING_ADD3_PRESET_CODE_SUFFIX,
+        IM_OTHERINBILL_BATCH_ADD_PRESET_CODE_SUFFIX,
+        IM_OTHERINBILL_BATCH_UPDATE_PRESET_CODE_SUFFIX,
+        IM_OTHERINBILL_FINISHED_GOODS_BATCH_ADD_PRESET_CODE_SUFFIX,
+        IM_OTHERINBILL_FINISHED_GOODS_BATCH_UPDATE_PRESET_CODE_SUFFIX,
         IM_SURPLUSBILL_BATCH_ADD_PRESET_CODE_SUFFIX,
         IM_DEFICITBILL_BATCH_ADD_PRESET_CODE_SUFFIX,
     }
@@ -1294,9 +1316,39 @@ def build_im_purinbill_add_sample_body() -> Dict[str, Any]:
 
 
 def kingdee_cosmic_path_is_outbound_write(path: Any) -> bool:
-    """苍穹单据写入路径：…/add、…/add2、…/batchAdd（不含 query/getList 等入站）。"""
+    """苍穹单据写入路径：…/add、…/add2、…/batchAdd、…/batchUpdate（不含 query/getList 等入站）。"""
     lower = str(path or "").lower().replace("\\", "/").split("?", 1)[0].rstrip("/")
-    return bool(re.search(r"/batchadd$", lower) or re.search(r"/add\d*$", lower))
+    return bool(
+        re.search(r"/batchadd$", lower)
+        or re.search(r"/batchupdate$", lower)
+        or re.search(r"/add\d*$", lower)
+    )
+
+
+def _im_batch_update_sample_from_add_body(
+    add_body: Dict[str, Any],
+    *,
+    bill_id: str = "REPLACE_BILL_ID",
+    entry_id: str = "REPLACE_ENTRY_ID",
+) -> Dict[str, Any]:
+    """
+    由新增样例生成 batchUpdate 样例：data 统一为单据数组；头/分录均带候选键 id。
+    """
+    raw = copy.deepcopy(add_body.get("data"))
+    if isinstance(raw, list):
+        rows = [row for row in raw if isinstance(row, dict)]
+    elif isinstance(raw, dict):
+        rows = [raw]
+    else:
+        rows = [{}]
+    for row in rows:
+        row["id"] = bill_id
+        entries = row.get("billentry")
+        if isinstance(entries, list):
+            for entry in entries:
+                if isinstance(entry, dict):
+                    entry["id"] = entry_id
+    return {"data": rows}
 
 
 def resolve_preset_sync_direction(preset: Dict[str, Any]) -> str:
@@ -1448,6 +1500,33 @@ def build_im_purinbill_batch_delete_preset() -> KingdeeCosmicApiPreset:
         "method": "POST",
         "sync_direction": "push",
         "request_body": _build_im_batch_operate_sample_body(billno="LOCAL-PR-BILLNO"),
+    }
+
+
+def build_im_purinbill_batch_update_preset() -> KingdeeCosmicApiPreset:
+    from core.services.integration.outbound_field_mappings import (
+        default_purchase_receipt_outbound_mappings,
+    )
+
+    return {
+        "code_suffix": IM_PURINBILL_BATCH_UPDATE_PRESET_CODE_SUFFIX,
+        "name": "苍穹采购入库单批量更新",
+        "description": (
+            f"库存管理采购入库单批量更新（开放平台 API 编码 batchUpdate）。"
+            f"请求地址 /v2/im/{BIZ_IM_PURINBILL}/batchUpdate。"
+            "请求体 data 为单据数组；头必填 id（候选键）及 biztime、exratedate、paymode、"
+            "org_number、billtype_number、bizorg_number、biztype_number、invscheme_number、"
+            "supplier_number、billentry；分录候选键 billentry.id。"
+            "金蝶已存在同号单据时勿再 batchAdd/add，改绑本接口更新后补提交/审核。"
+            "样例中 REPLACE_* / REPLACE_BILL_ID 请改为本环境真实值。"
+        ),
+        "path": IM_PURINBILL_BATCH_UPDATE_PATH,
+        "method": "POST",
+        "sync_direction": "push",
+        "request_body": _im_batch_update_sample_from_add_body(
+            build_im_purinbill_add_sample_body()
+        ),
+        "outbound_field_mappings": default_purchase_receipt_outbound_mappings(),
     }
 
 
@@ -1753,6 +1832,25 @@ def build_im_saloutbill_batch_delete_preset() -> KingdeeCosmicApiPreset:
     )
 
 
+def build_im_saloutbill_batch_update_preset() -> KingdeeCosmicApiPreset:
+    return {
+        "code_suffix": IM_SALOUTBILL_BATCH_UPDATE_PRESET_CODE_SUFFIX,
+        "name": "苍穹销售出库单批量更新",
+        "description": (
+            f"库存管理销售出库单批量更新（开放平台 API 编码 batchUpdate）。"
+            f"请求地址 /v2/im/{BIZ_IM_SALOUTBILL}/batchUpdate。"
+            "请求体 data 为单据数组；头必填 id（候选键），字段口径与 batchAdd 一致；"
+            "分录须带 billentry.id。金蝶已存在同 billno 时改绑本接口，勿再 batchAdd。"
+        ),
+        "path": IM_SALOUTBILL_BATCH_UPDATE_PATH,
+        "method": "POST",
+        "sync_direction": "push",
+        "request_body": _im_batch_update_sample_from_add_body(
+            build_im_saloutbill_batch_add_sample_body()
+        ),
+    }
+
+
 def build_im_otheroutbill_batch_unaudit_preset() -> KingdeeCosmicApiPreset:
     return _build_im_batch_operate_preset(
         code_suffix="batch_unaudit_im_otheroutbill",
@@ -1837,6 +1935,49 @@ def build_im_otheroutbill_production_picking_batch_delete_preset() -> KingdeeCos
     )
 
 
+def build_im_otheroutbill_batch_update_preset() -> KingdeeCosmicApiPreset:
+    return {
+        "code_suffix": IM_OTHEROUTBILL_BATCH_UPDATE_PRESET_CODE_SUFFIX,
+        "name": "苍穹其他出库单批量更新",
+        "description": (
+            f"库存管理其他出库单批量更新（开放平台 API 编码 batchUpdate）。"
+            f"请求地址 /v2/im/{BIZ_IM_OTHEROUTBILL}/batchUpdate。"
+            "请求体 data 为单据数组；头/分录均须带候选键 id；字段口径与 batchAdd 一致。"
+            "金蝶已存在同号时改绑本接口。生产领料请用专用更新预置。"
+        ),
+        "path": IM_OTHEROUTBILL_BATCH_UPDATE_PATH,
+        "method": "POST",
+        "sync_direction": "push",
+        "request_body": _im_batch_update_sample_from_add_body(
+            build_im_otheroutbill_batch_add_sample_body()
+        ),
+    }
+
+
+def build_im_otheroutbill_production_picking_batch_update_preset() -> KingdeeCosmicApiPreset:
+    body = _im_batch_update_sample_from_add_body(
+        build_im_otheroutbill_batch_add_sample_body()
+    )
+    rows = body.get("data") if isinstance(body.get("data"), list) else []
+    if rows and isinstance(rows[0], dict):
+        rows[0]["billno"] = "LOCAL-PP-SAMPLE"
+        rows[0]["comment"] = "快格云生产领料其他出库更新样例"
+    return {
+        "code_suffix": IM_OTHEROUTBILL_PRODUCTION_PICKING_BATCH_UPDATE_PRESET_CODE_SUFFIX,
+        "name": "苍穹生产领料其他出库批量更新",
+        "description": (
+            "MES 生产领料外推专用：其他出库单 batchUpdate，"
+            f"请求地址 /v2/im/{BIZ_IM_OTHEROUTBILL}/batchUpdate。"
+            "关联单据 production_picking；单据类型须为本环境「生产领料」。"
+            "头/分录候选键 id 必填。"
+        ),
+        "path": IM_OTHEROUTBILL_BATCH_UPDATE_PATH,
+        "method": "POST",
+        "sync_direction": "push",
+        "request_body": body,
+    }
+
+
 def build_im_otherinbill_batch_unaudit_preset() -> KingdeeCosmicApiPreset:
     return _build_im_batch_operate_preset(
         code_suffix="batch_unaudit_im_otherinbill",
@@ -1919,6 +2060,49 @@ def build_im_otherinbill_finished_goods_batch_delete_preset() -> KingdeeCosmicAp
         path=IM_OTHERINBILL_BATCH_DELETE_PATH,
         billno="LOCAL-FG-BILLNO",
     )
+
+
+def build_im_otherinbill_batch_update_preset() -> KingdeeCosmicApiPreset:
+    return {
+        "code_suffix": IM_OTHERINBILL_BATCH_UPDATE_PRESET_CODE_SUFFIX,
+        "name": "苍穹其他入库单批量更新",
+        "description": (
+            f"库存管理其他入库单批量更新（开放平台 API 编码 batchUpdate）。"
+            f"请求地址 /v2/im/{BIZ_IM_OTHERINBILL}/batchUpdate。"
+            "请求体 data 为单据数组；头/分录均须带候选键 id；字段口径与 batchAdd 一致。"
+            "成品入库请用专用更新预置。"
+        ),
+        "path": IM_OTHERINBILL_BATCH_UPDATE_PATH,
+        "method": "POST",
+        "sync_direction": "push",
+        "request_body": _im_batch_update_sample_from_add_body(
+            build_im_otherinbill_batch_add_sample_body()
+        ),
+    }
+
+
+def build_im_otherinbill_finished_goods_batch_update_preset() -> KingdeeCosmicApiPreset:
+    body = _im_batch_update_sample_from_add_body(
+        build_im_otherinbill_batch_add_sample_body()
+    )
+    rows = body.get("data") if isinstance(body.get("data"), list) else []
+    if rows and isinstance(rows[0], dict):
+        rows[0]["billno"] = "LOCAL-FG-SAMPLE"
+        rows[0]["comment"] = "快格云成品入库其他入库更新样例"
+    return {
+        "code_suffix": IM_OTHERINBILL_FINISHED_GOODS_BATCH_UPDATE_PRESET_CODE_SUFFIX,
+        "name": "苍穹成品入库其他入库批量更新",
+        "description": (
+            "MES 成品入库外推专用：其他入库单 batchUpdate，"
+            f"请求地址 /v2/im/{BIZ_IM_OTHERINBILL}/batchUpdate。"
+            "关联单据 finished_goods_receipt；单据类型须为本环境「生产完工入库」。"
+            "头/分录候选键 id 必填。"
+        ),
+        "path": IM_OTHERINBILL_BATCH_UPDATE_PATH,
+        "method": "POST",
+        "sync_direction": "push",
+        "request_body": body,
+    }
 
 
 def build_im_otherinbill_batch_submit_preset() -> KingdeeCosmicApiPreset:
@@ -2266,17 +2450,21 @@ def list_kingdee_cosmic_api_presets() -> List[KingdeeCosmicApiPreset]:
         build_inventory_detail_query_preset(),
         build_im_purinbill_add_preset(),
         build_im_purinbill_add2_preset(),
+        build_im_purinbill_batch_update_preset(),
         build_im_purinbill_batch_unaudit_preset(),
         build_im_purinbill_batch_unsubmit_preset(),
         build_im_purinbill_batch_delete_preset(),
         build_im_saloutbill_batch_add_preset(),
+        build_im_saloutbill_batch_update_preset(),
         build_im_saloutbill_batch_submit_preset(),
         build_im_saloutbill_batch_audit_preset(),
         build_im_saloutbill_batch_unaudit_preset(),
         build_im_saloutbill_batch_unsubmit_preset(),
         build_im_saloutbill_batch_delete_preset(),
         build_im_otheroutbill_batch_add_preset(),
+        build_im_otheroutbill_batch_update_preset(),
         build_im_otheroutbill_production_picking_batch_add_preset(),
+        build_im_otheroutbill_production_picking_batch_update_preset(),
         build_im_otheroutbill_add3_preset(),
         build_im_otheroutbill_production_picking_add3_preset(),
         build_im_otheroutbill_batch_submit_preset(),
@@ -2288,7 +2476,9 @@ def list_kingdee_cosmic_api_presets() -> List[KingdeeCosmicApiPreset]:
         build_im_otheroutbill_production_picking_batch_unsubmit_preset(),
         build_im_otheroutbill_production_picking_batch_delete_preset(),
         build_im_otherinbill_batch_add_preset(),
+        build_im_otherinbill_batch_update_preset(),
         build_im_otherinbill_finished_goods_batch_add_preset(),
+        build_im_otherinbill_finished_goods_batch_update_preset(),
         build_im_otherinbill_batch_submit_preset(),
         build_im_otherinbill_billbatch_audit_preset(),
         build_im_otherinbill_batch_unaudit_preset(),

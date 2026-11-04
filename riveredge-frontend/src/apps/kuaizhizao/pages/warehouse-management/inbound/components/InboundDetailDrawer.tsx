@@ -272,14 +272,6 @@ export const InboundDetailDrawer: React.FC<InboundDetailDrawerProps> = ({
               },
             ]
           : []),
-        ...(effective.receipt_type === 'purchase' && effective.buyer_operator_number
-          ? [
-              {
-                title: t('app.kuaizhizao.warehouseInbound.field.buyerOperatorNumber'),
-                dataIndex: 'buyer_operator_number' as const,
-              },
-            ]
-          : []),
         ...(effective.receipt_type === 'purchase' && effective.receiver_name
           ? [
               {
@@ -337,7 +329,6 @@ export const InboundDetailDrawer: React.FC<InboundDetailDrawerProps> = ({
       ] as ProDescriptionsItemProps<InboundDetailRecord>[]),
     [
       effective.buyer_name,
-      effective.buyer_operator_number,
       effective.currency,
       effective.customer_name,
       effective.notes,

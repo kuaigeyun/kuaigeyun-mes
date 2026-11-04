@@ -9307,6 +9307,7 @@ export default {
   'app.kuaizhizao.documentPush.batch.apiBindingSlot': '接口用途',
   'app.kuaizhizao.documentPush.batch.bindBehaviorCol': '绑定行为',
   'app.kuaizhizao.documentPush.batch.bindBehavior.confirm': '确认入库',
+  'app.kuaizhizao.documentPush.batch.bindBehavior.update': '更新',
   'app.kuaizhizao.documentPush.batch.bindBehavior.withdraw': '反审核',
   'app.kuaizhizao.documentPush.batch.bindBehavior.unsubmit': '撤销提交',
   'app.kuaizhizao.documentPush.batch.bindBehavior.delete': '删除',
@@ -9344,9 +9345,11 @@ export default {
     '不同按钮可绑定不同数据接口，例如确认入库用新增、撤回用反审核与撤销提交',
   'app.kuaizhizao.documentPush.batch.needActionApi': '请为已勾选的绑定按钮选择全部对应接口',
   'app.kuaizhizao.documentPush.batch.actionApi.confirm': '确认入库接口',
+  'app.kuaizhizao.documentPush.batch.actionApi.update': '更新接口',
   'app.kuaizhizao.documentPush.batch.actionApi.withdraw': '反审核接口',
   'app.kuaizhizao.documentPush.batch.actionApi.unsubmit': '撤销提交接口',
   'app.kuaizhizao.documentPush.batch.actionApi.delete': '删除接口',
+  'app.kuaizhizao.documentPush.batch.bindAction.update': '更新',
   'app.kuaizhizao.documentPush.batch.confirmAuto': '确认',
   'app.kuaizhizao.documentPush.batch.autoSaved': '已记住自动推送配置',
   'app.kuaizhizao.documentPush.batch.autoSaveFailed': '保存推送配置失败',
@@ -12958,6 +12961,8 @@ export default {
   'app.kuaizhizao.orderMilestone.autoGenerateReceivable': '是否生成应收',
   'app.kuaizhizao.orderMilestone.autoGeneratePayable': '是否生成应付',
   'app.kuaizhizao.orderMilestone.financeDoc': '财务单据',
+  'app.kuaizhizao.orderMilestone.ratioNeedsOrderTotal':
+    '请先维护订单明细金额后再换算比例与计划金额',
   'app.kuaizhizao.salesOrder.terms.selectGroup': '合同条款',
   'app.kuaizhizao.salesOrder.terms.selectGroupPlaceholder': '请选择合同条款（可选）',
   'app.kuaizhizao.salesOrder.terms.addTerms': '添加合同条款',
@@ -18867,6 +18872,30 @@ export default {
   'app.kuaizhizao.warehouseInventory.colSecondaryUnit': '副单位',
   'app.kuaizhizao.warehouseInventory.colPrimaryQuantity': '主数量',
   'app.kuaizhizao.warehouseInventory.colSecondaryQuantity': '副数量',
+  'pages.dashboard.updateLog.entries.purchase-order-list-incl-amount-r01.title':
+    '采购订单列表订单金额按价税合计展示',
+  'pages.dashboard.updateLog.entries.purchase-order-list-incl-amount-r01.description':
+    '含税做单保存后列表「订单金额」改为展示价税合计（net_amount），不再显示未税合计；编辑回填时未税单价还原为含税单价，避免再次保存被二次除税。',
+  'pages.dashboard.updateLog.entries.order-payment-plan-amount-ratio-sync-r01.title':
+    '购销订单付款计划金额与比例互算',
+  'pages.dashboard.updateLog.entries.order-payment-plan-amount-ratio-sync-r01.description':
+    '采购/销售订单付款（收款）计划中，改计划金额按订单合计反算比例，改比例按合计反算金额；基数与金额汇总的预计应付/预计应收一致。',
+  'pages.dashboard.updateLog.entries.purchase-receipt-hide-buyer-operator-number-r01.title':
+    '采购入库不再单独填采购员工号',
+  'pages.dashboard.updateLog.entries.purchase-receipt-hide-buyer-operator-number-r01.description':
+    '新建/编辑采购入库单去掉「采购员工号」输入框；选择采购员时自动带出人员档案工号并随单保存外推，详情也不再单独展示工号。',
+  'pages.dashboard.updateLog.entries.kingdee-im-batch-update-binding-r01.title':
+    '出入库外推支持金蝶批量更新接口',
+  'pages.dashboard.updateLog.entries.kingdee-im-batch-update-binding-r01.description':
+    '采购入库、销售出库、其他出库/入库、生产领料与成品入库补齐苍穹 batchUpdate 预置；出站绑定可增加「更新」接口用途。金蝶已存在同单号时绑更新接口，勿再走新增。',
+  'pages.dashboard.updateLog.entries.partner-statement-t-tdz-r01.title':
+    '修复往来对账页应用加载错误',
+  'pages.dashboard.updateLog.entries.partner-statement-t-tdz-r01.description':
+    '审核状态列在翻译函数初始化前引用了 t，打开往来对账时报 Cannot access t before initialization；已调整声明顺序。',
+  'pages.dashboard.updateLog.entries.work-order-pick-decimal-pending-r01.title':
+    '工单领料可领取小数尾差',
+  'pages.dashboard.updateLog.entries.work-order-pick-decimal-pending-r01.description':
+    '从工单创建生产领料时，待领上限以行上待领数量为准，不再被草稿里的 0 盖掉；本次发料输入跟随数量小数位配置，可领完 0.53 一类尾数。',
   'pages.dashboard.updateLog.entries.purchase-receipt-buyer-resubmit-r01.title':
     '采购入库缺采购员暂存可再次推送补审',
   'pages.dashboard.updateLog.entries.purchase-receipt-buyer-resubmit-r01.description':
@@ -19734,6 +19763,8 @@ export default {
   'app.kuaizhizao.warehouseOutbound.entry.pendingIssueQty': '待发数量',
   'app.kuaizhizao.warehouseOutbound.entry.thisIssue': '本次发料',
   'app.kuaizhizao.warehouseOutbound.entry.qtyExceedsPending': '物料 {{material}} 出库数量不能超过待交 {{max}}',
+  'app.kuaizhizao.warehouseOutbound.entry.qtyExceedsPickable':
+    '物料 {{material}} 出库数量不能超过待领 {{max}}',
   'app.kuaizhizao.warehouseOutbound.entry.fillOutboundQty': '请至少填写一行出库数量',
   'app.kuaizhizao.warehouseOutbound.entry.fillIssueQty': '请至少填写一行本次发料数量',
   'app.kuaizhizao.warehouseOutbound.entry.batchSetLineWarehouse': '批量设置出库仓库',

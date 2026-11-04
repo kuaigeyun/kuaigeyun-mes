@@ -151,6 +151,11 @@ export const ProductionPickingDocumentPushPanel: React.FC<ProductionPickingDocum
         apiKeys: ['confirm'],
       },
       {
+        label: t('app.kuaizhizao.documentPush.batch.bindAction.update'),
+        value: 'update',
+        apiKeys: ['update'],
+      },
+      {
         label: t('app.kuaizhizao.warehouseOutbound.action.withdraw'),
         value: 'withdraw',
         apiKeys: ['withdraw', 'unsubmit'],
@@ -168,6 +173,7 @@ export const ProductionPickingDocumentPushPanel: React.FC<ProductionPickingDocum
     createResolveActionApiUuid(
       {
         confirm: PP_SAVE_API_HINTS,
+        update: ['batchUpdate', 'batch_update', 'im_otheroutbill', 'production_picking'],
         withdraw: ['batchUnaudit', 'unaudit', 'im_otheroutbill'],
         unsubmit: ['batchUnsubmit', 'unsubmit', 'im_otheroutbill'],
         delete: ['batchDelete', 'delete', 'im_otheroutbill'],

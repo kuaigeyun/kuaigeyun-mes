@@ -55,33 +55,14 @@ import { DocumentStatus, ReviewStatusEnum } from '../../../../constants/document
 import type { CustomField } from '../../../../../../services/customField';
 import type { AuditPhaseRecord } from '../../../../../../components/uni-audit/AuditPhaseBadge';
 import { calcDocumentLineAmounts } from '../../../../utils/documentLineAmounts';
+import {
+  purchaseOrderTaxRateToPercent,
+  resolvePurchaseOrderDisplayAmount,
+} from '../../shared/purchaseOrderAmounts';
 
 const PURCHASE_ORDER_RESOURCE = 'kuaizhizao:purchase-order';
 const PLACEHOLDER: PurchaseOrder = { id: 0 };
 const DETAIL_ITEMS_MIN_WIDTH = 1200;
-
-/** 采购订单头表 tax_rate 存小数（0.13），展示/行价税换算用百分比 */
-function purchaseOrderTaxRateToPercent(raw: unknown): number {
-  const n = Number(raw);
-  if (!Number.isFinite(n) || n <= 0) return 0;
-  return n <= 1 ? n * 100 : n;
-}
-
-/** 详情展示用价税合计：优先 net_amount，否则未税合计 + 税额 */
-function resolvePurchaseOrderInclAmount(order: {
-  net_amount?: number | null;
-  total_amount?: number | null;
-  tax_amount?: number | null;
-  tax_rate?: number | null;
-}): number {
-  const net = Number(order.net_amount);
-  if (Number.isFinite(net) && net > 0) return net;
-  const excl = Number(order.total_amount) || 0;
-  const tax = Number(order.tax_amount);
-  if (Number.isFinite(tax) && tax >= 0 && (excl > 0 || tax > 0)) return excl + tax;
-  const pct = purchaseOrderTaxRateToPercent(order.tax_rate);
-  return calcDocumentLineAmounts(1, excl, pct, 'tax_exclusive').incl;
-}
 
 function resolvePurchaseOrderLineInclAmounts(
   item: Pick<PurchaseOrderItem, 'ordered_quantity' | 'unit_price' | 'total_price'>,
@@ -349,7 +330,7 @@ export const PurchaseOrderDetailDrawer: React.FC<PurchaseOrderDetailDrawerProps>
           {
             title: t('app.kuaizhizao.purchaseOrder.col.orderAmount'),
             dataIndex: 'net_amount',
-            render: (_, entity) => formatCurrencyAmount(resolvePurchaseOrderInclAmount(entity)),
+            render: (_, entity) => formatCurrencyAmount(resolvePurchaseOrderDisplayAmount(entity)),
           },
           {
             title: t('app.kuaizhizao.purchaseOrder.totalFeeAmount'),
@@ -375,7 +356,7 @@ export const PurchaseOrderDetailDrawer: React.FC<PurchaseOrderDetailDrawerProps>
               );
               if (!Number.isFinite(unsettled) || unsettled <= 0) return '-';
               // 与财务应付一致：按价税合计扣未结预付（勿用未税 total_amount 快照）
-              return formatCurrencyAmount(resolvePurchaseOrderInclAmount(entity) - unsettled);
+              return formatCurrencyAmount(resolvePurchaseOrderDisplayAmount(entity) - unsettled);
             },
           },
         ] as ProDescriptionsItemProps<PurchaseOrder>[],

@@ -109,6 +109,9 @@ const PartnerStatementsPage: React.FC = () => {
   const [createForm] = ProForm.useForm();
   const [ledgerPostingMode, setLedgerPostingMode] = useState<'immediate' | 'by_invoice'>('immediate');
   const { message: messageApi } = App.useApp();
+  const { t } = useTranslation();
+  const navigate = useNavigate();
+  const { openFinanceVoucherDetail } = useFinanceVoucherDetail();
   const statementPerms = useResourcePermissions(PARTNER_STATEMENT_RESOURCE);
   const partnerStatementAuditEnabled = useAuditRequired(PARTNER_STATEMENT_ENTITY, false);
   const partnerStatementAuditColumn = useMemo(
@@ -131,9 +134,6 @@ const PartnerStatementsPage: React.FC = () => {
     () => supplierTableRows.filter((row) => row.id != null && supplierSelectedRowKeys.includes(row.id)),
     [supplierTableRows, supplierSelectedRowKeys],
   );
-  const { t } = useTranslation();
-  const navigate = useNavigate();
-  const { openFinanceVoucherDetail } = useFinanceVoucherDetail();
 
   const handleDocCodeClick = useCallback(
     (line: PartnerStatementLine) => {

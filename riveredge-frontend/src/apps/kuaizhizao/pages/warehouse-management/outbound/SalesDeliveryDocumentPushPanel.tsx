@@ -43,6 +43,7 @@ const SD_SAVE_API_HINTS = [
   '销售出库',
   'im_saloutbill',
   'batch_add_im_saloutbill',
+  'batchUpdate',
   'batchUnaudit',
   'batchUnsubmit',
   'batchDelete',
@@ -160,6 +161,11 @@ export const SalesDeliveryDocumentPushPanel: React.FC<SalesDeliveryDocumentPushP
         apiKeys: ['confirm'],
       },
       {
+        label: t('app.kuaizhizao.documentPush.batch.bindAction.update'),
+        value: 'update',
+        apiKeys: ['update'],
+      },
+      {
         label: t('app.kuaizhizao.warehouseOutbound.action.withdraw'),
         value: 'withdraw',
         apiKeys: ['withdraw', 'unsubmit'],
@@ -177,6 +183,7 @@ export const SalesDeliveryDocumentPushPanel: React.FC<SalesDeliveryDocumentPushP
     createResolveActionApiUuid(
       {
         confirm: SD_SAVE_API_HINTS,
+        update: ['batchUpdate', 'batch_update', 'im_saloutbill'],
         withdraw: ['batchUnaudit', 'unaudit', 'im_saloutbill'],
         unsubmit: ['batchUnsubmit', 'unsubmit', 'im_saloutbill'],
         delete: ['batchDelete', 'delete', 'im_saloutbill'],

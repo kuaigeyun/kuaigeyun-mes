@@ -184,6 +184,11 @@ export const OtherInboundDocumentPushPanel: React.FC<OtherInboundDocumentPushPan
         apiKeys: ['confirm'],
       },
       {
+        label: t('app.kuaizhizao.documentPush.batch.bindAction.update'),
+        value: 'update',
+        apiKeys: ['update'],
+      },
+      {
         label: t('app.kuaizhizao.warehouseInbound.action.withdrawInbound'),
         value: 'withdraw',
         apiKeys: ['withdraw', 'unsubmit'],
@@ -201,6 +206,7 @@ export const OtherInboundDocumentPushPanel: React.FC<OtherInboundDocumentPushPan
     createResolveActionApiUuid(
       {
         confirm: OI_SAVE_API_HINTS,
+        update: ['batchUpdate', 'batch_update', 'im_otherinbill'],
         withdraw: ['batchUnaudit', 'unaudit', 'im_otherinbill'],
         unsubmit: ['batchUnsubmit', 'unsubmit', 'im_otherinbill'],
         delete: ['batchDelete', 'delete', 'im_otherinbill'],

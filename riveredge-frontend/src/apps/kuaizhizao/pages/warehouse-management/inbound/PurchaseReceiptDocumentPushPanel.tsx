@@ -73,6 +73,7 @@ function matchPurinbillBindingApi(
   if (api.connection_uuid && api.connection_uuid !== connection.uuid) return false;
   const key = String(slot || '').trim();
   if (key === 'confirm') return isKingdeeImPurinbillAddApi(api, connection);
+  if (key === 'update') return isKingdeeImPurinbillOperateApi(api, 'batchupdate');
   if (key === 'withdraw') return isKingdeeImPurinbillOperateApi(api, 'batchunaudit');
   if (key === 'unsubmit') return isKingdeeImPurinbillOperateApi(api, 'batchunsubmit');
   if (key === 'delete') return isKingdeeImPurinbillOperateApi(api, 'batchdelete');
@@ -184,6 +185,11 @@ export const PurchaseReceiptDocumentPushPanel: React.FC<PurchaseReceiptDocumentP
         apiKeys: ['confirm'],
       },
       {
+        label: t('app.kuaizhizao.documentPush.batch.bindAction.update'),
+        value: 'update',
+        apiKeys: ['update'],
+      },
+      {
         label: t('app.kuaizhizao.warehouseInbound.action.withdrawInbound'),
         value: 'withdraw',
         apiKeys: ['withdraw', 'unsubmit'],
@@ -200,6 +206,7 @@ export const PurchaseReceiptDocumentPushPanel: React.FC<PurchaseReceiptDocumentP
   const resolveActionApiUuid = useCallback((slot: string, items: API[]) => {
     const hintsBySlot: Record<string, string[]> = {
       confirm: PR_SAVE_API_HINTS,
+      update: ['batchUpdate', 'batch_update', 'im_purinbill'],
       withdraw: ['batchUnaudit', 'unaudit', 'im_purinbill'],
       unsubmit: ['batchUnsubmit', 'unsubmit', 'im_purinbill'],
       delete: ['batchDelete', 'delete', 'im_purinbill'],

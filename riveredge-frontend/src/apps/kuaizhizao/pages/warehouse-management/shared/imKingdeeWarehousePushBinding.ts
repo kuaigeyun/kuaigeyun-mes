@@ -48,6 +48,7 @@ export function matchImWarehouseBindingApi(
   if (!connectionMatchesApi(api, connection)) return false;
   const key = String(slot || '').trim();
   if (key === 'confirm') return isAddApi(api, connection);
+  if (key === 'update') return isImWarehouseOperateApi(api, formTokens, 'batchupdate', exclude);
   if (key === 'withdraw') return isImWarehouseOperateApi(api, formTokens, 'batchunaudit', exclude);
   if (key === 'unsubmit') return isImWarehouseOperateApi(api, formTokens, 'batchunsubmit', exclude);
   if (key === 'delete') return isImWarehouseOperateApi(api, formTokens, 'batchdelete', exclude);
