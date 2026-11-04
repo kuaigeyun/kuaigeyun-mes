@@ -44,6 +44,14 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'finished-goods-receipt-edit-put-r01',
+    date: '2026-11-04',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.finished-goods-receipt-edit-put-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.finished-goods-receipt-edit-put-r01.description',
+  },
+  {
     id: 'purchase-order-list-incl-amount-r01',
     date: '2026-11-04',
     type: 'fix',

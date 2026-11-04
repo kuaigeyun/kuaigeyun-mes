@@ -17613,6 +17613,7 @@ export default {
   'app.kuaizhizao.warehouseInbound.editFinishedGoodsReceiptModal': '编辑成品入库单',
   'app.kuaizhizao.warehouseInbound.createSemiFinishedGoodsReceipt': '新建半成品入库单',
   'app.kuaizhizao.warehouseInbound.createSemiFinishedGoodsReceiptModal': '新建半成品入库单',
+  'app.kuaizhizao.warehouseInbound.editSemiFinishedGoodsReceiptModal': '编辑半成品入库单',
   'app.kuaizhizao.warehouseInbound.msg.needValidFinishedGoodsLine': '请至少填写一行有效入库明细（物料与数量）',
   'app.kuaizhizao.warehouseInbound.msg.finishedGoodsBlankCreated': '成品入库单已创建',
   'app.kuaizhizao.warehouseInbound.msg.semiFinishedGoodsBlankCreated': '半成品入库单已创建',
@@ -33996,6 +33997,10 @@ export default {
     '修复委外数量流转门禁异常',
   'pages.dashboard.updateLog.entries.outsource-qty-flow-gate-r01.description':
     '满收后退货可重开再收；发料按净量（发减退）卡待发上限；收货仅合格入库并校验数量合计；退料退货加行锁；协作完工申请不再覆盖已收累计。',
+  'pages.dashboard.updateLog.entries.finished-goods-receipt-edit-put-r01.title':
+    '修复成品入库单编辑 Method Not Allowed',
+  'pages.dashboard.updateLog.entries.finished-goods-receipt-edit-put-r01.description':
+    '补齐成品/半成品入库单 PUT 更新接口与编辑弹窗；草稿或待入库可改表头与明细，不再因缺少更新路由返回 405。',
   'pages.dashboard.updateLog.entries.supplier-customer-sync-galaxy-active-filter-r01.title':
     '修复星空供应商/客户同步成功但不写入',
   'pages.dashboard.updateLog.entries.supplier-customer-sync-galaxy-active-filter-r01.description':

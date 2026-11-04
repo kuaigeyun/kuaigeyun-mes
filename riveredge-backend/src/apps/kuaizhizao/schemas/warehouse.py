@@ -510,7 +510,7 @@ class FinishedGoodsReceiptUpdate(FinishedGoodsReceiptBase):
     warehouse_id: Optional[int] = Field(None, description="入库仓库ID")
     warehouse_name: Optional[str] = Field(None, max_length=100, description="入库仓库名称")
     items: Optional[List["FinishedGoodsReceiptItemCreate"]] = Field(
-        None, description="入库明细列表（传入时全量替换，仅待入库可改）"
+        None, description="入库明细列表（传入时全量替换，仅待入库/草稿可改）"
     )
 
 
@@ -641,6 +641,9 @@ class SemiFinishedGoodsReceiptCreate(SemiFinishedGoodsReceiptBase):
 class SemiFinishedGoodsReceiptUpdate(SemiFinishedGoodsReceiptBase):
     """半成品入库单更新 schema"""
     receipt_code: Optional[str] = Field(None, max_length=50, description="入库单编码")
+    items: Optional[List["SemiFinishedGoodsReceiptItemCreate"]] = Field(
+        None, description="入库明细列表（传入则全量替换，仅待入库/草稿可改）"
+    )
 
 
 class SemiFinishedGoodsReceiptResponse(SemiFinishedGoodsReceiptBase):

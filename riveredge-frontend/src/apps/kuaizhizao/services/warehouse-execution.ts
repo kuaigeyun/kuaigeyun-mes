@@ -715,6 +715,8 @@ export const warehouseApi = {
       apiRequest('/apps/kuaizhizao/semi-finished-goods-receipts', { method: 'GET', params }),
     create: async (data: any) =>
       apiRequest('/apps/kuaizhizao/semi-finished-goods-receipts', { method: 'POST', data }),
+    update: async (id: string, data: any) =>
+      apiRequest(`/apps/kuaizhizao/semi-finished-goods-receipts/${id}`, { method: 'PUT', data }),
     delete: async (id: string) =>
       apiRequest(`/apps/kuaizhizao/semi-finished-goods-receipts/${id}/delete`, { method: 'POST' }),
     get: async (id: string) =>

@@ -96,7 +96,7 @@ export type FinishedGoodsReceiptCreateModalProps = {
   onSuccess?: () => void;
   /** 空白建单类型：成品或半成品（无来源工单） */
   receiptKind?: ProductionReceiptBlankKind;
-  /** 有值时用同一套新建表单编辑已有成品入库单（仅 finished_goods） */
+  /** 有值时编辑已有成品/半成品入库单 */
   receiptId?: number | null;
 };
 
@@ -312,10 +312,7 @@ export const FinishedGoodsReceiptCreateModal: React.FC<FinishedGoodsReceiptCreat
   const [users, setUsers] = useState<User[]>([]);
   const [usersLoading, setUsersLoading] = useState(false);
   const [formLoading, setFormLoading] = useState(false);
-  const editingId =
-    open && receiptKind === 'finished_goods' && receiptId != null && Number(receiptId) > 0
-      ? Number(receiptId)
-      : null;
+  const editingId = open && receiptId != null && Number(receiptId) > 0 ? Number(receiptId) : null;
 
   const defaultPerson = useMemo(() => {
     if (!currentUser) return { id: undefined as number | undefined, name: '' };
@@ -420,19 +417,20 @@ export const FinishedGoodsReceiptCreateModal: React.FC<FinishedGoodsReceiptCreat
     setFormLoading(true);
     void (async () => {
       try {
-        const detail = (await warehouseApi.finishedGoodsReceipt.get(String(editingId))) as Record<
-          string,
-          unknown
-        >;
+        const detail = (
+          receiptKind === 'semi_finished_goods'
+            ? await warehouseApi.semiFinishedGoodsReceipt.get(String(editingId))
+            : await warehouseApi.finishedGoodsReceipt.get(String(editingId))
+        ) as Record<string, unknown>;
         if (cancelled) return;
-        const headerWhId = positiveId(detail.warehouse_id);
+        const headerWhId = positiveId(detail.warehouse_id) ?? undefined;
         const headerWhName = String(detail.warehouse_name ?? '').trim();
         const rawItems = Array.isArray(detail.items) ? detail.items : [];
         const items = rawItems.length
           ? rawItems.map((row) => {
               const line = row as Record<string, unknown>;
               const serials = Array.isArray(line.serial_numbers)
-                ? line.serial_numbers.map((item) => String(item)).filter(Boolean)
+                ? line.serial_numbers.map((item) => String(item ?? '').trim()).filter(Boolean)
                 : [];
               return {
                 ...defaultLineItem,
@@ -454,7 +452,7 @@ export const FinishedGoodsReceiptCreateModal: React.FC<FinishedGoodsReceiptCreat
                   line.unit_conversion_rate != null ? Number(line.unit_conversion_rate) : undefined,
               };
             })
-          : [{ ...defaultLineItem }];
+          : [{ ...defaultLineItem, warehouse_id: headerWhId, warehouse_name: headerWhName }];
         const receiptTimeRaw = detail.receipt_time;
         formRef.current?.setFieldsValue({
           receiver_id: positiveId(detail.receiver_id) ?? undefined,
@@ -485,7 +483,7 @@ export const FinishedGoodsReceiptCreateModal: React.FC<FinishedGoodsReceiptCreat
     return () => {
       cancelled = true;
     };
-  }, [editingId, messageApi, open, resetForm, syncLineMaterialTracking, t]);
+  }, [editingId, messageApi, open, receiptKind, resetForm, syncLineMaterialTracking, t]);
 
   const [generatingBatchIdx, setGeneratingBatchIdx] = useState<number | null>(null);
   const [generatingSerialIdx, setGeneratingSerialIdx] = useState<number | null>(null);
@@ -804,7 +802,7 @@ export const FinishedGoodsReceiptCreateModal: React.FC<FinishedGoodsReceiptCreat
     const headerWhName = String(validItems[0]?.warehouse_name ?? '').trim();
     const totalQty = validItems.reduce((sum, it) => sum + (Number(it.receipt_quantity) || 0), 0);
 
-    const createPayload = {
+    const payload = {
       warehouse_id: headerWhId,
       warehouse_name: headerWhName,
       status: '待入库',
@@ -847,14 +845,19 @@ export const FinishedGoodsReceiptCreateModal: React.FC<FinishedGoodsReceiptCreat
     };
 
     try {
-      if (editingId) {
-        await warehouseApi.finishedGoodsReceipt.update(String(editingId), createPayload);
+      if (receiptKind === 'semi_finished_goods') {
+        if (editingId) {
+          await warehouseApi.semiFinishedGoodsReceipt.update(String(editingId), payload);
+          messageApi.success(t('common.updateSuccess'));
+        } else {
+          await warehouseApi.semiFinishedGoodsReceipt.create(payload);
+          messageApi.success(t('app.kuaizhizao.warehouseInbound.msg.semiFinishedGoodsBlankCreated'));
+        }
+      } else if (editingId) {
+        await warehouseApi.finishedGoodsReceipt.update(String(editingId), payload);
         messageApi.success(t('common.updateSuccess'));
-      } else if (receiptKind === 'semi_finished_goods') {
-        await warehouseApi.semiFinishedGoodsReceipt.create(createPayload);
-        messageApi.success(t('app.kuaizhizao.warehouseInbound.msg.semiFinishedGoodsBlankCreated'));
       } else {
-        await warehouseApi.finishedGoodsReceipt.create(createPayload);
+        await warehouseApi.finishedGoodsReceipt.create(payload);
         messageApi.success(t('app.kuaizhizao.warehouseInbound.msg.finishedGoodsBlankCreated'));
       }
       onSuccess?.();
@@ -871,21 +874,23 @@ export const FinishedGoodsReceiptCreateModal: React.FC<FinishedGoodsReceiptCreat
     }
   };
 
+  const modalTitle = editingId
+    ? receiptKind === 'semi_finished_goods'
+      ? t('app.kuaizhizao.warehouseInbound.editSemiFinishedGoodsReceiptModal')
+      : t('app.kuaizhizao.warehouseInbound.editFinishedGoodsReceiptModal')
+    : receiptKind === 'semi_finished_goods'
+      ? t('app.kuaizhizao.warehouseInbound.createSemiFinishedGoodsReceiptModal')
+      : t('app.kuaizhizao.warehouseInbound.createFinishedGoodsReceiptModal');
+
   return (
     <FormModalTemplate
       open={open}
-      title={
-        editingId
-          ? t('app.kuaizhizao.warehouseInbound.editFinishedGoodsReceiptModal')
-          : receiptKind === 'semi_finished_goods'
-            ? t('app.kuaizhizao.warehouseInbound.createSemiFinishedGoodsReceiptModal')
-            : t('app.kuaizhizao.warehouseInbound.createFinishedGoodsReceiptModal')
-      }
+      title={modalTitle}
       width={MODAL_CONFIG.EXTRA_LARGE_WIDTH}
       grid={false}
       formRef={formRef}
-      isEdit={editingId != null}
       loading={formLoading}
+      isEdit={editingId != null}
       onOpenChange={(visible) => {
         if (!visible) onClose();
       }}

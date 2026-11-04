@@ -95,7 +95,7 @@ export const OtherInboundEditModal: React.FC<OtherInboundEditModalProps> = ({
   const trackingFlags = useWarehouseTrackingFlags();
   const {
     locationOptions,
-    setSelectedWarehouseId,
+    updateSelectedWarehouseId,
     resetSelectedWarehouseId,
   } = useWarehouseLocationOptions();
 
@@ -153,7 +153,7 @@ export const OtherInboundEditModal: React.FC<OtherInboundEditModalProps> = ({
         );
         setDetail({ ...merged, ...detailData, items: enrichedItems as OtherInboundLineItem[] });
         if (detailData.warehouse_id != null) {
-          setSelectedWarehouseId(Number(detailData.warehouse_id));
+          updateSelectedWarehouseId(detailData.warehouse_id);
         }
         setReasonDesc(String(detailData.reason_desc ?? '').trim());
         setNotes(String(detailData.notes ?? '').trim());
@@ -193,7 +193,7 @@ export const OtherInboundEditModal: React.FC<OtherInboundEditModalProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [loadKey, messageApi, t]);
+  }, [loadKey, messageApi, t, updateSelectedWarehouseId]);
 
   const handleClose = () => {
     resetState();

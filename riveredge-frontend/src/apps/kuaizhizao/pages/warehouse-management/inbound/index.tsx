@@ -850,7 +850,9 @@ const InboundPage: React.FC<InboundHubPageProps> = ({
     order?.receipt_type === 'material_return' && isInboundEditable(order);
 
   const isEditableFinishedGoodsReceipt = (order?: InboundOrder | null) =>
-    order?.receipt_type === 'finished_goods' && isInboundEditable(order);
+    (order?.receipt_type === 'finished_goods' ||
+      order?.receipt_type === 'semi_finished_goods') &&
+    isInboundEditable(order);
 
   const isInboundHubEditable = (order?: InboundOrder | null) =>
     isEditablePurchaseReceipt(order) ||
@@ -2554,30 +2556,40 @@ const InboundPage: React.FC<InboundHubPageProps> = ({
       />
       <FinishedGoodsReceiptCreateModal
         open={
-          finishedGoodsReceiptCreateOpen || editModalRecord?.receipt_type === 'finished_goods'
+          finishedGoodsReceiptCreateOpen ||
+          editModalRecord?.receipt_type === 'finished_goods' ||
+          editModalRecord?.receipt_type === 'semi_finished_goods'
         }
         receiptKind={
-          editModalRecord?.receipt_type === 'finished_goods'
-            ? 'finished_goods'
-            : productionBlankReceiptKind
+          editModalRecord?.receipt_type === 'semi_finished_goods' ||
+          (!editModalRecord && productionBlankReceiptKind === 'semi_finished_goods')
+            ? 'semi_finished_goods'
+            : editModalRecord?.receipt_type === 'finished_goods'
+              ? 'finished_goods'
+              : productionBlankReceiptKind
         }
         receiptId={
           finishedGoodsReceiptCreateOpen
             ? null
-            : editModalRecord?.receipt_type === 'finished_goods'
+            : editModalRecord?.receipt_type === 'finished_goods' ||
+                editModalRecord?.receipt_type === 'semi_finished_goods'
               ? editModalRecord.id ?? null
               : null
         }
         onClose={() => {
           setFinishedGoodsReceiptCreateOpen(false);
-          if (editModalRecord?.receipt_type === 'finished_goods') {
+          if (
+            editModalRecord?.receipt_type === 'finished_goods' ||
+            editModalRecord?.receipt_type === 'semi_finished_goods'
+          ) {
             handleEditModalClose();
           }
         }}
         onSuccess={() => {
           if (
             !finishedGoodsReceiptCreateOpen &&
-            editModalRecord?.receipt_type === 'finished_goods'
+            (editModalRecord?.receipt_type === 'finished_goods' ||
+              editModalRecord?.receipt_type === 'semi_finished_goods')
           ) {
             handleEditModalSuccess();
             return;
