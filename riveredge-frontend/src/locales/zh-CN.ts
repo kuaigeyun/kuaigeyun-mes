@@ -2527,6 +2527,8 @@ export default {
   'components.syncFromSource.addSource': '添加来源',
   'components.syncFromSource.activeSource': '当前来源',
   'components.syncFromSource.sourcesTableTitle': '同步来源',
+  'components.syncFromSource.sourcesTableHintUnbind':
+    '删除全部来源后点「保存绑定」可取消同步引用，随后可在接口管理中删除该接口。',
   'components.syncFromSource.sourcesTableHint':
     '映射字段来自本页「来源设置」里保存的目标字段↔接口返回列（记住同步配置后写入本页绑定，不会改接口管理模板）。点数字或「设置」可查看并修改。',
   'components.syncFromSource.sourcesEmpty': '暂无同步来源，请点「添加来源」',
@@ -2557,6 +2559,11 @@ export default {
     '预览无业务数据行（可能接口未返回 rows）。请检查筛选条件或接口配置后再拉取',
   'components.syncFromSource.previewFetch': '拉取预览',
   'components.syncFromSource.confirmSync': '确认同步',
+  'components.syncFromSource.saveBindingOnly': '保存绑定',
+  'components.syncFromSource.saveBindingSuccess': '同步绑定已保存',
+  'components.syncFromSource.saveBindingCleared': '已取消同步绑定，可在接口管理中删除该接口',
+  'components.syncFromSource.saveBindingFailed': '保存同步绑定失败',
+  'components.syncFromSource.saveBindingUnsupported': '当前业务未配置绑定保存接口',
   'components.syncFromSource.savedMappingReady':
     '已加载上次保存的字段映射，可直接确认同步；若要调整映射请先拉取预览',
   'components.syncFromSource.inactiveSourceHint':
@@ -33997,6 +34004,14 @@ export default {
     '修复委外数量流转门禁异常',
   'pages.dashboard.updateLog.entries.outsource-qty-flow-gate-r01.description':
     '满收后退货可重开再收；发料按净量（发减退）卡待发上限；收货仅合格入库并校验数量合计；退料退货加行锁；协作完工申请不再覆盖已收累计。',
+  'pages.dashboard.updateLog.entries.fqc-push-inbound-location-r01.title':
+    '成品检验下推入库可选库位',
+  'pages.dashboard.updateLog.entries.fqc-push-inbound-location-r01.description':
+    '成品检验确认下推入库时须选择仓库与库位（仓下已有库位时），与采购入库下推一致，避免提交后提示「请选择入库库位」。',
+  'pages.dashboard.updateLog.entries.sync-save-binding-unbind-r01.title':
+    '同步配置可单独保存或取消绑定',
+  'pages.dashboard.updateLog.entries.sync-save-binding-unbind-r01.description':
+    '同步弹窗增加「保存绑定」：可清空来源后落库解绑，再在接口管理硬删；删除拦截提示同步说明保存订单等单据绑定。',
   'pages.dashboard.updateLog.entries.po-push-receipt-whole-wh-location-r01.title':
     '采购订单下推入库整仓可提交',
   'pages.dashboard.updateLog.entries.po-push-receipt-whole-wh-location-r01.description':

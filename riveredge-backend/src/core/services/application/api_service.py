@@ -1838,6 +1838,12 @@ class APIService:
             WarehouseSyncBinding,
         )
 
+        from apps.kuaizhizao.models.inventory_sync_binding import InventorySyncBinding
+        from apps.kuaizhizao.models.purchase_order_sync_binding import PurchaseOrderSyncBinding
+        from apps.kuaizhizao.models.reporting_sync_binding import ReportingSyncBinding
+        from apps.kuaizhizao.models.sales_order_sync_binding import SalesOrderSyncBinding
+        from apps.kuaizhizao.models.work_order_sync_binding import WorkOrderSyncBinding
+
         binding_models = (
             ("客户同步", CustomerSyncBinding),
             ("供应商同步", SupplierSyncBinding),
@@ -1851,18 +1857,22 @@ class APIService:
             ("物料分组同步", MaterialGroupSyncBinding),
             ("工程BOM同步", EngineeringBomSyncBinding),
             ("工序同步", OperationSyncBinding),
+            ("销售订单同步", SalesOrderSyncBinding),
+            ("采购订单同步", PurchaseOrderSyncBinding),
+            ("工单同步", WorkOrderSyncBinding),
+            ("报工同步", ReportingSyncBinding),
+            ("库存同步", InventorySyncBinding),
         )
         target = str(api_uuid or "").strip()
         if not target:
             return
+        hint = "请先在对应业务页的同步配置中删除该来源，再点「保存绑定」"
         for label, model in binding_models:
             row = await model.filter(tenant_id=tenant_id).first()
             if not row:
                 continue
             if str(getattr(row, "api_uuid", "") or "").strip() == target:
-                raise ValidationError(
-                    f"接口仍被「{label}」引用，请先在对应同步设置中更换来源后再删除"
-                )
+                raise ValidationError(f"接口仍被「{label}」引用，{hint}")
             sources = getattr(row, "sources", None)
             if isinstance(sources, list):
                 for item in sources:
@@ -1871,7 +1881,7 @@ class APIService:
                     src_uuid = str(item.get("api_uuid") or item.get("uuid") or "").strip()
                     if src_uuid == target:
                         raise ValidationError(
-                            f"接口仍被「{label}」多来源配置引用，请先在对应同步设置中更换来源后再删除"
+                            f"接口仍被「{label}」多来源配置引用，{hint}"
                         )
     
     @staticmethod

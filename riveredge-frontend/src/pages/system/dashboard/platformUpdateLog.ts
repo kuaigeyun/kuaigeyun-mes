@@ -44,6 +44,21 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'sync-save-binding-unbind-r01',
+    date: '2026-11-04',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.sync-save-binding-unbind-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.sync-save-binding-unbind-r01.description',
+  },
+  {
+    id: 'fqc-push-inbound-location-r01',
+    date: '2026-11-04',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.fqc-push-inbound-location-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.fqc-push-inbound-location-r01.description',
+  },
+  {
     id: 'po-push-receipt-whole-wh-location-r01',
     date: '2026-11-04',
     type: 'fix',

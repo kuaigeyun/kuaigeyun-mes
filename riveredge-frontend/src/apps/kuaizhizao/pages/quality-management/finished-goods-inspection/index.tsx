@@ -39,9 +39,14 @@ import {
   theme as AntdTheme,
 } from 'antd';
 import { UniDropdown } from '../../../../../components/uni-dropdown';
+import { lineLocationSelectionRequired } from '../../../../../components/uni-wh-dropdown';
 import { getDataDictionaryList, getDictionaryItemList } from '../../../../../services/dataDictionary';
 import { CheckCircleOutlined, CloseCircleOutlined, DeleteOutlined, EyeOutlined, PrinterOutlined, RollbackOutlined } from '@ant-design/icons';
 import { UniTable, type UniTableRequestMeta} from '../../../../../components/uni-table';
+import {
+  PurchaseInboundLineLocationCell,
+  PurchaseInboundLineWarehouseCell,
+} from '../../warehouse-management/inbound/PurchaseInboundLineWhCells';
 import {
   UniPullQueryModal,
   filterByPullScope,
@@ -285,6 +290,9 @@ const FinishedGoodsInspectionPage: React.FC = () => {
   const [pushInboundPreviewData, setPushInboundPreviewData] = useState<PushPreviewResponse | null>(null);
   const [pushInboundPreviewSourceId, setPushInboundPreviewSourceId] = useState<number | null>(null);
   const [pushInboundPreviewQuantity, setPushInboundPreviewQuantity] = useState<number>(0);
+  const [pushInboundWarehouseId, setPushInboundWarehouseId] = useState<number | undefined>(undefined);
+  const [pushInboundLocationId, setPushInboundLocationId] = useState<number | undefined>(undefined);
+  const [pushInboundLocationCode, setPushInboundLocationCode] = useState<string>('');
   const pullFromWorkOrderCloseRef = useRef<(() => void) | null>(null);
   const createButtonLabel = useMemo(
     () => withSingleNewShortcutHint(pullFromWorkOrderAction.label),
@@ -722,6 +730,9 @@ const FinishedGoodsInspectionPage: React.FC = () => {
     setPushInboundPreviewSourceId(null);
     setPushInboundPreviewData(null);
     setPushInboundPreviewQuantity(0);
+    setPushInboundWarehouseId(undefined);
+    setPushInboundLocationId(undefined);
+    setPushInboundLocationCode('');
   };
 
   const openPushInboundPreview = async (record: FinishedGoodsInspection) => {
@@ -732,12 +743,17 @@ const FinishedGoodsInspectionPage: React.FC = () => {
     setPushInboundPreviewSourceId(record.id);
     setPushInboundPreviewData(null);
     setPushInboundPreviewQuantity(0);
+    setPushInboundWarehouseId(undefined);
+    setPushInboundLocationId(undefined);
+    setPushInboundLocationCode('');
     try {
       const data = await qualityApi.finishedGoodsInspection.previewPushToInbound(String(record.id));
       setPushInboundPreviewData(data);
       const line = data.items?.[0];
       const defaultQty = Number(line?.max_push_quantity ?? 0);
       setPushInboundPreviewQuantity(Number.isFinite(defaultQty) && defaultQty > 0 ? defaultQty : 0);
+      const whId = Number(data.warehouse_id ?? line?.warehouse_id ?? 0);
+      setPushInboundWarehouseId(Number.isFinite(whId) && whId > 0 ? whId : undefined);
     } catch (error: any) {
       messageApi.error(error?.message || t('app.kuaizhizao.quality.common.messages.pushInboundFailed'));
       resetPushInboundPreview();
@@ -748,22 +764,44 @@ const FinishedGoodsInspectionPage: React.FC = () => {
 
   const handlePushInboundPreviewConfirm = async () => {
     if (!pushInboundPreviewSourceId || !pushInboundPreviewData || pushInboundPreviewData.has_blocking_issues) return;
-    const maxQty = Number(pushInboundPreviewData.items?.[0]?.max_push_quantity ?? 0);
+    const line = pushInboundPreviewData.items?.[0];
+    const maxQty = Number(line?.max_push_quantity ?? 0);
     const qty = Number(pushInboundPreviewQuantity);
     if (!Number.isFinite(qty) || qty <= 0) {
-      messageApi.warning(t('app.kuaizhizao.salesOrder.pushQtyInvalid', { code: pushInboundPreviewData.items?.[0]?.material_code || pushInboundPreviewSourceId }));
+      messageApi.warning(t('app.kuaizhizao.salesOrder.pushQtyInvalid', { code: line?.material_code || pushInboundPreviewSourceId }));
       return;
     }
     if (qty > maxQty) {
-      messageApi.warning(t('app.kuaizhizao.salesOrder.pushQtyExceedsRemaining', { code: pushInboundPreviewData.items?.[0]?.material_code || pushInboundPreviewSourceId }));
+      messageApi.warning(t('app.kuaizhizao.salesOrder.pushQtyExceedsRemaining', { code: line?.material_code || pushInboundPreviewSourceId }));
+      return;
+    }
+    const warehouseId = pushInboundWarehouseId ?? Number(pushInboundPreviewData.warehouse_id ?? line?.warehouse_id ?? 0);
+    if (!(Number.isFinite(warehouseId) && warehouseId > 0)) {
+      messageApi.warning(t('app.kuaizhizao.warehouseInbound.msg.selectWarehouseForMaterial', {
+        material: line?.material_name || line?.material_code || '-',
+      }));
+      return;
+    }
+    const needLoc = await lineLocationSelectionRequired(
+      warehouseId,
+      pushInboundLocationId,
+      pushInboundLocationCode,
+    );
+    if (needLoc) {
+      messageApi.error(
+        t('app.kuaizhizao.warehouseInbound.msg.selectLocationForMaterial', {
+          material: line?.material_name || line?.material_code || '-',
+        }),
+      );
       return;
     }
     setPushInboundPreviewConfirming(true);
     try {
-      const warehouseId = pushInboundPreviewData.warehouse_id ?? pushInboundPreviewData.items?.[0]?.warehouse_id;
       const result = await qualityApi.finishedGoodsInspection.pushToInbound(String(pushInboundPreviewSourceId), {
         quantity: qty,
-        warehouse_id: warehouseId != null ? Number(warehouseId) : undefined,
+        warehouse_id: warehouseId,
+        location_id: pushInboundLocationId != null && pushInboundLocationId > 0 ? pushInboundLocationId : undefined,
+        location_code: pushInboundLocationCode.trim() || undefined,
       });
       const receiptCode = (result as { receipt_code?: string })?.receipt_code;
       messageApi.success(
@@ -1681,11 +1719,6 @@ const FinishedGoodsInspectionPage: React.FC = () => {
         ) : pushInboundPreviewData ? (
           <div>
             <p style={{ marginBottom: 12, fontWeight: 500 }}>{pushInboundPreviewData.summary}</p>
-            {pushInboundPreviewData.warehouse_name ? (
-              <p style={{ marginBottom: 12 }}>
-                {t('app.kuaizhizao.workOrder.colWarehouse')}: {pushInboundPreviewData.warehouse_name}
-              </p>
-            ) : null}
             {pushInboundPreviewData.has_blocking_issues && pushInboundPreviewData.blocking_reason ? (
               <Alert
                 type="warning"
@@ -1703,7 +1736,7 @@ const FinishedGoodsInspectionPage: React.FC = () => {
                 dataSource={pushInboundPreviewData.items}
                 rowKey={(row) => String(row.item_id)}
                 pagination={false}
-                scroll={{ x: 920 }}
+                scroll={{ x: 1280 }}
                 columns={[
                   { title: t('app.kuaizhizao.salesOrder.materialCode'), dataIndex: 'material_code', width: 130, ellipsis: true },
                   { title: t('app.kuaizhizao.salesOrder.materialName'), dataIndex: 'material_name', width: 160, ellipsis: true },
@@ -1724,6 +1757,57 @@ const FinishedGoodsInspectionPage: React.FC = () => {
                           disabled={!(maxQty > 0)}
                           value={pushInboundPreviewQuantity}
                           onChange={(val) => setPushInboundPreviewQuantity(Number(val ?? 0))}
+                        />
+                      );
+                    },
+                  },
+                  {
+                    title: t('app.kuaizhizao.purchaseOrder.pushReceiptSelectWarehouse'),
+                    key: 'warehouse_id',
+                    width: 180,
+                    render: (_: unknown, row: PushPreviewResponse['items'][number]) => {
+                      const materialId = Number(row?.material_id ?? 0);
+                      return (
+                        <PurchaseInboundLineWarehouseCell
+                          materialId={materialId > 0 ? materialId : undefined}
+                          warehouseId={pushInboundWarehouseId}
+                          placeholder={t('app.kuaizhizao.purchaseOrder.pushReceiptSelectWarehouse')}
+                          onChange={(nv) => {
+                            if (nv == null) return;
+                            setPushInboundWarehouseId(nv);
+                            setPushInboundLocationId(undefined);
+                            setPushInboundLocationCode('');
+                          }}
+                        />
+                      );
+                    },
+                  },
+                  {
+                    title: (
+                      <>
+                        {t('app.kuaizhizao.purchaseOrder.pushReceiptSelectLocation')}
+                        <Typography.Text type="danger"> *</Typography.Text>
+                      </>
+                    ),
+                    key: 'location_id',
+                    width: 160,
+                    render: (_: unknown, row: PushPreviewResponse['items'][number]) => {
+                      const materialId = Number(row?.material_id ?? 0);
+                      return (
+                        <PurchaseInboundLineLocationCell
+                          materialId={materialId > 0 ? materialId : undefined}
+                          warehouseId={pushInboundWarehouseId}
+                          locationId={pushInboundLocationId}
+                          selectWarehouseFirstPlaceholder={t(
+                            'app.kuaizhizao.warehouseInbound.field.selectWarehouseFirst',
+                          )}
+                          selectLocationPlaceholder={t(
+                            'app.kuaizhizao.purchaseOrder.pushReceiptSelectLocation',
+                          )}
+                          onChange={(v, loc) => {
+                            setPushInboundLocationId(v ?? undefined);
+                            setPushInboundLocationCode(v == null ? '' : loc?.code ?? '');
+                          }}
                         />
                       );
                     },

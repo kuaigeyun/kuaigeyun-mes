@@ -2238,6 +2238,8 @@ async def push_finished_goods_inspection_to_inbound(
     inspection_id: int = Path(..., description="成品检验单ID"),
     quantity: Optional[float] = Body(None, embed=True, description="本次下推入库数量，缺省为可下推全额"),
     warehouse_id: Optional[int] = Body(None, embed=True, description="入库仓库ID，缺省解析工单/物料默认仓库"),
+    location_id: Optional[int] = Body(None, embed=True, description="入库库位ID；仓下已有库位时必填"),
+    location_code: Optional[str] = Body(None, embed=True, description="入库库位编码"),
     current_user: User = Depends(get_current_user),
     tenant_id: int = Depends(get_current_tenant),
 ) -> Dict[str, Any]:
@@ -2253,6 +2255,8 @@ async def push_finished_goods_inspection_to_inbound(
         created_by=current_user.id,
         quantity=quantity,
         warehouse_id=warehouse_id,
+        location_id=location_id,
+        location_code=location_code,
     )
 
 

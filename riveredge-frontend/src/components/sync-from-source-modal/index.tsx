@@ -49,6 +49,10 @@ import {
   newSyncSourceDraft,
   type SyncSourceDraft,
 } from './syncSourcesDraft';
+import {
+  putSyncBindingByHistorySourceType,
+  resolveSyncBindingPutPath,
+} from './syncBindingPut';
 
 export type { SyncFromSourceConfig, SyncFromSourceResult, SyncSourceType } from './types';
 
@@ -160,6 +164,7 @@ export const SyncFromSourceModal: React.FC<SyncFromSourceModalProps> = ({
   const [pendingNewSourceDraft, setPendingNewSourceDraft] = useState<SyncSourceDraft | null>(null);
   const [loadingOptions, setLoadingOptions] = useState(false);
   const [syncing, setSyncing] = useState(false);
+  const [savingBinding, setSavingBinding] = useState(false);
   const [syncElapsedSec, setSyncElapsedSec] = useState(0);
   const [saveBinding, setSaveBinding] = useState(true);
   const [activeOnly, setActiveOnly] = useState(true);
@@ -459,6 +464,97 @@ export const SyncFromSourceModal: React.FC<SyncFromSourceModalProps> = ({
     };
   }, [open, loadOptions, config]);
 
+  const canPersistBinding =
+    Boolean(config.putBinding) || Boolean(resolveSyncBindingPutPath(historySource));
+
+  const handleSaveBindingOnly = async () => {
+    if (!canPersistBinding) {
+      messageApi.warning(t('components.syncFromSource.saveBindingUnsupported'));
+      return;
+    }
+    const drafts = sourceDrafts;
+    for (let index = 0; index < drafts.length; index += 1) {
+      const draft = drafts[index];
+      const sourceLabel = t('components.syncFromSource.sourceRowLabel', { index: index + 1 });
+      if (draft.kind === 'api' && !draft.api_uuid) {
+        messageApi.warning(
+          t('components.syncFromSource.sourceConfigureFirst', { source: sourceLabel }),
+        );
+        return;
+      }
+      if (draft.kind === 'dataset' && !draft.dataset_uuid) {
+        messageApi.warning(
+          t('components.syncFromSource.sourceConfigureFirst', { source: sourceLabel }),
+        );
+        return;
+      }
+      const mappingForValidate = config.sanitizeMapping
+        ? config.sanitizeMapping({ ...draft.targetToSource })
+        : draft.targetToSource;
+      if (mappingForValidate !== draft.targetToSource) {
+        draft.targetToSource = mappingForValidate;
+      }
+      const mappingError = config.validateMapping
+        ? config.validateMapping(mappingForValidate, t)
+        : (() => {
+            for (const required of config.requiredTargets) {
+              if (!mappingForValidate[required]) {
+                const field = config.targetFields.find((item) => item.value === required);
+                const fieldLabel = field
+                  ? field.label?.trim() ||
+                    (field.labelKey ? t(field.labelKey) : field.value)
+                  : required;
+                return t('components.syncFromSource.mappingRequiredForSource', {
+                  source: sourceLabel,
+                  field: fieldLabel,
+                });
+              }
+            }
+            return null;
+          })();
+      if (mappingError) {
+        messageApi.warning(mappingError);
+        return;
+      }
+    }
+    setSourceDrafts([...drafts]);
+    setSavingBinding(true);
+    try {
+      const payload = {
+        sources: draftsToPayloadSources(drafts, config.sanitizeMapping),
+        match_key_field: config.matchKeyField,
+        sync_mode: syncMode,
+        schedule_interval_minutes: scheduleIntervalMinutes,
+      };
+      if (config.putBinding) {
+        await config.putBinding(payload);
+      } else {
+        await putSyncBindingByHistorySourceType(historySource, payload);
+      }
+      messageApi.success(
+        drafts.length === 0
+          ? t('components.syncFromSource.saveBindingCleared')
+          : t('components.syncFromSource.saveBindingSuccess'),
+      );
+      setHistoryRefreshNonce((n) => n + 1);
+      const binding = await config.getBinding().catch(() => null);
+      if (binding) {
+        setBindingMeta({
+          last_success_at: binding.last_success_at,
+          last_attempt_at: binding.last_attempt_at,
+          last_error: binding.last_error,
+        });
+        setSourceDrafts(bindingToSourceDrafts(binding, config.sanitizeMapping));
+      } else if (drafts.length === 0) {
+        setBindingMeta(null);
+      }
+    } catch (error: unknown) {
+      messageApi.error(formatSyncErrorMessage(error, t('components.syncFromSource.saveBindingFailed')));
+    } finally {
+      setSavingBinding(false);
+    }
+  };
+
   const handleSync = async () => {
     let drafts = sourceDrafts;
     if (drafts.every((draft) => Object.keys(draft.targetToSource).length === 0)) {
@@ -703,13 +799,29 @@ export const SyncFromSourceModal: React.FC<SyncFromSourceModalProps> = ({
   };
 
   const footerButtons = [
-    <Button key="cancel" disabled={syncing} onClick={onClose}>
+    <Button key="cancel" disabled={syncing || savingBinding} onClick={onClose}>
       {t('common.cancel')}
     </Button>,
-    <Button key="sync" type="primary" loading={syncing} onClick={() => void handleSync()}>
+    canPersistBinding ? (
+      <Button
+        key="saveBinding"
+        disabled={syncing}
+        loading={savingBinding}
+        onClick={() => void handleSaveBindingOnly()}
+      >
+        {t('components.syncFromSource.saveBindingOnly')}
+      </Button>
+    ) : null,
+    <Button
+      key="sync"
+      type="primary"
+      disabled={savingBinding}
+      loading={syncing}
+      onClick={() => void handleSync()}
+    >
       {t('components.syncFromSource.confirmSync')}
     </Button>,
-  ];
+  ].filter(Boolean);
 
   const body = (
       <Space orientation="vertical" size="medium" style={{ width: '100%' }}>
@@ -728,6 +840,9 @@ export const SyncFromSourceModal: React.FC<SyncFromSourceModalProps> = ({
             <Typography.Text strong>{t('components.syncFromSource.sourcesTableTitle')}</Typography.Text>
             <Typography.Text type="secondary" style={{ fontSize: 12, lineHeight: 1.5 }}>
               {t('components.syncFromSource.sourcesTableHint')}
+              {canPersistBinding
+                ? ` ${t('components.syncFromSource.sourcesTableHintUnbind')}`
+                : ''}
             </Typography.Text>
           </Space>
           <Space wrap>
@@ -1142,7 +1257,7 @@ export const SyncFromSourceModal: React.FC<SyncFromSourceModalProps> = ({
         title={t(config.titleKey)}
         open={open}
         onCancel={() => {
-          if (syncing) return;
+          if (syncing || savingBinding) return;
           onClose();
         }}
         zIndex={zIndex}

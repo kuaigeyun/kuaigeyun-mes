@@ -129,6 +129,16 @@ export interface SyncFromSourceConfig {
   /** 保存/回填前清理错误映射（如把苍穹 warehouse 内码当成本地仓库ID） */
   sanitizeMapping?: (targetToSource: Record<string, string>) => Record<string, string>;
   getBinding: () => Promise<SyncBinding>;
+  /**
+   * 仅保存入站绑定（可不跑同步）。缺省时按 historySourceType 走统一 PUT。
+   * 传 sources: [] 可清空绑定，便于接口管理硬删前解绑。
+   */
+  putBinding?: (payload: {
+    sources: SyncSourceItem[];
+    match_key_field?: string;
+    sync_mode?: string;
+    schedule_interval_minutes?: number;
+  }) => Promise<unknown>;
   syncFromSource: (
     payload: SyncFromSourcePayload,
     onProgress?: SyncProgressHandler,
