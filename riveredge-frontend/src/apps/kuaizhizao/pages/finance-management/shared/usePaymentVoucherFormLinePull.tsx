@@ -8,7 +8,10 @@ import type { FormListFieldData } from 'antd/es/form';
 import { useTranslation } from 'react-i18next';
 import {
   UniPullQueryModal,
+  filterByPullScope,
+  paginatePullRows,
   renderPullQueryDocStatus,
+  UNI_PULL_QUERY_MAX_FETCH_LIMIT,
   useUniPullQuery,
 } from '../../../../../components/uni-pull-query';
 import { formatCurrencyAmount } from '../../../../../utils/format';
@@ -19,6 +22,11 @@ import { paymentService, type PaymentPullCandidate } from '../../../services/fin
 import { loadFinancePullCandidatePage } from './loadFinancePullCandidatePage';
 import { financeAmountDigitFieldProps } from '../../../utils/financeFormLayout';
 import { buildPaymentPayablePullQueryColumns } from './paymentPayablePullQueryColumns';
+import { purchaseOrderCapabilityReasonMessage } from '../../../../../hooks/useDocumentCapabilities';
+import { isPrepaymentOffsetPaymentMethod } from '../../../utils/financeSharedOptions';
+import { formatBusinessDateOnly } from '../../../../../utils/format';
+import { listPurchaseOrders } from '../../../services/purchase';
+import { resolvePurchaseOrderDisplayAmount } from '../../purchase-management/shared/purchaseOrderAmounts';
 
 const P = 'app.kuaicaiwu.payment';
 
@@ -34,7 +42,10 @@ export function pullLinesCompatibleWithSettlementType(
   if (!rows.length) return true;
   const st = String(settlementType || 'normal').trim() || 'normal';
   if (st === 'prepayment') {
-    return rows.every((r) => String(r.sourceType || '').trim() === 'payment_application');
+    return rows.every((r) => {
+      const src = String(r.sourceType || '').trim();
+      return src === 'payment_application' || src === 'purchase_order';
+    });
   }
   return rows.every((r) => {
     const src = String(r.sourceType || '').trim();
@@ -75,9 +86,20 @@ export function requirePaymentPullLinesForNormalSettlement(
   items: unknown,
   totalAmount: number,
   t: (key: string, opts?: Record<string, unknown>) => string,
+  paymentMethod?: unknown,
 ): string | null {
   const st = String(settlementType || 'normal').trim() || 'normal';
-  if (st === 'prepayment' || st === 'refund') {
+  if (st === 'refund') {
+    return null;
+  }
+  if (isPrepaymentOffsetPaymentMethod(String(paymentMethod || ''))) {
+    const rows = normalizeFormListItems<Record<string, unknown>>(items);
+    if (!rows.length) {
+      return t(`${P}.pullLines.requiredForPrepaymentOffset`);
+    }
+    return validatePaymentPullLinesBeforeSubmit(items, totalAmount, t);
+  }
+  if (st === 'prepayment') {
     return null;
   }
   const rows = normalizeFormListItems<Record<string, unknown>>(items);
@@ -120,10 +142,48 @@ function sourceTypeLabel(t: (key: string) => string, sourceType: unknown): strin
   if (st === 'payment_application') {
     return t(`${P}.pullLines.sourcePaymentApplication`);
   }
+  if (st === 'purchase_order') {
+    return t(`${P}.pullLines.sourcePurchaseOrder`);
+  }
   if (st === 'payable') {
     return t(`${P}.pullLines.sourcePayable`);
   }
   return st || '—';
+}
+
+type PoPullRow = {
+  id: number;
+  code: string;
+  documentDate?: string | null;
+  partnerName?: string;
+  amount?: number;
+  status?: string;
+  pullable?: boolean;
+  disableReason?: string;
+};
+
+function mapPoPreviewLineToPaymentPullRow(
+  poId: number,
+  poCode: string,
+  line: Record<string, unknown>,
+): Record<string, unknown> {
+  const payAmt = Number(line.requestAmount ?? line.request_amount ?? 0);
+  return {
+    lineKind: 'prepayment',
+    sourceType: 'purchase_order',
+    sourceId: poId,
+    sourceCode: String(line.sourceCode ?? line.source_code ?? poCode),
+    maxAmount: payAmt,
+    paymentAmount: payAmt,
+    materialName: line.materialName ?? line.material_name,
+    materialSpec: line.materialSpec ?? line.material_spec,
+    quantity: line.quantity != null && line.quantity !== '' ? Number(line.quantity) : undefined,
+    materialUnit: line.materialUnit ?? line.material_unit,
+    sourceLineId:
+      line.sourceLineId != null || line.source_line_id != null
+        ? Number(line.sourceLineId ?? line.source_line_id)
+        : undefined,
+  };
 }
 
 export function usePaymentVoucherFormLinePull({ formRef }: Props) {
@@ -131,9 +191,11 @@ export function usePaymentVoucherFormLinePull({ formRef }: Props) {
   const { message: messageApi } = App.useApp();
   const closePayableRef = useRef<(() => void) | null>(null);
   const closeAppRef = useRef<(() => void) | null>(null);
+  const closePoRef = useRef<(() => void) | null>(null);
 
   const pullFromPayableAction = getKuaicaiwuDocumentAction('payment.pull_from_payable');
   const pullFromAppAction = getKuaicaiwuDocumentAction('payment.pull_from_payment_application');
+  const pullFromPoAction = getKuaicaiwuDocumentAction('payment.pull_from_purchase_order');
 
   const scopeOptions = useMemo(
     () => [
@@ -188,7 +250,7 @@ export function usePaymentVoucherFormLinePull({ formRef }: Props) {
   }, [formRef, messageApi, t]);
 
   const assertNoMixedSource = useCallback(
-    (nextType: 'payable' | 'payment_application') => {
+    (nextType: 'payable' | 'payment_application' | 'purchase_order') => {
       const existing = normalizeFormListItems<Record<string, unknown>>(
         formRef.current?.getFieldValue('pull_lines'),
       );
@@ -311,12 +373,23 @@ export function usePaymentVoucherFormLinePull({ formRef }: Props) {
     loadData: async (params) => {
       const supplierId = assertSupplierSelected();
       if (supplierId == null) return { data: [], total: 0 };
+      const settlementType =
+        String(formRef.current?.getFieldValue('settlement_type') || 'normal').trim() || 'normal';
+      const paymentMethod = String(formRef.current?.getFieldValue('payment_method') || '');
+      let applicationKind = settlementType === 'prepayment' ? 'prepayment' : 'goods';
+      if (isPrepaymentOffsetPaymentMethod(paymentMethod)) {
+        applicationKind = 'goods';
+      }
       try {
         return await loadFinancePullCandidatePage(
           params,
           params.scope,
           isPullPaymentSelectable,
-          (api) => paymentService.listPaymentApplicationPullCandidates(api),
+          (api) =>
+            paymentService.listPaymentApplicationPullCandidates({
+              ...api,
+              application_kind: applicationKind,
+            }),
           { supplierId },
         );
       } catch (e) {
@@ -377,6 +450,132 @@ export function usePaymentVoucherFormLinePull({ formRef }: Props) {
   });
   closeAppRef.current = pullAppQuery.closeModal;
 
+  const poPullColumns = useMemo(
+    () => [
+      { title: t('common.code'), dataIndex: 'code', width: 160, ellipsis: true },
+      {
+        title: t('components.uniPullQuery.documentDateColumn'),
+        dataIndex: 'documentDate',
+        width: 112,
+        render: (v?: string | null) => (v ? formatBusinessDateOnly(String(v)) : '—'),
+      },
+      { title: t('app.kuaicaiwu.common.supplier'), dataIndex: 'partnerName', ellipsis: true },
+      {
+        title: t(`${P}.pullLines.col.maxAmount`),
+        dataIndex: 'amount',
+        width: 120,
+        align: 'right' as const,
+        render: (v?: number) => (v != null && v > 0 ? formatCurrencyAmount(v) : '—'),
+      },
+      {
+        title: t('common.status'),
+        dataIndex: 'status',
+        width: 100,
+        render: (v: unknown) => renderPullQueryDocStatus(t, v),
+      },
+    ],
+    [t],
+  );
+
+  const isPoPullable = useCallback((row: PoPullRow) => row.pullable === true, []);
+
+  const pullPoQuery = useUniPullQuery<PoPullRow>({
+    rowKey: 'id',
+    selectionType: 'checkbox',
+    scopeOptions,
+    defaultScope: 'pullable',
+    isRowDisabled: (row) => !isPoPullable(row),
+    loadData: async ({ keyword, page, pageSize, scope }) => {
+      const supplierId = assertSupplierSelected();
+      if (supplierId == null) return { data: [], total: 0 };
+      try {
+        const res = await listPurchaseOrders({
+          skip: 0,
+          limit: UNI_PULL_QUERY_MAX_FETCH_LIMIT,
+          keyword: keyword.trim() || undefined,
+          supplier_id: supplierId,
+        });
+        const items = res.data ?? [];
+        const rows: PoPullRow[] = items
+          .filter((o) => Number(o.supplier_id) === supplierId)
+          .map((o) => {
+            const cap = o.capabilities?.push_payment_application;
+            const prepay = Number(o.prepayment_amount ?? 0);
+            const orderTotal = resolvePurchaseOrderDisplayAmount(o);
+            const displayAmount = prepay > 0 ? prepay : orderTotal;
+            const orderDate = o.order_date ? String(o.order_date).slice(0, 10) : null;
+            const reasonCode = cap?.reason ? String(cap.reason) : '';
+            return {
+              id: Number(o.id),
+              code: String(o.order_code ?? o.id),
+              documentDate: orderDate,
+              partnerName: String(o.supplier_name ?? ''),
+              amount: displayAmount > 0 ? displayAmount : undefined,
+              status: String(o.status ?? o.review_status ?? ''),
+              pullable: cap?.allowed === true,
+              disableReason: reasonCode
+                ? purchaseOrderCapabilityReasonMessage(reasonCode, t)
+                : t(`${P}.pullLines.poNotSelectable`),
+            };
+          });
+        return paginatePullRows(filterByPullScope(rows, scope, isPoPullable), page, pageSize);
+      } catch (e) {
+        messageApi.error(getApiErrorMessage(e, t(`${P}.loadSourceFailed`)));
+        return { data: [], total: 0 };
+      }
+    },
+    onConfirm: async (_keys, rows) => {
+      if (!assertNoMixedSource('purchase_order')) return;
+      const existing = normalizeFormListItems<Record<string, unknown>>(
+        formRef.current?.getFieldValue('pull_lines'),
+      );
+      const usedPoIds = new Set(
+        existing
+          .filter((r) => String(r.sourceType || '').trim() === 'purchase_order')
+          .map((r) => Number(r.sourceId))
+          .filter((id) => id > 0),
+      );
+      const newLines: Record<string, unknown>[] = [];
+      let skipped = 0;
+      for (const row of rows) {
+        const poId = Number(row.id);
+        if (!poId || usedPoIds.has(poId)) continue;
+        try {
+          const preview = await paymentService.previewPullFromPurchaseOrder(poId);
+          if (preview.has_blocking_issues) {
+            skipped += 1;
+            continue;
+          }
+          const items = (preview.items as Record<string, unknown>[] | undefined) ?? [];
+          if (!items.length) {
+            skipped += 1;
+            continue;
+          }
+          const poCode = String(preview.source_code ?? row.code ?? poId);
+          usedPoIds.add(poId);
+          for (const ln of items) {
+            newLines.push(mapPoPreviewLineToPaymentPullRow(poId, poCode, ln));
+          }
+        } catch {
+          skipped += 1;
+        }
+      }
+      if (!newLines.length) {
+        messageApi.warning(
+          skipped > 0 ? t(`${P}.pullLines.poAllSkipped`) : t(`${P}.pullLines.noNewLines`),
+        );
+        return;
+      }
+      mergePullLines(newLines, false);
+      closePoRef.current?.();
+      if (skipped > 0) {
+        messageApi.warning(t(`${P}.pullLines.poPartialSkip`, { count: skipped }));
+      }
+      messageApi.success(t(`${P}.pullLines.merged`, { count: newLines.length }));
+    },
+  });
+  closePoRef.current = pullPoQuery.closeModal;
+
   const openPullPayable = useCallback(() => {
     if (assertSupplierSelected() == null) return;
     pullPayableQuery.openModal();
@@ -387,25 +586,68 @@ export function usePaymentVoucherFormLinePull({ formRef }: Props) {
     pullAppQuery.openModal();
   }, [assertSupplierSelected, pullAppQuery]);
 
+  const openPullPurchaseOrder = useCallback(() => {
+    if (assertSupplierSelected() == null) return;
+    pullPoQuery.openModal();
+  }, [assertSupplierSelected, pullPoQuery]);
+
   const renderPullLineHeaderActions = useCallback(
     () => (
-      <Space size={8} wrap>
-        <Button size="small" onClick={openPullPayable}>
-          {pullFromPayableAction.label}
-        </Button>
-        <Button size="small" onClick={openPullApplication}>
-          {pullFromAppAction.label}
-        </Button>
-      </Space>
+      <Form.Item
+        noStyle
+        shouldUpdate={(prev, cur) =>
+          prev.settlement_type !== cur.settlement_type || prev.payment_method !== cur.payment_method
+        }
+      >
+        {({ getFieldValue }) => {
+          const settlementType = String(getFieldValue('settlement_type') || 'normal').trim() || 'normal';
+          const paymentMethod = String(getFieldValue('payment_method') || '');
+          const isOffset = isPrepaymentOffsetPaymentMethod(paymentMethod);
+          const showPayablePull = settlementType === 'normal';
+          const showPoPrepayPull = settlementType === 'prepayment' && !isOffset;
+          const showAppPull = settlementType === 'normal';
+          const payableBtnLabel = isOffset
+            ? t(`${P}.pullLines.offsetLoadFromPayable`)
+            : t(`${P}.pullLines.loadFromPayable`);
+          const appBtnLabel = isOffset
+            ? t(`${P}.pullLines.offsetLoadFromApplication`)
+            : t(`${P}.pullLines.loadFromApplication`);
+          return (
+            <Space size={8} wrap>
+              {showPayablePull ? (
+                <Button size="small" onClick={openPullPayable}>
+                  {payableBtnLabel}
+                </Button>
+              ) : null}
+              {showPoPrepayPull ? (
+                <Button size="small" onClick={openPullPurchaseOrder}>
+                  {pullFromPoAction.label}
+                </Button>
+              ) : null}
+              {showAppPull ? (
+                <Button size="small" onClick={openPullApplication}>
+                  {appBtnLabel}
+                </Button>
+              ) : null}
+            </Space>
+          );
+        }}
+      </Form.Item>
     ),
-    [openPullApplication, openPullPayable, pullFromAppAction.label, pullFromPayableAction.label],
+    [
+      openPullApplication,
+      openPullPayable,
+      openPullPurchaseOrder,
+      pullFromPoAction.label,
+      t,
+    ],
   );
 
   const renderPullModals = () => (
     <>
       <UniPullQueryModal<PaymentPullCandidate>
         open={pullPayableQuery.open}
-        title={pullFromPayableAction.label}
+        title={t(`${P}.pullLines.modalSelectPayable`)}
         onCancel={pullPayableQuery.closeModal}
         onOk={() => void pullPayableQuery.handleConfirm()}
         rowKey="id"
@@ -436,7 +678,7 @@ export function usePaymentVoucherFormLinePull({ formRef }: Props) {
       />
       <UniPullQueryModal<PaymentPullCandidate>
         open={pullAppQuery.open}
-        title={pullFromAppAction.label}
+        title={t(`${P}.pullLines.modalSelectApplication`)}
         onCancel={pullAppQuery.closeModal}
         onOk={() => void pullAppQuery.handleConfirm()}
         rowKey="id"
@@ -465,6 +707,38 @@ export function usePaymentVoucherFormLinePull({ formRef }: Props) {
         searchPlaceholder={t(`${P}.pullSearchPlaceholder`)}
         okText={t('common.confirm')}
       />
+      <UniPullQueryModal<PoPullRow>
+        open={pullPoQuery.open}
+        title={pullFromPoAction.label}
+        onCancel={pullPoQuery.closeModal}
+        onOk={() => void pullPoQuery.handleConfirm()}
+        rowKey="id"
+        columns={poPullColumns}
+        dataSource={pullPoQuery.dataSource}
+        loading={pullPoQuery.loading}
+        confirmLoading={pullPoQuery.confirmLoading}
+        selectionType={pullPoQuery.selectionType}
+        selectedRowKeys={pullPoQuery.selectedRowKeys}
+        selectedRows={pullPoQuery.selectedRows}
+        onSelectedRowKeysChange={pullPoQuery.handleSelectedRowKeysChange}
+        isRowDisabled={pullPoQuery.isRowDisabled}
+        searchDraft={pullPoQuery.searchDraft}
+        onSearchDraftChange={pullPoQuery.setSearchDraft}
+        onSearchApply={pullPoQuery.handleSearchApply}
+        onSearchClear={pullPoQuery.handleSearchClear}
+        appliedKeyword={pullPoQuery.appliedKeyword}
+        page={pullPoQuery.page}
+        pageSize={pullPoQuery.pageSize}
+        total={pullPoQuery.total}
+        onPageChange={pullPoQuery.handlePageChange}
+        scopeOptions={pullPoQuery.scopeOptions}
+        scope={pullPoQuery.scope}
+        onScopeChange={pullPoQuery.handleScopeChange}
+        pullQuery={pullPoQuery.pullQuery}
+        searchPlaceholder={t(`${P}.pullSearchPlaceholder`)}
+        okText={t('common.confirm')}
+        footerHint={t(`${P}.pullLines.poPullHint`)}
+      />
     </>
   );
 
@@ -486,6 +760,15 @@ export function usePaymentVoucherFormLinePull({ formRef }: Props) {
               <Input />
             </Form.Item>
             <Form.Item name={[field.name, 'maxAmount']} hidden>
+              <Input />
+            </Form.Item>
+            <Form.Item name={[field.name, 'materialName']} hidden>
+              <Input />
+            </Form.Item>
+            <Form.Item name={[field.name, 'materialSpec']} hidden>
+              <Input />
+            </Form.Item>
+            <Form.Item name={[field.name, 'lineKind']} hidden>
               <Input />
             </Form.Item>
             <Form.Item shouldUpdate style={{ margin: 0 }}>
@@ -510,6 +793,25 @@ export function usePaymentVoucherFormLinePull({ formRef }: Props) {
                 formRef.current?.getFieldValue(['pull_lines', field.name, 'sourceCode']) || '—',
               )
             }
+          </Form.Item>
+        ),
+      },
+      {
+        title: t(`${P}.pullLines.col.material`),
+        dataIndex: 'materialName',
+        ellipsis: true,
+        render: (_: unknown, field: FormListFieldData) => (
+          <Form.Item shouldUpdate style={{ margin: 0 }}>
+            {() => {
+              const name = String(
+                formRef.current?.getFieldValue(['pull_lines', field.name, 'materialName']) || '',
+              ).trim();
+              if (!name) return '—';
+              const spec = String(
+                formRef.current?.getFieldValue(['pull_lines', field.name, 'materialSpec']) || '',
+              ).trim();
+              return spec ? `${name} ${spec}` : name;
+            }}
           </Form.Item>
         ),
       },

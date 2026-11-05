@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Optional
+from typing import Any, Optional, Sequence
 
 from infra.exceptions.exceptions import ValidationError
 
@@ -48,6 +48,34 @@ def assert_payment_voucher_payee_fields(
 
     if advance_payee_id or str(advance_payee_name or "").strip():
         raise ValidationError("非员工垫付不可填写领款人")
+
+    if is_prepayment_offset_payment_method(method) and str(settlement_type or "normal") == "prepayment":
+        raise ValidationError("预付抵扣不可与预付款结算类型同时使用")
+
+
+def assert_prepayment_offset_payment_contract(
+    *,
+    payment_method: Optional[str],
+    settlement_type: Optional[str],
+    pull_lines: Optional[Sequence[Any]],
+) -> None:
+    """预付抵扣须普通付款 + 应付/货款申请加载明细，不可选采购订单预付款行。"""
+    if not is_prepayment_offset_payment_method(payment_method):
+        return
+    if str(settlement_type or "normal").strip() != "normal":
+        raise ValidationError("预付抵扣须使用普通付款结算类型")
+    lines = list(pull_lines or [])
+    if not lines:
+        raise ValidationError("预付抵扣须加载应付或货款类付款申请明细")
+    for line in lines:
+        if isinstance(line, dict):
+            source_type = str(line.get("source_type") or "").strip()
+        else:
+            source_type = str(getattr(line, "source_type", "") or "").strip()
+        if source_type == "purchase_order":
+            raise ValidationError("预付抵扣不可加载采购订单预付款明细")
+        if source_type not in ("payable", "payment_application"):
+            raise ValidationError(f"预付抵扣不支持的加载来源: {source_type or '未知'}")
 
 
 def assert_payment_application_payee_fields(

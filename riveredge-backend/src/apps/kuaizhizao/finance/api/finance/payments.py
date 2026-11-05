@@ -84,7 +84,11 @@ async def create_payment(
         from apps.kuaizhizao.finance.services.bank_account_service import BankAccountService
         from infra.exceptions.exceptions import ValidationError as FinanceValidationError
 
-        from apps.kuaizhizao.finance.constants.payment_method import assert_payment_voucher_payee_fields
+        from apps.kuaizhizao.finance.constants.payment_method import (
+            assert_payment_voucher_payee_fields,
+            assert_prepayment_offset_payment_contract,
+            is_prepayment_offset_payment_method,
+        )
 
         try:
             assert_payment_voucher_payee_fields(
@@ -92,6 +96,11 @@ async def create_payment(
                 advance_payee_id=data.advance_payee_id,
                 advance_payee_name=data.advance_payee_name,
                 settlement_type=data.settlement_type,
+            )
+            assert_prepayment_offset_payment_contract(
+                payment_method=data.payment_method,
+                settlement_type=data.settlement_type,
+                pull_lines=data.pull_lines,
             )
             await BankAccountService().validate_voucher_account(
                 tenant_id,
@@ -117,6 +126,7 @@ async def create_payment(
                 tenant_id,
                 pull_lines=data.pull_lines or [],
                 total_amount=Decimal(data.total_amount),
+                settlement_type=data.settlement_type,
             )
         elif has_legacy_pull:
             pull_preview = await payment_pull_service.assert_pull_create_allowed(
@@ -145,6 +155,12 @@ async def create_payment(
         if pull_preview and (pull_app or legacy_app):
             require_payment_voucher = bool(pull_preview.get("require_payment_voucher"))
 
+        bank_account = data.bank_account
+        bank_account_id = data.bank_account_id
+        if is_prepayment_offset_payment_method(data.payment_method):
+            bank_account = None
+            bank_account_id = None
+
         payment_payload = {
             "tenant_id": tenant_id,
             "payment_code": code,
@@ -155,8 +171,8 @@ async def create_payment(
             "unsettled_amount": data.total_amount,
             "payment_date": data.payment_date,
             "payment_method": data.payment_method,
-            "bank_account": data.bank_account,
-            "bank_account_id": data.bank_account_id,
+            "bank_account": bank_account,
+            "bank_account_id": bank_account_id,
             "counterparty_account_name": data.counterparty_account_name,
             "counterparty_bank_name": data.counterparty_bank_name,
             "counterparty_bank_account": data.counterparty_bank_account,
@@ -346,6 +362,7 @@ async def list_payment_application_pull_candidates(
     limit: int = Query(20, ge=1, le=100),
     keyword: Optional[str] = Query(None),
     supplier_id: Optional[int] = Query(None),
+    application_kind: Optional[str] = Query(None, description="prepayment|goods"),
     _auth: object = Depends(require_permission_codes("kuaicaiwu:payment:read")),
     tenant_id: int = Depends(get_current_tenant),
 ) -> Dict[str, Any]:
@@ -355,7 +372,33 @@ async def list_payment_application_pull_candidates(
         limit=limit,
         keyword=keyword,
         supplier_id=supplier_id,
+        application_kind=application_kind,
     )
+
+
+@router.get(
+    "/from-purchase-order/{purchase_order_id}/pull-preview",
+    summary="Preview pull prepayment payment lines from purchase order",
+)
+async def preview_pull_payment_from_purchase_order(
+    purchase_order_id: int = Path(..., description="采购订单ID"),
+    _auth: object = Depends(require_permission_codes("kuaicaiwu:payment:read")),
+    tenant_id: int = Depends(get_current_tenant),
+) -> Dict[str, Any]:
+    from infra.exceptions.exceptions import NotFoundError
+
+    try:
+        return await payment_pull_service.preview_pull_from_purchase_order(
+            tenant_id=tenant_id,
+            purchase_order_id=purchase_order_id,
+        )
+    except NotFoundError as e:
+        raise _http_exception_with_trace(
+            404,
+            str(e),
+            f"/payments/from-purchase-order/{purchase_order_id}/pull-preview",
+            tenant_id,
+        ) from e
 
 
 @router.get(
@@ -412,7 +455,11 @@ async def update_payment(
         assert_voucher_correction_allowed(payment, action="update")
     except BusinessLogicError as exc:
         raise _http_exception_with_trace(400, str(exc), "/payments/{id}", tenant_id) from exc
-    from apps.kuaizhizao.finance.constants.payment_method import assert_payment_voucher_payee_fields
+    from apps.kuaizhizao.finance.constants.payment_method import (
+        assert_payment_voucher_payee_fields,
+        assert_prepayment_offset_payment_contract,
+        is_prepayment_offset_payment_method,
+    )
 
     update_data = data.model_dump(exclude_unset=True)
     method = update_data.get("payment_method", payment.payment_method)
@@ -433,6 +480,22 @@ async def update_payment(
     except FinanceValidationError as exc:
         raise _http_exception_with_trace(400, str(exc), "/payments/{id}", tenant_id) from exc
     pull_lines = update_data.pop("pull_lines", None)
+    if is_prepayment_offset_payment_method(method):
+        update_data["bank_account"] = None
+        update_data["bank_account_id"] = None
+    try:
+        effective_pull = pull_lines if pull_lines is not None else None
+        if effective_pull is None and is_prepayment_offset_payment_method(method):
+            effective_pull = await payment_pull_service.list_pull_lines_for_payment(
+                tenant_id, int(payment.id), enrich_max=False
+            )
+        assert_prepayment_offset_payment_contract(
+            payment_method=method,
+            settlement_type=settlement,
+            pull_lines=effective_pull,
+        )
+    except FinanceValidationError as exc:
+        raise _http_exception_with_trace(400, str(exc), "/payments/{id}", tenant_id) from exc
     if "total_amount" in update_data:
         total = update_data["total_amount"]
         update_data["settled_amount"] = 0
@@ -453,6 +516,9 @@ async def update_payment(
                 pull_lines=pull_lines,
                 total_amount=effective_total,
                 operator_id=current_user.id,
+                settlement_type=str(
+                    update_data.get("settlement_type", payment.settlement_type) or "normal"
+                ),
             )
         else:
             await payment_pull_service.clear_payment_pull_sources(tenant_id, int(payment.id))

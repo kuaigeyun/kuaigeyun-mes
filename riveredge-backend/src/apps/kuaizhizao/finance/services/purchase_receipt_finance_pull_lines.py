@@ -75,18 +75,80 @@ def _kind_for_pull(occupancy_kind: str) -> str:
     raise ValidationError(f"不支持的行占用类型: {occupancy_kind}")
 
 
+async def _purchase_receipt_line_gross_by_item_id(
+    tenant_id: int,
+    receipt_id: int,
+) -> Tuple[Any, List[Any], Dict[int, Decimal], Dict[int, Decimal]]:
+    """入库行未税与价税合计分摊（与 purchase_settlement / 应付上限同源）。"""
+    from apps.kuaizhizao.models.purchase_receipt import PurchaseReceipt
+    from apps.kuaizhizao.models.purchase_receipt_item import PurchaseReceiptItem
+    from apps.kuaizhizao.models.purchase_order import PurchaseOrderItem
+    from apps.kuaizhizao.finance.services.purchase_settlement import (
+        compute_purchase_receipt_settlement_gross_from_lines,
+        proportional_line_gross,
+        resolve_purchase_receipt_line_excl_amount,
+    )
+
+    receipt = await PurchaseReceipt.get_or_none(tenant_id=tenant_id, id=receipt_id)
+    items = await PurchaseReceiptItem.filter(
+        tenant_id=tenant_id,
+        receipt_id=receipt_id,
+        deleted_at__isnull=True,
+    ).order_by("id").all()
+    poi_ids = {
+        int(i.purchase_order_item_id or 0)
+        for i in items
+        if int(i.purchase_order_item_id or 0) > 0
+    }
+    poi_by_id: Dict[int, Any] = {}
+    if poi_ids:
+        for poi in await PurchaseOrderItem.filter(tenant_id=tenant_id, id__in=list(poi_ids)):
+            poi_by_id[int(poi.id)] = poi
+
+    header_excl = Decimal("0")
+    line_excl_by_id: Dict[int, Decimal] = {}
+    for item in items:
+        qty = Decimal(str(item.receipt_quantity or 0))
+        unit_price = Decimal(str(item.unit_price or 0))
+        poi_id = int(item.purchase_order_item_id or 0) or None
+        line_excl = resolve_purchase_receipt_line_excl_amount(
+            receipt_quantity=qty,
+            unit_price=unit_price,
+            purchase_order_item_id=poi_id,
+            line_total_amount=_q_money(item.total_amount or 0),
+            poi_by_id=poi_by_id,
+        )
+        line_excl = _q_money(line_excl)
+        line_excl_by_id[int(item.id)] = line_excl
+        header_excl += line_excl
+    header_excl = _q_money(header_excl)
+    header_gross = (
+        compute_purchase_receipt_settlement_gross_from_lines(receipt, items, poi_by_id)
+        if receipt is not None and items
+        else Decimal("0")
+    )
+
+    line_gross_by_id: Dict[int, Decimal] = {}
+    for item in items:
+        item_id = int(item.id)
+        line_excl = line_excl_by_id[item_id]
+        line_gross_by_id[item_id] = proportional_line_gross(line_excl, header_excl, header_gross)
+
+    return receipt, items, line_excl_by_id, line_gross_by_id
+
+
 async def build_purchase_receipt_finance_detail_lines(
     tenant_id: int,
     receipt_id: int,
     occupancy_kind: str,
 ) -> List[Dict[str, Any]]:
-    from apps.kuaizhizao.models.purchase_receipt import PurchaseReceipt
-    from apps.kuaizhizao.models.purchase_receipt_item import PurchaseReceiptItem
     from apps.kuaizhizao.finance.services.purchase_settlement import (
         normalize_po_tax_rate_to_percent,
     )
 
-    receipt = await PurchaseReceipt.get_or_none(tenant_id=tenant_id, id=receipt_id)
+    receipt, items, line_excl_by_id, line_gross_by_id = await _purchase_receipt_line_gross_by_item_id(
+        tenant_id, receipt_id
+    )
     tax_pct = normalize_po_tax_rate_to_percent(
         getattr(receipt, "tax_rate", None) if receipt else None
     )
@@ -95,33 +157,28 @@ async def build_purchase_receipt_finance_detail_lines(
     svc = PurchaseReceiptLineFinanceOccupancyService()
     occupied = await svc._sum_occupied_by_item(tenant_id, receipt_id, kind)
 
-    items = await PurchaseReceiptItem.filter(
-        tenant_id=tenant_id,
-        receipt_id=receipt_id,
-        deleted_at__isnull=True,
-    ).order_by("id").all()
-
     lines: List[Dict[str, Any]] = []
     for idx, item in enumerate(items, start=1):
-        line_amt = _q_money(item.total_amount or 0)
-        occ = occupied.get(int(item.id), Decimal("0"))
-        max_push = _q_money(line_amt - occ)
+        item_id = int(item.id)
+        line_excl = line_excl_by_id[item_id]
+        line_gross = line_gross_by_id[item_id]
+        occ = occupied.get(item_id, Decimal("0"))
+        max_push = _q_money(line_gross - occ)
         if max_push < 0:
             max_push = Decimal("0")
         line_qty = _q_qty(item.receipt_quantity or 0)
         stored_unit = Decimal(str(item.unit_price or 0))
         inv = enrich_standard_invoice_line_fields(
-            line_excl=line_amt,
+            line_excl=line_excl,
             tax_rate_percent=tax_pct,
             quantity=line_qty,
             stored_unit_price_excl=stored_unit if stored_unit > 0 else None,
         )
-        unit_price = Decimal(str(inv["unit_price"]))
-        if unit_price > 0 and max_push > 0:
-            max_push_qty = _q_qty(max_push / unit_price)
+        if line_gross > 0 and max_push > 0 and line_qty > 0:
+            max_push_qty = _q_qty((max_push / line_gross) * line_qty)
             if max_push_qty > line_qty:
                 max_push_qty = line_qty
-        elif max_push == line_amt and line_amt > 0:
+        elif max_push == line_gross and line_gross > 0:
             max_push_qty = line_qty
         else:
             max_push_qty = Decimal("0")
@@ -210,13 +267,12 @@ async def build_slices_from_pull_receipt_line_selections(
         if not item:
             raise ValidationError(f"入库明细不存在: {item_id}")
 
-        unit_price = Decimal(str(item.unit_price or 0))
         line_qty = _q_qty(item.receipt_quantity or 0)
-        if unit_price > 0:
-            take_qty = _q_qty(amt / unit_price)
+        if cap > 0 and amt > 0 and line_qty > 0:
+            take_qty = _q_qty((amt / cap) * line_qty)
             if take_qty > line_qty:
                 take_qty = line_qty
-        elif amt == cap:
+        elif amt == cap and line_qty > 0:
             take_qty = line_qty
         else:
             take_qty = Decimal("0")
@@ -337,6 +393,9 @@ async def build_invoice_detail_lines_from_payable(
         normalize_po_tax_rate_to_percent,
     )
 
+    _, _all_items, line_excl_by_id, line_gross_by_id = await _purchase_receipt_line_gross_by_item_id(
+        tenant_id, receipt_id
+    )
     receipt = await PurchaseReceipt.get_or_none(tenant_id=tenant_id, id=receipt_id)
     tax_pct = normalize_po_tax_rate_to_percent(
         getattr(receipt, "tax_rate", None) if receipt else None
@@ -372,27 +431,27 @@ async def build_invoice_detail_lines_from_payable(
         item = item_by_id.get(item_id)
         if not item:
             continue
-        line_amt = _q_money(item.total_amount or 0)
+        line_excl = line_excl_by_id.get(item_id, Decimal("0"))
+        line_gross = line_gross_by_id.get(item_id, Decimal("0"))
         occ_inv = invoice_occupied.get(item_id, Decimal("0"))
         payable_slice = _q_money(row.amount)
-        line_remain = _q_money(line_amt - occ_inv)
+        line_remain = _q_money(line_gross - occ_inv)
         if line_remain < 0:
             line_remain = Decimal("0")
         max_push = payable_slice if payable_slice <= line_remain else line_remain
         line_qty = _q_qty(item.receipt_quantity or 0)
         stored_unit = Decimal(str(item.unit_price or 0))
         inv = enrich_standard_invoice_line_fields(
-            line_excl=line_amt,
+            line_excl=line_excl,
             tax_rate_percent=tax_pct,
             quantity=line_qty,
             stored_unit_price_excl=stored_unit if stored_unit > 0 else None,
         )
-        unit_price = Decimal(str(inv["unit_price"]))
-        if unit_price > 0 and max_push > 0:
-            max_push_qty = _q_qty(max_push / unit_price)
+        if line_gross > 0 and max_push > 0 and line_qty > 0:
+            max_push_qty = _q_qty((max_push / line_gross) * line_qty)
             if max_push_qty > line_qty:
                 max_push_qty = line_qty
-        elif max_push == line_amt and line_amt > 0:
+        elif max_push == line_gross and line_gross > 0:
             max_push_qty = line_qty
         else:
             max_push_qty = Decimal("0")

@@ -293,6 +293,7 @@ export const paymentService = {
     limit?: number;
     keyword?: string;
     supplier_id?: number;
+    application_kind?: 'prepayment' | 'goods';
   }) =>
     apiRequest<{ data: PaymentPullCandidate[]; total: number; success: boolean }>(
       `${PAYMENT_API}/pull-candidates/payment-applications`,
@@ -302,6 +303,12 @@ export const paymentService = {
   previewPullFromPaymentApplication: async (applicationId: number) =>
     apiRequest<PaymentPullPreview>(
       `${PAYMENT_API}/from-payment-application/${applicationId}/pull-preview`,
+      { method: 'GET' },
+    ),
+
+  previewPullFromPurchaseOrder: async (purchaseOrderId: number) =>
+    apiRequest<PaymentPullPreview>(
+      `${PAYMENT_API}/from-purchase-order/${purchaseOrderId}/pull-preview`,
       { method: 'GET' },
     ),
 };

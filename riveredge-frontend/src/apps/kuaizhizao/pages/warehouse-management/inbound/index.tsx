@@ -120,6 +120,7 @@ import InboundQuickPullModals, {
 import type {
   InboundPullEntryNavigationState,
   PurchaseReceiptEntryHandoff,
+  PurchaseReceiptPoComposePayload,
 } from './inboundPullEntryTypes';
 import { fetchInboundHubList } from './inboundListAggregate';
 import { fetchInboundHubDetail } from './inboundHubDetail';
@@ -608,6 +609,9 @@ const InboundPage: React.FC<InboundHubPageProps> = ({
   );
   const inboundPerms = useResourcePermissions(permissionResource);
   const [purchaseReceiptCreateOpen, setPurchaseReceiptCreateOpen] = useState(false);
+  const [purchaseReceiptPoCompose, setPurchaseReceiptPoCompose] =
+    useState<PurchaseReceiptPoComposePayload | null>(null);
+  const handledPoComposeKeyRef = useRef<string | null>(null);
   const [finishedGoodsReceiptCreateOpen, setFinishedGoodsReceiptCreateOpen] = useState(false);
   const [productionBlankReceiptKind, setProductionBlankReceiptKind] = useState<
     'finished_goods' | 'semi_finished_goods'
@@ -878,6 +882,8 @@ const InboundPage: React.FC<InboundHubPageProps> = ({
 
   const handleEditModalClose = useCallback(() => {
     setEditModalRecord(null);
+    setPurchaseReceiptPoCompose(null);
+    setPurchaseReceiptCreateOpen(false);
   }, []);
 
   const handleEditModalSuccess = useCallback(() => {
@@ -943,15 +949,19 @@ const InboundPage: React.FC<InboundHubPageProps> = ({
     if (record.receipt_type === 'purchase') {
       pendingConfirmRecordRef.current = record;
       pendingConfirmHandoffRef.current = purchaseReceiptHandoff;
-      setIqcReviewPurchaseReceiptId(record.id);
-      setIqcReviewEnsure(null);
-      setIqcReviewOpen(true);
       setIqcReviewLoading(true);
       try {
         const ensure = await fetchPurchaseReceiptIqcEnsure(record.id);
+        if (!ensure.requires_iqc) {
+          pendingConfirmRecordRef.current = null;
+          pendingConfirmHandoffRef.current = undefined;
+          await executeStoredInboundConfirm(record);
+          return;
+        }
+        setIqcReviewPurchaseReceiptId(record.id);
         setIqcReviewEnsure(ensure);
+        setIqcReviewOpen(true);
       } catch (e: any) {
-        setIqcReviewOpen(false);
         pendingConfirmRecordRef.current = null;
         pendingConfirmHandoffRef.current = undefined;
         messageApi.error(
@@ -1104,6 +1114,19 @@ const InboundPage: React.FC<InboundHubPageProps> = ({
     pendingConfirmRecordRef.current = null;
     pendingConfirmHandoffRef.current = undefined;
   };
+
+  useEffect(() => {
+    const compose = (location.state as InboundPullEntryNavigationState | null)
+      ?.purchaseReceiptPoCompose;
+    if (compose?.purchaseOrderId) {
+      const key = `po:${compose.purchaseOrderId}:${JSON.stringify(compose.quantities)}`;
+      if (handledPoComposeKeyRef.current !== key) {
+        handledPoComposeKeyRef.current = key;
+        navigate(`${location.pathname}${location.search}`, { replace: true, state: null });
+        setPurchaseReceiptPoCompose(compose);
+      }
+    }
+  }, [location.pathname, location.search, location.state, navigate]);
 
   useEffect(() => {
     const dc = (location.state as InboundPullEntryNavigationState | null)?.inboundDirectConfirm;
@@ -2387,6 +2410,10 @@ const InboundPage: React.FC<InboundHubPageProps> = ({
       <InboundQuickPullModals
         ref={quickPullRef}
         onSuccess={(result) => {
+          if (result?.purchaseReceiptPoCompose?.purchaseOrderId) {
+            setPurchaseReceiptPoCompose(result.purchaseReceiptPoCompose);
+            return;
+          }
           invalidateMenuBadgeCounts();
           actionRef.current?.reload();
           const editId = Number(result?.editPurchaseReceiptId);
@@ -2612,21 +2639,34 @@ const InboundPage: React.FC<InboundHubPageProps> = ({
         }}
       />
       <PurchaseReceiptCreateModal
-        open={purchaseReceiptCreateOpen || editModalRecord?.receipt_type === 'purchase'}
+        open={
+          purchaseReceiptCreateOpen ||
+          purchaseReceiptPoCompose != null ||
+          editModalRecord?.receipt_type === 'purchase'
+        }
         receiptId={
-          purchaseReceiptCreateOpen
+          purchaseReceiptCreateOpen || purchaseReceiptPoCompose != null
             ? null
             : editModalRecord?.receipt_type === 'purchase'
               ? editModalRecord.id ?? null
               : null
         }
+        poCompose={purchaseReceiptPoCompose}
         onClose={() => {
-          setPurchaseReceiptCreateOpen(false);
           if (editModalRecord?.receipt_type === 'purchase') {
             handleEditModalClose();
+            return;
           }
+          setPurchaseReceiptCreateOpen(false);
+          setPurchaseReceiptPoCompose(null);
         }}
         onSuccess={() => {
+          if (purchaseReceiptPoCompose != null) {
+            setPurchaseReceiptPoCompose(null);
+            invalidateMenuBadgeCounts();
+            actionRef.current?.reload();
+            return;
+          }
           if (!purchaseReceiptCreateOpen && editModalRecord?.receipt_type === 'purchase') {
             handleEditModalSuccess();
             return;

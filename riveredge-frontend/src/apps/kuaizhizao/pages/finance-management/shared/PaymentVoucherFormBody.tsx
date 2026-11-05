@@ -23,12 +23,16 @@ import {
   financeAmountDigitFieldProps,
 } from '../../../utils/financeFormLayout';
 import {
+  BANK_TRANSFER_PAYMENT_METHOD,
   EMPLOYEE_ADVANCE_PAYMENT_METHOD,
+  PREPAYMENT_OFFSET_PAYMENT_METHOD,
   hidesSupplierPayeeAccount,
+  isPrepaymentOffsetPaymentMethod,
 } from '../../../utils/financeSharedOptions';
 import { PaymentAdvancePayeeField } from './PaymentAdvancePayeeField';
 import { PaymentCounterpartyFormSection } from './PaymentCounterpartyFormSection';
 import { UniTableDetail } from '../../../../../components/uni-table-detail';
+import { pullLinesCompatibleWithSettlementType } from './usePaymentVoucherFormLinePull';
 
 const P = 'app.kuaicaiwu.payment';
 
@@ -73,18 +77,57 @@ export function PaymentVoucherFormBody({
   const { t } = useTranslation();
   const form = ProForm.useFormInstance();
 
-  const onPaymentMethodChange = useCallback(
-    (method: string) => {
-      if (!form || !hidesSupplierPayeeAccount(method)) {
-        return;
+  const syncPullLinesAfterSettlementOrMethodChange = useCallback(
+    (settlementType: string) => {
+      if (!form) return;
+      const items = form.getFieldValue('pull_lines');
+      if (!pullLinesCompatibleWithSettlementType(items, settlementType)) {
+        form.setFieldsValue({ pull_lines: [] });
       }
-      form.setFieldsValue({
-        counterparty_account_name: undefined,
-        counterparty_bank_name: undefined,
-        counterparty_bank_account: undefined,
-      });
     },
     [form],
+  );
+
+  const onSettlementTypeChange = useCallback(
+    (value: string) => {
+      if (!form) return;
+      const next = String(value || 'normal').trim() || 'normal';
+      if (
+        next === 'prepayment' &&
+        isPrepaymentOffsetPaymentMethod(form.getFieldValue('payment_method'))
+      ) {
+        form.setFieldsValue({
+          payment_method: BANK_TRANSFER_PAYMENT_METHOD,
+          bank_account_id: undefined,
+          bank_account: undefined,
+        });
+      }
+      syncPullLinesAfterSettlementOrMethodChange(next);
+    },
+    [form, syncPullLinesAfterSettlementOrMethodChange],
+  );
+
+  const onPaymentMethodChange = useCallback(
+    (method: string) => {
+      if (!form) return;
+      const normalized = String(method || '').trim();
+      if (isPrepaymentOffsetPaymentMethod(normalized)) {
+        form.setFieldsValue({
+          settlement_type: 'normal',
+          bank_account_id: undefined,
+          bank_account: undefined,
+        });
+        syncPullLinesAfterSettlementOrMethodChange('normal');
+      }
+      if (hidesSupplierPayeeAccount(normalized)) {
+        form.setFieldsValue({
+          counterparty_account_name: undefined,
+          counterparty_bank_name: undefined,
+          counterparty_bank_account: undefined,
+        });
+      }
+    },
+    [form, syncPullLinesAfterSettlementOrMethodChange],
   );
 
   const prepaymentSettlementField =
@@ -215,36 +258,71 @@ export function PaymentVoucherFormBody({
               />
             </Col>
           ) : null}
-          <Col span={8}>
-            <ProFormSelect
-              name="payment_method"
-              label={t(`${P}.col.paymentMethod`)}
-              options={paymentMethodOptions}
-              rules={[{ required: true, message: t(`${P}.selectPaymentMethod`) }]}
-              placeholder={t(`${P}.selectPaymentMethod`)}
-              fieldProps={{
-                onChange: (value: string) => onPaymentMethodChange(String(value ?? '')),
-              }}
-            />
-          </Col>
+          <ProFormDependency name={['settlement_type']}>
+            {({ settlement_type: settlementType }) => {
+              const st = String(settlementType || 'normal').trim() || 'normal';
+              const methodOptions =
+                st === 'prepayment'
+                  ? paymentMethodOptions.filter(
+                      (o) => o.value !== PREPAYMENT_OFFSET_PAYMENT_METHOD,
+                    )
+                  : paymentMethodOptions;
+              return (
+                <Col span={8}>
+                  <ProFormSelect
+                    name="payment_method"
+                    label={t(`${P}.col.paymentMethod`)}
+                    options={methodOptions}
+                    rules={[{ required: true, message: t(`${P}.selectPaymentMethod`) }]}
+                    placeholder={t(`${P}.selectPaymentMethod`)}
+                    fieldProps={{
+                      onChange: (value: string) => onPaymentMethodChange(String(value ?? '')),
+                    }}
+                  />
+                </Col>
+              );
+            }}
+          </ProFormDependency>
           {fixedSettlementType === 'prepayment' ? null : (
-            <Col span={8}>
-              <ProFormItem
-                name="settlement_type"
-                label={t(`${P}.settlementType.label`)}
-                initialValue="normal"
-                rules={[{ required: true }]}
-              >
-                <ThemedSegmented
-                  className="form-field-segmented"
-                  style={{ width: 'fit-content', maxWidth: '100%' }}
-                  options={settlementTypeOptions.map((o) => ({
-                    label: o.label,
-                    value: o.value,
-                  }))}
-                />
-              </ProFormItem>
-            </Col>
+            <ProFormDependency name={['payment_method']}>
+              {({ payment_method: payMethod }) => {
+                const prepayOffsetLocked = isPrepaymentOffsetPaymentMethod(payMethod);
+                if (prepayOffsetLocked) {
+                  return (
+                    <>
+                      <ProFormText name="settlement_type" hidden initialValue="normal" />
+                      <Col span={8}>
+                        <ProFormItem label={t(`${P}.settlementType.label`)}>
+                          <Typography.Text>
+                            {t('app.kuaicaiwu.payment.settlementType.normal')}
+                          </Typography.Text>
+                        </ProFormItem>
+                      </Col>
+                    </>
+                  );
+                }
+                return (
+                  <Col span={8}>
+                    <ProFormItem
+                      name="settlement_type"
+                      label={t(`${P}.settlementType.label`)}
+                      initialValue="normal"
+                      rules={[{ required: true }]}
+                    >
+                      <ThemedSegmented
+                        className="form-field-segmented"
+                        style={{ width: 'fit-content', maxWidth: '100%' }}
+                        options={settlementTypeOptions.map((o) => ({
+                          label: o.label,
+                          value: o.value,
+                        }))}
+                        onChange={(value) => onSettlementTypeChange(String(value ?? 'normal'))}
+                      />
+                    </ProFormItem>
+                  </Col>
+                );
+              }}
+            </ProFormDependency>
           )}
           <ProFormDependency name={['payment_method']}>
             {({ payment_method: method }) =>
@@ -259,25 +337,42 @@ export function PaymentVoucherFormBody({
       )}
 
       {showPullLines && pullLineColumns ? (
-        <UniTableDetail
-          name="pull_lines"
-          title={t(`${P}.pullLines.sectionTitle`)}
-          required={false}
-          disabledAdd
-          headerExtra={pullLineHeaderExtra}
-          columns={pullLineColumns}
-        />
+        <>
+          <UniTableDetail
+            name="pull_lines"
+            title={t(`${P}.pullLines.sectionTitle`)}
+            required={false}
+            disabledAdd
+            headerExtra={pullLineHeaderExtra}
+            columns={pullLineColumns}
+          />
+          <ProFormDependency name={['payment_method']}>
+            {({ payment_method: method }) =>
+              isPrepaymentOffsetPaymentMethod(method) ? (
+                <Typography.Paragraph type="secondary" style={{ marginTop: 4, marginBottom: 8 }}>
+                  {t(`${P}.pullLines.prepaymentOffsetHint`)}
+                </Typography.Paragraph>
+              ) : null
+            }
+          </ProFormDependency>
+        </>
       ) : null}
 
-      <LedgerAccountFormFields
-        accounts={bankAccounts}
-        accountLabel={t(`${P}.outBankAccount`)}
-        noteLabel={t(`${P}.outAccountNote`)}
-        omitColProps
-        rowNestedSpans={{ account: 8, note: 8 }}
-        acceptanceNoteDirection="payable"
-        partnerFieldName="supplier_id"
-      />
+      <ProFormDependency name={['payment_method']}>
+        {({ payment_method: method }) =>
+          isPrepaymentOffsetPaymentMethod(method) ? null : (
+            <LedgerAccountFormFields
+              accounts={bankAccounts}
+              accountLabel={t(`${P}.outBankAccount`)}
+              noteLabel={t(`${P}.outAccountNote`)}
+              omitColProps
+              rowNestedSpans={{ account: 8, note: 8 }}
+              acceptanceNoteDirection="payable"
+              partnerFieldName="supplier_id"
+            />
+          )
+        }
+      </ProFormDependency>
 
       {hideCounterpartySection ? null : <PaymentCounterpartyFormSection />}
 

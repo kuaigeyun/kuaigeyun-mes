@@ -4109,6 +4109,10 @@ export default {
   'pages.dashboard.updateLog.entries.qms-system-document-circulation-tabs-r01.title': '体系文件受控副本分 Tab 登记',
   'pages.dashboard.updateLog.entries.qms-system-document-circulation-tabs-r01.description':
     '发放、回收与宣贯改为独立页签，弹窗标题改为受控副本，未回收份数仅在发放与回收页展示。',
+  'pages.dashboard.updateLog.entries.funide-oa-deliverables-menu-rename-r01.title':
+    '电子/结构菜单改为图纸文档',
+  'pages.dashboard.updateLog.entries.funide-oa-deliverables-menu-rename-r01.description':
+    '研发电子下「电子交付物」、研发结构下「结构交付物」分别更名为「电子图纸文档」「结构图纸文档」；路径与页面能力不变。',
   'pages.dashboard.updateLog.entries.funide-oa-qms-circulation-tabs-r01.title': '体系文件受控副本分 Tab 登记',
   'pages.dashboard.updateLog.entries.funide-oa-qms-circulation-tabs-r01.description':
     '与快制造一致，发放、回收与宣贯分开展示，便于按业务登记与查阅。',
@@ -7661,7 +7665,7 @@ export default {
   'app.funide-oa.menu.r04.sampleProcess': '样品加工',
   'app.funide-oa.menu.r05.complaints': '质量投诉',
   'app.funide-oa.menu.r05.complaintAnalysis': '投诉月度分析',
-  'app.funide-oa.menu.r06.deliverables': '电子交付物',
+  'app.funide-oa.menu.r06.deliverables': '电子图纸文档',
   'app.funide-oa.menu.r06.productFirmwares': '产品固件',
   'app.funide-oa.productFirmware.fields.softwareItemCode': '软件12位编码',
   'app.funide-oa.productFirmware.fields.softwareItemCodePlaceholder': '请输入软件12位编码',
@@ -7670,7 +7674,7 @@ export default {
   'app.funide-oa.productFirmware.messages.softwareItemCodeMaxLength': '软件12位编码不能超过50个字符',
   'app.funide-oa.productFirmware.messages.softwareDescriptionMaxLength': '软件描述不能超过200个字符',
   'app.funide-oa.menu.r06.productionFiles': '生产软件',
-  'app.funide-oa.menu.docControl.deliverables': '结构交付物',
+  'app.funide-oa.menu.docControl.deliverables': '结构图纸文档',
   'app.funide-oa.menu.r07.annualLabPlans': '年度例试计划',
   'app.funide-oa.menu.r08.trialFlows': '试流单',
   'app.funide-oa.menu.r08.prototypeBuild': '样机制作书',
@@ -10415,7 +10419,7 @@ export default {
   'app.kuaizhizao.paymentApplication.pullFromPoNotSelectable':
     '该采购订单当前不可创建付款申请，请确认已审核或已确认且仍有可请款额度',
   'app.kuaizhizao.paymentApplication.pullFromPoHint':
-    '已审核或已确认的采购订单可直接关联；有预付计划时按预付额度，否则按订单总额减已请款',
+    '已审核或已确认的采购订单可直接关联；有预付计划时按预付额度，否则按订单总额减已请款。可多选同一供应商多张订单合并为一张付款申请',
   'app.kuaizhizao.paymentApplication.pullSourceNotSelectable': '该来源单据当前不可创建付款申请',
   'app.kuaizhizao.paymentApplication.pullStatementNotConfirmed': '仅已确认或已发送的供应商对账单可创建付款申请',
   'app.kuaizhizao.paymentApplication.otherExpenseNoPayable': '该其他费用支出尚未生成应付单，请先审核',
@@ -13701,6 +13705,7 @@ export default {
   'app.kuaizhizao.purchaseOrder.createSubmitAutoApproved': '采购订单已创建并提交，已自动审核通过',
   'app.kuaizhizao.purchaseOrder.createSubmitPending': '采购订单已创建并提交审核',
   'app.kuaizhizao.purchaseOrder.saveSubmitFailed': '保存成功，但提交失败：{{message}}。您可在列表中点击「提交审核」重试。',
+  'app.kuaizhizao.purchaseOrder.submitNotDraft': '只能提交草稿状态的订单',
   'app.kuaizhizao.purchaseOrder.saveDraft': '保存为草稿',
   'app.kuaizhizao.purchaseOrder.createAndSubmit': '创建并提交',
   'app.kuaizhizao.purchaseOrder.saveAndSubmit': '保存并提交',
@@ -17412,6 +17417,9 @@ export default {
   'app.kuaizhizao.warehouseInbound.pull.canCreate': '可创建',
   'app.kuaizhizao.warehouseInbound.pull.gateStatus': '可取单状态',
   'app.kuaizhizao.warehouseInbound.pull.po.ok': '创建采购入库单',
+  'app.kuaizhizao.warehouseInbound.pull.po.continueToEdit': '下一步',
+  'app.kuaizhizao.warehouseInbound.pull.po.composeHint':
+    '确认后将打开入库单编辑窗口，请在编辑窗口选择入库仓库、库位等信息后再保存创建。',
   'app.kuaizhizao.warehouseInbound.pull.po.sourceDocPlaceholder': '按采购订单筛选',
   'app.kuaizhizao.warehouseInbound.pull.po.loadSourceFailed': '加载采购订单失败',
   'app.kuaizhizao.warehouseInbound.pull.receiptNotice.ok': '创建采购入库单',
@@ -17488,6 +17496,12 @@ export default {
   'app.kuaizhizao.documentAction.purchase_invoice.pull_from_purchase_order.label': '从采购订单创建采购发票',
   'app.kuaizhizao.documentAction.purchase_invoice.pull_from_purchase_order.source': '采购订单',
   'app.kuaizhizao.documentAction.purchase_invoice.pull_from_purchase_order.target': '采购发票',
+  'app.kuaizhizao.documentAction.purchase_invoice.pull_from_purchase_receipt.label': '从采购入库创建采购发票',
+  'app.kuaizhizao.documentAction.purchase_invoice.pull_from_purchase_receipt.source': '采购入库',
+  'app.kuaizhizao.documentAction.purchase_invoice.pull_from_purchase_receipt.target': '采购发票',
+  'app.kuaizhizao.documentAction.purchase_invoice.pull_from_payable.label': '从应付单创建采购发票',
+  'app.kuaizhizao.documentAction.purchase_invoice.pull_from_payable.source': '应付单',
+  'app.kuaizhizao.documentAction.purchase_invoice.pull_from_payable.target': '采购发票',
   'app.kuaizhizao.documentAction.payment_application.pull_from_payable.label': '从应付单创建付款申请单',
   'app.kuaizhizao.documentAction.payment_application.pull_from_payable.source': '应付单',
   'app.kuaizhizao.documentAction.payment_application.pull_from_payable.target': '付款申请单',
@@ -17536,6 +17550,12 @@ export default {
   'app.kuaizhizao.documentAction.sales_invoice.pull_from_sales_order.label': '从销售订单创建销售发票',
   'app.kuaizhizao.documentAction.sales_invoice.pull_from_sales_order.source': '销售订单',
   'app.kuaizhizao.documentAction.sales_invoice.pull_from_sales_order.target': '销售发票',
+  'app.kuaizhizao.documentAction.sales_invoice.pull_from_sales_delivery.label': '从销售出库创建销售发票',
+  'app.kuaizhizao.documentAction.sales_invoice.pull_from_sales_delivery.source': '销售出库',
+  'app.kuaizhizao.documentAction.sales_invoice.pull_from_sales_delivery.target': '销售发票',
+  'app.kuaizhizao.documentAction.sales_invoice.pull_from_receivable.label': '从应收单创建销售发票',
+  'app.kuaizhizao.documentAction.sales_invoice.pull_from_receivable.source': '应收单',
+  'app.kuaizhizao.documentAction.sales_invoice.pull_from_receivable.target': '销售发票',
   'app.kuaizhizao.documentAction.sales_delivery.pull_from_sales_order.label': '从销售订单创建销售出库单',
   'app.kuaizhizao.documentAction.sales_delivery.pull_from_sales_order.source': '销售订单',
   'app.kuaizhizao.documentAction.sales_delivery.pull_from_sales_order.target': '销售出库单',
@@ -17669,6 +17689,9 @@ export default {
   'app.kuaizhizao.warehouseInbound.msg.finishedGoodsBlankCreated': '成品入库单已创建',
   'app.kuaizhizao.warehouseInbound.msg.semiFinishedGoodsBlankCreated': '半成品入库单已创建',
   'app.kuaizhizao.warehouseInbound.editPurchaseReceiptModal': '编辑采购入库单',
+  'app.kuaizhizao.warehouseInbound.composePurchaseReceiptModal': '编辑采购入库单',
+  'app.kuaizhizao.warehouseInbound.action.continueToEditPurchaseReceipt': '下一步：编辑入库单',
+  'app.kuaizhizao.warehouseInbound.poCompose.defaultNotes': '从采购订单 {{code}} 下推生成',
   'app.kuaizhizao.warehouseInbound.createLinesTitle': '入库明细',
   'app.kuaizhizao.warehouseInbound.selectSupplier': '请选择供应商',
   'app.kuaizhizao.warehouseInbound.selectSupplierOptional': '可选，请选择供应商',
@@ -18976,6 +18999,74 @@ export default {
     '采购订单下推预付付款单对齐付款单表单',
   'pages.dashboard.updateLog.entries.purchase-order-prepayment-payment-form-r01.description':
     '从采购订单创建预付付款单的预览改为与付款单取单一致的字段布局，可填写付款日期、方式、付款账户与备注，并带出订单预付款账户。',
+  'pages.dashboard.updateLog.entries.payment-application-pull-multi-supplier-r01.title':
+    '付款申请取单支持同供应商多选',
+  'pages.dashboard.updateLog.entries.payment-application-pull-multi-supplier-r01.description':
+    '从采购订单或采购入库创建付款申请时，可多选同一供应商多张来源单，合并生成一张付款申请；不同供应商混选会提示须同一供应商。',
+  'pages.dashboard.updateLog.entries.purchase-receipt-confirm-skip-iqc-r01.title':
+    '采购入库无需检验时不再弹来料检验确认',
+  'pages.dashboard.updateLog.entries.purchase-receipt-confirm-skip-iqc-r01.description':
+    '确认入库时若明细物料均不需要来料检验，直接进入确认流程，不再弹出「来料检验确认」窗口；仅存在需检验物料时才展示该窗口。',
+  'pages.dashboard.updateLog.entries.purchase-receipt-po-pull-compose-r01.title':
+    '采购订单取单开入库单先编辑后创建',
+  'pages.dashboard.updateLog.entries.purchase-receipt-po-pull-compose-r01.description':
+    '从采购订单加载入库明细时不再在取单表选择仓库，也不再先下推草稿再弹窗；确认后进入编辑窗口，保存时再创建入库单。',
+  'pages.dashboard.updateLog.entries.purchase-invoice-pull-create-nested-tx-r01.title':
+    '从入库创建采购发票不再请求超时',
+  'pages.dashboard.updateLog.entries.purchase-invoice-pull-create-nested-tx-r01.description':
+    '修复从采购入库加载创建采购发票时外层事务与创建逻辑二次开启事务导致的死锁，网关 25 秒超时或「服务器暂时不可用」。',
+  'pages.dashboard.updateLog.entries.po-receipt-compose-payable-r01.title':
+    '采购订单取单开入库单继承立账策略',
+  'pages.dashboard.updateLog.entries.po-receipt-compose-payable-r01.description':
+    '从采购订单取单生成采购入库草稿时，表单会回填订单上的立账策略与付款方式，保存时不再用组织默认覆盖后端已继承的值。',
+  'pages.dashboard.updateLog.entries.payment-form-pull-line-labels-r01.title':
+    '付款单弹窗内取单按钮文案修正',
+  'pages.dashboard.updateLog.entries.payment-form-pull-line-labels-r01.description':
+    '新建编辑付款单时，付款明细区改为「加载明细/选择待抵扣应付」等表述，不再误用「从应付单创建付款单」类列表下推文案。',
+  'pages.dashboard.updateLog.entries.payment-prepayment-offset-contract-r01.title':
+    '付款单预付抵扣与普通付款取单对齐',
+  'pages.dashboard.updateLog.entries.payment-prepayment-offset-contract-r01.description':
+    '选用预付抵扣时固定普通付款，仅可从应付或货款申请取明细；确认后按采购订单预付余额冲应付且不记银行出账，预付款结算不可选预付抵扣。',
+  'pages.dashboard.updateLog.entries.payment-prepayment-po-pull-lines-r01.title':
+    '预付款付款单可从采购订单取明细',
+  'pages.dashboard.updateLog.entries.payment-prepayment-po-pull-lines-r01.description':
+    '新建付款单且结算类型为预付款时，付款明细支持从采购订单按行加载预付款（与付款申请取单一致），预付类付款申请列表与货款分开筛选。',
+  'pages.dashboard.updateLog.entries.purchase-order-save-submit-race-r01.title':
+    '采购订单保存并提交防重复与状态复核',
+  'pages.dashboard.updateLog.entries.purchase-order-save-submit-race-r01.description':
+    '保存并提交时加互锁，提交前拉取最新状态；若订单已被提交或重复点击导致二次提交，不再误报「只能提交草稿」。',
+  'pages.dashboard.updateLog.entries.uni-input-number-relaxed-precision-r01.title':
+    '数字输入聚焦时不强制小数位',
+  'pages.dashboard.updateLog.entries.uni-input-number-relaxed-precision-r01.description':
+    '全站 InputNumber 在输入过程中不再即时格式化为固定小数位，避免闪动与误读；失焦后仍按字段 precision 量化。',
+  'pages.dashboard.updateLog.entries.purchase-invoice-pull-receipt-line-gross-r01.title':
+    '从采购入库开票行可开金额与价税合计一致',
+  'pages.dashboard.updateLog.entries.purchase-invoice-pull-receipt-line-gross-r01.description':
+    '取单预览中入库明细的「可开票」「本次开票」改为价税合计，与表头单据金额及提交校验一致；明细列仍展示未税金额与税额。',
+  'pages.dashboard.updateLog.entries.sales-invoice-wording-unify-r01.title':
+    '销售发票文案统一为「销售发票」',
+  'pages.dashboard.updateLog.entries.sales-invoice-wording-unify-r01.description':
+    '财务管理中登记、取单、下推、审核与全链路单据类型展示不再混用「销项发票」，与菜单「销售发票」一致；销项金额、销项税额与红字销项等税务用语不变。',
+  'pages.dashboard.updateLog.entries.purchase-invoice-wording-unify-r01.title':
+    '采购发票文案统一为「采购发票」',
+  'pages.dashboard.updateLog.entries.purchase-invoice-wording-unify-r01.description':
+    '财务管理中登记、取单、下推、审核与全链路单据类型展示不再混用「进项发票」，与菜单「采购发票」一致；进项认证、进项税额等税务用语不变。',
+  'pages.dashboard.updateLog.entries.purchase-invoice-pull-receipt-gross-amount-r01.title':
+    '从采购入库创建采购发票列表金额为价税合计',
+  'pages.dashboard.updateLog.entries.purchase-invoice-pull-receipt-gross-amount-r01.description':
+    '取单弹窗中采购入库行的金额改为与预览、开票上限一致的价税合计，不再展示未税金额。',
+  'pages.dashboard.updateLog.entries.purchase-receipt-po-compose-before-post-r01.title':
+    '采购订单下推入库先编辑再保存',
+  'pages.dashboard.updateLog.entries.purchase-receipt-po-compose-before-post-r01.description':
+    '从采购订单创建采购入库时，取单页不再先下推或过账；确认数量与仓库后打开编辑弹窗，点击保存才生成草稿入库单，确认入库仍在列表执行。',
+  'pages.dashboard.updateLog.entries.sales-outbound-edit-deliverer-revert-r01.title':
+    '编辑销售出库时可正常改选出库人',
+  'pages.dashboard.updateLog.entries.sales-outbound-edit-deliverer-revert-r01.description':
+    '修复编辑弹窗里改选出库人后会被自动改回原值的问题；领料人/借用人等同字段一并稳定。',
+  'pages.dashboard.updateLog.entries.init-steps-skip-menu-sync-when-done-r01.title':
+    '登录后不再因初始化检查全量同步菜单而提示服务器不可用',
+  'pages.dashboard.updateLog.entries.init-steps-skip-menu-sync-when-done-r01.description':
+    '组织已完成初始化时，登录后的初始化步骤检查不再全量同步全部应用菜单；此前在定制应用等大菜单租户上易超过请求时限并弹出「服务器暂时不可用」。后台检查失败也不再误弹该窗；短时内多个 502/504 只提示一次。',
   'pages.dashboard.updateLog.entries.purchase-requisition-save-draft-button-r01.title':
     '采购申请新建页可保存为草稿',
   'pages.dashboard.updateLog.entries.purchase-requisition-save-draft-button-r01.description':
@@ -22762,7 +22853,7 @@ export default {
   'app.kuaicaiwu.receivable.detailNotFound': '未找到应收单',
   'app.kuaicaiwu.receivable.offsetBannerTitle': '销售退货冲减台账',
   'app.kuaicaiwu.receivable.offsetBannerDesc':
-    '本单由销售退货自动生成，用于客商往来贷方冲减，不是向客户收款的正向应收。请勿登记收款或从此单开蓝字销项发票；退款请走收款退款。',
+    '本单由销售退货自动生成，用于客商往来贷方冲减，不是向客户收款的正向应收。请勿登记收款或从此单开蓝字销售发票；退款请走收款退款。',
   'app.kuaicaiwu.receivable.offsetMarker': '退货冲减',
   'app.kuaicaiwu.receivable.col.offsetAmount': '冲减金额',
   'app.kuaicaiwu.receivable.col.nature': '单据性质',
@@ -22801,11 +22892,11 @@ export default {
   'app.kuaicaiwu.receivable.pullNoReceivableAmount': '源单无可应收金额',
   'app.kuaicaiwu.receivable.pullExceedMax': '应收金额不能超过可应收金额 ¥{{max}}',
   'app.kuaicaiwu.receivable.pullCreateSuccess': '已成功创建{{target}}',
-  'app.kuaicaiwu.receivable.createInvoice': '开具销项发票',
+  'app.kuaicaiwu.receivable.createInvoice': '开具销售发票',
   'app.kuaicaiwu.financePush.pushPayment': '下推付款单',
-  'app.kuaicaiwu.financePush.pushPurchaseInvoice': '下推进项发票',
+  'app.kuaicaiwu.financePush.pushPurchaseInvoice': '下推采购发票',
   'app.kuaicaiwu.financePush.pushReceipt': '下推收款单',
-  'app.kuaicaiwu.financePush.pushSalesInvoice': '下推销项发票',
+  'app.kuaicaiwu.financePush.pushSalesInvoice': '下推销售发票',
   'app.kuaicaiwu.financePush.pushReceiptRefund': '下推收款退款',
   'app.kuaicaiwu.financePush.pushPaymentRefund': '下推付款退款',
   'app.kuaicaiwu.financePush.noCreatePermission': '无{{target}}新建权限',
@@ -22817,13 +22908,13 @@ export default {
   'app.kuaicaiwu.mergeFinance.mergePayment': '合并付款',
   'app.kuaicaiwu.mergeFinance.mergePurchaseInvoice': '合并开票',
   'app.kuaicaiwu.mergeFinance.mergeReceiptTitle': '合并收款',
-  'app.kuaicaiwu.mergeFinance.mergeSalesInvoiceTitle': '合并开票（销项）',
+  'app.kuaicaiwu.mergeFinance.mergeSalesInvoiceTitle': '合并开销售发票',
   'app.kuaicaiwu.mergeFinance.mergePaymentTitle': '合并付款',
-  'app.kuaicaiwu.mergeFinance.mergePurchaseInvoiceTitle': '合并开票（进项）',
+  'app.kuaicaiwu.mergeFinance.mergePurchaseInvoiceTitle': '合并开采购发票',
   'app.kuaicaiwu.mergeFinance.mergeReceiptSuccess': '已创建收款单 {{code}}，合计 ¥{{amount}}',
-  'app.kuaicaiwu.mergeFinance.mergeSalesInvoiceSuccess': '已创建销项发票 {{code}}，合计 ¥{{amount}}',
+  'app.kuaicaiwu.mergeFinance.mergeSalesInvoiceSuccess': '已创建销售发票 {{code}}，合计 ¥{{amount}}',
   'app.kuaicaiwu.mergeFinance.mergePaymentSuccess': '已创建付款单 {{code}}，合计 ¥{{amount}}',
-  'app.kuaicaiwu.mergeFinance.mergePurchaseInvoiceSuccess': '已创建进项发票 {{code}}，合计 ¥{{amount}}',
+  'app.kuaicaiwu.mergeFinance.mergePurchaseInvoiceSuccess': '已创建采购发票 {{code}}，合计 ¥{{amount}}',
   'app.kuaicaiwu.mergeFinance.needSelection': '请先勾选单据',
   'app.kuaicaiwu.mergeFinance.sameCustomerRequired': '合并操作仅支持同一客户的应收单',
   'app.kuaicaiwu.mergeFinance.sameSupplierRequired': '合并操作仅支持同一供应商的应付单',
@@ -22864,7 +22955,7 @@ export default {
   'app.kuaicaiwu.receivable.capability.receipt.pull_from_receivable.sales_return_offset':
     '销售退货冲减应收不可加载正向收款',
   'app.kuaicaiwu.receivable.capability.sales_invoice.pull_from_receivable.sales_return_offset':
-    '销售退货冲减应收不可开蓝字销项发票',
+    '销售退货冲减应收不可开蓝字销售发票',
   'app.kuaicaiwu.payable.pageTitle': '应付账款',
   'app.kuaicaiwu.payable.entityName': '应付单',
   'app.kuaicaiwu.payable.createTitle': '新建应付单',
@@ -22878,7 +22969,7 @@ export default {
   'app.kuaicaiwu.payable.sourceDiagnosis.purchaseReceipt':
     '本应付来自采购入库确认，请核对入库单确认时间而非订单创建时间。',
   'app.kuaicaiwu.payable.sourceDiagnosis.purchaseInvoice':
-    '本应付来自进项发票自动立账路径，请核对发票创建/审核节点。',
+    '本应付来自采购发票自动立账路径，请核对发票创建/审核节点。',
   'app.kuaicaiwu.payable.col.sourceCode': '源单号',
   'app.kuaicaiwu.payable.col.paymentTerms': '付款条件',
   'app.kuaicaiwu.payable.col.invoiceStatus': '收票状态',
@@ -22901,7 +22992,7 @@ export default {
   'app.kuaicaiwu.payable.detailNotFound': '未找到应付单',
   'app.kuaicaiwu.payable.offsetBannerTitle': '采购退货冲减台账',
   'app.kuaicaiwu.payable.offsetBannerDesc':
-    '本单由采购退货自动生成，用于客商往来借方冲减，不是向供应商付款的正向应付。请勿登记付款或从此单开蓝字进项发票；退款请走付款退款。',
+    '本单由采购退货自动生成，用于客商往来借方冲减，不是向供应商付款的正向应付。请勿登记付款或从此单开蓝字采购发票；退款请走付款退款。',
   'app.kuaicaiwu.payable.offsetMarker': '红字应付',
   'app.kuaicaiwu.payable.col.offsetAmount': '冲减金额',
   'app.kuaicaiwu.payable.col.redPayableAmount': '红字应付金额',
@@ -22939,7 +23030,7 @@ export default {
   'app.kuaicaiwu.payable.pullNoPayableAmount': '源单无可应付金额',
   'app.kuaicaiwu.payable.pullExceedMax': '应付金额不能超过可应付金额 ¥{{max}}',
   'app.kuaicaiwu.payable.pullCreateSuccess': '已成功创建{{target}}',
-  'app.kuaicaiwu.payable.createInvoice': '开具进项发票',
+  'app.kuaicaiwu.payable.createInvoice': '开具采购发票',
   'app.kuaicaiwu.payable.pull.searchPlaceholder': '搜索订单号/入库单号/供应商',
   'app.kuaicaiwu.payable.pullCol.sourceCode': '源单号',
   'app.kuaicaiwu.payable.pullCol.sourceStatus': '源单状态',
@@ -23121,10 +23212,25 @@ export default {
   'app.kuaicaiwu.payment.pullLines.col.paymentAmount': '本次付款',
   'app.kuaicaiwu.payment.pullLines.sourcePayable': '应付账款',
   'app.kuaicaiwu.payment.pullLines.sourcePaymentApplication': '付款申请',
+  'app.kuaicaiwu.payment.pullLines.sourcePurchaseOrder': '采购订单预付款',
+  'app.kuaicaiwu.payment.pullLines.col.material': '物料',
   'app.kuaicaiwu.payment.pullLines.selectSupplierFirst': '请先选择供应商再取单',
-  'app.kuaicaiwu.payment.pullLines.mixedSourceForbidden': '同一付款单不可混选应付与付款申请',
+  'app.kuaicaiwu.payment.pullLines.mixedSourceForbidden': '同一付款单不可混选不同来源类型',
+  'app.kuaicaiwu.payment.pullLines.poNotSelectable': '该采购订单当前不可选择预付款',
+  'app.kuaicaiwu.payment.pullLines.poAllSkipped': '所选采购订单均不可加载预付款明细',
+  'app.kuaicaiwu.payment.pullLines.poPartialSkip': '部分采购订单已跳过（{{count}} 张）',
+  'app.kuaicaiwu.payment.pullLines.poPullHint': '将按采购订单行项目拆分预付款明细，与付款申请取单规则一致',
+  'app.kuaicaiwu.payment.pullLines.loadFromPayable': '从应付单加载明细',
+  'app.kuaicaiwu.payment.pullLines.loadFromApplication': '从付款申请加载明细',
+  'app.kuaicaiwu.payment.pullLines.offsetLoadFromPayable': '选择待抵扣应付',
+  'app.kuaicaiwu.payment.pullLines.offsetLoadFromApplication': '从货款付款申请加载',
+  'app.kuaicaiwu.payment.pullLines.modalSelectPayable': '选择应付单',
+  'app.kuaicaiwu.payment.pullLines.modalSelectApplication': '选择付款申请',
+  'app.kuaicaiwu.payment.pullLines.prepaymentOffsetHint':
+    '明细行表示本次要冲减的应付；系统确认后按应付关联采购订单，自动扣减已确认预付付款单的可用余额，不产生银行出账。',
+  'app.kuaicaiwu.payment.pullLines.requiredForPrepaymentOffset': '预付抵扣须先加载应付或货款类付款申请明细',
   'app.kuaicaiwu.payment.pullLines.singleApplicationOnly': '付款申请须单独加载，请先删除已有明细',
-  'app.kuaicaiwu.payment.pullLines.prepaymentNoPayable': '预付款类型请从付款申请取单',
+  'app.kuaicaiwu.payment.pullLines.prepaymentNoPayable': '预付款类型请从采购订单或付款申请取单',
   'app.kuaicaiwu.payment.pullLines.noNewLines': '没有可合并的新明细',
   'app.kuaicaiwu.payment.pullLines.merged': '已合并 {{count}} 行明细',
   'app.kuaicaiwu.payment.pullLines.applicationMerged': '已加载付款申请明细',
@@ -23329,7 +23435,7 @@ export default {
   'app.kuaicaiwu.salesInvoice.entityName': '销售发票',
   'app.kuaicaiwu.salesInvoice.createTitle': '开具销售发票',
   'app.kuaicaiwu.salesInvoice.createSuccess': '销售发票创建成功',
-  'app.kuaicaiwu.salesInvoice.pullFormTitle': '填写销项发票信息',
+  'app.kuaicaiwu.salesInvoice.pullFormTitle': '填写销售发票信息',
   'app.kuaicaiwu.salesInvoice.editNumberTitle': '填写发票号码',
   'app.kuaicaiwu.salesInvoice.editNumberSuccess': '发票号码已保存',
   'app.kuaicaiwu.salesInvoice.fillNumber': '填写号码',
@@ -23354,7 +23460,7 @@ export default {
   'app.kuaicaiwu.salesInvoice.form.amountHintExcl': '折合不含税 ¥{{amount}}',
   'app.kuaicaiwu.salesInvoice.form.amountHintIncl': '折合含税 ¥{{amount}}',
   'app.kuaicaiwu.salesInvoice.pullPreviewIncomplete': '预览数据未就绪，请关闭弹窗后重试',
-  'app.kuaicaiwu.salesInvoice.pullPreviewBlocked': '当前源单不可创建销项发票',
+  'app.kuaicaiwu.salesInvoice.pullPreviewBlocked': '当前源单不可创建销售发票',
   'app.kuaicaiwu.salesInvoice.pullNoInvoiceableAmount': '源单无可开票金额',
   'app.kuaicaiwu.salesInvoice.pullCreateSuccess': '已创建{{target}}',
   'app.kuaicaiwu.salesInvoice.pullCreateWithReceiptSuccess': '已创建{{target}}并登记收款',
@@ -23366,13 +23472,13 @@ export default {
   'app.kuaicaiwu.salesInvoice.concurrentReceiptAccountRequired': '请选择入账账户',
   'app.kuaicaiwu.salesInvoice.concurrentReceiptNotes': '收款备注',
   'app.kuaicaiwu.salesInvoice.pullExceedMax': '价税合计不能超过可开票金额 {{max}}',
-  'app.kuaicaiwu.salesInvoice.capability.sales_invoice.pull_from_sales_order.not_allowed': '当前状态的销售订单不可加载销项发票',
+  'app.kuaicaiwu.salesInvoice.capability.sales_invoice.pull_from_sales_order.not_allowed': '当前状态的销售订单不可加载销售发票',
   'app.kuaicaiwu.salesInvoice.capability.sales_invoice.pull_from_sales_order.no_lines': '销售订单无可开票金额',
   'app.kuaicaiwu.salesInvoice.capability.sales_invoice.pull_from_sales_order.already_pulled': '销售订单可开票金额已全部开票，删除未审核发票后可再次加载',
-  'app.kuaicaiwu.salesInvoice.capability.sales_invoice.pull_from_sales_delivery.not_allowed': '当前状态的销售出库单不可加载销项发票',
+  'app.kuaicaiwu.salesInvoice.capability.sales_invoice.pull_from_sales_delivery.not_allowed': '当前状态的销售出库单不可加载销售发票',
   'app.kuaicaiwu.salesInvoice.capability.sales_invoice.pull_from_sales_delivery.no_lines': '销售出库单无可开票金额',
   'app.kuaicaiwu.salesInvoice.capability.sales_invoice.pull_from_sales_delivery.already_pulled': '销售出库单可开票金额已全部开票，删除未审核发票后可再次加载',
-  'app.kuaicaiwu.salesInvoice.capability.sales_invoice.pull_from_receivable.not_allowed': '当前状态的应收单不可加载销项发票',
+  'app.kuaicaiwu.salesInvoice.capability.sales_invoice.pull_from_receivable.not_allowed': '当前状态的应收单不可加载销售发票',
   'app.kuaicaiwu.salesInvoice.capability.sales_invoice.pull_from_receivable.no_lines': '应收单无可开票金额',
   'app.kuaicaiwu.salesInvoice.capability.sales_invoice.pull_from_receivable.already_pulled': '应收单可开票金额已全部开票，删除未审核发票后可再次加载',
   'app.kuaicaiwu.salesInvoice.pullNotes': '从{{source}} {{code}} 创建',
@@ -23422,7 +23528,7 @@ export default {
   'app.kuaicaiwu.salesInvoice.voidReasonMissing': '请填写作废原因',
   'app.kuaicaiwu.salesInvoice.voided': '已作废',
   'app.kuaicaiwu.salesInvoice.redLetterTitle': '申请红字发票',
-  'app.kuaicaiwu.salesInvoice.redLetterHint': '系统将生成一张金额为负数的销项发票草稿，用于账务冲销；请在税控系统完成红字信息表及开票后，回填票面号码。',
+  'app.kuaicaiwu.salesInvoice.redLetterHint': '系统将生成一张金额为负数的销售发票草稿，用于账务冲销；请在税控系统完成红字信息表及开票后，回填票面号码。',
   'app.kuaicaiwu.salesInvoice.redLetterReasonRequired': '红冲原因（必填）',
   'app.kuaicaiwu.salesInvoice.redLetterReasonMissing': '请填写红冲原因',
   'app.kuaicaiwu.salesInvoice.redLetterDraftCreated': '已生成红字发票草稿',
@@ -23459,7 +23565,7 @@ export default {
   'app.kuaicaiwu.purchaseInvoice.batchDeleteSuccess': '已删除 {{count}} 张采购发票',
   'app.kuaicaiwu.purchaseInvoice.batchDeleteConfirm': '确定删除选中的 {{count}} 张采购发票吗？已审核的发票不能删除。',
   'app.kuaicaiwu.purchaseInvoice.createButton': '登记采购发票',
-  'app.kuaicaiwu.purchaseInvoice.createHint': '提示：如果是从采购订单转发票，请在采购订单页面点击“下推发票”。此操作用于直接登记收到的进项发票。',
+  'app.kuaicaiwu.purchaseInvoice.createHint': '提示：如果是从采购订单转发票，请在采购订单页面点击“下推发票”。此操作用于直接登记收到的采购发票。',
   'app.kuaicaiwu.purchaseInvoice.col.code': '发票编号',
   'app.kuaicaiwu.purchaseInvoice.col.purchaseOrder': '采购订单',
   'app.kuaicaiwu.purchaseInvoice.col.invoiceAmount': '发票金额',
@@ -23495,20 +23601,20 @@ export default {
   'app.kuaicaiwu.purchaseInvoice.concurrentPaymentNotes': '付款备注',
   'app.kuaicaiwu.purchaseInvoice.concurrentPaymentNoPermission': '无付款单创建权限，无法同时付款',
   'app.kuaicaiwu.purchaseInvoice.pullExceedMax': '价税合计不能超过可开票金额 {{max}}',
-  'app.kuaicaiwu.purchaseInvoice.capability.purchase_invoice.pull_from_purchase_order.not_allowed': '当前状态的采购订单不可加载进项发票',
+  'app.kuaicaiwu.purchaseInvoice.capability.purchase_invoice.pull_from_purchase_order.not_allowed': '当前状态的采购订单不可加载采购发票',
   'app.kuaicaiwu.purchaseInvoice.capability.purchase_invoice.pull_from_purchase_order.no_lines': '采购订单无可开票金额',
   'app.kuaicaiwu.purchaseInvoice.capability.purchase_invoice.pull_from_purchase_order.already_pulled': '采购订单可开票金额已全部开票，删除未审核发票后可再次加载',
-  'app.kuaicaiwu.purchaseInvoice.capability.purchase_invoice.pull_from_purchase_receipt.not_allowed': '当前状态的采购入库单不可加载进项发票',
+  'app.kuaicaiwu.purchaseInvoice.capability.purchase_invoice.pull_from_purchase_receipt.not_allowed': '当前状态的采购入库单不可加载采购发票',
   'app.kuaicaiwu.purchaseInvoice.capability.purchase_invoice.pull_from_purchase_receipt.no_lines': '采购入库单无可开票金额',
   'app.kuaicaiwu.purchaseInvoice.capability.purchase_invoice.pull_from_purchase_receipt.already_pulled': '采购入库单可开票金额已全部开票，删除未审核发票后可再次加载',
-  'app.kuaicaiwu.purchaseInvoice.capability.purchase_invoice.pull_from_payable.not_allowed': '当前状态的应付单不可加载进项发票',
+  'app.kuaicaiwu.purchaseInvoice.capability.purchase_invoice.pull_from_payable.not_allowed': '当前状态的应付单不可加载采购发票',
   'app.kuaicaiwu.purchaseInvoice.capability.purchase_invoice.pull_from_payable.purchase_return_offset':
-    '采购退货冲减应付不可开蓝字进项发票',
+    '采购退货冲减应付不可开蓝字采购发票',
   'app.kuaicaiwu.purchaseInvoice.capability.purchase_invoice.pull_from_payable.no_lines': '应付单无可开票金额',
   'app.kuaicaiwu.purchaseInvoice.capability.purchase_invoice.pull_from_payable.already_pulled': '应付单可开票金额已全部开票，删除未审核发票后可再次加载',
-  'app.kuaicaiwu.payable.capability.purchase_invoice.pull_from_payable.not_allowed': '当前状态的应付单不可加载进项发票',
+  'app.kuaicaiwu.payable.capability.purchase_invoice.pull_from_payable.not_allowed': '当前状态的应付单不可加载采购发票',
   'app.kuaicaiwu.payable.capability.purchase_invoice.pull_from_payable.purchase_return_offset':
-    '采购退货冲减应付不可开蓝字进项发票',
+    '采购退货冲减应付不可开蓝字采购发票',
   'app.kuaicaiwu.payable.capability.purchase_invoice.pull_from_payable.no_lines': '应付单无可开票金额',
   'app.kuaicaiwu.payable.capability.purchase_invoice.pull_from_payable.already_pulled': '应付单可开票金额已全部开票，删除未审核发票后可再次加载',
   'app.kuaicaiwu.purchaseInvoice.selectSource': '请选择{{label}}',
@@ -23784,9 +23890,9 @@ export default {
   'app.kuaicaiwu.partnerStatement.detail.postLedgerSuccess': '审核立账已完成',
   'app.kuaicaiwu.partnerStatement.detail.postLedgerFailed': '审核立账失败',
   'app.kuaicaiwu.partnerStatement.detail.ledgerPostedAt': '立账时间',
-  'app.kuaicaiwu.partnerStatement.detail.pushSalesInvoice': '下推销项发票',
+  'app.kuaicaiwu.partnerStatement.detail.pushSalesInvoice': '下推销售发票',
   'app.kuaicaiwu.partnerStatement.detail.pushSelectDelivery': '请在对账明细中选择销售出库行',
-  'app.kuaicaiwu.partnerStatement.detail.salesInvoiceNoEligible': '所选行暂无可下推销项发票的源单',
+  'app.kuaicaiwu.partnerStatement.detail.salesInvoiceNoEligible': '所选行暂无可下推销售发票的源单',
   'app.kuaicaiwu.partnerStatement.dataSourceNotePartnerStatement':
     '当前往来单位为「按对账单立账」：预览含未立账出库/入库与已确认收付款，审核立账后再生成应收应付。',
   'app.kuaicaiwu.partnerStatement.partnerType.customer': '客户',
@@ -27329,7 +27435,7 @@ export default {
   'field.document.ledgerRecognitionRequired': '请选择立账策略',
   'field.customer.revenueRecognitionOverride': '应收确认策略',
   'field.customer.revenueRecognitionOverrideDesc':
-    '覆盖本组织默认的收入确认时点；不选则与「系统设置 → 参数中心 → 财务」一致。可选出库、销项发票或手工立账（不自动生成应收）。',
+    '覆盖本组织默认的收入确认时点；不选则与「系统设置 → 参数中心 → 财务」一致。可选出库、销售发票或手工立账（不自动生成应收）。',
   'field.customer.salesman': '归属业务员',
   'field.customer.salesmanPlaceholder': '请选择业务员',
   'field.customer.collaborators': '协作人',
@@ -27509,7 +27615,7 @@ export default {
   'field.supplier.creditLimitPlaceholder': '授信额度（本币）',
   'field.supplier.payableRecognitionOverride': '立账策略',
   'field.supplier.payableRecognitionOverrideDesc':
-    '与采购订单「立账策略」一致；覆盖本组织默认应付确认时点，空则跟随「系统设置 → 参数中心 → 财务」。可选入库确认、进项发票、月结对账或手工立账。',
+    '与采购订单「立账策略」一致；覆盖本组织默认应付确认时点，空则跟随「系统设置 → 参数中心 → 财务」。可选入库确认、采购发票、月结对账或手工立账。',
   'field.supplier.buyer': '归属采购员',
   'field.supplier.buyerPlaceholder': '请选择采购员',
   'field.supplier.createTitle': '新建供应商',
@@ -29079,9 +29185,9 @@ export default {
   'pages.system.configCenter.auditSection.finance_ar_ap': '应收应付',
   'pages.system.configCenter.auditSection.finance_ar_ap_desc':
     '应收单与应付单。',
-  'pages.system.configCenter.auditSection.finance_invoice': '进项发票',
+  'pages.system.configCenter.auditSection.finance_invoice': '采购发票',
   'pages.system.configCenter.auditSection.finance_invoice_desc':
-    '进项发票审核。',
+    '采购发票审核。',
   'pages.system.configCenter.param.common_trial_run_mode': '试运营模式',
   'pages.system.configCenter.param.common_trial_run_mode_desc':
     '开启后进入试运营阶段，部分业务校验与修改限制将更为宽松；具体规则将随各模块逐步接入。关闭后恢复常规严格校验。',
@@ -29420,26 +29526,26 @@ export default {
   'pages.system.configCenter.param.finance_auto_write_off_precision_limit_desc': '核销时允许的尾差自动平衡限额（本位币），超过此值需人工干预。',
   'pages.system.configCenter.param.finance_revenue_recognition': '收入确认时点（应收）',
   'pages.system.configCenter.param.finance_revenue_recognition_desc':
-    '决定何时自动生成应收：出库确认、销项发票、按月结对账单审核立账，或手工立账。选「按对账单立账」时出库与自动开票均不生应收，须在往来对账单审核立账。',
+    '决定何时自动生成应收：出库确认、销售发票、按月结对账单审核立账，或手工立账。选「按对账单立账」时出库与自动开票均不生应收，须在往来对账单审核立账。',
   'pages.system.configCenter.param.finance_revenue_recognition_opt_on_shipment': '以出库确认（发货）为准',
-  'pages.system.configCenter.param.finance_revenue_recognition_opt_on_invoice': '以销项发票为准',
+  'pages.system.configCenter.param.finance_revenue_recognition_opt_on_invoice': '以销售发票为准',
   'pages.system.configCenter.param.finance_revenue_recognition_opt_manual': '手工立账（不自动生成）',
   'pages.system.configCenter.param.finance_revenue_recognition_opt_on_milestone': '以合同里程碑为准',
   'pages.system.configCenter.param.finance_revenue_recognition_opt_mixed': '混合（有里程碑按节点，否则按发货）',
   'pages.system.configCenter.param.finance_revenue_recognition_opt_on_partner_statement': '以按月结对账单为准',
   'pages.system.configCenter.param.finance_payable_recognition': '应付确认时点（应付）',
   'pages.system.configCenter.param.finance_payable_recognition_desc':
-    '决定何时自动生成应付：采购入库确认、进项发票、按月结对账单审核立账，或手工立账。选「按对账单立账」时入库与自动开票均不生应付，须在往来对账单审核立账。',
+    '决定何时自动生成应付：采购入库确认、采购发票、按月结对账单审核立账，或手工立账。选「按对账单立账」时入库与自动开票均不生应付，须在往来对账单审核立账。',
   'pages.system.configCenter.param.finance_payable_recognition_opt_on_receipt': '以采购入库确认为准',
-  'pages.system.configCenter.param.finance_payable_recognition_opt_on_purchase_invoice': '以进项发票为准',
+  'pages.system.configCenter.param.finance_payable_recognition_opt_on_purchase_invoice': '以采购发票为准',
   'pages.system.configCenter.param.finance_payable_recognition_opt_manual': '手工立账（不自动生成）',
   'pages.system.configCenter.param.finance_payable_recognition_opt_on_partner_statement': '以按月结对账单为准',
   'pages.system.configCenter.param.finance_auto_generate_receivable_from_sales_invoice': '销售开票自动生成应收',
   'pages.system.configCenter.param.finance_auto_generate_receivable_from_sales_invoice_desc':
-    '仅在「收入确认=销项发票」时生效：创建销售发票时自动生成应收；关闭则需手工建应收。若选「以出库为准」或「手工立账」，本开关不可用（出库路径/手工路径另有规则）。',
+    '仅在「收入确认=销售发票」时生效：创建销售发票时自动生成应收；关闭则需手工建应收。若选「以出库为准」或「手工立账」，本开关不可用（出库路径/手工路径另有规则）。',
   'pages.system.configCenter.param.finance_auto_generate_payable_from_purchase_invoice': '采购开票自动生成应付',
   'pages.system.configCenter.param.finance_auto_generate_payable_from_purchase_invoice_desc':
-    '仅在「应付确认=进项发票」时生效：创建采购发票时自动生成应付；关闭则需手工建应付或从入库/订单加载进项。若选「以入库为准」或「手工立账」，本开关不可用。选进项立账时建议开启，否则确认入库后应付台账不会出现该笔。',
+    '仅在「应付确认=采购发票」时生效：创建采购发票时自动生成应付；关闭则需手工建应付或从入库/订单加载采购发票。若选「以入库为准」或「手工立账」，本开关不可用。选采购发票立账时建议开启，否则确认入库后应付台账不会出现该笔。',
   'pages.system.configCenter.param.finance_credit_limit_enabled': '启用客户信用额度管控',
   'pages.system.configCenter.param.finance_credit_limit_enabled_desc': '开启后，销售订单审核与出库确认将校验客户信用额度（主数据维护额度）。',
   'pages.system.configCenter.param.sales_low_margin_threshold_percent': '低毛利预警阈值 (%)',
@@ -31305,8 +31411,8 @@ export default {
   'pages.system.files.category.receipt_attachments': '收款单附件',
   'pages.system.files.category.payable_attachments': '应付单附件',
   'pages.system.files.category.payment_attachments': '付款单附件',
-  'pages.system.files.category.sales_invoice_attachments': '销项发票附件',
-  'pages.system.files.category.purchase_invoice_attachments': '进项发票附件',
+  'pages.system.files.category.sales_invoice_attachments': '销售发票附件',
+  'pages.system.files.category.purchase_invoice_attachments': '采购发票附件',
   'pages.system.files.category.partner_statement_attachments': '往来对账单附件',
   'pages.system.files.category.bank_account_attachments': '银行账户附件',
   'pages.system.files.category.company-seal': '公司印章',
@@ -46790,7 +46896,7 @@ export default {
   'components.documentTrackingPanel.traceBriefLoadFailed': '加载单据简览失败',
   'components.documentTrackingPanel.traceBriefOpenSalesOrder': '打开销售订单详情',
   'components.documentTrackingPanel.traceBriefOpenQuotation': '打开报价单详情',
-  'components.documentTrackingPanel.traceBriefOpenSalesInvoice': '打开销项发票详情',
+  'components.documentTrackingPanel.traceBriefOpenSalesInvoice': '打开销售发票详情',
   'components.documentTrackingPanel.traceBriefOpenReceivable': '打开应收单详情',
   'components.documentTrackingPanel.traceBriefOpenReceipt': '打开收款单列表',
   'components.documentTrackingPanel.traceBriefOpenPayment': '打开付款单列表',
@@ -46884,10 +46990,10 @@ export default {
   'components.documentTrackingPanel.docType.sales_return': '销售退货单',
   'components.documentTrackingPanel.docType.receivable': '应收单',
   'components.documentTrackingPanel.docType.payable': '应付单',
-  'components.documentTrackingPanel.docType.sales_invoice': '销项发票',
+  'components.documentTrackingPanel.docType.sales_invoice': '销售发票',
   'components.documentTrackingPanel.docType.receipt': '收款单',
   'components.documentTrackingPanel.docType.payment': '付款单',
-  'components.documentTrackingPanel.docType.purchase_invoice': '进项发票',
+  'components.documentTrackingPanel.docType.purchase_invoice': '采购发票',
   'components.documentTrackingPanel.docType.delivery_notice': '送货单',
   'components.documentTrackingPanel.docType.material_return': '还料单',
   'components.documentTrackingPanel.docType.sales_review': '订单评审',
@@ -48281,8 +48387,8 @@ export default {
   'app.kuaicaiwu.tax.vatLedger.col.tax': '税额',
   'app.kuaicaiwu.tax.vatLedger.confirmSurchargeVoucher': '确认生成附加税计提凭证？',
   'app.kuaicaiwu.tax.vatLedger.confirmVatVoucher': '确认生成增值税结转凭证？',
-  'app.kuaicaiwu.tax.vatLedger.drillTitle.input': '进项发票明细',
-  'app.kuaicaiwu.tax.vatLedger.drillTitle.output': '销项发票明细',
+  'app.kuaicaiwu.tax.vatLedger.drillTitle.input': '采购发票明细',
+  'app.kuaicaiwu.tax.vatLedger.drillTitle.output': '销售发票明细',
   'app.kuaicaiwu.tax.vatLedger.drillTitle.transfer_out': '进项转出明细',
   'app.kuaicaiwu.tax.vatLedger.general': '一般纳税人',
   'app.kuaicaiwu.tax.vatLedger.inputTax': '进项税额',

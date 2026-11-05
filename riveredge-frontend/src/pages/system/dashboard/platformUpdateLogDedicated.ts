@@ -9,6 +9,16 @@ import type { PlatformUpdateLogEntry } from './platformUpdateLog';
 
 export const PLATFORM_UPDATE_LOG_DEDICATED: PlatformUpdateLogEntry[] = [
   {
+    id: 'funide-oa-deliverables-menu-rename-r01',
+    date: '2026-11-05',
+    type: 'improvement',
+    scope: 'dedicated',
+    dedicatedAppCode: 'funide-oa',
+    titleKey: 'pages.dashboard.updateLog.entries.funide-oa-deliverables-menu-rename-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.funide-oa-deliverables-menu-rename-r01.description',
+  },
+  {
     id: 'haoligo-payroll-high-temp-batch-apply-fix-r01',
     date: '2026-11-05',
     type: 'fix',
