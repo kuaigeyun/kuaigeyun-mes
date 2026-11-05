@@ -415,7 +415,23 @@ class PurchaseRequisitionService(AppBaseService[PurchaseRequisition]):
                     if not str(d.get("material_spec") or "").strip() and getattr(material, "specification", None):
                         repaired_fields["material_spec"] = str(material.specification)
                     if not str(d.get("unit") or "").strip() and getattr(material, "base_unit", None):
-                        repaired_fields["unit"] = str(material.base_unit)
+                        from apps.master_data.services.sync_association_service import (
+                            material_snapshot_unit_name,
+                        )
+
+                        repaired_fields["unit"] = await material_snapshot_unit_name(
+                            tenant_id, material, default="件"
+                        )
+                    elif str(d.get("unit") or "").strip():
+                        from apps.master_data.services.sync_association_service import (
+                            canonicalize_business_unit_name,
+                        )
+
+                        canon_unit = await canonicalize_business_unit_name(
+                            tenant_id, d.get("unit"), default="件"
+                        )
+                        if canon_unit != str(d.get("unit") or "").strip():
+                            repaired_fields["unit"] = canon_unit
                 if repaired_fields:
                     d.update(repaired_fields)
                     await i.update_from_dict(repaired_fields).save()

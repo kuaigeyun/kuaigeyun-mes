@@ -289,6 +289,39 @@ async def resolve_material_unit_code(tenant_id: int, unit_code: str) -> str:
     return await resolve_material_base_unit(tenant_id, unit_code=unit_code)
 
 
+async def canonicalize_business_unit_name(
+    tenant_id: int,
+    raw: Optional[str],
+    *,
+    default: str = "个",
+) -> str:
+    """单据/物料业务字段写入前：把单位编码或名称统一成目录名称。
+
+    已是名称则原样返回；命中目录编码则换成 name；目录无此值时保留原文（不静默改成「个」）。
+    空值用 default。
+    """
+    text = cell_str(raw)
+    if not text:
+        return default
+    try:
+        return await resolve_material_base_unit(
+            tenant_id, unit_code=text, unit_name=text
+        )
+    except ValidationError:
+        return text
+
+
+async def material_snapshot_unit_name(
+    tenant_id: int,
+    material: Any,
+    *,
+    default: str = "个",
+) -> str:
+    """从物料快照基础单位，保证写入单据的是单位名称。"""
+    raw = getattr(material, "base_unit", None) if material is not None else None
+    return await canonicalize_business_unit_name(tenant_id, raw, default=default)
+
+
 async def resolve_material_group_id(tenant_id: int, group_code: str) -> int:
     code = cell_str(group_code)
     if not code:

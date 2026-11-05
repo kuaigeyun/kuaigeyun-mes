@@ -7220,38 +7220,14 @@ class WorkOrderService(AppBaseService[WorkOrder]):
                 label = op_status_labels.get(status, status)
                 raise BusinessLogicError(f'只能开工「待开工」状态的工序，当前为「{label}」')
 
-            # 检查跳转规则：工单或工序任一方允许跳转则放宽；节点工序在允许跳转时仍不可跳过
+            # 跳转门禁：找最近一道 allow_jump=False 的前序关闸；全开则可直接开工
             from apps.kuaizhizao.services.operation_jump_rules import (
-                effective_allow_jump,
-                validate_start_respects_node_operations,
+                validate_start_respects_jump_gates,
             )
 
-            allow_jump = effective_allow_jump(work_order, work_order_operation)
-
-            if not allow_jump:
-                # 只检查上一道工序：上道须有可转下道数量（方案质检须检验放行）
-                previous_operations = await WorkOrderOperation.filter(
-                    tenant_id=tenant_id,
-                    work_order_id=work_order_id,
-                    sequence__lt=work_order_operation.sequence,
-                    deleted_at__isnull=True
-                ).order_by('-sequence').limit(1).all()
-
-                if previous_operations:
-                    from apps.kuaizhizao.services.operation_jump_rules import qualified_transfer_quantity_async
-
-                    prev_op = previous_operations[0]
-                    prev_transfer = await qualified_transfer_quantity_async(
-                        tenant_id, work_order_id, prev_op
-                    )
-                    if prev_transfer <= 0:
-                        raise BusinessLogicError(
-                            f"前序工序「{prev_op.operation_name}」尚无可转下道合格数量，不能开始当前工序"
-                        )
-            else:
-                await validate_start_respects_node_operations(
-                    tenant_id, work_order_id, work_order_operation
-                )
+            await validate_start_respects_jump_gates(
+                tenant_id, work_order_id, work_order_operation
+            )
 
             # 获取开始人信息
             user_info = await self.get_user_info(started_by)
@@ -9293,6 +9269,9 @@ class WorkOrderService(AppBaseService[WorkOrder]):
         from apps.kuaizhizao.services.purchase_requisition_service import PurchaseRequisitionService
         from apps.kuaizhizao.utils.material_source_helper import resolve_material_purchase_line_unit_price
         from apps.master_data.models.material import Material
+        from apps.master_data.services.sync_association_service import (
+            canonicalize_business_unit_name,
+        )
         from core.utils.timezone_utils import resolve_business_datetime, to_site_date
 
         wo, lines = await self._collect_work_order_purchase_shortage_lines(
@@ -9317,13 +9296,18 @@ class WorkOrderService(AppBaseService[WorkOrder]):
             source_config = material.source_config if isinstance(material.source_config, dict) else {}
             supplier_id = source_config.get("default_supplier_id")
             unit_price = resolve_material_purchase_line_unit_price(material=material)
+            line_unit = await canonicalize_business_unit_name(
+                tenant_id,
+                row["material_unit"] or material.base_unit,
+                default="件",
+            )
             req_items.append(
                 PurchaseRequisitionItemCreate(
                     material_id=mid,
                     material_code=str(row["material_code"] or material.main_code or material.code or mid),
                     material_name=str(row["material_name"] or material.name or ""),
                     material_spec=getattr(material, "specification", None),
-                    unit=str(row["material_unit"] or material.base_unit or "件"),
+                    unit=line_unit,
                     quantity=Decimal(str(row["shortage_quantity"])),
                     suggested_unit_price=unit_price or Decimal(0),
                     required_date=today,

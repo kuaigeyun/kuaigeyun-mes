@@ -810,7 +810,11 @@ class FinishedGoodsInspectionService(AppBaseService[FinishedGoodsInspection]):
                 mat = await _Mat.get_or_none(
                     tenant_id=tenant_id, id=inspection.material_id, deleted_at__isnull=True
                 )
-                material_unit = (getattr(mat, "base_unit", None) or "个") if mat else "个"
+                from apps.master_data.services.sync_association_service import (
+                    material_snapshot_unit_name,
+                )
+
+                material_unit = await material_snapshot_unit_name(tenant_id, mat)
 
                 use_semi = await is_semi_finished_product_by_bom_role(tenant_id, inspection.material_id)
                 if use_semi:
@@ -1193,7 +1197,9 @@ class FinishedGoodsInspectionService(AppBaseService[FinishedGoodsInspection]):
         mat = await _Mat.get_or_none(
             tenant_id=tenant_id, id=inspection.material_id, deleted_at__isnull=True
         )
-        material_unit = (getattr(mat, "base_unit", None) or "个") if mat else "个"
+        from apps.master_data.services.sync_association_service import material_snapshot_unit_name
+
+        material_unit = await material_snapshot_unit_name(tenant_id, mat)
         use_semi = await is_semi_finished_product_by_bom_role(tenant_id, inspection.material_id)
         notes = f"由成品检验单 {inspection.inspection_code} 下推创建"
         loc_id = int(location_id) if location_id is not None and int(location_id) > 0 else None
@@ -2042,7 +2048,7 @@ class FinishedGoodsInspectionService(AppBaseService[FinishedGoodsInspection]):
                     material_code=wf["material_code"],
                     material_name=wf["material_name"],
                     material_spec=wf["material_spec"],
-                    material_unit=(getattr(mat, "base_unit", None) or "个") if mat else await _resolve_material_base_unit(tenant_id, wf["material_id"]),
+                    material_unit=await _resolve_material_base_unit(tenant_id, wf["material_id"]),
                     batch_number=wf["batch_number"],
                     inspection_quantity=inspection_quantity,
                     qualified_quantity=qualified_quantity,

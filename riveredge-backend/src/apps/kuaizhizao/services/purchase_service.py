@@ -3308,9 +3308,16 @@ class PurchaseService(AppBaseService[PurchaseOrder]):
             id=item.material_id,
             deleted_at__isnull=True,
         )
+        from apps.master_data.services.sync_association_service import (
+            canonicalize_business_unit_name,
+            material_snapshot_unit_name,
+        )
+
         if material and not unit:
-            unit = str(getattr(material, "base_unit", None) or getattr(material, "unit", None) or "").strip()
-        if not unit:
+            unit = await material_snapshot_unit_name(tenant_id, material, default="件")
+        elif unit:
+            unit = await canonicalize_business_unit_name(tenant_id, unit, default="件")
+        else:
             unit = "件"
         if not code or not name:
             raise ValidationError(f"物料 {item.material_id} 缺少编码或名称，无法生成入库单")

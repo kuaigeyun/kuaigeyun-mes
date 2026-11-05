@@ -875,7 +875,9 @@ class DefectRecordService(AppBaseService[DefectRecord]):
 
         material_code = getattr(material, "main_code", None) or getattr(material, "code", "") or ""
         material_name = material.name or ""
-        material_unit = material.base_unit or ""
+        from apps.master_data.services.sync_association_service import material_snapshot_unit_name
+
+        material_unit = await material_snapshot_unit_name(tenant_id, material)
         warehouse_name = warehouse.name or ""
         return material_id, material_code, material_name, material_unit, warehouse_id, warehouse_name
 
@@ -975,7 +977,9 @@ class DefectRecordService(AppBaseService[DefectRecord]):
             or ""
         )
         material_name = material.name or defect_record.product_name or ""
-        material_unit = material.base_unit or "个"
+        from apps.master_data.services.sync_association_service import material_snapshot_unit_name
+
+        material_unit = await material_snapshot_unit_name(tenant_id, material)
         return (
             material_code,
             material_name,

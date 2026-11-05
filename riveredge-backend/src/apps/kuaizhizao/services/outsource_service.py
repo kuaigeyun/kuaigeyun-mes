@@ -1097,10 +1097,7 @@ class OutsourceService(AppBaseService[OutsourceOrder]):
         ).first()
         if not work_order or not op:
             return
-        from apps.kuaizhizao.services.operation_jump_rules import effective_allow_jump
-
-        if effective_allow_jump(work_order, op):
-            return
+        # 与报工同一套关闸转入（含跳过 allow_jump=True 的前序）
         caps = await self._resolve_operation_flow_caps(tenant_id, work_order, op)
         incoming = caps["incoming_quantity"]
         siblings = await OutsourceOrder.filter(

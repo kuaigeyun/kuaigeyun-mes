@@ -160,6 +160,8 @@ class SemiFinishedGoodsReceiptService(AppBaseService[SemiFinishedGoodsReceipt]):
                         scene="半成品入库",
                         material_label=material_label,
                     )
+                    from apps.kuaizhizao.services.warehouse_service import _canonical_material_unit
+
                     await SemiFinishedGoodsReceiptItem.create(
                         tenant_id=tenant_id,
                         receipt_id=receipt.id,
@@ -167,7 +169,9 @@ class SemiFinishedGoodsReceiptService(AppBaseService[SemiFinishedGoodsReceipt]):
                         material_code=item_data.material_code,
                         material_name=item_data.material_name,
                         material_spec=getattr(item_data, "material_spec", None),
-                        material_unit=item_data.material_unit,
+                        material_unit=await _canonical_material_unit(
+                            tenant_id, unit=item_data.material_unit
+                        ),
                         receipt_quantity=item_data.receipt_quantity,
                         qualified_quantity=item_data.qualified_quantity,
                         unqualified_quantity=item_data.unqualified_quantity,
@@ -856,17 +860,22 @@ class SemiFinishedGoodsReceiptService(AppBaseService[SemiFinishedGoodsReceipt]):
         fqc_rem = quota.get("fqc_qualified_remaining")
         if pending <= 0:
             hint = "工单可入库数量已用尽，无法再取单入库"
-        elif effective_pending <= 0 and fqc_rem is not None:
-            hint = "须先完成成品检验且存在合格数量后才能下推入库"
         elif effective_pending <= 0 and suggested <= 0:
             hint = "暂无质检合格或末道已审报工数量，请手工填写入库数量"
+        elif fqc_rem is not None and float(fqc_rem) <= 0:
+            hint = f"可创建待入库单（最多 {effective_pending}）；须先完成成品检验后才能确认入库"
+        elif fqc_rem is not None:
+            confirmable = min(effective_pending, float(fqc_rem))
+            hint = f"可创建待入库单（最多 {effective_pending}）；确认入库须 FQC 合格剩余 {confirmable}"
 
         material = await Material.get_or_none(
             tenant_id=tenant_id,
             id=work_order.product_id,
             deleted_at__isnull=True,
         )
-        material_unit = (getattr(material, "base_unit", None) or "个") if material else "个"
+        from apps.kuaizhizao.services.warehouse_service import _canonical_material_unit
+
+        material_unit = await _canonical_material_unit(tenant_id, material=material)
         line = InboundCreatePreviewLine(
             material_id=int(work_order.product_id),
             material_code=(getattr(material, "main_code", None) or getattr(material, "code", None) or work_order.product_code or ""),
@@ -1011,8 +1020,10 @@ class SemiFinishedGoodsReceiptService(AppBaseService[SemiFinishedGoodsReceipt]):
                     item_data=_ItemData(),
                     supplier_code=None,
                 )
-            material_unit = (getattr(material, "base_unit", None) or "个") if material else "个"
+            from apps.kuaizhizao.services.warehouse_service import _canonical_material_unit
             from apps.master_data.services.material_batch_service import MaterialBatchService
+
+            material_unit = await _canonical_material_unit(tenant_id, material=material)
 
             item_expiry_date = None
             if material:

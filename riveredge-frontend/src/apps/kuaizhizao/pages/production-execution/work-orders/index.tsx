@@ -6606,7 +6606,8 @@ const WorkOrdersPage: React.FC = () => {
     if (!selectedWorkOrderForToolbarPush?.id) return [];
     const rawStatus = String(selectedWorkOrderForToolbarPush.status ?? '').trim();
     const canPushOutbound = ['released', '已下达', 'in_progress', '执行中'].includes(rawStatus);
-    const canPushInbound = ['completed', '已完成'].includes(rawStatus);
+    // 与后端 push_finished_goods_receipt / quick_receipt 一致：执行中或已完成可下推成品入库
+    const canPushInbound = ['in_progress', '执行中', '进行中', 'completed', '已完成'].includes(rawStatus);
     const canPushFqc = [
       'released',
       '已下达',

@@ -3053,10 +3053,14 @@ class DemandComputationService(AppBaseService):
                 due = schedule_today
             seed_ids.append(int(material_id))
             mid = int(material_id)
+            from apps.master_data.services.sync_association_service import (
+                material_snapshot_unit_name,
+            )
+
             merge_demand_meta(
                 _meta(mid),
                 demand_item_id=demand_item.id,
-                unit=material.base_unit,
+                unit=await material_snapshot_unit_name(tenant_id, material, default=""),
                 material_code=material.main_code or material.code,
                 material_name=material.name,
             )
@@ -3368,12 +3372,24 @@ class DemandComputationService(AppBaseService):
                     production_completion_date = receipt_date
 
                 meta = _meta(material_id)
+                from apps.master_data.services.sync_association_service import (
+                    canonicalize_business_unit_name,
+                    material_snapshot_unit_name,
+                )
+
+                material_unit = meta.get("unit") or await material_snapshot_unit_name(
+                    tenant_id, material, default=""
+                )
+                if material_unit:
+                    material_unit = await canonicalize_business_unit_name(
+                        tenant_id, material_unit, default=""
+                    )
                 results_by_material[material_id] = {
                     "material_id": material_id,
                     "material_code": meta.get("material_code") or material.main_code or material.code,
                     "material_name": meta.get("material_name") or material.name,
                     "material_spec": material.specification,
-                    "material_unit": meta.get("unit") or material.base_unit or "",
+                    "material_unit": material_unit or "",
                     "gross_requirement": gross_requirement,
                     "available_inventory": available_inventory,
                     "net_requirement": net_requirement,
@@ -3637,6 +3653,10 @@ class DemandComputationService(AppBaseService):
                 if v:
                     top_version = v
                     top_use_default = False
+            from apps.master_data.services.sync_association_service import (
+                material_snapshot_unit_name,
+            )
+
             tree = await build_production_tree_for_demand_item(
                 tenant_id=tenant_id,
                 demand_item_id=demand_item.id,
@@ -3645,7 +3665,7 @@ class DemandComputationService(AppBaseService):
                 material_code=material.main_code or material.code,
                 material_name=material.name,
                 source_type=source_type,
-                unit=material.base_unit,
+                unit=await material_snapshot_unit_name(tenant_id, material, default=""),
                 bom_version=top_version,
                 use_default_bom=top_use_default,
                 material_bom_versions=material_bom_versions,
@@ -5926,7 +5946,21 @@ class DemandComputationService(AppBaseService):
                     if not material_spec:
                         material_spec = str(getattr(material, "specification", "") or "").strip()
                     if not material_unit:
-                        material_unit = str(getattr(material, "base_unit", "") or "").strip()
+                        from apps.master_data.services.sync_association_service import (
+                            material_snapshot_unit_name,
+                        )
+
+                        material_unit = await material_snapshot_unit_name(
+                            tenant_id, material, default=""
+                        )
+                if material_unit:
+                    from apps.master_data.services.sync_association_service import (
+                        canonicalize_business_unit_name,
+                    )
+
+                    material_unit = await canonicalize_business_unit_name(
+                        tenant_id, material_unit, default="件"
+                    )
                 row = {
                     "id": int(item.id),
                     "computation_id": cid,

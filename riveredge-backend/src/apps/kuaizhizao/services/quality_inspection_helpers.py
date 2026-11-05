@@ -537,7 +537,7 @@ def _work_order_product_fields(work_order: Any) -> Dict[str, Any]:
 
 
 async def _resolve_material_base_unit(tenant_id: int, material_id: Any) -> str:
-    """检验数量存储单位：物料基础单位。"""
+    """检验数量存储单位：物料基础单位名称（禁止落编码）。"""
     try:
         mid = int(material_id)
     except (TypeError, ValueError):
@@ -545,24 +545,26 @@ async def _resolve_material_base_unit(tenant_id: int, material_id: Any) -> str:
     if mid <= 0:
         return "个"
     from apps.master_data.models.material import Material
+    from apps.master_data.services.sync_association_service import material_snapshot_unit_name
 
     mat = await Material.get_or_none(
         tenant_id=tenant_id,
         id=mid,
         deleted_at__isnull=True,
     )
-    unit = (getattr(mat, "base_unit", None) or "").strip() if mat else ""
-    return unit or "个"
+    return await material_snapshot_unit_name(tenant_id, mat)
 
 
 async def _ensure_inspection_material_unit(
     tenant_id: int,
     payload: Dict[str, Any],
 ) -> None:
-    """建单/开展前补齐 material_unit（基础单位）。"""
+    """建单/开展前补齐 material_unit（基础单位名称）。"""
+    from apps.master_data.services.sync_association_service import canonicalize_business_unit_name
+
     unit = str(payload.get("material_unit") or "").strip()
     if unit:
-        payload["material_unit"] = unit
+        payload["material_unit"] = await canonicalize_business_unit_name(tenant_id, unit)
         return
     mid = payload.get("material_id")
     payload["material_unit"] = await _resolve_material_base_unit(tenant_id, mid)

@@ -42,7 +42,8 @@ def test_preview_quantities_use_fqc_qualified_not_planned():
     assert receipt_qty == 180.0
 
 
-def test_preview_quantities_zero_when_fqc_not_passed():
+def test_preview_allows_create_pending_when_fqc_not_passed():
+    """尚未 FQC 时仍可按计划/报工余量创建待入库单；确认入库另受 FQC 约束。"""
     work_order = MagicMock(id=10, product_id=99, quantity=Decimal("200"))
 
     quota = {
@@ -67,13 +68,13 @@ def test_preview_quantities_zero_when_fqc_not_passed():
                 10,
                 work_order,
                 quota,
-                suggested=0.0,
+                suggested=120.0,
             )
         )
 
-    assert reference_qty == 0.0
-    assert effective_pending == 0.0
-    assert receipt_qty == 0.0
+    assert reference_qty == 120.0
+    assert effective_pending == 120.0
+    assert receipt_qty == 120.0
 
 
 def test_preview_quantities_batch_inbound_subtracts_received_when_no_fqc():

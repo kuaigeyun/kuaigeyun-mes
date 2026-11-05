@@ -180,6 +180,30 @@ export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
       'pages.dashboard.updateLog.entries.init-steps-skip-menu-sync-when-done-r01.description',
   },
   {
+    id: 'operation-jump-gate-by-allow-jump-r01',
+    date: '2026-11-05',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.operation-jump-gate-by-allow-jump-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.operation-jump-gate-by-allow-jump-r01.description',
+  },
+  {
+    id: 'business-unit-name-write-path-r01',
+    date: '2026-11-05',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.business-unit-name-write-path-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.business-unit-name-write-path-r01.description',
+  },
+  {
+    id: 'wo-push-finished-goods-fqc-create-r01',
+    date: '2026-11-05',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.wo-push-finished-goods-fqc-create-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.wo-push-finished-goods-fqc-create-r01.description',
+  },
+  {
     id: 'purchase-requisition-save-draft-button-r01',
     date: '2026-11-05',
     type: 'improvement',
