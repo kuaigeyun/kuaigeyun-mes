@@ -2532,6 +2532,7 @@ function Invoke-GitCleanUntrackedSafe {
         '-e', '.logs', '-e', '.logs/',
         '-e', 'riveredge-backend/.env',
         '-e', 'fast-deploy/config/deploy.env',
+        '-e', 'fast-deploy/.tools', '-e', 'fast-deploy/.tools/',
         '-e', 'fast-deploy/tools/workspace/workspace.yaml',
         '-e', '.playwright-browsers', '-e', '.playwright-browsers/',
         '-e', '.caddy-data', '-e', '.caddy-data/',

@@ -772,11 +772,21 @@ function Get-CaddyDownloadUrl {
 }
 
 function Install-CaddyPortable {
-    $directUrl = Get-CaddyDownloadUrl
-    $urls = Get-GhProxyUrls $directUrl
-
     $toolsDir = Join-Path $FastDeployDir '.tools\caddy'
     New-Item -ItemType Directory -Force -Path $toolsDir | Out-Null
+    $exe = Join-Path $toolsDir 'caddy.exe'
+    if (Test-Path $exe) {
+        try {
+            & $exe version | Out-Null
+            Write-Ok "portable Caddy already present: $exe"
+            return
+        } catch {
+            Write-Info 'existing caddy.exe not runnable; re-downloading...'
+        }
+    }
+
+    $directUrl = Get-CaddyDownloadUrl
+    $urls = Get-GhProxyUrls $directUrl
     $tmpdir = Get-InstallTempDir
     $zip = Join-Path $tmpdir 'caddy.zip'
 
@@ -785,7 +795,6 @@ function Install-CaddyPortable {
     }
     Expand-Archive -Path $zip -DestinationPath $toolsDir -Force
 
-    $exe = Join-Path $toolsDir 'caddy.exe'
     if (-not (Test-Path $exe)) {
         Write-Err 'caddy.exe not found after extract'
     }
