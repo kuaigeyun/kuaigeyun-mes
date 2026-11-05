@@ -1775,9 +1775,9 @@ function Invoke-Migrate {
         if (-not $env:UV_INDEX_URL) {
             $env:UV_INDEX_URL = 'https://pypi.tuna.tsinghua.edu.cn/simple/'
         }
-        Write-LogInfo "uv run aerich（no-sync, index=$($env:UV_INDEX_URL)）"
-        # --no-sync：deps 已 sync；避免 uv run 再按失败镜像拉 .whl.metadata
-        & $uv run --no-sync aerich upgrade
+        Write-LogInfo "uv run python -m aerich.cli upgrade（no-sync, index=$($env:UV_INDEX_URL)）"
+        # pip 装 uv 时 console-script 会 trampoline 失败，走 aerich.cli:main
+        & $uv run --no-sync python -m aerich.cli upgrade
         if ($LASTEXITCODE -ne 0) { throw '数据库迁移失败' }
     } finally { Pop-Location }
     Ensure-IndRelayTables804

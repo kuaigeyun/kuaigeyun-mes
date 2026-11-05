@@ -4339,10 +4339,10 @@ cmd_migrate() {
             export LOG_LEVEL=INFO
         fi
         # --no-sync：deps 已 sync；并显式带上当前 UV_INDEX_URL，避免旧脚本/环境残留阿里云
-        log_info "uv run aerich（no-sync, index=${UV_INDEX_URL:-unset}）"
+        log_info "uv run python -m aerich.cli upgrade（no-sync, index=${UV_INDEX_URL:-unset}）"
         PYTHONUNBUFFERED=1 AERICH_MIGRATE=1 \
             UV_INDEX_URL="${UV_INDEX_URL:-https://pypi.tuna.tsinghua.edu.cn/simple/}" \
-            "$(resolve_uv)" run --no-sync aerich upgrade
+            "$(resolve_uv)" run --no-sync python -m aerich.cli upgrade
     ) || { log_error "数据库迁移失败"; DEPLOY_SPECIAL_DEPS_QUIET="${_prev_quiet}"; exit 1; }
     if deploy_opt_kuaiai_vector_enabled; then
         ensure_kuaiai_vector_schema || { DEPLOY_SPECIAL_DEPS_QUIET="${_prev_quiet}"; exit 1; }
