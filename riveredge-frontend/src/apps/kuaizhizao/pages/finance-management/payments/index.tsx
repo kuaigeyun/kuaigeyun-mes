@@ -80,6 +80,7 @@ import {
   formatBankAccountOptionLabel,
   BANK_TRANSFER_PAYMENT_METHOD,
   isNotePaymentMethod,
+  isPrepaymentOffsetPaymentMethod,
 } from '../../../utils/financeSharedOptions';
 import { resolveFinanceVoucherReferenceNote } from '../../../components/LedgerAccountFormFields';
 import { linkAcceptanceNoteAfterVoucherCreate } from '../../../components/AcceptanceBillLinkFields';
@@ -312,17 +313,21 @@ const PaymentsPage: React.FC = () => {
   };
 
   const handleCreate = async (values: any) => {
-    try {
-      assertBankAccountForPaymentMethod(values.payment_method, values.bank_account_id, t);
-    } catch (e: unknown) {
-      messageApi.warning((e as Error).message);
-      return false;
+    const prepayOffset = isPrepaymentOffsetPaymentMethod(values.payment_method);
+    if (!prepayOffset) {
+      try {
+        assertBankAccountForPaymentMethod(values.payment_method, values.bank_account_id, t);
+      } catch (e: unknown) {
+        messageApi.warning((e as Error).message);
+        return false;
+      }
     }
     const pullLineError = requirePaymentPullLinesForNormalSettlement(
       values.settlement_type,
       values.pull_lines,
       values.total_amount,
       t,
+      values.payment_method,
     );
     if (pullLineError) {
       messageApi.warning(pullLineError);
@@ -336,14 +341,16 @@ const PaymentsPage: React.FC = () => {
       pull_lines,
       payment_date: formatDateTime(values.payment_date || dayjs(), 'YYYY-MM-DD'),
       payment_method: values.payment_method,
-      bank_account_id: values.bank_account_id,
-      bank_account: resolveFinanceVoucherReferenceNote(
-        bankAccounts,
-        values.payment_method,
-        values.bank_account_id,
-        values.bank_account,
-      ),
-      settlement_type: values.settlement_type || 'normal',
+      bank_account_id: prepayOffset ? undefined : values.bank_account_id,
+      bank_account: prepayOffset
+        ? undefined
+        : resolveFinanceVoucherReferenceNote(
+            bankAccounts,
+            values.payment_method,
+            values.bank_account_id,
+            values.bank_account,
+          ),
+      settlement_type: prepayOffset ? 'normal' : values.settlement_type || 'normal',
       notes: values.notes,
       attachments: normalizeDocumentAttachments(values.attachments),
       ...counterpartyFieldsFromForm(values),
@@ -665,6 +672,7 @@ const PaymentsPage: React.FC = () => {
         })),
         Number(record.total_amount ?? 0),
         t,
+        record.payment_method,
       );
       if (pullGateError) {
         messageApi.warning(pullGateError);
@@ -758,11 +766,14 @@ const PaymentsPage: React.FC = () => {
 
   const handleUpdate = async (values: any) => {
     if (!editingRecord) return false;
-    try {
-      assertBankAccountForPaymentMethod(values.payment_method, values.bank_account_id, t);
-    } catch (e: unknown) {
-      messageApi.warning((e as Error).message);
-      return false;
+    const prepayOffset = isPrepaymentOffsetPaymentMethod(values.payment_method);
+    if (!prepayOffset) {
+      try {
+        assertBankAccountForPaymentMethod(values.payment_method, values.bank_account_id, t);
+      } catch (e: unknown) {
+        messageApi.warning((e as Error).message);
+        return false;
+      }
     }
     if (editingRecord.status === 'Draft') {
       const pullLineError = requirePaymentPullLinesForNormalSettlement(
@@ -770,6 +781,7 @@ const PaymentsPage: React.FC = () => {
         values.pull_lines,
         values.total_amount,
         t,
+        values.payment_method,
       );
       if (pullLineError) {
         messageApi.warning(pullLineError);
@@ -792,14 +804,16 @@ const PaymentsPage: React.FC = () => {
           : {}),
         payment_date: formatDateTime(values.payment_date || dayjs(), 'YYYY-MM-DD'),
         payment_method: values.payment_method,
-        bank_account_id: values.bank_account_id,
-        bank_account: resolveFinanceVoucherReferenceNote(
-          bankAccounts,
-          values.payment_method,
-          values.bank_account_id,
-          values.bank_account,
-        ),
-        settlement_type: values.settlement_type || 'normal',
+        bank_account_id: prepayOffset ? undefined : values.bank_account_id,
+        bank_account: prepayOffset
+          ? undefined
+          : resolveFinanceVoucherReferenceNote(
+              bankAccounts,
+              values.payment_method,
+              values.bank_account_id,
+              values.bank_account,
+            ),
+        settlement_type: prepayOffset ? 'normal' : values.settlement_type || 'normal',
         notes: values.notes,
         attachments: normalizeDocumentAttachments(values.attachments),
         ...counterpartyFieldsFromForm(values),

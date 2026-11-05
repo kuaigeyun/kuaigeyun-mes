@@ -19,7 +19,7 @@ class PaymentPullLine(BaseModel):
     payment_id = fields.IntField(description="付款单ID")
     line_no = fields.IntField(description="行号")
     source_type = fields.CharField(
-        max_length=50, description="来源类型 payable|payment_application"
+        max_length=50, description="来源类型 payable|payment_application|purchase_order"
     )
     source_id = fields.IntField(description="来源单据ID")
     source_code = fields.CharField(max_length=50, null=True, description="来源单号")

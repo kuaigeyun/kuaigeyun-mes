@@ -5,9 +5,33 @@ import pytest
 from decimal import Decimal
 from types import SimpleNamespace
 
+from apps.kuaizhizao.finance.constants.payment_method import (
+    assert_prepayment_offset_payment_contract,
+)
 from apps.kuaizhizao.finance.services.payment_pull_service import PaymentPullService
 from apps.kuaizhizao.finance.services.receipt_pull_service import ReceiptPullService
-from infra.exceptions.exceptions import BusinessLogicError
+from infra.exceptions.exceptions import BusinessLogicError, ValidationError
+
+
+def test_prepayment_offset_contract_requires_normal_and_payable_lines():
+    with pytest.raises(ValidationError, match="普通付款"):
+        assert_prepayment_offset_payment_contract(
+            payment_method="预付抵扣",
+            settlement_type="prepayment",
+            pull_lines=[],
+        )
+    with pytest.raises(ValidationError, match="须加载"):
+        assert_prepayment_offset_payment_contract(
+            payment_method="预付抵扣",
+            settlement_type="normal",
+            pull_lines=[],
+        )
+    with pytest.raises(ValidationError, match="采购订单"):
+        assert_prepayment_offset_payment_contract(
+            payment_method="预付抵扣",
+            settlement_type="normal",
+            pull_lines=[{"source_type": "purchase_order", "source_id": 1}],
+        )
 
 
 def test_normalize_source_ids_dedupes():
@@ -47,6 +71,21 @@ async def test_validate_pull_lines_total_must_match():
             1,
             pull_lines=lines,
             total_amount=Decimal("15"),
+        )
+
+
+@pytest.mark.asyncio
+async def test_validate_pull_lines_purchase_order_requires_prepayment():
+    svc = PaymentPullService()
+    lines = [
+        SimpleNamespace(source_type="purchase_order", source_id=1, amount=Decimal("10")),
+    ]
+    with pytest.raises(BusinessLogicError, match="预付款"):
+        await svc.validate_pull_lines_for_create(
+            1,
+            pull_lines=lines,
+            total_amount=Decimal("10"),
+            settlement_type="normal",
         )
 
 

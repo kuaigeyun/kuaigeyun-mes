@@ -160,6 +160,39 @@ class PayablePrepaymentApplyService:
             self._restore_tenant_context(prev_tenant)
         return applied.quantize(_MONEY)
 
+    async def resolve_purchase_order_id_for_payable(
+        self,
+        tenant_id: int,
+        payable_id: int,
+    ) -> Optional[int]:
+        """解析应付单关联的采购订单（预付抵扣须同 PO 预付池）。"""
+        payable = await Payable.get_or_none(
+            tenant_id=tenant_id, id=int(payable_id), deleted_at__isnull=True
+        )
+        if not payable:
+            return None
+        source_type = str(getattr(payable, "source_type", "") or "").strip()
+        source_id = getattr(payable, "source_id", None)
+        if source_type == "purchase_order" and source_id:
+            return int(source_id)
+        if source_type == "purchase_receipt" and source_id:
+            from apps.kuaizhizao.models.purchase_receipt import PurchaseReceipt
+
+            receipt = await PurchaseReceipt.get_or_none(
+                tenant_id=tenant_id, id=int(source_id), deleted_at__isnull=True
+            )
+            if receipt and receipt.purchase_order_id:
+                return int(receipt.purchase_order_id)
+        rel = await DocumentRelation.filter(
+            tenant_id=tenant_id,
+            source_type="purchase_order",
+            target_type="payable",
+            target_id=int(payable_id),
+        ).first()
+        if rel and rel.source_id:
+            return int(rel.source_id)
+        return None
+
     async def list_open_payable_ids_for_purchase_order(
         self,
         tenant_id: int,
