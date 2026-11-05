@@ -842,11 +842,11 @@ function Install-CaddyPortable {
         $manual = (Get-CaddyWindowsZipUrls)[0]
         $destHint = Get-CaddyPortableExePath
         Write-Err @(
-            'Caddy 全部下载源均失败（国内请先试浏览器打开山大镜像）',
-            "  $manual",
-            '解压后将 caddy.exe 放到:',
+            'Caddy download failed from all sources.',
+            'CN: open the SDU mirror URL in a browser, extract caddy.exe to:',
             "  $destHint",
-            '或在 deploy.env 设置 RIVEREDGE_CADDY=绝对路径'
+            'Or set RIVEREDGE_CADDY in deploy.env. Mirror URL:',
+            "  $manual"
         ) -join [Environment]::NewLine
     }
     Expand-Archive -Path $zip -DestinationPath $toolsDir -Force
