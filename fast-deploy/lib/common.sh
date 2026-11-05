@@ -1298,22 +1298,62 @@ ensure_uv() {
     return 1
 }
 
+# Git Bash 下 Linux ELF 的 caddy 仍可能 -x，执行会 Exec format error
+_caddy_binary_usable() {
+    local bin="$1"
+    [ -n "$bin" ] || return 1
+    [ -f "$bin" ] || return 1
+    if is_windows_gitbash; then
+        if command -v file >/dev/null 2>&1; then
+            case "$(file -b "$bin" 2>/dev/null || true)" in
+                *ELF*|*Linux*) return 1 ;;
+            esac
+        fi
+    fi
+    "$bin" version >/dev/null 2>&1
+}
+
 resolve_caddy() {
-    if [ -n "${RIVEREDGE_CADDY:-}" ] && [ -x "${RIVEREDGE_CADDY}" ]; then
-        echo "${RIVEREDGE_CADDY}"
-        return
+    local cand="" p bundled
+    for cand in "${RIVEREDGE_CADDY:-}" "${CADDY_BIN:-}"; do
+        if _caddy_binary_usable "$cand"; then
+            echo "$cand"
+            return
+        fi
+    done
+    if is_windows_gitbash; then
+        bundled="$FAST_DEPLOY_DIR/.tools/caddy/caddy.exe"
+        if _caddy_binary_usable "$bundled"; then
+            echo "$bundled"
+            return
+        fi
+        for p in \
+            "$FAST_DEPLOY_DIR/.tools/caddy/caddy.exe" \
+            "/c/Program Files/Caddy/caddy.exe" \
+            "/c/ProgramData/chocolatey/bin/caddy.exe"
+        do
+            if _caddy_binary_usable "$p"; then
+                echo "$p"
+                return
+            fi
+        done
+    else
+        bundled="$FAST_DEPLOY_DIR/.tools/caddy/caddy"
+        if _caddy_binary_usable "$bundled"; then
+            echo "$bundled"
+            return
+        fi
     fi
     if command -v caddy >/dev/null 2>&1; then
-        command -v caddy
-        return
-    fi
-    local bundled="$FAST_DEPLOY_DIR/.tools/caddy/caddy.exe"
-    if [ ! -f "$bundled" ] && [ ! -x "$bundled" ]; then
-        bundled="$FAST_DEPLOY_DIR/.tools/caddy/caddy"
-    fi
-    if [ -f "$bundled" ] || [ -x "$bundled" ]; then
-        echo "$bundled"
-        return
+        cand="$(command -v caddy)"
+        if _caddy_binary_usable "$cand"; then
+            echo "$cand"
+            return
+        fi
+        if is_windows_gitbash && _caddy_binary_usable "${cand}.exe"; then
+            echo "${cand}.exe"
+            return
+        fi
     fi
     echo ""
 }
@@ -4886,6 +4926,7 @@ ensure_caddy_bind_caps() {
 }
 
 ensure_linux_caddy_ready() {
+    is_windows_gitbash && return 0
     load_deploy_env
     stop_system_caddy || exit 1
     local caddy_bin
@@ -5106,6 +5147,16 @@ start_caddy_prod() {
     caddy_bin="$(resolve_caddy)"
     caddy_config="$(caddy_resolved_config_path)"
     listen_label="$(caddy_listen_port_label)"
+    if [ -z "$caddy_bin" ]; then
+        if is_windows_gitbash; then
+            log_error "未找到可在 Windows 上运行的 Caddy（PATH 中 caddy 常为 Linux 静态包，会 Exec format error）"
+            log_error "请执行: ./fast-deploy/deploy.sh install  或  fast-deploy/windows/install-component.ps1 caddy"
+            log_error "若 deploy.env 设置了 CADDY_BIN/RIVEREDGE_CADDY 指向 Linux 版，请删除或改为 caddy.exe"
+        else
+            log_error "未安装 Caddy，请运行: $0 install"
+        fi
+        return 1
+    fi
     if [ -f "$LOGS_DIR/caddy.pid" ] && kill -0 "$(cat "$LOGS_DIR/caddy.pid")" 2>/dev/null; then
         if [ "${CADDY_START_FORCE:-0}" = "1" ]; then
             log_info "强制重启 Caddy..."
