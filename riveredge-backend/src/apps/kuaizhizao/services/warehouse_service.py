@@ -694,7 +694,10 @@ def _build_production_picking_item_response(item: Any) -> ProductionPickingItemR
 
 
 async def _get_warehouse_policy_flags(tenant_id: int) -> tuple[bool, bool]:
-    """读取仓储策略开关（库位主数据能力、自动出库）。出入库单据库位必填不依赖本开关。"""
+    """读取仓储策略开关（库位主数据能力、自动出库）。
+
+    未选手选库位时由 `_require_line_location` 默认首库位/整仓，不因本开关硬拦单据。
+    """
     cfg = await BusinessConfigService().get_business_config(tenant_id)
     wh = cfg.get("parameters", {}).get("warehouse", {})
     return bool(wh.get("location_management", False)), bool(wh.get("auto_outbound", False))
@@ -707,8 +710,12 @@ def _validate_location_if_required(
     scene: str,
     material_label: str,
 ) -> None:
-    """出入库单据库位必填（与金蝶按库位管库存一致）。location_required 保留调用方兼容，一律校验。"""
-    del location_required
+    """库位校验：写路径应先经 `_require_line_location` / `_resolve_line_location_*` 补齐。
+
+    未开启库位管理时不硬拦；开启后若仍空（无仓/解析失败）才报错。
+    """
+    if not location_required:
+        return
     has_id = location_id is not None and int(location_id) > 0
     has_code = bool(str(location_code or "").strip())
     if not has_id and not has_code:
@@ -1476,19 +1483,23 @@ async def _require_line_location(
     material_label: str,
     direction_label: str = "出库",
 ) -> tuple[int, str]:
-    """有库位时须显式选择；仓下无库位时自动使用「整仓」（出入库共用）。"""
+    """解析行库位（出入库共用）。
+
+    已选手选则校验归属；未选时默认仓库首个可用库位，仓下无库位则自动建立「整仓」。
+    对齐金蝶常见「库位非必填」：不合格品自动入库、下推建单等不因未选手选库位被拦。
+    """
     from apps.master_data.models.warehouse import StorageArea, StorageLocation
     from apps.master_data.services.warehouse_service import WarehouseService
 
     if location_id is None or int(location_id) <= 0:
-        existing_id, _existing_code = await WarehouseService.find_first_storage_location_for_warehouse(
-            tenant_id, int(warehouse_id)
-        )
-        if existing_id is not None:
-            raise ValidationError(f"请为物料 {material_label} 选择{direction_label}库位")
-        return await WarehouseService.ensure_whole_warehouse_location(
-            tenant_id, int(warehouse_id)
-        )
+        try:
+            return await WarehouseService.ensure_whole_warehouse_location(
+                tenant_id, int(warehouse_id)
+            )
+        except ValidationError as err:
+            raise ValidationError(
+                f"物料 {material_label} 的{direction_label}仓库无法确定库位：{err}"
+            ) from err
 
     loc = await StorageLocation.get_or_none(
         id=int(location_id),
@@ -18905,10 +18916,13 @@ class OtherInboundService(AppBaseService[OtherInbound]):
                 reload_items = await OtherInboundItem.filter(tenant_id=tenant_id, inbound_id=inbound_id).all()
                 material_ids = list({int(it.material_id) for it in reload_items if getattr(it, "material_id", None)})
                 material_by_id = await _load_materials_by_ids(tenant_id, material_ids)
+                confirm_items = (
+                    confirmation_data.items
+                    if confirmation_data is not None and confirmation_data.items
+                    else []
+                )
                 confirm_by_item_id = {
-                    int(row.item_id): row
-                    for row in (confirmation_data.items or [])
-                    if confirmation_data and confirmation_data.items
+                    int(row.item_id): row for row in confirm_items
                 }
                 for item in reload_items:
                     qty = Decimal(str(item.inbound_quantity or 0))
@@ -19690,10 +19704,13 @@ class OtherOutboundService(AppBaseService[OtherOutbound]):
                 )
                 material_ids = list({int(it.material_id) for it in fresh_items if getattr(it, "material_id", None)})
                 material_by_id = await _load_materials_by_ids(tenant_id, material_ids)
+                confirm_items = (
+                    confirmation_data.items
+                    if confirmation_data is not None and confirmation_data.items
+                    else []
+                )
                 confirm_by_item_id = {
-                    int(row.item_id): row
-                    for row in (confirmation_data.items or [])
-                    if confirmation_data and confirmation_data.items
+                    int(row.item_id): row for row in confirm_items
                 }
                 for item in fresh_items:
                     qty = Decimal(str(item.outbound_quantity or 0))

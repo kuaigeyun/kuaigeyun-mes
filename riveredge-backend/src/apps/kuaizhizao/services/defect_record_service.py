@@ -541,6 +541,8 @@ class DefectRecordService(AppBaseService[DefectRecord]):
         stock_warehouse_id: Optional[int] = None,
         downgrade_material_id: Optional[int] = None,
         downgrade_warehouse_id: Optional[int] = None,
+        location_id: Optional[int] = None,
+        location_code: Optional[str] = None,
         remarks: Optional[str] = None,
         attachments: Optional[list] = None,
     ) -> DefectRecordResponse:
@@ -600,8 +602,11 @@ class DefectRecordService(AppBaseService[DefectRecord]):
                 defect_record.downgrade_material_id = downgrade_material_id
             if downgrade_warehouse_id is not None:
                 defect_record.downgrade_warehouse_id = downgrade_warehouse_id
+            loc_code = str(location_code or "").strip() or None
             if quarantine_location is not None:
                 defect_record.quarantine_location = quarantine_location
+            elif loc_code:
+                defect_record.quarantine_location = loc_code
             if remarks:
                 append_line = f"[处置更新 {to_api_isoformat(resolve_business_datetime())}] {remarks}"
                 defect_record.remarks = (
@@ -622,9 +627,11 @@ class DefectRecordService(AppBaseService[DefectRecord]):
             tenant_id=tenant_id,
             defect_id=defect_id,
             updated_by=updated_by,
-            quarantine_location=quarantine_location,
+            quarantine_location=quarantine_location or str(location_code or "").strip() or None,
             quarantine_warehouse_id=quarantine_warehouse_id,
             stock_warehouse_id=stock_warehouse_id,
+            location_id=location_id,
+            location_code=location_code,
         )
         return DefectRecordResponse.model_validate(defect_record)
 
@@ -735,6 +742,8 @@ class DefectRecordService(AppBaseService[DefectRecord]):
         stock_warehouse_id: Optional[int] = None,
         downgrade_material_id: Optional[int] = None,
         downgrade_warehouse_id: Optional[int] = None,
+        location_id: Optional[int] = None,
+        location_code: Optional[str] = None,
     ) -> DefectRecord:
         """
         记录已持久化后执行处置闭环。退货下推禁止外层事务包裹，故单独分支。
@@ -809,6 +818,8 @@ class DefectRecordService(AppBaseService[DefectRecord]):
                 quarantine_location=quarantine_location,
                 quarantine_warehouse_id=quarantine_warehouse_id,
                 stock_warehouse_id=stock_warehouse_id,
+                location_id=location_id,
+                location_code=location_code,
             )
             defect_record = await DefectRecord.get(id=defect_id)
             await self._mark_disposition_processed(defect_record, updated_by)
@@ -1001,6 +1012,8 @@ class DefectRecordService(AppBaseService[DefectRecord]):
         warehouse_id: int,
         warehouse_name: str,
         qty: float,
+        location_id: Optional[int] = None,
+        location_code: Optional[str] = None,
     ) -> None:
         from decimal import Decimal
         from apps.kuaizhizao.models.finished_goods_inspection import FinishedGoodsInspection
@@ -1031,6 +1044,13 @@ class DefectRecordService(AppBaseService[DefectRecord]):
         push_qty = Decimal(str(qty))
         notes = f"由不合格品台账 {defect_record.code} 让步接收（检验 {inspection.inspection_code}）"
         use_semi = await is_semi_finished_product_by_bom_role(tenant_id, inspection.material_id)
+        loc_id, loc_code = await self._resolve_disposition_location_pair(
+            tenant_id,
+            warehouse_id=warehouse_id,
+            location_id=location_id,
+            location_code=location_code,
+            material_label=material_name or material_code,
+        )
 
         if use_semi:
             sf_svc = SemiFinishedGoodsReceiptService()
@@ -1060,6 +1080,8 @@ class DefectRecordService(AppBaseService[DefectRecord]):
                         batch_number=inspection.batch_number,
                         quality_inspection_id=inspection.id,
                         quality_status="合格",
+                        location_id=loc_id,
+                        location_code=loc_code,
                     )
                 ],
             )
@@ -1100,6 +1122,8 @@ class DefectRecordService(AppBaseService[DefectRecord]):
                         batch_number=inspection.batch_number,
                         quality_inspection_id=inspection.id,
                         quality_status="合格",
+                        location_id=loc_id,
+                        location_code=loc_code,
                     )
                 ],
             )
@@ -1150,6 +1174,8 @@ class DefectRecordService(AppBaseService[DefectRecord]):
         warehouse_id: int,
         warehouse_name: str,
         qty: float,
+        location_id: Optional[int] = None,
+        location_code: Optional[str] = None,
     ) -> None:
         from apps.kuaizhizao.models.incoming_inspection import IncomingInspection
         from apps.kuaizhizao.models.purchase_receipt import PurchaseReceipt
@@ -1179,6 +1205,13 @@ class DefectRecordService(AppBaseService[DefectRecord]):
                 purchase_order_code = str(orig.purchase_order_code or "")
 
         material_spec = getattr(inspection, "material_spec", None)
+        loc_id, loc_code = await self._resolve_disposition_location_pair(
+            tenant_id,
+            warehouse_id=warehouse_id,
+            location_id=location_id,
+            location_code=location_code,
+            material_label=material_name or material_code,
+        )
         receipt = await PurchaseReceiptService().create_purchase_receipt(
             tenant_id=tenant_id,
             receipt_data=PurchaseReceiptCreate(
@@ -1204,6 +1237,8 @@ class DefectRecordService(AppBaseService[DefectRecord]):
                         qualified_quantity=qty,
                         unqualified_quantity=0,
                         quality_status="合格",
+                        location_id=loc_id,
+                        location_code=loc_code,
                     )
                 ],
             ),
@@ -1255,6 +1290,8 @@ class DefectRecordService(AppBaseService[DefectRecord]):
         warehouse_id: int,
         warehouse_name: str,
         qty: float,
+        location_id: Optional[int] = None,
+        location_code: Optional[str] = None,
     ) -> None:
         reason_desc_parts = [f"不合格品台账 {defect_record.code} 让步接收"]
         if defect_record.incoming_inspection_code:
@@ -1269,6 +1306,13 @@ class DefectRecordService(AppBaseService[DefectRecord]):
         from apps.kuaizhizao.services.warehouse_service import OtherInboundService
         from apps.kuaizhizao.schemas.warehouse import OtherInboundCreate, OtherInboundItemCreate
 
+        loc_id, loc_code = await self._resolve_disposition_location_pair(
+            tenant_id,
+            warehouse_id=warehouse_id,
+            location_id=location_id,
+            location_code=location_code,
+            material_label=material_name or material_code,
+        )
         inbound_service = OtherInboundService()
         inbound = await inbound_service.create_other_inbound(
             tenant_id=tenant_id,
@@ -1286,6 +1330,8 @@ class DefectRecordService(AppBaseService[DefectRecord]):
                         material_unit=material_unit,
                         inbound_quantity=qty,
                         unit_price=0,
+                        location_id=loc_id,
+                        location_code=loc_code,
                     )
                 ],
             ),
@@ -1310,6 +1356,8 @@ class DefectRecordService(AppBaseService[DefectRecord]):
         updated_by: int,
         *,
         stock_warehouse_id: int,
+        location_id: Optional[int] = None,
+        location_code: Optional[str] = None,
     ) -> None:
         """让步接收：按来源检验生成对应入库单并确认过账。"""
         if self._accept_inbound_already_linked(defect_record):
@@ -1332,19 +1380,21 @@ class DefectRecordService(AppBaseService[DefectRecord]):
         )
 
         if defect_record.finished_goods_inspection_id:
-            await self._execute_accept_via_finished_goods_receipt(
-                tenant_id=tenant_id,
-                defect_record=defect_record,
-                updated_by=updated_by,
-                stock_warehouse_id=stock_warehouse_id,
-                material_code=material_code,
-                material_name=material_name,
-                material_unit=material_unit,
-                warehouse_id=warehouse_id,
-                warehouse_name=warehouse_name,
-                qty=qty,
-            )
-            return
+                await self._execute_accept_via_finished_goods_receipt(
+                    tenant_id=tenant_id,
+                    defect_record=defect_record,
+                    updated_by=updated_by,
+                    stock_warehouse_id=stock_warehouse_id,
+                    material_code=material_code,
+                    material_name=material_name,
+                    material_unit=material_unit,
+                    warehouse_id=warehouse_id,
+                    warehouse_name=warehouse_name,
+                    qty=qty,
+                    location_id=location_id,
+                    location_code=location_code,
+                )
+                return
 
         if defect_record.incoming_inspection_id:
             from apps.kuaizhizao.models.incoming_inspection import IncomingInspection
@@ -1366,6 +1416,8 @@ class DefectRecordService(AppBaseService[DefectRecord]):
                     warehouse_id=warehouse_id,
                     warehouse_name=warehouse_name,
                     qty=qty,
+                    location_id=location_id,
+                    location_code=location_code,
                 )
                 return
 
@@ -1379,6 +1431,8 @@ class DefectRecordService(AppBaseService[DefectRecord]):
             warehouse_id=warehouse_id,
             warehouse_name=warehouse_name,
             qty=qty,
+            location_id=location_id,
+            location_code=location_code,
         )
 
     async def _inbound_defect_quantity_as(
@@ -1392,6 +1446,8 @@ class DefectRecordService(AppBaseService[DefectRecord]):
         warehouse_id_override: Optional[int] = None,
         movement_type: str,
         idempotency_suffix: str,
+        location_id: Optional[int] = None,
+        location_code: Optional[str] = None,
     ) -> None:
         from decimal import Decimal
         from apps.kuaizhizao.services.inventory_service import InventoryService
@@ -1404,6 +1460,13 @@ class DefectRecordService(AppBaseService[DefectRecord]):
             defect_record,
             prefer_quarantine=prefer_quarantine,
             warehouse_id_override=warehouse_id_override,
+        )
+        loc_id, loc_code = await self._resolve_disposition_location_pair(
+            tenant_id,
+            warehouse_id=wh_id,
+            location_id=location_id,
+            location_code=location_code,
+            material_label=str(defect_record.product_name or defect_record.product_code or ""),
         )
         await InventoryService.increase_stock(
             tenant_id=tenant_id,
@@ -1422,7 +1485,34 @@ class DefectRecordService(AppBaseService[DefectRecord]):
             remark=f"不合格品处置 {defect_record.code}",
             idempotency_key=f"defect:{defect_record.id}:{idempotency_suffix}",
             quality_status=quality_status,
+            location_id=loc_id,
+            location_code=loc_code,
         )
+
+    @staticmethod
+    async def _resolve_disposition_location_pair(
+        tenant_id: int,
+        *,
+        warehouse_id: int,
+        location_id: Optional[int] = None,
+        location_code: Optional[str] = None,
+        material_label: str = "",
+    ) -> tuple[Optional[int], Optional[str]]:
+        """处置入库库位：有选手选则校验；未选则默认首库位/整仓。"""
+        from apps.kuaizhizao.services.warehouse_service import _require_line_location
+
+        lid = int(location_id) if location_id is not None and int(location_id) > 0 else None
+        code = str(location_code or "").strip() or None
+        if warehouse_id is None or int(warehouse_id) <= 0:
+            return lid, code
+        resolved_id, resolved_code = await _require_line_location(
+            tenant_id,
+            int(warehouse_id),
+            lid,
+            material_label=material_label or "物料",
+            direction_label="入库",
+        )
+        return resolved_id, resolved_code or code
 
     async def _write_off_defect_product_stock(
         self,
@@ -1475,6 +1565,9 @@ class DefectRecordService(AppBaseService[DefectRecord]):
         tenant_id: int,
         defect_record: DefectRecord,
         updated_by: int,
+        *,
+        location_id: Optional[int] = None,
+        location_code: Optional[str] = None,
     ) -> None:
         if defect_record.other_inbound_id:
             return
@@ -1514,6 +1607,13 @@ class DefectRecordService(AppBaseService[DefectRecord]):
         from apps.kuaizhizao.services.warehouse_service import OtherInboundService
         from apps.kuaizhizao.schemas.warehouse import OtherInboundCreate, OtherInboundItemCreate
 
+        loc_id, loc_code = await self._resolve_disposition_location_pair(
+            tenant_id,
+            warehouse_id=warehouse_id,
+            location_id=location_id,
+            location_code=location_code,
+            material_label=material_name or material_code,
+        )
         inbound_service = OtherInboundService()
         inbound = await inbound_service.create_other_inbound(
             tenant_id=tenant_id,
@@ -1531,6 +1631,8 @@ class DefectRecordService(AppBaseService[DefectRecord]):
                         material_unit=material_unit,
                         inbound_quantity=qty,
                         unit_price=0,
+                        location_id=loc_id,
+                        location_code=loc_code,
                     )
                 ],
             ),
@@ -1561,6 +1663,8 @@ class DefectRecordService(AppBaseService[DefectRecord]):
         quarantine_location: Optional[str] = None,
         quarantine_warehouse_id: Optional[int] = None,
         stock_warehouse_id: Optional[int] = None,
+        location_id: Optional[int] = None,
+        location_code: Optional[str] = None,
     ) -> None:
         """处置返工/报废/隔离/让步/降级时调用对应业务服务；退货请走 _execute_return_disposition。"""
         disposition = defect_record.disposition
@@ -1718,6 +1822,8 @@ class DefectRecordService(AppBaseService[DefectRecord]):
                 warehouse_id_override=scrap_wh_id,
                 movement_type="defect_scrap",
                 idempotency_suffix="scrap",
+                location_id=location_id,
+                location_code=location_code,
             )
 
             import uuid
@@ -1772,7 +1878,11 @@ class DefectRecordService(AppBaseService[DefectRecord]):
         elif disposition == "quarantine":
             if not quarantine_warehouse_id:
                 raise ValidationError("隔离处置必须指定隔离仓库")
-            location = quarantine_location or defect_record.quarantine_location
+            location = (
+                quarantine_location
+                or str(location_code or "").strip()
+                or defect_record.quarantine_location
+            )
             wh_override = int(quarantine_warehouse_id)
             from apps.master_data.models.warehouse import Warehouse
 
@@ -1783,7 +1893,14 @@ class DefectRecordService(AppBaseService[DefectRecord]):
             )
             if not wh:
                 raise NotFoundError(f"隔离仓库不存在: {wh_override}")
-            location = location or str(wh.name or "")
+            loc_id, loc_code = await self._resolve_disposition_location_pair(
+                tenant_id,
+                warehouse_id=wh_override,
+                location_id=location_id,
+                location_code=location_code,
+                material_label=str(defect_record.product_name or defect_record.product_code or ""),
+            )
+            location = location or loc_code or str(wh.name or "")
             if not location:
                 raise ValidationError("隔离处置缺少隔离位置或仓库名称")
             defect_record.quarantine_location = location
@@ -1799,6 +1916,8 @@ class DefectRecordService(AppBaseService[DefectRecord]):
                 warehouse_id_override=wh_override,
                 movement_type="defect_quarantine",
                 idempotency_suffix="quarantine",
+                location_id=loc_id,
+                location_code=loc_code,
             )
             logger.info(f"不合格品 {defect_record.code} 已隔离至 {location}")
 
@@ -1810,6 +1929,8 @@ class DefectRecordService(AppBaseService[DefectRecord]):
                 defect_record=defect_record,
                 updated_by=updated_by,
                 stock_warehouse_id=int(stock_warehouse_id),
+                location_id=location_id,
+                location_code=location_code,
             )
 
         elif disposition == "downgrade":
@@ -1817,6 +1938,8 @@ class DefectRecordService(AppBaseService[DefectRecord]):
                 tenant_id=tenant_id,
                 defect_record=defect_record,
                 updated_by=updated_by,
+                location_id=location_id,
+                location_code=location_code,
             )
 
     async def _maybe_execute_downgrade_after_create(
@@ -1829,6 +1952,8 @@ class DefectRecordService(AppBaseService[DefectRecord]):
         quarantine_location: Optional[str] = None,
         quarantine_warehouse_id: Optional[int] = None,
         stock_warehouse_id: Optional[int] = None,
+        location_id: Optional[int] = None,
+        location_code: Optional[str] = None,
     ) -> DefectRecord:
         """创建后统一执行处置闭环；失败则作废本条仍为草稿的台账，释放待登记额度。"""
         defect_id = int(defect_record.id)
@@ -1837,11 +1962,15 @@ class DefectRecordService(AppBaseService[DefectRecord]):
                 tenant_id=tenant_id,
                 defect_id=defect_id,
                 updated_by=created_by,
-                quarantine_location=quarantine_location,
+                quarantine_location=quarantine_location
+                or str(location_code or "").strip()
+                or None,
                 quarantine_warehouse_id=quarantine_warehouse_id,
                 stock_warehouse_id=stock_warehouse_id,
                 downgrade_material_id=downgrade_material_id,
                 downgrade_warehouse_id=downgrade_warehouse_id,
+                location_id=location_id,
+                location_code=location_code,
             )
         except Exception:
             await self._cancel_orphan_defect_records_after_failed_disposition(
@@ -2111,6 +2240,8 @@ class DefectRecordService(AppBaseService[DefectRecord]):
             quarantine_location=getattr(defect_data, "quarantine_location", None),
             quarantine_warehouse_id=getattr(defect_data, "quarantine_warehouse_id", None),
             stock_warehouse_id=getattr(defect_data, "stock_warehouse_id", None),
+            location_id=getattr(defect_data, "location_id", None),
+            location_code=getattr(defect_data, "location_code", None),
         )
         return DefectRecordResponse.model_validate(defect_record)
 
@@ -2230,6 +2361,8 @@ class DefectRecordService(AppBaseService[DefectRecord]):
             quarantine_location=getattr(defect_data, "quarantine_location", None),
             quarantine_warehouse_id=getattr(defect_data, "quarantine_warehouse_id", None),
             stock_warehouse_id=getattr(defect_data, "stock_warehouse_id", None),
+            location_id=getattr(defect_data, "location_id", None),
+            location_code=getattr(defect_data, "location_code", None),
         )
         return DefectRecordResponse.model_validate(defect_record)
 
@@ -2346,6 +2479,8 @@ class DefectRecordService(AppBaseService[DefectRecord]):
             quarantine_location=getattr(defect_data, "quarantine_location", None),
             quarantine_warehouse_id=getattr(defect_data, "quarantine_warehouse_id", None),
             stock_warehouse_id=getattr(defect_data, "stock_warehouse_id", None),
+            location_id=getattr(defect_data, "location_id", None),
+            location_code=getattr(defect_data, "location_code", None),
         )
         return DefectRecordResponse.model_validate(defect_record)
 
@@ -2453,6 +2588,8 @@ class DefectRecordService(AppBaseService[DefectRecord]):
                     quarantine_location=getattr(line, "quarantine_location", None),
                     quarantine_warehouse_id=getattr(line, "quarantine_warehouse_id", None),
                     stock_warehouse_id=getattr(line, "stock_warehouse_id", None),
+                    location_id=getattr(line, "location_id", None),
+                    location_code=getattr(line, "location_code", None),
                 )
                 responses.append(DefectRecordResponse.model_validate(defect_record))
         except Exception:
@@ -2561,6 +2698,8 @@ class DefectRecordService(AppBaseService[DefectRecord]):
                     quarantine_location=getattr(line, "quarantine_location", None),
                     quarantine_warehouse_id=getattr(line, "quarantine_warehouse_id", None),
                     stock_warehouse_id=getattr(line, "stock_warehouse_id", None),
+                    location_id=getattr(line, "location_id", None),
+                    location_code=getattr(line, "location_code", None),
                 )
                 responses.append(DefectRecordResponse.model_validate(defect_record))
         except Exception:
@@ -2666,6 +2805,8 @@ class DefectRecordService(AppBaseService[DefectRecord]):
                     quarantine_location=getattr(line, "quarantine_location", None),
                     quarantine_warehouse_id=getattr(line, "quarantine_warehouse_id", None),
                     stock_warehouse_id=getattr(line, "stock_warehouse_id", None),
+                    location_id=getattr(line, "location_id", None),
+                    location_code=getattr(line, "location_code", None),
                 )
                 responses.append(DefectRecordResponse.model_validate(defect_record))
         except Exception:

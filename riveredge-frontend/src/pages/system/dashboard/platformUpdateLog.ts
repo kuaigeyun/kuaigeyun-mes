@@ -44,6 +44,39 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'nc-ledger-reporting-source-hint-r01',
+    date: '2026-11-05',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.nc-ledger-reporting-source-hint-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.nc-ledger-reporting-source-hint-r01.description',
+  },
+  {
+    id: 'reporting-defect-other-inbound-confirm-none-items-r01',
+    date: '2026-11-05',
+    type: 'fix',
+    titleKey:
+      'pages.dashboard.updateLog.entries.reporting-defect-other-inbound-confirm-none-items-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.reporting-defect-other-inbound-confirm-none-items-r01.description',
+  },
+  {
+    id: 'nc-disposition-location-select-r01',
+    date: '2026-11-05',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.nc-disposition-location-select-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.nc-disposition-location-select-r01.description',
+  },
+  {
+    id: 'warehouse-location-optional-default-r01',
+    date: '2026-11-05',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.warehouse-location-optional-default-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.warehouse-location-optional-default-r01.description',
+  },
+  {
     id: 'operation-jump-gate-by-allow-jump-r01',
     date: '2026-11-05',
     type: 'fix',

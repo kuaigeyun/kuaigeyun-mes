@@ -143,6 +143,7 @@ export interface DefectLedgerItem {
   purchase_return_id?: number;
   rework_order_id?: number;
   scrap_record_id?: number;
+  reporting_record_id?: number;
   incoming_inspection_id?: number;
   incoming_inspection_code?: string;
   process_inspection_id?: number;
@@ -335,6 +336,8 @@ export const qualityImprovementApi = {
         stock_warehouse_id?: number;
         downgrade_material_id?: number;
         downgrade_warehouse_id?: number;
+        location_id?: number;
+        location_code?: string;
         remarks?: string;
         attachments?: Array<{ uid?: string; name?: string; url?: string; status?: string }>;
       }

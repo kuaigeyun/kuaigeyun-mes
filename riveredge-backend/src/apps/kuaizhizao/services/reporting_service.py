@@ -2003,6 +2003,8 @@ class ReportingService(AppBaseService[ReportingRecord]):
                         downgrade_warehouse_id=getattr(
                             pending_defect, "downgrade_warehouse_id", None
                         ),
+                        location_id=getattr(pending_defect, "location_id", None),
+                        location_code=getattr(pending_defect, "location_code", None),
                     )
             except Exception as defect_disp_err:
                 logger.error(
@@ -3675,6 +3677,8 @@ class ReportingService(AppBaseService[ReportingRecord]):
             stock_warehouse_id=getattr(defect_data, "stock_warehouse_id", None),
             downgrade_material_id=getattr(defect_data, "downgrade_material_id", None),
             downgrade_warehouse_id=getattr(defect_data, "downgrade_warehouse_id", None),
+            location_id=getattr(defect_data, "location_id", None),
+            location_code=getattr(defect_data, "location_code", None),
         )
 
         return DefectRecordResponse.model_validate(defect_record)
