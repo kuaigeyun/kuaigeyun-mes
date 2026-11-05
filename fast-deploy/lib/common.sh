@@ -3179,6 +3179,8 @@ _backend_nohup() {
     shift 2
     local vpy
     if is_windows_gitbash && vpy="$(backend_venv_python)"; then
+        # 直调 python.exe 时勿再传 argv 里的 python（否则会被当成脚本路径 riveredge-backend/python）
+        [ "${1:-}" = "python" ] && shift
         nohup "$vpy" "$@" >>"$logfile" 2>&1 &
     else
         nohup "$(resolve_uv)" run $(backend_uv_extra_args) "$@" >>"$logfile" 2>&1 &
@@ -3189,6 +3191,7 @@ _backend_nohup() {
 backend_run_python() {
     local vpy
     if is_windows_gitbash && vpy="$(backend_venv_python)"; then
+        [ "${1:-}" = "python" ] && shift
         "$vpy" "$@"
     else
         "$(resolve_uv)" run $(backend_uv_extra_args) "$@"
@@ -3198,6 +3201,7 @@ backend_run_python() {
 backend_run_python_no_sync() {
     local vpy
     if is_windows_gitbash && vpy="$(backend_venv_python)"; then
+        [ "${1:-}" = "python" ] && shift
         "$vpy" "$@"
     else
         "$(resolve_uv)" run --no-sync $(backend_uv_extra_args) "$@"
