@@ -79,7 +79,7 @@ export function renderUnqualifiedQuantity(value: unknown, record?: Record<string
   return <Typography.Text type="danger">{formatQuantity(value)}</Typography.Text>;
 }
 
-/** 不良处理台账：源检验单（类型 + 单号堆叠，定宽） */
+/** 不良处理台账：来源单据（检验类型/报工 + 单号或工单堆叠，定宽） */
 export function buildNcSourceInspectionStackedColumn<T extends object>(
   t: TFunction,
   navigate: (path: string) => void,

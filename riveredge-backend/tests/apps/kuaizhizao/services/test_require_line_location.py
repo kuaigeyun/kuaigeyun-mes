@@ -48,6 +48,18 @@ def test_require_line_location_and_outbound_wrapper_exist(warehouse_tree: ast.Mo
     assert _calls_name(outbound, "_require_line_location")
 
 
+def test_require_line_location_defaults_when_empty(warehouse_tree: ast.Module) -> None:
+    """未选手选库位须 ensure 整仓/首库位，禁止再因仓下已有库位硬拦。"""
+    funcs = _function_defs(warehouse_tree)
+    require_fn = funcs["_require_line_location"]
+    assert _calls_name(require_fn, "ensure_whole_warehouse_location")
+    src = ast.get_source_segment(
+        _WAREHOUSE_SERVICE.read_text(encoding="utf-8"), require_fn
+    ) or ""
+    assert "选择" not in src or "无法确定库位" in src
+    assert "find_first_storage_location_for_warehouse" not in src
+
+
 def test_purchase_receipt_create_resolves_line_location(warehouse_tree: ast.Module) -> None:
     classes = {
         node.name: node

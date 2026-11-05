@@ -1460,7 +1460,7 @@ export default {
   'pages.system.businessConfig.param.purchase.auto_approval.name': '采购自动审批',
   'pages.system.businessConfig.param.purchase.auto_approval.description': '是否自动审批采购订单',
   'pages.system.businessConfig.param.warehouse.location_management.name': '库位管理',
-  'pages.system.businessConfig.param.warehouse.location_management.description': '启用库位主数据与出入库选库位；出入库单据仓库、库位一律必填',
+  'pages.system.businessConfig.param.warehouse.location_management.description': '启用库位主数据与出入库选库位；未选手选库位时系统默认仓库首库位或整仓，不因空库位拦截单据流转',
   'pages.system.businessConfig.param.warehouse.auto_outbound.name': '自动出库',
   'pages.system.businessConfig.param.warehouse.auto_outbound.description': '是否支持自动出库',
   'pages.system.businessConfig.param.quality.require_incoming_inspection_for_receipt.name': '收货需来料检验',
@@ -29519,7 +29519,7 @@ export default {
   'pages.system.configCenter.param.warehouse_lifo': '后进先出（LIFO）',
   'pages.system.configCenter.param.warehouse_lifo_desc': '是否启用后进先出规则',
   'pages.system.configCenter.param.warehouse_location_management': '库位管理',
-  'pages.system.configCenter.param.warehouse_location_management_desc': '启用库位主数据与出入库选库位；出入库单据仓库、库位一律必填',
+  'pages.system.configCenter.param.warehouse_location_management_desc': '启用库位主数据与出入库选库位；未选手选库位时系统默认仓库首库位或整仓，不因空库位拦截单据流转',
   'pages.system.configCenter.param.warehouse_auto_outbound': '借料自动确认借出',
   'pages.system.configCenter.param.warehouse_auto_outbound_desc':
     '借料单创建后是否自动确认借出过账。销售出库见流程设置中的「销售出库单自动确认出库」。',
@@ -29805,6 +29805,9 @@ export default {
   'app.kuaizhizao.quality.common.form.acceptWarehouse': '入库仓库',
   'app.kuaizhizao.quality.common.form.acceptWarehouseFinished': '成品入库仓库',
   'app.kuaizhizao.quality.common.form.acceptWarehouseIncoming': '采购入库仓库',
+  'app.kuaizhizao.quality.common.form.dispositionLocation': '库位',
+  'app.kuaizhizao.quality.common.placeholder.dispositionLocation': '请选择库区/库位',
+  'app.kuaizhizao.quality.common.placeholder.selectWarehouseFirst': '请先选择仓库',
   'app.kuaizhizao.quality.common.placeholder.quarantineWarehouse': '请选择隔离仓库',
   'app.kuaizhizao.quality.common.placeholder.scrapWarehouse': '请选择报废入库仓库',
   'app.kuaizhizao.quality.common.placeholder.acceptWarehouse': '请选择让步接收后入库的仓库',
@@ -30012,7 +30015,7 @@ export default {
   'app.kuaizhizao.quality.oqc.permission.noReadAccess': '暂无出货检验查看权限',
   'app.kuaizhizao.quality.nc.pageTitle': '不良处理',
   'app.kuaizhizao.quality.nc.columns.ledgerCode': '台账编号',
-  'app.kuaizhizao.quality.nc.columns.sourceInspection': '源检验单',
+  'app.kuaizhizao.quality.nc.columns.sourceInspection': '来源单据',
   'app.kuaizhizao.quality.nc.columns.operationWorkOrder': '工序 / 工单',
   'app.kuaizhizao.quality.nc.columns.defectType': '缺陷类型',
   'app.kuaizhizao.quality.nc.columns.defectReason': '原因',
@@ -34431,6 +34434,22 @@ export default {
     '修复星空计量单位同步写入 0 条',
   'pages.dashboard.updateLog.entries.unit-sync-galaxy-bd-unit-collapse-r01.description':
     '绑定「金蝶查询计量单位」(BD_UNIT) 时，不再按物料基础单位列误去重成空；独立单位行原样映射写入，并正确回传拉取条数。',
+  'pages.dashboard.updateLog.entries.nc-ledger-reporting-source-hint-r01.title':
+    '不良处理展示报工来源',
+  'pages.dashboard.updateLog.entries.nc-ledger-reporting-source-hint-r01.description':
+    '报工登记转入的不良台账不再把「来源单据」显示为空白：标明「报工登记」并带出关联工单；列名改为来源单据，覆盖检验单与报工两类来源。',
+  'pages.dashboard.updateLog.entries.reporting-defect-other-inbound-confirm-none-items-r01.title':
+    '报工登记不良品自动入库报错已修复',
+  'pages.dashboard.updateLog.entries.reporting-defect-other-inbound-confirm-none-items-r01.description':
+    '报工管理记录不良品并触发降级/让步等自动其他入库确认时，因确认数据为空误读明细导致失败；已按无确认明细安全过账，登记可正常完成。',
+  'pages.dashboard.updateLog.entries.nc-disposition-location-select-r01.title':
+    '不合格品处置可选库区库位',
+  'pages.dashboard.updateLog.entries.nc-disposition-location-select-r01.description':
+    '检验登记不合格与台账更新处置：隔离/报废/让步/降级在仓库旁增加库位选择（含库区库位树）；仓下无库位显示整仓自动。所选库位写入对应入库与库存。',
+  'pages.dashboard.updateLog.entries.warehouse-location-optional-default-r01.title':
+    '出入库未选库位不再硬拦',
+  'pages.dashboard.updateLog.entries.warehouse-location-optional-default-r01.description':
+    '不合格品自动入库及其他出入库写路径：未选手选库位时默认仓库首个可用库位，仓下无库位则自动整仓；不再因「须选择库位」阻断与金蝶一致的非必填库位流转。手选库位仍校验归属。',
   'pages.dashboard.updateLog.entries.operation-jump-gate-by-allow-jump-r01.title':
     '工序跳转按关闸道校验流转',
   'pages.dashboard.updateLog.entries.operation-jump-gate-by-allow-jump-r01.description':
@@ -48938,10 +48957,11 @@ export default {
   'app.kuaizhizao.quality.nc.messages.detailMissing': '详情缺失',
   'app.kuaizhizao.quality.nc.messages.loadDetailFailed': '加载模板详情失败',
   'app.kuaizhizao.quality.nc.modal.batchStart8dContent': '确认批量启动 8D？',
-  'app.kuaizhizao.quality.nc.sourceInspection.empty': '暂无数据',
+  'app.kuaizhizao.quality.nc.sourceInspection.empty': '无检验/报工来源',
   'app.kuaizhizao.quality.nc.sourceInspection.type.finished': '成品检验',
   'app.kuaizhizao.quality.nc.sourceInspection.type.incoming': '来料检验',
   'app.kuaizhizao.quality.nc.sourceInspection.type.process': '过程检验',
+  'app.kuaizhizao.quality.nc.sourceInspection.type.reporting': '报工登记',
   'app.kuaizhizao.quality.qms.actions.obsolete': '作废',
   'app.kuaizhizao.quality.qms.actions.publish': '发布',
   'app.kuaizhizao.quality.qms.actions.submit': '提交审核',

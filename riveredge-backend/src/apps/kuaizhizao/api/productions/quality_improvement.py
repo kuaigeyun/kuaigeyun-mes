@@ -656,6 +656,8 @@ async def update_nonconforming_disposition(
         stock_warehouse_id=payload.stock_warehouse_id,
         downgrade_material_id=payload.downgrade_material_id,
         downgrade_warehouse_id=payload.downgrade_warehouse_id,
+        location_id=payload.location_id,
+        location_code=payload.location_code,
         remarks=payload.remarks,
         attachments=payload.attachments,
     )
