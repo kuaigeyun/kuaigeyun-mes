@@ -18,7 +18,9 @@ ENV_FILE="$BACKEND_DIR/.env"
 DEPLOY_ENV_FILE="$FAST_DEPLOY_CONFIG_DIR/deploy.env"
 DEPLOY_ENV_EXAMPLE="$FAST_DEPLOY_CONFIG_DIR/deploy.env.example"
 LOGS_DIR="$PROJECT_ROOT/.logs"
-# 便携组件（caddy.exe 等）默认落在主仓同级 riveredge-runtime，避免 update/git clean 误删仓内 .tools
+# Windows 便携 Caddy 唯一落点（不再使用 fast-deploy/.tools/caddy，勿改口径）：
+#   ${RIVEREDGE_RUNTIME_DIR:-<主仓同级>/riveredge-runtime}/caddy/caddy.exe
+# 例：主仓 D:/FUNIDE_OA/kuaigeyun → D:/FUNIDE_OA/riveredge-runtime/caddy/caddy.exe
 deploy_runtime_root() {
     if [ -n "${RIVEREDGE_RUNTIME_DIR:-}" ]; then
         echo "${RIVEREDGE_RUNTIME_DIR}"
@@ -31,8 +33,23 @@ deploy_runtime_caddy_exe() {
     echo "$(deploy_runtime_root)/caddy/caddy.exe"
 }
 
+caddy_windows_canonical_path_display() {
+    caddy_native_path "$(deploy_runtime_caddy_exe)"
+}
+
 caddy_windows_manual_path_hint() {
-    echo "$(deploy_runtime_caddy_exe)（或 deploy.env 设 RIVEREDGE_CADDY=绝对路径）"
+    echo "$(caddy_windows_canonical_path_display)"
+}
+
+caddy_warn_legacy_tools_path_if_needed() {
+    is_windows_gitbash || return 0
+    local legacy runtime
+    legacy="$FAST_DEPLOY_DIR/.tools/caddy/caddy.exe"
+    runtime="$(deploy_runtime_caddy_exe)"
+    if [ -f "$legacy" ] && _caddy_executable_usable "$legacy" && ! _caddy_executable_usable "$runtime"; then
+        log_warn "旧路径仍有 caddy.exe（不再使用）: $legacy"
+        log_warn "请移动到唯一落点: $(caddy_windows_canonical_path_display)"
+    fi
 }
 
 CADDY_DIR="$FAST_DEPLOY_DIR/caddy"
@@ -1406,18 +1423,13 @@ resolve_caddy() {
         return
     fi
     is_windows_gitbash && refresh_windows_path
-    # 先查仓外 runtime / 仓内 .tools，避免 PATH 里 FUNIDE_OA/env 等 Linux caddy 抢先
+    # Windows 仅认 runtime 便携路径，避免 PATH 里 FUNIDE_OA/env 等 Linux caddy 抢先
     if is_windows_gitbash; then
-        for bundled in \
-            "$(deploy_runtime_caddy_exe)" \
-            "$FAST_DEPLOY_DIR/.tools/caddy/caddy.exe" \
-            "$FAST_DEPLOY_DIR/.tools/caddy/caddy"
-        do
-            if _caddy_executable_usable "$bundled"; then
-                echo "$bundled"
-                return
-            fi
-        done
+        bundled="$(deploy_runtime_caddy_exe)"
+        if _caddy_executable_usable "$bundled"; then
+            echo "$bundled"
+            return
+        fi
     fi
     if command -v caddy >/dev/null 2>&1; then
         found="$(command -v caddy)"
@@ -1425,9 +1437,7 @@ resolve_caddy() {
     for cand in \
         "${found}.exe" \
         "$found" \
-        "$(deploy_runtime_caddy_exe)" \
-        "$FAST_DEPLOY_DIR/.tools/caddy/caddy.exe" \
-        "$FAST_DEPLOY_DIR/.tools/caddy/caddy"
+        "$(deploy_runtime_caddy_exe)"
     do
         [ -n "$cand" ] || continue
         if _caddy_executable_usable "$cand"; then
@@ -6325,7 +6335,14 @@ cmd_check_baseline() {
         st="$(check_postgres)"; print_dep_check_line "PostgreSQL" "$st"; [ "$st" = "ok" ] || failed=1
     fi
     if [ "$need_caddy" -eq 1 ]; then
-        st="$(check_caddy)"; print_dep_check_line "Caddy" "$st"; [ "$st" = "ok" ] || failed=1
+        caddy_warn_legacy_tools_path_if_needed
+        st="$(check_caddy)"; print_dep_check_line "Caddy" "$st"
+        if [ "$st" != "ok" ]; then
+            failed=1
+            if is_windows_gitbash; then
+                echo "    Windows 便携 Caddy 固定落点: $(caddy_windows_canonical_path_display)"
+            fi
+        fi
     fi
     # Linux：包装脚本缺 +x / 含 CRLF → journalctl 203/EXEC，须在 install-service 前暴露
     if ! is_windows_gitbash && [ "$(uname -s 2>/dev/null || true)" = "Linux" ]; then

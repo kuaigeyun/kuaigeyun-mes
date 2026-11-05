@@ -297,13 +297,8 @@ function Get-DeployRuntimeRoot {
 function Resolve-Caddy {
     if ($env:RIVEREDGE_CADDY -and (Test-Path -LiteralPath $env:RIVEREDGE_CADDY)) { return $env:RIVEREDGE_CADDY }
     if ($env:CADDY_BIN -and (Test-Path -LiteralPath $env:CADDY_BIN)) { return $env:CADDY_BIN }
-    $candidates = @(
-        (Join-Path (Join-Path (Get-DeployRuntimeRoot) 'caddy') 'caddy.exe'),
-        (Join-Path $script:FastDeployDir '.tools\caddy\caddy.exe')
-    )
-    foreach ($p in $candidates) {
-        if (Test-Path -LiteralPath $p) { return $p }
-    }
+    $runtimeExe = Join-Path (Join-Path (Get-DeployRuntimeRoot) 'caddy') 'caddy.exe'
+    if (Test-Path -LiteralPath $runtimeExe) { return $runtimeExe }
     $cmd = Get-Command caddy.exe -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
     if ($cmd -and $cmd.Path) { return $cmd.Path }
     return $null

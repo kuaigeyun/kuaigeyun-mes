@@ -29,6 +29,7 @@ function Get-DeployRuntimeRoot {
     return Join-Path (Split-Path $FastDeployDir -Parent) 'riveredge-runtime'
 }
 
+# Windows portable Caddy single install path (same as common.sh deploy_runtime_caddy_exe)
 function Get-CaddyPortableExePath {
     return Join-Path (Join-Path (Get-DeployRuntimeRoot) 'caddy') 'caddy.exe'
 }
@@ -328,12 +329,7 @@ function Test-PostgresqlReady {
 }
 
 function Test-CaddyReady {
-    foreach ($p in @(
-        (Get-CaddyPortableExePath),
-        (Join-Path $FastDeployDir '.tools\caddy\caddy.exe')
-    )) {
-        if (Test-CaddyExeRunnable $p) { return $true }
-    }
+    if (Test-CaddyExeRunnable (Get-CaddyPortableExePath)) { return $true }
     $cmd = Get-Command caddy.exe -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
     if ($cmd -and $cmd.Path -and (Test-CaddyExeRunnable $cmd.Path)) { return $true }
     return $false
