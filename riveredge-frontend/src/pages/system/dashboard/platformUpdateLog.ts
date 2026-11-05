@@ -44,7 +44,22 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
-<<<<<<< HEAD
+    id: 'operation-node-switch-means-allow-jump-r01',
+    date: '2026-11-05',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.operation-node-switch-means-allow-jump-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.operation-node-switch-means-allow-jump-r01.description',
+  },
+  {
+    id: 'reporting-unqualified-budget-gate-r01',
+    date: '2026-11-05',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.reporting-unqualified-budget-gate-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.reporting-unqualified-budget-gate-r01.description',
+  },
+  {
     id: 'nc-ledger-reporting-source-hint-r01',
     date: '2026-11-05',
     type: 'improvement',
@@ -76,7 +91,8 @@ export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
     titleKey: 'pages.dashboard.updateLog.entries.warehouse-location-optional-default-r01.title',
     descriptionKey:
       'pages.dashboard.updateLog.entries.warehouse-location-optional-default-r01.description',
-=======
+  },
+  {
     id: 'payment-application-pull-multi-supplier-r01',
     date: '2026-11-05',
     type: 'improvement',
@@ -211,7 +227,6 @@ export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
     titleKey: 'pages.dashboard.updateLog.entries.init-steps-skip-menu-sync-when-done-r01.title',
     descriptionKey:
       'pages.dashboard.updateLog.entries.init-steps-skip-menu-sync-when-done-r01.description',
->>>>>>> 6658309265eb0ee0478e79dbeefffdeca0f8bfe2
   },
   {
     id: 'operation-jump-gate-by-allow-jump-r01',

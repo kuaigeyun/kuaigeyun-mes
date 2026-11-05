@@ -361,9 +361,10 @@ export function buildOperationSequencePayload(
         code: op.code,
         name: op.name,
         reportingType: op.reportingType ?? 'quantity',
+        // 行开关（节点工序）打开 = 允许跳转；关闭 = 关闸不可跳过
         isNodeOperation: allowOperationJump ? (op.isNodeOperation ?? false) : false,
-        allowJump: allowOperationJump && !(op.isNodeOperation ?? false),
-        allow_jump: allowOperationJump && !(op.isNodeOperation ?? false),
+        allowJump: allowOperationJump && Boolean(op.isNodeOperation),
+        allow_jump: allowOperationJump && Boolean(op.isNodeOperation),
       };
       const om = op.overReportMode ?? 'none';
       const ov = Number(op.overReportValue) || 0;

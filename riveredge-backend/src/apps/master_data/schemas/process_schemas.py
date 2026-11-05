@@ -118,7 +118,11 @@ class OperationBase(BaseModel):
     description: Optional[str] = Field(None, description="描述")
     reporting_type: str = Field("quantity", alias="reportingType", max_length=20, description="报工类型（quantity:按数量报工, status:按状态报工）")
     allow_jump: bool = Field(False, alias="allowJump", description="是否允许跳转（true:允许跳转，不依赖上道工序完成, false:不允许跳转，必须完成上道工序）")
-    is_node_operation: bool = Field(False, alias="isNodeOperation", description="是否节点工序（允许跳转时前序节点仍不可跳过）")
+    is_node_operation: bool = Field(
+        False,
+        alias="isNodeOperation",
+        description="节点工序开关（打开=允许跳转；关闭=关闸，后道须校验本道转入）",
+    )
     over_report_mode: str = Field("none", alias="overReportMode", max_length=20, description="超报模式：none/fixed/percent")
     over_report_value: Decimal = Field(Decimal("0"), alias="overReportValue", description="超报值：fixed 为额外数量，percent 为百分数")
     is_active: bool = Field(True, alias="isActive", description="是否启用")
@@ -197,7 +201,11 @@ class OperationUpdate(BaseModel):
     description: Optional[str] = Field(None, description="描述")
     reporting_type: Optional[str] = Field(None, alias="reportingType", max_length=20, description="报工类型（quantity:按数量报工, status:按状态报工）")
     allow_jump: Optional[bool] = Field(None, alias="allowJump", description="是否允许跳转（true:允许跳转，不依赖上道工序完成, false:不允许跳转，必须完成上道工序）")
-    is_node_operation: Optional[bool] = Field(None, alias="isNodeOperation", description="是否节点工序（允许跳转时前序节点仍不可跳过）")
+    is_node_operation: Optional[bool] = Field(
+        None,
+        alias="isNodeOperation",
+        description="节点工序开关（打开=允许跳转；关闭=关闸，后道须校验本道转入）",
+    )
     over_report_mode: Optional[str] = Field(None, alias="overReportMode", description="超报模式：none/fixed/percent")
     over_report_value: Optional[Decimal] = Field(None, alias="overReportValue", description="超报值")
     is_active: Optional[bool] = Field(None, alias="isActive", description="是否启用")

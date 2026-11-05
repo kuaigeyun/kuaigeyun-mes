@@ -92,8 +92,16 @@ import { formatAmount, formatDateTime, formatNumber } from '../../../../../utils
 import { extractProTableSort } from '../../../../../utils/tableQueryKey';
 import { formDateRangeFormItemProps } from '../../../../../utils/formDate';
 import { buildDocumentListHelpViewConfig, DOCUMENT_LIST_HELP_KEYS } from '../../../../../components/page-help-wiki';
+import { useCustomFields } from '../../../../../hooks/useCustomFields';
+import { useCustomFieldsForList } from '../../../../../hooks/useCustomFieldsForList';
+import {
+  CustomFieldsFormSection,
+  CustomFieldsDetailSection,
+  hasCustomFieldsDetailContent,
+} from '../../../../../components/custom-fields';
 
 const SALES_ORDER_CHANGE_RESOURCE = 'kuaizhizao:sales-order-change';
+const SALES_ORDER_CHANGE_CUSTOM_FIELD_TABLE = 'apps_kuaizhizao_sales_order_change_orders';
 type PullSalesOrderCandidate = {
   id: number;
   order_code: string;
@@ -157,6 +165,29 @@ const SalesOrderChangesPage: React.FC = () => {
   const tableRowsRef = useRef<SalesOrderChange[]>([]);
   const [customers, setCustomers] = useState<Customer[]>([]);
 
+  const {
+    customFields: changeFormCustomFields,
+    customFieldValues: changeFormCustomFieldValues,
+    loadFieldValues: loadChangeFormFieldValues,
+    extractFormValues: extractChangeFormValues,
+    saveCustomFieldValues: saveChangeCustomFieldValues,
+    resetFieldValues: resetChangeFormFieldValues,
+  } = useCustomFields({
+    tableName: SALES_ORDER_CHANGE_CUSTOM_FIELD_TABLE,
+    loadWhenOpen: true,
+    open: editOpen,
+  });
+  const {
+    customFields: changeListCustomFields,
+    generateCustomFieldColumns: generateChangeCustomFieldColumns,
+    enrichRecordsWithCustomFields: enrichChangeRecordsWithCustomFields,
+    customFieldValues: changeDetailCustomFieldValues,
+    loadFieldValuesForDetail: loadChangeFieldValuesForDetail,
+    resetDetailFieldValues: resetChangeDetailFieldValues,
+  } = useCustomFieldsForList<SalesOrderChange>({
+    tableName: SALES_ORDER_CHANGE_CUSTOM_FIELD_TABLE,
+  });
+
   useEffect(() => {
     void loadCustomerFormReferenceList(KUAIZHIZAO_DOC_HOST.salesOrderChange).then(setCustomers);
   }, []);
@@ -190,6 +221,9 @@ const SalesOrderChangesPage: React.FC = () => {
     const full = await getSalesOrderChange(record.id!);
     setDetail(full);
     setDetailOpen(true);
+    if (full.id != null) {
+      await loadChangeFieldValuesForDetail(full.id);
+    }
   };
 
   const openEdit = async (record: SalesOrderChange) => {
@@ -226,10 +260,11 @@ const SalesOrderChangesPage: React.FC = () => {
 
   const handleSaveEdit = async () => {
     const values = await editForm.validateFields();
+    const { customData, standardValues } = extractChangeFormValues(values, editForm);
     const payload = {
-      change_reason: values.change_reason,
-      notes: values.notes,
-      attachments: normalizeDocumentAttachments(values.attachments),
+      change_reason: standardValues.change_reason,
+      notes: standardValues.notes,
+      attachments: normalizeDocumentAttachments(standardValues.attachments),
       items: (editItems ?? []).map((item, idx) => ({
         id: item.id,
         line_no: item.line_no ?? idx + 1,
@@ -261,10 +296,16 @@ const SalesOrderChangesPage: React.FC = () => {
       }
       const created = await createSalesOrderChangeFromOrder(
         creatingSourceOrderId,
-        values.change_reason || t('app.kuaizhizao.salesOrderChange.defaultReason'),
+        standardValues.change_reason || t('app.kuaizhizao.salesOrderChange.defaultReason'),
       );
       updateRes = await updateSalesOrderChange(created.id!, payload);
       changeId = created.id!;
+    }
+
+    try {
+      await saveChangeCustomFieldValues(changeId, customData);
+    } catch {
+      message.error(t('app.kuaizhizao.quality.common.messages.inspectCustomFieldsSaveFailed'));
     }
 
     if (isDraftChangeStatus(updateRes.status)) {
@@ -290,6 +331,7 @@ const SalesOrderChangesPage: React.FC = () => {
     setEditOpen(false);
     setPendingEditFormValues(null);
     setCreatingSourceOrderId(null);
+    resetChangeFormFieldValues();
     reloadTable();
   };
 
@@ -686,6 +728,7 @@ const SalesOrderChangesPage: React.FC = () => {
       render: (_, r) => (r.applied_at ? formatDateTime(r.applied_at, 'YYYY-MM-DD HH:mm') : '-'),
     },
     ...(orderChangeAuditColumn ? [orderChangeAuditColumn] : []),
+    ...generateChangeCustomFieldColumns(),
     {
       title: t('app.kuaizhizao.salesOrderChange.colLifecycle'),
       dataIndex: LIST_LIFECYCLE_STAGE_FIELD,
@@ -783,9 +826,10 @@ const SalesOrderChangesPage: React.FC = () => {
         partyIdField: 'customer_id',
       }) as SalesOrderChangeListParams;
       const res = await listSalesOrderChanges(apiParams);
-      return { data: res.items ?? [], success: true, total: res.total ?? 0 };
+      const items = await enrichChangeRecordsWithCustomFields(res.items ?? []);
+      return { data: items, success: true, total: res.total ?? 0 };
     },
-    [],
+    [enrichChangeRecordsWithCustomFields],
   );
 
   const handleBatchDelete = useCallback(async (keys: React.Key[]) => {
@@ -962,20 +1006,28 @@ const SalesOrderChangesPage: React.FC = () => {
         onClose={() => {
           setEditOpen(false);
           setCreatingSourceOrderId(null);
+          resetSalesOrderChangeFormFieldValues();
         }}
         afterOpenChange={(open) => {
           if (open) {
             if (pendingEditFormValues) {
               editForm.setFieldsValue(pendingEditFormValues);
             }
+            if (editingId != null) {
+              void loadSalesOrderChangeFormFieldValues(editingId).then((fieldFormValues) => {
+                editForm.setFieldsValue(fieldFormValues);
+              });
+            }
             return;
           }
           editForm.resetFields();
           setPendingEditFormValues(null);
+          resetSalesOrderChangeFormFieldValues();
         }}
         onFinish={handleSaveEdit}
         form={editForm}
         width={MODAL_CONFIG.EXTRA_LARGE_WIDTH}
+        grid={false}
       >
         <OrderChangeItemsTable
           items={editItems ?? []}
@@ -985,13 +1037,21 @@ const SalesOrderChangesPage: React.FC = () => {
         />
         <ProFormTextArea name="change_reason" label={t('app.kuaizhizao.salesOrderChange.colChangeReason')} rules={[{ required: true }]} />
         <ProFormTextArea name="notes" label={t('common.remark')} />
+        <CustomFieldsFormSection
+          customFields={salesOrderChangeFormCustomFields}
+          customFieldValues={salesOrderChangeFormCustomFieldValues}
+          gridColumns={2}
+        />
         <DocumentAttachmentsField category="sales_order_change_attachments" />
       </FormModalTemplate>
 
       <DetailDrawerTemplate
         title={t('app.kuaizhizao.salesOrderChange.detailTitle', { code: detail?.change_code ?? '' })}
         open={detailOpen}
-        onClose={() => setDetailOpen(false)}
+        onClose={() => {
+          setDetailOpen(false);
+          resetSalesOrderChangeDetailFieldValues();
+        }}
         size={DRAWER_CONFIG.HALF_WIDTH}
         extra={
           detail ? (
@@ -1029,11 +1089,24 @@ const SalesOrderChangesPage: React.FC = () => {
         }
         basic={
           detail ? (
-            <Descriptions
-              column={3}
-              size="small"
-              items={timeconfigBasicItems}
-            />
+            <>
+              <Descriptions
+                column={3}
+                size="small"
+                items={timeconfigBasicItems}
+              />
+              {hasCustomFieldsDetailContent(
+                salesOrderChangeListCustomFields,
+                salesOrderChangeDetailCustomFieldValues,
+              ) ? (
+                <div style={{ marginTop: 16 }}>
+                  <CustomFieldsDetailSection
+                    customFields={salesOrderChangeListCustomFields}
+                    customFieldValues={salesOrderChangeDetailCustomFieldValues}
+                  />
+                </div>
+              ) : null}
+            </>
           ) : undefined
         }
         collaboration={detailCollaboration}

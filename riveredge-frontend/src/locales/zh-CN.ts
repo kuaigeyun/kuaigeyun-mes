@@ -9250,10 +9250,14 @@ export default {
   'app.kuaizhizao.workReporting.createSuccess': '报工成功',
   'app.kuaizhizao.workReporting.createFailed': '报工失败',
   'app.kuaizhizao.workReporting.noUnqualifiedForScrap': '该报工记录没有不合格数量，无法创建报废记录',
+  'app.kuaizhizao.workReporting.noUnqualifiedRemainingForScrap':
+    '该报工不合格数量已全部登记处置（如返修/报废），无可再开报废的剩余数量',
   'app.kuaizhizao.workReporting.recordNotFound': '报工记录信息不存在',
   'app.kuaizhizao.workReporting.scrapCreateSuccess': '报废记录创建成功',
   'app.kuaizhizao.workReporting.scrapCreateFailed': '创建报废记录失败',
   'app.kuaizhizao.workReporting.noUnqualifiedForDefect': '该报工记录没有不合格数量，无法创建不良品记录',
+  'app.kuaizhizao.workReporting.noUnqualifiedRemainingForDefect':
+    '该报工不合格数量已全部登记处置（如返修/报废），无可再登记不良的剩余数量',
   'app.kuaizhizao.workReporting.defectCreateSuccess': '不良品记录创建成功',
   'app.kuaizhizao.workReporting.defectCreateFailed': '创建不良品记录失败',
   'app.kuaizhizao.workReporting.loadDetailFailed': '获取报工记录详情失败',
@@ -15453,7 +15457,7 @@ export default {
   'app.kuaizhizao.workOrder.formDefaultMaterialRule': '默认使用物料规则',
   'app.kuaizhizao.workOrder.formEnterQualifiedQty': '请输入合格数量',
   'app.kuaizhizao.workOrder.formAllowOpJumpExtra':
-    '默认随所选工艺路线；可再修改。关闭时各道须按序报工。开启后非节点工序可被后道跳过；节点工序关跳转，后道报工须校验该节点转入。例如前序全开跳转则可直接报后续道；中间某道未开跳转则后道必须卡该道流转数量。',
+    '默认随所选工艺路线；可再修改。关闭时各道须按序报工。开启后以工序行「节点工序」开关为准：打开=允许后道跳过本道；关闭=关闸，后道须校验本道转入。',
   'app.kuaizhizao.workOrder.formAttributes': '属性',
   'app.kuaizhizao.workOrder.formAttributesJsonFormatInvalid': '请输入有效的 JSON 格式',
   'app.kuaizhizao.workOrder.formAttributesJsonInvalid': '请输入有效的 JSON 对象，如 {"color":"red","size":"M"}',
@@ -27807,7 +27811,7 @@ export default {
   'field.operation.allowJump': '是否允许跳转',
   'field.operation.isNodeOperation': '节点工序',
   'field.operation.isNodeOperationExtra':
-    '节点工序：开单后本道不允许跳转。后道报工/开工须校验本道合格转入；本道之前已开跳转的工序可被跳过',
+    '打开：本道允许跳转（后道可不吃本道转入）。关闭：关闸，后道报工/开工须校验本道合格转入',
   'field.operation.overReportMode': '超报方式',
   'field.operation.overReportModeNone': '不允许',
   'field.operation.overReportModeFixed': '按数量',
@@ -27820,7 +27824,7 @@ export default {
   'field.route.overReportValueExtra': '工序行未单独配置时继承；序列中可逐行覆盖。',
   'field.route.allowOperationJump': '允许工序跳转',
   'field.route.allowOperationJumpExtra':
-    '整条路线统一为「允许」或「不允许」。允许时可在工序序列中标记节点工序；不允许时工单须按序报工。',
+    '整条路线统一为「允许」或「不允许」。允许后可在工序序列中逐行打开「节点工序」开关（打开=该道允许跳转）；不允许时工单须按序报工。',
   'field.operation.inspectionMode': '质检模式',
   'field.operation.inspectionModePlaceholder': '请选择质检模式',
   'field.operation.inspectionModeNone': '无质检',
@@ -34430,6 +34434,10 @@ export default {
     '修复星空计量单位同步写入 0 条',
   'pages.dashboard.updateLog.entries.unit-sync-galaxy-bd-unit-collapse-r01.description':
     '绑定「金蝶查询计量单位」(BD_UNIT) 时，不再按物料基础单位列误去重成空；独立单位行原样映射写入，并正确回传拉取条数。',
+  'pages.dashboard.updateLog.entries.reporting-unqualified-budget-gate-r01.title':
+    '报工不合格已流转后不可重复报废',
+  'pages.dashboard.updateLog.entries.reporting-unqualified-budget-gate-r01.description':
+    '同一笔报工不合格与不良台账、直开报废共用额度：已登记返修等处置后剩余为 0，行上隐藏不良/报废入口，提交也会被拦截，避免同一数量二次流转。',
   'pages.dashboard.updateLog.entries.nc-ledger-reporting-source-hint-r01.title':
     '不良处理展示报工来源',
   'pages.dashboard.updateLog.entries.nc-ledger-reporting-source-hint-r01.description':
@@ -34446,6 +34454,10 @@ export default {
     '出入库未选库位不再硬拦',
   'pages.dashboard.updateLog.entries.warehouse-location-optional-default-r01.description':
     '不合格品自动入库及其他出入库写路径：未选手选库位时默认仓库首个可用库位，仓下无库位则自动整仓；不再因「须选择库位」阻断与金蝶一致的非必填库位流转。手选库位仍校验归属。',
+  'pages.dashboard.updateLog.entries.operation-node-switch-means-allow-jump-r01.title':
+    '节点工序开关打开即允许跳转',
+  'pages.dashboard.updateLog.entries.operation-node-switch-means-allow-jump-r01.description':
+    '工艺路线/产品工艺/开单落库纠正：行上「节点工序」打开写入允许跳转，关闭为关闸；与报工按 allow_jump 找最近关闸道一致。',
   'pages.dashboard.updateLog.entries.operation-jump-gate-by-allow-jump-r01.title':
     '工序跳转按关闸道校验流转',
   'pages.dashboard.updateLog.entries.operation-jump-gate-by-allow-jump-r01.description':

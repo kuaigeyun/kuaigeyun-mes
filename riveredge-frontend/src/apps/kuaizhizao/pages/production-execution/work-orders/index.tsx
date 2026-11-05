@@ -2227,7 +2227,7 @@ const WorkOrdersPage: React.FC = () => {
               operation_name: ln.name ?? op.name,
               sequence: index + 1,
               is_node_operation: isNode,
-              allow_jump: ppAllowJump && !isNode,
+              allow_jump: ppAllowJump && isNode,
               reporting_type:
                 ln.reportingType ?? op.reportingType ?? (op as any).reporting_type ?? 'quantity',
               // 产品工艺行未写超报时继承工序档案，禁止默认 none 盖掉档案配置
@@ -5630,7 +5630,7 @@ const WorkOrdersPage: React.FC = () => {
             reporting_type: op.reporting_type ?? 'quantity',
             allow_jump:
               Boolean(values.allow_operation_jump ?? currentWorkOrder?.allow_operation_jump) &&
-              !Boolean(op.is_node_operation),
+              Boolean(op.is_node_operation),
             is_node_operation: op.is_node_operation ?? false,
             ...overReportFields,
             ...(Array.isArray(op.assigned_worker_ids) && op.assigned_worker_ids.length
@@ -10325,7 +10325,7 @@ const WorkOrdersPage: React.FC = () => {
                           return {
                             ...rest,
                             is_node_operation: isNode,
-                            allow_jump: routeJump && !isNode,
+                            allow_jump: routeJump && isNode,
                           }
                         }),
                       )

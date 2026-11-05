@@ -8,7 +8,7 @@ Date: 2025-01-15
 """
 
 from datetime import datetime
-from typing import List, Optional, Dict, Any, Literal
+from typing import List, Optional, Dict, Any, Literal, Tuple
 from decimal import Decimal
 
 from tortoise.queryset import Q
@@ -2010,6 +2010,144 @@ class DefectRecordService(AppBaseService[DefectRecord]):
             return Decimal("0")
         rows = await DefectRecord.filter(query).all()
         return sum(self._dec_qty(row.defect_quantity) for row in rows)
+
+    async def _sum_standalone_scrap_quantity_for_reporting(
+        self,
+        tenant_id: int,
+        reporting_record_id: int,
+    ) -> Decimal:
+        """
+        报工直开报废占用额度（不含不良台账处置生成的报废，避免与台账数量双计）。
+        """
+        from apps.kuaizhizao.models.scrap_record import ScrapRecord
+
+        rid = int(reporting_record_id)
+        defects = await DefectRecord.filter(
+            tenant_id=tenant_id,
+            reporting_record_id=rid,
+            deleted_at__isnull=True,
+        ).exclude(status="cancelled").all()
+        linked_scrap_ids = {
+            int(d.scrap_record_id)
+            for d in defects
+            if getattr(d, "scrap_record_id", None)
+        }
+        scraps = await ScrapRecord.filter(
+            tenant_id=tenant_id,
+            reporting_record_id=rid,
+            deleted_at__isnull=True,
+        ).exclude(status="cancelled").all()
+        total = Decimal("0")
+        for scrap in scraps:
+            if int(scrap.id) in linked_scrap_ids:
+                continue
+            total += self._dec_qty(scrap.scrap_quantity)
+        return total
+
+    async def get_reporting_unqualified_remaining(
+        self,
+        tenant_id: int,
+        reporting_record_id: int,
+        unqualified_quantity: Decimal,
+    ) -> Tuple[Decimal, Decimal, Decimal]:
+        """
+        报工不合格待登记剩余 = 报工不合格 − 已登记不良台账 − 直开报废。
+
+        Returns:
+            (remaining, registered_defects, standalone_scraps)
+        """
+        registered = await self._sum_registered_defect_quantity(
+            tenant_id,
+            reporting_record_id=int(reporting_record_id),
+        )
+        standalone_scraps = await self._sum_standalone_scrap_quantity_for_reporting(
+            tenant_id,
+            int(reporting_record_id),
+        )
+        unqualified = self._dec_qty(unqualified_quantity)
+        consumed = registered + standalone_scraps
+        remaining = max(Decimal("0"), unqualified - consumed)
+        return remaining, registered, standalone_scraps
+
+    async def batch_reporting_unqualified_remaining(
+        self,
+        tenant_id: int,
+        reporting_unqualified: Dict[int, Decimal],
+    ) -> Dict[int, Decimal]:
+        """
+        批量计算报工待登记不合格剩余。
+
+        Args:
+            reporting_unqualified: {reporting_record_id: 报工不合格数量}
+        """
+        if not reporting_unqualified:
+            return {}
+        ids = sorted({int(k) for k in reporting_unqualified.keys() if int(k) > 0})
+        if not ids:
+            return {}
+
+        from apps.kuaizhizao.models.scrap_record import ScrapRecord
+
+        defects = await DefectRecord.filter(
+            tenant_id=tenant_id,
+            reporting_record_id__in=ids,
+            deleted_at__isnull=True,
+        ).exclude(status="cancelled").all()
+        registered_by_rid: Dict[int, Decimal] = {i: Decimal("0") for i in ids}
+        linked_scrap_ids: set[int] = set()
+        for row in defects:
+            rid = int(row.reporting_record_id or 0)
+            if rid not in registered_by_rid:
+                continue
+            registered_by_rid[rid] += self._dec_qty(row.defect_quantity)
+            scrap_id = getattr(row, "scrap_record_id", None)
+            if scrap_id:
+                linked_scrap_ids.add(int(scrap_id))
+
+        scraps = await ScrapRecord.filter(
+            tenant_id=tenant_id,
+            reporting_record_id__in=ids,
+            deleted_at__isnull=True,
+        ).exclude(status="cancelled").all()
+        standalone_by_rid: Dict[int, Decimal] = {i: Decimal("0") for i in ids}
+        for scrap in scraps:
+            rid = int(scrap.reporting_record_id or 0)
+            if rid not in standalone_by_rid:
+                continue
+            if int(scrap.id) in linked_scrap_ids:
+                continue
+            standalone_by_rid[rid] += self._dec_qty(scrap.scrap_quantity)
+
+        out: Dict[int, Decimal] = {}
+        for rid, unqualified in reporting_unqualified.items():
+            key = int(rid)
+            consumed = registered_by_rid.get(key, Decimal("0")) + standalone_by_rid.get(
+                key, Decimal("0")
+            )
+            out[key] = max(Decimal("0"), self._dec_qty(unqualified) - consumed)
+        return out
+
+    def _assert_reporting_unqualified_budget(
+        self,
+        new_quantity: Decimal,
+        *,
+        remaining: Decimal,
+        unqualified_quantity: Decimal,
+        registered_defects: Decimal,
+        standalone_scraps: Decimal,
+        quantity_label: str = "数量",
+    ) -> None:
+        qty = self._dec_qty(new_quantity)
+        if qty <= 0:
+            raise ValidationError(f"{quantity_label}必须大于 0")
+        rem = self._dec_qty(remaining)
+        if qty > rem:
+            raise ValidationError(
+                f"{quantity_label}({qty})不能超过待登记不合格数量({rem})"
+                f"（报工不合格{self._dec_qty(unqualified_quantity)}，"
+                f"已登记不良{self._dec_qty(registered_defects)}，"
+                f"已直开报废{self._dec_qty(standalone_scraps)}）"
+            )
 
     @staticmethod
     def _assert_defect_quantity_budget(

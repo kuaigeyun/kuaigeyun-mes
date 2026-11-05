@@ -23,7 +23,14 @@ import { App, Button, Space, Modal, Table, Form as AntForm, Select, InputNumber,
 import { PlusOutlined, EyeOutlined, EditOutlined, DeleteOutlined, SendOutlined, AppstoreAddOutlined, ImportOutlined, MoreOutlined, DownOutlined, PrinterOutlined } from '@ant-design/icons';
 import { theme as AntdTheme } from 'antd';
 import dayjs from 'dayjs';
-import { UniTable, readPersistedUniTableViewType } from '../../../../../components/uni-table';
+import { UniTable, readPersistedUniTableViewType, type UniTableRequestMeta } from '../../../../../components/uni-table';
+import { useCustomFields } from '../../../../../hooks/useCustomFields';
+import { useCustomFieldsForList } from '../../../../../hooks/useCustomFieldsForList';
+import {
+  CustomFieldsFormSection,
+  CustomFieldsDetailSection,
+  hasCustomFieldsDetailContent,
+} from '../../../../../components/custom-fields';
 import { buildDocumentListHelpViewConfig, DOCUMENT_LIST_HELP_KEYS } from '../../../../../components/page-help-wiki';
 import {
   UniTableStackedPrimaryCell,
@@ -130,6 +137,7 @@ import {
 } from '../../../../../utils/referenceDisplay';
 
 const SHIPMENT_NOTICE_RESOURCE = 'kuaizhizao:shipment-notice';
+const SHIPMENT_NOTICE_CUSTOM_FIELD_TABLE = 'apps_kuaizhizao_shipment_notices';
 
 interface ShipmentNoticeDetail extends ShipmentNotice {
   items?: { id?: number; material_id?: number; material_code: string; material_name: string; material_unit: string; notice_quantity: number; unit_price?: number; total_amount?: number }[];
@@ -317,6 +325,30 @@ const ShipmentNoticesPage: React.FC = () => {
   }, [invalidateMenuBadgeCounts]);
 
   const isFormPage = createModalVisible || editModalVisible;
+
+  const {
+    customFields: shipmentNoticeFormCustomFields,
+    customFieldValues: shipmentNoticeFormCustomFieldValues,
+    loadFieldValues: loadShipmentNoticeFormFieldValues,
+    extractFormValues: extractShipmentNoticeFormValues,
+    saveCustomFieldValues: saveShipmentNoticeCustomFieldValues,
+    resetFieldValues: resetShipmentNoticeFormFieldValues,
+  } = useCustomFields({
+    tableName: SHIPMENT_NOTICE_CUSTOM_FIELD_TABLE,
+    loadWhenOpen: true,
+    open: createModalVisible || editModalVisible,
+  });
+
+  const {
+    customFields: shipmentNoticeListCustomFields,
+    generateCustomFieldColumns: generateShipmentNoticeCustomFieldColumns,
+    enrichRecordsWithCustomFields: enrichShipmentNoticeRecordsWithCustomFields,
+    customFieldValues: shipmentNoticeDetailCustomFieldValues,
+    loadFieldValuesForDetail: loadShipmentNoticeFieldValuesForDetail,
+    resetDetailFieldValues: resetShipmentNoticeDetailFieldValues,
+  } = useCustomFieldsForList<ShipmentNotice>({ tableName: SHIPMENT_NOTICE_CUSTOM_FIELD_TABLE });
+
+  const shipmentNoticeCustomFieldColumns = generateShipmentNoticeCustomFieldColumns();
 
   useEffect(() => {
     if (!isFormPage) return;
@@ -569,6 +601,7 @@ const ShipmentNoticesPage: React.FC = () => {
         <ListUniLifecycleCell lifecycle={getShipmentNoticeLifecycle(record as any, t)} />
       ),
     },
+    ...shipmentNoticeCustomFieldColumns,
     {
       title: t('common.actions'),
       fixed: 'right',
@@ -599,6 +632,7 @@ const ShipmentNoticesPage: React.FC = () => {
     [
       t,
       shipmentNoticeAuditColumn,
+      shipmentNoticeCustomFieldColumns,
       shipmentNoticeLifecycleValueEnum,
       shipmentNoticePerms.canDelete,
       shipmentNoticePerms.canUpdate,
@@ -762,6 +796,9 @@ const ShipmentNoticesPage: React.FC = () => {
       setNoticeDetail(detail as ShipmentNoticeDetail);
       setDetailDrawerVisible(true);
       setTrackingRefreshKey((k) => k + 1);
+      if (record.id != null) {
+        await loadShipmentNoticeFieldValuesForDetail(record.id);
+      }
     } catch {
       messageApi.error(t('app.kuaizhizao.shipmentNotice.detailFailed'));
     }

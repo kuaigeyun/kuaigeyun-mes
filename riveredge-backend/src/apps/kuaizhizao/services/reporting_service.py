@@ -2144,6 +2144,16 @@ class ReportingService(AppBaseService[ReportingRecord]):
 
         resp = ReportingRecordResponse.model_validate(record)
         from core.services.approval.audit_record_enricher import enrich_record
+        from apps.kuaizhizao.services.defect_record_service import DefectRecordService
+
+        remaining_map = await DefectRecordService().batch_reporting_unqualified_remaining(
+            tenant_id,
+            {int(record.id): record.unqualified_quantity or Decimal("0")},
+        )
+        resp.unqualified_remaining = remaining_map.get(
+            int(record.id),
+            max(Decimal("0"), Decimal(str(record.unqualified_quantity or 0))),
+        )
 
         enriched = await enrich_record(tenant_id, "reporting_record", resp)
         has_outbound = await self._work_order_has_posted_sales_outbound(
@@ -2516,10 +2526,24 @@ class ReportingService(AppBaseService[ReportingRecord]):
                     "material_spec": spec_by_product.get(int(wo.product_id)) if wo.product_id else None,
                 }
 
+        from apps.kuaizhizao.services.defect_record_service import DefectRecordService
+
+        remaining_by_rid = await DefectRecordService().batch_reporting_unqualified_remaining(
+            tenant_id,
+            {
+                int(r.id): (r.unqualified_quantity or Decimal("0"))
+                for r in records
+                if getattr(r, "id", None)
+            },
+        )
         rows = []
         for record in records:
             resp = ReportingRecordListResponse.model_validate(record)
             resp.lifecycle = get_reporting_record_lifecycle(record)
+            resp.unqualified_remaining = remaining_by_rid.get(
+                int(record.id),
+                max(Decimal("0"), Decimal(str(record.unqualified_quantity or 0))),
+            )
             product_info = wo_product_map.get(int(record.work_order_id)) if record.work_order_id else None
             if product_info:
                 resp.product_name = product_info.get("product_name")
@@ -3475,11 +3499,23 @@ class ReportingService(AppBaseService[ReportingRecord]):
             if not work_order:
                 raise NotFoundError(f"工单不存在: {reporting_record.work_order_id}")
 
-            # 验证报废数量不能超过报工记录的不合格数量
-            if scrap_data.scrap_quantity > reporting_record.unqualified_quantity:
-                raise ValidationError(
-                    f"报废数量({scrap_data.scrap_quantity})不能超过报工记录的不合格数量({reporting_record.unqualified_quantity})"
-                )
+            # 与不良台账共用报工不合格额度：已返修/已登记/已直开报废占用后不可再开报废
+            from apps.kuaizhizao.services.defect_record_service import DefectRecordService
+
+            defect_svc = DefectRecordService()
+            remaining, registered, standalone_scraps = await defect_svc.get_reporting_unqualified_remaining(
+                tenant_id,
+                int(reporting_record_id),
+                reporting_record.unqualified_quantity or Decimal("0"),
+            )
+            defect_svc._assert_reporting_unqualified_budget(
+                scrap_data.scrap_quantity,
+                remaining=remaining,
+                unqualified_quantity=reporting_record.unqualified_quantity or Decimal("0"),
+                registered_defects=registered,
+                standalone_scraps=standalone_scraps,
+                quantity_label="报废数量",
+            )
 
             # 生成报废单编码
             today = today_site_str()
@@ -3568,10 +3604,22 @@ class ReportingService(AppBaseService[ReportingRecord]):
         if not quality_params.get("defect_handling", False):
             raise BusinessLogicError("当前组织未开启不良品处理，禁止创建不良品记录")
 
-        if defect_data.defect_quantity > reporting_record.unqualified_quantity:
-            raise ValidationError(
-                f"不良品数量({defect_data.defect_quantity})不能超过报工记录的不合格数量({reporting_record.unqualified_quantity})"
-            )
+        from apps.kuaizhizao.services.defect_record_service import DefectRecordService
+
+        defect_svc = DefectRecordService()
+        remaining, registered, standalone_scraps = await defect_svc.get_reporting_unqualified_remaining(
+            tenant_id,
+            int(reporting_record.id),
+            reporting_record.unqualified_quantity or Decimal("0"),
+        )
+        defect_svc._assert_reporting_unqualified_budget(
+            defect_data.defect_quantity,
+            remaining=remaining,
+            unqualified_quantity=reporting_record.unqualified_quantity or Decimal("0"),
+            registered_defects=registered,
+            standalone_scraps=standalone_scraps,
+            quantity_label="不良品数量",
+        )
 
         today = today_site_str()
         code = await self.generate_code(

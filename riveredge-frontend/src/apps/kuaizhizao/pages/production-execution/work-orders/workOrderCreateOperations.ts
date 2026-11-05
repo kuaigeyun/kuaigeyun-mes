@@ -75,7 +75,7 @@ export function buildOperationsForCreatePayload(
           operationDetail.reportingType ??
           operationDetail.reporting_type ??
           'quantity',
-        allow_jump: woAllowJump && !isNode,
+        allow_jump: woAllowJump && isNode,
         is_node_operation: isNode,
         over_report_mode: lineOr.over_report_mode,
         over_report_value: lineOr.over_report_value,
@@ -91,7 +91,7 @@ export function buildOperationsForCreatePayload(
         operation_name: op.operation_name,
         sequence: op.sequence ?? i + 1,
         reporting_type: op.reporting_type ?? 'quantity',
-        allow_jump: woAllowJump && !Boolean(op.is_node_operation),
+        allow_jump: woAllowJump && Boolean(op.is_node_operation),
         is_node_operation: op.is_node_operation ?? false,
         over_report_mode: lineOr.over_report_mode,
         over_report_value: lineOr.over_report_value,

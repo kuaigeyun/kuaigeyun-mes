@@ -165,6 +165,8 @@ interface ReportingRecord {
   reported_quantity: number;
   qualified_quantity: number;
   unqualified_quantity: number;
+  /** 待登记不合格剩余（已返修/已登记/已直开报废后扣减） */
+  unqualified_remaining?: number;
   work_hours: number;
   status: 'pending' | 'approved' | 'rejected';
   reported_at: string;
@@ -1023,19 +1025,28 @@ const ReportingPage: React.FC = () => {
     }
   };
 
+  const resolveUnqualifiedRemaining = (record: ReportingRecord): number => {
+    const remainingRaw = record.unqualified_remaining;
+    if (remainingRaw != null && Number.isFinite(Number(remainingRaw))) {
+      return Math.max(0, Number(remainingRaw));
+    }
+    return Math.max(0, Number(record.unqualified_quantity || 0));
+  };
+
   /**
    * 处理创建报废记录
    */
   const handleCreateScrap = (record: ReportingRecord) => {
-    if ((record.unqualified_quantity || 0) <= 0) {
-      messageApi.warning(t('app.kuaizhizao.workReporting.noUnqualifiedForScrap'));
+    const remaining = resolveUnqualifiedRemaining(record);
+    if (remaining <= 0) {
+      messageApi.warning(t('app.kuaizhizao.workReporting.noUnqualifiedRemainingForScrap'));
       return;
     }
     setCurrentReportingRecord(record);
     setScrapModalVisible(true);
     setTimeout(() => {
       scrapFormRef.current?.setFieldsValue({
-        scrap_quantity: record.unqualified_quantity,
+        scrap_quantity: remaining,
         scrap_type: 'other',
       });
     }, 100);
@@ -1068,15 +1079,16 @@ const ReportingPage: React.FC = () => {
    * 处理创建不良品记录
    */
   const handleCreateDefect = (record: ReportingRecord) => {
-    if ((record.unqualified_quantity || 0) <= 0) {
-      messageApi.warning(t('app.kuaizhizao.workReporting.noUnqualifiedForDefect'));
+    const remaining = resolveUnqualifiedRemaining(record);
+    if (remaining <= 0) {
+      messageApi.warning(t('app.kuaizhizao.workReporting.noUnqualifiedRemainingForDefect'));
       return;
     }
     setCurrentReportingRecordForDefect(record);
     setDefectModalVisible(true);
     setTimeout(() => {
       defectFormRef.current?.setFieldsValue({
-        defect_quantity: record.unqualified_quantity,
+        defect_quantity: remaining,
         defect_type: 'other',
         disposition: 'quarantine',
       });
@@ -1425,7 +1437,7 @@ const ReportingPage: React.FC = () => {
       );
     }
     if (isApproved) {
-      if ((record.unqualified_quantity || 0) > 0) {
+      if (resolveUnqualifiedRemaining(record) > 0) {
         nodes.push(
           <Button {...rowActionKind('create')}
             key="defect"

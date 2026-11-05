@@ -820,7 +820,7 @@ class WorkOrderOperationResponse(WorkOrderOperationBase):
     )
     is_node_operation: bool = Field(
         False,
-        description="是否节点工序（开单时常落 allow_jump=false，作为后道流转关闸）",
+        description="节点工序开关（打开=允许跳转，与 allow_jump 在工单开跳转时同向）",
     )
     default_operators: List[DefaultOperatorSnapshot] = Field(
         default_factory=list,

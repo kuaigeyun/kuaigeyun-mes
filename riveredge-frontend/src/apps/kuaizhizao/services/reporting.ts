@@ -74,6 +74,8 @@ export interface ReportingRecord {
   reported_quantity?: number;
   qualified_quantity?: number;
   unqualified_quantity?: number;
+  /** 待登记不合格剩余（已返修/已登记/已直开报废后扣减） */
+  unqualified_remaining?: number;
   work_hours?: number;
   work_start_time?: string;
   work_end_time?: string;

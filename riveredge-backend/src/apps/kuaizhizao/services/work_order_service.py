@@ -2168,7 +2168,7 @@ class WorkOrderService(AppBaseService[WorkOrder]):
                             # 未维护工时：与开始同一时刻，不默认 +1 小时
                             planned_end_date = planned_start_date
                         
-                        # 创建工序单：报工类型可覆盖；跳转=工单级或工序行；开单未传则按「工单允许跳转且非节点」
+                        # 创建工序单：行开关（节点工序）打开=允许跳转；开单未传 allow_jump 则按「工单跳转且行开关开」
                         rt = getattr(op_data, "reporting_type", None)
                         if rt is None:
                             rt = operation.reporting_type or "quantity"
@@ -2182,7 +2182,7 @@ class WorkOrderService(AppBaseService[WorkOrder]):
                             # 前端常显式传 false；以 model_fields_set 区分「未传」与「传 false」
                             fs_aj = getattr(op_data, "model_fields_set", set()) or set()
                             if "allow_jump" not in fs_aj:
-                                aj = bool(wo_allow_jump) and not ino
+                                aj = bool(wo_allow_jump) and ino
                             else:
                                 aj = False
                         else:

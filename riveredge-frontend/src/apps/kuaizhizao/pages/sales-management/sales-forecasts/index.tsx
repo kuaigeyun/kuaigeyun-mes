@@ -16,6 +16,9 @@ import { useNavigate, useLocation } from 'react-router-dom'
 import { useLeaveFormTab } from '../../../../../components/uni-tabs/navigateClosingTab'
 import { useTranslation } from 'react-i18next'
 import { useNumericPrecisionPlaces } from '../../../../../hooks/useNumericPrecision'
+import { useCustomFields } from '../../../../../hooks/useCustomFields'
+import { useCustomFieldsForList } from '../../../../../hooks/useCustomFieldsForList'
+import { CustomFieldsFormSection } from '../../../../../components/custom-fields'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useInvalidateMenuBadgeCounts } from '../../../../../hooks/useInvalidateMenuBadgeCounts'
 import { useDeferAfterPaint } from '../../../../../hooks/useDeferAfterPaint'
@@ -39,7 +42,7 @@ import {
 import { setCustomPageTitle, removeCustomPageTitle } from '../../../../../utils/customPageTitle'
 import { useSubmitShortcut } from '../../../../../hooks/useSubmitShortcut'
 import { buildFutureDateShortcutFieldProps, FutureDatePicker } from '../../../../../utils/futureDatePickerShortcuts'
-import { UniTable, readPersistedUniTableViewType } from '../../../../../components/uni-table'
+import { UniTable, readPersistedUniTableViewType, type UniTableRequestMeta } from '../../../../../components/uni-table'
 import { buildDocumentListHelpViewConfig, DOCUMENT_LIST_HELP_KEYS } from '../../../../../components/page-help-wiki'
 import { buildFactoryImportTemplate } from '../../../../../utils/spreadsheetImportTemplate'
 import { useImportMaterialUnitOptions } from '../../../../master-data/hooks/useImportMaterialUnitOptions'
@@ -94,10 +97,15 @@ const LazyUniImport = lazy(() =>
 )
 
 const SALES_FORECAST_RESOURCE = 'kuaizhizao:sales-forecast'
+const SALES_FORECAST_CUSTOM_FIELD_TABLE = 'apps_kuaizhizao_sales_forecasts'
 const SALES_FORECAST_LIST_PATH = '/apps/kuaizhizao/sales-management/sales-forecasts'
 const SALES_FORECAST_LIST_PERSISTENCE_ID =
   'apps.kuaizhizao.pages.sales-management.sales-forecasts-width-v2'
 const SALES_FORECAST_CREATE_PATH = `${SALES_FORECAST_LIST_PATH}/new`
+
+function pickSalesForecastCustomFieldProps(record: Record<string, unknown>): Record<string, unknown> {
+  return Object.fromEntries(Object.entries(record).filter(([key]) => key.startsWith('custom_')))
+}
 const salesForecastEditPath = (id: number) => `${SALES_FORECAST_LIST_PATH}/${id}/edit`
 import type { Material } from '../../../../master-data/types/material'
 import {
@@ -157,6 +165,27 @@ export default function SalesForecastsPage() {
   const isEditPage = editRouteId != null && Number.isFinite(editRouteId) && editRouteId > 0;
   const isFormPage = isCreatePage || isEditPage;
   const formPageInitializedRef = useRef(false);
+  const {
+    customFields: salesForecastFormCustomFields,
+    customFieldValues: salesForecastFormCustomFieldValues,
+    loadFieldValues: loadSalesForecastFormFieldValues,
+    extractFormValues: extractSalesForecastFormValues,
+    saveCustomFieldValues: saveSalesForecastCustomFieldValues,
+    resetFieldValues: resetSalesForecastFormFieldValues,
+  } = useCustomFields({
+    tableName: SALES_FORECAST_CUSTOM_FIELD_TABLE,
+    hostResource: SALES_FORECAST_RESOURCE,
+    loadWhenOpen: true,
+    open: isFormPage,
+  });
+  const {
+    generateCustomFieldColumns: generateSalesForecastCustomFieldColumns,
+    enrichRecordsWithCustomFields: enrichSalesForecastRecordsWithCustomFields,
+  } = useCustomFieldsForList<SalesForecast>({
+    tableName: SALES_FORECAST_CUSTOM_FIELD_TABLE,
+    hostResource: SALES_FORECAST_RESOURCE,
+  });
+  const salesForecastCustomFieldColumns = generateSalesForecastCustomFieldColumns();
   const formRef = useRef<ProFormInstance>();
   /** 表格搜索表单 ref，用于 statCard 点击时设置筛选并刷新 */
   const tableSearchFormRef = useRef<any>(null);
