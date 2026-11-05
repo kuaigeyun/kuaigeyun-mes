@@ -3,6 +3,11 @@
 
 set -euo pipefail
 
+# Linux/macOS 无 Windows 环境变量；set -u 下须默认空（Git Bash 由 refresh_windows_path 补全）
+: "${LOCALAPPDATA:=}"
+: "${APPDATA:=}"
+: "${NVM_HOME:=}"
+
 FAST_DEPLOY_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 PROJECT_ROOT="$(cd "$FAST_DEPLOY_DIR/.." && pwd)"
 FAST_DEPLOY_CONFIG_DIR="$FAST_DEPLOY_DIR/config"
@@ -1197,18 +1202,23 @@ resolve_uv() {
     if command -v uv >/dev/null 2>&1; then
         found="$(command -v uv)"
     fi
-    for p in \
-        "${found}.exe" \
-        "$found" \
-        "$HOME/.local/bin/uv.exe" \
-        "$HOME/.local/bin/uv" \
-        "$HOME/.cargo/bin/uv.exe" \
-        "$HOME/.cargo/bin/uv" \
-        "$LOCALAPPDATA/Programs/Python/Python312/Scripts/uv.exe" \
-        "$LOCALAPPDATA/Programs/Python/Python313/Scripts/uv.exe" \
-        "$APPDATA/Python/Python312/Scripts/uv.exe" \
-        "$APPDATA/Python/Python313/Scripts/uv.exe"
-    do
+    local uv_candidates=(
+        "${found}.exe"
+        "$found"
+        "$HOME/.local/bin/uv.exe"
+        "$HOME/.local/bin/uv"
+        "$HOME/.cargo/bin/uv.exe"
+        "$HOME/.cargo/bin/uv"
+    )
+    if is_windows_gitbash; then
+        uv_candidates+=(
+            "$LOCALAPPDATA/Programs/Python/Python312/Scripts/uv.exe"
+            "$LOCALAPPDATA/Programs/Python/Python313/Scripts/uv.exe"
+            "$APPDATA/Python/Python312/Scripts/uv.exe"
+            "$APPDATA/Python/Python313/Scripts/uv.exe"
+        )
+    fi
+    for p in "${uv_candidates[@]}"; do
         [ -n "$p" ] || continue
         if is_windows_gitbash; then
             [ -f "$p" ] && { echo "$p"; return; }
@@ -1262,8 +1272,9 @@ ensure_uv() {
             fi
         fi
         log_info "改用 pip 安装 uv（阿里云 PyPI）..."
-        if python3 -m pip install -i https://mirrors.aliyun.com/pypi/simple/ --user uv \
-            || pip3 install -i https://mirrors.aliyun.com/pypi/simple/ --user uv; then
+        ensure_python3_pip || true
+        if python3 -m pip install -i https://mirrors.aliyun.com/pypi/simple/ --user uv 2>/dev/null \
+            || { command -v pip3 >/dev/null 2>&1 && pip3 install -i https://mirrors.aliyun.com/pypi/simple/ --user uv; }; then
             ensure_uv_path
             # pip --user 常见落点
             local py_user_bin
@@ -7044,8 +7055,77 @@ install_python_rhel() {
     log_ok "Python 3.12 已通过 dnf/yum 安装"
 }
 
+# python3 已装但无 pip（常见 Ubuntu 最小镜像）：apt/dnf 或 get-pip.py
+ensure_python3_pip() {
+    local py=""
+    if command -v python3 >/dev/null 2>&1; then
+        py="python3"
+    elif command -v python >/dev/null 2>&1; then
+        py="python"
+    else
+        return 1
+    fi
+    if "$py" -m pip --version >/dev/null 2>&1; then
+        return 0
+    fi
+    log_warn "未检测到 pip，尝试安装..."
+    if command -v apt-get >/dev/null 2>&1; then
+        apt_noninteractive update || true
+        if apt_noninteractive install -y python3-pip; then
+            "$py" -m pip --version >/dev/null 2>&1 && return 0
+        fi
+    fi
+    local pkg_mgr
+    pkg_mgr="$(linux_pkg_manager 2>/dev/null || true)"
+    if [ "$pkg_mgr" = "dnf" ] || [ "$pkg_mgr" = "yum" ]; then
+        if sudo "$pkg_mgr" install -y python3-pip 2>/dev/null; then
+            "$py" -m pip --version >/dev/null 2>&1 && return 0
+        fi
+    fi
+    local pip_urls tmp
+    if [ "${USE_MIRROR:-0}" = "1" ]; then
+        pip_urls=(
+            "https://npmmirror.com/mirrors/pypi/get-pip.py"
+            "https://bootstrap.pypa.io/get-pip.py"
+        )
+    else
+        pip_urls=(
+            "https://bootstrap.pypa.io/get-pip.py"
+            "https://npmmirror.com/mirrors/pypi/get-pip.py"
+        )
+    fi
+    tmp="$(mktemp)"
+    if curl_download_fallback "$tmp" "${pip_urls[@]}"; then
+        if "$py" "$tmp" --user 2>/dev/null || "$py" "$tmp"; then
+            rm -f "$tmp"
+            "$py" -m pip --version >/dev/null 2>&1 && return 0
+        fi
+    fi
+    rm -f "$tmp"
+    log_warn "pip 安装失败"
+    return 1
+}
+
+install_uv_pip_mirrors() {
+    local py="$1"
+    local idx
+    for idx in \
+        "https://mirrors.aliyun.com/pypi/simple/" \
+        "https://pypi.tuna.tsinghua.edu.cn/simple/"; do
+        log_info "pip install uv: $idx"
+        if "$py" -m pip install --user uv -i "$idx" 2>/dev/null; then
+            ensure_uv_path
+            if [ "$(check_uv)" = "ok" ]; then
+                log_ok "uv 已安装: $(resolve_uv)"
+                return 0
+            fi
+        fi
+    done
+    return 1
+}
+
 install_uv_shell() {
-    # 优先国内 PyPI（不依赖 GitHub）；再官方 install.sh；最后 GitHub 加速拉脚本
+    # 优先国内 PyPI（不依赖 GitHub）；再官方 install.sh；pip 不可用时先装 pip
     local py=""
     if command -v python3 >/dev/null 2>&1; then
         py="python3"
@@ -7053,19 +7133,12 @@ install_uv_shell() {
         py="python"
     fi
     if [ -n "$py" ]; then
-        local idx
-        for idx in \
-            "https://mirrors.aliyun.com/pypi/simple/" \
-            "https://pypi.tuna.tsinghua.edu.cn/simple/"; do
-            log_info "pip install uv: $idx"
-            if "$py" -m pip install --user uv -i "$idx" 2>/dev/null; then
-                ensure_uv_path
-                if [ "$(check_uv)" = "ok" ]; then
-                    log_ok "uv 已安装: $(resolve_uv)"
-                    return 0
-                fi
-            fi
-        done
+        if ! "$py" -m pip --version >/dev/null 2>&1; then
+            ensure_python3_pip || true
+        fi
+        if install_uv_pip_mirrors "$py"; then
+            return 0
+        fi
     fi
     local urls
     if [ "${USE_MIRROR}" = "1" ]; then
@@ -7096,6 +7169,12 @@ install_uv_shell() {
             log_warn "uv 安装脚本失败: $url"
         fi
     done
+    if [ -n "$py" ]; then
+        ensure_python3_pip || true
+        if install_uv_pip_mirrors "$py"; then
+            return 0
+        fi
+    fi
     return 1
 }
 
