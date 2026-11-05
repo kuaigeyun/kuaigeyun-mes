@@ -3158,6 +3158,20 @@ backend_uv_extra_args() {
     printf '%s' "$args"
 }
 
+# uv sync 后的 .venv Python（Windows pip 版 uv 的 `uv run` 易 trampoline 失败，迁移/脚本优先直调）
+backend_venv_python() {
+    local py=""
+    if [ -f "$BACKEND_DIR/.venv/Scripts/python.exe" ]; then
+        py="$BACKEND_DIR/.venv/Scripts/python.exe"
+    elif [ -x "$BACKEND_DIR/.venv/bin/python" ]; then
+        py="$BACKEND_DIR/.venv/bin/python"
+    fi
+    [ -n "$py" ] || return 1
+    [ -f "$py" ] || return 1
+    "$py" --version >/dev/null 2>&1 || return 1
+    echo "$py"
+}
+
 # glibc 多 arena 收敛：降低 CPython 多线程下 RSS 虚高（生产 API / Worker 启动路径唯一出口）
 export_production_malloc_tuning() {
     export MALLOC_ARENA_MAX="${MALLOC_ARENA_MAX:-2}"
@@ -4339,10 +4353,21 @@ cmd_migrate() {
             export LOG_LEVEL=INFO
         fi
         # --no-sync：deps 已 sync；并显式带上当前 UV_INDEX_URL，避免旧脚本/环境残留阿里云
-        log_info "uv run python -m aerich.cli upgrade（no-sync, index=${UV_INDEX_URL:-unset}）"
-        PYTHONUNBUFFERED=1 AERICH_MIGRATE=1 \
-            UV_INDEX_URL="${UV_INDEX_URL:-https://pypi.tuna.tsinghua.edu.cn/simple/}" \
-            "$(resolve_uv)" run --no-sync python -m aerich.cli upgrade
+        local _migrate_py _use_venv=0
+        if _migrate_py="$(backend_venv_python)"; then
+            _use_venv=1
+            log_info ".venv python -m aerich.cli upgrade（绕过 uv run trampoline）"
+        else
+            _migrate_py="$(resolve_uv)"
+            log_info "uv run python -m aerich.cli upgrade（no-sync, index=${UV_INDEX_URL:-unset}）"
+        fi
+        export PYTHONUNBUFFERED=1 AERICH_MIGRATE=1
+        export UV_INDEX_URL="${UV_INDEX_URL:-https://pypi.tuna.tsinghua.edu.cn/simple/}"
+        if [ "$_use_venv" = "1" ]; then
+            "$_migrate_py" -m aerich.cli upgrade
+        else
+            "$_migrate_py" run --no-sync python -m aerich.cli upgrade
+        fi
     ) || { log_error "数据库迁移失败"; DEPLOY_SPECIAL_DEPS_QUIET="${_prev_quiet}"; exit 1; }
     if deploy_opt_kuaiai_vector_enabled; then
         ensure_kuaiai_vector_schema || { DEPLOY_SPECIAL_DEPS_QUIET="${_prev_quiet}"; exit 1; }
