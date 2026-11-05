@@ -44,7 +44,14 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
-<<<<<<< HEAD
+    id: 'operation-jump-gate-by-allow-jump-r01',
+    date: '2026-11-05',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.operation-jump-gate-by-allow-jump-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.operation-jump-gate-by-allow-jump-r01.description',
+  },
+  {
     id: 'business-unit-name-write-path-r01',
     date: '2026-11-05',
     type: 'fix',
@@ -59,7 +66,8 @@ export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
     titleKey: 'pages.dashboard.updateLog.entries.wo-push-finished-goods-fqc-create-r01.title',
     descriptionKey:
       'pages.dashboard.updateLog.entries.wo-push-finished-goods-fqc-create-r01.description',
-=======
+  },
+  {
     id: 'purchase-requisition-save-draft-button-r01',
     date: '2026-11-05',
     type: 'improvement',
@@ -506,7 +514,6 @@ export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
     titleKey: 'pages.dashboard.updateLog.entries.payable-recognition-ledger-closure-r01.title',
     descriptionKey:
       'pages.dashboard.updateLog.entries.payable-recognition-ledger-closure-r01.description',
->>>>>>> 4ab6cf5ca3f32d0ed56f3490e82afc6c62547673
   },
   {
     id: 'sync-run-outcome-unify-r01',

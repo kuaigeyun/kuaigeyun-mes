@@ -1588,13 +1588,11 @@ class ReportingService(AppBaseService[ReportingRecord]):
             # 根据报工类型验证数据（核心功能，新增）
             reporting_type = work_order_operation.reporting_type or "quantity"
 
-            # 工序跳转规则：工单或工序任一方允许跳转则放宽；节点工序在允许跳转时仍不可跳过
+            # 跳转门禁：最近一道 allow_jump=False 的前序关闸；前序全开则可直接报
             from apps.kuaizhizao.services.operation_jump_rules import (
-                effective_allow_jump,
-                validate_reporting_respects_node_operations,
+                validate_reporting_respects_jump_gates,
             )
 
-            allow_jump = effective_allow_jump(work_order, work_order_operation)
             reported_quantity_dec = Decimal(str(reporting_data.reported_quantity))
 
             if reporting_type == "status":
@@ -1637,49 +1635,13 @@ class ReportingService(AppBaseService[ReportingRecord]):
                     reporting_data.qualified_quantity = Decimal("0")
                     reporting_data.unqualified_quantity = Decimal("0")
 
-            if not allow_jump:
-                # 不允许跳转：检查前序工序（须排除软删除行，否则下工单时删掉的工序仍会挡住报工）
-                previous_operations = await WorkOrderOperation.filter(
-                    tenant_id=tenant_id,
-                    work_order_id=reporting_data.work_order_id,
-                    sequence__lt=work_order_operation.sequence,
-                    deleted_at__isnull=True,
-                ).order_by('-sequence').limit(1).all()
-
-                if previous_operations:
-                    previous_operation = previous_operations[0]
-
-                    # 按状态报工且报「完成」：紧邻上道须已 completed
-                    if reporting_type == "status" and reported_quantity_dec > 0:
-                        if previous_operation.status != "completed":
-                            raise BusinessLogicError(
-                                f"工序跳转规则：请先完成前序工序「{previous_operation.operation_name}」后，再将当前工序报为完成"
-                            )
-
-                    # 累计完成不可超过上道合格转出（数量/状态报工均卡；不允许跳转时）
-                    from apps.kuaizhizao.services.operation_jump_rules import qualified_transfer_quantity_async
-
-                    previous_transfer = await qualified_transfer_quantity_async(
-                        tenant_id,
-                        reporting_data.work_order_id,
-                        previous_operation,
-                    )
-                    current_completed = Decimal(str(work_order_operation.completed_quantity or 0))
-                    new_completed = current_completed + reported_quantity_dec
-
-                    if reported_quantity_dec > 0 and new_completed > previous_transfer:
-                        raise BusinessLogicError(
-                            f"工序跳转规则：当前工序累计报工数量（{new_completed}）不能超过"
-                            f"前序工序「{previous_operation.operation_name}」的合格产出（{previous_transfer}）"
-                        )
-            else:
-                await validate_reporting_respects_node_operations(
-                    tenant_id=tenant_id,
-                    work_order_id=reporting_data.work_order_id,
-                    work_order_operation=work_order_operation,
-                    reporting_type=reporting_type,
-                    reported_quantity=reported_quantity_dec,
-                )
+            await validate_reporting_respects_jump_gates(
+                tenant_id=tenant_id,
+                work_order_id=reporting_data.work_order_id,
+                work_order_operation=work_order_operation,
+                reporting_type=reporting_type,
+                reported_quantity=reported_quantity_dec,
+            )
 
             # 工时合法性：允许为空/0（按标准工时×数量推导）；不允许负数
             wh = Decimal(str(getattr(reporting_data, "work_hours", 0) or 0))

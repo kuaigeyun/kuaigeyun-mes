@@ -814,8 +814,14 @@ class WorkOrderOperationResponse(WorkOrderOperationBase):
     sop_name: Optional[str] = Field(None, description="关联SOP 名称")
 
     reporting_type: str = Field("quantity", description="报工类型（quantity/status）")
-    allow_jump: bool = Field(False, description="是否允许跳转（与工单 allow_operation_jump 任一为真则不校验上道流转数量）")
-    is_node_operation: bool = Field(False, description="是否节点工序（允许跳转时前序节点仍不可跳过）")
+    allow_jump: bool = Field(
+        False,
+        description="是否允许跳转（true：后道可跳过本道；false：关闸，后道须校验本道合格转入）",
+    )
+    is_node_operation: bool = Field(
+        False,
+        description="是否节点工序（开单时常落 allow_jump=false，作为后道流转关闸）",
+    )
     default_operators: List[DefaultOperatorSnapshot] = Field(
         default_factory=list,
         description="工序档案配置的默认生产人员（报工默认与下拉标记）",

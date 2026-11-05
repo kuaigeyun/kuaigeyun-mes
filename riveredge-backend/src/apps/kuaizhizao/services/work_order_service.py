@@ -7220,38 +7220,14 @@ class WorkOrderService(AppBaseService[WorkOrder]):
                 label = op_status_labels.get(status, status)
                 raise BusinessLogicError(f'只能开工「待开工」状态的工序，当前为「{label}」')
 
-            # 检查跳转规则：工单或工序任一方允许跳转则放宽；节点工序在允许跳转时仍不可跳过
+            # 跳转门禁：找最近一道 allow_jump=False 的前序关闸；全开则可直接开工
             from apps.kuaizhizao.services.operation_jump_rules import (
-                effective_allow_jump,
-                validate_start_respects_node_operations,
+                validate_start_respects_jump_gates,
             )
 
-            allow_jump = effective_allow_jump(work_order, work_order_operation)
-
-            if not allow_jump:
-                # 只检查上一道工序：上道须有可转下道数量（方案质检须检验放行）
-                previous_operations = await WorkOrderOperation.filter(
-                    tenant_id=tenant_id,
-                    work_order_id=work_order_id,
-                    sequence__lt=work_order_operation.sequence,
-                    deleted_at__isnull=True
-                ).order_by('-sequence').limit(1).all()
-
-                if previous_operations:
-                    from apps.kuaizhizao.services.operation_jump_rules import qualified_transfer_quantity_async
-
-                    prev_op = previous_operations[0]
-                    prev_transfer = await qualified_transfer_quantity_async(
-                        tenant_id, work_order_id, prev_op
-                    )
-                    if prev_transfer <= 0:
-                        raise BusinessLogicError(
-                            f"前序工序「{prev_op.operation_name}」尚无可转下道合格数量，不能开始当前工序"
-                        )
-            else:
-                await validate_start_respects_node_operations(
-                    tenant_id, work_order_id, work_order_operation
-                )
+            await validate_start_respects_jump_gates(
+                tenant_id, work_order_id, work_order_operation
+            )
 
             # 获取开始人信息
             user_info = await self.get_user_info(started_by)
