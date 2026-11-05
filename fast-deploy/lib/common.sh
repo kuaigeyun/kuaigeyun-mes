@@ -18,6 +18,23 @@ ENV_FILE="$BACKEND_DIR/.env"
 DEPLOY_ENV_FILE="$FAST_DEPLOY_CONFIG_DIR/deploy.env"
 DEPLOY_ENV_EXAMPLE="$FAST_DEPLOY_CONFIG_DIR/deploy.env.example"
 LOGS_DIR="$PROJECT_ROOT/.logs"
+# 便携组件（caddy.exe 等）默认落在主仓同级 riveredge-runtime，避免 update/git clean 误删仓内 .tools
+deploy_runtime_root() {
+    if [ -n "${RIVEREDGE_RUNTIME_DIR:-}" ]; then
+        echo "${RIVEREDGE_RUNTIME_DIR}"
+        return
+    fi
+    echo "$(cd "$PROJECT_ROOT/.." && pwd)/riveredge-runtime"
+}
+
+deploy_runtime_caddy_exe() {
+    echo "$(deploy_runtime_root)/caddy/caddy.exe"
+}
+
+caddy_windows_manual_path_hint() {
+    echo "$(deploy_runtime_caddy_exe)（或 deploy.env 设 RIVEREDGE_CADDY=绝对路径）"
+}
+
 CADDY_DIR="$FAST_DEPLOY_DIR/caddy"
 CADDYFILE="$CADDY_DIR/Caddyfile"
 CADDY_TEMPLATE="$FAST_DEPLOY_DIR/templates/Caddyfile.template"
@@ -699,13 +716,15 @@ fi
 run_windows_install_component() {
     local comp=$1
     local ps_script="$FAST_DEPLOY_DIR/windows/install-component.ps1"
-    local ps_script_win fast_deploy_win
+    local ps_script_win fast_deploy_win runtime_root_win
     [ -f "$ps_script" ] || { log_error "缺少 $ps_script"; return 1; }
     ps_script_win="$(to_powershell_path "$ps_script")"
     fast_deploy_win="$(to_powershell_path "$FAST_DEPLOY_DIR")"
+    runtime_root_win="$(to_powershell_path "$(deploy_runtime_root)")"
     log_info "Windows 安装 $comp（winget 或官方安装包）..."
     powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$ps_script_win" \
-        -Component "$comp" -UseMirror "$USE_MIRROR" -FastDeployDir "$fast_deploy_win" || return 1
+        -Component "$comp" -UseMirror "$USE_MIRROR" -FastDeployDir "$fast_deploy_win" \
+        -RuntimeRoot "$runtime_root_win" || return 1
     refresh_windows_path
 }
 
@@ -1387,9 +1406,10 @@ resolve_caddy() {
         return
     fi
     is_windows_gitbash && refresh_windows_path
-    # 先查 Windows 便携版，避免 PATH 里 FUNIDE_OA/env 等 Linux caddy 抢先
+    # 先查仓外 runtime / 仓内 .tools，避免 PATH 里 FUNIDE_OA/env 等 Linux caddy 抢先
     if is_windows_gitbash; then
         for bundled in \
+            "$(deploy_runtime_caddy_exe)" \
             "$FAST_DEPLOY_DIR/.tools/caddy/caddy.exe" \
             "$FAST_DEPLOY_DIR/.tools/caddy/caddy"
         do
@@ -1405,6 +1425,7 @@ resolve_caddy() {
     for cand in \
         "${found}.exe" \
         "$found" \
+        "$(deploy_runtime_caddy_exe)" \
         "$FAST_DEPLOY_DIR/.tools/caddy/caddy.exe" \
         "$FAST_DEPLOY_DIR/.tools/caddy/caddy"
     do
@@ -5043,7 +5064,13 @@ ensure_linux_caddy_ready() {
     stop_system_caddy || exit 1
     local caddy_bin
     caddy_bin="$(resolve_caddy)"
-    [ -n "$caddy_bin" ] || { log_error "未安装 Caddy，请运行: $0 install"; exit 1; }
+    if [ -z "$caddy_bin" ]; then
+        log_error "未安装 Caddy，请运行: $0 install"
+        if is_windows_gitbash; then
+            log_error "或手工放置: $(caddy_windows_manual_path_hint)"
+        fi
+        exit 1
+    fi
     ensure_caddy_bind_caps "$caddy_bin" || exit 1
 }
 

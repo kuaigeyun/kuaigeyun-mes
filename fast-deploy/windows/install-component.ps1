@@ -4,7 +4,8 @@ param(
     [ValidateSet('node', 'python', 'uv', 'postgresql', 'caddy')]
     [string]$Component,
     [string]$UseMirror = '1',
-    [string]$FastDeployDir = ''
+    [string]$FastDeployDir = '',
+    [string]$RuntimeRoot = ''
 )
 
 $ErrorActionPreference = 'Stop'
@@ -16,6 +17,30 @@ try {
 
 if (-not $FastDeployDir) {
     $FastDeployDir = Split-Path $PSScriptRoot -Parent
+}
+
+function Get-DeployRuntimeRoot {
+    if (-not [string]::IsNullOrWhiteSpace($RuntimeRoot)) {
+        return $RuntimeRoot.TrimEnd('\')
+    }
+    if ($env:RIVEREDGE_RUNTIME_DIR) {
+        return $env:RIVEREDGE_RUNTIME_DIR.TrimEnd('\')
+    }
+    return Join-Path (Split-Path $FastDeployDir -Parent) 'riveredge-runtime'
+}
+
+function Get-CaddyPortableExePath {
+    return Join-Path (Join-Path (Get-DeployRuntimeRoot) 'caddy') 'caddy.exe'
+}
+
+function Test-CaddyExeRunnable([string]$ExePath) {
+    if (-not (Test-Path -LiteralPath $ExePath)) { return $false }
+    try {
+        & $ExePath version | Out-Null
+        return $true
+    } catch {
+        return $false
+    }
 }
 
 function Write-Info([string]$Msg) {
@@ -293,9 +318,15 @@ function Test-PostgresqlReady {
 }
 
 function Test-CaddyReady {
-    $bundled = Join-Path $FastDeployDir '.tools\caddy\caddy.exe'
-    if (Test-Path $bundled) { return $true }
-    return ($null -ne (Get-Command caddy -ErrorAction SilentlyContinue))
+    foreach ($p in @(
+        (Get-CaddyPortableExePath),
+        (Join-Path $FastDeployDir '.tools\caddy\caddy.exe')
+    )) {
+        if (Test-CaddyExeRunnable $p) { return $true }
+    }
+    $cmd = Get-Command caddy.exe -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+    if ($cmd -and $cmd.Path -and (Test-CaddyExeRunnable $cmd.Path)) { return $true }
+    return $false
 }
 
 function Get-NodeDistBases([bool]$Mirror) {
@@ -772,17 +803,12 @@ function Get-CaddyDownloadUrl {
 }
 
 function Install-CaddyPortable {
-    $toolsDir = Join-Path $FastDeployDir '.tools\caddy'
+    $toolsDir = Join-Path (Get-DeployRuntimeRoot) 'caddy'
     New-Item -ItemType Directory -Force -Path $toolsDir | Out-Null
     $exe = Join-Path $toolsDir 'caddy.exe'
-    if (Test-Path $exe) {
-        try {
-            & $exe version | Out-Null
-            Write-Ok "portable Caddy already present: $exe"
-            return
-        } catch {
-            Write-Info 'existing caddy.exe not runnable; re-downloading...'
-        }
+    if (Test-CaddyExeRunnable $exe) {
+        Write-Ok "portable Caddy already present: $exe"
+        return
     }
 
     $directUrl = Get-CaddyDownloadUrl
@@ -802,6 +828,10 @@ function Install-CaddyPortable {
 }
 
 function Install-Caddy {
+    if (Test-CaddyReady) {
+        Write-Ok "Caddy ready: $(Get-CaddyPortableExePath)"
+        return
+    }
     if ($UseMirror -eq '1') {
         Write-Info 'downloading portable Caddy via GitHub proxies...'
         try {
