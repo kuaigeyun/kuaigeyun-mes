@@ -40,10 +40,14 @@ import { shouldOpenManualRemediationAfterRepairFailure } from '../shared/finance
 import { buildPaymentPayablePullQueryColumns } from '../shared/paymentPayablePullQueryColumns';
 import {
   mapFormPullLinesToApi,
+  mapFormOffsetPrepaymentLinesToApi,
   usePaymentVoucherFormLinePull,
   requirePaymentPullLinesForNormalSettlement,
   validatePaymentPullLinesBeforeSubmit,
+  handlePaymentVoucherFormValuesChange,
+  applyPaymentHeaderAmountToPullLines,
 } from '../shared/usePaymentVoucherFormLinePull';
+import { usePaymentVoucherFormPrepaymentOffsetLines } from '../shared/usePaymentVoucherFormPrepaymentOffsetLines';
 import { loadUserFormReferenceOptions } from '../../../../../utils/documentFormReferenceLoad';
 import { useQuery } from '@tanstack/react-query';
 import {
@@ -76,6 +80,7 @@ import {
   formatPaymentMethod,
   getPaymentMethodOptions,
   getPaymentSettlementTypeOptions,
+  formatPaymentSettlementType,
   assertBankAccountForPaymentMethod,
   formatBankAccountOptionLabel,
   BANK_TRANSFER_PAYMENT_METHOD,
@@ -103,6 +108,7 @@ import {
 } from '../../../utils/financeListCore';
 import { buildUniReportSummaryFooter } from '../../../../../components/uni-report/UniReportSummaryFooter';
 import { formDateRangeFormItemProps } from '../../../../../utils/formDate';
+import { resolveFormListFieldForSubmit } from '../../../../../utils/formListItems';
 import { alignProColumns, SALES_DOC_LIST_FIELD_RANK } from '../../sales-management/shared/documentFieldAlignment';
 import { UniTableStackedPrimaryCell } from '../../../../../components/uni-table/stackedPrimaryColumn';
 import { MarkerTag } from '../../../../../constants/statusBadges';
@@ -128,6 +134,12 @@ const PaymentsPage: React.FC = () => {
   const editPaymentFormRef = useRef<ProFormInstance>();
   const createLinePull = usePaymentVoucherFormLinePull({ formRef: createPaymentFormRef });
   const editLinePull = usePaymentVoucherFormLinePull({ formRef: editPaymentFormRef });
+  const createOffsetLines = usePaymentVoucherFormPrepaymentOffsetLines({
+    formRef: createPaymentFormRef,
+  });
+  const editOffsetLines = usePaymentVoucherFormPrepaymentOffsetLines({ formRef: editPaymentFormRef });
+  const [createWriteoffLoading, setCreateWriteoffLoading] = useState(false);
+  const [editWriteoffLoading, setEditWriteoffLoading] = useState(false);
   const lastListParamsRef = useRef<Record<string, string | number | boolean | undefined>>({});
   const [createModalVisible, setCreateModalVisible] = useState(false);
   const [editingRecord, setEditingRecord] = useState<PaymentVoucher | null>(null);
@@ -312,7 +324,34 @@ const PaymentsPage: React.FC = () => {
     return lines;
   };
 
-  const handleCreate = async (values: any) => {
+  const syncPaymentFormPullLinesFromHeader = (values: Record<string, unknown>) => {
+    const total = Number(values.total_amount);
+    const rows = values.pull_lines;
+    if (!Array.isArray(rows) || !rows.length || !Number.isFinite(total) || total <= 0) {
+      return values;
+    }
+    return {
+      ...values,
+      pull_lines: applyPaymentHeaderAmountToPullLines(
+        total,
+        rows as Record<string, unknown>[],
+      ),
+    };
+  };
+
+  const handleCreate = async (
+    values: any,
+    opts?: { confirmAfter?: boolean },
+  ) => {
+    values = {
+      ...(values as Record<string, unknown>),
+      pull_lines: resolveFormListFieldForSubmit(
+        createPaymentFormRef,
+        values as Record<string, unknown>,
+        'pull_lines',
+      ),
+    };
+    values = syncPaymentFormPullLinesFromHeader(values as Record<string, unknown>);
     const prepayOffset = isPrepaymentOffsetPaymentMethod(values.payment_method);
     if (!prepayOffset) {
       try {
@@ -328,17 +367,22 @@ const PaymentsPage: React.FC = () => {
       values.total_amount,
       t,
       values.payment_method,
+      values.offset_prepayment_lines,
     );
     if (pullLineError) {
       messageApi.warning(pullLineError);
       return false;
     }
     const pull_lines = mapFormPullLinesToApi(values.pull_lines);
+    const offset_prepayment_lines = prepayOffset
+      ? mapFormOffsetPrepaymentLinesToApi(values.offset_prepayment_lines)
+      : undefined;
     const data = {
       supplier_id: values.supplier_id,
       supplier_name: supplierOptions.find(o => o.value === values.supplier_id)?.label || '',
       total_amount: values.total_amount,
       pull_lines,
+      ...(offset_prepayment_lines ? { offset_prepayment_lines } : {}),
       payment_date: formatDateTime(values.payment_date || dayjs(), 'YYYY-MM-DD'),
       payment_method: values.payment_method,
       bank_account_id: prepayOffset ? undefined : values.bank_account_id,
@@ -368,14 +412,42 @@ const PaymentsPage: React.FC = () => {
       } catch (linkError) {
         messageApi.warning(getApiErrorMessage(linkError, t('app.kuaicaiwu.notes.linkFailed')));
       }
-      messageApi.success(t(`${P}.createSuccess`));
+      if (opts?.confirmAfter) {
+        await paymentService.confirmPayment(created.id);
+        messageApi.success(t(`${P}.writeoffConfirmSuccess`));
+      } else {
+        messageApi.success(t(`${P}.createSuccess`));
+      }
       setCreateModalVisible(false);
       actionRef.current?.reload();
     } catch (error) {
-      messageApi.error(getApiErrorMessage(error, t('common.createFailed')));
+      messageApi.error(
+        getApiErrorMessage(
+          error,
+          opts?.confirmAfter ? t(`${P}.writeoffConfirmFailed`) : t('common.createFailed'),
+        ),
+      );
       return false;
     }
     return true;
+  };
+
+  const submitCreateAndConfirm = async () => {
+    const inst = createPaymentFormRef.current;
+    if (!inst) return;
+    setCreateWriteoffLoading(true);
+    try {
+      const values = await inst.validateFields();
+      const merged = {
+        ...(inst.getFieldsValue(true) as Record<string, unknown>),
+        ...values,
+      };
+      await handleCreate(merged, { confirmAfter: true });
+    } catch {
+      // validateFields 已提示
+    } finally {
+      setCreateWriteoffLoading(false);
+    }
   };
 
   const resetPullPreview = () => {
@@ -656,12 +728,16 @@ const PaymentsPage: React.FC = () => {
     }
     try {
       let pullLines = record.pull_lines;
+      let offsetPrepaymentLines = record.offset_prepayment_lines;
       if (
         String(record.settlement_type || 'normal') === 'normal' &&
-        (!pullLines || pullLines.length === 0)
+        ((!pullLines || pullLines.length === 0) ||
+          (isPrepaymentOffsetPaymentMethod(record.payment_method) &&
+            (!offsetPrepaymentLines || offsetPrepaymentLines.length === 0)))
       ) {
         const detail = await paymentService.getPayment(record.id);
         pullLines = detail.pull_lines;
+        offsetPrepaymentLines = detail.offset_prepayment_lines;
       }
       const pullGateError = requirePaymentPullLinesForNormalSettlement(
         record.settlement_type,
@@ -673,6 +749,10 @@ const PaymentsPage: React.FC = () => {
         Number(record.total_amount ?? 0),
         t,
         record.payment_method,
+        offsetPrepaymentLines?.map((line) => ({
+          prepaymentPaymentId: line.prepayment_payment_id,
+          offsetAmount: line.amount,
+        })),
       );
       if (pullGateError) {
         messageApi.warning(pullGateError);
@@ -764,8 +844,17 @@ const PaymentsPage: React.FC = () => {
     }
   };
 
-  const handleUpdate = async (values: any) => {
+  const handleUpdate = async (values: any, opts?: { confirmAfter?: boolean }) => {
     if (!editingRecord) return false;
+    values = {
+      ...(values as Record<string, unknown>),
+      pull_lines: resolveFormListFieldForSubmit(
+        editPaymentFormRef,
+        values as Record<string, unknown>,
+        'pull_lines',
+      ),
+    };
+    values = syncPaymentFormPullLinesFromHeader(values as Record<string, unknown>);
     const prepayOffset = isPrepaymentOffsetPaymentMethod(values.payment_method);
     if (!prepayOffset) {
       try {
@@ -782,6 +871,7 @@ const PaymentsPage: React.FC = () => {
         values.total_amount,
         t,
         values.payment_method,
+        values.offset_prepayment_lines,
       );
       if (pullLineError) {
         messageApi.warning(pullLineError);
@@ -800,7 +890,15 @@ const PaymentsPage: React.FC = () => {
         supplier_name: supplierOptions.find((o) => o.value === values.supplier_id)?.label || '',
         total_amount: values.total_amount,
         ...(editingRecord.status === 'Draft'
-          ? { pull_lines: mapFormPullLinesToApi(values.pull_lines) ?? [] }
+          ? {
+              pull_lines: mapFormPullLinesToApi(values.pull_lines) ?? [],
+              ...(prepayOffset
+                ? {
+                    offset_prepayment_lines:
+                      mapFormOffsetPrepaymentLinesToApi(values.offset_prepayment_lines) ?? [],
+                  }
+                : {}),
+            }
           : {}),
         payment_date: formatDateTime(values.payment_date || dayjs(), 'YYYY-MM-DD'),
         payment_method: values.payment_method,
@@ -819,14 +917,42 @@ const PaymentsPage: React.FC = () => {
         ...counterpartyFieldsFromForm(values),
         ...advancePayeeFieldsFromForm(values),
       });
-      messageApi.success(t('common.updateSuccess'));
+      if (opts?.confirmAfter) {
+        await paymentService.confirmPayment(editingRecord.id);
+        messageApi.success(t(`${P}.writeoffConfirmSuccess`));
+      } else {
+        messageApi.success(t('common.updateSuccess'));
+      }
       setEditingRecord(null);
       actionRef.current?.reload();
       refreshOpenDetail();
       return true;
     } catch (e: any) {
-      messageApi.error(e?.message || t('common.updateFailed'));
+      messageApi.error(
+        getApiErrorMessage(
+          e,
+          opts?.confirmAfter ? t(`${P}.writeoffConfirmFailed`) : t('common.updateFailed'),
+        ),
+      );
       return false;
+    }
+  };
+
+  const submitEditAndConfirm = async () => {
+    const inst = editPaymentFormRef.current;
+    if (!inst || !editingRecord) return;
+    setEditWriteoffLoading(true);
+    try {
+      const values = await inst.validateFields();
+      const merged = {
+        ...(inst.getFieldsValue(true) as Record<string, unknown>),
+        ...values,
+      };
+      await handleUpdate(merged, { confirmAfter: true });
+    } catch {
+      // validateFields 已提示
+    } finally {
+      setEditWriteoffLoading(false);
     }
   };
 
@@ -988,6 +1114,70 @@ const PaymentsPage: React.FC = () => {
       hideInTable: true,
     },
     {
+      title: t(`${P}.settlementType.label`),
+      key: 'finance_payment_settlement_type',
+      dataIndex: 'settlement_type',
+      ...UNI_TABLE_MARKER_BADGE_COLUMN_DEFAULTS,
+      hideInSearch: true,
+      render: (_, record) => {
+        const raw = String(record.settlement_type || 'normal');
+        const color =
+          raw === 'prepayment' ? 'blue' : raw === 'refund' ? 'orange' : ('default' as const);
+        return (
+          <MarkerTag color={color}>
+            {formatPaymentSettlementType(record.settlement_type, t)}
+          </MarkerTag>
+        );
+      },
+    },
+    {
+      title: t(`${P}.col.linkedPayableTotal`),
+      key: 'linked_payable_total_amount',
+      dataIndex: 'linked_payable_total_amount',
+      align: 'right',
+      width: 140,
+      minWidth: 140,
+      uniTableKeepWidth: true,
+      resizable: false,
+      hideInSearch: true,
+      render: (_, record) => {
+        const total = record.linked_payable_total_amount;
+        if (total == null || !(Number(total) > 0)) {
+          return '—';
+        }
+        const remaining = record.linked_payable_remaining_amount;
+        const remainingText =
+          remaining != null && Number.isFinite(Number(remaining))
+            ? t(`${P}.col.linkedPayableRemainingLine`, {
+                amount: formatCurrencyAmount(remaining),
+              })
+            : undefined;
+        return (
+          <div
+            style={{
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'flex-end',
+              width: '100%',
+              gap: 2,
+            }}
+          >
+            <span style={{ fontWeight: 500, lineHeight: 1.25, whiteSpace: 'nowrap' }}>
+              {formatCurrencyAmount(total)}
+            </span>
+            {remainingText ? (
+              <Typography.Text
+                type="secondary"
+                style={{ fontSize: 12, lineHeight: 1.2, whiteSpace: 'nowrap' }}
+              >
+                {remainingText}
+              </Typography.Text>
+            ) : null}
+          </div>
+        );
+      },
+    },
+    {
       title: t(`${P}.col.totalAmount`),
       dataIndex: 'total_amount',
       valueType: 'money',
@@ -1069,18 +1259,6 @@ const PaymentsPage: React.FC = () => {
       render: (_, record) => formatPaymentMethod(record.payment_method, t),
     },
     {
-      title: t('app.kuaicaiwu.common.referenceNumber'),
-      key: 'finance_voucher_reference',
-      dataIndex: 'bank_account',
-      width: 140,
-      minWidth: 140,
-      uniTableKeepWidth: true,
-      resizable: false,
-      hideInSearch: true,
-      ellipsis: true,
-      render: (_, record) => record.bank_account || '—',
-    },
-    {
       // 备注长短不一：唯一 RemainderFlex
       title: t('common.remark'),
       dataIndex: 'notes',
@@ -1093,7 +1271,8 @@ const PaymentsPage: React.FC = () => {
       render: (_, record) => record.notes || '—',
     },
     {
-      title: t(`${P}.settlementType`),
+      title: t(`${P}.settlementType.label`),
+      key: 'settlement_type_search',
       dataIndex: 'settlement_type',
       hideInTable: true,
       order: 15,
@@ -1311,7 +1490,7 @@ const PaymentsPage: React.FC = () => {
           setPaymentTableRows(rows);
         }}
         rowKey="id"
-        columnPersistenceId="apps.kuaicaiwu.pages.finance-management.payments.list-v4"
+        columnPersistenceId="apps.kuaicaiwu.pages.finance-management.payments.list-v9"
         showAdvancedSearch
         showCreateButton={false}
         createButtonText={t(`${P}.createTitle`)}
@@ -1636,6 +1815,18 @@ const PaymentsPage: React.FC = () => {
             settlement_type: 'normal',
           });
         }}
+        extraFooter={
+          <Button loading={createWriteoffLoading} onClick={() => void submitCreateAndConfirm()}>
+            {t(`${P}.writeoffAndConfirm`)}
+          </Button>
+        }
+        onValuesChange={(changedValues, allValues) => {
+          handlePaymentVoucherFormValuesChange(
+            createPaymentFormRef,
+            changedValues as Record<string, unknown>,
+            allValues as Record<string, unknown>,
+          );
+        }}
       >
         <PaymentVoucherFormBody
           mode="create"
@@ -1646,8 +1837,11 @@ const PaymentsPage: React.FC = () => {
           showPullLines
           pullLineColumns={createLinePull.pullLineColumns}
           pullLineHeaderExtra={createLinePull.renderPullLineHeaderActions()}
+          offsetPrepaymentLineColumns={createOffsetLines.offsetPrepaymentLineColumns}
+          offsetPrepaymentHeaderExtra={createOffsetLines.renderOffsetPrepaymentHeaderActions()}
         />
         {createLinePull.renderPullModals()}
+        {createOffsetLines.renderOffsetPullModals()}
       </FormModalTemplate>
 
       <FormModalTemplate
@@ -1683,13 +1877,36 @@ const PaymentsPage: React.FC = () => {
                   paymentAmount: line.amount,
                   maxAmount: line.max_amount,
                 })),
+                offset_prepayment_lines: (editingRecord.offset_prepayment_lines ?? []).map(
+                  (line) => ({
+                    prepaymentPaymentId: line.prepayment_payment_id,
+                    sourceCode: line.source_code,
+                    purchaseOrderCode: line.purchase_order_code,
+                    maxUnsettled: line.unsettled_amount ?? line.amount,
+                    offsetAmount: line.amount,
+                  }),
+                ),
               }
             : undefined
+        }
+        extraFooter={
+          editingRecord?.status === 'Draft' ? (
+            <Button loading={editWriteoffLoading} onClick={() => void submitEditAndConfirm()}>
+              {t(`${P}.writeoffAndConfirm`)}
+            </Button>
+          ) : null
         }
         onFinish={handleUpdate}
         width={MODAL_CONFIG.LARGE_WIDTH}
         grid={false}
         formRef={editPaymentFormRef}
+        onValuesChange={(changedValues, allValues) => {
+          handlePaymentVoucherFormValuesChange(
+            editPaymentFormRef,
+            changedValues as Record<string, unknown>,
+            allValues as Record<string, unknown>,
+          );
+        }}
       >
         <PaymentVoucherFormBody
           mode="edit"
@@ -1702,8 +1919,11 @@ const PaymentsPage: React.FC = () => {
           showPullLines={editingRecord?.status === 'Draft'}
           pullLineColumns={editLinePull.pullLineColumns}
           pullLineHeaderExtra={editLinePull.renderPullLineHeaderActions()}
+          offsetPrepaymentLineColumns={editOffsetLines.offsetPrepaymentLineColumns}
+          offsetPrepaymentHeaderExtra={editOffsetLines.renderOffsetPrepaymentHeaderActions()}
         />
         {editingRecord?.status === 'Draft' ? editLinePull.renderPullModals() : null}
+        {editingRecord?.status === 'Draft' ? editOffsetLines.renderOffsetPullModals() : null}
       </FormModalTemplate>
 
       <FinanceVoucherDetailDrawer

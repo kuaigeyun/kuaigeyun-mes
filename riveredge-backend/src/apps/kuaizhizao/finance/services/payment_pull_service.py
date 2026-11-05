@@ -18,6 +18,26 @@ from apps.kuaizhizao.models.document_relation import DocumentRelation
 from infra.exceptions.exceptions import BusinessLogicError, NotFoundError, ValidationError
 
 
+def pull_line_field(line: Any, key: str, default: Any = None) -> Any:
+    """读取加载明细字段（兼容 Pydantic 模型与 dict，list_pull_lines 返回 dict）。"""
+    if isinstance(line, dict):
+        return line.get(key, default)
+    return getattr(line, key, default)
+
+
+def coerce_pull_lines_for_validate(pull_lines: Sequence[Any]) -> List[Any]:
+    """丢弃无来源类型/来源 id/金额的脏行，避免误判为混选来源。"""
+    kept: List[Any] = []
+    for line in pull_lines:
+        source_type = str(pull_line_field(line, "source_type", "") or "").strip()
+        source_id = int(pull_line_field(line, "source_id", 0) or 0)
+        amount = Decimal(str(pull_line_field(line, "amount", 0) or 0))
+        if not source_type or source_id <= 0 or amount <= 0:
+            continue
+        kept.append(line)
+    return kept
+
+
 class PaymentPullService(AppBaseService[Payment]):
     """付款单加载门控服务"""
 
@@ -388,27 +408,89 @@ class PaymentPullService(AppBaseService[Payment]):
         *,
         amount: Optional[Decimal] = None,
     ) -> Dict[str, Any]:
+        from apps.kuaizhizao.models.purchase_order import PurchaseOrder
+        from apps.kuaizhizao.services.document_action_policy.enricher import (
+            _order_prepayment_linked_by_ids,
+        )
+        from apps.kuaizhizao.services.document_action_policy.purchase_order import (
+            derive_purchase_order_capabilities,
+        )
+        from apps.kuaizhizao.services.payment_application_line_materials import (
+            lines_from_purchase_order_items,
+        )
+        from apps.kuaizhizao.services.payment_application_pull_service import (
+            prepayment_application_base_amount,
+        )
+        from infra.services.business_config_service import BusinessConfigService
+
+        order = await PurchaseOrder.get_or_none(tenant_id=tenant_id, id=purchase_order_id)
+        if not order:
+            raise NotFoundError(f"采购订单不存在: {purchase_order_id}")
         from apps.kuaizhizao.services.payment_application_pull_service import (
             PaymentApplicationPullService,
         )
 
-        preview = await PaymentApplicationPullService().preview_from_purchase_order(
-            tenant_id,
-            purchase_order_id,
-            amount=amount,
+        prepay_map = await _order_prepayment_linked_by_ids(
+            tenant_id, [purchase_order_id], source_type="purchase_order", target_type="payment"
         )
-        code = str(preview.get("source_code") or preview.get("order_code") or purchase_order_id)
-        max_push = float(preview.get("max_push_quantity") or 0)
-        allowed = not preview.get("has_blocking_issues")
-        preview["target_type"] = "payment"
-        preview["max_push_total"] = max_push
-        preview["summary"] = (
-            f"将从采购订单 {code} 加载预付付款明细（可预付 ¥{max_push:,.2f}）"
-            if allowed and max_push > 0
-            else f"采购订单 {code} 当前不可加载预付付款明细"
+        pull_svc = PaymentApplicationPullService()
+        prepay_app_map = await pull_svc.has_prepayment_application_by_order_ids(
+            tenant_id, [purchase_order_id]
         )
-        preview["tip"] = "预付款类型须与采购订单预付额度一致；确认过账后关联采购订单。"
-        return preview
+        require_app = await BusinessConfigService().get_finance_require_payment_application(
+            tenant_id
+        )
+        max_push = prepayment_application_base_amount(order)
+        caps = derive_purchase_order_capabilities(
+            order,
+            has_prepayment_payment=prepay_map.get(purchase_order_id, False),
+            has_prepayment_application=prepay_app_map.get(purchase_order_id, False),
+            require_payment_application=require_app,
+        )
+        prepay_cap = caps.push_prepayment
+        allowed = bool(prepay_cap.allowed) and max_push > 0
+        preview_items: List[Dict[str, Any]] = []
+        if allowed:
+            req_amt = Decimal(str(amount)) if amount is not None else max_push
+            if req_amt > max_push:
+                raise ValidationError(f"付款金额超过可预付额度 {max_push}")
+            if req_amt <= 0:
+                raise ValidationError("付款金额必须大于 0")
+            line_models = await lines_from_purchase_order_items(
+                tenant_id=tenant_id,
+                order=order,
+                request_amount=req_amt,
+                line_kind="prepayment",
+            )
+            preview_items = [
+                ln.model_dump(by_alias=True, mode="json") for ln in line_models
+            ]
+        code = str(order.order_code or purchase_order_id)
+        max_push_f = float(max_push)
+        blocking_reason = prepay_cap.reason if not prepay_cap.allowed else (
+            "purchase_order.push_prepayment.no_amount" if max_push <= 0 else None
+        )
+        return {
+            "target_type": "payment",
+            "source_type": "purchase_order",
+            "source_id": purchase_order_id,
+            "source_code": code,
+            "order_code": code,
+            "max_push_quantity": max_push_f,
+            "max_push_total": max_push_f,
+            "source_order_amount": max_push_f,
+            "summary": (
+                f"将从采购订单 {code} 加载预付付款明细（可预付 ¥{max_push_f:,.2f}）"
+                if allowed
+                else f"采购订单 {code} 当前不可加载预付付款明细"
+            ),
+            "items": preview_items,
+            "has_blocking_issues": not allowed,
+            "blocking_reason": blocking_reason,
+            "tip": "预付款付款单须对应尚未关联预付付款单的采购订单；确认过账后关联采购订单。",
+            "supplier_id": order.supplier_id,
+            "supplier_name": order.supplier_name,
+        }
 
     async def preview_pull_from_payment_application(
         self,
@@ -731,6 +813,12 @@ class PaymentPullService(AppBaseService[Payment]):
         )
         if not payment:
             raise NotFoundError(f"付款单不存在: {payment_id}")
+        from apps.kuaizhizao.finance.constants.payment_method import (
+            is_prepayment_offset_payment_method,
+        )
+
+        if is_prepayment_offset_payment_method(payment.payment_method):
+            raise ValidationError("预付抵扣付款单不支持补核销，请撤回确认后重新保存并核销")
         if str(getattr(payment, "status", "") or "") != "Confirmed":
             raise ValidationError("仅已确认且有待核销的付款单可执行补核销")
         unsettled = Decimal(str(getattr(payment, "unsettled_amount", 0) or 0))
@@ -764,15 +852,28 @@ class PaymentPullService(AppBaseService[Payment]):
         pull_lines: Sequence[Any],
         total_amount: Decimal,
         settlement_type: Optional[str] = None,
+        payment_method: Optional[str] = None,
     ) -> Dict[str, Any]:
         """校验加载明细并返回付款申请预览（若有）。"""
+        from apps.kuaizhizao.finance.constants.payment_method import (
+            is_prepayment_offset_payment_method,
+        )
+
+        pull_lines = coerce_pull_lines_for_validate(pull_lines)
         if not pull_lines:
             raise BusinessLogicError("加载明细不能为空")
-        source_types = {str(getattr(line, "source_type", "") or "").strip() for line in pull_lines}
+        source_types = {
+            str(pull_line_field(line, "source_type", "") or "").strip() for line in pull_lines
+        }
         source_types.discard("")
-        if len(source_types) != 1:
+        if len(source_types) == 0:
+            raise BusinessLogicError("加载明细不能为空")
+        if len(source_types) > 1:
             raise BusinessLogicError("同一付款单不可混选不同来源类型")
-        normalized_type = source_types.pop()
+        normalized_type = next(iter(source_types))
+        if is_prepayment_offset_payment_method(payment_method):
+            if normalized_type != "payable":
+                raise BusinessLogicError("预付抵扣仅可加载应付明细")
         if normalized_type not in ("payable", "payment_application", "purchase_order"):
             raise BusinessLogicError(f"不支持的加载源单类型: {normalized_type}")
         if normalized_type == "payment_application" and len(pull_lines) > 1:
@@ -785,14 +886,28 @@ class PaymentPullService(AppBaseService[Payment]):
 
         line_total = Decimal("0")
         first_preview: Optional[Dict[str, Any]] = None
+        if normalized_type == "payment_application":
+            from apps.kuaizhizao.models.payment_application import PaymentApplication
+
+            app_id = int(pull_line_field(pull_lines[0], "source_id", 0) or 0)
+            app = await PaymentApplication.get_or_none(
+                tenant_id=tenant_id, id=app_id, deleted_at__isnull=True
+            )
+            if not app:
+                raise BusinessLogicError("付款申请单不存在")
+            app_kind = str(app.application_kind or "goods").strip()
+            if settlement == "prepayment" and app_kind != "prepayment":
+                raise BusinessLogicError("预付款付款单仅可加载预付款类付款申请")
+            if settlement == "normal" and app_kind == "prepayment":
+                raise BusinessLogicError("普通付款单不可加载预付款类付款申请")
         if normalized_type == "purchase_order":
             by_po: Dict[int, Decimal] = defaultdict(lambda: Decimal("0"))
             for line in pull_lines:
-                amount = Decimal(str(getattr(line, "amount", 0) or 0))
+                amount = Decimal(str(pull_line_field(line, "amount", 0) or 0))
                 if amount <= 0:
                     raise BusinessLogicError("明细付款金额须大于 0")
                 line_total += amount
-                source_id = int(getattr(line, "source_id", 0) or 0)
+                source_id = int(pull_line_field(line, "source_id", 0) or 0)
                 if source_id <= 0:
                     raise BusinessLogicError("采购订单加载明细缺少来源单")
                 by_po[source_id] += amount
@@ -807,11 +922,11 @@ class PaymentPullService(AppBaseService[Payment]):
                     first_preview = preview
         else:
             for line in pull_lines:
-                amount = Decimal(str(getattr(line, "amount", 0) or 0))
+                amount = Decimal(str(pull_line_field(line, "amount", 0) or 0))
                 if amount <= 0:
                     raise BusinessLogicError("明细付款金额须大于 0")
                 line_total += amount
-                source_id = int(getattr(line, "source_id", 0) or 0)
+                source_id = int(pull_line_field(line, "source_id", 0) or 0)
                 preview = await self.assert_pull_create_allowed(
                     tenant_id=tenant_id,
                     source_type=normalized_type,
@@ -839,10 +954,12 @@ class PaymentPullService(AppBaseService[Payment]):
 
         relation_seen: set[tuple[str, int]] = set()
         for index, line in enumerate(pull_lines, start=1):
-            source_type = str(getattr(line, "source_type", "") or "").strip()
-            source_id = int(getattr(line, "source_id", 0) or 0)
-            source_code = str(getattr(line, "source_code", "") or "").strip() or str(source_id)
-            amount = Decimal(str(getattr(line, "amount", 0) or 0))
+            source_type = str(pull_line_field(line, "source_type", "") or "").strip()
+            source_id = int(pull_line_field(line, "source_id", 0) or 0)
+            source_code = str(pull_line_field(line, "source_code", "") or "").strip() or str(
+                source_id
+            )
+            amount = Decimal(str(pull_line_field(line, "amount", 0) or 0))
             await PaymentPullLine.create(
                 tenant_id=tenant_id,
                 payment_id=payment_id,
@@ -899,12 +1016,14 @@ class PaymentPullService(AppBaseService[Payment]):
         total_amount: Decimal,
         operator_id: int,
         settlement_type: Optional[str] = None,
+        payment_method: Optional[str] = None,
     ) -> None:
         await self.validate_pull_lines_for_create(
             tenant_id,
             pull_lines=pull_lines,
             total_amount=total_amount,
             settlement_type=settlement_type,
+            payment_method=payment_method,
         )
         await self.clear_payment_pull_sources(tenant_id, payment_id)
         await self.persist_pull_lines(
@@ -953,6 +1072,388 @@ class PaymentPullService(AppBaseService[Payment]):
                     )
                     item["max_amount"] = Decimal(str(preview.get("max_push_total") or 0))
             result.append(item)
+        return result
+
+    async def _resolve_purchase_order_id_from_payment_application(
+        self,
+        tenant_id: int,
+        application_id: int,
+    ) -> Optional[int]:
+        from apps.kuaizhizao.models.payment_application import PaymentApplicationLine
+        from apps.kuaizhizao.finance.services.payable_prepayment_apply_service import (
+            PayablePrepaymentApplyService,
+        )
+
+        lines = await PaymentApplicationLine.filter(
+            tenant_id=tenant_id,
+            application_id=int(application_id),
+        ).order_by("line_no")
+        apply_svc = PayablePrepaymentApplyService()
+        for line in lines:
+            source_type = str(line.source_type or "").strip()
+            source_id = getattr(line, "source_id", None)
+            if source_type == "purchase_order" and source_id:
+                return int(source_id)
+        for line in lines:
+            if line.payable_id:
+                po_id = await apply_svc.resolve_purchase_order_id_for_payable(
+                    tenant_id, int(line.payable_id)
+                )
+                if po_id:
+                    return int(po_id)
+        return None
+
+    async def resolve_purchase_order_id_for_prepayment_payment(
+        self,
+        tenant_id: int,
+        prepayment_payment_id: int,
+    ) -> Optional[int]:
+        pid = int(prepayment_payment_id)
+        rel = await DocumentRelation.filter(
+            tenant_id=tenant_id,
+            source_type="purchase_order",
+            target_type="payment",
+            target_id=pid,
+        ).first()
+        if rel and rel.source_id:
+            return int(rel.source_id)
+
+        from apps.kuaizhizao.finance.models.payment_pull_line import PaymentPullLine
+
+        po_pull = await PaymentPullLine.filter(
+            tenant_id=tenant_id,
+            payment_id=pid,
+            source_type="purchase_order",
+            deleted_at__isnull=True,
+        ).order_by("line_no").first()
+        if po_pull and po_pull.source_id:
+            return int(po_pull.source_id)
+
+        app_pull = await PaymentPullLine.filter(
+            tenant_id=tenant_id,
+            payment_id=pid,
+            source_type="payment_application",
+            deleted_at__isnull=True,
+        ).order_by("line_no").first()
+        if app_pull and app_pull.source_id:
+            po_id = await self._resolve_purchase_order_id_from_payment_application(
+                tenant_id, int(app_pull.source_id)
+            )
+            if po_id:
+                return po_id
+
+        app_rel = await DocumentRelation.filter(
+            tenant_id=tenant_id,
+            source_type="payment_application",
+            target_type="payment",
+            target_id=pid,
+        ).first()
+        if app_rel and app_rel.source_id:
+            po_id = await self._resolve_purchase_order_id_from_payment_application(
+                tenant_id, int(app_rel.source_id)
+            )
+            if po_id:
+                return po_id
+        return None
+
+    async def list_prepayment_payment_pull_candidates(
+        self,
+        tenant_id: int,
+        skip: int = 0,
+        limit: int = 20,
+        keyword: Optional[str] = None,
+        supplier_id: Optional[int] = None,
+    ) -> Dict[str, Any]:
+        if not supplier_id:
+            raise BusinessLogicError("须指定供应商后再选择预付款单")
+        query = Payment.filter(
+            tenant_id=tenant_id,
+            deleted_at__isnull=True,
+            supplier_id=int(supplier_id),
+            settlement_type="prepayment",
+            status="Confirmed",
+            unsettled_amount__gt=0,
+        )
+        kw = str(keyword or "").strip()
+        if kw:
+            query = query.filter(
+                Q(payment_code__icontains=kw) | Q(supplier_name__icontains=kw)
+            )
+        total = await query.count()
+        payments = await query.offset(skip).limit(limit).order_by("-payment_date", "-id")
+        from apps.kuaizhizao.models.purchase_order import PurchaseOrder
+
+        rows: List[Dict[str, Any]] = []
+        for payment in payments:
+            pid = int(payment.id)
+            po_id = await self.resolve_purchase_order_id_for_prepayment_payment(tenant_id, pid)
+            po_code: Optional[str] = None
+            if po_id:
+                order = await PurchaseOrder.get_or_none(tenant_id=tenant_id, id=int(po_id))
+                if order:
+                    po_code = str(getattr(order, "order_code", None) or po_id)
+            code = str(payment.payment_code or pid)
+            unsettled = Decimal(str(payment.unsettled_amount or 0))
+            total = Decimal(str(payment.total_amount or 0))
+            settled = Decimal(str(payment.settled_amount or 0))
+            rows.append(
+                {
+                    "id": pid,
+                    "prepayment_payment_id": pid,
+                    "code": code,
+                    "payment_code": code,
+                    "supplier_id": int(payment.supplier_id or 0) or None,
+                    "supplier_name": payment.supplier_name,
+                    "source_date": str(getattr(payment, "payment_date", "") or ""),
+                    "source_status": str(getattr(payment, "status", "") or ""),
+                    "status": str(getattr(payment, "status", "") or ""),
+                    "payment_method": str(getattr(payment, "payment_method", "") or ""),
+                    "total_amount": float(total),
+                    "settled_amount": float(settled),
+                    "unsettled_amount": float(unsettled),
+                    "remaining_amount": float(unsettled),
+                    "purchase_order_id": po_id,
+                    "purchase_order_code": po_code,
+                    "capabilities": {
+                        "pull_payment": {
+                            "allowed": bool(po_id and unsettled > 0),
+                            "reason": None
+                            if po_id and unsettled > 0
+                            else "payment.offset_prepayment.no_po_or_balance",
+                        }
+                    },
+                }
+            )
+        return {"data": rows, "total": total, "success": True}
+
+    async def validate_offset_prepayment_lines_for_create(
+        self,
+        tenant_id: int,
+        *,
+        offset_prepayment_lines: Sequence[Any],
+        pull_lines: Sequence[Any],
+        total_amount: Decimal,
+    ) -> None:
+        from apps.kuaizhizao.finance.services.payable_prepayment_apply_service import (
+            PayablePrepaymentApplyService,
+        )
+
+        if not offset_prepayment_lines:
+            raise BusinessLogicError("预付抵扣须选择预付款明细")
+        apply_svc = PayablePrepaymentApplyService()
+        offset_total = Decimal("0")
+        prep_by_po: Dict[int, Decimal] = defaultdict(lambda: Decimal("0"))
+        seen_prep: set[int] = set()
+        for line in offset_prepayment_lines:
+            if isinstance(line, dict):
+                prep_id = int(line.get("prepayment_payment_id") or line.get("source_id") or 0)
+                amount = Decimal(str(line.get("amount") or 0))
+            else:
+                prep_id = int(
+                    getattr(line, "prepayment_payment_id", None)
+                    or getattr(line, "source_id", 0)
+                    or 0
+                )
+                amount = Decimal(str(getattr(line, "amount", 0) or 0))
+            if prep_id <= 0:
+                raise BusinessLogicError("预付款明细缺少预付款单")
+            if prep_id in seen_prep:
+                raise BusinessLogicError("同一预付款单不可重复选择")
+            seen_prep.add(prep_id)
+            if amount <= 0:
+                raise BusinessLogicError("预付款抵扣金额须大于 0")
+            prep = await Payment.get_or_none(
+                tenant_id=tenant_id,
+                id=prep_id,
+                deleted_at__isnull=True,
+            )
+            if not prep:
+                raise BusinessLogicError(f"预付款单不存在: {prep_id}")
+            if str(getattr(prep, "settlement_type", "") or "") != "prepayment":
+                raise BusinessLogicError("仅可选择预付款类付款单")
+            if str(getattr(prep, "status", "") or "") != "Confirmed":
+                raise BusinessLogicError("仅可选择已确认的预付款单")
+            unsettled = Decimal(str(prep.unsettled_amount or 0)).quantize(Decimal("0.01"))
+            if amount.quantize(Decimal("0.01")) > unsettled:
+                raise BusinessLogicError(
+                    f"预付款单 {prep.payment_code or prep_id} 抵扣金额超过未核销余额"
+                )
+            po_id = await self.resolve_purchase_order_id_for_prepayment_payment(
+                tenant_id, prep_id
+            )
+            if not po_id:
+                raise BusinessLogicError(
+                    f"预付款单 {prep.payment_code or prep_id} 未关联采购订单"
+                )
+            offset_total += amount
+            prep_by_po[int(po_id)] += amount
+
+        expected = Decimal(str(total_amount or 0)).quantize(Decimal("0.01"))
+        if offset_total.quantize(Decimal("0.01")) != expected:
+            raise BusinessLogicError("预付款抵扣合计须与付款总额一致")
+
+        payable_by_po: Dict[int, Decimal] = defaultdict(lambda: Decimal("0"))
+        for line in pull_lines or []:
+            if isinstance(line, dict):
+                source_type = str(line.get("source_type") or "").strip()
+                source_id = int(line.get("source_id") or 0)
+                amount = Decimal(str(line.get("amount") or 0))
+            else:
+                source_type = str(getattr(line, "source_type", "") or "").strip()
+                source_id = int(getattr(line, "source_id", 0) or 0)
+                amount = Decimal(str(getattr(line, "amount", 0) or 0))
+            if source_type != "payable" or source_id <= 0 or amount <= 0:
+                continue
+            po_id = await apply_svc.resolve_purchase_order_id_for_payable(
+                tenant_id, source_id
+            )
+            if not po_id:
+                from apps.kuaizhizao.finance.models.payable import Payable
+
+                payable_row = await Payable.get_or_none(
+                    tenant_id=tenant_id, id=source_id, deleted_at__isnull=True
+                )
+                label = (
+                    str(getattr(payable_row, "payable_code", "") or "").strip()
+                    or str(source_id)
+                )
+                raise BusinessLogicError(
+                    f"应付单 {label} 未关联采购订单，无法用预付抵扣"
+                )
+            payable_by_po[int(po_id)] += amount
+
+        for po_id, pay_amt in payable_by_po.items():
+            prep_amt = prep_by_po.get(int(po_id), Decimal("0"))
+            if prep_amt.quantize(Decimal("0.01")) < pay_amt.quantize(Decimal("0.01")):
+                raise BusinessLogicError(
+                    "各采购订单下预付款抵扣合计须不少于同订单应付抵扣合计"
+                )
+
+    async def persist_offset_prepayment_lines(
+        self,
+        tenant_id: int,
+        *,
+        payment_id: int,
+        offset_prepayment_lines: Sequence[Any],
+        created_by: int,
+    ) -> None:
+        from apps.kuaizhizao.finance.models.payment_offset_prepayment_line import (
+            PaymentOffsetPrepaymentLine,
+        )
+
+        for index, line in enumerate(offset_prepayment_lines, start=1):
+            if isinstance(line, dict):
+                prep_id = int(line.get("prepayment_payment_id") or line.get("source_id") or 0)
+                source_code = line.get("source_code")
+                amount = Decimal(str(line.get("amount") or 0))
+            else:
+                prep_id = int(
+                    getattr(line, "prepayment_payment_id", None)
+                    or getattr(line, "source_id", 0)
+                    or 0
+                )
+                source_code = getattr(line, "source_code", None)
+                amount = Decimal(str(getattr(line, "amount", 0) or 0))
+            await PaymentOffsetPrepaymentLine.create(
+                tenant_id=tenant_id,
+                payment_id=payment_id,
+                line_no=index,
+                prepayment_payment_id=prep_id,
+                source_code=str(source_code or "").strip() or None,
+                amount=amount,
+                created_by=created_by,
+            )
+
+    async def clear_offset_prepayment_lines(
+        self,
+        tenant_id: int,
+        payment_id: int,
+    ) -> None:
+        from datetime import datetime, timezone
+
+        from apps.kuaizhizao.finance.models.payment_offset_prepayment_line import (
+            PaymentOffsetPrepaymentLine,
+        )
+
+        now = datetime.now(timezone.utc)
+        await PaymentOffsetPrepaymentLine.filter(
+            tenant_id=tenant_id,
+            payment_id=payment_id,
+            deleted_at__isnull=True,
+        ).update(deleted_at=now)
+
+    async def replace_payment_offset_prepayment_lines(
+        self,
+        tenant_id: int,
+        *,
+        payment_id: int,
+        offset_prepayment_lines: Sequence[Any],
+        pull_lines: Sequence[Any],
+        total_amount: Decimal,
+        operator_id: int,
+    ) -> None:
+        await self.validate_offset_prepayment_lines_for_create(
+            tenant_id,
+            offset_prepayment_lines=offset_prepayment_lines,
+            pull_lines=pull_lines,
+            total_amount=total_amount,
+        )
+        await self.clear_offset_prepayment_lines(tenant_id, payment_id)
+        await self.persist_offset_prepayment_lines(
+            tenant_id,
+            payment_id=payment_id,
+            offset_prepayment_lines=offset_prepayment_lines,
+            created_by=operator_id,
+        )
+
+    async def list_offset_prepayment_lines_for_payment(
+        self,
+        tenant_id: int,
+        payment_id: int,
+        *,
+        enrich: bool = False,
+    ) -> List[Dict[str, Any]]:
+        from apps.kuaizhizao.finance.models.payment_offset_prepayment_line import (
+            PaymentOffsetPrepaymentLine,
+        )
+        from apps.kuaizhizao.models.purchase_order import PurchaseOrder
+
+        rows = await PaymentOffsetPrepaymentLine.filter(
+            tenant_id=tenant_id,
+            payment_id=payment_id,
+            deleted_at__isnull=True,
+        ).order_by("line_no")
+        result: List[Dict[str, Any]] = []
+        for row in rows:
+            prep_id = int(row.prepayment_payment_id)
+            po_id = await self.resolve_purchase_order_id_for_prepayment_payment(
+                tenant_id, prep_id
+            )
+            po_code: Optional[str] = None
+            unsettled: Optional[Decimal] = None
+            if enrich:
+                prep = await Payment.get_or_none(
+                    tenant_id=tenant_id, id=prep_id, deleted_at__isnull=True
+                )
+                if prep:
+                    unsettled = Decimal(str(prep.unsettled_amount or 0))
+                if po_id:
+                    order = await PurchaseOrder.get_or_none(
+                        tenant_id=tenant_id, id=int(po_id)
+                    )
+                    if order:
+                        po_code = str(getattr(order, "order_code", None) or po_id)
+            result.append(
+                {
+                    "line_no": int(row.line_no),
+                    "prepayment_payment_id": prep_id,
+                    "source_code": row.source_code,
+                    "amount": Decimal(str(row.amount or 0)),
+                    "purchase_order_id": po_id,
+                    "purchase_order_code": po_code,
+                    "unsettled_amount": unsettled,
+                }
+            )
         return result
 
     async def _resolve_payable_settlement_amounts_from_application(
@@ -1092,9 +1593,12 @@ class PaymentPullService(AppBaseService[Payment]):
         payment_id: int,
         operator_id: int,
     ) -> bool:
-        """预付抵扣：用已确认预付付款单余额核销应付，本单不记银行出账。"""
+        """预付抵扣：按用户指定的预付款单及金额核销应付，本单不记银行出账。"""
         from apps.kuaizhizao.finance.constants.payment_method import (
             is_prepayment_offset_payment_method,
+        )
+        from apps.kuaizhizao.finance.models.payment_offset_prepayment_line import (
+            PaymentOffsetPrepaymentLine,
         )
         from apps.kuaizhizao.finance.models.payment_pull_line import PaymentPullLine
         from apps.kuaizhizao.finance.services.payable_prepayment_apply_service import (
@@ -1115,16 +1619,40 @@ class PaymentPullService(AppBaseService[Payment]):
             payment_id=payment_id,
             deleted_at__isnull=True,
         ).order_by("line_no")
+        offset_lines = await PaymentOffsetPrepaymentLine.filter(
+            tenant_id=tenant_id,
+            payment_id=payment_id,
+            deleted_at__isnull=True,
+        ).order_by("line_no")
         if not pull_lines:
-            raise ValidationError("预付抵扣须先加载应付或货款类付款申请明细")
+            raise ValidationError("预付抵扣须先加载待抵扣应付明细")
+        if not offset_lines:
+            raise ValidationError("预付抵扣须选择预付款明细")
+
+        pool: List[Dict[str, Any]] = []
+        for row in offset_lines:
+            prep_id = int(row.prepayment_payment_id)
+            po_id = await self.resolve_purchase_order_id_for_prepayment_payment(
+                tenant_id, prep_id
+            )
+            if not po_id:
+                raise ValidationError(
+                    f"预付款单 {getattr(row, 'source_code', None) or prep_id} "
+                    "未关联采购订单，无法抵扣"
+                )
+            pool.append(
+                {
+                    "payment_id": prep_id,
+                    "po_id": int(po_id),
+                    "remaining": Decimal(str(row.amount or 0)),
+                }
+            )
 
         settled_any = False
         payable_lines = [ln for ln in pull_lines if str(ln.source_type) == "payable"]
-        app_lines = [ln for ln in pull_lines if str(ln.source_type) == "payment_application"]
-
         for line in payable_lines:
-            amount = Decimal(str(line.amount or 0))
-            if amount <= 0:
+            need = Decimal(str(line.amount or 0))
+            if need <= 0:
                 continue
             payable_id = int(line.source_id)
             po_id = await apply_svc.resolve_purchase_order_id_for_payable(
@@ -1135,69 +1663,46 @@ class PaymentPullService(AppBaseService[Payment]):
                     f"应付单 {getattr(line, 'source_code', None) or payable_id} "
                     "未关联采购订单，无法用预付抵扣"
                 )
-            applied = await apply_svc.apply_prepayment_to_payable(
+            allocations: List[tuple[int, Decimal]] = []
+            for entry in pool:
+                if int(entry["po_id"]) != int(po_id):
+                    continue
+                rem = Decimal(str(entry["remaining"] or 0))
+                if rem <= 0:
+                    continue
+                take = min(need, rem)
+                if take <= 0:
+                    continue
+                allocations.append((int(entry["payment_id"]), take))
+                entry["remaining"] = rem - take
+                need -= take
+                if need <= 0:
+                    break
+            if need.quantize(Decimal("0.01")) > 0:
+                raise ValidationError(
+                    "所选预付款明细不足以按采购订单完成应付抵扣，请核对明细"
+                )
+            applied = await apply_svc.apply_selected_prepayments_to_payable(
                 tenant_id,
                 payable_id=payable_id,
-                purchase_order_id=int(po_id),
-                amount=amount,
+                amount=Decimal(str(line.amount or 0)),
                 operator_id=operator_id,
+                allocations=allocations,
+                offset_payment_id=int(payment_id),
             )
-            if applied.quantize(Decimal("0.01")) < amount.quantize(Decimal("0.01")):
-                raise ValidationError(
-                    "可用预付余额不足，无法按明细完成抵扣（请核对同采购订单已确认预付付款单）"
-                )
+            target = Decimal(str(line.amount or 0)).quantize(Decimal("0.01"))
+            if applied.quantize(Decimal("0.01")) < target:
+                raise ValidationError("预付款抵扣执行失败，请核对可用余额")
             settled_any = True
 
-        for pl in app_lines:
-            from apps.kuaizhizao.models.payment_application import PaymentApplicationLine
-
-            app_id = int(pl.source_id)
-            lines = (
-                await PaymentApplicationLine.filter(
-                    tenant_id=tenant_id,
-                    application_id=app_id,
-                )
-                .order_by("line_no")
-                .all()
-            )
-            if not lines:
-                continue
-            pay_basis = Decimal(str(pl.amount or 0))
-            if pay_basis <= 0:
-                pay_basis = Decimal(str(payment.total_amount or 0))
-            by_payable = await self._resolve_payable_settlement_amounts_from_application(
-                tenant_id,
-                lines=lines,
-                pay_basis=pay_basis,
-                payment=payment,
-            )
-            for payable_id, amount in by_payable.items():
-                if amount <= 0:
-                    continue
-                po_id = await apply_svc.resolve_purchase_order_id_for_payable(
-                    tenant_id, int(payable_id)
-                )
-                if not po_id:
-                    raise ValidationError(
-                        f"付款申请关联应付 {payable_id} 未关联采购订单，无法用预付抵扣"
-                    )
-                applied = await apply_svc.apply_prepayment_to_payable(
-                    tenant_id,
-                    payable_id=int(payable_id),
-                    purchase_order_id=int(po_id),
-                    amount=amount,
-                    operator_id=operator_id,
-                )
-                if applied.quantize(Decimal("0.01")) < amount.quantize(Decimal("0.01")):
-                    raise ValidationError(
-                        "可用预付余额不足，无法按付款申请明细完成抵扣"
-                    )
-                settled_any = True
-
         if settled_any:
-            total = Decimal(str(payment.total_amount or 0)).quantize(Decimal("0.01"))
+            applied_total = Decimal("0")
+            for line in payable_lines:
+                applied_total += Decimal(str(line.amount or 0))
+            applied_total = applied_total.quantize(Decimal("0.01"))
             await Payment.filter(tenant_id=tenant_id, id=payment_id).update(
-                settled_amount=total,
+                total_amount=applied_total,
+                settled_amount=applied_total,
                 unsettled_amount=Decimal("0.00"),
             )
         return settled_any

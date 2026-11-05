@@ -10358,6 +10358,8 @@ export default {
   'app.kuaizhizao.paymentApplication.applicationCode': '申请单号',
   'app.kuaizhizao.paymentApplication.supplierName': '供应商',
   'app.kuaizhizao.paymentApplication.totalRequestAmount': '申请金额',
+  'app.kuaizhizao.paymentApplication.linesGrandTotal': '订单金额合计',
+  'app.kuaizhizao.paymentApplication.orderOriginalAmount': '订单金额',
   'app.kuaizhizao.paymentApplication.remainingAmount': '待付金额',
   'app.kuaizhizao.paymentApplication.status': '状态',
   'app.kuaizhizao.paymentApplication.applicationDate': '申请日期',
@@ -13377,7 +13379,9 @@ export default {
   'app.kuaizhizao.purchaseRequisition.col.lifecycle': '执行状态',
   'app.kuaizhizao.documentLineAttachments.columnTitle': '行附件',
   'app.kuaizhizao.documentLineAttachments.materialShort': '物料附件',
-  'app.kuaizhizao.documentLineAttachments.materialPickerTitle': '物料附件（图片与工程图纸）',
+  'app.kuaizhizao.documentLineAttachments.materialPickerTitle': '行附件（上传与物料复制）',
+  'app.kuaizhizao.documentLineAttachments.lineUploadSection': '上传行附件',
+  'app.kuaizhizao.documentLineAttachments.materialSourcesSection': '从物料复制',
   'app.kuaizhizao.documentLineAttachments.copyToLine': '复制到行（{{count}}）',
   'app.kuaizhizao.documentLineAttachments.selectMaterialFirst': '请先选择物料',
   'app.kuaizhizao.documentLineAttachments.materialSourcesEmpty': '该物料暂无图片或已发布工程图纸',
@@ -17817,6 +17821,8 @@ export default {
   'app.kuaizhizao.warehouseInbound.col.batchNumber': '批次号',
   'app.kuaizhizao.warehouseInbound.col.serialNo': '序列号',
   'app.kuaizhizao.warehouseInbound.col.unitPrice': '单价',
+  'app.kuaizhizao.warehouseInbound.col.lineInclUnitPrice': '价税合计',
+  'app.kuaizhizao.warehouseInbound.col.lineAmountTotal': '金额合计',
   'app.kuaizhizao.warehouseInbound.col.amount': '金额',
   'app.kuaizhizao.warehouseInbound.col.returnQty': '退料数量',
   'app.kuaizhizao.warehouseInbound.col.warehouseName': '仓库',
@@ -23230,13 +23236,35 @@ export default {
   'app.kuaicaiwu.payment.pullLines.poPullHint': '将按采购订单行项目拆分预付款明细，与付款申请取单规则一致',
   'app.kuaicaiwu.payment.pullLines.loadFromPayable': '从应付单加载明细',
   'app.kuaicaiwu.payment.pullLines.loadFromApplication': '从付款申请加载明细',
+  'app.kuaicaiwu.payment.pullLines.prepaymentApplicationKindOnly':
+    '预付款付款单仅可选择预付款类付款申请',
   'app.kuaicaiwu.payment.pullLines.offsetLoadFromPayable': '选择待抵扣应付',
   'app.kuaicaiwu.payment.pullLines.offsetLoadFromApplication': '从货款付款申请加载',
   'app.kuaicaiwu.payment.pullLines.modalSelectPayable': '选择应付单',
   'app.kuaicaiwu.payment.pullLines.modalSelectApplication': '选择付款申请',
+  'app.kuaicaiwu.payment.col.prepaymentOffsetTotal': '本次抵扣金额',
   'app.kuaicaiwu.payment.pullLines.prepaymentOffsetHint':
-    '明细行表示本次要冲减的应付；系统确认后按应付关联采购订单，自动扣减已确认预付付款单的可用余额，不产生银行出账。',
-  'app.kuaicaiwu.payment.pullLines.requiredForPrepaymentOffset': '预付抵扣须先加载应付或货款类付款申请明细',
+    '表头「本次抵扣金额」与预付款明细抵扣合计一致，可手工修改表头并分摊至预付款行；保存前须与待抵扣应付明细合计一致。确认后从预付款单余额冲减应付，不产生银行出账。',
+  'app.kuaicaiwu.payment.pullLines.requiredForPrepaymentOffset': '预付抵扣须先加载待抵扣应付明细',
+  'app.kuaicaiwu.payment.pullLines.requiredOffsetPrepayment': '预付抵扣须选择预付款明细',
+  'app.kuaicaiwu.payment.pullLines.offsetAmountRequired': '请填写本次抵扣金额',
+  'app.kuaicaiwu.payment.pullLines.offsetSumMustMatchTotal': '预付款抵扣合计须与付款总额一致',
+  'app.kuaicaiwu.payment.pullLines.offsetPayableOnly': '预付抵扣仅可加载应付明细',
+  'app.kuaicaiwu.payment.pullLines.offsetPayableSectionTitle': '待抵扣应付明细',
+  'app.kuaicaiwu.payment.pullLines.offsetPrepaymentSectionTitle': '预付款明细',
+  'app.kuaicaiwu.payment.pullLines.selectPrepaymentPayment': '选择预付款单',
+  'app.kuaicaiwu.payment.pullLines.modalSelectPrepaymentPayment': '选择预付款付款单',
+  'app.kuaicaiwu.payment.pullLines.col.prepaymentCode': '预付款单号',
+  'app.kuaicaiwu.payment.pullLines.col.unsettledBalance': '未核销余额',
+  'app.kuaicaiwu.payment.pullLines.col.offsetAmount': '本次抵扣金额',
+  'app.kuaicaiwu.payment.pullLines.offsetPrepaymentMerged': '已合并 {{count}} 行预付款明细',
+  'app.kuaicaiwu.payment.pullLines.offsetPrepaymentNoPo':
+    '该预付款单未关联采购订单，无法参与预付抵扣',
+  'app.kuaicaiwu.payment.pullLines.offsetPrepaymentEmptyPullable':
+    '当前供应商下没有可抵扣的预付款单。须为已确认、结算类型为预付款、待核销大于 0，且能关联到与应付相同的采购订单；可切换「全部单据」查看不可选原因。',
+  'app.kuaicaiwu.payment.writeoffAndConfirm': '核销',
+  'app.kuaicaiwu.payment.writeoffConfirmSuccess': '已保存并完成核销确认',
+  'app.kuaicaiwu.payment.writeoffConfirmFailed': '核销确认失败',
   'app.kuaicaiwu.payment.pullLines.singleApplicationOnly': '付款申请须单独加载，请先删除已有明细',
   'app.kuaicaiwu.payment.pullLines.prepaymentNoPayable': '预付款类型请从采购订单或付款申请取单',
   'app.kuaicaiwu.payment.pullLines.noNewLines': '没有可合并的新明细',
@@ -23257,6 +23285,8 @@ export default {
   'app.kuaicaiwu.payment.pullLines.exceedsMax': '明细付款金额不能超过可付上限',
   'app.kuaicaiwu.payment.col.code': '付款单号',
   'app.kuaicaiwu.payment.col.totalAmount': '付款总额',
+  'app.kuaicaiwu.payment.col.linkedPayableTotal': '关联应付总额',
+  'app.kuaicaiwu.payment.col.linkedPayableRemainingLine': '应付剩余 {{amount}}',
   'app.kuaicaiwu.payment.col.settledAmount': '已核销金额',
   'app.kuaicaiwu.payment.col.unsettledAmount': '待核销金额',
   'app.kuaicaiwu.payment.col.paymentDate': '付款日期',
@@ -34458,6 +34488,106 @@ export default {
     '出入库未选库位不再硬拦',
   'pages.dashboard.updateLog.entries.warehouse-location-optional-default-r01.description':
     '不合格品自动入库及其他出入库写路径：未选手选库位时默认仓库首个可用库位，仓下无库位则自动整仓；不再因「须选择库位」阻断与金蝶一致的非必填库位流转。手选库位仍校验归属。',
+  'pages.dashboard.updateLog.entries.payment-pull-lines-validate-fix-r01.title':
+    '修复付款单保存误报混选来源',
+  'pages.dashboard.updateLog.entries.payment-pull-lines-validate-fix-r01.description':
+    '保存或核销付款单时，加载明细校验兼容字典形态明细并忽略空行，避免仅一条应付明细却提示不可混选不同来源类型。',
+  'pages.dashboard.updateLog.entries.payment-draft-writeoff-all-methods-r01.title':
+    '付款单草稿均可核销确认',
+  'pages.dashboard.updateLog.entries.payment-draft-writeoff-all-methods-r01.description':
+    '新建与编辑付款单时，银行转账等付款方式与预付抵扣相同，底栏提供核销按钮，可保存并确认过账。',
+  'pages.dashboard.updateLog.entries.payment-list-linked-payable-total-r01.title':
+    '付款单列表展示关联应付总额',
+  'pages.dashboard.updateLog.entries.payment-list-linked-payable-total-r01.description':
+    '从应付加载或预付抵扣的付款单，列表在付款总额旁增加关联应付总额，副行展示当前应付剩余，便于对照本单金额与源应付关系。',
+  'pages.dashboard.updateLog.entries.payment-prepayment-offset-header-editable-r01.title':
+    '预付抵扣表头金额与明细联动可改',
+  'pages.dashboard.updateLog.entries.payment-prepayment-offset-header-editable-r01.description':
+    '付款方式为预付抵扣时，表头本次抵扣金额随预付款明细抵扣合计更新，也可手工修改并分摊至预付款行；保存前仍须与待抵扣应付合计一致。',
+  'pages.dashboard.updateLog.entries.purchase-receipt-acceptor-default-r01.title':
+    '采购入库验收人默认当前登录用户',
+  'pages.dashboard.updateLog.entries.purchase-receipt-acceptor-default-r01.description':
+    '新建或从采购订单带入编辑采购入库单时，验收人字段默认填入当前登录账户；未填写验收人的历史草稿打开编辑时同样默认当前用户。',
+  'pages.dashboard.updateLog.entries.purchase-receipt-po-pull-sort-r01.title':
+    '采购入库取单默认按采购订单号降序',
+  'pages.dashboard.updateLog.entries.purchase-receipt-po-pull-sort-r01.description':
+    '从采购订单创建采购入库单时，取单列表默认按采购订单号从新到旧排列，同一订单内仍按物料编码排序。',
+  'pages.dashboard.updateLog.entries.payment-po-prepull-block-prepay-app-r01.title':
+    '已有预付申请的采购订单不再直拉预付款',
+  'pages.dashboard.updateLog.entries.payment-po-prepull-block-prepay-app-r01.description':
+    '采购订单已存在预付类付款申请（含草稿）时，付款单「从采购订单选择预付款」列表不可再选该订单，须从付款申请加载。',
+  'pages.dashboard.updateLog.entries.payment-unconfirm-prepayment-offset-r01.title':
+    '付款单撤回冲回预付抵扣核销',
+  'pages.dashboard.updateLog.entries.payment-unconfirm-prepayment-offset-r01.description':
+    '撤回预付抵扣付款单或预付款单确认时，会冲回对应应付核销并恢复预付款待核销余额；新产生的核销记录可追溯到抵扣单。',
+  'pages.dashboard.updateLog.entries.payable-list-payment-terms-r01.title':
+    '应付列表展示付款条件',
+  'pages.dashboard.updateLog.entries.payable-list-payment-terms-r01.description':
+    '采购入库等自动立账的应付单会带出采购订单或供应商的结算方式与账期天数；历史空值在列表与详情中按来源解析展示。',
+  'pages.dashboard.updateLog.entries.payment-prepayment-offset-total-display-r01.title':
+    '预付抵扣付款总额与列表一致',
+  'pages.dashboard.updateLog.entries.payment-prepayment-offset-total-display-r01.description':
+    '预付抵扣时表头改为「本次抵扣金额」并随应付明细自动汇总；确认后付款单总额与已核销金额对齐，避免与预付款单 3000 混淆。',
+  'pages.dashboard.updateLog.entries.payment-prepayment-offset-payable-po-r01.title':
+    '预付抵扣可识别采购入库应付',
+  'pages.dashboard.updateLog.entries.payment-prepayment-offset-payable-po-r01.description':
+    '由采购入库、订单里程碑等来源生成的应付单，保存预付抵扣付款单时可正确关联采购订单，不再误报未关联采购订单。',
+  'pages.dashboard.updateLog.entries.payment-prepayment-offset-dual-lines-r01.title':
+    '付款单预付抵扣双明细与核销按钮',
+  'pages.dashboard.updateLog.entries.payment-prepayment-offset-dual-lines-r01.description':
+    '付款方式为预付抵扣时，须分别选择待抵扣应付与预付款单并填写抵扣金额；弹窗底栏增加核销按钮，可保存并确认过账。',
+  'pages.dashboard.updateLog.entries.document-line-attachments-modal-upload-r01.title':
+    '行附件入口收进物料附件弹窗',
+  'pages.dashboard.updateLog.entries.document-line-attachments-modal-upload-r01.description':
+    '各单据明细「行附件」列仅保留物料附件入口；上传与已挂附件预览改在弹窗内完成，并可从物料复制图片与工程图纸到行。',
+  'pages.dashboard.updateLog.entries.purchase-receipt-edit-line-incl-amount-r01.title':
+    '采购入库明细价税与金额合计',
+  'pages.dashboard.updateLog.entries.purchase-receipt-edit-line-incl-amount-r01.description':
+    '新建与编辑采购入库单时，明细价税列按含税单价展示为价税合计，并增加随数量联动的金额合计列，保存仍落库未税单价与未税行金额。',
+  'pages.dashboard.updateLog.entries.purchase-receipt-po-pull-supplier-column-r01.title':
+    '采购入库取单供应商列前置',
+  'pages.dashboard.updateLog.entries.purchase-receipt-po-pull-supplier-column-r01.description':
+    '从采购订单创建采购入库单取单窗口中，供应商列紧跟采购订单号并加宽展示，便于核对往来单位。',
+  'pages.dashboard.updateLog.entries.payment-voucher-list-drop-bank-column-r01.title':
+    '付款单列表去掉银行账户列',
+  'pages.dashboard.updateLog.entries.payment-voucher-list-drop-bank-column-r01.description':
+    '付款单管理列表不再展示银行账户参考号列，仅保留一列结算类型徽章，避免与筛选字段重名造成误解。',
+  'pages.dashboard.updateLog.entries.payment-voucher-list-settlement-type-r01.title':
+    '付款单列表展示结算类型',
+  'pages.dashboard.updateLog.entries.payment-voucher-list-settlement-type-r01.description':
+    '付款单管理列表增加结算类型列，以徽章区分普通付款与预付款等类型，高级筛选仍可按结算类型过滤。',
+  'pages.dashboard.updateLog.entries.payment-voucher-prepayment-pull-filters-r01.title':
+    '预付款付款单取单范围更准确',
+  'pages.dashboard.updateLog.entries.payment-voucher-prepayment-pull-filters-r01.description':
+    '结算类型为预付款时，从付款申请加载明细仅展示预付款类申请；从采购订单选择预付款仅展示尚未关联预付付款单的订单，预览与保存校验与列表一致。',
+  'pages.dashboard.updateLog.entries.payment-voucher-header-only-line-amount-r01.title':
+    '付款单明细不再录入金额',
+  'pages.dashboard.updateLog.entries.payment-voucher-header-only-line-amount-r01.description':
+    '新建与编辑付款单时，本次付款金额仅在表头付款金额填写，明细表保留可付上限等参考列，保存前按表头分摊写入明细。',
+  'pages.dashboard.updateLog.entries.payment-voucher-prepayment-pull-application-r01.title':
+    '预付款付款单可取付款申请',
+  'pages.dashboard.updateLog.entries.payment-voucher-prepayment-pull-application-r01.description':
+    '新建付款单结算类型为预付款时，付款明细区提供从付款申请单取单，列表仅展示预付类申请并与表头供应商一致。',
+  'pages.dashboard.updateLog.entries.payment-voucher-header-total-amount-r01.title':
+    '付款单表头付款金额布局',
+  'pages.dashboard.updateLog.entries.payment-voucher-header-total-amount-r01.description':
+    '新建与编辑付款单时，付款金额与付款方式、结算类型同排表头展示，并与明细付款金额联动汇总与分摊。',
+  'pages.dashboard.updateLog.entries.payment-application-prepayment-order-amount-column-r01.title':
+    '预付款明细展示订单金额',
+  'pages.dashboard.updateLog.entries.payment-application-prepayment-order-amount-column-r01.description':
+    '预付款且来源为采购订单时，表头填写本次申请金额，明细列只读展示订单原金额；表底合计为各行本次申请之和。',
+  'pages.dashboard.updateLog.entries.payment-application-prepayment-per-po-r01.title':
+    '预付款申请按采购订单整单',
+  'pages.dashboard.updateLog.entries.payment-application-prepayment-per-po-r01.description':
+    '自采购订单取预付类付款申请时，明细改为每张订单一行、金额为整单可请款额，不再按物料行分摊，与合同预付口径一致。',
+  'pages.dashboard.updateLog.entries.payment-application-form-header-amount-r01.title':
+    '付款申请表头增加申请金额',
+  'pages.dashboard.updateLog.entries.payment-application-form-header-amount-r01.description':
+    '新建与编辑付款申请时，付款方式行增加申请金额输入，明细变更自动汇总；结算类型分段选择独占下一行，布局更清晰。',
+  'pages.dashboard.updateLog.entries.inventory-withdraw-aux-quantity-r01.title':
+    '撤回入库同步冲减库存副数量',
+  'pages.dashboard.updateLog.entries.inventory-withdraw-aux-quantity-r01.description':
+    '修复入库撤回、出库扣减只减主数量与基本量、未减 aux_quantity 导致即时库存主副数量不一致的问题。',
   'pages.dashboard.updateLog.entries.operation-node-switch-means-allow-jump-r01.title':
     '节点工序开关打开即允许跳转',
   'pages.dashboard.updateLog.entries.operation-node-switch-means-allow-jump-r01.description':

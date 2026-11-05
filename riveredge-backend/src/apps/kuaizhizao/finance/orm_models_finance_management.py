@@ -23,6 +23,7 @@ FINANCE_MANAGEMENT_ORM_MODEL_MODULES: list[str] = [
     "apps.kuaizhizao.finance.models.payment",
     "apps.kuaizhizao.finance.models.payment_advance_record",
     "apps.kuaizhizao.finance.models.payment_pull_line",
+    "apps.kuaizhizao.finance.models.payment_offset_prepayment_line",
     "apps.kuaizhizao.finance.models.price_settlement_batch",
     "apps.kuaizhizao.finance.models.price_settlement_line",
     "apps.kuaizhizao.finance.models.purchase_invoice",
