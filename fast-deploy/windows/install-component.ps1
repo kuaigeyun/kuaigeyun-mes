@@ -4,8 +4,7 @@ param(
     [ValidateSet('node', 'python', 'uv', 'postgresql', 'caddy')]
     [string]$Component,
     [string]$UseMirror = '1',
-    [string]$FastDeployDir = '',
-    [string]$RuntimeRoot = ''
+    [string]$FastDeployDir = ''
 )
 
 $ErrorActionPreference = 'Stop'
@@ -19,19 +18,9 @@ if (-not $FastDeployDir) {
     $FastDeployDir = Split-Path $PSScriptRoot -Parent
 }
 
-function Get-DeployRuntimeRoot {
-    if (-not [string]::IsNullOrWhiteSpace($RuntimeRoot)) {
-        return $RuntimeRoot.TrimEnd('\')
-    }
-    if ($env:RIVEREDGE_RUNTIME_DIR) {
-        return $env:RIVEREDGE_RUNTIME_DIR.TrimEnd('\')
-    }
-    return Join-Path (Split-Path $FastDeployDir -Parent) 'riveredge-runtime'
-}
-
-# Windows portable Caddy single install path (same as common.sh deploy_runtime_caddy_exe)
+# Same path as common.sh windows_portable_caddy_exe: fast-deploy/.tools/caddy/caddy.exe
 function Get-CaddyPortableExePath {
-    return Join-Path (Join-Path (Get-DeployRuntimeRoot) 'caddy') 'caddy.exe'
+    return Join-Path (Join-Path (Join-Path $FastDeployDir '.tools') 'caddy') 'caddy.exe'
 }
 
 function Test-CaddyExeRunnable([string]$ExePath) {
@@ -822,7 +811,7 @@ function Get-CaddyWindowsZipUrls {
 }
 
 function Install-CaddyPortable {
-    $toolsDir = Join-Path (Get-DeployRuntimeRoot) 'caddy'
+    $toolsDir = Join-Path (Join-Path $FastDeployDir '.tools') 'caddy'
     New-Item -ItemType Directory -Force -Path $toolsDir | Out-Null
     $exe = Join-Path $toolsDir 'caddy.exe'
     if (Test-CaddyExeRunnable $exe) {

@@ -18,38 +18,18 @@ ENV_FILE="$BACKEND_DIR/.env"
 DEPLOY_ENV_FILE="$FAST_DEPLOY_CONFIG_DIR/deploy.env"
 DEPLOY_ENV_EXAMPLE="$FAST_DEPLOY_CONFIG_DIR/deploy.env.example"
 LOGS_DIR="$PROJECT_ROOT/.logs"
-# Windows 便携 Caddy 唯一落点（不再使用 fast-deploy/.tools/caddy，勿改口径）：
-#   ${RIVEREDGE_RUNTIME_DIR:-<主仓同级>/riveredge-runtime}/caddy/caddy.exe
-# 例：主仓 D:/FUNIDE_OA/kuaigeyun → D:/FUNIDE_OA/riveredge-runtime/caddy/caddy.exe
-deploy_runtime_root() {
-    if [ -n "${RIVEREDGE_RUNTIME_DIR:-}" ]; then
-        echo "${RIVEREDGE_RUNTIME_DIR}"
-        return
-    fi
-    echo "$(cd "$PROJECT_ROOT/.." && pwd)/riveredge-runtime"
-}
-
-deploy_runtime_caddy_exe() {
-    echo "$(deploy_runtime_root)/caddy/caddy.exe"
+# Windows 便携 Caddy 唯一落点（fast-deploy 既有目录，不新建仓外文件夹）：
+#   fast-deploy/.tools/caddy/caddy.exe
+windows_portable_caddy_exe() {
+    echo "$FAST_DEPLOY_DIR/.tools/caddy/caddy.exe"
 }
 
 caddy_windows_canonical_path_display() {
-    caddy_native_path "$(deploy_runtime_caddy_exe)"
+    caddy_native_path "$(windows_portable_caddy_exe)"
 }
 
 caddy_windows_manual_path_hint() {
     echo "$(caddy_windows_canonical_path_display)"
-}
-
-caddy_warn_legacy_tools_path_if_needed() {
-    is_windows_gitbash || return 0
-    local legacy runtime
-    legacy="$FAST_DEPLOY_DIR/.tools/caddy/caddy.exe"
-    runtime="$(deploy_runtime_caddy_exe)"
-    if [ -f "$legacy" ] && _caddy_executable_usable "$legacy" && ! _caddy_executable_usable "$runtime"; then
-        log_warn "旧路径仍有 caddy.exe（不再使用）: $legacy"
-        log_warn "请移动到唯一落点: $(caddy_windows_canonical_path_display)"
-    fi
 }
 
 CADDY_DIR="$FAST_DEPLOY_DIR/caddy"
@@ -737,11 +717,9 @@ run_windows_install_component() {
     [ -f "$ps_script" ] || { log_error "缺少 $ps_script"; return 1; }
     ps_script_win="$(to_powershell_path "$ps_script")"
     fast_deploy_win="$(to_powershell_path "$FAST_DEPLOY_DIR")"
-    runtime_root_win="$(to_powershell_path "$(deploy_runtime_root)")"
     log_info "Windows 安装 $comp（winget 或官方安装包）..."
     powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$ps_script_win" \
-        -Component "$comp" -UseMirror "$USE_MIRROR" -FastDeployDir "$fast_deploy_win" \
-        -RuntimeRoot "$runtime_root_win" || return 1
+        -Component "$comp" -UseMirror "$USE_MIRROR" -FastDeployDir "$fast_deploy_win" || return 1
     refresh_windows_path
 }
 
@@ -1423,9 +1401,9 @@ resolve_caddy() {
         return
     fi
     is_windows_gitbash && refresh_windows_path
-    # Windows 仅认 runtime 便携路径，避免 PATH 里 FUNIDE_OA/env 等 Linux caddy 抢先
+    # Windows 便携包固定 fast-deploy/.tools/caddy，避免 PATH 里 env 等 Linux caddy 抢先
     if is_windows_gitbash; then
-        bundled="$(deploy_runtime_caddy_exe)"
+        bundled="$(windows_portable_caddy_exe)"
         if _caddy_executable_usable "$bundled"; then
             echo "$bundled"
             return
@@ -1437,7 +1415,7 @@ resolve_caddy() {
     for cand in \
         "${found}.exe" \
         "$found" \
-        "$(deploy_runtime_caddy_exe)"
+        "$(windows_portable_caddy_exe)"
     do
         [ -n "$cand" ] || continue
         if _caddy_executable_usable "$cand"; then
@@ -6335,12 +6313,11 @@ cmd_check_baseline() {
         st="$(check_postgres)"; print_dep_check_line "PostgreSQL" "$st"; [ "$st" = "ok" ] || failed=1
     fi
     if [ "$need_caddy" -eq 1 ]; then
-        caddy_warn_legacy_tools_path_if_needed
         st="$(check_caddy)"; print_dep_check_line "Caddy" "$st"
         if [ "$st" != "ok" ]; then
             failed=1
             if is_windows_gitbash; then
-                echo "    Windows 便携 Caddy 固定落点: $(caddy_windows_canonical_path_display)"
+                echo "    便携 Caddy 落点: $(caddy_windows_canonical_path_display)"
             fi
         fi
     fi
