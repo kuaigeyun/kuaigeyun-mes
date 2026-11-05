@@ -1791,9 +1791,9 @@ function Invoke-Migrate {
         if (-not $env:UV_INDEX_URL) {
             $env:UV_INDEX_URL = 'https://pypi.tuna.tsinghua.edu.cn/simple/'
         }
-        Write-LogInfo "uv run python -m aerich.cli upgrade（no-sync, index=$($env:UV_INDEX_URL)）"
-        # --no-sync：deps 已 sync；console-script trampoline 易失败，走 aerich.cli:main
-        & $uv run --no-sync python -m aerich.cli upgrade
+        Write-LogInfo "uv run aerich（no-sync, index=$($env:UV_INDEX_URL)）"
+        # --no-sync：deps 已 sync；避免 uv run 再按失败镜像拉 .whl.metadata
+        & $uv run --no-sync aerich upgrade
         if ($LASTEXITCODE -ne 0) { throw '数据库迁移失败' }
     } finally { Pop-Location }
     Ensure-IndRelayTables804
@@ -2116,11 +2116,11 @@ function Start-WorkerDev {
     Push-Location $script:BackendDir
     try {
         $env:PYTHONPATH = Join-Path $script:BackendDir 'src'
-        $wArgs = @('run','--extra','pdf','python','-m','taskiq','worker','core.tasks.taskiq_app:broker',
+        $wArgs = @('run','--extra','pdf','taskiq','worker','core.tasks.taskiq_app:broker',
             '--workers',"$($script:TASKIQ_WORKERS)",
             'core.tasks.taskiq_app','core.tasks.ai_tasks','core.tasks.worker_bootstrap','core.tasks.data_backup_handlers')
         Start-ProcessBackground 'worker' $uv $wArgs @{ PYTHONPATH = $env:PYTHONPATH; WORKDIR = $script:BackendDir }
-        $sArgs = @('run','--extra','pdf','python','-m','taskiq','scheduler','core.tasks.taskiq_app:scheduler',
+        $sArgs = @('run','--extra','pdf','taskiq','scheduler','core.tasks.taskiq_app:scheduler',
             'core.tasks.taskiq_app')
         Start-ProcessBackground 'scheduler' $uv $sArgs @{ PYTHONPATH = $env:PYTHONPATH; WORKDIR = $script:BackendDir }
     } finally { Pop-Location }
@@ -2166,7 +2166,7 @@ function Start-BackendProd {
     Write-LogInfo "启动后端 (prod, :$($script:BACKEND_PORT))..."
     $uv = Resolve-Uv
     Set-PlaywrightEnv
-    $args = @('run','--extra','pdf','python','-m','uvicorn','server.main:app','--host','127.0.0.1',"--port",$script:BACKEND_PORT,'--workers','1')
+    $args = @('run','--extra','pdf','uvicorn','server.main:app','--host','127.0.0.1',"--port",$script:BACKEND_PORT,'--workers','1')
     Start-ProcessBackground 'backend' $uv $args @{
         PORT = $script:BACKEND_PORT; HOST = '127.0.0.1'; ENVIRONMENT = 'production'; DEBUG = 'false'
         SETUPTOOLS_EGG_INFO_DIR = $script:LogsDir; PYTHONPATH = (Join-Path $script:BackendDir 'src')
@@ -2189,7 +2189,7 @@ function Start-WorkerProd {
         Write-LogInfo '启动 Taskiq Worker...'
         Set-PlaywrightEnv
         $args = @(
-            'run','--extra','pdf','python','-m','taskiq','worker','--app-dir','src',
+            'run','--extra','pdf','taskiq','worker','--app-dir','src',
             '--workers',"$($script:TASKIQ_WORKERS)",
             'core.tasks.taskiq_app:broker',
             'core.tasks.taskiq_app','core.tasks.ai_tasks','core.tasks.worker_bootstrap','core.tasks.data_backup_handlers'
@@ -2210,7 +2210,7 @@ function Start-WorkerProd {
         Write-LogInfo '启动 Taskiq Scheduler...'
         Set-PlaywrightEnv
         $args = @(
-            'run','--extra','pdf','python','-m','taskiq','scheduler','--app-dir','src',
+            'run','--extra','pdf','taskiq','scheduler','--app-dir','src',
             'core.tasks.taskiq_app:scheduler','core.tasks.taskiq_app'
         )
         Start-ProcessBackground 'scheduler' $uv $args @{

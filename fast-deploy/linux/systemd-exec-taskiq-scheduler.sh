@@ -15,6 +15,6 @@ export SETUPTOOLS_EGG_INFO_DIR="$LOGS_DIR"
 export PYTHONPATH="$BACKEND_DIR/src"
 playwright_export_env
 cd "$BACKEND_DIR"
-exec "$(resolve_uv)" run $(backend_uv_extra_args) python -m taskiq scheduler --app-dir src \
+exec "$(resolve_uv)" run $(backend_uv_extra_args) taskiq scheduler --app-dir src \
     core.tasks.taskiq_app:scheduler \
     core.tasks.taskiq_app

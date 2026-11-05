@@ -3,11 +3,6 @@
 
 set -euo pipefail
 
-# Linux/macOS 无 Windows 环境变量；set -u 下须默认空（Git Bash 由 refresh_windows_path 补全）
-: "${LOCALAPPDATA:=}"
-: "${APPDATA:=}"
-: "${NVM_HOME:=}"
-
 FAST_DEPLOY_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 PROJECT_ROOT="$(cd "$FAST_DEPLOY_DIR/.." && pwd)"
 FAST_DEPLOY_CONFIG_DIR="$FAST_DEPLOY_DIR/config"
@@ -58,8 +53,8 @@ WINDOWS_BOOT_ENV_FILE="$FAST_DEPLOY_CONFIG_DIR/boot-service.env"
 DEPLOY_MODE="${DEPLOY_MODE:-dev}"
 USE_MIRROR="${USE_MIRROR:-1}"
 if [ "$DEPLOY_MODE" = "prod" ]; then
-    # 冷启动需等 lifespan 内 reload_apps + 全应用路由注册后 /health 才通；蓝绿/多 worker 弱机常 >180s
-    BACKEND_START_TIMEOUT="${BACKEND_START_TIMEOUT:-300}"
+    # 冷启动需等 lifespan 内 reload_apps + 全应用路由注册后 /health 才通；弱机常超 90s
+    BACKEND_START_TIMEOUT="${BACKEND_START_TIMEOUT:-180}"
 else
     BACKEND_START_TIMEOUT="${BACKEND_START_TIMEOUT:-120}"
 fi
@@ -1202,23 +1197,18 @@ resolve_uv() {
     if command -v uv >/dev/null 2>&1; then
         found="$(command -v uv)"
     fi
-    local uv_candidates=(
-        "${found}.exe"
-        "$found"
-        "$HOME/.local/bin/uv.exe"
-        "$HOME/.local/bin/uv"
-        "$HOME/.cargo/bin/uv.exe"
-        "$HOME/.cargo/bin/uv"
-    )
-    if is_windows_gitbash; then
-        uv_candidates+=(
-            "$LOCALAPPDATA/Programs/Python/Python312/Scripts/uv.exe"
-            "$LOCALAPPDATA/Programs/Python/Python313/Scripts/uv.exe"
-            "$APPDATA/Python/Python312/Scripts/uv.exe"
-            "$APPDATA/Python/Python313/Scripts/uv.exe"
-        )
-    fi
-    for p in "${uv_candidates[@]}"; do
+    for p in \
+        "${found}.exe" \
+        "$found" \
+        "$HOME/.local/bin/uv.exe" \
+        "$HOME/.local/bin/uv" \
+        "$HOME/.cargo/bin/uv.exe" \
+        "$HOME/.cargo/bin/uv" \
+        "$LOCALAPPDATA/Programs/Python/Python312/Scripts/uv.exe" \
+        "$LOCALAPPDATA/Programs/Python/Python313/Scripts/uv.exe" \
+        "$APPDATA/Python/Python312/Scripts/uv.exe" \
+        "$APPDATA/Python/Python313/Scripts/uv.exe"
+    do
         [ -n "$p" ] || continue
         if is_windows_gitbash; then
             [ -f "$p" ] && { echo "$p"; return; }
@@ -1272,9 +1262,8 @@ ensure_uv() {
             fi
         fi
         log_info "改用 pip 安装 uv（阿里云 PyPI）..."
-        ensure_python3_pip || true
-        if python3 -m pip install -i https://mirrors.aliyun.com/pypi/simple/ --user uv 2>/dev/null \
-            || { command -v pip3 >/dev/null 2>&1 && pip3 install -i https://mirrors.aliyun.com/pypi/simple/ --user uv; }; then
+        if python3 -m pip install -i https://mirrors.aliyun.com/pypi/simple/ --user uv \
+            || pip3 install -i https://mirrors.aliyun.com/pypi/simple/ --user uv; then
             ensure_uv_path
             # pip --user 常见落点
             local py_user_bin
@@ -1298,62 +1287,22 @@ ensure_uv() {
     return 1
 }
 
-# Git Bash 下 Linux ELF 的 caddy 仍可能 -x，执行会 Exec format error
-_caddy_binary_usable() {
-    local bin="$1"
-    [ -n "$bin" ] || return 1
-    [ -f "$bin" ] || return 1
-    if is_windows_gitbash; then
-        if command -v file >/dev/null 2>&1; then
-            case "$(file -b "$bin" 2>/dev/null || true)" in
-                *ELF*|*Linux*) return 1 ;;
-            esac
-        fi
-    fi
-    "$bin" version >/dev/null 2>&1
-}
-
 resolve_caddy() {
-    local cand="" p bundled
-    for cand in "${RIVEREDGE_CADDY:-}" "${CADDY_BIN:-}"; do
-        if _caddy_binary_usable "$cand"; then
-            echo "$cand"
-            return
-        fi
-    done
-    if is_windows_gitbash; then
-        bundled="$FAST_DEPLOY_DIR/.tools/caddy/caddy.exe"
-        if _caddy_binary_usable "$bundled"; then
-            echo "$bundled"
-            return
-        fi
-        for p in \
-            "$FAST_DEPLOY_DIR/.tools/caddy/caddy.exe" \
-            "/c/Program Files/Caddy/caddy.exe" \
-            "/c/ProgramData/chocolatey/bin/caddy.exe"
-        do
-            if _caddy_binary_usable "$p"; then
-                echo "$p"
-                return
-            fi
-        done
-    else
-        bundled="$FAST_DEPLOY_DIR/.tools/caddy/caddy"
-        if _caddy_binary_usable "$bundled"; then
-            echo "$bundled"
-            return
-        fi
+    if [ -n "${RIVEREDGE_CADDY:-}" ] && [ -x "${RIVEREDGE_CADDY}" ]; then
+        echo "${RIVEREDGE_CADDY}"
+        return
     fi
     if command -v caddy >/dev/null 2>&1; then
-        cand="$(command -v caddy)"
-        if _caddy_binary_usable "$cand"; then
-            echo "$cand"
-            return
-        fi
-        if is_windows_gitbash && _caddy_binary_usable "${cand}.exe"; then
-            echo "${cand}.exe"
-            return
-        fi
+        command -v caddy
+        return
+    fi
+    local bundled="$FAST_DEPLOY_DIR/.tools/caddy/caddy.exe"
+    if [ ! -f "$bundled" ] && [ ! -x "$bundled" ]; then
+        bundled="$FAST_DEPLOY_DIR/.tools/caddy/caddy"
+    fi
+    if [ -f "$bundled" ] || [ -x "$bundled" ]; then
+        echo "$bundled"
+        return
     fi
     echo ""
 }
@@ -3192,13 +3141,6 @@ backend_dev_server_entry() {
     printf '%s' "python scripts/run_dev_server.py"
 }
 
-# uv run <console-script> 在 pip 装 uv / 部分路径下会 trampoline canonicalize 失败；统一走 python -m
-backend_uv_run_no_sync() {
-    local uv_bin="$1"
-    shift
-    "$uv_bin" run --no-sync "$@"
-}
-
 # uv sync 用的 PyPI 源列表：显式 UV_INDEX_URL 优先，再国内镜像，最后官方。
 # 清华优先：阿里云对 lock hash 路径 .whl.metadata 常 404。
 backend_uv_index_urls() {
@@ -4305,10 +4247,10 @@ cmd_migrate() {
             export LOG_LEVEL=INFO
         fi
         # --no-sync：deps 已 sync；并显式带上当前 UV_INDEX_URL，避免旧脚本/环境残留阿里云
-        log_info "uv run python -m aerich.cli upgrade（no-sync, index=${UV_INDEX_URL:-unset}）"
+        log_info "uv run aerich（no-sync, index=${UV_INDEX_URL:-unset}）"
         PYTHONUNBUFFERED=1 AERICH_MIGRATE=1 \
             UV_INDEX_URL="${UV_INDEX_URL:-https://pypi.tuna.tsinghua.edu.cn/simple/}" \
-            backend_uv_run_no_sync "$(resolve_uv)" python -m aerich.cli upgrade
+            "$(resolve_uv)" run --no-sync aerich upgrade
     ) || { log_error "数据库迁移失败"; DEPLOY_SPECIAL_DEPS_QUIET="${_prev_quiet}"; exit 1; }
     if deploy_opt_kuaiai_vector_enabled; then
         ensure_kuaiai_vector_schema || { DEPLOY_SPECIAL_DEPS_QUIET="${_prev_quiet}"; exit 1; }
@@ -4926,7 +4868,6 @@ ensure_caddy_bind_caps() {
 }
 
 ensure_linux_caddy_ready() {
-    is_windows_gitbash && return 0
     load_deploy_env
     stop_system_caddy || exit 1
     local caddy_bin
@@ -4974,12 +4915,12 @@ start_worker_dev() {
         cd "$BACKEND_DIR"
         export PYTHONPATH="$BACKEND_DIR/src"
         export SETUPTOOLS_EGG_INFO_DIR="$LOGS_DIR"
-        nohup "$(resolve_uv)" run $(backend_uv_extra_args) python -m taskiq worker core.tasks.taskiq_app:broker \
+        nohup "$(resolve_uv)" run $(backend_uv_extra_args) taskiq worker core.tasks.taskiq_app:broker \
             --workers "$TASKIQ_WORKERS" \
             core.tasks.taskiq_app core.tasks.ai_tasks core.tasks.worker_bootstrap core.tasks.data_backup_handlers \
             > "$LOGS_DIR/worker.log" 2>&1 &
         echo $! > "$LOGS_DIR/worker.pid"
-        nohup "$(resolve_uv)" run $(backend_uv_extra_args) python -m taskiq scheduler core.tasks.taskiq_app:scheduler \
+        nohup "$(resolve_uv)" run $(backend_uv_extra_args) taskiq scheduler core.tasks.taskiq_app:scheduler \
             core.tasks.taskiq_app \
             > "$LOGS_DIR/scheduler.log" 2>&1 &
         echo $! > "$LOGS_DIR/scheduler.pid"
@@ -5040,7 +4981,7 @@ start_backend_prod() {
         case "$backend_workers" in
             ''|*[!0-9]*|0) backend_workers=1 ;;
         esac
-        nohup "$(resolve_uv)" run $(backend_uv_extra_args) python -m uvicorn server.main:app \
+        nohup "$(resolve_uv)" run $(backend_uv_extra_args) uvicorn server.main:app \
             --host 127.0.0.1 --port "$BACKEND_PORT" --workers "$backend_workers" \
             > "$LOGS_DIR/backend.log" 2>&1 &
         echo $! > "$LOGS_DIR/backend.pid"
@@ -5068,7 +5009,7 @@ start_worker_prod() {
             export PYTHONPATH="$BACKEND_DIR/src"
             playwright_export_env
             export_production_malloc_tuning
-            nohup "$(resolve_uv)" run $(backend_uv_extra_args) python -m taskiq worker --app-dir src \
+            nohup "$(resolve_uv)" run $(backend_uv_extra_args) taskiq worker --app-dir src \
                 --workers "$TASKIQ_WORKERS" \
                 core.tasks.taskiq_app:broker \
                 core.tasks.taskiq_app core.tasks.ai_tasks core.tasks.worker_bootstrap core.tasks.data_backup_handlers \
@@ -5090,7 +5031,7 @@ start_worker_prod() {
             export PYTHONPATH="$BACKEND_DIR/src"
             playwright_export_env
             export_production_malloc_tuning
-            nohup "$(resolve_uv)" run $(backend_uv_extra_args) python -m taskiq scheduler --app-dir src \
+            nohup "$(resolve_uv)" run $(backend_uv_extra_args) taskiq scheduler --app-dir src \
                 core.tasks.taskiq_app:scheduler \
                 core.tasks.taskiq_app \
                 > "$LOGS_DIR/scheduler.log" 2>&1 &
@@ -5147,16 +5088,6 @@ start_caddy_prod() {
     caddy_bin="$(resolve_caddy)"
     caddy_config="$(caddy_resolved_config_path)"
     listen_label="$(caddy_listen_port_label)"
-    if [ -z "$caddy_bin" ]; then
-        if is_windows_gitbash; then
-            log_error "未找到可在 Windows 上运行的 Caddy（PATH 中 caddy 常为 Linux 静态包，会 Exec format error）"
-            log_error "请执行: ./fast-deploy/deploy.sh install  或  fast-deploy/windows/install-component.ps1 caddy"
-            log_error "若 deploy.env 设置了 CADDY_BIN/RIVEREDGE_CADDY 指向 Linux 版，请删除或改为 caddy.exe"
-        else
-            log_error "未安装 Caddy，请运行: $0 install"
-        fi
-        return 1
-    fi
     if [ -f "$LOGS_DIR/caddy.pid" ] && kill -0 "$(cat "$LOGS_DIR/caddy.pid")" 2>/dev/null; then
         if [ "${CADDY_START_FORCE:-0}" = "1" ]; then
             log_info "强制重启 Caddy..."
@@ -7113,77 +7044,8 @@ install_python_rhel() {
     log_ok "Python 3.12 已通过 dnf/yum 安装"
 }
 
-# python3 已装但无 pip（常见 Ubuntu 最小镜像）：apt/dnf 或 get-pip.py
-ensure_python3_pip() {
-    local py=""
-    if command -v python3 >/dev/null 2>&1; then
-        py="python3"
-    elif command -v python >/dev/null 2>&1; then
-        py="python"
-    else
-        return 1
-    fi
-    if "$py" -m pip --version >/dev/null 2>&1; then
-        return 0
-    fi
-    log_warn "未检测到 pip，尝试安装..."
-    if command -v apt-get >/dev/null 2>&1; then
-        apt_noninteractive update || true
-        if apt_noninteractive install -y python3-pip; then
-            "$py" -m pip --version >/dev/null 2>&1 && return 0
-        fi
-    fi
-    local pkg_mgr
-    pkg_mgr="$(linux_pkg_manager 2>/dev/null || true)"
-    if [ "$pkg_mgr" = "dnf" ] || [ "$pkg_mgr" = "yum" ]; then
-        if sudo "$pkg_mgr" install -y python3-pip 2>/dev/null; then
-            "$py" -m pip --version >/dev/null 2>&1 && return 0
-        fi
-    fi
-    local pip_urls tmp
-    if [ "${USE_MIRROR:-0}" = "1" ]; then
-        pip_urls=(
-            "https://npmmirror.com/mirrors/pypi/get-pip.py"
-            "https://bootstrap.pypa.io/get-pip.py"
-        )
-    else
-        pip_urls=(
-            "https://bootstrap.pypa.io/get-pip.py"
-            "https://npmmirror.com/mirrors/pypi/get-pip.py"
-        )
-    fi
-    tmp="$(mktemp)"
-    if curl_download_fallback "$tmp" "${pip_urls[@]}"; then
-        if "$py" "$tmp" --user 2>/dev/null || "$py" "$tmp"; then
-            rm -f "$tmp"
-            "$py" -m pip --version >/dev/null 2>&1 && return 0
-        fi
-    fi
-    rm -f "$tmp"
-    log_warn "pip 安装失败"
-    return 1
-}
-
-install_uv_pip_mirrors() {
-    local py="$1"
-    local idx
-    for idx in \
-        "https://mirrors.aliyun.com/pypi/simple/" \
-        "https://pypi.tuna.tsinghua.edu.cn/simple/"; do
-        log_info "pip install uv: $idx"
-        if "$py" -m pip install --user uv -i "$idx" 2>/dev/null; then
-            ensure_uv_path
-            if [ "$(check_uv)" = "ok" ]; then
-                log_ok "uv 已安装: $(resolve_uv)"
-                return 0
-            fi
-        fi
-    done
-    return 1
-}
-
 install_uv_shell() {
-    # 优先国内 PyPI（不依赖 GitHub）；再官方 install.sh；pip 不可用时先装 pip
+    # 优先国内 PyPI（不依赖 GitHub）；再官方 install.sh；最后 GitHub 加速拉脚本
     local py=""
     if command -v python3 >/dev/null 2>&1; then
         py="python3"
@@ -7191,12 +7053,19 @@ install_uv_shell() {
         py="python"
     fi
     if [ -n "$py" ]; then
-        if ! "$py" -m pip --version >/dev/null 2>&1; then
-            ensure_python3_pip || true
-        fi
-        if install_uv_pip_mirrors "$py"; then
-            return 0
-        fi
+        local idx
+        for idx in \
+            "https://mirrors.aliyun.com/pypi/simple/" \
+            "https://pypi.tuna.tsinghua.edu.cn/simple/"; do
+            log_info "pip install uv: $idx"
+            if "$py" -m pip install --user uv -i "$idx" 2>/dev/null; then
+                ensure_uv_path
+                if [ "$(check_uv)" = "ok" ]; then
+                    log_ok "uv 已安装: $(resolve_uv)"
+                    return 0
+                fi
+            fi
+        done
     fi
     local urls
     if [ "${USE_MIRROR}" = "1" ]; then
@@ -7227,12 +7096,6 @@ install_uv_shell() {
             log_warn "uv 安装脚本失败: $url"
         fi
     done
-    if [ -n "$py" ]; then
-        ensure_python3_pip || true
-        if install_uv_pip_mirrors "$py"; then
-            return 0
-        fi
-    fi
     return 1
 }
 

@@ -159,20 +159,6 @@ bg_sync_active_backend_pid_legacy() {
     fi
 }
 
-# 多 uvicorn worker 时每个进程各跑一遍 lifespan；等待秒数随 worker 数加长
-bg_backend_health_wait_seconds() {
-    local workers="${BACKEND_UVICORN_WORKERS:-1}"
-    local base="${BACKEND_START_TIMEOUT:-300}"
-    case "$workers" in
-        ''|*[!0-9]*|0) workers=1 ;;
-    esac
-    if [ "$workers" -gt 1 ]; then
-        echo $(( base + (workers - 1) * 120 ))
-    else
-        echo "$base"
-    fi
-}
-
 bg_wait_health_on_port() {
     local port="$1"
     local timeout="${2:-$BLUE_GREEN_HEALTH_TIMEOUT}"
@@ -180,9 +166,6 @@ bg_wait_health_on_port() {
     while [ "$retries" -lt "$timeout" ]; do
         if curl -sf "http://127.0.0.1:${port}/health" >/dev/null 2>&1; then
             return 0
-        fi
-        if [ "$retries" -gt 0 ] && [ $(( retries % 30 )) -eq 0 ]; then
-            log_info "仍等待 http://127.0.0.1:${port}/health（${retries}/${timeout}s）..."
         fi
         sleep 1
         retries=$((retries + 1))
@@ -351,7 +334,7 @@ bg_start_backend_slot() {
         case "$backend_workers" in
             ''|*[!0-9]*|0) backend_workers=1 ;;
         esac
-        server_entry=(python -m uvicorn server.main:app --host "$host" --port "$port" --workers "$backend_workers")
+        server_entry=(uvicorn server.main:app --host "$host" --port "$port" --workers "$backend_workers")
         log_info "启动 backend-${slot} (prod, :${port}, workers=${backend_workers})..."
     fi
     (
@@ -363,27 +346,19 @@ bg_start_backend_slot() {
         if [ "$mode" = "prod" ]; then
             export ENVIRONMENT=production
             export DEBUG=false
-            if [ "${DEPLOY_BACKEND_VERBOSE:-0}" != "1" ]; then
-                export LOG_LEVEL=INFO
-            fi
             playwright_export_env
         fi
         nohup "$(resolve_uv)" run $(backend_uv_extra_args) "${server_entry[@]}" \
             > "$(bg_backend_log_file "$slot")" 2>&1 &
         echo $! >"$pidf"
     )
-    local _bg_health_wait
-    _bg_health_wait="$(bg_backend_health_wait_seconds)"
-    log_info "等待 backend-${slot} /health（最多 ${_bg_health_wait}s，workers=${BACKEND_UVICORN_WORKERS:-1}）..."
-    if ! bg_wait_health_on_port "$port" "$_bg_health_wait"; then
+    if ! bg_wait_health_on_port "$port" "$BACKEND_START_TIMEOUT"; then
         local _bg_pid _bg_log
         _bg_log="$(bg_backend_log_file "$slot")"
         _bg_pid="$(cat "$pidf" 2>/dev/null || true)"
         if [ -n "$_bg_pid" ] && kill -0 "$_bg_pid" 2>/dev/null; then
-            log_error "backend-${slot} 在 ${_bg_health_wait}s 内 /health 未就绪（进程仍在启动，多为冷启动超时）"
-            log_error "可在 fast-deploy/config/deploy.env 提高 BACKEND_START_TIMEOUT（当前 ${BACKEND_START_TIMEOUT:-—}）"
-            log_error "BACKEND_UVICORN_WORKERS>1 时每个 worker 各注册全应用路由，弱机可暂设 1 或加大等待"
-            log_error "弱机/小内存: ./fast-deploy/deploy.sh low-spec-mode on（关闭蓝绿、传统单槽 update）"
+            log_error "backend-${slot} 在 ${BACKEND_START_TIMEOUT}s 内 /health 未就绪（进程仍在启动，多为冷启动超时）"
+            log_error "可在 fast-deploy/config/deploy.env 提高 BACKEND_START_TIMEOUT，或开启 LOW_SPEC_MODE"
         else
             log_error "backend-${slot} 启动失败（进程已退出），查看 ${_bg_log}"
         fi
