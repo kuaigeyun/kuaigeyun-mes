@@ -33,6 +33,17 @@ function Test-CaddyExeRunnable([string]$ExePath) {
     }
 }
 
+function Test-ZipArchiveFile([string]$Path) {
+    if (-not (Test-Path -LiteralPath $Path)) { return $false }
+    try {
+        $bytes = [System.IO.File]::ReadAllBytes($Path)
+        if ($bytes.Length -lt 4) { return $false }
+        return ($bytes[0] -eq 0x50 -and $bytes[1] -eq 0x4B)
+    } catch {
+        return $false
+    }
+}
+
 function Write-Info([string]$Msg) {
     Write-Host "[$(Get-Date -Format 'HH:mm:ss')] INFO: $Msg" -ForegroundColor Blue
 }
@@ -818,6 +829,13 @@ function Install-CaddyPortable {
         Write-Ok "portable Caddy already present: $exe"
         return
     }
+    if (Test-Path -LiteralPath $exe) {
+        Write-Err @(
+            'caddy.exe already exists but is not runnable; will NOT overwrite.',
+            "  $exe",
+            'Replace it manually with Windows amd64 caddy.exe, or set RIVEREDGE_CADDY in deploy.env'
+        ) -join [Environment]::NewLine
+    }
 
     $urls = Get-CaddyWindowsZipUrls
     $tmpdir = Get-InstallTempDir
@@ -834,7 +852,12 @@ function Install-CaddyPortable {
             "  $manual"
         ) -join [Environment]::NewLine
     }
+    if (-not (Test-ZipArchiveFile $zip)) {
+        Remove-Item -LiteralPath $zip -Force -ErrorAction SilentlyContinue
+        Write-Err "Download is not a valid zip (mirror HTML/error page?); existing files under $toolsDir were not touched"
+    }
     Expand-Archive -Path $zip -DestinationPath $toolsDir -Force
+    Remove-Item -LiteralPath $zip -Force -ErrorAction SilentlyContinue
 
     if (-not (Test-Path $exe)) {
         Write-Err 'caddy.exe not found after extract'

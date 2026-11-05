@@ -2522,6 +2522,9 @@ function Invoke-Install {
 }
 
 function Invoke-GitCleanUntrackedSafe {
+    if ($IsWindows -or ($env:OS -match 'Windows')) {
+        return
+    }
     $enabled = $script:GIT_CLEAN_ON_UPDATE
     if (-not $enabled) {
         if ($script:DeployMode -ne 'prod') { return }

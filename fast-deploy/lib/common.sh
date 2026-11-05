@@ -7833,8 +7833,19 @@ install_caddy_apt() {
 }
 
 run_install_component() {
-    local comp=$1 status=$2
+    local comp=$1 status=$2 portable
     [ "$status" = "ok" ] && return 0
+    if [ "$comp" = "caddy" ] && is_windows_gitbash; then
+        portable="$(windows_portable_caddy_exe)"
+        if [ -f "$portable" ]; then
+            if _caddy_executable_usable "$portable"; then
+                return 0
+            fi
+            log_error "已存在 $portable 但无法执行 caddy version"
+            log_error "脚本不会覆盖该文件；请替换为 Windows amd64 官方 caddy.exe 或设 RIVEREDGE_CADDY"
+            return 1
+        fi
+    fi
     if is_windows_gitbash; then
         case "$comp" in
             node|python|uv|postgresql|caddy)
@@ -7986,6 +7997,10 @@ cmd_install() {
 }
 
 _git_clean_untracked_safe() {
+    # Windows：不跑 git clean（便携 .tools/caddy.exe 等易被误删；与 Linux 行为分离）
+    if is_windows_gitbash; then
+        return 0
+    fi
     local enabled="${GIT_CLEAN_ON_UPDATE:-}"
     if [ -z "$enabled" ]; then
         [ "$DEPLOY_MODE" = "prod" ] || return 0
