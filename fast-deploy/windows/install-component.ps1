@@ -96,11 +96,16 @@ function Resolve-CurlExePath {
     return $null
 }
 
-function Invoke-CurlDownload([string]$Url, [string]$Dest) {
+function Invoke-CurlDownload(
+    [string]$Url,
+    [string]$Dest,
+    [int]$ConnectTimeoutSec = 15,
+    [int]$MaxTimeSec = 600
+) {
     $curlPath = Resolve-CurlExePath
     if (-not $curlPath) { return $false }
     $curlArgs = @(
-        '-fsSL', '--connect-timeout', '15', '--max-time', '600',
+        '-fsSL', '--connect-timeout', "$ConnectTimeoutSec", '--max-time', "$MaxTimeSec",
         '-A', 'riveredge-fast-deploy',
         '-L', '-o', $Dest, $Url
     )
@@ -114,13 +119,18 @@ function Invoke-CurlDownload([string]$Url, [string]$Dest) {
     return ((Get-Item $Dest).Length -gt 0)
 }
 
-function Invoke-DownloadWithFallback([string[]]$Urls, [string]$Dest) {
+function Invoke-DownloadWithFallback(
+    [string[]]$Urls,
+    [string]$Dest,
+    [int]$ConnectTimeoutSec = 15,
+    [int]$MaxTimeSec = 600
+) {
     foreach ($url in (Get-UniqueUrls $Urls)) {
         try {
             Write-Info "download: $url"
             if (Test-Path $Dest) { Remove-Item $Dest -Force -ErrorAction SilentlyContinue }
-            if (Invoke-CurlDownload $url $Dest) { return $true }
-            Invoke-WebRequest -Uri $url -OutFile $Dest -UseBasicParsing -TimeoutSec 600 -UserAgent 'riveredge-fast-deploy'
+            if (Invoke-CurlDownload $url $Dest $ConnectTimeoutSec $MaxTimeSec) { return $true }
+            Invoke-WebRequest -Uri $url -OutFile $Dest -UseBasicParsing -TimeoutSec $MaxTimeSec -UserAgent 'riveredge-fast-deploy'
             if ((Test-Path $Dest) -and ((Get-Item $Dest).Length -gt 0)) { return $true }
         } catch {
             Write-Info "download failed ($url): $($_.Exception.Message)"
@@ -796,10 +806,23 @@ function Install-Postgresql {
     ) -join [Environment]::NewLine
 }
 
-function Get-CaddyDownloadUrl {
-    # api.github.com 经多数代理不可用；固定已知版本 zip，再走 Get-GhProxyUrls 国内加速
-    # 版本与 Linux caddy_binary_version 默认对齐（可用环境仍走 Get-GhProxyUrls）
-    return 'https://github.com/caddyserver/caddy/releases/download/v2.11.7/caddy_2.11.7_windows_amd64.zip'
+function Get-CaddyBinaryVersion {
+    if ($env:CADDY_BINARY_VERSION) { return $env:CADDY_BINARY_VERSION.Trim() }
+    return '2.11.7'
+}
+
+function Get-CaddyWindowsZipUrls {
+    # 与 Linux caddy_binary_tarball_urls 对齐：国内优先山东大学 GitHub Release 镜像，再 gh 反代，最后官方
+    $ver = Get-CaddyBinaryVersion
+    $asset = "caddy_${ver}_windows_amd64.zip"
+    $direct = "https://github.com/caddyserver/caddy/releases/download/v${ver}/${asset}"
+    if ($UseMirror -eq '1') {
+        $cn = @(
+            "https://mirrors.sdu.edu.cn/github-release/1791247707/github-release/caddyserver_caddy/v${ver}/${asset}"
+        )
+        return Get-UniqueUrls ($cn + (Get-GhProxyUrls $direct))
+    }
+    return Get-GhProxyUrls $direct
 }
 
 function Install-CaddyPortable {
@@ -811,13 +834,20 @@ function Install-CaddyPortable {
         return
     }
 
-    $directUrl = Get-CaddyDownloadUrl
-    $urls = Get-GhProxyUrls $directUrl
+    $urls = Get-CaddyWindowsZipUrls
     $tmpdir = Get-InstallTempDir
     $zip = Join-Path $tmpdir 'caddy.zip'
 
-    if (-not (Invoke-DownloadWithFallback $urls $zip)) {
-        Write-Err 'Caddy download failed from all sources'
+    if (-not (Invoke-DownloadWithFallback $urls $zip 45 300)) {
+        $manual = (Get-CaddyWindowsZipUrls)[0]
+        $destHint = Get-CaddyPortableExePath
+        Write-Err @(
+            'Caddy 全部下载源均失败（国内请先试浏览器打开山大镜像）',
+            "  $manual",
+            '解压后将 caddy.exe 放到:',
+            "  $destHint",
+            '或在 deploy.env 设置 RIVEREDGE_CADDY=绝对路径'
+        ) -join [Environment]::NewLine
     }
     Expand-Archive -Path $zip -DestinationPath $toolsDir -Force
 
@@ -833,7 +863,7 @@ function Install-Caddy {
         return
     }
     if ($UseMirror -eq '1') {
-        Write-Info 'downloading portable Caddy via GitHub proxies...'
+        Write-Info 'downloading portable Caddy (CN: SDU mirror first, then GitHub proxies)...'
         try {
             Install-CaddyPortable
             return
