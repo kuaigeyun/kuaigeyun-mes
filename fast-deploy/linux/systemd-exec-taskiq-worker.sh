@@ -15,7 +15,7 @@ export SETUPTOOLS_EGG_INFO_DIR="$LOGS_DIR"
 export PYTHONPATH="$BACKEND_DIR/src"
 playwright_export_env
 cd "$BACKEND_DIR"
-exec "$(resolve_uv)" run $(backend_uv_extra_args) taskiq worker --app-dir src \
+exec "$(resolve_uv)" run $(backend_uv_extra_args) python -m taskiq worker --app-dir src \
     --workers "$TASKIQ_WORKERS" \
     core.tasks.taskiq_app:broker \
     core.tasks.taskiq_app core.tasks.ai_tasks core.tasks.worker_bootstrap core.tasks.data_backup_handlers

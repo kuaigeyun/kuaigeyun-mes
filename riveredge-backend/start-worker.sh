@@ -27,7 +27,7 @@ fi
 
 # Worker：消费 PG 队列中的任务（与 API 共用 core.tasks.taskiq_app:broker）
 echo "📦 正在启动 Taskiq worker..."
-uv run taskiq worker \
+uv run python -m taskiq worker \
     --app-dir src \
     --workers "$TASKIQ_WORKERS" \
     $RELOAD_FLAG \
@@ -39,7 +39,7 @@ uv run taskiq worker \
 
 # Scheduler：cron 任务（schedule 标签 + AsyncpgScheduleSource）
 echo "⏰ 正在启动 Taskiq scheduler..."
-uv run taskiq scheduler \
+uv run python -m taskiq scheduler \
     --app-dir src \
     core.tasks.taskiq_app:scheduler \
     core.tasks.taskiq_app &
