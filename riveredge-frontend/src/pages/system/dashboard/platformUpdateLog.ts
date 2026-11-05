@@ -44,6 +44,14 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'fast-deploy-windows-install-scripts-r01',
+    date: '2026-11-05',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.fast-deploy-windows-install-scripts-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.fast-deploy-windows-install-scripts-r01.description',
+  },
+  {
     id: 'payment-application-pull-multi-supplier-r01',
     date: '2026-11-05',
     type: 'improvement',

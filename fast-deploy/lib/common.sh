@@ -1132,6 +1132,10 @@ _get_install_command_powershell() {
         \$data = Get-Content -LiteralPath '$ps_path' -Raw -Encoding UTF8 | ConvertFrom-Json
         \$comp = '$component'
         \$plat = '$platform'
+        if ('$USE_MIRROR' -eq '1' -and \$comp -eq 'uv' -and \$plat -eq 'windows') {
+            Write-Output 'python -m pip install --user uv -i https://pypi.tuna.tsinghua.edu.cn/simple/ --trusted-host pypi.tuna.tsinghua.edu.cn'
+            exit 0
+        }
         if ('$USE_MIRROR' -eq '1' -and \$comp -notin @('node','python','postgresql','caddy') -and \$plat -in @('ubuntu22','debian','rhel','fedora','linux') -and \$data.scripts_cn.PSObject.Properties.Name -contains \$comp) {
             Write-Output \$data.scripts_cn.\$comp
             exit 0
@@ -3803,17 +3807,7 @@ install_libreoffice_runtime() {
     fi
     log_info "安装 LibreOffice（Office 文档高级预览：转 PDF）..."
     if is_windows_gitbash; then
-        if command -v winget >/dev/null 2>&1; then
-            winget install -e --id TheDocumentFoundation.LibreOffice \
-                --accept-package-agreements --accept-source-agreements \
-                || {
-                    log_error "winget 安装 LibreOffice 失败，请手动安装后重试"
-                    return 1
-                }
-        else
-            log_error "未找到 winget，请手动安装 LibreOffice: https://www.libreoffice.org/download/"
-            return 1
-        fi
+        run_windows_install_component libreoffice || return 1
         refresh_windows_path 2>/dev/null || true
     elif [ -f /etc/debian_version ]; then
         ensure_sudo_ready || return 1

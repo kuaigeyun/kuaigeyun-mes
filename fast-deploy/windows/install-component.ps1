@@ -1,7 +1,8 @@
-# RiverEdge Windows component install (winget with MSI/exe fallback + CN backup mirrors)
+﻿# RiverEdge Windows component install (winget with MSI/exe fallback + CN backup mirrors)
+# PowerShell 5.1 (powershell.exe -File): save as UTF-8 with BOM if non-ASCII comments/strings exist.
 param(
     [Parameter(Mandatory)]
-    [ValidateSet('node', 'python', 'uv', 'postgresql', 'caddy')]
+    [ValidateSet('node', 'python', 'uv', 'postgresql', 'caddy', 'libreoffice')]
     [string]$Component,
     [string]$UseMirror = '1',
     [string]$FastDeployDir = ''
@@ -435,13 +436,19 @@ function Install-Node {
     Write-Err "Node.js install failed. Manual: https://nodejs.org/ 或 https://npmmirror.com/mirrors/node"
 }
 
-function Get-PythonInstallerUrls([bool]$Mirror, [string]$Version = '3.12.9') {
+function Get-PythonPreferredVersions {
+    # npmmirror 同步有延迟；按新到旧尝试，避免单版本 404 导致整段失败
+    return @('3.12.10', '3.12.9', '3.12.8')
+}
+
+function Get-PythonInstallerUrls([bool]$Mirror, [string]$Version = '3.12.10') {
     $file = "python-$Version-amd64.exe"
     $official = "https://www.python.org/ftp/python/$Version/$file"
+    # mirrors.aliyun.com/python-release-windows 已长期 404，勿再列入
     $cn = @(
         "https://npmmirror.com/mirrors/python/$Version/$file",
-        "https://mirrors.huaweicloud.com/python/$Version/$file",
-        "https://mirrors.aliyun.com/python-release-windows/$Version/$file"
+        "https://cdn.npmmirror.com/binaries/python/$Version/$file",
+        "https://mirrors.huaweicloud.com/python/$Version/$file"
     )
     if ($Mirror) {
         return Get-UniqueUrls ($cn + @($official))
@@ -449,79 +456,129 @@ function Get-PythonInstallerUrls([bool]$Mirror, [string]$Version = '3.12.9') {
     return Get-UniqueUrls (@($official) + $cn)
 }
 
+function Install-PythonFromInstaller([bool]$Mirror) {
+    $tmpdir = Get-InstallTempDir
+    foreach ($ver in (Get-PythonPreferredVersions)) {
+        $urls = Get-PythonInstallerUrls $Mirror $ver
+        $file = "python-$ver-amd64.exe"
+        $exe = Join-Path $tmpdir $file
+        Write-Info "try Python $ver installer..."
+        if (-not (Invoke-DownloadWithFallback $urls $exe)) {
+            Write-Info "Python $ver download failed, next version..."
+            continue
+        }
+        Write-Info 'silent Python install...'
+        $proc = Start-Process -FilePath $exe -ArgumentList @(
+            '/quiet', 'InstallAllUsers=0', 'PrependPath=1', 'Include_test=0'
+        ) -Wait -PassThru
+        if ($proc.ExitCode -eq 0) {
+            Refresh-SessionPathFromRegistry
+            Write-Ok "Python $ver installed (PATH refreshed for this session)"
+            return $true
+        }
+        Write-Info "Python $ver installer exit $($proc.ExitCode)"
+    }
+    return $false
+}
+
 function Install-Python {
     $mirror = ($UseMirror -eq '1')
-    $urls = Get-PythonInstallerUrls $mirror
-    $file = ([uri]($urls[0])).Segments[-1]
-    $tmpdir = Get-InstallTempDir
-    $exe = Join-Path $tmpdir $file
 
     if ($mirror) {
         Write-Info 'installing Python 3.12 via CN mirrors...'
-        if (Invoke-DownloadWithFallback $urls $exe) {
-            Write-Info 'silent Python install...'
-            $proc = Start-Process -FilePath $exe -ArgumentList @(
-                '/quiet', 'InstallAllUsers=0', 'PrependPath=1', 'Include_test=0'
-            ) -Wait -PassThru
-            if ($proc.ExitCode -eq 0) {
-                Write-Ok 'Python 3.12 installed (reopen terminal to refresh PATH)'
-                return
-            }
-            Write-Info "Python installer exit $($proc.ExitCode); trying winget..."
-        } else {
-            Write-Info 'Python mirror download failed; trying winget...'
-        }
+        if (Install-PythonFromInstaller $true) { return }
+        Write-Info 'Python mirror install failed; trying winget...'
     }
 
     if (Invoke-WingetInstallVerified @('-e', '--id', 'Python.Python.3.12', '--accept-package-agreements', '--accept-source-agreements') { Test-PythonReady }) {
+        Refresh-SessionPathFromRegistry
         Write-Ok 'Python 3.12 installed via winget'
         return
     }
 
     if (-not $mirror) {
         Write-Info 'winget unavailable or incomplete, installing Python 3.12 via official installer...'
-        if (-not (Invoke-DownloadWithFallback $urls $exe)) {
-            Write-Err "Python download failed from all sources. Manual: $($urls[0])"
+        if (-not (Install-PythonFromInstaller $false)) {
+            Write-Err 'Python download failed from all sources. Manual: https://www.python.org/downloads/'
         }
-        Write-Info 'silent Python install...'
-        $proc = Start-Process -FilePath $exe -ArgumentList @(
-            '/quiet', 'InstallAllUsers=0', 'PrependPath=1', 'Include_test=0'
-        ) -Wait -PassThru
-        if ($proc.ExitCode -ne 0) {
-            Write-Err "Python install failed (exit $($proc.ExitCode)). Manual: $($urls[0])"
-        }
-        Write-Ok 'Python 3.12 installed (reopen terminal to refresh PATH)'
         return
     }
 
-    Write-Err "Python download/install failed. Manual: https://www.python.org/downloads/"
+    Write-Err "Python download/install failed. Manual: https://www.python.org/downloads/ 或 https://npmmirror.com/mirrors/python/"
+}
+
+function Get-PythonExeCandidatesForPip {
+    Refresh-SessionPathFromRegistry
+    $list = @()
+    foreach ($c in @('python3.12', 'python3', 'python', 'py')) {
+        if (Get-Command $c -ErrorAction SilentlyContinue) { $list += $c }
+    }
+    foreach ($p in @(
+        (Join-Path $env:LOCALAPPDATA 'Programs\Python\Python312\python.exe'),
+        (Join-Path $env:LOCALAPPDATA 'Programs\Python\Python313\python.exe')
+    )) {
+        if ((Test-Path $p) -and ($list -notcontains $p)) { $list += $p }
+    }
+    $pyRoot = Join-Path $env:LOCALAPPDATA 'Programs\Python'
+    if (Test-Path $pyRoot) {
+        foreach ($dir in Get-ChildItem $pyRoot -Directory -Filter 'Python3*' -ErrorAction SilentlyContinue) {
+            $exe = Join-Path $dir.FullName 'python.exe'
+            if ((Test-Path $exe) -and ($list -notcontains $exe)) { $list += $exe }
+        }
+    }
+    return $list
 }
 
 function Install-UvFromPip {
-    foreach ($py in @('python', 'python3', 'py')) {
-        if (-not (Get-Command $py -ErrorAction SilentlyContinue)) { continue }
-        $pyArgs = if ($py -eq 'py') { @('-3.12', '-m', 'pip') } else { @('-m', 'pip') }
-        $indexes = @(
-            'https://mirrors.aliyun.com/pypi/simple/',
-            'https://pypi.tuna.tsinghua.edu.cn/simple/',
-            'https://pypi.org/simple/'
-        )
-        foreach ($index in $indexes) {
+    $indexes = @(
+        @{ Url = 'https://pypi.tuna.tsinghua.edu.cn/simple/'; Hosts = @('pypi.tuna.tsinghua.edu.cn') },
+        @{ Url = 'https://mirrors.aliyun.com/pypi/simple/'; Hosts = @('mirrors.aliyun.com') },
+        @{ Url = 'https://mirrors.cloud.tencent.com/pypi/simple/'; Hosts = @('mirrors.cloud.tencent.com') },
+        @{ Url = 'https://pypi.org/simple/'; Hosts = @('pypi.org', 'files.pythonhosted.org') }
+    )
+    foreach ($py in (Get-PythonExeCandidatesForPip)) {
+        foreach ($idx in $indexes) {
             try {
-                Write-Info "pip install uv ($py) index=$index"
-                & $py @pyArgs install --user uv -i $index --trusted-host mirrors.aliyun.com --trusted-host pypi.tuna.tsinghua.edu.cn
+                $trustedArgs = @()
+                foreach ($hostName in $idx.Hosts) {
+                    $trustedArgs += '--trusted-host'
+                    $trustedArgs += $hostName
+                }
+                Write-Info "pip install uv ($py) index=$($idx.Url)"
+                if ($py -eq 'py') {
+                    & py -3.12 -m pip install --user uv -i $idx.Url @trustedArgs
+                } else {
+                    & $py -m pip install --user uv -i $idx.Url @trustedArgs
+                }
+                Refresh-SessionPathFromRegistry
                 if (Test-UvReady) { return $true }
             } catch {
-                Write-Info "pip uv failed ($py / $index): $($_.Exception.Message)"
+                Write-Info "pip uv failed ($py / $($idx.Url)): $($_.Exception.Message)"
             }
         }
     }
     return $false
 }
 
+function Get-UvPortableReleaseVersion {
+    $fallback = '0.13.7'
+    $api = 'https://api.github.com/repos/astral-sh/uv/releases/latest'
+    foreach ($apiUrl in (Get-GhProxyUrls $api)) {
+        try {
+            $rel = Invoke-RestWithFallback @($apiUrl)
+            if ($rel -and $rel.tag_name) {
+                return ($rel.tag_name -replace '^v', '')
+            }
+        } catch {
+            Write-Info "uv release API failed ($apiUrl): $($_.Exception.Message)"
+        }
+    }
+    return $fallback
+}
+
 function Install-UvPortable {
-    # 固定版本 zip，经 GitHub 加速下载；避免 install.ps1 再去拉 GitHub
-    $ver = '0.6.14'
+    # 便携 zip 经 GitHub 加速；版本对齐 releases/latest（失败则用已知可用版本）
+    $ver = Get-UvPortableReleaseVersion
     $file = 'uv-x86_64-pc-windows-msvc.zip'
     $official = "https://github.com/astral-sh/uv/releases/download/$ver/$file"
     $urls = Get-GhProxyUrls $official
@@ -539,10 +596,16 @@ function Install-UvPortable {
     $destDir = Join-Path $env:USERPROFILE '.local\bin'
     New-Item -ItemType Directory -Force -Path $destDir | Out-Null
     Copy-Item $uvExe.FullName (Join-Path $destDir 'uv.exe') -Force
+    Refresh-SessionPathFromRegistry
+    $localBin = Join-Path $env:USERPROFILE '.local\bin'
+    if ($env:Path -notlike "*$localBin*") {
+        $env:Path = "$localBin;$env:Path"
+    }
     return (Test-UvReady)
 }
 
 function Install-Uv {
+    Refresh-SessionPathFromRegistry
     if (Install-UvFromPip) {
         Write-Ok 'uv installed via pip (CN PyPI mirror)'
         return
@@ -597,11 +660,10 @@ function Get-PostgresqlInstallerInfo([int]$Major = 16) {
 function Get-PostgresqlInstallerUrls([int]$Major = 16) {
     # EDB 官方是 Windows 安装包真源；ftp.postgresql.org 上已无同名 windows 安装器（404）
     $candidates = @(
-        @{ Major = 16; Ver = '16.8-1'; File = 'postgresql-16.8-1-windows-x64.exe' },
-        @{ Major = 16; Ver = '16.9-1'; File = 'postgresql-16.9-1-windows-x64.exe' },
         @{ Major = 16; Ver = '16.10-1'; File = 'postgresql-16.10-1-windows-x64.exe' },
-        @{ Major = 17; Ver = '17.4-1'; File = 'postgresql-17.4-1-windows-x64.exe' },
-        @{ Major = 17; Ver = '17.5-1'; File = 'postgresql-17.5-1-windows-x64.exe' }
+        @{ Major = 16; Ver = '16.8-1'; File = 'postgresql-16.8-1-windows-x64.exe' },
+        @{ Major = 17; Ver = '17.5-1'; File = 'postgresql-17.5-1-windows-x64.exe' },
+        @{ Major = 17; Ver = '17.4-1'; File = 'postgresql-17.4-1-windows-x64.exe' }
     )
     $urls = @()
     foreach ($c in $candidates) {
@@ -764,6 +826,30 @@ function Install-CaddyPortable {
     Write-Ok "portable Caddy installed: $exe"
 }
 
+function Test-LibreOfficeReady {
+    foreach ($p in @(
+        (Join-Path $env:ProgramFiles 'LibreOffice\program\soffice.exe'),
+        (Join-Path ${env:ProgramFiles(x86)} 'LibreOffice\program\soffice.exe')
+    )) {
+        if (Test-Path $p) { return $true }
+    }
+    Refresh-SessionPathFromRegistry
+    return ($null -ne (Get-Command soffice -ErrorAction SilentlyContinue))
+}
+
+function Install-LibreOffice {
+    if (Invoke-WingetInstallVerified @('-e', '--id', 'TheDocumentFoundation.LibreOffice', '--accept-package-agreements', '--accept-source-agreements') { Test-LibreOfficeReady }) {
+        Refresh-SessionPathFromRegistry
+        Write-Ok 'LibreOffice installed via winget'
+        return
+    }
+    Write-Err @(
+        'LibreOffice install failed.',
+        'Manual: https://www.libreoffice.org/download/download-libreoffice/',
+        '或 winget install -e --id TheDocumentFoundation.LibreOffice'
+    ) -join [Environment]::NewLine
+}
+
 function Install-Caddy {
     if ($UseMirror -eq '1') {
         Write-Info 'downloading portable Caddy via GitHub proxies...'
@@ -790,4 +876,5 @@ switch ($Component) {
     'uv' { Install-Uv }
     'postgresql' { Install-Postgresql }
     'caddy' { Install-Caddy }
+    'libreoffice' { Install-LibreOffice }
 }

@@ -237,10 +237,13 @@ $env:PATH = Get-EnhancedPath
 function Get-InstallCommand([string]$component) {
     if (-not (Test-Path $script:InstallScriptsJson)) { return '' }
     $json = Get-Content $script:InstallScriptsJson -Raw | ConvertFrom-Json
+    $plat = 'windows'
+    if ($script:UseMirror -eq '1' -and $component -eq 'uv' -and $plat -eq 'windows') {
+        return 'python -m pip install --user uv -i https://pypi.tuna.tsinghua.edu.cn/simple/ --trusted-host pypi.tuna.tsinghua.edu.cn'
+    }
     if ($script:UseMirror -and $component -notin @('node', 'python', 'postgresql', 'caddy') -and $json.scripts_cn.$component) {
         return $json.scripts_cn.$component
     }
-    $plat = 'windows'
     $cmd = $json.scripts.$component.$plat
     if (-not $cmd) { $cmd = $json.scripts.$component.linux }
     return $cmd
