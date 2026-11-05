@@ -58,16 +58,33 @@ function Get-GhProxyUrls([string]$Url) {
     return Get-UniqueUrls (@($Url) + $proxied)
 }
 
+function Resolve-CurlExePath {
+    $systemCurl = Join-Path $env:SystemRoot 'System32\curl.exe'
+    if (Test-Path -LiteralPath $systemCurl) {
+        return $systemCurl
+    }
+    $cmd = Get-Command curl.exe -CommandType Application -ErrorAction SilentlyContinue |
+        Select-Object -First 1
+    if ($cmd -and $cmd.Path -and (Test-Path -LiteralPath $cmd.Path)) {
+        return $cmd.Path
+    }
+    return $null
+}
+
 function Invoke-CurlDownload([string]$Url, [string]$Dest) {
-    $curl = Get-Command curl.exe -ErrorAction SilentlyContinue
-    if (-not $curl) { return $false }
-    $args = @(
+    $curlPath = Resolve-CurlExePath
+    if (-not $curlPath) { return $false }
+    $curlArgs = @(
         '-fsSL', '--connect-timeout', '15', '--max-time', '600',
         '-A', 'riveredge-fast-deploy',
         '-L', '-o', $Dest, $Url
     )
-    & $curl.Source @args
-    if ($LASTEXITCODE -ne 0) { return $false }
+    try {
+        & $curlPath @curlArgs
+        if ($LASTEXITCODE -ne 0) { return $false }
+    } catch {
+        return $false
+    }
     if (-not (Test-Path $Dest)) { return $false }
     return ((Get-Item $Dest).Length -gt 0)
 }
