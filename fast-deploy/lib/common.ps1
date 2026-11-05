@@ -255,7 +255,38 @@ function Resolve-Uv {
         "$env:LOCALAPPDATA\Programs\Python\Python312\Scripts\uv.exe"
     )
     foreach ($p in $candidates) { if (Test-Path $p) { return $p } }
+    foreach ($root in @(
+        (Join-Path $env:APPDATA 'Python'),
+        (Join-Path $env:LOCALAPPDATA 'Programs\Python')
+    )) {
+        if (-not (Test-Path $root)) { continue }
+        foreach ($dir in Get-ChildItem $root -Directory -Filter 'Python*' -ErrorAction SilentlyContinue) {
+            $exe = Join-Path $dir.FullName 'Scripts\uv.exe'
+            if (Test-Path $exe) { return $exe }
+        }
+    }
     return 'uv'
+}
+
+function Get-BackendVenvPython {
+    $p = Join-Path $script:BackendDir '.venv\Scripts\python.exe'
+    if (Test-Path -LiteralPath $p) { return $p }
+    return $null
+}
+
+function Start-BackendPythonBackground {
+    param(
+        [string]$Name,
+        [string[]]$PythonArguments,
+        [hashtable]$EnvVars
+    )
+    $venvPy = Get-BackendVenvPython
+    if ($venvPy) {
+        Start-ProcessBackground $Name $venvPy $PythonArguments $EnvVars
+    } else {
+        $uv = Resolve-Uv
+        Start-ProcessBackground $Name $uv (@('run', '--extra', 'pdf') + $PythonArguments) $EnvVars
+    }
 }
 
 function Resolve-Caddy {
@@ -1526,7 +1557,13 @@ function Ensure-SensitiveLexiconPack {
     Push-Location $script:BackendDir
     try {
         $env:PYTHONPATH = Join-Path $script:BackendDir 'src'
-        & $uv run python scripts/pack_sensitive_words.py
+        $venvPy = Get-BackendVenvPython
+        if ($venvPy) {
+            & $venvPy scripts/pack_sensitive_words.py
+        } else {
+            $uv = Resolve-Uv
+            & $uv run python scripts/pack_sensitive_words.py
+        }
         if ($LASTEXITCODE -ne 0) {
             throw '生成 lexicon.pack 失败。检查出网或手动执行: cd riveredge-backend; uv run python scripts/pack_sensitive_words.py'
         }
@@ -2077,15 +2114,16 @@ function Start-BackendDev {
     }
     Stop-Port $script:BACKEND_PORT
     Write-LogInfo "启动后端 (dev, :$($script:BACKEND_PORT))..."
-    $uv = Resolve-Uv
     Push-Location $script:BackendDir
     try {
         $env:PYTHONPATH = Join-Path $script:BackendDir 'src'
         $env:SETUPTOOLS_EGG_INFO_DIR = $script:LogsDir
         $env:HOST = '0.0.0.0'
         $env:PORT = "$($script:BACKEND_PORT)"
-        $args = @('run','--extra','pdf','python','scripts/run_dev_server.py')
-        $backendProcId = Start-ProcessBackground 'backend' $uv $args @{ PYTHONPATH = $env:PYTHONPATH; SETUPTOOLS_EGG_INFO_DIR = $script:LogsDir; HOST = $env:HOST; PORT = $env:PORT; WORKDIR = $script:BackendDir }
+        Start-BackendPythonBackground 'backend' @('scripts/run_dev_server.py') @{
+            PYTHONPATH = $env:PYTHONPATH; SETUPTOOLS_EGG_INFO_DIR = $script:LogsDir
+            HOST = $env:HOST; PORT = $env:PORT; WORKDIR = $script:BackendDir
+        }
     } finally { Pop-Location }
     $retries = 0
     while ($retries -lt $script:BackendStartTimeout) {
@@ -2105,13 +2143,15 @@ function Start-WorkerDev {
     Push-Location $script:BackendDir
     try {
         $env:PYTHONPATH = Join-Path $script:BackendDir 'src'
-        $wArgs = @('run','--extra','pdf','taskiq','worker','core.tasks.taskiq_app:broker',
-            '--workers',"$($script:TASKIQ_WORKERS)",
-            'core.tasks.taskiq_app','core.tasks.ai_tasks','core.tasks.worker_bootstrap','core.tasks.data_backup_handlers')
-        Start-ProcessBackground 'worker' $uv $wArgs @{ PYTHONPATH = $env:PYTHONPATH; WORKDIR = $script:BackendDir }
-        $sArgs = @('run','--extra','pdf','taskiq','scheduler','core.tasks.taskiq_app:scheduler',
-            'core.tasks.taskiq_app')
-        Start-ProcessBackground 'scheduler' $uv $sArgs @{ PYTHONPATH = $env:PYTHONPATH; WORKDIR = $script:BackendDir }
+        Start-BackendPythonBackground 'worker' @(
+            '-m', 'taskiq', 'worker', 'core.tasks.taskiq_app:broker',
+            '--workers', "$($script:TASKIQ_WORKERS)",
+            'core.tasks.taskiq_app', 'core.tasks.ai_tasks', 'core.tasks.worker_bootstrap', 'core.tasks.data_backup_handlers'
+        ) @{ PYTHONPATH = $env:PYTHONPATH; WORKDIR = $script:BackendDir }
+        Start-BackendPythonBackground 'scheduler' @(
+            '-m', 'taskiq', 'scheduler', 'core.tasks.taskiq_app:scheduler',
+            'core.tasks.taskiq_app'
+        ) @{ PYTHONPATH = $env:PYTHONPATH; WORKDIR = $script:BackendDir }
     } finally { Pop-Location }
     Write-LogOk 'Taskiq 已启动'
 }
@@ -2153,10 +2193,10 @@ function Start-BackendProd {
     }
     Sync-BackendDeps
     Write-LogInfo "启动后端 (prod, :$($script:BACKEND_PORT))..."
-    $uv = Resolve-Uv
     Set-PlaywrightEnv
-    $args = @('run','--extra','pdf','uvicorn','server.main:app','--host','127.0.0.1',"--port",$script:BACKEND_PORT,'--workers','1')
-    Start-ProcessBackground 'backend' $uv $args @{
+    Start-BackendPythonBackground 'backend' @(
+        '-m', 'uvicorn', 'server.main:app', '--host', '127.0.0.1', "--port", $script:BACKEND_PORT, '--workers', '1'
+    ) @{
         PORT = $script:BACKEND_PORT; HOST = '127.0.0.1'; ENVIRONMENT = 'production'; DEBUG = 'false'
         SETUPTOOLS_EGG_INFO_DIR = $script:LogsDir; PYTHONPATH = (Join-Path $script:BackendDir 'src')
         PLAYWRIGHT_BROWSERS_PATH = $env:PLAYWRIGHT_BROWSERS_PATH; WORKDIR = $script:BackendDir
@@ -2170,20 +2210,18 @@ function Start-BackendProd {
 
 function Start-WorkerProd {
     Sync-BackendDeps
-    $uv = Resolve-Uv
     $workerPidFile = Join-Path $script:LogsDir 'worker.pid'
     $workerLogFile = Join-Path $script:LogsDir 'worker.log'
     if (-not (Test-PidFileAlive $workerPidFile)) {
         Remove-Item $workerPidFile -Force -ErrorAction SilentlyContinue
         Write-LogInfo '启动 Taskiq Worker...'
         Set-PlaywrightEnv
-        $args = @(
-            'run','--extra','pdf','taskiq','worker','--app-dir','src',
-            '--workers',"$($script:TASKIQ_WORKERS)",
+        Start-BackendPythonBackground 'worker' @(
+            '-m', 'taskiq', 'worker', '--app-dir', 'src',
+            '--workers', "$($script:TASKIQ_WORKERS)",
             'core.tasks.taskiq_app:broker',
-            'core.tasks.taskiq_app','core.tasks.ai_tasks','core.tasks.worker_bootstrap','core.tasks.data_backup_handlers'
-        )
-        Start-ProcessBackground 'worker' $uv $args @{
+            'core.tasks.taskiq_app', 'core.tasks.ai_tasks', 'core.tasks.worker_bootstrap', 'core.tasks.data_backup_handlers'
+        ) @{
             ENVIRONMENT = 'production'; SETUPTOOLS_EGG_INFO_DIR = $script:LogsDir
             PYTHONPATH = (Join-Path $script:BackendDir 'src'); PLAYWRIGHT_BROWSERS_PATH = $env:PLAYWRIGHT_BROWSERS_PATH
             WORKDIR = $script:BackendDir
@@ -2198,11 +2236,10 @@ function Start-WorkerProd {
         Remove-Item $schedulerPidFile -Force -ErrorAction SilentlyContinue
         Write-LogInfo '启动 Taskiq Scheduler...'
         Set-PlaywrightEnv
-        $args = @(
-            'run','--extra','pdf','taskiq','scheduler','--app-dir','src',
-            'core.tasks.taskiq_app:scheduler','core.tasks.taskiq_app'
-        )
-        Start-ProcessBackground 'scheduler' $uv $args @{
+        Start-BackendPythonBackground 'scheduler' @(
+            '-m', 'taskiq', 'scheduler', '--app-dir', 'src',
+            'core.tasks.taskiq_app:scheduler', 'core.tasks.taskiq_app'
+        ) @{
             ENVIRONMENT = 'production'; SETUPTOOLS_EGG_INFO_DIR = $script:LogsDir
             PYTHONPATH = (Join-Path $script:BackendDir 'src'); PLAYWRIGHT_BROWSERS_PATH = $env:PLAYWRIGHT_BROWSERS_PATH
             WORKDIR = $script:BackendDir

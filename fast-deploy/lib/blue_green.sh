@@ -334,7 +334,7 @@ bg_start_backend_slot() {
         case "$backend_workers" in
             ''|*[!0-9]*|0) backend_workers=1 ;;
         esac
-        server_entry=(uvicorn server.main:app --host "$host" --port "$port" --workers "$backend_workers")
+        server_entry=(python -m uvicorn server.main:app --host "$host" --port "$port" --workers "$backend_workers")
         log_info "启动 backend-${slot} (prod, :${port}, workers=${backend_workers})..."
     fi
     (
@@ -348,9 +348,7 @@ bg_start_backend_slot() {
             export DEBUG=false
             playwright_export_env
         fi
-        nohup "$(resolve_uv)" run $(backend_uv_extra_args) "${server_entry[@]}" \
-            > "$(bg_backend_log_file "$slot")" 2>&1 &
-        echo $! >"$pidf"
+        _backend_nohup "$(bg_backend_log_file "$slot")" "$pidf" "${server_entry[@]}"
     )
     if ! bg_wait_health_on_port "$port" "$BACKEND_START_TIMEOUT"; then
         local _bg_pid _bg_log

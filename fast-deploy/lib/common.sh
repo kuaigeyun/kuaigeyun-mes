@@ -3172,6 +3172,38 @@ backend_venv_python() {
     echo "$py"
 }
 
+# Windows Git Bash + pip 安装的 uv：`uv run` 会走 trampoline，在 Roaming Scripts / 部分盘符路径下失败。
+# 与 11-04 部署脚本无关；以前能启动多为独立 uv.exe 或 PATH 未混 Linux 版。sync 后直调 .venv Python 等价于旧行为。
+_backend_nohup() {
+    local logfile="$1" pidfile="$2"
+    shift 2
+    local vpy
+    if is_windows_gitbash && vpy="$(backend_venv_python)"; then
+        nohup "$vpy" "$@" >>"$logfile" 2>&1 &
+    else
+        nohup "$(resolve_uv)" run $(backend_uv_extra_args) "$@" >>"$logfile" 2>&1 &
+    fi
+    echo $! >"$pidfile"
+}
+
+backend_run_python() {
+    local vpy
+    if is_windows_gitbash && vpy="$(backend_venv_python)"; then
+        "$vpy" "$@"
+    else
+        "$(resolve_uv)" run $(backend_uv_extra_args) "$@"
+    fi
+}
+
+backend_run_python_no_sync() {
+    local vpy
+    if is_windows_gitbash && vpy="$(backend_venv_python)"; then
+        "$vpy" "$@"
+    else
+        "$(resolve_uv)" run --no-sync $(backend_uv_extra_args) "$@"
+    fi
+}
+
 # glibc 多 arena 收敛：降低 CPython 多线程下 RSS 虚高（生产 API / Worker 启动路径唯一出口）
 export_production_malloc_tuning() {
     export MALLOC_ARENA_MAX="${MALLOC_ARENA_MAX:-2}"
@@ -4223,7 +4255,7 @@ ensure_sensitive_lexicon_pack() {
     (
         cd "$BACKEND_DIR"
         export PYTHONPATH="$BACKEND_DIR/src"
-        "$(resolve_uv)" run python scripts/pack_sensitive_words.py
+        backend_run_python python scripts/pack_sensitive_words.py
     ) || {
         log_error "生成 lexicon.pack 失败。检查出网或手动执行: cd riveredge-backend && uv run python scripts/pack_sensitive_words.py"
         return 1
@@ -4353,21 +4385,10 @@ cmd_migrate() {
             export LOG_LEVEL=INFO
         fi
         # --no-sync：deps 已 sync；并显式带上当前 UV_INDEX_URL，避免旧脚本/环境残留阿里云
-        local _migrate_py _use_venv=0
-        if _migrate_py="$(backend_venv_python)"; then
-            _use_venv=1
-            log_info ".venv python -m aerich.cli upgrade（绕过 uv run trampoline）"
-        else
-            _migrate_py="$(resolve_uv)"
-            log_info "uv run python -m aerich.cli upgrade（no-sync, index=${UV_INDEX_URL:-unset}）"
-        fi
+        log_info "aerich upgrade（no-sync, index=${UV_INDEX_URL:-unset}；Windows 直调 .venv python）"
         export PYTHONUNBUFFERED=1 AERICH_MIGRATE=1
         export UV_INDEX_URL="${UV_INDEX_URL:-https://pypi.tuna.tsinghua.edu.cn/simple/}"
-        if [ "$_use_venv" = "1" ]; then
-            "$_migrate_py" -m aerich.cli upgrade
-        else
-            "$_migrate_py" run --no-sync python -m aerich.cli upgrade
-        fi
+        backend_run_python_no_sync python -m aerich.cli upgrade
     ) || { log_error "数据库迁移失败"; DEPLOY_SPECIAL_DEPS_QUIET="${_prev_quiet}"; exit 1; }
     if deploy_opt_kuaiai_vector_enabled; then
         ensure_kuaiai_vector_schema || { DEPLOY_SPECIAL_DEPS_QUIET="${_prev_quiet}"; exit 1; }
@@ -5010,9 +5031,8 @@ start_backend_dev() {
         cd "$BACKEND_DIR"
         export PYTHONPATH="$BACKEND_DIR/src"
         export SETUPTOOLS_EGG_INFO_DIR="$LOGS_DIR"
-        nohup "$(resolve_uv)" run $(backend_uv_extra_args) $(backend_dev_server_entry) \
-            > "$LOGS_DIR/backend.log" 2>&1 &
-        echo $! > "$LOGS_DIR/backend.pid"
+        _backend_nohup "$LOGS_DIR/backend.log" "$LOGS_DIR/backend.pid" \
+            python scripts/run_dev_server.py
     )
     local retries=0
     while [ $retries -lt "$BACKEND_START_TIMEOUT" ]; do
@@ -5032,15 +5052,13 @@ start_worker_dev() {
         cd "$BACKEND_DIR"
         export PYTHONPATH="$BACKEND_DIR/src"
         export SETUPTOOLS_EGG_INFO_DIR="$LOGS_DIR"
-        nohup "$(resolve_uv)" run $(backend_uv_extra_args) taskiq worker core.tasks.taskiq_app:broker \
+        _backend_nohup "$LOGS_DIR/worker.log" "$LOGS_DIR/worker.pid" \
+            python -m taskiq worker core.tasks.taskiq_app:broker \
             --workers "$TASKIQ_WORKERS" \
-            core.tasks.taskiq_app core.tasks.ai_tasks core.tasks.worker_bootstrap core.tasks.data_backup_handlers \
-            > "$LOGS_DIR/worker.log" 2>&1 &
-        echo $! > "$LOGS_DIR/worker.pid"
-        nohup "$(resolve_uv)" run $(backend_uv_extra_args) taskiq scheduler core.tasks.taskiq_app:scheduler \
-            core.tasks.taskiq_app \
-            > "$LOGS_DIR/scheduler.log" 2>&1 &
-        echo $! > "$LOGS_DIR/scheduler.pid"
+            core.tasks.taskiq_app core.tasks.ai_tasks core.tasks.worker_bootstrap core.tasks.data_backup_handlers
+        _backend_nohup "$LOGS_DIR/scheduler.log" "$LOGS_DIR/scheduler.pid" \
+            python -m taskiq scheduler core.tasks.taskiq_app:scheduler \
+            core.tasks.taskiq_app
     )
     log_ok "Taskiq 已启动"
 }
@@ -5098,10 +5116,9 @@ start_backend_prod() {
         case "$backend_workers" in
             ''|*[!0-9]*|0) backend_workers=1 ;;
         esac
-        nohup "$(resolve_uv)" run $(backend_uv_extra_args) uvicorn server.main:app \
-            --host 127.0.0.1 --port "$BACKEND_PORT" --workers "$backend_workers" \
-            > "$LOGS_DIR/backend.log" 2>&1 &
-        echo $! > "$LOGS_DIR/backend.pid"
+        _backend_nohup "$LOGS_DIR/backend.log" "$LOGS_DIR/backend.pid" \
+            python -m uvicorn server.main:app \
+            --host 127.0.0.1 --port "$BACKEND_PORT" --workers "$backend_workers"
     )
     log_info "等待后端就绪（最多 ${BACKEND_START_TIMEOUT}s，首次启动可能较慢）..."
     if ! wait_for_backend_health; then
@@ -5126,12 +5143,11 @@ start_worker_prod() {
             export PYTHONPATH="$BACKEND_DIR/src"
             playwright_export_env
             export_production_malloc_tuning
-            nohup "$(resolve_uv)" run $(backend_uv_extra_args) taskiq worker --app-dir src \
+            _backend_nohup "$LOGS_DIR/worker.log" "$LOGS_DIR/worker.pid" \
+                python -m taskiq worker --app-dir src \
                 --workers "$TASKIQ_WORKERS" \
                 core.tasks.taskiq_app:broker \
-                core.tasks.taskiq_app core.tasks.ai_tasks core.tasks.worker_bootstrap core.tasks.data_backup_handlers \
-                > "$LOGS_DIR/worker.log" 2>&1 &
-            echo $! > "$LOGS_DIR/worker.pid"
+                core.tasks.taskiq_app core.tasks.ai_tasks core.tasks.worker_bootstrap core.tasks.data_backup_handlers
         )
         wait_taskiq_service_ready "Worker" "$LOGS_DIR/worker.pid" "$LOGS_DIR/worker.log" \
             'Taskiq worker 已注册任务|Starting [0-9]+ worker processes' || exit 1
@@ -5148,11 +5164,10 @@ start_worker_prod() {
             export PYTHONPATH="$BACKEND_DIR/src"
             playwright_export_env
             export_production_malloc_tuning
-            nohup "$(resolve_uv)" run $(backend_uv_extra_args) taskiq scheduler --app-dir src \
+            _backend_nohup "$LOGS_DIR/scheduler.log" "$LOGS_DIR/scheduler.pid" \
+                python -m taskiq scheduler --app-dir src \
                 core.tasks.taskiq_app:scheduler \
-                core.tasks.taskiq_app \
-                > "$LOGS_DIR/scheduler.log" 2>&1 &
-            echo $! > "$LOGS_DIR/scheduler.pid"
+                core.tasks.taskiq_app
         )
         wait_taskiq_service_ready "Scheduler" "$LOGS_DIR/scheduler.pid" "$LOGS_DIR/scheduler.log" \
             'Startup completed|Starting scheduler' || exit 1
