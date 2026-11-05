@@ -19003,6 +19003,10 @@ export default {
     '采购订单下推预付付款单对齐付款单表单',
   'pages.dashboard.updateLog.entries.purchase-order-prepayment-payment-form-r01.description':
     '从采购订单创建预付付款单的预览改为与付款单取单一致的字段布局，可填写付款日期、方式、付款账户与备注，并带出订单预付款账户。',
+  'pages.dashboard.updateLog.entries.fast-deploy-windows-install-scripts-r01.title':
+    'Windows 部署依赖安装脚本修复',
+  'pages.dashboard.updateLog.entries.fast-deploy-windows-install-scripts-r01.description':
+    '修复 PowerShell 5.1 下 install-component.ps1 因 UTF-8 无 BOM 无法解析的问题，并更新 Python/uv/PostgreSQL 国内下载源与版本回退，LibreOffice 走同一 winget 备用源安装。',
   'pages.dashboard.updateLog.entries.payment-application-pull-multi-supplier-r01.title':
     '付款申请取单支持同供应商多选',
   'pages.dashboard.updateLog.entries.payment-application-pull-multi-supplier-r01.description':

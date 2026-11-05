@@ -44,6 +44,7 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+<<<<<<< HEAD
     id: 'operation-node-switch-means-allow-jump-r01',
     date: '2026-11-05',
     type: 'fix',
@@ -58,6 +59,14 @@ export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
     titleKey: 'pages.dashboard.updateLog.entries.reporting-unqualified-budget-gate-r01.title',
     descriptionKey:
       'pages.dashboard.updateLog.entries.reporting-unqualified-budget-gate-r01.description',
+=======
+    id: 'fast-deploy-windows-install-scripts-r01',
+    date: '2026-11-05',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.fast-deploy-windows-install-scripts-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.fast-deploy-windows-install-scripts-r01.description',
+>>>>>>> 5f9690fc5f963936988f58698ceee4b4b12ee94d
   },
   {
     id: 'nc-ledger-reporting-source-hint-r01',

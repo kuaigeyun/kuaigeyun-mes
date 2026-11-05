@@ -1,7 +1,7 @@
 {
   "scripts": {
     "node": {
-      "windows": "winget install OpenJS.NodeJS.LTS --accept-package-agreements",
+      "windows": "fast-deploy：windows/install-component.ps1（国内 Node 镜像 MSI/便携包，华为 winget 源兜底）",
       "linux": "sudo apt update && sudo apt install -y nodejs npm || sudo dnf install -y nodejs npm",
       "ubuntu22": "fast-deploy：install_node_nodesource_deb（USE_MIRROR=1 时清华/华为优先，官方兜底）",
       "debian": "fast-deploy 在 Debian 上由 install_node_nodesource_deb 安装（USE_MIRROR=1 时国内源优先）",
@@ -9,7 +9,7 @@
       "fedora": "fast-deploy 在 Fedora 上由 install_node_nodesource_rpm 安装（USE_MIRROR=1 时国内源优先）"
     },
     "python": {
-      "windows": "winget install Python.Python.3.12 --accept-package-agreements",
+      "windows": "fast-deploy：windows/install-component.ps1（npmmirror/华为云安装包，多版本回退）",
       "linux": "sudo apt install -y python3.12 python3.12-venv python3-pip || sudo dnf install -y python3.12",
       "ubuntu22": "sudo rm -f /etc/apt/sources.list.d/caddy-stable.list 2>/dev/null; sudo apt update && sudo apt install -y software-properties-common && sudo add-apt-repository -y ppa:deadsnakes/ppa && sudo apt update && sudo apt install -y python3.12 python3.12-venv && curl -sS https://bootstrap.pypa.io/get-pip.py | python3.12",
       "debian": "sudo apt update && sudo apt install -y python3.12 python3.12-venv || sudo apt install -y python3 python3-venv python3-pip",
@@ -17,7 +17,7 @@
       "fedora": "fast-deploy 在 Fedora 上由 install_python_rhel 安装"
     },
     "uv": {
-      "windows": "powershell -c \"irm https://astral.sh/uv/install.ps1 | iex\"",
+      "windows": "fast-deploy：windows/install-component.ps1（清华 PyPI pip 优先，GitHub 加速便携包）",
       "linux": "curl -LsSf https://astral.sh/uv/install.sh | sh",
       "ubuntu22": "curl -LsSf https://astral.sh/uv/install.sh | sh",
       "debian": "fast-deploy 由 install_uv_shell 安装（官方脚本 + ghproxy 备用）",
@@ -25,7 +25,7 @@
       "fedora": "fast-deploy 由 install_uv_shell 安装（官方脚本 + ghproxy 备用）"
     },
     "postgresql": {
-      "windows": "winget install PostgreSQL.PostgreSQL --accept-package-agreements",
+      "windows": "fast-deploy：windows/install-component.ps1（EDB 16.10 等直链，winget 兜底）",
       "linux": "sudo apt install -y postgresql postgresql-contrib || sudo dnf install -y postgresql-server postgresql-contrib",
       "ubuntu22": "fast-deploy：已装则复用；系统源 PG≥15 直接 apt；否则 PGDG 装 15（USE_MIRROR=1 走阿里云）",
       "debian": "fast-deploy：已装则复用；系统源 PG≥15 直接 apt；否则 PGDG 装 15（USE_MIRROR=1 走阿里云）",
@@ -33,7 +33,7 @@
       "fedora": "fast-deploy 在 Fedora 上由 install_postgresql_pgdg_rhel 安装（已装则复用；USE_MIRROR=1 走阿里云）"
     },
     "caddy": {
-      "windows": "winget install -e --id CaddyServer.Caddy --accept-package-agreements --accept-source-agreements",
+      "windows": "fast-deploy：windows/install-component.ps1（GitHub 加速便携包至 fast-deploy/.tools/caddy）",
       "linux": "fast-deploy：优先系统源 apt/dnf install caddy，失败再官方源",
       "ubuntu22": "fast-deploy：优先 apt install caddy（系统源），失败再官方 Cloudsmith/国内镜像",
       "debian": "fast-deploy：优先 apt install caddy（系统源），失败再官方 Cloudsmith/国内镜像",
@@ -57,7 +57,7 @@
       "fedora": "sudo dnf install -y zbar libgomp mesa-libGL"
     },
     "libreoffice": {
-      "windows": "winget install -e --id TheDocumentFoundation.LibreOffice --accept-package-agreements",
+      "windows": "fast-deploy：windows/install-component.ps1（华为 winget 源 + 安装校验）",
       "linux": "sudo apt-get install -y libreoffice-writer libreoffice-calc libreoffice-impress || sudo dnf install -y libreoffice",
       "ubuntu22": "sudo apt-get update && sudo apt-get install -y libreoffice-writer libreoffice-calc libreoffice-impress libreoffice-java-common",
       "debian": "sudo apt-get update && sudo apt-get install -y libreoffice-writer libreoffice-calc libreoffice-impress libreoffice-java-common",
