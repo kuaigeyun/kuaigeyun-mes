@@ -244,9 +244,20 @@ function Test-UvReady {
     if (Get-Command uv -ErrorAction SilentlyContinue) { return $true }
     foreach ($p in @(
         "$env:USERPROFILE\.local\bin\uv.exe",
-        "$env:LOCALAPPDATA\Programs\Python\Python312\Scripts\uv.exe"
+        "$env:LOCALAPPDATA\Programs\Python\Python312\Scripts\uv.exe",
+        "$env:APPDATA\Python\Python312\Scripts\uv.exe"
     )) {
         if (Test-Path $p) { return $true }
+    }
+    foreach ($root in @(
+        (Join-Path $env:APPDATA 'Python'),
+        (Join-Path $env:LOCALAPPDATA 'Programs\Python')
+    )) {
+        if (-not (Test-Path $root)) { continue }
+        foreach ($dir in Get-ChildItem $root -Directory -Filter 'Python*' -ErrorAction SilentlyContinue) {
+            $exe = Join-Path $dir.FullName 'Scripts\uv.exe'
+            if (Test-Path $exe) { return $true }
+        }
     }
     return $false
 }

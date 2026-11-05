@@ -674,6 +674,10 @@ refresh_windows_path() {
     do
         [ -d "$p" ] && PATH="$p:$PATH"
     done
+    # pip install --user uv 默认 Scripts：%APPDATA%\Python\Python312\Scripts\uv.exe
+    for dir in "$APPDATA/Python"/Python*/Scripts; do
+        [ -d "$dir" ] && PATH="$dir:$PATH"
+    done
     for dir in "/c/Program Files/PostgreSQL/"*/bin; do
         [ -d "$dir" ] && PATH="$dir:$PATH"
     done
@@ -1194,6 +1198,28 @@ _uv_executable_usable() {
     "$bin" --version >/dev/null 2>&1
 }
 
+# Windows：pip --user 的 Scripts（Roaming\Python\Python*\Scripts）
+_windows_uv_scripts_dirs() {
+    local py scripts
+    for py in python python3 py; do
+        command -v "$py" >/dev/null 2>&1 || continue
+        if [ "$py" = py ]; then
+            scripts="$(py -3.12 -c "import os, site; print(os.path.join(site.USER_BASE, 'Scripts'))" 2>/dev/null || true)"
+        else
+            scripts="$("$py" -c "import os, site; print(os.path.join(site.USER_BASE, 'Scripts'))" 2>/dev/null || true)"
+        fi
+        case "$scripts" in
+            [A-Za-z]:*)
+                scripts="$(cygpath -u "$scripts" 2>/dev/null || echo "$scripts")"
+                ;;
+        esac
+        [ -n "$scripts" ] && [ -d "$scripts" ] && printf '%s\n' "$scripts"
+    done
+    for dir in "$APPDATA/Python"/Python*/Scripts; do
+        [ -d "$dir" ] && printf '%s\n' "$dir"
+    done
+}
+
 resolve_uv() {
     local found="" p home cand
     if [ -n "${RIVEREDGE_UV:-}" ] && _uv_executable_usable "${RIVEREDGE_UV}"; then
@@ -1210,6 +1236,14 @@ resolve_uv() {
                 return
             fi
         done
+        while IFS= read -r dir; do
+            [ -n "$dir" ] || continue
+            p="$dir/uv.exe"
+            if _uv_executable_usable "$p"; then
+                echo "$p"
+                return
+            fi
+        done < <(_windows_uv_scripts_dirs | awk '!seen[$0]++')
     fi
     if command -v uv >/dev/null 2>&1; then
         found="$(command -v uv)"
@@ -1415,6 +1449,7 @@ check_python() {
 }
 
 check_uv() {
+    is_windows_gitbash && refresh_windows_path
     local uv_bin
     uv_bin="$(resolve_uv)"
     if ! "$uv_bin" --version >/dev/null 2>&1; then echo "missing"; else echo "ok"; fi
