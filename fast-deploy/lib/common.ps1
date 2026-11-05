@@ -237,13 +237,10 @@ $env:PATH = Get-EnhancedPath
 function Get-InstallCommand([string]$component) {
     if (-not (Test-Path $script:InstallScriptsJson)) { return '' }
     $json = Get-Content $script:InstallScriptsJson -Raw | ConvertFrom-Json
-    $plat = 'windows'
-    if ($script:UseMirror -eq '1' -and $component -eq 'uv' -and $plat -eq 'windows') {
-        return 'python -m pip install --user uv -i https://pypi.tuna.tsinghua.edu.cn/simple/ --trusted-host pypi.tuna.tsinghua.edu.cn'
-    }
     if ($script:UseMirror -and $component -notin @('node', 'python', 'postgresql', 'caddy') -and $json.scripts_cn.$component) {
         return $json.scripts_cn.$component
     }
+    $plat = 'windows'
     $cmd = $json.scripts.$component.$plat
     if (-not $cmd) { $cmd = $json.scripts.$component.linux }
     return $cmd
@@ -255,22 +252,9 @@ function Resolve-Uv {
     if (Get-Command uv -ErrorAction SilentlyContinue) { return (Get-Command uv).Source }
     $candidates = @(
         "$env:USERPROFILE\.local\bin\uv.exe",
-        "$env:LOCALAPPDATA\Programs\Python\Python312\Scripts\uv.exe",
-        "$env:LOCALAPPDATA\Programs\Python\Python313\Scripts\uv.exe",
-        "$env:APPDATA\Python\Python312\Scripts\uv.exe",
-        "$env:APPDATA\Python\Python313\Scripts\uv.exe"
+        "$env:LOCALAPPDATA\Programs\Python\Python312\Scripts\uv.exe"
     )
     foreach ($p in $candidates) { if (Test-Path $p) { return $p } }
-    foreach ($root in @(
-        (Join-Path $env:APPDATA 'Python'),
-        (Join-Path $env:LOCALAPPDATA 'Programs\Python')
-    )) {
-        if (-not (Test-Path $root)) { continue }
-        foreach ($dir in Get-ChildItem $root -Directory -Filter 'Python*' -ErrorAction SilentlyContinue) {
-            $exe = Join-Path $dir.FullName 'Scripts\uv.exe'
-            if (Test-Path $exe) { return $exe }
-        }
-    }
     return 'uv'
 }
 
