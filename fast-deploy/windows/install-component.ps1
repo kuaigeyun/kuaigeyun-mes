@@ -62,12 +62,12 @@ function Get-GhProxyUrls([string]$Url) {
 function Invoke-CurlDownload([string]$Url, [string]$Dest, [int]$MaxTimeSeconds = 600) {
     $curl = Get-Command curl.exe -ErrorAction SilentlyContinue
     if (-not $curl) { return $false }
-    $args = @(
+    $curlArgs = @(
         '-fsSL', '--connect-timeout', '15', '--max-time', "$MaxTimeSeconds",
         '-A', 'riveredge-fast-deploy',
         '-L', '-o', $Dest, $Url
     )
-    & $curl.Source @args
+    & $curl.Source @curlArgs
     if ($LASTEXITCODE -ne 0) { return $false }
     if (-not (Test-Path $Dest)) { return $false }
     return ((Get-Item $Dest).Length -gt 0)
@@ -358,9 +358,9 @@ function Install-NodeMsi([string]$Ver, [bool]$Mirror) {
         @('/i', $msi, '/qn', 'ADDLOCAL=ALL', 'ALLUSERS=2', 'MSIINSTALLPERUSER=1'),
         @('/i', $msi, '/qn', 'ADDLOCAL=ALL')
     )
-    foreach ($args in $argSets) {
-        Write-Info "MSI install: $($args -join ' ')"
-        $proc = Start-Process -FilePath 'msiexec.exe' -ArgumentList $args -Wait -PassThru
+    foreach ($msiArgs in $argSets) {
+        Write-Info "MSI install: $($msiArgs -join ' ')"
+        $proc = Start-Process -FilePath 'msiexec.exe' -ArgumentList $msiArgs -Wait -PassThru
         if ($proc.ExitCode -eq 0) { return $true }
         Write-Info "MSI exit $($proc.ExitCode) (1603 = permission/conflict; will try next method)"
     }
@@ -724,7 +724,7 @@ function Install-PostgresqlEdb {
     }
 
     Write-Info "silent PostgreSQL install (port $port)..."
-    $args = @(
+    $installerArgs = @(
         '--mode', 'unattended',
         '--unattendedmodeui', 'none',
         '--superpassword', $superpass,
@@ -732,7 +732,7 @@ function Install-PostgresqlEdb {
         '--install_runtimes', '1',
         '--enable_acledit', '0'
     )
-    $proc = Start-Process -FilePath $exe -ArgumentList $args -Wait -PassThru
+    $proc = Start-Process -FilePath $exe -ArgumentList $installerArgs -Wait -PassThru
     if ($proc.ExitCode -ne 0) {
         throw "PostgreSQL installer failed (exit $($proc.ExitCode)). Try running Git Bash as Administrator."
     }
