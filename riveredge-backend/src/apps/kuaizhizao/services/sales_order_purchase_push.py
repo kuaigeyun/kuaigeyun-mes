@@ -273,6 +273,9 @@ async def collect_sales_order_buy_push_lines(
 ) -> Tuple[List[Dict[str, Any]], Dict[int, Decimal]]:
     """返回可下推行与 material 占用映射。"""
     from apps.master_data.models.material import Material
+    from apps.master_data.services.sync_association_service import (
+        canonicalize_business_unit_name,
+    )
 
     selected: Optional[set[int]] = None
     if selected_item_ids is not None:
@@ -380,10 +383,11 @@ async def collect_sales_order_buy_push_lines(
                 ),
                 "material_spec": getattr(it, "material_spec", None)
                 or (getattr(material, "specification", None) if material else None),
-                "unit": str(
+                "unit": await canonicalize_business_unit_name(
+                    tenant_id,
                     getattr(it, "material_unit", None)
-                    or (material.base_unit if material else None)
-                    or "件"
+                    or (material.base_unit if material else None),
+                    default="件",
                 ),
                 "quantity": qty,
                 "pushed_quantity": pushed_by_material.get(mid, Decimal("0")),

@@ -279,7 +279,10 @@ def _resolve_material_snapshot_fields(
     material: Optional[Any],
     item_data: Any,
 ) -> tuple[str, str, str, Optional[str]]:
-    """从明细入参 + 主数据解析物料快照（编码/名称/单位/规格）。空值才回填，不覆盖已有值。"""
+    """从明细入参 + 主数据解析物料快照（编码/名称/单位/规格）。空值才回填，不覆盖已有值。
+
+    注意：单位可能仍是编码；落库前须再经 `_canonical_material_unit` 转成名称。
+    """
     code = str(getattr(item_data, "material_code", None) or "").strip()
     name = str(getattr(item_data, "material_name", None) or "").strip()
     unit = str(getattr(item_data, "material_unit", None) or "").strip()
@@ -296,6 +299,27 @@ def _resolve_material_snapshot_fields(
         if not (str(spec or "").strip()):
             spec = getattr(material, "specification", None)
     return code, name, unit or "pcs", spec
+
+
+async def _canonical_material_unit(
+    tenant_id: int,
+    *,
+    unit: Any = None,
+    material: Any = None,
+    default: str = "个",
+) -> str:
+    """单据明细写入单位：统一为目录名称（禁止直接落 base_unit 编码）。"""
+    from apps.master_data.services.sync_association_service import (
+        canonicalize_business_unit_name,
+        material_snapshot_unit_name,
+    )
+
+    text = str(unit or "").strip()
+    if text:
+        return await canonicalize_business_unit_name(tenant_id, text, default=default)
+    if material is not None:
+        return await material_snapshot_unit_name(tenant_id, material, default=default)
+    return default
 
 
 def _build_sales_return_item_response(item: Any) -> SalesReturnItemResponse:
@@ -743,7 +767,9 @@ async def _hydrate_item_material_snapshot(tenant_id: int, items: List[Any]) -> N
             item.material_name = str(fallback_name or "")
             changed = True
         if not str(getattr(item, "material_unit", "") or "").strip():
-            item.material_unit = str(getattr(material, "base_unit", None) or "pcs")
+            item.material_unit = await _canonical_material_unit(
+                tenant_id, material=material, default="个"
+            )
             changed = True
 
         if changed:
@@ -2251,7 +2277,11 @@ class ProductionPickingService(AppBaseService[ProductionPicking]):
                     material_code=str(item_data.material_code or material.main_code or ""),
                     material_name=str(item_data.material_name or material.name or ""),
                     material_spec=item_data.material_spec or getattr(material, "specification", None),
-                    material_unit=str(item_data.material_unit or material.base_unit or "个"),
+                    material_unit=await _canonical_material_unit(
+                        tenant_id,
+                        unit=item_data.material_unit,
+                        material=material,
+                    ),
                     **_document_line_dual_quantity_write_kwargs(item_data),
                     required_quantity=req_qty,
                     picked_quantity=Decimal("0"),
@@ -4152,7 +4182,9 @@ class ProductionPickingService(AppBaseService[ProductionPicking]):
                         {
                             "material_code": str(getattr(mat, "main_code", "") or ""),
                             "material_name": str(getattr(mat, "name", "") or ""),
-                            "material_unit": str(getattr(mat, "base_unit", "") or "个"),
+                            "material_unit": await _canonical_material_unit(
+                                tenant_id, material=mat
+                            ),
                         },
                     )
                     issued_so_far = issued_by_material.get(material_id, Decimal("0"))
@@ -4201,6 +4233,9 @@ class ProductionPickingService(AppBaseService[ProductionPicking]):
                 serial_numbers_json = json.dumps(serial_numbers) if serial_numbers else None
 
                 meta = meta_by_material.get(material_id, {})
+                line_unit = getattr(line, "material_unit", None)
+                if line_unit is None and isinstance(line, dict):
+                    line_unit = line.get("material_unit")
                 await ProductionPickingItem.create(
                     tenant_id=tenant_id,
                     picking_id=picking.id,
@@ -4209,7 +4244,10 @@ class ProductionPickingService(AppBaseService[ProductionPicking]):
                     material_id=material_id,
                     material_code=str(getattr(line, "material_code", "") or line.get("material_code", "") or meta.get("material_code", "")),
                     material_name=str(getattr(line, "material_name", "") or line.get("material_name", "") or meta.get("material_name", "")),
-                    material_unit=str(getattr(line, "material_unit", "") or line.get("material_unit", "") or meta.get("material_unit", "个")),
+                    material_unit=await _canonical_material_unit(
+                        tenant_id,
+                        unit=line_unit or meta.get("material_unit"),
+                    ),
                     required_quantity=issue_qty,
                     picked_quantity=Decimal("0"),
                     remaining_quantity=issue_qty,
@@ -5741,7 +5779,11 @@ class FinishedGoodsReceiptService(AppBaseService[FinishedGoodsReceipt]):
                         material_code=item_data.material_code,
                         material_name=item_data.material_name,
                         material_spec=getattr(item_data, 'material_spec', None) or enriched[0].get("material_spec"),
-                        material_unit=item_data.material_unit,
+                        material_unit=await _canonical_material_unit(
+                            tenant_id,
+                            unit=item_data.material_unit,
+                            material=material,
+                        ),
                         **snap,
                         **_document_line_dual_quantity_write_kwargs(item_data),
                         receipt_quantity=item_data.receipt_quantity,
@@ -5933,7 +5975,11 @@ class FinishedGoodsReceiptService(AppBaseService[FinishedGoodsReceipt]):
                         material_name=item_data.material_name,
                         material_spec=getattr(item_data, "material_spec", None)
                         or enriched[0].get("material_spec"),
-                        material_unit=item_data.material_unit,
+                        material_unit=await _canonical_material_unit(
+                            tenant_id,
+                            unit=item_data.material_unit,
+                            material=material,
+                        ),
                         **snap,
                         receipt_quantity=item_data.receipt_quantity,
                         qualified_quantity=item_data.qualified_quantity,
@@ -6090,7 +6136,11 @@ class FinishedGoodsReceiptService(AppBaseService[FinishedGoodsReceipt]):
                         material_name=item_data.material_name,
                         material_spec=getattr(item_data, "material_spec", None)
                         or enriched[0].get("material_spec"),
-                        material_unit=item_data.material_unit,
+                        material_unit=await _canonical_material_unit(
+                            tenant_id,
+                            unit=item_data.material_unit,
+                            material=material,
+                        ),
                         **snap,
                         **_document_line_dual_quantity_write_kwargs(item_data),
                         receipt_quantity=qty,
@@ -6776,6 +6826,7 @@ class FinishedGoodsReceiptService(AppBaseService[FinishedGoodsReceipt]):
             max_allowed(Decimal(str(max_qty)), receipt_pct)
         )
         pending = max(0.0, max_with_tolerance - received)
+        # FQC 合格余量只约束「确认入库」，不得夹死待入库单可创建额度（末道自动入库/工单下推建单）。
         fqc_qualified_remaining: Optional[float] = None
         from apps.kuaizhizao.services.inspection_policy_service import (
             get_fqc_inbound_remaining_quantity,
@@ -6793,8 +6844,6 @@ class FinishedGoodsReceiptService(AppBaseService[FinishedGoodsReceipt]):
                 exclude_receipt_id=exclude_finished_receipt_id,
             )
             fqc_qualified_remaining = float(fqc_remaining)
-            if fqc_qualified_remaining >= 0:
-                pending = min(pending, fqc_qualified_remaining)
 
         return {
             "planned": planned,
@@ -6827,15 +6876,6 @@ class FinishedGoodsReceiptService(AppBaseService[FinishedGoodsReceipt]):
         )
         pending = quota["pending"]
         if pending <= 0:
-            fqc_rem = quota.get("fqc_qualified_remaining")
-            if (
-                fqc_rem is not None
-                and float(fqc_rem) <= 0
-                and float(quota.get("received") or 0) <= 0
-            ):
-                raise BusinessLogicError(
-                    "须先完成成品检验并产生合格数量后，才能下推成品入库"
-                )
             raise BusinessLogicError(
                 f"工单可入库数量已用尽（计划 {quota['planned']}，已入库 {quota['received']}），无法再次下推入库"
             )
@@ -6963,9 +7003,9 @@ class FinishedGoodsReceiptService(AppBaseService[FinishedGoodsReceipt]):
         """
         解析工单入库预览数量。
 
-        - 启用 FQC 时：参考数量为累计合格数；可下推按 FQC 合格余量（已扣入库）。
-        - 未启用 FQC 时：参考数量为累计合格/报工（建议余量 + 已入库）；可下推为建议余量。
-          （`suggested` 来自 `_resolve_work_order_suggested_receipt_quantity`，已扣已入库）
+        - 可下推（创建待入库单）按计划余量 ∩ 建议余量（报工/已有 FQC 合格余量），不因「尚未 FQC」清零。
+        - 启用 FQC 且已有合格数时：数量列优先展示累计合格；确认入库仍另受 FQC 余量约束。
+        - `suggested` 来自 `_resolve_work_order_suggested_receipt_quantity`（已扣已入库）。
         """
         from apps.kuaizhizao.services.inspection_policy_service import (
             resolve_inspection_policy,
@@ -6975,7 +7015,11 @@ class FinishedGoodsReceiptService(AppBaseService[FinishedGoodsReceipt]):
         planned = float(work_order.quantity or 0)
         received = float(quota["received"])
         pending = float(quota["pending"])
-        fqc_rem = quota.get("fqc_qualified_remaining")
+
+        remaining_suggested = max(0.0, float(suggested)) if suggested > 0 else 0.0
+        effective_pending = (
+            min(pending, remaining_suggested) if remaining_suggested > 0 else pending
+        )
 
         eff, _, _ = await resolve_inspection_policy(
             tenant_id, "fqc", material_id=int(work_order.product_id)
@@ -6988,19 +7032,16 @@ class FinishedGoodsReceiptService(AppBaseService[FinishedGoodsReceipt]):
                     int(work_order.product_id),
                 )
             )
-            reference_qty = qualified_total
-            if fqc_rem is not None and float(fqc_rem) > 0:
-                effective_pending = min(pending, float(fqc_rem))
+            if qualified_total > 0:
+                reference_qty = qualified_total
             else:
-                effective_pending = 0.0
+                reference_qty = (
+                    remaining_suggested + received if remaining_suggested > 0 else planned
+                )
         else:
-            remaining_suggested = max(0.0, float(suggested)) if suggested > 0 else 0.0
             # 展示累计产出（已下推 + 本批可下推），与「数量 / 已下推 / 可下推」三列语义一致
             reference_qty = (
                 remaining_suggested + received if remaining_suggested > 0 else planned
-            )
-            effective_pending = (
-                min(pending, remaining_suggested) if remaining_suggested > 0 else pending
             )
 
         receipt_qty = effective_pending if effective_pending > 0 else 0.0
@@ -7050,21 +7091,14 @@ class FinishedGoodsReceiptService(AppBaseService[FinishedGoodsReceipt]):
         )
         hint = None
         fqc_rem = quota.get("fqc_qualified_remaining")
-        # pending 已含 FQC 合格余量上限；received=0 且 fqc_rem=0 时是「缺检验」不是「已用尽」
-        if (
-            fqc_rem is not None
-            and float(fqc_rem) <= 0
-            and float(quota.get("received") or 0) <= 0
-        ):
-            hint = "须先完成成品检验且存在合格数量后才能下推入库"
-        elif pending <= 0:
+        if pending <= 0:
             hint = "工单可入库数量已用尽，无法再取单入库"
         elif effective_pending <= 0 and suggested <= 0:
             hint = "暂无质检合格或末道已审报工数量，请手工填写入库数量"
         elif fqc_rem is not None and float(fqc_rem) <= 0:
-            hint = f"可创建待入库单（最多 {pending}）；须先完成成品检验后才能确认入库"
+            hint = f"可创建待入库单（最多 {effective_pending}）；须先完成成品检验后才能确认入库"
         elif fqc_rem is not None:
-            confirmable = min(pending, float(fqc_rem))
+            confirmable = min(effective_pending, float(fqc_rem))
             hint = f"可创建待入库单（最多 {effective_pending}）；确认入库须 FQC 合格剩余 {confirmable}"
 
         material = await Material.get_or_none(
@@ -7072,7 +7106,7 @@ class FinishedGoodsReceiptService(AppBaseService[FinishedGoodsReceipt]):
             id=work_order.product_id,
             deleted_at__isnull=True,
         )
-        material_unit = (getattr(material, "base_unit", None) or "个") if material else "个"
+        material_unit = await _canonical_material_unit(tenant_id, material=material)
         line = InboundCreatePreviewLine(
             material_id=int(work_order.product_id),
             material_code=(getattr(material, "main_code", None) or getattr(material, "code", None) or work_order.product_code or ""),
@@ -7242,7 +7276,9 @@ class FinishedGoodsReceiptService(AppBaseService[FinishedGoodsReceipt]):
                         item_data=item_data,
                         count=1,
                     )
-            material_unit = (getattr(material, "base_unit", None) or "个") if material else "个"
+            material_unit = await _canonical_material_unit(
+                tenant_id, material=material
+            )
             from apps.master_data.services.material_batch_service import MaterialBatchService
 
             item_expiry_date = None
@@ -11038,6 +11074,11 @@ class PurchaseReceiptService(AppBaseService[PurchaseReceipt]):
                     item_dict["material_name"] = str(material.name or "").strip()
                 if not item_dict.get("material_code") or not item_dict.get("material_name"):
                     raise ValidationError(f"物料 {item_data.material_id} 缺少编码或名称")
+                item_dict["material_unit"] = await _canonical_material_unit(
+                    tenant_id,
+                    unit=item_dict.get("material_unit"),
+                    material=material,
+                )
                 batch_no = await ensure_batch_no_for_item(
                     tenant_id=tenant_id,
                     material=material,
@@ -19007,9 +19048,16 @@ class OtherOutboundService(AppBaseService[OtherOutbound]):
                         resolve_material_inventory_unit,
                     )
 
-                    item_dict["material_unit"] = (
-                        resolve_material_inventory_unit(material)
-                        or str(material.base_unit or "").strip()
+                    item_dict["material_unit"] = await _canonical_material_unit(
+                        tenant_id,
+                        unit=resolve_material_inventory_unit(material),
+                        material=material,
+                    )
+                else:
+                    item_dict["material_unit"] = await _canonical_material_unit(
+                        tenant_id,
+                        unit=item_dict.get("material_unit"),
+                        material=material,
                     )
                 if not item_dict.get("material_code") or not item_dict.get("material_name"):
                     raise ValidationError(f"物料 {item_data.material_id} 缺少编码或名称")

@@ -1405,7 +1405,7 @@ class ProcessInspectionService(AppBaseService[ProcessInspection]):
                     material_code=wf["material_code"],
                     material_name=wf["material_name"],
                     material_spec=wf["material_spec"],
-                    material_unit=(getattr(mat, "base_unit", None) or "个") if mat else await _resolve_material_base_unit(tenant_id, wf["material_id"]),
+                    material_unit=await _resolve_material_base_unit(tenant_id, wf["material_id"]),
                     batch_number=wf["batch_number"],
                     inspection_quantity=inspection_quantity,
                     qualified_quantity=qualified_quantity,

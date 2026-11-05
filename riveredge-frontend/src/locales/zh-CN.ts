@@ -14890,8 +14890,8 @@ export default {
   'app.kuaizhizao.workOrder.pull.selectComputation': '请选择{{source}}',
   'app.kuaizhizao.workOrder.push.selectSplitChild': '已拆分主工单不可下推，请勾选拆分子工单',
   'app.kuaizhizao.workOrder.push.outboundStatusBlocked': '仅「已下达 / 执行中」工单可下推领料出库',
-  'app.kuaizhizao.workOrder.push.inboundStatusBlocked': '仅「已完成」工单可下推成品入库',
-  'app.kuaizhizao.workOrder.push.productionReturnStatusBlocked': '仅「已完成」工单可下推生产退料',
+  'app.kuaizhizao.workOrder.push.inboundStatusBlocked': '仅「执行中 / 已完成」工单可下推成品入库',
+  'app.kuaizhizao.workOrder.push.productionReturnStatusBlocked': '仅「执行中 / 已完成」工单可下推生产退料',
   'app.kuaizhizao.workOrder.push.finishedGoodsInspection': '从工单创建成品检验单',
   'app.kuaizhizao.workOrder.push.fqcStatusBlocked': '仅「已下达 / 执行中 / 已完成」工单可下推成品检验',
   'app.kuaizhizao.workOrder.push.fqcNoPermission': '无成品检验单创建权限',
@@ -34019,6 +34019,14 @@ export default {
     '成品检验下推入库可选库位',
   'pages.dashboard.updateLog.entries.fqc-push-inbound-location-r01.description':
     '成品检验确认下推入库时须选择仓库与库位（仓下已有库位时），与采购入库下推一致，避免提交后提示「请选择入库库位」。',
+  'pages.dashboard.updateLog.entries.business-unit-name-write-path-r01.title':
+    '质检入库等单据单位改存名称',
+  'pages.dashboard.updateLog.entries.business-unit-name-write-path-r01.description':
+    '质检、成品/半成品入库、采购入库、生产领料、其他出库、不良品处置、采购申请/下推、需求运算等写路径落单位目录名称，不再把物料基础单位编码抄进单据；并回填质检/入出库/销采等历史仍存编码的明细。列表直接展示名称，不做编码对照翻译。',
+  'pages.dashboard.updateLog.entries.wo-push-finished-goods-fqc-create-r01.title':
+    '工单下推成品入库未生成修复',
+  'pages.dashboard.updateLog.entries.wo-push-finished-goods-fqc-create-r01.description':
+    '启用成品检验时，工单下推/末道报工自动入库不再因尚无 FQC 合格数把可创建额度夹成 0；可先生成待入库单，确认入库仍须检验合格。工单工具栏下推成品入库状态与后端对齐为执行中或已完成。',
   'pages.dashboard.updateLog.entries.sync-run-outcome-unify-r01.title':
     '同步结果语义全入口统一',
   'pages.dashboard.updateLog.entries.sync-run-outcome-unify-r01.description':

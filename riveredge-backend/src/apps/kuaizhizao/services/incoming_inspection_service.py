@@ -1605,7 +1605,9 @@ class IncomingInspectionService(AppBaseService[IncomingInspection]):
                 "material_code": item.material_code,
                 "material_name": item.material_name,
                 "material_spec": getattr(mat, "specification", None) if mat else None,
-                "material_unit": getattr(mat, "base_unit", None) or "件" if mat else "件",
+                "material_unit": await _resolve_material_base_unit(
+                    tenant_id, item.material_id
+                ),
                 "inspection_quantity": item.quantity,
                 "qualified_quantity": 0,
                 "unqualified_quantity": 0,
@@ -2900,7 +2902,7 @@ class IncomingInspectionService(AppBaseService[IncomingInspection]):
                     material_code=material.material_code,
                     material_name=material.material_name,
                     material_spec=material.material_spec,
-                    material_unit=material.base_unit,
+                    material_unit=await _resolve_material_base_unit(tenant_id, material.id),
                     inspection_quantity=inspection_quantity,
                     qualified_quantity=qualified_quantity,
                     unqualified_quantity=unqualified_quantity,

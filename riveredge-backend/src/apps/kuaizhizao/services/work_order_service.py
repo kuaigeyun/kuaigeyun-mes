@@ -9293,6 +9293,9 @@ class WorkOrderService(AppBaseService[WorkOrder]):
         from apps.kuaizhizao.services.purchase_requisition_service import PurchaseRequisitionService
         from apps.kuaizhizao.utils.material_source_helper import resolve_material_purchase_line_unit_price
         from apps.master_data.models.material import Material
+        from apps.master_data.services.sync_association_service import (
+            canonicalize_business_unit_name,
+        )
         from core.utils.timezone_utils import resolve_business_datetime, to_site_date
 
         wo, lines = await self._collect_work_order_purchase_shortage_lines(
@@ -9317,13 +9320,18 @@ class WorkOrderService(AppBaseService[WorkOrder]):
             source_config = material.source_config if isinstance(material.source_config, dict) else {}
             supplier_id = source_config.get("default_supplier_id")
             unit_price = resolve_material_purchase_line_unit_price(material=material)
+            line_unit = await canonicalize_business_unit_name(
+                tenant_id,
+                row["material_unit"] or material.base_unit,
+                default="件",
+            )
             req_items.append(
                 PurchaseRequisitionItemCreate(
                     material_id=mid,
                     material_code=str(row["material_code"] or material.main_code or material.code or mid),
                     material_name=str(row["material_name"] or material.name or ""),
                     material_spec=getattr(material, "specification", None),
-                    unit=str(row["material_unit"] or material.base_unit or "件"),
+                    unit=line_unit,
                     quantity=Decimal(str(row["shortage_quantity"])),
                     suggested_unit_price=unit_price or Decimal(0),
                     required_date=today,

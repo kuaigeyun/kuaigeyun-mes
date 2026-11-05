@@ -9,6 +9,8 @@ from apps.kuaizhizao.services.warehouse_service import FinishedGoodsReceiptServi
 
 def test_inbound_quota_pending_not_capped_by_fqc_when_no_inspection():
     work_order = MagicMock(id=10, product_id=99, quantity=Decimal("2"))
+    tolerance = MagicMock()
+    tolerance.resolve_over_receipt_pct = AsyncMock(return_value=Decimal("0"))
 
     with patch(
         "apps.kuaizhizao.models.work_order.WorkOrder.get_or_none",
@@ -17,6 +19,9 @@ def test_inbound_quota_pending_not_capped_by_fqc_when_no_inspection():
         FinishedGoodsReceiptService,
         "_sum_work_order_inbound_quantity",
         new=AsyncMock(return_value=0.0),
+    ), patch(
+        "apps.kuaizhizao.utils.over_qty_tolerance.OverQtyToleranceResolver",
+        return_value=tolerance,
     ), patch(
         "apps.kuaizhizao.services.inspection_policy_service.resolve_inspection_policy",
         new=AsyncMock(return_value=("plan", 1, None)),
