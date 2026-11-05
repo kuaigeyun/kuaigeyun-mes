@@ -1368,23 +1368,52 @@ ensure_uv() {
     return 1
 }
 
+_caddy_executable_usable() {
+    local bin="$1"
+    [ -n "$bin" ] || return 1
+    [ -f "$bin" ] || return 1
+    if is_windows_gitbash && command -v file >/dev/null 2>&1; then
+        case "$(file -b "$bin" 2>/dev/null || true)" in
+            *ELF*|*Linux*) return 1 ;;
+        esac
+    fi
+    "$bin" version >/dev/null 2>&1
+}
+
 resolve_caddy() {
-    if [ -n "${RIVEREDGE_CADDY:-}" ] && [ -x "${RIVEREDGE_CADDY}" ]; then
+    local found="" cand bundled
+    if [ -n "${RIVEREDGE_CADDY:-}" ] && _caddy_executable_usable "${RIVEREDGE_CADDY}"; then
         echo "${RIVEREDGE_CADDY}"
         return
     fi
+    is_windows_gitbash && refresh_windows_path
+    # 先查 Windows 便携版，避免 PATH 里 FUNIDE_OA/env 等 Linux caddy 抢先
+    if is_windows_gitbash; then
+        for bundled in \
+            "$FAST_DEPLOY_DIR/.tools/caddy/caddy.exe" \
+            "$FAST_DEPLOY_DIR/.tools/caddy/caddy"
+        do
+            if _caddy_executable_usable "$bundled"; then
+                echo "$bundled"
+                return
+            fi
+        done
+    fi
     if command -v caddy >/dev/null 2>&1; then
-        command -v caddy
-        return
+        found="$(command -v caddy)"
     fi
-    local bundled="$FAST_DEPLOY_DIR/.tools/caddy/caddy"
-    if [ ! -x "$bundled" ]; then
-        bundled="$FAST_DEPLOY_DIR/.tools/caddy/caddy.exe"
-    fi
-    if [ -x "$bundled" ]; then
-        echo "$bundled"
-        return
-    fi
+    for cand in \
+        "${found}.exe" \
+        "$found" \
+        "$FAST_DEPLOY_DIR/.tools/caddy/caddy.exe" \
+        "$FAST_DEPLOY_DIR/.tools/caddy/caddy"
+    do
+        [ -n "$cand" ] || continue
+        if _caddy_executable_usable "$cand"; then
+            echo "$cand"
+            return
+        fi
+    done
     echo ""
 }
 
