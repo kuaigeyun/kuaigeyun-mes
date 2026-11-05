@@ -104,8 +104,10 @@ import {
   WarehouseShowAmountSwitch,
   appendWarehouseLineAmountColumns,
   buildWarehouseTotalAmountListColumn,
+  renderWarehouseAmountCell,
   useWarehouseShowAmount,
 } from '../shared/warehouseAmountDisplay';
+import { resolvePurchaseReceiptDisplayAmount } from '../../purchase-management/shared/purchaseOrderAmounts';
 import { buildDocumentAuditColumns } from '../../shared/documentAuditColumns';
 import { UNI_TABLE_MARKER_BADGE_COLUMN_DEFAULTS } from '../../../../../utils/uniTableLayoutColumns';
 import {
@@ -1709,6 +1711,13 @@ const InboundPage: React.FC<InboundHubPageProps> = ({
       minWidth: 110,
       uniTableKeepWidth: true,
       resizable: false,
+      render: (_dom: unknown, record: InboundOrder) =>
+        renderWarehouseAmountCell(
+          record.receipt_type === 'purchase'
+            ? resolvePurchaseReceiptDisplayAmount(record)
+            : record.total_amount,
+          'amount',
+        ),
     })),
     {
       title: t('app.kuaizhizao.warehouseInbound.col.receiptProgress'),
@@ -2377,9 +2386,13 @@ const InboundPage: React.FC<InboundHubPageProps> = ({
 
       <InboundQuickPullModals
         ref={quickPullRef}
-        onSuccess={() => {
+        onSuccess={(result) => {
           invalidateMenuBadgeCounts();
-    actionRef.current?.reload();
+          actionRef.current?.reload();
+          const editId = Number(result?.editPurchaseReceiptId);
+          if (Number.isFinite(editId) && editId > 0) {
+            handleEdit({ id: editId, receipt_type: 'purchase' } as InboundOrder);
+          }
         }}
       />
 

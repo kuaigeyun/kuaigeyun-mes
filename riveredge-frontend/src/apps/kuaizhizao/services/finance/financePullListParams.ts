@@ -5,4 +5,5 @@ export type FinancePullCandidateListParams = {
   keyword?: string;
   date_from?: string;
   date_to?: string;
+  supplier_id?: number;
 };

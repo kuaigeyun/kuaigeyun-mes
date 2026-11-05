@@ -13,6 +13,22 @@ export function mergeRecordMaps<T extends Record<number, unknown>>(
   return { ...base, ...overlay } as T;
 }
 
+/** 取单录入行数量：草稿反序列化可能误恢复为 dayjs/Date，须只保留非负有限数字 */
+export function sanitizePullEntryLineQuantities(
+  raw: Record<number, unknown> | Record<string, unknown> | undefined,
+): Record<number, number> {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+  const out: Record<number, number> = {};
+  for (const [key, value] of Object.entries(raw)) {
+    const lineId = Number(key);
+    if (!Number.isFinite(lineId) || lineId <= 0) continue;
+    if (dayjs.isDayjs(value) || value instanceof Date) continue;
+    const qty = Number(value);
+    if (Number.isFinite(qty) && qty >= 0) out[lineId] = qty;
+  }
+  return out;
+}
+
 export function draftDayjs(value: unknown, fallback = dayjs()): dayjs.Dayjs {
   const parsed = coerceFormDate(value);
   return parsed ?? fallback;

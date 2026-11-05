@@ -2175,6 +2175,7 @@ const PurchaseReturnsPage: React.FC = () => {
           void repriceUnlockedPurchaseDocumentLineIfNeeded(formRef.current, rowIndex, {
             asOfField: 'return_time',
             unitPriceField: 'unit_price',
+            trigger: 'quantity',
             supplierId: Number.isFinite(supplierId) && supplierId > 0 ? supplierId : undefined,
           });
         },

@@ -181,6 +181,18 @@ async def create_purchase_invoice(
                         invoice_code=str(invoice.invoice_code),
                         created_by=current_user.id,
                     )
+                if str(data.source_type).strip() == "purchase_order" and data.purchase_order_id:
+                    from apps.kuaizhizao.finance.services.purchase_order_finance_lifecycle import (
+                        link_purchase_invoice_to_order_receipt_payables,
+                    )
+
+                    await link_purchase_invoice_to_order_receipt_payables(
+                        tenant_id,
+                        purchase_order_id=int(data.purchase_order_id),
+                        invoice_id=invoice_id,
+                        invoice_code=str(invoice.invoice_code),
+                        created_by=current_user.id,
+                    )
                 if str(data.source_type).strip() == "purchase_receipt":
                     from apps.kuaizhizao.finance.services.purchase_receipt_line_finance_occupancy_service import (
                         record_purchase_receipt_invoice_occupancy,

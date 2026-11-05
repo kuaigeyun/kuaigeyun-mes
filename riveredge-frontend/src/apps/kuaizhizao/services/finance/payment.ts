@@ -62,6 +62,14 @@ export interface PaymentVoucher {
     repair_bank_flow?: { allowed?: boolean; reason?: string };
     print?: { allowed?: boolean; reason?: string };
   };
+  pull_lines?: Array<{
+    line_no: number;
+    source_type: string;
+    source_id: number;
+    source_code?: string;
+    amount: number;
+    max_amount?: number;
+  }>;
 }
 
 export type PaymentPullPreview = DocumentPushPreview & {
@@ -115,9 +123,91 @@ export type PaymentCreateData = {
   source_type?: 'payable' | 'payment_application';
   source_id?: number;
   source_ids?: number[];
+  pull_lines?: Array<{
+    source_type: string;
+    source_id: number;
+    source_code?: string;
+    amount: number;
+  }>;
 };
 
 const PAYMENT_API = '/apps/kuaizhizao/payments';
+
+function normalizePayableIdsForPull(payableIds: number[]): number[] {
+  const ordered: number[] = [];
+  const seen = new Set<number>();
+  for (const raw of payableIds) {
+    const id = Number(raw);
+    if (!Number.isFinite(id) || id <= 0 || seen.has(id)) continue;
+    seen.add(id);
+    ordered.push(id);
+  }
+  if (!ordered.length) {
+    throw new Error('请至少选择一张应付单');
+  }
+  return ordered;
+}
+
+function mergePaymentPayablePullPreviews(
+  payableIds: number[],
+  fragments: PaymentPullPreview[],
+): PaymentPullPreview {
+  const mergedItems: NonNullable<PaymentPullPreview['items']> = [];
+  const blockingReasons: string[] = [];
+  let supplierId: number | undefined;
+  let supplierName = '';
+  const codes: string[] = [];
+
+  payableIds.forEach((pid, index) => {
+    const fragment = fragments[index];
+    const fragSupplier = Number(fragment.supplier_id ?? 0);
+    if (supplierId === undefined) {
+      supplierId = fragSupplier;
+      supplierName = String(fragment.supplier_name ?? '');
+    } else if (fragSupplier !== supplierId) {
+      throw new Error('多笔一起加载须为同一供应商');
+    }
+
+    codes.push(String(fragment.source_code ?? pid));
+    if (fragment.has_blocking_issues) {
+      const reason = String(fragment.blocking_reason ?? '').trim();
+      if (reason) blockingReasons.push(reason);
+    }
+    for (const item of fragment.items ?? []) {
+      mergedItems.push({
+        ...item,
+        payable_id: pid,
+      });
+    }
+  });
+
+  const maxPushTotal = mergedItems.reduce(
+    (sum, item) => sum + Number(item.max_push_quantity ?? 0),
+    0,
+  );
+  const allowed = blockingReasons.length === 0 && maxPushTotal > 0;
+  const joinedCodes = codes.join('、');
+
+  return {
+    target_type: 'payment',
+    source_type: 'payable',
+    source_id: payableIds[0],
+    source_ids: payableIds,
+    source_code: joinedCodes,
+    summary: allowed
+      ? `将从 ${payableIds.length} 张应付单创建付款单（可付款合计 ¥${maxPushTotal.toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}）`
+      : '所选应付单当前不可一起加载付款单',
+    items: mergedItems,
+    has_blocking_issues: !allowed,
+    blocking_reason: blockingReasons[0] ?? null,
+    tip: '付款金额不可超过可付款合计；作废未核销付款单后，可付款金额自动回退。',
+    supplier_id: supplierId,
+    supplier_name: supplierName,
+    max_push_total: maxPushTotal,
+    payable_id: payableIds[0],
+    payable_code: codes[0] ?? null,
+  };
+}
 
 export const paymentService = {
   create: (data: PaymentCreateData) =>
@@ -141,6 +231,12 @@ export const paymentService = {
 
   confirmPayment: (id: number) => {
     return apiRequest<PaymentVoucher>(`${PAYMENT_API}/${id}/confirm`, {
+      method: 'POST',
+    });
+  },
+
+  repairSettlement: (id: number) => {
+    return apiRequest<PaymentVoucher>(`${PAYMENT_API}/${id}/repair-settlement`, {
       method: 'POST',
     });
   },
@@ -181,11 +277,16 @@ export const paymentService = {
       method: 'GET',
     }),
 
-  previewPullFromPayables: async (payableIds: number[]) =>
-    apiRequest<PaymentPullPreview>(
-      `${PAYMENT_API}/from-payables/pull-preview?payable_ids=${payableIds.join(',')}`,
-      { method: 'GET' },
-    ),
+  previewPullFromPayables: async (payableIds: number[]) => {
+    const ids = normalizePayableIdsForPull(payableIds);
+    if (ids.length === 1) {
+      return paymentService.previewPullFromPayable(ids[0]);
+    }
+    const fragments = await Promise.all(
+      ids.map((id) => paymentService.previewPullFromPayable(id)),
+    );
+    return mergePaymentPayablePullPreviews(ids, fragments);
+  },
 
   listPaymentApplicationPullCandidates: async (params?: {
     skip?: number;

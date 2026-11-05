@@ -138,6 +138,7 @@ export const partnerStatementService = {
     notes?: string;
     attachments?: Array<{ uid?: string; name?: string; status?: string; url?: string }>;
     line_amounts?: PartnerStatementLineAmountInput[];
+    ledger_posting_mode?: 'immediate' | 'by_invoice';
   }) => apiRequest<PartnerStatement>(API, { method: 'POST', data }),
 
   list: (params?: PartnerStatementListParams) =>
@@ -152,6 +153,9 @@ export const partnerStatementService = {
     }),
 
   confirm: (id: number) => apiRequest<PartnerStatement>(`${API}/${id}/confirm`, { method: 'POST' }),
+
+  postLedger: (id: number) =>
+    apiRequest<PartnerStatement>(`${API}/${id}/post-ledger`, { method: 'POST' }),
 
   markSent: (id: number, data: { channel: string; notes?: string }) =>
     apiRequest<PartnerStatement>(`${API}/${id}/mark-sent`, { method: 'POST', data }),

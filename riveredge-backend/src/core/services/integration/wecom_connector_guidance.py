@@ -117,6 +117,11 @@ async def build_wecom_deployment_guide(
         parsed = urlparse(origin)
         trusted_host = parsed.hostname or ""
 
+    # 模板可更新卡要求企微后台配置「接收消息」；按租户区分路径
+    receive_callback = (
+        f"{origin}/api/v1/integrations/wecom/receive/{int(tenant_id)}" if origin else ""
+    )
+
     return {
         "origin": origin,
         "tenant_domain": tenant_domain,
@@ -126,4 +131,5 @@ async def build_wecom_deployment_guide(
         "pc_tenant_entry_url": tenant_entry,
         "login_with_agent_url": login_with_agent,
         "trusted_domain": trusted_host,
+        "receive_message_url": receive_callback,
     }

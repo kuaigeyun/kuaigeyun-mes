@@ -290,7 +290,7 @@ class ContractMilestoneBillingService:
         if not milestone:
             raise NotFoundError("订单付款里程碑不存在")
         if getattr(milestone, "is_prepayment", False):
-            raise BusinessLogicError("预付节点由订单确认自动生成预付付款单，不可再生成应付")
+            raise BusinessLogicError("预付节点须下推预付付款单或走付款申请，不可生成应付")
         if milestone.payable_id:
             return await self.payable_service.get_payable_by_id(
                 tenant_id, milestone.payable_id

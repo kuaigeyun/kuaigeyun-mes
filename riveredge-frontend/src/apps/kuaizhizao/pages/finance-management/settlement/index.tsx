@@ -80,8 +80,15 @@ const SettlementPage: React.FC = () => {
   const historyActionRef = useRef<ActionType>();
   const [activeTab, setActiveTab] = useState(() => {
     const tab = searchParams.get('tab');
-    if (tab === 'payable' || tab === 'history') return tab;
-    return 'receivable';
+    const paymentId = parsePositiveInt(searchParams.get('paymentId'));
+    const receiptId = parsePositiveInt(searchParams.get('receiptId'));
+    const remediation = searchParams.get('remediation') === '1';
+    if (tab === 'history') return 'history';
+    if (tab === 'payable' && (remediation || paymentId != null)) return 'payable';
+    if (tab === 'receivable' && (remediation || receiptId != null)) return 'receivable';
+    if (paymentId != null) return 'payable';
+    if (receiptId != null) return 'receivable';
+    return 'history';
   });
   const [focusSupplierId, setFocusSupplierId] = useState<number | null>(() =>
     parsePositiveInt(searchParams.get('supplierId')),
@@ -115,6 +122,11 @@ const SettlementPage: React.FC = () => {
   const [settleSubmitting, setSettleSubmitting] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
 
+  const remediationMode =
+    searchParams.get('remediation') === '1' ||
+    focusPaymentId != null ||
+    focusReceiptId != null;
+
   const searchCustomers = useCallback(async ({ keyWords }: { keyWords?: string }) => {
     const res = await searchReferenceDisplay({
       resource: 'master-data:supply-chain:customer',
@@ -134,6 +146,12 @@ const SettlementPage: React.FC = () => {
     });
     return referenceDisplayToIdOptions(res.items);
   }, []);
+
+  useEffect(() => {
+    if (!remediationMode && (activeTab === 'payable' || activeTab === 'receivable')) {
+      setActiveTab('history');
+    }
+  }, [remediationMode, activeTab]);
 
   useEffect(() => {
     let cancelled = false;
@@ -1008,6 +1026,7 @@ const SettlementPage: React.FC = () => {
 
   const receivableSettlement = (
     <>
+      <Alert type="warning" showIcon style={{ marginBottom: 16 }} title={t(`${P}.remediationModeAlert`)} />
       <Alert type="info" showIcon style={{ marginBottom: 16 }} title={t(`${P}.arAlertExtended`)} />
       {focusReceiptCode ? (
         <Alert
@@ -1159,6 +1178,7 @@ const SettlementPage: React.FC = () => {
 
   const payableSettlement = (
     <>
+      <Alert type="warning" showIcon style={{ marginBottom: 16 }} title={t(`${P}.remediationModeAlert`)} />
       <Alert type="info" showIcon style={{ marginBottom: 16 }} title={t(`${P}.apAlertExtended`)} />
       {focusPaymentCode ? (
         <Alert
@@ -1324,6 +1344,22 @@ const SettlementPage: React.FC = () => {
     [t],
   );
 
+  const settlementTabs = useMemo(() => {
+    const historyTab = {
+      key: 'history',
+      label: t(`${P}.tabHistory`),
+      children: settlementHistory,
+    };
+    if (!remediationMode) {
+      return [historyTab];
+    }
+    return [
+      historyTab,
+      { key: 'receivable', label: t(`${P}.tabReceivableRemediation`), children: receivableSettlement },
+      { key: 'payable', label: t(`${P}.tabPayableRemediation`), children: payableSettlement },
+    ];
+  }, [remediationMode, t, settlementHistory, receivableSettlement, payableSettlement]);
+
   return (
     <>
       <MultiTabListPageTemplate
@@ -1331,11 +1367,7 @@ const SettlementPage: React.FC = () => {
         onTabChange={handleTabChange}
         preserveMounted
         tabBarExtraContent={tabBarExtraContent}
-        tabs={[
-          { key: 'receivable', label: t(`${P}.tabReceivable`), children: receivableSettlement },
-          { key: 'payable', label: t(`${P}.tabPayable`), children: payableSettlement },
-          { key: 'history', label: t(`${P}.tabHistory`), children: settlementHistory },
-        ]}
+        tabs={settlementTabs}
       />
 
       <Modal

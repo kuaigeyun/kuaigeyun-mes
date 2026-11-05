@@ -71,7 +71,10 @@ export interface DocumentPushPreview {
   invoiced_total?: number;
   remaining_total?: number;
   prepayment_amount?: number;
+  prepayment_bank_account_id?: number | null;
   prepayment_pushable?: number;
+  supplier_id?: number | null;
+  supplier_name?: string | null;
   invoice_modes?: Array<{
     key: 'remaining' | 'prepayment' | string;
     amount: number;

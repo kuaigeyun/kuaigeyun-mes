@@ -4,7 +4,12 @@
  * 记录从客户收取的款项，可用于核销应收单。
  */
 import React, { useRef, useState, useEffect, useMemo, useCallback } from 'react';
-import { rowActionKind, rowActionSettleVoucher, rowActionCreateRefund, rowActionLabelKeep } from '../../../../../components/uni-action';
+import {
+  rowActionKind,
+  rowActionSettleVoucher,
+  rowActionCreateRefund,
+  rowActionLabelKeep,
+} from '../../../../../components/uni-action';
 import { ActionConfirmPopconfirm } from '../../../../../components/action-confirm';
 import { ActionType, ProColumns } from '@ant-design/pro-components';
 import { App, Button, Modal, Typography, Spin, Alert, Table, Empty, Form } from 'antd';
@@ -20,6 +25,12 @@ import { DetailDrawerActions, ListPageTemplate, MODAL_CONFIG } from '../../../..
 import { getApiErrorMessage } from '../../../../../utils/errorHandler';
 import { getAntdModal } from '../../../../../utils/antdAppApis';
 import { FinanceVoucherDetailDrawer } from '../shared/FinanceVoucherDetailDrawer';
+import {
+  toReceiptRemediationSnapshot,
+  VoucherRemediationSettleModal,
+  type RemediationVoucherSnapshot,
+} from '../shared/VoucherRemediationSettleModal';
+import { shouldOpenManualRemediationAfterRepairFailure } from '../shared/financeRemediationSettle';
 import {
   financeAmountDigitFieldProps,
   financeColFull,
@@ -110,6 +121,7 @@ const ReceiptsPage: React.FC = () => {
   const [detailLoading, setDetailLoading] = useState(false);
   const [detailError, setDetailError] = useState<string | null>(null);
   const [detailRecord, setDetailRecord] = useState<ReceiptVoucher | null>(null);
+  const [remediationVoucher, setRemediationVoucher] = useState<RemediationVoucherSnapshot | null>(null);
   const [linkedNote, setLinkedNote] = useState<FinanceNote | null>(null);
   const detailRetryIdRef = useRef<number | null>(null);
   const { message: messageApi } = App.useApp();
@@ -467,6 +479,31 @@ const ReceiptsPage: React.FC = () => {
         } catch (e: any) {
           messageApi.error(e?.message || t('common.operationFailed'));
         }
+  };
+
+  const executeRepairSettle = async (record: ReceiptVoucher) => {
+    try {
+      await receiptService.repairSettlement(record.id);
+      messageApi.success(t(`${R}.repairSettleSuccess`));
+      actionRef.current?.reload();
+      refreshOpenDetail();
+    } catch (e: unknown) {
+      const msg = getApiErrorMessage(e, t('common.operationFailed'));
+      if (shouldOpenManualRemediationAfterRepairFailure(msg, 'receipt')) {
+        try {
+          const detail = await receiptService.getReceipt(record.id);
+          const snap = toReceiptRemediationSnapshot(detail);
+          if (snap) {
+            setRemediationVoucher(snap);
+            messageApi.info(t(`${R}.repairSettleManualFallback`));
+            return;
+          }
+        } catch {
+          // fall through
+        }
+      }
+      messageApi.error(msg);
+    }
   };
 
   const executeUnconfirm = async (record: ReceiptVoucher) => {
@@ -888,16 +925,18 @@ const ReceiptsPage: React.FC = () => {
         }
         if (record.status === 'Confirmed' && Number(record.unsettled_amount ?? 0) > 0) {
           acts.push(
-            <Button
+            <ActionConfirmPopconfirm
               key="st"
-              {...rowActionSettleVoucher('submit')}
-              onClick={() => {
-                const qs = new URLSearchParams({ tab: 'receivable' });
-                if (record.customer_id != null) qs.set('customerId', String(record.customer_id));
-                if (record.id != null) qs.set('receiptId', String(record.id));
-                navigate(`/apps/kuaicaiwu/finance-management/settlement?${qs.toString()}`);
-              }}
-            />,
+              title={t(`${R}.repairSettleTitle`)}
+              description={t(`${R}.repairSettleContent`, { code: record.receipt_code })}
+              onConfirm={() => executeRepairSettle(record)}
+            >
+              <Button
+                {...rowActionSettleVoucher('submit')}
+                title={t(`${R}.repairSettleHint`)}
+                onClick={(e) => e.stopPropagation()}
+              />
+            </ActionConfirmPopconfirm>,
           );
         }
         if (
@@ -1449,17 +1488,15 @@ const ReceiptsPage: React.FC = () => {
                   key: 'settle',
                   visible: detailRecord.status === 'Confirmed' && Number(detailRecord.unsettled_amount ?? 0) > 0,
                   render: (
-                    <Button
-                      {...rowActionKind('submit')}
-                      onClick={() => {
-                        const qs = new URLSearchParams({ tab: 'receivable' });
-                        if (detailRecord.customer_id != null) qs.set('customerId', String(detailRecord.customer_id));
-                        if (detailRecord.id != null) qs.set('receiptId', String(detailRecord.id));
-                        navigate(`/apps/kuaicaiwu/finance-management/settlement?${qs.toString()}`);
-                      }}
+                    <ActionConfirmPopconfirm
+                      title={t(`${R}.repairSettleTitle`)}
+                      description={t(`${R}.repairSettleContent`, { code: detailRecord.receipt_code })}
+                      onConfirm={() => executeRepairSettle(detailRecord)}
                     >
-                      {t('app.kuaicaiwu.common.settle')}
-                    </Button>
+                      <Button {...rowActionSettleVoucher('submit')} title={t(`${R}.repairSettleHint`)}>
+                        {t('app.kuaicaiwu.common.settle')}
+                      </Button>
+                    </ActionConfirmPopconfirm>
                   ),
                 },
                 {
@@ -1504,6 +1541,16 @@ const ReceiptsPage: React.FC = () => {
             />
           ) : null
         }
+      />
+      <VoucherRemediationSettleModal
+        open={remediationVoucher != null}
+        side="receipt"
+        voucher={remediationVoucher}
+        onClose={() => setRemediationVoucher(null)}
+        onSuccess={() => {
+          actionRef.current?.reload();
+          refreshOpenDetail();
+        }}
       />
     </ListPageTemplate>
   );

@@ -19,10 +19,7 @@ import { UniTable } from '../../../../components/uni-table';
 import { rowActionKind, rowActionLabelKeep } from '../../../../components/uni-action';
 import { FormModalTemplate, ListPageTemplate, MODAL_CONFIG, TwoColumnLayout } from '../../../../components/layout-templates';
 import { useResourceCategoryPanel } from '../../shared/useResourceCategoryPanel';
-import {
-  RESOURCE_CATEGORY_UNCATEGORIZED_KEY,
-  type ResourceCategoryListFilter,
-} from '../../../../services/resourceCategory';
+import { type ResourceCategoryListFilter } from '../../../../services/resourceCategory';
 import { getApiErrorMessage } from '../../../../utils/errorHandler';
 import { buildDetailDrawerEditExtra } from '../../../../apps/kuaizhizao/pages/equipment-management/shared/equipmentMasterDataDetail';
 import { SystemMasterDetailDrawer } from '../../shared/systemMasterDetailDrawer';
@@ -189,17 +186,13 @@ const PrintTemplateListPage: React.FC = () => {
     setIsEdit(false);
     setCurrentPrintTemplateUuid(null);
     setCurrentEditDetail(null);
-    const presetCategoryUuid =
-      selectedCategoryKey !== 'all' && selectedCategoryKey !== RESOURCE_CATEGORY_UNCATEGORIZED_KEY
-        ? selectedCategoryKey
-        : undefined;
     setFormInitialValues({
       type: 'pdf',
         document_type: undefined,
         code: '',
       is_active: true,
       is_default: false,
-      category_uuid: presetCategoryUuid,
+      category_uuid: categoryListFilter.category_uuid,
     });
     setModalVisible(true);
   };

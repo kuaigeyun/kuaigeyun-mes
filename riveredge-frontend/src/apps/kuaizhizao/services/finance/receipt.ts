@@ -118,6 +118,12 @@ export const receiptService = {
     });
   },
 
+  repairSettlement: (id: number) => {
+    return apiRequest<ReceiptVoucher>(`${RECEIPT_API}/${id}/repair-settlement`, {
+      method: 'POST',
+    });
+  },
+
   cancelReceipt: (id: number) => {
     return apiRequest<ReceiptVoucher>(`${RECEIPT_API}/${id}/cancel`, {
       method: 'POST',

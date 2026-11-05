@@ -1035,6 +1035,7 @@ const PayableList: React.FC = () => {
             key: 'action',
             fixed: 'right',
             hideInSearch: true,
+            uniActionRenderOptions: { directMax: 2, minPrimaryVisible: 1 },
             render: (_, record) => {
                 const acts: React.ReactNode[] = [
                     <Button
@@ -1194,7 +1195,7 @@ const PayableList: React.FC = () => {
           helpViewConfig={buildDocumentListHelpViewConfig(DOCUMENT_LIST_HELP_KEYS.payable)}
                 actionRef={actionRef}
                 columns={alignedPayableColumns}
-                columnPersistenceId="apps.kuaicaiwu.pages.finance-management.payables.list-v5"
+                columnPersistenceId="apps.kuaicaiwu.pages.finance-management.payables.list-v6"
                 summary={payableTableSummary}
                 request={async (params, sort, _filter, searchFormValues) => {
                     const { current, pageSize } = params;

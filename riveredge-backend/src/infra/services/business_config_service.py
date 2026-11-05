@@ -335,6 +335,10 @@ REGISTRY_PARAM_CONTROL_META: Dict[str, Dict[str, Any]] = {
                 "value": "manual",
                 "labelKey": "pages.system.configCenter.param.finance_payable_recognition_opt_manual",
             },
+            {
+                "value": "on_partner_statement",
+                "labelKey": "pages.system.configCenter.param.finance_payable_recognition_opt_on_partner_statement",
+            },
         ],
     },
     "parameters.sales.low_margin_threshold_percent": {"type": "number", "min": 0, "max": 100},
@@ -1314,7 +1318,7 @@ DEFAULT_PARAMETERS: Dict[str, Dict[str, Any]] = {
         "payable_recognition": "on_receipt",
         "auto_generate_receivable_from_sales_invoice": False,
         "auto_generate_payable_from_purchase_invoice": False,
-        "auto_apply_supplier_prepayment_to_payable": True,
+        "auto_apply_supplier_prepayment_to_payable": False,
         "auto_apply_customer_prepayment_to_receivable": True,
         "credit_limit_enabled": False,
         "require_payment_application": False,
@@ -1733,7 +1737,7 @@ class BusinessConfigService:
         return bool(
             config["parameters"]
             .get("finance", {})
-            .get("auto_apply_supplier_prepayment_to_payable", True)
+            .get("auto_apply_supplier_prepayment_to_payable", False)
         )
 
     async def get_finance_auto_apply_customer_prepayment_to_receivable(self, tenant_id: int) -> bool:

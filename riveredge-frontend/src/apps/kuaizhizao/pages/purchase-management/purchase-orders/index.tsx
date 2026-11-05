@@ -86,6 +86,7 @@ import {
   resolveSupplierDefaultTaxRatePercent,
 } from '../shared/purchasePriceType';
 import {
+  purchaseOrderFormLineToStored,
   purchaseOrderStoredUnitPriceToForm,
   purchaseOrderTaxRateToDecimal,
   purchaseOrderTaxRateToPercent,
@@ -160,16 +161,16 @@ import { quantizeNumericByPlaces } from '../../../../../services/businessConfig'
 import { QuantityWithUnitDisplay } from '../../../../../components/quantity-with-unit';
 import { extractProTableSort } from '../../../../../utils/tableQueryKey';
 import { coerceFormDate, toApiDateString, formDateRangeFormItemProps } from '../../../../../utils/formDate';
+import { resolveFormListFieldForSubmit } from '../../../../../utils/formListItems';
 import {
   listPurchaseOrders, getPurchaseOrder, createPurchaseOrder, updatePurchaseOrder,
   deletePurchaseOrder, approvePurchaseOrder, submitPurchaseOrder,
   withdrawPurchaseOrder,
   revokePurchaseOrder,
-  pushPurchaseOrderToReceipt,
   pushPurchaseOrderToReceiptNotice, pushPurchaseOrderToReceiptNoticeFromPreview, pushPurchaseOrderToInvoice, pushPurchaseOrderToPrepayment, pushPurchaseOrderToPurchaseReturn,
   getPurchaseOrderStatistics,
   getPurchaseOrderSyncBinding,
-  previewPushToReceiptNotice, previewPushToReceipt, previewPushToInvoice, previewPushToPrepayment,
+  previewPushToReceiptNotice, previewPushToInvoice, previewPushToPrepayment,
   previewPushToPaymentApplication, pushPurchaseOrderToPaymentApplication, previewPushToPurchaseReturn,
   type DocumentPushPreview,
   type PurchaseInvoicePushMode,
@@ -195,6 +196,7 @@ import {
   handoffSalesOrderToPurchaseOrderCreate,
   hydrateDocumentFlowCreateFormValues,
 } from '../../../utils/documentFlowHandoff';
+import { inboundPoEntryPath } from '../../warehouse-management/inbound/inboundPaths';
 import {
   PurchaseDepartmentFormField,
   resolvePurchaseDepartmentPayload,
@@ -228,6 +230,14 @@ import {
   KUAIZHIZAO_DOC_HOST,
   loadBankAccountFormOptions,
 } from '../../../../../utils/documentFormReferenceLoad';
+import { PaymentVoucherFormBody } from '../../finance-management/shared/PaymentVoucherFormBody';
+import { bankAccountService, type BankAccount } from '../../../services/finance/bank-account';
+import {
+  assertBankAccountForPaymentMethod,
+  BANK_TRANSFER_PAYMENT_METHOD,
+  getPaymentMethodOptions,
+  getPaymentSettlementTypeOptions,
+} from '../../../utils/financeSharedOptions';
 
 const LazyUniImport = lazy(() =>
   import('../../../../../components/uni-import').then((m) => ({ default: m.UniImport })),
@@ -238,6 +248,7 @@ import { displayItemsToUsers, normalizeUserDisplayName } from '../../../../../ut
 import {
   applyDocumentLineExclAmountEdit,
   calcDocumentLineAmounts,
+  calcDocumentLineAmountsFromExclTotal,
 } from '../../../utils/documentLineAmounts';
 import {
   DocumentStatus,
@@ -1517,6 +1528,9 @@ const PurchaseOrdersPage: React.FC = () => {
   const [pushPreviewBatchNumbers, setPushPreviewBatchNumbers] = useState<Record<number, string>>({});
   const [pushInvoiceMode, setPushInvoiceMode] = useState<PurchaseInvoicePushMode>('remaining');
   const [pushInvoiceAmount, setPushInvoiceAmount] = useState<number>(0);
+  const [prepaymentPushForm] = AntForm.useForm();
+  const prepaymentPushAmount = AntForm.useWatch('total_amount', prepaymentPushForm);
+  const [prepaymentBankAccounts, setPrepaymentBankAccounts] = useState<BankAccount[]>([]);
   const [pushInvoiceNumber, setPushInvoiceNumber] = useState('');
 
   const pushPreviewModalTitle = useMemo(() => {
@@ -1538,6 +1552,22 @@ const PurchaseOrdersPage: React.FC = () => {
     pushToReceiptNoticeAction.label,
     t,
   ]);
+
+  const paymentMethodOptions = useMemo(() => getPaymentMethodOptions(t), [t]);
+  const paymentSettlementTypeOptions = useMemo(() => getPaymentSettlementTypeOptions(t), [t]);
+
+  const pushPreviewModalWidth = useMemo(() => {
+    if (pushPreviewKind === 'payment_application') {
+      return MODAL_CONFIG.TINY_WIDTH;
+    }
+    if (pushPreviewKind === 'prepayment') {
+      return MODAL_CONFIG.LARGE_WIDTH;
+    }
+    if (pushPreviewKind === 'invoice') {
+      return MODAL_CONFIG.STANDARD_WIDTH;
+    }
+    return MODAL_CONFIG.EXTRA_LARGE_WIDTH;
+  }, [pushPreviewKind]);
 
   const pushPreviewQtyColumnTitles = useMemo(() => {
     if (pushPreviewKind === 'receipt_notice' || pushPreviewKind === 'receipt') {
@@ -1573,7 +1603,9 @@ const PurchaseOrdersPage: React.FC = () => {
     pushPreviewKind === 'receipt' ||
     pushPreviewKind === 'incoming_inspection'
       ? t('app.kuaizhizao.salesOrder.confirmPush')
-      : t('common.confirm');
+      : pushPreviewKind === 'prepayment'
+        ? pushToPrepaymentAction.targetLabel
+        : t('common.confirm');
 
   // 处理详情查看
   const handleDetail = async (record: PurchaseOrder) => {
@@ -1616,7 +1648,9 @@ const PurchaseOrdersPage: React.FC = () => {
     setPushInvoiceMode('remaining');
     setPushInvoiceAmount(0);
     setPushInvoiceNumber('');
-  }, []);
+    prepaymentPushForm.resetFields();
+    setPrepaymentBankAccounts([]);
+  }, [prepaymentPushForm]);
 
   const openPushReturnWarehouseModal = useCallback(
     async (record: PurchaseOrder, quantities: Record<number, number>) => {
@@ -1687,12 +1721,15 @@ const PurchaseOrdersPage: React.FC = () => {
         let preview: DocumentPushPreview;
         if (kind === 'receipt_notice') {
           preview = await previewPushToReceiptNotice(record.id);
-        } else if (kind === 'receipt') {
-          preview = await previewPushToReceipt(record.id);
         } else if (kind === 'invoice') {
           preview = await previewPushToInvoice(record.id);
         } else if (kind === 'prepayment') {
-          preview = await previewPushToPrepayment(record.id);
+          const [prepaymentPreview, bankRes] = await Promise.all([
+            previewPushToPrepayment(record.id),
+            bankAccountService.list({ limit: 200, is_active: true }),
+          ]);
+          preview = prepaymentPreview;
+          setPrepaymentBankAccounts(bankRes.data ?? []);
         } else if (kind === 'payment_application') {
           preview = await previewPushToPaymentApplication(record.id);
         } else if (kind === 'incoming_inspection') {
@@ -1712,7 +1749,19 @@ const PurchaseOrdersPage: React.FC = () => {
           setPushInvoiceMode(nextMode);
           setPushInvoiceAmount(Number(modeRow?.amount ?? preview.remaining_total ?? 0));
         } else if (kind === 'prepayment') {
-          setPushInvoiceAmount(Number(preview.prepayment_amount ?? 0));
+          prepaymentPushForm.setFieldsValue({
+            source_code: preview.order_code,
+            supplier_id: preview.supplier_id ?? undefined,
+            supplier_name: preview.supplier_name ?? undefined,
+            payment_date: dayjs(),
+            payment_method: BANK_TRANSFER_PAYMENT_METHOD,
+            settlement_type: 'prepayment',
+            bank_account_id: preview.prepayment_bank_account_id ?? undefined,
+            notes: t('app.kuaicaiwu.common.createdFromSourceNote', {
+              source: pushToPrepaymentAction.sourceLabel,
+              code: preview.order_code ?? '',
+            }),
+          });
         } else if (kind === 'payment_application') {
           setPushInvoiceAmount(Number(preview.max_push_quantity ?? 0));
         }
@@ -1743,7 +1792,66 @@ const PurchaseOrdersPage: React.FC = () => {
         setPushPreviewLoading(false);
       }
     },
-    [messageApi, resetPushPreviewModal, t],
+    [messageApi, prepaymentPushForm, pushToPrepaymentAction.sourceLabel, resetPushPreviewModal, t],
+  );
+
+  const handlePrepaymentPushSubmit = useCallback(
+    async (values: Record<string, unknown>) => {
+      if (!pushPreviewTarget?.id || !pushPreviewData || pushPreviewData.has_blocking_issues) return false;
+      try {
+        assertBankAccountForPaymentMethod(
+          String(values.payment_method ?? ''),
+          values.bank_account_id as number | undefined,
+          t,
+        );
+      } catch (e: unknown) {
+        messageApi.warning((e as Error).message);
+        return false;
+      }
+      const totalAmount = Number(values.total_amount) || 0;
+      if (totalAmount <= 0) {
+        messageApi.warning(t('app.kuaizhizao.purchaseOrder.pushPrepaymentAmountInvalid'));
+        return false;
+      }
+      setPushPreviewConfirming(true);
+      try {
+        const result = await pushPurchaseOrderToPrepayment(pushPreviewTarget.id, {
+          amount: totalAmount,
+          bank_account_id: values.bank_account_id != null ? Number(values.bank_account_id) : undefined,
+          notes: String(values.notes ?? '').trim() || undefined,
+        });
+        messageApi.success(
+          t('app.kuaizhizao.purchaseOrder.pushPrepaymentSuccess', {
+            code: result.payment_code || t('app.kuaizhizao.purchaseOrder.createdFallback'),
+          }),
+        );
+        resetPushPreviewModal();
+        invalidateStatistics();
+        invalidateMenuBadgeCounts();
+        actionRef.current?.reload();
+        if (detailDrawerVisible && orderDetail?.id === pushPreviewTarget.id) {
+          getPurchaseOrder(pushPreviewTarget.id).then(setOrderDetail);
+        }
+      } catch (error: unknown) {
+        messageApi.error(
+          getApiErrorMessage(error, t('app.kuaizhizao.purchaseOrder.pushPrepaymentFailed')),
+        );
+        return false;
+      } finally {
+        setPushPreviewConfirming(false);
+      }
+      return true;
+    },
+    [
+      detailDrawerVisible,
+      invalidateMenuBadgeCounts,
+      messageApi,
+      orderDetail?.id,
+      pushPreviewData,
+      pushPreviewTarget,
+      resetPushPreviewModal,
+      t,
+    ],
   );
 
   const handlePushPreviewConfirm = useCallback(async () => {
@@ -1866,47 +1974,6 @@ const PurchaseOrdersPage: React.FC = () => {
       return;
     }
 
-    if (kind === 'receipt') {
-      setPushPreviewConfirming(true);
-      try {
-        let headerWarehouseId: number | undefined;
-        for (const id of selectedIds) {
-          const wh = lineWarehouses[id];
-          if (wh != null && wh > 0 && headerWarehouseId == null) {
-            headerWarehouseId = wh;
-          }
-        }
-        const result = await pushPurchaseOrderToReceipt(target.id!, quantities, batchNumbers, {
-          warehouseId: headerWarehouseId,
-          lineWarehouses,
-          lineLocationIds,
-          lineLocationCodes,
-        });
-        const receiptId = Number(result?.id);
-        if (!Number.isFinite(receiptId) || receiptId <= 0) {
-          messageApi.error(t('app.kuaizhizao.purchaseOrder.pushReceiptFailed'));
-          return;
-        }
-        messageApi.success(
-          t('app.kuaizhizao.purchaseOrder.pushReceiptSuccess', {
-            code: result.receipt_code || t('app.kuaizhizao.purchaseOrder.createdFallback'),
-          }),
-        );
-        resetPushPreviewModal();
-        invalidateStatistics();
-        invalidateMenuBadgeCounts();
-    actionRef.current?.reload();
-        if (detailDrawerVisible && orderDetail?.id === target.id) {
-          getPurchaseOrder(target.id!).then(setOrderDetail);
-        }
-      } catch (error: unknown) {
-        messageApi.error(getApiErrorMessage(error, t('app.kuaizhizao.purchaseOrder.pushReceiptFailed')));
-      } finally {
-        setPushPreviewConfirming(false);
-      }
-      return;
-    }
-
     if (kind === 'purchase_return') {
       resetPushPreviewModal();
       await openPushReturnWarehouseModal(target, quantities);
@@ -1952,35 +2019,7 @@ const PurchaseOrdersPage: React.FC = () => {
     }
 
     if (kind === 'prepayment') {
-      if (!(pushInvoiceAmount > 0)) {
-        messageApi.warning(t('app.kuaizhizao.purchaseOrder.pushPrepaymentAmountInvalid'));
-        return;
-      }
-      setPushPreviewConfirming(true);
-      try {
-        const result = await pushPurchaseOrderToPrepayment(target.id!, {
-          amount: pushInvoiceAmount,
-          notes: pushPreviewNotes.trim() || undefined,
-        });
-        messageApi.success(
-          t('app.kuaizhizao.purchaseOrder.pushPrepaymentSuccess', {
-            code: result.payment_code || t('app.kuaizhizao.purchaseOrder.createdFallback'),
-          }),
-        );
-        resetPushPreviewModal();
-        invalidateStatistics();
-        invalidateMenuBadgeCounts();
-        actionRef.current?.reload();
-        if (detailDrawerVisible && orderDetail?.id === target.id) {
-          getPurchaseOrder(target.id!).then(setOrderDetail);
-        }
-      } catch (error: unknown) {
-        messageApi.error(
-          getApiErrorMessage(error, t('app.kuaizhizao.purchaseOrder.pushPrepaymentFailed')),
-        );
-      } finally {
-        setPushPreviewConfirming(false);
-      }
+      void prepaymentPushForm.submit();
       return;
     }
 
@@ -2065,9 +2104,11 @@ const PurchaseOrdersPage: React.FC = () => {
 
   const handlePushToReceipt = useCallback(
     (record: PurchaseOrder) => {
-      void loadPushPreview(record, 'receipt');
+      const orderId = record.id;
+      if (orderId == null || !(Number(orderId) > 0)) return;
+      navigate(inboundPoEntryPath(Number(orderId)));
     },
-    [loadPushPreview],
+    [navigate],
   );
 
   const handlePushToNotice = useCallback(
@@ -2634,6 +2675,8 @@ const PurchaseOrdersPage: React.FC = () => {
           Number(it.unit_price ?? it.unitPrice) || 0,
           headerTaxRatePercent,
           priceType,
+          Number(it.ordered_quantity ?? it.orderedQuantity) || 0,
+          priceDecimals,
         ),
         tax_rate: headerTaxRatePercent,
         required_date: it.required_date || it.requiredDate ? dayjs(it.required_date || it.requiredDate) : undefined,
@@ -3420,17 +3463,22 @@ const PurchaseOrdersPage: React.FC = () => {
 
       const itemsPayload = validItems.map((it: any) => {
         const qty = quantizeNumericByPlaces(Number(it.ordered_quantity) || 0, quantityDecimals);
-        let price = Number(it.unit_price) || 0;
+        const formUnitPrice = Number(it.unit_price) || 0;
         const taxRate = Number(it.tax_rate) || 0;
-        if (priceType === 'tax_inclusive' && price > 0 && taxRate >= 0) {
-          price = price / (1 + taxRate / 100);
-        }
+        const storedLine = purchaseOrderFormLineToStored(
+          formUnitPrice,
+          qty,
+          taxRate,
+          priceType,
+          priceDecimals,
+        );
+        const price = storedLine.unit_price;
         const dateStr = resolveLineDateStr(it.required_date) ?? headerDeliveryStr;
         if (!dateStr) {
           messageApi.error(t('app.kuaizhizao.purchaseOrder.lineRequiredDateMissing', { row: validItems.indexOf(it) + 1 }));
           throw new Error(t('app.kuaizhizao.purchaseOrder.form.requiredDateRequired'));
         }
-        const totalPrice = qty * price;
+        const totalPrice = storedLine.total_price;
         const receivedQty = Number(it.received_quantity) || 0;
         return {
           ...(it.id != null && Number(it.id) > 0 ? { id: Number(it.id) } : {}),
@@ -3466,8 +3514,10 @@ const PurchaseOrdersPage: React.FC = () => {
       const lineTaxPercent = validItems[0] ? Number(validItems[0].tax_rate) || 0 : 0;
       const taxRateDecimal = purchaseOrderTaxRateToDecimal(lineTaxPercent);
       data.tax_rate = taxRateDecimal;
-      data.tax_amount = totalAmount * taxRateDecimal;
-      data.net_amount = totalAmount + data.tax_amount;
+      const headerAmounts = calcDocumentLineAmountsFromExclTotal(totalAmount, lineTaxPercent);
+      data.total_amount = headerAmounts.excl;
+      data.tax_amount = headerAmounts.tax;
+      data.net_amount = headerAmounts.incl;
 
       // 计算费用总额
       const feeDetails = normalizeFormListItems<any>(values.fee_details);
@@ -3477,7 +3527,9 @@ const PurchaseOrdersPage: React.FC = () => {
       data.total_fee_amount = totalFeeAmount;
       data.fee_details = feeDetails;
 
-      const milestoneRows = normalizeFormListItems<any>(values.payment_milestones).filter(
+      const milestoneRows = normalizeFormListItems<any>(
+        resolveFormListFieldForSubmit(formRef, values, 'payment_milestones'),
+      ).filter(
         (ms: any) =>
           ms?.milestone_name?.trim() ||
           ms?.planned_date ||
@@ -3490,9 +3542,13 @@ const PurchaseOrdersPage: React.FC = () => {
         messageApi.error(t('app.kuaizhizao.purchaseOrder.prepaymentOnlyOne'));
         throw new Error('purchase_order_prepayment_only_one');
       }
-      data.payment_milestones = milestoneRows
-        .filter((ms: any) => ms?.milestone_name?.trim() && toApiDateString(ms.planned_date))
-        .map((ms: any) => ({
+      for (const ms of milestoneRows) {
+        if (!String(ms?.milestone_name || '').trim() || !toApiDateString(ms.planned_date)) {
+          messageApi.error(t('app.kuaizhizao.purchaseOrder.paymentPlanRowIncomplete'));
+          throw new Error('purchase_order_payment_plan_incomplete');
+        }
+      }
+      data.payment_milestones = milestoneRows.map((ms: any) => ({
           milestone_name: String(ms.milestone_name).trim(),
           planned_date: toApiDateString(ms.planned_date)!,
           planned_amount: ms.planned_amount != null ? Number(ms.planned_amount) : 0,
@@ -4187,6 +4243,7 @@ const PurchaseOrdersPage: React.FC = () => {
                               onAfterQuantityChange={() => {
                                 void repriceUnlockedPurchaseDocumentLineIfNeeded(formRef.current, index, {
                                   asOfField: 'order_date',
+                                  trigger: 'quantity',
                                   fallbackTaxRate: resolveSupplierDefaultTaxRatePercent(
                                     (supplierList.find(
                                       (x) =>
@@ -5150,23 +5207,29 @@ const PurchaseOrdersPage: React.FC = () => {
         title={pushPreviewModalTitle}
         open={pushPreviewOpen}
         destroyOnHidden
-        width={MODAL_CONFIG.EXTRA_LARGE_WIDTH}
+        width={pushPreviewModalWidth}
         styles={{ body: { maxHeight: MODAL_CONFIG.BODY_MAX_HEIGHT, overflow: 'auto' } }}
         onCancel={resetPushPreviewModal}
         okText={pushPreviewConfirmLabel}
         cancelText={t('common.cancel')}
         confirmLoading={pushPreviewConfirming}
-        onOk={() => void handlePushPreviewConfirm()}
+        onOk={() => {
+          if (pushPreviewKind === 'prepayment') {
+            void prepaymentPushForm.submit();
+            return;
+          }
+          void handlePushPreviewConfirm();
+        }}
         okButtonProps={{
           disabled:
             pushPreviewLoading ||
             !pushPreviewData ||
             !!pushPreviewData?.has_blocking_issues ||
-            (pushPreviewKind === 'invoice' ||
-            pushPreviewKind === 'prepayment' ||
-            pushPreviewKind === 'payment_application'
+            (pushPreviewKind === 'invoice' || pushPreviewKind === 'payment_application'
               ? !(pushInvoiceAmount > 0)
-              : pushPreviewSelectedItemIds.length === 0),
+              : pushPreviewKind === 'prepayment'
+                ? !(Number(prepaymentPushAmount) > 0)
+                : pushPreviewSelectedItemIds.length === 0),
         }}
       >
         {pushPreviewLoading ? (
@@ -5176,7 +5239,7 @@ const PurchaseOrdersPage: React.FC = () => {
           </div>
         ) : pushPreviewData ? (
           <div>
-            {pushPreviewKind !== 'invoice' ? (
+            {pushPreviewKind !== 'invoice' && pushPreviewKind !== 'prepayment' ? (
               <p style={{ marginBottom: 12, fontWeight: 500 }}>{pushPreviewData.summary}</p>
             ) : null}
             {pushPreviewData.has_blocking_issues && pushPreviewData.blocking_reason ? (
@@ -5187,14 +5250,9 @@ const PurchaseOrdersPage: React.FC = () => {
                 title={purchaseOrderCapabilityReasonMessage(pushPreviewData.blocking_reason, t) || t('app.kuaizhizao.purchaseOrder.push.previewFailed')}
               />
             ) : null}
-            {(pushPreviewKind === 'prepayment' || pushPreviewKind === 'payment_application') &&
-            !pushPreviewData.has_blocking_issues ? (
+            {pushPreviewKind === 'payment_application' && !pushPreviewData.has_blocking_issues ? (
               <div style={{ marginBottom: 12 }}>
-                <div style={{ marginBottom: 8 }}>
-                  {pushPreviewKind === 'payment_application'
-                    ? t('app.kuaizhizao.paymentApplication.requestAmount')
-                    : t('app.kuaizhizao.purchaseOrder.pushPrepaymentAmount')}
-                </div>
+                <div style={{ marginBottom: 8 }}>{t('app.kuaizhizao.paymentApplication.requestAmount')}</div>
                 <InputNumber
                   style={{ width: 280 }}
                   min={0.01}
@@ -5203,6 +5261,42 @@ const PurchaseOrdersPage: React.FC = () => {
                   onChange={(v) => setPushInvoiceAmount(Number(v) || 0)}
                 />
               </div>
+            ) : null}
+            {pushPreviewKind === 'prepayment' && !pushPreviewData.has_blocking_issues ? (
+              <>
+                <p style={{ marginBottom: 8, fontWeight: 500 }}>{pushPreviewData.summary}</p>
+                {pushPreviewData.order_total != null && Number.isFinite(Number(pushPreviewData.order_total)) ? (
+                  <Typography.Paragraph style={{ marginTop: 0, marginBottom: 8 }}>
+                    {t('app.kuaizhizao.purchaseOrder.pushInvoiceOrderTotal')}
+                    {' '}
+                    <Typography.Text strong>{formatCurrencyAmount(pushPreviewData.order_total)}</Typography.Text>
+                  </Typography.Paragraph>
+                ) : null}
+                {pushPreviewData.tip ? (
+                  <Typography.Paragraph type="secondary" style={{ marginTop: 0, marginBottom: 16 }}>
+                    {pushPreviewData.tip}
+                  </Typography.Paragraph>
+                ) : null}
+                <ProForm
+                  key={`po-prepayment-${pushPreviewTarget?.id ?? 'new'}`}
+                  form={prepaymentPushForm}
+                  submitter={false}
+                  onFinish={(values) => void handlePrepaymentPushSubmit(values)}
+                  layout="vertical"
+                >
+                  <PaymentVoucherFormBody
+                    mode="pull"
+                    bankAccounts={prepaymentBankAccounts}
+                    supplierOptions={[]}
+                    paymentMethodOptions={paymentMethodOptions}
+                    settlementTypeOptions={paymentSettlementTypeOptions}
+                    pullSourceCodeLabel={pushToPrepaymentAction.sourceLabel}
+                    fixedSettlementType="prepayment"
+                    hideCounterpartySection
+                    showAttachments={false}
+                  />
+                </ProForm>
+              </>
             ) : null}
             {pushPreviewKind !== 'invoice' &&
             pushPreviewKind !== 'prepayment' &&
@@ -5468,7 +5562,7 @@ const PurchaseOrdersPage: React.FC = () => {
                       : []),
                 ]}
               />
-            ) : pushPreviewKind === 'invoice' ? (
+            ) : pushPreviewKind === 'prepayment' || pushPreviewKind === 'payment_application' ? null : pushPreviewKind === 'invoice' ? (
               <div>
                 <Alert
                   type="info"
@@ -5583,7 +5677,7 @@ const PurchaseOrdersPage: React.FC = () => {
                 />
               </div>
             ) : null}
-            {pushPreviewData.tip ? (
+            {pushPreviewData.tip && pushPreviewKind !== 'prepayment' ? (
               <Typography.Paragraph type="secondary" style={{ marginTop: 12, marginBottom: 0 }}>
                 {pushPreviewData.tip}
               </Typography.Paragraph>

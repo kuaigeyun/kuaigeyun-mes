@@ -4,7 +4,7 @@
 import React, { useRef, useState, useEffect, useMemo, useCallback } from 'react';
 import { rowActionKind, rowActionFillInvoiceNumber } from '../../../../../components/uni-action';
 import { ActionType, ProColumns } from '@ant-design/pro-components';
-import { App, Button, Modal, Typography, Alert, Spin, Table, Empty, Form, InputNumber } from 'antd';
+import { App, Button, Modal, Typography, Alert, Spin, Table, Empty, Form, InputNumber, Row, Col } from 'antd';
 import { PlusOutlined } from '@ant-design/icons';
 import { useTranslation } from 'react-i18next';
 import { apiRequest, formatApiErrorDetail } from '../../../../../services/api';
@@ -21,7 +21,12 @@ import { ActionConfirmPopconfirm } from '../../../../../components/action-confir
 import { useResourcePermissions } from '../../../../../hooks/useResourcePermissions';
 import { useAuditRequired } from '../../../../../hooks/useAuditRequired';
 import { UniLifecycle } from '../../../../../components/uni-lifecycle';
-import { ListPageTemplate, MODAL_CONFIG, FormModalGridBlock } from '../../../../../components/layout-templates';
+import {
+  ListPageTemplate,
+  MODAL_CONFIG,
+  FormModalGridBlock,
+  FORM_LAYOUT,
+} from '../../../../../components/layout-templates';
 import { financeColFull, financeColHalf, financeFormGridProps } from '../../../utils/financeFormLayout';
 import { ThemedSegmented } from '../../../../../components/themed-segmented';
 import { UniPullCreateToolbar } from '../../../../../components/uni-pull';
@@ -925,8 +930,6 @@ const PurchaseInvoiceList: React.FC = () => {
           : pullFromPayableAction.sourceLabel;
     const remainingSettle = Number(pullPreviewData.remaining_settle_amount ?? 0);
     return {
-      source_code: pullPreviewData.source_code,
-      supplier_name: pullPreviewData.supplier_name,
       invoice_date: dayjs(),
       invoice_type: '增值税专用发票',
       tax_rate: taxRate,
@@ -1406,18 +1409,34 @@ const PurchaseInvoiceList: React.FC = () => {
                     render: (v: number) => formatAmount(v || 0),
                   },
                   {
-                    title: t(`${P}.pull.col.unitPrice`),
+                    title: t('app.kuaicaiwu.invoice.line.unitPrice'),
                     dataIndex: 'unit_price',
                     width: 110,
                     align: 'right',
                     render: (v: number) => formatPullMoney(v),
                   },
                   {
-                    title: t(`${P}.pull.col.lineAmount`),
+                    title: t('app.kuaicaiwu.invoice.line.amount'),
                     dataIndex: 'amount',
                     width: 120,
                     align: 'right',
                     render: (v: number) => formatPullMoney(v),
+                  },
+                  {
+                    title: t('app.kuaicaiwu.invoice.line.taxRate'),
+                    dataIndex: 'tax_rate',
+                    width: 72,
+                    align: 'right',
+                    render: (v: number | undefined) =>
+                      v != null && Number.isFinite(Number(v)) ? `${Number(v)}%` : '',
+                  },
+                  {
+                    title: t('app.kuaicaiwu.invoice.line.taxAmount'),
+                    dataIndex: 'tax_amount',
+                    width: 100,
+                    align: 'right',
+                    render: (v: number | undefined) =>
+                      v != null && Number.isFinite(Number(v)) ? formatPullMoney(Number(v)) : '',
                   },
                   ...(pullReceiptLineSelectEnabled
                     ? [
@@ -1488,140 +1507,173 @@ const PurchaseInvoiceList: React.FC = () => {
                 submitter={false}
                 onFinish={handlePullCreateSubmit}
                 layout="vertical"
-                {...financeFormGridProps}
+                grid={false}
               >
-                <ProFormText name="source_code" label={t('app.kuaicaiwu.common.sourceDoc')} readonly colProps={financeColHalf} />
-                <ProFormText name="supplier_name" label={t('app.kuaicaiwu.common.supplier')} readonly colProps={financeColHalf} />
-                <ProFormText
-                  name="invoice_number"
-                  label={t(`${P}.col.invoiceNumber`)}
-                  rules={[{ required: true, message: t(`${P}.form.invoiceNumberRequired`) }]}
-                  placeholder={t(`${P}.form.invoiceNumberPlaceholder`)}
-                  colProps={financeColHalf}
-                />
-                <ProFormSelect
-                  name="invoice_type"
-                  label={t(`${P}.col.invoiceType`)}
-                  options={invoiceTypeOptions}
-                  rules={[{ required: true, message: t(`${P}.form.invoiceTypeRequired`) }]}
-                  colProps={financeColHalf}
-                />
-                <ProFormDatePicker
-                  name="invoice_date"
-                  label={t('app.kuaicaiwu.common.invoiceDate')}
-                  tooltip={t('app.kuaicaiwu.common.invoiceDateTip')}
-                  rules={[{ required: true, message: t(`${P}.form.invoiceDateRequired`) }]}
-                  fieldProps={{ style: { width: '100%' }, format: 'YYYY-MM-DD' }}
-                  colProps={financeColHalf}
-                />
-                <ProFormSelect
-                  name="tax_rate"
-                  label={t(`${P}.col.taxRate`)}
-                  options={TAX_RATE_OPTIONS}
-                  rules={[{ required: true, message: t(`${P}.form.taxRateRequired`) }]}
-                  colProps={financeColHalf}
-                  fieldProps={{
-                    onChange: (nextRate: number) => {
-                      const prevRate = pullTaxRateRef.current;
-                      const mode = (pullForm.getFieldValue('amount_input_mode')
-                        || 'tax_inclusive') as InvoiceAmountInputMode;
-                      const current = Number(pullForm.getFieldValue('invoice_amount')) || 0;
-                      const next = Number(nextRate) || 0;
-                      if (current > 0) {
-                        pullForm.setFieldValue(
-                          'invoice_amount',
-                          recalcEnteredAmountOnTaxRateChange(current, prevRate, next, mode),
-                        );
-                      }
-                      pullTaxRateRef.current = next;
-                    },
-                  }}
-                />
-                <FormModalGridBlock span={12}>
-                  <ProFormItem
-                    name="amount_input_mode"
-                    label={t(`${P}.form.amountInputMode`)}
-                  >
-                    <ThemedSegmented
-                      block
-                      options={[
-                        { label: t(`${P}.form.amountModeExcl`), value: 'tax_exclusive' },
-                        { label: t(`${P}.form.amountModeIncl`), value: 'tax_inclusive' },
-                      ]}
-                      onChange={(next) => {
-                        const nextMode = next as InvoiceAmountInputMode;
-                        const prevMode = pullAmountModeRef.current;
-                        const taxRate = Number(pullForm.getFieldValue('tax_rate')) || 13;
-                        const current = Number(pullForm.getFieldValue('invoice_amount')) || 0;
-                        if (current > 0 && prevMode && prevMode !== nextMode) {
-                          pullForm.setFieldValue(
-                            'invoice_amount',
-                            convertInvoiceAmountBetweenModes(current, taxRate, prevMode, nextMode),
-                          );
-                        }
-                        pullAmountModeRef.current = nextMode;
+                <Row gutter={FORM_LAYOUT.GRID_GUTTER}>
+                  <Col span={12}>
+                    <ProFormText
+                      name="invoice_number"
+                      label={t(`${P}.col.invoiceNumber`)}
+                      rules={[{ required: true, message: t(`${P}.form.invoiceNumberRequired`) }]}
+                      placeholder={t(`${P}.form.invoiceNumberPlaceholder`)}
+                    />
+                  </Col>
+                  <Col span={12}>
+                    <ProFormSelect
+                      name="invoice_type"
+                      label={t(`${P}.col.invoiceType`)}
+                      options={invoiceTypeOptions}
+                      rules={[{ required: true, message: t(`${P}.form.invoiceTypeRequired`) }]}
+                    />
+                  </Col>
+                </Row>
+                <Row gutter={FORM_LAYOUT.GRID_GUTTER}>
+                  <Col span={12}>
+                    <ProFormDatePicker
+                      name="invoice_date"
+                      label={t('app.kuaicaiwu.common.invoiceDate')}
+                      tooltip={t('app.kuaicaiwu.common.invoiceDateTip')}
+                      rules={[{ required: true, message: t(`${P}.form.invoiceDateRequired`) }]}
+                      fieldProps={{ style: { width: '100%' }, format: 'YYYY-MM-DD' }}
+                    />
+                  </Col>
+                  <Col span={12}>
+                    <ProFormSelect
+                      name="tax_rate"
+                      label={t(`${P}.col.taxRate`)}
+                      options={TAX_RATE_OPTIONS}
+                      rules={[{ required: true, message: t(`${P}.form.taxRateRequired`) }]}
+                      fieldProps={{
+                        onChange: (nextRate: number) => {
+                          const prevRate = pullTaxRateRef.current;
+                          const mode = (pullForm.getFieldValue('amount_input_mode')
+                            || 'tax_inclusive') as InvoiceAmountInputMode;
+                          const current = Number(pullForm.getFieldValue('invoice_amount')) || 0;
+                          const next = Number(nextRate) || 0;
+                          if (current > 0) {
+                            pullForm.setFieldValue(
+                              'invoice_amount',
+                              recalcEnteredAmountOnTaxRateChange(current, prevRate, next, mode),
+                            );
+                          }
+                          pullTaxRateRef.current = next;
+                        },
                       }}
                     />
-                  </ProFormItem>
-                </FormModalGridBlock>
-                <ProFormDigit
-                  name="invoice_amount"
-                  label={
-                    (pullAmountInputMode || 'tax_inclusive') === 'tax_inclusive'
-                      ? t(`${P}.form.amountModeIncl`)
-                      : t(`${P}.form.amountModeExcl`)
-                  }
-                  min={0}
-                  rules={[{ required: true, message: t(`${P}.amountRequired`) }]}
-                  extra={pullAmountCounterpartHint || undefined}
-                  colProps={financeColHalf}
-                  fieldProps={{ precision: 2, style: { width: '100%' } }}
-                />
-                <ProFormTextArea name="notes" label={t('common.remark')} fieldProps={{ rows: 2 }} colProps={financeColFull} />
+                  </Col>
+                </Row>
+                <Row gutter={FORM_LAYOUT.GRID_GUTTER}>
+                  <Col span={12}>
+                    <ProFormItem name="amount_input_mode" label={t(`${P}.form.amountInputMode`)}>
+                      <ThemedSegmented
+                        className="form-field-segmented"
+                        style={{ width: 'fit-content', maxWidth: '100%' }}
+                        options={[
+                          { label: t(`${P}.form.amountModeExcl`), value: 'tax_exclusive' },
+                          { label: t(`${P}.form.amountModeIncl`), value: 'tax_inclusive' },
+                        ]}
+                        onChange={(next) => {
+                          const nextMode = next as InvoiceAmountInputMode;
+                          const prevMode = pullAmountModeRef.current;
+                          const taxRate = Number(pullForm.getFieldValue('tax_rate')) || 13;
+                          const current = Number(pullForm.getFieldValue('invoice_amount')) || 0;
+                          if (current > 0 && prevMode && prevMode !== nextMode) {
+                            pullForm.setFieldValue(
+                              'invoice_amount',
+                              convertInvoiceAmountBetweenModes(current, taxRate, prevMode, nextMode),
+                            );
+                          }
+                          pullAmountModeRef.current = nextMode;
+                        }}
+                      />
+                    </ProFormItem>
+                  </Col>
+                  <Col span={12}>
+                    <ProFormDigit
+                      name="invoice_amount"
+                      label={
+                        (pullAmountInputMode || 'tax_inclusive') === 'tax_inclusive'
+                          ? t(`${P}.form.amountModeIncl`)
+                          : t(`${P}.form.amountModeExcl`)
+                      }
+                      min={0}
+                      rules={[{ required: true, message: t(`${P}.amountRequired`) }]}
+                      extra={pullAmountCounterpartHint || undefined}
+                      fieldProps={{ precision: 2, style: { width: '100%' } }}
+                    />
+                  </Col>
+                </Row>
+                <Row gutter={FORM_LAYOUT.GRID_GUTTER}>
+                  <Col span={24}>
+                    <ProFormTextArea name="notes" label={t('common.remark')} fieldProps={{ rows: 2 }} />
+                  </Col>
+                </Row>
                 {canConcurrentPayment ? (
                   <>
-                    <ProFormSwitch
-                      name="concurrent_payment_enabled"
-                      label={t(`${P}.concurrentPayment`)}
-                      extra={t(`${P}.concurrentPaymentHint`, {
-                        max: formatAmount(pullPreviewData.remaining_settle_amount || 0),
-                      })}
-                      colProps={financeColFull}
-                    />
+                    <Row gutter={FORM_LAYOUT.GRID_GUTTER}>
+                      <Col span={24}>
+                        <ProFormSwitch
+                          name="concurrent_payment_enabled"
+                          label={t(`${P}.concurrentPayment`)}
+                          extra={t(`${P}.concurrentPaymentHint`, {
+                            max: formatAmount(pullPreviewData.remaining_settle_amount || 0),
+                          })}
+                        />
+                      </Col>
+                    </Row>
                     {concurrentPaymentEnabled ? (
                       <>
-                        <ProFormMoney
-                          name="settle_amount"
-                          label={t(`${P}.concurrentPaymentAmount`)}
-                          min={0.01}
-                          rules={[{ required: true, message: t(`${P}.concurrentPaymentAmountRequired`) }]}
-                          colProps={financeColHalf}
-                        />
-                        <ProFormDatePicker
-                          name="settle_date"
-                          label={t('app.kuaicaiwu.payment.col.paymentDate')}
-                          rules={[{ required: true }]}
-                          fieldProps={{ style: { width: '100%' } }}
-                          colProps={financeColHalf}
-                        />
-                        <ProFormSelect
-                          name="payment_method"
-                          label={t('app.kuaicaiwu.payment.col.paymentMethod')}
-                          options={paymentMethodOptions}
-                          rules={[{ required: true, message: t('app.kuaicaiwu.payment.selectPaymentMethod') }]}
-                          colProps={financeColHalf}
-                        />
+                        <Row gutter={FORM_LAYOUT.GRID_GUTTER}>
+                          <Col span={12}>
+                            <ProFormMoney
+                              name="settle_amount"
+                              label={t(`${P}.concurrentPaymentAmount`)}
+                              min={0.01}
+                              rules={[
+                                { required: true, message: t(`${P}.concurrentPaymentAmountRequired`) },
+                              ]}
+                            />
+                          </Col>
+                          <Col span={12}>
+                            <ProFormDatePicker
+                              name="settle_date"
+                              label={t('app.kuaicaiwu.payment.col.paymentDate')}
+                              rules={[{ required: true }]}
+                              fieldProps={{ style: { width: '100%' } }}
+                            />
+                          </Col>
+                        </Row>
+                        <Row gutter={FORM_LAYOUT.GRID_GUTTER}>
+                          <Col span={12}>
+                            <ProFormSelect
+                              name="payment_method"
+                              label={t('app.kuaicaiwu.payment.col.paymentMethod')}
+                              options={paymentMethodOptions}
+                              rules={[
+                                {
+                                  required: true,
+                                  message: t('app.kuaicaiwu.payment.selectPaymentMethod'),
+                                },
+                              ]}
+                            />
+                          </Col>
+                        </Row>
                         <LedgerAccountFormFields
                           accounts={bankAccounts}
                           accountLabel={t('app.kuaicaiwu.payment.outBankAccount')}
                           noteLabel={t('app.kuaicaiwu.payment.outAccountNote')}
+                          omitColProps
+                          rowNestedSpans={{ account: 12, note: 12 }}
                         />
-                        <ProFormTextArea
-                          name="settle_notes"
-                          label={t(`${P}.concurrentPaymentNotes`)}
-                          fieldProps={{ rows: 2 }}
-                          colProps={financeColFull}
-                        />
+                        <Row gutter={FORM_LAYOUT.GRID_GUTTER}>
+                          <Col span={24}>
+                            <ProFormTextArea
+                              name="settle_notes"
+                              label={t(`${P}.concurrentPaymentNotes`)}
+                              fieldProps={{ rows: 2 }}
+                            />
+                          </Col>
+                        </Row>
                       </>
                     ) : null}
                   </>

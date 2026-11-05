@@ -50,6 +50,22 @@ export type InboundQuickPullModalsRef = {
   open: (key: InboundQuickPullKey) => void;
 };
 
+export type InboundQuickPullSuccess = {
+  /** 取单已建草稿后直接打开采购入库编辑弹窗 */
+  editPurchaseReceiptId?: number;
+};
+
+function firstPulledPurchaseReceiptId(res: {
+  receipt_id?: number;
+  receipts?: Array<{ receipt_id?: number }>;
+}): number | undefined {
+  const fromHead = Number(res.receipt_id);
+  if (Number.isFinite(fromHead) && fromHead > 0) return fromHead;
+  const fromList = Number(res.receipts?.[0]?.receipt_id);
+  if (Number.isFinite(fromList) && fromList > 0) return fromList;
+  return undefined;
+}
+
 type PullReceiptNoticeCandidate = PurchaseReceiptNoticePullLine;
 type PullSalesOrderCandidate = SalesReturnOrderPullLine;
 type PullPurchaseOrderCandidate = PurchaseReceiptOrderPullLine;
@@ -92,7 +108,7 @@ type PullIncomingInspectionCandidate = {
 };
 
 type InboundQuickPullModalsProps = {
-  onSuccess: () => void;
+  onSuccess: (result?: InboundQuickPullSuccess) => void;
 };
 
 const InboundQuickPullModals = forwardRef<InboundQuickPullModalsRef, InboundQuickPullModalsProps>(
@@ -228,7 +244,10 @@ const InboundQuickPullModals = forwardRef<InboundQuickPullModalsRef, InboundQuic
               }),
           );
           pullFromPurchaseOrderQuery.closeModal();
-          onSuccess();
+          const editPurchaseReceiptId = firstPulledPurchaseReceiptId(res);
+          onSuccess(
+            editPurchaseReceiptId != null ? { editPurchaseReceiptId } : undefined,
+          );
         } catch (error: unknown) {
           messageApi.error(
             getApiErrorMessage(
@@ -343,7 +362,10 @@ const InboundQuickPullModals = forwardRef<InboundQuickPullModalsRef, InboundQuic
               }),
           );
           pullFromReceiptNoticeQuery.closeModal();
-          onSuccess();
+          const editPurchaseReceiptId = firstPulledPurchaseReceiptId(res);
+          onSuccess(
+            editPurchaseReceiptId != null ? { editPurchaseReceiptId } : undefined,
+          );
         } catch (error: unknown) {
           messageApi.error(
             getApiErrorMessage(

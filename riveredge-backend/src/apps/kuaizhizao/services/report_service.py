@@ -20,6 +20,7 @@ from core.utils.timezone_utils import (
     resolve_business_datetime,
     to_api_isoformat,
     to_site_date,
+    today_site_str,
 )
 from infra.exceptions.exceptions import NotFoundError, ValidationError
 from loguru import logger
@@ -5872,6 +5873,28 @@ class ReportService:
 
         return {"data": [], "success": True}
 
+    @staticmethod
+    def _sanitize_report_export_filename(name: Optional[str], *, fallback: str) -> str:
+        raw = str(name or "").strip() or fallback
+        for ch in '\\/:*?"<>|\r\n':
+            raw = raw.replace(ch, "_")
+        raw = raw.strip(" ._") or fallback
+        if not raw.lower().endswith(".csv"):
+            raw = f"{raw}.csv"
+        return raw[:180]
+
+    @staticmethod
+    def _report_export_cell(value: Any) -> str:
+        if value is None:
+            return ""
+        if isinstance(value, bool):
+            return "是" if value else "否"
+        if isinstance(value, (dict, list)):
+            import json
+
+            return json.dumps(value, ensure_ascii=False, default=str)
+        return str(value)
+
     async def export_domain_report(
         self,
         tenant_id: int,
@@ -5890,8 +5913,13 @@ class ReportService:
         template_code: Optional[str] = None,
         team_name: Optional[str] = None,
         keyword: Optional[str] = None,
+        export_columns: Optional[List[Dict[str, Any]]] = None,
+        filename: Optional[str] = None,
     ) -> str:
-        """导出指定域报表为 CSV 文件，返回临时文件路径"""
+        """导出指定域报表为 CSV 文件，返回临时文件路径。
+
+        export_columns: [{key, title}] 时按表头中文写出，并只导出可见列（不含内部 id）。
+        """
         import csv
         import os
         import tempfile
@@ -5899,6 +5927,8 @@ class ReportService:
         domain_key = (domain or "").strip().lower()
         if domain_key == "plan":
             domain_key = "plans"
+        if domain_key == "purchase":
+            domain_key = "purchases"
         payload: Dict[str, Any]
         if domain_key == "sales":
             payload = await self.get_sales_report(
@@ -5995,16 +6025,36 @@ class ReportService:
 
         export_dir = os.path.join(tempfile.gettempdir(), "riveredge_exports")
         os.makedirs(export_dir, exist_ok=True)
-        timestamp = resolve_business_datetime().strftime("%Y%m%d_%H%M%S")
-        filename = f"{domain_key}_{report_type}_{timestamp}.csv"
-        file_path = os.path.join(export_dir, filename)
+        safe_name = self._sanitize_report_export_filename(
+            filename,
+            fallback=f"{domain_key}_{report_type}_{today_site_str()}.csv",
+        )
+        file_path = os.path.join(export_dir, safe_name)
 
-        headers = list(rows[0].keys()) if isinstance(rows[0], dict) else []
+        column_specs: List[Tuple[str, str]] = []
+        for col in export_columns or []:
+            if not isinstance(col, dict):
+                continue
+            key = str(col.get("key") or col.get("dataIndex") or "").strip()
+            if not key or key in {"id", "uuid"}:
+                continue
+            title = str(col.get("title") or key).strip() or key
+            column_specs.append((key, title))
+
         with open(file_path, "w", newline="", encoding="utf-8-sig") as f:
-            writer = csv.DictWriter(f, fieldnames=headers, extrasaction="ignore")
-            writer.writeheader()
-            for row in rows:
-                if isinstance(row, dict):
-                    writer.writerow(row)
+            writer = csv.writer(f)
+            if column_specs:
+                keys = [k for k, _ in column_specs]
+                writer.writerow([title for _, title in column_specs])
+                for row in rows:
+                    if not isinstance(row, dict):
+                        continue
+                    writer.writerow([self._report_export_cell(row.get(k)) for k in keys])
+            else:
+                headers = list(rows[0].keys()) if isinstance(rows[0], dict) else []
+                writer.writerow(headers)
+                for row in rows:
+                    if isinstance(row, dict):
+                        writer.writerow([self._report_export_cell(row.get(h)) for h in headers])
 
         return file_path

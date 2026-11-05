@@ -74,7 +74,13 @@ export interface InboundHubOrder {
   /** 明细单位一致时的单位；不一致为 null */
   quantity_unit?: string | null;
   unit_price?: number;
+  /** 未税合计（采购入库等） */
   total_amount?: number;
+  tax_amount?: number;
+  /** 价税合计（采购入库等） */
+  net_amount?: number;
+  /** 列表/详情：按 PO 行比例重算的价税合计 */
+  settlement_gross?: number;
   total_items?: number;
   /** 列表「明细」列预览（仅 material_name） */
   items?: { material_name?: string | null }[];

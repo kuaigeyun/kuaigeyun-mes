@@ -302,32 +302,27 @@ function toMenuItem(node: React.ReactNode, key: string) {
       return {
         key,
         icon: props.icon as React.ReactNode,
-        label: (
-          <Popconfirm
-            title={titleNode}
-            description={hasDescription ? descriptionNode : undefined}
-            okText={(popProps.okText as string) || i18next.t('common.confirm', { defaultValue: 'Confirm' })}
-            cancelText={
-              (popProps.cancelText as string) || i18next.t('common.cancel', { defaultValue: 'Cancel' })
-            }
-            okButtonProps={destructive ? { danger: true } : undefined}
-            onConfirm={async (e) => {
-              e?.stopPropagation()
+        label: text,
+        danger: destructive || !!props.danger,
+        disabled: !!props.disabled,
+        onClick: (info?: { domEvent?: React.MouseEvent }) => {
+          info?.domEvent?.stopPropagation()
+          Modal.confirm({
+            title: titleNode,
+            content: hasDescription ? descriptionNode : undefined,
+            okText: (popProps.okText as string) || i18next.t('common.confirm', { defaultValue: 'Confirm' }),
+            cancelText:
+              (popProps.cancelText as string) || i18next.t('common.cancel', { defaultValue: 'Cancel' }),
+            okButtonProps: destructive
+              ? { danger: true, ...(popProps.okButtonProps as object) }
+              : (popProps.okButtonProps as object | undefined),
+            onOk: async () => {
               if (typeof onConfirm === 'function') {
                 await (onConfirm as () => void | Promise<void>)()
               }
-            }}
-          >
-            <span
-              style={{ display: 'inline-block', width: '100%' }}
-              onClick={(e) => e.stopPropagation()}
-            >
-              {text}
-            </span>
-          </Popconfirm>
-        ),
-        danger: destructive || !!props.danger,
-        disabled: !!props.disabled,
+            },
+          })
+        },
       }
     }
 
@@ -538,6 +533,7 @@ export function renderRowActionsOverflow(
     >
       {keyedInline}
       <Dropdown
+        destroyOnHidden={false}
         menu={{
           items: overflow.map((node, i) => toMenuItem(node, `${keyPrefix}-more-${i}`)),
         }}

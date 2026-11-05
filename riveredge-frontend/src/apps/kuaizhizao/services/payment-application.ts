@@ -161,9 +161,15 @@ export async function pullPaymentApplicationFromPurchaseOrder(payload: {
   });
 }
 
-export async function previewPullPaymentApplicationFromPurchaseOrder(purchaseOrderId: number) {
+export async function previewPullPaymentApplicationFromPurchaseOrder(
+  purchaseOrderId: number,
+  amount?: number,
+) {
   return apiRequest<Record<string, unknown>>(`${BASE}/pull-from-purchase-order/preview`, {
     method: 'GET',
-    params: { purchase_order_id: purchaseOrderId },
+    params: {
+      purchase_order_id: purchaseOrderId,
+      ...(amount != null && amount > 0 ? { amount } : {}),
+    },
   });
 }

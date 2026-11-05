@@ -71,6 +71,20 @@ export const MaterialAttachmentsPickerModal: React.FC<MaterialAttachmentsPickerM
         title: t('app.kuaizhizao.documentLineAttachments.colName'),
         dataIndex: 'name',
         ellipsis: true,
+        render: (name: string, row) => (
+          <Button
+            type="link"
+            size="small"
+            style={{ padding: 0, height: 'auto' }}
+            onClick={() => {
+              setPreviewUuid(row.fileUuid);
+              setPreviewName(row.name || name);
+              setPreviewOpen(true);
+            }}
+          >
+            {name || row.name || row.fileUuid}
+          </Button>
+        ),
       },
       {
         title: t('app.kuaizhizao.documentLineAttachments.colSource'),

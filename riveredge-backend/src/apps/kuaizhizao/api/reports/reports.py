@@ -785,6 +785,11 @@ async def export_domain_report(
         except ValueError:
             raise ValidationError("结束日期格式错误，应为YYYY-MM-DD")
 
+    raw_columns = body.get("export_columns") or body.get("exportColumns") or []
+    export_columns: List[Dict[str, Any]] = (
+        [c for c in raw_columns if isinstance(c, dict)] if isinstance(raw_columns, list) else []
+    )
+    export_filename = body.get("filename") or body.get("file_name")
     file_path = await report_service.export_domain_report(
         tenant_id=tenant_id,
         domain=domain,
@@ -800,11 +805,13 @@ async def export_domain_report(
         template_code=body.get("template_code"),
         team_name=body.get("team_name"),
         keyword=body.get("keyword"),
+        export_columns=export_columns or None,
+        filename=str(export_filename).strip() if export_filename else None,
     )
     filename = file_path.rsplit("/", 1)[-1].rsplit("\\", 1)[-1]
     return FileResponse(
         file_path,
-        media_type="text/csv",
+        media_type="text/csv; charset=utf-8",
         filename=filename,
     )
 

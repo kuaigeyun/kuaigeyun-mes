@@ -9,6 +9,70 @@ import type { PlatformUpdateLogEntry } from './platformUpdateLog';
 
 export const PLATFORM_UPDATE_LOG_DEDICATED: PlatformUpdateLogEntry[] = [
   {
+    id: 'haoligo-payroll-high-temp-batch-apply-fix-r01',
+    date: '2026-11-05',
+    type: 'fix',
+    scope: 'dedicated',
+    dedicatedAppCode: 'haoligo',
+    titleKey:
+      'pages.dashboard.updateLog.entries.haoligo-payroll-high-temp-batch-apply-fix-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.haoligo-payroll-high-temp-batch-apply-fix-r01.description',
+  },
+  {
+    id: 'haoligo-payroll-high-temp-manual-col-r01',
+    date: '2026-11-05',
+    type: 'feature',
+    scope: 'dedicated',
+    dedicatedAppCode: 'haoligo',
+    titleKey: 'pages.dashboard.updateLog.entries.haoligo-payroll-high-temp-manual-col-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.haoligo-payroll-high-temp-manual-col-r01.description',
+  },
+  {
+    id: 'haoligo-payroll-heat-subsidy-rename-r01',
+    date: '2026-11-05',
+    type: 'improvement',
+    scope: 'dedicated',
+    dedicatedAppCode: 'haoligo',
+    titleKey: 'pages.dashboard.updateLog.entries.haoligo-payroll-heat-subsidy-rename-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.haoligo-payroll-heat-subsidy-rename-r01.description',
+  },
+  {
+    id: 'haoligo-horizontal-injection-output-material-flex-v9',
+    date: '2026-11-05',
+    type: 'improvement',
+    scope: 'dedicated',
+    dedicatedAppCode: 'haoligo',
+    titleKey:
+      'pages.dashboard.updateLog.entries.haoligo-horizontal-injection-output-material-flex-v9.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.haoligo-horizontal-injection-output-material-flex-v9.description',
+  },
+  {
+    id: 'haoligo-payroll-settlement-hide-holiday-col-r01',
+    date: '2026-11-05',
+    type: 'improvement',
+    scope: 'dedicated',
+    dedicatedAppCode: 'haoligo',
+    titleKey:
+      'pages.dashboard.updateLog.entries.haoligo-payroll-settlement-hide-holiday-col-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.haoligo-payroll-settlement-hide-holiday-col-r01.description',
+  },
+  {
+    id: 'haoligo-payroll-settlement-post-allowance-col-r01',
+    date: '2026-11-05',
+    type: 'fix',
+    scope: 'dedicated',
+    dedicatedAppCode: 'haoligo',
+    titleKey:
+      'pages.dashboard.updateLog.entries.haoligo-payroll-settlement-post-allowance-col-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.haoligo-payroll-settlement-post-allowance-col-r01.description',
+  },
+  {
     id: 'funide-oa-qms-circulation-tabs-r01',
     date: '2026-11-02',
     type: 'improvement',

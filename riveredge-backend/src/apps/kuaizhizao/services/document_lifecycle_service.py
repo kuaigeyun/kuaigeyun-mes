@@ -718,6 +718,8 @@ def get_purchase_order_lifecycle(
     has_incoming_inspection: bool = False,
     has_purchase_receipt: bool = False,
     has_purchase_invoice: bool = False,
+    invoice_amount_progress: Optional[float] = None,
+    payment_progress: Optional[float] = None,
 ) -> Dict[str, Any]:
     """采购订单生命周期：对齐采购履约链路（确认→收货入库→发票→完成）。
     执行子阶段以业务事实为准，不依赖追溯链里程碑。
@@ -830,14 +832,67 @@ def get_purchase_order_lifecycle(
             "milestones": milestones,
         }
 
-    if exec_started and has_purchase_receipt and not has_purchase_invoice:
+    inv_prog = (
+        float(invoice_amount_progress)
+        if invoice_amount_progress is not None
+        else (100.0 if has_purchase_invoice else 0.0)
+    )
+    pay_prog = float(payment_progress) if payment_progress is not None else 0.0
+
+    finance_engaged = (
+        has_purchase_receipt
+        or has_purchase_invoice
+        or inv_prog > 0
+        or pay_prog > 0
+    )
+
+    finance_sub_stages = [
+        {
+            "key": "purchase_invoice",
+            "label": "采购发票",
+            "status": "done"
+            if inv_prog >= 100
+            else ("active" if inv_prog > 0 or has_purchase_invoice else "pending"),
+            "percent": round(inv_prog, 1),
+        },
+        {
+            "key": "payable_payment",
+            "label": "付款核销",
+            "status": "done"
+            if pay_prog >= 100
+            else ("active" if pay_prog > 0 or inv_prog >= 100 else "pending"),
+            "percent": round(pay_prog, 1),
+        },
+    ]
+
+    if exec_started and finance_engaged and inv_prog >= 100 and pay_prog >= 100:
+        return {
+            "current_stage_key": "completed",
+            "current_stage_name": "已完成",
+            "status": "success",
+            "main_stages": _build_main_stages(PURCHASE_ORDER_MAIN_STAGES, "completed"),
+            "sub_stages": finance_sub_stages,
+            "next_step_suggestions": [],
+            "milestones": milestones,
+        }
+
+    if exec_started and finance_engaged and (
+        not has_purchase_invoice or inv_prog < 100 or pay_prog < 100
+    ):
+        suggestions = (
+            ["下推采购发票", "登记应付与付款"]
+            if inv_prog <= 0 and not has_purchase_invoice
+            else ["登记应付与付款"]
+            if inv_prog >= 100 and pay_prog < 100
+            else ["下推采购发票", "跟进入库与应付"]
+        )
         return {
             "current_stage_key": "invoicing",
             "current_stage_name": "账款发票",
             "status": "normal",
             "main_stages": _build_main_stages(PURCHASE_ORDER_MAIN_STAGES, "invoicing"),
-            "sub_stages": sub_stages,
-            "next_step_suggestions": ["下推采购发票", "登记应付与付款"],
+            "sub_stages": finance_sub_stages,
+            "next_step_suggestions": suggestions,
             "milestones": milestones,
         }
 

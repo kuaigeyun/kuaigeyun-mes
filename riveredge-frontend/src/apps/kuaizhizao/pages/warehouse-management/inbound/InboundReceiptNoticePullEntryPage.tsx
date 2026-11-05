@@ -20,7 +20,11 @@ import {
 import { useInvalidateMenuBadgeCounts } from '../../../../../hooks/useInvalidateMenuBadgeCounts';
 import { setCustomPageTitle, removeCustomPageTitle } from '../../../../../utils/customPageTitle';
 import { formatQuantity } from '../../../../../utils/format';
-import { INBOUND_LIST_PATH, inboundReceiptNoticeEntryPath } from './inboundPaths';
+import {
+  INBOUND_LIST_PATH,
+  inboundReceiptNoticeEntryPath,
+  purchaseReceiptHubEditPath,
+} from './inboundPaths';
 import { navigateLeavingPullEntry, pullEntryTabKey } from '../shared/pullEntryCloseTab';
 import { resolveKuaizhizaoDocumentAction } from '../../../constants/documentActionRegistry';
 import { receiptNoticeCapabilityReasonMessage } from '../../../../../hooks/useDocumentCapabilities';
@@ -167,7 +171,7 @@ const InboundReceiptNoticePullEntryPage: React.FC = () => {
           ? t('app.kuaizhizao.receiptNotice.notifySuccessWithDraft', { receiptCode: res.purchase_receipt_code })
           : t('app.kuaizhizao.receiptNotice.notifySuccess'),
       );
-      const hubEditPath = `${INBOUND_LIST_PATH}?documentType=purchase_receipt&receipt_id=${Number(receiptId)}&action=edit`;
+      const hubEditPath = purchaseReceiptHubEditPath(Number(receiptId));
       navigateLeavingPullEntry(
         navigate,
         hubEditPath,

@@ -144,6 +144,70 @@ export function getMaterialSalePriceMethod(
   return 'fixed';
 }
 
+export function getMaterialPurchasePriceMethod(
+  material: Material | Record<string, unknown>,
+): 'fixed' | 'tier' {
+  const defaults = (material as any).defaults ?? {};
+  const raw = defaults.purchasePriceMethod ?? defaults.purchase_price_method;
+  return raw === 'tier' ? 'tier' : 'fixed';
+}
+
+function readMaterialPurchaseTierPrices(material: Material | Record<string, unknown>): unknown[] {
+  const defaults = (material as any).defaults ?? {};
+  const purchase = defaults.purchase ?? defaults.Purchase ?? {};
+  const tierRaw =
+    purchase.tier_prices ??
+    purchase.tierPrices ??
+    defaults.purchaseTierPrices ??
+    defaults.purchase_tier_prices;
+  return Array.isArray(tierRaw) ? tierRaw : [];
+}
+
+/** 物料主数据已启用「阶梯采购价」且维护了至少一档阶梯 */
+export function materialHasPurchaseQuantityTierPricing(
+  material: Material | Record<string, unknown>,
+): boolean {
+  if (getMaterialPurchasePriceMethod(material) !== 'tier') return false;
+  return readMaterialPurchaseTierPrices(material).length > 0;
+}
+
+async function supplierPriceBookHasQuantityTierPricing(
+  supplierId: number,
+  materialId: number,
+  asOf?: string,
+): Promise<boolean> {
+  try {
+    const res = await supplierPriceBookApi.list({
+      partnerId: supplierId,
+      materialId,
+      activeOnly: true,
+      effectiveOn: asOf,
+      limit: 50,
+    });
+    for (const row of res.data ?? []) {
+      const tiers = row.tierPrices ?? (row as Record<string, unknown>).tier_prices;
+      if (Array.isArray(tiers) && tiers.length > 0) return true;
+    }
+  } catch {
+    return false;
+  }
+  return false;
+}
+
+/** 改数量时是否应按数量重算采购单价（仅阶梯价场景） */
+export async function purchaseLineQuantityChangeShouldReprice(
+  material: Material | Record<string, unknown>,
+  options?: { supplierId?: number; asOf?: string },
+): Promise<boolean> {
+  if (materialHasPurchaseQuantityTierPricing(material)) return true;
+  const supplierId = options?.supplierId;
+  const materialId = Number((material as any).id);
+  if (supplierId != null && supplierId > 0 && Number.isFinite(materialId) && materialId > 0) {
+    return supplierPriceBookHasQuantityTierPricing(supplierId, materialId, options?.asOf);
+  }
+  return false;
+}
+
 export async function resolveMaterialMarketSalePrice(
   material: Material | Record<string, unknown>,
   asOf?: string | dayjs.Dayjs,
@@ -192,6 +256,7 @@ export async function resolveMaterialForPricing(
   const needsDetail =
     (full as any).defaults == null ||
     getMaterialSalePriceMethod(full) === 'market' ||
+    getMaterialPurchasePriceMethod(full) === 'tier' ||
     (getMaterialDefaultSalePrice(full) <= 0 && getMaterialDefaultPurchasePrice(full) <= 0) ||
     getMaterialDefaultTaxRate(full) <= 0;
   if (uuid && needsDetail) {
@@ -761,6 +826,8 @@ export async function applyPurchaseDocumentLineMaterialPricing(
     supplierId?: number;
     /** 价本与物料均无税率时的回落 */
     fallbackTaxRate?: number;
+    /** 改数量重算时：价本未命中则保留行上已有单价，避免把手工价/回填价清成 0 */
+    preserveUnitPriceWhenUnresolved?: boolean;
   },
 ): Promise<void> {
   if (!form) return;
@@ -823,6 +890,12 @@ export async function applyPurchaseDocumentLineMaterialPricing(
   if (pt === 'tax_inclusive' && up > 0) {
     up = convertUnitPriceByPriceType(up, taxRate, 'tax_exclusive', 'tax_inclusive');
   }
+  if (options?.preserveUnitPriceWhenUnresolved && !(up > 0)) {
+    const existing = Number(items[index]?.[unitPriceField]);
+    if (Number.isFinite(existing) && existing > 0) {
+      up = existing;
+    }
+  }
   const nextRow: Record<string, unknown> = {
     ...items[index],
     [unitPriceField]: up,
@@ -860,6 +933,8 @@ export async function repriceUnlockedPurchaseDocumentLineIfNeeded(
     fallbackTaxRate?: number;
     /** material 触发时必传 */
     material?: Material | Record<string, unknown>;
+    /** 仅 quantity：价本未命中时保留行上单价 */
+    trigger?: PurchaseLineRepriceTrigger;
   },
 ): Promise<void> {
   if (!form) return;
@@ -876,12 +951,34 @@ export async function repriceUnlockedPurchaseDocumentLineIfNeeded(
   };
   const material = await resolveMaterialForPricing(stub, options?.materialList);
 
+  if (options?.trigger === 'quantity') {
+    const asOfField = options?.asOfField ?? 'order_date';
+    const asOfRaw = form.getFieldValue(asOfField) ?? form.getFieldValue('requisition_date');
+    const asOf = formatAsOf(asOfRaw as string | dayjs.Dayjs);
+    const lineSupplier = Number(line.supplier_id);
+    const headerSupplier = Number(form.getFieldValue('supplier_id'));
+    const supplierId =
+      options?.supplierId != null && Number.isFinite(options.supplierId)
+        ? Number(options.supplierId)
+        : Number.isFinite(lineSupplier) && lineSupplier > 0
+          ? lineSupplier
+          : Number.isFinite(headerSupplier) && headerSupplier > 0
+            ? headerSupplier
+            : undefined;
+    const shouldReprice = await purchaseLineQuantityChangeShouldReprice(material, {
+      supplierId,
+      asOf,
+    });
+    if (!shouldReprice) return;
+  }
+
   await applyPurchaseDocumentLineMaterialPricing(form, index, material, {
     materialList: options?.materialList,
     asOfField: options?.asOfField,
     unitPriceField: options?.unitPriceField,
     supplierId: options?.supplierId,
     fallbackTaxRate: options?.fallbackTaxRate,
+    preserveUnitPriceWhenUnresolved: options?.trigger === 'quantity',
   });
 }
 

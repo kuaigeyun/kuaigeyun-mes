@@ -129,6 +129,44 @@ def test_sales_delivery_effective_shows_pending_outbound():
     assert lc["current_stage_key"] == "pending_outbound"
 
 
+def test_purchase_order_finance_complete_shows_completed():
+    lc = get_purchase_order_lifecycle(
+        SimpleNamespace(status="执行中", review_status="APPROVED"),
+        has_purchase_receipt=True,
+        has_purchase_invoice=True,
+        invoice_amount_progress=100.0,
+        payment_progress=100.0,
+    )
+    assert lc["current_stage_key"] == "completed"
+    assert lc["current_stage_name"] == "已完成"
+
+
+def test_purchase_order_invoiced_unpaid_shows_invoicing_stage():
+    lc = get_purchase_order_lifecycle(
+        SimpleNamespace(status="执行中", review_status="APPROVED"),
+        has_purchase_receipt=True,
+        has_purchase_invoice=True,
+        invoice_amount_progress=100.0,
+        payment_progress=50.0,
+    )
+    assert lc["current_stage_key"] == "invoicing"
+    assert lc["current_stage_name"] == "账款发票"
+    sub = lc.get("sub_stages") or []
+    assert any(s.get("key") == "payable_payment" and s.get("status") == "active" for s in sub)
+
+
+def test_purchase_order_invoiced_without_receipt_flag_still_invoicing():
+    """已开票/付款时不得因入库头字段缺失而停在执行中。"""
+    lc = get_purchase_order_lifecycle(
+        SimpleNamespace(status="执行中", review_status="APPROVED"),
+        has_purchase_receipt=False,
+        has_purchase_invoice=True,
+        invoice_amount_progress=100.0,
+        payment_progress=100.0,
+    )
+    assert lc["current_stage_key"] == "completed"
+
+
 def test_order_change_draft_shows_pending_apply():
     lc = get_sales_order_change_lifecycle("草稿", "PENDING")
     assert lc["current_stage_name"] == "待生效"

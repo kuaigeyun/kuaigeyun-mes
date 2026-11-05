@@ -9,11 +9,21 @@ from infra.exceptions.exceptions import ValidationError
 BANK_TRANSFER_PAYMENT_METHOD = "银行转账"
 CASH_PAYMENT_METHOD = "现金"
 NOTE_PAYMENT_METHOD = "票据"
+PREPAYMENT_OFFSET_PAYMENT_METHOD = "预付抵扣"
 EMPLOYEE_ADVANCE_PAYMENT_METHOD = "员工垫付"
 
 
 def is_employee_advance_payment_method(method: Optional[str]) -> bool:
     return str(method or "").strip() == EMPLOYEE_ADVANCE_PAYMENT_METHOD
+
+
+def is_prepayment_offset_payment_method(method: Optional[str]) -> bool:
+    return str(method or "").strip() == PREPAYMENT_OFFSET_PAYMENT_METHOD
+
+
+def hides_supplier_payee_account(method: Optional[str]) -> bool:
+    """预付抵扣/员工垫付不填供应商收款账户。"""
+    return is_employee_advance_payment_method(method) or is_prepayment_offset_payment_method(method)
 
 
 def normalize_payment_method(method: Optional[str]) -> str:

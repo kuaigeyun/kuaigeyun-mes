@@ -349,6 +349,26 @@ class ReceiptRecordCreate(ReceiptRecordBase):
 
 # === 付款单（独立凭证）===
 
+class PaymentPullLineCreate(BaseSchema):
+    """付款单加载明细行（创建/更新）"""
+
+    source_type: str = Field(..., max_length=50, description="payable|payment_application")
+    source_id: int = Field(..., gt=0, description="来源单据ID")
+    source_code: Optional[str] = Field(None, max_length=50, description="来源单号")
+    amount: Decimal = Field(..., gt=0, description="本次付款金额")
+
+
+class PaymentPullLineResponse(BaseSchema):
+    """付款单加载明细行（读）"""
+
+    line_no: int
+    source_type: str
+    source_id: int
+    source_code: Optional[str] = None
+    amount: Decimal
+    max_amount: Optional[Decimal] = Field(None, description="可付上限（草稿读侧 enrich）")
+
+
 class FinanceVoucherLinkRef(BaseSchema):
     """关联收/付款凭证简要引用"""
     id: int
@@ -389,10 +409,13 @@ class PaymentVoucherCreate(PaymentVoucherBase):
     """付款单创建schema"""
 
     source_type: Optional[str] = Field(
-        None, description="加载源单类型 payable|payment_application"
+        None, description="加载源单类型 payable|payment_application（与 pull_lines 二选一）"
     )
-    source_id: Optional[int] = Field(None, description="加载源单ID（单源兼容）")
+    source_id: Optional[int] = Field(None, description="加载源单ID（单源兼容，与 pull_lines 二选一）")
     source_ids: Optional[List[int]] = Field(None, description="加载源付款单ID列表（多源一起退款）")
+    pull_lines: Optional[List[PaymentPullLineCreate]] = Field(
+        None, description="加载明细行（与 source_type/source_id 二选一）"
+    )
 
 
 class PaymentVoucherUpdate(BaseSchema):
@@ -412,6 +435,9 @@ class PaymentVoucherUpdate(BaseSchema):
     settlement_type: Optional[str] = Field(None, max_length=20)
     notes: Optional[str] = None
     attachments: Optional[List[dict]] = Field(None, description="附件列表")
+    pull_lines: Optional[List[PaymentPullLineCreate]] = Field(
+        None, description="替换加载明细（仅草稿）"
+    )
 
 
 class PaymentVoucherResponse(PaymentVoucherBase):
@@ -437,6 +463,7 @@ class PaymentVoucherResponse(PaymentVoucherBase):
     )
     linked_refund_vouchers: Optional[List["FinanceVoucherLinkRef"]] = None
     linked_partner_statements: Optional[List["PartnerStatementBriefRef"]] = None
+    pull_lines: Optional[List[PaymentPullLineResponse]] = None
     capabilities: Optional[Dict[str, Any]] = None
 
     class Config:
@@ -757,6 +784,9 @@ class PartnerStatementCreate(BaseSchema):
     line_amounts: Optional[List[PartnerStatementLineAmountInput]] = Field(
         None, description="勾选纳入的单据及本次对账金额；有值时仅生成列表中的单据"
     )
+    ledger_posting_mode: Optional[str] = Field(
+        "immediate", description="立账方式 immediate 或 by_invoice（按对账单立账客商）"
+    )
 
 
 class PartnerStatementMarkSentRequest(BaseSchema):
@@ -798,6 +828,9 @@ class PartnerStatementResponse(BaseSchema):
     disputed_at: Optional[datetime] = None
     notes: Optional[str] = None
     attachments: Optional[List[dict]] = Field(None, description="附件列表")
+    ledger_posting_mode: Optional[str] = "immediate"
+    ledger_posted_at: Optional[datetime] = None
+    ledger_posted_by: Optional[int] = None
     created_by: Optional[int] = None
     created_by_name: Optional[str] = None
     updated_by: Optional[int] = None

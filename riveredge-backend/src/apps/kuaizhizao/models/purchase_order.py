@@ -111,7 +111,7 @@ class PurchaseOrder(BaseModel):
     source_type = fields.CharField(max_length=50, null=True, description="来源类型 (MRP/LRP)")
     source_id = fields.IntField(null=True, description="来源ID")
 
-    # 预付款（审核通过后自动生成预付付款单）
+    # 预付款计划金额（下推预付付款单 / 付款申请取数真源；审单不自动生成付款单）
     prepayment_amount = fields.DecimalField(
         max_digits=14, decimal_places=4, null=True, description="预付款金额"
     )

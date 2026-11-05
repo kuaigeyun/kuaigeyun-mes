@@ -83,6 +83,12 @@ export const WeComDeploymentGuideBlock: React.FC<WeComDeploymentGuideBlockProps>
       value: guide.workbench_home_url,
     },
   ];
+  if (guide.receive_message_url) {
+    rows.push({
+      label: t('pages.system.applicationConnections.wecomGuide.receiveMessage'),
+      value: guide.receive_message_url,
+    });
+  }
   if (guide.mobile_oauth_redirect_url) {
     rows.push({
       label: t('pages.system.applicationConnections.wecomGuide.mobileOauthRedirect'),

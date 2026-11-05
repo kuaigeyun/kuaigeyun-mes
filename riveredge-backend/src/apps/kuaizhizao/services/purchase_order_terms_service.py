@@ -57,7 +57,7 @@ class PurchaseOrderTermsService:
     async def sync_order_prepayment_from_milestones(
         cls, tenant_id: int, purchase_order_id: int
     ) -> None:
-        """预付节点回写订单表头预付字段，保证确认后自动生成预付付款单逻辑不断。
+        """预付节点回写订单表头预付字段（下推预付 / 付款申请取数）。
 
         无付款计划行时：表头预付是真源（表单直填 / load 虚拟里程碑），不得清空。
         有计划行但无预付节点：视为计划侧去掉预付，同步清空表头。

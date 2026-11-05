@@ -51,6 +51,7 @@ export const LIFECYCLE_ONLY_STAGE_KEYS = [
   'manual_plan',
   'sales_invoice',
   'receivable_collection',
+  'payable_payment',
   'work_order_released',
   'shipment_waiting',
   'material_picking',

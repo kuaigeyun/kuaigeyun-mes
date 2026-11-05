@@ -63,6 +63,12 @@ async def _serialize_detail(tenant_id: int, obj: Payment) -> PaymentVoucherRespo
 
     base = _serialize(obj)
     enriched = await enrich_voucher_detail(tenant_id, base.model_dump(), kind="payment")
+    enrich_max = str(getattr(obj, "status", "") or "") == "Draft"
+    pull_lines = await payment_pull_service.list_pull_lines_for_payment(
+        tenant_id, int(obj.id), enrich_max=enrich_max
+    )
+    if pull_lines:
+        enriched["pull_lines"] = pull_lines
     return PaymentVoucherResponse.model_validate(enriched)
 
 
@@ -95,8 +101,24 @@ async def create_payment(
         except FinanceValidationError as exc:
             raise _http_exception_with_trace(400, str(exc), "/payments", tenant_id) from exc
 
+        has_pull_lines = bool(data.pull_lines)
+        has_legacy_pull = bool(data.source_type and data.source_id)
+        if has_pull_lines and has_legacy_pull:
+            raise _http_exception_with_trace(
+                400,
+                "加载明细与 source_type/source_id 不可同时提交",
+                "/payments",
+                tenant_id,
+            )
+
         pull_preview: Optional[Dict[str, Any]] = None
-        if data.source_type and data.source_id:
+        if has_pull_lines:
+            pull_preview = await payment_pull_service.validate_pull_lines_for_create(
+                tenant_id,
+                pull_lines=data.pull_lines or [],
+                total_amount=Decimal(data.total_amount),
+            )
+        elif has_legacy_pull:
             pull_preview = await payment_pull_service.assert_pull_create_allowed(
                 tenant_id=tenant_id,
                 source_type=str(data.source_type).strip(),
@@ -114,8 +136,13 @@ async def create_payment(
             supplier_name = str(pull_preview.get("supplier_name") or supplier_name or "")
 
         require_payment_voucher = bool(data.require_payment_voucher)
-        if pull_preview and str(data.source_type or "").strip() == "payment_application":
-            # 取自付款申请真源，禁止客户端改写门禁标志
+        pull_app = (
+            has_pull_lines
+            and data.pull_lines
+            and str(data.pull_lines[0].source_type or "").strip() == "payment_application"
+        )
+        legacy_app = str(data.source_type or "").strip() == "payment_application"
+        if pull_preview and (pull_app or legacy_app):
             require_payment_voucher = bool(pull_preview.get("require_payment_voucher"))
 
         payment_payload = {
@@ -143,7 +170,15 @@ async def create_payment(
         }
         apply_create_audit(payment_payload, current_user)
         payment = await Payment.create(**payment_payload)
-        if pull_preview and data.source_type and data.source_id:
+        if has_pull_lines and data.pull_lines:
+            await payment_pull_service.persist_pull_lines(
+                tenant_id,
+                payment_id=int(payment.id),
+                payment_code=str(payment.payment_code),
+                pull_lines=data.pull_lines,
+                created_by=current_user.id,
+            )
+        elif pull_preview and data.source_type and data.source_id:
             await payment_pull_service.create_pull_relation(
                 tenant_id=tenant_id,
                 source_type=str(data.source_type).strip(),
@@ -153,7 +188,7 @@ async def create_payment(
                 payment_code=str(payment.payment_code),
                 created_by=current_user.id,
             )
-        return _serialize(payment)
+        return await _serialize_detail(tenant_id, payment)
     except BusinessLogicError as e:
         raise _http_exception_with_trace(422, str(e), "/payments", tenant_id) from e
 
@@ -236,6 +271,7 @@ async def list_payment_payable_pull_candidates(
     skip: int = Query(0, ge=0),
     limit: int = Query(20, ge=1, le=100),
     keyword: Optional[str] = Query(None),
+    supplier_id: Optional[int] = Query(None),
     _auth: object = Depends(require_permission_codes("kuaicaiwu:payment:read")),
     tenant_id: int = Depends(get_current_tenant),
 ) -> Dict[str, Any]:
@@ -244,7 +280,44 @@ async def list_payment_payable_pull_candidates(
         skip=skip,
         limit=limit,
         keyword=keyword,
+        supplier_id=supplier_id,
     )
+
+
+@router.get(
+    "/from-payables/pull-preview",
+    summary="Preview merge pull payment from payables",
+)
+async def preview_pull_payment_from_payables(
+    payable_ids: str = Query(..., description="应付单ID，逗号分隔"),
+    _auth: object = Depends(require_permission_codes("kuaicaiwu:payment:read")),
+    tenant_id: int = Depends(get_current_tenant),
+    current_user: User = Depends(get_current_user),
+) -> Dict[str, Any]:
+    parsed: list[int] = []
+    for part in str(payable_ids or "").split(","):
+        part = part.strip()
+        if not part:
+            continue
+        try:
+            parsed.append(int(part))
+        except ValueError as exc:
+            raise _http_exception_with_trace(
+                422,
+                f"无效的应付单ID: {part}",
+                "/payments/from-payables/pull-preview",
+                tenant_id,
+            ) from exc
+    try:
+        return await payment_pull_service.preview_pull_from_payables(
+            tenant_id=tenant_id,
+            payable_ids=parsed,
+            operator_id=current_user.id,
+        )
+    except (NotFoundError, BusinessLogicError) as exc:
+        raise _http_exception_with_trace(
+            422, str(exc), "/payments/from-payables/pull-preview", tenant_id
+        ) from exc
 
 
 @router.get(
@@ -359,13 +432,32 @@ async def update_payment(
         )
     except FinanceValidationError as exc:
         raise _http_exception_with_trace(400, str(exc), "/payments/{id}", tenant_id) from exc
+    pull_lines = update_data.pop("pull_lines", None)
     if "total_amount" in update_data:
         total = update_data["total_amount"]
         update_data["settled_amount"] = 0
         update_data["unsettled_amount"] = total
     apply_update_audit(update_data, current_user)
-    await Payment.filter(id=id).update(**update_data)
-    return _serialize(await _get_or_404(tenant_id, id))
+    if update_data:
+        await Payment.filter(id=id).update(**update_data)
+    payment = await _get_or_404(tenant_id, id)
+    if pull_lines is not None:
+        effective_total = Decimal(
+            str(update_data.get("total_amount", payment.total_amount) or 0)
+        )
+        if pull_lines:
+            await payment_pull_service.replace_payment_pull_lines(
+                tenant_id,
+                payment_id=int(payment.id),
+                payment_code=str(payment.payment_code),
+                pull_lines=pull_lines,
+                total_amount=effective_total,
+                operator_id=current_user.id,
+            )
+        else:
+            await payment_pull_service.clear_payment_pull_sources(tenant_id, int(payment.id))
+        payment = await _get_or_404(tenant_id, id)
+    return await _serialize_detail(tenant_id, payment)
 
 
 @router.post("/{id}/confirm", response_model=PaymentVoucherResponse)
@@ -399,6 +491,31 @@ async def confirm_payment(
     except ValidationError as exc:
         raise _http_exception_with_trace(400, str(exc), "/payments/{id}/confirm", tenant_id) from exc
     return _serialize(payment)
+
+
+@router.post("/{id}/repair-settlement", response_model=PaymentVoucherResponse)
+async def repair_payment_settlement(
+    id: int,
+    _auth: object = Depends(require_permission_codes("kuaicaiwu:payment:audit")),
+    current_user: User = Depends(get_current_user),
+    tenant_id: int = Depends(get_current_tenant),
+):
+    """已确认付款单按创建时加载的应付/付款申请补核销（无需再选手工匹配）。"""
+    await _get_or_404(tenant_id, id)
+    from infra.exceptions.exceptions import NotFoundError, ValidationError
+
+    try:
+        await payment_pull_service.repair_confirmed_payment_settlement(
+            tenant_id,
+            payment_id=id,
+            operator_id=current_user.id,
+        )
+    except NotFoundError as exc:
+        raise _http_exception_with_trace(404, str(exc), "/payments/{id}/repair-settlement", tenant_id) from exc
+    except ValidationError as exc:
+        raise _http_exception_with_trace(400, str(exc), "/payments/{id}/repair-settlement", tenant_id) from exc
+    payment = await _get_or_404(tenant_id, id)
+    return await _serialize_detail(tenant_id, payment)
 
 
 @router.post("/{id}/cancel", response_model=PaymentVoucherResponse)

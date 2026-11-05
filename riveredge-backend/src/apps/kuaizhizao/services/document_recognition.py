@@ -103,6 +103,10 @@ def should_auto_payable_on_purchase_receipt(strategy: str) -> bool:
     return coerce_payable_recognition(strategy) == "on_receipt"
 
 
+def should_auto_payable_on_purchase_invoice(strategy: str) -> bool:
+    return coerce_payable_recognition(strategy) == "on_purchase_invoice"
+
+
 def should_auto_payable_on_purchase_return(strategy: str) -> bool:
     s = coerce_payable_recognition(strategy)
     return s not in ("manual", "on_partner_statement")
@@ -130,11 +134,80 @@ def describe_purchase_receipt_payable_auto_skip(strategy: str) -> str | None:
     return None
 
 
+def describe_purchase_invoice_payable_auto_skip(strategy: str) -> str | None:
+    """创建进项发票未自动生成应付时的原因。"""
+    s = coerce_payable_recognition(strategy)
+    if s == "on_receipt":
+        return "立账策略为以采购入库确认为准，创建发票时未自动生成应付"
+    if s == "manual":
+        return "立账策略为手工立账，创建发票时未自动生成应付"
+    if s == "on_partner_statement":
+        return "立账策略为对账立账，创建发票时未自动生成应付"
+    return None
+
+
+async def resolve_payable_recognition_for_purchase_invoice(
+    tenant_id: int,
+    invoice: Any,
+) -> str:
+    """进项发票自动应付门控：优先读关联采购订单/入库单上的 payable_recognition。"""
+    from apps.kuaizhizao.models.purchase_order import PurchaseOrder
+    from apps.kuaizhizao.models.purchase_receipt import PurchaseReceipt
+    from apps.kuaizhizao.finance.models.payable import Payable
+    from apps.kuaizhizao.finance.constants.finance_source_types import PAYABLE_SOURCE_PURCHASE_RECEIPT
+
+    po_id = getattr(invoice, "purchase_order_id", None)
+    if po_id:
+        po = await PurchaseOrder.get_or_none(
+            tenant_id=tenant_id, id=int(po_id), deleted_at__isnull=True
+        )
+        if po is not None:
+            return payable_recognition_from_doc(po)
+
+    payable_id = getattr(invoice, "payable_id", None)
+    if payable_id:
+        payable = await Payable.get_or_none(
+            tenant_id=tenant_id, id=int(payable_id), deleted_at__isnull=True
+        )
+        if payable and payable.source_id and str(payable.source_type or "").strip() in (
+            PAYABLE_SOURCE_PURCHASE_RECEIPT,
+            "purchase_receipt",
+            "PurchaseReceipt",
+        ):
+            receipt = await PurchaseReceipt.get_or_none(
+                tenant_id=tenant_id, id=int(payable.source_id), deleted_at__isnull=True
+            )
+            if receipt is not None:
+                return payable_recognition_from_doc(receipt)
+
+    from apps.kuaizhizao.models.document_relation import DocumentRelation
+
+    rel = await DocumentRelation.filter(
+        tenant_id=tenant_id,
+        source_type="purchase_invoice",
+        source_id=int(invoice.id),
+        target_type="purchase_receipt",
+        deleted_at__isnull=True,
+    ).first()
+    if rel and rel.target_id:
+        receipt = await PurchaseReceipt.get_or_none(
+            tenant_id=tenant_id, id=int(rel.target_id), deleted_at__isnull=True
+        )
+        if receipt is not None:
+            return payable_recognition_from_doc(receipt)
+
+    supplier_id = getattr(invoice, "supplier_id", None)
+    return await default_payable_recognition(
+        tenant_id, int(supplier_id) if supplier_id is not None else None
+    )
+
+
 def should_auto_receivable_on_misc_voucher_approve(strategy: str) -> bool:
     s = coerce_revenue_recognition(strategy)
     return s not in ("manual", "on_partner_statement")
 
 
 def should_auto_payable_on_misc_voucher_approve(strategy: str) -> bool:
+    """其他费用支出：审核通过即确认时点；不含手工/对账立账（与采购入库/收票链路不同构）。"""
     s = coerce_payable_recognition(strategy)
     return s not in ("manual", "on_partner_statement")
