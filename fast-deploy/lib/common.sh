@@ -3,6 +3,9 @@
 
 set -euo pipefail
 
+: "${LOCALAPPDATA:=}"
+: "${APPDATA:=}"
+
 FAST_DEPLOY_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 PROJECT_ROOT="$(cd "$FAST_DEPLOY_DIR/.." && pwd)"
 FAST_DEPLOY_CONFIG_DIR="$FAST_DEPLOY_DIR/config"
@@ -1179,18 +1182,39 @@ ensure_uv_path() {
     export PATH
 }
 
+_uv_executable_usable() {
+    local bin="$1"
+    [ -n "$bin" ] || return 1
+    [ -f "$bin" ] || return 1
+    if is_windows_gitbash && command -v file >/dev/null 2>&1; then
+        case "$(file -b "$bin" 2>/dev/null || true)" in
+            *ELF*|*Linux*) return 1 ;;
+        esac
+    fi
+    "$bin" --version >/dev/null 2>&1
+}
+
 resolve_uv() {
-    if [ -n "${RIVEREDGE_UV:-}" ] && [ -x "${RIVEREDGE_UV}" ]; then
+    local found="" p home cand
+    if [ -n "${RIVEREDGE_UV:-}" ] && _uv_executable_usable "${RIVEREDGE_UV}"; then
         echo "${RIVEREDGE_UV}"
         return
     fi
     is_windows_gitbash && refresh_windows_path
     ensure_uv_path
-    local found="" p home
+    # 先查本机常见落点，避免 PATH 里 Linux 版 uv 抢先（FUNIDE_OA/env 等）
+    if is_windows_gitbash; then
+        for p in "$HOME/.local/bin/uv.exe" "$HOME/.local/bin/uv"; do
+            if _uv_executable_usable "$p"; then
+                echo "$p"
+                return
+            fi
+        done
+    fi
     if command -v uv >/dev/null 2>&1; then
         found="$(command -v uv)"
     fi
-    for p in \
+    for cand in \
         "${found}.exe" \
         "$found" \
         "$HOME/.local/bin/uv.exe" \
@@ -1198,18 +1222,50 @@ resolve_uv() {
         "$HOME/.cargo/bin/uv.exe" \
         "$HOME/.cargo/bin/uv"
     do
-        [ -n "$p" ] || continue
-        [ -x "$p" ] && { echo "$p"; return; }
+        [ -n "$cand" ] || continue
+        if _uv_executable_usable "$cand"; then
+            echo "$cand"
+            return
+        fi
     done
     if [ -n "${SUDO_USER:-}" ] && [ "${SUDO_USER}" != "root" ]; then
         home="$(getent passwd "${SUDO_USER}" 2>/dev/null | cut -d: -f6 || true)"
         if [ -n "$home" ]; then
-            for p in "${home}/.local/bin/uv" "${home}/.cargo/bin/uv"; do
-                [ -x "$p" ] && { echo "$p"; return; }
+            for p in "${home}/.local/bin/uv.exe" "${home}/.local/bin/uv" "${home}/.cargo/bin/uv.exe"; do
+                if _uv_executable_usable "$p"; then
+                    echo "$p"
+                    return
+                fi
             done
         fi
     fi
+    if command -v uv >/dev/null 2>&1 && uv --version >/dev/null 2>&1; then
+        command -v uv
+        return
+    fi
     echo "uv"
+}
+
+ensure_uv_windows_pip_install() {
+    local py idx
+    for py in py python python3; do
+        command -v "$py" >/dev/null 2>&1 || continue
+        for idx in \
+            "https://pypi.tuna.tsinghua.edu.cn/simple/" \
+            "https://mirrors.aliyun.com/pypi/simple/"; do
+            log_info "Windows: pip install uv ($py, $idx)"
+            if [ "$py" = py ]; then
+                if py -3.12 -m pip install --user uv -i "$idx" \
+                    --trusted-host pypi.tuna.tsinghua.edu.cn --trusted-host mirrors.aliyun.com 2>/dev/null; then
+                    return 0
+                fi
+            elif "$py" -m pip install --user uv -i "$idx" \
+                --trusted-host pypi.tuna.tsinghua.edu.cn --trusted-host mirrors.aliyun.com 2>/dev/null; then
+                return 0
+            fi
+        done
+    done
+    return 1
 }
 
 # 更新/迁移前确保可用 uv：补 PATH → 官方脚本 → pip 镜像
@@ -1221,6 +1277,29 @@ ensure_uv() {
         return 0
     fi
     log_warn "未检测到 uv，尝试自动安装..."
+    if is_windows_gitbash; then
+        ensure_uv_windows_pip_install || true
+        refresh_windows_path
+        ensure_uv_path
+        local py_scripts
+        py_scripts="$(py -3.12 -c "import site; print(site.USER_BASE + '/Scripts')" 2>/dev/null \
+            || python -c "import site; print(site.USER_BASE + '/Scripts')" 2>/dev/null || true)"
+        if [ -n "$py_scripts" ] && [ -d "$py_scripts" ]; then
+            case ":$PATH:" in
+                *":$py_scripts:"*) ;;
+                *) PATH="$py_scripts:$PATH"; export PATH ;;
+            esac
+        fi
+        uv_bin="$(resolve_uv)"
+        if "$uv_bin" --version >/dev/null 2>&1; then
+            log_ok "uv 已就绪: $uv_bin"
+            return 0
+        fi
+        log_error "Windows 未找到可用 uv（常见原因：PATH 含 Linux 版 uv，或 pip 未装上）"
+        log_error "可设置 RIVEREDGE_UV=/绝对路径/uv.exe，或: py -3.12 -m pip install --user uv -i https://pypi.tuna.tsinghua.edu.cn/simple/"
+        log_error "安装后确认: export PATH=\"\$HOME/.local/bin:\$PATH\""
+        return 1
+    fi
     if ! is_windows_gitbash; then
         if install_uv_shell; then
             ensure_uv_path
