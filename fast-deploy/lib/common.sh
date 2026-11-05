@@ -671,6 +671,9 @@ refresh_windows_path() {
     do
         [ -d "$p" ] && PATH="$p:$PATH"
     done
+    for dir in "$APPDATA/Python"/Python*/Scripts; do
+        [ -d "$dir" ] && PATH="$dir:$PATH"
+    done
     for dir in "/c/Program Files/PostgreSQL/"*/bin; do
         [ -d "$dir" ] && PATH="$dir:$PATH"
     done
@@ -1200,11 +1203,23 @@ resolve_uv() {
         "$HOME/.local/bin/uv.exe" \
         "$HOME/.local/bin/uv" \
         "$HOME/.cargo/bin/uv.exe" \
-        "$HOME/.cargo/bin/uv"
+        "$HOME/.cargo/bin/uv" \
+        "$LOCALAPPDATA/Programs/Python/Python312/Scripts/uv.exe" \
+        "$LOCALAPPDATA/Programs/Python/Python313/Scripts/uv.exe" \
+        "$APPDATA/Python/Python312/Scripts/uv.exe" \
+        "$APPDATA/Python/Python313/Scripts/uv.exe"
     do
         [ -n "$p" ] || continue
+        if is_windows_gitbash; then
+            [ -f "$p" ] && { echo "$p"; return; }
+        fi
         [ -x "$p" ] && { echo "$p"; return; }
     done
+    if is_windows_gitbash; then
+        for p in "$LOCALAPPDATA/Programs/Python"/Python*/Scripts/uv.exe "$APPDATA/Python"/Python*/Scripts/uv.exe; do
+            [ -f "$p" ] && { echo "$p"; return; }
+        done
+    fi
     if [ -n "${SUDO_USER:-}" ] && [ "${SUDO_USER}" != "root" ]; then
         home="$(getent passwd "${SUDO_USER}" 2>/dev/null | cut -d: -f6 || true)"
         if [ -n "$home" ]; then
@@ -1225,6 +1240,19 @@ ensure_uv() {
         return 0
     fi
     log_warn "未检测到 uv，尝试自动安装..."
+    if is_windows_gitbash; then
+        run_windows_install_component uv || return 1
+        refresh_windows_path
+        ensure_uv_path
+        uv_bin="$(resolve_uv)"
+        if "$uv_bin" --version >/dev/null 2>&1; then
+            log_ok "uv 已安装: $uv_bin"
+            return 0
+        fi
+        log_error "Windows 已执行 install-component.ps1，但仍未检测到 uv"
+        log_error "请确认 Python 已安装，或手动: python -m pip install --user uv -i https://pypi.tuna.tsinghua.edu.cn/simple/"
+        return 1
+    fi
     if ! is_windows_gitbash; then
         if install_uv_shell; then
             ensure_uv_path
@@ -1268,11 +1296,11 @@ resolve_caddy() {
         command -v caddy
         return
     fi
-    local bundled="$FAST_DEPLOY_DIR/.tools/caddy/caddy"
-    if [ ! -x "$bundled" ]; then
-        bundled="$FAST_DEPLOY_DIR/.tools/caddy/caddy.exe"
+    local bundled="$FAST_DEPLOY_DIR/.tools/caddy/caddy.exe"
+    if [ ! -f "$bundled" ] && [ ! -x "$bundled" ]; then
+        bundled="$FAST_DEPLOY_DIR/.tools/caddy/caddy"
     fi
-    if [ -x "$bundled" ]; then
+    if [ -f "$bundled" ] || [ -x "$bundled" ]; then
         echo "$bundled"
         return
     fi

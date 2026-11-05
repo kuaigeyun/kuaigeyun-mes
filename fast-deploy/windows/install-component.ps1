@@ -59,11 +59,11 @@ function Get-GhProxyUrls([string]$Url) {
     return Get-UniqueUrls (@($Url) + $proxied)
 }
 
-function Invoke-CurlDownload([string]$Url, [string]$Dest) {
+function Invoke-CurlDownload([string]$Url, [string]$Dest, [int]$MaxTimeSeconds = 600) {
     $curl = Get-Command curl.exe -ErrorAction SilentlyContinue
     if (-not $curl) { return $false }
     $args = @(
-        '-fsSL', '--connect-timeout', '15', '--max-time', '600',
+        '-fsSL', '--connect-timeout', '15', '--max-time', "$MaxTimeSeconds",
         '-A', 'riveredge-fast-deploy',
         '-L', '-o', $Dest, $Url
     )
@@ -73,13 +73,13 @@ function Invoke-CurlDownload([string]$Url, [string]$Dest) {
     return ((Get-Item $Dest).Length -gt 0)
 }
 
-function Invoke-DownloadWithFallback([string[]]$Urls, [string]$Dest) {
+function Invoke-DownloadWithFallback([string[]]$Urls, [string]$Dest, [int]$MaxTimeSeconds = 600) {
     foreach ($url in (Get-UniqueUrls $Urls)) {
         try {
             Write-Info "download: $url"
             if (Test-Path $Dest) { Remove-Item $Dest -Force -ErrorAction SilentlyContinue }
-            if (Invoke-CurlDownload $url $Dest) { return $true }
-            Invoke-WebRequest -Uri $url -OutFile $Dest -UseBasicParsing -TimeoutSec 600 -UserAgent 'riveredge-fast-deploy'
+            if (Invoke-CurlDownload $url $Dest $MaxTimeSeconds) { return $true }
+            Invoke-WebRequest -Uri $url -OutFile $Dest -UseBasicParsing -TimeoutSec $MaxTimeSeconds -UserAgent 'riveredge-fast-deploy'
             if ((Test-Path $Dest) -and ((Get-Item $Dest).Length -gt 0)) { return $true }
         } catch {
             Write-Info "download failed ($url): $($_.Exception.Message)"
@@ -242,12 +242,24 @@ function Test-PythonReady {
 }
 
 function Test-UvReady {
+    Refresh-SessionPathFromRegistry
     if (Get-Command uv -ErrorAction SilentlyContinue) { return $true }
     foreach ($p in @(
         "$env:USERPROFILE\.local\bin\uv.exe",
-        "$env:LOCALAPPDATA\Programs\Python\Python312\Scripts\uv.exe"
+        "$env:LOCALAPPDATA\Programs\Python\Python312\Scripts\uv.exe",
+        "$env:LOCALAPPDATA\Programs\Python\Python313\Scripts\uv.exe"
     )) {
         if (Test-Path $p) { return $true }
+    }
+    foreach ($root in @(
+        (Join-Path $env:APPDATA 'Python'),
+        (Join-Path $env:LOCALAPPDATA 'Programs\Python')
+    )) {
+        if (-not (Test-Path $root)) { continue }
+        foreach ($dir in Get-ChildItem $root -Directory -Filter 'Python*' -ErrorAction SilentlyContinue) {
+            $exe = Join-Path $dir.FullName 'Scripts\uv.exe'
+            if (Test-Path $exe) { return $true }
+        }
     }
     return $false
 }
@@ -799,22 +811,33 @@ function Install-Postgresql {
     ) -join [Environment]::NewLine
 }
 
-function Get-CaddyDownloadUrl {
-    # api.github.com 经多数代理不可用；固定已知版本 zip，再走 Get-GhProxyUrls 国内加速
-    # 版本与 Linux caddy_binary_version 默认对齐（可用环境仍走 Get-GhProxyUrls）
-    return 'https://github.com/caddyserver/caddy/releases/download/v2.11.7/caddy_2.11.7_windows_amd64.zip'
+function Get-CaddyPortableVersion {
+    $fromEnv = $env:CADDY_BINARY_VERSION
+    if (-not [string]::IsNullOrWhiteSpace($fromEnv)) {
+        return $fromEnv.Trim().TrimStart('v')
+    }
+    return '2.11.7'
+}
+
+function Get-CaddyPortableZipUrls([string]$Ver) {
+    $asset = "caddy_${Ver}_windows_amd64.zip"
+    $official = "https://github.com/caddyserver/caddy/releases/download/v${Ver}/$asset"
+    if ($UseMirror -eq '1') {
+        return Get-GhProxyUrls $official
+    }
+    return Get-UniqueUrls (@($official) + (Get-GhProxyUrls $official))
 }
 
 function Install-CaddyPortable {
-    $directUrl = Get-CaddyDownloadUrl
-    $urls = Get-GhProxyUrls $directUrl
+    $ver = Get-CaddyPortableVersion
+    $urls = Get-CaddyPortableZipUrls $ver
 
     $toolsDir = Join-Path $FastDeployDir '.tools\caddy'
     New-Item -ItemType Directory -Force -Path $toolsDir | Out-Null
     $tmpdir = Get-InstallTempDir
     $zip = Join-Path $tmpdir 'caddy.zip'
 
-    if (-not (Invoke-DownloadWithFallback $urls $zip)) {
+    if (-not (Invoke-DownloadWithFallback $urls $zip 180)) {
         Write-Err 'Caddy download failed from all sources'
     }
     Expand-Archive -Path $zip -DestinationPath $toolsDir -Force
@@ -851,14 +874,21 @@ function Install-LibreOffice {
 }
 
 function Install-Caddy {
+    # 国内：winget（华为源）往往比 GitHub Release 代理更快；失败再下便携包
     if ($UseMirror -eq '1') {
-        Write-Info 'downloading portable Caddy via GitHub proxies...'
+        Write-Info 'installing Caddy via winget (CN backup source first)...'
+        if (Invoke-WingetInstallVerified @('-e', '--id', 'CaddyServer.Caddy', '--accept-package-agreements', '--accept-source-agreements') { Test-CaddyReady }) {
+            Write-Ok 'Caddy installed via winget'
+            return
+        }
+        Write-Info 'winget failed, downloading portable Caddy via GitHub proxies...'
         try {
             Install-CaddyPortable
             return
         } catch {
-            Write-Info "portable Caddy failed: $($_.Exception.Message); trying winget..."
+            Write-Info "portable Caddy failed: $($_.Exception.Message)"
         }
+        Write-Err 'Caddy install failed. Manual: winget install CaddyServer.Caddy 或从 GitHub Releases 下载 windows_amd64.zip 解压到 fast-deploy/.tools/caddy/'
     }
 
     if (Invoke-WingetInstallVerified @('-e', '--id', 'CaddyServer.Caddy', '--accept-package-agreements', '--accept-source-agreements') { Test-CaddyReady }) {
