@@ -44,6 +44,27 @@ function Test-ZipArchiveFile([string]$Path) {
     }
 }
 
+function Expand-ZipToDirectory {
+    param(
+        [Parameter(Mandatory)][string]$ZipPath,
+        [Parameter(Mandatory)][string]$DestinationPath
+    )
+    if (-not (Test-Path -LiteralPath $DestinationPath)) {
+        New-Item -ItemType Directory -Force -Path $DestinationPath | Out-Null
+    }
+    if (Get-Command Expand-Archive -ErrorAction SilentlyContinue) {
+        Expand-Archive -LiteralPath $ZipPath -DestinationPath $DestinationPath -Force
+        return
+    }
+    $tar = Get-Command tar.exe -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+    if ($tar -and $tar.Path) {
+        & $tar.Path -xf $ZipPath -C $DestinationPath
+        if ($LASTEXITCODE -eq 0) { return }
+    }
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    [System.IO.Compression.ZipFile]::ExtractToDirectory($ZipPath, $DestinationPath)
+}
+
 function Write-Info([string]$Msg) {
     Write-Host "[$(Get-Date -Format 'HH:mm:ss')] INFO: $Msg" -ForegroundColor Blue
 }
@@ -71,12 +92,13 @@ function Get-UniqueUrls([string[]]$Urls) {
 
 # GitHub 直连与旧 ghproxy 在国内常失败；优先可用的公开加速（与 install-pgvector.ps1 对齐）
 function Get-GhProxyUrls([string]$Url) {
+    # 写入脚本前须 HEAD 核实（见 fast-deploy/scripts/verify_caddy_download_urls.py）
     $proxied = @(
+        "https://ghproxy.net/$Url",
         "https://gh-proxy.com/$Url",
         "https://gh.llkk.cc/$Url",
-        "https://hub.gitmirror.com/$Url",
         "https://ghfast.top/$Url",
-        "https://ghproxy.net/$Url"
+        "https://hub.gitmirror.com/$Url"
     )
     if ($UseMirror -eq '1') {
         return Get-UniqueUrls ($proxied + @($Url))
@@ -808,16 +830,9 @@ function Get-CaddyBinaryVersion {
 }
 
 function Get-CaddyWindowsZipUrls {
-    # 与 Linux caddy_binary_tarball_urls 对齐：国内优先山东大学 GitHub Release 镜像，再 gh 反代，最后官方
     $ver = Get-CaddyBinaryVersion
     $asset = "caddy_${ver}_windows_amd64.zip"
     $direct = "https://github.com/caddyserver/caddy/releases/download/v${ver}/${asset}"
-    if ($UseMirror -eq '1') {
-        $cn = @(
-            "https://mirrors.sdu.edu.cn/github-release/1791247707/github-release/caddyserver_caddy/v${ver}/${asset}"
-        )
-        return Get-UniqueUrls ($cn + (Get-GhProxyUrls $direct))
-    }
     return Get-GhProxyUrls $direct
 }
 
@@ -856,7 +871,7 @@ function Install-CaddyPortable {
         Remove-Item -LiteralPath $zip -Force -ErrorAction SilentlyContinue
         Write-Err "Download is not a valid zip (mirror HTML/error page?); existing files under $toolsDir were not touched"
     }
-    Expand-Archive -Path $zip -DestinationPath $toolsDir -Force
+    Expand-ZipToDirectory -ZipPath $zip -DestinationPath $toolsDir
     Remove-Item -LiteralPath $zip -Force -ErrorAction SilentlyContinue
 
     if (-not (Test-Path $exe)) {
@@ -871,7 +886,7 @@ function Install-Caddy {
         return
     }
     if ($UseMirror -eq '1') {
-        Write-Info 'downloading portable Caddy (CN: SDU mirror first, then GitHub proxies)...'
+        Write-Info 'downloading portable Caddy (CN: verified gh proxies, then GitHub)...'
         try {
             Install-CaddyPortable
             return

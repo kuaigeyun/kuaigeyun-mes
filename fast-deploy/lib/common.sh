@@ -7495,19 +7495,21 @@ caddy_linux_goarch() {
     esac
 }
 
-# GitHub Release 反代（与 windows/install-component.ps1 Get-GhProxyUrls 对齐；mirror.ghproxy.com 已失效）
+# GitHub Release 反代（与 windows/install-component.ps1 Get-GhProxyUrls 对齐；新增源须 HEAD 核实）
 github_release_download_urls() {
     local url=$1
     if [ "${USE_MIRROR}" = "1" ]; then
         printf '%s\n' \
+            "https://ghproxy.net/${url}" \
             "https://gh-proxy.com/${url}" \
             "https://gh.llkk.cc/${url}" \
             "https://ghfast.top/${url}" \
-            "https://ghproxy.net/${url}" \
+            "https://hub.gitmirror.com/${url}" \
             "$url"
     else
         printf '%s\n' \
             "$url" \
+            "https://ghproxy.net/${url}" \
             "https://gh-proxy.com/${url}" \
             "https://gh.llkk.cc/${url}" \
             "https://ghfast.top/${url}"
@@ -7520,14 +7522,7 @@ caddy_binary_tarball_urls() {
     goarch="$(caddy_linux_goarch)"
     asset="caddy_${ver}_linux_${goarch}.tar.gz"
     url="https://github.com/caddyserver/caddy/releases/download/v${ver}/${asset}"
-    if [ "${USE_MIRROR}" = "1" ]; then
-        # 高校 GitHub Release 镜像优先（山东大学），再国内反代，最后官方
-        printf '%s\n' \
-            "https://mirrors.sdu.edu.cn/github-release/1791247707/github-release/caddyserver_caddy/v${ver}/${asset}"
-        github_release_download_urls "$url"
-    else
-        github_release_download_urls "$url"
-    fi
+    github_release_download_urls "$url"
 }
 
 # Release 静态包下载：短连接超时，避免慢镜像挂死；单源最长 5 分钟
