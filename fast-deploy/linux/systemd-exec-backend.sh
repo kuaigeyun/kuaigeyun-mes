@@ -25,5 +25,5 @@ BACKEND_UVICORN_WORKERS="${BACKEND_UVICORN_WORKERS:-1}"
 case "$BACKEND_UVICORN_WORKERS" in
     ''|*[!0-9]*|0) BACKEND_UVICORN_WORKERS=1 ;;
 esac
-exec "$(resolve_uv)" run $(backend_uv_extra_args) uvicorn server.main:app \
+exec "$(resolve_uv)" run $(backend_uv_extra_args) python -m uvicorn server.main:app \
     --host 127.0.0.1 --port "$BACKEND_PORT" --workers "$BACKEND_UVICORN_WORKERS"

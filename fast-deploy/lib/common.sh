@@ -3152,6 +3152,13 @@ backend_dev_server_entry() {
     printf '%s' "python scripts/run_dev_server.py"
 }
 
+# uv run <console-script> 在 pip 装 uv / 部分路径下会 trampoline canonicalize 失败；统一走 python -m
+backend_uv_run_no_sync() {
+    local uv_bin="$1"
+    shift
+    "$uv_bin" run --no-sync "$@"
+}
+
 # uv sync 用的 PyPI 源列表：显式 UV_INDEX_URL 优先，再国内镜像，最后官方。
 # 清华优先：阿里云对 lock hash 路径 .whl.metadata 常 404。
 backend_uv_index_urls() {
@@ -4258,10 +4265,10 @@ cmd_migrate() {
             export LOG_LEVEL=INFO
         fi
         # --no-sync：deps 已 sync；并显式带上当前 UV_INDEX_URL，避免旧脚本/环境残留阿里云
-        log_info "uv run aerich（no-sync, index=${UV_INDEX_URL:-unset}）"
+        log_info "uv run python -m aerich upgrade（no-sync, index=${UV_INDEX_URL:-unset}）"
         PYTHONUNBUFFERED=1 AERICH_MIGRATE=1 \
             UV_INDEX_URL="${UV_INDEX_URL:-https://pypi.tuna.tsinghua.edu.cn/simple/}" \
-            "$(resolve_uv)" run --no-sync aerich upgrade
+            backend_uv_run_no_sync "$(resolve_uv)" python -m aerich upgrade
     ) || { log_error "数据库迁移失败"; DEPLOY_SPECIAL_DEPS_QUIET="${_prev_quiet}"; exit 1; }
     if deploy_opt_kuaiai_vector_enabled; then
         ensure_kuaiai_vector_schema || { DEPLOY_SPECIAL_DEPS_QUIET="${_prev_quiet}"; exit 1; }
@@ -4992,7 +4999,7 @@ start_backend_prod() {
         case "$backend_workers" in
             ''|*[!0-9]*|0) backend_workers=1 ;;
         esac
-        nohup "$(resolve_uv)" run $(backend_uv_extra_args) uvicorn server.main:app \
+        nohup "$(resolve_uv)" run $(backend_uv_extra_args) python -m uvicorn server.main:app \
             --host 127.0.0.1 --port "$BACKEND_PORT" --workers "$backend_workers" \
             > "$LOGS_DIR/backend.log" 2>&1 &
         echo $! > "$LOGS_DIR/backend.pid"
