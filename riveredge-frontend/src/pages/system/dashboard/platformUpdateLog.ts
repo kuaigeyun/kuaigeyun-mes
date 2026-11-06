@@ -44,6 +44,22 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'approval-node-overview-edge-order-r01',
+    date: '2026-11-06',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.approval-node-overview-edge-order-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.approval-node-overview-edge-order-r01.description',
+  },
+  {
+    id: 'purchase-order-type-two-options-r01',
+    date: '2026-11-06',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-order-type-two-options-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-order-type-two-options-r01.description',
+  },
+  {
     id: 'other-expense-application-submit-audit-r01',
     date: '2026-11-06',
     type: 'fix',

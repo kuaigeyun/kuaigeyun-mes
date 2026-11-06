@@ -34495,6 +34495,14 @@ export default {
     '出入库未选库位不再硬拦',
   'pages.dashboard.updateLog.entries.warehouse-location-optional-default-r01.description':
     '不合格品自动入库及其他出入库写路径：未选手选库位时默认仓库首个可用库位，仓下无库位则自动整仓；不再因「须选择库位」阻断与金蝶一致的非必填库位流转。手选库位仍校验归属。',
+  'pages.dashboard.updateLog.entries.approval-node-overview-edge-order-r01.title':
+    '审核节点执行记录按设计连线排序',
+  'pages.dashboard.updateLog.entries.approval-node-overview-edge-order-r01.description':
+    '节点执行记录改为沿审批流连线自上而下排列。后插入到前面的节点（如财务副总在采购副总之前）不再因为数组插入顺序排到后面。',
+  'pages.dashboard.updateLog.entries.purchase-order-type-two-options-r01.title':
+    '采购订单类型只保留两项',
+  'pages.dashboard.updateLog.entries.purchase-order-type-two-options-r01.description':
+    '采购订单的订单类型只显示标准采购和资产采购。已停用的框架协议，以及重复的资产采购，不再出现在下拉里。',
   'pages.dashboard.updateLog.entries.other-expense-application-submit-audit-r01.title':
     '其他费用支出申请可以提交审核',
   'pages.dashboard.updateLog.entries.other-expense-application-submit-audit-r01.description':
