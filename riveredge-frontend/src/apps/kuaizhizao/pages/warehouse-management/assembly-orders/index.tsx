@@ -33,6 +33,7 @@ const AssemblyOrdersPage: React.FC = () => {
       getLifecycle: getAssemblyOrderLifecycle,
       enableTemplateApply: true,
       stockConsumeKind: 'items' as const,
+      customFieldTableName: 'apps_kuaizhizao_assembly_orders',
     }),
     [t],
   );

@@ -2255,6 +2255,59 @@ async def list_outsource_orders(
     )
 
 
+@router.get(
+    "/outsource-orders/{outsource_order_id}/print",
+    summary="Print outsource order",
+    dependencies=[Depends(require_permission_codes("kuaizhizao:outsource-order:print"))],
+)
+async def print_outsource_order(
+    outsource_order_id: int,
+    template_code: Optional[str] = Query(None, description="打印模板代码"),
+    template_uuid: Optional[str] = Query(None, description="打印模板UUID（可选，优先于 template_code）"),
+    output_format: str = Query("html", description="输出格式"),
+    response_format: str = Query("json", description="响应格式：json 或 html"),
+    current_user: User = Depends(get_current_user),
+    tenant_id: int = Depends(get_current_tenant),
+):
+    """打印工序委外单。"""
+    from apps.kuaizhizao.services.print_service import DocumentPrintService
+    from fastapi.responses import HTMLResponse
+
+    result = await DocumentPrintService().print_document(
+        tenant_id=tenant_id,
+        document_type="outsource_order",
+        document_id=outsource_order_id,
+        template_code=template_code,
+        template_uuid=template_uuid,
+        output_format=output_format,
+    )
+    if response_format == "html":
+        return HTMLResponse(content=result.get("content", ""), status_code=200)
+    return JSONResponse(content=result, status_code=200)
+
+
+@router.get(
+    "/outsource-orders/{outsource_order_id}/print-variables",
+    summary="Outsource order print variables",
+    dependencies=[Depends(require_permission_codes("kuaizhizao:outsource-order:print"))],
+)
+async def get_outsource_order_print_variables(
+    outsource_order_id: int,
+    current_user: User = Depends(get_current_user),
+    tenant_id: int = Depends(get_current_tenant),
+):
+    """与 `_format_outsource_order_data` 一致。"""
+    from apps.kuaizhizao.services.print_service import DocumentPrintService
+
+    try:
+        variables = await DocumentPrintService().get_document_variables_for_print(
+            tenant_id, "outsource_order", outsource_order_id
+        )
+        return {"success": True, "variables": variables}
+    except NotFoundError as e:
+        raise HTTPException(status_code=http_status.HTTP_404_NOT_FOUND, detail=str(e))
+
+
 @router.get("/outsource-orders/{outsource_order_id}", response_model=OutsourceOrderResponse, summary="Get outsourced operation")
 async def get_outsource_order(
     outsource_order_id: int,

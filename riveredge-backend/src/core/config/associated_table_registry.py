@@ -94,13 +94,60 @@ ASSOCIATED_TABLE_TO_MODEL: Dict[str, str] = {
 }
 
 
+_PLUGIN_ASSOCIATED_DISCOVERED = False
+
+
+def register_associated_tables(
+    mapping: Dict[str, str],
+    *,
+    overwrite: bool = False,
+) -> None:
+    """供 PRO / 可选应用注册关联表 → 模型路径，禁止把 PRO 路径写死进主仓大字典。"""
+    for table_name, model_path in (mapping or {}).items():
+        key = str(table_name or "").strip()
+        path = str(model_path or "").strip()
+        if not key or not path:
+            continue
+        if key in ASSOCIATED_TABLE_TO_MODEL and not overwrite:
+            continue
+        ASSOCIATED_TABLE_TO_MODEL[key] = path
+
+
+def discover_and_register_plugin_associated_tables() -> None:
+    """扫描 apps/*/custom_field_associated_tables.py 的 ASSOCIATED_TABLES。"""
+    global _PLUGIN_ASSOCIATED_DISCOVERED
+    if _PLUGIN_ASSOCIATED_DISCOVERED:
+        return
+    _PLUGIN_ASSOCIATED_DISCOVERED = True
+    import importlib
+    from pathlib import Path
+
+    apps_root = Path(__file__).resolve().parents[2] / "apps"
+    if not apps_root.is_dir():
+        return
+    for module_file in sorted(apps_root.glob("*/custom_field_associated_tables.py")):
+        package_name = module_file.parent.name
+        module_name = f"apps.{package_name}.custom_field_associated_tables"
+        try:
+            mod = importlib.import_module(module_name)
+        except ImportError:
+            continue
+        except Exception:
+            continue
+        mapping = getattr(mod, "ASSOCIATED_TABLES", None)
+        if isinstance(mapping, dict):
+            register_associated_tables(mapping)
+
+
 def list_associated_table_names() -> List[str]:
     """已注册的关联/实体表名（出站映射下拉用）。"""
+    discover_and_register_plugin_associated_tables()
     return sorted(ASSOCIATED_TABLE_TO_MODEL.keys())
 
 
 def _get_model(table_name: str) -> Optional[Type[Model]]:
     """根据 table_name 获取 Tortoise 模型类（延迟导入避免循环依赖）"""
+    discover_and_register_plugin_associated_tables()
     path = ASSOCIATED_TABLE_TO_MODEL.get(table_name)
     if not path:
         return None

@@ -86,8 +86,16 @@ import { mapAttachmentsToUploadList, normalizeDocumentAttachments } from '../../
 import { resolveKuaizhizaoDocumentAction } from '../../../constants/documentActionRegistry';
 import { getApiErrorMessage } from '../../../../../utils/errorHandler';
 import { buildDocumentListHelpViewConfig, DOCUMENT_LIST_HELP_KEYS } from '../../../../../components/page-help-wiki';
+import { useCustomFields } from '../../../../../hooks/useCustomFields';
+import { useCustomFieldsForList } from '../../../../../hooks/useCustomFieldsForList';
+import {
+  CustomFieldsFormSection,
+  CustomFieldsDetailSection,
+  hasCustomFieldsDetailContent,
+} from '../../../../../components/custom-fields';
 
 const PURCHASE_ORDER_CHANGE_RESOURCE = 'kuaizhizao:purchase-order-change';
+const PURCHASE_ORDER_CHANGE_CUSTOM_FIELD_TABLE = 'apps_kuaizhizao_purchase_order_change_orders';
 
 type PullPurchaseOrderCandidate = PurchaseOrder & {
   id: number;
@@ -148,6 +156,30 @@ const PurchaseOrderChangesPage: React.FC = () => {
   const [pendingSubmitId, setPendingSubmitId] = useState<number | null>(null);
   const [selectedRowKeys, setSelectedRowKeys] = useState<React.Key[]>([]);
 
+  const {
+    customFields: changeFormCustomFields,
+    customFieldValues: changeFormCustomFieldValues,
+    loadFieldValues: loadChangeFormFieldValues,
+    extractFormValues: extractChangeFormValues,
+    saveCustomFieldValues: saveChangeCustomFieldValues,
+    resetFieldValues: resetChangeFormFieldValues,
+  } = useCustomFields({
+    tableName: PURCHASE_ORDER_CHANGE_CUSTOM_FIELD_TABLE,
+    loadWhenOpen: true,
+    open: editOpen,
+  });
+  const {
+    customFields: changeListCustomFields,
+    generateCustomFieldColumns: generateChangeCustomFieldColumns,
+    enrichRecordsWithCustomFields: enrichChangeRecordsWithCustomFields,
+    customFieldValues: changeDetailCustomFieldValues,
+    loadFieldValuesForDetail: loadChangeFieldValuesForDetail,
+    resetDetailFieldValues: resetChangeDetailFieldValues,
+  } = useCustomFieldsForList<PurchaseOrderChange>({
+    tableName: PURCHASE_ORDER_CHANGE_CUSTOM_FIELD_TABLE,
+  });
+  const purchaseOrderChangeCustomFieldColumns = generateChangeCustomFieldColumns();
+
   const editItemsHaveChangeContent = useMemo(
     () => orderChangeItemsHaveContent(editItems),
     [editItems],
@@ -179,6 +211,9 @@ const PurchaseOrderChangesPage: React.FC = () => {
     const full = await getPurchaseOrderChange(record.id!);
     setDetail(full);
     setDetailOpen(true);
+    if (full.id != null) {
+      await loadChangeFieldValuesForDetail(full.id);
+    }
   };
 
   const openEdit = async (record: PurchaseOrderChange) => {
@@ -214,10 +249,11 @@ const PurchaseOrderChangesPage: React.FC = () => {
 
   const handleSaveEdit = async () => {
     const values = await editForm.validateFields();
+    const { customData, standardValues } = extractChangeFormValues(values, editForm);
     const payload = {
-      change_reason: values.change_reason,
-      notes: values.notes,
-      attachments: normalizeDocumentAttachments(values.attachments),
+      change_reason: standardValues.change_reason,
+      notes: standardValues.notes,
+      attachments: normalizeDocumentAttachments(standardValues.attachments),
       items: (editItems ?? []).map((item, idx) => ({
         id: item.id,
         line_no: item.line_no ?? idx + 1,
@@ -242,9 +278,15 @@ const PurchaseOrderChangesPage: React.FC = () => {
       return;
     }
     await updatePurchaseOrderChange(editingId, payload);
+    try {
+      await saveChangeCustomFieldValues(editingId, customData);
+    } catch {
+      message.error(t('app.kuaizhizao.quality.common.messages.inspectCustomFieldsSaveFailed'));
+    }
     message.success(t('common.updateSuccess'));
     setEditOpen(false);
     setPendingEditFormValues(null);
+    resetChangeFormFieldValues();
     reloadTable();
   };
 
@@ -661,6 +703,7 @@ const PurchaseOrderChangesPage: React.FC = () => {
           />
         ),
       },
+      ...purchaseOrderChangeCustomFieldColumns,
       {
         title: t('common.actions'),
         key: 'option',
@@ -752,7 +795,7 @@ const PurchaseOrderChangesPage: React.FC = () => {
         },
       },
     ], SALES_DOC_LIST_FIELD_RANK),
-    [message, orderChangeLifecycleValueEnum, purchaseOrderChangeAuditColumn, purchaseOrderChangePerms.canDelete, purchaseOrderChangePerms.canUpdate, purchaseOrderChangePerms.canAction, changeCategoryValueEnum, changeSupplierSearchOptions, suppliersLoading, t, renderDeltaAmount, reloadTable, runSubmitWithPreview],
+    [message, orderChangeLifecycleValueEnum, purchaseOrderChangeAuditColumn, purchaseOrderChangeCustomFieldColumns, purchaseOrderChangePerms.canDelete, purchaseOrderChangePerms.canUpdate, purchaseOrderChangePerms.canAction, changeCategoryValueEnum, changeSupplierSearchOptions, suppliersLoading, t, renderDeltaAmount, reloadTable, runSubmitWithPreview],
   );
 
   const request = useCallback(
@@ -767,9 +810,10 @@ const PurchaseOrderChangesPage: React.FC = () => {
         sourceOrderId: params.source_order_id as number | undefined,
       }) as import('../../../services/purchase-order-change').PurchaseOrderChangeListParams;
       const res = await listPurchaseOrderChanges(apiParams);
-      return { data: res.items ?? [], success: true, total: res.total ?? 0 };
+      const items = await enrichChangeRecordsWithCustomFields(res.items ?? []);
+      return { data: items, success: true, total: res.total ?? 0 };
     },
-    [],
+    [enrichChangeRecordsWithCustomFields],
   );
 
   const handleBatchDelete = useCallback(async (keys: React.Key[]) => {
@@ -907,16 +951,25 @@ const PurchaseOrderChangesPage: React.FC = () => {
       <FormModalTemplate
         title={t('app.kuaizhizao.purchaseOrderChange.editTitle')}
         open={editOpen}
-        onClose={() => setEditOpen(false)}
+        onClose={() => {
+          setEditOpen(false);
+          resetChangeFormFieldValues();
+        }}
         afterOpenChange={(open) => {
           if (open) {
             if (pendingEditFormValues) {
               editForm.setFieldsValue(pendingEditFormValues);
             }
+            if (editingId != null) {
+              void loadChangeFormFieldValues(editingId).then((fieldFormValues) => {
+                editForm.setFieldsValue(fieldFormValues);
+              });
+            }
             return;
           }
           editForm.resetFields();
           setPendingEditFormValues(null);
+          resetChangeFormFieldValues();
         }}
         onFinish={handleSaveEdit}
         form={editForm}
@@ -938,13 +991,21 @@ const PurchaseOrderChangesPage: React.FC = () => {
         />
         <ProFormTextArea name="change_reason" label={t('app.kuaizhizao.purchaseOrderChange.colChangeReason')} rules={[{ required: true }]} />
         <ProFormTextArea name="notes" label={t('common.remark')} />
+        <CustomFieldsFormSection
+          customFields={changeFormCustomFields}
+          customFieldValues={changeFormCustomFieldValues}
+          gridColumns={2}
+        />
         <DocumentAttachmentsField category="purchase_order_change_attachments" />
       </FormModalTemplate>
 
       <DetailDrawerTemplate
         title={t('app.kuaizhizao.purchaseOrderChange.detailTitle', { code: detail?.change_code ?? '' })}
         open={detailOpen}
-        onClose={() => setDetailOpen(false)}
+        onClose={() => {
+          setDetailOpen(false);
+          resetChangeDetailFieldValues();
+        }}
         size={DRAWER_CONFIG.HALF_WIDTH}
         extra={
           detail ? (
@@ -1013,11 +1074,24 @@ const PurchaseOrderChangesPage: React.FC = () => {
         collaboration={detailCollaboration}
         basic={
           detail ? (
-            <Descriptions
-              column={3}
-              size="small"
-              items={timeconfigBasicItems}
-            />
+            <>
+              <Descriptions
+                column={3}
+                size="small"
+                items={timeconfigBasicItems}
+              />
+              {hasCustomFieldsDetailContent(
+                changeListCustomFields,
+                changeDetailCustomFieldValues,
+              ) ? (
+                <div style={{ marginTop: 16 }}>
+                  <CustomFieldsDetailSection
+                    customFields={changeListCustomFields}
+                    customFieldValues={changeDetailCustomFieldValues}
+                  />
+                </div>
+              ) : null}
+            </>
           ) : undefined
         }
         supplementary={

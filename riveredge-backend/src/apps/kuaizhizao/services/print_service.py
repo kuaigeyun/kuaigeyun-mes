@@ -37,6 +37,8 @@ from apps.kuaizhizao.services.document_lifecycle_service import _is_approved
 
 from apps.kuaizhizao.models.work_order import WorkOrder
 from apps.kuaizhizao.models.work_order_operation import WorkOrderOperation
+from apps.kuaizhizao.models.outsource_order import OutsourceOrder
+from apps.kuaizhizao.models.outsource_work_order import OutsourceWorkOrder
 from apps.kuaizhizao.models.production_picking import ProductionPicking
 from apps.kuaizhizao.models.production_picking_item import ProductionPickingItem
 from apps.kuaizhizao.models.production_return import ProductionReturn
@@ -751,6 +753,8 @@ class DocumentPrintService:
     # 单据类型到模板代码的映射
     DOCUMENT_TEMPLATE_CODES = {
         "work_order": "WORK_ORDER_PRINT",
+        "outsource_order": "OUTSOURCE_ORDER_PRINT",
+        "outsource_work_order": "OUTSOURCE_WORK_ORDER_PRINT",
         "production_picking": "PRODUCTION_PICKING_PRINT",
         "production_return": "PRODUCTION_RETURN_PRINT",
         "finished_goods_receipt": "FINISHED_GOODS_RECEIPT_PRINT",
@@ -1151,6 +1155,28 @@ class DocumentPrintService:
             return self._finalize_print_context(
                 document_type, document, await self._format_work_order_data(document, loc)
             )
+
+        elif document_type == "outsource_order":
+            document = await OutsourceOrder.get_or_none(
+                tenant_id=tenant_id, id=document_id, deleted_at__isnull=True
+            )
+            if not document:
+                raise NotFoundError(f"工序委外单不存在: {document_id}")
+            return self._finalize_print_context(
+                document_type, document, await self._format_outsource_order_data(document, loc)
+            )
+
+        elif document_type == "outsource_work_order":
+            document = await OutsourceWorkOrder.get_or_none(
+                tenant_id=tenant_id, id=document_id, deleted_at__isnull=True
+            )
+            if not document:
+                raise NotFoundError(f"工单委外单不存在: {document_id}")
+            return self._finalize_print_context(
+                document_type,
+                document,
+                await self._format_outsource_work_order_data(document, loc),
+            )
         
         elif document_type == "production_picking":
             document = await ProductionPicking.get_or_none(tenant_id=tenant_id, id=document_id)
@@ -1445,6 +1471,57 @@ class DocumentPrintService:
 
         else:
             raise ValidationError(f"不支持的单据类型: {document_type}")
+
+    async def _format_outsource_order_data(
+        self, order: OutsourceOrder, i18n: PrintLocalization
+    ) -> Dict[str, Any]:
+        """格式化工序委外单打印数据。"""
+        return {
+            "document_type": "outsource_order",
+            "code": order.code,
+            "work_order_code": order.work_order_code,
+            "operation_code": order.operation_code,
+            "operation_name": order.operation_name,
+            "supplier_code": order.supplier_code,
+            "supplier_name": order.supplier_name,
+            "outsource_quantity": str(order.outsource_quantity),
+            "received_quantity": str(order.received_quantity),
+            "unit_price": str(order.unit_price) if order.unit_price is not None else "",
+            "total_amount": str(order.total_amount) if order.total_amount is not None else "",
+            "planned_start_date": i18n.format_datetime(order.planned_start_date),
+            "planned_end_date": i18n.format_datetime(order.planned_end_date),
+            "status": i18n.document_status(order.status),
+            "status_code": order.status,
+            "remarks": order.remarks,
+            "created_by_name": order.created_by_name,
+            "created_at": i18n.format_datetime(order.created_at),
+        }
+
+    async def _format_outsource_work_order_data(
+        self, order: OutsourceWorkOrder, i18n: PrintLocalization
+    ) -> Dict[str, Any]:
+        """格式化工单委外单打印数据。"""
+        return {
+            "document_type": "outsource_work_order",
+            "code": order.code,
+            "name": order.name,
+            "product_code": order.product_code,
+            "product_name": order.product_name,
+            "quantity": str(order.quantity),
+            "supplier_code": order.supplier_code,
+            "supplier_name": order.supplier_name,
+            "outsource_operation": order.outsource_operation,
+            "unit_price": str(order.unit_price) if order.unit_price is not None else "",
+            "total_amount": str(order.total_amount) if order.total_amount is not None else "",
+            "priority": order.priority,
+            "planned_start_date": i18n.format_datetime(order.planned_start_date),
+            "planned_end_date": i18n.format_datetime(order.planned_end_date),
+            "status": i18n.document_status(order.status),
+            "status_code": order.status,
+            "remarks": order.remarks,
+            "created_by_name": order.created_by_name,
+            "created_at": i18n.format_datetime(order.created_at),
+        }
 
     async def _format_work_order_data(self, work_order: WorkOrder, i18n: PrintLocalization) -> Dict[str, Any]:
         """格式化工单数据，包含工序列表"""

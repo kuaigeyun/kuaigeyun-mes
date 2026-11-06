@@ -17,17 +17,18 @@ from apps.master_data.schemas.master_data_sync import (
 )
 from apps.kuaiconnect.services.inbound_sync.master_data_sync_common import (
     apply_sync_extras_after_write,
+    attach_sync_fetch_meta,
     cell_optional_bool,
     cell_str,
     load_custom_fields_by_code,
     mark_binding_failure,
+    mark_binding_success,
     normalize_schedule_interval,
     normalize_sync_mode,
     record_fields_unchanged,
     resolve_incremental_since,
     resolve_sync_sources,
     serialize_binding_row,
-    settle_sync_run_outcome,
     sources_from_upsert_body,
     upsert_sync_binding,
 )
@@ -147,23 +148,21 @@ class WarehouseSyncService:
         )
         try:
             await emit_sync_progress("开始同步仓库…")
-            rows, source_errors, fetched, after_filter = await fetch_mapped_rows_from_sources(
+            rows, source_errors, fetched = await fetch_mapped_rows_from_sources(
                 tenant_id,
                 sources,
                 since=since,
                 active_only=req.active_only,
             )
             result = await self._upsert_warehouses(tenant_id, current_user, rows, match_key)
-            await settle_sync_run_outcome(
-                result,
-                binding=binding,
-                fetched=fetched,
-                after_filter=after_filter,
-                mapped_count=len(rows),
-                since=since,
-                source_errors=source_errors,
-                failure_label="仓库同步失败",
-            )
+            if source_errors:
+                result.errors = (source_errors + list(result.errors))[:20]
+            attach_sync_fetch_meta(result, fetched=fetched, since=since, truncated=False)
+            if binding:
+                if result.failed and not (result.created or result.updated):
+                    await mark_binding_failure(binding, "; ".join(result.errors) or "仓库同步失败")
+                else:
+                    await mark_binding_success(binding)
             return result
         except Exception as exc:
             if binding:

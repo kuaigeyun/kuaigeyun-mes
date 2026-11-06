@@ -46,6 +46,13 @@ import {
 } from '../toolLedgerPaths';
 import { toolStatusTag } from '../toolLedgerStatus';
 import { buildOpsOpenCreateQuery } from '../../shared/opsDocumentOpenCreate';
+import { useCustomFieldsForList } from '../../../../../../hooks/useCustomFieldsForList';
+import {
+  CustomFieldsDetailSection,
+  hasCustomFieldsDetailContent,
+} from '../../../../../../components/custom-fields';
+
+const TOOL_CUSTOM_FIELD_TABLE = 'apps_kuaizhizao_tools';
 
 interface ToolDetail {
   id?: number;
@@ -123,6 +130,13 @@ const ToolLedgerDetailPage: React.FC = () => {
 
   const toolTracking = useDocumentTracking(tool?.id ? 'tool' : undefined, tool?.id, trackingRefreshKey);
 
+  const {
+    customFields: toolListCustomFields,
+    customFieldValues: toolDetailCustomFieldValues,
+    loadFieldValuesForDetail: loadToolFieldValuesForDetail,
+    resetDetailFieldValues: resetToolDetailFieldValues,
+  } = useCustomFieldsForList<ToolDetail>({ tableName: TOOL_CUSTOM_FIELD_TABLE });
+
   const toolOpsOpenCreateQuery = useMemo(
     () => (tool?.id != null ? buildOpsOpenCreateQuery({ tool_id: tool.id }) : null),
     [tool?.id],
@@ -140,6 +154,7 @@ const ToolLedgerDetailPage: React.FC = () => {
       setTool(detail);
       setTrackingRefreshKey((k) => k + 1);
       if (detail.id != null) {
+        await loadToolFieldValuesForDetail(detail.id);
         setMaintLoading(true);
         setCalibLoading(true);
         const [maintRes, repairRes, maintBindings, repairBindings, maintList, calibList] = await Promise.all([
@@ -178,12 +193,13 @@ const ToolLedgerDetailPage: React.FC = () => {
     } catch (error: unknown) {
       const err = error as { message?: string };
       messageApi.error(err?.message || t('app.kuaizhizao.toolLedger.getDetailFailed'));
+      resetToolDetailFieldValues();
     } finally {
       setMaintLoading(false);
       setCalibLoading(false);
       setLoading(false);
     }
-  }, [uuid, messageApi, t]);
+  }, [uuid, messageApi, t, loadToolFieldValuesForDetail, resetToolDetailFieldValues]);
 
   useEffect(() => {
     void loadPageData();
@@ -294,6 +310,14 @@ const ToolLedgerDetailPage: React.FC = () => {
             <Card size="small" title={t('app.uniDetail.sectionBasic')}>
               <ProDescriptions<ToolDetail> dataSource={tool} column={3} columns={detailColumns} />
             </Card>
+            {hasCustomFieldsDetailContent(toolListCustomFields, toolDetailCustomFieldValues) ? (
+              <Card size="small" title={t('app.master-data.customFields')}>
+                <CustomFieldsDetailSection
+                  customFields={toolListCustomFields}
+                  customFieldValues={toolDetailCustomFieldValues}
+                />
+              </Card>
+            ) : null}
             <Card size="small" title={t('app.kuaizhizao.toolOps.schemeBindings.title')}>
               <div style={{ marginBottom: 12 }}>
                 <Typography.Text type="secondary">{t('app.kuaizhizao.toolOps.schemeBindings.maintenance')}</Typography.Text>
@@ -437,6 +461,8 @@ const ToolLedgerDetailPage: React.FC = () => {
     tool,
     t,
     detailColumns,
+    toolListCustomFields,
+    toolDetailCustomFieldValues,
     maintenanceSchemeOptions,
     repairSchemeOptions,
     boundMaintenanceSchemeIds,

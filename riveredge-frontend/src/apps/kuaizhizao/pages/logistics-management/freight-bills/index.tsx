@@ -13,10 +13,13 @@ import {
 } from '../../../../../components/layout-templates';
 import { MODAL_NESTED_ABOVE_PARENT_OFFSET } from '../../../../../components/layout-templates/constants';
 import { rowActionKind } from '../../../../../components/uni-action';
-import { UniTable } from '../../../../../components/uni-table';
+import { CustomFieldsFormSection } from '../../../../../components/custom-fields';
+import { UniTable, type UniTableRequestMeta } from '../../../../../components/uni-table';
 import { UniTableDetail } from '../../../../../components/uni-table-detail';
 import { UniPullQueryModal, useUniPullQuery } from '../../../../../components/uni-pull-query';
 import { useResourcePermissions } from '../../../../../hooks/useResourcePermissions';
+import { useCustomFields } from '../../../../../hooks/useCustomFields';
+import { useCustomFieldsForList } from '../../../../../hooks/useCustomFieldsForList';
 import { hasReviewPermission } from '../../../../../utils/permissionContract';
 import { useCurrentUser } from '../../../../../hooks/useCurrentUser';
 import { getApiErrorMessage } from '../../../../../utils/errorHandler';
@@ -44,6 +47,7 @@ import { FreightBillDetailDrawer } from './components/FreightBillDetailDrawer';
 import { buildDocumentListHelpViewConfig, DOCUMENT_LIST_HELP_KEYS } from '../../../../../components/page-help-wiki';
 
 const RESOURCE = 'kuaizhizao:freight-bill';
+const CUSTOM_FIELD_TABLE = 'apps_kuaizhizao_freight_bills';
 
 type FreightBillFormItem = {
   freight_order_id: number;
@@ -81,6 +85,31 @@ const FreightBillsPage: React.FC = () => {
   const [rejectOpen, setRejectOpen] = useState(false);
   const [rejectRemarks, setRejectRemarks] = useState('');
   const pullModalZIndex = token.zIndexPopupBase + MODAL_NESTED_ABOVE_PARENT_OFFSET;
+  const {
+    customFields: formCustomFields,
+    customFieldValues: formCustomFieldValues,
+    loadFieldValues: loadFormCustomFieldValues,
+    extractFormValues: extractCustomFormValues,
+    saveCustomFieldValues,
+    resetFieldValues: resetFormCustomFieldValues,
+  } = useCustomFields({
+    tableName: CUSTOM_FIELD_TABLE,
+    hostResource: RESOURCE,
+    loadWhenOpen: true,
+    open: formOpen,
+  });
+  const {
+    customFields: listCustomFields,
+    customFieldValues: detailCustomFieldValues,
+    generateCustomFieldColumns,
+    enrichRecordsWithCustomFields,
+    loadFieldValuesForDetail,
+    resetDetailFieldValues,
+  } = useCustomFieldsForList<FreightBill>({
+    tableName: CUSTOM_FIELD_TABLE,
+    hostResource: RESOURCE,
+  });
+  const customFieldColumns = generateCustomFieldColumns();
 
   const selectedOrderIds = () => {
     const items = (formRef.current?.getFieldValue('items') ?? []) as FreightBillFormItem[];
@@ -128,8 +157,10 @@ const FreightBillsPage: React.FC = () => {
     async (id: number) => {
       setDetailLoading(true);
       setDetailError(null);
+      resetDetailFieldValues();
       try {
         setDetail(await getFreightBill(id));
+        await loadFieldValuesForDetail(id);
       } catch (error) {
         setDetail(null);
         setDetailError(getApiErrorMessage(error, t('app.kuaizhizao.logistics.message.loadBillDetailFailed')));
@@ -137,7 +168,7 @@ const FreightBillsPage: React.FC = () => {
         setDetailLoading(false);
       }
     },
-    [t],
+    [loadFieldValuesForDetail, resetDetailFieldValues, t],
   );
 
   const openDetail = (row: FreightBill) => {
@@ -150,11 +181,13 @@ const FreightBillsPage: React.FC = () => {
 
   const refreshDetail = async (id: number) => {
     setDetail(await getFreightBill(id));
+    await loadFieldValuesForDetail(id);
     billsActionRef.current?.reload();
   };
 
   const openCreate = () => {
     setEditing(null);
+    resetFormCustomFieldValues();
     setFormOpen(true);
   };
 
@@ -163,6 +196,8 @@ const FreightBillsPage: React.FC = () => {
       const full = await getFreightBill(row.id);
       setEditing(full);
       setFormOpen(true);
+      const cfValues = await loadFormCustomFieldValues(full.id);
+      formRef.current?.setFieldsValue(cfValues);
     } catch (error) {
       messageApi.error(getApiErrorMessage(error, t('app.kuaizhizao.logistics.message.loadBillDetailFailed')));
     }
@@ -171,6 +206,7 @@ const FreightBillsPage: React.FC = () => {
   const closeForm = () => {
     setFormOpen(false);
     setEditing(null);
+    resetFormCustomFieldValues();
   };
 
   const openPull = () => {
@@ -187,14 +223,17 @@ const FreightBillsPage: React.FC = () => {
     remark?: string;
     items?: FreightBillFormItem[];
   }) => {
-    const items = (values.items ?? []).filter((item) => Number(item.amount) > 0);
+    const { customData, standardValues } = extractCustomFormValues(values, formRef.current);
+    const items = ((standardValues.items ?? values.items) as FreightBillFormItem[] | undefined ?? []).filter(
+      (item) => Number(item.amount) > 0,
+    );
     if (!items.length) {
       messageApi.warning(t('app.kuaizhizao.logistics.message.billItemRequired'));
       return;
     }
     const payload = {
-      carrier_id: values.carrier_id,
-      remark: values.remark,
+      carrier_id: standardValues.carrier_id ?? values.carrier_id,
+      remark: standardValues.remark ?? values.remark,
       items: items.map((item) => ({
         freight_order_id: item.freight_order_id,
         fee_type: 'base',
@@ -202,12 +241,17 @@ const FreightBillsPage: React.FC = () => {
       })),
     };
     try {
-      if (editing) {
-        await updateFreightBill(editing.id, payload);
+      let savedId = editing?.id;
+      if (savedId != null) {
+        await updateFreightBill(savedId, payload);
         messageApi.success(t('common.saveSuccess'));
       } else {
-        await createFreightBill(payload);
+        const created = await createFreightBill(payload);
+        savedId = created.id;
         messageApi.success(t('common.createSuccess'));
+      }
+      if (savedId != null) {
+        await saveCustomFieldValues(savedId, customData);
       }
       closeForm();
       billsActionRef.current?.reload();
@@ -270,6 +314,7 @@ const FreightBillsPage: React.FC = () => {
           hideInSearch: true,
           render: (_, row) => renderFreightBillReviewStatusTag(t, row.review_status),
         },
+        ...customFieldColumns,
         {
           title: t('common.action'),
           key: 'option',
@@ -322,7 +367,7 @@ const FreightBillsPage: React.FC = () => {
           },
         },
       ]),
-    [messageApi, perms, t],
+    [customFieldColumns, messageApi, perms, t],
   );
 
   const pendingColumns: ProColumns<FreightOrder>[] = useMemo(
@@ -459,17 +504,21 @@ const FreightBillsPage: React.FC = () => {
               <UniTable<FreightBill>
                 actionRef={billsActionRef}
                 columns={billColumns}
-                columnPersistenceId="apps.kuaizhizao.pages.logistics-management.freight-bills.v6"
+                columnPersistenceId="apps.kuaizhizao.pages.logistics-management.freight-bills.v7-cf"
                 showAdvancedSearch
                 skipFuzzyPinyinClientFilter
                 rowKey="id"
-                request={async (params, _sort, _filter, searchFormValues) => {
+                request={async (params, _sort, _filter, searchFormValues, meta?: UniTableRequestMeta) => {
                   const res = await listFreightBills({
                     skip: ((params.current || 1) - 1) * (params.pageSize || 20),
                     limit: params.pageSize,
                     keyword: pickListSearchKeyword(searchFormValues),
                   });
-                  return { data: res.items, total: res.total, success: true };
+                  const items =
+                    meta?.purpose === 'prefetch'
+                      ? res.items
+                      : await enrichRecordsWithCustomFields(res.items);
+                  return { data: items, total: res.total, success: true };
                 }}
                 showCreateButton={perms.canCreate}
                 createButtonText={t('app.kuaizhizao.logistics.action.createFreightBill')}
@@ -554,6 +603,11 @@ const FreightBillsPage: React.FC = () => {
             style: { width: '100%', margin: 0 },
           }}
         />
+        <CustomFieldsFormSection
+          customFields={formCustomFields}
+          customFieldValues={formCustomFieldValues}
+          gridColumns={2}
+        />
         <Row gutter={16}>
           <Col span={24}>
             <ProFormTextArea name="remark" label={t('common.remark')} fieldProps={{ rows: 2 }} />
@@ -567,10 +621,13 @@ const FreightBillsPage: React.FC = () => {
           setDetailOpen(false);
           setDetail(null);
           setDetailError(null);
+          resetDetailFieldValues();
         }}
         bill={detail}
         loading={detailLoading}
         error={detailError}
+        customFields={listCustomFields}
+        customFieldValues={detailCustomFieldValues}
         onRetry={() => {
           const id = detailRetryIdRef.current;
           if (id != null) void loadDetail(id);

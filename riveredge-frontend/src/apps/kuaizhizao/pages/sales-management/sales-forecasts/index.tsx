@@ -18,7 +18,11 @@ import { useTranslation } from 'react-i18next'
 import { useNumericPrecisionPlaces } from '../../../../../hooks/useNumericPrecision'
 import { useCustomFields } from '../../../../../hooks/useCustomFields'
 import { useCustomFieldsForList } from '../../../../../hooks/useCustomFieldsForList'
-import { CustomFieldsFormSection } from '../../../../../components/custom-fields'
+import {
+  CustomFieldsFormSection,
+  CustomFieldsDetailSection,
+  hasCustomFieldsDetailContent,
+} from '../../../../../components/custom-fields'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useInvalidateMenuBadgeCounts } from '../../../../../hooks/useInvalidateMenuBadgeCounts'
 import { useDeferAfterPaint } from '../../../../../hooks/useDeferAfterPaint'
@@ -179,8 +183,12 @@ export default function SalesForecastsPage() {
     open: isFormPage,
   });
   const {
+    customFields: salesForecastListCustomFields,
     generateCustomFieldColumns: generateSalesForecastCustomFieldColumns,
     enrichRecordsWithCustomFields: enrichSalesForecastRecordsWithCustomFields,
+    customFieldValues: salesForecastDetailCustomFieldValues,
+    loadFieldValuesForDetail: loadSalesForecastFieldValuesForDetail,
+    resetDetailFieldValues: resetSalesForecastDetailFieldValues,
   } = useCustomFieldsForList<SalesForecast>({
     tableName: SALES_FORECAST_CUSTOM_FIELD_TABLE,
     hostResource: SALES_FORECAST_RESOURCE,
@@ -701,6 +709,9 @@ export default function SalesForecastsPage() {
           end_date: data.end_date ? dayjs(data.end_date) : undefined,
           items: itemsForm.length > 0 ? itemsForm : [defaultForecastItem],
         });
+        void loadSalesForecastFormFieldValues(forecastId).then((fieldFormValues) => {
+          formRef.current?.setFieldsValue(fieldFormValues);
+        });
       }, 100);
     } catch (e: any) {
       messageApi.error(t('common.loadFailed') + ': ' + (e.message || ''));
@@ -726,6 +737,7 @@ export default function SalesForecastsPage() {
       }
       setCurrentForecast({ ...res, items: Array.isArray(items) ? items : [] })
       setDrawerVisible(true)
+      await loadSalesForecastFieldValuesForDetail(id)
     } catch (e: any) {
       messageApi.error(t('common.fetchDetailFailed'))
     }
@@ -908,7 +920,8 @@ export default function SalesForecastsPage() {
         messageApi.warning(t('app.kuaizhizao.salesForecast.nodeDisabledSave'))
         return
       }
-      const rawItems = values.items ?? []
+      const { customData, standardValues } = extractSalesForecastFormValues(values, formRef.current)
+      const rawItems = standardValues.items ?? values.items ?? []
       if (!rawItems.length) {
         messageApi.warning(t('app.kuaizhizao.salesForecast.itemsRequired'))
         return
@@ -921,7 +934,7 @@ export default function SalesForecastsPage() {
         return
       }
       // 自动编号逻辑：与销售订单看齐
-      let forecastCode = values.forecast_code;
+      let forecastCode = standardValues.forecast_code ?? values.forecast_code;
       if (!isEdit) {
         const ruleCodeToUse = effectiveRuleCode || getPageRuleCode('kuaizhizao-sales-forecast');
         const autoGen = effectiveAutoGen ?? isAutoGenerateEnabled('kuaizhizao-sales-forecast');
@@ -935,9 +948,9 @@ export default function SalesForecastsPage() {
         }
       }
       const basePayload = {
-        forecast_name: values.forecast_name,
-        forecast_type: values.forecast_type ?? 'MTS',
-        forecast_period: values.forecast_period,
+        forecast_name: standardValues.forecast_name ?? values.forecast_name,
+        forecast_type: standardValues.forecast_type ?? values.forecast_type ?? 'MTS',
+        forecast_period: standardValues.forecast_period ?? values.forecast_period,
         start_date:
           typeof values.start_date?.format === 'function'
             ? values.start_date.format('YYYY-MM-DD')
@@ -946,25 +959,36 @@ export default function SalesForecastsPage() {
           typeof values.end_date?.format === 'function'
             ? values.end_date.format('YYYY-MM-DD')
             : values.end_date,
-        notes: values.notes,
-        attachments: normalizeDocumentAttachments(values.attachments),
+        notes: standardValues.notes ?? values.notes,
+        attachments: normalizeDocumentAttachments(standardValues.attachments ?? values.attachments),
         status: isDraft ? '草稿' : undefined,
       }
+      let recordId: number | undefined
       if (isEdit && currentId) {
         const res = await updateSalesForecast(currentId, { ...basePayload, items: items as any[] })
+        recordId = currentId
         const syncTip = t('app.kuaizhizao.salesForecast.syncTip')
         messageApi.success(res?.demand_synced ? `${t('common.updateSuccess')}。${syncTip}` : t('common.updateSuccess'))
       } else {
-        await createSalesForecast({
+        const created = await createSalesForecast({
           ...basePayload,
           forecast_code: forecastCode,
           items: items as any[],
         } as SalesForecast)
+        recordId = created?.id
         messageApi.success(isDraft ? t('app.kuaizhizao.salesForecast.draftSaved') : t('common.createSuccess'))
+      }
+      if (recordId != null) {
+        try {
+          await saveSalesForecastCustomFieldValues(recordId, customData)
+        } catch {
+          messageApi.error(t('app.kuaizhizao.quality.common.messages.inspectCustomFieldsSaveFailed'))
+        }
       }
       setPreviewCode(null)
       setEffectiveRuleCode(null)
       setEffectiveAutoGen(null)
+      resetSalesForecastFormFieldValues()
       invalidateStatistics();
       invalidateMenuBadge();
       setTrackingRefreshKey((k) => k + 1);
@@ -1249,6 +1273,7 @@ export default function SalesForecastsPage() {
     },
     ...buildDocumentAuditColumns<SalesForecast>(t),
     ...(salesForecastAuditColumn ? [salesForecastAuditColumn] : []),
+    ...salesForecastCustomFieldColumns,
     {
       title: t('app.kuaizhizao.salesForecast.lifecycleColumn'),
       dataIndex: LIST_LIFECYCLE_STAGE_FIELD,
@@ -1894,6 +1919,11 @@ export default function SalesForecastsPage() {
         />
         <SalesForecastFormSummary />
         <ProFormTextArea name="notes" label={t('common.remark')} placeholder={t('app.kuaizhizao.salesForecast.notesPlaceholder')} />
+        <CustomFieldsFormSection
+          customFields={salesForecastFormCustomFields}
+          customFieldValues={salesForecastFormCustomFieldValues}
+          gridColumns={2}
+        />
       </DetailDrawerSection>
 
       <DetailDrawerSection titleAccent title={t('app.uniDetail.sectionAttachments')} marginBottom={0}>
@@ -2151,7 +2181,8 @@ export default function SalesForecastsPage() {
 
             try {
               const res = await listSalesForecasts(apiParams);
-              const forecasts: SalesForecast[] = Array.isArray(res.data) ? res.data : [];
+              const rawForecasts: SalesForecast[] = Array.isArray(res.data) ? res.data : [];
+              const forecasts = await enrichSalesForecastRecordsWithCustomFields(rawForecasts);
               const total: number = res.total ?? forecasts.length;
               return formatListResponse(forecasts, total);
             } catch (e: any) {
@@ -2269,10 +2300,13 @@ export default function SalesForecastsPage() {
         zIndex={forecastDetailDrawerZIndex}
         onClose={() => {
           setDrawerVisible(false)
+          resetSalesForecastDetailFieldValues()
         }}
         forecast={currentForecast}
         auditRequired={auditEnabled}
         trackingRefreshKey={trackingRefreshKey}
+        customFields={salesForecastListCustomFields}
+        customFieldValues={salesForecastDetailCustomFieldValues}
         extra={
           currentForecast && (
             <Space size="small">

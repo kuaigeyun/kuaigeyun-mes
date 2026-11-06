@@ -30,6 +30,8 @@ export type CustomerReturnVisitDetailDrawerProps = {
   error?: string | null;
   onRetry?: () => void;
   extra?: React.ReactNode;
+  supplementary?: React.ReactNode;
+  supplementaryTitle?: React.ReactNode;
   zIndex?: number;
 };
 
@@ -41,6 +43,8 @@ export const CustomerReturnVisitDetailDrawer: React.FC<CustomerReturnVisitDetail
   error,
   onRetry,
   extra,
+  supplementary,
+  supplementaryTitle,
   zIndex,
 }) => {
   const { t } = useTranslation();
@@ -111,6 +115,8 @@ export const CustomerReturnVisitDetailDrawer: React.FC<CustomerReturnVisitDetail
       error={error}
       onRetry={onRetry}
       extra={extra}
+      supplementary={supplementary}
+      supplementaryTitle={supplementaryTitle}
       zIndex={zIndex}
       traceDocumentType="customer_return_visit"
     />

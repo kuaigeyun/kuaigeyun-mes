@@ -6170,15 +6170,6 @@
       "module_icon": "tool"
     },
     {
-      "page_code": "kuaizhizao-after-sales-ticket",
-      "page_name": "售后工单",
-      "page_path": "/apps/kuaizhizao/after-sales-service/tickets",
-      "table_name": "apps_kuaizhizao_after_sales_tickets",
-      "table_name_label": "售后服务工单表",
-      "module": "快制造",
-      "module_icon": "tool"
-    },
-    {
       "page_code": "kuaizhizao-sales-contract",
       "page_name": "框架合同",
       "page_path": "/apps/kuaizhizao/sales-management/sales-contracts",

@@ -5,10 +5,15 @@ import { useTranslation } from 'react-i18next';
 import { rowActionKind } from '../../../../../components/uni-action';
 import { ActionConfirmPopconfirm } from '../../../../../components/action-confirm';
 import { DetailDrawerActions, ListPageTemplate } from '../../../../../components/layout-templates';
+import {
+  CustomFieldsDetailSection,
+  hasCustomFieldsDetailContent,
+} from '../../../../../components/custom-fields';
 import { getApiErrorMessage } from '../../../../../utils/errorHandler';
-import { UniTable } from '../../../../../components/uni-table';
+import { UniTable, type UniTableRequestMeta } from '../../../../../components/uni-table';
 import { SourceDocumentCode } from '../../../../../components/linked-document-code/SourceDocumentCode';
 import { useResourcePermissions } from '../../../../../hooks/useResourcePermissions';
+import { useCustomFieldsForList } from '../../../../../hooks/useCustomFieldsForList';
 import { formatDateTime } from '../../../../../utils/format';
 import { alignProColumns, SALES_DOC_LIST_FIELD_RANK } from '../../sales-management/shared/documentFieldAlignment';
 import {
@@ -23,6 +28,7 @@ import { buildDocumentListHelpViewConfig, DOCUMENT_LIST_HELP_KEYS } from '../../
 import { pickListSearchKeyword, pickSearchString } from '../../../../../utils/tableQueryKey';
 
 const RESOURCE = 'kuaizhizao:service-dispatch';
+const CUSTOM_FIELD_TABLE = 'apps_kuaizhizao_service_dispatch_orders';
 
 const DispatchOrdersPage: React.FC = () => {
   const { t } = useTranslation();
@@ -36,19 +42,37 @@ const DispatchOrdersPage: React.FC = () => {
   const [detailLoading, setDetailLoading] = useState(false);
   const [detailError, setDetailError] = useState<string | null>(null);
   const detailRetryIdRef = useRef<number | null>(null);
+  const {
+    customFields: listCustomFields,
+    customFieldValues: detailCustomFieldValues,
+    generateCustomFieldColumns,
+    enrichRecordsWithCustomFields,
+    loadFieldValuesForDetail,
+    resetDetailFieldValues,
+  } = useCustomFieldsForList<ServiceDispatchOrder>({
+    tableName: CUSTOM_FIELD_TABLE,
+    hostResource: RESOURCE,
+  });
+  const customFieldColumns = generateCustomFieldColumns();
+  const showDetailCustomFields = hasCustomFieldsDetailContent(
+    listCustomFields,
+    detailCustomFieldValues,
+  );
 
   const loadDetail = useCallback(async (id: number) => {
     setDetailLoading(true);
     setDetailError(null);
+    resetDetailFieldValues();
     try {
       setDetail(await serviceDispatchApi.get(id));
+      await loadFieldValuesForDetail(id);
     } catch (error) {
       setDetail(null);
       setDetailError(getApiErrorMessage(error, t('app.kuaizhizao.afterSalesService.detail.loadFailed')));
     } finally {
       setDetailLoading(false);
     }
-  }, [t]);
+  }, [loadFieldValuesForDetail, resetDetailFieldValues, t]);
 
   const openDetail = (row: ServiceDispatchOrder) => {
     detailRetryIdRef.current = row.id;
@@ -145,6 +169,7 @@ const DispatchOrdersPage: React.FC = () => {
             render: (_, row) =>
               renderAfterSalesStatusTag(row.status, AFTER_SALES_DISPATCH_STATUS_COLOR),
           },
+          ...customFieldColumns,
           {
             title: t('common.actions'),
             key: 'action',
@@ -173,7 +198,7 @@ const DispatchOrdersPage: React.FC = () => {
         ],
         SALES_DOC_LIST_FIELD_RANK,
       ),
-    [perms.canDelete, perms.canUpdate, t],
+    [customFieldColumns, perms.canDelete, perms.canUpdate, t],
   );
 
   return (
@@ -183,19 +208,23 @@ const DispatchOrdersPage: React.FC = () => {
           helpViewConfig={buildDocumentListHelpViewConfig(DOCUMENT_LIST_HELP_KEYS.afterSalesDispatch)}
         actionRef={actionRef}
         columns={columns}
-        columnPersistenceId="apps.kuaizhizao.pages.after-sales-service.dispatch-orders.v7"
+        columnPersistenceId="apps.kuaizhizao.pages.after-sales-service.dispatch-orders.v8-cf"
         showAdvancedSearch
         skipFuzzyPinyinClientFilter
         rowKey="id"
         headerTitle={t('app.kuaizhizao.menu.after-sales-service.dispatch-orders')}
-        request={async (params, _sort, _filter, searchFormValues) => {
+        request={async (params, _sort, _filter, searchFormValues, meta?: UniTableRequestMeta) => {
           const res = await serviceDispatchApi.list({
             skip: ((params.current || 1) - 1) * (params.pageSize || 20),
             limit: params.pageSize,
             keyword: pickListSearchKeyword(searchFormValues),
             status: pickSearchString(searchFormValues, 'status'),
           });
-          return { data: res.items, total: res.total, success: true };
+          const data =
+            meta?.purpose === 'prefetch'
+              ? res.items
+              : await enrichRecordsWithCustomFields(res.items);
+          return { data, total: res.total, success: true };
         }}
         showCreateButton={perms.canCreate}
         createButtonText={t('app.kuaizhizao.afterSalesService.dispatchOrder.createTitle')}
@@ -219,15 +248,11 @@ const DispatchOrdersPage: React.FC = () => {
           setModalOpen(false);
           setEditing(null);
         }}
-        onSubmit={async (payload) => {
-          if (editing) {
-            await serviceDispatchApi.update(editing.id, payload);
-            messageApi.success(t('common.saveSuccess'));
-          } else {
-            await serviceDispatchApi.create(payload);
-            messageApi.success(t('common.createSuccess'));
+        onSuccess={() => {
+          actionRef.current?.reload();
+          if (editing && detail?.id === editing.id) {
+            void loadDetail(editing.id);
           }
-    actionRef.current?.reload();
         }}
       />
 
@@ -237,6 +262,7 @@ const DispatchOrdersPage: React.FC = () => {
           setDetailOpen(false);
           setDetail(null);
           setDetailError(null);
+          resetDetailFieldValues();
         }}
         record={detail}
         loading={detailLoading}
@@ -245,6 +271,19 @@ const DispatchOrdersPage: React.FC = () => {
           const id = detailRetryIdRef.current;
           if (id != null) void loadDetail(id);
         }}
+        supplementaryTitle={
+          showDetailCustomFields
+            ? t('app.master-data.customFields', { defaultValue: '自定义字段' })
+            : undefined
+        }
+        supplementary={
+          showDetailCustomFields ? (
+            <CustomFieldsDetailSection
+              customFields={listCustomFields}
+              customFieldValues={detailCustomFieldValues}
+            />
+          ) : undefined
+        }
         extra={
           <DetailDrawerActions
             items={[

@@ -35,6 +35,9 @@ import QmsReviewInputLinksField, {
   splitReviewInputLinks,
 } from '../qms/QmsReviewInputLinksField';
 import ManagementReviewResolutionsPanel from './ManagementReviewResolutionsPanel';
+import { useCustomFields } from '../../../../../hooks/useCustomFields';
+import { useCustomFieldsForList } from '../../../../../hooks/useCustomFieldsForList';
+import { CustomFieldsFormSection } from '../../../../../components/custom-fields';
 
 type BroughtDoc = {
   ref_type: string;
@@ -46,6 +49,7 @@ type BroughtDoc = {
 };
 
 const RESOURCE = 'kuaizhizao:quality-management-management-reviews';
+const MANAGEMENT_REVIEW_CUSTOM_FIELD_TABLE = 'apps_kuaizhizao_qms_management_reviews';
 
 const ManagementReviewsPage: React.FC = () => {
   const { t } = useTranslation();
@@ -68,6 +72,27 @@ const ManagementReviewsPage: React.FC = () => {
     'kuaizhizao:quality-management-corrective-actions',
   );
 
+  const {
+    customFields: reviewFormCustomFields,
+    customFieldValues: reviewFormCustomFieldValues,
+    loadFieldValues: loadReviewFormFieldValues,
+    extractFormValues: extractReviewFormValues,
+    saveCustomFieldValues: saveReviewCustomFieldValues,
+    resetFieldValues: resetReviewFormFieldValues,
+  } = useCustomFields({
+    tableName: MANAGEMENT_REVIEW_CUSTOM_FIELD_TABLE,
+    loadWhenOpen: true,
+    open,
+  });
+
+  const {
+    customFields: reviewListCustomFields,
+    generateCustomFieldColumns: generateReviewCustomFieldColumns,
+    enrichRecordsWithCustomFields: enrichReviewRecordsWithCustomFields,
+  } = useCustomFieldsForList<QmsManagementReview>({
+    tableName: MANAGEMENT_REVIEW_CUSTOM_FIELD_TABLE,
+  });
+
   const { data: standardsEnvelope } = useQuery({
     queryKey: ['qms-standards'],
     queryFn: () => qualityQmsApi.standards.list({ limit: 200 }),
@@ -81,6 +106,7 @@ const ManagementReviewsPage: React.FC = () => {
 
   const openCreate = useCallback(() => {
     setEditing(null);
+    resetReviewFormFieldValues();
     setOpen(true);
     setTimeout(() => {
       formRef.current?.resetFields();
@@ -99,7 +125,7 @@ const ManagementReviewsPage: React.FC = () => {
       setInputSummaryText('');
       otherInputLinksRef.current = [];
     }, 0);
-  }, []);
+  }, [resetReviewFormFieldValues]);
   useNewShortcut(() => {
     if (canCreate) openCreate();
   });
@@ -157,9 +183,9 @@ const ManagementReviewsPage: React.FC = () => {
     }
   }, [editing?.id, messageApi, t]);
 
-  const columns: ProColumns<QmsManagementReview>[] = useMemo(
-    () =>
-      alignProColumns(
+  const columns: ProColumns<QmsManagementReview>[] = useMemo(() => {
+    const customFieldColumns = generateReviewCustomFieldColumns();
+    return alignProColumns(
         [
           {
             title: t('app.kuaizhizao.quality.qms.reviewCode'),
@@ -224,6 +250,7 @@ const ManagementReviewsPage: React.FC = () => {
             valueEnum: statusEnum,
             render: (_, row) => <Tag>{statusEnum[row.status]?.text || row.status}</Tag>,
           },
+          ...customFieldColumns,
           {
             title: t('common.actions'),
             key: 'option',
@@ -249,12 +276,17 @@ const ManagementReviewsPage: React.FC = () => {
                       inputLinkCacheRef.current.set(`${link.ref_type}:${link.ref_id ?? ''}`, link);
                     }
                     setTimeout(() => {
-                      formRef.current?.setFieldsValue({
-                        ...row,
-                        training_refs_text: stringifyEvidenceLinks(row.training_refs),
-                        calibration_refs_text: stringifyEvidenceLinks(row.calibration_refs),
-                        attachments: mapAttachmentsToUploadList(row.attachments as any),
-                      });
+                      void (async () => {
+                        const customFormValues =
+                          row.id != null ? await loadReviewFormFieldValues(row.id) : {};
+                        formRef.current?.setFieldsValue({
+                          ...row,
+                          training_refs_text: stringifyEvidenceLinks(row.training_refs),
+                          calibration_refs_text: stringifyEvidenceLinks(row.calibration_refs),
+                          attachments: mapAttachmentsToUploadList(row.attachments as any),
+                          ...customFormValues,
+                        });
+                      })();
                     }, 0);
                   }}
                 />
@@ -274,9 +306,17 @@ const ManagementReviewsPage: React.FC = () => {
           },
         ],
         SALES_DOC_LIST_FIELD_RANK,
-      ),
-    [canDelete, canUpdate, messageApi, statusEnum, t],
-  );
+      );
+  }, [
+    canDelete,
+    canUpdate,
+    generateReviewCustomFieldColumns,
+    loadReviewFormFieldValues,
+    messageApi,
+    reviewListCustomFields,
+    statusEnum,
+    t,
+  ]);
 
   return (
     <PermissionGuard
@@ -292,7 +332,7 @@ const ManagementReviewsPage: React.FC = () => {
           rowKey="id"
           columns={columns}
           showAdvancedSearch
-          columnPersistenceId="apps.kuaizhizao.pages.quality-management.management-reviews-width-v4"
+          columnPersistenceId="apps.kuaizhizao.pages.quality-management.management-reviews-cf-v1"
           skipFuzzyPinyinClientFilter
           toolBarRender={() =>
             canCreate
@@ -310,7 +350,7 @@ const ManagementReviewsPage: React.FC = () => {
             messageApi.success(t('common.batchDeleteSuccess', { count: keys.length }));
             actionRef.current?.reload();
           }}
-          request={async (params, _sort, _filter, searchFormValues) => {
+          request={async (params, _sort, _filter, searchFormValues, meta) => {
             const pageSize = params.pageSize || 20;
             const skip = ((params.current || 1) - 1) * pageSize;
             const res = await qualityQmsApi.managementReviews.list({
@@ -319,7 +359,12 @@ const ManagementReviewsPage: React.FC = () => {
               keyword: pickListSearchKeyword(searchFormValues),
               status: pickSearchString(searchFormValues, 'status'),
             });
-            return { success: true, data: res.items || [], total: res.total || 0 };
+            const rows = res.items || [];
+            const enriched =
+              meta?.purpose === 'prefetch'
+                ? rows
+                : await enrichReviewRecordsWithCustomFields(rows);
+            return { success: true, data: enriched, total: res.total || 0 };
           }}
         />
 
@@ -338,11 +383,13 @@ const ManagementReviewsPage: React.FC = () => {
             setEditing(null);
             setBroughtDocs([]);
             setInputSummaryText('');
+            resetReviewFormFieldValues();
           }}
           onFinish={async (values) => {
             try {
+              const { customData, standardValues } = extractReviewFormValues(values);
               const payload = {
-                ...values,
+                ...standardValues,
                 input_links: mergeReviewInputLinks(
                   inputDocIds,
                   inputAuditIds,
@@ -351,16 +398,20 @@ const ManagementReviewsPage: React.FC = () => {
                   inputLinkCacheRef.current,
                   otherInputLinksRef.current,
                 ),
-                training_refs: parseEvidenceLinksText(values.training_refs_text),
-                calibration_refs: parseEvidenceLinksText(values.calibration_refs_text),
-                attachments: normalizeDocumentAttachments(values.attachments),
+                training_refs: parseEvidenceLinksText(standardValues.training_refs_text),
+                calibration_refs: parseEvidenceLinksText(standardValues.calibration_refs_text),
+                attachments: normalizeDocumentAttachments(standardValues.attachments),
               };
               delete (payload as any).training_refs_text;
               delete (payload as any).calibration_refs_text;
               if (editing?.id) {
                 await qualityQmsApi.managementReviews.update(editing.id, payload);
+                await saveReviewCustomFieldValues(editing.id, customData);
               } else {
                 const created = await qualityQmsApi.managementReviews.create(payload);
+                if (created?.id != null) {
+                  await saveReviewCustomFieldValues(created.id, customData);
+                }
                 setEditing(created);
                 messageApi.success(t('common.saveSuccess'));
                 actionRef.current?.reload();
@@ -368,6 +419,7 @@ const ManagementReviewsPage: React.FC = () => {
               }
               messageApi.success(t('common.saveSuccess'));
               setOpen(false);
+              resetReviewFormFieldValues();
               actionRef.current?.reload();
               return true;
             } catch (e: any) {
@@ -535,6 +587,12 @@ const ManagementReviewsPage: React.FC = () => {
                 fieldProps={{ rows: 2 }}
               />
             </Col>
+            <CustomFieldsFormSection
+              customFields={reviewFormCustomFields}
+              customFieldValues={reviewFormCustomFieldValues}
+              gridColumns={2}
+              embedInParentRow
+            />
             <Col span={24}>
               <ProFormTextArea name="remarks" label={t('common.remark')} fieldProps={{ rows: 2 }} />
             </Col>

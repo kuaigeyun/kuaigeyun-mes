@@ -1006,7 +1006,7 @@ const SalesOrderChangesPage: React.FC = () => {
         onClose={() => {
           setEditOpen(false);
           setCreatingSourceOrderId(null);
-          resetSalesOrderChangeFormFieldValues();
+          resetChangeFormFieldValues();
         }}
         afterOpenChange={(open) => {
           if (open) {
@@ -1014,7 +1014,7 @@ const SalesOrderChangesPage: React.FC = () => {
               editForm.setFieldsValue(pendingEditFormValues);
             }
             if (editingId != null) {
-              void loadSalesOrderChangeFormFieldValues(editingId).then((fieldFormValues) => {
+              void loadChangeFormFieldValues(editingId).then((fieldFormValues) => {
                 editForm.setFieldsValue(fieldFormValues);
               });
             }
@@ -1022,7 +1022,7 @@ const SalesOrderChangesPage: React.FC = () => {
           }
           editForm.resetFields();
           setPendingEditFormValues(null);
-          resetSalesOrderChangeFormFieldValues();
+          resetChangeFormFieldValues();
         }}
         onFinish={handleSaveEdit}
         form={editForm}
@@ -1038,8 +1038,8 @@ const SalesOrderChangesPage: React.FC = () => {
         <ProFormTextArea name="change_reason" label={t('app.kuaizhizao.salesOrderChange.colChangeReason')} rules={[{ required: true }]} />
         <ProFormTextArea name="notes" label={t('common.remark')} />
         <CustomFieldsFormSection
-          customFields={salesOrderChangeFormCustomFields}
-          customFieldValues={salesOrderChangeFormCustomFieldValues}
+          customFields={changeFormCustomFields}
+          customFieldValues={changeFormCustomFieldValues}
           gridColumns={2}
         />
         <DocumentAttachmentsField category="sales_order_change_attachments" />
@@ -1050,7 +1050,7 @@ const SalesOrderChangesPage: React.FC = () => {
         open={detailOpen}
         onClose={() => {
           setDetailOpen(false);
-          resetSalesOrderChangeDetailFieldValues();
+          resetChangeDetailFieldValues();
         }}
         size={DRAWER_CONFIG.HALF_WIDTH}
         extra={
@@ -1096,13 +1096,13 @@ const SalesOrderChangesPage: React.FC = () => {
                 items={timeconfigBasicItems}
               />
               {hasCustomFieldsDetailContent(
-                salesOrderChangeListCustomFields,
-                salesOrderChangeDetailCustomFieldValues,
+                changeListCustomFields,
+                changeDetailCustomFieldValues,
               ) ? (
                 <div style={{ marginTop: 16 }}>
                   <CustomFieldsDetailSection
-                    customFields={salesOrderChangeListCustomFields}
-                    customFieldValues={salesOrderChangeDetailCustomFieldValues}
+                    customFields={changeListCustomFields}
+                    customFieldValues={changeDetailCustomFieldValues}
                   />
                 </div>
               ) : null}

@@ -17,7 +17,7 @@ import { ActionType, ProColumns, ProDescriptionsItemProps, ProFormItem, ProFormT
 import { App, Button, Col, Descriptions, Form, InputNumber, Modal, Row, Select, Table, Tag, Typography } from 'antd';
 import { EyeOutlined, CheckCircleOutlined, DeleteOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
-import { UniTable } from '../../../../../components/uni-table';
+import { UniTable, type UniTableRequestMeta } from '../../../../../components/uni-table';
 import { UniDropdown } from '../../../../../components/uni-dropdown';
 import { UniUserSelect } from '../../../../../components/uni-user-select';
 import { UniTableDetailHeader } from '../../../../../components/uni-table-detail/UniTableDetail';
@@ -61,6 +61,16 @@ import {
 import { useWarehouseLocationOptions } from '../../../hooks/useWarehouseLocationOptions';
 import { runInboundHubConfirmFromRecord } from '../inbound/inboundHubRunConfirm';
 import { formatApiErrorDetail } from '../../../../../services/api';
+import { useCustomFields } from '../../../../../hooks/useCustomFields';
+import { useCustomFieldsForList } from '../../../../../hooks/useCustomFieldsForList';
+import {
+  CustomFieldsFormSection,
+  CustomFieldsDetailSection,
+  hasCustomFieldsDetailContent,
+} from '../../../../../components/custom-fields';
+
+const MATERIAL_RETURN_CUSTOM_FIELD_TABLE = 'apps_kuaizhizao_material_returns';
+
 interface MaterialReturn {
   id?: number;
   tenant_id?: number;
@@ -153,6 +163,30 @@ const MaterialReturnsPage: React.FC = () => {
     updateSelectedWarehouseId,
     resetSelectedWarehouseId,
   } = useWarehouseLocationOptions();
+
+  const {
+    customFields: materialReturnFormCustomFields,
+    customFieldValues: materialReturnFormCustomFieldValues,
+    loadFieldValues: loadMaterialReturnFormFieldValues,
+    extractFormValues: extractMaterialReturnFormValues,
+    saveCustomFieldValues: saveMaterialReturnCustomFieldValues,
+    resetFieldValues: resetMaterialReturnFormFieldValues,
+  } = useCustomFields({
+    tableName: MATERIAL_RETURN_CUSTOM_FIELD_TABLE,
+    loadWhenOpen: true,
+    open: createModalVisible,
+  });
+
+  const {
+    customFields: materialReturnListCustomFields,
+    generateCustomFieldColumns: generateMaterialReturnCustomFieldColumns,
+    enrichRecordsWithCustomFields: enrichMaterialReturnRecordsWithCustomFields,
+    customFieldValues: materialReturnDetailCustomFieldValues,
+    loadFieldValuesForDetail: loadMaterialReturnFieldValuesForDetail,
+    resetDetailFieldValues: resetMaterialReturnDetailFieldValues,
+  } = useCustomFieldsForList<MaterialReturn>({ tableName: MATERIAL_RETURN_CUSTOM_FIELD_TABLE });
+
+  const materialReturnCustomFieldColumns = generateMaterialReturnCustomFieldColumns();
 
   useEffect(() => {
     const load = async () => {
@@ -255,9 +289,13 @@ const MaterialReturnsPage: React.FC = () => {
     setDetailDrawerVisible(true);
     setDetailLoading(true);
     setReturnDetail(null);
+    resetMaterialReturnDetailFieldValues();
     try {
       const detail = await warehouseApi.materialReturn.get(record.id!.toString());
       setReturnDetail(detail as MaterialReturnDetail);
+      if (record.id != null) {
+        await loadMaterialReturnFieldValuesForDetail(record.id);
+      }
     } catch {
       messageApi.error(t('app.kuaizhizao.warehouseMaterialReturn.msg.loadDetailFailed'));
       setDetailDrawerVisible(false);
@@ -347,6 +385,7 @@ const MaterialReturnsPage: React.FC = () => {
 
   const handleCreate = () => {
     setEditReturnId(null);
+    resetMaterialReturnFormFieldValues();
     setCreateModalVisible(true);
     setSelectedBorrowDetail(null);
     setReturnQuantities({});
@@ -393,6 +432,11 @@ const MaterialReturnsPage: React.FC = () => {
         notes: detail.notes,
         attachments: detail.attachments,
       });
+      window.setTimeout(() => {
+        void loadMaterialReturnFormFieldValues(record.id!).then((fieldFormValues) => {
+          formRef.current?.setFieldsValue(fieldFormValues);
+        });
+      }, 100);
     } catch {
       messageApi.error(t('app.kuaizhizao.warehouseMaterialReturn.msg.loadDetailFailed'));
       setCreateModalVisible(false);
@@ -467,29 +511,36 @@ const MaterialReturnsPage: React.FC = () => {
     }
     setCreateSubmitting(true);
     try {
+      const { standardValues, customData } = extractMaterialReturnFormValues(values);
       const payload = {
-        return_code: values.return_code,
+        return_code: standardValues.return_code,
         borrow_id: selectedBorrowDetail.borrow_id,
         borrow_code: selectedBorrowDetail.borrow_code,
         warehouse_id: selectedBorrowDetail.warehouse_id,
         warehouse_name: selectedBorrowDetail.warehouse_name,
-        returner_id: values.returner_id != null ? Number(values.returner_id) : undefined,
-        returner_name: values.returner_name,
-        notes: values.notes,
-        attachments: normalizeDocumentAttachments(values.attachments),
+        returner_id: standardValues.returner_id != null ? Number(standardValues.returner_id) : undefined,
+        returner_name: standardValues.returner_name,
+        notes: standardValues.notes,
+        attachments: normalizeDocumentAttachments(standardValues.attachments),
         items: validItems,
       };
+      let recordId = editReturnId ?? 0;
       if (editReturnId != null) {
         await warehouseApi.materialReturn.update(String(editReturnId), payload);
         messageApi.success(t('common.saveSuccess'));
       } else {
-        await warehouseApi.materialReturn.create(payload, { autoConfirm: andConfirm });
+        const created = await warehouseApi.materialReturn.create(payload, { autoConfirm: andConfirm });
+        recordId = Number((created as { id?: number })?.id ?? 0);
         messageApi.success(
           andConfirm
             ? t('app.kuaizhizao.warehouseMaterialReturn.msg.createAndConfirmSuccess')
             : t('app.kuaizhizao.warehouseMaterialReturn.msg.createSuccess'),
         );
       }
+      if (recordId > 0) {
+        await saveMaterialReturnCustomFieldValues(recordId, customData);
+      }
+      resetMaterialReturnFormFieldValues();
       setCreateModalVisible(false);
       setEditReturnId(null);
       invalidateMenuBadgeCounts();
@@ -678,6 +729,7 @@ const MaterialReturnsPage: React.FC = () => {
           );
         },
       },
+      ...materialReturnCustomFieldColumns,
       {
         title: t('common.actions'),
         key: 'option',
@@ -721,7 +773,7 @@ const MaterialReturnsPage: React.FC = () => {
         },
       },
     ], WAREHOUSE_DOC_LIST_FIELD_RANK),
-    [t, materialReturnStatusValueEnum, navigate, canUpdateReturn],
+    [t, materialReturnCustomFieldColumns, materialReturnStatusValueEnum, navigate, canUpdateReturn],
   );
 
   const detailColumns = useMemo(
@@ -900,6 +952,19 @@ const MaterialReturnsPage: React.FC = () => {
     'material_return',
   );
 
+  const detailSupplementary = useMemo(() => {
+    if (!returnDetail) return undefined;
+    if (!hasCustomFieldsDetailContent(materialReturnListCustomFields, materialReturnDetailCustomFieldValues)) {
+      return undefined;
+    }
+    return (
+      <CustomFieldsDetailSection
+        customFields={materialReturnListCustomFields}
+        customFieldValues={materialReturnDetailCustomFieldValues}
+      />
+    );
+  }, [materialReturnDetailCustomFieldValues, materialReturnListCustomFields, returnDetail]);
+
   return (
     <>
       <ListPageTemplate>
@@ -910,7 +975,7 @@ const MaterialReturnsPage: React.FC = () => {
           actionRef={actionRef}
           rowKey="id"
           columns={columns}
-          columnPersistenceId="apps.kuaizhizao.pages.warehouse-management.material-returns-width-v3"
+          columnPersistenceId="apps.kuaizhizao.pages.warehouse-management.material-returns-width-v4"
           showAdvancedSearch
           pinnedTabsField={WAREHOUSE_DOC_PINNED_STATUS_FIELD}
           skipFuzzyPinyinClientFilter
@@ -938,7 +1003,7 @@ const MaterialReturnsPage: React.FC = () => {
               noun: t('app.kuaizhizao.warehouseMaterialReturn.title'),
             })
           }
-          request={async (params, sort, _filter, searchFormValues) => {
+          request={async (params, sort, _filter, searchFormValues, meta?: UniTableRequestMeta) => {
             try {
               const listParams = resolveWarehouseDocListParams(searchFormValues, sort, {
                 docDateParamPrefix: 'return',
@@ -948,7 +1013,10 @@ const MaterialReturnsPage: React.FC = () => {
                 limit: params.pageSize || 20,
                 ...listParams,
               });
-              const { data, total } = normalizeWarehouseListResponse(response);
+              const { data: raw, total } = normalizeWarehouseListResponse(response);
+              const data = meta?.purpose === 'prefetch'
+                ? raw
+                : await enrichMaterialReturnRecordsWithCustomFields(raw);
               return { data, success: true, total };
             } catch {
               messageApi.error(t('app.kuaizhizao.warehouseMaterialReturn.msg.loadListFailed'));
@@ -969,7 +1037,11 @@ const MaterialReturnsPage: React.FC = () => {
         title={`${t('app.kuaizhizao.warehouseMaterialReturn.detailTitle')}${returnDetail?.return_code ? ` - ${returnDetail.return_code}` : ''}`}
         open={detailDrawerVisible}
         loading={detailLoading}
-        onClose={() => { setDetailDrawerVisible(false); setReturnDetail(null); }}
+        onClose={() => {
+          setDetailDrawerVisible(false);
+          setReturnDetail(null);
+          resetMaterialReturnDetailFieldValues();
+        }}
         size={DRAWER_CONFIG.HALF_WIDTH}
         basic={
           returnDetail ? (
@@ -977,6 +1049,7 @@ const MaterialReturnsPage: React.FC = () => {
           ) : undefined
         }
         collaboration={detailCollaboration}
+        supplementary={detailSupplementary}
         linesTitle={t('app.kuaizhizao.warehouseMaterialReturn.field.returnDetails')}
         lines={
           returnDetail?.items && returnDetail.items.length > 0 ? (
@@ -1005,6 +1078,7 @@ const MaterialReturnsPage: React.FC = () => {
         onClose={() => {
           setCreateModalVisible(false);
           setEditReturnId(null);
+          resetMaterialReturnFormFieldValues();
         }}
         formRef={formRef}
         onFinish={handleCreateSubmit}
@@ -1105,6 +1179,11 @@ const MaterialReturnsPage: React.FC = () => {
           </Col>
           <Col span={12} />
         </Row>
+        <CustomFieldsFormSection
+          customFields={materialReturnFormCustomFields}
+          customFieldValues={materialReturnFormCustomFieldValues}
+          gridColumns={2}
+        />
         <DocumentAttachmentsField category="material_return_attachments" />
         <ProFormTextArea
           name="notes"

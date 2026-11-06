@@ -10,7 +10,7 @@ import {
 import { App, Button, Col, Form as AntForm, Modal, Row, Select, Space, Table, Tag, Typography, Descriptions } from 'antd';
 import { DeleteOutlined, EditOutlined, EyeOutlined, PlusOutlined, PlayCircleOutlined, SnippetsOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
-import { UniTable } from '../../../../../components/uni-table';
+import { UniTable, type UniTableRequestMeta } from '../../../../../components/uni-table';
 import { UniWarehouseSelect } from '../../../../../components/uni-warehouse-select';
 import { UniMaterialSelect } from '../../../../../components/uni-material-select';
 import {
@@ -23,6 +23,13 @@ import {
   useDetailDrawerDescriptionItems,
   detailDrawerBasicColumn,
 } from '../../../../../components/layout-templates';
+import { useCustomFields } from '../../../../../hooks/useCustomFields';
+import { useCustomFieldsForList } from '../../../../../hooks/useCustomFieldsForList';
+import {
+  CustomFieldsFormSection,
+  CustomFieldsDetailSection,
+  hasCustomFieldsDetailContent,
+} from '../../../../../components/custom-fields';
 import type { LifecycleResult } from '../../../../../components/uni-lifecycle/types';
 import { UniLifecycle, UniLifecycleStepper } from '../../../../../components/uni-lifecycle';
 import type { LifecycleTranslateFn } from '../../../utils/lifecycleI18n';
@@ -147,6 +154,8 @@ type PageConfig = {
   enableTemplateApply?: boolean;
   /** product=拆卸扣成品；items=组装扣组件 */
   stockConsumeKind: 'product' | 'items';
+  /** 自定义字段绑定表名（注册于 custom_field_pages） */
+  customFieldTableName: string;
 };
 
 const orderStatusKeys: Record<string, { key: string; color: string }> = {
@@ -198,6 +207,30 @@ export const AssemblyDisassemblyOrdersPage: React.FC<{
   const [itemBatchAllocs, setItemBatchAllocs] = useState<OutboundBatchAllocation[]>([]);
   const [itemBatchLoading, setItemBatchLoading] = useState(false);
   const trackingFlags = useWarehouseTrackingFlags();
+
+  const {
+    customFields: orderFormCustomFields,
+    customFieldValues: orderFormCustomFieldValues,
+    loadFieldValues: loadOrderFormFieldValues,
+    extractFormValues: extractOrderFormValues,
+    saveCustomFieldValues: saveOrderCustomFieldValues,
+    resetFieldValues: resetOrderFormFieldValues,
+  } = useCustomFields({
+    tableName: config.customFieldTableName,
+    loadWhenOpen: true,
+    open: createModalVisible,
+  });
+
+  const {
+    customFields: orderListCustomFields,
+    generateCustomFieldColumns: generateOrderCustomFieldColumns,
+    enrichRecordsWithCustomFields: enrichOrderRecordsWithCustomFields,
+    customFieldValues: orderDetailCustomFieldValues,
+    loadFieldValuesForDetail: loadOrderFieldValuesForDetail,
+    resetDetailFieldValues: resetOrderDetailFieldValues,
+  } = useCustomFieldsForList<OrderLike>({ tableName: config.customFieldTableName });
+
+  const orderCustomFieldColumns = generateOrderCustomFieldColumns();
 
   const resolveMaterialBatchManaged = async (
     material?: Material | null,
@@ -391,6 +424,7 @@ export const AssemblyDisassemblyOrdersPage: React.FC<{
   const openCreateModal = () => {
     setEditingOrder(null);
     resetProductBatchUi();
+    resetOrderFormFieldValues();
     setCreateModalVisible(true);
     setTimeout(() => {
       createFormRef.current?.resetFields();
@@ -412,7 +446,9 @@ export const AssemblyDisassemblyOrdersPage: React.FC<{
   const openEditOrderModal = (order: OrderLike) => {
     setEditingOrder(order);
     setCreateModalVisible(true);
-    setTimeout(() => {
+    void (async () => {
+      const fieldFormValues =
+        order.id != null ? await loadOrderFormFieldValues(order.id) : {};
       createFormRef.current?.resetFields();
       createFormRef.current?.setFieldsValue({
         warehouse_id: order.warehouse_id,
@@ -427,6 +463,7 @@ export const AssemblyDisassemblyOrdersPage: React.FC<{
         assembly_template_id: order.assembly_template_id,
         remarks: order.remarks,
         attachments: mapAttachmentsToUploadList(order.attachments),
+        ...fieldFormValues,
       });
       if (config.enableTemplateApply) {
         void loadTemplateOptions(order.product_material_id);
@@ -437,34 +474,41 @@ export const AssemblyDisassemblyOrdersPage: React.FC<{
         order.warehouse_id,
         order.product_batch_number,
       );
-    }, 0);
+    })();
   };
 
   const submitCreateOrder = async (values: any) => {
     try {
+      const { standardValues, customData } = extractOrderFormValues(values);
       const payload = {
-        warehouse_id: values.warehouse_id,
-        warehouse_name: values.warehouse_name || values._warehouse_name || '',
-        [config.dateField]: toApiDateTimeString(values[config.dateField]) ?? nowSiteDateTimeString(),
-        product_material_id: values.product_material_id,
-        product_material_code: values.product_material_code || '',
-        product_material_name: values.product_material_name || '',
-        product_batch_number: values.product_batch_number || undefined,
-        total_quantity: Number(values.total_quantity || 0),
-        assembly_template_id: values.assembly_template_id || undefined,
-        remarks: values.remarks,
-        attachments: normalizeDocumentAttachments(values.attachments),
+        warehouse_id: standardValues.warehouse_id,
+        warehouse_name: standardValues.warehouse_name || standardValues._warehouse_name || '',
+        [config.dateField]: toApiDateTimeString(standardValues[config.dateField]) ?? nowSiteDateTimeString(),
+        product_material_id: standardValues.product_material_id,
+        product_material_code: standardValues.product_material_code || '',
+        product_material_name: standardValues.product_material_name || '',
+        product_batch_number: standardValues.product_batch_number || undefined,
+        total_quantity: Number(standardValues.total_quantity || 0),
+        assembly_template_id: standardValues.assembly_template_id || undefined,
+        remarks: standardValues.remarks,
+        attachments: normalizeDocumentAttachments(standardValues.attachments),
       };
       if (editingOrder?.id) {
         await api.update(String(editingOrder.id), payload);
+        await saveOrderCustomFieldValues(editingOrder.id, customData);
         messageApi.success(config.updateSuccessText || t('app.kuaizhizao.warehouseCommon.updateSuccess', { noun: config.actionNoun }));
       } else {
-        await api.create(payload);
+        const created = await api.create(payload);
+        const recordId = Number((created as { id?: number })?.id ?? 0);
+        if (recordId > 0) {
+          await saveOrderCustomFieldValues(recordId, customData);
+        }
         messageApi.success(config.createSuccessText);
       }
       setCreateModalVisible(false);
       setEditingOrder(null);
       createFormRef.current?.resetFields();
+      resetOrderFormFieldValues();
       invalidateMenuBadgeCounts();
       reloadList();
       if (currentOrder?.id && editingOrder?.id === currentOrder.id) {
@@ -480,10 +524,14 @@ export const AssemblyDisassemblyOrdersPage: React.FC<{
     setDetailDrawerVisible(true);
     setDetailLoading(true);
     setCurrentOrder(null);
+    resetOrderDetailFieldValues();
     try {
       const detail = await api.get(String(record.id));
       setCurrentOrder(detail as OrderLike);
       setSelectedTemplateId(detail.assembly_template_id ?? undefined);
+      if (detail.id != null) {
+        await loadOrderFieldValuesForDetail(detail.id);
+      }
       if (config.enableTemplateApply && detail.product_material_id) {
         await loadTemplateOptions(detail.product_material_id);
       }
@@ -763,6 +811,7 @@ export const AssemblyDisassemblyOrdersPage: React.FC<{
       render: formatQuantity,
     },
     ...buildDocumentAuditColumns<OrderLike>(t),
+    ...orderCustomFieldColumns,
     {
       title: t('app.kuaizhizao.warehouseCommon.colLifecycle'),
       dataIndex: 'lifecycle_stage',
@@ -820,7 +869,7 @@ export const AssemblyDisassemblyOrdersPage: React.FC<{
       ),
     },
   ], WAREHOUSE_DOC_LIST_FIELD_RANK),
-    [config, t, workflowStatusValueEnum],
+    [config, t, workflowStatusValueEnum, orderCustomFieldColumns],
   );
 
   const detailColumns = useMemo(
@@ -871,16 +920,21 @@ export const AssemblyDisassemblyOrdersPage: React.FC<{
   }, [config, currentOrder, t]);
 
   const detailSupplementary = useMemo(() => {
-    if (
-      !config.enableTemplateApply ||
-      !canApplyTemplate ||
-      !currentOrder ||
-      currentOrder.status !== 'draft' ||
-      !api.applyTemplate
-    ) {
-      return undefined;
-    }
-    return (
+    const customFieldsSection =
+      currentOrder &&
+      hasCustomFieldsDetailContent(orderListCustomFields, orderDetailCustomFieldValues) ? (
+        <CustomFieldsDetailSection
+          customFields={orderListCustomFields}
+          customFieldValues={orderDetailCustomFieldValues}
+        />
+      ) : null;
+    const showTemplate =
+      config.enableTemplateApply &&
+      canApplyTemplate &&
+      currentOrder &&
+      currentOrder.status === 'draft' &&
+      !!api.applyTemplate;
+    const templateSection = showTemplate ? (
       <>
         <Typography.Text strong style={{ display: 'block', marginBottom: 8 }}>
           {t('app.kuaizhizao.assemblyOrder.applyTemplate')}
@@ -904,8 +958,26 @@ export const AssemblyDisassemblyOrdersPage: React.FC<{
           </Button>
         </Space>
       </>
+    ) : null;
+    if (!customFieldsSection && !templateSection) return undefined;
+    return (
+      <>
+        {customFieldsSection}
+        {templateSection}
+      </>
     );
-  }, [api.applyTemplate, canApplyTemplate, config.enableTemplateApply, confirmApplyTemplate, currentOrder, selectedTemplateId, t, templateOptions]);
+  }, [
+    api.applyTemplate,
+    canApplyTemplate,
+    config.enableTemplateApply,
+    confirmApplyTemplate,
+    currentOrder,
+    orderDetailCustomFieldValues,
+    orderListCustomFields,
+    selectedTemplateId,
+    t,
+    templateOptions,
+  ]);
 
   const detailItemColumns = useMemo(
     () => [
@@ -1014,7 +1086,7 @@ export const AssemblyDisassemblyOrdersPage: React.FC<{
             },
           });
         }}
-        request={async (params, sort, _filter, searchFormValues) => {
+        request={async (params, sort, _filter, searchFormValues, meta?: UniTableRequestMeta) => {
           const lifecycleStage = resolveListLifecycleStageFromSearch(searchFormValues, params);
           const listParams = resolveAssemblyDisassemblyOrderListParams(searchFormValues, sort, {
             dateField: config.dateField as 'assembly_date' | 'disassembly_date',
@@ -1026,7 +1098,11 @@ export const AssemblyDisassemblyOrdersPage: React.FC<{
             status: lifecycleStage ?? listParams.status,
           });
           const { data, total } = normalizeWarehouseListResponse(result);
-          return { data, success: true, total };
+          const enriched =
+            meta?.purpose === 'prefetch'
+              ? data
+              : await enrichOrderRecordsWithCustomFields(data);
+          return { data: enriched, success: true, total };
         }}
         locale={{ emptyText: config.listEmptyText }}
       />
@@ -1039,6 +1115,7 @@ export const AssemblyDisassemblyOrdersPage: React.FC<{
           setEditingOrder(null);
           resetProductBatchUi();
           createFormRef.current?.resetFields();
+          resetOrderFormFieldValues();
         }}
         onFinish={submitCreateOrder}
         formRef={createFormRef}
@@ -1137,6 +1214,11 @@ export const AssemblyDisassemblyOrdersPage: React.FC<{
           rules={[{ required: true, message: t('app.kuaizhizao.warehouseCommon.enterField', { label: config.quantityLabel }) }]}
           min={0.01}
           fieldProps={{ precision: 2 }}
+        />
+        <CustomFieldsFormSection
+          customFields={orderFormCustomFields}
+          customFieldValues={orderFormCustomFieldValues}
+          gridColumns={2}
         />
         <DocumentAttachmentsField category={config.attachmentCategory} />
         <ProFormTextArea name="remarks" label={t('common.remark')} placeholder={t('app.kuaizhizao.warehouseCommon.placeholderRemarks')} fieldProps={{ rows: 3 }} />
@@ -1239,6 +1321,7 @@ export const AssemblyDisassemblyOrdersPage: React.FC<{
         onClose={() => {
           setDetailDrawerVisible(false);
           setCurrentOrder(null);
+          resetOrderDetailFieldValues();
         }}
         size={DRAWER_CONFIG.HALF_WIDTH}
         extra={

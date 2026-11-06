@@ -25,9 +25,10 @@ from apps.master_data.schemas.master_data_sync import (
 )
 from apps.master_data.services.material_service import _normalize_material_units_json
 from apps.kuaiconnect.services.inbound_sync.master_data_sync_common import (
-    settle_sync_run_outcome,
+    attach_sync_fetch_meta,
     cell_str,
     mark_binding_failure,
+    mark_binding_success,
     normalize_schedule_interval,
     normalize_sync_mode,
     resolve_incremental_since,
@@ -153,7 +154,7 @@ class MaterialMultiUnitSyncService:
             request_incremental=req.incremental,
         )
         try:
-            rows, source_errors, fetched, after_filter = await fetch_mapped_rows_from_sources(
+            rows, source_errors, fetched = await fetch_mapped_rows_from_sources(
                 tenant_id,
                 sources,
                 since=since,
@@ -162,16 +163,16 @@ class MaterialMultiUnitSyncService:
             result = await self._apply_material_aux_units(
                 tenant_id, current_user, rows, match_key
             )
-            await settle_sync_run_outcome(
-                result,
-                binding=binding,
-                fetched=fetched,
-                after_filter=after_filter,
-                mapped_count=len(rows),
-                since=since,
-                source_errors=source_errors,
-                failure_label="物料多单位同步失败",
-            )
+            if source_errors:
+                result.errors = (source_errors + list(result.errors))[:20]
+            attach_sync_fetch_meta(result, fetched=fetched, since=since, truncated=False)
+            if binding:
+                if result.failed and not (result.updated or result.created):
+                    await mark_binding_failure(
+                        binding, "; ".join(result.errors) or "物料多单位同步失败"
+                    )
+                else:
+                    await mark_binding_success(binding)
             return result
         except Exception as exc:
             if binding:

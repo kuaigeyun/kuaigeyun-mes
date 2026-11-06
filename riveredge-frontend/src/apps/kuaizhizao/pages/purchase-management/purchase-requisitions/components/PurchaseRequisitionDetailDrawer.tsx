@@ -28,6 +28,7 @@ import {
   DOCUMENT_LINE_ATTACHMENT_UPLOAD_CATEGORY,
 } from '../../../../components/documentLineAttachmentsColumns';
 import { SourceDocumentCode } from '../../../../../../components/linked-document-code/SourceDocumentCode';
+import { CustomFieldsDetailSection, hasCustomFieldsDetailContent } from '../../../../../../components/custom-fields';
 import { WarehouseTraceBriefPrimaryActions } from '../../../warehouse-management/WarehouseTraceBriefFooter';
 import { getPurchaseRequisitionLifecycle } from '../../../../utils/purchaseRequisitionLifecycle';
 import { formatPurchaseRequisitionSourceType } from '../../../../utils/purchaseRequisitionSourceType';
@@ -39,6 +40,7 @@ import { alignDescriptionColumns } from '../../../sales-management/shared/docume
 import { formatDateBySiteSetting, formatCurrencyPrice } from '../../../../../../utils/format';
 import { useAuditRequired } from '../../../../../../hooks/useAuditRequired';
 import type { AuditPhaseRecord } from '../../../../../../components/uni-audit/AuditPhaseBadge';
+import type { CustomField } from '../../../../../../services/customField';
 
 const PURCHASE_REQUISITION_RESOURCE = 'kuaizhizao:purchase-requisition';
 const PLACEHOLDER: PurchaseRequisition = { id: 0 };
@@ -69,6 +71,8 @@ export type PurchaseRequisitionDetailDrawerProps = {
   extra?: React.ReactNode;
   showReadonlyActions?: boolean;
   onWorkflowSuccess?: () => void;
+  customFields?: CustomField[];
+  customFieldValues?: Record<string, unknown>;
 };
 
 export const PurchaseRequisitionDetailReadonlyExtra: React.FC<{
@@ -103,6 +107,8 @@ export const PurchaseRequisitionDetailDrawer: React.FC<PurchaseRequisitionDetail
   extra,
   showReadonlyActions = true,
   onWorkflowSuccess,
+  customFields = [],
+  customFieldValues = {},
 }) => {
   const { t } = useTranslation();
   const { message: messageApi } = App.useApp();
@@ -249,11 +255,21 @@ export const PurchaseRequisitionDetailDrawer: React.FC<PurchaseRequisitionDetail
       collaborationAuditRecord={contentReady ? (effective as AuditPhaseRecord) : null}
       basic={
         contentReady ? (
-          <Descriptions
-            column={3}
-            size="small"
-            items={basicItems}
-          />
+          <>
+            <Descriptions
+              column={3}
+              size="small"
+              items={basicItems}
+            />
+            {hasCustomFieldsDetailContent(customFields, customFieldValues) ? (
+              <div style={{ marginTop: 16 }}>
+                <CustomFieldsDetailSection
+                  customFields={customFields}
+                  customFieldValues={customFieldValues}
+                />
+              </div>
+            ) : null}
+          </>
         ) : showError ? null : (
           <div style={{ minHeight: 80 }} />
         )

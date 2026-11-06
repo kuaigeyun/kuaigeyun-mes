@@ -5,14 +5,19 @@ import { useTranslation } from 'react-i18next';
 import { rowActionKind } from '../../../../../components/uni-action';
 import { ActionConfirmPopconfirm } from '../../../../../components/action-confirm';
 import { DetailDrawerActions, ListPageTemplate } from '../../../../../components/layout-templates';
+import {
+  CustomFieldsDetailSection,
+  hasCustomFieldsDetailContent,
+} from '../../../../../components/custom-fields';
 import { getApiErrorMessage } from '../../../../../utils/errorHandler';
-import { UniTable } from '../../../../../components/uni-table';
+import { UniTable, type UniTableRequestMeta } from '../../../../../components/uni-table';
 import {
   buildUniPushMenuItems,
   buildUniPushToolbarDisabledReason,
   UniPushToolbarButton,
 } from '../../../../../components/uni-push';
 import { useResourcePermissions } from '../../../../../hooks/useResourcePermissions';
+import { useCustomFieldsForList } from '../../../../../hooks/useCustomFieldsForList';
 import { formatDateTime } from '../../../../../utils/format';
 import { alignProColumns, SALES_DOC_LIST_FIELD_RANK } from '../../sales-management/shared/documentFieldAlignment';
 import { UNI_TABLE_MARKER_BADGE_COLUMN_DEFAULTS } from '../../../../../utils/uniTableLayoutColumns';
@@ -30,6 +35,7 @@ import { buildDocumentListHelpViewConfig, DOCUMENT_LIST_HELP_KEYS } from '../../
 import { getAntdModal } from '../../../../../utils/antdAppApis';
 
 const RESOURCE = 'kuaizhizao:repair-order';
+const CUSTOM_FIELD_TABLE = 'apps_kuaizhizao_repair_orders';
 
 function repairPushReason(
   reason: string | null | undefined,
@@ -58,19 +64,37 @@ const RepairOrdersPage: React.FC = () => {
   const [detailLoading, setDetailLoading] = useState(false);
   const [detailError, setDetailError] = useState<string | null>(null);
   const detailRetryIdRef = useRef<number | null>(null);
+  const {
+    customFields: listCustomFields,
+    customFieldValues: detailCustomFieldValues,
+    generateCustomFieldColumns,
+    enrichRecordsWithCustomFields,
+    loadFieldValuesForDetail,
+    resetDetailFieldValues,
+  } = useCustomFieldsForList<RepairOrder>({
+    tableName: CUSTOM_FIELD_TABLE,
+    hostResource: RESOURCE,
+  });
+  const customFieldColumns = generateCustomFieldColumns();
+  const showDetailCustomFields = hasCustomFieldsDetailContent(
+    listCustomFields,
+    detailCustomFieldValues,
+  );
 
   const loadDetail = useCallback(async (id: number) => {
     setDetailLoading(true);
     setDetailError(null);
+    resetDetailFieldValues();
     try {
       setDetail(await repairOrderApi.get(id));
+      await loadFieldValuesForDetail(id);
     } catch (error) {
       setDetail(null);
       setDetailError(getApiErrorMessage(error, t('app.kuaizhizao.afterSalesService.detail.loadFailed')));
     } finally {
       setDetailLoading(false);
     }
-  }, [t]);
+  }, [loadFieldValuesForDetail, resetDetailFieldValues, t]);
 
   const openDetail = (row: RepairOrder) => {
     detailRetryIdRef.current = row.id;
@@ -301,6 +325,7 @@ const RepairOrdersPage: React.FC = () => {
             resizable: false,
             render: (_, row) => (row.reported_at ? formatDateTime(row.reported_at) : '-'),
           },
+          ...customFieldColumns,
           {
             title: t('common.status'),
             key: 'lifecycle',
@@ -349,7 +374,7 @@ const RepairOrdersPage: React.FC = () => {
         ],
         SALES_DOC_LIST_FIELD_RANK,
       ),
-    [perms.canDelete, perms.canUpdate, t],
+    [customFieldColumns, perms.canDelete, perms.canUpdate, t],
   );
 
   return (
@@ -359,19 +384,23 @@ const RepairOrdersPage: React.FC = () => {
         helpViewConfig={buildDocumentListHelpViewConfig(DOCUMENT_LIST_HELP_KEYS.afterSalesRepair)}
         actionRef={actionRef}
         columns={columns}
-        columnPersistenceId="apps.kuaizhizao.pages.after-sales-service.repair-orders.v9"
+        columnPersistenceId="apps.kuaizhizao.pages.after-sales-service.repair-orders.v9-cf"
         showAdvancedSearch
         skipFuzzyPinyinClientFilter
         rowKey="id"
         headerTitle={t('app.kuaizhizao.menu.after-sales-service.repair-orders')}
-        request={async (params, _sort, _filter, searchFormValues) => {
+        request={async (params, _sort, _filter, searchFormValues, meta?: UniTableRequestMeta) => {
           const res = await repairOrderApi.list({
             skip: ((params.current || 1) - 1) * (params.pageSize || 20),
             limit: params.pageSize,
             keyword: pickListSearchKeyword(searchFormValues),
             status: pickSearchString(searchFormValues, 'status'),
           });
-          return { data: res.items, total: res.total, success: true };
+          const data =
+            meta?.purpose === 'prefetch'
+              ? res.items
+              : await enrichRecordsWithCustomFields(res.items);
+          return { data, total: res.total, success: true };
         }}
         onTableDataChange={(rows) => {
           listRowsRef.current = rows;
@@ -424,14 +453,7 @@ const RepairOrdersPage: React.FC = () => {
           setModalOpen(false);
           setEditing(null);
         }}
-        onSubmit={async (payload) => {
-          if (editing) {
-            await repairOrderApi.update(editing.id, payload);
-            messageApi.success(t('common.saveSuccess'));
-          } else {
-            await repairOrderApi.create(payload);
-            messageApi.success(t('common.createSuccess'));
-          }
+        onSuccess={() => {
           actionRef.current?.reload();
         }}
       />
@@ -442,6 +464,7 @@ const RepairOrdersPage: React.FC = () => {
           setDetailOpen(false);
           setDetail(null);
           setDetailError(null);
+          resetDetailFieldValues();
         }}
         record={detail}
         loading={detailLoading}
@@ -450,6 +473,19 @@ const RepairOrdersPage: React.FC = () => {
           const id = detailRetryIdRef.current;
           if (id != null) void loadDetail(id);
         }}
+        supplementaryTitle={
+          showDetailCustomFields
+            ? t('app.master-data.customFields', { defaultValue: '自定义字段' })
+            : undefined
+        }
+        supplementary={
+          showDetailCustomFields ? (
+            <CustomFieldsDetailSection
+              customFields={listCustomFields}
+              customFieldValues={detailCustomFieldValues}
+            />
+          ) : undefined
+        }
         extra={
           <DetailDrawerActions
             items={[

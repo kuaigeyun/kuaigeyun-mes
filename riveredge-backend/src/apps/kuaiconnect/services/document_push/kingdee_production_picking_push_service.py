@@ -129,7 +129,6 @@ async def enrich_production_picking_header_config(
         acting_user_id=acting_user_id,
         picker_user_id=int(getattr(picking, "picker_id", None) or 0) or None,
         config=config,
-        doc_pickdept=str(getattr(picking, "pick_department_code", None) or "").strip() or None,
     )
 
 
@@ -140,12 +139,7 @@ def build_kingdee_production_picking_model(
     cfg: Optional[Dict[str, Any]] = None,
     warehouse_numbers: Optional[Dict[int, Optional[str]]] = None,
     location_number_by_item_id: Optional[Dict[int, str]] = None,
-    line_unit_qty_by_item_id: Optional[Dict[int, Dict[str, Any]]] = None,
 ) -> Dict[str, Any]:
-    from apps.kuaiconnect.services.document_push.kingdee_warehouse_billentry_dual_qty import (
-        apply_billentry_dual_qty_fields,
-    )
-
     config = cfg or {}
     template = config.get("model_template")
     if isinstance(template, dict) and template:
@@ -158,7 +152,6 @@ def build_kingdee_production_picking_model(
     ).strip()
     bill_date = _date_string(picking.picking_time or picking.created_at)
     wh_map = warehouse_numbers or {}
-    line_plan = line_unit_qty_by_item_id or {}
 
     entries: List[Dict[str, Any]] = []
     unit_map = (
@@ -167,16 +160,12 @@ def build_kingdee_production_picking_model(
         else None
     )
     for item in items:
-        planned = line_plan.get(int(item.id or 0)) or {}
-        qty = _to_float(
-            planned.get("qty", item.picked_quantity or item.required_quantity)
-        )
+        qty = _to_float(item.picked_quantity or item.required_quantity)
         if qty <= 0:
             continue
         unit_raw = str(item.material_unit or "").strip()
         unit_number = (
-            str(planned.get("unit_number") or "").strip()
-            or apply_unit_code_map(unit_raw, unit_map)
+            apply_unit_code_map(unit_raw, unit_map)
             or str(config.get("unit_number") or DEFAULT_UNIT_NUMBER).strip()
             or DEFAULT_UNIT_NUMBER
         )
@@ -188,7 +177,6 @@ def build_kingdee_production_picking_model(
             "unit_number": unit_number,
             "linetype_number": str(config.get("linetype_number") or "").strip(),
         }
-        apply_billentry_dual_qty_fields(entry, planned)
         if line_wh:
             entry["warehouse_number"] = line_wh
         location_number = kingdee_location_number_for_item(
@@ -269,9 +257,6 @@ def build_kingdee_production_picking_model(
                 or config.get("inv_scheme_number")
             )
         if key in {"dept_number", "bizdept_number", "pickdept_number"}:
-            doc_dept = str(getattr(picking, "pick_department_code", None) or "").strip()
-            if doc_dept:
-                return doc_dept
             return (
                 str(
                     config.get("pickdept_number")
@@ -309,17 +294,7 @@ def build_kingdee_production_picking_model(
         return getattr(picking, key, None)
 
     apply_field_map(model, dict(default_field_map), local_value)
-    apply_kingdee_other_outbill_picker_header(
-        model,
-        config,
-        doc_picker_operator=str(
-            config.get("pickeroperator_operatornumber")
-            or config.get("pickeroperator_number")
-            or config.get("picker_number")
-            or ""
-        ).strip()
-        or None,
-    )
+    apply_kingdee_other_outbill_picker_header(model, config)
 
     fixed_values = config.get("fixed_values")
     if isinstance(fixed_values, dict):
@@ -580,20 +555,6 @@ class KingdeeProductionPickingPushService:
         if is_im_otheroutbill_add3_path(str(config.get("save_path") or save_path)):
             config = {**config, "body_wrap": "data"}
 
-        from apps.kuaiconnect.services.document_push.kingdee_warehouse_billentry_dual_qty import (
-            log_billentry_dual_qty,
-            resolve_warehouse_bill_line_unit_qty,
-        )
-
-        line_unit_qty_by_item_id = await resolve_warehouse_bill_line_unit_qty(
-            tenant_id,
-            items,
-            quantity_field=lambda it: getattr(it, "picked_quantity", None)
-            or getattr(it, "required_quantity", None),
-            scene_label="生产领料",
-            unit_code_map=unit_code_map,
-            config_unit_number=str(config.get("unit_number") or "").strip() or None,
-        )
         location_number_by_item_id = await build_kingdee_location_number_by_item_id(
             tenant_id,
             items,
@@ -606,12 +567,6 @@ class KingdeeProductionPickingPushService:
             cfg=config,
             warehouse_numbers=wh_numbers,
             location_number_by_item_id=location_number_by_item_id,
-            line_unit_qty_by_item_id=line_unit_qty_by_item_id,
-        )
-        log_billentry_dual_qty(
-            doc_label="production_picking",
-            doc_code=picking.picking_code,
-            entries=model.get("billentry") or [],
         )
         if not dry_run:
             validate_kingdee_other_outbound_header(model)

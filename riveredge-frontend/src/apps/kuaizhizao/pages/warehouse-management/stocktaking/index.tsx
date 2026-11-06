@@ -23,7 +23,7 @@ import { rowActionKind, rowActionLabelKeep } from '../../../../../components/uni
 import { ActionConfirmPopconfirm } from '../../../../../components/action-confirm';
 import { useNewShortcut } from '../../../../../hooks/useNewShortcut';
 import { withSingleNewShortcutHint } from '../../../../../utils/globalNewShortcut';
-import { UniTable } from '../../../../../components/uni-table';
+import { UniTable, type UniTableRequestMeta } from '../../../../../components/uni-table';
 import {
   UniTableStackedPrimaryCell,
 } from '../../../../../components/uni-table/stackedPrimaryColumn';
@@ -60,6 +60,15 @@ import { buildDocumentListHelpViewConfig, DOCUMENT_LIST_HELP_KEYS } from '../../
 import { useToolbarSyncPushFlags } from '../../../../../hooks/useToolbarSyncPushFlags';
 import { SyncPushHubButton } from '../../../../../components/sync-push-hub';
 import StocktakingSurplusDocumentPushPanel from './StocktakingSurplusDocumentPushPanel';
+import { useCustomFields } from '../../../../../hooks/useCustomFields';
+import { useCustomFieldsForList } from '../../../../../hooks/useCustomFieldsForList';
+import {
+  CustomFieldsFormSection,
+  CustomFieldsDetailSection,
+  hasCustomFieldsDetailContent,
+} from '../../../../../components/custom-fields';
+
+const STOCKTAKING_CUSTOM_FIELD_TABLE = 'apps_kuaizhizao_stocktakings';
 
 interface Stocktaking {
   id?: number;
@@ -144,6 +153,29 @@ const StocktakingPage: React.FC = () => {
   const formRef = useRef<any>(null);
   const itemFormRef = useRef<any>(null);
 
+  const {
+    customFields: stocktakingFormCustomFields,
+    customFieldValues: stocktakingFormCustomFieldValues,
+    extractFormValues: extractStocktakingFormValues,
+    saveCustomFieldValues: saveStocktakingCustomFieldValues,
+    resetFieldValues: resetStocktakingFormFieldValues,
+  } = useCustomFields({
+    tableName: STOCKTAKING_CUSTOM_FIELD_TABLE,
+    loadWhenOpen: true,
+    open: createModalVisible,
+  });
+
+  const {
+    customFields: stocktakingListCustomFields,
+    generateCustomFieldColumns: generateStocktakingCustomFieldColumns,
+    enrichRecordsWithCustomFields: enrichStocktakingRecordsWithCustomFields,
+    customFieldValues: stocktakingDetailCustomFieldValues,
+    loadFieldValuesForDetail: loadStocktakingFieldValuesForDetail,
+    resetDetailFieldValues: resetStocktakingDetailFieldValues,
+  } = useCustomFieldsForList<Stocktaking>({ tableName: STOCKTAKING_CUSTOM_FIELD_TABLE });
+
+  const stocktakingCustomFieldColumns = generateStocktakingCustomFieldColumns();
+
   // Drawer 相关状态
   const [detailDrawerVisible, setDetailDrawerVisible] = useState(false);
   const [detailLoading, setDetailLoading] = useState(false);
@@ -161,6 +193,7 @@ const StocktakingPage: React.FC = () => {
    * 处理创建盘点单
    */
   const handleCreate = () => {
+    resetStocktakingFormFieldValues();
     setCreateModalVisible(true);
     setTimeout(() => {
       formRef.current?.resetFields();
@@ -183,18 +216,24 @@ const StocktakingPage: React.FC = () => {
    */
   const handleCreateSubmit = async (values: any) => {
     try {
-      await stocktakingApi.create({
-        warehouse_id: values.warehouse_id,
+      const { standardValues, customData } = extractStocktakingFormValues(values);
+      const created = await stocktakingApi.create({
+        warehouse_id: standardValues.warehouse_id,
         // 名称以后端按 warehouse_id 解析为准；有值时一并提交作首选
-        ...(values._warehouse_name ? { warehouse_name: values._warehouse_name } : {}),
-        stocktaking_date: toApiDateTimeString(values.stocktaking_date) ?? nowSiteDateTimeString(),
-        stocktaking_type: values.stocktaking_type || 'full',
-        line_granularity: values.line_granularity || 'batch',
-        include_zero_stock: Boolean(values.include_zero_stock),
-        remarks: values.remarks,
-        attachments: normalizeDocumentAttachments(values.attachments),
+        ...(standardValues._warehouse_name ? { warehouse_name: standardValues._warehouse_name } : {}),
+        stocktaking_date: toApiDateTimeString(standardValues.stocktaking_date) ?? nowSiteDateTimeString(),
+        stocktaking_type: standardValues.stocktaking_type || 'full',
+        line_granularity: standardValues.line_granularity || 'batch',
+        include_zero_stock: Boolean(standardValues.include_zero_stock),
+        remarks: standardValues.remarks,
+        attachments: normalizeDocumentAttachments(standardValues.attachments),
       });
+      const recordId = Number((created as { id?: number })?.id ?? 0);
+      if (recordId > 0) {
+        await saveStocktakingCustomFieldValues(recordId, customData);
+      }
       messageApi.success(t('app.kuaizhizao.stocktaking.msgCreateSuccess'));
+      resetStocktakingFormFieldValues();
       setCreateModalVisible(false);
       formRef.current?.resetFields();
       invalidateMenuBadgeCounts();
@@ -236,15 +275,17 @@ const StocktakingPage: React.FC = () => {
     setDetailLoading(true);
     setCurrentStocktaking(null);
     setEditingActualQty({});
+    resetStocktakingDetailFieldValues();
     try {
       await refreshCurrentDetail(record.id);
+      await loadStocktakingFieldValuesForDetail(record.id);
     } catch (error: any) {
       messageApi.error(error.message || t('app.kuaizhizao.stocktaking.msgGetDetailFailed'));
       setDetailDrawerVisible(false);
     } finally {
       setDetailLoading(false);
     }
-  }, [messageApi, refreshCurrentDetail, t]);
+  }, [loadStocktakingFieldValuesForDetail, messageApi, refreshCurrentDetail, resetStocktakingDetailFieldValues, t]);
 
   useEffect(() => {
     const idRaw = searchParams.get('id')?.trim();
@@ -679,6 +720,7 @@ const StocktakingPage: React.FC = () => {
       },
     },
     ...buildDocumentAuditColumns<Record<string, unknown>>(t),
+    ...stocktakingCustomFieldColumns,
     {
       title: t('app.kuaizhizao.warehouseCommon.colLifecycle'),
       dataIndex: 'lifecycle_stage',
@@ -746,7 +788,7 @@ const StocktakingPage: React.FC = () => {
         </Space>
       ),
     },
-  ], WAREHOUSE_DOC_LIST_FIELD_RANK), [t, canUpdate, canCreate, canStartStocktaking, canRevoke, workflowStatusValueEnum, stocktakingTypeValueEnum]);
+  ], WAREHOUSE_DOC_LIST_FIELD_RANK), [t, canUpdate, canCreate, canStartStocktaking, canRevoke, workflowStatusValueEnum, stocktakingTypeValueEnum, stocktakingCustomFieldColumns]);
 
   const detailColumns = useMemo(() => alignDescriptionColumns([
     {
@@ -968,7 +1010,7 @@ const StocktakingPage: React.FC = () => {
         showCreateButton={canCreate}
         createButtonText={createButtonLabel}
         onCreate={canCreate ? handleCreate : undefined}
-        request={async (params, sort, _filter, searchFormValues) => {
+        request={async (params, sort, _filter, searchFormValues, meta?: UniTableRequestMeta) => {
           try {
             const listParams = resolveStocktakingListParams(searchFormValues, sort);
             const result = await stocktakingApi.list({
@@ -976,7 +1018,10 @@ const StocktakingPage: React.FC = () => {
               limit: params.pageSize,
               ...listParams,
             });
-            const { data, total } = normalizeWarehouseListResponse(result);
+            const { data: raw, total } = normalizeWarehouseListResponse(result);
+            const data = meta?.purpose === 'prefetch'
+              ? raw
+              : await enrichStocktakingRecordsWithCustomFields(raw);
             return {
               data,
               success: true,
@@ -1046,6 +1091,7 @@ const StocktakingPage: React.FC = () => {
         open={createModalVisible}
         onClose={() => {
           setCreateModalVisible(false);
+          resetStocktakingFormFieldValues();
           formRef.current?.resetFields();
         }}
         onFinish={handleCreateSubmit}
@@ -1110,6 +1156,11 @@ const StocktakingPage: React.FC = () => {
           </Col>
           <Col span={12} />
         </Row>
+        <CustomFieldsFormSection
+          customFields={stocktakingFormCustomFields}
+          customFieldValues={stocktakingFormCustomFieldValues}
+          gridColumns={2}
+        />
         <DocumentAttachmentsField category="stocktaking_attachments" />
         <ProFormTextArea
           name="remarks"
@@ -1209,6 +1260,7 @@ const StocktakingPage: React.FC = () => {
           setCurrentStocktaking(null);
           setEditingActualQty({});
           setBulkSaving(false);
+          resetStocktakingDetailFieldValues();
         }}
         size={DRAWER_CONFIG.HALF_WIDTH}
         extra={
@@ -1270,6 +1322,15 @@ const StocktakingPage: React.FC = () => {
           ) : undefined
         }
         collaboration={detailCollaboration}
+        supplementary={
+          currentStocktaking &&
+          hasCustomFieldsDetailContent(stocktakingListCustomFields, stocktakingDetailCustomFieldValues) ? (
+            <CustomFieldsDetailSection
+              customFields={stocktakingListCustomFields}
+              customFieldValues={stocktakingDetailCustomFieldValues}
+            />
+          ) : undefined
+        }
         traceDocument={
           currentStocktaking?.id
             ? {

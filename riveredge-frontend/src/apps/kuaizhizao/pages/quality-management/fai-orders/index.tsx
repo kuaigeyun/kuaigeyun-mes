@@ -42,8 +42,12 @@ import { workOrderApi } from '../../../services/work-order';
 import { renderFaiConclusionTag, renderFaiStatusTag } from '../components/qualityMeta';
 import { buildDocumentListHelpViewConfig, DOCUMENT_LIST_HELP_KEYS } from '../../../../../components/page-help-wiki';
 import { pickListSearchKeyword, pickSearchString } from '../../../../../utils/tableQueryKey';
+import { useCustomFields } from '../../../../../hooks/useCustomFields';
+import { useCustomFieldsForList } from '../../../../../hooks/useCustomFieldsForList';
+import { CustomFieldsFormSection } from '../../../../../components/custom-fields';
 
 const RESOURCE = 'kuaizhizao:quality-management-fai-orders';
+const FAI_ORDER_CUSTOM_FIELD_TABLE = 'apps_kuaizhizao_fai_orders';
 
 type DropdownOption = { label: string; value: number; meta?: Record<string, unknown> };
 
@@ -109,6 +113,25 @@ const FaiOrdersPage: React.FC = () => {
   const [workOrderOptions, setWorkOrderOptions] = useState<DropdownOption[]>([]);
   const [planOptions, setPlanOptions] = useState<DropdownOption[]>([]);
   const { canCreate, canUpdate, canDelete, canRead, canAction } = useResourcePermissions(RESOURCE);
+
+  const {
+    customFields: faiFormCustomFields,
+    customFieldValues: faiFormCustomFieldValues,
+    loadFieldValues: loadFaiFormFieldValues,
+    extractFormValues: extractFaiFormValues,
+    saveCustomFieldValues: saveFaiCustomFieldValues,
+    resetFieldValues: resetFaiFormFieldValues,
+  } = useCustomFields({
+    tableName: FAI_ORDER_CUSTOM_FIELD_TABLE,
+    loadWhenOpen: true,
+    open,
+  });
+
+  const {
+    customFields: faiListCustomFields,
+    generateCustomFieldColumns: generateFaiCustomFieldColumns,
+    enrichRecordsWithCustomFields: enrichFaiRecordsWithCustomFields,
+  } = useCustomFieldsForList<FaiOrder>({ tableName: FAI_ORDER_CUSTOM_FIELD_TABLE });
 
   const loadWorkOrderOptions = useCallback(async (keyword?: string) => {
     const res: any = await workOrderApi.list({
@@ -358,8 +381,9 @@ const FaiOrdersPage: React.FC = () => {
     setEditing(null);
     setChars([emptyChar(1)]);
     setImportPlanId(null);
+    resetFaiFormFieldValues();
     setOpen(true);
-  }, []);
+  }, [resetFaiFormFieldValues]);
   useNewShortcut(() => {
     if (canCreate) openCreate();
   });
@@ -376,9 +400,14 @@ const FaiOrdersPage: React.FC = () => {
     (opened: boolean) => {
       if (!opened) return;
       // destroyOnHidden：须等 Modal 打开后 form 已挂载再写值；禁止 setTimeout 碰运气
-      formRef.current?.setFieldsValue(buildFaiFormValues(editing));
+      void (async () => {
+        const base = buildFaiFormValues(editing);
+        const customFormValues =
+          editing?.id != null ? await loadFaiFormFieldValues(editing.id) : {};
+        formRef.current?.setFieldsValue({ ...base, ...customFormValues });
+      })();
     },
-    [editing],
+    [editing, loadFaiFormFieldValues],
   );
 
   const handleSubmitRow = useCallback(
@@ -565,9 +594,9 @@ const FaiOrdersPage: React.FC = () => {
     ],
   );
 
-  const columns: ProColumns<FaiOrder>[] = useMemo(
-    () =>
-      alignProColumns(
+  const columns: ProColumns<FaiOrder>[] = useMemo(() => {
+    const customFieldColumns = generateFaiCustomFieldColumns();
+    return alignProColumns(
         [
           {
             title: t('app.kuaizhizao.quality.fai.faiCode'),
@@ -633,6 +662,7 @@ const FaiOrdersPage: React.FC = () => {
             render: (_, r) => renderFaiConclusionTag(t, r.conclusion),
           },
           ...buildDocumentAuditColumns<FaiOrder>(t),
+          ...customFieldColumns,
           {
             title: t('common.status'),
             dataIndex: 'status',
@@ -656,9 +686,8 @@ const FaiOrdersPage: React.FC = () => {
           },
         ],
         GLOBAL_DOC_LIST_FIELD_RANK,
-      ),
-    [renderFaiRowNodes, statusEnum, t],
-  );
+      );
+  }, [faiListCustomFields, generateFaiCustomFieldColumns, renderFaiRowNodes, statusEnum, t]);
 
   const charColumns = [
     {
@@ -819,7 +848,7 @@ const FaiOrdersPage: React.FC = () => {
           onRowSelectionChange={setSelectedRowKeys}
           columns={columns}
           showAdvancedSearch
-          columnPersistenceId="apps.kuaizhizao.pages.quality-management.fai-orders-width-v2"
+          columnPersistenceId="apps.kuaizhizao.pages.quality-management.fai-orders-cf-v1"
           skipFuzzyPinyinClientFilter
           onTableDataChange={(rows) => {
             tableRowsRef.current = rows;
@@ -870,7 +899,7 @@ const FaiOrdersPage: React.FC = () => {
                 ]
               : []
           }
-          request={async (params, _sort, _filter, searchFormValues) => {
+          request={async (params, _sort, _filter, searchFormValues, meta) => {
             const pageSize = params.pageSize || 20;
             const skip = ((params.current || 1) - 1) * pageSize;
             const res = await faiOrderApi.list({
@@ -879,7 +908,12 @@ const FaiOrdersPage: React.FC = () => {
               keyword: pickListSearchKeyword(searchFormValues),
               status: pickSearchString(searchFormValues, 'status'),
             });
-            return { success: true, data: res.items || [], total: res.total || 0 };
+            const rows = res.items || [];
+            const enriched =
+              meta?.purpose === 'prefetch'
+                ? rows
+                : await enrichFaiRecordsWithCustomFields(rows);
+            return { success: true, data: enriched, total: res.total || 0 };
           }}
         />
 
@@ -899,12 +933,14 @@ const FaiOrdersPage: React.FC = () => {
           onClose={() => {
             setOpen(false);
             setEditing(null);
+            resetFaiFormFieldValues();
           }}
           onFinish={async (values) => {
             try {
+              const { customData, standardValues } = extractFaiFormValues(values);
               const payload = {
-                ...values,
-                attachments: normalizeDocumentAttachments(values.attachments),
+                ...standardValues,
+                attachments: normalizeDocumentAttachments(standardValues.attachments),
                 characteristics: chars.filter((c) => (c.characteristic_name || '').trim()),
               };
               let saved: FaiOrder;
@@ -913,11 +949,14 @@ const FaiOrdersPage: React.FC = () => {
               } else {
                 saved = await faiOrderApi.create(payload);
               }
+              if (saved?.id != null) {
+                await saveFaiCustomFieldValues(saved.id, customData);
+              }
               messageApi.success(t('common.saveSuccess'));
               setEditing(saved);
               setChars(saved.characteristics?.length ? saved.characteristics : chars);
               invalidateMenuBadgeCounts();
-    actionRef.current?.reload();
+              actionRef.current?.reload();
               return true;
             } catch (e: any) {
               messageApi.error(e?.message || t('common.saveFailed'));
@@ -1091,6 +1130,12 @@ const FaiOrdersPage: React.FC = () => {
               </Space>
             ) : null}
           </div>
+
+          <CustomFieldsFormSection
+            customFields={faiFormCustomFields}
+            customFieldValues={faiFormCustomFieldValues}
+            gridColumns={3}
+          />
 
           <Row gutter={16}>
             <Col span={24}>

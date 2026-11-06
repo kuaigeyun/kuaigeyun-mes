@@ -17,7 +17,7 @@ from apps.kuaiconnect.services.inbound_sync.master_data_sync_common import (
     apply_sync_extras_after_write,
     cell_str,
     mark_binding_failure,
-    settle_sync_run_outcome,
+    mark_binding_success,
     mark_external_sync_record,
     normalize_schedule_interval,
     normalize_sync_mode,
@@ -29,6 +29,7 @@ from apps.kuaiconnect.services.inbound_sync.master_data_sync_common import (
 )
 from apps.kuaiconnect.services.inbound_sync.sync_binding_sources import fetch_mapped_rows_from_sources
 from core.utils.timezone_utils import resolve_business_datetime
+from infra.exceptions.exceptions import ValidationError
 from infra.models.user import User
 
 OPERATION_SYNC_STRING_FIELDS = frozenset({"description", "reporting_type", "over_report_mode", "inspection_mode"})
@@ -111,23 +112,20 @@ class OperationSyncService:
             request_incremental=req.incremental,
         )
         try:
-            rows, source_errors, fetched, after_filter = await fetch_mapped_rows_from_sources(
+            rows, source_errors, _fetched = await fetch_mapped_rows_from_sources(
                 tenant_id,
                 sources,
                 since=since,
                 active_only=req.active_only,
             )
             result = await self._upsert_operations(tenant_id, current_user, rows, match_key)
-            await settle_sync_run_outcome(
-                result,
-                binding=binding,
-                fetched=fetched,
-                after_filter=after_filter,
-                mapped_count=len(rows),
-                since=since,
-                source_errors=source_errors,
-                failure_label="工序同步失败",
-            )
+            if source_errors:
+                result.errors = (source_errors + list(result.errors))[:20]
+            if binding:
+                if result.failed and not (result.created or result.updated):
+                    await mark_binding_failure(binding, "; ".join(result.errors) or "工序同步失败")
+                else:
+                    await mark_binding_success(binding)
             return result
         except Exception as exc:
             if binding:

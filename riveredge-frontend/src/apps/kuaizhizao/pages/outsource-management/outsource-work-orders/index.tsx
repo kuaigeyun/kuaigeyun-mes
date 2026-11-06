@@ -39,7 +39,6 @@ import {
   Modal,
   Descriptions,
   Typography,
-  Dropdown,
   Empty,
   Spin,
   Space,
@@ -48,8 +47,10 @@ import {
   theme as AntdTheme,
 } from 'antd';
 import { MarkerTag } from '../../../../../constants/statusBadges';
-import { EditOutlined, EyeOutlined, SendOutlined, StopOutlined, CloseCircleOutlined } from '@ant-design/icons';
+import { EditOutlined, EyeOutlined, SendOutlined, StopOutlined, CloseCircleOutlined, PrinterOutlined } from '@ant-design/icons';
 import { UniTable, type UniTableRequestMeta} from '../../../../../components/uni-table';
+import { useResourcePermissions } from '../../../../../hooks/useResourcePermissions';
+import { useKuaizhizaoPrintModal } from '../../../hooks/useKuaizhizaoPrintModal';
 import {
   MaterialStackedCell,
   UniTableStackedPrimaryCell,
@@ -278,6 +279,8 @@ export const OutsourceWorkOrdersTable: React.FC = () => {
   const outsourceWorkOrderDetailDrawerZIndex = token.zIndexPopupBase;
   const actionRef = useRef<ActionType>(null);
   const tableRowsRef = useRef<OutsourceWorkOrder[]>([]);
+  const { openPrint, PrintModal } = useKuaizhizaoPrintModal();
+  const outsourceWorkOrderPerms = useResourcePermissions(OUTSOURCE_WORK_ORDER_HOST_RESOURCE);
 
   const invalidateMenuBadgeCounts = useInvalidateMenuBadgeCounts();
   const [statsVersion, setStatsVersion] = useState(0);
@@ -285,6 +288,16 @@ export const OutsourceWorkOrdersTable: React.FC = () => {
     { total: number; draft: number; inProgress: number } | undefined
   >({ total: 0, draft: 0, inProgress: 0 });
   const [selectedRowKeys, setSelectedRowKeys] = useState<React.Key[]>([]);
+
+  const handlePrint = (record: OutsourceWorkOrder) => {
+    if (record.id == null) return;
+    openPrint({ documentType: 'outsource_work_order', documentId: record.id });
+  };
+
+  const canPrintRecord = (record: OutsourceWorkOrder) =>
+    Boolean(outsourceWorkOrderPerms.canPrint) &&
+    record.id != null &&
+    record.capabilities?.print?.allowed !== false;
 
 
   // 产品/供应商列表：仅供新建/编辑弹窗与高级搜索供应商下拉；按需加载，无 master-data 权限时不阻断列表
@@ -1452,6 +1465,23 @@ export const OutsourceWorkOrdersTable: React.FC = () => {
         </Button>,
       );
     }
+    if (canPrintRecord(record)) {
+      nodes.push(
+        <Button
+          {...rowActionKind('print')}
+          key="print"
+          type="link"
+          size="small"
+          icon={<PrinterOutlined />}
+          onClick={(e) => {
+            e.stopPropagation();
+            handlePrint(record);
+          }}
+        >
+          {t('components.uniAction.print')}
+        </Button>,
+      );
+    }
     return nodes;
   };
 
@@ -1899,6 +1929,12 @@ export const OutsourceWorkOrdersTable: React.FC = () => {
           showDeleteButton={true}
           onDelete={handleDelete}
           deleteConfirmTitle={(count) => t('app.kuaizhizao.outsourceWorkOrder.confirmBatchDelete', { count })}
+          showPrintButton={outsourceWorkOrderPerms.canPrint}
+          printButtonText={t('components.uniAction.print')}
+          printButtonDisabled={selectedOwoForToolbar?.capabilities?.print?.allowed === false}
+          onPrint={() => {
+            if (selectedOwoForToolbar) handlePrint(selectedOwoForToolbar);
+          }}
         />
       </ListPageTemplate>
 
@@ -2165,6 +2201,11 @@ export const OutsourceWorkOrdersTable: React.FC = () => {
                   {t('app.kuaizhizao.outsourceWorkOrder.actionClose')}
                 </Button>
               ) : null}
+              {canPrintRecord(workOrderDetail) ? (
+                <Button icon={<PrinterOutlined />} onClick={() => handlePrint(workOrderDetail)}>
+                  {t('components.uniAction.print')}
+                </Button>
+              ) : null}
             </Space>
           ) : null
         }
@@ -2361,6 +2402,7 @@ export const OutsourceWorkOrdersTable: React.FC = () => {
           placeholder={t('app.kuaizhizao.outsourceWorkOrder.closeReasonPlaceholder')}
         />
       </Modal>
+      {PrintModal}
     </>
   );
 };

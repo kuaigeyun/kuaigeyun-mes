@@ -280,8 +280,17 @@ import {
 
 } from './contract-line-items-shared';
 import { getAntdModal } from '../../../../../utils/antdAppApis';
+import { useCustomFields } from '../../../../../hooks/useCustomFields';
+import { useCustomFieldsForList } from '../../../../../hooks/useCustomFieldsForList';
+import {
+  CustomFieldsFormSection,
+  CustomFieldsDetailSection,
+  hasCustomFieldsDetailContent,
+} from '../../../../../components/custom-fields';
 
 const SALES_CONTRACT_RESOURCE = SC;
+const SALES_CONTRACT_CUSTOM_FIELD_TABLE = 'apps_kuaizhizao_sales_contracts';
+const SALES_CONTRACT_CHANGE_CUSTOM_FIELD_TABLE = 'apps_kuaizhizao_sales_contract_changes';
 
 const CONTRACT_ITEMS_REQUIRED = 'contract_items_required';
 
@@ -524,6 +533,41 @@ const SalesContractsPage: React.FC = () => {
   const [changesLoading, setChangesLoading] = useState(false);
 
   const [changeSubmitting, setChangeSubmitting] = useState(false);
+
+  const {
+    customFields: salesContractFormCustomFields,
+    customFieldValues: salesContractFormCustomFieldValues,
+    loadFieldValues: loadSalesContractFormFieldValues,
+    extractFormValues: extractSalesContractFormValues,
+    saveCustomFieldValues: saveSalesContractCustomFieldValues,
+    resetFieldValues: resetSalesContractFormFieldValues,
+  } = useCustomFields({
+    tableName: SALES_CONTRACT_CUSTOM_FIELD_TABLE,
+    loadWhenOpen: true,
+    open: isFormPage,
+  });
+  const {
+    customFields: salesContractListCustomFields,
+    generateCustomFieldColumns: generateSalesContractCustomFieldColumns,
+    enrichRecordsWithCustomFields: enrichSalesContractRecordsWithCustomFields,
+    customFieldValues: salesContractDetailCustomFieldValues,
+    loadFieldValuesForDetail: loadSalesContractFieldValuesForDetail,
+    resetDetailFieldValues: resetSalesContractDetailFieldValues,
+  } = useCustomFieldsForList<SalesContract>({
+    tableName: SALES_CONTRACT_CUSTOM_FIELD_TABLE,
+  });
+  const {
+    customFields: salesContractChangeFormCustomFields,
+    customFieldValues: salesContractChangeFormCustomFieldValues,
+    extractFormValues: extractSalesContractChangeFormValues,
+    saveCustomFieldValues: saveSalesContractChangeCustomFieldValues,
+    resetFieldValues: resetSalesContractChangeFormFieldValues,
+  } = useCustomFields({
+    tableName: SALES_CONTRACT_CHANGE_CUSTOM_FIELD_TABLE,
+    loadWhenOpen: true,
+    open: changeDrawerOpen,
+  });
+  const salesContractCustomFieldColumns = generateSalesContractCustomFieldColumns();
 
   const [selectedRowKeys, setSelectedRowKeys] = useState<React.Key[]>([]);
   const tableRowsRef = useRef<SalesContract[]>([]);
@@ -1155,6 +1199,9 @@ const SalesContractsPage: React.FC = () => {
                   }))
                 : [{ ...defaultContractItem }],
         });
+        void loadSalesContractFormFieldValues(contractId).then((fieldFormValues) => {
+          formRef.current?.setFieldsValue(fieldFormValues);
+        });
       }, 100);
     } catch (e: any) {
       messageApi.error(e?.message || t('app.kuaizhizao.salesContract.loadContractFailed'));
@@ -1215,7 +1262,8 @@ const SalesContractsPage: React.FC = () => {
   const handleFormSubmit = async (values: any, options?: { asDraft?: boolean }) => {
     const asDraft = options?.asDraft ?? false;
     try {
-      let submitValues = values;
+      const { customData, standardValues } = extractSalesContractFormValues(values, formRef.current);
+      let submitValues = { ...values, ...standardValues };
       if (isCreatePage) {
         const submitRuleCode = effectiveRuleCode || getPageRuleCode('kuaizhizao-sales-contract');
         const submitAutoEnabled = effectiveAutoGen ?? isAutoGenerateEnabled('kuaizhizao-sales-contract');
@@ -1246,8 +1294,10 @@ const SalesContractsPage: React.FC = () => {
         payload.contract_code = submitValues.contract_code.trim();
       }
 
+      let recordId: number | undefined;
       if (editingId) {
         await salesContractApi.update(editingId, payload);
+        recordId = editingId;
         if (!asDraft) {
           await salesContractApi.submit(editingId);
           messageApi.success(t('app.kuaizhizao.salesContract.saveAndSubmit'));
@@ -1255,13 +1305,22 @@ const SalesContractsPage: React.FC = () => {
           messageApi.success(t('app.kuaizhizao.salesContract.savedDraft'));
         }
       } else {
-        await salesContractApi.create(payload, !asDraft);
+        const created = await salesContractApi.create(payload, !asDraft);
+        recordId = created?.id;
         messageApi.success(
           asDraft
             ? t('app.kuaizhizao.salesContract.savedDraft')
             : t('app.kuaizhizao.salesContract.created'),
         );
       }
+      if (recordId != null) {
+        try {
+          await saveSalesContractCustomFieldValues(recordId, customData);
+        } catch {
+          messageApi.error(t('app.kuaizhizao.quality.common.messages.inspectCustomFieldsSaveFailed'));
+        }
+      }
+      resetSalesContractFormFieldValues();
 
       if (isFormPage) {
         leaveSalesContractFormPage();
@@ -1588,6 +1647,14 @@ const SalesContractsPage: React.FC = () => {
         <ProFormTextArea name="notes" label={t('common.remark')} fieldProps={{ rows: 2 }} />
       </DetailDrawerSection>
 
+      <DetailDrawerSection titleAccent title={t('app.master-data.customFields')}>
+        <CustomFieldsFormSection
+          customFields={salesContractFormCustomFields}
+          customFieldValues={salesContractFormCustomFieldValues}
+          gridColumns={2}
+        />
+      </DetailDrawerSection>
+
       <DetailDrawerSection
         titleAccent
         title={t('app.uniDetail.sectionAttachments')}
@@ -1610,6 +1677,7 @@ const SalesContractsPage: React.FC = () => {
       const data = await salesContractApi.get(id);
 
       setDetail(data);
+      await loadSalesContractFieldValuesForDetail(id);
 
     } catch (e: any) {
 
@@ -1992,24 +2060,37 @@ const SalesContractsPage: React.FC = () => {
     setChangeSubmitting(true);
 
     try {
+      const { customData, standardValues } = extractSalesContractChangeFormValues(
+        values,
+        changeFormRef.current,
+      );
 
-      await salesContractApi.createChange(detail.id, {
+      const created = await salesContractApi.createChange(detail.id, {
 
-        change_type: values.change_type,
+        change_type: standardValues.change_type ?? values.change_type,
 
-        delta_amount: Number(values.delta_amount ?? 0),
+        delta_amount: Number(standardValues.delta_amount ?? values.delta_amount ?? 0),
 
-        new_valid_to: toApiDateString(values.new_valid_to),
+        new_valid_to: toApiDateString(standardValues.new_valid_to ?? values.new_valid_to),
 
-        reason: values.reason,
+        reason: standardValues.reason ?? values.reason,
 
       });
+      const changeId = Number((created as { id?: number })?.id);
+      if (Number.isFinite(changeId) && changeId > 0) {
+        try {
+          await saveSalesContractChangeCustomFieldValues(changeId, customData);
+        } catch {
+          messageApi.error(t('app.kuaizhizao.quality.common.messages.inspectCustomFieldsSaveFailed'));
+        }
+      }
 
       messageApi.success(t('app.kuaizhizao.salesContract.changeCreated'));
 
       changeFormRef.current?.resetFields();
 
       changeFormRef.current?.setFieldsValue({ change_type: 'amendment', delta_amount: 0 });
+      resetSalesContractChangeFormFieldValues();
 
       await loadChanges(detail.id);
 
@@ -2201,6 +2282,8 @@ const SalesContractsPage: React.FC = () => {
       ...buildDocumentAuditColumns<SalesContract>(t),
 
       ...(contractAuditColumn ? [contractAuditColumn] : []),
+
+      ...salesContractCustomFieldColumns,
 
       {
         title: t('app.kuaizhizao.salesOrder.lifecycle'),
@@ -2760,7 +2843,8 @@ const SalesContractsPage: React.FC = () => {
             resolveSalesContractListApiParams(params, sort, searchFormValues),
           );
 
-          const contracts = res.items || [];
+          const rawContracts = res.items || [];
+          const contracts = await enrichSalesContractRecordsWithCustomFields(rawContracts);
           // 行缓存唯一真源：onTableDataChange（prefetchNextPage 也会走本 request，禁止在此覆盖）
           if (dataViewModeRef.current === 'order') {
             return { data: contracts, success: true, total: res.total || 0 };
@@ -2881,17 +2965,28 @@ const SalesContractsPage: React.FC = () => {
         basic={
 
           detail ? (
+            <>
+              <Descriptions
 
-            <Descriptions
+                column={3}
 
-              column={3}
+                size="small"
 
-              size="small"
+                items={timeconfigBasicItems}
 
-              items={timeconfigBasicItems}
-
-            />
-
+              />
+              {hasCustomFieldsDetailContent(
+                salesContractListCustomFields,
+                salesContractDetailCustomFieldValues,
+              ) ? (
+                <div style={{ marginTop: 16 }}>
+                  <CustomFieldsDetailSection
+                    customFields={salesContractListCustomFields}
+                    customFieldValues={salesContractDetailCustomFieldValues}
+                  />
+                </div>
+              ) : null}
+            </>
           ) : undefined
 
         }
@@ -3092,6 +3187,12 @@ const SalesContractsPage: React.FC = () => {
           <ProFormDatePicker name="new_valid_to" label={t('app.kuaizhizao.salesContract.newValidTo')} fieldProps={buildFutureDateShortcutFieldProps({ getForm: () => formRef.current, fieldName: 'new_valid_to', baseFieldName: 'contract_date', t })} />
 
           <ProFormTextArea name="reason" label={t('app.kuaizhizao.salesContract.changeReason')} fieldProps={{ rows: 3 }} />
+
+          <CustomFieldsFormSection
+            customFields={salesContractChangeFormCustomFields}
+            customFieldValues={salesContractChangeFormCustomFieldValues}
+            gridColumns={2}
+          />
 
         </ProForm>
 

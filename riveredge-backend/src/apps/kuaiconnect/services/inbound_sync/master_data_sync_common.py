@@ -625,142 +625,14 @@ async def mark_binding_partial_success(binding: Any, error: str) -> None:
     await binding.save(update_fields=["last_attempt_at", "last_error", "updated_at"])
 
 
-SYNC_EMPTY_SOURCE = "source_empty"
-SYNC_EMPTY_FILTERED = "filtered_all"
-SYNC_EMPTY_MAPPING = "mapping_empty"
-
-_EMPTY_REASON_MESSAGES = {
-    SYNC_EMPTY_SOURCE: "源端未返回任何行（fetched=0）。请检查同步绑定的接口、连接器与请求筛选条件。",
-    SYNC_EMPTY_FILTERED: (
-        "源端有数据，但经「仅有效」或组织范围过滤后为 0 行，未写入。"
-        "可关闭「仅有效」或检查连接器组织配置后重试。"
-    ),
-    SYNC_EMPTY_MAPPING: (
-        "过滤后仍有行，但字段映射后为 0 条，未写入。"
-        "请检查同步字段映射列名是否与接口返回一致。"
-    ),
-}
-
-
 def attach_sync_fetch_meta(
-    result: Any,
-    *,
-    fetched: int,
-    since: Optional[datetime],
-    truncated: bool = False,
-    after_filter: Optional[int] = None,
+    result: Any, *, fetched: int, since: Optional[datetime], truncated: bool = False
 ) -> Any:
-    """补齐本轮拉取条数、过滤后行数、全量/增量标记与截断标记。"""
+    """补齐本轮拉取条数、全量/增量标记与截断标记，供进度展示。"""
     result.fetched = int(fetched or 0)
-    if after_filter is not None and hasattr(result, "after_filter"):
-        result.after_filter = int(after_filter)
-    elif after_filter is not None:
-        try:
-            result.after_filter = int(after_filter)
-        except Exception:
-            pass
     result.mode = "incremental" if since is not None else "full"
     if hasattr(result, "truncated"):
         result.truncated = bool(truncated)
-    return result
-
-
-def finalize_sync_run_outcome(
-    result: Any,
-    *,
-    since: Optional[datetime],
-    mapped_count: Optional[int] = None,
-    had_source_errors: bool = False,
-    source_empty_detail: Optional[str] = None,
-) -> Any:
-    """全量且无写入时标注 empty_reason，并写入 errors（不抬 failed，供 FE 按 empty_reason 提示）。
-
-    增量无变更（fetched=0）不视为失败。
-    """
-    wrote = int(getattr(result, "created", 0) or 0) + int(getattr(result, "updated", 0) or 0)
-    if since is not None or wrote > 0 or had_source_errors:
-        return result
-    fetched = int(getattr(result, "fetched", 0) or 0)
-    after_filter = int(getattr(result, "after_filter", 0) or 0)
-    mapped = mapped_count
-    if mapped is None:
-        mapped = after_filter
-    if fetched <= 0:
-        reason = SYNC_EMPTY_SOURCE
-        msg = (source_empty_detail or "").strip() or _EMPTY_REASON_MESSAGES[reason]
-    elif after_filter <= 0:
-        reason = SYNC_EMPTY_FILTERED
-        msg = _EMPTY_REASON_MESSAGES[reason]
-    elif mapped <= 0:
-        reason = SYNC_EMPTY_MAPPING
-        msg = _EMPTY_REASON_MESSAGES[reason]
-    else:
-        return result
-    if hasattr(result, "empty_reason"):
-        result.empty_reason = reason
-    else:
-        try:
-            result.empty_reason = reason
-        except Exception:
-            pass
-    errors = list(getattr(result, "errors", None) or [])
-    if msg not in errors:
-        errors = ([msg] + errors)[:20]
-        result.errors = errors
-    return result
-
-
-async def settle_sync_run_outcome(
-    result: Any,
-    *,
-    binding: Any = None,
-    fetched: int,
-    after_filter: int,
-    mapped_count: int,
-    since: Optional[datetime],
-    source_errors: Optional[List[str]] = None,
-    failure_label: str = "同步失败",
-    source_empty_detail: Optional[str] = None,
-    truncated: bool = False,
-    merge_source_errors: bool = True,
-    update_binding: bool = True,
-) -> Any:
-    """入站同步统一收口：拉取元数据 + empty_reason +（可选）绑定成败。
-
-    各实体同步在 upsert 后调用；禁止再手写 fetched=0 专用失败分支。
-    """
-    errs = list(source_errors or [])
-    if merge_source_errors and errs:
-        result.errors = (errs + list(getattr(result, "errors", None) or []))[:20]
-    attach_sync_fetch_meta(
-        result,
-        fetched=fetched,
-        after_filter=after_filter,
-        since=since,
-        truncated=truncated,
-    )
-    finalize_sync_run_outcome(
-        result,
-        since=since,
-        mapped_count=mapped_count,
-        had_source_errors=bool(errs),
-        source_empty_detail=source_empty_detail,
-    )
-    if update_binding and binding is not None:
-        wrote = bool(
-            int(getattr(result, "created", 0) or 0)
-            + int(getattr(result, "updated", 0) or 0)
-        )
-        empty_reason = getattr(result, "empty_reason", None)
-        if (int(getattr(result, "failed", 0) or 0) and not wrote) or (
-            since is None and not wrote and empty_reason
-        ):
-            await mark_binding_failure(
-                binding,
-                "; ".join(list(getattr(result, "errors", None) or [])) or failure_label,
-            )
-        else:
-            await mark_binding_success(binding)
     return result
 
 

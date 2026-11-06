@@ -28,20 +28,18 @@ import {
 import {
   App,
   Button,
-  Tag,
   Space,
-  Modal,
   Descriptions,
   Typography,
-  Dropdown,
   Empty,
-  Spin,
   Alert,
   Card,
   theme as AntdTheme,
 } from 'antd';
-import { EditOutlined, DeleteOutlined, EyeOutlined } from '@ant-design/icons';
+import { EditOutlined, DeleteOutlined, EyeOutlined, PrinterOutlined } from '@ant-design/icons';
 import { UniTable, type UniTableRequestMeta} from '../../../../../components/uni-table';
+import { useResourcePermissions } from '../../../../../hooks/useResourcePermissions';
+import { useKuaizhizaoPrintModal } from '../../../hooks/useKuaizhizaoPrintModal';
 import {
   UniTableStackedPrimaryCell,
   UNI_TABLE_STACKED_BADGE_DATETIME_COLUMN_DEFAULTS,
@@ -78,7 +76,7 @@ import { DocumentTrackingTimelineBody, useDocumentTracking } from '../../../../.
 import { WarehouseTraceBriefPrimaryActions } from '../../warehouse-management/WarehouseTraceBriefFooter';
 import { searchReferenceDisplayAll } from '../../../../../utils/referenceDisplay';
 import dayjs from 'dayjs';
-import {formatDateTime, formatDateTimeBySiteSetting} from '../../../../../utils/format';
+import { formatDateTimeBySiteSetting } from '../../../../../utils/format';
 import { extractProTableSort } from '../../../../../utils/tableQueryKey';
 import { formDateFormItemProps, formDateRangeFormItemProps, toApiDateTimeString } from '../../../../../utils/formDate';
 import { alignProColumns, alignDescriptionColumns, SALES_DOC_LIST_FIELD_RANK } from '../../sales-management/shared/documentFieldAlignment';
@@ -179,11 +177,18 @@ export const OutsourceOrdersTable: React.FC = () => {
   const { token } = AntdTheme.useToken();
   const outsourceOrderDetailDrawerZIndex = token.zIndexPopupBase;
   const actionRef = useRef<ActionType>(null);
+  const { openPrint, PrintModal } = useKuaizhizaoPrintModal();
+  const outsourceOrderPerms = useResourcePermissions(OUTSOURCE_ORDER_HOST_RESOURCE);
 
   const invalidateMenuBadgeCounts = useInvalidateMenuBadgeCounts();
   const [statsVersion, setStatsVersion] = useState(0);
   const [localStats, setLocalStats] = useState({ total: 0, draft: 0, inProgress: 0 });
   const [selectedRowKeys, setSelectedRowKeys] = useState<React.Key[]>([]);
+
+  const handlePrint = (record: OutsourceOrder) => {
+    if (record.id == null) return;
+    openPrint({ documentType: 'outsource_order', documentId: record.id });
+  };
 
 
   // Modal 相关状态
@@ -499,21 +504,6 @@ export const OutsourceOrdersTable: React.FC = () => {
     loadSuppliers();
   }, [messageApi, t]);
 
-  const getOoStatusTag = useCallback(
-    (status?: string) => {
-      const m: Record<string, { text: string; color: string }> = {
-        draft: { text: t('app.kuaizhizao.outsourceOrder.statusDraft'), color: 'default' },
-        released: { text: t('app.kuaizhizao.outsourceOrder.statusReleased'), color: 'processing' },
-        in_progress: { text: t('app.kuaizhizao.outsourceOrder.statusInProgress'), color: 'processing' },
-        completed: { text: t('app.kuaizhizao.outsourceOrder.statusCompleted'), color: 'success' },
-        cancelled: { text: t('app.kuaizhizao.outsourceOrder.statusCancelled'), color: 'error' },
-      };
-      const x = m[String(status)] || { text: String(status ?? '-'), color: 'default' };
-      return <Tag color={x.color}>{x.text}</Tag>;
-    },
-    [t],
-  );
-
   const detailBaseColumns: ProDescriptionsItemProps<OutsourceOrder>[] = useMemo(
     () =>
       alignDescriptionColumns([
@@ -791,6 +781,23 @@ export const OutsourceOrdersTable: React.FC = () => {
         {t('common.delete')}
       </Button>
     );
+    if (outsourceOrderPerms.canPrint && record.id != null) {
+      nodes.push(
+        <Button
+          {...rowActionKind('print')}
+          key="print"
+          type="link"
+          size="small"
+          icon={<PrinterOutlined />}
+          onClick={(e) => {
+            e.stopPropagation();
+            handlePrint(record);
+          }}
+        >
+          {t('components.uniAction.print')}
+        </Button>,
+      );
+    }
     return nodes;
   };
 
@@ -1139,6 +1146,13 @@ export const OutsourceOrdersTable: React.FC = () => {
         showDeleteButton={true}
         onDelete={handleDelete}
         deleteConfirmTitle={(count) => t('app.kuaizhizao.outsourceOrder.confirmBatchDelete', { count })}
+        showPrintButton={outsourceOrderPerms.canPrint}
+        printButtonText={t('components.uniAction.print')}
+        onPrint={(keys, pageData) => {
+          const id = Number(keys[0]);
+          const row = (pageData || []).find((r) => Number(r.id) === id);
+          if (row) handlePrint(row);
+        }}
         showAdvancedSearch={true}
         skipFuzzyPinyinClientFilter
         pinnedTabsField="status"
@@ -1436,6 +1450,14 @@ export const OutsourceOrdersTable: React.FC = () => {
                 {t('common.delete')}
               </Button>
             </ActionConfirmPopconfirm>
+              {outsourceOrderPerms.canPrint && outsourceOrderDetail.id != null ? (
+                <Button
+                  icon={<PrinterOutlined />}
+                  onClick={() => handlePrint(outsourceOrderDetail)}
+                >
+                  {t('components.uniAction.print')}
+                </Button>
+              ) : null}
             </Space>
           ) : null
         }
@@ -1529,6 +1551,7 @@ export const OutsourceOrdersTable: React.FC = () => {
         onSaved={refreshAfterOutsourceProgress}
         t={t}
       />
+      {PrintModal}
     </>
   );
 };

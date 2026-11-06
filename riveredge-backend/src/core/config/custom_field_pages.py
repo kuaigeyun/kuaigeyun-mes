@@ -1,8 +1,9 @@
 """
-自定义字段功能页面配置
+自定义字段功能页面配置（开源主仓 OSS）
 
-定义系统中所有支持自定义字段的功能页面，用于在自定义字段管理页面展示和配置。
-以本配置为唯一数据源，保证页面列表完整（不依赖各应用 manifest 的 custom_field_pages）。
+仅登记主数据 / 快制造等开源应用页面。PRO 应用页面清单写在各应用
+manifest.custom_field_pages，由 CustomFieldPageDiscoveryService.merge_with_hardcoded 合并；
+禁止把 PRO page_code / table_name 堆进本文件。
 """
 
 from typing import List, Dict, Any

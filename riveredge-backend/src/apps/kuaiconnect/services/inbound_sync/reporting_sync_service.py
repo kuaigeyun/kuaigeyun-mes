@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import Optional
 
+from apps.kuaizhizao.models.reporting_record import ReportingRecord
 from apps.kuaizhizao.models.reporting_sync_binding import ReportingSyncBinding
 from apps.kuaizhizao.models.work_order import WorkOrder
 from apps.kuaizhizao.models.work_order_operation import WorkOrderOperation
@@ -18,16 +19,20 @@ from apps.kuaizhizao.schemas.reporting_sync import (
 )
 from apps.kuaizhizao.services.reporting_service import ReportingService
 from apps.kuaiconnect.services.inbound_sync.master_data_sync_common import (
+    attach_sync_fetch_meta,
     cell_optional_decimal,
     cell_str,
+    fetch_sync_rows,
+    map_sync_rows,
     mark_binding_failure,
+    mark_binding_partial_success,
+    mark_binding_success,
     normalize_schedule_interval,
     normalize_sync_direction,
     normalize_sync_mode,
     record_sync_run_log,
     resolve_incremental_since,
     resolve_sync_sources,
-    settle_sync_run_outcome,
     sources_from_upsert_body,
     upsert_sync_binding,
 )
@@ -212,23 +217,21 @@ class ReportingSyncService:
         )
         started_at = resolve_business_datetime()
         try:
-            rows, source_errors, fetched, after_filter = await fetch_mapped_rows_from_sources(
+            rows, source_errors, fetched = await fetch_mapped_rows_from_sources(
                 tenant_id,
                 sources,
                 since=since,
                 active_only=req.active_only,
             )
             result = await self._create_reporting_records(tenant_id, user_id, rows)
-            await settle_sync_run_outcome(
-                result,
-                binding=binding,
-                fetched=fetched,
-                after_filter=after_filter,
-                mapped_count=len(rows),
-                since=since,
-                source_errors=source_errors,
-                failure_label="报工同步失败",
-            )
+            if source_errors:
+                result.errors = (source_errors + list(result.errors))[:20]
+            attach_sync_fetch_meta(result, fetched=fetched, since=since, truncated=False)
+            if binding:
+                if result.failed and not result.created:
+                    await mark_binding_failure(binding, "; ".join(result.errors) or "报工同步失败")
+                else:
+                    await mark_binding_success(binding)
             await record_sync_run_log(
                 tenant_id=tenant_id,
                 binding=binding,

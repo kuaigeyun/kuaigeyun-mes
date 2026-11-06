@@ -25,10 +25,13 @@ import { useSearchParams } from 'react-router-dom';
 import { UniTable } from '../../../../../components/uni-table';
 
 import { FormModalTemplate, ListPageTemplate, MODAL_CONFIG } from '../../../../../components/layout-templates';
+import { CustomFieldsFormSection } from '../../../../../components/custom-fields';
 
 import { rowActionKind } from '../../../../../components/uni-action';
 
 import { useNewShortcut } from '../../../../../hooks/useNewShortcut';
+import { useCustomFields } from '../../../../../hooks/useCustomFields';
+import { useCustomFieldsForList } from '../../../../../hooks/useCustomFieldsForList';
 
 import { useResourcePermissions } from '../../../../../hooks/useResourcePermissions';
 
@@ -66,6 +69,7 @@ import { resolveListLifecycleStageFromSearch } from '../../../../../utils/listLi
 
 
 const RESOURCE = 'kuaizhizao:delivery-node-report';
+const CUSTOM_FIELD_TABLE = 'apps_kuaizhizao_delivery_node_reports';
 
 
 
@@ -100,6 +104,27 @@ const NodeReportsPage: React.FC = () => {
   const [detailId, setDetailId] = useState<number>();
 
   const [selectedRowKeys, setSelectedRowKeys] = useState<React.Key[]>([]);
+  const {
+    customFields: formCustomFields,
+    customFieldValues: formCustomFieldValues,
+    loadFieldValues: loadFormCustomFieldValues,
+    extractFormValues: extractCustomFormValues,
+    saveCustomFieldValues,
+    resetFieldValues: resetFormCustomFieldValues,
+  } = useCustomFields({
+    tableName: CUSTOM_FIELD_TABLE,
+    hostResource: RESOURCE,
+    loadWhenOpen: true,
+    open: modalOpen,
+  });
+  const {
+    generateCustomFieldColumns,
+    enrichRecordsWithCustomFields,
+  } = useCustomFieldsForList<DeliveryNodeReport>({
+    tableName: CUSTOM_FIELD_TABLE,
+    hostResource: RESOURCE,
+  });
+  const customFieldColumns = generateCustomFieldColumns();
 
 
 
@@ -110,6 +135,7 @@ const NodeReportsPage: React.FC = () => {
     setProjects(res.items);
 
     setEditingReport(null);
+    resetFormCustomFieldValues();
 
     formRef.current?.resetFields();
 
@@ -269,10 +295,13 @@ const NodeReportsPage: React.FC = () => {
       content: report.content,
 
     });
+    void loadFormCustomFieldValues(report.id).then((cfValues) => {
+      formRef.current?.setFieldsValue(cfValues);
+    });
 
     setModalOpen(true);
 
-  }, []);
+  }, [loadFormCustomFieldValues]);
 
 
 
@@ -417,6 +446,8 @@ const NodeReportsPage: React.FC = () => {
 
       },
 
+      ...customFieldColumns,
+
       {
 
         title: t('common.actions'),
@@ -509,24 +540,31 @@ const NodeReportsPage: React.FC = () => {
 
 
   const handleSave = async (values: Record<string, unknown>) => {
-    const reportDate = values.report_date as dayjs.Dayjs;
+    const { customData, standardValues } = extractCustomFormValues(values, formRef.current);
+    const reportDate = standardValues.report_date as dayjs.Dayjs;
+    let savedId = editingReport?.id;
     if (editingReport) {
       await deliveryNodeReportApi.update(editingReport.id, {
         report_date: reportDate.format('YYYY-MM-DD'),
-        progress_percent: values.progress_percent as number,
-        content: values.content as string | undefined,
+        progress_percent: standardValues.progress_percent as number,
+        content: standardValues.content as string | undefined,
       });
       message.success(t('common.updated'));
     } else {
-      await deliveryNodeReportApi.create({
-        project_id: values.project_id as number,
-        node_id: values.node_id as number,
+      const created = await deliveryNodeReportApi.create({
+        project_id: standardValues.project_id as number,
+        node_id: standardValues.node_id as number,
         report_date: reportDate.format('YYYY-MM-DD'),
-        progress_percent: values.progress_percent as number,
-        content: values.content as string | undefined,
+        progress_percent: standardValues.progress_percent as number,
+        content: standardValues.content as string | undefined,
       });
+      savedId = created.id;
       message.success(t('common.created'));
     }
+    if (savedId != null) {
+      await saveCustomFieldValues(savedId, customData);
+    }
+    resetFormCustomFieldValues();
     setModalOpen(false);
 
     setEditingReport(null);
@@ -553,7 +591,7 @@ const NodeReportsPage: React.FC = () => {
 
           columns={columns}
 
-          columnPersistenceId="kuaizhizao-delivery-node-reports-v6"
+          columnPersistenceId="kuaizhizao-delivery-node-reports-v7-cf"
 
           enableRowSelection
 
@@ -587,7 +625,7 @@ const NodeReportsPage: React.FC = () => {
 
           }}
 
-          request={async (params, _sort, _filter, searchFormValues) => {
+          request={async (params, _sort, _filter, searchFormValues, meta) => {
             const listParams = {
               status: resolveListLifecycleStageFromSearch(searchFormValues),
             };
@@ -602,8 +640,12 @@ const NodeReportsPage: React.FC = () => {
               ...listParams,
 
             });
+            const data =
+              meta?.purpose === 'prefetch'
+                ? res.items
+                : await enrichRecordsWithCustomFields(res.items);
 
-            return { data: res.items, success: true, total: res.total };
+            return { data, success: true, total: res.total };
 
           }}
 
@@ -630,11 +672,9 @@ const NodeReportsPage: React.FC = () => {
         width={MODAL_CONFIG.STANDARD_WIDTH}
 
         onClose={() => {
-
+          resetFormCustomFieldValues();
           setModalOpen(false);
-
           setEditingReport(null);
-
         }}
 
         formRef={formRef}
@@ -723,6 +763,12 @@ const NodeReportsPage: React.FC = () => {
 
           fieldProps={{ style: { width: '100%' }, suffix: '%' }}
 
+        />
+
+        <CustomFieldsFormSection
+          fields={formCustomFields}
+          values={formCustomFieldValues}
+          colProps={{ span: 12 }}
         />
 
         <ProFormTextArea

@@ -31,6 +31,7 @@ import {
 } from '../../../../../components/uni-table/stackedPrimaryColumn';
 
 import { FormModalGridBlock, FormModalTemplate, ListPageTemplate, MODAL_CONFIG } from '../../../../../components/layout-templates';
+import { CustomFieldsFormSection } from '../../../../../components/custom-fields';
 
 import { rowActionKind, rowActionOpenWorkbench } from '../../../../../components/uni-action';
 
@@ -39,6 +40,8 @@ import { UniUserSelect } from '../../../../../components/uni-user-select';
 import { CustomerSelectDropdown } from '../../../../master-data/components/CustomerSelectDropdown';
 
 import { useNewShortcut } from '../../../../../hooks/useNewShortcut';
+import { useCustomFields } from '../../../../../hooks/useCustomFields';
+import { useCustomFieldsForList } from '../../../../../hooks/useCustomFieldsForList';
 
 import { useResourcePermissions } from '../../../../../hooks/useResourcePermissions';
 
@@ -91,6 +94,7 @@ import { resolveListLifecycleStageFromSearch } from '../../../../../utils/listLi
 
 
 const RESOURCE = 'kuaizhizao:delivery-project';
+const CUSTOM_FIELD_TABLE = 'apps_kuaizhizao_delivery_projects';
 
 
 
@@ -124,6 +128,28 @@ const DeliveryProjectsPage: React.FC = () => {
 
 
   const [selectedRowKeys, setSelectedRowKeys] = useState<React.Key[]>([]);
+  const formModalOpen = createOpen || editOpen;
+  const {
+    customFields: formCustomFields,
+    customFieldValues: formCustomFieldValues,
+    loadFieldValues: loadFormCustomFieldValues,
+    extractFormValues: extractCustomFormValues,
+    saveCustomFieldValues,
+    resetFieldValues: resetFormCustomFieldValues,
+  } = useCustomFields({
+    tableName: CUSTOM_FIELD_TABLE,
+    hostResource: RESOURCE,
+    loadWhenOpen: true,
+    open: formModalOpen,
+  });
+  const {
+    generateCustomFieldColumns,
+    enrichRecordsWithCustomFields,
+  } = useCustomFieldsForList<DeliveryProject>({
+    tableName: CUSTOM_FIELD_TABLE,
+    hostResource: RESOURCE,
+  });
+  const customFieldColumns = generateCustomFieldColumns();
 
 
 
@@ -143,12 +169,13 @@ const DeliveryProjectsPage: React.FC = () => {
     selectedMembersRef.current = [];
 
     formRef.current?.resetFields();
+    resetFormCustomFieldValues();
 
     void loadTemplates();
 
     setCreateOpen(true);
 
-  }, [loadTemplates]);
+  }, [loadTemplates, resetFormCustomFieldValues]);
 
 
 
@@ -224,10 +251,13 @@ const DeliveryProjectsPage: React.FC = () => {
         member_uuids: memberUuids,
 
       });
+      void loadFormCustomFieldValues(detail.id).then((cfValues) => {
+        formRef.current?.setFieldsValue(cfValues);
+      });
 
     },
 
-    [loadTemplates],
+    [loadFormCustomFieldValues, loadTemplates],
 
   );
 
@@ -452,6 +482,8 @@ const DeliveryProjectsPage: React.FC = () => {
 
       },
 
+      ...customFieldColumns,
+
       {
 
         title: t('common.actions'),
@@ -539,28 +571,33 @@ const DeliveryProjectsPage: React.FC = () => {
   const handleCreate = async (values: Record<string, unknown>) => {
 
     try {
+      const { customData, standardValues } = extractCustomFormValues(values, formRef.current);
 
-      await deliveryProjectApi.create({
+      const created = await deliveryProjectApi.create({
 
-        project_name: values.project_name as string,
+        project_name: standardValues.project_name as string,
 
-        process_template_id: values.process_template_id as number,
+        process_template_id: standardValues.process_template_id as number,
 
-        customer_id: values.customer_id as number,
+        customer_id: standardValues.customer_id as number,
 
-        delivery_date: toApiDateString(values.delivery_date),
+        delivery_date: toApiDateString(standardValues.delivery_date),
 
         owner_id: selectedOwnerRef.current,
 
         members: selectedMembersRef.current,
 
-        notes: values.notes as string | undefined,
+        notes: standardValues.notes as string | undefined,
 
-        board_section: (values.board_section as string) || 'active',
+        board_section: (standardValues.board_section as string) || 'active',
 
-        config_attrs: (values.config_attrs as Record<string, unknown>) || {},
+        config_attrs: (standardValues.config_attrs as Record<string, unknown>) || {},
 
       });
+      if (created?.id != null) {
+        await saveCustomFieldValues(created.id, customData);
+      }
+      resetFormCustomFieldValues();
 
       message.success(t('common.created'));
 
@@ -583,28 +620,31 @@ const DeliveryProjectsPage: React.FC = () => {
     if (!editingProject) return;
 
     try {
+      const { customData, standardValues } = extractCustomFormValues(values, formRef.current);
 
       await deliveryProjectApi.update(editingProject.id, {
 
-        project_name: values.project_name as string,
+        project_name: standardValues.project_name as string,
 
         ...(editingProject.sales_order_id
           ? {}
-          : { customer_id: values.customer_id as number | undefined }),
+          : { customer_id: standardValues.customer_id as number | undefined }),
 
-        delivery_date: toApiDateString(values.delivery_date),
+        delivery_date: toApiDateString(standardValues.delivery_date),
 
         owner_id: selectedOwnerRef.current,
 
         members: selectedMembersRef.current,
 
-        notes: values.notes as string | undefined,
+        notes: standardValues.notes as string | undefined,
 
-        board_section: (values.board_section as string) || 'active',
+        board_section: (standardValues.board_section as string) || 'active',
 
-        config_attrs: (values.config_attrs as Record<string, unknown>) || {},
+        config_attrs: (standardValues.config_attrs as Record<string, unknown>) || {},
 
       });
+      await saveCustomFieldValues(editingProject.id, customData);
+      resetFormCustomFieldValues();
 
       message.success(t('common.updated'));
 
@@ -783,6 +823,12 @@ const DeliveryProjectsPage: React.FC = () => {
         label={t('app.kuaizhizao.deliveryProject.configAttrs.barrel')}
         colProps={{ span: 12 }}
       />
+      <CustomFieldsFormSection
+        fields={formCustomFields}
+        values={formCustomFieldValues}
+        colProps={{ span: 12 }}
+      />
+
       <ProFormTextArea
 
         name="notes"
@@ -817,7 +863,7 @@ const DeliveryProjectsPage: React.FC = () => {
 
           columns={columns}
 
-          columnPersistenceId="kuaizhizao-delivery-projects-v11"
+          columnPersistenceId="kuaizhizao-delivery-projects-v12-cf"
 
           enableRowSelection
 
@@ -851,7 +897,7 @@ const DeliveryProjectsPage: React.FC = () => {
 
           }}
 
-          request={async (params, sort, _filter, searchFormValues) => {
+          request={async (params, sort, _filter, searchFormValues, meta) => {
             const listParams = {
               keyword: pickListSearchKeyword(searchFormValues),
               status: resolveListLifecycleStageFromSearch(searchFormValues),
@@ -877,8 +923,12 @@ const DeliveryProjectsPage: React.FC = () => {
               ...listParams,
 
             });
+            const data =
+              meta?.purpose === 'prefetch'
+                ? res.items
+                : await enrichRecordsWithCustomFields(res.items);
 
-            return { data: res.items, success: true, total: res.total };
+            return { data, success: true, total: res.total };
 
           }}
 
@@ -896,7 +946,10 @@ const DeliveryProjectsPage: React.FC = () => {
 
         width={MODAL_CONFIG.STANDARD_WIDTH}
 
-        onClose={() => setCreateOpen(false)}
+        onClose={() => {
+          resetFormCustomFieldValues();
+          setCreateOpen(false);
+        }}
 
         formRef={formRef}
 
@@ -921,11 +974,9 @@ const DeliveryProjectsPage: React.FC = () => {
         width={MODAL_CONFIG.STANDARD_WIDTH}
 
         onClose={() => {
-
+          resetFormCustomFieldValues();
           setEditOpen(false);
-
           setEditingProject(null);
-
         }}
 
         formRef={formRef}

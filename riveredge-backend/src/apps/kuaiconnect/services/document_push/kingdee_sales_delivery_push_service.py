@@ -249,12 +249,7 @@ def build_kingdee_sales_delivery_model(
     warehouse_number: Optional[str] = None,
     warehouse_number_by_item_id: Optional[Dict[int, str]] = None,
     location_number_by_item_id: Optional[Dict[int, str]] = None,
-    line_unit_qty_by_item_id: Optional[Dict[int, Dict[str, Any]]] = None,
 ) -> Dict[str, Any]:
-    from apps.kuaiconnect.services.document_push.kingdee_warehouse_billentry_dual_qty import (
-        apply_billentry_dual_qty_fields,
-    )
-
     config = cfg or {}
     template = config.get("model_template")
     if isinstance(template, dict) and template:
@@ -268,7 +263,6 @@ def build_kingdee_sales_delivery_model(
     bill_date = _date_string(delivery.delivery_time or delivery.created_at)
     settle_org = str(config.get("entrysettleorg_number") or org_number).strip()
     discounttype = str(config.get("discounttype") or "NULL").strip() or "NULL"
-    line_plan = line_unit_qty_by_item_id or {}
 
     entries: List[Dict[str, Any]] = []
     unit_map = (
@@ -277,8 +271,7 @@ def build_kingdee_sales_delivery_model(
         else None
     )
     for item in items:
-        planned = line_plan.get(int(getattr(item, "id", 0) or 0)) or {}
-        qty = _to_float(planned.get("qty", item.delivery_quantity))
+        qty = _to_float(item.delivery_quantity)
         if qty <= 0:
             continue
         material_number = str(item.material_code or "").strip()
@@ -287,8 +280,7 @@ def build_kingdee_sales_delivery_model(
             continue
         unit_raw = str(item.material_unit or "").strip()
         unit_number = (
-            str(planned.get("unit_number") or "").strip()
-            or apply_unit_code_map(unit_raw, unit_map)
+            apply_unit_code_map(unit_raw, unit_map)
             or str(config.get("unit_number") or DEFAULT_UNIT_NUMBER).strip()
             or DEFAULT_UNIT_NUMBER
         )
@@ -299,7 +291,6 @@ def build_kingdee_sales_delivery_model(
             "linetype_number": str(config.get("linetype_number") or "").strip(),
             "discounttype": discounttype,
         }
-        apply_billentry_dual_qty_fields(entry, planned)
         line_map = warehouse_number_by_item_id or {}
         item_id = int(getattr(item, "id", 0) or 0)
         entry_warehouse = (
@@ -736,19 +727,6 @@ class KingdeeSalesDeliveryPushService:
             default_body_wrap="data_list",
         )
 
-        from apps.kuaiconnect.services.document_push.kingdee_warehouse_billentry_dual_qty import (
-            log_billentry_dual_qty,
-            resolve_warehouse_bill_line_unit_qty,
-        )
-
-        line_unit_qty_by_item_id = await resolve_warehouse_bill_line_unit_qty(
-            tenant_id,
-            items,
-            quantity_field="delivery_quantity",
-            scene_label="销售出库",
-            unit_code_map=unit_code_map,
-            config_unit_number=str(config.get("unit_number") or "").strip() or None,
-        )
         location_number_by_item_id = await build_kingdee_location_number_by_item_id(
             tenant_id,
             items,
@@ -764,12 +742,6 @@ class KingdeeSalesDeliveryPushService:
             warehouse_number=warehouse_number,
             warehouse_number_by_item_id=warehouse_number_by_item_id,
             location_number_by_item_id=location_number_by_item_id,
-            line_unit_qty_by_item_id=line_unit_qty_by_item_id,
-        )
-        log_billentry_dual_qty(
-            doc_label="sales_delivery",
-            doc_code=delivery.delivery_code,
-            entries=model.get("billentry") or [],
         )
         if not (model.get("billentry") or []) and not dry_run:
             raise BusinessLogicError("销售出库单无有效明细数量或物料编码，无法推送")

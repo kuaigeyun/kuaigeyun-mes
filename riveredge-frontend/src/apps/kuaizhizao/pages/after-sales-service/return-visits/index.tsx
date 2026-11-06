@@ -1,14 +1,22 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { ActionType, ProColumns } from '@ant-design/pro-components';
+import type { ActionType, ProColumns, ProFormInstance } from '@ant-design/pro-components';
+import { ProForm } from '@ant-design/pro-components';
 import { App, Button, DatePicker, Form, Input, Modal, Rate, Select } from 'antd';
 import dayjs from 'dayjs';
 import { useTranslation } from 'react-i18next';
 import { rowActionKind } from '../../../../../components/uni-action';
 import { ActionConfirmPopconfirm } from '../../../../../components/action-confirm';
 import { ListPageTemplate } from '../../../../../components/layout-templates';
-import { UniTable } from '../../../../../components/uni-table';
+import {
+  CustomFieldsDetailSection,
+  CustomFieldsFormSection,
+  hasCustomFieldsDetailContent,
+} from '../../../../../components/custom-fields';
+import { UniTable, type UniTableRequestMeta } from '../../../../../components/uni-table';
 import { SourceDocumentCode } from '../../../../../components/linked-document-code/SourceDocumentCode';
 import { useResourcePermissions } from '../../../../../hooks/useResourcePermissions';
+import { useCustomFields } from '../../../../../hooks/useCustomFields';
+import { useCustomFieldsForList } from '../../../../../hooks/useCustomFieldsForList';
 import { formDateFormItemProps } from '../../../../../utils/formDate';
 import { formatDateTime } from '../../../../../utils/format';
 import { formatApiErrorDetail } from '../../../../../services/api';
@@ -39,6 +47,7 @@ function customerDisplayName(c: Customer | null | undefined): string {
 }
 
 const RESOURCE = 'kuaizhizao:customer-return-visit';
+const CUSTOM_FIELD_TABLE = 'apps_kuaizhizao_customer_return_visits';
 
 const VISIT_METHODS = ['电话', '现场', '在线'];
 
@@ -47,6 +56,7 @@ const ReturnVisitsPage: React.FC = () => {
   const { message } = App.useApp();
   const perms = useResourcePermissions(RESOURCE);
   const actionRef = useRef<ActionType>();
+  const cfFormRef = useRef<ProFormInstance>();
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<CustomerReturnVisit | null>(null);
   const [detailOpen, setDetailOpen] = useState(false);
@@ -59,6 +69,35 @@ const ReturnVisitsPage: React.FC = () => {
   const customerId = Form.useWatch('customer_id', form);
   const sourceType = Form.useWatch('source_type', form) as string | undefined;
   const [blockedSources, setBlockedSources] = useState<Record<number, { disabled: boolean; reason: string }>>({});
+  const {
+    customFields: formCustomFields,
+    customFieldValues: formCustomFieldValues,
+    loadFieldValues: loadFormCustomFieldValues,
+    extractFormValues: extractCustomFormValues,
+    saveCustomFieldValues,
+    resetFieldValues: resetFormCustomFieldValues,
+  } = useCustomFields({
+    tableName: CUSTOM_FIELD_TABLE,
+    hostResource: RESOURCE,
+    loadWhenOpen: true,
+    open: modalOpen,
+  });
+  const {
+    customFields: listCustomFields,
+    customFieldValues: detailCustomFieldValues,
+    generateCustomFieldColumns,
+    enrichRecordsWithCustomFields,
+    loadFieldValuesForDetail,
+    resetDetailFieldValues,
+  } = useCustomFieldsForList<CustomerReturnVisit>({
+    tableName: CUSTOM_FIELD_TABLE,
+    hostResource: RESOURCE,
+  });
+  const customFieldColumns = generateCustomFieldColumns();
+  const showDetailCustomFields = hasCustomFieldsDetailContent(
+    listCustomFields,
+    detailCustomFieldValues,
+  );
 
   useEffect(() => {
     if (!modalOpen) return;
@@ -91,6 +130,7 @@ const ReturnVisitsPage: React.FC = () => {
   const openCreate = () => {
     setEditing(null);
     form.resetFields();
+    resetFormCustomFieldValues();
     form.setFieldsValue({ visit_method: '电话', visited_at_picker: dayjs() });
     setModalOpen(true);
   };
@@ -98,15 +138,17 @@ const ReturnVisitsPage: React.FC = () => {
   const loadDetail = useCallback(async (id: number) => {
     setDetailLoading(true);
     setDetailError(null);
+    resetDetailFieldValues();
     try {
       setDetail(await customerReturnVisitApi.get(id));
+      await loadFieldValuesForDetail(id);
     } catch (error) {
       setDetail(null);
       setDetailError(getApiErrorMessage(error, t('app.kuaizhizao.afterSalesService.detail.loadFailed')));
     } finally {
       setDetailLoading(false);
     }
-  }, [t]);
+  }, [loadFieldValuesForDetail, resetDetailFieldValues, t]);
 
   const openDetail = (row: CustomerReturnVisit) => {
     detailRetryIdRef.current = row.id;
@@ -124,6 +166,8 @@ const ReturnVisitsPage: React.FC = () => {
       visited_at_picker: full.visited_at ? dayjs(full.visited_at) : undefined,
     });
     setModalOpen(true);
+    const cfValues = await loadFormCustomFieldValues(full.id);
+    cfFormRef.current?.setFieldsValue(cfValues);
   };
 
   const executeconfirmDelete = async (row: CustomerReturnVisit) => {
@@ -132,6 +176,7 @@ const ReturnVisitsPage: React.FC = () => {
         if (detail?.id === row.id) {
           setDetailOpen(false);
           setDetail(null);
+          resetDetailFieldValues();
         }
     actionRef.current?.reload();
   };
@@ -215,6 +260,7 @@ const ReturnVisitsPage: React.FC = () => {
             resizable: false,
             render: (_, row) => (row.visited_at ? formatDateTime(row.visited_at) : '-'),
           },
+          ...customFieldColumns,
           {
             title: t('common.actions'),
             key: 'action',
@@ -239,7 +285,7 @@ const ReturnVisitsPage: React.FC = () => {
         ],
         SALES_DOC_LIST_FIELD_RANK,
       ),
-    [perms.canDelete, perms.canUpdate, t],
+    [customFieldColumns, perms.canDelete, perms.canUpdate, t],
   );
 
   return (
@@ -249,18 +295,22 @@ const ReturnVisitsPage: React.FC = () => {
           helpViewConfig={buildDocumentListHelpViewConfig(DOCUMENT_LIST_HELP_KEYS.afterSalesReturnVisit)}
         actionRef={actionRef}
         columns={columns}
-        columnPersistenceId="apps.kuaizhizao.pages.after-sales-service.return-visits.v8"
+        columnPersistenceId="apps.kuaizhizao.pages.after-sales-service.return-visits.v8-cf"
         showAdvancedSearch
         skipFuzzyPinyinClientFilter
         rowKey="id"
         headerTitle={t('app.kuaizhizao.menu.after-sales-service.return-visits')}
-        request={async (params, _sort, _filter, searchFormValues) => {
+        request={async (params, _sort, _filter, searchFormValues, meta?: UniTableRequestMeta) => {
           const res = await customerReturnVisitApi.list({
             skip: ((params.current || 1) - 1) * (params.pageSize || 20),
             limit: params.pageSize,
             keyword: pickListSearchKeyword(searchFormValues),
           });
-          return { data: res.items, total: res.total, success: true };
+          const data =
+            meta?.purpose === 'prefetch'
+              ? res.items
+              : await enrichRecordsWithCustomFields(res.items);
+          return { data, total: res.total, success: true };
         }}
         showCreateButton={perms.canCreate}
         createButtonText={t('app.kuaizhizao.afterSalesService.returnVisit.createTitle')}
@@ -281,7 +331,10 @@ const ReturnVisitsPage: React.FC = () => {
             ? t('app.kuaizhizao.afterSalesService.returnVisit.editTitle')
             : t('app.kuaizhizao.afterSalesService.returnVisit.createTitle')
         }
-        onCancel={() => setModalOpen(false)}
+        onCancel={() => {
+          resetFormCustomFieldValues();
+          setModalOpen(false);
+        }}
         confirmLoading={submitting}
         onOk={async () => {
           try {
@@ -291,16 +344,24 @@ const ReturnVisitsPage: React.FC = () => {
               ...rest,
               visited_at: visited_at_picker?.format('YYYY-MM-DD HH:mm:ss') ?? '',
             };
+            const cfValues = cfFormRef.current?.getFieldsValue?.(true) ?? {};
+            const { customData } = extractCustomFormValues(cfValues, cfFormRef.current);
             setSubmitting(true);
+            let savedId = editing?.id;
             if (editing) {
               await customerReturnVisitApi.update(editing.id, payload);
               message.success(t('common.saveSuccess'));
             } else {
-              await customerReturnVisitApi.create(payload);
+              const created = await customerReturnVisitApi.create(payload);
+              savedId = created.id;
               message.success(t('common.createSuccess'));
             }
+            if (savedId != null) {
+              await saveCustomFieldValues(savedId, customData);
+            }
+            resetFormCustomFieldValues();
             setModalOpen(false);
-    actionRef.current?.reload();
+            actionRef.current?.reload();
           } catch (error: unknown) {
             if (error && typeof error === 'object' && 'errorFields' in error) {
               return;
@@ -362,6 +423,15 @@ const ReturnVisitsPage: React.FC = () => {
           <Form.Item name="feedback" label={t('app.kuaizhizao.afterSalesService.returnVisit.field.feedback')}>
             <Input.TextArea rows={3} />
           </Form.Item>
+          {formCustomFields.length > 0 ? (
+            <ProForm formRef={cfFormRef} submitter={false} grid={false}>
+              <CustomFieldsFormSection
+                customFields={formCustomFields}
+                customFieldValues={formCustomFieldValues}
+                gridColumns={1}
+              />
+            </ProForm>
+          ) : null}
           <Form.Item name="notes" label={t('common.remark')}>
             <Input.TextArea rows={2} />
           </Form.Item>
@@ -374,6 +444,7 @@ const ReturnVisitsPage: React.FC = () => {
           setDetailOpen(false);
           setDetail(null);
           setDetailError(null);
+          resetDetailFieldValues();
         }}
         record={detail}
         loading={detailLoading}
@@ -382,6 +453,19 @@ const ReturnVisitsPage: React.FC = () => {
           const id = detailRetryIdRef.current;
           if (id != null) void loadDetail(id);
         }}
+        supplementaryTitle={
+          showDetailCustomFields
+            ? t('app.master-data.customFields', { defaultValue: '自定义字段' })
+            : undefined
+        }
+        supplementary={
+          showDetailCustomFields ? (
+            <CustomFieldsDetailSection
+              customFields={listCustomFields}
+              customFieldValues={detailCustomFieldValues}
+            />
+          ) : undefined
+        }
         extra={buildDetailDrawerEditExtra(t, Boolean(detail && perms.canUpdate), () => {
           if (!detail) return;
           void openEdit(detail);

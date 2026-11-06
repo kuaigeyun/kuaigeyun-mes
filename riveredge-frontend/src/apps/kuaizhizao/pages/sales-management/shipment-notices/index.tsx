@@ -1287,29 +1287,39 @@ const ShipmentNoticesPage: React.FC = () => {
       }
     }
     try {
-      await shipmentNoticeApi.create({
+      const { customData, standardValues } = extractShipmentNoticeFormValues(values, createFormRef.current);
+      const created = await shipmentNoticeApi.create({
         notice_code: noticeCode || undefined,
-        sales_order_id: Number(values.sales_order_id),
-        sales_order_code: String(values.sales_order_code),
-        customer_id: Number(values.customer_id),
+        sales_order_id: Number(standardValues.sales_order_id ?? values.sales_order_id),
+        sales_order_code: String(standardValues.sales_order_code ?? values.sales_order_code),
+        customer_id: Number(standardValues.customer_id ?? values.customer_id),
         customer_name: customerName,
-        customer_contact: values.customer_contact,
-        customer_phone: values.customer_phone,
+        customer_contact: standardValues.customer_contact ?? values.customer_contact,
+        customer_phone: standardValues.customer_phone ?? values.customer_phone,
         warehouse_id: values.warehouse_id != null && values.warehouse_id !== ''
           ? Number(values.warehouse_id)
           : undefined,
         warehouse_name: values.warehouse_name || undefined,
         planned_ship_date: values.planned_ship_date ? formatDateTime(values.planned_ship_date, 'YYYY-MM-DD') : undefined,
-        shipping_address: values.shipping_address,
-        currency_code: String(values.currency_code || 'CNY').trim().toUpperCase() || 'CNY',
-        exchange_rate: Number(values.exchange_rate ?? 1) || 1,
-        notes: values.notes,
-        attachments: normalizeDocumentAttachments(values.attachments),
+        shipping_address: standardValues.shipping_address ?? values.shipping_address,
+        currency_code: String(standardValues.currency_code || values.currency_code || 'CNY').trim().toUpperCase() || 'CNY',
+        exchange_rate: Number(standardValues.exchange_rate ?? values.exchange_rate ?? 1) || 1,
+        notes: standardValues.notes ?? values.notes,
+        attachments: normalizeDocumentAttachments(standardValues.attachments ?? values.attachments),
         items: payloadItems,
       });
+      const createdId = Number((created as { id?: number })?.id);
+      if (Number.isFinite(createdId) && createdId > 0) {
+        try {
+          await saveShipmentNoticeCustomFieldValues(createdId, customData);
+        } catch {
+          messageApi.error(t('app.kuaizhizao.quality.common.messages.inspectCustomFieldsSaveFailed'));
+        }
+      }
       messageApi.success(t('common.createSuccess'));
       setCreateModalVisible(false);
       setEffectiveRuleCode(null);
+      resetShipmentNoticeFormFieldValues();
       invalidateMenuBadgeCounts();
 
       actionRef.current?.reload();
@@ -1321,24 +1331,31 @@ const ShipmentNoticesPage: React.FC = () => {
 
   const handleEditSubmit = async (values: any) => {
     if (!editingId) return;
-    const cust = customerList.find((c: any) => (c.id ?? c.customer_id) === values.customer_id);
+    const { customData, standardValues } = extractShipmentNoticeFormValues(values, editFormRef.current);
+    const cust = customerList.find((c: any) => (c.id ?? c.customer_id) === (standardValues.customer_id ?? values.customer_id));
     try {
       await shipmentNoticeApi.update(editingId.toString(), {
-        customer_id: values.customer_id,
+        customer_id: standardValues.customer_id ?? values.customer_id,
         customer_name: cust?.name || cust?.customer_name || values.customer_name,
-        customer_contact: values.customer_contact,
-        customer_phone: values.customer_phone,
-        warehouse_id: values.warehouse_id,
-        warehouse_name: values.warehouse_name,
+        customer_contact: standardValues.customer_contact ?? values.customer_contact,
+        customer_phone: standardValues.customer_phone ?? values.customer_phone,
+        warehouse_id: standardValues.warehouse_id ?? values.warehouse_id,
+        warehouse_name: standardValues.warehouse_name ?? values.warehouse_name,
         planned_ship_date: values.planned_ship_date ? formatDateTime(values.planned_ship_date, 'YYYY-MM-DD') : undefined,
-        shipping_address: values.shipping_address,
-        currency_code: String(values.currency_code || 'CNY').trim().toUpperCase() || 'CNY',
-        exchange_rate: Number(values.exchange_rate ?? 1) || 1,
-        notes: values.notes,
-        attachments: normalizeDocumentAttachments(values.attachments),
+        shipping_address: standardValues.shipping_address ?? values.shipping_address,
+        currency_code: String(standardValues.currency_code || values.currency_code || 'CNY').trim().toUpperCase() || 'CNY',
+        exchange_rate: Number(standardValues.exchange_rate ?? values.exchange_rate ?? 1) || 1,
+        notes: standardValues.notes ?? values.notes,
+        attachments: normalizeDocumentAttachments(standardValues.attachments ?? values.attachments),
       });
+      try {
+        await saveShipmentNoticeCustomFieldValues(editingId, customData);
+      } catch {
+        messageApi.error(t('app.kuaizhizao.quality.common.messages.inspectCustomFieldsSaveFailed'));
+      }
       messageApi.success(t('common.updateSuccess'));
       setEditModalVisible(false);
+      resetShipmentNoticeFormFieldValues();
       invalidateMenuBadgeCounts();
 
       actionRef.current?.reload();
@@ -1687,6 +1704,11 @@ const ShipmentNoticesPage: React.FC = () => {
       />
       <ShipmentNoticeFormSummary />
       <ProFormTextArea name="notes" label={t('common.remark')} placeholder={t('common.remark')} fieldProps={{ rows: 2 }} colProps={{ span: 24 }} />
+      <CustomFieldsFormSection
+        customFields={shipmentNoticeFormCustomFields}
+        customFieldValues={shipmentNoticeFormCustomFieldValues}
+        gridColumns={2}
+      />
       <DocumentAttachmentsField category="shipment_notice_attachments" />
     </>
   );
@@ -1781,6 +1803,11 @@ const ShipmentNoticesPage: React.FC = () => {
         <ShipmentNoticeFormSummary />
       </ProFormItem>
       <ProFormTextArea name="notes" label={t('common.remark')} placeholder={t('common.remark')} fieldProps={{ rows: 2 }} colProps={{ span: 24 }} />
+      <CustomFieldsFormSection
+        customFields={shipmentNoticeFormCustomFields}
+        customFieldValues={shipmentNoticeFormCustomFieldValues}
+        gridColumns={2}
+      />
       <DocumentAttachmentsField category="shipment_notice_attachments" />
     </>
   );
@@ -1956,7 +1983,8 @@ const ShipmentNoticesPage: React.FC = () => {
                 searchFormValues,
               ) as ShipmentNoticeListParams;
               const response = await shipmentNoticeApi.list(apiParams);
-              const notices = response?.data ?? [];
+              const rawNotices = response?.data ?? [];
+              const notices = await enrichShipmentNoticeRecordsWithCustomFields(rawNotices);
               const total = response?.total ?? notices.length;
               // 行缓存唯一真源：onTableDataChange（prefetch 会走本 request，禁止在此覆盖）
               if (dataViewModeRef.current === 'order') {
@@ -2067,6 +2095,7 @@ const ShipmentNoticesPage: React.FC = () => {
         onClose={() => {
           setDetailDrawerVisible(false);
           setNoticeDetail(null);
+          resetShipmentNoticeDetailFieldValues();
         }}
         size={DRAWER_CONFIG.HALF_WIDTH}
         extra={
@@ -2122,11 +2151,24 @@ const ShipmentNoticesPage: React.FC = () => {
         }
         basic={
           noticeDetail ? (
-            <Descriptions
-              column={3}
-              size="small"
-              items={timeconfigBasicItems}
-            />
+            <>
+              <Descriptions
+                column={3}
+                size="small"
+                items={timeconfigBasicItems}
+              />
+              {hasCustomFieldsDetailContent(
+                shipmentNoticeListCustomFields,
+                shipmentNoticeDetailCustomFieldValues,
+              ) ? (
+                <div style={{ marginTop: 16 }}>
+                  <CustomFieldsDetailSection
+                    customFields={shipmentNoticeListCustomFields}
+                    customFieldValues={shipmentNoticeDetailCustomFieldValues}
+                  />
+                </div>
+              ) : null}
+            </>
           ) : undefined
         }
         collaboration={
@@ -2244,7 +2286,11 @@ const ShipmentNoticesPage: React.FC = () => {
       <FormModalTemplate
         title={t('app.kuaizhizao.shipmentNotice.create')}
         open={createModalVisible}
-        onClose={() => { setCreateModalVisible(false); setEffectiveRuleCode(null); }}
+        onClose={() => {
+          setCreateModalVisible(false);
+          setEffectiveRuleCode(null);
+          resetShipmentNoticeFormFieldValues();
+        }}
         formRef={createFormRef}
         onFinish={handleCreateSubmit}
         width={MODAL_CONFIG.LARGE_WIDTH}
@@ -2257,15 +2303,24 @@ const ShipmentNoticesPage: React.FC = () => {
       <FormModalTemplate
         title={t('app.kuaizhizao.shipmentNotice.edit')}
         open={editModalVisible}
-        onClose={() => setEditModalVisible(false)}
+        onClose={() => {
+          setEditModalVisible(false);
+          resetShipmentNoticeFormFieldValues();
+        }}
         afterOpenChange={(open) => {
           if (open && pendingEditFormValues) {
             editFormRef.current?.setFieldsValue(pendingEditFormValues);
+            if (editingId != null) {
+              void loadShipmentNoticeFormFieldValues(editingId).then((fieldFormValues) => {
+                editFormRef.current?.setFieldsValue(fieldFormValues);
+              });
+            }
             return;
           }
           if (!open) {
             setPendingEditFormValues(null);
             editFormRef.current?.resetFields?.();
+            resetShipmentNoticeFormFieldValues();
           }
         }}
         formRef={editFormRef}

@@ -21,7 +21,7 @@ import {
 import type { ColumnsType } from 'antd/es/table';
 import { rowActionKind } from '../../../../../components/uni-action';
 import { ActionConfirmPopconfirm } from '../../../../../components/action-confirm';
-import { UniTable } from '../../../../../components/uni-table';
+import { UniTable, type UniTableRequestMeta } from '../../../../../components/uni-table';
 import {
   MaterialStackedCell,
   UniTableStackedPrimaryCell,
@@ -66,6 +66,10 @@ import { alignProColumns } from '../../sales-management/shared/documentFieldAlig
 import { WAREHOUSE_DOC_LIST_FIELD_RANK } from '../shared/warehouseDocListFieldRank';
 import { getAntdModal } from '../../../../../utils/antdAppApis';
 import { buildListPageHelpViewConfig } from '../../../../../components/page-help-wiki';
+import { useCustomFieldsForList } from '../../../../../hooks/useCustomFieldsForList';
+
+const BATCHING_ORDER_CUSTOM_FIELD_TABLE = 'apps_kuaizhizao_batching_orders';
+
 type BatchPickOption = { value: string; label: string; quantity?: number };
 
 export type BatchingTaskRow = {
@@ -218,6 +222,15 @@ const BatchingTaskQueue: React.FC<Props> = ({
     }),
     [taskTypeLabel, t],
   );
+
+  const {
+    generateCustomFieldColumns: generateBatchingCustomFieldColumns,
+    enrichRecordsWithCustomFields: enrichBatchingRecordsWithCustomFields,
+  } = useCustomFieldsForList<BatchingTaskRow & { id?: number }>({
+    tableName: BATCHING_ORDER_CUSTOM_FIELD_TABLE,
+  });
+  const batchingCustomFieldColumns =
+    taskType === 'batching_draft' ? generateBatchingCustomFieldColumns() : [];
   const actionRef = useRef<ActionType>(null);
   const invalidateMenuBadgeCounts = useInvalidateMenuBadgeCounts();
 
@@ -746,6 +759,7 @@ const BatchingTaskQueue: React.FC<Props> = ({
       },
     },
     ...buildDocumentAuditColumns<BatchingTaskRow>(t),
+    ...batchingCustomFieldColumns,
     {
       title: t('common.actions'),
       key: 'option',
@@ -940,6 +954,7 @@ const BatchingTaskQueue: React.FC<Props> = ({
       ),
     [
       t,
+      batchingCustomFieldColumns,
       taskType,
       taskTypeLabel,
       taskTypeMap,
@@ -1166,7 +1181,7 @@ const BatchingTaskQueue: React.FC<Props> = ({
         actionRef={actionRef}
         rowKey={(r) => `${r.task_type}-${r.task_id}`}
         columns={columns}
-        columnPersistenceId={`apps.kuaizhizao.pages.warehouse-management.batching-center.tasks.${taskType}-width-v4`}
+        columnPersistenceId={`apps.kuaizhizao.pages.warehouse-management.batching-center.tasks.${taskType}-width-v5`}
         showAdvancedSearch
         polling={false}
         showCreateButton={Boolean(onCreate)}
@@ -1230,7 +1245,7 @@ const BatchingTaskQueue: React.FC<Props> = ({
             />
           ),
         }}
-        request={async (params, sort, _filter, searchFormValues) => {
+        request={async (params, sort, _filter, searchFormValues, meta?: UniTableRequestMeta) => {
           try {
             const listParams = resolveBatchingCenterTaskListParams(searchFormValues, sort);
             const res = await batchingOrderApi.listTasks({
@@ -1242,7 +1257,16 @@ const BatchingTaskQueue: React.FC<Props> = ({
                 ? { work_order_code: workOrderCodeFilter }
                 : {}),
             });
-            const { data, total } = normalizeWarehouseListResponse(res);
+            const { data: raw, total } = normalizeWarehouseListResponse(res);
+            const data =
+              taskType === 'batching_draft' && meta?.purpose !== 'prefetch'
+                ? await enrichBatchingRecordsWithCustomFields(
+                    (raw as BatchingTaskRow[]).map((row) => ({
+                      ...row,
+                      id: row.task_id,
+                    })),
+                  )
+                : raw;
             return { data, total, success: true };
           } catch {
             return { data: [], total: 0, success: false };

@@ -20,7 +20,7 @@ import {
   ToolOutlined,
 } from '@ant-design/icons';
 import { useTranslation } from 'react-i18next';
-import { UniTable } from '../../../../../components/uni-table';
+import { UniTable, type UniTableRequestMeta } from '../../../../../components/uni-table';
 import { DetailDrawerActions, ListPageTemplate } from '../../../../../components/layout-templates';
 import { getApiErrorMessage } from '../../../../../utils/errorHandler';
 import { rowActionKind } from '../../../../../components/uni-action';
@@ -43,6 +43,7 @@ import { useNewShortcut } from '../../../../../hooks/useNewShortcut';
 import { NEW_SHORTCUT_HINT } from '../../../../../utils/globalNewShortcut';
 import { afterSalesTicketCapabilityReasonMessage } from '../../../../../hooks/useDocumentCapabilities';
 import { useResourcePermissions } from '../../../../../hooks/useResourcePermissions';
+import { useCustomFieldsForList } from '../../../../../hooks/useCustomFieldsForList';
 import {
   AFTER_SALES_REQUEST_TYPES,
   AFTER_SALES_TICKET_STATUSES,
@@ -87,6 +88,7 @@ import { getAntdModal } from '../../../../../utils/antdAppApis';
 import { buildDocumentListHelpViewConfig, DOCUMENT_LIST_HELP_KEYS } from '../../../../../components/page-help-wiki';
 
 const AFTER_SALES_TICKET_RESOURCE = 'kuaizhizao:after-sales-ticket';
+const AFTER_SALES_TICKET_CUSTOM_FIELD_TABLE = 'apps_kuaizhizao_after_sales_tickets';
 const SALES_RETURN_RESOURCE = 'kuaizhizao:sales-return';
 const REPAIR_ORDER_RESOURCE = 'kuaizhizao:repair-order';
 const RETURN_VISIT_RESOURCE = 'kuaizhizao:customer-return-visit';
@@ -140,6 +142,18 @@ const AfterSalesTicketsPage: React.FC = () => {
   const [detailRecord, setDetailRecord] = useState<AfterSalesTicket | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
   const [detailError, setDetailError] = useState<string | null>(null);
+  const {
+    customFields: listCustomFields,
+    customFieldValues: detailCustomFieldValues,
+    generateCustomFieldColumns,
+    enrichRecordsWithCustomFields,
+    loadFieldValuesForDetail,
+    resetDetailFieldValues,
+  } = useCustomFieldsForList<AfterSalesTicket>({
+    tableName: AFTER_SALES_TICKET_CUSTOM_FIELD_TABLE,
+    hostResource: AFTER_SALES_TICKET_RESOURCE,
+  });
+  const customFieldColumns = generateCustomFieldColumns();
 
   const [pushOpen, setPushOpen] = useState(false);
   const [pushLoading, setPushLoading] = useState(false);
@@ -194,15 +208,17 @@ const AfterSalesTicketsPage: React.FC = () => {
   const loadDetail = useCallback(async (id: number) => {
     setDetailLoading(true);
     setDetailError(null);
+    resetDetailFieldValues();
     try {
       setDetailRecord(await afterSalesTicketApi.get(id));
+      await loadFieldValuesForDetail(id);
     } catch (error) {
       setDetailRecord(null);
       setDetailError(getApiErrorMessage(error, t('app.kuaizhizao.afterSalesTicket.loadFailed')));
     } finally {
       setDetailLoading(false);
     }
-  }, [t]);
+  }, [loadFieldValuesForDetail, resetDetailFieldValues, t]);
 
   const refreshOpenDetail = useCallback(() => {
     const id = detailIdRef.current;
@@ -246,6 +262,7 @@ const AfterSalesTicketsPage: React.FC = () => {
     detailIdRef.current = null;
     setDetailRecord(null);
     setDetailError(null);
+    resetDetailFieldValues();
   };
 
   const executeDelete = async (record: AfterSalesTicket, opts?: { closeDrawer?: boolean }) => {
@@ -1034,6 +1051,7 @@ const AfterSalesTicketsPage: React.FC = () => {
         formItemProps: formDateRangeFormItemProps,
       },
       ...buildDocumentAuditColumns<AfterSalesTicket>(t),
+      ...customFieldColumns,
       {
         title: t('common.status'),
         key: 'lifecycle',
@@ -1092,7 +1110,7 @@ const AfterSalesTicketsPage: React.FC = () => {
     <>
       <ListPageTemplate style={{ padding: 0 }}>
         <UniTable<AfterSalesTicket>
-          columnPersistenceId="apps.kuaizhizao.pages.after-sales-service.tickets.v7"
+          columnPersistenceId="apps.kuaizhizao.pages.after-sales-service.tickets.v8-cf"
           onTableDataChange={(rows) => {
             setTableTickets(rows);
           }}
@@ -1163,7 +1181,7 @@ const AfterSalesTicketsPage: React.FC = () => {
           showDeleteButton={perms.canDelete}
           onDelete={handleBatchDelete}
           deleteConfirmTitle={(count) => t('common.confirmBatchDeleteContent', { count })}
-          request={async (params, sort, _filter, searchFormValues) => {
+          request={async (params, sort, _filter, searchFormValues, meta?: UniTableRequestMeta) => {
             const { from: registeredFrom, to: registeredTo } = pickSearchDateTimeRange(
               searchFormValues,
               'registered_from',
@@ -1188,8 +1206,12 @@ const AfterSalesTicketsPage: React.FC = () => {
                 order_by: orderBy,
               });
               const rows = res.items || [];
+              const data =
+                meta?.purpose === 'prefetch'
+                  ? rows
+                  : await enrichRecordsWithCustomFields(rows);
               return {
-                data: rows,
+                data,
                 success: true,
                 total: res.total ?? 0,
               };
@@ -1207,6 +1229,8 @@ const AfterSalesTicketsPage: React.FC = () => {
         record={detailRecord}
         loading={detailLoading}
         error={detailError}
+        customFields={listCustomFields}
+        customFieldValues={detailCustomFieldValues}
         onRetry={() => {
           const id = detailIdRef.current;
           if (id != null) void loadDetail(id);

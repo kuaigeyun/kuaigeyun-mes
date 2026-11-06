@@ -65,8 +65,12 @@ import {
 import { buildListPageHelpViewConfig } from '../../../../../components/page-help-wiki';
 import { hasDocumentGlobalView } from '../../../../../utils/permissionContract';
 import { useCurrentUser } from '../../../../../hooks/useCurrentUser';
+import { useCustomFields } from '../../../../../hooks/useCustomFields';
+import { useCustomFieldsForList } from '../../../../../hooks/useCustomFieldsForList';
+import { CustomFieldsFormSection } from '../../../../../components/custom-fields';
 
 const RESOURCE = 'kuaizhizao:quality-management-system-documents';
+const SYSTEM_DOCUMENT_CUSTOM_FIELD_TABLE = 'apps_kuaizhizao_qms_system_documents';
 
 const SystemDocumentsPage: React.FC = () => {
   const { t } = useTranslation();
@@ -96,6 +100,30 @@ const SystemDocumentsPage: React.FC = () => {
   const currentUser = useCurrentUser();
   const canSeeFullHistoryHint = hasDocumentGlobalView(currentUser);
 
+  const {
+    customFields: systemDocFormCustomFields,
+    customFieldValues: systemDocFormCustomFieldValues,
+    loadFieldValues: loadSystemDocFormFieldValues,
+    extractFormValues: extractSystemDocFormValues,
+    saveCustomFieldValues: saveSystemDocCustomFieldValues,
+    resetFieldValues: resetSystemDocFormFieldValues,
+  } = useCustomFields({
+    tableName: SYSTEM_DOCUMENT_CUSTOM_FIELD_TABLE,
+    loadWhenOpen: true,
+    open,
+  });
+
+  const {
+    customFields: systemDocListCustomFields,
+    generateCustomFieldColumns: generateSystemDocCustomFieldColumns,
+    enrichRecordsWithCustomFields: enrichSystemDocRecordsWithCustomFields,
+    customFieldValues: systemDocDetailCustomFieldValues,
+    loadFieldValuesForDetail: loadSystemDocFieldValuesForDetail,
+    resetDetailFieldValues: resetSystemDocDetailFieldValues,
+  } = useCustomFieldsForList<QmsSystemDocument>({
+    tableName: SYSTEM_DOCUMENT_CUSTOM_FIELD_TABLE,
+  });
+
   const statusEnum = useMemo(
     () =>
       Object.fromEntries(
@@ -110,6 +138,7 @@ const SystemDocumentsPage: React.FC = () => {
 
   const openCreate = useCallback(() => {
     setEditing(null);
+    resetSystemDocFormFieldValues();
     setOpen(true);
     setTimeout(() => {
       formRef.current?.resetFields();
@@ -122,7 +151,22 @@ const SystemDocumentsPage: React.FC = () => {
         attachments: [],
       });
     }, 0);
-  }, []);
+  }, [resetSystemDocFormFieldValues]);
+
+  const fillEditForm = useCallback(
+    async (row: QmsSystemDocument) => {
+      const customFormValues =
+        row.id != null ? await loadSystemDocFormFieldValues(row.id) : {};
+      formRef.current?.setFieldsValue({
+        ...row,
+        evidence_links_text: stringifyEvidenceLinks(row.evidence_links),
+        training_refs_text: stringifyEvidenceLinks(row.training_refs),
+        attachments: mapAttachmentsToUploadList(row.attachments as any),
+        ...customFormValues,
+      });
+    },
+    [loadSystemDocFormFieldValues],
+  );
   useNewShortcut(() => {
     if (canCreate) openCreate();
   });
@@ -206,6 +250,7 @@ const SystemDocumentsPage: React.FC = () => {
       const doc = await qualityQmsApi.systemDocuments.get(id);
       if (detailIdRef.current !== id) return;
       setDetailDoc(doc);
+      await loadSystemDocFieldValuesForDetail(id);
     } catch (e) {
       if (detailIdRef.current !== id) return;
       setDetailDoc(null);
@@ -213,7 +258,7 @@ const SystemDocumentsPage: React.FC = () => {
     } finally {
       if (detailIdRef.current === id) setDetailLoading(false);
     }
-  }, [t]);
+  }, [loadSystemDocFieldValuesForDetail, t]);
 
   const openDetail = useCallback(
     (row: QmsSystemDocument) => {
@@ -228,18 +273,13 @@ const SystemDocumentsPage: React.FC = () => {
     setEditing(row);
     setOpen(true);
     setTimeout(() => {
-      formRef.current?.setFieldsValue({
-        ...row,
-        evidence_links_text: stringifyEvidenceLinks(row.evidence_links),
-        training_refs_text: stringifyEvidenceLinks(row.training_refs),
-        attachments: mapAttachmentsToUploadList(row.attachments as any),
-      });
+      void fillEditForm(row);
     }, 0);
-  }, []);
+  }, [fillEditForm]);
 
-  const columns: ProColumns<QmsSystemDocument>[] = useMemo(
-    () =>
-      alignProColumns(
+  const columns: ProColumns<QmsSystemDocument>[] = useMemo(() => {
+    const customFieldColumns = generateSystemDocCustomFieldColumns();
+    return alignProColumns(
         [
           {
             title: t('app.kuaizhizao.quality.qms.documentCode'),
@@ -358,6 +398,7 @@ const SystemDocumentsPage: React.FC = () => {
                 row.status || undefined,
               ),
           },
+          ...customFieldColumns,
           {
             title: t('common.actions'),
             key: 'action',
@@ -387,12 +428,7 @@ const SystemDocumentsPage: React.FC = () => {
                     setEditing(row);
                     setOpen(true);
                     setTimeout(() => {
-                      formRef.current?.setFieldsValue({
-                        ...row,
-                        evidence_links_text: stringifyEvidenceLinks(row.evidence_links),
-                        training_refs_text: stringifyEvidenceLinks(row.training_refs),
-                        attachments: mapAttachmentsToUploadList(row.attachments as any),
-                      });
+                      void fillEditForm(row);
                     }, 0);
                   }}
                 />
@@ -474,26 +510,28 @@ const SystemDocumentsPage: React.FC = () => {
           },
         ],
         GLOBAL_DOC_LIST_FIELD_RANK,
-      ),
-    [
+      );
+  }, [
       canDelete,
       canObsolete,
       canPublish,
       canSubmit,
       canReject,
       canUpdate,
+      fillEditForm,
+      generateSystemDocCustomFieldColumns,
       messageApi,
       openDetail,
       openVersionHistory,
       statusEnum,
+      systemDocListCustomFields,
       t,
       typeEnum,
       hideStatusInSearch,
       nav.dimension,
       focusLifecycle,
       standardValueEnum,
-    ],
-  );
+    ]);
 
   return (
     <PermissionGuard
@@ -545,7 +583,7 @@ const SystemDocumentsPage: React.FC = () => {
           rowKey="id"
           columns={columns}
           showAdvancedSearch
-          columnPersistenceId="apps.kuaizhizao.pages.quality-management.system-documents-width-v9"
+          columnPersistenceId="apps.kuaizhizao.pages.quality-management.system-documents-cf-v1"
           skipFuzzyPinyinClientFilter
           params={{ navDimension: nav.dimension, navKey: nav.selectedKey }}
           toolBarRender={() =>
@@ -577,7 +615,7 @@ const SystemDocumentsPage: React.FC = () => {
             messageApi.success(t('common.batchDeleteSuccess', { count: deletable.length }));
             actionRef.current?.reload();
           }}
-          request={async (params, _sort, _filter, searchFormValues) => {
+          request={async (params, _sort, _filter, searchFormValues, meta) => {
             const pageSize = params.pageSize || 20;
             const skip = ((params.current || 1) - 1) * pageSize;
             const standardIdRaw = pickSearchString(searchFormValues, 'standard_id');
@@ -599,7 +637,12 @@ const SystemDocumentsPage: React.FC = () => {
               zone: navListParams.zone ?? 'all',
               review_due: navListParams.review_due,
             });
-            return { success: true, data: res.items || [], total: res.total || 0 };
+            const rows = res.items || [];
+            const enriched =
+              meta?.purpose === 'prefetch'
+                ? rows
+                : await enrichSystemDocRecordsWithCustomFields(rows);
+            return { success: true, data: enriched, total: res.total || 0 };
           }}
         />
             </>
@@ -690,12 +733,15 @@ const SystemDocumentsPage: React.FC = () => {
             setDetailDoc(null);
             setDetailError(null);
             detailIdRef.current = null;
+            resetSystemDocDetailFieldValues();
           }}
           canUpdate={canUpdate}
           onEdit={openEditFromDetail}
           standardLabel={(id) =>
             id != null && standardValueEnum[id]?.text ? String(standardValueEnum[id].text) : ''
           }
+          customFields={systemDocListCustomFields}
+          customFieldValues={systemDocDetailCustomFieldValues}
         />
 
         <SystemDocumentCirculationModal
@@ -719,26 +765,33 @@ const SystemDocumentsPage: React.FC = () => {
           onClose={() => {
             setOpen(false);
             setEditing(null);
+            resetSystemDocFormFieldValues();
           }}
           onFinish={async (values) => {
             try {
+              const { customData, standardValues } = extractSystemDocFormValues(values);
               const payload = {
-                ...values,
-                evidence_links: parseEvidenceLinksText(values.evidence_links_text),
-                training_refs: parseEvidenceLinksText(values.training_refs_text),
-                attachments: normalizeDocumentAttachments(values.attachments),
+                ...standardValues,
+                evidence_links: parseEvidenceLinksText(standardValues.evidence_links_text),
+                training_refs: parseEvidenceLinksText(standardValues.training_refs_text),
+                attachments: normalizeDocumentAttachments(standardValues.attachments),
               };
               delete (payload as any).evidence_links_text;
               delete (payload as any).training_refs_text;
               if (editing?.id) {
                 await qualityQmsApi.systemDocuments.update(editing.id, payload);
+                await saveSystemDocCustomFieldValues(editing.id, customData);
               } else {
-                await qualityQmsApi.systemDocuments.create(payload);
+                const created = await qualityQmsApi.systemDocuments.create(payload);
+                if (created?.id != null) {
+                  await saveSystemDocCustomFieldValues(created.id, customData);
+                }
                 focusLifecycle('pending');
               }
               messageApi.success(t('common.saveSuccess'));
               setOpen(false);
-    actionRef.current?.reload();
+              resetSystemDocFormFieldValues();
+              actionRef.current?.reload();
               return true;
             } catch (e: any) {
               if (e?.message === EVIDENCE_LINKS_PARSE_INVALID_JSON) {
@@ -824,6 +877,12 @@ const SystemDocumentsPage: React.FC = () => {
                 fieldProps={{ rows: 2 }}
               />
             </Col>
+            <CustomFieldsFormSection
+              customFields={systemDocFormCustomFields}
+              customFieldValues={systemDocFormCustomFieldValues}
+              gridColumns={3}
+              embedInParentRow
+            />
             <Col span={24}>
               <ProFormTextArea name="remarks" label={t('common.remark')} fieldProps={{ rows: 2 }} />
             </Col>

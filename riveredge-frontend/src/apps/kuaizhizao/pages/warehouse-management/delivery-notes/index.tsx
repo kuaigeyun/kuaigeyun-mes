@@ -21,7 +21,7 @@ import {
 import { App, Button, Tag, Space, Table, Form as AntForm, Select, InputNumber, Input, DatePicker, Dropdown, Row, Col, Typography } from 'antd';
 import { PlusOutlined, EyeOutlined, EditOutlined, DeleteOutlined, SendOutlined, MoreOutlined, ShoppingOutlined, DownOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
-import { UniTable } from '../../../../../components/uni-table';
+import { UniTable, type UniTableRequestMeta } from '../../../../../components/uni-table';
 import { LinkedDocumentCode } from '../../../../../components/linked-document-code';
 import {
   UniTableStackedPrimaryCell,
@@ -93,6 +93,16 @@ import {
   buildUniPushToolbarDisabledReason,
   UniPushToolbarButton,
 } from '../../../../../components/uni-push';
+import { useCustomFields } from '../../../../../hooks/useCustomFields';
+import { useCustomFieldsForList } from '../../../../../hooks/useCustomFieldsForList';
+import {
+  CustomFieldsFormSection,
+  CustomFieldsDetailSection,
+  hasCustomFieldsDetailContent,
+} from '../../../../../components/custom-fields';
+
+const DELIVERY_NOTICE_CUSTOM_FIELD_TABLE = 'apps_kuaizhizao_delivery_notices';
+
 function deliveryNoticeCapabilityReasonMessage(
   code: string | null | undefined,
   t: (key: string) => string,
@@ -170,6 +180,30 @@ const DeliveryNotesPage: React.FC = () => {
   const [editingId, setEditingId] = useState<number | null>(null);
   const [selectedRowKeys, setSelectedRowKeys] = useState<React.Key[]>([]);
   const [syncModalVisible, setSyncModalVisible] = useState(false);
+
+  const {
+    customFields: deliveryNoticeFormCustomFields,
+    customFieldValues: deliveryNoticeFormCustomFieldValues,
+    loadFieldValues: loadDeliveryNoticeFormFieldValues,
+    extractFormValues: extractDeliveryNoticeFormValues,
+    saveCustomFieldValues: saveDeliveryNoticeCustomFieldValues,
+    resetFieldValues: resetDeliveryNoticeFormFieldValues,
+  } = useCustomFields({
+    tableName: DELIVERY_NOTICE_CUSTOM_FIELD_TABLE,
+    loadWhenOpen: true,
+    open: createModalVisible || editModalVisible,
+  });
+
+  const {
+    customFields: deliveryNoticeListCustomFields,
+    generateCustomFieldColumns: generateDeliveryNoticeCustomFieldColumns,
+    enrichRecordsWithCustomFields: enrichDeliveryNoticeRecordsWithCustomFields,
+    customFieldValues: deliveryNoticeDetailCustomFieldValues,
+    loadFieldValuesForDetail: loadDeliveryNoticeFieldValuesForDetail,
+    resetDetailFieldValues: resetDeliveryNoticeDetailFieldValues,
+  } = useCustomFieldsForList<DeliveryNotice>({ tableName: DELIVERY_NOTICE_CUSTOM_FIELD_TABLE });
+
+  const deliveryNoticeCustomFieldColumns = generateDeliveryNoticeCustomFieldColumns();
   const pullSourceDeliveryIdRef = useRef<number | undefined>(undefined);
   const [pullSourceDeliveryId, setPullSourceDeliveryId] = useState<number | undefined>();
   const [pullSourceDeliveryOptions, setPullSourceDeliveryOptions] = useState<Array<{ value: number; label: string }>>([]);
@@ -359,6 +393,7 @@ const DeliveryNotesPage: React.FC = () => {
       render: (_, r) => (r.sent_at ? formatDateTime(r.sent_at) : '-'),
     },
     ...buildDocumentAuditColumns<Record<string, unknown>>(t),
+    ...deliveryNoticeCustomFieldColumns,
     {
       title: t('app.kuaizhizao.warehouseOutbound.col.lifecycle'),
       dataIndex: 'lifecycle_stage',
@@ -412,15 +447,19 @@ const DeliveryNotesPage: React.FC = () => {
         );
       },
     },
-  ], WAREHOUSE_DOC_LIST_FIELD_RANK), [t]);
+  ], WAREHOUSE_DOC_LIST_FIELD_RANK), [t, deliveryNoticeCustomFieldColumns]);
 
   const handleDetail = async (record: DeliveryNotice) => {
     setDetailDrawerVisible(true);
     setDetailLoading(true);
     setNoticeDetail(null);
+    resetDeliveryNoticeDetailFieldValues();
     try {
       const detail = await deliveryNoticeApi.get(record.id!.toString());
       setNoticeDetail(detail as DeliveryNoticeDetail);
+      if (record.id != null) {
+        await loadDeliveryNoticeFieldValuesForDetail(record.id);
+      }
     } catch {
       messageApi.error(t('app.kuaizhizao.deliveryNote.msg.loadDetailFailed'));
       setDetailDrawerVisible(false);
@@ -441,6 +480,9 @@ const DeliveryNotesPage: React.FC = () => {
         notice_quantity: Number(it.notice_quantity) || 0,
         unit_price: Number(it.unit_price) || 0,
       }));
+      const fieldFormValues = record.id != null
+        ? await loadDeliveryNoticeFormFieldValues(record.id)
+        : {};
       setPendingEditFormValues({
         sales_delivery_id: detail.sales_delivery_id,
         sales_delivery_code: detail.sales_delivery_code,
@@ -457,6 +499,7 @@ const DeliveryNotesPage: React.FC = () => {
         notes: detail.notes,
         attachments: mapAttachmentsToUploadList(detail.attachments),
         items: items.length > 0 ? items : [defaultDeliveryItem],
+        ...fieldFormValues,
       });
       setEditingId(record.id!);
       setEditModalVisible(true);
@@ -679,6 +722,7 @@ const DeliveryNotesPage: React.FC = () => {
 
   /** 参考销售订单：先打开弹窗，再执行其他逻辑 */
   const handleCreate = () => {
+    resetDeliveryNoticeFormFieldValues();
     setCreateModalVisible(true);
     setEditingId(null);
     setTimeout(() => {
@@ -779,32 +823,33 @@ const DeliveryNotesPage: React.FC = () => {
   });
 
   const handleCreateSubmit = async (values: any) => {
-    const validItems = (values.items ?? []).filter((it: any) => it.material_id && (Number(it.notice_quantity) || 0) > 0);
+    const { standardValues, customData } = extractDeliveryNoticeFormValues(values);
+    const validItems = (standardValues.items ?? []).filter((it: any) => it.material_id && (Number(it.notice_quantity) || 0) > 0);
     if (!validItems.length) {
       messageApi.error(t('app.kuaizhizao.deliveryNote.msg.needValidLines'));
       throw new Error(t('app.kuaizhizao.deliveryNote.msg.needValidLines'));
     }
-    const cust = customerList.find((c: any) => (c.id ?? c.customer_id) === values.customer_id);
+    const cust = customerList.find((c: any) => (c.id ?? c.customer_id) === standardValues.customer_id);
     if (!cust) {
       messageApi.error(t('app.kuaizhizao.deliveryNote.msg.selectCustomer'));
       throw new Error(t('app.kuaizhizao.deliveryNote.msg.selectCustomer'));
     }
     try {
-      await deliveryNoticeApi.create({
-        customer_id: values.customer_id,
+      const created = await deliveryNoticeApi.create({
+        customer_id: standardValues.customer_id,
         customer_name: cust.name || cust.customer_name || cust.code,
-        customer_contact: values.customer_contact,
-        customer_phone: values.customer_phone,
-        sales_delivery_id: values.sales_delivery_id,
-        sales_delivery_code: values.sales_delivery_code,
-        sales_order_id: values.sales_order_id,
-        sales_order_code: values.sales_order_code,
-        planned_delivery_date: values.planned_delivery_date ? formatDateTime(values.planned_delivery_date, 'YYYY-MM-DD') : undefined,
-        carrier: values.carrier,
-        tracking_number: values.tracking_number,
-        shipping_address: values.shipping_address,
-        notes: values.notes,
-        attachments: normalizeDocumentAttachments(values.attachments),
+        customer_contact: standardValues.customer_contact,
+        customer_phone: standardValues.customer_phone,
+        sales_delivery_id: standardValues.sales_delivery_id,
+        sales_delivery_code: standardValues.sales_delivery_code,
+        sales_order_id: standardValues.sales_order_id,
+        sales_order_code: standardValues.sales_order_code,
+        planned_delivery_date: standardValues.planned_delivery_date ? formatDateTime(standardValues.planned_delivery_date, 'YYYY-MM-DD') : undefined,
+        carrier: standardValues.carrier,
+        tracking_number: standardValues.tracking_number,
+        shipping_address: standardValues.shipping_address,
+        notes: standardValues.notes,
+        attachments: normalizeDocumentAttachments(standardValues.attachments),
         items: validItems.map((it: any) => ({
           material_id: it.material_id,
           material_code: it.material_code || '',
@@ -815,7 +860,12 @@ const DeliveryNotesPage: React.FC = () => {
           unit_price: Number(it.unit_price) || 0,
         })),
       });
+      const recordId = Number((created as { id?: number })?.id ?? 0);
+      if (recordId > 0) {
+        await saveDeliveryNoticeCustomFieldValues(recordId, customData);
+      }
       messageApi.success(t('common.createSuccess'));
+      resetDeliveryNoticeFormFieldValues();
       setCreateModalVisible(false);
       invalidateMenuBadgeCounts();
 
@@ -828,28 +878,29 @@ const DeliveryNotesPage: React.FC = () => {
 
   const handleEditSubmit = async (values: any) => {
     if (!editingId) return;
-    const validItems = (values.items ?? []).filter((it: any) => it.material_id && (Number(it.notice_quantity) || 0) > 0);
+    const { standardValues, customData } = extractDeliveryNoticeFormValues(values);
+    const validItems = (standardValues.items ?? []).filter((it: any) => it.material_id && (Number(it.notice_quantity) || 0) > 0);
     if (!validItems.length) {
       messageApi.error(t('app.kuaizhizao.deliveryNote.msg.needValidLines'));
       throw new Error(t('app.kuaizhizao.deliveryNote.msg.needValidLines'));
     }
-    const cust = customerList.find((c: any) => (c.id ?? c.customer_id) === values.customer_id);
+    const cust = customerList.find((c: any) => (c.id ?? c.customer_id) === standardValues.customer_id);
     try {
       await deliveryNoticeApi.update(editingId.toString(), {
-        customer_id: values.customer_id,
-        customer_name: cust?.name || cust?.customer_name || values.customer_name,
-        customer_contact: values.customer_contact,
-        customer_phone: values.customer_phone,
-        sales_delivery_id: values.sales_delivery_id,
-        sales_delivery_code: values.sales_delivery_code,
-        sales_order_id: values.sales_order_id,
-        sales_order_code: values.sales_order_code,
-        planned_delivery_date: values.planned_delivery_date ? formatDateTime(values.planned_delivery_date, 'YYYY-MM-DD') : undefined,
-        carrier: values.carrier,
-        tracking_number: values.tracking_number,
-        shipping_address: values.shipping_address,
-        notes: values.notes,
-        attachments: normalizeDocumentAttachments(values.attachments),
+        customer_id: standardValues.customer_id,
+        customer_name: cust?.name || cust?.customer_name || standardValues.customer_name,
+        customer_contact: standardValues.customer_contact,
+        customer_phone: standardValues.customer_phone,
+        sales_delivery_id: standardValues.sales_delivery_id,
+        sales_delivery_code: standardValues.sales_delivery_code,
+        sales_order_id: standardValues.sales_order_id,
+        sales_order_code: standardValues.sales_order_code,
+        planned_delivery_date: standardValues.planned_delivery_date ? formatDateTime(standardValues.planned_delivery_date, 'YYYY-MM-DD') : undefined,
+        carrier: standardValues.carrier,
+        tracking_number: standardValues.tracking_number,
+        shipping_address: standardValues.shipping_address,
+        notes: standardValues.notes,
+        attachments: normalizeDocumentAttachments(standardValues.attachments),
         items: validItems.map((it: any) => ({
           material_id: it.material_id,
           material_code: it.material_code || '',
@@ -860,7 +911,9 @@ const DeliveryNotesPage: React.FC = () => {
           unit_price: Number(it.unit_price) || 0,
         })),
       });
+      await saveDeliveryNoticeCustomFieldValues(editingId, customData);
       messageApi.success(t('common.updateSuccess'));
+      resetDeliveryNoticeFormFieldValues();
       setEditModalVisible(false);
       invalidateMenuBadgeCounts();
 
@@ -1246,6 +1299,11 @@ const DeliveryNotesPage: React.FC = () => {
           </AntForm.List>
         </AntForm.Item>
       </div>
+      <CustomFieldsFormSection
+        customFields={deliveryNoticeFormCustomFields}
+        customFieldValues={deliveryNoticeFormCustomFieldValues}
+        gridColumns={2}
+      />
       <DocumentAttachmentsField category="delivery_notice_attachments" />
       <ProFormTextArea name="notes" label={t('common.remark')} placeholder={t('app.kuaizhizao.warehouseOutbound.field.optional')} fieldProps={{ rows: 2 }} />
     </>
@@ -1370,7 +1428,7 @@ const DeliveryNotesPage: React.FC = () => {
           }}
           showSyncButton
           onSync={() => setSyncModalVisible(true)}
-          request={async (params, sort, _filter, searchFormValues) => {
+          request={async (params, sort, _filter, searchFormValues, meta?: UniTableRequestMeta) => {
             try {
               const listParams = resolveDeliveryNoticeListParams(searchFormValues, sort);
               const response = await deliveryNoticeApi.list({
@@ -1378,7 +1436,10 @@ const DeliveryNotesPage: React.FC = () => {
                 limit: params.pageSize || 20,
                 ...listParams,
               });
-              const { data, total } = normalizeWarehouseListResponse(response);
+              const { data: raw, total } = normalizeWarehouseListResponse(response);
+              const data = meta?.purpose === 'prefetch'
+                ? raw
+                : await enrichDeliveryNoticeRecordsWithCustomFields(raw);
               return { data, success: true, total };
             } catch {
               messageApi.error(t('app.kuaizhizao.deliveryNote.msg.loadListFailed'));
@@ -1448,7 +1509,17 @@ const DeliveryNotesPage: React.FC = () => {
         onClose={() => {
           setDetailDrawerVisible(false);
           setNoticeDetail(null);
+          resetDeliveryNoticeDetailFieldValues();
         }}
+        supplementary={
+          noticeDetail &&
+          hasCustomFieldsDetailContent(deliveryNoticeListCustomFields, deliveryNoticeDetailCustomFieldValues) ? (
+            <CustomFieldsDetailSection
+              customFields={deliveryNoticeListCustomFields}
+              customFieldValues={deliveryNoticeDetailCustomFieldValues}
+            />
+          ) : undefined
+        }
         extra={
           noticeDetail?.id != null ? (
             <Button onClick={() => void openLinkedFreightTracking()}>
@@ -1461,7 +1532,10 @@ const DeliveryNotesPage: React.FC = () => {
       <FormModalTemplate
         title={t('app.kuaizhizao.deliveryNote.create')}
         open={createModalVisible}
-        onClose={() => setCreateModalVisible(false)}
+        onClose={() => {
+          resetDeliveryNoticeFormFieldValues();
+          setCreateModalVisible(false);
+        }}
         formRef={createFormRef}
         onFinish={handleCreateSubmit}
         width={MODAL_CONFIG.LARGE_WIDTH}
@@ -1475,7 +1549,10 @@ const DeliveryNotesPage: React.FC = () => {
         title={t('app.kuaizhizao.deliveryNote.edit')}
         open={editModalVisible}
         isEdit
-        onClose={() => setEditModalVisible(false)}
+        onClose={() => {
+          resetDeliveryNoticeFormFieldValues();
+          setEditModalVisible(false);
+        }}
         afterOpenChange={(open) => {
           if (open && pendingEditFormValues) {
             editFormRef.current?.setFieldsValue(pendingEditFormValues);

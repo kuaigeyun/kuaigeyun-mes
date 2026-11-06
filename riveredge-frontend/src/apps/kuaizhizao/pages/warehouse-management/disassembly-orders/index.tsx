@@ -30,6 +30,7 @@ const DisassemblyOrdersPage: React.FC = () => {
       getLifecycle: getDisassemblyOrderLifecycle,
       permissionResource: 'kuaizhizao:warehouse-management-disassembly-orders',
       stockConsumeKind: 'product' as const,
+      customFieldTableName: 'apps_kuaizhizao_disassembly_orders',
     }),
     [t],
   );

@@ -40,8 +40,12 @@ import {
 import QmsClauseSelect from '../qms/QmsClauseSelect';
 import InternalAuditChecklistPanel from './InternalAuditChecklistPanel';
 import { buildDocumentListHelpViewConfig, DOCUMENT_LIST_HELP_KEYS } from '../../../../../components/page-help-wiki';
+import { useCustomFields } from '../../../../../hooks/useCustomFields';
+import { useCustomFieldsForList } from '../../../../../hooks/useCustomFieldsForList';
+import { CustomFieldsFormSection } from '../../../../../components/custom-fields';
 
 const RESOURCE = 'kuaizhizao:quality-management-internal-audits';
+const INTERNAL_AUDIT_CUSTOM_FIELD_TABLE = 'apps_kuaizhizao_qms_internal_audits';
 const ANNUAL_PLANS_PATH = '/apps/kuaizhizao/quality-management/internal-audit-annual-plans';
 
 const InternalAuditsPage: React.FC = () => {
@@ -58,6 +62,25 @@ const InternalAuditsPage: React.FC = () => {
   const findingLinkCacheRef = useRef(new Map<string, import('../../../services/quality-qms').QmsEvidenceLink>());
   const { canCreate, canUpdate, canDelete, canAction } = useResourcePermissions(RESOURCE);
   const canClose = !!canAction?.('close');
+
+  const {
+    customFields: auditFormCustomFields,
+    customFieldValues: auditFormCustomFieldValues,
+    loadFieldValues: loadAuditFormFieldValues,
+    extractFormValues: extractAuditFormValues,
+    saveCustomFieldValues: saveAuditCustomFieldValues,
+    resetFieldValues: resetAuditFormFieldValues,
+  } = useCustomFields({
+    tableName: INTERNAL_AUDIT_CUSTOM_FIELD_TABLE,
+    loadWhenOpen: true,
+    open,
+  });
+
+  const {
+    customFields: auditListCustomFields,
+    generateCustomFieldColumns: generateAuditCustomFieldColumns,
+    enrichRecordsWithCustomFields: enrichAuditRecordsWithCustomFields,
+  } = useCustomFieldsForList<QmsInternalAudit>({ tableName: INTERNAL_AUDIT_CUSTOM_FIELD_TABLE });
 
   const statusEnum = useMemo(
     () =>
@@ -96,6 +119,7 @@ const InternalAuditsPage: React.FC = () => {
       return;
     }
     setEditing(null);
+    resetAuditFormFieldValues();
     setOpen(true);
     setTimeout(() => {
       formRef.current?.resetFields();
@@ -109,15 +133,15 @@ const InternalAuditsPage: React.FC = () => {
       setFindingNcIds([]);
       setFinding8dIds([]);
     }, 0);
-  }, [messageApi, navigate, plansEnvelope?.items, t]);
+  }, [messageApi, navigate, plansEnvelope?.items, resetAuditFormFieldValues, t]);
 
   useNewShortcut(() => {
     if (canCreate) openCreate();
   });
 
-  const columns: ProColumns<QmsInternalAudit>[] = useMemo(
-    () =>
-      alignProColumns(
+  const columns: ProColumns<QmsInternalAudit>[] = useMemo(() => {
+    const customFieldColumns = generateAuditCustomFieldColumns();
+    return alignProColumns(
         [
           {
             title: t('app.kuaizhizao.quality.qms.auditCode'),
@@ -206,6 +230,7 @@ const InternalAuditsPage: React.FC = () => {
                 row.status || undefined,
               ),
           },
+          ...customFieldColumns,
           {
             title: t('common.actions'),
             key: 'option',
@@ -223,12 +248,17 @@ const InternalAuditsPage: React.FC = () => {
                     setFindingNcIds(split.ncIds);
                     setFinding8dIds(split.eightDIds);
                     setTimeout(() => {
-                      formRef.current?.setFieldsValue({
-                        ...row,
-                        training_refs_text: stringifyEvidenceLinks(row.training_refs),
-                        calibration_refs_text: stringifyEvidenceLinks(row.calibration_refs),
-                        attachments: mapAttachmentsToUploadList(row.attachments as any),
-                      });
+                      void (async () => {
+                        const customFormValues =
+                          row.id != null ? await loadAuditFormFieldValues(row.id) : {};
+                        formRef.current?.setFieldsValue({
+                          ...row,
+                          training_refs_text: stringifyEvidenceLinks(row.training_refs),
+                          calibration_refs_text: stringifyEvidenceLinks(row.calibration_refs),
+                          attachments: mapAttachmentsToUploadList(row.attachments as any),
+                          ...customFormValues,
+                        });
+                      })();
                     }, 0);
                   }}
                 />
@@ -248,9 +278,18 @@ const InternalAuditsPage: React.FC = () => {
           },
         ],
         GLOBAL_DOC_LIST_FIELD_RANK,
-      ),
-    [canDelete, canUpdate, messageApi, standardValueEnum, statusEnum, t],
-  );
+      );
+  }, [
+    auditListCustomFields,
+    canDelete,
+    canUpdate,
+    generateAuditCustomFieldColumns,
+    loadAuditFormFieldValues,
+    messageApi,
+    standardValueEnum,
+    statusEnum,
+    t,
+  ]);
 
   return (
     <PermissionGuard
@@ -266,7 +305,7 @@ const InternalAuditsPage: React.FC = () => {
           rowKey="id"
           columns={columns}
           showAdvancedSearch
-          columnPersistenceId="apps.kuaizhizao.pages.quality-management.internal-audits-width-v6"
+          columnPersistenceId="apps.kuaizhizao.pages.quality-management.internal-audits-cf-v1"
           skipFuzzyPinyinClientFilter
           showCreateButton={canCreate}
           createButtonText={withSingleNewShortcutHint(t('app.kuaizhizao.quality.qms.createAudit'))}
@@ -281,7 +320,7 @@ const InternalAuditsPage: React.FC = () => {
             messageApi.success(t('common.batchDeleteSuccess', { count: keys.length }));
             actionRef.current?.reload();
           }}
-          request={async (params, _sort, _filter, searchFormValues) => {
+          request={async (params, _sort, _filter, searchFormValues, meta) => {
             const pageSize = params.pageSize || 20;
             const skip = ((params.current || 1) - 1) * pageSize;
             const standardIdRaw = pickSearchString(searchFormValues, 'standard_id');
@@ -295,7 +334,12 @@ const InternalAuditsPage: React.FC = () => {
                   ? Number(standardIdRaw)
                   : undefined,
             });
-            return { success: true, data: res.items || [], total: res.total || 0 };
+            const rows = res.items || [];
+            const enriched =
+              meta?.purpose === 'prefetch'
+                ? rows
+                : await enrichAuditRecordsWithCustomFields(rows);
+            return { success: true, data: enriched, total: res.total || 0 };
           }}
         />
 
@@ -312,10 +356,12 @@ const InternalAuditsPage: React.FC = () => {
           onClose={() => {
             setOpen(false);
             setEditing(null);
+            resetAuditFormFieldValues();
           }}
           onFinish={async (values) => {
             try {
-              if (values.status === 'closed' && (editing?.open_nc_count || 0) > 0) {
+              const { customData, standardValues } = extractAuditFormValues(values);
+              if (standardValues.status === 'closed' && (editing?.open_nc_count || 0) > 0) {
                 messageApi.error(
                   t('app.kuaizhizao.quality.qms.messages.auditCloseBlocked', {
                     count: editing?.open_nc_count,
@@ -323,16 +369,16 @@ const InternalAuditsPage: React.FC = () => {
                 );
                 return false;
               }
-              if (values.status === 'closed' && !canClose && !canUpdate) {
+              if (standardValues.status === 'closed' && !canClose && !canUpdate) {
                 messageApi.error(t('common.noPermission'));
                 return false;
               }
               const payload = {
-                ...values,
+                ...standardValues,
                 finding_links: mergeFindingLinks(findingNcIds, finding8dIds, findingLinkCacheRef.current),
-                training_refs: parseEvidenceLinksText(values.training_refs_text),
-                calibration_refs: parseEvidenceLinksText(values.calibration_refs_text),
-                attachments: normalizeDocumentAttachments(values.attachments),
+                training_refs: parseEvidenceLinksText(standardValues.training_refs_text),
+                calibration_refs: parseEvidenceLinksText(standardValues.calibration_refs_text),
+                attachments: normalizeDocumentAttachments(standardValues.attachments),
               };
               delete (payload as any).training_refs_text;
               delete (payload as any).calibration_refs_text;
@@ -340,11 +386,16 @@ const InternalAuditsPage: React.FC = () => {
               delete (payload as any).findings;
               if (editing?.id) {
                 await qualityQmsApi.internalAudits.update(editing.id, payload);
+                await saveAuditCustomFieldValues(editing.id, customData);
               } else {
-                await qualityQmsApi.internalAudits.create(payload);
+                const created = await qualityQmsApi.internalAudits.create(payload);
+                if (created?.id != null) {
+                  await saveAuditCustomFieldValues(created.id, customData);
+                }
               }
               messageApi.success(t('common.saveSuccess'));
               setOpen(false);
+              resetAuditFormFieldValues();
               actionRef.current?.reload();
               return true;
             } catch (e: any) {
@@ -499,6 +550,12 @@ const InternalAuditsPage: React.FC = () => {
                 fieldProps={{ rows: 2 }}
               />
             </Col>
+            <CustomFieldsFormSection
+              customFields={auditFormCustomFields}
+              customFieldValues={auditFormCustomFieldValues}
+              gridColumns={3}
+              embedInParentRow
+            />
             <Col span={24}>
               <ProFormTextArea name="remarks" label={t('common.remark')} fieldProps={{ rows: 2 }} />
             </Col>

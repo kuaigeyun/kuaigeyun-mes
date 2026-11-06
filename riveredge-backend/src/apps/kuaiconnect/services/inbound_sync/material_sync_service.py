@@ -24,8 +24,9 @@ from apps.kuaiconnect.services.inbound_sync.master_data_sync_common import (
     cell_optional_decimal,
     cell_optional_int,
     cell_str,
-    finalize_sync_run_outcome,
+    fetch_sync_rows,
     load_custom_fields_by_code,
+    map_sync_rows,
     mark_binding_failure,
     mark_binding_success,
     normalize_schedule_interval,
@@ -62,7 +63,7 @@ MATERIAL_SYNC_EXTRA_SCALAR_FIELDS = frozenset(
         "barcode",
         "source_type",
         "is_active",
-        # batch_managed 改由「批号管理同步」（bd_materialinventoryinfo）负责
+        "batch_managed",
         "serial_managed",
         "variant_managed",
         "weight",
@@ -84,6 +85,7 @@ MATERIAL_SYNC_EXTRA_SCALAR_FIELDS = frozenset(
 MATERIAL_SYNC_BOOL_FIELDS = frozenset(
     {
         "is_active",
+        "batch_managed",
         "serial_managed",
         "variant_managed",
         "shelf_life_managed",
@@ -103,22 +105,24 @@ MATERIAL_SYNC_DECIMAL_FIELDS = frozenset(
 )
 MATERIAL_SYNC_INT_FIELDS = frozenset({"shelf_life_days"})
 
-# 序列号：映射为空或绑错列时仍从金蝶主档开关列回填（批号不走主物料同步）
+# 批号/序列号：映射为空或绑错列时仍从金蝶主档开关列回填
 MATERIAL_SYNC_MAP_EMPTY_FALLBACKS: Dict[str, List[str]] = {
+    "batch_managed": ["enablelot", "enableLot", "FIsBatchManage"],
     "serial_managed": ["enableserial", "enableSerial", "FIsSNManage"],
 }
 
 
 def _merge_material_sync_field_mapping(field_mapping: Dict[str, Any]) -> Dict[str, str]:
-    """合并同步映射：启用状态 + 序列号主档列；剥离批号（改由库存信息批号管理同步）。"""
-    mapping = {
-        str(k): str(v)
-        for k, v in (field_mapping or {}).items()
-        if str(k).strip() and str(v).strip() and str(v).strip() != "batch_managed"
-    }
+    """合并同步映射：启用状态 + 批号/序列号主档列（不被错误 batch_managed 映射挡住）。"""
+    mapping = {str(k): str(v) for k, v in (field_mapping or {}).items() if str(k).strip() and str(v).strip()}
     mapping["sync_is_active"] = "is_active"
+    if "FIsBatchManage" not in mapping:
+        mapping["FIsBatchManage"] = "batch_managed"
     if "FIsSNManage" not in mapping:
         mapping["FIsSNManage"] = "serial_managed"
+    # 苍穹 enablelot 优先于星空 FIsBatchManage（同 dict 内后写覆盖）
+    if "enablelot" not in mapping:
+        mapping["enablelot"] = "batch_managed"
     if "enableserial" not in mapping:
         mapping["enableserial"] = "serial_managed"
     return mapping
@@ -277,8 +281,6 @@ class MaterialSyncService:
 
             result = MasterDataSyncFromSourceOut()
             fetched_total = 0
-            after_filter_total = 0
-            mapped_total = 0
             fetch_had_source_errors = False
             last_source_api_path = ""
             for src in sources:
@@ -292,6 +294,7 @@ class MaterialSyncService:
                 api_uuid = str(src.get("api_uuid") or "").strip() or None
                 api_obj = None
                 org_allowed = None
+                inventory_tracking_by_number: Dict[str, Dict[str, Any]] = {}
                 request_body_override = None
                 request_params_override = None
                 conn = None
@@ -360,6 +363,9 @@ class MaterialSyncService:
                                 fetch_cosmic_material_org_allowed_numbers,
                                 resolve_connector_org_for_material_scope,
                             )
+                            from core.services.integration.kingdee_cosmic_material_inventory_info import (
+                                fetch_cosmic_material_inventory_tracking_by_number,
+                            )
 
                             org = resolve_connector_org_for_material_scope(conn.get_config())
                             if org and org.upper() != "BU-00000":
@@ -375,34 +381,65 @@ class MaterialSyncService:
                                 await emit_sync_progress(
                                     f"管理组织物料使用范围 {len(org_allowed)} 个编码"
                                 )
+                            try:
+                                await emit_sync_progress(
+                                    "拉取物料库存信息（批号/序列号开关）…"
+                                )
+                                inventory_tracking_by_number = (
+                                    await fetch_cosmic_material_inventory_tracking_by_number(
+                                        tenant_id,
+                                        connection_uuid=conn.uuid,
+                                        org_number=org or None,
+                                        active_only=req.active_only,
+                                    )
+                                )
+                                await emit_sync_progress(
+                                    f"库存信息批号/序列号 {len(inventory_tracking_by_number)} 个物料编码"
+                                )
+                            except ValidationError as inv_exc:
+                                fetch_had_source_errors = True
+                                result.errors = (
+                                    [str(inv_exc)]
+                                    + list(getattr(result, "errors", None) or [])
+                                )[:20]
 
                 def transform_raw(rows: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
-                    from core.services.integration.erp_adapters.kingdee_active_rows import (
-                        filter_kingdee_master_rows_active,
-                        stamp_kingdee_sync_is_active,
+                    from core.services.integration.kingdee_cosmic_material_active import (
+                        filter_cosmic_material_rows_active,
+                        is_cosmic_material_row_active,
+                    )
+                    from core.services.integration.kingdee_cosmic_material_inventory_info import (
+                        apply_inventory_tracking_to_material_rows,
                     )
 
-                    path_for_active = last_source_api_path.replace("\\", "/")
-                    out, _skipped = filter_kingdee_master_rows_active(
-                        rows,
-                        api_path=path_for_active,
-                        active_only=req.active_only,
-                        entity="material",
-                    )
+                    out = rows
+                    if req.active_only:
+                        out = filter_cosmic_material_rows_active(out)
                     if org_allowed is not None:
                         from core.services.integration.kingdee_cosmic_material_org_scope import (
                             filter_cosmic_material_rows_by_org_numbers,
                         )
 
                         out = filter_cosmic_material_rows_by_org_numbers(out, org_allowed)
-                    return stamp_kingdee_sync_is_active(out, api_path=path_for_active)
+                    out = apply_inventory_tracking_to_material_rows(
+                        out, inventory_tracking_by_number
+                    )
+                    # 写入 is_active：映射目标列，避免「仅有效」关掉后仍全量标启用
+                    stamped: List[Dict[str, Any]] = []
+                    for row in out:
+                        if not isinstance(row, dict):
+                            continue
+                        item = dict(row)
+                        item["sync_is_active"] = is_cosmic_material_row_active(item)
+                        stamped.append(item)
+                    return stamped
 
                 src_for_fetch = dict(src)
                 src_for_fetch["field_mapping"] = _merge_material_sync_field_mapping(
                     src_for_fetch.get("field_mapping") or {}
                 )
 
-                rows, source_errors, fetched, after_filter = await fetch_mapped_rows_from_sources(
+                rows, source_errors, fetched = await fetch_mapped_rows_from_sources(
                     tenant_id,
                     [src_for_fetch],
                     since=since,
@@ -415,8 +452,6 @@ class MaterialSyncService:
                 if source_errors:
                     fetch_had_source_errors = True
                 fetched_total += fetched
-                after_filter_total += after_filter
-                mapped_total += len(rows)
                 one = await self._upsert_materials(
                     tenant_id,
                     current_user,
@@ -472,42 +507,40 @@ class MaterialSyncService:
                                     f"已将 {pruned} 条不在本次同步范围内的历史同步物料软删除"
                                 )
             await emit_sync_progress(f"字段映射完成，共处理 {fetched_total} 行源数据…")
-            attach_sync_fetch_meta(
-                result,
-                fetched=fetched_total,
-                after_filter=after_filter_total,
-                since=since,
-            )
+            attach_sync_fetch_meta(result, fetched=fetched_total, since=since)
             if prerequisite_errors:
                 result.errors = (prerequisite_errors + list(result.errors))[:20]
-            path_norm = last_source_api_path.replace("\\", "/")
-            if "/bd_material/batchquery" in path_norm:
-                source_empty_detail = (
-                    "源端未返回任何物料行（fetched=0）。"
-                    "云苍穹常见为集团创建物料再分配子公司，物料 batchQuery 的 data 勿写 createorg_number，"
-                    "也勿保留空的 id/number 等勾选未填项；"
-                    "请检查「苍穹查询物料」接口 request_body，或连接器换票后重试。"
-                )
-            elif "executebillquery" in path_norm or path_norm.endswith(".kdsvc"):
-                source_empty_detail = (
-                    "源端未返回任何物料行（fetched=0）。"
-                    "当前同步源是金蝶星空 ExecuteBillQuery（金蝶查询物料），不是苍穹 batchQuery；"
-                    "请确认星空连接器可访问且账套确有已审核未禁用物料。"
-                    "若应从云苍穹同步，请在同步配置中改选「苍穹查询物料」并重新映射 number/name 等字段。"
-                )
-            else:
-                source_empty_detail = None
-            finalize_sync_run_outcome(
-                result,
-                since=since,
-                mapped_count=mapped_total,
-                had_source_errors=fetch_had_source_errors,
-                source_empty_detail=source_empty_detail,
-            )
+            # 已有接口异常时勿再盖空拉诊断文案（否则掩盖 NoneType 等真错）
+            if (
+                since is None
+                and fetched_total == 0
+                and not (result.created or result.updated)
+                and not fetch_had_source_errors
+            ):
+                path_norm = last_source_api_path.replace("\\", "/")
+                if "/bd_material/batchquery" in path_norm:
+                    zero_msg = (
+                        "源端未返回任何物料行（fetched=0）。"
+                        "云苍穹常见为集团创建物料再分配子公司，物料 batchQuery 的 data 勿写 createorg_number，"
+                        "也勿保留空的 id/number 等勾选未填项；"
+                        "请检查「苍穹查询物料」接口 request_body，或连接器换票后重试。"
+                    )
+                elif "executebillquery" in path_norm or path_norm.endswith(".kdsvc"):
+                    zero_msg = (
+                        "源端未返回任何物料行（fetched=0）。"
+                        "当前同步源是金蝶星空 ExecuteBillQuery（金蝶查询物料），不是苍穹 batchQuery；"
+                        "请确认星空连接器可访问且账套确有已审核未禁用物料。"
+                        "若应从云苍穹同步，请在同步配置中改选「苍穹查询物料」并重新映射 number/name 等字段。"
+                    )
+                else:
+                    zero_msg = (
+                        "源端未返回任何物料行（fetched=0）。"
+                        "请检查物料同步绑定的接口、连接器与请求体筛选条件。"
+                    )
+                result.errors = ([zero_msg] + list(result.errors))[:20]
             if binding:
-                wrote = bool(result.created or result.updated)
-                if (result.failed and not wrote) or (
-                    since is None and not wrote and result.empty_reason
+                if (result.failed and not (result.created or result.updated)) or (
+                    since is None and fetched_total == 0 and not (result.created or result.updated)
                 ):
                     await mark_binding_failure(
                         binding,

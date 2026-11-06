@@ -20,13 +20,18 @@ import { DictionarySelect } from '../../../../../components/dictionary-select';
 import { App, Button, Modal, Row, Col } from 'antd';
 import DocumentAttachmentsField from '../../../components/DocumentAttachmentsField';
 import { mapAttachmentsToUploadList, normalizeDocumentAttachments } from '../../../utils/documentAttachments';
-import { UniTable } from '../../../../../components/uni-table';
+import { UniTable, type UniTableRequestMeta } from '../../../../../components/uni-table';
 import CodeField from '../../../../../components/code-field';
 import { ListPageTemplate, FormModalTemplate, MODAL_CONFIG } from '../../../../../components/layout-templates';
 import { useResourcePermissions } from '../../../../../hooks/useResourcePermissions';
 import { useNewShortcut } from '../../../../../hooks/useNewShortcut';
 import { withSingleNewShortcutHint } from '../../../../../utils/globalNewShortcut';
 import { toolApi } from '../../../services/equipment';
+import { useCustomFields } from '../../../../../hooks/useCustomFields';
+import { useCustomFieldsForList } from '../../../../../hooks/useCustomFieldsForList';
+import { CustomFieldsFormSection } from '../../../../../components/custom-fields';
+
+const TOOL_CUSTOM_FIELD_TABLE = 'apps_kuaizhizao_tools';
 import { importInChunksViaPerItemCreate } from '../../../../../utils/chunkedBulkImport';
 import { fetchAllListItems } from '../../../../../utils/fetchAllListPages';
 import {
@@ -184,11 +189,32 @@ const ToolLedgerPage: React.FC = () => {
   const [formInitialValues, setFormInitialValues] = useState<Record<string, any> | undefined>(undefined);
   const formRef = useRef<any>(null);
 
+  const {
+    customFields: toolFormCustomFields,
+    customFieldValues: toolFormCustomFieldValues,
+    loadFieldValues: loadToolFormFieldValues,
+    extractFormValues: extractToolFormValues,
+    saveCustomFieldValues: saveToolCustomFieldValues,
+    resetFieldValues: resetToolFormFieldValues,
+  } = useCustomFields({
+    tableName: TOOL_CUSTOM_FIELD_TABLE,
+    loadWhenOpen: true,
+    open: modalVisible,
+  });
+
+  const {
+    generateCustomFieldColumns: generateToolCustomFieldColumns,
+    enrichRecordsWithCustomFields: enrichToolRecordsWithCustomFields,
+  } = useCustomFieldsForList<Tool>({ tableName: TOOL_CUSTOM_FIELD_TABLE });
+
+  const toolCustomFieldColumns = generateToolCustomFieldColumns();
+
   /** 参考销售订单：先打开弹窗，再让 CodeField 自动生成编号 */
   const handleCreate = () => {
     setIsEdit(false);
     setCurrentTool(null);
     setFormInitialValues(undefined);
+    resetToolFormFieldValues();
     setModalVisible(true);
   };
   useNewShortcut(handleCreate);
@@ -206,6 +232,8 @@ const ToolLedgerPage: React.FC = () => {
       const detail = await toolApi.get(record.uuid);
       setIsEdit(true);
       setCurrentTool(detail);
+      const fieldFormValues =
+        detail.id != null ? await loadToolFormFieldValues(detail.id) : {};
       setFormInitialValues({
         code: detail.code,
         name: detail.name,
@@ -227,6 +255,7 @@ const ToolLedgerPage: React.FC = () => {
         calibration_period: detail.calibration_period,
         description: detail.description,
         attachments: mapAttachmentsToUploadList(detail.attachments),
+        ...fieldFormValues,
       });
       setModalVisible(true);
     } catch (error) {
@@ -266,22 +295,33 @@ const ToolLedgerPage: React.FC = () => {
 
   const handleSubmit = async (values: any) => {
     try {
+      const { customData, standardValues } = extractToolFormValues(values);
       const data = {
-        ...values,
-        purchase_date: toApiDateString(values.purchase_date) ?? null,
-        inbound_date: toApiDateString(values.inbound_date) ?? null,
-        warranty_expiry: toApiDateString(values.warranty_expiry) ?? null,
-        attachments: normalizeDocumentAttachments(values.attachments),
+        ...standardValues,
+        purchase_date: toApiDateString(standardValues.purchase_date) ?? null,
+        inbound_date: toApiDateString(standardValues.inbound_date) ?? null,
+        warranty_expiry: toApiDateString(standardValues.warranty_expiry) ?? null,
+        attachments: normalizeDocumentAttachments(standardValues.attachments),
       };
       const editedUuid = isEdit ? currentTool?.uuid : undefined;
       if (isEdit && editedUuid) {
         await toolApi.update(editedUuid, data);
         messageApi.success(t('app.kuaizhizao.toolLedger.updateSuccess'));
+        const updated = await toolApi.get(editedUuid);
+        if (updated?.id != null) {
+          await saveToolCustomFieldValues(updated.id, customData);
+        }
       } else {
-        await toolApi.create(data);
+        const created = await toolApi.create(data);
+        if (created?.id != null) {
+          await saveToolCustomFieldValues(created.id, customData);
+        }
         messageApi.success(t('app.kuaizhizao.toolLedger.createSuccess'));
       }
       setModalVisible(false);
+      setCurrentTool(null);
+      formRef.current?.resetFields();
+      resetToolFormFieldValues();
       actionRef.current?.reload();
     } catch (error: any) {
       messageApi.error(error.message || t('common.operationFailed'));
@@ -470,6 +510,7 @@ const ToolLedgerPage: React.FC = () => {
       render: (_, r) => (r.total_usage_count != null ? String(r.total_usage_count) : '-'),
     },
     ...buildDocumentAuditColumns<Record<string, unknown>>(t),
+    ...toolCustomFieldColumns,
     {
       title: t('common.actions'),
       key: 'option',
@@ -496,7 +537,7 @@ const ToolLedgerPage: React.FC = () => {
         }),
     },
   ], SALES_DOC_LIST_FIELD_RANK),
-  [t, activeStatusValueEnum, toolStatusValueEnum, perms, handleDetail],
+  [t, activeStatusValueEnum, toolStatusValueEnum, perms, handleDetail, toolCustomFieldColumns],
   );
 
   return (
@@ -518,7 +559,7 @@ const ToolLedgerPage: React.FC = () => {
             onClick: () => void handleDetail(record),
             style: { cursor: 'pointer' },
           })}
-          request={async (params, sort, _filter, searchFormValues) => {
+          request={async (params, sort, _filter, searchFormValues, meta?: UniTableRequestMeta) => {
             try {
               const listParams = resolveLedgerListParams(searchFormValues, sort);
               const response = await toolApi.list({
@@ -527,8 +568,12 @@ const ToolLedgerPage: React.FC = () => {
                 ...listParams,
               });
               const { data, total } = normalizeEquipmentListResponse(response);
+              const enriched =
+                meta?.purpose === 'prefetch'
+                  ? (data as Tool[])
+                  : await enrichToolRecordsWithCustomFields(data as Tool[]);
               return {
-                data: data as Tool[],
+                data: enriched,
                 success: true,
                 total,
               };
@@ -690,6 +735,7 @@ const ToolLedgerPage: React.FC = () => {
         onClose={() => {
           setModalVisible(false);
           setCurrentTool(null);
+          resetToolFormFieldValues();
         }}
         onFinish={handleSubmit}
         isEdit={isEdit}
@@ -807,6 +853,12 @@ const ToolLedgerPage: React.FC = () => {
           <Col span={24}>
             <DocumentAttachmentsField category="tool_ledger_attachments" />
           </Col>
+          <CustomFieldsFormSection
+            customFields={toolFormCustomFields}
+            customFieldValues={toolFormCustomFieldValues}
+            gridColumns={2}
+            embedInParentRow
+          />
           <Col span={24}>
             <ProFormTextArea name="description" label={t('common.remark')} placeholder={t('app.kuaizhizao.toolLedger.phDescription')} fieldProps={{ rows: 2 }} />
           </Col>

@@ -429,6 +429,7 @@ function renderInboundDetailSerialCell(t: (key: string, options?: { count?: numb
 const PURCHASE_RECEIPT_CUSTOM_FIELD_TABLE = 'apps_kuaizhizao_purchase_receipts';
 const PRODUCTION_RETURN_CUSTOM_FIELD_TABLE = 'apps_kuaizhizao_production_returns';
 const FINISHED_GOODS_RECEIPT_CUSTOM_FIELD_TABLE = 'apps_kuaizhizao_finished_goods_receipts';
+const SEMI_FINISHED_GOODS_RECEIPT_CUSTOM_FIELD_TABLE = 'apps_kuaizhizao_semi_finished_goods_receipts';
 
 /** 列表行状态（兼容大小写/空格） */
 function inboundRowStatus(record: InboundOrder): string {
@@ -713,6 +714,14 @@ const InboundPage: React.FC<InboundHubPageProps> = ({
     resetDetailFieldValues: resetFinishedGoodsReceiptDetailFieldValues,
   } = useCustomFieldsForList<InboundOrder>({ tableName: FINISHED_GOODS_RECEIPT_CUSTOM_FIELD_TABLE });
 
+  const {
+    customFields: semiFinishedGoodsReceiptListCustomFields,
+    enrichRecordsWithCustomFields: enrichSemiFinishedGoodsReceiptRecordsWithCustomFields,
+    customFieldValues: semiFinishedGoodsReceiptDetailCustomFieldValues,
+    loadFieldValuesForDetail: loadSemiFinishedGoodsReceiptFieldValuesForDetail,
+    resetDetailFieldValues: resetSemiFinishedGoodsReceiptDetailFieldValues,
+  } = useCustomFieldsForList<InboundOrder>({ tableName: SEMI_FINISHED_GOODS_RECEIPT_CUSTOM_FIELD_TABLE });
+
   const inboundHubCustomFieldColumns = useMemo(
     () =>
       buildHubMergedCustomFieldColumns<InboundOrder>(
@@ -720,6 +729,7 @@ const InboundPage: React.FC<InboundHubPageProps> = ({
           { docTypes: ['purchase'], customFields: purchaseReceiptListCustomFields },
           { docTypes: ['production_return'], customFields: productionReturnListCustomFields },
           { docTypes: ['finished_goods'], customFields: finishedGoodsReceiptListCustomFields },
+          { docTypes: ['semi_finished_goods'], customFields: semiFinishedGoodsReceiptListCustomFields },
         ],
         'receipt_type',
         [t('app.kuaizhizao.warehouseInbound.field.documentDate')],
@@ -728,6 +738,7 @@ const InboundPage: React.FC<InboundHubPageProps> = ({
       purchaseReceiptListCustomFields,
       productionReturnListCustomFields,
       finishedGoodsReceiptListCustomFields,
+      semiFinishedGoodsReceiptListCustomFields,
       t,
     ],
   );
@@ -826,6 +837,8 @@ const InboundPage: React.FC<InboundHubPageProps> = ({
           await loadProductionReturnFieldValuesForDetail(record.id);
         } else if (record.receipt_type === 'finished_goods' && record.id != null) {
           await loadFinishedGoodsReceiptFieldValuesForDetail(record.id);
+        } else if (record.receipt_type === 'semi_finished_goods' && record.id != null) {
+          await loadSemiFinishedGoodsReceiptFieldValuesForDetail(record.id);
         }
         if (loadSeq !== inboundDetailLoadSeqRef.current) return;
       }
@@ -2101,6 +2114,21 @@ const InboundPage: React.FC<InboundHubPageProps> = ({
         />,
       );
     }
+    if (
+      currentOrder.receipt_type === 'semi_finished_goods' &&
+      hasCustomFieldsDetailContent(
+        semiFinishedGoodsReceiptListCustomFields,
+        semiFinishedGoodsReceiptDetailCustomFieldValues,
+      )
+    ) {
+      nodes.push(
+        <CustomFieldsDetailSection
+          key="semi-finished-goods-custom-fields"
+          customFields={semiFinishedGoodsReceiptListCustomFields}
+          customFieldValues={semiFinishedGoodsReceiptDetailCustomFieldValues}
+        />,
+      );
+    }
     if (currentOrder.receipt_type === 'purchase' && currentOrder.id) {
       nodes.push(
         <div key="iqc" style={{ marginTop: nodes.length > 0 ? 16 : undefined }}>
@@ -2167,6 +2195,8 @@ const InboundPage: React.FC<InboundHubPageProps> = ({
     productionReturnListCustomFields,
     purchaseReceiptDetailCustomFieldValues,
     purchaseReceiptListCustomFields,
+    semiFinishedGoodsReceiptDetailCustomFieldValues,
+    semiFinishedGoodsReceiptListCustomFields,
     t,
   ]);
 
@@ -2306,6 +2336,9 @@ const InboundPage: React.FC<InboundHubPageProps> = ({
                 enrichFinishedGoodsReceiptRecordsWithCustomFields: skipEnrich
                   ? passthrough
                   : enrichFinishedGoodsReceiptRecordsWithCustomFields,
+                enrichSemiFinishedGoodsReceiptRecordsWithCustomFields: skipEnrich
+                  ? passthrough
+                  : enrichSemiFinishedGoodsReceiptRecordsWithCustomFields,
                 enrichProductionReturnRecordsWithCustomFields: skipEnrich
                   ? passthrough
                   : enrichProductionReturnRecordsWithCustomFields,
@@ -2443,6 +2476,7 @@ const InboundPage: React.FC<InboundHubPageProps> = ({
           resetPurchaseReceiptDetailFieldValues();
           resetProductionReturnDetailFieldValues();
           resetFinishedGoodsReceiptDetailFieldValues();
+          resetSemiFinishedGoodsReceiptDetailFieldValues();
         }}
         extra={
           currentOrder ? (

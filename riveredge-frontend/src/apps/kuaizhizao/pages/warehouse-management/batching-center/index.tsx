@@ -61,8 +61,11 @@ import { useTranslation } from 'react-i18next';
 import dayjs from 'dayjs';
 import { resolveKuaizhizaoDocumentAction } from '../../../constants/documentActionRegistry';
 import { buildWorkOrderLifecycleValueEnum, translateWorkOrderLifecycleStatus } from '../../../utils/workOrderLifecycle';
+import { useCustomFields } from '../../../../../hooks/useCustomFields';
+import { CustomFieldsFormSection } from '../../../../../components/custom-fields';
 
 const MATERIAL_CENTER_RESOURCE = 'kuaizhizao:warehouse-management-batching-center';
+const BATCHING_ORDER_CUSTOM_FIELD_TABLE = 'apps_kuaizhizao_batching_orders';
 
 interface PullWorkOrderCandidate {
   id: number;
@@ -139,6 +142,18 @@ const BatchingCenterPage: React.FC = () => {
   const [detailData, setDetailData] = useState<Record<string, unknown> | null>(null);
   const formRef = useRef<any>(null);
   const defaultBatchingItem = { material_id: undefined, material_code: '', material_name: '', material_unit: '', required_quantity: 1 };
+
+  const {
+    customFields: batchingFormCustomFields,
+    customFieldValues: batchingFormCustomFieldValues,
+    extractFormValues: extractBatchingFormValues,
+    saveCustomFieldValues: saveBatchingCustomFieldValues,
+    resetFieldValues: resetBatchingFormFieldValues,
+  } = useCustomFields({
+    tableName: BATCHING_ORDER_CUSTOM_FIELD_TABLE,
+    loadWhenOpen: true,
+    open: createModalVisible,
+  });
 
   const appendBatchingItemsFromMaterials = useCallback(
     (selected: Material[]) => {
@@ -228,27 +243,28 @@ const BatchingCenterPage: React.FC = () => {
 
   const handleCreateSubmit = async (values: any) => {
     try {
-      if (values.create_mode === 'from_work_order') {
+      const { standardValues, customData } = extractBatchingFormValues(values);
+      if (standardValues.create_mode === 'from_work_order') {
         pullFromWorkOrderQuery.openModal();
         return;
       }
-      const items = values.items || [];
+      const items = standardValues.items || [];
       if (items.length === 0) {
         messageApi.error(t('app.kuaizhizao.batchingCenter.manualNeedItems'));
         throw new Error(t('app.kuaizhizao.batchingCenter.manualNeedItems'));
       }
-      if (!values.target_warehouse_id) {
+      if (!standardValues.target_warehouse_id) {
         messageApi.error(t('app.kuaizhizao.batchingCenter.selectTargetLineSideWarehouse'));
         throw new Error(t('app.kuaizhizao.batchingCenter.selectTargetLineSideWarehouse'));
       }
       const orderData: any = {
-        warehouse_id: values.warehouse_id,
-        warehouse_name: values._warehouse_name || '',
-        target_warehouse_id: values.target_warehouse_id,
-        target_warehouse_name: values._target_warehouse_name || '',
-        batching_date: toApiDateTimeString(values.batching_date) ?? nowSiteDateTimeString(),
-        remarks: values.remarks,
-        attachments: normalizeDocumentAttachments(values.attachments),
+        warehouse_id: standardValues.warehouse_id,
+        warehouse_name: standardValues._warehouse_name || '',
+        target_warehouse_id: standardValues.target_warehouse_id,
+        target_warehouse_name: standardValues._target_warehouse_name || '',
+        batching_date: toApiDateTimeString(standardValues.batching_date) ?? nowSiteDateTimeString(),
+        remarks: standardValues.remarks,
+        attachments: normalizeDocumentAttachments(standardValues.attachments),
       };
       const itemPayload = items.map((it: any) => ({
         material_id: it.material_id,
@@ -257,11 +273,16 @@ const BatchingCenterPage: React.FC = () => {
         unit: it.material_unit || '',
         ...pickDocumentLineDualQuantityFields(it as Record<string, unknown>),
         required_quantity: Number(it.required_quantity) || 0,
-        warehouse_id: values.warehouse_id,
-        warehouse_name: values._warehouse_name || '',
+        warehouse_id: standardValues.warehouse_id,
+        warehouse_name: standardValues._warehouse_name || '',
       }));
-      await batchingOrderApi.create({ ...orderData, items: itemPayload });
+      const created = await batchingOrderApi.create({ ...orderData, items: itemPayload });
+      const recordId = Number((created as { id?: number })?.id ?? 0);
+      if (recordId > 0 && Object.keys(customData).length > 0) {
+        await saveBatchingCustomFieldValues(recordId, customData);
+      }
       messageApi.success(t('app.kuaizhizao.batchingCenter.createSuccess'));
+      resetBatchingFormFieldValues();
       setCreateModalVisible(false);
       formRef.current?.resetFields();
       bumpBatchingList();
@@ -371,6 +392,7 @@ const BatchingCenterPage: React.FC = () => {
         onClose={() => {
           setCreateModalVisible(false);
           formRef.current?.resetFields();
+          resetBatchingFormFieldValues();
         }}
         onFinish={handleCreateSubmit}
         formRef={formRef}
@@ -565,6 +587,11 @@ const BatchingCenterPage: React.FC = () => {
                   </Col>
                   <Col span={12} />
                 </Row>
+                <CustomFieldsFormSection
+                  customFields={batchingFormCustomFields}
+                  customFieldValues={batchingFormCustomFieldValues}
+                  gridColumns={2}
+                />
                 <DocumentAttachmentsField category="batching_order_attachments" />
                 <ProFormTextArea
                   name="remarks"

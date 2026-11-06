@@ -26,6 +26,11 @@ import {
 } from '../../sales-management/shared/documentFieldAlignment';
 import type { QmsSystemDocument } from '../../../services/quality-qms';
 import { QMS_DOC_STATUS_OPTIONS, QMS_DOC_TYPE_OPTIONS } from '../qms/qmsMeta';
+import {
+  CustomFieldsDetailSection,
+  hasCustomFieldsDetailContent,
+} from '../../../../../components/custom-fields';
+import type { CustomField } from '../../../../../services/customField';
 
 export type SystemDocumentDetailDrawerProps = {
   open: boolean;
@@ -37,6 +42,8 @@ export type SystemDocumentDetailDrawerProps = {
   canUpdate?: boolean;
   onEdit?: (doc: QmsSystemDocument) => void;
   standardLabel?: (standardId: number | null | undefined) => string;
+  customFields?: CustomField[];
+  customFieldValues?: Record<string, any>;
 };
 
 const SystemDocumentDetailDrawer: React.FC<SystemDocumentDetailDrawerProps> = ({
@@ -49,6 +56,8 @@ const SystemDocumentDetailDrawer: React.FC<SystemDocumentDetailDrawerProps> = ({
   canUpdate = false,
   onEdit,
   standardLabel,
+  customFields = [],
+  customFieldValues = {},
 }) => {
   const { t } = useTranslation();
 
@@ -220,11 +229,21 @@ const SystemDocumentDetailDrawer: React.FC<SystemDocumentDetailDrawerProps> = ({
       }
       basic={
         contentReady ? (
-          <Descriptions
-            column={detailDrawerBasicColumn(false)}
-            size="small"
-            items={detailItems}
-          />
+          <>
+            <Descriptions
+              column={detailDrawerBasicColumn(false)}
+              size="small"
+              items={detailItems}
+            />
+            {hasCustomFieldsDetailContent(customFields, customFieldValues) ? (
+              <div style={{ marginTop: 16 }}>
+                <CustomFieldsDetailSection
+                  customFields={customFields}
+                  customFieldValues={customFieldValues}
+                />
+              </div>
+            ) : null}
+          </>
         ) : undefined
       }
       afterBasicTitle={t('components.documentAttachments.label')}

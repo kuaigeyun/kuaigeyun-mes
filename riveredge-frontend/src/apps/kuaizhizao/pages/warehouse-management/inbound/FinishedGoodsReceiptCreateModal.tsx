@@ -70,8 +70,12 @@ import {
   displayItemsToUsers,
   normalizeUserDisplayName,
 } from '../../../../../utils/userDisplay';
+import { useCustomFields } from '../../../../../hooks/useCustomFields';
+import { CustomFieldsFormSection } from '../../../../../components/custom-fields';
 
 const INBOUND_HOST_RESOURCE = 'kuaizhizao:inbound';
+const FINISHED_GOODS_RECEIPT_CUSTOM_FIELD_TABLE = 'apps_kuaizhizao_finished_goods_receipts';
+const SEMI_FINISHED_GOODS_RECEIPT_CUSTOM_FIELD_TABLE = 'apps_kuaizhizao_semi_finished_goods_receipts';
 
 const defaultLineItem = {
   receipt_quantity: 1,
@@ -314,6 +318,45 @@ export const FinishedGoodsReceiptCreateModal: React.FC<FinishedGoodsReceiptCreat
   const [formLoading, setFormLoading] = useState(false);
   const editingId = open && receiptId != null && Number(receiptId) > 0 ? Number(receiptId) : null;
 
+  const {
+    customFields: finishedFormCustomFields,
+    customFieldValues: finishedFormCustomFieldValues,
+    loadFieldValues: loadFinishedFormFieldValues,
+    extractFormValues: extractFinishedFormValues,
+    saveCustomFieldValues: saveFinishedCustomFieldValues,
+    resetFieldValues: resetFinishedFormFieldValues,
+  } = useCustomFields({
+    tableName: FINISHED_GOODS_RECEIPT_CUSTOM_FIELD_TABLE,
+    loadWhenOpen: true,
+    open: open && receiptKind === 'finished_goods',
+  });
+
+  const {
+    customFields: semiFormCustomFields,
+    customFieldValues: semiFormCustomFieldValues,
+    loadFieldValues: loadSemiFormFieldValues,
+    extractFormValues: extractSemiFormValues,
+    saveCustomFieldValues: saveSemiCustomFieldValues,
+    resetFieldValues: resetSemiFormFieldValues,
+  } = useCustomFields({
+    tableName: SEMI_FINISHED_GOODS_RECEIPT_CUSTOM_FIELD_TABLE,
+    loadWhenOpen: true,
+    open: open && receiptKind === 'semi_finished_goods',
+  });
+
+  const activeFormCustomFields =
+    receiptKind === 'semi_finished_goods' ? semiFormCustomFields : finishedFormCustomFields;
+  const activeFormCustomFieldValues =
+    receiptKind === 'semi_finished_goods' ? semiFormCustomFieldValues : finishedFormCustomFieldValues;
+  const extractActiveFormValues =
+    receiptKind === 'semi_finished_goods' ? extractSemiFormValues : extractFinishedFormValues;
+  const saveActiveCustomFieldValues =
+    receiptKind === 'semi_finished_goods' ? saveSemiCustomFieldValues : saveFinishedCustomFieldValues;
+  const resetActiveFormFieldValues =
+    receiptKind === 'semi_finished_goods' ? resetSemiFormFieldValues : resetFinishedFormFieldValues;
+  const loadActiveFormFieldValues =
+    receiptKind === 'semi_finished_goods' ? loadSemiFormFieldValues : loadFinishedFormFieldValues;
+
   const defaultPerson = useMemo(() => {
     if (!currentUser) return { id: undefined as number | undefined, name: '' };
     const id = currentUser.id != null && currentUser.id > 0 ? Number(currentUser.id) : undefined;
@@ -381,13 +424,14 @@ export const FinishedGoodsReceiptCreateModal: React.FC<FinishedGoodsReceiptCreat
 
   const resetForm = useCallback(() => {
     formRef.current?.resetFields();
+    resetActiveFormFieldValues();
     formRef.current?.setFieldsValue({
       items: [{ ...defaultLineItem }],
       receipt_time: dayjs(),
       receiver_id: defaultPerson.id,
       receiver_name: defaultPerson.name,
     });
-  }, [defaultPerson]);
+  }, [defaultPerson, resetActiveFormFieldValues]);
 
   useEffect(() => {
     if (!open) {
@@ -461,6 +505,11 @@ export const FinishedGoodsReceiptCreateModal: React.FC<FinishedGoodsReceiptCreat
           notes: String(detail.notes ?? ''),
           items,
         });
+        const fieldFormValues = await loadActiveFormFieldValues(editingId);
+        if (cancelled) return;
+        if (fieldFormValues) {
+          formRef.current?.setFieldsValue(fieldFormValues);
+        }
         await Promise.all(
           items.map(async (row, index) => {
             const materialId = Number(row.material_id);
@@ -483,7 +532,16 @@ export const FinishedGoodsReceiptCreateModal: React.FC<FinishedGoodsReceiptCreat
     return () => {
       cancelled = true;
     };
-  }, [editingId, messageApi, open, receiptKind, resetForm, syncLineMaterialTracking, t]);
+  }, [
+    editingId,
+    loadActiveFormFieldValues,
+    messageApi,
+    open,
+    receiptKind,
+    resetForm,
+    syncLineMaterialTracking,
+    t,
+  ]);
 
   const [generatingBatchIdx, setGeneratingBatchIdx] = useState<number | null>(null);
   const [generatingSerialIdx, setGeneratingSerialIdx] = useState<number | null>(null);
@@ -716,7 +774,8 @@ export const FinishedGoodsReceiptCreateModal: React.FC<FinishedGoodsReceiptCreat
   ]);
 
   const handleFinish = async (values: Record<string, unknown>) => {
-    const items = normalizeFormListItems<Record<string, unknown>>(values.items);
+    const { standardValues, customData } = extractActiveFormValues(values);
+    const items = normalizeFormListItems<Record<string, unknown>>(standardValues.items);
     const validItems = items.filter(
       (it) => it.material_id && (Number(it.receipt_quantity) || 0) > 0,
     );
@@ -807,13 +866,14 @@ export const FinishedGoodsReceiptCreateModal: React.FC<FinishedGoodsReceiptCreat
       warehouse_name: headerWhName,
       status: '待入库',
       total_quantity: totalQty,
-      receiver_id: values.receiver_id != null ? Number(values.receiver_id) : undefined,
-      receiver_name: String(values.receiver_name ?? '').trim() || undefined,
+      receiver_id: standardValues.receiver_id != null ? Number(standardValues.receiver_id) : undefined,
+      receiver_name: String(standardValues.receiver_name ?? '').trim() || undefined,
       receipt_time:
-        values.receipt_time && typeof (values.receipt_time as { format?: unknown }).format === 'function'
-          ? toApiBusinessDocumentDateTime(values.receipt_time as dayjs.Dayjs)
+        standardValues.receipt_time
+        && typeof (standardValues.receipt_time as { format?: unknown }).format === 'function'
+          ? toApiBusinessDocumentDateTime(standardValues.receipt_time as dayjs.Dayjs)
           : undefined,
-      notes: String(values.notes ?? '').trim() || undefined,
+      notes: String(standardValues.notes ?? '').trim() || undefined,
       items: validItems.map((it) => {
         const qty = Number(it.receipt_quantity) || 0;
         const lineWhId = Number(it.warehouse_id) || headerWhId;
@@ -845,21 +905,28 @@ export const FinishedGoodsReceiptCreateModal: React.FC<FinishedGoodsReceiptCreat
     };
 
     try {
+      let recordId = editingId ?? 0;
       if (receiptKind === 'semi_finished_goods') {
         if (editingId) {
           await warehouseApi.semiFinishedGoodsReceipt.update(String(editingId), payload);
           messageApi.success(t('common.updateSuccess'));
         } else {
-          await warehouseApi.semiFinishedGoodsReceipt.create(payload);
+          const created = await warehouseApi.semiFinishedGoodsReceipt.create(payload);
+          recordId = Number((created as { id?: number })?.id ?? 0);
           messageApi.success(t('app.kuaizhizao.warehouseInbound.msg.semiFinishedGoodsBlankCreated'));
         }
       } else if (editingId) {
         await warehouseApi.finishedGoodsReceipt.update(String(editingId), payload);
         messageApi.success(t('common.updateSuccess'));
       } else {
-        await warehouseApi.finishedGoodsReceipt.create(payload);
+        const created = await warehouseApi.finishedGoodsReceipt.create(payload);
+        recordId = Number((created as { id?: number })?.id ?? 0);
         messageApi.success(t('app.kuaizhizao.warehouseInbound.msg.finishedGoodsBlankCreated'));
       }
+      if (recordId > 0) {
+        await saveActiveCustomFieldValues(recordId, customData);
+      }
+      resetActiveFormFieldValues();
       onSuccess?.();
       onClose();
     } catch (error: unknown) {
@@ -892,7 +959,10 @@ export const FinishedGoodsReceiptCreateModal: React.FC<FinishedGoodsReceiptCreat
       loading={formLoading}
       isEdit={editingId != null}
       onOpenChange={(visible) => {
-        if (!visible) onClose();
+        if (!visible) {
+          resetActiveFormFieldValues();
+          onClose();
+        }
       }}
       onFinish={handleFinish}
       destroyOnHidden
@@ -922,6 +992,12 @@ export const FinishedGoodsReceiptCreateModal: React.FC<FinishedGoodsReceiptCreat
             fieldProps={{ style: { width: '100%' } }}
           />
         </Col>
+        <CustomFieldsFormSection
+          customFields={activeFormCustomFields}
+          customFieldValues={activeFormCustomFieldValues}
+          gridColumns={2}
+          embedInParentRow
+        />
       </Row>
 
       <UniTableDetail

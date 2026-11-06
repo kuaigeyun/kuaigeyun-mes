@@ -108,6 +108,13 @@ import {
   hasDocumentAttachments,
 } from '../../../components/DocumentAttachmentsReadonly';
 import { DocumentApprovalRecordsPane } from '../../../components/DocumentApprovalRecordsPane';
+import { useCustomFields } from '../../../../../hooks/useCustomFields';
+import { useCustomFieldsForList } from '../../../../../hooks/useCustomFieldsForList';
+import {
+  CustomFieldsFormSection,
+  CustomFieldsDetailSection,
+  hasCustomFieldsDetailContent,
+} from '../../../../../components/custom-fields';
 import {
   isSystemDocumentAttachment,
   mapAttachmentsToUploadList,
@@ -146,6 +153,7 @@ import {
 type PullPurchaseRequisitionCandidate = PurchaseRequisitionPullLine;
 
 const PURCHASE_INQUIRY_RESOURCE = 'kuaizhizao:purchase-inquiry';
+const PURCHASE_INQUIRY_CUSTOM_FIELD_TABLE = 'apps_kuaizhizao_purchase_inquiries';
 
 type PurchaseInquiryItemRow = PurchaseInquiryItem & {
   _rowKey: string;
@@ -204,6 +212,30 @@ const PurchaseInquiriesPage: React.FC = () => {
   const [editItems, setEditItems] = useState<PurchaseInquiryItem[]>([]);
   const [editVendors, setEditVendors] = useState<PurchaseInquiryVendor[]>([]);
   const [editingId, setEditingId] = useState<number | null>(null);
+
+  const {
+    customFields: purchaseInquiryFormCustomFields,
+    customFieldValues: purchaseInquiryFormCustomFieldValues,
+    loadFieldValues: loadPurchaseInquiryFormFieldValues,
+    extractFormValues: extractPurchaseInquiryFormValues,
+    saveCustomFieldValues: savePurchaseInquiryCustomFieldValues,
+    resetFieldValues: resetPurchaseInquiryFormFieldValues,
+  } = useCustomFields({
+    tableName: PURCHASE_INQUIRY_CUSTOM_FIELD_TABLE,
+    loadWhenOpen: true,
+    open: editOpen,
+  });
+  const {
+    customFields: purchaseInquiryListCustomFields,
+    generateCustomFieldColumns: generatePurchaseInquiryCustomFieldColumns,
+    enrichRecordsWithCustomFields: enrichPurchaseInquiryRecordsWithCustomFields,
+    customFieldValues: purchaseInquiryDetailCustomFieldValues,
+    loadFieldValuesForDetail: loadPurchaseInquiryFieldValuesForDetail,
+    resetDetailFieldValues: resetPurchaseInquiryDetailFieldValues,
+  } = useCustomFieldsForList<PurchaseInquiry>({
+    tableName: PURCHASE_INQUIRY_CUSTOM_FIELD_TABLE,
+  });
+  const purchaseInquiryCustomFieldColumns = generatePurchaseInquiryCustomFieldColumns();
   const [quoteOpen, setQuoteOpen] = useState(false);
   const [quoteForm] = Form.useForm();
   const [pendingQuoteFormValues, setPendingQuoteFormValues] = useState<Record<string, unknown> | null>(null);
@@ -293,6 +325,9 @@ const PurchaseInquiriesPage: React.FC = () => {
     const full = await getPurchaseInquiry(record.id!);
     setDetail(full);
     setDetailOpen(true);
+    if (full.id != null) {
+      await loadPurchaseInquiryFieldValuesForDetail(full.id);
+    }
   };
 
   const openEdit = async (record: PurchaseInquiry) => {
@@ -331,30 +366,31 @@ const PurchaseInquiriesPage: React.FC = () => {
 
   const handleSaveEdit = async () => {
     const values = await editForm.validateFields();
-    const taxRatePercent = Number(values.tax_rate_percent);
+    const { customData, standardValues } = extractPurchaseInquiryFormValues(values, editForm);
+    const taxRatePercent = Number(standardValues.tax_rate_percent);
     const payload = {
-      inquiry_name: values.inquiry_name,
-      inquiry_date: values.inquiry_date?.format('YYYY-MM-DD'),
-      quote_deadline: values.quote_deadline?.format('YYYY-MM-DD'),
-      demand_party_id: values.demand_party_id,
-      demand_party_name: values.demand_party_name,
-      buyer_id: values.buyer_id,
-      buyer_name: values.buyer_name,
-      buyer_phone: values.buyer_phone,
+      inquiry_name: standardValues.inquiry_name,
+      inquiry_date: standardValues.inquiry_date?.format?.('YYYY-MM-DD') ?? standardValues.inquiry_date,
+      quote_deadline: standardValues.quote_deadline?.format?.('YYYY-MM-DD') ?? standardValues.quote_deadline,
+      demand_party_id: standardValues.demand_party_id,
+      demand_party_name: standardValues.demand_party_name,
+      buyer_id: standardValues.buyer_id,
+      buyer_name: standardValues.buyer_name,
+      buyer_phone: standardValues.buyer_phone,
       ...resolvePurchaseDepartmentPayload(
-        values.department_id,
+        standardValues.department_id,
         resolveDepartmentName,
-        values.department_name,
+        standardValues.department_name,
       ),
-      currency: values.currency || 'CNY',
-      exchange_rate: values.exchange_rate ?? 1,
-      invoice_type: values.invoice_type,
+      currency: standardValues.currency || 'CNY',
+      exchange_rate: standardValues.exchange_rate ?? 1,
+      invoice_type: standardValues.invoice_type,
       tax_rate: Number.isFinite(taxRatePercent) ? taxRatePercent / 100 : 0,
-      payment_method: values.payment_method,
-      payment_terms: values.payment_terms,
-      trade_mode: values.trade_mode,
-      notes: values.notes,
-      attachments: normalizeDocumentAttachments(values.attachments),
+      payment_method: standardValues.payment_method,
+      payment_terms: standardValues.payment_terms,
+      trade_mode: standardValues.trade_mode,
+      notes: standardValues.notes,
+      attachments: normalizeDocumentAttachments(standardValues.attachments),
       items: editItems.map((item) => ({
         material_id: item.material_id!,
         material_code: item.material_code!,
@@ -376,8 +412,10 @@ const PurchaseInquiriesPage: React.FC = () => {
         notes: v.notes,
       })),
     };
+    let inquiryId: number | undefined;
     if (editingId) {
       await updatePurchaseInquiry(editingId, payload);
+      inquiryId = editingId;
       message.success(t('common.updateSuccess'));
     } else {
       const flowExtras = documentFlowSubmitExtrasRef.current;
@@ -386,10 +424,19 @@ const PurchaseInquiriesPage: React.FC = () => {
       if (flowExtras) {
         documentFlowSubmitExtrasRef.current = null;
       }
+      inquiryId = doc.id;
       message.success(t('app.kuaizhizao.purchaseInquiry.created', { code: doc.inquiry_code }));
+    }
+    if (inquiryId != null) {
+      try {
+        await savePurchaseInquiryCustomFieldValues(inquiryId, customData);
+      } catch {
+        message.error(t('app.kuaizhizao.quality.common.messages.inspectCustomFieldsSaveFailed'));
+      }
     }
     setEditOpen(false);
     setPendingEditFormValues(null);
+    resetPurchaseInquiryFormFieldValues();
     actionRef.current?.reload();
   };
 
@@ -941,6 +988,7 @@ const PurchaseInquiriesPage: React.FC = () => {
         <ListUniLifecycleCell lifecycle={getPurchaseInquiryLifecycle(record as Record<string, unknown>)} />
       ),
     },
+    ...purchaseInquiryCustomFieldColumns,
     {
       title: t('common.actions'),
       key: 'option',
@@ -1052,7 +1100,7 @@ const PurchaseInquiriesPage: React.FC = () => {
       },
     },
   ], SALES_DOC_LIST_FIELD_RANK),
-    [auditEnabled, detail, detailOpen, message, modal, openCompare, purchaseInquiryAuditColumn, purchaseInquiryLifecycleValueEnum, purchaseInquiryPerms.canDelete, purchaseInquiryPerms.canUpdate, resolveInquiryPushPercent, t],
+    [auditEnabled, detail, detailOpen, message, modal, openCompare, purchaseInquiryAuditColumn, purchaseInquiryCustomFieldColumns, purchaseInquiryLifecycleValueEnum, purchaseInquiryPerms.canDelete, purchaseInquiryPerms.canUpdate, resolveInquiryPushPercent, t],
   );
 
   const detailTableColumns: ProColumns<PurchaseInquiryItemRow>[] = useMemo(
@@ -1174,7 +1222,8 @@ const PurchaseInquiriesPage: React.FC = () => {
         searchFormValues,
       ) as Parameters<typeof listPurchaseInquiries>[0];
       const list = await listPurchaseInquiries(apiParams);
-      const inquiries = list.data ?? [];
+      const rawInquiries = list.data ?? [];
+      const inquiries = await enrichPurchaseInquiryRecordsWithCustomFields(rawInquiries);
       // 行缓存唯一真源：onTableDataChange（prefetch 会走本 request，禁止在此覆盖）
       if (dataViewModeRef.current === 'order') {
         return { data: inquiries, success: true, total: list.total ?? inquiries.length };
@@ -1212,7 +1261,7 @@ const PurchaseInquiriesPage: React.FC = () => {
       }) as PurchaseInquiryItemRow[];
       return { data: flatRows, success: true, total: list.total ?? inquiries.length };
     },
-    [],
+    [enrichPurchaseInquiryRecordsWithCustomFields],
   );
 
   const addEditItem = () => {
@@ -1903,16 +1952,25 @@ const PurchaseInquiriesPage: React.FC = () => {
       <FormModalTemplate
         title={editingId ? t('app.kuaizhizao.purchaseInquiry.editTitle') : t('app.kuaizhizao.purchaseInquiry.createModalTitle')}
         open={editOpen}
-        onClose={() => setEditOpen(false)}
+        onClose={() => {
+          setEditOpen(false);
+          resetPurchaseInquiryFormFieldValues();
+        }}
         afterOpenChange={(open) => {
           if (open) {
             if (pendingEditFormValues) {
               editForm.setFieldsValue(pendingEditFormValues);
             }
+            if (editingId != null) {
+              void loadPurchaseInquiryFormFieldValues(editingId).then((fieldFormValues) => {
+                editForm.setFieldsValue(fieldFormValues);
+              });
+            }
             return;
           }
           editForm.resetFields();
           setPendingEditFormValues(null);
+          resetPurchaseInquiryFormFieldValues();
         }}
         onFinish={handleSaveEdit}
         form={editForm}
@@ -2133,6 +2191,11 @@ const PurchaseInquiriesPage: React.FC = () => {
         <DetailDrawerSection titleAccent title={t('common.remark')}>
           <ProFormTextArea name="notes" label={false} fieldProps={{ rows: 2 }} />
         </DetailDrawerSection>
+        <CustomFieldsFormSection
+          customFields={purchaseInquiryFormCustomFields}
+          customFieldValues={purchaseInquiryFormCustomFieldValues}
+          gridColumns={2}
+        />
         <DetailDrawerSection titleAccent title={t('app.uniDetail.sectionAttachments')} marginBottom={0}>
           <DocumentAttachmentsField category="purchase_inquiry_attachments" label={false} />
         </DetailDrawerSection>
@@ -2177,7 +2240,10 @@ const PurchaseInquiriesPage: React.FC = () => {
       <DetailDrawerTemplate
         title={t('app.kuaizhizao.purchaseInquiry.detailTitle', { code: detail?.inquiry_code ?? '' })}
         open={detailOpen}
-        onClose={() => setDetailOpen(false)}
+        onClose={() => {
+          setDetailOpen(false);
+          resetPurchaseInquiryDetailFieldValues();
+        }}
         size={DRAWER_CONFIG.HALF_WIDTH}
         extra={
           detail ? (
@@ -2235,11 +2301,24 @@ const PurchaseInquiriesPage: React.FC = () => {
         }
         basic={
           detail ? (
-            <Descriptions
-              column={3}
-              size="small"
-              items={timeconfigBasicItems}
-            />
+            <>
+              <Descriptions
+                column={3}
+                size="small"
+                items={timeconfigBasicItems}
+              />
+              {hasCustomFieldsDetailContent(
+                purchaseInquiryListCustomFields,
+                purchaseInquiryDetailCustomFieldValues,
+              ) ? (
+                <div style={{ marginTop: 16 }}>
+                  <CustomFieldsDetailSection
+                    customFields={purchaseInquiryListCustomFields}
+                    customFieldValues={purchaseInquiryDetailCustomFieldValues}
+                  />
+                </div>
+              ) : null}
+            </>
           ) : undefined
         }
         collaboration={detailCollaboration}

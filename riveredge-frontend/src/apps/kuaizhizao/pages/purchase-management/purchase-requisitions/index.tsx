@@ -161,6 +161,9 @@ import {
   DOCUMENT_LINE_ATTACHMENT_UPLOAD_CATEGORY,
 } from '../../../components/documentLineAttachmentsColumns';
 import DocumentAttachmentsField from '../../../components/DocumentAttachmentsField';
+import { useCustomFields } from '../../../../../hooks/useCustomFields';
+import { useCustomFieldsForList } from '../../../../../hooks/useCustomFieldsForList';
+import { CustomFieldsFormSection } from '../../../../../components/custom-fields';
 import { formatBusinessDateOnly, formatDateTime, formatNumber, formatQuantity, todaySiteDateString, formatCurrencyAmount, formatCurrencyPrice } from '../../../../../utils/format';
 import { QuantityWithUnitDisplay } from '../../../../../components/quantity-with-unit';
 import { getApiErrorMessage } from '../../../../../utils/errorHandler';
@@ -226,6 +229,7 @@ function renderPurchaseRequisitionRowActions(nodes: React.ReactNode[], keyPrefix
 }
 
 const PURCHASE_REQUISITION_RESOURCE = 'kuaizhizao:purchase-requisition';
+const PURCHASE_REQUISITION_CUSTOM_FIELD_TABLE = 'apps_kuaizhizao_purchase_requisitions';
 
 const PURCHASE_REQUISITION_LIST_PATH = '/apps/kuaizhizao/purchase-management/purchase-requisitions';
 const PURCHASE_REQUISITION_CREATE_PATH = `${PURCHASE_REQUISITION_LIST_PATH}/new`;
@@ -260,6 +264,29 @@ const PurchaseRequisitionsPage: React.FC = () => {
   const isEditPage = editRouteId != null && Number.isFinite(editRouteId) && editRouteId > 0;
   const isFormPage = isCreatePage || isEditPage;
   const editingId = isEditPage ? editRouteId : null;
+  const {
+    customFields: purchaseRequisitionFormCustomFields,
+    customFieldValues: purchaseRequisitionFormCustomFieldValues,
+    loadFieldValues: loadPurchaseRequisitionFormFieldValues,
+    extractFormValues: extractPurchaseRequisitionFormValues,
+    saveCustomFieldValues: savePurchaseRequisitionCustomFieldValues,
+    resetFieldValues: resetPurchaseRequisitionFormFieldValues,
+  } = useCustomFields({
+    tableName: PURCHASE_REQUISITION_CUSTOM_FIELD_TABLE,
+    loadWhenOpen: true,
+    open: isFormPage,
+  });
+  const {
+    customFields: purchaseRequisitionListCustomFields,
+    generateCustomFieldColumns: generatePurchaseRequisitionCustomFieldColumns,
+    enrichRecordsWithCustomFields: enrichPurchaseRequisitionRecordsWithCustomFields,
+    customFieldValues: purchaseRequisitionDetailCustomFieldValues,
+    loadFieldValuesForDetail: loadPurchaseRequisitionFieldValuesForDetail,
+    resetDetailFieldValues: resetPurchaseRequisitionDetailFieldValues,
+  } = useCustomFieldsForList<PurchaseRequisition>({
+    tableName: PURCHASE_REQUISITION_CUSTOM_FIELD_TABLE,
+  });
+  const purchaseRequisitionCustomFieldColumns = generatePurchaseRequisitionCustomFieldColumns();
   const prCodeEditability = useDocumentCodeEditability(
     'kuaizhizao-purchase-requisition',
     editingId,
@@ -575,6 +602,9 @@ const PurchaseRequisitionsPage: React.FC = () => {
         applyHeaderDeliveryToItemLines(
           createFormRef.current?.getFieldValue('required_date') ?? baseValues.required_date,
         );
+        loadPurchaseRequisitionFormFieldValues(id).then((fieldFormValues) => {
+          createFormRef.current?.setFieldsValue(fieldFormValues);
+        });
       } catch {
         messageApi.error(t('app.kuaizhizao.purchaseRequisition.loadFailed'));
         leavePurchaseRequisitionFormPage();
@@ -586,6 +616,7 @@ const PurchaseRequisitionsPage: React.FC = () => {
       applyHeaderDeliveryToItemLines,
       ensureSupplierList,
       leavePurchaseRequisitionFormPage,
+      loadPurchaseRequisitionFormFieldValues,
       messageApi,
       prFormDraftKey,
       t,
@@ -643,6 +674,7 @@ const PurchaseRequisitionsPage: React.FC = () => {
 
   const initPurchaseRequisitionCreateForm = useCallback(async () => {
     void ensureSupplierList();
+    resetPurchaseRequisitionFormFieldValues();
     const draft = prFormDraftKey ? getDocumentFormDraft<Record<string, unknown>>(prFormDraftKey) : null;
     if (draft && Object.keys(draft).length > 0) {
       const {
@@ -758,6 +790,7 @@ const PurchaseRequisitionsPage: React.FC = () => {
     location.search,
     navigate,
     prFormDraftKey,
+    resetPurchaseRequisitionFormFieldValues,
   ]);
 
   const handleCreate = () => {
@@ -1065,6 +1098,7 @@ const PurchaseRequisitionsPage: React.FC = () => {
     setEffectiveRuleCode(null);
     setEffectiveAutoGen(null);
     createFormRef.current?.resetFields();
+    resetPurchaseRequisitionFormFieldValues();
     invalidateMenuBadgeCounts();
     if (isFormPage) {
       leavePurchaseRequisitionFormPage();
@@ -1075,6 +1109,7 @@ const PurchaseRequisitionsPage: React.FC = () => {
     invalidateMenuBadgeCounts,
     isFormPage,
     leavePurchaseRequisitionFormPage,
+    resetPurchaseRequisitionFormFieldValues,
   ]);
 
   const showPurchaseRequisitionSaveSubmitSuccess = useCallback(
@@ -1144,16 +1179,17 @@ const PurchaseRequisitionsPage: React.FC = () => {
       notes?: string;
     }>;
   }) => {
+    const { customData, standardValues } = extractPurchaseRequisitionFormValues(values);
     const requisitionDate =
-      values.requisition_date?.format?.('YYYY-MM-DD') ?? values.requisition_date ?? undefined;
+      standardValues.requisition_date?.format?.('YYYY-MM-DD') ?? standardValues.requisition_date ?? undefined;
     const requiredDate =
-      coerceFormDate(values.required_date)?.format('YYYY-MM-DD') ??
-      (typeof values.required_date === 'string' ? values.required_date : undefined);
+      coerceFormDate(standardValues.required_date)?.format('YYYY-MM-DD') ??
+      (typeof standardValues.required_date === 'string' ? standardValues.required_date : undefined);
     if (!requiredDate) {
       messageApi.error(t('app.kuaizhizao.purchaseRequisition.form.requiredDateRequired'));
       return;
     }
-    const formItems = normalizeFormListItems<any>(values.items);
+    const formItems = normalizeFormListItems<any>(standardValues.items);
     const zeroQtyItems = formItems.filter(
       (i) => i.material_id && (Number(i.quantity) || 0) <= 0,
     );
@@ -1175,9 +1211,9 @@ const PurchaseRequisitionsPage: React.FC = () => {
       return;
     }
     const departmentPayload = resolvePurchaseDepartmentPayload(
-      values.department_id,
+      standardValues.department_id,
       resolveDepartmentName,
-      values.department_name,
+      standardValues.department_name,
     );
     const shouldSubmit = submitAfterSaveRef.current;
     setFormSubmitting(true);
@@ -1185,20 +1221,20 @@ const PurchaseRequisitionsPage: React.FC = () => {
       let requisitionId: number | undefined;
 
       if (editingId != null) {
-        const editedCode = String(values.requisition_code ?? '').trim();
+        const editedCode = String(standardValues.requisition_code ?? '').trim();
         await updatePurchaseRequisition(editingId, {
           // 是否允许改号由后端 document_code 门禁判定，勿因前端 editable 竞态静默丢掉
           ...(editedCode ? { requisition_code: editedCode } : {}),
           ...(showRequisitionNameField
-            ? { requisition_name: String(values.requisition_name ?? '').trim() }
+            ? { requisition_name: String(standardValues.requisition_name ?? '').trim() }
             : {}),
           requisition_date: requisitionDate,
           required_date: requiredDate,
-          applicant_id: values.applicant_id,
-          applicant_name: values.applicant_name,
+          applicant_id: standardValues.applicant_id,
+          applicant_name: standardValues.applicant_name,
           ...departmentPayload,
-          notes: values.notes,
-          attachments: normalizeDocumentAttachments(values.attachments),
+          notes: standardValues.notes,
+          attachments: normalizeDocumentAttachments(standardValues.attachments),
           items: itemsPayload,
         });
         requisitionId = editingId;
@@ -1206,7 +1242,7 @@ const PurchaseRequisitionsPage: React.FC = () => {
           messageApi.success(t('common.save'));
         }
       } else {
-        let requisitionCode = values.requisition_code;
+        let requisitionCode = standardValues.requisition_code;
         const ruleCode = effectiveRuleCode || getPageRuleCode('kuaizhizao-purchase-requisition');
         const autoGen = effectiveAutoGen ?? isAutoGenerateEnabled('kuaizhizao-purchase-requisition');
         if (autoGen && ruleCode && (requisitionCode === previewCode || !requisitionCode)) {
@@ -1221,15 +1257,15 @@ const PurchaseRequisitionsPage: React.FC = () => {
         const created = await createPurchaseRequisition({
           requisition_code: requisitionCode || undefined,
           ...(showRequisitionNameField
-            ? { requisition_name: String(values.requisition_name ?? '').trim() || undefined }
+            ? { requisition_name: String(standardValues.requisition_name ?? '').trim() || undefined }
             : {}),
           requisition_date: requisitionDate,
           required_date: requiredDate,
-          applicant_id: values.applicant_id,
-          applicant_name: values.applicant_name,
+          applicant_id: standardValues.applicant_id,
+          applicant_name: standardValues.applicant_name,
           ...departmentPayload,
-          notes: values.notes,
-          attachments: normalizeDocumentAttachments(values.attachments),
+          notes: standardValues.notes,
+          attachments: normalizeDocumentAttachments(standardValues.attachments),
           items: itemsPayload,
           ...(flowExtras ?? {}),
         });
@@ -1240,6 +1276,10 @@ const PurchaseRequisitionsPage: React.FC = () => {
         if (!shouldSubmit) {
           messageApi.success(t('common.createSuccess'));
         }
+      }
+
+      if (requisitionId != null) {
+        await savePurchaseRequisitionCustomFieldValues(requisitionId, customData);
       }
 
       if (shouldSubmit && requisitionId) {
@@ -1309,6 +1349,9 @@ const PurchaseRequisitionsPage: React.FC = () => {
       setCurrentReq(detail);
       setDetailVisible(true);
       setPrTrackingRefreshKey((k) => k + 1);
+      if (record.id != null) {
+        await loadPurchaseRequisitionFieldValuesForDetail(record.id);
+      }
     } catch {
       messageApi.error(t('app.kuaizhizao.purchaseRequisition.detailFailed'));
     }
@@ -1888,6 +1931,7 @@ const PurchaseRequisitionsPage: React.FC = () => {
         />
       ),
     },
+    ...purchaseRequisitionCustomFieldColumns,
     {
       title: t('common.actions'),
       key: 'option',
@@ -1943,7 +1987,7 @@ const PurchaseRequisitionsPage: React.FC = () => {
         return parts;
       },
     },
-  ], SALES_DOC_LIST_FIELD_RANK), [t, purchaseRequestAuditEnabled, purchaseRequisitionAuditColumn, lifecycleValueEnum, handleDetail, handleEdit, handleDeleteOne, resolveRequisitionPushPercent, detailVisible, currentReq?.id, invalidateMenuBadgeCounts, purchaseRequisitionPerms.canDelete]);
+  ], SALES_DOC_LIST_FIELD_RANK), [t, purchaseRequestAuditEnabled, purchaseRequisitionAuditColumn, lifecycleValueEnum, purchaseRequisitionCustomFieldColumns, handleDetail, handleEdit, handleDeleteOne, resolveRequisitionPushPercent, detailVisible, currentReq?.id, invalidateMenuBadgeCounts, purchaseRequisitionPerms.canDelete]);
 
   const detailTableColumns: ProColumns<PurchaseRequisitionItemRow>[] = useMemo(
     () => [
@@ -2230,6 +2274,11 @@ const PurchaseRequisitionsPage: React.FC = () => {
             </div>
           )}
         </div>
+        <CustomFieldsFormSection
+          customFields={purchaseRequisitionFormCustomFields}
+          customFieldValues={purchaseRequisitionFormCustomFieldValues}
+          gridColumns={2}
+        />
       </DetailDrawerSection>
 
       <DetailDrawerSection titleAccent title={t('app.uniDetail.sectionLines')}>
@@ -2664,7 +2713,7 @@ const PurchaseRequisitionsPage: React.FC = () => {
             setTimeout(() => actionRef.current?.reload(), 0);
           }}
           detailTableColumns={detailTableColumns}
-          request={async (params: any, sort: any, _filter: any, searchFormValues?: Record<string, any>) => {
+          request={async (params: any, sort: any, _filter: any, searchFormValues?: Record<string, any>, meta?: { purpose?: string }) => {
             const apiParams = resolvePurchaseRequisitionListApiParams(
               params,
               sort,
@@ -2672,7 +2721,10 @@ const PurchaseRequisitionsPage: React.FC = () => {
               params,
             ) as Parameters<typeof listPurchaseRequisitions>[0];
             const res = await listPurchaseRequisitions(apiParams);
-            const requisitions = res.data || [];
+            const list = res.data || [];
+            const requisitions = meta?.purpose === 'prefetch'
+              ? list
+              : await enrichPurchaseRequisitionRecordsWithCustomFields(list);
             const total = res.total || 0;
             // 行缓存唯一真源：onTableDataChange（prefetch 会走本 request，禁止在此覆盖）
             if (dataViewModeRef.current === 'order') {
@@ -3113,9 +3165,12 @@ const PurchaseRequisitionsPage: React.FC = () => {
         onClose={() => {
           setDetailVisible(false);
           setCurrentReq(null);
+          resetPurchaseRequisitionDetailFieldValues();
         }}
         requisition={currentReq}
         trackingRefreshKey={prTrackingRefreshKey}
+        customFields={purchaseRequisitionListCustomFields}
+        customFieldValues={purchaseRequisitionDetailCustomFieldValues}
         extra={
           currentReq ? (
             <DetailDrawerActions

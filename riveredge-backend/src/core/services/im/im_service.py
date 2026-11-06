@@ -423,19 +423,23 @@ class ImService:
         page_ids = [int(c.id) for c in page_rows]
         direct_ids = [int(c.id) for c in page_rows if c.kind == "direct"]
 
-        unread_map, module_map, member_count_map, direct_peer_map = await asyncio.gather(
-            ImService._batch_unread_counts(
-                tenant_id=tenant_id,
-                user_id=user_id,
-                member_by_conv={cid: member_by_conv[cid] for cid in page_ids if cid in member_by_conv},
-            ),
-            ImService._batch_module_codes(tenant_id=tenant_id, conversation_ids=page_ids),
-            ImService._batch_member_counts(tenant_id=tenant_id, conversation_ids=page_ids),
-            ImService._batch_direct_peer_titles(
-                tenant_id=tenant_id,
-                viewer_user_id=user_id,
-                conversation_ids=direct_ids,
-            ),
+        # 禁止 asyncio.gather 并发 Tortoise/asyncpg：同请求 ContextVar 共用一条连接，
+        # 会触发 another operation in progress / ConnectionDoesNotExistError（池连接被弄挂）。
+        unread_map = await ImService._batch_unread_counts(
+            tenant_id=tenant_id,
+            user_id=user_id,
+            member_by_conv={cid: member_by_conv[cid] for cid in page_ids if cid in member_by_conv},
+        )
+        module_map = await ImService._batch_module_codes(
+            tenant_id=tenant_id, conversation_ids=page_ids
+        )
+        member_count_map = await ImService._batch_member_counts(
+            tenant_id=tenant_id, conversation_ids=page_ids
+        )
+        direct_peer_map = await ImService._batch_direct_peer_titles(
+            tenant_id=tenant_id,
+            viewer_user_id=user_id,
+            conversation_ids=direct_ids,
         )
 
         items: list[ImConversationResponse] = []
