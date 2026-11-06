@@ -44,6 +44,46 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'other-expense-application-submit-audit-r01',
+    date: '2026-11-06',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.other-expense-application-submit-audit-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.other-expense-application-submit-audit-r01.description',
+  },
+  {
+    id: 'payment-offset-unlinked-payable-r01',
+    date: '2026-11-06',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.payment-offset-unlinked-payable-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.payment-offset-unlinked-payable-r01.description',
+  },
+  {
+    id: 'reporting-notify-after-commit-r01',
+    date: '2026-11-06',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.reporting-notify-after-commit-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.reporting-notify-after-commit-r01.description',
+  },
+  {
+    id: 'code-sequence-apart-from-business-tx-r01',
+    date: '2026-11-06',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.code-sequence-apart-from-business-tx-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.code-sequence-apart-from-business-tx-r01.description',
+  },
+  {
+    id: 'operation-timeout-nested-tx-r01',
+    date: '2026-11-06',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.operation-timeout-nested-tx-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.operation-timeout-nested-tx-r01.description',
+  },
+  {
     id: 'payment-pull-lines-validate-fix-r01',
     date: '2026-11-05',
     type: 'fix',

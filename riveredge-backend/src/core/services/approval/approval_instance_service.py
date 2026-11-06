@@ -5348,6 +5348,35 @@ class ApprovalInstanceService:
                     f"付款申请 {entity_id} 审批回调完成: {approval_instance.status}"
                 )
 
+            async def _handle_other_expense_application() -> None:
+                from apps.kuaizhizao.services.other_expense_application_service import (
+                    OtherExpenseApplicationService,
+                )
+
+                if not entity_id:
+                    return
+                service = OtherExpenseApplicationService()
+                if approval_instance.status == "approved":
+                    await service.approve_application(
+                        tenant_id,
+                        int(entity_id),
+                        approved=True,
+                        operator_id=int(approver_id),
+                        is_auto_approve=True,
+                    )
+                elif approval_instance.status == "rejected":
+                    await service.approve_application(
+                        tenant_id,
+                        int(entity_id),
+                        approved=False,
+                        operator_id=int(approver_id),
+                        review_remarks="审批驳回",
+                        is_auto_approve=True,
+                    )
+                logger.info(
+                    f"其他费用支出申请 {entity_id} 审批回调完成: {approval_instance.status}"
+                )
+
             async def _handle_product_firmware() -> None:
                 from apps.common.optional_pro import require_pro_orm
                 require_pro_orm('kuaiplm')
@@ -5804,6 +5833,7 @@ class ApprovalInstanceService:
                 "partner_statement": _handle_partner_statement,
                 "purchase_invoice": _handle_purchase_invoice,
                 "payment_application": _handle_payment_application,
+                "other_expense_application": _handle_other_expense_application,
                 "product_firmware": _handle_product_firmware,
                 "lab_request": _handle_lab_request,
                 "production_file": _handle_production_file,

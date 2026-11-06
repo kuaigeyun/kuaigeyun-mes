@@ -8,7 +8,10 @@ from types import SimpleNamespace
 from apps.kuaizhizao.finance.constants.payment_method import (
     assert_prepayment_offset_payment_contract,
 )
-from apps.kuaizhizao.finance.services.payment_pull_service import PaymentPullService
+from apps.kuaizhizao.finance.services.payment_pull_service import (
+    PaymentPullService,
+    prepayment_offset_po_coverage_error,
+)
 from apps.kuaizhizao.finance.services.receipt_pull_service import ReceiptPullService
 from infra.exceptions.exceptions import BusinessLogicError, ValidationError
 
@@ -202,3 +205,72 @@ def test_normal_receipt_requires_settlement_source_flags():
 
     draft = SimpleNamespace(settlement_type="normal", unsettled_amount=Decimal("50"), settled_amount=Decimal("0"))
     assert svc.normal_receipt_requires_settlement_source_before_confirm(draft) is True
+
+
+def test_offset_allows_payable_without_purchase_order():
+    assert (
+        prepayment_offset_po_coverage_error(
+            prep_by_po={11: Decimal("400")},
+            unlinked_prep=Decimal("0"),
+            payable_by_po={},
+            unlinked_payable=Decimal("400"),
+            offset_total=Decimal("400"),
+        )
+        is None
+    )
+
+
+def test_offset_rejects_cross_purchase_order():
+    message = prepayment_offset_po_coverage_error(
+        prep_by_po={22: Decimal("400")},
+        unlinked_prep=Decimal("0"),
+        payable_by_po={11: Decimal("400")},
+        unlinked_payable=Decimal("0"),
+        offset_total=Decimal("400"),
+    )
+    assert message == "各采购订单下预付款抵扣合计须不少于同订单应付抵扣合计"
+
+
+def test_offset_rejects_unlinked_prepayment_against_linked_payable():
+    message = prepayment_offset_po_coverage_error(
+        prep_by_po={},
+        unlinked_prep=Decimal("400"),
+        payable_by_po={11: Decimal("400")},
+        unlinked_payable=Decimal("0"),
+        offset_total=Decimal("400"),
+    )
+    assert message == "预付款单未关联采购订单，不能抵扣已关联采购订单的应付单"
+
+
+def test_offset_allows_both_sides_without_purchase_order():
+    assert (
+        prepayment_offset_po_coverage_error(
+            prep_by_po={},
+            unlinked_prep=Decimal("80"),
+            payable_by_po={},
+            unlinked_payable=Decimal("80"),
+            offset_total=Decimal("80"),
+        )
+        is None
+    )
+
+
+def test_offset_linked_payable_keeps_its_prepayment_before_unlinked():
+    assert (
+        prepayment_offset_po_coverage_error(
+            prep_by_po={11: Decimal("150")},
+            unlinked_prep=Decimal("0"),
+            payable_by_po={11: Decimal("100")},
+            unlinked_payable=Decimal("50"),
+            offset_total=Decimal("150"),
+        )
+        is None
+    )
+    message = prepayment_offset_po_coverage_error(
+        prep_by_po={11: Decimal("100")},
+        unlinked_prep=Decimal("0"),
+        payable_by_po={11: Decimal("100")},
+        unlinked_payable=Decimal("50"),
+        offset_total=Decimal("100"),
+    )
+    assert message == "未关联采购订单的应付抵扣金额超过可用预付余额"

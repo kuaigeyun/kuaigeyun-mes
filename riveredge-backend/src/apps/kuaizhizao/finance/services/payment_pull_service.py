@@ -25,6 +25,47 @@ def pull_line_field(line: Any, key: str, default: Any = None) -> Any:
     return getattr(line, key, default)
 
 
+_OFFSET_MONEY = Decimal("0.01")
+
+
+def _offset_money(value: Any) -> Decimal:
+    return Decimal(str(value or 0)).quantize(_OFFSET_MONEY)
+
+
+def prepayment_offset_po_coverage_error(
+    *,
+    prep_by_po: Dict[int, Decimal],
+    unlinked_prep: Decimal,
+    payable_by_po: Dict[int, Decimal],
+    unlinked_payable: Decimal,
+    offset_total: Decimal,
+) -> Optional[str]:
+    """预付抵扣与应付的采购订单配对。
+
+    两边都能解析到采购订单时须是同一张，且该订单预付合计不少于应付合计。
+    应付单没有采购订单时，可用任意剩余预付（含已挂其他订单的余额）。
+    预付款单没有采购订单时，不能用来补已挂订单的应付。
+    """
+    for po_id, pay_amt in payable_by_po.items():
+        prep_amt = prep_by_po.get(int(po_id), Decimal("0"))
+        if _offset_money(prep_amt) < _offset_money(pay_amt):
+            if (
+                _offset_money(prep_amt) == 0
+                and _offset_money(unlinked_prep) > 0
+                and _offset_money(offset_total) == _offset_money(unlinked_prep)
+            ):
+                return "预付款单未关联采购订单，不能抵扣已关联采购订单的应付单"
+            return "各采购订单下预付款抵扣合计须不少于同订单应付抵扣合计"
+    linked_payable_total = sum(
+        (Decimal(amount) for amount in payable_by_po.values()),
+        Decimal("0"),
+    )
+    leftover = _offset_money(offset_total) - _offset_money(linked_payable_total)
+    if _offset_money(unlinked_payable) > leftover:
+        return "未关联采购订单的应付抵扣金额超过可用预付余额"
+    return None
+
+
 def coerce_pull_lines_for_validate(pull_lines: Sequence[Any]) -> List[Any]:
     """丢弃无来源类型/来源 id/金额的脏行，避免误判为混选来源。"""
     kept: List[Any] = []
@@ -1216,10 +1257,10 @@ class PaymentPullService(AppBaseService[Payment]):
                     "purchase_order_code": po_code,
                     "capabilities": {
                         "pull_payment": {
-                            "allowed": bool(po_id and unsettled > 0),
+                            "allowed": bool(unsettled > 0),
                             "reason": None
-                            if po_id and unsettled > 0
-                            else "payment.offset_prepayment.no_po_or_balance",
+                            if unsettled > 0
+                            else "payment.offset_prepayment.no_balance",
                         }
                     },
                 }
@@ -1243,6 +1284,7 @@ class PaymentPullService(AppBaseService[Payment]):
         apply_svc = PayablePrepaymentApplyService()
         offset_total = Decimal("0")
         prep_by_po: Dict[int, Decimal] = defaultdict(lambda: Decimal("0"))
+        unlinked_prep = Decimal("0")
         seen_prep: set[int] = set()
         for line in offset_prepayment_lines:
             if isinstance(line, dict):
@@ -1281,18 +1323,18 @@ class PaymentPullService(AppBaseService[Payment]):
             po_id = await self.resolve_purchase_order_id_for_prepayment_payment(
                 tenant_id, prep_id
             )
-            if not po_id:
-                raise BusinessLogicError(
-                    f"预付款单 {prep.payment_code or prep_id} 未关联采购订单"
-                )
             offset_total += amount
-            prep_by_po[int(po_id)] += amount
+            if po_id:
+                prep_by_po[int(po_id)] += amount
+            else:
+                unlinked_prep += amount
 
         expected = Decimal(str(total_amount or 0)).quantize(Decimal("0.01"))
         if offset_total.quantize(Decimal("0.01")) != expected:
             raise BusinessLogicError("预付款抵扣合计须与付款总额一致")
 
         payable_by_po: Dict[int, Decimal] = defaultdict(lambda: Decimal("0"))
+        unlinked_payable = Decimal("0")
         for line in pull_lines or []:
             if isinstance(line, dict):
                 source_type = str(line.get("source_type") or "").strip()
@@ -1307,27 +1349,20 @@ class PaymentPullService(AppBaseService[Payment]):
             po_id = await apply_svc.resolve_purchase_order_id_for_payable(
                 tenant_id, source_id
             )
-            if not po_id:
-                from apps.kuaizhizao.finance.models.payable import Payable
+            if po_id:
+                payable_by_po[int(po_id)] += amount
+            else:
+                unlinked_payable += amount
 
-                payable_row = await Payable.get_or_none(
-                    tenant_id=tenant_id, id=source_id, deleted_at__isnull=True
-                )
-                label = (
-                    str(getattr(payable_row, "payable_code", "") or "").strip()
-                    or str(source_id)
-                )
-                raise BusinessLogicError(
-                    f"应付单 {label} 未关联采购订单，无法用预付抵扣"
-                )
-            payable_by_po[int(po_id)] += amount
-
-        for po_id, pay_amt in payable_by_po.items():
-            prep_amt = prep_by_po.get(int(po_id), Decimal("0"))
-            if prep_amt.quantize(Decimal("0.01")) < pay_amt.quantize(Decimal("0.01")):
-                raise BusinessLogicError(
-                    "各采购订单下预付款抵扣合计须不少于同订单应付抵扣合计"
-                )
+        coverage_error = prepayment_offset_po_coverage_error(
+            prep_by_po=prep_by_po,
+            unlinked_prep=unlinked_prep,
+            payable_by_po=payable_by_po,
+            unlinked_payable=unlinked_payable,
+            offset_total=offset_total,
+        )
+        if coverage_error:
+            raise BusinessLogicError(coverage_error)
 
     async def persist_offset_prepayment_lines(
         self,
@@ -1630,26 +1665,34 @@ class PaymentPullService(AppBaseService[Payment]):
             raise ValidationError("预付抵扣须选择预付款明细")
 
         pool: List[Dict[str, Any]] = []
+        prep_by_po: Dict[int, Decimal] = defaultdict(lambda: Decimal("0"))
+        unlinked_prep = Decimal("0")
+        offset_total = Decimal("0")
         for row in offset_lines:
             prep_id = int(row.prepayment_payment_id)
+            amount = Decimal(str(row.amount or 0))
             po_id = await self.resolve_purchase_order_id_for_prepayment_payment(
                 tenant_id, prep_id
             )
-            if not po_id:
-                raise ValidationError(
-                    f"预付款单 {getattr(row, 'source_code', None) or prep_id} "
-                    "未关联采购订单，无法抵扣"
-                )
+            offset_total += amount
+            if po_id:
+                prep_by_po[int(po_id)] += amount
+            else:
+                unlinked_prep += amount
             pool.append(
                 {
                     "payment_id": prep_id,
-                    "po_id": int(po_id),
-                    "remaining": Decimal(str(row.amount or 0)),
+                    "po_id": int(po_id) if po_id else None,
+                    "remaining": amount,
                 }
             )
 
         settled_any = False
         payable_lines = [ln for ln in pull_lines if str(ln.source_type) == "payable"]
+        linked_payables: List[tuple[Any, int]] = []
+        unlinked_payables: List[Any] = []
+        payable_by_po: Dict[int, Decimal] = defaultdict(lambda: Decimal("0"))
+        unlinked_payable = Decimal("0")
         for line in payable_lines:
             need = Decimal(str(line.amount or 0))
             if need <= 0:
@@ -1658,14 +1701,42 @@ class PaymentPullService(AppBaseService[Payment]):
             po_id = await apply_svc.resolve_purchase_order_id_for_payable(
                 tenant_id, payable_id
             )
-            if not po_id:
-                raise ValidationError(
-                    f"应付单 {getattr(line, 'source_code', None) or payable_id} "
-                    "未关联采购订单，无法用预付抵扣"
-                )
+            if po_id:
+                payable_by_po[int(po_id)] += need
+                linked_payables.append((line, int(po_id)))
+            else:
+                unlinked_payable += need
+                unlinked_payables.append(line)
+        coverage_error = prepayment_offset_po_coverage_error(
+            prep_by_po=prep_by_po,
+            unlinked_prep=unlinked_prep,
+            payable_by_po=payable_by_po,
+            unlinked_payable=unlinked_payable,
+            offset_total=offset_total,
+        )
+        if coverage_error:
+            raise ValidationError(coverage_error)
+
+        async def _apply_line(line: Any, allocations: List[tuple[int, Decimal]]) -> None:
+            nonlocal settled_any
+            applied = await apply_svc.apply_selected_prepayments_to_payable(
+                tenant_id,
+                payable_id=int(line.source_id),
+                amount=Decimal(str(line.amount or 0)),
+                operator_id=operator_id,
+                allocations=allocations,
+                offset_payment_id=int(payment_id),
+            )
+            target = Decimal(str(line.amount or 0)).quantize(Decimal("0.01"))
+            if applied.quantize(Decimal("0.01")) < target:
+                raise ValidationError("预付款抵扣执行失败，请核对可用余额")
+            settled_any = True
+
+        def _take(need: Decimal, po_id: Optional[int]) -> tuple[List[tuple[int, Decimal]], Decimal]:
             allocations: List[tuple[int, Decimal]] = []
             for entry in pool:
-                if int(entry["po_id"]) != int(po_id):
+                entry_po = entry["po_id"]
+                if po_id is not None and entry_po != int(po_id):
                     continue
                 rem = Decimal(str(entry["remaining"] or 0))
                 if rem <= 0:
@@ -1678,22 +1749,22 @@ class PaymentPullService(AppBaseService[Payment]):
                 need -= take
                 if need <= 0:
                     break
-            if need.quantize(Decimal("0.01")) > 0:
+            return allocations, need
+
+        for line, po_id in linked_payables:
+            need = Decimal(str(line.amount or 0))
+            allocations, left = _take(need, po_id)
+            if left.quantize(Decimal("0.01")) > 0:
                 raise ValidationError(
                     "所选预付款明细不足以按采购订单完成应付抵扣，请核对明细"
                 )
-            applied = await apply_svc.apply_selected_prepayments_to_payable(
-                tenant_id,
-                payable_id=payable_id,
-                amount=Decimal(str(line.amount or 0)),
-                operator_id=operator_id,
-                allocations=allocations,
-                offset_payment_id=int(payment_id),
-            )
-            target = Decimal(str(line.amount or 0)).quantize(Decimal("0.01"))
-            if applied.quantize(Decimal("0.01")) < target:
-                raise ValidationError("预付款抵扣执行失败，请核对可用余额")
-            settled_any = True
+            await _apply_line(line, allocations)
+        for line in unlinked_payables:
+            need = Decimal(str(line.amount or 0))
+            allocations, left = _take(need, None)
+            if left.quantize(Decimal("0.01")) > 0:
+                raise ValidationError("未关联采购订单的应付抵扣金额超过可用预付余额")
+            await _apply_line(line, allocations)
 
         if settled_any:
             applied_total = Decimal("0")

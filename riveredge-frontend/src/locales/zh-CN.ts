@@ -16,6 +16,13 @@ import helpPagesRichZhReportCommon from './help-pages/rich/zh-CN/report-common';
 import helpPagesRichZhModuleCenters from './help-pages/rich/zh-CN/module-centers';
 
 export default {
+  'errors.operationTimeout.title': '这次操作超时',
+  'errors.operationTimeout.content': '处理超过时限，已中断。页面上已填写的内容还在，请再提交一次。',
+  'errors.operationTimeout.ok': '知道了',
+  'errors.serviceUnreachable.title': '服务暂时没有响应',
+  'errors.serviceUnreachable.content': '请稍后再试。页面上已填写的内容还在。',
+  'errors.serviceUnreachable.ok': '知道了',
+
   // 菜单翻译
   'menu.dashboard': '仪表板',
   'menu.dashboard.short': '首页',
@@ -23259,9 +23266,9 @@ export default {
   'app.kuaicaiwu.payment.pullLines.col.offsetAmount': '本次抵扣金额',
   'app.kuaicaiwu.payment.pullLines.offsetPrepaymentMerged': '已合并 {{count}} 行预付款明细',
   'app.kuaicaiwu.payment.pullLines.offsetPrepaymentNoPo':
-    '该预付款单未关联采购订单，无法参与预付抵扣',
+    '该预付款单未关联采购订单，只能抵扣未关联采购订单的应付',
   'app.kuaicaiwu.payment.pullLines.offsetPrepaymentEmptyPullable':
-    '当前供应商下没有可抵扣的预付款单。须为已确认、结算类型为预付款、待核销大于 0，且能关联到与应付相同的采购订单；可切换「全部单据」查看不可选原因。',
+    '当前供应商下没有可抵扣的预付款单。须为已确认、结算类型为预付款且待核销大于 0。已关联采购订单的预付款仍只抵扣同一订单的应付；未关联采购订单的应付可用同供应商预付余额抵扣。',
   'app.kuaicaiwu.payment.writeoffAndConfirm': '核销',
   'app.kuaicaiwu.payment.writeoffConfirmSuccess': '已保存并完成核销确认',
   'app.kuaicaiwu.payment.writeoffConfirmFailed': '核销确认失败',
@@ -34488,6 +34495,26 @@ export default {
     '出入库未选库位不再硬拦',
   'pages.dashboard.updateLog.entries.warehouse-location-optional-default-r01.description':
     '不合格品自动入库及其他出入库写路径：未选手选库位时默认仓库首个可用库位，仓下无库位则自动整仓；不再因「须选择库位」阻断与金蝶一致的非必填库位流转。手选库位仍校验归属。',
+  'pages.dashboard.updateLog.entries.other-expense-application-submit-audit-r01.title':
+    '其他费用支出申请可以提交审核',
+  'pages.dashboard.updateLog.entries.other-expense-application-submit-audit-r01.description':
+    '提交其他费用支出申请时改为启动已配置的审批流程。流程全部通过后申请单变为已审核，驳回则变为已驳回。',
+  'pages.dashboard.updateLog.entries.payment-offset-unlinked-payable-r01.title':
+    '无订单应付可用预付抵扣',
+  'pages.dashboard.updateLog.entries.payment-offset-unlinked-payable-r01.description':
+    '新建付款单选择预付抵扣时，应付单没有采购订单也可以用同一供应商的预付款抵扣。应付和预付都能对应到采购订单时，仍须是同一张订单；没有订单的预付款不能抵扣已挂订单的应付。',
+  'pages.dashboard.updateLog.entries.reporting-notify-after-commit-r01.title':
+    '报工通知不再占着工单锁',
+  'pages.dashboard.updateLog.entries.reporting-notify-after-commit-r01.description':
+    '报工、审核在保存完成前就发站内信、同步群消息或回写交付节点，会把工单行锁和数据库连接一直占到通知结束。现改为单据提交并放开连接后再发送，提交失败则不发。',
+  'pages.dashboard.updateLog.entries.code-sequence-apart-from-business-tx-r01.title':
+    '建单发号不再堵住其它提交',
+  'pages.dashboard.updateLog.entries.code-sequence-apart-from-business-tx-r01.description':
+    '工单、领料、出入库、检验等在大事务里取号时，序号行锁会留到整单结束，同规则的其它提交一起等待并占满连接。现取号在单独连接上提交后立即放锁，建单失败时序号可能留下空号。',
+  'pages.dashboard.updateLog.entries.operation-timeout-nested-tx-r01.title':
+    '提交超时不再清掉页面',
+  'pages.dashboard.updateLog.entries.operation-timeout-nested-tx-r01.description':
+    '单据提交时若内部再次开启事务，不再卡在数据库连接锁上，避免一次提交把连接占满后整站超时。操作超时或服务没有响应时，提示再提交一次，页面保持打开，已填内容还在。',
   'pages.dashboard.updateLog.entries.payment-pull-lines-validate-fix-r01.title':
     '修复付款单保存误报混选来源',
   'pages.dashboard.updateLog.entries.payment-pull-lines-validate-fix-r01.description':

@@ -384,15 +384,19 @@ class OtherExpenseApplicationService(AppBaseService[OtherExpenseApplication]):
         if audit_required:
             from core.services.approval.audit_flow_guard import (
                 approval_instance_finished_on_submit,
-                start_document_audit_flow,
+                start_document_approval_or_raise,
             )
 
-            instance = await start_document_audit_flow(
+            instance = await start_document_approval_or_raise(
                 tenant_id=tenant_id,
+                user_id=user_id,
+                node_key="other_expense_application",
                 entity_type="other_expense_application",
                 entity_id=int(head.id),
-                entity_code=head.application_code,
-                submitter_id=user_id,
+                entity_uuid=str(head.uuid),
+                title=f"其他费用支出申请审批: {head.application_code}",
+                content=f"金额: {head.total_amount}",
+                doc_label="其他费用支出申请",
                 selected_approver_user_ids=selected_approver_user_ids,
                 selected_approver_by_node=selected_approver_by_node,
             )
@@ -406,6 +410,7 @@ class OtherExpenseApplicationService(AppBaseService[OtherExpenseApplication]):
                     application_id,
                     approved=True,
                     operator_id=user_id,
+                    is_auto_approve=True,
                 )
             return await self.get_by_id(tenant_id, application_id)
         head.status = "Approved"
@@ -425,16 +430,18 @@ class OtherExpenseApplicationService(AppBaseService[OtherExpenseApplication]):
         approved: bool,
         operator_id: int,
         review_remarks: Optional[str] = None,
+        is_auto_approve: bool = False,
     ) -> OtherExpenseApplicationResponse:
         head = await OtherExpenseApplication.get_or_none(
             tenant_id=tenant_id, id=application_id, deleted_at__isnull=True
         )
         if not head:
             raise NotFoundError(f"其他费用支出申请不存在: {application_id}")
-        if approved:
-            assert_other_expense_application_capability(head, "approve")
-        else:
-            assert_other_expense_application_capability(head, "reject")
+        if not is_auto_approve:
+            if approved:
+                assert_other_expense_application_capability(head, "approve")
+            else:
+                assert_other_expense_application_capability(head, "reject")
         user = await self.get_user_info(operator_id)
         head.status = "Approved" if approved else "Rejected"
         head.reviewer_id = operator_id
