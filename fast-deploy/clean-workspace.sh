@@ -47,7 +47,8 @@ rm_rf \
   .caddy-config
 
 echo "== fast-deploy 本地生成 =="
-rm_rf fast-deploy/caddy fast-deploy/.tools
+# 勿删 fast-deploy/.tools（便携 node/caddy）；只清生成的 Caddyfile 目录
+rm_rf fast-deploy/caddy
 
 echo "== 未入库 scripts（运维/一次性，非 riveredge-backend/scripts 白名单） =="
 rm_rf \

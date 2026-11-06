@@ -237,13 +237,10 @@ $env:PATH = Get-EnhancedPath
 function Get-InstallCommand([string]$component) {
     if (-not (Test-Path $script:InstallScriptsJson)) { return '' }
     $json = Get-Content $script:InstallScriptsJson -Raw | ConvertFrom-Json
-    $plat = 'windows'
-    if ($script:UseMirror -eq '1' -and $component -eq 'uv' -and $plat -eq 'windows') {
-        return 'python -m pip install --user uv -i https://pypi.tuna.tsinghua.edu.cn/simple/ --trusted-host pypi.tuna.tsinghua.edu.cn'
-    }
     if ($script:UseMirror -and $component -notin @('node', 'python', 'postgresql', 'caddy') -and $json.scripts_cn.$component) {
         return $json.scripts_cn.$component
     }
+    $plat = 'windows'
     $cmd = $json.scripts.$component.$plat
     if (-not $cmd) { $cmd = $json.scripts.$component.linux }
     return $cmd
@@ -255,10 +252,7 @@ function Resolve-Uv {
     if (Get-Command uv -ErrorAction SilentlyContinue) { return (Get-Command uv).Source }
     $candidates = @(
         "$env:USERPROFILE\.local\bin\uv.exe",
-        "$env:LOCALAPPDATA\Programs\Python\Python312\Scripts\uv.exe",
-        "$env:LOCALAPPDATA\Programs\Python\Python313\Scripts\uv.exe",
-        "$env:APPDATA\Python\Python312\Scripts\uv.exe",
-        "$env:APPDATA\Python\Python313\Scripts\uv.exe"
+        "$env:LOCALAPPDATA\Programs\Python\Python312\Scripts\uv.exe"
     )
     foreach ($p in $candidates) { if (Test-Path $p) { return $p } }
     foreach ($root in @(
@@ -274,12 +268,34 @@ function Resolve-Uv {
     return 'uv'
 }
 
+function Get-BackendVenvPython {
+    $p = Join-Path $script:BackendDir '.venv\Scripts\python.exe'
+    if (Test-Path -LiteralPath $p) { return $p }
+    return $null
+}
+
+function Start-BackendPythonBackground {
+    param(
+        [string]$Name,
+        [string[]]$PythonArguments,
+        [hashtable]$EnvVars
+    )
+    $venvPy = Get-BackendVenvPython
+    if ($venvPy) {
+        Start-ProcessBackground $Name $venvPy $PythonArguments $EnvVars
+    } else {
+        $uv = Resolve-Uv
+        Start-ProcessBackground $Name $uv (@('run', '--extra', 'pdf') + $PythonArguments) $EnvVars
+    }
+}
+
 function Resolve-Caddy {
     if ($env:RIVEREDGE_CADDY -and (Test-Path -LiteralPath $env:RIVEREDGE_CADDY)) { return $env:RIVEREDGE_CADDY }
     if ($env:CADDY_BIN -and (Test-Path -LiteralPath $env:CADDY_BIN)) { return $env:CADDY_BIN }
-    if (Get-Command caddy -ErrorAction SilentlyContinue) { return (Get-Command caddy).Source }
     $bundled = Join-Path $script:FastDeployDir '.tools\caddy\caddy.exe'
-    if (Test-Path $bundled) { return $bundled }
+    if (Test-Path -LiteralPath $bundled) { return $bundled }
+    $cmd = Get-Command caddy.exe -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+    if ($cmd -and $cmd.Path) { return $cmd.Path }
     return $null
 }
 
@@ -1542,7 +1558,13 @@ function Ensure-SensitiveLexiconPack {
     Push-Location $script:BackendDir
     try {
         $env:PYTHONPATH = Join-Path $script:BackendDir 'src'
-        & $uv run python scripts/pack_sensitive_words.py
+        $venvPy = Get-BackendVenvPython
+        if ($venvPy) {
+            & $venvPy scripts/pack_sensitive_words.py
+        } else {
+            $uv = Resolve-Uv
+            & $uv run python scripts/pack_sensitive_words.py
+        }
         if ($LASTEXITCODE -ne 0) {
             throw '生成 lexicon.pack 失败。检查出网或手动执行: cd riveredge-backend; uv run python scripts/pack_sensitive_words.py'
         }
@@ -1791,9 +1813,14 @@ function Invoke-Migrate {
         if (-not $env:UV_INDEX_URL) {
             $env:UV_INDEX_URL = 'https://pypi.tuna.tsinghua.edu.cn/simple/'
         }
-        Write-LogInfo "uv run aerich（no-sync, index=$($env:UV_INDEX_URL)）"
-        # --no-sync：deps 已 sync；避免 uv run 再按失败镜像拉 .whl.metadata
-        & $uv run --no-sync aerich upgrade
+        $venvPy = Join-Path $script:BackendDir '.venv\Scripts\python.exe'
+        if (Test-Path -LiteralPath $venvPy) {
+            Write-LogInfo '.venv python -m aerich.cli upgrade（绕过 uv run trampoline）'
+            & $venvPy -m aerich.cli upgrade
+        } else {
+            Write-LogInfo "uv run python -m aerich.cli upgrade（no-sync, index=$($env:UV_INDEX_URL)）"
+            & $uv run --no-sync python -m aerich.cli upgrade
+        }
         if ($LASTEXITCODE -ne 0) { throw '数据库迁移失败' }
     } finally { Pop-Location }
     Ensure-IndRelayTables804
@@ -2088,15 +2115,16 @@ function Start-BackendDev {
     }
     Stop-Port $script:BACKEND_PORT
     Write-LogInfo "启动后端 (dev, :$($script:BACKEND_PORT))..."
-    $uv = Resolve-Uv
     Push-Location $script:BackendDir
     try {
         $env:PYTHONPATH = Join-Path $script:BackendDir 'src'
         $env:SETUPTOOLS_EGG_INFO_DIR = $script:LogsDir
         $env:HOST = '0.0.0.0'
         $env:PORT = "$($script:BACKEND_PORT)"
-        $args = @('run','--extra','pdf','python','scripts/run_dev_server.py')
-        $backendProcId = Start-ProcessBackground 'backend' $uv $args @{ PYTHONPATH = $env:PYTHONPATH; SETUPTOOLS_EGG_INFO_DIR = $script:LogsDir; HOST = $env:HOST; PORT = $env:PORT; WORKDIR = $script:BackendDir }
+        Start-BackendPythonBackground 'backend' @('scripts/run_dev_server.py') @{
+            PYTHONPATH = $env:PYTHONPATH; SETUPTOOLS_EGG_INFO_DIR = $script:LogsDir
+            HOST = $env:HOST; PORT = $env:PORT; WORKDIR = $script:BackendDir
+        }
     } finally { Pop-Location }
     $retries = 0
     while ($retries -lt $script:BackendStartTimeout) {
@@ -2116,13 +2144,15 @@ function Start-WorkerDev {
     Push-Location $script:BackendDir
     try {
         $env:PYTHONPATH = Join-Path $script:BackendDir 'src'
-        $wArgs = @('run','--extra','pdf','taskiq','worker','core.tasks.taskiq_app:broker',
-            '--workers',"$($script:TASKIQ_WORKERS)",
-            'core.tasks.taskiq_app','core.tasks.ai_tasks','core.tasks.worker_bootstrap','core.tasks.data_backup_handlers')
-        Start-ProcessBackground 'worker' $uv $wArgs @{ PYTHONPATH = $env:PYTHONPATH; WORKDIR = $script:BackendDir }
-        $sArgs = @('run','--extra','pdf','taskiq','scheduler','core.tasks.taskiq_app:scheduler',
-            'core.tasks.taskiq_app')
-        Start-ProcessBackground 'scheduler' $uv $sArgs @{ PYTHONPATH = $env:PYTHONPATH; WORKDIR = $script:BackendDir }
+        Start-BackendPythonBackground 'worker' @(
+            '-m', 'taskiq', 'worker', 'core.tasks.taskiq_app:broker',
+            '--workers', "$($script:TASKIQ_WORKERS)",
+            'core.tasks.taskiq_app', 'core.tasks.ai_tasks', 'core.tasks.worker_bootstrap', 'core.tasks.data_backup_handlers'
+        ) @{ PYTHONPATH = $env:PYTHONPATH; WORKDIR = $script:BackendDir }
+        Start-BackendPythonBackground 'scheduler' @(
+            '-m', 'taskiq', 'scheduler', 'core.tasks.taskiq_app:scheduler',
+            'core.tasks.taskiq_app'
+        ) @{ PYTHONPATH = $env:PYTHONPATH; WORKDIR = $script:BackendDir }
     } finally { Pop-Location }
     Write-LogOk 'Taskiq 已启动'
 }
@@ -2164,10 +2194,10 @@ function Start-BackendProd {
     }
     Sync-BackendDeps
     Write-LogInfo "启动后端 (prod, :$($script:BACKEND_PORT))..."
-    $uv = Resolve-Uv
     Set-PlaywrightEnv
-    $args = @('run','--extra','pdf','uvicorn','server.main:app','--host','127.0.0.1',"--port",$script:BACKEND_PORT,'--workers','1')
-    Start-ProcessBackground 'backend' $uv $args @{
+    Start-BackendPythonBackground 'backend' @(
+        '-m', 'uvicorn', 'server.main:app', '--host', '127.0.0.1', "--port", $script:BACKEND_PORT, '--workers', '1'
+    ) @{
         PORT = $script:BACKEND_PORT; HOST = '127.0.0.1'; ENVIRONMENT = 'production'; DEBUG = 'false'
         SETUPTOOLS_EGG_INFO_DIR = $script:LogsDir; PYTHONPATH = (Join-Path $script:BackendDir 'src')
         PLAYWRIGHT_BROWSERS_PATH = $env:PLAYWRIGHT_BROWSERS_PATH; WORKDIR = $script:BackendDir
@@ -2181,20 +2211,18 @@ function Start-BackendProd {
 
 function Start-WorkerProd {
     Sync-BackendDeps
-    $uv = Resolve-Uv
     $workerPidFile = Join-Path $script:LogsDir 'worker.pid'
     $workerLogFile = Join-Path $script:LogsDir 'worker.log'
     if (-not (Test-PidFileAlive $workerPidFile)) {
         Remove-Item $workerPidFile -Force -ErrorAction SilentlyContinue
         Write-LogInfo '启动 Taskiq Worker...'
         Set-PlaywrightEnv
-        $args = @(
-            'run','--extra','pdf','taskiq','worker','--app-dir','src',
-            '--workers',"$($script:TASKIQ_WORKERS)",
+        Start-BackendPythonBackground 'worker' @(
+            '-m', 'taskiq', 'worker', '--app-dir', 'src',
+            '--workers', "$($script:TASKIQ_WORKERS)",
             'core.tasks.taskiq_app:broker',
-            'core.tasks.taskiq_app','core.tasks.ai_tasks','core.tasks.worker_bootstrap','core.tasks.data_backup_handlers'
-        )
-        Start-ProcessBackground 'worker' $uv $args @{
+            'core.tasks.taskiq_app', 'core.tasks.ai_tasks', 'core.tasks.worker_bootstrap', 'core.tasks.data_backup_handlers'
+        ) @{
             ENVIRONMENT = 'production'; SETUPTOOLS_EGG_INFO_DIR = $script:LogsDir
             PYTHONPATH = (Join-Path $script:BackendDir 'src'); PLAYWRIGHT_BROWSERS_PATH = $env:PLAYWRIGHT_BROWSERS_PATH
             WORKDIR = $script:BackendDir
@@ -2209,11 +2237,10 @@ function Start-WorkerProd {
         Remove-Item $schedulerPidFile -Force -ErrorAction SilentlyContinue
         Write-LogInfo '启动 Taskiq Scheduler...'
         Set-PlaywrightEnv
-        $args = @(
-            'run','--extra','pdf','taskiq','scheduler','--app-dir','src',
-            'core.tasks.taskiq_app:scheduler','core.tasks.taskiq_app'
-        )
-        Start-ProcessBackground 'scheduler' $uv $args @{
+        Start-BackendPythonBackground 'scheduler' @(
+            '-m', 'taskiq', 'scheduler', '--app-dir', 'src',
+            'core.tasks.taskiq_app:scheduler', 'core.tasks.taskiq_app'
+        ) @{
             ENVIRONMENT = 'production'; SETUPTOOLS_EGG_INFO_DIR = $script:LogsDir
             PYTHONPATH = (Join-Path $script:BackendDir 'src'); PLAYWRIGHT_BROWSERS_PATH = $env:PLAYWRIGHT_BROWSERS_PATH
             WORKDIR = $script:BackendDir
@@ -2495,6 +2522,9 @@ function Invoke-Install {
 }
 
 function Invoke-GitCleanUntrackedSafe {
+    if ($IsWindows -or ($env:OS -match 'Windows')) {
+        return
+    }
     $enabled = $script:GIT_CLEAN_ON_UPDATE
     if (-not $enabled) {
         if ($script:DeployMode -ne 'prod') { return }
@@ -2506,6 +2536,7 @@ function Invoke-GitCleanUntrackedSafe {
         '-e', '.logs', '-e', '.logs/',
         '-e', 'riveredge-backend/.env',
         '-e', 'fast-deploy/config/deploy.env',
+        '-e', 'fast-deploy/.tools', '-e', 'fast-deploy/.tools/',
         '-e', 'fast-deploy/tools/workspace/workspace.yaml',
         '-e', '.playwright-browsers', '-e', '.playwright-browsers/',
         '-e', '.caddy-data', '-e', '.caddy-data/',

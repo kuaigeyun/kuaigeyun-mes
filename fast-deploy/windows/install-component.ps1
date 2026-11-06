@@ -1,8 +1,7 @@
-﻿# RiverEdge Windows component install (winget with MSI/exe fallback + CN backup mirrors)
-# PowerShell 5.1 (powershell.exe -File): save as UTF-8 with BOM if non-ASCII comments/strings exist.
+# RiverEdge Windows component install (winget with MSI/exe fallback + CN backup mirrors)
 param(
     [Parameter(Mandatory)]
-    [ValidateSet('node', 'python', 'uv', 'postgresql', 'caddy', 'libreoffice')]
+    [ValidateSet('node', 'python', 'uv', 'postgresql', 'caddy')]
     [string]$Component,
     [string]$UseMirror = '1',
     [string]$FastDeployDir = ''
@@ -17,6 +16,53 @@ try {
 
 if (-not $FastDeployDir) {
     $FastDeployDir = Split-Path $PSScriptRoot -Parent
+}
+
+# Same path as common.sh windows_portable_caddy_exe: fast-deploy/.tools/caddy/caddy.exe
+function Get-CaddyPortableExePath {
+    return Join-Path (Join-Path (Join-Path $FastDeployDir '.tools') 'caddy') 'caddy.exe'
+}
+
+function Test-CaddyExeRunnable([string]$ExePath) {
+    if (-not (Test-Path -LiteralPath $ExePath)) { return $false }
+    try {
+        & $ExePath version | Out-Null
+        return $true
+    } catch {
+        return $false
+    }
+}
+
+function Test-ZipArchiveFile([string]$Path) {
+    if (-not (Test-Path -LiteralPath $Path)) { return $false }
+    try {
+        $bytes = [System.IO.File]::ReadAllBytes($Path)
+        if ($bytes.Length -lt 4) { return $false }
+        return ($bytes[0] -eq 0x50 -and $bytes[1] -eq 0x4B)
+    } catch {
+        return $false
+    }
+}
+
+function Expand-ZipToDirectory {
+    param(
+        [Parameter(Mandatory)][string]$ZipPath,
+        [Parameter(Mandatory)][string]$DestinationPath
+    )
+    if (-not (Test-Path -LiteralPath $DestinationPath)) {
+        New-Item -ItemType Directory -Force -Path $DestinationPath | Out-Null
+    }
+    if (Get-Command Expand-Archive -ErrorAction SilentlyContinue) {
+        Expand-Archive -LiteralPath $ZipPath -DestinationPath $DestinationPath -Force
+        return
+    }
+    $tar = Get-Command tar.exe -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+    if ($tar -and $tar.Path) {
+        & $tar.Path -xf $ZipPath -C $DestinationPath
+        if ($LASTEXITCODE -eq 0) { return }
+    }
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    [System.IO.Compression.ZipFile]::ExtractToDirectory($ZipPath, $DestinationPath)
 }
 
 function Write-Info([string]$Msg) {
@@ -46,12 +92,13 @@ function Get-UniqueUrls([string[]]$Urls) {
 
 # GitHub 直连与旧 ghproxy 在国内常失败；优先可用的公开加速（与 install-pgvector.ps1 对齐）
 function Get-GhProxyUrls([string]$Url) {
+    # 写入脚本前须 HEAD 核实（见 fast-deploy/scripts/verify_caddy_download_urls.py）
     $proxied = @(
+        "https://ghproxy.net/$Url",
         "https://gh-proxy.com/$Url",
         "https://gh.llkk.cc/$Url",
-        "https://hub.gitmirror.com/$Url",
         "https://ghfast.top/$Url",
-        "https://ghproxy.net/$Url"
+        "https://hub.gitmirror.com/$Url"
     )
     if ($UseMirror -eq '1') {
         return Get-UniqueUrls ($proxied + @($Url))
@@ -59,27 +106,54 @@ function Get-GhProxyUrls([string]$Url) {
     return Get-UniqueUrls (@($Url) + $proxied)
 }
 
-function Invoke-CurlDownload([string]$Url, [string]$Dest, [int]$MaxTimeSeconds = 600) {
-    $curl = Get-Command curl.exe -ErrorAction SilentlyContinue
-    if (-not $curl) { return $false }
+function Resolve-CurlExePath {
+    $systemCurl = Join-Path $env:SystemRoot 'System32\curl.exe'
+    if (Test-Path -LiteralPath $systemCurl) {
+        return $systemCurl
+    }
+    $cmd = Get-Command curl.exe -CommandType Application -ErrorAction SilentlyContinue |
+        Select-Object -First 1
+    if ($cmd -and $cmd.Path -and (Test-Path -LiteralPath $cmd.Path)) {
+        return $cmd.Path
+    }
+    return $null
+}
+
+function Invoke-CurlDownload(
+    [string]$Url,
+    [string]$Dest,
+    [int]$ConnectTimeoutSec = 15,
+    [int]$MaxTimeSec = 600
+) {
+    $curlPath = Resolve-CurlExePath
+    if (-not $curlPath) { return $false }
     $curlArgs = @(
-        '-fsSL', '--connect-timeout', '15', '--max-time', "$MaxTimeSeconds",
+        '-fsSL', '--connect-timeout', "$ConnectTimeoutSec", '--max-time', "$MaxTimeSec",
         '-A', 'riveredge-fast-deploy',
         '-L', '-o', $Dest, $Url
     )
-    & $curl.Source @curlArgs
-    if ($LASTEXITCODE -ne 0) { return $false }
+    try {
+        & $curlPath @curlArgs
+        if ($LASTEXITCODE -ne 0) { return $false }
+    } catch {
+        return $false
+    }
     if (-not (Test-Path $Dest)) { return $false }
     return ((Get-Item $Dest).Length -gt 0)
 }
 
-function Invoke-DownloadWithFallback([string[]]$Urls, [string]$Dest, [int]$MaxTimeSeconds = 600) {
+function Invoke-DownloadWithFallback(
+    [string[]]$Urls,
+    [string]$Dest,
+    [int]$ConnectTimeoutSec = 15,
+    [int]$MaxTimeSec = 600
+) {
     foreach ($url in (Get-UniqueUrls $Urls)) {
         try {
             Write-Info "download: $url"
             if (Test-Path $Dest) { Remove-Item $Dest -Force -ErrorAction SilentlyContinue }
-            if (Invoke-CurlDownload $url $Dest $MaxTimeSeconds) { return $true }
-            Invoke-WebRequest -Uri $url -OutFile $Dest -UseBasicParsing -TimeoutSec $MaxTimeSeconds -UserAgent 'riveredge-fast-deploy'
+            if (Invoke-CurlDownload $url $Dest $ConnectTimeoutSec $MaxTimeSec) { return $true }
+            Invoke-WebRequest -Uri $url -OutFile $Dest -UseBasicParsing -TimeoutSec $MaxTimeSec -UserAgent 'riveredge-fast-deploy'
             if ((Test-Path $Dest) -and ((Get-Item $Dest).Length -gt 0)) { return $true }
         } catch {
             Write-Info "download failed ($url): $($_.Exception.Message)"
@@ -242,12 +316,11 @@ function Test-PythonReady {
 }
 
 function Test-UvReady {
-    Refresh-SessionPathFromRegistry
     if (Get-Command uv -ErrorAction SilentlyContinue) { return $true }
     foreach ($p in @(
         "$env:USERPROFILE\.local\bin\uv.exe",
         "$env:LOCALAPPDATA\Programs\Python\Python312\Scripts\uv.exe",
-        "$env:LOCALAPPDATA\Programs\Python\Python313\Scripts\uv.exe"
+        "$env:APPDATA\Python\Python312\Scripts\uv.exe"
     )) {
         if (Test-Path $p) { return $true }
     }
@@ -278,9 +351,10 @@ function Test-PostgresqlReady {
 }
 
 function Test-CaddyReady {
-    $bundled = Join-Path $FastDeployDir '.tools\caddy\caddy.exe'
-    if (Test-Path $bundled) { return $true }
-    return ($null -ne (Get-Command caddy -ErrorAction SilentlyContinue))
+    if (Test-CaddyExeRunnable (Get-CaddyPortableExePath)) { return $true }
+    $cmd = Get-Command caddy.exe -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+    if ($cmd -and $cmd.Path -and (Test-CaddyExeRunnable $cmd.Path)) { return $true }
+    return $false
 }
 
 function Get-NodeDistBases([bool]$Mirror) {
@@ -358,9 +432,9 @@ function Install-NodeMsi([string]$Ver, [bool]$Mirror) {
         @('/i', $msi, '/qn', 'ADDLOCAL=ALL', 'ALLUSERS=2', 'MSIINSTALLPERUSER=1'),
         @('/i', $msi, '/qn', 'ADDLOCAL=ALL')
     )
-    foreach ($msiArgs in $argSets) {
-        Write-Info "MSI install: $($msiArgs -join ' ')"
-        $proc = Start-Process -FilePath 'msiexec.exe' -ArgumentList $msiArgs -Wait -PassThru
+    foreach ($args in $argSets) {
+        Write-Info "MSI install: $($args -join ' ')"
+        $proc = Start-Process -FilePath 'msiexec.exe' -ArgumentList $args -Wait -PassThru
         if ($proc.ExitCode -eq 0) { return $true }
         Write-Info "MSI exit $($proc.ExitCode) (1603 = permission/conflict; will try next method)"
     }
@@ -448,19 +522,13 @@ function Install-Node {
     Write-Err "Node.js install failed. Manual: https://nodejs.org/ 或 https://npmmirror.com/mirrors/node"
 }
 
-function Get-PythonPreferredVersions {
-    # npmmirror 同步有延迟；按新到旧尝试，避免单版本 404 导致整段失败
-    return @('3.12.10', '3.12.9', '3.12.8')
-}
-
-function Get-PythonInstallerUrls([bool]$Mirror, [string]$Version = '3.12.10') {
+function Get-PythonInstallerUrls([bool]$Mirror, [string]$Version = '3.12.9') {
     $file = "python-$Version-amd64.exe"
     $official = "https://www.python.org/ftp/python/$Version/$file"
-    # mirrors.aliyun.com/python-release-windows 已长期 404，勿再列入
     $cn = @(
         "https://npmmirror.com/mirrors/python/$Version/$file",
-        "https://cdn.npmmirror.com/binaries/python/$Version/$file",
-        "https://mirrors.huaweicloud.com/python/$Version/$file"
+        "https://mirrors.huaweicloud.com/python/$Version/$file",
+        "https://mirrors.aliyun.com/python-release-windows/$Version/$file"
     )
     if ($Mirror) {
         return Get-UniqueUrls ($cn + @($official))
@@ -468,129 +536,79 @@ function Get-PythonInstallerUrls([bool]$Mirror, [string]$Version = '3.12.10') {
     return Get-UniqueUrls (@($official) + $cn)
 }
 
-function Install-PythonFromInstaller([bool]$Mirror) {
-    $tmpdir = Get-InstallTempDir
-    foreach ($ver in (Get-PythonPreferredVersions)) {
-        $urls = Get-PythonInstallerUrls $Mirror $ver
-        $file = "python-$ver-amd64.exe"
-        $exe = Join-Path $tmpdir $file
-        Write-Info "try Python $ver installer..."
-        if (-not (Invoke-DownloadWithFallback $urls $exe)) {
-            Write-Info "Python $ver download failed, next version..."
-            continue
-        }
-        Write-Info 'silent Python install...'
-        $proc = Start-Process -FilePath $exe -ArgumentList @(
-            '/quiet', 'InstallAllUsers=0', 'PrependPath=1', 'Include_test=0'
-        ) -Wait -PassThru
-        if ($proc.ExitCode -eq 0) {
-            Refresh-SessionPathFromRegistry
-            Write-Ok "Python $ver installed (PATH refreshed for this session)"
-            return $true
-        }
-        Write-Info "Python $ver installer exit $($proc.ExitCode)"
-    }
-    return $false
-}
-
 function Install-Python {
     $mirror = ($UseMirror -eq '1')
+    $urls = Get-PythonInstallerUrls $mirror
+    $file = ([uri]($urls[0])).Segments[-1]
+    $tmpdir = Get-InstallTempDir
+    $exe = Join-Path $tmpdir $file
 
     if ($mirror) {
         Write-Info 'installing Python 3.12 via CN mirrors...'
-        if (Install-PythonFromInstaller $true) { return }
-        Write-Info 'Python mirror install failed; trying winget...'
+        if (Invoke-DownloadWithFallback $urls $exe) {
+            Write-Info 'silent Python install...'
+            $proc = Start-Process -FilePath $exe -ArgumentList @(
+                '/quiet', 'InstallAllUsers=0', 'PrependPath=1', 'Include_test=0'
+            ) -Wait -PassThru
+            if ($proc.ExitCode -eq 0) {
+                Write-Ok 'Python 3.12 installed (reopen terminal to refresh PATH)'
+                return
+            }
+            Write-Info "Python installer exit $($proc.ExitCode); trying winget..."
+        } else {
+            Write-Info 'Python mirror download failed; trying winget...'
+        }
     }
 
     if (Invoke-WingetInstallVerified @('-e', '--id', 'Python.Python.3.12', '--accept-package-agreements', '--accept-source-agreements') { Test-PythonReady }) {
-        Refresh-SessionPathFromRegistry
         Write-Ok 'Python 3.12 installed via winget'
         return
     }
 
     if (-not $mirror) {
         Write-Info 'winget unavailable or incomplete, installing Python 3.12 via official installer...'
-        if (-not (Install-PythonFromInstaller $false)) {
-            Write-Err 'Python download failed from all sources. Manual: https://www.python.org/downloads/'
+        if (-not (Invoke-DownloadWithFallback $urls $exe)) {
+            Write-Err "Python download failed from all sources. Manual: $($urls[0])"
         }
+        Write-Info 'silent Python install...'
+        $proc = Start-Process -FilePath $exe -ArgumentList @(
+            '/quiet', 'InstallAllUsers=0', 'PrependPath=1', 'Include_test=0'
+        ) -Wait -PassThru
+        if ($proc.ExitCode -ne 0) {
+            Write-Err "Python install failed (exit $($proc.ExitCode)). Manual: $($urls[0])"
+        }
+        Write-Ok 'Python 3.12 installed (reopen terminal to refresh PATH)'
         return
     }
 
-    Write-Err "Python download/install failed. Manual: https://www.python.org/downloads/ 或 https://npmmirror.com/mirrors/python/"
-}
-
-function Get-PythonExeCandidatesForPip {
-    Refresh-SessionPathFromRegistry
-    $list = @()
-    foreach ($c in @('python3.12', 'python3', 'python', 'py')) {
-        if (Get-Command $c -ErrorAction SilentlyContinue) { $list += $c }
-    }
-    foreach ($p in @(
-        (Join-Path $env:LOCALAPPDATA 'Programs\Python\Python312\python.exe'),
-        (Join-Path $env:LOCALAPPDATA 'Programs\Python\Python313\python.exe')
-    )) {
-        if ((Test-Path $p) -and ($list -notcontains $p)) { $list += $p }
-    }
-    $pyRoot = Join-Path $env:LOCALAPPDATA 'Programs\Python'
-    if (Test-Path $pyRoot) {
-        foreach ($dir in Get-ChildItem $pyRoot -Directory -Filter 'Python3*' -ErrorAction SilentlyContinue) {
-            $exe = Join-Path $dir.FullName 'python.exe'
-            if ((Test-Path $exe) -and ($list -notcontains $exe)) { $list += $exe }
-        }
-    }
-    return $list
+    Write-Err "Python download/install failed. Manual: https://www.python.org/downloads/"
 }
 
 function Install-UvFromPip {
-    $indexes = @(
-        @{ Url = 'https://pypi.tuna.tsinghua.edu.cn/simple/'; Hosts = @('pypi.tuna.tsinghua.edu.cn') },
-        @{ Url = 'https://mirrors.aliyun.com/pypi/simple/'; Hosts = @('mirrors.aliyun.com') },
-        @{ Url = 'https://mirrors.cloud.tencent.com/pypi/simple/'; Hosts = @('mirrors.cloud.tencent.com') },
-        @{ Url = 'https://pypi.org/simple/'; Hosts = @('pypi.org', 'files.pythonhosted.org') }
-    )
-    foreach ($py in (Get-PythonExeCandidatesForPip)) {
-        foreach ($idx in $indexes) {
+    foreach ($py in @('python', 'python3', 'py')) {
+        if (-not (Get-Command $py -ErrorAction SilentlyContinue)) { continue }
+        $pyArgs = if ($py -eq 'py') { @('-3.12', '-m', 'pip') } else { @('-m', 'pip') }
+        $indexes = @(
+            'https://mirrors.aliyun.com/pypi/simple/',
+            'https://pypi.tuna.tsinghua.edu.cn/simple/',
+            'https://pypi.org/simple/'
+        )
+        foreach ($index in $indexes) {
             try {
-                $trustedArgs = @()
-                foreach ($hostName in $idx.Hosts) {
-                    $trustedArgs += '--trusted-host'
-                    $trustedArgs += $hostName
-                }
-                Write-Info "pip install uv ($py) index=$($idx.Url)"
-                if ($py -eq 'py') {
-                    & py -3.12 -m pip install --user uv -i $idx.Url @trustedArgs
-                } else {
-                    & $py -m pip install --user uv -i $idx.Url @trustedArgs
-                }
-                Refresh-SessionPathFromRegistry
+                Write-Info "pip install uv ($py) index=$index"
+                & $py @pyArgs install --user uv -i $index --trusted-host mirrors.aliyun.com --trusted-host pypi.tuna.tsinghua.edu.cn
                 if (Test-UvReady) { return $true }
             } catch {
-                Write-Info "pip uv failed ($py / $($idx.Url)): $($_.Exception.Message)"
+                Write-Info "pip uv failed ($py / $index): $($_.Exception.Message)"
             }
         }
     }
     return $false
 }
 
-function Get-UvPortableReleaseVersion {
-    $fallback = '0.13.7'
-    $api = 'https://api.github.com/repos/astral-sh/uv/releases/latest'
-    foreach ($apiUrl in (Get-GhProxyUrls $api)) {
-        try {
-            $rel = Invoke-RestWithFallback @($apiUrl)
-            if ($rel -and $rel.tag_name) {
-                return ($rel.tag_name -replace '^v', '')
-            }
-        } catch {
-            Write-Info "uv release API failed ($apiUrl): $($_.Exception.Message)"
-        }
-    }
-    return $fallback
-}
-
 function Install-UvPortable {
-    # 便携 zip 经 GitHub 加速；版本对齐 releases/latest（失败则用已知可用版本）
-    $ver = Get-UvPortableReleaseVersion
+    # 固定版本 zip，经 GitHub 加速下载；避免 install.ps1 再去拉 GitHub
+    $ver = '0.6.14'
     $file = 'uv-x86_64-pc-windows-msvc.zip'
     $official = "https://github.com/astral-sh/uv/releases/download/$ver/$file"
     $urls = Get-GhProxyUrls $official
@@ -608,16 +626,10 @@ function Install-UvPortable {
     $destDir = Join-Path $env:USERPROFILE '.local\bin'
     New-Item -ItemType Directory -Force -Path $destDir | Out-Null
     Copy-Item $uvExe.FullName (Join-Path $destDir 'uv.exe') -Force
-    Refresh-SessionPathFromRegistry
-    $localBin = Join-Path $env:USERPROFILE '.local\bin'
-    if ($env:Path -notlike "*$localBin*") {
-        $env:Path = "$localBin;$env:Path"
-    }
     return (Test-UvReady)
 }
 
 function Install-Uv {
-    Refresh-SessionPathFromRegistry
     if (Install-UvFromPip) {
         Write-Ok 'uv installed via pip (CN PyPI mirror)'
         return
@@ -672,10 +684,11 @@ function Get-PostgresqlInstallerInfo([int]$Major = 16) {
 function Get-PostgresqlInstallerUrls([int]$Major = 16) {
     # EDB 官方是 Windows 安装包真源；ftp.postgresql.org 上已无同名 windows 安装器（404）
     $candidates = @(
-        @{ Major = 16; Ver = '16.10-1'; File = 'postgresql-16.10-1-windows-x64.exe' },
         @{ Major = 16; Ver = '16.8-1'; File = 'postgresql-16.8-1-windows-x64.exe' },
-        @{ Major = 17; Ver = '17.5-1'; File = 'postgresql-17.5-1-windows-x64.exe' },
-        @{ Major = 17; Ver = '17.4-1'; File = 'postgresql-17.4-1-windows-x64.exe' }
+        @{ Major = 16; Ver = '16.9-1'; File = 'postgresql-16.9-1-windows-x64.exe' },
+        @{ Major = 16; Ver = '16.10-1'; File = 'postgresql-16.10-1-windows-x64.exe' },
+        @{ Major = 17; Ver = '17.4-1'; File = 'postgresql-17.4-1-windows-x64.exe' },
+        @{ Major = 17; Ver = '17.5-1'; File = 'postgresql-17.5-1-windows-x64.exe' }
     )
     $urls = @()
     foreach ($c in $candidates) {
@@ -724,7 +737,7 @@ function Install-PostgresqlEdb {
     }
 
     Write-Info "silent PostgreSQL install (port $port)..."
-    $installerArgs = @(
+    $args = @(
         '--mode', 'unattended',
         '--unattendedmodeui', 'none',
         '--superpassword', $superpass,
@@ -732,7 +745,7 @@ function Install-PostgresqlEdb {
         '--install_runtimes', '1',
         '--enable_acledit', '0'
     )
-    $proc = Start-Process -FilePath $exe -ArgumentList $installerArgs -Wait -PassThru
+    $proc = Start-Process -FilePath $exe -ArgumentList $args -Wait -PassThru
     if ($proc.ExitCode -ne 0) {
         throw "PostgreSQL installer failed (exit $($proc.ExitCode)). Try running Git Bash as Administrator."
     }
@@ -811,84 +824,75 @@ function Install-Postgresql {
     ) -join [Environment]::NewLine
 }
 
-function Get-CaddyPortableVersion {
-    $fromEnv = $env:CADDY_BINARY_VERSION
-    if (-not [string]::IsNullOrWhiteSpace($fromEnv)) {
-        return $fromEnv.Trim().TrimStart('v')
-    }
+function Get-CaddyBinaryVersion {
+    if ($env:CADDY_BINARY_VERSION) { return $env:CADDY_BINARY_VERSION.Trim() }
     return '2.11.7'
 }
 
-function Get-CaddyPortableZipUrls([string]$Ver) {
-    $asset = "caddy_${Ver}_windows_amd64.zip"
-    $official = "https://github.com/caddyserver/caddy/releases/download/v${Ver}/$asset"
-    if ($UseMirror -eq '1') {
-        return Get-GhProxyUrls $official
-    }
-    return Get-UniqueUrls (@($official) + (Get-GhProxyUrls $official))
+function Get-CaddyWindowsZipUrls {
+    $ver = Get-CaddyBinaryVersion
+    $asset = "caddy_${ver}_windows_amd64.zip"
+    $direct = "https://github.com/caddyserver/caddy/releases/download/v${ver}/${asset}"
+    return Get-GhProxyUrls $direct
 }
 
 function Install-CaddyPortable {
-    $ver = Get-CaddyPortableVersion
-    $urls = Get-CaddyPortableZipUrls $ver
-
-    $toolsDir = Join-Path $FastDeployDir '.tools\caddy'
+    $toolsDir = Join-Path (Join-Path $FastDeployDir '.tools') 'caddy'
     New-Item -ItemType Directory -Force -Path $toolsDir | Out-Null
+    $exe = Join-Path $toolsDir 'caddy.exe'
+    if (Test-CaddyExeRunnable $exe) {
+        Write-Ok "portable Caddy already present: $exe"
+        return
+    }
+    if (Test-Path -LiteralPath $exe) {
+        Write-Err @(
+            'caddy.exe already exists but is not runnable; will NOT overwrite.',
+            "  $exe",
+            'Replace it manually with Windows amd64 caddy.exe, or set RIVEREDGE_CADDY in deploy.env'
+        ) -join [Environment]::NewLine
+    }
+
+    $urls = Get-CaddyWindowsZipUrls
     $tmpdir = Get-InstallTempDir
     $zip = Join-Path $tmpdir 'caddy.zip'
 
-    if (-not (Invoke-DownloadWithFallback $urls $zip 180)) {
-        Write-Err 'Caddy download failed from all sources'
+    if (-not (Invoke-DownloadWithFallback $urls $zip 45 300)) {
+        $manual = (Get-CaddyWindowsZipUrls)[0]
+        $destHint = Get-CaddyPortableExePath
+        Write-Err @(
+            'Caddy download failed from all sources.',
+            'CN: open the SDU mirror URL in a browser, extract caddy.exe to:',
+            "  $destHint",
+            'Or set RIVEREDGE_CADDY in deploy.env. Mirror URL:',
+            "  $manual"
+        ) -join [Environment]::NewLine
     }
-    Expand-Archive -Path $zip -DestinationPath $toolsDir -Force
+    if (-not (Test-ZipArchiveFile $zip)) {
+        Remove-Item -LiteralPath $zip -Force -ErrorAction SilentlyContinue
+        Write-Err "Download is not a valid zip (mirror HTML/error page?); existing files under $toolsDir were not touched"
+    }
+    Expand-ZipToDirectory -ZipPath $zip -DestinationPath $toolsDir
+    Remove-Item -LiteralPath $zip -Force -ErrorAction SilentlyContinue
 
-    $exe = Join-Path $toolsDir 'caddy.exe'
     if (-not (Test-Path $exe)) {
         Write-Err 'caddy.exe not found after extract'
     }
     Write-Ok "portable Caddy installed: $exe"
 }
 
-function Test-LibreOfficeReady {
-    foreach ($p in @(
-        (Join-Path $env:ProgramFiles 'LibreOffice\program\soffice.exe'),
-        (Join-Path ${env:ProgramFiles(x86)} 'LibreOffice\program\soffice.exe')
-    )) {
-        if (Test-Path $p) { return $true }
-    }
-    Refresh-SessionPathFromRegistry
-    return ($null -ne (Get-Command soffice -ErrorAction SilentlyContinue))
-}
-
-function Install-LibreOffice {
-    if (Invoke-WingetInstallVerified @('-e', '--id', 'TheDocumentFoundation.LibreOffice', '--accept-package-agreements', '--accept-source-agreements') { Test-LibreOfficeReady }) {
-        Refresh-SessionPathFromRegistry
-        Write-Ok 'LibreOffice installed via winget'
+function Install-Caddy {
+    if (Test-CaddyReady) {
+        Write-Ok "Caddy ready: $(Get-CaddyPortableExePath)"
         return
     }
-    Write-Err @(
-        'LibreOffice install failed.',
-        'Manual: https://www.libreoffice.org/download/download-libreoffice/',
-        '或 winget install -e --id TheDocumentFoundation.LibreOffice'
-    ) -join [Environment]::NewLine
-}
-
-function Install-Caddy {
-    # 国内：winget（华为源）往往比 GitHub Release 代理更快；失败再下便携包
     if ($UseMirror -eq '1') {
-        Write-Info 'installing Caddy via winget (CN backup source first)...'
-        if (Invoke-WingetInstallVerified @('-e', '--id', 'CaddyServer.Caddy', '--accept-package-agreements', '--accept-source-agreements') { Test-CaddyReady }) {
-            Write-Ok 'Caddy installed via winget'
-            return
-        }
-        Write-Info 'winget failed, downloading portable Caddy via GitHub proxies...'
+        Write-Info 'downloading portable Caddy (CN: verified gh proxies, then GitHub)...'
         try {
             Install-CaddyPortable
             return
         } catch {
-            Write-Info "portable Caddy failed: $($_.Exception.Message)"
+            Write-Info "portable Caddy failed: $($_.Exception.Message); trying winget..."
         }
-        Write-Err 'Caddy install failed. Manual: winget install CaddyServer.Caddy 或从 GitHub Releases 下载 windows_amd64.zip 解压到 fast-deploy/.tools/caddy/'
     }
 
     if (Invoke-WingetInstallVerified @('-e', '--id', 'CaddyServer.Caddy', '--accept-package-agreements', '--accept-source-agreements') { Test-CaddyReady }) {
@@ -906,5 +910,4 @@ switch ($Component) {
     'uv' { Install-Uv }
     'postgresql' { Install-Postgresql }
     'caddy' { Install-Caddy }
-    'libreoffice' { Install-LibreOffice }
 }

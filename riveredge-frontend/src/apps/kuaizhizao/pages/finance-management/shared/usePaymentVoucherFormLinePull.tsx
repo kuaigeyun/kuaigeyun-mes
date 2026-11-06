@@ -63,6 +63,158 @@ export function syncPaymentTotalFromPullLines(formRef: React.RefObject<ProFormIn
   }
 }
 
+/** 预付抵扣：表头「本次抵扣金额」与预付款明细抵扣合计对齐。 */
+export function syncPaymentHeaderFromOffsetPrepaymentLines(
+  formRef: React.RefObject<ProFormInstance | undefined>,
+) {
+  const offsetRows = normalizeFormListItems<Record<string, unknown>>(
+    formRef.current?.getFieldValue('offset_prepayment_lines'),
+  );
+  if (!offsetRows.length) {
+    return;
+  }
+  const sum = offsetRows.reduce((acc, row) => acc + Number(row.offsetAmount ?? 0), 0);
+  if (sum > 0) {
+    formRef.current?.setFieldsValue({ total_amount: Number(sum.toFixed(2)) });
+  }
+}
+
+/** 手工改表头后：预付款行「本次抵扣金额」按表头分摊（受未核销余额上限约束）。 */
+export function syncOffsetPrepaymentLinesToHeaderTotal(
+  formRef: React.RefObject<ProFormInstance | undefined>,
+) {
+  const total = Number(formRef.current?.getFieldValue('total_amount') ?? 0);
+  if (!(total > 0)) {
+    return;
+  }
+  const offsetRows = normalizeFormListItems<Record<string, unknown>>(
+    formRef.current?.getFieldValue('offset_prepayment_lines'),
+  );
+  if (!offsetRows.length) {
+    return;
+  }
+  let budget = total;
+  const nextRows = offsetRows.map((row, index) => {
+    const cap = Number(row.maxUnsettled ?? row.offsetAmount ?? 0);
+    const isLast = index === offsetRows.length - 1;
+    let part: number;
+    if (isLast) {
+      part = budget;
+    } else if (cap > 0) {
+      part = Math.min(budget, cap);
+    } else {
+      part = 0;
+    }
+    if (cap > 0 && part > cap) {
+      part = cap;
+    }
+    if (part < 0) {
+      part = 0;
+    }
+    budget -= part;
+    return { ...row, offsetAmount: Number(part.toFixed(2)) };
+  });
+  formRef.current?.setFieldsValue({ offset_prepayment_lines: nextRows });
+}
+
+export function applyPaymentHeaderAmountToPullLines(
+  headerAmount: number,
+  rows: Record<string, unknown>[],
+): Record<string, unknown>[] {
+  if (!rows.length) {
+    return rows;
+  }
+  if (rows.length === 1) {
+    return [{ ...rows[0], paymentAmount: headerAmount }];
+  }
+  const weights = rows.map((row) => {
+    const w = Number(row.maxAmount ?? row.paymentAmount ?? 0);
+    return w > 0 ? w : 1;
+  });
+  const weightSum = weights.reduce((acc, w) => acc + w, 0);
+  let allocated = 0;
+  return rows.map((row, index) => {
+    const cap = Number(row.maxAmount ?? 0);
+    let part: number;
+    if (index === rows.length - 1) {
+      part = headerAmount - allocated;
+    } else {
+      part = Number(((headerAmount * weights[index]) / weightSum).toFixed(2));
+      allocated += part;
+    }
+    if (cap > 0 && part > cap) {
+      part = cap;
+    }
+    return { ...row, paymentAmount: part };
+  });
+}
+
+export function handlePaymentVoucherFormValuesChange(
+  formRef: React.RefObject<ProFormInstance | undefined>,
+  changedValues: Record<string, unknown>,
+  allValues: Record<string, unknown>,
+) {
+  const offsetMode = isPrepaymentOffsetPaymentMethod(String(allValues.payment_method || ''));
+  if (Object.prototype.hasOwnProperty.call(changedValues, 'pull_lines')) {
+    syncPaymentTotalFromPullLines(formRef);
+    if (offsetMode) {
+      syncOffsetPrepaymentLinesToHeaderTotal(formRef);
+    }
+    return;
+  }
+  if (Object.prototype.hasOwnProperty.call(changedValues, 'offset_prepayment_lines')) {
+    if (offsetMode) {
+      syncPaymentHeaderFromOffsetPrepaymentLines(formRef);
+    }
+    return;
+  }
+  if (!Object.prototype.hasOwnProperty.call(changedValues, 'total_amount')) {
+    return;
+  }
+  if (offsetMode) {
+    const nextAmount = Number(changedValues.total_amount);
+    if (!Number.isFinite(nextAmount)) {
+      return;
+    }
+    const pullRows = normalizeFormListItems<Record<string, unknown>>(allValues.pull_lines);
+    if (pullRows.length) {
+      formRef.current?.setFieldsValue({
+        pull_lines: applyPaymentHeaderAmountToPullLines(nextAmount, pullRows),
+      });
+    }
+    syncOffsetPrepaymentLinesToHeaderTotal(formRef);
+    return;
+  }
+  const rows = normalizeFormListItems<Record<string, unknown>>(allValues.pull_lines);
+  if (!rows.length) {
+    return;
+  }
+  const nextAmount = Number(changedValues.total_amount);
+  if (!Number.isFinite(nextAmount)) {
+    return;
+  }
+  formRef.current?.setFieldsValue({
+    pull_lines: applyPaymentHeaderAmountToPullLines(nextAmount, rows),
+  });
+}
+
+export function readPaymentPullLineFormFields(row: Record<string, unknown>) {
+  const paymentAmount = Number(row.paymentAmount ?? row.amount ?? 0);
+  return {
+    sourceType: String(row.sourceType ?? row.source_type ?? '').trim(),
+    sourceId: Number(row.sourceId ?? row.source_id ?? 0),
+    sourceCode: String(row.sourceCode ?? row.source_code ?? '').trim(),
+    paymentAmount: Number.isFinite(paymentAmount) ? paymentAmount : 0,
+  };
+}
+
+export function filterValidPaymentPullFormLines(items: unknown): Record<string, unknown>[] {
+  return normalizeFormListItems<Record<string, unknown>>(items).filter((row) => {
+    const f = readPaymentPullLineFormFields(row);
+    return f.sourceType.length > 0 && f.sourceId > 0 && f.paymentAmount > 0;
+  });
+}
+
 export function mapFormPullLinesToApi(items: unknown):
   | Array<{
       source_type: string;
@@ -71,14 +223,60 @@ export function mapFormPullLinesToApi(items: unknown):
       amount: number;
     }>
   | undefined {
+  const rows = filterValidPaymentPullFormLines(items);
+  if (!rows.length) return undefined;
+  return rows.map((row) => {
+    const f = readPaymentPullLineFormFields(row);
+    return {
+      source_type: f.sourceType,
+      source_id: f.sourceId,
+      source_code: f.sourceCode || undefined,
+      amount: f.paymentAmount,
+    };
+  });
+}
+
+export function mapFormOffsetPrepaymentLinesToApi(items: unknown):
+  | Array<{
+      prepayment_payment_id: number;
+      source_code?: string;
+      amount: number;
+    }>
+  | undefined {
   const rows = normalizeFormListItems<Record<string, unknown>>(items);
   if (!rows.length) return undefined;
   return rows.map((row) => ({
-    source_type: String(row.sourceType || '').trim(),
-    source_id: Number(row.sourceId),
+    prepayment_payment_id: Number(row.prepaymentPaymentId ?? row.sourceId ?? 0),
     source_code: String(row.sourceCode || '').trim() || undefined,
-    amount: Number(row.paymentAmount ?? 0),
+    amount: Number(row.offsetAmount ?? 0),
   }));
+}
+
+function validateOffsetPrepaymentFormLines(
+  offsetItems: unknown,
+  totalAmount: number,
+  t: (key: string, opts?: Record<string, unknown>) => string,
+): string | null {
+  const rows = normalizeFormListItems<Record<string, unknown>>(offsetItems);
+  if (!rows.length) {
+    return t(`${P}.pullLines.requiredOffsetPrepayment`);
+  }
+  let sum = 0;
+  for (const row of rows) {
+    const amt = Number(row.offsetAmount ?? 0);
+    if (!(amt > 0)) {
+      return t(`${P}.pullLines.offsetAmountRequired`);
+    }
+    sum += amt;
+  }
+  const total = Number(totalAmount);
+  if (!Number.isFinite(total) || total <= 0) {
+    return t(`${P}.pullLines.requiredForPrepaymentOffset`);
+  }
+  if (Math.abs(sum - total) > 0.009) {
+    return t(`${P}.pullLines.offsetSumMustMatchTotal`);
+  }
+  return null;
 }
 
 export function requirePaymentPullLinesForNormalSettlement(
@@ -87,6 +285,7 @@ export function requirePaymentPullLinesForNormalSettlement(
   totalAmount: number,
   t: (key: string, opts?: Record<string, unknown>) => string,
   paymentMethod?: unknown,
+  offsetPrepaymentLines?: unknown,
 ): string | null {
   const st = String(settlementType || 'normal').trim() || 'normal';
   if (st === 'refund') {
@@ -97,7 +296,15 @@ export function requirePaymentPullLinesForNormalSettlement(
     if (!rows.length) {
       return t(`${P}.pullLines.requiredForPrepaymentOffset`);
     }
-    return validatePaymentPullLinesBeforeSubmit(items, totalAmount, t);
+    const nonPayable = rows.some(
+      (r) => readPaymentPullLineFormFields(r).sourceType !== 'payable',
+    );
+    if (nonPayable) {
+      return t(`${P}.pullLines.offsetPayableOnly`);
+    }
+    const pullErr = validatePaymentPullLinesBeforeSubmit(items, totalAmount, t);
+    if (pullErr) return pullErr;
+    return validateOffsetPrepaymentFormLines(offsetPrepaymentLines, totalAmount, t);
   }
   if (st === 'prepayment') {
     return null;
@@ -114,19 +321,22 @@ export function validatePaymentPullLinesBeforeSubmit(
   totalAmount: number,
   t: (key: string, opts?: Record<string, unknown>) => string,
 ): string | null {
-  const rows = normalizeFormListItems<Record<string, unknown>>(items);
+  const rows = filterValidPaymentPullFormLines(items);
   if (!rows.length) return null;
-  const types = new Set(rows.map((r) => String(r.sourceType || '').trim()).filter(Boolean));
+  const types = new Set(rows.map((r) => readPaymentPullLineFormFields(r).sourceType));
   if (types.size > 1) {
     return t(`${P}.pullLines.mixedSourceForbidden`);
   }
-  const sum = rows.reduce((acc, row) => acc + Number(row.paymentAmount ?? 0), 0);
+  const sum = rows.reduce(
+    (acc, row) => acc + readPaymentPullLineFormFields(row).paymentAmount,
+    0,
+  );
   if (Math.abs(sum - Number(totalAmount || 0)) > 0.009) {
     return t(`${P}.pullLines.totalMustMatchLines`);
   }
   for (const row of rows) {
     const maxAmt = Number(row.maxAmount ?? 0);
-    const payAmt = Number(row.paymentAmount ?? 0);
+    const payAmt = readPaymentPullLineFormFields(row).paymentAmount;
     if (maxAmt > 0 && payAmt > maxAmt + 0.009) {
       return t(`${P}.pullLines.exceedsMax`);
     }
@@ -236,6 +446,10 @@ export function usePaymentVoucherFormLinePull({ formRef }: Props) {
           );
       formRef.current?.setFieldsValue({ pull_lines: [...existing, ...incoming] });
       syncPaymentTotalFromPullLines(formRef);
+      const paymentMethod = String(formRef.current?.getFieldValue('payment_method') || '');
+      if (isPrepaymentOffsetPaymentMethod(paymentMethod)) {
+        syncOffsetPrepaymentLinesToHeaderTotal(formRef);
+      }
     },
     [formRef],
   );
@@ -404,6 +618,18 @@ export function usePaymentVoucherFormLinePull({ formRef }: Props) {
         messageApi.warning(t(`${P}.selectSource`, { label: pullFromAppAction.sourceLabel }));
         return;
       }
+      const settlementType =
+        String(formRef.current?.getFieldValue('settlement_type') || 'normal').trim() || 'normal';
+      const paymentMethod = String(formRef.current?.getFieldValue('payment_method') || '');
+      const expectPrepaymentApp =
+        settlementType === 'prepayment' && !isPrepaymentOffsetPaymentMethod(paymentMethod);
+      const selectedKind = String(
+        (selected as PaymentPullCandidate & { application_kind?: string }).application_kind || '',
+      ).trim();
+      if (expectPrepaymentApp && selectedKind && selectedKind !== 'prepayment') {
+        messageApi.warning(t(`${P}.pullLines.prepaymentApplicationKindOnly`));
+        return;
+      }
       try {
         const preview = await paymentService.previewPullFromPaymentApplication(selected.id);
         if (preview.has_blocking_issues) {
@@ -499,7 +725,7 @@ export function usePaymentVoucherFormLinePull({ formRef }: Props) {
         const rows: PoPullRow[] = items
           .filter((o) => Number(o.supplier_id) === supplierId)
           .map((o) => {
-            const cap = o.capabilities?.push_payment_application;
+            const cap = o.capabilities?.push_prepayment;
             const prepay = Number(o.prepayment_amount ?? 0);
             const orderTotal = resolvePurchaseOrderDisplayAmount(o);
             const displayAmount = prepay > 0 ? prepay : orderTotal;
@@ -605,7 +831,9 @@ export function usePaymentVoucherFormLinePull({ formRef }: Props) {
           const isOffset = isPrepaymentOffsetPaymentMethod(paymentMethod);
           const showPayablePull = settlementType === 'normal';
           const showPoPrepayPull = settlementType === 'prepayment' && !isOffset;
-          const showAppPull = settlementType === 'normal';
+          const showAppPull =
+            !isOffset &&
+            (settlementType === 'normal' || (settlementType === 'prepayment' && !isOffset));
           const payableBtnLabel = isOffset
             ? t(`${P}.pullLines.offsetLoadFromPayable`)
             : t(`${P}.pullLines.loadFromPayable`);
@@ -771,6 +999,13 @@ export function usePaymentVoucherFormLinePull({ formRef }: Props) {
             <Form.Item name={[field.name, 'lineKind']} hidden>
               <Input />
             </Form.Item>
+            <Form.Item
+              name={[field.name, 'paymentAmount']}
+              hidden
+              rules={[{ required: true, message: t(`${P}.amountMustPositive`) }]}
+            >
+              <InputNumber min={0.01} {...financeAmountDigitFieldProps} />
+            </Form.Item>
             <Form.Item shouldUpdate style={{ margin: 0 }}>
               {() =>
                 sourceTypeLabel(
@@ -828,24 +1063,6 @@ export function usePaymentVoucherFormLinePull({ formRef }: Props) {
               );
               return maxAmt > 0 ? formatCurrencyAmount(maxAmt) : '—';
             }}
-          </Form.Item>
-        ),
-      },
-      {
-        title: t(`${P}.pullLines.col.paymentAmount`),
-        dataIndex: 'paymentAmount',
-        width: 140,
-        render: (_: unknown, field: FormListFieldData) => (
-          <Form.Item
-            name={[field.name, 'paymentAmount']}
-            rules={[{ required: true, message: t(`${P}.amountMustPositive`) }]}
-            style={{ margin: 0 }}
-          >
-            <InputNumber
-              min={0.01}
-              onChange={() => syncPaymentTotalFromPullLines(formRef)}
-              {...financeAmountDigitFieldProps}
-            />
           </Form.Item>
         ),
       },

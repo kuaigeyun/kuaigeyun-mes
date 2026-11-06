@@ -49,7 +49,11 @@ import {
 } from '../../sales-management/shared/materialLineFormDetail';
 import { resolveMaterialScenarioUnit } from '../../../../../utils/materialScenarioUnit';
 import { calcDocumentLineAmounts } from '../../../utils/documentLineAmounts';
-import { purchaseOrderTaxRateToPercent } from '../../purchase-management/shared/purchaseOrderAmounts';
+import {
+  purchaseOrderFormLineToStored,
+  purchaseOrderStoredUnitPriceToForm,
+  purchaseOrderTaxRateToPercent,
+} from '../../purchase-management/shared/purchaseOrderAmounts';
 import { getPurchaseOrder } from '../../../services/purchase';
 import {
   enrichPurchaseOrderItemsMaterial,
@@ -285,6 +289,25 @@ function positiveId(value: unknown): number | null {
   return Number.isFinite(n) && n > 0 ? n : null;
 }
 
+function purchaseReceiptFormPriceType(taxRatePercent: number): 'tax_inclusive' | 'tax_exclusive' {
+  return taxRatePercent > 0 ? 'tax_inclusive' : 'tax_exclusive';
+}
+
+function storedReceiptUnitPriceToForm(
+  storedUnitPrice: number,
+  qty: number,
+  taxRatePercent: number,
+  priceDecimals?: number,
+): number {
+  return purchaseOrderStoredUnitPriceToForm(
+    storedUnitPrice,
+    taxRatePercent,
+    purchaseReceiptFormPriceType(taxRatePercent),
+    qty,
+    priceDecimals,
+  );
+}
+
 function parseSerialNumbers(raw: unknown): string[] | undefined {
   if (Array.isArray(raw)) {
     const list = raw.map((item) => String(item).trim()).filter(Boolean);
@@ -403,6 +426,8 @@ export const PurchaseReceiptCreateModal: React.FC<PurchaseReceiptCreateModalProp
     resolveName: resolveDepartmentName,
   } = usePurchaseDepartmentOptions();
   const quantityDecimals = useNumericPrecisionPlaces('quantity');
+  const priceDecimals = useNumericPrecisionPlaces('price');
+  const amountDecimals = useNumericPrecisionPlaces('amount');
   const trackingFlags = useWarehouseTrackingFlags();
   const [generatingBatchIdx, setGeneratingBatchIdx] = useState<number | null>(null);
   const [users, setUsers] = useState<User[]>([]);
@@ -467,6 +492,7 @@ export const PurchaseReceiptCreateModal: React.FC<PurchaseReceiptCreateModalProp
       receipt_time: dayjs(),
       pay_mode: undefined,
       tax_rate: 13,
+      price_type: 'tax_inclusive',
       currency: 'CNY',
       buyer_id: defaultPerson.id,
       buyer_name: defaultPerson.name,
@@ -475,6 +501,17 @@ export const PurchaseReceiptCreateModal: React.FC<PurchaseReceiptCreateModalProp
       payable_recognition: orgPayableDefault,
     });
   }, [defaultPerson, orgPayableDefault]);
+
+  useEffect(() => {
+    if (!open || editingId) return;
+    const rid = formRef.current?.getFieldValue('receiver_id');
+    if (rid != null && rid !== '') return;
+    if (defaultPerson.id == null && !defaultPerson.name) return;
+    formRef.current?.setFieldsValue({
+      receiver_id: defaultPerson.id,
+      receiver_name: defaultPerson.name,
+    });
+  }, [open, editingId, defaultPerson]);
 
   const clearLineWarehouseDependents = useCallback((index: number) => {
     formRef.current?.setFieldValue(['items', index, 'location_id'], undefined);
@@ -598,6 +635,7 @@ export const PurchaseReceiptCreateModal: React.FC<PurchaseReceiptCreateModalProp
             purchase_order_code: poCode,
           };
           setLinkedPoId(poCompose.purchaseOrderId);
+          const taxPct = purchaseOrderTaxRateToPercent(orderWithMaterials.tax_rate ?? 13);
           const formItems = outstanding
             .filter((it) => it.id != null && (poCompose.quantities[it.id] ?? 0) > 0)
             .map((it) => {
@@ -611,7 +649,12 @@ export const PurchaseReceiptCreateModal: React.FC<PurchaseReceiptCreateModalProp
                 material_spec: it.material_spec != null ? String(it.material_spec) : undefined,
                 material_unit: String(it.material_unit ?? ''),
                 receipt_quantity: Number(poCompose.quantities[lineId]) || 0,
-                unit_price: Number(it.unit_price) || 0,
+                unit_price: storedReceiptUnitPriceToForm(
+                  Number(it.unit_price) || 0,
+                  Number(poCompose.quantities[lineId]) || 0,
+                  taxPct,
+                  priceDecimals,
+                ),
                 warehouse_id: poCompose.lineWh[lineId],
                 warehouse_name: String(it.warehouse_name ?? ''),
                 location_id: poCompose.lineLoc[lineId],
@@ -623,7 +666,6 @@ export const PurchaseReceiptCreateModal: React.FC<PurchaseReceiptCreateModalProp
                 line_status: '待入库',
               };
             });
-          const taxPct = purchaseOrderTaxRateToPercent(orderWithMaterials.tax_rate ?? 13);
           const notesText =
             String(poCompose.notes ?? '').trim() ||
             (poCode
@@ -645,12 +687,13 @@ export const PurchaseReceiptCreateModal: React.FC<PurchaseReceiptCreateModalProp
             buyer_name: String(orderWithMaterials.buyer_name ?? ''),
             department_id: positiveId(orderWithMaterials.department_id) ?? undefined,
             department_name: String(orderWithMaterials.department_name ?? ''),
-            receiver_id: poCompose.receiverId,
-            receiver_name: poCompose.receiverName ?? '',
+            receiver_id: poCompose.receiverId ?? defaultPerson.id,
+            receiver_name: String(poCompose.receiverName ?? '').trim() || defaultPerson.name,
             receipt_time: poCompose.receiptTimeIso ? dayjs(poCompose.receiptTimeIso) : dayjs(),
             delivery_note: poCompose.deliveryNote ?? '',
             pay_mode: poPayMode,
             tax_rate: taxPct,
+            price_type: purchaseReceiptFormPriceType(taxPct),
             currency: String(orderWithMaterials.currency ?? 'CNY').trim() || 'CNY',
             notes: notesText,
             items: formItems.length ? formItems : [{ ...defaultLineItem }],
@@ -702,12 +745,14 @@ export const PurchaseReceiptCreateModal: React.FC<PurchaseReceiptCreateModalProp
         };
         setLinkedPoId(poId);
         const rawItems = Array.isArray(detail.items) ? detail.items : [];
+        const editTaxPct = purchaseOrderTaxRateToPercent(detail.tax_rate ?? 13);
         const items = rawItems.length
           ? rawItems.map((row) => {
               const line = row as Record<string, unknown>;
               const serials = Array.isArray(line.serial_numbers)
                 ? line.serial_numbers.map((item) => String(item))
                 : [];
+              const receiptQty = Number(line.receipt_quantity) || 0;
               return {
                 material_id: positiveId(line.material_id) ?? undefined,
                 material_code: String(line.material_code ?? ''),
@@ -715,8 +760,13 @@ export const PurchaseReceiptCreateModal: React.FC<PurchaseReceiptCreateModalProp
                 material_spec: line.material_spec != null ? String(line.material_spec) : undefined,
                 material_model: line.material_model != null ? String(line.material_model) : undefined,
                 material_unit: String(line.material_unit ?? line.unit ?? ''),
-                receipt_quantity: Number(line.receipt_quantity) || 0,
-                unit_price: Number(line.unit_price) || 0,
+                receipt_quantity: receiptQty,
+                unit_price: storedReceiptUnitPriceToForm(
+                  Number(line.unit_price) || 0,
+                  receiptQty,
+                  editTaxPct,
+                  priceDecimals,
+                ),
                 warehouse_id: positiveId(line.warehouse_id) ?? undefined,
                 warehouse_name: String(line.warehouse_name ?? ''),
                 location_id: positiveId(line.location_id) ?? undefined,
@@ -753,13 +803,14 @@ export const PurchaseReceiptCreateModal: React.FC<PurchaseReceiptCreateModalProp
           buyer_operator_number: String(detail.buyer_operator_number ?? ''),
           department_id: positiveId(detail.department_id) ?? undefined,
           department_name: String(detail.department_name ?? ''),
-          receiver_id: positiveId(detail.receiver_id) ?? undefined,
-          receiver_name: String(detail.receiver_name ?? ''),
+          receiver_id: positiveId(detail.receiver_id) ?? defaultPerson.id,
+          receiver_name: String(detail.receiver_name ?? '').trim() || defaultPerson.name,
           receipt_time: receiptTimeRaw ? dayjs(String(receiptTimeRaw)) : dayjs(),
           delivery_note: String(detail.delivery_note ?? ''),
           pay_mode: formPayMode,
           billtype_number: String(detail.billtype_number ?? 'im_PurInBill_STD_BT_S'),
           tax_rate: detail.tax_rate != null ? Number(detail.tax_rate) : 13,
+          price_type: purchaseReceiptFormPriceType(editTaxPct),
           currency: String(detail.currency ?? 'CNY'),
           notes: String(detail.notes ?? ''),
           items,
@@ -786,7 +837,17 @@ export const PurchaseReceiptCreateModal: React.FC<PurchaseReceiptCreateModalProp
     return () => {
       cancelled = true;
     };
-  }, [editingId, messageApi, open, orgPayableDefault, poCompose, resetForm, syncLineMaterialTracking, t]);
+  }, [
+    defaultPerson,
+    editingId,
+    messageApi,
+    open,
+    orgPayableDefault,
+    poCompose,
+    resetForm,
+    syncLineMaterialTracking,
+    t,
+  ]);
 
   const formItemColumns = useMemo(
     () => [
@@ -1005,7 +1066,7 @@ export const PurchaseReceiptCreateModal: React.FC<PurchaseReceiptCreateModalProp
         ),
       },
       {
-        title: t('app.kuaizhizao.purchaseReturn.unitPrice'),
+        title: t('app.kuaizhizao.warehouseInbound.col.lineInclUnitPrice'),
         dataIndex: 'unit_price',
         width: DOCUMENT_DETAIL_COL_WIDTH.unitPrice,
         ...DOCUMENT_DETAIL_NUM_COL,
@@ -1015,8 +1076,38 @@ export const PurchaseReceiptCreateModal: React.FC<PurchaseReceiptCreateModalProp
               size={DOCUMENT_DETAIL_CONTROL_SIZE}
               style={{ width: '100%' }}
               min={0}
+              precision={priceDecimals}
               prefix="¥"
             />
+          </AntForm.Item>
+        ),
+      },
+      {
+        title: t('app.kuaizhizao.warehouseInbound.col.lineAmountTotal'),
+        width: DOCUMENT_DETAIL_COL_WIDTH.lineAmount,
+        ...DOCUMENT_DETAIL_NUM_COL,
+        render: (_: unknown, __: unknown, index: number) => (
+          <AntForm.Item
+            noStyle
+            shouldUpdate={(prev, curr) =>
+              prev?.items !== curr?.items || prev?.tax_rate !== curr?.tax_rate
+            }
+          >
+            {({ getFieldValue }) => {
+              const row = normalizeFormListItems<Record<string, unknown>>(
+                getFieldValue('items'),
+              )[index];
+              const taxPct = purchaseOrderTaxRateToPercent(getFieldValue('tax_rate') ?? 13);
+              const pt = purchaseReceiptFormPriceType(taxPct);
+              const line = calcDocumentLineAmounts(
+                row?.receipt_quantity,
+                row?.unit_price,
+                taxPct,
+                pt,
+              );
+              const display = pt === 'tax_inclusive' ? line.incl : line.excl;
+              return <span>¥{display.toFixed(amountDecimals)}</span>;
+            }}
           </AntForm.Item>
         ),
       },
@@ -1030,6 +1121,8 @@ export const PurchaseReceiptCreateModal: React.FC<PurchaseReceiptCreateModalProp
       generatingBatchIdx,
       handleGenerateBatch,
       quantityDecimals,
+      priceDecimals,
+      amountDecimals,
       syncLineMaterialTracking,
       t,
       trackingFlags,
@@ -1154,7 +1247,13 @@ export const PurchaseReceiptCreateModal: React.FC<PurchaseReceiptCreateModalProp
           const qty = Number(it.receipt_quantity) || 0;
           const price = Number(it.unit_price) || 0;
           const taxPct = purchaseOrderTaxRateToPercent(values.tax_rate ?? 13);
-          const lineExcl = calcDocumentLineAmounts(qty, price, taxPct, 'tax_exclusive').excl;
+          const storedLine = purchaseOrderFormLineToStored(
+            price,
+            qty,
+            taxPct,
+            purchaseReceiptFormPriceType(taxPct),
+            priceDecimals,
+          );
           const lineWhId = Number(it.warehouse_id) || 0;
           const unqualified = Number(it.unqualified_quantity) || 0;
           const serials = parseSerialNumbers(it.serial_numbers_json);
@@ -1171,8 +1270,8 @@ export const PurchaseReceiptCreateModal: React.FC<PurchaseReceiptCreateModalProp
             unit_conversion_rate:
               it.unit_conversion_rate != null ? Number(it.unit_conversion_rate) : undefined,
             receipt_quantity: qty,
-            unit_price: price,
-            total_amount: lineExcl,
+            unit_price: storedLine.unit_price,
+            total_amount: storedLine.excl,
             qualified_quantity: Math.max(qty - unqualified, 0),
             unqualified_quantity: unqualified,
             quality_status: String(it.quality_status || '合格'),
@@ -1242,6 +1341,10 @@ export const PurchaseReceiptCreateModal: React.FC<PurchaseReceiptCreateModalProp
         billtype_number: 'im_PurInBill_STD_BT_S',
         tax_rate: 13,
         currency: 'CNY',
+        buyer_id: defaultPerson.id,
+        buyer_name: defaultPerson.name,
+        receiver_id: defaultPerson.id,
+        receiver_name: defaultPerson.name,
       }}
     >
       <Row gutter={16}>

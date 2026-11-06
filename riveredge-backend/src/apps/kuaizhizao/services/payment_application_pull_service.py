@@ -71,6 +71,46 @@ class PaymentApplicationPullService:
     _PREPAY_APP_RESERVE_STATUSES = frozenset(
         {"已批准", "部分付款", "待审核", "已付款", "APPROVED", "AUDITED", "PENDING", "已通过"}
     )
+    _PREPAY_APP_EXCLUDED_FOR_DIRECT_PO_PREPAY = frozenset(
+        {"已驳回", "已作废", "Cancelled", "cancelled", "REJECTED", "CANCELLED"}
+    )
+
+    async def has_prepayment_application_by_order_ids(
+        self, tenant_id: int, purchase_order_ids: List[int]
+    ) -> Dict[int, bool]:
+        """采购订单是否已有预付类付款申请（非驳回/作废），用于禁止再走 PO 直拉预付款。"""
+        result: Dict[int, bool] = {oid: False for oid in purchase_order_ids}
+        if not purchase_order_ids:
+            return result
+        from apps.kuaizhizao.models.payment_application import (
+            PaymentApplication,
+            PaymentApplicationLine,
+        )
+
+        lines = await PaymentApplicationLine.filter(
+            tenant_id=tenant_id,
+            source_type="purchase_order",
+            source_id__in=purchase_order_ids,
+            line_kind="prepayment",
+        ).all()
+        if not lines:
+            return result
+        app_ids = {int(line.application_id) for line in lines}
+        apps = await PaymentApplication.filter(
+            tenant_id=tenant_id,
+            id__in=list(app_ids),
+            deleted_at__isnull=True,
+        ).all()
+        app_status = {int(app.id): str(app.status or "").strip() for app in apps}
+        for line in lines:
+            oid = int(line.source_id or 0)
+            if oid not in result:
+                continue
+            status = app_status.get(int(line.application_id), "")
+            if status in self._PREPAY_APP_EXCLUDED_FOR_DIRECT_PO_PREPAY:
+                continue
+            result[oid] = True
+        return result
 
     async def prepayment_reserved_by_order_ids(
         self, tenant_id: int, purchase_order_ids: List[int]
@@ -129,6 +169,7 @@ class PaymentApplicationPullService:
         )
         reserved = await self._sum_prepayment_application_reserved(tenant_id, purchase_order_id)
         max_push = compute_prepayment_application_remaining(order, reserved)
+        order_base_amount = prepayment_application_base_amount(order)
         require_app = await BusinessConfigService().get_finance_require_payment_application(
             tenant_id
         )
@@ -169,6 +210,7 @@ class PaymentApplicationPullService:
             "source_code": order.order_code,
             "order_code": order.order_code,
             "max_push_quantity": float(max_push),
+            "source_order_amount": float(order_base_amount),
             "summary": (
                 f"将按采购订单 {order.order_code} 生成预付类付款申请（可请款 {max_push}）"
                 if allowed
@@ -618,6 +660,7 @@ class PaymentApplicationPullService:
                     "id": app.id,
                     "code": f"{app.application_code} - {app.supplier_name}",
                     "application_code": app.application_code,
+                    "application_kind": str(app.application_kind or "goods"),
                     "supplier_id": int(app.supplier_id or 0) or None,
                     "supplier_name": app.supplier_name,
                     "remaining_amount": float(app.remaining_amount or 0),

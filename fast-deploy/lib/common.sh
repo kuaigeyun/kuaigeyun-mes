@@ -3,6 +3,9 @@
 
 set -euo pipefail
 
+: "${LOCALAPPDATA:=}"
+: "${APPDATA:=}"
+
 FAST_DEPLOY_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 PROJECT_ROOT="$(cd "$FAST_DEPLOY_DIR/.." && pwd)"
 FAST_DEPLOY_CONFIG_DIR="$FAST_DEPLOY_DIR/config"
@@ -15,6 +18,20 @@ ENV_FILE="$BACKEND_DIR/.env"
 DEPLOY_ENV_FILE="$FAST_DEPLOY_CONFIG_DIR/deploy.env"
 DEPLOY_ENV_EXAMPLE="$FAST_DEPLOY_CONFIG_DIR/deploy.env.example"
 LOGS_DIR="$PROJECT_ROOT/.logs"
+# Windows 便携 Caddy 唯一落点（fast-deploy 既有目录，不新建仓外文件夹）：
+#   fast-deploy/.tools/caddy/caddy.exe
+windows_portable_caddy_exe() {
+    echo "$FAST_DEPLOY_DIR/.tools/caddy/caddy.exe"
+}
+
+caddy_windows_canonical_path_display() {
+    caddy_native_path "$(windows_portable_caddy_exe)"
+}
+
+caddy_windows_manual_path_hint() {
+    echo "$(caddy_windows_canonical_path_display)"
+}
+
 CADDY_DIR="$FAST_DEPLOY_DIR/caddy"
 CADDYFILE="$CADDY_DIR/Caddyfile"
 CADDY_TEMPLATE="$FAST_DEPLOY_DIR/templates/Caddyfile.template"
@@ -671,6 +688,7 @@ refresh_windows_path() {
     do
         [ -d "$p" ] && PATH="$p:$PATH"
     done
+    # pip install --user uv 默认 Scripts：%APPDATA%\Python\Python312\Scripts\uv.exe
     for dir in "$APPDATA/Python"/Python*/Scripts; do
         [ -d "$dir" ] && PATH="$dir:$PATH"
     done
@@ -695,7 +713,7 @@ fi
 run_windows_install_component() {
     local comp=$1
     local ps_script="$FAST_DEPLOY_DIR/windows/install-component.ps1"
-    local ps_script_win fast_deploy_win
+    local ps_script_win fast_deploy_win runtime_root_win
     [ -f "$ps_script" ] || { log_error "缺少 $ps_script"; return 1; }
     ps_script_win="$(to_powershell_path "$ps_script")"
     fast_deploy_win="$(to_powershell_path "$FAST_DEPLOY_DIR")"
@@ -1135,10 +1153,6 @@ _get_install_command_powershell() {
         \$data = Get-Content -LiteralPath '$ps_path' -Raw -Encoding UTF8 | ConvertFrom-Json
         \$comp = '$component'
         \$plat = '$platform'
-        if ('$USE_MIRROR' -eq '1' -and \$comp -eq 'uv' -and \$plat -eq 'windows') {
-            Write-Output 'python -m pip install --user uv -i https://pypi.tuna.tsinghua.edu.cn/simple/ --trusted-host pypi.tuna.tsinghua.edu.cn'
-            exit 0
-        }
         if ('$USE_MIRROR' -eq '1' -and \$comp -notin @('node','python','postgresql','caddy') -and \$plat -in @('ubuntu22','debian','rhel','fedora','linux') -and \$data.scripts_cn.PSObject.Properties.Name -contains \$comp) {
             Write-Output \$data.scripts_cn.\$comp
             exit 0
@@ -1186,49 +1200,120 @@ ensure_uv_path() {
     export PATH
 }
 
+_uv_executable_usable() {
+    local bin="$1"
+    [ -n "$bin" ] || return 1
+    [ -f "$bin" ] || return 1
+    if is_windows_gitbash && command -v file >/dev/null 2>&1; then
+        case "$(file -b "$bin" 2>/dev/null || true)" in
+            *ELF*|*Linux*) return 1 ;;
+        esac
+    fi
+    "$bin" --version >/dev/null 2>&1
+}
+
+# Windows：pip --user 的 Scripts（Roaming\Python\Python*\Scripts）
+_windows_uv_scripts_dirs() {
+    local py scripts
+    for py in python python3 py; do
+        command -v "$py" >/dev/null 2>&1 || continue
+        if [ "$py" = py ]; then
+            scripts="$(py -3.12 -c "import os, site; print(os.path.join(site.USER_BASE, 'Scripts'))" 2>/dev/null || true)"
+        else
+            scripts="$("$py" -c "import os, site; print(os.path.join(site.USER_BASE, 'Scripts'))" 2>/dev/null || true)"
+        fi
+        case "$scripts" in
+            [A-Za-z]:*)
+                scripts="$(cygpath -u "$scripts" 2>/dev/null || echo "$scripts")"
+                ;;
+        esac
+        [ -n "$scripts" ] && [ -d "$scripts" ] && printf '%s\n' "$scripts"
+    done
+    for dir in "$APPDATA/Python"/Python*/Scripts; do
+        [ -d "$dir" ] && printf '%s\n' "$dir"
+    done
+}
+
 resolve_uv() {
-    if [ -n "${RIVEREDGE_UV:-}" ] && [ -x "${RIVEREDGE_UV}" ]; then
+    local found="" p home cand
+    if [ -n "${RIVEREDGE_UV:-}" ] && _uv_executable_usable "${RIVEREDGE_UV}"; then
         echo "${RIVEREDGE_UV}"
         return
     fi
     is_windows_gitbash && refresh_windows_path
     ensure_uv_path
-    local found="" p home
+    # 先查本机常见落点，避免 PATH 里 Linux 版 uv 抢先（FUNIDE_OA/env 等）
+    if is_windows_gitbash; then
+        for p in "$HOME/.local/bin/uv.exe" "$HOME/.local/bin/uv"; do
+            if _uv_executable_usable "$p"; then
+                echo "$p"
+                return
+            fi
+        done
+        while IFS= read -r dir; do
+            [ -n "$dir" ] || continue
+            p="$dir/uv.exe"
+            if _uv_executable_usable "$p"; then
+                echo "$p"
+                return
+            fi
+        done < <(_windows_uv_scripts_dirs | awk '!seen[$0]++')
+    fi
     if command -v uv >/dev/null 2>&1; then
         found="$(command -v uv)"
     fi
-    for p in \
+    for cand in \
         "${found}.exe" \
         "$found" \
         "$HOME/.local/bin/uv.exe" \
         "$HOME/.local/bin/uv" \
         "$HOME/.cargo/bin/uv.exe" \
-        "$HOME/.cargo/bin/uv" \
-        "$LOCALAPPDATA/Programs/Python/Python312/Scripts/uv.exe" \
-        "$LOCALAPPDATA/Programs/Python/Python313/Scripts/uv.exe" \
-        "$APPDATA/Python/Python312/Scripts/uv.exe" \
-        "$APPDATA/Python/Python313/Scripts/uv.exe"
+        "$HOME/.cargo/bin/uv"
     do
-        [ -n "$p" ] || continue
-        if is_windows_gitbash; then
-            [ -f "$p" ] && { echo "$p"; return; }
+        [ -n "$cand" ] || continue
+        if _uv_executable_usable "$cand"; then
+            echo "$cand"
+            return
         fi
-        [ -x "$p" ] && { echo "$p"; return; }
     done
-    if is_windows_gitbash; then
-        for p in "$LOCALAPPDATA/Programs/Python"/Python*/Scripts/uv.exe "$APPDATA/Python"/Python*/Scripts/uv.exe; do
-            [ -f "$p" ] && { echo "$p"; return; }
-        done
-    fi
     if [ -n "${SUDO_USER:-}" ] && [ "${SUDO_USER}" != "root" ]; then
         home="$(getent passwd "${SUDO_USER}" 2>/dev/null | cut -d: -f6 || true)"
         if [ -n "$home" ]; then
-            for p in "${home}/.local/bin/uv" "${home}/.cargo/bin/uv"; do
-                [ -x "$p" ] && { echo "$p"; return; }
+            for p in "${home}/.local/bin/uv.exe" "${home}/.local/bin/uv" "${home}/.cargo/bin/uv.exe"; do
+                if _uv_executable_usable "$p"; then
+                    echo "$p"
+                    return
+                fi
             done
         fi
     fi
+    if command -v uv >/dev/null 2>&1 && uv --version >/dev/null 2>&1; then
+        command -v uv
+        return
+    fi
     echo "uv"
+}
+
+ensure_uv_windows_pip_install() {
+    local py idx
+    for py in py python python3; do
+        command -v "$py" >/dev/null 2>&1 || continue
+        for idx in \
+            "https://pypi.tuna.tsinghua.edu.cn/simple/" \
+            "https://mirrors.aliyun.com/pypi/simple/"; do
+            log_info "Windows: pip install uv ($py, $idx)"
+            if [ "$py" = py ]; then
+                if py -3.12 -m pip install --user uv -i "$idx" \
+                    --trusted-host pypi.tuna.tsinghua.edu.cn --trusted-host mirrors.aliyun.com 2>/dev/null; then
+                    return 0
+                fi
+            elif "$py" -m pip install --user uv -i "$idx" \
+                --trusted-host pypi.tuna.tsinghua.edu.cn --trusted-host mirrors.aliyun.com 2>/dev/null; then
+                return 0
+            fi
+        done
+    done
+    return 1
 }
 
 # 更新/迁移前确保可用 uv：补 PATH → 官方脚本 → pip 镜像
@@ -1241,16 +1326,26 @@ ensure_uv() {
     fi
     log_warn "未检测到 uv，尝试自动安装..."
     if is_windows_gitbash; then
-        run_windows_install_component uv || return 1
+        ensure_uv_windows_pip_install || true
         refresh_windows_path
         ensure_uv_path
+        local py_scripts
+        py_scripts="$(py -3.12 -c "import site; print(site.USER_BASE + '/Scripts')" 2>/dev/null \
+            || python -c "import site; print(site.USER_BASE + '/Scripts')" 2>/dev/null || true)"
+        if [ -n "$py_scripts" ] && [ -d "$py_scripts" ]; then
+            case ":$PATH:" in
+                *":$py_scripts:"*) ;;
+                *) PATH="$py_scripts:$PATH"; export PATH ;;
+            esac
+        fi
         uv_bin="$(resolve_uv)"
         if "$uv_bin" --version >/dev/null 2>&1; then
-            log_ok "uv 已安装: $uv_bin"
+            log_ok "uv 已就绪: $uv_bin"
             return 0
         fi
-        log_error "Windows 已执行 install-component.ps1，但仍未检测到 uv"
-        log_error "请确认 Python 已安装，或手动: python -m pip install --user uv -i https://pypi.tuna.tsinghua.edu.cn/simple/"
+        log_error "Windows 未找到可用 uv（常见原因：PATH 含 Linux 版 uv，或 pip 未装上）"
+        log_error "可设置 RIVEREDGE_UV=/绝对路径/uv.exe，或: py -3.12 -m pip install --user uv -i https://pypi.tuna.tsinghua.edu.cn/simple/"
+        log_error "安装后确认: export PATH=\"\$HOME/.local/bin:\$PATH\""
         return 1
     fi
     if ! is_windows_gitbash; then
@@ -1287,23 +1382,47 @@ ensure_uv() {
     return 1
 }
 
+_caddy_executable_usable() {
+    local bin="$1"
+    [ -n "$bin" ] || return 1
+    [ -f "$bin" ] || return 1
+    if is_windows_gitbash && command -v file >/dev/null 2>&1; then
+        case "$(file -b "$bin" 2>/dev/null || true)" in
+            *ELF*|*Linux*) return 1 ;;
+        esac
+    fi
+    "$bin" version >/dev/null 2>&1
+}
+
 resolve_caddy() {
-    if [ -n "${RIVEREDGE_CADDY:-}" ] && [ -x "${RIVEREDGE_CADDY}" ]; then
+    local found="" cand bundled
+    if [ -n "${RIVEREDGE_CADDY:-}" ] && _caddy_executable_usable "${RIVEREDGE_CADDY}"; then
         echo "${RIVEREDGE_CADDY}"
         return
     fi
+    is_windows_gitbash && refresh_windows_path
+    # Windows 便携包固定 fast-deploy/.tools/caddy，避免 PATH 里 env 等 Linux caddy 抢先
+    if is_windows_gitbash; then
+        bundled="$(windows_portable_caddy_exe)"
+        if _caddy_executable_usable "$bundled"; then
+            echo "$bundled"
+            return
+        fi
+    fi
     if command -v caddy >/dev/null 2>&1; then
-        command -v caddy
-        return
+        found="$(command -v caddy)"
     fi
-    local bundled="$FAST_DEPLOY_DIR/.tools/caddy/caddy.exe"
-    if [ ! -f "$bundled" ] && [ ! -x "$bundled" ]; then
-        bundled="$FAST_DEPLOY_DIR/.tools/caddy/caddy"
-    fi
-    if [ -f "$bundled" ] || [ -x "$bundled" ]; then
-        echo "$bundled"
-        return
-    fi
+    for cand in \
+        "${found}.exe" \
+        "$found" \
+        "$(windows_portable_caddy_exe)"
+    do
+        [ -n "$cand" ] || continue
+        if _caddy_executable_usable "$cand"; then
+            echo "$cand"
+            return
+        fi
+    done
     echo ""
 }
 
@@ -1368,6 +1487,7 @@ check_python() {
 }
 
 check_uv() {
+    is_windows_gitbash && refresh_windows_path
     local uv_bin
     uv_bin="$(resolve_uv)"
     if ! "$uv_bin" --version >/dev/null 2>&1; then echo "missing"; else echo "ok"; fi
@@ -3076,6 +3196,56 @@ backend_uv_extra_args() {
     printf '%s' "$args"
 }
 
+# uv sync 后的 .venv Python（Windows pip 版 uv 的 `uv run` 易 trampoline 失败，迁移/脚本优先直调）
+backend_venv_python() {
+    local py=""
+    if [ -f "$BACKEND_DIR/.venv/Scripts/python.exe" ]; then
+        py="$BACKEND_DIR/.venv/Scripts/python.exe"
+    elif [ -x "$BACKEND_DIR/.venv/bin/python" ]; then
+        py="$BACKEND_DIR/.venv/bin/python"
+    fi
+    [ -n "$py" ] || return 1
+    [ -f "$py" ] || return 1
+    "$py" --version >/dev/null 2>&1 || return 1
+    echo "$py"
+}
+
+# Windows Git Bash + pip 安装的 uv：`uv run` 会走 trampoline，在 Roaming Scripts / 部分盘符路径下失败。
+# 与 11-04 部署脚本无关；以前能启动多为独立 uv.exe 或 PATH 未混 Linux 版。sync 后直调 .venv Python 等价于旧行为。
+_backend_nohup() {
+    local logfile="$1" pidfile="$2"
+    shift 2
+    local vpy
+    if is_windows_gitbash && vpy="$(backend_venv_python)"; then
+        # 直调 python.exe 时勿再传 argv 里的 python（否则会被当成脚本路径 riveredge-backend/python）
+        [ "${1:-}" = "python" ] && shift
+        nohup "$vpy" "$@" >>"$logfile" 2>&1 &
+    else
+        nohup "$(resolve_uv)" run $(backend_uv_extra_args) "$@" >>"$logfile" 2>&1 &
+    fi
+    echo $! >"$pidfile"
+}
+
+backend_run_python() {
+    local vpy
+    if is_windows_gitbash && vpy="$(backend_venv_python)"; then
+        [ "${1:-}" = "python" ] && shift
+        "$vpy" "$@"
+    else
+        "$(resolve_uv)" run $(backend_uv_extra_args) "$@"
+    fi
+}
+
+backend_run_python_no_sync() {
+    local vpy
+    if is_windows_gitbash && vpy="$(backend_venv_python)"; then
+        [ "${1:-}" = "python" ] && shift
+        "$vpy" "$@"
+    else
+        "$(resolve_uv)" run --no-sync $(backend_uv_extra_args) "$@"
+    fi
+}
+
 # glibc 多 arena 收敛：降低 CPython 多线程下 RSS 虚高（生产 API / Worker 启动路径唯一出口）
 export_production_malloc_tuning() {
     export MALLOC_ARENA_MAX="${MALLOC_ARENA_MAX:-2}"
@@ -3835,7 +4005,17 @@ install_libreoffice_runtime() {
     fi
     log_info "安装 LibreOffice（Office 文档高级预览：转 PDF）..."
     if is_windows_gitbash; then
-        run_windows_install_component libreoffice || return 1
+        if command -v winget >/dev/null 2>&1; then
+            winget install -e --id TheDocumentFoundation.LibreOffice \
+                --accept-package-agreements --accept-source-agreements \
+                || {
+                    log_error "winget 安装 LibreOffice 失败，请手动安装后重试"
+                    return 1
+                }
+        else
+            log_error "未找到 winget，请手动安装 LibreOffice: https://www.libreoffice.org/download/"
+            return 1
+        fi
         refresh_windows_path 2>/dev/null || true
     elif [ -f /etc/debian_version ]; then
         ensure_sudo_ready || return 1
@@ -4117,7 +4297,7 @@ ensure_sensitive_lexicon_pack() {
     (
         cd "$BACKEND_DIR"
         export PYTHONPATH="$BACKEND_DIR/src"
-        "$(resolve_uv)" run python scripts/pack_sensitive_words.py
+        backend_run_python python scripts/pack_sensitive_words.py
     ) || {
         log_error "生成 lexicon.pack 失败。检查出网或手动执行: cd riveredge-backend && uv run python scripts/pack_sensitive_words.py"
         return 1
@@ -4247,10 +4427,10 @@ cmd_migrate() {
             export LOG_LEVEL=INFO
         fi
         # --no-sync：deps 已 sync；并显式带上当前 UV_INDEX_URL，避免旧脚本/环境残留阿里云
-        log_info "uv run aerich（no-sync, index=${UV_INDEX_URL:-unset}）"
-        PYTHONUNBUFFERED=1 AERICH_MIGRATE=1 \
-            UV_INDEX_URL="${UV_INDEX_URL:-https://pypi.tuna.tsinghua.edu.cn/simple/}" \
-            "$(resolve_uv)" run --no-sync aerich upgrade
+        log_info "aerich upgrade（no-sync, index=${UV_INDEX_URL:-unset}；Windows 直调 .venv python）"
+        export PYTHONUNBUFFERED=1 AERICH_MIGRATE=1
+        export UV_INDEX_URL="${UV_INDEX_URL:-https://pypi.tuna.tsinghua.edu.cn/simple/}"
+        backend_run_python_no_sync python -m aerich.cli upgrade
     ) || { log_error "数据库迁移失败"; DEPLOY_SPECIAL_DEPS_QUIET="${_prev_quiet}"; exit 1; }
     if deploy_opt_kuaiai_vector_enabled; then
         ensure_kuaiai_vector_schema || { DEPLOY_SPECIAL_DEPS_QUIET="${_prev_quiet}"; exit 1; }
@@ -4872,7 +5052,13 @@ ensure_linux_caddy_ready() {
     stop_system_caddy || exit 1
     local caddy_bin
     caddy_bin="$(resolve_caddy)"
-    [ -n "$caddy_bin" ] || { log_error "未安装 Caddy，请运行: $0 install"; exit 1; }
+    if [ -z "$caddy_bin" ]; then
+        log_error "未安装 Caddy，请运行: $0 install"
+        if is_windows_gitbash; then
+            log_error "或手工放置: $(caddy_windows_manual_path_hint)"
+        fi
+        exit 1
+    fi
     ensure_caddy_bind_caps "$caddy_bin" || exit 1
 }
 
@@ -4893,9 +5079,8 @@ start_backend_dev() {
         cd "$BACKEND_DIR"
         export PYTHONPATH="$BACKEND_DIR/src"
         export SETUPTOOLS_EGG_INFO_DIR="$LOGS_DIR"
-        nohup "$(resolve_uv)" run $(backend_uv_extra_args) $(backend_dev_server_entry) \
-            > "$LOGS_DIR/backend.log" 2>&1 &
-        echo $! > "$LOGS_DIR/backend.pid"
+        _backend_nohup "$LOGS_DIR/backend.log" "$LOGS_DIR/backend.pid" \
+            python scripts/run_dev_server.py
     )
     local retries=0
     while [ $retries -lt "$BACKEND_START_TIMEOUT" ]; do
@@ -4915,15 +5100,13 @@ start_worker_dev() {
         cd "$BACKEND_DIR"
         export PYTHONPATH="$BACKEND_DIR/src"
         export SETUPTOOLS_EGG_INFO_DIR="$LOGS_DIR"
-        nohup "$(resolve_uv)" run $(backend_uv_extra_args) taskiq worker core.tasks.taskiq_app:broker \
+        _backend_nohup "$LOGS_DIR/worker.log" "$LOGS_DIR/worker.pid" \
+            python -m taskiq worker core.tasks.taskiq_app:broker \
             --workers "$TASKIQ_WORKERS" \
-            core.tasks.taskiq_app core.tasks.ai_tasks core.tasks.worker_bootstrap core.tasks.data_backup_handlers \
-            > "$LOGS_DIR/worker.log" 2>&1 &
-        echo $! > "$LOGS_DIR/worker.pid"
-        nohup "$(resolve_uv)" run $(backend_uv_extra_args) taskiq scheduler core.tasks.taskiq_app:scheduler \
-            core.tasks.taskiq_app \
-            > "$LOGS_DIR/scheduler.log" 2>&1 &
-        echo $! > "$LOGS_DIR/scheduler.pid"
+            core.tasks.taskiq_app core.tasks.ai_tasks core.tasks.worker_bootstrap core.tasks.data_backup_handlers
+        _backend_nohup "$LOGS_DIR/scheduler.log" "$LOGS_DIR/scheduler.pid" \
+            python -m taskiq scheduler core.tasks.taskiq_app:scheduler \
+            core.tasks.taskiq_app
     )
     log_ok "Taskiq 已启动"
 }
@@ -4981,10 +5164,9 @@ start_backend_prod() {
         case "$backend_workers" in
             ''|*[!0-9]*|0) backend_workers=1 ;;
         esac
-        nohup "$(resolve_uv)" run $(backend_uv_extra_args) uvicorn server.main:app \
-            --host 127.0.0.1 --port "$BACKEND_PORT" --workers "$backend_workers" \
-            > "$LOGS_DIR/backend.log" 2>&1 &
-        echo $! > "$LOGS_DIR/backend.pid"
+        _backend_nohup "$LOGS_DIR/backend.log" "$LOGS_DIR/backend.pid" \
+            python -m uvicorn server.main:app \
+            --host 127.0.0.1 --port "$BACKEND_PORT" --workers "$backend_workers"
     )
     log_info "等待后端就绪（最多 ${BACKEND_START_TIMEOUT}s，首次启动可能较慢）..."
     if ! wait_for_backend_health; then
@@ -5009,12 +5191,11 @@ start_worker_prod() {
             export PYTHONPATH="$BACKEND_DIR/src"
             playwright_export_env
             export_production_malloc_tuning
-            nohup "$(resolve_uv)" run $(backend_uv_extra_args) taskiq worker --app-dir src \
+            _backend_nohup "$LOGS_DIR/worker.log" "$LOGS_DIR/worker.pid" \
+                python -m taskiq worker --app-dir src \
                 --workers "$TASKIQ_WORKERS" \
                 core.tasks.taskiq_app:broker \
-                core.tasks.taskiq_app core.tasks.ai_tasks core.tasks.worker_bootstrap core.tasks.data_backup_handlers \
-                > "$LOGS_DIR/worker.log" 2>&1 &
-            echo $! > "$LOGS_DIR/worker.pid"
+                core.tasks.taskiq_app core.tasks.ai_tasks core.tasks.worker_bootstrap core.tasks.data_backup_handlers
         )
         wait_taskiq_service_ready "Worker" "$LOGS_DIR/worker.pid" "$LOGS_DIR/worker.log" \
             'Taskiq worker 已注册任务|Starting [0-9]+ worker processes' || exit 1
@@ -5031,11 +5212,10 @@ start_worker_prod() {
             export PYTHONPATH="$BACKEND_DIR/src"
             playwright_export_env
             export_production_malloc_tuning
-            nohup "$(resolve_uv)" run $(backend_uv_extra_args) taskiq scheduler --app-dir src \
+            _backend_nohup "$LOGS_DIR/scheduler.log" "$LOGS_DIR/scheduler.pid" \
+                python -m taskiq scheduler --app-dir src \
                 core.tasks.taskiq_app:scheduler \
-                core.tasks.taskiq_app \
-                > "$LOGS_DIR/scheduler.log" 2>&1 &
-            echo $! > "$LOGS_DIR/scheduler.pid"
+                core.tasks.taskiq_app
         )
         wait_taskiq_service_ready "Scheduler" "$LOGS_DIR/scheduler.pid" "$LOGS_DIR/scheduler.log" \
             'Startup completed|Starting scheduler' || exit 1
@@ -6133,7 +6313,13 @@ cmd_check_baseline() {
         st="$(check_postgres)"; print_dep_check_line "PostgreSQL" "$st"; [ "$st" = "ok" ] || failed=1
     fi
     if [ "$need_caddy" -eq 1 ]; then
-        st="$(check_caddy)"; print_dep_check_line "Caddy" "$st"; [ "$st" = "ok" ] || failed=1
+        st="$(check_caddy)"; print_dep_check_line "Caddy" "$st"
+        if [ "$st" != "ok" ]; then
+            failed=1
+            if is_windows_gitbash; then
+                echo "    便携 Caddy 落点: $(caddy_windows_canonical_path_display)"
+            fi
+        fi
     fi
     # Linux：包装脚本缺 +x / 含 CRLF → journalctl 203/EXEC，须在 install-service 前暴露
     if ! is_windows_gitbash && [ "$(uname -s 2>/dev/null || true)" = "Linux" ]; then
@@ -7309,19 +7495,21 @@ caddy_linux_goarch() {
     esac
 }
 
-# GitHub Release 反代（与 windows/install-component.ps1 Get-GhProxyUrls 对齐；mirror.ghproxy.com 已失效）
+# GitHub Release 反代（与 windows/install-component.ps1 Get-GhProxyUrls 对齐；新增源须 HEAD 核实）
 github_release_download_urls() {
     local url=$1
     if [ "${USE_MIRROR}" = "1" ]; then
         printf '%s\n' \
+            "https://ghproxy.net/${url}" \
             "https://gh-proxy.com/${url}" \
             "https://gh.llkk.cc/${url}" \
             "https://ghfast.top/${url}" \
-            "https://ghproxy.net/${url}" \
+            "https://hub.gitmirror.com/${url}" \
             "$url"
     else
         printf '%s\n' \
             "$url" \
+            "https://ghproxy.net/${url}" \
             "https://gh-proxy.com/${url}" \
             "https://gh.llkk.cc/${url}" \
             "https://ghfast.top/${url}"
@@ -7334,14 +7522,7 @@ caddy_binary_tarball_urls() {
     goarch="$(caddy_linux_goarch)"
     asset="caddy_${ver}_linux_${goarch}.tar.gz"
     url="https://github.com/caddyserver/caddy/releases/download/v${ver}/${asset}"
-    if [ "${USE_MIRROR}" = "1" ]; then
-        # 高校 GitHub Release 镜像优先（山东大学），再国内反代，最后官方
-        printf '%s\n' \
-            "https://mirrors.sdu.edu.cn/github-release/1791247707/github-release/caddyserver_caddy/v${ver}/${asset}"
-        github_release_download_urls "$url"
-    else
-        github_release_download_urls "$url"
-    fi
+    github_release_download_urls "$url"
 }
 
 # Release 静态包下载：短连接超时，避免慢镜像挂死；单源最长 5 分钟
@@ -7647,8 +7828,19 @@ install_caddy_apt() {
 }
 
 run_install_component() {
-    local comp=$1 status=$2
+    local comp=$1 status=$2 portable
     [ "$status" = "ok" ] && return 0
+    if [ "$comp" = "caddy" ] && is_windows_gitbash; then
+        portable="$(windows_portable_caddy_exe)"
+        if [ -f "$portable" ]; then
+            if _caddy_executable_usable "$portable"; then
+                return 0
+            fi
+            log_error "已存在 $portable 但无法执行 caddy version"
+            log_error "脚本不会覆盖该文件；请替换为 Windows amd64 官方 caddy.exe 或设 RIVEREDGE_CADDY"
+            return 1
+        fi
+    fi
     if is_windows_gitbash; then
         case "$comp" in
             node|python|uv|postgresql|caddy)
@@ -7800,6 +7992,10 @@ cmd_install() {
 }
 
 _git_clean_untracked_safe() {
+    # Windows：不跑 git clean（便携 .tools/caddy.exe 等易被误删；与 Linux 行为分离）
+    if is_windows_gitbash; then
+        return 0
+    fi
     local enabled="${GIT_CLEAN_ON_UPDATE:-}"
     if [ -z "$enabled" ]; then
         [ "$DEPLOY_MODE" = "prod" ] || return 0
@@ -7814,6 +8010,8 @@ _git_clean_untracked_safe() {
         -e '.logs/' \
         -e 'riveredge-backend/.env' \
         -e 'fast-deploy/config/deploy.env' \
+        -e 'fast-deploy/.tools' \
+        -e 'fast-deploy/.tools/' \
         -e 'fast-deploy/tools/workspace/workspace.yaml' \
         -e '.playwright-browsers' \
         -e '.playwright-browsers/' \

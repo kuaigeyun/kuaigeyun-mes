@@ -8,6 +8,7 @@ import {
   ModalForm,
   ProFormDatePicker,
   ProFormDependency,
+  ProFormDigit,
   ProFormItem,
   ProFormSelect,
   ProFormSwitch,
@@ -117,6 +118,7 @@ import {
   approvePaymentApplication,
   pushPaymentApplicationToPayment,
   listPayablesForPaymentApplication,
+  previewPullPaymentApplicationFromPurchaseOrder,
   type PaymentApplication,
   type PaymentApplicationLine,
 } from '../../../services/payment-application';
@@ -157,6 +159,161 @@ function formApplicationKind(kind: unknown): 'goods' | 'prepayment' {
 
 function lineKindFromApplicationKind(kind: unknown): 'goods' | 'prepayment' {
   return formApplicationKind(kind);
+}
+
+function sumPaymentApplicationFormLineAmounts(items: unknown): number {
+  const rows = normalizeFormListItems<Record<string, unknown>>(items);
+  return rows.reduce((acc, row) => {
+    const amount = Number(row.requestAmount);
+    return acc + (Number.isFinite(amount) ? amount : 0);
+  }, 0);
+}
+
+function sumPaymentApplicationFormLineOrderDisplayAmounts(
+  items: unknown,
+  applicationKind: unknown,
+): number {
+  const kind = formApplicationKind(applicationKind);
+  const rows = normalizeFormListItems<Record<string, unknown>>(items);
+  return rows.reduce((acc, row) => {
+    if (isPrepaymentPurchaseOrderFormLine(row, kind)) {
+      const orderAmount = Number(row.sourceOrderAmount ?? row.maxRequestAmount ?? row.requestAmount ?? 0);
+      return acc + (Number.isFinite(orderAmount) ? orderAmount : 0);
+    }
+    const amount = Number(row.requestAmount);
+    return acc + (Number.isFinite(amount) ? amount : 0);
+  }, 0);
+}
+
+function isPrepaymentPurchaseOrderFormLine(
+  row: Record<string, unknown>,
+  applicationKind: unknown,
+): boolean {
+  return (
+    formApplicationKind(applicationKind) === 'prepayment'
+    && String(row.sourceType || '').trim() === 'purchase_order'
+  );
+}
+
+async function buildPaymentApplicationEditFormItems(
+  applicationKind: string,
+  lines: PaymentApplicationLine[],
+): Promise<Record<string, unknown>[]> {
+  const kind = formApplicationKind(applicationKind);
+  const baseRows = (lines ?? []).map((line) => ({
+    lineKind: line.lineKind ?? 'goods',
+    sourceType: line.sourceType || 'payable',
+    sourceId: line.sourceId,
+    sourceCode: line.sourceCode,
+    payableId: line.payableId ?? (line.sourceType === 'payable' ? line.sourceId : undefined),
+    payableCode: line.payableCode,
+    maxRequestAmount: line.maxRequestAmount,
+    requestAmount: line.requestAmount,
+    materialName: line.materialName,
+    materialSpec: line.materialSpec,
+    quantity: line.quantity,
+    materialUnit: line.materialUnit,
+    sourceLineId: line.sourceLineId,
+  }));
+  if (kind !== 'prepayment') {
+    return baseRows;
+  }
+  return Promise.all(
+    baseRows.map(async (row) => {
+      if (String(row.sourceType || '').trim() !== 'purchase_order' || !row.sourceId) {
+        return row;
+      }
+      try {
+        const preview = await previewPullPaymentApplicationFromPurchaseOrder(Number(row.sourceId));
+        const sourceOrderAmount = Number(preview.source_order_amount ?? preview.sourceOrderAmount ?? 0);
+        const maxRemaining = Number(preview.max_push_quantity ?? 0);
+        return {
+          ...row,
+          sourceOrderAmount: sourceOrderAmount > 0 ? sourceOrderAmount : undefined,
+          maxRequestAmount:
+            maxRemaining > 0
+              ? maxRemaining
+              : row.maxRequestAmount,
+        };
+      } catch {
+        return row;
+      }
+    }),
+  );
+}
+
+function applyHeaderAmountToPrepaymentLines(
+  headerAmount: number,
+  rows: Record<string, unknown>[],
+): Record<string, unknown>[] {
+  if (!rows.length) {
+    return rows;
+  }
+  if (rows.length === 1) {
+    return [{ ...rows[0], requestAmount: headerAmount }];
+  }
+  const weights = rows.map((row) => {
+    const w = Number(row.sourceOrderAmount ?? row.maxRequestAmount ?? 0);
+    return w > 0 ? w : 1;
+  });
+  const weightSum = weights.reduce((acc, w) => acc + w, 0);
+  let allocated = 0;
+  return rows.map((row, index) => {
+    const cap = Number(row.maxRequestAmount ?? 0);
+    let part: number;
+    if (index === rows.length - 1) {
+      part = headerAmount - allocated;
+    } else {
+      part = Number(((headerAmount * weights[index]) / weightSum).toFixed(2));
+      allocated += part;
+    }
+    if (cap > 0 && part > cap) {
+      part = cap;
+    }
+    return { ...row, requestAmount: part };
+  });
+}
+
+/** 明细表 6 列业务字段 + 订单/申请金额列 + 操作列 */
+const PAYMENT_APPLICATION_LINE_SUMMARY_LABEL_COL_SPAN = 6;
+const PAYMENT_APPLICATION_LINE_AMOUNT_COL_INDEX = 6;
+const PAYMENT_APPLICATION_LINE_OP_COL_INDEX = 7;
+
+function PaymentApplicationLinesSummaryRow() {
+  const { t } = useTranslation();
+  const form = Form.useFormInstance();
+  const items = Form.useWatch('items', form);
+  const applicationKind = Form.useWatch('applicationKind', form);
+  const rows = normalizeFormListItems<Record<string, unknown>>(items);
+  if (!rows.length) {
+    return null;
+  }
+  const total = sumPaymentApplicationFormLineOrderDisplayAmounts(items, applicationKind);
+  return (
+    <Table.Summary fixed>
+      <Table.Summary.Row>
+        <Table.Summary.Cell
+          index={0}
+          colSpan={PAYMENT_APPLICATION_LINE_SUMMARY_LABEL_COL_SPAN}
+          align="left"
+        >
+          <span style={{ fontWeight: 600 }}>
+            {t('app.kuaizhizao.paymentApplication.linesGrandTotal')}
+          </span>
+        </Table.Summary.Cell>
+        <Table.Summary.Cell
+          index={PAYMENT_APPLICATION_LINE_AMOUNT_COL_INDEX}
+          align="right"
+          className="uni-detail-fixed-amount-summary"
+        >
+          <span style={{ fontWeight: 600, whiteSpace: 'nowrap' }}>
+            {formatCurrencyAmount(total)}
+          </span>
+        </Table.Summary.Cell>
+        <Table.Summary.Cell index={PAYMENT_APPLICATION_LINE_OP_COL_INDEX} className="uni-detail-fixed-op-summary" />
+      </Table.Summary.Row>
+    </Table.Summary>
+  );
 }
 
 function resolvePaymentApplicationLinkedDocType(sourceType: string): string {
@@ -328,6 +485,10 @@ const PaymentApplicationsPage: React.FC = () => {
       const suppliers = await loadSupplierFormReferenceList(KUAIZHIZAO_DOC_HOST.paymentApplication);
       setSupplierOptions(suppliers.map((s) => ({ id: s.id, name: s.name })));
       setEditId(full.id);
+      const formItems = await buildPaymentApplicationEditFormItems(
+        full.applicationKind,
+        full.items ?? [],
+      );
       pendingEditValuesRef.current = {
         supplierId: full.supplierId,
         applicationDate: coerceFormDate(full.applicationDate) ?? dayjs(),
@@ -344,20 +505,8 @@ const PaymentApplicationsPage: React.FC = () => {
         attachments: mapAttachmentsToUploadList(
           full.attachments as Parameters<typeof mapAttachmentsToUploadList>[0],
         ),
-        items: (full.items ?? []).map((line) => ({
-          lineKind: line.lineKind ?? 'goods',
-          sourceType: line.sourceType || 'payable',
-          sourceId: line.sourceId,
-          sourceCode: line.sourceCode,
-          payableId: line.payableId ?? (line.sourceType === 'payable' ? line.sourceId : undefined),
-          payableCode: line.payableCode,
-          requestAmount: line.requestAmount,
-          materialName: line.materialName,
-          materialSpec: line.materialSpec,
-          quantity: line.quantity,
-          materialUnit: line.materialUnit,
-          sourceLineId: line.sourceLineId,
-        })),
+        headerRequestAmount: full.totalRequestAmount,
+        items: formItems,
       };
       setEditOpen(true);
       await onSupplierChange(Number(full.supplierId), { silentEmpty: true });
@@ -1074,6 +1223,45 @@ const PaymentApplicationsPage: React.FC = () => {
             messageApi.error(getApiErrorMessage(error, t('common.saveFailed')));
           }
         }}
+        onValuesChange={(changedValues, allValues) => {
+          if (Object.prototype.hasOwnProperty.call(changedValues, 'items')) {
+            const sum = sumPaymentApplicationFormLineAmounts(allValues.items);
+            const rows = normalizeFormListItems<Record<string, unknown>>(allValues.items);
+            if (rows.length > 0) {
+              formRef.current?.setFieldsValue({
+                headerRequestAmount: sum > 0 ? sum : undefined,
+              });
+            }
+            return;
+          }
+          if (!Object.prototype.hasOwnProperty.call(changedValues, 'headerRequestAmount')) {
+            return;
+          }
+          const rows = normalizeFormListItems<Record<string, unknown>>(allValues.items);
+          if (!rows.length) {
+            return;
+          }
+          const kind = formApplicationKind(allValues.applicationKind);
+          const nextAmount = Number(changedValues.headerRequestAmount);
+          if (!Number.isFinite(nextAmount)) {
+            return;
+          }
+          if (
+            kind === 'prepayment'
+            && rows.every((row) => isPrepaymentPurchaseOrderFormLine(row, kind))
+          ) {
+            formRef.current?.setFieldsValue({
+              items: applyHeaderAmountToPrepaymentLines(nextAmount, rows),
+            });
+            return;
+          }
+          if (rows.length !== 1) {
+            return;
+          }
+          formRef.current?.setFieldsValue({
+            items: [{ ...rows[0], requestAmount: nextAmount }],
+          });
+        }}
         width={MODAL_CONFIG.LARGE_WIDTH}
         grid={false}
       >
@@ -1118,10 +1306,11 @@ const PaymentApplicationsPage: React.FC = () => {
             />
           </Col>
           <Col span={8}>
-            <ProFormSelect
-              name="invoiceStatus"
-              label={t('app.kuaizhizao.paymentApplication.invoiceStatus')}
-              options={invoiceStatusOptions}
+            <ProFormDigit
+              name="headerRequestAmount"
+              label={t('app.kuaizhizao.paymentApplication.totalRequestAmount')}
+              min={0.01}
+              fieldProps={{ precision: 2, style: { width: '100%' } }}
             />
           </Col>
           <Col span={8}>
@@ -1186,6 +1375,7 @@ const PaymentApplicationsPage: React.FC = () => {
           disabledAdd
           onBatchSelect={formLinePull.openAddDetailPull}
           batchSelectText={t('common.addDetail')}
+          summary={() => <PaymentApplicationLinesSummaryRow />}
           columns={[
             {
               title: t('app.kuaizhizao.paymentApplication.sourceType'),
@@ -1350,16 +1540,64 @@ const PaymentApplicationsPage: React.FC = () => {
               ),
             },
             {
-              title: t('app.kuaizhizao.paymentApplication.requestAmount'),
+              title: (
+                <Form.Item noStyle shouldUpdate>
+                  {() => {
+                    const kind = formApplicationKind(formRef.current?.getFieldValue('applicationKind'));
+                    return kind === 'prepayment'
+                      ? t('app.kuaizhizao.paymentApplication.orderOriginalAmount')
+                      : t('app.kuaizhizao.paymentApplication.requestAmount');
+                  }}
+                </Form.Item>
+              ),
               dataIndex: 'requestAmount',
               width: 140,
+              align: 'right',
+              fixed: 'right',
+              onHeaderCell: () => ({ className: 'uni-detail-fixed-amount-header' }),
               render: (_: unknown, field: FormListFieldData) => (
                 <Form.Item
-                  name={[field.name, 'requestAmount']}
-                  style={{ margin: 0 }}
-                  rules={[{ required: true }]}
+                  noStyle
+                  shouldUpdate={(prev, cur) =>
+                    prev.applicationKind !== cur.applicationKind || prev.items !== cur.items
+                  }
                 >
-                  <InputNumber size="small" min={0.01} precision={2} style={{ width: '100%' }} />
+                  {() => {
+                    const kind = formApplicationKind(formRef.current?.getFieldValue('applicationKind'));
+                    const row = normalizeFormListItems<Record<string, unknown>>(
+                      formRef.current?.getFieldValue('items'),
+                    )[field.name];
+                    const prepayPo =
+                      row != null && isPrepaymentPurchaseOrderFormLine(row, kind);
+                    if (prepayPo) {
+                      const displayAmount = Number(
+                        row.sourceOrderAmount ?? row.maxRequestAmount ?? row.requestAmount ?? 0,
+                      );
+                      return (
+                        <>
+                          <Form.Item name={[field.name, 'sourceOrderAmount']} hidden>
+                            <Input />
+                          </Form.Item>
+                          <Form.Item name={[field.name, 'maxRequestAmount']} hidden>
+                            <Input />
+                          </Form.Item>
+                          <Form.Item name={[field.name, 'requestAmount']} hidden rules={[{ required: true }]}>
+                            <InputNumber min={0.01} precision={2} />
+                          </Form.Item>
+                          {displayAmount > 0 ? formatCurrencyAmount(displayAmount) : '—'}
+                        </>
+                      );
+                    }
+                    return (
+                      <Form.Item
+                        name={[field.name, 'requestAmount']}
+                        style={{ margin: 0 }}
+                        rules={[{ required: true }]}
+                      >
+                        <InputNumber size="small" min={0.01} precision={2} style={{ width: '100%' }} />
+                      </Form.Item>
+                    );
+                  }}
                 </Form.Item>
               ),
             },
@@ -1410,6 +1648,13 @@ const PaymentApplicationsPage: React.FC = () => {
               name="requirePaymentVoucher"
               label={t('app.kuaizhizao.paymentApplication.requirePaymentVoucher')}
               extra={t('app.kuaizhizao.paymentApplication.requirePaymentVoucherHint')}
+            />
+          </Col>
+          <Col span={8}>
+            <ProFormSelect
+              name="invoiceStatus"
+              label={t('app.kuaizhizao.paymentApplication.invoiceStatus')}
+              options={invoiceStatusOptions}
             />
           </Col>
         </Row>

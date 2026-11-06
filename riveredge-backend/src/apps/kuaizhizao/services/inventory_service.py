@@ -618,6 +618,23 @@ class InventoryService:
             await batch.save()
 
     @staticmethod
+    def _ledger_aux_delta_from_base(material, base_delta: Decimal) -> Decimal:
+        from apps.kuaizhizao.utils.ledger_dual_quantity_utils import (
+            ledger_aux_delta_from_base_delta,
+        )
+
+        base_d = Decimal(str(base_delta or 0))
+        if material is None:
+            return base_d
+        return ledger_aux_delta_from_base_delta(material, base_d)
+
+    @staticmethod
+    def _apply_material_batch_aux_deduct(batch, material, base_deduct: Decimal) -> None:
+        """与入库 increase 对称：按基本单位扣量同步冲减 aux_quantity。"""
+        aux_d = InventoryService._ledger_aux_delta_from_base(material, base_deduct)
+        batch.aux_quantity = Decimal(str(batch.aux_quantity or 0)) - aux_d
+
+    @staticmethod
     async def _material_batch_adjust_set(
         tenant_id: int,
         material_id: int,
@@ -1305,12 +1322,16 @@ class InventoryService:
                         )
                         qty_before = Decimal(0)
                         next_qty = -quantity
+                        neg_aux = InventoryService._ledger_aux_delta_from_base(
+                            material, base_qty_post
+                        )
                         await MaterialBatch.create(
                             tenant_id=tenant_id,
                             material_id=material_id,
                             batch_no=ledger_bn,
                             quantity=next_qty,
                             base_quantity=-base_qty_post,
+                            aux_quantity=-neg_aux,
                             status="in_stock",
                             quality_status=stock_quality_status,
                             ownership_type=own["ownership_type"],
@@ -1417,6 +1438,9 @@ class InventoryService:
                             )
                         batch.quantity = next_qty
                         batch.base_quantity = next_base_qty
+                        InventoryService._apply_material_batch_aux_deduct(
+                            batch, material, base_qty_post
+                        )
                         InventoryService._sync_material_batch_status_after_qty_change(batch)
                         await batch.save()
                         await InventoryService._record_stock_movement(
@@ -1511,6 +1535,9 @@ class InventoryService:
                             )
                             b.quantity = qty_before - deduct
                             b.base_quantity = base_qty_before - deduct_base
+                            InventoryService._apply_material_batch_aux_deduct(
+                                b, material, deduct_base
+                            )
                             InventoryService._sync_material_batch_status_after_qty_change(b)
                             await b.save()
                             key = idempotency_key
@@ -1578,6 +1605,9 @@ class InventoryService:
                             base_qty_before = Decimal(str(tail.base_quantity or 0))
                             tail.quantity = qty_before - remaining
                             tail.base_quantity = base_qty_before - remaining_base
+                            InventoryService._apply_material_batch_aux_deduct(
+                                tail, material, remaining_base
+                            )
                             InventoryService._sync_material_batch_status_after_qty_change(tail)
                             await tail.save()
                             tail_bn = InventoryService._normalize_batch_no_for_ledger(
@@ -1616,12 +1646,16 @@ class InventoryService:
                         else:
                             qty_before = Decimal(0)
                             next_qty = -remaining
+                            neg_aux = InventoryService._ledger_aux_delta_from_base(
+                                material, remaining_base
+                            )
                             await MaterialBatch.create(
                                 tenant_id=tenant_id,
                                 material_id=material_id,
                                 batch_no="DEFAULT",
                                 quantity=next_qty,
                                 base_quantity=-remaining_base,
+                                aux_quantity=-neg_aux,
                                 status="in_stock",
                                 quality_status=stock_quality_status,
                                 ownership_type=own["ownership_type"],

@@ -632,6 +632,79 @@ class ApprovalInstanceService:
         )
 
     @staticmethod
+    def _graph_node_display_rank(graph: Dict[str, Any]) -> Dict[str, tuple]:
+        """节点执行记录顺序：沿连线的层深，同层再按分支出边序号。与设计器自上而下布局一致，不跟节点数组的插入顺序。"""
+        raw_nodes = graph.get("nodes") or []
+        raw_edges = graph.get("edges") or []
+        ids: List[str] = []
+        for node in raw_nodes:
+            if not isinstance(node, dict):
+                continue
+            nid = str(node.get("id") or "")
+            if nid:
+                ids.append(nid)
+        id_set = set(ids)
+        index = {nid: i for i, nid in enumerate(ids)}
+        preds: Dict[str, List[str]] = {nid: [] for nid in ids}
+        outs: Dict[str, List[str]] = {nid: [] for nid in ids}
+        for edge in raw_edges:
+            if not isinstance(edge, dict):
+                continue
+            src = str(edge.get("source") or "")
+            tgt = str(edge.get("target") or "")
+            if src not in id_set or tgt not in id_set:
+                continue
+            preds[tgt].append(src)
+            outs[src].append(tgt)
+
+        depth: Dict[str, int] = {}
+        visiting: Set[str] = set()
+
+        def resolve(nid: str) -> int:
+            if nid in depth:
+                return depth[nid]
+            if nid in visiting:
+                return 0
+            visiting.add(nid)
+            incoming = preds[nid]
+            if nid == "start" or not incoming:
+                layer = 0
+            else:
+                layer = 1 + max(resolve(src) for src in incoming)
+            visiting.discard(nid)
+            depth[nid] = layer
+            return layer
+
+        for nid in ids:
+            resolve(nid)
+
+        branch: Dict[str, int] = {}
+        seen: Set[str] = set()
+        queue: List[str] = []
+        roots = [nid for nid in ids if nid == "start"] or [nid for nid in ids if not preds[nid]]
+        for root in roots:
+            if root in seen:
+                continue
+            branch[root] = 0
+            seen.add(root)
+            queue.append(root)
+        while queue:
+            src = queue.pop(0)
+            targets = outs.get(src) or []
+            split = len(targets) > 1
+            for edge_idx, tgt in enumerate(targets):
+                if tgt in seen:
+                    continue
+                seen.add(tgt)
+                queue.append(tgt)
+                branch[tgt] = edge_idx if split else branch.get(src, 0)
+
+        return {
+            nid: (depth.get(nid, 0), branch.get(nid, 0), index[nid])
+            for nid in ids
+        }
+
+    @staticmethod
     async def _build_nodes_overview(
         tenant_id: int,
         process: ApprovalProcess,
@@ -851,6 +924,14 @@ class ApprovalInstanceService:
                     "executions": executions,
                 }
             )
+
+        display_rank = ApprovalInstanceService._graph_node_display_rank(graph)
+        overview.sort(
+            key=lambda item: display_rank.get(
+                str(item.get("node_id") or ""),
+                (10**9, 10**9, 10**9),
+            )
+        )
 
         name_map = await ApprovalInstanceService._user_display_map(tenant_id, user_ids)
         for item in overview:
@@ -5348,6 +5429,35 @@ class ApprovalInstanceService:
                     f"付款申请 {entity_id} 审批回调完成: {approval_instance.status}"
                 )
 
+            async def _handle_other_expense_application() -> None:
+                from apps.kuaizhizao.services.other_expense_application_service import (
+                    OtherExpenseApplicationService,
+                )
+
+                if not entity_id:
+                    return
+                service = OtherExpenseApplicationService()
+                if approval_instance.status == "approved":
+                    await service.approve_application(
+                        tenant_id,
+                        int(entity_id),
+                        approved=True,
+                        operator_id=int(approver_id),
+                        is_auto_approve=True,
+                    )
+                elif approval_instance.status == "rejected":
+                    await service.approve_application(
+                        tenant_id,
+                        int(entity_id),
+                        approved=False,
+                        operator_id=int(approver_id),
+                        review_remarks="审批驳回",
+                        is_auto_approve=True,
+                    )
+                logger.info(
+                    f"其他费用支出申请 {entity_id} 审批回调完成: {approval_instance.status}"
+                )
+
             async def _handle_product_firmware() -> None:
                 from apps.common.optional_pro import require_pro_orm
                 require_pro_orm('kuaiplm')
@@ -5804,6 +5914,7 @@ class ApprovalInstanceService:
                 "partner_statement": _handle_partner_statement,
                 "purchase_invoice": _handle_purchase_invoice,
                 "payment_application": _handle_payment_application,
+                "other_expense_application": _handle_other_expense_application,
                 "product_firmware": _handle_product_firmware,
                 "lab_request": _handle_lab_request,
                 "production_file": _handle_production_file,
