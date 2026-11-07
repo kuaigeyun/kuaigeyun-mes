@@ -44,6 +44,45 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'custom-field-source-fk-manual-r01',
+    date: '2026-11-07',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.custom-field-source-fk-manual-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.custom-field-source-fk-manual-r01.description',
+  },
+  {
+    id: 'custom-field-source-fk-r01',
+    date: '2026-11-07',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.custom-field-source-fk-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.custom-field-source-fk-r01.description',
+  },
+  {
+    id: 'uni-material-select-single-standard-r01',
+    date: '2026-11-07',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.uni-material-select-single-standard-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.uni-material-select-single-standard-r01.description',
+  },
+  {
+    id: 'bom-main-material-remote-search-r01',
+    date: '2026-11-07',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.bom-main-material-remote-search-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.bom-main-material-remote-search-r01.description',
+  },
+  {
+    id: 'core-apis-pk-uuid-unique-r01',
+    date: '2026-11-07',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.core-apis-pk-uuid-unique-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.core-apis-pk-uuid-unique-r01.description',
+  },
+  {
     id: 'material-sync-galaxy-active-filter-r02',
     date: '2026-11-07',
     type: 'fix',

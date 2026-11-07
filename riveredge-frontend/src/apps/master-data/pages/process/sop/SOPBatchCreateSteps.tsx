@@ -11,7 +11,7 @@ import { App, Button, Card, Select, Space, Table, Steps, Modal, Input, Form, Typ
 import { HighlightOutlined, FormOutlined, PlusOutlined, DeleteOutlined } from '@ant-design/icons';
 import { useNavigate } from 'react-router-dom';
 import { processRouteApi, operationApi, sopApi, unwrapProcessPagedList } from '../../../services/process';
-import { materialApi, materialGroupApi } from '../../../services/material';
+import { materialGroupApi } from '../../../services/material';
 import { rowActionKind } from '../../../../../components/uni-action';
 import type { ProcessRoute, Operation } from '../../../types/process';
 import type { Material, MaterialGroup } from '../../../types/material';
@@ -21,11 +21,7 @@ import {
   findSopBindingConflicts,
   formatSopBindingConflictLabels,
 } from '../../../utils/sopBindingDuplicate';
-import {
-  MATERIAL_SELECT_OPTION_ITEM_HEIGHT,
-  MaterialSelectOptionContent,
-  formatMaterialSelectLabel,
-} from '../../../../../components/uni-material-select';
+import { UniMaterialSelect } from '../../../../../components/uni-material-select';
 
 const { Text } = Typography;
 
@@ -64,8 +60,8 @@ const SOPBatchCreateSteps: React.FC<SOPBatchCreateStepsProps> = ({ onSuccess, on
   const [materials, setMaterials] = useState<Material[]>([]);
   const [materialGroups, setMaterialGroups] = useState<MaterialGroup[]>([]);
   const [allOperations, setAllOperations] = useState<Operation[]>([]);
-  const [materialsLoading, setMaterialsLoading] = useState(false);
   const [operationsLoading, setOperationsLoading] = useState(false);
+  const [batchMaterialPickForm] = Form.useForm();
 
   const [createRouteModalVisible, setCreateRouteModalVisible] = useState(false);
   const [newRouteCode, setNewRouteCode] = useState('');
@@ -157,37 +153,6 @@ const SOPBatchCreateSteps: React.FC<SOPBatchCreateStepsProps> = ({ onSuccess, on
     selectedMaterialUuids,
     type,
   ]);
-
-  const mergeMaterialsIntoCache = useCallback((incoming: Material[]) => {
-    if (!incoming.length) return;
-    setMaterials((prev) => {
-      const map = new Map(prev.map((m) => [String(m.uuid), m]));
-      for (const m of incoming) {
-        if (m?.uuid) map.set(String(m.uuid), m);
-      }
-      return Array.from(map.values());
-    });
-  }, []);
-
-  const searchMaterialsForSelect = useCallback(
-    async (keyword?: string) => {
-      setMaterialsLoading(true);
-      try {
-        const res = await materialApi.list({
-          limit: 50,
-          isActive: true,
-          mastersOnly: true,
-          ...(keyword?.trim() ? { keyword: keyword.trim() } : {}),
-        });
-        mergeMaterialsIntoCache(Array.isArray(res?.items) ? res.items : []);
-      } catch (e) {
-        console.error('搜索物料失败:', e);
-      } finally {
-        setMaterialsLoading(false);
-      }
-    },
-    [mergeMaterialsIntoCache],
-  );
 
   useEffect(() => {
     const load = async () => {
@@ -537,7 +502,7 @@ const SOPBatchCreateSteps: React.FC<SOPBatchCreateStepsProps> = ({ onSuccess, on
                   style={{ width: '100%', maxWidth: 480 }}
                   value={selectedMaterialGroupUuids}
                   onChange={setSelectedMaterialGroupUuids}
-                  loading={materialsLoading}
+                  loading={operationsLoading}
                   showSearch
                   filterOption={(input, opt) =>
                     (opt?.label ?? '').toString().toLowerCase().includes((input || '').toLowerCase())
@@ -550,39 +515,31 @@ const SOPBatchCreateSteps: React.FC<SOPBatchCreateStepsProps> = ({ onSuccess, on
               </div>
             )}
             {type === 'material' && (
-              <div>
+              <div style={{ maxWidth: 480 }}>
                 <div style={{ marginBottom: 8, fontWeight: 500 }}>{t('app.master-data.sop.typeMaterial')}</div>
-                <Select
-                  mode="multiple"
-                  placeholder={t('app.master-data.sop.selectMaterialPlaceholder')}
-                  style={{ width: '100%', maxWidth: 480 }}
-                  value={selectedMaterialUuids}
-                  onChange={setSelectedMaterialUuids}
-                  loading={materialsLoading}
-                  showSearch
-                  filterOption={false}
-                  onSearch={(keyword) => {
-                    void searchMaterialsForSelect(keyword);
-                  }}
-                  onOpenChange={(open) => {
-                    if (open && materials.length === 0) void searchMaterialsForSelect();
-                  }}
-                  listItemHeight={MATERIAL_SELECT_OPTION_ITEM_HEIGHT}
-                  popupMatchSelectWidth={480}
-                  optionRender={(option) => {
-                    const material = materials.find((m: any) => m.uuid === option.value);
-                    return (
-                      <MaterialSelectOptionContent
-                        material={material as Record<string, unknown> | undefined}
-                        fallbackLabel={option.label}
-                      />
-                    );
-                  }}
-                  options={materials.map((m: any) => ({
-                    label: formatMaterialSelectLabel(m),
-                    value: m.uuid,
-                  }))}
-                />
+                <Form form={batchMaterialPickForm} layout="vertical">
+                  <UniMaterialSelect
+                    name="materialIds"
+                    label=""
+                    placeholder={t('app.master-data.sop.selectMaterialPlaceholder')}
+                    mode="multiple"
+                    showQuickCreate={false}
+                    showAdvancedSearch
+                    fillMapping={{}}
+                    formItemProps={{ style: { marginBottom: 0 } }}
+                    onChange={(_ids, selected) => {
+                      const list = (Array.isArray(selected)
+                        ? selected
+                        : selected
+                          ? [selected]
+                          : []) as Material[];
+                      setMaterials(list);
+                      setSelectedMaterialUuids(
+                        list.map((m) => m.uuid).filter((u): u is string => Boolean(u)),
+                      );
+                    }}
+                  />
+                </Form>
               </div>
             )}
             <Button type="primary" loading={routeLoading} onClick={handleLoadRoute}>

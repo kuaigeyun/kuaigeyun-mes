@@ -86,11 +86,63 @@ function apiCodeMatchesPreferredSuffix(code: string, suffix: string): boolean {
   );
 }
 
-function preferredApiRank(code: string, preferredSuffixes: string[]): number {
+function preferredTokenRank(haystack: string, tokens: string[]): number {
+  const hay = String(haystack || '').trim().toLowerCase().replace(/\\/g, '/');
+  if (!tokens.length) return 0;
+  const index = tokens.findIndex((token) => token && hay.includes(token));
+  return index >= 0 ? index : tokens.length;
+}
+
+function preferredApiCodeSuffixRank(code: string, preferredSuffixes: string[]): number {
+  if (!preferredSuffixes.length) return 0;
   const index = preferredSuffixes.findIndex((suffix) =>
     apiCodeMatchesPreferredSuffix(code, suffix),
   );
   return index >= 0 ? index : preferredSuffixes.length;
+}
+
+/** 连接器 type → path 族 → code 后缀；任一层未配置则该层不计分 */
+function preferredApiSortKey(
+  api: { code: string; path?: string | null; connection_type?: string | null },
+  preferredSuffixes: string[],
+  preferredPathTokens: string[],
+  preferredConnectorTypes: string[],
+): [number, number, number] {
+  return [
+    preferredTokenRank(String(api.connection_type || ''), preferredConnectorTypes),
+    preferredTokenRank(String(api.path || ''), preferredPathTokens),
+    preferredApiCodeSuffixRank(api.code, preferredSuffixes),
+  ];
+}
+
+function isPreferredApiHit(
+  api: { code: string; path?: string | null; connection_type?: string | null },
+  preferredSuffixes: string[],
+  preferredPathTokens: string[],
+  preferredConnectorTypes: string[],
+): boolean {
+  const [connRank, pathRank, suffixRank] = preferredApiSortKey(
+    api,
+    preferredSuffixes,
+    preferredPathTokens,
+    preferredConnectorTypes,
+  );
+  const anyConfigured =
+    preferredConnectorTypes.length > 0 ||
+    preferredPathTokens.length > 0 ||
+    preferredSuffixes.length > 0;
+  if (!anyConfigured) return false;
+  // 后缀 / path 已配置则必须命中；连接器 type 仅在接口已带回 type 时强制（无 type 仍可靠 path）
+  if (preferredSuffixes.length && suffixRank >= preferredSuffixes.length) return false;
+  if (preferredPathTokens.length && pathRank >= preferredPathTokens.length) return false;
+  if (
+    preferredConnectorTypes.length &&
+    String(api.connection_type || '').trim() &&
+    connRank >= preferredConnectorTypes.length
+  ) {
+    return false;
+  }
+  return true;
 }
 
 function mappingPairLines(
@@ -347,24 +399,57 @@ export const SyncFromSourceModal: React.FC<SyncFromSourceModalProps> = ({
       const preferredSuffixes = (config.preferredApiCodeSuffixes || [])
         .map((item) => String(item || '').trim().toLowerCase())
         .filter(Boolean);
-      const apiOpts: { label: string; value: string; code: string }[] = (await loadAllActiveApis()).map(
-        (item) => ({
-          label: `${item.name} (${item.code})`,
-          value: item.uuid,
-          code: String(item.code || ''),
-        }),
-      );
-      // 单位/物料/销售订单等页各自优先展示本域预置接口，并默认选中首个命中项
+      const preferredPathTokens = (config.preferredApiPathTokens || [])
+        .map((item) => String(item || '').trim().toLowerCase().replace(/\\/g, '/'))
+        .filter(Boolean);
+      const preferredConnectorTypes = (config.preferredConnectorTypes || [])
+        .map((item) => String(item || '').trim().toLowerCase())
+        .filter(Boolean);
+      const apiOpts: {
+        label: string;
+        value: string;
+        code: string;
+        path: string;
+        connection_type: string;
+      }[] = (await loadAllActiveApis()).map((item) => ({
+        label: `${item.name} (${item.code})`,
+        value: item.uuid,
+        code: String(item.code || ''),
+        path: String(item.path || ''),
+        connection_type: String(item.connection_type || ''),
+      }));
+      // 单位/物料等：连接器 type → path 族 → code 后缀，默认选中首个命中项
       let preferredUuid: string | undefined;
-      if (preferredSuffixes.length) {
+      const hasPreference =
+        preferredSuffixes.length > 0 ||
+        preferredPathTokens.length > 0 ||
+        preferredConnectorTypes.length > 0;
+      if (hasPreference) {
         apiOpts.sort((a, b) => {
-          const aRank = preferredApiRank(a.code, preferredSuffixes);
-          const bRank = preferredApiRank(b.code, preferredSuffixes);
-          if (aRank !== bRank) return aRank - bRank;
+          const aKey = preferredApiSortKey(
+            a,
+            preferredSuffixes,
+            preferredPathTokens,
+            preferredConnectorTypes,
+          );
+          const bKey = preferredApiSortKey(
+            b,
+            preferredSuffixes,
+            preferredPathTokens,
+            preferredConnectorTypes,
+          );
+          for (let i = 0; i < aKey.length; i += 1) {
+            if (aKey[i] !== bKey[i]) return aKey[i] - bKey[i];
+          }
           return a.label.localeCompare(b.label, 'zh-CN');
         });
-        preferredUuid = apiOpts.find(
-          (item) => preferredApiRank(item.code, preferredSuffixes) < preferredSuffixes.length,
+        preferredUuid = apiOpts.find((item) =>
+          isPreferredApiHit(
+            item,
+            preferredSuffixes,
+            preferredPathTokens,
+            preferredConnectorTypes,
+          ),
         )?.value;
       }
       setDefaultPreferredApiUuid(preferredUuid);
@@ -398,7 +483,13 @@ export const SyncFromSourceModal: React.FC<SyncFromSourceModalProps> = ({
     } finally {
       setLoadingOptions(false);
     }
-  }, [config.preferredApiCodeSuffixes, messageApi, t]);
+  }, [
+    config.preferredApiCodeSuffixes,
+    config.preferredApiPathTokens,
+    config.preferredConnectorTypes,
+    messageApi,
+    t,
+  ]);
 
   useEffect(() => {
     if (!open) return;

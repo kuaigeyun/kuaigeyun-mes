@@ -228,7 +228,6 @@ import {
   loadMaterialFormReferenceList,
   loadSupplierFormReferenceList,
   resolveMaterialFormReference,
-  searchMaterialFormReferenceOptions,
 } from '../../../../../utils/documentFormReferenceLoad'
 import { OperationPickPanel } from '../../../../master-data/components/OperationSequenceEditor'
 import { useNavigate, useLocation, useSearchParams } from 'react-router-dom'
@@ -12159,14 +12158,18 @@ const WorkOrdersPage: React.FC = () => {
                   render: (_, dom) => <div style={{ marginTop: 16 }}>{dom}</div>,
                 }}
               >
-                <ProFormSelect
-                  name="product_id"
-                  label="选择产品"
-                  required
-                  request={async () =>
-                    searchMaterialFormReferenceOptions(KUAIZHIZAO_DOC_HOST.workOrder, undefined, 100)
-                  }
-                />
+                <Suspense fallback={<Spin style={{ margin: '12px 0' }} />}>
+                  <LazyUniMaterialSelect
+                    name="product_id"
+                    label={t('app.kuaizhizao.workOrder.colProduct')}
+                    placeholder={t('app.kuaizhizao.workOrder.formSelectProduct')}
+                    required
+                    hostResource={KUAIZHIZAO_DOC_HOST.workOrder}
+                    showQuickCreate={false}
+                    showAdvancedSearch
+                    fillMapping={{}}
+                  />
+                </Suspense>
                 <ProFormDigit name="quantity" label="计划数量" initialValue={1} min={1} required />
                 <ProFormDateRangePicker
                   name="planned_range"

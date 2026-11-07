@@ -26586,6 +26586,7 @@ export default {
   'app.master-data.bom.unitRequired': '请选择单位',
   'app.master-data.bom.unitPlaceholder': '请选择单位',
   'app.master-data.bom.selectMaterialFirst': '请先选择物料',
+  'app.master-data.bom.materialAlreadyInList': '该物料已在当前列表中，请勿重复添加',
   'app.master-data.bom.wasteRate': '损耗率（%）',
   'app.master-data.bom.issueMethod': '发料方式',
   'app.master-data.bom.issueMethodTooltip': '事前领料：经线边备料/生产领料发料；倒冲：报工时从线边扣账（需先备料到线边）；不发料：虚拟件等不参与发料',
@@ -34509,6 +34510,26 @@ export default {
     '出入库未选库位不再硬拦',
   'pages.dashboard.updateLog.entries.warehouse-location-optional-default-r01.description':
     '不合格品自动入库及其他出入库写路径：未选手选库位时默认仓库首个可用库位，仓下无库位则自动整仓；不再因「须选择库位」阻断与金蝶一致的非必填库位流转。手选库位仍校验归属。',
+  'pages.dashboard.updateLog.entries.custom-field-source-fk-manual-r01.title':
+    '关联对象源字段支持手工追加外键名',
+  'pages.dashboard.updateLog.entries.custom-field-source-fk-manual-r01.description':
+    '源字段下拉除自动清单外，可搜索输入表单字段名（如 materialId）追加清单外外键；名称以 Id 结尾或未在标量清单中的系统字段默认按 id 匹配。',
+  'pages.dashboard.updateLog.entries.custom-field-source-fk-r01.title':
+    '关联对象源字段可选主物料等外键',
+  'pages.dashboard.updateLog.entries.custom-field-source-fk-r01.description':
+    '自定义字段「关联对象」的源字段原先不含外键 ID，BOM 等页无法按主物料 XLOOKUP 回填基础单位。现源字段下拉合并系统外键（如 materialId），选外键时默认匹配关联表 id。',
+  'pages.dashboard.updateLog.entries.uni-material-select-single-standard-r01.title':
+    '物料选择统一为远程关键字搜索',
+  'pages.dashboard.updateLog.entries.uni-material-select-single-standard-r01.description':
+    '销售/采购等单据明细本已走 UniMaterialSelect。BOM 主物料与设计器、条码映射、工单/控制塔插单模拟、工程图纸与 SOP 选料等第二套本地或平行搜一并改为同一组件；禁止再预载有限条数后本地过滤，避免编码靠后搜不到。',
+  'pages.dashboard.updateLog.entries.bom-main-material-remote-search-r01.title':
+    '新建 BOM 主物料支持按编码远程搜索',
+  'pages.dashboard.updateLog.entries.bom-main-material-remote-search-r01.description':
+    '自制件数量超过下拉初始批次时，仅本地过滤会找不到靠后编码（如 06.02.227）。现对主物料选择改为关键字远程检索，并按自制件/全部物料范围带服务端过滤。',
+  'pages.dashboard.updateLog.entries.core-apis-pk-uuid-unique-r01.title':
+    '接口管理主键与唯一约束修复',
+  'pages.dashboard.updateLog.entries.core-apis-pk-uuid-unique-r01.description':
+    '接口表曾无主键且自增序列落后，同 id 多行导致编辑报 Multiple objects returned 或误改兄弟接口。已消重撞号、清软删幽灵，补主键与 uuid 唯一，更新改按 uuid，删除拦截覆盖出入库等同步绑定；添加来源按连接器类型与 path 族优选，避免星空/苍穹同后缀误选。',
   'pages.dashboard.updateLog.entries.material-sync-galaxy-active-filter-r02.title':
     '星空物料同步「仅有效」不再空拉',
   'pages.dashboard.updateLog.entries.material-sync-galaxy-active-filter-r02.description':
@@ -45705,7 +45726,9 @@ export default {
   'field.customField.typeAssociatedObjectDesc': '相当于 XLOOKUP：用当前表字段值到关联表匹配，并回填指定列（通常为记录 ID）。',
   'field.customField.sourceField': '源字段',
   'field.customField.sourceFieldPlaceholder': '请选择当前表单的源字段',
-  'field.customField.sourceFieldExtra': '用该字段的值到关联表匹配（XLOOKUP）；留空则下拉选择关联记录',
+  'field.customField.sourceFieldExtra':
+    '用该字段的值到关联表匹配（XLOOKUP）。可从清单选择，也可搜索输入表单字段名（如 materialId）追加清单外外键。留空则下拉选择关联记录',
+  'field.customField.sourceFieldCustomFkLabel': '自定义源字段',
   'field.customField.sourceFieldSystemTag': '系统',
   'field.customField.sourceFieldCustomTag': '自定义',
   'field.customField.matchField': '匹配字段',

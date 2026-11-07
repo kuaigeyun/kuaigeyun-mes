@@ -24,6 +24,8 @@ export function createCustomerSyncConfig(): SyncFromSourceConfig {
     // 默认优先「苍穹查询客户信息」basedata_query（如 sanyitest_basedata_query）；仍可改选其它接口
     // query_customer 为 batchQuery 预置兜底；别名见 docs/客户信息.md，与销售订单无关
     preferredApiCodeSuffixes: ['basedata_query', 'query_customer'],
+    preferredApiPathTokens: ['basedata', 'bd_customer', 'executebillquery'],
+    preferredConnectorTypes: ['kingdee_cosmic', 'kingdee_galaxy', 'kingdee_xinghan'],
     targetAliases: CUSTOMER_SYNC_TARGET_ALIASES,
     mappingExportFileName: CUSTOMER_SYNC_MAPPING_EXPORT_FILENAME,
     getBinding: getCustomerSyncBinding,

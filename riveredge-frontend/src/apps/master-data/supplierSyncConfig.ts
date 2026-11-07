@@ -24,6 +24,8 @@ export function createSupplierSyncConfig(): SyncFromSourceConfig {
     requiredTargets: SUPPLIER_SYNC_REQUIRED_TARGETS,
     // 默认优先「苍穹查询供应商」query_supplier；别名见 docs/供应商.md
     preferredApiCodeSuffixes: ['query_supplier'],
+    preferredApiPathTokens: ['bd_supplier', 'executebillquery'],
+    preferredConnectorTypes: ['kingdee_cosmic', 'kingdee_galaxy', 'kingdee_xinghan'],
     previewPreferredSourceKeys: SUPPLIER_SYNC_PREVIEW_PREFERRED_SOURCE_KEYS,
     targetAliases: SUPPLIER_SYNC_TARGET_ALIASES,
     mappingExportFileName: SUPPLIER_SYNC_MAPPING_EXPORT_FILENAME,

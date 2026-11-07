@@ -10,7 +10,7 @@
 import React, { useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useInvalidateMenuBadgeCounts } from '../../../../../hooks/useInvalidateMenuBadgeCounts';
-import { ActionType, ProColumns, ProDescriptionsItemProps, ProFormText, ProFormSelect, ProFormSwitch, ProFormDigit, ProFormTextArea } from '@ant-design/pro-components';
+import { ActionType, ProColumns, ProDescriptionsItemProps, ProForm, ProFormText, ProFormSelect, ProFormSwitch, ProFormDigit, ProFormTextArea } from '@ant-design/pro-components';
 import { App, Tag, Button, Space, Popconfirm, Modal, Typography, Descriptions } from 'antd';
 import { EditOutlined, DeleteOutlined, PlusOutlined, EyeOutlined } from '@ant-design/icons';
 import { UniTable } from '../../../../../components/uni-table';
@@ -19,8 +19,8 @@ import { warehouseApi } from '../../../services/production';
 import {
   KUAIZHIZAO_DOC_HOST,
   loadCustomerFormReferenceList,
-  searchMaterialFormReferenceOptions,
 } from '../../../../../utils/documentFormReferenceLoad';
+import { UniMaterialSelect } from '../../../../../components/uni-material-select';
 import DocumentAttachmentsField from '../../../components/DocumentAttachmentsField';
 import { mapAttachmentsToUploadList, normalizeDocumentAttachments } from '../../../utils/documentAttachments';
 import { rowActionKind } from '../../../../../components/uni-action';
@@ -111,6 +111,8 @@ const BarcodeMappingRulesPage: React.FC = () => {
           barcode_pattern: detailData.barcode_pattern,
           barcode_type: detailData.barcode_type,
           material_id: detailData.material_id,
+          material_code: detailData.material_code,
+          material_name: detailData.material_name,
           is_enabled: detailData.is_enabled,
           priority: detailData.priority,
           remarks: detailData.remarks,
@@ -485,24 +487,29 @@ const BarcodeMappingRulesPage: React.FC = () => {
           colProps={{ span: 24 }}
           extra={t('app.kuaizhizao.barcodeMapping.barcodePatternExtra')}
         />
-        <ProFormSelect
-          name="material_id"
-          label={t('app.kuaizhizao.barcodeMapping.mappedMaterial')}
-          placeholder={t('app.kuaizhizao.barcodeMapping.selectMappedMaterial')}
-          rules={[{ required: true, message: t('app.kuaizhizao.barcodeMapping.selectMappedMaterial') }]}
-          request={async (params) =>
-            searchMaterialFormReferenceOptions(
-              KUAIZHIZAO_DOC_HOST.barcodeMappingRules,
-              params.keyWords,
-              100,
-            )
-          }
-          fieldProps={{
-            showSearch: true,
-            filterOption: false,
-          }}
-          colProps={{ span: 24 }}
-        />
+        <ProForm.Item colProps={{ span: 24 }} style={{ marginBottom: 0 }}>
+          <UniMaterialSelect
+            name="material_id"
+            label={t('app.kuaizhizao.barcodeMapping.mappedMaterial')}
+            placeholder={t('app.kuaizhizao.barcodeMapping.selectMappedMaterial')}
+            required
+            hostResource={KUAIZHIZAO_DOC_HOST.barcodeMappingRules}
+            showQuickCreate={false}
+            showAdvancedSearch
+            fillMapping={{}}
+            fallbackOption={(() => {
+              const mid = Number(pendingFormValues?.material_id ?? 0);
+              if (!Number.isFinite(mid) || mid <= 0) return undefined;
+              const code = String(pendingFormValues?.material_code ?? '').trim();
+              const name = String(pendingFormValues?.material_name ?? '').trim();
+              const label = [code, name].filter(Boolean).join(' - ') || String(mid);
+              return { value: mid, label };
+            })()}
+            formItemProps={{
+              rules: [{ required: true, message: t('app.kuaizhizao.barcodeMapping.selectMappedMaterial') }],
+            }}
+          />
+        </ProForm.Item>
         <ProFormSwitch
           name="is_enabled"
           label={t('app.kuaizhizao.barcodeMapping.colEnabledStatus')}

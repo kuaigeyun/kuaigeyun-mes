@@ -27,10 +27,11 @@ import { CustomFieldFormulaConfigEditor } from '../../../../components/custom-fi
 import { normalizeJsonFieldValue, canEditAsJsonTree } from '../../../../components/custom-fields/customFieldJsonUtils';
 import {
   buildSourceFieldKeyFromConfig,
+  encodeSourceFieldKey,
   parseSourceFieldKey,
 } from '../../../../components/custom-fields/customFieldSourceFieldUtils';
 import {
-  buildSourceFieldSelectOptions,
+  buildLinkFieldSelectOptions,
   createSourceFieldSelectRenderers,
 } from '../../../../components/custom-fields/CustomFieldSourceFieldOption';
 import { AssociatedTableModelFieldSelect } from '../../../../components/custom-fields/AssociatedTableModelFieldSelect';
@@ -51,6 +52,7 @@ import {
   getCustomFieldPages,
   getCustomFieldsByTable,
   getSystemSourceFields,
+  getSystemLinkFields,
   CustomField,
   type CustomFieldSystemSourceField,
   CreateCustomFieldData,
@@ -110,6 +112,9 @@ const CustomFieldListPage: React.FC = () => {
   const [jsonEditorMode, setJsonEditorMode] = useState<CustomFieldJsonEditorMode>('kv');
   const [sameTableFields, setSameTableFields] = useState<CustomField[]>([]);
   const [systemSourceFields, setSystemSourceFields] = useState<CustomFieldSystemSourceField[]>([]);
+  const [systemLinkFields, setSystemLinkFields] = useState<CustomFieldSystemSourceField[]>([]);
+  /** 源字段下拉搜索词：用于追加「不在清单内」的外键/表单字段名 */
+  const [sourceFieldSearch, setSourceFieldSearch] = useState('');
   const editingFieldConfigRef = useRef<Record<string, unknown> | null>(null);
 
 
@@ -218,12 +223,16 @@ const CustomFieldListPage: React.FC = () => {
   useEffect(() => {
     if (!modalVisible) {
       setSameTableFields([]);
+      setSystemSourceFields([]);
+      setSystemLinkFields([]);
+      setSourceFieldSearch('');
       return;
     }
     const tableName = displayPageConfigs.find((page) => page.pageCode === selectedPageCode)?.tableName;
     if (!tableName) {
       setSameTableFields([]);
       setSystemSourceFields([]);
+      setSystemLinkFields([]);
       editingFieldConfigRef.current = null;
       return;
     }
@@ -233,6 +242,9 @@ const CustomFieldListPage: React.FC = () => {
     getSystemSourceFields(tableName)
       .then(setSystemSourceFields)
       .catch(() => setSystemSourceFields([]));
+    getSystemLinkFields(tableName)
+      .then(setSystemLinkFields)
+      .catch(() => setSystemLinkFields([]));
   }, [modalVisible, selectedPageCode, displayPageConfigs, currentFieldUuid]);
 
   /**
@@ -538,17 +550,75 @@ const CustomFieldListPage: React.FC = () => {
    */
   const sourceFieldOptions = useMemo(
     () =>
-      buildSourceFieldSelectOptions(
+      buildLinkFieldSelectOptions(
         systemSourceFields,
-        sameTableFields.filter((field) => field.field_type === 'text' || field.field_type === 'number'),
+        systemLinkFields,
+        sameTableFields.filter(
+          (field) =>
+            field.field_type === 'text' ||
+            field.field_type === 'number' ||
+            field.field_type === 'associated_object',
+        ),
       ),
-    [sameTableFields, systemSourceFields],
+    [sameTableFields, systemLinkFields, systemSourceFields],
   );
 
-  const sourceFieldSelectRenderers = useMemo(
-    () => createSourceFieldSelectRenderers(sourceFieldOptions),
-    [sourceFieldOptions],
+  const systemLinkFieldKeys = useMemo(
+    () => new Set(systemLinkFields.map((field) => encodeSourceFieldKey('system', field.name))),
+    [systemLinkFields],
   );
+
+  const systemScalarFieldKeys = useMemo(
+    () => new Set(systemSourceFields.map((field) => encodeSourceFieldKey('system', field.name))),
+    [systemSourceFields],
+  );
+
+  /** 清单外：搜索输入或已保存值，按系统表单字段名追加为可选外键/源字段 */
+  const sourceFieldSelectOptions = useMemo(() => {
+    const options = [...sourceFieldOptions];
+    const seen = new Set(options.map((item) => item.value));
+
+    const appendCustomSystem = (raw: string) => {
+      const text = raw.trim();
+      if (!text) return;
+      const parsed = parseSourceFieldKey(text.includes(':') ? text : null);
+      const name = (parsed?.name || text.replace(/^(system|custom):/i, '')).trim();
+      if (!name) return;
+      const scope = parsed?.scope === 'custom' ? 'custom' : 'system';
+      const value = encodeSourceFieldKey(scope, name);
+      if (seen.has(value)) return;
+      seen.add(value);
+      options.push({
+        value,
+        label: `${t('field.customField.sourceFieldCustomFkLabel')} (${name})`,
+        scope,
+      });
+    };
+
+    const current = formRef.current?.getFieldValue('source_field');
+    if (typeof current === 'string') {
+      appendCustomSystem(current);
+    }
+    if (sourceFieldSearch.trim()) {
+      appendCustomSystem(sourceFieldSearch);
+    }
+    return options;
+  }, [sourceFieldOptions, sourceFieldSearch, t]);
+
+  const sourceFieldSelectRenderers = useMemo(
+    () => createSourceFieldSelectRenderers(sourceFieldSelectOptions),
+    [sourceFieldSelectOptions],
+  );
+
+  const resolveSourceMatchFieldDefault = (sourceKey?: string) => {
+    if (!sourceKey) return 'code';
+    if (systemLinkFieldKeys.has(sourceKey)) return 'id';
+    if (systemScalarFieldKeys.has(sourceKey)) return 'code';
+    const parsed = parseSourceFieldKey(sourceKey);
+    if (parsed?.scope === 'system' && /Id$/i.test(parsed.name)) return 'id';
+    if (parsed?.scope === 'system' && !systemScalarFieldKeys.has(sourceKey)) return 'id';
+    return 'code';
+  };
 
   const renderDisplayModeSegmented = (
     fieldKind: 'associated_object' | 'associated_attribute',
@@ -780,16 +850,23 @@ const CustomFieldListPage: React.FC = () => {
               <SafeProFormSelect
                 name="source_field"
                 label={t('field.customField.sourceField')}
-                options={sourceFieldOptions}
+                options={sourceFieldSelectOptions}
                 placeholder={t('field.customField.sourceFieldPlaceholder')}
                 extra={t('field.customField.sourceFieldExtra')}
                 fieldProps={{
                   allowClear: true,
+                  showSearch: true,
+                  filterOption: false,
+                  onSearch: (value: string) => setSourceFieldSearch(value),
+                  onBlur: () => setSourceFieldSearch(''),
                   optionRender: sourceFieldSelectRenderers.optionRender,
                   labelRender: sourceFieldSelectRenderers.labelRender,
-                  onChange: () => {
+                  onChange: (value?: string) => {
+                    setSourceFieldSearch('');
                     formRef.current?.setFieldsValue({
-                      match_field: 'code',
+                      match_field: resolveSourceMatchFieldDefault(
+                        value != null ? String(value) : undefined,
+                      ),
                       return_field: 'id',
                     });
                   },
@@ -806,9 +883,12 @@ const CustomFieldListPage: React.FC = () => {
                 extra={t('field.customField.associatedTableExtra')}
                 fieldProps={{
                   onChange: () => {
+                    const sourceKey = formRef.current?.getFieldValue('source_field');
                     formRef.current?.setFieldsValue({
                       associated_field: undefined,
-                      match_field: 'code',
+                      match_field: resolveSourceMatchFieldDefault(
+                        sourceKey != null ? String(sourceKey) : undefined,
+                      ),
                       attribute_field: 'name',
                     });
                   },

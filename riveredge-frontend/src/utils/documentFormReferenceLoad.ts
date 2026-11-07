@@ -221,24 +221,11 @@ export async function resolveMaterialFormReference(
   }
 }
 
-export async function searchMaterialFormReferenceOptions(
-  hostResource: string,
-  keyword?: string,
-  limit = 100,
-): Promise<DocumentFormSelectOption[]> {
-  try {
-    const res = await searchReferenceDisplay({
-      resource: 'master-data:material',
-      hostResource,
-      keyword,
-      pageSize: limit,
-      isActive: true,
-    });
-    return referenceDisplayToIdOptions(res.items ?? []);
-  } catch {
-    return [];
-  }
-}
+/**
+ * 物料下拉/选料 UI 唯一真源是 UniMaterialSelect（远程关键字搜）。
+ * 禁止再暴露 ProFormSelect.request 式平行物料搜，避免「预载一批 + 本地过滤」第二套标准。
+ * OCR/导入等非选料场景用 loadMaterialFormReferenceList / resolveMaterialFormReference。
+ */
 
 export function referenceDisplayItemsToMaterials(items: ReferenceDisplayItem[]): Material[] {
   return items

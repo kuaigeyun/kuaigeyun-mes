@@ -1731,20 +1731,20 @@ class APIService:
         if "code" in changed_fields:
             api.code = final_code
 
-        # 仅当真正改 code 时查重；排除自身用主键 id，避免 uuid 比较踩坑
+        # 仅当真正改 code 时查重；排除自身一律用 uuid（禁止按裸 id，撞号时会误伤兄弟行）
         if final_code and final_code != old_code:
             existing_api = await API.filter(
                 tenant_id=tenant_id,
                 code=final_code,
                 deleted_at__isnull=True,
-            ).exclude(id=api.id).first()
+            ).exclude(uuid=api.uuid).first()
             if existing_api:
                 raise ValidationError(
                     f"接口代码 '{final_code}' 在本组织已存在，请更换代码。"
                     "各组织接口相互独立，修改只影响当前组织。"
                 )
 
-        # 清同 code 软删幽灵，避免部分唯一索引下残留行干扰
+        # 清同 code 软删幽灵（历史残留）；产品删除已是硬删
         if final_code:
             await API.filter(
                 tenant_id=tenant_id,
@@ -1755,8 +1755,12 @@ class APIService:
         if changed_fields:
             patch = {field: getattr(api, field) for field in changed_fields}
             patch["updated_at"] = resolve_business_datetime()
-            await API.filter(id=api.id, tenant_id=tenant_id).update(**patch)
-            await api.refresh_from_db()
+            updated = await API.filter(uuid=api.uuid, tenant_id=tenant_id).update(**patch)
+            if updated != 1:
+                raise ValidationError(
+                    f"更新接口失败：按 uuid 命中 {updated} 行（期望 1）。请检查 core_apis 唯一约束。"
+                )
+            api = await self.get_api_by_uuid(tenant_id, api_uuid)
 
         await api.fetch_related("integration_config", "category")
 
@@ -1805,7 +1809,11 @@ class APIService:
         if api.is_system:
             raise ValidationError("系统接口不可删除")
 
-        await self._assert_api_not_bound_by_sync(tenant_id, str(api.uuid))
+        from core.services.application.api_sync_binding_refs import (
+            assert_api_uuid_not_bound_by_sync,
+        )
+
+        await assert_api_uuid_not_bound_by_sync(tenant_id, str(api.uuid))
         
         # 通知数据集管理接口将被删除（异步，不阻塞主流程）
         import asyncio
@@ -1822,67 +1830,12 @@ class APIService:
 
     @staticmethod
     async def _assert_api_not_bound_by_sync(tenant_id: int, api_uuid: str) -> None:
-        """硬删前检查主数据同步绑定是否仍引用该接口 UUID。"""
-        from apps.master_data.models.master_data_sync_binding import (
-            CustomerSyncBinding,
-            EngineeringBomSyncBinding,
-            MaterialGroupSyncBinding,
-            MaterialBatchManageSyncBinding,
-            MaterialMultiUnitSyncBinding,
-            MaterialSyncBinding,
-            MaterialUnitSyncBinding,
-            OperationSyncBinding,
-            StorageLocationSyncBinding,
-            SupplierSyncBinding,
-            WarehouseLocationRefSyncBinding,
-            WarehouseSyncBinding,
+        """兼容旧调用；真源见 api_sync_binding_refs。"""
+        from core.services.application.api_sync_binding_refs import (
+            assert_api_uuid_not_bound_by_sync,
         )
 
-        from apps.kuaizhizao.models.inventory_sync_binding import InventorySyncBinding
-        from apps.kuaizhizao.models.purchase_order_sync_binding import PurchaseOrderSyncBinding
-        from apps.kuaizhizao.models.reporting_sync_binding import ReportingSyncBinding
-        from apps.kuaizhizao.models.sales_order_sync_binding import SalesOrderSyncBinding
-        from apps.kuaizhizao.models.work_order_sync_binding import WorkOrderSyncBinding
-
-        binding_models = (
-            ("客户同步", CustomerSyncBinding),
-            ("供应商同步", SupplierSyncBinding),
-            ("仓库同步", WarehouseSyncBinding),
-            ("库位同步", StorageLocationSyncBinding),
-            ("仓位参照同步", WarehouseLocationRefSyncBinding),
-            ("物料同步", MaterialSyncBinding),
-            ("物料多单位同步", MaterialMultiUnitSyncBinding),
-            ("物料批号管理同步", MaterialBatchManageSyncBinding),
-            ("计量单位同步", MaterialUnitSyncBinding),
-            ("物料分组同步", MaterialGroupSyncBinding),
-            ("工程BOM同步", EngineeringBomSyncBinding),
-            ("工序同步", OperationSyncBinding),
-            ("销售订单同步", SalesOrderSyncBinding),
-            ("采购订单同步", PurchaseOrderSyncBinding),
-            ("工单同步", WorkOrderSyncBinding),
-            ("报工同步", ReportingSyncBinding),
-            ("库存同步", InventorySyncBinding),
-        )
-        target = str(api_uuid or "").strip()
-        if not target:
-            return
-        hint = "请先在对应业务页的同步配置中删除该来源，再点「保存绑定」"
-        for label, model in binding_models:
-            row = await model.filter(tenant_id=tenant_id).first()
-            if not row:
-                continue
-            if str(getattr(row, "api_uuid", "") or "").strip() == target:
-                raise ValidationError(f"接口仍被「{label}」引用，{hint}")
-            sources = getattr(row, "sources", None)
-            if isinstance(sources, list):
-                for item in sources:
-                    if not isinstance(item, dict):
-                        continue
-                    src_uuid = str(item.get("api_uuid") or item.get("uuid") or "").strip()
-                    if src_uuid == target:
-                        raise ValidationError(
-                            f"接口仍被「{label}」多来源配置引用，{hint}"
-                        )
+        await assert_api_uuid_not_bound_by_sync(tenant_id, api_uuid)
     
     @staticmethod
     async def _notify_datasets(

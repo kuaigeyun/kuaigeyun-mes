@@ -6,7 +6,7 @@
 
 import React, { useRef, useState, useEffect, useMemo, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ActionType, ProColumns, ProFormText, ProFormTextArea, ProFormSwitch, ProFormInstance, ProDescriptionsItemProps, ProFormDependency } from '@ant-design/pro-components';
+import { ActionType, ProColumns, ProForm, ProFormText, ProFormTextArea, ProFormSwitch, ProFormInstance, ProDescriptionsItemProps, ProFormDependency } from '@ant-design/pro-components';
 import SafeProFormSelect from '../../../../../components/safe-pro-form-select';
 import { App, Popconfirm, Button, Tag, Space, Modal, Row, Col, List, Typography, Descriptions } from 'antd';
 import dayjs from 'dayjs';
@@ -58,11 +58,8 @@ import {
 } from '../../../utils/processListCore';
 import { materialApi, materialGroupApi } from '../../../services/material';
 import type { SOP, SOPCreate, SOPUpdate, Operation } from '../../../types/process';
-import {
-  MATERIAL_SELECT_OPTION_ITEM_HEIGHT,
-  MaterialSelectOptionContent,
-  formatMaterialSelectLabel,
-} from '../../../../../components/uni-material-select';
+import { UniMaterialSelect } from '../../../../../components/uni-material-select';
+import type { Material } from '../../../types/material';
 import {
   buildFactoryImportTemplate,
   resolveFactoryImportHeaderIndexMap,
@@ -139,7 +136,6 @@ const SOPPage: React.FC<SOPPageProps> = ({ fixedSopDomain = 'pe' }) => {
   };
   const [materials, setMaterials] = useState<SopMaterialOption[]>([]);
   const materialsRef = useRef<SopMaterialOption[]>([]);
-  const [materialsLoading, setMaterialsLoading] = useState(false);
   const [routes, setRoutes] = useState<{ uuid: string; code: string; name: string }[]>([]);
 
   const mapMaterialOption = useCallback((m: any): SopMaterialOption => ({
@@ -165,44 +161,34 @@ const SOPPage: React.FC<SOPPageProps> = ({ fixedSopDomain = 'pe' }) => {
     });
   }, []);
 
-  /** 按关键字远程搜物料；禁止 limit=2000 全表预载（会拖垮后端并弹出「服务器暂时不可用」） */
-  const searchMaterialsForSelect = useCallback(
-    async (keyword?: string) => {
-      setMaterialsLoading(true);
-      try {
-        const res = await materialApi.list({
-          limit: 50,
-          isActive: true,
-          mastersOnly: true,
-          ...(keyword?.trim() ? { keyword: keyword.trim() } : {}),
-        });
-        const items = Array.isArray(res?.items) ? res.items : [];
-        mergeMaterialsIntoCache(items.map(mapMaterialOption));
-      } catch (e) {
-        console.error('搜索物料失败:', e);
-      } finally {
-        setMaterialsLoading(false);
-      }
-    },
-    [mapMaterialOption, mergeMaterialsIntoCache],
-  );
-
+  /** 编辑/详情回显：按 uuid 拉物料（展示名 + UniMaterialSelect 的 numeric id） */
   const ensureMaterialsByUuids = useCallback(
-    async (uuids: string[]) => {
+    async (uuids: string[]): Promise<Material[]> => {
       const unique = [...new Set((uuids || []).filter(Boolean))];
-      if (!unique.length) return;
-      const missing = unique.filter((u) => !materialsRef.current.some((m) => m.uuid === u));
-      if (!missing.length) return;
+      if (!unique.length) return [];
       const loaded = await Promise.all(
-        missing.map(async (uuid) => {
+        unique.map(async (uuid) => {
           try {
-            return mapMaterialOption(await materialApi.get(uuid));
+            return await materialApi.get(uuid);
           } catch {
             return null;
           }
         }),
       );
-      mergeMaterialsIntoCache(loaded.filter(Boolean) as SopMaterialOption[]);
+      const mats = loaded.filter((m): m is Material => m != null && m.id != null);
+      mergeMaterialsIntoCache(mats.map(mapMaterialOption));
+      return mats;
+    },
+    [mapMaterialOption, mergeMaterialsIntoCache],
+  );
+
+  const syncSopMaterialUuidsFromSelection = useCallback(
+    (selected: Material | Material[] | undefined): string[] => {
+      const list = Array.isArray(selected) ? selected : selected ? [selected] : [];
+      mergeMaterialsIntoCache(list.map(mapMaterialOption));
+      const uuids = list.map((m) => m.uuid).filter((u): u is string => Boolean(u));
+      formRef.current?.setFieldValue('material_uuids', uuids.length ? uuids : undefined);
+      return uuids;
     },
     [mapMaterialOption, mergeMaterialsIntoCache],
   );
@@ -369,7 +355,7 @@ const SOPPage: React.FC<SOPPageProps> = ({ fixedSopDomain = 'pe' }) => {
       const detail = await sopApi.get(record.uuid);
       const d = detail as any;
       const materialUuids: string[] = d.material_uuids ?? d.materialUuids ?? [];
-      await ensureMaterialsByUuids(materialUuids);
+      const boundMaterials = await ensureMaterialsByUuids(materialUuids);
       formRef.current?.setFieldsValue({
         code: detail.code,
         name: detail.name,
@@ -385,7 +371,8 @@ const SOPPage: React.FC<SOPPageProps> = ({ fixedSopDomain = 'pe' }) => {
         attachments: mapSopAttachmentsToUploadList(detail.attachments),
         isActive: detail.isActive ?? d.is_active ?? true,
         material_group_uuids: d.material_group_uuids ?? d.materialGroupUuids ?? undefined,
-        material_uuids: materialUuids.length ? materialUuids : undefined,
+        material_uuids: boundMaterials.map((m) => m.uuid).filter(Boolean),
+        material_ids: boundMaterials.map((m) => m.id),
       });
       const fieldFormValues = await loadSopFormFieldValues(detail.id);
       formRef.current?.setFieldsValue(fieldFormValues);
@@ -1195,34 +1182,22 @@ const SOPPage: React.FC<SOPPageProps> = ({ fixedSopDomain = 'pe' }) => {
       title: t('app.master-data.sop.filterByMaterial'),
       dataIndex: 'material_uuid',
       hideInTable: true,
-      valueType: 'select',
-      fieldProps: {
-        placeholder: t('app.master-data.sop.filterMaterialPlaceholder'),
-        options: materials.map((m: any) => ({
-          label: formatMaterialSelectLabel(m),
-          value: m.uuid,
-        })),
-        showSearch: true,
-        filterOption: false,
-        loading: materialsLoading,
-        onSearch: (keyword: string) => {
-          void searchMaterialsForSelect(keyword);
-        },
-        onOpenChange: (open: boolean) => {
-          if (open && materials.length === 0) void searchMaterialsForSelect();
-        },
-        listItemHeight: MATERIAL_SELECT_OPTION_ITEM_HEIGHT,
-        popupMatchSelectWidth: 480,
-        optionRender: (option: { value?: string | number; label?: React.ReactNode }) => {
-          const material = materials.find((m: any) => m.uuid === option.value);
-          return (
-            <MaterialSelectOptionContent
-              material={material as Record<string, unknown> | undefined}
-              fallbackLabel={option.label}
-            />
-          );
-        },
-      },
+      renderFormItem: (_schema, _config, form) => (
+        <UniMaterialSelect
+          name="_filter_material_id"
+          label=""
+          placeholder={t('app.master-data.sop.filterMaterialPlaceholder')}
+          showQuickCreate={false}
+          showAdvancedSearch={false}
+          fillMapping={{}}
+          formItemProps={{ style: { marginBottom: 0 } }}
+          onChange={(_id, material) => {
+            const picked = material && !Array.isArray(material) ? (material as Material) : undefined;
+            if (picked) mergeMaterialsIntoCache([mapMaterialOption(picked)]);
+            form?.setFieldValue('material_uuid', picked?.uuid);
+          }}
+        />
+      ),
     },
     {
       title: t('app.master-data.sop.filterByMaterialGroup'),
@@ -1393,8 +1368,8 @@ const SOPPage: React.FC<SOPPageProps> = ({ fixedSopDomain = 'pe' }) => {
     generateSopCustomFieldColumns,
     operations,
     materials,
-    materialsLoading,
-    searchMaterialsForSelect,
+    mergeMaterialsIntoCache,
+    mapMaterialOption,
     materialGroups,
     routes,
     navigate,
@@ -1641,37 +1616,20 @@ const SOPPage: React.FC<SOPPageProps> = ({ fixedSopDomain = 'pe' }) => {
               />
             </Col>
             <Col span={12} style={{ minWidth: 0 }}>
-              <SafeProFormSelect
-                name="material_uuids"
+              <ProForm.Item name="material_uuids" hidden />
+              <UniMaterialSelect
+                name="material_ids"
                 label={t('app.master-data.sop.bindMaterials')}
                 placeholder={t('app.master-data.sop.bindMaterialPlaceholder')}
                 mode="multiple"
-                options={materials.map((m) => ({
-                  label: formatMaterialSelectLabel(m as Record<string, unknown>),
-                  value: m.uuid,
-                }))}
-                fieldProps={{
-                  showSearch: true,
-                  filterOption: false,
-                  loading: materialsLoading,
-                  onSearch: (keyword: string) => {
-                    void searchMaterialsForSelect(keyword);
-                  },
-                  onOpenChange: (open: boolean) => {
-                    if (open && materials.length === 0) void searchMaterialsForSelect();
-                  },
-                  listItemHeight: MATERIAL_SELECT_OPTION_ITEM_HEIGHT,
-                  popupMatchSelectWidth: 480,
-                  optionRender: (option: { value?: string | number; label?: React.ReactNode }) => {
-                    const material = materials.find((m: any) => m.uuid === option.value);
-                    return (
-                      <MaterialSelectOptionContent
-                        material={material as Record<string, unknown> | undefined}
-                        fallbackLabel={option.label}
-                      />
-                    );
-                  },
-                  onChange: (value: string[]) => handleBindingScopeChange(value, undefined),
+                showQuickCreate={false}
+                showAdvancedSearch
+                fillMapping={{}}
+                onChange={(_ids, selected) => {
+                  const uuids = syncSopMaterialUuidsFromSelection(
+                    selected as Material | Material[] | undefined,
+                  );
+                  handleBindingScopeChange(uuids, undefined);
                 }}
               />
             </Col>

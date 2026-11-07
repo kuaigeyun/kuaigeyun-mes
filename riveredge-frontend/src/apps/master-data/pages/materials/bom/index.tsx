@@ -4,10 +4,9 @@
  * 提供物料清单BOM的 CRUD 功能，包括列表展示、创建、编辑、删除等操作。
  */
 
-import React, { useRef, useState, useEffect, useMemo } from 'react';
+import React, { useRef, useState, useEffect, useMemo, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ActionType, ProColumns, ProFormText, ProFormTextArea, ProFormSwitch, ProFormDigit, ProFormInstance, ProDescriptionsItemProps, ProFormList, ProFormDateTimePicker, ProFormSelect, ProForm } from '@ant-design/pro-components';
-import SafeProFormSelect from '../../../../../components/safe-pro-form-select';
 import CodeField from '../../../../../components/code-field';
 import { App, Button, Tag, Space, Modal, Input, Tree, Spin, Table, Form as AntForm, Select, Switch, InputNumber, Dropdown, Checkbox, Descriptions, theme, Progress } from 'antd';
 import type { MenuProps } from 'antd';
@@ -90,7 +89,6 @@ import {
   MASTER_DATA_DETAIL_BASIC_FIELD_RANK,
 } from '../../../../kuaizhizao/pages/sales-management/shared/documentFieldAlignment';
 import { ProcessMasterDetailDrawer } from '../../process/shared/processMasterDetailDrawer';
-import { isVariantSkuMaterial } from '../../../components/MaterialVariantCombinationsTable';
 import { fetchAllListItems } from '../../../../../utils/fetchAllListPages';
 import { downloadRecordsAsXlsx } from '../../../../../utils/exportRecordsXlsx';
 import { flattenBomGroupsForExport, resolveBomExportGroup, loadBomExportNestedItems, collectBomExportMaterialIds, type BomExportGroupSummary } from './utils';
@@ -598,30 +596,16 @@ const BOMPage: React.FC = () => {
   const [parentQuantity, setParentQuantity] = useState<number>(1.0);
   const quantityFormRef = useRef<ProFormInstance>();
   
-  // 物料列表（表单下拉 + 列表展示名称；列表展示按 BOM 引用 ID 补齐，不依赖前 1000 条）
+  // 物料缓存（列表展示名、子件来源等按 ID 补齐；选料 UI 一律 UniMaterialSelect 远程关键字搜）
   const [materials, setMaterials] = useState<Material[]>([]);
   const materialsRef = useRef<Material[]>([]);
   materialsRef.current = materials;
-  const [materialsLoading, setMaterialsLoading] = useState(false);
   const materialsById = useMemo(() => {
     const map = new Map<number, Material>();
     materials.forEach((m) => map.set(m.id, m));
     return map;
   }, [materials]);
   const [mainMaterialScope, setMainMaterialScope] = useState<'make' | 'all'>('make');
-  const mainMaterialOptions = useMemo(
-    () =>
-      materials
-        .filter((m) => {
-          // BOM 挂在主物料上；变体 SKU 行不作为主物料候选
-          if (isVariantSkuMaterial(m)) return false;
-          if (mainMaterialScope === 'all') return true;
-          const sourceType = String((m as any).sourceType ?? (m as any).source_type ?? '');
-          return sourceType === 'Make';
-        })
-        .map((m) => ({ label: formatMaterialLabel(m), value: m.id })),
-    [materials, mainMaterialScope],
-  );
   
   const sourceTypeOptions = useMemo(() => buildMaterialSourceTypeOptions(t), [t]);
 
@@ -775,45 +759,6 @@ const BOMPage: React.FC = () => {
     void loadUsers();
   }, [currentUser]);
 
-  /**
-   * 加载物料列表（仅创建/编辑弹窗下拉初始范围）。
-   * 自制件范围必须服务端按 sourceType=Make 过滤：全量前 1000 条往往全是 Buy，
-   * 本地再筛 Make 会得到空列表（Make 物料排序位常在 5000+）。
-   * 必须与列表页 ensureMaterialsByIds 合并，禁止整表覆盖，否则会冲掉已按 ID 补齐的主数据。
-   */
-  useEffect(() => {
-    if (!modalVisible) return;
-    const loadMaterials = async () => {
-      try {
-        setMaterialsLoading(true);
-        const result = await materialApi.list({
-          limit: 1000,
-          isActive: true,
-          mastersOnly: true,
-          ...(mainMaterialScope === 'make' ? { sourceType: 'Make' } : {}),
-        });
-        const incoming = result.items ?? [];
-        setMaterials((prev) => {
-          const merged = [...incoming];
-          const seen = new Set(merged.map((m) => m.id));
-          prev.forEach((m) => {
-            if (!seen.has(m.id)) {
-              merged.push(m);
-              seen.add(m.id);
-            }
-          });
-          materialsRef.current = merged;
-          return merged;
-        });
-      } catch (error: any) {
-        console.error('加载物料列表失败:', error);
-      } finally {
-        setMaterialsLoading(false);
-      }
-    };
-    loadMaterials();
-  }, [modalVisible, mainMaterialScope]);
-
   const ensureMaterialsByIds = async (ids: Iterable<number>): Promise<Material[]> => {
     const uniqueIds = Array.from(
       new Set(
@@ -873,15 +818,32 @@ const BOMPage: React.FC = () => {
     return Array.from(ids);
   };
 
+  /** 切到「自制件」时：已选非 Make 才清空；勿因选项未含已搜到的编码而误清 */
   useEffect(() => {
     if (!(modalVisible && !isEdit)) return;
+    if (mainMaterialScope !== 'make') return;
     const currentId = Number(formRef.current?.getFieldValue('materialId'));
     if (!currentId) return;
-    const existsInScope = mainMaterialOptions.some((opt) => Number(opt.value) === currentId);
-    if (!existsInScope) {
-      formRef.current?.setFieldValue('materialId', undefined);
-    }
-  }, [mainMaterialOptions, modalVisible, isEdit]);
+    let cancelled = false;
+    const ensureSelectedIsMake = async () => {
+      let mat = materialsRef.current.find((m) => m.id === currentId);
+      if (!mat) {
+        const resolved = await ensureMaterialsByIds([currentId]);
+        mat = resolved.find((m) => m.id === currentId);
+      }
+      if (cancelled || !mat) return;
+      const sourceType = String((mat as any).sourceType ?? (mat as any).source_type ?? '');
+      if (sourceType !== 'Make') {
+        formRef.current?.setFieldValue('materialId', undefined);
+      }
+    };
+    void ensureSelectedIsMake();
+    return () => {
+      cancelled = true;
+    };
+    // ensureMaterialsByIds 稳定于 materialsRef；仅随范围切换触发
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mainMaterialScope, modalVisible, isEdit]);
 
   /**
    * 重新生成BOM编号（根据当前表单值）
@@ -4203,35 +4165,60 @@ const BOMPage: React.FC = () => {
           }}
           extra={t('app.master-data.bom.bomNameExtra')}
         />
-        <SafeProFormSelect
-          name="materialId"
-          label={(
-            <Space size={10} align="center">
-              <span>{t('app.master-data.bom.mainMaterialLabel')}</span>
-              <ThemedSegmented
-                size="small"
-                value={mainMaterialScope}
-                onChange={(v) => setMainMaterialScope(v as 'make' | 'all')}
-                disabled={isEdit}
-                options={[
-                  { label: t('app.master-data.bom.mainMaterialScopeMake'), value: 'make' },
-                  { label: t('app.master-data.bom.mainMaterialScopeAll'), value: 'all' },
-                ]}
-              />
-            </Space>
-          )}
-          placeholder={t('app.master-data.bom.mainMaterialPlaceholder')}
-          colProps={{ span: 12 }}
-          options={mainMaterialOptions}
-          rules={[{ required: true, message: t('app.master-data.bom.mainMaterialRequired') }]}
-          fieldProps={{
-            disabled: isEdit,
-            loading: materialsLoading,
-            showSearch: true,
-            filterOption: (input, option) => (option?.label as string || '').toLowerCase().includes(input.toLowerCase()),
-            onChange: () => { if (!isEdit) { setTimeout(() => regenerateBOMCode(), 300); setTimeout(() => regenerateBomName(), 350); } },
-          }}
-        />
+        <ProForm.Item colProps={{ span: 12 }} style={{ marginBottom: 0 }}>
+          <UniMaterialSelect
+            key={`bom-main-material-${mainMaterialScope}`}
+            name="materialId"
+            label={(
+              <Space size={10} align="center">
+                <span>{t('app.master-data.bom.mainMaterialLabel')}</span>
+                <ThemedSegmented
+                  size="small"
+                  value={mainMaterialScope}
+                  onChange={(v) => setMainMaterialScope(v as 'make' | 'all')}
+                  disabled={isEdit}
+                  options={[
+                    { label: t('app.master-data.bom.mainMaterialScopeMake'), value: 'make' },
+                    { label: t('app.master-data.bom.mainMaterialScopeAll'), value: 'all' },
+                  ]}
+                />
+              </Space>
+            )}
+            placeholder={t('app.master-data.bom.mainMaterialPlaceholder')}
+            required
+            disabled={isEdit}
+            mastersOnly
+            sourceType={mainMaterialScope === 'make' ? 'Make' : undefined}
+            hostResource={BOM_RESOURCE}
+            showQuickCreate={!isEdit}
+            showAdvancedSearch={!isEdit}
+            fillMapping={{}}
+            fallbackOption={(() => {
+              const mid = Number(
+                (isEdit && editFormInitialValues
+                  ? editFormInitialValues.materialId
+                  : formRef.current?.getFieldValue('materialId')) ?? 0,
+              );
+              if (!Number.isFinite(mid) || mid <= 0) return undefined;
+              const material = materialsById.get(mid);
+              return material
+                ? { value: material.id, label: formatMaterialLabel(material) }
+                : { value: mid, label: String(mid) };
+            })()}
+            formItemProps={{
+              rules: [{ required: true, message: t('app.master-data.bom.mainMaterialRequired') }],
+            }}
+            onChange={(_val, material) => {
+              if (material && !Array.isArray(material)) {
+                setMaterials((prev) => upsertMaterialsById(prev, [material as Material]));
+              }
+              if (!isEdit) {
+                setTimeout(() => regenerateBOMCode(), 300);
+                setTimeout(() => regenerateBomName(), 350);
+              }
+            }}
+          />
+        </ProForm.Item>
         <ProFormText
           name="version"
           label={t('app.master-data.bom.versionLabel')}

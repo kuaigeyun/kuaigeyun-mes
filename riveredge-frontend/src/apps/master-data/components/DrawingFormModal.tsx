@@ -5,6 +5,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
+  ProForm,
   ProFormSelect,
   ProFormText,
   ProFormTextArea,
@@ -14,7 +15,6 @@ import {
 import { App, Upload } from 'antd';
 import { InboxOutlined } from '@ant-design/icons';
 import type { UploadChangeParam, UploadFile } from 'antd/es/upload/interface';
-import { useDebounceFn } from 'ahooks';
 import { FormModalTemplate } from '../../../components/layout-templates';
 import { MODAL_CONFIG } from '../../../components/layout-templates/constants';
 import { drawingApi, DRAWING_TYPE_DICTIONARY_CODE, type EngineeringDrawing, type EngineeringDrawingCreate } from '../services/drawing';
@@ -24,6 +24,7 @@ import { FolderTreeSelectField } from '../pages/process/drawings/drawingFolderMo
 import { DrawingProjectRefSelect } from './DrawingProjectRefSelect';
 import { formatProjectRefLabel, resolveProjectRefPick } from '../utils/projectRefLabel';
 import { materialApi } from '../services/material';
+import type { Material } from '../types/material';
 import { operationApi, processRouteApi, unwrapProcessPagedList } from '../services/process';
 import { uploadMultipleFiles, buildImageUploadFileUrls } from '../../../services/file';
 import {
@@ -40,17 +41,7 @@ import {
   extractUploadFileUuids,
   normalizeUploadFileList,
 } from '../../../components/custom-fields/customFieldFileUtils';
-import {
-  MATERIAL_SELECT_OPTION_ITEM_HEIGHT,
-  MaterialSelectOptionContent,
-  formatMaterialSelectLabel,
-} from '../../../components/uni-material-select/materialSelectOption';
-
-type DrawingMaterialOption = {
-  label: string;
-  value: string;
-  material?: Record<string, unknown>;
-};
+import { UniMaterialSelect } from '../../../components/uni-material-select';
 
 const PAGE_CODE = 'master-data-process-drawing';
 const CUSTOM_FIELD_TABLE = 'apps_master_data_engineering_drawings';
@@ -107,100 +98,35 @@ export const DrawingFormModal: React.FC<DrawingFormModalProps> = ({
   const [formLoading, setFormLoading] = useState(false);
   const [previewCode, setPreviewCode] = useState<string | null>(null);
   const [effectiveRuleCode, setEffectiveRuleCode] = useState<string | null>(null);
-  const [materialOptions, setMaterialOptions] = useState<DrawingMaterialOption[]>([]);
-  const [materialsLoading, setMaterialsLoading] = useState(false);
-  const materialsRef = useRef<DrawingMaterialOption[]>([]);
-  const materialSearchAbortRef = useRef<AbortController | null>(null);
   const [routeOptions, setRouteOptions] = useState<{ label: string; value: string }[]>([]);
   const [operationOptions, setOperationOptions] = useState<{ label: string; value: string }[]>([]);
   const [businessConfig, setBusinessConfig] = useState<BusinessConfig | null>(null);
 
-  const toMaterialOption = useCallback((m: {
-    uuid: string;
-    mainCode?: string;
-    code?: string;
-    name?: string;
-    [key: string]: unknown;
-  }): DrawingMaterialOption => ({
-    label: formatMaterialSelectLabel(m as Record<string, unknown>),
-    value: m.uuid,
-    material: m as Record<string, unknown>,
-  }), []);
-
-  /** 仅补齐已选回显，不冲掉当前搜索结果 */
-  const mergeMaterialOptions = useCallback((items: DrawingMaterialOption[]) => {
-    if (!items.length) return;
-    const byUuid = new Map(materialsRef.current.map((m) => [m.value, m]));
-    for (const item of items) {
-      if (item.value) byUuid.set(item.value, item);
-    }
-    const next = Array.from(byUuid.values());
-    materialsRef.current = next;
-    setMaterialOptions(next);
+  /** 编辑回显：uuid → 物料，供 UniMaterialSelect 用 numeric id 回填 */
+  const ensureMaterialsByUuids = useCallback(async (uuids: string[]): Promise<Material[]> => {
+    const unique = [...new Set((uuids || []).filter(Boolean))];
+    if (!unique.length) return [];
+    const loaded = await Promise.all(
+      unique.map(async (uuid) => {
+        try {
+          return await materialApi.get(uuid);
+        } catch {
+          return null;
+        }
+      }),
+    );
+    return loaded.filter((m): m is Material => m != null && m.id != null);
   }, []);
 
-  /**
-   * 关键字远程搜索：用本次结果替换下拉（保留已选），才能逐步缩小范围。
-   * 禁止把历次搜索结果合并在一起。
-   */
-  const searchMaterialsForSelect = useCallback(
-    async (keyword?: string) => {
-      materialSearchAbortRef.current?.abort();
-      const ac = new AbortController();
-      materialSearchAbortRef.current = ac;
-      setMaterialsLoading(true);
-      try {
-        const res = await materialApi.list({
-          limit: 50,
-          isActive: true,
-          mastersOnly: true,
-          ...(keyword?.trim() ? { keyword: keyword.trim() } : {}),
-        });
-        if (ac.signal.aborted) return;
-        const items = Array.isArray(res?.items) ? res.items : [];
-        const next = items.filter((m) => m?.uuid).map((m) => toMaterialOption(m));
-        const selected = (formRef.current?.getFieldValue('materialUuids') as string[] | undefined) || [];
-        const keep = materialsRef.current.filter(
-          (m) => selected.includes(m.value) && !next.some((n) => n.value === m.value),
-        );
-        const merged = keep.length ? [...keep, ...next] : next;
-        materialsRef.current = merged;
-        setMaterialOptions(merged);
-      } catch {
-        if (ac.signal.aborted) return;
-        /* non-blocking */
-      } finally {
-        if (!ac.signal.aborted) setMaterialsLoading(false);
-      }
-    },
-    [toMaterialOption],
-  );
-
-  const { run: debounceSearchMaterials } = useDebounceFn(
-    (keyword: string) => {
-      void searchMaterialsForSelect(keyword);
-    },
-    { wait: 300 },
-  );
-
-  const ensureMaterialsByUuids = useCallback(
-    async (uuids: string[]) => {
-      const unique = [...new Set((uuids || []).filter(Boolean))];
-      if (!unique.length) return;
-      const missing = unique.filter((u) => !materialsRef.current.some((m) => m.value === u));
-      if (!missing.length) return;
-      const loaded = await Promise.all(
-        missing.map(async (uuid) => {
-          try {
-            return toMaterialOption(await materialApi.get(uuid));
-          } catch {
-            return null;
-          }
-        }),
+  const syncMaterialUuidsFromSelection = useCallback(
+    (materials: Material | Material[] | undefined) => {
+      const list = Array.isArray(materials) ? materials : materials ? [materials] : [];
+      formRef.current?.setFieldValue(
+        'materialUuids',
+        list.map((m) => m.uuid).filter((u): u is string => Boolean(u)),
       );
-      mergeMaterialOptions(loaded.filter(Boolean) as DrawingMaterialOption[]);
     },
-    [mergeMaterialOptions, toMaterialOption],
+    [],
   );
 
   const isEdit = Boolean(editUuid);
@@ -257,10 +183,7 @@ export const DrawingFormModal: React.FC<DrawingFormModalProps> = ({
   useEffect(() => {
     if (!open) return;
     projectRefIdMapRef.current = new Map();
-    materialsRef.current = [];
-    setMaterialOptions([]);
     void loadRelationOptions();
-    void searchMaterialsForSelect();
     formRef.current?.resetFields();
     formRef.current?.setFieldsValue({
       revision: 'A',
@@ -318,7 +241,7 @@ export const DrawingFormModal: React.FC<DrawingFormModalProps> = ({
           const label = formatProjectRefLabel(detail.projectCode, detail.projectName);
           if (label) projectRefIdMapRef.current.set(label, detail.projectId);
         }
-        await ensureMaterialsByUuids(detail.materialUuids ?? []);
+        const boundMaterials = await ensureMaterialsByUuids(detail.materialUuids ?? []);
         formRef.current?.setFieldsValue({
           code: detail.code,
           name: detail.name,
@@ -330,7 +253,8 @@ export const DrawingFormModal: React.FC<DrawingFormModalProps> = ({
           projectRef: detail.projectId
             ? formatProjectRefLabel(detail.projectCode, detail.projectName)
             : detail.projectCode || undefined,
-          materialUuids: detail.materialUuids ?? [],
+          materialUuids: boundMaterials.map((m) => m.uuid).filter(Boolean),
+          materialIds: boundMaterials.map((m) => m.id),
           processRouteUuids: detail.processRouteUuids ?? [],
           operationUuids: detail.operationUuids ?? [],
           folderUuid: detail.folderUuid ?? undefined,
@@ -609,42 +533,23 @@ export const DrawingFormModal: React.FC<DrawingFormModalProps> = ({
         placeholder={t('app.master-data.drawings.projectPlaceholder')}
         colProps={{ span: 12 }}
       />
-      <ProFormSelect
-        name="materialUuids"
-        label={t('app.master-data.drawings.materials')}
-        mode="multiple"
-        options={materialOptions.map(({ label, value }) => ({ label, value }))}
-        showSearch
-        fieldProps={{
-          showSearch: true,
-          loading: materialsLoading,
-          filterOption: false,
-          autoClearSearchValue: false,
-          placeholder: t('app.master-data.drawings.materialsPlaceholder', {
+      <ProForm.Item name="materialUuids" hidden />
+      <ProForm.Item colProps={{ span: 12 }} style={{ marginBottom: 0 }}>
+        <UniMaterialSelect
+          name="materialIds"
+          label={t('app.master-data.drawings.materials')}
+          placeholder={t('app.master-data.drawings.materialsPlaceholder', {
             defaultValue: '输入编码或名称搜索物料',
-          }),
-          onSearch: (keyword: string) => {
-            debounceSearchMaterials(keyword);
-          },
-          onOpenChange: (visible: boolean) => {
-            if (visible) {
-              void searchMaterialsForSelect();
-            }
-          },
-          listItemHeight: MATERIAL_SELECT_OPTION_ITEM_HEIGHT,
-          popupMatchSelectWidth: 480,
-          optionRender: (option: { value?: string | number; label?: React.ReactNode }) => {
-            const hit = materialOptions.find((m) => m.value === option.value);
-            return (
-              <MaterialSelectOptionContent
-                material={hit?.material}
-                fallbackLabel={option.label}
-              />
-            );
-          },
-        }}
-        colProps={{ span: 12 }}
-      />
+          })}
+          mode="multiple"
+          showQuickCreate={false}
+          showAdvancedSearch
+          fillMapping={{}}
+          onChange={(_ids, materials) => {
+            syncMaterialUuidsFromSelection(materials as Material | Material[] | undefined);
+          }}
+        />
+      </ProForm.Item>
       <ProFormSelect
         name="processRouteUuids"
         label={t('app.master-data.drawings.routes')}

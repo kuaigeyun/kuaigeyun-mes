@@ -179,8 +179,19 @@ export interface SyncFromSourceConfig {
    *（如 query_measureunits / query_material / sm_query）。
    * 匹配规则：code 等于后缀或以 `_suffix` 结尾（避免 sm_query 误匹配 sm_query_2）。
    * 只排序 + 默认选中，不隐藏其它项，支持重选。
+   * 星空/苍穹常共用同一后缀：须配合 preferredApiPathTokens / preferredConnectorTypes，
+   * 禁止只靠后缀在两套产品间猜默认项。
    */
   preferredApiCodeSuffixes?: string[];
+  /**
+   * path 子串优先序（越前越优先）。例：物料页 `['executebillquery', 'bd_material/batchquery']`
+   * 先星空 ExecuteBillQuery，再苍穹 batchQuery。
+   */
+  preferredApiPathTokens?: string[];
+  /**
+   * 连接器 type 优先序（越前越优先）。例：`['kingdee_galaxy', 'kingdee_cosmic']`。
+   */
+  preferredConnectorTypes?: string[];
   /** 导出字段映射 JSON 的默认文件名（简单实用，如 sales-order-sync-field-mapping.json） */
   mappingExportFileName?: string;
   /** 与 Hub source_type / SyncRunLog entity_type 一致；弹窗必展示「同步记录」Tab */
