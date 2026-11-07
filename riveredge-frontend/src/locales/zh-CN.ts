@@ -34509,6 +34509,10 @@ export default {
     '出入库未选库位不再硬拦',
   'pages.dashboard.updateLog.entries.warehouse-location-optional-default-r01.description':
     '不合格品自动入库及其他出入库写路径：未选手选库位时默认仓库首个可用库位，仓下无库位则自动整仓；不再因「须选择库位」阻断与金蝶一致的非必填库位流转。手选库位仍校验归属。',
+  'pages.dashboard.updateLog.entries.purchase-order-line-tax-rate-r01.title':
+    '采购订单支持行级税率',
+  'pages.dashboard.updateLog.entries.purchase-order-line-tax-rate-r01.description':
+    '采购订单明细按行保存税率，头表税额按行汇总，与销售订单口径一致。入库、应付与进项开票按采购行税率取数，多税率不再按头表比例错分。',
   'pages.dashboard.updateLog.entries.approval-node-overview-edge-order-r01.title':
     '审核节点执行记录按设计连线排序',
   'pages.dashboard.updateLog.entries.approval-node-overview-edge-order-r01.description':

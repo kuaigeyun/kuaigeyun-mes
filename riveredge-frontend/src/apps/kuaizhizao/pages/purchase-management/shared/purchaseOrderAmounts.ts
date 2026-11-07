@@ -52,7 +52,7 @@ export function resolvePurchaseReceiptDisplayAmount(receipt: {
   return calcDocumentLineAmounts(1, excl, pct, 'tax_exclusive').incl;
 }
 
-/** 列表/详情订单金额：按未税合计 + 税率重算价税合计（与保存口径一致，避免 net 浮点毛刺） */
+/** 列表/详情订单金额：优先头表税额汇总（支持行级多税率），再回退单税率重算 */
 export function resolvePurchaseOrderDisplayAmount(order: {
   net_amount?: number | null;
   total_amount?: number | null;
@@ -60,12 +60,16 @@ export function resolvePurchaseOrderDisplayAmount(order: {
   tax_rate?: number | null;
 }): number {
   const excl = Number(order.total_amount) || 0;
+  const tax = Number(order.tax_amount);
+  if (Number.isFinite(tax) && tax >= 0 && (excl > 0 || tax > 0)) {
+    return excl + tax;
+  }
+  const net = Number(order.net_amount);
+  if (Number.isFinite(net) && net > 0) return net;
   const pct = purchaseOrderTaxRateToPercent(order.tax_rate);
   if (excl > 0 || pct > 0) {
     return calcDocumentLineAmountsFromExclTotal(excl, pct).incl;
   }
-  const net = Number(order.net_amount);
-  if (Number.isFinite(net) && net > 0) return net;
   return calcDocumentLineAmounts(1, excl, pct, 'tax_exclusive').incl;
 }
 

@@ -10,6 +10,7 @@ Date: 2025-12-30
 from tortoise import fields
 from core.models.base import BaseModel
 from apps.kuaizhizao.constants import DocumentStatus, ReviewStatus
+from apps.kuaizhizao.constants.price_type import DEFAULT_PURCHASE_PRICE_TYPE
 from apps.kuaizhizao.models.mixins.document_line_partner_material import (
     DocumentLinePartnerMaterialSnapshotMixin,
 )
@@ -73,6 +74,11 @@ class PurchaseOrder(BaseModel):
     # 金额信息
     total_quantity = fields.DecimalField(max_digits=12, decimal_places=4, default=0, description="总数量")
     total_amount = fields.DecimalField(max_digits=14, decimal_places=4, default=0, description="订单总金额")
+    price_type = fields.CharField(
+        max_length=20,
+        default=DEFAULT_PURCHASE_PRICE_TYPE,
+        description="价格类型：含税(tax_inclusive)/不含税(tax_exclusive)",
+    )
     tax_rate = fields.DecimalField(max_digits=5, decimal_places=2, default=0, description="税率")
     tax_amount = fields.DecimalField(max_digits=14, decimal_places=4, default=0, description="税额")
     net_amount = fields.DecimalField(max_digits=14, decimal_places=4, default=0, description="净金额")
@@ -166,6 +172,12 @@ class PurchaseOrderItem(
     unit = fields.CharField(max_length=20, description="单位")
     unit_price = fields.DecimalField(max_digits=10, decimal_places=4, description="单价")
     total_price = fields.DecimalField(max_digits=14, decimal_places=4, description="总价")
+    tax_rate = fields.DecimalField(
+        max_digits=6,
+        decimal_places=2,
+        default=0,
+        description="税率（%，与销售订单行一致）",
+    )
     price_settlement_status = fields.CharField(max_length=20, default="SETTLED", description="定价状态 PROVISIONAL|SETTLED")
     provisional_unit_price = fields.DecimalField(max_digits=10, decimal_places=4, null=True, description="暂估参考单价")
     price_settled_at = fields.DatetimeField(null=True, description="定价时间")

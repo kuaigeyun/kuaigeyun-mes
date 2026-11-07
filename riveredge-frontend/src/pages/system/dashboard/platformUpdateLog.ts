@@ -44,6 +44,14 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'purchase-order-line-tax-rate-r01',
+    date: '2026-11-07',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-order-line-tax-rate-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-order-line-tax-rate-r01.description',
+  },
+  {
     id: 'approval-node-overview-edge-order-r01',
     date: '2026-11-06',
     type: 'fix',

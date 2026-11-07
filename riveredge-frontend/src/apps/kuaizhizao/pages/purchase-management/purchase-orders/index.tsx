@@ -2665,8 +2665,23 @@ const PurchaseOrdersPage: React.FC = () => {
       setIsEdit(true);
       setCurrentOrder(detail);
       const headerTaxRatePercent = purchaseOrderTaxRateToPercent(detail.tax_rate);
-      const priceType: PriceTypeValue = headerTaxRatePercent > 0 ? 'tax_inclusive' : 'tax_exclusive';
-      const items = (detail.items || []).map((it: any) => ({
+      const storedPriceType = String(
+        (detail as { price_type?: string; priceType?: string }).price_type ??
+          (detail as { priceType?: string }).priceType ??
+          '',
+      ).trim();
+      const priceType: PriceTypeValue =
+        storedPriceType === 'tax_inclusive' || storedPriceType === 'tax_exclusive'
+          ? storedPriceType
+          : headerTaxRatePercent > 0
+            ? 'tax_inclusive'
+            : 'tax_exclusive';
+      const items = (detail.items || []).map((it: any) => {
+        const lineTaxPercent =
+          it.tax_rate != null && Number(it.tax_rate) > 0
+            ? purchaseOrderTaxRateToPercent(it.tax_rate)
+            : headerTaxRatePercent;
+        return {
         id: it.id ?? it.itemId,
         material_id: it.material_id ?? it.materialId,
         material_code: it.material_code || it.materialCode || '',
@@ -2678,12 +2693,12 @@ const PurchaseOrdersPage: React.FC = () => {
         ordered_quantity: Number(it.ordered_quantity ?? it.orderedQuantity) || 0,
         unit_price: purchaseOrderStoredUnitPriceToForm(
           Number(it.unit_price ?? it.unitPrice) || 0,
-          headerTaxRatePercent,
+          lineTaxPercent,
           priceType,
           Number(it.ordered_quantity ?? it.orderedQuantity) || 0,
           priceDecimals,
         ),
-        tax_rate: headerTaxRatePercent,
+        tax_rate: lineTaxPercent,
         required_date: it.required_date || it.requiredDate ? dayjs(it.required_date || it.requiredDate) : undefined,
         source_type: it.source_type ?? it.sourceType ?? null,
         source_id: it.source_id ?? it.sourceId ?? null,
@@ -2694,7 +2709,8 @@ const PurchaseOrdersPage: React.FC = () => {
         received_quantity: Number(it.received_quantity ?? it.receivedQuantity) || 0,
         notes: it.notes ?? '',
         attachments: mapAttachmentsToUploadList(it.attachments),
-      }));
+      };
+      });
       window.setTimeout(() => {
         const deliveryDate = detail.delivery_date ? dayjs(detail.delivery_date) : undefined;
         formRef.current?.setFieldsValue({
@@ -3586,6 +3602,7 @@ const PurchaseOrdersPage: React.FC = () => {
           unit: it.unit || '件',
           unit_price: price,
           total_price: totalPrice,
+          tax_rate: taxRate,
           received_quantity: receivedQty,
           outstanding_quantity: Math.max(0, qty - receivedQty),
           required_date: dateStr,
@@ -3607,13 +3624,23 @@ const PurchaseOrdersPage: React.FC = () => {
       });
 
       const totalAmount = itemsPayload.reduce((s: number, it: any) => s + Number(it.total_price), 0);
-      const lineTaxPercent = validItems[0] ? Number(validItems[0].tax_rate) || 0 : 0;
-      const taxRateDecimal = purchaseOrderTaxRateToDecimal(lineTaxPercent);
-      data.tax_rate = taxRateDecimal;
-      const headerAmounts = calcDocumentLineAmountsFromExclTotal(totalAmount, lineTaxPercent);
-      data.total_amount = headerAmounts.excl;
-      data.tax_amount = headerAmounts.tax;
-      data.net_amount = headerAmounts.incl;
+      let taxAmount = 0;
+      let netAmount = 0;
+      itemsPayload.forEach((it: any, idx: number) => {
+        const lineTax = Number(validItems[idx]?.tax_rate) || 0;
+        const lineAmounts = calcDocumentLineAmountsFromExclTotal(
+          Number(it.total_price) || 0,
+          lineTax,
+        );
+        taxAmount += lineAmounts.tax;
+        netAmount += lineAmounts.incl;
+      });
+      const firstLineTaxPercent = validItems[0] ? Number(validItems[0].tax_rate) || 0 : 0;
+      data.tax_rate = purchaseOrderTaxRateToDecimal(firstLineTaxPercent);
+      data.price_type = priceType;
+      data.total_amount = totalAmount;
+      data.tax_amount = taxAmount;
+      data.net_amount = netAmount;
 
       // 计算费用总额
       const feeDetails = normalizeFormListItems<any>(values.fee_details);

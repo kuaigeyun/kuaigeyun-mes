@@ -64,16 +64,28 @@ const PURCHASE_ORDER_RESOURCE = 'kuaizhizao:purchase-order';
 const PLACEHOLDER: PurchaseOrder = { id: 0 };
 const DETAIL_ITEMS_MIN_WIDTH = 1200;
 
+function resolvePurchaseOrderLineTaxPercent(
+  item: Pick<PurchaseOrderItem, 'tax_rate'>,
+  headerTaxRate: unknown,
+): number {
+  const lineRaw = Number(item.tax_rate);
+  if (Number.isFinite(lineRaw) && lineRaw > 0) {
+    return purchaseOrderTaxRateToPercent(lineRaw);
+  }
+  return purchaseOrderTaxRateToPercent(headerTaxRate);
+}
+
 function resolvePurchaseOrderLineInclAmounts(
-  item: Pick<PurchaseOrderItem, 'ordered_quantity' | 'unit_price' | 'total_price'>,
-  taxRatePercent: number,
+  item: Pick<PurchaseOrderItem, 'ordered_quantity' | 'unit_price' | 'total_price' | 'tax_rate'>,
+  headerTaxRate: unknown,
 ): { unitIncl: number; totalIncl: number } {
+  const taxRatePercent = resolvePurchaseOrderLineTaxPercent(item, headerTaxRate);
   const qty = Number(item.ordered_quantity) || 0;
   const unitExcl = Number(item.unit_price) || 0;
   const line = calcDocumentLineAmounts(qty, unitExcl, taxRatePercent, 'tax_exclusive');
   const storedTotal = Number(item.total_price);
   const totalIncl =
-    Number.isFinite(storedTotal) && taxRatePercent > 0
+    Number.isFinite(storedTotal) && (taxRatePercent > 0 || storedTotal > 0)
       ? calcDocumentLineAmounts(1, storedTotal, taxRatePercent, 'tax_exclusive').incl
       : line.incl;
   const unitIncl = qty > 0 ? totalIncl / qty : calcDocumentLineAmounts(1, unitExcl, taxRatePercent, 'tax_exclusive').incl;
@@ -567,8 +579,7 @@ export const PurchaseOrderDetailDrawer: React.FC<PurchaseOrderDetailDrawerProps>
                   width: 100,
                   align: 'right',
                   render: (_text: number, row: PurchaseOrderItem) => {
-                    const taxPct = purchaseOrderTaxRateToPercent(effective.tax_rate);
-                    const { unitIncl } = resolvePurchaseOrderLineInclAmounts(row, taxPct);
+                    const { unitIncl } = resolvePurchaseOrderLineInclAmounts(row, effective.tax_rate);
                     return (
                       <span style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'flex-end', gap: 4 }}>
                         {formatCurrencyPrice(unitIncl)}
@@ -586,8 +597,7 @@ export const PurchaseOrderDetailDrawer: React.FC<PurchaseOrderDetailDrawerProps>
                   width: 120,
                   align: 'right',
                   render: (_text: number, row: PurchaseOrderItem) => {
-                    const taxPct = purchaseOrderTaxRateToPercent(effective.tax_rate);
-                    const { totalIncl } = resolvePurchaseOrderLineInclAmounts(row, taxPct);
+                    const { totalIncl } = resolvePurchaseOrderLineInclAmounts(row, effective.tax_rate);
                     return formatCurrencyAmount(totalIncl);
                   },
                 },

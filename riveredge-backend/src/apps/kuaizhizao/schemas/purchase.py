@@ -15,6 +15,10 @@ from pydantic import BaseModel, Field, ConfigDict, field_validator
 from apps.kuaizhizao.services.document_action_policy.types import PurchaseOrderCapabilities
 
 from apps.kuaizhizao.constants import DocumentStatus, ReviewStatus
+from apps.kuaizhizao.constants.price_type import (
+    DEFAULT_PURCHASE_PRICE_TYPE,
+    normalize_price_type,
+)
 
 # 导入BaseSchema用于兼容性
 from core.schemas.base import BaseSchema
@@ -71,6 +75,11 @@ class PurchaseOrderBase(BaseSchema):
     order_type: str = Field("标准采购", max_length=20, description="订单类型")
     total_quantity: Decimal = Field(default=Decimal(0), ge=0, description="总数量")
     total_amount: Decimal = Field(default=Decimal(0), ge=0, description="订单总金额")
+    price_type: str = Field(
+        default=DEFAULT_PURCHASE_PRICE_TYPE,
+        max_length=20,
+        description="价格类型：含税(tax_inclusive)/不含税(tax_exclusive)",
+    )
     tax_rate: Decimal = Field(default=Decimal(0), ge=0, le=1, description="税率")
     tax_amount: Decimal = Field(default=Decimal(0), ge=0, description="税额")
     net_amount: Decimal = Field(default=Decimal(0), ge=0, description="净金额")
@@ -106,6 +115,11 @@ class PurchaseOrderBase(BaseSchema):
     estimated_payable_after_prepayment: Optional[Decimal] = Field(
         None, ge=0, description="按订单金额扣未核销预付后的预计待付（详情）"
     )
+
+    @field_validator("price_type", mode="before")
+    @classmethod
+    def validate_price_type(cls, v):
+        return normalize_price_type(v, fallback=DEFAULT_PURCHASE_PRICE_TYPE)
 
     @field_validator("payment_method_code", mode="before")
     @classmethod
@@ -274,6 +288,12 @@ class PurchaseOrderItemBase(DocumentLineDualQuantitySchemaMixin, BaseSchema):
     unit: str = Field(..., max_length=20, description="单位")
     unit_price: Decimal = Field(..., ge=0, description="单价")
     total_price: Decimal = Field(..., ge=0, description="总价")
+    tax_rate: Decimal = Field(
+        default=Decimal(0),
+        ge=0,
+        le=100,
+        description="税率（%，行级；与销售订单行一致）",
+    )
     price_settlement_status: Optional[str] = Field(None, max_length=20, description="定价状态")
     provisional_unit_price: Optional[Decimal] = Field(None, ge=0, description="暂估参考单价")
     received_quantity: Decimal = Field(default=Decimal(0), ge=0, description="已到货数量")

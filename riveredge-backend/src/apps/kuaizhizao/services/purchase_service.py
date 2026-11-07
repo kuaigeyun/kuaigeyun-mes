@@ -362,6 +362,15 @@ class PurchaseService(AppBaseService[PurchaseOrder]):
             )
 
             order_dict["order_type"] = normalize_purchase_order_type(order_dict.get("order_type"))
+            from apps.kuaizhizao.constants.price_type import (
+                DEFAULT_PURCHASE_PRICE_TYPE,
+                normalize_price_type,
+            )
+
+            order_dict["price_type"] = normalize_price_type(
+                order_dict.get("price_type"),
+                fallback=DEFAULT_PURCHASE_PRICE_TYPE,
+            )
 
             order = await PurchaseOrder.create(**order_dict)
 
@@ -376,10 +385,14 @@ class PurchaseService(AppBaseService[PurchaseOrder]):
                 partner_settlement_terms_for_pricing(supplier) if supplier else None
             )
             from apps.kuaizhizao.finance.services.finance_tax import (
-                compute_purchase_order_header_amounts,
+                compute_purchase_order_header_amounts_from_lines,
                 quantize_money,
             )
+            from apps.kuaizhizao.finance.services.purchase_settlement import (
+                normalize_po_tax_rate_to_percent,
+            )
 
+            line_excl_and_tax: list[tuple] = []
             for item_data in order_data.items:
                 # 验证物料
                 material = await Material.get_or_none(tenant_id=tenant_id, id=item_data.material_id)
@@ -400,10 +413,16 @@ class PurchaseService(AppBaseService[PurchaseOrder]):
                 else:
                     total_price = quantize_money(ordered_qty * item_data.unit_price)
                 outstanding_quantity = ordered_qty
+                line_tax_pct = normalize_po_tax_rate_to_percent(
+                    getattr(item_data, "tax_rate", None)
+                )
+                if line_tax_pct <= 0:
+                    line_tax_pct = normalize_po_tax_rate_to_percent(order_data.tax_rate)
 
                 item_dict = item_data.model_dump()
                 item_dict["ordered_quantity"] = ordered_qty
                 item_dict["outstanding_quantity"] = outstanding_quantity
+                item_dict["tax_rate"] = line_tax_pct
                 if not str(item_dict.get("material_name") or "").strip():
                     item_dict["material_name"] = str(material.name or "")[:200]
                 if not str(item_dict.get("material_code") or "").strip():
@@ -439,6 +458,7 @@ class PurchaseService(AppBaseService[PurchaseOrder]):
 
                 total_quantity += ordered_qty
                 total_amount += total_price
+                line_excl_and_tax.append((total_price, line_tax_pct))
 
             await load_and_assert_purchase_order_type_materials(
                 tenant_id,
@@ -447,13 +467,14 @@ class PurchaseService(AppBaseService[PurchaseOrder]):
                 document_label="采购订单",
             )
 
-            total_amount, tax_amount, net_amount = compute_purchase_order_header_amounts(
-                total_amount, order_data.tax_rate
+            total_amount, tax_amount, net_amount, header_tax_rate = (
+                compute_purchase_order_header_amounts_from_lines(line_excl_and_tax)
             )
 
             await order.update_from_dict({
                 'total_quantity': total_quantity,
                 'total_amount': total_amount,
+                'tax_rate': header_tax_rate,
                 'tax_amount': tax_amount,
                 'net_amount': net_amount,
                 'updated_by': created_by,
@@ -1391,9 +1412,18 @@ class PurchaseService(AppBaseService[PurchaseOrder]):
                 await assert_supplier_purchasable_for_tenant(tenant_id, supplier)
 
             from apps.kuaizhizao.constants.purchase_order_type import normalize_purchase_order_type
+            from apps.kuaizhizao.constants.price_type import (
+                DEFAULT_PURCHASE_PRICE_TYPE,
+                normalize_price_type,
+            )
 
             if "order_type" in update_dict:
                 update_dict["order_type"] = normalize_purchase_order_type(update_dict.get("order_type"))
+            if "price_type" in update_dict:
+                update_dict["price_type"] = normalize_price_type(
+                    update_dict.get("price_type"),
+                    fallback=DEFAULT_PURCHASE_PRICE_TYPE,
+                )
 
             await order.update_from_dict(update_dict).save()
 
@@ -1436,10 +1466,15 @@ class PurchaseService(AppBaseService[PurchaseOrder]):
                 total_amount = Decimal(0)
                 remount_req_item_ids: List[int] = []
                 from apps.kuaizhizao.finance.services.finance_tax import (
-                    compute_purchase_order_header_amounts,
+                    compute_purchase_order_header_amounts_from_lines,
                     quantize_money,
                 )
+                from apps.kuaizhizao.finance.services.purchase_settlement import (
+                    normalize_po_tax_rate_to_percent,
+                )
 
+                line_excl_and_tax: list[tuple] = []
+                header_tax_fallback = order_data.tax_rate if order_data.tax_rate is not None else order.tax_rate
                 for item_data in order_data.items:
                     material = await Material.get_or_none(tenant_id=tenant_id, id=item_data.material_id)
                     if not material:
@@ -1459,11 +1494,17 @@ class PurchaseService(AppBaseService[PurchaseOrder]):
                     else:
                         total_price = quantize_money(ordered_qty * item_data.unit_price)
                     outstanding_quantity = ordered_qty
+                    line_tax_pct = normalize_po_tax_rate_to_percent(
+                        getattr(item_data, "tax_rate", None)
+                    )
+                    if line_tax_pct <= 0:
+                        line_tax_pct = normalize_po_tax_rate_to_percent(header_tax_fallback)
 
                     item_dict = item_data.model_dump()
                     item_dict.pop("id", None)
                     item_dict["ordered_quantity"] = ordered_qty
                     item_dict["outstanding_quantity"] = outstanding_quantity
+                    item_dict["tax_rate"] = line_tax_pct
                     if not str(item_dict.get("material_name") or "").strip():
                         item_dict["material_name"] = str(material.name or "")[:200]
                     if not str(item_dict.get("material_code") or "").strip():
@@ -1560,14 +1601,16 @@ class PurchaseService(AppBaseService[PurchaseOrder]):
 
                     total_quantity += ordered_qty
                     total_amount += total_price
+                    line_excl_and_tax.append((total_price, line_tax_pct))
 
-                total_amount, tax_amount, net_amount = compute_purchase_order_header_amounts(
-                    total_amount, order_data.tax_rate or order.tax_rate
+                total_amount, tax_amount, net_amount, header_tax_rate = (
+                    compute_purchase_order_header_amounts_from_lines(line_excl_and_tax)
                 )
 
                 await order.update_from_dict({
                     'total_quantity': total_quantity,
                     'total_amount': total_amount,
+                    'tax_rate': header_tax_rate,
                     'tax_amount': tax_amount,
                     'net_amount': net_amount,
                     'updated_by': updated_by
