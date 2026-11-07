@@ -787,7 +787,7 @@ const MaterialsManagementPage: React.FC = () => {
   // 左侧分组树状态
   const [groupTreeData, setGroupTreeData] = useState<DataNode[]>([])
   const [filteredGroupTreeData, setFilteredGroupTreeData] = useState<DataNode[]>([])
-  const [expandedKeys, setExpandedKeys] = useState<React.Key[]>([])
+  const [expandedKeys, setExpandedKeys] = useState<React.Key[]>(['all'])
   const [selectedGroupKeys, setSelectedGroupKeys] = useState<React.Key[]>(['all'])
   const [groupSearchValue, setGroupSearchValue] = useState<string>('')
 
@@ -1384,15 +1384,15 @@ const MaterialsManagementPage: React.FC = () => {
       const listResult = await materialGroupApi.list({ limit: 1000 })
       setMaterialGroups(listResult)
 
-      const allKeys = collectAllKeys(treeData)
-      setExpandedKeys(allKeys)
+      // 默认只展开根「全部」，下级分组节点保持收起
+      setExpandedKeys(['all'])
     } catch (error: any) {
       console.error('加载物料分组树形结构失败:', error)
       messageApi.error(t('app.master-data.materials.loadGroupFailed'))
     } finally {
       setMaterialGroupsLoading(false)
     }
-  }, [messageApi, convertToTreeData, collectAllKeys, t])
+  }, [messageApi, convertToTreeData, t])
 
   const handleGroupSyncComplete = useCallback(() => {
     setGroupSyncFreshnessKey((key) => key + 1)

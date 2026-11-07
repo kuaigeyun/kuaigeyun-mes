@@ -34509,6 +34509,14 @@ export default {
     '出入库未选库位不再硬拦',
   'pages.dashboard.updateLog.entries.warehouse-location-optional-default-r01.description':
     '不合格品自动入库及其他出入库写路径：未选手选库位时默认仓库首个可用库位，仓下无库位则自动整仓；不再因「须选择库位」阻断与金蝶一致的非必填库位流转。手选库位仍校验归属。',
+  'pages.dashboard.updateLog.entries.material-sync-galaxy-active-filter-r02.title':
+    '星空物料同步「仅有效」不再空拉',
+  'pages.dashboard.updateLog.entries.material-sync-galaxy-active-filter-r02.description':
+    '绑定金蝶星空 ExecuteBillQuery 时，开启「仅有效」曾误按苍穹 status/enable 过滤，星空行被全部丢掉并显示拉取 0 条。现按接口路径分别用星空 FDocumentStatus/FForbidStatus 与苍穹字段判定。',
+  'pages.dashboard.updateLog.entries.material-sync-from-source-timeout-r01.title':
+    '主数据从源同步不再被短时限中断',
+  'pages.dashboard.updateLog.entries.material-sync-from-source-timeout-r01.description':
+    '物料同步会先拉计量单位等前置数据；此前 API 统一 25 秒硬截止，单位同步稍慢即返回超时并弹出「处理超过时限」。现对 sync-from-source 使用更长进程内时限（默认 280 秒，低于网关），物料及同类主数据同步可跑完。',
   'pages.dashboard.updateLog.entries.purchase-order-line-tax-rate-r01.title':
     '采购订单支持行级税率',
   'pages.dashboard.updateLog.entries.purchase-order-line-tax-rate-r01.description':

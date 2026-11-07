@@ -44,6 +44,22 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'material-sync-galaxy-active-filter-r02',
+    date: '2026-11-07',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.material-sync-galaxy-active-filter-r02.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.material-sync-galaxy-active-filter-r02.description',
+  },
+  {
+    id: 'material-sync-from-source-timeout-r01',
+    date: '2026-11-07',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.material-sync-from-source-timeout-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.material-sync-from-source-timeout-r01.description',
+  },
+  {
     id: 'purchase-order-line-tax-rate-r01',
     date: '2026-11-07',
     type: 'fix',
