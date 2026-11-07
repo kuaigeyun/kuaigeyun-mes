@@ -16,7 +16,12 @@ import {
 import { PurchaseInvoice, type PurchaseInvoiceCreateData } from '../../../types/finance/purchase-invoice';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { UniTable } from '../../../../../components/uni-table';
-import { UniAuditBatchMenuButton, createUniAuditBatchHandlers } from '../../../../../components/uni-batch';
+import {
+  UniBatchMenuButton,
+  type UniBatchMenuItem,
+  pickCapability,
+  runCapabilityBatchLoop,
+} from '../../../../../components/uni-batch';
 import { ActionConfirmPopconfirm } from '../../../../../components/action-confirm';
 import { useResourcePermissions } from '../../../../../hooks/useResourcePermissions';
 import { useAuditRequired } from '../../../../../hooks/useAuditRequired';
@@ -36,8 +41,13 @@ import {
 } from '../../../../../components/uni-pull-query';
 import { loadFinancePullCandidatePage } from '../shared/loadFinancePullCandidatePage';
 import { getChineseInvoiceLifecycle } from '../../../utils/financeLifecycle';
-import { UniWorkflowActions } from '../../../../../components/uni-workflow-actions';
-import { canDeletePurchaseInvoice, canFillPurchaseInvoiceNumber, faceInvoiceNumberForEdit } from '../../../utils/purchaseInvoiceUi';
+import {
+  canDeletePurchaseInvoice,
+  canFillPurchaseInvoiceNumber,
+  faceInvoiceNumberForEdit,
+  purchaseInvoiceReviewRaw,
+} from '../../../utils/purchaseInvoiceUi';
+import { isPendingReviewStatus } from '../../../constants/documentStatus';
 import {
   ModalForm,
   ProForm,
@@ -177,10 +187,6 @@ const PurchaseInvoiceList: React.FC = () => {
       && (pullPreviewData?.detail_lines?.length ?? 0) > 0,
     [pullPreviewKind, pullPreviewData],
   );
-  const purchaseInvoiceAuditBatchHandlers = useMemo(
-    () => createUniAuditBatchHandlers('purchase_invoice'),
-    [],
-  );
   const selectedRecordsForBatch = useMemo(
     () => tableRows.filter((row) => row.id != null && selectedRowKeys.includes(row.id)),
     [tableRows, selectedRowKeys],
@@ -189,6 +195,115 @@ const PurchaseInvoiceList: React.FC = () => {
     setSelectedRowKeys([]);
     actionRef.current?.reload();
   };
+  const purchaseInvoiceToolbarAuditMenus = useMemo(() => {
+    const reviewOf = (row: PurchaseInvoice) => purchaseInvoiceReviewRaw(row);
+    const allowed = (row: PurchaseInvoice, key: string) => pickCapability(row, key)?.allowed === true;
+    const run = (
+      records: PurchaseInvoice[],
+      capabilityKey: string,
+      permAllowed: boolean,
+      onRun: (id: number) => Promise<unknown>,
+      notAllowedMessage?: string,
+    ) =>
+      runCapabilityBatchLoop({
+        keys: records.map((row) => Number(row.id)),
+        records,
+        capabilityKey,
+        permAllowed,
+        notAllowedMessage,
+        onRun,
+        onSuccess: handlePurchaseInvoiceAuditBatchSuccess,
+        message: messageApi,
+        t,
+      });
+    const submitRows = selectedRecordsForBatch.filter((row) => allowed(row, 'submit'));
+    const committedRows = selectedRecordsForBatch.filter(
+      (row) => reviewOf(row) === 'SUBMITTED' && allowed(row, 'withdraw_submit'),
+    );
+    const pendingRows = selectedRecordsForBatch.filter((row) => {
+      const review = reviewOf(row);
+      return review !== 'SUBMITTED' && isPendingReviewStatus(review) && allowed(row, 'withdraw_submit');
+    });
+    const reviewRows = selectedRecordsForBatch.filter((row) => allowed(row, 'submit_review'));
+    const approveRows = selectedRecordsForBatch.filter(
+      (row) => reviewOf(row) !== 'SUBMITTED' && isPendingReviewStatus(reviewOf(row)) && allowed(row, 'approve'),
+    );
+    const revokeRows = selectedRecordsForBatch.filter((row) => allowed(row, 'revoke_approval'));
+    const canSubmit = purchaseInvoicePerms.canAction?.('submit') ?? false;
+    const canApprove =
+      (purchaseInvoicePerms.canAction?.('approve') ?? false)
+      || (purchaseInvoicePerms.canAction?.('audit') ?? false);
+    const canRevoke = purchaseInvoicePerms.canAction?.('revoke') ?? false;
+    const hasSelection = selectedRecordsForBatch.length > 0;
+    const submitItems: UniBatchMenuItem[] = [
+      {
+        key: 'submit',
+        label: t('common.submit'),
+        disabled: hasSelection && !(canSubmit && submitRows.length > 0),
+        onClick: () =>
+          run(submitRows, 'submit', canSubmit, (id) => purchaseInvoiceService.commitPurchaseInvoice(id)),
+      },
+      {
+        key: 'withdraw-submit',
+        label: t(`${P}.toolbar.withdrawSubmit`),
+        disabled: hasSelection && committedRows.length === 0,
+        onClick: () =>
+          run(
+            committedRows,
+            'withdraw_submit',
+            canSubmit,
+            (id) => purchaseInvoiceService.withdrawPurchaseInvoice(id),
+          ),
+      },
+      {
+        key: 'submit-review',
+        label: t(`${P}.toolbar.submitReview`),
+        disabled: hasSelection && !(canSubmit && reviewRows.length > 0),
+        onClick: () =>
+          run(
+            reviewRows,
+            'submit_review',
+            canSubmit,
+            (id) => purchaseInvoiceService.submitPurchaseInvoiceForReview(id),
+            t(`${P}.toolbar.submitReviewNotAllowed`),
+          ),
+      },
+    ];
+    const auditItems: UniBatchMenuItem[] = [
+      {
+        key: 'approve',
+        label: t('components.uniAction.audit'),
+        disabled: hasSelection && !(canApprove && approveRows.length > 0),
+        onClick: () =>
+          run(approveRows, 'approve', canApprove, (id) => purchaseInvoiceService.approvePurchaseInvoice(id)),
+      },
+      {
+        key: 'withdraw-review',
+        label: t(`${P}.toolbar.withdrawReview`),
+        disabled: hasSelection && pendingRows.length === 0,
+        onClick: () =>
+          run(
+            pendingRows,
+            'withdraw_submit',
+            canSubmit,
+            (id) => purchaseInvoiceService.withdrawPurchaseInvoice(id),
+          ),
+      },
+      {
+        key: 'revoke',
+        label: t(`${P}.toolbar.revoke`),
+        disabled: hasSelection && !(canRevoke && revokeRows.length > 0),
+        onClick: () =>
+          run(
+            revokeRows,
+            'revoke_approval',
+            canRevoke,
+            (id) => purchaseInvoiceService.revokePurchaseInvoice(id),
+          ),
+      },
+    ];
+    return { submitItems, auditItems };
+  }, [messageApi, purchaseInvoicePerms, selectedRecordsForBatch, t]);
 
   const executeDelete = async (record: PurchaseInvoice) => {
     try {
@@ -813,23 +928,6 @@ const PurchaseInvoiceList: React.FC = () => {
               {...rowActionKind('read')}
               onClick={() => navigate(`/apps/kuaicaiwu/finance-management/purchase-invoices/${record.id}`)}
             />,
-            <UniWorkflowActions
-              {...rowActionKind('skip')}
-              key="wf"
-              record={record}
-              apiPrefix="/apps/kuaicaiwu/purchase-invoices"
-              entityType="purchase_invoice"
-              entityName={t(`${P}.entityName`)}
-              statusField="status"
-              reviewStatusField="review_status"
-              draftStatuses={['草稿', 'draft']}
-              pendingStatuses={['待审核']}
-              approvedStatuses={['已审核']}
-              rejectedStatuses={['已驳回', '驳回']}
-              theme="link"
-              size="small"
-              onSuccess={() => actionRef.current?.reload()}
-            />,
           );
           if (canDeletePurchaseInvoice(record) && purchaseInvoicePerms.canDelete) {
             acts.push(
@@ -1078,7 +1176,7 @@ const PurchaseInvoiceList: React.FC = () => {
         onRowSelectionChange={setSelectedRowKeys}
         onTableDataChange={setTableRows}
         columns={alignProColumns(columns, SALES_DOC_LIST_FIELD_RANK)}
-        columnPersistenceId="apps.kuaicaiwu.pages.finance-management.purchase-invoices.list-v4"
+        columnPersistenceId="apps.kuaicaiwu.pages.finance-management.purchase-invoices.list-v5"
         showAdvancedSearch
         request={async (params, sort, _filter, searchFormValues) => {
           const listParams = resolvePurchaseInvoiceListParams(searchFormValues, sort);
@@ -1107,19 +1205,22 @@ const PurchaseInvoiceList: React.FC = () => {
         createButtonText={t(`${P}.createButton`)}
         onCreate={() => setCreateModalVisible(true)}
         showDeleteButton
+        deleteButtonText={t('common.delete')}
         onDelete={handleBatchDelete}
         deleteConfirmTitle={t('app.kuaicaiwu.common.confirmBatchDelete')}
         deleteConfirmDescription={(count) => t(`${P}.batchDeleteConfirm`, { count })}
-        toolBarActionsAfterDelete={[
-          <UniAuditBatchMenuButton
-            key="purchase-invoice-batch-audit"
+        toolBarActions={[
+          <UniBatchMenuButton
+            key="purchase-invoice-submit"
             selectedRowKeys={selectedRowKeys}
-            selectedRecords={selectedRecordsForBatch}
-            auditEnabled={purchaseInvoiceAuditEnabled}
-            permGates={purchaseInvoicePerms}
-            handlers={purchaseInvoiceAuditBatchHandlers}
-            onSuccess={handlePurchaseInvoiceAuditBatchSuccess}
-            toolBarButtonSize="middle"
+            buttonText={t('common.submit')}
+            menuItems={purchaseInvoiceToolbarAuditMenus.submitItems}
+          />,
+          <UniBatchMenuButton
+            key="purchase-invoice-audit"
+            selectedRowKeys={selectedRowKeys}
+            buttonText={t('components.uniAction.audit')}
+            menuItems={purchaseInvoiceToolbarAuditMenus.auditItems}
           />,
         ]}
         toolBarRender={() => [

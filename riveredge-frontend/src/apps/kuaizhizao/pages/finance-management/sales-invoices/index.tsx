@@ -34,7 +34,13 @@ import {
   getPaymentMethodOptions,
 } from '../../../utils/financeSharedOptions';
 import { UniTable } from '../../../../../components/uni-table';
-import { UniBatchMenuButton } from '../../../../../components/uni-batch';
+import {
+  UniBatchMenuButton,
+  pickCapability,
+  runCapabilityBatchLoop,
+  type UniBatchMenuItem,
+} from '../../../../../components/uni-batch';
+import { isPendingReviewStatus } from '../../../constants/documentStatus';
 import { UniLifecycle } from '../../../../../components/uni-lifecycle';
 import { ListPageTemplate, MODAL_CONFIG, FormModalGridBlock } from '../../../../../components/layout-templates';
 import { financeColFull, financeColHalf, financeFormGridProps } from '../../../utils/financeFormLayout';
@@ -56,6 +62,7 @@ import {
   canDeleteSalesInvoice,
   canFillSalesInvoiceNumber,
   faceInvoiceNumberForEdit,
+  salesInvoiceReviewRaw,
 } from '../../../utils/salesInvoiceUi';
 import { useTranslation } from 'react-i18next';
 import dayjs from 'dayjs';
@@ -120,12 +127,15 @@ const SalesInvoicesPage: React.FC = () => {
   const actionRef = useRef<ActionType>();
   const createFormRef = useRef<ProFormInstance>();
   const lastListParamsRef = useRef<Record<string, string | number | boolean | undefined>>({});
+  const tableRowsRef = useRef<SalesInvoice[]>([]);
   const navigate = useNavigate();
   const location = useLocation();
   const { t } = useTranslation();
   const invoiceTypeOptions = useMemo(() => getChineseInvoiceTypeOptions(t), [t]);
   const reviewStatusEnum = useMemo(
     () => ({
+      草稿: { text: t('app.kuaicaiwu.financeLifecycle.voucherDraft') },
+      SUBMITTED: { text: t('common.submitted') },
       ...buildReviewStatusEnum(t),
       已作废: { text: t('app.kuaicaiwu.financeLifecycle.voided') },
       已红冲: { text: t('app.kuaicaiwu.financeLifecycle.redFlushed') },
@@ -133,6 +143,7 @@ const SalesInvoicesPage: React.FC = () => {
     [t],
   );
   const [createModalVisible, setCreateModalVisible] = useState(false);
+  const [createSeed, setCreateSeed] = useState<Record<string, unknown> | undefined>();
   const [editVisible, setEditVisible] = useState(false);
   const [editingRecord, setEditingRecord] = useState<SalesInvoice | null>(null);
   const [editSubmitting, setEditSubmitting] = useState(false);
@@ -203,6 +214,7 @@ const SalesInvoicesPage: React.FC = () => {
       await apiRequest('/apps/kuaizhizao/sales-invoices', { method: 'POST', data });
       messageApi.success(t(`${P}.createSuccess`));
       setCreateModalVisible(false);
+      setCreateSeed(undefined);
       actionRef.current?.reload();
       return true;
     } catch (e: unknown) {
@@ -458,24 +470,14 @@ const SalesInvoicesPage: React.FC = () => {
     }
   };
 
-  const executeApprove = async (record: SalesInvoice) => {
-    try {
-          await apiRequest(`/apps/kuaizhizao/sales-invoices/${record.id}/approve`, { method: 'POST' });
-          messageApi.success(t(`${P}.approveSuccess`));
-    actionRef.current?.reload();
-        } catch (e: any) {
-          messageApi.error(e?.message || t('common.operationFailed'));
-        }
-  };
-
   const executeDelete = async (record: SalesInvoice) => {
     try {
-          await apiRequest(`/apps/kuaizhizao/sales-invoices/${record.id}`, { method: 'DELETE' });
-          messageApi.success(t('common.deleteSuccess'));
-    actionRef.current?.reload();
-        } catch (e: any) {
-          messageApi.error(e?.message || t('common.operationFailed'));
-        }
+      await apiRequest(`/apps/kuaizhizao/sales-invoices/${record.id}`, { method: 'DELETE' });
+      messageApi.success(t('common.deleteSuccess'));
+      actionRef.current?.reload();
+    } catch (e: any) {
+      messageApi.error(e?.message || t('common.operationFailed'));
+    }
   };
 
   const handleBatchDelete = async (keys: React.Key[]) => {
@@ -491,18 +493,118 @@ const SalesInvoicesPage: React.FC = () => {
     }
   };
 
-  const handleBatchApprove = async (keys: React.Key[]) => {
-    try {
-      for (const id of keys) {
-        await apiRequest(`/apps/kuaizhizao/sales-invoices/${id}/approve`, { method: 'POST' });
-      }
-      messageApi.success(t(`${P}.batchApproveSuccess`, { count: keys.length }));
-      setSelectedRowKeys([]);
-      actionRef.current?.reload();
-    } catch (error: any) {
-      messageApi.error(error?.message || t('app.kuaicaiwu.common.batchApproveFailed'));
-    }
-  };
+  const salesInvoiceToolbarAuditMenus = useMemo(() => {
+    const selected = tableRowsRef.current.filter((row) => selectedRowKeys.includes(row.id));
+    const reviewOf = (row: SalesInvoice) => salesInvoiceReviewRaw(row);
+    const allowed = (row: SalesInvoice, key: string) => pickCapability(row, key)?.allowed === true;
+    const run = (
+      records: SalesInvoice[],
+      capabilityKey: string,
+      permAllowed: boolean,
+      onRun: (id: number) => Promise<unknown>,
+      notAllowedMessage?: string,
+    ) =>
+      runCapabilityBatchLoop({
+        keys: records.map((row) => Number(row.id)),
+        records,
+        capabilityKey,
+        permAllowed,
+        notAllowedMessage,
+        onRun,
+        onSuccess: () => {
+          setSelectedRowKeys([]);
+          actionRef.current?.reload();
+        },
+        message: messageApi,
+        t,
+      });
+    const submitItems: UniBatchMenuItem[] = [
+      {
+        key: 'submit',
+        label: t('common.submit'),
+        disabled: !selected.some((row) => allowed(row, 'submit')),
+        onClick: () =>
+          run(
+            selected.filter((row) => allowed(row, 'submit')),
+            'submit',
+            Boolean(salesInvoicePerms.canAction?.('submit')),
+            (id) => salesInvoiceService.commitSalesInvoice(id),
+          ),
+      },
+      {
+        key: 'withdraw-submit',
+        label: t(`${P}.toolbar.withdrawSubmit`),
+        disabled: !selected.some((row) => reviewOf(row) === 'SUBMITTED' && allowed(row, 'withdraw_submit')),
+        onClick: () =>
+          run(
+            selected.filter((row) => reviewOf(row) === 'SUBMITTED' && allowed(row, 'withdraw_submit')),
+            'withdraw_submit',
+            Boolean(salesInvoicePerms.canAction?.('submit')),
+            (id) => salesInvoiceService.withdrawSalesInvoice(id),
+          ),
+      },
+      {
+        key: 'submit-review',
+        label: t(`${P}.toolbar.submitReview`),
+        disabled: !selected.some((row) => reviewOf(row) === 'SUBMITTED' && allowed(row, 'submit_review')),
+        onClick: () =>
+          run(
+            selected.filter((row) => reviewOf(row) === 'SUBMITTED' && allowed(row, 'submit_review')),
+            'submit_review',
+            Boolean(salesInvoicePerms.canAction?.('submit')),
+            (id) => salesInvoiceService.submitSalesInvoiceForReview(id),
+            t(`${P}.toolbar.submitReviewNotAllowed`),
+          ),
+      },
+    ];
+    const auditItems: UniBatchMenuItem[] = [
+      {
+        key: 'approve',
+        label: t('components.uniAction.audit'),
+        disabled: !selected.some(
+          (row) => reviewOf(row) !== 'SUBMITTED' && isPendingReviewStatus(reviewOf(row)) && allowed(row, 'approve'),
+        ),
+        onClick: () =>
+          run(
+            selected.filter(
+              (row) => reviewOf(row) !== 'SUBMITTED' && isPendingReviewStatus(reviewOf(row)) && allowed(row, 'approve'),
+            ),
+            'approve',
+            Boolean(salesInvoicePerms.canAction?.('approve') || salesInvoicePerms.canAction?.('audit')),
+            (id) => salesInvoiceService.approveSalesInvoice(id),
+          ),
+      },
+      {
+        key: 'withdraw-review',
+        label: t(`${P}.toolbar.withdrawReview`),
+        disabled: !selected.some(
+          (row) => reviewOf(row) !== 'SUBMITTED' && isPendingReviewStatus(reviewOf(row)) && allowed(row, 'withdraw_submit'),
+        ),
+        onClick: () =>
+          run(
+            selected.filter(
+              (row) => reviewOf(row) !== 'SUBMITTED' && isPendingReviewStatus(reviewOf(row)) && allowed(row, 'withdraw_submit'),
+            ),
+            'withdraw_submit',
+            Boolean(salesInvoicePerms.canAction?.('submit')),
+            (id) => salesInvoiceService.withdrawSalesInvoice(id),
+          ),
+      },
+      {
+        key: 'revoke',
+        label: t(`${P}.toolbar.revoke`),
+        disabled: !selected.some((row) => allowed(row, 'revoke_approval')),
+        onClick: () =>
+          run(
+            selected.filter((row) => allowed(row, 'revoke_approval')),
+            'revoke_approval',
+            Boolean(salesInvoicePerms.canAction?.('revoke')),
+            (id) => salesInvoiceService.revokeSalesInvoice(id),
+          ),
+      },
+    ];
+    return { submitItems, auditItems };
+  }, [selectedRowKeys, salesInvoicePerms, messageApi, t]);
 
   const openEditModal = (record: SalesInvoice) => {
     setEditingRecord(record);
@@ -765,15 +867,6 @@ const SalesInvoicesPage: React.FC = () => {
               onClick={() => navigate(`/apps/kuaicaiwu/finance-management/sales-invoices/${record.id}`)}
             />,
           );
-          if (record.review_status === '待审核' && salesInvoicePerms.canAction?.('audit')) {
-            acts.push(
-              <ActionConfirmPopconfirm title={t(`${P}.approveTitle`)} description={t(`${P}.approveContent`, {
-        number: record.invoice_number?.trim() || displaySalesInvoiceListCode(record),
-      })} onConfirm={() => executeApprove(record)}>
-              <Button key="ap" {...rowActionKind('audit')} onClick={(e) => e.stopPropagation()} />
-            </ActionConfirmPopconfirm>,
-            );
-          }
           if (canDeleteSalesInvoice(record) && salesInvoicePerms.canDelete) {
             acts.push(
               <ActionConfirmPopconfirm title={t(`${P}.deleteTitle`)} description={t(`${P}.deleteContent`, {
@@ -938,62 +1031,90 @@ const SalesInvoicesPage: React.FC = () => {
         enableRowSelection
         selectedRowKeys={selectedRowKeys}
         onRowSelectionChange={setSelectedRowKeys}
+        onTableDataChange={(rows) => {
+          tableRowsRef.current = rows;
+        }}
         rowKey="id"
-        columnPersistenceId="apps.kuaicaiwu.pages.finance-management.sales-invoices.list-v4"
+        columnPersistenceId="apps.kuaicaiwu.pages.finance-management.sales-invoices.list-v5"
         showAdvancedSearch
         showCreateButton={false}
         createButtonText={t(`${P}.createTitle`)}
         onCreate={() => setCreateModalVisible(true)}
         showDeleteButton
+        deleteButtonText={t('common.delete')}
         onDelete={handleBatchDelete}
-        deleteConfirmTitle={t('app.kuaicaiwu.common.confirmBatchDelete')}
-        deleteConfirmDescription={(count) => t(`${P}.batchDeleteConfirm`, { count })}
-        toolBarActionsAfterDelete={[
+        toolBarActions={[
           <UniBatchMenuButton
-            key="sales-invoice-batch-actions"
+            key="sales-invoice-submit"
             selectedRowKeys={selectedRowKeys}
-            buttonText={t('components.uniBatch.batchActions')}
-            menuItems={[
-              {
-                key: 'batch-approve',
-                label: t('app.kuaicaiwu.common.batchApprove'),
-                requireConfirm: true,
-                confirmTitle: (count) => t(`${P}.batchApproveTitle`, { count }),
-                confirmDescription: t('app.kuaicaiwu.common.batchOnlyPendingApprove'),
-                onClick: handleBatchApprove,
-              },
-            ]}
+            buttonText={t('common.submit')}
+            menuItems={salesInvoiceToolbarAuditMenus.submitItems}
+          />,
+          <UniBatchMenuButton
+            key="sales-invoice-audit"
+            selectedRowKeys={selectedRowKeys}
+            buttonText={t('components.uniAction.audit')}
+            menuItems={salesInvoiceToolbarAuditMenus.auditItems}
           />,
         ]}
+        deleteConfirmTitle={t('app.kuaicaiwu.common.confirmBatchDelete')}
+        deleteConfirmDescription={(count) => t(`${P}.batchDeleteConfirm`, { count })}
         toolBarRender={() => [
           <UniPullCreateToolbar
             compactKey="create-sales-invoice-with-pull"
             createIcon={<PlusOutlined />}
             createLabel={t(`${P}.createTitle`)}
-            onCreate={() => setCreateModalVisible(true)}
-            menuItems={buildKuaicaiwuPullCreateMenuItems([
+            onCreate={() => {
+              setCreateSeed(undefined);
+              setCreateModalVisible(true);
+            }}
+            menuItems={[
+              ...buildKuaicaiwuPullCreateMenuItems([
+                {
+                  key: 'pull-from-sales-order',
+                  actionKey: 'sales_invoice.pull_from_sales_order',
+                  onClick: () => {
+                    pullFromSalesOrderQuery.openModal();
+                  },
+                },
+                {
+                  key: 'pull-from-sales-delivery',
+                  actionKey: 'sales_invoice.pull_from_sales_delivery',
+                  onClick: () => {
+                    pullFromSalesDeliveryQuery.openModal();
+                  },
+                },
+                {
+                  key: 'pull-from-receivable',
+                  actionKey: 'sales_invoice.pull_from_receivable',
+                  onClick: () => {
+                    pullFromReceivableQuery.openModal();
+                  },
+                },
+              ]),
+              { key: 'copy-divider', type: 'divider' },
               {
-                key: 'pull-from-sales-order',
-                actionKey: 'sales_invoice.pull_from_sales_order',
+                key: 'copy-selected',
+                label: t(`${P}.copySelectedCreate`),
+                disabled: selectedRowKeys.length !== 1,
                 onClick: () => {
-                  pullFromSalesOrderQuery.openModal();
+                  const row = tableRowsRef.current.find((item) => selectedRowKeys.includes(item.id));
+                  if (!row) return;
+                  setCreateSeed({
+                    customer_id: row.customer_id,
+                    invoice_type: row.invoice_type,
+                    tax_rate: row.tax_rate,
+                    invoice_amount: row.invoice_amount,
+                    invoice_date: dayjs(),
+                    notes: row.notes,
+                    partner_tax_no: row.partner_tax_no,
+                    partner_bank_info: row.partner_bank_info,
+                    partner_address_phone: row.partner_address_phone,
+                  });
+                  setCreateModalVisible(true);
                 },
               },
-              {
-                key: 'pull-from-sales-delivery',
-                actionKey: 'sales_invoice.pull_from_sales_delivery',
-                onClick: () => {
-                  pullFromSalesDeliveryQuery.openModal();
-                },
-              },
-              {
-                key: 'pull-from-receivable',
-                actionKey: 'sales_invoice.pull_from_receivable',
-                onClick: () => {
-                  pullFromReceivableQuery.openModal();
-                },
-              },
-            ])}
+            ]}
           />,
         ]}
         request={async (params, sort, _filter, searchFormValues) => {
@@ -1395,13 +1516,18 @@ const SalesInvoicesPage: React.FC = () => {
       </ModalForm>
 
       <ModalForm
+        key={createSeed ? 'create-sales-invoice-copy' : 'create-sales-invoice'}
         title={t(`${P}.createTitle`)}
         open={createModalVisible}
-        onOpenChange={setCreateModalVisible}
+        onOpenChange={(open) => {
+          setCreateModalVisible(open);
+          if (!open) setCreateSeed(undefined);
+        }}
         onFinish={handleCreate}
         formRef={createFormRef}
         width={MODAL_CONFIG.STANDARD_WIDTH}
         modalProps={{ destroyOnHidden: true }}
+        initialValues={createSeed}
         {...financeFormGridProps}
       >
         <ProFormSelect

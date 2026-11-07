@@ -268,7 +268,7 @@ export const LineAttachmentsUpload: React.FC<Props> = ({
     const countLabel = t('components.documentAttachments.count', { count: fileList.length });
     return (
       <>
-        <Space size={4} wrap align="center">
+        <Space size={4} align="center" style={{ whiteSpace: 'nowrap' }}>
           <Upload
             accept="image/*"
             multiple
@@ -277,6 +277,10 @@ export const LineAttachmentsUpload: React.FC<Props> = ({
             fileList={fileList}
             customRequest={customRequest}
             {...attachmentUploadHandlers}
+            styles={{
+              root: { display: 'inline-flex', alignItems: 'center', lineHeight: 1 },
+              trigger: { display: 'inline-flex', alignItems: 'center', lineHeight: 1 },
+            }}
             onChange={({ fileList: next }) => {
               onChange?.(normalizeDocumentAttachments(next as DocumentAttachmentFile[]));
             }}
@@ -286,7 +290,7 @@ export const LineAttachmentsUpload: React.FC<Props> = ({
               size="small"
               disabled={disabled || atMax}
               icon={<UploadOutlined />}
-              style={{ padding: 0, height: 'auto' }}
+              style={{ display: 'inline-flex', alignItems: 'center' }}
             >
               {t('common.upload')}
             </Button>

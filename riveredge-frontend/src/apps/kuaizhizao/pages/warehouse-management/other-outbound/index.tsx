@@ -50,7 +50,7 @@ import { UniTable, type UniTableRequestMeta} from '../../../../../components/uni
 import { UniMaterialSelect } from '../../../../../components/uni-material-select';
 import { UniMaterialBatchPicker } from '../../../../../components/uni-material-batch-picker';
 import { fetchBatchMaterialInventory } from '../../../../../components/uni-material-batch-picker/utils';
-import { DocumentLineDualQuantityFormCell } from '../../../../../components/quantity-with-unit/documentLineDualQuantityColumn';
+import { buildDocumentLineDualQuantityPairColumns } from '../../../../../components/quantity-with-unit';
 import {
   pickDocumentLineDualQuantityFields,
   validateDualQuantityBeforeSave,
@@ -1190,38 +1190,16 @@ const OtherOutboundPage: React.FC = () => {
         ),
       },
       ...buildDocumentDetailSpecModelFormColumns(t),
-      {
-        title: t('common.quantity'),
-        dataIndex: 'outbound_quantity',
-        width: DOCUMENT_DETAIL_COL_WIDTH.quantity + 80,
-        ...DOCUMENT_DETAIL_NUM_COL,
-        render: (_: unknown, __: unknown, index: number) => (
-          <AntForm.Item
-            noStyle
-            shouldUpdate={(prev, curr) =>
-              prev?.items?.[index]?.material_id !== curr?.items?.[index]?.material_id
-            }
-          >
-            {({ getFieldValue }) => {
-              const materialId = getFieldValue(['items', index, 'material_id']);
-              if (!formRef.current) return null;
-              return (
-                <DocumentLineDualQuantityFormCell
-                  form={formRef.current}
-                  listName="items"
-                  rowIndex={index}
-                  quantityField="outbound_quantity"
-                  unitField="material_unit"
-                  scenario="inventory"
-                  quantityPrecision={quantityDecimals}
-                  materialId={materialId}
-                  inlineUnitWithQuantity
-                />
-              );
-            }}
-          </AntForm.Item>
-        ),
-      },
+      ...buildDocumentLineDualQuantityPairColumns({
+        t,
+        getForm: () => formRef.current,
+        quantityField: 'outbound_quantity',
+        unitField: 'material_unit',
+        scenario: 'inventory',
+        quantityPrecision: quantityDecimals,
+        columnSpread: DOCUMENT_DETAIL_NUM_COL,
+        inlineUnitWithQuantity: true,
+      }),
       {
         title: t('app.kuaizhizao.warehouseOutbound.field.warehouse'),
         dataIndex: 'warehouse_id',

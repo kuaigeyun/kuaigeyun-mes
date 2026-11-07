@@ -4,9 +4,9 @@
 import React, { useCallback, useState } from 'react';
 import type { ProColumns } from '@ant-design/pro-components';
 import type { ColumnsType } from 'antd/es/table';
-import { Space, Switch } from 'antd';
 import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
+import { UniTableToolbarSwitch } from '../../../../../components/uni-table/UniTableToolbarSwitch';
 import { formatAmount, formatCurrencyAmount, formatCurrencyPrice, formatPrice } from '../../../../../utils/format';
 
 const STORAGE_KEY = 'kuaizhizao.warehouse-hub.showAmount';
@@ -50,12 +50,11 @@ export function WarehouseShowAmountSwitch({
 }) {
   const { t } = useTranslation();
   return (
-    <Space size={6} align="center" style={{ marginInlineEnd: 4 }}>
-      <span className="uni-table-toolbar-plain-label">
-        {t('app.kuaizhizao.warehouseCommon.showAmount')}
-      </span>
-      <Switch checked={checked} onChange={onChange} size="small" />
-    </Space>
+    <UniTableToolbarSwitch
+      checked={checked}
+      onChange={onChange}
+      label={t('app.kuaizhizao.warehouseCommon.showAmount')}
+    />
   );
 }
 

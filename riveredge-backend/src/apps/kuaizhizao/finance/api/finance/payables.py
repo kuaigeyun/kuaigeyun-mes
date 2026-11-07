@@ -108,7 +108,9 @@ async def create_payable(
             create_payload["source_code"] = str(pull_preview.get("source_code") or create_payload.get("source_code") or "")
 
         payable_data = PayableCreate.model_validate(create_payload)
-        payable = await payable_service.create_payable(tenant_id, payable_data, current_user.id)
+        payable = await payable_service.create_payable(
+            tenant_id, payable_data, current_user.id, submit_review=False
+        )
 
         if pull_preview and pull_source_type and pull_source_ids:
             code_by_receipt: dict[int, str] = {}

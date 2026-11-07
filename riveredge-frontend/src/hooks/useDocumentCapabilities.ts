@@ -980,6 +980,12 @@ export const RECEIPT_NOTICE_CAPABILITY_REASON_MESSAGES: Record<string, string> =
   'receipt_notice.notify.no_items': '收货通知单无明细，无法通知仓库',
   'receipt_notice.notify.no_warehouse': '收货通知单缺少仓库，无法通知仓库',
   'receipt_notice.notify.overdelivery': '通知数量超过采购订单未入库数量',
+  'receipt_notice.notify.not_audited': '收货通知单须审核通过后才能通知仓库',
+  'receipt_notice.submit.not_draft': '只有草稿或已驳回的收货通知单才能提交',
+  'receipt_notice.submit.no_items': '收货通知单无明细，无法提交',
+  'receipt_notice.update.submitted': '已提交的收货通知单不可编辑，请先撤销提交',
+  'receipt_notice.update.not_draft': '当前审核状态不可编辑',
+  'receipt_notice.delete.submitted': '已提交的收货通知单不可删除，请先撤销提交',
   'receipt_notice.withdraw.not_notified': '只有已通知状态的收货通知单才能撤回',
   'receipt_notice.withdraw.receipt_processing': '关联的采购入库单已在处理中，无法撤回',
 };
@@ -1209,6 +1215,10 @@ export const INBOUND_HUB_CAPABILITY_REASON_MESSAGES: Record<string, string> = {
   'inbound_hub.withdraw.not_posted': '当前状态不可撤回入库',
   'inbound_hub.withdraw.unsupported_type': '当前入库类型不支持撤回',
   'customer_material.confirm.not_pending': '只有待入库状态的代工来料单才能确认入库',
+  'purchase_receipt.confirm.not_audited': '采购入库单须审核通过后才能确认入库',
+  'purchase_receipt.update.submitted': '已提交的采购入库单不可编辑，请先撤销提交',
+  'purchase_receipt.update.not_draft': '当前审核状态不可编辑',
+  'purchase_receipt.delete.submitted': '已提交的采购入库单不可删除，请先撤销提交',
 };
 
 export function inboundHubCapabilityReasonMessage(

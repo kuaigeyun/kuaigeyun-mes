@@ -365,6 +365,7 @@ async def _snapshot_maintenance_item(tenant_id: int, item_id: int) -> Dict[str, 
         "item_code": item.code,
         "item_name": item.name,
         "requirement": item.requirement,
+        "remark": item.remark,
         "standard_hours": item.standard_hours,
     }
 
@@ -792,6 +793,7 @@ class EquipmentMaintenanceSchemeService(_MasterCRUDMixin):
                 item_code=line.item_code or snap["item_code"],
                 item_name=line.item_name or snap["item_name"],
                 requirement=line.requirement or snap["requirement"],
+                remark=line.remark if line.remark is not None else snap.get("remark"),
                 standard_hours=line.standard_hours or snap["standard_hours"],
             )
 

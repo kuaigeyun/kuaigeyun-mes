@@ -450,6 +450,9 @@ class PaymentRefundService(AppBaseService[Payment]):
             raise ValidationError("非退款类型付款单")
         if refund.status != "Draft":
             raise ValidationError("只有草稿状态的付款退款可以确认")
+        raw_review = str(getattr(refund, "review_status", "") or "").strip()
+        if raw_review not in {"approved", "已审核", "审核通过", "已通过", "通过"}:
+            raise ValidationError("付款退款尚未审核通过，不能确认退款")
 
         bank_svc = BankAccountService()
         await bank_svc.validate_voucher_account(
@@ -612,6 +615,7 @@ class PaymentRefundService(AppBaseService[Payment]):
             refund_amount = quantize_money(refund.total_amount)
             unconfirm_payload: dict = {
                 "status": "Draft",
+                "review_status": "草稿",
                 "settled_amount": Decimal("0"),
                 "unsettled_amount": refund_amount,
             }

@@ -27,6 +27,7 @@ import { useCurrentUser } from '../../hooks/useCurrentUser';
 
 const DEFAULT_ENDPOINTS: Partial<Record<UniAuditAction, string>> = {
   submit: 'submit',
+  submit_review: 'submit_review',
   withdraw: 'withdraw',
   approve: 'approve',
   reject: 'reject',
@@ -146,6 +147,7 @@ function inferResourceByNodeKey(nodeKey?: string): string {
     payable: 'kuaicaiwu:payable',
     purchase_invoice: 'kuaicaiwu:purchase-invoice',
     partner_statement: 'kuaicaiwu:partner-statement',
+    fund_transfer: 'kuaicaiwu:fund-transfer',
     payment_application: 'kuaizhizao:payment-application',
     bom_change: 'kuaiplm:change',
     process_route_change: 'kuaiplm:change',
@@ -206,6 +208,7 @@ export const UniAuditActions: React.FC<UniAuditActionsProps> = ({
   const [activeAction, setActiveAction] = useState<UniAuditAction | null>(null);
   const [auditHubOpen, setAuditHubOpen] = useState(false);
   const [initiatorSubmitOpen, setInitiatorSubmitOpen] = useState(false);
+  const [initiatorAction, setInitiatorAction] = useState<UniAuditAction>('submit');
   const [initiatorNodes, setInitiatorNodes] = useState<SubmitInitiatorNodeHint[]>([]);
   const [initiatorBranchConditions, setInitiatorBranchConditions] = useState<SubmitInitiatorBranchHint[]>(
     [],
@@ -267,6 +270,7 @@ export const UniAuditActions: React.FC<UniAuditActionsProps> = ({
     allowedActions,
     manualAuditEnabled: auditFeatureEnabled,
     showSubmit,
+    showSubmitReview,
     showWithdraw,
     showApprove,
     showReject,
@@ -290,6 +294,9 @@ export const UniAuditActions: React.FC<UniAuditActionsProps> = ({
       || (auditAuthoritative && Boolean(resolvedEntityType))
       || Boolean(actions.submit)
       || Boolean(apiPrefix),
+    submit_review:
+      routeViaUnified('submit_review')
+      || (auditAuthoritative && Boolean(resolvedEntityType)),
     withdraw:
       routeViaUnified('withdraw')
       || (auditAuthoritative && Boolean(resolvedEntityType))
@@ -338,6 +345,7 @@ export const UniAuditActions: React.FC<UniAuditActionsProps> = ({
 
   const canExecuteByAction: Record<UniAuditAction, boolean> = {
     submit: canSubmit,
+    submit_review: canSubmit,
     withdraw:
       canSubmit
       && (typeof viewerCanWithdraw === 'boolean' ? viewerCanWithdraw : true),
@@ -360,8 +368,39 @@ export const UniAuditActions: React.FC<UniAuditActionsProps> = ({
 
   const enabledForLabels = auditFeatureEnabled;
   const approveLabel = enabledForLabels ? '审核' : '确认';
+  const migratedSaveSubmitCopy =
+    resolvedEntityType === 'purchase_order'
+    || resolvedEntityType === 'sales_contract'
+    || resolvedEntityType === 'purchase_request'
+    || resolvedEntityType === 'purchase_inquiry'
+    || resolvedEntityType === 'payment_application'
+    || resolvedEntityType === 'purchase_order_change'
+    || resolvedEntityType === 'purchase_return'
+    || resolvedEntityType === 'purchase_receipt'
+    || resolvedEntityType === 'receipt_notice'
+    || resolvedEntityType === 'purchase_arrival_delay'
+    || resolvedEntityType === 'work_order'
+    || resolvedEntityType === 'receivable'
+    || resolvedEntityType === 'payable'
+    || resolvedEntityType === 'receipt'
+    || resolvedEntityType === 'receipt_refund'
+    || resolvedEntityType === 'payment'
+    || resolvedEntityType === 'payment_refund'
+    || resolvedEntityType === 'sales_invoice'
+    || resolvedEntityType === 'other_income'
+    || resolvedEntityType === 'other_expense'
+    || resolvedEntityType === 'notes_receivable'
+    || resolvedEntityType === 'notes_payable'
+    || resolvedEntityType === 'purchase_invoice'
+    || resolvedEntityType === 'other_expense_application'
+    || resolvedEntityType === 'partner_statement'
+    || resolvedEntityType === 'fund_transfer';
   const effectiveSubmitLabel = (() => {
-    if (isRejected && (!submitActionLabel || submitActionLabel === '提交')) {
+    if (
+      isRejected &&
+      !migratedSaveSubmitCopy &&
+      (!submitActionLabel || submitActionLabel === '提交')
+    ) {
       return '重新提交';
     }
     if (!enabledForLabels && submitActionLabel.includes('审核')) {
@@ -369,6 +408,13 @@ export const UniAuditActions: React.FC<UniAuditActionsProps> = ({
     }
     return submitActionLabel;
   })();
+
+  const purchaseOrderPhase = auditState?.phase;
+  const withdrawActionTitle = migratedSaveSubmitCopy
+    ? (purchaseOrderPhase === 'pending' ? '撤回审核' : '撤销提交')
+    : '撤回提交';
+  const revokeActionTitle = migratedSaveSubmitCopy ? '反审核' : rowActionLabel('revoke');
+  const recallActionTitle = migratedSaveSubmitCopy ? '撤回审核' : '撤销审核';
 
   const resolvedEndpoints = {
     ...DEFAULT_ENDPOINTS,
@@ -379,12 +425,12 @@ export const UniAuditActions: React.FC<UniAuditActionsProps> = ({
     const items: UniAuditHubAction[] = [];
     // 撤回提交（发起人）与撤销审核（recall_own / revoke）分轨，禁止混用文案或互相顶替
     if (showWithdraw && channelByAction.withdraw) {
-      items.push({ action: 'withdraw', title: '撤回提交', canExecute: canExecuteByAction.withdraw });
+      items.push({ action: 'withdraw', title: withdrawActionTitle, canExecute: canExecuteByAction.withdraw });
     }
     if (showRecallOwn && channelByAction.recall_own) {
       items.push({
         action: 'recall_own',
-        title: '撤销审核',
+        title: recallActionTitle,
         canExecute: canExecuteByAction.recall_own,
         rbacAllowed: canReview,
       });
@@ -393,7 +439,7 @@ export const UniAuditActions: React.FC<UniAuditActionsProps> = ({
     if (showRevoke && channelByAction.revoke) {
       items.push({
         action: 'revoke',
-        title: '撤销审核',
+        title: revokeActionTitle,
         canExecute: canExecuteByAction.revoke,
         rbacAllowed: canRevoke,
         danger: true,
@@ -442,6 +488,9 @@ export const UniAuditActions: React.FC<UniAuditActionsProps> = ({
     flowApprove.blockReason,
     flowReject.blockReason,
     approveLabel,
+    withdrawActionTitle,
+    recallActionTitle,
+    revokeActionTitle,
   ]);
 
   const doApiCall = async (
@@ -481,9 +530,10 @@ export const UniAuditActions: React.FC<UniAuditActionsProps> = ({
 
   const openActionModal = (action: UniAuditAction) => setActiveAction(action);
 
-  const beginSubmit = useCallback(async () => {
+  const beginInitiatorSubmit = useCallback(async (action: 'submit' | 'submit_review') => {
+    setInitiatorAction(action);
     if (!auditFeatureEnabled || !resolvedEntityType) {
-      openActionModal('submit');
+      openActionModal(action);
       return;
     }
     setInitiatorLoading(true);
@@ -496,7 +546,7 @@ export const UniAuditActions: React.FC<UniAuditActionsProps> = ({
         setInitiatorBranchConditions(branchConditions);
         setInitiatorSubmitOpen(true);
       } else {
-        openActionModal('submit');
+        openActionModal(action);
       }
     } catch (error: unknown) {
       const errMsg = error instanceof Error ? error.message : String(error);
@@ -506,17 +556,57 @@ export const UniAuditActions: React.FC<UniAuditActionsProps> = ({
     }
   }, [auditFeatureEnabled, resolvedEntityType, message]);
 
+  const beginSubmit = useCallback(async () => {
+    if (
+      resolvedEntityType === 'purchase_order'
+      || resolvedEntityType === 'sales_contract'
+      || resolvedEntityType === 'purchase_request'
+      || resolvedEntityType === 'purchase_inquiry'
+      || resolvedEntityType === 'payment_application'
+      || resolvedEntityType === 'purchase_order_change'
+      || resolvedEntityType === 'purchase_return'
+      || resolvedEntityType === 'purchase_receipt'
+      || resolvedEntityType === 'receipt_notice'
+      || resolvedEntityType === 'purchase_arrival_delay'
+      || resolvedEntityType === 'work_order'
+      || resolvedEntityType === 'receivable'
+      || resolvedEntityType === 'payable'
+      || resolvedEntityType === 'receipt'
+      || resolvedEntityType === 'receipt_refund'
+      || resolvedEntityType === 'payment'
+      || resolvedEntityType === 'payment_refund'
+      || resolvedEntityType === 'sales_invoice'
+      || resolvedEntityType === 'other_income'
+      || resolvedEntityType === 'other_expense'
+      || resolvedEntityType === 'notes_receivable'
+      || resolvedEntityType === 'notes_payable'
+      || resolvedEntityType === 'purchase_invoice'
+      || resolvedEntityType === 'other_expense_application'
+      || resolvedEntityType === 'partner_statement'
+      || resolvedEntityType === 'fund_transfer'
+    ) {
+      openActionModal('submit');
+      return;
+    }
+    await beginInitiatorSubmit('submit');
+  }, [beginInitiatorSubmit, resolvedEntityType]);
+
+  const beginSubmitReview = useCallback(async () => {
+    await beginInitiatorSubmit('submit_review');
+  }, [beginInitiatorSubmit]);
+
   const getActionTitle = (action: UniAuditAction): string => {
     if (action === 'submit') return effectiveSubmitLabel;
+    if (action === 'submit_review') return '提交审核';
     if (action === 'approve') return approveLabel;
     if (action === 'reject') return '驳回';
-    if (action === 'revoke') return rowActionLabel('revoke');
+    if (action === 'revoke') return revokeActionTitle;
     if (action === 'transfer') return '转交';
     if (action === 'add_sign') return '加签';
     if (action === 'delegate') return '委托';
     if (action === 'urge') return '催办';
-    if (action === 'withdraw') return '撤回提交';
-    if (action === 'recall_own') return '撤销审核';
+    if (action === 'withdraw') return withdrawActionTitle;
+    if (action === 'recall_own') return recallActionTitle;
     return '操作';
   };
 
@@ -528,7 +618,7 @@ export const UniAuditActions: React.FC<UniAuditActionsProps> = ({
     // 按钮可见性由 UniAuditModal live 裁剪，后端 assert_* / recall_own / revoke 仍做身份门禁。
     if (action === 'approve' || action === 'reject' || action === 'recall_own') return canReview;
     if (action === 'revoke') return canRevoke;
-    if (action === 'withdraw') return canSubmit;
+    if (action === 'submit_review' || action === 'withdraw') return canSubmit;
     return Boolean(canExecuteByAction[action as keyof typeof canExecuteByAction]);
   };
 
@@ -683,6 +773,19 @@ export const UniAuditActions: React.FC<UniAuditActionsProps> = ({
     );
   }
 
+  if (showSubmitReview && channelByAction.submit_review) {
+    inlineButtons.push(
+      renderActionButton('submit', {
+        key: 'audit-submit-review',
+        label: '提交审核',
+        labelKeep: true,
+        loading: loadingAction === 'submit_review' || initiatorLoading,
+        disabled: (isBusy && loadingAction !== 'submit_review') || initiatorLoading,
+        onClick: () => void beginSubmitReview(),
+      }),
+    );
+  }
+
   if (showAuditHub) {
     const mine = flowApprove.canExecute;
     const acted = Boolean(recordViewerActions?.my_acted) && !mine;
@@ -710,6 +813,8 @@ export const UniAuditActions: React.FC<UniAuditActionsProps> = ({
     inlineButtons.push(
       renderActionButton('revoke', {
         key: 'audit-revoke',
+        label: migratedSaveSubmitCopy ? revokeActionTitle : undefined,
+        labelKeep: migratedSaveSubmitCopy,
         loading: loadingAction === 'revoke',
         disabled: isBusy && loadingAction !== 'revoke',
         onClick: () => openActionModal('revoke'),
@@ -779,13 +884,13 @@ export const UniAuditActions: React.FC<UniAuditActionsProps> = ({
         <UniAuditInitiatorSubmitModal
           open
           entityName={entityName}
-          submitTitle={effectiveSubmitLabel}
+          submitTitle={initiatorAction === 'submit_review' ? '提交审核' : effectiveSubmitLabel}
           nodes={initiatorNodes}
           branchConditions={initiatorBranchConditions}
-          loading={loadingAction === 'submit'}
+          loading={loadingAction === initiatorAction}
           onCancel={() => setInitiatorSubmitOpen(false)}
           onConfirm={async (selectedByNode, branchByCondition) => {
-            await runAction('submit', undefined, {
+            await runAction(initiatorAction, undefined, {
               selected_approver_by_node: selectedByNode,
               initiator_branch_by_node: branchByCondition,
             });

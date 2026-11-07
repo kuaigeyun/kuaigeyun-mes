@@ -478,6 +478,7 @@ class PaymentVoucherResponse(PaymentVoucherBase):
     refunded_amount: Decimal = Decimal("0")
     refund_execution_status: str = "未退款"
     status: str = "Draft"
+    review_status: Optional[str] = "草稿"
     created_at: datetime
     updated_at: datetime
     created_by_name: Optional[str] = None
@@ -563,6 +564,7 @@ class ReceiptVoucherResponse(ReceiptVoucherBase):
     refunded_amount: Decimal = Decimal("0")
     refund_execution_status: str = "未退款"
     status: str = "Draft"
+    review_status: Optional[str] = "草稿"
     created_at: datetime
     updated_at: datetime
     created_by_name: Optional[str] = None
@@ -687,7 +689,7 @@ class SalesInvoiceResponse(SalesInvoiceBase):
     reviewer_id: Optional[int] = None
     reviewer_name: Optional[str] = None
     review_time: Optional[datetime] = None
-    review_status: str = "待审核"
+    review_status: str = "草稿"
     review_remarks: Optional[str] = None
     created_at: datetime
     updated_at: datetime
@@ -695,6 +697,7 @@ class SalesInvoiceResponse(SalesInvoiceBase):
     created_by_name: Optional[str] = None
     updated_by: Optional[int] = None
     updated_by_name: Optional[str] = None
+    capabilities: Optional[Dict[str, Any]] = None
 
     class Config:
         from_attributes = True

@@ -1248,7 +1248,13 @@ class DefectRecordService(AppBaseService[DefectRecord]):
         defect_record.accept_purchase_receipt_id = receipt.id
         await defect_record.save()
 
-        confirmed = await PurchaseReceiptService().confirm_receipt(
+        receipt_svc = PurchaseReceiptService()
+        await receipt_svc.submit_purchase_receipt(
+            tenant_id=tenant_id,
+            receipt_id=receipt.id,
+            submitted_by=updated_by,
+        )
+        confirmed = await receipt_svc.confirm_receipt(
             tenant_id=tenant_id,
             receipt_id=receipt.id,
             confirmed_by=updated_by,

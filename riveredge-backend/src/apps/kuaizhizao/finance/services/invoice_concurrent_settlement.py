@@ -88,6 +88,9 @@ async def create_concurrent_receipt_for_receivable(
         receipt_code=str(receipt.receipt_code),
         created_by=current_user.id,
     )
+    from apps.kuaizhizao.finance.services.receipt_audit_service import ReceiptAuditService
+
+    await ReceiptAuditService().submit_receipt(tenant_id, int(receipt.id), current_user.id)
     await FinanceVoucherPostingService().post_receipt(
         tenant_id,
         int(receipt.id),

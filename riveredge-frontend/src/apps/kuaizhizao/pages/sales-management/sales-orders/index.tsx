@@ -15,6 +15,7 @@ import { ActionType, ProColumns, ProForm, ProFormText, ProFormDatePicker, ProFor
 import { App, Button, Space, Modal, Table, Input, InputNumber, Row, Col, Form as AntForm, DatePicker, Spin, Switch, Tooltip, Dropdown, Select, Segmented, Tag, Alert, Typography, theme as AntdTheme } from 'antd';
 import { EyeOutlined, EditOutlined, ArrowDownOutlined, ArrowLeftOutlined, PlusOutlined, DeleteOutlined, RollbackOutlined, FileTextOutlined, SendOutlined, CopyOutlined, BellOutlined, AppstoreAddOutlined, CommentOutlined, StopOutlined, ImportOutlined, PrinterOutlined } from '@ant-design/icons';
 import { UniTable, readPersistedUniTableViewType, type UniTableRequestMeta } from '../../../../../components/uni-table';
+import { UniTableToolbarSwitch } from '../../../../../components/uni-table/UniTableToolbarSwitch';
 import { buildDocumentListHelpViewConfig, DOCUMENT_LIST_HELP_KEYS } from '../../../../../components/page-help-wiki';
 import { useCurrentUser } from '../../../../../hooks/useCurrentUser';
 import {
@@ -34,7 +35,7 @@ const LazyUniImport = lazy(() =>
 );
 import { MaterialUnitSelect } from '../../../../../components/material-unit-select';
 import { DocumentLineUnitSelect } from '../../../../../components/quantity-with-unit';
-import { DocumentLineDualQuantityFormCell } from '../../../../../components/quantity-with-unit/documentLineDualQuantityColumn';
+import { buildDocumentLineDualQuantityPairColumns } from '../../../../../components/quantity-with-unit';
 import { resolveMaterialScenarioUnit } from '../../../../../utils/materialScenarioUnit';
 import { DictionarySelect } from '../../../../../components/dictionary-select';
 import { MaterialUnitLabel } from '../../../../../components/material-unit-label';
@@ -4258,12 +4259,12 @@ const SalesOrdersPage: React.FC = () => {
 
   const salesOrderHighlightOverdueToolbar = useMemo(
     () => (
-      <Space key="highlight-overdue-switch" align="center">
-        <Switch checked={highlightDeliveryOverdue} onChange={setHighlightDeliveryOverdue} />
-        <span className="uni-table-toolbar-plain-label">
-          {t('app.kuaizhizao.salesOrder.highlightOverdue')}
-        </span>
-      </Space>
+      <UniTableToolbarSwitch
+        key="highlight-overdue-switch"
+        checked={highlightDeliveryOverdue}
+        onChange={setHighlightDeliveryOverdue}
+        label={t('app.kuaizhizao.salesOrder.highlightOverdue')}
+      />
     ),
     [highlightDeliveryOverdue, t],
   );
@@ -5455,42 +5456,20 @@ const SalesOrdersPage: React.FC = () => {
                         </AntForm.Item>
                       ),
                     },
-                    {
-                      title: t('common.quantity'),
-                      dataIndex: 'required_quantity',
-                      width: DOCUMENT_DETAIL_COL_WIDTH.quantity + 80,
-                      ...DOCUMENT_DETAIL_NUM_COL,
-                      render: (_: any, __: any, index: number) => (
-                        <AntForm.Item
-                          noStyle
-                          shouldUpdate={(prev: any, curr: any) =>
-                            prev?.items?.[index]?.material_id !== curr?.items?.[index]?.material_id
-                          }
-                        >
-                          {({ getFieldValue }) => {
-                            const materialId = getFieldValue(['items', index, 'material_id']);
-                            if (!formRef.current) return null;
-                            return (
-                              <DocumentLineDualQuantityFormCell
-                                form={formRef.current}
-                                listName="items"
-                                rowIndex={index}
-                                quantityField="required_quantity"
-                                unitField="material_unit"
-                                scenario="sale"
-                                quantityPrecision={quantityDecimals}
-                                materialId={materialId}
-                                onAfterQuantityChange={() => {
-                                  void repriceUnlockedSalesDocumentLineIfNeeded(formRef.current, index, {
-                                    asOfField: 'order_date',
-                                  });
-                                }}
-                              />
-                            );
-                          }}
-                        </AntForm.Item>
-                      ),
-                    },
+                    ...buildDocumentLineDualQuantityPairColumns({
+                      t,
+                      getForm: () => formRef.current,
+                      quantityField: 'required_quantity',
+                      unitField: 'material_unit',
+                      scenario: 'sale',
+                      quantityPrecision: quantityDecimals,
+                      columnSpread: DOCUMENT_DETAIL_NUM_COL,
+                      onAfterQuantityChange: (index) => {
+                        void repriceUnlockedSalesDocumentLineIfNeeded(formRef.current, index, {
+                          asOfField: 'order_date',
+                        });
+                      },
+                    }),
                     {
                       title: t('app.kuaizhizao.sales.isGift'),
                       dataIndex: 'is_gift',

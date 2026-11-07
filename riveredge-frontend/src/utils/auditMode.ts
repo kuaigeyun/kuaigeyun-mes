@@ -9,7 +9,7 @@
 
 export type AuditWorkflowMode = 'manual' | 'auto';
 
-export type AuditActionType = 'submit' | 'withdraw' | 'approve' | 'reject' | 'revoke' | 'recall_own';
+export type AuditActionType = 'submit' | 'submit_review' | 'withdraw' | 'approve' | 'reject' | 'revoke' | 'recall_own';
 
 export interface AuditViewerActionsLike {
   has_my_pending_task?: boolean;
@@ -45,6 +45,7 @@ export interface AuditActionVisibility {
   allowedActions: string[];
   manualAuditEnabled: boolean;
   showSubmit: boolean;
+  showSubmitReview: boolean;
   showWithdraw: boolean;
   showApprove: boolean;
   showReject: boolean;
@@ -110,6 +111,7 @@ export function resolveAuditActionVisibility(
       allowedActions,
       manualAuditEnabled,
       showSubmit: includesAuditAction(allowedActions, 'submit'),
+      showSubmitReview: includesAuditAction(allowedActions, 'submit_review'),
       showWithdraw: flowWithdraw,
       showApprove: includesAuditAction(allowedActions, 'approve'),
       showReject: includesAuditAction(allowedActions, 'reject'),
@@ -135,6 +137,7 @@ export function resolveAuditActionVisibility(
     allowedActions: [],
     manualAuditEnabled,
     showSubmit: isDraft || isRejected,
+    showSubmitReview: false,
     showWithdraw: manualAuditEnabled && isPending,
     showApprove: manualAuditEnabled && isPending,
     showReject: manualAuditEnabled && isPending,

@@ -162,7 +162,12 @@ export function buildUniTableFillerColumn(): Record<string, unknown> {
 /** 无 width/minWidth 时的回退列宽（空表 scroll.x 求和） */
 export const UNI_TABLE_EMPTY_FALLBACK_COL_WIDTH = 120;
 
-/** 浏览器原生纵向滚动条宽度（模块级一次性测量，用于 scroll.y 表头列宽预算） */
+/**
+ * 表体纵向滚动条的布局占位（模块级一次性测量，用于 scroll.y 列宽预算）。
+ * `.ant-table-body` 强制 `scrollbar-width: thin`（global.less）。Chromium 上该值决定
+ * clientWidth 扣减，常大于 `::-webkit-scrollbar { width: 6px }` 的绘制宽度。
+ * 裸 div 只量到绘制宽度时，列宽合计会比滚动口多出这几像素，出现假横滚。
+ */
 let uniTableVerticalScrollbarWidthCache: number | undefined;
 
 export function getUniTableVerticalScrollbarWidth(): number {
@@ -176,6 +181,7 @@ export function getUniTableVerticalScrollbarWidth(): number {
   const outer = document.createElement('div');
   outer.style.visibility = 'hidden';
   outer.style.overflow = 'scroll';
+  outer.style.scrollbarWidth = 'thin';
   outer.style.width = '100px';
   outer.style.height = '100px';
   outer.style.position = 'absolute';

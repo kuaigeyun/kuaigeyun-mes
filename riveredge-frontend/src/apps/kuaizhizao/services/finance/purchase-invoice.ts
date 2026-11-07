@@ -85,6 +85,23 @@ export const purchaseInvoiceService = {
     });
   },
 
+  commitPurchaseInvoice: (id: number) =>
+    apiRequest<PurchaseInvoice>(`/core/uni-audit/purchase_invoice/${id}/submit`, { method: 'POST' }),
+
+  submitPurchaseInvoiceForReview: (id: number) =>
+    apiRequest<PurchaseInvoice>(`/core/uni-audit/purchase_invoice/${id}/submit_review`, {
+      method: 'POST',
+    }),
+
+  withdrawPurchaseInvoice: (id: number) =>
+    apiRequest<PurchaseInvoice>(`/core/uni-audit/purchase_invoice/${id}/withdraw`, { method: 'POST' }),
+
+  approvePurchaseInvoice: (id: number) =>
+    apiRequest<PurchaseInvoice>(`/core/uni-audit/purchase_invoice/${id}/approve`, { method: 'POST' }),
+
+  revokePurchaseInvoice: (id: number) =>
+    apiRequest<PurchaseInvoice>(`/core/uni-audit/purchase_invoice/${id}/revoke`, { method: 'POST' }),
+
   delete: (id: number) => {
     return apiRequest<void>(`${PURCHASE_INVOICE_API}/${id}`, {
       method: 'DELETE',

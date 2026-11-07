@@ -113,6 +113,10 @@ class ApprovalDocumentLine(BaseModel):
     title: str = Field(..., description="物料/行标题")
     meta: Optional[str] = Field(None, description="行补充说明")
     qty_text: Optional[str] = Field(None, description="数量与金额")
+    fields: List[ApprovalDocumentField] = Field(
+        default_factory=list,
+        description="行必要字段（编码/规格/交期/单价等，供手机详情结构化展示）",
+    )
 
 
 class ApprovalDocumentView(BaseModel):

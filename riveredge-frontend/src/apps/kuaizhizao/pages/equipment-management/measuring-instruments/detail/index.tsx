@@ -1,5 +1,5 @@
 /**
- * 计量器具详情：基本信息 + 校准记录（无点检/巡检/报修/保养）
+ * 计量器具详情：基本信息 + 点检方案绑定 + 校准记录（不含巡检/报修/保养）
  */
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
@@ -27,6 +27,7 @@ import {
 import { ArrowLeftOutlined, EditOutlined, PlusOutlined, UploadOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import { equipmentApi } from '../../../../services/equipment';
+import { inspectionSchemesApi, schemeBindingsApi } from '../../../../services/equipmentOps';
 import {
   DOCUMENT_DETAIL_PAGE_HEADER_STYLE,
   DOCUMENT_DETAIL_PAGE_TITLE_STYLE,
@@ -45,6 +46,7 @@ import { uploadMultipleFiles } from '../../../../../../services/file';
 import { FutureDatePicker } from '../../../../../../utils/futureDatePickerShortcuts';
 import { useSubmitShortcut } from '../../../../../../hooks/useSubmitShortcut';
 import { useLeaveFormTab, navigateClosingTab, uniTabKey } from '../../../../../../components/uni-tabs/navigateClosingTab';
+import { ROUTES } from '../../../../constants/routes';
 import {
   KUAIZHIZAO_MEASURING_INSTRUMENT_LIST_PATH,
   buildMeasuringInstrumentDetailPath,
@@ -77,6 +79,11 @@ interface MeasuringInstrumentDetail {
   updated_by_name?: string;
 }
 
+function buildSpotCheckCreatePath(equipmentId: number): string {
+  const q = new URLSearchParams({ create: '1', equipment_id: String(equipmentId) });
+  return `${ROUTES.EQUIPMENT_SPOT_CHECKS}?${q.toString()}`;
+}
+
 interface CalibrationRecord {
   uuid?: string;
   plan_type?: string;
@@ -98,6 +105,8 @@ const MeasuringInstrumentDetailPage: React.FC = () => {
   const { message: messageApi } = App.useApp();
   const perms = useResourcePermissions('kuaizhizao:equipment-management-equipment');
   const calibPerms = useResourcePermissions('kuaizhizao:measuring-instrument-calibration');
+  const schemePerms = useResourcePermissions('kuaizhizao:equipment-inspection-scheme');
+  const spotCheckPerms = useResourcePermissions('kuaizhizao:equipment-spot-check');
 
   const activeTab = resolveMeasuringInstrumentDetailTabKey(searchParams.get('tab'));
   const [loading, setLoading] = useState(true);
@@ -108,10 +117,17 @@ const MeasuringInstrumentDetailPage: React.FC = () => {
   const [editingCalib, setEditingCalib] = useState<CalibrationRecord | null>(null);
   const [calibForm] = Form.useForm();
   const [trackingRefreshKey, setTrackingRefreshKey] = useState(0);
+  const [boundSpotSchemeIds, setBoundSpotSchemeIds] = useState<number[]>([]);
+  const [spotSchemeSelectOptions, setSpotSchemeSelectOptions] = useState<
+    { label: string; value: number }[]
+  >([]);
+  const [schemeBindingsSaving, setSchemeBindingsSaving] = useState(false);
 
   const canCreateCalib = calibPerms.canCreate || perms.canUpdate;
   const canUpdateCalib = calibPerms.canUpdate;
   const canDeleteCalib = calibPerms.canDelete;
+  const canBindSpotSchemes = schemePerms.canUpdate;
+  const canCreateSpotCheck = spotCheckPerms.canCreate;
 
   const tracking = useDocumentTracking(detail?.id ? 'equipment' : undefined, detail?.id, trackingRefreshKey);
 
@@ -127,6 +143,20 @@ const MeasuringInstrumentDetailPage: React.FC = () => {
     }
   }, []);
 
+  const loadSpotSchemeBindings = useCallback(async (equipmentId: number) => {
+    const [spotBindings, spotSchemesRes] = await Promise.all([
+      schemeBindingsApi.list({ equipment_id: equipmentId, scheme_type: 'spot_check' }),
+      inspectionSchemesApi.list({ limit: 1000, is_active: true }),
+    ]);
+    setBoundSpotSchemeIds((spotBindings ?? []).map((b: { scheme_id: number }) => b.scheme_id));
+    setSpotSchemeSelectOptions(
+      (spotSchemesRes.items ?? []).map((s: { id: number; code: string; name: string }) => ({
+        label: `${s.code} - ${s.name}`,
+        value: s.id,
+      })),
+    );
+  }, []);
+
   const loadPage = useCallback(async () => {
     if (!uuid) return;
     setLoading(true);
@@ -135,12 +165,18 @@ const MeasuringInstrumentDetailPage: React.FC = () => {
       setDetail(loaded);
       setTrackingRefreshKey((k) => k + 1);
       await loadCalibrations(uuid);
+      if (loaded?.id != null) {
+        await loadSpotSchemeBindings(loaded.id);
+      } else {
+        setBoundSpotSchemeIds([]);
+        setSpotSchemeSelectOptions([]);
+      }
     } catch {
       messageApi.error(t(`${P}.loadFailed`));
     } finally {
       setLoading(false);
     }
-  }, [loadCalibrations, messageApi, t, uuid]);
+  }, [loadCalibrations, loadSpotSchemeBindings, messageApi, t, uuid]);
 
   useEffect(() => {
     void loadPage();
@@ -289,6 +325,58 @@ const MeasuringInstrumentDetailPage: React.FC = () => {
                 columns={basicColumns}
               />
             </Card>
+            <Card size="small" title={t('app.kuaizhizao.equipmentOps.schemeBindings.title')}>
+              <Typography.Paragraph type="secondary" style={{ marginBottom: 8 }}>
+                {t(`${P}.spotCheckBindingHint`)}
+              </Typography.Paragraph>
+              <Typography.Text type="secondary">
+                {t('app.kuaizhizao.equipmentOps.schemeBindings.spotCheck')}
+              </Typography.Text>
+              <Select
+                mode="multiple"
+                style={{ width: '100%', marginTop: 4 }}
+                placeholder={t('app.kuaizhizao.equipmentOps.schemeBindings.selectSchemes')}
+                options={spotSchemeSelectOptions}
+                value={boundSpotSchemeIds}
+                onChange={setBoundSpotSchemeIds}
+                disabled={!canBindSpotSchemes || detail.id == null}
+              />
+              <div style={{ marginTop: 12, display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                {canBindSpotSchemes ? (
+                  <Button
+                    type="primary"
+                    loading={schemeBindingsSaving}
+                    disabled={detail.id == null}
+                    onClick={async () => {
+                      if (detail.id == null) return;
+                      setSchemeBindingsSaving(true);
+                      try {
+                        await schemeBindingsApi.bulkReplace({
+                          equipment_id: detail.id,
+                          scheme_type: 'spot_check',
+                          scheme_ids: boundSpotSchemeIds,
+                        });
+                        messageApi.success(
+                          t('app.kuaizhizao.equipmentOps.schemeBindings.saveSuccess'),
+                        );
+                      } catch (error: unknown) {
+                        const err = error as { message?: string };
+                        messageApi.error(err?.message || t('common.operationFailed'));
+                      } finally {
+                        setSchemeBindingsSaving(false);
+                      }
+                    }}
+                  >
+                    {t('common.save')}
+                  </Button>
+                ) : null}
+                {canCreateSpotCheck && detail.id != null ? (
+                  <Button onClick={() => navigate(buildSpotCheckCreatePath(detail.id!))}>
+                    {t(`${P}.goCreateSpotCheck`)}
+                  </Button>
+                ) : null}
+              </div>
+            </Card>
             <Card size="small" title={t('app.uniDetail.sectionTimeline')}>
               {tracking.loading ? <Spin /> : null}
               {tracking.error && !tracking.loading ? (
@@ -386,15 +474,22 @@ const MeasuringInstrumentDetailPage: React.FC = () => {
     ];
   }, [
     basicColumns,
+    boundSpotSchemeIds,
     calibLoading,
     calibrations,
+    canBindSpotSchemes,
     canCreateCalib,
+    canCreateSpotCheck,
     canDeleteCalib,
     canUpdateCalib,
     detail,
     handleDeleteCalibration,
     handleEditCalibration,
     handleOpenCalibrationModal,
+    messageApi,
+    navigate,
+    schemeBindingsSaving,
+    spotSchemeSelectOptions,
     t,
     tracking.data,
     tracking.error,

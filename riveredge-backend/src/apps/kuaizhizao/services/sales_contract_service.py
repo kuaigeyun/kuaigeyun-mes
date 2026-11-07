@@ -14,7 +14,13 @@ from tortoise.transactions import in_transaction
 from tortoise.exceptions import IntegrityError
 
 from apps.common.base_service import AppBaseService
-from apps.kuaizhizao.constants import LEGACY_PENDING_VALUES, DemandStatus, ReviewStatus
+from apps.kuaizhizao.constants import (
+    LEGACY_PENDING_VALUES,
+    DemandStatus,
+    DocumentStatus,
+    ReviewStatus,
+    is_submitted_status,
+)
 from apps.kuaizhizao.constants.price_type import DEFAULT_SALES_PRICE_TYPE
 from apps.kuaizhizao.models.quotation import Quotation
 from apps.kuaizhizao.models.quotation_item import QuotationItem
@@ -987,6 +993,47 @@ class SalesContractService(AppBaseService[SalesContract]):
                 source_id=contract_id,
             ).delete()
 
+    async def commit_contract(
+        self,
+        tenant_id: int,
+        contract_id: int,
+        submitted_by: int,
+        current_user: Optional[User] = None,
+    ) -> SalesContractResponse:
+        """草稿或已驳回 → 已提交。不启动审批。"""
+        contract = await self._get_contract_checked(
+            tenant_id, contract_id, current_user=current_user
+        )
+        if is_submitted_status(str(contract.status or "")):
+            return await self.get_contract_by_id(
+                tenant_id, contract_id, current_user=current_user
+            )
+        assert_sales_contract_capability(contract, "submit")
+        contract.status = DocumentStatus.SUBMITTED.value
+        contract.review_status = ReviewStatus.DRAFT.value
+        contract.updated_by = submitted_by
+        await contract.save()
+        return await self.get_contract_by_id(
+            tenant_id, contract_id, current_user=current_user
+        )
+
+    async def submit_contract_for_review(
+        self,
+        tenant_id: int,
+        contract_id: int,
+        submitted_by: int,
+        current_user: Optional[User] = None,
+    ) -> SalesContractResponse:
+        """已提交 → 待审核，或未开审核时直接已生效。"""
+        contract = await self._get_contract_checked(
+            tenant_id, contract_id, current_user=current_user
+        )
+        if not is_submitted_status(str(contract.status or "")):
+            raise BusinessLogicError("请先提交销售合同，再提交审核")
+        return await self._enter_contract_review(
+            tenant_id, contract, submitted_by, current_user=current_user
+        )
+
     async def submit_contract(
         self,
         tenant_id: int,
@@ -994,11 +1041,23 @@ class SalesContractService(AppBaseService[SalesContract]):
         submitted_by: int,
         current_user: Optional[User] = None,
     ) -> SalesContractResponse:
+        """内部一次性提交审核。页面提交走 commit_contract。"""
         contract = await self._get_contract_checked(
             tenant_id, contract_id, current_user=current_user
         )
         assert_sales_contract_capability(contract, "submit")
+        return await self._enter_contract_review(
+            tenant_id, contract, submitted_by, current_user=current_user
+        )
 
+    async def _enter_contract_review(
+        self,
+        tenant_id: int,
+        contract: SalesContract,
+        submitted_by: int,
+        current_user: Optional[User] = None,
+    ) -> SalesContractResponse:
+        contract_id = contract.id
         audit_required = await self.business_config_service.check_audit_required(
             tenant_id, "sales_contract"
         )
@@ -1151,13 +1210,25 @@ class SalesContractService(AppBaseService[SalesContract]):
         operator_id: int,
         current_user: Optional[User] = None,
     ) -> SalesContractResponse:
-        """撤回提交：待审核 → 草稿。"""
+        """已提交撤销为草稿；待审核撤回为已提交。"""
         contract = await self._get_contract_checked(
             tenant_id, contract_id, current_user=current_user
         )
         assert_sales_contract_capability(contract, "withdraw_submit")
-        contract.status = "草稿"
-        contract.review_status = ReviewStatus.PENDING.value
+        if is_submitted_status(str(contract.status or "")):
+            contract.status = "草稿"
+            contract.review_status = ReviewStatus.DRAFT.value
+            contract.reviewer_id = None
+            contract.reviewer_name = None
+            contract.review_time = None
+            contract.review_remarks = None
+            contract.updated_by = operator_id
+            await contract.save()
+            return await self.get_contract_by_id(
+                tenant_id, contract_id, current_user=current_user
+            )
+        contract.status = DocumentStatus.SUBMITTED.value
+        contract.review_status = ReviewStatus.DRAFT.value
         contract.reviewer_id = None
         contract.reviewer_name = None
         contract.review_time = None
@@ -1211,7 +1282,7 @@ class SalesContractService(AppBaseService[SalesContract]):
         )
 
         contract.status = "草稿"
-        contract.review_status = ReviewStatus.PENDING.value
+        contract.review_status = ReviewStatus.DRAFT.value
         contract.reviewer_id = None
         contract.reviewer_name = None
         contract.review_time = None

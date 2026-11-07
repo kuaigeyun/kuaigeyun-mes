@@ -17,7 +17,6 @@ import { useTranslation } from 'react-i18next';
 import { useNumericPrecisionPlaces } from '../../../../../hooks/useNumericPrecision';
 import { setCustomPageTitle, removeCustomPageTitle } from '../../../../../utils/customPageTitle';
 import { useSubmitShortcut } from '../../../../../hooks/useSubmitShortcut';
-import { withSingleNewShortcutHint } from '../../../../../utils/globalNewShortcut';
 import { useInvalidateMenuBadgeCounts } from '../../../../../hooks/useInvalidateMenuBadgeCounts';
 import { normalizeFormListItems } from '../../../../../utils/formListItems';
 import { buildFutureDateShortcutFieldProps } from '../../../../../utils/futureDatePickerShortcuts';
@@ -148,8 +147,19 @@ import {
   UNI_TABLE_STACKED_BADGE_DATE_COLUMN_DEFAULTS,
   MaterialStackedCell,
 } from '../../../../../components/uni-table/stackedPrimaryColumn';
-import { UniAuditBatchMenuButton, UniCapabilityBatchButton } from '../../../../../components/uni-batch';
+import {
+  UniBatchMenuButton,
+  UniCapabilityBatchButton,
+  defaultAuditBatchAllowed,
+  pickCapability,
+  runCapabilityBatchLoop,
+  useAuditBatchRunner,
+  type AuditBatchAction,
+  type UniBatchMenuItem,
+} from '../../../../../components/uni-batch';
+import { UniPullCreateToolbar } from '../../../../../components/uni-pull';
 import { buildUniPushMenuItems, UniPushToolbarButton } from '../../../../../components/uni-push';
+import { isPendingReviewStatus } from '../../../constants/documentStatus';
 
 import { UniMaterialBatchPicker } from '../../../../../components/uni-material-batch-picker';
 
@@ -280,17 +290,8 @@ import {
 
 } from './contract-line-items-shared';
 import { getAntdModal } from '../../../../../utils/antdAppApis';
-import { useCustomFields } from '../../../../../hooks/useCustomFields';
-import { useCustomFieldsForList } from '../../../../../hooks/useCustomFieldsForList';
-import {
-  CustomFieldsFormSection,
-  CustomFieldsDetailSection,
-  hasCustomFieldsDetailContent,
-} from '../../../../../components/custom-fields';
 
 const SALES_CONTRACT_RESOURCE = SC;
-const SALES_CONTRACT_CUSTOM_FIELD_TABLE = 'apps_kuaizhizao_sales_contracts';
-const SALES_CONTRACT_CHANGE_CUSTOM_FIELD_TABLE = 'apps_kuaizhizao_sales_contract_changes';
 
 const CONTRACT_ITEMS_REQUIRED = 'contract_items_required';
 
@@ -348,6 +349,7 @@ const SalesContractsPage: React.FC = () => {
   const statusLabels = useMemo(
     () => ({
       草稿: t('app.kuaizhizao.salesContract.statusDraft'),
+      SUBMITTED: t('app.kuaizhizao.salesContract.statusSubmitted'),
       待审核: t('app.kuaizhizao.salesContract.statusPending'),
       已生效: t('app.kuaizhizao.salesContract.statusActive'),
       执行中: t('app.kuaizhizao.salesContract.statusExecuting'),
@@ -452,12 +454,14 @@ const SalesContractsPage: React.FC = () => {
   }, [dataViewMode]);
 
   const formRef = useRef<ProFormInstance>();
+  const commitAfterSaveRef = useRef(false);
 
   const changeFormRef = useRef<ProFormInstance>();
 
   const contractEditingInclValueRef = useRef<number | null>(null);
 
   const [editingId, setEditingId] = useState<number | null>(null);
+  const [editingStatus, setEditingStatus] = useState<string | null>(null);
   const [previewCode, setPreviewCode] = useState<string | null>(null);
   const [effectiveRuleCode, setEffectiveRuleCode] = useState<string | null>(null);
   const [effectiveAutoGen, setEffectiveAutoGen] = useState<boolean | null>(null);
@@ -533,41 +537,6 @@ const SalesContractsPage: React.FC = () => {
   const [changesLoading, setChangesLoading] = useState(false);
 
   const [changeSubmitting, setChangeSubmitting] = useState(false);
-
-  const {
-    customFields: salesContractFormCustomFields,
-    customFieldValues: salesContractFormCustomFieldValues,
-    loadFieldValues: loadSalesContractFormFieldValues,
-    extractFormValues: extractSalesContractFormValues,
-    saveCustomFieldValues: saveSalesContractCustomFieldValues,
-    resetFieldValues: resetSalesContractFormFieldValues,
-  } = useCustomFields({
-    tableName: SALES_CONTRACT_CUSTOM_FIELD_TABLE,
-    loadWhenOpen: true,
-    open: isFormPage,
-  });
-  const {
-    customFields: salesContractListCustomFields,
-    generateCustomFieldColumns: generateSalesContractCustomFieldColumns,
-    enrichRecordsWithCustomFields: enrichSalesContractRecordsWithCustomFields,
-    customFieldValues: salesContractDetailCustomFieldValues,
-    loadFieldValuesForDetail: loadSalesContractFieldValuesForDetail,
-    resetDetailFieldValues: resetSalesContractDetailFieldValues,
-  } = useCustomFieldsForList<SalesContract>({
-    tableName: SALES_CONTRACT_CUSTOM_FIELD_TABLE,
-  });
-  const {
-    customFields: salesContractChangeFormCustomFields,
-    customFieldValues: salesContractChangeFormCustomFieldValues,
-    extractFormValues: extractSalesContractChangeFormValues,
-    saveCustomFieldValues: saveSalesContractChangeCustomFieldValues,
-    resetFieldValues: resetSalesContractChangeFormFieldValues,
-  } = useCustomFields({
-    tableName: SALES_CONTRACT_CHANGE_CUSTOM_FIELD_TABLE,
-    loadWhenOpen: true,
-    open: changeDrawerOpen,
-  });
-  const salesContractCustomFieldColumns = generateSalesContractCustomFieldColumns();
 
   const [selectedRowKeys, setSelectedRowKeys] = useState<React.Key[]>([]);
   const tableRowsRef = useRef<SalesContract[]>([]);
@@ -1119,19 +1088,37 @@ const SalesContractsPage: React.FC = () => {
 
   async function initSalesContractCreateForm() {
     setEditingId(null);
+    setEditingStatus(null);
     setPreviewCode(null);
     setEffectiveRuleCode(null);
     setEffectiveAutoGen(null);
     formRef.current?.resetFields();
+    const copy = (location.state as { salesContractCopy?: Record<string, any> } | null)?.salesContractCopy;
     setTimeout(() => {
+      const copiedItems = Array.isArray(copy?.items) ? copy.items : [];
       formRef.current?.setFieldsValue({
         contract_date: dayjs(),
-        valid_from: dayjs(),
-        price_type: DEFAULT_SALES_PRICE_TYPE,
-        currency_code: 'CNY',
-        discount_amount: 0,
-        enter_line_items: true,
-        items: [{ ...defaultContractItem }],
+        valid_from: copy?.valid_from ? dayjs(copy.valid_from) : dayjs(),
+        valid_to: copy?.valid_to ? dayjs(copy.valid_to) : undefined,
+        price_type: normalizeSalesPriceType(copy?.price_type) || DEFAULT_SALES_PRICE_TYPE,
+        currency_code: copy?.currency_code || 'CNY',
+        discount_amount: Number(copy?.discount_amount ?? 0) || 0,
+        enter_line_items: copy ? copy.enter_line_items !== false : true,
+        customer_id: copy?.customer_id,
+        customer_name: copy?.customer_name,
+        salesman_id: copy?.salesman_id,
+        salesman_name: copy?.salesman_name,
+        notes: copy?.notes,
+        attachments: copy ? mapAttachmentsToUploadList(copy.attachments) : undefined,
+        items:
+          copy && copy.enter_line_items === false
+            ? []
+            : copiedItems.length
+              ? copiedItems.map((it: Record<string, any>) => ({
+                  ...it,
+                  delivery_date: it.delivery_date ? dayjs(it.delivery_date) : undefined,
+                }))
+              : [{ ...defaultContractItem }],
       });
     }, 100);
     const applyPreviewCode = async (ruleCode: string, contractDate?: dayjs.Dayjs) => {
@@ -1172,6 +1159,7 @@ const SalesContractsPage: React.FC = () => {
     try {
       const data = await salesContractApi.get(contractId);
       setEditingId(contractId);
+      setEditingStatus(data.status ?? null);
       setTimeout(() => {
         formRef.current?.setFieldsValue({
           contract_code: data.contract_code,
@@ -1198,9 +1186,6 @@ const SalesContractsPage: React.FC = () => {
                     delivery_date: it.delivery_date ? dayjs(it.delivery_date) : undefined,
                   }))
                 : [{ ...defaultContractItem }],
-        });
-        void loadSalesContractFormFieldValues(contractId).then((fieldFormValues) => {
-          formRef.current?.setFieldsValue(fieldFormValues);
         });
       }, 100);
     } catch (e: any) {
@@ -1254,16 +1239,16 @@ const SalesContractsPage: React.FC = () => {
     }
   }, [isFormPage, isCreatePage, editRouteId]);
 
-  const triggerContractFormSubmit = () => formRef.current?.submit?.();
+  const canCommitSubmit =
+    isCreatePage ||
+    editingStatus === '草稿' ||
+    editingStatus === '已驳回' ||
+    editingStatus === 'REJECTED';
 
-  useSubmitShortcut(() => triggerContractFormSubmit(), isFormPage);
-
-
-  const handleFormSubmit = async (values: any, options?: { asDraft?: boolean }) => {
-    const asDraft = options?.asDraft ?? false;
+  const handleFormSubmit = async (values: any, options?: { commit?: boolean }) => {
+    const commit = options?.commit === true;
     try {
-      const { customData, standardValues } = extractSalesContractFormValues(values, formRef.current);
-      let submitValues = { ...values, ...standardValues };
+      let submitValues = values;
       if (isCreatePage) {
         const submitRuleCode = effectiveRuleCode || getPageRuleCode('kuaizhizao-sales-contract');
         const submitAutoEnabled = effectiveAutoGen ?? isAutoGenerateEnabled('kuaizhizao-sales-contract');
@@ -1294,33 +1279,19 @@ const SalesContractsPage: React.FC = () => {
         payload.contract_code = submitValues.contract_code.trim();
       }
 
-      let recordId: number | undefined;
+      let savedId = editingId;
       if (editingId) {
         await salesContractApi.update(editingId, payload);
-        recordId = editingId;
-        if (!asDraft) {
-          await salesContractApi.submit(editingId);
-          messageApi.success(t('app.kuaizhizao.salesContract.saveAndSubmit'));
-        } else {
-          messageApi.success(t('app.kuaizhizao.salesContract.savedDraft'));
-        }
       } else {
-        const created = await salesContractApi.create(payload, !asDraft);
-        recordId = created?.id;
-        messageApi.success(
-          asDraft
-            ? t('app.kuaizhizao.salesContract.savedDraft')
-            : t('app.kuaizhizao.salesContract.created'),
-        );
+        const created = await salesContractApi.create(payload, false);
+        savedId = created.id ?? null;
       }
-      if (recordId != null) {
-        try {
-          await saveSalesContractCustomFieldValues(recordId, customData);
-        } catch {
-          messageApi.error(t('app.kuaizhizao.quality.common.messages.inspectCustomFieldsSaveFailed'));
-        }
+      if (commit && savedId) {
+        await salesContractApi.submit(savedId);
+        messageApi.success(t('app.kuaizhizao.salesContract.committed'));
+      } else {
+        messageApi.success(t('app.kuaizhizao.salesContract.savedDraft'));
       }
-      resetSalesContractFormFieldValues();
 
       if (isFormPage) {
         leaveSalesContractFormPage();
@@ -1348,7 +1319,9 @@ const SalesContractsPage: React.FC = () => {
       messageApi.error(
         getApiErrorMessage(
           err,
-          asDraft ? t('app.kuaizhizao.salesContract.saveDraftFailed') : t('app.kuaizhizao.salesContract.createFailed'),
+          commit
+            ? t('app.kuaizhizao.salesContract.commitFailed')
+            : t('app.kuaizhizao.salesContract.saveDraftFailed'),
         ),
       );
     }
@@ -1357,7 +1330,7 @@ const SalesContractsPage: React.FC = () => {
   const handleSaveDraft = async () => {
     try {
       const values = await formRef.current?.validateFields();
-      if (values) await handleFormSubmit(values, { asDraft: true });
+      if (values) await handleFormSubmit(values);
     } catch (err: any) {
       if (err?.errorFields?.length) {
         messageApi.warning(err?.message ?? t('components.layoutTemplates.formModal.checkFormHint'));
@@ -1367,6 +1340,7 @@ const SalesContractsPage: React.FC = () => {
     }
   };
 
+  useSubmitShortcut(() => void handleSaveDraft(), isFormPage);
 
   const executeDeleteDraft = async (record: SalesContract) => {
     try {
@@ -1647,14 +1621,6 @@ const SalesContractsPage: React.FC = () => {
         <ProFormTextArea name="notes" label={t('common.remark')} fieldProps={{ rows: 2 }} />
       </DetailDrawerSection>
 
-      <DetailDrawerSection titleAccent title={t('app.master-data.customFields')}>
-        <CustomFieldsFormSection
-          customFields={salesContractFormCustomFields}
-          customFieldValues={salesContractFormCustomFieldValues}
-          gridColumns={2}
-        />
-      </DetailDrawerSection>
-
       <DetailDrawerSection
         titleAccent
         title={t('app.uniDetail.sectionAttachments')}
@@ -1677,7 +1643,6 @@ const SalesContractsPage: React.FC = () => {
       const data = await salesContractApi.get(id);
 
       setDetail(data);
-      await loadSalesContractFieldValuesForDetail(id);
 
     } catch (e: any) {
 
@@ -1760,6 +1725,12 @@ const SalesContractsPage: React.FC = () => {
       void refreshDetail(detail.id);
     }
   }, [detail?.id, detailOpen, reload]);
+
+  const { runAction: runContractAuditBatch } = useAuditBatchRunner<SalesContract>({
+    permGates: contractPerms,
+    handlers: contractAuditBatchHandlers,
+    onBatchComplete: handleContractAuditBatchSuccess,
+  });
 
   const handleBatchDeleteDrafts = useCallback(async (keys: React.Key[]) => {
     if (!keys || keys.length === 0) {
@@ -1974,11 +1945,136 @@ const SalesContractsPage: React.FC = () => {
     await showContractPushPreview(record);
   }, [messageApi, selectedContractForPush, showContractPushPreview, t]);
 
+  const salesContractToolbarAuditMenus = useMemo(() => {
+    const canPerm = (action: AuditBatchAction) => {
+      const perm = action === 'approve' ? 'audit' : action === 'submit' ? 'submit' : 'revoke';
+      return contractPerms.canAction?.(perm) ?? false;
+    };
+    const item = (
+      key: string,
+      action: AuditBatchAction,
+      label: string,
+      capKey: string,
+      rows: SalesContract[],
+    ): UniBatchMenuItem => ({
+      key,
+      label,
+      disabled:
+        selectedContractsForBatch.length > 0
+        && !defaultAuditBatchAllowed(rows, canPerm(action), capKey, (row) => row),
+      onClick: (keys) => {
+        const idSet = new Set(rows.map((row) => String(row.id)));
+        return runContractAuditBatch(
+          action,
+          keys.filter((rowKey) => idSet.has(String(rowKey))),
+          rows,
+          contractAuditRequired,
+        );
+      },
+    });
+    const capOn = (row: SalesContract, capKey: string) => pickCapability(row, capKey)?.allowed === true;
+    const submittedRows = selectedContractsForBatch.filter(
+      (row) => String(row.status || '').trim() === 'SUBMITTED' && capOn(row, 'withdraw_submit'),
+    );
+    const pendingRows = selectedContractsForBatch.filter(
+      (row) => isPendingReviewStatus(row.status) && capOn(row, 'withdraw_submit'),
+    );
+    const submitReviewRows = selectedContractsForBatch.filter((row) =>
+      (row.audit?.allowed_actions ?? []).includes('submit_review'),
+    );
+    const canSubmitReview = contractPerms.canAction?.('submit') ?? false;
+    return {
+      submit: [
+        item('submit', 'submit', t('common.submit'), 'submit', selectedContractsForBatch.filter((row) => capOn(row, 'submit'))),
+        item('withdraw-submit', 'withdraw', t('app.kuaizhizao.salesContract.toolbar.withdrawSubmit'), 'withdraw_submit', submittedRows),
+        {
+          key: 'submit-review',
+          label: t('app.kuaizhizao.salesContract.toolbar.submitReview'),
+          disabled: selectedContractsForBatch.length > 0 && !(canSubmitReview && submitReviewRows.length > 0),
+          onClick: (keys: React.Key[]) => runCapabilityBatchLoop({
+            keys,
+            records: submitReviewRows,
+            capabilityKey: 'submit_review',
+            permAllowed: canSubmitReview,
+            notAllowedMessage: t('app.kuaizhizao.salesContract.toolbar.submitReviewNotAllowed'),
+            onRun: (id) => salesContractApi.submitForReview(id),
+            message: messageApi,
+            t,
+            onSuccess: handleContractAuditBatchSuccess,
+          }),
+        },
+      ] satisfies UniBatchMenuItem[],
+      audit: [
+        item('approve', 'approve', t('components.uniAction.audit'), 'approve', selectedContractsForBatch.filter((row) => capOn(row, 'approve'))),
+        item('withdraw-review', 'withdraw', t('app.kuaizhizao.salesContract.toolbar.withdrawReview'), 'withdraw_submit', pendingRows),
+        item('revoke', 'revoke', t('app.kuaizhizao.salesContract.toolbar.revoke'), 'revoke_approval', selectedContractsForBatch.filter((row) => capOn(row, 'revoke_approval'))),
+      ] satisfies UniBatchMenuItem[],
+    };
+  }, [
+    contractAuditRequired,
+    contractPerms,
+    handleContractAuditBatchSuccess,
+    messageApi,
+    runContractAuditBatch,
+    selectedContractsForBatch,
+    t,
+  ]);
+
+  async function handleCopySelectedSalesContract() {
+    const record = selectedContractForPush;
+    if (!record?.id) {
+      messageApi.warning(t('app.kuaizhizao.salesContract.selectContract'));
+      return;
+    }
+    try {
+      const data = await salesContractApi.get(record.id);
+      const items = (data.items ?? []).map((it) => {
+        const { id: _id, released_quantity: _released, ...rest } = it;
+        return rest;
+      });
+      navigate(SALES_CONTRACT_CREATE_PATH, {
+        state: {
+          salesContractCopy: {
+            customer_id: data.customer_id,
+            customer_name: data.customer_name,
+            valid_from: data.valid_from,
+            valid_to: data.valid_to,
+            price_type: data.price_type,
+            currency_code: data.currency_code,
+            discount_amount: data.discount_amount,
+            enter_line_items: data.enter_line_items,
+            salesman_id: data.salesman_id,
+            salesman_name: data.salesman_name,
+            notes: data.notes,
+            attachments: data.attachments,
+            items,
+          },
+        },
+      });
+    } catch (error: unknown) {
+      messageApi.error(getApiErrorMessage(error, t('app.kuaizhizao.salesContract.loadContractFailed')));
+    }
+  }
+
   const salesContractToolbarRenderItems = useMemo(
     () => [
-      <Button key="create-sales-contract" type="primary" icon={<PlusOutlined />} onClick={handleCreate}>
-        {withSingleNewShortcutHint(t('app.kuaizhizao.salesContract.create'))}
-      </Button>,
+      <UniPullCreateToolbar
+        key="create-sales-contract"
+        compactKey="create-sales-contract"
+        createIcon={<PlusOutlined />}
+        createLabel={t('app.kuaizhizao.salesContract.create')}
+        onCreate={handleCreate}
+        menuItems={[
+          { type: 'divider', key: 'copy-selected-divider' },
+          {
+            key: 'copy-selected',
+            label: t('app.kuaizhizao.salesContract.copySelectedCreate'),
+            disabled: !selectedContractForPush,
+            onClick: () => void handleCopySelectedSalesContract(),
+          },
+        ]}
+      />,
+      ...(viewTypeState === 'detailTable' ? [] : [
       <UniPushToolbarButton
         key={`sales-contract-push-toolbar-${selectedRowKeys.join('-') || 'none'}`}
         disabled={selectedRowKeys.length !== 1 || !selectedContractForPush}
@@ -1999,6 +2095,19 @@ const SalesContractsPage: React.FC = () => {
           },
         ])}
       />,
+      <UniBatchMenuButton
+        key="sales-contract-submit"
+        selectedRowKeys={selectedRowKeys}
+        menuItems={salesContractToolbarAuditMenus.submit}
+        buttonText={t('common.submit')}
+      />,
+      <UniBatchMenuButton
+        key="sales-contract-audit"
+        selectedRowKeys={selectedRowKeys}
+        menuItems={salesContractToolbarAuditMenus.audit}
+        buttonText={t('components.uniAction.audit')}
+      />,
+      ]),
     ],
     [
       contractToolbarPushDisabledReason,
@@ -2006,9 +2115,11 @@ const SalesContractsPage: React.FC = () => {
       handleToolbarPushToOrder,
       pushToSalesOrderAction.label,
       resolveContractPushOrderReason,
+      salesContractToolbarAuditMenus,
       selectedContractForPush,
       selectedRowKeys,
       t,
+      viewTypeState,
     ],
   );
 
@@ -2060,37 +2171,24 @@ const SalesContractsPage: React.FC = () => {
     setChangeSubmitting(true);
 
     try {
-      const { customData, standardValues } = extractSalesContractChangeFormValues(
-        values,
-        changeFormRef.current,
-      );
 
-      const created = await salesContractApi.createChange(detail.id, {
+      await salesContractApi.createChange(detail.id, {
 
-        change_type: standardValues.change_type ?? values.change_type,
+        change_type: values.change_type,
 
-        delta_amount: Number(standardValues.delta_amount ?? values.delta_amount ?? 0),
+        delta_amount: Number(values.delta_amount ?? 0),
 
-        new_valid_to: toApiDateString(standardValues.new_valid_to ?? values.new_valid_to),
+        new_valid_to: toApiDateString(values.new_valid_to),
 
-        reason: standardValues.reason ?? values.reason,
+        reason: values.reason,
 
       });
-      const changeId = Number((created as { id?: number })?.id);
-      if (Number.isFinite(changeId) && changeId > 0) {
-        try {
-          await saveSalesContractChangeCustomFieldValues(changeId, customData);
-        } catch {
-          messageApi.error(t('app.kuaizhizao.quality.common.messages.inspectCustomFieldsSaveFailed'));
-        }
-      }
 
       messageApi.success(t('app.kuaizhizao.salesContract.changeCreated'));
 
       changeFormRef.current?.resetFields();
 
       changeFormRef.current?.setFieldsValue({ change_type: 'amendment', delta_amount: 0 });
-      resetSalesContractChangeFormFieldValues();
 
       await loadChanges(detail.id);
 
@@ -2283,8 +2381,6 @@ const SalesContractsPage: React.FC = () => {
 
       ...(contractAuditColumn ? [contractAuditColumn] : []),
 
-      ...salesContractCustomFieldColumns,
-
       {
         title: t('app.kuaizhizao.salesOrder.lifecycle'),
         dataIndex: LIST_LIFECYCLE_STAGE_FIELD,
@@ -2315,7 +2411,7 @@ const SalesContractsPage: React.FC = () => {
               </Button>,
             );
           }
-          if (canDelete) {
+          if (viewTypeState === 'detailTable' && canDelete) {
             parts.push(
               <ActionConfirmPopconfirm title={t('app.kuaizhizao.salesContract.deleteTitle')} description={t('app.kuaizhizao.salesContract.deleteDraftConfirm', {
         code: record.contract_code || record.id,
@@ -2326,7 +2422,7 @@ const SalesContractsPage: React.FC = () => {
             </ActionConfirmPopconfirm>,
             );
           }
-          parts.push(
+          if (viewTypeState === 'detailTable') parts.push(
             <UniWorkflowActions
               key="contract-workflow"
               {...rowActionKind('skip')}
@@ -2361,6 +2457,7 @@ const SalesContractsPage: React.FC = () => {
       contractPerms.canPrint,
       contractPerms.canUpdate,
       handleContractWorkflowSuccess,
+      viewTypeState,
     ],
 
   );
@@ -2663,8 +2760,15 @@ const SalesContractsPage: React.FC = () => {
             <DocumentFormPageHeaderActions
               onCancel={leaveSalesContractFormPage}
               onSaveDraft={() => void handleSaveDraft()}
-              onPrimarySubmit={triggerContractFormSubmit}
+              onPrimarySubmit={() => void handleSaveDraft()}
               isCreatePage={isCreatePage}
+              showSaveDraft={false}
+              canSubmitAfterSave={false}
+              showCommitSubmit={canCommitSubmit}
+              onCommitSubmit={() => {
+                commitAfterSaveRef.current = true;
+                formRef.current?.submit?.();
+              }}
             />
             </>
           }
@@ -2676,7 +2780,11 @@ const SalesContractsPage: React.FC = () => {
                 submitter={false}
                 scrollToFirstError
                 onValuesChange={handleContractFormValuesChange}
-                onFinish={(values) => handleFormSubmit(values, { asDraft: false })}
+                onFinish={(values) => {
+                  const commit = commitAfterSaveRef.current;
+                  commitAfterSaveRef.current = false;
+                  return handleFormSubmit(values, { commit });
+                }}
                 onFinishFailed={({ errorFields }) => {
                   const first = errorFields?.[0];
                   const msg = first?.errors?.filter(Boolean)[0];
@@ -2762,21 +2870,10 @@ const SalesContractsPage: React.FC = () => {
         onCreate={handleCreate}
         toolBarRender={() => salesContractToolbarRenderItems}
 
-        showDeleteButton={contractPerms.canDelete}
+        showDeleteButton={viewTypeState !== 'detailTable' && contractPerms.canDelete}
         onDelete={handleBatchDeleteDrafts}
         deleteConfirmTitle={(count) => t('app.kuaizhizao.salesContract.batchDeleteConfirm', { count })}
-        toolBarActionsAfterDelete={[
-          <UniAuditBatchMenuButton
-            key="sales-contract-batch-menu"
-            selectedRowKeys={selectedRowKeys}
-            selectedRecords={selectedContractsForBatch}
-            auditEnabled={contractAuditRequired}
-            permGates={contractPerms}
-            handlers={contractAuditBatchHandlers}
-            onSuccess={handleContractAuditBatchSuccess}
-            toolBarButtonSize="middle"
-          />,
-        ]}
+        toolBarActionsAfterDelete={[]}
         rightToolBarActionsBeforeExport={
           contractPerms.canPrint
             ? [
@@ -2843,8 +2940,7 @@ const SalesContractsPage: React.FC = () => {
             resolveSalesContractListApiParams(params, sort, searchFormValues),
           );
 
-          const rawContracts = res.items || [];
-          const contracts = await enrichSalesContractRecordsWithCustomFields(rawContracts);
+          const contracts = res.items || [];
           // 行缓存唯一真源：onTableDataChange（prefetchNextPage 也会走本 request，禁止在此覆盖）
           if (dataViewModeRef.current === 'order') {
             return { data: contracts, success: true, total: res.total || 0 };
@@ -2965,28 +3061,17 @@ const SalesContractsPage: React.FC = () => {
         basic={
 
           detail ? (
-            <>
-              <Descriptions
 
-                column={3}
+            <Descriptions
 
-                size="small"
+              column={3}
 
-                items={timeconfigBasicItems}
+              size="small"
 
-              />
-              {hasCustomFieldsDetailContent(
-                salesContractListCustomFields,
-                salesContractDetailCustomFieldValues,
-              ) ? (
-                <div style={{ marginTop: 16 }}>
-                  <CustomFieldsDetailSection
-                    customFields={salesContractListCustomFields}
-                    customFieldValues={salesContractDetailCustomFieldValues}
-                  />
-                </div>
-              ) : null}
-            </>
+              items={timeconfigBasicItems}
+
+            />
+
           ) : undefined
 
         }
@@ -3187,12 +3272,6 @@ const SalesContractsPage: React.FC = () => {
           <ProFormDatePicker name="new_valid_to" label={t('app.kuaizhizao.salesContract.newValidTo')} fieldProps={buildFutureDateShortcutFieldProps({ getForm: () => formRef.current, fieldName: 'new_valid_to', baseFieldName: 'contract_date', t })} />
 
           <ProFormTextArea name="reason" label={t('app.kuaizhizao.salesContract.changeReason')} fieldProps={{ rows: 3 }} />
-
-          <CustomFieldsFormSection
-            customFields={salesContractChangeFormCustomFields}
-            customFieldValues={salesContractChangeFormCustomFieldValues}
-            gridColumns={2}
-          />
 
         </ProForm>
 

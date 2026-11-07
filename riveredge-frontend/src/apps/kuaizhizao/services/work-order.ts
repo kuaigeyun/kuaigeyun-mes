@@ -519,6 +519,16 @@ export const workOrderApi = {
     }),
   getGroupDetail: async (groupId: number) =>
     apiRequest<WorkOrderGroup>(`/apps/kuaizhizao/work-order-groups/${groupId}`, { method: 'GET' }),
+  commit: (id: number) =>
+    apiRequest(`/core/uni-audit/work_order/${id}/submit`, { method: 'POST' }),
+  submitForReview: (id: number) =>
+    apiRequest(`/core/uni-audit/work_order/${id}/submit_review`, { method: 'POST' }),
+  withdrawSubmit: (id: number) =>
+    apiRequest(`/core/uni-audit/work_order/${id}/withdraw`, { method: 'POST' }),
+  approve: (id: number) =>
+    apiRequest(`/core/uni-audit/work_order/${id}/approve`, { method: 'POST' }),
+  revokeApproval: (id: number) =>
+    apiRequest(`/core/uni-audit/work_order/${id}/revoke`, { method: 'POST' }),
 };
 
 export interface ReworkOrderListParams {

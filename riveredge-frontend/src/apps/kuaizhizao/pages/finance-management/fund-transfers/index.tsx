@@ -22,10 +22,19 @@ import {
 import { UniTable } from '../../../../../components/uni-table';
 import { UniTableStackedPrimaryCell } from '../../../../../components/uni-table/stackedPrimaryColumn';
 import { ActionConfirmPopconfirm } from '../../../../../components/action-confirm';
-import { UniBatchMenuButton } from '../../../../../components/uni-batch';
+import {
+  UniBatchMenuButton,
+  pickCapability,
+  runCapabilityBatchLoop,
+  type UniBatchMenuItem,
+} from '../../../../../components/uni-batch';
 import { rowActionKind } from '../../../../../components/uni-action';
+import { UniWorkflowActions } from '../../../../../components/uni-workflow-actions';
 import { alignProColumns, SALES_DOC_LIST_FIELD_RANK } from '../../sales-management/shared/documentFieldAlignment';
+import { createListAuditPhaseColumn } from '../../sales-management/shared/listAuditPhaseColumn';
 import { useResourcePermissions } from '../../../../../hooks/useResourcePermissions';
+import { useAuditRequired } from '../../../../../hooks/useAuditRequired';
+import { isPendingReviewStatus } from '../../../constants/documentStatus';
 import { formatDateTime } from '../../../../../utils/format';
 import { formDateRangeFormItemProps, toApiDateString } from '../../../../../utils/formDate';
 import { renderDocumentStatusTag } from '../../../../../utils/documentLifecycleStatusTag';
@@ -51,6 +60,12 @@ import { getFinanceVoucherLifecycle } from '../../../utils/financeLifecycle';
 import { UniLifecycle } from '../../../../../components/uni-lifecycle';
 
 const P = 'app.kuaicaiwu.fundTransfer';
+const FUND_TRANSFER_ENTITY = 'fund_transfer';
+
+const isReviewApproved = (row: FundTransfer) => {
+  const raw = String(row.review_status || '').trim();
+  return ['已审核', 'approved', '审核通过', '已通过', '通过'].includes(raw);
+};
 
 const transferTypeLabel = (type: string, t: (k: string) => string) => {
   const key = `${P}.transferType.${type}`;
@@ -62,15 +77,135 @@ const FundTransfersPage: React.FC = () => {
   const { t } = useTranslation();
   const { message: messageApi } = App.useApp();
   const perms = useResourcePermissions(FUND_TRANSFER_RESOURCE);
+  const fundTransferAuditEnabled = useAuditRequired(FUND_TRANSFER_ENTITY, false);
+  const fundTransferAuditColumn = useMemo(
+    () =>
+      createListAuditPhaseColumn<FundTransfer>({
+        t,
+        auditEnabled: fundTransferAuditEnabled,
+      }),
+    [t, fundTransferAuditEnabled],
+  );
   const actionRef = useRef<ActionType>();
   const tableRowsRef = useRef<FundTransfer[]>([]);
   const [selectedRowKeys, setSelectedRowKeys] = useState<React.Key[]>([]);
+  const [tableRows, setTableRows] = useState<FundTransfer[]>([]);
   const [bankAccounts, setBankAccounts] = useState<BankAccount[]>([]);
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<FundTransfer | null>(null);
   const [detailOpen, setDetailOpen] = useState(false);
   const [detailLoading, setDetailLoading] = useState(false);
   const [detailRecord, setDetailRecord] = useState<FundTransfer | null>(null);
+
+  const selectedRecordsForBatch = useMemo(
+    () => tableRows.filter((row) => row.id != null && selectedRowKeys.includes(row.id)),
+    [tableRows, selectedRowKeys],
+  );
+
+  const fundTransferToolbarAuditMenus = useMemo(() => {
+    const reviewOf = (row: FundTransfer) => String(row.review_status || '').trim();
+    const allowed = (row: FundTransfer, key: string) => pickCapability(row, key)?.allowed === true;
+    const run = (
+      records: FundTransfer[],
+      capabilityKey: string,
+      permAllowed: boolean,
+      onRun: (id: number) => Promise<unknown>,
+      notAllowedMessage?: string,
+    ) =>
+      runCapabilityBatchLoop({
+        keys: records.map((row) => Number(row.id)),
+        records,
+        capabilityKey,
+        permAllowed,
+        notAllowedMessage,
+        onRun,
+        onSuccess: () => {
+          setSelectedRowKeys([]);
+          actionRef.current?.reload();
+        },
+        message: messageApi,
+        t,
+      });
+    const submitRows = selectedRecordsForBatch.filter((row) => allowed(row, 'submit'));
+    const committedRows = selectedRecordsForBatch.filter(
+      (row) => reviewOf(row) === 'SUBMITTED' && allowed(row, 'withdraw_submit'),
+    );
+    const pendingRows = selectedRecordsForBatch.filter((row) => {
+      const review = reviewOf(row);
+      return review !== 'SUBMITTED' && isPendingReviewStatus(review) && allowed(row, 'withdraw_submit');
+    });
+    const reviewRows = selectedRecordsForBatch.filter((row) => allowed(row, 'submit_review'));
+    const approveRows = selectedRecordsForBatch.filter(
+      (row) =>
+        reviewOf(row) !== 'SUBMITTED' &&
+        isPendingReviewStatus(reviewOf(row)) &&
+        allowed(row, 'approve'),
+    );
+    const revokeRows = selectedRecordsForBatch.filter((row) => allowed(row, 'revoke_approval'));
+    const canSubmit = perms.canAction?.('submit') ?? false;
+    const canApprove = perms.canAction?.('approve') ?? false;
+    const canRevoke = perms.canAction?.('revoke') ?? false;
+    const hasSelection = selectedRecordsForBatch.length > 0;
+    const submitItems: UniBatchMenuItem[] = [
+      {
+        key: 'submit',
+        label: t('common.submit'),
+        disabled: hasSelection && !(canSubmit && submitRows.length > 0),
+        onClick: () =>
+          run(submitRows, 'submit', canSubmit, (id) => fundTransferService.commitTransfer(id)),
+      },
+      {
+        key: 'withdraw-submit',
+        label: t(`${P}.toolbar.withdrawSubmit`),
+        disabled: hasSelection && committedRows.length === 0,
+        onClick: () =>
+          run(committedRows, 'withdraw_submit', canSubmit, (id) =>
+            fundTransferService.withdrawTransfer(id),
+          ),
+      },
+      {
+        key: 'submit-review',
+        label: t(`${P}.toolbar.submitReview`),
+        disabled: hasSelection && !(canSubmit && reviewRows.length > 0),
+        onClick: () =>
+          run(
+            reviewRows,
+            'submit_review',
+            canSubmit,
+            (id) => fundTransferService.submitTransferForReview(id),
+            t(`${P}.toolbar.submitReviewNotAllowed`),
+          ),
+      },
+    ];
+    const auditItems: UniBatchMenuItem[] = [
+      {
+        key: 'approve',
+        label: t('components.uniAction.audit'),
+        disabled: hasSelection && !(canApprove && approveRows.length > 0),
+        onClick: () =>
+          run(approveRows, 'approve', canApprove, (id) => fundTransferService.approveTransfer(id)),
+      },
+      {
+        key: 'withdraw-review',
+        label: t(`${P}.toolbar.withdrawReview`),
+        disabled: hasSelection && pendingRows.length === 0,
+        onClick: () =>
+          run(pendingRows, 'withdraw_submit', canSubmit, (id) =>
+            fundTransferService.withdrawTransfer(id),
+          ),
+      },
+      {
+        key: 'revoke',
+        label: t(`${P}.toolbar.revoke`),
+        disabled: hasSelection && !(canRevoke && revokeRows.length > 0),
+        onClick: () =>
+          run(revokeRows, 'revoke_approval', canRevoke, (id) =>
+            fundTransferService.revokeTransfer(id),
+          ),
+      },
+    ];
+    return { submitItems, auditItems };
+  }, [messageApi, perms, selectedRecordsForBatch, t]);
 
   useEffect(() => {
     void bankAccountService.list({ limit: 500, is_active: true }).then((res) => {
@@ -325,6 +460,7 @@ const FundTransfersPage: React.FC = () => {
             ellipsis: true,
           },
           ...financeDocCreatedUpdatedColumns<FundTransfer>(t),
+          ...(fundTransferAuditColumn ? [fundTransferAuditColumn] : []),
           {
             title: t('common.status'),
             dataIndex: FINANCE_DOC_PINNED_STATUS_FIELD,
@@ -356,8 +492,31 @@ const FundTransfersPage: React.FC = () => {
             render: (_, record) => {
               const acts: React.ReactNode[] = [
                 <Button key="det" {...rowActionKind('read')} onClick={() => openDetail(record)} />,
+                <UniWorkflowActions
+                  {...rowActionKind('skip')}
+                  key="wf"
+                  record={record}
+                  entityType={FUND_TRANSFER_ENTITY}
+                  auditNodeKey={FUND_TRANSFER_ENTITY}
+                  workflowAuditEnabled={fundTransferAuditEnabled}
+                  resourcePrefix={FUND_TRANSFER_RESOURCE}
+                  entityName={t(`${P}.entityName`)}
+                  statusField="status"
+                  reviewStatusField="review_status"
+                  draftStatuses={['草稿', 'draft']}
+                  pendingStatuses={['待审核']}
+                  approvedStatuses={['已审核']}
+                  rejectedStatuses={['已驳回', '驳回']}
+                  theme="link"
+                  size="small"
+                  onSuccess={() => actionRef.current?.reload()}
+                />,
               ];
-              if (record.status === 'Draft' && perms.canAction?.('audit')) {
+              if (
+                record.status === 'Draft' &&
+                isReviewApproved(record) &&
+                perms.canAction?.('audit')
+              ) {
                 acts.push(
                   <ActionConfirmPopconfirm
                     key="cf"
@@ -399,7 +558,14 @@ const FundTransfersPage: React.FC = () => {
         ],
         SALES_DOC_LIST_FIELD_RANK,
       ),
-    [openDetail, perms, t, transferTypeOptions],
+    [
+      fundTransferAuditColumn,
+      fundTransferAuditEnabled,
+      openDetail,
+      perms,
+      t,
+      transferTypeOptions,
+    ],
   );
 
   const handleSubmit = async (values: Record<string, unknown>) => {
@@ -457,17 +623,16 @@ const FundTransfersPage: React.FC = () => {
         headerTitle={t(`${P}.pageTitle`)}
         actionRef={actionRef}
         rowKey="id"
-        columnPersistenceId="apps.kuaizhizao.pages.finance-management.fund-transfers.list-v1"
+        columnPersistenceId="apps.kuaizhizao.pages.finance-management.fund-transfers.list-v2"
         columns={columns}
         showAdvancedSearch
         pinnedTabsField={FINANCE_DOC_PINNED_STATUS_FIELD}
-        enableRowSelection={
-          Boolean(perms.canAction?.('audit')) || Boolean(perms.canAction?.('revoke'))
-        }
+        enableRowSelection
         selectedRowKeys={selectedRowKeys}
         onRowSelectionChange={setSelectedRowKeys}
         onTableDataChange={(rows) => {
           tableRowsRef.current = rows;
+          setTableRows(rows);
         }}
         createButtonText={t(`${P}.createTitle`)}
         onCreate={perms.canCreate ? openCreate : undefined}
@@ -477,6 +642,20 @@ const FundTransfersPage: React.FC = () => {
         onDelete={handleBatchDelete}
         deleteConfirmTitle={t('app.kuaicaiwu.common.confirmBatchDelete')}
         deleteConfirmDescription={(count) => t(`${P}.batchDeleteConfirm`, { count })}
+        toolBarActions={[
+          <UniBatchMenuButton
+            key="fund-transfer-submit"
+            selectedRowKeys={selectedRowKeys}
+            menuItems={fundTransferToolbarAuditMenus.submitItems}
+            buttonText={t('common.submit')}
+          />,
+          <UniBatchMenuButton
+            key="fund-transfer-audit"
+            selectedRowKeys={selectedRowKeys}
+            menuItems={fundTransferToolbarAuditMenus.auditItems}
+            buttonText={t('components.uniAction.audit')}
+          />,
+        ]}
         toolBarActionsAfterDelete={
           batchMenuItems.length
             ? [
@@ -631,8 +810,34 @@ const FundTransfersPage: React.FC = () => {
             <DetailDrawerActions
               actions={[
                 {
+                  key: 'workflow',
+                  visible: true,
+                  render: (
+                    <UniWorkflowActions
+                      record={detailRecord}
+                      entityType={FUND_TRANSFER_ENTITY}
+                      auditNodeKey={FUND_TRANSFER_ENTITY}
+                      workflowAuditEnabled={fundTransferAuditEnabled}
+                      resourcePrefix={FUND_TRANSFER_RESOURCE}
+                      entityName={t(`${P}.entityName`)}
+                      statusField="status"
+                      reviewStatusField="review_status"
+                      draftStatuses={['草稿', 'draft']}
+                      pendingStatuses={['待审核']}
+                      approvedStatuses={['已审核']}
+                      rejectedStatuses={['已驳回', '驳回']}
+                      theme="default"
+                      size="middle"
+                      onSuccess={() => void loadDetail(detailRecord.id)}
+                    />
+                  ),
+                },
+                {
                   key: 'confirm',
-                  visible: detailRecord.status === 'Draft' && Boolean(perms.canAction?.('audit')),
+                  visible:
+                    detailRecord.status === 'Draft' &&
+                    isReviewApproved(detailRecord) &&
+                    Boolean(perms.canAction?.('audit')),
                   render: (
                     <ActionConfirmPopconfirm
                       title={t(`${P}.confirmTitle`)}
@@ -647,7 +852,12 @@ const FundTransfersPage: React.FC = () => {
                 },
                 {
                   key: 'edit',
-                  visible: detailRecord.status === 'Draft' && perms.canUpdate,
+                  visible:
+                    detailRecord.status === 'Draft' &&
+                    !isReviewApproved(detailRecord) &&
+                    String(detailRecord.review_status || '').trim() !== 'SUBMITTED' &&
+                    !isPendingReviewStatus(String(detailRecord.review_status || '')) &&
+                    perms.canUpdate,
                   render: (
                     <Button {...rowActionKind('update')} onClick={() => openEdit(detailRecord)}>
                       {t('common.edit')}

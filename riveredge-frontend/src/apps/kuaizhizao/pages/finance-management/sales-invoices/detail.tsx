@@ -169,7 +169,10 @@ const SalesInvoiceDetailPage: React.FC = () => {
     load();
   }, [load]);
 
-  const editable = data && ['未审核', 'DRAFT'].includes(String(data.status || ''));
+  const editable =
+    data
+    && ['未审核', 'DRAFT'].includes(String(data.status || ''))
+    && ['', '草稿', 'draft', '驳回', 'rejected', '已驳回'].includes(String(data.review_status || '').trim());
 
   const save = async () => {
     if (!id || !data) return;
@@ -345,7 +348,9 @@ const SalesInvoiceDetailPage: React.FC = () => {
           {t(`${P}.saveChanges`)}
         </Button>
       ) : null}
-      {data.review_status === '待审核' && ['未审核', 'DRAFT'].includes(String(data.status || '')) && salesInvoicePerms.canAction?.('audit') ? (
+      {data.review_status === '待审核'
+        && ['未审核', 'DRAFT'].includes(String(data.status || ''))
+        && (salesInvoicePerms.canAction?.('approve') || salesInvoicePerms.canAction?.('audit')) ? (
         <Button type="primary" onClick={approve}>
           {t(`${P}.approvePass`)}
         </Button>

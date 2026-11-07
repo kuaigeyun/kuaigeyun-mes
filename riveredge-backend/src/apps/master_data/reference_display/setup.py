@@ -21,6 +21,7 @@ from core.services.authorization.data_scope_service import DataScopeService
 from core.services.reference.reference_display_provider_registry import register_reference_display_provider
 from core.services.reference.tenant_model_display_provider import make_tenant_model_display_provider
 from core.services.user.user_display_service import UserDisplayService
+from core.utils.search_utils import page_queryset_by_keyword
 from infra.models.user import User
 
 _registered = False
@@ -286,16 +287,14 @@ class _MaterialDisplayProvider:
             source_type = extra.get("source_type") or extra.get("sourceType")
             if source_type:
                 query = query.filter(source_type=str(source_type))
-        if keyword and keyword.strip():
-            kw = keyword.strip()
-            query = query.filter(
-                Q(code__icontains=kw)
-                | Q(main_code__icontains=kw)
-                | Q(name__icontains=kw)
-            )
-        total = await query.count()
-        offset = (page - 1) * page_size
-        rows = await query.order_by("main_code", "code").offset(offset).limit(page_size).all()
+        rows, total = await page_queryset_by_keyword(
+            query,
+            keyword=keyword,
+            fields=("code", "main_code", "name", "specification", "model"),
+            page=page,
+            page_size=page_size,
+            order_by=("main_code", "code"),
+        )
         return {
             "items": [
                 {
@@ -374,12 +373,14 @@ class _WarehouseDisplayProvider:
         query = Warehouse.filter(tenant_id=tenant_id, deleted_at__isnull=True)
         if is_active is not None:
             query = query.filter(is_active=is_active)
-        if keyword and keyword.strip():
-            kw = keyword.strip()
-            query = query.filter(Q(code__icontains=kw) | Q(name__icontains=kw))
-        total = await query.count()
-        offset = (page - 1) * page_size
-        rows = await query.order_by("code").offset(offset).limit(page_size).all()
+        rows, total = await page_queryset_by_keyword(
+            query,
+            keyword=keyword,
+            fields=("code", "name"),
+            page=page,
+            page_size=page_size,
+            order_by=("code",),
+        )
         return {
             "items": [_row(id=r.id, uuid=r.uuid, code=r.code, name=r.name) for r in rows],
             "total": total,
@@ -427,12 +428,14 @@ class _WorkshopDisplayProvider:
         query = Workshop.filter(tenant_id=tenant_id, deleted_at__isnull=True)
         if is_active is not None:
             query = query.filter(is_active=is_active)
-        if keyword and keyword.strip():
-            kw = keyword.strip()
-            query = query.filter(Q(code__icontains=kw) | Q(name__icontains=kw))
-        total = await query.count()
-        offset = (page - 1) * page_size
-        rows = await query.order_by("code").offset(offset).limit(page_size).all()
+        rows, total = await page_queryset_by_keyword(
+            query,
+            keyword=keyword,
+            fields=("code", "name"),
+            page=page,
+            page_size=page_size,
+            order_by=("code",),
+        )
         return {
             "items": [_row(id=r.id, uuid=r.uuid, code=r.code, name=r.name) for r in rows],
             "total": total,
@@ -496,16 +499,14 @@ class _ProductionLineDisplayProvider:
         query = ProductionLine.filter(tenant_id=tenant_id, deleted_at__isnull=True)
         if is_active is not None:
             query = query.filter(is_active=is_active)
-        if keyword and keyword.strip():
-            kw = keyword.strip()
-            query = query.filter(Q(code__icontains=kw) | Q(name__icontains=kw))
-        total = await query.count()
-        offset = (page - 1) * page_size
-        rows = (
-            await query.order_by("code")
-            .offset(offset)
-            .limit(page_size)
-            .prefetch_related("workshop")
+        rows, total = await page_queryset_by_keyword(
+            query,
+            keyword=keyword,
+            fields=("code", "name"),
+            page=page,
+            page_size=page_size,
+            order_by=("code",),
+            prefetch=("workshop",),
         )
         return {
             "items": [self._item(r) for r in rows],
@@ -555,12 +556,14 @@ class _PlantDisplayProvider:
         query = Plant.filter(tenant_id=tenant_id, deleted_at__isnull=True)
         if is_active is not None:
             query = query.filter(is_active=is_active)
-        if keyword and keyword.strip():
-            kw = keyword.strip()
-            query = query.filter(Q(code__icontains=kw) | Q(name__icontains=kw))
-        total = await query.count()
-        offset = (page - 1) * page_size
-        rows = await query.order_by("code").offset(offset).limit(page_size).all()
+        rows, total = await page_queryset_by_keyword(
+            query,
+            keyword=keyword,
+            fields=("code", "name"),
+            page=page,
+            page_size=page_size,
+            order_by=("code",),
+        )
         return {
             "items": [_row(id=r.id, uuid=r.uuid, code=r.code, name=r.name) for r in rows],
             "total": total,
@@ -608,12 +611,14 @@ class _WorkCenterDisplayProvider:
         query = WorkCenter.filter(tenant_id=tenant_id, deleted_at__isnull=True)
         if is_active is not None:
             query = query.filter(is_active=is_active)
-        if keyword and keyword.strip():
-            kw = keyword.strip()
-            query = query.filter(Q(code__icontains=kw) | Q(name__icontains=kw))
-        total = await query.count()
-        offset = (page - 1) * page_size
-        rows = await query.order_by("code").offset(offset).limit(page_size).all()
+        rows, total = await page_queryset_by_keyword(
+            query,
+            keyword=keyword,
+            fields=("code", "name"),
+            page=page,
+            page_size=page_size,
+            order_by=("code",),
+        )
         return {
             "items": [_row(id=r.id, uuid=r.uuid, code=r.code, name=r.name) for r in rows],
             "total": total,
@@ -661,12 +666,14 @@ class _DepartmentDisplayProvider:
         query = Department.filter(tenant_id=tenant_id, deleted_at__isnull=True)
         if is_active is not None:
             query = query.filter(is_active=is_active)
-        if keyword and keyword.strip():
-            kw = keyword.strip()
-            query = query.filter(Q(code__icontains=kw) | Q(name__icontains=kw))
-        total = await query.count()
-        offset = (page - 1) * page_size
-        rows = await query.order_by("code").offset(offset).limit(page_size).all()
+        rows, total = await page_queryset_by_keyword(
+            query,
+            keyword=keyword,
+            fields=("code", "name"),
+            page=page,
+            page_size=page_size,
+            order_by=("code",),
+        )
         items = [await self._map_row(r) for r in rows]
         return {
             "items": items,
@@ -735,12 +742,14 @@ class _PositionDisplayProvider:
         query = Position.filter(tenant_id=tenant_id, deleted_at__isnull=True)
         if is_active is not None:
             query = query.filter(is_active=is_active)
-        if keyword and keyword.strip():
-            kw = keyword.strip()
-            query = query.filter(Q(code__icontains=kw) | Q(name__icontains=kw))
-        total = await query.count()
-        offset = (page - 1) * page_size
-        rows = await query.order_by("code").offset(offset).limit(page_size).all()
+        rows, total = await page_queryset_by_keyword(
+            query,
+            keyword=keyword,
+            fields=("code", "name"),
+            page=page,
+            page_size=page_size,
+            order_by=("code",),
+        )
         return {
             "items": [_row(id=r.id, uuid=r.uuid, code=r.code, name=r.name) for r in rows],
             "total": total,

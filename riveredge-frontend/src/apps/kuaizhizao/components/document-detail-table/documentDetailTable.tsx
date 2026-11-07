@@ -8,6 +8,7 @@
 import React from 'react';
 import { Button, Form, Input, InputNumber, Space } from 'antd';
 import { useTranslation } from 'react-i18next';
+import { EMPTY_VALUE_PLACEHOLDER } from '../../../../utils/format';
 
 /** 与报价单明细表一致的 table className */
 export const DOCUMENT_DETAIL_TABLE_CLASS = 'quotation-detail-table';
@@ -53,8 +54,8 @@ export const DOCUMENT_DETAIL_TABLE_PROPS = {
 /** 明细表行内 Input / Select / DatePicker 等与 Table middle 对齐 */
 export const DOCUMENT_DETAIL_CONTROL_SIZE = 'middle' as const;
 
-/** 明细表行内文本框空值占位（规格/型号/伙伴料号等统一，禁止混用列标题文案） */
-export const DOCUMENT_DETAIL_LINE_EMPTY_PLACEHOLDER = '—';
+/** 明细空值占位，与 EMPTY_VALUE_PLACEHOLDER 同一长横线 */
+export const DOCUMENT_DETAIL_LINE_EMPTY_PLACEHOLDER = EMPTY_VALUE_PLACEHOLDER;
 
 export type DocumentDetailLineTextInputProps = React.ComponentProps<typeof Input>;
 

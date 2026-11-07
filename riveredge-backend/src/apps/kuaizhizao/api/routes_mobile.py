@@ -59,11 +59,13 @@ class MobileHomeBootstrapOut(BaseModel):
 class MobileEquipmentBootstrapOut(BaseModel):
     pending_fault_count: int = Field(description="待处理设备故障数量")
     overdue_maintenance_reminder_count: int = Field(description="逾期未处理保养提醒数量")
+    today_task_count: int = Field(default=0, description="今日待完成任务数量")
 
 
 @router.get("/bootstrap", response_model=MobileEquipmentBootstrapOut, summary="设备 H5 启动角标")
 async def get_mobile_bootstrap(
     tenant_id: Annotated[int, Depends(get_current_tenant)],
+    user: Annotated[User, Depends(get_current_user)],
 ) -> MobileEquipmentBootstrapOut:
     pending_fault_count = await EquipmentFault.filter(
         tenant_id=tenant_id,
@@ -76,9 +78,16 @@ async def get_mobile_bootstrap(
         is_handled=False,
         deleted_at__isnull=True,
     ).count()
+    from apps.kuaizhizao.services.equipment_today_tasks_service import count_equipment_today_tasks
+
+    today_task_count = await count_equipment_today_tasks(
+        tenant_id=tenant_id,
+        user_id=int(user.id),
+    )
     return MobileEquipmentBootstrapOut(
         pending_fault_count=pending_fault_count,
         overdue_maintenance_reminder_count=overdue_maintenance_reminder_count,
+        today_task_count=today_task_count,
     )
 
 

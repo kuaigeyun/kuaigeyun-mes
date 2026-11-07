@@ -153,6 +153,8 @@ export interface SalesContract {
 
   capabilities?: SalesContractCapabilities;
 
+  audit?: { phase?: string; allowed_actions?: string[] };
+
   created_by?: number;
 
   created_by_name?: string;
@@ -440,7 +442,8 @@ export const salesContractApi = {
 
   submit: (id: number) => apiRequest<SalesContract>(`${BASE}/${id}/submit`, { method: 'POST' }),
 
-
+  submitForReview: (id: number) =>
+    apiRequest<SalesContract>(`/core/uni-audit/sales_contract/${id}/submit_review`, { method: 'POST' }),
 
   approve: (id: number, review_remarks?: string) =>
 

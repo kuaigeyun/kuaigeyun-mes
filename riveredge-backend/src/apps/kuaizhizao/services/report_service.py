@@ -15,6 +15,7 @@ from apps.common.base_service import AppBaseService
 from apps.kuaizhizao.utils.inventory_helper import get_material_available_quantity, get_material_inventory_info
 from apps.kuaizhizao.utils.ledger_dual_quantity_utils import apply_ledger_fields_to_inventory_row
 from core.services.authorization.data_scope_service import DataScopeService
+from core.utils.search_utils import is_pinyin_keyword, text_matches_keyword
 from core.utils.timezone_utils import (
     coerce_business_datetime_to_utc,
     resolve_business_datetime,
@@ -3074,10 +3075,33 @@ class ReportService:
         rows: List[Dict[str, Any]],
         keyword: Optional[str],
     ) -> List[Dict[str, Any]]:
-        k = str(keyword or "").strip().lower()
-        if not k:
+        raw = str(keyword or "").strip()
+        if not raw:
             return rows
-        return [r for r in rows if k in cls._inventory_keyword_haystack(r)]
+        k = raw.lower()
+        pinyin = is_pinyin_keyword(raw)
+        fields = (
+            "material_code",
+            "material_name",
+            "material_spec",
+            "brand",
+            "texture",
+            "model",
+            "batch_no",
+            "warehouse_name",
+            "location_name",
+            "location_code",
+            "storage_area_name",
+        )
+
+        def hit(row: Dict[str, Any]) -> bool:
+            if k in cls._inventory_keyword_haystack(row):
+                return True
+            if not pinyin:
+                return False
+            return any(text_matches_keyword(row.get(field), raw, pinyin=True) for field in fields)
+
+        return [r for r in rows if hit(r)]
 
     @staticmethod
     def _apply_inventory_filters(

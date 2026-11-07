@@ -118,6 +118,10 @@ class FinanceVoucherPostingService:
             raise NotFoundError(f"收款单不存在: {receipt_id}")
         if receipt.status not in ("Draft", "Confirmed"):
             raise ValidationError("只有草稿或待补流水的收款单可以过账")
+        if receipt.status == "Draft":
+            raw_review = str(getattr(receipt, "review_status", "") or "").strip()
+            if raw_review not in {"approved", "已审核", "审核通过", "已通过", "通过"}:
+                raise ValidationError("收款单尚未审核通过，不能确认收款")
 
         op_id = operator_id or (operator.id if operator else None)
         if op_id is None:
@@ -219,6 +223,15 @@ class FinanceVoucherPostingService:
             raise NotFoundError(f"付款单不存在: {payment_id}")
         if payment.status not in ("Draft", "Confirmed"):
             raise ValidationError("只有草稿或待补流水的付款单可以过账")
+        if payment.status == "Draft":
+            raw_review = str(getattr(payment, "review_status", "") or "").strip()
+            if raw_review not in {"approved", "已审核", "审核通过", "已通过", "通过"}:
+                is_refund = str(getattr(payment, "settlement_type", "") or "") == "refund"
+                raise ValidationError(
+                    "付款退款尚未审核通过，不能确认退款"
+                    if is_refund
+                    else "付款单尚未审核通过，不能确认付款"
+                )
 
         op_id = operator_id or (operator.id if operator else None)
         if op_id is None:

@@ -9,7 +9,7 @@ from datetime import datetime, date
 from decimal import Decimal
 from typing import Optional, List, Dict, Any
 
-from pydantic import BaseModel, Field, ConfigDict, field_validator
+from pydantic import BaseModel, Field, ConfigDict, field_validator, model_validator
 
 
 class AuditActorFields(BaseModel):
@@ -260,7 +260,8 @@ class PatrolRouteListResponse(BaseModel):
 class MaintenanceItemBase(BaseModel):
     code: str = Field(..., max_length=64)
     name: str = Field(..., max_length=200)
-    requirement: Optional[str] = None
+    requirement: Optional[str] = Field(None, description="方法")
+    remark: Optional[str] = Field(None, description="备注")
     standard_hours: Optional[Decimal] = None
     is_active: bool = True
 
@@ -272,7 +273,8 @@ class MaintenanceItemCreate(MaintenanceItemBase):
 class MaintenanceItemUpdate(BaseModel):
     code: Optional[str] = Field(None, max_length=64)
     name: Optional[str] = Field(None, max_length=200)
-    requirement: Optional[str] = None
+    requirement: Optional[str] = Field(None, description="方法")
+    remark: Optional[str] = Field(None, description="备注")
     standard_hours: Optional[Decimal] = None
     is_active: Optional[bool] = None
 
@@ -301,7 +303,8 @@ class MaintenanceSchemeLineBase(BaseModel):
     sort_order: int = 0
     item_code: Optional[str] = None
     item_name: Optional[str] = None
-    requirement: Optional[str] = None
+    requirement: Optional[str] = Field(None, description="方法快照")
+    remark: Optional[str] = Field(None, description="备注快照")
     standard_hours: Optional[Decimal] = None
 
 
@@ -321,7 +324,11 @@ class MaintenanceSchemeBase(BaseModel):
     code: str = Field(..., max_length=64)
     name: str = Field(..., max_length=200)
     description: Optional[str] = None
-    maintenance_type: str = Field(..., max_length=50, description="维护类型（日常保养、小修、中修、大修）")
+    maintenance_type: Optional[str] = Field(
+        None,
+        max_length=50,
+        description="维护类型（仅按时间：日常保养、月度、季度、半年度、年度）",
+    )
     cycle_type: str = Field(..., max_length=50, description="周期类型（按时间、按运行时长、按使用次数）")
     cycle_value: Optional[int] = Field(None, ge=0, description="周期值")
     cycle_unit: Optional[str] = Field(None, max_length=20, description="周期单位（天、小时、次等）")
@@ -329,16 +336,25 @@ class MaintenanceSchemeBase(BaseModel):
 
     @field_validator("maintenance_type")
     @classmethod
-    def validate_maintenance_type(cls, v: str) -> str:
-        allowed = ["日常保养", "小修", "中修", "大修"]
-        if v not in allowed:
+    def validate_maintenance_type(cls, v: Optional[str]) -> Optional[str]:
+        if v is None:
+            return v
+        text = str(v).strip()
+        if not text:
+            return None
+        from apps.kuaizhizao.constants.maintenance_scheme import EQUIPMENT_MAINTENANCE_TYPES
+
+        allowed = list(EQUIPMENT_MAINTENANCE_TYPES)
+        if text not in allowed:
             raise ValueError(f"维护类型必须是 {allowed} 之一")
-        return v
+        return text
 
     @field_validator("cycle_type")
     @classmethod
     def validate_cycle_type(cls, v: str) -> str:
-        allowed = ["按时间", "按运行时长", "按使用次数"]
+        from apps.kuaizhizao.constants.maintenance_scheme import EQUIPMENT_CYCLE_TYPES
+
+        allowed = list(EQUIPMENT_CYCLE_TYPES)
         if v not in allowed:
             raise ValueError(f"周期类型必须是 {allowed} 之一")
         return v
@@ -346,6 +362,26 @@ class MaintenanceSchemeBase(BaseModel):
 
 class MaintenanceSchemeCreate(MaintenanceSchemeBase):
     lines: Optional[List[MaintenanceSchemeLineCreate]] = None
+
+    @model_validator(mode="after")
+    def validate_cycle_settings(self) -> "MaintenanceSchemeCreate":
+        from apps.kuaizhizao.constants.maintenance_scheme import (
+            EQUIPMENT_CYCLE_TYPE_COUNT,
+            EQUIPMENT_CYCLE_TYPE_RUNTIME,
+            EQUIPMENT_CYCLE_TYPE_TIME,
+        )
+
+        if self.cycle_type == EQUIPMENT_CYCLE_TYPE_TIME:
+            if not self.maintenance_type:
+                raise ValueError("按时间保养须选择维护类型")
+        else:
+            # 运行时长/次数不走日历维护类型
+            self.maintenance_type = None
+            if self.cycle_type == EQUIPMENT_CYCLE_TYPE_RUNTIME:
+                self.cycle_unit = "小时"
+            elif self.cycle_type == EQUIPMENT_CYCLE_TYPE_COUNT:
+                self.cycle_unit = "次"
+        return self
 
 
 class MaintenanceSchemeUpdate(BaseModel):
@@ -364,20 +400,46 @@ class MaintenanceSchemeUpdate(BaseModel):
     def validate_maintenance_type(cls, v: Optional[str]) -> Optional[str]:
         if v is None:
             return v
-        allowed = ["日常保养", "小修", "中修", "大修"]
-        if v not in allowed:
+        text = str(v).strip()
+        if not text:
+            return None
+        from apps.kuaizhizao.constants.maintenance_scheme import EQUIPMENT_MAINTENANCE_TYPES
+
+        allowed = list(EQUIPMENT_MAINTENANCE_TYPES)
+        if text not in allowed:
             raise ValueError(f"维护类型必须是 {allowed} 之一")
-        return v
+        return text
 
     @field_validator("cycle_type")
     @classmethod
     def validate_cycle_type(cls, v: Optional[str]) -> Optional[str]:
         if v is None:
             return v
-        allowed = ["按时间", "按运行时长", "按使用次数"]
+        from apps.kuaizhizao.constants.maintenance_scheme import EQUIPMENT_CYCLE_TYPES
+
+        allowed = list(EQUIPMENT_CYCLE_TYPES)
         if v not in allowed:
             raise ValueError(f"周期类型必须是 {allowed} 之一")
         return v
+
+    @model_validator(mode="after")
+    def normalize_cycle_settings(self) -> "MaintenanceSchemeUpdate":
+        from apps.kuaizhizao.constants.maintenance_scheme import (
+            EQUIPMENT_CYCLE_TYPE_COUNT,
+            EQUIPMENT_CYCLE_TYPE_RUNTIME,
+            EQUIPMENT_CYCLE_TYPE_TIME,
+        )
+
+        if self.cycle_type == EQUIPMENT_CYCLE_TYPE_TIME:
+            if self.maintenance_type is not None and not str(self.maintenance_type).strip():
+                raise ValueError("按时间保养须选择维护类型")
+        elif self.cycle_type == EQUIPMENT_CYCLE_TYPE_RUNTIME:
+            self.maintenance_type = None
+            self.cycle_unit = "小时"
+        elif self.cycle_type == EQUIPMENT_CYCLE_TYPE_COUNT:
+            self.maintenance_type = None
+            self.cycle_unit = "次"
+        return self
 
 
 class MaintenanceSchemeResponse(MaintenanceSchemeBase, AuditActorFields):

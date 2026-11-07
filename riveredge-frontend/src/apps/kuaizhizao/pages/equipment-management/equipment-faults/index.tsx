@@ -470,9 +470,11 @@ const EquipmentFaultsPage: React.FC = () => {
         repair_type: values.repair_type ?? '现场维修',
         repair_description: values.repair_description ?? '',
         status: values.status ?? '进行中',
+        repairer_id: values.repairer_id,
+        repairer_name: values.repairer_name,
         attachments: normalizeDocumentAttachments(values.attachments),
       });
-      messageApi.success(t(`${P}.repairCreated`));
+      messageApi.success(t(`${P}.repairAssigned`));
       setRepairModalVisible(false);
       setRepairFault(null);
       setRepairFormInitialValues(undefined);
@@ -716,7 +718,7 @@ const EquipmentFaultsPage: React.FC = () => {
           handleCreateRepair(record);
         }}
         >
-          {t(`${P}.action.createRepair`)}
+          {t(`${P}.action.assignRepair`)}
         </Button>
       );
     }
@@ -1070,7 +1072,7 @@ const EquipmentFaultsPage: React.FC = () => {
 
       {/* 创建维修记录 Modal */}
       <FormModalTemplate
-        title={t(`${P}.repairModal`)}
+        title={t(`${P}.assignRepairModal`)}
         open={repairModalVisible}
         onClose={() => {
           setRepairModalVisible(false);
@@ -1086,6 +1088,24 @@ const EquipmentFaultsPage: React.FC = () => {
         grid={false}
       >
         <Row gutter={16}>
+          <Col span={12}>
+            <UniUserSelect
+              name="repairer_uuid"
+              label={t(`${P}.form.repairer`)}
+              placeholder={t(`${P}.form.selectRepairer`)}
+              required
+              rules={[{ required: true, message: t(`${P}.form.selectRepairer`) }]}
+              onChange={(_value, user) => {
+                const picked = Array.isArray(user) ? user[0] : user;
+                repairFormRef.current?.setFieldsValue({
+                  repairer_id: picked?.id ?? undefined,
+                  repairer_name: picked?.full_name || picked?.username || undefined,
+                });
+              }}
+            />
+            <ProFormText name="repairer_id" hidden rules={[{ required: true }]} />
+            <ProFormText name="repairer_name" hidden />
+          </Col>
           <Col span={12}>
             <ProFormDatePicker
               name="repair_date"
@@ -1233,7 +1253,7 @@ const EquipmentFaultsPage: React.FC = () => {
                   style={{ marginLeft: 8 }}
                   onClick={() => handleCreateRepair(faultDetail)}
                 >
-                  {t(`${P}.action.createRepair`)}
+                  {t(`${P}.action.assignRepair`)}
                 </Button>
               ) : null}
               {canStartMaint(faultDetail) ? (
@@ -1269,6 +1289,14 @@ const EquipmentFaultsPage: React.FC = () => {
                     key: 'repair_no',
                     label: t(`${P_REPAIR}.col.repairNo`),
                     children: linkedRepair.repair_no ?? '-',
+                  },
+                  {
+                    key: 'repairer_name',
+                    label: t(`${P_REPAIR}.col.repairerName`),
+                    children:
+                      linkedRepair.repairer_name != null && linkedRepair.repairer_name !== ''
+                        ? String(linkedRepair.repairer_name)
+                        : '-',
                   },
                   {
                     key: 'task_created_at',

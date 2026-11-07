@@ -61,6 +61,7 @@ def normalize_condition_node_data(
                 "value": item.get("value"),
                 "label": item.get("label") or "",
                 "else": bool(item.get("else")),
+                "isDefault": bool(item.get("isDefault") or item.get("is_default")),
             }
         )
     out["conditions"] = normalized_conditions
@@ -83,6 +84,7 @@ def normalize_condition_node_data(
             trimmed.append(
                 {
                     "label": str(item.get("label") or "").strip() or f"分支{i + 1}",
+                    "isDefault": bool(item.get("isDefault")),
                 }
             )
         out["conditions"] = trimmed
@@ -316,6 +318,9 @@ def validate_flow_graph(graph: Dict[str, Any]) -> None:
                     f"条件节点「{label}」出边数({len(out_edges)})与分支数({len(conditions)})不一致"
                 )
             if route_mode in ("previous_approver", "initiator"):
+                default_count = sum(1 for c in conditions if c.get("isDefault"))
+                if default_count > 1:
+                    raise ValidationError(f"条件节点「{label}」仅允许一条默认分支")
                 for i, cond in enumerate(conditions):
                     if not str(cond.get("label") or "").strip():
                         raise ValidationError(f"条件节点「{label}」分支 {i + 1} 须填写名称")

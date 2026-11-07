@@ -4646,10 +4646,72 @@ class WorkOrderService(AppBaseService[WorkOrder]):
         work_order_id: int,
         submitted_by: int,
     ) -> WorkOrderResponse:
+        """内部一键：草稿直接进入待审核或免审通过。页面提交走 commit。"""
         work_order = await self.get_by_id(tenant_id, work_order_id, raise_if_not_found=True)
         status = str(work_order.status or "").strip()
         if status not in ("draft", "草稿"):
             raise BusinessLogicError(f"当前状态不可提交审核: {status or '-'}")
+        return await self._enter_work_order_review(
+            tenant_id, work_order_id, submitted_by, work_order
+        )
+
+    async def commit_work_order(
+        self,
+        tenant_id: int,
+        work_order_id: int,
+        submitted_by: int,
+    ) -> WorkOrderResponse:
+        from apps.kuaizhizao.constants import DocumentStatus, is_submitted_status
+
+        work_order = await self.get_by_id(tenant_id, work_order_id, raise_if_not_found=True)
+        status = str(work_order.status or "").strip()
+        review = str(work_order.review_status or "").strip()
+        if status in ("draft", "草稿") and is_submitted_status(review):
+            return await self.get_work_order_by_id(tenant_id, work_order_id)
+        if status not in ("draft", "草稿") or review not in (
+            "",
+            "草稿",
+            "draft",
+            "DRAFT",
+            "已驳回",
+            "审核驳回",
+            "rejected",
+            "REJECTED",
+        ):
+            raise BusinessLogicError("仅草稿或已驳回可提交")
+        await WorkOrder.filter(tenant_id=tenant_id, id=work_order_id).update(
+            review_status=DocumentStatus.SUBMITTED,
+            review_remarks=None,
+            reviewer_id=None,
+            reviewer_name=None,
+            review_time=None,
+            updated_by=submitted_by,
+        )
+        return await self.get_work_order_by_id(tenant_id, work_order_id)
+
+    async def submit_work_order_for_review(
+        self,
+        tenant_id: int,
+        work_order_id: int,
+        submitted_by: int,
+    ) -> WorkOrderResponse:
+        from apps.kuaizhizao.constants import is_submitted_status
+
+        work_order = await self.get_by_id(tenant_id, work_order_id, raise_if_not_found=True)
+        status = str(work_order.status or "").strip()
+        if status not in ("draft", "草稿") or not is_submitted_status(work_order.review_status):
+            raise BusinessLogicError("请先提交工单，再提交审核")
+        return await self._enter_work_order_review(
+            tenant_id, work_order_id, submitted_by, work_order
+        )
+
+    async def _enter_work_order_review(
+        self,
+        tenant_id: int,
+        work_order_id: int,
+        submitted_by: int,
+        work_order: Any,
+    ) -> WorkOrderResponse:
         review = str(work_order.review_status or "").strip()
         if review == "待审核":
             return await self.get_work_order_by_id(tenant_id, work_order_id)
@@ -4836,22 +4898,37 @@ class WorkOrderService(AppBaseService[WorkOrder]):
         operator_id: int,
     ) -> WorkOrderResponse:
         work_order = await self.get_by_id(tenant_id, work_order_id, raise_if_not_found=True)
+        from apps.kuaizhizao.constants import DocumentStatus, is_submitted_status
+
         status = str(work_order.status or "").strip()
         review = str(work_order.review_status or "").strip()
-        if status not in ("draft", "草稿") or review != "待审核":
-            raise BusinessLogicError(
-                f"只能撤回待审核的草稿工单，当前: status={status or '-'}, review={review or '-'}"
+        if status not in ("draft", "草稿"):
+            raise BusinessLogicError("仅已提交可撤销提交，仅待审核可撤回审核")
+        if is_submitted_status(review):
+            await WorkOrder.filter(tenant_id=tenant_id, id=work_order_id).update(
+                review_status="草稿",
+                review_remarks=None,
+                reviewer_id=None,
+                reviewer_name=None,
+                review_time=None,
+                updated_by=operator_id,
             )
+            return await self.get_work_order_by_id(tenant_id, work_order_id)
+        if review not in ("待审核", "已提交"):
+            raise BusinessLogicError("仅已提交可撤销提交，仅待审核可撤回审核")
+
         from core.services.approval.approval_instance_service import ApprovalInstanceService
 
-        await ApprovalInstanceService.cancel_approval(
+        cancelled = await ApprovalInstanceService.cancel_approval(
             tenant_id=tenant_id,
             entity_type="work_order",
             entity_id=work_order_id,
             operator_id=operator_id,
         )
+        if not cancelled:
+            raise BusinessLogicError("撤回失败：无法取消审批流程，请重试")
         await WorkOrder.filter(tenant_id=tenant_id, id=work_order_id).update(
-            review_status="草稿",
+            review_status=DocumentStatus.SUBMITTED,
             updated_by=operator_id,
         )
         return await self.get_work_order_by_id(tenant_id, work_order_id)
@@ -4877,11 +4954,13 @@ class WorkOrderService(AppBaseService[WorkOrder]):
         audit_required = await BusinessConfigService().check_audit_required(
             tenant_id, "work_order"
         )
-        _ = resolve_revoke_to_draft_landing_phase(manual_audit_enabled=audit_required)
-
-        async def _do_revoke() -> WorkOrderResponse:
+        async def _do_revoke(*, reopened: bool = False) -> WorkOrderResponse:
+            landing = resolve_revoke_to_draft_landing_phase(
+                manual_audit_enabled=audit_required,
+                flow_reopened=reopened,
+            )
             await WorkOrder.filter(tenant_id=tenant_id, id=work_order_id).update(
-                review_status="草稿",
+                review_status="待审核" if landing == "pending" else "草稿",
                 reviewer_id=None,
                 reviewer_name=None,
                 review_time=None,

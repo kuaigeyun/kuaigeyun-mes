@@ -1447,7 +1447,9 @@ export const UniAuditModal: React.FC<UniAuditModalProps> = ({
                 {nodeDecision.label}
               </Text>
               <Text type="secondary" style={{ display: 'block', marginBottom: 8, fontSize: 12 }}>
-                {t('components.uniAudit.branchDecisionHint')}
+                {typeof nodeDecision.defaultValue === 'number'
+                  ? t('components.uniAudit.branchDecisionDefaultHint')
+                  : t('components.uniAudit.branchDecisionHint')}
               </Text>
               <Radio.Group
                 value={branchDecision === null ? undefined : branchDecision}
@@ -1462,7 +1464,9 @@ export const UniAuditModal: React.FC<UniAuditModalProps> = ({
                     ]
                 ).map((b) => (
                   <Radio.Button key={b.index} value={b.index}>
-                    {b.label}
+                    {b.isDefault
+                      ? `${b.label}（${t('pages.approval.branchDefaultMark')}）`
+                      : b.label}
                   </Radio.Button>
                 ))}
               </Radio.Group>

@@ -379,8 +379,8 @@ async def submit_requisition(
     current_user: User = Depends(get_current_user),
     tenant_id: int = Depends(get_current_tenant),
 ):
-    """提交采购申请"""
-    return await PurchaseRequisitionService().submit_requisition(
+    """草稿或已驳回变为已提交，不启动审批"""
+    return await PurchaseRequisitionService().commit_requisition(
         tenant_id=tenant_id,
         requisition_id=requisition_id,
         submitted_by=current_user.id,

@@ -51,6 +51,23 @@ export const paymentRefundService = {
 
   get: (id: number) => apiRequest<PaymentVoucher>(`${API}/${id}`, { method: 'GET' }),
 
+  commit: (id: number) =>
+    apiRequest<PaymentVoucher>(`/core/uni-audit/payment_refund/${id}/submit`, { method: 'POST' }),
+
+  submitForReview: (id: number) =>
+    apiRequest<PaymentVoucher>(`/core/uni-audit/payment_refund/${id}/submit_review`, {
+      method: 'POST',
+    }),
+
+  withdraw: (id: number) =>
+    apiRequest<PaymentVoucher>(`/core/uni-audit/payment_refund/${id}/withdraw`, { method: 'POST' }),
+
+  approve: (id: number) =>
+    apiRequest<PaymentVoucher>(`/core/uni-audit/payment_refund/${id}/approve`, { method: 'POST' }),
+
+  revoke: (id: number) =>
+    apiRequest<PaymentVoucher>(`/core/uni-audit/payment_refund/${id}/revoke`, { method: 'POST' }),
+
   confirm: (id: number) => apiRequest<PaymentVoucher>(`${API}/${id}/confirm`, { method: 'POST' }),
 
   unconfirm: (id: number) =>

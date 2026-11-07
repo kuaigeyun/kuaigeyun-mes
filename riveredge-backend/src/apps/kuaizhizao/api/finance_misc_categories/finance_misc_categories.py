@@ -36,14 +36,20 @@ async def _require_misc_category_read(
     tenant_id: int = Depends(get_current_tenant),
 ) -> AuthContext:
     host = _host_module_for_kind(kind)
+    codes = [
+        build_permission_code("kuaicaiwu", "finance-misc-category", "read"),
+        build_permission_code("kuaicaiwu", host, "read"),
+    ]
+    # 支出申请开单需拉费用类别；与支出单据并列 OR，避免仅有申请权限时 403
+    if kind == "expense":
+        codes.append(
+            build_permission_code("kuaicaiwu", "other-expense-application", "read")
+        )
     await ensure_permission_codes(
         auth,
         tenant_id,
         request,
-        [
-            build_permission_code("kuaicaiwu", "finance-misc-category", "read"),
-            build_permission_code("kuaicaiwu", host, "read"),
-        ],
+        codes,
         require_all=False,
         check_abac=False,
     )
@@ -58,14 +64,20 @@ async def _require_misc_category_create(
     tenant_id: int = Depends(get_current_tenant),
 ) -> AuthContext:
     host = _host_module_for_kind(kind)
+    codes = [
+        build_permission_code("kuaicaiwu", "finance-misc-category", "create"),
+        build_permission_code("kuaicaiwu", host, "create"),
+    ]
+    # 支出申请现场开单可快速新建类别；与支出单据并列 OR
+    if kind == "expense":
+        codes.append(
+            build_permission_code("kuaicaiwu", "other-expense-application", "create")
+        )
     await ensure_permission_codes(
         auth,
         tenant_id,
         request,
-        [
-            build_permission_code("kuaicaiwu", "finance-misc-category", "create"),
-            build_permission_code("kuaicaiwu", host, "create"),
-        ],
+        codes,
         require_all=False,
         check_abac=False,
     )

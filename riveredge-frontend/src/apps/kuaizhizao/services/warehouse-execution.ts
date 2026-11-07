@@ -1246,6 +1246,16 @@ export const warehouseApi = {
       apiRequest(`/apps/kuaizhizao/purchase-receipts/${id}/delete`, { method: 'POST' }),
     get: async (id: string) => apiRequest(`/apps/kuaizhizao/purchase-receipts/${id}`, { method: 'GET' }),
     confirm: async (id: string, data?: any) => apiRequest(`/apps/kuaizhizao/purchase-receipts/${id}/confirm`, { method: 'POST', data }),
+    commit: async (id: number) =>
+      apiRequest(`/core/uni-audit/purchase_receipt/${id}/submit`, { method: 'POST' }),
+    submitForReview: async (id: number) =>
+      apiRequest(`/core/uni-audit/purchase_receipt/${id}/submit_review`, { method: 'POST' }),
+    withdrawSubmit: async (id: number) =>
+      apiRequest(`/core/uni-audit/purchase_receipt/${id}/withdraw`, { method: 'POST' }),
+    approve: async (id: number) =>
+      apiRequest(`/core/uni-audit/purchase_receipt/${id}/approve`, { method: 'POST' }),
+    revokeApproval: async (id: number) =>
+      apiRequest(`/core/uni-audit/purchase_receipt/${id}/revoke`, { method: 'POST' }),
     withdraw: async (id: string) => apiRequest(`/apps/kuaizhizao/purchase-receipts/${id}/withdraw`, { method: 'POST' }),
     getPushBinding: async () =>
       apiRequest<{

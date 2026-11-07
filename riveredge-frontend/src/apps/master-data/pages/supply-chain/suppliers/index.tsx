@@ -11,7 +11,7 @@ import { useLocation } from 'react-router-dom';
 import { usePagePermissionResource } from '../../../../../hooks/usePagePermissionResource';
 import { useResourcePermissions } from '../../../../../hooks/useResourcePermissions';
 import { ActionType, ProColumns, ProDescriptionsItemProps } from '@ant-design/pro-components';
-import { App, Button, Descriptions, List, Modal, Popconfirm, Typography } from 'antd';
+import { App, Button, Descriptions, List, Modal, Popconfirm, Table, Typography } from 'antd';
 import { UniTable, type UniTableRequestMeta} from '../../../../../components/uni-table';
 import { useNewShortcut } from '../../../../../hooks/useNewShortcut';
 import { NEW_SHORTCUT_HINT } from '../../../../../utils/globalNewShortcut';
@@ -1245,6 +1245,38 @@ const SuppliersPage: React.FC = () => {
                   alignDescriptionColumns(detailColumnsBasic, MASTER_DATA_DETAIL_BASIC_FIELD_RANK),
                   supplierDetail,
                 )}
+              />
+            </DetailDrawerSection>
+            <DetailDrawerSection title={t('field.supplier.paymentAccounts')}>
+              <Table
+                size="small"
+                pagination={false}
+                rowKey="key"
+                locale={{ emptyText: t('common.noData') }}
+                dataSource={(supplierDetail.settlementAccounts ?? []).map((row, index) => ({
+                  ...row,
+                  key: index,
+                }))}
+                columns={[
+                  {
+                    title: t('field.partner.settlementAccountName'),
+                    dataIndex: 'accountName',
+                  },
+                  {
+                    title: t('field.partner.settlementBankName'),
+                    dataIndex: 'bankName',
+                  },
+                  {
+                    title: t('field.partner.settlementBankAccount'),
+                    dataIndex: 'bankAccount',
+                  },
+                  {
+                    title: t('field.partner.settlementAccountDefault'),
+                    dataIndex: 'isDefault',
+                    width: 72,
+                    render: (value: boolean) => (value ? t('common.yes') : ''),
+                  },
+                ]}
               />
             </DetailDrawerSection>
             <DetailDrawerSection title={t('field.partner.tabInvoice')}>

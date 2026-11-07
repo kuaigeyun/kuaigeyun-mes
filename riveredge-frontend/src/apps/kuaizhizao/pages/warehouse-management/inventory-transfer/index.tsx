@@ -48,7 +48,7 @@ import dayjs from 'dayjs';
 import { resolveListLifecycleStageFromSearch } from '../../../../../utils/listLifecycleStage';
 import DocumentAttachmentsField from '../../../components/DocumentAttachmentsField';
 import { DocumentLineUnitSelect, QuantityWithUnitDisplay } from '../../../../../components/quantity-with-unit';
-import { DocumentLineDualQuantityFormCell } from '../../../../../components/quantity-with-unit/documentLineDualQuantityColumn';
+import { buildDocumentLineDualQuantityPairColumns } from '../../../../../components/quantity-with-unit';
 import { pickDocumentLineDualQuantityFields } from '../../../../../utils/materialDualQuantity';
 import { normalizeDocumentAttachments } from '../../../utils/documentAttachments';
 import { rowActionKind, rowActionLabelKeep } from '../../../../../components/uni-action';
@@ -1693,38 +1693,16 @@ const InventoryTransferPage: React.FC = () => {
                       </AntForm.Item>
                     ),
                   },
-                  {
-                    title: t('common.quantity'),
-                    dataIndex: 'quantity',
-                    width: 180,
-                    align: 'right' as const,
-                    render: (_: unknown, __: unknown, index: number) => (
-                      <AntForm.Item
-                        noStyle
-                        shouldUpdate={(prev, curr) =>
-                          (prev as { items?: { material_id?: number }[] })?.items?.[index]?.material_id !==
-                          (curr as { items?: { material_id?: number }[] })?.items?.[index]?.material_id
-                        }
-                      >
-                        {({ getFieldValue }) => {
-                          const materialId = getFieldValue(['items', index, 'material_id']) as number | undefined;
-                          if (!formRef.current) return null;
-                          return (
-                            <DocumentLineDualQuantityFormCell
-                              form={formRef.current}
-                              listName="items"
-                              rowIndex={index}
-                              quantityField="quantity"
-                              unitField="material_unit"
-                              scenario="purchase"
-                              quantityPrecision={quantityDecimals}
-                              materialId={materialId}
-                            />
-                          );
-                        }}
-                      </AntForm.Item>
-                    ),
-                  },
+                  ...buildDocumentLineDualQuantityPairColumns({
+                    t,
+                    getForm: () => formRef.current,
+                    quantityField: 'quantity',
+                    unitField: 'material_unit',
+                    scenario: 'purchase',
+                    quantityPrecision: quantityDecimals,
+                    width: 168,
+                    columnSpread: { align: 'right' as const },
+                  }),
                 ];
                 const binCols = createTransferMode === 'bin_relocation'
                   ? [

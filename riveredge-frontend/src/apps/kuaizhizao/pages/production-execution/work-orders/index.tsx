@@ -89,9 +89,17 @@ import {
   QuestionCircleOutlined,
 } from '@ant-design/icons'
 import { UniTable, type UniTableRequestMeta } from '../../../../../components/uni-table'
+import { UniTableToolbarSwitch } from '../../../../../components/uni-table/UniTableToolbarSwitch'
 import { buildDocumentListHelpViewConfig, DOCUMENT_LIST_HELP_KEYS } from '../../../../../components/page-help-wiki'
 import { LinkedDocumentCode } from '../../../../../components/linked-document-code'
-import { UniBatchButton, UniBatchMenuButton, UniCapabilityBatchButton } from '../../../../../components/uni-batch'
+import {
+  UniBatchButton,
+  UniBatchMenuButton,
+  UniCapabilityBatchButton,
+  pickCapability,
+  runCapabilityBatchLoop,
+  type UniBatchMenuItem,
+} from '../../../../../components/uni-batch'
 import {
   UniTableStackedPrimaryCell,
   UniTableStackedLineBadge,
@@ -250,6 +258,7 @@ import {
 } from '../../../utils/documentFlowHandoff'
 import { renderDemandBusinessModeMarkerTag } from '../../../utils/businessMode'
 import dayjs from 'dayjs'
+import { isPendingReviewStatus } from '../../../constants/documentStatus'
 import CodeField from '../../../../../components/code-field'
 import { searchUserDisplay, type User } from '../../../../../services/user'
 import { displayItemsToUsers } from '../../../../../utils/userDisplay'
@@ -2057,6 +2066,120 @@ const WorkOrdersPage: React.FC = () => {
     [selectedRowKeys, workOrderListRowIndexVersion],
   )
 
+  const workOrderToolbarAuditMenus = useMemo(() => {
+    const reload = () => {
+      setSelectedRowKeys([])
+      invalidateStatistics()
+      actionRef.current?.reload()
+    }
+    const reviewOf = (row: WorkOrder) => String(row.review_status || '').trim()
+    const statusOf = (row: WorkOrder) => String(row.status || '').trim()
+    const isDraft = (row: WorkOrder) => ['draft', '草稿', 'DRAFT'].includes(statusOf(row))
+    const allowed = (row: WorkOrder, key: string) => pickCapability(row, key)?.allowed === true
+    const run = (
+      keys: React.Key[],
+      records: WorkOrder[],
+      capabilityKey: string,
+      permAllowed: boolean,
+      onRun: (id: number) => Promise<unknown>,
+      notAllowedMessage?: string,
+    ) =>
+      runCapabilityBatchLoop({
+        keys,
+        records,
+        capabilityKey,
+        permAllowed,
+        notAllowedMessage,
+        onRun,
+        onSuccess: reload,
+        message: messageApi,
+        t,
+      })
+    const submitRows = selectedWorkOrdersForBatch.filter(
+      (row) => isDraft(row) && allowed(row, 'submit'),
+    )
+    const committedRows = selectedWorkOrdersForBatch.filter(
+      (row) => isDraft(row) && reviewOf(row) === 'SUBMITTED' && allowed(row, 'withdraw_submit'),
+    )
+    const pendingRows = selectedWorkOrdersForBatch.filter((row) => {
+      const review = reviewOf(row)
+      return isDraft(row) && review !== 'SUBMITTED' && isPendingReviewStatus(review) && allowed(row, 'withdraw_submit')
+    })
+    const reviewRows = selectedWorkOrdersForBatch.filter(
+      (row) => isDraft(row) && allowed(row, 'submit_review'),
+    )
+    const approveRows = selectedWorkOrdersForBatch.filter((row) => {
+      const review = reviewOf(row)
+      return isDraft(row) && review !== 'SUBMITTED' && isPendingReviewStatus(review) && allowed(row, 'approve')
+    })
+    const revokeRows = selectedWorkOrdersForBatch.filter(
+      (row) => isDraft(row) && allowed(row, 'revoke_approval'),
+    )
+    const canSubmit = workOrderPerms.canAction?.('submit') ?? false
+    const canApprove = workOrderPerms.canAction?.('approve') ?? false
+    const canRevoke = workOrderPerms.canAction?.('revoke') ?? false
+    const none = selectedWorkOrdersForBatch.length > 0
+    const submitItems: UniBatchMenuItem[] = [
+      {
+        key: 'submit',
+        label: t('common.submit'),
+        disabled: none && !(canSubmit && submitRows.length > 0),
+        onClick: (keys) => run(keys, submitRows, 'submit', canSubmit, (id) => workOrderApi.commit(id)),
+      },
+      {
+        key: 'withdraw-submit',
+        label: t('app.kuaizhizao.workOrder.toolbar.withdrawSubmit'),
+        disabled: none && committedRows.length === 0,
+        onClick: (keys) =>
+          run(keys, committedRows, 'withdraw_submit', canSubmit, (id) => workOrderApi.withdrawSubmit(id)),
+      },
+      {
+        key: 'submit-review',
+        label: t('app.kuaizhizao.workOrder.toolbar.submitReview'),
+        disabled: none && !(canSubmit && reviewRows.length > 0),
+        onClick: (keys) =>
+          run(
+            keys,
+            reviewRows,
+            'submit_review',
+            canSubmit,
+            (id) => workOrderApi.submitForReview(id),
+            t('app.kuaizhizao.workOrder.toolbar.submitReviewNotAllowed'),
+          ),
+      },
+    ]
+    const auditItems: UniBatchMenuItem[] = [
+      {
+        key: 'approve',
+        label: t('common.audit'),
+        disabled: none && !(canApprove && approveRows.length > 0),
+        onClick: (keys) => run(keys, approveRows, 'approve', canApprove, (id) => workOrderApi.approve(id)),
+      },
+      {
+        key: 'withdraw-review',
+        label: t('app.kuaizhizao.workOrder.toolbar.withdrawReview'),
+        disabled: none && pendingRows.length === 0,
+        onClick: (keys) =>
+          run(keys, pendingRows, 'withdraw_submit', canSubmit, (id) => workOrderApi.withdrawSubmit(id)),
+      },
+      {
+        key: 'revoke',
+        label: t('app.kuaizhizao.workOrder.toolbar.revoke'),
+        disabled: none && !(canRevoke && revokeRows.length > 0),
+        onClick: (keys) =>
+          run(keys, revokeRows, 'revoke_approval', canRevoke, (id) => workOrderApi.revokeApproval(id)),
+      },
+    ]
+    return { submitItems, auditItems }
+  }, [
+    actionRef,
+    invalidateStatistics,
+    messageApi,
+    selectedWorkOrdersForBatch,
+    t,
+    workOrderPerms,
+  ])
+
   const {
     customFields: workOrderListCustomFields,
     generateCustomFieldColumns: generateWorkOrderCustomFieldColumns,
@@ -2453,6 +2576,7 @@ const WorkOrdersPage: React.FC = () => {
   const [isEdit, setIsEdit] = useState(false)
   const [currentWorkOrder, setCurrentWorkOrder] = useState<WorkOrder | null>(null)
   const formRef = useRef<any>(null)
+  const commitAfterSaveRef = useRef(false)
   /** 编辑工单打开时的工艺路线 ID，用于识别换路线后须全量替换工序行 */
   const editInitialProcessRouteIdRef = useRef<number | null>(null)
   const workOrderPlannedDatesLocked = useMemo(
@@ -3792,6 +3916,87 @@ const WorkOrdersPage: React.FC = () => {
       }, 100)
     } catch (error) {
       messageApi.error('获取工单详情失败')
+    }
+  }
+
+  const handleCopySelectedWorkOrder = async () => {
+    const source = selectedWorkOrdersForBatch.length === 1 ? selectedWorkOrdersForBatch[0] : null
+    if (source?.id == null) {
+      messageApi.warning(t('app.kuaizhizao.workOrder.selectToCopy'))
+      return
+    }
+    try {
+      const detail = await workOrderApi.get(String(source.id))
+      setIsEdit(false)
+      setCurrentWorkOrder(null)
+      editInitialProcessRouteIdRef.current = null
+      setCreateWorkOrderMode('normal')
+      setProductionMode(detail.production_mode || 'MTS')
+      setModalVisible(true)
+      const operations = await workOrderApi.getOperations(String(source.id))
+      setSelectedOperations(
+        (operations || []).map((op: any) => ({
+          operation_id: op.operation_id,
+          operation_code: op.operation_code || op.operationCode,
+          operation_name: op.operation_name || op.operationName,
+          sequence: op.sequence ?? 0,
+          status: 'pending',
+          completed_quantity: 0,
+          has_reporting: false,
+          is_node_operation: op.is_node_operation ?? op.isNodeOperation ?? false,
+          reporting_type: op.reporting_type ?? op.reportingType ?? 'quantity',
+          over_report_mode: op.over_report_mode ?? op.overReportMode ?? 'none',
+          over_report_value: Number(op.over_report_value ?? op.overReportValue ?? 0) || 0,
+          workshop_id: op.workshop_id,
+          workshop_name: op.workshop_name,
+          work_center_id: op.work_center_id,
+          work_center_name: op.work_center_name,
+          standard_time: op.standard_time,
+          setup_time: op.setup_time,
+          remarks: op.remarks,
+        })),
+      )
+      let productMaterial: Material | null = null
+      if (detail.product_id) {
+        const mats = await resolveMaterialFormReference(KUAIZHIZAO_DOC_HOST.workOrder, [detail.product_id])
+        productMaterial = mats[0] ?? null
+        setFormProductMaterial(productMaterial)
+        if (productMaterial) mergeProductCache([productMaterial])
+      } else {
+        setFormProductMaterial(null)
+      }
+      window.setTimeout(() => {
+        const mode = detail.production_mode || 'MTS'
+        formRef.current?.setFieldsValue({
+          name: detail.name,
+          product_id: detail.product_id,
+          product_code: detail.product_code,
+          product_name: detail.product_name,
+          quantity: productMaterial
+            ? (Number(detail.quantity) || undefined)
+            : resolveWorkOrderFormQuantity(detail, 'quantity', productMaterial),
+          production_mode: mode,
+          variant_attributes: detail.variant_attributes != null
+            ? (typeof detail.variant_attributes === 'string'
+              ? detail.variant_attributes
+              : JSON.stringify(detail.variant_attributes, null, 2))
+            : undefined,
+          workshop_id: detail.workshop_id,
+          workshop_name: detail.workshop_name,
+          work_center_id: detail.work_center_id,
+          work_center_name: detail.work_center_name,
+          priority: detail.priority,
+          planned_start_date: detail.planned_start_date ? dayjs(detail.planned_start_date) : dayjs(),
+          planned_end_date: detail.planned_end_date ? dayjs(detail.planned_end_date) : undefined,
+          allow_operation_jump: detail.allow_operation_jump ?? false,
+          process_route_id: (detail as any).process_route_id ?? (detail as any).processRouteId,
+          over_report_mode: (detail as any).over_report_mode ?? (detail as any).overReportMode ?? 'none',
+          over_report_value: Number((detail as any).over_report_value ?? (detail as any).overReportValue ?? 0) || 0,
+          remarks: detail.remarks,
+        })
+      }, 100)
+    } catch (error: unknown) {
+      messageApi.error(getApiErrorMessage(error, t('common.loadFailed')))
     }
   }
 
@@ -5422,6 +5627,8 @@ const WorkOrdersPage: React.FC = () => {
    * 处理提交表单（创建/更新）
    */
   const handleSubmit = async (values: any): Promise<void> => {
+    const shouldCommit = commitAfterSaveRef.current
+    commitAfterSaveRef.current = false
     try {
       const { customData, standardValues } = extractWorkOrderFormValues(values)
       Object.keys(values).forEach((key) => {
@@ -5680,9 +5887,14 @@ const WorkOrdersPage: React.FC = () => {
             prev && Number(prev.id) === editedWoId ? { ...prev, ...orPatch } : prev,
           )
         }
-        messageApi.success('工单更新成功')
         if (currentWorkOrder.id != null) {
           await saveWorkOrderCustomFieldValues(currentWorkOrder.id, customData)
+        }
+        if (shouldCommit && currentWorkOrder.id != null) {
+          await workOrderApi.commit(Number(currentWorkOrder.id))
+          messageApi.success(t('app.kuaizhizao.workOrder.committed'))
+        } else {
+          messageApi.success('工单更新成功')
         }
       } else {
         if (!values.enable_production_tracking) {
@@ -5719,9 +5931,28 @@ const WorkOrdersPage: React.FC = () => {
           created?.serial_split_child_count && created.serial_split_child_count > 0
             ? `，已按序列号拆分为 ${created.serial_split_child_count} 张子工单`
             : ''
-        messageApi.success(`工单创建成功！系统已自动匹配工艺路线并生成工序单${childHint}`)
         if (created?.id != null) {
           await saveWorkOrderCustomFieldValues(created.id, customData)
+        }
+        if (shouldCommit) {
+          if (created?.id == null) {
+            messageApi.error(t('common.operationFailed'))
+            return
+          }
+          try {
+            await workOrderApi.commit(Number(created.id))
+          } catch (error: unknown) {
+            setIsEdit(true)
+            setCurrentWorkOrder(created)
+            messageApi.error(getApiErrorMessage(error, t('common.operationFailed')))
+            actionRef.current?.reload()
+            return
+          }
+          messageApi.success(t('app.kuaizhizao.workOrder.committed'))
+        } else {
+          messageApi.success(`工单创建成功！系统已自动匹配工艺路线并生成工序单${childHint}`)
+        }
+        if (created?.id != null) {
           const linked = await completeDeliveryNodeDocumentLinkIfPending({
             docType: 'work_order',
             docId: Number(created.id),
@@ -8363,25 +8594,6 @@ const WorkOrdersPage: React.FC = () => {
             >
               {t('common.edit')}
             </Button>
-            {workOrderAuditEnabled ? (
-              <UniWorkflowActions
-                {...rowActionKind('skip')}
-                key="wo-workflow"
-                record={record}
-                entityName={t('app.kuaizhizao.workOrder.entityName')}
-                {...WORK_ORDER_WORKFLOW_PROPS}
-                theme="link"
-                size="small"
-                onSuccess={() => {
-                  void handleWorkOrderAuditSuccess()
-                }}
-                confirmMessages={{
-                  submit: isManualAuditEnabled(record.audit)
-                    ? t('app.kuaizhizao.workOrder.submitConfirmAudit')
-                    : t('app.kuaizhizao.workOrder.submitConfirmAuto'),
-                }}
-              />
-            ) : null}
             {isDraft && (record.capabilities?.release?.allowed ?? true) ? (
               <Button
                 {...rowActionKind('release')}
@@ -8510,12 +8722,12 @@ const WorkOrdersPage: React.FC = () => {
 
   const workOrderHighlightOverdueToolbar = useMemo(
     () => (
-      <Space key="highlight-overdue-switch" align="center">
-        <Switch checked={highlightPlannedEndOverdue} onChange={setHighlightPlannedEndOverdue} />
-        <span className="uni-table-toolbar-plain-label">
-          {t('app.kuaizhizao.workOrder.highlightOverdue')}
-        </span>
-      </Space>
+      <UniTableToolbarSwitch
+        key="highlight-overdue-switch"
+        checked={highlightPlannedEndOverdue}
+        onChange={setHighlightPlannedEndOverdue}
+        label={t('app.kuaizhizao.workOrder.highlightOverdue')}
+      />
     ),
     [highlightPlannedEndOverdue, t],
   )
@@ -8724,6 +8936,7 @@ const WorkOrdersPage: React.FC = () => {
           })}
           onRowSelectionChange={setSelectedRowKeys}
           showDeleteButton
+          deleteButtonText={t('common.delete')}
           showImportButton={true}
           onImport={handleListImport}
           importHeaders={workOrderImportTemplate.importHeaders}
@@ -8883,18 +9096,27 @@ const WorkOrdersPage: React.FC = () => {
               createIcon={<PlusOutlined />}
               createLabel={t('app.kuaizhizao.workOrder.actionCreateWorkOrder')}
               onCreate={handleCreate}
-              menuItems={buildKuaizhizaoPullCreateMenuItems(t, [
+              menuItems={[
+                ...buildKuaizhizaoPullCreateMenuItems(t, [
+                  {
+                    key: 'pull-from-demand-computation',
+                    actionKey: 'work_order.pull_from_demand_computation',
+                    onClick: pullFromComputationQuery.openModal,
+                  },
+                  {
+                    key: 'pull-from-sales-order',
+                    actionKey: 'work_order.pull_from_sales_order',
+                    onClick: pullFromSalesOrderQuery.openModal,
+                  },
+                ]),
+                { type: 'divider', key: 'copy-selected-divider' },
                 {
-                  key: 'pull-from-demand-computation',
-                  actionKey: 'work_order.pull_from_demand_computation',
-                  onClick: pullFromComputationQuery.openModal,
+                  key: 'copy-selected',
+                  label: t('app.kuaizhizao.workOrder.copySelectedCreate'),
+                  disabled: selectedWorkOrdersForBatch.length !== 1,
+                  onClick: () => void handleCopySelectedWorkOrder(),
                 },
-                {
-                  key: 'pull-from-sales-order',
-                  actionKey: 'work_order.pull_from_sales_order',
-                  onClick: pullFromSalesOrderQuery.openModal,
-                },
-              ])}
+              ]}
             />,
             <UniPushToolbarButton
               key={`work-order-push-${selectedWorkOrderForToolbarPush?.id ?? 'none'}`}
@@ -8912,6 +9134,18 @@ const WorkOrdersPage: React.FC = () => {
                 'push-finished-goods-inbound': 'finished_goods_receipt',
                 'push-production-return-inbound': 'production_return',
               }}
+            />,
+            <UniBatchMenuButton
+              key="work-order-submit"
+              selectedRowKeys={selectedRowKeys}
+              menuItems={workOrderToolbarAuditMenus.submitItems}
+              buttonText={t('common.submit')}
+            />,
+            <UniBatchMenuButton
+              key="work-order-audit"
+              selectedRowKeys={selectedRowKeys}
+              menuItems={workOrderToolbarAuditMenus.auditItems}
+              buttonText={t('components.uniAction.audit')}
             />,
           ]}
           toolBarActionsAfterDelete={workOrderToolBarActionsAfterDelete}
@@ -9847,6 +10081,7 @@ const WorkOrdersPage: React.FC = () => {
         open={modalVisible}
         loading={modalDataLoading}
         onClose={() => {
+          commitAfterSaveRef.current = false
           setModalVisible(false)
           setCurrentWorkOrder(null)
           setCreateWorkOrderMode('normal')
@@ -9865,6 +10100,27 @@ const WorkOrdersPage: React.FC = () => {
         width={MODAL_CONFIG.LARGE_WIDTH}
         formRef={formRef}
         grid
+        extraFooterAfter={
+          createWorkOrderMode !== 'peer_group'
+          && (
+            !isEdit
+            || (
+              ['', 'draft', '草稿', 'DRAFT'].includes(String(currentWorkOrder?.status || '').trim())
+              && ['', '草稿', 'draft', 'DRAFT', '已驳回', '审核驳回', 'rejected', 'REJECTED'].includes(
+                String(currentWorkOrder?.review_status || '').trim(),
+              )
+            )
+          ) ? (
+            <Button
+              onClick={() => {
+                commitAfterSaveRef.current = true
+                void formRef.current?.submit?.()
+              }}
+            >
+              {t('common.submit')}
+            </Button>
+          ) : null
+        }
       >
         {!isEdit ? (
           <>

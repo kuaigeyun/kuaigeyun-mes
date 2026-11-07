@@ -52,7 +52,7 @@ import {
   registerMaterialsForUnitSelect,
 } from '../../../../../components/material-unit-select';
 import { DocumentLineUnitSelect } from '../../../../../components/quantity-with-unit';
-import { DocumentLineDualQuantityFormCell } from '../../../../../components/quantity-with-unit/documentLineDualQuantityColumn';
+import { buildDocumentLineDualQuantityPairColumns } from '../../../../../components/quantity-with-unit';
 import { pickDocumentLineDualQuantityFields } from '../../../../../utils/materialDualQuantity';
 import { DictionarySelect } from '../../../../../components/dictionary-select';
 import { UniTableDetail } from '../../../../../components/uni-table-detail';
@@ -3582,42 +3582,21 @@ const QuotationsPage: React.FC = () => {
                           </Form.Item>
                         ),
                       },
-                      {
-                        title: t('common.quantity'),
-                        dataIndex: 'quote_quantity',
-                        width: 192,
-                        ...QUOTATION_DETAIL_NUM_COL,
-                        render: (_: unknown, __: unknown, index: number) => (
-                          <Form.Item
-                            noStyle
-                            shouldUpdate={(prev: any, curr: any) =>
-                              prev?.items?.[index]?.material_id !== curr?.items?.[index]?.material_id
-                            }
-                          >
-                            {({ getFieldValue: gf }) => {
-                              const materialId = gf(['items', index, 'material_id']);
-                              if (!formRef.current) return null;
-                              return (
-                                <DocumentLineDualQuantityFormCell
-                                  form={formRef.current}
-                                  listName="items"
-                                  rowIndex={index}
-                                  quantityField="quote_quantity"
-                                  unitField="material_unit"
-                                  scenario="sale"
-                                  quantityPrecision={quantityDecimals}
-                                  materialId={materialId}
-                                  onAfterQuantityChange={() => {
-                                    void repriceUnlockedSalesDocumentLineIfNeeded(formRef.current, index, {
-                                      asOfField: 'quotation_date',
-                                    });
-                                  }}
-                                />
-                              );
-                            }}
-                          </Form.Item>
-                        ),
-                      },
+                      ...buildDocumentLineDualQuantityPairColumns({
+                        t,
+                        getForm: () => formRef.current,
+                        quantityField: 'quote_quantity',
+                        unitField: 'material_unit',
+                        scenario: 'sale',
+                        quantityPrecision: quantityDecimals,
+                        width: 168,
+                        columnSpread: QUOTATION_DETAIL_NUM_COL,
+                        onAfterQuantityChange: (index) => {
+                          void repriceUnlockedSalesDocumentLineIfNeeded(formRef.current, index, {
+                            asOfField: 'quotation_date',
+                          });
+                        },
+                      }),
                       {
                         title: t('app.kuaizhizao.sales.isGift'),
                         dataIndex: 'is_gift',

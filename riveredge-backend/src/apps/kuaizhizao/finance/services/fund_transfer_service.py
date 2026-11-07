@@ -151,6 +151,7 @@ class FundTransferService(AppBaseService[FundTransfer]):
             "amount": Decimal(str(amount)),
             "currency": cur,
             "status": "Draft",
+            "review_status": "草稿",
             "notes": notes,
             "attachments": attachments,
         }
@@ -172,6 +173,11 @@ class FundTransferService(AppBaseService[FundTransfer]):
             raise NotFoundError(f"资金调拨单不存在: {transfer_id}")
         if row.status != "Draft":
             raise ValidationError("仅草稿状态可编辑")
+        from apps.kuaizhizao.finance.services.fund_transfer_audit_service import (
+            assert_fund_transfer_review_editable,
+        )
+
+        assert_fund_transfer_review_editable(row)
 
         transfer_type = str(data.get("transfer_type", row.transfer_type) or row.transfer_type)
         from_id = data.get("from_bank_account_id", row.from_bank_account_id)
@@ -336,7 +342,7 @@ class FundTransferService(AppBaseService[FundTransfer]):
         await self._posting.unpost(
             tenant_id, transfer_id, operator_id=getattr(operator, "id", None)
         )
-        payload: dict = {"status": "Draft"}
+        payload: dict = {"status": "Draft", "review_status": "草稿"}
         apply_update_audit(payload, operator)
         await FundTransfer.filter(
             tenant_id=tenant_id, id=int(transfer_id), deleted_at__isnull=True

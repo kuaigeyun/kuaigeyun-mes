@@ -34,7 +34,12 @@ class OtherIncome(BaseModel):
     status = fields.CharField(
         max_length=20,
         default="Draft",
-        description="Draft/PendingReview/Approved/Rejected/Confirmed/Cancelled",
+        description="业务状态：Draft/Confirmed/Cancelled（审核见 review_status）",
+    )
+    review_status = fields.CharField(
+        max_length=20,
+        default="草稿",
+        description="审核状态：草稿/SUBMITTED/待审核/已审核/已驳回",
     )
     reviewer_id = fields.IntField(null=True, description="审核人ID")
     reviewer_name = fields.CharField(max_length=100, null=True, description="审核人")
@@ -102,7 +107,12 @@ class OtherExpense(BaseModel):
     status = fields.CharField(
         max_length=20,
         default="Draft",
-        description="Draft/PendingReview/Approved/Rejected/Confirmed/Cancelled",
+        description="业务状态：Draft/Confirmed/Cancelled（审核见 review_status）",
+    )
+    review_status = fields.CharField(
+        max_length=20,
+        default="草稿",
+        description="审核状态：草稿/SUBMITTED/待审核/已审核/已驳回",
     )
     reviewer_id = fields.IntField(null=True, description="审核人ID")
     reviewer_name = fields.CharField(max_length=100, null=True, description="审核人")

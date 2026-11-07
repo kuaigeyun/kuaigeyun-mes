@@ -12,6 +12,7 @@ import {
 } from '../../../../../components/uni-action';
 import { ActionConfirmPopconfirm } from '../../../../../components/action-confirm';
 import { ActionType, ProColumns } from '@ant-design/pro-components';
+import type { ProFormInstance } from '@ant-design/pro-components';
 import { App, Button, Modal, Typography, Spin, Alert, Table, Empty, Form } from 'antd';
 import { ModalForm, ProForm, ProFormDatePicker, ProFormDigit, ProFormSelect, ProFormText, ProFormTextArea } from '@ant-design/pro-components';
 import { PlusOutlined } from '@ant-design/icons';
@@ -19,7 +20,14 @@ import { apiRequest } from '../../../../../services/api';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { UniTable } from '../../../../../components/uni-table';
-import { UniBatchMenuButton } from '../../../../../components/uni-batch';
+import {
+  UniBatchMenuButton,
+  pickCapability,
+  runCapabilityBatchLoop,
+  type UniBatchMenuItem,
+} from '../../../../../components/uni-batch';
+import { isPendingReviewStatus } from '../../../constants/documentStatus';
+import { useSubmitShortcut } from '../../../../../hooks/useSubmitShortcut';
 import { UniLifecycle } from '../../../../../components/uni-lifecycle';
 import { DetailDrawerActions, ListPageTemplate, MODAL_CONFIG } from '../../../../../components/layout-templates';
 import { getApiErrorMessage } from '../../../../../utils/errorHandler';
@@ -102,11 +110,33 @@ import { loadFinancePullCandidatePage } from '../shared/loadFinancePullCandidate
 const R = 'app.kuaicaiwu.receipt';
 const RECEIPT_RESOURCE = 'kuaicaiwu:receipt';
 
+function receiptReviewRaw(record: ReceiptVoucher): string {
+  return String(record.review_status || '').trim();
+}
+
+function receiptReviewEditable(record: ReceiptVoucher): boolean {
+  const raw = receiptReviewRaw(record);
+  return raw === '' || raw === '草稿' || raw === 'draft' || raw === '驳回' || raw === 'rejected' || raw === '已驳回';
+}
+
+function receiptReviewApproved(record: ReceiptVoucher): boolean {
+  return record.audit?.phase === 'approved';
+}
+
 const ReceiptsPage: React.FC = () => {
   const actionRef = useRef<ActionType>();
   const lastListParamsRef = useRef<Record<string, string | number | boolean | undefined>>({});
   const [createModalVisible, setCreateModalVisible] = useState(false);
+  const [createSeed, setCreateSeed] = useState<Record<string, unknown> | undefined>();
   const [editingRecord, setEditingRecord] = useState<ReceiptVoucher | null>(null);
+  const commitAfterSaveRef = useRef(false);
+  const createFormRef = useRef<ProFormInstance>();
+  const editFormRef = useRef<ProFormInstance>();
+  useSubmitShortcut(() => {
+    commitAfterSaveRef.current = false;
+    if (createModalVisible) createFormRef.current?.submit();
+    else editFormRef.current?.submit();
+  }, createModalVisible || Boolean(editingRecord));
   const [pullPreviewOpen, setPullPreviewOpen] = useState(false);
   const [pullPreviewLoading, setPullPreviewLoading] = useState(false);
   const [pullPreviewData, setPullPreviewData] = useState<ReceiptPullPreview | null>(null);
@@ -245,8 +275,22 @@ const ReceiptsPage: React.FC = () => {
           getApiErrorMessage(linkError, t('app.kuaicaiwu.notes.linkFailed')),
         );
       }
-      messageApi.success(t(`${R}.createSuccess`));
+      if (commitAfterSaveRef.current) {
+        try {
+          await receiptService.commitReceipt(created.id);
+          messageApi.success(t(`${R}.toolbar.submitted`));
+        } catch (commitError) {
+          messageApi.error(getApiErrorMessage(commitError, t('common.operationFailed')));
+          setCreateModalVisible(false);
+          setCreateSeed(undefined);
+          actionRef.current?.reload();
+          return false;
+        }
+      } else {
+        messageApi.success(t(`${R}.createSuccess`));
+      }
       setCreateModalVisible(false);
+      setCreateSeed(undefined);
       actionRef.current?.reload();
     } catch (error) {
       messageApi.error(getApiErrorMessage(error, t('common.createFailed')));
@@ -558,7 +602,12 @@ const ReceiptsPage: React.FC = () => {
         notes: values.notes,
         attachments: normalizeDocumentAttachments(values.attachments),
       });
-      messageApi.success(t('common.updateSuccess'));
+      if (commitAfterSaveRef.current) {
+        await receiptService.commitReceipt(editingRecord.id);
+        messageApi.success(t(`${R}.toolbar.submitted`));
+      } else {
+        messageApi.success(t('common.updateSuccess'));
+      }
       setEditingRecord(null);
       actionRef.current?.reload();
       refreshOpenDetail();
@@ -707,6 +756,119 @@ const ReceiptsPage: React.FC = () => {
     });
     setSelectedRowKeys([]);
   };
+
+  const receiptToolbarAuditMenus = useMemo(() => {
+    const selected = tableRowsRef.current.filter((row) => selectedRowKeys.includes(row.id));
+    const reviewOf = (row: ReceiptVoucher) => receiptReviewRaw(row);
+    const allowed = (row: ReceiptVoucher, key: string) => pickCapability(row, key)?.allowed === true;
+    const run = (
+      records: ReceiptVoucher[],
+      capabilityKey: string,
+      permAllowed: boolean,
+      onRun: (id: number) => Promise<unknown>,
+      notAllowedMessage?: string,
+    ) =>
+      runCapabilityBatchLoop({
+        keys: records.map((row) => Number(row.id)),
+        records,
+        capabilityKey,
+        permAllowed,
+        notAllowedMessage,
+        onRun,
+        onSuccess: () => {
+          setSelectedRowKeys([]);
+          actionRef.current?.reload();
+        },
+        message: messageApi,
+        t,
+      });
+    const submitItems: UniBatchMenuItem[] = [
+      {
+        key: 'submit',
+        label: t('common.submit'),
+        disabled: !selected.some((row) => allowed(row, 'submit')),
+        onClick: () =>
+          run(
+            selected.filter((row) => allowed(row, 'submit')),
+            'submit',
+            Boolean(receiptPerms.canAction?.('submit')),
+            (id) => receiptService.commitReceipt(id),
+          ),
+      },
+      {
+        key: 'withdraw-submit',
+        label: t(`${R}.toolbar.withdrawSubmit`),
+        disabled: !selected.some((row) => reviewOf(row) === 'SUBMITTED' && allowed(row, 'withdraw_submit')),
+        onClick: () =>
+          run(
+            selected.filter((row) => reviewOf(row) === 'SUBMITTED' && allowed(row, 'withdraw_submit')),
+            'withdraw_submit',
+            Boolean(receiptPerms.canAction?.('submit')),
+            (id) => receiptService.withdrawReceipt(id),
+          ),
+      },
+      {
+        key: 'submit-review',
+        label: t(`${R}.toolbar.submitReview`),
+        disabled: !selected.some((row) => reviewOf(row) === 'SUBMITTED' && allowed(row, 'submit_review')),
+        onClick: () =>
+          run(
+            selected.filter((row) => reviewOf(row) === 'SUBMITTED' && allowed(row, 'submit_review')),
+            'submit_review',
+            Boolean(receiptPerms.canAction?.('submit')),
+            (id) => receiptService.submitReceiptForReview(id),
+            t(`${R}.toolbar.submitReviewNotAllowed`),
+          ),
+      },
+    ];
+    const auditItems: UniBatchMenuItem[] = [
+      {
+        key: 'approve',
+        label: t('components.uniAction.audit'),
+        disabled: !selected.some(
+          (row) => reviewOf(row) !== 'SUBMITTED' && isPendingReviewStatus(reviewOf(row)) && allowed(row, 'approve'),
+        ),
+        onClick: () =>
+          run(
+            selected.filter(
+              (row) => reviewOf(row) !== 'SUBMITTED' && isPendingReviewStatus(reviewOf(row)) && allowed(row, 'approve'),
+            ),
+            'approve',
+            Boolean(receiptPerms.canAction?.('approve') || receiptPerms.canAction?.('audit')),
+            (id) => receiptService.approveReceipt(id),
+          ),
+      },
+      {
+        key: 'withdraw-review',
+        label: t(`${R}.toolbar.withdrawReview`),
+        disabled: !selected.some(
+          (row) => reviewOf(row) !== 'SUBMITTED' && isPendingReviewStatus(reviewOf(row)) && allowed(row, 'withdraw_submit'),
+        ),
+        onClick: () =>
+          run(
+            selected.filter(
+              (row) => reviewOf(row) !== 'SUBMITTED' && isPendingReviewStatus(reviewOf(row)) && allowed(row, 'withdraw_submit'),
+            ),
+            'withdraw_submit',
+            Boolean(receiptPerms.canAction?.('submit')),
+            (id) => receiptService.withdrawReceipt(id),
+          ),
+      },
+      {
+        key: 'revoke',
+        label: t(`${R}.toolbar.revoke`),
+        disabled: !selected.some((row) => allowed(row, 'revoke_approval')),
+        onClick: () =>
+          run(
+            selected.filter((row) => allowed(row, 'revoke_approval')),
+            'revoke_approval',
+            Boolean(receiptPerms.canAction?.('revoke')),
+            (id) => receiptService.revokeReceipt(id),
+          ),
+      },
+    ];
+    return { submitItems, auditItems };
+  }, [selectedRowKeys, t, messageApi, receiptPerms]);
 
   const batchMenuItems = useMemo(() => [
     {
@@ -916,10 +1078,12 @@ const ReceiptsPage: React.FC = () => {
         const acts: React.ReactNode[] = [
           <Button key="det" {...rowActionKind('read')} onClick={() => openDetail(record)} />,
         ];
-        if (record.status === 'Draft' && receiptPerms.canAction?.('audit')) {
+        if (record.status === 'Draft' && receiptReviewApproved(record) && receiptPerms.canAction?.('audit')) {
           acts.push(
             <ActionConfirmPopconfirm title={t(`${R}.confirmTitle`)} description={t(`${R}.confirmContent`, { code: record.receipt_code })} onConfirm={() => executeConfirm(record)}>
-              <Button key="cf" {...rowActionKind('audit')} onClick={(e) => e.stopPropagation()} />
+              <Button key="cf" {...rowActionKind('audit')} {...rowActionLabelKeep()} onClick={(e) => e.stopPropagation()}>
+                {t(`${R}.confirmAction`)}
+              </Button>
             </ActionConfirmPopconfirm>,
           );
         }
@@ -977,7 +1141,7 @@ const ReceiptsPage: React.FC = () => {
             </Button>,
           );
         }
-        if (record.status === 'Draft' && receiptPerms.canUpdate) {
+        if (record.status === 'Draft' && receiptReviewEditable(record) && receiptPerms.canUpdate) {
           acts.push(
             <Button key="ed" {...rowActionKind('update')} onClick={() => openEdit(record)} />,
           );
@@ -993,7 +1157,9 @@ const ReceiptsPage: React.FC = () => {
               description={t(`${R}.unconfirmContent`, { code: record.receipt_code })}
               onConfirm={() => executeUnconfirm(record)}
             >
-              <Button key="uc" {...rowActionKind('revoke')} onClick={(e) => e.stopPropagation()} />
+              <Button key="uc" {...rowActionKind('revoke')} {...rowActionLabelKeep()} onClick={(e) => e.stopPropagation()}>
+                {t(`${R}.unconfirm`)}
+              </Button>
             </ActionConfirmPopconfirm>,
           );
         }
@@ -1005,14 +1171,16 @@ const ReceiptsPage: React.FC = () => {
         ) {
           acts.push(
             <ActionConfirmPopconfirm title={t(`${R}.voidTitle`)} description={t(`${R}.voidContent`, { code: record.receipt_code })} onConfirm={() => executeCancel(record)}>
-              <Button key="ca" {...rowActionKind('revoke')} onClick={(e) => e.stopPropagation()} />
+              <Button key="ca" {...rowActionKind('revoke')} {...rowActionLabelKeep()} onClick={(e) => e.stopPropagation()}>
+                {t(`${R}.voidAction`)}
+              </Button>
             </ActionConfirmPopconfirm>,
           );
         }
         if (
           canCorrectFinanceVoucher(record) &&
           receiptPerms.canDelete &&
-          (record.status === 'Draft' || record.status === 'Cancelled' || record.status === 'Confirmed')
+          ((record.status === 'Draft' && receiptReviewEditable(record)) || record.status === 'Cancelled' || record.status === 'Confirmed')
         ) {
           acts.push(
             <ActionConfirmPopconfirm title={t(`${R}.deleteTitle`)} description={t(`${R}.deleteContent`, { code: record.receipt_code })} okType="danger" onConfirm={() => executeDelete(record)}>
@@ -1046,8 +1214,22 @@ const ReceiptsPage: React.FC = () => {
         createButtonText={t(`${R}.createTitle`)}
         onCreate={() => setCreateModalVisible(true)}
         showDeleteButton
-        deleteButtonText={t('common.batchDelete')}
+        deleteButtonText={t('common.delete')}
         onDelete={handleBatchDelete}
+        toolBarActions={[
+          <UniBatchMenuButton
+            key="receipt-submit"
+            selectedRowKeys={selectedRowKeys}
+            buttonText={t('common.submit')}
+            menuItems={receiptToolbarAuditMenus.submitItems}
+          />,
+          <UniBatchMenuButton
+            key="receipt-audit"
+            selectedRowKeys={selectedRowKeys}
+            buttonText={t('components.uniAction.audit')}
+            menuItems={receiptToolbarAuditMenus.auditItems}
+          />,
+        ]}
         deleteConfirmTitle={t('app.kuaicaiwu.common.confirmBatchDelete')}
         deleteConfirmDescription={(count) => t(`${R}.deleteConfirm`, { count })}
         toolBarActionsAfterDelete={[
@@ -1063,14 +1245,40 @@ const ReceiptsPage: React.FC = () => {
             compactKey="create-receipt-with-pull"
             createIcon={<PlusOutlined />}
             createLabel={t(`${R}.createTitle`)}
-            onCreate={() => setCreateModalVisible(true)}
-            menuItems={buildKuaicaiwuPullCreateMenuItems([
+            onCreate={() => {
+              setCreateSeed(undefined);
+              setCreateModalVisible(true);
+            }}
+            menuItems={[
+              ...buildKuaicaiwuPullCreateMenuItems([
+                {
+                  key: 'pull-from-receivable',
+                  actionKey: 'receipt.pull_from_receivable',
+                  onClick: pullFromReceivableQuery.openModal,
+                },
+              ]),
+              { key: 'copy-divider', type: 'divider' },
               {
-                key: 'pull-from-receivable',
-                actionKey: 'receipt.pull_from_receivable',
-                onClick: pullFromReceivableQuery.openModal,
+                key: 'copy-selected',
+                label: t(`${R}.copySelectedCreate`),
+                disabled: selectedRowKeys.length !== 1,
+                onClick: () => {
+                  const row = tableRowsRef.current.find((item) => selectedRowKeys.includes(item.id));
+                  if (!row) return;
+                  setCreateSeed({
+                    customer_id: row.customer_id,
+                    total_amount: row.total_amount,
+                    receipt_date: dayjs(),
+                    payment_method: row.payment_method,
+                    settlement_type: row.settlement_type || 'normal',
+                    bank_account_id: row.bank_account_id,
+                    bank_account: row.bank_account,
+                    notes: row.notes,
+                  });
+                  setCreateModalVisible(true);
+                },
               },
-            ])}
+            ]}
           />,
         ]}
         request={async (params, sort, _filter, searchFormValues) => {
@@ -1273,10 +1481,40 @@ const ReceiptsPage: React.FC = () => {
       </Modal>
 
       <ModalForm
+        key={createSeed ? 'create-receipt-copy' : 'create-receipt'}
+        formRef={createFormRef}
         title={t(`${R}.createTitle`)}
         open={createModalVisible}
-        onOpenChange={setCreateModalVisible}
+        initialValues={createSeed}
+        onOpenChange={(open) => {
+          setCreateModalVisible(open);
+          if (!open) setCreateSeed(undefined);
+        }}
         onFinish={handleCreate}
+        submitter={{
+          render: (_props, dom) => [
+            dom[0],
+            <Button
+              key="save"
+              onClick={() => {
+                commitAfterSaveRef.current = false;
+                createFormRef.current?.submit();
+              }}
+            >
+              {t('common.save')}
+            </Button>,
+            <Button
+              key="commit"
+              type="primary"
+              onClick={() => {
+                commitAfterSaveRef.current = true;
+                createFormRef.current?.submit();
+              }}
+            >
+              {t('common.submit')}
+            </Button>,
+          ],
+        }}
         width={MODAL_CONFIG.STANDARD_WIDTH}
         {...financeFormGridProps}
       >
@@ -1334,8 +1572,33 @@ const ReceiptsPage: React.FC = () => {
 
       <ModalForm
         key={editingRecord ? `edit-receipt-${editingRecord.id}` : 'edit-receipt'}
+        formRef={editFormRef}
         title={t(`${R}.editTitle`)}
         open={Boolean(editingRecord)}
+        submitter={{
+          render: (_props, dom) => [
+            dom[0],
+            <Button
+              key="save"
+              onClick={() => {
+                commitAfterSaveRef.current = false;
+                editFormRef.current?.submit();
+              }}
+            >
+              {t('common.save')}
+            </Button>,
+            <Button
+              key="commit"
+              type="primary"
+              onClick={() => {
+                commitAfterSaveRef.current = true;
+                editFormRef.current?.submit();
+              }}
+            >
+              {t('common.submit')}
+            </Button>,
+          ],
+        }}
         onOpenChange={(open) => {
           if (!open) setEditingRecord(null);
         }}
@@ -1468,16 +1731,22 @@ const ReceiptsPage: React.FC = () => {
                 },
                 {
                   key: 'confirm',
-                  visible: detailRecord.status === 'Draft' && Boolean(receiptPerms.canAction?.('audit')),
+                  visible:
+                    detailRecord.status === 'Draft'
+                    && receiptReviewApproved(detailRecord)
+                    && Boolean(receiptPerms.canAction?.('audit')),
                   render: (
-                    <Button {...rowActionKind('audit')} onClick={() => void handleConfirm(detailRecord)}>
-                      {t('common.confirm')}
+                    <Button {...rowActionKind('audit')} {...rowActionLabelKeep()} onClick={() => void handleConfirm(detailRecord)}>
+                      {t(`${R}.confirmAction`)}
                     </Button>
                   ),
                 },
                 {
                   key: 'edit',
-                  visible: detailRecord.status === 'Draft' && Boolean(receiptPerms.canUpdate),
+                  visible:
+                    detailRecord.status === 'Draft'
+                    && receiptReviewEditable(detailRecord)
+                    && Boolean(receiptPerms.canUpdate),
                   render: (
                     <Button {...rowActionKind('update')} onClick={() => openEdit(detailRecord)}>
                       {t('common.edit')}
@@ -1506,7 +1775,7 @@ const ReceiptsPage: React.FC = () => {
                     && canCorrectFinanceVoucher(detailRecord)
                     && Boolean(receiptPerms.canAction?.('revoke')),
                   render: (
-                    <Button {...rowActionKind('revoke')} onClick={() => void executeUnconfirm(detailRecord)}>
+                    <Button {...rowActionKind('revoke')} {...rowActionLabelKeep()} onClick={() => void executeUnconfirm(detailRecord)}>
                       {t(`${R}.unconfirm`)}
                     </Button>
                   ),
@@ -1518,8 +1787,8 @@ const ReceiptsPage: React.FC = () => {
                     && canCorrectFinanceVoucher(detailRecord)
                     && Boolean(receiptPerms.canAction?.('revoke')),
                   render: (
-                    <Button {...rowActionKind('revoke')} onClick={() => void handleCancel(detailRecord)}>
-                      {t('app.kuaicaiwu.common.void')}
+                    <Button {...rowActionKind('revoke')} {...rowActionLabelKeep()} onClick={() => void handleCancel(detailRecord)}>
+                      {t(`${R}.voidAction`)}
                     </Button>
                   ),
                 },
@@ -1528,7 +1797,7 @@ const ReceiptsPage: React.FC = () => {
                   visible:
                     canCorrectFinanceVoucher(detailRecord)
                     && Boolean(receiptPerms.canDelete)
-                    && (detailRecord.status === 'Draft'
+                    && ((detailRecord.status === 'Draft' && receiptReviewEditable(detailRecord))
                       || detailRecord.status === 'Cancelled'
                       || detailRecord.status === 'Confirmed'),
                   render: (

@@ -56,7 +56,7 @@ const STATUS_SEMANTIC_ALIASES: Record<string, DocumentStatusSemantic> = {
   已提交: 'pending',
   PENDING_REVIEW: 'pending',
   PENDING: 'pending',
-  SUBMITTED: 'pending',
+  SUBMITTED: 'active',
   pending: 'pending',
   pending_review: 'pending',
   submitted: 'pending',
@@ -239,6 +239,7 @@ const STATUS_SEMANTIC_ALIASES: Record<string, DocumentStatusSemantic> = {
 /** 审核相位 → 语义（与待审核 / 已通过 / 已驳回同色） */
 const AUDIT_PHASE_SEMANTIC: Record<string, DocumentStatusSemantic> = {
   draft: 'draft',
+  submitted: 'active',
   pending: 'pending',
   approved: 'success',
   rejected: 'danger',

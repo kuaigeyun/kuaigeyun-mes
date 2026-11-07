@@ -73,7 +73,7 @@ import { UniMaterialSelect } from '../../../../../components/uni-material-select
 import { UniMaterialBatchPicker } from '../../../../../components/uni-material-batch-picker'
 import { ThemedSegmented } from '../../../../../components/themed-segmented'
 import { DocumentLineUnitSelect } from '../../../../../components/quantity-with-unit'
-import { DocumentLineDualQuantityFormCell } from '../../../../../components/quantity-with-unit/documentLineDualQuantityColumn'
+import { buildDocumentLineDualQuantityPairColumns } from '../../../../../components/quantity-with-unit'
 import { pickDocumentLineDualQuantityFields } from '../../../../../utils/materialDualQuantity'
 import { UniTableDetail } from '../../../../../components/uni-table-detail'
 import {
@@ -1848,37 +1848,16 @@ export default function SalesForecastsPage() {
                       </AntForm.Item>
                     ),
                   },
-                  {
-                    title: t('app.kuaizhizao.salesForecast.forecastQuantity'),
-                    dataIndex: 'forecast_quantity',
-                    width: 180,
-                    align: 'right' as const,
-                    render: (_: any, __: any, index: number) => (
-                      <AntForm.Item
-                        noStyle
-                        shouldUpdate={(prev: any, curr: any) =>
-                          prev?.items?.[index]?.material_id !== curr?.items?.[index]?.material_id
-                        }
-                      >
-                        {({ getFieldValue }) => {
-                          const materialId = getFieldValue(['items', index, 'material_id']);
-                          if (!formRef.current) return null;
-                          return (
-                            <DocumentLineDualQuantityFormCell
-                              form={formRef.current}
-                              listName="items"
-                              rowIndex={index}
-                              quantityField="forecast_quantity"
-                              unitField="material_unit"
-                              scenario="sale"
-                              quantityPrecision={quantityDecimals}
-                              materialId={materialId}
-                            />
-                          );
-                        }}
-                      </AntForm.Item>
-                    ),
-                  },
+                  ...buildDocumentLineDualQuantityPairColumns({
+                    t,
+                    getForm: () => formRef.current,
+                    quantityField: 'forecast_quantity',
+                    unitField: 'material_unit',
+                    scenario: 'sale',
+                    quantityPrecision: quantityDecimals,
+                    width: 168,
+                    columnSpread: { align: 'right' as const },
+                  }),
                   {
                     title: t('app.kuaizhizao.salesForecast.forecastDate'),
                     dataIndex: 'forecast_date',

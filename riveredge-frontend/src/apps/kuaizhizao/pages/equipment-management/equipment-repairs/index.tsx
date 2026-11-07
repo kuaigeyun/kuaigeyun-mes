@@ -458,6 +458,16 @@ const EquipmentRepairsPage: React.FC = () => {
         render: (_, r) => (r.arrival_at ? formatDateTime(r.arrival_at, 'YYYY-MM-DD HH:mm:ss') : '-'),
       },
       {
+        title: t(`${P}.col.startedAt`),
+        dataIndex: 'started_at',
+        width: 160,
+        minWidth: 160,
+        uniTableKeepWidth: true,
+        resizable: false,
+        hideInSearch: true,
+        render: (_, r) => (r.started_at ? formatDateTime(r.started_at, 'YYYY-MM-DD HH:mm:ss') : '-'),
+      },
+      {
         title: t(`${P}.col.completedAt`),
         dataIndex: 'completed_at',
         width: 160,

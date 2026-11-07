@@ -17,7 +17,7 @@ from tortoise.functions import Count
 from tortoise.transactions import in_transaction
 from apps.kuaizhizao.constants import (
     DocumentStatus, ReviewStatus, normalize_status, 
-    is_draft_status, is_pending_review_status, LEGACY_AUDITED_VALUES
+    is_draft_status, is_pending_review_status, is_submitted_status, LEGACY_AUDITED_VALUES
 )
 
 from apps.common.base_service import AppBaseService
@@ -1042,6 +1042,54 @@ class PurchaseRequisitionService(AppBaseService[PurchaseRequisition]):
 
         return await self.get_requisition_by_id(tenant_id, requisition_id)
 
+    async def commit_requisition(
+        self,
+        tenant_id: int,
+        requisition_id: int,
+        submitted_by: int,
+    ) -> PurchaseRequisitionResponse:
+        """草稿或已驳回 → 已提交。不启动审批。"""
+        req = await PurchaseRequisition.get_or_none(
+            tenant_id=tenant_id, id=requisition_id, deleted_at__isnull=True
+        )
+        if not req:
+            raise NotFoundError(f"采购申请不存在: {requisition_id}")
+        if is_submitted_status(str(req.status or "")):
+            return await self.get_requisition_by_id(tenant_id, requisition_id)
+        assert_purchase_requisition_capability(req, "submit")
+        req.status = DocumentStatus.SUBMITTED.value
+        req.review_status = ReviewStatus.DRAFT.value
+        user_info = await self.get_user_info(submitted_by)
+        req.updated_by = submitted_by
+        req.updated_by_name = user_info["name"]
+        await req.save()
+        return await self.get_requisition_by_id(tenant_id, requisition_id)
+
+    async def submit_requisition_for_review(
+        self,
+        tenant_id: int,
+        requisition_id: int,
+        submitted_by: int,
+        *,
+        selected_approver_user_ids: Optional[List[int]] = None,
+        selected_approver_by_node: Optional[Dict[str, List[int]]] = None,
+    ) -> PurchaseRequisitionResponse:
+        """已提交 → 待审核，或未开审核时直接已通过。"""
+        req = await PurchaseRequisition.get_or_none(
+            tenant_id=tenant_id, id=requisition_id, deleted_at__isnull=True
+        )
+        if not req:
+            raise NotFoundError(f"采购申请不存在: {requisition_id}")
+        if not is_submitted_status(str(req.status or "")):
+            raise BusinessLogicError("请先提交采购申请，再提交审核")
+        return await self._enter_requisition_review(
+            tenant_id,
+            req,
+            submitted_by,
+            selected_approver_user_ids=selected_approver_user_ids,
+            selected_approver_by_node=selected_approver_by_node,
+        )
+
     async def submit_requisition(
         self,
         tenant_id: int,
@@ -1051,17 +1099,31 @@ class PurchaseRequisitionService(AppBaseService[PurchaseRequisition]):
         selected_approver_user_ids: Optional[List[int]] = None,
         selected_approver_by_node: Optional[Dict[str, List[int]]] = None,
     ) -> PurchaseRequisitionResponse:
-        """提交采购申请（启动审批或直接通过）"""
+        """内部一次性提交审核。页面提交走 commit_requisition。"""
         req = await PurchaseRequisition.get_or_none(
             tenant_id=tenant_id, id=requisition_id, deleted_at__isnull=True
         )
         if not req:
             raise NotFoundError(f"采购申请不存在: {requisition_id}")
-
-
         assert_purchase_requisition_capability(req, "submit")
+        return await self._enter_requisition_review(
+            tenant_id,
+            req,
+            submitted_by,
+            selected_approver_user_ids=selected_approver_user_ids,
+            selected_approver_by_node=selected_approver_by_node,
+        )
 
-        # 检查是否需要审核
+    async def _enter_requisition_review(
+        self,
+        tenant_id: int,
+        req: PurchaseRequisition,
+        submitted_by: int,
+        *,
+        selected_approver_user_ids: Optional[List[int]] = None,
+        selected_approver_by_node: Optional[Dict[str, List[int]]] = None,
+    ) -> PurchaseRequisitionResponse:
+        requisition_id = int(req.id)
         audit_required = await self.business_config_service.check_audit_required(tenant_id, "purchase_request")
         
         if audit_required:
@@ -1213,14 +1275,27 @@ class PurchaseRequisitionService(AppBaseService[PurchaseRequisition]):
         requisition_id: int,
         withdrawn_by: int,
     ) -> PurchaseRequisitionResponse:
-        """撤回提交：待审核 → 草稿（提交人撤回，非反审核）"""
+        """已提交撤销为草稿；待审核撤回为已提交。"""
         req = await PurchaseRequisition.get_or_none(
             tenant_id=tenant_id, id=requisition_id, deleted_at__isnull=True
         )
         if not req:
             raise NotFoundError(f"采购申请不存在: {requisition_id}")
+        assert_purchase_requisition_capability(req, "withdraw_submit")
+        user_info = await self.get_user_info(withdrawn_by)
+        if is_submitted_status(str(req.status or "")):
+            req.status = DocumentStatus.DRAFT.value
+            req.review_status = ReviewStatus.DRAFT.value
+            req.reviewer_id = None
+            req.reviewer_name = None
+            req.review_time = None
+            req.review_remarks = None
+            req.updated_by = withdrawn_by
+            req.updated_by_name = user_info["name"]
+            await req.save()
+            return await self.get_requisition_by_id(tenant_id, requisition_id)
         if not is_pending_review_status(req.status):
-            raise BusinessLogicError("只有待审核状态的采购申请可撤回提交")
+            raise BusinessLogicError("仅待审核可撤回审核")
 
         from core.services.approval.approval_instance_service import ApprovalInstanceService
 
@@ -1240,13 +1315,12 @@ class PurchaseRequisitionService(AppBaseService[PurchaseRequisition]):
             )
             raise BusinessLogicError("撤回失败：无法取消审批流程，请重试") from e
 
-        req.status = DocumentStatus.DRAFT.value
-        req.review_status = ReviewStatus.PENDING.value
+        req.status = DocumentStatus.SUBMITTED.value
+        req.review_status = ReviewStatus.DRAFT.value
         req.reviewer_id = None
         req.reviewer_name = None
         req.review_time = None
         req.review_remarks = None
-        user_info = await self.get_user_info(withdrawn_by)
         req.updated_by = withdrawn_by
         req.updated_by_name = user_info["name"]
         await req.save()
@@ -1298,9 +1372,10 @@ class PurchaseRequisitionService(AppBaseService[PurchaseRequisition]):
                 raise NotFoundError(f"采购申请不存在: {requisition_id}")
             if landing == "pending":
                 row.status = DocumentStatus.PENDING_REVIEW.value
+                row.review_status = ReviewStatus.PENDING.value
             else:
                 row.status = DocumentStatus.DRAFT.value
-            row.review_status = ReviewStatus.PENDING.value
+                row.review_status = ReviewStatus.DRAFT.value
             row.reviewer_id = None
             row.reviewer_name = None
             row.review_time = None

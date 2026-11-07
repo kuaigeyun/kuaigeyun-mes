@@ -14,6 +14,7 @@ import {
   lookupAssociatedValue,
 } from '../../services/customField';
 import type { CustomField } from '../../services/customField';
+import { EMPTY_VALUE_PLACEHOLDER } from '../../utils/format';
 import { resolveLinkFormFieldName } from './customFieldSourceFieldUtils';
 import {
   normalizeAssociatedMultiselectValue,
@@ -281,7 +282,7 @@ export const AssociatedAttributeField: React.FC<AssociatedAttributeFieldProps> =
         name={props.name}
         label={props.label}
         initialValue={props.initialValue ?? undefined}
-        fieldProps={{ disabled: true, ...customFieldFieldProps(), placeholder: '-' }}
+        fieldProps={{ disabled: true, ...customFieldFieldProps(), placeholder: EMPTY_VALUE_PLACEHOLDER }}
         {...customFieldControlLayout(colProps)}
       />
     );

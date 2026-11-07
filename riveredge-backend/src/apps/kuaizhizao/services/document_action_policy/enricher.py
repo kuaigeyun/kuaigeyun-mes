@@ -325,6 +325,7 @@ def enrich_inbound_hub_list_capabilities(
             receipt_type=receipt_type,
             payable_request_open=payable_open,
             purchase_return_open=return_open,
+            has_items=(item_counts.get(rid, 0) > 0) if item_counts is not None else True,
         )
         update: Dict[str, Any] = {"capabilities": caps}
         if item_counts is not None:

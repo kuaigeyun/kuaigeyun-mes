@@ -132,6 +132,12 @@ class FundTransferPostingService:
             raise NotFoundError(f"资金调拨单不存在: {transfer_id}")
         if row.status not in ("Draft", "Confirmed"):
             raise ValidationError(f"当前状态不可确认: {row.status}")
+        if row.status == "Draft":
+            from apps.kuaizhizao.finance.services.fund_transfer_audit_service import (
+                assert_fund_transfer_review_approved,
+            )
+
+            assert_fund_transfer_review_approved(row)
 
         await self.assert_confirmable(tenant_id, row)
         bank_svc = BankAccountService()

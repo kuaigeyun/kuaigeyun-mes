@@ -94,6 +94,7 @@ class FundTransferResponse(BaseSchema):
     amount: Decimal
     currency: str
     status: str
+    review_status: str = "草稿"
     notes: Optional[str] = None
     attachments: Optional[List[dict]] = None
     created_at: Optional[Any] = None
@@ -111,8 +112,11 @@ class FundTransferListResponse(BaseSchema):
     limit: int
 
 
-async def _serialize_one(tenant_id: int, transfer_id: int) -> FundTransferResponse:
+async def _serialize_one(
+    tenant_id: int, transfer_id: int, *, viewer_id: Optional[int] = None
+) -> FundTransferResponse:
     from apps.kuaizhizao.finance.models.fund_transfer import FundTransfer
+    from core.services.approval.audit_record_enricher import enrich_record
 
     row = await FundTransfer.get_or_none(
         tenant_id=tenant_id, id=int(transfer_id), deleted_at__isnull=True
@@ -120,7 +124,8 @@ async def _serialize_one(tenant_id: int, transfer_id: int) -> FundTransferRespon
     if not row:
         raise NotFoundError(f"资金调拨单不存在: {transfer_id}")
     enriched = await service.enrich_rows(tenant_id, [row])
-    return FundTransferResponse.model_validate(enriched[0])
+    resp = FundTransferResponse.model_validate(enriched[0])
+    return await enrich_record(tenant_id, "fund_transfer", resp, viewer_id=viewer_id)
 
 
 @router.post("", response_model=FundTransferResponse, status_code=status.HTTP_201_CREATED)
@@ -146,7 +151,7 @@ async def create_fund_transfer(
             attachments=data.attachments,
             current_user=current_user,
         )
-        return await _serialize_one(tenant_id, row.id)
+        return await _serialize_one(tenant_id, row.id, viewer_id=current_user.id)
     except ValidationError as exc:
         raise _http_exception_with_trace(400, str(exc), "/fund-transfers", tenant_id) from exc
 
@@ -164,8 +169,11 @@ async def list_fund_transfers(
     sort_field: Optional[str] = Query(None),
     sort_order: Optional[str] = Query(None),
     _auth: object = Depends(require_permission_codes("kuaicaiwu:fund-transfer:read")),
+    current_user: User = Depends(get_current_user),
     tenant_id: int = Depends(get_current_tenant),
 ):
+    from core.services.approval.audit_record_enricher import enrich_items
+
     rows, total = await service.list(
         tenant_id,
         skip=skip,
@@ -180,8 +188,12 @@ async def list_fund_transfers(
         sort_order=sort_order,
     )
     items = await service.enrich_rows(tenant_id, rows)
+    responses = [FundTransferResponse.model_validate(x) for x in items]
+    enriched = await enrich_items(
+        tenant_id, "fund_transfer", responses, viewer_id=current_user.id
+    )
     return FundTransferListResponse(
-        items=[FundTransferResponse.model_validate(x) for x in items],
+        items=enriched,
         total=total,
         skip=skip,
         limit=limit,
@@ -192,10 +204,11 @@ async def list_fund_transfers(
 async def get_fund_transfer(
     id: int,
     _auth: object = Depends(require_permission_codes("kuaicaiwu:fund-transfer:read")),
+    current_user: User = Depends(get_current_user),
     tenant_id: int = Depends(get_current_tenant),
 ):
     try:
-        return await _serialize_one(tenant_id, id)
+        return await _serialize_one(tenant_id, id, viewer_id=current_user.id)
     except NotFoundError as exc:
         raise _http_exception_with_trace(404, str(exc), f"/fund-transfers/{id}", tenant_id) from exc
 
@@ -208,6 +221,8 @@ async def update_fund_transfer(
     current_user: User = Depends(get_current_user),
     tenant_id: int = Depends(get_current_tenant),
 ):
+    from infra.exceptions.exceptions import BusinessLogicError
+
     try:
         await service.update_draft(
             tenant_id,
@@ -215,10 +230,10 @@ async def update_fund_transfer(
             data=data.model_dump(exclude_unset=True),
             current_user=current_user,
         )
-        return await _serialize_one(tenant_id, id)
+        return await _serialize_one(tenant_id, id, viewer_id=current_user.id)
     except NotFoundError as exc:
         raise _http_exception_with_trace(404, str(exc), f"/fund-transfers/{id}", tenant_id) from exc
-    except ValidationError as exc:
+    except (ValidationError, BusinessLogicError) as exc:
         raise _http_exception_with_trace(400, str(exc), f"/fund-transfers/{id}", tenant_id) from exc
 
 
@@ -230,8 +245,12 @@ async def delete_fund_transfer(
     tenant_id: int = Depends(get_current_tenant),
 ):
     from apps.kuaizhizao.finance.models.fund_transfer import FundTransfer
+    from apps.kuaizhizao.finance.services.fund_transfer_audit_service import (
+        assert_fund_transfer_review_editable,
+    )
     from apps.common.audit_actor import apply_update_audit
     from core.utils.timezone_utils import now_utc
+    from infra.exceptions.exceptions import BusinessLogicError
 
     row = await FundTransfer.get_or_none(
         tenant_id=tenant_id, id=int(id), deleted_at__isnull=True
@@ -246,6 +265,11 @@ async def delete_fund_transfer(
         raise _http_exception_with_trace(
             400, f"当前状态不可删除: {row.status}", f"/fund-transfers/{id}", tenant_id
         )
+    try:
+        if row.status == "Draft":
+            assert_fund_transfer_review_editable(row)
+    except BusinessLogicError as exc:
+        raise _http_exception_with_trace(400, str(exc), f"/fund-transfers/{id}", tenant_id) from exc
     payload = {"deleted_at": now_utc()}
     apply_update_audit(payload, current_user)
     await FundTransfer.filter(id=row.id).update(**payload)
@@ -258,12 +282,14 @@ async def confirm_fund_transfer(
     current_user: User = Depends(get_current_user),
     tenant_id: int = Depends(get_current_tenant),
 ):
+    from infra.exceptions.exceptions import BusinessLogicError
+
     try:
         await service.confirm(tenant_id, id, operator=current_user)
-        return await _serialize_one(tenant_id, id)
+        return await _serialize_one(tenant_id, id, viewer_id=current_user.id)
     except NotFoundError as exc:
         raise _http_exception_with_trace(404, str(exc), f"/fund-transfers/{id}/confirm", tenant_id) from exc
-    except ValidationError as exc:
+    except (ValidationError, BusinessLogicError) as exc:
         raise _http_exception_with_trace(400, str(exc), f"/fund-transfers/{id}/confirm", tenant_id) from exc
 
 
@@ -276,7 +302,7 @@ async def unconfirm_fund_transfer(
 ):
     try:
         await service.unconfirm(tenant_id, id, operator=current_user)
-        return await _serialize_one(tenant_id, id)
+        return await _serialize_one(tenant_id, id, viewer_id=current_user.id)
     except NotFoundError as exc:
         raise _http_exception_with_trace(404, str(exc), f"/fund-transfers/{id}/unconfirm", tenant_id) from exc
     except ValidationError as exc:
@@ -292,7 +318,7 @@ async def cancel_fund_transfer(
 ):
     try:
         await service.cancel(tenant_id, id, operator=current_user)
-        return await _serialize_one(tenant_id, id)
+        return await _serialize_one(tenant_id, id, viewer_id=current_user.id)
     except NotFoundError as exc:
         raise _http_exception_with_trace(404, str(exc), f"/fund-transfers/{id}/cancel", tenant_id) from exc
     except ValidationError as exc:

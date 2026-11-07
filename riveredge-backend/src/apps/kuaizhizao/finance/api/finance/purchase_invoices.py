@@ -230,6 +230,7 @@ async def create_purchase_invoice(
                         current_user=current_user,
                     )
         # 审核/审批通知不得放在写库事务内：create_task 会与连接行锁互相等待，网关 504。
+        # 采购发票页面创建只落草稿；自动生成的应付仍一次性送审。
         if auto_payable_id:
             await submit_finance_review(
                 model=Payable,
@@ -239,14 +240,6 @@ async def create_purchase_invoice(
                 doc_label="应付单",
                 node_key="payable",
             )
-        await submit_finance_review(
-            model=PurchaseInvoice,
-            tenant_id=tenant_id,
-            doc_id=int(invoice_id),
-            updated_by=current_user.id,
-            doc_label="采购发票",
-            node_key="purchase_invoice",
-        )
         return await invoice_service.get_purchase_invoice_by_id(tenant_id, int(invoice_id))
     except ValidationError as e:
         raise _http_exception_with_trace(422, str(e), "/purchase-invoices", tenant_id) from e

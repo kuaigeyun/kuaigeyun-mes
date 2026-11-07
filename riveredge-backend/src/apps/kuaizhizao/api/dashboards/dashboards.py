@@ -2384,6 +2384,49 @@ async def get_equipment_summary(
     }
 
 
+class EquipmentTodayTaskItem(BaseModel):
+    id: str
+    kind: str
+    priority: str = "medium"
+    title: str
+    description: Optional[str] = None
+    link: Optional[str] = None
+    mobile_route: Optional[str] = None
+    status: str = "pending"
+    due_date: Optional[str] = None
+    created_at: datetime
+    meta: Optional[dict[str, str]] = None
+
+
+class EquipmentTodayTaskListResponse(BaseModel):
+    items: List[EquipmentTodayTaskItem] = Field(default_factory=list)
+    total: int = 0
+    task_date: Optional[str] = None
+    as_of: Optional[datetime] = None
+
+
+@router.get(
+    "/equipment-today-tasks",
+    response_model=EquipmentTodayTaskListResponse,
+    summary="设备今日待完成任务",
+)
+async def get_equipment_today_tasks(
+    current_user: User = Depends(get_current_user),
+    tenant_id: int = Depends(get_current_tenant),
+    limit: int = Query(50, ge=1, le=200),
+):
+    from apps.kuaizhizao.services.equipment_today_tasks_service import (
+        list_equipment_today_tasks,
+    )
+
+    payload = await list_equipment_today_tasks(
+        tenant_id=tenant_id,
+        user_id=int(current_user.id),
+        limit=limit,
+    )
+    return EquipmentTodayTaskListResponse.model_validate(payload)
+
+
 @router.get("/equipment-board/plants", summary="设备看板厂区列表")
 @cache_by_kwargs(namespace="dashboard:equipment_board_plants", ttl=60)
 async def get_equipment_board_plants(

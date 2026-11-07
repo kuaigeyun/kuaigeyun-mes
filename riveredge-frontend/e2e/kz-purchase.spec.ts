@@ -69,6 +69,19 @@ const plusDays = (n: number) => new Date(Date.now() + n * 86_400_000).toISOStrin
 
 // kuaizhizao API 根（与 api() 拼接一致）
 const KZ = '/apps/kuaizhizao';
+
+/** 提交只到已提交；进入待审核或免审确认须再走提交审核。 */
+async function commitThenReviewPurchaseOrder(poId: number) {
+  const sub = await api('POST', `${KZ}/purchase-orders/${poId}/submit`, {});
+  expect(sub.status, `提交失败 ${sub.status}: ${JSON.stringify(sub.data)}`).toBeLessThan(400);
+  const committed = String(sub.data?.status || '');
+  if (['CONFIRMED', 'AUDITED', '已审核', '已确认', 'PENDING_REVIEW', '待审核'].includes(committed)) {
+    return sub;
+  }
+  const review = await api('POST', `/core/uni-audit/purchase_order/${poId}/submit_review`, {});
+  expect(review.status, `提交审核失败 ${review.status}: ${JSON.stringify(review.data)}`).toBeLessThan(400);
+  return review;
+}
 const MD = '/apps/master-data'; // master-data 主数据（api() 已含 /api/v1 前缀）
 
 // ---------------------------------------------------------------------------
@@ -532,15 +545,18 @@ test.describe('采购订单状态流转', () => {
     const poId = r.data.id;
     created.poIds.push(poId);
 
-    const sub = await api('POST', `${KZ}/purchase-orders/${poId}/submit`, {});
-    expect(sub.status, `提交失败 ${sub.status}: ${JSON.stringify(sub.data)}`).toBeLessThan(400);
-
-    const app = await api('POST', `${KZ}/purchase-orders/${poId}/approve`, {
-      approved: true,
-      review_remarks: 'E2E审核',
-    });
-    expect(app.status, `审核失败 ${app.status}: ${JSON.stringify(app.data)}`).toBeLessThan(400);
-    const st = app.data?.status;
+    const sub = await commitThenReviewPurchaseOrder(poId);
+    const afterSubmit = String(sub.data?.status || '');
+    const alreadyApproved = ['CONFIRMED', 'AUDITED', '已审核', '已确认'].includes(afterSubmit);
+    let st = afterSubmit;
+    if (!alreadyApproved) {
+      const app = await api('POST', `${KZ}/purchase-orders/${poId}/approve`, {
+        approved: true,
+        review_remarks: 'E2E审核',
+      });
+      expect(app.status, `审核失败 ${app.status}: ${JSON.stringify(app.data)}`).toBeLessThan(400);
+      st = app.data?.status;
+    }
     expect(['CONFIRMED', 'AUDITED', '已审核', '已确认'], `审核后状态异常: ${st}`).toContain(st);
 
     // 已审核订单编辑需 change_reason，直接草稿式编辑应被门禁
@@ -635,8 +651,11 @@ test.describe('关联单据流转', () => {
       expect(r.status).toBeLessThan(400);
       poId = r.data.id;
       created.poIds.push(poId);
-      await api('POST', `${KZ}/purchase-orders/${poId}/submit`, {});
-      await api('POST', `${KZ}/purchase-orders/${poId}/approve`, { approved: true });
+      const reviewed = await commitThenReviewPurchaseOrder(poId);
+      const reviewedStatus = String(reviewed.data?.status || '');
+      if (!['CONFIRMED', 'AUDITED', '已审核', '已确认'].includes(reviewedStatus)) {
+        await api('POST', `${KZ}/purchase-orders/${poId}/approve`, { approved: true });
+      }
     }
     const push = await api('POST', `${KZ}/purchase-orders/${poId}/push-to-receipt-notice`, {});
     markRbac(`POST /purchase-orders/${poId}/push-to-receipt-notice`, push.status, push.data);
@@ -674,8 +693,11 @@ test.describe('关联单据流转', () => {
       expect(r.status).toBeLessThan(400);
       poId = r.data.id;
       created.poIds.push(poId);
-      await api('POST', `${KZ}/purchase-orders/${poId}/submit`, {});
-      await api('POST', `${KZ}/purchase-orders/${poId}/approve`, { approved: true });
+      const reviewed = await commitThenReviewPurchaseOrder(poId);
+      const reviewedStatus = String(reviewed.data?.status || '');
+      if (!['CONFIRMED', 'AUDITED', '已审核', '已确认'].includes(reviewedStatus)) {
+        await api('POST', `${KZ}/purchase-orders/${poId}/approve`, { approved: true });
+      }
     }
     const gpo = await api('GET', `${KZ}/purchase-orders/${poId}`);
     const amount = Number(gpo.data?.total_amount || 0) || 1;

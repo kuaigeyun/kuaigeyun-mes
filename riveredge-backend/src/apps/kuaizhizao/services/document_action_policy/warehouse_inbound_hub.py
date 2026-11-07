@@ -6,10 +6,15 @@ from typing import Any, Optional
 
 from infra.exceptions.exceptions import BusinessLogicError
 
+from apps.kuaizhizao.constants import is_submitted_status
 from apps.kuaizhizao.services.document_action_policy.types import (
     ActionCapability,
     CAPABILITY_REASON_MESSAGES,
     InboundHubCapabilities,
+)
+from core.services.approval.review_submission_state import (
+    is_effective_review_draft,
+    is_effective_review_pending,
 )
 
 _INBOUND_PENDING_STATUSES = frozenset({
@@ -31,6 +36,34 @@ _EDITABLE_RECEIPT_TYPES = frozenset({
     "material_return",
     "sales_return",
 })
+_PURCHASE_REVIEW_APPROVED = frozenset({
+    "审核通过", "已通过", "已审核", "approved", "通过", "APPROVED",
+})
+_PURCHASE_REVIEW_REJECTED = frozenset({
+    "审核驳回", "已驳回", "rejected", "REJECTED", "驳回",
+})
+
+
+def _purchase_review_approved(review_status: Any) -> bool:
+    raw = _norm(review_status)
+    return raw in _PURCHASE_REVIEW_APPROVED or raw.lower() in _PURCHASE_REVIEW_APPROVED
+
+
+def _purchase_review_rejected(review_status: Any) -> bool:
+    raw = _norm(review_status)
+    return raw in _PURCHASE_REVIEW_REJECTED or raw.lower() in _PURCHASE_REVIEW_REJECTED
+
+
+def purchase_receipt_mutation_block_reason(record: Any, *, delete: bool = False) -> Optional[str]:
+    """已提交、待审核、已通过的采购入库不可改删。驳回和草稿可以。"""
+    review = getattr(record, "review_status", None)
+    if is_submitted_status(review):
+        return "purchase_receipt.delete.submitted" if delete else "purchase_receipt.update.submitted"
+    if is_effective_review_pending(review) or _purchase_review_approved(review):
+        return "purchase_receipt.update.not_draft"
+    return None
+
+
 _WITHDRAWABLE_RECEIPT_TYPES = frozenset({
     "purchase",
     "finished_goods",
@@ -69,6 +102,7 @@ def derive_inbound_hub_capabilities(
     receipt_type: Optional[str] = None,
     payable_request_open: bool = False,
     purchase_return_open: bool = False,
+    has_items: bool = True,
 ) -> InboundHubCapabilities:
     rt = _norm(receipt_type or getattr(record, "receipt_type", None))
     status = _norm(getattr(record, "status", None))
@@ -87,8 +121,11 @@ def derive_inbound_hub_capabilities(
         else:
             confirm_reason = "customer_material.confirm.not_pending"
     elif status in _INBOUND_PENDING_STATUSES:
-        confirm_allowed = True
-        confirm_reason = None
+        if rt == "purchase" and not _purchase_review_approved(getattr(record, "review_status", None)):
+            confirm_reason = "purchase_receipt.confirm.not_audited"
+        else:
+            confirm_allowed = True
+            confirm_reason = None
 
     posted = _is_posted(rt, status)
     if rt in _WITHDRAWABLE_RECEIPT_TYPES and posted:
@@ -104,7 +141,11 @@ def derive_inbound_hub_capabilities(
         withdraw_allowed = False
         withdraw_reason = "inbound_hub.withdraw.unsupported_type"
 
-    if rt in _EDITABLE_RECEIPT_TYPES and status in _INBOUND_PENDING_STATUSES:
+    if rt == "purchase" and status in _INBOUND_PENDING_STATUSES:
+        block = purchase_receipt_mutation_block_reason(record)
+        update_allowed = block is None
+        update_reason = block
+    elif rt in _EDITABLE_RECEIPT_TYPES and status in _INBOUND_PENDING_STATUSES:
         update_allowed = True
         update_reason = None
     elif rt in _OUTSOURCE_PREVIEW_ONLY:
@@ -141,6 +182,31 @@ def derive_inbound_hub_capabilities(
                 False, "purchase_receipt.push_purchase_return.not_posted"
             )
 
+    submit_cap: Optional[ActionCapability] = None
+    withdraw_submit_cap: Optional[ActionCapability] = None
+    approve_cap: Optional[ActionCapability] = None
+    revoke_cap: Optional[ActionCapability] = None
+    if rt == "purchase":
+        review = getattr(record, "review_status", None)
+        committed = is_submitted_status(review)
+        pending_review = is_effective_review_pending(review)
+        approved = _purchase_review_approved(review)
+        rejected = _purchase_review_rejected(review)
+        draft_review = is_effective_review_draft(review) or _norm(review) in {"", "草稿", "draft", "DRAFT"}
+        pending_business = status in _INBOUND_PENDING_STATUSES
+        submit_allowed = pending_business and has_items and not committed and not pending_review and not approved and (
+            draft_review or rejected
+        )
+        submit_cap = _cap(submit_allowed, None if submit_allowed else "purchase_receipt.submit.not_draft")
+        withdraw_submit_allowed = pending_business and (committed or pending_review)
+        withdraw_submit_cap = _cap(
+            withdraw_submit_allowed,
+            None if withdraw_submit_allowed else "purchase_receipt.withdraw_submit.not_pending",
+        )
+        approve_cap = _cap(pending_review, None if pending_review else "purchase_receipt.approve.not_pending")
+        revoke_allowed = pending_business and approved
+        revoke_cap = _cap(revoke_allowed, None if revoke_allowed else "purchase_receipt.revoke_approval.not_allowed")
+
     return InboundHubCapabilities(
         confirm=_cap(confirm_allowed, confirm_reason),
         withdraw=_cap(withdraw_allowed, withdraw_reason),
@@ -148,6 +214,10 @@ def derive_inbound_hub_capabilities(
         print=_cap(True),
         push_payment_application=push_pa_cap,
         push_purchase_return=push_pr_cap,
+        submit=submit_cap,
+        withdraw_submit=withdraw_submit_cap,
+        approve=approve_cap,
+        revoke_approval=revoke_cap,
     )
 
 
@@ -156,13 +226,23 @@ def assert_inbound_hub_capability(
     action: str,
     *,
     receipt_type: Optional[str] = None,
+    has_items: bool = True,
 ) -> None:
-    caps = derive_inbound_hub_capabilities(record, receipt_type=receipt_type)
+    caps = derive_inbound_hub_capabilities(
+        record,
+        receipt_type=receipt_type,
+        has_items=has_items,
+    )
     cap_map = {
         "confirm": caps.confirm,
         "withdraw": caps.withdraw,
         "update": caps.update,
         "print": caps.print,
+        "submit": caps.submit,
+        "withdraw_submit": caps.withdraw_submit,
+        "approve": caps.approve,
+        "reject": caps.approve,
+        "revoke_approval": caps.revoke_approval,
     }
     cap = cap_map.get(action)
     if cap is None:

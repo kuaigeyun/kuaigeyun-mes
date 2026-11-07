@@ -18,6 +18,7 @@ export type OtherExpenseApplicationVoucher = {
   payment_method: string;
   bank_account_id?: number;
   status: string;
+  review_status?: string;
   notes?: string;
   attachments?: unknown[];
   lines: OtherVoucherLine[];
@@ -39,19 +40,42 @@ export const otherExpenseApplicationService = {
   update: (id: number, data: Record<string, unknown>) =>
     apiRequest<OtherExpenseApplicationVoucher>(`${base}/${id}`, { method: 'PUT', data }),
   delete: (id: number) => apiRequest(`${base}/${id}`, { method: 'DELETE' }),
-  submit: (id: number) => apiRequest<OtherExpenseApplicationVoucher>(`${base}/${id}/submit`, { method: 'POST' }),
-  approve: (id: number, body?: { review_remarks?: string }) =>
-    apiRequest<OtherExpenseApplicationVoucher>(`${base}/${id}/approve`, {
+  /** @deprecated 页面提交走 commit；保留给旧调用 */
+  submit: (id: number) =>
+    apiRequest<OtherExpenseApplicationVoucher>(`/core/uni-audit/other_expense_application/${id}/submit`, {
       method: 'POST',
-      data: { approved: true, ...body },
+    }),
+  commit: (id: number) =>
+    apiRequest<OtherExpenseApplicationVoucher>(`/core/uni-audit/other_expense_application/${id}/submit`, {
+      method: 'POST',
+    }),
+  submitForReview: (id: number) =>
+    apiRequest<OtherExpenseApplicationVoucher>(
+      `/core/uni-audit/other_expense_application/${id}/submit_review`,
+      { method: 'POST' },
+    ),
+  withdraw: (id: number) =>
+    apiRequest<OtherExpenseApplicationVoucher>(`/core/uni-audit/other_expense_application/${id}/withdraw`, {
+      method: 'POST',
+    }),
+  approve: (id: number, body?: { review_remarks?: string }) =>
+    apiRequest<OtherExpenseApplicationVoucher>(`/core/uni-audit/other_expense_application/${id}/approve`, {
+      method: 'POST',
+      data: body,
     }),
   reject: (id: number, body?: { review_remarks?: string }) =>
-    apiRequest<OtherExpenseApplicationVoucher>(`${base}/${id}/reject`, {
+    apiRequest<OtherExpenseApplicationVoucher>(`/core/uni-audit/other_expense_application/${id}/reject`, {
       method: 'POST',
-      data: { approved: false, ...body },
+      data: { reason: body?.review_remarks || '审批驳回' },
+    }),
+  revoke: (id: number) =>
+    apiRequest<OtherExpenseApplicationVoucher>(`/core/uni-audit/other_expense_application/${id}/revoke`, {
+      method: 'POST',
     }),
   withdrawSubmit: (id: number) =>
-    apiRequest<OtherExpenseApplicationVoucher>(`${base}/${id}/withdraw-submit`, { method: 'POST' }),
+    apiRequest<OtherExpenseApplicationVoucher>(`/core/uni-audit/other_expense_application/${id}/withdraw`, {
+      method: 'POST',
+    }),
   pushOtherExpense: (id: number, data?: Record<string, unknown>) =>
     apiRequest<{ expense_id: number; expense_code: string }>(`${base}/${id}/push-other-expense`, {
       method: 'POST',

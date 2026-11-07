@@ -57,9 +57,12 @@ import {
   withMaterialLineFillMapping,
 } from '../../sales-management/shared/materialLineFormDetail';
 import { resolveMaterialScenarioUnit } from '../../../../../utils/materialScenarioUnit';
-import { DocumentLineDualQuantityFormCell } from '../../../../../components/quantity-with-unit/documentLineDualQuantityColumn';
+import { buildDocumentLineDualQuantityPairColumns } from '../../../../../components/quantity-with-unit';
 import { validateDualQuantityBeforeSave } from '../../../../../utils/materialDualQuantity';
-import { fetchMaterialForUnitSelectCache } from '../../../../../components/material-unit-select';
+import {
+  fetchMaterialForUnitSelectCache,
+  prefetchMaterialsForUnitSelect,
+} from '../../../../../components/material-unit-select';
 import type { Material } from '../../../../master-data/types/material';
 import {
   applySalesDocumentLineMaterialPricing,
@@ -560,43 +563,21 @@ export const SalesDeliveryCreateModal: React.FC<SalesDeliveryCreateModalProps> =
         ),
       },
       ...buildDocumentDetailSpecModelFormColumns(t),
-      {
-        title: t('common.quantity'),
-        dataIndex: 'delivery_quantity',
-        width: DOCUMENT_DETAIL_COL_WIDTH.quantity + 80,
-        ...DOCUMENT_DETAIL_NUM_COL,
-        render: (_: unknown, __: unknown, index: number) => (
-          <AntForm.Item
-            noStyle
-            shouldUpdate={(prev, curr) =>
-              prev?.items?.[index]?.material_id !== curr?.items?.[index]?.material_id
-            }
-          >
-            {({ getFieldValue }) => {
-              const materialId = getFieldValue(['items', index, 'material_id']);
-              if (!formRef.current) return null;
-              return (
-                <DocumentLineDualQuantityFormCell
-                  form={formRef.current}
-                  listName="items"
-                  rowIndex={index}
-                  quantityField="delivery_quantity"
-                  unitField="material_unit"
-                  scenario="sales"
-                  quantityPrecision={quantityDecimals}
-                  materialId={materialId}
-                  inlineUnitWithQuantity
-                  onAfterQuantityChange={() => {
-                    void repriceUnlockedSalesDocumentLineIfNeeded(formRef.current, index, {
-                      asOfField: 'delivery_time',
-                    });
-                  }}
-                />
-              );
-            }}
-          </AntForm.Item>
-        ),
-      },
+      ...buildDocumentLineDualQuantityPairColumns({
+        t,
+        getForm: () => formRef.current,
+        quantityField: 'delivery_quantity',
+        unitField: 'material_unit',
+        scenario: 'sale',
+        quantityPrecision: quantityDecimals,
+        columnSpread: DOCUMENT_DETAIL_NUM_COL,
+        inlineUnitWithQuantity: true,
+        onAfterQuantityChange: (index) => {
+          void repriceUnlockedSalesDocumentLineIfNeeded(formRef.current, index, {
+            asOfField: 'delivery_time',
+          });
+        },
+      }),
       {
         title: t('app.kuaizhizao.warehouseOutbound.col.warehouseName'),
         dataIndex: 'warehouse_id',
@@ -815,6 +796,10 @@ export const SalesDeliveryCreateModal: React.FC<SalesDeliveryCreateModalProps> =
       messageApi.error(msg);
       throw new Error(msg);
     }
+
+    await prefetchMaterialsForUnitSelect(
+      validItems.map((it) => Number(it.material_id) || 0),
+    );
 
     for (const it of validItems) {
       const materialLabel =

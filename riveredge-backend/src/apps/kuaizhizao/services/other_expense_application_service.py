@@ -20,10 +20,6 @@ from apps.kuaizhizao.schemas.other_expense_application import (
     OtherExpenseApplicationUpdate,
 )
 from apps.kuaizhizao.schemas.other_voucher import OtherVoucherLineInput, OtherVoucherLineResponse
-from apps.kuaizhizao.services.document_action_policy.other_expense import (
-    is_other_expense_draft_status,
-    is_other_expense_rejected_status,
-)
 from apps.kuaizhizao.services.document_action_policy.other_expense_application import (
     assert_other_expense_application_capability,
     derive_other_expense_application_capabilities,
@@ -165,7 +161,7 @@ class OtherExpenseApplicationService(AppBaseService[OtherExpenseApplication]):
     async def _auto_submit_when_audit_disabled(
         self, tenant_id: int, application_id: int, user_id: int
     ) -> OtherExpenseApplicationResponse:
-        """未开启审核流程时，保存后自动提交并自动通过（与 submit_application 无审分支一致）。"""
+        """未开启审核流程时，保存后一次性提交审核（页面提交请走 commit_application）。"""
         audit_required = await self._config.check_audit_required(
             tenant_id, "other_expense_application"
         )
@@ -176,8 +172,8 @@ class OtherExpenseApplicationService(AppBaseService[OtherExpenseApplication]):
         )
         if not head:
             raise NotFoundError(f"其他费用支出申请不存在: {application_id}")
-        st = str(head.status or "")
-        if is_other_expense_draft_status(st) or is_other_expense_rejected_status(st):
+        review = str(head.review_status or "").strip()
+        if review in {"", "草稿", "draft", "驳回", "rejected", "已驳回"}:
             return await self.submit_application(tenant_id, application_id, user_id)
         return await self.get_by_id(tenant_id, application_id)
 
@@ -225,6 +221,7 @@ class OtherExpenseApplicationService(AppBaseService[OtherExpenseApplication]):
                 bank_account_id=data.bank_account_id,
                 bank_account=data.bank_account,
                 status="Draft",
+                review_status="草稿",
                 department_id=data.department_id,
                 department_name=data.department_name,
                 project_id=data.project_id,
@@ -266,6 +263,7 @@ class OtherExpenseApplicationService(AppBaseService[OtherExpenseApplication]):
         skip: int = 0,
         limit: int = 20,
         status: Optional[str] = None,
+        review_status: Optional[str] = None,
         keyword: Optional[str] = None,
         approved_only: bool = False,
         with_remaining: bool = False,
@@ -274,6 +272,8 @@ class OtherExpenseApplicationService(AppBaseService[OtherExpenseApplication]):
         q = OtherExpenseApplication.filter(tenant_id=tenant_id, deleted_at__isnull=True)
         if status:
             q = q.filter(status=status)
+        if review_status:
+            q = q.filter(review_status=review_status)
         if approved_only:
             q = q.filter(status="Approved")
         if with_remaining:
@@ -362,7 +362,27 @@ class OtherExpenseApplicationService(AppBaseService[OtherExpenseApplication]):
         head.deleted_at = resolve_business_datetime()
         await head.save()
 
-    async def submit_application(
+    async def commit_application(
+        self, tenant_id: int, application_id: int, user_id: int
+    ) -> OtherExpenseApplicationResponse:
+        head = await OtherExpenseApplication.get_or_none(
+            tenant_id=tenant_id, id=application_id, deleted_at__isnull=True
+        )
+        if not head:
+            raise NotFoundError(f"其他费用支出申请不存在: {application_id}")
+        assert_other_expense_application_capability(head, "submit")
+        raw = str(head.review_status or "").strip()
+        if raw == "SUBMITTED":
+            return await self.get_by_id(tenant_id, application_id)
+        user = await self.get_user_info(user_id)
+        head.review_status = "SUBMITTED"
+        head.status = "Draft"
+        head.updated_by = user_id
+        head.updated_by_name = user["name"]
+        await head.save()
+        return await self.get_by_id(tenant_id, application_id)
+
+    async def submit_application_for_review(
         self,
         tenant_id: int,
         application_id: int,
@@ -376,7 +396,62 @@ class OtherExpenseApplicationService(AppBaseService[OtherExpenseApplication]):
         )
         if not head:
             raise NotFoundError(f"其他费用支出申请不存在: {application_id}")
-        assert_other_expense_application_capability(head, "submit")
+        if str(head.review_status or "").strip() != "SUBMITTED":
+            raise BusinessLogicError("请先提交其他费用支出申请，再提交审核")
+        return await self._enter_review(
+            tenant_id,
+            head,
+            user_id,
+            selected_approver_user_ids=selected_approver_user_ids,
+            selected_approver_by_node=selected_approver_by_node,
+        )
+
+    async def submit_application(
+        self,
+        tenant_id: int,
+        application_id: int,
+        user_id: int,
+        *,
+        selected_approver_user_ids: Optional[List[int]] = None,
+        selected_approver_by_node: Optional[Dict[str, List[int]]] = None,
+    ) -> OtherExpenseApplicationResponse:
+        """内部一次性：草稿直接进入审核。页面提交请走 commit_application。"""
+        head = await OtherExpenseApplication.get_or_none(
+            tenant_id=tenant_id, id=application_id, deleted_at__isnull=True
+        )
+        if not head:
+            raise NotFoundError(f"其他费用支出申请不存在: {application_id}")
+        raw = str(head.review_status or "").strip()
+        if raw in {"已审核", "approved", "待审核", "pending_review", "PENDING_REVIEW"}:
+            return await self.get_by_id(tenant_id, application_id)
+        if raw != "SUBMITTED":
+            assert_other_expense_application_capability(head, "submit")
+            user = await self.get_user_info(user_id)
+            head.review_status = "SUBMITTED"
+            head.status = "Draft"
+            head.updated_by = user_id
+            head.updated_by_name = user["name"]
+            await head.save()
+            head = await OtherExpenseApplication.get(
+                tenant_id=tenant_id, id=application_id, deleted_at__isnull=True
+            )
+        return await self._enter_review(
+            tenant_id,
+            head,
+            user_id,
+            selected_approver_user_ids=selected_approver_user_ids,
+            selected_approver_by_node=selected_approver_by_node,
+        )
+
+    async def _enter_review(
+        self,
+        tenant_id: int,
+        head: OtherExpenseApplication,
+        user_id: int,
+        *,
+        selected_approver_user_ids: Optional[List[int]] = None,
+        selected_approver_by_node: Optional[Dict[str, List[int]]] = None,
+    ) -> OtherExpenseApplicationResponse:
         audit_required = await self._config.check_audit_required(
             tenant_id, "other_expense_application"
         )
@@ -400,19 +475,21 @@ class OtherExpenseApplicationService(AppBaseService[OtherExpenseApplication]):
                 selected_approver_user_ids=selected_approver_user_ids,
                 selected_approver_by_node=selected_approver_by_node,
             )
-            head.status = "PendingReview"
+            head.review_status = "待审核"
+            head.status = "Draft"
             head.updated_by = user_id
             head.updated_by_name = user["name"]
             await head.save()
             if approval_instance_finished_on_submit(instance):
                 return await self.approve_application(
                     tenant_id,
-                    application_id,
+                    int(head.id),
                     approved=True,
                     operator_id=user_id,
                     is_auto_approve=True,
                 )
-            return await self.get_by_id(tenant_id, application_id)
+            return await self.get_by_id(tenant_id, int(head.id))
+        head.review_status = "已审核"
         head.status = "Approved"
         head.reviewer_id = user_id
         head.reviewer_name = user["name"]
@@ -420,7 +497,7 @@ class OtherExpenseApplicationService(AppBaseService[OtherExpenseApplication]):
         head.updated_by = user_id
         head.updated_by_name = user["name"]
         await head.save()
-        return await self.get_by_id(tenant_id, application_id)
+        return await self.get_by_id(tenant_id, int(head.id))
 
     async def approve_application(
         self,
@@ -443,7 +520,12 @@ class OtherExpenseApplicationService(AppBaseService[OtherExpenseApplication]):
             else:
                 assert_other_expense_application_capability(head, "reject")
         user = await self.get_user_info(operator_id)
-        head.status = "Approved" if approved else "Rejected"
+        if approved:
+            head.review_status = "已审核"
+            head.status = "Approved"
+        else:
+            head.review_status = "已驳回"
+            head.status = "Rejected"
         head.reviewer_id = operator_id
         head.reviewer_name = user["name"]
         head.review_time = resolve_business_datetime()
@@ -456,6 +538,12 @@ class OtherExpenseApplicationService(AppBaseService[OtherExpenseApplication]):
     async def withdraw_application_submit(
         self, tenant_id: int, application_id: int, user_id: int
     ) -> OtherExpenseApplicationResponse:
+        from apps.kuaizhizao.finance.services.finance_audit_workflow import (
+            _PENDING_REVIEW,
+            _norm_review,
+        )
+        from core.services.approval.approval_instance_service import ApprovalInstanceService
+
         head = await OtherExpenseApplication.get_or_none(
             tenant_id=tenant_id, id=application_id, deleted_at__isnull=True
         )
@@ -463,11 +551,34 @@ class OtherExpenseApplicationService(AppBaseService[OtherExpenseApplication]):
             raise NotFoundError(f"其他费用支出申请不存在: {application_id}")
         assert_other_expense_application_capability(head, "withdraw_submit")
         user = await self.get_user_info(user_id)
-        head.status = "Draft"
-        head.updated_by = user_id
-        head.updated_by_name = user["name"]
-        await head.save()
-        return await self.get_by_id(tenant_id, application_id)
+        raw = str(head.review_status or "").strip()
+        if raw == "SUBMITTED":
+            head.review_status = "草稿"
+            head.status = "Draft"
+            head.updated_by = user_id
+            head.updated_by_name = user["name"]
+            await head.save()
+            return await self.get_by_id(tenant_id, application_id)
+        if _norm_review(raw) in _PENDING_REVIEW:
+            cancelled = await ApprovalInstanceService.cancel_approval(
+                tenant_id=tenant_id,
+                entity_type="other_expense_application",
+                entity_id=application_id,
+                operator_id=user_id,
+            )
+            if cancelled is False:
+                raise BusinessLogicError("撤回失败：无法取消审批流程，请重试")
+            head.review_status = "SUBMITTED"
+            head.status = "Draft"
+            head.reviewer_id = None
+            head.reviewer_name = None
+            head.review_time = None
+            head.review_remarks = None
+            head.updated_by = user_id
+            head.updated_by_name = user["name"]
+            await head.save()
+            return await self.get_by_id(tenant_id, application_id)
+        raise BusinessLogicError("仅已提交或待审核可撤回")
 
     async def revoke_application_approval(
         self, tenant_id: int, application_id: int, user_id: int
@@ -490,6 +601,7 @@ class OtherExpenseApplicationService(AppBaseService[OtherExpenseApplication]):
             head, "revoke_approval", has_linked_expense=bool(linked)
         )
         user = await self.get_user_info(user_id)
+        head.review_status = "草稿"
         head.status = "Draft"
         head.reviewer_id = None
         head.reviewer_name = None

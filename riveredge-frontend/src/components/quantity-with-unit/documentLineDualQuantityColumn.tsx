@@ -20,6 +20,8 @@ export type DocumentLineDualQuantityColumnOptions = {
   inlineUnitWithQuantity?: boolean;
   /** 数量写入表单后回调（用于未锁定行阶梯重算等） */
   onAfterQuantityChange?: (quantity: number, rowIndex: number) => void;
+  /** 主数量列或副数量列 */
+  part?: 'primary' | 'aux';
 };
 
 export const DocumentLineDualQuantityFormCell: React.FC<DocumentLineDualQuantityColumnOptions> = ({
@@ -33,6 +35,7 @@ export const DocumentLineDualQuantityFormCell: React.FC<DocumentLineDualQuantity
   materialId,
   inlineUnitWithQuantity = false,
   onAfterQuantityChange,
+  part,
 }) => {
   const [material, setMaterial] = React.useState<Material | null>(null);
 
@@ -53,18 +56,27 @@ export const DocumentLineDualQuantityFormCell: React.FC<DocumentLineDualQuantity
   return (
     <>
       {/* Form.List 提交只收集带 name 的字段；主/副数量与换算率须全部注册，否则 setFieldsValue 写入也会在 finish 时丢掉 */}
-      <AntForm.Item name={[rowIndex, quantityField]} hidden preserve>
-        <Input type="hidden" />
-      </AntForm.Item>
-      <AntForm.Item name={[rowIndex, 'aux_quantity']} hidden preserve>
-        <Input type="hidden" />
-      </AntForm.Item>
-      <AntForm.Item name={[rowIndex, 'aux_unit']} hidden preserve>
-        <Input type="hidden" />
-      </AntForm.Item>
-      <AntForm.Item name={[rowIndex, 'unit_conversion_rate']} hidden preserve>
-        <Input type="hidden" />
-      </AntForm.Item>
+      {part !== 'aux' ? (
+        <>
+          {inlineUnitWithQuantity ? (
+            <AntForm.Item name={[rowIndex, unitField]} hidden preserve>
+              <Input type="hidden" />
+            </AntForm.Item>
+          ) : null}
+          <AntForm.Item name={[rowIndex, quantityField]} hidden preserve>
+            <Input type="hidden" />
+          </AntForm.Item>
+          <AntForm.Item name={[rowIndex, 'aux_quantity']} hidden preserve>
+            <Input type="hidden" />
+          </AntForm.Item>
+          <AntForm.Item name={[rowIndex, 'aux_unit']} hidden preserve>
+            <Input type="hidden" />
+          </AntForm.Item>
+          <AntForm.Item name={[rowIndex, 'unit_conversion_rate']} hidden preserve>
+            <Input type="hidden" />
+          </AntForm.Item>
+        </>
+      ) : null}
       <AntForm.Item noStyle shouldUpdate>
         {() => {
           const items = form.getFieldValue(listName) ?? [];
@@ -84,6 +96,7 @@ export const DocumentLineDualQuantityFormCell: React.FC<DocumentLineDualQuantity
               unitField={unitField as keyof DocumentDualQuantityValue}
               quantityPrecision={quantityPrecision}
               inlineUnitWithQuantity={inlineUnitWithQuantity}
+              part={part}
               value={value}
               onChange={(next) => {
                 const rowQty =

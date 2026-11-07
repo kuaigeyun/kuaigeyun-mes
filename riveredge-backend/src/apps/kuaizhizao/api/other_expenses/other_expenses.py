@@ -32,6 +32,7 @@ async def list_other_expenses(
     skip: int = Query(0, ge=0),
     limit: int = Query(20, ge=1, le=200),
     status: Optional[str] = None,
+    review_status: Optional[str] = None,
     keyword: Optional[str] = None,
     _auth: object = Depends(require_permission_codes("kuaicaiwu:other-expense:read")),
     current_user: User = Depends(get_current_user),
@@ -42,6 +43,7 @@ async def list_other_expenses(
         skip=skip,
         limit=limit,
         status=status,
+        review_status=review_status,
         keyword=keyword,
         viewer_id=current_user.id,
     )

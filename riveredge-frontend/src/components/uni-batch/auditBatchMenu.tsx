@@ -101,6 +101,9 @@ export function pickCapability(
 
   const auditAction = AUDIT_BATCH_ACTION_BY_CAPABILITY_KEY[key];
   const allowedActions = record.audit?.allowed_actions;
+  if (Array.isArray(allowedActions) && allowedActions.includes(key)) {
+    return { allowed: true };
+  }
   if (!auditAction || !allowedActions) return undefined;
 
   return { allowed: allowedActions.includes(auditAction) };

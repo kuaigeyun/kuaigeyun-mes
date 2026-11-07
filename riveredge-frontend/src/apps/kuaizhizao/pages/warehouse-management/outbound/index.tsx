@@ -519,6 +519,10 @@ const OutboundPage: React.FC<OutboundHubPageProps> = ({
     fixedOutboundType === 'sales_delivery' && outboundPerms.canCreate;
   const enableProductionPickingBlankCreate =
     fixedOutboundType === 'production_picking' && outboundPerms.canCreate;
+  /** 采购退货出库页：对齐销售退货入库，提供新建/取单入口（落到采购退货单页完整表单） */
+  const enablePurchaseReturnCreate =
+    fixedOutboundType === 'purchase_return' && purchaseReturnPerms.canCreate === true;
+  const purchaseReturnsListPath = '/apps/kuaizhizao/purchase-management/purchase-returns';
 
   const handleCreate = useCallback(() => {
     if (enableSalesDeliveryBlankCreate) {
@@ -529,11 +533,18 @@ const OutboundPage: React.FC<OutboundHubPageProps> = ({
       setProductionPickingCreateOpen(true);
       return;
     }
+    if (enablePurchaseReturnCreate) {
+      navigate(`${purchaseReturnsListPath}?openCreate=1`);
+      return;
+    }
     quickPullRef.current?.open(defaultOutboundQuickPullKey);
   }, [
-    enableProductionPickingBlankCreate,
-    enableSalesDeliveryBlankCreate,
     defaultOutboundQuickPullKey,
+    enableProductionPickingBlankCreate,
+    enablePurchaseReturnCreate,
+    enableSalesDeliveryBlankCreate,
+    navigate,
+    purchaseReturnsListPath,
   ]);
 
   useNewShortcut(handleCreate);
@@ -545,6 +556,28 @@ const OutboundPage: React.FC<OutboundHubPageProps> = ({
   const productionPickingCreateButtonLabel = useMemo(
     () => withSingleNewShortcutHint(t('app.kuaizhizao.warehouseOutbound.createProductionPicking')),
     [t],
+  );
+  const purchaseReturnCreateButtonLabel = useMemo(
+    () => withSingleNewShortcutHint(t('app.kuaizhizao.purchaseReturn.create')),
+    [t],
+  );
+  const purchaseReturnPullMenuItems = useMemo(
+    () =>
+      enablePurchaseReturnCreate
+        ? buildKuaizhizaoPullCreateMenuItems(t, [
+            {
+              key: 'pull-from-purchase-receipt',
+              actionKey: 'purchase_return.pull_from_purchase_receipt',
+              onClick: () => navigate(`${purchaseReturnsListPath}?openPull=purchase_receipt`),
+            },
+            {
+              key: 'pull-from-purchase-order',
+              actionKey: 'purchase_return.pull_from_purchase_order',
+              onClick: () => navigate(`${purchaseReturnsListPath}?openPull=purchase_order`),
+            },
+          ])
+        : [],
+    [enablePurchaseReturnCreate, navigate, purchaseReturnsListPath, t],
   );
   const pullLoadLabel = useMemo(
     () => withSingleNewShortcutHint(t('components.uniPull.loadFromDocument')),
@@ -1628,6 +1661,7 @@ const OutboundPage: React.FC<OutboundHubPageProps> = ({
             : undefined
         }
         showDeleteButton={outboundPerms.canDelete}
+        deleteButtonText={fixedOutboundType === 'purchase_return' ? t('common.delete') : undefined}
         rowSelectionGetCheckboxProps={(record) => ({
           disabled: !isOutboundDeletable(record) && !isOutboundPrintable(record),
         })}
@@ -1698,6 +1732,18 @@ const OutboundPage: React.FC<OutboundHubPageProps> = ({
         }}
         toolBarRender={() => {
           const items: React.ReactNode[] = [];
+          if (enablePurchaseReturnCreate) {
+            items.push(
+              <UniPullCreateToolbar
+                key="outbound-purchase-return-create"
+                compactKey="outbound-purchase-return-create"
+                createIcon={<PlusOutlined />}
+                createLabel={purchaseReturnCreateButtonLabel}
+                onCreate={handleCreate}
+                menuItems={purchaseReturnPullMenuItems}
+              />,
+            );
+          }
           const pullMenuItems = buildKuaizhizaoPullCreateMenuItems(t, outboundPullMenuSpecs);
           const blankCreateEnabled =
             enableSalesDeliveryBlankCreate || enableProductionPickingBlankCreate;

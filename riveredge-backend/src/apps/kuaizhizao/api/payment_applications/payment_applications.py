@@ -260,7 +260,7 @@ async def submit_payment_application(
     _auth: object = Depends(require_permission_codes("kuaizhizao:payment-application:submit")),
 ):
     try:
-        return await _svc.submit_application(tenant_id, application_id, current_user.id)
+        return await _svc.commit_application(tenant_id, application_id, current_user.id)
     except NotFoundError as e:
         raise _http(404, str(e), f"/payment-applications/{application_id}/submit", tenant_id) from e
     except BusinessLogicError as e:

@@ -21,6 +21,8 @@ const STAGE_NAME_KEYS: Record<string, string> = {
   已红冲: `${FL}.redFlushed`,
   未审核: `${FL}.notReviewed`,
   草稿: `${FL}.voucherDraft`,
+  SUBMITTED: 'common.submitted',
+  已提交: 'common.submitted',
   已确认: `${FL}.voucherConfirmed`,
   已认证: `${FL}.verified`,
 };
@@ -347,8 +349,13 @@ export function getChineseInvoiceLifecycle(
     );
   }
 
+  const reviewRaw = String(record.review_status ?? '').trim();
   const subStages: SubStage[] = [
-    { key: 'rv', label: '审核', status: reviewPending ? 'active' : 'done' },
+    {
+      key: 'rv',
+      label: '审核',
+      status: reviewDone ? 'done' : reviewPending ? 'active' : 'pending',
+    },
     { key: 'inv', label: '发票', status: 'pending' },
   ];
 
@@ -356,8 +363,12 @@ export function getChineseInvoiceLifecycle(
     return translateResult({ percent: 25, stageName: '待审核', status: 'normal', subStages }, t, subKeys);
   }
   if (!reviewDone) {
+    const draftOrSubmitted =
+      reviewRaw === 'SUBMITTED' || reviewRaw === '已提交'
+        ? 'SUBMITTED'
+        : reviewRaw || '草稿';
     return translateResult(
-      { percent: 40, stageName: String(record.review_status ?? '-'), status: 'normal', subStages },
+      { percent: 15, stageName: draftOrSubmitted, status: 'normal', subStages },
       t,
       subKeys,
     );

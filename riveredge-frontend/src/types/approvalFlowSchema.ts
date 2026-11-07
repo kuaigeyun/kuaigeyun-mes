@@ -11,6 +11,8 @@ export interface ConditionItem {
   label?: string;
   /** 公式模式：其余分支 */
   else?: boolean;
+  /** 人工选边：默认分支。流程走到该条件时预选此项，仍可改选 */
+  isDefault?: boolean;
 }
 
 const CONDITION_ROUTE_MODES = new Set<ConditionRouteMode>([
@@ -49,6 +51,7 @@ export function normalizeConditionNodeData(
     value: c.value,
     label: c.label || '',
     else: Boolean(c.else),
+    isDefault: Boolean(c.isDefault ?? (c as { is_default?: boolean }).is_default),
   }));
   out.conditions = normalized;
   delete out.condition_list;
@@ -66,6 +69,7 @@ export function normalizeConditionNodeData(
   if (mode === 'previous_approver' || mode === 'initiator') {
     out.conditions = normalized.map((item, i) => ({
       label: String(item.label || '').trim() || `分支${i + 1}`,
+      ...(item.isDefault ? { isDefault: true } : {}),
     }));
   }
   return out;
@@ -286,6 +290,10 @@ export function validateFlowGraph(graph: FlowGraph): string[] {
         });
       }
       if (mode === 'previous_approver' || mode === 'initiator') {
+        const defaultCount = conds.filter((c) => c.isDefault).length;
+        if (defaultCount > 1) {
+          errors.push(`条件节点「${node.data.label || node.id}」仅允许一条默认分支`);
+        }
         conds.forEach((c, i) => {
           if (!String(c.label || '').trim()) {
             errors.push(`条件节点「${node.data.label || node.id}」分支 ${i + 1} 须填写名称`);

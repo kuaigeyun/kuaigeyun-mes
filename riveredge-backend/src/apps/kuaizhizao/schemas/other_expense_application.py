@@ -84,6 +84,7 @@ class OtherExpenseApplicationResponse(BaseSchema):
     bank_account_id: Optional[int] = None
     bank_account: Optional[str] = None
     status: str
+    review_status: str = "草稿"
     reviewer_id: Optional[int] = None
     reviewer_name: Optional[str] = None
     review_time: Optional[datetime] = None

@@ -102,6 +102,21 @@ export const receivableService = {
     });
   },
 
+  commitReceivable: (id: number) =>
+    apiRequest<Receivable>(`/core/uni-audit/receivable/${id}/submit`, { method: 'POST' }),
+
+  submitReceivableForReview: (id: number) =>
+    apiRequest<Receivable>(`/core/uni-audit/receivable/${id}/submit_review`, { method: 'POST' }),
+
+  withdrawReceivable: (id: number) =>
+    apiRequest<Receivable>(`/core/uni-audit/receivable/${id}/withdraw`, { method: 'POST' }),
+
+  approveReceivable: (id: number) =>
+    apiRequest<Receivable>(`/core/uni-audit/receivable/${id}/approve`, { method: 'POST' }),
+
+  revokeReceivable: (id: number) =>
+    apiRequest<Receivable>(`/core/uni-audit/receivable/${id}/revoke`, { method: 'POST' }),
+
   mergeCreateReceipt: (data: MergeReceiptCreatePayload) =>
     apiRequest<MergeFinanceVoucherResult>(`${RECEIVABLE_API}/merge-receipt`, {
       method: 'POST',

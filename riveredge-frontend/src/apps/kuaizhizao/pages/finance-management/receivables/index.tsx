@@ -25,7 +25,13 @@ import {
 } from '../../../../../utils/spreadsheetImportTemplate';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { UniTable } from '../../../../../components/uni-table';
-import { UniAuditBatchMenuButton, createUniAuditBatchHandlers } from '../../../../../components/uni-batch';
+import {
+  UniBatchMenuButton,
+  pickCapability,
+  runCapabilityBatchLoop,
+  type UniBatchMenuItem,
+} from '../../../../../components/uni-batch';
+import { isPendingReviewStatus } from '../../../constants/documentStatus';
 import { useResourcePermissions } from '../../../../../hooks/useResourcePermissions';
 import { useAuditRequired } from '../../../../../hooks/useAuditRequired';
 import { UniLifecycle } from '../../../../../components/uni-lifecycle';
@@ -37,7 +43,7 @@ import {
   useUniPullQuery,
 } from '../../../../../components/uni-pull-query';
 import { loadFinancePullCandidatePage } from '../shared/loadFinancePullCandidatePage';
-import { UniWorkflowActions } from '../../../../../components/uni-workflow-actions';
+import { useSubmitShortcut } from '../../../../../hooks/useSubmitShortcut';
 import { getReceivableLifecycle } from '../../../utils/financeLifecycle';
 import { isSalesReturnOffsetReceivable } from '../../../utils/receivableOffset';
 import { buildReceivableStatusEnum, buildReviewStatusEnum } from '../../../utils/financeSharedOptions';
@@ -88,6 +94,8 @@ function canCorrectReceivableRow(record: Receivable): boolean {
   if (Number(record.refunded_amount ?? 0) > 0) return false;
   const refundExec = String(record.refund_execution_status || '').trim();
   if (refundExec === '部分退款' || refundExec === '全部退款') return false;
+  const review = String(record.review_status || '').trim();
+  if (review && !['草稿', 'draft', '驳回', 'rejected', '已驳回'].includes(review)) return false;
   return true;
 }
 const SALES_INVOICE_RESOURCE = 'kuaicaiwu:sales-invoice';
@@ -135,10 +143,9 @@ const ReceivableList: React.FC = () => {
     const receivablePerms = useResourcePermissions(RECEIVABLE_RESOURCE);
     const receiptPerms = useResourcePermissions(RECEIPT_RESOURCE);
     const salesInvoicePerms = useResourcePermissions(SALES_INVOICE_RESOURCE);
-    const receivableAuditBatchHandlers = useMemo(
-        () => createUniAuditBatchHandlers('receivable'),
-        [],
-    );
+    const commitAfterSaveRef = useRef(false);
+    const editFormRef = useRef<ProFormInstance>(null);
+    const [createSeed, setCreateSeed] = useState<Record<string, unknown> | undefined>(undefined);
     const selectedRecordsForBatch = useMemo(
         () => tableRows.filter((row) => row.id != null && selectedRowKeys.includes(row.id)),
         [tableRows, selectedRowKeys],
@@ -148,8 +155,131 @@ const ReceivableList: React.FC = () => {
     const [mergeSources, setMergeSources] = useState<MergeFinanceSourceRow[]>([]);
     const handleReceivableAuditBatchSuccess = () => {
         setSelectedRowKeys([]);
-    actionRef.current?.reload();
+        actionRef.current?.reload();
     };
+
+    const receivableToolbarAuditMenus = useMemo(() => {
+        const reviewOf = (row: Receivable) => String(row.review_status || '').trim();
+        const allowed = (row: Receivable, key: string) => pickCapability(row, key)?.allowed === true;
+        const run = (
+            records: Receivable[],
+            capabilityKey: string,
+            permAllowed: boolean,
+            onRun: (id: number) => Promise<unknown>,
+            notAllowedMessage?: string,
+        ) =>
+            runCapabilityBatchLoop({
+                keys: records.map((row) => Number(row.id)),
+                records,
+                capabilityKey,
+                permAllowed,
+                notAllowedMessage,
+                onRun,
+                onSuccess: handleReceivableAuditBatchSuccess,
+                message: messageApi,
+                t,
+            });
+        const submitRows = selectedRecordsForBatch.filter((row) => allowed(row, 'submit'));
+        const committedRows = selectedRecordsForBatch.filter(
+            (row) => reviewOf(row) === 'SUBMITTED' && allowed(row, 'withdraw_submit'),
+        );
+        const pendingRows = selectedRecordsForBatch.filter((row) => {
+            const review = reviewOf(row);
+            return review !== 'SUBMITTED' && isPendingReviewStatus(review) && allowed(row, 'withdraw_submit');
+        });
+        const reviewRows = selectedRecordsForBatch.filter((row) => allowed(row, 'submit_review'));
+        const approveRows = selectedRecordsForBatch.filter(
+            (row) => reviewOf(row) !== 'SUBMITTED' && isPendingReviewStatus(reviewOf(row)) && allowed(row, 'approve'),
+        );
+        const revokeRows = selectedRecordsForBatch.filter((row) => allowed(row, 'revoke_approval'));
+        const canSubmit = receivablePerms.canAction?.('submit') ?? false;
+        const canApprove = receivablePerms.canAction?.('approve') ?? false;
+        const canRevoke = receivablePerms.canAction?.('revoke') ?? false;
+        const hasSelection = selectedRecordsForBatch.length > 0;
+        const submitItems: UniBatchMenuItem[] = [
+            {
+                key: 'submit',
+                label: t('common.submit'),
+                disabled: hasSelection && !(canSubmit && submitRows.length > 0),
+                onClick: () => run(submitRows, 'submit', canSubmit, (id) => receivableService.commitReceivable(id)),
+            },
+            {
+                key: 'withdraw-submit',
+                label: t(`${P}.toolbar.withdrawSubmit`),
+                disabled: hasSelection && committedRows.length === 0,
+                onClick: () =>
+                    run(committedRows, 'withdraw_submit', canSubmit, (id) => receivableService.withdrawReceivable(id)),
+            },
+            {
+                key: 'submit-review',
+                label: t(`${P}.toolbar.submitReview`),
+                disabled: hasSelection && !(canSubmit && reviewRows.length > 0),
+                onClick: () =>
+                    run(
+                        reviewRows,
+                        'submit_review',
+                        canSubmit,
+                        (id) => receivableService.submitReceivableForReview(id),
+                        t(`${P}.toolbar.submitReviewNotAllowed`),
+                    ),
+            },
+        ];
+        const auditItems: UniBatchMenuItem[] = [
+            {
+                key: 'approve',
+                label: t('common.audit'),
+                disabled: hasSelection && !(canApprove && approveRows.length > 0),
+                onClick: () => run(approveRows, 'approve', canApprove, (id) => receivableService.approveReceivable(id)),
+            },
+            {
+                key: 'withdraw-review',
+                label: t(`${P}.toolbar.withdrawReview`),
+                disabled: hasSelection && pendingRows.length === 0,
+                onClick: () =>
+                    run(pendingRows, 'withdraw_submit', canSubmit, (id) => receivableService.withdrawReceivable(id)),
+            },
+            {
+                key: 'revoke',
+                label: t(`${P}.toolbar.revoke`),
+                disabled: hasSelection && !(canRevoke && revokeRows.length > 0),
+                onClick: () =>
+                    run(revokeRows, 'revoke_approval', canRevoke, (id) => receivableService.revokeReceivable(id)),
+            },
+        ];
+        return { submitItems, auditItems };
+    }, [messageApi, receivablePerms, selectedRecordsForBatch, t]);
+
+    useSubmitShortcut(() => {
+        commitAfterSaveRef.current = false;
+        if (createModalVisible) createFormRef.current?.submit?.();
+        else editFormRef.current?.submit?.();
+    }, createModalVisible || Boolean(editingRecord));
+
+    const renderReceivableSubmitter = (
+        props: { submit?: () => void },
+        dom: React.ReactNode,
+    ) => [
+        ...(Array.isArray(dom) ? [dom[0]] : []),
+        <Button
+            key="save"
+            type="primary"
+            onClick={() => {
+                commitAfterSaveRef.current = false;
+                props.submit?.();
+            }}
+        >
+            {t('common.save')}
+        </Button>,
+        <Button
+            key="commit"
+            onClick={() => {
+                commitAfterSaveRef.current = true;
+                props.submit?.();
+            }}
+        >
+            {t('common.submit')}
+        </Button>,
+    ];
 
     useEffect(() => {
     actionRef.current?.reload();
@@ -284,14 +414,35 @@ const ReceivableList: React.FC = () => {
             notes: values.notes,
             attachments: normalizeDocumentAttachments(values.attachments),
         };
-        const created = await receivableService.createReceivable(data);
-        messageApi.success(t('common.createSuccess'));
-        setCreateModalVisible(false);
-    actionRef.current?.reload();
-        if (created?.id) {
-            navigate(`/apps/kuaicaiwu/finance-management/receivables/${created.id}`);
+        const commit = commitAfterSaveRef.current;
+        commitAfterSaveRef.current = false;
+        try {
+            const created = await receivableService.createReceivable(data);
+            if (commit && created?.id) {
+                try {
+                    await receivableService.commitReceivable(created.id);
+                } catch (error: any) {
+                    messageApi.error(error?.message || t('common.operationFailed'));
+                    setCreateSeed(undefined);
+                    setCreateModalVisible(false);
+                    actionRef.current?.reload();
+                    return false;
+                }
+                messageApi.success(t(`${P}.toolbar.submitted`));
+            } else {
+                messageApi.success(t('common.createSuccess'));
+            }
+            setCreateSeed(undefined);
+            setCreateModalVisible(false);
+            actionRef.current?.reload();
+            if (created?.id) {
+                navigate(`/apps/kuaicaiwu/finance-management/receivables/${created.id}`);
+            }
+            return true;
+        } catch (error: any) {
+            messageApi.error(error?.message || t('common.operationFailed'));
+            return false;
         }
-        return true;
     };
 
     const openEdit = (record: Receivable) => {
@@ -312,6 +463,8 @@ const ReceivableList: React.FC = () => {
         if (!editingRecord) return false;
         const today = formatDateTime(dayjs(), 'YYYY-MM-DD');
         try {
+            const commit = commitAfterSaveRef.current;
+            commitAfterSaveRef.current = false;
             await receivableService.updateReceivable(editingRecord.id, {
                 customer_id: values.customer_id,
                 customer_name: customerOptions.find((o) => o.value === values.customer_id)?.label || editingRecord.customer_name,
@@ -321,7 +474,12 @@ const ReceivableList: React.FC = () => {
                 notes: values.notes,
                 attachments: normalizeDocumentAttachments(values.attachments),
             });
-            messageApi.success(t('common.updateSuccess'));
+            if (commit) {
+                await receivableService.commitReceivable(editingRecord.id);
+                messageApi.success(t(`${P}.toolbar.submitted`));
+            } else {
+                messageApi.success(t('common.updateSuccess'));
+            }
             setEditingRecord(null);
             actionRef.current?.reload();
             return true;
@@ -935,23 +1093,6 @@ const ReceivableList: React.FC = () => {
                         {...rowActionKind('read')}
                         onClick={() => navigate(`/apps/kuaicaiwu/finance-management/receivables/${record.id}`)}
                     />,
-                    <UniWorkflowActions
-                        {...rowActionKind('skip')}
-                        key="wf"
-                        record={record}
-                        apiPrefix="/apps/kuaicaiwu/receivables"
-                        entityType="receivable"
-                        entityName={t(`${P}.entityName`)}
-                        statusField="status"
-                        reviewStatusField="review_status"
-                        draftStatuses={['草稿', 'draft']}
-                        pendingStatuses={['待审核']}
-                        approvedStatuses={['已审核']}
-                        rejectedStatuses={['已驳回', '驳回']}
-                        theme="link"
-                        size="small"
-                        onSuccess={() => actionRef.current?.reload()}
-                    />,
                 ];
                 if (
                     !isSalesReturnOffsetReceivable(record) &&
@@ -1117,14 +1258,21 @@ const ReceivableList: React.FC = () => {
                 rowKey="id"
                 showCreateButton={false}
                 createButtonText={t(`${P}.createTitle`)}
-                onCreate={() => setCreateModalVisible(true)}
+                onCreate={() => {
+                    setCreateSeed(undefined);
+                    setCreateModalVisible(true);
+                }}
                 toolBarRender={() => [
                     <UniPullCreateToolbar
                         key="create-receivable-with-pull"
                         createIcon={<PlusOutlined />}
                         createLabel={t(`${P}.createTitle`)}
-                        onCreate={() => setCreateModalVisible(true)}
-                        menuItems={buildKuaicaiwuPullCreateMenuItems([
+                        onCreate={() => {
+                            setCreateSeed(undefined);
+                            setCreateModalVisible(true);
+                        }}
+                        menuItems={[
+                            ...buildKuaicaiwuPullCreateMenuItems([
                             {
                                 key: 'pull-from-sales-order',
                                 actionKey: 'receivable.pull_from_sales_order',
@@ -1139,7 +1287,42 @@ const ReceivableList: React.FC = () => {
                                     pullFromSalesDeliveryQuery.openModal();
                                 },
                             },
-                        ])}
+                            ]),
+                            { key: 'copy-divider', type: 'divider' },
+                            {
+                                key: 'copy-selected',
+                                label: t(`${P}.copySelectedCreate`),
+                                disabled:
+                                    selectedRecordsForBatch.length !== 1
+                                    || isSalesReturnOffsetReceivable(selectedRecordsForBatch[0]),
+                                onClick: () => {
+                                    const row = selectedRecordsForBatch[0];
+                                    if (!row || isSalesReturnOffsetReceivable(row)) return;
+                                    setCreateSeed({
+                                        customer_id: row.customer_id,
+                                        total_amount: row.total_amount,
+                                        business_date: dayjs(),
+                                        due_date: row.due_date ? dayjs(row.due_date) : dayjs().add(30, 'day'),
+                                        notes: row.notes,
+                                    });
+                                    setCreateModalVisible(true);
+                                },
+                            },
+                        ]}
+                    />,
+                ]}
+                toolBarActions={[
+                    <UniBatchMenuButton
+                        key="receivable-submit"
+                        selectedRowKeys={selectedRowKeys}
+                        menuItems={receivableToolbarAuditMenus.submitItems}
+                        buttonText={t('common.submit')}
+                    />,
+                    <UniBatchMenuButton
+                        key="receivable-audit"
+                        selectedRowKeys={selectedRowKeys}
+                        menuItems={receivableToolbarAuditMenus.auditItems}
+                        buttonText={t('components.uniAction.audit')}
                     />,
                 ]}
                 enableRowSelection
@@ -1150,21 +1333,11 @@ const ReceivableList: React.FC = () => {
                 onRowSelectionChange={setSelectedRowKeys}
                 onTableDataChange={setTableRows}
                 showDeleteButton
-                deleteButtonText={t('common.batchDelete')}
+                deleteButtonText={t('common.delete')}
                 onDelete={handleBatchDelete}
                 deleteConfirmTitle={t('app.kuaicaiwu.common.confirmBatchDelete')}
                 deleteConfirmDescription={(count) => t(`${P}.deleteConfirm`, { count })}
                 toolBarActionsAfterDelete={[
-                    <UniAuditBatchMenuButton
-                        key="receivable-batch-audit"
-                        selectedRowKeys={selectedRowKeys}
-                        selectedRecords={selectedRecordsForBatch}
-                        auditEnabled={receivableAuditEnabled}
-                        permGates={receivablePerms}
-                        handlers={receivableAuditBatchHandlers}
-                        onSuccess={handleReceivableAuditBatchSuccess}
-                        toolBarButtonSize="middle"
-                    />,
                     <Button
                         key="merge-receipt"
                         size="medium"
@@ -1492,11 +1665,17 @@ const ReceivableList: React.FC = () => {
             </Modal>
 
             <ModalForm
+                key={createSeed ? 'create-receivable-copy' : 'create-receivable'}
                 title={t(`${P}.createTitle`)}
                 open={createModalVisible}
-                onOpenChange={setCreateModalVisible}
+                onOpenChange={(open) => {
+                    setCreateModalVisible(open);
+                    if (!open) setCreateSeed(undefined);
+                }}
+                initialValues={createSeed}
                 onFinish={handleCreate}
                 formRef={createFormRef}
+                submitter={{ render: renderReceivableSubmitter }}
                 width={MODAL_CONFIG.STANDARD_WIDTH}
                 {...financeFormGridProps}
             >
@@ -1541,6 +1720,8 @@ const ReceivableList: React.FC = () => {
                 key={editingRecord ? `edit-receivable-${editingRecord.id}` : 'edit-receivable'}
                 title={t(`${P}.editTitle`)}
                 open={Boolean(editingRecord)}
+                formRef={editFormRef}
+                submitter={{ render: renderReceivableSubmitter }}
                 onOpenChange={(open) => {
                     if (!open) setEditingRecord(null);
                 }}

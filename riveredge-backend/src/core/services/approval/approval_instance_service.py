@@ -3684,13 +3684,17 @@ class ApprovalInstanceService:
         label = str(data.get("label") or "").strip() or "后续分支"
         conditions = data.get("conditions") or data.get("condition_list") or []
         branches: List[Dict[str, Any]] = []
+        default_index: Optional[int] = None
         for i, edge in enumerate(out_edges):
             cond = conditions[i] if i < len(conditions) and isinstance(conditions[i], dict) else {}
             branch_label = str(cond.get("label") or "").strip()
             if not branch_label:
                 target = by_id.get(str(edge.get("target") or ""))
                 branch_label = ApprovalInstanceService._node_display_label(target) or f"分支{i + 1}"
-            branches.append({"index": i, "label": branch_label})
+            is_default = bool(cond.get("isDefault") or cond.get("is_default"))
+            if is_default and default_index is None:
+                default_index = i
+            branches.append({"index": i, "label": branch_label, "isDefault": is_default})
         index_field = ApprovalInstanceService._condition_branch_index_key(condition_id)
         first_label = branches[0]["label"] if branches else "是"
         last_label = branches[-1]["label"] if branches else "否"
@@ -3703,7 +3707,7 @@ class ApprovalInstanceService:
             "falseBranchLabel": last_label,
             "conditionNodeId": condition_id,
             "requireExplicit": True,
-            "defaultValue": None,
+            "defaultValue": default_index,
         }
 
     @staticmethod
@@ -3726,9 +3730,10 @@ class ApprovalInstanceService:
         if isinstance(explicit, dict) and str(explicit.get("label") or "").strip():
             inferred = dict(inferred)
             inferred["label"] = str(explicit.get("label")).strip()
-            default_raw = explicit.get("defaultValue")
-            if default_raw is not None:
-                inferred["defaultValue"] = 0 if bool(default_raw) else len(inferred.get("branches") or []) - 1
+            if inferred.get("defaultValue") is None:
+                default_raw = explicit.get("defaultValue")
+                if default_raw is not None:
+                    inferred["defaultValue"] = 0 if bool(default_raw) else len(inferred.get("branches") or []) - 1
         return inferred
 
     @staticmethod
@@ -5380,6 +5385,28 @@ class ApprovalInstanceService:
                     )
                 logger.info(f"往来对账单 {entity_id} 审批回调完成: {approval_instance.status}")
 
+            async def _handle_fund_transfer() -> None:
+                from apps.common.optional_pro import require_finance_orm
+                from apps.kuaizhizao.finance.services.fund_transfer_audit_service import (
+                    FundTransferAuditService,
+                )
+
+                require_finance_orm()
+                service = FundTransferAuditService()
+                if approval_instance.status == "approved":
+                    await service.approve_transfer(
+                        tenant_id, int(entity_id), approver_id, is_auto_approve=True
+                    )
+                elif approval_instance.status == "rejected":
+                    await service.approve_transfer(
+                        tenant_id,
+                        int(entity_id),
+                        approver_id,
+                        rejection_reason="审批驳回",
+                        is_auto_approve=True,
+                    )
+                logger.info(f"资金调拨单 {entity_id} 审批回调完成: {approval_instance.status}")
+
             async def _handle_purchase_invoice() -> None:
                 from apps.common.optional_pro import require_finance_orm
                 from apps.kuaizhizao.finance.services.finance_service import PurchaseInvoiceService
@@ -5912,6 +5939,7 @@ class ApprovalInstanceService:
                 "payable": _handle_payable,
                 "receivable": _handle_receivable,
                 "partner_statement": _handle_partner_statement,
+                "fund_transfer": _handle_fund_transfer,
                 "purchase_invoice": _handle_purchase_invoice,
                 "payment_application": _handle_payment_application,
                 "other_expense_application": _handle_other_expense_application,

@@ -214,12 +214,18 @@ class BankAccountService:
         sort_field: Optional[str] = None,
         sort_order: Optional[str] = None,
     ) -> tuple[List[BankAccount], int]:
-        from apps.kuaizhizao.finance.services.finance_list_core import apply_finance_bank_account_list_filters
+        from apps.kuaizhizao.finance.services.finance_list_core import (
+            FINANCE_BANK_ACCOUNT_KEYWORD_FIELDS,
+            apply_finance_bank_account_list_filters,
+        )
+        from core.utils.search_utils import is_pinyin_keyword, page_queryset_by_keyword
 
+        keyword_text = (keyword or "").strip()
+        use_pinyin = is_pinyin_keyword(keyword_text)
         q = BankAccount.filter(tenant_id=tenant_id, deleted_at__isnull=True)
         q, order_expr = apply_finance_bank_account_list_filters(
             q,
-            keyword=keyword,
+            keyword=None if use_pinyin else keyword,
             account_code=account_code,
             account_name=account_name,
             bank_name=bank_name,
@@ -232,6 +238,15 @@ class BankAccountService:
             sort_field=sort_field,
             sort_order=sort_order,
         )
+        if use_pinyin:
+            return await page_queryset_by_keyword(
+                q,
+                keyword=keyword_text,
+                fields=FINANCE_BANK_ACCOUNT_KEYWORD_FIELDS,
+                offset=skip,
+                page_size=limit,
+                order_by=(order_expr,),
+            )
         total = await q.count()
         rows = await q.offset(skip).limit(limit).order_by(order_expr)
         return rows, total

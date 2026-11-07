@@ -13,6 +13,7 @@ export interface PurchaseRequisitionCapabilities {
   update?: ActionCapability;
   delete?: ActionCapability;
   submit?: ActionCapability;
+  withdraw_submit?: ActionCapability;
   approve?: ActionCapability;
   revoke_approval?: ActionCapability;
   push_purchase_order?: ActionCapability;
@@ -47,6 +48,7 @@ export interface PurchaseRequisitionItem {
   converted_quantity_draft?: number;
   converted_quantity_confirmed?: number;
   notes?: string;
+  attachments?: unknown;
 }
 
 export interface PurchaseRequisition {
@@ -65,6 +67,7 @@ export interface PurchaseRequisition {
   source_code?: string;
   review_status?: string;
   notes?: string;
+  attachments?: unknown;
   items_count?: number;
   total_quantity?: number;
   total_amount?: number;
@@ -73,6 +76,7 @@ export interface PurchaseRequisition {
   updated_at?: string;
   lifecycle?: PurchaseRequisitionLifecycle;
   capabilities?: PurchaseRequisitionCapabilities;
+  audit?: { phase?: string; allowed_actions?: string[] };
 }
 
 export async function listPurchaseRequisitions(params: {
@@ -278,6 +282,12 @@ export async function uniAuditPurchaseRequisition(
 
 export async function submitPurchaseRequisition(id: number): Promise<PurchaseRequisition> {
   return uniAuditPurchaseRequisition(id, 'submit') as Promise<PurchaseRequisition>;
+}
+
+export async function submitPurchaseRequisitionForReview(id: number): Promise<PurchaseRequisition> {
+  return apiRequest(`/core/uni-audit/${PURCHASE_REQUEST_AUDIT_ENTITY}/${id}/submit_review`, {
+    method: 'POST',
+  });
 }
 
 export async function approvePurchaseRequisition(

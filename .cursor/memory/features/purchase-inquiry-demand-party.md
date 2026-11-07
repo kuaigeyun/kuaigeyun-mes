@@ -18,7 +18,7 @@ when: 改采购询价新建/编辑字段、需方主数据、询价商务条款�
 
 | 层 | 路径 |
 |----|------|
-| 需方列表页 | `riveredge-frontend/.../purchase-management/purchase-demand-parties/index.tsx` |
+| 需方入口 | 采购询价列表功能区按钮「询价需方」，弹窗内是 `PurchaseDemandPartiesPanel`。侧栏不再单列菜单。路由 `purchase-demand-parties` 仍保留 |
 | 询价表单 | `.../purchase-management/purchase-inquiries/index.tsx` FormModal |
 | 需方 API | `/apps/kuaizhizao/purchase-demand-parties` |
 | 模型 | `purchase_demand_party.py`、`purchase_inquiry.py`（头表商务字段 + vendor 联系/通知） |

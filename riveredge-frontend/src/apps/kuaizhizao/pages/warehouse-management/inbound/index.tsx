@@ -42,6 +42,14 @@ import { buildHubMergedCustomFieldColumns } from '../../../../../components/cust
 import { ListPageTemplate, MODAL_CONFIG, DRAWER_CONFIG, WAREHOUSE_DETAIL_TABLE_STYLES } from '../../../../../components/layout-templates';
 import { LinkedDocumentCodesFromFields } from '../../../../../components/linked-document-code';
 import { UniPullCreateToolbar, UniPullLoadButton } from '../../../../../components/uni-pull';
+import {
+  UniBatchMenuButton,
+  pickCapability,
+  runCapabilityBatchLoop,
+  type UniBatchMenuItem,
+} from '../../../../../components/uni-batch';
+import { isPendingReviewStatus } from '../../../constants/documentStatus';
+import { UniWorkflowActions } from '../../../../../components/uni-workflow-actions';
 import { SyncPushHubButton } from '../../../../../components/sync-push-hub';
 import { useResourcePermissions } from '../../../../../hooks/useResourcePermissions';
 import { useToolbarSyncPushFlags } from '../../../../../hooks/useToolbarSyncPushFlags';
@@ -610,6 +618,7 @@ const InboundPage: React.FC<InboundHubPageProps> = ({
   );
   const inboundPerms = useResourcePermissions(permissionResource);
   const [purchaseReceiptCreateOpen, setPurchaseReceiptCreateOpen] = useState(false);
+  const [copyReceiptId, setCopyReceiptId] = useState<number | null>(null);
   const [purchaseReceiptPoCompose, setPurchaseReceiptPoCompose] =
     useState<PurchaseReceiptPoComposePayload | null>(null);
   const handledPoComposeKeyRef = useRef<string | null>(null);
@@ -1569,6 +1578,118 @@ const InboundPage: React.FC<InboundHubPageProps> = ({
     [selectedInboundForBatch],
   );
 
+  const purchaseReceiptToolbarAuditMenus = useMemo(() => {
+    const rows = selectedInboundForBatch.filter((row) => row.receipt_type === 'purchase');
+    const reload = () => {
+      setSelectedRowKeys([]);
+      invalidateMenuBadgeCounts();
+      actionRef.current?.reload();
+    };
+    const reviewOf = (row: InboundOrder) => String(row.review_status || '').trim();
+    const allowed = (row: InboundOrder, key: string) => pickCapability(row, key)?.allowed === true;
+    const run = (
+      keys: React.Key[],
+      records: InboundOrder[],
+      capabilityKey: string,
+      permAllowed: boolean,
+      onRun: (id: number) => Promise<unknown>,
+      notAllowedMessage?: string,
+    ) =>
+      runCapabilityBatchLoop({
+        keys,
+        records,
+        capabilityKey,
+        permAllowed,
+        notAllowedMessage,
+        onRun,
+        onSuccess: reload,
+        message: messageApi,
+        t,
+      });
+    const submitRows = rows.filter((row) => allowed(row, 'submit'));
+    const committedRows = rows.filter(
+      (row) => reviewOf(row) === 'SUBMITTED' && allowed(row, 'withdraw_submit'),
+    );
+    const pendingRows = rows.filter((row) => {
+      const review = reviewOf(row);
+      return review !== 'SUBMITTED' && isPendingReviewStatus(review) && allowed(row, 'withdraw_submit');
+    });
+    const reviewRows = rows.filter((row) => allowed(row, 'submit_review'));
+    const approveRows = rows.filter(
+      (row) => reviewOf(row) !== 'SUBMITTED' && isPendingReviewStatus(reviewOf(row)) && allowed(row, 'approve'),
+    );
+    const revokeRows = rows.filter((row) => allowed(row, 'revoke_approval'));
+    const canSubmit = inboundPerms.canAction?.('submit') ?? false;
+    const canApprove = inboundPerms.canAction?.('approve') ?? false;
+    const canRevoke = inboundPerms.canAction?.('revoke') ?? false;
+    const hasSelection = rows.length > 0;
+    const submitItems: UniBatchMenuItem[] = [
+      {
+        key: 'submit',
+        label: t('common.submit'),
+        disabled: hasSelection && !(canSubmit && submitRows.length > 0),
+        onClick: (keys) => run(keys, submitRows, 'submit', canSubmit, (id) => warehouseApi.purchaseReceipt.commit(id)),
+      },
+      {
+        key: 'withdraw-submit',
+        label: t('app.kuaizhizao.warehouseInbound.toolbar.withdrawSubmit'),
+        disabled: hasSelection && committedRows.length === 0,
+        onClick: (keys) =>
+          run(keys, committedRows, 'withdraw_submit', canSubmit, (id) => warehouseApi.purchaseReceipt.withdrawSubmit(id)),
+      },
+      {
+        key: 'submit-review',
+        label: t('app.kuaizhizao.warehouseInbound.toolbar.submitReview'),
+        disabled: hasSelection && !(canSubmit && reviewRows.length > 0),
+        onClick: (keys) =>
+          run(
+            keys,
+            reviewRows,
+            'submit_review',
+            canSubmit,
+            (id) => warehouseApi.purchaseReceipt.submitForReview(id),
+            t('app.kuaizhizao.warehouseInbound.toolbar.submitReviewNotAllowed'),
+          ),
+      },
+    ];
+    const auditItems: UniBatchMenuItem[] = [
+      {
+        key: 'approve',
+        label: t('common.audit'),
+        disabled: hasSelection && !(canApprove && approveRows.length > 0),
+        onClick: (keys) => run(keys, approveRows, 'approve', canApprove, (id) => warehouseApi.purchaseReceipt.approve(id)),
+      },
+      {
+        key: 'withdraw-review',
+        label: t('app.kuaizhizao.warehouseInbound.toolbar.withdrawReview'),
+        disabled: hasSelection && pendingRows.length === 0,
+        onClick: (keys) =>
+          run(keys, pendingRows, 'withdraw_submit', canApprove, (id) => warehouseApi.purchaseReceipt.withdrawSubmit(id)),
+      },
+      {
+        key: 'revoke',
+        label: t('app.kuaizhizao.warehouseInbound.toolbar.revoke'),
+        disabled: hasSelection && !(canRevoke && revokeRows.length > 0),
+        onClick: (keys) =>
+          run(keys, revokeRows, 'revoke_approval', canRevoke, (id) => warehouseApi.purchaseReceipt.revokeApproval(id)),
+      },
+    ];
+    return { submitItems, auditItems };
+  }, [inboundPerms, invalidateMenuBadgeCounts, messageApi, selectedInboundForBatch, t]);
+
+  const handleCopySelectedPurchaseReceipt = useCallback(() => {
+    if (selectedInboundForBatch.length !== 1) {
+      messageApi.warning(t('app.kuaizhizao.warehouseInbound.selectToCopy'));
+      return;
+    }
+    const row = selectedInboundForBatch[0];
+    if (row.receipt_type !== 'purchase' || !row.id) return;
+    setEditModalRecord(null);
+    setPurchaseReceiptPoCompose(null);
+    setCopyReceiptId(Number(row.id));
+    setPurchaseReceiptCreateOpen(true);
+  }, [messageApi, selectedInboundForBatch, t]);
+
   const selectedFinishedGoodsReceiptIds = useMemo(
     () =>
       selectedInboundForBatch
@@ -2299,8 +2420,12 @@ const InboundPage: React.FC<InboundHubPageProps> = ({
             : undefined
         }
         showDeleteButton={inboundPerms.canDelete}
+        deleteButtonText={fixedReceiptType === 'purchase' ? t('common.delete') : undefined}
         rowSelectionGetCheckboxProps={(record) => ({
-          disabled: !isInboundDeletable(record) && !isInboundPrintable(record),
+          disabled:
+            fixedReceiptType === 'purchase'
+              ? false
+              : !isInboundDeletable(record) && !isInboundPrintable(record),
         })}
         onDelete={handleBatchDelete}
         deleteConfirmTitle={(count) =>
@@ -2384,9 +2509,37 @@ const InboundPage: React.FC<InboundHubPageProps> = ({
                 ]
               : []),
             ...buildKuaizhizaoPullCreateMenuItems(t, inboundPullMenuSpecs),
+            ...(fixedReceiptType === 'purchase'
+              ? [
+                  { type: 'divider' as const, key: 'copy-selected-divider' },
+                  {
+                    key: 'copy-selected',
+                    label: t('app.kuaizhizao.warehouseInbound.copySelectedCreate'),
+                    disabled: selectedInboundForBatch.length !== 1,
+                    onClick: () => void handleCopySelectedPurchaseReceipt(),
+                  },
+                ]
+              : []),
           ];
+          const purchaseAuditButtons =
+            fixedReceiptType === 'purchase'
+              ? [
+                  <UniBatchMenuButton
+                    key="purchase-receipt-submit"
+                    selectedRowKeys={selectedRowKeys}
+                    menuItems={purchaseReceiptToolbarAuditMenus.submitItems}
+                    buttonText={t('common.submit')}
+                  />,
+                  <UniBatchMenuButton
+                    key="purchase-receipt-audit"
+                    selectedRowKeys={selectedRowKeys}
+                    menuItems={purchaseReceiptToolbarAuditMenus.auditItems}
+                    buttonText={t('components.uniAction.audit')}
+                  />,
+                ]
+              : [];
           const blankCreateEnabled = enablePurchaseBlankCreate || enableFinishedGoodsBlankCreate;
-          if (!inboundPullMenuSpecs.length && !blankCreateEnabled) return [];
+          if (!inboundPullMenuSpecs.length && !blankCreateEnabled) return purchaseAuditButtons;
           const createLabel = enablePurchaseBlankCreate
             ? purchaseCreateButtonLabel
             : finishedGoodsCreateButtonLabel;
@@ -2404,6 +2557,7 @@ const InboundPage: React.FC<InboundHubPageProps> = ({
                 onCreate={handleCreate}
                 menuItems={pullMenuItems}
               />,
+              ...purchaseAuditButtons,
             ];
           }
           if (blankCreateEnabled) {
@@ -2411,6 +2565,7 @@ const InboundPage: React.FC<InboundHubPageProps> = ({
               <Button key="inbound-blank-create-only" type="primary" icon={<PlusOutlined />} onClick={handleCreate}>
                 {createLabel}
               </Button>,
+              ...purchaseAuditButtons,
             ];
           }
           return [
@@ -2481,6 +2636,26 @@ const InboundPage: React.FC<InboundHubPageProps> = ({
         extra={
           currentOrder ? (
             <Space>
+              {currentOrder.receipt_type === 'purchase' ? (
+                <UniWorkflowActions
+                  {...rowActionKind('skip')}
+                  record={currentOrder}
+                  entityName={t('app.kuaizhizao.warehouseInbound.purchaseReceiptEntity')}
+                  entityType="purchase_receipt"
+                  auditNodeKey="purchase_receipt"
+                  unifiedAudit
+                  resourcePrefix="kuaizhizao:inbound"
+                  statusField="status"
+                  reviewStatusField="review_status"
+                  draftStatuses={['草稿', '待入库', 'DRAFT', 'draft']}
+                  pendingStatuses={['待审核']}
+                  approvedStatuses={['审核通过', '已通过', '已审核']}
+                  rejectedStatuses={['审核驳回', '已驳回']}
+                  onSuccess={() => {
+                    actionRef.current?.reload();
+                  }}
+                />
+              ) : null}
               {isInboundHubEditable(currentOrder) && inboundPerms.canUpdate ? (
                 <Button
                   {...rowActionKind('update')}
@@ -2676,17 +2851,26 @@ const InboundPage: React.FC<InboundHubPageProps> = ({
         open={
           purchaseReceiptCreateOpen ||
           purchaseReceiptPoCompose != null ||
+          copyReceiptId != null ||
           editModalRecord?.receipt_type === 'purchase'
         }
         receiptId={
-          purchaseReceiptCreateOpen || purchaseReceiptPoCompose != null
+          purchaseReceiptCreateOpen || purchaseReceiptPoCompose != null || copyReceiptId != null
             ? null
             : editModalRecord?.receipt_type === 'purchase'
               ? editModalRecord.id ?? null
               : null
         }
+        copySourceId={copyReceiptId}
         poCompose={purchaseReceiptPoCompose}
+        onBoundDraft={(id) => {
+          setPurchaseReceiptCreateOpen(false);
+          setPurchaseReceiptPoCompose(null);
+          setCopyReceiptId(null);
+          setEditModalRecord({ id, receipt_type: 'purchase' } as InboundOrder);
+        }}
         onClose={() => {
+          setCopyReceiptId(null);
           if (editModalRecord?.receipt_type === 'purchase') {
             handleEditModalClose();
             return;

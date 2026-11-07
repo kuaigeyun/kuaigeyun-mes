@@ -225,6 +225,16 @@ function hydrateDocumentFlowDraftPayload(raw: Record<string, unknown>): Record<s
       return line;
     });
   }
+  const milestones = next.payment_milestones;
+  if (Array.isArray(milestones)) {
+    next.payment_milestones = milestones.map((row) => {
+      const milestone = { ...(row as Record<string, unknown>) };
+      if (milestone.planned_date != null) {
+        milestone.planned_date = coerceFormDate(milestone.planned_date) ?? undefined;
+      }
+      return milestone;
+    });
+  }
   return next;
 }
 

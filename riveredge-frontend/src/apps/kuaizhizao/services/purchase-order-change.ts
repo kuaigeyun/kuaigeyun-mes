@@ -46,6 +46,10 @@ export interface PurchaseOrderChange {
   header_changes?: Record<string, unknown>;
   notes?: string;
   capabilities?: PurchaseOrderChangeCapabilities;
+  audit?: {
+    phase?: string;
+    allowed_actions?: string[];
+  };
 }
 
 export interface PurchaseOrderChangeListParams {
@@ -105,6 +109,14 @@ export async function deletePurchaseOrderChange(id: number): Promise<void> {
 
 export async function submitPurchaseOrderChange(id: number): Promise<PurchaseOrderChange> {
   return apiRequest(`/apps/kuaizhizao/purchase-order-change-orders/${id}/submit`, { method: 'POST' });
+}
+
+export async function submitPurchaseOrderChangeForReview(id: number): Promise<PurchaseOrderChange> {
+  return apiRequest(`/core/uni-audit/purchase_order_change/${id}/submit_review`, { method: 'POST' });
+}
+
+export async function revokePurchaseOrderChange(id: number): Promise<PurchaseOrderChange> {
+  return apiRequest(`/core/uni-audit/purchase_order_change/${id}/revoke`, { method: 'POST' });
 }
 
 export async function approvePurchaseOrderChange(id: number, approved: boolean, reviewRemarks?: string): Promise<PurchaseOrderChange> {

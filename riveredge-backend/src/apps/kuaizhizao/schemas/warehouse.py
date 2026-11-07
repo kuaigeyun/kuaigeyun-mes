@@ -988,7 +988,7 @@ class PurchaseReceiptBase(BaseSchema):
     reviewer_id: Optional[int] = Field(None, description="审核人ID")
     reviewer_name: Optional[str] = Field(None, max_length=100, description="审核人姓名")
     review_time: Optional[datetime] = Field(None, description="审核时间")
-    review_status: str = Field("待审核", max_length=20, description="审核状态")
+    review_status: str = Field("草稿", max_length=20, description="审核状态")
     review_remarks: Optional[str] = Field(None, description="审核备注")
     status: str = Field("待入库", max_length=20, description="入库状态")
     total_quantity: float = Field(0, ge=0, description="总入库数量")

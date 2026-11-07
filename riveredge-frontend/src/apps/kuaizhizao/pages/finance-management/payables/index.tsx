@@ -25,9 +25,15 @@ import {
 } from '../../../../../utils/spreadsheetImportTemplate';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { UniTable } from '../../../../../components/uni-table';
-import { UniAuditBatchMenuButton, createUniAuditBatchHandlers } from '../../../../../components/uni-batch';
+import {
+  UniBatchMenuButton,
+  pickCapability,
+  runCapabilityBatchLoop,
+  type UniBatchMenuItem,
+} from '../../../../../components/uni-batch';
 import { useResourcePermissions } from '../../../../../hooks/useResourcePermissions';
 import { useAuditRequired } from '../../../../../hooks/useAuditRequired';
+import { isPendingReviewStatus } from '../../../constants/documentStatus';
 import { UniLifecycle } from '../../../../../components/uni-lifecycle';
 import { ListPageTemplate, MODAL_CONFIG } from '../../../../../components/layout-templates';
 import { financeColFull, financeColHalf, financeFormGridProps } from '../../../utils/financeFormLayout';
@@ -37,7 +43,6 @@ import {
   useUniPullQuery,
 } from '../../../../../components/uni-pull-query';
 import { loadFinancePullCandidatePage } from '../shared/loadFinancePullCandidatePage';
-import { UniWorkflowActions } from '../../../../../components/uni-workflow-actions';
 import { getPayableLifecycle } from '../../../utils/financeLifecycle';
 import {
   isPurchaseReturnOffsetPayable,
@@ -99,12 +104,16 @@ type PullPreviewKind = 'purchase_order' | 'purchase_receipt';
 const formatPullMoney = (value: number) =>
   formatCurrencyAmount(value || 0);
 
+const EDITABLE_PAYABLE_REVIEW = new Set(['', '草稿', 'draft', '驳回', 'rejected', '已驳回']);
+
 function canCorrectPayableRow(record: Payable): boolean {
   if (isPurchaseReturnOffsetPayable(record)) return false;
   if (Number(record.paid_amount ?? 0) > 0) return false;
   if (Number(record.refunded_amount ?? 0) > 0) return false;
   const refundExec = String(record.refund_execution_status || '').trim();
   if (refundExec === '部分退款' || refundExec === '全部退款') return false;
+  const review = String(record.review_status || '').trim();
+  if (!EDITABLE_PAYABLE_REVIEW.has(review)) return false;
   return true;
 }
 
@@ -148,22 +157,107 @@ const PayableList: React.FC = () => {
     const payablePerms = useResourcePermissions(PAYABLE_RESOURCE);
     const paymentPerms = useResourcePermissions(PAYMENT_RESOURCE);
     const purchaseInvoicePerms = useResourcePermissions(PURCHASE_INVOICE_RESOURCE);
-    const payableAuditBatchHandlers = useMemo(
-        () => createUniAuditBatchHandlers('payable'),
-        [],
-    );
     const selectedRecordsForBatch = useMemo(
         () => tableRows.filter((row) => row.id != null && selectedRowKeys.includes(row.id)),
         [tableRows, selectedRowKeys],
     );
+    const handlePayableAuditBatchSuccess = () => {
+        setSelectedRowKeys([]);
+        actionRef.current?.reload();
+    };
+    const payableToolbarAuditMenus = useMemo(() => {
+        const reviewOf = (row: Payable) => String(row.review_status || '').trim();
+        const allowed = (row: Payable, key: string) => pickCapability(row, key)?.allowed === true;
+        const run = (
+            records: Payable[],
+            capabilityKey: string,
+            permAllowed: boolean,
+            onRun: (id: number) => Promise<unknown>,
+            notAllowedMessage?: string,
+        ) =>
+            runCapabilityBatchLoop({
+                keys: records.map((row) => Number(row.id)),
+                records,
+                capabilityKey,
+                permAllowed,
+                notAllowedMessage,
+                onRun,
+                onSuccess: handlePayableAuditBatchSuccess,
+                message: messageApi,
+                t,
+            });
+        const submitRows = selectedRecordsForBatch.filter((row) => allowed(row, 'submit'));
+        const committedRows = selectedRecordsForBatch.filter(
+            (row) => reviewOf(row) === 'SUBMITTED' && allowed(row, 'withdraw_submit'),
+        );
+        const pendingRows = selectedRecordsForBatch.filter((row) => {
+            const review = reviewOf(row);
+            return review !== 'SUBMITTED' && isPendingReviewStatus(review) && allowed(row, 'withdraw_submit');
+        });
+        const reviewRows = selectedRecordsForBatch.filter((row) => allowed(row, 'submit_review'));
+        const approveRows = selectedRecordsForBatch.filter(
+            (row) => reviewOf(row) !== 'SUBMITTED' && isPendingReviewStatus(reviewOf(row)) && allowed(row, 'approve'),
+        );
+        const revokeRows = selectedRecordsForBatch.filter((row) => allowed(row, 'revoke_approval'));
+        const canSubmit = payablePerms.canAction?.('submit') ?? false;
+        const canApprove = payablePerms.canAction?.('approve') ?? false;
+        const canRevoke = payablePerms.canAction?.('revoke') ?? false;
+        const hasSelection = selectedRecordsForBatch.length > 0;
+        const submitItems: UniBatchMenuItem[] = [
+            {
+                key: 'submit',
+                label: t('common.submit'),
+                disabled: hasSelection && !(canSubmit && submitRows.length > 0),
+                onClick: () => run(submitRows, 'submit', canSubmit, (id) => payableService.commitPayable(id)),
+            },
+            {
+                key: 'withdraw-submit',
+                label: t(`${P}.toolbar.withdrawSubmit`),
+                disabled: hasSelection && committedRows.length === 0,
+                onClick: () =>
+                    run(committedRows, 'withdraw_submit', canSubmit, (id) => payableService.withdrawPayable(id)),
+            },
+            {
+                key: 'submit-review',
+                label: t(`${P}.toolbar.submitReview`),
+                disabled: hasSelection && !(canSubmit && reviewRows.length > 0),
+                onClick: () =>
+                    run(
+                        reviewRows,
+                        'submit_review',
+                        canSubmit,
+                        (id) => payableService.submitPayableForReview(id),
+                        t(`${P}.toolbar.submitReviewNotAllowed`),
+                    ),
+            },
+        ];
+        const auditItems: UniBatchMenuItem[] = [
+            {
+                key: 'approve',
+                label: t('components.uniAction.audit'),
+                disabled: hasSelection && !(canApprove && approveRows.length > 0),
+                onClick: () => run(approveRows, 'approve', canApprove, (id) => payableService.approvePayable(id)),
+            },
+            {
+                key: 'withdraw-review',
+                label: t(`${P}.toolbar.withdrawReview`),
+                disabled: hasSelection && pendingRows.length === 0,
+                onClick: () =>
+                    run(pendingRows, 'withdraw_submit', canSubmit, (id) => payableService.withdrawPayable(id)),
+            },
+            {
+                key: 'revoke',
+                label: t(`${P}.toolbar.revoke`),
+                disabled: hasSelection && !(canRevoke && revokeRows.length > 0),
+                onClick: () =>
+                    run(revokeRows, 'revoke_approval', canRevoke, (id) => payableService.revokePayable(id)),
+            },
+        ];
+        return { submitItems, auditItems };
+    }, [messageApi, payablePerms, selectedRecordsForBatch, t]);
     const [mergeModalOpen, setMergeModalOpen] = useState(false);
     const [mergeMode, setMergeMode] = useState<MergeFinanceMode>('merge_payment');
     const [mergeSources, setMergeSources] = useState<MergeFinanceSourceRow[]>([]);
-    const handlePayableAuditBatchSuccess = () => {
-        setSelectedRowKeys([]);
-    actionRef.current?.reload();
-    };
-
     useEffect(() => {
     actionRef.current?.reload();
     }, [urlAgingFilters.aging_bucket, urlAgingFilters.overdue_only]);
@@ -1043,23 +1137,6 @@ const PayableList: React.FC = () => {
                         {...rowActionKind('read')}
                         onClick={() => navigate(`/apps/kuaicaiwu/finance-management/payables/${record.id}`)}
                     />,
-                    <UniWorkflowActions
-                        {...rowActionKind('skip')}
-                        key="wf"
-                        record={record}
-                        apiPrefix="/apps/kuaicaiwu/payables"
-                        entityType="payable"
-                        entityName={t(`${P}.entityName`)}
-                        statusField="status"
-                        reviewStatusField="review_status"
-                        draftStatuses={['草稿', 'draft']}
-                        pendingStatuses={['待审核']}
-                        approvedStatuses={['已审核']}
-                        rejectedStatuses={['已驳回', '驳回']}
-                        theme="link"
-                        size="small"
-                        onSuccess={() => actionRef.current?.reload()}
-                    />,
                 ];
                 if (
                     !isPurchaseReturnOffsetPayable(record) &&
@@ -1195,7 +1272,7 @@ const PayableList: React.FC = () => {
           helpViewConfig={buildDocumentListHelpViewConfig(DOCUMENT_LIST_HELP_KEYS.payable)}
                 actionRef={actionRef}
                 columns={alignedPayableColumns}
-                columnPersistenceId="apps.kuaicaiwu.pages.finance-management.payables.list-v7"
+                columnPersistenceId="apps.kuaicaiwu.pages.finance-management.payables.list-v8"
                 summary={payableTableSummary}
                 request={async (params, sort, _filter, searchFormValues) => {
                     const { current, pageSize } = params;
@@ -1251,25 +1328,32 @@ const PayableList: React.FC = () => {
                     />,
                 ]}
                 enableRowSelection
+                rowSelectionGetCheckboxProps={(record) => ({
+                    disabled: isPurchaseReturnOffsetPayable(record),
+                })}
                 selectedRowKeys={selectedRowKeys}
                 onRowSelectionChange={setSelectedRowKeys}
                 onTableDataChange={setTableRows}
                 showDeleteButton
-                deleteButtonText={t('common.batchDelete')}
+                deleteButtonText={t('common.delete')}
                 onDelete={handleBatchDelete}
                 deleteConfirmTitle={t('app.kuaicaiwu.common.confirmBatchDelete')}
                 deleteConfirmDescription={(count) => t(`${P}.deleteConfirm`, { count })}
-                toolBarActionsAfterDelete={[
-                    <UniAuditBatchMenuButton
-                        key="payable-batch-audit"
+                toolBarActions={[
+                    <UniBatchMenuButton
+                        key="payable-submit"
                         selectedRowKeys={selectedRowKeys}
-                        selectedRecords={selectedRecordsForBatch}
-                        auditEnabled={payableAuditEnabled}
-                        permGates={payablePerms}
-                        handlers={payableAuditBatchHandlers}
-                        onSuccess={handlePayableAuditBatchSuccess}
-                        toolBarButtonSize="middle"
+                        menuItems={payableToolbarAuditMenus.submitItems}
+                        buttonText={t('common.submit')}
                     />,
+                    <UniBatchMenuButton
+                        key="payable-audit"
+                        selectedRowKeys={selectedRowKeys}
+                        menuItems={payableToolbarAuditMenus.auditItems}
+                        buttonText={t('components.uniAction.audit')}
+                    />,
+                ]}
+                toolBarActionsAfterDelete={[
                     <Button
                         key="merge-payment"
                         size="medium"

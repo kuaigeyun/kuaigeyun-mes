@@ -561,6 +561,7 @@ async def ensure_prepayment_receipt_for_sales_order(
             bank_account_id=bank_account_id,
             settlement_type="prepayment",
             status="Confirmed",
+            review_status="已审核",
             notes=note_text,
             created_by=operator_id,
             created_by_name=user_info["name"],

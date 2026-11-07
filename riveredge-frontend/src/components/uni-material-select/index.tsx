@@ -149,7 +149,7 @@ interface UniMaterialSelectProps {
 export const UniMaterialSelect: React.FC<UniMaterialSelectProps> = ({
   name,
   label = '物料名称',
-  placeholder = '请选择物料（支持名称/编号搜索）',
+  placeholder = '请选择物料（支持名称、编号、拼音首字母）',
   required = false,
   disabled = false,
   readonly = false,

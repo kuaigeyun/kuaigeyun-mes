@@ -59,7 +59,7 @@ import type { Material } from '../../../../master-data/types/material';
 import { buildKuaizhizaoPullCreateMenuItems, resolveKuaizhizaoDocumentAction } from '../../../constants/documentActionRegistry';
 import DocumentAttachmentsField from '../../../components/DocumentAttachmentsField';
 import { DocumentLineUnitSelect } from '../../../../../components/quantity-with-unit';
-import { DocumentLineDualQuantityFormCell } from '../../../../../components/quantity-with-unit/documentLineDualQuantityColumn';
+import { buildDocumentLineDualQuantityPairColumns } from '../../../../../components/quantity-with-unit';
 import { pickDocumentLineDualQuantityFields } from '../../../../../utils/materialDualQuantity';
 import { resolveMaterialScenarioUnit } from '../../../../../utils/materialScenarioUnit';
 import { mapAttachmentsToUploadList, normalizeDocumentAttachments } from '../../../utils/documentAttachments';
@@ -1210,37 +1210,16 @@ const DeliveryNotesPage: React.FC = () => {
                     </AntForm.Item>
                   ),
                 },
-                {
-                  title: t('common.quantity'),
-                  dataIndex: 'notice_quantity',
-                  width: 180,
-                  align: 'right' as const,
-                  render: (_: any, __: any, index: number) => (
-                    <AntForm.Item
-                      noStyle
-                      shouldUpdate={(prev: any, curr: any) =>
-                        prev?.items?.[index]?.material_id !== curr?.items?.[index]?.material_id
-                      }
-                    >
-                      {({ getFieldValue }: any) => {
-                        const materialId = getFieldValue(['items', index, 'material_id']);
-                        if (!activeFormRef.current) return null;
-                        return (
-                          <DocumentLineDualQuantityFormCell
-                            form={activeFormRef.current}
-                            listName="items"
-                            rowIndex={index}
-                            quantityField="notice_quantity"
-                            unitField="material_unit"
-                            scenario="sale"
-                            quantityPrecision={quantityDecimals}
-                            materialId={materialId}
-                          />
-                        );
-                      }}
-                    </AntForm.Item>
-                  ),
-                },
+                ...buildDocumentLineDualQuantityPairColumns({
+                  t,
+                  getForm: () => activeFormRef.current,
+                  quantityField: 'notice_quantity',
+                  unitField: 'material_unit',
+                  scenario: 'sale',
+                  quantityPrecision: quantityDecimals,
+                  width: 168,
+                  columnSpread: { align: 'right' as const },
+                }),
                 {
                   title: t('app.kuaizhizao.warehouseOutbound.field.unitPrice'),
                   dataIndex: 'unit_price',

@@ -172,6 +172,7 @@ class PurchaseRequisitionCapabilities(BaseModel):
     update: ActionCapability
     delete: ActionCapability
     submit: ActionCapability
+    withdraw_submit: ActionCapability
     approve: ActionCapability
     revoke_approval: ActionCapability
     push_purchase_order: ActionCapability
@@ -226,6 +227,10 @@ class ReceiptNoticeCapabilities(BaseModel):
     notify: ActionCapability
     withdraw: ActionCapability
     print: ActionCapability
+    submit: ActionCapability
+    withdraw_submit: ActionCapability
+    approve: ActionCapability
+    revoke_approval: ActionCapability
 
 
 class PurchaseReturnCapabilities(BaseModel):
@@ -314,6 +319,10 @@ class InboundHubCapabilities(BaseModel):
     print: ActionCapability
     push_payment_application: Optional[ActionCapability] = None
     push_purchase_return: Optional[ActionCapability] = None
+    submit: Optional[ActionCapability] = None
+    withdraw_submit: Optional[ActionCapability] = None
+    approve: Optional[ActionCapability] = None
+    revoke_approval: Optional[ActionCapability] = None
 
 
 class OutboundHubCapabilities(BaseModel):
@@ -494,8 +503,8 @@ CAPABILITY_REASON_MESSAGES: dict[str, str] = {
     "sales_order_change.reopen.not_rejected": "仅已驳回的变更单可重新编辑",
     "sales_contract.update.not_draft": "仅草稿或待审核状态合同可编辑",
     "sales_contract.delete.not_draft": "仅草稿或待审核状态合同可删除",
-    "sales_contract.submit.not_draft": "仅草稿状态可提交审核",
-    "sales_contract.withdraw_submit.not_pending": "仅待审核合同可撤回提交",
+    "sales_contract.submit.not_draft": "仅草稿或已驳回可提交",
+    "sales_contract.withdraw_submit.not_pending": "仅已提交可撤销提交，仅待审核可撤回审核",
     "sales_contract.approve.not_pending": "仅待审核合同可审批",
     "sales_contract.reject.not_pending": "仅待审核合同可驳回",
     "sales_contract.revoke_approval.not_effective": "仅已生效/执行中且无有效下推单据的合同可撤回审核",
@@ -558,7 +567,8 @@ CAPABILITY_REASON_MESSAGES: dict[str, str] = {
     "purchase_requisition.update.not_allowed": "当前状态不可编辑采购申请",
     "purchase_requisition.delete.not_allowed": "当前状态不可删除采购申请",
     "purchase_requisition.delete.has_purchase_order": "采购申请已有明细转采购订单，不能删除",
-    "purchase_requisition.submit.not_draft": "只有草稿状态可提交",
+    "purchase_requisition.submit.not_draft": "仅草稿或已驳回可提交",
+    "purchase_requisition.withdraw_submit.not_allowed": "仅已提交可撤销提交，仅待审核可撤回审核",
     "purchase_requisition.approve.not_pending": "只有待审核状态的采购申请可审核",
     "purchase_requisition.revoke_approval.not_allowed": "只有已通过且未转采购订单的采购申请可撤回审核",
     "purchase_requisition.revoke_approval.has_purchase_order": "采购申请已有明细转采购订单，不能撤销审核",
@@ -572,9 +582,12 @@ CAPABILITY_REASON_MESSAGES: dict[str, str] = {
     "demand_computation.push_purchase_requisition.already_pushed": "该需求计算已下推采购申请且仍存在，请勿重复下推",
     "demand_computation.push_purchase_requisition.no_purchase_items": "需求计算中无采购件，无法下推采购申请",
     "purchase_inquiry.update.not_draft": "只有草稿状态可编辑询价单",
+    "purchase_inquiry.update.submitted": "已提交的询价单不可编辑",
     "purchase_inquiry.delete.not_draft": "只有草稿状态可删除询价单",
-    "purchase_inquiry.submit.not_draft": "只有草稿状态可提交",
-    "purchase_inquiry.withdraw_submit.not_pending": "只有已提交待审核的询价单可撤回",
+    "purchase_inquiry.delete.submitted": "已提交的询价单不可删除",
+    "purchase_inquiry.submit.not_draft": "仅草稿或已驳回可提交",
+    "purchase_inquiry.withdraw_submit.not_pending": "仅已提交可撤销提交，仅待审核可撤回审核",
+    "purchase_inquiry.revoke_approval.not_approved": "仅审核通过且尚未发布的询价单可反审核",
     "purchase_inquiry.approve.not_pending": "只有待审核询价单可审批",
     "purchase_inquiry.push_purchase_order.not_allowed": "只有已定标状态的询价单可下推采购订单",
     "purchase_inquiry.push_purchase_order.no_lines": "没有可下推的已定标询价明细",
@@ -614,6 +627,15 @@ CAPABILITY_REASON_MESSAGES: dict[str, str] = {
     "purchase_order.push_prepayment.require_application": "组织已启用「预付款须走付款申请」，请下推付款申请单",
     "purchase_order.push_payment_application.not_audited": "只有已审核或已确认的采购单才能下推付款申请",
     "purchase_order.push_payment_application.no_amount": "采购单无可请款额度或额度已用尽",
+    "purchase_receipt.confirm.not_audited": "采购入库单须审核通过后才能确认入库",
+    "purchase_receipt.submit.not_draft": "仅草稿或已驳回可提交",
+    "purchase_receipt.submit.no_items": "采购入库单无明细，无法提交",
+    "purchase_receipt.withdraw_submit.not_pending": "仅已提交可撤销提交，仅待审核可撤回审核",
+    "purchase_receipt.approve.not_pending": "仅待审核可审核",
+    "purchase_receipt.revoke_approval.not_allowed": "仅已审核且未入库的采购入库单可反审核",
+    "purchase_receipt.update.submitted": "已提交的采购入库单不可编辑，请先撤销提交",
+    "purchase_receipt.update.not_draft": "当前审核状态不可编辑",
+    "purchase_receipt.delete.submitted": "已提交的采购入库单不可删除，请先撤销提交",
     "purchase_receipt.push_payment_application.not_posted": "仅已过账的采购入库可下推付款申请",
     "purchase_receipt.push_payment_application.no_open_amount": "该入库应付无可请款余额",
     "purchase_receipt.push_purchase_return.not_posted": "仅已入库的采购入库单可下推采购退货",
@@ -623,17 +645,22 @@ CAPABILITY_REASON_MESSAGES: dict[str, str] = {
     "payment.pull_from_payment_application.not_allowed": "付款申请单不可取单生成付款（须已批准且有余额）",
     "payment_application.update.not_allowed": "当前状态不可编辑付款申请",
     "payment_application.delete.not_allowed": "仅草稿或已驳回可删除付款申请",
-    "payment_application.submit.not_allowed": "当前状态不可提交",
+    "payment_application.submit.not_allowed": "仅草稿或已驳回可提交",
     "payment_application.approve.not_allowed": "当前状态不可审核",
-    "payment_application.withdraw.not_allowed": "当前状态不可撤回提交",
-    "payment_application.revoke_approval.not_allowed": "当前状态不可撤销审核",
+    "payment_application.withdraw.not_allowed": "仅已提交可撤销提交，仅待审核可撤回审核",
+    "payment_application.revoke_approval.not_allowed": "仅已批准且尚未付款可反审核",
     "payment_application.revoke_approval.has_payment": "已有付款单或已付款，无法撤销审核",
     "payment_application.push_payment.not_allowed": "须已批准且有余额才可下推付款单",
     "other_expense.update.not_allowed": "仅草稿或已驳回的其他费用支出可编辑",
     "other_expense.delete.not_allowed": "仅草稿状态的其他费用支出可删除",
     "other_expense.submit.not_allowed": "仅草稿或已驳回的其他费用支出可提交",
+    "other_expense.submit_review.not_allowed": "请先提交其他费用支出，再提交审核",
+    "other_expense.withdraw.not_allowed": "仅已提交或待审核的其他费用支出可撤回",
     "other_expense.approve.not_allowed": "仅待审核的其他费用支出可审核",
     "other_expense.reject.not_allowed": "仅待审核的其他费用支出可驳回",
+    "other_expense.revoke_approval.not_allowed": "仅已审核且未确认过账的其他费用支出可反审核",
+    "other_expense.revoke_approval.has_payment": "已确认付款过账，请先反确认后再反审核",
+    "other_expense.revoke_approval.confirmed": "已确认过账，请先反确认后再反审核",
     "other_expense.confirm.not_allowed": "当前状态不可确认过账",
     "other_expense.confirm.need_supplier": "往来类型须为供应商才可确认付款过账",
     "other_expense.confirm.no_payable": "尚未生成应付单，请先完成审核挂账",
@@ -668,11 +695,11 @@ CAPABILITY_REASON_MESSAGES: dict[str, str] = {
     "purchase_order.create_change.not_audited": "只有已审核或已确认的采购单可创建变更单",
     "purchase_order.create_change.no_items": "采购单没有明细，无法创建变更单",
     "purchase_order.create_change.pending_exists": "该采购订单存在未完成的变更单，请先处理后再创建",
-    "purchase_order_change.update.not_draft": "仅草稿或待审核状态可编辑变更单",
+    "purchase_order_change.update.not_draft": "当前状态不可编辑变更单",
     "purchase_order_change.delete.not_draft": "仅草稿状态可删除",
-    "purchase_order_change.submit.not_draft": "仅草稿可提交",
+    "purchase_order_change.submit.not_draft": "仅草稿或已驳回可提交",
     "purchase_order_change.submit.no_changes": "变更单无任何变更内容，无法提交",
-    "purchase_order_change.withdraw_submit.not_pending": "仅待审核状态可撤回",
+    "purchase_order_change.withdraw_submit.not_pending": "仅已提交可撤销提交，仅待审核可撤回审核",
     "purchase_order_change.approve.not_pending": "仅待审核状态可审批",
     "purchase_order_change.revoke_approval.not_allowed": "当前状态不可撤销审核",
     "purchase_order_change.revoke_approval.applied": "已生效的采购变更单不可撤销审核",
@@ -687,6 +714,15 @@ CAPABILITY_REASON_MESSAGES: dict[str, str] = {
     "receipt_notice.notify.overdelivery": "通知数量超过采购订单未入库数量",
     "receipt_notice.withdraw.not_notified": "只有已通知状态的收货通知单才能撤回",
     "receipt_notice.withdraw.receipt_processing": "关联的采购入库单已在处理中，无法撤回",
+    "receipt_notice.notify.not_audited": "收货通知单须审核通过后才能通知仓库",
+    "receipt_notice.submit.not_draft": "只有草稿或已驳回的收货通知单才能提交",
+    "receipt_notice.submit.no_items": "收货通知单无明细，无法提交",
+    "receipt_notice.withdraw_submit.not_allowed": "当前审核状态不可撤销提交或撤回审核",
+    "receipt_notice.approve.not_pending": "只有待审核的收货通知单才能审核",
+    "receipt_notice.revoke_approval.not_allowed": "当前状态不可反审核",
+    "receipt_notice.update.submitted": "已提交的收货通知单不可编辑，请先撤销提交",
+    "receipt_notice.update.not_draft": "当前审核状态不可编辑",
+    "receipt_notice.delete.submitted": "已提交的收货通知单不可删除，请先撤销提交",
     "purchase_return.update.not_pending": "只有待退货状态的采购退货单可编辑",
     "purchase_return.delete.not_pending": "只有待退货状态的采购退货单才能删除",
     "purchase_return.confirm.not_pending": "只有待退货状态的采购退货单才能确认退货",
@@ -695,14 +731,16 @@ CAPABILITY_REASON_MESSAGES: dict[str, str] = {
     "purchase_return.confirm.cancelled": "已取消的采购退货单不能确认退货",
     "purchase_return.confirm.not_audited": "采购退货单须审核通过后才能确认退货",
     "purchase_return.withdraw.not_returned": "只有已退货状态的采购退货单才能撤回",
-    "purchase_return.submit.not_draft": "仅未提交审核的采购退货单可提交审核",
-    "purchase_return.submit.no_items": "采购退货单无明细，无法提交审核",
-    "purchase_return.withdraw_submit.not_pending": "仅待审核状态的采购退货单可撤回提交",
+    "purchase_return.submit.not_draft": "仅草稿或已驳回可提交",
+    "purchase_return.submit.no_items": "采购退货单无明细，无法提交",
+    "purchase_return.withdraw_submit.not_pending": "仅已提交可撤销提交，仅待审核可撤回审核",
     "purchase_return.approve.not_pending": "仅待审核状态的采购退货单可审核",
     "purchase_return.revoke_approval.not_allowed": "当前状态不可撤销审核",
     "work_order.not_applicable": "该行不是可操作的工单",
     "work_order.update.not_draft": "仅草稿状态工单可编辑",
     "work_order.delete.not_allowed": "当前状态不可删除工单",
+    "work_order.update.submitted": "已提交的工单不可编辑，请先撤销提交",
+    "work_order.delete.submitted": "已提交的工单不可删除，请先撤销提交",
     "work_order.release.not_draft": "只能下达草稿状态的工单",
     "work_order.release.frozen": "工单已冻结，不能下达",
     "work_order.release.split": "已拆分主工单不可下达",

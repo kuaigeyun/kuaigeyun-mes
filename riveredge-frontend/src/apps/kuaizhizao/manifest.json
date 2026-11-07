@@ -365,16 +365,6 @@
             "permission": "kuaizhizao:purchase-inquiry:read"
           },
           {
-            "title": "app.kuaizhizao.menu.purchase-management.purchase-demand-parties",
-            "path": "/apps/kuaizhizao/purchase-management/purchase-demand-parties",
-            "sort_order": 2.5,
-            "meta": {
-              "node": "purchase_demand_party",
-              "module": "purchase"
-            },
-            "permission": "kuaizhizao:purchase-demand-party:read"
-          },
-          {
             "title": "app.kuaizhizao.menu.purchase-management.purchase-orders",
             "path": "/apps/kuaizhizao/purchase-management/purchase-orders",
             "sort_order": 3,
@@ -438,6 +428,16 @@
             "title": "app.kuaizhizao.menu.purchase-management.purchase-returns",
             "path": "/apps/kuaizhizao/purchase-management/purchase-returns",
             "sort_order": 8,
+            "meta": {
+              "module": "purchase",
+              "node": "purchase_return"
+            },
+            "permission": "kuaizhizao:purchase-return:read"
+          },
+          {
+            "title": "app.kuaizhizao.menu.purchase-management.outbound",
+            "path": "/apps/kuaizhizao/purchase-management/outbound",
+            "sort_order": 8.5,
             "meta": {
               "module": "purchase",
               "node": "purchase_return"
@@ -6967,6 +6967,15 @@
             "title": "设备作业",
             "entries": [
               {
+                "key": "today-tasks",
+                "label": "今日待完成",
+                "icon": "calendar",
+                "route": "/equipment/today-tasks",
+                "permission": "kuaizhizao:equipment-fault:read",
+                "solo_row": true,
+                "badge_key": "equipment_today_task"
+              },
+              {
                 "key": "scan",
                 "label": "扫码查设备",
                 "icon": "scan",
@@ -7099,6 +7108,13 @@
                 "route": "/docs/purchase-requisitions",
                 "permission": "kuaizhizao:purchase-requisition:read",
                 "badge_key": "purchase_requisition"
+              },
+              {
+                "key": "other-expense-applications",
+                "label": "其他费用支出申请",
+                "icon": "file",
+                "route": "/docs/other-expense-applications",
+                "permission": "kuaicaiwu:other-expense-application:read"
               },
               {
                 "key": "purchase-arrival-delays",

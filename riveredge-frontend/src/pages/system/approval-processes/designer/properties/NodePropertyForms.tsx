@@ -9,7 +9,7 @@ import {
   ProFormText,
   ProFormTreeSelect,
 } from '@ant-design/pro-components';
-import { Tabs, theme } from 'antd';
+import { Form, Switch, Tabs, theme } from 'antd';
 import { useTranslation } from 'react-i18next';
 import { searchUserDisplay } from '../../../../../services/user';
 import { formatUserDisplayLabel } from '../../../../../utils/userDisplay';
@@ -325,6 +325,33 @@ interface ConditionNodeFormProps {
   fieldOptions: { label: string; value: string }[];
 }
 
+/** 同一条件节点只保留一条默认分支 */
+const ConditionDefaultBranchSwitch: React.FC<{ index: number }> = ({ index }) => {
+  const { t } = useTranslation();
+  const form = Form.useFormInstance();
+  const checked = Boolean(Form.useWatch(['conditions', index, 'isDefault'], form));
+  return (
+    <Form.Item
+      label={t('pages.approval.designer.branchDefault')}
+      extra={t('pages.approval.designer.branchDefaultHint')}
+      style={{ marginBottom: 0 }}
+    >
+      <Switch
+        checked={checked}
+        onChange={(next) => {
+          form.setFieldValue(['conditions', index, 'isDefault'], next);
+          if (!next) return;
+          const list = form.getFieldValue('conditions');
+          if (!Array.isArray(list)) return;
+          list.forEach((_, i) => {
+            if (i !== index) form.setFieldValue(['conditions', i, 'isDefault'], false);
+          });
+        }}
+      />
+    </Form.Item>
+  );
+};
+
 export const ConditionNodeForm: React.FC<ConditionNodeFormProps> = ({ branchCount, fieldOptions }) => {
   const { t } = useTranslation();
   const { token } = theme.useToken();
@@ -418,11 +445,14 @@ export const ConditionNodeForm: React.FC<ConditionNodeFormProps> = ({ branchCoun
             >
               {(_meta, index) =>
                 isManual ? (
-                  <ProFormText
-                    name="label"
-                    label={t('pages.approval.designer.branchName')}
-                    rules={[{ required: true, message: t('pages.approval.designer.branchNameRequired') }]}
-                  />
+                  <>
+                    <ProFormText
+                      name="label"
+                      label={t('pages.approval.designer.branchName')}
+                      rules={[{ required: true, message: t('pages.approval.designer.branchNameRequired') }]}
+                    />
+                    <ConditionDefaultBranchSwitch index={index} />
+                  </>
                 ) : (
                   <>
                     <ProFormText name="label" label={t('pages.approval.designer.branchName')} />

@@ -20,6 +20,7 @@ from infra.exceptions.exceptions import ValidationError
 
 UNI_AUDIT_ACTIONS = (
     "submit",
+    "submit_review",
     "approve",
     "reject",
     "revoke",
@@ -34,6 +35,7 @@ UNI_AUDIT_ACTIONS = (
 # 动作 → 标准权限 action（withdraw/urge 与提交同权；高级动作走 review）
 _ACTION_PERMISSION = {
     "submit": "submit",
+    "submit_review": "submit",
     "approve": "approve",
     "reject": "reject",
     "revoke": "revoke",
@@ -486,6 +488,7 @@ async def execute_uni_audit(
             assert_revoke_allowed_for_viewer,
             assert_submitter_withdraw_allowed,
         )
+        from core.services.approval.approval_instance_service import ApprovalInstanceService
         from core.services.authorization.user_permission_service import UserPermissionService
 
         user = await User.get_or_none(id=user_id)
@@ -493,13 +496,19 @@ async def execute_uni_audit(
         if user:
             admin_bypass = await UserPermissionService.is_admin_bypass(user, tenant_id)
         if act == "withdraw":
-            await assert_submitter_withdraw_allowed(
-                tenant_id=tenant_id,
-                entity_type=entry.entity_type,
-                entity_id=entity_id,
-                operator_id=user_id,
-                admin_bypass=admin_bypass,
+            # 已提交尚未送审时无审批实例；撤销提交由各实体 handler 改回草稿。
+            # 仅待审核（有 pending 实例）才校验发起人撤回门禁。
+            pending = await ApprovalInstanceService.get_instance_by_entity(
+                tenant_id, entry.entity_type, entity_id
             )
+            if pending is not None and str(pending.status or "") == "pending":
+                await assert_submitter_withdraw_allowed(
+                    tenant_id=tenant_id,
+                    entity_type=entry.entity_type,
+                    entity_id=entity_id,
+                    operator_id=user_id,
+                    admin_bypass=admin_bypass,
+                )
         else:
             revoke_code = f"{entry.resource}:revoke"
             has_revoke = await UserPermissionService.has_permission(

@@ -790,8 +790,13 @@ async def _section_misc_ops(ctx: BadgeScopeCtx, now: datetime, now_date) -> Badg
         MaintenanceReminder.filter(tenant_id=tid, deleted_at__isnull=True, is_handled=False).count(),
     )
     from apps.kuaizhizao.services.packing_binding_service import PackingBindingService
+    from apps.kuaizhizao.services.equipment_today_tasks_service import count_equipment_today_tasks
 
     packing_pending = await PackingBindingService().count_pending_task_pool(tid)
+    today_task_cnt = await count_equipment_today_tasks(
+        tenant_id=ctx.tenant_id,
+        user_id=int(ctx.user.id),
+    )
     return {
         "customer_follow_up": {"overdue": cfu_od, "pending": 0, "in_progress": 0},
         "outsource_work_order": {"overdue": ow_od, "pending": ow_p, "in_progress": ow_x},
@@ -800,6 +805,7 @@ async def _section_misc_ops(ctx: BadgeScopeCtx, now: datetime, now_date) -> Badg
         "equipment_fault": {"overdue": 0, "pending": ef_p, "in_progress": ef_x},
         "maintenance_plan": {"overdue": mp_od, "pending": mp_p, "in_progress": mp_x},
         "maintenance_reminder": {"overdue": 0, "pending": mrem, "in_progress": 0},
+        "equipment_today_task": {"overdue": 0, "pending": today_task_cnt, "in_progress": 0},
         # 检验方案为主数据，无业务待办角标（原 is_active=False 计数属误计）
         "inspection_plan": {"overdue": 0, "pending": 0, "in_progress": 0},
     }

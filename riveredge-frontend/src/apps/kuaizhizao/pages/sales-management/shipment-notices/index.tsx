@@ -54,7 +54,7 @@ const LazyUniImport = lazy(() =>
 );
 import type { Material } from '../../../../master-data/types/material';
 import { DocumentLineUnitSelect } from '../../../../../components/quantity-with-unit';
-import { DocumentLineDualQuantityFormCell } from '../../../../../components/quantity-with-unit/documentLineDualQuantityColumn';
+import { buildDocumentLineDualQuantityPairColumns } from '../../../../../components/quantity-with-unit';
 import { pickDocumentLineDualQuantityFields } from '../../../../../utils/materialDualQuantity';
 import { DocumentAmountSummaryWatch } from '../../../components/document-amount-summary/DocumentAmountSummary';
 import {
@@ -1622,37 +1622,16 @@ const ShipmentNoticesPage: React.FC = () => {
                     </AntForm.Item>
                   ),
                 },
-                {
-                  title: t('common.quantity'),
-                  dataIndex: 'notice_quantity',
-                  width: 180,
-                  align: 'right' as const,
-                  render: (_: any, __: any, index: number) => (
-                    <AntForm.Item
-                      noStyle
-                      shouldUpdate={(prev: any, curr: any) =>
-                        prev?.items?.[index]?.material_id !== curr?.items?.[index]?.material_id
-                      }
-                    >
-                      {({ getFieldValue }: any) => {
-                        const materialId = getFieldValue(['items', index, 'material_id']);
-                        if (!createFormRef.current) return null;
-                        return (
-                          <DocumentLineDualQuantityFormCell
-                            form={createFormRef.current}
-                            listName="items"
-                            rowIndex={index}
-                            quantityField="notice_quantity"
-                            unitField="material_unit"
-                            scenario="sale"
-                            quantityPrecision={quantityDecimals}
-                            materialId={materialId}
-                          />
-                        );
-                      }}
-                    </AntForm.Item>
-                  ),
-                },
+                ...buildDocumentLineDualQuantityPairColumns({
+                  t,
+                  getForm: () => createFormRef.current,
+                  quantityField: 'notice_quantity',
+                  unitField: 'material_unit',
+                  scenario: 'sale',
+                  quantityPrecision: quantityDecimals,
+                  width: 168,
+                  columnSpread: { align: 'right' as const },
+                }),
                 {
                   title: (
                     <AntForm.Item

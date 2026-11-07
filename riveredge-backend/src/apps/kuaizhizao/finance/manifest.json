@@ -549,6 +549,60 @@
       "config_section": "finance_ar_ap"
     },
     {
+      "node_key": "receipt",
+      "entity_type": "receipt",
+      "resource": "kuaicaiwu:receipt",
+      "name": "收款单审核",
+      "template": "simple",
+      "config_category": "finance",
+      "config_section": "finance_ar_ap"
+    },
+    {
+      "node_key": "receipt_refund",
+      "entity_type": "receipt_refund",
+      "resource": "kuaicaiwu:receipt-refund",
+      "name": "收款退款审核",
+      "template": "simple",
+      "config_category": "finance",
+      "config_section": "finance_ar_ap"
+    },
+    {
+      "node_key": "sales_invoice",
+      "entity_type": "sales_invoice",
+      "resource": "kuaicaiwu:sales-invoice",
+      "name": "销售发票审核",
+      "template": "simple",
+      "config_category": "finance",
+      "config_section": "finance_invoice"
+    },
+    {
+      "node_key": "other_income",
+      "entity_type": "other_income",
+      "resource": "kuaicaiwu:other-income",
+      "name": "其他费用收入审核",
+      "template": "simple",
+      "config_category": "finance",
+      "config_section": "finance_ar_ap"
+    },
+    {
+      "node_key": "notes_receivable",
+      "entity_type": "notes_receivable",
+      "resource": "kuaicaiwu:notes-receivable",
+      "name": "应收票据审核",
+      "template": "simple",
+      "config_category": "finance",
+      "config_section": "finance_ar_ap"
+    },
+    {
+      "node_key": "notes_payable",
+      "entity_type": "notes_payable",
+      "resource": "kuaicaiwu:notes-payable",
+      "name": "应付票据审核",
+      "template": "simple",
+      "config_category": "finance",
+      "config_section": "finance_ar_ap"
+    },
+    {
       "node_key": "payable",
       "entity_type": "payable",
       "resource": "kuaicaiwu:payable",
@@ -565,6 +619,24 @@
       "template": "simple",
       "config_category": "finance",
       "config_section": "finance_invoice"
+    },
+    {
+      "node_key": "fund_transfer",
+      "entity_type": "fund_transfer",
+      "resource": "kuaicaiwu:fund-transfer",
+      "name": "资金调拨审核",
+      "template": "simple",
+      "config_category": "finance",
+      "config_section": "finance_ar_ap"
+    },
+    {
+      "node_key": "partner_statement",
+      "entity_type": "partner_statement",
+      "resource": "kuaicaiwu:partner-statement",
+      "name": "往来对账单审核",
+      "template": "simple",
+      "config_category": "finance",
+      "config_section": "finance_ar_ap"
     }
   ],
   "dependencies": {

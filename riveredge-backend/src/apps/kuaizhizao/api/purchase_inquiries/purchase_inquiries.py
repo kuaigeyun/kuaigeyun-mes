@@ -374,7 +374,8 @@ async def submit_inquiry(
     current_user: User = Depends(get_current_user),
     tenant_id: int = Depends(get_current_tenant),
 ):
-    return await PurchaseInquiryService().submit_inquiry(tenant_id, inquiry_id, current_user.id)
+    """草稿或已驳回变为已提交，不启动审批。"""
+    return await PurchaseInquiryService().commit_inquiry(tenant_id, inquiry_id, current_user.id)
 
 
 @router.post(

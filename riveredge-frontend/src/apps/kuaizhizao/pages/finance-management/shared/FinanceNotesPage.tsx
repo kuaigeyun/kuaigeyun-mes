@@ -16,6 +16,13 @@ import { useTranslation } from 'react-i18next';
 import { withSingleNewShortcutHint } from '../../../../../utils/globalNewShortcut';
 import { useSearchParams } from 'react-router-dom';
 import {
+  UniBatchMenuButton,
+  pickCapability,
+  runCapabilityBatchLoop,
+  type UniBatchMenuItem,
+} from '../../../../../components/uni-batch';
+import { isPendingReviewStatus } from '../../../constants/documentStatus';
+import {
   DetailDrawerTemplate,
   DRAWER_CONFIG,
   FormModalTemplate,
@@ -28,6 +35,7 @@ import {
   UniTableStackedPrimaryCell,
 } from '../../../../../components/uni-table/stackedPrimaryColumn';
 import { MarkerTag } from '../../../../../constants/statusBadges';
+import { renderDocumentStatusTag } from '../../../../../utils/documentLifecycleStatusTag';
 import { apiRequest } from '../../../../../services/api';
 import { useResourcePermissions } from '../../../../../hooks/useResourcePermissions';
 import { useNewShortcut } from '../../../../../hooks/useNewShortcut';
@@ -47,7 +55,11 @@ import {
   getNoteStatusSelectOptions,
 } from '../../../utils/financeUiLabels';
 import { renderFinanceTypeMarker } from '../../../utils/financeListPresentation';
-import { FINANCE_DOC_PINNED_STATUS_FIELD, financeDocCreatedUpdatedColumns } from '../../../utils/financeListCore';
+import {
+  FINANCE_DOC_PINNED_STATUS_FIELD,
+  FINANCE_INVOICE_PINNED_REVIEW_FIELD,
+  financeDocCreatedUpdatedColumns,
+} from '../../../utils/financeListCore';
 import { UNI_TABLE_MARKER_BADGE_COLUMN_DEFAULTS } from '../../../../../utils/uniTableLayoutColumns';
 import {
   rowActionKind,
@@ -71,6 +83,21 @@ type Props = {
 };
 
 const NS = 'app.kuaicaiwu.notes';
+
+const EDITABLE_NOTE_REVIEW = new Set(['', '草稿', 'draft', '驳回', 'rejected', '已驳回']);
+const APPROVED_NOTE_REVIEW = new Set(['approved', '已审核', '审核通过', '已通过', '通过']);
+
+function noteReviewRaw(row: FinanceNote): string {
+  return String(row.review_status || '').trim();
+}
+
+function noteReviewEditable(row: FinanceNote): boolean {
+  return EDITABLE_NOTE_REVIEW.has(noteReviewRaw(row));
+}
+
+function noteReviewApproved(row: FinanceNote): boolean {
+  return APPROVED_NOTE_REVIEW.has(noteReviewRaw(row));
+}
 
 function serializeNoteFormPayload(values: Record<string, unknown>) {
   const issueDate = toApiDateString(values.issue_date);
@@ -97,6 +124,7 @@ const FinanceNotesPage: React.FC<Props> = ({ direction, resource, columnPersiste
   const { message: messageApi } = App.useApp();
   const [searchParams] = useSearchParams();
   const actionRef = useRef<ActionType>();
+  const tableRowsRef = useRef<FinanceNote[]>([]);
   const perms = useResourcePermissions(resource);
   const expiringDays = searchParams.get('expiring_within_days');
   const urlKeyword = searchParams.get('keyword') ?? undefined;
@@ -106,6 +134,7 @@ const FinanceNotesPage: React.FC<Props> = ({ direction, resource, columnPersiste
   const [detail, setDetail] = useState<FinanceNote | null>(null);
   const [actionModal, setActionModal] = useState<{ note: FinanceNote; action: string } | null>(null);
   const [partnerOptions, setPartnerOptions] = useState<{ label: string; value: number }[]>([]);
+  const [selectedRowKeys, setSelectedRowKeys] = useState<React.Key[]>([]);
 
   const openCreate = useCallback(() => {
     setEditing(null);
@@ -117,6 +146,167 @@ const FinanceNotesPage: React.FC<Props> = ({ direction, resource, columnPersiste
   const partnerLabel = isReceivable
     ? t('app.kuaicaiwu.common.customer')
     : t('app.kuaicaiwu.common.supplier');
+
+  const notesSaveSubmitSplit = true;
+
+  const reviewStatusEnum = useMemo(
+    () => ({
+      草稿: { text: t('app.kuaicaiwu.financeLifecycle.voucherDraft') },
+      SUBMITTED: { text: t('common.submitted') },
+      待审核: { text: t('app.kuaicaiwu.financeStatus.review.pending') },
+      已审核: { text: t('app.kuaicaiwu.financeStatus.review.approved') },
+      已驳回: { text: t('app.kuaicaiwu.financeStatus.review.rejected') },
+    }),
+    [t],
+  );
+
+  const notesToolbarAuditMenus = useMemo(() => {
+    if (!notesSaveSubmitSplit) {
+      return { submitItems: [] as UniBatchMenuItem[], auditItems: [] as UniBatchMenuItem[] };
+    }
+    const selected = tableRowsRef.current.filter((row) => selectedRowKeys.includes(row.id));
+    const reviewOf = (row: FinanceNote) => noteReviewRaw(row);
+    const allowed = (row: FinanceNote, key: string) => pickCapability(row, key)?.allowed === true;
+    const run = (
+      records: FinanceNote[],
+      capabilityKey: string,
+      permAllowed: boolean,
+      onRun: (id: number) => Promise<unknown>,
+      notAllowedMessage?: string,
+    ) =>
+      runCapabilityBatchLoop({
+        keys: records.map((row) => Number(row.id)),
+        records,
+        capabilityKey,
+        permAllowed,
+        notAllowedMessage,
+        onRun,
+        onSuccess: () => {
+          setSelectedRowKeys([]);
+          actionRef.current?.reload();
+        },
+        message: messageApi,
+        t,
+      });
+    const submitItems: UniBatchMenuItem[] = [
+      {
+        key: 'submit',
+        label: t('common.submit'),
+        disabled: !selected.some((row) => allowed(row, 'submit')),
+        onClick: () =>
+          run(
+            selected.filter((row) => allowed(row, 'submit')),
+            'submit',
+            Boolean(perms.canAction?.('submit')),
+            (id) => financeNoteService.commit(direction, id),
+          ),
+      },
+      {
+        key: 'withdraw-submit',
+        label: t(`${NS}.toolbar.withdrawSubmit`),
+        disabled: !selected.some((row) => reviewOf(row) === 'SUBMITTED' && allowed(row, 'withdraw_submit')),
+        onClick: () =>
+          run(
+            selected.filter((row) => reviewOf(row) === 'SUBMITTED' && allowed(row, 'withdraw_submit')),
+            'withdraw_submit',
+            Boolean(perms.canAction?.('submit')),
+            (id) => financeNoteService.withdraw(direction, id),
+          ),
+      },
+      {
+        key: 'submit-review',
+        label: t(`${NS}.toolbar.submitReview`),
+        disabled: !selected.some((row) => reviewOf(row) === 'SUBMITTED' && allowed(row, 'submit_review')),
+        onClick: () =>
+          run(
+            selected.filter((row) => reviewOf(row) === 'SUBMITTED' && allowed(row, 'submit_review')),
+            'submit_review',
+            Boolean(perms.canAction?.('submit')),
+            (id) => financeNoteService.submitForReview(direction, id),
+            t(`${NS}.toolbar.submitReviewNotAllowed`),
+          ),
+      },
+    ];
+    const auditItems: UniBatchMenuItem[] = [
+      {
+        key: 'approve',
+        label: t('components.uniAction.audit'),
+        disabled: !selected.some(
+          (row) => reviewOf(row) !== 'SUBMITTED' && isPendingReviewStatus(reviewOf(row)) && allowed(row, 'approve'),
+        ),
+        onClick: () =>
+          run(
+            selected.filter(
+              (row) => reviewOf(row) !== 'SUBMITTED' && isPendingReviewStatus(reviewOf(row)) && allowed(row, 'approve'),
+            ),
+            'approve',
+            Boolean(perms.canAction?.('approve') || perms.canAction?.('audit')),
+            (id) => financeNoteService.approve(direction, id),
+          ),
+      },
+      {
+        key: 'withdraw-review',
+        label: t(`${NS}.toolbar.withdrawReview`),
+        disabled: !selected.some(
+          (row) =>
+            reviewOf(row) !== 'SUBMITTED' && isPendingReviewStatus(reviewOf(row)) && allowed(row, 'withdraw_submit'),
+        ),
+        onClick: () =>
+          run(
+            selected.filter(
+              (row) =>
+                reviewOf(row) !== 'SUBMITTED'
+                && isPendingReviewStatus(reviewOf(row))
+                && allowed(row, 'withdraw_submit'),
+            ),
+            'withdraw_submit',
+            Boolean(perms.canAction?.('submit')),
+            (id) => financeNoteService.withdraw(direction, id),
+          ),
+      },
+      {
+        key: 'revoke',
+        label: t(`${NS}.toolbar.revoke`),
+        disabled: !selected.some((row) => allowed(row, 'revoke_approval')),
+        onClick: () =>
+          run(
+            selected.filter((row) => allowed(row, 'revoke_approval')),
+            'revoke_approval',
+            Boolean(perms.canAction?.('revoke')),
+            (id) => financeNoteService.revoke(direction, id),
+          ),
+      },
+    ];
+    return { submitItems, auditItems };
+  }, [notesSaveSubmitSplit, direction, selectedRowKeys, perms, messageApi, t]);
+
+  const handleBatchDelete = useCallback(
+    async (keys: React.Key[]) => {
+      if (!keys.length) return;
+      const rows = keys
+        .map((key) => tableRowsRef.current.find((row) => String(row.id) === String(key)))
+        .filter((row): row is FinanceNote => row != null);
+      const deletable = rows.filter((row) => {
+        if (isReceivable) return row.status === 'held' && noteReviewEditable(row);
+        return row.status === 'issued' && noteReviewEditable(row);
+      });
+      if (!deletable.length) {
+        messageApi.warning(t(`${NS}.batchDeleteNoneDeletable`));
+        return;
+      }
+      try {
+        for (const row of deletable) {
+          await financeNoteService.delete(direction, row.id);
+        }
+        messageApi.success(t(`${NS}.batchDeleted`, { count: deletable.length }));
+        setSelectedRowKeys([]);
+        actionRef.current?.reload();
+      } catch (error) {
+        messageApi.error(getApiErrorMessage(error, t('common.deleteFailed')));
+      }
+    },
+    [direction, isReceivable, messageApi, t],
+  );
 
   useEffect(() => {
     let cancelled = false;
@@ -270,15 +460,44 @@ const FinanceNotesPage: React.FC<Props> = ({ direction, resource, columnPersiste
           },
           {
             title: t('common.status'),
-            dataIndex: 'status',
+            dataIndex: notesSaveSubmitSplit ? 'review_status' : 'status',
             valueType: 'select',
-            valueEnum: Object.fromEntries(
-              getNoteStatusSelectOptions(direction, t).map((o) => [o.value, { text: o.label }]),
-            ),
-            ...UNI_TABLE_MARKER_BADGE_COLUMN_DEFAULTS,
-            hideInSearch: true,
-            render: (_, r) => statusTag(String(r.status)),
+            valueEnum: notesSaveSubmitSplit
+              ? reviewStatusEnum
+              : Object.fromEntries(
+                  getNoteStatusSelectOptions(direction, t).map((o) => [o.value, { text: o.label }]),
+                ),
+            hideInTable: true,
           },
+          {
+            title: t('common.status'),
+            key: 'lifecycle',
+            dataIndex: notesSaveSubmitSplit ? 'review_status' : 'status',
+            ...UNI_TABLE_MARKER_BADGE_COLUMN_DEFAULTS,
+            fixed: 'right',
+            hideInSearch: true,
+            render: (_, r) => {
+              if (!notesSaveSubmitSplit) {
+                return statusTag(String(r.status));
+              }
+              const review = noteReviewRaw(r) || '草稿';
+              const label =
+                reviewStatusEnum[review as keyof typeof reviewStatusEnum]?.text ?? review;
+              return renderDocumentStatusTag(label, review);
+            },
+          },
+          ...(notesSaveSubmitSplit
+            ? [
+                {
+                  title: t(`${NS}.col.bizStatus`),
+                  key: 'finance_note_biz_status',
+                  dataIndex: 'status',
+                  ...UNI_TABLE_MARKER_BADGE_COLUMN_DEFAULTS,
+                  hideInSearch: true,
+                  render: (_: unknown, r: FinanceNote) => statusTag(String(r.status)),
+                } as ProColumns<FinanceNote>,
+              ]
+            : []),
           ...financeDocCreatedUpdatedColumns(t),
           {
             title: t('common.actions'),
@@ -302,7 +521,9 @@ const FinanceNotesPage: React.FC<Props> = ({ direction, resource, columnPersiste
                 );
               }
               const active = isReceivable ? r.status === 'held' : r.status === 'issued';
-              if (active && perms.canUpdate) {
+              const canExecute = active && noteReviewApproved(r);
+              const canEditDelete = active && noteReviewEditable(r);
+              if (canExecute && perms.canUpdate) {
                 if (isReceivable) {
                   actions.push(
                     <Button
@@ -339,7 +560,7 @@ const FinanceNotesPage: React.FC<Props> = ({ direction, resource, columnPersiste
                   );
                 }
               }
-              if (active && perms.canUpdate) {
+              if (canEditDelete && perms.canUpdate) {
                 actions.push(
                   <Button
                     key="edit"
@@ -353,7 +574,7 @@ const FinanceNotesPage: React.FC<Props> = ({ direction, resource, columnPersiste
                   />,
                 );
               }
-              if (active && perms.canDelete) {
+              if (canEditDelete && perms.canDelete) {
                 actions.push(
                   <Popconfirm
                     key="del"
@@ -378,7 +599,7 @@ const FinanceNotesPage: React.FC<Props> = ({ direction, resource, columnPersiste
         ],
         SALES_DOC_LIST_FIELD_RANK,
       ),
-    [direction, isReceivable, messageApi, partnerLabel, perms, statusTag, t],
+    [direction, isReceivable, messageApi, partnerLabel, perms, notesSaveSubmitSplit, reviewStatusEnum, statusTag, t],
   );
 
   const filterAlert = expiringDays ? (
@@ -409,22 +630,58 @@ const FinanceNotesPage: React.FC<Props> = ({ direction, resource, columnPersiste
           isReceivable ? DOCUMENT_LIST_HELP_KEYS.notesReceivable : DOCUMENT_LIST_HELP_KEYS.notesPayable,
         )}
         columns={columns}
-        pinnedTabsField={FINANCE_DOC_PINNED_STATUS_FIELD}
-        headerTitle={isReceivable ? t(`${NS}.titleReceivable`) : t(`${NS}.titlePayable`)}
-        toolBarRender={() =>
-          perms.canCreate
-            ? [
-                <Button
-                  key="create"
-                  type="primary"
-                  icon={<PlusOutlined />}
-                  onClick={openCreate}
-                >
-                  {withSingleNewShortcutHint(t(`${NS}.create`))}
-                </Button>,
-              ]
-            : []
+        pinnedTabsField={
+          notesSaveSubmitSplit ? FINANCE_INVOICE_PINNED_REVIEW_FIELD : FINANCE_DOC_PINNED_STATUS_FIELD
         }
+        headerTitle={isReceivable ? t(`${NS}.titleReceivable`) : t(`${NS}.titlePayable`)}
+        showCreateButton={notesSaveSubmitSplit && Boolean(perms.canCreate)}
+        createButtonText={withSingleNewShortcutHint(t(isReceivable ? `${NS}.createReceivable` : `${NS}.createPayable`))}
+        onCreate={openCreate}
+        enableRowSelection={notesSaveSubmitSplit}
+        selectedRowKeys={selectedRowKeys}
+        onRowSelectionChange={setSelectedRowKeys}
+        showDeleteButton={notesSaveSubmitSplit && Boolean(perms.canDelete)}
+        deleteButtonText={t('common.delete')}
+        onDelete={handleBatchDelete}
+        deleteConfirmTitle={(count) => t(`${NS}.batchDeleteConfirm`, { count })}
+        toolBarActions={
+          notesSaveSubmitSplit
+            ? [
+                <UniBatchMenuButton
+                  key="notes-submit"
+                  selectedRowKeys={selectedRowKeys}
+                  buttonText={t('common.submit')}
+                  menuItems={notesToolbarAuditMenus.submitItems}
+                />,
+                <UniBatchMenuButton
+                  key="notes-audit"
+                  selectedRowKeys={selectedRowKeys}
+                  buttonText={t('components.uniAction.audit')}
+                  menuItems={notesToolbarAuditMenus.auditItems}
+                />,
+              ]
+            : undefined
+        }
+        toolBarRender={
+          notesSaveSubmitSplit
+            ? undefined
+            : () =>
+                perms.canCreate
+                  ? [
+                      <Button
+                        key="create"
+                        type="primary"
+                        icon={<PlusOutlined />}
+                        onClick={openCreate}
+                      >
+                        {withSingleNewShortcutHint(t(`${NS}.create`))}
+                      </Button>,
+                    ]
+                  : []
+        }
+        onTableDataChange={(rows) => {
+          tableRowsRef.current = rows;
+        }}
         request={async (params, sort, _filter, searchFormValues) => {
           const { sortBy, sortOrder } = extractProTableSort(sort ?? {});
           const { date_start: due_date_start, date_end: due_date_end } = parseSalesReportDateRange(
@@ -433,11 +690,15 @@ const FinanceNotesPage: React.FC<Props> = ({ direction, resource, columnPersiste
           );
           const keyword =
             pickListSearchKeywordOrFields(searchFormValues, 'bill_no') ?? urlKeyword;
+          const reviewFilter = pickSearchString(searchFormValues, 'review_status');
+          const statusFilter = pickSearchString(searchFormValues, 'status');
           return financeNoteService.list(direction, {
             skip: ((params.current || 1) - 1) * (params.pageSize || 20),
             limit: params.pageSize || 20,
             keyword,
-            status: pickSearchString(searchFormValues, 'status'),
+            ...(notesSaveSubmitSplit
+              ? { review_status: reviewFilter }
+              : { status: statusFilter }),
             bill_type: pickSearchString(searchFormValues, 'bill_type') as
               | FinanceNote['bill_type']
               | undefined,
@@ -448,7 +709,6 @@ const FinanceNotesPage: React.FC<Props> = ({ direction, resource, columnPersiste
             sort_order: sortOrder,
           });
         }}
-        rowSelection={false}
         showAdvancedSearch
       />
 
@@ -559,7 +819,15 @@ const FinanceNotesPage: React.FC<Props> = ({ direction, resource, columnPersiste
               </Descriptions.Item>
               <Descriptions.Item label={t(`${NS}.col.issueDate`)}>{detail.issue_date}</Descriptions.Item>
               <Descriptions.Item label={t(`${NS}.col.dueDate`)}>{detail.due_date}</Descriptions.Item>
-              <Descriptions.Item label={t('common.status')}>{statusTag(detail.status)}</Descriptions.Item>
+              <Descriptions.Item label={t('common.status')}>
+                {notesSaveSubmitSplit
+                  ? renderDocumentStatusTag(
+                      reviewStatusEnum[(noteReviewRaw(detail) || '草稿') as keyof typeof reviewStatusEnum]?.text
+                        ?? (noteReviewRaw(detail) || '草稿'),
+                      noteReviewRaw(detail) || '草稿',
+                    )
+                  : statusTag(detail.status)}
+              </Descriptions.Item>
               <Descriptions.Item label={t(`${NS}.field.acceptingBank`)}>
                 {detail.accepting_bank || '—'}
               </Descriptions.Item>

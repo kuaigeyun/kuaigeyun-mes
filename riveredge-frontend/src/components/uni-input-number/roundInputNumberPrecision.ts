@@ -1,4 +1,4 @@
-/** 失焦时按业务 precision 量化（聚焦期间不格式化，避免输入闪动与强塞 .00）。 */
+/** 失焦时按业务 precision 量化落值。编辑框展示不补零，见 patchedAntdInputNumber。 */
 export function roundInputNumberPrecision(value: number, precision: number): number {
   if (!Number.isFinite(value)) {
     return value;

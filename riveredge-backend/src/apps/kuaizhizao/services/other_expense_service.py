@@ -20,22 +20,22 @@ from apps.kuaizhizao.schemas.other_voucher import (
 from apps.kuaizhizao.services.document_action_policy.other_expense import (
     assert_other_expense_capability,
     derive_other_expense_capabilities,
-    is_other_expense_approved_status,
     is_other_expense_confirmed_status,
-    is_other_expense_pending_status,
 )
 from apps.kuaizhizao.services.finance_misc_category_service import FinanceMiscCategoryService
+from apps.kuaizhizao.services.other_expense_audit_service import (
+    OtherExpenseAuditService,
+    assert_other_expense_review_editable,
+)
 from apps.kuaizhizao.services.other_voucher_codes import allocate_other_expense_code
 from core.utils.timezone_utils import resolve_business_datetime
-from infra.exceptions.exceptions import NotFoundError, ValidationError, BusinessLogicError
-from infra.services.business_config_service import BusinessConfigService
+from infra.exceptions.exceptions import NotFoundError, ValidationError
 
 
 class OtherExpenseService(AppBaseService[OtherExpense]):
     def __init__(self) -> None:
         super().__init__(OtherExpense)
         self._categories = FinanceMiscCategoryService()
-        self._config = BusinessConfigService()
 
     async def _sum_and_validate_lines(
         self,
@@ -317,7 +317,6 @@ class OtherExpenseService(AppBaseService[OtherExpense]):
                 payment_method=data.payment_method,
                 bank_account_id=data.bank_account_id,
                 bank_account=data.bank_account,
-                status="Draft",
                 department_id=data.department_id,
                 department_name=data.department_name,
                 project_id=data.project_id,
@@ -329,6 +328,8 @@ class OtherExpenseService(AppBaseService[OtherExpense]):
                 source_type=source_type,
                 source_id=source_id,
                 source_code=source_code,
+                status="Draft",
+                review_status="草稿",
                 created_by=created_by,
                 created_by_name=user["name"],
                 updated_by=created_by,
@@ -395,12 +396,15 @@ class OtherExpenseService(AppBaseService[OtherExpense]):
         skip: int = 0,
         limit: int = 20,
         status: Optional[str] = None,
+        review_status: Optional[str] = None,
         keyword: Optional[str] = None,
         viewer_id: Optional[int] = None,
     ) -> Dict[str, Any]:
         q = OtherExpense.filter(tenant_id=tenant_id, deleted_at__isnull=True)
         if status:
             q = q.filter(status=status)
+        if review_status:
+            q = q.filter(review_status=review_status)
         kw = (keyword or "").strip()
         if kw:
             q = q.filter(
@@ -431,6 +435,7 @@ class OtherExpenseService(AppBaseService[OtherExpense]):
         if not head:
             raise NotFoundError(f"其他费用支出单不存在: {expense_id}")
         assert_other_expense_capability(head, "update")
+        assert_other_expense_review_editable(head)
         dump = data.model_dump(exclude_unset=True)
         # 明细须用 schema 实例校验；model_dump 后的 dict 无 .amount
         lines_provided = "lines" in dump
@@ -479,6 +484,7 @@ class OtherExpenseService(AppBaseService[OtherExpense]):
         if not head:
             raise NotFoundError(f"其他费用支出单不存在: {expense_id}")
         assert_other_expense_capability(head, "delete")
+        assert_other_expense_review_editable(head)
         from apps.kuaizhizao.services.other_expense_application_service import (
             OtherExpenseApplicationService,
         )
@@ -496,56 +502,14 @@ class OtherExpenseService(AppBaseService[OtherExpense]):
         selected_approver_user_ids: Optional[List[int]] = None,
         selected_approver_by_node: Optional[Dict[str, List[int]]] = None,
     ) -> OtherExpenseResponse:
-        head = await OtherExpense.get_or_none(
-            tenant_id=tenant_id, id=expense_id, deleted_at__isnull=True
+        """内部一次性送审。页面提交请走 uni-audit commit。"""
+        await OtherExpenseAuditService().submit_expense(
+            tenant_id,
+            expense_id,
+            user_id,
+            selected_approver_user_ids=selected_approver_user_ids,
+            selected_approver_by_node=selected_approver_by_node,
         )
-        if not head:
-            raise NotFoundError(f"其他费用支出单不存在: {expense_id}")
-        assert_other_expense_capability(head, "submit")
-        from apps.kuaizhizao.services.misc_voucher_finance_bridge import MiscVoucherFinanceBridge
-
-        # 提交前预检：避免先改成已审核再因缺供应商挂账失败
-        MiscVoucherFinanceBridge().assert_expense_ready_for_payable_on_approve(head)
-        audit_required = await self._config.check_audit_required(tenant_id, "other_expense")
-        user = await self.get_user_info(user_id)
-        if audit_required:
-            from core.services.approval.audit_flow_guard import (
-                approval_instance_finished_on_submit,
-                start_document_approval_or_raise,
-            )
-
-            instance = await start_document_approval_or_raise(
-                tenant_id=tenant_id,
-                user_id=user_id,
-                node_key="other_expense",
-                entity_type="other_expense",
-                entity_id=int(head.id),
-                entity_uuid=str(head.uuid),
-                title=f"其他费用支出审批: {head.expense_code}",
-                content=f"金额: {head.total_amount}",
-                doc_label="其他费用支出",
-                selected_approver_user_ids=selected_approver_user_ids,
-                selected_approver_by_node=selected_approver_by_node,
-            )
-            head.status = "PendingReview"
-            head.updated_by = user_id
-            head.updated_by_name = user["name"]
-            await head.save()
-            if approval_instance_finished_on_submit(instance):
-                return await self.approve_expense(
-                    tenant_id,
-                    expense_id,
-                    approved=True,
-                    operator_id=user_id,
-                )
-            return await self.get_by_id(tenant_id, expense_id)
-
-        async with in_transaction():
-            head.status = "Approved"
-            head.updated_by = user_id
-            head.updated_by_name = user["name"]
-            await head.save()
-            await self._on_expense_approved(tenant_id, head, user_id)
         return await self.get_by_id(tenant_id, expense_id)
 
     async def _on_expense_approved(
@@ -566,86 +530,25 @@ class OtherExpenseService(AppBaseService[OtherExpense]):
         operator_id: int,
         review_remarks: Optional[str] = None,
     ) -> OtherExpenseResponse:
-        head = await OtherExpense.get_or_none(
-            tenant_id=tenant_id, id=expense_id, deleted_at__isnull=True
+        await OtherExpenseAuditService().approve_expense(
+            tenant_id,
+            expense_id,
+            operator_id,
+            approved=approved,
+            review_remarks=review_remarks,
         )
-        if not head:
-            raise NotFoundError(f"其他费用支出单不存在: {expense_id}")
-        if approved:
-            assert_other_expense_capability(head, "approve")
-            from apps.kuaizhizao.services.misc_voucher_finance_bridge import (
-                MiscVoucherFinanceBridge,
-            )
-
-            MiscVoucherFinanceBridge().assert_expense_ready_for_payable_on_approve(head)
-        else:
-            assert_other_expense_capability(head, "reject")
-        audit_required = await self._config.check_audit_required(tenant_id, "other_expense")
-        if audit_required and approved:
-            from core.services.approval.audit_flow_guard import (
-                assert_manual_approval_action_allowed,
-                get_approval_gate_status,
-            )
-
-            gate = await get_approval_gate_status(
-                tenant_id=tenant_id, entity_type="other_expense", entity_id=expense_id
-            )
-            assert_manual_approval_action_allowed(gate, doc_label="其他费用支出", verb="审核")
-        user = await self.get_user_info(operator_id)
-        async with in_transaction():
-            head.reviewer_id = operator_id
-            head.reviewer_name = user["name"]
-            head.review_time = resolve_business_datetime()
-            head.review_remarks = review_remarks
-            head.status = "Approved" if approved else "Rejected"
-            head.updated_by = operator_id
-            head.updated_by_name = user["name"]
-            await head.save()
-            if approved:
-                await self._on_expense_approved(tenant_id, head, operator_id)
         return await self.get_by_id(tenant_id, expense_id)
 
     async def withdraw_expense_submit(
         self, tenant_id: int, expense_id: int, user_id: int
     ) -> OtherExpenseResponse:
-        head = await OtherExpense.get_or_none(
-            tenant_id=tenant_id, id=expense_id, deleted_at__isnull=True
-        )
-        if not head:
-            raise NotFoundError(f"其他费用支出单不存在: {expense_id}")
-        if not is_other_expense_pending_status(str(head.status or "")):
-            raise BusinessLogicError("仅待审核的其他费用支出单可撤回")
-        user = await self.get_user_info(user_id)
-        head.status = "Draft"
-        head.updated_by = user_id
-        head.updated_by_name = user["name"]
-        await head.save()
+        await OtherExpenseAuditService().withdraw_expense(tenant_id, expense_id, user_id)
         return await self.get_by_id(tenant_id, expense_id)
 
     async def revoke_expense_approval(
         self, tenant_id: int, expense_id: int, user_id: int
     ) -> OtherExpenseResponse:
-        head = await OtherExpense.get_or_none(
-            tenant_id=tenant_id, id=expense_id, deleted_at__isnull=True
-        )
-        if not head:
-            raise NotFoundError(f"其他费用支出单不存在: {expense_id}")
-        if not is_other_expense_approved_status(str(head.status or "")):
-            raise BusinessLogicError("仅已审核的其他费用支出单可反审")
-        from apps.kuaizhizao.services.misc_voucher_finance_bridge import MiscVoucherFinanceBridge
-
-        bridge = MiscVoucherFinanceBridge()
-        await bridge.assert_expense_payable_revokable(tenant_id, expense_id)
-        await bridge.void_payable_for_expense_revoke(tenant_id, expense_id, user_id)
-        user = await self.get_user_info(user_id)
-        head.status = "Draft"
-        head.reviewer_id = None
-        head.reviewer_name = None
-        head.review_time = None
-        head.review_remarks = None
-        head.updated_by = user_id
-        head.updated_by_name = user["name"]
-        await head.save()
+        await OtherExpenseAuditService().revoke_expense(tenant_id, expense_id, user_id)
         return await self.get_by_id(tenant_id, expense_id)
 
     async def cancel_expense(

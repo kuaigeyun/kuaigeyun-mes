@@ -130,15 +130,26 @@ export async function createEquipmentFault(equipmentUuid: string, overrides: Jso
 }
 
 export async function createEquipmentRepair(equipmentUuid: string, overrides: Json = {}) {
+  let defaultRepairerId: number | undefined;
+  if (overrides.repairer_id == null) {
+    const login = await getAccessToken().then(() => apiLogin());
+    const uid = Number((login.user as { id?: number })?.id);
+    if (Number.isFinite(uid) && uid > 0) {
+      defaultRepairerId = uid;
+    }
+  }
   const payload = {
     equipment_uuid: equipmentUuid,
     repair_date: new Date().toISOString(),
     repair_type: '现场维修',
-    repairer_name: 'E2E测试员',
     repair_description: `E2E维修-${uniqueSuffix()}`,
     status: '进行中',
+    ...(defaultRepairerId != null ? { repairer_id: defaultRepairerId } : {}),
     ...overrides,
   };
+  if (payload.repairer_id == null) {
+    throw new Error('createEquipmentRepair 须传入 repairer_id');
+  }
   const { status, data } = await api('POST', '/equipment-faults/repairs', payload);
   if (status >= 400) throw new Error(`维修失败 ${status}: ${JSON.stringify(data)}`);
   return data as { uuid: string; repair_no?: string; status: string };
