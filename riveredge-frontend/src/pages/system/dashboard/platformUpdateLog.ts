@@ -44,6 +44,70 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'cosmic-material-org-scope-row-filter-r01',
+    date: '2026-11-08',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.cosmic-material-org-scope-row-filter-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.cosmic-material-org-scope-row-filter-r01.description',
+  },
+  {
+    id: 'production-return-line-warehouse-r01',
+    date: '2026-11-08',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.production-return-line-warehouse-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.production-return-line-warehouse-r01.description',
+  },
+  {
+    id: 'sales-delivery-deliverer-pick-r01',
+    date: '2026-11-08',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.sales-delivery-deliverer-pick-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.sales-delivery-deliverer-pick-r01.description',
+  },
+  {
+    id: 'gl-balance-sheet-opening-net-r01',
+    date: '2026-11-08',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.gl-balance-sheet-opening-net-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.gl-balance-sheet-opening-net-r01.description',
+  },
+  {
+    id: 'material-batch-manage-sync-restore-r01',
+    date: '2026-11-08',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.material-batch-manage-sync-restore-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.material-batch-manage-sync-restore-r01.description',
+  },
+  {
+    id: 'cosmic-measureunits-paging-r01',
+    date: '2026-11-08',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.cosmic-measureunits-paging-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.cosmic-measureunits-paging-r01.description',
+  },
+  {
+    id: 'outbound-hub-cf-exec-config-perm-r01',
+    date: '2026-11-08',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.outbound-hub-cf-exec-config-perm-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.outbound-hub-cf-exec-config-perm-r01.description',
+  },
+  {
+    id: 'reset-data-shortage-delay-exceptions-r01',
+    date: '2026-11-08',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.reset-data-shortage-delay-exceptions-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.reset-data-shortage-delay-exceptions-r01.description',
+  },
+  {
     id: 'cosmic-im-operate-presets-complete-r01',
     date: '2026-11-08',
     type: 'improvement',

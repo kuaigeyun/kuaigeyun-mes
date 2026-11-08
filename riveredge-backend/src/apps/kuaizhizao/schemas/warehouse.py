@@ -396,6 +396,8 @@ class InboundCreatePreviewLine(BaseSchema):
     unit_price: Optional[float] = Field(None, description="单价")
     batch_number: Optional[str] = Field(None, description="原出库/建议退货批号")
     outbound_batch_options: List[str] = Field(default_factory=list, description="可选出库批号")
+    warehouse_id: Optional[int] = Field(None, description="建议仓库ID（如领料行原仓，退料默认可退回该仓）")
+    warehouse_name: Optional[str] = Field(None, max_length=100, description="建议仓库名称")
 
 
 class WorkOrderInboundPreviewResponse(BaseSchema):

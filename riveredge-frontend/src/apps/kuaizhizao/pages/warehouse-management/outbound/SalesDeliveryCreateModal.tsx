@@ -446,12 +446,13 @@ export const SalesDeliveryCreateModal: React.FC<SalesDeliveryCreateModalProps> =
     [businessConfig],
   );
 
+  const currentUserId = currentUser?.id;
+  const currentUserName = String(currentUser?.full_name || currentUser?.username || '').trim();
   const defaultPerson = useMemo(() => {
-    if (!currentUser) return { id: undefined as number | undefined, name: '' };
-    const id = currentUser.id != null && currentUser.id > 0 ? Number(currentUser.id) : undefined;
-    const name = String(currentUser.full_name || currentUser.username || '').trim();
-    return { id, name };
-  }, [currentUser]);
+    const id =
+      currentUserId != null && Number(currentUserId) > 0 ? Number(currentUserId) : undefined;
+    return { id, name: currentUserName };
+  }, [currentUserId, currentUserName]);
 
   const batchOptionLabel = useCallback(
     (batch: string, qty: number, warehouseName?: string) =>
@@ -575,6 +576,18 @@ export const SalesDeliveryCreateModal: React.FC<SalesDeliveryCreateModalProps> =
     };
   }, [open]);
 
+  // 新建：仅在出库人仍空时补登录人，避免 currentUser 抖动把已选人冲掉
+  useEffect(() => {
+    if (!open || isEdit) return;
+    const rid = formRef.current?.getFieldValue('deliverer_id');
+    if (rid != null && rid !== '') return;
+    if (defaultPerson.id == null && !defaultPerson.name) return;
+    formRef.current?.setFieldsValue({
+      deliverer_id: defaultPerson.id,
+      deliverer_name: defaultPerson.name,
+    });
+  }, [open, isEdit, defaultPerson]);
+
   useEffect(() => {
     if (!open) return;
     let cancelled = false;
@@ -646,15 +659,16 @@ export const SalesDeliveryCreateModal: React.FC<SalesDeliveryCreateModalProps> =
           };
         });
         const deliveryTimeRaw = detail.delivery_time ?? detail.delivery_date;
+        const detailDelivererId =
+          Number(detail.deliverer_id) > 0 ? Number(detail.deliverer_id) : undefined;
+        const detailDelivererName = String(detail.deliverer_name ?? '').trim();
         formRef.current?.setFieldsValue({
           customer_id: Number(detail.customer_id) > 0 ? Number(detail.customer_id) : undefined,
           customer_name: String(detail.customer_name ?? ''),
           revenue_recognition:
             detail.revenue_recognition ?? orgRevenueRecognitionDefault,
-          deliverer_id:
-            Number(detail.deliverer_id) > 0 ? Number(detail.deliverer_id) : defaultPerson.id,
-          deliverer_name:
-            String(detail.deliverer_name ?? '').trim() || defaultPerson.name,
+          deliverer_id: detailDelivererId ?? defaultPerson.id,
+          deliverer_name: detailDelivererName || defaultPerson.name,
           delivery_time: deliveryTimeRaw ? dayjs(String(deliveryTimeRaw)) : dayjs(),
           currency_code: String(detail.currency_code ?? 'CNY').trim() || 'CNY',
           exchange_rate: Number(detail.exchange_rate) > 0 ? Number(detail.exchange_rate) : 1,
@@ -706,19 +720,9 @@ export const SalesDeliveryCreateModal: React.FC<SalesDeliveryCreateModalProps> =
     return () => {
       cancelled = true;
     };
-  }, [
-    open,
-    isEdit,
-    editingId,
-    resetForm,
-    defaultPerson,
-    orgRevenueRecognitionDefault,
-    ensureBatchOptions,
-    trackingFlags,
-    messageApi,
-    onClose,
-    t,
-  ]);
+    // 仅开窗 / 切换编辑单时灌数；勿把 defaultPerson/resetForm 放进依赖，否则会冲掉已选出库人
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- intentional open-bound hydrate
+  }, [open, isEdit, editingId]);
 
   const formItemColumns = useMemo(() => {
     const cols = [

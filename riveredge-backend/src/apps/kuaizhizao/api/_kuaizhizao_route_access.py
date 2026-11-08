@@ -483,6 +483,26 @@ def require_kuaizhizao_work_order_access(
                 auth.tenant_id = tenant_id
                 return auth
 
+        path_l = (request.url.path or "").lower().rstrip("/")
+        method_u = (request.method or "").upper()
+        # 出库 Hub 确认领料策略依赖本接口；仅有 inbound/outbound:read 的仓储角色也应可读
+        if method_u == "GET" and path_l.endswith("/work-orders/execution-config"):
+            required = [
+                build_permission_code("kuaizhizao", "work-order", "read"),
+                build_permission_code("kuaizhizao", "inbound", "read"),
+                build_permission_code("kuaizhizao", "outbound", "read"),
+            ]
+            await ensure_permission_codes(
+                auth,
+                tenant_id,
+                request,
+                required,
+                require_all=False,
+                check_abac=check_abac,
+            )
+            auth.tenant_id = tenant_id
+            return auth
+
         module_code = resolve_kuaizhizao_work_order_module(request.url.path)
         action = resolve_kuaizhizao_module_action(
             request.method,
@@ -492,7 +512,7 @@ def require_kuaizhizao_work_order_access(
         )
         if (
             collection_create_permissions
-            and (request.method or "").upper() == "POST"
+            and method_u == "POST"
             and action == "create"
         ):
             required = list(collection_create_permissions)

@@ -14,8 +14,10 @@ from core.services.integration.kingdee_cosmic_since_filter import cosmic_paged_r
 from infra.exceptions.exceptions import ValidationError
 
 MATERIALCOMMON_BATCHQUERY_PATH = "kapi/v2/basedata/bd_materialcommon/batchQuery"
-# xkallocationtype=1 与苍穹物料列表「使用状态=可用」一致；仅 enable/status 会多出未分配行
-MATERIAL_ORG_SCOPE_SELECT = "masterid.number,enable,status,xkallocationtype"
+# xkallocationtype=1 与苍穹物料列表「使用状态=可用」一致；仅 enable/status 会多出未分配行。
+# 必须带 org.number：OpenAPI data.org_number 过滤在现场会被忽略，须行级再筛，
+# 否则会把各组织已分配物料并成并集（能以信曾 2431，金蝶业务组织列表实为 2403）。
+MATERIAL_ORG_SCOPE_SELECT = "masterid.number,enable,status,xkallocationtype,org.number"
 
 
 def _material_number_from_common_row(row: Dict[str, Any]) -> str:
@@ -23,12 +25,17 @@ def _material_number_from_common_row(row: Dict[str, Any]) -> str:
     return str(raw or "").strip()
 
 
+def _org_number_from_common_row(row: Dict[str, Any]) -> str:
+    return str(row.get("org_number") or row.get("org.number") or "").strip()
+
+
 def filter_cosmic_material_rows_by_org_numbers(
     rows: List[Dict[str, Any]],
     allowed_numbers: FrozenSet[str],
 ) -> List[Dict[str, Any]]:
+    # 空集合表示「该组织无已分配物料」，不得回退成不过滤（曾把多组织并集全放行）
     if not allowed_numbers:
-        return rows
+        return []
     kept: List[Dict[str, Any]] = []
     for row in rows:
         if not isinstance(row, dict):
@@ -50,6 +57,9 @@ async def fetch_cosmic_material_org_allowed_numbers(
     """
     拉取已分配到管理组织 org_number 的物料编码集合（bd_materialcommon/batchQuery）。
     集团创建、子公司使用时，bd_material  alone 会多出行。
+
+    注意：请求体 data.org_number 在部分苍穹环境不生效（与空 data 返回同一全量）；
+    必须以响应行 org.number / org_number 与目标组织相等后再计入集合。
     """
     org = str(org_number or "").strip()
     if not org:
@@ -90,13 +100,16 @@ async def fetch_cosmic_material_org_allowed_numbers(
             break
         # 末页判定必须用过滤前条数；active 过滤后再比 pageSize 会误判末页（曾卡在 999）
         raw_chunk_len = len(chunk)
-        if active_only:
-            for r in chunk:
-                if not isinstance(r, dict):
-                    continue
-                num = _material_number_from_common_row(r)
-                if not num:
-                    continue
+        for r in chunk:
+            if not isinstance(r, dict):
+                continue
+            # 请求侧 org 过滤不可靠：只认本行组织
+            if _org_number_from_common_row(r) != org:
+                continue
+            num = _material_number_from_common_row(r)
+            if not num:
+                continue
+            if active_only:
                 if not is_cosmic_material_row_active(
                     {"enable": r.get("enable"), "status": r.get("status")}
                 ):
@@ -104,14 +117,7 @@ async def fetch_cosmic_material_org_allowed_numbers(
                 # 与界面「可用」一致：须已分配（xkallocationtype=1）
                 if str(r.get("xkallocationtype") or "").strip() != "1":
                     continue
-                allowed.add(num)
-        else:
-            for row in chunk:
-                if not isinstance(row, dict):
-                    continue
-                num = _material_number_from_common_row(row)
-                if num:
-                    allowed.add(num)
+            allowed.add(num)
         if cosmic_paged_response_is_last_page(
             result.get("body"),
             chunk_len=raw_chunk_len,

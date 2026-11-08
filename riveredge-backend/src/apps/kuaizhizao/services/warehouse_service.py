@@ -5239,6 +5239,8 @@ class ProductionReturnService(AppBaseService[ProductionReturn]):
                 returnable = max(0.0, picked - returned)
                 if returnable <= 0:
                     continue
+                pick_wh_id = int(getattr(item, "warehouse_id", 0) or 0)
+                pick_wh_name = str(getattr(item, "warehouse_name", "") or "").strip() or None
                 lines.append(
                     InboundCreatePreviewLine(
                         picking_item_id=int(item.id),
@@ -5251,6 +5253,8 @@ class ProductionReturnService(AppBaseService[ProductionReturn]):
                         source_received_quantity=returned,
                         source_pending_quantity=returnable,
                         return_quantity=returnable,
+                        warehouse_id=pick_wh_id if pick_wh_id > 0 else None,
+                        warehouse_name=pick_wh_name if pick_wh_id > 0 else None,
                     )
                 )
             if lines:

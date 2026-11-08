@@ -112,3 +112,30 @@ def test_cosmic_paged_response_is_last_page():
         chunk_len=0,
         page_size=500,
     )
+    # 网关把请求 pageSize=500 裁成 100 且 lastPage=false：不得当末页
+    assert not cosmic_paged_response_is_last_page(
+        {
+            "data": {
+                "rows": [{}] * 100,
+                "pageNo": 1,
+                "pageSize": 100,
+                "lastPage": False,
+                "totalCount": 2464,
+            }
+        },
+        chunk_len=100,
+        page_size=500,
+    )
+    assert cosmic_paged_response_is_last_page(
+        {
+            "data": {
+                "rows": [{}] * 64,
+                "pageNo": 25,
+                "pageSize": 100,
+                "lastPage": True,
+                "totalCount": 2464,
+            }
+        },
+        chunk_len=64,
+        page_size=500,
+    )

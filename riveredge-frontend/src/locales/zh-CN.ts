@@ -18411,6 +18411,7 @@ export default {
   'app.kuaizhizao.warehouseInbound.entry.productionReturn.loadPickingLinesFailed': '加载领料明细失败',
   'app.kuaizhizao.warehouseInbound.entry.productionReturn.selectPicking': '请选择领料单',
   'app.kuaizhizao.warehouseInbound.entry.productionReturn.selectWarehouse': '请选择退料仓库',
+  'app.kuaizhizao.warehouseInbound.entry.productionReturn.batchWarehouseTitle': '批量设置退料仓库',
   'app.kuaizhizao.warehouseInbound.entry.productionReturn.fillReturnQty': '请至少填写一行退料数量',
   'app.kuaizhizao.warehouseInbound.entry.productionReturn.qtyExceedsPicked': '物料 {{material}} 的退料数量不能超过已领数量 {{max}}',
   'app.kuaizhizao.warehouseInbound.entry.productionReturn.noReturnId': '创建成功但未返回退料单 ID',
@@ -34970,6 +34971,38 @@ export default {
     '报工与返工保存提交审核分开',
   'pages.dashboard.updateLog.entries.reporting-rework-save-submit-audit-r01.description':
     '报工与返工按采购订单式三态：保存落草稿，提交写已提交，提交审核才进待审核或免审通过；功能区为新建、提交、审核、删除，支持撤销提交、撤回审核、反审核与复制选中新建。会签型返工审核通过后仍保持草稿业务态，下达不变。',
+  'pages.dashboard.updateLog.entries.cosmic-material-org-scope-row-filter-r01.title':
+    '苍穹物料组织范围按行过滤',
+  'pages.dashboard.updateLog.entries.cosmic-material-org-scope-row-filter-r01.description':
+    '物料组织公共信息 batchQuery 的请求体 org_number 在部分环境不生效，同步会把各组织已分配物料并成并集，子公司数量会多于金蝶业务组织列表。现按响应行组织编码再筛；能以信等组织重同步后与界面一致。',
+  'pages.dashboard.updateLog.entries.material-batch-manage-sync-restore-r01.title':
+    '恢复物料批号管理同步',
+  'pages.dashboard.updateLog.entries.material-batch-manage-sync-restore-r01.description':
+    '快连接入站同步误删批号管理服务文件后，会误报「未安装 kuaiconnect」。已恢复服务模块；子模块缺失时改为提示具体加载失败，不再说未安装专业包。',
+  'pages.dashboard.updateLog.entries.production-return-line-warehouse-r01.title':
+    '工单退料明细可选仓库',
+  'pages.dashboard.updateLog.entries.production-return-line-warehouse-r01.description':
+    '从工单创建生产退料时，退料仓库改到明细行（默认带回领料原仓），支持退回不同仓库；表头不再统一强制一仓。',
+  'pages.dashboard.updateLog.entries.sales-delivery-deliverer-pick-r01.title':
+    '销售出库出库人可选',
+  'pages.dashboard.updateLog.entries.sales-delivery-deliverer-pick-r01.description':
+    '销售出库新建/编辑时，登录用户对象引用抖动不再反复重置表单或冲掉已选出库人；默认仅在字段为空时带出当前登录人。',
+  'pages.dashboard.updateLog.entries.gl-balance-sheet-opening-net-r01.title':
+    '科目余额表期初父级轧差',
+  'pages.dashboard.updateLog.entries.gl-balance-sheet-opening-net-r01.description':
+    '科目余额表合并辅助核算与上下级轧卷后，期初与期末统一按净额单边显示；本期/本年发生额仍保持借贷毛额，避免应交税费等父级期初双边虚增、与期末口径不一致。',
+  'pages.dashboard.updateLog.entries.cosmic-measureunits-paging-r01.title':
+    '苍穹单位同步翻页不全',
+  'pages.dashboard.updateLog.entries.cosmic-measureunits-paging-r01.description':
+    '「从物料基础单位」同步不再被物料预置把页码打回第 1 页；末页按苍穹 lastPage/实际 pageSize 判断，可抽全部分页物料上的基础单位。',
+  'pages.dashboard.updateLog.entries.outbound-hub-cf-exec-config-perm-r01.title':
+    '出库页自定义字段与领料策略权限',
+  'pages.dashboard.updateLog.entries.outbound-hub-cf-exec-config-perm-r01.description':
+    '出库 Hub 读取销售发货/生产领料自定义字段时按 outbound/inbound 宿主鉴权；工单执行配置对仓储只读角色开放，避免仅有出库权限时误弹权限不足。',
+  'pages.dashboard.updateLog.entries.reset-data-shortage-delay-exceptions-r01.title':
+    '重置数据清掉缺料延期待办',
+  'pages.dashboard.updateLog.entries.reset-data-shortage-delay-exceptions-r01.description':
+    '应用中心重置「生产执行」时同步物理删除缺料异常、延期异常表；此前只清工单会留下工作台待办事项。',
   'pages.dashboard.updateLog.entries.cosmic-im-operate-presets-complete-r01.title':
     '苍穹出入库接口库操作套齐套',
   'pages.dashboard.updateLog.entries.cosmic-im-operate-presets-complete-r01.description':

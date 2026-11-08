@@ -541,6 +541,8 @@ export const OutboundHubEditModal: React.FC<OutboundHubEditModalProps> = ({
     return () => {
       cancelled = true;
     };
+    // 勿依赖 restoreReceiver：用户对象引用抖动会整单重灌，冲掉已改的出库人/领料人
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- open-bound by loadKey
   }, [
     loadKey,
     initPickingEditState,
@@ -549,7 +551,6 @@ export const OutboundHubEditModal: React.FC<OutboundHubEditModalProps> = ({
     mapLinesForMaterialMeta,
     messageApi,
     t,
-    operatorHook.restoreReceiver,
   ]);
 
   useEffect(() => {

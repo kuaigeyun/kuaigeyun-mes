@@ -275,7 +275,11 @@ const OutboundPage: React.FC<OutboundHubPageProps> = ({
     customFieldValues: salesDeliveryDetailCustomFieldValues,
     loadFieldValuesForDetail: loadSalesDeliveryFieldValuesForDetail,
     resetDetailFieldValues: resetSalesDeliveryDetailFieldValues,
-  } = useCustomFieldsForList<OutboundOrder>({ tableName: SALES_DELIVERY_CUSTOM_FIELD_TABLE });
+  } = useCustomFieldsForList<OutboundOrder>({
+    tableName: SALES_DELIVERY_CUSTOM_FIELD_TABLE,
+    // sales-delivery 的 permission_prefix 为 outbound，勿传不存在的 sales-delivery 码
+    hostResource: OUTBOUND_RESOURCE,
+  });
 
   const {
     customFields: productionPickingListCustomFields,
@@ -283,7 +287,11 @@ const OutboundPage: React.FC<OutboundHubPageProps> = ({
     customFieldValues: productionPickingDetailCustomFieldValues,
     loadFieldValuesForDetail: loadProductionPickingFieldValuesForDetail,
     resetDetailFieldValues: resetProductionPickingDetailFieldValues,
-  } = useCustomFieldsForList<OutboundOrder>({ tableName: PRODUCTION_PICKING_CUSTOM_FIELD_TABLE });
+  } = useCustomFieldsForList<OutboundOrder>({
+    tableName: PRODUCTION_PICKING_CUSTOM_FIELD_TABLE,
+    // production-picking 的 permission_prefix 为 inbound
+    hostResource: 'kuaizhizao:inbound',
+  });
 
   const outboundHubCustomFieldColumns = useMemo(
     () =>
@@ -313,10 +321,13 @@ const OutboundPage: React.FC<OutboundHubPageProps> = ({
   const [executionConfig, setExecutionConfig] = useState<any>(null);
   const outboundPerms = useResourcePermissions(permissionResource);
   const inboundPerms = useResourcePermissions('kuaizhizao:inbound');
+  const workOrderPerms = useResourcePermissions('kuaizhizao:work-order');
   const purchaseReturnPerms = useResourcePermissions(PURCHASE_RETURN_RESOURCE);
   const deliveryNoticePerms = useResourcePermissions('kuaizhizao:delivery-notice');
   const currentUser = useCurrentUser();
   const packingBindingPerms = useResourcePermissions('kuaizhizao:production-execution-packing-binding');
+  const canLoadExecutionConfig =
+    workOrderPerms.canRead || inboundPerms.canRead || outboundPerms.canRead;
   const toolbarSyncPush = useToolbarSyncPushFlags(
     permissionResource === 'kuaizhizao:outbound' ? 'kuaizhizao:outbound' : permissionResource,
   );
@@ -474,16 +485,23 @@ const OutboundPage: React.FC<OutboundHubPageProps> = ({
   const outboundDocTrackingType = currentOrder ? outboundDocumentTrackingType(currentOrder) : undefined;
 
   useEffect(() => {
-    const loadExecutionConfig = async () => {
+    if (!canLoadExecutionConfig) {
+      setExecutionConfig(null);
+      return;
+    }
+    let cancelled = false;
+    void (async () => {
       try {
         const cfg = await workOrderApi.getExecutionConfig();
-        setExecutionConfig(cfg);
+        if (!cancelled) setExecutionConfig(cfg);
       } catch {
-        setExecutionConfig(null);
+        if (!cancelled) setExecutionConfig(null);
       }
+    })();
+    return () => {
+      cancelled = true;
     };
-    loadExecutionConfig();
-  }, []);
+  }, [canLoadExecutionConfig]);
 
   useEffect(() => {
     const dc = (location.state as OutboundPullEntryNavigationState | null)?.outboundDirectConfirm;

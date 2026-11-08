@@ -1140,8 +1140,8 @@ def build_measureunits_batch_query_preset() -> KingdeeCosmicApiPreset:
         "request_body": {
             "data": {},
             "pageNo": 1,
-            # 按物料翻页抽单位；单页太小且物料单位单一时，测试去重后会误以为「只有一个单位」
-            "pageSize": 500,
+            # 苍穹 basedata batchQuery 网关常把更大 pageSize 裁成 100；按 100 请求并认 lastPage 翻页
+            "pageSize": 100,
             "select": UNIT_SYNC_MATERIAL_SELECT,
         },
     }
