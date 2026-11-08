@@ -166,7 +166,11 @@ function ApprovalNodeActionFields({
 }) {
   return (
     <>
-      <ProFormSwitch name="allowEditDuringApproval" label={t('pages.approval.designer.allowEditDuringApproval')} />
+      <ProFormSwitch
+        name="allowEditDuringApproval"
+        label={t('pages.approval.designer.allowEditDuringApproval')}
+        initialValue
+      />
       <ProFormDependency name={['allowEditDuringApproval']}>
         {({ allowEditDuringApproval }) =>
           allowEditDuringApproval ? (
@@ -174,6 +178,7 @@ function ApprovalNodeActionFields({
               <ProFormSwitch
                 name="editableFieldsUseAll"
                 label={t('pages.approval.designer.editableFieldsUseAll')}
+                initialValue
               />
               <ProFormDependency name={['editableFieldsUseAll']}>
                 {({ editableFieldsUseAll }) =>

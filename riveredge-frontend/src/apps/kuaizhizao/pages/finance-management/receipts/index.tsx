@@ -24,10 +24,12 @@ import {
   UniBatchMenuButton,
   pickCapability,
   runCapabilityBatchLoop,
+  useAuditBatchRunner,
   withDocumentSubmitCombinedItem,
   type UniBatchMenuItem,
 } from '../../../../../components/uni-batch';
 import { isPendingReviewStatus } from '../../../constants/documentStatus';
+import { useAuditRequired } from '../../../../../hooks/useAuditRequired';
 import { useSubmitShortcut } from '../../../../../hooks/useSubmitShortcut';
 import { UniLifecycle } from '../../../../../components/uni-lifecycle';
 import { DetailDrawerActions, ListPageTemplate, MODAL_CONFIG } from '../../../../../components/layout-templates';
@@ -161,6 +163,27 @@ const ReceiptsPage: React.FC = () => {
   const location = useLocation();
   const pullFromReceivableAction = getKuaicaiwuDocumentAction('receipt.pull_from_receivable');
   const receiptPerms = useResourcePermissions(RECEIPT_RESOURCE);
+  const receiptAuditEnabled = useAuditRequired('receipt', false);
+  const handleReceiptAuditBatchSuccess = useCallback(() => {
+    setSelectedRowKeys([]);
+    actionRef.current?.reload();
+  }, []);
+  const {
+    runAction: runReceiptAuditBatch,
+    auditModal: receiptAuditModal,
+  } = useAuditBatchRunner<ReceiptVoucher>({
+    permGates: receiptPerms,
+    handlers: {
+      approve: (id) => receiptService.approveReceipt(id),
+      revoke: (id) => receiptService.revokeReceipt(id),
+      withdraw: (id) => receiptService.withdrawReceipt(id),
+    },
+    onBatchComplete: handleReceiptAuditBatchSuccess,
+    auditEntity: {
+      entityType: 'receipt',
+      entityName: t(`${R}.entityName`),
+    },
+  });
   const receiptRefundPerms = useResourcePermissions(RECEIPT_REFUND_RESOURCE);
   const { openFinanceVoucherDetail } = useFinanceVoucherDetail();
   const voucherLinkHandlers = useMemo(
@@ -836,6 +859,9 @@ const ReceiptsPage: React.FC = () => {
         onSuccess: onBatchSuccess,
       },
     );
+    const approveRows = selected.filter(
+      (row) => reviewOf(row) !== 'SUBMITTED' && isPendingReviewStatus(reviewOf(row)) && allowed(row, 'approve'),
+    );
     const auditItems: UniBatchMenuItem[] = [
       {
         key: 'approve',
@@ -844,13 +870,11 @@ const ReceiptsPage: React.FC = () => {
           (row) => reviewOf(row) !== 'SUBMITTED' && isPendingReviewStatus(reviewOf(row)) && allowed(row, 'approve'),
         ),
         onClick: () =>
-          run(
-            selected.filter(
-              (row) => reviewOf(row) !== 'SUBMITTED' && isPendingReviewStatus(reviewOf(row)) && allowed(row, 'approve'),
-            ),
+          void runReceiptAuditBatch(
             'approve',
-            Boolean(receiptPerms.canAction?.('approve') || receiptPerms.canAction?.('audit')),
-            (id) => receiptService.approveReceipt(id),
+            approveRows.map((row) => Number(row.id)),
+            approveRows,
+            receiptAuditEnabled,
           ),
       },
       {
@@ -883,7 +907,7 @@ const ReceiptsPage: React.FC = () => {
       },
     ];
     return { submitItems, auditItems };
-  }, [selectedRowKeys, t, messageApi, receiptPerms]);
+  }, [selectedRowKeys, t, messageApi, receiptPerms, receiptAuditEnabled, runReceiptAuditBatch]);
 
   const batchMenuItems = useMemo(() => [
     {
@@ -1199,6 +1223,7 @@ const ReceiptsPage: React.FC = () => {
 
 
   return (
+    <>
     <ListPageTemplate>
       <UniTable<ReceiptVoucher>
         headerTitle={t(`${R}.pageTitle`)}
@@ -1826,6 +1851,8 @@ const ReceiptsPage: React.FC = () => {
         }}
       />
     </ListPageTemplate>
+    {receiptAuditModal}
+    </>
   );
 };
 

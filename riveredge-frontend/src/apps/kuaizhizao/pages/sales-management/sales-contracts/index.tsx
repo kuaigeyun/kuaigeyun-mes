@@ -1727,10 +1727,17 @@ const SalesContractsPage: React.FC = () => {
     }
   }, [detail?.id, detailOpen, reload]);
 
-  const { runAction: runContractAuditBatch } = useAuditBatchRunner<SalesContract>({
+  const {
+    runAction: runContractAuditBatch,
+    auditModal: salesContractAuditModal,
+  } = useAuditBatchRunner<SalesContract>({
     permGates: contractPerms,
     handlers: contractAuditBatchHandlers,
     onBatchComplete: handleContractAuditBatchSuccess,
+    auditEntity: {
+      entityType: 'sales_contract',
+      entityName: t('app.kuaizhizao.salesContract.entityName'),
+    },
   });
 
   const handleBatchDeleteDrafts = useCallback(async (keys: React.Key[]) => {
@@ -2836,7 +2843,8 @@ const SalesContractsPage: React.FC = () => {
   }
 
   return (
-
+    <>
+      {salesContractAuditModal}
     <ListPageTemplate>
 
       <UniTable<SalesContract>
@@ -3593,7 +3601,7 @@ const SalesContractsPage: React.FC = () => {
       />
 
     </ListPageTemplate>
-
+    </>
   );
 
 };

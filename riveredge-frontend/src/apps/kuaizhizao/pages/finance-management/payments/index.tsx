@@ -24,6 +24,7 @@ import {
   UniCapabilityBatchButton,
   pickCapability,
   runCapabilityBatchLoop,
+  useAuditBatchRunner,
   type UniBatchMenuItem,
 } from '../../../../../components/uni-batch';
 import { UniLifecycle } from '../../../../../components/uni-lifecycle';
@@ -233,6 +234,26 @@ const PaymentsPage: React.FC = () => {
       }),
     [t, paymentAuditEnabled],
   );
+  const handlePaymentAuditBatchSuccess = useCallback(() => {
+    setSelectedRowKeys([]);
+    actionRef.current?.reload();
+  }, []);
+  const {
+    runAction: runPaymentAuditBatch,
+    auditModal: paymentAuditModal,
+  } = useAuditBatchRunner<PaymentVoucher>({
+    permGates: paymentPerms,
+    handlers: {
+      approve: (id) => paymentService.approvePayment(id),
+      revoke: (id) => paymentService.revokePayment(id),
+      withdraw: (id) => paymentService.withdrawPayment(id),
+    },
+    onBatchComplete: handlePaymentAuditBatchSuccess,
+    auditEntity: {
+      entityType: PAYMENT_ENTITY,
+      entityName: t(`${P}.entityName`),
+    },
+  });
   const { openPrint, PrintModal } = useKuaizhizaoPrintModal();
   const { openFinanceVoucherDetail } = useFinanceVoucherDetail();
   const voucherLinkHandlers = useMemo(
@@ -1183,6 +1204,9 @@ const PaymentsPage: React.FC = () => {
       submitReview: (id: number) => paymentService.submitPaymentForReview(id),
       onSuccess: reloadAfterSubmit,
     };
+    const approveRows = selected.filter(
+      (row) => reviewOf(row) !== 'SUBMITTED' && isPendingReviewStatus(reviewOf(row)) && allowed(row, 'approve'),
+    );
     const auditItems: UniBatchMenuItem[] = [
       {
         key: 'approve',
@@ -1191,13 +1215,11 @@ const PaymentsPage: React.FC = () => {
           (row) => reviewOf(row) !== 'SUBMITTED' && isPendingReviewStatus(reviewOf(row)) && allowed(row, 'approve'),
         ),
         onClick: () =>
-          run(
-            selected.filter(
-              (row) => reviewOf(row) !== 'SUBMITTED' && isPendingReviewStatus(reviewOf(row)) && allowed(row, 'approve'),
-            ),
+          void runPaymentAuditBatch(
             'approve',
-            Boolean(paymentPerms.canAction?.('approve') || paymentPerms.canAction?.('audit')),
-            (id) => paymentService.approvePayment(id),
+            approveRows.map((row) => Number(row.id)),
+            approveRows,
+            paymentAuditEnabled,
           ),
       },
       {
@@ -1230,7 +1252,7 @@ const PaymentsPage: React.FC = () => {
       },
     ];
     return { submitItems, auditItems, documentCommitAndSubmitReview };
-  }, [selectedRowKeys, t, messageApi, paymentPerms]);
+  }, [selectedRowKeys, t, messageApi, paymentPerms, paymentAuditEnabled, runPaymentAuditBatch]);
 
   const batchMenuItems = useMemo(() => [
     {
@@ -1620,6 +1642,7 @@ const PaymentsPage: React.FC = () => {
   );
 
   return (
+    <>
     <ListPageTemplate>
       <UniTable<PaymentVoucher>
         headerTitle={t(`${P}.pageTitle`)}
@@ -2374,6 +2397,8 @@ const PaymentsPage: React.FC = () => {
         }}
       />
     </ListPageTemplate>
+    {paymentAuditModal}
+    </>
   );
 };
 

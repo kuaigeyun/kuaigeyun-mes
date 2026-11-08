@@ -28,6 +28,9 @@ export interface RunCapabilityBatchOptions<T extends { id?: number }> {
   i18nPrefix?: string;
 }
 
+/** 工具栏「审核」禁止走 capability 直调 API，须经 useAuditBatchRunner / UniAuditBatchMenuButton 开 UniAuditModal */
+const AUDIT_MODAL_ONLY_CAPABILITY_KEYS = new Set(['approve']);
+
 export async function runCapabilityBatchLoop(
   options: RunCapabilityBatchOptions<unknown> & {
     onRun: (id: number) => Promise<unknown>;
@@ -48,6 +51,11 @@ export async function runCapabilityBatchLoop(
     t,
     i18nPrefix = 'components.uniBatch.capability',
   } = options;
+
+  if (AUDIT_MODAL_ONLY_CAPABILITY_KEYS.has(capabilityKey)) {
+    message.error(t('components.uniBatch.audit.approveMustUseModal'));
+    return;
+  }
 
   const eligibleIds: number[] = [];
   const seen = new Set<number>();
@@ -116,6 +124,11 @@ export async function runCapabilityBatchBulk(
     t,
     i18nPrefix = 'components.uniBatch.capability',
   } = options;
+
+  if (AUDIT_MODAL_ONLY_CAPABILITY_KEYS.has(capabilityKey)) {
+    message.error(t('components.uniBatch.audit.approveMustUseModal'));
+    return;
+  }
 
   const eligibleIds: number[] = [];
   const seen = new Set<number>();

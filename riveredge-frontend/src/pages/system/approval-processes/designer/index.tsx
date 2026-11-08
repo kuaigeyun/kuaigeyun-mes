@@ -44,6 +44,7 @@ import {
   CANVAS_GRID_REACTFLOW_FRAMED_INNER,
 } from '../../../../components/layout-templates/constants';
 import {
+  defaultApprovalNodeEditFlags,
   normalizeFlowGraph,
   normalizeNodeData,
   nodeDataToFormValues,
@@ -164,10 +165,21 @@ const ApprovalProcessDesignerPage: React.FC = () => {
     init();
   }, [processUuid, loadProcessData]);
 
+  const buildNewNodeSeed = useCallback(
+    (type: 'approval' | 'cc' | 'condition', label: string) => {
+      if (type === 'approval') {
+        return { label, ...defaultApprovalNodeEditFlags() };
+      }
+      return { label };
+    },
+    [],
+  );
+
   const addNextNodeFromNode = useCallback((sourceNodeId: string, type: 'approval' | 'cc' | 'condition') => {
     const newId = `${type}_${Math.random().toString(36).substr(2, 9)}`;
     const label = t(`pages.approval.designer.${type}Node`);
-    const newNode: Node = { id: newId, type, position: { x: 0, y: 0 }, data: { label } };
+    const data = buildNewNodeSeed(type, label);
+    const newNode: Node = { id: newId, type, position: { x: 0, y: 0 }, data };
     const outEdges = edges.filter((e) => e.source === sourceNodeId);
     let newEdges = edges.filter((e) => e.source !== sourceNodeId);
     newEdges.push({ id: `e-${sourceNodeId}-${newId}`, source: sourceNodeId, target: newId, type: 'default' });
@@ -175,47 +187,49 @@ const ApprovalProcessDesignerPage: React.FC = () => {
       newEdges.push({ id: `e-${newId}-${e.target}-${i}`, source: newId, target: e.target, type: 'default' });
     });
     
-    setNodeDataMap(prev => ({ ...prev, [newId]: { label } }));
+    setNodeDataMap(prev => ({ ...prev, [newId]: data }));
     const newNodes = [...nodes, newNode];
     setNodes(enrichApprovalFlowGraph(newNodes as Node[], newEdges as Edge[], { relayout: true }).nodes as any);
     setEdges(newEdges);
-  }, [nodes, edges, setNodes, setEdges, t]);
+  }, [nodes, edges, setNodes, setEdges, t, buildNewNodeSeed]);
 
   const addBranchFromConditionNode = useCallback((type: 'approval' | 'cc' | 'condition') => {
     if (!selectedNode || selectedNode.type !== 'condition') return;
     const sourceNodeId = selectedNode.id;
     const newId = `${type}_${Math.random().toString(36).substr(2, 9)}`;
     const label = t(`pages.approval.designer.${type}Node`);
-    const newNode: Node = { id: newId, type, position: { x: 0, y: 0 }, data: { label } };
+    const data = buildNewNodeSeed(type, label);
+    const newNode: Node = { id: newId, type, position: { x: 0, y: 0 }, data };
     const newEdges = [
       ...edges,
       { id: `e-${sourceNodeId}-${newId}`, source: sourceNodeId, target: newId, type: 'default' },
       { id: `e-${newId}-end`, source: newId, target: 'end', type: 'default' },
     ];
     
-    setNodeDataMap(prev => ({ ...prev, [newId]: { label } }));
+    setNodeDataMap(prev => ({ ...prev, [newId]: data }));
     const newNodes = [...nodes, newNode];
     setNodes(enrichApprovalFlowGraph(newNodes as Node[], newEdges as Edge[], { relayout: true }).nodes as any);
     setEdges(newEdges);
-  }, [selectedNode, nodes, edges, setNodes, setEdges, t]);
+  }, [selectedNode, nodes, edges, setNodes, setEdges, t, buildNewNodeSeed]);
 
   const addNodeOnEdge = useCallback((type: 'approval' | 'cc' | 'condition') => {
     if (!selectedEdge) return;
     const edge = selectedEdge;
     const newId = `${type}_${Math.random().toString(36).substr(2, 9)}`;
     const label = t(`pages.approval.designer.${type}Node`);
-    const newNode: Node = { id: newId, type, position: { x: 0, y: 0 }, data: { label } };
+    const data = buildNewNodeSeed(type, label);
+    const newNode: Node = { id: newId, type, position: { x: 0, y: 0 }, data };
     const newEdges = edges.filter((e) => e.id !== edge.id).concat([
       { id: `e-${edge.source}-${newId}`, source: edge.source, target: newId, type: 'default' },
       { id: `e-${newId}-${edge.target}`, source: newId, target: edge.target, type: 'default' },
     ]);
     
-    setNodeDataMap(prev => ({ ...prev, [newId]: { label } }));
+    setNodeDataMap(prev => ({ ...prev, [newId]: data }));
     const newNodes = [...nodes, newNode];
     setNodes(enrichApprovalFlowGraph(newNodes as Node[], newEdges as Edge[], { relayout: true }).nodes as any);
     setEdges(newEdges);
     setSelectedEdge(null);
-  }, [selectedEdge, nodes, edges, setNodes, setEdges, t]);
+  }, [selectedEdge, nodes, edges, setNodes, setEdges, t, buildNewNodeSeed]);
 
   const onConnect = useCallback((params: Connection) => {
     setEdges((eds) => addEdge({ ...params, type: 'default' }, eds));

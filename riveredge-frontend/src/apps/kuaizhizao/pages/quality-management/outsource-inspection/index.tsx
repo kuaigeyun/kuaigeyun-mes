@@ -562,6 +562,10 @@ const OutsourceInspectionPage: React.FC = () => {
             auditEnabled={osqcAuditEnabled}
             permGates={osqcPerms}
             handlers={osqcAuditBatchHandlers}
+            auditEntity={{
+              entityType: 'outsource_inspection',
+              entityName: t('app.kuaizhizao.menu.quality-management.outsource-inspection'),
+            }}
             onSuccess={() => {
               setSelectedRowKeys([]);
               reload();

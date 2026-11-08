@@ -277,10 +277,17 @@ const PurchaseInquiriesPage: React.FC = () => {
     actionRef.current?.reload();
   }, []);
 
-  const { runAction: runPurchaseInquiryAuditBatch } = useAuditBatchRunner<PurchaseInquiry>({
+  const {
+    runAction: runPurchaseInquiryAuditBatch,
+    auditModal: purchaseInquiryAuditModal,
+  } = useAuditBatchRunner<PurchaseInquiry>({
     permGates: purchaseInquiryPerms,
     handlers: purchaseInquiryAuditBatchHandlers,
     onBatchComplete: handlePurchaseInquiryAuditBatchSuccess,
+    auditEntity: {
+      entityType: 'purchase_inquiry',
+      entityName: t('app.kuaizhizao.purchaseInquiry.entityName'),
+    },
   });
 
   const purchaseInquiryToolbarAuditMenus = useMemo(() => {
@@ -1995,6 +2002,8 @@ const PurchaseInquiriesPage: React.FC = () => {
   const purchaseInquiryAttLabel = t('app.uniDetail.sectionAttachments');
 
   return (
+    <>
+      {purchaseInquiryAuditModal}
     <ListPageTemplate>
       <UniTable<PurchaseInquiry>
         actionRef={actionRef}
@@ -2796,6 +2805,7 @@ const PurchaseInquiriesPage: React.FC = () => {
         ) : null}
       </Modal>
     </ListPageTemplate>
+    </>
   );
 };
 

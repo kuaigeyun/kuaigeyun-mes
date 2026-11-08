@@ -1640,10 +1640,17 @@ export default function SalesForecastsPage() {
     [],
   );
 
-  const { runAction: runSalesForecastAuditBatch } = useAuditBatchRunner<SalesForecast>({
+  const {
+    runAction: runSalesForecastAuditBatch,
+    auditModal: salesForecastAuditModal,
+  } = useAuditBatchRunner<SalesForecast>({
     permGates: forecastPerms,
     handlers: salesForecastAuditBatchHandlers,
     onBatchComplete: handleSalesForecastAuditBatchSuccess,
+    auditEntity: {
+      entityType: 'sales_forecast',
+      entityName: t('app.kuaizhizao.menu.sales-management.sales-forecasts'),
+    },
   });
 
   const salesForecastToolbarAuditMenus = useMemo(() => {
@@ -2245,6 +2252,7 @@ export default function SalesForecastsPage() {
 
   return (
     <>
+      {salesForecastAuditModal}
       <ListPageTemplate statCards={statCards}>
         <UniTable<any>
           columnPersistenceId={SALES_FORECAST_LIST_PERSISTENCE_ID}

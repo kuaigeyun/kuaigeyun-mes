@@ -726,6 +726,10 @@ const OQCInspectionPage: React.FC = () => {
               auditEnabled={oqcAuditEnabled}
               permGates={oqcPerms}
               handlers={oqcAuditBatchHandlers}
+              auditEntity={{
+                entityType: 'oqc_inspection',
+                entityName: t('app.kuaizhizao.menu.quality-management.oqc-inspection'),
+              }}
               onSuccess={() => {
                 setSelectedRowKeys([]);
     actionRef.current?.reload();

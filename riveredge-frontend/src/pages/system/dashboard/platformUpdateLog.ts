@@ -44,6 +44,30 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'approval-edit-during-default-on-r01',
+    date: '2026-11-08',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.approval-edit-during-default-on-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.approval-edit-during-default-on-r01.description',
+  },
+  {
+    id: 'purchase-flow-price-dual-unit-carry-r01',
+    date: '2026-11-08',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-flow-price-dual-unit-carry-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-flow-price-dual-unit-carry-r01.description',
+  },
+  {
+    id: 'toolbar-audit-modal-component-r01',
+    date: '2026-11-08',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.toolbar-audit-modal-component-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.toolbar-audit-modal-component-r01.description',
+  },
+  {
     id: 'purchase-invoice-order-multi-select-r01',
     date: '2026-11-08',
     type: 'improvement',

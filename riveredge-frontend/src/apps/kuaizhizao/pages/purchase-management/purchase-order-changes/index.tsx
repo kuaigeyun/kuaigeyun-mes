@@ -194,10 +194,17 @@ const PurchaseOrderChangesPage: React.FC = () => {
     return selectedChangesForBatch[0] ?? null;
   }, [selectedChangesForBatch]);
 
-  const { runAction: runPurchaseOrderChangeAuditBatch } = useAuditBatchRunner<PurchaseOrderChange>({
+  const {
+    runAction: runPurchaseOrderChangeAuditBatch,
+    auditModal: purchaseOrderChangeAuditModal,
+  } = useAuditBatchRunner<PurchaseOrderChange>({
     permGates: purchaseOrderChangePerms,
     handlers: purchaseOrderChangeAuditBatchHandlers,
     onBatchComplete: handlePurchaseOrderChangeAuditBatchSuccess,
+    auditEntity: {
+      entityType: 'purchase_order_change',
+      entityName: t('app.kuaizhizao.purchaseOrderChange.entityName'),
+    },
   });
 
   const openDetail = async (record: PurchaseOrderChange) => {
@@ -949,6 +956,8 @@ const PurchaseOrderChangesPage: React.FC = () => {
     Boolean(detail) && hasDocumentAttachments(purchaseOrderChangeAttachments);
 
   return (
+    <>
+      {purchaseOrderChangeAuditModal}
     <ListPageTemplate>
       <UniTable<PurchaseOrderChange>
         actionRef={actionRef}
@@ -1243,6 +1252,7 @@ const PurchaseOrderChangesPage: React.FC = () => {
         onConfirm={confirmSubmit}
       />
     </ListPageTemplate>
+    </>
   );
 };
 

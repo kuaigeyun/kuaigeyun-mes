@@ -21,6 +21,7 @@ import {
   type UniBatchMenuItem,
   pickCapability,
   runCapabilityBatchLoop,
+  useAuditBatchRunner,
 } from '../../../../../components/uni-batch';
 import { ActionConfirmPopconfirm } from '../../../../../components/action-confirm';
 import { useResourcePermissions } from '../../../../../hooks/useResourcePermissions';
@@ -198,6 +199,22 @@ const PurchaseInvoiceList: React.FC = () => {
     setSelectedRowKeys([]);
     actionRef.current?.reload();
   };
+  const {
+    runAction: runPurchaseInvoiceAuditBatch,
+    auditModal: purchaseInvoiceAuditModal,
+  } = useAuditBatchRunner<PurchaseInvoice>({
+    permGates: purchaseInvoicePerms,
+    handlers: {
+      approve: (id) => purchaseInvoiceService.approvePurchaseInvoice(id),
+      revoke: (id) => purchaseInvoiceService.revokePurchaseInvoice(id),
+      withdraw: (id) => purchaseInvoiceService.withdrawPurchaseInvoice(id),
+    },
+    onBatchComplete: handlePurchaseInvoiceAuditBatchSuccess,
+    auditEntity: {
+      entityType: 'purchase_invoice',
+      entityName: t(`${P}.entityName`),
+    },
+  });
   const purchaseInvoiceToolbarAuditMenus = useMemo(() => {
     const reviewOf = (row: PurchaseInvoice) => purchaseInvoiceReviewRaw(row);
     const allowed = (row: PurchaseInvoice, key: string) => pickCapability(row, key)?.allowed === true;
@@ -287,7 +304,12 @@ const PurchaseInvoiceList: React.FC = () => {
         label: t('components.uniAction.audit'),
         disabled: hasSelection && !(canApprove && approveRows.length > 0),
         onClick: () =>
-          run(approveRows, 'approve', canApprove, (id) => purchaseInvoiceService.approvePurchaseInvoice(id)),
+          void runPurchaseInvoiceAuditBatch(
+            'approve',
+            approveRows.map((row) => Number(row.id)),
+            approveRows,
+            purchaseInvoiceAuditEnabled,
+          ),
       },
       {
         key: 'withdraw-review',
@@ -315,7 +337,14 @@ const PurchaseInvoiceList: React.FC = () => {
       },
     ];
     return { submitItems, auditItems, documentCommitAndSubmitReview };
-  }, [messageApi, purchaseInvoicePerms, selectedRecordsForBatch, t]);
+  }, [
+    messageApi,
+    purchaseInvoicePerms,
+    purchaseInvoiceAuditEnabled,
+    runPurchaseInvoiceAuditBatch,
+    selectedRecordsForBatch,
+    t,
+  ]);
 
   const executeDelete = async (record: PurchaseInvoice) => {
     try {
@@ -1271,6 +1300,7 @@ const PurchaseInvoiceList: React.FC = () => {
   };
 
   return (
+    <>
     <ListPageTemplate>
       <UniTable<PurchaseInvoice>
         headerTitle={t(`${P}.pageTitle`)}
@@ -2002,6 +2032,8 @@ const PurchaseInvoiceList: React.FC = () => {
         <DocumentAttachmentsField category="purchase_invoice_attachments" />
       </ModalForm>
     </ListPageTemplate>
+    {purchaseInvoiceAuditModal}
+  </>
   );
 };
 

@@ -1853,6 +1853,10 @@ const IncomingInspectionPage: React.FC = () => {
             auditEnabled={incomingAuditEnabled}
             permGates={incomingPerms}
             handlers={incomingAuditBatchHandlers}
+            auditEntity={{
+              entityType: 'incoming_inspection',
+              entityName: t('app.kuaizhizao.menu.quality-management.incoming-inspection'),
+            }}
             onSuccess={() => {
               setSelectedRowKeys([]);
               invalidateStats();

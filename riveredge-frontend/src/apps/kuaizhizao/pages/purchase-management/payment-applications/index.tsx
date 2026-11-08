@@ -443,10 +443,17 @@ const PaymentApplicationsPage: React.FC = () => {
     actionRef.current?.reload();
   }, []);
 
-  const { runAction: runPaymentApplicationAuditBatch } = useAuditBatchRunner<PaymentApplication>({
+  const {
+    runAction: runPaymentApplicationAuditBatch,
+    auditModal: paymentApplicationAuditModal,
+  } = useAuditBatchRunner<PaymentApplication>({
     permGates: perms,
     handlers: paymentApplicationAuditBatchHandlers,
     onBatchComplete: handlePaymentApplicationAuditBatchSuccess,
+    auditEntity: {
+      entityType: 'payment_application',
+      entityName: t('app.kuaizhizao.paymentApplication.entityName'),
+    },
   });
 
   const paymentApplicationToolbarAuditMenus = useMemo(() => {
@@ -1065,6 +1072,7 @@ const PaymentApplicationsPage: React.FC = () => {
 
   return (
     <>
+      {paymentApplicationAuditModal}
       <ListPageTemplate>
         <UniTable<PaymentApplication>
           actionRef={actionRef}

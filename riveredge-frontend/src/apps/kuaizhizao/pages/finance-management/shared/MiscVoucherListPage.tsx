@@ -34,6 +34,7 @@ import {
   UniBatchMenuButton,
   pickCapability,
   runCapabilityBatchLoop,
+  useAuditBatchRunner,
   withDocumentSubmitCombinedItem,
   type UniBatchMenuItem,
 } from '../../../../../components/uni-batch';
@@ -389,6 +390,31 @@ export const MiscVoucherListPage: React.FC<MiscVoucherListPageProps> = ({
     [service],
   );
 
+  const handleAuditBatchSuccess = useCallback(() => {
+    setSelectedRowKeys([]);
+    actionRef.current?.reload();
+  }, []);
+
+  const miscAuditEntityName = t(menuTitleKey);
+  const {
+    runAction: runMiscAuditBatch,
+    auditModal: miscIncomeAuditModal,
+  } = useAuditBatchRunner<VoucherRow>({
+    permGates: perms,
+    handlers: {
+      approve: (id: number) => service.approve(id),
+      revoke: (id: number) =>
+        service.revoke ? service.revoke(id) : Promise.reject(new Error('revoke unavailable')),
+      withdraw: (id: number) =>
+        service.withdraw ? service.withdraw(id) : Promise.reject(new Error('withdraw unavailable')),
+    },
+    onBatchComplete: handleAuditBatchSuccess,
+    auditEntity: {
+      entityType: auditEntityType,
+      entityName: miscAuditEntityName,
+    },
+  });
+
   const incomeSaveSubmitSplit = kind === 'income' || kind === 'expense' || isExpenseApplication;
 
   const incomeToolbarAuditMenus = useMemo(() => {
@@ -476,6 +502,9 @@ export const MiscVoucherListPage: React.FC<MiscVoucherListPageProps> = ({
         onSuccess: onBatchSuccess,
       },
     );
+    const approveRows = selected.filter(
+      (row) => reviewOf(row) !== 'SUBMITTED' && isPendingReviewStatus(reviewOf(row)) && allowed(row, 'approve'),
+    );
     const auditItems: UniBatchMenuItem[] = [
       {
         key: 'approve',
@@ -484,13 +513,11 @@ export const MiscVoucherListPage: React.FC<MiscVoucherListPageProps> = ({
           (row) => reviewOf(row) !== 'SUBMITTED' && isPendingReviewStatus(reviewOf(row)) && allowed(row, 'approve'),
         ),
         onClick: () =>
-          run(
-            selected.filter(
-              (row) => reviewOf(row) !== 'SUBMITTED' && isPendingReviewStatus(reviewOf(row)) && allowed(row, 'approve'),
-            ),
+          void runMiscAuditBatch(
             'approve',
-            Boolean(perms.canAction?.('approve') || perms.canAction?.('audit')),
-            (id) => service.approve(id),
+            approveRows.map((row) => Number(row.id)),
+            approveRows,
+            auditEnabled,
           ),
       },
       {
@@ -527,7 +554,17 @@ export const MiscVoucherListPage: React.FC<MiscVoucherListPageProps> = ({
       },
     ];
     return { submitItems, auditItems };
-  }, [incomeSaveSubmitSplit, selectedRowKeys, perms, service, messageApi, t, i18nPrefix]);
+  }, [
+    incomeSaveSubmitSplit,
+    selectedRowKeys,
+    perms,
+    service,
+    messageApi,
+    t,
+    i18nPrefix,
+    runMiscAuditBatch,
+    auditEnabled,
+  ]);
 
   const incomeReviewStatusEnum = useMemo(
     () => ({
@@ -1126,11 +1163,6 @@ export const MiscVoucherListPage: React.FC<MiscVoucherListPageProps> = ({
     [detailRow?.id, i18nPrefix, messageApi, service, t],
   );
 
-  const handleAuditBatchSuccess = useCallback(() => {
-    setSelectedRowKeys([]);
-    actionRef.current?.reload();
-  }, []);
-
   const columns: ProColumns<VoucherRow>[] = useMemo(
     () =>
       alignProColumns(
@@ -1478,6 +1510,10 @@ export const MiscVoucherListPage: React.FC<MiscVoucherListPageProps> = ({
                     auditEnabled={auditEnabled}
                     permGates={perms}
                     handlers={auditBatchHandlers}
+                    auditEntity={{
+                      entityType: auditEntityType,
+                      entityName: miscAuditEntityName,
+                    }}
                     onSuccess={handleAuditBatchSuccess}
                     toolBarButtonSize="middle"
                   />,
@@ -2234,6 +2270,8 @@ export const MiscVoucherListPage: React.FC<MiscVoucherListPageProps> = ({
           okText={t('common.confirm')}
         />
       ) : null}
+
+      {incomeSaveSubmitSplit ? miscIncomeAuditModal : null}
     </>
   );
 };

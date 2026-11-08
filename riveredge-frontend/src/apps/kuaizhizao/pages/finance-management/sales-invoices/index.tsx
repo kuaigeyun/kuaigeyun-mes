@@ -38,9 +38,11 @@ import {
   UniBatchMenuButton,
   pickCapability,
   runCapabilityBatchLoop,
+  useAuditBatchRunner,
   withDocumentSubmitCombinedItem,
   type UniBatchMenuItem,
 } from '../../../../../components/uni-batch';
+import { useAuditRequired } from '../../../../../hooks/useAuditRequired';
 import { isPendingReviewStatus } from '../../../constants/documentStatus';
 import { UniLifecycle } from '../../../../../components/uni-lifecycle';
 import { ListPageTemplate, MODAL_CONFIG, FormModalGridBlock } from '../../../../../components/layout-templates';
@@ -168,7 +170,28 @@ const SalesInvoicesPage: React.FC = () => {
   const pullFromSalesDeliveryAction = getKuaicaiwuDocumentAction('sales_invoice.pull_from_sales_delivery');
   const pullFromReceivableAction = getKuaicaiwuDocumentAction('sales_invoice.pull_from_receivable');
   const salesInvoicePerms = useResourcePermissions(SALES_INVOICE_RESOURCE);
+  const salesInvoiceAuditEnabled = useAuditRequired('sales_invoice', false);
   const receiptPerms = useResourcePermissions('kuaicaiwu:receipt');
+  const handleSalesInvoiceAuditBatchSuccess = useCallback(() => {
+    setSelectedRowKeys([]);
+    actionRef.current?.reload();
+  }, []);
+  const {
+    runAction: runSalesInvoiceAuditBatch,
+    auditModal: salesInvoiceAuditModal,
+  } = useAuditBatchRunner<SalesInvoice>({
+    permGates: salesInvoicePerms,
+    handlers: {
+      approve: (id) => salesInvoiceService.approveSalesInvoice(id),
+      revoke: (id) => salesInvoiceService.revokeSalesInvoice(id),
+      withdraw: (id) => salesInvoiceService.withdrawSalesInvoice(id),
+    },
+    onBatchComplete: handleSalesInvoiceAuditBatchSuccess,
+    auditEntity: {
+      entityType: 'sales_invoice',
+      entityName: t(`${P}.entityName`),
+    },
+  });
   const paymentMethodOptions = useMemo(() => getPaymentMethodOptions(t), [t]);
   const concurrentReceiptEnabled = Form.useWatch('concurrent_receipt_enabled', pullForm);
   const canConcurrentReceipt =
@@ -572,6 +595,9 @@ const SalesInvoicesPage: React.FC = () => {
         onSuccess: onBatchSuccess,
       },
     );
+    const approveRows = selected.filter(
+      (row) => reviewOf(row) !== 'SUBMITTED' && isPendingReviewStatus(reviewOf(row)) && allowed(row, 'approve'),
+    );
     const auditItems: UniBatchMenuItem[] = [
       {
         key: 'approve',
@@ -580,13 +606,11 @@ const SalesInvoicesPage: React.FC = () => {
           (row) => reviewOf(row) !== 'SUBMITTED' && isPendingReviewStatus(reviewOf(row)) && allowed(row, 'approve'),
         ),
         onClick: () =>
-          run(
-            selected.filter(
-              (row) => reviewOf(row) !== 'SUBMITTED' && isPendingReviewStatus(reviewOf(row)) && allowed(row, 'approve'),
-            ),
+          void runSalesInvoiceAuditBatch(
             'approve',
-            Boolean(salesInvoicePerms.canAction?.('approve') || salesInvoicePerms.canAction?.('audit')),
-            (id) => salesInvoiceService.approveSalesInvoice(id),
+            approveRows.map((row) => Number(row.id)),
+            approveRows,
+            salesInvoiceAuditEnabled,
           ),
       },
       {
@@ -619,7 +643,14 @@ const SalesInvoicesPage: React.FC = () => {
       },
     ];
     return { submitItems, auditItems };
-  }, [selectedRowKeys, salesInvoicePerms, messageApi, t]);
+  }, [
+    selectedRowKeys,
+    salesInvoicePerms,
+    salesInvoiceAuditEnabled,
+    runSalesInvoiceAuditBatch,
+    messageApi,
+    t,
+  ]);
 
   const openEditModal = (record: SalesInvoice) => {
     setEditingRecord(record);
@@ -1028,6 +1059,7 @@ const SalesInvoicesPage: React.FC = () => {
   };
 
   return (
+    <>
     <ListPageTemplate>
       <UniTable<SalesInvoice>
         headerTitle={t(`${P}.pageTitle`)}
@@ -1631,6 +1663,8 @@ const SalesInvoicesPage: React.FC = () => {
         <DocumentAttachmentsField category="sales_invoice_attachments" />
       </ModalForm>
     </ListPageTemplate>
+    {salesInvoiceAuditModal}
+    </>
   );
 };
 

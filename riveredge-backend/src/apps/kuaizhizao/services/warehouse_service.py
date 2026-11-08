@@ -402,10 +402,14 @@ def _convert_line_to_posting_quantities(
     from apps.kuaizhizao.utils.ledger_dual_quantity_utils import resolve_confirmation_ledger_pair
 
     if confirmation_item is not None and getattr(confirmation_item, "primary_quantity", None) is not None:
+        secondary_raw = getattr(confirmation_item, "secondary_quantity", None)
+        # 确认体未带副数量时回落单据行 aux（采购确认常只传主数量）
+        if secondary_raw is None and item is not None:
+            secondary_raw = getattr(item, "aux_quantity", None)
         inv_q, base_q = resolve_confirmation_ledger_pair(
             material,
             primary_quantity=confirmation_item.primary_quantity,
-            secondary_quantity_raw=getattr(confirmation_item, "secondary_quantity", None),
+            secondary_quantity_raw=secondary_raw,
         )
         from apps.kuaizhizao.utils.inventory_posting_utils import InventoryPostingQuantities
 
@@ -13541,6 +13545,10 @@ class PurchaseReceiptService(AppBaseService[PurchaseReceipt]):
                                     item_update["total_amount"] = (
                                         qty * Decimal(str(unit_price))
                                     ).quantize(Decimal("0.01"))
+                        if getattr(item_data, "secondary_quantity", None) is not None:
+                            item_update["aux_quantity"] = Decimal(
+                                str(item_data.secondary_quantity)
+                            )
 
                         if item_update:
                             await PurchaseReceiptItem.filter(

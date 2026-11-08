@@ -1864,10 +1864,17 @@ const QuotationsPage: React.FC = () => {
     clearTableSelection();
   }, [invalidateMenuBadgeCounts, clearTableSelection]);
 
-  const { runAction: runQuotationAuditBatch } = useAuditBatchRunner<Quotation>({
+  const {
+    runAction: runQuotationAuditBatch,
+    auditModal: quotationAuditModal,
+  } = useAuditBatchRunner<Quotation>({
     permGates: quotationPerms,
     handlers: quotationAuditBatchHandlers,
     onBatchComplete: handleQuotationAuditBatchSuccess,
+    auditEntity: {
+      entityType: 'quotation',
+      entityName: t('app.kuaizhizao.quotation.entityName'),
+    },
   });
 
   const handleBatchConfirmCustomer = (keys: React.Key[]) => {
@@ -4299,6 +4306,7 @@ const QuotationsPage: React.FC = () => {
 
   return (
     <>
+      {quotationAuditModal}
       <ListPageTemplate>
         <UniTable
           className="kuaizhizao-quotations-table"

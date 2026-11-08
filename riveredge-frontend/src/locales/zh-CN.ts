@@ -2415,6 +2415,16 @@ export default {
   'components.uniBatch.audit.withdrawNotAllowed': '当前选中单据不可批量撤回提交。',
   'components.uniBatch.audit.approveNotAllowed': '当前选中单据不可批量审核。',
   'components.uniBatch.audit.revokeNotAllowed': '当前选中单据不可批量撤销审核。',
+  'components.uniBatch.audit.approveSelectOne': '请先勾选一张可审核单据，再打开审核弹窗',
+  'components.uniBatch.audit.approveModalMisconfigured': '审核弹窗未配置单据类型，请联系管理员',
+  'components.uniBatch.audit.approveMustUseModal': '审核须打开审核弹窗，请使用工具栏审核菜单（禁止直调审核接口）',
+  'components.uniBatch.audit.hubActionSuccess': '{{action}}成功',
+  'components.uniBatch.auditHub.approve': '审核',
+  'components.uniBatch.auditHub.reject': '驳回',
+  'components.uniBatch.auditHub.withdraw': '撤回提交',
+  'components.uniBatch.auditHub.recall_own': '撤销审核',
+  'components.uniBatch.auditHub.revoke': '反审核',
+  'components.uniBatch.auditHub.urge': '催办',
   'components.uniBatch.audit.success': '{{action}}成功：{{count}} 条',
   'components.uniBatch.audit.partial': '{{action}}完成：成功 {{success}} 条，失败 {{failed}} 条',
   'components.uniBatch.audit.partialWithReason': '{{action}}完成：成功 {{success}} 条，失败 {{failed}} 条（{{reason}}）',
@@ -4079,6 +4089,10 @@ export default {
   'app.kuaioa.attendanceAnalysis.exportFileName': '考勤分析报表',
   'app.kuaioa.menu.group.payroll': '薪酬管理',
   'app.kuaioa.menu.group.payroll-reports': '薪酬报表',
+  'pages.dashboard.updateLog.entries.purchase-flow-price-dual-unit-carry-r01.title':
+    '采购下推价格与双单位确认修复',
+  'pages.dashboard.updateLog.entries.purchase-flow-price-dual-unit-carry-r01.description':
+    '采购入库确认时带上行副数量，台账双单位物料不再误报缺副数量；从采购订单取单的入库行锁定订单单价，避免改数量自动取价冲成 0。',
   'pages.dashboard.updateLog.entries.partner-price-tier-enable-switch-r01.title': '价格本阶梯价启用开关',
   'pages.dashboard.updateLog.entries.partner-price-tier-enable-switch-r01.description':
     '客户/供应商价格本可开关是否维护数量阶梯价，关闭时不保存阶梯并仅走标准价。',
@@ -34940,6 +34954,14 @@ export default {
     '报工与返工保存提交审核分开',
   'pages.dashboard.updateLog.entries.reporting-rework-save-submit-audit-r01.description':
     '报工与返工按采购订单式三态：保存落草稿，提交写已提交，提交审核才进待审核或免审通过；功能区为新建、提交、审核、删除，支持撤销提交、撤回审核、反审核与复制选中新建。会签型返工审核通过后仍保持草稿业务态，下达不变。',
+  'pages.dashboard.updateLog.entries.approval-edit-during-default-on-r01.title':
+    '审批节点默认允许审核中改单',
+  'pages.dashboard.updateLog.entries.approval-edit-during-default-on-r01.description':
+    '审批流设计器新建审批节点默认开启「审核中允许修改单据」与「全部默认可编辑字段」；未显式关闭时按可改单、全字段处理。',
+  'pages.dashboard.updateLog.entries.toolbar-audit-modal-component-r01.title':
+    '工具栏审核统一打开审核弹窗',
+  'pages.dashboard.updateLog.entries.toolbar-audit-modal-component-r01.description':
+    '列表工具栏「审核」须经统一审核组件打开审核弹窗，禁止直调审核接口跳过弹窗；未接弹窗的调用会明确报错。',
   'pages.dashboard.updateLog.entries.purchase-invoice-order-multi-select-r01.title':
     '从采购订单创建采购发票支持同供应商多选',
   'pages.dashboard.updateLog.entries.purchase-invoice-order-multi-select-r01.description':

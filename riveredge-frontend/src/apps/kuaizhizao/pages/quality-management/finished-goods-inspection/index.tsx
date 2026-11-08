@@ -1359,6 +1359,10 @@ const FinishedGoodsInspectionPage: React.FC = () => {
             auditEnabled={finishedAuditEnabled}
             permGates={finishedPerms}
             handlers={finishedAuditBatchHandlers}
+            auditEntity={{
+              entityType: 'finished_goods_inspection',
+              entityName: t('app.kuaizhizao.menu.quality-management.finished-goods-inspection'),
+            }}
             onSuccess={() => {
               setSelectedRowKeys([]);
               invalidateStats();

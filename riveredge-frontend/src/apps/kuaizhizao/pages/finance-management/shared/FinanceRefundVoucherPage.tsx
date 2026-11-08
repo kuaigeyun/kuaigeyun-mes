@@ -39,9 +39,11 @@ import {
   UniBatchMenuButton,
   pickCapability,
   runCapabilityBatchLoop,
+  useAuditBatchRunner,
   withDocumentSubmitCombinedItem,
   type UniBatchMenuItem,
 } from '../../../../../components/uni-batch';
+import { useAuditRequired } from '../../../../../hooks/useAuditRequired';
 import { buildKuaicaiwuPullCreateMenuItems, getKuaicaiwuDocumentAction } from '../../../constants/financeDocumentActionRegistry';
 import { getStatusDisplay, isPendingReviewStatus } from '../../../constants/documentStatus';
 import { financeRefundCapabilityReasonMessage } from '../../../utils/financeRefundCapabilityMessages';
@@ -195,6 +197,12 @@ const FinanceRefundVoucherPage: React.FC<Props> = ({ mode, columnPersistenceId }
   const [filterSourceId, setFilterSourceId] = useState<number | null>(null);
   const [selectedRowKeys, setSelectedRowKeys] = useState<Key[]>([]);
   const perms = useResourcePermissions(cfg.resource);
+  const refundEntityType = mode === 'receipt-refund' ? 'receipt_refund' : 'payment_refund';
+  const refundEntityName =
+    mode === 'receipt-refund'
+      ? t('app.kuaicaiwu.menu.finance-management.receipt-refunds')
+      : t('app.kuaicaiwu.menu.finance-management.payment-refunds');
+  const refundAuditEnabled = useAuditRequired(refundEntityType, false);
   const paymentMethodOptions = useMemo(() => getPaymentMethodOptions(t), [t]);
 
   const [bankAccounts, setBankAccounts] = useState<BankAccount[]>([]);
@@ -536,6 +544,25 @@ const FinanceRefundVoucherPage: React.FC<Props> = ({ mode, columnPersistenceId }
   }, [perms.canCreate, pullQuery]);
 
   const refundAuditApi = mode === 'receipt-refund' ? receiptRefundService : paymentRefundService;
+  const {
+    runAction: runRefundAuditBatch,
+    auditModal: refundAuditModal,
+  } = useAuditBatchRunner<RefundVoucher>({
+    permGates: perms,
+    handlers: {
+      approve: (id) => refundAuditApi.approve(id),
+      revoke: (id) => refundAuditApi.revoke(id),
+      withdraw: (id) => refundAuditApi.withdraw(id),
+    },
+    onBatchComplete: () => {
+      setSelectedRowKeys([]);
+      actionRef.current?.reload();
+    },
+    auditEntity: {
+      entityType: refundEntityType,
+      entityName: refundEntityName,
+    },
+  });
 
   const refundToolbarAuditMenus = useMemo(() => {
     const selected = tableRowsRef.current.filter((row) => selectedRowKeys.includes(row.id));
@@ -614,6 +641,9 @@ const FinanceRefundVoucherPage: React.FC<Props> = ({ mode, columnPersistenceId }
         onSuccess: onBatchSuccess,
       },
     );
+    const approveRows = selected.filter(
+      (row) => reviewOf(row) !== 'SUBMITTED' && isPendingReviewStatus(reviewOf(row)) && allowed(row, 'approve'),
+    );
     const auditItems: UniBatchMenuItem[] = [
       {
         key: 'approve',
@@ -622,13 +652,11 @@ const FinanceRefundVoucherPage: React.FC<Props> = ({ mode, columnPersistenceId }
           (row) => reviewOf(row) !== 'SUBMITTED' && isPendingReviewStatus(reviewOf(row)) && allowed(row, 'approve'),
         ),
         onClick: () =>
-          run(
-            selected.filter(
-              (row) => reviewOf(row) !== 'SUBMITTED' && isPendingReviewStatus(reviewOf(row)) && allowed(row, 'approve'),
-            ),
+          void runRefundAuditBatch(
             'approve',
-            Boolean(perms.canAction?.('approve') || perms.canAction?.('audit')),
-            (id) => refundAuditApi.approve(id),
+            approveRows.map((row) => Number(row.id)),
+            approveRows,
+            refundAuditEnabled,
           ),
       },
       {
@@ -661,7 +689,16 @@ const FinanceRefundVoucherPage: React.FC<Props> = ({ mode, columnPersistenceId }
       },
     ];
     return { submitItems, auditItems };
-  }, [selectedRowKeys, t, messageApi, perms, NS, refundAuditApi]);
+  }, [
+    selectedRowKeys,
+    t,
+    messageApi,
+    perms,
+    NS,
+    refundAuditApi,
+    runRefundAuditBatch,
+    refundAuditEnabled,
+  ]);
 
   const batchMenuItems = useMemo(
     () => [
@@ -1016,6 +1053,7 @@ const FinanceRefundVoucherPage: React.FC<Props> = ({ mode, columnPersistenceId }
 
 
   return (
+    <>
     <ListPageTemplate helpViewConfig={undefined}>
       {filterSourceId != null ? (
         <Alert
@@ -1393,6 +1431,8 @@ const FinanceRefundVoucherPage: React.FC<Props> = ({ mode, columnPersistenceId }
         }
       />
     </ListPageTemplate>
+    {refundAuditModal}
+    </>
   );
 };
 

@@ -29,6 +29,7 @@ import {
   UniBatchMenuButton,
   pickCapability,
   runCapabilityBatchLoop,
+  useAuditBatchRunner,
   withDocumentSubmitCombinedItem,
   type UniBatchMenuItem,
 } from '../../../../../components/uni-batch';
@@ -154,6 +155,25 @@ const ReceivableList: React.FC = () => {
     const [mergeModalOpen, setMergeModalOpen] = useState(false);
     const [mergeMode, setMergeMode] = useState<MergeFinanceMode>('merge_receipt');
     const [mergeSources, setMergeSources] = useState<MergeFinanceSourceRow[]>([]);
+    const {
+        runAction: runReceivableAuditBatch,
+        auditModal: receivableAuditModal,
+    } = useAuditBatchRunner<Receivable>({
+        permGates: receivablePerms,
+        handlers: {
+            approve: (id) => receivableService.approveReceivable(id),
+            revoke: (id) => receivableService.revokeReceivable(id),
+            withdraw: (id) => receivableService.withdrawReceivable(id),
+        },
+        onBatchComplete: () => {
+            setSelectedRowKeys([]);
+            actionRef.current?.reload();
+        },
+        auditEntity: {
+            entityType: 'receivable',
+            entityName: t(`${P}.entityName`),
+        },
+    });
     const handleReceivableAuditBatchSuccess = () => {
         setSelectedRowKeys([]);
         actionRef.current?.reload();
@@ -243,7 +263,13 @@ const ReceivableList: React.FC = () => {
                 key: 'approve',
                 label: t('common.audit'),
                 disabled: hasSelection && !(canApprove && approveRows.length > 0),
-                onClick: () => run(approveRows, 'approve', canApprove, (id) => receivableService.approveReceivable(id)),
+                onClick: () =>
+                    void runReceivableAuditBatch(
+                        'approve',
+                        approveRows.map((row) => Number(row.id)),
+                        approveRows,
+                        receivableAuditEnabled,
+                    ),
             },
             {
                 key: 'withdraw-review',
@@ -261,7 +287,7 @@ const ReceivableList: React.FC = () => {
             },
         ];
         return { submitItems, auditItems };
-    }, [messageApi, receivablePerms, selectedRecordsForBatch, t]);
+    }, [messageApi, receivablePerms, receivableAuditEnabled, runReceivableAuditBatch, selectedRecordsForBatch, t]);
 
     useSubmitShortcut(() => {
         commitAfterSaveRef.current = false;
@@ -1207,6 +1233,7 @@ const ReceivableList: React.FC = () => {
     );
 
     return (
+        <>
         <ListPageTemplate>
             {(urlAgingFilters.aging_bucket || urlAgingFilters.overdue_only) ? (
                 <Alert
@@ -1781,6 +1808,8 @@ const ReceivableList: React.FC = () => {
                 }}
             />
         </ListPageTemplate>
+        {receivableAuditModal}
+        </>
     );
 };
 

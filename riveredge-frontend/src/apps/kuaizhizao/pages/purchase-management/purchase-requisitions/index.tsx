@@ -426,11 +426,18 @@ const PurchaseRequisitionsPage: React.FC = () => {
     actionRef.current?.reload();
   }, [invalidateMenuBadgeCounts]);
 
-  const { runAction: runPurchaseRequisitionAuditBatch } = useAuditBatchRunner<PurchaseRequisition>({
+  const {
+    runAction: runPurchaseRequisitionAuditBatch,
+    auditModal: purchaseRequisitionAuditModal,
+  } = useAuditBatchRunner<PurchaseRequisition>({
     permGates: purchaseRequisitionPerms,
     handlers: purchaseRequisitionAuditBatchHandlers,
     onBatchComplete: handlePurchaseRequisitionAuditBatchSuccess,
     resolveIdFromKey: resolveRequisitionIdFromSelectionKey,
+    auditEntity: {
+      entityType: 'purchase_request',
+      entityName: t('app.kuaizhizao.purchaseRequisition.entityName'),
+    },
   });
 
   const purchaseRequisitionToolbarAuditMenus = useMemo(() => {
@@ -3025,6 +3032,7 @@ const PurchaseRequisitionsPage: React.FC = () => {
 
   return (
     <>
+      {purchaseRequisitionAuditModal}
       <ListPageTemplate>
         <UniTable
           headerTitle={t('app.kuaizhizao.menu.purchase-management.purchase-requisitions')}

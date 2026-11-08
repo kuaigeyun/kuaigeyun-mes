@@ -1088,6 +1088,10 @@ const ProcessInspectionPage: React.FC = () => {
             auditEnabled={processAuditEnabled}
             permGates={processPerms}
             handlers={processAuditBatchHandlers}
+            auditEntity={{
+              entityType: 'process_inspection',
+              entityName: t('app.kuaizhizao.menu.quality-management.process-inspection'),
+            }}
             onSuccess={() => {
               setSelectedRowKeys([]);
               invalidateStats();

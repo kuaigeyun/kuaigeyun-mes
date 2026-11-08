@@ -539,10 +539,17 @@ const SalesOrderChangesPage: React.FC = () => {
     reloadTable();
   }, [reloadTable]);
 
-  const { runAction: runSalesOrderChangeAuditBatch } = useAuditBatchRunner<SalesOrderChange>({
+  const {
+    runAction: runSalesOrderChangeAuditBatch,
+    auditModal: salesOrderChangeAuditModal,
+  } = useAuditBatchRunner<SalesOrderChange>({
     permGates: changePerms,
     handlers: changeAuditBatchHandlers,
     onBatchComplete: handleChangeAuditBatchSuccess,
+    auditEntity: {
+      entityType: 'sales_order_change',
+      entityName: t('app.kuaizhizao.salesOrderChange.entityName'),
+    },
   });
 
   const selectedChangeForToolbar = useMemo(() => {
@@ -1014,6 +1021,8 @@ const SalesOrderChangesPage: React.FC = () => {
     Boolean(detail) && hasDocumentAttachments(salesOrderChangeAttachments);
 
   return (
+    <>
+      {salesOrderChangeAuditModal}
     <ListPageTemplate>
       <UniTable<SalesOrderChange>
         actionRef={actionRef}
@@ -1289,6 +1298,7 @@ const SalesOrderChangesPage: React.FC = () => {
       />
       {PrintModal}
     </ListPageTemplate>
+    </>
   );
 };
 

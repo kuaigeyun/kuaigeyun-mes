@@ -45,6 +45,7 @@ import {
   UniCapabilityBatchButton,
   pickCapability,
   runCapabilityBatchLoop,
+  useAuditBatchRunner,
   withDocumentSubmitCombinedItem,
   type UniBatchMenuItem,
 } from '../../../../../components/uni-batch';
@@ -92,6 +93,7 @@ import {
   usePurchaseDepartmentOptions,
 } from '../shared/PurchaseDepartmentFormField';
 import { useResourcePermissions } from '../../../../../hooks/useResourcePermissions';
+import { useAuditRequired } from '../../../../../hooks/useAuditRequired';
 import {
   receiptNoticeBatchNotifyAllowed,
   receiptNoticeBatchWithdrawAllowed,

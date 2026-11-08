@@ -19,10 +19,12 @@ import {
   UniBatchMenuButton,
   pickCapability,
   runCapabilityBatchLoop,
+  useAuditBatchRunner,
   withDocumentSubmitCombinedItem,
   type UniBatchMenuItem,
 } from '../../../../../components/uni-batch';
 import { isPendingReviewStatus } from '../../../constants/documentStatus';
+import { useAuditRequired } from '../../../../../hooks/useAuditRequired';
 import {
   DetailDrawerTemplate,
   DRAWER_CONFIG,
@@ -147,6 +149,30 @@ const FinanceNotesPage: React.FC<Props> = ({ direction, resource, columnPersiste
   const partnerLabel = isReceivable
     ? t('app.kuaicaiwu.common.customer')
     : t('app.kuaicaiwu.common.supplier');
+  const notesEntityType = isReceivable ? 'notes_receivable' : 'notes_payable';
+  const notesEntityName = isReceivable
+    ? t(`${NS}.titleReceivable`)
+    : t(`${NS}.titlePayable`);
+  const notesAuditEnabled = useAuditRequired(notesEntityType, false);
+  const {
+    runAction: runNotesAuditBatch,
+    auditModal: notesAuditModal,
+  } = useAuditBatchRunner<FinanceNote>({
+    permGates: perms,
+    handlers: {
+      approve: (id) => financeNoteService.approve(direction, id),
+      revoke: (id) => financeNoteService.revoke(direction, id),
+      withdraw: (id) => financeNoteService.withdraw(direction, id),
+    },
+    onBatchComplete: () => {
+      setSelectedRowKeys([]);
+      actionRef.current?.reload();
+    },
+    auditEntity: {
+      entityType: notesEntityType,
+      entityName: notesEntityName,
+    },
+  });
 
   const notesSaveSubmitSplit = true;
 
@@ -242,6 +268,9 @@ const FinanceNotesPage: React.FC<Props> = ({ direction, resource, columnPersiste
         onSuccess: onBatchSuccess,
       },
     );
+    const approveRows = selected.filter(
+      (row) => reviewOf(row) !== 'SUBMITTED' && isPendingReviewStatus(reviewOf(row)) && allowed(row, 'approve'),
+    );
     const auditItems: UniBatchMenuItem[] = [
       {
         key: 'approve',
@@ -250,13 +279,11 @@ const FinanceNotesPage: React.FC<Props> = ({ direction, resource, columnPersiste
           (row) => reviewOf(row) !== 'SUBMITTED' && isPendingReviewStatus(reviewOf(row)) && allowed(row, 'approve'),
         ),
         onClick: () =>
-          run(
-            selected.filter(
-              (row) => reviewOf(row) !== 'SUBMITTED' && isPendingReviewStatus(reviewOf(row)) && allowed(row, 'approve'),
-            ),
+          void runNotesAuditBatch(
             'approve',
-            Boolean(perms.canAction?.('approve') || perms.canAction?.('audit')),
-            (id) => financeNoteService.approve(direction, id),
+            approveRows.map((row) => Number(row.id)),
+            approveRows,
+            notesAuditEnabled,
           ),
       },
       {
@@ -293,7 +320,16 @@ const FinanceNotesPage: React.FC<Props> = ({ direction, resource, columnPersiste
       },
     ];
     return { submitItems, auditItems };
-  }, [notesSaveSubmitSplit, direction, selectedRowKeys, perms, messageApi, t]);
+  }, [
+    notesSaveSubmitSplit,
+    direction,
+    selectedRowKeys,
+    perms,
+    messageApi,
+    t,
+    runNotesAuditBatch,
+    notesAuditEnabled,
+  ]);
 
   const handleBatchDelete = useCallback(
     async (keys: React.Key[]) => {
@@ -615,6 +651,7 @@ const FinanceNotesPage: React.FC<Props> = ({ direction, resource, columnPersiste
   ) : null;
 
   return (
+    <>
     <ListPageTemplate>
       {filterAlert}
       <UniTable<FinanceNote>
@@ -918,6 +955,8 @@ const FinanceNotesPage: React.FC<Props> = ({ direction, resource, columnPersiste
         ) : null}
       </Modal>
     </ListPageTemplate>
+    {notesAuditModal}
+    </>
   );
 };
 

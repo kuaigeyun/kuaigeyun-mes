@@ -29,6 +29,7 @@ import {
   UniBatchMenuButton,
   pickCapability,
   runCapabilityBatchLoop,
+  useAuditBatchRunner,
   withDocumentSubmitCombinedItem,
   type UniBatchMenuItem,
 } from '../../../../../components/uni-batch';
@@ -163,6 +164,25 @@ const PayableList: React.FC = () => {
         () => tableRows.filter((row) => row.id != null && selectedRowKeys.includes(row.id)),
         [tableRows, selectedRowKeys],
     );
+    const {
+        runAction: runPayableAuditBatch,
+        auditModal: payableAuditModal,
+    } = useAuditBatchRunner<Payable>({
+        permGates: payablePerms,
+        handlers: {
+            approve: (id) => payableService.approvePayable(id),
+            revoke: (id) => payableService.revokePayable(id),
+            withdraw: (id) => payableService.withdrawPayable(id),
+        },
+        onBatchComplete: () => {
+            setSelectedRowKeys([]);
+            actionRef.current?.reload();
+        },
+        auditEntity: {
+            entityType: 'payable',
+            entityName: t(`${P}.entityName`),
+        },
+    });
     const handlePayableAuditBatchSuccess = () => {
         setSelectedRowKeys([]);
         actionRef.current?.reload();
@@ -251,7 +271,13 @@ const PayableList: React.FC = () => {
                 key: 'approve',
                 label: t('components.uniAction.audit'),
                 disabled: hasSelection && !(canApprove && approveRows.length > 0),
-                onClick: () => run(approveRows, 'approve', canApprove, (id) => payableService.approvePayable(id)),
+                onClick: () =>
+                    void runPayableAuditBatch(
+                        'approve',
+                        approveRows.map((row) => Number(row.id)),
+                        approveRows,
+                        payableAuditEnabled,
+                    ),
             },
             {
                 key: 'withdraw-review',
@@ -269,7 +295,7 @@ const PayableList: React.FC = () => {
             },
         ];
         return { submitItems, auditItems };
-    }, [messageApi, payablePerms, selectedRecordsForBatch, t]);
+    }, [messageApi, payablePerms, payableAuditEnabled, runPayableAuditBatch, selectedRecordsForBatch, t]);
     const [mergeModalOpen, setMergeModalOpen] = useState(false);
     const [mergeMode, setMergeMode] = useState<MergeFinanceMode>('merge_payment');
     const [mergeSources, setMergeSources] = useState<MergeFinanceSourceRow[]>([]);
@@ -1252,6 +1278,7 @@ const PayableList: React.FC = () => {
     );
 
     return (
+        <>
         <ListPageTemplate>
             {(urlAgingFilters.aging_bucket || urlAgingFilters.overdue_only) ? (
                 <Alert
@@ -1922,6 +1949,8 @@ const PayableList: React.FC = () => {
                 }}
             />
         </ListPageTemplate>
+        {payableAuditModal}
+        </>
     );
 };
 

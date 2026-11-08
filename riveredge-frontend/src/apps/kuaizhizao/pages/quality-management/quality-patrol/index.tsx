@@ -619,6 +619,10 @@ const QualityPatrolPage: React.FC = () => {
             auditEnabled={patrolAuditEnabled}
             permGates={patrolPerms}
             handlers={patrolAuditBatchHandlers}
+            auditEntity={{
+              entityType: 'quality_patrol',
+              entityName: t('app.kuaizhizao.menu.quality-management.quality-patrol'),
+            }}
             onSuccess={() => {
               setSelectedRowKeys([]);
               reload();

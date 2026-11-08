@@ -688,11 +688,18 @@ const PurchaseOrdersPage: React.FC = () => {
     actionRef.current?.reload();
   }, [invalidateMenuBadgeCounts]);
 
-  const { runAction: runPurchaseOrderAuditBatch } = useAuditBatchRunner<PurchaseOrder>({
+  const {
+    runAction: runPurchaseOrderAuditBatch,
+    auditModal: purchaseOrderAuditModal,
+  } = useAuditBatchRunner<PurchaseOrder>({
     selectedRecords: selectedOrdersForBatch,
     permGates: purchaseOrderPerms,
     handlers: purchaseOrderAuditBatchHandlers,
     onBatchComplete: handlePurchaseOrderAuditBatchSuccess,
+    auditEntity: {
+      entityType: 'purchase_order',
+      entityName: t('app.kuaizhizao.purchaseOrder.entityName'),
+    },
   });
 
   const purchaseOrderToolbarAuditMenus = useMemo(() => {
@@ -5025,6 +5032,7 @@ const PurchaseOrdersPage: React.FC = () => {
 
   return (
     <>
+      {purchaseOrderAuditModal}
       <style>{`
         .purchase-order-row-overdue td.ant-table-cell {
           background: var(--ant-color-warning-bg) !important;

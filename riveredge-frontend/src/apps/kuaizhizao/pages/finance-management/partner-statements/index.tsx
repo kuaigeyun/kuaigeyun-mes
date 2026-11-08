@@ -28,6 +28,7 @@ import {
   UniBatchMenuButton,
   pickCapability,
   runCapabilityBatchLoop,
+  useAuditBatchRunner,
   withDocumentSubmitCombinedItem,
   type UniBatchMenuItem,
 } from '../../../../../components/uni-batch';
@@ -129,6 +130,27 @@ const PartnerStatementsPage: React.FC = () => {
       }),
     [t, partnerStatementAuditEnabled],
   );
+  const {
+    runAction: runPartnerStatementAuditBatch,
+    auditModal: partnerStatementAuditModal,
+  } = useAuditBatchRunner<PartnerStatement>({
+    permGates: statementPerms,
+    handlers: {
+      approve: (id) => partnerStatementService.approveStatement(id),
+      revoke: (id) => partnerStatementService.revokeStatement(id),
+      withdraw: (id) => partnerStatementService.withdrawStatement(id),
+    },
+    onBatchComplete: () => {
+      setCustomerSelectedRowKeys([]);
+      setSupplierSelectedRowKeys([]);
+      customerActionRef.current?.reload();
+      supplierActionRef.current?.reload();
+    },
+    auditEntity: {
+      entityType: PARTNER_STATEMENT_ENTITY,
+      entityName: t(`${PS}.entityName`),
+    },
+  });
   const customerSelectedRecordsForBatch = useMemo(
     () => customerTableRows.filter((row) => row.id != null && customerSelectedRowKeys.includes(row.id)),
     [customerTableRows, customerSelectedRowKeys],
@@ -240,8 +262,11 @@ const PartnerStatementsPage: React.FC = () => {
           label: t('components.uniAction.audit'),
           disabled: hasSelection && !(canApprove && approveRows.length > 0),
           onClick: () =>
-            run(approveRows, 'approve', canApprove, (id) =>
-              partnerStatementService.approveStatement(id),
+            void runPartnerStatementAuditBatch(
+              'approve',
+              approveRows.map((row) => Number(row.id)),
+              approveRows,
+              partnerStatementAuditEnabled,
             ),
         },
         {
@@ -265,7 +290,7 @@ const PartnerStatementsPage: React.FC = () => {
       ];
       return { submitItems, auditItems };
     },
-    [messageApi, statementPerms, t],
+    [messageApi, statementPerms, t, runPartnerStatementAuditBatch, partnerStatementAuditEnabled],
   );
 
   const customerToolbarAuditMenus = useMemo(
@@ -969,6 +994,7 @@ const PartnerStatementsPage: React.FC = () => {
           </Typography.Text>
         </Space>
       </Modal>
+      {partnerStatementAuditModal}
     </>
   );
 };

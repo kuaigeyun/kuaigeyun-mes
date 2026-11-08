@@ -26,5 +26,22 @@ export function isDocumentLineUnitPriceLocked(line: Record<string, unknown> | nu
   ) {
     return true;
   }
+  // 采购入库从采购订单/收货通知取单：行上只有 *_item_id，无 source_*，须锁定以免改数量重算冲掉订单价
+  const purchaseOrderItemId = line.purchase_order_item_id ?? line.purchaseOrderItemId;
+  if (
+    purchaseOrderItemId != null &&
+    String(purchaseOrderItemId).trim() !== '' &&
+    Number(purchaseOrderItemId) > 0
+  ) {
+    return true;
+  }
+  const receiptNoticeItemId = line.receipt_notice_item_id ?? line.receiptNoticeItemId;
+  if (
+    receiptNoticeItemId != null &&
+    String(receiptNoticeItemId).trim() !== '' &&
+    Number(receiptNoticeItemId) > 0
+  ) {
+    return true;
+  }
   return false;
 }

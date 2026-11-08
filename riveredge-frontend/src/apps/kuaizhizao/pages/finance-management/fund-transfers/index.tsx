@@ -27,6 +27,7 @@ import {
   UniBatchMenuButton,
   pickCapability,
   runCapabilityBatchLoop,
+  useAuditBatchRunner,
   withDocumentSubmitCombinedItem,
   type UniBatchMenuItem,
 } from '../../../../../components/uni-batch';
@@ -105,6 +106,27 @@ const FundTransfersPage: React.FC = () => {
     () => tableRows.filter((row) => row.id != null && selectedRowKeys.includes(row.id)),
     [tableRows, selectedRowKeys],
   );
+
+  const handleFundTransferAuditBatchSuccess = useCallback(() => {
+    setSelectedRowKeys([]);
+    actionRef.current?.reload();
+  }, []);
+  const {
+    runAction: runFundTransferAuditBatch,
+    auditModal: fundTransferAuditModal,
+  } = useAuditBatchRunner<FundTransfer>({
+    permGates: perms,
+    handlers: {
+      approve: (id) => fundTransferService.approveTransfer(id),
+      revoke: (id) => fundTransferService.revokeTransfer(id),
+      withdraw: (id) => fundTransferService.withdrawTransfer(id),
+    },
+    onBatchComplete: handleFundTransferAuditBatchSuccess,
+    auditEntity: {
+      entityType: FUND_TRANSFER_ENTITY,
+      entityName: t(`${P}.entityName`),
+    },
+  });
 
   const fundTransferToolbarAuditMenus = useMemo(() => {
     const reviewOf = (row: FundTransfer) => String(row.review_status || '').trim();
@@ -203,7 +225,12 @@ const FundTransfersPage: React.FC = () => {
         label: t('components.uniAction.audit'),
         disabled: hasSelection && !(canApprove && approveRows.length > 0),
         onClick: () =>
-          run(approveRows, 'approve', canApprove, (id) => fundTransferService.approveTransfer(id)),
+          void runFundTransferAuditBatch(
+            'approve',
+            approveRows.map((row) => Number(row.id)),
+            approveRows,
+            fundTransferAuditEnabled,
+          ),
       },
       {
         key: 'withdraw-review',
@@ -225,7 +252,14 @@ const FundTransfersPage: React.FC = () => {
       },
     ];
     return { submitItems, auditItems };
-  }, [messageApi, perms, selectedRecordsForBatch, t]);
+  }, [
+    messageApi,
+    perms,
+    selectedRecordsForBatch,
+    t,
+    runFundTransferAuditBatch,
+    fundTransferAuditEnabled,
+  ]);
 
   useEffect(() => {
     void bankAccountService.list({ limit: 500, is_active: true }).then((res) => {
@@ -668,6 +702,7 @@ const FundTransfersPage: React.FC = () => {
   }, [createSeed, editing]);
 
   return (
+    <>
     <ListPageTemplate>
       <UniTable<FundTransfer>
         headerTitle={t(`${P}.pageTitle`)}
@@ -1034,6 +1069,8 @@ const FundTransfersPage: React.FC = () => {
         ) : null}
       </DetailDrawerTemplate>
     </ListPageTemplate>
+    {fundTransferAuditModal}
+    </>
   );
 };
 

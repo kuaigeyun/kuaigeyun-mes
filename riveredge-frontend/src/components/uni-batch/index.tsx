@@ -358,6 +358,7 @@ export type {
   AuditBatchAction,
   AuditBatchCapabilityKeys,
   AuditBatchHandlers,
+  AuditBatchModalEntity,
   BulkAuditBatchHandlers,
   BulkAuditBatchResult,
   BuildAuditBatchMenuItemsOptions,

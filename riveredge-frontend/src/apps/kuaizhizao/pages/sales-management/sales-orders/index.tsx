@@ -1915,11 +1915,18 @@ const SalesOrdersPage: React.FC = () => {
     [],
   );
 
-  const { runAction: runSalesOrderAuditBatch } = useAuditBatchRunner<SalesOrder>({
+  const {
+    runAction: runSalesOrderAuditBatch,
+    auditModal: salesOrderAuditModal,
+  } = useAuditBatchRunner<SalesOrder>({
     permGates: salesOrderPerms,
     handlers: salesOrderAuditBatchHandlers,
     onBatchComplete: handleBulkCapabilityBatchSuccess,
     resolveIdFromKey: resolveSalesOrderBatchId,
+    auditEntity: {
+      entityType: 'sales_order',
+      entityName: t('app.kuaizhizao.salesOrder.entityName'),
+    },
   });
 
   /**
@@ -5976,6 +5983,7 @@ const SalesOrdersPage: React.FC = () => {
                   ];
               return (
                 <>
+      {salesOrderAuditModal}
                 <DocumentDetailTableStyles />
                 <UniTableDetail
                   name="items"

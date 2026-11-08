@@ -171,18 +171,24 @@ export function normalizeNodeData(nodeType: string, data: ApprovalNodeData = {})
       delete out.decisionOnApproveField;
       delete out.decisionOnApproveLabel;
       delete out.decisionOnApproveDefault;
-      out.allowEditDuringApproval = Boolean(out.allowEditDuringApproval);
+      // 默认开启：审核中允许改单 + 全部字段可编辑（显式 false 才关闭）
+      out.allowEditDuringApproval = out.allowEditDuringApproval !== false;
       if (!out.allowEditDuringApproval) {
         delete out.editableFields;
         delete out.editableFieldsUseAll;
       } else {
-        const useAll = Boolean(out.editableFieldsUseAll);
+        const picked = Array.isArray(out.editableFields)
+          ? out.editableFields.map(String).filter((x) => x && x !== '*')
+          : [];
+        const useAll =
+          out.editableFieldsUseAll === true
+          || out.editableFields === '*'
+          || (Array.isArray(out.editableFields) && out.editableFields.includes('*'))
+          || (out.editableFieldsUseAll !== false && picked.length === 0);
         if (useAll) {
           out.editableFields = '*';
-        } else if (out.editableFields === '*') {
-          out.editableFieldsUseAll = true;
-        } else if (Array.isArray(out.editableFields)) {
-          out.editableFields = out.editableFields.map(String).filter(Boolean);
+        } else {
+          out.editableFields = picked;
         }
         delete out.editableFieldsUseAll;
       }
@@ -329,14 +335,36 @@ export function validateFlowGraph(graph: FlowGraph): string[] {
   return errors;
 }
 
+/** 新建审批节点默认：审核中可改单 + 全部默认可编辑字段 */
+export function defaultApprovalNodeEditFlags(): Pick<
+  ApprovalNodeData,
+  'allowEditDuringApproval' | 'editableFields' | 'refreshContextOnEdit'
+> {
+  return {
+    allowEditDuringApproval: true,
+    editableFields: '*',
+    refreshContextOnEdit: true,
+  };
+}
+
 /** 表单 approverIds ↔ UI 分字段 */
 export function nodeDataToFormValues(data: ApprovalNodeData): ApprovalNodeData {
   const v = { ...data };
-  if (v.editableFields === '*' || (Array.isArray(v.editableFields) && v.editableFields.includes('*'))) {
-    v.editableFieldsUseAll = true;
-    v.editableFields = [];
-  } else if (Array.isArray(v.editableFields)) {
-    v.editableFieldsUseAll = false;
+  if (v.allowEditDuringApproval == null) {
+    v.allowEditDuringApproval = true;
+  }
+  if (v.allowEditDuringApproval) {
+    if (
+      v.editableFields === '*'
+      || (Array.isArray(v.editableFields) && v.editableFields.includes('*'))
+      || v.editableFields == null
+      || (Array.isArray(v.editableFields) && v.editableFields.length === 0)
+    ) {
+      v.editableFieldsUseAll = true;
+      v.editableFields = [];
+    } else if (Array.isArray(v.editableFields)) {
+      v.editableFieldsUseAll = false;
+    }
   }
   if (v.decisionOnApprove?.field) {
     v.decisionOnApproveEnabled = true;
