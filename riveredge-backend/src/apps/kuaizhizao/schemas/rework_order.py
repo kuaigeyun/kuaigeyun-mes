@@ -263,8 +263,13 @@ class ReworkOrderResponse(ReworkOrderBase):
     verification_required: bool = Field(False, description="是否需要复检")
     start_work_order_operation_id: Optional[int] = Field(None, description="起始工序 ID")
     current_operation_link_id: Optional[int] = Field(None, description="当前激活工序行 ID")
-    status: str = Field(..., description="返工状态")
+    status: str = Field(..., description="返工业务状态")
+    review_status: Optional[str] = Field(
+        "草稿",
+        description="审核状态（草稿/SUBMITTED/待审核/已通过/已驳回）",
+    )
     completed_quantity: Optional[Decimal] = Field(None, description="完修数量")
+
     actual_start_date: Optional[datetime] = Field(None, description="实际开始日期")
     actual_end_date: Optional[datetime] = Field(None, description="实际结束日期")
     completion_requested_at: Optional[datetime] = Field(None, description="申请完修时间")

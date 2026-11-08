@@ -428,12 +428,7 @@ const DeliveryNotesPage: React.FC = () => {
           <Space>
             <Button {...rowActionKind('read')} onClick={() => handleDetail(record)} />
             {record.status === '待发送' && (
-              <>
-                <Button {...rowActionKind('update')} onClick={() => handleEdit(record)} />
-                <ActionConfirmPopconfirm title={t('app.kuaizhizao.deliveryNote.msg.deleteTitle')} description={t('app.kuaizhizao.deliveryNote.msg.deleteContent', { code: record.notice_code })} onConfirm={() => executeDelete(record)}>
-              <Button {...rowActionKind('delete')} onClick={(e) => e.stopPropagation()} />
-            </ActionConfirmPopconfirm>
-              </>
+              <Button {...rowActionKind('update')} onClick={() => handleEdit(record)} />
             )}
             {moreItems.length > 0 && (
               <Dropdown menu={{ items: moreItems }} trigger={['click']}>
@@ -524,17 +519,6 @@ const DeliveryNotesPage: React.FC = () => {
       content: t('app.kuaizhizao.deliveryNote.msg.sendContent', { code: record.notice_code }),
       onOk: () => executeSend(record),
     });
-  };
-
-  const executeDelete = async (record: DeliveryNotice) => {
-    try {
-          await deliveryNoticeApi.delete(record.id!.toString());
-          messageApi.success(t('common.deleteSuccess'));
-          invalidateMenuBadgeCounts();
-    actionRef.current?.reload();
-        } catch (error: any) {
-          messageApi.error(error.message || t('common.deleteFailed'));
-        }
   };
 
   const handleBatchDelete = async (keys: React.Key[]) => {
@@ -1266,7 +1250,7 @@ const DeliveryNotesPage: React.FC = () => {
       <ListPageTemplate>
         <UniTable
           headerTitle={t('app.kuaizhizao.deliveryNote.title')}
-          columnPersistenceId="apps.kuaizhizao.pages.warehouse-management.delivery-notes-width-v3"
+          columnPersistenceId="apps.kuaizhizao.pages.warehouse-management.delivery-notes-width-v4"
           actionRef={actionRef}
           rowKey="id"
           columns={columns}
@@ -1317,6 +1301,7 @@ const DeliveryNotesPage: React.FC = () => {
           selectedRowKeys={selectedRowKeys}
           onRowSelectionChange={setSelectedRowKeys}
           showDeleteButton
+          deleteButtonText={t('common.delete')}
           onDelete={handleBatchDelete}
           deleteConfirmTitle={(count) => t('app.kuaizhizao.deliveryNote.msg.deleteConfirm', { count })}
           showImportButton={false}

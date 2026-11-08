@@ -23,7 +23,7 @@ import {
 } from '@ant-design/pro-components';
 import { App, Button, Modal, Row, Col, Descriptions, Typography, Empty, Spin, theme as AntdTheme } from 'antd';
 import { MarkerTag, StatusTag } from '../../../../../constants/statusBadges';
-import { EditOutlined, DeleteOutlined, EyeOutlined } from '@ant-design/icons';
+import { EditOutlined, EyeOutlined } from '@ant-design/icons';
 import DocumentAttachmentsField from '../../../components/DocumentAttachmentsField';
 import LineAttachmentsUpload from '../../../components/LineAttachmentsUpload';
 import { mapAttachmentsToUploadList, normalizeDocumentAttachments } from '../../../utils/documentAttachments';
@@ -59,7 +59,6 @@ import { useNewShortcut } from '../../../../../hooks/useNewShortcut';
 import { withSingleNewShortcutHint } from '../../../../../utils/globalNewShortcut';
 import { useResourcePermissions } from '../../../../../hooks/useResourcePermissions';
 import { ROUTES } from '../../../constants/routes';
-import { ActionConfirmPopconfirm } from '../../../../../components/action-confirm';
 import { UniUserSelect } from '../../../../../components/uni-user-select';
 import { useCurrentUser } from '../../../../../hooks/useCurrentUser';
 import { buildDocumentListHelpViewConfig, DOCUMENT_LIST_HELP_KEYS } from '../../../../../components/page-help-wiki';
@@ -690,27 +689,6 @@ const EquipmentFaultsPage: React.FC = () => {
         </Button>,
       );
     }
-    if (perms.canDelete) {
-      nodes.push(
-        <ActionConfirmPopconfirm
-          key="del"
-          title={t(`${P}.deleteTitle`)}
-          description={t(`${P}.deleteContent`, { code: record.fault_no })}
-          onConfirm={() => record.uuid && void handleDelete([record.uuid])}
-        >
-          <Button
-            {...rowActionKind('delete')}
-            type="link"
-            size="small"
-            danger
-            icon={<DeleteOutlined />}
-            onClick={(e) => e.stopPropagation()}
-          >
-            {t('common.delete')}
-          </Button>
-        </ActionConfirmPopconfirm>,
-      );
-    }
     if (canStartRepair(record)) {
       nodes.push(
         <Button {...rowActionKind('create')} key="repair" type="link" size="small" onClick={(e) => {
@@ -937,6 +915,7 @@ const EquipmentFaultsPage: React.FC = () => {
             style: { cursor: 'pointer' },
           })}
           showDeleteButton={perms.canDelete}
+          deleteButtonText={t('common.delete')}
           deleteConfirmTitle={t(`${P}.batchDeleteTitle`)}
           deleteConfirmDescription={(count) => t(`${P}.batchDeleteContent`, { count: count })}
           

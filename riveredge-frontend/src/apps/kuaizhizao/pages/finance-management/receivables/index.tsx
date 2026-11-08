@@ -1153,23 +1153,6 @@ const ReceivableList: React.FC = () => {
                         />,
                     );
                 }
-                if (canCorrectReceivableRow(record) && receivablePerms.canDelete) {
-                    acts.push(
-                        <ActionConfirmPopconfirm
-                            key="del-pc"
-                            title={t(`${P}.deleteTitle`)}
-                            description={t(`${P}.deleteContent`, { code: record.receivable_code })}
-                            okType="danger"
-                            onConfirm={() => executeDeleteOne(record)}
-                        >
-                            <Button
-                                key="del"
-                                {...rowActionKind('delete')}
-                                onClick={(e) => e.stopPropagation()}
-                            />
-                        </ActionConfirmPopconfirm>,
-                    );
-                }
                 return acts;
             },
         },

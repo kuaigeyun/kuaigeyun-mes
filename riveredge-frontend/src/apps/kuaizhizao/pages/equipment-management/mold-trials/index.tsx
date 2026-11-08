@@ -40,7 +40,6 @@ import {
 } from '../shared/equipmentMasterDataDetail';
 import { buildDocumentListHelpViewConfig, DOCUMENT_LIST_HELP_KEYS } from '../../../../../components/page-help-wiki';
 import { UNI_TABLE_MARKER_BADGE_COLUMN_DEFAULTS } from '../../../../../utils/uniTableLayoutColumns';
-import { ActionConfirmPopconfirm } from '../../../../../components/action-confirm';
 import {
   clearOpsOpenCreateParams,
   openCreateQuerySignature,
@@ -114,8 +113,6 @@ const MoldTrialsPage: React.FC = () => {
     [],
   );
   const canEditStatus = (status?: string) => status === '草稿' || status === '已驳回';
-  const canDeleteStatus = (status?: string) =>
-    status === '草稿' || status === '已驳回' || status === '进行中';
   const canApproveStatus = (status?: string) => status === '已提交' || status === '进行中';
 
   const handleDetail = (record: MoldTrial) => {
@@ -484,22 +481,6 @@ const MoldTrialsPage: React.FC = () => {
                 {t(`${P}.action.reject`)}
               </Button>
             )}
-            {perms.canDelete && canDeleteStatus(record.status) && (
-              <ActionConfirmPopconfirm
-                title={t('common.deleteTitle')}
-                onConfirm={() => record.id && void executeDelete([record.id])}
-              >
-                <Button
-                  {...rowActionKind('delete')}
-                  type="link"
-                  size="small"
-                  danger
-                  onClick={(e) => e.stopPropagation()}
-                >
-                  {t('common.delete')}
-                </Button>
-              </ActionConfirmPopconfirm>
-            )}
           </>
         ),
       },
@@ -540,6 +521,7 @@ const MoldTrialsPage: React.FC = () => {
           createButtonText={withSingleNewShortcutHint(t(`${P}.create`))}
           onCreate={handleCreate}
           showDeleteButton={perms.canDelete}
+          deleteButtonText={t('common.delete')}
           deleteConfirmTitle={t('common.batchDeleteTitle')}
           deleteConfirmDescription={(count) => t('common.batchDeleteContent', { count: count })}
           

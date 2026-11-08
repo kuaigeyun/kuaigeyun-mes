@@ -633,10 +633,21 @@ export const reworkOrderApi = {
     apiRequest(`/apps/kuaizhizao/rework-orders/${id}/release`, { method: 'POST' }),
   submit: async (id: string) =>
     apiRequest(`/apps/kuaizhizao/rework-orders/${id}/submit`, { method: 'POST' }),
+  commit: async (id: number) =>
+    apiRequest(`/core/uni-audit/rework_order/${id}/submit`, { method: 'POST' }),
+  submitForReview: async (id: number) =>
+    apiRequest(`/core/uni-audit/rework_order/${id}/submit_review`, { method: 'POST' }),
+  withdrawSubmit: async (id: number) =>
+    apiRequest(`/core/uni-audit/rework_order/${id}/withdraw`, { method: 'POST' }),
+  approveViaAudit: async (id: number) =>
+    apiRequest(`/core/uni-audit/rework_order/${id}/approve`, { method: 'POST' }),
+  revokeApproval: async (id: number) =>
+    apiRequest(`/core/uni-audit/rework_order/${id}/revoke`, { method: 'POST' }),
   approve: async (id: string) =>
     apiRequest(`/apps/kuaizhizao/rework-orders/${id}/approve`, { method: 'POST' }),
   reject: async (id: string) =>
     apiRequest(`/apps/kuaizhizao/rework-orders/${id}/reject`, { method: 'POST' }),
+
   advanceNext: async (id: string, data: any) =>
     apiRequest(`/apps/kuaizhizao/rework-orders/${id}/advance-next`, { method: 'POST', data }),
   requestComplete: async (id: string, data?: any) =>

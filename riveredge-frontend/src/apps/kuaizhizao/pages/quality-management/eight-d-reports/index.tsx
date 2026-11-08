@@ -53,7 +53,7 @@ const WORKBENCH_PATH = '/apps/kuaizhizao/quality-management/eight-d-reports';
 
 const EightDReportsPage: React.FC = () => {
   const { t } = useTranslation();
-  const { message: messageApi, modal: modalApi } = App.useApp();
+  const { message: messageApi } = App.useApp();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const currentUser = useCurrentUser();
@@ -386,28 +386,6 @@ const EightDReportsPage: React.FC = () => {
               onClick={() => openPrint({ documentType: 'eight_d_report', documentId: row.id! })}
             />
           ) : null,
-          gates.delete.allowed ? (
-            <Button
-              key="delete"
-              {...rowActionKind('delete')}
-              danger
-              disabled={gates.delete.disabled}
-              title={gates.delete.title}
-              onClick={() => {
-                if (!row.id) return;
-                modalApi.confirm({
-                  title: t('app.kuaizhizao.eightD.deleteOneTitle', { reportCode: row.report_code }),
-                  content: t('app.kuaizhizao.eightD.deleteOneDescription'),
-                  okButtonProps: { danger: true },
-                  onOk: async () => {
-                    await qualityImprovementApi.eightD.delete(row.id!);
-                    messageApi.success(t('common.deleteSuccess'));
-                    actionRef.current?.reload();
-                  },
-                });
-              }}
-            />
-          ) : null,
           gates.transition.allowed ? (
             <Button
               key="execute"
@@ -438,7 +416,6 @@ const EightDReportsPage: React.FC = () => {
     eightDSeverityValueEnum,
     generateEightDCustomFieldColumns,
     messageApi,
-    modalApi,
     openPrint,
     openEdit,
     openWorkbench,
@@ -471,6 +448,7 @@ const EightDReportsPage: React.FC = () => {
             setCreateVisible(true);
           }}
           showDeleteButton={canDelete}
+          deleteButtonText={t('common.delete')}
           onDelete={async (keys) => {
             try {
               for (const key of keys) {

@@ -4,7 +4,6 @@ import { App, Button, Input, Modal } from 'antd';
 import { CheckOutlined, CloseOutlined, RollbackOutlined, SendOutlined } from '@ant-design/icons';
 import { useTranslation } from 'react-i18next';
 import { rowActionKind } from '../../../../../components/uni-action';
-import { ActionConfirmPopconfirm } from '../../../../../components/action-confirm';
 import { DetailDrawerActions, ListPageTemplate } from '../../../../../components/layout-templates';
 import { getApiErrorMessage } from '../../../../../utils/errorHandler';
 import { UniTable } from '../../../../../components/uni-table';
@@ -41,6 +40,8 @@ const OutsourceSettlementsPage: React.FC = () => {
   const currentUser = useCurrentUser();
   const canReview = hasReviewPermission(currentUser ?? undefined, RESOURCE);
   const actionRef = useRef<ActionType>();
+  const tableRowsRef = useRef<OutsourceSettlement[]>([]);
+  const [selectedRowKeys, setSelectedRowKeys] = useState<React.Key[]>([]);
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<OutsourceSettlement | null>(null);
   const [detailOpen, setDetailOpen] = useState(false);
@@ -91,10 +92,29 @@ const OutsourceSettlementsPage: React.FC = () => {
     setModalOpen(true);
   };
 
-  const executeDelete = async (row: OutsourceSettlement) => {
-    await outsourceSettlementApi.delete(row.id);
-    messageApi.success(t('common.deleteSuccess'));
-    if (detail?.id === row.id) {
+  const handleBatchDelete = async (keys: React.Key[]) => {
+    if (!keys.length) return;
+    const rows = keys
+      .map((key) => tableRowsRef.current.find((row) => String(row.id) === String(key)))
+      .filter((row): row is OutsourceSettlement => row != null);
+    const deletable = rows.filter((row) => row.status === '草稿');
+    if (deletable.length === 0) {
+      messageApi.warning(t('app.kuaizhizao.outsourceManagement.settlement.batchDeleteNoneDeletable'));
+      return;
+    }
+    if (deletable.length < rows.length) {
+      messageApi.warning(t('app.kuaizhizao.outsourceManagement.settlement.batchDeletePartial'));
+    }
+    for (const row of deletable) {
+      await outsourceSettlementApi.delete(row.id);
+    }
+    messageApi.success(
+      t('app.kuaizhizao.outsourceManagement.settlement.batchDeleteSuccess', {
+        count: deletable.length,
+      }),
+    );
+    setSelectedRowKeys([]);
+    if (detail?.id != null && deletable.some((row) => row.id === detail.id)) {
       setDetailOpen(false);
       setDetail(null);
     }
@@ -227,18 +247,6 @@ const OutsourceSettlementsPage: React.FC = () => {
                   }}
                 />
               ) : null,
-              perms.canDelete && row.status === '草稿' ? (
-                <ActionConfirmPopconfirm
-                  title={t('common.confirmDelete')}
-                  onConfirm={() => executeDelete(row)}
-                >
-                  <Button
-                    {...rowActionKind('delete')}
-                    key="delete"
-                    onClick={(e) => e.stopPropagation()}
-                  />
-                </ActionConfirmPopconfirm>
-              ) : null,
             ],
           },
         ],
@@ -252,13 +260,19 @@ const OutsourceSettlementsPage: React.FC = () => {
       <UniTable<OutsourceSettlement>
         actionRef={actionRef}
         columns={columns}
-        columnPersistenceId="apps.kuaizhizao.pages.outsource-management.settlements.v3"
+        columnPersistenceId="apps.kuaizhizao.pages.outsource-management.settlements.v4"
         rowKey="id"
         headerTitle={t('app.kuaizhizao.menu.outsource-management.settlements')}
         showAdvancedSearch
         skipFuzzyPinyinClientFilter
         pinnedTabsField="status"
         pinnedTabsValueEnum={settlementStatusValueEnum}
+        enableRowSelection={perms.canDelete}
+        selectedRowKeys={selectedRowKeys}
+        onRowSelectionChange={setSelectedRowKeys}
+        onTableDataChange={(rows) => {
+          tableRowsRef.current = rows;
+        }}
         request={async (params, _sort, _filter, searchFormValues) => {
           const fuzzyKeyword = pickListSearchKeyword(searchFormValues);
           const settlementCode = pickSearchString(searchFormValues, 'settlement_code');
@@ -277,6 +291,12 @@ const OutsourceSettlementsPage: React.FC = () => {
           setEditing(null);
           setModalOpen(true);
         }}
+        showDeleteButton={perms.canDelete}
+        deleteButtonText={t('common.delete')}
+        onDelete={handleBatchDelete}
+        deleteConfirmTitle={(count) =>
+          t('app.kuaizhizao.outsourceManagement.settlement.confirmBatchDelete', { count })
+        }
       />
 
       <OutsourceSettlementFormModal

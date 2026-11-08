@@ -172,6 +172,20 @@ export function normalizeNodeData(nodeType: string, data: ApprovalNodeData = {})
       delete out.decisionOnApproveLabel;
       delete out.decisionOnApproveDefault;
       out.allowEditDuringApproval = Boolean(out.allowEditDuringApproval);
+      if (!out.allowEditDuringApproval) {
+        delete out.editableFields;
+        delete out.editableFieldsUseAll;
+      } else {
+        const useAll = Boolean(out.editableFieldsUseAll);
+        if (useAll) {
+          out.editableFields = '*';
+        } else if (out.editableFields === '*') {
+          out.editableFieldsUseAll = true;
+        } else if (Array.isArray(out.editableFields)) {
+          out.editableFields = out.editableFields.map(String).filter(Boolean);
+        }
+        delete out.editableFieldsUseAll;
+      }
       out.refreshContextOnEdit = out.refreshContextOnEdit !== false;
       out.allowTransfer = Boolean(out.allowTransfer);
       out.allowAddSign = Boolean(out.allowAddSign);
@@ -254,6 +268,16 @@ export function validateFlowGraph(graph: FlowGraph): string[] {
   if (!ids.has('start') || !ids.has('end')) errors.push('流程必须包含开始与结束节点');
   graph.nodes.forEach((node) => {
     if (node.type === 'approval') {
+      if (node.data.allowEditDuringApproval) {
+        const ef = node.data.editableFields;
+        const hasAll = ef === '*' || (Array.isArray(ef) && ef.includes('*'));
+        const picked = Array.isArray(ef) ? ef.filter(Boolean) : [];
+        if (!hasAll && picked.length === 0) {
+          errors.push(
+            `审批节点「${node.data.label || node.id}」已开启审核中改单，须指定可填字段或选择全部`,
+          );
+        }
+      }
       const t = node.data.approverType || 'user';
       const idsLen = node.data.approverIds?.length || 0;
       if (t === 'department') {
@@ -308,6 +332,12 @@ export function validateFlowGraph(graph: FlowGraph): string[] {
 /** 表单 approverIds ↔ UI 分字段 */
 export function nodeDataToFormValues(data: ApprovalNodeData): ApprovalNodeData {
   const v = { ...data };
+  if (v.editableFields === '*' || (Array.isArray(v.editableFields) && v.editableFields.includes('*'))) {
+    v.editableFieldsUseAll = true;
+    v.editableFields = [];
+  } else if (Array.isArray(v.editableFields)) {
+    v.editableFieldsUseAll = false;
+  }
   if (v.decisionOnApprove?.field) {
     v.decisionOnApproveEnabled = true;
     v.decisionOnApproveField = v.decisionOnApprove.field;

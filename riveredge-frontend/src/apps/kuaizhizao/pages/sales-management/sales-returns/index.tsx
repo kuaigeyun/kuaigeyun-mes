@@ -2210,6 +2210,7 @@ const SalesReturnsPage: React.FC = () => {
             disabled: !isSalesReturnRowSelectable(record),
           })}
           showDeleteButton={viewTypeState !== 'detailTable'}
+          deleteButtonText={t('common.delete')}
           onDelete={handleDelete}
           deleteConfirmTitle={(count) => t('app.kuaizhizao.salesReturn.confirmBatchDelete', { count })}
           toolBarActionsAfterDelete={[]}

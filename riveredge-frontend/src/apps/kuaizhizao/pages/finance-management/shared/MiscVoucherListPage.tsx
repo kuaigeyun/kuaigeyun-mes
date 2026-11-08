@@ -1367,19 +1367,6 @@ export const MiscVoucherListPage: React.FC<MiscVoucherListPageProps> = ({
                   </ActionConfirmPopconfirm>,
                 );
               }
-              if (perms.canDelete && capAllowed(row, 'delete')) {
-                nodes.push(
-                  <ActionConfirmPopconfirm
-                    key="delete"
-                    title={t(`${i18nPrefix}.deleteTitle`)}
-                    description={t(`${i18nPrefix}.deleteDesc`, { code })}
-                    okType="danger"
-                    onConfirm={() => void runAction(t('common.deleteSuccess'), () => service.delete(row.id))}
-                  >
-                    <Button {...rowActionKind('delete')} onClick={(e) => e.stopPropagation()} />
-                  </ActionConfirmPopconfirm>,
-                );
-              }
               return nodes;
             },
           },
@@ -1439,7 +1426,7 @@ export const MiscVoucherListPage: React.FC<MiscVoucherListPageProps> = ({
           selectedRowKeys={selectedRowKeys}
           onRowSelectionChange={setSelectedRowKeys}
           showDeleteButton={Boolean(perms.canDelete)}
-          deleteButtonText={incomeSaveSubmitSplit ? t('common.delete') : t('common.batchDelete')}
+          deleteButtonText={t('common.delete')}
           onDelete={handleBatchDelete}
           deleteConfirmTitle={(count) => t(`${i18nPrefix}.confirmBatchDelete`, { count })}
           toolBarActions={

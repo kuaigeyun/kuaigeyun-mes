@@ -1222,6 +1222,11 @@ export const INBOUND_HUB_CAPABILITY_REASON_MESSAGES: Record<string, string> = {
   'purchase_receipt.update.submitted': '已提交的采购入库单不可编辑，请先撤销提交',
   'purchase_receipt.update.not_draft': '当前审核状态不可编辑',
   'purchase_receipt.delete.submitted': '已提交的采购入库单不可删除，请先撤销提交',
+  'purchase_receipt.push_payment_application.not_posted': '仅已过账的采购入库可下推付款申请',
+  'purchase_receipt.push_payment_application.no_open_amount': '该入库应付无可请款余额',
+  'purchase_receipt.push_purchase_return.not_posted': '仅已入库的采购入库单可下推采购退货',
+  'purchase_receipt.push_purchase_return.no_lines': '采购入库单无可退货明细',
+  'purchase_receipt.push_purchase_return.no_returnable': '采购入库单可退数量已全部占用',
 };
 
 export function inboundHubCapabilityReasonMessage(

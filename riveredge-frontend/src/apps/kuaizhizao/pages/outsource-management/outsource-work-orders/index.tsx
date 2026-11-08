@@ -1927,8 +1927,10 @@ export const OutsourceWorkOrdersTable: React.FC = () => {
             />,
           ]}
           showDeleteButton={true}
+          deleteButtonText={t('common.delete')}
           onDelete={handleDelete}
           deleteConfirmTitle={(count) => t('app.kuaizhizao.outsourceWorkOrder.confirmBatchDelete', { count })}
+
           showPrintButton={outsourceWorkOrderPerms.canPrint}
           printButtonText={t('components.uniAction.print')}
           printButtonDisabled={selectedOwoForToolbar?.capabilities?.print?.allowed === false}

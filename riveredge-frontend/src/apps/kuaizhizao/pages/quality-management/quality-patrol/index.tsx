@@ -15,7 +15,7 @@ import {
   ProFormTextArea,
 } from '@ant-design/pro-components';
 import { App, Button, Col, Form, Row, Space } from 'antd';
-import { DeleteOutlined, EyeOutlined, RollbackOutlined } from '@ant-design/icons';
+import { EyeOutlined, RollbackOutlined } from '@ant-design/icons';
 import { useTranslation } from 'react-i18next';
 import { UniTable } from '../../../../../components/uni-table';
 import { UniMaterialSelect } from '../../../../../components/uni-material-select';
@@ -435,31 +435,6 @@ const QualityPatrolPage: React.FC = () => {
               </ActionConfirmPopconfirm>,
             );
           }
-          if (gates.delete.allowed) {
-            actions.push(
-              <ActionConfirmPopconfirm
-                key="delete"
-                title={t('common.deleteConfirm')}
-                onConfirm={async () => {
-                  await qualityApi.qualityPatrol.delete(row.id);
-                  message.success(t('common.deleteSuccess'));
-                  reload();
-                }}
-              >
-                <Button
-                  {...rowActionKind('delete')}
-                  type="link"
-                  size="small"
-                  danger
-                  icon={<DeleteOutlined />}
-                  disabled={gates.delete.disabled}
-                  title={gates.delete.title}
-                >
-                  {t('common.delete')}
-                </Button>
-              </ActionConfirmPopconfirm>,
-            );
-          }
           return <Space size={0}>{actions}</Space>;
         },
       },
@@ -589,6 +564,7 @@ const QualityPatrolPage: React.FC = () => {
         pinnedTabsField={QUALITY_INSPECTION_PINNED_STATUS_FIELD}
         skipFuzzyPinyinClientFilter
         showDeleteButton={!!canDelete}
+        deleteButtonText={t('common.delete')}
         onDelete={async () => {
           try {
             const deletable = filterDeletableQualityInspectionRecords(selectedRecordsForBatch);

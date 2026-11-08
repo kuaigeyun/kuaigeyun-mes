@@ -22,7 +22,6 @@ import dayjs from 'dayjs';
 import { UniTable } from '../../../../../components/uni-table';
 import { ListPageTemplate, FormModalGridBlock, FormModalTemplate, MODAL_CONFIG } from '../../../../../components/layout-templates';
 import { rowActionKind } from '../../../../../components/uni-action';
-import { ActionConfirmPopconfirm } from '../../../../../components/action-confirm';
 import { useResourcePermissions } from '../../../../../hooks/useResourcePermissions';
 import { useNewShortcut } from '../../../../../hooks/useNewShortcut';
 import { withSingleNewShortcutHint } from '../../../../../utils/globalNewShortcut';
@@ -908,18 +907,6 @@ const SpotChecksPage: React.FC = () => {
                   {t(`${P}.action.reject`)}
                 </Button>
               ) : null}
-              {perms.canDelete && editable ? (
-                <ActionConfirmPopconfirm
-                  title={t('common.deleteTitle')}
-                  onConfirm={() => {
-                    if (record.id != null) void handleDelete([record.id]);
-                  }}
-                >
-                  <Button {...rowActionKind('delete')} danger onClick={(e) => e.stopPropagation()}>
-                    {t('common.delete')}
-                  </Button>
-                </ActionConfirmPopconfirm>
-              ) : null}
             </>
           );
         },
@@ -984,6 +971,7 @@ const SpotChecksPage: React.FC = () => {
             }
           }}
           showDeleteButton={perms.canDelete}
+          deleteButtonText={t('common.delete')}
           deleteConfirmTitle={t('common.batchDeleteTitle')}
           deleteConfirmDescription={(count) => t('common.batchDeleteContent', { count: count })}
           

@@ -5,7 +5,6 @@ import { App, Button, DatePicker, Form, Input, Modal, Rate, Select } from 'antd'
 import dayjs from 'dayjs';
 import { useTranslation } from 'react-i18next';
 import { rowActionKind } from '../../../../../components/uni-action';
-import { ActionConfirmPopconfirm } from '../../../../../components/action-confirm';
 import { ListPageTemplate } from '../../../../../components/layout-templates';
 import {
   CustomFieldsDetailSection,
@@ -170,17 +169,6 @@ const ReturnVisitsPage: React.FC = () => {
     cfFormRef.current?.setFieldsValue(cfValues);
   };
 
-  const executeconfirmDelete = async (row: CustomerReturnVisit) => {
-    await customerReturnVisitApi.delete(row.id);
-        message.success(t('common.deleteSuccess'));
-        if (detail?.id === row.id) {
-          setDetailOpen(false);
-          setDetail(null);
-          resetDetailFieldValues();
-        }
-    actionRef.current?.reload();
-  };
-
   const columns: ProColumns<CustomerReturnVisit>[] = useMemo(
     () =>
       alignProColumns<CustomerReturnVisit>(
@@ -275,17 +263,12 @@ const ReturnVisitsPage: React.FC = () => {
               perms.canUpdate ? (
                 <Button {...rowActionKind('update')} key="edit" onClick={() => void openEdit(row)} />
               ) : null,
-              perms.canDelete ? (
-                <ActionConfirmPopconfirm title={t('common.confirmDelete')} onConfirm={() => executeconfirmDelete(row)}>
-              <Button {...rowActionKind('delete')} key="delete" onClick={(e) => e.stopPropagation()} />
-            </ActionConfirmPopconfirm>
-              ) : null,
             ],
           },
         ],
         SALES_DOC_LIST_FIELD_RANK,
       ),
-    [customFieldColumns, perms.canDelete, perms.canUpdate, t],
+    [customFieldColumns, perms.canUpdate, t],
   );
 
   return (
@@ -317,6 +300,7 @@ const ReturnVisitsPage: React.FC = () => {
         onCreate={openCreate}
         enableRowSelection={perms.canDelete}
         showDeleteButton={perms.canDelete}
+        deleteButtonText={t('common.delete')}
         onDelete={async (keys) => {
           await Promise.all(keys.map((key) => customerReturnVisitApi.delete(Number(key))));
           message.success(t('common.batchDeleteSuccess', { count: keys.length }));

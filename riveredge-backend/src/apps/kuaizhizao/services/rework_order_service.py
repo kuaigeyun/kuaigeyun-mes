@@ -1533,7 +1533,13 @@ class ReworkOrderService(AppBaseService[ReworkOrder]):
             position_plans = update_data.pop("position_plans", None)
             predefined_operation_ids = update_data.pop("predefined_operation_ids", None)
 
-            if rework_order.status == "pending":
+            review = str(getattr(rework_order, "review_status", None) or "").strip()
+            if rework_order.status == "draft" and review in (
+                "待审核",
+                "pending",
+                "pending_review",
+                "pending_approval",
+            ):
                 if (
                     scrap_lines is not None
                     or position_plans is not None
@@ -1553,6 +1559,20 @@ class ReworkOrderService(AppBaseService[ReworkOrder]):
 
             if rework_order.status != "draft":
                 raise BusinessLogicError("仅草稿态返工单允许修改")
+            from apps.kuaizhizao.constants import is_submitted_status
+
+            if is_submitted_status(review) or review not in (
+                "",
+                "草稿",
+                "draft",
+                "DRAFT",
+                "已驳回",
+                "审核驳回",
+                "rejected",
+                "REJECTED",
+            ):
+                raise BusinessLogicError("已提交或审核中的返工单不可修改，请先撤销提交或撤回审核")
+
             if "business_type" in update_data:
                 bt = str(update_data.get("business_type") or "").strip().lower()
                 if bt not in REWORK_BUSINESS_TYPES:
@@ -1703,7 +1723,7 @@ class ReworkOrderService(AppBaseService[ReworkOrder]):
             tenant_id=tenant_id,
             rework_order_id=rework_order.id,
             deleted_at__isnull=True,
-            status__in=["pending", "approved"],
+            status__in=["draft", "approved"],
         ).all()
         has_start_report = any(
             r.operation_id == rework_order.start_work_order_operation_id for r in reports
@@ -1713,6 +1733,7 @@ class ReworkOrderService(AppBaseService[ReworkOrder]):
             for r in reports
             if r.status == "approved"
         )
+
         remaining = max(Decimal("0"), Decimal(str(rework_order.quantity or 0)) - total_qualified)
         return has_start_report, total_qualified, remaining
 
@@ -1765,7 +1786,7 @@ class ReworkOrderService(AppBaseService[ReworkOrder]):
             tenant_id=tenant_id,
             rework_order_id=rework_order_id,
             deleted_at__isnull=True,
-            status__in=["pending", "approved"],
+            status__in=["draft", "approved"],
         ).all()
         reported_by_op: dict[int, Decimal] = {}
         qualified_by_op: dict[int, Decimal] = {}
@@ -1774,6 +1795,7 @@ class ReworkOrderService(AppBaseService[ReworkOrder]):
             reported_by_op[op_id] = reported_by_op.get(op_id, Decimal("0")) + _dec(record.reported_quantity)
             if record.status == "approved":
                 qualified_by_op[op_id] = qualified_by_op.get(op_id, Decimal("0")) + _dec(record.qualified_quantity)
+
 
         await sync_link_quantities_from_reports(tenant_id, current_link)
         remaining = max(Decimal("0"), _dec(current_link.input_quantity) - _dec(current_link.qualified_quantity))
@@ -1900,12 +1922,14 @@ class ReworkOrderService(AppBaseService[ReworkOrder]):
         auto_approve = reporting_params.get("auto_approve", False)
         should_auto_approve = (not reporting_audit_required) or bool(auto_approve)
 
-        status = "pending"
+        status = "draft"
+        review_status = "草稿"
         approved_at = None
         approved_by = None
         approved_by_name = None
         if should_auto_approve:
             status = "approved"
+            review_status = "审核通过"
             approved_at = resolve_business_datetime()
             approved_by = reported_by
             approved_by_name = recorder_name or reporting_data.worker_name
@@ -1948,12 +1972,14 @@ class ReworkOrderService(AppBaseService[ReworkOrder]):
                 unqualified_quantity=unqualified_qty,
                 work_hours=wh,
                 status=status,
+                review_status=review_status,
                 reported_at=reporting_data.reported_at,
                 remarks=reporting_data.remarks,
                 approved_at=approved_at,
                 approved_by=approved_by,
                 approved_by_name=approved_by_name,
             )
+
 
             if status == "approved":
                 await after_rework_report_approved(
@@ -1973,12 +1999,12 @@ class ReworkOrderService(AppBaseService[ReworkOrder]):
         return ReportingRecordResponse.model_validate(reporting_record)
 
     async def release_rework_order(self, tenant_id: int, rework_order_id: int, released_by: int) -> ReworkOrderResponse:
+        from apps.kuaizhizao.services.document_action_policy.rework_order import (
+            assert_rework_order_capability,
+        )
+
         rework_order = await self.get_by_id(tenant_id, rework_order_id, raise_if_not_found=True)
-        bt = str(getattr(rework_order, "business_type", None) or REWORK_BUSINESS_TYPE_DEFAULT).strip().lower()
-        if is_signoff_rework_business(bt) and rework_order.status == "draft":
-            raise BusinessLogicError("会签型返工单须先提交审核，不能直接下达")
-        if is_signoff_rework_business(bt) and rework_order.status == "pending":
-            raise BusinessLogicError("返工单审核中，通过后方可下达")
+        assert_rework_order_capability(rework_order, "release")
         user_info = await self.get_user_info(released_by)
         await release_rework_order(
             tenant_id,
@@ -1989,26 +2015,79 @@ class ReworkOrderService(AppBaseService[ReworkOrder]):
         )
         return await self.get_rework_order_by_id(tenant_id, rework_order_id)
 
+    async def commit_rework_order(
+        self, tenant_id: int, rework_order_id: int, submitted_by: int
+    ) -> ReworkOrderResponse:
+        """会签型：草稿/已驳回 → 已提交。页面「提交」走此方法。"""
+        from apps.kuaizhizao.constants import DocumentStatus, is_submitted_status
+        from apps.kuaizhizao.services.document_action_policy.rework_order import (
+            assert_rework_order_capability,
+        )
+
+        rework_order = await self.get_by_id(tenant_id, rework_order_id, raise_if_not_found=True)
+        if is_submitted_status(rework_order.review_status):
+            return await self.get_rework_order_by_id(tenant_id, rework_order_id)
+        assert_rework_order_capability(rework_order, "submit")
+        scrap_count = await ReworkOrderScrapLine.filter(
+            tenant_id=tenant_id, rework_order_id=rework_order_id, deleted_at__isnull=True
+        ).count()
+        if not bool(getattr(rework_order, "no_scrap_confirmed", False)) and scrap_count < 1:
+            raise ValidationError("会签型返工须勾选「无报废确认」或至少填写一行报废明细")
+        user_info = await self.get_user_info(submitted_by)
+        rework_order.review_status = DocumentStatus.SUBMITTED
+        rework_order.updated_by = submitted_by
+        rework_order.updated_by_name = user_info["name"]
+        await rework_order.save()
+        return await self.get_rework_order_by_id(tenant_id, rework_order_id)
+
+    async def submit_rework_order_for_review(
+        self, tenant_id: int, rework_order_id: int, submitted_by: int
+    ) -> ReworkOrderResponse:
+        from apps.kuaizhizao.constants import is_submitted_status
+
+        rework_order = await self.get_by_id(tenant_id, rework_order_id, raise_if_not_found=True)
+        if str(rework_order.status or "").strip() != "draft" or not is_submitted_status(
+            rework_order.review_status
+        ):
+            raise BusinessLogicError("请先提交返工单，再提交审核")
+        return await self._enter_rework_order_review(
+            tenant_id, rework_order_id, submitted_by, rework_order
+        )
+
     async def submit_rework_order(
         self, tenant_id: int, rework_order_id: int, submitted_by: int
     ) -> ReworkOrderResponse:
-        """多部门会签型：草稿提交审核。"""
-        from core.services.approval.approval_instance_service import ApprovalInstanceService
-        from core.services.approval.audit_binding_service import AuditBindingService
-
+        """内部一键：草稿直接进入待审核或免审通过。页面提交走 commit。"""
         rework_order = await self.get_by_id(tenant_id, rework_order_id, raise_if_not_found=True)
         if rework_order.status != "draft":
             raise BusinessLogicError("仅草稿可提交审核")
         bt = str(getattr(rework_order, "business_type", None) or "").strip().lower()
         if not is_signoff_rework_business(bt):
             raise BusinessLogicError("仅会签型/库存验证返工单需要提交审核；简化执行请直接下达")
-
         scrap_count = await ReworkOrderScrapLine.filter(
             tenant_id=tenant_id, rework_order_id=rework_order_id, deleted_at__isnull=True
         ).count()
         if not bool(getattr(rework_order, "no_scrap_confirmed", False)) and scrap_count < 1:
             raise ValidationError("会签型返工须勾选「无报废确认」或至少填写一行报废明细")
+        return await self._enter_rework_order_review(
+            tenant_id, rework_order_id, submitted_by, rework_order
+        )
 
+    async def _enter_rework_order_review(
+        self,
+        tenant_id: int,
+        rework_order_id: int,
+        submitted_by: int,
+        rework_order: Any,
+    ) -> ReworkOrderResponse:
+        from core.services.approval.approval_instance_service import ApprovalInstanceService
+        from core.services.approval.audit_binding_service import AuditBindingService
+
+        review = str(rework_order.review_status or "").strip()
+        if review == "待审核":
+            return await self.get_rework_order_by_id(tenant_id, rework_order_id)
+
+        bt = str(getattr(rework_order, "business_type", None) or "").strip().lower()
         user_info = await self.get_user_info(submitted_by)
         await self._seed_default_signoffs(
             tenant_id,
@@ -2019,45 +2098,88 @@ class ReworkOrderService(AppBaseService[ReworkOrder]):
                 getattr(rework_order, "extension_payload", None)
             ),
         )
-        rework_order.status = "pending"
-        rework_order.updated_by = submitted_by
-        rework_order.updated_by_name = user_info["name"]
-        await rework_order.save()
 
         approval_instance = None
         audit_node = rework_audit_node_key(bt)
-        if await AuditBindingService.is_audit_enabled(tenant_id, audit_node):
-            approval_instance = await ApprovalInstanceService.start_approval_for_node(
-                tenant_id=tenant_id,
-                user_id=submitted_by,
-                node_key=audit_node,
-                entity_type="rework_order",
-                entity_id=rework_order.id,
-                entity_uuid=str(rework_order.uuid),
-                title=f"返工单会签 {rework_order.code}",
-                content=rework_order.rework_reason or rework_order.code,
-                business_type=bt,
-                send_notification=True,
+        audit_enabled = await AuditBindingService.is_audit_enabled(tenant_id, audit_node)
+        if not audit_enabled:
+            rework_order.review_status = "已通过"
+            rework_order.updated_by = submitted_by
+            rework_order.updated_by_name = user_info["name"]
+            await rework_order.save()
+            return await self.get_rework_order_by_id(tenant_id, rework_order_id)
+
+        approval_instance = await ApprovalInstanceService.start_approval_for_node(
+            tenant_id=tenant_id,
+            user_id=submitted_by,
+            node_key=audit_node,
+            entity_type="rework_order",
+            entity_id=rework_order.id,
+            entity_uuid=str(rework_order.uuid),
+            title=f"返工单会签 {rework_order.code}",
+            content=rework_order.rework_reason or rework_order.code,
+            business_type=bt,
+            send_notification=True,
+        )
+        if approval_instance is None:
+            raise ValidationError(
+                f"审核已开启但未找到可用审批流程，请检查 {audit_node} 绑定"
             )
-            if approval_instance is None:
-                raise ValidationError(
-                    f"审核已开启但未找到可用审批流程，请检查 {audit_node} 绑定"
-                )
+        rework_order.review_status = "待审核"
+        rework_order.updated_by = submitted_by
+        rework_order.updated_by_name = user_info["name"]
+        await rework_order.save()
         from core.services.approval.audit_flow_guard import approval_instance_finished_on_submit
 
-        if approval_instance and approval_instance_finished_on_submit(approval_instance):
+        if approval_instance_finished_on_submit(approval_instance):
             return await self.approve_rework_order(tenant_id, rework_order_id, submitted_by)
+        return await self.get_rework_order_by_id(tenant_id, rework_order_id)
+
+    async def withdraw_rework_submit(
+        self, tenant_id: int, rework_order_id: int, operator_id: int
+    ) -> ReworkOrderResponse:
+        from apps.kuaizhizao.constants import DocumentStatus, is_submitted_status
+        from apps.kuaizhizao.services.document_action_policy.rework_order import (
+            assert_rework_order_capability,
+        )
+
+        rework_order = await self.get_by_id(tenant_id, rework_order_id, raise_if_not_found=True)
+        assert_rework_order_capability(rework_order, "withdraw_submit")
+        user_info = await self.get_user_info(operator_id)
+        if is_submitted_status(rework_order.review_status):
+            rework_order.review_status = "草稿"
+            rework_order.updated_by = operator_id
+            rework_order.updated_by_name = user_info["name"]
+            await rework_order.save()
+            return await self.get_rework_order_by_id(tenant_id, rework_order_id)
+
+        from core.services.approval.approval_instance_service import ApprovalInstanceService
+
+        cancelled = await ApprovalInstanceService.cancel_approval(
+            tenant_id=tenant_id,
+            entity_type="rework_order",
+            entity_id=rework_order_id,
+            operator_id=operator_id,
+        )
+        if not cancelled:
+            raise BusinessLogicError("撤回失败：无法取消审批流程，请重试")
+        rework_order.review_status = DocumentStatus.SUBMITTED
+        rework_order.updated_by = operator_id
+        rework_order.updated_by_name = user_info["name"]
+        await rework_order.save()
         return await self.get_rework_order_by_id(tenant_id, rework_order_id)
 
     async def approve_rework_order(
         self, tenant_id: int, rework_order_id: int, actor_id: int
     ) -> ReworkOrderResponse:
-        """会签通过后进入可下达（approved）。"""
+        """会签通过后保持草稿业务态，review_status=已通过，可下达。"""
         from core.services.approval.audit_binding_service import AuditBindingService
+        from apps.kuaizhizao.services.document_action_policy.rework_order import (
+            assert_rework_order_capability,
+        )
 
         rework_order = await self.get_by_id(tenant_id, rework_order_id, raise_if_not_found=True)
-        if rework_order.status != "pending":
-            raise BusinessLogicError("仅待审返工单可通过")
+        assert_rework_order_capability(rework_order, "approve")
         audit_node = rework_audit_node_key(str(getattr(rework_order, "business_type", None) or ""))
         if await AuditBindingService.is_audit_enabled(tenant_id, audit_node):
             from core.services.approval.audit_flow_guard import (
@@ -2079,7 +2201,8 @@ class ReworkOrderService(AppBaseService[ReworkOrder]):
         if is_signoff_rework_business(bt):
             await self.validate_material_req_required_at(tenant_id, rework_order_id)
         user_info = await self.get_user_info(actor_id)
-        rework_order.status = "approved"
+        rework_order.status = "draft"
+        rework_order.review_status = "已通过"
         rework_order.updated_by = actor_id
         rework_order.updated_by_name = user_info["name"]
         await rework_order.save()
@@ -2090,10 +2213,12 @@ class ReworkOrderService(AppBaseService[ReworkOrder]):
     ) -> ReworkOrderResponse:
         """会签驳回退回草稿。"""
         from core.services.approval.audit_binding_service import AuditBindingService
+        from apps.kuaizhizao.services.document_action_policy.rework_order import (
+            assert_rework_order_capability,
+        )
 
         rework_order = await self.get_by_id(tenant_id, rework_order_id, raise_if_not_found=True)
-        if rework_order.status != "pending":
-            raise BusinessLogicError("仅待审返工单可驳回")
+        assert_rework_order_capability(rework_order, "reject")
         audit_node = rework_audit_node_key(str(getattr(rework_order, "business_type", None) or ""))
         if await AuditBindingService.is_audit_enabled(tenant_id, audit_node):
             from core.services.approval.audit_flow_guard import (
@@ -2113,7 +2238,31 @@ class ReworkOrderService(AppBaseService[ReworkOrder]):
             )
         user_info = await self.get_user_info(actor_id)
         rework_order.status = "draft"
+        rework_order.review_status = "已驳回"
         rework_order.updated_by = actor_id
+        rework_order.updated_by_name = user_info["name"]
+        await rework_order.save()
+        return await self.get_rework_order_by_id(tenant_id, rework_order_id)
+
+    async def revoke_rework_approval(
+        self, tenant_id: int, rework_order_id: int, operator_id: int
+    ) -> ReworkOrderResponse:
+        from apps.kuaizhizao.services.document_action_policy.rework_order import (
+            assert_rework_order_capability,
+        )
+        from core.services.approval.approval_instance_service import ApprovalInstanceService
+
+        rework_order = await self.get_by_id(tenant_id, rework_order_id, raise_if_not_found=True)
+        assert_rework_order_capability(rework_order, "revoke_approval")
+        await ApprovalInstanceService.cancel_approval(
+            tenant_id=tenant_id,
+            entity_type="rework_order",
+            entity_id=rework_order_id,
+            operator_id=operator_id,
+        )
+        user_info = await self.get_user_info(operator_id)
+        rework_order.review_status = "草稿"
+        rework_order.updated_by = operator_id
         rework_order.updated_by_name = user_info["name"]
         await rework_order.save()
         return await self.get_rework_order_by_id(tenant_id, rework_order_id)

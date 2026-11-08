@@ -237,6 +237,8 @@ const BatchingTaskQueue: React.FC<Props> = ({
   const batchingCustomFieldColumns =
     taskType === 'batching_draft' ? generateBatchingCustomFieldColumns() : [];
   const actionRef = useRef<ActionType>(null);
+  const tableRowsRef = useRef<BatchingTaskRow[]>([]);
+  const [selectedRowKeys, setSelectedRowKeys] = useState<React.Key[]>([]);
   const invalidateMenuBadgeCounts = useInvalidateMenuBadgeCounts();
 
   const [completeOpen, setCompleteOpen] = useState(false);
@@ -399,10 +401,23 @@ const BatchingTaskQueue: React.FC<Props> = ({
     }
   };
 
-  const handleDeleteBatchingDraft = async (record: BatchingTaskRow) => {
+  const handleBatchDeleteBatchingDrafts = async (keys: React.Key[]) => {
+    const rows = keys
+      .map((key) => tableRowsRef.current.find((row) => `${row.task_type}-${row.task_id}` === String(key)))
+      .filter(
+        (row): row is BatchingTaskRow =>
+          row != null && row.task_type === 'batching_draft' && row.status === 'draft',
+      );
+    if (rows.length === 0) {
+      messageApi.warning(t('app.kuaizhizao.warehouseCommon.batchDeleteNoneDeletable'));
+      return;
+    }
     try {
-      await batchingOrderApi.delete(String(record.task_id));
-      messageApi.success(t('common.deleteSuccess'));
+      for (const row of rows) {
+        await batchingOrderApi.delete(String(row.task_id));
+      }
+      messageApi.success(t('app.kuaizhizao.warehouseCommon.deleteSuccess', { count: rows.length }));
+      setSelectedRowKeys([]);
       reload();
     } catch (e: unknown) {
       messageApi.error(getApiErrorMessage(e, t('common.deleteFailed')));
@@ -930,25 +945,6 @@ const BatchingTaskQueue: React.FC<Props> = ({
               );
             }
           }
-          if (record.status === 'draft' && canDeleteBatching) {
-            actions.push(
-              <ActionConfirmPopconfirm
-                key="delete-batching"
-                title={t('app.kuaizhizao.batchingCenter.confirmDeleteDraftTitle')}
-                description={t('app.kuaizhizao.batchingCenter.confirmDeleteDraft')}
-                onConfirm={() => handleDeleteBatchingDraft(record)}
-              >
-                <Button
-                  {...rowActionKind('delete')}
-                  size="small"
-                  danger
-                  onClick={(e) => e.stopPropagation()}
-                >
-                  {t('common.delete')}
-                </Button>
-              </ActionConfirmPopconfirm>,
-            );
-          }
           return actions;
         }
         if (record.task_type === 'backflush_alert') {
@@ -991,7 +987,6 @@ const BatchingTaskQueue: React.FC<Props> = ({
       onOpenDetail,
       canRead,
       canExecuteBatching,
-      canDeleteBatching,
       pullFromWorkOrderAction.label,
     ],
   );
@@ -1225,12 +1220,30 @@ const BatchingTaskQueue: React.FC<Props> = ({
         actionRef={actionRef}
         rowKey={(r) => `${r.task_type}-${r.task_id}`}
         columns={columns}
-        columnPersistenceId={`apps.kuaizhizao.pages.warehouse-management.batching-center.tasks.${taskType}-width-v5`}
+        columnPersistenceId={`apps.kuaizhizao.pages.warehouse-management.batching-center.tasks.${taskType}-width-v6`}
         showAdvancedSearch
         polling={false}
         showCreateButton={Boolean(onCreate)}
         onCreate={onCreate}
         createButtonText={t('app.kuaizhizao.batchingCenter.createBatchingOrder')}
+        enableRowSelection={taskType === 'batching_draft' && canDeleteBatching}
+        selectedRowKeys={selectedRowKeys}
+        onRowSelectionChange={setSelectedRowKeys}
+        onTableDataChange={(rows) => {
+          tableRowsRef.current = rows;
+        }}
+        showDeleteButton={taskType === 'batching_draft' && canDeleteBatching}
+        deleteButtonText={t('common.delete')}
+        onDelete={handleBatchDeleteBatchingDrafts}
+        deleteConfirmTitle={(count) =>
+          t('app.kuaizhizao.warehouseCommon.batchDeleteConfirm', {
+            count,
+            noun: taskTypeLabel.batching_draft,
+          })
+        }
+        rowSelectionGetCheckboxProps={(record) => ({
+          disabled: !(record.task_type === 'batching_draft' && record.status === 'draft'),
+        })}
         expandable={{
           columnWidth: 48,
           rowExpandable: (r) => r.task_type === 'material_call' && Array.isArray(r.items) && r.items.length > 0,

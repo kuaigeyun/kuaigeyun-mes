@@ -1494,6 +1494,7 @@ const InventoryTransferPage: React.FC = () => {
         }}
         enableRowSelection={true}
         showDeleteButton={true}
+        deleteButtonText={t('common.delete')}
         onDelete={async (keys) => {
           try {
             for (const id of keys) {

@@ -13,7 +13,7 @@ import {
   ProFormTextArea,
 } from '@ant-design/pro-components';
 import { App, Button, Space } from 'antd';
-import { DeleteOutlined, EyeOutlined, PlusOutlined, RollbackOutlined } from '@ant-design/icons';
+import { EyeOutlined, PlusOutlined, RollbackOutlined } from '@ant-design/icons';
 import { useTranslation } from 'react-i18next';
 import { UniTable } from '../../../../../components/uni-table';
 import {
@@ -423,31 +423,6 @@ const OutsourceInspectionPage: React.FC = () => {
               </ActionConfirmPopconfirm>,
             );
           }
-          if (gates.delete.allowed) {
-            actions.push(
-              <ActionConfirmPopconfirm
-                key="delete"
-                title={t('common.deleteConfirm')}
-                onConfirm={async () => {
-                  await qualityApi.outsourceInspection.delete(row.id);
-                  message.success(t('common.deleteSuccess'));
-                  reload();
-                }}
-              >
-                <Button
-                  {...rowActionKind('delete')}
-                  type="link"
-                  size="small"
-                  danger
-                  icon={<DeleteOutlined />}
-                  disabled={gates.delete.disabled}
-                  title={gates.delete.title}
-                >
-                  {t('common.delete')}
-                </Button>
-              </ActionConfirmPopconfirm>,
-            );
-          }
           return <Space size={0}>{actions}</Space>;
         },
       },
@@ -535,6 +510,7 @@ const OutsourceInspectionPage: React.FC = () => {
             : []
         }
         showDeleteButton={!!canDelete}
+        deleteButtonText={t('common.delete')}
         onDelete={async () => {
           try {
             const deletable = filterDeletableQualityInspectionRecords(selectedRecordsForBatch);

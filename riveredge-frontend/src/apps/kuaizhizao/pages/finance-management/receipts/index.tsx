@@ -1192,17 +1192,6 @@ const ReceiptsPage: React.FC = () => {
             </ActionConfirmPopconfirm>,
           );
         }
-        if (
-          canCorrectFinanceVoucher(record) &&
-          receiptPerms.canDelete &&
-          ((record.status === 'Draft' && receiptReviewEditable(record)) || record.status === 'Cancelled' || record.status === 'Confirmed')
-        ) {
-          acts.push(
-            <ActionConfirmPopconfirm title={t(`${R}.deleteTitle`)} description={t(`${R}.deleteContent`, { code: record.receipt_code })} okType="danger" onConfirm={() => executeDelete(record)}>
-              <Button key="del" {...rowActionKind('delete')} onClick={(e) => e.stopPropagation()} />
-            </ActionConfirmPopconfirm>,
-          );
-        }
         return acts;
       },
     },

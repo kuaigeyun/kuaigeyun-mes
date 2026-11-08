@@ -4767,11 +4767,6 @@ const SalesOrdersPage: React.FC = () => {
         if (canEdit) {
           parts.push(<Button {...rowActionKind('update')} key="edit" onClick={() => handleEdit([record.id!])} />);
         }
-        if (canDelete) {
-          parts.push(<ActionConfirmPopconfirm title={t('app.kuaizhizao.salesOrder.confirmDelete')} description={t('app.kuaizhizao.salesOrder.deleteConfirm', { count: 1 })} okType="danger" onConfirm={() => executeDeleteSingle(record.id!)}>
-              <Button {...rowActionKind('delete')} key="delete" onClick={(e) => e.stopPropagation()} />
-            </ActionConfirmPopconfirm>);
-        }
         parts.push(
           <UniWorkflowActions {...rowActionKind('skip')}
             key="workflow-actions"

@@ -237,19 +237,6 @@ const CarriersPage: React.FC = () => {
                 <Button key="edit" {...rowActionKind('update')} onClick={() => openEdit(row)} />,
               );
             }
-            if (perms.canDelete) {
-              nodes.push(
-                <Button
-                  key="delete"
-                  {...rowActionKind('delete')}
-                  onClick={async () => {
-                    await deleteCarrier(row.id);
-                    message.success(t('common.deleteSuccess'));
-    actionRef.current?.reload();
-                  }}
-                />,
-              );
-            }
             return nodes;
           },
         },
@@ -285,6 +272,7 @@ const CarriersPage: React.FC = () => {
         onCreate={openCreate}
         enableRowSelection={perms.canDelete}
         showDeleteButton={perms.canDelete}
+        deleteButtonText={t('common.delete')}
         onDelete={async (keys) => {
           await Promise.all(keys.map((key) => deleteCarrier(Number(key))));
           message.success(t('common.batchDeleteSuccess', { count: keys.length }));

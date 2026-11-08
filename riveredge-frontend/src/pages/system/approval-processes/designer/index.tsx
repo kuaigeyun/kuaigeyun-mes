@@ -34,6 +34,7 @@ import {
   updateApprovalProcess,
   publishApprovalProcess,
   getConditionFields,
+  getEditableFields,
   ApprovalProcess,
 } from '../../../../services/approvalProcess';
 import { CanvasPageTemplate } from '../../../../components/layout-templates/CanvasPageTemplate';
@@ -82,6 +83,7 @@ const ApprovalProcessDesignerPage: React.FC = () => {
   const [nodeConfigForm] = Form.useForm();
   const [selectedEdge, setSelectedEdge] = useState<Edge | null>(null);
   const [conditionFieldOptions, setConditionFieldOptions] = useState<{ label: string; value: string }[]>([]);
+  const [editableFieldOptions, setEditableFieldOptions] = useState<{ label: string; value: string }[]>([]);
 
   useEffect(() => {
     const code = processData?.code;
@@ -93,6 +95,13 @@ const ApprovalProcessDesignerPage: React.FC = () => {
         );
       })
       .catch(() => setConditionFieldOptions([]));
+    getEditableFields(code)
+      .then((res) => {
+        setEditableFieldOptions(
+          (res.fields || []).map((f) => ({ label: f.label || f.field, value: f.field })),
+        );
+      })
+      .catch(() => setEditableFieldOptions([]));
   }, [processData?.code]);
 
   const loadProcessData = useCallback(async () => {
@@ -473,7 +482,9 @@ const ApprovalProcessDesignerPage: React.FC = () => {
         );
       }}>
         <ProFormText name="label" label={t('pages.approval.designer.nodeLabel')} rules={[{ required: true }]} />
-        {selectedNode.type === 'approval' && <ApprovalNodeForm />}
+        {selectedNode.type === 'approval' && (
+          <ApprovalNodeForm editableFieldOptions={editableFieldOptions} />
+        )}
         {selectedNode.type === 'cc' && <CcNodeForm />}
         {selectedNode.type === 'condition' && (
           <ConditionNodeForm branchCount={conditionBranchCount} fieldOptions={conditionFieldOptions} />

@@ -170,7 +170,6 @@ const MaterialBorrowsPage: React.FC = () => {
   const borrowPerms = useResourcePermissions('kuaizhizao:material-borrow');
   const canConfirmBorrow = borrowPerms.canAction?.('execute') ?? false;
   const canRevokeBorrow = borrowPerms.canAction?.('revoke') ?? false;
-  const canDeleteBorrow = borrowPerms.canDelete ?? false;
   const canUpdateBorrow = borrowPerms.canUpdate ?? false;
   const [editModalRecord, setEditModalRecord] = useState<OutboundHubOrder | null>(null);
 
@@ -522,11 +521,6 @@ const MaterialBorrowsPage: React.FC = () => {
                 </Button>
             </ActionConfirmPopconfirm>
             ) : null}
-            {record.status === '待借出' && canDeleteBorrow ? (
-                <ActionConfirmPopconfirm title={t('app.kuaizhizao.materialBorrow.msg.deleteTitle')} description={t('app.kuaizhizao.materialBorrow.msg.deleteContent', { code: record.borrow_code })} onConfirm={() => executeDelete(record)}>
-              <Button {...rowActionKind('delete')} onClick={(e) => e.stopPropagation()} />
-            </ActionConfirmPopconfirm>
-            ) : null}
             {record.status === '已借出' && canRevokeBorrow && (
               <ActionConfirmPopconfirm title={t('app.kuaizhizao.materialBorrow.msg.withdrawTitle')} description={t('app.kuaizhizao.materialBorrow.msg.withdrawContent', { code: record.borrow_code })} onConfirm={() => executeWithdraw(record)}>
               <Button {...rowActionKind('revoke')} {...rowActionLabelKeep()} onClick={(e) => e.stopPropagation()}>
@@ -538,7 +532,7 @@ const MaterialBorrowsPage: React.FC = () => {
         );
       },
     },
-  ], WAREHOUSE_DOC_LIST_FIELD_RANK), [t, materialBorrowStatusValueEnum, canUpdateBorrow, canConfirmBorrow, canDeleteBorrow, canRevokeBorrow, materialBorrowCustomFieldColumns]);
+  ], WAREHOUSE_DOC_LIST_FIELD_RANK), [t, materialBorrowStatusValueEnum, canUpdateBorrow, canConfirmBorrow, canRevokeBorrow, materialBorrowCustomFieldColumns]);
 
   const handleDetail = useCallback(async (record: MaterialBorrow) => {
     if (record.id == null) return;
@@ -620,17 +614,6 @@ const MaterialBorrowsPage: React.FC = () => {
       actionRef.current?.reload();
     } catch (error: any) {
       messageApi.error(error.message || t('app.kuaizhizao.materialBorrow.msg.withdrawFailed'));
-    }
-  };
-
-  const executeDelete = async (record: MaterialBorrow) => {
-    try {
-      await warehouseApi.materialBorrow.delete(record.id!.toString());
-      messageApi.success(t('common.deleteSuccess'));
-      invalidateMenuBadgeCounts();
-      actionRef.current?.reload();
-    } catch (error: any) {
-      messageApi.error(error.message || t('common.deleteFailed'));
     }
   };
 
@@ -892,7 +875,7 @@ const MaterialBorrowsPage: React.FC = () => {
           headerTitle={t('app.kuaizhizao.materialBorrow.title')}
         viewTypes={['table', 'help']}
           helpViewConfig={buildDocumentListHelpViewConfig(DOCUMENT_LIST_HELP_KEYS.materialBorrow)}
-          columnPersistenceId="apps.kuaizhizao.pages.warehouse-management.material-borrows-width-v3"
+          columnPersistenceId="apps.kuaizhizao.pages.warehouse-management.material-borrows-width-v4"
           actionRef={actionRef}
           rowKey="id"
           columns={columns}
@@ -913,6 +896,7 @@ const MaterialBorrowsPage: React.FC = () => {
           selectedRowKeys={selectedRowKeys}
           onRowSelectionChange={setSelectedRowKeys}
           showDeleteButton
+          deleteButtonText={t('common.delete')}
           rowSelectionGetCheckboxProps={(record) => ({
             disabled: !isMaterialBorrowDeletable(record) && !isMaterialBorrowPrintable(record),
           })}

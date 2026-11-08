@@ -1208,27 +1208,6 @@ const PackingBindingPage: React.FC = () => {
           </Popconfirm>,
         );
       }
-      if (record.capabilities?.delete?.allowed !== false) {
-        nodes.push(
-          <Popconfirm {...rowActionKind('delete')}
-            key="del"
-            title={t('app.kuaizhizao.packingBinding.confirmDeleteOne')}
-            onConfirm={() => void handleDeleteOne(record)}
-            okText={t('common.confirm')}
-            cancelText={t('common.cancel')}
-          >
-            <Button
-              type="link"
-              size="small"
-              danger
-              icon={<DeleteOutlined />}
-              onClick={(e) => e.stopPropagation()}
-            >
-              {t('common.delete')}
-            </Button>
-          </Popconfirm>
-        );
-      }
       return nodes;
     },
     [handleDetail, handleEdit, handleSeal, t],
@@ -1658,6 +1637,7 @@ const PackingBindingPage: React.FC = () => {
           selectedRowKeys={selectedRowKeys}
           onRowSelectionChange={setSelectedRowKeys}
           showDeleteButton={true}
+          deleteButtonText={t('common.delete')}
           onDelete={handleBatchDelete}
           deleteConfirmTitle={(count) => t('app.kuaizhizao.packingBinding.confirmBatchDelete', { count })}
           toolBarActionsAfterCreate={[

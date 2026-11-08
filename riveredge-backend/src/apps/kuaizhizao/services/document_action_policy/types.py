@@ -286,6 +286,11 @@ class OutsourceWorkOrderCapabilities(BaseModel):
 class ReworkOrderCapabilities(BaseModel):
     update: ActionCapability
     delete: ActionCapability
+    submit: ActionCapability
+    submit_review: ActionCapability
+    withdraw_submit: ActionCapability
+    approve: ActionCapability
+    revoke_approval: ActionCapability
     release: ActionCapability
     execute: ActionCapability
     assign: ActionCapability
@@ -302,13 +307,17 @@ class ReworkOrderCapabilities(BaseModel):
     print: ActionCapability
 
 
+
 class ReportingRecordCapabilities(BaseModel):
     update: ActionCapability
     delete: ActionCapability
     submit: ActionCapability
+    submit_review: ActionCapability
+    withdraw_submit: ActionCapability
     approve: ActionCapability
     revoke_approval: ActionCapability
     print: ActionCapability
+
 
 
 class ExceptionProcessRecordCapabilities(BaseModel):
@@ -836,9 +845,18 @@ CAPABILITY_REASON_MESSAGES: dict[str, str] = {
     "outsource_work_order.close.fully_received": "委外数量已全部收货，无需强制结案",
     "outsource_work_order.close.no_activity_use_cancel": "未发生发料/收货时请使用取消，而非强制结案",
     "rework_order.update.not_draft": "仅草稿态返工单可编辑",
+    "rework_order.update.submitted": "已提交的返工单请先撤销提交后再编辑",
     "rework_order.delete.not_allowed": "当前状态不可删除返工单",
+    "rework_order.delete.submitted": "已提交的返工单请先撤销提交后再删除",
+    "rework_order.submit.not_draft": "仅草稿或已驳回的会签型返工单可提交",
+    "rework_order.submit.not_signoff": "仅会签型/库存验证返工单需要提交；简化执行请直接下达",
+    "rework_order.submit_review.not_allowed": "请先提交返工单，再提交审核",
+    "rework_order.withdraw_submit.not_allowed": "只能撤销已提交，或撤回待审核的返工单",
+    "rework_order.approve.not_pending": "只有待审核状态的返工单才可以审核",
+    "rework_order.revoke_approval.not_allowed": "仅审核通过且未下达的返工单可反审核",
     "rework_order.release.not_draft": "仅草稿态返工单可下达",
     "rework_order.release.awaiting_approval": "会签型返工单须审核通过后方可下达",
+
     "rework_order.execute.not_allowed": "当前状态不可报工",
     "rework_order.execute.awaiting_decision": "当前工序已完成，请选择下一工序或申请完修",
     "rework_order.assign.not_allowed": "当前状态不可指派人员",
@@ -863,11 +881,14 @@ CAPABILITY_REASON_MESSAGES: dict[str, str] = {
     "rework_order.cancel.terminal": "已关闭的返工单不能取消",
     "rework_order.hold.not_allowed": "当前状态不可暂停",
     "rework_order.resume.not_on_hold": "仅暂停中的返工单可恢复",
-    "reporting_record.update.not_pending": "仅草稿或待审核报工记录可编辑",
-    "reporting_record.delete.not_pending": "仅草稿或待审核报工记录可删除",
+    "reporting_record.update.not_pending": "仅草稿或已驳回报工记录可编辑",
+    "reporting_record.update.submitted": "已提交的报工记录请先撤销提交后再编辑",
+    "reporting_record.delete.not_pending": "仅草稿或已驳回报工记录可删除",
     "reporting_record.delete.has_sales_outbound": "关联销售订单已出库，不能删除报工记录",
     "reporting_record.delete.has_inbound": "关联生产入库单已审核且未删除，请先反审核并删除入库单后再删除报工",
-    "reporting_record.submit.not_draft": "仅草稿或已驳回报工记录可提交审核",
+    "reporting_record.submit.not_draft": "仅草稿或已驳回报工记录可提交",
+    "reporting_record.submit_review.not_allowed": "请先提交报工记录，再提交审核",
+    "reporting_record.withdraw_submit.not_allowed": "只能撤销已提交，或撤回待审核的报工记录",
     "reporting_record.approve.not_pending": "只有待审核状态的报工记录才可以审核",
     "reporting_record.revoke_approval.not_approved": "只有已审核通过的报工记录才可以撤回审核",
     "reporting_record.revoke_approval.has_sales_outbound": "关联销售订单已出库，不能撤回报工审核",

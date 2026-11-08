@@ -1070,6 +1070,7 @@ const StocktakingPage: React.FC = () => {
             : undefined
         }
         showDeleteButton={canDelete}
+        deleteButtonText={t('common.delete')}
         onDelete={async (keys) => {
           try {
             for (const id of keys) {

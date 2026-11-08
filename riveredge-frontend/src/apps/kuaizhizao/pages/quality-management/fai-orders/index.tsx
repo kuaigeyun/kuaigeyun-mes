@@ -451,16 +451,6 @@ const FaiOrdersPage: React.FC = () => {
     URL.revokeObjectURL(url);
   }, []);
 
-  const handleDeleteRow = useCallback(
-    async (row: FaiOrder) => {
-      await faiOrderApi.delete(row.id);
-      messageApi.success(t('common.deleteSuccess'));
-      invalidateMenuBadgeCounts();
-      actionRef.current?.reload();
-    },
-    [invalidateMenuBadgeCounts, messageApi, t],
-  );
-
   const renderFaiRowNodes = useCallback(
     (row: FaiOrder): React.ReactNode[] => {
       const editable = isFaiOrderEditable(row.status);
@@ -560,33 +550,15 @@ const FaiOrdersPage: React.FC = () => {
           </Button>,
         );
       }
-      if (canDelete && editable) {
-        nodes.push(
-          <Button
-            {...rowActionKind('delete')}
-            key="delete"
-            size="small"
-            type="link"
-            onClick={(e) => {
-              e.stopPropagation();
-              void handleDeleteRow(row);
-            }}
-          >
-            {t('common.delete')}
-          </Button>,
-        );
-      }
       return nodes;
     },
     [
-      canDelete,
       canExport,
       canRead,
       canReject,
       canSubmit,
       canUpdate,
       handleApproveRow,
-      handleDeleteRow,
       handleExportFairRow,
       handleRejectRow,
       handleSubmitRow,
@@ -854,6 +826,7 @@ const FaiOrdersPage: React.FC = () => {
             tableRowsRef.current = rows;
           }}
           showDeleteButton={canDelete}
+          deleteButtonText={t('common.delete')}
           onDelete={async (keys) => {
             try {
               const deletable = resolveSelectedRows(keys).filter((row) =>

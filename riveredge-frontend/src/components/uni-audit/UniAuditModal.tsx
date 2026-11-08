@@ -53,6 +53,12 @@ import {
 } from '@ant-design/icons';
 
 import { getApprovalStatus, type ApprovalStatusResponse } from '../../services/approvalInstance';
+import { getEditableFields, type EditableFieldOption } from '../../services/approvalProcess';
+import {
+  AuditInlineEditableFields,
+  buildAuditDocumentUpdates,
+  resolveEditableFieldKeys,
+} from './auditInlineEditableFields';
 import { DOCUMENT_STATUS_SEMANTIC_COLOR } from '../../constants/documentStatusColors';
 import { MarkerTag, StatusTag } from '../../constants/statusBadges';
 import { resolveAuditFlowExecutePermission } from '../../utils/auditFlowViewerGate';
@@ -848,6 +854,8 @@ export const UniAuditModal: React.FC<UniAuditModalProps> = ({
   const [rejectConfirmOpen, setRejectConfirmOpen] = useState(false);
   /** antd Modal 默认 zoom 动画期间父级有 transform；结束后再挂流程预览 */
   const [flowCanvasReady, setFlowCanvasReady] = useState(false);
+  const [editableCatalog, setEditableCatalog] = useState<EditableFieldOption[]>([]);
+  const [auditFieldValues, setAuditFieldValues] = useState<Record<string, unknown>>({});
 
   useEffect(() => {
     if (!open) setFlowCanvasReady(false);
@@ -1146,6 +1154,39 @@ export const UniAuditModal: React.FC<UniAuditModalProps> = ({
 
   }, [open, entityType, entityId, t]);
 
+  useEffect(() => {
+    if (!open || !entityType || !flowStatus?.can_edit_during_approval) {
+      setEditableCatalog([]);
+      setAuditFieldValues({});
+      return;
+    }
+    let cancelled = false;
+    getEditableFields(entityType)
+      .then((res) => {
+        if (cancelled) return;
+        const catalog = res.fields || [];
+        setEditableCatalog(catalog);
+        const keys = resolveEditableFieldKeys(flowStatus.editable_fields, catalog);
+        const next: Record<string, unknown> = {};
+        keys.forEach((k) => {
+          const meta = catalog.find((c) => c.field === k);
+          if (meta?.type === 'boolean') {
+            next[k] = false;
+          }
+        });
+        setAuditFieldValues(next);
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setEditableCatalog([]);
+          setAuditFieldValues({});
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [open, entityType, flowStatus?.can_edit_during_approval, flowStatus?.editable_fields]);
+
   const nodeDecision = flowStatus?.current_node_decision;
 
   useEffect(() => {
@@ -1183,12 +1224,21 @@ export const UniAuditModal: React.FC<UniAuditModalProps> = ({
   });
 
   const buildApprovePayload = (): Record<string, unknown> | undefined => {
-    if (!nodeDecision?.field || branchDecision === null) return undefined;
-    return {
-      instance_data_patch: {
+    const patch: Record<string, unknown> = {};
+    if (nodeDecision?.field && branchDecision !== null) {
+      patch.instance_data_patch = {
         [nodeDecision.field]: branchDecision,
-      },
-    };
+      };
+    }
+    const docUpdates = buildAuditDocumentUpdates(
+      editableCatalog,
+      flowStatus?.editable_fields,
+      auditFieldValues,
+    );
+    if (docUpdates) {
+      patch.document_updates = docUpdates;
+    }
+    return Object.keys(patch).length ? patch : undefined;
   };
 
   const openRejectConfirm = () => {
@@ -1212,7 +1262,12 @@ export const UniAuditModal: React.FC<UniAuditModalProps> = ({
 
     try {
 
-      const payload = action === 'reject' ? buildRejectPayload() : undefined;
+      const payload =
+        action === 'reject'
+          ? buildRejectPayload()
+          : action === 'approve'
+            ? buildApprovePayload()
+            : undefined;
       await onConfirm(reason.trim() || undefined, payload);
 
     } finally {
@@ -1431,6 +1486,15 @@ export const UniAuditModal: React.FC<UniAuditModalProps> = ({
 
             />
 
+          ) : null}
+
+          {flowStatus?.can_edit_during_approval && hasVisibleApprove ? (
+            <AuditInlineEditableFields
+              catalog={editableCatalog}
+              editableFields={flowStatus.editable_fields}
+              values={auditFieldValues}
+              onChange={setAuditFieldValues}
+            />
           ) : null}
 
           {nodeDecision && hasVisibleApprove ? (
@@ -1690,6 +1754,15 @@ export const UniAuditModal: React.FC<UniAuditModalProps> = ({
           <Typography.Text type="warning">{t('components.uniAudit.noPermission')}</Typography.Text>
 
         )}
+
+        {canExecute && action === 'approve' && flowStatus?.can_edit_during_approval ? (
+          <AuditInlineEditableFields
+            catalog={editableCatalog}
+            editableFields={flowStatus.editable_fields}
+            values={auditFieldValues}
+            onChange={setAuditFieldValues}
+          />
+        ) : null}
 
         {canExecute && action === 'reject' && (
           <>

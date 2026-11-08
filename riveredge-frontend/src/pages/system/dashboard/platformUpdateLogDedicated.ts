@@ -9,6 +9,28 @@ import type { PlatformUpdateLogEntry } from './platformUpdateLog';
 
 export const PLATFORM_UPDATE_LOG_DEDICATED: PlatformUpdateLogEntry[] = [
   {
+    id: 'haoligo-horizontal-injection-output-mold-invalid-badge-r01',
+    date: '2026-11-08',
+    type: 'feature',
+    scope: 'dedicated',
+    dedicatedAppCode: 'haoligo',
+    titleKey:
+      'pages.dashboard.updateLog.entries.haoligo-horizontal-injection-output-mold-invalid-badge-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.haoligo-horizontal-injection-output-mold-invalid-badge-r01.description',
+  },
+  {
+    id: 'haoligo-horizontal-injection-output-fuzzy-search-r01',
+    date: '2026-11-08',
+    type: 'fix',
+    scope: 'dedicated',
+    dedicatedAppCode: 'haoligo',
+    titleKey:
+      'pages.dashboard.updateLog.entries.haoligo-horizontal-injection-output-fuzzy-search-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.haoligo-horizontal-injection-output-fuzzy-search-r01.description',
+  },
+  {
     id: 'funide-oa-deliverables-menu-rename-r01',
     date: '2026-11-05',
     type: 'improvement',

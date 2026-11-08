@@ -1434,15 +1434,6 @@ const QuotationsPage: React.FC = () => {
             </Button>,
           );
         }
-        if (deletable) {
-          parts.push(
-            <ActionConfirmPopconfirm title={t('app.kuaizhizao.quotation.deleteModalTitle')} description={t('app.kuaizhizao.quotation.confirmDelete', { code: record.quotation_code })} onConfirm={() => executeDelete(record)}>
-              <Button {...rowActionKind('delete')} key="del" onClick={(e) => e.stopPropagation()}>
-              {t('common.delete')}
-            </Button>
-            </ActionConfirmPopconfirm>,
-          );
-        }
         parts.push(
           <UniWorkflowActions
             key="quotation-workflow"
@@ -4363,6 +4354,7 @@ const QuotationsPage: React.FC = () => {
           enableRowSelection={viewTypeState !== 'detailTable'}
           rowSelectionGetCheckboxProps={quotationRowSelectionGetCheckboxProps}
           showDeleteButton={viewTypeState !== 'detailTable'}
+          deleteButtonText={t('common.delete')}
           onDelete={handleBatchDelete}
           deleteButtonDisabled={!canToolbarBatchDelete}
           deleteConfirmTitle={(count) => t('app.kuaizhizao.quotation.confirmBatchDelete', { count })}

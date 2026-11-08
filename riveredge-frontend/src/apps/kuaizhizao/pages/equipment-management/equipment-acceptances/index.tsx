@@ -23,7 +23,6 @@ import { ListPageTemplate, FormModalTemplate, MODAL_CONFIG } from '../../../../.
 import { UniTable } from '../../../../../components/uni-table';
 import { UniTableStackedPrimaryCell } from '../../../../../components/uni-table/stackedPrimaryColumn';
 import { rowActionKind } from '../../../../../components/uni-action';
-import { ActionConfirmPopconfirm } from '../../../../../components/action-confirm';
 import { useResourcePermissions } from '../../../../../hooks/useResourcePermissions';
 import { useNewShortcut } from '../../../../../hooks/useNewShortcut';
 import { withSingleNewShortcutHint } from '../../../../../utils/globalNewShortcut';
@@ -442,16 +441,6 @@ const EquipmentAcceptancesPage: React.FC = () => {
                     {t(`${P}.action.reject`)}
                   </Button>
                 )}
-                {perms.canDelete && (record.status === '草稿' || record.status === '已驳回') && (
-                  <ActionConfirmPopconfirm
-                    title={t('common.deleteTitle')}
-                    onConfirm={() => record.id && void executeDelete([record.id])}
-                  >
-                    <Button {...rowActionKind('delete')} danger onClick={(e) => e.stopPropagation()}>
-                      {t('common.delete')}
-                    </Button>
-                  </ActionConfirmPopconfirm>
-                )}
               </>
             ),
           },
@@ -498,6 +487,7 @@ const EquipmentAcceptancesPage: React.FC = () => {
           createButtonText={withSingleNewShortcutHint(t(`${P}.create`))}
           onCreate={handleCreate}
           showDeleteButton={perms.canDelete}
+          deleteButtonText={t('common.delete')}
           deleteConfirmTitle={t('common.batchDeleteTitle')}
           deleteConfirmDescription={(count) => t('common.batchDeleteContent', { count })}
           onDelete={executeDelete}

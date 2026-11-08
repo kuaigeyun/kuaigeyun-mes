@@ -1354,8 +1354,8 @@ class ReportingService(AppBaseService[ReportingRecord]):
         """
         trigger_direct_inbound = False
         reporting_record_id_for_auto: Optional[int] = None
-        approval_instance_on_create = None
         post_commit_backflush = False
+
         post_commit_mold = False
         post_commit_qc = False
         created_reporting_record = None
@@ -1716,17 +1716,24 @@ class ReportingService(AppBaseService[ReportingRecord]):
             approved_at = None
             approved_by = None
             approved_by_name = None
-
-            if should_auto_approve and reporting_data.status == 'pending':
-                reporting_data.status = 'approved'
-                approved_at = resolve_business_datetime()
-                approved_by = reported_by
-                approved_by_name = recorder_name or reporting_data.worker_name or "自动审核"
-            elif reporting_data.status == "approved" and approved_at is None:
-                # 调用方直接落已审核时，补齐审核时间，确保后续质检自动建单能触发
+            # 保存只落草稿；免审/自动审在创建后走内部一次性提审生效
+            create_status = "draft"
+            create_review_status = "草稿"
+            if getattr(reporting_data, "status", None) == "approved":
+                # 调用方显式落已生效（系统路径）
+                create_status = "approved"
+                create_review_status = "审核通过"
                 approved_at = resolve_business_datetime()
                 approved_by = reported_by
                 approved_by_name = recorder_name or reporting_data.worker_name or "系统"
+            elif should_auto_approve:
+                create_status = "approved"
+                create_review_status = "审核通过"
+                approved_at = resolve_business_datetime()
+                approved_by = reported_by
+                approved_by_name = recorder_name or reporting_data.worker_name or "自动审核"
+            reporting_data.status = create_status
+
 
             # 关键主数据标识以后端查询结果为准，避免前端篡改编码/名称
             trusted_work_order_code = getattr(work_order, "code", None) or reporting_data.work_order_code
@@ -1783,7 +1790,8 @@ class ReportingService(AppBaseService[ReportingRecord]):
                 work_end_time=coerce_business_datetime_to_utc(
                     getattr(reporting_data, "work_end_time", None)
                 ),
-                status=reporting_data.status,
+                status=create_status,
+                review_status=create_review_status,
                 reported_at=reporting_data.reported_at,
                 remarks=reporting_data.remarks,
                 device_info=reporting_data.device_info,
@@ -1796,25 +1804,8 @@ class ReportingService(AppBaseService[ReportingRecord]):
                 approved_by_name=approved_by_name,
             )
 
-            if reporting_record.status == "pending" and reporting_audit_required:
-                from core.services.approval.audit_flow_guard import start_document_approval_or_raise
-
-                approval_instance_on_create = await start_document_approval_or_raise(
-                    tenant_id=tenant_id,
-                    user_id=reported_by,
-                    node_key="reporting_record",
-                    entity_type="reporting_record",
-                    entity_id=int(reporting_record.id),
-                    entity_uuid=str(reporting_record.uuid),
-                    title=f"报工审批: {trusted_work_order_code}",
-                    content=(
-                        f"工序: {trusted_operation_name}, "
-                        f"数量: {reporting_data.reported_quantity}"
-                    ),
-                    doc_label="报工记录",
-                )
-
             # 更新工单工序状态和进度（核心功能，新增）
+
             if work_order_operation.status == 'pending':
                 work_order_operation.status = 'in_progress'
                 work_order_operation.actual_start_date = work_order_operation.actual_start_date or resolve_business_datetime()
@@ -2087,17 +2078,6 @@ class ReportingService(AppBaseService[ReportingRecord]):
             )
         else:
             inbound_result = None
-
-        from core.services.approval.audit_flow_guard import approval_instance_finished_on_submit
-
-        if (
-            approval_instance_on_create
-            and approval_instance_finished_on_submit(approval_instance_on_create)
-            and reporting_record.status == "pending"
-        ):
-            return await self.approve_reporting_record(
-                tenant_id, reporting_record.id, reported_by, is_auto_approve=True
-            )
 
         await self._sync_pending_inbound_receipts_if_needed(
             tenant_id=tenant_id,
@@ -2609,8 +2589,10 @@ class ReportingService(AppBaseService[ReportingRecord]):
             if not record:
                 raise NotFoundError(f"报工记录不存在: {record_id}")
 
-            if record.status != 'pending':
-                raise ValidationError("只能审核待审核状态的报工记录")
+            assert_reporting_record_capability(
+                record,
+                "approve" if not rejection_reason else "reject",
+            )
 
             audit_required = await BusinessConfigService().check_audit_required(
                 tenant_id, "reporting_record"
@@ -2640,7 +2622,8 @@ class ReportingService(AppBaseService[ReportingRecord]):
                 raise ValidationError("驳回原因不能为空")
 
             if rejection_reason:
-                record.status = 'rejected'
+                record.status = 'draft'
+                record.review_status = '审核驳回'
                 record.rejection_reason = str(rejection_reason).strip()
             else:
                 # 人工审核：报工人 / 录入人 / 小组成员不可自审通过；关审自动通过不拦截
@@ -2677,6 +2660,7 @@ class ReportingService(AppBaseService[ReportingRecord]):
                             "报工人/录入人或小组成员不能审核通过自己的报工记录"
                         )
                 record.status = 'approved'
+                record.review_status = '审核通过'
                 # 状态切回通过时，清理历史驳回原因，避免脏字段残留
                 record.rejection_reason = None
 
@@ -2833,6 +2817,7 @@ class ReportingService(AppBaseService[ReportingRecord]):
 
             # 更新记录状态：一律草稿，须重新提交再审
             record.status = 'draft'
+            record.review_status = '草稿'
             record.approved_at = None
             record.approved_by = None
             record.approved_by_name = None
@@ -2867,6 +2852,7 @@ class ReportingService(AppBaseService[ReportingRecord]):
                 )
                 if restore and restore.status == "draft":
                     restore.status = "approved"
+                    restore.review_status = "审核通过"
                     restore.approved_at = prev_approved_at
                     restore.approved_by = prev_approved_by
                     restore.approved_by_name = prev_approved_by_name
@@ -2883,24 +2869,77 @@ class ReportingService(AppBaseService[ReportingRecord]):
         logger.info(f"撤回报工审核成功：报工记录ID {record_id}，操作人 {revoked_by}")
         return response
 
+    async def commit_reporting_record(
+        self,
+        tenant_id: int,
+        record_id: int,
+        submitted_by: int,
+    ) -> ReportingRecordResponse:
+        """草稿/已驳回 → 已提交（review_status=SUBMITTED）。页面「提交」走此方法。"""
+        from apps.kuaizhizao.constants import DocumentStatus, is_submitted_status
+
+        record = await ReportingRecord.get_or_none(id=record_id, tenant_id=tenant_id)
+        if not record:
+            raise NotFoundError(f"报工记录不存在: {record_id}")
+        if is_submitted_status(record.review_status):
+            return ReportingRecordResponse.model_validate(record)
+        assert_reporting_record_capability(record, "submit")
+        record.review_status = DocumentStatus.SUBMITTED
+        record.rejection_reason = None
+        await record.save()
+        return ReportingRecordResponse.model_validate(record)
+
+    async def submit_reporting_record_for_review(
+        self,
+        tenant_id: int,
+        record_id: int,
+        submitted_by: int,
+    ) -> ReportingRecordResponse:
+        """仅已提交可提交审核。"""
+        from apps.kuaizhizao.constants import is_submitted_status
+
+        record = await ReportingRecord.get_or_none(id=record_id, tenant_id=tenant_id)
+        if not record:
+            raise NotFoundError(f"报工记录不存在: {record_id}")
+        if not is_submitted_status(record.review_status):
+            raise BusinessLogicError("请先提交报工记录，再提交审核")
+        return await self._enter_reporting_record_review(
+            tenant_id, record_id, submitted_by, record
+        )
+
     async def submit_reporting_record(
         self,
         tenant_id: int,
         record_id: int,
         submitted_by: int,
     ) -> ReportingRecordResponse:
-        """草稿/驳回报工重新提交审核并启动审批流。"""
+        """内部一键：草稿直接进入待审核或免审通过。页面提交走 commit。"""
         record = await ReportingRecord.get_or_none(id=record_id, tenant_id=tenant_id)
         if not record:
             raise NotFoundError(f"报工记录不存在: {record_id}")
-        assert_reporting_record_capability(record, "submit")
+        status = str(record.status or "").strip()
+        if status not in ("draft", "草稿"):
+            raise BusinessLogicError(f"当前状态不可提交审核: {status or '-'}")
+        return await self._enter_reporting_record_review(
+            tenant_id, record_id, submitted_by, record
+        )
+
+    async def _enter_reporting_record_review(
+        self,
+        tenant_id: int,
+        record_id: int,
+        submitted_by: int,
+        record: ReportingRecord,
+    ) -> ReportingRecordResponse:
+        review = str(record.review_status or "").strip()
+        if review == "待审核":
+            return ReportingRecordResponse.model_validate(record)
 
         audit_required = await BusinessConfigService().check_audit_required(
             tenant_id, "reporting_record"
         )
         if not audit_required:
-            # 关审：draft/rejected → pending → approved（对齐 audit_transition 自动审）
-            record.status = "pending"
+            record.review_status = "待审核"
             record.rejection_reason = None
             await record.save()
             return await self.approve_reporting_record(
@@ -2929,7 +2968,7 @@ class ReportingService(AppBaseService[ReportingRecord]):
             ),
             doc_label="报工记录",
         )
-        record.status = "pending"
+        record.review_status = "待审核"
         record.rejection_reason = None
         await record.save()
         if approval_instance_finished_on_submit(instance):
@@ -2939,6 +2978,40 @@ class ReportingService(AppBaseService[ReportingRecord]):
                 submitted_by,
                 is_auto_approve=True,
             )
+        return ReportingRecordResponse.model_validate(record)
+
+    async def withdraw_reporting_submit(
+        self,
+        tenant_id: int,
+        record_id: int,
+        operator_id: int,
+    ) -> ReportingRecordResponse:
+        """撤销提交（SUBMITTED→草稿）或撤回审核（待审核→SUBMITTED）。"""
+        from apps.kuaizhizao.constants import DocumentStatus, is_submitted_status
+
+        record = await ReportingRecord.get_or_none(id=record_id, tenant_id=tenant_id)
+        if not record:
+            raise NotFoundError(f"报工记录不存在: {record_id}")
+        assert_reporting_record_capability(record, "withdraw_submit")
+
+        if is_submitted_status(record.review_status):
+            record.review_status = "草稿"
+            await record.save()
+            return ReportingRecordResponse.model_validate(record)
+
+        from core.services.approval.approval_instance_service import ApprovalInstanceService
+
+        cancelled = await ApprovalInstanceService.cancel_approval(
+            tenant_id=tenant_id,
+            entity_type="reporting_record",
+            entity_id=record_id,
+            operator_id=operator_id,
+        )
+        if not cancelled:
+            raise BusinessLogicError("撤回失败：无法取消审批流程，请重试")
+        record.review_status = DocumentStatus.SUBMITTED
+        record.rejection_reason = None
+        await record.save()
         return ReportingRecordResponse.model_validate(record)
 
     async def batch_revoke_reporting_approval(

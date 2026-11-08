@@ -194,23 +194,12 @@ const CorrectiveActionsPage: React.FC = () => {
                   {t('app.kuaizhizao.quality.qms.actions.closeCa')}
                 </Button>
               ) : null,
-              canDelete && row.status !== 'closed' ? (
-                <Button
-                  key="delete"
-                  {...rowActionKind('delete')}
-                  onClick={async () => {
-                    await qualityQmsApi.correctiveActions.delete(row.id);
-                    messageApi.success(t('common.deleteSuccess'));
-                    actionRef.current?.reload();
-                  }}
-                />
-              ) : null,
             ],
           },
         ],
         GLOBAL_DOC_LIST_FIELD_RANK,
       ),
-    [canClose, canDelete, canUpdate, messageApi, sourceEnum, statusEnum, t],
+    [canClose, canUpdate, messageApi, sourceEnum, statusEnum, t],
   );
 
   return (
@@ -238,6 +227,7 @@ const CorrectiveActionsPage: React.FC = () => {
           }
           enableRowSelection={canDelete}
           showDeleteButton={canDelete}
+          deleteButtonText={t('common.delete')}
           onTableDataChange={(rows) => {
             tableRowsRef.current = rows;
           }}

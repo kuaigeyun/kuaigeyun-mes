@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 
-import { App, Button, Popconfirm } from 'antd';
+import { App, Button } from 'antd';
 
 import type { ActionType, ProColumns, ProFormInstance } from '@ant-design/pro-components';
 
@@ -213,15 +213,6 @@ const NodeReportsPage: React.FC = () => {
     (keys: React.Key[]) =>
       tableRowsRef.current.filter((row) => row.id != null && keys.includes(row.id)),
     [],
-  );
-
-  const confirmDeleteRow = useCallback(
-    async (record: DeliveryNodeReport) => {
-      await deliveryNodeReportApi.delete(record.id);
-      message.success(t('common.deleted'));
-      actionRef.current?.reload();
-    },
-    [message, t],
   );
 
   const handleBatchDelete = useCallback(
@@ -504,27 +495,6 @@ const NodeReportsPage: React.FC = () => {
 
           }
 
-          if (r.status === 'draft' && perms.canDelete) {
-
-            parts.push(
-              <Popconfirm
-                key="delete"
-                title={t('app.kuaizhizao.deliveryProject.deleteReportConfirm')}
-                onConfirm={(e) => {
-                  e?.stopPropagation();
-                  void confirmDeleteRow(r);
-                }}
-                onCancel={(e) => e?.stopPropagation()}
-              >
-                <Button
-                  {...rowActionKind('delete')}
-                  onClick={(e) => e.stopPropagation()}
-                />
-              </Popconfirm>,
-            );
-
-          }
-
           return parts;
 
         },
@@ -606,6 +576,8 @@ const NodeReportsPage: React.FC = () => {
           createButtonText={t('app.kuaizhizao.deliveryProject.createReport') + NEW_SHORTCUT_HINT}
 
           showDeleteButton={perms.canDelete}
+
+          deleteButtonText={t('common.delete')}
 
           onDelete={handleBatchDelete}
 

@@ -1022,21 +1022,6 @@ const ReceiptNoticesPage: React.FC = () => {
               </Button>
             );
           }
-          if (record.capabilities?.delete?.allowed === true) {
-            parts.push(
-              <Button {...rowActionKind('delete')}
-                key="del"
-                type="link"
-                size="small"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  handleDelete(record);
-                }}
-              >
-                {t('common.delete')}
-              </Button>
-            );
-          }
           if (record.capabilities?.withdraw?.allowed === true) {
             parts.push(
               <Button {...rowActionKind('revoke')}

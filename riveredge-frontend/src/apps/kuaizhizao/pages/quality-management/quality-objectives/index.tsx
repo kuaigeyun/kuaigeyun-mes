@@ -206,23 +206,12 @@ const QualityObjectivesPage: React.FC = () => {
                   }}
                 />
               ) : null,
-              canDelete && row.status === 'draft' ? (
-                <Button
-                  key="delete"
-                  {...rowActionKind('delete')}
-                  onClick={async () => {
-                    await qualityQmsApi.qualityObjectives.delete(row.id);
-                    messageApi.success(t('common.deleteSuccess'));
-                    actionRef.current?.reload();
-                  }}
-                />
-              ) : null,
             ],
           },
         ],
         GLOBAL_DOC_LIST_FIELD_RANK,
       ),
-    [canDelete, canUpdate, messageApi, statusEnum, t],
+    [canUpdate, statusEnum, t],
   );
 
   return (
@@ -250,6 +239,7 @@ const QualityObjectivesPage: React.FC = () => {
           }
           enableRowSelection={canDelete}
           showDeleteButton={canDelete}
+          deleteButtonText={t('common.delete')}
           onTableDataChange={(rows) => {
             tableRowsRef.current = rows;
           }}

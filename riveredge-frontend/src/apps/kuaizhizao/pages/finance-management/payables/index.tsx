@@ -1198,23 +1198,6 @@ const PayableList: React.FC = () => {
                         />,
                     );
                 }
-                if (canCorrectPayableRow(record) && payablePerms.canDelete) {
-                    acts.push(
-                        <ActionConfirmPopconfirm
-                            key="del-pc"
-                            title={t(`${P}.deleteTitle`)}
-                            description={t(`${P}.deleteContent`, { code: record.payable_code })}
-                            okType="danger"
-                            onConfirm={() => executeDeleteOne(record)}
-                        >
-                            <Button
-                                key="del"
-                                {...rowActionKind('delete')}
-                                onClick={(e) => e.stopPropagation()}
-                            />
-                        </ActionConfirmPopconfirm>,
-                    );
-                }
                 return acts;
             },
         },

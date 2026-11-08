@@ -58,6 +58,7 @@ import {
   QuestionCircleOutlined,
 } from '@ant-design/icons';
 import { UniTable } from '../../../../../components/uni-table';
+import { UniPullCreateToolbar } from '../../../../../components/uni-pull';
 import { buildUniPushMenuItems, UniPushToolbarButton } from '../../../../../components/uni-push';
 import {
   UniTableStackedPrimaryCell,
@@ -252,13 +253,17 @@ const DemandManagementPage: React.FC = () => {
   // 需求计划页仅管理手工需求计划（demand_plan）
   const demandType = 'demand_plan' as const;
   const [selectedRowKeys, setSelectedRowKeys] = useState<React.Key[]>([]);
+  const [createPlanSeed, setCreatePlanSeed] = useState<Record<string, unknown> | undefined>(undefined);
   const [pushPreviewOpen, setPushPreviewOpen] = useState(false);
   const [pushPreviewLoading, setPushPreviewLoading] = useState(false);
   const [pushPreviewConfirming, setPushPreviewConfirming] = useState(false);
   const [pushPreviewData, setPushPreviewData] = useState<DemandPushPreviewResponse | null>(null);
   const [pushPreviewDemandId, setPushPreviewDemandId] = useState<number | null>(null);
   const [pushSelectedItemIds, setPushSelectedItemIds] = useState<number[]>([]);
-  useNewShortcut(() => setCreatePlanModalVisible(true));
+  useNewShortcut(() => {
+    setCreatePlanSeed(undefined);
+    setCreatePlanModalVisible(true);
+  });
 
   const selectedDemandsForBatch = useMemo(
     () =>
@@ -317,6 +322,7 @@ const DemandManagementPage: React.FC = () => {
       }
       messageApi.success(t('app.kuaizhizao.demandManagement.planCreated'));
       setCreatePlanModalVisible(false);
+      setCreatePlanSeed(undefined);
       createPlanFormRef.current?.resetFields();
       resetDemandFormFieldValues();
       invalidateStatistics();
@@ -326,6 +332,42 @@ const DemandManagementPage: React.FC = () => {
     } finally {
       setCreatePlanLoading(false);
     }
+  };
+
+  const handleCopySelectedDemandPlan = async () => {
+    const source = selectedDemandsForBatch.length === 1 ? selectedDemandsForBatch[0] : null;
+    if (source?.id == null) {
+      messageApi.warning(t('app.kuaizhizao.demandManagement.selectToCopy'));
+      return;
+    }
+    try {
+      const data = await getDemand(Number(source.id), true, false);
+      setCreatePlanSeed({
+        demand_name: data.demand_name,
+        business_mode: data.business_mode || 'MTS',
+        priority: data.priority ?? 5,
+        start_date: dayjs(),
+        end_date: data.end_date ? dayjs(data.end_date) : undefined,
+        notes: data.notes,
+        items: (data.items || []).map((it) => ({
+          material_id: it.material_id,
+          material_code: it.material_code,
+          material_name: it.material_name,
+          material_unit: it.material_unit || 'PCS',
+          ...pickDocumentLineDualQuantityFields(it as Record<string, unknown>),
+          required_quantity: Number(it.required_quantity) || 0,
+          delivery_date: it.delivery_date ? dayjs(it.delivery_date) : undefined,
+        })),
+      });
+      setCreatePlanModalVisible(true);
+    } catch (error: unknown) {
+      messageApi.error(getApiErrorMessage(error, t('app.kuaizhizao.demandManagement.detailFailed')));
+    }
+  };
+
+  const openCreateDemandPlan = () => {
+    setCreatePlanSeed(undefined);
+    setCreatePlanModalVisible(true);
   };
 
   const handleEdit = async (keys: React.Key[]) => {
@@ -421,7 +463,8 @@ const DemandManagementPage: React.FC = () => {
       messageApi.success(t('app.kuaizhizao.demandManagement.deleteSuccess', { count: successCount }));
       invalidateStatistics();
       actionRef.current?.reload();
-      setSelectedRowKeys((prev) => prev.filter((pk) => !allowedKeys.includes(pk)));
+      const deletedIdSet = new Set(deletable.map((row) => Number(row.id)));
+      setSelectedRowKeys((prev) => prev.filter((pk) => !deletedIdSet.has(Number(pk))));
     }
     if (errors.length > 0) {
       messageApi.error(
@@ -917,8 +960,6 @@ const DemandManagementPage: React.FC = () => {
       hideInSearch: true,
       render: (_, record) => {
         const canEdit = isDemandDraft(record) || isDemandPendingReview(record);
-        const canDelete =
-          demandPerms.canDelete && record.capabilities?.delete?.allowed === true;
         const parts: React.ReactNode[] = [
           <Button {...rowActionKind('read')}
             key="detail"
@@ -943,57 +984,6 @@ const DemandManagementPage: React.FC = () => {
             </Button>
           );
         }
-        if (canDelete) {
-          parts.push(
-            <Button {...rowActionKind('delete')}
-              key="del"
-              type="link"
-              size="small"
-              danger
-              icon={<DeleteOutlined />}
-              onClick={() => handleDelete([record.id!])}
-            >
-              {t('common.delete')}
-            </Button>
-          );
-        }
-        if (demandCanWithdrawComputation(record)) {
-          parts.push(
-            <ActionConfirmPopconfirm title={t('app.kuaizhizao.demandManagement.withdrawTitle')} description={t('app.kuaizhizao.demandManagement.withdrawConfirm')} onConfirm={() => executeWithdrawFromComputation(record.id!)}>
-              <Button {...rowActionKind('revoke')}
-              key="withdraw-push"
-              type="link"
-              size="small"
-              icon={<RollbackOutlined />}
-              onClick={(e) => e.stopPropagation()}
-            >
-              {t('app.kuaizhizao.demandManagement.withdrawPush')}
-            </Button>
-            </ActionConfirmPopconfirm>
-          );
-        }
-        parts.push(
-          <UniWorkflowActions {...rowActionKind('skip')}
-            key="workflow-actions"
-            record={record}
-            entityName={t('app.kuaizhizao.demandManagement.entityName')}
-            {...DEMAND_WORKFLOW_PROPS}
-            theme="link"
-            size="small"
-            onSuccess={() => {
-              invalidateStatistics();
-    actionRef.current?.reload();
-              if (drawerVisible && currentDemand?.id === record.id && record.id != null) {
-                void getDemand(record.id, true, false)
-                  .then((updated) => {
-                    setCurrentDemand(updated);
-                    setDemandTrackingRefreshKey((k) => k + 1);
-                  })
-                  .catch(() => {});
-              }
-            }}
-          />
-        );
         return parts;
       },
     },
@@ -1001,16 +991,10 @@ const DemandManagementPage: React.FC = () => {
   }, [
     t,
     formatDemandTypeLabel,
-    handleDelete,
     handleDetail,
     handleEdit,
-    demandCanWithdrawComputation,
-    executeWithdrawFromComputation,
     demandAuditColumn,
     demandPlanLifecycleValueEnum,
-    drawerVisible,
-    currentDemand?.id,
-    demandPerms.canDelete,
     generateDemandCustomFieldColumns,
   ]);
 
@@ -1211,14 +1195,21 @@ const DemandManagementPage: React.FC = () => {
           selectedRowKeys={selectedRowKeys}
           showCreateButton={false}
           toolBarRender={() => [
-            <Button
+            <UniPullCreateToolbar
               key="create-demand-plan"
-              type="primary"
-              icon={<PlusOutlined />}
-              onClick={() => setCreatePlanModalVisible(true)}
-            >
-              {createPlanButtonLabel}
-            </Button>,
+              compactKey="create-demand-plan"
+              createIcon={<PlusOutlined />}
+              createLabel={createPlanButtonLabel}
+              onCreate={openCreateDemandPlan}
+              menuItems={[
+                {
+                  key: 'copy-selected',
+                  label: t('app.kuaizhizao.demandManagement.copySelectedCreate'),
+                  disabled: selectedDemandsForBatch.length !== 1,
+                  onClick: () => void handleCopySelectedDemandPlan(),
+                },
+              ]}
+            />,
             <UniPushToolbarButton
               key={`demand-toolbar-push-${selectedDemandForPush?.id ?? 'none'}`}
               menuItems={demandToolbarPushMenuItems}
@@ -1246,6 +1237,7 @@ const DemandManagementPage: React.FC = () => {
           ]}
           showEditButton={false}
           showDeleteButton={true}
+          deleteButtonText={t('common.delete')}
           onDelete={handleDelete}
           toolBarActionsAfterDelete={[]}
           showImportButton={false}
@@ -1281,10 +1273,12 @@ const DemandManagementPage: React.FC = () => {
 
       {/* 新建计划：FormModalTemplate + 两栏表头 + 销售订单式明细 Table */}
       <FormModalTemplate
+        key={createPlanSeed ? 'create-demand-plan-copy' : 'create-demand-plan'}
         title={t('app.kuaizhizao.demandManagement.createPlanTitle')}
         open={createPlanModalVisible}
         onClose={() => {
           setCreatePlanModalVisible(false);
+          setCreatePlanSeed(undefined);
           createPlanFormRef.current?.resetFields();
           resetDemandFormFieldValues();
         }}
@@ -1294,7 +1288,9 @@ const DemandManagementPage: React.FC = () => {
         width={MODAL_CONFIG.LARGE_WIDTH}
         loading={createPlanLoading}
         grid={false}
-        initialValues={{ business_mode: 'MTS', priority: 5, items: [] }}
+        initialValues={
+          createPlanSeed || { business_mode: 'MTS', priority: 5, items: [] }
+        }
       >
         <Row gutter={16}>
           <Col span={24}>

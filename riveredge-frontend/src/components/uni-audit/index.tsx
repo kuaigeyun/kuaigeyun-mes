@@ -78,7 +78,9 @@ function inferAuditNodeKey(apiPrefix?: string): string {
   if (prefix.includes('/quality/process-inspection')) return 'process_inspection';
   if (prefix.includes('/quality/finished-goods-inspection')) return 'finished_goods_inspection';
   if (prefix.includes('/productions/reporting') || prefix.includes('/reporting')) return 'reporting_record';
+  if (prefix.includes('/rework-orders') || prefix.includes('/rework')) return 'rework_order';
   if (prefix.includes('/demands')) return 'demand';
+
   if (prefix.includes('/quotation')) return 'quotation';
   if (prefix.includes('/shipment-notices')) return 'shipment_notice';
   if (prefix.includes('/payment-applications')) return 'payment_application';
@@ -131,8 +133,10 @@ function inferResourceByNodeKey(nodeKey?: string): string {
     purchase_inquiry: 'kuaizhizao:purchase-inquiry',
     purchase_order_change: 'kuaizhizao:purchase-order-change',
     demand: 'kuaizhizao:demand',
-    reporting_record: 'kuaizhizao:reporting-record',
+    reporting_record: 'kuaizhizao:production-execution-reporting',
+    rework_order: 'kuaizhizao:rework-order',
     quotation: 'kuaizhizao:quotation',
+
     incoming_inspection: 'kuaizhizao:incoming-inspection',
     process_inspection: 'kuaizhizao:process-inspection',
     finished_goods_inspection: 'kuaizhizao:finished-goods-inspection',
@@ -388,6 +392,8 @@ export const UniAuditActions: React.FC<UniAuditActionsProps> = ({
     || resolvedEntityType === 'sales_delivery'
     || resolvedEntityType === 'purchase_arrival_delay'
     || resolvedEntityType === 'work_order'
+    || resolvedEntityType === 'reporting_record'
+    || resolvedEntityType === 'rework_order'
     || resolvedEntityType === 'receivable'
     || resolvedEntityType === 'payable'
     || resolvedEntityType === 'receipt'
@@ -585,6 +591,8 @@ export const UniAuditActions: React.FC<UniAuditActionsProps> = ({
       || resolvedEntityType === 'sales_delivery'
       || resolvedEntityType === 'purchase_arrival_delay'
       || resolvedEntityType === 'work_order'
+      || resolvedEntityType === 'reporting_record'
+      || resolvedEntityType === 'rework_order'
       || resolvedEntityType === 'receivable'
       || resolvedEntityType === 'payable'
       || resolvedEntityType === 'receipt'

@@ -137,6 +137,18 @@ def normalize_node_data(node_type: str, data: Optional[Dict[str, Any]]) -> Dict[
                     out["managerLevel"] = level
                 out.pop("manager_level", None)
             out.setdefault("allowEditDuringApproval", bool(out.get("allowEditDuringApproval", False)))
+            if not out.get("allowEditDuringApproval"):
+                out.pop("editableFields", None)
+            else:
+                raw_editable = out.get("editableFields")
+                if raw_editable == "*" or raw_editable == ["*"]:
+                    out["editableFields"] = "*"
+                elif isinstance(raw_editable, list):
+                    out["editableFields"] = [
+                        str(x).strip() for x in raw_editable if str(x).strip() and str(x) != "*"
+                    ]
+                elif raw_editable is not None:
+                    out.pop("editableFields", None)
             out.setdefault("refreshContextOnEdit", bool(out.get("refreshContextOnEdit", True)))
             out.setdefault("allowTransfer", bool(out.get("allowTransfer", False)))
             out.setdefault("allowAddSign", bool(out.get("allowAddSign", False)))

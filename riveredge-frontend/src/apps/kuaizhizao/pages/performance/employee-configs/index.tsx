@@ -274,17 +274,6 @@ const EmployeeConfigsPage: React.FC = () => {
               <Button key="edit" {...rowActionKind('update')} onClick={() => handleEdit(record)} />,
             );
           }
-          if (configPerms.canDelete) {
-            parts.push(
-              <Popconfirm
-                key="delete"
-                title={t('app.kuaizhizao.performance.employeeConfigs.messages.deleteConfirm')}
-                onConfirm={() => handleDelete(record)}
-              >
-                <Button {...rowActionKind('delete')} />
-              </Popconfirm>,
-            );
-          }
           return parts;
         },
       },
@@ -300,7 +289,7 @@ const EmployeeConfigsPage: React.FC = () => {
           actionRef={actionRef}
           rowKey="id"
           columns={columns}
-          columnPersistenceId="apps.kuaizhizao.pages.performance.employee-configs.v4"
+          columnPersistenceId="apps.kuaizhizao.pages.performance.employee-configs.v5"
         viewTypes={['table', 'help']}
           helpViewConfig={buildListPageHelpViewConfig('kuaizhizao.employeeConfigs')}
           showAdvancedSearch
@@ -325,6 +314,7 @@ const EmployeeConfigsPage: React.FC = () => {
           }}
           enableRowSelection={configPerms.canDelete}
           showDeleteButton={configPerms.canDelete}
+          deleteButtonText={t('common.delete')}
           onDelete={async (keys) => {
             try {
               for (const id of keys) {

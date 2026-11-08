@@ -615,9 +615,6 @@ const CustomerFollowUpsPage: React.FC = () => {
           <Button {...rowActionKind('read')} key="d" onClick={() => handleDetail(record.id)} />,
           <Button {...rowActionKind('update')} key="e" onClick={() => openEdit(record)} />,
           <Button {...rowActionAddFollowUpFromDocument('create')} key="nf" onClick={() => openCreateFromRow(record)} />,
-          <ActionConfirmPopconfirm title={t('app.kuaizhizao.customerFollowUp.deleteConfirm')} onConfirm={() => executeDelete(record)}>
-              <Button {...rowActionKind('delete')} key="del" onClick={(e) => e.stopPropagation()} />
-            </ActionConfirmPopconfirm>,
         ];
         return parts;
       },
@@ -683,6 +680,7 @@ const CustomerFollowUpsPage: React.FC = () => {
             </Button>,
           ]}
           showDeleteButton
+          deleteButtonText={t('common.delete')}
           onDelete={handleBatchDelete}
           deleteConfirmTitle={(count) => t('common.confirmBatchDeleteContent', { count })}
           request={async (params, sort, _filter, searchFormValues) => {

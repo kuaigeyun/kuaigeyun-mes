@@ -11,7 +11,7 @@ import React, { useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useInvalidateMenuBadgeCounts } from '../../../../../hooks/useInvalidateMenuBadgeCounts';
 import { ActionType, ProColumns, ProDescriptionsItemProps, ProForm, ProFormText, ProFormSelect, ProFormSwitch, ProFormDigit, ProFormTextArea } from '@ant-design/pro-components';
-import { App, Tag, Button, Space, Popconfirm, Modal, Typography, Descriptions } from 'antd';
+import { App, Tag, Button, Space, Modal, Typography, Descriptions } from 'antd';
 import { EditOutlined, DeleteOutlined, PlusOutlined, EyeOutlined } from '@ant-design/icons';
 import { UniTable } from '../../../../../components/uni-table';
 import { ListPageTemplate, FormModalTemplate, DetailDrawerTemplate,   useDetailDrawerDescriptionItems, MODAL_CONFIG, DRAWER_CONFIG } from '../../../../../components/layout-templates';
@@ -120,22 +120,6 @@ const BarcodeMappingRulesPage: React.FC = () => {
         });
       } catch (error) {
         messageApi.error(t('app.kuaizhizao.barcodeMapping.loadDetailFailed'));
-      }
-    }
-  };
-
-  /**
-   * 处理删除
-   */
-  const handleDelete = async (record: BarcodeMappingRule) => {
-    if (record.id) {
-      try {
-        await warehouseApi.barcodeMappingRule.delete(record.id.toString());
-        messageApi.success(t('app.kuaizhizao.warehouseCommon.deleteSuccess', { count: 1 }));
-        invalidateMenuBadgeCounts();
-    actionRef.current?.reload();
-      } catch (error) {
-        messageApi.error(t('common.deleteFailed'));
       }
     }
   };
@@ -273,14 +257,6 @@ const BarcodeMappingRulesPage: React.FC = () => {
         <Space>
           <Button {...rowActionKind('read')} onClick={() => handleDetail(record)} />
           <Button {...rowActionKind('update')} onClick={() => handleEdit(record)} />
-          <Popconfirm
-            title={t('app.kuaizhizao.barcodeMapping.deleteConfirm')}
-            onConfirm={() => handleDelete(record)}
-            okText={t('common.confirm')}
-            cancelText={t('common.cancel')}
-          >
-            <Button {...rowActionKind('delete')} />
-          </Popconfirm>
         </Space>
       ),
     },
@@ -368,7 +344,7 @@ const BarcodeMappingRulesPage: React.FC = () => {
         actionRef={actionRef}
         rowKey="id"
         columns={alignProColumns(columns, WAREHOUSE_DOC_LIST_FIELD_RANK)}
-        columnPersistenceId="apps.kuaizhizao.pages.warehouse-management.barcode-mapping-rules-width-v2"
+        columnPersistenceId="apps.kuaizhizao.pages.warehouse-management.barcode-mapping-rules-width-v3"
         viewTypes={['table', 'help']}
           helpViewConfig={buildListPageHelpViewConfig('kuaizhizao.barcodeMappingRules')}
         showCreateButton={true}
@@ -376,6 +352,7 @@ const BarcodeMappingRulesPage: React.FC = () => {
         onCreate={handleCreate}
         enableRowSelection={true}
         showDeleteButton={true}
+        deleteButtonText={t('common.delete')}
         onDelete={async (keys) => {
           try {
             for (const id of keys) {

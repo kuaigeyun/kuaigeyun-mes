@@ -8297,6 +8297,7 @@ export default {
   'app.haoligo.horizontalInjectionOutput.moldCode': '模具号',
   'app.haoligo.horizontalInjectionOutput.moldCodeSelectPh': '请搜索并选择模具台账中的模具',
   'app.haoligo.horizontalInjectionOutput.moldCodeRequired': '请选择模具号',
+  'app.haoligo.horizontalInjectionOutput.moldCodeInvalid': '模具号有误',
   'app.haoligo.horizontalInjectionOutput.moldLedgerReadRequired': '无模具台账查看权限，无法选择模具',
   'app.haoligo.horizontalInjectionOutput.printSheetCount': '打印张数',
   'app.haoligo.horizontalInjectionOutput.inputQty': '本批投入总数',
@@ -9541,9 +9542,17 @@ export default {
   'app.kuaizhizao.workReporting.colReviewStatus': '审核状态',
   'app.kuaizhizao.workReporting.lifecycleRecorded': '已报工',
   'app.kuaizhizao.workReporting.statusPending': '待审核',
+  'app.kuaizhizao.workReporting.statusDraft': '草稿',
   'app.kuaizhizao.workReporting.statusApproved': '已审核',
   'app.kuaizhizao.workReporting.statusRejected': '已驳回',
+  'app.kuaizhizao.workReporting.copySelectedCreate': '复制选中单据新建',
+  'app.kuaizhizao.workReporting.toolbar.withdrawSubmit': '撤销提交',
+  'app.kuaizhizao.workReporting.toolbar.submitReview': '提交审核',
+  'app.kuaizhizao.workReporting.toolbar.submitReviewNotAllowed': '请先提交报工记录，再提交审核',
+  'app.kuaizhizao.workReporting.toolbar.withdrawReview': '撤回审核',
+  'app.kuaizhizao.workReporting.toolbar.revoke': '反审核',
   'app.kuaizhizao.workReporting.colApprovedAt': '审核时间',
+
   'app.kuaizhizao.workReporting.colApprovedBy': '审核人',
   'app.kuaizhizao.workReporting.colRejectionReason': '驳回原因',
   'app.kuaizhizao.workReporting.formWorkOrder': '工单',
@@ -9805,7 +9814,15 @@ export default {
   'app.kuaizhizao.supplierEval.summaryNoGrade': '暂无等级数据',
   'app.kuaizhizao.reworkOrder.title': '返工单',
   'app.kuaizhizao.reworkOrder.createButton': '新建返工工单',
+  'app.kuaizhizao.reworkOrder.copySelectedCreate': '复制选中单据新建',
+  'app.kuaizhizao.reworkOrder.copyNeedsWorkOrder': '选中返工单未关联原工单，无法复制新建',
+  'app.kuaizhizao.reworkOrder.toolbar.withdrawSubmit': '撤销提交',
+  'app.kuaizhizao.reworkOrder.toolbar.submitReview': '提交审核',
+  'app.kuaizhizao.reworkOrder.toolbar.submitReviewNotAllowed': '请先提交返工单，再提交审核',
+  'app.kuaizhizao.reworkOrder.toolbar.withdrawReview': '撤回审核',
+  'app.kuaizhizao.reworkOrder.toolbar.revoke': '反审核',
   'app.kuaizhizao.reworkOrder.createModalTitle': '新建返工单',
+
   'app.kuaizhizao.reworkOrder.editModalTitle': '编辑返工单',
   'app.kuaizhizao.reworkOrder.detailTitle': '返工单详情',
   'app.kuaizhizao.reworkOrder.reportModalTitle': '返工报工',
@@ -10089,6 +10106,10 @@ export default {
   'app.kuaizhizao.outsourceManagement.settlement.linesRequired': '请至少添加一条结算明细',
   'app.kuaizhizao.outsourceManagement.settlement.selectReceipt': '选择委外收货单',
   'app.kuaizhizao.outsourceManagement.settlement.settleableQty': '可结 {{qty}}',
+  'app.kuaizhizao.outsourceManagement.settlement.confirmBatchDelete': '确定删除选中的 {{count}} 张委外结算单吗？',
+  'app.kuaizhizao.outsourceManagement.settlement.batchDeleteNoneDeletable': '所选结算单均不可删除，仅草稿可删',
+  'app.kuaizhizao.outsourceManagement.settlement.batchDeletePartial': '已跳过不可删除的结算单，仅删除草稿',
+  'app.kuaizhizao.outsourceManagement.settlement.batchDeleteSuccess': '已删除 {{count}} 张委外结算单',
   'app.kuaizhizao.outsourceManagement.settlement.submitSuccess': '已提交审核',
   'app.kuaizhizao.outsourceManagement.settlement.auditSuccess': '审核通过',
   'app.kuaizhizao.outsourceManagement.settlement.rejectTitle': '驳回委外结算单',
@@ -17542,10 +17563,19 @@ export default {
   'app.kuaizhizao.purchaseReturn.pull.receiptSourceDocPlaceholder': '按采购入库单筛选',
   'app.kuaizhizao.purchaseReturn.pull.receiptDateColumn': '入库日期',
   'app.kuaizhizao.warehouseInbound.action.pushPurchaseReturn': '下推采购退货',
+  'app.kuaizhizao.warehouseInbound.push.noActions': '当前采购入库单无可下推操作',
+  'app.kuaizhizao.warehouseInbound.push.returnNoPermission': '无采购退货新建权限',
+  'app.kuaizhizao.warehouseInbound.push.paymentApplicationNoPermission': '无付款申请新建权限',
   'app.kuaizhizao.warehouseInbound.capability.purchase_receipt.push_purchase_return.not_posted':
     '仅已入库的采购入库单可下推采购退货',
+  'app.kuaizhizao.warehouseInbound.capability.purchase_receipt.push_purchase_return.no_lines':
+    '采购入库单无可退货明细',
   'app.kuaizhizao.warehouseInbound.capability.purchase_receipt.push_purchase_return.no_returnable':
     '该入库单可退数量已全部占用',
+  'app.kuaizhizao.warehouseInbound.capability.purchase_receipt.push_payment_application.not_posted':
+    '仅已过账的采购入库可下推付款申请',
+  'app.kuaizhizao.warehouseInbound.capability.purchase_receipt.push_payment_application.no_open_amount':
+    '该入库应付无可请款余额',
   'app.kuaizhizao.receiptNotice.pull.loadSourceFailed': '加载采购订单失败',
   'app.kuaizhizao.receiptNotice.pull.ok': '创建收货通知单',
   'app.kuaizhizao.receiptNotice.pull.searchPlaceholder': '按物料编码/名称搜索',
@@ -18145,9 +18175,9 @@ export default {
   'app.kuaizhizao.warehouseInbound.detail.serialCount': '{{count}} 个',
   'app.kuaizhizao.warehouseInbound.detail.externalPushStatus': '外推状态',
   'app.kuaizhizao.warehouseInbound.detail.externalPushNotYet':
-    '尚未外推到金蝶。确认入库后若已绑定自动推送会自动外推；也可在列表点「推送」。',
+    '尚未外推到金蝶。确认入库后若已绑定自动推送会自动外推；也可在列表功能区用「同步」手动推送。',
   'app.kuaizhizao.warehouseInbound.detail.externalPushStatusHint':
-    '已有外推记录时再次点「推送」可确认重新推送（会在金蝶新建单据并记录二次推送）。失败原因会出现在确认入库后的提示或下方操作记录中。',
+    '已有外推记录时，可在列表功能区「同步」中勾选单据再次推送（会在金蝶新建单据并记录二次推送）。失败原因会出现在确认入库后的提示或下方操作记录中。',
   'app.kuaizhizao.warehouseInbound.confirmPreview.titleInbound': '确认入库预览',
   'app.kuaizhizao.warehouseInbound.confirmPreview.titleReturn': '确认退料预览',
   'app.kuaizhizao.warehouseInbound.confirmPreview.description': '请逐行核对入库仓库、库位（可选）、批号与序列号（如物料启用管理）及明细数量后再确认；确认后将按行更新库存。',
@@ -34904,10 +34934,62 @@ export default {
     '报价单保存提交审核拆分',
   'pages.dashboard.updateLog.entries.quotation-save-submit-audit-r01.description':
     '报价单保存仍是草稿，提交写成已提交，提交审核才进入待审核已发送或免审已发送。客户确认、修订、下推不变，须审核通过后才能客户确认与下推。',
+  'pages.dashboard.updateLog.entries.reporting-rework-save-submit-audit-r01.title':
+    '报工与返工保存提交审核分开',
+  'pages.dashboard.updateLog.entries.reporting-rework-save-submit-audit-r01.description':
+    '报工与返工按采购订单式三态：保存落草稿，提交写已提交，提交审核才进待审核或免审通过；功能区为新建、提交、审核、删除，支持撤销提交、撤回审核、反审核与复制选中新建。会签型返工审核通过后仍保持草稿业务态，下达不变。',
+  'pages.dashboard.updateLog.entries.kuaizhizao-list-delete-norm-sweep-r01.title':
+    '快制造列表删除规范扫尾',
+  'pages.dashboard.updateLog.entries.kuaizhizao-list-delete-norm-sweep-r01.description':
+    '售后、质量、设备、交付项目及工序委外等列表行删除收口到功能区，删除按钮文案统一为「删除」；详情抽屉与明细视图删除保留；出入库 Hub 仍隐藏行内执行删除。',
+  'pages.dashboard.updateLog.entries.kuaioa-approval-list-batch-enrich-r01.title':
+    '轻办公审批单据列表加载加速',
+  'pages.dashboard.updateLog.entries.kuaioa-approval-list-batch-enrich-r01.description':
+    '请假出差、用章、费用等审批类列表改为一次批量拉取审批实例与待办人，不再对每行调用完整审批状态接口或列表内写回；详情打开仍保留状态补齐与完整审批信息。',
+  'pages.dashboard.updateLog.entries.kuaioa-leave-approval-writeback-repair-r01.title':
+    '请假出差审批状态写回修复',
+  'pages.dashboard.updateLog.entries.kuaioa-leave-approval-writeback-repair-r01.description':
+    '修复审批通过时审核中改扣款留痕失败导致流程已结束、单据仍显示待审的问题；打开详情或再次通过可写回；状态筛选钉明确绑定 status 字段。',
+  'pages.dashboard.updateLog.entries.approval-audit-inline-editable-fields-r01.title':
+    '审批节点可指定审核时填写字段',
+  'pages.dashboard.updateLog.entries.approval-audit-inline-editable-fields-r01.description':
+    '审批流程设计器在开启「审核中允许修改单据」时可勾选节点白名单字段；当前审批人在审核弹窗内填写后点通过，一并写入单据并留痕。请假出差表单仍保留扣款金额，审核节点也可配置审批人填写或调整。',
+  'pages.dashboard.updateLog.entries.holiday-cn-cdn-fastly-r01.title':
+    '法定节假日导入改用可达 CDN',
+  'pages.dashboard.updateLog.entries.holiday-cn-cdn-fastly-r01.description':
+    '导入中国法定节假日优先走 fastly.jsDelivr 拉取 holiday-cn 数据，避免原 jsDelivr/GitHub 地址在国内被重置导致无法获取 2026 年数据。',
+  'pages.dashboard.updateLog.entries.warehouse-management-page-norm-sweep-r01.title':
+    '仓储管理列表规范扫尾',
+  'pages.dashboard.updateLog.entries.warehouse-management-page-norm-sweep-r01.description':
+    '物料中心草稿备料、归还/来料登记、借料、送货单、组装拆装与模板、条码规则、库存预警规则等删除收口到功能区，删除文案统一为「删除」；确认入库/借出/执行等动作仍在操作列；入库出库 Hub 与其它出入库此前已对齐。',
+  'pages.dashboard.updateLog.entries.outsource-management-page-norm-sweep-r01.title':
+    '委外管理列表规范扫尾',
+  'pages.dashboard.updateLog.entries.outsource-management-page-norm-sweep-r01.description':
+    '工单委外、工序委外与委外结算删除收口到功能区，删除按钮文案统一为「删除」；工序委外操作列保留进度与打印，结算保留提交；发料/收货/退料/退货仍复用仓储 Hub。',
+  'pages.dashboard.updateLog.entries.production-execution-page-norm-sweep-r01.title':
+    '生产执行列表规范扫尾',
+  'pages.dashboard.updateLog.entries.production-execution-page-norm-sweep-r01.description':
+    '报工行上审核与删除收口到功能区，保留修正/不良/报废；返工与装箱绑定删除收口到功能区，封箱等执行动作仍在操作列；删除按钮文案统一为「删除」。',
+  'pages.dashboard.updateLog.entries.plan-management-page-norm-sweep-r01.title':
+    '计划管理列表规范扫尾',
+  'pages.dashboard.updateLog.entries.plan-management-page-norm-sweep-r01.description':
+    '需求计划操作列只留详情与编辑，新建下拉补齐复制选中单据新建，删除文案统一；需求计算删除收口到功能区，执行计算仍在操作列。',
   'pages.dashboard.updateLog.entries.sales-purchase-finance-page-norm-sweep-r01.title':
     '销售采购财务列表规范扫尾',
   'pages.dashboard.updateLog.entries.sales-purchase-finance-page-norm-sweep-r01.description':
     '采购退货确认/撤回收口到功能区；销售订单变更操作列只留详情与编辑；销售退货、应付、付款、资金调拨补齐复制选中单据新建；删除按钮文案统一为「删除」。',
+  'pages.dashboard.updateLog.entries.purchase-receipt-remove-row-external-push-r01.title':
+    '采购入库去掉行内强制推送',
+  'pages.dashboard.updateLog.entries.purchase-receipt-remove-row-external-push-r01.description':
+    '列表与详情不再提供行内「推送/强制重推」；外推统一走功能区同步入口（手动推送目标设置），避免与 SyncPushHub 重复。',
+  'pages.dashboard.updateLog.entries.purchase-receipt-toolbar-push-r01.title':
+    '采购入库下推进功能区',
+  'pages.dashboard.updateLog.entries.purchase-receipt-toolbar-push-r01.description':
+    '采购入库单列表将「下推采购退货」「下推付款申请」从行操作收拢到功能区下推按钮，勾选一张已入库单后使用。',
+  'pages.dashboard.updateLog.entries.payment-application-list-settlement-type-r01.title':
+    '付款申请列表展示结算类型',
+  'pages.dashboard.updateLog.entries.payment-application-list-settlement-type-r01.description':
+    '付款申请列表在申请金额前列出结算类型（普通付款/预付款），与表单、详情口径一致。',
   'pages.dashboard.updateLog.entries.approval-condition-default-branch-switch-r01.title':
     '条件分支默认分支开关可正常开启',
   'pages.dashboard.updateLog.entries.approval-condition-default-branch-switch-r01.description':
@@ -38835,6 +38917,14 @@ export default {
     '高温补贴更名为各项补贴',
   'pages.dashboard.updateLog.entries.haoligo-payroll-heat-subsidy-rename-r01.description':
     '工资基础架构与工资结算中原「高温补贴」列统一改称「各项补贴」；字段与联动逻辑不变。',
+  'pages.dashboard.updateLog.entries.haoligo-horizontal-injection-output-mold-invalid-badge-r01.title':
+    '卧式注塑机产出单校验模具台账',
+  'pages.dashboard.updateLog.entries.haoligo-horizontal-injection-output-mold-invalid-badge-r01.description':
+    '列表模具号与模具台账比对，台账中查不到时在模具号旁显示「模具号有误」徽章。',
+  'pages.dashboard.updateLog.entries.haoligo-horizontal-injection-output-fuzzy-search-r01.title':
+    '卧式注塑机产出单模糊搜索生效',
+  'pages.dashboard.updateLog.entries.haoligo-horizontal-injection-output-fuzzy-search-r01.description':
+    '列表请求改为从 UniTable 搜索参数读取 keyword，修复模糊搜索未传到后端、结果不收缩的问题。',
   'pages.dashboard.updateLog.entries.haoligo-horizontal-injection-output-material-flex-v9.title':
     '卧式注塑机产出单加宽物料名称列',
   'pages.dashboard.updateLog.entries.haoligo-horizontal-injection-output-material-flex-v9.description':
@@ -47666,6 +47756,9 @@ export default {
   'pages.approval.designer.edgeDeleted': '连线已删除',
   'pages.approval.designer.cannotDeleteStartEnd': '开始节点和结束节点不可删除',
   'pages.approval.designer.allowEditDuringApproval': '审核中允许修改单据',
+  'pages.approval.designer.editableFieldsUseAll': '全部默认可编辑字段',
+  'pages.approval.designer.editableFields': '审核时可填字段',
+  'pages.approval.designer.editableFieldsRequired': '请至少选择一项可填字段，或勾选全部',
   'pages.approval.designer.refreshContextOnEdit': '改单后刷新条件上下文',
   'pages.approval.designer.allowTransfer': '允许转交',
   'pages.approval.designer.allowAddSign': '允许加签',
@@ -48225,6 +48318,8 @@ export default {
   // Demand Management
   'app.kuaizhizao.demandManagement.title': '需求管理',
   'app.kuaizhizao.demandManagement.createPlan': '新建需求计划',
+  'app.kuaizhizao.demandManagement.copySelectedCreate': '复制选中单据新建',
+  'app.kuaizhizao.demandManagement.selectToCopy': '请选中一张需求计划',
   'app.kuaizhizao.demandManagement.entityName': '需求',
   'app.kuaizhizao.demandManagement.colDemandPrimary': '需求名称 / 编号',
   'app.kuaizhizao.demandManagement.demandCode': '需求编号',
@@ -50897,6 +50992,7 @@ export default {
   'components.uniAudit.branchDecisionRequired': '请先选择「{{label}}」后再审核',
   'components.uniAudit.branchDecisionYes': '是：{{name}}',
   'components.uniAudit.branchDecisionNo': '否：{{name}}',
+  'components.uniAudit.inlineEditableTitle': '审核时填写',
   'components.uniAudit.approveAction': '审核',
   'components.uniAudit.rejectAction': '驳回',
   'components.uniAudit.rejectTargetHint': '请选择驳回落点',

@@ -1375,17 +1375,6 @@ export default function SalesForecastsPage() {
             </Button>,
           );
         }
-        if (canDelete) {
-          parts.push(
-            <Button
-              {...rowActionKind('delete')}
-              key="del"
-              onClick={() => record.id != null && handleDelete([record.id])}
-            >
-              {t('common.delete')}
-            </Button>,
-          );
-        }
         parts.push(
           <UniWorkflowActions
             {...rowActionKind('skip')}
@@ -2356,6 +2345,7 @@ export default function SalesForecastsPage() {
           onRowSelectionChange={(keys) => setSelectedRowKeys(keys)}
           showCreateButton={false}
           showDeleteButton={viewTypeState !== 'detailTable'}
+          deleteButtonText={t('common.delete')}
           onDelete={executeDeleteByKeys}
           deleteConfirmTitle={(count) => t('common.confirmBatchDeleteContent', { count })}
           toolBarActionsAfterDelete={[]}

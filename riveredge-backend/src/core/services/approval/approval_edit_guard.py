@@ -108,6 +108,16 @@ class ApprovalEditGuard:
     ) -> None:
         if not field_changes:
             return
+        from core.utils.field_change_compare import format_audit_field_value
+
+        safe_changes: List[Dict[str, Any]] = []
+        for fc in field_changes:
+            item = dict(fc)
+            if "from" in item:
+                item["from"] = format_audit_field_value(item.get("from"))
+            if "to" in item:
+                item["to"] = format_audit_field_value(item.get("to"))
+            safe_changes.append(item)
         await ApprovalHistory.create(
             tenant_id=tenant_id,
             approval_instance_id=edit_context["approval_instance_id"],
@@ -120,7 +130,7 @@ class ApprovalEditGuard:
             change_payload={
                 "node_id": edit_context.get("node_id"),
                 "node_label": edit_context.get("node_label"),
-                "field_changes": field_changes,
+                "field_changes": safe_changes,
             },
         )
 

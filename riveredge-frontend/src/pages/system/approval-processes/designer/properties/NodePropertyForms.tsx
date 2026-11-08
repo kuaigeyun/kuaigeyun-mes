@@ -41,6 +41,7 @@ const APPROVER_OPTIONS = (t: (k: string) => string) => [
 
 interface ApprovalNodeFormProps {
   conditionFieldOptions?: { label: string; value: string }[];
+  editableFieldOptions?: { label: string; value: string }[];
 }
 
 function ApprovalNodeApproverFields({ t }: { t: (key: string) => string }) {
@@ -156,18 +157,53 @@ function ApprovalNodeApproverFields({ t }: { t: (key: string) => string }) {
   );
 }
 
-function ApprovalNodeActionFields({ t }: { t: (key: string) => string }) {
+function ApprovalNodeActionFields({
+  t,
+  editableFieldOptions = [],
+}: {
+  t: (key: string) => string;
+  editableFieldOptions?: { label: string; value: string }[];
+}) {
   return (
     <>
       <ProFormSwitch name="allowEditDuringApproval" label={t('pages.approval.designer.allowEditDuringApproval')} />
       <ProFormDependency name={['allowEditDuringApproval']}>
         {({ allowEditDuringApproval }) =>
           allowEditDuringApproval ? (
-            <ProFormSwitch
-              name="refreshContextOnEdit"
-              label={t('pages.approval.designer.refreshContextOnEdit')}
-              initialValue
-            />
+            <>
+              <ProFormSwitch
+                name="editableFieldsUseAll"
+                label={t('pages.approval.designer.editableFieldsUseAll')}
+              />
+              <ProFormDependency name={['editableFieldsUseAll']}>
+                {({ editableFieldsUseAll }) =>
+                  editableFieldsUseAll ? null : (
+                    <ProFormSelect
+                      name="editableFields"
+                      label={t('pages.approval.designer.editableFields')}
+                      mode="multiple"
+                      options={editableFieldOptions}
+                      fieldProps={{
+                        optionFilterProp: 'label',
+                        showSearch: true,
+                        style: { width: '100%' },
+                      }}
+                      rules={[
+                        {
+                          required: true,
+                          message: t('pages.approval.designer.editableFieldsRequired'),
+                        },
+                      ]}
+                    />
+                  )
+                }
+              </ProFormDependency>
+              <ProFormSwitch
+                name="refreshContextOnEdit"
+                label={t('pages.approval.designer.refreshContextOnEdit')}
+                initialValue
+              />
+            </>
           ) : null
         }
       </ProFormDependency>
@@ -248,7 +284,7 @@ function ApprovalNodeRecallRejectFields({ t }: { t: (key: string) => string }) {
   );
 }
 
-export const ApprovalNodeForm: React.FC<ApprovalNodeFormProps> = () => {
+export const ApprovalNodeForm: React.FC<ApprovalNodeFormProps> = ({ editableFieldOptions }) => {
   const { t } = useTranslation();
   return (
     <Tabs
@@ -263,7 +299,9 @@ export const ApprovalNodeForm: React.FC<ApprovalNodeFormProps> = () => {
         {
           key: 'actions',
           label: t('pages.approval.designer.tab.actions'),
-          children: <ApprovalNodeActionFields t={t} />,
+          children: (
+            <ApprovalNodeActionFields t={t} editableFieldOptions={editableFieldOptions} />
+          ),
         },
         {
           key: 'recallReject',

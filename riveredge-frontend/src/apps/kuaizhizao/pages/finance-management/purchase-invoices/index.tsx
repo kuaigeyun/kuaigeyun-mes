@@ -938,20 +938,6 @@ const PurchaseInvoiceList: React.FC = () => {
               onClick={() => navigate(`/apps/kuaicaiwu/finance-management/purchase-invoices/${record.id}`)}
             />,
           );
-          if (canDeletePurchaseInvoice(record) && purchaseInvoicePerms.canDelete) {
-            acts.push(
-              <ActionConfirmPopconfirm
-                key="del"
-                title={t(`${P}.deleteTitle`)}
-                description={t(`${P}.deleteContent`, {
-                  number: record.invoice_number?.trim() || record.invoice_code || record.id,
-                })}
-                onConfirm={() => executeDelete(record)}
-              >
-                <Button {...rowActionKind('delete')} onClick={(e) => e.stopPropagation()} />
-              </ActionConfirmPopconfirm>,
-            );
-          }
           return acts;
         },
       },

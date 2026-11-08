@@ -590,24 +590,6 @@ const PartnerStatementsPage: React.FC = () => {
               }}
             />,
           ];
-          const canDeleteRow =
-            record.status === 'Draft' &&
-            (!record.review_status ||
-              ['草稿', 'draft', '驳回', '已驳回', 'rejected'].includes(
-                String(record.review_status).trim(),
-              )) &&
-            statementPerms.canDelete;
-          if (canDeleteRow) {
-            acts.push(
-              <ActionConfirmPopconfirm title={t(`${PS}.deleteTitle`)} description={t(`${PS}.deleteConfirm`, { code: record.statement_code })} okType="danger" onConfirm={() => executeDelete(record)}>
-              <Button
-                key="del"
-                {...rowActionKind('delete')}
-                onClick={(e) => e.stopPropagation()}
-              />
-            </ActionConfirmPopconfirm>,
-            );
-          }
           return acts;
         },
       },
@@ -711,6 +693,7 @@ const PartnerStatementsPage: React.FC = () => {
         setCreateOpen(true);
       }}
       showDeleteButton
+      deleteButtonText={t('common.delete')}
       onDelete={(keys) => handleBatchDelete(keys, 'Customer')}
       deleteConfirmTitle={t('app.kuaicaiwu.common.confirmBatchDelete')}
       deleteConfirmDescription={(count) => t(`${PS}.batchDeleteCustomerConfirm`, { count })}
@@ -759,6 +742,7 @@ const PartnerStatementsPage: React.FC = () => {
         setCreateOpen(true);
       }}
       showDeleteButton
+      deleteButtonText={t('common.delete')}
       onDelete={(keys) => handleBatchDelete(keys, 'Supplier')}
       deleteConfirmTitle={t('app.kuaicaiwu.common.confirmBatchDelete')}
       deleteConfirmDescription={(count) => t(`${PS}.batchDeleteSupplierConfirm`, { count })}

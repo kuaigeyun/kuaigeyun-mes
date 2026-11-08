@@ -727,11 +727,6 @@ const ShipmentNoticesPage: React.FC = () => {
             {t('app.kuaizhizao.shipmentNotice.notifyWarehouse')}
           </Button>
         ) : null,
-        record.capabilities?.delete?.allowed && shipmentNoticePerms.canDelete ? (
-          <ActionConfirmPopconfirm title={t('app.kuaizhizao.shipmentNotice.deleteModalTitle')} description={t('app.kuaizhizao.shipmentNotice.deleteConfirmContent', { code: record.notice_code })} onConfirm={() => executeDelete(record as ShipmentNotice)}>
-              <Button {...rowActionKind('delete')} key="delete" onClick={(e) => e.stopPropagation()}>{t('common.delete')}</Button>
-            </ActionConfirmPopconfirm>
-        ) : null,
         record.capabilities?.withdraw?.allowed && shipmentNoticePerms.canAction?.('revoke') ? (
           <ActionConfirmPopconfirm title={t('app.kuaizhizao.shipmentNotice.withdrawNotify')} description={t('app.kuaizhizao.shipmentNotice.withdrawConfirmContent', { code: record.notice_code })} onConfirm={() => executeWithdraw(record as ShipmentNotice)}>
               <Button {...rowActionKind('revoke')} key="withdraw" onClick={(e) => e.stopPropagation()}>{t('app.kuaizhizao.shipmentNotice.withdrawNotify')}</Button>
@@ -2081,6 +2076,7 @@ const ShipmentNoticesPage: React.FC = () => {
           selectedRowKeys={selectedRowKeys}
           onRowSelectionChange={setSelectedRowKeys}
           showDeleteButton
+          deleteButtonText={t('common.delete')}
           onDelete={handleBatchDelete}
           deleteConfirmTitle={(count) => t('app.kuaizhizao.shipmentNotice.confirmBatchDelete', { count })}
           toolBarActionsAfterBatch={[

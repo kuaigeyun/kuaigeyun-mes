@@ -3,7 +3,6 @@ import type { ActionType, ProColumns } from '@ant-design/pro-components';
 import { App, Button } from 'antd';
 import { useTranslation } from 'react-i18next';
 import { rowActionKind } from '../../../../../components/uni-action';
-import { ActionConfirmPopconfirm } from '../../../../../components/action-confirm';
 import { ListPageTemplate } from '../../../../../components/layout-templates';
 import {
   CustomFieldsDetailSection,
@@ -67,17 +66,6 @@ const ServiceAssetsPage: React.FC = () => {
     const full = await serviceAssetApi.get(row.id);
     setEditing(full);
     setModalOpen(true);
-  };
-
-  const executeconfirmDelete = async (row: ServiceAsset) => {
-    await serviceAssetApi.delete(row.id);
-        messageApi.success(t('common.deleteSuccess'));
-        if (detail?.id === row.id) {
-          setDetailOpen(false);
-          setDetail(null);
-          resetDetailFieldValues();
-        }
-    actionRef.current?.reload();
   };
 
   const loadDetail = useCallback(async (id: number) => {
@@ -202,17 +190,12 @@ const ServiceAssetsPage: React.FC = () => {
               perms.canUpdate ? (
                 <Button {...rowActionKind('update')} key="edit" onClick={() => void openEdit(row)} />
               ) : null,
-              perms.canDelete ? (
-                <ActionConfirmPopconfirm title={t('common.confirmDelete')} onConfirm={() => executeconfirmDelete(row)}>
-              <Button {...rowActionKind('delete')} key="delete" onClick={(e) => e.stopPropagation()} />
-            </ActionConfirmPopconfirm>
-              ) : null,
             ],
           },
         ],
         SALES_DOC_LIST_FIELD_RANK,
       ),
-    [customFieldColumns, perms.canDelete, perms.canUpdate, t],
+    [customFieldColumns, perms.canUpdate, t],
   );
 
   return (
@@ -245,6 +228,7 @@ const ServiceAssetsPage: React.FC = () => {
         onCreate={openCreate}
         enableRowSelection={perms.canDelete}
         showDeleteButton={perms.canDelete}
+        deleteButtonText={t('common.delete')}
         onDelete={async (keys) => {
           await Promise.all(keys.map((key) => serviceAssetApi.delete(Number(key))));
     messageApi.success(t('common.batchDeleteSuccess', { count: keys.length }));

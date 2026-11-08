@@ -39,7 +39,7 @@ import {
 } from 'antd';
 import { UniDropdown } from '../../../../../components/uni-dropdown';
 import { getDataDictionaryList, getDictionaryItemList } from '../../../../../services/dataDictionary';
-import { CheckCircleOutlined, CloseCircleOutlined, DeleteOutlined, EyeOutlined, RollbackOutlined } from '@ant-design/icons';
+import { CheckCircleOutlined, CloseCircleOutlined, EyeOutlined, RollbackOutlined } from '@ant-design/icons';
 import { UniTable, type UniTableRequestMeta} from '../../../../../components/uni-table';
 import {
   UniPullQueryModal,
@@ -757,17 +757,6 @@ const ProcessInspectionPage: React.FC = () => {
 
   const inspectionCustomFieldColumns = generateInspectionCustomFieldColumns();
 
-  const executeDeleteRow = useCallback(async (record: ProcessInspection) => {
-    await qualityApi.processInspection.delete(String(record.id));
-          messageApi.success(t('app.kuaizhizao.quality.common.messages.deleteSuccess', { count: 1 }));
-          if (inspectionDetail?.id === record.id) {
-            setDetailDrawerVisible(false);
-            setInspectionDetail(null);
-          }
-          invalidateStats();
-    actionRef.current?.reload();
-  }, [inspectionDetail?.id, messageApi, t]);
-
   const executeRevokeConduct = useCallback(async (record: ProcessInspection) => {
     await qualityApi.processInspection.revokeConduct(String(record.id));
           messageApi.success(t('app.kuaizhizao.quality.common.messages.revokeConductSuccess'));
@@ -904,25 +893,6 @@ const ProcessInspectionPage: React.FC = () => {
           onClick={(e) => e.stopPropagation()}
         >
           {t('app.kuaizhizao.quality.common.actions.revokeConduct')}
-        </Button>
-            </ActionConfirmPopconfirm>,
-      );
-    }
-    if (gates.delete.allowed) {
-      nodes.push(
-        <ActionConfirmPopconfirm title={t('app.kuaizhizao.quality.process.messages.deleteConfirm', { count: 1 })} onConfirm={() => executeDeleteRow(record)}>
-              <Button
-          {...rowActionKind('delete')}
-          key="delete"
-          size="small"
-          type="link"
-          danger
-          icon={<DeleteOutlined />}
-          disabled={gates.delete.disabled}
-          title={gates.delete.title}
-          onClick={(e) => e.stopPropagation()}
-        >
-          {t('common.delete')}
         </Button>
             </ActionConfirmPopconfirm>,
       );
@@ -1081,6 +1051,7 @@ const ProcessInspectionPage: React.FC = () => {
         showExportButton={true}
         onExport={handleExport}
         showDeleteButton={true}
+        deleteButtonText={t('common.delete')}
         onDelete={async () => {
           try {
             const deletable = filterDeletableQualityInspectionRecords(selectedRecordsForBatch);

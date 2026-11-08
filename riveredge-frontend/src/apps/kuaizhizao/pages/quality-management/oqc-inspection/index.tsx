@@ -4,7 +4,7 @@ import React, { useCallback, useMemo, useRef, useState } from 'react';
 import { ActionType, ProColumns, ProFormSelect, ProFormTextArea } from '@ant-design/pro-components';
 import { Alert, App, Button, Card, Col, Empty, Modal, Row, Space, Spin, Table, Typography } from 'antd';
 import type { ProDescriptionsItemProps } from '@ant-design/pro-components';
-import { DeleteOutlined, EyeOutlined, PlusOutlined, RollbackOutlined } from '@ant-design/icons';
+import { EyeOutlined, PlusOutlined, RollbackOutlined } from '@ant-design/icons';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { UniTable } from '../../../../../components/uni-table';
 import { UniWorkflowActions } from '../../../../../components/uni-workflow-actions';
@@ -389,12 +389,6 @@ const OQCInspectionPage: React.FC = () => {
     }
   }, [loadOqcFieldValuesForDetail]);
 
-  const executeDeleteRow = useCallback(async (record: OQCInspection) => {
-    await qualityImprovementApi.oqc.delete(Number(record.id));
-          messageApi.success(t('app.kuaizhizao.quality.common.messages.deleteSuccess', { count: 1 }));
-    actionRef.current?.reload();
-  }, [messageApi, t]);
-
   const executeRevokeConduct = useCallback(async (record: OQCInspection) => {
     await qualityImprovementApi.oqc.revokeConduct(Number(record.id));
           messageApi.success(t('app.kuaizhizao.quality.common.messages.revokeConductSuccess'));
@@ -502,32 +496,9 @@ const OQCInspectionPage: React.FC = () => {
           </ActionConfirmPopconfirm>,
         );
       }
-      if (gates.delete.allowed) {
-        nodes.push(
-          <ActionConfirmPopconfirm
-            title={t('app.kuaizhizao.quality.oqc.messages.deleteConfirm', { count: 1 })}
-            description={t('app.kuaizhizao.quality.oqc.messages.deleteConfirmDescription')}
-            onConfirm={() => executeDeleteRow(record)}
-          >
-            <Button
-              {...rowActionKind('delete')}
-              key="delete"
-              size="small"
-              type="link"
-              danger
-              icon={<DeleteOutlined />}
-              disabled={gates.delete.disabled}
-              title={gates.delete.title}
-              onClick={(e) => e.stopPropagation()}
-            >
-              {t('common.delete')}
-            </Button>
-          </ActionConfirmPopconfirm>,
-        );
-      }
       return nodes;
     },
-    [executeDeleteRow, executeRevokeConduct, handleDetail, oqcPerms, openConductModal, t],
+    [executeRevokeConduct, handleDetail, oqcPerms, openConductModal, t],
   );
 
   const oqcDetailSupplement = useMemo(() => {
@@ -713,6 +684,7 @@ const OQCInspectionPage: React.FC = () => {
             }
           }}
           showDeleteButton
+          deleteButtonText={t('common.delete')}
           onDelete={async () => {
             try {
               const deletable = filterDeletableQualityInspectionRecords(selectedRecordsForBatch);

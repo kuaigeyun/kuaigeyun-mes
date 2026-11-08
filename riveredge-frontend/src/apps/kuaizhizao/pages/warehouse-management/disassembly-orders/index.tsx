@@ -10,7 +10,7 @@ const DisassemblyOrdersPage: React.FC = () => {
   const disassemblyConfig = useMemo(
     () => ({
       headerTitle: t('app.kuaizhizao.disassemblyOrder.headerTitle'),
-      persistenceId: 'apps.kuaizhizao.pages.warehouse-management.disassembly-orders-width-v4',
+      persistenceId: 'apps.kuaizhizao.pages.warehouse-management.disassembly-orders-width-v5',
       createButtonText: t('app.kuaizhizao.disassemblyOrder.createButton'),
       createModalTitle: t('app.kuaizhizao.disassemblyOrder.createModalTitle'),
       detailTitlePrefix: t('app.kuaizhizao.disassemblyOrder.detailTitlePrefix'),

@@ -593,21 +593,6 @@ export const AssemblyDisassemblyOrdersPage: React.FC<{
     runApply(false);
   };
 
-  const executeconfirmDeleteOrder = async (record: OrderLike) => {
-    try {
-          await api.delete(String(record.id));
-          messageApi.success(t('app.kuaizhizao.warehouseCommon.deleteOrderSuccess', { noun: config.deleteSuccessNoun }));
-          invalidateMenuBadgeCounts();
-          if (currentOrder?.id === record.id) {
-            setDetailDrawerVisible(false);
-            setCurrentOrder(null);
-          }
-          reloadList();
-        } catch (error: any) {
-          messageApi.error(error?.message || t('common.deleteFailed'));
-        }
-  };
-
   const openItemModal = (record: OrderLike, item?: ItemLike) => {
     setCurrentOrderId(record.id ?? null);
     setEditingItem(item ?? null);
@@ -869,9 +854,6 @@ export const AssemblyDisassemblyOrdersPage: React.FC<{
               </Button>
             </ActionConfirmPopconfirm>
               ) : null}
-              <ActionConfirmPopconfirm title={t('app.kuaizhizao.warehouseCommon.deleteOrderTitle', { noun: config.actionNoun })} description={t('app.kuaizhizao.warehouseCommon.deleteOrderConfirm', { noun: config.actionNoun, code: record.code })} onConfirm={() => executeconfirmDeleteOrder(record)}>
-              <Button {...rowActionKind('delete')} onClick={(e) => e.stopPropagation()} />
-            </ActionConfirmPopconfirm>
             </>
           )}
         </Space>
@@ -1077,6 +1059,7 @@ export const AssemblyDisassemblyOrdersPage: React.FC<{
         onCreate={openCreateModal}
         enableRowSelection
         showDeleteButton
+        deleteButtonText={t('common.delete')}
         onDelete={async (keys) => {
           getAntdModal().confirm({
             title: t('app.kuaizhizao.warehouseCommon.batchDeleteTitle', { noun: config.actionNoun }),

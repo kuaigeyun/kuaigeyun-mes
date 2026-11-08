@@ -133,7 +133,7 @@ async def compute_capability_context(
         tenant_id=tenant_id,
         rework_order_id=rework_order.id,
         deleted_at__isnull=True,
-        status__in=["pending", "approved"],
+        status__in=["draft", "approved"],
     ).exists()
 
     current_link = next((l for l in links if l.id == rework_order.current_operation_link_id), None)

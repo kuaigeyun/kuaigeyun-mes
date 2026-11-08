@@ -23,7 +23,7 @@ import {
 } from '@ant-design/pro-components';
 import CodeField from '../../../../../components/code-field';
 import { UniDropdown } from '../../../../../components/uni-dropdown';
-import { App, Button, Popconfirm, Table, Modal, Row, Col, Descriptions, Typography, Empty, Result } from 'antd';
+import { App, Button, Table, Modal, Row, Col, Descriptions, Typography, Empty, Result } from 'antd';
 import { UniTable } from '../../../../../components/uni-table';
 import { rowActionCopyCreate, rowActionKind } from '../../../../../components/uni-action';
 import { useResourcePermissions } from '../../../../../hooks/useResourcePermissions';
@@ -292,16 +292,6 @@ const InspectionPlansPage: React.FC = () => {
     void loadPlanDetail(record.id);
   };
 
-  const handleDelete = async (record: InspectionPlan) => {
-    try {
-      await inspectionPlanApi.delete(record.id!.toString());
-      messageApi.success(t('common.deleteSuccess'));
-      actionRef.current?.reload();
-    } catch (error: any) {
-      messageApi.error(error.message || t('common.deleteFailed'));
-    }
-  };
-
   const submitPlan = async (values: any) => {
     const { customData, standardValues } = extractPlanFormValues(values);
     const planCode =
@@ -552,25 +542,11 @@ const InspectionPlansPage: React.FC = () => {
               }}
             />
           ) : null,
-          canDelete ? (
-            <Popconfirm
-              key="delete"
-              title={t('common.deleteTitle')}
-              onConfirm={() => void handleDelete(record)}
-              onPopupClick={(e) => e.stopPropagation()}
-            >
-              <Button
-                {...rowActionKind('delete')}
-                onClick={(e) => e.stopPropagation()}
-              />
-            </Popconfirm>
-          ) : null,
         ],
       },
     ], SALES_DOC_LIST_FIELD_RANK);
   }, [
     canCreate,
-    canDelete,
     canRead,
     canUpdate,
     generatePlanCustomFieldColumns,
@@ -631,6 +607,7 @@ const InspectionPlansPage: React.FC = () => {
           style: { cursor: 'pointer' },
         })}
         showDeleteButton={true}
+        deleteButtonText={t('common.delete')}
         onDelete={async (keys) => {
           try {
             const ids = keys.map(Number);

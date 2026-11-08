@@ -64,7 +64,6 @@ import { SimpleSparkline } from '../../../../../components';
 import CodeField from '../../../../../components/code-field';
 import { outsourceOrderApi, workOrderApi } from '../../../services/production';
 import { getApiErrorMessage } from '../../../../../utils/errorHandler';
-import { getAntdModal } from '../../../../../utils/antdAppApis';
 import {
   getOutsourceOrderLifecycle,
   buildOutsourceOrderLifecycleValueEnum,
@@ -647,28 +646,18 @@ export const OutsourceOrdersTable: React.FC = () => {
    */
   const executeDeleteFromRecord = async (record: OutsourceOrder) => {
     try {
-          await outsourceOrderApi.delete(record.id!.toString());
-          messageApi.success(t('common.deleteSuccess'));
-          if (outsourceOrderDetail?.id === record.id) {
-            setDetailDrawerVisible(false);
-            setOutsourceOrderDetail(null);
-          }
-          setStatsVersion((v) => v + 1);
-          invalidateMenuBadgeCounts();
-    actionRef.current?.reload();
-        } catch (error: any) {
-          messageApi.error(error.message || t('common.deleteFailed'));
-        }
-  };
-
-  const handleDeleteFromRecord = async (record: OutsourceOrder) => {
-    getAntdModal().confirm({
-      title: t('app.kuaizhizao.outsourceOrder.confirmDeleteTitle'),
-      content: t('app.kuaizhizao.outsourceOrder.confirmDeleteContent', { code: record.code }),
-      okText: t('common.confirm'),
-      cancelText: t('common.cancel'),
-      onOk: () => executeDeleteFromRecord(record),
-    });
+      await outsourceOrderApi.delete(record.id!.toString());
+      messageApi.success(t('common.deleteSuccess'));
+      if (outsourceOrderDetail?.id === record.id) {
+        setDetailDrawerVisible(false);
+        setOutsourceOrderDetail(null);
+      }
+      setStatsVersion((v) => v + 1);
+      invalidateMenuBadgeCounts();
+      actionRef.current?.reload();
+    } catch (error: any) {
+      messageApi.error(error.message || t('common.deleteFailed'));
+    }
   };
 
   /** 工序委外单须经加载选源创建 */
@@ -763,22 +752,6 @@ export const OutsourceOrdersTable: React.FC = () => {
         }}
       >
         {t('common.edit')}
-      </Button>
-    );
-    nodes.push(
-      <Button {...rowActionKind('delete')}
-        key="delete"
-        type="link"
-        size="small"
-        danger
-        icon={<DeleteOutlined />}
-        disabled={!isOutsourceOrderDraftEditable(record.status)}
-        onClick={(e) => {
-          e.stopPropagation();
-          handleDeleteFromRecord(record);
-        }}
-      >
-        {t('common.delete')}
       </Button>
     );
     if (outsourceOrderPerms.canPrint && record.id != null) {
@@ -1132,7 +1105,7 @@ export const OutsourceOrdersTable: React.FC = () => {
         headerTitle={t('app.kuaizhizao.outsourceOrder.title')}
         viewTypes={['table', 'help']}
           helpViewConfig={buildDocumentListHelpViewConfig(DOCUMENT_LIST_HELP_KEYS.outsourceOrder)}
-        columnPersistenceId="apps.kuaizhizao.pages.production-execution.outsource-orders-width-v1"
+        columnPersistenceId="apps.kuaizhizao.pages.outsource-management.outsource-orders-width-v2"
         actionRef={actionRef}
         columns={columns}
         request={handleRequest}
@@ -1144,8 +1117,10 @@ export const OutsourceOrdersTable: React.FC = () => {
         createButtonText={createButtonLabel}
         onCreate={handleCreate}
         showDeleteButton={true}
+        deleteButtonText={t('common.delete')}
         onDelete={handleDelete}
         deleteConfirmTitle={(count) => t('app.kuaizhizao.outsourceOrder.confirmBatchDelete', { count })}
+
         showPrintButton={outsourceOrderPerms.canPrint}
         printButtonText={t('components.uniAction.print')}
         onPrint={(keys, pageData) => {

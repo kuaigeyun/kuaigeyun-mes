@@ -77,6 +77,8 @@ import {
   openDocumentAttachment,
 } from '../../../utils/documentAttachments';
 import { renderDocumentStatusTag } from '../../../../../utils/documentLifecycleStatusTag';
+import { MarkerTag } from '../../../../../constants/statusBadges';
+import { UNI_TABLE_MARKER_BADGE_COLUMN_DEFAULTS } from '../../../../../utils/uniTableLayoutColumns';
 import { alignProColumns, SALES_DOC_LIST_FIELD_RANK } from '../../sales-management/shared/documentFieldAlignment';
 import { createListAuditPhaseColumn } from '../../sales-management/shared/listAuditPhaseColumn';
 import { buildDocumentAuditColumns } from '../../shared/documentAuditColumns';
@@ -728,6 +730,23 @@ const PaymentApplicationsPage: React.FC = () => {
             hideInTable: true,
           },
           {
+            title: t('app.kuaizhizao.paymentApplication.applicationKind'),
+            key: 'finance_payment_settlement_type',
+            dataIndex: 'applicationKind',
+            ...UNI_TABLE_MARKER_BADGE_COLUMN_DEFAULTS,
+            hideInSearch: true,
+            render: (_, r) => {
+              const kind = formApplicationKind(r.applicationKind);
+              return (
+                <MarkerTag color={kind === 'prepayment' ? 'blue' : 'default'}>
+                  {kind === 'prepayment'
+                    ? t('app.kuaizhizao.paymentApplication.applicationKind.prepayment')
+                    : t('app.kuaizhizao.paymentApplication.applicationKind.goods')}
+                </MarkerTag>
+              );
+            },
+          },
+          {
             title: t('app.kuaizhizao.paymentApplication.totalRequestAmount'),
             key: 'total_amount',
             dataIndex: 'totalRequestAmount',
@@ -1050,7 +1069,7 @@ const PaymentApplicationsPage: React.FC = () => {
         <UniTable<PaymentApplication>
           actionRef={actionRef}
           permissionResource={RESOURCE}
-          columnPersistenceId="apps.kuaizhizao.pages.purchase-management.payment-applications-width-v6"
+          columnPersistenceId="apps.kuaizhizao.pages.purchase-management.payment-applications-width-v7"
           headerTitle={t('app.kuaizhizao.menu.purchase-management.payment-applications')}
           rowKey="id"
           columns={columns}

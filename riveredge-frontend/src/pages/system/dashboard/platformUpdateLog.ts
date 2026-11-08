@@ -44,6 +44,110 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'kuaioa-approval-list-batch-enrich-r01',
+    date: '2026-11-08',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.kuaioa-approval-list-batch-enrich-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.kuaioa-approval-list-batch-enrich-r01.description',
+  },
+  {
+    id: 'kuaioa-leave-approval-writeback-repair-r01',
+    date: '2026-11-08',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.kuaioa-leave-approval-writeback-repair-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.kuaioa-leave-approval-writeback-repair-r01.description',
+  },
+  {
+    id: 'approval-audit-inline-editable-fields-r01',
+    date: '2026-11-08',
+    type: 'feature',
+    titleKey: 'pages.dashboard.updateLog.entries.approval-audit-inline-editable-fields-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.approval-audit-inline-editable-fields-r01.description',
+  },
+  {
+    id: 'kuaizhizao-list-delete-norm-sweep-r01',
+    date: '2026-11-08',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.kuaizhizao-list-delete-norm-sweep-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.kuaizhizao-list-delete-norm-sweep-r01.description',
+  },
+  {
+    id: 'holiday-cn-cdn-fastly-r01',
+    date: '2026-11-08',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.holiday-cn-cdn-fastly-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.holiday-cn-cdn-fastly-r01.description',
+  },
+  {
+    id: 'warehouse-management-page-norm-sweep-r01',
+    date: '2026-11-08',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.warehouse-management-page-norm-sweep-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.warehouse-management-page-norm-sweep-r01.description',
+  },
+  {
+    id: 'purchase-receipt-remove-row-external-push-r01',
+    date: '2026-11-08',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-receipt-remove-row-external-push-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-receipt-remove-row-external-push-r01.description',
+  },
+  {
+    id: 'outsource-management-page-norm-sweep-r01',
+    date: '2026-11-08',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.outsource-management-page-norm-sweep-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.outsource-management-page-norm-sweep-r01.description',
+  },
+  {
+    id: 'purchase-receipt-toolbar-push-r01',
+    date: '2026-11-08',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-receipt-toolbar-push-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-receipt-toolbar-push-r01.description',
+  },
+  {
+    id: 'reporting-rework-save-submit-audit-r01',
+    date: '2026-11-08',
+    type: 'feature',
+    titleKey: 'pages.dashboard.updateLog.entries.reporting-rework-save-submit-audit-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.reporting-rework-save-submit-audit-r01.description',
+  },
+  {
+    id: 'production-execution-page-norm-sweep-r01',
+    date: '2026-11-08',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.production-execution-page-norm-sweep-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.production-execution-page-norm-sweep-r01.description',
+  },
+
+  {
+    id: 'plan-management-page-norm-sweep-r01',
+    date: '2026-11-08',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.plan-management-page-norm-sweep-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.plan-management-page-norm-sweep-r01.description',
+  },
+  {
+    id: 'payment-application-list-settlement-type-r01',
+    date: '2026-11-08',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.payment-application-list-settlement-type-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.payment-application-list-settlement-type-r01.description',
+  },
+  {
     id: 'approval-condition-default-branch-switch-r01',
     date: '2026-11-08',
     type: 'fix',

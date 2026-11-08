@@ -2887,6 +2887,7 @@ const SalesContractsPage: React.FC = () => {
         toolBarRender={() => salesContractToolbarRenderItems}
 
         showDeleteButton={viewTypeState !== 'detailTable' && contractPerms.canDelete}
+        deleteButtonText={t('common.delete')}
         onDelete={handleBatchDeleteDrafts}
         deleteConfirmTitle={(count) => t('app.kuaizhizao.salesContract.batchDeleteConfirm', { count })}
         toolBarActionsAfterDelete={[]}

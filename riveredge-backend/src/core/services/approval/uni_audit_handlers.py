@@ -700,9 +700,11 @@ async def _dispatch_reporting_record(
     if action == "revoke":
         return await svc.revoke_reporting_approval(tenant_id, entity_id, user_id)
     if action == "submit":
-        return await svc.submit_reporting_record(tenant_id, entity_id, user_id)
+        return await svc.commit_reporting_record(tenant_id, entity_id, user_id)
+    if action == "submit_review":
+        return await svc.submit_reporting_record_for_review(tenant_id, entity_id, user_id)
     if action == "withdraw":
-        _unsupported("reporting_record", action)
+        return await svc.withdraw_reporting_submit(tenant_id, entity_id, user_id)
     _unsupported("reporting_record", action)
 
 
@@ -1400,13 +1402,17 @@ async def _dispatch_rework_order(
 
     svc = ReworkOrderService()
     if action == "submit":
-        return await svc.submit_rework_order(tenant_id, entity_id, user_id)
+        return await svc.commit_rework_order(tenant_id, entity_id, user_id)
+    if action == "submit_review":
+        return await svc.submit_rework_order_for_review(tenant_id, entity_id, user_id)
     if action == "approve":
         return await svc.approve_rework_order(tenant_id, entity_id, user_id)
     if action == "reject":
         return await svc.reject_rework_order(tenant_id, entity_id, user_id)
-    if action in ("withdraw", "revoke"):
-        _unsupported("rework_order", action)
+    if action == "withdraw":
+        return await svc.withdraw_rework_submit(tenant_id, entity_id, user_id)
+    if action == "revoke":
+        return await svc.revoke_rework_approval(tenant_id, entity_id, user_id)
     _unsupported("rework_order", action)
 
 
@@ -2007,7 +2013,23 @@ def _make_kuaioa_dispatch(
         if action == "submit":
             return await getattr(svc, submit_method)(tenant_id, entity_id, user_id)
         if action == "approve":
+            from core.services.approval.audit_flow_guard import (
+                get_approval_gate_status,
+                should_sync_doc_after_flow_completed,
+            )
             from core.services.approval.uni_audit_service import UniAuditService
+
+            gate = await get_approval_gate_status(
+                tenant_id=tenant_id,
+                entity_type=entity_key,
+                entity_id=entity_id,
+            )
+            if should_sync_doc_after_flow_completed(gate, approve=True):
+                current = await get_fn(tenant_id, entity_id)
+                doc_status = str((current or {}).get("status") or "").strip().lower()
+                if doc_status == "pending":
+                    await getattr(mod, decision_fn)(tenant_id, entity_id, True, user_id)
+                    return await get_fn(tenant_id, entity_id)
 
             async def flow_approve() -> Any:
                 await getattr(mod, decision_fn)(tenant_id, entity_id, True, user_id)
@@ -2024,7 +2046,23 @@ def _make_kuaioa_dispatch(
                 return result
             return await get_fn(tenant_id, entity_id)
         if action == "reject":
+            from core.services.approval.audit_flow_guard import (
+                get_approval_gate_status,
+                should_sync_doc_after_flow_completed,
+            )
             from core.services.approval.uni_audit_service import UniAuditService
+
+            gate = await get_approval_gate_status(
+                tenant_id=tenant_id,
+                entity_type=entity_key,
+                entity_id=entity_id,
+            )
+            if should_sync_doc_after_flow_completed(gate, approve=False):
+                current = await get_fn(tenant_id, entity_id)
+                doc_status = str((current or {}).get("status") or "").strip().lower()
+                if doc_status == "pending":
+                    await getattr(mod, decision_fn)(tenant_id, entity_id, False, user_id)
+                    return await get_fn(tenant_id, entity_id)
 
             async def flow_reject() -> Any:
                 await getattr(mod, decision_fn)(tenant_id, entity_id, False, user_id)

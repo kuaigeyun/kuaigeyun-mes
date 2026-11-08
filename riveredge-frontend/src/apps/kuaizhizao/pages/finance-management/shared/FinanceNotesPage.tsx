@@ -589,25 +589,6 @@ const FinanceNotesPage: React.FC<Props> = ({ direction, resource, columnPersiste
                   />,
                 );
               }
-              if (canEditDelete && perms.canDelete) {
-                actions.push(
-                  <Popconfirm
-                    key="del"
-                    title={t(`${NS}.confirmDelete`)}
-                    onConfirm={async () => {
-                      try {
-                        await financeNoteService.delete(direction, r.id);
-                        messageApi.success(t('common.deleteSuccess'));
-    actionRef.current?.reload();
-                      } catch (error) {
-                        messageApi.error(getApiErrorMessage(error, t('common.deleteFailed')));
-                      }
-                    }}
-                  >
-                    <Button type="link" size="small" {...rowActionKind('delete')} />
-                  </Popconfirm>,
-                );
-              }
               return actions;
             },
           },

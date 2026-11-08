@@ -882,15 +882,6 @@ const SalesInvoicesPage: React.FC = () => {
               onClick={() => navigate(`/apps/kuaicaiwu/finance-management/sales-invoices/${record.id}`)}
             />,
           );
-          if (canDeleteSalesInvoice(record) && salesInvoicePerms.canDelete) {
-            acts.push(
-              <ActionConfirmPopconfirm title={t(`${P}.deleteTitle`)} description={t(`${P}.deleteContent`, {
-        number: record.invoice_number?.trim() || displaySalesInvoiceListCode(record),
-      })} onConfirm={() => executeDelete(record)}>
-              <Button key="del" {...rowActionKind('delete')} onClick={(e) => e.stopPropagation()} />
-            </ActionConfirmPopconfirm>,
-            );
-          }
           return acts;
         },
       },
