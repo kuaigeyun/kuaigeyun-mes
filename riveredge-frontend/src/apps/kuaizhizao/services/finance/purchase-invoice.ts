@@ -136,9 +136,21 @@ export const purchaseInvoiceService = {
       { method: 'GET' },
     ),
 
+  previewPullFromPurchaseOrders: async (orderIds: number[]) =>
+    apiRequest<PurchaseInvoicePullPreview>(
+      `${PURCHASE_INVOICE_API}/from-purchase-orders/pull-preview?order_ids=${orderIds.join(',')}`,
+      { method: 'GET' },
+    ),
+
   previewPullFromPurchaseReceipt: async (receiptId: number) =>
     apiRequest<PurchaseInvoicePullPreview>(
       `${PURCHASE_INVOICE_API}/from-purchase-receipt/${receiptId}/pull-preview`,
+      { method: 'GET' },
+    ),
+
+  previewPullFromPurchaseReceipts: async (receiptIds: number[]) =>
+    apiRequest<PurchaseInvoicePullPreview>(
+      `${PURCHASE_INVOICE_API}/from-purchase-receipts/pull-preview?receipt_ids=${receiptIds.join(',')}`,
       { method: 'GET' },
     ),
 

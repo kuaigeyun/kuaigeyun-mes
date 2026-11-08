@@ -11782,8 +11782,18 @@ class PurchaseReceiptService(AppBaseService[PurchaseReceipt]):
             material_code = str(item.material_code or "").strip()
             material_name = str(item.material_name or "").strip()
             material_spec = str(item.material_spec or "").strip()
+            order_code = str(order.order_code or "").strip()
+            supplier_name = str(order.supplier_name or "").strip()
             if kw:
-                haystack = " ".join([material_code, material_name, material_spec]).lower()
+                haystack = " ".join(
+                    [
+                        order_code,
+                        supplier_name,
+                        material_code,
+                        material_name,
+                        material_spec,
+                    ]
+                ).lower()
                 if kw not in haystack:
                     continue
             mid = int(item.material_id) if item.material_id else 0

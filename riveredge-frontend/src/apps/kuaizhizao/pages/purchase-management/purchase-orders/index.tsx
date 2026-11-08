@@ -3931,8 +3931,29 @@ const PurchaseOrdersPage: React.FC = () => {
           messageApi.success(t('app.kuaizhizao.purchaseOrder.updateSuccess'));
         }
       } else {
-        const flowExtras = documentFlowSubmitExtrasRef.current;
-        const hadFlowHandoff = Boolean(flowExtras);
+        const flowExtrasRaw = documentFlowSubmitExtrasRef.current;
+        const hadFlowHandoff = Boolean(flowExtrasRaw);
+        // handoff 回写以本单实际明细为准：按 source_id 重建申请行 id / 数量，避免表单删行改量后误占未转出的申请行
+        let flowExtras = flowExtrasRaw;
+        if (
+          flowExtrasRaw &&
+          String(flowExtrasRaw.documentFlowSourceType || '') === 'purchase_requisition_items'
+        ) {
+          const qtyMap: Record<number, number> = {};
+          const sourceIds: number[] = [];
+          for (const it of itemsPayload) {
+            const sid = Number(it.source_id);
+            const qty = Number(it.ordered_quantity) || 0;
+            if (!(sid > 0) || qty <= 0) continue;
+            sourceIds.push(sid);
+            qtyMap[sid] = qty;
+          }
+          flowExtras = {
+            ...flowExtrasRaw,
+            documentFlowRequisitionItemIds: sourceIds,
+            documentFlowItemQuantities: Object.keys(qtyMap).length ? qtyMap : undefined,
+          };
+        }
         const createPayload =
           flowExtras ?
             {

@@ -37,6 +37,9 @@ import { ThemedSegmented } from '../../../../../components/themed-segmented';
 import { UniPullCreateToolbar } from '../../../../../components/uni-pull';
 import {
   UniPullQueryModal,
+  composePullRowDisabled,
+  isPullRowBlockedByPartnerLock,
+  resolvePullQueryAnchorPartnerKey,
   useUniPullQuery,
 } from '../../../../../components/uni-pull-query';
 import { loadFinancePullCandidatePage } from '../shared/loadFinancePullCandidatePage';
@@ -459,9 +462,13 @@ const PurchaseInvoiceList: React.FC = () => {
     try {
       const data =
         kind === 'purchase_order'
-          ? await purchaseInvoiceService.previewPullFromPurchaseOrder(sourceIds[0])
+          ? sourceIds.length === 1
+            ? await purchaseInvoiceService.previewPullFromPurchaseOrder(sourceIds[0])
+            : await purchaseInvoiceService.previewPullFromPurchaseOrders(sourceIds)
           : kind === 'purchase_receipt'
-            ? await purchaseInvoiceService.previewPullFromPurchaseReceipt(sourceIds[0])
+            ? sourceIds.length === 1
+              ? await purchaseInvoiceService.previewPullFromPurchaseReceipt(sourceIds[0])
+              : await purchaseInvoiceService.previewPullFromPurchaseReceipts(sourceIds)
             : sourceIds.length === 1
               ? await purchaseInvoiceService.previewPullFromPayable(sourceIds[0])
               : await purchaseInvoiceService.previewPullFromPayables(sourceIds);
@@ -481,6 +488,11 @@ const PurchaseInvoiceList: React.FC = () => {
     [],
   );
 
+  const basePullPurchaseInvoiceRowDisabled = useCallback(
+    (record: PurchaseInvoicePullCandidate) => !isPullPurchaseInvoiceSelectable(record),
+    [isPullPurchaseInvoiceSelectable],
+  );
+
   const pullQueryScopeOptions = useMemo(
     () => [
       { label: t('components.uniPullQuery.scopePullable'), value: 'pullable' },
@@ -491,10 +503,10 @@ const PurchaseInvoiceList: React.FC = () => {
 
   const pullFromPurchaseOrderQuery = useUniPullQuery<PurchaseInvoicePullCandidate>({
     rowKey: 'id',
-    selectionType: 'radio',
+    selectionType: 'checkbox',
     scopeOptions: pullQueryScopeOptions,
     defaultScope: 'pullable',
-    isRowDisabled: (record) => !isPullPurchaseInvoiceSelectable(record),
+    isRowDisabled: basePullPurchaseInvoiceRowDisabled,
     loadData: async (params) => {
       try {
         return await loadFinancePullCandidatePage(
@@ -511,23 +523,71 @@ const PurchaseInvoiceList: React.FC = () => {
       }
     },
     onConfirm: async (keys, rows) => {
-      const selected = rows.find((x) => String(x.id) === String(keys[0]));
-      if (!selected?.id) {
+      const selectedIds = rows
+        .filter((x) => keys.some((k) => String(k) === String(x.id)))
+        .map((x) => Number(x.id))
+        .filter((id) => Number.isFinite(id) && id > 0);
+      if (!selectedIds.length) {
         messageApi.warning(t(`${P}.selectSource`, { label: pullFromPurchaseOrderAction.sourceLabel }));
         return;
       }
+      const partnerKeys = new Set(
+        rows
+          .filter((x) => selectedIds.includes(Number(x.id)))
+          .map((x) => resolvePullQueryPartnerKey(x))
+          .filter(Boolean),
+      );
+      if (partnerKeys.size > 1) {
+        messageApi.warning(t(`${P}.pull.sameSupplierRequired`));
+        return;
+      }
       pullFromPurchaseOrderCloseRef.current?.();
-      await openPullPreview('purchase_order', selected.id);
+      await openPullPreview('purchase_order', selectedIds);
     },
   });
   pullFromPurchaseOrderCloseRef.current = pullFromPurchaseOrderQuery.closeModal;
 
+  const orderPullRowDisabled = useCallback(
+    (record: PurchaseInvoicePullCandidate) =>
+      composePullRowDisabled(record, {
+        baseDisabled: basePullPurchaseInvoiceRowDisabled,
+        selectedRows: pullFromPurchaseOrderQuery.selectedRows,
+      }),
+    [basePullPurchaseInvoiceRowDisabled, pullFromPurchaseOrderQuery.selectedRows],
+  );
+
+  const warnOrderPullDisabledRow = useCallback(
+    (record: PurchaseInvoicePullCandidate) => {
+      const anchor = resolvePullQueryAnchorPartnerKey(pullFromPurchaseOrderQuery.selectedRows);
+      if (
+        !basePullPurchaseInvoiceRowDisabled(record)
+        && anchor
+        && isPullRowBlockedByPartnerLock(record, anchor)
+      ) {
+        messageApi.warning(t(`${P}.pull.sameSupplierRequired`));
+        return;
+      }
+      messageApi.warning(
+        purchaseInvoiceCapabilityReasonMessage(
+          record.capabilities?.pull_purchase_invoice?.reason,
+          t,
+        ) || t(`${P}.pullPreviewBlocked`),
+      );
+    },
+    [
+      basePullPurchaseInvoiceRowDisabled,
+      messageApi,
+      pullFromPurchaseOrderQuery.selectedRows,
+      t,
+    ],
+  );
+
   const pullFromPurchaseReceiptQuery = useUniPullQuery<PurchaseInvoicePullCandidate>({
     rowKey: 'id',
-    selectionType: 'radio',
+    selectionType: 'checkbox',
     scopeOptions: pullQueryScopeOptions,
     defaultScope: 'pullable',
-    isRowDisabled: (record) => !isPullPurchaseInvoiceSelectable(record),
+    isRowDisabled: basePullPurchaseInvoiceRowDisabled,
     loadData: async (params) => {
       try {
         return await loadFinancePullCandidatePage(
@@ -544,16 +604,64 @@ const PurchaseInvoiceList: React.FC = () => {
       }
     },
     onConfirm: async (keys, rows) => {
-      const selected = rows.find((x) => String(x.id) === String(keys[0]));
-      if (!selected?.id) {
+      const selectedIds = rows
+        .filter((x) => keys.some((k) => String(k) === String(x.id)))
+        .map((x) => Number(x.id))
+        .filter((id) => Number.isFinite(id) && id > 0);
+      if (!selectedIds.length) {
         messageApi.warning(t(`${P}.selectSource`, { label: pullFromPurchaseReceiptAction.sourceLabel }));
         return;
       }
+      const partnerKeys = new Set(
+        rows
+          .filter((x) => selectedIds.includes(Number(x.id)))
+          .map((x) => resolvePullQueryPartnerKey(x))
+          .filter(Boolean),
+      );
+      if (partnerKeys.size > 1) {
+        messageApi.warning(t(`${P}.pull.sameSupplierRequired`));
+        return;
+      }
       pullFromPurchaseReceiptCloseRef.current?.();
-      await openPullPreview('purchase_receipt', selected.id);
+      await openPullPreview('purchase_receipt', selectedIds);
     },
   });
   pullFromPurchaseReceiptCloseRef.current = pullFromPurchaseReceiptQuery.closeModal;
+
+  const receiptPullRowDisabled = useCallback(
+    (record: PurchaseInvoicePullCandidate) =>
+      composePullRowDisabled(record, {
+        baseDisabled: basePullPurchaseInvoiceRowDisabled,
+        selectedRows: pullFromPurchaseReceiptQuery.selectedRows,
+      }),
+    [basePullPurchaseInvoiceRowDisabled, pullFromPurchaseReceiptQuery.selectedRows],
+  );
+
+  const warnReceiptPullDisabledRow = useCallback(
+    (record: PurchaseInvoicePullCandidate) => {
+      const anchor = resolvePullQueryAnchorPartnerKey(pullFromPurchaseReceiptQuery.selectedRows);
+      if (
+        !basePullPurchaseInvoiceRowDisabled(record)
+        && anchor
+        && isPullRowBlockedByPartnerLock(record, anchor)
+      ) {
+        messageApi.warning(t(`${P}.pull.sameSupplierRequired`));
+        return;
+      }
+      messageApi.warning(
+        purchaseInvoiceCapabilityReasonMessage(
+          record.capabilities?.pull_purchase_invoice?.reason,
+          t,
+        ) || t(`${P}.pullPreviewBlocked`),
+      );
+    },
+    [
+      basePullPurchaseInvoiceRowDisabled,
+      messageApi,
+      pullFromPurchaseReceiptQuery.selectedRows,
+      t,
+    ],
+  );
 
   const pullFromPayableQuery = useUniPullQuery<PurchaseInvoicePullCandidate>({
     rowKey: 'id',
@@ -585,13 +693,13 @@ const PurchaseInvoiceList: React.FC = () => {
         messageApi.warning(t(`${P}.selectSource`, { label: pullFromPayableAction.sourceLabel }));
         return;
       }
-      const supplierIds = new Set(
+      const partnerKeys = new Set(
         rows
           .filter((x) => selectedIds.includes(Number(x.id)))
-          .map((x) => Number(x.supplier_id ?? 0))
-          .filter((id) => id > 0),
+          .map((x) => resolvePullQueryPartnerKey(x))
+          .filter(Boolean),
       );
-      if (supplierIds.size > 1) {
+      if (partnerKeys.size > 1) {
         messageApi.warning(t('app.kuaicaiwu.mergeFinance.sameSupplierRequired'));
         return;
       }
@@ -721,7 +829,10 @@ const PurchaseInvoiceList: React.FC = () => {
         source_type: pullPreviewKind,
         source_id: pullPreviewSourceIds[0],
         source_ids:
-          pullPreviewKind === 'payable' && pullPreviewSourceIds.length > 1
+          (pullPreviewKind === 'payable'
+            || pullPreviewKind === 'purchase_receipt'
+            || pullPreviewKind === 'purchase_order')
+          && pullPreviewSourceIds.length > 1
             ? pullPreviewSourceIds
             : undefined,
         invoice_number: String(values.invoice_number ?? '').trim(),
@@ -1264,7 +1375,8 @@ const PurchaseInvoiceList: React.FC = () => {
         selectedRowKeys={pullFromPurchaseOrderQuery.selectedRowKeys}
         selectedRows={pullFromPurchaseOrderQuery.selectedRows}
         onSelectedRowKeysChange={pullFromPurchaseOrderQuery.handleSelectedRowKeysChange}
-        isRowDisabled={pullFromPurchaseOrderQuery.isRowDisabled}
+        isRowDisabled={orderPullRowDisabled}
+        onDisabledRowClick={warnOrderPullDisabledRow}
         searchDraft={pullFromPurchaseOrderQuery.searchDraft}
         onSearchDraftChange={pullFromPurchaseOrderQuery.setSearchDraft}
         onSearchApply={pullFromPurchaseOrderQuery.handleSearchApply}
@@ -1298,7 +1410,8 @@ const PurchaseInvoiceList: React.FC = () => {
         selectedRowKeys={pullFromPurchaseReceiptQuery.selectedRowKeys}
         selectedRows={pullFromPurchaseReceiptQuery.selectedRows}
         onSelectedRowKeysChange={pullFromPurchaseReceiptQuery.handleSelectedRowKeysChange}
-        isRowDisabled={pullFromPurchaseReceiptQuery.isRowDisabled}
+        isRowDisabled={receiptPullRowDisabled}
+        onDisabledRowClick={warnReceiptPullDisabledRow}
         searchDraft={pullFromPurchaseReceiptQuery.searchDraft}
         onSearchDraftChange={pullFromPurchaseReceiptQuery.setSearchDraft}
         onSearchApply={pullFromPurchaseReceiptQuery.handleSearchApply}

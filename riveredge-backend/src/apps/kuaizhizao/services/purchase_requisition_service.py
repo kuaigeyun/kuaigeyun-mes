@@ -2047,8 +2047,18 @@ class PurchaseRequisitionService(AppBaseService[PurchaseRequisition]):
             material_code = str(item.material_code or "").strip()
             material_name = str(item.material_name or "").strip()
             material_spec = str(item.material_spec or "").strip()
+            requisition_code = str(req.requisition_code or "").strip()
+            applicant_name = str(req.applicant_name or "").strip()
             if kw:
-                haystack = " ".join([material_code, material_name, material_spec]).lower()
+                haystack = " ".join(
+                    [
+                        requisition_code,
+                        applicant_name,
+                        material_code,
+                        material_name,
+                        material_spec,
+                    ]
+                ).lower()
                 if kw not in haystack:
                     continue
             requisition_date = (
@@ -2393,22 +2403,27 @@ class PurchaseRequisitionService(AppBaseService[PurchaseRequisition]):
         }
 
         requisition_ids: set[int] = set()
+        # 只回写「本单实际落库的 PO 行」对应的申请行：数量以 PO 行为真源；
+        # 表单删行/改量后不得按 handoff 全量 item_ids 误占未转出的申请行。
         for rid in requisition_item_ids:
             raw = item_by_id.get(int(rid))
             if not raw:
                 continue
-            qty = self._resolve_convert_quantity(raw, convert_data)
+            po_item = po_item_by_source.get(int(rid))
+            if not po_item or not po_item.id:
+                continue
+            qty = Decimal(str(po_item.ordered_quantity or 0))
+            if qty <= 0:
+                qty = self._resolve_convert_quantity(raw, convert_data)
             if qty <= 0:
                 continue
             item = await self._maybe_split_requisition_item_for_qty(
                 tenant_id, raw, qty, int(raw.requisition_id)
             )
-            po_item = po_item_by_source.get(int(rid))
-            po_item_id = int(po_item.id) if po_item and po_item.id else None
             await item.update_from_dict(
                 {
                     "purchase_order_id": purchase_order_id,
-                    "purchase_order_item_id": po_item_id,
+                    "purchase_order_item_id": int(po_item.id),
                     "supplier_id": supplier_id if supplier_id > 0 else None,
                 }
             ).save()

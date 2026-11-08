@@ -8357,6 +8357,7 @@ export default {
   'app.haoligo.equipment.documents.acceptance.colCapacityPerHour': '设备产能（个/小时）',
   'app.haoligo.equipment.documents.acceptance.colContractCapacity': '合同约定产能（个/小时）',
   'app.haoligo.equipment.documents.acceptance.colTrialResult': '试产结果',
+  'app.haoligo.equipment.documents.acceptance.colTrialFlowDate': '试流日期',
   'app.haoligo.equipment.documents.acceptance.colAssetCode': '资产编号',
   'app.haoligo.equipment.documents.acceptance.colLinkedEquipment': '已有设备',
   'app.haoligo.equipment.documents.acceptance.sectionCommissioning': '第 {{round}} 轮 - 调试',
@@ -23906,6 +23907,7 @@ export default {
   'app.kuaicaiwu.purchaseInvoice.col.invoiceAmount': '发票金额',
   'app.kuaicaiwu.purchaseInvoice.col.linkedPayable': '应付单',
   'app.kuaicaiwu.purchaseInvoice.pull.searchPlaceholder': '按单号/供应商搜索',
+  'app.kuaicaiwu.purchaseInvoice.pull.sameSupplierRequired': '多笔一起开票须为同一供应商',
   'app.kuaicaiwu.purchaseInvoice.detailNotFound': '未找到采购发票',
   'app.kuaicaiwu.purchaseInvoice.lifecycleHint': '采购发票未接入单据跟踪中心；与应付单、采购订单的关联以编号跳转业务系统为准。',
   'app.kuaicaiwu.purchaseInvoice.noLines': '暂无票面明细行（单头登记模式）',
@@ -34938,6 +34940,22 @@ export default {
     '报工与返工保存提交审核分开',
   'pages.dashboard.updateLog.entries.reporting-rework-save-submit-audit-r01.description':
     '报工与返工按采购订单式三态：保存落草稿，提交写已提交，提交审核才进待审核或免审通过；功能区为新建、提交、审核、删除，支持撤销提交、撤回审核、反审核与复制选中新建。会签型返工审核通过后仍保持草稿业务态，下达不变。',
+  'pages.dashboard.updateLog.entries.purchase-invoice-order-multi-select-r01.title':
+    '从采购订单创建采购发票支持同供应商多选',
+  'pages.dashboard.updateLog.entries.purchase-invoice-order-multi-select-r01.description':
+    '取单改为多选勾选，选中一家供应商后其它供应商行不可再选；可一次合并多张同供应商采购订单开票，按订单顺序占用可开票余量。',
+  'pages.dashboard.updateLog.entries.purchase-invoice-receipt-multi-select-r01.title':
+    '从采购入库创建采购发票支持同供应商多选',
+  'pages.dashboard.updateLog.entries.purchase-invoice-receipt-multi-select-r01.description':
+    '取单改为多选勾选，选中一家供应商后其它供应商行不可再选；可一次合并多张同供应商入库单开票。',
+  'pages.dashboard.updateLog.entries.purchase-requisition-partial-convert-remain-r01.title':
+    '采购申请分批转单剩余行可再次取单',
+  'pages.dashboard.updateLog.entries.purchase-requisition-partial-convert-remain-r01.description':
+    '从采购申请创建采购订单时，按本单实际明细与订购数量回写申请行，避免表单删行或改量后误占未转出明细；取单搜索支持申请单号，采购入库取单搜索支持订单号与供应商。',
+  'pages.dashboard.updateLog.entries.purchase-requisition-line-stock-primary-qty-r01.title':
+    '采购申请明细总库存恢复显示',
+  'pages.dashboard.updateLog.entries.purchase-requisition-line-stock-primary-qty-r01.description':
+    '修复双计量改造后采购申请编辑页总库存误显示「各仓无在库结存」：分仓结存改为读取即时库存的主数量字段。',
   'pages.dashboard.updateLog.entries.kuaizhizao-list-delete-norm-sweep-r01.title':
     '快制造列表删除规范扫尾',
   'pages.dashboard.updateLog.entries.kuaizhizao-list-delete-norm-sweep-r01.description':
@@ -38917,6 +38935,10 @@ export default {
     '高温补贴更名为各项补贴',
   'pages.dashboard.updateLog.entries.haoligo-payroll-heat-subsidy-rename-r01.description':
     '工资基础架构与工资结算中原「高温补贴」列统一改称「各项补贴」；字段与联动逻辑不变。',
+  'pages.dashboard.updateLog.entries.haoligo-equipment-acceptance-history-trial-flow-date-r01.title':
+    '新设备验收单历史轮次显示试流日期',
+  'pages.dashboard.updateLog.entries.haoligo-equipment-acceptance-history-trial-flow-date-r01.description':
+    '历史轮次展示提交车间试产时的试流日期，便于对照各轮试产时间。',
   'pages.dashboard.updateLog.entries.haoligo-horizontal-injection-output-mold-invalid-badge-r01.title':
     '卧式注塑机产出单校验模具台账',
   'pages.dashboard.updateLog.entries.haoligo-horizontal-injection-output-mold-invalid-badge-r01.description':

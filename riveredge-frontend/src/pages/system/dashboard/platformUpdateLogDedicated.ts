@@ -9,6 +9,17 @@ import type { PlatformUpdateLogEntry } from './platformUpdateLog';
 
 export const PLATFORM_UPDATE_LOG_DEDICATED: PlatformUpdateLogEntry[] = [
   {
+    id: 'haoligo-equipment-acceptance-history-trial-flow-date-r01',
+    date: '2026-11-08',
+    type: 'improvement',
+    scope: 'dedicated',
+    dedicatedAppCode: 'haoligo',
+    titleKey:
+      'pages.dashboard.updateLog.entries.haoligo-equipment-acceptance-history-trial-flow-date-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.haoligo-equipment-acceptance-history-trial-flow-date-r01.description',
+  },
+  {
     id: 'haoligo-horizontal-injection-output-mold-invalid-badge-r01',
     date: '2026-11-08',
     type: 'feature',
