@@ -191,6 +191,9 @@ const NODE_STATUS_LABEL: Record<string, { color: string; text: string }> = {
 
   waiting: { color: DOCUMENT_STATUS_SEMANTIC_COLOR.muted, text: '待到达' },
 
+  /** 条件未走分支：从未进入，区别于空审批人「已跳过」、尚未轮到「待到达」 */
+  not_triggered: { color: DOCUMENT_STATUS_SEMANTIC_COLOR.muted, text: '未触发' },
+
   skipped: { color: DOCUMENT_STATUS_SEMANTIC_COLOR.pending, text: '已跳过' },
 
 };
@@ -219,6 +222,11 @@ function resolveNodeExecutionCardStyle(
       return {
         border: `1px solid ${token.colorWarningBorder}`,
         background: token.colorWarningBg,
+      };
+    case 'not_triggered':
+      return {
+        border: `1px solid ${token.colorBorderSecondary}`,
+        background: token.colorFillAlter,
       };
     case 'waiting':
     default:

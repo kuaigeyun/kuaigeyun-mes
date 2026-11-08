@@ -923,6 +923,15 @@ const OutboundPage: React.FC<OutboundHubPageProps> = ({
     [selectedRowKeys, resolveOutboundRowByKey],
   );
 
+  const resolveOutboundCapabilityRowId = useCallback(
+    (key: React.Key, record: OutboundOrder | undefined) => {
+      if (record?.id != null && Number(record.id) > 0) return Number(record.id);
+      const parsed = parseOutboundRowKey(key);
+      return parsed?.id && parsed.id > 0 ? parsed.id : null;
+    },
+    [parseOutboundRowKey],
+  );
+
   const salesDeliveryToolbarAuditMenus = useMemo(() => {
     if (fixedOutboundType !== 'sales_delivery') {
       return { submitItems: [] as UniBatchMenuItem[], auditItems: [] as UniBatchMenuItem[] };
@@ -948,6 +957,8 @@ const OutboundPage: React.FC<OutboundHubPageProps> = ({
         records,
         capabilityKey,
         permAllowed,
+        // 出库 Hub rowKey 为 type::id，须解析；禁止 Number(key) 直接取 id
+        resolveId: resolveOutboundCapabilityRowId,
         notAllowedMessage,
         onRun,
         onSuccess: reload,
@@ -1015,6 +1026,7 @@ const OutboundPage: React.FC<OutboundHubPageProps> = ({
         disabled: submitDisabled,
         commitRecords: submitRows,
         permAllowed: canSubmit,
+        resolveId: resolveOutboundCapabilityRowId,
         commit: (id) => warehouseApi.salesDelivery.commit(id),
         submitReview: (id) => warehouseApi.salesDelivery.submitForReview(id),
         onSuccess: reload,
@@ -1048,6 +1060,7 @@ const OutboundPage: React.FC<OutboundHubPageProps> = ({
     invalidateMenuBadgeCounts,
     messageApi,
     outboundPerms,
+    resolveOutboundCapabilityRowId,
     selectedOutboundForBatch,
     t,
   ]);
@@ -1077,6 +1090,7 @@ const OutboundPage: React.FC<OutboundHubPageProps> = ({
         records,
         capabilityKey,
         permAllowed,
+        resolveId: resolveOutboundCapabilityRowId,
         notAllowedMessage,
         onRun,
         onSuccess: reload,
@@ -1137,6 +1151,7 @@ const OutboundPage: React.FC<OutboundHubPageProps> = ({
         disabled: submitDisabled,
         commitRecords: submitRows,
         permAllowed: canSubmit,
+        resolveId: resolveOutboundCapabilityRowId,
         commit: (id) => commitPurchaseReturn(id),
         submitReview: (id) => submitPurchaseReturnForReview(id),
         onSuccess: reload,
@@ -1170,21 +1185,13 @@ const OutboundPage: React.FC<OutboundHubPageProps> = ({
     invalidateMenuBadgeCounts,
     messageApi,
     purchaseReturnPerms,
+    resolveOutboundCapabilityRowId,
     selectedOutboundForBatch,
     t,
   ]);
 
   /** 出入库统一：操作列只留详情、编辑（及装箱绑定）；确认/撤回进功能区 */
   const hideRowExecutionActions = true;
-
-  const resolveOutboundCapabilityRowId = useCallback(
-    (key: React.Key, record: OutboundOrder | undefined) => {
-      if (record?.id != null && Number(record.id) > 0) return Number(record.id);
-      const parsed = parseOutboundRowKey(key);
-      return parsed?.id && parsed.id > 0 ? parsed.id : null;
-    },
-    [parseOutboundRowKey],
-  );
 
   const reloadOutboundListAfterCapability = useCallback(() => {
     setSelectedRowKeys([]);
@@ -1236,6 +1243,34 @@ const OutboundPage: React.FC<OutboundHubPageProps> = ({
     fixedOutboundType === 'purchase_return'
       ? purchaseReturnPerms.canAction?.('revoke') ?? false
       : outboundPerms.canAction?.('revoke') ?? false;
+
+  const outboundToolbarConfirmDisabledTitle = useMemo(() => {
+    if (!outboundToolbarConfirmPerm) {
+      return t('app.kuaizhizao.warehouseOutbound.msg.noConfirmExecutePermission');
+    }
+    if (selectedOutboundForBatch.length === 0) return undefined;
+    const blocked = selectedOutboundForBatch.find(
+      (row) => pickCapability(row, 'confirm')?.allowed !== true,
+    );
+    if (!blocked) return undefined;
+    return (
+      outboundConfirmCapabilityReasonMessage(blocked, t) ||
+      t('app.kuaizhizao.warehouseOutbound.msg.noneConfirmable')
+    );
+  }, [outboundToolbarConfirmPerm, selectedOutboundForBatch, t]);
+
+  const outboundToolbarWithdrawDisabledTitle = useMemo(() => {
+    if (!outboundToolbarWithdrawPerm) return undefined;
+    if (selectedOutboundForBatch.length === 0) return undefined;
+    const blocked = selectedOutboundForBatch.find(
+      (row) => pickCapability(row, 'withdraw')?.allowed !== true,
+    );
+    if (!blocked) return undefined;
+    return (
+      outboundWithdrawCapabilityReasonMessage(blocked, t) ||
+      t('app.kuaizhizao.warehouseOutbound.msg.withdrawFailed')
+    );
+  }, [outboundToolbarWithdrawPerm, selectedOutboundForBatch, t]);
 
   const showSalesDeliveryPush = useMemo(() => {
     if (hubScopedOutboundTypes?.length) {
@@ -2256,6 +2291,8 @@ const OutboundPage: React.FC<OutboundHubPageProps> = ({
             }}
             onSuccess={reloadOutboundListAfterCapability}
             requireConfirm
+            notAllowedMessage={outboundToolbarConfirmDisabledTitle}
+            disabledTitle={outboundToolbarConfirmDisabledTitle}
             labels={{
               single: outboundToolbarConfirmLabel,
               batch: outboundToolbarConfirmLabel,
@@ -2282,6 +2319,8 @@ const OutboundPage: React.FC<OutboundHubPageProps> = ({
             }}
             onSuccess={reloadOutboundListAfterCapability}
             requireConfirm
+            notAllowedMessage={outboundToolbarWithdrawDisabledTitle}
+            disabledTitle={outboundToolbarWithdrawDisabledTitle}
             labels={{
               single: outboundToolbarWithdrawLabel,
               batch: outboundToolbarWithdrawLabel,

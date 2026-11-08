@@ -632,6 +632,81 @@ class ApprovalInstanceService:
         )
 
     @staticmethod
+    def _not_triggered_branch_node_ids(
+        graph: Dict[str, Any],
+        instance: Optional[ApprovalInstance],
+        history: List[ApprovalHistory],
+        *,
+        reachable_from_current: Set[str],
+        current_node_id: Optional[str],
+    ) -> Set[str]:
+        """
+        条件已选边后的未走分支节点（含其下游，且当前不可再到达）。
+        与「空审批人自动通过→已跳过」「尚未轮到→待到达」区分，展示为「未触发」。
+        """
+        if not instance or instance.status != "pending":
+            return set()
+        edges = [e for e in (graph.get("edges") or []) if isinstance(e, dict)]
+        node_list = [n for n in (graph.get("nodes") or []) if isinstance(n, dict)]
+        condition_ids = {
+            str(n.get("id") or "")
+            for n in node_list
+            if str(n.get("type") or "") == "condition" and n.get("id")
+        }
+        if not condition_ids:
+            return set()
+
+        # condition_id → 已选中的下一节点
+        chosen_target: Dict[str, str] = {}
+        for h in history:
+            if ApprovalInstanceService._normalize_execution_action(h.action) != "condition_route":
+                continue
+            src = str(h.from_node or "")
+            tgt = str(h.to_node or "")
+            if src in condition_ids and tgt:
+                chosen_target[src] = tgt
+
+        inst_data = instance.data if isinstance(instance.data, dict) else {}
+        for cid in condition_ids:
+            if cid in chosen_target:
+                continue
+            out = [e for e in edges if str(e.get("source") or "") == cid]
+            if not out:
+                continue
+            try:
+                idx = ApprovalInstanceService._read_branch_edge_index(inst_data, cid, len(out))
+            except ValidationError:
+                idx = None
+            if idx is None or idx < 0 or idx >= len(out):
+                continue
+            tgt = str(out[idx].get("target") or "")
+            if tgt:
+                chosen_target[cid] = tgt
+
+        if not chosen_target:
+            return set()
+
+        current = str(current_node_id or "")
+        result: Set[str] = set()
+        for cid, taken in chosen_target.items():
+            out_targets = [
+                str(e.get("target") or "")
+                for e in edges
+                if str(e.get("source") or "") == cid and e.get("target")
+            ]
+            for tgt in out_targets:
+                if not tgt or tgt == taken:
+                    continue
+                # 未选出边及其下游
+                downstream = ApprovalInstanceService._graph_node_ids_reachable_from(graph, tgt)
+                for nid in downstream:
+                    if nid == current or nid in reachable_from_current:
+                        continue
+                    # 已走过路径上的节点不标未触发
+                    result.add(nid)
+        return result
+
+    @staticmethod
     def _graph_node_display_rank(graph: Dict[str, Any]) -> Dict[str, tuple]:
         """节点执行记录顺序：沿连线的层深，同层再按分支出边序号。与设计器自上而下布局一致，不跟节点数组的插入顺序。"""
         raw_nodes = graph.get("nodes") or []
@@ -727,6 +802,7 @@ class ApprovalInstanceService:
         user_ids: List[int] = []
         on_path_to_current: Set[str] = set()
         reachable_from_current: Set[str] = set()
+        not_triggered_ids: Set[str] = set()
         exec_tasks = execution_tasks if execution_tasks is not None else tasks
         exec_history = execution_history if execution_history is not None else history
         if instance and instance.status == "pending" and instance.current_node:
@@ -742,6 +818,15 @@ class ApprovalInstanceService:
         if instance and history:
             await ApprovalInstanceService._heal_condition_route_history_actors(
                 tenant_id, instance, history
+            )
+
+        if instance and instance.status == "pending":
+            not_triggered_ids = ApprovalInstanceService._not_triggered_branch_node_ids(
+                graph,
+                instance,
+                history,
+                reachable_from_current=reachable_from_current,
+                current_node_id=str(instance.current_node or "") or None,
             )
 
         if instance:
@@ -811,6 +896,9 @@ class ApprovalInstanceService:
                 node_status = "skipped"
             elif is_future_after_current:
                 node_status = "waiting"
+            elif node_id in not_triggered_ids and node_type in {"approval", "condition", "cc"}:
+                # 条件未走分支：未触发（勿与待到达、空审批人已跳过混淆）
+                node_status = "not_triggered"
             elif any(
                 h.from_node == node_id
                 and (
@@ -859,9 +947,8 @@ class ApprovalInstanceService:
                 and node_id not in reachable_from_current
                 and node_type in {"approval", "condition", "cc"}
             ):
-                # 仅旁路死支（已走过路径上未选中、且从当前再也走不到）才「已跳过」；
-                # 当前之后尚未到达的节点保持 waiting（待到达）
-                node_status = "skipped"
+                # 旁路死支兜底：未走条件分支 → 未触发；勿标待到达
+                node_status = "not_triggered"
             else:
                 node_status = "waiting"
 

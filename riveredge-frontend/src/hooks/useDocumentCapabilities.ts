@@ -1248,6 +1248,15 @@ export const OUTBOUND_HUB_CAPABILITY_REASON_MESSAGES: Record<string, string> = {
   'outbound_hub.confirm.not_pending': '当前状态不可确认出库',
   'outbound_hub.confirm.pending_audit': '单据待审核，通过后方可确认出库',
   'outbound_hub.confirm.outsource_issue': '委外发料不支持在此确认',
+  'sales_delivery.confirm.not_audited':
+    '销售出库单须先提交并审核通过后才能确认出库（执行状态「待出库」不等于已审核）',
+  'sales_delivery.delete.submitted': '已提交的销售出库单不可删除，请先撤销提交',
+  'sales_delivery.update.submitted': '已提交的销售出库单不可编辑，请先撤销提交',
+  'sales_delivery.submit.no_items': '请先维护出库明细后再提交',
+  'sales_delivery.submit.not_draft': '当前审核状态不可提交',
+  'sales_delivery.submit_review.not_allowed': '请先提交单据后再提交审核',
+  'sales_delivery.withdraw_submit.not_pending': '当前状态不可撤销提交或撤回审核',
+  'sales_delivery.approve.not_pending': '仅待审核单据可审核',
   'outbound_hub.withdraw.not_posted': '当前状态不可撤回出库',
   'outbound_hub.withdraw.outsource_issue': '委外发料不支持撤回',
   'outbound_hub.withdraw.has_delivery_notice':

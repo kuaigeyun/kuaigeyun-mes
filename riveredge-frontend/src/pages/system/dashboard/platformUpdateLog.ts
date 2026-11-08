@@ -44,6 +44,22 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'outbound-hub-submit-rowkey-r01',
+    date: '2026-11-08',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.outbound-hub-submit-rowkey-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.outbound-hub-submit-rowkey-r01.description',
+  },
+  {
+    id: 'audit-branch-not-triggered-r01',
+    date: '2026-11-08',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.audit-branch-not-triggered-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.audit-branch-not-triggered-r01.description',
+  },
+  {
     id: 'audit-exec-history-keep-r01',
     date: '2026-11-08',
     type: 'fix',

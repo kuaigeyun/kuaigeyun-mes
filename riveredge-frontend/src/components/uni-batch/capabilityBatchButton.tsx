@@ -204,6 +204,8 @@ export type UniCapabilityBatchButtonProps<T extends { id?: number }> = Omit<
   i18nPrefix?: string;
   /** 仅图标；未传时跟随 UniTable 右侧数据能力簇的宽窄切换 */
   iconOnly?: boolean;
+  /** 禁用态悬停说明（如 capability 原因：须先审核） */
+  disabledTitle?: React.ReactNode;
 };
 
 export function UniCapabilityBatchButton<T extends { id?: number }>({
@@ -224,6 +226,7 @@ export function UniCapabilityBatchButton<T extends { id?: number }>({
   requireConfirm = false,
   disabled: disabledProp,
   iconOnly: iconOnlyProp,
+  disabledTitle,
   ...buttonProps
 }: UniCapabilityBatchButtonProps<T>) {
   const { message } = App.useApp();
@@ -347,8 +350,10 @@ export function UniCapabilityBatchButton<T extends { id?: number }>({
     </UniBatchButton>
   );
 
-  if (iconOnly && ariaLabel) {
-    return <Tooltip title={ariaLabel}>{button}</Tooltip>;
+  const tip =
+    (disabled && disabledTitle) || (iconOnly && ariaLabel) || undefined;
+  if (tip) {
+    return <Tooltip title={tip}>{button}</Tooltip>;
   }
   return button;
 }

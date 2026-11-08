@@ -20008,6 +20008,19 @@ export default {
   'app.kuaizhizao.warehouseOutbound.capability.outbound_hub.confirm.not_pending': '当前状态不可确认出库',
   'app.kuaizhizao.warehouseOutbound.capability.outbound_hub.confirm.pending_audit': '单据待审核，通过后方可确认出库',
   'app.kuaizhizao.warehouseOutbound.capability.outbound_hub.confirm.outsource_issue': '委外发料不支持在此确认',
+  'app.kuaizhizao.warehouseOutbound.capability.sales_delivery.confirm.not_audited':
+    '销售出库单须先提交并审核通过后才能确认出库（执行状态「待出库」不等于已审核）',
+  'app.kuaizhizao.warehouseOutbound.capability.sales_delivery.delete.submitted':
+    '已提交的销售出库单不可删除，请先撤销提交',
+  'app.kuaizhizao.warehouseOutbound.capability.sales_delivery.update.submitted':
+    '已提交的销售出库单不可编辑，请先撤销提交',
+  'app.kuaizhizao.warehouseOutbound.capability.sales_delivery.submit.no_items': '请先维护出库明细后再提交',
+  'app.kuaizhizao.warehouseOutbound.capability.sales_delivery.submit.not_draft': '当前审核状态不可提交',
+  'app.kuaizhizao.warehouseOutbound.capability.sales_delivery.submit_review.not_allowed':
+    '请先提交单据后再提交审核',
+  'app.kuaizhizao.warehouseOutbound.capability.sales_delivery.withdraw_submit.not_pending':
+    '当前状态不可撤销提交或撤回审核',
+  'app.kuaizhizao.warehouseOutbound.capability.sales_delivery.approve.not_pending': '仅待审核单据可审核',
   'app.kuaizhizao.warehouseOutbound.capability.outbound_hub.withdraw.not_posted': '当前状态不可撤回出库',
   'app.kuaizhizao.warehouseOutbound.capability.outbound_hub.withdraw.outsource_issue': '委外发料不支持撤回',
   'app.kuaizhizao.warehouseOutbound.capability.outbound_hub.delete.not_allowed': '当前状态不可删除出库单',
@@ -34957,6 +34970,14 @@ export default {
     '报工与返工保存提交审核分开',
   'pages.dashboard.updateLog.entries.reporting-rework-save-submit-audit-r01.description':
     '报工与返工按采购订单式三态：保存落草稿，提交写已提交，提交审核才进待审核或免审通过；功能区为新建、提交、审核、删除，支持撤销提交、撤回审核、反审核与复制选中新建。会签型返工审核通过后仍保持草稿业务态，下达不变。',
+  'pages.dashboard.updateLog.entries.outbound-hub-submit-rowkey-r01.title':
+    '销售出库提交识别复合行键',
+  'pages.dashboard.updateLog.entries.outbound-hub-submit-rowkey-r01.description':
+    '出库 Hub 行键为类型加单号，提交/审核批量循环已按真实单据 id 解析，不再误报「当前选中单据不可执行该操作」。',
+  'pages.dashboard.updateLog.entries.audit-branch-not-triggered-r01.title':
+    '条件未走分支显示未触发',
+  'pages.dashboard.updateLog.entries.audit-branch-not-triggered-r01.description':
+    '审批条件选边后，未进入的旁路节点标「未触发」，与尚未轮到的「待到达」、空审批人「已跳过」区分。',
   'pages.dashboard.updateLog.entries.audit-exec-history-keep-r01.title': '审核执行记录跨轮保留',
   'pages.dashboard.updateLog.entries.audit-exec-history-keep-r01.description':
     '撤回提交后重提、反审核重开后，节点执行记录保留历次提交/通过/撤回/撤销等履历；节点状态仍只认当前流程轮次。',
