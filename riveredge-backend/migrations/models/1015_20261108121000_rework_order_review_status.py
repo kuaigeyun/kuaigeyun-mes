@@ -9,7 +9,7 @@ RUN_IN_TRANSACTION = True
 async def upgrade(db: BaseDBAsyncClient) -> str:
     return """
         ALTER TABLE "apps_kuaizhizao_rework_orders"
-            ADD COLUMN "review_status" VARCHAR(20) NOT NULL DEFAULT '草稿';
+            ADD COLUMN IF NOT EXISTS "review_status" VARCHAR(20) NOT NULL DEFAULT '草稿';
         UPDATE "apps_kuaizhizao_rework_orders"
             SET "review_status" = '待审核',
                 "status" = 'draft'
@@ -46,5 +46,5 @@ async def downgrade(db: BaseDBAsyncClient) -> str:
               AND "status" = 'draft'
               AND "review_status" IN ('已通过', '审核通过', '已审核');
         ALTER TABLE "apps_kuaizhizao_rework_orders"
-            DROP COLUMN "review_status";
+            DROP COLUMN IF EXISTS "review_status";
     """
