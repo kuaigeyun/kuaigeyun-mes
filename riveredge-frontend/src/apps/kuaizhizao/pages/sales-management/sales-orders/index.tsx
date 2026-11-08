@@ -34,7 +34,6 @@ const LazyUniImport = lazy(() =>
   import('../../../../../components/uni-import').then((m) => ({ default: m.UniImport })),
 );
 import { MaterialUnitSelect } from '../../../../../components/material-unit-select';
-import { DocumentLineUnitSelect } from '../../../../../components/quantity-with-unit';
 import { buildDocumentLineDualQuantityPairColumns } from '../../../../../components/quantity-with-unit';
 import { resolveMaterialScenarioUnit } from '../../../../../utils/materialScenarioUnit';
 import { DictionarySelect } from '../../../../../components/dictionary-select';
@@ -139,9 +138,10 @@ import {
 import { getSalesOrderLifecycle, isSalesOrderDeliveryOverdue, isSalesOrderLineDeliveryOverdue, buildSalesOrderLifecycleValueEnum, resolveSalesOrderListApiParams } from '../../../utils/salesOrderLifecycle';
 import { LIST_LIFECYCLE_STAGE_FIELD } from '../../../../../utils/listLifecycleStage';
 import {
-  isAuditedStatus,
   isDraftStatus,
   isPendingReviewStatus,
+  isRejectedStatus,
+  isSubmittedStatus,
 } from '../../../constants/documentStatus';
 import SalesOrderSyncFromSourceModal from './SalesOrderSyncFromSourceModal';
 import SalesOrderDocumentPushPanel from './SalesOrderDocumentPushPanel';
@@ -179,7 +179,18 @@ import {
   renderPullQueryReviewStatus,
   useUniPullQuery,
 } from '../../../../../components/uni-pull-query';
-import { UniAuditBatchMenuButton, UniBatchButton, UniCapabilityBatchButton, type UniBatchMenuItem } from '../../../../../components/uni-batch';
+import {
+  UniBatchButton,
+  UniBatchMenuButton,
+  UniCapabilityBatchButton,
+  defaultAuditBatchAllowed,
+  pickCapability,
+  runCapabilityBatchLoop,
+  useAuditBatchRunner,
+  withDocumentSubmitCombinedItem,
+  type AuditBatchAction,
+  type UniBatchMenuItem,
+} from '../../../../../components/uni-batch';
 import { buildUniPushMenuItems, buildUniPushToolbarDisabledReason, UniPushToolbarButton } from '../../../../../components/uni-push';
 import { UniTableDetail } from '../../../../../components/uni-table-detail';
 import {
@@ -222,9 +233,10 @@ import {
   createSalesOrder,
   updateSalesOrder,
   submitSalesOrder,
+  submitSalesOrderForReview,
   approveSalesOrder,
-  rejectSalesOrder,
   unapproveSalesOrder,
+  withdrawSalesOrder,
   previewPushSalesOrderToComputation,
   previewPushSalesOrderToWorkOrder,
   previewPushSalesOrderToPurchaseRequisition,
@@ -246,10 +258,6 @@ import {
   pushSalesOrderToSalesReturn,
   withdrawSalesOrderFromComputation,
   createSalesOrderReminder,
-  bulkSubmitSalesOrders,
-  bulkApproveSalesOrders,
-  bulkWithdrawSalesOrders,
-  bulkUnapproveSalesOrders,
   bulkCloseSalesOrders,
   bulkReopenSalesOrders,
   deleteSalesOrder,
@@ -258,7 +266,6 @@ import {
   getSalesOrderSyncBinding,
   SalesOrder,
   SalesOrderItem,
-  ReviewStatus,
   type SalesOrderListParams,
   type PushPreviewResponse,
 } from '../../../services/sales-order';
@@ -684,6 +691,7 @@ const SalesOrdersPage: React.FC = () => {
   const isEditPage = editRouteId != null && Number.isFinite(editRouteId) && editRouteId > 0;
   const isFormPage = isCreatePage || isEditPage;
   const formPageInitializedRef = useRef(false);
+  const commitAfterSaveRef = useRef(false);
   const salesOrderCreateDraftKeyRef = useRef<string | null>(null);
   const documentFlowSubmitExtrasRef = useRef<Record<string, unknown> | null>(null);
   const queryClient = useQueryClient();
@@ -1890,22 +1898,29 @@ const SalesOrdersPage: React.FC = () => {
     setSelectedRowKeys([]);
   }, [invalidateMenuBadge, invalidateStatistics]);
 
-  const salesOrderAuditBulkHandlers = useMemo(
-    () => ({
-      submit: bulkSubmitSalesOrders,
-      withdraw: bulkWithdrawSalesOrders,
-      approve: bulkApproveSalesOrders,
-      revoke: bulkUnapproveSalesOrders,
-    }),
-    [],
-  );
-
   const resolveSalesOrderBatchId = useCallback((key: React.Key) => {
     const mapped = rowKeyToOrderIdRef.current.get(String(key));
     if (mapped != null && Number.isFinite(mapped) && mapped > 0) return mapped;
     const id = Number(key);
     return Number.isFinite(id) && id > 0 ? id : null;
   }, []);
+
+  const salesOrderAuditBatchHandlers = useMemo(
+    () => ({
+      submit: submitSalesOrder,
+      withdraw: withdrawSalesOrder,
+      approve: approveSalesOrder,
+      revoke: unapproveSalesOrder,
+    }),
+    [],
+  );
+
+  const { runAction: runSalesOrderAuditBatch } = useAuditBatchRunner<SalesOrder>({
+    permGates: salesOrderPerms,
+    handlers: salesOrderAuditBatchHandlers,
+    onBatchComplete: handleBulkCapabilityBatchSuccess,
+    resolveIdFromKey: resolveSalesOrderBatchId,
+  });
 
   /**
    * 处理删除销售订单（单条；有关联失败时可级联）
@@ -1986,9 +2001,11 @@ const SalesOrdersPage: React.FC = () => {
   /**
    * 通用保存逻辑（内部使用）
    * @param values 表单数据
-   * @param isDraft 是否为草稿（true=保存草稿，false=直接提交）
+   * @param options.commit 保存后是否提交为已提交（不启审批）
    */
-  const handleSaveInternal = async (values: any, isDraft: boolean) => {
+  const handleSaveInternal = async (values: any, options?: { commit?: boolean }) => {
+    const commit = options?.commit === true;
+    const isDraft = !commit;
     try {
       const { customData, standardValues } = extractSalesOrderFormValues(values, formRef.current);
       Object.keys(values).forEach((key) => {
@@ -2180,9 +2197,8 @@ const SalesOrdersPage: React.FC = () => {
       let orderId = isEditPage ? editRouteId : null;
 
       // 1. 创建或更新订单
-      let updateRes: any = null;
       if (isEditPage && editRouteId) {
-        updateRes = await updateSalesOrder(editRouteId, values);
+        await updateSalesOrder(editRouteId, values);
         orderId = editRouteId;
       } else {
         const flowExtras = documentFlowSubmitExtrasRef.current;
@@ -2210,45 +2226,22 @@ const SalesOrdersPage: React.FC = () => {
         await saveSalesOrderCustomFieldValues(orderId, customData);
       }
 
-      // 2. 草稿保存直接提示
-      if (isDraft) {
-         messageApi.success(isEditPage ? t('app.kuaizhizao.salesOrder.updated') : t('app.kuaizhizao.salesOrder.savedDraft'));
-      } else if (orderId) {
-        // 非草稿（即点击了“提交订单”或“更新”），则按状态决定是否继续提交。
-        // 编辑态若 update 后已是待审核/已审核，则无需再次 submit，避免“二次编辑待审核单”重复提交报错。
-        const updatedStatus = String(updateRes?.status ?? '').trim();
-        const updatedReviewStatus = String(updateRes?.review_status ?? '').trim();
-        const alreadyApproved = updateRes != null && (
-          isAuditedStatus(updatedStatus) ||
-          updatedReviewStatus === ReviewStatus.APPROVED
-        );
-        const alreadyPendingReview = updateRes != null && (
-          isPendingReviewStatus(updatedStatus) ||
-          updatedReviewStatus === ReviewStatus.PENDING
-        );
-        const shouldSubmitAfterSave = !isEditPage || (!alreadyApproved && !alreadyPendingReview);
-
-        if (isEditPage && (alreadyPendingReview || alreadyApproved)) {
-          messageApi.success(t('app.kuaizhizao.salesOrder.updated'));
-        }
-
+      if (orderId && commit) {
         try {
-          const submitRes = shouldSubmitAfterSave
-            ? await submitSalesOrder(orderId!)
-            : updateRes;
-          // 判断后端返回的状态是否已经是“已审核”
-          if (shouldSubmitAfterSave) {
-            const isApproved = submitRes?.status === 'AUDITED' || submitRes?.status === '已审核';
-            const syncTip = submitRes?.demand_synced ? t('app.kuaizhizao.salesOrder.demandSyncTip') : '';
-            if (isApproved) {
-               messageApi.success(isEditPage ? t('app.kuaizhizao.salesOrder.orderUpdatedAndAutoApproved', { syncTip }) : t('app.kuaizhizao.salesOrder.orderCreatedAndAutoApproved', { syncTip }));
-            } else {
-               messageApi.success(isEditPage ? t('app.kuaizhizao.salesOrder.orderResubmitted') : t('app.kuaizhizao.salesOrder.orderCreatedAndSubmitted'));
-            }
-          }
+          await submitSalesOrder(orderId);
+          messageApi.success(t('app.kuaizhizao.salesOrder.committed'));
         } catch (submitError: any) {
-          messageApi.error(t('app.kuaizhizao.salesOrder.saveSuccessSubmitFailed', { message: submitError.message || t('app.kuaizhizao.salesOrder.unknownError') }));
+          messageApi.error(
+            t('app.kuaizhizao.salesOrder.saveSuccessSubmitFailed', {
+              message: submitError.message || t('app.kuaizhizao.salesOrder.unknownError'),
+            }),
+          );
+          return;
         }
+      } else {
+        messageApi.success(
+          isEditPage ? t('app.kuaizhizao.salesOrder.updated') : t('app.kuaizhizao.salesOrder.savedDraft'),
+        );
       }
 
       setPreviewCode(null);
@@ -2275,7 +2268,7 @@ const SalesOrdersPage: React.FC = () => {
     try {
       await formRef.current?.validateFields();
       const values = formRef.current?.getFieldsValue(true);
-      if (values) await handleSaveInternal(values, true);
+      if (values) await handleSaveInternal(values);
     } catch (err: any) {
       if (err?.errorFields?.length) {
         messageApi.warning(err?.message ?? t('app.kuaizhizao.salesOrder.completeRequired'));
@@ -4269,6 +4262,161 @@ const SalesOrdersPage: React.FC = () => {
     [highlightDeliveryOverdue, t],
   );
 
+  const salesOrderToolbarAuditMenus = useMemo(() => {
+    const canPerm = (action: AuditBatchAction) => {
+      const perm = action === 'approve' ? 'audit' : action === 'submit' ? 'submit' : 'revoke';
+      return salesOrderPerms.canAction?.(perm) ?? false;
+    };
+    const item = (
+      key: string,
+      action: AuditBatchAction,
+      label: string,
+      capKey: string,
+      rows: SalesOrder[],
+    ): UniBatchMenuItem => ({
+      key,
+      label,
+      disabled:
+        selectedOrdersForBatch.length > 0
+        && !defaultAuditBatchAllowed(rows, canPerm(action), capKey, (row) => row),
+      onClick: (keys) => {
+        const idSet = new Set(rows.map((row) => String(row.id)));
+        return runSalesOrderAuditBatch(
+          action,
+          keys.filter((rowKey) => idSet.has(String(rowKey))),
+          rows,
+          auditEnabled,
+        );
+      },
+    });
+    const capOn = (row: SalesOrder, capKey: string) => pickCapability(row, capKey)?.allowed === true;
+    const submittedRows = selectedOrdersForBatch.filter(
+      (row) => isSubmittedStatus(row.status) && capOn(row, 'withdraw_submit'),
+    );
+    const pendingRows = selectedOrdersForBatch.filter(
+      (row) => isPendingReviewStatus(row.status) && capOn(row, 'withdraw_submit'),
+    );
+    const submitReviewRows = selectedOrdersForBatch.filter((row) =>
+      (row.audit?.allowed_actions ?? []).includes('submit_review'),
+    );
+    const canSubmitReview = salesOrderPerms.canAction?.('submit') ?? false;
+    const submitRows = selectedOrdersForBatch.filter((row) => capOn(row, 'submit'));
+    const submitMenuItem = item('submit', 'submit', t('common.submit'), 'submit', submitRows);
+    const submitDisabled = Boolean(submitMenuItem.disabled);
+    return {
+      submit: withDocumentSubmitCombinedItem(
+        [
+          submitMenuItem,
+          item('withdraw-submit', 'withdraw', t('app.kuaizhizao.salesOrder.toolbar.withdrawSubmit'), 'withdraw_submit', submittedRows),
+          {
+            key: 'submit-review',
+            label: t('app.kuaizhizao.salesOrder.toolbar.submitReview'),
+            disabled: selectedOrdersForBatch.length > 0 && !(canSubmitReview && submitReviewRows.length > 0),
+            onClick: (keys: React.Key[]) => runCapabilityBatchLoop({
+              keys,
+              records: submitReviewRows,
+              capabilityKey: 'submit_review',
+              permAllowed: canSubmitReview,
+              notAllowedMessage: t('app.kuaizhizao.salesOrder.toolbar.submitReviewNotAllowed'),
+              onRun: (id) => submitSalesOrderForReview(id),
+              message: messageApi,
+              t,
+              onSuccess: handleBulkCapabilityBatchSuccess,
+              resolveId: (key) => resolveSalesOrderBatchId(key),
+            }),
+          },
+        ],
+        {
+          t,
+          message: messageApi,
+          disabled: submitDisabled,
+          commitRecords: submitRows,
+          permAllowed: canSubmitReview,
+          resolveId: (key) => resolveSalesOrderBatchId(key),
+          commit: (id) => submitSalesOrder(id),
+          submitReview: (id) => submitSalesOrderForReview(id),
+          onSuccess: handleBulkCapabilityBatchSuccess,
+        },
+      ),
+      audit: [
+        item('approve', 'approve', t('components.uniAction.audit'), 'approve', selectedOrdersForBatch.filter((row) => capOn(row, 'approve'))),
+        item('withdraw-review', 'withdraw', t('app.kuaizhizao.salesOrder.toolbar.withdrawReview'), 'withdraw_submit', pendingRows),
+        item('revoke', 'revoke', t('app.kuaizhizao.salesOrder.toolbar.revoke'), 'revoke_approval', selectedOrdersForBatch.filter((row) => capOn(row, 'revoke_approval'))),
+      ] satisfies UniBatchMenuItem[],
+    };
+  }, [
+    auditEnabled,
+    handleBulkCapabilityBatchSuccess,
+    messageApi,
+    resolveSalesOrderBatchId,
+    runSalesOrderAuditBatch,
+    salesOrderPerms,
+    selectedOrdersForBatch,
+    t,
+  ]);
+
+  async function handleCopySelectedSalesOrder() {
+    const record = selectedOrderForToolbar;
+    if (!record?.id) {
+      messageApi.warning(t('app.kuaizhizao.salesOrder.selectOneToCopy'));
+      return;
+    }
+    try {
+      const data = await getSalesOrder(record.id);
+      const items = (data.items ?? []).map((it) => {
+        const {
+          id: _id,
+          delivered_quantity: _delivered,
+          remaining_quantity: _remaining,
+          work_order_id: _wo,
+          ...rest
+        } = it as SalesOrderItem & {
+          id?: number;
+          delivered_quantity?: number;
+          remaining_quantity?: number;
+          work_order_id?: number;
+        };
+        return rest;
+      });
+      navigate(SALES_ORDER_CREATE_PATH, {
+        state: {
+          documentFlowCreate: {
+            customer_id: data.customer_id,
+            customer_name: data.customer_name,
+            customer_contact: data.customer_contact,
+            customer_phone: data.customer_phone,
+            order_date: data.order_date,
+            delivery_date: data.delivery_date,
+            price_type: data.price_type,
+            currency_code: data.currency_code,
+            exchange_rate: data.exchange_rate,
+            discount_amount: data.discount_amount,
+            salesman_id: data.salesman_id,
+            salesman_name: data.salesman_name,
+            shipping_address: data.shipping_address,
+            shipping_method: data.shipping_method,
+            payment_method_code: data.payment_method_code,
+            settlement_terms_code: data.settlement_terms_code,
+            payment_terms_days: data.payment_terms_days,
+            payment_terms: data.payment_terms,
+            revenue_recognition: data.revenue_recognition,
+            notes: data.notes,
+            attachments: data.attachments,
+            fee_details: data.fee_details,
+            payment_milestones: data.payment_milestones,
+            items,
+          },
+        },
+      });
+    } catch (error: unknown) {
+      messageApi.error(
+        error instanceof Error
+          ? error.message
+          : t('app.kuaizhizao.salesOrder.loadOrderFailed'),
+      );
+    }
+  }
+
   const salesOrderToolbarRenderItems = useMemo(
     () => [
       <UniPullCreateToolbar
@@ -4277,60 +4425,88 @@ const SalesOrdersPage: React.FC = () => {
         createIcon={<PlusOutlined />}
         createLabel={t('app.kuaizhizao.salesOrder.create')}
         onCreate={handleCreate}
-        menuItems={buildKuaizhizaoPullCreateMenuItems(t, [
+        menuItems={[
+          ...buildKuaizhizaoPullCreateMenuItems(t, [
+            {
+              key: 'pull-from-quotation',
+              actionKey: 'sales_order.pull_from_quotation',
+              onClick: handlePullFromQuotation,
+            },
+            {
+              key: 'pull-from-sales-contract',
+              actionKey: 'sales_order.pull_from_sales_contract',
+              onClick: handlePullFromSalesContract,
+            },
+            {
+              key: 'pull-from-sales-review',
+              actionKey: 'sales_order.pull_from_sales_review',
+              onClick: handlePullFromSalesReview,
+            },
+          ]),
+          { type: 'divider', key: 'copy-selected-divider' },
           {
-            key: 'pull-from-quotation',
-            actionKey: 'sales_order.pull_from_quotation',
-            onClick: handlePullFromQuotation,
+            key: 'copy-selected',
+            label: t('app.kuaizhizao.salesOrder.copySelectedCreate'),
+            disabled: selectedRowKeys.length !== 1 || !selectedOrderForToolbar,
+            onClick: () => void handleCopySelectedSalesOrder(),
           },
-          {
-            key: 'pull-from-sales-contract',
-            actionKey: 'sales_order.pull_from_sales_contract',
-            onClick: handlePullFromSalesContract,
-          },
-          {
-            key: 'pull-from-sales-review',
-            actionKey: 'sales_order.pull_from_sales_review',
-            onClick: handlePullFromSalesReview,
-          },
-        ])}
+        ]}
       />,
-      <UniPushToolbarButton
-        key={`push-toolbar-${selectedRowKeys.join('-') || 'none'}`}
-        menuItems={toolbarPushMenuItems}
-        disabled={selectedRowKeys.length !== 1 || !selectedOrderForToolbar}
-        disabledReason={salesOrderToolbarPushDisabledReason}
-        sourceDocument={
-          selectedOrderForToolbar?.id
-            ? { type: 'sales_order', id: Number(selectedOrderForToolbar.id) }
-            : null
-        }
-        pushTargets={{
-          computation: 'demand_computation',
-          workorder: 'work_order',
-          'purchase-requisition': 'purchase_requisition',
-          'purchase-order': 'purchase_order',
-          'delivery-project': 'delivery_project',
-          invoice: 'sales_invoice',
-          prepayment: 'receipt',
-          shipment: 'shipment_notice',
-          delivery: 'sales_delivery',
-          'sales-return': 'sales_return',
-          'sales-order-change': 'sales_order_change',
-          'backfill-sales-contract': 'sales_contract',
-        }}
-      />,
+      ...(viewTypeState !== 'detailTable'
+        ? [
+            <UniPushToolbarButton
+              key={`push-toolbar-${selectedRowKeys.join('-') || 'none'}`}
+              menuItems={toolbarPushMenuItems}
+              disabled={selectedRowKeys.length !== 1 || !selectedOrderForToolbar}
+              disabledReason={salesOrderToolbarPushDisabledReason}
+              sourceDocument={
+                selectedOrderForToolbar?.id
+                  ? { type: 'sales_order', id: Number(selectedOrderForToolbar.id) }
+                  : null
+              }
+              pushTargets={{
+                computation: 'demand_computation',
+                workorder: 'work_order',
+                'purchase-requisition': 'purchase_requisition',
+                'purchase-order': 'purchase_order',
+                'delivery-project': 'delivery_project',
+                invoice: 'sales_invoice',
+                prepayment: 'receipt',
+                shipment: 'shipment_notice',
+                delivery: 'sales_delivery',
+                'sales-return': 'sales_return',
+                'sales-order-change': 'sales_order_change',
+                'backfill-sales-contract': 'sales_contract',
+              }}
+            />,
+            <UniBatchMenuButton
+              key="sales-order-submit"
+              selectedRowKeys={selectedRowKeys}
+              menuItems={salesOrderToolbarAuditMenus.submit}
+              buttonText={t('common.submit')}
+            />,
+            <UniBatchMenuButton
+              key="sales-order-audit"
+              selectedRowKeys={selectedRowKeys}
+              menuItems={salesOrderToolbarAuditMenus.audit}
+              buttonText={t('components.uniAction.audit')}
+            />,
+          ]
+        : []),
     ],
     [
       handleCreate,
       handlePullFromSalesContract,
       handlePullFromQuotation,
       handlePullFromSalesReview,
+      salesOrderToolbarAuditMenus.audit,
+      salesOrderToolbarAuditMenus.submit,
       salesOrderToolbarPushDisabledReason,
       selectedOrderForToolbar,
       selectedRowKeys,
       t,
       toolbarPushMenuItems,
+      viewTypeState,
     ],
   );
 
@@ -5054,7 +5230,7 @@ const SalesOrdersPage: React.FC = () => {
 
   const triggerSalesOrderFormSubmit = () => formRef.current?.submit?.();
 
-  useSubmitShortcut(() => triggerSalesOrderFormSubmit(), isFormPage);
+  useSubmitShortcut(() => void handleSaveDraft(), isFormPage);
 
   const salesOrderFormItemContent = (
     <>
@@ -5429,33 +5605,6 @@ const SalesOrdersPage: React.FC = () => {
                         ) : null,
                     },
                     ...buildDocumentDetailSpecModelFormColumns(t),
-                    {
-                      title: t('common.unit'),
-                      dataIndex: 'material_unit',
-                      width: DOCUMENT_DETAIL_COL_WIDTH.unit,
-                      ...DOCUMENT_DETAIL_TEXT_COL,
-                      render: (_: any, __: any, index: number) => (
-                        <AntForm.Item noStyle shouldUpdate={(prev: any, curr: any) => prev?.items?.[index]?.material_id !== curr?.items?.[index]?.material_id}>
-                          {({ getFieldValue }) => {
-                            const materialId = getFieldValue(['items', index, 'material_id']);
-                            if (!formRef.current) return null;
-                            return (
-                              <AntForm.Item name={[index, 'material_unit']} style={{ margin: 0 }}>
-                                <DocumentLineUnitSelect
-                                  form={formRef.current}
-                                  listName="items"
-                                  rowIndex={index}
-                                  fields={{ quantity: 'required_quantity', unit: 'material_unit' }}
-                                  materialId={materialId}
-                                  size={DOCUMENT_DETAIL_CONTROL_SIZE}
-                                  noStyle
-                                />
-                              </AntForm.Item>
-                            );
-                          }}
-                        </AntForm.Item>
-                      ),
-                    },
                     ...buildDocumentLineDualQuantityPairColumns({
                       t,
                       getForm: () => formRef.current,
@@ -5463,6 +5612,7 @@ const SalesOrdersPage: React.FC = () => {
                       unitField: 'material_unit',
                       scenario: 'sale',
                       quantityPrecision: quantityDecimals,
+                      width: 168,
                       columnSpread: DOCUMENT_DETAIL_NUM_COL,
                       onAfterQuantityChange: (index) => {
                         void repriceUnlockedSalesDocumentLineIfNeeded(formRef.current, index, {
@@ -5569,6 +5719,32 @@ const SalesOrdersPage: React.FC = () => {
                         </AntForm.Item>
                       ),
                     },
+                    {
+                      title: (
+                        <TaxRateBatchColumnTitle
+                          onBatch={(num) => {
+                            const items = normalizeFormListItems<any>(formRef.current?.getFieldValue('items'));
+                            if (items.length === 0) return;
+                            const pt = salesFormPriceType(formRef.current?.getFieldValue('price_type'));
+                            const next = items.map((it: any) =>
+                              applyDocumentLineTaxRateChange({
+                                row: it,
+                                qty: it.required_quantity,
+                                newTaxRate: num,
+                                priceType: pt,
+                                priceDecimals,
+                              }),
+                            );
+                            formRef.current?.setFieldsValue({ items: next });
+                          }}
+                        />
+                      ),
+                      dataIndex: 'tax_rate',
+                      width: DOCUMENT_DETAIL_COL_WIDTH.taxRate,
+                      ...DOCUMENT_DETAIL_NUM_COL,
+                      onCell: () => ({ className: 'quotation-tax-rate-col' }),
+                      render: (_: any, __: any, index: number) => <TaxRateDetailCell index={index} />,
+                    },
                     ...(showTaxBreakdownColumns
                       ? [
                           {
@@ -5609,42 +5785,6 @@ const SalesOrdersPage: React.FC = () => {
                               </AntForm.Item>
                             ),
                           },
-                        ]
-                      : []),
-                    {
-                      title: (
-                        <TaxRateBatchColumnTitle
-                          onBatch={() => {
-                            const items = normalizeFormListItems<any>(formRef.current?.getFieldValue('items'));
-                            if (items.length === 0) return;
-                            const rate = prompt(t('app.kuaizhizao.salesOrder.taxRateBatch'), '13');
-                            if (rate != null && rate !== '') {
-                              const num = Math.round(parseFloat(rate));
-                              if (!Number.isNaN(num) && num >= 0 && num <= 100) {
-                                const pt = salesFormPriceType(formRef.current?.getFieldValue('price_type'));
-                                const next = items.map((it: any) =>
-                                  applyDocumentLineTaxRateChange({
-                                    row: it,
-                                    qty: it.required_quantity,
-                                    newTaxRate: num,
-                                    priceType: pt,
-                                    priceDecimals,
-                                  }),
-                                );
-                                formRef.current?.setFieldsValue({ items: next });
-                              }
-                            }
-                          }}
-                        />
-                      ),
-                      dataIndex: 'tax_rate',
-                      width: DOCUMENT_DETAIL_COL_WIDTH.taxRate,
-                      ...DOCUMENT_DETAIL_NUM_COL,
-                      onCell: () => ({ className: 'quotation-tax-rate-col' }),
-                      render: (_: any, __: any, index: number) => <TaxRateDetailCell index={index} />,
-                    },
-                    ...(showTaxBreakdownColumns
-                      ? [
                           {
                             title: t('app.kuaizhizao.salesOrder.taxAmount', currencyVars),
                             width: DOCUMENT_DETAIL_COL_WIDTH.taxAmount,
@@ -5995,8 +6135,10 @@ const SalesOrdersPage: React.FC = () => {
   );
 
   if (isFormPage) {
-    const canSubmitAfterSave =
-      isCreatePage || (isEditPage && isDraftStatus(formEditOrder?.status));
+    const canCommitSubmit =
+      isCreatePage ||
+      isDraftStatus(formEditOrder?.status) ||
+      isRejectedStatus(formEditOrder?.status);
     return (
       <>
         <DocumentFormPageLayout
@@ -6019,9 +6161,15 @@ const SalesOrdersPage: React.FC = () => {
               <DocumentFormPageHeaderActions
                 onCancel={leaveSalesOrderFormPage}
                 onSaveDraft={() => void handleSaveDraft()}
-                onPrimarySubmit={triggerSalesOrderFormSubmit}
+                onPrimarySubmit={() => void handleSaveDraft()}
                 isCreatePage={isCreatePage}
-                canSubmitAfterSave={canSubmitAfterSave}
+                showSaveDraft={false}
+                canSubmitAfterSave={false}
+                showCommitSubmit={canCommitSubmit}
+                onCommitSubmit={() => {
+                  commitAfterSaveRef.current = true;
+                  triggerSalesOrderFormSubmit();
+                }}
               />
               {isCreatePage && kuaiaiAvailable ? (
                 <SalesOrderAiCreateTrigger
@@ -6055,8 +6203,10 @@ const SalesOrdersPage: React.FC = () => {
                 onFinish={async () => {
                   setModalSubmitting(true);
                   try {
+                    const commit = commitAfterSaveRef.current;
+                    commitAfterSaveRef.current = false;
                     const values = formRef.current?.getFieldsValue(true);
-                    await handleSaveInternal(values, false);
+                    await handleSaveInternal(values, { commit });
                   } finally {
                     setModalSubmitting(false);
                   }
@@ -6280,25 +6430,17 @@ const SalesOrdersPage: React.FC = () => {
           onCreate={handleCreate}
           toolBarRender={() => salesOrderToolbarRenderItems}
           showDeleteButton={viewTypeState !== 'detailTable'}
-          deleteButtonText={t('common.batchDelete')}
+          deleteButtonText={t('common.delete')}
           onDelete={handleBatchDelete}
           deleteConfirmTitle={t('app.kuaizhizao.salesOrder.confirmDelete')}
           deleteConfirmDescription={(count) => t('app.kuaizhizao.salesOrder.deleteConfirm', { count })}
-          toolBarActionsAfterDelete={[
-            <UniAuditBatchMenuButton
-              key="sales-order-batch-menu"
-              selectedRowKeys={selectedRowKeys}
-              selectedRecords={selectedOrdersForBatch}
-              auditEnabled={auditEnabled}
-              permGates={salesOrderPerms}
-              bulkHandlers={salesOrderAuditBulkHandlers}
-              resolveIdFromKey={resolveSalesOrderBatchId}
-              extraMenuItems={salesOrderBatchExtraMenuItems}
-              onSuccess={handleBulkCapabilityBatchSuccess}
-              toolBarButtonSize="middle"
-            />,
-          ]}
           toolBarActionsAfterBatch={[
+            <UniBatchMenuButton
+              key="sales-order-close-reopen"
+              selectedRowKeys={selectedRowKeys}
+              menuItems={salesOrderBatchExtraMenuItems}
+              buttonText={t('common.more')}
+            />,
             ...(salesContractPerms.canUpdate
               ? [
                   <Button

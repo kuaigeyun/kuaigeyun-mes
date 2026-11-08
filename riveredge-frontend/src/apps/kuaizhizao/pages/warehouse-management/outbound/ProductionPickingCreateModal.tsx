@@ -1,9 +1,9 @@
 /**
- * 生产领料空白建单（无来源生产工单）。
+ * 生产领料空白建单 / 编辑（与新建同一 FormModal，确认领料前可改）。
  */
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { App, Button, Col, Form as AntForm, Input, Row, Select, Space } from 'antd';
+import { App, Button, Col, Form as AntForm, Input, Row, Space } from 'antd';
 import {
   ProFormDatePicker,
   ProFormItem,
@@ -91,6 +91,15 @@ import {
   resolveOutboundConfirmBatchValue,
   type InventoryPickOption,
 } from './outboundConfirmInventoryOptions';
+import OutboundBatchAllocationField from './OutboundBatchAllocationField';
+import {
+  allocateBatchQuantitiesFifo,
+  coerceBatchAllocationsDraft,
+  isValidOutboundBatchAllocations,
+  type OutboundBatchAllocation,
+} from './outboundBatchAllocation';
+import { isOutboundEditable, outboundDocumentCode } from './outboundHubTypes';
+import type { OutboundHubOrder } from './outboundHubTypes';
 
 const OUTBOUND_HOST_RESOURCE = 'kuaizhizao:outbound';
 
@@ -101,10 +110,34 @@ const defaultLineItem = {
   location_id: undefined as number | undefined,
   location_code: undefined as string | undefined,
   batch_number: undefined as string | undefined,
+  batch_allocations: [] as OutboundBatchAllocation[],
   batch_managed: false,
   serial_managed: false,
   serial_numbers: undefined as string[] | undefined,
 };
+
+function lineBatchAllocations(
+  row: Record<string, unknown>,
+  qty: number,
+): OutboundBatchAllocation[] {
+  return (
+    coerceBatchAllocationsDraft(row.batch_allocations, qty) ??
+    coerceBatchAllocationsDraft(row.batch_number, qty) ??
+    []
+  ).filter((a) => String(a.batchNo).trim() && Number(a.quantity) > 0);
+}
+
+function syncLineBatchFields(
+  setFieldValue: (name: (string | number)[], value: unknown) => void,
+  index: number,
+  allocs: OutboundBatchAllocation[],
+) {
+  setFieldValue(['items', index, 'batch_allocations'], allocs);
+  setFieldValue(
+    ['items', index, 'batch_number'],
+    allocs.length === 1 ? allocs[0].batchNo : undefined,
+  );
+}
 
 function batchOptionsCacheKey(materialId: number, warehouseId: number): string {
   return `${materialId}:${warehouseId}`;
@@ -121,6 +154,8 @@ export type ProductionPickingCreateModalProps = {
   open: boolean;
   onClose: () => void;
   onSuccess?: () => void;
+  /** 有值则为编辑，表单布局与新建一致 */
+  editingId?: number | null;
 };
 
 function UserPickField({
@@ -356,6 +391,7 @@ export const ProductionPickingCreateModal: React.FC<ProductionPickingCreateModal
   open,
   onClose,
   onSuccess,
+  editingId = null,
 }) => {
   const { t } = useTranslation();
   const { message: messageApi } = App.useApp();
@@ -363,6 +399,9 @@ export const ProductionPickingCreateModal: React.FC<ProductionPickingCreateModal
   const currentUser = useCurrentUser();
   const quantityDecimals = useNumericPrecisionPlaces('quantity');
   const trackingFlags = useWarehouseTrackingFlags();
+  const isEdit = editingId != null && Number(editingId) > 0;
+  const [formLoading, setFormLoading] = useState(false);
+  const [editDocumentCode, setEditDocumentCode] = useState('');
   const [users, setUsers] = useState<User[]>([]);
   const [usersLoading, setUsersLoading] = useState(false);
   const [departmentOptions, setDepartmentOptions] = useState<
@@ -394,11 +433,44 @@ export const ProductionPickingCreateModal: React.FC<ProductionPickingCreateModal
   const applyFifoPreferredBatchToLine = useCallback(
     (lineIndex: number, opts: InventoryPickOption[]) => {
       if (!formRef.current || !opts.length) return;
-      const current = formRef.current.getFieldValue(['items', lineIndex, 'batch_number']);
-      const picked = resolveOutboundConfirmBatchValue(current, opts);
-      if (picked) {
-        formRef.current.setFieldValue(['items', lineIndex, 'batch_number'], picked);
+      const qty = Number(
+        formRef.current.getFieldValue(['items', lineIndex, 'required_quantity']) || 0,
+      );
+      const currentAllocs = lineBatchAllocations(
+        {
+          batch_allocations: formRef.current.getFieldValue([
+            'items',
+            lineIndex,
+            'batch_allocations',
+          ]),
+          batch_number: formRef.current.getFieldValue(['items', lineIndex, 'batch_number']),
+        },
+        qty,
+      );
+      if (currentAllocs.length) {
+        syncLineBatchFields(
+          (name, value) => formRef.current?.setFieldValue(name, value),
+          lineIndex,
+          allocateBatchQuantitiesFifo(
+            qty,
+            currentAllocs.map((a) => a.batchNo),
+            opts,
+            currentAllocs,
+          ),
+        );
+        return;
       }
+      const picked = resolveOutboundConfirmBatchValue(undefined, opts);
+      if (!picked) return;
+      if (opts.length !== 1) {
+        const preferred = opts.find((o) => o.fifoRecommended);
+        if (!preferred || preferred.value !== picked) return;
+      }
+      syncLineBatchFields(
+        (name, value) => formRef.current?.setFieldValue(name, value),
+        lineIndex,
+        allocateBatchQuantitiesFifo(qty, [picked], opts),
+      );
     },
     [],
   );
@@ -479,6 +551,7 @@ export const ProductionPickingCreateModal: React.FC<ProductionPickingCreateModal
     formRef.current?.setFieldValue(['items', index, 'location_id'], undefined);
     formRef.current?.setFieldValue(['items', index, 'location_code'], '');
     formRef.current?.setFieldValue(['items', index, 'batch_number'], undefined);
+    formRef.current?.setFieldValue(['items', index, 'batch_allocations'], []);
   }, []);
 
   useEffect(() => {
@@ -520,6 +593,138 @@ export const ProductionPickingCreateModal: React.FC<ProductionPickingCreateModal
       cancelled = true;
     };
   }, [open]);
+
+  useEffect(() => {
+    if (!open) return;
+    let cancelled = false;
+
+    const hydrateEdit = async () => {
+      if (!isEdit || editingId == null) {
+        setEditDocumentCode('');
+        return;
+      }
+      setFormLoading(true);
+      try {
+        const detail = (await warehouseApi.productionPicking.get(String(editingId))) as Record<
+          string,
+          unknown
+        >;
+        if (cancelled) return;
+        const hubRow = { ...detail, outbound_type: 'production_picking' as const };
+        if (!isOutboundEditable(hubRow as OutboundHubOrder)) {
+          messageApi.warning(t('app.kuaizhizao.warehouseOutbound.msg.pickingEditFailed'));
+          onClose();
+          return;
+        }
+        setEditDocumentCode(outboundDocumentCode(hubRow as OutboundHubOrder));
+        const rawItems = Array.isArray(detail.items) ? detail.items : [];
+        const items = rawItems.map((raw) => {
+          const line = raw as Record<string, unknown>;
+          const serials = Array.isArray(line.serial_numbers)
+            ? line.serial_numbers.map((s) => String(s ?? '').trim()).filter(Boolean)
+            : typeof line.serial_numbers === 'string' && String(line.serial_numbers).trim()
+              ? String(line.serial_numbers)
+                  .split(/[,，\s]+/)
+                  .map((s) => s.trim())
+                  .filter(Boolean)
+              : undefined;
+          return {
+            ...defaultLineItem,
+            id: Number(line.id) > 0 ? Number(line.id) : undefined,
+            material_id: Number(line.material_id) || undefined,
+            material_code: String(line.material_code ?? ''),
+            material_name: String(line.material_name ?? ''),
+            material_spec: line.material_spec != null ? String(line.material_spec) : undefined,
+            material_unit: String(line.material_unit ?? ''),
+            required_quantity: Number(line.required_quantity) || 1,
+            warehouse_id: Number(line.warehouse_id) > 0 ? Number(line.warehouse_id) : undefined,
+            warehouse_name: String(line.warehouse_name ?? ''),
+            location_id: Number(line.location_id) > 0 ? Number(line.location_id) : undefined,
+            location_code: line.location_code != null ? String(line.location_code) : undefined,
+            batch_number: line.batch_number != null ? String(line.batch_number) : undefined,
+            batch_allocations:
+              coerceBatchAllocationsDraft(
+                line.batch_number,
+                Number(line.required_quantity) || 0,
+              ) ?? [],
+            batch_managed: !!line.batch_managed,
+            serial_managed: !!line.serial_managed,
+            serial_numbers: serials,
+            aux_quantity: line.aux_quantity != null ? Number(line.aux_quantity) : undefined,
+            aux_unit: line.aux_unit != null ? String(line.aux_unit) : undefined,
+            unit_conversion_rate:
+              line.unit_conversion_rate != null ? Number(line.unit_conversion_rate) : undefined,
+          };
+        });
+        const pickingTimeRaw = detail.picking_time ?? detail.picking_date;
+        formRef.current?.setFieldsValue({
+          picking_code: String(detail.picking_code ?? ''),
+          picker_id: Number(detail.picker_id) > 0 ? Number(detail.picker_id) : defaultPerson.id,
+          picker_name: String(detail.picker_name ?? '').trim() || defaultPerson.name,
+          picking_time: pickingTimeRaw ? dayjs(String(pickingTimeRaw)) : dayjs(),
+          pick_department_id:
+            Number(detail.pick_department_id) > 0 ? Number(detail.pick_department_id) : undefined,
+          pick_department_code: String(detail.pick_department_code ?? '') || undefined,
+          pick_department_name: String(detail.pick_department_name ?? '') || undefined,
+          notes: String(detail.notes ?? ''),
+          items: items.length ? items : [{ ...defaultLineItem }],
+        });
+        setBatchOptionsByKey({});
+        await Promise.all(
+          items.map(async (row, index) => {
+            const mid = Number(row.material_id);
+            const whId = Number(row.warehouse_id);
+            if (!(mid > 0)) return;
+            const material = await fetchMaterialForUnitSelectCache(mid);
+            if (cancelled) return;
+            if (material) {
+              formRef.current?.setFieldValue(
+                ['items', index, 'batch_managed'],
+                !!material.batchManaged,
+              );
+              formRef.current?.setFieldValue(
+                ['items', index, 'serial_managed'],
+                !!material.serialManaged,
+              );
+            }
+            if (
+              whId > 0 &&
+              productionPickingCreateBatchLineEnabled(
+                trackingFlags,
+                material?.batchManaged ?? row.batch_managed,
+              )
+            ) {
+              await ensureBatchOptions(mid, whId, index);
+            }
+          }),
+        );
+      } catch (e: unknown) {
+        if (cancelled) return;
+        const err = e as { message?: string };
+        messageApi.error(
+          err?.message || t('app.kuaizhizao.warehouseOutbound.msg.loadDetailFailed'),
+        );
+        onClose();
+      } finally {
+        if (!cancelled) setFormLoading(false);
+      }
+    };
+
+    void hydrateEdit();
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    open,
+    isEdit,
+    editingId,
+    defaultPerson,
+    ensureBatchOptions,
+    trackingFlags,
+    messageApi,
+    onClose,
+    t,
+  ]);
 
   const formItemColumns = useMemo(() => {
     const cols = [
@@ -593,6 +798,42 @@ export const ProductionPickingCreateModal: React.FC<ProductionPickingCreateModal
         quantityPrecision: quantityDecimals,
         columnSpread: DOCUMENT_DETAIL_NUM_COL,
         inlineUnitWithQuantity: true,
+        onAfterQuantityChange: (index) => {
+          const qty = Number(
+            formRef.current?.getFieldValue(['items', index, 'required_quantity']) || 0,
+          );
+          const materialId = Number(
+            formRef.current?.getFieldValue(['items', index, 'material_id']) || 0,
+          );
+          const whId = Number(
+            formRef.current?.getFieldValue(['items', index, 'warehouse_id']) || 0,
+          );
+          const key =
+            materialId > 0 && whId > 0 ? batchOptionsCacheKey(materialId, whId) : '';
+          const opts = key ? batchOptionsByKey[key] ?? [] : [];
+          const current = lineBatchAllocations(
+            {
+              batch_allocations: formRef.current?.getFieldValue([
+                'items',
+                index,
+                'batch_allocations',
+              ]),
+              batch_number: formRef.current?.getFieldValue(['items', index, 'batch_number']),
+            },
+            qty,
+          );
+          if (!current.length || !opts.length) return;
+          syncLineBatchFields(
+            (name, value) => formRef.current?.setFieldValue(name, value),
+            index,
+            allocateBatchQuantitiesFifo(
+              qty,
+              current.map((a) => a.batchNo),
+              opts,
+              current,
+            ),
+          );
+        },
       }),
       {
         title: t('app.kuaizhizao.warehouseOutbound.field.warehouse'),
@@ -621,8 +862,8 @@ export const ProductionPickingCreateModal: React.FC<ProductionPickingCreateModal
       },
       {
         title: t('app.kuaizhizao.warehouseOutbound.col.batchNo'),
-        dataIndex: 'batch_number',
-        width: 180,
+        dataIndex: 'batch_allocations',
+        width: 260,
         ...DOCUMENT_DETAIL_TEXT_COL,
         render: (_: unknown, __: unknown, index: number) => (
           <AntForm.Item
@@ -630,7 +871,12 @@ export const ProductionPickingCreateModal: React.FC<ProductionPickingCreateModal
             shouldUpdate={(prev, curr) =>
               prev?.items?.[index]?.material_id !== curr?.items?.[index]?.material_id ||
               prev?.items?.[index]?.warehouse_id !== curr?.items?.[index]?.warehouse_id ||
-              prev?.items?.[index]?.batch_managed !== curr?.items?.[index]?.batch_managed
+              prev?.items?.[index]?.batch_managed !== curr?.items?.[index]?.batch_managed ||
+              prev?.items?.[index]?.required_quantity !==
+                curr?.items?.[index]?.required_quantity ||
+              prev?.items?.[index]?.batch_allocations !==
+                curr?.items?.[index]?.batch_allocations ||
+              prev?.items?.[index]?.batch_number !== curr?.items?.[index]?.batch_number
             }
           >
             {({ getFieldValue }) => {
@@ -643,36 +889,57 @@ export const ProductionPickingCreateModal: React.FC<ProductionPickingCreateModal
               const key =
                 materialId > 0 && whId > 0 ? batchOptionsCacheKey(materialId, whId) : '';
               const opts = key ? batchOptionsByKey[key] ?? [] : [];
-              const fifoTag = t('app.kuaizhizao.warehouseOutbound.confirm.batchPicker.fifoRecommended');
-              const selectOptions = opts.map((o) => ({
-                value: o.value,
-                label: o.fifoRecommended ? `${o.label} ${fifoTag}` : o.label,
-              }));
               const loading = !!key && batchOptionsLoadingKey === key;
+              const qty = Number(getFieldValue(['items', index, 'required_quantity']) || 0);
+              const allocs = lineBatchAllocations(
+                {
+                  batch_allocations: getFieldValue(['items', index, 'batch_allocations']),
+                  batch_number: getFieldValue(['items', index, 'batch_number']),
+                },
+                qty,
+              );
+              const materialLabel = [
+                getFieldValue(['items', index, 'material_code']),
+                getFieldValue(['items', index, 'material_name']),
+              ]
+                .filter(Boolean)
+                .join(' - ');
+              const disabled = !(whId > 0) || !(materialId > 0);
               return (
-                <AntForm.Item name={[index, 'batch_number']} noStyle>
-                  <Select
-                    size={DOCUMENT_DETAIL_CONTROL_SIZE}
-                    style={{ width: '100%' }}
-                    allowClear
-                    showSearch
-                    optionFilterProp="label"
-                    options={selectOptions}
-                    loading={loading}
-                    disabled={!(whId > 0) || !(materialId > 0)}
-                    placeholder={
-                      whId > 0
-                        ? t('app.kuaizhizao.warehouseCommon.selectBatchPlaceholder')
-                        : t('app.kuaizhizao.warehouseOutbound.field.selectWarehouseFirst')
+                <span
+                  onClick={() => {
+                    if (
+                      !disabled &&
+                      materialId > 0 &&
+                      whId > 0 &&
+                      !batchOptionsByKey[key]?.length
+                    ) {
+                      void ensureBatchOptions(materialId, whId, index);
                     }
-                    getPopupContainer={getPopupContainerInModal}
-                    onOpenChange={(openSel) => {
-                      if (openSel && materialId > 0 && whId > 0 && !batchOptionsByKey[key]?.length) {
-                        void ensureBatchOptions(materialId, whId, index);
-                      }
-                    }}
+                  }}
+                >
+                  <AntForm.Item name={[index, 'batch_allocations']} hidden>
+                    <Input />
+                  </AntForm.Item>
+                  <AntForm.Item name={[index, 'batch_number']} hidden>
+                    <Input />
+                  </AntForm.Item>
+                  <OutboundBatchAllocationField
+                    value={allocs}
+                    onChange={(next) =>
+                      syncLineBatchFields(
+                        (name, value) => formRef.current?.setFieldValue(name, value),
+                        index,
+                        next,
+                      )
+                    }
+                    options={opts}
+                    totalQuantity={qty}
+                    loading={loading}
+                    disabled={disabled}
+                    materialLabel={materialLabel}
                   />
-                </AntForm.Item>
+                </span>
               );
             }}
           </AntForm.Item>
@@ -774,13 +1041,20 @@ export const ProductionPickingCreateModal: React.FC<ProductionPickingCreateModal
         materialId > 0 && lineWhId > 0 ? batchOptionsCacheKey(materialId, lineWhId) : '';
       const batchOpts = batchKey ? batchOptionsByKey[batchKey] ?? [] : [];
       const batchRequired = batchStrict || batchOpts.length > 0;
-      if (batchLine && batchRequired && !String(it.batch_number ?? '').trim()) {
-        const msg = `${materialLabel}：${t('app.kuaizhizao.warehouseCommon.batchRequiredOutbound')}`;
-        messageApi.error(msg);
-        throw new Error(msg);
+      const qty = Number(it.required_quantity) || 0;
+      const allocs = lineBatchAllocations(it, qty);
+      if (batchLine && batchRequired) {
+        if (!isValidOutboundBatchAllocations(allocs, batchOpts, qty)) {
+          const msg = t('app.kuaizhizao.warehouseOutbound.confirm.batchAllocationRequired', {
+            material: materialLabel,
+            qty,
+            batches: batchOpts.map((o) => o.value).join('、') || '—',
+          });
+          messageApi.error(msg);
+          throw new Error(msg);
+        }
       }
       if (isMaterialSerialEntryEnabled(trackingFlags, serialManaged)) {
-        const qty = Number(it.required_quantity) || 0;
         const serials = Array.isArray(it.serial_numbers)
           ? it.serial_numbers.filter((s: unknown) => String(s ?? '').trim())
           : [];
@@ -789,6 +1063,13 @@ export const ProductionPickingCreateModal: React.FC<ProductionPickingCreateModal
             material: materialLabel,
             required: qty,
             actual: serials.length,
+          });
+          messageApi.error(msg);
+          throw new Error(msg);
+        }
+        if (allocs.length > 1) {
+          const msg = t('app.kuaizhizao.warehouseOutbound.confirm.batchSerialMultiNotSupported', {
+            material: materialLabel,
           });
           messageApi.error(msg);
           throw new Error(msg);
@@ -811,62 +1092,134 @@ export const ProductionPickingCreateModal: React.FC<ProductionPickingCreateModal
       }
     }
 
-    await warehouseApi.productionPicking.create({
-      status: '待领料',
-      picking_code: String(values.picking_code ?? '').trim() || undefined,
-      picker_id: values.picker_id != null ? Number(values.picker_id) : undefined,
-      picker_name: String(values.picker_name ?? '').trim() || undefined,
-      picking_time:
-        values.picking_time && typeof (values.picking_time as { format?: unknown }).format === 'function'
-          ? toApiBusinessDocumentDateTime(values.picking_time as dayjs.Dayjs)
-          : undefined,
-      pick_department_id:
-        values.pick_department_id != null ? Number(values.pick_department_id) : undefined,
-      pick_department_code: String(values.pick_department_code ?? '').trim() || undefined,
-      pick_department_name: String(values.pick_department_name ?? '').trim() || undefined,
-      notes: String(values.notes ?? '').trim() || undefined,
-      items: validItems.map((it) => {
-        const qty = Number(it.required_quantity) || 0;
-        return {
-          material_id: Number(it.material_id),
-          material_code: String(it.material_code ?? ''),
-          material_name: String(it.material_name ?? ''),
-          material_spec: it.material_spec != null ? String(it.material_spec) : undefined,
-          material_unit: String(it.material_unit ?? ''),
-          aux_quantity: it.aux_quantity != null ? Number(it.aux_quantity) : undefined,
-          aux_unit: it.aux_unit != null ? String(it.aux_unit) : undefined,
-          unit_conversion_rate:
-            it.unit_conversion_rate != null ? Number(it.unit_conversion_rate) : undefined,
-          required_quantity: qty,
-          warehouse_id: Number(it.warehouse_id),
-          warehouse_name: String(it.warehouse_name ?? '').trim(),
-          location_id: it.location_id != null ? Number(it.location_id) : undefined,
-          location_code: it.location_code != null ? String(it.location_code) : undefined,
-          batch_number: String(it.batch_number ?? '').trim() || undefined,
-          serial_numbers: Array.isArray(it.serial_numbers)
-            ? it.serial_numbers.map((s: unknown) => String(s ?? '').trim()).filter(Boolean)
-            : undefined,
-        };
-      }),
-    });
+    const pickingTime =
+      values.picking_time && typeof (values.picking_time as { format?: unknown }).format === 'function'
+        ? toApiBusinessDocumentDateTime(values.picking_time as dayjs.Dayjs)
+        : undefined;
 
-    messageApi.success(t('app.kuaizhizao.warehouseOutbound.msg.productionPickingBlankCreated'));
-    onSuccess?.();
-    onClose();
+    try {
+      if (isEdit && editingId != null) {
+        const missingLineId = validItems.some((it) => !(Number(it.id) > 0));
+        if (missingLineId) {
+          const msg = t('app.kuaizhizao.warehouseOutbound.msg.noEditableLines');
+          messageApi.error(msg);
+          throw new Error(msg);
+        }
+        await warehouseApi.productionPicking.update(String(editingId), {
+          notes: String(values.notes ?? '').trim() || undefined,
+          picker_id: values.picker_id != null ? Number(values.picker_id) : undefined,
+          picker_name: String(values.picker_name ?? '').trim() || undefined,
+          picking_time: pickingTime,
+          pick_department_id:
+            values.pick_department_id != null ? Number(values.pick_department_id) : undefined,
+          pick_department_code: String(values.pick_department_code ?? '').trim() || undefined,
+          pick_department_name: String(values.pick_department_name ?? '').trim() || undefined,
+          items: validItems.map((it) => {
+            const qty = Number(it.required_quantity) || 0;
+            const allocs = lineBatchAllocations(it, qty);
+            const payload: Record<string, unknown> = {
+              id: Number(it.id),
+              required_quantity: qty,
+              warehouse_id: Number(it.warehouse_id),
+              warehouse_name: String(it.warehouse_name ?? '').trim(),
+              aux_quantity: it.aux_quantity != null ? Number(it.aux_quantity) : undefined,
+              aux_unit: it.aux_unit != null ? String(it.aux_unit) : undefined,
+              unit_conversion_rate:
+                it.unit_conversion_rate != null ? Number(it.unit_conversion_rate) : undefined,
+            };
+            if (allocs.length) {
+              payload.batch_allocations = allocs.map((a) => ({
+                batch_number: a.batchNo,
+                quantity: a.quantity,
+              }));
+              if (allocs.length === 1) payload.batch_number = allocs[0].batchNo;
+            } else {
+              payload.batch_number = String(it.batch_number ?? '').trim() || undefined;
+            }
+            return payload;
+          }),
+        });
+        messageApi.success(t('common.updateSuccess'));
+      } else {
+        await warehouseApi.productionPicking.create({
+          status: '待领料',
+          picking_code: String(values.picking_code ?? '').trim() || undefined,
+          picker_id: values.picker_id != null ? Number(values.picker_id) : undefined,
+          picker_name: String(values.picker_name ?? '').trim() || undefined,
+          picking_time: pickingTime,
+          pick_department_id:
+            values.pick_department_id != null ? Number(values.pick_department_id) : undefined,
+          pick_department_code: String(values.pick_department_code ?? '').trim() || undefined,
+          pick_department_name: String(values.pick_department_name ?? '').trim() || undefined,
+          notes: String(values.notes ?? '').trim() || undefined,
+          items: validItems.flatMap((it) => {
+            const qty = Number(it.required_quantity) || 0;
+            const allocs = lineBatchAllocations(it, qty);
+            const base = {
+              material_id: Number(it.material_id),
+              material_code: String(it.material_code ?? ''),
+              material_name: String(it.material_name ?? ''),
+              material_spec: it.material_spec != null ? String(it.material_spec) : undefined,
+              material_unit: String(it.material_unit ?? ''),
+              aux_quantity: it.aux_quantity != null ? Number(it.aux_quantity) : undefined,
+              aux_unit: it.aux_unit != null ? String(it.aux_unit) : undefined,
+              unit_conversion_rate:
+                it.unit_conversion_rate != null ? Number(it.unit_conversion_rate) : undefined,
+              warehouse_id: Number(it.warehouse_id),
+              warehouse_name: String(it.warehouse_name ?? '').trim(),
+              location_id: it.location_id != null ? Number(it.location_id) : undefined,
+              location_code: it.location_code != null ? String(it.location_code) : undefined,
+              serial_numbers: Array.isArray(it.serial_numbers)
+                ? it.serial_numbers.map((s: unknown) => String(s ?? '').trim()).filter(Boolean)
+                : undefined,
+            };
+            if (allocs.length > 1) {
+              return allocs.map((a) => ({
+                ...base,
+                required_quantity: a.quantity,
+                batch_number: a.batchNo,
+              }));
+            }
+            return [
+              {
+                ...base,
+                required_quantity: qty,
+                batch_number:
+                  allocs[0]?.batchNo || String(it.batch_number ?? '').trim() || undefined,
+              },
+            ];
+          }),
+        });
+        messageApi.success(t('app.kuaizhizao.warehouseOutbound.msg.productionPickingBlankCreated'));
+      }
+      onSuccess?.();
+      onClose();
+    } catch (error: unknown) {
+      const err = error as { message?: string };
+      messageApi.error(
+        err?.message || (isEdit ? t('common.updateFailed') : t('common.createFailed')),
+      );
+      throw error;
+    }
   };
+
+  const modalTitle = useMemo(() => {
+    if (!isEdit) return t('app.kuaizhizao.warehouseOutbound.createProductionPickingModal');
+    const typeLabel = t('app.kuaizhizao.warehouseOutbound.entry.productionPicking');
+    return `${t('common.edit')} ${typeLabel}${editDocumentCode ? ` - ${editDocumentCode}` : ''}`;
+  }, [editDocumentCode, isEdit, t]);
 
   return (
     <FormModalTemplate
       open={open}
-      title={t('app.kuaizhizao.warehouseOutbound.createProductionPickingModal')}
+      title={modalTitle}
       width={MODAL_CONFIG.EXTRA_LARGE_WIDTH}
       grid={false}
       formRef={formRef}
-      onOpenChange={(visible) => {
-        if (!visible) onClose();
-      }}
+      onClose={onClose}
       onFinish={handleFinish}
-      destroyOnHidden
+      isEdit={isEdit}
+      loading={formLoading}
       initialValues={{
         picking_time: dayjs(),
         picker_id: defaultPerson.id,
@@ -881,7 +1234,7 @@ export const ProductionPickingCreateModal: React.FC<ProductionPickingCreateModal
             pageCode="kuaizhizao-warehouse-inbound"
             name="picking_code"
             label={t('app.kuaizhizao.warehouseOutbound.field.documentNumber')}
-            autoGenerateOnCreate
+            autoGenerateOnCreate={!isEdit}
             showGenerateButton={false}
             context={{}}
           />
@@ -952,24 +1305,27 @@ export const ProductionPickingCreateModal: React.FC<ProductionPickingCreateModal
         required
         requiredMessage={t('app.kuaizhizao.warehouseOutbound.msg.needValidProductionPickingLine')}
         headerExtra={
-          <Space size={8}>
-            <Button
-              type="default"
-              icon={<PlusOutlined />}
-              onClick={() => {
-                const next = [
-                  ...(formRef.current?.getFieldValue('items') ?? []),
-                  { ...defaultLineItem },
-                ];
-                formRef.current?.setFieldsValue({ items: next });
-              }}
-            >
-              {t('common.addDetail')}
-            </Button>
-          </Space>
+          isEdit ? undefined : (
+            <Space size={8}>
+              <Button
+                type="default"
+                icon={<PlusOutlined />}
+                onClick={() => {
+                  const next = [
+                    ...(formRef.current?.getFieldValue('items') ?? []),
+                    { ...defaultLineItem },
+                  ];
+                  formRef.current?.setFieldsValue({ items: next });
+                }}
+              >
+                {t('common.addDetail')}
+              </Button>
+            </Space>
+          )
         }
         columns={formItemColumns}
         disabledAdd
+        disabledRemove={isEdit}
         initialValue={{ ...defaultLineItem }}
         tableProps={DOCUMENT_DETAIL_TABLE_PROPS}
       />

@@ -34,7 +34,10 @@ from core.utils.timezone_utils import (
     to_api_isoformat,
 )
 from apps.common.audit_actor import audit_response_fields
-from apps.kuaizhizao.utils.material_dual_quantity_utils import convert_document_line_quantity_to_base
+from apps.kuaizhizao.utils.material_dual_quantity_utils import (
+    convert_document_line_quantity_to_base,
+    document_line_dual_quantity_for_push,
+)
 
 
 def _agent_debug_ndjson(location: str, message: str, data: dict, hypothesis_id: str, run_id: str = "pre-fix") -> None:
@@ -7720,20 +7723,9 @@ class SalesDeliveryService(AppBaseService[SalesDelivery]):
         async with reuse_or_begin_transaction():
             user_info = await self.get_user_info(created_by)
             
-            # 2. 检查是否需要审核
-            audit_required = await self.business_config_service.check_audit_required(tenant_id, "sales_delivery")
-            
-            # 确定初始状态
-            initial_status = delivery_data.status
-            initial_review_status = delivery_data.review_status
-            
-            if audit_required and initial_status in [None, "待审核", "草稿", "待出库"]:
-                initial_status = "待审核"
-                initial_review_status = "待审核"
-            if not audit_required and initial_status in [None, "待审核", "草稿", "待出库"]:
-                # 如果不需要审核，且未指定状态或指定为草稿/待审核/待出库，则直接设为待出库（即已通过审核，等待执行）
-                initial_status = "待出库"
-                initial_review_status = "已通过"
+            # 保存只落待出库草稿；提交 / 提交审核另走 commit 与 for_review
+            initial_status = "待出库"
+            initial_review_status = "草稿"
             
             # 如果未提供delivery_code，则自动生成
             if delivery_data.delivery_code:
@@ -8133,6 +8125,8 @@ class SalesDeliveryService(AppBaseService[SalesDelivery]):
             delivery_obj = await SalesDelivery.get_or_none(tenant_id=tenant_id, id=created_delivery_id)
             if delivery_obj and delivery_obj.status == "待出库":
                 try:
+                    # 内部一键送审（免审则直接已通过），再确认出库
+                    await self.submit_sales_delivery(tenant_id, created_delivery_id, created_by)
                     return await self.confirm_delivery(
                         tenant_id=tenant_id,
                         delivery_id=created_delivery_id,
@@ -8146,33 +8140,6 @@ class SalesDeliveryService(AppBaseService[SalesDelivery]):
                     raise
 
         delivery_obj = await SalesDelivery.get(tenant_id=tenant_id, id=created_delivery_id)
-        if (delivery_obj.status or "").strip() == "待审核":
-            from core.services.approval.approval_instance_service import ApprovalInstanceService
-
-            instance = await ApprovalInstanceService.start_approval_for_node(
-                tenant_id=tenant_id,
-                user_id=created_by,
-                node_key="sales_delivery",
-                entity_type="sales_delivery",
-                entity_id=delivery_obj.id,
-                entity_uuid=str(delivery_obj.uuid),
-                title=f"销售出库审批: {delivery_obj.delivery_code}",
-                content=f"客户: {delivery_obj.customer_name}, 金额: {delivery_obj.total_amount}",
-            )
-            if not instance:
-                raise BusinessLogicError(
-                    "销售出库审核已开启但未找到可用的审批流程，请在配置中心检查 sales_delivery 审批流程是否已激活"
-                )
-            from core.services.approval.audit_flow_guard import approval_instance_finished_on_submit
-
-            if approval_instance_finished_on_submit(instance):
-                approved = await self.approve_sales_delivery(
-                    tenant_id,
-                    created_delivery_id,
-                    created_by,
-                    is_auto_approve=True,
-                )
-                return approved
         return SalesDeliveryResponse.model_validate(delivery_obj)
 
     async def _discard_sales_delivery_after_failed_auto_confirm(
@@ -8693,6 +8660,11 @@ class SalesDeliveryService(AppBaseService[SalesDelivery]):
         delivery_id: int,
         submitted_by: int,
     ) -> SalesDeliveryResponse:
+        """内部一键：草稿直接进入待审核或免审通过。页面提交走 commit。"""
+        from apps.kuaizhizao.services.document_action_policy.warehouse_outbound_hub import (
+            assert_outbound_hub_capability,
+        )
+
         delivery = await SalesDelivery.get_or_none(
             id=delivery_id,
             tenant_id=tenant_id,
@@ -8700,13 +8672,91 @@ class SalesDeliveryService(AppBaseService[SalesDelivery]):
         )
         if not delivery:
             raise NotFoundError(f"销售出库单不存在: {delivery_id}")
-        status = str(delivery.status or "").strip()
-        if status == "待审核":
-            return await self.get_sales_delivery_by_id(tenant_id, delivery_id)
+        item_count = await SalesDeliveryItem.filter(
+            tenant_id=tenant_id, delivery_id=delivery_id, deleted_at__isnull=True
+        ).count()
+        assert_outbound_hub_capability(
+            delivery, "submit", outbound_type="sales_delivery", has_items=item_count > 0
+        )
+        return await self._enter_sales_delivery_review(tenant_id, delivery_id, submitted_by, delivery)
 
+    async def commit_sales_delivery(
+        self,
+        tenant_id: int,
+        delivery_id: int,
+        submitted_by: int,
+    ) -> SalesDeliveryResponse:
+        from apps.kuaizhizao.constants import DocumentStatus, is_submitted_status
+        from apps.kuaizhizao.services.document_action_policy.warehouse_outbound_hub import (
+            assert_outbound_hub_capability,
+        )
+
+        delivery = await SalesDelivery.get_or_none(
+            id=delivery_id,
+            tenant_id=tenant_id,
+            deleted_at__isnull=True,
+        )
+        if not delivery:
+            raise NotFoundError(f"销售出库单不存在: {delivery_id}")
+        if is_submitted_status(delivery.review_status):
+            return await self.get_sales_delivery_by_id(tenant_id, delivery_id)
+        item_count = await SalesDeliveryItem.filter(
+            tenant_id=tenant_id, delivery_id=delivery_id, deleted_at__isnull=True
+        ).count()
+        assert_outbound_hub_capability(
+            delivery, "submit", outbound_type="sales_delivery", has_items=item_count > 0
+        )
+        await SalesDelivery.filter(tenant_id=tenant_id, id=delivery_id).update(
+            review_status=DocumentStatus.SUBMITTED,
+            reviewer_id=None,
+            reviewer_name=None,
+            review_time=None,
+            review_remarks=None,
+            updated_by=submitted_by,
+        )
+        return await self.get_sales_delivery_by_id(tenant_id, delivery_id)
+
+    async def submit_sales_delivery_for_review(
+        self,
+        tenant_id: int,
+        delivery_id: int,
+        submitted_by: int,
+    ) -> SalesDeliveryResponse:
+        from apps.kuaizhizao.constants import is_submitted_status
+
+        delivery = await SalesDelivery.get_or_none(
+            id=delivery_id,
+            tenant_id=tenant_id,
+            deleted_at__isnull=True,
+        )
+        if not delivery:
+            raise NotFoundError(f"销售出库单不存在: {delivery_id}")
+        if not is_submitted_status(delivery.review_status):
+            raise BusinessLogicError("请先提交销售出库单，再提交审核")
+        return await self._enter_sales_delivery_review(tenant_id, delivery_id, submitted_by, delivery)
+
+    async def _enter_sales_delivery_review(
+        self,
+        tenant_id: int,
+        delivery_id: int,
+        submitted_by: int,
+        delivery: SalesDelivery,
+    ) -> SalesDeliveryResponse:
         audit_required = await self.business_config_service.check_audit_required(
             tenant_id, "sales_delivery"
         )
+        review = str(delivery.review_status or "").strip()
+        if review == "待审核":
+            from core.services.approval.approval_instance_service import ApprovalInstanceService
+
+            status = await ApprovalInstanceService.get_approval_status(
+                tenant_id=tenant_id,
+                entity_type="sales_delivery",
+                entity_id=delivery_id,
+            )
+            if status.get("has_flow"):
+                return await self.get_sales_delivery_by_id(tenant_id, delivery_id)
+
         if not audit_required:
             submitter_name = await self.get_user_name(submitted_by)
             await SalesDelivery.filter(tenant_id=tenant_id, id=delivery_id).update(
@@ -8718,9 +8768,6 @@ class SalesDeliveryService(AppBaseService[SalesDelivery]):
                 updated_by=submitted_by,
             )
             return await self.get_sales_delivery_by_id(tenant_id, delivery_id)
-
-        if status not in ("草稿", "待出库"):
-            raise BusinessLogicError(f"当前状态不可提交审核: {status or '-'}")
 
         from core.services.approval.approval_instance_service import ApprovalInstanceService
 
@@ -8739,11 +8786,10 @@ class SalesDeliveryService(AppBaseService[SalesDelivery]):
                 "销售出库审核已开启但未找到可用的审批流程，请在配置中心检查 sales_delivery 审批流程是否已激活"
             )
         await SalesDelivery.filter(tenant_id=tenant_id, id=delivery_id).update(
-            status="待审核",
+            status="待出库",
             review_status="待审核",
             updated_by=submitted_by,
         )
-        # 空审批人 auto_pass 等可能在提交瞬间已结束流程；须先落待审再补齐业务写回
         from core.services.approval.audit_flow_guard import approval_instance_finished_on_submit
 
         if approval_instance_finished_on_submit(instance):
@@ -8764,6 +8810,9 @@ class SalesDeliveryService(AppBaseService[SalesDelivery]):
         is_auto_approve: bool = False,
     ) -> SalesDeliveryResponse:
         from core.services.approval.uni_audit_service import UniAuditService
+        from apps.kuaizhizao.services.document_action_policy.warehouse_outbound_hub import (
+            assert_outbound_hub_capability,
+        )
 
         delivery = await SalesDelivery.get_or_none(
             id=delivery_id,
@@ -8772,9 +8821,8 @@ class SalesDeliveryService(AppBaseService[SalesDelivery]):
         )
         if not delivery:
             raise NotFoundError(f"销售出库单不存在: {delivery_id}")
-        status = str(delivery.status or "").strip()
-        if status != "待审核":
-            raise BusinessLogicError(f"只能审核待审核状态的销售出库单，当前: {status or '-'}")
+        if not is_auto_approve:
+            assert_outbound_hub_capability(delivery, "approve", outbound_type="sales_delivery")
 
         audit_required = await self.business_config_service.check_audit_required(
             tenant_id, "sales_delivery"
@@ -8835,6 +8883,9 @@ class SalesDeliveryService(AppBaseService[SalesDelivery]):
         is_auto_approve: bool = False,
     ) -> SalesDeliveryResponse:
         from core.services.approval.uni_audit_service import UniAuditService
+        from apps.kuaizhizao.services.document_action_policy.warehouse_outbound_hub import (
+            assert_outbound_hub_capability,
+        )
 
         delivery = await SalesDelivery.get_or_none(
             id=delivery_id,
@@ -8843,9 +8894,8 @@ class SalesDeliveryService(AppBaseService[SalesDelivery]):
         )
         if not delivery:
             raise NotFoundError(f"销售出库单不存在: {delivery_id}")
-        status = str(delivery.status or "").strip()
-        if status != "待审核":
-            raise BusinessLogicError(f"只能驳回待审核状态的销售出库单，当前: {status or '-'}")
+        if not is_auto_approve:
+            assert_outbound_hub_capability(delivery, "reject", outbound_type="sales_delivery")
 
         audit_required = await self.business_config_service.check_audit_required(
             tenant_id, "sales_delivery"
@@ -8874,7 +8924,7 @@ class SalesDeliveryService(AppBaseService[SalesDelivery]):
 
         async def _do_reject(_reason: Optional[str] = None) -> SalesDeliveryResponse:
             await SalesDelivery.filter(tenant_id=tenant_id, id=delivery_id).update(
-                status="草稿",
+                status="待出库",
                 review_status="已驳回",
                 review_remarks=_reason or rejection_reason,
                 updated_by=approver_id,
@@ -8900,6 +8950,11 @@ class SalesDeliveryService(AppBaseService[SalesDelivery]):
         delivery_id: int,
         operator_id: int,
     ) -> SalesDeliveryResponse:
+        from apps.kuaizhizao.constants import DocumentStatus, is_submitted_status
+        from apps.kuaizhizao.services.document_action_policy.warehouse_outbound_hub import (
+            assert_outbound_hub_capability,
+        )
+
         delivery = await SalesDelivery.get_or_none(
             id=delivery_id,
             tenant_id=tenant_id,
@@ -8907,20 +8962,27 @@ class SalesDeliveryService(AppBaseService[SalesDelivery]):
         )
         if not delivery:
             raise NotFoundError(f"销售出库单不存在: {delivery_id}")
-        status = str(delivery.status or "").strip()
-        if status != "待审核":
-            raise BusinessLogicError(f"只能撤回待审核状态的销售出库单，当前: {status or '-'}")
+        assert_outbound_hub_capability(delivery, "withdraw_submit", outbound_type="sales_delivery")
+        if is_submitted_status(delivery.review_status):
+            await SalesDelivery.filter(tenant_id=tenant_id, id=delivery_id).update(
+                review_status="草稿",
+                updated_by=operator_id,
+            )
+            return await self.get_sales_delivery_by_id(tenant_id, delivery_id)
+
         from core.services.approval.approval_instance_service import ApprovalInstanceService
 
-        await ApprovalInstanceService.cancel_approval(
+        cancelled = await ApprovalInstanceService.cancel_approval(
             tenant_id=tenant_id,
             entity_type="sales_delivery",
             entity_id=delivery_id,
             operator_id=operator_id,
         )
+        if not cancelled:
+            raise BusinessLogicError("撤回失败：无法取消审批流程，请重试")
         await SalesDelivery.filter(tenant_id=tenant_id, id=delivery_id).update(
-            status="草稿",
-            review_status="待审核",
+            status="待出库",
+            review_status=DocumentStatus.SUBMITTED,
             updated_by=operator_id,
         )
         return await self.get_sales_delivery_by_id(tenant_id, delivery_id)
@@ -8935,6 +8997,9 @@ class SalesDeliveryService(AppBaseService[SalesDelivery]):
             resolve_revoke_to_draft_landing_phase,
         )
         from core.services.approval.uni_audit_service import UniAuditService
+        from apps.kuaizhizao.services.document_action_policy.warehouse_outbound_hub import (
+            assert_outbound_hub_capability,
+        )
 
         delivery = await SalesDelivery.get_or_none(
             id=delivery_id,
@@ -8943,18 +9008,19 @@ class SalesDeliveryService(AppBaseService[SalesDelivery]):
         )
         if not delivery:
             raise NotFoundError(f"销售出库单不存在: {delivery_id}")
-        status = str(delivery.status or "").strip()
-        if status != "待出库":
-            raise BusinessLogicError(f"当前状态不可撤销审核: {status or '-'}")
+        assert_outbound_hub_capability(delivery, "revoke_approval", outbound_type="sales_delivery")
         audit_required = await self.business_config_service.check_audit_required(
             tenant_id, "sales_delivery"
         )
-        _ = resolve_revoke_to_draft_landing_phase(manual_audit_enabled=audit_required)
 
-        async def _do_revoke() -> SalesDeliveryResponse:
+        async def _do_revoke(*, reopened: bool = False) -> SalesDeliveryResponse:
+            landing = resolve_revoke_to_draft_landing_phase(
+                manual_audit_enabled=audit_required,
+                flow_reopened=reopened,
+            )
             await SalesDelivery.filter(tenant_id=tenant_id, id=delivery_id).update(
-                status="草稿",
-                review_status="",
+                status="待出库",
+                review_status="待审核" if landing == "pending" else "草稿",
                 reviewer_id=None,
                 reviewer_name=None,
                 review_time=None,
@@ -11347,6 +11413,10 @@ class PurchaseReceiptService(AppBaseService[PurchaseReceipt]):
 
             receipt_dict["review_status"] = "草稿"
             receipt_dict["status"] = str(receipt_dict.get("status") or "待入库").strip() or "待入库"
+            if receipt_dict.get("receipt_time") is not None:
+                receipt_dict["receipt_time"] = resolve_business_datetime(
+                    receipt_dict["receipt_time"]
+                )
             receipt = await PurchaseReceipt.create(**receipt_dict)
             
             # 创建入库单明细
@@ -11368,6 +11438,7 @@ class PurchaseReceiptService(AppBaseService[PurchaseReceipt]):
 
             pending_po_received: Dict[int, Decimal] = {}
             from apps.kuaizhizao.finance.services.purchase_settlement import (
+                normalize_po_tax_rate_to_percent as _norm_line_tax_pct,
                 resolve_purchase_receipt_line_excl_amount,
             )
             from apps.kuaizhizao.models.purchase_order import PurchaseOrderItem
@@ -11497,12 +11568,21 @@ class PurchaseReceiptService(AppBaseService[PurchaseReceipt]):
                     line_total_amount=line_total,
                     poi_by_id=poi_by_id,
                 )
+                line_tax_raw = getattr(item_data, "tax_rate", None)
+                if line_tax_raw is None and purchase_order_item_id > 0:
+                    poi = poi_by_id.get(purchase_order_item_id)
+                    if poi is not None:
+                        line_tax_raw = getattr(poi, "tax_rate", None)
+                if line_tax_raw is None:
+                    line_tax_raw = receipt.tax_rate
+                line_tax_pct = float(_norm_line_tax_pct(line_tax_raw)) if line_tax_raw is not None else 0.0
                 item_dict.update({
                     'tenant_id': tenant_id,
                     'receipt_id': receipt.id,
                     'receipt_quantity': receipt_quantity,
                     'unit_price': unit_price,
                     'total_amount': line_excl,
+                    'tax_rate': line_tax_pct if line_tax_pct > 0 else None,
                 })
                 resolved_qualified_qty, resolved_unqualified_qty, resolved_quality_status = _resolve_purchase_item_quality_fields(
                     receipt_quantity=receipt_quantity,
@@ -11556,16 +11636,27 @@ class PurchaseReceiptService(AppBaseService[PurchaseReceipt]):
             else:
                 tax_pct = normalize_po_tax_rate_to_percent(receipt.tax_rate)
                 excl, tax_amt, net_amt = rollup_purchase_receipt_header_tax(total_amount, tax_pct)
-            await PurchaseReceipt.filter(id=receipt.id).update(
-                total_quantity=total_quantity,
-                total_amount=excl,
-                tax_amount=tax_amt,
-                net_amount=net_amt,
-            )
+            header_tax_from_lines = None
+            for it in created_items:
+                pct = float(normalize_po_tax_rate_to_percent(getattr(it, "tax_rate", None)))
+                if pct > 0:
+                    header_tax_from_lines = pct
+                    break
+            header_update = {
+                "total_quantity": total_quantity,
+                "total_amount": excl,
+                "tax_amount": tax_amt,
+                "net_amount": net_amt,
+            }
+            if header_tax_from_lines is not None:
+                header_update["tax_rate"] = header_tax_from_lines
+            await PurchaseReceipt.filter(id=receipt.id).update(**header_update)
             receipt.total_quantity = total_quantity
             receipt.total_amount = excl
             receipt.tax_amount = tax_amt
             receipt.net_amount = net_amt
+            if header_tax_from_lines is not None:
+                receipt.tax_rate = header_tax_from_lines
 
             created_receipt_id = receipt.id
             response = PurchaseReceiptResponse.model_validate(receipt)
@@ -11721,10 +11812,15 @@ class PurchaseReceiptService(AppBaseService[PurchaseReceipt]):
                     "warehouse_name": line_wh_name,
                 }
             )
+        # 单据日期优先倒序，同日再按单号倒序（新单在前）
         lines.sort(
-            key=lambda r: (str(r.get("material_code") or ""), int(r.get("id") or 0))
+            key=lambda r: (
+                str(r.get("document_date") or r.get("order_date") or ""),
+                str(r.get("order_code") or ""),
+                int(r.get("id") or 0),
+            ),
+            reverse=True,
         )
-        lines.sort(key=lambda r: str(r.get("order_code") or ""), reverse=True)
         return {"data": lines[skip : skip + limit], "total": len(lines)}
 
     async def create_purchase_receipts_from_po_items(
@@ -11812,6 +11908,10 @@ class PurchaseReceiptService(AppBaseService[PurchaseReceipt]):
             header_wh_id: Optional[int] = None
             header_wh_name: Optional[str] = None
             receipt_items: List[PurchaseReceiptItemCreate] = []
+            from apps.kuaizhizao.finance.services.purchase_settlement import (
+                normalize_po_tax_rate_to_percent,
+            )
+
             for item in group_items:
                 qty = _max_receipt_qty(item)
                 if qty <= 0:
@@ -11849,6 +11949,16 @@ class PurchaseReceiptService(AppBaseService[PurchaseReceipt]):
                     header_wh_id = line_wh_id
                     header_wh_name = line_wh_name
                 snapshot = await purchase_service._resolve_po_item_receipt_snapshot(tenant_id, item)
+                line_tax_pct = float(
+                    normalize_po_tax_rate_to_percent(
+                        getattr(item, "tax_rate", None) or getattr(primary, "tax_rate", None)
+                    )
+                )
+                dual_for_push = document_line_dual_quantity_for_push(
+                    item,
+                    source_primary_qty=getattr(item, "ordered_quantity", None),
+                    push_primary_qty=qty,
+                )
                 receipt_items.append(
                     PurchaseReceiptItemCreate(
                         purchase_order_item_id=int(item.id),
@@ -11859,17 +11969,18 @@ class PurchaseReceiptService(AppBaseService[PurchaseReceipt]):
                         receipt_quantity=qty,
                         unit_price=unit_price,
                         total_amount=qty * unit_price,
+                        tax_rate=line_tax_pct if line_tax_pct > 0 else None,
                         qualified_quantity=qty,
                         unqualified_quantity=0,
                         warehouse_id=line_wh_id,
                         warehouse_name=line_wh_name,
                         location_id=loc_id,
                         location_code=loc_code,
+                        **dual_for_push,
                     )
                 )
             if not receipt_items or header_wh_id is None:
                 continue
-            from apps.kuaizhizao.finance.services.purchase_settlement import normalize_po_tax_rate_to_percent
 
             po_tax_pct = float(normalize_po_tax_rate_to_percent(getattr(primary, "tax_rate", None)))
             created = await self.create_purchase_receipt(
@@ -12410,6 +12521,11 @@ class PurchaseReceiptService(AppBaseService[PurchaseReceipt]):
                 effective_order_type = po_order_type
             receipt_dict["order_type"] = effective_order_type
 
+            if receipt_dict.get("receipt_time") is not None:
+                receipt_dict["receipt_time"] = resolve_business_datetime(
+                    receipt_dict["receipt_time"]
+                )
+
             receipt_dict["updated_by"] = updated_by
             receipt_dict["updated_by_name"] = user_info.get("name", "")
             await PurchaseReceipt.filter(tenant_id=tenant_id, id=receipt_id).update(**receipt_dict)
@@ -12433,6 +12549,7 @@ class PurchaseReceiptService(AppBaseService[PurchaseReceipt]):
                 location_required, _ = await _get_warehouse_policy_flags(tenant_id)
                 pending_po_received: Dict[int, Decimal] = {}
                 from apps.kuaizhizao.finance.services.purchase_settlement import (
+                    normalize_po_tax_rate_to_percent as _norm_upd_line_tax,
                     resolve_purchase_receipt_line_excl_amount,
                 )
                 from apps.kuaizhizao.models.purchase_order import PurchaseOrderItem
@@ -12559,12 +12676,23 @@ class PurchaseReceiptService(AppBaseService[PurchaseReceipt]):
                             item_data=item_data,
                             supplier_code=supplier_code,
                         )
+                    line_tax_raw = getattr(item_data, "tax_rate", None)
+                    if line_tax_raw is None and purchase_order_item_id > 0:
+                        poi = poi_by_id.get(purchase_order_item_id)
+                        if poi is not None:
+                            line_tax_raw = getattr(poi, "tax_rate", None)
+                    if line_tax_raw is None:
+                        line_tax_raw = getattr(receipt, "tax_rate", None)
+                    line_tax_pct = (
+                        float(_norm_upd_line_tax(line_tax_raw)) if line_tax_raw is not None else 0.0
+                    )
                     item_dict.update({
                         "tenant_id": tenant_id,
                         "receipt_id": receipt_id,
                         "receipt_quantity": qty,
                         "unit_price": unit_price,
                         "total_amount": line_amount,
+                        "tax_rate": line_tax_pct if line_tax_pct > 0 else None,
                     })
                     resolved_qualified_qty, resolved_unqualified_qty, resolved_quality_status = _resolve_purchase_item_quality_fields(
                         receipt_quantity=qty,
@@ -12621,12 +12749,21 @@ class PurchaseReceiptService(AppBaseService[PurchaseReceipt]):
                     excl, tax_amt, net_amt = rollup_purchase_receipt_header_tax(
                         total_amount, tax_pct
                     )
-                await PurchaseReceipt.filter(tenant_id=tenant_id, id=receipt_id).update(
-                    total_quantity=total_quantity,
-                    total_amount=excl,
-                    tax_amount=tax_amt,
-                    net_amount=net_amt,
-                )
+                header_tax_from_lines = None
+                for it in refreshed_items:
+                    pct = float(normalize_po_tax_rate_to_percent(getattr(it, "tax_rate", None)))
+                    if pct > 0:
+                        header_tax_from_lines = pct
+                        break
+                upd = {
+                    "total_quantity": total_quantity,
+                    "total_amount": excl,
+                    "tax_amount": tax_amt,
+                    "net_amount": net_amt,
+                }
+                if header_tax_from_lines is not None:
+                    upd["tax_rate"] = header_tax_from_lines
+                await PurchaseReceipt.filter(tenant_id=tenant_id, id=receipt_id).update(**upd)
 
             material_ids_for_type: List[int] = []
             if receipt_data.items is not None:
@@ -12836,8 +12973,18 @@ class PurchaseReceiptService(AppBaseService[PurchaseReceipt]):
         submitted_by: int,
     ) -> PurchaseReceiptResponse:
         from apps.kuaizhizao.constants import is_submitted_status
+        from apps.kuaizhizao.services.document_action_policy.warehouse_inbound_hub import (
+            assert_inbound_hub_capability,
+        )
 
         receipt = await self._get_purchase_receipt_or_raise(tenant_id, receipt_id)
+        item_count = await PurchaseReceiptItem.filter(tenant_id=tenant_id, receipt_id=receipt_id).count()
+        assert_inbound_hub_capability(
+            receipt,
+            "submit_review",
+            receipt_type="purchase",
+            has_items=item_count > 0,
+        )
         if not is_submitted_status(receipt.review_status):
             raise BusinessLogicError("请先提交采购入库单，再提交审核")
         return await self._enter_purchase_receipt_review(tenant_id, receipt_id, submitted_by, receipt)
@@ -13473,8 +13620,8 @@ class PurchaseReceiptService(AppBaseService[PurchaseReceipt]):
             # 先过账库存，成功后再改单据状态，避免库存失败时单据已显示「已入库」
             confirmer_name = await self.get_user_name(confirmed_by)
             from apps.kuaizhizao.utils.inbound_confirm_helper import (
-                resolve_inbound_confirm_business_time,
                 resolve_inbound_confirm_receiver,
+                resolve_inbound_posting_business_time,
             )
 
             receiver_id, receiver_name = await resolve_inbound_confirm_receiver(
@@ -13482,7 +13629,8 @@ class PurchaseReceiptService(AppBaseService[PurchaseReceipt]):
                 confirmation_data=confirmation_data,
                 get_user_name=self.get_user_name,
             )
-            receipt_time = resolve_inbound_confirm_business_time(
+            # 优先确认体/单据入库日期；皆空则用确认时刻（对齐成品/其他入库，供批号台账入库日）
+            receipt_time = resolve_inbound_posting_business_time(
                 confirmation_data,
                 existing_time=getattr(receipt, "receipt_time", None),
             )
@@ -15640,6 +15788,7 @@ class SalesReturnService(AppBaseService[SalesReturn]):
         return_id: int,
         submitted_by: int,
     ) -> SalesReturnResponse:
+        """内部一次性进入审核（下游自动提审）。页面 HTTP / uni-audit submit 须走 commit。"""
         from apps.kuaizhizao.services.document_action_policy.sales_return import assert_sales_return_capability
 
         return_obj = await SalesReturn.get_or_none(
@@ -15658,7 +15807,74 @@ class SalesReturnService(AppBaseService[SalesReturn]):
             has_items=item_count > 0,
             audit_required=audit_required,
         )
+        return await self._enter_sales_return_review(tenant_id, return_id, submitted_by, return_obj)
 
+    async def commit_sales_return(
+        self,
+        tenant_id: int,
+        return_id: int,
+        submitted_by: int,
+    ) -> SalesReturnResponse:
+        from apps.kuaizhizao.constants import DocumentStatus, is_submitted_status
+        from apps.kuaizhizao.services.document_action_policy.sales_return import (
+            assert_sales_return_capability,
+        )
+
+        return_obj = await SalesReturn.get_or_none(
+            id=return_id,
+            tenant_id=tenant_id,
+            deleted_at__isnull=True,
+        )
+        if not return_obj:
+            raise NotFoundError(f"销售退货单不存在: {return_id}")
+        if is_submitted_status(return_obj.review_status):
+            return await self.get_sales_return_by_id(tenant_id, return_id)
+
+        item_count = await SalesReturnItem.filter(tenant_id=tenant_id, return_id=return_id).count()
+        audit_required = await BusinessConfigService().check_audit_required(tenant_id, "sales_return")
+        assert_sales_return_capability(
+            return_obj,
+            "submit",
+            has_items=item_count > 0,
+            audit_required=audit_required,
+        )
+        await SalesReturn.filter(tenant_id=tenant_id, id=return_id).update(
+            review_status=DocumentStatus.SUBMITTED,
+            reviewer_id=None,
+            reviewer_name=None,
+            review_time=None,
+            review_remarks=None,
+            updated_by=submitted_by,
+        )
+        return await self.get_sales_return_by_id(tenant_id, return_id)
+
+    async def submit_sales_return_for_review(
+        self,
+        tenant_id: int,
+        return_id: int,
+        submitted_by: int,
+    ) -> SalesReturnResponse:
+        from apps.kuaizhizao.constants import is_submitted_status
+
+        return_obj = await SalesReturn.get_or_none(
+            id=return_id,
+            tenant_id=tenant_id,
+            deleted_at__isnull=True,
+        )
+        if not return_obj:
+            raise NotFoundError(f"销售退货单不存在: {return_id}")
+        if not is_submitted_status(return_obj.review_status):
+            raise BusinessLogicError("请先提交销售退货单，再提交审核")
+        return await self._enter_sales_return_review(tenant_id, return_id, submitted_by, return_obj)
+
+    async def _enter_sales_return_review(
+        self,
+        tenant_id: int,
+        return_id: int,
+        submitted_by: int,
+        return_obj: SalesReturn,
+    ) -> SalesReturnResponse:
+        audit_required = await BusinessConfigService().check_audit_required(tenant_id, "sales_return")
         review = str(return_obj.review_status or "").strip()
         if review == "待审核":
             from core.services.approval.approval_instance_service import ApprovalInstanceService
@@ -15820,16 +16036,31 @@ class SalesReturnService(AppBaseService[SalesReturn]):
         audit_required = await BusinessConfigService().check_audit_required(tenant_id, "sales_return")
         assert_sales_return_capability(return_obj, "withdraw_submit", audit_required=audit_required)
 
+        from apps.kuaizhizao.constants import DocumentStatus, is_submitted_status
+
+        if is_submitted_status(return_obj.review_status):
+            await SalesReturn.filter(tenant_id=tenant_id, id=return_id).update(
+                review_status="草稿",
+                reviewer_id=None,
+                reviewer_name=None,
+                review_time=None,
+                review_remarks=None,
+                updated_by=operator_id,
+            )
+            return await self.get_sales_return_by_id(tenant_id, return_id)
+
         from core.services.approval.approval_instance_service import ApprovalInstanceService
 
-        await ApprovalInstanceService.cancel_approval(
+        cancelled = await ApprovalInstanceService.cancel_approval(
             tenant_id=tenant_id,
             entity_type="sales_return",
             entity_id=return_id,
             operator_id=operator_id,
         )
+        if not cancelled:
+            raise BusinessLogicError("撤回失败：无法取消审批流程，请重试")
         await SalesReturn.filter(tenant_id=tenant_id, id=return_id).update(
-            review_status="草稿",
+            review_status=DocumentStatus.SUBMITTED,
             reviewer_id=None,
             reviewer_name=None,
             review_time=None,
@@ -15861,11 +16092,13 @@ class SalesReturnService(AppBaseService[SalesReturn]):
         audit_required = await BusinessConfigService().check_audit_required(tenant_id, "sales_return")
         assert_sales_return_capability(return_obj, "revoke_approval", audit_required=audit_required)
 
-        _ = resolve_revoke_to_draft_landing_phase(manual_audit_enabled=audit_required)
-
-        async def _do_revoke() -> SalesReturnResponse:
+        async def _do_revoke(*, reopened: bool = False) -> SalesReturnResponse:
+            landing = resolve_revoke_to_draft_landing_phase(
+                manual_audit_enabled=audit_required,
+                flow_reopened=reopened,
+            )
             await SalesReturn.filter(tenant_id=tenant_id, id=return_id).update(
-                review_status="草稿",
+                review_status="待审核" if landing == "pending" else "草稿",
                 reviewer_id=None,
                 reviewer_name=None,
                 review_time=None,

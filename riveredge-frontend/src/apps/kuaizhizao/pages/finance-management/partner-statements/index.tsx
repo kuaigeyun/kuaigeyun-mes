@@ -28,6 +28,7 @@ import {
   UniBatchMenuButton,
   pickCapability,
   runCapabilityBatchLoop,
+  withDocumentSubmitCombinedItem,
   type UniBatchMenuItem,
 } from '../../../../../components/uni-batch';
 import { MultiTabListPageTemplate } from '../../../../../components/layout-templates';
@@ -187,39 +188,52 @@ const PartnerStatementsPage: React.FC = () => {
       const canApprove = statementPerms.canAction?.('approve') ?? false;
       const canRevoke = statementPerms.canAction?.('revoke') ?? false;
       const hasSelection = selectedRecords.length > 0;
-      const submitItems: UniBatchMenuItem[] = [
+      const submitDisabled = hasSelection && !(canSubmit && submitRows.length > 0);
+      const submitItems: UniBatchMenuItem[] = withDocumentSubmitCombinedItem(
+        [
+          {
+            key: 'submit',
+            label: t('common.submit'),
+            disabled: submitDisabled,
+            onClick: () =>
+              run(submitRows, 'submit', canSubmit, (id) =>
+                partnerStatementService.commitStatement(id),
+              ),
+          },
+          {
+            key: 'withdraw-submit',
+            label: t(`${PS}.toolbar.withdrawSubmit`),
+            disabled: hasSelection && committedRows.length === 0,
+            onClick: () =>
+              run(committedRows, 'withdraw_submit', canSubmit, (id) =>
+                partnerStatementService.withdrawStatement(id),
+              ),
+          },
+          {
+            key: 'submit-review',
+            label: t(`${PS}.toolbar.submitReview`),
+            disabled: hasSelection && !(canSubmit && reviewRows.length > 0),
+            onClick: () =>
+              run(
+                reviewRows,
+                'submit_review',
+                canSubmit,
+                (id) => partnerStatementService.submitStatementForReview(id),
+                t(`${PS}.toolbar.submitReviewNotAllowed`),
+              ),
+          },
+        ],
         {
-          key: 'submit',
-          label: t('common.submit'),
-          disabled: hasSelection && !(canSubmit && submitRows.length > 0),
-          onClick: () =>
-            run(submitRows, 'submit', canSubmit, (id) =>
-              partnerStatementService.commitStatement(id),
-            ),
+          t,
+          message: messageApi,
+          disabled: submitDisabled,
+          commitRecords: submitRows,
+          permAllowed: canSubmit,
+          commit: (id) => partnerStatementService.commitStatement(id),
+          submitReview: (id) => partnerStatementService.submitStatementForReview(id),
+          onSuccess,
         },
-        {
-          key: 'withdraw-submit',
-          label: t(`${PS}.toolbar.withdrawSubmit`),
-          disabled: hasSelection && committedRows.length === 0,
-          onClick: () =>
-            run(committedRows, 'withdraw_submit', canSubmit, (id) =>
-              partnerStatementService.withdrawStatement(id),
-            ),
-        },
-        {
-          key: 'submit-review',
-          label: t(`${PS}.toolbar.submitReview`),
-          disabled: hasSelection && !(canSubmit && reviewRows.length > 0),
-          onClick: () =>
-            run(
-              reviewRows,
-              'submit_review',
-              canSubmit,
-              (id) => partnerStatementService.submitStatementForReview(id),
-              t(`${PS}.toolbar.submitReviewNotAllowed`),
-            ),
-        },
-      ];
+      );
       const auditItems: UniBatchMenuItem[] = [
         {
           key: 'approve',

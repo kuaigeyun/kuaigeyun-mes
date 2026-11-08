@@ -5,7 +5,11 @@
  */
 
 import React, { useRef, useState, useEffect, useCallback, useMemo } from 'react';
-import { rowActionKind, rowActionLabelKeep } from '../../../../../components/uni-action';
+import {
+  rowActionKind,
+  rowActionLabelKeep,
+  rowActionPackingBinding,
+} from '../../../../../components/uni-action';
 import { ActionConfirmPopconfirm } from '../../../../../components/action-confirm';
 import { useNavigate, useLocation, useSearchParams } from 'react-router-dom';
 import { useInvalidateMenuBadgeCounts } from '../../../../../hooks/useInvalidateMenuBadgeCounts';
@@ -44,8 +48,10 @@ import { LinkedDocumentCodesFromFields } from '../../../../../components/linked-
 import { UniPullCreateToolbar, UniPullLoadButton } from '../../../../../components/uni-pull';
 import {
   UniBatchMenuButton,
+  UniCapabilityBatchButton,
   pickCapability,
   runCapabilityBatchLoop,
+  withDocumentSubmitCombinedItem,
   type UniBatchMenuItem,
 } from '../../../../../components/uni-batch';
 import { isPendingReviewStatus } from '../../../constants/documentStatus';
@@ -128,7 +134,6 @@ import InboundQuickPullModals, {
 import type {
   InboundPullEntryNavigationState,
   PurchaseReceiptEntryHandoff,
-  PurchaseReceiptPoComposePayload,
 } from './inboundPullEntryTypes';
 import { fetchInboundHubList } from './inboundListAggregate';
 import { fetchInboundHubDetail } from './inboundHubDetail';
@@ -142,10 +147,15 @@ import {
 import { fetchPurchaseReceiptIqcEnsure } from './inboundPurchaseIqcGate';
 import { pullPaymentApplicationFromPurchaseReceipt } from '../../../services/payment-application';
 import { PurchaseReceiptIqcReviewModal } from './PurchaseReceiptIqcReviewModal';
-import PurchaseReceiptCreateModal from './PurchaseReceiptCreateModal';
 import FinishedGoodsReceiptCreateModal from './FinishedGoodsReceiptCreateModal';
 import OtherInboundEditModal from './OtherInboundEditModal';
 import { ROUTES } from '../../../constants/routes';
+import {
+  purchaseReceiptCopyCreatePath,
+  purchaseReceiptCreatePath,
+  purchaseReceiptEditPath,
+  resolveInboundListPath,
+} from './inboundPaths';
 import { fetchCustomerMaterialIqcEnsure } from './inboundCustomerMaterialIqcGate';
 import { CustomerMaterialIqcReviewModal } from './CustomerMaterialIqcReviewModal';
 import {
@@ -509,6 +519,26 @@ async function deleteInboundDocument(record: InboundOrder): Promise<void> {
   }
 }
 
+/** 工具栏批量撤回：只调接口，不弹 Toast（由 UniCapabilityBatchButton 汇总） */
+async function withdrawInboundDocument(record: InboundOrder): Promise<void> {
+  const idStr = String(record.id);
+  if (record.receipt_type === 'finished_goods') {
+    await warehouseApi.finishedGoodsReceipt.withdraw(idStr);
+  } else if (record.receipt_type === 'semi_finished_goods') {
+    await warehouseApi.semiFinishedGoodsReceipt.withdraw(idStr);
+  } else if (record.receipt_type === 'purchase') {
+    await warehouseApi.purchaseReceipt.withdraw(idStr);
+  } else if (record.receipt_type === 'other_inbound') {
+    await warehouseApi.otherInbound.withdraw(idStr);
+  } else if (record.receipt_type === 'sales_return') {
+    await warehouseApi.salesReturn.withdraw(idStr);
+  } else if (record.receipt_type === 'production_return') {
+    await warehouseApi.productionReturn.withdraw(idStr);
+  } else {
+    throw new Error('unsupported_inbound_withdraw_type');
+  }
+}
+
 function renderInboundRowActions(nodes: React.ReactNode[], keyPrefix: string): React.ReactNode {
   return nodes;
 }
@@ -617,10 +647,10 @@ const InboundPage: React.FC<InboundHubPageProps> = ({
     [t],
   );
   const inboundPerms = useResourcePermissions(permissionResource);
-  const [purchaseReceiptCreateOpen, setPurchaseReceiptCreateOpen] = useState(false);
-  const [copyReceiptId, setCopyReceiptId] = useState<number | null>(null);
-  const [purchaseReceiptPoCompose, setPurchaseReceiptPoCompose] =
-    useState<PurchaseReceiptPoComposePayload | null>(null);
+  const inboundFormListPath = useMemo(
+    () => resolveInboundListPath(location.pathname),
+    [location.pathname],
+  );
   const handledPoComposeKeyRef = useRef<string | null>(null);
   const [finishedGoodsReceiptCreateOpen, setFinishedGoodsReceiptCreateOpen] = useState(false);
   const [productionBlankReceiptKind, setProductionBlankReceiptKind] = useState<
@@ -659,7 +689,7 @@ const InboundPage: React.FC<InboundHubPageProps> = ({
 
   const handleCreate = useCallback(() => {
     if (enablePurchaseBlankCreate) {
-      setPurchaseReceiptCreateOpen(true);
+      navigate(purchaseReceiptCreatePath(inboundFormListPath));
       return;
     }
     if (enableFinishedGoodsBlankCreate) {
@@ -670,11 +700,13 @@ const InboundPage: React.FC<InboundHubPageProps> = ({
     }
     quickPullRef.current?.open(defaultInboundQuickPullKey);
   }, [
+    defaultInboundQuickPullKey,
     enableFinishedGoodsBlankCreate,
     enablePurchaseBlankCreate,
     fixedReceiptType,
+    inboundFormListPath,
+    navigate,
     openProductionBlankCreate,
-    defaultInboundQuickPullKey,
   ]);
   useNewShortcut(handleCreate);
 
@@ -893,19 +925,20 @@ const InboundPage: React.FC<InboundHubPageProps> = ({
       navigate(`${ROUTES.WM_MATERIAL_RETURNS}?editId=${record.id}`);
       return;
     }
+    if (record.receipt_type === 'purchase' && record.id != null) {
+      navigate(purchaseReceiptEditPath(Number(record.id), inboundFormListPath));
+      return;
+    }
     inboundDetailLoadSeqRef.current += 1;
     setDetailDrawerVisible(false);
     setDetailLoading(false);
     setDetailError(null);
     setCurrentOrder(null);
-    setPurchaseReceiptCreateOpen(false);
     setEditModalRecord(record);
-  }, [navigate]);
+  }, [inboundFormListPath, navigate]);
 
   const handleEditModalClose = useCallback(() => {
     setEditModalRecord(null);
-    setPurchaseReceiptPoCompose(null);
-    setPurchaseReceiptCreateOpen(false);
   }, []);
 
   const handleEditModalSuccess = useCallback(() => {
@@ -1144,11 +1177,13 @@ const InboundPage: React.FC<InboundHubPageProps> = ({
       const key = `po:${compose.purchaseOrderId}:${JSON.stringify(compose.quantities)}`;
       if (handledPoComposeKeyRef.current !== key) {
         handledPoComposeKeyRef.current = key;
-        navigate(`${location.pathname}${location.search}`, { replace: true, state: null });
-        setPurchaseReceiptPoCompose(compose);
+        navigate(purchaseReceiptCreatePath(inboundFormListPath), {
+          replace: true,
+          state: { purchaseReceiptPoCompose: compose },
+        });
       }
     }
-  }, [location.pathname, location.search, location.state, navigate]);
+  }, [inboundFormListPath, location.state, navigate]);
 
   useEffect(() => {
     const dc = (location.state as InboundPullEntryNavigationState | null)?.inboundDirectConfirm;
@@ -1570,6 +1605,59 @@ const InboundPage: React.FC<InboundHubPageProps> = ({
     [selectedRowKeys],
   );
 
+  /** 出入库统一：操作列只留详情、编辑（及推送/装箱等专属入口）；确认/撤回进功能区 */
+  const hideRowExecutionActions = true;
+
+  const parseInboundRowKey = useCallback((key: React.Key): { type: string; id: number } | null => {
+    const raw = String(key ?? '');
+    const sep = raw.indexOf('::');
+    if (sep <= 0) return null;
+    const id = Number(raw.slice(sep + 2));
+    if (!Number.isFinite(id) || id <= 0) return null;
+    return { type: raw.slice(0, sep), id };
+  }, []);
+
+  const resolveInboundCapabilityRowId = useCallback(
+    (key: React.Key, record: InboundOrder | undefined) => {
+      if (record?.id != null && Number(record.id) > 0) return Number(record.id);
+      const parsed = parseInboundRowKey(key);
+      return parsed?.id && parsed.id > 0 ? parsed.id : null;
+    },
+    [parseInboundRowKey],
+  );
+
+  const reloadInboundListAfterCapability = useCallback(() => {
+    setSelectedRowKeys([]);
+    invalidateMenuBadgeCounts();
+    actionRef.current?.reload();
+  }, [invalidateMenuBadgeCounts]);
+
+  const inboundToolbarConfirmLabel = useMemo(() => {
+    const type =
+      fixedReceiptType ??
+      (selectedInboundForBatch.length === 1 ? selectedInboundForBatch[0]?.receipt_type : undefined);
+    if (type === 'production_return') {
+      return t('app.kuaizhizao.warehouseInbound.action.confirmReturn');
+    }
+    if (type === 'sales_return') {
+      return t('app.kuaizhizao.salesReturn.confirmReturn');
+    }
+    return t('app.kuaizhizao.warehouseInbound.action.confirmInbound');
+  }, [fixedReceiptType, selectedInboundForBatch, t]);
+
+  const inboundToolbarWithdrawLabel = useMemo(() => {
+    const type =
+      fixedReceiptType ??
+      (selectedInboundForBatch.length === 1 ? selectedInboundForBatch[0]?.receipt_type : undefined);
+    if (type === 'production_return') {
+      return t('app.kuaizhizao.warehouseInbound.action.withdrawReturn');
+    }
+    if (type === 'sales_return') {
+      return t('app.kuaizhizao.salesReturn.withdrawReturn');
+    }
+    return t('app.kuaizhizao.warehouseInbound.action.withdrawInbound');
+  }, [fixedReceiptType, selectedInboundForBatch, t]);
+
   const selectedPurchaseReceiptIds = useMemo(
     () =>
       selectedInboundForBatch
@@ -1600,6 +1688,7 @@ const InboundPage: React.FC<InboundHubPageProps> = ({
         records,
         capabilityKey,
         permAllowed,
+        resolveId: resolveInboundCapabilityRowId,
         notAllowedMessage,
         onRun,
         onSuccess: reload,
@@ -1623,35 +1712,56 @@ const InboundPage: React.FC<InboundHubPageProps> = ({
     const canApprove = inboundPerms.canAction?.('approve') ?? false;
     const canRevoke = inboundPerms.canAction?.('revoke') ?? false;
     const hasSelection = rows.length > 0;
-    const submitItems: UniBatchMenuItem[] = [
+    const submitDisabled = hasSelection && !(canSubmit && submitRows.length > 0);
+    const submitItems: UniBatchMenuItem[] = withDocumentSubmitCombinedItem(
+      [
+        {
+          key: 'submit',
+          label: t('common.submit'),
+          disabled: submitDisabled,
+          onClick: (keys) =>
+            run(keys, submitRows, 'submit', canSubmit, (id) => warehouseApi.purchaseReceipt.commit(id)),
+        },
+        {
+          key: 'withdraw-submit',
+          label: t('app.kuaizhizao.warehouseInbound.toolbar.withdrawSubmit'),
+          disabled: hasSelection && committedRows.length === 0,
+          onClick: (keys) =>
+            run(
+              keys,
+              committedRows,
+              'withdraw_submit',
+              canSubmit,
+              (id) => warehouseApi.purchaseReceipt.withdrawSubmit(id),
+            ),
+        },
+        {
+          key: 'submit-review',
+          label: t('app.kuaizhizao.warehouseInbound.toolbar.submitReview'),
+          disabled: hasSelection && !(canSubmit && reviewRows.length > 0),
+          onClick: (keys) =>
+            run(
+              keys,
+              reviewRows,
+              'submit_review',
+              canSubmit,
+              (id) => warehouseApi.purchaseReceipt.submitForReview(id),
+              t('app.kuaizhizao.warehouseInbound.toolbar.submitReviewNotAllowed'),
+            ),
+        },
+      ],
       {
-        key: 'submit',
-        label: t('common.submit'),
-        disabled: hasSelection && !(canSubmit && submitRows.length > 0),
-        onClick: (keys) => run(keys, submitRows, 'submit', canSubmit, (id) => warehouseApi.purchaseReceipt.commit(id)),
+        t,
+        message: messageApi,
+        disabled: submitDisabled,
+        commitRecords: submitRows,
+        permAllowed: canSubmit,
+        resolveId: resolveInboundCapabilityRowId,
+        commit: (id) => warehouseApi.purchaseReceipt.commit(id),
+        submitReview: (id) => warehouseApi.purchaseReceipt.submitForReview(id),
+        onSuccess: reload,
       },
-      {
-        key: 'withdraw-submit',
-        label: t('app.kuaizhizao.warehouseInbound.toolbar.withdrawSubmit'),
-        disabled: hasSelection && committedRows.length === 0,
-        onClick: (keys) =>
-          run(keys, committedRows, 'withdraw_submit', canSubmit, (id) => warehouseApi.purchaseReceipt.withdrawSubmit(id)),
-      },
-      {
-        key: 'submit-review',
-        label: t('app.kuaizhizao.warehouseInbound.toolbar.submitReview'),
-        disabled: hasSelection && !(canSubmit && reviewRows.length > 0),
-        onClick: (keys) =>
-          run(
-            keys,
-            reviewRows,
-            'submit_review',
-            canSubmit,
-            (id) => warehouseApi.purchaseReceipt.submitForReview(id),
-            t('app.kuaizhizao.warehouseInbound.toolbar.submitReviewNotAllowed'),
-          ),
-      },
-    ];
+    );
     const auditItems: UniBatchMenuItem[] = [
       {
         key: 'approve',
@@ -1675,7 +1785,14 @@ const InboundPage: React.FC<InboundHubPageProps> = ({
       },
     ];
     return { submitItems, auditItems };
-  }, [inboundPerms, invalidateMenuBadgeCounts, messageApi, selectedInboundForBatch, t]);
+  }, [
+    inboundPerms,
+    invalidateMenuBadgeCounts,
+    messageApi,
+    resolveInboundCapabilityRowId,
+    selectedInboundForBatch,
+    t,
+  ]);
 
   const handleCopySelectedPurchaseReceipt = useCallback(() => {
     if (selectedInboundForBatch.length !== 1) {
@@ -1684,11 +1801,8 @@ const InboundPage: React.FC<InboundHubPageProps> = ({
     }
     const row = selectedInboundForBatch[0];
     if (row.receipt_type !== 'purchase' || !row.id) return;
-    setEditModalRecord(null);
-    setPurchaseReceiptPoCompose(null);
-    setCopyReceiptId(Number(row.id));
-    setPurchaseReceiptCreateOpen(true);
-  }, [messageApi, selectedInboundForBatch, t]);
+    navigate(purchaseReceiptCopyCreatePath(Number(row.id), inboundFormListPath));
+  }, [inboundFormListPath, messageApi, navigate, selectedInboundForBatch, t]);
 
   const selectedFinishedGoodsReceiptIds = useMemo(
     () =>
@@ -2002,7 +2116,7 @@ const InboundPage: React.FC<InboundHubPageProps> = ({
         if (record.receipt_type === 'finished_goods' && record.id && packingBindingPerms.canRead) {
           nodes.push(
             <Button
-              {...rowActionKind('execute')}
+              {...rowActionPackingBinding()}
               {...rowActionLabelKeep()}
               key="packing-binding"
               onClick={() =>
@@ -2015,7 +2129,7 @@ const InboundPage: React.FC<InboundHubPageProps> = ({
             </Button>
           );
         }
-        if (canConfirm) {
+        if (!hideRowExecutionActions && canConfirm) {
           nodes.push(
             <Button
               {...rowActionKind('execute')}
@@ -2026,7 +2140,7 @@ const InboundPage: React.FC<InboundHubPageProps> = ({
               {record.receipt_type === 'production_return' ? t('app.kuaizhizao.warehouseInbound.action.confirmReturn') : t('app.kuaizhizao.warehouseInbound.action.confirmInbound')}
             </Button>
           );
-        } else if (!posted && confirmable && !hasConfirmPerm) {
+        } else if (!hideRowExecutionActions && !posted && confirmable && !hasConfirmPerm) {
           nodes.push(
             <Button
               {...rowActionKind('execute')}
@@ -2039,7 +2153,7 @@ const InboundPage: React.FC<InboundHubPageProps> = ({
               {record.receipt_type === 'production_return' ? t('app.kuaizhizao.warehouseInbound.action.confirmReturn') : t('app.kuaizhizao.warehouseInbound.action.confirmInbound')}
             </Button>
           );
-        } else if (!posted && confirmReason) {
+        } else if (!hideRowExecutionActions && !posted && confirmReason) {
           nodes.push(
             <Button
               {...rowActionKind('execute')}
@@ -2077,14 +2191,18 @@ const InboundPage: React.FC<InboundHubPageProps> = ({
             </Button>,
           );
         }
-        if (inboundPerms.canDelete && isInboundDeletable(record)) {
+        if (!hideRowExecutionActions && inboundPerms.canDelete && isInboundDeletable(record)) {
           nodes.push(
             <ActionConfirmPopconfirm title={t('app.kuaizhizao.warehouseInbound.confirm.delete.title', { type: typeLabel })} description={t('app.kuaizhizao.warehouseInbound.confirm.delete.content', { code: code || '-' })} okType="danger" onConfirm={() => executeDelete(record)}>
               <Button {...rowActionKind('delete')} key="delete" onClick={(e) => e.stopPropagation()} />
             </ActionConfirmPopconfirm>
           );
         }
-        if (isInboundWithdrawable(record) && (inboundPerms.canAction?.('revoke') ?? false)) {
+        if (
+          !hideRowExecutionActions &&
+          isInboundWithdrawable(record) &&
+          (inboundPerms.canAction?.('revoke') ?? false)
+        ) {
           nodes.push(
             <ActionConfirmPopconfirm title={isReturn ? t('app.kuaizhizao.warehouseInbound.confirm.withdrawReturn.title') : t('app.kuaizhizao.warehouseInbound.confirm.withdrawInbound.title')} description={t('app.kuaizhizao.warehouseInbound.confirm.withdraw.content', { code })} okType="danger" onConfirm={() => executeWithdrawInbound(record)}>
               <Button
@@ -2420,7 +2538,7 @@ const InboundPage: React.FC<InboundHubPageProps> = ({
             : undefined
         }
         showDeleteButton={inboundPerms.canDelete}
-        deleteButtonText={fixedReceiptType === 'purchase' ? t('common.delete') : undefined}
+        deleteButtonText={t('common.delete')}
         rowSelectionGetCheckboxProps={(record) => ({
           disabled:
             fixedReceiptType === 'purchase'
@@ -2580,6 +2698,62 @@ const InboundPage: React.FC<InboundHubPageProps> = ({
           ];
         }}
         toolBarActionsAfterBatch={[
+          <UniCapabilityBatchButton
+            key="inbound-hub-confirm"
+            selectedRowKeys={selectedRowKeys}
+            selectedRecords={selectedInboundForBatch}
+            capabilityKey="confirm"
+            permAllowed={inboundPerms.canAction?.('execute') ?? false}
+            resolveId={resolveInboundCapabilityRowId}
+            onRun={async (id) => {
+              const row = selectedInboundForBatch.find((r) => Number(r.id) === id);
+              if (!row) {
+                throw new Error(t('app.kuaizhizao.warehouseInbound.msg.notConfirmable'));
+              }
+              await runInboundHubConfirmFromRecord({
+                t,
+                record: row,
+                trackingFlags,
+              });
+            }}
+            onSuccess={reloadInboundListAfterCapability}
+            requireConfirm
+            labels={{
+              single: inboundToolbarConfirmLabel,
+              batch: inboundToolbarConfirmLabel,
+              singleConfirmTitle: inboundToolbarConfirmLabel,
+            }}
+            icon={<CheckCircleOutlined />}
+            size="medium"
+            color="green"
+            variant="solid"
+          />,
+          <UniCapabilityBatchButton
+            key="inbound-hub-withdraw"
+            selectedRowKeys={selectedRowKeys}
+            selectedRecords={selectedInboundForBatch}
+            capabilityKey="withdraw"
+            permAllowed={inboundPerms.canAction?.('revoke') ?? false}
+            resolveId={resolveInboundCapabilityRowId}
+            onRun={async (id) => {
+              const row = selectedInboundForBatch.find((r) => Number(r.id) === id);
+              if (!row) {
+                throw new Error(t('app.kuaizhizao.warehouseInbound.msg.withdrawFailed'));
+              }
+              await withdrawInboundDocument(row);
+            }}
+            onSuccess={reloadInboundListAfterCapability}
+            requireConfirm
+            labels={{
+              single: inboundToolbarWithdrawLabel,
+              batch: inboundToolbarWithdrawLabel,
+              singleConfirmTitle: inboundToolbarWithdrawLabel,
+            }}
+            icon={<RollbackOutlined />}
+            size="medium"
+            color="orange"
+            variant="solid"
+          />,
           <WarehouseShowAmountSwitch
             key="inbound-show-amount"
             checked={showAmount}
@@ -2599,14 +2773,16 @@ const InboundPage: React.FC<InboundHubPageProps> = ({
         ref={quickPullRef}
         onSuccess={(result) => {
           if (result?.purchaseReceiptPoCompose?.purchaseOrderId) {
-            setPurchaseReceiptPoCompose(result.purchaseReceiptPoCompose);
+            navigate(purchaseReceiptCreatePath(inboundFormListPath), {
+              state: { purchaseReceiptPoCompose: result.purchaseReceiptPoCompose },
+            });
             return;
           }
           invalidateMenuBadgeCounts();
           actionRef.current?.reload();
           const editId = Number(result?.editPurchaseReceiptId);
           if (Number.isFinite(editId) && editId > 0) {
-            handleEdit({ id: editId, receipt_type: 'purchase' } as InboundOrder);
+            navigate(purchaseReceiptEditPath(editId, inboundFormListPath));
           }
         }}
       />
@@ -2840,52 +3016,6 @@ const InboundPage: React.FC<InboundHubPageProps> = ({
             (editModalRecord?.receipt_type === 'finished_goods' ||
               editModalRecord?.receipt_type === 'semi_finished_goods')
           ) {
-            handleEditModalSuccess();
-            return;
-          }
-          invalidateMenuBadgeCounts();
-          actionRef.current?.reload();
-        }}
-      />
-      <PurchaseReceiptCreateModal
-        open={
-          purchaseReceiptCreateOpen ||
-          purchaseReceiptPoCompose != null ||
-          copyReceiptId != null ||
-          editModalRecord?.receipt_type === 'purchase'
-        }
-        receiptId={
-          purchaseReceiptCreateOpen || purchaseReceiptPoCompose != null || copyReceiptId != null
-            ? null
-            : editModalRecord?.receipt_type === 'purchase'
-              ? editModalRecord.id ?? null
-              : null
-        }
-        copySourceId={copyReceiptId}
-        poCompose={purchaseReceiptPoCompose}
-        onBoundDraft={(id) => {
-          setPurchaseReceiptCreateOpen(false);
-          setPurchaseReceiptPoCompose(null);
-          setCopyReceiptId(null);
-          setEditModalRecord({ id, receipt_type: 'purchase' } as InboundOrder);
-        }}
-        onClose={() => {
-          setCopyReceiptId(null);
-          if (editModalRecord?.receipt_type === 'purchase') {
-            handleEditModalClose();
-            return;
-          }
-          setPurchaseReceiptCreateOpen(false);
-          setPurchaseReceiptPoCompose(null);
-        }}
-        onSuccess={() => {
-          if (purchaseReceiptPoCompose != null) {
-            setPurchaseReceiptPoCompose(null);
-            invalidateMenuBadgeCounts();
-            actionRef.current?.reload();
-            return;
-          }
-          if (!purchaseReceiptCreateOpen && editModalRecord?.receipt_type === 'purchase') {
             handleEditModalSuccess();
             return;
           }

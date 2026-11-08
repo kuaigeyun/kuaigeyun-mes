@@ -36,6 +36,10 @@ from apps.kuaizhizao.schemas.purchase_requisition import (
 from apps.kuaizhizao.schemas.purchase import PurchaseOrderCreate, PurchaseOrderItemCreate
 from apps.kuaizhizao.services.purchase_service import PurchaseService
 from apps.kuaizhizao.utils.document_source_types import is_purchase_requisition_source_type
+from apps.kuaizhizao.utils.material_dual_quantity_utils import (
+    document_line_dual_quantity_for_push,
+    document_line_dual_quantity_write_kwargs,
+)
 from apps.kuaizhizao.utils.material_source_helper import (
     SOURCE_TYPE_BUY,
     resolve_material_purchase_line_unit_price,
@@ -285,6 +289,7 @@ class PurchaseRequisitionService(AppBaseService[PurchaseRequisition]):
                     supplier_id=item_data.supplier_id,
                     notes=item_data.notes,
                     attachments=item_data.attachments,
+                    **document_line_dual_quantity_write_kwargs(item_data),
                 )
             req_id = req.id
 
@@ -1038,6 +1043,7 @@ class PurchaseRequisitionService(AppBaseService[PurchaseRequisition]):
                     supplier_id=item_data.supplier_id,
                     notes=item_data.notes,
                     attachments=item_data.attachments,
+                    **document_line_dual_quantity_write_kwargs(item_data),
                 )
 
         return await self.get_requisition_by_id(tenant_id, requisition_id)
@@ -1743,8 +1749,18 @@ class PurchaseRequisitionService(AppBaseService[PurchaseRequisition]):
                     item, req.required_date, today
                 )
                 po_line_required_dates.append(line_required)
+                dual_for_push = document_line_dual_quantity_for_push(
+                    item,
+                    source_primary_qty=full_qty,
+                    push_primary_qty=qty,
+                )
                 if qty < full_qty:
                     remaining = full_qty - qty
+                    dual_remaining = document_line_dual_quantity_for_push(
+                        item,
+                        source_primary_qty=full_qty,
+                        push_primary_qty=remaining,
+                    )
                     await PurchaseRequisitionItem.create(
                         tenant_id=tenant_id,
                         requisition_id=requisition_id,
@@ -1761,8 +1777,11 @@ class PurchaseRequisitionService(AppBaseService[PurchaseRequisition]):
                         work_order_code=item.work_order_code,
                         supplier_id=item.supplier_id,
                         notes=item.notes,
+                        **dual_remaining,
                     )
-                    await item.update_from_dict({"quantity": qty}).save()
+                    await item.update_from_dict(
+                        {"quantity": qty, **dual_for_push}
+                    ).save()
                 total_price = qty * unit_price
                 items_converted.append((item, qty))
                 po_items.append(
@@ -1775,6 +1794,7 @@ class PurchaseRequisitionService(AppBaseService[PurchaseRequisition]):
                         unit=item.unit or "件",
                         unit_price=unit_price,
                         total_price=total_price,
+                        tax_rate=Decimal("13"),
                         received_quantity=Decimal(0),
                         outstanding_quantity=qty,
                         required_date=line_required,
@@ -1784,6 +1804,7 @@ class PurchaseRequisitionService(AppBaseService[PurchaseRequisition]):
                         work_order_id=item.work_order_id,
                         work_order_code=item.work_order_code,
                         notes=item.notes,
+                        **dual_for_push,
                     )
                 )
 
@@ -2188,6 +2209,11 @@ class PurchaseRequisitionService(AppBaseService[PurchaseRequisition]):
                 )
                 conversions.append((item, qty))
                 total_price = qty * unit_price
+                dual_for_push = document_line_dual_quantity_for_push(
+                    item,
+                    source_primary_qty=item.quantity,
+                    push_primary_qty=qty,
+                )
                 po_items.append(
                     PurchaseOrderItemCreate(
                         material_id=item.material_id,
@@ -2198,6 +2224,7 @@ class PurchaseRequisitionService(AppBaseService[PurchaseRequisition]):
                         unit=item.unit or "件",
                         unit_price=unit_price,
                         total_price=total_price,
+                        tax_rate=Decimal("13"),
                         received_quantity=Decimal(0),
                         outstanding_quantity=qty,
                         required_date=line_required,
@@ -2207,6 +2234,7 @@ class PurchaseRequisitionService(AppBaseService[PurchaseRequisition]):
                         work_order_id=item.work_order_id,
                         work_order_code=item.work_order_code,
                         notes=item.notes,
+                        **dual_for_push,
                     )
                 )
 
@@ -2300,6 +2328,16 @@ class PurchaseRequisitionService(AppBaseService[PurchaseRequisition]):
         if qty >= full_qty:
             return item
         remaining = full_qty - qty
+        dual_remaining = document_line_dual_quantity_for_push(
+            item,
+            source_primary_qty=full_qty,
+            push_primary_qty=remaining,
+        )
+        dual_for_push = document_line_dual_quantity_for_push(
+            item,
+            source_primary_qty=full_qty,
+            push_primary_qty=qty,
+        )
         await PurchaseRequisitionItem.create(
             tenant_id=tenant_id,
             requisition_id=requisition_id,
@@ -2316,8 +2354,9 @@ class PurchaseRequisitionService(AppBaseService[PurchaseRequisition]):
             work_order_code=item.work_order_code,
             supplier_id=item.supplier_id,
             notes=item.notes,
+            **dual_remaining,
         )
-        await item.update_from_dict({"quantity": qty}).save()
+        await item.update_from_dict({"quantity": qty, **dual_for_push}).save()
         return item
 
     async def finalize_requisition_items_after_purchase_order_created(

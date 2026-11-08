@@ -47,7 +47,7 @@ import { storageAreaApi, storageLocationApi } from '../../../../master-data/serv
 import dayjs from 'dayjs';
 import { resolveListLifecycleStageFromSearch } from '../../../../../utils/listLifecycleStage';
 import DocumentAttachmentsField from '../../../components/DocumentAttachmentsField';
-import { DocumentLineUnitSelect, QuantityWithUnitDisplay } from '../../../../../components/quantity-with-unit';
+import { QuantityWithUnitDisplay } from '../../../../../components/quantity-with-unit';
 import { buildDocumentLineDualQuantityPairColumns } from '../../../../../components/quantity-with-unit';
 import { pickDocumentLineDualQuantityFields } from '../../../../../utils/materialDualQuantity';
 import { normalizeDocumentAttachments } from '../../../utils/documentAttachments';
@@ -1662,32 +1662,6 @@ const InventoryTransferPage: React.FC = () => {
                                 }}
                               />
                             </div>
-                          );
-                        }}
-                      </AntForm.Item>
-                    ),
-                  },
-                  {
-                    title: t('common.unit'),
-                    dataIndex: 'material_unit',
-                    width: 88,
-                    render: (_: unknown, __: unknown, index: number) => (
-                      <AntForm.Item noStyle shouldUpdate={(prev, curr) => prev?.items?.[index]?.material_id !== curr?.items?.[index]?.material_id}>
-                        {({ getFieldValue }: { getFieldValue: (name: string | (string | number)[]) => unknown }) => {
-                          const materialId = getFieldValue(['items', index, 'material_id']) as number | undefined;
-                          if (!formRef.current) return null;
-                          return (
-                            <AntForm.Item name={[index, 'material_unit']} style={{ margin: 0 }}>
-                              <DocumentLineUnitSelect
-                                form={formRef.current}
-                                listName="items"
-                                rowIndex={index}
-                                fields={{ quantity: 'quantity', unit: 'material_unit' }}
-                                materialId={materialId}
-                                size="small"
-                                noStyle
-                              />
-                            </AntForm.Item>
                           );
                         }}
                       </AntForm.Item>

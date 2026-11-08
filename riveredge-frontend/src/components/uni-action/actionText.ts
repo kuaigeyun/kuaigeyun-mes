@@ -102,6 +102,7 @@ export type RowActionVisualProfile =
   | 'drawing-checkin'
   | 'drawing-undo-checkout'
   | 'drawing-import-step-bom'
+  | 'packing-binding'
 
 /** 项目工作台：行内双字「工作台」；RBAC 默认 read */
 export function rowActionOpenWorkbench(
@@ -341,6 +342,19 @@ export function rowActionKind(
   kind: RowActionPermissionKind,
 ): { [ROW_ACTION_KIND_ATTR]: RowActionPermissionKind } {
   return { [ROW_ACTION_KIND_ATTR]: kind }
+}
+
+/** 出入库行「装箱绑定」：antd ContainerOutlined；页侧按装箱模块 canRead 门控，默认 skip */
+export function rowActionPackingBinding(
+  permission: 'skip' | 'read' = 'skip',
+): {
+  [ROW_ACTION_KIND_ATTR]: RowActionPermissionKind
+  [ROW_ACTION_VISUAL_PROFILE_ATTR]: RowActionVisualProfile
+} {
+  return {
+    [ROW_ACTION_KIND_ATTR]: permission,
+    [ROW_ACTION_VISUAL_PROFILE_ATTR]: 'packing-binding',
+  }
 }
 
 /** 单据行「添加跟进」：统一 CommentOutlined + RBAC（跨模块用 skip，本模块用 create） */
@@ -723,7 +737,8 @@ export function readActionVisualProfile(node: React.ReactNode): RowActionVisualP
     raw === 'drawing-checkout' ||
     raw === 'drawing-checkin' ||
     raw === 'drawing-undo-checkout' ||
-    raw === 'drawing-import-step-bom'
+    raw === 'drawing-import-step-bom' ||
+    raw === 'packing-binding'
   ) {
     return raw
   }

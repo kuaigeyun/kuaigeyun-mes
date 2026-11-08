@@ -183,6 +183,7 @@ def derive_inbound_hub_capabilities(
             )
 
     submit_cap: Optional[ActionCapability] = None
+    submit_review_cap: Optional[ActionCapability] = None
     withdraw_submit_cap: Optional[ActionCapability] = None
     approve_cap: Optional[ActionCapability] = None
     revoke_cap: Optional[ActionCapability] = None
@@ -194,10 +195,24 @@ def derive_inbound_hub_capabilities(
         rejected = _purchase_review_rejected(review)
         draft_review = is_effective_review_draft(review) or _norm(review) in {"", "草稿", "draft", "DRAFT"}
         pending_business = status in _INBOUND_PENDING_STATUSES
-        submit_allowed = pending_business and has_items and not committed and not pending_review and not approved and (
-            draft_review or rejected
+        if not has_items:
+            submit_cap = _cap(False, "purchase_receipt.submit.no_items")
+        else:
+            submit_allowed = pending_business and not committed and not pending_review and not approved and (
+                draft_review or rejected
+            )
+            submit_cap = _cap(submit_allowed, None if submit_allowed else "purchase_receipt.submit.not_draft")
+        submit_review_allowed = pending_business and has_items and committed
+        submit_review_cap = _cap(
+            submit_review_allowed,
+            None
+            if submit_review_allowed
+            else (
+                "purchase_receipt.submit.no_items"
+                if not has_items
+                else "purchase_receipt.submit_review.not_allowed"
+            ),
         )
-        submit_cap = _cap(submit_allowed, None if submit_allowed else "purchase_receipt.submit.not_draft")
         withdraw_submit_allowed = pending_business and (committed or pending_review)
         withdraw_submit_cap = _cap(
             withdraw_submit_allowed,
@@ -215,6 +230,7 @@ def derive_inbound_hub_capabilities(
         push_payment_application=push_pa_cap,
         push_purchase_return=push_pr_cap,
         submit=submit_cap,
+        submit_review=submit_review_cap,
         withdraw_submit=withdraw_submit_cap,
         approve=approve_cap,
         revoke_approval=revoke_cap,
@@ -239,6 +255,7 @@ def assert_inbound_hub_capability(
         "update": caps.update,
         "print": caps.print,
         "submit": caps.submit,
+        "submit_review": caps.submit_review,
         "withdraw_submit": caps.withdraw_submit,
         "approve": caps.approve,
         "reject": caps.approve,

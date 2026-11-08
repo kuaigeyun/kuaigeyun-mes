@@ -1018,6 +1018,7 @@ class PurchaseReceiptItemBase(DocumentLineDualQuantitySchemaMixin, BaseSchema):
     receipt_quantity: float = Field(..., gt=0, description="入库数量")
     unit_price: float = Field(..., ge=0, description="单价")
     total_amount: float = Field(..., ge=0, description="金额")
+    tax_rate: Optional[float] = Field(None, ge=0, description="行税率（百分比）")
     qualified_quantity: float = Field(..., ge=0, description="合格数量")
     unqualified_quantity: float = Field(..., ge=0, description="不合格数量")
     quality_status: str = Field("合格", max_length=20, description="质量状态")

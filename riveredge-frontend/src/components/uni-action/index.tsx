@@ -46,6 +46,7 @@ export {
   rowActionDrawingCheckin,
   rowActionDrawingUndoCheckout,
   rowActionDrawingImportStepBom,
+  rowActionPackingBinding,
   rowActionResetPassword,
   rowActionAddFollowUpFromDocument,
   rowActionTestConnection,

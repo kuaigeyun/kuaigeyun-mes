@@ -47,6 +47,7 @@ import {
   BookOutlined,
   PartitionOutlined,
   DiffOutlined,
+  ContainerOutlined,
 } from '@ant-design/icons'
 import type { NormalizeActionContext } from './types'
 import {
@@ -109,6 +110,7 @@ const ROW_ACTION_SUCCESS_VISUAL_PROFILES = new Set<RowActionVisualProfile>([
   'collect-receipt',
   'make-payment',
   'run-computation',
+  'packing-binding',
 ])
 
 function rowActionClassName(
@@ -241,6 +243,9 @@ function defaultIconForRowActionWithKind(
   }
   if (readActionVisualProfile(node) === 'drawing-import-step-bom') {
     return <PartitionOutlined />
+  }
+  if (readActionVisualProfile(node) === 'packing-binding') {
+    return <ContainerOutlined />
   }
   const explicit = readExplicitActionKind(node) ?? inheritedExplicit ?? null
   if (explicit === 'read' || explicit === 'display') return <EyeOutlined />

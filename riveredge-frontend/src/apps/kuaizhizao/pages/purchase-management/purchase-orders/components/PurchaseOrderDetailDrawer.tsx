@@ -592,6 +592,48 @@ export const PurchaseOrderDetailDrawer: React.FC<PurchaseOrderDetailDrawerProps>
                   },
                 },
                 {
+                  title: t('app.kuaizhizao.purchaseOrder.col.taxRate'),
+                  key: 'line_tax_rate',
+                  width: 88,
+                  align: 'right',
+                  render: (_: unknown, row: PurchaseOrderItem) => {
+                    const pct = resolvePurchaseOrderLineTaxPercent(row, effective.tax_rate);
+                    return pct > 0 ? pct : '—';
+                  },
+                },
+                {
+                  title: t('app.kuaizhizao.purchaseOrder.col.exclAmount'),
+                  key: 'line_excl',
+                  width: 120,
+                  align: 'right',
+                  render: (_: unknown, row: PurchaseOrderItem) => {
+                    const taxPct = resolvePurchaseOrderLineTaxPercent(row, effective.tax_rate);
+                    const line = calcDocumentLineAmounts(
+                      row.ordered_quantity,
+                      row.unit_price,
+                      taxPct,
+                      'tax_exclusive',
+                    );
+                    return formatCurrencyAmount(line.excl);
+                  },
+                },
+                {
+                  title: t('app.kuaizhizao.purchaseOrder.col.taxAmount'),
+                  key: 'line_tax',
+                  width: 112,
+                  align: 'right',
+                  render: (_: unknown, row: PurchaseOrderItem) => {
+                    const taxPct = resolvePurchaseOrderLineTaxPercent(row, effective.tax_rate);
+                    const line = calcDocumentLineAmounts(
+                      row.ordered_quantity,
+                      row.unit_price,
+                      taxPct,
+                      'tax_exclusive',
+                    );
+                    return formatCurrencyAmount(line.tax);
+                  },
+                },
+                {
                   title: t('app.kuaizhizao.purchaseOrder.col.inclTotal'),
                   dataIndex: 'total_price',
                   width: 120,

@@ -28,7 +28,9 @@ async def _dispatch_sales_order(
 
     svc = SalesOrderService()
     if action == "submit":
-        return await svc.submit_sales_order(tenant_id, entity_id, user_id)
+        return await svc.commit_sales_order(tenant_id, entity_id, user_id)
+    if action == "submit_review":
+        return await svc.submit_sales_order_for_review(tenant_id, entity_id, user_id)
     if action == "approve":
         return await svc.approve_sales_order(tenant_id, entity_id, user_id)
     if action == "reject":
@@ -55,7 +57,9 @@ async def _dispatch_sales_order_change(
 
     svc = SalesOrderChangeService()
     if action == "submit":
-        return await svc.submit(tenant_id, entity_id, user_id)
+        return await svc.commit(tenant_id, entity_id, user_id)
+    if action == "submit_review":
+        return await svc.submit_for_review(tenant_id, entity_id, user_id)
     if action == "approve":
         return await svc.approve(
             tenant_id, entity_id, ApproveChangeRequest(approved=True, review_remarks=reason), user_id
@@ -86,7 +90,9 @@ async def _dispatch_sales_forecast(
 
     svc = SalesForecastService()
     if action == "submit":
-        return await svc.submit_forecast(tenant_id, entity_id, user_id)
+        return await svc.commit_forecast(tenant_id, entity_id, user_id)
+    if action == "submit_review":
+        return await svc.submit_forecast_for_review(tenant_id, entity_id, user_id)
     if action == "approve":
         return await svc.approve_forecast(tenant_id, entity_id, user_id)
     if action == "reject":
@@ -143,7 +149,9 @@ async def _dispatch_quotation(
 
     svc = QuotationService()
     if action == "submit":
-        return await svc.submit_quotation(tenant_id, entity_id, user_id)
+        return await svc.commit_quotation(tenant_id, entity_id, user_id)
+    if action == "submit_review":
+        return await svc.submit_quotation_for_review(tenant_id, entity_id, user_id)
     if action == "approve":
         return await svc.approve_quotation(tenant_id, entity_id, user_id, review_remarks=reason)
     if action == "reject":
@@ -169,7 +177,9 @@ async def _dispatch_shipment_notice(
 
     svc = ShipmentNoticeService()
     if action == "submit":
-        return await svc.submit_shipment_notice(tenant_id, entity_id, user_id)
+        return await svc.commit_shipment_notice(tenant_id, entity_id, user_id)
+    if action == "submit_review":
+        return await svc.submit_shipment_notice_for_review(tenant_id, entity_id, user_id)
     if action == "approve":
         return await svc.approve_shipment_notice(tenant_id, entity_id, user_id)
     if action == "reject":
@@ -195,7 +205,9 @@ async def _dispatch_sales_delivery(
 
     svc = SalesDeliveryService()
     if action == "submit":
-        return await svc.submit_sales_delivery(tenant_id, entity_id, user_id)
+        return await svc.commit_sales_delivery(tenant_id, entity_id, user_id)
+    if action == "submit_review":
+        return await svc.submit_sales_delivery_for_review(tenant_id, entity_id, user_id)
     if action == "approve":
         return await svc.approve_sales_delivery(tenant_id, entity_id, user_id)
     if action == "reject":
@@ -275,7 +287,9 @@ async def _dispatch_sales_return(
 
     svc = SalesReturnService()
     if action == "submit":
-        return await svc.submit_sales_return(tenant_id, entity_id, user_id)
+        return await svc.commit_sales_return(tenant_id, entity_id, user_id)
+    if action == "submit_review":
+        return await svc.submit_sales_return_for_review(tenant_id, entity_id, user_id)
     if action == "approve":
         return await svc.approve_sales_return(tenant_id, entity_id, user_id)
     if action == "reject":
@@ -411,7 +425,9 @@ async def _dispatch_demand(
 
     svc = DemandService()
     if action == "submit":
-        return await svc.submit_demand(tenant_id, entity_id, user_id)
+        return await svc.commit_demand(tenant_id, entity_id, user_id)
+    if action == "submit_review":
+        return await svc.submit_demand_for_review(tenant_id, entity_id, user_id)
     if action == "approve":
         return await svc.approve_demand(tenant_id, entity_id, user_id)
     if action == "reject":

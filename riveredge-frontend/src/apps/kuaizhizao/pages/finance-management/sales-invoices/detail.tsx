@@ -308,18 +308,18 @@ const SalesInvoiceDetailPage: React.FC = () => {
         render: (v) => (v == null || v === '' ? '—' : moneyCell(v)),
       },
       {
-        title: t(`${P}.line.amountExcl`),
-        dataIndex: 'amount',
-        width: 120,
-        align: 'right',
-        render: (_, r) => moneyCell(r.amount),
-      },
-      {
         title: t('app.kuaicaiwu.invoice.line.taxRate'),
         dataIndex: 'tax_rate',
         width: 72,
         align: 'right',
         render: (_, r) => `${(Number(r.tax_rate) <= 1 ? Number(r.tax_rate) * 100 : Number(r.tax_rate)).toFixed(2)}%`,
+      },
+      {
+        title: t(`${P}.line.amountExcl`),
+        dataIndex: 'amount',
+        width: 120,
+        align: 'right',
+        render: (_, r) => moneyCell(r.amount),
       },
       {
         title: t('app.kuaicaiwu.invoice.line.taxAmount'),

@@ -163,6 +163,10 @@ class DemandService(AppBaseService[Demand]):
             create_data['created_by_name'] = user_info['name']
             create_data['updated_by'] = created_by
             create_data['updated_by_name'] = user_info['name']
+            # 保存只落草稿；提交 / 提交审核另走 commit 与 for_review
+            if demand_data.demand_type == "demand_plan":
+                create_data['status'] = DemandStatus.DRAFT
+                create_data['review_status'] = ReviewStatus.DRAFT
             
             # 创建需求
             demand = await Demand.create(
@@ -558,39 +562,80 @@ class DemandService(AppBaseService[Demand]):
             # 返回更新后的需求
             return await self.get_demand_by_id(tenant_id, demand_id)
 
-    async def submit_demand(
-        self, 
-        tenant_id: int, 
-        demand_id: int, 
-        submitted_by: int
+    async def commit_demand(
+        self,
+        tenant_id: int,
+        demand_id: int,
+        submitted_by: int,
     ) -> DemandResponse:
-        """
-        提交需求（提交审核）。
+        """草稿或已驳回 → 已提交。不启动审批。"""
+        from apps.kuaizhizao.constants import is_submitted_status
+        from apps.kuaizhizao.services.document_action_policy.demand import assert_demand_capability
 
-        蓝图 nodes.demand.auditRequired=false 时，与销售订单一致：提交后立即自动审核通过，不创建审批流实例。
-        需审核时：先启动审批实例（暂不发通知），再写单据状态，最后再发待办通知。
-        禁止在写库过程中并发站内信（否则 asyncpg 同连接报
-        「another operation is in progress」）。
-        
-        Args:
-            tenant_id: 租户ID
-            demand_id: 需求ID
-            submitted_by: 提交人ID
-            
-        Returns:
-            DemandResponse: 提交后的需求响应
-            
-        Raises:
-            NotFoundError: 需求不存在
-            BusinessLogicError: 需求状态不允许提交 / 审核开启但无可用流程
-        """
         demand = await Demand.get_or_none(tenant_id=tenant_id, id=demand_id, deleted_at__isnull=True)
         if not demand:
             raise NotFoundError("需求", str(demand_id))
+        if is_submitted_status(str(demand.status or "")):
+            return await self.get_demand_by_id(tenant_id, demand_id)
+        assert_demand_capability(demand, "submit")
+        submitter_name = await self.get_user_name(submitted_by)
+        await Demand.filter(tenant_id=tenant_id, id=demand_id).update(
+            status=DemandStatus.SUBMITTED,
+            review_status=ReviewStatus.DRAFT,
+            reviewer_id=None,
+            reviewer_name=None,
+            review_time=None,
+            review_remarks=None,
+            submit_time=resolve_business_datetime(),
+            updated_by=submitted_by,
+            updated_by_name=submitter_name,
+        )
+        return await self.get_demand_by_id(tenant_id, demand_id)
 
-        if demand.status != DemandStatus.DRAFT:
-            raise BusinessLogicError(f"只能提交草稿状态的需求，当前状态: {demand.status}")
+    async def submit_demand_for_review(
+        self,
+        tenant_id: int,
+        demand_id: int,
+        submitted_by: int,
+    ) -> DemandResponse:
+        """已提交 → 待审核，或未开审核时直接已确认。"""
+        from apps.kuaizhizao.constants import is_submitted_status
 
+        demand = await Demand.get_or_none(tenant_id=tenant_id, id=demand_id, deleted_at__isnull=True)
+        if not demand:
+            raise NotFoundError("需求", str(demand_id))
+        if not is_submitted_status(str(demand.status or "")):
+            raise BusinessLogicError("请先提交需求计划，再提交审核")
+        return await self._enter_demand_review(tenant_id, demand, submitted_by)
+
+    async def submit_demand(
+        self,
+        tenant_id: int,
+        demand_id: int,
+        submitted_by: int,
+    ) -> DemandResponse:
+        """内部一次性进入审核。页面 HTTP / uni-audit submit 须走 commit_demand。"""
+        from apps.kuaizhizao.services.document_action_policy.demand import assert_demand_capability
+
+        demand = await Demand.get_or_none(tenant_id=tenant_id, id=demand_id, deleted_at__isnull=True)
+        if not demand:
+            raise NotFoundError("需求", str(demand_id))
+        assert_demand_capability(demand, "submit")
+        return await self._enter_demand_review(tenant_id, demand, submitted_by)
+
+    async def _enter_demand_review(
+        self,
+        tenant_id: int,
+        demand: Demand,
+        submitted_by: int,
+    ) -> DemandResponse:
+        """
+        进入审核。
+
+        蓝图 nodes.demand.auditRequired=false 时直接已确认。
+        需审核时：先启动审批实例（暂不发通知），再写单据状态，最后再发待办通知。
+        """
+        demand_id = int(demand.id)
         submitter_name = await self.get_user_name(submitted_by)
         from infra.services.business_config_service import BusinessConfigService
 
@@ -598,13 +643,13 @@ class DemandService(AppBaseService[Demand]):
 
         if not audit_required:
             logger.info(
-                "需求 %s 蓝图配置为无需审核（nodes.demand.auditRequired=false），跳过审批实例，提交后将自动通过",
+                "需求 %s 蓝图配置为无需审核（nodes.demand.auditRequired=false），跳过审批实例，提交审核后将自动通过",
                 demand.demand_code,
             )
-            await self._mark_demand_submitted(
+            await self._mark_demand_pending_review(
                 tenant_id=tenant_id,
                 demand_id=demand_id,
-                from_status=demand.status,
+                from_status=str(demand.status or ""),
                 submitted_by=submitted_by,
                 submitter_name=submitter_name,
             )
@@ -638,12 +683,10 @@ class DemandService(AppBaseService[Demand]):
             current = await Demand.get_or_none(tenant_id=tenant_id, id=demand_id, deleted_at__isnull=True)
             if not current:
                 raise NotFoundError("需求", str(demand_id))
-            if current.status != DemandStatus.DRAFT:
-                raise BusinessLogicError(f"只能提交草稿状态的需求，当前状态: {current.status}")
-            await self._mark_demand_submitted(
+            await self._mark_demand_pending_review(
                 tenant_id=tenant_id,
                 demand_id=demand_id,
-                from_status=current.status,
+                from_status=str(current.status or ""),
                 submitted_by=submitted_by,
                 submitter_name=submitter_name,
             )
@@ -672,7 +715,7 @@ class DemandService(AppBaseService[Demand]):
 
         return await self.get_demand_by_id(tenant_id, demand_id)
 
-    async def _mark_demand_submitted(
+    async def _mark_demand_pending_review(
         self,
         *,
         tenant_id: int,
@@ -1111,11 +1154,16 @@ class DemandService(AppBaseService[Demand]):
             from core.services.approval.audit_transition import (
                 resolve_revoke_to_draft_landing_phase,
             )
+            from apps.kuaizhizao.services.document_action_policy.demand import assert_demand_capability
             from infra.services.business_config_service import BusinessConfigService
 
             audit_required = await BusinessConfigService().check_audit_required(tenant_id, "demand")
-            _ = resolve_revoke_to_draft_landing_phase(manual_audit_enabled=audit_required)
-            target_status = DemandStatus.DRAFT
+            assert_demand_capability(demand, "revoke_approval")
+            landing = resolve_revoke_to_draft_landing_phase(manual_audit_enabled=audit_required)
+            target_status = (
+                DemandStatus.PENDING_REVIEW if landing == "pending" else DemandStatus.DRAFT
+            )
+            target_review = ReviewStatus.PENDING if landing == "pending" else ReviewStatus.DRAFT
 
             # 使用状态流转服务记录
             operator_name = await self.get_user_name(unapproved_by)
@@ -1131,7 +1179,7 @@ class DemandService(AppBaseService[Demand]):
                     to_state=target_status,
                     operator_id=unapproved_by,
                     operator_name=operator_name,
-                    transition_reason="撤销审核"
+                    transition_reason="反审核"
                 )
             except Exception as e:
                 logger.warning(f"发送状态流转失败: {e}")
@@ -1139,7 +1187,7 @@ class DemandService(AppBaseService[Demand]):
             # 更新状态，重置审核信息
             await Demand.filter(tenant_id=tenant_id, id=demand_id).update(
                 status=target_status,
-                review_status=ReviewStatus.PENDING,
+                review_status=target_review,
                 reviewer_id=None,
                 reviewer_name=None,
                 review_time=None,
@@ -2180,75 +2228,58 @@ class DemandService(AppBaseService[Demand]):
         }
 
     async def withdraw_demand(
-        self, 
-        tenant_id: int, 
-        demand_id: int, 
-        withdrawn_by: int
+        self,
+        tenant_id: int,
+        demand_id: int,
+        withdrawn_by: int,
     ) -> DemandResponse:
-        """
-        撤回已提交的需求
-        
-        只有“待审核”状态的需求可以撤回。撤回后状态恢复为“草稿”。
-        
-        Args:
-            tenant_id: 租户ID
-            demand_id: 需求ID
-            withdrawn_by: 撤回人ID
-            
-        Returns:
-            DemandResponse: 撤回后的需求响应
-            
-        Raises:
-            NotFoundError: 需求不存在
-            BusinessLogicError: 需求状态不允许撤回
-        """
-        async with in_transaction():
-            demand = await Demand.get_or_none(tenant_id=tenant_id, id=demand_id, deleted_at__isnull=True)
-            if not demand:
-                raise NotFoundError(f"需求不存在: {demand_id}")
-            
-            # 只能撤回待审核状态的需求
-            if demand.status != DemandStatus.PENDING_REVIEW:
-                raise BusinessLogicError(f"只能撤回待审核状态的需求，当前状态: {demand.status}")
-            
-            # 检查是否有正在运行的审批流程，如果有则取消
-            try:
-                from core.services.approval.approval_instance_service import ApprovalInstanceService
-                await ApprovalInstanceService.cancel_approval(
-                    tenant_id=tenant_id,
-                    entity_type="demand",
-                    entity_id=demand_id,
-                    operator_id=withdrawn_by,
-                )
-            except Exception as e:
-                logger.warning(f"取消审批流程失败或无需取消: {e}")
-            
-            # 使用状态流转服务记录
-            operator_name = await self.get_user_name(withdrawn_by)
-            try:
-                from apps.kuaizhizao.services.state_transition_service import StateTransitionService
-                state_service = StateTransitionService()
-                
-                await state_service.transition_state(
-                    tenant_id=tenant_id,
-                    entity_type="demand",
-                    entity_id=demand_id,
-                    from_state=demand.status,
-                    to_state=DemandStatus.DRAFT,
-                    operator_id=withdrawn_by,
-                    operator_name=operator_name,
-                    transition_reason="用户撤回"
-                )
-            except Exception as e:
-                logger.warning(f"发送状态流转失败: {e}")
-            
-            # 更新状态为草稿，重置审核状态
+        """已提交撤销为草稿；待审核撤回为已提交。"""
+        from apps.kuaizhizao.constants import is_submitted_status
+        from apps.kuaizhizao.services.document_action_policy.demand import assert_demand_capability
+
+        demand = await Demand.get_or_none(tenant_id=tenant_id, id=demand_id, deleted_at__isnull=True)
+        if not demand:
+            raise NotFoundError(f"需求不存在: {demand_id}")
+        assert_demand_capability(demand, "withdraw_submit")
+        operator_name = await self.get_user_name(withdrawn_by)
+
+        if is_submitted_status(str(demand.status or "")):
             await Demand.filter(tenant_id=tenant_id, id=demand_id).update(
                 status=DemandStatus.DRAFT,
-                review_status=ReviewStatus.PENDING, # 这里保持待审核可能不太对，应该重置为初始状态，但 DemandResponse 中默认为待审核
+                review_status=ReviewStatus.DRAFT,
+                reviewer_id=None,
+                reviewer_name=None,
+                review_time=None,
+                review_remarks=None,
                 updated_by=withdrawn_by,
                 updated_by_name=operator_name,
-                updated_at=resolve_business_datetime()
+                updated_at=resolve_business_datetime(),
             )
-            
             return await self.get_demand_by_id(tenant_id, demand_id)
+
+        if demand.status != DemandStatus.PENDING_REVIEW:
+            raise BusinessLogicError(f"只能撤回待审核或已提交状态的需求，当前状态: {demand.status}")
+
+        from core.services.approval.approval_instance_service import ApprovalInstanceService
+
+        cancelled = await ApprovalInstanceService.cancel_approval(
+            tenant_id=tenant_id,
+            entity_type="demand",
+            entity_id=demand_id,
+            operator_id=withdrawn_by,
+        )
+        if not cancelled:
+            raise BusinessLogicError("撤回失败：无法取消审批流程，请重试")
+
+        await Demand.filter(tenant_id=tenant_id, id=demand_id).update(
+            status=DemandStatus.SUBMITTED,
+            review_status=ReviewStatus.DRAFT,
+            reviewer_id=None,
+            reviewer_name=None,
+            review_time=None,
+            review_remarks=None,
+            updated_by=withdrawn_by,
+            updated_by_name=operator_name,
+            updated_at=resolve_business_datetime(),
+        )
+        return await self.get_demand_by_id(tenant_id, demand_id)

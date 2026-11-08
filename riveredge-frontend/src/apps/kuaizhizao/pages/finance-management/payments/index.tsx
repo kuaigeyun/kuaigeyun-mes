@@ -14,7 +14,7 @@ import { ActionConfirmPopconfirm } from '../../../../../components/action-confir
 import { ActionType, ProColumns } from '@ant-design/pro-components';
 import { App, Button, Modal, Typography, Spin, Alert, Table, Empty, Form } from 'antd';
 import { ProForm, ProFormInstance } from '@ant-design/pro-components';
-import { PlusOutlined, PrinterOutlined } from '@ant-design/icons';
+import { CheckCircleOutlined, PlusOutlined, PrinterOutlined, RollbackOutlined } from '@ant-design/icons';
 import { apiRequest } from '../../../../../services/api';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
@@ -122,6 +122,7 @@ import { MarkerTag } from '../../../../../constants/statusBadges';
 import { UNI_TABLE_MARKER_BADGE_COLUMN_DEFAULTS } from '../../../../../utils/uniTableLayoutColumns';
 import { renderRefundExecutionMarker } from '../../../utils/financeUiLabels';
 import { useResourcePermissions } from '../../../../../hooks/useResourcePermissions';
+import { useAuditRequired } from '../../../../../hooks/useAuditRequired';
 import { buildDocumentListHelpViewConfig, DOCUMENT_LIST_HELP_KEYS } from '../../../../../components/page-help-wiki';
 import {
   buildFinanceVoucherLinkHandlers,
@@ -130,10 +131,12 @@ import {
 } from '../../../components/FinanceVoucherDetailProvider';
 import { canCorrectFinanceVoucher, canCreateRefundFromVoucher, isFinanceVoucherCorrectionBlockedByRefund } from '../../../utils/financeVoucherDocType';
 import { PAYMENT_REFUND_RESOURCE } from '../../../services/finance/payment-refund';
+import { createListAuditPhaseColumn } from '../../sales-management/shared/listAuditPhaseColumn';
 type PullPayableCandidate = PaymentPullCandidate;
 
 const P = 'app.kuaicaiwu.payment';
 const PAYMENT_RESOURCE = 'kuaicaiwu:payment';
+const PAYMENT_ENTITY = 'payment';
 
 function paymentReviewRaw(record: PaymentVoucher): string {
   return String(record.review_status || '').trim();
@@ -146,6 +149,34 @@ function paymentReviewEditable(record: PaymentVoucher): boolean {
 
 function paymentReviewApproved(record: PaymentVoucher): boolean {
   return record.audit?.phase === 'approved';
+}
+
+/** 列表功能区确认/撤回：合成 capabilities（对齐出入库 UniCapabilityBatchButton） */
+function withPaymentExecutionCapabilities(row: PaymentVoucher): PaymentVoucher {
+  const confirmAllowed = row.status === 'Draft' && paymentReviewApproved(row);
+  const unconfirmAllowed = row.status === 'Confirmed' && canCorrectFinanceVoucher(row);
+  return {
+    ...row,
+    capabilities: {
+      ...row.capabilities,
+      confirm: {
+        allowed: confirmAllowed,
+        reason: confirmAllowed
+          ? undefined
+          : row.status === 'Confirmed'
+            ? 'payment.confirm.already_confirmed'
+            : 'payment.confirm.not_approved',
+      },
+      unconfirm: {
+        allowed: unconfirmAllowed,
+        reason: unconfirmAllowed
+          ? undefined
+          : row.status !== 'Confirmed'
+            ? 'payment.unconfirm.not_confirmed'
+            : 'payment.unconfirm.blocked_by_refund',
+      },
+    },
+  };
 }
 
 const PaymentsPage: React.FC = () => {
@@ -163,6 +194,7 @@ const PaymentsPage: React.FC = () => {
   const [editCommitLoading, setEditCommitLoading] = useState(false);
   const lastListParamsRef = useRef<Record<string, string | number | boolean | undefined>>({});
   const [createModalVisible, setCreateModalVisible] = useState(false);
+  const [createSeed, setCreateSeed] = useState<Record<string, unknown> | undefined>(undefined);
   const [editingRecord, setEditingRecord] = useState<PaymentVoucher | null>(null);
   const [pullPreviewOpen, setPullPreviewOpen] = useState(false);
   const [pullPreviewLoading, setPullPreviewLoading] = useState(false);
@@ -192,6 +224,15 @@ const PaymentsPage: React.FC = () => {
   const [pullSourceKind, setPullSourceKind] = useState<'payable' | 'payment_application'>('payable');
   const paymentPerms = useResourcePermissions(PAYMENT_RESOURCE);
   const paymentRefundPerms = useResourcePermissions(PAYMENT_REFUND_RESOURCE);
+  const paymentAuditEnabled = useAuditRequired(PAYMENT_ENTITY, false);
+  const paymentAuditColumn = useMemo(
+    () =>
+      createListAuditPhaseColumn<PaymentVoucher>({
+        t,
+        auditEnabled: paymentAuditEnabled,
+      }),
+    [t, paymentAuditEnabled],
+  );
   const { openPrint, PrintModal } = useKuaizhizaoPrintModal();
   const { openFinanceVoucherDetail } = useFinanceVoucherDetail();
   const voucherLinkHandlers = useMemo(
@@ -998,28 +1039,6 @@ const PaymentsPage: React.FC = () => {
     }
   };
 
-  const handleBatchConfirm = async (keys: React.Key[]) => {
-    try {
-      let done = 0;
-      for (const key of keys) {
-        const row = tableRowsRef.current.find((item) => Number(item.id) === Number(key));
-        if (row && !paymentReviewApproved(row)) {
-          messageApi.warning(t(`${P}.confirmRequiresApproved`));
-          continue;
-        }
-        await paymentService.confirmPayment(Number(key));
-        done += 1;
-      }
-      if (done > 0) {
-        messageApi.success(t(`${P}.batchConfirmed`, { count: done }));
-      }
-      setSelectedRowKeys([]);
-      actionRef.current?.reload();
-    } catch (error: any) {
-      messageApi.error(error?.message || t('app.kuaicaiwu.common.batchConfirmFailed'));
-    }
-  };
-
   const handleBatchCancel = async (keys: React.Key[]) => {
     try {
       for (const key of keys) {
@@ -1116,18 +1135,19 @@ const PaymentsPage: React.FC = () => {
         message: messageApi,
         t,
       });
+    const canSubmit = Boolean(paymentPerms.canAction?.('submit'));
+    const submitRows = selected.filter((row) => allowed(row, 'submit'));
+    const submitDisabled = selected.length > 0 && !(canSubmit && submitRows.length > 0);
+    const reloadAfterSubmit = () => {
+      setSelectedRowKeys([]);
+      actionRef.current?.reload();
+    };
     const submitItems: UniBatchMenuItem[] = [
       {
         key: 'submit',
         label: t('common.submit'),
-        disabled: !selected.some((row) => allowed(row, 'submit')),
-        onClick: () =>
-          run(
-            selected.filter((row) => allowed(row, 'submit')),
-            'submit',
-            Boolean(paymentPerms.canAction?.('submit')),
-            (id) => paymentService.commitPayment(id),
-          ),
+        disabled: submitDisabled,
+        onClick: () => run(submitRows, 'submit', canSubmit, (id) => paymentService.commitPayment(id)),
       },
       {
         key: 'withdraw-submit',
@@ -1137,7 +1157,7 @@ const PaymentsPage: React.FC = () => {
           run(
             selected.filter((row) => reviewOf(row) === 'SUBMITTED' && allowed(row, 'withdraw_submit')),
             'withdraw_submit',
-            Boolean(paymentPerms.canAction?.('submit')),
+            canSubmit,
             (id) => paymentService.withdrawPayment(id),
           ),
       },
@@ -1149,12 +1169,20 @@ const PaymentsPage: React.FC = () => {
           run(
             selected.filter((row) => reviewOf(row) === 'SUBMITTED' && allowed(row, 'submit_review')),
             'submit_review',
-            Boolean(paymentPerms.canAction?.('submit')),
+            canSubmit,
             (id) => paymentService.submitPaymentForReview(id),
             t(`${P}.toolbar.submitReviewNotAllowed`),
           ),
       },
     ];
+    const documentCommitAndSubmitReview = {
+      disabled: submitDisabled,
+      commitRecords: submitRows,
+      permAllowed: canSubmit,
+      commit: (id: number) => paymentService.commitPayment(id),
+      submitReview: (id: number) => paymentService.submitPaymentForReview(id),
+      onSuccess: reloadAfterSubmit,
+    };
     const auditItems: UniBatchMenuItem[] = [
       {
         key: 'approve',
@@ -1201,18 +1229,10 @@ const PaymentsPage: React.FC = () => {
           ),
       },
     ];
-    return { submitItems, auditItems };
+    return { submitItems, auditItems, documentCommitAndSubmitReview };
   }, [selectedRowKeys, t, messageApi, paymentPerms]);
 
   const batchMenuItems = useMemo(() => [
-    {
-      key: 'batch-confirm',
-      label: t('app.kuaicaiwu.common.batchConfirm'),
-      requireConfirm: true,
-      confirmTitle: (count: number) => t(`${P}.batchConfirmTitle`, { count }),
-      confirmDescription: t(`${P}.batchConfirmDesc`),
-      onClick: handleBatchConfirm,
-    },
     {
       key: 'batch-create-refund',
       label: t('app.kuaicaiwu.payment.batchCreateRefund'),
@@ -1226,7 +1246,12 @@ const PaymentsPage: React.FC = () => {
       confirmDescription: t(`${P}.batchVoidDesc`),
       onClick: handleBatchCancel,
     },
-  ], [t, paymentRefundPerms.canCreate]);
+  ], [t, paymentRefundPerms.canCreate, paymentPerms.canAction]);
+
+  const reloadPaymentListAfterCapability = useCallback(() => {
+    setSelectedRowKeys([]);
+    actionRef.current?.reload();
+  }, []);
 
   const columns: ProColumns<PaymentVoucher>[] = useMemo(() => [
     ...financeDocCodePartnerSearchColumns({
@@ -1441,6 +1466,7 @@ const PaymentsPage: React.FC = () => {
       valueEnum: buildVoucherStatusEnum(t),
     },
     ...financeDocCreatedUpdatedColumns<PaymentVoucher>(t),
+    ...(paymentAuditColumn ? [paymentAuditColumn] : []),
     {
       title: t('app.kuaicaiwu.common.lifecycle'),
       key: 'lifecycle',
@@ -1467,16 +1493,13 @@ const PaymentsPage: React.FC = () => {
       fixed: 'right',
       hideInSearch: true,
       render: (_, record) => {
+        // 确认/撤回确认/作废/删除走功能区；行上只留详情、编辑与核销/退款专属入口
         const acts: React.ReactNode[] = [
           <Button key="det" {...rowActionKind('read')} onClick={() => openDetail(record)} />,
         ];
-        if (record.status === 'Draft' && paymentReviewApproved(record) && paymentPerms.canAction?.('audit')) {
+        if (record.status === 'Draft' && paymentReviewEditable(record) && paymentPerms.canUpdate) {
           acts.push(
-            <ActionConfirmPopconfirm title={t(`${P}.confirmTitle`)} description={t(`${P}.confirmContent`, { code: record.payment_code })} onConfirm={() => executeConfirm(record)}>
-              <Button key="cf" {...rowActionKind('audit')} {...rowActionLabelKeep()} onClick={(e) => e.stopPropagation()}>
-                {t(`${P}.confirmAction`)}
-              </Button>
-            </ActionConfirmPopconfirm>,
+            <Button key="ed" {...rowActionKind('update')} onClick={() => openEdit(record)} />,
           );
         }
         if (record.status === 'Confirmed' && Number(record.unsettled_amount ?? 0) > 0) {
@@ -1533,53 +1556,20 @@ const PaymentsPage: React.FC = () => {
             </Button>,
           );
         }
-        if (record.status === 'Draft' && paymentReviewEditable(record) && paymentPerms.canUpdate) {
-          acts.push(
-            <Button key="ed" {...rowActionKind('update')} onClick={() => openEdit(record)} />,
-          );
-        }
-        if (
-          record.status === 'Confirmed' &&
-          canCorrectFinanceVoucher(record) &&
-          paymentPerms.canAction?.('revoke')
-        ) {
-          acts.push(
-            <ActionConfirmPopconfirm
-              title={t(`${P}.unconfirmTitle`)}
-              description={t(`${P}.unconfirmContent`, { code: record.payment_code })}
-              onConfirm={() => executeUnconfirm(record)}
-            >
-              <Button key="uc" {...rowActionKind('revoke')} onClick={(e) => e.stopPropagation()} />
-            </ActionConfirmPopconfirm>,
-          );
-        }
-        if (
-          record.status === 'Draft' &&
-          paymentReviewEditable(record) &&
-          canCorrectFinanceVoucher(record) &&
-          paymentPerms.canAction?.('revoke')
-        ) {
-          acts.push(
-            <ActionConfirmPopconfirm title={t(`${P}.voidTitle`)} description={t(`${P}.voidContent`, { code: record.payment_code })} onConfirm={() => executeCancelVoucher(record)}>
-              <Button key="ca" {...rowActionKind('revoke')} onClick={(e) => e.stopPropagation()} />
-            </ActionConfirmPopconfirm>,
-          );
-        }
-        if (
-          canCorrectFinanceVoucher(record) &&
-          paymentPerms.canDelete &&
-          ((record.status === 'Draft' && paymentReviewEditable(record)) || record.status === 'Cancelled' || record.status === 'Confirmed')
-        ) {
-          acts.push(
-            <ActionConfirmPopconfirm title={t(`${P}.deleteTitle`)} description={t(`${P}.deleteContent`, { code: record.payment_code })} okType="danger" onConfirm={() => executeDelete(record)}>
-              <Button key="del" {...rowActionKind('delete')} onClick={(e) => e.stopPropagation()} />
-            </ActionConfirmPopconfirm>,
-          );
-        }
         return acts;
       },
     },
-  ], [t, supplierOptions, paymentPerms, paymentRefundPerms, navigate, openDetail, executeConfirm, executeRepairSettle, executeCancelVoucher, paymentSettlementTypeOptions]);
+  ], [
+    t,
+    supplierOptions,
+    paymentPerms,
+    paymentRefundPerms,
+    paymentAuditColumn,
+    navigate,
+    openDetail,
+    executeRepairSettle,
+    paymentSettlementTypeOptions,
+  ]);
 
   const alignedPaymentColumns = useMemo(
     () => alignProColumns(columns, SALES_DOC_LIST_FIELD_RANK),
@@ -1644,13 +1634,13 @@ const PaymentsPage: React.FC = () => {
           setPaymentTableRows(rows);
         }}
         rowKey="id"
-        columnPersistenceId="apps.kuaicaiwu.pages.finance-management.payments.list-v10"
+        columnPersistenceId="apps.kuaicaiwu.pages.finance-management.payments.list-v11"
         showAdvancedSearch
         showCreateButton={false}
         createButtonText={t(`${P}.createTitle`)}
         onCreate={() => setCreateModalVisible(true)}
         showDeleteButton
-        deleteButtonText={t('common.batchDelete')}
+        deleteButtonText={t('common.delete')}
         onDelete={handleBatchDelete}
         toolBarActions={[
           <UniBatchMenuButton
@@ -1658,6 +1648,7 @@ const PaymentsPage: React.FC = () => {
             selectedRowKeys={selectedRowKeys}
             buttonText={t('common.submit')}
             menuItems={paymentToolbarAuditMenus.submitItems}
+            documentCommitAndSubmitReview={paymentToolbarAuditMenus.documentCommitAndSubmitReview}
           />,
           <UniBatchMenuButton
             key="payment-audit"
@@ -1668,6 +1659,69 @@ const PaymentsPage: React.FC = () => {
         ]}
         deleteConfirmTitle={t('app.kuaicaiwu.common.confirmBatchDelete')}
         deleteConfirmDescription={(count) => t(`${P}.deleteConfirm`, { count })}
+        toolBarActionsAfterBatch={[
+          <UniCapabilityBatchButton
+            key="payment-confirm"
+            selectedRowKeys={selectedRowKeys}
+            selectedRecords={selectedPaymentsForBatch}
+            capabilityKey="confirm"
+            permAllowed={paymentPerms.canAction?.('audit') ?? false}
+            notAllowedMessage={t(`${P}.confirmRequiresApproved`)}
+            onRun={async (id) => {
+              const row = selectedPaymentsForBatch.find((r) => Number(r.id) === id);
+              if (!row) {
+                throw new Error(t(`${P}.confirmRequiresApproved`));
+              }
+              if (!paymentReviewApproved(row)) {
+                throw new Error(t(`${P}.confirmRequiresApproved`));
+              }
+              await paymentService.confirmPayment(id);
+            }}
+            onSuccess={reloadPaymentListAfterCapability}
+            requireConfirm
+            labels={{
+              single: t(`${P}.confirmAction`),
+              batch: t(`${P}.confirmAction`),
+              singleConfirmTitle: t(`${P}.confirmTitle`),
+              singleConfirmDescription: t(`${P}.batchConfirmDesc`),
+              batchConfirmTitle: (count) => t(`${P}.batchConfirmTitle`, { count }),
+              batchConfirmDescription: t(`${P}.batchConfirmDesc`),
+            }}
+            icon={<CheckCircleOutlined />}
+            size="medium"
+            color="green"
+            variant="solid"
+          />,
+          <UniCapabilityBatchButton
+            key="payment-unconfirm"
+            selectedRowKeys={selectedRowKeys}
+            selectedRecords={selectedPaymentsForBatch}
+            capabilityKey="unconfirm"
+            permAllowed={paymentPerms.canAction?.('revoke') ?? false}
+            notAllowedMessage={t(`${P}.batchUnconfirmNoneEligible`)}
+            onRun={async (id) => {
+              const row = selectedPaymentsForBatch.find((r) => Number(r.id) === id);
+              if (!row || row.status !== 'Confirmed' || !canCorrectFinanceVoucher(row)) {
+                throw new Error(t(`${P}.batchUnconfirmNoneEligible`));
+              }
+              await paymentService.unconfirmPayment(id);
+            }}
+            onSuccess={reloadPaymentListAfterCapability}
+            requireConfirm
+            labels={{
+              single: t(`${P}.unconfirm`),
+              batch: t(`${P}.unconfirm`),
+              singleConfirmTitle: t(`${P}.unconfirmTitle`),
+              singleConfirmDescription: t(`${P}.batchUnconfirmDesc`),
+              batchConfirmTitle: (count) => t(`${P}.batchUnconfirmTitle`, { count }),
+              batchConfirmDescription: t(`${P}.batchUnconfirmDesc`),
+            }}
+            icon={<RollbackOutlined />}
+            size="medium"
+            color="orange"
+            variant="solid"
+          />,
+        ]}
         toolBarActionsAfterDelete={[
           <UniBatchMenuButton
             key="payment-batch-actions"
@@ -1739,19 +1793,45 @@ const PaymentsPage: React.FC = () => {
             compactKey="create-payment-with-pull"
             createIcon={<PlusOutlined />}
             createLabel={t(`${P}.createTitle`)}
-            onCreate={() => setCreateModalVisible(true)}
-            menuItems={buildKuaicaiwuPullCreateMenuItems([
+            onCreate={() => {
+              setCreateSeed(undefined);
+              setCreateModalVisible(true);
+            }}
+            menuItems={[
+              ...buildKuaicaiwuPullCreateMenuItems([
+                {
+                  key: 'pull-from-payable',
+                  actionKey: 'payment.pull_from_payable',
+                  onClick: pullFromPayableQuery.openModal,
+                },
+                {
+                  key: 'pull-from-payment-application',
+                  actionKey: 'payment.pull_from_payment_application',
+                  onClick: pullFromPaymentApplicationQuery.openModal,
+                },
+              ]),
+              { type: 'divider', key: 'copy-selected-divider' },
               {
-                key: 'pull-from-payable',
-                actionKey: 'payment.pull_from_payable',
-                onClick: pullFromPayableQuery.openModal,
+                key: 'copy-selected',
+                label: t(`${P}.copySelectedCreate`),
+                disabled: selectedPaymentsForBatch.length !== 1,
+                onClick: () => {
+                  const row = selectedPaymentsForBatch[0];
+                  if (!row) return;
+                  setCreateSeed({
+                    supplier_id: row.supplier_id,
+                    total_amount: row.total_amount,
+                    payment_date: dayjs(),
+                    payment_method: row.payment_method || BANK_TRANSFER_PAYMENT_METHOD,
+                    settlement_type: row.settlement_type || 'normal',
+                    bank_account_id: row.bank_account_id,
+                    bank_account: row.bank_account,
+                    notes: row.notes,
+                  });
+                  setCreateModalVisible(true);
+                },
               },
-              {
-                key: 'pull-from-payment-application',
-                actionKey: 'payment.pull_from_payment_application',
-                onClick: pullFromPaymentApplicationQuery.openModal,
-              },
-            ])}
+            ]}
           />,
         ]}
         request={async (params, sort, _filter, searchFormValues) => {
@@ -1764,8 +1844,9 @@ const PaymentsPage: React.FC = () => {
           };
           const res = await paymentService.listPayments(apiParams);
           void refreshPaymentFilterAmountTotals(listParams, res?.total ?? 0);
+          const items = (res?.items || []).map(withPaymentExecutionCapabilities);
           return {
-            data: res?.items || [],
+            data: items,
             total: res?.total || 0,
             success: true,
           };
@@ -1965,9 +2046,13 @@ const PaymentsPage: React.FC = () => {
       </Modal>
 
       <FormModalTemplate
+        key={createSeed ? 'create-payment-copy' : 'create-payment'}
         title={t(`${P}.createTitle`)}
         open={createModalVisible}
-        onOpenChange={setCreateModalVisible}
+        onOpenChange={(open) => {
+          setCreateModalVisible(open);
+          if (!open) setCreateSeed(undefined);
+        }}
         onFinish={handleCreate}
         width={MODAL_CONFIG.LARGE_WIDTH}
         grid={false}
@@ -1981,6 +2066,7 @@ const PaymentsPage: React.FC = () => {
             payment_date: dayjs(),
             payment_method: BANK_TRANSFER_PAYMENT_METHOD,
             settlement_type: 'normal',
+            ...(createSeed || {}),
           });
         }}
         extraFooter={

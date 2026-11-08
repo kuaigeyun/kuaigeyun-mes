@@ -19,6 +19,7 @@ import {
   UniBatchMenuButton,
   pickCapability,
   runCapabilityBatchLoop,
+  withDocumentSubmitCombinedItem,
   type UniBatchMenuItem,
 } from '../../../../../components/uni-batch';
 import { isPendingReviewStatus } from '../../../constants/documentStatus';
@@ -188,45 +189,59 @@ const FinanceNotesPage: React.FC<Props> = ({ direction, resource, columnPersiste
         message: messageApi,
         t,
       });
-    const submitItems: UniBatchMenuItem[] = [
+    const submitRows = selected.filter((row) => allowed(row, 'submit'));
+    const canSubmit = Boolean(perms.canAction?.('submit'));
+    const submitDisabled = !selected.some((row) => allowed(row, 'submit'));
+    const onBatchSuccess = () => {
+      setSelectedRowKeys([]);
+      actionRef.current?.reload();
+    };
+    const submitItems: UniBatchMenuItem[] = withDocumentSubmitCombinedItem(
+      [
+        {
+          key: 'submit',
+          label: t('common.submit'),
+          disabled: submitDisabled,
+          onClick: () =>
+            run(submitRows, 'submit', canSubmit, (id) => financeNoteService.commit(direction, id)),
+        },
+        {
+          key: 'withdraw-submit',
+          label: t(`${NS}.toolbar.withdrawSubmit`),
+          disabled: !selected.some((row) => reviewOf(row) === 'SUBMITTED' && allowed(row, 'withdraw_submit')),
+          onClick: () =>
+            run(
+              selected.filter((row) => reviewOf(row) === 'SUBMITTED' && allowed(row, 'withdraw_submit')),
+              'withdraw_submit',
+              canSubmit,
+              (id) => financeNoteService.withdraw(direction, id),
+            ),
+        },
+        {
+          key: 'submit-review',
+          label: t(`${NS}.toolbar.submitReview`),
+          disabled: !selected.some((row) => reviewOf(row) === 'SUBMITTED' && allowed(row, 'submit_review')),
+          onClick: () =>
+            run(
+              selected.filter((row) => reviewOf(row) === 'SUBMITTED' && allowed(row, 'submit_review')),
+              'submit_review',
+              canSubmit,
+              (id) => financeNoteService.submitForReview(direction, id),
+              t(`${NS}.toolbar.submitReviewNotAllowed`),
+            ),
+        },
+      ],
       {
-        key: 'submit',
-        label: t('common.submit'),
-        disabled: !selected.some((row) => allowed(row, 'submit')),
-        onClick: () =>
-          run(
-            selected.filter((row) => allowed(row, 'submit')),
-            'submit',
-            Boolean(perms.canAction?.('submit')),
-            (id) => financeNoteService.commit(direction, id),
-          ),
+        t,
+        message: messageApi,
+        disabled: submitDisabled,
+        commitRecords: submitRows,
+        permAllowed: canSubmit,
+        commit: (id) => financeNoteService.commit(direction, id),
+        submitReview: (id) => financeNoteService.submitForReview(direction, id),
+        onSuccess: onBatchSuccess,
       },
-      {
-        key: 'withdraw-submit',
-        label: t(`${NS}.toolbar.withdrawSubmit`),
-        disabled: !selected.some((row) => reviewOf(row) === 'SUBMITTED' && allowed(row, 'withdraw_submit')),
-        onClick: () =>
-          run(
-            selected.filter((row) => reviewOf(row) === 'SUBMITTED' && allowed(row, 'withdraw_submit')),
-            'withdraw_submit',
-            Boolean(perms.canAction?.('submit')),
-            (id) => financeNoteService.withdraw(direction, id),
-          ),
-      },
-      {
-        key: 'submit-review',
-        label: t(`${NS}.toolbar.submitReview`),
-        disabled: !selected.some((row) => reviewOf(row) === 'SUBMITTED' && allowed(row, 'submit_review')),
-        onClick: () =>
-          run(
-            selected.filter((row) => reviewOf(row) === 'SUBMITTED' && allowed(row, 'submit_review')),
-            'submit_review',
-            Boolean(perms.canAction?.('submit')),
-            (id) => financeNoteService.submitForReview(direction, id),
-            t(`${NS}.toolbar.submitReviewNotAllowed`),
-          ),
-      },
-    ];
+    );
     const auditItems: UniBatchMenuItem[] = [
       {
         key: 'approve',

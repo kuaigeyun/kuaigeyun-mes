@@ -23,6 +23,11 @@ import {
   listDemands,
   getDemand,
   createDemand,
+  commitDemand,
+  submitDemandForReview,
+  withdrawDemandSubmit,
+  approveDemandAudit,
+  revokeDemandApproval,
   updateDemand,
   deleteDemand,
   pushDemandToComputation,
@@ -84,7 +89,14 @@ import { useResourcePermissions } from '../../../../../hooks/useResourcePermissi
 import { useCustomFields } from '../../../../../hooks/useCustomFields';
 import { useCustomFieldsForList } from '../../../../../hooks/useCustomFieldsForList';
 import { CustomFieldsFormSection } from '../../../../../components/custom-fields';
-import { UniAuditBatchMenuButton, createUniAuditBatchHandlers } from '../../../../../components/uni-batch';
+import {
+  UniBatchMenuButton,
+  pickCapability,
+  runCapabilityBatchLoop,
+  withDocumentSubmitCombinedItem,
+  type UniBatchMenuItem,
+} from '../../../../../components/uni-batch';
+import { isPendingReviewStatus } from '../../../constants/documentStatus';
 import { buildDemandBusinessModeValueEnum, translateDemandBusinessMode, renderDemandBusinessModeMarkerTag } from '../../../utils/businessMode';
 import { getDemandTypeTagProps, translateDemandType } from '../../../utils/demandType';
 import { buildFutureDateShortcutFieldProps, FutureDatePicker } from '../../../../../utils/futureDatePickerShortcuts';
@@ -295,7 +307,7 @@ const DemandManagementPage: React.FC = () => {
         total_quantity: 0,
         total_amount: 0,
         status: DemandStatus.DRAFT,
-        review_status: ReviewStatus.PENDING,
+        review_status: ReviewStatus.DRAFT,
         priority: standardValues.priority ?? 5,
         notes: standardValues.notes,
         items,
@@ -595,15 +607,122 @@ const DemandManagementPage: React.FC = () => {
   );
   const demandAuditEnabled = useAuditRequired('demand', false);
   const demandPerms = useResourcePermissions(DEMAND_RESOURCE);
-  const demandAuditBatchHandlers = useMemo(
-    () => createUniAuditBatchHandlers('demand'),
-    [],
-  );
   const handleDemandAuditBatchSuccess = useCallback(() => {
     setSelectedRowKeys([]);
     invalidateStatistics();
     actionRef.current?.reload();
   }, [invalidateStatistics]);
+  const demandToolbarAuditMenus = useMemo(() => {
+    const reload = () => handleDemandAuditBatchSuccess();
+    const statusOf = (row: Demand) => String(row.status || '').trim();
+    const allowed = (row: Demand, key: string) => pickCapability(row, key)?.allowed === true;
+    const run = (
+      keys: React.Key[],
+      records: Demand[],
+      capabilityKey: string,
+      permAllowed: boolean,
+      onRun: (id: number) => Promise<unknown>,
+      notAllowedMessage?: string,
+    ) =>
+      runCapabilityBatchLoop({
+        keys,
+        records,
+        capabilityKey,
+        permAllowed,
+        notAllowedMessage,
+        onRun,
+        onSuccess: reload,
+        message: messageApi,
+        t,
+      });
+    const submitRows = selectedDemandsForBatch.filter((row) => allowed(row, 'submit'));
+    const committedRows = selectedDemandsForBatch.filter(
+      (row) => statusOf(row) === 'SUBMITTED' && allowed(row, 'withdraw_submit'),
+    );
+    const pendingRows = selectedDemandsForBatch.filter(
+      (row) => isPendingReviewStatus(row.status) && allowed(row, 'withdraw_submit'),
+    );
+    const reviewRows = selectedDemandsForBatch.filter((row) => allowed(row, 'submit_review'));
+    const approveRows = selectedDemandsForBatch.filter(
+      (row) => isPendingReviewStatus(row.status) && allowed(row, 'approve'),
+    );
+    const revokeRows = selectedDemandsForBatch.filter((row) => allowed(row, 'revoke_approval'));
+    const canSubmit = demandPerms.canAction?.('submit') ?? false;
+    const canApprove = demandPerms.canAction?.('approve') ?? false;
+    const canRevoke = demandPerms.canAction?.('revoke') ?? false;
+    const hasSelection = selectedDemandsForBatch.length > 0;
+    const submitDisabled = hasSelection && !(canSubmit && submitRows.length > 0);
+    const submitItems: UniBatchMenuItem[] = withDocumentSubmitCombinedItem(
+      [
+        {
+          key: 'submit',
+          label: t('common.submit'),
+          disabled: submitDisabled,
+          onClick: (keys) => run(keys, submitRows, 'submit', canSubmit, (id) => commitDemand(id)),
+        },
+        {
+          key: 'withdraw-submit',
+          label: t('app.kuaizhizao.demandManagement.toolbar.withdrawSubmit'),
+          disabled: hasSelection && committedRows.length === 0,
+          onClick: (keys) =>
+            run(keys, committedRows, 'withdraw_submit', canSubmit, (id) => withdrawDemandSubmit(id)),
+        },
+        {
+          key: 'submit-review',
+          label: t('app.kuaizhizao.demandManagement.toolbar.submitReview'),
+          disabled: hasSelection && !(canSubmit && reviewRows.length > 0),
+          onClick: (keys) =>
+            run(
+              keys,
+              reviewRows,
+              'submit_review',
+              canSubmit,
+              (id) => submitDemandForReview(id),
+              t('app.kuaizhizao.demandManagement.toolbar.submitReviewNotAllowed'),
+            ),
+        },
+      ],
+      {
+        t,
+        message: messageApi,
+        disabled: submitDisabled,
+        commitRecords: submitRows,
+        permAllowed: canSubmit,
+        commit: (id) => commitDemand(id),
+        submitReview: (id) => submitDemandForReview(id),
+        onSuccess: reload,
+      },
+    );
+    const auditItems: UniBatchMenuItem[] = [
+      {
+        key: 'approve',
+        label: t('common.audit'),
+        disabled: hasSelection && !(canApprove && approveRows.length > 0),
+        onClick: (keys) => run(keys, approveRows, 'approve', canApprove, (id) => approveDemandAudit(id)),
+      },
+      {
+        key: 'withdraw-review',
+        label: t('app.kuaizhizao.demandManagement.toolbar.withdrawReview'),
+        disabled: hasSelection && pendingRows.length === 0,
+        onClick: (keys) =>
+          run(keys, pendingRows, 'withdraw_submit', canApprove, (id) => withdrawDemandSubmit(id)),
+      },
+      {
+        key: 'revoke',
+        label: t('app.kuaizhizao.demandManagement.toolbar.revoke'),
+        disabled: hasSelection && !(canRevoke && revokeRows.length > 0),
+        onClick: (keys) =>
+          run(keys, revokeRows, 'revoke_approval', canRevoke, (id) => revokeDemandApproval(id)),
+      },
+    ];
+    return { submitItems, auditItems };
+  }, [
+    demandPerms,
+    handleDemandAuditBatchSuccess,
+    messageApi,
+    selectedDemandsForBatch,
+    t,
+  ]);
   const demandAuditColumn = useMemo(
     () => createListAuditPhaseColumn<Demand>({ t, auditEnabled: demandAuditEnabled }),
     [t, demandAuditEnabled],
@@ -1112,22 +1231,23 @@ const DemandManagementPage: React.FC = () => {
               }
               pushTargets={{ 'push-to-computation': 'demand_computation' }}
             />,
+            <UniBatchMenuButton
+              key="demand-submit"
+              selectedRowKeys={selectedRowKeys}
+              menuItems={demandToolbarAuditMenus.submitItems}
+              buttonText={t('common.submit')}
+            />,
+            <UniBatchMenuButton
+              key="demand-audit"
+              selectedRowKeys={selectedRowKeys}
+              menuItems={demandToolbarAuditMenus.auditItems}
+              buttonText={t('components.uniAction.audit')}
+            />,
           ]}
           showEditButton={false}
           showDeleteButton={true}
           onDelete={handleDelete}
-          toolBarActionsAfterDelete={[
-            <UniAuditBatchMenuButton
-              key="demand-batch-menu"
-              selectedRowKeys={selectedRowKeys}
-              selectedRecords={selectedDemandsForBatch}
-              auditEnabled={demandAuditEnabled}
-              permGates={demandPerms}
-              handlers={demandAuditBatchHandlers}
-              onSuccess={handleDemandAuditBatchSuccess}
-              toolBarButtonSize="middle"
-            />,
-          ]}
+          toolBarActionsAfterDelete={[]}
           showImportButton={false}
           showExportButton
           onExport={async (type, keys, pageData) => {

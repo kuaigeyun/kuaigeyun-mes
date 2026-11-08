@@ -498,13 +498,13 @@ class ShipmentNoticeService(AppBaseService[ShipmentNotice]):
             if not code:
                 code = await self.generate_code(tenant_id, "SHIPMENT_NOTICE_CODE", prefix="SN")
 
-            dump = notice_data.model_dump(exclude_unset=True, exclude={"items", "notice_code"})
-            dump.update(so_currency)
-            audit_required = await self.business_config_service.check_audit_required(
-                tenant_id, "shipment_notice"
+            dump = notice_data.model_dump(
+                exclude_unset=True,
+                exclude={"items", "notice_code", "review_status"},
             )
-            if audit_required:
-                dump["status"] = "待审核"
+            dump.update(so_currency)
+            dump["status"] = "待发货"
+            dump["review_status"] = "草稿"
 
             user_info = await self.get_user_info(created_by)
             notice = await ShipmentNotice.create(
@@ -558,29 +558,6 @@ class ShipmentNoticeService(AppBaseService[ShipmentNotice]):
                 total_amount=total_amount
             )
             notice = await ShipmentNotice.get(tenant_id=tenant_id, id=notice.id)
-            if audit_required and (notice.status or "").strip() == "待审核":
-                from core.services.approval.approval_instance_service import ApprovalInstanceService
-
-                instance = await ApprovalInstanceService.start_approval_for_node(
-                    tenant_id=tenant_id,
-                    user_id=created_by,
-                    node_key="shipment_notice",
-                    entity_type="shipment_notice",
-                    entity_id=notice.id,
-                    entity_uuid=str(notice.uuid),
-                    title=f"发货通知单审批: {notice.notice_code}",
-                    content=f"客户: {notice.customer_name}, 金额: {notice.total_amount}",
-                )
-                if not instance:
-                    raise BusinessLogicError(
-                        "发货通知单审核已开启但未找到可用的审批流程，请在配置中心检查 shipment_notice 审批流程是否已激活"
-                    )
-                from core.services.approval.audit_flow_guard import approval_instance_finished_on_submit
-
-                if approval_instance_finished_on_submit(instance):
-                    return await self.approve_shipment_notice(
-                        tenant_id, notice.id, created_by
-                    )
             resp = ShipmentNoticeResponse.model_validate(notice)
             return await self._enrich_notice_response(tenant_id, notice, resp)
 
@@ -743,7 +720,10 @@ class ShipmentNoticeService(AppBaseService[ShipmentNotice]):
         assert_shipment_notice_capability(notice_row, "update")
 
         async with in_transaction():
-            dump = notice_data.model_dump(exclude_unset=True, exclude={"notice_code"})
+            dump = notice_data.model_dump(
+                exclude_unset=True,
+                exclude={"notice_code", "status", "review_status", "items"},
+            )
             user_info = await self.get_user_info(updated_by)
             dump["updated_by"] = updated_by
             dump["updated_by_name"] = user_info["name"]
@@ -768,28 +748,88 @@ class ShipmentNoticeService(AppBaseService[ShipmentNotice]):
         notice_id: int,
         submitted_by: int,
     ) -> ShipmentNoticeResponse:
+        """内部一键：草稿直接进入待审核或免审通过。页面提交走 commit。"""
         notice = await ShipmentNotice.get_or_none(
             tenant_id=tenant_id, id=notice_id, deleted_at__isnull=True
         )
         if not notice:
             raise NotFoundError(f"发货通知单不存在: {notice_id}")
-        status = str(notice.status or "").strip()
-        if status == "待审核":
-            return await self.get_shipment_notice_by_id(tenant_id, notice_id)
+        item_count = await ShipmentNoticeItem.filter(tenant_id=tenant_id, notice_id=notice_id).count()
+        assert_shipment_notice_capability(notice, "submit", has_items=item_count > 0)
+        return await self._enter_shipment_notice_review(tenant_id, notice_id, submitted_by, notice)
 
+    async def commit_shipment_notice(
+        self,
+        tenant_id: int,
+        notice_id: int,
+        submitted_by: int,
+    ) -> ShipmentNoticeResponse:
+        from apps.kuaizhizao.constants import DocumentStatus, is_submitted_status
+
+        notice = await ShipmentNotice.get_or_none(
+            tenant_id=tenant_id, id=notice_id, deleted_at__isnull=True
+        )
+        if not notice:
+            raise NotFoundError(f"发货通知单不存在: {notice_id}")
+        if is_submitted_status(notice.review_status):
+            return await self.get_shipment_notice_by_id(tenant_id, notice_id)
+        item_count = await ShipmentNoticeItem.filter(tenant_id=tenant_id, notice_id=notice_id).count()
+        assert_shipment_notice_capability(notice, "submit", has_items=item_count > 0)
+        user_info = await self.get_user_info(submitted_by)
+        await ShipmentNotice.filter(tenant_id=tenant_id, id=notice_id).update(
+            review_status=DocumentStatus.SUBMITTED,
+            updated_by=submitted_by,
+            updated_by_name=user_info["name"],
+        )
+        return await self.get_shipment_notice_by_id(tenant_id, notice_id)
+
+    async def submit_shipment_notice_for_review(
+        self,
+        tenant_id: int,
+        notice_id: int,
+        submitted_by: int,
+    ) -> ShipmentNoticeResponse:
+        from apps.kuaizhizao.constants import is_submitted_status
+
+        notice = await ShipmentNotice.get_or_none(
+            tenant_id=tenant_id, id=notice_id, deleted_at__isnull=True
+        )
+        if not notice:
+            raise NotFoundError(f"发货通知单不存在: {notice_id}")
+        if not is_submitted_status(notice.review_status):
+            raise BusinessLogicError("请先提交发货通知单，再提交审核")
+        return await self._enter_shipment_notice_review(tenant_id, notice_id, submitted_by, notice)
+
+    async def _enter_shipment_notice_review(
+        self,
+        tenant_id: int,
+        notice_id: int,
+        submitted_by: int,
+        notice: ShipmentNotice,
+    ) -> ShipmentNoticeResponse:
         audit_required = await self.business_config_service.check_audit_required(
             tenant_id, "shipment_notice"
         )
+        review = str(notice.review_status or "").strip()
+        user_info = await self.get_user_info(submitted_by)
+        if review == "待审核":
+            from core.services.approval.approval_instance_service import ApprovalInstanceService
+
+            status = await ApprovalInstanceService.get_approval_status(
+                tenant_id=tenant_id,
+                entity_type="shipment_notice",
+                entity_id=notice_id,
+            )
+            if status.get("has_flow"):
+                return await self.get_shipment_notice_by_id(tenant_id, notice_id)
+
         if not audit_required:
             await ShipmentNotice.filter(tenant_id=tenant_id, id=notice_id).update(
-                status="待发货",
+                review_status="审核通过",
                 updated_by=submitted_by,
-                updated_by_name=(await self.get_user_info(submitted_by))["name"],
+                updated_by_name=user_info["name"],
             )
             return await self.get_shipment_notice_by_id(tenant_id, notice_id)
-
-        if status not in ("待发货",):
-            raise BusinessLogicError(f"当前状态不可提交审核: {status or '-'}")
 
         from core.services.approval.approval_instance_service import ApprovalInstanceService
 
@@ -808,9 +848,9 @@ class ShipmentNoticeService(AppBaseService[ShipmentNotice]):
                 "发货通知单审核已开启但未找到可用的审批流程，请在配置中心检查 shipment_notice 审批流程是否已激活"
             )
         await ShipmentNotice.filter(tenant_id=tenant_id, id=notice_id).update(
-            status="待审核",
+            review_status="待审核",
             updated_by=submitted_by,
-            updated_by_name=(await self.get_user_info(submitted_by))["name"],
+            updated_by_name=user_info["name"],
         )
         from core.services.approval.audit_flow_guard import approval_instance_finished_on_submit
 
@@ -829,9 +869,7 @@ class ShipmentNoticeService(AppBaseService[ShipmentNotice]):
         )
         if not notice:
             raise NotFoundError(f"发货通知单不存在: {notice_id}")
-        status = str(notice.status or "").strip()
-        if status != "待审核":
-            raise BusinessLogicError(f"只能审核待审核状态的发货通知单，当前: {status or '-'}")
+        assert_shipment_notice_capability(notice, "approve")
         audit_required = await self.business_config_service.check_audit_required(
             tenant_id, "shipment_notice"
         )
@@ -851,10 +889,11 @@ class ShipmentNoticeService(AppBaseService[ShipmentNotice]):
                 doc_label="发货通知单",
                 verb="审核",
             )
+        user_info = await self.get_user_info(approver_id)
         await ShipmentNotice.filter(tenant_id=tenant_id, id=notice_id).update(
-            status="待发货",
+            review_status="审核通过",
             updated_by=approver_id,
-            updated_by_name=(await self.get_user_info(approver_id))["name"],
+            updated_by_name=user_info["name"],
         )
         return await self.get_shipment_notice_by_id(tenant_id, notice_id)
 
@@ -871,9 +910,7 @@ class ShipmentNoticeService(AppBaseService[ShipmentNotice]):
         )
         if not notice:
             raise NotFoundError(f"发货通知单不存在: {notice_id}")
-        status = str(notice.status or "").strip()
-        if status != "待审核":
-            raise BusinessLogicError(f"只能驳回待审核状态的发货通知单，当前: {status or '-'}")
+        assert_shipment_notice_capability(notice, "reject")
         audit_required = await self.business_config_service.check_audit_required(
             tenant_id, "shipment_notice"
         )
@@ -893,10 +930,11 @@ class ShipmentNoticeService(AppBaseService[ShipmentNotice]):
                 doc_label="发货通知单",
                 verb="驳回",
             )
+        user_info = await self.get_user_info(approver_id)
         await ShipmentNotice.filter(tenant_id=tenant_id, id=notice_id).update(
-            status="已驳回",
+            review_status="审核驳回",
             updated_by=approver_id,
-            updated_by_name=(await self.get_user_info(approver_id))["name"],
+            updated_by_name=user_info["name"],
         )
         return await self.get_shipment_notice_by_id(tenant_id, notice_id)
 
@@ -906,26 +944,37 @@ class ShipmentNoticeService(AppBaseService[ShipmentNotice]):
         notice_id: int,
         operator_id: int,
     ) -> ShipmentNoticeResponse:
+        from apps.kuaizhizao.constants import DocumentStatus, is_submitted_status
+
         notice = await ShipmentNotice.get_or_none(
             tenant_id=tenant_id, id=notice_id, deleted_at__isnull=True
         )
         if not notice:
             raise NotFoundError(f"发货通知单不存在: {notice_id}")
-        status = str(notice.status or "").strip()
-        if status != "待审核":
-            raise BusinessLogicError(f"只能撤回待审核状态的发货通知单，当前: {status or '-'}")
+        assert_shipment_notice_capability(notice, "withdraw_submit")
+        user_info = await self.get_user_info(operator_id)
+        if is_submitted_status(notice.review_status):
+            await ShipmentNotice.filter(tenant_id=tenant_id, id=notice_id).update(
+                review_status="草稿",
+                updated_by=operator_id,
+                updated_by_name=user_info["name"],
+            )
+            return await self.get_shipment_notice_by_id(tenant_id, notice_id)
+
         from core.services.approval.approval_instance_service import ApprovalInstanceService
 
-        await ApprovalInstanceService.cancel_approval(
+        cancelled = await ApprovalInstanceService.cancel_approval(
             tenant_id=tenant_id,
             entity_type="shipment_notice",
             entity_id=notice_id,
             operator_id=operator_id,
         )
+        if not cancelled:
+            raise BusinessLogicError("撤回失败：无法取消审批流程，请重试")
         await ShipmentNotice.filter(tenant_id=tenant_id, id=notice_id).update(
-            status="待发货",
+            review_status=DocumentStatus.SUBMITTED,
             updated_by=operator_id,
-            updated_by_name=(await self.get_user_info(operator_id))["name"],
+            updated_by_name=user_info["name"],
         )
         return await self.get_shipment_notice_by_id(tenant_id, notice_id)
 
@@ -935,9 +984,7 @@ class ShipmentNoticeService(AppBaseService[ShipmentNotice]):
         notice_id: int,
         operator_id: int,
     ) -> ShipmentNoticeResponse:
-        from core.services.approval.audit_transition import (
-            resolve_revoke_to_draft_landing_phase,
-        )
+        from core.services.approval.audit_transition import resolve_revoke_to_draft_landing_phase
         from core.services.approval.uni_audit_service import UniAuditService
 
         notice = await ShipmentNotice.get_or_none(
@@ -945,20 +992,21 @@ class ShipmentNoticeService(AppBaseService[ShipmentNotice]):
         )
         if not notice:
             raise NotFoundError(f"发货通知单不存在: {notice_id}")
-        status = str(notice.status or "").strip()
-        if status != "待发货":
-            raise BusinessLogicError(f"当前状态不可撤销审核: {status or '-'}")
+        assert_shipment_notice_capability(notice, "revoke_approval")
         audit_required = await self.business_config_service.check_audit_required(
             tenant_id, "shipment_notice"
         )
-        _ = resolve_revoke_to_draft_landing_phase(manual_audit_enabled=audit_required)
+        user_info = await self.get_user_info(operator_id)
 
-        async def _do_revoke() -> ShipmentNoticeResponse:
-            # 发货通知可编辑态为「待发货」，须再次提交才进入待审核
+        async def _do_revoke(*, reopened: bool = False) -> ShipmentNoticeResponse:
+            landing = resolve_revoke_to_draft_landing_phase(
+                manual_audit_enabled=audit_required,
+                flow_reopened=reopened,
+            )
             await ShipmentNotice.filter(tenant_id=tenant_id, id=notice_id).update(
-                status="待发货",
+                review_status="待审核" if landing == "pending" else "草稿",
                 updated_by=operator_id,
-                updated_by_name=(await self.get_user_info(operator_id))["name"],
+                updated_by_name=user_info["name"],
             )
             return await self.get_shipment_notice_by_id(tenant_id, notice_id)
 

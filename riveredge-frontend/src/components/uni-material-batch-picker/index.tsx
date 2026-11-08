@@ -393,10 +393,25 @@ export const UniMaterialBatchPicker: React.FC<UniMaterialBatchPickerProps> = ({
         },
       },
       {
-        title: t('app.kuaizhizao.salesOrder.materialSpec'),
-        width: 100,
-        ellipsis: true,
-        render: (_, r) => String(getMaterialField(r as Record<string, unknown>, 'specification') ?? ''),
+        title: t('app.kuaizhizao.salesOrder.materialPickerSpecModel'),
+        width: 140,
+        ellipsis: false,
+        render: (_, r) => {
+          const rec = r as Record<string, unknown>;
+          const spec = String(getMaterialField(rec, 'specification') ?? '').trim();
+          const model = String(getMaterialField(rec, 'model') ?? '').trim();
+          if (!spec && !model) return '-';
+          if (spec && model) {
+            return (
+              <UniTableStackedPrimaryCell
+                primary={spec}
+                secondary={model}
+                secondaryCopyable={false}
+              />
+            );
+          }
+          return spec || model;
+        },
       },
       {
         title: t('common.unit'),

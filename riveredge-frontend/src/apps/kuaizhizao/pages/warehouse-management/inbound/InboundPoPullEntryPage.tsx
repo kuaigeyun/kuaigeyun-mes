@@ -66,6 +66,7 @@ import {
   INBOUND_LIST_PATH,
   PURCHASE_INBOUND_LIST_PATH,
   inboundPoEntryPath,
+  purchaseReceiptCreatePath,
 } from './inboundPaths';
 import type { PurchaseReceiptPoComposePayload } from './inboundPullEntryTypes';
 import {
@@ -560,7 +561,7 @@ const InboundPoPullEntryPage: React.FC = () => {
       clearDraft();
       navigateLeavingPullEntry(
         navigate,
-        PURCHASE_INBOUND_LIST_PATH,
+        purchaseReceiptCreatePath(PURCHASE_INBOUND_LIST_PATH),
         pullEntryTabKey(location.pathname, location.search),
         { purchaseReceiptPoCompose: buildPoComposePayload() },
       );

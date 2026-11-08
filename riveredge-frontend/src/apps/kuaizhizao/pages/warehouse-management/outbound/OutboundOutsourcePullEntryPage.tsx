@@ -55,6 +55,7 @@ import {
   loadBatchOptionsByMaterialId,
   type InventoryPickOption,
 } from './outboundConfirmInventoryOptions';
+import { isValidOutboundBatchAllocations } from './outboundBatchAllocation';
 import { lineLocationSelectionRequired } from '../../../../../components/uni-wh-dropdown';
 import {
   isMaterialBatchEntryEnabled,
@@ -350,11 +351,20 @@ const OutboundOutsourcePullEntryPage: React.FC = () => {
       }
       const meta = lineMaterialMeta[line.materialId];
       if (isMaterialBatchEntryEnabled(trackingFlags, meta?.batchManaged)) {
-        if (!String(line.batchNumber ?? '').trim()) {
+        const opts = batchOptionsByMaterialId[line.materialId] ?? [];
+        const allocs = (line.batchAllocations ?? []).filter(
+          (a) => String(a.batchNo).trim() && Number(a.quantity) > 0,
+        );
+        const fromSingle =
+          !allocs.length && String(line.batchNumber ?? '').trim()
+            ? [{ batchNo: String(line.batchNumber).trim(), quantity: line.issueQuantity }]
+            : allocs;
+        if (!isValidOutboundBatchAllocations(fromSingle, opts, line.issueQuantity)) {
           messageApi.error(
-            t('app.kuaizhizao.warehouseOutbound.confirm.batchRequired', {
+            t('app.kuaizhizao.warehouseOutbound.confirm.batchAllocationRequired', {
               material: materialLabel,
-              batches: '—',
+              qty: line.issueQuantity,
+              batches: opts.map((o) => o.value).join('、') || '—',
             }),
           );
           return;
@@ -371,21 +381,36 @@ const OutboundOutsourcePullEntryPage: React.FC = () => {
         issued_by: operatorHook.receiverId,
         issued_by_name: operatorHook.receiverName.trim() || undefined,
         remarks: notes.trim() || undefined,
-        lines: activeLines.map((line) => {
+        lines: activeLines.flatMap((line) => {
           const whId = Number(line.warehouseId);
           const whOpt = warehouseOptions.find((o) => o.value === whId)!;
-          return {
+          const base = {
             material_id: line.materialId,
             material_code: line.materialCode,
             material_name: line.materialName,
-            quantity: line.issueQuantity,
             unit: line.unit,
             warehouse_id: whId,
             warehouse_name: whOpt.name,
             location_id: line.locationId,
             location_name: line.locationCode?.trim() || undefined,
-            batch_number: line.batchNumber?.trim() || undefined,
           };
+          const allocs = (line.batchAllocations ?? []).filter(
+            (a) => String(a.batchNo).trim() && Number(a.quantity) > 0,
+          );
+          if (allocs.length > 1) {
+            return allocs.map((a) => ({
+              ...base,
+              quantity: a.quantity,
+              batch_number: a.batchNo,
+            }));
+          }
+          return [
+            {
+              ...base,
+              quantity: line.issueQuantity,
+              batch_number: allocs[0]?.batchNo || line.batchNumber?.trim() || undefined,
+            },
+          ];
         }),
       });
       invalidateMenuBadgeCounts();

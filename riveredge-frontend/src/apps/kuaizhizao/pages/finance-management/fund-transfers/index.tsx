@@ -9,6 +9,7 @@ import {
   ProFormTextArea,
 } from '@ant-design/pro-components';
 import { App, Button, Col, Descriptions, Row } from 'antd';
+import { PlusOutlined } from '@ant-design/icons';
 import { useTranslation } from 'react-i18next';
 import dayjs from 'dayjs';
 import {
@@ -26,8 +27,10 @@ import {
   UniBatchMenuButton,
   pickCapability,
   runCapabilityBatchLoop,
+  withDocumentSubmitCombinedItem,
   type UniBatchMenuItem,
 } from '../../../../../components/uni-batch';
+import { UniPullCreateToolbar } from '../../../../../components/uni-pull';
 import { rowActionKind } from '../../../../../components/uni-action';
 import { UniWorkflowActions } from '../../../../../components/uni-workflow-actions';
 import { alignProColumns, SALES_DOC_LIST_FIELD_RANK } from '../../sales-management/shared/documentFieldAlignment';
@@ -93,6 +96,7 @@ const FundTransfersPage: React.FC = () => {
   const [bankAccounts, setBankAccounts] = useState<BankAccount[]>([]);
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<FundTransfer | null>(null);
+  const [createSeed, setCreateSeed] = useState<Record<string, unknown> | undefined>(undefined);
   const [detailOpen, setDetailOpen] = useState(false);
   const [detailLoading, setDetailLoading] = useState(false);
   const [detailRecord, setDetailRecord] = useState<FundTransfer | null>(null);
@@ -146,37 +150,53 @@ const FundTransfersPage: React.FC = () => {
     const canApprove = perms.canAction?.('approve') ?? false;
     const canRevoke = perms.canAction?.('revoke') ?? false;
     const hasSelection = selectedRecordsForBatch.length > 0;
-    const submitItems: UniBatchMenuItem[] = [
+    const submitDisabled = hasSelection && !(canSubmit && submitRows.length > 0);
+    const submitItems: UniBatchMenuItem[] = withDocumentSubmitCombinedItem(
+      [
+        {
+          key: 'submit',
+          label: t('common.submit'),
+          disabled: submitDisabled,
+          onClick: () =>
+            run(submitRows, 'submit', canSubmit, (id) => fundTransferService.commitTransfer(id)),
+        },
+        {
+          key: 'withdraw-submit',
+          label: t(`${P}.toolbar.withdrawSubmit`),
+          disabled: hasSelection && committedRows.length === 0,
+          onClick: () =>
+            run(committedRows, 'withdraw_submit', canSubmit, (id) =>
+              fundTransferService.withdrawTransfer(id),
+            ),
+        },
+        {
+          key: 'submit-review',
+          label: t(`${P}.toolbar.submitReview`),
+          disabled: hasSelection && !(canSubmit && reviewRows.length > 0),
+          onClick: () =>
+            run(
+              reviewRows,
+              'submit_review',
+              canSubmit,
+              (id) => fundTransferService.submitTransferForReview(id),
+              t(`${P}.toolbar.submitReviewNotAllowed`),
+            ),
+        },
+      ],
       {
-        key: 'submit',
-        label: t('common.submit'),
-        disabled: hasSelection && !(canSubmit && submitRows.length > 0),
-        onClick: () =>
-          run(submitRows, 'submit', canSubmit, (id) => fundTransferService.commitTransfer(id)),
+        t,
+        message: messageApi,
+        disabled: submitDisabled,
+        commitRecords: submitRows,
+        permAllowed: canSubmit,
+        commit: (id) => fundTransferService.commitTransfer(id),
+        submitReview: (id) => fundTransferService.submitTransferForReview(id),
+        onSuccess: () => {
+          setSelectedRowKeys([]);
+          actionRef.current?.reload();
+        },
       },
-      {
-        key: 'withdraw-submit',
-        label: t(`${P}.toolbar.withdrawSubmit`),
-        disabled: hasSelection && committedRows.length === 0,
-        onClick: () =>
-          run(committedRows, 'withdraw_submit', canSubmit, (id) =>
-            fundTransferService.withdrawTransfer(id),
-          ),
-      },
-      {
-        key: 'submit-review',
-        label: t(`${P}.toolbar.submitReview`),
-        disabled: hasSelection && !(canSubmit && reviewRows.length > 0),
-        onClick: () =>
-          run(
-            reviewRows,
-            'submit_review',
-            canSubmit,
-            (id) => fundTransferService.submitTransferForReview(id),
-            t(`${P}.toolbar.submitReviewNotAllowed`),
-          ),
-      },
-    ];
+    );
     const auditItems: UniBatchMenuItem[] = [
       {
         key: 'approve',
@@ -233,13 +253,36 @@ const FundTransfersPage: React.FC = () => {
 
   const openCreate = useCallback(() => {
     setEditing(null);
+    setCreateSeed(undefined);
     setModalOpen(true);
   }, []);
 
   const openEdit = useCallback((row: FundTransfer) => {
     setEditing(row);
+    setCreateSeed(undefined);
     setModalOpen(true);
   }, []);
+
+  const openCopySelected = useCallback(() => {
+    const row = selectedRecordsForBatch.length === 1 ? selectedRecordsForBatch[0] : null;
+    if (!row) {
+      messageApi.warning(t(`${P}.selectToCopy`));
+      return;
+    }
+    setEditing(null);
+    setCreateSeed({
+      transfer_type: row.transfer_type || 'internal',
+      amount: row.amount,
+      from_bank_account_id: row.from_bank_account_id,
+      to_bank_account_id: row.to_bank_account_id,
+      external_account_name: row.external_account_name,
+      external_bank_name: row.external_bank_name,
+      external_account_number: row.external_account_number,
+      notes: row.notes,
+      transfer_date: dayjs(),
+    });
+    setModalOpen(true);
+  }, [messageApi, selectedRecordsForBatch, t]);
 
   const loadDetail = useCallback(async (id: number) => {
     setDetailLoading(true);
@@ -604,18 +647,25 @@ const FundTransfersPage: React.FC = () => {
   };
 
   const modalInitialValues = useMemo(() => {
-    if (!editing) {
+    if (editing) {
+      return {
+        ...editing,
+        transfer_date: editing.transfer_date ? dayjs(editing.transfer_date) : dayjs(),
+        attachments: editing.attachments,
+      };
+    }
+    if (createSeed) {
       return {
         transfer_date: dayjs(),
         transfer_type: 'internal' as FundTransferType,
+        ...createSeed,
       };
     }
     return {
-      ...editing,
-      transfer_date: editing.transfer_date ? dayjs(editing.transfer_date) : dayjs(),
-      attachments: editing.attachments,
+      transfer_date: dayjs(),
+      transfer_type: 'internal' as FundTransferType,
     };
-  }, [editing]);
+  }, [createSeed, editing]);
 
   return (
     <ListPageTemplate>
@@ -635,13 +685,33 @@ const FundTransfersPage: React.FC = () => {
           setTableRows(rows);
         }}
         createButtonText={t(`${P}.createTitle`)}
-        onCreate={perms.canCreate ? openCreate : undefined}
-        showCreateButton={perms.canCreate}
+        showCreateButton={false}
         showDeleteButton={perms.canDelete}
-        deleteButtonText={t('common.batchDelete')}
+        deleteButtonText={t('common.delete')}
         onDelete={handleBatchDelete}
         deleteConfirmTitle={t('app.kuaicaiwu.common.confirmBatchDelete')}
         deleteConfirmDescription={(count) => t(`${P}.batchDeleteConfirm`, { count })}
+        toolBarRender={() =>
+          perms.canCreate
+            ? [
+                <UniPullCreateToolbar
+                  key="create-fund-transfer"
+                  compactKey="create-fund-transfer"
+                  createIcon={<PlusOutlined />}
+                  createLabel={t(`${P}.createTitle`)}
+                  onCreate={openCreate}
+                  menuItems={[
+                    {
+                      key: 'copy-selected',
+                      label: t(`${P}.copySelectedCreate`),
+                      disabled: selectedRecordsForBatch.length !== 1,
+                      onClick: openCopySelected,
+                    },
+                  ]}
+                />,
+              ]
+            : []
+        }
         toolBarActions={[
           <UniBatchMenuButton
             key="fund-transfer-submit"
@@ -696,9 +766,19 @@ const FundTransfersPage: React.FC = () => {
       />
 
       <FormModalTemplate
+        key={
+          editing
+            ? `edit-fund-transfer-${editing.id}`
+            : createSeed
+              ? 'create-fund-transfer-copy'
+              : 'create-fund-transfer'
+        }
         title={editing ? t(`${P}.editTitle`) : t(`${P}.createTitle`)}
         open={modalOpen}
-        onOpenChange={setModalOpen}
+        onOpenChange={(open) => {
+          setModalOpen(open);
+          if (!open) setCreateSeed(undefined);
+        }}
         width={MODAL_CONFIG.LARGE_WIDTH}
         grid={false}
         modalProps={{ destroyOnHidden: true }}

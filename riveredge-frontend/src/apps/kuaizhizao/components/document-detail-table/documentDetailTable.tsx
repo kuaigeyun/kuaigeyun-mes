@@ -1,12 +1,19 @@
 /**
- * 单据明细表 UI 规范（标杆：报价单明细表 quotation-detail-table）
+ * 单据物料明细表 UI 契约（标杆：采购订单新建/编辑 Form 明细）
  *
- * 销售/采购等同构明细表复用本模块，与报价单外观与行为对齐。
- * 勿修改报价单页面本身；本文件为唯一共享真源。
+ * 含价税的物料行表（表单 + 详情只读）对齐本模块常量与下列骨架；禁止另起一套列宽/税率控件。
+ * 不是无脑全字段克隆：单据特有列（赠品、BOM、已交/未交、检验、客户物料等）按业务保留，
+ * 插在对应段位；无价税的申请/仓储领料等不要硬塞税率三列。
+ *
+ * 价税段唯一列序：税率 → 不含税金额 → 税额 →（其后）价税合计/行金额
+ * 数量段：主数量右侧贴单位（buildDocumentLineDualQuantityPairColumns / QuantityWithUnitDisplay），勿再独立单位列
+ * 外观：DOCUMENT_DETAIL_COL_WIDTH / TEXT|NUM_COL / TaxRate* / DocumentDetailTableStyles
+ *
+ * className 仍用 quotation-detail-table（历史样式钩），语义以本契约为准。
  */
 
-import React from 'react';
-import { Button, Form, Input, InputNumber, Space } from 'antd';
+import React, { useState } from 'react';
+import { Button, Form, Input, InputNumber, Popconfirm, Space, Typography } from 'antd';
 import { useTranslation } from 'react-i18next';
 import { EMPTY_VALUE_PLACEHOLDER } from '../../../../utils/format';
 
@@ -21,6 +28,7 @@ export const DOCUMENT_DETAIL_COL_WIDTH = {
   quantity: 112,
   unitPrice: 132,
   exclAmount: 120,
+  /** 表头「税率%」+「批量」需约 108；输入框另限宽，勿用 width:100% 撑满 */
   taxRate: 108,
   taxAmount: 112,
   lineAmount: 132,
@@ -107,23 +115,33 @@ const DOCUMENT_DETAIL_TABLE_STYLE_BLOCK = `
   }
   .quotation-detail-table .quotation-tax-rate-cell,
   .quotation-detail-table .quotation-tax-rate-cell .ant-form-item,
-  .quotation-detail-table .quotation-tax-rate-cell .ant-form-item-control-input {
+  .quotation-detail-table .quotation-tax-rate-cell .ant-form-item-control-input,
+  .quotation-detail-table .quotation-tax-rate-cell .ant-form-item-control-input-content {
     max-width: 100%;
     min-width: 0;
   }
-  .quotation-detail-table .quotation-tax-rate-cell .ant-input-number-group-wrapper {
+  .quotation-detail-table .quotation-tax-rate-cell .ant-form-item-control-input-content {
     display: flex;
-    width: 100%;
+    justify-content: flex-end;
+  }
+  .quotation-detail-table .quotation-tax-rate-cell .ant-space-compact {
+    display: inline-flex;
+    width: auto;
     max-width: 100%;
+    min-width: 0;
   }
   .quotation-detail-table .quotation-tax-rate-cell .ant-input-number {
-    flex: 1 1 auto;
-    min-width: 0;
-    width: auto !important;
+    flex: 0 0 auto;
+    min-width: 0 !important;
+    width: 64px !important;
+  }
+  .quotation-detail-table .quotation-tax-rate-cell .ant-input-number-input {
+    padding-inline: 6px;
+    text-align: right;
   }
   .quotation-detail-table .quotation-tax-rate-cell .ant-input-number-group-addon {
     flex: 0 0 auto;
-    padding-inline: 6px;
+    padding-inline: 4px;
   }
 `;
 
@@ -131,14 +149,59 @@ export function DocumentDetailTableStyles() {
   return <style>{DOCUMENT_DETAIL_TABLE_STYLE_BLOCK}</style>;
 }
 
-export function TaxRateBatchColumnTitle({ onBatch }: { onBatch: () => void }) {
+const TAX_RATE_BATCH_POPCONFIRM_BODY: React.CSSProperties = {
+  display: 'flex',
+  flexDirection: 'column',
+  gap: 10,
+  minWidth: 220,
+  paddingTop: 2,
+};
+
+export function TaxRateBatchColumnTitle({ onBatch }: { onBatch: (rate: number) => void }) {
   const { t } = useTranslation();
+  const [rate, setRate] = useState(13);
+
   return (
     <span style={{ whiteSpace: 'nowrap' }}>
       {t('app.kuaizhizao.salesOrder.taxRate')}
-      <Button type="link" size="small" style={{ padding: '0 4px', height: 'auto' }} onClick={onBatch}>
-        {t('app.kuaizhizao.salesOrder.batch')}
-      </Button>
+      <Popconfirm
+        icon={null}
+        title={t('app.kuaizhizao.salesOrder.taxRateBatchTitle')}
+        description={
+          <div style={TAX_RATE_BATCH_POPCONFIRM_BODY}>
+            <Typography.Text type="secondary" style={{ fontSize: 12, lineHeight: 1.5 }}>
+              {t('app.kuaizhizao.salesOrder.taxRateBatchHint')}
+            </Typography.Text>
+            <InputNumber
+              min={0}
+              max={100}
+              precision={0}
+              value={rate}
+              onChange={(value) => setRate(typeof value === 'number' ? value : 13)}
+              style={{ width: '100%' }}
+              addonAfter="%"
+            />
+          </div>
+        }
+        onConfirm={() => {
+          const num = Math.round(Number(rate));
+          if (!Number.isNaN(num) && num >= 0 && num <= 100) {
+            onBatch(num);
+          }
+        }}
+        onOpenChange={(open) => {
+          if (open) setRate(13);
+        }}
+      >
+        <Button
+          type="link"
+          size="small"
+          style={{ padding: '0 4px', height: 'auto' }}
+          onClick={(e) => e.stopPropagation()}
+        >
+          {t('app.kuaizhizao.salesOrder.batch')}
+        </Button>
+      </Popconfirm>
     </span>
   );
 }
@@ -146,13 +209,14 @@ export function TaxRateBatchColumnTitle({ onBatch }: { onBatch: () => void }) {
 const TAX_RATE_PERCENT_SUFFIX_STYLE: React.CSSProperties = {
   display: 'inline-flex',
   alignItems: 'center',
-  padding: '0 8px',
+  padding: '0 4px',
   color: 'var(--ant-color-text-secondary)',
   background: 'var(--ant-color-fill-alter)',
   border: '1px solid var(--ant-color-border)',
   borderLeft: 0,
   borderRadius: '0 var(--ant-border-radius) var(--ant-border-radius) 0',
   fontSize: 'inherit',
+  flexShrink: 0,
 };
 
 /** Form.Item 子组件须接收 value/onChange；不可直接用 Space.Compact 包裹 InputNumber */
@@ -164,7 +228,7 @@ function TaxRatePercentInput({
   onChange?: (value: number | null) => void;
 }) {
   return (
-    <Space.Compact style={{ width: '100%' }}>
+    <Space.Compact style={{ width: 'auto', minWidth: 0 }}>
       <InputNumber
         value={value}
         onChange={onChange}
@@ -174,7 +238,7 @@ function TaxRatePercentInput({
         precision={0}
         controls={false}
         size={DOCUMENT_DETAIL_CONTROL_SIZE}
-        style={{ width: '100%' }}
+        style={{ width: 64, minWidth: 0 }}
       />
       <span style={TAX_RATE_PERCENT_SUFFIX_STYLE}>%</span>
     </Space.Compact>

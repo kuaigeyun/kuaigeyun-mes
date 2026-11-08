@@ -29,6 +29,7 @@ import {
   UniBatchMenuButton,
   pickCapability,
   runCapabilityBatchLoop,
+  withDocumentSubmitCombinedItem,
   type UniBatchMenuItem,
 } from '../../../../../components/uni-batch';
 import { isPendingReviewStatus } from '../../../constants/documentStatus';
@@ -196,34 +197,47 @@ const ReceivableList: React.FC = () => {
         const canApprove = receivablePerms.canAction?.('approve') ?? false;
         const canRevoke = receivablePerms.canAction?.('revoke') ?? false;
         const hasSelection = selectedRecordsForBatch.length > 0;
-        const submitItems: UniBatchMenuItem[] = [
+        const submitDisabled = hasSelection && !(canSubmit && submitRows.length > 0);
+        const submitItems: UniBatchMenuItem[] = withDocumentSubmitCombinedItem(
+            [
+                {
+                    key: 'submit',
+                    label: t('common.submit'),
+                    disabled: submitDisabled,
+                    onClick: () => run(submitRows, 'submit', canSubmit, (id) => receivableService.commitReceivable(id)),
+                },
+                {
+                    key: 'withdraw-submit',
+                    label: t(`${P}.toolbar.withdrawSubmit`),
+                    disabled: hasSelection && committedRows.length === 0,
+                    onClick: () =>
+                        run(committedRows, 'withdraw_submit', canSubmit, (id) => receivableService.withdrawReceivable(id)),
+                },
+                {
+                    key: 'submit-review',
+                    label: t(`${P}.toolbar.submitReview`),
+                    disabled: hasSelection && !(canSubmit && reviewRows.length > 0),
+                    onClick: () =>
+                        run(
+                            reviewRows,
+                            'submit_review',
+                            canSubmit,
+                            (id) => receivableService.submitReceivableForReview(id),
+                            t(`${P}.toolbar.submitReviewNotAllowed`),
+                        ),
+                },
+            ],
             {
-                key: 'submit',
-                label: t('common.submit'),
-                disabled: hasSelection && !(canSubmit && submitRows.length > 0),
-                onClick: () => run(submitRows, 'submit', canSubmit, (id) => receivableService.commitReceivable(id)),
+                t,
+                message: messageApi,
+                disabled: submitDisabled,
+                commitRecords: submitRows,
+                permAllowed: canSubmit,
+                commit: (id) => receivableService.commitReceivable(id),
+                submitReview: (id) => receivableService.submitReceivableForReview(id),
+                onSuccess: handleReceivableAuditBatchSuccess,
             },
-            {
-                key: 'withdraw-submit',
-                label: t(`${P}.toolbar.withdrawSubmit`),
-                disabled: hasSelection && committedRows.length === 0,
-                onClick: () =>
-                    run(committedRows, 'withdraw_submit', canSubmit, (id) => receivableService.withdrawReceivable(id)),
-            },
-            {
-                key: 'submit-review',
-                label: t(`${P}.toolbar.submitReview`),
-                disabled: hasSelection && !(canSubmit && reviewRows.length > 0),
-                onClick: () =>
-                    run(
-                        reviewRows,
-                        'submit_review',
-                        canSubmit,
-                        (id) => receivableService.submitReceivableForReview(id),
-                        t(`${P}.toolbar.submitReviewNotAllowed`),
-                    ),
-            },
-        ];
+        );
         const auditItems: UniBatchMenuItem[] = [
             {
                 key: 'approve',

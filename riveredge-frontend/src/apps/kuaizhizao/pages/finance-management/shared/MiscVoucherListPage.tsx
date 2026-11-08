@@ -34,6 +34,7 @@ import {
   UniBatchMenuButton,
   pickCapability,
   runCapabilityBatchLoop,
+  withDocumentSubmitCombinedItem,
   type UniBatchMenuItem,
 } from '../../../../../components/uni-batch';
 import { UniWorkflowActions } from '../../../../../components/uni-workflow-actions';
@@ -418,48 +419,63 @@ export const MiscVoucherListPage: React.FC<MiscVoucherListPageProps> = ({
         message: messageApi,
         t,
       });
-    const submitItems: UniBatchMenuItem[] = [
+    const submitRows = selected.filter((row) => allowed(row, 'submit'));
+    const canSubmit = Boolean(perms.canAction?.('submit'));
+    const submitDisabled = !selected.some((row) => allowed(row, 'submit'));
+    const onBatchSuccess = () => {
+      setSelectedRowKeys([]);
+      actionRef.current?.reload();
+    };
+    const commitFn = (id: number) => (service.commit ? service.commit(id) : service.submit(id));
+    const submitReviewFn = (id: number) =>
+      service.submitForReview
+        ? service.submitForReview(id)
+        : Promise.reject(new Error('submitForReview unavailable'));
+    const submitItems: UniBatchMenuItem[] = withDocumentSubmitCombinedItem(
+      [
+        {
+          key: 'submit',
+          label: t('common.submit'),
+          disabled: submitDisabled,
+          onClick: () => run(submitRows, 'submit', canSubmit, commitFn),
+        },
+        {
+          key: 'withdraw-submit',
+          label: t(`${i18nPrefix}.toolbar.withdrawSubmit`),
+          disabled: !selected.some((row) => reviewOf(row) === 'SUBMITTED' && allowed(row, 'withdraw_submit')),
+          onClick: () =>
+            run(
+              selected.filter((row) => reviewOf(row) === 'SUBMITTED' && allowed(row, 'withdraw_submit')),
+              'withdraw_submit',
+              canSubmit,
+              (id) => (service.withdraw ? service.withdraw(id) : Promise.reject(new Error('withdraw unavailable'))),
+            ),
+        },
+        {
+          key: 'submit-review',
+          label: t(`${i18nPrefix}.toolbar.submitReview`),
+          disabled: !selected.some((row) => reviewOf(row) === 'SUBMITTED' && allowed(row, 'submit_review')),
+          onClick: () =>
+            run(
+              selected.filter((row) => reviewOf(row) === 'SUBMITTED' && allowed(row, 'submit_review')),
+              'submit_review',
+              canSubmit,
+              submitReviewFn,
+              t(`${i18nPrefix}.toolbar.submitReviewNotAllowed`),
+            ),
+        },
+      ],
       {
-        key: 'submit',
-        label: t('common.submit'),
-        disabled: !selected.some((row) => allowed(row, 'submit')),
-        onClick: () =>
-          run(
-            selected.filter((row) => allowed(row, 'submit')),
-            'submit',
-            Boolean(perms.canAction?.('submit')),
-            (id) => (service.commit ? service.commit(id) : service.submit(id)),
-          ),
+        t,
+        message: messageApi,
+        disabled: submitDisabled,
+        commitRecords: submitRows,
+        permAllowed: canSubmit,
+        commit: commitFn,
+        submitReview: submitReviewFn,
+        onSuccess: onBatchSuccess,
       },
-      {
-        key: 'withdraw-submit',
-        label: t(`${i18nPrefix}.toolbar.withdrawSubmit`),
-        disabled: !selected.some((row) => reviewOf(row) === 'SUBMITTED' && allowed(row, 'withdraw_submit')),
-        onClick: () =>
-          run(
-            selected.filter((row) => reviewOf(row) === 'SUBMITTED' && allowed(row, 'withdraw_submit')),
-            'withdraw_submit',
-            Boolean(perms.canAction?.('submit')),
-            (id) => (service.withdraw ? service.withdraw(id) : Promise.reject(new Error('withdraw unavailable'))),
-          ),
-      },
-      {
-        key: 'submit-review',
-        label: t(`${i18nPrefix}.toolbar.submitReview`),
-        disabled: !selected.some((row) => reviewOf(row) === 'SUBMITTED' && allowed(row, 'submit_review')),
-        onClick: () =>
-          run(
-            selected.filter((row) => reviewOf(row) === 'SUBMITTED' && allowed(row, 'submit_review')),
-            'submit_review',
-            Boolean(perms.canAction?.('submit')),
-            (id) =>
-              service.submitForReview
-                ? service.submitForReview(id)
-                : Promise.reject(new Error('submitForReview unavailable')),
-            t(`${i18nPrefix}.toolbar.submitReviewNotAllowed`),
-          ),
-      },
-    ];
+    );
     const auditItems: UniBatchMenuItem[] = [
       {
         key: 'approve',

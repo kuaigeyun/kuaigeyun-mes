@@ -19,6 +19,7 @@ import {
   pickCapability,
   runCapabilityBatchLoop,
   useAuditBatchRunner,
+  withDocumentSubmitCombinedItem,
   type AuditBatchAction,
   type UniBatchMenuItem,
 } from '../../../../../components/uni-batch';
@@ -471,38 +472,52 @@ const PurchaseOrderChangesPage: React.FC = () => {
     );
     const canSubmitReview = purchaseOrderChangePerms.canAction?.('submit') ?? false;
     const submitRows = selectedChangesForBatch.filter((row) => capOn(row, 'submit'));
+    const submitDisabled =
+      selectedChangesForBatch.length > 0 && (!canPerm('submit') || submitRows.length === 0);
     return {
-      submit: [
-        {
-          key: 'submit',
-          label: t('common.submit'),
-          disabled: selectedChangesForBatch.length > 0 && (!canPerm('submit') || submitRows.length === 0),
-          onClick: (keys: React.Key[]) => {
-            if (keys.length === 1) {
-              void runSubmitWithPreview(Number(keys[0]));
-              return Promise.resolve();
-            }
-            return runPurchaseOrderChangeAuditBatch('submit', keys, submitRows, auditEnabled);
+      submit: withDocumentSubmitCombinedItem(
+        [
+          {
+            key: 'submit',
+            label: t('common.submit'),
+            disabled: submitDisabled,
+            onClick: (keys: React.Key[]) => {
+              if (keys.length === 1) {
+                void runSubmitWithPreview(Number(keys[0]));
+                return Promise.resolve();
+              }
+              return runPurchaseOrderChangeAuditBatch('submit', keys, submitRows, auditEnabled);
+            },
           },
-        },
-        item('withdraw-submit', 'withdraw', t('app.kuaizhizao.purchaseOrderChange.toolbar.withdrawSubmit'), 'withdraw_submit', submittedRows),
+          item('withdraw-submit', 'withdraw', t('app.kuaizhizao.purchaseOrderChange.toolbar.withdrawSubmit'), 'withdraw_submit', submittedRows),
+          {
+            key: 'submit-review',
+            label: t('app.kuaizhizao.purchaseOrderChange.toolbar.submitReview'),
+            disabled: selectedChangesForBatch.length > 0 && !(canSubmitReview && submitReviewRows.length > 0),
+            onClick: (keys: React.Key[]) => runCapabilityBatchLoop({
+              keys,
+              records: submitReviewRows,
+              capabilityKey: 'submit_review',
+              permAllowed: canSubmitReview,
+              notAllowedMessage: t('app.kuaizhizao.purchaseOrderChange.toolbar.submitReviewNotAllowed'),
+              onRun: (id) => submitPurchaseOrderChangeForReview(id),
+              message,
+              t,
+              onSuccess: handlePurchaseOrderChangeAuditBatchSuccess,
+            }),
+          },
+        ],
         {
-          key: 'submit-review',
-          label: t('app.kuaizhizao.purchaseOrderChange.toolbar.submitReview'),
-          disabled: selectedChangesForBatch.length > 0 && !(canSubmitReview && submitReviewRows.length > 0),
-          onClick: (keys: React.Key[]) => runCapabilityBatchLoop({
-            keys,
-            records: submitReviewRows,
-            capabilityKey: 'submit_review',
-            permAllowed: canSubmitReview,
-            notAllowedMessage: t('app.kuaizhizao.purchaseOrderChange.toolbar.submitReviewNotAllowed'),
-            onRun: (id) => submitPurchaseOrderChangeForReview(id),
-            message,
-            t,
-            onSuccess: handlePurchaseOrderChangeAuditBatchSuccess,
-          }),
+          t,
+          message,
+          disabled: submitDisabled,
+          commitRecords: submitRows,
+          permAllowed: canSubmitReview,
+          commit: (id) => submitPurchaseOrderChange(id),
+          submitReview: (id) => submitPurchaseOrderChangeForReview(id),
+          onSuccess: handlePurchaseOrderChangeAuditBatchSuccess,
         },
-      ] satisfies UniBatchMenuItem[],
+      ),
       audit: [
         item('approve', 'approve', t('components.uniAction.audit'), 'approve', selectedChangesForBatch.filter((row) => capOn(row, 'approve'))),
         item('withdraw-review', 'withdraw', t('app.kuaizhizao.purchaseOrderChange.toolbar.withdrawReview'), 'withdraw_submit', pendingRows),

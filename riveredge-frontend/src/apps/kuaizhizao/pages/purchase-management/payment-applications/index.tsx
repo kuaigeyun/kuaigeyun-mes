@@ -61,6 +61,7 @@ import {
   pickCapability,
   runCapabilityBatchLoop,
   useAuditBatchRunner,
+  withDocumentSubmitCombinedItem,
   type AuditBatchAction,
   type UniBatchMenuItem,
 } from '../../../../../components/uni-batch';
@@ -97,7 +98,7 @@ import { ThemedSegmented } from '../../../../../components/themed-segmented';
 import { loadUserFormReferenceOptions } from '../../../../../utils/documentFormReferenceLoad';
 import { useQuery } from '@tanstack/react-query';
 import { useAuditRequired } from '../../../../../hooks/useAuditRequired';
-import { isPendingReviewStatus } from '../../../constants/documentStatus';
+import { getStatusLabel, isPendingReviewStatus } from '../../../constants/documentStatus';
 import { useResourcePermissions } from '../../../../../hooks/useResourcePermissions';
 import { useKuaizhizaoPrintModal } from '../../../hooks/useKuaizhizaoPrintModal';
 import {
@@ -485,27 +486,42 @@ const PaymentApplicationsPage: React.FC = () => {
       (row.audit?.allowed_actions ?? []).includes('submit_review'),
     );
     const canSubmitReview = perms.canAction?.('submit') ?? false;
+    const submitRows = selectedApplicationsForBatch.filter((row) => capOn(row, 'submit'));
+    const submitMenuItem = item('submit', 'submit', t('common.submit'), 'submit', submitRows);
+    const submitDisabled = Boolean(submitMenuItem.disabled);
     return {
-      submit: [
-        item('submit', 'submit', t('common.submit'), 'submit', selectedApplicationsForBatch.filter((row) => capOn(row, 'submit'))),
-        item('withdraw-submit', 'withdraw', t('app.kuaizhizao.paymentApplication.toolbar.withdrawSubmit'), 'withdraw_submit', submittedRows),
+      submit: withDocumentSubmitCombinedItem(
+        [
+          submitMenuItem,
+          item('withdraw-submit', 'withdraw', t('app.kuaizhizao.paymentApplication.toolbar.withdrawSubmit'), 'withdraw_submit', submittedRows),
+          {
+            key: 'submit-review',
+            label: t('app.kuaizhizao.paymentApplication.toolbar.submitReview'),
+            disabled: selectedApplicationsForBatch.length > 0 && !(canSubmitReview && submitReviewRows.length > 0),
+            onClick: (keys: React.Key[]) => runCapabilityBatchLoop({
+              keys,
+              records: submitReviewRows,
+              capabilityKey: 'submit_review',
+              permAllowed: canSubmitReview,
+              notAllowedMessage: t('app.kuaizhizao.paymentApplication.toolbar.submitReviewNotAllowed'),
+              onRun: (id) => submitPaymentApplicationForReview(id),
+              message: messageApi,
+              t,
+              onSuccess: handlePaymentApplicationAuditBatchSuccess,
+            }),
+          },
+        ],
         {
-          key: 'submit-review',
-          label: t('app.kuaizhizao.paymentApplication.toolbar.submitReview'),
-          disabled: selectedApplicationsForBatch.length > 0 && !(canSubmitReview && submitReviewRows.length > 0),
-          onClick: (keys: React.Key[]) => runCapabilityBatchLoop({
-            keys,
-            records: submitReviewRows,
-            capabilityKey: 'submit_review',
-            permAllowed: canSubmitReview,
-            notAllowedMessage: t('app.kuaizhizao.paymentApplication.toolbar.submitReviewNotAllowed'),
-            onRun: (id) => submitPaymentApplicationForReview(id),
-            message: messageApi,
-            t,
-            onSuccess: handlePaymentApplicationAuditBatchSuccess,
-          }),
+          t,
+          message: messageApi,
+          disabled: submitDisabled,
+          commitRecords: submitRows,
+          permAllowed: canSubmitReview,
+          commit: (id) => submitPaymentApplication(id),
+          submitReview: (id) => submitPaymentApplicationForReview(id),
+          onSuccess: handlePaymentApplicationAuditBatchSuccess,
         },
-      ] satisfies UniBatchMenuItem[],
+      ),
       audit: [
         item('approve', 'approve', t('components.uniAction.audit'), 'approve', selectedApplicationsForBatch.filter((row) => capOn(row, 'approve'))),
         item('withdraw-review', 'withdraw', t('app.kuaizhizao.paymentApplication.toolbar.withdrawReview'), 'withdraw_submit', pendingRows),
@@ -766,7 +782,10 @@ const PaymentApplicationsPage: React.FC = () => {
             dataIndex: 'status',
             fixed: 'right',
             hideInSearch: true,
-            render: (_, r) => renderDocumentStatusTag(String(r.status ?? ''), String(r.status ?? '')),
+            render: (_, r) => {
+              const raw = String(r.status ?? '');
+              return renderDocumentStatusTag(getStatusLabel(raw), raw);
+            },
           },
           {
             title: t('common.actions'),
@@ -1207,7 +1226,7 @@ const PaymentApplicationsPage: React.FC = () => {
                 {detail.supplierName}
               </Descriptions.Item>
               <Descriptions.Item label={t('app.kuaizhizao.paymentApplication.status')}>
-                {renderDocumentStatusTag(detail.status, detail.status)}
+                {renderDocumentStatusTag(getStatusLabel(detail.status), detail.status)}
               </Descriptions.Item>
               <Descriptions.Item label={t('app.kuaizhizao.paymentApplication.applicationDate')}>
                 {detail.applicationDate ? formatDateBySiteSetting(detail.applicationDate) : '—'}

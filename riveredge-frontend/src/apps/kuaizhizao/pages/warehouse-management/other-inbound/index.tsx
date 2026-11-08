@@ -24,12 +24,12 @@ import {
 import { useNavigate } from 'react-router-dom';
 import { ActionType, ProColumns, ProDescriptionsItemProps, ProFormItem, ProFormTextArea } from '@ant-design/pro-components';
 import { App, Button, Tag, Space, Modal, Table, Form as AntForm, InputNumber, Input, Row, Col, Select, Typography, Descriptions } from 'antd';
-import { PlusOutlined, EyeOutlined, CheckCircleOutlined, DeleteOutlined, ThunderboltOutlined, ShoppingOutlined } from '@ant-design/icons';
+import { PlusOutlined, EyeOutlined, CheckCircleOutlined, DeleteOutlined, ThunderboltOutlined, ShoppingOutlined, RollbackOutlined } from '@ant-design/icons';
+import { UniCapabilityBatchButton } from '../../../../../components/uni-batch';
 import { UniTable, type UniTableRequestMeta} from '../../../../../components/uni-table';
 import { UniMaterialSelect } from '../../../../../components/uni-material-select';
 import { UniMaterialBatchPicker } from '../../../../../components/uni-material-batch-picker';
 import { MaterialUnitSelect } from '../../../../../components/material-unit-select';
-import { DocumentLineUnitSelect } from '../../../../../components/quantity-with-unit';
 import { buildDocumentLineDualQuantityPairColumns } from '../../../../../components/quantity-with-unit';
 import { pickDocumentLineDualQuantityFields } from '../../../../../utils/materialDualQuantity';
 import { resolveMaterialScenarioUnit } from '../../../../../utils/materialScenarioUnit';
@@ -482,49 +482,11 @@ const OtherInboundPage: React.FC = () => {
               />,
             );
           }
-          if (record.status === '待入库') {
-            actions.push(
-              <ActionConfirmPopconfirm
-                key="confirm"
-                title={t('app.kuaizhizao.warehouseInbound.action.confirmInbound')}
-                description={t('app.kuaizhizao.warehouseInbound.simpleConfirmPreview.description')}
-                onConfirm={() => executeConfirmInbound(record)}
-              >
-                <Button
-                  {...rowActionKind('execute')}
-                  {...rowActionLabelKeep()}
-                  onClick={(e) => e.stopPropagation()}
-                >
-                  {t('app.kuaizhizao.warehouseOtherInbound.action.confirmInbound')}
-                </Button>
-              </ActionConfirmPopconfirm>,
-            );
-            actions.push(
-              <ActionConfirmPopconfirm title={t('app.kuaizhizao.warehouseOtherInbound.confirm.deleteTitle')} description={t('app.kuaizhizao.warehouseOtherInbound.confirm.deleteContent', { code: record.inbound_code })} onConfirm={() => executeDelete(record)}>
-              <Button key="delete" {...rowActionKind('delete')} onClick={(e) => e.stopPropagation()} />
-            </ActionConfirmPopconfirm>,
-            );
-          }
-          if (record.status === '已入库') {
-            actions.push(
-              <ActionConfirmPopconfirm title={t('app.kuaizhizao.warehouseOtherInbound.confirm.withdrawTitle')} description={t('app.kuaizhizao.warehouseOtherInbound.confirm.withdrawContent', { code: record.inbound_code })} onConfirm={() => executeWithdraw(record)}>
-              <Button
-                key="withdraw"
-                {...rowActionKind('revoke')}
-                {...rowActionLabelKeep()}
-                onClick={(e) => e.stopPropagation()}
-              >
-                {t('app.kuaizhizao.warehouseOtherInbound.action.withdraw')}
-              </Button>
-            </ActionConfirmPopconfirm>,
-            );
-          }
           return <Space>{actions}</Space>;
         },
       },
     ], WAREHOUSE_DOC_LIST_FIELD_RANK),
     [
-      executeConfirmInbound,
       t,
       otherInboundCustomFieldColumns,
       otherInboundStatusValueEnum,
@@ -581,6 +543,24 @@ const OtherInboundPage: React.FC = () => {
         .filter((row): row is OtherInbound => row != null),
     [selectedRowKeys],
   );
+
+  const selectedOtherInboundCapabilityRows = useMemo(
+    () =>
+      selectedOtherInboundForBatch.map((row) => ({
+        ...row,
+        capabilities: {
+          confirm: { allowed: row.status === '待入库' },
+          withdraw: { allowed: row.status === '已入库' },
+        },
+      })),
+    [selectedOtherInboundForBatch],
+  );
+
+  const reloadOtherInboundAfterCapability = useCallback(() => {
+    setSelectedRowKeys([]);
+    invalidateMenuBadgeCounts();
+    actionRef.current?.reload();
+  }, [invalidateMenuBadgeCounts]);
 
   const selectedOtherInboundIdsForDocumentPush = useMemo(
     () =>
@@ -1035,6 +1015,59 @@ const OtherInboundPage: React.FC = () => {
               : undefined
           }
           showDeleteButton
+          deleteButtonText={t('common.delete')}
+          toolBarActionsAfterBatch={[
+            <UniCapabilityBatchButton
+              key="other-inbound-confirm"
+              selectedRowKeys={selectedRowKeys}
+              selectedRecords={selectedOtherInboundCapabilityRows}
+              capabilityKey="confirm"
+              permAllowed={inboundPerms.canAction?.('execute') ?? false}
+              onRun={async (id) => {
+                const row = selectedOtherInboundForBatch.find((r) => Number(r.id) === id);
+                if (!row) {
+                  throw new Error(t('app.kuaizhizao.warehouseInbound.msg.notConfirmable'));
+                }
+                await runInboundHubConfirmFromRecord({
+                  t,
+                  record: { id: row.id, receipt_type: 'other_inbound' },
+                  trackingFlags,
+                });
+              }}
+              onSuccess={reloadOtherInboundAfterCapability}
+              requireConfirm
+              labels={{
+                single: t('app.kuaizhizao.warehouseInbound.action.confirmInbound'),
+                batch: t('app.kuaizhizao.warehouseInbound.action.confirmInbound'),
+                singleConfirmTitle: t('app.kuaizhizao.warehouseInbound.action.confirmInbound'),
+              }}
+              icon={<CheckCircleOutlined />}
+              size="medium"
+              color="green"
+              variant="solid"
+            />,
+            <UniCapabilityBatchButton
+              key="other-inbound-withdraw"
+              selectedRowKeys={selectedRowKeys}
+              selectedRecords={selectedOtherInboundCapabilityRows}
+              capabilityKey="withdraw"
+              permAllowed={inboundPerms.canAction?.('revoke') ?? false}
+              onRun={async (id) => {
+                await warehouseApi.otherInbound.withdraw(String(id));
+              }}
+              onSuccess={reloadOtherInboundAfterCapability}
+              requireConfirm
+              labels={{
+                single: t('app.kuaizhizao.warehouseOtherInbound.action.withdrawInbound'),
+                batch: t('app.kuaizhizao.warehouseOtherInbound.action.withdrawInbound'),
+                singleConfirmTitle: t('app.kuaizhizao.warehouseOtherInbound.confirm.withdrawTitle'),
+              }}
+              icon={<RollbackOutlined />}
+              size="medium"
+              color="orange"
+              variant="solid"
+            />,
+          ]}
           rowSelectionGetCheckboxProps={(record) => ({
             disabled: !isOtherInboundDeletable(record) && !isOtherInboundPrintable(record),
           })}
@@ -1227,32 +1260,6 @@ const OtherInboundPage: React.FC = () => {
                                 showAdvancedSearch
                               />
                             </div>
-                          );
-                        }}
-                      </AntForm.Item>
-                    ),
-                  },
-                  {
-                    title: t('common.unit'),
-                    dataIndex: 'material_unit',
-                    width: 100,
-                    render: (_: any, __: any, index: number) => (
-                      <AntForm.Item noStyle shouldUpdate={(prev, curr) => prev?.items?.[index]?.material_id !== curr?.items?.[index]?.material_id}>
-                        {({ getFieldValue }) => {
-                          const materialId = getFieldValue(['items', index, 'material_id']);
-                          if (!formRef.current) return null;
-                          return (
-                            <AntForm.Item name={[index, 'material_unit']} style={{ margin: 0 }}>
-                              <DocumentLineUnitSelect
-                                form={formRef.current}
-                                listName="items"
-                                rowIndex={index}
-                                fields={{ quantity: 'inbound_quantity', unit: 'material_unit' }}
-                                materialId={materialId}
-                                size="small"
-                                noStyle
-                              />
-                            </AntForm.Item>
                           );
                         }}
                       </AntForm.Item>

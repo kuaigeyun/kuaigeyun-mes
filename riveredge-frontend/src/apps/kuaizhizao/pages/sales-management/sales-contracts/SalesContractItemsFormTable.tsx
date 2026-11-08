@@ -200,6 +200,32 @@ export const SalesContractItemsFormTable: React.FC<ContractItemsFormTableProps> 
                         </Form.Item>
                       ),
                     },
+                    {
+                      title: (
+                        <TaxRateBatchColumnTitle
+                          onBatch={(num) => {
+                            const itemsVal = normalizeFormListItems<any>(formRef.current?.getFieldValue('items'));
+                            if (itemsVal.length === 0) return;
+                            const pt = salesFormPriceType(formRef.current?.getFieldValue('price_type'));
+                            const next = itemsVal.map((it: any) =>
+                              applyDocumentLineTaxRateChange({
+                                row: it,
+                                qty: it.contract_quantity,
+                                newTaxRate: num,
+                                priceType: pt,
+                                priceDecimals,
+                              }),
+                            );
+                            formRef.current?.setFieldsValue({ items: next });
+                          }}
+                        />
+                      ),
+                      dataIndex: 'tax_rate',
+                      width: DOCUMENT_DETAIL_COL_WIDTH.taxRate,
+                      ...DOCUMENT_DETAIL_NUM_COL,
+                      onCell: () => ({ className: 'quotation-tax-rate-col' }),
+                      render: (_: unknown, __: unknown, index: number) => <TaxRateDetailCell index={index} />,
+                    },
                     ...(showTaxBreakdownColumns
                       ? [
                           {
@@ -232,42 +258,6 @@ export const SalesContractItemsFormTable: React.FC<ContractItemsFormTableProps> 
                               </Form.Item>
                             ),
                           },
-                        ]
-                      : []),
-                    {
-                      title: (
-                        <TaxRateBatchColumnTitle
-                          onBatch={() => {
-                            const itemsVal = normalizeFormListItems<any>(formRef.current?.getFieldValue('items'));
-                            if (itemsVal.length === 0) return;
-                            const rate = prompt(t('app.kuaizhizao.salesOrder.taxRateBatch'), '13');
-                            if (rate != null && rate !== '') {
-                              const num = Math.round(parseFloat(rate));
-                              if (!Number.isNaN(num) && num >= 0 && num <= 100) {
-                                const pt = salesFormPriceType(formRef.current?.getFieldValue('price_type'));
-                                const next = itemsVal.map((it: any) =>
-                                  applyDocumentLineTaxRateChange({
-                                    row: it,
-                                    qty: it.contract_quantity,
-                                    newTaxRate: num,
-                                    priceType: pt,
-                                    priceDecimals,
-                                  }),
-                                );
-                                formRef.current?.setFieldsValue({ items: next });
-                              }
-                            }
-                          }}
-                        />
-                      ),
-                      dataIndex: 'tax_rate',
-                      width: DOCUMENT_DETAIL_COL_WIDTH.taxRate,
-                      ...DOCUMENT_DETAIL_NUM_COL,
-                      onCell: () => ({ className: 'quotation-tax-rate-col' }),
-                      render: (_: unknown, __: unknown, index: number) => <TaxRateDetailCell index={index} />,
-                    },
-                    ...(showTaxBreakdownColumns
-                      ? [
                           {
                             title: t('app.kuaizhizao.salesOrder.taxAmount', currencyVars),
                             width: DOCUMENT_DETAIL_COL_WIDTH.taxAmount,

@@ -743,9 +743,11 @@ export async function resolvePurchaseDocumentMaterialLinesPricing(
 
   const pt = options?.priceType ?? 'tax_inclusive';
   const fallbackTax =
-    options?.fallbackTaxRate != null && Number.isFinite(Number(options.fallbackTaxRate))
+    options?.fallbackTaxRate != null &&
+    Number.isFinite(Number(options.fallbackTaxRate)) &&
+    Number(options.fallbackTaxRate) > 0
       ? Number(options.fallbackTaxRate)
-      : 0;
+      : 13;
   const asOf =
     options?.asOf != null
       ? dayjs.isDayjs(options.asOf)
@@ -884,7 +886,7 @@ export async function applyPurchaseDocumentLineMaterialPricing(
     (Number.isFinite(lineTaxFallback) && lineTaxFallback > 0 ? lineTaxFallback : 0) ||
     (options?.fallbackTaxRate != null && Number(options.fallbackTaxRate) > 0
       ? Number(options.fallbackTaxRate)
-      : 0);
+      : 13);
   const partnerSnapshot = pickPartnerMaterialSnapshotFields(resolved);
   let up = unitPrice;
   if (pt === 'tax_inclusive' && up > 0) {

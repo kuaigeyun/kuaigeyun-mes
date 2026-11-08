@@ -2,8 +2,9 @@
  * uni-batch：列表批量操作统一入口（不限于删除）。
  *
  * 推荐组合：
- * - `UniBatchDeleteButton` — 独立批量删除（带确认）
- * - `UniBatchMenuButton` — 其它批量能力收拢到一个下拉按钮
+ * - `UniBatchDeleteButton` — 独立删除（带确认；工具栏文案统一「删除」，禁止「批量删除」）
+ * - `UniBatchMenuButton` — 其它批量能力收拢到一个下拉按钮；保存/提交拆分页传
+ *   `documentCommitAndSubmitReview` 即可自动出现「直接提交审核」（勿逐页手写该项）
  * - `UniAuditBatchMenuButton` — 审核流批量（提交/撤回/审核/反审），与行级 UniWorkflowActions 对称
  * - `UniBatchSplitToolbar` — 上述两者并排（兼容旧页，内部已按新形态拆分）
  *
@@ -11,11 +12,15 @@
  */
 
 import React from 'react';
-import { Button, Dropdown, Popconfirm, Space } from 'antd';
+import { App, Button, Dropdown, Popconfirm, Space } from 'antd';
 import type { ButtonProps, MenuProps, PopconfirmProps } from 'antd';
 import { DeleteOutlined, DownOutlined } from '@ant-design/icons';
 import { useTranslation } from 'react-i18next';
 import { ActionConfirmPopconfirm } from '../action-confirm';
+import {
+  withDocumentSubmitCombinedItem,
+  type DocumentCommitAndSubmitReviewOptions,
+} from './commitAndSubmitReview';
 
 export type UniBatchButtonProps = Omit<ButtonProps, 'onClick' | 'disabled'> & {
   selectedRowKeys: React.Key[];
@@ -101,7 +106,7 @@ export interface UniBatchDeleteButtonProps {
   buttonText?: string;
   confirmTitle?: string | ((count: number) => string);
   confirmDescription?: string | ((count: number) => string);
-  /** 业务态不可批量删除时置灰（无选中行时仍由 disableWhenEmpty 处理） */
+  /** 业务态不可删除时置灰（无选中行时仍由 disableWhenEmpty 处理） */
   disabled?: boolean;
 }
 
@@ -139,7 +144,7 @@ export const UniBatchDeleteButton: React.FC<UniBatchDeleteButtonProps> = ({
       }
       okButtonProps={{ danger: true }}
     >
-      {buttonText ?? t('common.batchDelete')}
+      {buttonText ?? t('common.delete')}
     </UniBatchButton>
   );
 };
@@ -156,28 +161,51 @@ export type UniBatchMenuItem = {
   confirmDescription?: React.ReactNode | ((count: number) => React.ReactNode);
 };
 
-export interface UniBatchMenuButtonProps {
+export type UniBatchDocumentCommitAndSubmitReviewProp<T extends { id?: number } = { id?: number }> =
+  Omit<DocumentCommitAndSubmitReviewOptions<T>, 't' | 'message'>;
+
+export interface UniBatchMenuButtonProps<T extends { id?: number } = { id?: number }> {
   selectedRowKeys: React.Key[];
   menuItems: UniBatchMenuItem[];
   toolBarButtonSize?: ButtonProps['size'];
   buttonText?: string;
   disabled?: boolean;
+  /**
+   * 保存/提交拆分页：传入后，若菜单已有 submit + submit-review，自动插入「直接提交审核」。
+   * 合一步文案/次序只认 uni-batch 真源，页面禁止手写该项。
+   */
+  documentCommitAndSubmitReview?: UniBatchDocumentCommitAndSubmitReviewProp<T>;
 }
 
 /** 批量操作下拉：与 `UniBatchDeleteButton` 并列，承载除删除外的批量能力 */
-export const UniBatchMenuButton: React.FC<UniBatchMenuButtonProps> = ({
+export const UniBatchMenuButton = <T extends { id?: number } = { id?: number }>({
   selectedRowKeys,
   menuItems,
   toolBarButtonSize = 'middle',
   buttonText,
   disabled: disabledProp,
-}) => {
+  documentCommitAndSubmitReview,
+}: UniBatchMenuButtonProps<T>) => {
   const { t } = useTranslation();
+  const { message } = App.useApp();
   const [open, setOpen] = React.useState(false);
   /** 需确认的菜单项：确认气泡挂在触发按钮上（Dropdown 内嵌 Popconfirm 会随菜单关闭被卸载 → 点了没反应） */
   const [pendingConfirm, setPendingConfirm] = React.useState<UniBatchMenuItem | null>(null);
+
+  const resolvedMenuItems = React.useMemo(() => {
+    if (!documentCommitAndSubmitReview) return menuItems;
+    const hasSubmit = menuItems.some((it) => it.key === 'submit');
+    const hasSubmitReview = menuItems.some((it) => it.key === 'submit-review');
+    if (!hasSubmit || !hasSubmitReview) return menuItems;
+    return withDocumentSubmitCombinedItem(menuItems, {
+      ...documentCommitAndSubmitReview,
+      t,
+      message,
+    });
+  }, [documentCommitAndSubmitReview, menuItems, message, t]);
+
   const count = selectedRowKeys.length;
-  const emptyDisabled = count === 0 || menuItems.length === 0;
+  const emptyDisabled = count === 0 || resolvedMenuItems.length === 0;
   const disabled = disabledProp ?? emptyDisabled;
 
   // 批量成功后会清空选中 → Dropdown disabled；受控关闭，避免浮层挂住不消失
@@ -194,7 +222,7 @@ export const UniBatchMenuButton: React.FC<UniBatchMenuButtonProps> = ({
   }, []);
 
   const dropdownMenu: MenuProps = {
-    items: menuItems.map((it) => {
+    items: resolvedMenuItems.map((it) => {
       const run = () => void it.onClick(selectedRowKeys);
       return {
         key: it.key,
@@ -345,3 +373,15 @@ export type {
   CapabilityBatchLabels,
   UniCapabilityBatchButtonProps,
 } from './capabilityBatchButton';
+export {
+  buildCommitAndSubmitReviewMenuItem,
+  buildDocumentSubmitMenuItems,
+  insertCommitAndSubmitReviewMenuItem,
+  runCommitThenSubmitReviewBatch,
+  withDocumentSubmitCombinedItem,
+} from './commitAndSubmitReview';
+export type {
+  BuildDocumentSubmitMenuItemsOptions,
+  CommitAndSubmitReviewBatchOptions,
+  DocumentCommitAndSubmitReviewOptions,
+} from './commitAndSubmitReview';

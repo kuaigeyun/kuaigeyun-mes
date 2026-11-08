@@ -24,6 +24,7 @@ import {
   UniBatchMenuButton,
   pickCapability,
   runCapabilityBatchLoop,
+  withDocumentSubmitCombinedItem,
   type UniBatchMenuItem,
 } from '../../../../../components/uni-batch';
 import { isPendingReviewStatus } from '../../../constants/documentStatus';
@@ -782,45 +783,59 @@ const ReceiptsPage: React.FC = () => {
         message: messageApi,
         t,
       });
-    const submitItems: UniBatchMenuItem[] = [
+    const submitRows = selected.filter((row) => allowed(row, 'submit'));
+    const canSubmit = Boolean(receiptPerms.canAction?.('submit'));
+    const submitDisabled = !selected.some((row) => allowed(row, 'submit'));
+    const onBatchSuccess = () => {
+      setSelectedRowKeys([]);
+      actionRef.current?.reload();
+    };
+    const submitItems: UniBatchMenuItem[] = withDocumentSubmitCombinedItem(
+      [
+        {
+          key: 'submit',
+          label: t('common.submit'),
+          disabled: submitDisabled,
+          onClick: () =>
+            run(submitRows, 'submit', canSubmit, (id) => receiptService.commitReceipt(id)),
+        },
+        {
+          key: 'withdraw-submit',
+          label: t(`${R}.toolbar.withdrawSubmit`),
+          disabled: !selected.some((row) => reviewOf(row) === 'SUBMITTED' && allowed(row, 'withdraw_submit')),
+          onClick: () =>
+            run(
+              selected.filter((row) => reviewOf(row) === 'SUBMITTED' && allowed(row, 'withdraw_submit')),
+              'withdraw_submit',
+              canSubmit,
+              (id) => receiptService.withdrawReceipt(id),
+            ),
+        },
+        {
+          key: 'submit-review',
+          label: t(`${R}.toolbar.submitReview`),
+          disabled: !selected.some((row) => reviewOf(row) === 'SUBMITTED' && allowed(row, 'submit_review')),
+          onClick: () =>
+            run(
+              selected.filter((row) => reviewOf(row) === 'SUBMITTED' && allowed(row, 'submit_review')),
+              'submit_review',
+              canSubmit,
+              (id) => receiptService.submitReceiptForReview(id),
+              t(`${R}.toolbar.submitReviewNotAllowed`),
+            ),
+        },
+      ],
       {
-        key: 'submit',
-        label: t('common.submit'),
-        disabled: !selected.some((row) => allowed(row, 'submit')),
-        onClick: () =>
-          run(
-            selected.filter((row) => allowed(row, 'submit')),
-            'submit',
-            Boolean(receiptPerms.canAction?.('submit')),
-            (id) => receiptService.commitReceipt(id),
-          ),
+        t,
+        message: messageApi,
+        disabled: submitDisabled,
+        commitRecords: submitRows,
+        permAllowed: canSubmit,
+        commit: (id) => receiptService.commitReceipt(id),
+        submitReview: (id) => receiptService.submitReceiptForReview(id),
+        onSuccess: onBatchSuccess,
       },
-      {
-        key: 'withdraw-submit',
-        label: t(`${R}.toolbar.withdrawSubmit`),
-        disabled: !selected.some((row) => reviewOf(row) === 'SUBMITTED' && allowed(row, 'withdraw_submit')),
-        onClick: () =>
-          run(
-            selected.filter((row) => reviewOf(row) === 'SUBMITTED' && allowed(row, 'withdraw_submit')),
-            'withdraw_submit',
-            Boolean(receiptPerms.canAction?.('submit')),
-            (id) => receiptService.withdrawReceipt(id),
-          ),
-      },
-      {
-        key: 'submit-review',
-        label: t(`${R}.toolbar.submitReview`),
-        disabled: !selected.some((row) => reviewOf(row) === 'SUBMITTED' && allowed(row, 'submit_review')),
-        onClick: () =>
-          run(
-            selected.filter((row) => reviewOf(row) === 'SUBMITTED' && allowed(row, 'submit_review')),
-            'submit_review',
-            Boolean(receiptPerms.canAction?.('submit')),
-            (id) => receiptService.submitReceiptForReview(id),
-            t(`${R}.toolbar.submitReviewNotAllowed`),
-          ),
-      },
-    ];
+    );
     const auditItems: UniBatchMenuItem[] = [
       {
         key: 'approve',

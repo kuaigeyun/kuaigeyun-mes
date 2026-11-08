@@ -7,7 +7,7 @@ import {
   ProFormDigit,
   ProFormTextArea,
 } from '@ant-design/pro-components';
-import { App, Button, Col, Form as AntForm, Modal, Row, Select, Space, Table, Tag, Typography, Descriptions } from 'antd';
+import { App, Button, Col, Form as AntForm, Input, Modal, Row, Select, Space, Table, Tag, Typography, Descriptions } from 'antd';
 import { DeleteOutlined, EditOutlined, EyeOutlined, PlusOutlined, PlayCircleOutlined, SnippetsOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import { UniTable, type UniTableRequestMeta } from '../../../../../components/uni-table';
@@ -201,6 +201,7 @@ export const AssemblyDisassemblyOrdersPage: React.FC<{
   const [selectedTemplateId, setSelectedTemplateId] = useState<number | undefined>();
   const [productBatchManaged, setProductBatchManaged] = useState(false);
   const [productBatchOptions, setProductBatchOptions] = useState<InventoryPickOption[]>([]);
+  const [productBatchAllocs, setProductBatchAllocs] = useState<OutboundBatchAllocation[]>([]);
   const [productBatchLoading, setProductBatchLoading] = useState(false);
   const [itemBatchManaged, setItemBatchManaged] = useState(false);
   const [itemBatchOptions, setItemBatchOptions] = useState<InventoryPickOption[]>([]);
@@ -335,6 +336,8 @@ export const AssemblyDisassemblyOrdersPage: React.FC<{
       next = undefined;
     }
     createFormRef.current?.setFieldsValue({ product_batch_number: next });
+    const qty = Number(createFormRef.current?.getFieldValue('total_quantity') ?? 0);
+    setProductBatchAllocs(next ? [{ batchNo: next, quantity: qty > 0 ? qty : 0 }] : []);
   };
 
   const syncItemOutboundBatch = async (
@@ -373,6 +376,7 @@ export const AssemblyDisassemblyOrdersPage: React.FC<{
   const resetProductBatchUi = () => {
     setProductBatchManaged(false);
     setProductBatchOptions([]);
+    setProductBatchAllocs([]);
   };
 
   const resetItemBatchUi = () => {
@@ -487,7 +491,10 @@ export const AssemblyDisassemblyOrdersPage: React.FC<{
         product_material_id: standardValues.product_material_id,
         product_material_code: standardValues.product_material_code || '',
         product_material_name: standardValues.product_material_name || '',
-        product_batch_number: standardValues.product_batch_number || undefined,
+        product_batch_number:
+          productBatchAllocs.length === 1
+            ? productBatchAllocs[0].batchNo
+            : standardValues.product_batch_number || undefined,
         total_quantity: Number(standardValues.total_quantity || 0),
         assembly_template_id: standardValues.assembly_template_id || undefined,
         remarks: standardValues.remarks,
@@ -633,7 +640,6 @@ export const AssemblyDisassemblyOrdersPage: React.FC<{
       if (
         config.stockConsumeKind === 'items' &&
         itemBatchManaged &&
-        !editingItem?.id &&
         !isValidOutboundBatchAllocations(itemBatchAllocs, itemBatchOptions, itemQty)
       ) {
         messageApi.error(
@@ -647,7 +653,10 @@ export const AssemblyDisassemblyOrdersPage: React.FC<{
         await api.updateItem(String(currentOrderId), String(editingItem.id), {
           quantity: itemQty,
           unit_price: Number(values.unit_price || 0),
-          batch_number: values.batch_number || undefined,
+          batch_number:
+            itemBatchAllocs.length === 1
+              ? itemBatchAllocs[0].batchNo
+              : values.batch_number || undefined,
           remarks: values.remarks,
         });
         messageApi.success(config.updateItemSuccessText || t('app.kuaizhizao.warehouseCommon.updateItemSuccess', { noun: config.actionNoun }));
@@ -1174,30 +1183,41 @@ export const AssemblyDisassemblyOrdersPage: React.FC<{
           }}
         />
         {config.stockConsumeKind === 'product' && productBatchManaged && (
-          <AntForm.Item
-            name="product_batch_number"
-            label={t('app.kuaizhizao.warehouseCommon.colBatchNo')}
-            rules={[
-              {
-                required: true,
-                message: t('app.kuaizhizao.warehouseCommon.batchRequiredOutbound'),
-              },
-            ]}
-          >
-            <Select
-              allowClear
-              showSearch
-              optionFilterProp="label"
-              loading={productBatchLoading}
-              placeholder={t('app.kuaizhizao.warehouseCommon.selectBatchPlaceholder')}
-              options={productBatchOptions}
-              notFoundContent={
-                productBatchLoading
-                  ? undefined
-                  : t('app.kuaizhizao.warehouseCommon.batchOptionsEmpty')
-              }
-            />
-          </AntForm.Item>
+          <>
+            <AntForm.Item name="product_batch_number" hidden>
+              <Input />
+            </AntForm.Item>
+            <AntForm.Item
+              label={t('app.kuaizhizao.warehouseCommon.colBatchNo')}
+              required
+              rules={[
+                {
+                  validator: async () => {
+                    const qty = Number(createFormRef.current?.getFieldValue('total_quantity') ?? 0);
+                    if (!isValidOutboundBatchAllocations(productBatchAllocs, productBatchOptions, qty)) {
+                      return Promise.reject(
+                        new Error(t('app.kuaizhizao.warehouseCommon.batchRequiredOutbound')),
+                      );
+                    }
+                    return Promise.resolve();
+                  },
+                },
+              ]}
+            >
+              <OutboundBatchAllocationField
+                value={productBatchAllocs}
+                onChange={(next) => {
+                  setProductBatchAllocs(next);
+                  createFormRef.current?.setFieldsValue({
+                    product_batch_number: next.length === 1 ? next[0].batchNo : undefined,
+                  });
+                }}
+                options={productBatchOptions}
+                totalQuantity={Number(createFormRef.current?.getFieldValue('total_quantity') ?? 0)}
+                loading={productBatchLoading}
+              />
+            </AntForm.Item>
+          </>
         )}
         {config.enableTemplateApply && (
           <AntForm.Item name="assembly_template_id" label={t('app.kuaizhizao.assemblyOrder.assemblyTemplate')}>
@@ -1261,39 +1281,18 @@ export const AssemblyDisassemblyOrdersPage: React.FC<{
             void syncItemOutboundBatch(mat, typeof mid === 'number' ? mid : undefined);
           }}
         />
-        {config.stockConsumeKind === 'items' && itemBatchManaged && editingItem ? (
-          <AntForm.Item
-            name="batch_number"
-            label={t('app.kuaizhizao.warehouseCommon.colBatchNo')}
-            rules={[
-              {
-                required: true,
-                message: t('app.kuaizhizao.warehouseCommon.batchRequiredOutbound'),
-              },
-            ]}
-          >
-            <Select
-              allowClear
-              showSearch
-              optionFilterProp="label"
-              loading={itemBatchLoading}
-              placeholder={t('app.kuaizhizao.warehouseCommon.selectBatchPlaceholder')}
-              options={itemBatchOptions}
-              notFoundContent={
-                itemBatchLoading
-                  ? undefined
-                  : t('app.kuaizhizao.warehouseCommon.batchOptionsEmpty')
-              }
-            />
-          </AntForm.Item>
-        ) : null}
-        {config.stockConsumeKind === 'items' && itemBatchManaged && !editingItem ? (
+        {config.stockConsumeKind === 'items' && itemBatchManaged ? (
           <AntForm.Item label={t('app.kuaizhizao.warehouseCommon.colBatchNo')} required>
+            <AntForm.Item name="batch_number" hidden>
+              <Input />
+            </AntForm.Item>
             <OutboundBatchAllocationField
               value={itemBatchAllocs}
               onChange={(next) => {
                 setItemBatchAllocs(next);
-                itemFormRef.current?.setFieldsValue({ batch_number: next[0]?.batchNo });
+                itemFormRef.current?.setFieldsValue({
+                  batch_number: next.length === 1 ? next[0].batchNo : undefined,
+                });
               }}
               options={itemBatchOptions}
               totalQuantity={Number(itemFormRef.current?.getFieldValue('quantity') ?? 0)}

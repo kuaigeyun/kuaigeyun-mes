@@ -4,6 +4,7 @@ from typing import Tuple
 class DemandStatus(str, Enum):
     """需求/销售订单状态（含关闭等终态，与 DocumentStatus 对齐）"""
     DRAFT = "DRAFT"
+    SUBMITTED = "SUBMITTED"  # 已提交，尚未进入审核
     PENDING_REVIEW = "PENDING_REVIEW"
     AUDITED = "AUDITED"
     REJECTED = "REJECTED"

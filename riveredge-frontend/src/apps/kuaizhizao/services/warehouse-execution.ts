@@ -793,6 +793,16 @@ export const warehouseApi = {
         data: payload,
       }),
     withdraw: async (id: string) => apiRequest(`/apps/kuaizhizao/sales-deliveries/${id}/withdraw`, { method: 'POST' }),
+    commit: async (id: number) =>
+      apiRequest(`/core/uni-audit/sales_delivery/${id}/submit`, { method: 'POST' }),
+    submitForReview: async (id: number) =>
+      apiRequest(`/core/uni-audit/sales_delivery/${id}/submit_review`, { method: 'POST' }),
+    withdrawSubmit: async (id: number) =>
+      apiRequest(`/core/uni-audit/sales_delivery/${id}/withdraw`, { method: 'POST' }),
+    approve: async (id: number) =>
+      apiRequest(`/core/uni-audit/sales_delivery/${id}/approve`, { method: 'POST' }),
+    revokeApproval: async (id: number) =>
+      apiRequest(`/core/uni-audit/sales_delivery/${id}/revoke`, { method: 'POST' }),
     import: async (data: any[][]) => apiRequest('/apps/kuaizhizao/sales-deliveries/import', { method: 'POST', data: { data } }),
     export: async (params?: any) =>
       apiRequest('/apps/kuaizhizao/sales-deliveries/export', { method: 'GET', params, responseType: 'blob' }),

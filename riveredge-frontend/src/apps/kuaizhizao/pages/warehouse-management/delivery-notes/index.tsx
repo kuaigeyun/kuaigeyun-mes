@@ -58,7 +58,6 @@ import { UniMaterialBatchPicker } from '../../../../../components/uni-material-b
 import type { Material } from '../../../../master-data/types/material';
 import { buildKuaizhizaoPullCreateMenuItems, resolveKuaizhizaoDocumentAction } from '../../../constants/documentActionRegistry';
 import DocumentAttachmentsField from '../../../components/DocumentAttachmentsField';
-import { DocumentLineUnitSelect } from '../../../../../components/quantity-with-unit';
 import { buildDocumentLineDualQuantityPairColumns } from '../../../../../components/quantity-with-unit';
 import { pickDocumentLineDualQuantityFields } from '../../../../../utils/materialDualQuantity';
 import { resolveMaterialScenarioUnit } from '../../../../../utils/materialScenarioUnit';
@@ -1179,32 +1178,6 @@ const DeliveryNotesPage: React.FC = () => {
                               showAdvancedSearch
                             />
                           </div>
-                        );
-                      }}
-                    </AntForm.Item>
-                  ),
-                },
-                {
-                  title: t('common.unit'),
-                  dataIndex: 'material_unit',
-                  width: 80,
-                  render: (_: any, __: any, index: number) => (
-                    <AntForm.Item noStyle shouldUpdate={(prev: any, curr: any) => prev?.items?.[index]?.material_id !== curr?.items?.[index]?.material_id}>
-                      {({ getFieldValue }: any) => {
-                        const materialId = getFieldValue(['items', index, 'material_id']);
-                        if (!activeFormRef.current) return null;
-                        return (
-                          <AntForm.Item name={[index, 'material_unit']} style={{ margin: 0 }}>
-                            <DocumentLineUnitSelect
-                              form={activeFormRef.current}
-                              listName="items"
-                              rowIndex={index}
-                              fields={{ quantity: 'notice_quantity', unit: 'material_unit' }}
-                              materialId={materialId}
-                              size="small"
-                              noStyle
-                            />
-                          </AntForm.Item>
                         );
                       }}
                     </AntForm.Item>

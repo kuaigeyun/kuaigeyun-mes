@@ -16,7 +16,7 @@ export type DocumentLineDualQuantityColumnOptions = {
   scenario?: MaterialScenario;
   quantityPrecision?: number;
   materialId?: number | string | null;
-  /** 明细表已有独立单位列时为 false（默认）；无单位列的弹窗传 true */
+  /** 单位贴在主数量右侧（默认 true，与采购申请一致）。仅 `buildDocumentLineDualQuantityFormColumns` 已有独立单位列时传 false */
   inlineUnitWithQuantity?: boolean;
   /** 数量写入表单后回调（用于未锁定行阶梯重算等） */
   onAfterQuantityChange?: (quantity: number, rowIndex: number) => void;
@@ -33,7 +33,7 @@ export const DocumentLineDualQuantityFormCell: React.FC<DocumentLineDualQuantity
   scenario = 'purchase',
   quantityPrecision = 4,
   materialId,
-  inlineUnitWithQuantity = false,
+  inlineUnitWithQuantity = true,
   onAfterQuantityChange,
   part,
 }) => {

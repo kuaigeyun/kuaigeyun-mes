@@ -14,7 +14,6 @@ import {
   Typography,
   Table,
   Form,
-  AutoComplete,
   Switch,
   InputNumber,
 } from 'antd';
@@ -33,7 +32,15 @@ import {
   renderDocumentLineMaterialsPreview,
 } from '../../sales-management/shared/documentLineMaterialsPreview';
 import { apiRequest } from '../../../../../services/api';
-import { sumInventoryPickOptionQty } from '../outbound/outboundConfirmInventoryOptions';
+import {
+  sumInventoryPickOptionQty,
+  type InventoryPickOption,
+} from '../outbound/outboundConfirmInventoryOptions';
+import OutboundBatchAllocationField from '../outbound/OutboundBatchAllocationField';
+import {
+  isValidOutboundBatchAllocations,
+  type OutboundBatchAllocation,
+} from '../outbound/outboundBatchAllocation';
 import { warehouseApi } from '../../../services/warehouse-execution';
 import { batchingOrderApi } from '../../../services/batching-order';
 import { getBatchingOrderStageName } from '../../../utils/batchingOrderLifecycle';
@@ -69,8 +76,6 @@ import { buildListPageHelpViewConfig } from '../../../../../components/page-help
 import { useCustomFieldsForList } from '../../../../../hooks/useCustomFieldsForList';
 
 const BATCHING_ORDER_CUSTOM_FIELD_TABLE = 'apps_kuaizhizao_batching_orders';
-
-type BatchPickOption = { value: string; label: string; quantity?: number };
 
 export type BatchingTaskRow = {
   task_type: string;
@@ -241,8 +246,13 @@ const BatchingTaskQueue: React.FC<Props> = ({
   const [completeSubmitting, setCompleteSubmitting] = useState(false);
   const [completeForm] = Form.useForm();
   const [pendingCompleteFormValues, setPendingCompleteFormValues] = useState<Record<string, unknown> | null>(null);
-  const [batchOptionsByMaterialId, setBatchOptionsByMaterialId] = useState<Record<number, BatchPickOption[]>>({});
+  const [batchOptionsByMaterialId, setBatchOptionsByMaterialId] = useState<
+    Record<number, InventoryPickOption[]>
+  >({});
   const [batchOptionsLoading, setBatchOptionsLoading] = useState(false);
+  const [batchAllocsByItemId, setBatchAllocsByItemId] = useState<
+    Record<number, OutboundBatchAllocation[]>
+  >({});
 
   const reload = () => {
     actionRef.current?.reload();
@@ -263,7 +273,7 @@ const BatchingTaskQueue: React.FC<Props> = ({
   const handleMaterialCallUpdate = async (
     id: number,
     status: 'processing' | 'completed' | 'cancelled',
-    completion_batches?: { item_id: number; batch_no: string }[],
+    completion_batches?: { item_id: number; batch_no: string; quantity?: number }[],
   ) => {
     const payload: Record<string, unknown> = { status };
     if (status === 'completed' && completion_batches?.length) {
@@ -406,13 +416,23 @@ const BatchingTaskQueue: React.FC<Props> = ({
       setCompleteSubmitting(true);
       if (completeMode === 'material_call') {
         const items: any[] = Array.isArray(completingRecord.items) ? completingRecord.items : [];
-        const completion_batches = items.map((it) => ({
-          item_id: it.id,
-          batch_no: String(vals[`batch_${it.id}`] ?? '').trim(),
-        }));
-        if (completion_batches.some((b) => !b.batch_no)) {
-          messageApi.warning(t('app.kuaizhizao.batchingCenter.fillAllBatchNos'));
-          return;
+        const completion_batches: { item_id: number; batch_no: string; quantity?: number }[] = [];
+        for (const it of items) {
+          const mid = Number(it.material_id);
+          const opts = Number.isFinite(mid) && mid > 0 ? batchOptionsByMaterialId[mid] ?? [] : [];
+          const qty = Number(it.requested_quantity ?? it.required_quantity ?? 0);
+          const allocs = batchAllocsByItemId[it.id] ?? [];
+          if (!isValidOutboundBatchAllocations(allocs, opts, qty)) {
+            messageApi.warning(t('app.kuaizhizao.batchingCenter.fillAllBatchNos'));
+            return;
+          }
+          for (const a of allocs) {
+            completion_batches.push({
+              item_id: it.id,
+              batch_no: a.batchNo,
+              quantity: a.quantity,
+            });
+          }
         }
         await handleMaterialCallUpdate(completingRecord.task_id, 'completed', completion_batches);
       } else {
@@ -433,17 +453,25 @@ const BatchingTaskQueue: React.FC<Props> = ({
             item_batches.push({ item_id: it.id, skip: true });
             continue;
           }
-          const batch_no = String(vals[`batch_${it.id}`] ?? '').trim();
-          if (!batch_no) {
-            messageApi.warning(t('app.kuaizhizao.batchingCenter.fillBatchOrSkip', { name: it.material_name ?? it.material_code }));
+          const mid = Number(it.material_id);
+          const opts = Number.isFinite(mid) && mid > 0 ? batchOptionsByMaterialId[mid] ?? [] : [];
+          const allocs = batchAllocsByItemId[it.id] ?? [];
+          if (!isValidOutboundBatchAllocations(allocs, opts, qty)) {
+            messageApi.warning(
+              t('app.kuaizhizao.batchingCenter.fillBatchOrSkip', {
+                name: it.material_name ?? it.material_code,
+              }),
+            );
             return;
           }
-          item_batches.push({
-            item_id: it.id,
-            batch_no,
-            pick_quantity: qty,
-            skip: false,
-          });
+          for (const a of allocs) {
+            item_batches.push({
+              item_id: it.id,
+              batch_no: a.batchNo,
+              pick_quantity: a.quantity,
+              skip: false,
+            });
+          }
         }
         if (!item_batches.some((b) => !b.skip)) {
           messageApi.warning(t('app.kuaizhizao.batchingCenter.selectAtLeastOnePick'));
@@ -456,6 +484,7 @@ const BatchingTaskQueue: React.FC<Props> = ({
       }
       setCompleteOpen(false);
       setCompletingRecord(null);
+      setBatchAllocsByItemId({});
     } catch {
       /* validation or api */
     } finally {
@@ -489,6 +518,7 @@ const BatchingTaskQueue: React.FC<Props> = ({
   useEffect(() => {
     if (!completeOpen) {
       setBatchOptionsByMaterialId({});
+      setBatchAllocsByItemId({});
       return;
     }
     const items =
@@ -511,7 +541,7 @@ const BatchingTaskQueue: React.FC<Props> = ({
           { method: 'GET', params: { material_ids: mids, include_expired: false } },
         );
         const rows = res.items ?? [];
-        const map: Record<number, BatchPickOption[]> = {};
+        const map: Record<number, InventoryPickOption[]> = {};
         for (const row of rows) {
           const mid = row.material_id as number;
           if (!mid) continue;
@@ -1037,9 +1067,15 @@ const BatchingTaskQueue: React.FC<Props> = ({
             {
               title: t('app.kuaizhizao.warehouseCommon.colBatchNo'),
               key: 'batch',
-              width: 240,
+              width: 280,
               render: (_, it: any) => (
-                <Form.Item noStyle shouldUpdate={(prev, cur) => prev[`pick_${it.id}`] !== cur[`pick_${it.id}`]}>
+                <Form.Item
+                  noStyle
+                  shouldUpdate={(prev, cur) =>
+                    prev[`pick_${it.id}`] !== cur[`pick_${it.id}`] ||
+                    prev[`qty_${it.id}`] !== cur[`qty_${it.id}`]
+                  }
+                >
                   {({ getFieldValue }) => {
                     const enabled = getFieldValue(`pick_${it.id}`) !== false;
                     if (!enabled) {
@@ -1050,16 +1086,23 @@ const BatchingTaskQueue: React.FC<Props> = ({
                       );
                     }
                     const opts = batchOptionsByMaterialId[it.material_id] ?? [];
+                    const qty = Number(
+                      getFieldValue(`qty_${it.id}`) ?? it.required_quantity ?? 0,
+                    );
+                    const materialLabel = [it.material_code, it.material_name]
+                      .filter(Boolean)
+                      .join(' - ');
                     return (
-                      <Form.Item name={`batch_${it.id}`} style={{ marginBottom: 0 }}>
-                        <AutoComplete
-                          size="small"
-                          allowClear
-                          options={opts}
-                          placeholder={t('app.kuaizhizao.batchingCenter.batchPlaceholder')}
-                          notFoundContent={batchOptionsLoading ? t('app.kuaizhizao.batchingCenter.loadingBatches') : t('app.kuaizhizao.batchingCenter.noMainWarehouseBatch')}
-                        />
-                      </Form.Item>
+                      <OutboundBatchAllocationField
+                        value={batchAllocsByItemId[it.id] ?? []}
+                        onChange={(next) =>
+                          setBatchAllocsByItemId((prev) => ({ ...prev, [it.id]: next }))
+                        }
+                        options={opts}
+                        totalQuantity={qty}
+                        loading={batchOptionsLoading}
+                        materialLabel={materialLabel}
+                      />
                     );
                   }}
                 </Form.Item>
@@ -1097,28 +1140,29 @@ const BatchingTaskQueue: React.FC<Props> = ({
             {
               title: t('app.kuaizhizao.warehouseCommon.colBatchNo'),
               key: 'batch',
-              width: 260,
+              width: 280,
               render: (_, it: any) => {
                 const opts = batchOptionsByMaterialId[it.material_id] ?? [];
+                const qty = Number(it.requested_quantity ?? it.required_quantity ?? 0);
+                const materialLabel = [it.material_code, it.material_name]
+                  .filter(Boolean)
+                  .join(' - ');
                 return (
-                  <Form.Item
-                    name={`batch_${it.id}`}
-                    rules={[{ required: true, message: t('app.kuaizhizao.batchingCenter.selectOrEnterBatch') }]}
-                    style={{ marginBottom: 0 }}
-                  >
-                    <AutoComplete
-                      size="small"
-                      allowClear
-                      options={opts}
-                      placeholder={t('app.kuaizhizao.batchingCenter.batchPlaceholder')}
-                      notFoundContent={batchOptionsLoading ? t('app.kuaizhizao.batchingCenter.loadingBatches') : t('app.kuaizhizao.batchingCenter.noMainWarehouseBatch')}
-                    />
-                  </Form.Item>
+                  <OutboundBatchAllocationField
+                    value={batchAllocsByItemId[it.id] ?? []}
+                    onChange={(next) =>
+                      setBatchAllocsByItemId((prev) => ({ ...prev, [it.id]: next }))
+                    }
+                    options={opts}
+                    totalQuantity={qty}
+                    loading={batchOptionsLoading}
+                    materialLabel={materialLabel}
+                  />
                 );
               },
             },
           ],
-    [batchOptionsByMaterialId, batchOptionsLoading, completeMode, t],
+    [batchAllocsByItemId, batchOptionsByMaterialId, batchOptionsLoading, completeMode, t],
   );
 
   return (

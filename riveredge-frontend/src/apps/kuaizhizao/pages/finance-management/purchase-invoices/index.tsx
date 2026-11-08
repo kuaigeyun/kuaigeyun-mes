@@ -235,11 +235,12 @@ const PurchaseInvoiceList: React.FC = () => {
       || (purchaseInvoicePerms.canAction?.('audit') ?? false);
     const canRevoke = purchaseInvoicePerms.canAction?.('revoke') ?? false;
     const hasSelection = selectedRecordsForBatch.length > 0;
+    const submitDisabled = hasSelection && !(canSubmit && submitRows.length > 0);
     const submitItems: UniBatchMenuItem[] = [
       {
         key: 'submit',
         label: t('common.submit'),
-        disabled: hasSelection && !(canSubmit && submitRows.length > 0),
+        disabled: submitDisabled,
         onClick: () =>
           run(submitRows, 'submit', canSubmit, (id) => purchaseInvoiceService.commitPurchaseInvoice(id)),
       },
@@ -269,6 +270,14 @@ const PurchaseInvoiceList: React.FC = () => {
           ),
       },
     ];
+    const documentCommitAndSubmitReview = {
+      disabled: submitDisabled,
+      commitRecords: submitRows,
+      permAllowed: canSubmit,
+      commit: (id: number) => purchaseInvoiceService.commitPurchaseInvoice(id),
+      submitReview: (id: number) => purchaseInvoiceService.submitPurchaseInvoiceForReview(id),
+      onSuccess: handlePurchaseInvoiceAuditBatchSuccess,
+    };
     const auditItems: UniBatchMenuItem[] = [
       {
         key: 'approve',
@@ -302,7 +311,7 @@ const PurchaseInvoiceList: React.FC = () => {
           ),
       },
     ];
-    return { submitItems, auditItems };
+    return { submitItems, auditItems, documentCommitAndSubmitReview };
   }, [messageApi, purchaseInvoicePerms, selectedRecordsForBatch, t]);
 
   const executeDelete = async (record: PurchaseInvoice) => {
@@ -1215,6 +1224,9 @@ const PurchaseInvoiceList: React.FC = () => {
             selectedRowKeys={selectedRowKeys}
             buttonText={t('common.submit')}
             menuItems={purchaseInvoiceToolbarAuditMenus.submitItems}
+            documentCommitAndSubmitReview={
+              purchaseInvoiceToolbarAuditMenus.documentCommitAndSubmitReview
+            }
           />,
           <UniBatchMenuButton
             key="purchase-invoice-audit"
@@ -1517,19 +1529,19 @@ const PurchaseInvoiceList: React.FC = () => {
                     render: (v: number) => formatPullMoney(v),
                   },
                   {
-                    title: t('app.kuaicaiwu.invoice.line.amount'),
-                    dataIndex: 'amount',
-                    width: 120,
-                    align: 'right',
-                    render: (v: number) => formatPullMoney(v),
-                  },
-                  {
                     title: t('app.kuaicaiwu.invoice.line.taxRate'),
                     dataIndex: 'tax_rate',
                     width: 72,
                     align: 'right',
                     render: (v: number | undefined) =>
                       v != null && Number.isFinite(Number(v)) ? `${Number(v)}%` : '',
+                  },
+                  {
+                    title: t('app.kuaicaiwu.invoice.line.amount'),
+                    dataIndex: 'amount',
+                    width: 120,
+                    align: 'right',
+                    render: (v: number) => formatPullMoney(v),
                   },
                   {
                     title: t('app.kuaicaiwu.invoice.line.taxAmount'),

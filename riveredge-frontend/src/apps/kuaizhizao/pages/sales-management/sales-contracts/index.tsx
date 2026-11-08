@@ -154,6 +154,7 @@ import {
   pickCapability,
   runCapabilityBatchLoop,
   useAuditBatchRunner,
+  withDocumentSubmitCombinedItem,
   type AuditBatchAction,
   type UniBatchMenuItem,
 } from '../../../../../components/uni-batch';
@@ -1983,27 +1984,42 @@ const SalesContractsPage: React.FC = () => {
       (row.audit?.allowed_actions ?? []).includes('submit_review'),
     );
     const canSubmitReview = contractPerms.canAction?.('submit') ?? false;
+    const submitRows = selectedContractsForBatch.filter((row) => capOn(row, 'submit'));
+    const submitMenuItem = item('submit', 'submit', t('common.submit'), 'submit', submitRows);
+    const submitDisabled = Boolean(submitMenuItem.disabled);
     return {
-      submit: [
-        item('submit', 'submit', t('common.submit'), 'submit', selectedContractsForBatch.filter((row) => capOn(row, 'submit'))),
-        item('withdraw-submit', 'withdraw', t('app.kuaizhizao.salesContract.toolbar.withdrawSubmit'), 'withdraw_submit', submittedRows),
+      submit: withDocumentSubmitCombinedItem(
+        [
+          submitMenuItem,
+          item('withdraw-submit', 'withdraw', t('app.kuaizhizao.salesContract.toolbar.withdrawSubmit'), 'withdraw_submit', submittedRows),
+          {
+            key: 'submit-review',
+            label: t('app.kuaizhizao.salesContract.toolbar.submitReview'),
+            disabled: selectedContractsForBatch.length > 0 && !(canSubmitReview && submitReviewRows.length > 0),
+            onClick: (keys: React.Key[]) => runCapabilityBatchLoop({
+              keys,
+              records: submitReviewRows,
+              capabilityKey: 'submit_review',
+              permAllowed: canSubmitReview,
+              notAllowedMessage: t('app.kuaizhizao.salesContract.toolbar.submitReviewNotAllowed'),
+              onRun: (id) => salesContractApi.submitForReview(id),
+              message: messageApi,
+              t,
+              onSuccess: handleContractAuditBatchSuccess,
+            }),
+          },
+        ],
         {
-          key: 'submit-review',
-          label: t('app.kuaizhizao.salesContract.toolbar.submitReview'),
-          disabled: selectedContractsForBatch.length > 0 && !(canSubmitReview && submitReviewRows.length > 0),
-          onClick: (keys: React.Key[]) => runCapabilityBatchLoop({
-            keys,
-            records: submitReviewRows,
-            capabilityKey: 'submit_review',
-            permAllowed: canSubmitReview,
-            notAllowedMessage: t('app.kuaizhizao.salesContract.toolbar.submitReviewNotAllowed'),
-            onRun: (id) => salesContractApi.submitForReview(id),
-            message: messageApi,
-            t,
-            onSuccess: handleContractAuditBatchSuccess,
-          }),
+          t,
+          message: messageApi,
+          disabled: submitDisabled,
+          commitRecords: submitRows,
+          permAllowed: canSubmitReview,
+          commit: (id) => salesContractApi.submit(id),
+          submitReview: (id) => salesContractApi.submitForReview(id),
+          onSuccess: handleContractAuditBatchSuccess,
         },
-      ] satisfies UniBatchMenuItem[],
+      ),
       audit: [
         item('approve', 'approve', t('components.uniAction.audit'), 'approve', selectedContractsForBatch.filter((row) => capOn(row, 'approve'))),
         item('withdraw-review', 'withdraw', t('app.kuaizhizao.salesContract.toolbar.withdrawReview'), 'withdraw_submit', pendingRows),

@@ -241,8 +241,8 @@ export const GLOBAL_DOC_LIST_FIELD_RANK = {
   /**
    * 检验四单据列表段位（以来料检验为准，四页共用同一 map，勿页面浅覆盖）：
    * inspection_code → quality_inspection_material → supplierReceipt / quality_inspection_partner_stacked
-   * → quality_inspection_kind → 数量类 → quality_inspection_extra → downstream_push_progress
-   * → inspector_name → notes（余量列）→ lifecycle
+   * → quality_inspection_kind → 数量类 → quality_inspection_extra
+   * → inspector_name → notes（余量列）→ downstream_push_progress（紧挨更新时间前）→ lifecycle
    *
    * 不良处理：code → nc_source_inspection → operation_work_order_stacked → nc_material_stacked
    * → nc_defect_type → disposition → defect_quantity → defect_reason → 降级/回用关联 → lifecycle → action
@@ -582,7 +582,8 @@ export const GLOBAL_DOC_LIST_FIELD_RANK = {
   supplier_eval_template_version: 20.6,
   supplier_eval_grade_version: 20.7,
   supplier_eval_clause_count: 30.08,
-  supplier_eval_plan_progress: 32.1,
+  /** 供应商评审计划进度：与全局进度段一致，紧挨更新时间之前 */
+  supplier_eval_plan_progress: 91.69,
   supplier_eval_score: 34.1,
   supplier_eval_grade: 34.2,
   supplier_eval_env_material: 21.1,
@@ -838,27 +839,28 @@ export const GLOBAL_DOC_LIST_FIELD_RANK = {
   /** 异常单据：建议动作 */
   suggested_action: 50,
 
-  // —— 50 下推 / 进度（工单委外：须在 issued_quantity 34.5 之后）——
-  work_order_push_progress: 50,
-  order_push_progress: 50,
-  downstream_push_progress: 50,
-  computation_push_progress: 50,
-  /** 发货/收货通知：出库转单 / 入库转单，紧挨关联单号之后、下推进度之前 */
+  /** 发货/收货通知：出库转单 / 入库转单，紧挨关联单号之后 */
   shipment_outbound_conversion: 13,
   receipt_inbound_conversion: 13,
-  outbound_push_progress: 50,
-  inbound_push_progress: 50,
-  /** 轻财务应收：收款下推 / 开票下推 */
-  receipt_push_progress: 50.05,
-  invoice_push_progress: 50.1,
-  /** 轻财务应付：付款下推 */
-  payment_push_progress: 50.06,
-  delivery_progress: 51,
-  receipt_progress: 51,
-  /** 交付项目：当前节点 → 整体进度 → 节点进度（余量列） */
+  /** 交付项目：当前节点 → 节点进度（余量）；整体进度见 progress_percent（紧挨更新时间前） */
   current_node_name: 51.2,
-  progress_percent: 51.5,
   nodes: 52,
+
+  // —— 91.7 下推 / 进度（紧挨 updated_at=92 之前；勿插回数量/日期中段）——
+  work_order_push_progress: 91.7,
+  order_push_progress: 91.7,
+  downstream_push_progress: 91.7,
+  computation_push_progress: 91.7,
+  outbound_push_progress: 91.7,
+  inbound_push_progress: 91.7,
+  /** 轻财务应收：收款下推 / 开票下推 */
+  receipt_push_progress: 91.71,
+  /** 轻财务应付：付款下推 */
+  payment_push_progress: 91.72,
+  invoice_push_progress: 91.73,
+  delivery_progress: 91.8,
+  receipt_progress: 91.8,
+  progress_percent: 91.85,
 
   // —— 60 时间相关 ——
   order_date: 60,
@@ -1044,9 +1046,11 @@ export const SALES_DOC_LIST_FIELD_RANK = GLOBAL_DOC_LIST_FIELD_RANK
  * - 20 产品 / 物料（品种）
  * - 25 类型类（周期/类型等行上带回）
  * - 30–39 数量 / 价税 / 已交未交
- * - 50–59 行下推 / 进度
  * - 60–69 时间
- * - 88–94 更新时间 / 审核 / 生命周期 / 操作
+ * - 76–80 责任人 / 备注
+ * - 88–91.4 审核 / 生命周期
+ * - 91.7 行进度（与列表一致，紧挨 updated_at）
+ * - 92–94 更新时间 / 操作
  */
 export const GLOBAL_DOC_DETAIL_TABLE_FIELD_RANK = {
   // 单据标识
@@ -1069,7 +1073,7 @@ export const GLOBAL_DOC_DETAIL_TABLE_FIELD_RANK = {
   // 类型类
   forecast_period: 25,
   forecast_type: 25.2,
-  // 数量 / 金额
+  // 数量 / 金额（与列表同段；显式 key 须单独登记，normalizeFieldKey 优先 key）
   quote_quantity: 30,
   required_quantity: 30,
   contract_quantity: 30,
@@ -1078,20 +1082,17 @@ export const GLOBAL_DOC_DETAIL_TABLE_FIELD_RANK = {
   quantity: 30,
   unit_price: 31,
   unitPrice: 31,
+  suggested_unit_price: 31,
   tax_rate: 32,
   total_amount: 33,
   item_amount: 33,
   total_price: 33,
+  line_amount: 33,
   delivered_quantity: 34,
   received_quantity: 34,
   remaining_quantity: 35,
   outstanding_quantity: 35,
   bom_check: 36,
-  // 行下推 / 进度
-  line_push_progress: 50,
-  line_delivery_progress: 51,
-  line_release_progress: 52,
-  line_receipt_progress: 53,
   // 时间
   quotation_date: 60,
   contract_date: 60,
@@ -1102,15 +1103,23 @@ export const GLOBAL_DOC_DETAIL_TABLE_FIELD_RANK = {
   quote_deadline: 63,
   partnerMaterialCode: 79.6,
   partnerMaterialName: 79.8,
+  applicant_name: 76.7,
+  department_name: 77.15,
   notes: 80,
   remark: 80,
   remarks: 80,
-  // 系统尾部
-  updated_at: 88,
+  // 系统尾部（与 GLOBAL_DOC_LIST_FIELD_RANK 对齐：审核 → 生命周期 → 进度 → 更新时间 → 操作）
   audit_phase: 89,
   lifecycle_stage: 90,
+  lifecycle: 91,
   status: 91,
+  line_push_progress: 91.7,
+  line_delivery_progress: 91.75,
+  line_release_progress: 91.76,
+  line_receipt_progress: 91.77,
+  updated_at: 92,
   action: 94,
+  option: 94,
 } satisfies FieldRankMap
 
 export function alignProColumns<T extends Record<string, unknown>>(

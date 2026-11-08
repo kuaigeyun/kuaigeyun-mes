@@ -297,24 +297,14 @@ class SalesForecastService(AppBaseService[SalesForecast]):
                     )
                 await self._hydrate_forecast_item_snapshots(tenant_id, created_items)
 
-            # 与提交流程一致：蓝图配置无需审核时，创建后自动审核通过。
-            # 不再自动联动需求池（Demand），避免形成「预测→需求计划」隐式链路。
-            from infra.services.business_config_service import BusinessConfigService
+            # 保存只落草稿；提交 / 提交审核由 commit_forecast / submit_forecast_for_review 负责。
             from apps.kuaizhizao.constants import DocumentStatus, ReviewStatus
-            config_service = BusinessConfigService()
-            audit_required = await config_service.check_audit_required(tenant_id, "sales_forecast")
-            if not audit_required and str(getattr(forecast, "status", "") or "").strip() in ("草稿", "DRAFT"):
-                await SalesForecast.filter(tenant_id=tenant_id, id=forecast.id).update(
-                    status=DocumentStatus.AUDITED.value,
-                    review_status=ReviewStatus.APPROVED.value,
-                    **(await self._audit_update_fields(created_by)),
-                )
-                await self._try_auto_push_forecast_to_computation(
-                    tenant_id=tenant_id,
-                    forecast_id=forecast.id,
-                    operator_id=created_by,
-                )
-                forecast = await SalesForecast.get(tenant_id=tenant_id, id=forecast.id)
+
+            await SalesForecast.filter(tenant_id=tenant_id, id=forecast.id).update(
+                status=DocumentStatus.DRAFT.value,
+                review_status=ReviewStatus.DRAFT.value,
+            )
+            forecast = await SalesForecast.get(tenant_id=tenant_id, id=forecast.id)
 
             demand = await self._get_linked_demand_for_forecast(tenant_id, forecast.id)
             resp = SalesForecastResponse.model_validate(forecast)
@@ -918,7 +908,7 @@ class SalesForecastService(AppBaseService[SalesForecast]):
             )
             await SalesForecast.filter(tenant_id=tenant_id, id=forecast_id).update(
                 status=DocumentStatus.DRAFT.value,
-                review_status=ReviewStatus.PENDING.value,
+                review_status=ReviewStatus.DRAFT.value,
                 reviewer_id=None,
                 reviewer_name=None,
                 review_time=None,
@@ -969,39 +959,72 @@ class SalesForecastService(AppBaseService[SalesForecast]):
         await self._hydrate_forecast_item_snapshots(tenant_id, item_list)
         return [self._forecast_item_to_response(item) for item in item_list]
 
-    async def submit_forecast(self, tenant_id: int, forecast_id: int, submitted_by: int) -> SalesForecastResponse:
-        """
-        提交销售预测
-        
-        将草稿状态的销售预测提交为待审核状态
-        
-        Args:
-            tenant_id: 租户ID
-            forecast_id: 销售预测ID
-            submitted_by: 提交人ID
-            
-        Returns:
-            SalesForecastResponse: 更新后的销售预测
-            
-        Raises:
-            NotFoundError: 销售预测不存在
-            BusinessLogicError: 销售预测状态不是草稿
-        """
-        from apps.kuaizhizao.constants import DocumentStatus, ReviewStatus
+    async def commit_forecast(
+        self, tenant_id: int, forecast_id: int, submitted_by: int
+    ) -> SalesForecastResponse:
+        """草稿或已驳回 → 已提交。不启动审批。"""
+        from apps.kuaizhizao.constants import DocumentStatus, ReviewStatus, is_submitted_status
 
         forecast_row = await SalesForecast.get_or_none(
             tenant_id=tenant_id, id=forecast_id, deleted_at__isnull=True
         )
         if not forecast_row:
             raise NotFoundError(f"销售预测不存在: {forecast_id}")
+        if is_submitted_status(str(forecast_row.status or "")):
+            return await self.get_sales_forecast_by_id(tenant_id, forecast_id)
         assert_sales_forecast_capability(forecast_row, "submit")
+        await SalesForecast.filter(tenant_id=tenant_id, id=forecast_id).update(
+            status=DocumentStatus.SUBMITTED.value,
+            review_status=ReviewStatus.DRAFT.value,
+            reviewer_id=None,
+            reviewer_name=None,
+            review_time=None,
+            review_remarks=None,
+            **(await self._audit_update_fields(submitted_by)),
+        )
+        return await self.get_sales_forecast_by_id(tenant_id, forecast_id)
 
+    async def submit_forecast_for_review(
+        self, tenant_id: int, forecast_id: int, submitted_by: int
+    ) -> SalesForecastResponse:
+        """已提交 → 待审核，或未开审核时直接已确认。"""
+        from apps.kuaizhizao.constants import is_submitted_status
+
+        forecast_row = await SalesForecast.get_or_none(
+            tenant_id=tenant_id, id=forecast_id, deleted_at__isnull=True
+        )
+        if not forecast_row:
+            raise NotFoundError(f"销售预测不存在: {forecast_id}")
+        if not is_submitted_status(str(forecast_row.status or "")):
+            raise BusinessLogicError("请先提交销售预测，再提交审核")
+        return await self._enter_forecast_review(tenant_id, forecast_row, submitted_by)
+
+    async def submit_forecast(self, tenant_id: int, forecast_id: int, submitted_by: int) -> SalesForecastResponse:
+        """内部一次性提交审核。页面提交走 commit_forecast。"""
+        forecast_row = await SalesForecast.get_or_none(
+            tenant_id=tenant_id, id=forecast_id, deleted_at__isnull=True
+        )
+        if not forecast_row:
+            raise NotFoundError(f"销售预测不存在: {forecast_id}")
+        assert_sales_forecast_capability(forecast_row, "submit")
+        return await self._enter_forecast_review(tenant_id, forecast_row, submitted_by)
+
+    async def _enter_forecast_review(
+        self,
+        tenant_id: int,
+        forecast_row: SalesForecast,
+        submitted_by: int,
+    ) -> SalesForecastResponse:
+        from apps.kuaizhizao.constants import DocumentStatus, ReviewStatus
+
+        forecast_id = int(forecast_row.id)
         approval_instance = None
         async with in_transaction():
-            # 检查业务配置：若无需审核，则提交后直接设为已审核（考虑中小企业实情）
             from infra.services.business_config_service import BusinessConfigService
-            config_service = BusinessConfigService()
-            audit_required = await config_service.check_audit_required(tenant_id, "sales_forecast")
+
+            audit_required = await BusinessConfigService().check_audit_required(
+                tenant_id, "sales_forecast"
+            )
 
             if not audit_required:
                 await SalesForecast.filter(tenant_id=tenant_id, id=forecast_id).update(
@@ -1009,7 +1032,6 @@ class SalesForecastService(AppBaseService[SalesForecast]):
                     review_status=ReviewStatus.APPROVED.value,
                     **(await self._audit_update_fields(submitted_by)),
                 )
-                # 无需审核时不再自动创建 Demand，保持链路为「销售预测→需求计算（显式下推）」。
                 await self._try_auto_push_forecast_to_computation(
                     tenant_id=tenant_id,
                     forecast_id=forecast_id,
@@ -1023,7 +1045,7 @@ class SalesForecastService(AppBaseService[SalesForecast]):
                     user_id=submitted_by,
                     node_key="sales_forecast",
                     entity_type="sales_forecast",
-                    entity_id=int(forecast_row.id),
+                    entity_id=forecast_id,
                     entity_uuid=str(forecast_row.uuid),
                     title=f"销售预测审批: {forecast_row.forecast_code}",
                     content=f"预测名称: {forecast_row.forecast_name or forecast_row.forecast_code}",
@@ -1053,8 +1075,8 @@ class SalesForecastService(AppBaseService[SalesForecast]):
         forecast_id: int,
         withdrawn_by: int,
     ) -> SalesForecastResponse:
-        """撤回提交：待审核 → 草稿（提交人撤回，非反审核）"""
-        from apps.kuaizhizao.constants import DocumentStatus, ReviewStatus
+        """已提交撤销为草稿；待审核撤回为已提交。"""
+        from apps.kuaizhizao.constants import DocumentStatus, ReviewStatus, is_submitted_status
 
         forecast_row = await SalesForecast.get_or_none(
             tenant_id=tenant_id, id=forecast_id, deleted_at__isnull=True
@@ -1062,6 +1084,18 @@ class SalesForecastService(AppBaseService[SalesForecast]):
         if not forecast_row:
             raise NotFoundError(f"销售预测不存在: {forecast_id}")
         assert_sales_forecast_capability(forecast_row, "withdraw_submit")
+
+        if is_submitted_status(str(forecast_row.status or "")):
+            await SalesForecast.filter(tenant_id=tenant_id, id=forecast_id).update(
+                status=DocumentStatus.DRAFT.value,
+                review_status=ReviewStatus.DRAFT.value,
+                reviewer_id=None,
+                reviewer_name=None,
+                review_time=None,
+                review_remarks=None,
+                **(await self._audit_update_fields(withdrawn_by)),
+            )
+            return await self.get_sales_forecast_by_id(tenant_id, forecast_id)
 
         try:
             from core.services.approval.approval_instance_service import ApprovalInstanceService
@@ -1073,11 +1107,12 @@ class SalesForecastService(AppBaseService[SalesForecast]):
                 operator_id=withdrawn_by,
             )
         except Exception as e:
-            logger.warning("取消销售预测审批流程失败或无需取消: {}", e)
+            logger.exception("取消销售预测审批流程失败 forecast_id={}: {}", forecast_id, e)
+            raise BusinessLogicError("撤回失败：无法取消审批流程，请重试") from e
 
         await SalesForecast.filter(tenant_id=tenant_id, id=forecast_id).update(
-            status=DocumentStatus.DRAFT.value,
-            review_status=ReviewStatus.PENDING.value,
+            status=DocumentStatus.SUBMITTED.value,
+            review_status=ReviewStatus.DRAFT.value,
             reviewer_id=None,
             reviewer_name=None,
             review_time=None,

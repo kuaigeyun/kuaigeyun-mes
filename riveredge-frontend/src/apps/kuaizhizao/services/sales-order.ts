@@ -456,10 +456,17 @@ export async function patchSalesOrderAttachments(
 }
 
 /**
- * 提交销售订单
+ * 提交销售订单（草稿/已驳回 → 已提交）
  */
 export async function submitSalesOrder(id: number): Promise<SalesOrder> {
   return apiRequest<SalesOrder>(`/apps/kuaizhizao/sales-orders/${id}/submit`, {
+    method: 'POST',
+  });
+}
+
+/** 提交审核（已提交 → 待审核，或免审已确认） */
+export async function submitSalesOrderForReview(id: number): Promise<SalesOrder> {
+  return apiRequest<SalesOrder>(`/core/uni-audit/sales_order/${id}/submit_review`, {
     method: 'POST',
   });
 }

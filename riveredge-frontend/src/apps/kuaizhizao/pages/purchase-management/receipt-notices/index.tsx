@@ -45,6 +45,7 @@ import {
   UniCapabilityBatchButton,
   pickCapability,
   runCapabilityBatchLoop,
+  withDocumentSubmitCombinedItem,
   type UniBatchMenuItem,
 } from '../../../../../components/uni-batch';
 import { isPendingReviewStatus } from '../../../constants/documentStatus';
@@ -365,35 +366,48 @@ const ReceiptNoticesPage: React.FC = () => {
     const canApprove = receiptNoticePerms.canAction?.('approve') ?? false;
     const canRevoke = receiptNoticePerms.canAction?.('revoke') ?? false;
     const hasSelection = rows.length > 0;
-    const submitItems: UniBatchMenuItem[] = [
+    const submitDisabled = hasSelection && !(canSubmit && submitRows.length > 0);
+    const submitItems: UniBatchMenuItem[] = withDocumentSubmitCombinedItem(
+      [
+        {
+          key: 'submit',
+          label: t('common.submit'),
+          disabled: submitDisabled,
+          onClick: (keys) => run(keys, submitRows, 'submit', canSubmit, (id) => receiptNoticeApi.commit(id)),
+        },
+        {
+          key: 'withdraw-submit',
+          label: t('app.kuaizhizao.receiptNotice.toolbar.withdrawSubmit'),
+          disabled: hasSelection && committedRows.length === 0,
+          onClick: (keys) =>
+            run(keys, committedRows, 'withdraw_submit', canSubmit, (id) => receiptNoticeApi.withdrawSubmit(id)),
+        },
+        {
+          key: 'submit-review',
+          label: t('app.kuaizhizao.receiptNotice.toolbar.submitReview'),
+          disabled: hasSelection && !(canSubmit && reviewRows.length > 0),
+          onClick: (keys) =>
+            run(
+              keys,
+              reviewRows,
+              'submit_review',
+              canSubmit,
+              (id) => receiptNoticeApi.submitForReview(id),
+              t('app.kuaizhizao.receiptNotice.toolbar.submitReviewNotAllowed'),
+            ),
+        },
+      ],
       {
-        key: 'submit',
-        label: t('common.submit'),
-        disabled: hasSelection && !(canSubmit && submitRows.length > 0),
-        onClick: (keys) => run(keys, submitRows, 'submit', canSubmit, (id) => receiptNoticeApi.commit(id)),
+        t,
+        message: messageApi,
+        disabled: submitDisabled,
+        commitRecords: submitRows,
+        permAllowed: canSubmit,
+        commit: (id) => receiptNoticeApi.commit(id),
+        submitReview: (id) => receiptNoticeApi.submitForReview(id),
+        onSuccess: reload,
       },
-      {
-        key: 'withdraw-submit',
-        label: t('app.kuaizhizao.receiptNotice.toolbar.withdrawSubmit'),
-        disabled: hasSelection && committedRows.length === 0,
-        onClick: (keys) =>
-          run(keys, committedRows, 'withdraw_submit', canSubmit, (id) => receiptNoticeApi.withdrawSubmit(id)),
-      },
-      {
-        key: 'submit-review',
-        label: t('app.kuaizhizao.receiptNotice.toolbar.submitReview'),
-        disabled: hasSelection && !(canSubmit && reviewRows.length > 0),
-        onClick: (keys) =>
-          run(
-            keys,
-            reviewRows,
-            'submit_review',
-            canSubmit,
-            (id) => receiptNoticeApi.submitForReview(id),
-            t('app.kuaizhizao.receiptNotice.toolbar.submitReviewNotAllowed'),
-          ),
-      },
-    ];
+    );
     const auditItems: UniBatchMenuItem[] = [
       {
         key: 'approve',

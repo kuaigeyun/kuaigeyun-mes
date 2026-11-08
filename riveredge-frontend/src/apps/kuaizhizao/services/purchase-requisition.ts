@@ -39,6 +39,9 @@ export interface PurchaseRequisitionItem {
   material_spec?: string;
   unit?: string;
   quantity?: number;
+  aux_quantity?: number | null;
+  aux_unit?: string | null;
+  unit_conversion_rate?: number | null;
   suggested_unit_price?: number;
   required_date?: string;
   supplier_id?: number;

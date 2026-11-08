@@ -98,6 +98,7 @@ import {
   UniCapabilityBatchButton,
   pickCapability,
   runCapabilityBatchLoop,
+  withDocumentSubmitCombinedItem,
   type UniBatchMenuItem,
 } from '../../../../../components/uni-batch'
 import {
@@ -2119,35 +2120,48 @@ const WorkOrdersPage: React.FC = () => {
     const canApprove = workOrderPerms.canAction?.('approve') ?? false
     const canRevoke = workOrderPerms.canAction?.('revoke') ?? false
     const none = selectedWorkOrdersForBatch.length > 0
-    const submitItems: UniBatchMenuItem[] = [
+    const submitDisabled = none && !(canSubmit && submitRows.length > 0)
+    const submitItems: UniBatchMenuItem[] = withDocumentSubmitCombinedItem(
+      [
+        {
+          key: 'submit',
+          label: t('common.submit'),
+          disabled: submitDisabled,
+          onClick: (keys) => run(keys, submitRows, 'submit', canSubmit, (id) => workOrderApi.commit(id)),
+        },
+        {
+          key: 'withdraw-submit',
+          label: t('app.kuaizhizao.workOrder.toolbar.withdrawSubmit'),
+          disabled: none && committedRows.length === 0,
+          onClick: (keys) =>
+            run(keys, committedRows, 'withdraw_submit', canSubmit, (id) => workOrderApi.withdrawSubmit(id)),
+        },
+        {
+          key: 'submit-review',
+          label: t('app.kuaizhizao.workOrder.toolbar.submitReview'),
+          disabled: none && !(canSubmit && reviewRows.length > 0),
+          onClick: (keys) =>
+            run(
+              keys,
+              reviewRows,
+              'submit_review',
+              canSubmit,
+              (id) => workOrderApi.submitForReview(id),
+              t('app.kuaizhizao.workOrder.toolbar.submitReviewNotAllowed'),
+            ),
+        },
+      ],
       {
-        key: 'submit',
-        label: t('common.submit'),
-        disabled: none && !(canSubmit && submitRows.length > 0),
-        onClick: (keys) => run(keys, submitRows, 'submit', canSubmit, (id) => workOrderApi.commit(id)),
+        t,
+        message: messageApi,
+        disabled: submitDisabled,
+        commitRecords: submitRows,
+        permAllowed: canSubmit,
+        commit: (id) => workOrderApi.commit(id),
+        submitReview: (id) => workOrderApi.submitForReview(id),
+        onSuccess: reload,
       },
-      {
-        key: 'withdraw-submit',
-        label: t('app.kuaizhizao.workOrder.toolbar.withdrawSubmit'),
-        disabled: none && committedRows.length === 0,
-        onClick: (keys) =>
-          run(keys, committedRows, 'withdraw_submit', canSubmit, (id) => workOrderApi.withdrawSubmit(id)),
-      },
-      {
-        key: 'submit-review',
-        label: t('app.kuaizhizao.workOrder.toolbar.submitReview'),
-        disabled: none && !(canSubmit && reviewRows.length > 0),
-        onClick: (keys) =>
-          run(
-            keys,
-            reviewRows,
-            'submit_review',
-            canSubmit,
-            (id) => workOrderApi.submitForReview(id),
-            t('app.kuaizhizao.workOrder.toolbar.submitReviewNotAllowed'),
-          ),
-      },
-    ]
+    )
     const auditItems: UniBatchMenuItem[] = [
       {
         key: 'approve',

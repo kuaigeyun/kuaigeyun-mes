@@ -30,6 +30,7 @@ import {
   pickCapability,
   runCapabilityBatchLoop,
   useAuditBatchRunner,
+  withDocumentSubmitCombinedItem,
   type AuditBatchAction,
   type UniBatchMenuItem,
 } from '../../../../../components/uni-batch';
@@ -321,27 +322,42 @@ const PurchaseInquiriesPage: React.FC = () => {
       (row.audit?.allowed_actions ?? []).includes('submit_review'),
     );
     const canSubmitReview = purchaseInquiryPerms.canAction?.('submit') ?? false;
+    const submitRows = selectedInquiriesForBatch.filter((row) => capOn(row, 'submit'));
+    const submitMenuItem = item('submit', 'submit', t('common.submit'), 'submit', submitRows);
+    const submitDisabled = Boolean(submitMenuItem.disabled);
     return {
-      submit: [
-        item('submit', 'submit', t('common.submit'), 'submit', selectedInquiriesForBatch.filter((row) => capOn(row, 'submit'))),
-        item('withdraw-submit', 'withdraw', t('app.kuaizhizao.purchaseInquiry.toolbar.withdrawSubmit'), 'withdraw_submit', submittedRows),
+      submit: withDocumentSubmitCombinedItem(
+        [
+          submitMenuItem,
+          item('withdraw-submit', 'withdraw', t('app.kuaizhizao.purchaseInquiry.toolbar.withdrawSubmit'), 'withdraw_submit', submittedRows),
+          {
+            key: 'submit-review',
+            label: t('app.kuaizhizao.purchaseInquiry.toolbar.submitReview'),
+            disabled: selectedInquiriesForBatch.length > 0 && !(canSubmitReview && submitReviewRows.length > 0),
+            onClick: (keys: React.Key[]) => runCapabilityBatchLoop({
+              keys,
+              records: submitReviewRows,
+              capabilityKey: 'submit_review',
+              permAllowed: canSubmitReview,
+              notAllowedMessage: t('app.kuaizhizao.purchaseInquiry.toolbar.submitReviewNotAllowed'),
+              onRun: (id) => submitPurchaseInquiryForReview(id),
+              message,
+              t,
+              onSuccess: handlePurchaseInquiryAuditBatchSuccess,
+            }),
+          },
+        ],
         {
-          key: 'submit-review',
-          label: t('app.kuaizhizao.purchaseInquiry.toolbar.submitReview'),
-          disabled: selectedInquiriesForBatch.length > 0 && !(canSubmitReview && submitReviewRows.length > 0),
-          onClick: (keys: React.Key[]) => runCapabilityBatchLoop({
-            keys,
-            records: submitReviewRows,
-            capabilityKey: 'submit_review',
-            permAllowed: canSubmitReview,
-            notAllowedMessage: t('app.kuaizhizao.purchaseInquiry.toolbar.submitReviewNotAllowed'),
-            onRun: (id) => submitPurchaseInquiryForReview(id),
-            message,
-            t,
-            onSuccess: handlePurchaseInquiryAuditBatchSuccess,
-          }),
+          t,
+          message,
+          disabled: submitDisabled,
+          commitRecords: submitRows,
+          permAllowed: canSubmitReview,
+          commit: (id) => submitPurchaseInquiry(id),
+          submitReview: (id) => submitPurchaseInquiryForReview(id),
+          onSuccess: handlePurchaseInquiryAuditBatchSuccess,
         },
-      ] satisfies UniBatchMenuItem[],
+      ),
       audit: [
         item('approve', 'approve', t('components.uniAction.audit'), 'approve', selectedInquiriesForBatch.filter((row) => capOn(row, 'approve'))),
         item('withdraw-review', 'withdraw', t('app.kuaizhizao.purchaseInquiry.toolbar.withdrawReview'), 'withdraw_submit', pendingRows),

@@ -27,7 +27,8 @@ export function resolveSupplierDefaultTaxRatePercent(supplier: SupplierTaxRateSo
       supplier.taxRate ??
       supplier.tax_rate,
   );
-  if (Number.isFinite(explicit) && explicit >= 0 && explicit <= 100) {
+  // 0 / 空视为未设置，回落组织默认 13%（与价本→物料→13% 链一致）
+  if (Number.isFinite(explicit) && explicit > 0 && explicit <= 100) {
     return explicit;
   }
   return DEFAULT_PURCHASE_TAX_RATE_PERCENT;

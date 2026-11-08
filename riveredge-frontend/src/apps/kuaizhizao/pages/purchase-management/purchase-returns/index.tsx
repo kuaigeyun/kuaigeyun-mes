@@ -9,7 +9,7 @@
 
 import React, { useRef, useState, useMemo, useEffect, useCallback, lazy, Suspense } from 'react';
 import type { TFunction } from 'i18next';
-import { rowActionKind, rowActionLabelKeep, rowActionCreateRefund } from '../../../../../components/uni-action';
+import { rowActionKind, rowActionCreateRefund } from '../../../../../components/uni-action';
 import { ActionConfirmPopconfirm } from '../../../../../components/action-confirm';
 import { useInvalidateMenuBadgeCounts } from '../../../../../hooks/useInvalidateMenuBadgeCounts';
 import { useNavigate, useSearchParams } from 'react-router-dom';
@@ -59,6 +59,7 @@ import {
   UniBatchMenuButton,
   pickCapability,
   runCapabilityBatchLoop,
+  withDocumentSubmitCombinedItem,
   type UniBatchMenuItem,
 } from '../../../../../components/uni-batch';
 import { UniPullCreateToolbar } from '../../../../../components/uni-pull';
@@ -122,6 +123,13 @@ import { SimpleSparkline } from '../../../../../components';
 import { UniLifecycle, UniLifecycleStepper } from '../../../../../components/uni-lifecycle';
 import { DocumentTrackingTimelineBody, useDocumentTracking } from '../../../../../components/document-tracking-panel';
 import { WarehouseTraceBriefPrimaryActions } from '../../warehouse-management/WarehouseTraceBriefFooter';
+import OutboundBatchAllocationField from '../../warehouse-management/outbound/OutboundBatchAllocationField';
+import {
+  coerceBatchAllocationsDraft,
+  isValidOutboundBatchAllocations,
+  type OutboundBatchAllocation,
+} from '../../warehouse-management/outbound/outboundBatchAllocation';
+import type { InventoryPickOption } from '../../warehouse-management/outbound/outboundConfirmInventoryOptions';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { buildKuaizhizaoPullCreateMenuItems, resolveKuaizhizaoDocumentAction } from '../../../constants/documentActionRegistry';
@@ -454,6 +462,9 @@ const PurchaseReturnsPage: React.FC = () => {
     Array<{ value: number; label: string }>
   >([]);
   const [poPullLineBatch, setPoPullLineBatch] = useState<Record<number, string>>({});
+  const [poPullLineBatchAllocs, setPoPullLineBatchAllocs] = useState<
+    Record<number, OutboundBatchAllocation[]>
+  >({});
   const [prPullLineBatch, setPrPullLineBatch] = useState<Record<number, string>>({});
   const [prPullLineQty, setPrPullLineQty] = useState<Record<number, number>>({});
   const [prPullLineWh, setPrPullLineWh] = useState<Record<number, number>>({});
@@ -628,35 +639,48 @@ const PurchaseReturnsPage: React.FC = () => {
     const canApprove = purchaseReturnPerms.canAction?.('approve') ?? false;
     const canRevoke = purchaseReturnPerms.canAction?.('revoke') ?? false;
     const none = selectedReturnsForBatch.length > 0;
-    const submitItems: UniBatchMenuItem[] = [
+    const submitDisabled = none && !(canSubmit && submitRows.length > 0);
+    const submitItems: UniBatchMenuItem[] = withDocumentSubmitCombinedItem(
+      [
+        {
+          key: 'submit',
+          label: t('common.submit'),
+          disabled: submitDisabled,
+          onClick: (keys) => run(keys, submitRows, 'submit', canSubmit, (id) => commitPurchaseReturn(id)),
+        },
+        {
+          key: 'withdraw-submit',
+          label: t('app.kuaizhizao.purchaseReturn.toolbar.withdrawSubmit'),
+          disabled: none && committedRows.length === 0,
+          onClick: (keys) =>
+            run(keys, committedRows, 'withdraw_submit', canSubmit, (id) => withdrawPurchaseReturn(id)),
+        },
+        {
+          key: 'submit-review',
+          label: t('app.kuaizhizao.purchaseReturn.toolbar.submitReview'),
+          disabled: none && !(canSubmit && reviewRows.length > 0),
+          onClick: (keys) =>
+            run(
+              keys,
+              reviewRows,
+              'submit_review',
+              canSubmit,
+              (id) => submitPurchaseReturnForReview(id),
+              t('app.kuaizhizao.purchaseReturn.toolbar.submitReviewNotAllowed'),
+            ),
+        },
+      ],
       {
-        key: 'submit',
-        label: t('common.submit'),
-        disabled: none && !(canSubmit && submitRows.length > 0),
-        onClick: (keys) => run(keys, submitRows, 'submit', canSubmit, (id) => commitPurchaseReturn(id)),
+        t,
+        message: messageApi,
+        disabled: submitDisabled,
+        commitRecords: submitRows,
+        permAllowed: canSubmit,
+        commit: (id) => commitPurchaseReturn(id),
+        submitReview: (id) => submitPurchaseReturnForReview(id),
+        onSuccess: reload,
       },
-      {
-        key: 'withdraw-submit',
-        label: t('app.kuaizhizao.purchaseReturn.toolbar.withdrawSubmit'),
-        disabled: none && committedRows.length === 0,
-        onClick: (keys) =>
-          run(keys, committedRows, 'withdraw_submit', canSubmit, (id) => withdrawPurchaseReturn(id)),
-      },
-      {
-        key: 'submit-review',
-        label: t('app.kuaizhizao.purchaseReturn.toolbar.submitReview'),
-        disabled: none && !(canSubmit && reviewRows.length > 0),
-        onClick: (keys) =>
-          run(
-            keys,
-            reviewRows,
-            'submit_review',
-            canSubmit,
-            (id) => submitPurchaseReturnForReview(id),
-            t('app.kuaizhizao.purchaseReturn.toolbar.submitReviewNotAllowed'),
-          ),
-      },
-    ];
+    );
     const auditItems: UniBatchMenuItem[] = [
       {
         key: 'approve',
@@ -900,16 +924,36 @@ const PurchaseReturnsPage: React.FC = () => {
       for (const row of selectedRows) {
         const id = Number(row.id);
         if (!(id > 0)) continue;
-        const batch =
-          String(poPullLineBatch[id] || row.suggested_batch_number || '').trim() || undefined;
-        if (row.requires_batch_number && !batch) {
-          messageApi.error(
-            t('app.kuaizhizao.purchaseReturn.pull.batchRequired', {
-              material: row.material_name || row.material_code || '-',
-            }),
-          );
-          return;
+        const remQty = Number(row.remaining_quantity ?? row.suggested_quantity ?? 0);
+        const pickOptions: InventoryPickOption[] = (row.available_batches || [])
+          .map((b) => {
+            const bn = String(b.batch_number || '').trim();
+            if (!bn) return null;
+            return {
+              value: bn,
+              label: bn,
+              quantity: Number(b.receipt_quantity ?? 0) || undefined,
+            } as InventoryPickOption;
+          })
+          .filter((x): x is InventoryPickOption => x != null);
+        const allocs =
+          poPullLineBatchAllocs[id] ??
+          coerceBatchAllocationsDraft(
+            poPullLineBatch[id] || row.suggested_batch_number,
+            remQty,
+          ) ??
+          [];
+        if (row.requires_batch_number || pickOptions.length > 0) {
+          if (!isValidOutboundBatchAllocations(allocs, pickOptions, remQty) || allocs.length !== 1) {
+            messageApi.error(
+              t('app.kuaizhizao.purchaseReturn.pull.batchRequired', {
+                material: row.material_name || row.material_code || '-',
+              }),
+            );
+            return;
+          }
         }
+        const batch = allocs.length === 1 ? allocs[0].batchNo : undefined;
         if (batch) lineBatches[id] = batch;
         const wh =
           poPullLineWh[id] ??
@@ -958,6 +1002,7 @@ const PurchaseReturnsPage: React.FC = () => {
         );
         pullFromPurchaseOrderQuery.closeModal();
         setPoPullLineBatch({});
+        setPoPullLineBatchAllocs({});
         setPoPullLineWh({});
         setPoPullBatchWarehouseId(undefined);
         invalidatePurchaseReturnStatistics();
@@ -1040,6 +1085,20 @@ const PurchaseReturnsPage: React.FC = () => {
           next[id] = suggested;
           changed = true;
         }
+      }
+      return changed ? next : prev;
+    });
+    setPoPullLineBatchAllocs((prev) => {
+      let changed = false;
+      const next = { ...prev };
+      for (const row of rows) {
+        const id = Number(row.id);
+        if (!(id > 0) || (next[id] && next[id].length)) continue;
+        const suggested = String(row.suggested_batch_number || '').trim();
+        if (!suggested) continue;
+        const remQty = Number(row.remaining_quantity ?? row.suggested_quantity ?? 0);
+        next[id] = [{ batchNo: suggested, quantity: remQty > 0 ? remQty : 0 }];
+        changed = true;
       }
       return changed ? next : prev;
     });
@@ -2224,50 +2283,6 @@ const PurchaseReturnsPage: React.FC = () => {
               </Button>
             );
           }
-          if (canShowPurchaseReturnConfirm(record, purchaseReturnPerms.canAction?.('execute') ?? false)) {
-            parts.push(
-              <ActionConfirmPopconfirm
-                key="c"
-                title={t('app.kuaizhizao.purchaseReturn.confirmTitle')}
-                description={t('app.kuaizhizao.purchaseReturn.confirmContent', {
-                  code: record.return_code,
-                })}
-                onConfirm={() => executeConfirm(record)}
-              >
-                <Button
-                  {...rowActionKind('execute')}
-                  {...rowActionLabelKeep()}
-                  type="link"
-                  size="small"
-                  icon={<CheckCircleOutlined />}
-                  onClick={(e) => e.stopPropagation()}
-                >
-                  {t('app.kuaizhizao.purchaseReturn.confirmReturn')}
-                </Button>
-              </ActionConfirmPopconfirm>,
-            );
-          }
-          if (record.capabilities?.withdraw?.allowed === true && (purchaseReturnPerms.canAction?.('revoke') ?? false)) {
-            parts.push(
-              <ActionConfirmPopconfirm
-                key="w"
-                title={t('app.kuaizhizao.purchaseReturn.withdrawTitle')}
-                description={t('app.kuaizhizao.purchaseReturn.withdrawContent', {
-                  code: record.return_code,
-                })}
-                onConfirm={() => executeWithdraw(record)}
-              >
-                <Button
-                  {...rowActionKind('revoke')}
-                  type="link"
-                  size="small"
-                  onClick={(e) => e.stopPropagation()}
-                >
-                  {t('app.kuaizhizao.purchaseReturn.withdrawConfirm')}
-                </Button>
-              </ActionConfirmPopconfirm>,
-            );
-          }
           if (isPurchaseReturnRefundEligible(record) && paymentRefundPerms.canCreate) {
             parts.push(
               <Button
@@ -2285,17 +2300,13 @@ const PurchaseReturnsPage: React.FC = () => {
       },
     ], SALES_DOC_LIST_FIELD_RANK),
     [
-      executeConfirm,
-      executeWithdraw,
       handleCreateRefund,
       handleDetail,
       handleEdit,
-      handlePurchaseReturnAuditSuccess,
       paymentRefundPerms.canCreate,
       purchaseReturnAuditColumn,
       purchaseReturnCustomFieldColumns,
       purchaseReturnLifecycleValueEnum,
-      purchaseReturnPerms.canAction,
       purchaseReturnPerms.canUpdate,
       purchaseReturnSupplierSearchOptions,
       t,
@@ -2518,17 +2529,29 @@ const PurchaseReturnsPage: React.FC = () => {
         title: t('app.kuaizhizao.purchaseReturn.import.batchNumber'),
         key: 'batch_number',
         dataIndex: 'suggested_batch_number',
-        width: 132,
+        width: 220,
         render: (_: unknown, record: PurchaseReturnPullLine) => {
-          const options = (record.available_batches || [])
-            .map((row) => String(row.batch_number || '').trim())
-            .filter(Boolean)
-            .map((batch) => ({ value: batch, label: batch }));
+          const pickOptions: InventoryPickOption[] = (record.available_batches || [])
+            .map((row) => {
+              const bn = String(row.batch_number || '').trim();
+              if (!bn) return null;
+              return {
+                value: bn,
+                label: bn,
+                quantity: Number(row.receipt_quantity ?? 0) || undefined,
+              } as InventoryPickOption;
+            })
+            .filter((x): x is InventoryPickOption => x != null);
+          const remQty = Number(record.remaining_quantity ?? record.suggested_quantity ?? 0);
           const current = poPullLineBatch[record.id] ?? record.suggested_batch_number ?? undefined;
-          if (!record.requires_batch_number && !options.length) {
+          const allocs =
+            poPullLineBatchAllocs[record.id] ??
+            coerceBatchAllocationsDraft(current, remQty) ??
+            [];
+          if (!record.requires_batch_number && !pickOptions.length) {
             return current || '-';
           }
-          if (!options.length) {
+          if (!pickOptions.length) {
             return (
               <Input
                 size="small"
@@ -2545,32 +2568,37 @@ const PurchaseReturnsPage: React.FC = () => {
                     else delete copy[record.id];
                     return copy;
                   });
+                  setPoPullLineBatchAllocs((prev) => {
+                    const copy = { ...prev };
+                    if (next) copy[record.id] = [{ batchNo: next, quantity: remQty }];
+                    else delete copy[record.id];
+                    return copy;
+                  });
                 }}
               />
             );
           }
+          const materialLabel = [record.material_code, record.material_name]
+            .filter(Boolean)
+            .join(' - ');
           return (
-            <Select
-              size="small"
-              allowClear={!record.requires_batch_number}
-              showSearch
-              optionFilterProp="label"
-              placeholder={t('app.kuaizhizao.purchaseReturn.pull.selectBatch')}
-              style={{ width: '100%' }}
-              value={current || undefined}
-              options={options}
-              status={record.requires_batch_number && !current ? 'error' : undefined}
-              onClick={(e) => e.stopPropagation()}
-              onChange={(value) => {
-                const next = String(value || '').trim();
-                setPoPullLineBatch((prev) => {
-                  const copy = { ...prev };
-                  if (next) copy[record.id] = next;
-                  else delete copy[record.id];
-                  return copy;
-                });
-              }}
-            />
+            <span onClick={(e) => e.stopPropagation()}>
+              <OutboundBatchAllocationField
+                value={allocs}
+                onChange={(next) => {
+                  setPoPullLineBatchAllocs((prev) => ({ ...prev, [record.id]: next }));
+                  setPoPullLineBatch((prev) => {
+                    const copy = { ...prev };
+                    if (next.length === 1) copy[record.id] = next[0].batchNo;
+                    else delete copy[record.id];
+                    return copy;
+                  });
+                }}
+                options={pickOptions}
+                totalQuantity={remQty}
+                materialLabel={materialLabel}
+              />
+            </span>
           );
         },
       },
@@ -2613,7 +2641,7 @@ const PurchaseReturnsPage: React.FC = () => {
           ),
       },
     ],
-    [t, i18n.language, poPullLineBatch, poPullLineWh, poPullWarehouseOptions],
+    [t, i18n.language, poPullLineBatch, poPullLineBatchAllocs, poPullLineWh, poPullWarehouseOptions],
   );
 
   const pullPurchaseReceiptColumns = useMemo<ProColumns<PurchaseReceiptReturnPullLine>[]>(
@@ -3616,38 +3644,6 @@ const PurchaseReturnsPage: React.FC = () => {
               />
               <DetailDrawerActions
                 items={[
-                  {
-                    key: 'confirm',
-                    visible: canShowPurchaseReturnConfirm(
-                      returnDetail,
-                      purchaseReturnPerms.canAction?.('execute') ?? false,
-                    ),
-                    render: () => (
-                      <ActionConfirmPopconfirm title={t('app.kuaizhizao.purchaseReturn.confirmTitle')} description={t('app.kuaizhizao.purchaseReturn.confirmContent', { code: returnDetail.return_code })} onConfirm={() => executeConfirm(returnDetail)}>
-              <Button
-                        {...rowActionKind('execute')}
-                        {...rowActionLabelKeep()}
-                        icon={<CheckCircleOutlined />}
-                        onClick={(e) => e.stopPropagation()}
-                      >
-                        {t('app.kuaizhizao.purchaseReturn.confirmReturn')}
-                      </Button>
-            </ActionConfirmPopconfirm>
-                    ),
-                  },
-                  {
-                    key: 'withdraw',
-                    visible:
-                      returnDetail.capabilities?.withdraw?.allowed === true &&
-                      (purchaseReturnPerms.canAction?.('revoke') ?? false),
-                    render: () => (
-                      <ActionConfirmPopconfirm title={t('app.kuaizhizao.purchaseReturn.withdrawTitle')} description={t('app.kuaizhizao.purchaseReturn.withdrawContent', { code: returnDetail.return_code })} onConfirm={() => executeWithdraw(returnDetail)}>
-              <Button {...rowActionKind('revoke')} onClick={(e) => e.stopPropagation()}>
-                        {t('app.kuaizhizao.purchaseReturn.withdrawConfirm')}
-                      </Button>
-            </ActionConfirmPopconfirm>
-                    ),
-                  },
                   {
                     key: 'edit',
                     visible: returnDetail.capabilities?.update?.allowed === true && purchaseReturnPerms.canUpdate,

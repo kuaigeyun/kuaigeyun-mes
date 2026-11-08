@@ -79,6 +79,7 @@ const STATUS_SEMANTIC_ALIASES: Record<string, DocumentStatusSemantic> = {
   registered: 'pending',
   assigned: 'pending',
   待核对: 'pending',
+  待确认: 'pending',
   部分转单: 'pending',
   PARTIAL_CONVERTED: 'pending',
   partial_converted: 'pending',

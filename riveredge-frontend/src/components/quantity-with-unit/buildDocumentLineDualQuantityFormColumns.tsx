@@ -35,11 +35,12 @@ export type DocumentLineDualQuantityPairColumnOptions = {
   quantityPrecision?: number;
   width?: number;
   columnSpread?: Record<string, unknown>;
+  /** 默认 true：单位贴主数量；有独立单位列时须显式 false */
   inlineUnitWithQuantity?: boolean;
   onAfterQuantityChange?: (rowIndex: number) => void;
 };
 
-/** 主数量、副数量两列。无副单位时副数量列仍显示。 */
+/** 主数量、副数量两列。无副单位时副数量列仍显示；默认单位贴主数量（与采购申请一致）。 */
 export function buildDocumentLineDualQuantityPairColumns(
   params: DocumentLineDualQuantityPairColumnOptions,
 ): Record<string, unknown>[] {
@@ -47,6 +48,7 @@ export function buildDocumentLineDualQuantityPairColumns(
   const width = params.width ?? DUAL_QUANTITY_COL_WIDTH;
   const scenario = params.scenario ?? 'purchase';
   const quantityPrecision = params.quantityPrecision ?? 4;
+  const inlineUnitWithQuantity = params.inlineUnitWithQuantity !== false;
 
   const makeColumn = (part: 'primary' | 'aux') => ({
     title: params.t(part === 'primary' ? 'common.primaryQuantity' : 'common.auxQuantity'),
@@ -76,7 +78,7 @@ export function buildDocumentLineDualQuantityPairColumns(
               scenario={scenario}
               quantityPrecision={quantityPrecision}
               materialId={materialId}
-              inlineUnitWithQuantity={params.inlineUnitWithQuantity}
+              inlineUnitWithQuantity={inlineUnitWithQuantity}
               onAfterQuantityChange={
                 params.onAfterQuantityChange
                   ? () => params.onAfterQuantityChange?.(index)
@@ -150,6 +152,7 @@ export function buildDocumentLineDualQuantityFormColumns(
       quantityPrecision: quantityDecimals,
       width: quantityWidth,
       columnSpread: { align: alignQuantity, ...params.quantityColumnSpread },
+      inlineUnitWithQuantity: false,
       onAfterQuantityChange: params.onAfterQuantityChange,
     }),
   ];

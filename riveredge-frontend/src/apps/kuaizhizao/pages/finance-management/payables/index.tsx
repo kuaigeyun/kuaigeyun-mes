@@ -29,6 +29,7 @@ import {
   UniBatchMenuButton,
   pickCapability,
   runCapabilityBatchLoop,
+  withDocumentSubmitCombinedItem,
   type UniBatchMenuItem,
 } from '../../../../../components/uni-batch';
 import { useResourcePermissions } from '../../../../../hooks/useResourcePermissions';
@@ -123,6 +124,7 @@ const PayableList: React.FC = () => {
     const createFormRef = useRef<ProFormInstance>(null);
     const [pullForm] = Form.useForm();
     const [createModalVisible, setCreateModalVisible] = useState(false);
+    const [createSeed, setCreateSeed] = useState<Record<string, unknown> | undefined>(undefined);
     const [editingRecord, setEditingRecord] = useState<Payable | null>(null);
     const [pullPreviewOpen, setPullPreviewOpen] = useState(false);
     const [pullPreviewLoading, setPullPreviewLoading] = useState(false);
@@ -203,34 +205,47 @@ const PayableList: React.FC = () => {
         const canApprove = payablePerms.canAction?.('approve') ?? false;
         const canRevoke = payablePerms.canAction?.('revoke') ?? false;
         const hasSelection = selectedRecordsForBatch.length > 0;
-        const submitItems: UniBatchMenuItem[] = [
+        const submitDisabled = hasSelection && !(canSubmit && submitRows.length > 0);
+        const submitItems: UniBatchMenuItem[] = withDocumentSubmitCombinedItem(
+            [
+                {
+                    key: 'submit',
+                    label: t('common.submit'),
+                    disabled: submitDisabled,
+                    onClick: () => run(submitRows, 'submit', canSubmit, (id) => payableService.commitPayable(id)),
+                },
+                {
+                    key: 'withdraw-submit',
+                    label: t(`${P}.toolbar.withdrawSubmit`),
+                    disabled: hasSelection && committedRows.length === 0,
+                    onClick: () =>
+                        run(committedRows, 'withdraw_submit', canSubmit, (id) => payableService.withdrawPayable(id)),
+                },
+                {
+                    key: 'submit-review',
+                    label: t(`${P}.toolbar.submitReview`),
+                    disabled: hasSelection && !(canSubmit && reviewRows.length > 0),
+                    onClick: () =>
+                        run(
+                            reviewRows,
+                            'submit_review',
+                            canSubmit,
+                            (id) => payableService.submitPayableForReview(id),
+                            t(`${P}.toolbar.submitReviewNotAllowed`),
+                        ),
+                },
+            ],
             {
-                key: 'submit',
-                label: t('common.submit'),
-                disabled: hasSelection && !(canSubmit && submitRows.length > 0),
-                onClick: () => run(submitRows, 'submit', canSubmit, (id) => payableService.commitPayable(id)),
+                t,
+                message: messageApi,
+                disabled: submitDisabled,
+                commitRecords: submitRows,
+                permAllowed: canSubmit,
+                commit: (id) => payableService.commitPayable(id),
+                submitReview: (id) => payableService.submitPayableForReview(id),
+                onSuccess: handlePayableAuditBatchSuccess,
             },
-            {
-                key: 'withdraw-submit',
-                label: t(`${P}.toolbar.withdrawSubmit`),
-                disabled: hasSelection && committedRows.length === 0,
-                onClick: () =>
-                    run(committedRows, 'withdraw_submit', canSubmit, (id) => payableService.withdrawPayable(id)),
-            },
-            {
-                key: 'submit-review',
-                label: t(`${P}.toolbar.submitReview`),
-                disabled: hasSelection && !(canSubmit && reviewRows.length > 0),
-                onClick: () =>
-                    run(
-                        reviewRows,
-                        'submit_review',
-                        canSubmit,
-                        (id) => payableService.submitPayableForReview(id),
-                        t(`${P}.toolbar.submitReviewNotAllowed`),
-                    ),
-            },
-        ];
+        );
         const auditItems: UniBatchMenuItem[] = [
             {
                 key: 'approve',
@@ -1308,23 +1323,48 @@ const PayableList: React.FC = () => {
                         key="create-payable-with-pull"
                         createIcon={<PlusOutlined />}
                         createLabel={t(`${P}.createTitle`)}
-                        onCreate={() => setCreateModalVisible(true)}
-                        menuItems={buildKuaicaiwuPullCreateMenuItems([
+                        onCreate={() => {
+                            setCreateSeed(undefined);
+                            setCreateModalVisible(true);
+                        }}
+                        menuItems={[
+                            ...buildKuaicaiwuPullCreateMenuItems([
+                                {
+                                    key: 'pull-from-purchase-order',
+                                    actionKey: 'payable.pull_from_purchase_order',
+                                    onClick: () => {
+                                        pullFromPurchaseOrderQuery.openModal();
+                                    },
+                                },
+                                {
+                                    key: 'pull-from-purchase-receipt',
+                                    actionKey: 'payable.pull_from_purchase_receipt',
+                                    onClick: () => {
+                                        pullFromPurchaseReceiptQuery.openModal();
+                                    },
+                                },
+                            ]),
+                            { type: 'divider', key: 'copy-selected-divider' },
                             {
-                                key: 'pull-from-purchase-order',
-                                actionKey: 'payable.pull_from_purchase_order',
+                                key: 'copy-selected',
+                                label: t(`${P}.copySelectedCreate`),
+                                disabled:
+                                    selectedRecordsForBatch.length !== 1
+                                    || isPurchaseReturnOffsetPayable(selectedRecordsForBatch[0]),
                                 onClick: () => {
-                                    pullFromPurchaseOrderQuery.openModal();
+                                    const row = selectedRecordsForBatch[0];
+                                    if (!row || isPurchaseReturnOffsetPayable(row)) return;
+                                    setCreateSeed({
+                                        supplier_id: row.supplier_id,
+                                        total_amount: row.total_amount,
+                                        business_date: dayjs(),
+                                        due_date: row.due_date ? dayjs(row.due_date) : dayjs().add(30, 'day'),
+                                        notes: row.notes,
+                                    });
+                                    setCreateModalVisible(true);
                                 },
                             },
-                            {
-                                key: 'pull-from-purchase-receipt',
-                                actionKey: 'payable.pull_from_purchase_receipt',
-                                onClick: () => {
-                                    pullFromPurchaseReceiptQuery.openModal();
-                                },
-                            },
-                        ])}
+                        ]}
                     />,
                 ]}
                 enableRowSelection
@@ -1783,9 +1823,14 @@ const PayableList: React.FC = () => {
             </Modal>
 
             <ModalForm
+                key={createSeed ? 'create-payable-copy' : 'create-payable'}
                 title={t(`${P}.createTitle`)}
                 open={createModalVisible}
-                onOpenChange={setCreateModalVisible}
+                onOpenChange={(open) => {
+                    setCreateModalVisible(open);
+                    if (!open) setCreateSeed(undefined);
+                }}
+                initialValues={createSeed}
                 onFinish={handleCreate}
                 formRef={createFormRef}
                 width={MODAL_CONFIG.STANDARD_WIDTH}

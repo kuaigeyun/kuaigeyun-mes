@@ -613,21 +613,19 @@ async def delete_sales_forecast(
     return JSONResponse(content={"message": "销售预测删除成功"}, status_code=http_status.HTTP_200_OK)
 
 
-@router.post("/sales-forecasts/{forecast_id}/submit", response_model=SalesForecastResponse, summary="Submit sales forecast")
+@router.post("/sales-forecasts/{forecast_id}/submit", response_model=SalesForecastResponse, summary="Commit sales forecast")
 async def submit_sales_forecast(
     forecast_id: int,
     current_user: User = Depends(get_current_user),
     tenant_id: int = Depends(get_current_tenant),
 ) -> SalesForecastResponse:
     """
-    提交销售预测
-
-    将草稿状态的销售预测提交为待审核状态
+    提交销售预测（草稿或已驳回 → 已提交）。页面提交走本接口；提交审核另走 uni-audit。
 
     - **forecast_id**: 销售预测ID
     """
     service = SalesForecastService()
-    return await service.submit_forecast(
+    return await service.commit_forecast(
         tenant_id=tenant_id,
         forecast_id=forecast_id,
         submitted_by=current_user.id

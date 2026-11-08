@@ -84,6 +84,7 @@ const VISUAL_PROFILE_LABEL_FALLBACK: Record<RowActionVisualProfile, string> = {
   'drawing-checkin': '签入',
   'drawing-undo-checkout': '撤销签出',
   'drawing-import-step-bom': '导入BOM',
+  'packing-binding': '装箱绑定',
 }
 
 const ROW_ACTION_I18N_KEY: Partial<Record<RowActionPermissionKind, string>> = {
@@ -157,6 +158,7 @@ const VISUAL_PROFILE_I18N_KEY: Record<RowActionVisualProfile, string> = {
   'drawing-checkin': 'components.uniAction.drawingCheckin',
   'drawing-undo-checkout': 'components.uniAction.drawingUndoCheckout',
   'drawing-import-step-bom': 'components.uniAction.drawingImportStepBom',
+  'packing-binding': 'components.uniAction.packingBinding',
 }
 
 /** 行内操作排序（细于 detail/edit/delete 三分法；与 overflow 直出/折叠一致） */
@@ -233,6 +235,7 @@ const VISUAL_PROFILE_SORT_RANK: Record<RowActionVisualProfile, number> = {
   'drawing-distribute': 81,
   'drawing-loan': 82,
   'drawing-import-step-bom': 301,
+  'packing-binding': 72,
 }
 
 export function rowActionLabel(kind: RowActionPermissionKind): string {
