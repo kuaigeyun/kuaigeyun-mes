@@ -34970,6 +34970,10 @@ export default {
     '报工与返工保存提交审核分开',
   'pages.dashboard.updateLog.entries.reporting-rework-save-submit-audit-r01.description':
     '报工与返工按采购订单式三态：保存落草稿，提交写已提交，提交审核才进待审核或免审通过；功能区为新建、提交、审核、删除，支持撤销提交、撤回审核、反审核与复制选中新建。会签型返工审核通过后仍保持草稿业务态，下达不变。',
+  'pages.dashboard.updateLog.entries.cosmic-im-operate-presets-complete-r01.title':
+    '苍穹出入库接口库操作套齐套',
+  'pages.dashboard.updateLog.entries.cosmic-im-operate-presets-complete-r01.description':
+    '采购入库补齐批量提交与审核预置；盘盈/盘亏补齐更新、提交、审核、反审核、撤销提交与删除，形态与销售出库一致。重新加载金蝶AI苍穹常用接口即可安装。',
   'pages.dashboard.updateLog.entries.outbound-hub-submit-rowkey-r01.title':
     '销售出库提交识别复合行键',
   'pages.dashboard.updateLog.entries.outbound-hub-submit-rowkey-r01.description':

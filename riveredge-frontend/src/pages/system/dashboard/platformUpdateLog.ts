@@ -44,6 +44,14 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'cosmic-im-operate-presets-complete-r01',
+    date: '2026-11-08',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.cosmic-im-operate-presets-complete-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.cosmic-im-operate-presets-complete-r01.description',
+  },
+  {
     id: 'outbound-hub-submit-rowkey-r01',
     date: '2026-11-08',
     type: 'fix',
