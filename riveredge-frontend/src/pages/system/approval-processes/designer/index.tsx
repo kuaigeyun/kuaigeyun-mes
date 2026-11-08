@@ -235,64 +235,91 @@ const ApprovalProcessDesignerPage: React.FC = () => {
     setEdges((eds) => addEdge({ ...params, type: 'default' }, eds));
   }, [setEdges]);
 
+  /** 刷入右侧表单最新值并组装可提交流程图；校验失败返回 null */
+  const buildPersistGraph = useCallback(() => {
+    const livePatch =
+      selectedNode &&
+      (selectedNode.type === 'approval' || selectedNode.type === 'cc' || selectedNode.type === 'condition')
+        ? {
+            [selectedNode.id]: (() => {
+              const merged = mergeFormToNodeData(
+                String(selectedNode.type),
+                nodeConfigForm.getFieldsValue(true) as Record<string, unknown>,
+              );
+              delete merged.approvers;
+              delete merged.roles;
+              return { ...nodeDataMap[selectedNode.id], ...merged };
+            })(),
+          }
+        : {};
+    const latestMap = { ...nodeDataMap, ...livePatch };
+    const strippedNodes = applyVerticalLayout(
+      nodes.map((node) => {
+        const merged = mergeFormToNodeData(String(node.type), {
+          ...node.data,
+          ...latestMap[node.id],
+        });
+        delete merged.approvers;
+        delete merged.roles;
+        const data = normalizeNodeData(String(node.type), merged);
+        return {
+          id: node.id,
+          type: node.type,
+          position: node.position,
+          data,
+        };
+      }) as Node[],
+      edges as Edge[],
+    ).map((node) => ({
+      id: node.id,
+      type: node.type,
+      position: node.position,
+      data: node.data,
+    }));
+    const graph = normalizeFlowGraph({ nodes: strippedNodes, edges });
+    const validationErrors = validateFlowGraph(graph);
+    if (validationErrors.length > 0) {
+      messageApi.error(validationErrors.join('；'));
+      return null;
+    }
+    return { graph, latestMap, livePatch };
+  }, [selectedNode, nodeConfigForm, nodeDataMap, nodes, edges, messageApi]);
+
   const handleSave = async () => {
     if (!processUuid || !processData) return;
     try {
       setSaving(true);
-      // 右侧表单打开时，以当前表单为准刷进 map，避免 Select 变更未完全写入
-      const livePatch =
-        selectedNode &&
-        (selectedNode.type === 'approval' || selectedNode.type === 'cc' || selectedNode.type === 'condition')
-          ? {
-              [selectedNode.id]: (() => {
-                const merged = mergeFormToNodeData(
-                  String(selectedNode.type),
-                  nodeConfigForm.getFieldsValue(true) as Record<string, unknown>,
-                );
-                delete merged.approvers;
-                delete merged.roles;
-                return { ...nodeDataMap[selectedNode.id], ...merged };
-              })(),
-            }
-          : {};
-      const latestMap = { ...nodeDataMap, ...livePatch };
-      if (Object.keys(livePatch).length > 0) {
-        setNodeDataMap(latestMap);
+      const built = buildPersistGraph();
+      if (!built) return;
+      if (Object.keys(built.livePatch).length > 0) {
+        setNodeDataMap(built.latestMap);
       }
-      const strippedNodes = applyVerticalLayout(
-        nodes.map((node) => {
-          const merged = mergeFormToNodeData(String(node.type), {
-            ...node.data,
-            ...latestMap[node.id],
-          });
-          delete merged.approvers;
-          delete merged.roles;
-          const data = normalizeNodeData(String(node.type), merged);
-          return {
-            id: node.id,
-            type: node.type,
-            position: node.position,
-            data,
-          };
-        }) as Node[],
-        edges as Edge[],
-      ).map((node) => ({
-        id: node.id,
-        type: node.type,
-        position: node.position,
-        data: node.data,
-      }));
-      const graph = normalizeFlowGraph({ nodes: strippedNodes, edges });
-      const validationErrors = validateFlowGraph(graph);
-      if (validationErrors.length > 0) {
-        messageApi.error(validationErrors.join('；'));
-        return;
-      }
-      await updateApprovalProcess(processUuid, { ...processData, nodes: graph });
+      await updateApprovalProcess(processUuid, { ...processData, nodes: built.graph });
       messageApi.success(t('common.saveSuccess'));
       await loadProcessData();
     } catch (error: any) {
       messageApi.error(error.message || t('common.saveFailed'));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  /** 一次发布：先落当前编辑再 publish，不必先点保存 */
+  const handlePublish = async () => {
+    if (!processUuid || !processData) return;
+    try {
+      setSaving(true);
+      const built = buildPersistGraph();
+      if (!built) return;
+      if (Object.keys(built.livePatch).length > 0) {
+        setNodeDataMap(built.latestMap);
+      }
+      await updateApprovalProcess(processUuid, { ...processData, nodes: built.graph });
+      await publishApprovalProcess(processUuid);
+      messageApi.success(t('pages.approval.designer.publishSuccess'));
+      await loadProcessData();
+    } catch (error: any) {
+      messageApi.error(error.message || t('pages.approval.designer.publishFailed'));
     } finally {
       setSaving(false);
     }
@@ -408,27 +435,11 @@ const ApprovalProcessDesignerPage: React.FC = () => {
         )}
       </Space>
       <Space>
-        {processData?.draft_nodes && (
-          <Button
-            onClick={async () => {
-              if (!processUuid) return;
-              try {
-                setSaving(true);
-                await publishApprovalProcess(processUuid);
-                await loadProcessData();
-                messageApi.success(t('pages.approval.designer.publishSuccess'));
-              } catch (e: any) {
-                messageApi.error(e.message || t('pages.approval.designer.publishFailed'));
-              } finally {
-                setSaving(false);
-              }
-            }}
-          >
-            {t('pages.approval.designer.publishDraft')}
-          </Button>
-        )}
+        <Button loading={saving} onClick={() => void handlePublish()}>
+          {t('pages.approval.designer.publishDraft')}
+        </Button>
         <Button icon={<CloseOutlined />} onClick={() => navigate('/system/approval-processes')}>{t('common.close')}</Button>
-        <Button type="primary" icon={<SaveOutlined />} loading={saving} onClick={handleSave}>{t('common.save')}</Button>
+        <Button type="primary" icon={<SaveOutlined />} loading={saving} onClick={() => void handleSave()}>{t('common.save')}</Button>
       </Space>
     </div>
   );

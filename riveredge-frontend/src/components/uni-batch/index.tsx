@@ -21,6 +21,10 @@ import {
   withDocumentSubmitCombinedItem,
   type DocumentCommitAndSubmitReviewOptions,
 } from './commitAndSubmitReview';
+import {
+  getAuditDetailMenuOpener,
+  isAuditToolbarMenu,
+} from './auditDetailMenuBridge';
 
 export type UniBatchButtonProps = Omit<ButtonProps, 'onClick' | 'disabled'> & {
   selectedRowKeys: React.Key[];
@@ -193,16 +197,39 @@ export const UniBatchMenuButton = <T extends { id?: number } = { id?: number }>(
   const [pendingConfirm, setPendingConfirm] = React.useState<UniBatchMenuItem | null>(null);
 
   const resolvedMenuItems = React.useMemo(() => {
-    if (!documentCommitAndSubmitReview) return menuItems;
-    const hasSubmit = menuItems.some((it) => it.key === 'submit');
-    const hasSubmitReview = menuItems.some((it) => it.key === 'submit-review');
-    if (!hasSubmit || !hasSubmitReview) return menuItems;
-    return withDocumentSubmitCombinedItem(menuItems, {
-      ...documentCommitAndSubmitReview,
-      t,
-      message,
-    });
-  }, [documentCommitAndSubmitReview, menuItems, message, t]);
+    let items = menuItems;
+    if (documentCommitAndSubmitReview) {
+      const hasSubmit = items.some((it) => it.key === 'submit');
+      const hasSubmitReview = items.some((it) => it.key === 'submit-review');
+      if (hasSubmit && hasSubmitReview) {
+        items = withDocumentSubmitCombinedItem(items, {
+          ...documentCommitAndSubmitReview,
+          t,
+          message,
+        });
+      }
+    }
+    // 审核工具栏：组件级追加「审核详情」（查看整体流程进度），页面禁止手写平行项
+    if (isAuditToolbarMenu(items) && !items.some((it) => it.key === 'audit-detail')) {
+      items = [
+        ...items,
+        {
+          key: 'audit-detail',
+          label: t('components.uniBatch.audit.detail'),
+          disabled: selectedRowKeys.length !== 1,
+          onClick: (keys) => {
+            const opener = getAuditDetailMenuOpener();
+            if (!opener) {
+              message.warning(t('components.uniBatch.audit.detailUnavailable'));
+              return;
+            }
+            opener.openFromKeys(keys);
+          },
+        },
+      ];
+    }
+    return items;
+  }, [documentCommitAndSubmitReview, menuItems, message, selectedRowKeys.length, t]);
 
   const count = selectedRowKeys.length;
   const emptyDisabled = count === 0 || resolvedMenuItems.length === 0;

@@ -2416,6 +2416,9 @@ export default {
   'components.uniBatch.audit.approveNotAllowed': '当前选中单据不可批量审核。',
   'components.uniBatch.audit.revokeNotAllowed': '当前选中单据不可批量撤销审核。',
   'components.uniBatch.audit.approveSelectOne': '请先勾选一张可审核单据，再打开审核弹窗',
+  'components.uniBatch.audit.detail': '审核详情',
+  'components.uniBatch.audit.detailSelectOne': '请先勾选一张单据，再查看审核详情',
+  'components.uniBatch.audit.detailUnavailable': '审核详情未就绪，请刷新页面后重试',
   'components.uniBatch.audit.approveModalMisconfigured': '审核弹窗未配置单据类型，请联系管理员',
   'components.uniBatch.audit.approveMustUseModal': '审核须打开审核弹窗，请使用工具栏审核菜单（禁止直调审核接口）',
   'components.uniBatch.audit.hubActionSuccess': '{{action}}成功',
@@ -34954,6 +34957,16 @@ export default {
     '报工与返工保存提交审核分开',
   'pages.dashboard.updateLog.entries.reporting-rework-save-submit-audit-r01.description':
     '报工与返工按采购订单式三态：保存落草稿，提交写已提交，提交审核才进待审核或免审通过；功能区为新建、提交、审核、删除，支持撤销提交、撤回审核、反审核与复制选中新建。会签型返工审核通过后仍保持草稿业务态，下达不变。',
+  'pages.dashboard.updateLog.entries.audit-exec-history-keep-r01.title': '审核执行记录跨轮保留',
+  'pages.dashboard.updateLog.entries.audit-exec-history-keep-r01.description':
+    '撤回提交后重提、反审核重开后，节点执行记录保留历次提交/通过/撤回/撤销等履历；节点状态仍只认当前流程轮次。',
+  'pages.dashboard.updateLog.entries.audit-toolbar-detail-r01.title': '工具栏审核可查看流程详情',
+  'pages.dashboard.updateLog.entries.audit-toolbar-detail-r01.description':
+    '单据列表「审核」下拉新增「审核详情」，勾选一张单据即可打开审核弹窗查看整体流程进度，无需当前轮到自己审核。',
+  'pages.dashboard.updateLog.entries.approval-designer-publish-flush-r01.title':
+    '审批流一次发布即生效',
+  'pages.dashboard.updateLog.entries.approval-designer-publish-flush-r01.description':
+    '设计器「发布流程」会先保存当前画布与节点配置再发布，无需再逐节点保存后单独发布。',
   'pages.dashboard.updateLog.entries.approval-edit-fields-optional-r01.title':
     '审核弹窗可填字段改为可选',
   'pages.dashboard.updateLog.entries.approval-edit-fields-optional-r01.description':
@@ -47832,7 +47845,7 @@ export default {
   'pages.approval.designer.addConditionRule': '添加条件',
   'pages.approval.designer.branchName': '分支名称',
   'pages.approval.designer.publishDraft': '发布流程',
-  'pages.approval.designer.publishSuccess': '流程已发布',
+  'pages.approval.designer.publishSuccess': '流程已保存并发布',
   'pages.approval.designer.publishFailed': '发布失败',
 
   // 系统参数配置翻译

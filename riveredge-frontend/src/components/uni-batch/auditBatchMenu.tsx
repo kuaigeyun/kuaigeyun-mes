@@ -5,7 +5,7 @@
  * 执行：提交/撤回/反审可逐条 API；「审核」须打开 UniAuditModal（与行级审核 hub 一致），禁止直调 approve 跳过弹窗。
  */
 
-import React, { useCallback, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { App } from 'antd';
 import type { ButtonProps } from 'antd';
 import {
@@ -23,6 +23,7 @@ import { getApprovalStatus } from '../../services/approvalInstance';
 import UniAuditModal, { type UniAuditHubAction } from '../uni-audit/UniAuditModal';
 import type { UniAuditAction } from '../uni-audit/types';
 import { resolveRecordDocumentCode } from '../uni-audit/resolveRecordDocumentCode';
+import { registerAuditDetailMenuOpener } from './auditDetailMenuBridge';
 import { UniBatchMenuButton, type UniBatchMenuItem } from './index';
 
 type ActionCapability = { allowed: boolean; reason?: string | null };
@@ -135,7 +136,8 @@ export type AuditBatchModalEntity = {
 };
 
 export interface BuildAuditBatchMenuItemsOptions<T> {
-  selectedRecords: T[];
+  /** 当前勾选行；工具栏「审核详情」用于回显单号；自定义菜单页可不传 */
+  selectedRecords?: T[];
   permGates: ResourcePermissionGates;
   /** @deprecated 不再用于隐藏菜单项；保留以兼容既有页面传参 */
   auditEnabled?: boolean;
@@ -171,11 +173,14 @@ export function useAuditBatchRunner<T extends { id?: number }>(
   const [hubSession, setHubSession] = useState<{
     id: number;
     record: T;
+    /** approve=执行审核；detail=查看流程进度（仍可在 live 门控下操作） */
+    intent: 'approve' | 'detail';
   } | null>(null);
 
   const canReview = permGates.canAction?.('audit') ?? false;
   const canSubmit = permGates.canAction?.('submit') ?? false;
   const canRevoke = permGates.canAction?.('revoke') ?? false;
+  const selectedRecords = options.selectedRecords ?? [];
 
   const hubActions: UniAuditHubAction[] = useMemo(
     () => [
@@ -217,6 +222,35 @@ export function useAuditBatchRunner<T extends { id?: number }>(
   );
 
   const closeHub = useCallback(() => setHubSession(null), []);
+
+  /** 打开审核弹窗查看整体流程进度（不要求当前可点「审核」） */
+  const openAuditDetail = useCallback(
+    (keys: React.Key[], records: T[] = selectedRecords) => {
+      if (!auditEntity?.entityType) {
+        message.error(t(`${i18nPrefix}.approveModalMisconfigured`));
+        return;
+      }
+      if (keys.length !== 1) {
+        message.warning(t(`${i18nPrefix}.detailSelectOne`));
+        return;
+      }
+      const id = resolveBatchRecordId(keys[0], records, resolveIdFromKey);
+      if (id == null) {
+        message.warning(t(`${i18nPrefix}.detailSelectOne`));
+        return;
+      }
+      const record = records.find((r) => Number(r.id) === id) ?? ({ id } as T);
+      setHubSession({ id, record, intent: 'detail' });
+    },
+    [auditEntity?.entityType, i18nPrefix, message, resolveIdFromKey, selectedRecords, t],
+  );
+
+  useEffect(() => {
+    if (!auditEntity?.entityType) return undefined;
+    return registerAuditDetailMenuOpener({
+      openFromKeys: (keys) => openAuditDetail(keys),
+    });
+  }, [auditEntity?.entityType, openAuditDetail]);
 
   const handleHubAction = useCallback(
     async (
@@ -320,7 +354,7 @@ export function useAuditBatchRunner<T extends { id?: number }>(
           message.warning(t(`${i18nPrefix}.approveSelectOne`));
           return;
         }
-        setHubSession({ id: eligibleIds[0], record: eligibleRecords[0] });
+        setHubSession({ id: eligibleIds[0], record: eligibleRecords[0], intent: 'approve' });
         return;
       }
 
@@ -393,7 +427,11 @@ export function useAuditBatchRunner<T extends { id?: number }>(
     <UniAuditModal
       open
       mode="hub"
-      hubTitle={t('components.uniAction.audit')}
+      hubTitle={
+        hubSession.intent === 'detail'
+          ? t(`${i18nPrefix}.detail`)
+          : t('components.uniAction.audit')
+      }
       entityName={auditEntity.entityName}
       documentCode={resolveRecordDocumentCode(hubSession.record)}
       entityType={auditEntity.entityType}
@@ -405,7 +443,7 @@ export function useAuditBatchRunner<T extends { id?: number }>(
     />
   ) : null;
 
-  return { runAction, auditModal };
+  return { runAction, auditModal, openAuditDetail };
 }
 
 export function buildAuditBatchMenuItems<T extends { id?: number }>(
@@ -422,7 +460,7 @@ export function buildAuditBatchMenuItems<T extends { id?: number }>(
   },
 ): UniBatchMenuItem[] {
   const {
-    selectedRecords,
+    selectedRecords = [],
     auditEnabled = false,
     permGates,
     handlers = {},

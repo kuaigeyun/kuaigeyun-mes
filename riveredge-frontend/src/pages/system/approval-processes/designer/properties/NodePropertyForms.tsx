@@ -575,6 +575,18 @@ export function mergeFormToNodeData(
     delete v.approvers;
     delete v.roles;
   }
+  if (nodeType === 'approval' && 'editableFieldsUseAll' in v) {
+    // 关「全部」时必须显式写出 editableFields 数组，否则 merge 盖不掉节点上残留的 '*'
+    if (v.editableFieldsUseAll === true) {
+      v.editableFields = '*';
+    } else {
+      const raw = v.editableFields;
+      v.editableFields = Array.isArray(raw)
+        ? raw.map(String).filter((x) => x && x !== '*')
+        : [];
+    }
+    delete v.editableFieldsUseAll;
+  }
   return v;
 }
 

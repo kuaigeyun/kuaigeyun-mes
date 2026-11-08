@@ -44,6 +44,28 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'audit-exec-history-keep-r01',
+    date: '2026-11-08',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.audit-exec-history-keep-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.audit-exec-history-keep-r01.description',
+  },
+  {
+    id: 'audit-toolbar-detail-r01',
+    date: '2026-11-08',
+    type: 'feature',
+    titleKey: 'pages.dashboard.updateLog.entries.audit-toolbar-detail-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.audit-toolbar-detail-r01.description',
+  },
+  {
+    id: 'approval-designer-publish-flush-r01',
+    date: '2026-11-08',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.approval-designer-publish-flush-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.approval-designer-publish-flush-r01.description',
+  },
+  {
     id: 'approval-edit-fields-optional-r01',
     date: '2026-11-08',
     type: 'improvement',

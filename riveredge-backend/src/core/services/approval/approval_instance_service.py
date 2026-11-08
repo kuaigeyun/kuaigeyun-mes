@@ -711,12 +711,24 @@ class ApprovalInstanceService:
         instance: Optional[ApprovalInstance],
         tasks: List[ApprovalTask],
         history: List[ApprovalHistory],
+        *,
+        execution_tasks: Optional[List[ApprovalTask]] = None,
+        execution_history: Optional[List[ApprovalHistory]] = None,
     ) -> List[Dict[str, Any]]:
+        """
+        构建节点概况。
+
+        tasks/history：只驱动节点态（须为当前活跃实例，避免撤回重提后污染「已通过」）。
+        execution_*：驱动「节点执行记录」；缺省同 tasks/history。
+        撤回重提 / 多次撤销时须传入该单据全部实例的 history/tasks，保留跨轮履历。
+        """
         graph = ApprovalInstanceService._normalize_process_graph(process.nodes)
         overview: List[Dict[str, Any]] = []
         user_ids: List[int] = []
         on_path_to_current: Set[str] = set()
         reachable_from_current: Set[str] = set()
+        exec_tasks = execution_tasks if execution_tasks is not None else tasks
+        exec_history = execution_history if execution_history is not None else history
         if instance and instance.status == "pending" and instance.current_node:
             current_id = str(instance.current_node)
             on_path_to_current = ApprovalInstanceService._graph_node_ids_on_some_path_to_target(
@@ -738,6 +750,23 @@ class ApprovalInstanceService:
             user_ids.append(t.approver_id)
         for h in history:
             user_ids.append(h.action_by)
+        for t in exec_tasks:
+            user_ids.append(t.approver_id)
+        for h in exec_history:
+            user_ids.append(h.action_by)
+
+        def _history_for_node(rows: List[ApprovalHistory], node_id: str) -> List[ApprovalHistory]:
+            # condition_route 只挂在条件节点（from_node），避免目标审批节点重复冒出「条件分支」
+            return [
+                h
+                for h in rows
+                if h.from_node == node_id
+                or (
+                    h.to_node == node_id
+                    and ApprovalInstanceService._normalize_execution_action(h.action)
+                    != "condition_route"
+                )
+            ]
 
         for node in graph.get("nodes") or []:
             if not isinstance(node, dict):
@@ -752,17 +781,9 @@ class ApprovalInstanceService:
             label = str(data.get("label") or node_id)
 
             node_tasks = [t for t in tasks if t.node_id == node_id]
-            # condition_route 只挂在条件节点（from_node），避免目标审批节点重复冒出「条件分支」
-            node_history = [
-                h
-                for h in history
-                if h.from_node == node_id
-                or (
-                    h.to_node == node_id
-                    and ApprovalInstanceService._normalize_execution_action(h.action)
-                    != "condition_route"
-                )
-            ]
+            node_history = _history_for_node(history, node_id)
+            node_exec_tasks = [t for t in exec_tasks if t.node_id == node_id]
+            node_exec_history = _history_for_node(exec_history, node_id)
 
             is_current = bool(
                 instance
@@ -862,18 +883,21 @@ class ApprovalInstanceService:
                     logger.warning("解析节点 {} 可审核人失败: {}", node_id, exc)
 
             executions: List[Dict[str, Any]] = []
-            history_keys: set[tuple[int, int, str]] = set()
+            # 去重须带时间：同人多次通过/撤回不得只留最后一条；仅压 history+task 同源双写
+            history_keys: set[tuple[Any, ...]] = set()
 
             for h in sorted(
-                node_history,
+                node_exec_history,
                 key=lambda x: x.action_at or datetime.min,
                 reverse=True,
             ):
                 norm_action = ApprovalInstanceService._normalize_execution_action(h.action)
-                if norm_action == "document_edit":
-                    dedupe_key = (h.approval_instance_id, h.action_by, norm_action, str(h.action_at))
-                else:
-                    dedupe_key = (h.approval_instance_id, h.action_by, norm_action)
+                dedupe_key = (
+                    h.approval_instance_id,
+                    h.action_by,
+                    norm_action,
+                    str(h.action_at or ""),
+                )
                 if dedupe_key in history_keys:
                     continue
                 history_keys.add(dedupe_key)
@@ -892,13 +916,20 @@ class ApprovalInstanceService:
                     }
                 )
 
-            for t in node_tasks:
+            for t in node_exec_tasks:
                 if not t.action_at:
+                    continue
+                # 撤回本级会把已通过 task 批量改成 cancelled；不得用 cancelled 冒充执行动作
+                # （真实撤回/撤销以 ApprovalHistory 为准）
+                task_status = str(t.status or "").strip().lower()
+                if task_status in {"cancelled", "canceled", "pending", "suspended"}:
                     continue
                 norm_action = ApprovalInstanceService._normalize_execution_action(t.status)
                 inst_id = t.approval_instance_id
-                if (inst_id, t.approver_id, norm_action) in history_keys:
+                dedupe_key = (inst_id, t.approver_id, norm_action, str(t.action_at or ""))
+                if dedupe_key in history_keys:
                     continue
+                history_keys.add(dedupe_key)
                 user_ids.append(t.approver_id)
                 executions.append(
                     {
@@ -1058,7 +1089,8 @@ class ApprovalInstanceService:
         process_payload = None
         if process:
             graph = ApprovalInstanceService._normalize_process_graph(process.nodes)
-            # 流程图节点态只认「当前活跃实例」：撤回重提后不得把上一轮的条件分支「已通过」混进来
+            # 节点态只认当前活跃实例（+反审 reopened 上一轮），避免撤回重提污染「已通过」
+            # 执行记录认该单据全部实例履历，多次撤回/重审不得丢
             active_id = int(instance.id) if instance else None
             overview_tasks = [
                 t for t in tasks
@@ -1076,22 +1108,24 @@ class ApprovalInstanceService:
                     except (TypeError, ValueError):
                         prior_id = None
                     if prior_id is not None:
-                        current_nid = str(instance.current_node or "")
                         overview_tasks.extend(
                             t
                             for t in tasks
                             if int(t.approval_instance_id) == prior_id
-                            and str(t.node_id or "") != current_nid
                         )
                         overview_history.extend(
                             h
                             for h in history
                             if int(h.approval_instance_id) == prior_id
-                            and str(h.from_node or "") != current_nid
-                            and str(h.to_node or "") != current_nid
                         )
             nodes_overview = await ApprovalInstanceService._build_nodes_overview(
-                tenant_id, process, instance, overview_tasks, overview_history
+                tenant_id,
+                process,
+                instance,
+                overview_tasks,
+                overview_history,
+                execution_tasks=tasks,
+                execution_history=history,
             )
             process_payload = {
                 "uuid": str(process.uuid),

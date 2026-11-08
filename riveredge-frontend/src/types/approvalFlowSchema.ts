@@ -180,11 +180,14 @@ export function normalizeNodeData(nodeType: string, data: ApprovalNodeData = {})
         const picked = Array.isArray(out.editableFields)
           ? out.editableFields.map(String).filter((x) => x && x !== '*')
           : [];
-        const useAll =
+        // 显式 false 优先：避免表单关「全部」后仍残留 editableFields:'*' 被当成全开
+        if (out.editableFieldsUseAll === false) {
+          out.editableFields = picked;
+        } else if (
           out.editableFieldsUseAll === true
           || out.editableFields === '*'
-          || (Array.isArray(out.editableFields) && out.editableFields.includes('*'));
-        if (useAll) {
+          || (Array.isArray(out.editableFields) && out.editableFields.includes('*'))
+        ) {
           out.editableFields = '*';
         } else {
           out.editableFields = picked;
