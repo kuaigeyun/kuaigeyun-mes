@@ -44,6 +44,14 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'approval-edit-fields-optional-r01',
+    date: '2026-11-08',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.approval-edit-fields-optional-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.approval-edit-fields-optional-r01.description',
+  },
+  {
     id: 'approval-edit-during-default-on-r01',
     date: '2026-11-08',
     type: 'improvement',

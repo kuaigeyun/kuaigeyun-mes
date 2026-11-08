@@ -171,7 +171,7 @@ export function normalizeNodeData(nodeType: string, data: ApprovalNodeData = {})
       delete out.decisionOnApproveField;
       delete out.decisionOnApproveLabel;
       delete out.decisionOnApproveDefault;
-      // 默认开启：审核中允许改单 + 全部字段可编辑（显式 false 才关闭）
+      // 默认开启「允许直接改单」；弹窗可填字段可选（空=仅改单，不强制弹窗字段）
       out.allowEditDuringApproval = out.allowEditDuringApproval !== false;
       if (!out.allowEditDuringApproval) {
         delete out.editableFields;
@@ -183,8 +183,7 @@ export function normalizeNodeData(nodeType: string, data: ApprovalNodeData = {})
         const useAll =
           out.editableFieldsUseAll === true
           || out.editableFields === '*'
-          || (Array.isArray(out.editableFields) && out.editableFields.includes('*'))
-          || (out.editableFieldsUseAll !== false && picked.length === 0);
+          || (Array.isArray(out.editableFields) && out.editableFields.includes('*'));
         if (useAll) {
           out.editableFields = '*';
         } else {
@@ -274,16 +273,6 @@ export function validateFlowGraph(graph: FlowGraph): string[] {
   if (!ids.has('start') || !ids.has('end')) errors.push('流程必须包含开始与结束节点');
   graph.nodes.forEach((node) => {
     if (node.type === 'approval') {
-      if (node.data.allowEditDuringApproval) {
-        const ef = node.data.editableFields;
-        const hasAll = ef === '*' || (Array.isArray(ef) && ef.includes('*'));
-        const picked = Array.isArray(ef) ? ef.filter(Boolean) : [];
-        if (!hasAll && picked.length === 0) {
-          errors.push(
-            `审批节点「${node.data.label || node.id}」已开启审核中改单，须指定可填字段或选择全部`,
-          );
-        }
-      }
       const t = node.data.approverType || 'user';
       const idsLen = node.data.approverIds?.length || 0;
       if (t === 'department') {
@@ -335,14 +324,14 @@ export function validateFlowGraph(graph: FlowGraph): string[] {
   return errors;
 }
 
-/** 新建审批节点默认：审核中可改单 + 全部默认可编辑字段 */
+/** 新建审批节点默认：允许直接改单；弹窗可填字段默认不勾（可空） */
 export function defaultApprovalNodeEditFlags(): Pick<
   ApprovalNodeData,
   'allowEditDuringApproval' | 'editableFields' | 'refreshContextOnEdit'
 > {
   return {
     allowEditDuringApproval: true,
-    editableFields: '*',
+    editableFields: [],
     refreshContextOnEdit: true,
   };
 }
@@ -357,13 +346,14 @@ export function nodeDataToFormValues(data: ApprovalNodeData): ApprovalNodeData {
     if (
       v.editableFields === '*'
       || (Array.isArray(v.editableFields) && v.editableFields.includes('*'))
-      || v.editableFields == null
-      || (Array.isArray(v.editableFields) && v.editableFields.length === 0)
     ) {
       v.editableFieldsUseAll = true;
       v.editableFields = [];
-    } else if (Array.isArray(v.editableFields)) {
+    } else if (Array.isArray(v.editableFields) && v.editableFields.length > 0) {
       v.editableFieldsUseAll = false;
+    } else {
+      v.editableFieldsUseAll = false;
+      v.editableFields = [];
     }
   }
   if (v.decisionOnApprove?.field) {

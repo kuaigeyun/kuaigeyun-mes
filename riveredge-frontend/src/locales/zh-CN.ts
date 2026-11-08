@@ -34954,10 +34954,14 @@ export default {
     '报工与返工保存提交审核分开',
   'pages.dashboard.updateLog.entries.reporting-rework-save-submit-audit-r01.description':
     '报工与返工按采购订单式三态：保存落草稿，提交写已提交，提交审核才进待审核或免审通过；功能区为新建、提交、审核、删除，支持撤销提交、撤回审核、反审核与复制选中新建。会签型返工审核通过后仍保持草稿业务态，下达不变。',
+  'pages.dashboard.updateLog.entries.approval-edit-fields-optional-r01.title':
+    '审核弹窗可填字段改为可选',
+  'pages.dashboard.updateLog.entries.approval-edit-fields-optional-r01.description':
+    '「审核中允许修改单据」表示可直接编辑单据；「审核时可填字段」仅控制审核弹窗内填写，可不选。未选字段时不再强制全开或至少选一项。',
   'pages.dashboard.updateLog.entries.approval-edit-during-default-on-r01.title':
     '审批节点默认允许审核中改单',
   'pages.dashboard.updateLog.entries.approval-edit-during-default-on-r01.description':
-    '审批流设计器新建审批节点默认开启「审核中允许修改单据」与「全部默认可编辑字段」；未显式关闭时按可改单、全字段处理。',
+    '审批流设计器新建审批节点默认开启「审核中允许修改单据」；弹窗可填字段默认不勾，可按需选择。',
   'pages.dashboard.updateLog.entries.toolbar-audit-modal-component-r01.title':
     '工具栏审核统一打开审核弹窗',
   'pages.dashboard.updateLog.entries.toolbar-audit-modal-component-r01.description':
@@ -47803,6 +47807,8 @@ export default {
   'pages.approval.designer.editableFieldsUseAll': '全部默认可编辑字段',
   'pages.approval.designer.editableFields': '审核时可填字段',
   'pages.approval.designer.editableFieldsRequired': '请至少选择一项可填字段，或勾选全部',
+  'pages.approval.designer.editableFieldsModalTip':
+    '仅控制审核弹窗内可填字段，可不选；未选时审批人仍可按「允许修改单据」直接编辑单据',
   'pages.approval.designer.refreshContextOnEdit': '改单后刷新条件上下文',
   'pages.approval.designer.allowTransfer': '允许转交',
   'pages.approval.designer.allowAddSign': '允许加签',

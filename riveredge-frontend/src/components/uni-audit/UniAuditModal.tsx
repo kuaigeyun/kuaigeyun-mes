@@ -436,20 +436,6 @@ function AuditHubDetailPanel({
 
 
   return (
-    <>
-      <style>{`
-        .uni-audit-hub-panel,
-        .uni-audit-hub-scroll {
-          scrollbar-width: none;
-          -ms-overflow-style: none;
-        }
-        .uni-audit-hub-panel::-webkit-scrollbar,
-        .uni-audit-hub-scroll::-webkit-scrollbar {
-          width: 0;
-          height: 0;
-          display: none;
-        }
-      `}</style>
     <Row
       className="uni-audit-hub-panel"
       gutter={16}
@@ -790,8 +776,6 @@ function AuditHubDetailPanel({
       </Col>
 
     </Row>
-    </>
-
   );
 
 }
@@ -1462,13 +1446,20 @@ export const UniAuditModal: React.FC<UniAuditModalProps> = ({
         </div>
 
         <div
+          className="uni-audit-hub-actions"
           style={{
-            flex: '0 0 auto',
+            // 可填字段/分支决策变高时允许收缩并滚动，避免底栏被定高 body 裁死
+            flex: '0 1 auto',
+            minHeight: 0,
+            maxHeight: 'min(420px, 52%)',
+            overflowY: 'auto',
+            overflowX: 'hidden',
             marginTop: 12,
             paddingTop: 12,
             paddingBottom: 16,
             borderTop: '1px solid rgba(0, 0, 0, 0.06)',
             background: '#fff',
+            WebkitOverflowScrolling: 'touch',
           }}
         >
 

@@ -178,7 +178,8 @@ function ApprovalNodeActionFields({
               <ProFormSwitch
                 name="editableFieldsUseAll"
                 label={t('pages.approval.designer.editableFieldsUseAll')}
-                initialValue
+                tooltip={t('pages.approval.designer.editableFieldsModalTip')}
+                initialValue={false}
               />
               <ProFormDependency name={['editableFieldsUseAll']}>
                 {({ editableFieldsUseAll }) =>
@@ -186,6 +187,7 @@ function ApprovalNodeActionFields({
                     <ProFormSelect
                       name="editableFields"
                       label={t('pages.approval.designer.editableFields')}
+                      tooltip={t('pages.approval.designer.editableFieldsModalTip')}
                       mode="multiple"
                       options={editableFieldOptions}
                       fieldProps={{
@@ -193,12 +195,6 @@ function ApprovalNodeActionFields({
                         showSearch: true,
                         style: { width: '100%' },
                       }}
-                      rules={[
-                        {
-                          required: true,
-                          message: t('pages.approval.designer.editableFieldsRequired'),
-                        },
-                      ]}
                     />
                   )
                 }
