@@ -9,6 +9,17 @@ import type { PlatformUpdateLogEntry } from './platformUpdateLog';
 
 export const PLATFORM_UPDATE_LOG_DEDICATED: PlatformUpdateLogEntry[] = [
   {
+    id: 'funide-oa-plm-api-self-mount-client-copy-r01',
+    date: '2026-11-08',
+    type: 'fix',
+    scope: 'dedicated',
+    dedicatedAppCode: 'funide-oa',
+    titleKey:
+      'pages.dashboard.updateLog.entries.funide-oa-plm-api-self-mount-client-copy-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.funide-oa-plm-api-self-mount-client-copy-r01.description',
+  },
+  {
     id: 'haoligo-equipment-acceptance-history-trial-flow-date-r01',
     date: '2026-11-08',
     type: 'improvement',

@@ -4144,6 +4144,10 @@ export default {
   'pages.dashboard.updateLog.entries.qms-system-document-circulation-tabs-r01.title': '体系文件受控副本分 Tab 登记',
   'pages.dashboard.updateLog.entries.qms-system-document-circulation-tabs-r01.description':
     '发放、回收与宣贯改为独立页签，弹窗标题改为受控副本，未回收份数仅在发放与回收页展示。',
+  'pages.dashboard.updateLog.entries.funide-oa-plm-api-self-mount-client-copy-r01.title':
+    '福尼特OA与通用应用前端隔离',
+  'pages.dashboard.updateLog.entries.funide-oa-plm-api-self-mount-client-copy-r01.description':
+    '研发/办公/主数据接口自挂到 /apps/funide-oa，并复制快研发、轻办公、主数据、快制造前端模块；页面不再 import 通用应用。快制造 API 仍走原前缀以避免与研发工作台路径冲突。',
   'pages.dashboard.updateLog.entries.funide-oa-deliverables-menu-rename-r01.title':
     '电子/结构菜单改为图纸文档',
   'pages.dashboard.updateLog.entries.funide-oa-deliverables-menu-rename-r01.description':

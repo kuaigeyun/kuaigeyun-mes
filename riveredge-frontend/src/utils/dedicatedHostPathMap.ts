@@ -6,7 +6,8 @@
  * - master-data：`dedicatedRest = master-data/{rest}`
  *
  * 页文件：`apps/{dedicated}/pages/{hostApp}/{rest}`（镜像宿主 pages 树，禁止 re-export 宿主页）
- * API / 权限：仍 import 宿主 `services` 与 manifest 权限码。
+ * FE client / utils / components：须复制进 `{dedicated}/`，禁止 import 通用 app 前端。
+ * API：funide-oa 研发类走 `/apps/funide-oa/...`（后端自挂 PLM 路由）；权限码可暂用宿主码。
  */
 
 export function hostMenuPathToDedicatedRest(
