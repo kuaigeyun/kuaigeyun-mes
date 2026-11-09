@@ -22,7 +22,7 @@ import {
   Typography,
 } from 'antd';
 import { ArrowLeftOutlined, ThunderboltOutlined } from '@ant-design/icons';
-import { type Dayjs } from 'dayjs';
+import dayjs, { type Dayjs } from 'dayjs';
 import {
   DOCUMENT_DETAIL_PAGE_TITLE_STYLE,
   DocumentFormPageLayout,
@@ -52,7 +52,7 @@ import { inboundReceiptTypeLabel } from './inboundHubTypes';
 import { INBOUND_LIST_PATH, inboundWorkOrderEntryPath } from './inboundPaths';
 import type { InboundReceiptType } from './inboundHubTypes';
 import { navigateLeavingPullEntry, pullEntryTabKey } from '../shared/pullEntryCloseTab';
-import { draftDayjs, draftOptionalNumber, usePullEntryFormDraft } from '../shared/pullEntryFormDraft';
+import { draftOptionalNumber, usePullEntryFormDraft } from '../shared/pullEntryFormDraft';
 import { resolveKuaizhizaoDocumentAction } from '../../../constants/documentActionRegistry';
 import {
   MaterialUnitSelect,
@@ -60,7 +60,20 @@ import {
 } from '../../../../../components/material-unit-select';
 import { recalculateQuantityOnUnitChange } from '../../../../../components/quantity-with-unit/formHelpers';
 import { formatQuantityWithUnit } from '../../../../../utils/materialUnitDisplay';
-import { toApiBusinessDocumentDateTime } from '../../../../../utils/formDate';
+import { coerceFormDate, toApiBusinessDocumentDateTime } from '../../../../../utils/formDate';
+
+const MIN_INBOUND_RECEIPT_YEAR = 2000;
+
+/** 入库日期默认今天；草稿合法日期可覆盖（对齐采购取单录入）。 */
+function resolveInboundReceiptDate(draftValue: unknown): Dayjs {
+  if (draftValue != null && draftValue !== '') {
+    const parsed = coerceFormDate(draftValue);
+    if (parsed?.isValid() && parsed.year() >= MIN_INBOUND_RECEIPT_YEAR) {
+      return parsed.startOf('day');
+    }
+  }
+  return dayjs().startOf('day');
+}
 import {
   filterWarehouseTrackingColumns,
   isMaterialBatchEntryEnabled,
@@ -230,14 +243,20 @@ const InboundWorkOrderPullEntryPage: React.FC = () => {
         const ln = previewRaw.lines[0];
         const unit = ln.material_unit || '个';
         setReceiptUnit(unit);
-        setDisplayPendingQty(Number(ln.source_pending_quantity ?? 0));
+        const pendingQty = Number(ln.source_pending_quantity ?? 0);
+        setDisplayPendingQty(pendingQty);
         setDisplayDocQty(Number(ln.source_doc_quantity ?? 0));
         setDisplayReceivedQty(Number(ln.source_received_quantity ?? 0));
-        const defaultReceiptQty = Number(ln.receipt_quantity ?? 0);
-        setReceiptQty(defaultReceiptQty > 0 ? defaultReceiptQty : 0);
+        // 本次入库默认 = 待入库数量（预览 receipt_quantity 仅作兜底）
+        const suggestedQty = Number(ln.receipt_quantity ?? 0);
+        setReceiptQty(pendingQty > 0 ? pendingQty : suggestedQty > 0 ? suggestedQty : 0);
+
+        let receiptFromDraft: Dayjs | null = null;
+        let restoredReceiverFromDraft = false;
         applyDraftOnce((draft) => {
           const qty = draftOptionalNumber(draft.receiptQty);
-          if (qty != null) setReceiptQty(qty);
+          // 仅正数草稿覆盖，避免下推写入 0 冲掉待入库默认
+          if (qty != null && qty > 0) setReceiptQty(qty);
           const whId = draftOptionalNumber(draft.warehouseId);
           if (whId != null) setWarehouseId(whId);
           const locId = draftOptionalNumber(draft.locationId);
@@ -247,16 +266,25 @@ const InboundWorkOrderPullEntryPage: React.FC = () => {
           if (Array.isArray(draft.serialNumbers)) {
             setSerialNumbers(draft.serialNumbers.map((s) => String(s).trim()).filter(Boolean));
           }
-          if (draft.receiptTime) {
-            const parsed = draftDayjs(draft.receiptTime);
-            setReceiptTime(parsed?.isValid() ? parsed.startOf('day') : null);
+          if (draft.receiptTime != null && draft.receiptTime !== '') {
+            receiptFromDraft = resolveInboundReceiptDate(draft.receiptTime);
           }
           if (typeof draft.receiptNotes === 'string') setReceiptNotes(draft.receiptNotes);
-          receiverHook.restoreReceiver({
-            uuid: typeof draft.receiverUuid === 'string' ? draft.receiverUuid : undefined,
-            name: typeof draft.receiverName === 'string' ? draft.receiverName : undefined,
-          });
+          const hasReceiverDraft =
+            (typeof draft.receiverUuid === 'string' && draft.receiverUuid.trim() !== '') ||
+            (typeof draft.receiverName === 'string' && draft.receiverName.trim() !== '');
+          if (hasReceiverDraft) {
+            restoredReceiverFromDraft = true;
+            receiverHook.restoreReceiver({
+              uuid: typeof draft.receiverUuid === 'string' ? draft.receiverUuid : undefined,
+              name: typeof draft.receiverName === 'string' ? draft.receiverName : undefined,
+            });
+          }
         });
+        setReceiptTime(receiptFromDraft ?? resolveInboundReceiptDate(undefined));
+        if (!restoredReceiverFromDraft) {
+          receiverHook.restoreReceiver();
+        }
       } catch (e: unknown) {
         messageApi.error((e as Error)?.message || t('app.kuaizhizao.warehouseInbound.entry.workOrder.loadFailed'));
         leavePage();

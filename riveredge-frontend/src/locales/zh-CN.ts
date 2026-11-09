@@ -4134,6 +4134,18 @@ export default {
   'pages.dashboard.updateLog.entries.purchase-flow-price-dual-unit-carry-r01.description':
     '采购入库确认时带上行副数量，台账双单位物料不再误报缺副数量；从采购订单取单的入库行锁定订单单价，避免改数量自动取价冲成 0。',
 
+  'pages.dashboard.updateLog.entries.wo-fg-inbound-defaults-r01.title':
+    '从工单开成品入库单默认入库日期、数量与入库人',
+  'pages.dashboard.updateLog.entries.wo-fg-inbound-defaults-r01.description':
+    '入库日期默认当天，本次入库默认待入库数量，入库人默认当前登录用户；草稿仅在有正数时覆盖数量。',
+  'pages.dashboard.updateLog.entries.packing-binding-lines-audit-cols-r01.title':
+    '修复装箱绑定打开详情报 updated_by 不存在',
+  'pages.dashboard.updateLog.entries.packing-binding-lines-audit-cols-r01.description':
+    '装箱明细与箱规表补齐创建人/更新人审计列，详情查询明细行不再因缺列失败。',
+  'pages.dashboard.updateLog.entries.bom-create-decimal-empty-r01.title':
+    '修复新建 BOM 确认时报 ConversionSyntax',
+  'pages.dashboard.updateLog.entries.bom-create-decimal-empty-r01.description':
+    '用量/基准数量/损耗率及数值类自定义字段空串不再交给 Decimal；空白按未填处理，非法值给出可读提示，与编码规则无关。',
   'pages.dashboard.updateLog.entries.material-batch-set-active-r01.title':
     '物料管理支持批量修改启用状态',
   'pages.dashboard.updateLog.entries.material-batch-set-active-r01.description':
