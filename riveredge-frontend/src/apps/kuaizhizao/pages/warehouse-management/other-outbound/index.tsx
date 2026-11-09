@@ -107,6 +107,7 @@ import { formDateRangeFormItemProps } from '../../../../../utils/formDate';
 import { alignDescriptionColumns, alignProColumns } from '../../sales-management/shared/documentFieldAlignment';
 import { WAREHOUSE_DOC_LIST_FIELD_RANK } from '../shared/warehouseDocListFieldRank';
 import { buildDocumentAuditColumns } from '../../shared/documentAuditColumns';
+import { createListAuditPhaseColumn } from '../../sales-management/shared/listAuditPhaseColumn';
 import { UNI_TABLE_MARKER_BADGE_COLUMN_DEFAULTS } from '../../../../../utils/uniTableLayoutColumns';
 import {
   DOCUMENT_LINE_MATERIALS_COLUMN_WIDTH_FLAGS,
@@ -458,6 +459,10 @@ function OtherOutboundUserPickField({
 
 const OtherOutboundPage: React.FC = () => {
   const { t } = useTranslation();
+  const otherOutboundAuditColumn = useMemo(
+    () => createListAuditPhaseColumn<Record<string, unknown>>({ t }),
+    [t],
+  );
   const currentUser = useCurrentUser();
   const { quantity: quantityDecimals, price: priceDecimals } = useNumericPrecision();
   const { openPrint, PrintModal } = useKuaizhizaoPrintModal();
@@ -895,6 +900,7 @@ const OtherOutboundPage: React.FC = () => {
       render: (_, r) => (r.delivery_time ? formatDateTime(r.delivery_time) : '-'),
     },
     ...buildDocumentAuditColumns<Record<string, unknown>>(t),
+    otherOutboundAuditColumn,
     {
       title: t('app.kuaizhizao.warehouseOutbound.col.lifecycle'),
       dataIndex: 'lifecycle_stage',
@@ -943,6 +949,7 @@ const OtherOutboundPage: React.FC = () => {
     },
   ], WAREHOUSE_DOC_LIST_FIELD_RANK), [
     t,
+    otherOutboundAuditColumn,
     otherOutboundCustomFieldColumns,
     otherOutboundStatusValueEnum,
     reasonTypeOptions,
@@ -1593,7 +1600,7 @@ const OtherOutboundPage: React.FC = () => {
           headerTitle={t('app.kuaizhizao.otherOutbound.title')}
         viewTypes={['table', 'help']}
           helpViewConfig={buildDocumentListHelpViewConfig(DOCUMENT_LIST_HELP_KEYS.otherOutbound)}
-          columnPersistenceId="apps.kuaizhizao.pages.warehouse-management.other-outbound-width-v3"
+          columnPersistenceId="apps.kuaizhizao.pages.warehouse-management.other-outbound-width-v4"
           actionRef={actionRef}
           rowKey="id"
           columns={columns}

@@ -70,6 +70,7 @@ import { formDateRangeFormItemProps } from '../../../../../utils/formDate';
 import { alignDescriptionColumns, alignProColumns } from '../../sales-management/shared/documentFieldAlignment';
 import { WAREHOUSE_DOC_LIST_FIELD_RANK } from '../shared/warehouseDocListFieldRank';
 import { buildDocumentAuditColumns } from '../../shared/documentAuditColumns';
+import { createListAuditPhaseColumn } from '../../sales-management/shared/listAuditPhaseColumn';
 import { UNI_TABLE_MARKER_BADGE_COLUMN_DEFAULTS } from '../../../../../utils/uniTableLayoutColumns';
 import {
   DOCUMENT_LINE_MATERIALS_COLUMN_WIDTH_FLAGS,
@@ -187,6 +188,10 @@ const OTHER_INBOUND_CUSTOM_FIELD_TABLE = 'apps_kuaizhizao_other_inbounds';
 
 const OtherInboundPage: React.FC = () => {
   const { t } = useTranslation();
+  const otherInboundAuditColumn = useMemo(
+    () => createListAuditPhaseColumn<Record<string, unknown>>({ t }),
+    [t],
+  );
   const trackingFlags = useWarehouseTrackingFlags();
   const { quantity: quantityDecimals, price: priceDecimals } = useNumericPrecision();
   const { openPrint, PrintModal } = useKuaizhizaoPrintModal();
@@ -439,6 +444,7 @@ const OtherInboundPage: React.FC = () => {
         render: (_, r) => (r.receipt_time ? formatDateTime(r.receipt_time) : '-'),
       },
       ...buildDocumentAuditColumns<Record<string, unknown>>(t),
+      otherInboundAuditColumn,
       {
         title: t('app.kuaizhizao.warehouseOtherInbound.col.lifecycle'),
         dataIndex: 'lifecycle_stage',
@@ -488,6 +494,7 @@ const OtherInboundPage: React.FC = () => {
     ], WAREHOUSE_DOC_LIST_FIELD_RANK),
     [
       t,
+      otherInboundAuditColumn,
       otherInboundCustomFieldColumns,
       otherInboundStatusValueEnum,
       reasonTypeOptions,
@@ -967,7 +974,7 @@ const OtherInboundPage: React.FC = () => {
           headerTitle={t('app.kuaizhizao.warehouseOtherInbound.title')}
         viewTypes={['table', 'help']}
           helpViewConfig={buildDocumentListHelpViewConfig(DOCUMENT_LIST_HELP_KEYS.otherInbound)}
-          columnPersistenceId="apps.kuaizhizao.pages.warehouse-management.other-inbound-width-v3"
+          columnPersistenceId="apps.kuaizhizao.pages.warehouse-management.other-inbound-width-v4"
           actionRef={actionRef}
           rowKey="id"
           columns={columns}

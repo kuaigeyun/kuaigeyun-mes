@@ -6,6 +6,7 @@ export {
   probeWarehouseHasLocations,
   readWarehouseHasLocationsCache,
   lineLocationSelectionRequired,
+  resolveFirstStorageLocationForWarehouse,
   invalidateWarehouseHasLocationsCache,
 } from './warehouseLocationProbe';
 export { useWarehouseHasLocations } from './useWarehouseHasLocations';

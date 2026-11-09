@@ -115,6 +115,7 @@ import SplitByWarehouseModal, {
 const OUTBOUND_HOST_RESOURCE = 'kuaizhizao:outbound';
 
 const defaultLineItem = {
+  id: undefined as number | undefined,
   delivery_quantity: 1,
   unit_price: 0,
   warehouse_id: undefined as number | undefined,
@@ -733,6 +734,9 @@ export const SalesDeliveryCreateModal: React.FC<SalesDeliveryCreateModalProps> =
         ...DOCUMENT_DETAIL_TEXT_COL,
         render: (_: unknown, __: unknown, index: number) => (
           <div className="uni-detail-material-cell">
+            <AntForm.Item name={[index, 'id']} hidden>
+              <Input />
+            </AntForm.Item>
             {/* 注册明细快照字段，避免 fillMapping 写入后 onFinish 丢失导致列表「明细」空白 */}
             <AntForm.Item name={[index, 'material_code']} hidden>
               <Input />

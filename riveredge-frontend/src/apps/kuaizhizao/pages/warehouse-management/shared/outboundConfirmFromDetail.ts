@@ -1,5 +1,8 @@
 import type { TFunction } from 'i18next';
-import { lineLocationSelectionRequired } from '../../../../../components/uni-wh-dropdown';
+import {
+  lineLocationSelectionRequired,
+  resolveFirstStorageLocationForWarehouse,
+} from '../../../../../components/uni-wh-dropdown';
 import {
   buildOutboundConfirmPayloadFromForm,
   type OutboundConfirmationPayload,
@@ -37,6 +40,36 @@ export function enrichOutboundDetailLinesWithHeaderWarehouse(
     warehouse_id: Number(it.warehouse_id ?? headerWhId),
     warehouse_name: String(it.warehouse_name ?? headerWhName),
   }));
+}
+
+/** 出库 Hub 列表确认：未存库位时按仓默认首库位，与后端 `_require_line_location` 对齐。 */
+export async function hydrateOutboundDetailLinesDefaultLocation(
+  lines: Record<string, unknown>[],
+): Promise<Record<string, unknown>[]> {
+  const resolvedByWarehouse = new Map<number, { id: number; code: string } | null>();
+  const out: Record<string, unknown>[] = [];
+  for (const it of lines) {
+    const whId = Number(it.warehouse_id ?? 0);
+    const needLoc = await lineLocationSelectionRequired(whId, it.location_id, it.location_code);
+    if (!needLoc) {
+      out.push(it);
+      continue;
+    }
+    if (!resolvedByWarehouse.has(whId)) {
+      resolvedByWarehouse.set(whId, await resolveFirstStorageLocationForWarehouse(whId));
+    }
+    const resolved = resolvedByWarehouse.get(whId);
+    if (!resolved) {
+      out.push(it);
+      continue;
+    }
+    out.push({
+      ...it,
+      location_id: resolved.id,
+      location_code: resolved.code,
+    });
+  }
+  return out;
 }
 
 export function formValuesFromOutboundDetailLines(lines: Record<string, unknown>[]): Record<string, unknown> {

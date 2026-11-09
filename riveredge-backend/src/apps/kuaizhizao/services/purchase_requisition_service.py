@@ -33,6 +33,7 @@ from apps.kuaizhizao.schemas.purchase_requisition import (
     PurchaseRequisitionListResponse, PurchaseRequisitionItemResponse,
     ConvertToPurchaseOrderRequest,
 )
+from apps.kuaizhizao.constants.price_type import DEFAULT_PURCHASE_PRICE_TYPE
 from apps.kuaizhizao.schemas.purchase import PurchaseOrderCreate, PurchaseOrderItemCreate
 from apps.kuaizhizao.services.purchase_service import PurchaseService
 from apps.kuaizhizao.utils.document_source_types import is_purchase_requisition_source_type
@@ -58,6 +59,18 @@ from apps.kuaizhizao.services.document_action_policy.purchase_requisition import
 def _default_requisition_name(requisition_code: str) -> str:
     code = (requisition_code or "").strip()
     return f"采购申请-{code}" if code else "采购申请"
+
+
+_DEFAULT_PURCHASE_TAX_RATE_PERCENT = Decimal("13")
+
+
+class _RequisitionPushLinePricing(NamedTuple):
+    """申请下推采购订单行价税（库内未税单价/行未税合计；展示用价税合计）。"""
+
+    stored_unit_price: Decimal
+    stored_line_excl_total: Decimal
+    tax_rate_percent: Decimal
+    display_gross_incl: Decimal
 
 
 PURCHASE_REQUISITION_SORTABLE_FIELDS = frozenset({
@@ -1469,6 +1482,116 @@ class PurchaseRequisitionService(AppBaseService[PurchaseRequisition]):
             return requisition_header_required
         return fallback
 
+    async def _resolve_requisition_line_tax_rate_percent(
+        self,
+        tenant_id: int,
+        *,
+        material_id: Optional[int],
+        material_by_id: Dict[int, Material],
+        supplier_id: int,
+        quantity: Decimal,
+    ) -> Decimal:
+        """行税率：供应商价本 → 物料默认 → 13%（百分比）。"""
+        from apps.kuaizhizao.finance.services.purchase_settlement import (
+            normalize_po_tax_rate_to_percent,
+        )
+        from apps.master_data.services.partner_material_price_defaults import (
+            material_default_tax_rate,
+        )
+        from apps.master_data.services.partner_material_price_resolver import (
+            PartnerMaterialPriceResolver,
+        )
+
+        pct = Decimal("0")
+        mid = int(material_id) if material_id is not None else 0
+        sid = int(supplier_id) if supplier_id else 0
+        if sid > 0 and mid > 0:
+            resolved = await PartnerMaterialPriceResolver.resolve(
+                tenant_id,
+                "purchase",
+                sid,
+                mid,
+                quantity=quantity,
+            )
+            if resolved.tax_rate is not None and Decimal(str(resolved.tax_rate)) > 0:
+                pct = normalize_po_tax_rate_to_percent(resolved.tax_rate)
+        if pct <= 0 and mid > 0:
+            material = material_by_id.get(mid)
+            if material is not None:
+                mat_pct = material_default_tax_rate(material.defaults or {})
+                if mat_pct > 0:
+                    pct = normalize_po_tax_rate_to_percent(mat_pct)
+        if pct <= 0:
+            pct = _DEFAULT_PURCHASE_TAX_RATE_PERCENT
+        return pct
+
+    async def _build_requisition_push_line_pricing(
+        self,
+        tenant_id: int,
+        *,
+        item: PurchaseRequisitionItem,
+        material_by_id: Dict[int, Material],
+        supplier_id: int,
+        quantity: Decimal,
+        price_override: Optional[Decimal] = None,
+    ) -> _RequisitionPushLinePricing:
+        """
+        申请下推采购订单行价税：建议价/转单改价按含税单价换算未税落库；
+        价本/物料回落价已为未税，不再二次除税。
+        """
+        from apps.kuaizhizao.finance.services.finance_tax import (
+            compute_tax_from_excluding,
+            compute_tax_from_including,
+            quantize_money,
+        )
+
+        qty = quantity if quantity > 0 else Decimal("0")
+        tax_pct = await self._resolve_requisition_line_tax_rate_percent(
+            tenant_id,
+            material_id=int(item.material_id) if item.material_id is not None else None,
+            material_by_id=material_by_id,
+            supplier_id=supplier_id,
+            quantity=qty,
+        )
+
+        if price_override is not None:
+            incl_unit = price_override
+        elif (item.suggested_unit_price or Decimal(0)) > 0:
+            incl_unit = item.suggested_unit_price
+        else:
+            excl_unit = await self._resolve_purchase_order_unit_price_async(
+                tenant_id,
+                item,
+                material_by_id,
+                supplier_id,
+                price_override=None,
+            )
+            line_excl = quantize_money(qty * excl_unit) if qty > 0 else Decimal("0")
+            _, _, gross = compute_tax_from_excluding(line_excl, tax_pct)
+            return _RequisitionPushLinePricing(
+                stored_unit_price=quantize_money(excl_unit) if qty > 0 else Decimal("0"),
+                stored_line_excl_total=line_excl,
+                tax_rate_percent=tax_pct,
+                display_gross_incl=gross,
+            )
+
+        gross = quantize_money(qty * incl_unit) if qty > 0 else Decimal("0")
+        if gross <= 0:
+            return _RequisitionPushLinePricing(
+                stored_unit_price=Decimal("0"),
+                stored_line_excl_total=Decimal("0"),
+                tax_rate_percent=tax_pct,
+                display_gross_incl=Decimal("0"),
+            )
+        line_excl, _, line_gross = compute_tax_from_including(gross, tax_pct)
+        stored_unit = quantize_money(line_excl / qty) if qty > 0 else Decimal("0")
+        return _RequisitionPushLinePricing(
+            stored_unit_price=stored_unit,
+            stored_line_excl_total=line_excl,
+            tax_rate_percent=tax_pct,
+            display_gross_incl=line_gross,
+        )
+
     async def _persist_buy_default_supplier(
         self,
         tenant_id: int,
@@ -1516,6 +1639,7 @@ class PurchaseRequisitionService(AppBaseService[PurchaseRequisition]):
             max_push = max(0.0, qty - pushed)
             if max_push <= 0:
                 continue
+            sugg_incl = float(item.suggested_unit_price or 0)
             preview_items.append(
                 {
                     "item_id": int(item.id),
@@ -1527,7 +1651,9 @@ class PurchaseRequisitionService(AppBaseService[PurchaseRequisition]):
                     "quantity": qty,
                     "pushed_quantity": pushed,
                     "max_push_quantity": max_push,
-                    "suggested_unit_price": float(item.suggested_unit_price or 0),
+                    "suggested_unit_price": sugg_incl,
+                    "suggested_unit_price_inclusive": True,
+                    "suggested_line_amount_incl": sugg_incl * max_push,
                     "supplier_id": item.supplier_id,
                     "required_date": str(item.required_date) if item.required_date else None,
                 }
@@ -1550,7 +1676,7 @@ class PurchaseRequisitionService(AppBaseService[PurchaseRequisition]):
             "items": preview_items,
             "has_blocking_issues": has_blocking,
             "blocking_reason": blocking_reason,
-            "tip": "系统将按所选明细与数量生成采购订单，可按供应商自动拆单。",
+            "tip": "建议单价为含税价；下推采购订单时按税率换算未税落库，价税合计与建议单价×数量一致。可按供应商自动拆单。",
         }
 
     async def preview_push_to_inquiry(
@@ -1730,13 +1856,6 @@ class PurchaseRequisitionService(AppBaseService[PurchaseRequisition]):
                     price_override = data.item_unit_prices.get(item.id) or data.item_unit_prices.get(str(item.id))
                     if price_override is not None:
                         price_override = Decimal(str(price_override))
-                unit_price = await self._resolve_purchase_order_unit_price_async(
-                    tenant_id,
-                    item,
-                    material_by_id,
-                    supplier_id,
-                    price_override=price_override,
-                )
                 full_qty = item.quantity
                 qty = full_qty
                 if data.item_quantities:
@@ -1782,7 +1901,14 @@ class PurchaseRequisitionService(AppBaseService[PurchaseRequisition]):
                     await item.update_from_dict(
                         {"quantity": qty, **dual_for_push}
                     ).save()
-                total_price = qty * unit_price
+                line_pricing = await self._build_requisition_push_line_pricing(
+                    tenant_id,
+                    item=item,
+                    material_by_id=material_by_id,
+                    supplier_id=supplier_id,
+                    quantity=qty,
+                    price_override=price_override,
+                )
                 items_converted.append((item, qty))
                 po_items.append(
                     PurchaseOrderItemCreate(
@@ -1792,9 +1918,9 @@ class PurchaseRequisitionService(AppBaseService[PurchaseRequisition]):
                         material_spec=item.material_spec,
                         ordered_quantity=qty,
                         unit=item.unit or "件",
-                        unit_price=unit_price,
-                        total_price=total_price,
-                        tax_rate=Decimal("13"),
+                        unit_price=line_pricing.stored_unit_price,
+                        total_price=line_pricing.stored_line_excl_total,
+                        tax_rate=line_pricing.tax_rate_percent,
                         received_quantity=Decimal(0),
                         outstanding_quantity=qty,
                         required_date=line_required,
@@ -1819,6 +1945,7 @@ class PurchaseRequisitionService(AppBaseService[PurchaseRequisition]):
                 order_date=today,
                 delivery_date=delivery_date,
                 order_type="标准采购",
+                price_type=DEFAULT_PURCHASE_PRICE_TYPE,
                 status=DocumentStatus.DRAFT.value,
                 source_type="purchase_requisition",
                 source_id=requisition_id,
@@ -2210,15 +2337,15 @@ class PurchaseRequisitionService(AppBaseService[PurchaseRequisition]):
                     if price_override is not None:
                         price_override = Decimal(str(price_override))
                 line_supplier_id = self._resolve_line_supplier_id(item, data)
-                unit_price = await self._resolve_purchase_order_unit_price_async(
+                line_pricing = await self._build_requisition_push_line_pricing(
                     tenant_id,
-                    item,
-                    material_by_id,
-                    line_supplier_id,
+                    item=item,
+                    material_by_id=material_by_id,
+                    supplier_id=line_supplier_id,
+                    quantity=qty,
                     price_override=price_override,
                 )
                 conversions.append((item, qty))
-                total_price = qty * unit_price
                 dual_for_push = document_line_dual_quantity_for_push(
                     item,
                     source_primary_qty=item.quantity,
@@ -2232,9 +2359,9 @@ class PurchaseRequisitionService(AppBaseService[PurchaseRequisition]):
                         material_spec=item.material_spec,
                         ordered_quantity=qty,
                         unit=item.unit or "件",
-                        unit_price=unit_price,
-                        total_price=total_price,
-                        tax_rate=Decimal("13"),
+                        unit_price=line_pricing.stored_unit_price,
+                        total_price=line_pricing.stored_line_excl_total,
+                        tax_rate=line_pricing.tax_rate_percent,
                         received_quantity=Decimal(0),
                         outstanding_quantity=qty,
                         required_date=line_required,
@@ -2257,6 +2384,7 @@ class PurchaseRequisitionService(AppBaseService[PurchaseRequisition]):
                 order_date=today,
                 delivery_date=delivery_date,
                 order_type="标准采购",
+                price_type=DEFAULT_PURCHASE_PRICE_TYPE,
                 status=DocumentStatus.DRAFT.value,
                 source_type="purchase_requisition",
                 source_id=primary.id,

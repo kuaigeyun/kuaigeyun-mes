@@ -1387,6 +1387,9 @@ class ShipmentNoticeService(AppBaseService[ShipmentNotice]):
                 created_by=notified_by,
                 require_batch_serial_on_create=False,
             )
+            delivery = await delivery_service._submit_sales_delivery_after_document_push(
+                tenant_id, int(delivery.id), notified_by
+            )
             created_deliveries.append(delivery)
 
         primary_delivery = created_deliveries[0]

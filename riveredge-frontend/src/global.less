@@ -177,6 +177,15 @@
   }
 }
 
+/* 标签行内嵌分段：与 size=small 的 Select/Input 同高，避免撑高 label 导致邻列错位 */
+.form-field-segmented-sm.ant-segmented {
+  .ant-segmented-item-label {
+    min-height: var(--ant-control-height-sm);
+    line-height: calc(var(--ant-control-height-sm) - 2px);
+    padding-inline: calc(var(--ant-control-padding-horizontal-sm) - 1px);
+  }
+}
+
 .quotation-create-form-card {
   width: 100%;
   box-sizing: border-box;

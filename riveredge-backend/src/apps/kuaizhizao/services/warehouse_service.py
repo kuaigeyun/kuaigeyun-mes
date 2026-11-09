@@ -1598,6 +1598,32 @@ async def _default_location_if_required(
     return int(loc_id), loc_code
 
 
+async def _enrich_doc_list_audit_field(
+    tenant_id: int,
+    entity_type: str,
+    rows: List[Any],
+    *,
+    current_user: Any = None,
+) -> List[Any]:
+    """仓储 Hub/独立列表：写入 audit.phase，供审核状态列展示。"""
+    if not rows:
+        return rows
+    from core.services.approval.audit_record_enricher import (
+        audit_enabled_for,
+        enrich_items,
+        resolve_viewer_id,
+    )
+
+    audit_required = await audit_enabled_for(tenant_id, entity_type)
+    return await enrich_items(
+        tenant_id,
+        entity_type,
+        rows,
+        audit_enabled=audit_required,
+        viewer_id=resolve_viewer_id(current_user),
+    )
+
+
 async def _require_line_location(
     tenant_id: int,
     warehouse_id: int,
@@ -5498,6 +5524,12 @@ class ProductionReturnService(AppBaseService[ProductionReturn]):
 
         for row, resp in zip(rets, enriched):
             resp.lifecycle = get_production_return_lifecycle(row, milestones=[])
+        enriched = await _enrich_doc_list_audit_field(
+            tenant_id,
+            "production_return",
+            enriched,
+            current_user=filters.get("current_user"),
+        )
         return enriched, total
 
     async def update_production_return(
@@ -6516,6 +6548,12 @@ class FinishedGoodsReceiptService(AppBaseService[FinishedGoodsReceipt]):
         for receipt, resp in zip(receipts, responses):
             resp.lifecycle = get_other_inbound_lifecycle(receipt, milestones=[])
         enriched = await enrich_production_receipts_with_customer(tenant_id, receipts, responses)
+        enriched = await _enrich_doc_list_audit_field(
+            tenant_id,
+            "finished_goods_receipt",
+            enriched,
+            current_user=filters.get("current_user"),
+        )
         return enriched, total
 
     @serialize_stock_document("finished_goods_receipt", "receipt_id")
@@ -8662,6 +8700,15 @@ class SalesDeliveryService(AppBaseService[SalesDelivery]):
             delivery.deleted_at = now
             await delivery.save()
 
+    async def _submit_sales_delivery_after_document_push(
+        self,
+        tenant_id: int,
+        delivery_id: int,
+        submitted_by: int,
+    ) -> SalesDeliveryResponse:
+        """销售订单/发货通知/预测等下推建单后送审：免审组织 review 为已通过，方可确认出库。"""
+        return await self.submit_sales_delivery(tenant_id, delivery_id, submitted_by)
+
     async def submit_sales_delivery(
         self,
         tenant_id: int,
@@ -9397,7 +9444,9 @@ class SalesDeliveryService(AppBaseService[SalesDelivery]):
 
         # 已交货/剩余数量在「确认出库」时按实发数量回写订单明细（见 confirm_delivery）
 
-        return delivery
+        return await self._submit_sales_delivery_after_document_push(
+            tenant_id, int(delivery.id), created_by
+        )
 
     async def list_sales_order_delivery_pull_lines(
         self,
@@ -9661,6 +9710,9 @@ class SalesDeliveryService(AppBaseService[SalesDelivery]):
                 ),
                 created_by=created_by,
                 require_batch_serial_on_create=False,
+            )
+            created = await self._submit_sales_delivery_after_document_push(
+                tenant_id, int(created.id), created_by
             )
             for oid in source_order_ids[1:]:
                 source = order_by_id[oid]
@@ -9974,6 +10026,9 @@ class SalesDeliveryService(AppBaseService[SalesDelivery]):
                 created_by=created_by,
                 require_batch_serial_on_create=False,
             )
+            created = await self._submit_sales_delivery_after_document_push(
+                tenant_id, int(created.id), created_by
+            )
             for nid in source_notice_ids:
                 created_by_notice[nid] = created
                 source = notice_by_id[nid]
@@ -10187,8 +10242,10 @@ class SalesDeliveryService(AppBaseService[SalesDelivery]):
             created_by=created_by,
             require_batch_serial_on_create=False,
         )
-        
-        return delivery
+
+        return await self._submit_sales_delivery_after_document_push(
+            tenant_id, int(delivery.id), created_by
+        )
 
     async def _consume_shipment_notice_reservation_after_delivery(
         self,
@@ -19723,6 +19780,12 @@ class OtherInboundService(AppBaseService[OtherInbound]):
             item_previews=item_previews,
             quantity_units=quantity_units,
         )
+        enriched = await _enrich_doc_list_audit_field(
+            tenant_id,
+            "other_inbound",
+            enriched,
+            current_user=filters.get("current_user"),
+        )
         return enriched, total
 
     async def update_other_inbound(
@@ -20502,6 +20565,12 @@ class OtherOutboundService(AppBaseService[OtherOutbound]):
             quantity_units=quantity_units,
             audit_required=other_audit_required,
         )
+        enriched = await _enrich_doc_list_audit_field(
+            tenant_id,
+            "other_outbound",
+            enriched,
+            current_user=filters.get("current_user"),
+        )
         return enriched, total
 
     async def update_other_outbound(
@@ -21254,6 +21323,12 @@ class MaterialBorrowService(AppBaseService[MaterialBorrow]):
             item_previews=item_previews,
             quantity_units=quantity_units,
             audit_required=borrow_audit_required,
+        )
+        enriched = await _enrich_doc_list_audit_field(
+            tenant_id,
+            "material_borrow",
+            enriched,
+            current_user=filters.get("current_user"),
         )
         return enriched, total
 

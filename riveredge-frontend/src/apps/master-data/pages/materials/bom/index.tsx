@@ -6,7 +6,7 @@
 
 import React, { useRef, useState, useEffect, useMemo, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ActionType, ProColumns, ProFormText, ProFormTextArea, ProFormSwitch, ProFormDigit, ProFormInstance, ProDescriptionsItemProps, ProFormList, ProFormDateTimePicker, ProFormSelect, ProForm } from '@ant-design/pro-components';
+import { ActionType, ProColumns, ProFormText, ProFormTextArea, ProFormSwitch, ProFormDigit, ProFormInstance, ProDescriptionsItemProps, ProFormList, ProFormDateTimePicker, ProFormSelect, ProForm, ProFormField } from '@ant-design/pro-components';
 import CodeField from '../../../../../components/code-field';
 import { App, Button, Tag, Space, Modal, Input, Tree, Spin, Table, Form as AntForm, Select, Switch, InputNumber, Dropdown, Checkbox, Descriptions, theme, Progress } from 'antd';
 import type { MenuProps } from 'antd';
@@ -4121,6 +4121,20 @@ const BOMPage: React.FC = () => {
             align-items: center;
             justify-content: center;
           }
+          .bom-form-modal .bom-main-material-control {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            width: 100%;
+            flex-wrap: nowrap;
+          }
+          .bom-form-modal .bom-main-material-control .form-field-segmented {
+            flex-shrink: 0;
+          }
+          .bom-form-modal .bom-main-material-select {
+            flex: 1;
+            min-width: 0;
+          }
         `}</style>
         <ProForm.Item noStyle shouldUpdate={(prevValues, currentValues) => prevValues.materialId !== currentValues.materialId || prevValues.version !== currentValues.version}>
           {({ getFieldValue }) => {
@@ -4165,60 +4179,67 @@ const BOMPage: React.FC = () => {
           }}
           extra={t('app.master-data.bom.bomNameExtra')}
         />
-        <ProForm.Item colProps={{ span: 12 }} style={{ marginBottom: 0 }}>
-          <UniMaterialSelect
-            key={`bom-main-material-${mainMaterialScope}`}
-            name="materialId"
-            label={(
-              <Space size={10} align="center">
-                <span>{t('app.master-data.bom.mainMaterialLabel')}</span>
-                <ThemedSegmented
-                  size="small"
-                  value={mainMaterialScope}
-                  onChange={(v) => setMainMaterialScope(v as 'make' | 'all')}
+        <ProFormField
+          key={`bom-main-material-field-${mainMaterialScope}`}
+          name="materialId"
+          colProps={{ span: 12 }}
+          formItemProps={{ className: 'bom-main-material-field' }}
+          label={t('app.master-data.bom.mainMaterialLabel')}
+          rules={[{ required: true, message: t('app.master-data.bom.mainMaterialRequired') }]}
+          renderFormItem={(_, { onChange: notifyProForm }) => (
+            <div className="bom-main-material-control">
+              <div className="bom-main-material-select">
+                <UniMaterialSelect
+                  key={`bom-main-material-${mainMaterialScope}`}
+                  embedInProFormField
+                  proFormFieldOnChange={notifyProForm as (value: number | number[] | undefined) => void}
+                  name="materialId"
+                  placeholder={t('app.master-data.bom.mainMaterialPlaceholder')}
                   disabled={isEdit}
-                  options={[
-                    { label: t('app.master-data.bom.mainMaterialScopeMake'), value: 'make' },
-                    { label: t('app.master-data.bom.mainMaterialScopeAll'), value: 'all' },
-                  ]}
+                  mastersOnly
+                  sourceType={mainMaterialScope === 'make' ? 'Make' : undefined}
+                  hostResource={BOM_RESOURCE}
+                  showQuickCreate={!isEdit}
+                  showAdvancedSearch={!isEdit}
+                  fillMapping={{}}
+                  fallbackOption={(() => {
+                    const mid = Number(
+                      (isEdit && editFormInitialValues
+                        ? editFormInitialValues.materialId
+                        : formRef.current?.getFieldValue('materialId')) ?? 0,
+                    );
+                    if (!Number.isFinite(mid) || mid <= 0) return undefined;
+                    const material = materialsById.get(mid);
+                    return material
+                      ? { value: material.id, label: formatMaterialLabel(material) }
+                      : { value: mid, label: String(mid) };
+                  })()}
+                  onChange={(_val, material) => {
+                    if (material && !Array.isArray(material)) {
+                      setMaterials((prev) => upsertMaterialsById(prev, [material as Material]));
+                    }
+                    if (!isEdit) {
+                      setTimeout(() => regenerateBOMCode(), 300);
+                      setTimeout(() => regenerateBomName(), 350);
+                    }
+                  }}
                 />
-              </Space>
-            )}
-            placeholder={t('app.master-data.bom.mainMaterialPlaceholder')}
-            required
-            disabled={isEdit}
-            mastersOnly
-            sourceType={mainMaterialScope === 'make' ? 'Make' : undefined}
-            hostResource={BOM_RESOURCE}
-            showQuickCreate={!isEdit}
-            showAdvancedSearch={!isEdit}
-            fillMapping={{}}
-            fallbackOption={(() => {
-              const mid = Number(
-                (isEdit && editFormInitialValues
-                  ? editFormInitialValues.materialId
-                  : formRef.current?.getFieldValue('materialId')) ?? 0,
-              );
-              if (!Number.isFinite(mid) || mid <= 0) return undefined;
-              const material = materialsById.get(mid);
-              return material
-                ? { value: material.id, label: formatMaterialLabel(material) }
-                : { value: mid, label: String(mid) };
-            })()}
-            formItemProps={{
-              rules: [{ required: true, message: t('app.master-data.bom.mainMaterialRequired') }],
-            }}
-            onChange={(_val, material) => {
-              if (material && !Array.isArray(material)) {
-                setMaterials((prev) => upsertMaterialsById(prev, [material as Material]));
-              }
-              if (!isEdit) {
-                setTimeout(() => regenerateBOMCode(), 300);
-                setTimeout(() => regenerateBomName(), 350);
-              }
-            }}
-          />
-        </ProForm.Item>
+              </div>
+              <ThemedSegmented
+                className="form-field-segmented"
+                size="medium"
+                style={{ width: 'fit-content' }}
+                value={mainMaterialScope}
+                onChange={(v) => setMainMaterialScope(v as 'make' | 'all')}
+                disabled={isEdit}
+                options={[
+                  { label: t('app.master-data.bom.mainMaterialScopeMake'), value: 'make' },
+                  { label: t('app.master-data.bom.mainMaterialScopeAll'), value: 'all' },
+                ]}
+              />
+            </div>
+          )}
+        />
         <ProFormText
           name="version"
           label={t('app.master-data.bom.versionLabel')}

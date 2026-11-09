@@ -311,7 +311,6 @@ import {
   handoffQuotationToSalesOrderCreate,
   handoffSalesContractToSalesOrderCreate,
   handoffSalesReviewToSalesOrderCreate,
-  handoffSalesOrderToWorkOrderPull,
   handoffSalesOrderToPurchaseOrderCreate,
   handoffSalesOrderToPurchaseRequisitionCreate,
   hydrateDocumentFlowCreateFormValues,
@@ -3006,29 +3005,29 @@ const SalesOrdersPage: React.FC = () => {
   };
 
   /** 直推工单（含预览） */
-  const handlePushToWorkOrder = async (id: number, _order?: SalesOrder | null) => {
+  const handlePushToWorkOrder = (id: number, order?: SalesOrder | null) => {
     if (!salesNodeEnabled.work_order) {
       messageApi.warning(t('app.kuaizhizao.salesOrder.nodeWorkOrderDisabled'));
       return;
     }
-    try {
-      const preview = await previewPushSalesOrderToWorkOrder(id);
-      if (preview.has_blocking_issues) {
-        messageApi.warning(
-          salesOrderCapabilityReasonMessage(preview.blocking_reason, t) ||
-            t('app.kuaizhizao.salesOrder.pushFailed'),
-        );
-        return;
-      }
-      handoffSalesOrderToWorkOrderPull(navigate, id);
-      messageApi.success(
-        t('app.kuaizhizao.documentFlow.openedDownstreamCreate', {
-          target: pushToWorkOrderAction.targetLabel,
-        }),
+    if (!order?.capabilities?.push_work_order?.allowed) {
+      messageApi.warning(
+        salesOrderCapabilityReasonMessage(order?.capabilities?.push_work_order?.reason, t) ||
+          t('app.kuaizhizao.salesOrder.pushRequiresApproved'),
       );
-    } catch (error: any) {
-      messageApi.error(error?.message || t('app.kuaizhizao.salesOrder.pushFailed'));
+      return;
     }
+    showPushPreviewModal(
+      'work_order',
+      () => previewPushSalesOrderToWorkOrder(id),
+      (payload) => pushSalesOrderToWorkOrder(id, payload),
+      () => {
+        refreshDrawerOrder(id);
+        actionRef.current?.reload();
+        invalidateStatistics();
+      },
+      id,
+    );
   };
 
   /** 下推采购申请（外购件，含预览） */

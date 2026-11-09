@@ -44,6 +44,78 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'purchase-requisition-push-tax-inclusive-r01',
+    date: '2026-11-09',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-requisition-push-tax-inclusive-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-requisition-push-tax-inclusive-r01.description',
+  },
+  {
+    id: 'sales-delivery-edit-line-id-r01',
+    date: '2026-11-09',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.sales-delivery-edit-line-id-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.sales-delivery-edit-line-id-r01.description',
+  },
+  {
+    id: 'sales-order-push-work-order-preview-r01',
+    date: '2026-11-09',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.sales-order-push-work-order-preview-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.sales-order-push-work-order-preview-r01.description',
+  },
+  {
+    id: 'bom-create-main-material-grid-r01',
+    date: '2026-11-09',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.bom-create-main-material-grid-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.bom-create-main-material-grid-r01.description',
+  },
+  {
+    id: 'production-picking-edit-line-id-r01',
+    date: '2026-11-09',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.production-picking-edit-line-id-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.production-picking-edit-line-id-r01.description',
+  },
+  {
+    id: 'warehouse-hub-audit-status-column-r01',
+    date: '2026-11-09',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.warehouse-hub-audit-status-column-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.warehouse-hub-audit-status-column-r01.description',
+  },
+  {
+    id: 'sales-delivery-push-auto-submit-r01',
+    date: '2026-11-09',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.sales-delivery-push-auto-submit-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.sales-delivery-push-auto-submit-r01.description',
+  },
+  {
+    id: 'outbound-hub-confirm-default-location-r01',
+    date: '2026-11-09',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.outbound-hub-confirm-default-location-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.outbound-hub-confirm-default-location-r01.description',
+  },
+  {
+    id: 'document-push-bind-slot-label-r01',
+    date: '2026-11-09',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.document-push-bind-slot-label-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.document-push-bind-slot-label-r01.description',
+  },
+  {
     id: 'mobile-wecom-approval-detail-entry-r01',
     date: '2026-11-09',
     type: 'fix',
