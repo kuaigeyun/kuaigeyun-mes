@@ -390,6 +390,10 @@ class ProcessRouteCreate(ProcessRouteBase):
 
 class ProcessRouteUpdate(BaseModel):
     """更新工艺路线 Schema"""
+
+    # 前端更新体多用 snake_case（allow_operation_jump）；字段又有 camelCase alias。
+    # 无 populate_by_name 时蛇形键被丢弃，开关看似保存成功再打开仍是关。
+    model_config = ConfigDict(populate_by_name=True)
     
     code: Optional[str] = Field(None, max_length=50, description="工艺路线编码")
     name: Optional[str] = Field(None, max_length=200, description="工艺路线名称")
