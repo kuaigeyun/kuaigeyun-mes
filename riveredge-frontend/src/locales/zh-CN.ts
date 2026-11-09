@@ -4135,6 +4135,10 @@ export default {
   'app.kuaioa.attendanceAnalysis.exportFileName': '考勤分析报表',
   'app.kuaioa.menu.group.payroll': '薪酬管理',
   'app.kuaioa.menu.group.payroll-reports': '薪酬报表',
+'pages.dashboard.updateLog.entries.mobile-pr-dual-unit-units-map-r01.title':
+    '手机采购申请可选主副数量',
+  'pages.dashboard.updateLog.entries.mobile-pr-dual-unit-units-map-r01.description':
+    'H5 新建采购申请选料时带回物料多单位配置，有采购副单位的物料会显示主数量与副数量并可提交；此前选料漏掉单位配置导致始终只能录单数量。',
 'pages.dashboard.updateLog.entries.approval-hierarchy-document-owner-r01.title':
     '撤回代提后仍按制单人部门领导审核',
   'pages.dashboard.updateLog.entries.approval-hierarchy-document-owner-r01.description':

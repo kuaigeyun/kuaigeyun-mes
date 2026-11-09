@@ -44,6 +44,15 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'mobile-pr-dual-unit-units-map-r01',
+    date: '2026-11-10',
+    type: 'fix',
+    titleKey:
+      'pages.dashboard.updateLog.entries.mobile-pr-dual-unit-units-map-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.mobile-pr-dual-unit-units-map-r01.description',
+  },
+  {
     id: 'approval-hierarchy-document-owner-r01',
     date: '2026-11-10',
     type: 'fix',
