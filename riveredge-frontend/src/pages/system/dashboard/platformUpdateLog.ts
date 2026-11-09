@@ -91,6 +91,22 @@ export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
     descriptionKey: 'pages.dashboard.updateLog.entries.kuaioa-leave-revoke-gate-kwargs-r01.description',
   },
   {
+    id: 'equipment-board-hero-texture-r01',
+    date: '2026-11-09',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.equipment-board-hero-texture-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.equipment-board-hero-texture-r01.description',
+  },
+  {
+    id: 'process-route-allow-jump-update-r01',
+    date: '2026-11-09',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.process-route-allow-jump-update-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.process-route-allow-jump-update-r01.description',
+  },
+  {
     id: 'kuaioa-leave-list-perf-r01',
     date: '2026-11-09',
     type: 'improvement',
