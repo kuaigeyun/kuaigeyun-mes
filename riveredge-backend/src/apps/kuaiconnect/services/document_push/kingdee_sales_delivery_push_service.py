@@ -18,7 +18,6 @@ from apps.kuaiconnect.services.document_push.kingdee_push_location import (
 )
 from core.services.integration.document_push_codes import (
     DEFAULT_UNIT_NUMBER,
-    apply_unit_code_map,
     load_save_api_unit_code_map,
     resolve_unit_for_push,
 )
@@ -249,6 +248,7 @@ def build_kingdee_sales_delivery_model(
     warehouse_number: Optional[str] = None,
     warehouse_number_by_item_id: Optional[Dict[int, str]] = None,
     location_number_by_item_id: Optional[Dict[int, str]] = None,
+    line_unit_qty_by_item_id: Optional[Dict[int, Dict[str, Any]]] = None,
 ) -> Dict[str, Any]:
     config = cfg or {}
     template = config.get("model_template")
@@ -263,24 +263,20 @@ def build_kingdee_sales_delivery_model(
     bill_date = _date_string(delivery.delivery_time or delivery.created_at)
     settle_org = str(config.get("entrysettleorg_number") or org_number).strip()
     discounttype = str(config.get("discounttype") or "NULL").strip() or "NULL"
+    line_plan = line_unit_qty_by_item_id or {}
 
     entries: List[Dict[str, Any]] = []
-    unit_map = (
-        config.get("api_unit_code_map")
-        if isinstance(config.get("api_unit_code_map"), dict)
-        else None
-    )
     for item in items:
-        qty = _to_float(item.delivery_quantity)
+        planned = line_plan.get(int(item.id or 0)) or {}
+        qty = _to_float(planned.get("qty", item.delivery_quantity))
         if qty <= 0:
             continue
         material_number = str(item.material_code or "").strip()
         if not material_number:
             # 空编码推上去苍穹只会报 billentry.material_number 必填，此处跳过由外层汇总报错
             continue
-        unit_raw = str(item.material_unit or "").strip()
         unit_number = (
-            apply_unit_code_map(unit_raw, unit_map)
+            str(planned.get("unit_number") or "").strip()
             or str(config.get("unit_number") or DEFAULT_UNIT_NUMBER).strip()
             or DEFAULT_UNIT_NUMBER
         )
@@ -291,6 +287,11 @@ def build_kingdee_sales_delivery_model(
             "linetype_number": str(config.get("linetype_number") or "").strip(),
             "discounttype": discounttype,
         }
+        from apps.kuaiconnect.services.document_push.kingdee_warehouse_billentry_dual_qty import (
+            apply_billentry_dual_qty_fields,
+        )
+
+        apply_billentry_dual_qty_fields(entry, planned)
         line_map = warehouse_number_by_item_id or {}
         item_id = int(getattr(item, "id", 0) or 0)
         entry_warehouse = (
@@ -330,13 +331,15 @@ def build_kingdee_sales_delivery_model(
             entry["outinvstatus_number"] = out_invstatus
         if out_invtype:
             entry["outinvtype_number"] = out_invtype
-        # 提交/审核要求明细金额、税率（与采购入库推送一致）
+        # 提交/审核要求明细金额、税率；苍穹金额/价税合计小数最多 2 位
         price = _to_float(item.unit_price)
         if price <= 0:
             price = _to_float(config.get("default_price"))
         if price <= 0:
             price = 1.0
-        amount = _to_float(item.total_amount) or round(price * qty, 4)
+        price = round(price, 2)
+        amount = _to_float(item.total_amount) or round(price * qty, 2)
+        amount = round(amount, 2)
         taxrate = _to_float(config.get("taxrate"))
         if taxrate <= 0:
             taxrate = 13.0
@@ -348,8 +351,8 @@ def build_kingdee_sales_delivery_model(
         entry["amount"] = amount
         entry["taxrate"] = taxrate
         entry["taxrateid_number"] = taxrateid
-        entry["priceandtax"] = round(price * (1 + taxrate / 100.0), 6)
-        entry["amountandtax"] = round(amount * (1 + taxrate / 100.0), 4)
+        entry["priceandtax"] = round(price * (1 + taxrate / 100.0), 2)
+        entry["amountandtax"] = round(amount * (1 + taxrate / 100.0), 2)
         if not entry.get("linetype_number"):
             entry.pop("linetype_number", None)
         entries.append(entry)
@@ -704,6 +707,20 @@ class KingdeeSalesDeliveryPushService:
             product_code=first_code,
             unit_hint=first_unit or None,
             unit_code_map=unit_code_map,
+            allow_builtin_aliases=False,
+        )
+        from apps.kuaiconnect.services.document_push.kingdee_warehouse_billentry_dual_qty import (
+            log_billentry_dual_qty,
+            resolve_warehouse_bill_line_unit_qty,
+        )
+
+        line_unit_qty_by_item_id = await resolve_warehouse_bill_line_unit_qty(
+            tenant_id,
+            items,
+            quantity_field="delivery_quantity",
+            scene_label="销售出库",
+            unit_code_map=unit_code_map,
+            config_unit_number=str(config.get("unit_number") or "").strip() or None,
         )
         # 结算币别：配置 / 单据币种 / CNY（开放平台字段名 settlecurrency_number）
         settle_currency = str(
@@ -742,6 +759,12 @@ class KingdeeSalesDeliveryPushService:
             warehouse_number=warehouse_number,
             warehouse_number_by_item_id=warehouse_number_by_item_id,
             location_number_by_item_id=location_number_by_item_id,
+            line_unit_qty_by_item_id=line_unit_qty_by_item_id,
+        )
+        log_billentry_dual_qty(
+            doc_label="销售出库",
+            doc_code=delivery.delivery_code,
+            entries=model.get("billentry") or [],
         )
         if not (model.get("billentry") or []) and not dry_run:
             raise BusinessLogicError("销售出库单无有效明细数量或物料编码，无法推送")

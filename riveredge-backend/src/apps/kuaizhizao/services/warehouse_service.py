@@ -20615,7 +20615,6 @@ class OtherOutboundService(AppBaseService[OtherOutbound]):
                     for i in await OtherOutboundItem.filter(
                         tenant_id=tenant_id,
                         outbound_id=outbound_id,
-                        deleted_at__isnull=True,
                     ).all()
                 }
                 if not outbound_data.items:
@@ -20710,7 +20709,6 @@ class OtherOutboundService(AppBaseService[OtherOutbound]):
                 all_items = await OtherOutboundItem.filter(
                     tenant_id=tenant_id,
                     outbound_id=outbound_id,
-                    deleted_at__isnull=True,
                 ).all()
                 total_quantity = sum(
                     (Decimal(str(it.outbound_quantity or 0)) for it in all_items),
@@ -21362,7 +21360,6 @@ class MaterialBorrowService(AppBaseService[MaterialBorrow]):
                     for i in await MaterialBorrowItem.filter(
                         tenant_id=tenant_id,
                         borrow_id=borrow_id,
-                        deleted_at__isnull=True,
                     ).all()
                 }
                 if not borrow_data.items:
@@ -21464,7 +21461,6 @@ class MaterialBorrowService(AppBaseService[MaterialBorrow]):
                 all_items = await MaterialBorrowItem.filter(
                     tenant_id=tenant_id,
                     borrow_id=borrow_id,
-                    deleted_at__isnull=True,
                 ).all()
                 total_quantity = sum(
                     (Decimal(str(it.borrow_quantity or 0)) for it in all_items),

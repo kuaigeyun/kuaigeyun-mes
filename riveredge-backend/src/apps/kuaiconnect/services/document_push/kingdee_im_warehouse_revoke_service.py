@@ -381,7 +381,7 @@ async def _config_other_outbound(tenant_id: int, source_id: int) -> Dict[str, An
     material_ids: List[int] = []
     if source_id > 0:
         items = await OtherOutboundItem.filter(
-            tenant_id=tenant_id, outbound_id=source_id, deleted_at__isnull=True
+            tenant_id=tenant_id, outbound_id=source_id
         ).all()
         material_ids = [
             int(it.material_id) for it in items if getattr(it, "material_id", None)
