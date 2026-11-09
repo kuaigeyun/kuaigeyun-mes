@@ -4134,6 +4134,10 @@ export default {
   'pages.dashboard.updateLog.entries.purchase-flow-price-dual-unit-carry-r01.description':
     '采购入库确认时带上行副数量，台账双单位物料不再误报缺副数量；从采购订单取单的入库行锁定订单单价，避免改数量自动取价冲成 0。',
 
+  'pages.dashboard.updateLog.entries.material-batch-set-active-r01.title':
+    '物料管理支持批量修改启用状态',
+  'pages.dashboard.updateLog.entries.material-batch-set-active-r01.description':
+    '物料列表批量操作新增「批量启用状态」弹窗；并修复更新接口未识别 isActive 导致启用状态改不动的问题。',
   'pages.dashboard.updateLog.entries.master-partners-pk-seq-r01.title':
     '修复采购申请转采购订单报 Multiple objects returned',
   'pages.dashboard.updateLog.entries.master-partners-pk-seq-r01.description':
@@ -26650,6 +26654,12 @@ export default {
   'app.master-data.materials.batchTrackingSuccess': '已更新 {{count}} 条物料',
   'app.master-data.materials.batchTrackingNoop': '没有可更新的物料',
   'app.master-data.materials.batchDeleteConfirm': '确定要删除选中的 {{count}} 个物料吗？',
+  'app.master-data.materials.batchActiveToolbar': '批量启用状态',
+  'app.master-data.materials.batchActiveTitle': '批量修改启用状态',
+  'app.master-data.materials.batchActiveHint': '将选中的 {{count}} 条物料统一设为启用或停用',
+  'app.master-data.materials.batchActiveMode': '启用状态',
+  'app.master-data.materials.batchActiveEnable': '启用',
+  'app.master-data.materials.batchActiveDisable': '停用',
   'app.master-data.materials.batchMoveGroup': '批量移动分组',
   'app.master-data.materials.batchMoveGroupTitle': '批量移动分组',
   'app.master-data.materials.batchMoveGroupHint': '将选中的 {{count}} 条物料移动到目标分组',

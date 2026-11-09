@@ -116,6 +116,13 @@ export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
       'pages.dashboard.updateLog.entries.document-push-bind-slot-label-r01.description',
   },
   {
+    id: 'material-batch-set-active-r01',
+    date: '2026-11-09',
+    type: 'feature',
+    titleKey: 'pages.dashboard.updateLog.entries.material-batch-set-active-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.material-batch-set-active-r01.description',
+  },
+  {
     id: 'mobile-wecom-approval-detail-entry-r01',
     date: '2026-11-09',
     type: 'fix',

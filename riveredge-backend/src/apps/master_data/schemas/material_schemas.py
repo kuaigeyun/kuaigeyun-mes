@@ -377,7 +377,7 @@ class MaterialUpdate(BaseModel):
     reference_cost: Optional[Decimal] = Field(None, alias="referenceCost", ge=0, description="参考成本")
     country_of_origin: Optional[str] = Field(None, alias="countryOfOrigin", max_length=100, description="原产国")
     customs_code: Optional[str] = Field(None, alias="customsCode", max_length=50, description="海关编码")
-    is_active: Optional[bool] = Field(None, description="是否启用")
+    is_active: Optional[bool] = Field(None, alias="isActive", description="是否启用")
     
     # 部门编码列表（用于更新时输入）
     department_codes: Optional[List[Dict[str, Any]]] = Field(None, description="部门编码列表")
