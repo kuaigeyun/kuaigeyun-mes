@@ -1903,6 +1903,7 @@ const WorkOrdersPage: React.FC = () => {
   const [toolbarPushPreviewKind, setToolbarPushPreviewKind] = useState<WorkOrderToolbarPushKind | null>(null)
   const [toolbarPushPreviewWorkOrderId, setToolbarPushPreviewWorkOrderId] = useState<number | null>(null)
   const [toolbarPushPreviewData, setToolbarPushPreviewData] = useState<PushPreviewResponse | null>(null)
+  const [toolbarPushFqcQuantity, setToolbarPushFqcQuantity] = useState(0)
   const toolbarPushReturnRawRef = useRef<{
     pickings: Array<{
       picking_id: number
@@ -6559,6 +6560,7 @@ const WorkOrdersPage: React.FC = () => {
     toolbarPushReturnRawRef.current = null
     setToolbarPushReturnPickingId(null)
     setToolbarPushConfirming(false)
+    setToolbarPushFqcQuantity(0)
   }, [])
 
   const mapWorkOrderInboundPreview = useCallback(
@@ -6612,12 +6614,16 @@ const WorkOrdersPage: React.FC = () => {
       setToolbarPushPreviewKind(kind)
       setToolbarPushPreviewWorkOrderId(record.id)
       setToolbarPushPreviewData(null)
+      setToolbarPushFqcQuantity(0)
       toolbarPushReturnRawRef.current = null
       setToolbarPushReturnPickingId(null)
       try {
         if (kind === 'finished_goods_inspection') {
           const res = await qualityApi.finishedGoodsInspection.previewPullFromWorkOrder(String(record.id))
           setToolbarPushPreviewData(res as PushPreviewResponse)
+          const line = (res as PushPreviewResponse).items?.[0]
+          const defaultQty = Number(line?.max_push_quantity ?? 0)
+          setToolbarPushFqcQuantity(Number.isFinite(defaultQty) && defaultQty > 0 ? defaultQty : 0)
         } else if (kind === 'finished_goods_inbound') {
           const res = await warehouseApi.finishedGoodsReceipt.previewFromWorkOrder(record.id)
           setToolbarPushPreviewData(mapWorkOrderInboundPreview(res as Parameters<typeof mapWorkOrderInboundPreview>[0]))
@@ -6691,9 +6697,30 @@ const WorkOrdersPage: React.FC = () => {
   const handleToolbarPushPreviewConfirm = useCallback(async () => {
     if (!toolbarPushPreviewWorkOrderId || !toolbarPushPreviewData || toolbarPushPreviewData.has_blocking_issues) return
     if (toolbarPushPreviewKind === 'finished_goods_inspection') {
+      const line = toolbarPushPreviewData.items?.[0]
+      const maxQty = Number(line?.max_push_quantity ?? 0)
+      const qty = Number(toolbarPushFqcQuantity)
+      if (!Number.isFinite(qty) || qty <= 0) {
+        messageApi.warning(
+          t('app.kuaizhizao.salesOrder.pushQtyInvalid', {
+            code: line?.material_code || toolbarPushPreviewWorkOrderId,
+          }),
+        )
+        return
+      }
+      if (qty > maxQty) {
+        messageApi.warning(
+          t('app.kuaizhizao.salesOrder.pushQtyExceedsRemaining', {
+            code: line?.material_code || toolbarPushPreviewWorkOrderId,
+          }),
+        )
+        return
+      }
       setToolbarPushConfirming(true)
       try {
-        await qualityApi.finishedGoodsInspection.createFromWorkOrder(String(toolbarPushPreviewWorkOrderId))
+        await qualityApi.finishedGoodsInspection.createFromWorkOrder(String(toolbarPushPreviewWorkOrderId), {
+          inspection_quantity: qty,
+        })
         messageApi.success(t('app.kuaizhizao.workOrder.push.fqcCreateSuccess'))
         resetToolbarPushPreview()
       } catch (error: any) {
@@ -6757,6 +6784,7 @@ const WorkOrdersPage: React.FC = () => {
     toolbarPushPreviewKind,
     toolbarPushPreviewWorkOrderId,
     toolbarPushReturnPickingId,
+    toolbarPushFqcQuantity,
   ])
 
   const toolbarPushPreviewTitle = useMemo(() => {
@@ -9832,7 +9860,8 @@ const WorkOrdersPage: React.FC = () => {
             toolbarPushConfirming ||
             !toolbarPushPreviewData ||
             !!toolbarPushPreviewData?.has_blocking_issues ||
-            !(toolbarPushPreviewData?.items || []).some((row) => Number(row.max_push_quantity ?? 0) > 0),
+            !(toolbarPushPreviewData?.items || []).some((row) => Number(row.max_push_quantity ?? 0) > 0) ||
+            (toolbarPushPreviewKind === 'finished_goods_inspection' && !(Number(toolbarPushFqcQuantity) > 0)),
         }}
       >
         {toolbarPushPreviewLoading ? (
@@ -9868,6 +9897,28 @@ const WorkOrdersPage: React.FC = () => {
                   { title: t('common.quantity'), dataIndex: 'quantity', width: 90, align: 'right', render: formatQuantity },
                   { title: t('app.kuaizhizao.salesOrder.colPushedQty'), dataIndex: 'pushed_quantity', width: 90, align: 'right', render: formatQuantity },
                   { title: t('app.kuaizhizao.salesOrder.colPushableQty'), dataIndex: 'max_push_quantity', width: 90, align: 'right', render: formatQuantity },
+                  ...(toolbarPushPreviewKind === 'finished_goods_inspection'
+                    ? [
+                        {
+                          title: t('app.kuaizhizao.salesOrder.colPushQty'),
+                          width: 130,
+                          render: (_: unknown, row: PushPreviewResponse['items'][number]) => {
+                            const maxQty = Number(row.max_push_quantity ?? 0)
+                            return (
+                              <InputNumber
+                                min={0}
+                                max={Number.isFinite(maxQty) && maxQty > 0 ? maxQty : undefined}
+                                precision={2}
+                                style={{ width: '100%' }}
+                                disabled={!(maxQty > 0)}
+                                value={toolbarPushFqcQuantity}
+                                onChange={(val) => setToolbarPushFqcQuantity(Number(val ?? 0))}
+                              />
+                            )
+                          },
+                        },
+                      ]
+                    : []),
                 ]}
               />
             ) : (

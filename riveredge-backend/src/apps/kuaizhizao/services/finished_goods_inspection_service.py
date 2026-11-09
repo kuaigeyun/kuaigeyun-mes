@@ -1553,6 +1553,25 @@ class FinishedGoodsInspectionService(AppBaseService[FinishedGoodsInspection]):
         "已完成",
     })
 
+    async def _sum_inspection_quantity_pulled_from_work_order(
+        self,
+        tenant_id: int,
+        work_order_id: int,
+    ) -> float:
+        """工单下已加载成品检验数量合计（未取消、未删除）。"""
+        rows = await FinishedGoodsInspection.filter(
+            tenant_id=tenant_id,
+            work_order_id=int(work_order_id),
+            deleted_at__isnull=True,
+        ).exclude(status="已取消").values_list("inspection_quantity", flat=True)
+        total = 0.0
+        for raw in rows:
+            try:
+                total += float(raw or 0)
+            except (TypeError, ValueError):
+                continue
+        return total
+
     def _derive_fgi_pull_capability(
         self,
         *,
@@ -1580,7 +1599,6 @@ class FinishedGoodsInspectionService(AppBaseService[FinishedGoodsInspection]):
         tenant_id: int,
         work_order: Any,
         *,
-        pending_inspection: Optional[Any] = None,
         fqc_eff: Optional[str] = None,
     ) -> tuple[List[Dict[str, Any]], Optional[str]]:
         wf = _work_order_product_fields(work_order)
@@ -1594,18 +1612,12 @@ class FinishedGoodsInspectionService(AppBaseService[FinishedGoodsInspection]):
         if qty <= 0:
             qty = float(getattr(work_order, "quantity", 0) or 0)
 
-        if pending_inspection is None and mid:
-            # 已有任意有效成品检（含末道报工自动生成）即视为已下推，避免重复建单
-            pending_inspection = await FinishedGoodsInspection.filter(
-                tenant_id=tenant_id,
-                work_order_id=int(work_order.id),
-                deleted_at__isnull=True,
-            ).exclude(status="已取消").first()
-
         preview_items: List[Dict[str, Any]] = []
         if fqc_eff != "none" and qty > 0 and mid:
-            pushed = float(pending_inspection.inspection_quantity or 0) if pending_inspection else 0.0
-            max_push = qty if not pending_inspection else 0.0
+            pushed = await self._sum_inspection_quantity_pulled_from_work_order(
+                tenant_id, int(work_order.id)
+            )
+            max_push = max(0.0, qty - pushed)
             preview_items.append(
                 {
                     "item_id": int(work_order.id),
@@ -1664,7 +1676,7 @@ class FinishedGoodsInspectionService(AppBaseService[FinishedGoodsInspection]):
             "items": preview_items,
             "has_blocking_issues": not allowed,
             "blocking_reason": reason,
-            "tip": "确认后将按可加载数量创建成品检验单；删除待检验单后，可加载数量自动回退。",
+            "tip": "可按本次数量分批创建成品检验单；已加载数量按工单下未取消检验单合计，取消检验单后剩余可加载数量自动回退。",
         }
 
     async def list_work_order_pull_candidates(
@@ -1700,14 +1712,6 @@ class FinishedGoodsInspectionService(AppBaseService[FinishedGoodsInspection]):
         if not wo_ids:
             return {"data": [], "total": total, "success": True}
 
-        pending_rows = await FinishedGoodsInspection.filter(
-            tenant_id=tenant_id,
-            work_order_id__in=wo_ids,
-            status="待检验",
-            deleted_at__isnull=True,
-        ).all()
-        pending_by_wo = {int(row.work_order_id): row for row in pending_rows if row.work_order_id}
-
         wo_material_ids = [
             int(_work_order_product_fields(wo)["material_id"])
             for wo in work_orders
@@ -1734,7 +1738,6 @@ class FinishedGoodsInspectionService(AppBaseService[FinishedGoodsInspection]):
             preview_items, fqc_eff = await self._build_pull_preview_items_for_work_order(
                 tenant_id,
                 work_order,
-                pending_inspection=pending_by_wo.get(wid),
                 fqc_eff=fqc_eff,
             )
             allowed, reason = self._derive_fgi_pull_capability(
@@ -1777,6 +1780,7 @@ class FinishedGoodsInspectionService(AppBaseService[FinishedGoodsInspection]):
         created_by: int,
         reporting_record_id: Optional[int] = None,
         *,
+        inspection_quantity: Optional[float] = None,
         force_simple_when_unset: bool = False,
     ) -> FinishedGoodsInspectionResponse:
         """
@@ -1825,24 +1829,41 @@ class FinishedGoodsInspectionService(AppBaseService[FinishedGoodsInspection]):
                 ).first()
                 if existing_by_report:
                     return FinishedGoodsInspectionResponse.model_validate(existing_by_report)
-            
-            # 检查是否已存在检验单（含自动生成的待检/已检，取消除外）
-            existing = await FinishedGoodsInspection.filter(
-                tenant_id=tenant_id,
-                work_order_id=work_order_id,
-                deleted_at__isnull=True,
-            ).exclude(status="已取消").first()
 
-            if existing:
+            planned_qty = float(wf.get("planned_qty") or work_order.quantity or 0)
+            if planned_qty <= 0:
+                planned_qty = float(getattr(work_order, "quantity", 0) or 0)
+            pushed_qty = await self._sum_inspection_quantity_pulled_from_work_order(
+                tenant_id, work_order_id
+            )
+            remaining_qty = max(0.0, planned_qty - pushed_qty)
+            if remaining_qty <= 0:
                 raise BusinessLogicError(
-                    "该工单已有成品检验单（含自动生成），无需重复下推；可在成品检验中查看"
+                    "finished_goods_inspection.pull_from_work_order.no_remaining"
                 )
-            
+
+            if inspection_quantity is None:
+                inspection_qty = remaining_qty
+            else:
+                try:
+                    push_qty = float(inspection_quantity)
+                except (TypeError, ValueError):
+                    raise BusinessLogicError(
+                        "finished_goods_inspection.pull_from_work_order.quantity_invalid"
+                    )
+                if push_qty <= 0:
+                    raise BusinessLogicError(
+                        "finished_goods_inspection.pull_from_work_order.quantity_invalid"
+                    )
+                if push_qty > remaining_qty + 1e-9:
+                    raise BusinessLogicError(
+                        "finished_goods_inspection.pull_from_work_order.quantity_exceeded"
+                    )
+                inspection_qty = push_qty
+
             # 创建检验单
             today = today_site_str()
             code = await self.generate_code(tenant_id, "FINISHED_GOODS_INSPECTION_CODE", prefix=f"FQ{today}")
-
-            inspection_qty = wf.get("planned_qty") or work_order.quantity
 
             template = await _resolve_inspection_template_fields(
                 tenant_id,

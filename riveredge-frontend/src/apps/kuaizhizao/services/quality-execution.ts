@@ -436,10 +436,16 @@ export const qualityApi = {
       }),
     certificate: async (id: string, data: any) =>
       apiRequest(`/apps/kuaizhizao/finished-goods-inspections/${id}/certificate`, { method: 'POST', data }),
-    createFromWorkOrder: async (workOrderId: string) =>
+    createFromWorkOrder: async (workOrderId: string, data?: { inspection_quantity?: number }) =>
       apiRequest(
         `/apps/kuaizhizao/finished-goods-inspections/from-work-order?work_order_id=${workOrderId}`,
-        { method: 'POST' }
+        {
+          method: 'POST',
+          data:
+            data?.inspection_quantity != null
+              ? { inspection_quantity: data.inspection_quantity }
+              : undefined,
+        },
       ),
     ensureForFinishedGoodsReceipt: async (finishedGoodsReceiptId: string) =>
       apiRequest<EnsureFqcForFinishedGoodsReceiptResult>(

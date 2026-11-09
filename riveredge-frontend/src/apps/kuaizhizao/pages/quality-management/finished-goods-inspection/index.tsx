@@ -294,6 +294,12 @@ const FinishedGoodsInspectionPage: React.FC = () => {
   const [pushInboundLocationId, setPushInboundLocationId] = useState<number | undefined>(undefined);
   const [pushInboundLocationCode, setPushInboundLocationCode] = useState<string>('');
   const pullFromWorkOrderCloseRef = useRef<(() => void) | null>(null);
+  const [pullFromWoPreviewOpen, setPullFromWoPreviewOpen] = useState(false);
+  const [pullFromWoPreviewLoading, setPullFromWoPreviewLoading] = useState(false);
+  const [pullFromWoPreviewConfirming, setPullFromWoPreviewConfirming] = useState(false);
+  const [pullFromWoPreviewData, setPullFromWoPreviewData] = useState<PushPreviewResponse | null>(null);
+  const [pullFromWoPreviewWorkOrderId, setPullFromWoPreviewWorkOrderId] = useState<number | null>(null);
+  const [pullFromWoPreviewQuantity, setPullFromWoPreviewQuantity] = useState(0);
   const createButtonLabel = useMemo(
     () => withSingleNewShortcutHint(pullFromWorkOrderAction.label),
     [pullFromWorkOrderAction.label],
@@ -636,20 +642,75 @@ const FinishedGoodsInspectionPage: React.FC = () => {
         return;
       }
       pullFromWorkOrderCloseRef.current?.();
+      setPullFromWoPreviewOpen(true);
+      setPullFromWoPreviewLoading(true);
+      setPullFromWoPreviewConfirming(false);
+      setPullFromWoPreviewWorkOrderId(Number(selected.id));
+      setPullFromWoPreviewData(null);
+      setPullFromWoPreviewQuantity(0);
       try {
-        await qualityApi.finishedGoodsInspection.createFromWorkOrder(String(selected.id));
-        messageApi.success(t('app.kuaizhizao.quality.finished.messages.createSuccess'));
-        invalidateStats();
-    actionRef.current?.reload();
+        const data = await qualityApi.finishedGoodsInspection.previewPullFromWorkOrder(String(selected.id));
+        setPullFromWoPreviewData(data as PushPreviewResponse);
+        const line = (data as PushPreviewResponse).items?.[0];
+        const defaultQty = Number(line?.max_push_quantity ?? 0);
+        setPullFromWoPreviewQuantity(Number.isFinite(defaultQty) && defaultQty > 0 ? defaultQty : 0);
       } catch (error: any) {
-        messageApi.error(
-          qualityInspectionCapabilityReasonMessage(error?.message, t) ||
-            error?.message ||
-            t('app.kuaizhizao.quality.finished.messages.createFailed'),
-        );
+        messageApi.error(error?.message || t('app.kuaizhizao.purchaseReturn.pull.previewFailed'));
+        setPullFromWoPreviewOpen(false);
+        setPullFromWoPreviewWorkOrderId(null);
+      } finally {
+        setPullFromWoPreviewLoading(false);
       }
     },
   });
+
+  const resetPullFromWoPreview = () => {
+    setPullFromWoPreviewOpen(false);
+    setPullFromWoPreviewWorkOrderId(null);
+    setPullFromWoPreviewData(null);
+    setPullFromWoPreviewQuantity(0);
+  };
+
+  const handlePullFromWoPreviewConfirm = async () => {
+    if (!pullFromWoPreviewWorkOrderId || !pullFromWoPreviewData || pullFromWoPreviewData.has_blocking_issues) return;
+    const line = pullFromWoPreviewData.items?.[0];
+    const maxQty = Number(line?.max_push_quantity ?? 0);
+    const qty = Number(pullFromWoPreviewQuantity);
+    if (!Number.isFinite(qty) || qty <= 0) {
+      messageApi.warning(
+        t('app.kuaizhizao.salesOrder.pushQtyInvalid', {
+          code: line?.material_code || pullFromWoPreviewWorkOrderId,
+        }),
+      );
+      return;
+    }
+    if (qty > maxQty) {
+      messageApi.warning(
+        t('app.kuaizhizao.salesOrder.pushQtyExceedsRemaining', {
+          code: line?.material_code || pullFromWoPreviewWorkOrderId,
+        }),
+      );
+      return;
+    }
+    setPullFromWoPreviewConfirming(true);
+    try {
+      await qualityApi.finishedGoodsInspection.createFromWorkOrder(String(pullFromWoPreviewWorkOrderId), {
+        inspection_quantity: qty,
+      });
+      messageApi.success(t('app.kuaizhizao.quality.finished.messages.createSuccess'));
+      resetPullFromWoPreview();
+      invalidateStats();
+      actionRef.current?.reload();
+    } catch (error: any) {
+      messageApi.error(
+        qualityInspectionCapabilityReasonMessage(error?.message, t) ||
+          error?.message ||
+          t('app.kuaizhizao.quality.finished.messages.createFailed'),
+      );
+    } finally {
+      setPullFromWoPreviewConfirming(false);
+    }
+  };
   pullFromWorkOrderCloseRef.current = pullFromWorkOrderQuery.closeModal;
   useNewShortcut(fqcCreateEnabled ? pullFromWorkOrderQuery.openModal : () => undefined);
 
@@ -1472,6 +1533,86 @@ const FinishedGoodsInspectionPage: React.FC = () => {
         scope={pullFromWorkOrderQuery.scope}
         onScopeChange={pullFromWorkOrderQuery.handleScopeChange}
       />
+
+      <Modal
+        title={pullFromWorkOrderAction.label}
+        open={pullFromWoPreviewOpen}
+        destroyOnHidden
+        width={MODAL_CONFIG.EXTRA_LARGE_WIDTH}
+        onCancel={resetPullFromWoPreview}
+        okText={t('app.kuaizhizao.workOrder.push.fqcConfirmCreate')}
+        cancelText={t('common.cancel')}
+        confirmLoading={pullFromWoPreviewConfirming}
+        onOk={() => void handlePullFromWoPreviewConfirm()}
+        okButtonProps={{
+          disabled:
+            pullFromWoPreviewLoading ||
+            !pullFromWoPreviewData ||
+            !!pullFromWoPreviewData?.has_blocking_issues ||
+            !(pullFromWoPreviewData?.items || []).some((row) => Number(row.max_push_quantity ?? 0) > 0) ||
+            !(Number(pullFromWoPreviewQuantity) > 0),
+        }}
+      >
+        {pullFromWoPreviewLoading ? (
+          <div style={{ minHeight: 120, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 12 }}>
+            <Spin />
+            <div style={{ color: 'var(--ant-color-primary)' }}>{t('app.kuaizhizao.salesOrder.loadingPreview')}</div>
+          </div>
+        ) : pullFromWoPreviewData ? (
+          <div>
+            <p style={{ marginBottom: 12, fontWeight: 500 }}>{pullFromWoPreviewData.summary}</p>
+            {pullFromWoPreviewData.has_blocking_issues && pullFromWoPreviewData.blocking_reason ? (
+              <Alert
+                type="warning"
+                showIcon
+                style={{ marginBottom: 12 }}
+                title={qualityInspectionCapabilityReasonMessage(pullFromWoPreviewData.blocking_reason, t)}
+              />
+            ) : null}
+            {pullFromWoPreviewData.items?.length > 0 ? (
+              <Table
+                size="small"
+                dataSource={pullFromWoPreviewData.items}
+                rowKey={(row) => String(row.item_id)}
+                pagination={false}
+                scroll={{ x: 920 }}
+                columns={[
+                  { title: t('app.kuaizhizao.salesOrder.materialCode'), dataIndex: 'material_code', width: 130, ellipsis: true },
+                  { title: t('app.kuaizhizao.salesOrder.materialName'), dataIndex: 'material_name', width: 160, ellipsis: true },
+                  { title: t('common.quantity'), dataIndex: 'quantity', width: 90, align: 'right', render: formatQuantity },
+                  { title: t('app.kuaizhizao.salesOrder.colPushedQty'), dataIndex: 'pushed_quantity', width: 90, align: 'right', render: formatQuantity },
+                  { title: t('app.kuaizhizao.salesOrder.colPushableQty'), dataIndex: 'max_push_quantity', width: 90, align: 'right', render: formatQuantity },
+                  {
+                    title: t('app.kuaizhizao.salesOrder.colPushQty'),
+                    width: 130,
+                    render: (_: unknown, row: PushPreviewResponse['items'][number]) => {
+                      const maxQty = Number(row.max_push_quantity ?? 0);
+                      return (
+                        <InputNumber
+                          min={0}
+                          max={Number.isFinite(maxQty) && maxQty > 0 ? maxQty : undefined}
+                          precision={2}
+                          style={{ width: '100%' }}
+                          disabled={!(maxQty > 0)}
+                          value={pullFromWoPreviewQuantity}
+                          onChange={(val) => setPullFromWoPreviewQuantity(Number(val ?? 0))}
+                        />
+                      );
+                    },
+                  },
+                ]}
+              />
+            ) : (
+              <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={t('app.kuaizhizao.workOrder.soPullPreviewNoLines')} />
+            )}
+            {pullFromWoPreviewData.tip ? (
+              <Typography.Paragraph type="secondary" style={{ marginTop: 12, marginBottom: 0 }}>
+                {pullFromWoPreviewData.tip}
+              </Typography.Paragraph>
+            ) : null}
+          </div>
+        ) : null}
+      </Modal>
 
       {/* 成品检验详情 Drawer */}
       <QualityInspectionDetailDrawer

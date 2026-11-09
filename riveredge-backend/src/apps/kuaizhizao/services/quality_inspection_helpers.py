@@ -449,15 +449,15 @@ async def _ensure_fqc_for_work_order(
         )
     except BusinessLogicError as e:
         msg = str(e)
-        if "已存在待检验" in msg:
+        if "pull_from_work_order.no_remaining" in msg or "already_pulled" in msg:
             pending = await FinishedGoodsInspection.filter(
                 tenant_id=tenant_id,
                 work_order_id=work_order_id,
                 deleted_at__isnull=True,
-            ).order_by("-id").first()
+            ).exclude(status="已取消").order_by("-id").first()
             if pending:
                 return FinishedGoodsInspectionResponse.model_validate(pending)
-        if "无质检" in msg or "无需下推" in msg:
+        if "无质检" in msg or "无需下推" in msg or "no_inspection_required" in msg:
             return None
         raise
 

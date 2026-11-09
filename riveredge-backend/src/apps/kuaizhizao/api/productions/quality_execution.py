@@ -2142,6 +2142,7 @@ async def preview_pull_finished_goods_inspection_from_work_order(
 @router.post("/finished-goods-inspections/from-work-order", response_model=FinishedGoodsInspectionResponse, summary="Create finished goods inspection from work order")
 async def create_finished_goods_inspection_from_work_order(
     work_order_id: int = Query(..., description="工单ID"),
+    inspection_quantity: Optional[float] = Body(None, embed=True, description="本次加载检验数量，缺省为工单剩余可加载数量"),
     current_user: User = Depends(get_current_user),
     tenant_id: int = Depends(get_current_tenant),
 ) -> FinishedGoodsInspectionResponse:
@@ -2158,7 +2159,8 @@ async def create_finished_goods_inspection_from_work_order(
     return await FinishedGoodsInspectionService().create_inspection_from_work_order(
         tenant_id=tenant_id,
         work_order_id=work_order_id,
-        created_by=current_user.id
+        created_by=current_user.id,
+        inspection_quantity=inspection_quantity,
     )
 
 
