@@ -44,6 +44,14 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'equipment-board-hero-texture-r01',
+    date: '2026-11-09',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.equipment-board-hero-texture-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.equipment-board-hero-texture-r01.description',
+  },
+  {
     id: 'process-route-allow-jump-update-r01',
     date: '2026-11-09',
     type: 'fix',

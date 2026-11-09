@@ -4134,6 +4134,10 @@ export default {
   'pages.dashboard.updateLog.entries.purchase-flow-price-dual-unit-carry-r01.description':
     '采购入库确认时带上行副数量，台账双单位物料不再误报缺副数量；从采购订单取单的入库行锁定订单单价，避免改数量自动取价冲成 0。',
 
+  'pages.dashboard.updateLog.entries.equipment-board-hero-texture-r01.title':
+    '修复设备看板中心贴图加载失败拖垮云制造',
+  'pages.dashboard.updateLog.entries.equipment-board-hero-texture-r01.description':
+    '设备看板中心图改为构建打包资源，不再依赖线上空的 /img/dashboard.png；贴图失败时仅降级点阵，不再触发「应用加载错误」整页崩溃。',
   'pages.dashboard.updateLog.entries.process-route-allow-jump-update-r01.title':
     '修复工艺路线「允许工序跳转」更新不保存',
   'pages.dashboard.updateLog.entries.process-route-allow-jump-update-r01.description':
