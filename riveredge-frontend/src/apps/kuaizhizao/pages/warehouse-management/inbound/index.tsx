@@ -128,6 +128,7 @@ import {
 } from '../shared/warehouseAmountDisplay';
 import { resolvePurchaseReceiptDisplayAmount } from '../../purchase-management/shared/purchaseOrderAmounts';
 import { buildDocumentAuditColumns } from '../../shared/documentAuditColumns';
+import { createListAuditPhaseColumn } from '../../sales-management/shared/listAuditPhaseColumn';
 import { UNI_TABLE_MARKER_BADGE_COLUMN_DEFAULTS } from '../../../../../utils/uniTableLayoutColumns';
 import {
   DOCUMENT_LINE_MATERIALS_COLUMN_WIDTH_FLAGS,
@@ -582,6 +583,10 @@ const InboundPage: React.FC<InboundHubPageProps> = ({
   const { t } = useTranslation();
   const quantityDecimals = useNumericPrecisionPlaces('quantity');
   const trackingFlags = useWarehouseTrackingFlags();
+  const inboundAuditColumn = useMemo(
+    () => createListAuditPhaseColumn<InboundOrder>({ t }),
+    [t],
+  );
   const { token } = AntdTheme.useToken();
   const inboundDetailDrawerZIndex = token.zIndexPopupBase;
   const actionRef = useRef<ActionType>(null);
@@ -2042,6 +2047,7 @@ const InboundPage: React.FC<InboundHubPageProps> = ({
       render: (_, record) => resolveInboundHubOperator(record) || '-',
     },
     ...buildDocumentAuditColumns<Record<string, unknown>>(t),
+    inboundAuditColumn,
     {
       title: t('app.kuaizhizao.warehouseInbound.col.lifecycle'),
       dataIndex: 'lifecycle_stage',
@@ -2181,6 +2187,7 @@ const InboundPage: React.FC<InboundHubPageProps> = ({
     t,
     navigate,
     inboundHubCustomFieldColumns,
+    inboundAuditColumn,
     inboundPerms,
     packingBindingPerms.canRead,
     showAmount,
@@ -2363,7 +2370,7 @@ const InboundPage: React.FC<InboundHubPageProps> = ({
         viewTypes={['table', 'help']}
           helpViewConfig={buildDocumentListHelpViewConfig(DOCUMENT_LIST_HELP_KEYS.purchaseReceipt)}
         columnPersistenceId={
-          columnPersistenceId ?? 'apps.kuaizhizao.pages.warehouse-management.inbound-width-v8'
+          columnPersistenceId ?? 'apps.kuaizhizao.pages.warehouse-management.inbound-width-v9'
         }
         actionRef={actionRef}
         formRef={searchFormRef}

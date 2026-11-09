@@ -339,17 +339,11 @@ const OutboundPage: React.FC<OutboundHubPageProps> = ({
   const productionPickingAuditEnabled = useAuditRequired('production_picking', false);
   const salesDeliveryAuditEnabled = useAuditRequired('sales_delivery', false);
   const purchaseReturnAuditEnabled = useAuditRequired('purchase_return', false);
-  const outboundAuditColumnEnabled =
-    productionPickingAuditEnabled || salesDeliveryAuditEnabled || purchaseReturnAuditEnabled;
   const trackingFlags = useWarehouseTrackingFlags();
 
   const outboundAuditColumn = useMemo(
-    () =>
-      createListAuditPhaseColumn<OutboundOrder>({
-        t,
-        auditEnabled: outboundAuditColumnEnabled,
-      }),
-    [t, outboundAuditColumnEnabled],
+    () => createListAuditPhaseColumn<OutboundOrder>({ t }),
+    [t],
   );
 
   const canUpdateOutboundDocument = useCallback(
@@ -1768,7 +1762,7 @@ const OutboundPage: React.FC<OutboundHubPageProps> = ({
       render: (_, record) => resolveOutboundHubOperator(record) || '-',
     },
     ...buildDocumentAuditColumns<Record<string, unknown>>(t),
-    ...(outboundAuditColumnEnabled ? [outboundAuditColumn] : []),
+    outboundAuditColumn,
     {
       title: t('app.kuaizhizao.warehouseOutbound.col.lifecycle'),
       dataIndex: 'lifecycle_stage',
@@ -1941,7 +1935,6 @@ const OutboundPage: React.FC<OutboundHubPageProps> = ({
       currentUser,
       outboundHubCustomFieldColumns,
       outboundAuditColumn,
-      outboundAuditColumnEnabled,
       productionPickingAuditEnabled,
       salesDeliveryAuditEnabled,
       handleProductionPickingAuditSuccess,
@@ -2037,7 +2030,7 @@ const OutboundPage: React.FC<OutboundHubPageProps> = ({
         viewTypes={['table', 'help']}
           helpViewConfig={buildDocumentListHelpViewConfig(DOCUMENT_LIST_HELP_KEYS.salesDelivery)}
         columnPersistenceId={
-          columnPersistenceId ?? 'apps.kuaizhizao.pages.warehouse-management.outbound-width-v10'
+          columnPersistenceId ?? 'apps.kuaizhizao.pages.warehouse-management.outbound-width-v11'
         }
         actionRef={actionRef}
         formRef={searchFormRef}

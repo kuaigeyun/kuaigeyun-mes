@@ -6,6 +6,7 @@ import type { OutboundHubOrder, OutboundIssueType } from './outboundHubTypes';
 import {
   buildOutboundConfirmPayloadFromDetail,
   enrichOutboundDetailLinesWithHeaderWarehouse,
+  hydrateOutboundDetailLinesDefaultLocation,
   resolveOutboundConfirmLineQuantity,
   validateOutboundDetailBeforeConfirm,
 } from '../shared/outboundConfirmFromDetail';
@@ -126,7 +127,9 @@ async function validateOutboundDetailForHubConfirm(options: {
 }): Promise<Record<string, unknown>> {
   const { t, outboundType, detail, trackingFlags } = options;
   const headerWhId = Number(detail.warehouse_id ?? 0);
-  const items = enrichOutboundDetailLinesWithHeaderWarehouse(detail);
+  const items = await hydrateOutboundDetailLinesDefaultLocation(
+    enrichOutboundDetailLinesWithHeaderWarehouse(detail),
+  );
   const materialById = await prefetchMaterialsForLines(items);
   const materialMeta = await loadConfirmPreviewMaterialMeta(items, materialById);
   const lineBatchKey = (materialId: number, warehouseId: number) => `${materialId}:${warehouseId}`;

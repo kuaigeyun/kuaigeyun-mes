@@ -22,6 +22,9 @@ class OtherExpenseApplicationCreate(BaseSchema):
     counterparty_kind: str = "none"
     counterparty_id: Optional[int] = None
     counterparty_name: Optional[str] = None
+    counterparty_account_name: Optional[str] = None
+    counterparty_bank_name: Optional[str] = None
+    counterparty_bank_account: Optional[str] = None
     payment_method: str
     bank_account_id: Optional[int] = None
     bank_account: Optional[str] = None
@@ -52,6 +55,9 @@ class OtherExpenseApplicationUpdate(BaseSchema):
     counterparty_kind: Optional[str] = None
     counterparty_id: Optional[int] = None
     counterparty_name: Optional[str] = None
+    counterparty_account_name: Optional[str] = None
+    counterparty_bank_name: Optional[str] = None
+    counterparty_bank_account: Optional[str] = None
     payment_method: Optional[str] = None
     bank_account_id: Optional[int] = None
     bank_account: Optional[str] = None
@@ -77,6 +83,9 @@ class OtherExpenseApplicationResponse(BaseSchema):
     counterparty_kind: str
     counterparty_id: Optional[int] = None
     counterparty_name: Optional[str] = None
+    counterparty_account_name: Optional[str] = None
+    counterparty_bank_name: Optional[str] = None
+    counterparty_bank_account: Optional[str] = None
     total_amount: Decimal
     pushed_amount: Decimal
     remaining_amount: Decimal

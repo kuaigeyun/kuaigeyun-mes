@@ -8536,7 +8536,20 @@ _sync_sibling_git_repo_fetch() {
         log_error "同步 ${name} 失败"
         return 1
     fi
+    # 部署机私仓真源在远端：未跟踪残留（手工拷入等）会挡住 checkout
+    if [ -n "$(_git_cmd -C "$git_path" status --porcelain 2>/dev/null || true)" ]; then
+        log_warn "${name}: 工作区有本地残留，将重置为 origin/${branch}"
+    fi
+    _git_cmd -C "$git_path" clean -fd || {
+        log_error "${name}: 清理未跟踪文件失败"
+        log_error "同步 ${name} 失败"
+        return 1
+    }
     _git_cmd -C "$git_path" checkout -B "$branch" "origin/${branch}" || {
+        log_error "同步 ${name} 失败"
+        return 1
+    }
+    _git_cmd -C "$git_path" reset --hard "origin/${branch}" || {
         log_error "同步 ${name} 失败"
         return 1
     }

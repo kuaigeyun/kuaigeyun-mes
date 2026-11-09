@@ -26,6 +26,9 @@ class OtherExpenseApplication(BaseModel):
     )
     counterparty_id = fields.IntField(null=True, description="往来ID")
     counterparty_name = fields.CharField(max_length=200, null=True, description="往来名称快照")
+    counterparty_account_name = fields.CharField(max_length=200, null=True, description="对方收款户名")
+    counterparty_bank_name = fields.CharField(max_length=200, null=True, description="对方收款开户行")
+    counterparty_bank_account = fields.CharField(max_length=64, null=True, description="对方收款账号")
 
     total_amount = fields.DecimalField(max_digits=16, decimal_places=4, default=0, description="申请合计")
     pushed_amount = fields.DecimalField(

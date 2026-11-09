@@ -257,17 +257,36 @@ export function DocumentPushBatchPanel<T extends { id: number }>({
     [resolvedBindActionOptions],
   );
   const resolvedApiBindingSlotOptions = useMemo(
-    () =>
-      apiBindingSlotOptions?.length
-        ? apiBindingSlotOptions
-        : [
-            { label: t('app.kuaizhizao.documentPush.batch.actionApi.confirm'), value: 'confirm' },
-            { label: t('app.kuaizhizao.documentPush.batch.actionApi.update'), value: 'update' },
-            { label: t('app.kuaizhizao.documentPush.batch.actionApi.withdraw'), value: 'withdraw' },
-            { label: t('app.kuaizhizao.documentPush.batch.actionApi.unsubmit'), value: 'unsubmit' },
-            { label: t('app.kuaizhizao.documentPush.batch.actionApi.delete'), value: 'delete' },
-          ],
-    [apiBindingSlotOptions, t],
+    () => {
+      if (apiBindingSlotOptions?.length) return apiBindingSlotOptions;
+      if (bindActionOptions?.length) {
+        return bindActionOptions.map((option) => ({
+          label: option.label,
+          value: option.value,
+        }));
+      }
+      return [
+        { label: t('app.kuaizhizao.documentPush.batch.actionApi.confirm'), value: 'confirm' },
+        { label: t('app.kuaizhizao.documentPush.batch.actionApi.update'), value: 'update' },
+        { label: t('app.kuaizhizao.documentPush.batch.actionApi.withdraw'), value: 'withdraw' },
+        { label: t('app.kuaizhizao.documentPush.batch.actionApi.unsubmit'), value: 'unsubmit' },
+        { label: t('app.kuaizhizao.documentPush.batch.actionApi.delete'), value: 'delete' },
+      ];
+    },
+    [apiBindingSlotOptions, bindActionOptions, t],
+  );
+
+  const bindingSlotLabel = useCallback(
+    (slot: string) => {
+      const key = String(slot || '').trim();
+      const fromOptions = resolvedApiBindingSlotOptions.find((option) => option.value === key)?.label;
+      if (fromOptions) return fromOptions;
+      const i18nKey = `app.kuaizhizao.documentPush.batch.bindBehavior.${key}`;
+      const translated = t(i18nKey);
+      if (translated !== i18nKey) return translated;
+      return key || '—';
+    },
+    [resolvedApiBindingSlotOptions, t],
   );
   const [connectors, setConnectors] = useState<ApplicationConnection[]>([]);
   const [connectionCode, setConnectionCode] = useState<string | undefined>();
@@ -1984,7 +2003,7 @@ export function DocumentPushBatchPanel<T extends { id: number }>({
     let bindBehavior = '—';
     if (multiApiTargetRows) {
       const slot = apiSlotForBindingKey(bindingKey);
-      bindBehavior = t(`app.kuaizhizao.documentPush.batch.bindBehavior.${slot}`);
+      bindBehavior = bindingSlotLabel(slot);
     } else {
       const mode = targetModes[bindingKey] ?? 'auto';
       const actions =

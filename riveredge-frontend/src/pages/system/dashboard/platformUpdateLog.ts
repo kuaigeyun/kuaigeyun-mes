@@ -66,6 +66,110 @@ export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
     descriptionKey: 'pages.dashboard.updateLog.entries.bom-create-decimal-empty-r01.description',
   },
   {
+    id: 'mobile-purchase-requisition-material-search-r01',
+    date: '2026-11-09',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.mobile-purchase-requisition-material-search-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.mobile-purchase-requisition-material-search-r01.description',
+  },
+  {
+    id: 'sales-delivery-edit-line-id-r02',
+    date: '2026-11-09',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.sales-delivery-edit-line-id-r02.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.sales-delivery-edit-line-id-r02.description',
+  },
+  {
+    id: 'payment-application-supplier-payee-r01',
+    date: '2026-11-09',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.payment-application-supplier-payee-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.payment-application-supplier-payee-r01.description',
+  },
+  {
+    id: 'work-order-batch-picking-kitting-r01',
+    date: '2026-11-09',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.work-order-batch-picking-kitting-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.work-order-batch-picking-kitting-r01.description',
+  },
+  {
+    id: 'purchase-requisition-push-tax-inclusive-r01',
+    date: '2026-11-09',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-requisition-push-tax-inclusive-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-requisition-push-tax-inclusive-r01.description',
+  },
+  {
+    id: 'sales-delivery-edit-line-id-r01',
+    date: '2026-11-09',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.sales-delivery-edit-line-id-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.sales-delivery-edit-line-id-r01.description',
+  },
+  {
+    id: 'sales-order-push-work-order-preview-r01',
+    date: '2026-11-09',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.sales-order-push-work-order-preview-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.sales-order-push-work-order-preview-r01.description',
+  },
+  {
+    id: 'bom-create-main-material-grid-r01',
+    date: '2026-11-09',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.bom-create-main-material-grid-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.bom-create-main-material-grid-r01.description',
+  },
+  {
+    id: 'production-picking-edit-line-id-r01',
+    date: '2026-11-09',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.production-picking-edit-line-id-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.production-picking-edit-line-id-r01.description',
+  },
+  {
+    id: 'warehouse-hub-audit-status-column-r01',
+    date: '2026-11-09',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.warehouse-hub-audit-status-column-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.warehouse-hub-audit-status-column-r01.description',
+  },
+  {
+    id: 'sales-delivery-push-auto-submit-r01',
+    date: '2026-11-09',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.sales-delivery-push-auto-submit-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.sales-delivery-push-auto-submit-r01.description',
+  },
+  {
+    id: 'outbound-hub-confirm-default-location-r01',
+    date: '2026-11-09',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.outbound-hub-confirm-default-location-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.outbound-hub-confirm-default-location-r01.description',
+  },
+  {
+    id: 'document-push-bind-slot-label-r01',
+    date: '2026-11-09',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.document-push-bind-slot-label-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.document-push-bind-slot-label-r01.description',
+  },
+  {
     id: 'material-batch-set-active-r01',
     date: '2026-11-09',
     type: 'feature',

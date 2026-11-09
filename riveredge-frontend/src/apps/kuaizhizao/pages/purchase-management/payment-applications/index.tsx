@@ -40,6 +40,7 @@ import {
   itemsCompatibleWithApplicationKind,
   usePaymentApplicationFormLinePull,
 } from './usePaymentApplicationFormLinePull';
+import { PaymentApplicationSupplierPayeeSection } from './PaymentApplicationSupplierPayeeSection';
 import type { FormListFieldData } from 'antd/es/form/FormList';
 import dayjs from '../../../../../config/dayjs';
 import { useTranslation } from 'react-i18next';
@@ -1901,32 +1902,7 @@ const PaymentApplicationsPage: React.FC = () => {
             },
           ]}
         />
-        <ProFormDependency name={['paymentMethod']}>
-          {({ paymentMethod: method }) =>
-            hidesSupplierPayeeAccount(method) ? null : (
-              <Row gutter={16}>
-                <Col span={8}>
-                  <ProFormText
-                    name="supplierAccountName"
-                    label={t('app.kuaizhizao.paymentApplication.supplierAccountName')}
-                  />
-                </Col>
-                <Col span={8}>
-                  <ProFormText
-                    name="supplierBankName"
-                    label={t('app.kuaizhizao.paymentApplication.supplierBankName')}
-                  />
-                </Col>
-                <Col span={8}>
-                  <ProFormText
-                    name="supplierBankAccount"
-                    label={t('app.kuaizhizao.paymentApplication.supplierBankAccount')}
-                  />
-                </Col>
-              </Row>
-            )
-          }
-        </ProFormDependency>
+        <PaymentApplicationSupplierPayeeSection />
         <Row gutter={16}>
           <Col span={24}>
             <ProFormTextArea

@@ -73,6 +73,8 @@ export const WAREHOUSE_DOC_LIST_FIELD_RANK: Record<string, number> = {
   kitting_rate: 41,
   fulfillment_progress: 41,
   receipt_progress: 41,
+  /** 审核状态（固定右侧，紧挨执行状态 lifecycle 之前） */
+  audit_phase: 87.5,
   lifecycle_stage: 88,
 
   // 状态（表内流程状态用 key=lifecycle→91；此处 status 仅兜底）

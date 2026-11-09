@@ -13624,7 +13624,7 @@ export default {
   'app.kuaizhizao.purchaseRequisition.col.materialCode': '物料编码',
   'app.kuaizhizao.purchaseRequisition.col.materialName': '物料名称',
   'app.kuaizhizao.purchaseRequisition.col.spec': '规格',
-  'app.kuaizhizao.purchaseRequisition.col.suggestedPrice': '建议单价',
+  'app.kuaizhizao.purchaseRequisition.col.suggestedPrice': '建议单价（含税）',
   'app.kuaizhizao.purchaseRequisition.col.converted': '已转单',
   'app.kuaizhizao.purchaseRequisition.workflowRevokeConfirm': '撤回后状态将变为待审核，可重新提交审核。',
   'app.kuaizhizao.purchaseRequisition.submitTitle': '提交采购申请',
@@ -13766,7 +13766,7 @@ export default {
   'app.kuaizhizao.purchaseRequisition.convert.col.moq': '最小起订量',
   'app.kuaizhizao.purchaseRequisition.convert.col.thisPushQty': '本次下推数量',
   'app.kuaizhizao.purchaseRequisition.convert.col.material': '物料',
-  'app.kuaizhizao.purchaseRequisition.convert.col.unitPrice': '单价',
+  'app.kuaizhizao.purchaseRequisition.convert.col.unitPrice': '含税单价',
   'app.kuaizhizao.purchaseRequisition.convert.col.lineAmount': '行金额',
   'app.kuaizhizao.purchaseRequisition.convert.selectSupplier': '选择供应商',
   'app.kuaizhizao.purchaseRequisition.convert.invalidUnitPrice': '请为所选行填写有效单价',
@@ -23800,6 +23800,7 @@ export default {
   'app.kuaicaiwu.payment.counterpartyAccountPickPlaceholder': '选择供应商收款账户',
   'app.kuaicaiwu.payment.counterpartyAccountEmpty': '该供应商未维护收款账户',
   'app.kuaicaiwu.payment.counterpartyAccountNeedSupplier': '请先选择供应商',
+  'app.kuaicaiwu.payment.counterpartyAccountNeedEmployee': '请先选择职员',
   'app.kuaicaiwu.payment.counterpartyAccountDefaultMark': '默认',
   'app.kuaicaiwu.payment.outBankAccount': '出账账户',
   'app.kuaicaiwu.payment.bankAccountEmptyHint': '暂无可用账户，请先在银行账户中维护',
@@ -40014,6 +40015,56 @@ export default {
     '手机消息与审批边界',
   'pages.dashboard.updateLog.entries.mobile-message-approval-audit-scope-r01.description':
     '消息中心仅承载聊天、系统通知与非快制造待办；快制造审核待办统一由 manifest audit 注册表判定并写入审批实例 app，待我审批列表与角标同口径，移除标题与路径猜测过滤。',
+  'pages.dashboard.updateLog.entries.sales-delivery-edit-line-id-r02.title': '销售出库编辑明细行 id 回填',
+  'pages.dashboard.updateLog.entries.sales-delivery-edit-line-id-r02.description': '编辑销售出库时明细 id 独立注册并在提交按灌数快照回填，修复仍提示没有可编辑的明细行。',
+  'pages.dashboard.updateLog.entries.payment-application-supplier-payee-r01.title':
+    '付款申请可选供应商默认收款账户',
+  'pages.dashboard.updateLog.entries.payment-application-supplier-payee-r01.description':
+    '付款申请、付款单及其他费用支出/支出申请在选供应商或职员后自动带出默认收款账户；主数据维护多条收款账户时出现收款账户下拉可切换，与付款单对方账户口径一致。',
+  'pages.dashboard.updateLog.entries.mobile-purchase-requisition-material-search-r01.title':
+    '企微采购申请可检索物料',
+  'pages.dashboard.updateLog.entries.mobile-purchase-requisition-material-search-r01.description':
+    '新建采购申请选料不再要求单独开通物料主数据读权限；移动端按宿主单据走引用展示检索，接口侧对单据行选料开放宿主单据读或物料展示二选一鉴权。',
+  'pages.dashboard.updateLog.entries.work-order-batch-picking-kitting-r01.title':
+    '批量领料后各工单齐套与领料展示一致',
+  'pages.dashboard.updateLog.entries.work-order-batch-picking-kitting-r01.description':
+    '合并一张生产领料单时，齐套分析与工单生命周期按明细行挂接的工单统计已确认领料，不再只认领料单头表工单，避免部分工单齐套偏低且看不到领料完成。',
+  'pages.dashboard.updateLog.entries.purchase-requisition-push-tax-inclusive-r01.title':
+    '采购申请下推订单按含税建议价换算',
+  'pages.dashboard.updateLog.entries.purchase-requisition-push-tax-inclusive-r01.description':
+    '采购申请仍不维护税率；下推采购订单时建议单价与转单改价按含税价换算未税落库，税率跟价本、物料默认或 13%，订单价税合计与直接建单一致，避免加税后金额上浮。',
+  'pages.dashboard.updateLog.entries.sales-delivery-edit-line-id-r01.title':
+    '销售出库编辑可保存',
+  'pages.dashboard.updateLog.entries.sales-delivery-edit-line-id-r01.description':
+    '编辑销售出库（含销售订单反审核后可改行）时明细表保留行 id，更新不再误报「没有可编辑的明细行」。',
+  'pages.dashboard.updateLog.entries.sales-order-push-work-order-preview-r01.title':
+    '销售订单直推工单预览',
+  'pages.dashboard.updateLog.entries.sales-order-push-work-order-preview-r01.description':
+    '直推工单改为在本页打开下推预览弹窗；明细主数据告警不再误报「下推失败」，可草稿下推或查看具体阻塞项。',
+  'pages.dashboard.updateLog.entries.bom-create-main-material-grid-r01.title':
+    '新建BOM主物料栅格对齐',
+  'pages.dashboard.updateLog.entries.bom-create-main-material-grid-r01.description':
+    '新建 BOM 弹窗主物料 ProFormField 两栏栅格；物料下拉在前、自制件/全部物料分段在后且与下拉同高，标签与版本号对齐。',
+  'pages.dashboard.updateLog.entries.production-picking-edit-line-id-r01.title':
+    '生产领料编辑可保存',
+  'pages.dashboard.updateLog.entries.production-picking-edit-line-id-r01.description':
+    '编辑生产领料（含批量领料落库后改仓库/批号）时表单保留明细行 id，不再误报「没有可编辑的明细行」。',
+  'pages.dashboard.updateLog.entries.warehouse-hub-audit-status-column-r01.title':
+    '仓储列表审核状态列',
+  'pages.dashboard.updateLog.entries.warehouse-hub-audit-status-column-r01.description':
+    '出入库 Hub、其他出入库列表固定展示「审核状态」列（紧挨执行状态）；列表接口补齐 audit 相位，下推后草稿/待审/已通过一目了然。',
+  'pages.dashboard.updateLog.entries.sales-delivery-push-auto-submit-r01.title':
+    '销售下推出库可确认',
+  'pages.dashboard.updateLog.entries.sales-delivery-push-auto-submit-r01.description':
+    '从销售订单或发货通知下推的销售出库单建单后自动送审；未开启审核时直接进入已通过，出库管理可确认出库。下推前已建的草稿单仍须手动提交与审核。',
+  'pages.dashboard.updateLog.entries.outbound-hub-confirm-default-location-r01.title':
+    '出库确认默认库位',
+  'pages.dashboard.updateLog.entries.outbound-hub-confirm-default-location-r01.description':
+    '出库管理列表直接确认过账时，明细未保存库位将按出库仓库自动取首库位，与后端过账口径一致，避免误报「请为物料选择库位」。',
+  'pages.dashboard.updateLog.entries.document-push-bind-slot-label-r01.title':
+    '仓储外推绑定行为文案',
+  'pages.dashboard.updateLog.entries.document-push-bind-slot-label-r01.description':
+    '其他出库、销售出库等外推 Hub 的绑定行为列与接口用途下拉改读各单据 bindActionOptions，不再误显示为「确认入库」。',
   'pages.dashboard.updateLog.entries.mobile-wecom-approval-detail-entry-r01.title':
     '企微审批深链稳定性',
   'pages.dashboard.updateLog.entries.mobile-wecom-approval-detail-entry-r01.description':

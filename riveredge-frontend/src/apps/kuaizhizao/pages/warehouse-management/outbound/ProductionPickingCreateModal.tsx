@@ -104,6 +104,7 @@ import type { OutboundHubOrder } from './outboundHubTypes';
 const OUTBOUND_HOST_RESOURCE = 'kuaizhizao:outbound';
 
 const defaultLineItem = {
+  id: undefined as number | undefined,
   required_quantity: 1,
   warehouse_id: undefined as number | undefined,
   warehouse_name: undefined as string | undefined,
@@ -735,6 +736,9 @@ export const ProductionPickingCreateModal: React.FC<ProductionPickingCreateModal
         ...DOCUMENT_DETAIL_TEXT_COL,
         render: (_: unknown, __: unknown, index: number) => (
           <div>
+            <AntForm.Item name={[index, 'id']} hidden>
+              <Input />
+            </AntForm.Item>
             <AntForm.Item name={[index, 'material_code']} hidden>
               <Input />
             </AntForm.Item>

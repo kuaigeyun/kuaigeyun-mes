@@ -114,6 +114,7 @@ import {
   orgFinanceRevenueDefault,
   payableLedgerRecognitionLabel,
 } from '../../../../../utils/documentLedgerRecognition';
+import { MiscVoucherCounterpartyPayeeSection } from './MiscVoucherCounterpartyPayeeSection';
 
 type VoucherKind = 'income' | 'expense';
 type AuditEntityType = 'other_income' | 'other_expense' | 'other_expense_application';
@@ -650,6 +651,9 @@ export const MiscVoucherListPage: React.FC<MiscVoucherListPageProps> = ({
       formRef.current?.setFieldsValue({
         counterparty_id: undefined,
         counterparty_name: undefined,
+        counterparty_account_name: undefined,
+        counterparty_bank_name: undefined,
+        counterparty_bank_account: undefined,
         related_purchase_receipts: [],
         ...(isOtherExpenseDoc
           ? {
@@ -953,6 +957,11 @@ export const MiscVoucherListPage: React.FC<MiscVoucherListPageProps> = ({
           isExpenseKind && loadedCounterpartyKind === 'none' ? 'other' : loadedCounterpartyKind,
         counterparty_id: full.counterparty_id,
         counterparty_name: full.counterparty_name,
+        counterparty_account_name: (full as { counterparty_account_name?: string })
+          .counterparty_account_name,
+        counterparty_bank_name: (full as { counterparty_bank_name?: string }).counterparty_bank_name,
+        counterparty_bank_account: (full as { counterparty_bank_account?: string })
+          .counterparty_bank_account,
         payment_method: full.payment_method,
         bank_account_id: full.bank_account_id,
         department_id: fullExt.department_id ?? undefined,
@@ -1155,6 +1164,18 @@ export const MiscVoucherListPage: React.FC<MiscVoucherListPageProps> = ({
           ? counterpartyIdRaw
           : undefined,
       counterparty_name: kindValue === 'none' ? undefined : counterpartyName,
+      counterparty_account_name:
+        kind === 'expense' && (kindValue === 'supplier' || kindValue === 'employee')
+          ? (values.counterparty_account_name as string | undefined)
+          : undefined,
+      counterparty_bank_name:
+        kind === 'expense' && (kindValue === 'supplier' || kindValue === 'employee')
+          ? (values.counterparty_bank_name as string | undefined)
+          : undefined,
+      counterparty_bank_account:
+        kind === 'expense' && (kindValue === 'supplier' || kindValue === 'employee')
+          ? (values.counterparty_bank_account as string | undefined)
+          : undefined,
       payment_method: paymentMethodForSave,
       bank_account_id:
         isExpenseKind ? undefined : (values.bank_account_id as number | undefined),
@@ -1990,6 +2011,7 @@ export const MiscVoucherListPage: React.FC<MiscVoucherListPageProps> = ({
             </Row>
           </>
         ) : null}
+        {kind === 'expense' ? <MiscVoucherCounterpartyPayeeSection /> : null}
         <UniTableDetail
           name="lines"
           title={t(`${i18nPrefix}.linesTitle`)}
@@ -2141,6 +2163,23 @@ export const MiscVoucherListPage: React.FC<MiscVoucherListPageProps> = ({
               <Descriptions.Item label={t(`${i18nPrefix}.col.counterparty`)}>
                 {detailRow.counterparty_name || '—'}
               </Descriptions.Item>
+              {kind === 'expense' &&
+              !isEmployeeAdvancePaymentMethod(detailRow.payment_method) &&
+              ['supplier', 'employee'].includes(String(detailRow.counterparty_kind ?? '')) ? (
+                <>
+                  <Descriptions.Item label={t('app.kuaicaiwu.payment.counterpartyAccountName')}>
+                    {(detailRow as { counterparty_account_name?: string }).counterparty_account_name ||
+                      '—'}
+                  </Descriptions.Item>
+                  <Descriptions.Item label={t('app.kuaicaiwu.payment.counterpartyBankName')}>
+                    {(detailRow as { counterparty_bank_name?: string }).counterparty_bank_name || '—'}
+                  </Descriptions.Item>
+                  <Descriptions.Item label={t('app.kuaicaiwu.payment.counterpartyBankAccount')}>
+                    {(detailRow as { counterparty_bank_account?: string }).counterparty_bank_account ||
+                      '—'}
+                  </Descriptions.Item>
+                </>
+              ) : null}
               <Descriptions.Item label={t(`${i18nPrefix}.field.department`)}>
                 {(detailRow as { department_name?: string }).department_name || '—'}
               </Descriptions.Item>
