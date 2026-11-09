@@ -58,7 +58,12 @@ export interface OutboundHubOrder {
   total_amount?: number;
   total_items?: number;
   /** 列表「明细 / 规格型号」列预览 */
-  items?: { material_name?: string | null; material_spec?: string | null }[];
+  items?: {
+    material_name?: string | null;
+    material_code?: string | null;
+    material_spec?: string | null;
+    material_model?: string | null;
+  }[];
   required_quantity_total?: number;
   picked_quantity_total?: number;
   delivered_by?: string;

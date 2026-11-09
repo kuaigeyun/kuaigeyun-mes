@@ -43,10 +43,8 @@ export const WAREHOUSE_DOC_LIST_FIELD_RANK: Record<string, number> = {
   mapped_material_name: 23,
 
   // 数量 / 种类数 / 金额
-  /** 明细物料名预览（替代入库品种数，余量列） */
+  /** 明细物料名预览（替代入库品种数，余量列；规格型号在明细列 Hover 查看） */
   line_materials: 29.5,
-  /** 明细规格型号预览（紧随明细，勿与物料中心 material_spec=22.5 混用） */
-  line_material_specs: 29.6,
   total_quantity: 30,
   quantity: 30,
   requested_quantity: 30,

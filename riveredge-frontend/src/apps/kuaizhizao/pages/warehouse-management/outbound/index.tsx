@@ -28,9 +28,7 @@ import {
 import { UNI_TABLE_MARKER_BADGE_COLUMN_DEFAULTS } from '../../../../../utils/uniTableLayoutColumns';
 import {
   DOCUMENT_LINE_MATERIALS_COLUMN_WIDTH_FLAGS,
-  DOCUMENT_LINE_MATERIAL_SPECS_COLUMN_WIDTH_FLAGS,
   renderDocumentLineMaterialsPreview,
-  renderDocumentLineMaterialSpecsPreview,
 } from '../../sales-management/shared/documentLineMaterialsPreview';
 import { formDateRangeFormItemProps } from '../../../../../utils/formDate';
 import { useNewShortcut } from '../../../../../hooks/useNewShortcut';
@@ -1649,11 +1647,6 @@ const OutboundPage: React.FC<OutboundHubPageProps> = ({
       render: (_, record) => renderDocumentLineMaterialsPreview(record.items, t),
     },
     {
-      title: t('app.kuaizhizao.common.colLineMaterialSpecs'),
-      ...DOCUMENT_LINE_MATERIAL_SPECS_COLUMN_WIDTH_FLAGS,
-      render: (_, record) => renderDocumentLineMaterialSpecsPreview(record.items, t),
-    },
-    {
       title: t('app.kuaizhizao.warehouseOutbound.field.documentDate'),
       dataIndex: 'delivery_date_range',
       valueType: 'dateRange',
@@ -2030,7 +2023,7 @@ const OutboundPage: React.FC<OutboundHubPageProps> = ({
         viewTypes={['table', 'help']}
           helpViewConfig={buildDocumentListHelpViewConfig(DOCUMENT_LIST_HELP_KEYS.salesDelivery)}
         columnPersistenceId={
-          columnPersistenceId ?? 'apps.kuaizhizao.pages.warehouse-management.outbound-width-v11'
+          columnPersistenceId ?? 'apps.kuaizhizao.pages.warehouse-management.outbound-width-v12'
         }
         actionRef={actionRef}
         formRef={searchFormRef}

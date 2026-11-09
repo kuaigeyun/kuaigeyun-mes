@@ -196,11 +196,17 @@ async def batch_document_item_material_previews(
         filter_kwargs["deleted_at__isnull"] = True
 
     has_material_spec = hasattr(item_model, "material_spec")
+    has_material_code = hasattr(item_model, "material_code")
+    has_material_model = hasattr(item_model, "material_model")
     value_fields = [parent_field, material_name_field, "id"]
     if hasattr(item_model, "material_id"):
         value_fields.append("material_id")
+    if has_material_code:
+        value_fields.append("material_code")
     if has_material_spec:
         value_fields.append("material_spec")
+    if has_material_model:
+        value_fields.append("material_model")
 
     rows = await (
         item_model.filter(**filter_kwargs)
@@ -239,10 +245,18 @@ async def batch_document_item_material_previews(
         if not name:
             continue
         preview: Dict[str, Any] = {"material_name": name}
+        if has_material_code:
+            code = str(row.get("material_code") or "").strip()
+            if code:
+                preview["material_code"] = code
         if has_material_spec:
             spec = str(row.get("material_spec") or "").strip()
             if spec:
                 preview["material_spec"] = spec
+        if has_material_model:
+            model = str(row.get("material_model") or "").strip()
+            if model:
+                preview["material_model"] = model
         out.setdefault(pid, []).append(preview)
     return out
 
