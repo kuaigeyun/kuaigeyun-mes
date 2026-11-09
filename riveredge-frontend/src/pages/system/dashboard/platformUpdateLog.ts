@@ -44,6 +44,13 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'master-partners-pk-seq-r01',
+    date: '2026-11-09',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.master-partners-pk-seq-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.master-partners-pk-seq-r01.description',
+  },
+  {
     id: 'custom-field-source-fk-manual-r01',
     date: '2026-11-07',
     type: 'improvement',

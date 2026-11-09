@@ -4068,6 +4068,10 @@ export default {
   'app.kuaioa.attendanceAnalysis.exportFileName': '考勤分析报表',
   'app.kuaioa.menu.group.payroll': '薪酬管理',
   'app.kuaioa.menu.group.payroll-reports': '薪酬报表',
+  'pages.dashboard.updateLog.entries.master-partners-pk-seq-r01.title':
+    '修复采购申请转采购订单报 Multiple objects returned',
+  'pages.dashboard.updateLog.entries.master-partners-pk-seq-r01.description':
+    '供应商/客户表曾无主键且编号序列落后，同 id 多行导致按供应商取数失败。已消重撞号、补主键并对齐序列。',
   'pages.dashboard.updateLog.entries.outsource-print-template-r01.title': '工序委外与工单委外支持打印',
   'pages.dashboard.updateLog.entries.outsource-print-template-r01.description':
     '打印模板新建时可关联工序委外、工单委外；两张单据列表与详情均可按模板打印。',
