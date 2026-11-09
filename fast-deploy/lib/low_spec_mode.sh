@@ -75,6 +75,8 @@ low_spec_apply_profile() {
 
     set_deploy_env_value LOW_SPEC_MODE "1"
     set_deploy_env_value TASKIQ_WORKERS "1"
+    # 8G 级主机：API 双 worker 各约 2GB 基线会挤爆可用内存；低配固定单 worker。
+    set_deploy_env_value BACKEND_UVICORN_WORKERS "1"
     # Chromium 后台补装与低配解耦：不关闭 PLAYWRIGHT_POSTINSTALL_ENABLE；
     # 若曾被旧版低配写成 0，开启/重开低配时恢复为 1，保证可补装。
     set_deploy_env_value PLAYWRIGHT_POSTINSTALL_ENABLE "1"
@@ -139,6 +141,7 @@ low_spec_apply_normal_profile() {
 
 _low_spec_print_profile_summary() {
     echo "  TASKIQ_WORKERS=${TASKIQ_WORKERS:-—}"
+    echo "  BACKEND_UVICORN_WORKERS=${BACKEND_UVICORN_WORKERS:-—}"
     echo "  PLAYWRIGHT_POSTINSTALL_ENABLE=${PLAYWRIGHT_POSTINSTALL_ENABLE:-—}"
     echo "  RIVEREDGE_DB_POOL_MIN/MAX=$(read_env_value RIVEREDGE_DB_POOL_MIN 2>/dev/null || echo —)/$(read_env_value RIVEREDGE_DB_POOL_MAX 2>/dev/null || echo —)"
     echo "  RIVEREDGE_TASKIQ_POOL_MIN/MAX=$(read_env_value RIVEREDGE_TASKIQ_POOL_MIN 2>/dev/null || echo —)/$(read_env_value RIVEREDGE_TASKIQ_POOL_MAX 2>/dev/null || echo —)"

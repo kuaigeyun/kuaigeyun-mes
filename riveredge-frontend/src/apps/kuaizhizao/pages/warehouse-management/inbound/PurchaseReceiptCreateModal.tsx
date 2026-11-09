@@ -416,10 +416,8 @@ function UserPickField({
             if (operatorNumberField) {
               const uid = val != null && val !== '' && Number.isFinite(Number(val)) ? Number(val) : NaN;
               const picked = Number.isFinite(uid) ? userList.find((u) => Number(u.id) === uid) : undefined;
-              const emp = picked?.employee_number?.trim();
-              if (emp) {
-                patch[operatorNumberField] = emp;
-              }
+              // 换人必须同步工号；无工号则清空，禁止沿用上一任隐藏字段
+              patch[operatorNumberField] = picked?.employee_number?.trim() || undefined;
             }
             form.setFieldsValue(patch);
           }}

@@ -20,7 +20,10 @@ import { redirectAfterLogout } from '../utils/loginEntry';
 import { isTenantExpiredApiDetail, TENANT_EXPIRED_MESSAGE } from '../utils/tenantAccess';
 import { isKuaireportSharedApiPath, isKuaireportSharedBrowsePath } from '../utils/kuaireportSharedPath';
 import { webClientChannelHeaders } from '../utils/clientChannel';
-import { isRequestCancellation } from '../utils/requestCancellation';
+import {
+  isRequestCancellation,
+  trackInflightApiAbortController,
+} from '../utils/requestCancellation';
 
 /**
  * API 基础 URL
@@ -376,6 +379,7 @@ export async function apiRequest<T = any>(
     const result = await withRetry(
       async () => {
         const attemptController = new AbortController();
+        const untrackInflight = trackInflightApiAbortController(attemptController);
         const onUserAbort = () => attemptController.abort(userSignal?.reason);
         if (userSignal) {
           if (userSignal.aborted) {
@@ -401,6 +405,7 @@ export async function apiRequest<T = any>(
           const parsed = text ? (() => { try { return JSON.parse(text); } catch { return null; } })() : null;
           return { res, data: parsed };
         } finally {
+          untrackInflight();
           if (attemptTimeoutId) clearTimeout(attemptTimeoutId);
           if (userSignal) userSignal.removeEventListener('abort', onUserAbort);
         }
@@ -409,6 +414,9 @@ export async function apiRequest<T = any>(
         maxRetries: typeof maxRetries === 'number' ? maxRetries : 2,
         retryDelay: 800,
         shouldRetry: (error: any, attempt: number) => {
+          if (isRequestCancellation(error) || isRequestCancellation(error?.originalError)) {
+            return false;
+          }
           const msg = String(error?.message || error?.name || '').toLowerCase();
           if (msg.includes('timeout') || error?.name === 'TimeoutError') return false;
           if ([401, 400].includes(error?.response?.status)) return false;

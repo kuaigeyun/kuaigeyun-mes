@@ -346,7 +346,9 @@ bg_start_backend_slot() {
         if [ "$mode" = "prod" ]; then
             export ENVIRONMENT=production
             export DEBUG=false
+            export_backend_dotenv
             playwright_export_env
+            export_production_malloc_tuning
         fi
         _backend_nohup "$(bg_backend_log_file "$slot")" "$pidf" "${server_entry[@]}"
     )

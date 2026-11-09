@@ -3050,6 +3050,43 @@ export default {
   'app.kuaiems.short': '设备',
   'app.kuaiems.homeHint': '请从左侧菜单进入设备、模具与工装业务（页面仍由快制造承载）',
   'app.kuaiems.menu.workbench': '运维看板',
+  'app.kuaiems.menu.equipmentBusinessBoard': '设备看板',
+  'app.kuaiems.equipmentBusinessBoard.siteTitle': '{{siteName}}设备看板',
+  'app.kuaiems.equipmentBusinessBoard.section.opsOverview': '运维概览',
+  'app.kuaiems.equipmentBusinessBoard.overview.totalAssets': '在册设备',
+  'app.kuaiems.equipmentBusinessBoard.overview.alertCount': '异常条目',
+  'app.kuaiems.equipmentBusinessBoard.overview.health': '健康指数',
+  'app.kuaiems.equipmentBusinessBoard.section.spotCheck': '点检态势',
+  'app.kuaiems.equipmentBusinessBoard.section.faultMaintenance': '故障维修',
+  'app.kuaiems.equipmentBusinessBoard.section.alerts': '异常滚动监控',
+  'app.kuaiems.equipmentBusinessBoard.section.statusBreakdown': '运行状态分布',
+  'app.kuaiems.equipmentBusinessBoard.section.faultTrend': '故障趋势',
+  'app.kuaiems.equipmentBusinessBoard.faultTrend.total': '合计 {{count}} 单',
+  'app.kuaiems.equipmentBusinessBoard.section.runtimeLoad': '设备运行负荷',
+  'app.kuaiems.equipmentBusinessBoard.runtimeLoad.avg': '平均 {{hours}} 小时',
+  'app.kuaiems.equipmentBusinessBoard.runtimeLoad.topN': 'TOP {{count}}',
+  'app.kuaiems.equipmentBusinessBoard.runtimeLoad.hours': '{{hours}}h',
+  'app.kuaiems.equipmentBusinessBoard.spot.due': '今日应点检',
+  'app.kuaiems.equipmentBusinessBoard.spot.done': '已完成点检',
+  'app.kuaiems.equipmentBusinessBoard.spot.pending': '待做点检',
+  'app.kuaiems.equipmentBusinessBoard.spot.rate': '点检完成率',
+  'app.kuaiems.equipmentBusinessBoard.fault.open': '未关闭故障',
+  'app.kuaiems.equipmentBusinessBoard.fault.faultyAssets': '带病设备',
+  'app.kuaiems.equipmentBusinessBoard.fault.failureRate': '故障率',
+  'app.kuaiems.equipmentBusinessBoard.fault.reviewPending': '点检待复核',
+  'app.kuaiems.equipmentBusinessBoard.alerts.total': '共 {{count}} 条',
+  'app.kuaiems.equipmentBusinessBoard.hero.todaySpotDone': '今日点检完成',
+  'app.kuaiems.equipmentBusinessBoard.hero.spotCheckRate': '点检完成率',
+  'app.kuaiems.equipmentBusinessBoard.hero.openFaults': '未关闭故障',
+  'app.kuaiems.equipmentBusinessBoard.hero.spotPending': '待做点检',
+  'app.kuaiems.equipmentBusinessBoard.hero.totalAssets': '在册设备',
+  'app.kuaiems.equipmentBusinessBoard.hero.healthIndex': '健康指数',
+  'app.kuaiems.equipmentBusinessBoard.hero.spotReviewPending': '点检待复核',
+  'app.kuaiems.equipmentBusinessBoard.hero.faultyAssets': '带病设备',
+  'app.kuaiems.equipmentBusinessBoard.hero.unitAssets': '台',
+  'app.kuaiems.equipmentBusinessBoard.section.statusScroll': '设备状态滚动',
+  'app.kuaiems.equipmentBusinessBoard.statusScroll.total': '共 {{count}} 台',
+  'app.kuaiems.equipmentBusinessBoard.status.online': '在线',
   'app.kuaiems.menu.group.workbench': '设备运维',
   'app.kuaiems.menu.group.equipment': '设备管理',
   'app.kuaiems.menu.group.mold': '模具管理',
@@ -5519,6 +5556,8 @@ export default {
   'app.kuaicaiwu.otherExpense.field.counterpartyEmployee': '职员',
   'app.kuaicaiwu.otherExpense.counterpartyPickRequired': '请选择往来对象',
   'app.kuaicaiwu.otherExpense.counterpartyNameRequired': '请填写往来对象',
+  'app.kuaicaiwu.otherExpense.counterpartyOtherLedgerHint':
+    '非供应商往来按手工立账，可正常提交与审核；若要在系统内确认付款并生成应付，请改用供应商并选择主数据。',
   'app.kuaicaiwu.otherExpense.linesTitle': '收支明细',
   'app.kuaicaiwu.otherExpense.line.category': '类别',
   'app.kuaicaiwu.otherExpense.line.categoryPlaceholder': '请选择收支类别',
@@ -5563,6 +5602,8 @@ export default {
   'app.kuaicaiwu.otherExpense.loadPullFailed': '加载申请单失败',
   'app.kuaicaiwu.otherExpense.selectPullSource': '请选择{{label}}',
   'app.kuaicaiwu.otherExpense.pullBlocked': '当前申请单不可取单',
+  'app.kuaicaiwu.otherExpenseApplication.copySelectedCreate': '复制选中单据新建',
+  'app.kuaicaiwu.otherExpenseApplication.selectToCopy': '请选中一条申请后再复制新建',
   'app.kuaicaiwu.otherExpenseApplication.createButton': '新建其他费用支出申请',
   'app.kuaicaiwu.otherExpenseApplication.createTitle': '新建其他费用支出申请',
   'app.kuaicaiwu.otherExpenseApplication.editTitle': '编辑其他费用支出申请',
@@ -22046,7 +22087,7 @@ export default {
   'app.kuaizhizao.measuringInstrument.detailTabCalibrations': '校准记录（{{count}}）',
   'app.kuaizhizao.measuringInstrument.detailTabCalibrationsTitle': '校准记录',
   'app.kuaizhizao.measuringInstrument.spotCheckBindingHint':
-    '与设备台账共用同一编号与履历。需要日常点检时在此绑定点检方案，再去点检单开单；校准记录仍在本页维护。',
+    '与设备台账共用同一编号、履历与设备卡二维码。需要日常点检时在此绑定点检方案，再去点检单开单或企微扫码；校准记录仍在本页维护。',
   'app.kuaizhizao.measuringInstrument.goCreateSpotCheck': '新建点检',
   'app.kuaizhizao.measuringInstrument.addCalibration': '新建校准记录',
   'app.kuaizhizao.measuringInstrument.colCalibrationDate': '校准日期',
@@ -35002,6 +35043,94 @@ export default {
     '报工与返工保存提交审核分开',
   'pages.dashboard.updateLog.entries.reporting-rework-save-submit-audit-r01.description':
     '报工与返工按采购订单式三态：保存落草稿，提交写已提交，提交审核才进待审核或免审通过；功能区为新建、提交、审核、删除，支持撤销提交、撤回审核、反审核与复制选中新建。会签型返工审核通过后仍保持草稿业务态，下达不变。',
+  'pages.dashboard.updateLog.entries.other-expense-non-supplier-audit-r01.title':
+    '其他费用非供应商可提交审核',
+  'pages.dashboard.updateLog.entries.other-expense-non-supplier-audit-r01.description':
+    '往来为其他或职员时自动按手工立账保存，提交审核不再强制供应商；对公付款并确认过账仍须选供应商。',
+  'pages.dashboard.updateLog.entries.other-expense-application-copy-selected-r01.title':
+    '其他费用支出申请支持复制新建',
+  'pages.dashboard.updateLog.entries.other-expense-application-copy-selected-r01.description':
+    '新建按钮下拉增加复制选中单据新建：勾选一条申请后带出往来、部门、明细与备注，业务日期为当天，单号保存时重新生成。',
+  'pages.dashboard.updateLog.entries.misc-voucher-expense-department-dup-r01.title':
+    '其他费用支出表单去掉重复部门',
+  'pages.dashboard.updateLog.entries.misc-voucher-expense-department-dup-r01.description':
+    '新建或编辑其他费用支出时，部门只保留往来行右侧一处，不再与立账策略并排重复显示。',
+  'pages.dashboard.updateLog.entries.print-qty-precision-config-r01.title': '打印数量精度跟随系统设置',
+'pages.dashboard.updateLog.entries.print-qty-precision-config-r01.description': '销售出库、采购入库、其他出库、生产领料等打印模板的数量、单价、金额小数位读取配置中心 common.quantity/price/amount_decimal_places，与列表展示一致。',
+  'pages.dashboard.updateLog.entries.low-spec-pool-uvicorn-opt-r01.title':
+    '低配连接池与单进程 API 生效，减轻超时中断',
+  'pages.dashboard.updateLog.entries.low-spec-pool-uvicorn-opt-r01.description':
+    '修复低配写入的数据库连接池未进入 API 进程的问题；低配模式固定单 worker，避免双进程虚高常驻内存导致网关超时与操作中断。',
+  'pages.dashboard.updateLog.entries.sales-delivery-note-print-r01.title':
+    '销售出库单新增送货单打印模板',
+  'pages.dashboard.updateLog.entries.sales-delivery-note-print-r01.description':
+    '按纸质送货单样例增加 A5 横板销售出库打印：公司抬头与经营范围、现金/含税勾选框、客户与送货单号，明细含品名/处理方式/规格/计价方式/含税单价金额，底部说明与金额大写及制单/审核/送货/收货。',
+  'pages.dashboard.updateLog.entries.production-picking-red-voucher-print-r01.title':
+    '生产领料单新增红框凭证打印模板',
+  'pages.dashboard.updateLog.entries.production-picking-red-voucher-print-r01.description':
+    '按纸质样例增加 A5 横板红框生产领料单打印：编号、单据类型、日期、领料部门，明细含规格与发料仓库及数量合计，底部审核/记账/领料/发料/制单。',
+  'pages.dashboard.updateLog.entries.other-outbound-red-voucher-a5-align-r01.title':
+    '其他出库单红框打印对齐纸质样例',
+  'pages.dashboard.updateLog.entries.other-outbound-red-voucher-a5-align-r01.description':
+    '其他出库单红框凭证改为 A5 横板：标题双下划线，左领料部门、右编号日期，明细含行号/实收数量/收料仓库，底部审核/记账/发货/领料/制单，去掉单据类型与合计行。',
+  'pages.dashboard.updateLog.entries.purchase-receipt-red-voucher-print-r01.title':
+    '采购入库单新增红框凭证打印模板',
+  'pages.dashboard.updateLog.entries.purchase-receipt-red-voucher-print-r01.description':
+    '按纸质凭证版式增加 A5 横版红框采购入库单打印：编号、单据类型、日期、供应商，明细含规格与收货仓库，底部审核/记账/收货/采购/制单。打印数据补齐单据类型与行仓库、采购员审核人。',
+  'pages.dashboard.updateLog.entries.other-outbound-red-voucher-print-r01.title':
+    '其他出库单新增红框凭证打印模板',
+  'pages.dashboard.updateLog.entries.other-outbound-red-voucher-print-r01.description':
+    '按纸质凭证版式增加横版红框其他出库单打印：编号、单据类型、日期、领料部门，明细含规格与发料仓库，底部审核/记账/领料/发料/制单。打印数据补齐规格、行仓库与领用部门人员。',
+  'pages.dashboard.updateLog.entries.document-push-force-kwarg-r01.title':
+    '修复采购入库强制重推报 force 参数错误',
+  'pages.dashboard.updateLog.entries.document-push-force-kwarg-r01.description':
+    '接口已支持 force 重推，但 DocumentPushService.push 未接收该参数，二次推送报 unexpected keyword argument。现贯通 force 到采购入库适配，允许人工重推并记录二次关联。',
+  'pages.dashboard.updateLog.entries.document-push-multi-api-manual-profile-r01.title':
+    '修复采购入库手动推送误报未选目标',
+  'pages.dashboard.updateLog.entries.document-push-multi-api-manual-profile-r01.description':
+    '按接口用途分行的出站目标，设置弹窗里的行 key 与 profile 不是同一串。勾选单据后推送仍按 profile 白名单校验，误报「请至少选择一个推送目标」。现先把绑定行映射到真实 profile 再推送与预览。',
+  'pages.dashboard.updateLog.entries.purchase-receipt-unit-no-builtin-004-r01.title':
+    '修复采购入库外推库存单位被改成 004',
+  'pages.dashboard.updateLog.entries.purchase-receipt-unit-no-builtin-004-r01.description':
+    '推送金蝶时曾把 KG/kg 硬编成编码 004，账套无此单位时报「库存单位编码=004 导入不成功」。现按物料库存单位与单位目录解析，禁止再套内置 004 别名。',
+  'pages.dashboard.updateLog.entries.purchase-receipt-draft-delete-gate-r01.title':
+    '修复采购入库草稿无法删除',
+  'pages.dashboard.updateLog.entries.purchase-receipt-draft-delete-gate-r01.description':
+    '列表删除误绑「可确认入库」门禁，未审核的草稿反而不能删。现与后端一致：草稿/驳回可删，已提交或已审核须先撤回审核。',
+  'pages.dashboard.updateLog.entries.purchase-receipt-buyer-operator-resync-r01.title':
+    '修复采购入库改采购员后外推仍用旧工号',
+  'pages.dashboard.updateLog.entries.purchase-receipt-buyer-operator-resync-r01.description':
+    '编辑采购员时隐藏工号可能残留上一任，外推苍穹仍带旧采购员导致「无可用采购组」。现以所选用户工号为准重算并在推送前校正，换人无工号则清空。',
+  'pages.dashboard.updateLog.entries.measuring-instrument-qr-equipment-card-r01.title':
+    '计量器具详情与列表补齐设备二维码与打印设备卡',
+  'pages.dashboard.updateLog.entries.measuring-instrument-qr-equipment-card-r01.description':
+    '计量器具与设备台账共用同一设备行，此前仅补了点检方案绑定、详情未展示二维码也无法打印设备卡，企微无法贴卡扫码点检。现详情展示 EQ/绑定码，列表与详情可打印设备卡，编辑可填二维码绑定码。',
+  'pages.dashboard.updateLog.entries.equipment-hud-runtime-load-panel-r01.title': '设备看板中部改为运行负荷',
+  'pages.dashboard.updateLog.entries.equipment-hud-runtime-load-panel-r01.description':
+    '中部下方由稀疏故障折线改为设备运行负荷 TOP 排行，展示编码、状态与运行小时条形，更适合日常监视。',
+  'pages.dashboard.updateLog.entries.equipment-fault-trend-line-series-r01.title': '设备看板故障趋势改折线',
+  'pages.dashboard.updateLog.entries.equipment-fault-trend-line-series-r01.description':
+    '故障趋势按所选区间逐日展开为时间序列折线，避免仅有故障日时整图只显示一根粗柱。',
+  'pages.dashboard.updateLog.entries.equipment-fault-trend-fault-date-r01.title': '设备看板故障趋势按故障日统计',
+  'pages.dashboard.updateLog.entries.equipment-fault-trend-fault-date-r01.description':
+    '故障趋势改为按站点日历与 fault_date 聚合，查询区间逐日补零；看板柱图有故障日显示数量标注。',
+  'pages.dashboard.updateLog.entries.kuaiems-equipment-hud-layout-r01.title': '设备看板布局紧凑化',
+  'pages.dashboard.updateLog.entries.kuaiems-equipment-hud-layout-r01.description':
+    '设备看板合并左侧点检与故障为运维概览并补进度条，设备状态滚动移至左栏填满高度；右侧强化状态分布与按日补齐的故障趋势，状态列表在后端未升级时回退实时监控接口。',
+  'pages.dashboard.updateLog.entries.kuaiems-equipment-hud-board-rich-r01.title': '设备看板数据与状态滚动',
+  'pages.dashboard.updateLog.entries.kuaiems-equipment-hud-board-rich-r01.description':
+    '设备看板增加设备状态滚动列表，异常区支持连续滚动；故障趋势随当天本周本月切换，并修复中央在册设备单位与趋势图展示。',
+  'pages.dashboard.updateLog.entries.kuaiems-equipment-hud-board-r01.title': '快设备新增设备看板大屏',
+  'pages.dashboard.updateLog.entries.kuaiems-equipment-hud-board-r01.description':
+    '设备运维下新增设备看板，HUD 视觉与系统运营看板一致，汇总点检、故障、状态分布与异常滚动，数据来自设备看板接口。',
+  'pages.dashboard.updateLog.entries.equipment-status-stat-cards-single-row-r01.title':
+    '设备状态监控指标卡宽屏单行展示',
+  'pages.dashboard.updateLog.entries.equipment-status-stat-cards-single-row-r01.description':
+    '设备状态监控顶部 7 项指标在宽屏下改为一行栅格排布，标签不换行，避免「报废设备」单独掉到下一行。',
+  'pages.dashboard.updateLog.entries.tenant-switch-abort-inflight-502-r01.title':
+    '修复切换组织易出现 502',
+  'pages.dashboard.updateLog.entries.tenant-switch-abort-inflight-502-r01.description':
+    '切换组织前真正中断在途 API 请求（不仅取消 React Query），并停止对 502/503/504 的自动重试，避免旧请求与新组织壳层重拉叠满数据库连接池。',
   'pages.dashboard.updateLog.entries.cosmic-material-org-scope-row-filter-r01.title':
     '苍穹物料组织范围按行过滤',
   'pages.dashboard.updateLog.entries.cosmic-material-org-scope-row-filter-r01.description':
@@ -39873,6 +40002,10 @@ export default {
     '手机消息与审批边界',
   'pages.dashboard.updateLog.entries.mobile-message-approval-audit-scope-r01.description':
     '消息中心仅承载聊天、系统通知与非快制造待办；快制造审核待办统一由 manifest audit 注册表判定并写入审批实例 app，待我审批列表与角标同口径，移除标题与路径猜测过滤。',
+  'pages.dashboard.updateLog.entries.mobile-wecom-approval-detail-entry-r01.title':
+    '企微审批深链稳定性',
+  'pages.dashboard.updateLog.entries.mobile-wecom-approval-detail-entry-r01.description':
+    '企微卡片打开审批详情时优先对齐链接中的组织并在失效时引导进入待我审批列表，减少「审批实例不存在」空白页。',
   'pages.dashboard.updateLog.entries.mobile-pending-approvals-api-r01.title':
     '手机待我审批专用接口',
   'pages.dashboard.updateLog.entries.mobile-pending-approvals-api-r01.description':

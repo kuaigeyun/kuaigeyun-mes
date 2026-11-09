@@ -105,7 +105,12 @@ export const mesDashboardService = {
   },
 
   /** 设备总览/厂区看板指标与滚动异常 */
-  getEquipmentBoard: async (plantId?: number, alertLimit = 30, visitMode = false) => {
+  getEquipmentBoard: async (
+    plantId?: number,
+    alertLimit = 30,
+    visitMode = false,
+    statusRowLimit = 80,
+  ) => {
     return apiRequest<{
       plant: { id: number; uuid: string; code: string; name: string } | null;
       metrics: {
@@ -128,6 +133,15 @@ export const mesDashboardService = {
         reason?: string;
       }[];
       status_breakdown: { status: string; count: number }[];
+      status_rows: {
+        equipment_id: number;
+        code: string;
+        name: string;
+        status: string;
+        is_online: boolean;
+        runtime_hours?: number | null;
+        monitored_at?: string | null;
+      }[];
       alerts: {
         kind: string;
         title: string;
@@ -146,6 +160,7 @@ export const mesDashboardService = {
       params: {
         plant_id: plantId,
         alert_limit: alertLimit,
+        status_row_limit: statusRowLimit,
         visit_mode: visitMode,
       },
     });
@@ -242,10 +257,16 @@ export const mesDashboardService = {
     );
   },
 
-  getEquipmentTrend: async () => {
+  getEquipmentTrend: async (dateStart?: string, dateEnd?: string) => {
     return apiRequest<{ items: { date: string; count: number }[] }>(
       '/apps/kuaizhizao/dashboard/equipment-trend',
-      { method: 'GET' },
+      {
+        method: 'GET',
+        params: {
+          date_start: dateStart,
+          date_end: dateEnd,
+        },
+      },
     );
   },
 

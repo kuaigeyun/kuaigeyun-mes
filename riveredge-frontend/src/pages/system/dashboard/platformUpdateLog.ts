@@ -51,6 +51,200 @@ export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
     descriptionKey: 'pages.dashboard.updateLog.entries.material-batch-set-active-r01.description',
   },
   {
+    id: 'mobile-wecom-approval-detail-entry-r01',
+    date: '2026-11-09',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.mobile-wecom-approval-detail-entry-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.mobile-wecom-approval-detail-entry-r01.description',
+  },
+  {
+    id: 'print-qty-precision-config-r01',
+    date: '2026-11-09',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.print-qty-precision-config-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.print-qty-precision-config-r01.description',
+  },
+  {
+    id: 'low-spec-pool-uvicorn-opt-r01',
+    date: '2026-11-09',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.low-spec-pool-uvicorn-opt-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.low-spec-pool-uvicorn-opt-r01.description',
+  },
+  {
+    id: 'sales-delivery-note-print-r01',
+    date: '2026-11-09',
+    type: 'feature',
+    titleKey: 'pages.dashboard.updateLog.entries.sales-delivery-note-print-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.sales-delivery-note-print-r01.description',
+  },
+  {
+    id: 'production-picking-red-voucher-print-r01',
+    date: '2026-11-09',
+    type: 'feature',
+    titleKey: 'pages.dashboard.updateLog.entries.production-picking-red-voucher-print-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.production-picking-red-voucher-print-r01.description',
+  },
+  {
+    id: 'other-outbound-red-voucher-a5-align-r01',
+    date: '2026-11-09',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.other-outbound-red-voucher-a5-align-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.other-outbound-red-voucher-a5-align-r01.description',
+  },
+  {
+    id: 'other-expense-non-supplier-audit-r01',
+    date: '2026-11-09',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.other-expense-non-supplier-audit-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.other-expense-non-supplier-audit-r01.description',
+  },
+  {
+    id: 'other-expense-application-copy-selected-r01',
+    date: '2026-11-09',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.other-expense-application-copy-selected-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.other-expense-application-copy-selected-r01.description',
+  },
+  {
+    id: 'misc-voucher-expense-department-dup-r01',
+    date: '2026-11-09',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.misc-voucher-expense-department-dup-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.misc-voucher-expense-department-dup-r01.description',
+  },
+  {
+    id: 'purchase-receipt-red-voucher-print-r01',
+    date: '2026-11-09',
+    type: 'feature',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-receipt-red-voucher-print-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-receipt-red-voucher-print-r01.description',
+  },
+  {
+    id: 'equipment-hud-runtime-load-panel-r01',
+    date: '2026-11-09',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.equipment-hud-runtime-load-panel-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.equipment-hud-runtime-load-panel-r01.description',
+  },
+  {
+    id: 'equipment-fault-trend-line-series-r01',
+    date: '2026-11-09',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.equipment-fault-trend-line-series-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.equipment-fault-trend-line-series-r01.description',
+  },
+  {
+    id: 'equipment-fault-trend-fault-date-r01',
+    date: '2026-11-09',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.equipment-fault-trend-fault-date-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.equipment-fault-trend-fault-date-r01.description',
+  },
+  {
+    id: 'kuaiems-equipment-hud-layout-r01',
+    date: '2026-11-09',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.kuaiems-equipment-hud-layout-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.kuaiems-equipment-hud-layout-r01.description',
+  },
+  {
+    id: 'kuaiems-equipment-hud-board-rich-r01',
+    date: '2026-11-09',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.kuaiems-equipment-hud-board-rich-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.kuaiems-equipment-hud-board-rich-r01.description',
+  },
+  {
+    id: 'other-outbound-red-voucher-print-r01',
+    date: '2026-11-09',
+    type: 'feature',
+    titleKey: 'pages.dashboard.updateLog.entries.other-outbound-red-voucher-print-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.other-outbound-red-voucher-print-r01.description',
+  },
+  {
+    id: 'document-push-force-kwarg-r01',
+    date: '2026-11-09',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.document-push-force-kwarg-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.document-push-force-kwarg-r01.description',
+  },
+  {
+    id: 'document-push-multi-api-manual-profile-r01',
+    date: '2026-11-09',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.document-push-multi-api-manual-profile-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.document-push-multi-api-manual-profile-r01.description',
+  },
+  {
+    id: 'kuaiems-equipment-hud-board-r01',
+    date: '2026-11-09',
+    type: 'feature',
+    titleKey: 'pages.dashboard.updateLog.entries.kuaiems-equipment-hud-board-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.kuaiems-equipment-hud-board-r01.description',
+  },
+  {
+    id: 'purchase-receipt-unit-no-builtin-004-r01',
+    date: '2026-11-09',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-receipt-unit-no-builtin-004-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-receipt-unit-no-builtin-004-r01.description',
+  },
+  {
+    id: 'purchase-receipt-draft-delete-gate-r01',
+    date: '2026-11-09',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-receipt-draft-delete-gate-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-receipt-draft-delete-gate-r01.description',
+  },
+  {
+    id: 'purchase-receipt-buyer-operator-resync-r01',
+    date: '2026-11-09',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-receipt-buyer-operator-resync-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-receipt-buyer-operator-resync-r01.description',
+  },
+  {
+    id: 'equipment-status-stat-cards-single-row-r01',
+    date: '2026-11-09',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.equipment-status-stat-cards-single-row-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.equipment-status-stat-cards-single-row-r01.description',
+  },
+  {
+    id: 'measuring-instrument-qr-equipment-card-r01',
+    date: '2026-11-09',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.measuring-instrument-qr-equipment-card-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.measuring-instrument-qr-equipment-card-r01.description',
+  },
+  {
+    id: 'tenant-switch-abort-inflight-502-r01',
+    date: '2026-11-09',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.tenant-switch-abort-inflight-502-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.tenant-switch-abort-inflight-502-r01.description',
+  },
+  {
     id: 'master-partners-pk-seq-r01',
     date: '2026-11-09',
     type: 'fix',
