@@ -40009,6 +40009,18 @@ export default {
     '付款申请可选供应商默认收款账户',
   'pages.dashboard.updateLog.entries.payment-application-supplier-payee-r01.description':
     '付款申请、付款单及其他费用支出/支出申请在选供应商或职员后自动带出默认收款账户；主数据维护多条收款账户时出现收款账户下拉可切换，与付款单对方账户口径一致。',
+  'pages.dashboard.updateLog.entries.kuaioa-leave-list-perf-r01.title':
+    '请假出差列表加载加速',
+  'pages.dashboard.updateLog.entries.kuaioa-leave-list-perf-r01.description':
+    '请假出差列表改为按页取数，审批待办人只查本页单据对应的审批实例，不再扫全租户审批表或一次拉回全部请假单。',
+  'pages.dashboard.updateLog.entries.outbound-list-line-spec-hover-r01.title':
+    '单据列表明细列悬停看品名品号规格',
+  'pages.dashboard.updateLog.entries.outbound-list-line-spec-hover-r01.description':
+    '出库 Hub 去掉「规格型号」列；「明细」列悬停弹出 Popover 查看该单全部行，按「品名 - 品号 规格 型号」逐条展示，单元格仍只显示前两个品名与等共 N 条。',
+  'pages.dashboard.updateLog.entries.shipment-notice-notify-without-audit-r01.title':
+    '关闭发货通知审核后可直通知仓库',
+  'pages.dashboard.updateLog.entries.shipment-notice-notify-without-audit-r01.description':
+    '配置中心未开启发货通知审核时，销售订单下推生成通知单后会先走免审提交再通知仓库，不再因单据仍为草稿而提示须审核通过；开启审核时仍须审过才可通知。',
   'pages.dashboard.updateLog.entries.mobile-purchase-requisition-material-search-r01.title':
     '企微采购申请可检索物料',
   'pages.dashboard.updateLog.entries.mobile-purchase-requisition-material-search-r01.description':

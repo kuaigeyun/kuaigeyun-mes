@@ -1270,6 +1270,19 @@ class ShipmentNoticeService(AppBaseService[ShipmentNotice]):
         notice = await ShipmentNotice.get_or_none(tenant_id=tenant_id, id=notice_id, deleted_at__isnull=True)
         if not notice:
             raise NotFoundError(f"发货通知单不存在: {notice_id}")
+        from apps.kuaizhizao.services.document_action_policy.shipment_notice import _review_approved
+
+        if not _review_approved(notice.review_status):
+            audit_required = await self.business_config_service.check_audit_required(
+                tenant_id, "shipment_notice"
+            )
+            if not audit_required:
+                await self.submit_shipment_notice(tenant_id, notice_id, notified_by)
+                notice = await ShipmentNotice.get_or_none(
+                    tenant_id=tenant_id, id=notice_id, deleted_at__isnull=True
+                )
+                if not notice:
+                    raise NotFoundError(f"发货通知单不存在: {notice_id}")
         item_count = await ShipmentNoticeItem.filter(tenant_id=tenant_id, notice_id=notice_id).count()
         assert_shipment_notice_capability(
             notice,

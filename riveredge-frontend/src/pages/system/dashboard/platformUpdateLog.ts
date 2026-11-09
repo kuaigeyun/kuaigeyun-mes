@@ -44,6 +44,28 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'kuaioa-leave-list-perf-r01',
+    date: '2026-11-09',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.kuaioa-leave-list-perf-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.kuaioa-leave-list-perf-r01.description',
+  },
+  {
+    id: 'outbound-list-line-spec-hover-r01',
+    date: '2026-11-09',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.outbound-list-line-spec-hover-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.outbound-list-line-spec-hover-r01.description',
+  },
+  {
+    id: 'shipment-notice-notify-without-audit-r01',
+    date: '2026-11-09',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.shipment-notice-notify-without-audit-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.shipment-notice-notify-without-audit-r01.description',
+  },
+  {
     id: 'mobile-purchase-requisition-material-search-r01',
     date: '2026-11-09',
     type: 'fix',
