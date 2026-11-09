@@ -23788,6 +23788,7 @@ export default {
   'app.kuaicaiwu.payment.counterpartyAccountPickPlaceholder': '选择供应商收款账户',
   'app.kuaicaiwu.payment.counterpartyAccountEmpty': '该供应商未维护收款账户',
   'app.kuaicaiwu.payment.counterpartyAccountNeedSupplier': '请先选择供应商',
+  'app.kuaicaiwu.payment.counterpartyAccountNeedEmployee': '请先选择职员',
   'app.kuaicaiwu.payment.counterpartyAccountDefaultMark': '默认',
   'app.kuaicaiwu.payment.outBankAccount': '出账账户',
   'app.kuaicaiwu.payment.bankAccountEmptyHint': '暂无可用账户，请先在银行账户中维护',
@@ -40002,6 +40003,20 @@ export default {
     '手机消息与审批边界',
   'pages.dashboard.updateLog.entries.mobile-message-approval-audit-scope-r01.description':
     '消息中心仅承载聊天、系统通知与非快制造待办；快制造审核待办统一由 manifest audit 注册表判定并写入审批实例 app，待我审批列表与角标同口径，移除标题与路径猜测过滤。',
+  'pages.dashboard.updateLog.entries.sales-delivery-edit-line-id-r02.title': '销售出库编辑明细行 id 回填',
+  'pages.dashboard.updateLog.entries.sales-delivery-edit-line-id-r02.description': '编辑销售出库时明细 id 独立注册并在提交按灌数快照回填，修复仍提示没有可编辑的明细行。',
+  'pages.dashboard.updateLog.entries.payment-application-supplier-payee-r01.title':
+    '付款申请可选供应商默认收款账户',
+  'pages.dashboard.updateLog.entries.payment-application-supplier-payee-r01.description':
+    '付款申请、付款单及其他费用支出/支出申请在选供应商或职员后自动带出默认收款账户；主数据维护多条收款账户时出现收款账户下拉可切换，与付款单对方账户口径一致。',
+  'pages.dashboard.updateLog.entries.mobile-purchase-requisition-material-search-r01.title':
+    '企微采购申请可检索物料',
+  'pages.dashboard.updateLog.entries.mobile-purchase-requisition-material-search-r01.description':
+    '新建采购申请选料不再要求单独开通物料主数据读权限；移动端按宿主单据走引用展示检索，接口侧对单据行选料开放宿主单据读或物料展示二选一鉴权。',
+  'pages.dashboard.updateLog.entries.work-order-batch-picking-kitting-r01.title':
+    '批量领料后各工单齐套与领料展示一致',
+  'pages.dashboard.updateLog.entries.work-order-batch-picking-kitting-r01.description':
+    '合并一张生产领料单时，齐套分析与工单生命周期按明细行挂接的工单统计已确认领料，不再只认领料单头表工单，避免部分工单齐套偏低且看不到领料完成。',
   'pages.dashboard.updateLog.entries.purchase-requisition-push-tax-inclusive-r01.title':
     '采购申请下推订单按含税建议价换算',
   'pages.dashboard.updateLog.entries.purchase-requisition-push-tax-inclusive-r01.description':

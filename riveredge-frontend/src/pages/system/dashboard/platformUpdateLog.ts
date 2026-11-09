@@ -44,6 +44,38 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'mobile-purchase-requisition-material-search-r01',
+    date: '2026-11-09',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.mobile-purchase-requisition-material-search-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.mobile-purchase-requisition-material-search-r01.description',
+  },
+  {
+    id: 'sales-delivery-edit-line-id-r02',
+    date: '2026-11-09',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.sales-delivery-edit-line-id-r02.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.sales-delivery-edit-line-id-r02.description',
+  },
+  {
+    id: 'payment-application-supplier-payee-r01',
+    date: '2026-11-09',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.payment-application-supplier-payee-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.payment-application-supplier-payee-r01.description',
+  },
+  {
+    id: 'work-order-batch-picking-kitting-r01',
+    date: '2026-11-09',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.work-order-batch-picking-kitting-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.work-order-batch-picking-kitting-r01.description',
+  },
+  {
     id: 'purchase-requisition-push-tax-inclusive-r01',
     date: '2026-11-09',
     type: 'fix',

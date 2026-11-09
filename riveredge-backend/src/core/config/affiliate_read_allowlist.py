@@ -23,6 +23,9 @@ _UNIT_CATALOG_PATH_RE = re.compile(
     re.IGNORECASE,
 )
 
+# 物料主档列表检索（单据行选料 / 移动端关键字查询，不含子资源）
+_MATERIAL_LIST_SEARCH_RE = re.compile(r"/materials/?(?:\?|$)", re.IGNORECASE)
+
 
 @dataclass(frozen=True)
 class AffiliateReadEntry:
@@ -56,6 +59,39 @@ AFFILIATE_READ_ENTRIES: tuple[AffiliateReadEntry, ...] = (
             build_permission_code(_MASTER_DATA_APP, "material", "read"),
         ),
         reason="物料表单单位下拉与单位目录只读",
+    ),
+    AffiliateReadEntry(
+        id="master_data_material_list_document_line_pick",
+        app_code=_MASTER_DATA_APP,
+        method="GET",
+        path_pattern=_MATERIAL_LIST_SEARCH_RE,
+        permission_codes=(
+            build_permission_code(_MASTER_DATA_APP, "material", "read"),
+            build_permission_code(_MASTER_DATA_APP, "material", "display"),
+            build_permission_code("kuaizhizao", "purchase-requisition", "read"),
+            build_permission_code("kuaizhizao", "purchase-requisition", "create"),
+            build_permission_code("kuaizhizao", "purchase-order", "read"),
+            build_permission_code("kuaizhizao", "purchase-inquiry", "read"),
+            build_permission_code("kuaizhizao", "inbound", "read"),
+            build_permission_code("kuaizhizao", "outbound", "read"),
+            build_permission_code("kuaizhizao", "other-inbound", "read"),
+            build_permission_code("kuaizhizao", "other-outbound", "read"),
+            build_permission_code("kuaizhizao", "quotation", "read"),
+            build_permission_code("kuaizhizao", "sales-order", "read"),
+            build_permission_code("kuaizhizao", "delivery-notice", "read"),
+            build_permission_code(
+                "kuaizhizao",
+                "warehouse-management-inventory-transfer",
+                "read",
+            ),
+            build_permission_code("kuaizhizao", "work-order", "read"),
+            build_permission_code(
+                "kuaizhizao",
+                "quality-management-nonconforming-ledger",
+                "read",
+            ),
+        ),
+        reason="单据行选料与移动端物料检索：宿主单据读或物料展示即可",
     ),
     # 出入库选仓走 warehouse 引用下拉（:read/:display）；库位却直打
     # /storage-locations，缺 storage-location:read 时生产表现为「仓库有、库位暂无数据」。

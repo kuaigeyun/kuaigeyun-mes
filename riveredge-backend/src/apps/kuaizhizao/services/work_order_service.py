@@ -2453,6 +2453,15 @@ class WorkOrderService(AppBaseService[WorkOrder]):
                 return None, None, None
             return remaining, child_count, allocated_serial_nos or None
 
+        async def _has_production_picking_for_wo() -> bool:
+            from apps.kuaizhizao.utils.picking_posting import (
+                list_work_order_cost_pickings,
+            )
+
+            return bool(
+                await list_work_order_cost_pickings(tenant_id, work_order_id)
+            )
+
         (
             product,
             sales_snap,
@@ -2473,9 +2482,7 @@ class WorkOrderService(AppBaseService[WorkOrder]):
             ),
             self.batch_work_orders_have_revoke_blocking_downstream(tenant_id, [work_order_id]),
             audit_enabled_for(tenant_id, "work_order"),
-            ProductionPicking.filter(
-                tenant_id=tenant_id, work_order_id=work_order_id, deleted_at__isnull=True
-            ).exists(),
+            _has_production_picking_for_wo(),
             ProcessInspection.filter(
                 tenant_id=tenant_id, work_order_id=work_order_id, deleted_at__isnull=True
             ).exists(),
@@ -8398,8 +8405,6 @@ class WorkOrderService(AppBaseService[WorkOrder]):
         3. 获取实时库位库存（主仓 + 线边仓）
         4. 计算齐套状态
         """
-        from tortoise.functions import Sum
-
         # 1. 获取工单
         wo = await WorkOrder.get_or_none(tenant_id=tenant_id, id=work_order_id)
         if not wo:
@@ -8440,15 +8445,12 @@ class WorkOrderService(AppBaseService[WorkOrder]):
             resolve_issue_method,
         )
 
-        # 正式发料领料单 ID（排除历史叫料「主仓→线边」备料转移型，避免与线边库存双计）
-        from apps.kuaizhizao.utils.picking_posting import filter_gi_picking_ids
+        # 正式发料已领量：头表或明细挂工单（合并领料单仅头表挂首张工单）
+        from apps.kuaizhizao.utils.picking_posting import sum_confirmed_picked_by_material
 
-        all_pickings = await ProductionPicking.filter(
-            tenant_id=tenant_id,
-            work_order_id=work_order_id,
-            deleted_at__isnull=True,
-        ).all()
-        picking_id_list = filter_gi_picking_ids(all_pickings)
+        picked_by_material = await sum_confirmed_picked_by_material(
+            tenant_id, work_order_id
+        )
 
         component_wos: Dict[int, WorkOrder] = {}
         if wo.work_order_group_id:
@@ -8546,17 +8548,7 @@ class WorkOrderService(AppBaseService[WorkOrder]):
             applicable_count += 1
 
             # 3.1 正式发料数量（已确认领料明细；不含配料/叫料备料）
-            if not picking_id_list:
-                picked_qty = Decimal("0")
-            else:
-                agg_rows = await ProductionPickingItem.filter(
-                    tenant_id=tenant_id,
-                    picking_id__in=picking_id_list,
-                    material_id=req.component_id,
-                    status__in=["已领料", "已确认", "picked", "confirmed"],
-                ).annotate(total=Sum("picked_quantity")).values("total")
-                raw_total = (agg_rows[0]["total"] if agg_rows else None) or 0
-                picked_qty = Decimal(str(raw_total))
+            picked_qty = picked_by_material.get(int(req.component_id), Decimal("0"))
 
             # 3.2 获取实时库位分布
             locations_data = await get_material_detailed_locations(tenant_id, req.component_id)

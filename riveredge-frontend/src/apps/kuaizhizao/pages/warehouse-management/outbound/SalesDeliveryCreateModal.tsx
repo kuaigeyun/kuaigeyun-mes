@@ -410,6 +410,8 @@ export const SalesDeliveryCreateModal: React.FC<SalesDeliveryCreateModalProps> =
   );
   const [batchOptionsLoadingKey, setBatchOptionsLoadingKey] = useState<string | null>(null);
   const [splitLineIndex, setSplitLineIndex] = useState<number | null>(null);
+  /** 编辑灌数时的明细行 id（提交时若 Form 未带回则按行序回填） */
+  const editLineIdsRef = useRef<number[]>([]);
 
   const applySplitByWarehouse = useCallback(
     (lineIndex: number, allocations: SplitByWarehouseAllocation[]) => {
@@ -556,6 +558,7 @@ export const SalesDeliveryCreateModal: React.FC<SalesDeliveryCreateModalProps> =
     setBatchOptionsLoadingKey(null);
     setSplitLineIndex(null);
     setEditDocumentCode('');
+    editLineIdsRef.current = [];
   }, [defaultPerson, orgRevenueRecognitionDefault]);
 
   useEffect(() => {
@@ -623,9 +626,11 @@ export const SalesDeliveryCreateModal: React.FC<SalesDeliveryCreateModalProps> =
                   .map((s) => s.trim())
                   .filter(Boolean)
               : undefined;
+          const lineIdRaw = line.id ?? line.item_id ?? line.delivery_item_id;
+          const lineId = Number(lineIdRaw);
           return {
             ...defaultLineItem,
-            id: Number(line.id) > 0 ? Number(line.id) : undefined,
+            id: lineId > 0 ? lineId : undefined,
             sales_order_item_id:
               line.sales_order_item_id != null && Number(line.sales_order_item_id) > 0
                 ? Number(line.sales_order_item_id)
@@ -676,6 +681,7 @@ export const SalesDeliveryCreateModal: React.FC<SalesDeliveryCreateModalProps> =
           notes: String(detail.notes ?? ''),
           items: items.length ? items : [{ ...defaultLineItem }],
         });
+        editLineIdsRef.current = items.map((row) => Number(row.id) || 0);
         setBatchOptionsByKey({});
         await Promise.all(
           items.map(async (row, index) => {
@@ -728,15 +734,23 @@ export const SalesDeliveryCreateModal: React.FC<SalesDeliveryCreateModalProps> =
   const formItemColumns = useMemo(() => {
     const cols = [
       {
+        title: '',
+        dataIndex: 'id',
+        width: 0,
+        className: 'uni-detail-line-id-anchor',
+        render: (_: unknown, __: unknown, index: number) => (
+          <AntForm.Item name={[index, 'id']} hidden preserve>
+            <InputNumber controls={false} style={{ display: 'none' }} />
+          </AntForm.Item>
+        ),
+      },
+      {
         title: t('app.kuaizhizao.shipmentNotice.import.materialName'),
         dataIndex: 'material_id',
         width: DOCUMENT_DETAIL_COL_WIDTH.material,
         ...DOCUMENT_DETAIL_TEXT_COL,
         render: (_: unknown, __: unknown, index: number) => (
           <div className="uni-detail-material-cell">
-            <AntForm.Item name={[index, 'id']} hidden>
-              <Input />
-            </AntForm.Item>
             {/* 注册明细快照字段，避免 fillMapping 写入后 onFinish 丢失导致列表「明细」空白 */}
             <AntForm.Item name={[index, 'material_code']} hidden>
               <Input />
@@ -1077,11 +1091,26 @@ export const SalesDeliveryCreateModal: React.FC<SalesDeliveryCreateModalProps> =
 
   const needValidLineKey = 'app.kuaizhizao.warehouseOutbound.msg.needValidSalesDeliveryLine';
 
+  const resolveEditLineId = (row: Record<string, unknown>, lineIndex: number): number => {
+    const fromRow = Number(row.id);
+    if (fromRow > 0) return fromRow;
+    const fromForm = Number(formRef.current?.getFieldValue(['items', lineIndex, 'id']));
+    if (fromForm > 0) return fromForm;
+    const fromSnapshot = editLineIdsRef.current[lineIndex];
+    return fromSnapshot > 0 ? fromSnapshot : 0;
+  };
+
   const handleFinish = async (values: Record<string, unknown>) => {
     const items = (values.items as Record<string, unknown>[]) ?? [];
-    const validItems = items.filter(
-      (it) => it.material_id && (Number(it.delivery_quantity) || 0) > 0,
-    );
+    const validItems: Record<string, unknown>[] = [];
+    items.forEach((it, index) => {
+      if (!it.material_id || (Number(it.delivery_quantity) || 0) <= 0) return;
+      const lineId = isEdit ? resolveEditLineId(it, index) : 0;
+      validItems.push({
+        ...it,
+        ...(isEdit && lineId > 0 ? { id: lineId } : {}),
+      });
+    });
     if (!validItems.length) {
       const msg = t(needValidLineKey);
       messageApi.error(msg);
