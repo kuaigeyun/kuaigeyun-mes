@@ -1511,20 +1511,29 @@ const BOMPage: React.FC = () => {
       await detectBomItemCycles(standardValues.materialId, standardValues.items);
 
       const buildBatch = () => {
+        const toPositiveNumber = (raw: unknown, fallback?: number): number | undefined => {
+          if (raw == null || raw === '') return fallback;
+          const n = typeof raw === 'number' ? raw : Number(String(raw).trim().replace(/,/g, ''));
+          return Number.isFinite(n) ? n : fallback;
+        };
         return {
           material_id: standardValues.materialId,
           items: standardValues.items.map((item: any) => {
             if (!item.componentId) throw new Error(t('app.master-data.bom.selectChildMaterial'));
-            if (!item.quantity || item.quantity <= 0) throw new Error(t('app.master-data.bom.quantityMustBePositive'));
+            const quantity = toPositiveNumber(item.quantity);
+            if (quantity == null || quantity <= 0) {
+              throw new Error(t('app.master-data.bom.quantityMustBePositive'));
+            }
+            const wasteRate = toPositiveNumber(item.wasteRate, 0) ?? 0;
             const unitValue = (item.unit && item.unit.trim()) ? item.unit.trim() : null;
             const materialSource = getComponentMaterialSourceType(item.componentId);
             const formSource = normalizeMaterialSourceType(item.sourceType);
             const sourceTypeForApi = materialSource ? null : (formSource || null);
             return {
               component_id: item.componentId,
-              quantity: item.quantity,
+              quantity,
               unit: unitValue,
-              waste_rate: item.wasteRate ?? 0,
+              waste_rate: wasteRate,
               is_required: item.isRequired !== false,
               issue_method: item.issueMethod ?? 'pick',
               is_alternative: item.isAlternative || false,
@@ -1536,7 +1545,7 @@ const BOMPage: React.FC = () => {
             };
           }),
           version: standardValues.version || '1.0',
-          base_quantity: standardValues.baseQuantity ?? 1,
+          base_quantity: toPositiveNumber(standardValues.baseQuantity, 1) ?? 1,
           bom_name: standardValues.bomName != null ? String(standardValues.bomName).trim() : undefined,
           bom_code: standardValues.bomCode,
           effective_date: standardValues.effectiveDate,

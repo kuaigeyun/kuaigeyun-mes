@@ -44,6 +44,28 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'wo-fg-inbound-defaults-r01',
+    date: '2026-11-09',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.wo-fg-inbound-defaults-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.wo-fg-inbound-defaults-r01.description',
+  },
+  {
+    id: 'packing-binding-lines-audit-cols-r01',
+    date: '2026-11-09',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.packing-binding-lines-audit-cols-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.packing-binding-lines-audit-cols-r01.description',
+  },
+  {
+    id: 'bom-create-decimal-empty-r01',
+    date: '2026-11-09',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.bom-create-decimal-empty-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.bom-create-decimal-empty-r01.description',
+  },
+  {
     id: 'material-batch-set-active-r01',
     date: '2026-11-09',
     type: 'feature',

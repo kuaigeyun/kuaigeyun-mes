@@ -6712,7 +6712,10 @@ const WorkOrdersPage: React.FC = () => {
       const receiptQty = Number(firstLine?.max_push_quantity ?? 0)
       const entryPath = inboundWorkOrderEntryPath(toolbarPushPreviewWorkOrderId)
       const draftKey = buildDocumentCreateDraftKey('kuaizhizao:inbound-work-order-pull', entryPath, '')
-      setDocumentFormDraft(draftKey, { receiptQty })
+      // 仅写入正数；0 会冲掉录入页「待入库数量」默认
+      if (receiptQty > 0) {
+        setDocumentFormDraft(draftKey, { receiptQty })
+      }
       resetToolbarPushPreview()
       navigate(entryPath)
       return
