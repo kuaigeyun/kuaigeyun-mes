@@ -23,7 +23,10 @@ import {
   type TenantSwitchOption,
 } from '../../services/auth';
 import { setTenantId, getTenantId, isInfraSuperAdminUser, setToken, setUserInfo } from '../../utils/auth';
-import { applyTenantSwitchSideEffects } from '../../utils/applyTenantSwitch';
+import {
+  applyTenantSwitchSideEffects,
+  prepareTenantSwitchNetwork,
+} from '../../utils/applyTenantSwitch';
 import { isRequestCancellation } from '../../utils/requestCancellation';
 import { useGlobalStore } from '../../stores';
 import { useCurrentUser } from '../../hooks/useCurrentUser';
@@ -263,6 +266,8 @@ const TenantSelector: React.FC<TenantSelectorProps> = ({ headerLightText }) => {
     try {
       switchingRef.current = true;
       setSwitching(true);
+      // 先掐断旧组织在途请求，再换票/清缓存，避免与壳层重拉叠满连接池导致 502
+      prepareTenantSwitchNetwork();
 
       if (isInfraSuperAdmin) {
         const selected = tenantOptions.find((tenant) => Number(tenant.id) === nextId);
@@ -305,7 +310,12 @@ const TenantSelector: React.FC<TenantSelectorProps> = ({ headerLightText }) => {
       await applyTenantSwitchSideEffects(queryClient, navigate);
     } catch (err: any) {
       if (!isRequestCancellation(err)) {
-        message.error(err?.message || t('pages.login.tenantSelectFailed'));
+        const status = err?.response?.status;
+        const msg =
+          status === 502 || status === 503 || status === 504
+            ? t('errors.serviceUnreachable.content')
+            : err?.message || t('pages.login.tenantSelectFailed');
+        message.error(msg);
       }
     } finally {
       switchingRef.current = false;

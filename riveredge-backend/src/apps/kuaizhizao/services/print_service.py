@@ -781,6 +781,58 @@ class DocumentPrintService:
     }
 
     @staticmethod
+    async def _resolve_print_numeric_formatters(tenant_id: int) -> Dict[str, Any]:
+        """打印数量/单价/金额：跟随配置中心 common.*_decimal_places（禁止裸 str(Decimal)）。"""
+        from core.utils.amount_precision import format_business_amount
+        from core.utils.price_precision import format_business_price
+        from core.utils.quantity_precision import format_business_quantity
+        from infra.services.business_config_service import BusinessConfigService
+
+        cfg = BusinessConfigService()
+        qty_places = await cfg.get_quantity_decimal_places(tenant_id)
+        price_places = await cfg.get_price_decimal_places(tenant_id)
+        amount_places = await cfg.get_amount_decimal_places(tenant_id)
+
+        def _is_blank_or_zero(value: Any) -> bool:
+            if value is None:
+                return True
+            raw = str(value).strip()
+            if raw in {"", "0", "0.0", "0.00", "0.000", "0.0000", "0.000000"}:
+                return True
+            try:
+                return Decimal(raw.replace(",", "")) == 0
+            except Exception:
+                return False
+
+        def fmt_qty(value: Any, *, blank_if_empty: bool = True) -> str:
+            if value is None or (isinstance(value, str) and not value.strip()):
+                return "" if blank_if_empty else format_business_quantity(0, qty_places)
+            return format_business_quantity(value, qty_places)
+
+        def fmt_price(value: Any, *, blank_zero: bool = False) -> str:
+            if value is None or (isinstance(value, str) and not str(value).strip()):
+                return ""
+            if blank_zero and _is_blank_or_zero(value):
+                return ""
+            return format_business_price(value, price_places)
+
+        def fmt_amount(value: Any, *, blank_zero: bool = False) -> str:
+            if value is None or (isinstance(value, str) and not str(value).strip()):
+                return ""
+            if blank_zero and _is_blank_or_zero(value):
+                return ""
+            return format_business_amount(value, amount_places)
+
+        return {
+            "fmt_qty": fmt_qty,
+            "fmt_price": fmt_price,
+            "fmt_amount": fmt_amount,
+            "quantity_decimal_places": qty_places,
+            "price_decimal_places": price_places,
+            "amount_decimal_places": amount_places,
+        }
+
+    @staticmethod
     async def _find_print_template(
         tenant_id: int,
         *,
@@ -1576,33 +1628,53 @@ class DocumentPrintService:
 
     async def _format_production_picking_data(self, picking: ProductionPicking) -> Dict[str, Any]:
         """格式化生产领料单数据"""
+        fmt = await self._resolve_print_numeric_formatters(picking.tenant_id)
+        fmt_qty = fmt["fmt_qty"]
         items = await ProductionPickingItem.filter(
             tenant_id=picking.tenant_id, picking_id=picking.id
-        ).all()
-        items_data = [
-            {
-                "material_code": i.material_code,
-                "material_name": i.material_name,
-                "material_spec": i.material_spec,
-                "material_unit": i.material_unit,
-                "required_quantity": str(i.required_quantity),
-                "picked_quantity": str(i.picked_quantity),
-                "remaining_quantity": str(i.remaining_quantity),
-                "warehouse_name": i.warehouse_name,
-                "location_code": i.location_code,
-                "batch_number": i.batch_number,
-                "status": i.status,
-                "notes": i.notes,
-            }
-            for i in items
-        ]
+        ).order_by("id")
+        items_data = []
+        total_qty = Decimal("0")
+        for i in items:
+            picked = i.picked_quantity
+            required = i.required_quantity
+            qty = picked if picked is not None and str(picked).strip() not in {"", "0", "0.0", "0.00", "0.0000"} else required
+            qty_s = fmt_qty(qty)
+            if qty is not None:
+                total_qty += Decimal(str(qty))
+            items_data.append(
+                {
+                    "material_code": i.material_code,
+                    "material_name": i.material_name,
+                    "material_spec": getattr(i, "material_spec", None) or "",
+                    "material_unit": i.material_unit,
+                    "required_quantity": fmt_qty(i.required_quantity),
+                    "picked_quantity": fmt_qty(i.picked_quantity),
+                    "quantity": qty_s,
+                    "unit_price": "",
+                    "total_amount": "",
+                    "remaining_quantity": fmt_qty(i.remaining_quantity),
+                    "warehouse_name": getattr(i, "warehouse_name", None) or "",
+                    "location_code": i.location_code,
+                    "batch_number": i.batch_number,
+                    "status": i.status,
+                    "notes": i.notes,
+                }
+            )
         return {
             "document_type": "production_picking",
             "code": picking.picking_code,
+            "bill_type_label": "标准生产领料单",
             "work_order_code": picking.work_order_code,
             "workshop_name": picking.workshop_name,
+            "pick_department_name": getattr(picking, "pick_department_name", None) or "",
             "status": picking.status,
-            "picker_name": picking.picker_name,
+            "picker_name": getattr(picking, "picker_name", None) or "",
+            "reviewer_name": getattr(picking, "reviewer_name", None) or "",
+            "deliverer_name": "",
+            "created_by_name": getattr(picking, "created_by_name", None) or "",
+            "total_quantity": fmt_qty(total_qty) if total_qty != 0 else "",
+            "total_amount": "",
             "picking_time": to_api_isoformat(picking.picking_time) if picking.picking_time else None,
             "created_at": to_api_isoformat(picking.created_at) if picking.created_at else None,
             "items": items_data,
@@ -1714,38 +1786,76 @@ class DocumentPrintService:
 
     async def _format_sales_delivery_data(self, delivery: SalesDelivery) -> Dict[str, Any]:
         """格式化销售出库单数据"""
+        fmt = await self._resolve_print_numeric_formatters(delivery.tenant_id)
+        fmt_qty, fmt_price, fmt_amount = fmt["fmt_qty"], fmt["fmt_price"], fmt["fmt_amount"]
         items = await SalesDeliveryItem.filter(
             tenant_id=delivery.tenant_id, delivery_id=delivery.id
-        ).all()
-        items_data = [
-            {
-                "material_code": i.material_code,
-                "material_name": i.material_name,
-                "material_spec": i.material_spec,
-                "material_unit": i.material_unit,
-                "delivery_quantity": str(i.delivery_quantity),
-                "unit_price": str(i.unit_price),
-                "total_amount": str(i.total_amount),
-                "location_code": i.location_code,
-                "batch_number": i.batch_number,
-                "status": i.status,
-                "notes": i.notes,
-            }
-            for i in items
-        ]
+        ).order_by("id")
+        items_data = []
+        for i in items:
+            partner_name = str(getattr(i, "partner_material_name", None) or "").strip()
+            material_name = str(i.material_name or "").strip()
+            # 送货单：有客户品名时作「品名」，本物料名作「处理方式」
+            if partner_name:
+                product_name = partner_name
+                process_method = material_name
+            else:
+                product_name = material_name
+                process_method = ""
+            items_data.append(
+                {
+                    "material_code": i.material_code,
+                    "material_name": material_name,
+                    "product_name": product_name,
+                    "process_method": process_method,
+                    "partner_material_name": partner_name,
+                    "material_spec": getattr(i, "material_spec", None) or "",
+                    "material_model": getattr(i, "material_model", None) or "",
+                    "material_unit": i.material_unit,
+                    "pricing_method": i.material_unit or "",
+                    "delivery_quantity": fmt_qty(i.delivery_quantity),
+                    "unit_price": fmt_price(i.unit_price),
+                    "total_amount": fmt_amount(i.total_amount),
+                    "location_code": i.location_code,
+                    "batch_number": i.batch_number,
+                    "status": i.status,
+                    "notes": i.notes or "",
+                }
+            )
         delivery_time = (
             to_api_isoformat(delivery.delivery_time) if delivery.delivery_time else None
         )
+        company_name = ""
+        try:
+            from core.services.system.site_setting_service import SiteSettingService
+
+            site_settings = await SiteSettingService.get_settings_with_platform_fallback(
+                delivery.tenant_id
+            )
+            company_name = str(
+                (site_settings or {}).get("organization_name")
+                or (site_settings or {}).get("site_name")
+                or ""
+            ).strip()
+        except Exception as e:
+            logger.warning(
+                "解析销售出库打印公司名失败 tenant_id={}: {}", delivery.tenant_id, e
+            )
         return {
             "document_type": "sales_delivery",
             "code": delivery.delivery_code,
             "sales_order_code": delivery.sales_order_code,
             "customer_name": delivery.customer_name,
             "warehouse_name": delivery.warehouse_name,
-            "total_quantity": str(delivery.total_quantity),
-            "total_amount": str(delivery.total_amount),
+            "company_name": company_name,
+            "total_quantity": fmt_qty(delivery.total_quantity),
+            "total_amount": fmt_amount(delivery.total_amount),
+            "currency_code": getattr(delivery, "currency_code", None) or "CNY",
             "status": delivery.status,
-            "deliverer_name": delivery.deliverer_name,
+            "deliverer_name": getattr(delivery, "deliverer_name", None) or "",
+            "reviewer_name": getattr(delivery, "reviewer_name", None) or "",
+            "created_by_name": getattr(delivery, "created_by_name", None) or "",
+            "receiver_name": "",
             "delivery_time": delivery_time,
             # 预设模板字段名为 delivery_date，与 delivery_time 同源
             "delivery_date": delivery_time,
@@ -2101,21 +2211,23 @@ class DocumentPrintService:
 
     async def _format_purchase_receipt_data(self, receipt: PurchaseReceipt) -> Dict[str, Any]:
         """格式化采购入库单数据"""
+        fmt = await self._resolve_print_numeric_formatters(receipt.tenant_id)
+        fmt_qty, fmt_price, fmt_amount = fmt["fmt_qty"], fmt["fmt_price"], fmt["fmt_amount"]
         items = await PurchaseReceiptItem.filter(
             tenant_id=receipt.tenant_id, receipt_id=receipt.id
-        ).all()
+        ).order_by("id")
         items_data = [
             {
                 "material_code": i.material_code,
                 "material_name": i.material_name,
-                "material_spec": i.material_spec,
+                "material_spec": getattr(i, "material_spec", None) or "",
                 "material_unit": i.material_unit,
-                "receipt_quantity": str(i.receipt_quantity),
-                "unit_price": str(i.unit_price),
-                "total_amount": str(i.total_amount),
-                "qualified_quantity": str(i.qualified_quantity),
-                "unqualified_quantity": str(i.unqualified_quantity),
-                "warehouse_name": i.warehouse_name,
+                "receipt_quantity": fmt_qty(i.receipt_quantity),
+                "unit_price": fmt_price(i.unit_price, blank_zero=True),
+                "total_amount": fmt_amount(i.total_amount, blank_zero=True),
+                "qualified_quantity": fmt_qty(i.qualified_quantity),
+                "unqualified_quantity": fmt_qty(i.unqualified_quantity),
+                "warehouse_name": getattr(i, "warehouse_name", None) or receipt.warehouse_name or "",
                 "location_code": i.location_code,
                 "batch_number": i.batch_number,
                 "quality_status": i.quality_status,
@@ -2124,16 +2236,25 @@ class DocumentPrintService:
             }
             for i in items
         ]
+        order_type = str(getattr(receipt, "order_type", None) or "标准采购").strip()
+        if order_type in {"资产采购", "asset", "ASSET"}:
+            bill_type_label = "资产采购入库单"
+        else:
+            bill_type_label = "标准采购入库单"
         return {
             "document_type": "purchase_receipt",
             "code": receipt.receipt_code,
+            "bill_type_label": bill_type_label,
             "purchase_order_code": receipt.purchase_order_code,
             "supplier_name": receipt.supplier_name,
             "warehouse_name": receipt.warehouse_name,
-            "total_quantity": str(receipt.total_quantity),
-            "total_amount": str(receipt.total_amount),
+            "total_quantity": fmt_qty(receipt.total_quantity),
+            "total_amount": fmt_amount(receipt.total_amount),
             "status": receipt.status,
-            "receiver_name": receipt.receiver_name,
+            "receiver_name": getattr(receipt, "receiver_name", None) or "",
+            "buyer_name": getattr(receipt, "buyer_name", None) or "",
+            "reviewer_name": getattr(receipt, "reviewer_name", None) or "",
+            "created_by_name": getattr(receipt, "created_by_name", None) or "",
             "receipt_time": to_api_isoformat(receipt.receipt_time) if receipt.receipt_time else None,
             "created_at": to_api_isoformat(receipt.created_at) if receipt.created_at else None,
             "items": items_data,
@@ -2482,15 +2603,23 @@ class DocumentPrintService:
 
     async def _format_other_outbound_data(self, outbound: OtherOutbound) -> Dict[str, Any]:
         """格式化其他出库单数据"""
-        items = await OtherOutboundItem.filter(tenant_id=outbound.tenant_id, outbound_id=outbound.id).all()
+        fmt = await self._resolve_print_numeric_formatters(outbound.tenant_id)
+        fmt_qty, fmt_price, fmt_amount = fmt["fmt_qty"], fmt["fmt_price"], fmt["fmt_amount"]
+        items = await OtherOutboundItem.filter(
+            tenant_id=outbound.tenant_id,
+            outbound_id=outbound.id,
+        ).order_by("id")
         items_data = [
             {
                 "material_code": i.material_code,
                 "material_name": i.material_name,
+                "material_spec": getattr(i, "material_spec", None) or "",
                 "material_unit": i.material_unit,
-                "outbound_quantity": str(i.outbound_quantity),
-                "unit_price": str(i.unit_price),
-                "total_amount": str(i.total_amount),
+                "outbound_quantity": fmt_qty(i.outbound_quantity),
+                "unit_price": fmt_price(i.unit_price, blank_zero=True),
+                "total_amount": fmt_amount(i.total_amount, blank_zero=True),
+                "warehouse_name": getattr(i, "warehouse_name", None) or outbound.warehouse_name or "",
+                "location_code": getattr(i, "location_code", None) or "",
                 "batch_number": i.batch_number,
                 "notes": i.notes,
             }
@@ -2499,11 +2628,16 @@ class DocumentPrintService:
         return {
             "document_type": "other_outbound",
             "code": outbound.outbound_code,
+            "bill_type_label": "标准其他出库单",
             "reason_type": outbound.reason_type,
             "reason_desc": outbound.reason_desc,
             "warehouse_name": outbound.warehouse_name,
-            "total_quantity": str(outbound.total_quantity),
-            "total_amount": str(outbound.total_amount),
+            "pick_department_name": getattr(outbound, "pick_department_name", None) or "",
+            "picker_name": getattr(outbound, "picker_name", None) or "",
+            "reviewer_name": getattr(outbound, "reviewer_name", None) or "",
+            "created_by_name": getattr(outbound, "created_by_name", None) or "",
+            "total_quantity": fmt_qty(outbound.total_quantity),
+            "total_amount": fmt_amount(outbound.total_amount),
             "status": outbound.status,
             "deliverer_name": outbound.deliverer_name,
             "delivery_time": to_api_isoformat(outbound.delivery_time) if outbound.delivery_time else None,

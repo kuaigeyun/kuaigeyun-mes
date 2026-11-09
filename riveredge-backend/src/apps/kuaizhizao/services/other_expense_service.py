@@ -284,17 +284,24 @@ class OtherExpenseService(AppBaseService[OtherExpense]):
         )
         user = await self.get_user_info(created_by)
         code = (data.expense_code or await allocate_other_expense_code(tenant_id)).strip().upper()
-        from apps.kuaizhizao.services.document_recognition import ensure_payable_recognition_on_create
+        from apps.kuaizhizao.services.document_recognition import (
+            ensure_payable_recognition_on_create,
+            payable_recognition_for_misc_expense_counterparty,
+        )
 
         supplier_id = (
             int(data.counterparty_id)
             if (data.counterparty_kind or "").lower() == "supplier" and data.counterparty_id
             else None
         )
-        payable_recognition = await ensure_payable_recognition_on_create(
+        payable_resolved = await ensure_payable_recognition_on_create(
             tenant_id,
             supplier_id,
             getattr(data, "payable_recognition", None),
+        )
+        payable_recognition = payable_recognition_for_misc_expense_counterparty(
+            str(data.counterparty_kind or "none"),
+            payable_resolved,
         )
         related_receipts = await self.normalize_related_purchase_receipts(
             tenant_id,
@@ -453,6 +460,15 @@ class OtherExpenseService(AppBaseService[OtherExpense]):
                 counterparty_kind=kind_for_related,
                 counterparty_id=int(cp_id_for_related) if cp_id_for_related else None,
                 related=related_raw if related_provided else head.related_purchase_receipts,
+            )
+        if str(kind_for_related).strip().lower() != "supplier":
+            from apps.kuaizhizao.services.document_recognition import (
+                payable_recognition_for_misc_expense_counterparty,
+            )
+
+            dump["payable_recognition"] = payable_recognition_for_misc_expense_counterparty(
+                kind_for_related,
+                str(head.payable_recognition or "manual"),
             )
         async with in_transaction():
             if lines_provided:

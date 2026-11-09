@@ -21,6 +21,29 @@ from infra.config.infra_config import infra_settings as settings
 install_reentrant_nested_transaction()
 
 
+def _load_backend_dotenv_into_environ() -> None:
+    """把 riveredge-backend/.env 载入 os.environ（不覆盖已有键）。
+
+    启动脚本常只 source deploy.env；低配写入的 RIVEREDGE_DB_POOL_* 等在 .env 里，
+    若此处不加载，模块级 _int_env 会一直落到默认 2/10，低配池形同未生效。
+    """
+    try:
+        from dotenv import load_dotenv
+    except ImportError:
+        return
+    # 启动约定：cwd 为 BACKEND_DIR；兼容从其它 cwd 导入
+    loaded = load_dotenv(dotenv_path=".env", override=False)
+    if loaded:
+        return
+    from pathlib import Path
+
+    backend_root = Path(__file__).resolve().parents[4]
+    load_dotenv(dotenv_path=backend_root / ".env", override=False)
+
+
+_load_backend_dotenv_into_environ()
+
+
 def _is_aerich_migration_process() -> bool:
     """
     aerich CLI 连接数据库时使用较小连接池，降低「too many clients」概率。

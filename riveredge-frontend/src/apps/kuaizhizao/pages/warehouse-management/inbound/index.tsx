@@ -498,10 +498,22 @@ const INBOUND_DELETABLE_TYPES = new Set([
   'material_return',
 ]);
 
-/** 与行内删除按钮一致：可确认态 + 类型支持删除 */
+/**
+ * 可删判定须与后端一致：
+ * - 采购入库：草稿/驳回可删（与 update / purchase_receipt_mutation_block_reason 同门）；
+ *   禁止再绑「可确认入库」（确认要先审核，会把草稿误判成不可删）。
+ * - 其它入库类型：仍为待确认未过账可删。
+ */
 function isInboundDeletable(record: InboundOrder): boolean {
-  if (!record.id || !isInboundConfirmable(record)) return false;
-  return INBOUND_DELETABLE_TYPES.has(String(record.receipt_type ?? ''));
+  if (!record.id) return false;
+  if (!INBOUND_DELETABLE_TYPES.has(String(record.receipt_type ?? ''))) return false;
+  if (record.receipt_type === 'purchase') {
+    if (record.capabilities?.update != null) {
+      return record.capabilities.update.allowed === true;
+    }
+    return isInboundEditable(record);
+  }
+  return isInboundConfirmable(record);
 }
 
 async function deleteInboundDocument(record: InboundOrder): Promise<void> {

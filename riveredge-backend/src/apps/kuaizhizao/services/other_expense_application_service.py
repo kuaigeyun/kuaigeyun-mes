@@ -187,17 +187,24 @@ class OtherExpenseApplicationService(AppBaseService[OtherExpenseApplication]):
         code = (
             data.application_code or await allocate_other_expense_application_code(tenant_id)
         ).strip().upper()
-        from apps.kuaizhizao.services.document_recognition import ensure_payable_recognition_on_create
+        from apps.kuaizhizao.services.document_recognition import (
+            ensure_payable_recognition_on_create,
+            payable_recognition_for_misc_expense_counterparty,
+        )
 
         supplier_id = (
             int(data.counterparty_id)
             if (data.counterparty_kind or "").lower() == "supplier" and data.counterparty_id
             else None
         )
-        payable_recognition = await ensure_payable_recognition_on_create(
+        payable_resolved = await ensure_payable_recognition_on_create(
             tenant_id,
             supplier_id,
             getattr(data, "payable_recognition", None),
+        )
+        payable_recognition = payable_recognition_for_misc_expense_counterparty(
+            str(data.counterparty_kind or "none"),
+            payable_resolved,
         )
         expense_svc = OtherExpenseService()
         related_receipts = await expense_svc.normalize_related_purchase_receipts(
@@ -328,6 +335,18 @@ class OtherExpenseApplicationService(AppBaseService[OtherExpenseApplication]):
                 counterparty_kind=cp_kind,
                 counterparty_id=supplier_id,
                 related=dump.get("related_purchase_receipts"),
+            )
+        cp_kind_final = str(
+            dump.get("counterparty_kind") or head.counterparty_kind or "none"
+        )
+        if str(cp_kind_final).strip().lower() != "supplier":
+            from apps.kuaizhizao.services.document_recognition import (
+                payable_recognition_for_misc_expense_counterparty,
+            )
+
+            dump["payable_recognition"] = payable_recognition_for_misc_expense_counterparty(
+                cp_kind_final,
+                str(head.payable_recognition or "manual"),
             )
         async with in_transaction():
             if lines_provided and data.lines is not None:

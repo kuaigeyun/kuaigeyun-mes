@@ -12544,6 +12544,31 @@ class PurchaseReceiptService(AppBaseService[PurchaseReceipt]):
                     receipt_dict["receipt_time"]
                 )
 
+            # 采购员变更后按用户工号重算；禁止沿用表单里上一任的 buyer_operator_number
+            if (
+                "buyer_id" in update_fields_set
+                or "buyer_operator_number" in update_fields_set
+                or "buyer_name" in update_fields_set
+            ):
+                from apps.kuaizhizao.utils.kingdee_warehouse_operator_utils import (
+                    resolve_document_operator_number,
+                )
+
+                buyer_id_for_resolve = int(
+                    receipt_dict["buyer_id"]
+                    if "buyer_id" in receipt_dict
+                    else (receipt.buyer_id or 0)
+                )
+                receipt_dict["buyer_operator_number"] = await resolve_document_operator_number(
+                    tenant_id,
+                    buyer_id_for_resolve if buyer_id_for_resolve > 0 else None,
+                    explicit=(
+                        receipt_dict.get("buyer_operator_number")
+                        if "buyer_operator_number" in receipt_dict
+                        else None
+                    ),
+                )
+
             receipt_dict["updated_by"] = updated_by
             receipt_dict["updated_by_name"] = user_info.get("name", "")
             await PurchaseReceipt.filter(tenant_id=tenant_id, id=receipt_id).update(**receipt_dict)

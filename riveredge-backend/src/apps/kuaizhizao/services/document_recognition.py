@@ -211,3 +211,14 @@ def should_auto_payable_on_misc_voucher_approve(strategy: str) -> bool:
     """其他费用支出：审核通过即确认时点；不含手工/对账立账（与采购入库/收票链路不同构）。"""
     s = coerce_payable_recognition(strategy)
     return s not in ("manual", "on_partner_statement")
+
+
+def payable_recognition_for_misc_expense_counterparty(
+    counterparty_kind: str,
+    resolved: str,
+) -> str:
+    """非供应商往来不自动挂应付，立账策略固定为 manual（写路径真源）。"""
+    kind = str(counterparty_kind or "").strip().lower()
+    if kind != "supplier":
+        return "manual"
+    return coerce_payable_recognition(resolved)

@@ -176,8 +176,8 @@ def test_build_model_uses_line_unit_plan():
     assert "qty2nd" not in entry
 
 
-def test_build_model_uses_config_buyer_without_group():
-    """原模式：只用配置指定采购员，不写采购组，忽略单据实际工号。"""
+def test_build_model_prefers_document_buyer_over_config_and_fixed():
+    """单据采购员工号优先；fixed_values 不得盖回旧工号。无单据工号时才用配置。"""
     receipt = SimpleNamespace(
         id=578,
         receipt_code="CGRK-TEST-BUYER",
@@ -186,7 +186,7 @@ def test_build_model_uses_config_buyer_without_group():
         pay_mode=None,
         tax_rate=Decimal("13"),
         notes=None,
-        buyer_operator_number="ID-000017",
+        buyer_operator_number="ID-000082",
         receiver_name=None,
     )
     item = SimpleNamespace(
@@ -216,14 +216,41 @@ def test_build_model_uses_config_buyer_without_group():
             "invtype_number": "110",
             "linetype_number": "010",
             "bizoperator_operatornumber": "ID-000081",
-            "bizoperatorgroup_number": "PG-SMOKE",
-            "fixed_values": {"bizoperator_operatornumber": "ID-000017"},
+            "fixed_values": {"bizoperator_operatornumber": "ID-000107"},
         },
         supplier_number="V001",
         line_unit_qty_by_item_id={11: {"unit_number": "kg", "qty": 1.0}},
     )
-    assert model["bizoperator_operatornumber"] == "ID-000081"
-    assert "bizoperatorgroup_number" not in model
+    assert model["bizoperator_operatornumber"] == "ID-000082"
+
+    receipt_no_buyer = SimpleNamespace(
+        id=578,
+        receipt_code="CGRK-TEST-BUYER",
+        receipt_time=None,
+        created_at=None,
+        pay_mode=None,
+        tax_rate=Decimal("13"),
+        notes=None,
+        buyer_operator_number=None,
+        receiver_name=None,
+    )
+    model_cfg = build_kingdee_purchase_receipt_model(
+        receipt=receipt_no_buyer,
+        items=[item],
+        cfg={
+            "org_number": "BU-00001",
+            "billtype_number": "im_PurInBill_STD_BT_S",
+            "biztype_number": "110",
+            "invscheme_number": "110",
+            "invstatus_number": "110",
+            "invtype_number": "110",
+            "linetype_number": "010",
+            "bizoperator_operatornumber": "ID-000081",
+        },
+        supplier_number="V001",
+        line_unit_qty_by_item_id={11: {"unit_number": "kg", "qty": 1.0}},
+    )
+    assert model_cfg["bizoperator_operatornumber"] == "ID-000081"
 
 
 

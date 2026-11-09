@@ -3252,6 +3252,47 @@ export_production_malloc_tuning() {
     export MALLOC_TRIM_THRESHOLD_="${MALLOC_TRIM_THRESHOLD_:-131072}"
 }
 
+# 将 riveredge-backend/.env 导出到当前 shell（不覆盖已有环境变量键）。
+# deploy.env 与 .env 分工：前者部署开关，后者含 RIVEREDGE_DB_POOL_* 等运行态；
+# 仅 source deploy.env 时低配池写进 .env 却进不了进程。
+# 约定：调用方先 load_deploy_env，再 export_backend_dotenv。
+export_backend_dotenv() {
+    if [ ! -f "$ENV_FILE" ]; then
+        return 0
+    fi
+    if [ ! -r "$ENV_FILE" ]; then
+        log_warn "无法读取 ${ENV_FILE}，跳过导出 backend .env"
+        return 0
+    fi
+    local _exports
+    _exports="$(
+        ENV_FILE_PATH="$ENV_FILE" python3 - <<'PY'
+import os, shlex
+from pathlib import Path
+path = Path(os.environ["ENV_FILE_PATH"])
+for raw in path.read_text(encoding="utf-8").splitlines():
+    line = raw.strip()
+    if not line or line.startswith("#") or "=" not in line:
+        continue
+    key, val = line.split("=", 1)
+    key = key.strip()
+    if not key or not key.replace("_", "").isalnum() or key[0].isdigit():
+        continue
+    if key in os.environ:
+        continue
+    val = val.strip()
+    if len(val) >= 2 and val[0] == val[-1] and val[0] in "'\"":
+        val = val[1:-1]
+    print(f"export {key}={shlex.quote(val)}")
+PY
+    )" || {
+        log_warn "导出 backend .env 失败，跳过"
+        return 0
+    }
+    # shellcheck disable=SC2086
+    eval "$_exports"
+}
+
 systemd_managed_prod_stack() {
     [ -f "$SYSTEMD_BACKEND_UNIT_PATH" ]
 }
@@ -5158,6 +5199,7 @@ start_backend_prod() {
         export DEBUG=false
         export SETUPTOOLS_EGG_INFO_DIR="$LOGS_DIR"
         export PYTHONPATH="$BACKEND_DIR/src"
+        export_backend_dotenv
         playwright_export_env
         export_production_malloc_tuning
         backend_workers="${BACKEND_UVICORN_WORKERS:-1}"
@@ -5189,6 +5231,7 @@ start_worker_prod() {
             export ENVIRONMENT=production
             export SETUPTOOLS_EGG_INFO_DIR="$LOGS_DIR"
             export PYTHONPATH="$BACKEND_DIR/src"
+            export_backend_dotenv
             playwright_export_env
             export_production_malloc_tuning
             _backend_nohup "$LOGS_DIR/worker.log" "$LOGS_DIR/worker.pid" \
@@ -5210,6 +5253,7 @@ start_worker_prod() {
             export ENVIRONMENT=production
             export SETUPTOOLS_EGG_INFO_DIR="$LOGS_DIR"
             export PYTHONPATH="$BACKEND_DIR/src"
+            export_backend_dotenv
             playwright_export_env
             export_production_malloc_tuning
             _backend_nohup "$LOGS_DIR/scheduler.log" "$LOGS_DIR/scheduler.pid" \

@@ -40,13 +40,21 @@ async def resolve_document_operator_number(
     *,
     explicit: Optional[str] = None,
 ) -> Optional[str]:
-    text = str(explicit or "").strip()
-    if text:
-        return text
+    """解析单据操作员工号。
+
+    真源是 ``User.employee_number``。有 ``user_id`` 时以该用户工号为准，
+    **忽略**可能属于上一任选人的陈旧 ``explicit``（编辑采购员后隐藏字段未刷新的血泪）。
+    仅在未选人时才回落到 ``explicit``。
+    """
     uid = int(user_id or 0)
-    if uid <= 0:
+    if uid > 0:
+        from_user = await resolve_kingdee_bizuser_number(tenant_id, uid)
+        if from_user:
+            return from_user
+        # 用户无工号：清空，禁止继续沿用上一任采购员的工号
         return None
-    return await resolve_kingdee_bizuser_number(tenant_id, uid)
+    text = str(explicit or "").strip()
+    return text or None
 
 
 async def sync_other_outbound_picker_operator_fields(

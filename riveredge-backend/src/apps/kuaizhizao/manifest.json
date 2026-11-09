@@ -377,7 +377,7 @@
           {
             "title": "app.kuaizhizao.menu.purchase-management.payment-applications",
             "path": "/apps/kuaizhizao/purchase-management/payment-applications",
-            "sort_order": 3.5,
+            "sort_order": 4,
             "meta": {
               "node": "payment_application",
               "module": "purchase"
@@ -387,7 +387,7 @@
           {
             "title": "app.kuaizhizao.menu.purchase-management.arrival-warnings",
             "path": "/apps/kuaizhizao/purchase-management/arrival-warnings",
-            "sort_order": 4,
+            "sort_order": 5,
             "meta": {
               "node": "purchase_arrival_warning",
               "module": "purchase"
@@ -397,7 +397,7 @@
           {
             "title": "app.kuaizhizao.menu.purchase-management.purchase-order-changes",
             "path": "/apps/kuaizhizao/purchase-management/purchase-order-changes",
-            "sort_order": 5,
+            "sort_order": 6,
             "meta": {
               "node": "purchase_order_change",
               "module": "purchase"
@@ -407,7 +407,7 @@
           {
             "title": "app.kuaizhizao.menu.purchase-management.receipt-notices",
             "path": "/apps/kuaizhizao/purchase-management/receipt-notices",
-            "sort_order": 6,
+            "sort_order": 7,
             "meta": {
               "module": "purchase",
               "node": "receipt_notice"
@@ -417,7 +417,7 @@
           {
             "title": "app.kuaizhizao.menu.purchase-management.inbound",
             "path": "/apps/kuaizhizao/purchase-management/inbound",
-            "sort_order": 7,
+            "sort_order": 8,
             "meta": {
               "module": "purchase",
               "node": "purchase_receipt"
@@ -427,7 +427,7 @@
           {
             "title": "app.kuaizhizao.menu.purchase-management.purchase-returns",
             "path": "/apps/kuaizhizao/purchase-management/purchase-returns",
-            "sort_order": 8,
+            "sort_order": 9,
             "meta": {
               "module": "purchase",
               "node": "purchase_return"
@@ -437,7 +437,7 @@
           {
             "title": "app.kuaizhizao.menu.purchase-management.outbound",
             "path": "/apps/kuaizhizao/purchase-management/outbound",
-            "sort_order": 8.5,
+            "sort_order": 10,
             "meta": {
               "module": "purchase",
               "node": "purchase_return"
@@ -447,7 +447,7 @@
           {
             "title": "app.kuaizhizao.menu.purchase-management.reports",
             "icon": "fileText",
-            "sort_order": 9,
+            "sort_order": 11,
             "children": [
               {
                 "title": "app.kuaizhizao.menu.reports.purchase-requisition-tracking",
@@ -567,7 +567,7 @@
           {
             "title": "app.kuaizhizao.menu.production-execution.packing-binding",
             "path": "/apps/kuaizhizao/production-execution/packing-binding",
-            "sort_order": 6.5,
+            "sort_order": 6,
             "meta": {
               "module": "production",
               "node": "work_order"

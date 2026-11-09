@@ -13,6 +13,7 @@ export_production_malloc_tuning
 export ENVIRONMENT=production
 export SETUPTOOLS_EGG_INFO_DIR="$LOGS_DIR"
 export PYTHONPATH="$BACKEND_DIR/src"
+export_backend_dotenv
 playwright_export_env
 cd "$BACKEND_DIR"
 exec "$(resolve_uv)" run $(backend_uv_extra_args) taskiq worker --app-dir src \

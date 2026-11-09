@@ -941,36 +941,49 @@ export function DocumentPushBatchPanel<T extends { id: number }>({
       const conn = connectionCodeRef.current;
       const apiUuid = saveApiUuidRef.current;
       const allowed = new Set(profileOptionsRef.current.map((o) => o.value));
-      const onlyProfile = pushOnlyProfileRef.current;
-      // 设置弹窗内推送：onlyProfile 可能仍是 pending，尚未写入 targetProfiles
-      const profiles = onlyProfile
-        ? allowed.has(onlyProfile)
-          ? [onlyProfile]
-          : []
-        : targetProfilesRef.current.filter(
-            (p) => p && allowed.has(p) && (targetModesRef.current[p] ?? 'auto') === 'manual',
-          );
-      if (!profiles.length) {
+      const onlyBindingKey = pushOnlyProfileRef.current;
+      // multiApiTargetRows：设置弹窗 key 是绑定行 id，须映射到 target_profile 再校验白名单
+      const profileOfBindingKey = (key: string) => {
+        if (multiApiTargetRowsRef.current) {
+          return String(rowBindingMetaRef.current[key]?.profile || '').trim();
+        }
+        return key;
+      };
+      // 设置弹窗内推送：onlyBindingKey 可能仍是 pending，尚未写入列表
+      const bindingKeys = onlyBindingKey
+        ? (() => {
+            const profile = profileOfBindingKey(onlyBindingKey);
+            return profile && allowed.has(profile) ? [onlyBindingKey] : [];
+          })()
+        : targetProfilesRef.current.filter((key) => {
+            if (!key) return false;
+            const profile = profileOfBindingKey(key);
+            if (!profile || !allowed.has(profile)) return false;
+            return (targetModesRef.current[key] ?? 'auto') === 'manual';
+          });
+      if (!bindingKeys.length) {
         Modal.warning({
           title,
           content: t('app.kuaizhizao.documentPush.batch.needTargetProfile'),
         });
         return;
       }
-      const dataSourceProfiles = profiles.filter(
-        (profile) => (destinationKindsRef.current[profile] ?? 'api') === 'data_source',
+      const dataSourceKeys = bindingKeys.filter(
+        (key) => (destinationKindsRef.current[key] ?? 'api') === 'data_source',
       );
-      if (dataSourceProfiles.some((profile) => !datasetUuidsRef.current[profile])) {
+      if (dataSourceKeys.some((key) => !datasetUuidsRef.current[key])) {
         Modal.warning({
           title,
           content: t('app.kuaizhizao.documentPush.batch.needWriteDataset'),
         });
         return;
       }
-      const apiProfiles = profiles.filter(
-        (profile) => (destinationKindsRef.current[profile] ?? 'api') !== 'data_source',
+      const apiKeys = bindingKeys.filter(
+        (key) => (destinationKindsRef.current[key] ?? 'api') !== 'data_source',
       );
-      const needKd = apiProfiles.some((p) => kingdeeProfiles.includes(p));
+      const needKd = apiKeys.some((key) =>
+        kingdeeProfiles.includes(profileOfBindingKey(key)),
+      );
       if (needKd && !conn) {
         Modal.warning({
           title,
@@ -980,10 +993,12 @@ export function DocumentPushBatchPanel<T extends { id: number }>({
       }
       if (
         needKd &&
-        apiProfiles.some(
-          (profile) =>
-            kingdeeProfiles.includes(profile) && !pickSaveApiUuidForProfile(profile, apiUuid),
-        )
+        apiKeys.some((key) => {
+          const profile = profileOfBindingKey(key);
+          return (
+            kingdeeProfiles.includes(profile) && !pickSaveApiUuidForProfile(key, apiUuid)
+          );
+        })
       ) {
         Modal.warning({
           title,
@@ -993,45 +1008,52 @@ export function DocumentPushBatchPanel<T extends { id: number }>({
       }
       try {
         if (saveBinding && rememberBindingRef.current) {
-          const listed = targetProfilesRef.current.filter((p) => p && allowed.has(p));
-          const allProfiles =
-            onlyProfile && allowed.has(onlyProfile) && !listed.includes(onlyProfile)
-              ? [...listed, onlyProfile]
+          const listed = targetProfilesRef.current.filter((key) => {
+            const profile = profileOfBindingKey(key);
+            return Boolean(key && profile && allowed.has(profile));
+          });
+          const allBindingKeys =
+            onlyBindingKey &&
+            profileOfBindingKey(onlyBindingKey) &&
+            allowed.has(profileOfBindingKey(onlyBindingKey)) &&
+            !listed.includes(onlyBindingKey)
+              ? [...listed, onlyBindingKey]
               : listed;
-          const bound = allProfiles.map((profile) => {
-            const mode = targetModesRef.current[profile] ?? 'auto';
+          const bound = allBindingKeys.map((key) => {
+            const profile = profileOfBindingKey(key);
+            const mode = targetModesRef.current[key] ?? 'auto';
             const actions =
               mode === 'auto'
-                ? targetActionMapRef.current[profile]?.length
-                  ? targetActionMapRef.current[profile]
+                ? targetActionMapRef.current[key]?.length
+                  ? targetActionMapRef.current[key]
                   : defaultAutoBindActions
                 : [];
             const actionApis = perActionApiBindingRef.current
-              ? buildActionApisForProfile(profile, actions)
+              ? buildActionApisForProfile(key, actions)
               : undefined;
             const saveUuid =
               actionApis?.confirm ||
               (kingdeeProfiles.includes(profile) &&
-              (destinationKindsRef.current[profile] ?? 'api') === 'api'
-                ? pickSaveApiUuidForProfile(profile, apiUuid)
+              (destinationKindsRef.current[key] ?? 'api') === 'api'
+                ? pickSaveApiUuidForProfile(key, apiUuid)
                 : undefined);
             return {
               target_profile: profile,
               push_mode: mode,
-              destination_kind: destinationKindsRef.current[profile] ?? 'api',
+              destination_kind: destinationKindsRef.current[key] ?? 'api',
               data_source_uuid:
-                (destinationKindsRef.current[profile] ?? 'api') === 'data_source'
-                  ? dataSourceUuidsRef.current[profile]
+                (destinationKindsRef.current[key] ?? 'api') === 'data_source'
+                  ? dataSourceUuidsRef.current[key]
                   : undefined,
               dataset_uuid:
-                (destinationKindsRef.current[profile] ?? 'api') === 'data_source'
-                  ? datasetUuidsRef.current[profile]
+                (destinationKindsRef.current[key] ?? 'api') === 'data_source'
+                  ? datasetUuidsRef.current[key]
                   : undefined,
               trigger_actions: actions,
               action_apis: actionApis,
               connection_code:
                 kingdeeProfiles.includes(profile) &&
-                (destinationKindsRef.current[profile] ?? 'api') === 'api'
+                (destinationKindsRef.current[key] ?? 'api') === 'api'
                   ? conn
                   : undefined,
               save_api_uuid: saveUuid,
@@ -1059,28 +1081,31 @@ export function DocumentPushBatchPanel<T extends { id: number }>({
 
         for (const id of ids) {
           try {
-            const targets = profiles.map((profile) => ({
-              target_profile: profile,
-              destination_kind: destinationKindsRef.current[profile] ?? 'api',
-              data_source_uuid:
-                (destinationKindsRef.current[profile] ?? 'api') === 'data_source'
-                  ? dataSourceUuidsRef.current[profile]
-                  : undefined,
-              dataset_uuid:
-                (destinationKindsRef.current[profile] ?? 'api') === 'data_source'
-                  ? datasetUuidsRef.current[profile]
-                  : undefined,
-              connection_code:
-                kingdeeProfiles.includes(profile) &&
-                (destinationKindsRef.current[profile] ?? 'api') === 'api'
-                  ? conn
-                  : undefined,
-              save_api_uuid:
-                kingdeeProfiles.includes(profile) &&
-                (destinationKindsRef.current[profile] ?? 'api') === 'api'
-                  ? pickSaveApiUuidForProfile(profile, apiUuid)
-                  : undefined,
-            }));
+            const targets = bindingKeys.map((key) => {
+              const profile = profileOfBindingKey(key);
+              return {
+                target_profile: profile,
+                destination_kind: destinationKindsRef.current[key] ?? 'api',
+                data_source_uuid:
+                  (destinationKindsRef.current[key] ?? 'api') === 'data_source'
+                    ? dataSourceUuidsRef.current[key]
+                    : undefined,
+                dataset_uuid:
+                  (destinationKindsRef.current[key] ?? 'api') === 'data_source'
+                    ? datasetUuidsRef.current[key]
+                    : undefined,
+                connection_code:
+                  kingdeeProfiles.includes(profile) &&
+                  (destinationKindsRef.current[key] ?? 'api') === 'api'
+                    ? conn
+                    : undefined,
+                save_api_uuid:
+                  kingdeeProfiles.includes(profile) &&
+                  (destinationKindsRef.current[key] ?? 'api') === 'api'
+                    ? pickSaveApiUuidForProfile(key, apiUuid)
+                    : undefined,
+              };
+            });
             const result = await pushDocumentExternal({
               source_type: sourceType,
               source_id: id,
@@ -1137,28 +1162,31 @@ export function DocumentPushBatchPanel<T extends { id: number }>({
             let forceCreated = 0;
             let forceFailed = 0;
             const forceErrors: string[] = [];
-            const forceTargets = profiles.map((profile) => ({
-              target_profile: profile,
-              destination_kind: destinationKindsRef.current[profile] ?? 'api',
-              data_source_uuid:
-                (destinationKindsRef.current[profile] ?? 'api') === 'data_source'
-                  ? dataSourceUuidsRef.current[profile]
-                  : undefined,
-              dataset_uuid:
-                (destinationKindsRef.current[profile] ?? 'api') === 'data_source'
-                  ? datasetUuidsRef.current[profile]
-                  : undefined,
-              connection_code:
-                kingdeeProfiles.includes(profile) &&
-                (destinationKindsRef.current[profile] ?? 'api') === 'api'
-                  ? conn
-                  : undefined,
-              save_api_uuid:
-                kingdeeProfiles.includes(profile) &&
-                (destinationKindsRef.current[profile] ?? 'api') === 'api'
-                  ? pickSaveApiUuidForProfile(profile, apiUuid)
-                  : undefined,
-            }));
+            const forceTargets = bindingKeys.map((key) => {
+              const profile = profileOfBindingKey(key);
+              return {
+                target_profile: profile,
+                destination_kind: destinationKindsRef.current[key] ?? 'api',
+                data_source_uuid:
+                  (destinationKindsRef.current[key] ?? 'api') === 'data_source'
+                    ? dataSourceUuidsRef.current[key]
+                    : undefined,
+                dataset_uuid:
+                  (destinationKindsRef.current[key] ?? 'api') === 'data_source'
+                    ? datasetUuidsRef.current[key]
+                    : undefined,
+                connection_code:
+                  kingdeeProfiles.includes(profile) &&
+                  (destinationKindsRef.current[key] ?? 'api') === 'api'
+                    ? conn
+                    : undefined,
+                save_api_uuid:
+                  kingdeeProfiles.includes(profile) &&
+                  (destinationKindsRef.current[key] ?? 'api') === 'api'
+                    ? pickSaveApiUuidForProfile(key, apiUuid)
+                    : undefined,
+              };
+            });
             for (const id of uniqueAlreadyPushed) {
               try {
                 const result = await pushDocumentExternal({
@@ -1307,31 +1335,44 @@ export function DocumentPushBatchPanel<T extends { id: number }>({
     const conn = connectionCodeRef.current;
     const apiUuid = saveApiUuidRef.current;
     const allowed = new Set(profileOptionsRef.current.map((o) => o.value));
-    const onlyProfile = settingProfileRef.current;
-    // 设置弹窗内预览：当前目标可能尚未落列表
-    const profiles = onlyProfile
-      ? allowed.has(onlyProfile)
-        ? [onlyProfile]
-        : []
-      : targetProfilesRef.current.filter((p) => p && allowed.has(p));
-    if (!profiles.length) {
+    const onlyBindingKey = settingProfileRef.current;
+    const profileOfBindingKey = (key: string) => {
+      if (multiApiTargetRowsRef.current) {
+        return String(rowBindingMetaRef.current[key]?.profile || '').trim();
+      }
+      return key;
+    };
+    // 设置弹窗内预览：当前目标可能尚未落列表；multiApi 行 key ≠ profile
+    const bindingKeys = onlyBindingKey
+      ? (() => {
+          const profile = profileOfBindingKey(onlyBindingKey);
+          return profile && allowed.has(profile) ? [onlyBindingKey] : [];
+        })()
+      : targetProfilesRef.current.filter((key) => {
+          if (!key) return false;
+          const profile = profileOfBindingKey(key);
+          return Boolean(profile && allowed.has(profile));
+        });
+    if (!bindingKeys.length) {
       Modal.warning({
         title: t('app.kuaizhizao.documentPush.previewTitle'),
         content: t('app.kuaizhizao.documentPush.batch.needTargetProfile'),
       });
       return;
     }
-    const apiProfiles = profiles.filter(
-      (profile) => (destinationKindsRef.current[profile] ?? 'api') !== 'data_source',
+    const apiKeys = bindingKeys.filter(
+      (key) => (destinationKindsRef.current[key] ?? 'api') !== 'data_source',
     );
-    if (!apiProfiles.length) {
+    if (!apiKeys.length) {
       Modal.info({
         title: t('app.kuaizhizao.documentPush.previewTitle'),
         content: t('app.kuaizhizao.documentPush.batch.dataSourceNoted'),
       });
       return;
     }
-    const needKd = apiProfiles.some((p) => kingdeeProfiles.includes(p));
+    const needKd = apiKeys.some((key) =>
+      kingdeeProfiles.includes(profileOfBindingKey(key)),
+    );
     if (needKd && !conn) {
       Modal.warning({
         title: t('app.kuaizhizao.documentPush.previewTitle'),
@@ -1341,10 +1382,12 @@ export function DocumentPushBatchPanel<T extends { id: number }>({
     }
     if (
       needKd &&
-      apiProfiles.some(
-        (profile) =>
-          kingdeeProfiles.includes(profile) && !pickSaveApiUuidForProfile(profile, apiUuid),
-      )
+      apiKeys.some((key) => {
+        const profile = profileOfBindingKey(key);
+        return (
+          kingdeeProfiles.includes(profile) && !pickSaveApiUuidForProfile(key, apiUuid)
+        );
+      })
     ) {
       Modal.warning({
         title: t('app.kuaizhizao.documentPush.previewTitle'),
@@ -1352,25 +1395,29 @@ export function DocumentPushBatchPanel<T extends { id: number }>({
       });
       return;
     }
+    const previewProfiles = apiKeys.map((key) => profileOfBindingKey(key));
     setPreviewLoading(true);
     try {
       const result = await pushDocumentExternal({
         source_type: sourceType,
         source_id: Number(first.id),
-        targets: apiProfiles.map((profile) => ({
-          target_profile: profile,
-          connection_code: needKd && kingdeeProfiles.includes(profile) ? conn : undefined,
-          save_api_uuid:
-            needKd && kingdeeProfiles.includes(profile)
-              ? pickSaveApiUuidForProfile(profile, apiUuid)
-              : undefined,
-        })),
+        targets: apiKeys.map((key) => {
+          const profile = profileOfBindingKey(key);
+          return {
+            target_profile: profile,
+            connection_code: needKd && kingdeeProfiles.includes(profile) ? conn : undefined,
+            save_api_uuid:
+              needKd && kingdeeProfiles.includes(profile)
+                ? pickSaveApiUuidForProfile(key, apiUuid)
+                : undefined,
+          };
+        }),
         dry_run: true,
       });
       const model = (result.model || {}) as Record<string, unknown>;
       const profileLabelText = result.multi
-        ? (result.target_profiles || profiles).map(profileLabel).join(', ')
-        : profileLabel(String(result.target_profile || profiles[0]));
+        ? (result.target_profiles || previewProfiles).map(profileLabel).join(', ')
+        : profileLabel(String(result.target_profile || previewProfiles[0]));
       Modal.info({
         title: t('app.kuaizhizao.documentPush.previewTitle'),
         width: 720,

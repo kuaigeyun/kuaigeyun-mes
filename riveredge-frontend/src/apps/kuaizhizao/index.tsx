@@ -181,6 +181,7 @@ const DrawingBalloonSheetEditorPage = lazy(
 
 // 设备管理页面
 const EquipmentDashboardPage = lazy(() => import('./pages/equipment-management/dashboard'));
+const EquipmentBusinessBoardPage = lazy(() => import('./pages/equipment-management/equipment-board'));
 const EquipmentPage = lazy(() => import('./pages/equipment-management/equipment'));
 const EquipmentDetailPage = lazy(() => import('./pages/equipment-management/equipment/detail'));
 const EquipmentFaultsPage = lazy(() => import('./pages/equipment-management/equipment-faults'));
@@ -625,6 +626,7 @@ const KuaizhizaoApp: React.FC = () => {
 
       {/* 设备管理路由 */}
       <Route path="equipment-management/dashboard" element={withPageSuspense(EquipmentDashboardPage)} />
+      <Route path="equipment-management/equipment-board" element={withPageSuspense(EquipmentBusinessBoardPage)} />
       <Route path="equipment-management/equipment/:uuid" element={withPageSuspense(EquipmentDetailPage)} />
       <Route path="equipment-management/equipment" element={withPageSuspense(EquipmentPage)} />
       <Route

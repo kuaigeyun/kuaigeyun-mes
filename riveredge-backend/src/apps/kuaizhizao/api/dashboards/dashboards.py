@@ -22,7 +22,12 @@ from core.services.user.approval_todo_mapper import (
 )
 from core.utils.api_cache import cache_by_kwargs
 from tortoise.expressions import Q
-from core.utils.timezone_utils import resolve_business_datetime, site_day_bounds_utc, to_api_isoformat
+from core.utils.timezone_utils import (
+    resolve_business_datetime,
+    site_day_bounds_utc,
+    to_api_isoformat,
+    to_site_date,
+)
 from infra.models.user import User
 from apps.kuaizhizao.services.work_order_service import WorkOrderService
 from apps.kuaizhizao.services.menu_badge_counts_service import fetch_menu_badge_counts
@@ -2446,6 +2451,7 @@ async def get_equipment_board(
     tenant_id: int = Depends(get_current_tenant),
     plant_id: Optional[int] = Query(None, description="厂区 ID；缺省为全租户总览"),
     alert_limit: int = Query(30, ge=1, le=100, description="滚动异常条数上限"),
+    status_row_limit: int = Query(80, ge=1, le=200, description="设备状态滚动列表条数上限"),
     visit_mode: bool = Query(False, description="参观展示模式：叠加展示层覆盖，不改业务真源"),
 ):
     """
@@ -2458,6 +2464,7 @@ async def get_equipment_board(
         tenant_id,
         plant_id=plant_id,
         alert_limit=alert_limit,
+        status_row_limit=status_row_limit,
         scheme_domain="equipment",
         visit_mode=visit_mode,
     )
@@ -3032,39 +3039,41 @@ async def get_equipment_trend(
     date_start: Optional[str] = Query(None, description="起始日期 YYYY-MM-DD"),
     date_end: Optional[str] = Query(None, description="结束日期 YYYY-MM-DD"),
 ):
-    """设备故障报修按日计数趋势。"""
+    """设备故障按站点日历日计数趋势（按 fault_date，区间逐日补零）。"""
     from apps.kuaizhizao.models.equipment_fault import EquipmentFault
 
     now = resolve_business_datetime()
-    start_dt = (
-        datetime.strptime(date_start, "%Y-%m-%d").replace(hour=0, minute=0, second=0, microsecond=0)
-        if date_start else now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
-    )
-    end_dt = (
-        datetime.strptime(date_end, "%Y-%m-%d").replace(hour=23, minute=59, second=59, microsecond=0)
-        if date_end else now.replace(hour=23, minute=59, second=59, microsecond=0)
-    )
+    today_site = to_site_date(now)
+    if date_start and date_end:
+        range_start = date.fromisoformat(date_start.strip())
+        range_end = date.fromisoformat(date_end.strip())
+    else:
+        range_start = today_site.replace(day=1)
+        range_end = today_site
+
+    start_utc, _ = site_day_bounds_utc(range_start)
+    _, end_utc = site_day_bounds_utc(range_end)
 
     rows = await EquipmentFault.filter(
         tenant_id=tenant_id,
-        created_at__gte=start_dt,
-        created_at__lte=end_dt,
+        fault_date__gte=start_utc,
+        fault_date__lt=end_utc,
         deleted_at__isnull=True,
-    ).values_list("created_at")
+    ).values_list("fault_date")
 
-    bucket: dict = {}
+    bucket: dict[str, int] = {}
     for (dt,) in rows:
         if not dt:
             continue
-        sk = dt.strftime("%Y-%m-%d")
+        sk = to_site_date(dt).isoformat()
         bucket[sk] = bucket.get(sk, 0) + 1
 
-    items = [
-        {"date": datetime.strptime(sk, "%Y-%m-%d").strftime("%m-%d"), "count": cnt, "_sort": sk}
-        for sk, cnt in sorted(bucket.items())
-    ]
-    for it in items:
-        it.pop("_sort", None)
+    items: list[dict] = []
+    cursor = range_start
+    while cursor <= range_end:
+        sk = cursor.isoformat()
+        items.append({"date": cursor.strftime("%m-%d"), "count": int(bucket.get(sk, 0))})
+        cursor += timedelta(days=1)
     return {"items": items}
 
 

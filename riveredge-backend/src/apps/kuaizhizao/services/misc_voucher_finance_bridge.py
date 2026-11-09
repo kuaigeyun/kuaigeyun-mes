@@ -58,7 +58,7 @@ class MiscVoucherFinanceBridge:
             return
         kind = str(head.counterparty_kind or "").strip().lower()
         if kind != "supplier":
-            raise ValidationError("其他费用支出审核通过须选择供应商往来，才能生成应付单")
+            return
         if not head.counterparty_id:
             raise ValidationError("其他费用支出须指定供应商")
         total = Decimal(str(head.total_amount or 0))
