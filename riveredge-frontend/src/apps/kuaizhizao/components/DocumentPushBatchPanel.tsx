@@ -256,24 +256,48 @@ export function DocumentPushBatchPanel<T extends { id: number }>({
     () => resolvedBindActionOptions.map((option) => String(option.value)).filter(Boolean),
     [resolvedBindActionOptions],
   );
+  const confirmSlotLabel = useMemo(() => {
+    // multiApi 行展示/下拉默认「确认*」须跟单据方向走，禁止出库页回落到入库文案
+    if (sourceType === 'production_picking') {
+      return t('app.kuaizhizao.warehouseOutbound.action.confirmPicking');
+    }
+    if (
+      sourceType === 'sales_delivery' ||
+      sourceType === 'other_outbound' ||
+      sourceType === 'material_borrow'
+    ) {
+      return t('app.kuaizhizao.warehouseOutbound.action.confirmOutbound');
+    }
+    return t('app.kuaizhizao.documentPush.batch.bindBehavior.confirm');
+  }, [sourceType, t]);
+
   const resolvedApiBindingSlotOptions = useMemo(
     () => {
       if (apiBindingSlotOptions?.length) return apiBindingSlotOptions;
       if (bindActionOptions?.length) {
-        return bindActionOptions.map((option) => ({
-          label: option.label,
+        const mapped = bindActionOptions.map((option) => ({
+          // confirm 文案一律跟 sourceType，避免页面误传「确认入库」到出库单
+          label: option.value === 'confirm' ? confirmSlotLabel : option.label,
           value: option.value,
         }));
+        // 落库 action_apis 可能拆出 unsubmit 行；选项里没有时补上，避免回落成错误通用文案
+        if (!mapped.some((option) => option.value === 'unsubmit')) {
+          mapped.push({
+            label: t('app.kuaizhizao.documentPush.batch.bindBehavior.unsubmit'),
+            value: 'unsubmit',
+          });
+        }
+        return mapped;
       }
       return [
-        { label: t('app.kuaizhizao.documentPush.batch.actionApi.confirm'), value: 'confirm' },
+        { label: confirmSlotLabel, value: 'confirm' },
         { label: t('app.kuaizhizao.documentPush.batch.actionApi.update'), value: 'update' },
         { label: t('app.kuaizhizao.documentPush.batch.actionApi.withdraw'), value: 'withdraw' },
         { label: t('app.kuaizhizao.documentPush.batch.actionApi.unsubmit'), value: 'unsubmit' },
         { label: t('app.kuaizhizao.documentPush.batch.actionApi.delete'), value: 'delete' },
       ];
     },
-    [apiBindingSlotOptions, bindActionOptions, t],
+    [apiBindingSlotOptions, bindActionOptions, confirmSlotLabel, t],
   );
 
   const bindingSlotLabel = useCallback(
@@ -281,12 +305,13 @@ export function DocumentPushBatchPanel<T extends { id: number }>({
       const key = String(slot || '').trim();
       const fromOptions = resolvedApiBindingSlotOptions.find((option) => option.value === key)?.label;
       if (fromOptions) return fromOptions;
+      if (key === 'confirm') return confirmSlotLabel;
       const i18nKey = `app.kuaizhizao.documentPush.batch.bindBehavior.${key}`;
       const translated = t(i18nKey);
       if (translated !== i18nKey) return translated;
       return key || '—';
     },
-    [resolvedApiBindingSlotOptions, t],
+    [confirmSlotLabel, resolvedApiBindingSlotOptions, t],
   );
   const [connectors, setConnectors] = useState<ApplicationConnection[]>([]);
   const [connectionCode, setConnectionCode] = useState<string | undefined>();

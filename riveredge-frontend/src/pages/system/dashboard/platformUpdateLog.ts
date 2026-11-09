@@ -44,6 +44,53 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'document-push-outbound-bind-confirm-label-r01',
+    date: '2026-11-09',
+    type: 'fix',
+    titleKey:
+      'pages.dashboard.updateLog.entries.document-push-outbound-bind-confirm-label-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.document-push-outbound-bind-confirm-label-r01.description',
+  },
+  {
+    id: 'other-outbound-item-no-deleted-at-filter-r01',
+    date: '2026-11-09',
+    type: 'fix',
+    titleKey:
+      'pages.dashboard.updateLog.entries.other-outbound-item-no-deleted-at-filter-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.other-outbound-item-no-deleted-at-filter-r01.description',
+  },
+  {
+    id: 'kingdee-sales-delivery-amount-2dp-r01',
+    date: '2026-11-09',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.kingdee-sales-delivery-amount-2dp-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.kingdee-sales-delivery-amount-2dp-r01.description',
+  },
+  {
+    id: 'kingdee-warehouse-unit-catalog-r01',
+    date: '2026-11-09',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.kingdee-warehouse-unit-catalog-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.kingdee-warehouse-unit-catalog-r01.description',
+  },
+  {
+    id: 'wo-fqc-batch-pull-from-work-order-r01',
+    date: '2026-11-09',
+    type: 'feature',
+    titleKey: 'pages.dashboard.updateLog.entries.wo-fqc-batch-pull-from-work-order-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.wo-fqc-batch-pull-from-work-order-r01.description',
+  },
+  {
+    id: 'kuaioa-leave-revoke-gate-kwargs-r01',
+    date: '2026-11-09',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.kuaioa-leave-revoke-gate-kwargs-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.kuaioa-leave-revoke-gate-kwargs-r01.description',
+  },
+  {
     id: 'kuaioa-leave-list-perf-r01',
     date: '2026-11-09',
     type: 'improvement',

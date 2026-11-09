@@ -4129,6 +4129,23 @@ export default {
   'app.kuaioa.attendanceAnalysis.exportFileName': '考勤分析报表',
   'app.kuaioa.menu.group.payroll': '薪酬管理',
   'app.kuaioa.menu.group.payroll-reports': '薪酬报表',
+'pages.dashboard.updateLog.entries.document-push-outbound-bind-confirm-label-r01.title':
+    '出库外推绑定行为不再误显示确认入库',
+  'pages.dashboard.updateLog.entries.document-push-outbound-bind-confirm-label-r01.description':
+    '数据互通出站列表在多接口行模式下，销售出库/其他出库/领料的 confirm 绑定行为按单据方向显示确认出库或确认领料，不再回落通用「确认入库」文案。',
+  'pages.dashboard.updateLog.entries.other-outbound-item-no-deleted-at-filter-r01.title':
+    '无软删除的明细查询去掉错误 deleted_at 条件',
+  'pages.dashboard.updateLog.entries.other-outbound-item-no-deleted-at-filter-r01.description':
+    '其他出库明细、借料明细等表无 deleted_at 字段，编辑汇总或金蝶撤回配置加载时误用 deleted_at__isnull 会报 Unknown filter param。已排查同步/外推相关路径，去掉错误过滤。',
+  'pages.dashboard.updateLog.entries.kingdee-sales-delivery-amount-2dp-r01.title':
+    '销售出库外推金蝶金额按两位小数',
+  'pages.dashboard.updateLog.entries.kingdee-sales-delivery-amount-2dp-r01.description':
+    '销售出库推送苍穹时，单价/金额/含税单价/价税合计统一保留两位小数，避免金蝶校验「价税合计小数不能大于2位」导致外推失败。',
+  'pages.dashboard.updateLog.entries.kingdee-warehouse-unit-catalog-r01.title':
+    '修复其他出入库/销售出库外推金蝶单位编码',
+  'pages.dashboard.updateLog.entries.kingdee-warehouse-unit-catalog-r01.description':
+    '其他出库、其他入库、销售出库外推改为与采购入库一致，按物料单位目录解析库存单位（如 kg/pcs），避免内置别名误写成 004/006 导致金蝶拒收。',
+
 'pages.dashboard.updateLog.entries.purchase-flow-price-dual-unit-carry-r01.title':
     '采购下推价格与双单位确认修复',
   'pages.dashboard.updateLog.entries.purchase-flow-price-dual-unit-carry-r01.description':
@@ -37142,6 +37159,10 @@ export default {
     '从工单创建成品入库可选库位',
   'pages.dashboard.updateLog.entries.work-order-finished-inbound-location-r01.description':
     '工单下推成品/半成品入库录入页入库明细增加库位选择，保存与确认前校验库位，避免确认入库时报须选择库位。',
+  'pages.dashboard.updateLog.entries.wo-fqc-batch-pull-from-work-order-r01.title':
+    '工单可分批下推成品检验',
+  'pages.dashboard.updateLog.entries.wo-fqc-batch-pull-from-work-order-r01.description':
+    '从工单加载成品检验时，已加载数量按工单下未取消检验单合计；预览可编辑本次数量，同一工单可多次创建直至计划量用尽。',
   'pages.dashboard.updateLog.entries.work-order-inbound-batch-pushable-qty-r01.title':
     '工单分批成品入库可下推数量按已入库扣减',
   'pages.dashboard.updateLog.entries.work-order-inbound-batch-pushable-qty-r01.description':
@@ -40021,6 +40042,10 @@ export default {
     '付款申请可选供应商默认收款账户',
   'pages.dashboard.updateLog.entries.payment-application-supplier-payee-r01.description':
     '付款申请、付款单及其他费用支出/支出申请在选供应商或职员后自动带出默认收款账户；主数据维护多条收款账户时出现收款账户下拉可切换，与付款单对方账户口径一致。',
+  'pages.dashboard.updateLog.entries.kuaioa-leave-revoke-gate-kwargs-r01.title':
+    '请假出差撤销审核偶发失败修复',
+  'pages.dashboard.updateLog.entries.kuaioa-leave-revoke-gate-kwargs-r01.description':
+    '撤销审核落回待审时，补齐写回误用位置参数调用审批门控，会报 takes 0 positional arguments；已改为关键字参数，撤销可正常完成。',
   'pages.dashboard.updateLog.entries.kuaioa-leave-list-perf-r01.title':
     '请假出差列表加载加速',
   'pages.dashboard.updateLog.entries.kuaioa-leave-list-perf-r01.description':
