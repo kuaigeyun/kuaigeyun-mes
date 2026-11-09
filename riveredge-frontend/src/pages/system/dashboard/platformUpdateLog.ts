@@ -44,6 +44,13 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'material-batch-set-active-r01',
+    date: '2026-11-09',
+    type: 'feature',
+    titleKey: 'pages.dashboard.updateLog.entries.material-batch-set-active-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.material-batch-set-active-r01.description',
+  },
+  {
     id: 'master-partners-pk-seq-r01',
     date: '2026-11-09',
     type: 'fix',

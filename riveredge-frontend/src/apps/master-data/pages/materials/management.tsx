@@ -68,6 +68,7 @@ import {
   DownOutlined,
   ToolOutlined,
   HeartOutlined,
+  CheckCircleOutlined,
 } from '@ant-design/icons'
 import {
   ActionType,
@@ -153,6 +154,7 @@ import type { ImportPrecheckResult } from '../../../../components/uni-import/uni
 import { usePagePermissionResource } from '../../../../hooks/usePagePermissionResource'
 import { useResourcePermissions } from '../../../../hooks/useResourcePermissions'
 import { UniBatchSplitToolbar } from '../../../../components/uni-batch'
+import { runMasterDataBatchSetActive } from '../../hooks/useMasterDataBatchSetActive'
 import { TwoColumnLayout, DocumentFormPageLayout } from '../../../../components/layout-templates'
 import { navigateClosingTab, uniTabKey } from '../../../../components/uni-tabs/navigateClosingTab'
 import { setCustomPageTitle, removeCustomPageTitle } from '../../../../utils/customPageTitle'
@@ -796,6 +798,9 @@ const MaterialsManagementPage: React.FC = () => {
   const lastListParamsRef = useRef<Record<string, string | number | boolean | undefined>>({})
   const pageMaterialsRef = useRef<Material[]>([])
   const [selectedRowKeys, setSelectedRowKeys] = useState<React.Key[]>([])
+  const [batchActiveOpen, setBatchActiveOpen] = useState(false)
+  const [batchActiveSubmitting, setBatchActiveSubmitting] = useState(false)
+  const [bulkActiveMode, setBulkActiveMode] = useState<'enable' | 'disable'>('enable')
   const [activeImportKind, setActiveImportKind] = useState<MaterialSplitImportKind | null>(null)
   const [importModalVisible, setImportModalVisible] = useState(false)
   const [groupSyncModalVisible, setGroupSyncModalVisible] = useState(false)
@@ -2324,6 +2329,39 @@ const MaterialsManagementPage: React.FC = () => {
     messageApi,
     t,
   ])
+
+  const handleOpenBatchActiveModal = useCallback(() => {
+    if (selectedRowKeys.length === 0) {
+      messageApi.warning(t('common.selectAtLeastOne'))
+      return
+    }
+    setBulkActiveMode('enable')
+    setBatchActiveOpen(true)
+  }, [selectedRowKeys, messageApi, t])
+
+  const handleConfirmBatchActive = useCallback(async () => {
+    if (selectedRowKeys.length === 0) {
+      messageApi.warning(t('common.selectAtLeastOne'))
+      return Promise.reject()
+    }
+    setBatchActiveSubmitting(true)
+    try {
+      await runMasterDataBatchSetActive(
+        selectedRowKeys,
+        bulkActiveMode === 'enable',
+        materialApi.update,
+        messageApi,
+        t,
+        () => {
+          setBatchActiveOpen(false)
+          setSelectedRowKeys([])
+          actionRef.current?.reload()
+        },
+      )
+    } finally {
+      setBatchActiveSubmitting(false)
+    }
+  }, [selectedRowKeys, bulkActiveMode, messageApi, t])
 
   const handleOpenBatchVariantModal = useCallback(() => {
     if (selectedRowKeys.length === 0) {
@@ -4736,6 +4774,12 @@ const MaterialsManagementPage: React.FC = () => {
                       confirmDescription={t('app.master-data.materials.deleteMaterialDesc')}
                       menuItems={[
                         {
+                          key: 'batchActive',
+                          label: t('app.master-data.materials.batchActiveToolbar'),
+                          icon: <CheckCircleOutlined />,
+                          onClick: () => handleOpenBatchActiveModal(),
+                        },
+                        {
                           key: 'moveGroup',
                           label: t('app.master-data.materials.batchMoveGroup'),
                           icon: <SwapOutlined />,
@@ -5313,6 +5357,45 @@ const MaterialsManagementPage: React.FC = () => {
             <Typography.Text type="secondary" style={{ fontSize: 12, display: 'block', marginTop: 8 }}>
               {t('field.operation.overReportValueExtra')}
             </Typography.Text>
+          </div>
+        </Space>
+      </Modal>
+
+      <Modal
+        title={t('app.master-data.materials.batchActiveTitle')}
+        open={batchActiveOpen}
+        onCancel={() => {
+          if (!batchActiveSubmitting) setBatchActiveOpen(false)
+        }}
+        onOk={handleConfirmBatchActive}
+        confirmLoading={batchActiveSubmitting}
+        okText={t('common.confirm')}
+        cancelText={t('common.cancel')}
+        destroyOnHidden
+        width={MODAL_CONFIG.SMALL_WIDTH}
+      >
+        <Space orientation="vertical" size="medium" style={{ width: '100%' }}>
+          <Alert
+            type="info"
+            showIcon
+            title={t('app.master-data.materials.batchActiveHint', {
+              count: selectedRowKeys.length,
+            })}
+          />
+          <div>
+            <Typography.Text type="secondary" style={{ display: 'block', marginBottom: 8 }}>
+              {t('app.master-data.materials.batchActiveMode')}
+            </Typography.Text>
+            <Segmented
+              block
+              value={bulkActiveMode}
+              onChange={(v) => setBulkActiveMode(v as 'enable' | 'disable')}
+              disabled={batchActiveSubmitting}
+              options={[
+                { label: t('app.master-data.materials.batchActiveEnable'), value: 'enable' },
+                { label: t('app.master-data.materials.batchActiveDisable'), value: 'disable' },
+              ]}
+            />
           </div>
         </Space>
       </Modal>
