@@ -4129,10 +4129,27 @@ export default {
   'app.kuaioa.attendanceAnalysis.exportFileName': '考勤分析报表',
   'app.kuaioa.menu.group.payroll': '薪酬管理',
   'app.kuaioa.menu.group.payroll-reports': '薪酬报表',
-  'pages.dashboard.updateLog.entries.purchase-flow-price-dual-unit-carry-r01.title':
+'pages.dashboard.updateLog.entries.purchase-flow-price-dual-unit-carry-r01.title':
     '采购下推价格与双单位确认修复',
   'pages.dashboard.updateLog.entries.purchase-flow-price-dual-unit-carry-r01.description':
     '采购入库确认时带上行副数量，台账双单位物料不再误报缺副数量；从采购订单取单的入库行锁定订单单价，避免改数量自动取价冲成 0。',
+
+  'pages.dashboard.updateLog.entries.master-partners-pk-seq-r01.title':
+    '修复采购申请转采购订单报 Multiple objects returned',
+  'pages.dashboard.updateLog.entries.master-partners-pk-seq-r01.description':
+    '供应商/客户表曾无主键且编号序列落后，同 id 多行导致按供应商取数失败。已消重撞号、补主键并对齐序列。',
+  'pages.dashboard.updateLog.entries.outsource-print-template-r01.title': '工序委外与工单委外支持打印',
+  'pages.dashboard.updateLog.entries.outsource-print-template-r01.description':
+    '打印模板新建时可关联工序委外、工单委外；两张单据列表与详情均可按模板打印。',
+  'pages.dashboard.updateLog.entries.pro-custom-fields-catalog-trim-r01.title': '专业包自定义字段清单收窄',
+  'pages.dashboard.updateLog.entries.pro-custom-fields-catalog-trim-r01.description':
+    '配置中心仅保留有标准新建/编辑表单的业务单据与主数据；模板设计器、属期台账、折旧批处理、薄配置与规则页已从可配置清单移除，避免无录入入口的页干扰实施。',
+  'pages.dashboard.updateLog.entries.pro-custom-fields-manifest-merge-r01.title': '专业包业务页接通自定义字段',
+  'pages.dashboard.updateLog.entries.pro-custom-fields-manifest-merge-r01.description':
+    '轻办公、快研发、轻财务与快交付（含交付项目、物流、售后）已按应用 manifest 登记并接通自定义字段：列表、表单保存与详情回显与配置中心一致；未启用对应专业应用时配置中心不出现该页。',
+  'pages.dashboard.updateLog.entries.custom-fields-module-rollout-r01.title': '自定义字段覆盖更多业务板块',
+  'pages.dashboard.updateLog.entries.custom-fields-module-rollout-r01.description':
+    '销售、采购、仓储、质量与工装台账等已注册页面接通自定义字段：列表展示、新建编辑保存与详情回显与配置中心一致。',
   'pages.dashboard.updateLog.entries.partner-price-tier-enable-switch-r01.title': '价格本阶梯价启用开关',
   'pages.dashboard.updateLog.entries.partner-price-tier-enable-switch-r01.description':
     '客户/供应商价格本可开关是否维护数量阶梯价，关闭时不保存阶梯并仅走标准价。',

@@ -238,6 +238,20 @@ export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
       'pages.dashboard.updateLog.entries.tenant-switch-abort-inflight-502-r01.description',
   },
   {
+    id: 'master-partners-pk-seq-r01',
+    date: '2026-11-09',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.master-partners-pk-seq-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.master-partners-pk-seq-r01.description',
+  },
+  {
+    id: 'custom-field-source-fk-manual-r01',
+    date: '2026-11-07',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.custom-field-source-fk-manual-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.custom-field-source-fk-manual-r01.description',
+  },
+  {
     id: 'cosmic-material-org-scope-row-filter-r01',
     date: '2026-11-08',
     type: 'fix',
@@ -755,10 +769,8 @@ export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
     id: 'purchase-receipt-form-sections-attach-r01',
     date: '2026-11-07',
     type: 'improvement',
-    titleKey:
-      'pages.dashboard.updateLog.entries.purchase-receipt-form-sections-attach-r01.title',
-    descriptionKey:
-      'pages.dashboard.updateLog.entries.purchase-receipt-form-sections-attach-r01.description',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-receipt-form-sections-attach-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.purchase-receipt-form-sections-attach-r01.description',
   },
   {
     id: 'purchase-receipt-header-five-col-r01',
