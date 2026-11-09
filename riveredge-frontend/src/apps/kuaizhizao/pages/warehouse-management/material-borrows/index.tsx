@@ -42,6 +42,12 @@ import {
   loadBatchOptionsByMaterialId,
   type InventoryPickOption,
 } from '../outbound/outboundConfirmInventoryOptions';
+import OutboundBatchAllocationField from '../outbound/OutboundBatchAllocationField';
+import {
+  isValidOutboundBatchAllocations,
+  lineBatchAllocationsFromRow,
+  syncFormLineBatchFields,
+} from '../outbound/outboundBatchAllocation';
 import {
   runOutboundHubConfirmFromRecord,
   formatOutboundConfirmError,
@@ -49,8 +55,7 @@ import {
 import OutboundHubEditModal from '../outbound/OutboundHubEditModal';
 import { isOutboundEditable, type OutboundHubOrder } from '../outbound/outboundHubTypes';
 import DocumentAttachmentsField from '../../../components/DocumentAttachmentsField';
-import { DocumentLineUnitSelect } from '../../../../../components/quantity-with-unit';
-import { DocumentLineDualQuantityFormCell } from '../../../../../components/quantity-with-unit/documentLineDualQuantityColumn';
+import { buildDocumentLineDualQuantityPairColumns } from '../../../../../components/quantity-with-unit';
 import { pickDocumentLineDualQuantityFields } from '../../../../../utils/materialDualQuantity';
 import { normalizeDocumentAttachments } from '../../../utils/documentAttachments';
 import { rowActionKind, rowActionLabelKeep } from '../../../../../components/uni-action';
@@ -165,7 +170,6 @@ const MaterialBorrowsPage: React.FC = () => {
   const borrowPerms = useResourcePermissions('kuaizhizao:material-borrow');
   const canConfirmBorrow = borrowPerms.canAction?.('execute') ?? false;
   const canRevokeBorrow = borrowPerms.canAction?.('revoke') ?? false;
-  const canDeleteBorrow = borrowPerms.canDelete ?? false;
   const canUpdateBorrow = borrowPerms.canUpdate ?? false;
   const [editModalRecord, setEditModalRecord] = useState<OutboundHubOrder | null>(null);
 
@@ -219,6 +223,7 @@ const MaterialBorrowsPage: React.FC = () => {
     material_unit: '',
     location_code: undefined,
     batch_number: undefined as string | undefined,
+    batch_allocations: [] as { batchNo: string; quantity: number }[],
     batch_managed: false,
     borrow_quantity: 1,
   };
@@ -516,11 +521,6 @@ const MaterialBorrowsPage: React.FC = () => {
                 </Button>
             </ActionConfirmPopconfirm>
             ) : null}
-            {record.status === '待借出' && canDeleteBorrow ? (
-                <ActionConfirmPopconfirm title={t('app.kuaizhizao.materialBorrow.msg.deleteTitle')} description={t('app.kuaizhizao.materialBorrow.msg.deleteContent', { code: record.borrow_code })} onConfirm={() => executeDelete(record)}>
-              <Button {...rowActionKind('delete')} onClick={(e) => e.stopPropagation()} />
-            </ActionConfirmPopconfirm>
-            ) : null}
             {record.status === '已借出' && canRevokeBorrow && (
               <ActionConfirmPopconfirm title={t('app.kuaizhizao.materialBorrow.msg.withdrawTitle')} description={t('app.kuaizhizao.materialBorrow.msg.withdrawContent', { code: record.borrow_code })} onConfirm={() => executeWithdraw(record)}>
               <Button {...rowActionKind('revoke')} {...rowActionLabelKeep()} onClick={(e) => e.stopPropagation()}>
@@ -532,7 +532,7 @@ const MaterialBorrowsPage: React.FC = () => {
         );
       },
     },
-  ], WAREHOUSE_DOC_LIST_FIELD_RANK), [t, materialBorrowStatusValueEnum, canUpdateBorrow, canConfirmBorrow, canDeleteBorrow, canRevokeBorrow, materialBorrowCustomFieldColumns]);
+  ], WAREHOUSE_DOC_LIST_FIELD_RANK), [t, materialBorrowStatusValueEnum, canUpdateBorrow, canConfirmBorrow, canRevokeBorrow, materialBorrowCustomFieldColumns]);
 
   const handleDetail = useCallback(async (record: MaterialBorrow) => {
     if (record.id == null) return;
@@ -614,17 +614,6 @@ const MaterialBorrowsPage: React.FC = () => {
       actionRef.current?.reload();
     } catch (error: any) {
       messageApi.error(error.message || t('app.kuaizhizao.materialBorrow.msg.withdrawFailed'));
-    }
-  };
-
-  const executeDelete = async (record: MaterialBorrow) => {
-    try {
-      await warehouseApi.materialBorrow.delete(record.id!.toString());
-      messageApi.success(t('common.deleteSuccess'));
-      invalidateMenuBadgeCounts();
-      actionRef.current?.reload();
-    } catch (error: any) {
-      messageApi.error(error.message || t('common.deleteFailed'));
     }
   };
 
@@ -760,13 +749,22 @@ const MaterialBorrowsPage: React.FC = () => {
           messageApi.error(msg);
           throw new Error(msg);
         }
-        if (it.batch_managed && !String(it.batch_number ?? '').trim()) {
-          const msg = t('app.kuaizhizao.warehouseOutbound.confirm.batchRequired', {
-            material,
-            batches: '—',
-          });
-          messageApi.error(msg);
-          throw new Error(msg);
+        if (it.batch_managed) {
+          const qty = Number(it.borrow_quantity) || 0;
+          const materialId = Number(it.material_id) || 0;
+          const whId = Number(standardValues.warehouse_id) || 0;
+          const key = materialId > 0 && whId > 0 ? `${materialId}:${whId}` : '';
+          const opts = key ? batchOptionsByKey[key] ?? [] : [];
+          const allocs = lineBatchAllocationsFromRow(it as Record<string, unknown>, qty);
+          if (!isValidOutboundBatchAllocations(allocs, opts, qty)) {
+            const msg = t('app.kuaizhizao.warehouseOutbound.confirm.batchAllocationRequired', {
+              material,
+              qty,
+              batches: opts.map((o) => o.value).join('、') || '—',
+            });
+            messageApi.error(msg);
+            throw new Error(msg);
+          }
         }
       }
       const wh = warehouseList.find((w: any) => (w.id ?? w.warehouse_id) === standardValues.warehouse_id);
@@ -781,18 +779,34 @@ const MaterialBorrowsPage: React.FC = () => {
         expected_return_date: standardValues.expected_return_date ? formatDateTime(standardValues.expected_return_date, 'YYYY-MM-DD') : undefined,
         notes: standardValues.notes,
         attachments: normalizeDocumentAttachments(standardValues.attachments),
-        items: validItems.map((it: any) => ({
-          material_id: it.material_id,
-          material_code: it.material_code || '',
-          material_name: it.material_name || '',
-          material_unit: it.material_unit || '',
-          ...pickDocumentLineDualQuantityFields(it as Record<string, unknown>),
-          location_code: it.location_code || undefined,
-          batch_number: it.batch_number?.trim() || undefined,
-          borrow_quantity: Number(it.borrow_quantity) || 0,
-          warehouse_id: standardValues.warehouse_id,
-          warehouse_name: warehouseName,
-        })),
+        items: validItems.flatMap((it: any) => {
+          const qty = Number(it.borrow_quantity) || 0;
+          const allocs = lineBatchAllocationsFromRow(it as Record<string, unknown>, qty);
+          const base = {
+            material_id: it.material_id,
+            material_code: it.material_code || '',
+            material_name: it.material_name || '',
+            material_unit: it.material_unit || '',
+            ...pickDocumentLineDualQuantityFields(it as Record<string, unknown>),
+            location_code: it.location_code || undefined,
+            warehouse_id: standardValues.warehouse_id,
+            warehouse_name: warehouseName,
+          };
+          if (allocs.length > 1) {
+            return allocs.map((a) => ({
+              ...base,
+              borrow_quantity: a.quantity,
+              batch_number: a.batchNo,
+            }));
+          }
+          return [
+            {
+              ...base,
+              borrow_quantity: qty,
+              batch_number: allocs[0]?.batchNo || it.batch_number?.trim() || undefined,
+            },
+          ];
+        }),
       });
       const recordId = Number((created as { id?: number })?.id ?? 0);
       if (recordId > 0) {
@@ -861,7 +875,7 @@ const MaterialBorrowsPage: React.FC = () => {
           headerTitle={t('app.kuaizhizao.materialBorrow.title')}
         viewTypes={['table', 'help']}
           helpViewConfig={buildDocumentListHelpViewConfig(DOCUMENT_LIST_HELP_KEYS.materialBorrow)}
-          columnPersistenceId="apps.kuaizhizao.pages.warehouse-management.material-borrows-width-v3"
+          columnPersistenceId="apps.kuaizhizao.pages.warehouse-management.material-borrows-width-v4"
           actionRef={actionRef}
           rowKey="id"
           columns={columns}
@@ -882,6 +896,7 @@ const MaterialBorrowsPage: React.FC = () => {
           selectedRowKeys={selectedRowKeys}
           onRowSelectionChange={setSelectedRowKeys}
           showDeleteButton
+          deleteButtonText={t('common.delete')}
           rowSelectionGetCheckboxProps={(record) => ({
             disabled: !isMaterialBorrowDeletable(record) && !isMaterialBorrowPrintable(record),
           })}
@@ -1173,6 +1188,7 @@ const MaterialBorrowsPage: React.FC = () => {
                                 }}
                                 onChange={async (_val, material) => {
                                   formRef.current?.setFieldValue(['items', index, 'batch_number'], undefined);
+                                  formRef.current?.setFieldValue(['items', index, 'batch_allocations'], []);
                                   if (material) {
                                     formRef.current?.setFieldValue(
                                       ['items', index, 'material_unit'],
@@ -1193,32 +1209,6 @@ const MaterialBorrowsPage: React.FC = () => {
                                 showAdvancedSearch
                               />
                             </div>
-                          );
-                        }}
-                      </AntForm.Item>
-                    ),
-                  },
-                  {
-                    title: t('common.unit'),
-                    dataIndex: 'material_unit',
-                    width: 80,
-                    render: (_: any, __: any, index: number) => (
-                      <AntForm.Item noStyle shouldUpdate={(prev: any, curr: any) => prev?.items?.[index]?.material_id !== curr?.items?.[index]?.material_id}>
-                        {({ getFieldValue }: any) => {
-                          const materialId = getFieldValue(['items', index, 'material_id']);
-                          if (!formRef.current) return null;
-                          return (
-                            <AntForm.Item name={[index, 'material_unit']} style={{ margin: 0 }}>
-                              <DocumentLineUnitSelect
-                                form={formRef.current}
-                                listName="items"
-                                rowIndex={index}
-                                fields={{ quantity: 'borrow_quantity', unit: 'material_unit' }}
-                                materialId={materialId}
-                                size="small"
-                                noStyle
-                              />
-                            </AntForm.Item>
                           );
                         }}
                       </AntForm.Item>
@@ -1254,8 +1244,8 @@ const MaterialBorrowsPage: React.FC = () => {
                   {
                     title: t('app.kuaizhizao.warehouseOutbound.col.batchNo'),
                     key: 'batch',
-                    dataIndex: 'batch_number',
-                    width: 160,
+                    dataIndex: 'batch_allocations',
+                    width: 260,
                     render: (_: any, __: any, index: number) => (
                       <AntForm.Item
                         noStyle
@@ -1265,71 +1255,71 @@ const MaterialBorrowsPage: React.FC = () => {
                         }
                       >
                         {({ getFieldValue }) => {
-                          const row = getFieldValue('items')?.[index];
+                          const row = getFieldValue('items')?.[index] as
+                            | Record<string, unknown>
+                            | undefined;
                           if (!row?.batch_managed) return '—';
                           const materialId = Number(row?.material_id ?? 0);
                           const whId = Number(selectedWarehouseId ?? 0);
                           const key = materialId > 0 && whId > 0 ? `${materialId}:${whId}` : '';
                           const opts = key ? batchOptionsByKey[key] ?? [] : [];
                           const loading = !!key && batchOptionsLoadingKey === key;
+                          const qty = Number(row?.borrow_quantity ?? 0);
+                          const allocs = lineBatchAllocationsFromRow(row, qty);
+                          const materialLabel = [row?.material_code, row?.material_name]
+                            .filter(Boolean)
+                            .join(' - ');
+                          const disabled = !(whId > 0) || !(materialId > 0);
                           return (
-                            <AntForm.Item name={[index, 'batch_number']} style={{ margin: 0 }}>
-                              <Select
-                                size="small"
-                                style={{ width: '100%' }}
-                                allowClear
-                                showSearch
-                                optionFilterProp="label"
-                                options={opts}
-                                loading={loading}
-                                disabled={!(whId > 0) || !(materialId > 0)}
-                                placeholder={
-                                  whId > 0
-                                    ? t('app.kuaizhizao.warehouseCommon.selectBatchPlaceholder')
-                                    : t('app.kuaizhizao.warehouseOutbound.field.selectWarehouseFirst')
+                            <span
+                              onClick={() => {
+                                if (
+                                  !disabled &&
+                                  materialId > 0 &&
+                                  whId > 0 &&
+                                  !batchOptionsByKey[key]?.length
+                                ) {
+                                  void ensureBatchOptions(materialId, whId);
                                 }
-                                getPopupContainer={getPopupContainerInModal}
-                                onOpenChange={(openSel) => {
-                                  if (openSel && materialId > 0 && whId > 0 && !batchOptionsByKey[key]?.length) {
-                                    void ensureBatchOptions(materialId, whId);
-                                  }
-                                }}
+                              }}
+                            >
+                              <AntForm.Item name={[index, 'batch_allocations']} hidden>
+                                <Input />
+                              </AntForm.Item>
+                              <AntForm.Item name={[index, 'batch_number']} hidden>
+                                <Input />
+                              </AntForm.Item>
+                              <OutboundBatchAllocationField
+                                value={allocs}
+                                onChange={(next) =>
+                                  syncFormLineBatchFields(
+                                    (name, value) => formRef.current?.setFieldValue(name, value),
+                                    index,
+                                    next,
+                                  )
+                                }
+                                options={opts}
+                                totalQuantity={qty}
+                                loading={loading}
+                                disabled={disabled}
+                                materialLabel={String(materialLabel)}
                               />
-                            </AntForm.Item>
+                            </span>
                           );
                         }}
                       </AntForm.Item>
                     ),
                   },
-                  {
-                    title: t('common.quantity'),
-                    dataIndex: 'borrow_quantity',
-                    width: 180,
-                    align: 'right' as const,
-                    render: (_: any, __: any, index: number) => (
-                      <AntForm.Item
-                        noStyle
-                        shouldUpdate={(prev, curr) => prev?.items?.[index]?.material_id !== curr?.items?.[index]?.material_id}
-                      >
-                        {({ getFieldValue }) => {
-                          const materialId = getFieldValue(['items', index, 'material_id']);
-                          if (!formRef.current) return null;
-                          return (
-                            <DocumentLineDualQuantityFormCell
-                              form={formRef.current}
-                              listName="items"
-                              rowIndex={index}
-                              quantityField="borrow_quantity"
-                              unitField="material_unit"
-                              scenario="purchase"
-                              quantityPrecision={quantityDecimals}
-                              materialId={materialId}
-                            />
-                          );
-                        }}
-                      </AntForm.Item>
-                    ),
-                  },
+                  ...buildDocumentLineDualQuantityPairColumns({
+                    t,
+                    getForm: () => formRef.current,
+                    quantityField: 'borrow_quantity',
+                    unitField: 'material_unit',
+                    scenario: 'purchase',
+                    quantityPrecision: quantityDecimals,
+                    width: 168,
+                    columnSpread: { align: 'right' as const },
+                  }),
                   {
                     title: t('common.actions'),
                     width: 60,

@@ -94,21 +94,10 @@ const InternalAuditAnnualPlansPage: React.FC = () => {
               }}
             />
           ) : null,
-          canDelete ? (
-            <Button
-              key="delete"
-              {...rowActionKind('delete')}
-              onClick={async () => {
-                await qualityQmsApi.annualPlans.delete(row.id);
-                messageApi.success(t('common.deleteSuccess'));
-                actionRef.current?.reload();
-              }}
-            />
-          ) : null,
         ],
       },
     ],
-    [canDelete, canUpdate, messageApi, t],
+    [canUpdate, t],
   );
 
   return (
@@ -130,6 +119,7 @@ const InternalAuditAnnualPlansPage: React.FC = () => {
           onCreate={openCreate}
           enableRowSelection={canDelete}
           showDeleteButton={canDelete}
+          deleteButtonText={t('common.delete')}
           onTableDataChange={(rows) => {
             tableRowsRef.current = rows;
           }}

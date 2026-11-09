@@ -1092,13 +1092,6 @@ const AfterSalesTicketsPage: React.FC = () => {
               />,
             );
           }
-          if (perms.canDelete) {
-            parts.push(
-              <ActionConfirmPopconfirm title={t('app.kuaizhizao.afterSalesTicket.deleteConfirm')} onConfirm={() => executeDelete(record)}>
-              <Button {...rowActionKind('delete')} key="del" onClick={(e) => e.stopPropagation()} />
-            </ActionConfirmPopconfirm>,
-            );
-          }
           return parts;
         },
       },
@@ -1179,6 +1172,7 @@ const AfterSalesTicketsPage: React.FC = () => {
             return items;
           }}
           showDeleteButton={perms.canDelete}
+          deleteButtonText={t('common.delete')}
           onDelete={handleBatchDelete}
           deleteConfirmTitle={(count) => t('common.confirmBatchDeleteContent', { count })}
           request={async (params, sort, _filter, searchFormValues, meta?: UniTableRequestMeta) => {

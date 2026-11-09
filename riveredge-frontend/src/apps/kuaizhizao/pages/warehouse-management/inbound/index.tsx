@@ -5,7 +5,11 @@
  */
 
 import React, { useRef, useState, useEffect, useCallback, useMemo } from 'react';
-import { rowActionKind, rowActionLabelKeep } from '../../../../../components/uni-action';
+import {
+  rowActionKind,
+  rowActionLabelKeep,
+  rowActionPackingBinding,
+} from '../../../../../components/uni-action';
 import { ActionConfirmPopconfirm } from '../../../../../components/action-confirm';
 import { useNavigate, useLocation, useSearchParams } from 'react-router-dom';
 import { useInvalidateMenuBadgeCounts } from '../../../../../hooks/useInvalidateMenuBadgeCounts';
@@ -42,12 +46,27 @@ import { buildHubMergedCustomFieldColumns } from '../../../../../components/cust
 import { ListPageTemplate, MODAL_CONFIG, DRAWER_CONFIG, WAREHOUSE_DETAIL_TABLE_STYLES } from '../../../../../components/layout-templates';
 import { LinkedDocumentCodesFromFields } from '../../../../../components/linked-document-code';
 import { UniPullCreateToolbar, UniPullLoadButton } from '../../../../../components/uni-pull';
+import {
+  UniBatchMenuButton,
+  UniCapabilityBatchButton,
+  pickCapability,
+  runCapabilityBatchLoop,
+  withDocumentSubmitCombinedItem,
+  type UniBatchMenuItem,
+} from '../../../../../components/uni-batch';
+import {
+  buildUniPushMenuItems,
+  buildUniPushToolbarDisabledReason,
+  UniPushToolbarButton,
+} from '../../../../../components/uni-push';
+import { isPendingReviewStatus } from '../../../constants/documentStatus';
+import { UniWorkflowActions } from '../../../../../components/uni-workflow-actions';
 import { SyncPushHubButton } from '../../../../../components/sync-push-hub';
 import { useResourcePermissions } from '../../../../../hooks/useResourcePermissions';
+import { inboundHubCapabilityReasonMessage } from '../../../../../hooks/useDocumentCapabilities';
 import { useToolbarSyncPushFlags } from '../../../../../hooks/useToolbarSyncPushFlags';
 import PurchaseReceiptDocumentPushPanel from './PurchaseReceiptDocumentPushPanel';
 import FinishedGoodsReceiptDocumentPushPanel from './FinishedGoodsReceiptDocumentPushPanel';
-import { pushDocumentExternal } from '../../../services/document-push';
 import { useGlobalStore } from '../../../../../stores';
 import { UniTableDetailHeader } from '../../../../../components/uni-table-detail/UniTableDetail';
 import { InboundDetailDrawer } from './components/InboundDetailDrawer';
@@ -120,7 +139,6 @@ import InboundQuickPullModals, {
 import type {
   InboundPullEntryNavigationState,
   PurchaseReceiptEntryHandoff,
-  PurchaseReceiptPoComposePayload,
 } from './inboundPullEntryTypes';
 import { fetchInboundHubList } from './inboundListAggregate';
 import { fetchInboundHubDetail } from './inboundHubDetail';
@@ -134,10 +152,15 @@ import {
 import { fetchPurchaseReceiptIqcEnsure } from './inboundPurchaseIqcGate';
 import { pullPaymentApplicationFromPurchaseReceipt } from '../../../services/payment-application';
 import { PurchaseReceiptIqcReviewModal } from './PurchaseReceiptIqcReviewModal';
-import PurchaseReceiptCreateModal from './PurchaseReceiptCreateModal';
 import FinishedGoodsReceiptCreateModal from './FinishedGoodsReceiptCreateModal';
 import OtherInboundEditModal from './OtherInboundEditModal';
 import { ROUTES } from '../../../constants/routes';
+import {
+  purchaseReceiptCopyCreatePath,
+  purchaseReceiptCreatePath,
+  purchaseReceiptEditPath,
+  resolveInboundListPath,
+} from './inboundPaths';
 import { fetchCustomerMaterialIqcEnsure } from './inboundCustomerMaterialIqcGate';
 import { CustomerMaterialIqcReviewModal } from './CustomerMaterialIqcReviewModal';
 import {
@@ -501,6 +524,26 @@ async function deleteInboundDocument(record: InboundOrder): Promise<void> {
   }
 }
 
+/** 工具栏批量撤回：只调接口，不弹 Toast（由 UniCapabilityBatchButton 汇总） */
+async function withdrawInboundDocument(record: InboundOrder): Promise<void> {
+  const idStr = String(record.id);
+  if (record.receipt_type === 'finished_goods') {
+    await warehouseApi.finishedGoodsReceipt.withdraw(idStr);
+  } else if (record.receipt_type === 'semi_finished_goods') {
+    await warehouseApi.semiFinishedGoodsReceipt.withdraw(idStr);
+  } else if (record.receipt_type === 'purchase') {
+    await warehouseApi.purchaseReceipt.withdraw(idStr);
+  } else if (record.receipt_type === 'other_inbound') {
+    await warehouseApi.otherInbound.withdraw(idStr);
+  } else if (record.receipt_type === 'sales_return') {
+    await warehouseApi.salesReturn.withdraw(idStr);
+  } else if (record.receipt_type === 'production_return') {
+    await warehouseApi.productionReturn.withdraw(idStr);
+  } else {
+    throw new Error('unsupported_inbound_withdraw_type');
+  }
+}
+
 function renderInboundRowActions(nodes: React.ReactNode[], keyPrefix: string): React.ReactNode {
   return nodes;
 }
@@ -609,9 +652,10 @@ const InboundPage: React.FC<InboundHubPageProps> = ({
     [t],
   );
   const inboundPerms = useResourcePermissions(permissionResource);
-  const [purchaseReceiptCreateOpen, setPurchaseReceiptCreateOpen] = useState(false);
-  const [purchaseReceiptPoCompose, setPurchaseReceiptPoCompose] =
-    useState<PurchaseReceiptPoComposePayload | null>(null);
+  const inboundFormListPath = useMemo(
+    () => resolveInboundListPath(location.pathname),
+    [location.pathname],
+  );
   const handledPoComposeKeyRef = useRef<string | null>(null);
   const [finishedGoodsReceiptCreateOpen, setFinishedGoodsReceiptCreateOpen] = useState(false);
   const [productionBlankReceiptKind, setProductionBlankReceiptKind] = useState<
@@ -650,7 +694,7 @@ const InboundPage: React.FC<InboundHubPageProps> = ({
 
   const handleCreate = useCallback(() => {
     if (enablePurchaseBlankCreate) {
-      setPurchaseReceiptCreateOpen(true);
+      navigate(purchaseReceiptCreatePath(inboundFormListPath));
       return;
     }
     if (enableFinishedGoodsBlankCreate) {
@@ -661,11 +705,13 @@ const InboundPage: React.FC<InboundHubPageProps> = ({
     }
     quickPullRef.current?.open(defaultInboundQuickPullKey);
   }, [
+    defaultInboundQuickPullKey,
     enableFinishedGoodsBlankCreate,
     enablePurchaseBlankCreate,
     fixedReceiptType,
+    inboundFormListPath,
+    navigate,
     openProductionBlankCreate,
-    defaultInboundQuickPullKey,
   ]);
   useNewShortcut(handleCreate);
 
@@ -884,19 +930,20 @@ const InboundPage: React.FC<InboundHubPageProps> = ({
       navigate(`${ROUTES.WM_MATERIAL_RETURNS}?editId=${record.id}`);
       return;
     }
+    if (record.receipt_type === 'purchase' && record.id != null) {
+      navigate(purchaseReceiptEditPath(Number(record.id), inboundFormListPath));
+      return;
+    }
     inboundDetailLoadSeqRef.current += 1;
     setDetailDrawerVisible(false);
     setDetailLoading(false);
     setDetailError(null);
     setCurrentOrder(null);
-    setPurchaseReceiptCreateOpen(false);
     setEditModalRecord(record);
-  }, [navigate]);
+  }, [inboundFormListPath, navigate]);
 
   const handleEditModalClose = useCallback(() => {
     setEditModalRecord(null);
-    setPurchaseReceiptPoCompose(null);
-    setPurchaseReceiptCreateOpen(false);
   }, []);
 
   const handleEditModalSuccess = useCallback(() => {
@@ -1135,11 +1182,13 @@ const InboundPage: React.FC<InboundHubPageProps> = ({
       const key = `po:${compose.purchaseOrderId}:${JSON.stringify(compose.quantities)}`;
       if (handledPoComposeKeyRef.current !== key) {
         handledPoComposeKeyRef.current = key;
-        navigate(`${location.pathname}${location.search}`, { replace: true, state: null });
-        setPurchaseReceiptPoCompose(compose);
+        navigate(purchaseReceiptCreatePath(inboundFormListPath), {
+          replace: true,
+          state: { purchaseReceiptPoCompose: compose },
+        });
       }
     }
-  }, [location.pathname, location.search, location.state, navigate]);
+  }, [inboundFormListPath, location.state, navigate]);
 
   useEffect(() => {
     const dc = (location.state as InboundPullEntryNavigationState | null)?.inboundDirectConfirm;
@@ -1353,8 +1402,7 @@ const InboundPage: React.FC<InboundHubPageProps> = ({
   const listRowsRef = useRef<Map<string, InboundOrder>>(new Map());
   const [selectedRowKeys, setSelectedRowKeys] = useState<React.Key[]>([]);
   const toolbarSyncPush = useToolbarSyncPushFlags('kuaizhizao:inbound');
-  const [purchaseExternalPushingId, setPurchaseExternalPushingId] = useState<number | null>(null);
-  /** 目标设置「是否推送」：关闭后隐藏列表/详情推送入口（缺省开启） */
+  /** 目标设置「是否推送」：关闭后隐藏详情外推状态区（缺省开启）；手动推送走功能区 SyncPushHub */
   const [purchasePushTargetEnabled, setPurchasePushTargetEnabled] = useState(true);
   const reloadPurchasePushTargetEnabled = useCallback(async () => {
     if (!toolbarSyncPush.pushEnabled) {
@@ -1369,7 +1417,6 @@ const InboundPage: React.FC<InboundHubPageProps> = ({
           String(row.target_profile || '').trim() === 'kingdee_im_purinbill',
       );
       if (!rows.length) {
-        // 尚未配置目标时仍显示推送入口（点后提示去配置）
         setPurchasePushTargetEnabled(true);
         return;
       }
@@ -1385,162 +1432,6 @@ const InboundPage: React.FC<InboundHubPageProps> = ({
 
   const purchaseExternalPushVisible =
     toolbarSyncPush.pushEnabled && purchasePushTargetEnabled;
-
-  const runPurchaseExternalPush = useCallback(
-    async (receiptId: number, force: boolean) => {
-      const binding = await warehouseApi.purchaseReceipt.getPushBinding();
-      const savedTargets = (binding.targets || []).filter(
-        (row) =>
-          row.user_saved !== false &&
-          String(row.target_profile || '').trim() &&
-          (row.destination_kind ?? 'api') === 'api',
-      );
-      const purinTargets = savedTargets.filter(
-        (row) => String(row.target_profile || '').trim() === 'kingdee_im_purinbill',
-      );
-      const useTargets = purinTargets.length ? purinTargets : savedTargets;
-      const fallbackConn = String(binding.connection_code || '').trim();
-      const fallbackApi = String(binding.save_api_uuid || '').trim();
-      const payloadTargets =
-        useTargets.length > 0
-          ? useTargets.map((row) => ({
-              target_profile: String(row.target_profile || '').trim(),
-              connection_code: String(row.connection_code || fallbackConn || '').trim() || undefined,
-              save_api_uuid: String(row.save_api_uuid || fallbackApi || '').trim() || undefined,
-            }))
-          : fallbackConn || fallbackApi
-            ? [
-                {
-                  target_profile: 'kingdee_im_purinbill',
-                  connection_code: fallbackConn || undefined,
-                  save_api_uuid: fallbackApi || undefined,
-                },
-              ]
-            : [];
-      if (!payloadTargets.length) {
-        messageApi.warning(t('app.kuaizhizao.warehouseInbound.msg.externalPushNeedTarget'));
-        return;
-      }
-      const enabledTargets = payloadTargets.filter((row) => {
-        const full = useTargets.find(
-          (item) => String(item.target_profile || '').trim() === row.target_profile,
-        );
-        return full?.push_enabled !== false;
-      });
-      if (!enabledTargets.length) {
-        messageApi.warning(t('app.kuaizhizao.documentPush.batch.pushEnabledOffHint'));
-        return;
-      }
-      const result = await pushDocumentExternal({
-        source_type: 'purchase_receipt',
-        source_id: receiptId,
-        targets: enabledTargets,
-        dry_run: false,
-        force,
-      });
-      const collectMessages = (kind: 'error' | 'skip'): string[] => {
-        const out: string[] = [];
-        if (result.multi && Array.isArray(result.results)) {
-          for (const one of result.results) {
-            const msg = String(one?.message || '').trim();
-            if (!msg) continue;
-            if (kind === 'error' && one?.success === false) out.push(msg);
-            if (kind === 'skip' && one?.skipped) out.push(msg);
-          }
-        } else {
-          const msg = String(result.message || '').trim();
-          if (kind === 'error' && result.success === false && msg) out.push(msg);
-          if (kind === 'skip' && result.skipped && msg) out.push(msg);
-        }
-        return out;
-      };
-      const errors = collectMessages('error');
-      if (errors.length) {
-        getAntdModal().warning({
-          title: t('app.kuaizhizao.warehouseInbound.msg.externalPushFailedTitle'),
-          content: errors.join('\n'),
-        });
-        return;
-      }
-      const skippedCount = Number(result.skipped || 0);
-      const createdCount = Number(result.created || 0);
-      if (!force && (result.skipped === true || (skippedCount > 0 && createdCount <= 0))) {
-        const skipReasons = collectMessages('skip');
-        const reason = skipReasons.join('；') || String(result.message || '-');
-        const alreadyPushed = reason.includes('已推送');
-        if (alreadyPushed) {
-          getAntdModal().confirm({
-            title: t('app.kuaizhizao.warehouseInbound.msg.externalPushRepushTitle'),
-            content: t('app.kuaizhizao.warehouseInbound.msg.externalPushRepushConfirm', { reason }),
-            okText: t('app.kuaizhizao.warehouseInbound.action.repush'),
-            onOk: async () => {
-              setPurchaseExternalPushingId(receiptId);
-              try {
-                await runPurchaseExternalPush(receiptId, true);
-              } catch (error: unknown) {
-                const err = error as {
-                  response?: { data?: { detail?: unknown } };
-                  message?: string;
-                };
-                const failReason =
-                  formatApiErrorDetail(err?.response?.data?.detail) ||
-                  err?.message ||
-                  t('app.kuaizhizao.documentPush.pushFailed');
-                getAntdModal().warning({
-                  title: t('app.kuaizhizao.warehouseInbound.msg.externalPushFailedTitle'),
-                  content: t('app.kuaizhizao.warehouseInbound.msg.externalPushFailed', {
-                    reason: failReason,
-                  }),
-                });
-              } finally {
-                setPurchaseExternalPushingId(null);
-              }
-            },
-          });
-          return;
-        }
-        messageApi.info(
-          t('app.kuaizhizao.warehouseInbound.msg.externalPushSkipped', { reason }),
-        );
-        return;
-      }
-      if (createdCount > 0 || result.success) {
-        messageApi.success(
-          force
-            ? t('app.kuaizhizao.warehouseInbound.msg.externalPushRepushSuccess')
-            : t('app.kuaizhizao.warehouseInbound.msg.externalPushSuccess'),
-        );
-        actionRef.current?.reload?.();
-        setInboundTrackingRefreshKey((k) => k + 1);
-      }
-    },
-    [messageApi, t],
-  );
-
-  const handlePurchaseExternalPush = useCallback(
-    async (record: InboundOrder) => {
-      const receiptId = Number(record.id);
-      if (!Number.isFinite(receiptId) || receiptId <= 0) return;
-      if (record.receipt_type !== 'purchase' || !isInboundStockPosted(record)) return;
-      setPurchaseExternalPushingId(receiptId);
-      try {
-        await runPurchaseExternalPush(receiptId, false);
-      } catch (error: unknown) {
-        const err = error as { response?: { data?: { detail?: unknown } }; message?: string };
-        const reason =
-          formatApiErrorDetail(err?.response?.data?.detail) ||
-          err?.message ||
-          t('app.kuaizhizao.documentPush.pushFailed');
-        getAntdModal().warning({
-          title: t('app.kuaizhizao.warehouseInbound.msg.externalPushFailedTitle'),
-          content: t('app.kuaizhizao.warehouseInbound.msg.externalPushFailed', { reason }),
-        });
-      } finally {
-        setPurchaseExternalPushingId(null);
-      }
-    },
-    [runPurchaseExternalPush, t],
-  );
 
   const inboundRowKey = (record: InboundOrder) => `${record.receipt_type}::${record.id}`;
 
@@ -1561,6 +1452,182 @@ const InboundPage: React.FC<InboundHubPageProps> = ({
     [selectedRowKeys],
   );
 
+  /** 采购入库功能区下推：仅单选且单据类型为采购入库 */
+  const selectedPurchaseReceiptForPush = useMemo(() => {
+    if (selectedInboundForBatch.length !== 1) return null;
+    const row = selectedInboundForBatch[0];
+    return row?.receipt_type === 'purchase' && row.id != null ? row : null;
+  }, [selectedInboundForBatch]);
+
+  const handlePushPurchaseReceiptToPaymentApplication = useCallback(
+    async (record: InboundOrder) => {
+      if (record.id == null) return;
+      try {
+        const app = await pullPaymentApplicationFromPurchaseReceipt({
+          purchaseReceiptId: Number(record.id),
+        });
+        messageApi.success(
+          t('app.kuaizhizao.paymentApplication.createFromReceiptSuccess', {
+            code: app.applicationCode,
+          }),
+        );
+        navigate('/apps/kuaizhizao/purchase-management/payment-applications');
+      } catch (error: unknown) {
+        messageApi.error(
+          formatApiErrorDetail(error) || t('app.kuaizhizao.paymentApplication.createFailed'),
+        );
+      }
+    },
+    [messageApi, navigate, t],
+  );
+
+  const handlePushPurchaseReceiptToPurchaseReturn = useCallback(
+    (record: InboundOrder) => {
+      if (record.id == null) return;
+      navigate(
+        `/apps/kuaizhizao/purchase-management/purchase-returns?pullPurchaseReceiptId=${record.id}`,
+      );
+    },
+    [navigate],
+  );
+
+  const buildPurchaseReceiptToolbarPushMenuItems = useCallback(
+    (record: InboundOrder) => {
+      const capReason = (cap?: { allowed?: boolean; reason?: string | null }) =>
+        cap?.allowed === true
+          ? undefined
+          : inboundHubCapabilityReasonMessage(cap?.reason, t) || undefined;
+      const canPushPayment =
+        paymentApplicationPerms.canCreate &&
+        record.capabilities?.push_payment_application?.allowed === true;
+      const canPushReturn =
+        purchaseReturnPerms.canCreate &&
+        record.capabilities?.push_purchase_return?.allowed === true;
+      return buildUniPushMenuItems([
+        {
+          key: 'purchase-return',
+          label: t('app.kuaizhizao.warehouseInbound.action.pushPurchaseReturn'),
+          disabled: !canPushReturn,
+          title: !purchaseReturnPerms.canCreate
+            ? t('app.kuaizhizao.warehouseInbound.push.returnNoPermission')
+            : capReason(record.capabilities?.push_purchase_return),
+          onClick: () => {
+            if (!canPushReturn) return;
+            handlePushPurchaseReceiptToPurchaseReturn(record);
+          },
+        },
+        {
+          key: 'payment-application',
+          label: t('app.kuaizhizao.paymentApplication.pushFromPurchaseReceipt'),
+          disabled: !canPushPayment,
+          title: !paymentApplicationPerms.canCreate
+            ? t('app.kuaizhizao.warehouseInbound.push.paymentApplicationNoPermission')
+            : capReason(record.capabilities?.push_payment_application),
+          onClick: () => {
+            if (!canPushPayment) return;
+            void handlePushPurchaseReceiptToPaymentApplication(record);
+          },
+        },
+      ]);
+    },
+    [
+      handlePushPurchaseReceiptToPaymentApplication,
+      handlePushPurchaseReceiptToPurchaseReturn,
+      paymentApplicationPerms.canCreate,
+      purchaseReturnPerms.canCreate,
+      t,
+    ],
+  );
+
+  const purchaseReceiptToolbarPushMenuItems = useMemo(
+    () =>
+      selectedPurchaseReceiptForPush
+        ? buildPurchaseReceiptToolbarPushMenuItems(selectedPurchaseReceiptForPush)
+        : buildUniPushMenuItems([]),
+    [buildPurchaseReceiptToolbarPushMenuItems, selectedPurchaseReceiptForPush],
+  );
+
+  const purchaseReceiptToolbarPushDisabledReason = useMemo(() => {
+    const base = buildUniPushToolbarDisabledReason(t, {
+      selectedCount: selectedRowKeys.length,
+      hasSelectedRecord: !!selectedPurchaseReceiptForPush,
+    });
+    if (base) return base;
+    const caps = selectedPurchaseReceiptForPush?.capabilities;
+    const anyAllowed =
+      (paymentApplicationPerms.canCreate &&
+        caps?.push_payment_application?.allowed === true) ||
+      (purchaseReturnPerms.canCreate && caps?.push_purchase_return?.allowed === true);
+    if (!anyAllowed) {
+      return (
+        inboundHubCapabilityReasonMessage(
+          caps?.push_purchase_return?.reason || caps?.push_payment_application?.reason,
+          t,
+        ) || t('app.kuaizhizao.warehouseInbound.push.noActions')
+      );
+    }
+    return undefined;
+  }, [
+    paymentApplicationPerms.canCreate,
+    purchaseReturnPerms.canCreate,
+    selectedPurchaseReceiptForPush,
+    selectedRowKeys.length,
+    t,
+  ]);
+
+  /** 出入库统一：操作列只留详情、编辑（及装箱等专属入口）；确认/撤回/业务下推/外推同步进功能区 */
+  const hideRowExecutionActions = true;
+
+  const parseInboundRowKey = useCallback((key: React.Key): { type: string; id: number } | null => {
+    const raw = String(key ?? '');
+    const sep = raw.indexOf('::');
+    if (sep <= 0) return null;
+    const id = Number(raw.slice(sep + 2));
+    if (!Number.isFinite(id) || id <= 0) return null;
+    return { type: raw.slice(0, sep), id };
+  }, []);
+
+  const resolveInboundCapabilityRowId = useCallback(
+    (key: React.Key, record: InboundOrder | undefined) => {
+      if (record?.id != null && Number(record.id) > 0) return Number(record.id);
+      const parsed = parseInboundRowKey(key);
+      return parsed?.id && parsed.id > 0 ? parsed.id : null;
+    },
+    [parseInboundRowKey],
+  );
+
+  const reloadInboundListAfterCapability = useCallback(() => {
+    setSelectedRowKeys([]);
+    invalidateMenuBadgeCounts();
+    actionRef.current?.reload();
+  }, [invalidateMenuBadgeCounts]);
+
+  const inboundToolbarConfirmLabel = useMemo(() => {
+    const type =
+      fixedReceiptType ??
+      (selectedInboundForBatch.length === 1 ? selectedInboundForBatch[0]?.receipt_type : undefined);
+    if (type === 'production_return') {
+      return t('app.kuaizhizao.warehouseInbound.action.confirmReturn');
+    }
+    if (type === 'sales_return') {
+      return t('app.kuaizhizao.salesReturn.confirmReturn');
+    }
+    return t('app.kuaizhizao.warehouseInbound.action.confirmInbound');
+  }, [fixedReceiptType, selectedInboundForBatch, t]);
+
+  const inboundToolbarWithdrawLabel = useMemo(() => {
+    const type =
+      fixedReceiptType ??
+      (selectedInboundForBatch.length === 1 ? selectedInboundForBatch[0]?.receipt_type : undefined);
+    if (type === 'production_return') {
+      return t('app.kuaizhizao.warehouseInbound.action.withdrawReturn');
+    }
+    if (type === 'sales_return') {
+      return t('app.kuaizhizao.salesReturn.withdrawReturn');
+    }
+    return t('app.kuaizhizao.warehouseInbound.action.withdrawInbound');
+  }, [fixedReceiptType, selectedInboundForBatch, t]);
+
   const selectedPurchaseReceiptIds = useMemo(
     () =>
       selectedInboundForBatch
@@ -1568,6 +1635,144 @@ const InboundPage: React.FC<InboundHubPageProps> = ({
         .map((row) => Number(row.id)),
     [selectedInboundForBatch],
   );
+
+  const purchaseReceiptToolbarAuditMenus = useMemo(() => {
+    const rows = selectedInboundForBatch.filter((row) => row.receipt_type === 'purchase');
+    const reload = () => {
+      setSelectedRowKeys([]);
+      invalidateMenuBadgeCounts();
+      actionRef.current?.reload();
+    };
+    const reviewOf = (row: InboundOrder) => String(row.review_status || '').trim();
+    const allowed = (row: InboundOrder, key: string) => pickCapability(row, key)?.allowed === true;
+    const run = (
+      keys: React.Key[],
+      records: InboundOrder[],
+      capabilityKey: string,
+      permAllowed: boolean,
+      onRun: (id: number) => Promise<unknown>,
+      notAllowedMessage?: string,
+    ) =>
+      runCapabilityBatchLoop({
+        keys,
+        records,
+        capabilityKey,
+        permAllowed,
+        resolveId: resolveInboundCapabilityRowId,
+        notAllowedMessage,
+        onRun,
+        onSuccess: reload,
+        message: messageApi,
+        t,
+      });
+    const submitRows = rows.filter((row) => allowed(row, 'submit'));
+    const committedRows = rows.filter(
+      (row) => reviewOf(row) === 'SUBMITTED' && allowed(row, 'withdraw_submit'),
+    );
+    const pendingRows = rows.filter((row) => {
+      const review = reviewOf(row);
+      return review !== 'SUBMITTED' && isPendingReviewStatus(review) && allowed(row, 'withdraw_submit');
+    });
+    const reviewRows = rows.filter((row) => allowed(row, 'submit_review'));
+    const approveRows = rows.filter(
+      (row) => reviewOf(row) !== 'SUBMITTED' && isPendingReviewStatus(reviewOf(row)) && allowed(row, 'approve'),
+    );
+    const revokeRows = rows.filter((row) => allowed(row, 'revoke_approval'));
+    const canSubmit = inboundPerms.canAction?.('submit') ?? false;
+    const canApprove = inboundPerms.canAction?.('approve') ?? false;
+    const canRevoke = inboundPerms.canAction?.('revoke') ?? false;
+    const hasSelection = rows.length > 0;
+    const submitDisabled = hasSelection && !(canSubmit && submitRows.length > 0);
+    const submitItems: UniBatchMenuItem[] = withDocumentSubmitCombinedItem(
+      [
+        {
+          key: 'submit',
+          label: t('common.submit'),
+          disabled: submitDisabled,
+          onClick: (keys) =>
+            run(keys, submitRows, 'submit', canSubmit, (id) => warehouseApi.purchaseReceipt.commit(id)),
+        },
+        {
+          key: 'withdraw-submit',
+          label: t('app.kuaizhizao.warehouseInbound.toolbar.withdrawSubmit'),
+          disabled: hasSelection && committedRows.length === 0,
+          onClick: (keys) =>
+            run(
+              keys,
+              committedRows,
+              'withdraw_submit',
+              canSubmit,
+              (id) => warehouseApi.purchaseReceipt.withdrawSubmit(id),
+            ),
+        },
+        {
+          key: 'submit-review',
+          label: t('app.kuaizhizao.warehouseInbound.toolbar.submitReview'),
+          disabled: hasSelection && !(canSubmit && reviewRows.length > 0),
+          onClick: (keys) =>
+            run(
+              keys,
+              reviewRows,
+              'submit_review',
+              canSubmit,
+              (id) => warehouseApi.purchaseReceipt.submitForReview(id),
+              t('app.kuaizhizao.warehouseInbound.toolbar.submitReviewNotAllowed'),
+            ),
+        },
+      ],
+      {
+        t,
+        message: messageApi,
+        disabled: submitDisabled,
+        commitRecords: submitRows,
+        permAllowed: canSubmit,
+        resolveId: resolveInboundCapabilityRowId,
+        commit: (id) => warehouseApi.purchaseReceipt.commit(id),
+        submitReview: (id) => warehouseApi.purchaseReceipt.submitForReview(id),
+        onSuccess: reload,
+      },
+    );
+    const auditItems: UniBatchMenuItem[] = [
+      {
+        key: 'approve',
+        label: t('common.audit'),
+        disabled: hasSelection && !(canApprove && approveRows.length > 0),
+        onClick: (keys) => run(keys, approveRows, 'approve', canApprove, (id) => warehouseApi.purchaseReceipt.approve(id)),
+      },
+      {
+        key: 'withdraw-review',
+        label: t('app.kuaizhizao.warehouseInbound.toolbar.withdrawReview'),
+        disabled: hasSelection && pendingRows.length === 0,
+        onClick: (keys) =>
+          run(keys, pendingRows, 'withdraw_submit', canApprove, (id) => warehouseApi.purchaseReceipt.withdrawSubmit(id)),
+      },
+      {
+        key: 'revoke',
+        label: t('app.kuaizhizao.warehouseInbound.toolbar.revoke'),
+        disabled: hasSelection && !(canRevoke && revokeRows.length > 0),
+        onClick: (keys) =>
+          run(keys, revokeRows, 'revoke_approval', canRevoke, (id) => warehouseApi.purchaseReceipt.revokeApproval(id)),
+      },
+    ];
+    return { submitItems, auditItems };
+  }, [
+    inboundPerms,
+    invalidateMenuBadgeCounts,
+    messageApi,
+    resolveInboundCapabilityRowId,
+    selectedInboundForBatch,
+    t,
+  ]);
+
+  const handleCopySelectedPurchaseReceipt = useCallback(() => {
+    if (selectedInboundForBatch.length !== 1) {
+      messageApi.warning(t('app.kuaizhizao.warehouseInbound.selectToCopy'));
+      return;
+    }
+    const row = selectedInboundForBatch[0];
+    if (row.receipt_type !== 'purchase' || !row.id) return;
+    navigate(purchaseReceiptCopyCreatePath(Number(row.id), inboundFormListPath));
+  }, [inboundFormListPath, messageApi, navigate, selectedInboundForBatch, t]);
 
   const selectedFinishedGoodsReceiptIds = useMemo(
     () =>
@@ -1881,7 +2086,7 @@ const InboundPage: React.FC<InboundHubPageProps> = ({
         if (record.receipt_type === 'finished_goods' && record.id && packingBindingPerms.canRead) {
           nodes.push(
             <Button
-              {...rowActionKind('execute')}
+              {...rowActionPackingBinding()}
               {...rowActionLabelKeep()}
               key="packing-binding"
               onClick={() =>
@@ -1894,7 +2099,7 @@ const InboundPage: React.FC<InboundHubPageProps> = ({
             </Button>
           );
         }
-        if (canConfirm) {
+        if (!hideRowExecutionActions && canConfirm) {
           nodes.push(
             <Button
               {...rowActionKind('execute')}
@@ -1905,7 +2110,7 @@ const InboundPage: React.FC<InboundHubPageProps> = ({
               {record.receipt_type === 'production_return' ? t('app.kuaizhizao.warehouseInbound.action.confirmReturn') : t('app.kuaizhizao.warehouseInbound.action.confirmInbound')}
             </Button>
           );
-        } else if (!posted && confirmable && !hasConfirmPerm) {
+        } else if (!hideRowExecutionActions && !posted && confirmable && !hasConfirmPerm) {
           nodes.push(
             <Button
               {...rowActionKind('execute')}
@@ -1918,7 +2123,7 @@ const InboundPage: React.FC<InboundHubPageProps> = ({
               {record.receipt_type === 'production_return' ? t('app.kuaizhizao.warehouseInbound.action.confirmReturn') : t('app.kuaizhizao.warehouseInbound.action.confirmInbound')}
             </Button>
           );
-        } else if (!posted && confirmReason) {
+        } else if (!hideRowExecutionActions && !posted && confirmReason) {
           nodes.push(
             <Button
               {...rowActionKind('execute')}
@@ -1931,39 +2136,18 @@ const InboundPage: React.FC<InboundHubPageProps> = ({
             </Button>
           );
         }
-        if (record.receipt_type === 'purchase' && record.id && purchaseExternalPushVisible) {
-          const rid = Number(record.id);
-          nodes.push(
-            <Button
-              {...rowActionKind('execute')}
-              {...rowActionLabelKeep()}
-              key="external-push"
-              loading={purchaseExternalPushingId === rid}
-              disabled={!posted}
-              title={
-                posted
-                  ? undefined
-                  : t('app.kuaizhizao.warehouseInbound.msg.externalPushNeedConfirmFirst')
-              }
-              data-row-action-visible-when-disabled
-              onClick={(e) => {
-                e.stopPropagation();
-                if (!posted) return;
-                void handlePurchaseExternalPush(record);
-              }}
-            >
-              {t('app.kuaizhizao.warehouseInbound.action.pushExternal')}
-            </Button>,
-          );
-        }
-        if (inboundPerms.canDelete && isInboundDeletable(record)) {
+        if (!hideRowExecutionActions && inboundPerms.canDelete && isInboundDeletable(record)) {
           nodes.push(
             <ActionConfirmPopconfirm title={t('app.kuaizhizao.warehouseInbound.confirm.delete.title', { type: typeLabel })} description={t('app.kuaizhizao.warehouseInbound.confirm.delete.content', { code: code || '-' })} okType="danger" onConfirm={() => executeDelete(record)}>
               <Button {...rowActionKind('delete')} key="delete" onClick={(e) => e.stopPropagation()} />
             </ActionConfirmPopconfirm>
           );
         }
-        if (isInboundWithdrawable(record) && (inboundPerms.canAction?.('revoke') ?? false)) {
+        if (
+          !hideRowExecutionActions &&
+          isInboundWithdrawable(record) &&
+          (inboundPerms.canAction?.('revoke') ?? false)
+        ) {
           nodes.push(
             <ActionConfirmPopconfirm title={isReturn ? t('app.kuaizhizao.warehouseInbound.confirm.withdrawReturn.title') : t('app.kuaizhizao.warehouseInbound.confirm.withdrawInbound.title')} description={t('app.kuaizhizao.warehouseInbound.confirm.withdraw.content', { code })} okType="danger" onConfirm={() => executeWithdrawInbound(record)}>
               <Button
@@ -1977,65 +2161,6 @@ const InboundPage: React.FC<InboundHubPageProps> = ({
             </ActionConfirmPopconfirm>
           );
         }
-        if (
-          record.receipt_type === 'purchase' &&
-          posted &&
-          record.id &&
-          paymentApplicationPerms.canCreate &&
-          record.capabilities?.push_payment_application?.allowed === true
-        ) {
-          nodes.push(
-            <Button
-              {...rowActionKind('execute')}
-              {...rowActionLabelKeep()}
-              key="payment-application"
-              onClick={() => {
-                void (async () => {
-                  try {
-                    const app = await pullPaymentApplicationFromPurchaseReceipt({
-                      purchaseReceiptId: Number(record.id),
-                    });
-                    messageApi.success(
-                      t('app.kuaizhizao.paymentApplication.createFromReceiptSuccess', {
-                        code: app.applicationCode,
-                      }),
-                    );
-                    navigate('/apps/kuaizhizao/purchase-management/payment-applications');
-                  } catch (error: unknown) {
-                    messageApi.error(
-                      formatApiErrorDetail(error) ||
-                        t('app.kuaizhizao.paymentApplication.createFailed'),
-                    );
-                  }
-                })();
-              }}
-            >
-              {t('app.kuaizhizao.paymentApplication.pushFromPurchaseReceipt')}
-            </Button>,
-          );
-        }
-        if (
-          record.receipt_type === 'purchase' &&
-          posted &&
-          record.id &&
-          purchaseReturnPerms.canCreate &&
-          record.capabilities?.push_purchase_return?.allowed === true
-        ) {
-          nodes.push(
-            <Button
-              {...rowActionKind('execute')}
-              {...rowActionLabelKeep()}
-              key="purchase-return"
-              onClick={() => {
-                navigate(
-                  `/apps/kuaizhizao/purchase-management/purchase-returns?pullPurchaseReceiptId=${record.id}`,
-                );
-              }}
-            >
-              {t('app.kuaizhizao.warehouseInbound.action.pushPurchaseReturn')}
-            </Button>,
-          );
-        }
         return nodes;
       },
     },
@@ -2047,11 +2172,6 @@ const InboundPage: React.FC<InboundHubPageProps> = ({
     inboundPerms,
     packingBindingPerms.canRead,
     showAmount,
-    paymentApplicationPerms.canCreate,
-    purchaseReturnPerms.canCreate,
-    purchaseExternalPushVisible,
-    purchaseExternalPushingId,
-    handlePurchaseExternalPush,
   ],
   );
 
@@ -2299,8 +2419,12 @@ const InboundPage: React.FC<InboundHubPageProps> = ({
             : undefined
         }
         showDeleteButton={inboundPerms.canDelete}
+        deleteButtonText={t('common.delete')}
         rowSelectionGetCheckboxProps={(record) => ({
-          disabled: !isInboundDeletable(record) && !isInboundPrintable(record),
+          disabled:
+            fixedReceiptType === 'purchase'
+              ? false
+              : !isInboundDeletable(record) && !isInboundPrintable(record),
         })}
         onDelete={handleBatchDelete}
         deleteConfirmTitle={(count) =>
@@ -2384,9 +2508,59 @@ const InboundPage: React.FC<InboundHubPageProps> = ({
                 ]
               : []),
             ...buildKuaizhizaoPullCreateMenuItems(t, inboundPullMenuSpecs),
+            ...(fixedReceiptType === 'purchase'
+              ? [
+                  { type: 'divider' as const, key: 'copy-selected-divider' },
+                  {
+                    key: 'copy-selected',
+                    label: t('app.kuaizhizao.warehouseInbound.copySelectedCreate'),
+                    disabled: selectedInboundForBatch.length !== 1,
+                    onClick: () => void handleCopySelectedPurchaseReceipt(),
+                  },
+                ]
+              : []),
           ];
+          const purchasePushButton =
+            fixedReceiptType === 'purchase' ? (
+              <UniPushToolbarButton
+                key={`purchase-receipt-push-${selectedPurchaseReceiptForPush?.id ?? 'none'}`}
+                menuItems={purchaseReceiptToolbarPushMenuItems}
+                disabled={selectedRowKeys.length !== 1 || !selectedPurchaseReceiptForPush}
+                disabledReason={purchaseReceiptToolbarPushDisabledReason}
+                sourceDocument={
+                  selectedPurchaseReceiptForPush?.id
+                    ? {
+                        type: 'purchase_receipt',
+                        id: Number(selectedPurchaseReceiptForPush.id),
+                      }
+                    : null
+                }
+                pushTargets={{
+                  'purchase-return': 'purchase_return',
+                  'payment-application': 'payment_application',
+                }}
+              />
+            ) : null;
+          const purchaseAuditButtons =
+            fixedReceiptType === 'purchase'
+              ? [
+                  ...(purchasePushButton ? [purchasePushButton] : []),
+                  <UniBatchMenuButton
+                    key="purchase-receipt-submit"
+                    selectedRowKeys={selectedRowKeys}
+                    menuItems={purchaseReceiptToolbarAuditMenus.submitItems}
+                    buttonText={t('common.submit')}
+                  />,
+                  <UniBatchMenuButton
+                    key="purchase-receipt-audit"
+                    selectedRowKeys={selectedRowKeys}
+                    menuItems={purchaseReceiptToolbarAuditMenus.auditItems}
+                    buttonText={t('components.uniAction.audit')}
+                  />,
+                ]
+              : [];
           const blankCreateEnabled = enablePurchaseBlankCreate || enableFinishedGoodsBlankCreate;
-          if (!inboundPullMenuSpecs.length && !blankCreateEnabled) return [];
+          if (!inboundPullMenuSpecs.length && !blankCreateEnabled) return purchaseAuditButtons;
           const createLabel = enablePurchaseBlankCreate
             ? purchaseCreateButtonLabel
             : finishedGoodsCreateButtonLabel;
@@ -2404,6 +2578,7 @@ const InboundPage: React.FC<InboundHubPageProps> = ({
                 onCreate={handleCreate}
                 menuItems={pullMenuItems}
               />,
+              ...purchaseAuditButtons,
             ];
           }
           if (blankCreateEnabled) {
@@ -2411,6 +2586,7 @@ const InboundPage: React.FC<InboundHubPageProps> = ({
               <Button key="inbound-blank-create-only" type="primary" icon={<PlusOutlined />} onClick={handleCreate}>
                 {createLabel}
               </Button>,
+              ...purchaseAuditButtons,
             ];
           }
           return [
@@ -2425,6 +2601,62 @@ const InboundPage: React.FC<InboundHubPageProps> = ({
           ];
         }}
         toolBarActionsAfterBatch={[
+          <UniCapabilityBatchButton
+            key="inbound-hub-confirm"
+            selectedRowKeys={selectedRowKeys}
+            selectedRecords={selectedInboundForBatch}
+            capabilityKey="confirm"
+            permAllowed={inboundPerms.canAction?.('execute') ?? false}
+            resolveId={resolveInboundCapabilityRowId}
+            onRun={async (id) => {
+              const row = selectedInboundForBatch.find((r) => Number(r.id) === id);
+              if (!row) {
+                throw new Error(t('app.kuaizhizao.warehouseInbound.msg.notConfirmable'));
+              }
+              await runInboundHubConfirmFromRecord({
+                t,
+                record: row,
+                trackingFlags,
+              });
+            }}
+            onSuccess={reloadInboundListAfterCapability}
+            requireConfirm
+            labels={{
+              single: inboundToolbarConfirmLabel,
+              batch: inboundToolbarConfirmLabel,
+              singleConfirmTitle: inboundToolbarConfirmLabel,
+            }}
+            icon={<CheckCircleOutlined />}
+            size="medium"
+            color="green"
+            variant="solid"
+          />,
+          <UniCapabilityBatchButton
+            key="inbound-hub-withdraw"
+            selectedRowKeys={selectedRowKeys}
+            selectedRecords={selectedInboundForBatch}
+            capabilityKey="withdraw"
+            permAllowed={inboundPerms.canAction?.('revoke') ?? false}
+            resolveId={resolveInboundCapabilityRowId}
+            onRun={async (id) => {
+              const row = selectedInboundForBatch.find((r) => Number(r.id) === id);
+              if (!row) {
+                throw new Error(t('app.kuaizhizao.warehouseInbound.msg.withdrawFailed'));
+              }
+              await withdrawInboundDocument(row);
+            }}
+            onSuccess={reloadInboundListAfterCapability}
+            requireConfirm
+            labels={{
+              single: inboundToolbarWithdrawLabel,
+              batch: inboundToolbarWithdrawLabel,
+              singleConfirmTitle: inboundToolbarWithdrawLabel,
+            }}
+            icon={<RollbackOutlined />}
+            size="medium"
+            color="orange"
+            variant="solid"
+          />,
           <WarehouseShowAmountSwitch
             key="inbound-show-amount"
             checked={showAmount}
@@ -2444,14 +2676,16 @@ const InboundPage: React.FC<InboundHubPageProps> = ({
         ref={quickPullRef}
         onSuccess={(result) => {
           if (result?.purchaseReceiptPoCompose?.purchaseOrderId) {
-            setPurchaseReceiptPoCompose(result.purchaseReceiptPoCompose);
+            navigate(purchaseReceiptCreatePath(inboundFormListPath), {
+              state: { purchaseReceiptPoCompose: result.purchaseReceiptPoCompose },
+            });
             return;
           }
           invalidateMenuBadgeCounts();
           actionRef.current?.reload();
           const editId = Number(result?.editPurchaseReceiptId);
           if (Number.isFinite(editId) && editId > 0) {
-            handleEdit({ id: editId, receipt_type: 'purchase' } as InboundOrder);
+            navigate(purchaseReceiptEditPath(editId, inboundFormListPath));
           }
         }}
       />
@@ -2481,6 +2715,26 @@ const InboundPage: React.FC<InboundHubPageProps> = ({
         extra={
           currentOrder ? (
             <Space>
+              {currentOrder.receipt_type === 'purchase' ? (
+                <UniWorkflowActions
+                  {...rowActionKind('skip')}
+                  record={currentOrder}
+                  entityName={t('app.kuaizhizao.warehouseInbound.purchaseReceiptEntity')}
+                  entityType="purchase_receipt"
+                  auditNodeKey="purchase_receipt"
+                  unifiedAudit
+                  resourcePrefix="kuaizhizao:inbound"
+                  statusField="status"
+                  reviewStatusField="review_status"
+                  draftStatuses={['草稿', '待入库', 'DRAFT', 'draft']}
+                  pendingStatuses={['待审核']}
+                  approvedStatuses={['审核通过', '已通过', '已审核']}
+                  rejectedStatuses={['审核驳回', '已驳回']}
+                  onSuccess={() => {
+                    actionRef.current?.reload();
+                  }}
+                />
+              ) : null}
               {isInboundHubEditable(currentOrder) && inboundPerms.canUpdate ? (
                 <Button
                   {...rowActionKind('update')}
@@ -2538,25 +2792,6 @@ const InboundPage: React.FC<InboundHubPageProps> = ({
                     : t('app.kuaizhizao.warehouseInbound.action.withdrawInbound')}
                 </Button>
               )}
-              {currentOrder.receipt_type === 'purchase' &&
-              currentOrder.id &&
-              purchaseExternalPushVisible ? (
-                <Button
-                  loading={purchaseExternalPushingId === Number(currentOrder.id)}
-                  disabled={!isInboundStockPosted(currentOrder)}
-                  title={
-                    isInboundStockPosted(currentOrder)
-                      ? undefined
-                      : t('app.kuaizhizao.warehouseInbound.msg.externalPushNeedConfirmFirst')
-                  }
-                  onClick={() => {
-                    if (!isInboundStockPosted(currentOrder)) return;
-                    void handlePurchaseExternalPush(currentOrder);
-                  }}
-                >
-                  {t('app.kuaizhizao.warehouseInbound.action.pushExternal')}
-                </Button>
-              ) : null}
             </Space>
           ) : null
         }
@@ -2665,43 +2900,6 @@ const InboundPage: React.FC<InboundHubPageProps> = ({
             (editModalRecord?.receipt_type === 'finished_goods' ||
               editModalRecord?.receipt_type === 'semi_finished_goods')
           ) {
-            handleEditModalSuccess();
-            return;
-          }
-          invalidateMenuBadgeCounts();
-          actionRef.current?.reload();
-        }}
-      />
-      <PurchaseReceiptCreateModal
-        open={
-          purchaseReceiptCreateOpen ||
-          purchaseReceiptPoCompose != null ||
-          editModalRecord?.receipt_type === 'purchase'
-        }
-        receiptId={
-          purchaseReceiptCreateOpen || purchaseReceiptPoCompose != null
-            ? null
-            : editModalRecord?.receipt_type === 'purchase'
-              ? editModalRecord.id ?? null
-              : null
-        }
-        poCompose={purchaseReceiptPoCompose}
-        onClose={() => {
-          if (editModalRecord?.receipt_type === 'purchase') {
-            handleEditModalClose();
-            return;
-          }
-          setPurchaseReceiptCreateOpen(false);
-          setPurchaseReceiptPoCompose(null);
-        }}
-        onSuccess={() => {
-          if (purchaseReceiptPoCompose != null) {
-            setPurchaseReceiptPoCompose(null);
-            invalidateMenuBadgeCounts();
-            actionRef.current?.reload();
-            return;
-          }
-          if (!purchaseReceiptCreateOpen && editModalRecord?.receipt_type === 'purchase') {
             handleEditModalSuccess();
             return;
           }

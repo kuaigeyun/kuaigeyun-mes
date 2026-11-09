@@ -88,6 +88,7 @@ async def submit_finance_review(
     updated_by: int,
     doc_label: str,
     node_key: str,
+    allow_committed: bool = False,
 ) -> None:
     from core.services.approval.approval_instance_service import ApprovalInstanceService
     from infra.services.business_config_service import BusinessConfigService
@@ -101,6 +102,9 @@ async def submit_finance_review(
 
     review_status = _norm_review(getattr(doc, "review_status", None))
     audit_required = await BusinessConfigService().check_audit_required(tenant_id, node_key)
+
+    if review_status == "SUBMITTED" and not allow_committed:
+        raise BusinessLogicError(f"{doc_label}已提交，请再提交审核")
 
     # 自动模式下误入待审：再次提交即自动通过
     if review_status in _PENDING_REVIEW and not audit_required:
@@ -117,7 +121,11 @@ async def submit_finance_review(
         raise BusinessLogicError(f"{doc_label}已提交待审核，无需重复提交")
     if review_status in _APPROVED_REVIEW:
         raise BusinessLogicError(f"{doc_label}已审核通过，无法提交")
-    if review_status not in _SUBMITTABLE_REVIEW and review_status != "":
+    if (
+        review_status != "SUBMITTED"
+        and review_status not in _SUBMITTABLE_REVIEW
+        and review_status != ""
+    ):
         raise BusinessLogicError(f"{doc_label}当前审核状态不可提交")
 
     if not audit_required:

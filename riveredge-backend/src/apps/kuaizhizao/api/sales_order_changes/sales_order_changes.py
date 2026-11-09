@@ -149,7 +149,7 @@ async def submit_change_order(
     tenant_id: int = Depends(get_current_tenant),
     _: None = Depends(require_kuaizhizao_module_access("sales-order-change")),
 ):
-    return await service.submit(
+    return await service.commit(
         tenant_id, change_id, current_user.id, current_user=current_user
     )
 

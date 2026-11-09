@@ -17,7 +17,7 @@ from tortoise.functions import Count
 from tortoise.transactions import in_transaction
 from apps.kuaizhizao.constants import (
     DocumentStatus, ReviewStatus, normalize_status, 
-    is_draft_status, is_pending_review_status, LEGACY_AUDITED_VALUES
+    is_draft_status, is_pending_review_status, is_submitted_status, LEGACY_AUDITED_VALUES
 )
 
 from apps.common.base_service import AppBaseService
@@ -36,6 +36,10 @@ from apps.kuaizhizao.schemas.purchase_requisition import (
 from apps.kuaizhizao.schemas.purchase import PurchaseOrderCreate, PurchaseOrderItemCreate
 from apps.kuaizhizao.services.purchase_service import PurchaseService
 from apps.kuaizhizao.utils.document_source_types import is_purchase_requisition_source_type
+from apps.kuaizhizao.utils.material_dual_quantity_utils import (
+    document_line_dual_quantity_for_push,
+    document_line_dual_quantity_write_kwargs,
+)
 from apps.kuaizhizao.utils.material_source_helper import (
     SOURCE_TYPE_BUY,
     resolve_material_purchase_line_unit_price,
@@ -285,6 +289,7 @@ class PurchaseRequisitionService(AppBaseService[PurchaseRequisition]):
                     supplier_id=item_data.supplier_id,
                     notes=item_data.notes,
                     attachments=item_data.attachments,
+                    **document_line_dual_quantity_write_kwargs(item_data),
                 )
             req_id = req.id
 
@@ -1038,9 +1043,58 @@ class PurchaseRequisitionService(AppBaseService[PurchaseRequisition]):
                     supplier_id=item_data.supplier_id,
                     notes=item_data.notes,
                     attachments=item_data.attachments,
+                    **document_line_dual_quantity_write_kwargs(item_data),
                 )
 
         return await self.get_requisition_by_id(tenant_id, requisition_id)
+
+    async def commit_requisition(
+        self,
+        tenant_id: int,
+        requisition_id: int,
+        submitted_by: int,
+    ) -> PurchaseRequisitionResponse:
+        """草稿或已驳回 → 已提交。不启动审批。"""
+        req = await PurchaseRequisition.get_or_none(
+            tenant_id=tenant_id, id=requisition_id, deleted_at__isnull=True
+        )
+        if not req:
+            raise NotFoundError(f"采购申请不存在: {requisition_id}")
+        if is_submitted_status(str(req.status or "")):
+            return await self.get_requisition_by_id(tenant_id, requisition_id)
+        assert_purchase_requisition_capability(req, "submit")
+        req.status = DocumentStatus.SUBMITTED.value
+        req.review_status = ReviewStatus.DRAFT.value
+        user_info = await self.get_user_info(submitted_by)
+        req.updated_by = submitted_by
+        req.updated_by_name = user_info["name"]
+        await req.save()
+        return await self.get_requisition_by_id(tenant_id, requisition_id)
+
+    async def submit_requisition_for_review(
+        self,
+        tenant_id: int,
+        requisition_id: int,
+        submitted_by: int,
+        *,
+        selected_approver_user_ids: Optional[List[int]] = None,
+        selected_approver_by_node: Optional[Dict[str, List[int]]] = None,
+    ) -> PurchaseRequisitionResponse:
+        """已提交 → 待审核，或未开审核时直接已通过。"""
+        req = await PurchaseRequisition.get_or_none(
+            tenant_id=tenant_id, id=requisition_id, deleted_at__isnull=True
+        )
+        if not req:
+            raise NotFoundError(f"采购申请不存在: {requisition_id}")
+        if not is_submitted_status(str(req.status or "")):
+            raise BusinessLogicError("请先提交采购申请，再提交审核")
+        return await self._enter_requisition_review(
+            tenant_id,
+            req,
+            submitted_by,
+            selected_approver_user_ids=selected_approver_user_ids,
+            selected_approver_by_node=selected_approver_by_node,
+        )
 
     async def submit_requisition(
         self,
@@ -1051,17 +1105,31 @@ class PurchaseRequisitionService(AppBaseService[PurchaseRequisition]):
         selected_approver_user_ids: Optional[List[int]] = None,
         selected_approver_by_node: Optional[Dict[str, List[int]]] = None,
     ) -> PurchaseRequisitionResponse:
-        """提交采购申请（启动审批或直接通过）"""
+        """内部一次性提交审核。页面提交走 commit_requisition。"""
         req = await PurchaseRequisition.get_or_none(
             tenant_id=tenant_id, id=requisition_id, deleted_at__isnull=True
         )
         if not req:
             raise NotFoundError(f"采购申请不存在: {requisition_id}")
-
-
         assert_purchase_requisition_capability(req, "submit")
+        return await self._enter_requisition_review(
+            tenant_id,
+            req,
+            submitted_by,
+            selected_approver_user_ids=selected_approver_user_ids,
+            selected_approver_by_node=selected_approver_by_node,
+        )
 
-        # 检查是否需要审核
+    async def _enter_requisition_review(
+        self,
+        tenant_id: int,
+        req: PurchaseRequisition,
+        submitted_by: int,
+        *,
+        selected_approver_user_ids: Optional[List[int]] = None,
+        selected_approver_by_node: Optional[Dict[str, List[int]]] = None,
+    ) -> PurchaseRequisitionResponse:
+        requisition_id = int(req.id)
         audit_required = await self.business_config_service.check_audit_required(tenant_id, "purchase_request")
         
         if audit_required:
@@ -1213,14 +1281,27 @@ class PurchaseRequisitionService(AppBaseService[PurchaseRequisition]):
         requisition_id: int,
         withdrawn_by: int,
     ) -> PurchaseRequisitionResponse:
-        """撤回提交：待审核 → 草稿（提交人撤回，非反审核）"""
+        """已提交撤销为草稿；待审核撤回为已提交。"""
         req = await PurchaseRequisition.get_or_none(
             tenant_id=tenant_id, id=requisition_id, deleted_at__isnull=True
         )
         if not req:
             raise NotFoundError(f"采购申请不存在: {requisition_id}")
+        assert_purchase_requisition_capability(req, "withdraw_submit")
+        user_info = await self.get_user_info(withdrawn_by)
+        if is_submitted_status(str(req.status or "")):
+            req.status = DocumentStatus.DRAFT.value
+            req.review_status = ReviewStatus.DRAFT.value
+            req.reviewer_id = None
+            req.reviewer_name = None
+            req.review_time = None
+            req.review_remarks = None
+            req.updated_by = withdrawn_by
+            req.updated_by_name = user_info["name"]
+            await req.save()
+            return await self.get_requisition_by_id(tenant_id, requisition_id)
         if not is_pending_review_status(req.status):
-            raise BusinessLogicError("只有待审核状态的采购申请可撤回提交")
+            raise BusinessLogicError("仅待审核可撤回审核")
 
         from core.services.approval.approval_instance_service import ApprovalInstanceService
 
@@ -1240,13 +1321,12 @@ class PurchaseRequisitionService(AppBaseService[PurchaseRequisition]):
             )
             raise BusinessLogicError("撤回失败：无法取消审批流程，请重试") from e
 
-        req.status = DocumentStatus.DRAFT.value
-        req.review_status = ReviewStatus.PENDING.value
+        req.status = DocumentStatus.SUBMITTED.value
+        req.review_status = ReviewStatus.DRAFT.value
         req.reviewer_id = None
         req.reviewer_name = None
         req.review_time = None
         req.review_remarks = None
-        user_info = await self.get_user_info(withdrawn_by)
         req.updated_by = withdrawn_by
         req.updated_by_name = user_info["name"]
         await req.save()
@@ -1298,9 +1378,10 @@ class PurchaseRequisitionService(AppBaseService[PurchaseRequisition]):
                 raise NotFoundError(f"采购申请不存在: {requisition_id}")
             if landing == "pending":
                 row.status = DocumentStatus.PENDING_REVIEW.value
+                row.review_status = ReviewStatus.PENDING.value
             else:
                 row.status = DocumentStatus.DRAFT.value
-            row.review_status = ReviewStatus.PENDING.value
+                row.review_status = ReviewStatus.DRAFT.value
             row.reviewer_id = None
             row.reviewer_name = None
             row.review_time = None
@@ -1668,8 +1749,18 @@ class PurchaseRequisitionService(AppBaseService[PurchaseRequisition]):
                     item, req.required_date, today
                 )
                 po_line_required_dates.append(line_required)
+                dual_for_push = document_line_dual_quantity_for_push(
+                    item,
+                    source_primary_qty=full_qty,
+                    push_primary_qty=qty,
+                )
                 if qty < full_qty:
                     remaining = full_qty - qty
+                    dual_remaining = document_line_dual_quantity_for_push(
+                        item,
+                        source_primary_qty=full_qty,
+                        push_primary_qty=remaining,
+                    )
                     await PurchaseRequisitionItem.create(
                         tenant_id=tenant_id,
                         requisition_id=requisition_id,
@@ -1686,8 +1777,11 @@ class PurchaseRequisitionService(AppBaseService[PurchaseRequisition]):
                         work_order_code=item.work_order_code,
                         supplier_id=item.supplier_id,
                         notes=item.notes,
+                        **dual_remaining,
                     )
-                    await item.update_from_dict({"quantity": qty}).save()
+                    await item.update_from_dict(
+                        {"quantity": qty, **dual_for_push}
+                    ).save()
                 total_price = qty * unit_price
                 items_converted.append((item, qty))
                 po_items.append(
@@ -1700,6 +1794,7 @@ class PurchaseRequisitionService(AppBaseService[PurchaseRequisition]):
                         unit=item.unit or "件",
                         unit_price=unit_price,
                         total_price=total_price,
+                        tax_rate=Decimal("13"),
                         received_quantity=Decimal(0),
                         outstanding_quantity=qty,
                         required_date=line_required,
@@ -1709,6 +1804,7 @@ class PurchaseRequisitionService(AppBaseService[PurchaseRequisition]):
                         work_order_id=item.work_order_id,
                         work_order_code=item.work_order_code,
                         notes=item.notes,
+                        **dual_for_push,
                     )
                 )
 
@@ -1951,8 +2047,18 @@ class PurchaseRequisitionService(AppBaseService[PurchaseRequisition]):
             material_code = str(item.material_code or "").strip()
             material_name = str(item.material_name or "").strip()
             material_spec = str(item.material_spec or "").strip()
+            requisition_code = str(req.requisition_code or "").strip()
+            applicant_name = str(req.applicant_name or "").strip()
             if kw:
-                haystack = " ".join([material_code, material_name, material_spec]).lower()
+                haystack = " ".join(
+                    [
+                        requisition_code,
+                        applicant_name,
+                        material_code,
+                        material_name,
+                        material_spec,
+                    ]
+                ).lower()
                 if kw not in haystack:
                     continue
             requisition_date = (
@@ -2113,6 +2219,11 @@ class PurchaseRequisitionService(AppBaseService[PurchaseRequisition]):
                 )
                 conversions.append((item, qty))
                 total_price = qty * unit_price
+                dual_for_push = document_line_dual_quantity_for_push(
+                    item,
+                    source_primary_qty=item.quantity,
+                    push_primary_qty=qty,
+                )
                 po_items.append(
                     PurchaseOrderItemCreate(
                         material_id=item.material_id,
@@ -2123,6 +2234,7 @@ class PurchaseRequisitionService(AppBaseService[PurchaseRequisition]):
                         unit=item.unit or "件",
                         unit_price=unit_price,
                         total_price=total_price,
+                        tax_rate=Decimal("13"),
                         received_quantity=Decimal(0),
                         outstanding_quantity=qty,
                         required_date=line_required,
@@ -2132,6 +2244,7 @@ class PurchaseRequisitionService(AppBaseService[PurchaseRequisition]):
                         work_order_id=item.work_order_id,
                         work_order_code=item.work_order_code,
                         notes=item.notes,
+                        **dual_for_push,
                     )
                 )
 
@@ -2225,6 +2338,16 @@ class PurchaseRequisitionService(AppBaseService[PurchaseRequisition]):
         if qty >= full_qty:
             return item
         remaining = full_qty - qty
+        dual_remaining = document_line_dual_quantity_for_push(
+            item,
+            source_primary_qty=full_qty,
+            push_primary_qty=remaining,
+        )
+        dual_for_push = document_line_dual_quantity_for_push(
+            item,
+            source_primary_qty=full_qty,
+            push_primary_qty=qty,
+        )
         await PurchaseRequisitionItem.create(
             tenant_id=tenant_id,
             requisition_id=requisition_id,
@@ -2241,8 +2364,9 @@ class PurchaseRequisitionService(AppBaseService[PurchaseRequisition]):
             work_order_code=item.work_order_code,
             supplier_id=item.supplier_id,
             notes=item.notes,
+            **dual_remaining,
         )
-        await item.update_from_dict({"quantity": qty}).save()
+        await item.update_from_dict({"quantity": qty, **dual_for_push}).save()
         return item
 
     async def finalize_requisition_items_after_purchase_order_created(
@@ -2279,22 +2403,27 @@ class PurchaseRequisitionService(AppBaseService[PurchaseRequisition]):
         }
 
         requisition_ids: set[int] = set()
+        # 只回写「本单实际落库的 PO 行」对应的申请行：数量以 PO 行为真源；
+        # 表单删行/改量后不得按 handoff 全量 item_ids 误占未转出的申请行。
         for rid in requisition_item_ids:
             raw = item_by_id.get(int(rid))
             if not raw:
                 continue
-            qty = self._resolve_convert_quantity(raw, convert_data)
+            po_item = po_item_by_source.get(int(rid))
+            if not po_item or not po_item.id:
+                continue
+            qty = Decimal(str(po_item.ordered_quantity or 0))
+            if qty <= 0:
+                qty = self._resolve_convert_quantity(raw, convert_data)
             if qty <= 0:
                 continue
             item = await self._maybe_split_requisition_item_for_qty(
                 tenant_id, raw, qty, int(raw.requisition_id)
             )
-            po_item = po_item_by_source.get(int(rid))
-            po_item_id = int(po_item.id) if po_item and po_item.id else None
             await item.update_from_dict(
                 {
                     "purchase_order_id": purchase_order_id,
-                    "purchase_order_item_id": po_item_id,
+                    "purchase_order_item_id": int(po_item.id),
                     "supplier_id": supplier_id if supplier_id > 0 else None,
                 }
             ).save()

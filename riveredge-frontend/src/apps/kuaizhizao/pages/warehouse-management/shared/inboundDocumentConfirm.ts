@@ -237,6 +237,8 @@ export async function executeInboundConfirmFromDetail(options: {
     const confirmItems = validated.map((src) => {
       const rowId = Number(src.id);
       const qty = Number(src.receipt_quantity ?? 0);
+      // 与其他入库一致：详情 API 真源是 aux_quantity，确认体 secondary 须回落行副数量
+      const secondaryRaw = src.secondary_quantity ?? src.aux_quantity;
       return {
         item_id: rowId,
         warehouse_id: Number(src.warehouse_id),
@@ -250,7 +252,7 @@ export async function executeInboundConfirmFromDetail(options: {
           : undefined,
         primary_quantity: qty,
         secondary_quantity:
-          src.secondary_quantity != null ? Number(src.secondary_quantity) : undefined,
+          secondaryRaw != null && secondaryRaw !== '' ? Number(secondaryRaw) : undefined,
       };
     });
     const resp = await warehouseApi.purchaseReceipt.confirm(idStr, {

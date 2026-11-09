@@ -32,7 +32,8 @@ import {
 } from '@ant-design/pro-components';
 import { App, Button, Tag, Space, Modal, Table, Form as AntForm, Input, Row, Col, Select, Typography, Descriptions } from 'antd';
 import { UniInputNumber } from '../../../../../components/uni-input-number/UniInputNumber';
-import { PlusOutlined, ShoppingOutlined } from '@ant-design/icons';
+import { CheckCircleOutlined, PlusOutlined, RollbackOutlined, ShoppingOutlined } from '@ant-design/icons';
+import { UniCapabilityBatchButton } from '../../../../../components/uni-batch';
 import { runOutboundHubConfirmFromRecord, formatOutboundConfirmError } from '../outbound/outboundHubRunConfirm';
 import OutboundHubEditModal from '../outbound/OutboundHubEditModal';
 import { isOutboundEditable, type OutboundHubOrder } from '../outbound/outboundHubTypes';
@@ -45,12 +46,18 @@ import {
   loadBatchOptionsByMaterialId,
   type InventoryPickOption,
 } from '../outbound/outboundConfirmInventoryOptions';
+import OutboundBatchAllocationField from '../outbound/OutboundBatchAllocationField';
+import {
+  isValidOutboundBatchAllocations,
+  lineBatchAllocationsFromRow,
+  syncFormLineBatchFields,
+} from '../outbound/outboundBatchAllocation';
 import { getPopupContainerInModal } from '../../../../../utils/modalEventIsolation';
 import { UniTable, type UniTableRequestMeta} from '../../../../../components/uni-table';
 import { UniMaterialSelect } from '../../../../../components/uni-material-select';
 import { UniMaterialBatchPicker } from '../../../../../components/uni-material-batch-picker';
 import { fetchBatchMaterialInventory } from '../../../../../components/uni-material-batch-picker/utils';
-import { DocumentLineDualQuantityFormCell } from '../../../../../components/quantity-with-unit/documentLineDualQuantityColumn';
+import { buildDocumentLineDualQuantityPairColumns } from '../../../../../components/quantity-with-unit';
 import {
   pickDocumentLineDualQuantityFields,
   validateDualQuantityBeforeSave,
@@ -576,6 +583,7 @@ const OtherOutboundPage: React.FC = () => {
     location_id: undefined as number | undefined,
     location_code: undefined as string | undefined,
     batch_number: undefined as string | undefined,
+    batch_allocations: [] as { batchNo: string; quantity: number }[],
     batch_managed: false,
     batch_rule_id: undefined as string | undefined,
     default_batch_rule_id: undefined as string | undefined,
@@ -592,6 +600,7 @@ const OtherOutboundPage: React.FC = () => {
     formRef.current?.setFieldValue(['items', index, 'location_id'], undefined);
     formRef.current?.setFieldValue(['items', index, 'location_code'], undefined);
     formRef.current?.setFieldValue(['items', index, 'batch_number'], undefined);
+    formRef.current?.setFieldValue(['items', index, 'batch_allocations'], []);
     syncLineStockKeyFromForm();
   }, [syncLineStockKeyFromForm]);
 
@@ -929,40 +938,6 @@ const OtherOutboundPage: React.FC = () => {
             />,
           );
         }
-        if (record.status === '待出库' && canConfirmOutbound) {
-          actions.push(
-            <ActionConfirmPopconfirm
-              key="confirm"
-              title={t('app.kuaizhizao.warehouseOutbound.action.confirmOutbound')}
-              description={t('app.kuaizhizao.warehouseOutbound.confirm.hintMultiBatch')}
-              onConfirm={() => executeConfirmOutbound(record)}
-            >
-              <Button
-                {...rowActionKind('execute')}
-                {...rowActionLabelKeep()}
-                onClick={(e) => e.stopPropagation()}
-              >
-                {t('app.kuaizhizao.warehouseOutbound.action.confirmOutbound')}
-              </Button>
-            </ActionConfirmPopconfirm>,
-          );
-        }
-        if (record.status === '待出库' && canDeleteOutbound) {
-          actions.push(
-            <ActionConfirmPopconfirm title={t('app.kuaizhizao.otherOutbound.msg.deleteTitle')} description={t('app.kuaizhizao.otherOutbound.msg.deleteContent', { code: record.outbound_code })} onConfirm={() => executeDelete(record)}>
-              <Button key="delete" {...rowActionKind('delete')} onClick={(e) => e.stopPropagation()} />
-            </ActionConfirmPopconfirm>,
-          );
-        }
-        if (record.status === '已出库' && canRevokeOutbound) {
-          actions.push(
-            <ActionConfirmPopconfirm title={t('app.kuaizhizao.otherOutbound.msg.withdrawTitle')} description={t('app.kuaizhizao.otherOutbound.msg.withdrawContent', { code: record.outbound_code })} onConfirm={() => executeWithdraw(record)}>
-              <Button key="withdraw" {...rowActionKind('revoke')} {...rowActionLabelKeep()} onClick={(e) => e.stopPropagation()}>
-              {t('app.kuaizhizao.warehouseOutbound.action.withdraw')}
-            </Button>
-            </ActionConfirmPopconfirm>,
-          );
-        }
         return <Space>{actions}</Space>;
       },
     },
@@ -972,11 +947,7 @@ const OtherOutboundPage: React.FC = () => {
     otherOutboundStatusValueEnum,
     reasonTypeOptions,
     reasonTypeLoading,
-    canConfirmOutbound,
-    canDeleteOutbound,
-    canRevokeOutbound,
     canUpdateOutbound,
-    executeConfirmOutbound,
   ]);
 
   const handleDetail = async (record: OtherOutbound) => {
@@ -1043,6 +1014,24 @@ const OtherOutboundPage: React.FC = () => {
         .filter((row): row is OtherOutbound => row != null),
     [selectedRowKeys],
   );
+
+  const selectedOtherOutboundCapabilityRows = useMemo(
+    () =>
+      selectedOtherOutboundForBatch.map((row) => ({
+        ...row,
+        capabilities: {
+          confirm: { allowed: row.status === '待出库' },
+          withdraw: { allowed: row.status === '已出库' },
+        },
+      })),
+    [selectedOtherOutboundForBatch],
+  );
+
+  const reloadOtherOutboundAfterCapability = useCallback(() => {
+    setSelectedRowKeys([]);
+    invalidateMenuBadgeCounts();
+    actionRef.current?.reload();
+  }, [invalidateMenuBadgeCounts]);
 
   const selectedOtherOutboundIdsForDocumentPush = useMemo(
     () =>
@@ -1190,38 +1179,16 @@ const OtherOutboundPage: React.FC = () => {
         ),
       },
       ...buildDocumentDetailSpecModelFormColumns(t),
-      {
-        title: t('common.quantity'),
-        dataIndex: 'outbound_quantity',
-        width: DOCUMENT_DETAIL_COL_WIDTH.quantity + 80,
-        ...DOCUMENT_DETAIL_NUM_COL,
-        render: (_: unknown, __: unknown, index: number) => (
-          <AntForm.Item
-            noStyle
-            shouldUpdate={(prev, curr) =>
-              prev?.items?.[index]?.material_id !== curr?.items?.[index]?.material_id
-            }
-          >
-            {({ getFieldValue }) => {
-              const materialId = getFieldValue(['items', index, 'material_id']);
-              if (!formRef.current) return null;
-              return (
-                <DocumentLineDualQuantityFormCell
-                  form={formRef.current}
-                  listName="items"
-                  rowIndex={index}
-                  quantityField="outbound_quantity"
-                  unitField="material_unit"
-                  scenario="inventory"
-                  quantityPrecision={quantityDecimals}
-                  materialId={materialId}
-                  inlineUnitWithQuantity
-                />
-              );
-            }}
-          </AntForm.Item>
-        ),
-      },
+      ...buildDocumentLineDualQuantityPairColumns({
+        t,
+        getForm: () => formRef.current,
+        quantityField: 'outbound_quantity',
+        unitField: 'material_unit',
+        scenario: 'inventory',
+        quantityPrecision: quantityDecimals,
+        columnSpread: DOCUMENT_DETAIL_NUM_COL,
+        inlineUnitWithQuantity: true,
+      }),
       {
         title: t('app.kuaizhizao.warehouseOutbound.field.warehouse'),
         dataIndex: 'warehouse_id',
@@ -1281,8 +1248,8 @@ const OtherOutboundPage: React.FC = () => {
       },
       {
         title: t('app.kuaizhizao.warehouseOutbound.col.batchNo'),
-        dataIndex: 'batch_number',
-        width: 180,
+        dataIndex: 'batch_allocations',
+        width: 260,
         ...DOCUMENT_DETAIL_TEXT_COL,
         render: (_: unknown, __: unknown, index: number) => (
           <AntForm.Item
@@ -1290,41 +1257,58 @@ const OtherOutboundPage: React.FC = () => {
             shouldUpdate={(prev, curr) =>
               prev?.items?.[index]?.material_id !== curr?.items?.[index]?.material_id ||
               prev?.items?.[index]?.warehouse_id !== curr?.items?.[index]?.warehouse_id ||
-              prev?.items?.[index]?.batch_managed !== curr?.items?.[index]?.batch_managed
+              prev?.items?.[index]?.batch_managed !== curr?.items?.[index]?.batch_managed ||
+              prev?.items?.[index]?.outbound_quantity !==
+                curr?.items?.[index]?.outbound_quantity ||
+              prev?.items?.[index]?.batch_allocations !==
+                curr?.items?.[index]?.batch_allocations ||
+              prev?.items?.[index]?.batch_number !== curr?.items?.[index]?.batch_number
             }
           >
             {({ getFieldValue }) => {
-              const row = getFieldValue('items')?.[index];
+              const row = getFieldValue('items')?.[index] as Record<string, unknown> | undefined;
               if (!row?.batch_managed) return '—';
               const materialId = Number(row?.material_id ?? 0);
               const whId = Number(row?.warehouse_id ?? 0);
               const key = materialId > 0 && whId > 0 ? `${materialId}:${whId}` : '';
               const opts = key ? batchOptionsByKey[key] ?? [] : [];
               const loading = !!key && batchOptionsLoadingKey === key;
+              const qty = Number(row?.outbound_quantity ?? 0);
+              const allocs = lineBatchAllocationsFromRow(row, qty);
+              const materialLabel = [row?.material_code, row?.material_name]
+                .filter(Boolean)
+                .join(' - ');
+              const disabled = !(whId > 0) || !(materialId > 0);
               return (
-                <AntForm.Item name={[index, 'batch_number']} style={{ margin: 0 }}>
-                  <Select
-                    size={DOCUMENT_DETAIL_CONTROL_SIZE}
-                    style={{ width: '100%' }}
-                    allowClear
-                    showSearch
-                    optionFilterProp="label"
-                    options={opts}
-                    loading={loading}
-                    disabled={!(whId > 0) || !(materialId > 0)}
-                    placeholder={
-                      whId > 0
-                        ? t('app.kuaizhizao.warehouseCommon.selectBatchPlaceholder')
-                        : t('app.kuaizhizao.warehouseOutbound.field.selectWarehouseFirst')
+                <span
+                  onClick={() => {
+                    if (!disabled && materialId > 0 && whId > 0 && !batchOptionsByKey[key]?.length) {
+                      void ensureBatchOptions(materialId, whId);
                     }
-                    getPopupContainer={getPopupContainerInModal}
-                    onOpenChange={(openSel) => {
-                      if (openSel && materialId > 0 && whId > 0 && !batchOptionsByKey[key]?.length) {
-                        void ensureBatchOptions(materialId, whId);
-                      }
-                    }}
+                  }}
+                >
+                  <AntForm.Item name={[index, 'batch_allocations']} hidden>
+                    <Input />
+                  </AntForm.Item>
+                  <AntForm.Item name={[index, 'batch_number']} hidden>
+                    <Input />
+                  </AntForm.Item>
+                  <OutboundBatchAllocationField
+                    value={allocs}
+                    onChange={(next) =>
+                      syncFormLineBatchFields(
+                        (name, value) => formRef.current?.setFieldValue(name, value),
+                        index,
+                        next,
+                      )
+                    }
+                    options={opts}
+                    totalQuantity={qty}
+                    loading={loading}
+                    disabled={disabled}
+                    materialLabel={String(materialLabel)}
                   />
-                </AntForm.Item>
+                </span>
               );
             }}
           </AntForm.Item>
@@ -1396,13 +1380,22 @@ const OtherOutboundPage: React.FC = () => {
           messageApi.error(msg);
           throw new Error(msg);
         }
-        if (it.batch_managed && !String(it.batch_number ?? '').trim()) {
-          const msg = t('app.kuaizhizao.warehouseOutbound.confirm.batchRequired', {
-            material,
-            batches: '—',
-          });
-          messageApi.error(msg);
-          throw new Error(msg);
+        if (it.batch_managed) {
+          const qty = Number(it.outbound_quantity) || 0;
+          const materialId = Number(it.material_id) || 0;
+          const whId = Number(it.warehouse_id) || 0;
+          const key = materialId > 0 && whId > 0 ? `${materialId}:${whId}` : '';
+          const opts = key ? batchOptionsByKey[key] ?? [] : [];
+          const allocs = lineBatchAllocationsFromRow(it as Record<string, unknown>, qty);
+          if (!isValidOutboundBatchAllocations(allocs, opts, qty)) {
+            const msg = t('app.kuaizhizao.warehouseOutbound.confirm.batchAllocationRequired', {
+              material,
+              qty,
+              batches: opts.map((o) => o.value).join('、') || '—',
+            });
+            messageApi.error(msg);
+            throw new Error(msg);
+          }
         }
         const dualErr = validateDualQuantityBeforeSave({
           material: (it as { material?: Material }).material ?? null,
@@ -1440,11 +1433,12 @@ const OtherOutboundPage: React.FC = () => {
         customer_number: values.customer_number || undefined,
         notes: standardValues.notes,
         attachments: normalizeDocumentAttachments(standardValues.attachments),
-        items: validItems.map((it: any) => {
+        items: validItems.flatMap((it: any) => {
           const outboundQty = Number(it.outbound_quantity) || 0;
           const unitPrice = Number(it.unit_price) || 0;
           const lineWhId = Number(it.warehouse_id) || 0;
-          return {
+          const allocs = lineBatchAllocationsFromRow(it as Record<string, unknown>, outboundQty);
+          const base = {
             material_id: it.material_id,
             material_code: it.material_code || undefined,
             material_name: it.material_name || undefined,
@@ -1458,11 +1452,24 @@ const OtherOutboundPage: React.FC = () => {
                 ? Number(it.location_id)
                 : undefined,
             location_code: it.location_code || undefined,
-            batch_number: it.batch_number || undefined,
-            outbound_quantity: outboundQty,
             unit_price: unitPrice,
-            total_amount: outboundQty * unitPrice,
           };
+          if (allocs.length > 1) {
+            return allocs.map((a) => ({
+              ...base,
+              outbound_quantity: a.quantity,
+              total_amount: a.quantity * unitPrice,
+              batch_number: a.batchNo,
+            }));
+          }
+          return [
+            {
+              ...base,
+              outbound_quantity: outboundQty,
+              total_amount: outboundQty * unitPrice,
+              batch_number: allocs[0]?.batchNo || it.batch_number || undefined,
+            },
+          ];
         }),
       });
       const recordId = Number((created as { id?: number })?.id ?? 0);
@@ -1634,6 +1641,59 @@ const OtherOutboundPage: React.FC = () => {
               : undefined
           }
           showDeleteButton
+          deleteButtonText={t('common.delete')}
+          toolBarActionsAfterBatch={[
+            <UniCapabilityBatchButton
+              key="other-outbound-confirm"
+              selectedRowKeys={selectedRowKeys}
+              selectedRecords={selectedOtherOutboundCapabilityRows}
+              capabilityKey="confirm"
+              permAllowed={canConfirmOutbound}
+              onRun={async (id) => {
+                const row = selectedOtherOutboundForBatch.find((r) => Number(r.id) === id);
+                if (!row) {
+                  throw new Error(t('app.kuaizhizao.warehouseOutbound.msg.noneConfirmable'));
+                }
+                await runOutboundHubConfirmFromRecord({
+                  t,
+                  record: { id: row.id, outbound_type: 'other_outbound' },
+                  trackingFlags,
+                });
+              }}
+              onSuccess={reloadOtherOutboundAfterCapability}
+              requireConfirm
+              labels={{
+                single: t('app.kuaizhizao.warehouseOutbound.action.confirmOutbound'),
+                batch: t('app.kuaizhizao.warehouseOutbound.action.confirmOutbound'),
+                singleConfirmTitle: t('app.kuaizhizao.warehouseOutbound.action.confirmOutbound'),
+              }}
+              icon={<CheckCircleOutlined />}
+              size="medium"
+              color="green"
+              variant="solid"
+            />,
+            <UniCapabilityBatchButton
+              key="other-outbound-withdraw"
+              selectedRowKeys={selectedRowKeys}
+              selectedRecords={selectedOtherOutboundCapabilityRows}
+              capabilityKey="withdraw"
+              permAllowed={canRevokeOutbound}
+              onRun={async (id) => {
+                await warehouseApi.otherOutbound.withdraw(String(id));
+              }}
+              onSuccess={reloadOtherOutboundAfterCapability}
+              requireConfirm
+              labels={{
+                single: t('app.kuaizhizao.warehouseOutbound.action.withdrawOutbound'),
+                batch: t('app.kuaizhizao.warehouseOutbound.action.withdrawOutbound'),
+                singleConfirmTitle: t('app.kuaizhizao.otherOutbound.msg.withdrawTitle'),
+              }}
+              icon={<RollbackOutlined />}
+              size="medium"
+              color="orange"
+              variant="solid"
+            />,
+          ]}
           rowSelectionGetCheckboxProps={(record) => ({
             disabled: !isOtherOutboundDeletable(record) && !isOtherOutboundPrintable(record),
           })}

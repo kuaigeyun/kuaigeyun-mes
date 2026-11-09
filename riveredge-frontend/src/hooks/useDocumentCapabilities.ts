@@ -980,6 +980,12 @@ export const RECEIPT_NOTICE_CAPABILITY_REASON_MESSAGES: Record<string, string> =
   'receipt_notice.notify.no_items': '收货通知单无明细，无法通知仓库',
   'receipt_notice.notify.no_warehouse': '收货通知单缺少仓库，无法通知仓库',
   'receipt_notice.notify.overdelivery': '通知数量超过采购订单未入库数量',
+  'receipt_notice.notify.not_audited': '收货通知单须审核通过后才能通知仓库',
+  'receipt_notice.submit.not_draft': '只有草稿或已驳回的收货通知单才能提交',
+  'receipt_notice.submit.no_items': '收货通知单无明细，无法提交',
+  'receipt_notice.update.submitted': '已提交的收货通知单不可编辑，请先撤销提交',
+  'receipt_notice.update.not_draft': '当前审核状态不可编辑',
+  'receipt_notice.delete.submitted': '已提交的收货通知单不可删除，请先撤销提交',
   'receipt_notice.withdraw.not_notified': '只有已通知状态的收货通知单才能撤回',
   'receipt_notice.withdraw.receipt_processing': '关联的采购入库单已在处理中，无法撤回',
 };
@@ -1209,6 +1215,18 @@ export const INBOUND_HUB_CAPABILITY_REASON_MESSAGES: Record<string, string> = {
   'inbound_hub.withdraw.not_posted': '当前状态不可撤回入库',
   'inbound_hub.withdraw.unsupported_type': '当前入库类型不支持撤回',
   'customer_material.confirm.not_pending': '只有待入库状态的代工来料单才能确认入库',
+  'purchase_receipt.confirm.not_audited': '采购入库单须审核通过后才能确认入库',
+  'purchase_receipt.submit.not_draft': '仅草稿或已驳回可提交',
+  'purchase_receipt.submit.no_items': '采购入库单无明细，无法提交',
+  'purchase_receipt.submit_review.not_allowed': '请先提交采购入库单，再提交审核',
+  'purchase_receipt.update.submitted': '已提交的采购入库单不可编辑，请先撤销提交',
+  'purchase_receipt.update.not_draft': '当前审核状态不可编辑',
+  'purchase_receipt.delete.submitted': '已提交的采购入库单不可删除，请先撤销提交',
+  'purchase_receipt.push_payment_application.not_posted': '仅已过账的采购入库可下推付款申请',
+  'purchase_receipt.push_payment_application.no_open_amount': '该入库应付无可请款余额',
+  'purchase_receipt.push_purchase_return.not_posted': '仅已入库的采购入库单可下推采购退货',
+  'purchase_receipt.push_purchase_return.no_lines': '采购入库单无可退货明细',
+  'purchase_receipt.push_purchase_return.no_returnable': '采购入库单可退数量已全部占用',
 };
 
 export function inboundHubCapabilityReasonMessage(
@@ -1230,6 +1248,15 @@ export const OUTBOUND_HUB_CAPABILITY_REASON_MESSAGES: Record<string, string> = {
   'outbound_hub.confirm.not_pending': '当前状态不可确认出库',
   'outbound_hub.confirm.pending_audit': '单据待审核，通过后方可确认出库',
   'outbound_hub.confirm.outsource_issue': '委外发料不支持在此确认',
+  'sales_delivery.confirm.not_audited':
+    '销售出库单须先提交并审核通过后才能确认出库（执行状态「待出库」不等于已审核）',
+  'sales_delivery.delete.submitted': '已提交的销售出库单不可删除，请先撤销提交',
+  'sales_delivery.update.submitted': '已提交的销售出库单不可编辑，请先撤销提交',
+  'sales_delivery.submit.no_items': '请先维护出库明细后再提交',
+  'sales_delivery.submit.not_draft': '当前审核状态不可提交',
+  'sales_delivery.submit_review.not_allowed': '请先提交单据后再提交审核',
+  'sales_delivery.withdraw_submit.not_pending': '当前状态不可撤销提交或撤回审核',
+  'sales_delivery.approve.not_pending': '仅待审核单据可审核',
   'outbound_hub.withdraw.not_posted': '当前状态不可撤回出库',
   'outbound_hub.withdraw.outsource_issue': '委外发料不支持撤回',
   'outbound_hub.withdraw.has_delivery_notice':

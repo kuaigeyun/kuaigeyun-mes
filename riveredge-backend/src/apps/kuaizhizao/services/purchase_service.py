@@ -1668,25 +1668,12 @@ class PurchaseService(AppBaseService[PurchaseOrder]):
 
             return await self.get_purchase_order_by_id(tenant_id, order_id)
 
-    async def submit_purchase_order(
+    async def _load_purchase_order_ready_to_commit(
         self,
         tenant_id: int,
         order_id: int,
-        submitted_by: int
-    ) -> PurchaseOrderResponse:
-        """
-        提交采购订单（非审核，仅改变状态为待审核）
-        
-        如果配置了采购订单审批流程，则自动启动审批流程（采购审批流程增强）。
-
-        Args:
-            tenant_id: 租户ID
-            order_id: 订单ID
-            submitted_by: 提交人ID
-
-        Returns:
-            PurchaseOrderResponse: 提交后的订单信息
-        """
+    ):
+        """提交前校验：供应商、采购类型与明细。不改状态。"""
         order = await PurchaseOrder.get_or_none(
             tenant_id=tenant_id, id=order_id, deleted_at__isnull=True
         )
@@ -1722,8 +1709,72 @@ class PurchaseService(AppBaseService[PurchaseOrder]):
             [int(it.material_id) for it in po_items],
             document_label="采购订单",
         )
+        return order
 
-        # 检查业务配置：若无需审核，则提交后直接设为已审核（考虑中小企业实情）
+    async def commit_purchase_order(
+        self,
+        tenant_id: int,
+        order_id: int,
+        submitted_by: int,
+    ) -> PurchaseOrderResponse:
+        """草稿或已驳回 → 已提交。不启动审批。"""
+        from apps.kuaizhizao.constants import is_submitted_status
+
+        order = await self._load_purchase_order_ready_to_commit(tenant_id, order_id)
+        if is_submitted_status(str(order.status or "")):
+            return await self.get_purchase_order_by_id(tenant_id, order_id)
+        await order.update_from_dict({
+            "status": DocumentStatus.SUBMITTED.value,
+            "review_status": ReviewStatus.DRAFT.value,
+            "updated_by": submitted_by,
+        }).save()
+        return await self.get_purchase_order_by_id(tenant_id, order_id)
+
+    async def submit_purchase_order_for_review(
+        self,
+        tenant_id: int,
+        order_id: int,
+        submitted_by: int,
+    ) -> PurchaseOrderResponse:
+        """已提交 → 待审核或免审确认。"""
+        from apps.kuaizhizao.constants import is_submitted_status
+
+        order = await PurchaseOrder.get_or_none(
+            tenant_id=tenant_id, id=order_id, deleted_at__isnull=True
+        )
+        if not order:
+            raise NotFoundError(f"采购订单不存在: {order_id}")
+        if not is_submitted_status(str(order.status or "")):
+            raise ValidationError("请先提交采购订单，再提交审核")
+        return await self._enter_purchase_order_review(
+            tenant_id, order, order_id, submitted_by
+        )
+
+    async def submit_purchase_order(
+        self,
+        tenant_id: int,
+        order_id: int,
+        submitted_by: int
+    ) -> PurchaseOrderResponse:
+        """
+        内部一次性提交审核（草稿直接进入待审核或免审确认）。
+
+        页面上的「提交」走 commit_purchase_order，「提交审核」走 submit_purchase_order_for_review。
+        """
+        order = await self._load_purchase_order_ready_to_commit(tenant_id, order_id)
+        return await self._enter_purchase_order_review(
+            tenant_id, order, order_id, submitted_by
+        )
+
+    async def _enter_purchase_order_review(
+        self,
+        tenant_id: int,
+        order: PurchaseOrder,
+        order_id: int,
+        submitted_by: int,
+    ) -> PurchaseOrderResponse:
+        """启动审批，或未开审核时直接确认。调用方已完成提交校验。"""
+        # 检查业务配置：若无需审核，则提交审核后直接设为已确认
         from infra.services.business_config_service import BusinessConfigService
         config_service = BusinessConfigService()
         audit_required = await config_service.check_audit_required(tenant_id, "purchase_order")
@@ -1784,10 +1835,8 @@ class PurchaseService(AppBaseService[PurchaseOrder]):
         order_id: int,
         withdrawn_by: int,
     ) -> PurchaseOrderResponse:
-        """撤回提交：待审核 → 草稿（提交人撤回，非反审核）"""
-        from core.services.approval.audit_transition import (
-            resolve_revoke_to_draft_landing_phase,
-        )
+        """已提交撤销提交回草稿；待审核撤回审核回已提交。"""
+        from apps.kuaizhizao.constants import is_submitted_status
         from core.services.approval.approval_instance_service import ApprovalInstanceService
 
         order = await PurchaseOrder.get_or_none(
@@ -1797,11 +1846,13 @@ class PurchaseService(AppBaseService[PurchaseOrder]):
             raise NotFoundError(f"采购订单不存在: {order_id}")
         assert_purchase_order_capability(order, "withdraw_submit")
 
-        audit_required = await self.business_config_service.check_audit_required(
-            tenant_id, "purchase_order"
-        )
-        # 与销售/audit_transition 一致：撤回一律落 draft，须重新提交
-        _ = resolve_revoke_to_draft_landing_phase(manual_audit_enabled=audit_required)
+        if is_submitted_status(str(order.status or "")):
+            await order.update_from_dict({
+                "status": DocumentStatus.DRAFT.value,
+                "review_status": ReviewStatus.DRAFT.value,
+                "updated_by": withdrawn_by,
+            }).save()
+            return await self.get_purchase_order_by_id(tenant_id, order_id)
 
         try:
             await ApprovalInstanceService.cancel_approval(
@@ -1814,8 +1865,8 @@ class PurchaseService(AppBaseService[PurchaseOrder]):
             logger.warning("取消采购订单审批流程失败或无需取消: {}", e)
 
         await order.update_from_dict({
-            "status": DocumentStatus.DRAFT.value,
-            "review_status": ReviewStatus.PENDING.value,
+            "status": DocumentStatus.SUBMITTED.value,
+            "review_status": ReviewStatus.DRAFT.value,
             "reviewer_id": None,
             "review_time": None,
             "review_remarks": None,
@@ -2231,6 +2282,11 @@ class PurchaseService(AppBaseService[PurchaseOrder]):
         receipt_id: Optional[int] = None
         try:
             if auto_notify:
+                await notice_svc.submit_receipt_notice(
+                    tenant_id=tenant_id,
+                    notice_id=notice_id,
+                    submitted_by=operator_id,
+                )
                 notice = await notice_svc.notify_warehouse(
                     tenant_id=tenant_id,
                     notice_id=notice_id,
@@ -2248,7 +2304,13 @@ class PurchaseService(AppBaseService[PurchaseOrder]):
             if auto_confirm and receipt_id and receipt_id > 0:
                 from apps.kuaizhizao.services.warehouse_service import PurchaseReceiptService
 
-                await PurchaseReceiptService().confirm_receipt(
+                receipt_svc = PurchaseReceiptService()
+                await receipt_svc.submit_purchase_receipt(
+                    tenant_id=tenant_id,
+                    receipt_id=receipt_id,
+                    submitted_by=operator_id,
+                )
+                await receipt_svc.confirm_receipt(
                     tenant_id=tenant_id,
                     receipt_id=receipt_id,
                     confirmed_by=operator_id,
@@ -2328,9 +2390,10 @@ class PurchaseService(AppBaseService[PurchaseOrder]):
                 raise NotFoundError(f"采购订单不存在: {order_id}")
             if landing == "pending":
                 row.status = DocumentStatus.PENDING_REVIEW.value
+                row.review_status = ReviewStatus.PENDING.value
             else:
                 row.status = DocumentStatus.DRAFT.value
-            row.review_status = ReviewStatus.PENDING.value
+                row.review_status = ReviewStatus.DRAFT.value
             row.reviewer_id = None
             row.reviewer_name = None
             row.review_time = None

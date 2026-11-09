@@ -15,7 +15,13 @@ from tortoise.functions import Count
 from tortoise.transactions import in_transaction
 
 from apps.common.base_service import AppBaseService
-from apps.kuaizhizao.constants import DocumentStatus, ReviewStatus, normalize_status, is_draft_status
+from apps.kuaizhizao.constants import (
+    DocumentStatus,
+    ReviewStatus,
+    is_draft_status,
+    is_submitted_status,
+    normalize_status,
+)
 from apps.kuaizhizao.constants.purchase_inquiry import (
     INQUIRY_ACTIVE_STATUSES,
     INQUIRY_STATUS_LABELS,
@@ -620,6 +626,8 @@ class PurchaseInquiryService(AppBaseService[PurchaseInquiry]):
         if not inquiry:
             raise NotFoundError(f"询价单不存在: {inquiry_id}")
         is_draft = inquiry.status == PurchaseInquiryStatus.DRAFT.value
+        if is_draft and is_submitted_status(str(inquiry.review_status or "")):
+            assert_purchase_inquiry_capability(inquiry, "update")
         if not is_draft:
             # 非草稿仅允许维护人工附件；系统按供应商生成的 PDF 服务端强制保留
             from apps.kuaizhizao.services.purchase_inquiry_vendor_pdf import (
@@ -809,8 +817,7 @@ class PurchaseInquiryService(AppBaseService[PurchaseInquiry]):
         )
         if not inquiry:
             raise NotFoundError(f"询价单不存在: {inquiry_id}")
-        if inquiry.status != PurchaseInquiryStatus.DRAFT.value:
-            raise BusinessLogicError("只有草稿状态的询价单可删除")
+        assert_purchase_inquiry_capability(inquiry, "delete")
         await inquiry.update_from_dict({"deleted_at": resolve_business_datetime(), "updated_by": deleted_by}).save()
 
     async def _recommend_supplier_ids(self, tenant_id: int, material_ids: List[int]) -> List[int]:
@@ -2036,13 +2043,73 @@ class PurchaseInquiryService(AppBaseService[PurchaseInquiry]):
             "purchase_orders": purchase_orders_out,
         }
 
+    async def commit_inquiry(self, tenant_id: int, inquiry_id: int, user_id: int) -> PurchaseInquiryResponse:
+        """草稿或已驳回 → 已提交。业务状态仍为草稿，不启动审批。"""
+        inquiry = await PurchaseInquiry.get_or_none(
+            tenant_id=tenant_id, id=inquiry_id, deleted_at__isnull=True
+        )
+        if not inquiry:
+            raise NotFoundError(f"询价单不存在: {inquiry_id}")
+        if is_submitted_status(str(inquiry.review_status or "")):
+            return await self.get_inquiry_by_id(tenant_id, inquiry_id)
+        assert_purchase_inquiry_capability(inquiry, "submit")
+        user_info = await self.get_user_info(user_id)
+        await inquiry.update_from_dict({
+            "review_status": DocumentStatus.SUBMITTED.value,
+            "reviewer_id": None,
+            "reviewer_name": None,
+            "review_time": None,
+            "review_remarks": None,
+            "updated_by": user_id,
+            "updated_by_name": user_info["name"],
+        }).save()
+        return await self.get_inquiry_by_id(tenant_id, inquiry_id)
+
+    async def submit_inquiry_for_review(
+        self,
+        tenant_id: int,
+        inquiry_id: int,
+        user_id: int,
+        *,
+        selected_approver_user_ids: Optional[List[int]] = None,
+        selected_approver_by_node: Optional[Dict[str, List[int]]] = None,
+    ) -> PurchaseInquiryResponse:
+        """已提交 → 待审核，或未开审核时直接审核通过。业务状态保持草稿，发布仍走 publish。"""
+        inquiry = await PurchaseInquiry.get_or_none(
+            tenant_id=tenant_id, id=inquiry_id, deleted_at__isnull=True
+        )
+        if not inquiry:
+            raise NotFoundError(f"询价单不存在: {inquiry_id}")
+        if not is_submitted_status(str(inquiry.review_status or "")):
+            raise BusinessLogicError("请先提交采购询价，再提交审核")
+        return await self._enter_inquiry_review(
+            tenant_id,
+            inquiry,
+            user_id,
+            selected_approver_user_ids=selected_approver_user_ids,
+            selected_approver_by_node=selected_approver_by_node,
+        )
+
     async def submit_inquiry(self, tenant_id: int, inquiry_id: int, user_id: int) -> PurchaseInquiryResponse:
+        """内部一次性提交审核。页面提交走 commit_inquiry。"""
         inquiry = await PurchaseInquiry.get_or_none(
             tenant_id=tenant_id, id=inquiry_id, deleted_at__isnull=True
         )
         if not inquiry:
             raise NotFoundError(f"询价单不存在: {inquiry_id}")
         assert_purchase_inquiry_capability(inquiry, "submit")
+        return await self._enter_inquiry_review(tenant_id, inquiry, user_id)
+
+    async def _enter_inquiry_review(
+        self,
+        tenant_id: int,
+        inquiry: PurchaseInquiry,
+        user_id: int,
+        *,
+        selected_approver_user_ids: Optional[List[int]] = None,
+        selected_approver_by_node: Optional[Dict[str, List[int]]] = None,
+    ) -> PurchaseInquiryResponse:
+        inquiry_id = int(inquiry.id)
         audit_required = await self.business_config_service.check_audit_required(tenant_id, "purchase_inquiry")
         user_info = await self.get_user_info(user_id)
         if not audit_required:
@@ -2067,6 +2134,8 @@ class PurchaseInquiryService(AppBaseService[PurchaseInquiry]):
                 title=f"采购询价审批: {inquiry.inquiry_code}",
                 content=f"询价单: {inquiry.inquiry_code}",
                 doc_label="采购询价",
+                selected_approver_user_ids=selected_approver_user_ids,
+                selected_approver_by_node=selected_approver_by_node,
             )
             await inquiry.update_from_dict({
                 "review_status": DocumentStatus.PENDING_REVIEW.value,
@@ -2086,17 +2155,29 @@ class PurchaseInquiryService(AppBaseService[PurchaseInquiry]):
     async def withdraw_inquiry(
         self, tenant_id: int, inquiry_id: int, user_id: int
     ) -> PurchaseInquiryResponse:
-        """撤回提交：草稿 + 待审核 → 草稿（重置审核状态，非反审核）"""
+        """已提交撤销为草稿审核态；待审核撤回为已提交。业务状态不变。"""
         inquiry = await PurchaseInquiry.get_or_none(
             tenant_id=tenant_id, id=inquiry_id, deleted_at__isnull=True
         )
         if not inquiry:
             raise NotFoundError(f"询价单不存在: {inquiry_id}")
         assert_purchase_inquiry_capability(inquiry, "withdraw_submit")
+        user_info = await self.get_user_info(user_id)
+        if is_submitted_status(str(inquiry.review_status or "")):
+            await inquiry.update_from_dict({
+                "review_status": DocumentStatus.DRAFT.value,
+                "reviewer_id": None,
+                "reviewer_name": None,
+                "review_time": None,
+                "review_remarks": None,
+                "updated_by": user_id,
+                "updated_by_name": user_info["name"],
+            }).save()
+            return await self.get_inquiry_by_id(tenant_id, inquiry_id)
+
+        from core.services.approval.approval_instance_service import ApprovalInstanceService
 
         try:
-            from core.services.approval.approval_instance_service import ApprovalInstanceService
-
             await ApprovalInstanceService.cancel_approval(
                 tenant_id=tenant_id,
                 entity_type="purchase_inquiry",
@@ -2104,16 +2185,17 @@ class PurchaseInquiryService(AppBaseService[PurchaseInquiry]):
                 operator_id=user_id,
             )
         except Exception as e:
-            logger.warning("取消询价单审批流程失败或无需取消: {}", e)
+            logger.exception("取消询价单审批流程失败 inquiry_id={}: {}", inquiry_id, e)
+            raise BusinessLogicError("撤回失败：无法取消审批流程，请重试") from e
 
         await inquiry.update_from_dict({
-            "review_status": DocumentStatus.DRAFT.value,
+            "review_status": DocumentStatus.SUBMITTED.value,
             "reviewer_id": None,
             "reviewer_name": None,
             "review_time": None,
             "review_remarks": None,
             "updated_by": user_id,
-            "updated_by_name": (await self.get_user_info(user_id))["name"],
+            "updated_by_name": user_info["name"],
         }).save()
         return await self.get_inquiry_by_id(tenant_id, inquiry_id)
 
@@ -2222,7 +2304,7 @@ class PurchaseInquiryService(AppBaseService[PurchaseInquiry]):
         )
         _ = resolve_revoke_to_draft_landing_phase(manual_audit_enabled=audit_required)
         await inquiry.update_from_dict({
-            "review_status": "",
+            "review_status": DocumentStatus.DRAFT.value,
             "reviewer_id": None,
             "reviewer_name": None,
             "review_time": None,

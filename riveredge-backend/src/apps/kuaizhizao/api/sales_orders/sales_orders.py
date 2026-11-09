@@ -1090,12 +1090,12 @@ async def submit_sales_order(
     tenant_id: int = Depends(get_current_tenant),
 ):
     """
-    提交销售订单
-    
-    将销售订单状态从"草稿"改为"已提交"，进入审核流程。
+    提交销售订单（草稿或已驳回 → 已提交）。
+
+    页面「提交」走本接口；「提交审核」另走 uni-audit submit_review。
     """
     try:
-        result = await sales_order_service.submit_sales_order(
+        result = await sales_order_service.commit_sales_order(
             tenant_id=tenant_id,
             sales_order_id=sales_order_id,
             submitted_by=current_user.id

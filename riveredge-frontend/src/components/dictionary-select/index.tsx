@@ -12,6 +12,7 @@ import { useTranslation } from 'react-i18next';
 import { Input, Form, App, Col } from 'antd';
 import { ProForm, ProFormSelect } from '@ant-design/pro-components';
 import { UniDropdown, QuickCreateModal } from '../uni-dropdown';
+import { EMPTY_VALUE_PLACEHOLDER } from '../../utils/format';
 import { useProFormReadonlyMode } from '../../utils/proFormReadonly';
 import { createDictionaryItem } from '../../services/dataDictionary';
 import {
@@ -361,7 +362,7 @@ export const DictionarySelect: React.FC<DictionarySelectProps> = ({
 
   if (isReadonlyMode && noStyle) {
     const selected = resolveSelectedValues(value, multiple);
-    if (!selected.length) return <span>-</span>;
+    if (!selected.length) return <span>{EMPTY_VALUE_PLACEHOLDER}</span>;
     const labels = selected.map(
       (strVal) =>
         options.find((o) => o.value === strVal)?.label ??

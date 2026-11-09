@@ -26,7 +26,7 @@ import { App, Button, Modal, Row, Col, Descriptions, Typography, Empty, Spin, th
 import { StatusTag } from '../../../../../constants/statusBadges';
 import { resolveDocumentStatusTagColor } from '../../../../../constants/documentStatusColors';
 import { PlusOutlined } from '@ant-design/icons';
-import { EditOutlined, DeleteOutlined, EyeOutlined } from '@ant-design/icons';
+import { EditOutlined, EyeOutlined } from '@ant-design/icons';
 import DocumentAttachmentsField from '../../../components/DocumentAttachmentsField';
 import LineAttachmentsUpload from '../../../components/LineAttachmentsUpload';
 import { mapAttachmentsToUploadList, normalizeDocumentAttachments } from '../../../utils/documentAttachments';
@@ -62,7 +62,6 @@ import {
 } from '../../../utils/equipmentListCore';
 import { useNewShortcut } from '../../../../../hooks/useNewShortcut';
 import { withSingleNewShortcutHint } from '../../../../../utils/globalNewShortcut';
-import { ActionConfirmPopconfirm } from '../../../../../components/action-confirm';
 import { buildDocumentListHelpViewConfig, DOCUMENT_LIST_HELP_KEYS } from '../../../../../components/page-help-wiki';
 import { UniUserSelect } from '../../../../../components/uni-user-select';
 import { useCurrentUser } from '../../../../../hooks/useCurrentUser';
@@ -683,23 +682,6 @@ const MaintenancePlansPage: React.FC = () => {
       >
         {t('common.edit')}
       </Button>,
-      <ActionConfirmPopconfirm
-        key="del"
-        title={t(`${P}.deleteTitle`)}
-        description={t(`${P}.deleteContent`, { name: record.plan_name })}
-        onConfirm={() => record.uuid && void handleDelete([record.uuid])}
-      >
-        <Button
-          {...rowActionKind('delete')}
-          type="link"
-          size="small"
-          danger
-          icon={<DeleteOutlined />}
-          onClick={(e) => e.stopPropagation()}
-        >
-          {t('common.delete')}
-        </Button>
-      </ActionConfirmPopconfirm>,
     ];
     if (record.status && EXECUTABLE_PLAN_STATUSES.has(record.status)) {
       nodes.push(
@@ -938,6 +920,7 @@ const MaintenancePlansPage: React.FC = () => {
             style: { cursor: 'pointer' },
           })}
           showDeleteButton={true}
+          deleteButtonText={t('common.delete')}
           deleteConfirmTitle={t(`${P}.batchDeleteTitle`)}
           deleteConfirmDescription={(count) => t(`${P}.batchDeleteContent`, { count: count })}
           

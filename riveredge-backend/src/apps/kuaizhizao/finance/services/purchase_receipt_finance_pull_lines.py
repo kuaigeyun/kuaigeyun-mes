@@ -129,6 +129,7 @@ async def _purchase_receipt_line_gross_by_item_id(
                 receipt=receipt,
                 purchase_order_item_id=poi_id,
                 poi_by_id=poi_by_id,
+                receipt_line=item,
             )
             if receipt is not None
             else Decimal("0")
@@ -182,6 +183,7 @@ async def build_purchase_receipt_finance_detail_lines(
                 receipt=receipt,
                 purchase_order_item_id=poi_id,
                 poi_by_id=poi_by_id,
+                receipt_line=item,
             )
             if receipt is not None
             else Decimal("0")
@@ -472,6 +474,7 @@ async def build_invoice_detail_lines_from_payable(
                 receipt=receipt,
                 purchase_order_item_id=poi_id,
                 poi_by_id=poi_by_id,
+                receipt_line=item,
             )
             if receipt is not None
             else Decimal("0")

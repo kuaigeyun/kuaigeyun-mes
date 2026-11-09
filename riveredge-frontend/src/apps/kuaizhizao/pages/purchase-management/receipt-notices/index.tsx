@@ -40,7 +40,17 @@ import { PlusOutlined, SendOutlined, AppstoreAddOutlined, ImportOutlined, DownOu
 import dayjs from 'dayjs';
 import { UniTable, readPersistedUniTableViewType } from '../../../../../components/uni-table';
 import { buildDocumentListHelpViewConfig, DOCUMENT_LIST_HELP_KEYS } from '../../../../../components/page-help-wiki';
-import { UniCapabilityBatchButton } from '../../../../../components/uni-batch';
+import {
+  UniBatchMenuButton,
+  UniCapabilityBatchButton,
+  pickCapability,
+  runCapabilityBatchLoop,
+  useAuditBatchRunner,
+  withDocumentSubmitCombinedItem,
+  type UniBatchMenuItem,
+} from '../../../../../components/uni-batch';
+import { isPendingReviewStatus } from '../../../constants/documentStatus';
+import { UniWorkflowActions } from '../../../../../components/uni-workflow-actions';
 import {
   UniTableStackedPrimaryCell,
   UNI_TABLE_STACKED_PRIMARY_COLUMN_DEFAULTS,
@@ -83,6 +93,7 @@ import {
   usePurchaseDepartmentOptions,
 } from '../shared/PurchaseDepartmentFormField';
 import { useResourcePermissions } from '../../../../../hooks/useResourcePermissions';
+import { useAuditRequired } from '../../../../../hooks/useAuditRequired';
 import {
   receiptNoticeBatchNotifyAllowed,
   receiptNoticeBatchWithdrawAllowed,
@@ -140,13 +151,6 @@ import { formatBusinessDateOnly, formatDateTime, formatQuantity, formatPrice, fo
 import { QuantityWithUnitDisplay, buildDocumentLineDualQuantityFormColumns } from '../../../../../components/quantity-with-unit';
 import { pickDocumentLineDualQuantityFields } from '../../../../../utils/materialDualQuantity';
 import { withSingleNewShortcutHint } from '../../../../../utils/globalNewShortcut';
-import { useCustomFields } from '../../../../../hooks/useCustomFields';
-import { useCustomFieldsForList } from '../../../../../hooks/useCustomFieldsForList';
-import {
-  CustomFieldsFormSection,
-  CustomFieldsDetailSection,
-  hasCustomFieldsDetailContent,
-} from '../../../../../components/custom-fields';
 interface ReceiptNoticeDetail extends ReceiptNotice {
   items?: { id?: number; material_code: string; material_name: string; material_unit: string; notice_quantity: number; unit_price?: number; total_amount?: number }[];
 }
@@ -185,7 +189,6 @@ const RN_STAT_SPARK_4 = [18, 20, 22, 24, 26, 28, 30];
 const RN_DETAIL_ITEMS_MIN_WIDTH = 960;
 
 const RECEIPT_NOTICE_RESOURCE = 'kuaizhizao:receipt-notice';
-const RECEIPT_NOTICE_CUSTOM_FIELD_TABLE = 'apps_kuaizhizao_receipt_notices';
 
 const ReceiptNoticesPage: React.FC = () => {
   const { t, i18n } = useTranslation();
@@ -297,31 +300,12 @@ const ReceiptNoticesPage: React.FC = () => {
   const [createModalVisible, setCreateModalVisible] = useState(false);
   const [editModalVisible, setEditModalVisible] = useState(false);
   const [editingId, setEditingId] = useState<number | null>(null);
+  const [editingBusinessStatus, setEditingBusinessStatus] = useState('待收货');
+  const [editingReviewStatus, setEditingReviewStatus] = useState('草稿');
+  const [pendingCreateFormValues, setPendingCreateFormValues] = useState<Record<string, any> | null>(null);
+  const createCommitAfterSaveRef = useRef(false);
+  const editCommitAfterSaveRef = useRef(false);
   const [selectedRowKeys, setSelectedRowKeys] = useState<React.Key[]>([]);
-
-  const {
-    customFields: receiptNoticeFormCustomFields,
-    customFieldValues: receiptNoticeFormCustomFieldValues,
-    loadFieldValues: loadReceiptNoticeFormFieldValues,
-    extractFormValues: extractReceiptNoticeFormValues,
-    saveCustomFieldValues: saveReceiptNoticeCustomFieldValues,
-    resetFieldValues: resetReceiptNoticeFormFieldValues,
-  } = useCustomFields({
-    tableName: RECEIPT_NOTICE_CUSTOM_FIELD_TABLE,
-    loadWhenOpen: true,
-    open: createModalVisible || editModalVisible,
-  });
-  const {
-    customFields: receiptNoticeListCustomFields,
-    generateCustomFieldColumns: generateReceiptNoticeCustomFieldColumns,
-    enrichRecordsWithCustomFields: enrichReceiptNoticeRecordsWithCustomFields,
-    customFieldValues: receiptNoticeDetailCustomFieldValues,
-    loadFieldValuesForDetail: loadReceiptNoticeFieldValuesForDetail,
-    resetDetailFieldValues: resetReceiptNoticeDetailFieldValues,
-  } = useCustomFieldsForList<ReceiptNotice>({
-    tableName: RECEIPT_NOTICE_CUSTOM_FIELD_TABLE,
-  });
-  const receiptNoticeCustomFieldColumns = generateReceiptNoticeCustomFieldColumns();
 
   const selectedNoticesForBatch = useMemo(
     () =>
@@ -337,6 +321,180 @@ const ReceiptNoticesPage: React.FC = () => {
     if (!Number.isFinite(id) || id <= 0) return null;
     return tableRowsRef.current.find((row) => row.id === id) ?? null;
   }, [selectedRowKeys]);
+
+  const receiptNoticeToolbarAuditMenus = useMemo(() => {
+    const rows = selectedNoticesForBatch;
+    const reload = () => {
+      setSelectedRowKeys([]);
+      setStatsVersion((v) => v + 1);
+      invalidateMenuBadgeCounts();
+      actionRef.current?.reload();
+    };
+    const reviewOf = (row: ReceiptNotice) => String(row.review_status || '').trim();
+    const allowed = (row: ReceiptNotice, key: string) => pickCapability(row, key)?.allowed === true;
+    const run = (
+      keys: React.Key[],
+      records: ReceiptNotice[],
+      capabilityKey: string,
+      permAllowed: boolean,
+      onRun: (id: number) => Promise<unknown>,
+      notAllowedMessage?: string,
+    ) =>
+      runCapabilityBatchLoop({
+        keys,
+        records,
+        capabilityKey,
+        permAllowed,
+        notAllowedMessage,
+        onRun,
+        onSuccess: reload,
+        message: messageApi,
+        t,
+      });
+    const submitRows = rows.filter((row) => allowed(row, 'submit'));
+    const committedRows = rows.filter(
+      (row) => reviewOf(row) === 'SUBMITTED' && allowed(row, 'withdraw_submit'),
+    );
+    const pendingRows = rows.filter((row) => {
+      const review = reviewOf(row);
+      return review !== 'SUBMITTED' && isPendingReviewStatus(review) && allowed(row, 'withdraw_submit');
+    });
+    const reviewRows = rows.filter((row) => allowed(row, 'submit_review'));
+    const approveRows = rows.filter(
+      (row) => reviewOf(row) !== 'SUBMITTED' && isPendingReviewStatus(reviewOf(row)) && allowed(row, 'approve'),
+    );
+    const revokeRows = rows.filter((row) => allowed(row, 'revoke_approval'));
+    const canSubmit = receiptNoticePerms.canAction?.('submit') ?? false;
+    const canApprove = receiptNoticePerms.canAction?.('approve') ?? false;
+    const canRevoke = receiptNoticePerms.canAction?.('revoke') ?? false;
+    const hasSelection = rows.length > 0;
+    const submitDisabled = hasSelection && !(canSubmit && submitRows.length > 0);
+    const submitItems: UniBatchMenuItem[] = withDocumentSubmitCombinedItem(
+      [
+        {
+          key: 'submit',
+          label: t('common.submit'),
+          disabled: submitDisabled,
+          onClick: (keys) => run(keys, submitRows, 'submit', canSubmit, (id) => receiptNoticeApi.commit(id)),
+        },
+        {
+          key: 'withdraw-submit',
+          label: t('app.kuaizhizao.receiptNotice.toolbar.withdrawSubmit'),
+          disabled: hasSelection && committedRows.length === 0,
+          onClick: (keys) =>
+            run(keys, committedRows, 'withdraw_submit', canSubmit, (id) => receiptNoticeApi.withdrawSubmit(id)),
+        },
+        {
+          key: 'submit-review',
+          label: t('app.kuaizhizao.receiptNotice.toolbar.submitReview'),
+          disabled: hasSelection && !(canSubmit && reviewRows.length > 0),
+          onClick: (keys) =>
+            run(
+              keys,
+              reviewRows,
+              'submit_review',
+              canSubmit,
+              (id) => receiptNoticeApi.submitForReview(id),
+              t('app.kuaizhizao.receiptNotice.toolbar.submitReviewNotAllowed'),
+            ),
+        },
+      ],
+      {
+        t,
+        message: messageApi,
+        disabled: submitDisabled,
+        commitRecords: submitRows,
+        permAllowed: canSubmit,
+        commit: (id) => receiptNoticeApi.commit(id),
+        submitReview: (id) => receiptNoticeApi.submitForReview(id),
+        onSuccess: reload,
+      },
+    );
+    const auditItems: UniBatchMenuItem[] = [
+      {
+        key: 'approve',
+        label: t('common.audit'),
+        disabled: hasSelection && !(canApprove && approveRows.length > 0),
+        onClick: (keys) => run(keys, approveRows, 'approve', canApprove, (id) => receiptNoticeApi.approve(id)),
+      },
+      {
+        key: 'withdraw-review',
+        label: t('app.kuaizhizao.receiptNotice.toolbar.withdrawReview'),
+        disabled: hasSelection && pendingRows.length === 0,
+        onClick: (keys) =>
+          run(keys, pendingRows, 'withdraw_submit', canApprove, (id) => receiptNoticeApi.withdrawSubmit(id)),
+      },
+      {
+        key: 'revoke',
+        label: t('app.kuaizhizao.receiptNotice.toolbar.revoke'),
+        disabled: hasSelection && !(canRevoke && revokeRows.length > 0),
+        onClick: (keys) =>
+          run(keys, revokeRows, 'revoke_approval', canRevoke, (id) => receiptNoticeApi.revokeApproval(id)),
+      },
+    ];
+    return { submitItems, auditItems };
+  }, [invalidateMenuBadgeCounts, messageApi, receiptNoticePerms, selectedNoticesForBatch, t]);
+
+  const handleCopySelectedReceiptNotice = useCallback(async () => {
+    if (selectedNoticesForBatch.length !== 1 || !selectedNoticesForBatch[0]?.id) {
+      messageApi.warning(t('app.kuaizhizao.receiptNotice.selectToCopy'));
+      return;
+    }
+    try {
+      const detail = (await receiptNoticeApi.get(String(selectedNoticesForBatch[0].id))) as ReceiptNotice & {
+        items?: Array<Record<string, unknown>>;
+      };
+      let noticeCode = '';
+      let ruleCode = getPageRuleCode('kuaizhizao-receipt-notice');
+      let autoGenerate = isAutoGenerateEnabled('kuaizhizao-receipt-notice');
+      try {
+        const pageConfig = await getCodeRulePageConfig('kuaizhizao-receipt-notice');
+        if (pageConfig?.ruleCode) {
+          ruleCode = pageConfig.ruleCode;
+          autoGenerate = !!pageConfig.autoGenerate;
+        }
+      } catch {
+        /* 编号规则读取失败时仍打开复制表单，编码留空由保存时再生成 */
+      }
+      if (autoGenerate && ruleCode) {
+        setEffectiveRuleCode(ruleCode);
+        const preview = await testGenerateCode({ rule_code: ruleCode });
+        noticeCode = preview.code ?? '';
+        setPreviewCode(noticeCode || null);
+      }
+      const items = Array.isArray(detail.items) ? detail.items : [];
+      setPendingCreateFormValues({
+        notice_code: noticeCode,
+        purchase_order_id: detail.purchase_order_id,
+        purchase_order_code: detail.purchase_order_code,
+        supplier_id: detail.supplier_id,
+        supplier_name: detail.supplier_name,
+        supplier_contact: detail.supplier_contact,
+        supplier_phone: detail.supplier_phone,
+        department_id: detail.department_id ?? undefined,
+        department_name: detail.department_name ?? undefined,
+        warehouse_id: detail.warehouse_id,
+        warehouse_name: detail.warehouse_name,
+        planned_receipt_date: dayjs(),
+        notes: detail.notes,
+        items: items.length
+          ? items.map((it) => ({
+              material_id: it.material_id,
+              material_code: it.material_code || '',
+              material_name: it.material_name || '',
+              material_unit: it.material_unit || defaultUnit,
+              notice_quantity: Number(it.notice_quantity) || 0,
+              unit_price: Number(it.unit_price) || 0,
+              purchase_order_item_id: it.purchase_order_item_id,
+            }))
+          : [defaultReceiptItem],
+      });
+      setEditingId(null);
+      setCreateModalVisible(true);
+    } catch (error: unknown) {
+      messageApi.error(getApiErrorMessage(error, t('app.kuaizhizao.shipmentNotice.loadDetailFailed')));
+    }
+  }, [messageApi, selectedNoticesForBatch, t]);
 
   const canPushPurchaseReceiptToolbar = !!selectedNoticeForToolbar
     && selectedNoticeForToolbar.capabilities?.withdraw?.allowed === true
@@ -431,9 +589,6 @@ const ReceiptNoticesPage: React.FC = () => {
       setNoticeDetail(detail as ReceiptNoticeDetail);
       setDetailDrawerVisible(true);
       setRnTrackingRefreshKey((k) => k + 1);
-      if (detail?.id != null) {
-        await loadReceiptNoticeFieldValuesForDetail(detail.id);
-      }
     } catch {
       messageApi.error(t('app.kuaizhizao.receiptNotice.detailFailed'));
     }
@@ -493,6 +648,8 @@ const ReceiptNoticesPage: React.FC = () => {
         items: itemsForm.length ? itemsForm : [defaultReceiptItem],
       });
       setEditingId(record.id!);
+      setEditingBusinessStatus(String(detail.status || '待收货'));
+      setEditingReviewStatus(String(detail.review_status || '草稿'));
       setEditModalVisible(true);
     } catch {
       messageApi.error(t('app.kuaizhizao.shipmentNotice.loadDetailFailed'));
@@ -817,7 +974,6 @@ const ReceiptNoticesPage: React.FC = () => {
           <ListUniLifecycleCell lifecycle={getReceiptNoticeLifecycle(record as unknown as Record<string, unknown>, t)} />
         ),
       },
-      ...receiptNoticeCustomFieldColumns,
       {
         title: t('common.actions'),
         key: 'option',
@@ -868,21 +1024,6 @@ const ReceiptNoticesPage: React.FC = () => {
               </Button>
             );
           }
-          if (record.capabilities?.delete?.allowed === true) {
-            parts.push(
-              <Button {...rowActionKind('delete')}
-                key="del"
-                type="link"
-                size="small"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  handleDelete(record);
-                }}
-              >
-                {t('common.delete')}
-              </Button>
-            );
-          }
           if (record.capabilities?.withdraw?.allowed === true) {
             parts.push(
               <Button {...rowActionKind('revoke')}
@@ -917,7 +1058,7 @@ const ReceiptNoticesPage: React.FC = () => {
         },
       },
     ], SALES_DOC_LIST_FIELD_RANK),
-    [handleDelete, handleDetail, handleEdit, handleNotify, handleWithdraw, navigate, receiptNoticeCustomFieldColumns, receiptNoticeLifecycleValueEnum, receiptNoticeSupplierSearchOptions, t, i18n.language],
+    [handleDelete, handleDetail, handleEdit, handleNotify, handleWithdraw, navigate, receiptNoticeLifecycleValueEnum, receiptNoticeSupplierSearchOptions, t, i18n.language],
   );
 
   const detailTableColumns: ProColumns<ReceiptNoticeItemRow>[] = useMemo(
@@ -1367,21 +1508,17 @@ const ReceiptNoticesPage: React.FC = () => {
   );
 
   const handleCreateSubmit = async (values: any) => {
-    const { customData, standardValues } = extractReceiptNoticeFormValues(
-      values,
-      createFormRef.current ?? undefined,
-    );
-    const validItems = (standardValues.items ?? []).filter((it: any) => it.material_id && (Number(it.notice_quantity) || 0) > 0);
+    const validItems = (values.items ?? []).filter((it: any) => it.material_id && (Number(it.notice_quantity) || 0) > 0);
     if (!validItems.length) {
       messageApi.error(t('app.kuaizhizao.shipmentNotice.itemsRequired'));
       throw new Error(t('app.kuaizhizao.shipmentNotice.itemsRequired'));
     }
-    if (!standardValues.purchase_order_id || !standardValues.purchase_order_code) {
+    if (!values.purchase_order_id || !values.purchase_order_code) {
       messageApi.error(t('app.kuaizhizao.receiptNotice.selectPurchaseOrder'));
       throw new Error(t('app.kuaizhizao.receiptNotice.selectPurchaseOrder'));
     }
-    const supplier = purchaseOrderList.find((o: any) => (o.id ?? o.purchase_order_id) === standardValues.purchase_order_id) || {};
-    let noticeCode = standardValues.notice_code;
+    const supplier = purchaseOrderList.find((o: any) => (o.id ?? o.purchase_order_id) === values.purchase_order_id) || {};
+    let noticeCode = values.notice_code;
     const ruleCodeToUse = effectiveRuleCode || getPageRuleCode('kuaizhizao-receipt-notice');
     if (
       ruleCodeToUse &&
@@ -1395,25 +1532,27 @@ const ReceiptNoticesPage: React.FC = () => {
         window.console.warn(t('app.kuaizhizao.receiptNotice.codeGenerateFailed'), e);
       }
     }
+    const shouldCommit = createCommitAfterSaveRef.current;
+    createCommitAfterSaveRef.current = false;
     try {
-      const created = await receiptNoticeApi.create({
+      const created = (await receiptNoticeApi.create({
         notice_code: noticeCode || undefined,
-        purchase_order_id: standardValues.purchase_order_id,
-        purchase_order_code: standardValues.purchase_order_code,
-        supplier_id: standardValues.supplier_id ?? supplier.supplier_id,
-        supplier_name: standardValues.supplier_name ?? supplier.supplier_name,
-        supplier_contact: standardValues.supplier_contact,
-        supplier_phone: standardValues.supplier_phone,
+        purchase_order_id: values.purchase_order_id,
+        purchase_order_code: values.purchase_order_code,
+        supplier_id: values.supplier_id ?? supplier.supplier_id,
+        supplier_name: values.supplier_name ?? supplier.supplier_name,
+        supplier_contact: values.supplier_contact,
+        supplier_phone: values.supplier_phone,
         ...resolvePurchaseDepartmentPayload(
-          standardValues.department_id,
+          values.department_id,
           resolveDepartmentName,
-          standardValues.department_name,
+          values.department_name,
         ),
-        warehouse_id: standardValues.warehouse_id,
-        warehouse_name: standardValues.warehouse_name,
-        planned_receipt_date: standardValues.planned_receipt_date ? formatDateTime(standardValues.planned_receipt_date, 'YYYY-MM-DD') : undefined,
-        notes: standardValues.notes,
-        attachments: normalizeDocumentAttachments(standardValues.attachments),
+        warehouse_id: values.warehouse_id,
+        warehouse_name: values.warehouse_name,
+        planned_receipt_date: values.planned_receipt_date ? formatDateTime(values.planned_receipt_date, 'YYYY-MM-DD') : undefined,
+        notes: values.notes,
+        attachments: normalizeDocumentAttachments(values.attachments),
         items: validItems.map((it: any) => ({
           material_id: it.material_id,
           material_code: it.material_code,
@@ -1423,18 +1562,47 @@ const ReceiptNoticesPage: React.FC = () => {
           notice_quantity: Number(it.notice_quantity) || 0,
           unit_price: it.unit_price || 0,
         })),
-      });
-      const noticeId = (created as ReceiptNotice)?.id;
-      if (noticeId != null) {
-        try {
-          await saveReceiptNoticeCustomFieldValues(noticeId, customData);
-        } catch {
-          messageApi.error(t('app.kuaizhizao.quality.common.messages.inspectCustomFieldsSaveFailed'));
+      })) as { id?: number };
+      const savedId = created?.id;
+      if (shouldCommit) {
+        if (savedId == null) {
+          messageApi.error(t('common.operationFailed'));
+          return;
         }
+        try {
+          await receiptNoticeApi.commit(savedId);
+        } catch (error: unknown) {
+          setEditingId(savedId);
+          setEditingBusinessStatus('待收货');
+          setEditingReviewStatus('草稿');
+          setPendingEditFormValues({
+            purchase_order_id: values.purchase_order_id,
+            purchase_order_code: values.purchase_order_code,
+            supplier_id: values.supplier_id,
+            supplier_name: values.supplier_name,
+            supplier_contact: values.supplier_contact,
+            supplier_phone: values.supplier_phone,
+            department_id: values.department_id,
+            department_name: values.department_name,
+            warehouse_id: values.warehouse_id,
+            warehouse_name: values.warehouse_name,
+            planned_receipt_date: values.planned_receipt_date,
+            notes: values.notes,
+            attachments: normalizeDocumentAttachments(values.attachments),
+            items: validItems,
+          });
+          setCreateModalVisible(false);
+          setEditModalVisible(true);
+          messageApi.error(getApiErrorMessage(error, t('common.operationFailed')));
+          setStatsVersion((v) => v + 1);
+          actionRef.current?.reload();
+          return;
+        }
+        messageApi.success(t('app.kuaizhizao.receiptNotice.committed'));
+      } else {
+        messageApi.success(t('common.createSuccess'));
       }
-      messageApi.success(t('common.createSuccess'));
       setCreateModalVisible(false);
-      resetReceiptNoticeFormFieldValues();
       setEffectiveRuleCode(null);
       setStatsVersion((v) => v + 1);
       invalidateMenuBadgeCounts();
@@ -1448,37 +1616,39 @@ const ReceiptNoticesPage: React.FC = () => {
 
   const handleEditSubmit = async (values: any) => {
     if (!editingId) return;
-    const { customData, standardValues } = extractReceiptNoticeFormValues(
-      values,
-      editFormRef.current ?? undefined,
-    );
+    const shouldCommit = editCommitAfterSaveRef.current;
+    editCommitAfterSaveRef.current = false;
     try {
       await receiptNoticeApi.update(editingId.toString(), {
-        supplier_contact: standardValues.supplier_contact,
-        supplier_phone: standardValues.supplier_phone,
+        supplier_contact: values.supplier_contact,
+        supplier_phone: values.supplier_phone,
         ...resolvePurchaseDepartmentPayload(
-          standardValues.department_id,
+          values.department_id,
           resolveDepartmentName,
-          standardValues.department_name,
+          values.department_name,
         ),
-        warehouse_id: standardValues.warehouse_id,
-        warehouse_name: standardValues.warehouse_name,
-        planned_receipt_date: standardValues.planned_receipt_date ? formatDateTime(standardValues.planned_receipt_date, 'YYYY-MM-DD') : undefined,
-        notes: standardValues.notes,
-        attachments: normalizeDocumentAttachments(standardValues.attachments),
+        warehouse_id: values.warehouse_id,
+        warehouse_name: values.warehouse_name,
+        planned_receipt_date: values.planned_receipt_date ? formatDateTime(values.planned_receipt_date, 'YYYY-MM-DD') : undefined,
+        notes: values.notes,
+        attachments: normalizeDocumentAttachments(values.attachments),
       });
-      try {
-        await saveReceiptNoticeCustomFieldValues(editingId, customData);
-      } catch {
-        messageApi.error(t('app.kuaizhizao.quality.common.messages.inspectCustomFieldsSaveFailed'));
+      if (shouldCommit) {
+        try {
+          await receiptNoticeApi.commit(editingId);
+        } catch (error: unknown) {
+          messageApi.error(getApiErrorMessage(error, t('common.operationFailed')));
+          actionRef.current?.reload();
+          return;
+        }
+        messageApi.success(t('app.kuaizhizao.receiptNotice.committed'));
+      } else {
+        messageApi.success(t('common.updateSuccess'));
       }
-      messageApi.success(t('common.updateSuccess'));
       setEditModalVisible(false);
-      resetReceiptNoticeFormFieldValues();
       if (noticeDetail?.id === editingId) {
         const fresh = await receiptNoticeApi.get(editingId.toString());
         setNoticeDetail(fresh as ReceiptNoticeDetail);
-        await loadReceiptNoticeFieldValuesForDetail(editingId);
       }
       invalidateMenuBadgeCounts();
 
@@ -1622,11 +1792,6 @@ const ReceiptNoticesPage: React.FC = () => {
         }}
       />
       <ProFormTextArea name="notes" label={t('common.remark')} placeholder={t('common.remark')} fieldProps={{ rows: 2 }} colProps={{ span: 24 }} />
-      <CustomFieldsFormSection
-        customFields={receiptNoticeFormCustomFields}
-        customFieldValues={receiptNoticeFormCustomFieldValues}
-        gridColumns={2}
-      />
       <DocumentAttachmentsField category="receipt_notice_attachments" />
     </>
   );
@@ -1687,11 +1852,6 @@ const ReceiptNoticesPage: React.FC = () => {
         </AntForm.Item>
       </div>
       <ProFormTextArea name="notes" label={t('common.remark')} placeholder={t('common.remark')} fieldProps={{ rows: 2 }} colProps={{ span: 24 }} />
-      <CustomFieldsFormSection
-        customFields={receiptNoticeFormCustomFields}
-        customFieldValues={receiptNoticeFormCustomFieldValues}
-        gridColumns={2}
-      />
       <DocumentAttachmentsField category="receipt_notice_attachments" />
     </>
   );
@@ -1766,15 +1926,24 @@ const ReceiptNoticesPage: React.FC = () => {
               createIcon={<PlusOutlined />}
               createLabel={createButtonLabel}
               onCreate={handleCreate}
-              menuItems={buildKuaizhizaoPullCreateMenuItems(t, [
-                {
-                  key: 'pull-from-purchase-order',
-                  actionKey: 'receipt_notice.pull_from_purchase_order',
-                  onClick: () => {
-                    pullFromPurchaseOrderQuery.openModal();
+              menuItems={[
+                ...buildKuaizhizaoPullCreateMenuItems(t, [
+                  {
+                    key: 'pull-from-purchase-order',
+                    actionKey: 'receipt_notice.pull_from_purchase_order',
+                    onClick: () => {
+                      pullFromPurchaseOrderQuery.openModal();
+                    },
                   },
+                ]),
+                { type: 'divider' as const, key: 'copy-selected-divider' },
+                {
+                  key: 'copy-selected',
+                  label: t('app.kuaizhizao.receiptNotice.copySelectedCreate'),
+                  disabled: selectedNoticesForBatch.length !== 1,
+                  onClick: () => void handleCopySelectedReceiptNotice(),
                 },
-              ])}
+              ]}
             />,
             <UniPushToolbarButton
               key={`receipt-notice-push-${selectedNoticeForToolbar?.id ?? 'none'}`}
@@ -1788,11 +1957,24 @@ const ReceiptNoticesPage: React.FC = () => {
               }
               pushTargets={{ 'push-purchase-receipt': 'purchase_receipt' }}
             />,
+            <UniBatchMenuButton
+              key="receipt-notice-submit"
+              selectedRowKeys={selectedRowKeys}
+              menuItems={receiptNoticeToolbarAuditMenus.submitItems}
+              buttonText={t('common.submit')}
+            />,
+            <UniBatchMenuButton
+              key="receipt-notice-audit"
+              selectedRowKeys={selectedRowKeys}
+              menuItems={receiptNoticeToolbarAuditMenus.auditItems}
+              buttonText={t('components.uniAction.audit')}
+            />,
           ]}
           enableRowSelection={viewTypeState !== 'detailTable'}
           selectedRowKeys={selectedRowKeys}
           onRowSelectionChange={setSelectedRowKeys}
           showDeleteButton
+          deleteButtonText={t('common.delete')}
           onDelete={handleBatchDelete}
           deleteConfirmTitle={(count) => t('app.kuaizhizao.receiptNotice.confirmBatchDelete', { count })}
           toolBarActionsAfterBatch={[
@@ -1860,8 +2042,7 @@ const ReceiptNoticesPage: React.FC = () => {
                 searchFormValues,
               ) as ReceiptNoticeListParams;
               const response = await receiptNoticeApi.list(apiParams);
-              const rawNotices = response?.data ?? [];
-              const notices = await enrichReceiptNoticeRecordsWithCustomFields(rawNotices);
+              const notices = response?.data ?? [];
               const total = response?.total ?? notices.length;
               // 行缓存唯一真源：onTableDataChange（prefetch 会走本 request，禁止在此覆盖）
               if (dataViewModeRef.current === 'order') {
@@ -1977,12 +2158,30 @@ const ReceiptNoticesPage: React.FC = () => {
         onClose={() => {
           setDetailDrawerVisible(false);
           setNoticeDetail(null);
-          resetReceiptNoticeDetailFieldValues();
         }}
         size={DRAWER_CONFIG.HALF_WIDTH}
         extra={
           noticeDetail ? (
-            <DetailDrawerActions
+            <Space>
+              <UniWorkflowActions
+                {...rowActionKind('skip')}
+                record={noticeDetail}
+                entityName={t('app.kuaizhizao.receiptNotice.entityName')}
+                entityType="receipt_notice"
+                auditNodeKey="receipt_notice"
+                unifiedAudit
+                resourcePrefix={RECEIPT_NOTICE_RESOURCE}
+                statusField="status"
+                reviewStatusField="review_status"
+                draftStatuses={['待收货']}
+                pendingStatuses={['待审核']}
+                approvedStatuses={['审核通过', '已通过', '已审核']}
+                rejectedStatuses={['审核驳回', '已驳回']}
+                onSuccess={() => {
+                  actionRef.current?.reload();
+                }}
+              />
+              <DetailDrawerActions
               items={[
                 {
                   key: 'notify',
@@ -2032,6 +2231,7 @@ const ReceiptNoticesPage: React.FC = () => {
                 },
               ]}
             />
+            </Space>
           ) : null
         }
         collaborationTitleSuffix={
@@ -2045,24 +2245,11 @@ const ReceiptNoticesPage: React.FC = () => {
         collaborationAuditRecord={noticeDetail}
         basic={
           noticeDetail ? (
-            <>
-              <Descriptions
-                column={3}
-                size="small"
-                items={timeconfigBasicItems}
-              />
-              {hasCustomFieldsDetailContent(
-                receiptNoticeListCustomFields,
-                receiptNoticeDetailCustomFieldValues,
-              ) ? (
-                <div style={{ marginTop: 16 }}>
-                  <CustomFieldsDetailSection
-                    customFields={receiptNoticeListCustomFields}
-                    customFieldValues={receiptNoticeDetailCustomFieldValues}
-                  />
-                </div>
-              ) : null}
-            </>
+            <Descriptions
+              column={3}
+              size="small"
+              items={timeconfigBasicItems}
+            />
           ) : null
         }
         collaboration={
@@ -2140,15 +2327,26 @@ const ReceiptNoticesPage: React.FC = () => {
         title={t('app.kuaizhizao.receiptNotice.create')}
         open={createModalVisible}
         onClose={() => {
+          createCommitAfterSaveRef.current = false;
+          setPendingCreateFormValues(null);
           setCreateModalVisible(false);
           setEffectiveRuleCode(null);
-          resetReceiptNoticeFormFieldValues();
         }}
         afterOpenChange={(open) => {
-          if (!open) {
-            resetReceiptNoticeFormFieldValues();
+          if (open && pendingCreateFormValues) {
+            createFormRef.current?.setFieldsValue(pendingCreateFormValues);
           }
         }}
+        extraFooterAfter={
+          <Button
+            onClick={() => {
+              createCommitAfterSaveRef.current = true;
+              void createFormRef.current?.submit?.();
+            }}
+          >
+            {t('common.submit')}
+          </Button>
+        }
         formRef={createFormRef}
         onFinish={handleCreateSubmit}
         width={MODAL_CONFIG.LARGE_WIDTH}
@@ -2162,24 +2360,31 @@ const ReceiptNoticesPage: React.FC = () => {
         title={t('app.kuaizhizao.receiptNotice.edit')}
         open={editModalVisible}
         onClose={() => {
+          editCommitAfterSaveRef.current = false;
           setEditModalVisible(false);
-          resetReceiptNoticeFormFieldValues();
         }}
+        extraFooterAfter={
+          ['待收货'].includes(editingBusinessStatus.trim())
+          && ['', '草稿', 'draft', 'DRAFT', '已驳回', '审核驳回', 'rejected'].includes(editingReviewStatus.trim()) ? (
+            <Button
+              onClick={() => {
+                editCommitAfterSaveRef.current = true;
+                void editFormRef.current?.submit?.();
+              }}
+            >
+              {t('common.submit')}
+            </Button>
+          ) : null
+        }
         afterOpenChange={(open) => {
-          if (open) {
-            if (pendingEditFormValues) {
-              editFormRef.current?.setFieldsValue(pendingEditFormValues);
-            }
-            if (editingId != null) {
-              void loadReceiptNoticeFormFieldValues(editingId).then((fieldFormValues) => {
-                editFormRef.current?.setFieldsValue(fieldFormValues);
-              });
-            }
+          if (open && pendingEditFormValues) {
+            editFormRef.current?.setFieldsValue(pendingEditFormValues);
             return;
           }
-          setPendingEditFormValues(null);
-          editFormRef.current?.resetFields?.();
-          resetReceiptNoticeFormFieldValues();
+          if (!open) {
+            setPendingEditFormValues(null);
+            editFormRef.current?.resetFields?.();
+          }
         }}
         formRef={editFormRef}
         onFinish={handleEditSubmit}

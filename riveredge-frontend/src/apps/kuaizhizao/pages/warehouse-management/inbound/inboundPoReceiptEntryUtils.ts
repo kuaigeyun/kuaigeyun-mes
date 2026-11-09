@@ -143,6 +143,11 @@ async function loadStorageLocationsForWarehouse(
 }
 
 export function normalizePurchaseOrderItem(raw: Record<string, unknown>): PurchaseOrderItem {
+  const auxQtyRaw = raw.aux_quantity ?? raw.auxQuantity;
+  const auxQty = auxQtyRaw != null && auxQtyRaw !== '' ? Number(auxQtyRaw) : undefined;
+  const rateRaw = raw.unit_conversion_rate ?? raw.unitConversionRate;
+  const rate = rateRaw != null && rateRaw !== '' ? Number(rateRaw) : undefined;
+  const auxUnitRaw = raw.aux_unit ?? raw.auxUnit;
   return {
     ...(raw as PurchaseOrderItem),
     id: Number(raw.id) || undefined,
@@ -160,6 +165,9 @@ export function normalizePurchaseOrderItem(raw: Record<string, unknown>): Purcha
       raw.over_receipt_tolerance_pct ?? raw.overReceiptTolerancePct ?? NaN,
     ),
     unit: String(raw.unit ?? raw.material_unit ?? raw.materialUnit ?? '').trim() || undefined,
+    aux_quantity: Number.isFinite(auxQty as number) ? (auxQty as number) : undefined,
+    aux_unit: auxUnitRaw != null && String(auxUnitRaw).trim() ? String(auxUnitRaw).trim() : undefined,
+    unit_conversion_rate: Number.isFinite(rate as number) && (rate as number) > 0 ? rate : undefined,
   };
 }
 

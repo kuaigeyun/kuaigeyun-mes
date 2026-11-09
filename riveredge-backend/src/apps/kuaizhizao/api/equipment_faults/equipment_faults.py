@@ -173,6 +173,7 @@ async def list_equipment_repairs(
     repair_end_date: Optional[str] = Query(None, description="维修结束日期 YYYY-MM-DD"),
     created_start_date: Optional[str] = Query(None, description="创建开始日期 YYYY-MM-DD"),
     created_end_date: Optional[str] = Query(None, description="创建结束日期 YYYY-MM-DD"),
+    mine: Optional[bool] = Query(None, description="为 true 时仅当前用户为主责或进行中参与人的维修单"),
     current_user: User = Depends(soil_get_current_user),
     tenant_id: int = Depends(get_current_tenant),
 ):
@@ -195,6 +196,7 @@ async def list_equipment_repairs(
         repair_end_date=repair_end_date,
         created_start_date=created_start_date,
         created_end_date=created_end_date,
+        mine_user_id=current_user.id if mine else None,
     )
     
     items = [EquipmentRepairResponse.model_validate(repair) for repair in repairs]

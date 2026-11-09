@@ -16,7 +16,13 @@ import {
 import { PurchaseInvoice, type PurchaseInvoiceCreateData } from '../../../types/finance/purchase-invoice';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { UniTable } from '../../../../../components/uni-table';
-import { UniAuditBatchMenuButton, createUniAuditBatchHandlers } from '../../../../../components/uni-batch';
+import {
+  UniBatchMenuButton,
+  type UniBatchMenuItem,
+  pickCapability,
+  runCapabilityBatchLoop,
+  useAuditBatchRunner,
+} from '../../../../../components/uni-batch';
 import { ActionConfirmPopconfirm } from '../../../../../components/action-confirm';
 import { useResourcePermissions } from '../../../../../hooks/useResourcePermissions';
 import { useAuditRequired } from '../../../../../hooks/useAuditRequired';
@@ -32,12 +38,20 @@ import { ThemedSegmented } from '../../../../../components/themed-segmented';
 import { UniPullCreateToolbar } from '../../../../../components/uni-pull';
 import {
   UniPullQueryModal,
+  composePullRowDisabled,
+  isPullRowBlockedByPartnerLock,
+  resolvePullQueryAnchorPartnerKey,
   useUniPullQuery,
 } from '../../../../../components/uni-pull-query';
 import { loadFinancePullCandidatePage } from '../shared/loadFinancePullCandidatePage';
 import { getChineseInvoiceLifecycle } from '../../../utils/financeLifecycle';
-import { UniWorkflowActions } from '../../../../../components/uni-workflow-actions';
-import { canDeletePurchaseInvoice, canFillPurchaseInvoiceNumber, faceInvoiceNumberForEdit } from '../../../utils/purchaseInvoiceUi';
+import {
+  canDeletePurchaseInvoice,
+  canFillPurchaseInvoiceNumber,
+  faceInvoiceNumberForEdit,
+  purchaseInvoiceReviewRaw,
+} from '../../../utils/purchaseInvoiceUi';
+import { isPendingReviewStatus } from '../../../constants/documentStatus';
 import {
   ModalForm,
   ProForm,
@@ -177,10 +191,6 @@ const PurchaseInvoiceList: React.FC = () => {
       && (pullPreviewData?.detail_lines?.length ?? 0) > 0,
     [pullPreviewKind, pullPreviewData],
   );
-  const purchaseInvoiceAuditBatchHandlers = useMemo(
-    () => createUniAuditBatchHandlers('purchase_invoice'),
-    [],
-  );
   const selectedRecordsForBatch = useMemo(
     () => tableRows.filter((row) => row.id != null && selectedRowKeys.includes(row.id)),
     [tableRows, selectedRowKeys],
@@ -189,6 +199,152 @@ const PurchaseInvoiceList: React.FC = () => {
     setSelectedRowKeys([]);
     actionRef.current?.reload();
   };
+  const {
+    runAction: runPurchaseInvoiceAuditBatch,
+    auditModal: purchaseInvoiceAuditModal,
+  } = useAuditBatchRunner<PurchaseInvoice>({
+    permGates: purchaseInvoicePerms,
+    handlers: {
+      approve: (id) => purchaseInvoiceService.approvePurchaseInvoice(id),
+      revoke: (id) => purchaseInvoiceService.revokePurchaseInvoice(id),
+      withdraw: (id) => purchaseInvoiceService.withdrawPurchaseInvoice(id),
+    },
+    onBatchComplete: handlePurchaseInvoiceAuditBatchSuccess,
+    auditEntity: {
+      entityType: 'purchase_invoice',
+      entityName: t(`${P}.entityName`),
+    },
+  });
+  const purchaseInvoiceToolbarAuditMenus = useMemo(() => {
+    const reviewOf = (row: PurchaseInvoice) => purchaseInvoiceReviewRaw(row);
+    const allowed = (row: PurchaseInvoice, key: string) => pickCapability(row, key)?.allowed === true;
+    const run = (
+      records: PurchaseInvoice[],
+      capabilityKey: string,
+      permAllowed: boolean,
+      onRun: (id: number) => Promise<unknown>,
+      notAllowedMessage?: string,
+    ) =>
+      runCapabilityBatchLoop({
+        keys: records.map((row) => Number(row.id)),
+        records,
+        capabilityKey,
+        permAllowed,
+        notAllowedMessage,
+        onRun,
+        onSuccess: handlePurchaseInvoiceAuditBatchSuccess,
+        message: messageApi,
+        t,
+      });
+    const submitRows = selectedRecordsForBatch.filter((row) => allowed(row, 'submit'));
+    const committedRows = selectedRecordsForBatch.filter(
+      (row) => reviewOf(row) === 'SUBMITTED' && allowed(row, 'withdraw_submit'),
+    );
+    const pendingRows = selectedRecordsForBatch.filter((row) => {
+      const review = reviewOf(row);
+      return review !== 'SUBMITTED' && isPendingReviewStatus(review) && allowed(row, 'withdraw_submit');
+    });
+    const reviewRows = selectedRecordsForBatch.filter((row) => allowed(row, 'submit_review'));
+    const approveRows = selectedRecordsForBatch.filter(
+      (row) => reviewOf(row) !== 'SUBMITTED' && isPendingReviewStatus(reviewOf(row)) && allowed(row, 'approve'),
+    );
+    const revokeRows = selectedRecordsForBatch.filter((row) => allowed(row, 'revoke_approval'));
+    const canSubmit = purchaseInvoicePerms.canAction?.('submit') ?? false;
+    const canApprove =
+      (purchaseInvoicePerms.canAction?.('approve') ?? false)
+      || (purchaseInvoicePerms.canAction?.('audit') ?? false);
+    const canRevoke = purchaseInvoicePerms.canAction?.('revoke') ?? false;
+    const hasSelection = selectedRecordsForBatch.length > 0;
+    const submitDisabled = hasSelection && !(canSubmit && submitRows.length > 0);
+    const submitItems: UniBatchMenuItem[] = [
+      {
+        key: 'submit',
+        label: t('common.submit'),
+        disabled: submitDisabled,
+        onClick: () =>
+          run(submitRows, 'submit', canSubmit, (id) => purchaseInvoiceService.commitPurchaseInvoice(id)),
+      },
+      {
+        key: 'withdraw-submit',
+        label: t(`${P}.toolbar.withdrawSubmit`),
+        disabled: hasSelection && committedRows.length === 0,
+        onClick: () =>
+          run(
+            committedRows,
+            'withdraw_submit',
+            canSubmit,
+            (id) => purchaseInvoiceService.withdrawPurchaseInvoice(id),
+          ),
+      },
+      {
+        key: 'submit-review',
+        label: t(`${P}.toolbar.submitReview`),
+        disabled: hasSelection && !(canSubmit && reviewRows.length > 0),
+        onClick: () =>
+          run(
+            reviewRows,
+            'submit_review',
+            canSubmit,
+            (id) => purchaseInvoiceService.submitPurchaseInvoiceForReview(id),
+            t(`${P}.toolbar.submitReviewNotAllowed`),
+          ),
+      },
+    ];
+    const documentCommitAndSubmitReview = {
+      disabled: submitDisabled,
+      commitRecords: submitRows,
+      permAllowed: canSubmit,
+      commit: (id: number) => purchaseInvoiceService.commitPurchaseInvoice(id),
+      submitReview: (id: number) => purchaseInvoiceService.submitPurchaseInvoiceForReview(id),
+      onSuccess: handlePurchaseInvoiceAuditBatchSuccess,
+    };
+    const auditItems: UniBatchMenuItem[] = [
+      {
+        key: 'approve',
+        label: t('components.uniAction.audit'),
+        disabled: hasSelection && !(canApprove && approveRows.length > 0),
+        onClick: () =>
+          void runPurchaseInvoiceAuditBatch(
+            'approve',
+            approveRows.map((row) => Number(row.id)),
+            approveRows,
+            purchaseInvoiceAuditEnabled,
+          ),
+      },
+      {
+        key: 'withdraw-review',
+        label: t(`${P}.toolbar.withdrawReview`),
+        disabled: hasSelection && pendingRows.length === 0,
+        onClick: () =>
+          run(
+            pendingRows,
+            'withdraw_submit',
+            canSubmit,
+            (id) => purchaseInvoiceService.withdrawPurchaseInvoice(id),
+          ),
+      },
+      {
+        key: 'revoke',
+        label: t(`${P}.toolbar.revoke`),
+        disabled: hasSelection && !(canRevoke && revokeRows.length > 0),
+        onClick: () =>
+          run(
+            revokeRows,
+            'revoke_approval',
+            canRevoke,
+            (id) => purchaseInvoiceService.revokePurchaseInvoice(id),
+          ),
+      },
+    ];
+    return { submitItems, auditItems, documentCommitAndSubmitReview };
+  }, [
+    messageApi,
+    purchaseInvoicePerms,
+    purchaseInvoiceAuditEnabled,
+    runPurchaseInvoiceAuditBatch,
+    selectedRecordsForBatch,
+    t,
+  ]);
 
   const executeDelete = async (record: PurchaseInvoice) => {
     try {
@@ -335,9 +491,13 @@ const PurchaseInvoiceList: React.FC = () => {
     try {
       const data =
         kind === 'purchase_order'
-          ? await purchaseInvoiceService.previewPullFromPurchaseOrder(sourceIds[0])
+          ? sourceIds.length === 1
+            ? await purchaseInvoiceService.previewPullFromPurchaseOrder(sourceIds[0])
+            : await purchaseInvoiceService.previewPullFromPurchaseOrders(sourceIds)
           : kind === 'purchase_receipt'
-            ? await purchaseInvoiceService.previewPullFromPurchaseReceipt(sourceIds[0])
+            ? sourceIds.length === 1
+              ? await purchaseInvoiceService.previewPullFromPurchaseReceipt(sourceIds[0])
+              : await purchaseInvoiceService.previewPullFromPurchaseReceipts(sourceIds)
             : sourceIds.length === 1
               ? await purchaseInvoiceService.previewPullFromPayable(sourceIds[0])
               : await purchaseInvoiceService.previewPullFromPayables(sourceIds);
@@ -357,6 +517,11 @@ const PurchaseInvoiceList: React.FC = () => {
     [],
   );
 
+  const basePullPurchaseInvoiceRowDisabled = useCallback(
+    (record: PurchaseInvoicePullCandidate) => !isPullPurchaseInvoiceSelectable(record),
+    [isPullPurchaseInvoiceSelectable],
+  );
+
   const pullQueryScopeOptions = useMemo(
     () => [
       { label: t('components.uniPullQuery.scopePullable'), value: 'pullable' },
@@ -367,10 +532,10 @@ const PurchaseInvoiceList: React.FC = () => {
 
   const pullFromPurchaseOrderQuery = useUniPullQuery<PurchaseInvoicePullCandidate>({
     rowKey: 'id',
-    selectionType: 'radio',
+    selectionType: 'checkbox',
     scopeOptions: pullQueryScopeOptions,
     defaultScope: 'pullable',
-    isRowDisabled: (record) => !isPullPurchaseInvoiceSelectable(record),
+    isRowDisabled: basePullPurchaseInvoiceRowDisabled,
     loadData: async (params) => {
       try {
         return await loadFinancePullCandidatePage(
@@ -387,23 +552,71 @@ const PurchaseInvoiceList: React.FC = () => {
       }
     },
     onConfirm: async (keys, rows) => {
-      const selected = rows.find((x) => String(x.id) === String(keys[0]));
-      if (!selected?.id) {
+      const selectedIds = rows
+        .filter((x) => keys.some((k) => String(k) === String(x.id)))
+        .map((x) => Number(x.id))
+        .filter((id) => Number.isFinite(id) && id > 0);
+      if (!selectedIds.length) {
         messageApi.warning(t(`${P}.selectSource`, { label: pullFromPurchaseOrderAction.sourceLabel }));
         return;
       }
+      const partnerKeys = new Set(
+        rows
+          .filter((x) => selectedIds.includes(Number(x.id)))
+          .map((x) => resolvePullQueryPartnerKey(x))
+          .filter(Boolean),
+      );
+      if (partnerKeys.size > 1) {
+        messageApi.warning(t(`${P}.pull.sameSupplierRequired`));
+        return;
+      }
       pullFromPurchaseOrderCloseRef.current?.();
-      await openPullPreview('purchase_order', selected.id);
+      await openPullPreview('purchase_order', selectedIds);
     },
   });
   pullFromPurchaseOrderCloseRef.current = pullFromPurchaseOrderQuery.closeModal;
 
+  const orderPullRowDisabled = useCallback(
+    (record: PurchaseInvoicePullCandidate) =>
+      composePullRowDisabled(record, {
+        baseDisabled: basePullPurchaseInvoiceRowDisabled,
+        selectedRows: pullFromPurchaseOrderQuery.selectedRows,
+      }),
+    [basePullPurchaseInvoiceRowDisabled, pullFromPurchaseOrderQuery.selectedRows],
+  );
+
+  const warnOrderPullDisabledRow = useCallback(
+    (record: PurchaseInvoicePullCandidate) => {
+      const anchor = resolvePullQueryAnchorPartnerKey(pullFromPurchaseOrderQuery.selectedRows);
+      if (
+        !basePullPurchaseInvoiceRowDisabled(record)
+        && anchor
+        && isPullRowBlockedByPartnerLock(record, anchor)
+      ) {
+        messageApi.warning(t(`${P}.pull.sameSupplierRequired`));
+        return;
+      }
+      messageApi.warning(
+        purchaseInvoiceCapabilityReasonMessage(
+          record.capabilities?.pull_purchase_invoice?.reason,
+          t,
+        ) || t(`${P}.pullPreviewBlocked`),
+      );
+    },
+    [
+      basePullPurchaseInvoiceRowDisabled,
+      messageApi,
+      pullFromPurchaseOrderQuery.selectedRows,
+      t,
+    ],
+  );
+
   const pullFromPurchaseReceiptQuery = useUniPullQuery<PurchaseInvoicePullCandidate>({
     rowKey: 'id',
-    selectionType: 'radio',
+    selectionType: 'checkbox',
     scopeOptions: pullQueryScopeOptions,
     defaultScope: 'pullable',
-    isRowDisabled: (record) => !isPullPurchaseInvoiceSelectable(record),
+    isRowDisabled: basePullPurchaseInvoiceRowDisabled,
     loadData: async (params) => {
       try {
         return await loadFinancePullCandidatePage(
@@ -420,16 +633,64 @@ const PurchaseInvoiceList: React.FC = () => {
       }
     },
     onConfirm: async (keys, rows) => {
-      const selected = rows.find((x) => String(x.id) === String(keys[0]));
-      if (!selected?.id) {
+      const selectedIds = rows
+        .filter((x) => keys.some((k) => String(k) === String(x.id)))
+        .map((x) => Number(x.id))
+        .filter((id) => Number.isFinite(id) && id > 0);
+      if (!selectedIds.length) {
         messageApi.warning(t(`${P}.selectSource`, { label: pullFromPurchaseReceiptAction.sourceLabel }));
         return;
       }
+      const partnerKeys = new Set(
+        rows
+          .filter((x) => selectedIds.includes(Number(x.id)))
+          .map((x) => resolvePullQueryPartnerKey(x))
+          .filter(Boolean),
+      );
+      if (partnerKeys.size > 1) {
+        messageApi.warning(t(`${P}.pull.sameSupplierRequired`));
+        return;
+      }
       pullFromPurchaseReceiptCloseRef.current?.();
-      await openPullPreview('purchase_receipt', selected.id);
+      await openPullPreview('purchase_receipt', selectedIds);
     },
   });
   pullFromPurchaseReceiptCloseRef.current = pullFromPurchaseReceiptQuery.closeModal;
+
+  const receiptPullRowDisabled = useCallback(
+    (record: PurchaseInvoicePullCandidate) =>
+      composePullRowDisabled(record, {
+        baseDisabled: basePullPurchaseInvoiceRowDisabled,
+        selectedRows: pullFromPurchaseReceiptQuery.selectedRows,
+      }),
+    [basePullPurchaseInvoiceRowDisabled, pullFromPurchaseReceiptQuery.selectedRows],
+  );
+
+  const warnReceiptPullDisabledRow = useCallback(
+    (record: PurchaseInvoicePullCandidate) => {
+      const anchor = resolvePullQueryAnchorPartnerKey(pullFromPurchaseReceiptQuery.selectedRows);
+      if (
+        !basePullPurchaseInvoiceRowDisabled(record)
+        && anchor
+        && isPullRowBlockedByPartnerLock(record, anchor)
+      ) {
+        messageApi.warning(t(`${P}.pull.sameSupplierRequired`));
+        return;
+      }
+      messageApi.warning(
+        purchaseInvoiceCapabilityReasonMessage(
+          record.capabilities?.pull_purchase_invoice?.reason,
+          t,
+        ) || t(`${P}.pullPreviewBlocked`),
+      );
+    },
+    [
+      basePullPurchaseInvoiceRowDisabled,
+      messageApi,
+      pullFromPurchaseReceiptQuery.selectedRows,
+      t,
+    ],
+  );
 
   const pullFromPayableQuery = useUniPullQuery<PurchaseInvoicePullCandidate>({
     rowKey: 'id',
@@ -461,13 +722,13 @@ const PurchaseInvoiceList: React.FC = () => {
         messageApi.warning(t(`${P}.selectSource`, { label: pullFromPayableAction.sourceLabel }));
         return;
       }
-      const supplierIds = new Set(
+      const partnerKeys = new Set(
         rows
           .filter((x) => selectedIds.includes(Number(x.id)))
-          .map((x) => Number(x.supplier_id ?? 0))
-          .filter((id) => id > 0),
+          .map((x) => resolvePullQueryPartnerKey(x))
+          .filter(Boolean),
       );
-      if (supplierIds.size > 1) {
+      if (partnerKeys.size > 1) {
         messageApi.warning(t('app.kuaicaiwu.mergeFinance.sameSupplierRequired'));
         return;
       }
@@ -597,7 +858,10 @@ const PurchaseInvoiceList: React.FC = () => {
         source_type: pullPreviewKind,
         source_id: pullPreviewSourceIds[0],
         source_ids:
-          pullPreviewKind === 'payable' && pullPreviewSourceIds.length > 1
+          (pullPreviewKind === 'payable'
+            || pullPreviewKind === 'purchase_receipt'
+            || pullPreviewKind === 'purchase_order')
+          && pullPreviewSourceIds.length > 1
             ? pullPreviewSourceIds
             : undefined,
         invoice_number: String(values.invoice_number ?? '').trim(),
@@ -813,38 +1077,7 @@ const PurchaseInvoiceList: React.FC = () => {
               {...rowActionKind('read')}
               onClick={() => navigate(`/apps/kuaicaiwu/finance-management/purchase-invoices/${record.id}`)}
             />,
-            <UniWorkflowActions
-              {...rowActionKind('skip')}
-              key="wf"
-              record={record}
-              apiPrefix="/apps/kuaicaiwu/purchase-invoices"
-              entityType="purchase_invoice"
-              entityName={t(`${P}.entityName`)}
-              statusField="status"
-              reviewStatusField="review_status"
-              draftStatuses={['草稿', 'draft']}
-              pendingStatuses={['待审核']}
-              approvedStatuses={['已审核']}
-              rejectedStatuses={['已驳回', '驳回']}
-              theme="link"
-              size="small"
-              onSuccess={() => actionRef.current?.reload()}
-            />,
           );
-          if (canDeletePurchaseInvoice(record) && purchaseInvoicePerms.canDelete) {
-            acts.push(
-              <ActionConfirmPopconfirm
-                key="del"
-                title={t(`${P}.deleteTitle`)}
-                description={t(`${P}.deleteContent`, {
-                  number: record.invoice_number?.trim() || record.invoice_code || record.id,
-                })}
-                onConfirm={() => executeDelete(record)}
-              >
-                <Button {...rowActionKind('delete')} onClick={(e) => e.stopPropagation()} />
-              </ActionConfirmPopconfirm>,
-            );
-          }
           return acts;
         },
       },
@@ -1067,6 +1300,7 @@ const PurchaseInvoiceList: React.FC = () => {
   };
 
   return (
+    <>
     <ListPageTemplate>
       <UniTable<PurchaseInvoice>
         headerTitle={t(`${P}.pageTitle`)}
@@ -1078,7 +1312,7 @@ const PurchaseInvoiceList: React.FC = () => {
         onRowSelectionChange={setSelectedRowKeys}
         onTableDataChange={setTableRows}
         columns={alignProColumns(columns, SALES_DOC_LIST_FIELD_RANK)}
-        columnPersistenceId="apps.kuaicaiwu.pages.finance-management.purchase-invoices.list-v4"
+        columnPersistenceId="apps.kuaicaiwu.pages.finance-management.purchase-invoices.list-v5"
         showAdvancedSearch
         request={async (params, sort, _filter, searchFormValues) => {
           const listParams = resolvePurchaseInvoiceListParams(searchFormValues, sort);
@@ -1107,19 +1341,25 @@ const PurchaseInvoiceList: React.FC = () => {
         createButtonText={t(`${P}.createButton`)}
         onCreate={() => setCreateModalVisible(true)}
         showDeleteButton
+        deleteButtonText={t('common.delete')}
         onDelete={handleBatchDelete}
         deleteConfirmTitle={t('app.kuaicaiwu.common.confirmBatchDelete')}
         deleteConfirmDescription={(count) => t(`${P}.batchDeleteConfirm`, { count })}
-        toolBarActionsAfterDelete={[
-          <UniAuditBatchMenuButton
-            key="purchase-invoice-batch-audit"
+        toolBarActions={[
+          <UniBatchMenuButton
+            key="purchase-invoice-submit"
             selectedRowKeys={selectedRowKeys}
-            selectedRecords={selectedRecordsForBatch}
-            auditEnabled={purchaseInvoiceAuditEnabled}
-            permGates={purchaseInvoicePerms}
-            handlers={purchaseInvoiceAuditBatchHandlers}
-            onSuccess={handlePurchaseInvoiceAuditBatchSuccess}
-            toolBarButtonSize="middle"
+            buttonText={t('common.submit')}
+            menuItems={purchaseInvoiceToolbarAuditMenus.submitItems}
+            documentCommitAndSubmitReview={
+              purchaseInvoiceToolbarAuditMenus.documentCommitAndSubmitReview
+            }
+          />,
+          <UniBatchMenuButton
+            key="purchase-invoice-audit"
+            selectedRowKeys={selectedRowKeys}
+            buttonText={t('components.uniAction.audit')}
+            menuItems={purchaseInvoiceToolbarAuditMenus.auditItems}
           />,
         ]}
         toolBarRender={() => [
@@ -1165,7 +1405,8 @@ const PurchaseInvoiceList: React.FC = () => {
         selectedRowKeys={pullFromPurchaseOrderQuery.selectedRowKeys}
         selectedRows={pullFromPurchaseOrderQuery.selectedRows}
         onSelectedRowKeysChange={pullFromPurchaseOrderQuery.handleSelectedRowKeysChange}
-        isRowDisabled={pullFromPurchaseOrderQuery.isRowDisabled}
+        isRowDisabled={orderPullRowDisabled}
+        onDisabledRowClick={warnOrderPullDisabledRow}
         searchDraft={pullFromPurchaseOrderQuery.searchDraft}
         onSearchDraftChange={pullFromPurchaseOrderQuery.setSearchDraft}
         onSearchApply={pullFromPurchaseOrderQuery.handleSearchApply}
@@ -1199,7 +1440,8 @@ const PurchaseInvoiceList: React.FC = () => {
         selectedRowKeys={pullFromPurchaseReceiptQuery.selectedRowKeys}
         selectedRows={pullFromPurchaseReceiptQuery.selectedRows}
         onSelectedRowKeysChange={pullFromPurchaseReceiptQuery.handleSelectedRowKeysChange}
-        isRowDisabled={pullFromPurchaseReceiptQuery.isRowDisabled}
+        isRowDisabled={receiptPullRowDisabled}
+        onDisabledRowClick={warnReceiptPullDisabledRow}
         searchDraft={pullFromPurchaseReceiptQuery.searchDraft}
         onSearchDraftChange={pullFromPurchaseReceiptQuery.setSearchDraft}
         onSearchApply={pullFromPurchaseReceiptQuery.handleSearchApply}
@@ -1416,19 +1658,19 @@ const PurchaseInvoiceList: React.FC = () => {
                     render: (v: number) => formatPullMoney(v),
                   },
                   {
-                    title: t('app.kuaicaiwu.invoice.line.amount'),
-                    dataIndex: 'amount',
-                    width: 120,
-                    align: 'right',
-                    render: (v: number) => formatPullMoney(v),
-                  },
-                  {
                     title: t('app.kuaicaiwu.invoice.line.taxRate'),
                     dataIndex: 'tax_rate',
                     width: 72,
                     align: 'right',
                     render: (v: number | undefined) =>
                       v != null && Number.isFinite(Number(v)) ? `${Number(v)}%` : '',
+                  },
+                  {
+                    title: t('app.kuaicaiwu.invoice.line.amount'),
+                    dataIndex: 'amount',
+                    width: 120,
+                    align: 'right',
+                    render: (v: number) => formatPullMoney(v),
                   },
                   {
                     title: t('app.kuaicaiwu.invoice.line.taxAmount'),
@@ -1790,6 +2032,8 @@ const PurchaseInvoiceList: React.FC = () => {
         <DocumentAttachmentsField category="purchase_invoice_attachments" />
       </ModalForm>
     </ListPageTemplate>
+    {purchaseInvoiceAuditModal}
+  </>
   );
 };
 

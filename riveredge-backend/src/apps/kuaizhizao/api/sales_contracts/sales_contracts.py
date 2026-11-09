@@ -169,14 +169,14 @@ async def delete_contract(
         raise HTTPException(status_code=400, detail=str(e))
 
 
-@router.post("/{contract_id}/submit", response_model=SalesContractResponse, summary="Submit contract")
+@router.post("/{contract_id}/submit", response_model=SalesContractResponse, summary="草稿或已驳回变为已提交，不启动审批")
 async def submit_contract(
     contract_id: int,
     current_user: User = Depends(get_current_user),
     tenant_id: int = Depends(get_current_tenant),
 ):
     try:
-        return await service.submit_contract(
+        return await service.commit_contract(
             tenant_id, contract_id, current_user.id, current_user=current_user
         )
     except NotFoundError as e:

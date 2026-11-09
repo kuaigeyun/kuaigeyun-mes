@@ -15,6 +15,8 @@ export interface EquipmentPersonSelectProps {
   required?: boolean;
   formRef: React.RefObject<ProFormInstance | undefined>;
   mode?: 'multiple';
+  /** 选人后回调（已写入 id/name）；用于联动部门等业务字段 */
+  onUserChange?: (user: User | User[] | undefined) => void;
 }
 
 function pickUser(user: User | User[] | undefined): User | undefined {
@@ -104,6 +106,7 @@ export const EquipmentPersonSelect: React.FC<EquipmentPersonSelectProps> = ({
   required,
   formRef,
   mode,
+  onUserChange,
 }) => {
   const multiple = mode === 'multiple';
   return (
@@ -117,12 +120,13 @@ export const EquipmentPersonSelect: React.FC<EquipmentPersonSelectProps> = ({
         loadAllWhenNoKeyword
         mode={multiple ? 'multiple' : undefined}
         fieldProps={multiple ? { maxTagCount: 'responsive' } : undefined}
-        onChange={(_uuid, user) =>
+        onChange={(_uuid, user) => {
           syncEquipmentPersonFields(formRef, idFieldName, nameFieldName, user, {
             idsFieldName,
             multiple,
-          })
-        }
+          });
+          onUserChange?.(user);
+        }}
       />
       <Form.Item name={idFieldName} hidden>
         <Input />

@@ -60,8 +60,20 @@ import {
   buildPartnerMaterialLineColumns,
 } from '../shared/materialLineColumns'
 import { pickImportExampleValue } from '../../../../../utils/loadImportDictionaryValues'
-import { UniAuditBatchMenuButton, UniCapabilityBatchButton } from '../../../../../components/uni-batch';
+import {
+  UniBatchMenuButton,
+  UniCapabilityBatchButton,
+  defaultAuditBatchAllowed,
+  pickCapability,
+  runCapabilityBatchLoop,
+  useAuditBatchRunner,
+  withDocumentSubmitCombinedItem,
+  type AuditBatchAction,
+  type UniBatchMenuItem,
+} from '../../../../../components/uni-batch';
+import { UniPullCreateToolbar } from '../../../../../components/uni-pull';
 import { buildUniPushMenuItems, buildUniPushToolbarDisabledReason, UniPushToolbarButton } from '../../../../../components/uni-push';
+import { isPendingReviewStatus } from '../../../constants/documentStatus';
 import {
   UniTableStackedPrimaryCell,
   UNI_TABLE_STACKED_BADGE_DATE_COLUMN_DEFAULTS,
@@ -72,8 +84,7 @@ import { MarkerTag } from '../../../../../constants/statusBadges'
 import { UniMaterialSelect } from '../../../../../components/uni-material-select'
 import { UniMaterialBatchPicker } from '../../../../../components/uni-material-batch-picker'
 import { ThemedSegmented } from '../../../../../components/themed-segmented'
-import { DocumentLineUnitSelect } from '../../../../../components/quantity-with-unit'
-import { DocumentLineDualQuantityFormCell } from '../../../../../components/quantity-with-unit/documentLineDualQuantityColumn'
+import { buildDocumentLineDualQuantityPairColumns } from '../../../../../components/quantity-with-unit'
 import { pickDocumentLineDualQuantityFields } from '../../../../../utils/materialDualQuantity'
 import { UniTableDetail } from '../../../../../components/uni-table-detail'
 import {
@@ -120,6 +131,7 @@ import {
   updateSalesForecast,
   deleteSalesForecast,
   submitSalesForecast,
+  submitSalesForecastForReview,
   approveSalesForecast,
   withdrawSalesForecast,
   withdrawSalesForecastApproval,
@@ -236,6 +248,8 @@ export default function SalesForecastsPage() {
   const [currentForecast, setCurrentForecast] = useState<SalesForecast | null>(null)
   const [isEdit, setIsEdit] = useState(false)
   const [currentId, setCurrentId] = useState<number | null>(null)
+  const [editingStatus, setEditingStatus] = useState<string | null>(null)
+  const commitAfterSaveRef = useRef(false)
   const [previewCode, setPreviewCode] = useState<string | null>(null)
   const [effectiveRuleCode, setEffectiveRuleCode] = useState<string | null>(null)
   const [effectiveAutoGen, setEffectiveAutoGen] = useState<boolean | null>(null)
@@ -519,15 +533,37 @@ export default function SalesForecastsPage() {
     async function initSalesForecastCreateForm() {
     setIsEdit(false);
     setCurrentId(null);
+    setEditingStatus(null);
+    commitAfterSaveRef.current = false;
     setPreviewCode(null);
     setEffectiveRuleCode(null);
     setEffectiveAutoGen(null);
     formRef.current?.resetFields();
+    const copy = (location.state as { salesForecastCopy?: Record<string, any> } | null)?.salesForecastCopy;
     setTimeout(() => {
-      formRef.current?.setFieldsValue({
-        items: [defaultForecastItem],
-        forecast_type: 'MTS',
-      });
+      const copiedItems = Array.isArray(copy?.items) ? copy.items : [];
+      if (copy) {
+        formRef.current?.setFieldsValue({
+          forecast_name: copy.forecast_name,
+          forecast_type: copy.forecast_type || 'MTS',
+          forecast_period: copy.forecast_period,
+          start_date: copy.start_date ? dayjs(copy.start_date) : undefined,
+          end_date: copy.end_date ? dayjs(copy.end_date) : undefined,
+          notes: copy.notes,
+          attachments: mapAttachmentsToUploadList(copy.attachments),
+          items: copiedItems.length
+            ? copiedItems.map((it: Record<string, any>) => ({
+                ...it,
+                forecast_date: it.forecast_date ? dayjs(it.forecast_date) : undefined,
+              }))
+            : [defaultForecastItem],
+        });
+      } else {
+        formRef.current?.setFieldsValue({
+          items: [defaultForecastItem],
+          forecast_type: 'MTS',
+        });
+      }
     }, 100);
 
     let ruleCode = getPageRuleCode('kuaizhizao-sales-forecast');
@@ -690,12 +726,14 @@ export default function SalesForecastsPage() {
   async function initSalesForecastEditForm(forecastId: number) {
     setIsEdit(true);
     setCurrentId(forecastId);
+    commitAfterSaveRef.current = false;
     setPreviewCode(null);
     setEffectiveRuleCode(null);
     setEffectiveAutoGen(null);
     formRef.current?.resetFields();
     try {
       const [data, itemsRes] = await Promise.all([getSalesForecast(forecastId), getSalesForecastItems(forecastId)]);
+      setEditingStatus(data.status ?? null);
       const items = Array.isArray(itemsRes) ? itemsRes : [];
       const itemsForm = items.map((it: SalesForecastItem) => ({
         ...it,
@@ -914,7 +952,15 @@ export default function SalesForecastsPage() {
     }
   }
 
-  const handleSaveInternal = async (values: any, isDraft: boolean = false) => {
+  const canCommitSubmit =
+    isCreatePage ||
+    editingStatus === '草稿' ||
+    editingStatus === 'DRAFT' ||
+    editingStatus === '已驳回' ||
+    editingStatus === 'REJECTED';
+
+  const handleSaveInternal = async (values: any, options?: { commit?: boolean }) => {
+    const commit = options?.commit === true
     try {
       if (!isEdit && !salesNodesEnabled.sales_forecast) {
         messageApi.warning(t('app.kuaizhizao.salesForecast.nodeDisabledSave'))
@@ -933,7 +979,6 @@ export default function SalesForecastsPage() {
         messageApi.warning(t('app.kuaizhizao.salesForecast.incompleteItems'))
         return
       }
-      // 自动编号逻辑：与销售订单看齐
       let forecastCode = standardValues.forecast_code ?? values.forecast_code;
       if (!isEdit) {
         const ruleCodeToUse = effectiveRuleCode || getPageRuleCode('kuaizhizao-sales-forecast');
@@ -961,14 +1006,12 @@ export default function SalesForecastsPage() {
             : values.end_date,
         notes: standardValues.notes ?? values.notes,
         attachments: normalizeDocumentAttachments(standardValues.attachments ?? values.attachments),
-        status: isDraft ? '草稿' : undefined,
+        status: '草稿',
       }
       let recordId: number | undefined
       if (isEdit && currentId) {
-        const res = await updateSalesForecast(currentId, { ...basePayload, items: items as any[] })
+        await updateSalesForecast(currentId, { ...basePayload, items: items as any[] })
         recordId = currentId
-        const syncTip = t('app.kuaizhizao.salesForecast.syncTip')
-        messageApi.success(res?.demand_synced ? `${t('common.updateSuccess')}。${syncTip}` : t('common.updateSuccess'))
       } else {
         const created = await createSalesForecast({
           ...basePayload,
@@ -976,7 +1019,6 @@ export default function SalesForecastsPage() {
           items: items as any[],
         } as SalesForecast)
         recordId = created?.id
-        messageApi.success(isDraft ? t('app.kuaizhizao.salesForecast.draftSaved') : t('common.createSuccess'))
       }
       if (recordId != null) {
         try {
@@ -984,7 +1026,15 @@ export default function SalesForecastsPage() {
         } catch {
           messageApi.error(t('app.kuaizhizao.quality.common.messages.inspectCustomFieldsSaveFailed'))
         }
+        if (commit) {
+          await submitSalesForecast(recordId)
+        }
       }
+      messageApi.success(
+        commit
+          ? t('app.kuaizhizao.salesForecast.committed')
+          : t('app.kuaizhizao.salesForecast.draftSaved'),
+      )
       setPreviewCode(null)
       setEffectiveRuleCode(null)
       setEffectiveAutoGen(null)
@@ -998,14 +1048,19 @@ export default function SalesForecastsPage() {
         actionRef.current?.reload()
       }
     } catch (e: any) {
-      messageApi.error(e?.message || t('common.saveFailed'))
+      messageApi.error(
+        e?.message ||
+          (commit
+            ? t('app.kuaizhizao.salesForecast.commitFailed')
+            : t('common.saveFailed')),
+      )
       throw e
     }
   }
 
   const handleSaveDraft = () => {
     formRef.current?.validateFields().then((values: any) => {
-      handleSaveInternal(values, true);
+      void handleSaveInternal(values);
     });
   };
 
@@ -1320,17 +1375,6 @@ export default function SalesForecastsPage() {
             </Button>,
           );
         }
-        if (canDelete) {
-          parts.push(
-            <Button
-              {...rowActionKind('delete')}
-              key="del"
-              onClick={() => record.id != null && handleDelete([record.id])}
-            >
-              {t('common.delete')}
-            </Button>,
-          );
-        }
         parts.push(
           <UniWorkflowActions
             {...rowActionKind('skip')}
@@ -1580,6 +1624,161 @@ export default function SalesForecastsPage() {
     [selectedRowKeys],
   );
 
+  const handleSalesForecastAuditBatchSuccess = useCallback(() => {
+    setSelectedRowKeys([]);
+    actionRef.current?.reload();
+    invalidateMenuBadge();
+  }, [invalidateMenuBadge]);
+
+  const salesForecastAuditBatchHandlers = useMemo(
+    () => ({
+      submit: submitSalesForecast,
+      withdraw: withdrawSalesForecast,
+      approve: approveSalesForecast,
+      revoke: withdrawSalesForecastApproval,
+    }),
+    [],
+  );
+
+  const {
+    runAction: runSalesForecastAuditBatch,
+    auditModal: salesForecastAuditModal,
+  } = useAuditBatchRunner<SalesForecast>({
+    permGates: forecastPerms,
+    handlers: salesForecastAuditBatchHandlers,
+    onBatchComplete: handleSalesForecastAuditBatchSuccess,
+    auditEntity: {
+      entityType: 'sales_forecast',
+      entityName: t('app.kuaizhizao.menu.sales-management.sales-forecasts'),
+    },
+  });
+
+  const salesForecastToolbarAuditMenus = useMemo(() => {
+    const canPerm = (action: AuditBatchAction) => {
+      const perm = action === 'approve' ? 'audit' : action === 'submit' ? 'submit' : 'revoke';
+      return forecastPerms.canAction?.(perm) ?? false;
+    };
+    const item = (
+      key: string,
+      action: AuditBatchAction,
+      label: string,
+      capKey: string,
+      rows: SalesForecast[],
+    ): UniBatchMenuItem => ({
+      key,
+      label,
+      disabled:
+        selectedForecastsForBatch.length > 0
+        && !defaultAuditBatchAllowed(rows, canPerm(action), capKey, (row) => row),
+      onClick: (keys) => {
+        const idSet = new Set(rows.map((row) => String(row.id)));
+        return runSalesForecastAuditBatch(
+          action,
+          keys.filter((rowKey) => idSet.has(String(rowKey))),
+          rows,
+          auditEnabled,
+        );
+      },
+    });
+    const capOn = (row: SalesForecast, capKey: string) => pickCapability(row, capKey)?.allowed === true;
+    const submittedRows = selectedForecastsForBatch.filter(
+      (row) => String(row.status || '').trim() === 'SUBMITTED' && capOn(row, 'withdraw_submit'),
+    );
+    const pendingRows = selectedForecastsForBatch.filter(
+      (row) => isPendingReviewStatus(row.status) && capOn(row, 'withdraw_submit'),
+    );
+    const submitReviewRows = selectedForecastsForBatch.filter((row) =>
+      (row.audit?.allowed_actions ?? []).includes('submit_review'),
+    );
+    const canSubmitReview = forecastPerms.canAction?.('submit') ?? false;
+    const submitRows = selectedForecastsForBatch.filter((row) => capOn(row, 'submit'));
+    const submitMenuItem = item('submit', 'submit', t('common.submit'), 'submit', submitRows);
+    const submitDisabled = Boolean(submitMenuItem.disabled);
+    return {
+      submit: withDocumentSubmitCombinedItem(
+        [
+          submitMenuItem,
+          item('withdraw-submit', 'withdraw', t('app.kuaizhizao.salesForecast.toolbar.withdrawSubmit'), 'withdraw_submit', submittedRows),
+          {
+            key: 'submit-review',
+            label: t('app.kuaizhizao.salesForecast.toolbar.submitReview'),
+            disabled: selectedForecastsForBatch.length > 0 && !(canSubmitReview && submitReviewRows.length > 0),
+            onClick: (keys: React.Key[]) => runCapabilityBatchLoop({
+              keys,
+              records: submitReviewRows,
+              capabilityKey: 'submit_review',
+              permAllowed: canSubmitReview,
+              notAllowedMessage: t('app.kuaizhizao.salesForecast.toolbar.submitReviewNotAllowed'),
+              onRun: (id) => submitSalesForecastForReview(id),
+              message: messageApi,
+              t,
+              onSuccess: handleSalesForecastAuditBatchSuccess,
+            }),
+          },
+        ],
+        {
+          t,
+          message: messageApi,
+          disabled: submitDisabled,
+          commitRecords: submitRows,
+          permAllowed: canSubmitReview,
+          commit: (id) => submitSalesForecast(id),
+          submitReview: (id) => submitSalesForecastForReview(id),
+          onSuccess: handleSalesForecastAuditBatchSuccess,
+        },
+      ),
+      audit: [
+        item('approve', 'approve', t('components.uniAction.audit'), 'approve', selectedForecastsForBatch.filter((row) => capOn(row, 'approve'))),
+        item('withdraw-review', 'withdraw', t('app.kuaizhizao.salesForecast.toolbar.withdrawReview'), 'withdraw_submit', pendingRows),
+        item('revoke', 'revoke', t('app.kuaizhizao.salesForecast.toolbar.revoke'), 'revoke_approval', selectedForecastsForBatch.filter((row) => capOn(row, 'revoke_approval'))),
+      ] satisfies UniBatchMenuItem[],
+    };
+  }, [
+    auditEnabled,
+    forecastPerms,
+    handleSalesForecastAuditBatchSuccess,
+    messageApi,
+    runSalesForecastAuditBatch,
+    selectedForecastsForBatch,
+    t,
+  ]);
+
+  async function handleCopySelectedSalesForecast() {
+    const record = selectedForecastForToolbar;
+    if (!record?.id) {
+      messageApi.warning(t('app.kuaizhizao.salesForecast.selectOneToCopy'));
+      return;
+    }
+    try {
+      const data = await getSalesForecast(record.id);
+      const itemsRes = await getSalesForecastItems(record.id);
+      const items = (Array.isArray(itemsRes) ? itemsRes : data.items ?? []).map((it) => {
+        const { id: _id, ...rest } = it as SalesForecastItem & { id?: number };
+        return rest;
+      });
+      navigate(SALES_FORECAST_CREATE_PATH, {
+        state: {
+          salesForecastCopy: {
+            forecast_name: data.forecast_name,
+            forecast_type: data.forecast_type,
+            forecast_period: data.forecast_period,
+            start_date: data.start_date,
+            end_date: data.end_date,
+            notes: data.notes,
+            attachments: data.attachments,
+            items,
+          },
+        },
+      });
+    } catch (error: unknown) {
+      messageApi.error(
+        error instanceof Error
+          ? error.message
+          : t('app.kuaizhizao.salesForecast.loadForecastFailed'),
+      );
+    }
+  }
+
   const toolbarPushDisabledReason = useMemo(
     () =>
       buildUniPushToolbarDisabledReason(t, {
@@ -1817,68 +2016,16 @@ export default function SalesForecastsPage() {
                   ...buildDocumentDetailPartnerMaterialFormColumns(t, 'customer', {
                     width: 120,
                   }),
-                  {
-                    title: t('common.unit'),
-                    dataIndex: 'material_unit',
-                    width: 100,
-                    render: (_: any, __: any, index: number) => (
-                      <AntForm.Item
-                        noStyle
-                        shouldUpdate={(prev: any, curr: any) =>
-                          prev?.items?.[index]?.material_id !== curr?.items?.[index]?.material_id
-                        }
-                      >
-                        {({ getFieldValue }) => {
-                          const materialId = getFieldValue(['items', index, 'material_id']);
-                          if (!formRef.current) return null;
-                          return (
-                            <AntForm.Item name={[index, 'material_unit']} style={{ margin: 0 }}>
-                              <DocumentLineUnitSelect
-                                form={formRef.current}
-                                listName="items"
-                                rowIndex={index}
-                                fields={{ quantity: 'forecast_quantity', unit: 'material_unit' }}
-                                materialId={materialId}
-                                size={DOCUMENT_DETAIL_CONTROL_SIZE}
-                                noStyle
-                              />
-                            </AntForm.Item>
-                          );
-                        }}
-                      </AntForm.Item>
-                    ),
-                  },
-                  {
-                    title: t('app.kuaizhizao.salesForecast.forecastQuantity'),
-                    dataIndex: 'forecast_quantity',
-                    width: 180,
-                    align: 'right' as const,
-                    render: (_: any, __: any, index: number) => (
-                      <AntForm.Item
-                        noStyle
-                        shouldUpdate={(prev: any, curr: any) =>
-                          prev?.items?.[index]?.material_id !== curr?.items?.[index]?.material_id
-                        }
-                      >
-                        {({ getFieldValue }) => {
-                          const materialId = getFieldValue(['items', index, 'material_id']);
-                          if (!formRef.current) return null;
-                          return (
-                            <DocumentLineDualQuantityFormCell
-                              form={formRef.current}
-                              listName="items"
-                              rowIndex={index}
-                              quantityField="forecast_quantity"
-                              unitField="material_unit"
-                              scenario="sale"
-                              quantityPrecision={quantityDecimals}
-                              materialId={materialId}
-                            />
-                          );
-                        }}
-                      </AntForm.Item>
-                    ),
-                  },
+                  ...buildDocumentLineDualQuantityPairColumns({
+                    t,
+                    getForm: () => formRef.current,
+                    quantityField: 'forecast_quantity',
+                    unitField: 'material_unit',
+                    scenario: 'sale',
+                    quantityPrecision: quantityDecimals,
+                    width: 168,
+                    columnSpread: { align: 'right' as const },
+                  }),
                   {
                     title: t('app.kuaizhizao.salesForecast.forecastDate'),
                     dataIndex: 'forecast_date',
@@ -2039,9 +2186,7 @@ export default function SalesForecastsPage() {
     </>
   );
 
-  const triggerForecastFormSubmit = () => formRef.current?.submit?.();
-
-  useSubmitShortcut(() => triggerForecastFormSubmit(), isFormPage);
+  useSubmitShortcut(() => void handleSaveDraft(), isFormPage);
 
   if (isFormPage) {
     return (
@@ -2065,10 +2210,15 @@ export default function SalesForecastsPage() {
             <DocumentFormPageHeaderActions
               onCancel={leaveSalesForecastFormPage}
               onSaveDraft={() => void handleSaveDraft()}
-              onPrimarySubmit={triggerForecastFormSubmit}
+              onPrimarySubmit={() => void handleSaveDraft()}
               isCreatePage={isCreatePage}
-              showSaveDraft={isCreatePage}
-              canSubmitAfterSave={isCreatePage}
+              showSaveDraft={false}
+              canSubmitAfterSave={false}
+              showCommitSubmit={canCommitSubmit}
+              onCommitSubmit={() => {
+                commitAfterSaveRef.current = true;
+                formRef.current?.submit?.();
+              }}
             />
             </>
           }
@@ -2079,7 +2229,11 @@ export default function SalesForecastsPage() {
                 layout="vertical"
                 submitter={false}
                 scrollToFirstError
-                onFinish={(values) => handleSaveInternal(values, false)}
+                onFinish={(values) => {
+                  const commit = commitAfterSaveRef.current;
+                  commitAfterSaveRef.current = false;
+                  return handleSaveInternal(values, { commit });
+                }}
                 onFinishFailed={({ errorFields }) => {
                   const first = errorFields?.[0];
                   const errText = first?.errors?.filter(Boolean)[0];
@@ -2098,6 +2252,7 @@ export default function SalesForecastsPage() {
 
   return (
     <>
+      {salesForecastAuditModal}
       <ListPageTemplate statCards={statCards}>
         <UniTable<any>
           columnPersistenceId={SALES_FORECAST_LIST_PERSISTENCE_ID}
@@ -2196,60 +2351,67 @@ export default function SalesForecastsPage() {
           toolBarButtonSize="middle"
           selectedRowKeys={selectedRowKeys}
           onRowSelectionChange={(keys) => setSelectedRowKeys(keys)}
-          showCreateButton={salesNodesEnabled.sales_forecast}
-          createButtonText={t('app.kuaizhizao.salesForecast.create')}
-          onCreate={handleCreate}
-          toolBarActionsAfterCreate={[
-            <UniPushToolbarButton
-              key={`sales-forecast-push-toolbar-${selectedRowKeys.join('-') || 'none'}`}
-              disabled={selectedRowKeys.length !== 1 || !selectedForecastForToolbar}
-              disabledReason={toolbarPushDisabledReason}
-              sourceDocument={
-                selectedForecastForToolbar?.id
-                  ? { type: 'sales_forecast', id: Number(selectedForecastForToolbar.id) }
-                  : null
-              }
-              pushTargets={{ 'push-to-computation': 'demand_computation' }}
-              menuItems={buildUniPushMenuItems([
-                {
-                  key: 'push-to-computation',
-                  label: pushToComputationAction.label,
-                  disabled: !!toolbarPushItemDisabledReason,
-                  title: toolbarPushItemDisabledReason,
-                  onClick: () => {
-                    if (!selectedForecastForToolbar?.id || toolbarPushItemDisabledReason) return;
-                    void handlePushToComputation(selectedForecastForToolbar.id);
-                  },
-                },
-              ])}
-            />,
-          ]}
+          showCreateButton={false}
           showDeleteButton={viewTypeState !== 'detailTable'}
+          deleteButtonText={t('common.delete')}
           onDelete={executeDeleteByKeys}
           deleteConfirmTitle={(count) => t('common.confirmBatchDeleteContent', { count })}
-          toolBarActionsAfterDelete={[
-            <UniAuditBatchMenuButton
-              key="sales-forecast-batch-menu"
-              selectedRowKeys={selectedRowKeys}
-              selectedRecords={selectedForecastsForBatch}
-              auditEnabled={auditEnabled}
-              permGates={forecastPerms}
-              handlers={{
-                submit: submitSalesForecast,
-                withdraw: withdrawSalesForecast,
-                approve: approveSalesForecast,
-                revoke: withdrawSalesForecastApproval,
-              }}
-              resolveIdFromKey={(key) => {
-                const id = Number(key);
-                return Number.isFinite(id) && id > 0 ? id : null;
-              }}
-              onSuccess={() => {
-                setSelectedRowKeys([]);
-    actionRef.current?.reload();
-              }}
-              toolBarButtonSize="middle"
+          toolBarActionsAfterDelete={[]}
+          toolBarRender={() => [
+            <UniPullCreateToolbar
+              key="create-sales-forecast"
+              compactKey="create-sales-forecast"
+              createIcon={<PlusOutlined />}
+              createLabel={t('app.kuaizhizao.salesForecast.create')}
+              onCreate={handleCreate}
+              disabled={!salesNodesEnabled.sales_forecast}
+              menuItems={[
+                { type: 'divider', key: 'copy-selected-divider' },
+                {
+                  key: 'copy-selected',
+                  label: t('app.kuaizhizao.salesForecast.copySelectedCreate'),
+                  disabled: selectedRowKeys.length !== 1 || !selectedForecastForToolbar,
+                  onClick: () => void handleCopySelectedSalesForecast(),
+                },
+              ]}
             />,
+            ...(viewTypeState === 'detailTable' ? [] : [
+              <UniPushToolbarButton
+                key={`sales-forecast-push-toolbar-${selectedRowKeys.join('-') || 'none'}`}
+                disabled={selectedRowKeys.length !== 1 || !selectedForecastForToolbar}
+                disabledReason={toolbarPushDisabledReason}
+                sourceDocument={
+                  selectedForecastForToolbar?.id
+                    ? { type: 'sales_forecast', id: Number(selectedForecastForToolbar.id) }
+                    : null
+                }
+                pushTargets={{ 'push-to-computation': 'demand_computation' }}
+                menuItems={buildUniPushMenuItems([
+                  {
+                    key: 'push-to-computation',
+                    label: pushToComputationAction.label,
+                    disabled: !!toolbarPushItemDisabledReason,
+                    title: toolbarPushItemDisabledReason,
+                    onClick: () => {
+                      if (!selectedForecastForToolbar?.id || toolbarPushItemDisabledReason) return;
+                      void handlePushToComputation(selectedForecastForToolbar.id);
+                    },
+                  },
+                ])}
+              />,
+              <UniBatchMenuButton
+                key="sales-forecast-submit"
+                selectedRowKeys={selectedRowKeys}
+                menuItems={salesForecastToolbarAuditMenus.submit}
+                buttonText={t('common.submit')}
+              />,
+              <UniBatchMenuButton
+                key="sales-forecast-audit"
+                selectedRowKeys={selectedRowKeys}
+                menuItems={salesForecastToolbarAuditMenus.audit}
+                buttonText={t('components.uniAction.audit')}
+              />,
+            ]),
           ]}
           rightToolBarActionsBeforeExport={[
             <UniCapabilityBatchButton

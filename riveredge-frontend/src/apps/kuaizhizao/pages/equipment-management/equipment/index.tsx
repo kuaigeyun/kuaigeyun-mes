@@ -42,7 +42,7 @@ import { SecureImage } from '../../../../../components/secure-image';
 import { DictionarySelect } from '../../../../../components/dictionary-select';
 import { EquipmentPersonSelect, resolveUserUuidById } from '../../../components/EquipmentPersonSelect';
 import { searchUserDisplay, type UserDisplayItem } from '../../../../../services/user';
-import { EditOutlined, DeleteOutlined, EyeOutlined, HistoryOutlined, QrcodeOutlined } from '@ant-design/icons';
+import { EditOutlined, EyeOutlined, HistoryOutlined, QrcodeOutlined } from '@ant-design/icons';
 import { UniTable, type UniTableRequestMeta} from '../../../../../components/uni-table';
 import CodeField from '../../../../../components/code-field';
 import { ListPageTemplate, FormModalTemplate, MODAL_CONFIG } from '../../../../../components/layout-templates';
@@ -103,7 +103,6 @@ import {
   EQUIPMENT_LEDGER_GROUP_PINNED_FIELD,
   type EquipmentLedgerGroupMode,
 } from '../../../utils/equipmentListCore';
-import { ActionConfirmPopconfirm } from '../../../../../components/action-confirm';
 import { buildListPageHelpViewConfig } from '../../../../../components/page-help-wiki';
 import { StatusTag } from '../../../../../constants/statusBadges';
 import type { TFunction } from 'i18next';
@@ -678,22 +677,6 @@ const EquipmentPage: React.FC = () => {
       >
         {t('common.edit')}
       </Button>,
-      <ActionConfirmPopconfirm
-        key="del"
-        title={t('app.kuaizhizao.equipment.confirmDeleteTitle')}
-        description={t('app.kuaizhizao.equipment.confirmDeleteContent', { name: record.name })}
-        onConfirm={() => record.uuid && handleDelete([record.uuid])}
-      >
-        <Button {...rowActionKind('delete')}
-          type="link"
-          size="small"
-          danger
-          icon={<DeleteOutlined />}
-          onClick={(e) => e.stopPropagation()}
-        >
-          {t('common.delete')}
-        </Button>
-      </ActionConfirmPopconfirm>,
       <Button {...rowActionKind('read')}
         key="trace"
         type="link"
@@ -1109,6 +1092,7 @@ const EquipmentPage: React.FC = () => {
             style: { cursor: 'pointer' },
           })}
           showDeleteButton={true}
+          deleteButtonText={t('common.delete')}
           deleteConfirmTitle={t('app.kuaizhizao.equipment.confirmBatchDeleteTitle')}
           deleteConfirmDescription={(count) => t('app.kuaizhizao.equipment.confirmBatchDeleteContent', { count: count })}
           

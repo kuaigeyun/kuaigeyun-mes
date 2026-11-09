@@ -192,6 +192,12 @@ def import_pro_module(module_path: str) -> ModuleType:
     try:
         return importlib.import_module(path)
     except ImportError as exc:
+        # 包本身可导入、仅缺子模块时勿报「未安装专业包」（易误导成 compose 问题）
+        if pro_app_available(app):
+            raise BusinessLogicError(
+                f"专业包应用「{app}」已安装，但模块加载失败：{path}。"
+                f"请确认 compose/镜像包含该文件，或联系实施同步专业包后再试。（{exc}）"
+            ) from exc
         raise BusinessLogicError(
             f"当前环境未安装专业包应用「{app}」，无法使用该功能。请通过扩展应用/compose 安装后再试。"
         ) from exc

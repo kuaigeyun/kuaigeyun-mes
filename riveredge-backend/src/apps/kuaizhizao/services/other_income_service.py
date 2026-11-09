@@ -20,9 +20,11 @@ from apps.kuaizhizao.schemas.other_voucher import (
 from apps.kuaizhizao.services.document_action_policy.other_income import (
     assert_other_income_capability,
     derive_other_income_capabilities,
-    is_other_income_approved_status,
     is_other_income_confirmed_status,
-    is_other_income_pending_status,
+)
+from apps.kuaizhizao.services.other_income_audit_service import (
+    OtherIncomeAuditService,
+    assert_other_income_review_editable,
 )
 from apps.kuaizhizao.services.finance_misc_category_service import FinanceMiscCategoryService
 from apps.kuaizhizao.services.other_voucher_codes import allocate_other_income_code
@@ -118,6 +120,7 @@ class OtherIncomeService(AppBaseService[OtherIncome]):
                 bank_account_id=data.bank_account_id,
                 bank_account=data.bank_account,
                 status="Draft",
+                review_status="草稿",
                 department_id=data.department_id,
                 department_name=data.department_name,
                 project_id=data.project_id,
@@ -152,12 +155,15 @@ class OtherIncomeService(AppBaseService[OtherIncome]):
         skip: int = 0,
         limit: int = 20,
         status: Optional[str] = None,
+        review_status: Optional[str] = None,
         keyword: Optional[str] = None,
         viewer_id: Optional[int] = None,
     ) -> Dict[str, Any]:
         q = OtherIncome.filter(tenant_id=tenant_id, deleted_at__isnull=True)
         if status:
             q = q.filter(status=status)
+        if review_status:
+            q = q.filter(review_status=review_status)
         kw = (keyword or "").strip()
         if kw:
             q = q.filter(
@@ -188,6 +194,7 @@ class OtherIncomeService(AppBaseService[OtherIncome]):
         if not head:
             raise NotFoundError(f"其他费用收入单不存在: {income_id}")
         assert_other_income_capability(head, "update")
+        assert_other_income_review_editable(head)
         dump = data.model_dump(exclude_unset=True)
         # 明细须用 schema 实例校验；model_dump 后的 dict 无 .amount
         lines_provided = "lines" in dump
@@ -218,6 +225,7 @@ class OtherIncomeService(AppBaseService[OtherIncome]):
         if not head:
             raise NotFoundError(f"其他费用收入单不存在: {income_id}")
         assert_other_income_capability(head, "delete")
+        assert_other_income_review_editable(head)
         head.deleted_at = resolve_business_datetime()
         await head.save()
 
@@ -230,56 +238,14 @@ class OtherIncomeService(AppBaseService[OtherIncome]):
         selected_approver_user_ids: Optional[List[int]] = None,
         selected_approver_by_node: Optional[Dict[str, List[int]]] = None,
     ) -> OtherIncomeResponse:
-        head = await OtherIncome.get_or_none(
-            tenant_id=tenant_id, id=income_id, deleted_at__isnull=True
+        """内部一次性送审。页面提交请走 uni-audit commit。"""
+        await OtherIncomeAuditService().submit_income(
+            tenant_id,
+            income_id,
+            user_id,
+            selected_approver_user_ids=selected_approver_user_ids,
+            selected_approver_by_node=selected_approver_by_node,
         )
-        if not head:
-            raise NotFoundError(f"其他费用收入单不存在: {income_id}")
-        assert_other_income_capability(head, "submit")
-        from apps.kuaizhizao.services.misc_voucher_finance_bridge import MiscVoucherFinanceBridge
-
-        # 提交前预检：避免先改成已审核再因缺客户挂账失败
-        MiscVoucherFinanceBridge().assert_income_ready_for_receivable_on_approve(head)
-        audit_required = await self._config.check_audit_required(tenant_id, "other_income")
-        user = await self.get_user_info(user_id)
-        if audit_required:
-            from core.services.approval.audit_flow_guard import (
-                approval_instance_finished_on_submit,
-                start_document_approval_or_raise,
-            )
-
-            instance = await start_document_approval_or_raise(
-                tenant_id=tenant_id,
-                user_id=user_id,
-                node_key="other_income",
-                entity_type="other_income",
-                entity_id=int(head.id),
-                entity_uuid=str(head.uuid),
-                title=f"其他费用收入审批: {head.income_code}",
-                content=f"金额: {head.total_amount}",
-                doc_label="其他费用收入",
-                selected_approver_user_ids=selected_approver_user_ids,
-                selected_approver_by_node=selected_approver_by_node,
-            )
-            head.status = "PendingReview"
-            head.updated_by = user_id
-            head.updated_by_name = user["name"]
-            await head.save()
-            if approval_instance_finished_on_submit(instance):
-                return await self.approve_income(
-                    tenant_id,
-                    income_id,
-                    approved=True,
-                    operator_id=user_id,
-                )
-            return await self.get_by_id(tenant_id, income_id)
-
-        async with in_transaction():
-            head.status = "Approved"
-            head.updated_by = user_id
-            head.updated_by_name = user["name"]
-            await head.save()
-            await self._on_income_approved(tenant_id, head, user_id)
         return await self.get_by_id(tenant_id, income_id)
 
     async def _on_income_approved(
@@ -300,86 +266,25 @@ class OtherIncomeService(AppBaseService[OtherIncome]):
         operator_id: int,
         review_remarks: Optional[str] = None,
     ) -> OtherIncomeResponse:
-        head = await OtherIncome.get_or_none(
-            tenant_id=tenant_id, id=income_id, deleted_at__isnull=True
+        await OtherIncomeAuditService().approve_income(
+            tenant_id,
+            income_id,
+            operator_id,
+            approved=approved,
+            review_remarks=review_remarks,
         )
-        if not head:
-            raise NotFoundError(f"其他费用收入单不存在: {income_id}")
-        if approved:
-            assert_other_income_capability(head, "approve")
-            from apps.kuaizhizao.services.misc_voucher_finance_bridge import (
-                MiscVoucherFinanceBridge,
-            )
-
-            MiscVoucherFinanceBridge().assert_income_ready_for_receivable_on_approve(head)
-        else:
-            assert_other_income_capability(head, "reject")
-        audit_required = await self._config.check_audit_required(tenant_id, "other_income")
-        if audit_required and approved:
-            from core.services.approval.audit_flow_guard import (
-                assert_manual_approval_action_allowed,
-                get_approval_gate_status,
-            )
-
-            gate = await get_approval_gate_status(
-                tenant_id=tenant_id, entity_type="other_income", entity_id=income_id
-            )
-            assert_manual_approval_action_allowed(gate, doc_label="其他费用收入", verb="审核")
-        user = await self.get_user_info(operator_id)
-        async with in_transaction():
-            head.reviewer_id = operator_id
-            head.reviewer_name = user["name"]
-            head.review_time = resolve_business_datetime()
-            head.review_remarks = review_remarks
-            head.status = "Approved" if approved else "Rejected"
-            head.updated_by = operator_id
-            head.updated_by_name = user["name"]
-            await head.save()
-            if approved:
-                await self._on_income_approved(tenant_id, head, operator_id)
         return await self.get_by_id(tenant_id, income_id)
 
     async def withdraw_income_submit(
         self, tenant_id: int, income_id: int, user_id: int
     ) -> OtherIncomeResponse:
-        head = await OtherIncome.get_or_none(
-            tenant_id=tenant_id, id=income_id, deleted_at__isnull=True
-        )
-        if not head:
-            raise NotFoundError(f"其他费用收入单不存在: {income_id}")
-        if not is_other_income_pending_status(str(head.status or "")):
-            raise BusinessLogicError("仅待审核的其他费用收入单可撤回")
-        user = await self.get_user_info(user_id)
-        head.status = "Draft"
-        head.updated_by = user_id
-        head.updated_by_name = user["name"]
-        await head.save()
+        await OtherIncomeAuditService().withdraw_income(tenant_id, income_id, user_id)
         return await self.get_by_id(tenant_id, income_id)
 
     async def revoke_income_approval(
         self, tenant_id: int, income_id: int, user_id: int
     ) -> OtherIncomeResponse:
-        head = await OtherIncome.get_or_none(
-            tenant_id=tenant_id, id=income_id, deleted_at__isnull=True
-        )
-        if not head:
-            raise NotFoundError(f"其他费用收入单不存在: {income_id}")
-        if not is_other_income_approved_status(str(head.status or "")):
-            raise BusinessLogicError("仅已审核的其他费用收入单可反审")
-        from apps.kuaizhizao.services.misc_voucher_finance_bridge import MiscVoucherFinanceBridge
-
-        bridge = MiscVoucherFinanceBridge()
-        await bridge.assert_income_receivable_revokable(tenant_id, income_id)
-        await bridge.void_receivable_for_income_revoke(tenant_id, income_id, user_id)
-        user = await self.get_user_info(user_id)
-        head.status = "Draft"
-        head.reviewer_id = None
-        head.reviewer_name = None
-        head.review_time = None
-        head.review_remarks = None
-        head.updated_by = user_id
-        head.updated_by_name = user["name"]
-        await head.save()
+        await OtherIncomeAuditService().revoke_income(tenant_id, income_id, user_id)
         return await self.get_by_id(tenant_id, income_id)
 
     async def cancel_income(

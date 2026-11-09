@@ -39,7 +39,6 @@ import {
   renderIsActiveTag,
   useEquipmentDetailDrawer,
 } from '../shared/equipmentMasterDataDetail';
-import { ActionConfirmPopconfirm } from '../../../../../components/action-confirm';
 import { buildDocumentListHelpViewConfig, DOCUMENT_LIST_HELP_KEYS } from '../../../../../components/page-help-wiki';
 import { UNI_TABLE_MARKER_BADGE_COLUMN_DEFAULTS } from '../../../../../utils/uniTableLayoutColumns';
 import { UniTableStackedPrimaryCell } from '../../../../../components/uni-table/stackedPrimaryColumn';
@@ -320,18 +319,6 @@ const SparePartsPage: React.FC = () => {
               {t(`${P}.action.adjustStock`)}
             </Button>
           ) : null,
-          perms.canDelete ? (
-            <ActionConfirmPopconfirm
-              title={t('common.deleteTitle')}
-              onConfirm={() => {
-                if (record.id != null) void handleDelete([record.id]);
-              }}
-            >
-              <Button key="delete" {...rowActionKind('delete')} onClick={(e) => e.stopPropagation()}>
-                {t('common.delete')}
-              </Button>
-            </ActionConfirmPopconfirm>
-          ) : null,
         ],
       },
     ], SALES_DOC_LIST_FIELD_RANK),
@@ -486,6 +473,7 @@ const SparePartsPage: React.FC = () => {
                 createButtonText={withSingleNewShortcutHint(t(`${P}.create`))}
                 onCreate={handleCreate}
                 showDeleteButton={perms.canDelete}
+                deleteButtonText={t('common.delete')}
           deleteConfirmTitle={t('common.batchDeleteTitle')}
           deleteConfirmDescription={(count) => t('common.batchDeleteContent', { count: count })}
           

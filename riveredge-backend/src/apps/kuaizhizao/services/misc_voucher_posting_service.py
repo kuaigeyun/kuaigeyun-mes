@@ -42,11 +42,17 @@ class MiscVoucherPostingService:
         if not head:
             raise NotFoundError(f"其他费用收入单不存在: {income_id}")
         assert_other_income_capability(head, "confirm")
-        if head.status not in ("Approved", "Confirmed"):
-            raise ValidationError("仅已审核的其他费用收入单可确认过账")
-
+        review = str(getattr(head, "review_status", "") or "").strip()
         if head.status == "Confirmed":
             return head
+        if head.status not in ("Draft", "草稿") or review not in (
+            "已审核",
+            "approved",
+            "审核通过",
+            "已通过",
+            "通过",
+        ):
+            raise ValidationError("仅已审核的其他费用收入单可确认过账")
 
         if not operator:
             op_id = operator_id
@@ -150,7 +156,7 @@ class MiscVoucherPostingService:
         apply_update_audit(draft_payload, user)
         await Receipt.filter(id=int(receipt_id)).update(**draft_payload)
 
-        payload: dict = {"status": "Approved"}
+        payload: dict = {"status": "Draft", "review_status": "已审核"}
         apply_update_audit(payload, user)
         await OtherIncome.filter(id=income_id).update(**payload)
         refreshed = await OtherIncome.get_or_none(
@@ -174,11 +180,17 @@ class MiscVoucherPostingService:
         if not head:
             raise NotFoundError(f"其他费用支出单不存在: {expense_id}")
         assert_other_expense_capability(head, "confirm")
-        if head.status not in ("Approved", "Confirmed"):
-            raise ValidationError("仅已审核的其他费用支出单可确认过账")
-
+        review = str(getattr(head, "review_status", "") or "").strip()
         if head.status == "Confirmed":
             return head
+        if head.status not in ("Draft", "草稿") or review not in (
+            "已审核",
+            "approved",
+            "审核通过",
+            "已通过",
+            "通过",
+        ):
+            raise ValidationError("仅已审核的其他费用支出单可确认过账")
 
         if not operator:
             op_id = operator_id
@@ -283,7 +295,7 @@ class MiscVoucherPostingService:
         apply_update_audit(draft_payload, user)
         await Payment.filter(id=int(payment_id)).update(**draft_payload)
 
-        payload: dict = {"status": "Approved"}
+        payload: dict = {"status": "Draft", "review_status": "已审核"}
         apply_update_audit(payload, user)
         await OtherExpense.filter(id=expense_id).update(**payload)
         refreshed = await OtherExpense.get_or_none(

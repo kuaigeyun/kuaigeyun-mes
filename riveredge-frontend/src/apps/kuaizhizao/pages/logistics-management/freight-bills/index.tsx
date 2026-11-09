@@ -346,23 +346,6 @@ const FreightBillsPage: React.FC = () => {
                 />,
               );
             }
-            if (perms.canDelete && canEditFreightBill(row.review_status)) {
-              nodes.push(
-                <Popconfirm
-                  key="delete"
-                  title={t('common.confirmDelete')}
-                  onConfirm={async (e) => {
-                    e?.stopPropagation();
-                    await deleteFreightBill(row.id);
-                    messageApi.success(t('common.deleteSuccess'));
-                    billsActionRef.current?.reload();
-                  }}
-                  onCancel={(e) => e?.stopPropagation()}
-                >
-                  <Button {...rowActionKind('delete')} onClick={(e) => e.stopPropagation()} />
-                </Popconfirm>,
-              );
-            }
             return nodes;
           },
         },
@@ -525,6 +508,7 @@ const FreightBillsPage: React.FC = () => {
                 onCreate={openCreate}
                 enableRowSelection={perms.canDelete}
                 showDeleteButton={perms.canDelete}
+                deleteButtonText={t('common.delete')}
                 onDelete={async (keys) => {
                   await Promise.all(keys.map((key) => deleteFreightBill(Number(key))));
     messageApi.success(t('common.batchDeleteSuccess', { count: keys.length }));

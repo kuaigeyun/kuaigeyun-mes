@@ -18,7 +18,7 @@ const OtherExpenseApplicationsPage: React.FC = () => (
     createButtonI18nKey="app.kuaicaiwu.otherExpenseApplication.createButton"
     createTitleI18nKey="app.kuaicaiwu.otherExpenseApplication.createTitle"
     editTitleI18nKey="app.kuaicaiwu.otherExpenseApplication.editTitle"
-    columnPersistenceId="apps.kuaizhizao.pages.finance-management.other-expense-applications.list-v2"
+    columnPersistenceId="apps.kuaizhizao.pages.finance-management.other-expense-applications.list-v3"
     service={otherExpenseApplicationService}
   />
 );

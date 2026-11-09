@@ -24,10 +24,18 @@ import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import dayjs, { Dayjs } from 'dayjs';
 import { UniTable } from '../../../../../components/uni-table';
-import { UniAuditBatchMenuButton, createUniAuditBatchHandlers } from '../../../../../components/uni-batch';
+import {
+  UniBatchMenuButton,
+  pickCapability,
+  runCapabilityBatchLoop,
+  useAuditBatchRunner,
+  withDocumentSubmitCombinedItem,
+  type UniBatchMenuItem,
+} from '../../../../../components/uni-batch';
 import { MultiTabListPageTemplate } from '../../../../../components/layout-templates';
 import { UniWorkflowActions } from '../../../../../components/uni-workflow-actions';
 import { useAuditRequired } from '../../../../../hooks/useAuditRequired';
+import { isPendingReviewStatus } from '../../../constants/documentStatus';
 import {
   partnerStatementService,
   PartnerStatement,
@@ -122,10 +130,27 @@ const PartnerStatementsPage: React.FC = () => {
       }),
     [t, partnerStatementAuditEnabled],
   );
-  const partnerStatementAuditBatchHandlers = useMemo(
-    () => createUniAuditBatchHandlers(PARTNER_STATEMENT_ENTITY),
-    [],
-  );
+  const {
+    runAction: runPartnerStatementAuditBatch,
+    auditModal: partnerStatementAuditModal,
+  } = useAuditBatchRunner<PartnerStatement>({
+    permGates: statementPerms,
+    handlers: {
+      approve: (id) => partnerStatementService.approveStatement(id),
+      revoke: (id) => partnerStatementService.revokeStatement(id),
+      withdraw: (id) => partnerStatementService.withdrawStatement(id),
+    },
+    onBatchComplete: () => {
+      setCustomerSelectedRowKeys([]);
+      setSupplierSelectedRowKeys([]);
+      customerActionRef.current?.reload();
+      supplierActionRef.current?.reload();
+    },
+    auditEntity: {
+      entityType: PARTNER_STATEMENT_ENTITY,
+      entityName: t(`${PS}.entityName`),
+    },
+  });
   const customerSelectedRecordsForBatch = useMemo(
     () => customerTableRows.filter((row) => row.id != null && customerSelectedRowKeys.includes(row.id)),
     [customerTableRows, customerSelectedRowKeys],
@@ -133,6 +158,156 @@ const PartnerStatementsPage: React.FC = () => {
   const supplierSelectedRecordsForBatch = useMemo(
     () => supplierTableRows.filter((row) => row.id != null && supplierSelectedRowKeys.includes(row.id)),
     [supplierTableRows, supplierSelectedRowKeys],
+  );
+
+  const buildPartnerStatementToolbarAuditMenus = useCallback(
+    (
+      selectedRecords: PartnerStatement[],
+      onSuccess: () => void,
+    ): { submitItems: UniBatchMenuItem[]; auditItems: UniBatchMenuItem[] } => {
+      const reviewOf = (row: PartnerStatement) => String(row.review_status || '').trim();
+      const allowed = (row: PartnerStatement, key: string) =>
+        pickCapability(row, key)?.allowed === true;
+      const run = (
+        records: PartnerStatement[],
+        capabilityKey: string,
+        permAllowed: boolean,
+        onRun: (id: number) => Promise<unknown>,
+        notAllowedMessage?: string,
+      ) =>
+        runCapabilityBatchLoop({
+          keys: records.map((row) => Number(row.id)),
+          records,
+          capabilityKey,
+          permAllowed,
+          notAllowedMessage,
+          onRun,
+          onSuccess,
+          message: messageApi,
+          t,
+        });
+      const submitRows = selectedRecords.filter((row) => allowed(row, 'submit'));
+      const committedRows = selectedRecords.filter(
+        (row) => reviewOf(row) === 'SUBMITTED' && allowed(row, 'withdraw_submit'),
+      );
+      const pendingRows = selectedRecords.filter((row) => {
+        const review = reviewOf(row);
+        return (
+          review !== 'SUBMITTED' &&
+          isPendingReviewStatus(review) &&
+          allowed(row, 'withdraw_submit')
+        );
+      });
+      const reviewRows = selectedRecords.filter((row) => allowed(row, 'submit_review'));
+      const approveRows = selectedRecords.filter(
+        (row) =>
+          reviewOf(row) !== 'SUBMITTED' &&
+          isPendingReviewStatus(reviewOf(row)) &&
+          allowed(row, 'approve'),
+      );
+      const revokeRows = selectedRecords.filter((row) => allowed(row, 'revoke_approval'));
+      const canSubmit = statementPerms.canAction?.('submit') ?? false;
+      const canApprove = statementPerms.canAction?.('approve') ?? false;
+      const canRevoke = statementPerms.canAction?.('revoke') ?? false;
+      const hasSelection = selectedRecords.length > 0;
+      const submitDisabled = hasSelection && !(canSubmit && submitRows.length > 0);
+      const submitItems: UniBatchMenuItem[] = withDocumentSubmitCombinedItem(
+        [
+          {
+            key: 'submit',
+            label: t('common.submit'),
+            disabled: submitDisabled,
+            onClick: () =>
+              run(submitRows, 'submit', canSubmit, (id) =>
+                partnerStatementService.commitStatement(id),
+              ),
+          },
+          {
+            key: 'withdraw-submit',
+            label: t(`${PS}.toolbar.withdrawSubmit`),
+            disabled: hasSelection && committedRows.length === 0,
+            onClick: () =>
+              run(committedRows, 'withdraw_submit', canSubmit, (id) =>
+                partnerStatementService.withdrawStatement(id),
+              ),
+          },
+          {
+            key: 'submit-review',
+            label: t(`${PS}.toolbar.submitReview`),
+            disabled: hasSelection && !(canSubmit && reviewRows.length > 0),
+            onClick: () =>
+              run(
+                reviewRows,
+                'submit_review',
+                canSubmit,
+                (id) => partnerStatementService.submitStatementForReview(id),
+                t(`${PS}.toolbar.submitReviewNotAllowed`),
+              ),
+          },
+        ],
+        {
+          t,
+          message: messageApi,
+          disabled: submitDisabled,
+          commitRecords: submitRows,
+          permAllowed: canSubmit,
+          commit: (id) => partnerStatementService.commitStatement(id),
+          submitReview: (id) => partnerStatementService.submitStatementForReview(id),
+          onSuccess,
+        },
+      );
+      const auditItems: UniBatchMenuItem[] = [
+        {
+          key: 'approve',
+          label: t('components.uniAction.audit'),
+          disabled: hasSelection && !(canApprove && approveRows.length > 0),
+          onClick: () =>
+            void runPartnerStatementAuditBatch(
+              'approve',
+              approveRows.map((row) => Number(row.id)),
+              approveRows,
+              partnerStatementAuditEnabled,
+            ),
+        },
+        {
+          key: 'withdraw-review',
+          label: t(`${PS}.toolbar.withdrawReview`),
+          disabled: hasSelection && pendingRows.length === 0,
+          onClick: () =>
+            run(pendingRows, 'withdraw_submit', canSubmit, (id) =>
+              partnerStatementService.withdrawStatement(id),
+            ),
+        },
+        {
+          key: 'revoke',
+          label: t(`${PS}.toolbar.revoke`),
+          disabled: hasSelection && !(canRevoke && revokeRows.length > 0),
+          onClick: () =>
+            run(revokeRows, 'revoke_approval', canRevoke, (id) =>
+              partnerStatementService.revokeStatement(id),
+            ),
+        },
+      ];
+      return { submitItems, auditItems };
+    },
+    [messageApi, statementPerms, t, runPartnerStatementAuditBatch, partnerStatementAuditEnabled],
+  );
+
+  const customerToolbarAuditMenus = useMemo(
+    () =>
+      buildPartnerStatementToolbarAuditMenus(customerSelectedRecordsForBatch, () => {
+        setCustomerSelectedRowKeys([]);
+        customerActionRef.current?.reload();
+      }),
+    [buildPartnerStatementToolbarAuditMenus, customerSelectedRecordsForBatch],
+  );
+  const supplierToolbarAuditMenus = useMemo(
+    () =>
+      buildPartnerStatementToolbarAuditMenus(supplierSelectedRecordsForBatch, () => {
+        setSupplierSelectedRowKeys([]);
+        supplierActionRef.current?.reload();
+      }),
+    [buildPartnerStatementToolbarAuditMenus, supplierSelectedRecordsForBatch],
   );
 
   const handleDocCodeClick = useCallback(
@@ -440,24 +615,6 @@ const PartnerStatementsPage: React.FC = () => {
               }}
             />,
           ];
-          const canDeleteRow =
-            record.status === 'Draft' &&
-            (!record.review_status ||
-              ['草稿', 'draft', '驳回', '已驳回', 'rejected'].includes(
-                String(record.review_status).trim(),
-              )) &&
-            statementPerms.canDelete;
-          if (canDeleteRow) {
-            acts.push(
-              <ActionConfirmPopconfirm title={t(`${PS}.deleteTitle`)} description={t(`${PS}.deleteConfirm`, { code: record.statement_code })} okType="danger" onConfirm={() => executeDelete(record)}>
-              <Button
-                key="del"
-                {...rowActionKind('delete')}
-                onClick={(e) => e.stopPropagation()}
-              />
-            </ActionConfirmPopconfirm>,
-            );
-          }
           return acts;
         },
       },
@@ -561,6 +718,7 @@ const PartnerStatementsPage: React.FC = () => {
         setCreateOpen(true);
       }}
       showDeleteButton
+      deleteButtonText={t('common.delete')}
       onDelete={(keys) => handleBatchDelete(keys, 'Customer')}
       deleteConfirmTitle={t('app.kuaicaiwu.common.confirmBatchDelete')}
       deleteConfirmDescription={(count) => t(`${PS}.batchDeleteCustomerConfirm`, { count })}
@@ -568,19 +726,18 @@ const PartnerStatementsPage: React.FC = () => {
         customerTableRowsRef.current = rows;
         setCustomerTableRows(rows);
       }}
-      toolBarActionsAfterDelete={[
-        <UniAuditBatchMenuButton
-          key="customer-partner-statement-batch-audit"
+      toolBarActions={[
+        <UniBatchMenuButton
+          key="customer-partner-statement-submit"
           selectedRowKeys={customerSelectedRowKeys}
-          selectedRecords={customerSelectedRecordsForBatch}
-          auditEnabled={partnerStatementAuditEnabled}
-          permGates={statementPerms}
-          handlers={partnerStatementAuditBatchHandlers}
-          onSuccess={() => {
-            setCustomerSelectedRowKeys([]);
-            customerActionRef.current?.reload();
-          }}
-          toolBarButtonSize="middle"
+          menuItems={customerToolbarAuditMenus.submitItems}
+          buttonText={t('common.submit')}
+        />,
+        <UniBatchMenuButton
+          key="customer-partner-statement-audit"
+          selectedRowKeys={customerSelectedRowKeys}
+          menuItems={customerToolbarAuditMenus.auditItems}
+          buttonText={t('components.uniAction.audit')}
         />,
       ]}
       request={tableRequest('Customer')}
@@ -610,6 +767,7 @@ const PartnerStatementsPage: React.FC = () => {
         setCreateOpen(true);
       }}
       showDeleteButton
+      deleteButtonText={t('common.delete')}
       onDelete={(keys) => handleBatchDelete(keys, 'Supplier')}
       deleteConfirmTitle={t('app.kuaicaiwu.common.confirmBatchDelete')}
       deleteConfirmDescription={(count) => t(`${PS}.batchDeleteSupplierConfirm`, { count })}
@@ -617,19 +775,18 @@ const PartnerStatementsPage: React.FC = () => {
         supplierTableRowsRef.current = rows;
         setSupplierTableRows(rows);
       }}
-      toolBarActionsAfterDelete={[
-        <UniAuditBatchMenuButton
-          key="supplier-partner-statement-batch-audit"
+      toolBarActions={[
+        <UniBatchMenuButton
+          key="supplier-partner-statement-submit"
           selectedRowKeys={supplierSelectedRowKeys}
-          selectedRecords={supplierSelectedRecordsForBatch}
-          auditEnabled={partnerStatementAuditEnabled}
-          permGates={statementPerms}
-          handlers={partnerStatementAuditBatchHandlers}
-          onSuccess={() => {
-            setSupplierSelectedRowKeys([]);
-            supplierActionRef.current?.reload();
-          }}
-          toolBarButtonSize="middle"
+          menuItems={supplierToolbarAuditMenus.submitItems}
+          buttonText={t('common.submit')}
+        />,
+        <UniBatchMenuButton
+          key="supplier-partner-statement-audit"
+          selectedRowKeys={supplierSelectedRowKeys}
+          menuItems={supplierToolbarAuditMenus.auditItems}
+          buttonText={t('components.uniAction.audit')}
         />,
       ]}
       request={tableRequest('Supplier')}
@@ -837,6 +994,7 @@ const PartnerStatementsPage: React.FC = () => {
           </Typography.Text>
         </Space>
       </Modal>
+      {partnerStatementAuditModal}
     </>
   );
 };

@@ -632,6 +632,81 @@ class ApprovalInstanceService:
         )
 
     @staticmethod
+    def _not_triggered_branch_node_ids(
+        graph: Dict[str, Any],
+        instance: Optional[ApprovalInstance],
+        history: List[ApprovalHistory],
+        *,
+        reachable_from_current: Set[str],
+        current_node_id: Optional[str],
+    ) -> Set[str]:
+        """
+        条件已选边后的未走分支节点（含其下游，且当前不可再到达）。
+        与「空审批人自动通过→已跳过」「尚未轮到→待到达」区分，展示为「未触发」。
+        """
+        if not instance or instance.status != "pending":
+            return set()
+        edges = [e for e in (graph.get("edges") or []) if isinstance(e, dict)]
+        node_list = [n for n in (graph.get("nodes") or []) if isinstance(n, dict)]
+        condition_ids = {
+            str(n.get("id") or "")
+            for n in node_list
+            if str(n.get("type") or "") == "condition" and n.get("id")
+        }
+        if not condition_ids:
+            return set()
+
+        # condition_id → 已选中的下一节点
+        chosen_target: Dict[str, str] = {}
+        for h in history:
+            if ApprovalInstanceService._normalize_execution_action(h.action) != "condition_route":
+                continue
+            src = str(h.from_node or "")
+            tgt = str(h.to_node or "")
+            if src in condition_ids and tgt:
+                chosen_target[src] = tgt
+
+        inst_data = instance.data if isinstance(instance.data, dict) else {}
+        for cid in condition_ids:
+            if cid in chosen_target:
+                continue
+            out = [e for e in edges if str(e.get("source") or "") == cid]
+            if not out:
+                continue
+            try:
+                idx = ApprovalInstanceService._read_branch_edge_index(inst_data, cid, len(out))
+            except ValidationError:
+                idx = None
+            if idx is None or idx < 0 or idx >= len(out):
+                continue
+            tgt = str(out[idx].get("target") or "")
+            if tgt:
+                chosen_target[cid] = tgt
+
+        if not chosen_target:
+            return set()
+
+        current = str(current_node_id or "")
+        result: Set[str] = set()
+        for cid, taken in chosen_target.items():
+            out_targets = [
+                str(e.get("target") or "")
+                for e in edges
+                if str(e.get("source") or "") == cid and e.get("target")
+            ]
+            for tgt in out_targets:
+                if not tgt or tgt == taken:
+                    continue
+                # 未选出边及其下游
+                downstream = ApprovalInstanceService._graph_node_ids_reachable_from(graph, tgt)
+                for nid in downstream:
+                    if nid == current or nid in reachable_from_current:
+                        continue
+                    # 已走过路径上的节点不标未触发
+                    result.add(nid)
+        return result
+
+    @staticmethod
     def _graph_node_display_rank(graph: Dict[str, Any]) -> Dict[str, tuple]:
         """节点执行记录顺序：沿连线的层深，同层再按分支出边序号。与设计器自上而下布局一致，不跟节点数组的插入顺序。"""
         raw_nodes = graph.get("nodes") or []
@@ -711,12 +786,25 @@ class ApprovalInstanceService:
         instance: Optional[ApprovalInstance],
         tasks: List[ApprovalTask],
         history: List[ApprovalHistory],
+        *,
+        execution_tasks: Optional[List[ApprovalTask]] = None,
+        execution_history: Optional[List[ApprovalHistory]] = None,
     ) -> List[Dict[str, Any]]:
+        """
+        构建节点概况。
+
+        tasks/history：只驱动节点态（须为当前活跃实例，避免撤回重提后污染「已通过」）。
+        execution_*：驱动「节点执行记录」；缺省同 tasks/history。
+        撤回重提 / 多次撤销时须传入该单据全部实例的 history/tasks，保留跨轮履历。
+        """
         graph = ApprovalInstanceService._normalize_process_graph(process.nodes)
         overview: List[Dict[str, Any]] = []
         user_ids: List[int] = []
         on_path_to_current: Set[str] = set()
         reachable_from_current: Set[str] = set()
+        not_triggered_ids: Set[str] = set()
+        exec_tasks = execution_tasks if execution_tasks is not None else tasks
+        exec_history = execution_history if execution_history is not None else history
         if instance and instance.status == "pending" and instance.current_node:
             current_id = str(instance.current_node)
             on_path_to_current = ApprovalInstanceService._graph_node_ids_on_some_path_to_target(
@@ -732,12 +820,38 @@ class ApprovalInstanceService:
                 tenant_id, instance, history
             )
 
+        if instance and instance.status == "pending":
+            not_triggered_ids = ApprovalInstanceService._not_triggered_branch_node_ids(
+                graph,
+                instance,
+                history,
+                reachable_from_current=reachable_from_current,
+                current_node_id=str(instance.current_node or "") or None,
+            )
+
         if instance:
             user_ids.append(instance.submitter_id)
         for t in tasks:
             user_ids.append(t.approver_id)
         for h in history:
             user_ids.append(h.action_by)
+        for t in exec_tasks:
+            user_ids.append(t.approver_id)
+        for h in exec_history:
+            user_ids.append(h.action_by)
+
+        def _history_for_node(rows: List[ApprovalHistory], node_id: str) -> List[ApprovalHistory]:
+            # condition_route 只挂在条件节点（from_node），避免目标审批节点重复冒出「条件分支」
+            return [
+                h
+                for h in rows
+                if h.from_node == node_id
+                or (
+                    h.to_node == node_id
+                    and ApprovalInstanceService._normalize_execution_action(h.action)
+                    != "condition_route"
+                )
+            ]
 
         for node in graph.get("nodes") or []:
             if not isinstance(node, dict):
@@ -752,17 +866,9 @@ class ApprovalInstanceService:
             label = str(data.get("label") or node_id)
 
             node_tasks = [t for t in tasks if t.node_id == node_id]
-            # condition_route 只挂在条件节点（from_node），避免目标审批节点重复冒出「条件分支」
-            node_history = [
-                h
-                for h in history
-                if h.from_node == node_id
-                or (
-                    h.to_node == node_id
-                    and ApprovalInstanceService._normalize_execution_action(h.action)
-                    != "condition_route"
-                )
-            ]
+            node_history = _history_for_node(history, node_id)
+            node_exec_tasks = [t for t in exec_tasks if t.node_id == node_id]
+            node_exec_history = _history_for_node(exec_history, node_id)
 
             is_current = bool(
                 instance
@@ -790,6 +896,9 @@ class ApprovalInstanceService:
                 node_status = "skipped"
             elif is_future_after_current:
                 node_status = "waiting"
+            elif node_id in not_triggered_ids and node_type in {"approval", "condition", "cc"}:
+                # 条件未走分支：未触发（勿与待到达、空审批人已跳过混淆）
+                node_status = "not_triggered"
             elif any(
                 h.from_node == node_id
                 and (
@@ -838,9 +947,8 @@ class ApprovalInstanceService:
                 and node_id not in reachable_from_current
                 and node_type in {"approval", "condition", "cc"}
             ):
-                # 仅旁路死支（已走过路径上未选中、且从当前再也走不到）才「已跳过」；
-                # 当前之后尚未到达的节点保持 waiting（待到达）
-                node_status = "skipped"
+                # 旁路死支兜底：未走条件分支 → 未触发；勿标待到达
+                node_status = "not_triggered"
             else:
                 node_status = "waiting"
 
@@ -862,18 +970,21 @@ class ApprovalInstanceService:
                     logger.warning("解析节点 {} 可审核人失败: {}", node_id, exc)
 
             executions: List[Dict[str, Any]] = []
-            history_keys: set[tuple[int, int, str]] = set()
+            # 去重须带时间：同人多次通过/撤回不得只留最后一条；仅压 history+task 同源双写
+            history_keys: set[tuple[Any, ...]] = set()
 
             for h in sorted(
-                node_history,
+                node_exec_history,
                 key=lambda x: x.action_at or datetime.min,
                 reverse=True,
             ):
                 norm_action = ApprovalInstanceService._normalize_execution_action(h.action)
-                if norm_action == "document_edit":
-                    dedupe_key = (h.approval_instance_id, h.action_by, norm_action, str(h.action_at))
-                else:
-                    dedupe_key = (h.approval_instance_id, h.action_by, norm_action)
+                dedupe_key = (
+                    h.approval_instance_id,
+                    h.action_by,
+                    norm_action,
+                    str(h.action_at or ""),
+                )
                 if dedupe_key in history_keys:
                     continue
                 history_keys.add(dedupe_key)
@@ -892,13 +1003,20 @@ class ApprovalInstanceService:
                     }
                 )
 
-            for t in node_tasks:
+            for t in node_exec_tasks:
                 if not t.action_at:
+                    continue
+                # 撤回本级会把已通过 task 批量改成 cancelled；不得用 cancelled 冒充执行动作
+                # （真实撤回/撤销以 ApprovalHistory 为准）
+                task_status = str(t.status or "").strip().lower()
+                if task_status in {"cancelled", "canceled", "pending", "suspended"}:
                     continue
                 norm_action = ApprovalInstanceService._normalize_execution_action(t.status)
                 inst_id = t.approval_instance_id
-                if (inst_id, t.approver_id, norm_action) in history_keys:
+                dedupe_key = (inst_id, t.approver_id, norm_action, str(t.action_at or ""))
+                if dedupe_key in history_keys:
                     continue
+                history_keys.add(dedupe_key)
                 user_ids.append(t.approver_id)
                 executions.append(
                     {
@@ -1058,7 +1176,8 @@ class ApprovalInstanceService:
         process_payload = None
         if process:
             graph = ApprovalInstanceService._normalize_process_graph(process.nodes)
-            # 流程图节点态只认「当前活跃实例」：撤回重提后不得把上一轮的条件分支「已通过」混进来
+            # 节点态只认当前活跃实例（+反审 reopened 上一轮），避免撤回重提污染「已通过」
+            # 执行记录认该单据全部实例履历，多次撤回/重审不得丢
             active_id = int(instance.id) if instance else None
             overview_tasks = [
                 t for t in tasks
@@ -1076,22 +1195,24 @@ class ApprovalInstanceService:
                     except (TypeError, ValueError):
                         prior_id = None
                     if prior_id is not None:
-                        current_nid = str(instance.current_node or "")
                         overview_tasks.extend(
                             t
                             for t in tasks
                             if int(t.approval_instance_id) == prior_id
-                            and str(t.node_id or "") != current_nid
                         )
                         overview_history.extend(
                             h
                             for h in history
                             if int(h.approval_instance_id) == prior_id
-                            and str(h.from_node or "") != current_nid
-                            and str(h.to_node or "") != current_nid
                         )
             nodes_overview = await ApprovalInstanceService._build_nodes_overview(
-                tenant_id, process, instance, overview_tasks, overview_history
+                tenant_id,
+                process,
+                instance,
+                overview_tasks,
+                overview_history,
+                execution_tasks=tasks,
+                execution_history=history,
             )
             process_payload = {
                 "uuid": str(process.uuid),
@@ -3684,13 +3805,17 @@ class ApprovalInstanceService:
         label = str(data.get("label") or "").strip() or "后续分支"
         conditions = data.get("conditions") or data.get("condition_list") or []
         branches: List[Dict[str, Any]] = []
+        default_index: Optional[int] = None
         for i, edge in enumerate(out_edges):
             cond = conditions[i] if i < len(conditions) and isinstance(conditions[i], dict) else {}
             branch_label = str(cond.get("label") or "").strip()
             if not branch_label:
                 target = by_id.get(str(edge.get("target") or ""))
                 branch_label = ApprovalInstanceService._node_display_label(target) or f"分支{i + 1}"
-            branches.append({"index": i, "label": branch_label})
+            is_default = bool(cond.get("isDefault") or cond.get("is_default"))
+            if is_default and default_index is None:
+                default_index = i
+            branches.append({"index": i, "label": branch_label, "isDefault": is_default})
         index_field = ApprovalInstanceService._condition_branch_index_key(condition_id)
         first_label = branches[0]["label"] if branches else "是"
         last_label = branches[-1]["label"] if branches else "否"
@@ -3703,7 +3828,7 @@ class ApprovalInstanceService:
             "falseBranchLabel": last_label,
             "conditionNodeId": condition_id,
             "requireExplicit": True,
-            "defaultValue": None,
+            "defaultValue": default_index,
         }
 
     @staticmethod
@@ -3726,9 +3851,10 @@ class ApprovalInstanceService:
         if isinstance(explicit, dict) and str(explicit.get("label") or "").strip():
             inferred = dict(inferred)
             inferred["label"] = str(explicit.get("label")).strip()
-            default_raw = explicit.get("defaultValue")
-            if default_raw is not None:
-                inferred["defaultValue"] = 0 if bool(default_raw) else len(inferred.get("branches") or []) - 1
+            if inferred.get("defaultValue") is None:
+                default_raw = explicit.get("defaultValue")
+                if default_raw is not None:
+                    inferred["defaultValue"] = 0 if bool(default_raw) else len(inferred.get("branches") or []) - 1
         return inferred
 
     @staticmethod
@@ -5380,6 +5506,28 @@ class ApprovalInstanceService:
                     )
                 logger.info(f"往来对账单 {entity_id} 审批回调完成: {approval_instance.status}")
 
+            async def _handle_fund_transfer() -> None:
+                from apps.common.optional_pro import require_finance_orm
+                from apps.kuaizhizao.finance.services.fund_transfer_audit_service import (
+                    FundTransferAuditService,
+                )
+
+                require_finance_orm()
+                service = FundTransferAuditService()
+                if approval_instance.status == "approved":
+                    await service.approve_transfer(
+                        tenant_id, int(entity_id), approver_id, is_auto_approve=True
+                    )
+                elif approval_instance.status == "rejected":
+                    await service.approve_transfer(
+                        tenant_id,
+                        int(entity_id),
+                        approver_id,
+                        rejection_reason="审批驳回",
+                        is_auto_approve=True,
+                    )
+                logger.info(f"资金调拨单 {entity_id} 审批回调完成: {approval_instance.status}")
+
             async def _handle_purchase_invoice() -> None:
                 from apps.common.optional_pro import require_finance_orm
                 from apps.kuaizhizao.finance.services.finance_service import PurchaseInvoiceService
@@ -5912,6 +6060,7 @@ class ApprovalInstanceService:
                 "payable": _handle_payable,
                 "receivable": _handle_receivable,
                 "partner_statement": _handle_partner_statement,
+                "fund_transfer": _handle_fund_transfer,
                 "purchase_invoice": _handle_purchase_invoice,
                 "payment_application": _handle_payment_application,
                 "other_expense_application": _handle_other_expense_application,

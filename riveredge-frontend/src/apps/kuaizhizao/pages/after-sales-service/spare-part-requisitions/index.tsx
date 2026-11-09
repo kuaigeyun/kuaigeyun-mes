@@ -4,7 +4,6 @@ import { App, Button, Input, Modal } from 'antd';
 import { CheckOutlined, CloseOutlined, SendOutlined } from '@ant-design/icons';
 import { useTranslation } from 'react-i18next';
 import { rowActionKind } from '../../../../../components/uni-action';
-import { ActionConfirmPopconfirm } from '../../../../../components/action-confirm';
 import { DetailDrawerActions, ListPageTemplate } from '../../../../../components/layout-templates';
 import {
   CustomFieldsDetailSection,
@@ -172,16 +171,6 @@ const AfterSalesSparePartRequisitionsPage: React.FC = () => {
     setModalOpen(true);
   };
 
-  const executeconfirmDelete = async (row: AfterSalesSparePartRequisition) => {
-    await afterSalesSparePartRequisitionApi.delete(row.id);
-        messageApi.success(t('common.deleteSuccess'));
-        if (detail?.id === row.id) {
-          setDetailOpen(false);
-          setDetail(null);
-        }
-    actionRef.current?.reload();
-  };
-
   const canEditRow = (status?: string) => status === '草稿' || status === '已驳回';
 
   const columns: ProColumns<AfterSalesSparePartRequisition>[] = useMemo(
@@ -259,15 +248,6 @@ const AfterSalesSparePartRequisitionsPage: React.FC = () => {
                   onClick={() => void executeSubmit(row.id)}
                 />
               ) : null,
-              perms.canDelete && canEditRow(row.status) ? (
-                <ActionConfirmPopconfirm title={t('common.confirmDelete')} onConfirm={() => executeconfirmDelete(row)}>
-              <Button
-                  {...rowActionKind('delete')}
-                  key="delete"
-                  onClick={(e) => e.stopPropagation()}
-                />
-            </ActionConfirmPopconfirm>
-              ) : null,
             ],
           },
         ],
@@ -309,6 +289,7 @@ const AfterSalesSparePartRequisitionsPage: React.FC = () => {
         }}
         enableRowSelection={perms.canDelete}
         showDeleteButton={perms.canDelete}
+        deleteButtonText={t('common.delete')}
         onDelete={async (keys) => {
           await Promise.all(keys.map((key) => afterSalesSparePartRequisitionApi.delete(Number(key))));
     messageApi.success(t('common.batchDeleteSuccess', { count: keys.length }));

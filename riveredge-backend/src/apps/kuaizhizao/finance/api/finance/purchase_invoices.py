@@ -171,6 +171,15 @@ async def create_purchase_invoice(
                     iid = int(item.get("item_id") or 0)
                     if iid > 0:
                         code_by_source[iid] = str(item.get("source_code") or iid)
+                allocated_by_source: dict[int, Decimal] = {}
+                if len(pull_source_ids) > 1:
+                    allocated_by_source = (
+                        purchase_invoice_pull_service._fifo_allocate_amount_by_preview_items(
+                            pull_source_ids,
+                            pull_preview.get("items") or [],
+                            Decimal(str(invoice.total_amount or 0)),
+                        )
+                    )
                 for sid in pull_source_ids:
                     await purchase_invoice_pull_service.create_pull_relation(
                         tenant_id=tenant_id,
@@ -180,30 +189,32 @@ async def create_purchase_invoice(
                         invoice_id=invoice_id,
                         invoice_code=str(invoice.invoice_code),
                         created_by=current_user.id,
+                        allocated_amount=(
+                            allocated_by_source.get(int(sid))
+                            if allocated_by_source
+                            else None
+                        ),
                     )
-                if str(data.source_type).strip() == "purchase_order" and data.purchase_order_id:
+                if str(data.source_type).strip() == "purchase_order":
                     from apps.kuaizhizao.finance.services.purchase_order_finance_lifecycle import (
                         link_purchase_invoice_to_order_receipt_payables,
                     )
 
-                    await link_purchase_invoice_to_order_receipt_payables(
-                        tenant_id,
-                        purchase_order_id=int(data.purchase_order_id),
-                        invoice_id=invoice_id,
-                        invoice_code=str(invoice.invoice_code),
-                        created_by=current_user.id,
-                    )
+                    for sid in pull_source_ids:
+                        await link_purchase_invoice_to_order_receipt_payables(
+                            tenant_id,
+                            purchase_order_id=int(sid),
+                            invoice_id=invoice_id,
+                            invoice_code=str(invoice.invoice_code),
+                            created_by=current_user.id,
+                        )
                 if str(data.source_type).strip() == "purchase_receipt":
-                    from apps.kuaizhizao.finance.services.purchase_receipt_line_finance_occupancy_service import (
-                        record_purchase_receipt_invoice_occupancy,
-                    )
-
-                    await record_purchase_receipt_invoice_occupancy(
+                    await purchase_invoice_pull_service.record_multi_receipt_invoice_occupancy(
                         tenant_id,
-                        int(data.source_id),
+                        pull_source_ids,
                         int(invoice_id),
                         Decimal(str(invoice.total_amount or 0)),
-                        line_selections=data.pull_receipt_lines,
+                        pull_receipt_lines=data.pull_receipt_lines,
                         created_by=current_user.id,
                     )
             if pull_preview and str(data.source_type or "").strip() == "payable" and pull_source_ids:
@@ -230,6 +241,7 @@ async def create_purchase_invoice(
                         current_user=current_user,
                     )
         # 审核/审批通知不得放在写库事务内：create_task 会与连接行锁互相等待，网关 504。
+        # 采购发票页面创建只落草稿；自动生成的应付仍一次性送审。
         if auto_payable_id:
             await submit_finance_review(
                 model=Payable,
@@ -239,14 +251,6 @@ async def create_purchase_invoice(
                 doc_label="应付单",
                 node_key="payable",
             )
-        await submit_finance_review(
-            model=PurchaseInvoice,
-            tenant_id=tenant_id,
-            doc_id=int(invoice_id),
-            updated_by=current_user.id,
-            doc_label="采购发票",
-            node_key="purchase_invoice",
-        )
         return await invoice_service.get_purchase_invoice_by_id(tenant_id, int(invoice_id))
     except ValidationError as e:
         raise _http_exception_with_trace(422, str(e), "/purchase-invoices", tenant_id) from e
@@ -376,6 +380,42 @@ async def preview_pull_purchase_invoice_from_purchase_order(
 
 
 @router.get(
+    "/from-purchase-orders/pull-preview",
+    summary="Preview merge pull purchase invoice from purchase orders",
+)
+async def preview_pull_purchase_invoice_from_purchase_orders(
+    order_ids: str = Query(..., description="采购订单ID，逗号分隔"),
+    _auth: object = Depends(require_permission_codes("kuaicaiwu:purchase-invoice:read")),
+    tenant_id: int = Depends(get_current_tenant),
+) -> Dict[str, Any]:
+    from infra.exceptions.exceptions import BusinessLogicError, NotFoundError
+
+    parsed: list[int] = []
+    for part in str(order_ids or "").split(","):
+        part = part.strip()
+        if not part:
+            continue
+        try:
+            parsed.append(int(part))
+        except ValueError as exc:
+            raise _http_exception_with_trace(
+                422,
+                f"无效的采购订单ID: {part}",
+                "/purchase-invoices/from-purchase-orders/pull-preview",
+                tenant_id,
+            ) from exc
+    try:
+        return await purchase_invoice_pull_service.preview_pull_from_purchase_orders(
+            tenant_id=tenant_id,
+            order_ids=parsed,
+        )
+    except (NotFoundError, BusinessLogicError) as exc:
+        raise _http_exception_with_trace(
+            422, str(exc), "/purchase-invoices/from-purchase-orders/pull-preview", tenant_id
+        ) from exc
+
+
+@router.get(
     "/from-purchase-receipt/{receipt_id}/pull-preview",
     summary="Preview pull purchase invoice from purchase receipt",
 )
@@ -388,6 +428,42 @@ async def preview_pull_purchase_invoice_from_purchase_receipt(
         tenant_id=tenant_id,
         receipt_id=receipt_id,
     )
+
+
+@router.get(
+    "/from-purchase-receipts/pull-preview",
+    summary="Preview merge pull purchase invoice from purchase receipts",
+)
+async def preview_pull_purchase_invoice_from_purchase_receipts(
+    receipt_ids: str = Query(..., description="采购入库单ID，逗号分隔"),
+    _auth: object = Depends(require_permission_codes("kuaicaiwu:purchase-invoice:read")),
+    tenant_id: int = Depends(get_current_tenant),
+) -> Dict[str, Any]:
+    from infra.exceptions.exceptions import BusinessLogicError, NotFoundError
+
+    parsed: list[int] = []
+    for part in str(receipt_ids or "").split(","):
+        part = part.strip()
+        if not part:
+            continue
+        try:
+            parsed.append(int(part))
+        except ValueError as exc:
+            raise _http_exception_with_trace(
+                422,
+                f"无效的入库单ID: {part}",
+                "/purchase-invoices/from-purchase-receipts/pull-preview",
+                tenant_id,
+            ) from exc
+    try:
+        return await purchase_invoice_pull_service.preview_pull_from_purchase_receipts(
+            tenant_id=tenant_id,
+            receipt_ids=parsed,
+        )
+    except (NotFoundError, BusinessLogicError) as exc:
+        raise _http_exception_with_trace(
+            422, str(exc), "/purchase-invoices/from-purchase-receipts/pull-preview", tenant_id
+        ) from exc
 
 
 @router.get(

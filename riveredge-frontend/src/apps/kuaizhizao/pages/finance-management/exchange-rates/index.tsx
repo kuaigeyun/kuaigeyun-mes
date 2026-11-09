@@ -287,23 +287,12 @@ const GlExchangeRatesPage: React.FC = () => {
                   setModalVisible(true);
                 }}
               />,
-              <Popconfirm
-                key="delete"
-                title={t(`${NS}.deleteConfirm`)}
-                onConfirm={async () => {
-                  await exchangeRateService.delete(record.id);
-                  messageApi.success(t('common.deleteSuccess'));
-                  actionRef.current?.reload();
-                }}
-              >
-                <Button type="link" size="small" {...rowActionKind('delete')} />
-              </Popconfirm>,
             ],
           },
         ],
         SALES_DOC_LIST_FIELD_RANK,
       ),
-    [t, messageApi],
+    [t],
   );
 
   const modalInitialValues = useMemo(() => {

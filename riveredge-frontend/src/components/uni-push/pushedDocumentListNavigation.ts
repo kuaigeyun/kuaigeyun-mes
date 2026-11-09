@@ -17,6 +17,8 @@ export const PUSHED_DOCUMENT_LIST_PATHS: Record<string, string> = {
   demand_computation: ROUTES.DEMAND_COMPUTATION,
   purchase_requisition: ROUTES.PURCHASE_REQUISITIONS,
   purchase_order: ROUTES.PURCHASE_ORDERS,
+  purchase_return: ROUTES.PURCHASE_RETURNS,
+  payment_application: `${APP_BASE}/purchase-management/payment-applications`,
   sales_order: ROUTES.SALES_ORDERS,
   sales_forecast: ROUTES.SALES_FORECASTS,
   quotation: ROUTES.QUOTATIONS,

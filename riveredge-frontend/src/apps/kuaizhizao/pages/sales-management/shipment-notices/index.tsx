@@ -36,7 +36,15 @@ import {
   UniTableStackedPrimaryCell,
   MaterialStackedCell,
 } from '../../../../../components/uni-table/stackedPrimaryColumn';
-import { UniCapabilityBatchButton, UniAuditBatchMenuButton, createUniAuditBatchHandlers } from '../../../../../components/uni-batch';
+import {
+  UniBatchMenuButton,
+  UniCapabilityBatchButton,
+  pickCapability,
+  runCapabilityBatchLoop,
+  withDocumentSubmitCombinedItem,
+  type UniBatchMenuItem,
+} from '../../../../../components/uni-batch';
+import { isPendingReviewStatus } from '../../../constants/documentStatus';
 import { UniMaterialSelect } from '../../../../../components/uni-material-select';
 import {
   buildDocumentDetailPartnerMaterialFormColumns,
@@ -53,8 +61,7 @@ const LazyUniImport = lazy(() =>
   import('../../../../../components/uni-import').then((m) => ({ default: m.UniImport })),
 );
 import type { Material } from '../../../../master-data/types/material';
-import { DocumentLineUnitSelect } from '../../../../../components/quantity-with-unit';
-import { DocumentLineDualQuantityFormCell } from '../../../../../components/quantity-with-unit/documentLineDualQuantityColumn';
+import { buildDocumentLineDualQuantityPairColumns } from '../../../../../components/quantity-with-unit';
 import { pickDocumentLineDualQuantityFields } from '../../../../../utils/materialDualQuantity';
 import { DocumentAmountSummaryWatch } from '../../../components/document-amount-summary/DocumentAmountSummary';
 import {
@@ -199,8 +206,6 @@ const ShipmentNoticesPage: React.FC = () => {
   const shipmentNoticeEntityName = t('app.kuaizhizao.shipmentNotice.entityName');
   const statusMap = useMemo(
     () => ({
-      待审核: { text: t('app.kuaizhizao.salesContract.statusPending'), color: 'processing' },
-      已驳回: { text: t('app.kuaizhizao.productionPlan.statusRejected'), color: 'error' },
       待发货: { text: t('app.kuaizhizao.shipmentNotice.statusPending'), color: 'default' },
       已通知: { text: t('app.kuaizhizao.shipmentNotice.statusNotified'), color: 'processing' },
       已出库: { text: t('app.kuaizhizao.shipmentNotice.statusShipped'), color: 'success' },
@@ -259,9 +264,14 @@ const ShipmentNoticesPage: React.FC = () => {
   const [createModalVisible, setCreateModalVisible] = useState(false);
   const [editModalVisible, setEditModalVisible] = useState(false);
   const [editingId, setEditingId] = useState<number | null>(null);
+  const [editingBusinessStatus, setEditingBusinessStatus] = useState('待发货');
+  const [editingReviewStatus, setEditingReviewStatus] = useState('草稿');
   const createFormRef = useRef<any>(null);
   const editFormRef = useRef<any>(null);
+  const [pendingCreateFormValues, setPendingCreateFormValues] = useState<Record<string, any> | null>(null);
   const [pendingEditFormValues, setPendingEditFormValues] = useState<Record<string, any> | null>(null);
+  const createCommitAfterSaveRef = useRef(false);
+  const editCommitAfterSaveRef = useRef(false);
   const [materialPickerOpen, setMaterialPickerOpen] = useState(false);
   const [productScope, setProductScope] = useState<'make' | 'all'>('make');
   const [customerList, setCustomerList] = useState<any[]>([]);
@@ -313,16 +323,117 @@ const ShipmentNoticesPage: React.FC = () => {
     [selectedRowKeys],
   );
 
-  const shipmentNoticeAuditBatchHandlers = useMemo(
-    () => createUniAuditBatchHandlers('shipment_notice'),
-    [],
-  );
-
-  const handleShipmentNoticeAuditBatchSuccess = useCallback(() => {
-    setSelectedRowKeys([]);
-    invalidateMenuBadgeCounts();
-    actionRef.current?.reload();
-  }, [invalidateMenuBadgeCounts]);
+  const shipmentNoticeToolbarAuditMenus = useMemo(() => {
+    const rows = selectedNoticesForBatch;
+    const reload = () => {
+      setSelectedRowKeys([]);
+      invalidateMenuBadgeCounts();
+      actionRef.current?.reload();
+    };
+    const reviewOf = (row: ShipmentNotice) => String(row.review_status || '').trim();
+    const allowed = (row: ShipmentNotice, key: string) => pickCapability(row, key)?.allowed === true;
+    const run = (
+      keys: React.Key[],
+      records: ShipmentNotice[],
+      capabilityKey: string,
+      permAllowed: boolean,
+      onRun: (id: number) => Promise<unknown>,
+      notAllowedMessage?: string,
+    ) =>
+      runCapabilityBatchLoop({
+        keys,
+        records,
+        capabilityKey,
+        permAllowed,
+        notAllowedMessage,
+        onRun,
+        onSuccess: reload,
+        message: messageApi,
+        t,
+      });
+    const submitRows = rows.filter((row) => allowed(row, 'submit'));
+    const committedRows = rows.filter(
+      (row) => reviewOf(row) === 'SUBMITTED' && allowed(row, 'withdraw_submit'),
+    );
+    const pendingRows = rows.filter((row) => {
+      const review = reviewOf(row);
+      return review !== 'SUBMITTED' && isPendingReviewStatus(review) && allowed(row, 'withdraw_submit');
+    });
+    const reviewRows = rows.filter((row) => allowed(row, 'submit_review'));
+    const approveRows = rows.filter(
+      (row) => reviewOf(row) !== 'SUBMITTED' && isPendingReviewStatus(reviewOf(row)) && allowed(row, 'approve'),
+    );
+    const revokeRows = rows.filter((row) => allowed(row, 'revoke_approval'));
+    const canSubmit = shipmentNoticePerms.canAction?.('submit') ?? false;
+    const canApprove = shipmentNoticePerms.canAction?.('approve') ?? false;
+    const canRevoke = shipmentNoticePerms.canAction?.('revoke') ?? false;
+    const hasSelection = rows.length > 0;
+    const submitDisabled = hasSelection && !(canSubmit && submitRows.length > 0);
+    const submitItems: UniBatchMenuItem[] = withDocumentSubmitCombinedItem(
+      [
+        {
+          key: 'submit',
+          label: t('common.submit'),
+          disabled: submitDisabled,
+          onClick: (keys) => run(keys, submitRows, 'submit', canSubmit, (id) => shipmentNoticeApi.commit(id)),
+        },
+        {
+          key: 'withdraw-submit',
+          label: t('app.kuaizhizao.shipmentNotice.toolbar.withdrawSubmit'),
+          disabled: hasSelection && committedRows.length === 0,
+          onClick: (keys) =>
+            run(keys, committedRows, 'withdraw_submit', canSubmit, (id) => shipmentNoticeApi.withdrawSubmit(id)),
+        },
+        {
+          key: 'submit-review',
+          label: t('app.kuaizhizao.shipmentNotice.toolbar.submitReview'),
+          disabled: hasSelection && !(canSubmit && reviewRows.length > 0),
+          onClick: (keys) =>
+            run(
+              keys,
+              reviewRows,
+              'submit_review',
+              canSubmit,
+              (id) => shipmentNoticeApi.submitForReview(id),
+              t('app.kuaizhizao.shipmentNotice.toolbar.submitReviewNotAllowed'),
+            ),
+        },
+      ],
+      {
+        t,
+        message: messageApi,
+        disabled: submitDisabled,
+        commitRecords: submitRows,
+        permAllowed: canSubmit,
+        commit: (id) => shipmentNoticeApi.commit(id),
+        submitReview: (id) => shipmentNoticeApi.submitForReview(id),
+        onSuccess: reload,
+      },
+    );
+    const auditItems: UniBatchMenuItem[] = [
+      {
+        key: 'approve',
+        label: t('common.audit'),
+        disabled: hasSelection && !(canApprove && approveRows.length > 0),
+        onClick: (keys) => run(keys, approveRows, 'approve', canApprove, (id) => shipmentNoticeApi.approve(id)),
+      },
+      {
+        key: 'withdraw-review',
+        label: t('app.kuaizhizao.shipmentNotice.toolbar.withdrawReview'),
+        disabled: hasSelection && pendingRows.length === 0,
+        onClick: (keys) =>
+          run(keys, pendingRows, 'withdraw_submit', canApprove, (id) => shipmentNoticeApi.withdrawSubmit(id)),
+      },
+      {
+        key: 'revoke',
+        label: t('app.kuaizhizao.shipmentNotice.toolbar.revoke'),
+        disabled: hasSelection && !(canRevoke && revokeRows.length > 0),
+        onClick: (keys) =>
+          run(keys, revokeRows, 'revoke_approval', canRevoke, (id) => shipmentNoticeApi.revokeApproval(id)),
+      },
+    ];
+    return { submitItems, auditItems };
+  }, [invalidateMenuBadgeCounts, messageApi, selectedNoticesForBatch, shipmentNoticePerms, t]);
 
   const isFormPage = createModalVisible || editModalVisible;
 
@@ -616,11 +727,6 @@ const ShipmentNoticesPage: React.FC = () => {
             {t('app.kuaizhizao.shipmentNotice.notifyWarehouse')}
           </Button>
         ) : null,
-        record.capabilities?.delete?.allowed && shipmentNoticePerms.canDelete ? (
-          <ActionConfirmPopconfirm title={t('app.kuaizhizao.shipmentNotice.deleteModalTitle')} description={t('app.kuaizhizao.shipmentNotice.deleteConfirmContent', { code: record.notice_code })} onConfirm={() => executeDelete(record as ShipmentNotice)}>
-              <Button {...rowActionKind('delete')} key="delete" onClick={(e) => e.stopPropagation()}>{t('common.delete')}</Button>
-            </ActionConfirmPopconfirm>
-        ) : null,
         record.capabilities?.withdraw?.allowed && shipmentNoticePerms.canAction?.('revoke') ? (
           <ActionConfirmPopconfirm title={t('app.kuaizhizao.shipmentNotice.withdrawNotify')} description={t('app.kuaizhizao.shipmentNotice.withdrawConfirmContent', { code: record.notice_code })} onConfirm={() => executeWithdraw(record as ShipmentNotice)}>
               <Button {...rowActionKind('revoke')} key="withdraw" onClick={(e) => e.stopPropagation()}>{t('app.kuaizhizao.shipmentNotice.withdrawNotify')}</Button>
@@ -838,11 +944,74 @@ const ShipmentNoticesPage: React.FC = () => {
         items: itemsForm.length ? itemsForm : [defaultNoticeItem],
       });
       setEditingId(record.id!);
+      setEditingBusinessStatus(String(detail.status || '待发货'));
+      setEditingReviewStatus(String(detail.review_status || '草稿'));
       setEditModalVisible(true);
     } catch {
       messageApi.error(t('app.kuaizhizao.shipmentNotice.loadDetailFailed'));
     }
   };
+
+  const handleCopySelectedShipmentNotice = useCallback(async () => {
+    if (selectedNoticesForBatch.length !== 1 || !selectedNoticesForBatch[0]?.id) {
+      messageApi.warning(t('app.kuaizhizao.shipmentNotice.selectToCopy'));
+      return;
+    }
+    try {
+      const detail = (await shipmentNoticeApi.get(String(selectedNoticesForBatch[0].id))) as ShipmentNoticeDetail;
+      let noticeCode = '';
+      let ruleCode = getPageRuleCode('kuaizhizao-shipment-notice');
+      let autoGenerate = isAutoGenerateEnabled('kuaizhizao-shipment-notice');
+      try {
+        const pageConfig = await getCodeRulePageConfig('kuaizhizao-shipment-notice');
+        if (pageConfig?.ruleCode) {
+          ruleCode = pageConfig.ruleCode;
+          autoGenerate = !!pageConfig.autoGenerate;
+        }
+      } catch {
+        /* 编号规则读取失败时仍打开复制表单 */
+      }
+      if (autoGenerate && ruleCode) {
+        setEffectiveRuleCode(ruleCode);
+        const preview = await testGenerateCode({ rule_code: ruleCode });
+        noticeCode = preview.code ?? '';
+        setPreviewCode(noticeCode || null);
+      }
+      const items = Array.isArray(detail.items) ? detail.items : [];
+      setPendingCreateFormValues({
+        notice_code: noticeCode,
+        sales_order_id: detail.sales_order_id,
+        sales_order_code: detail.sales_order_code,
+        customer_id: detail.customer_id,
+        customer_name: detail.customer_name,
+        customer_contact: detail.customer_contact,
+        customer_phone: detail.customer_phone,
+        warehouse_id: detail.warehouse_id,
+        warehouse_name: detail.warehouse_name,
+        planned_ship_date: dayjs(),
+        shipping_address: detail.shipping_address,
+        currency_code: String((detail as { currency_code?: string }).currency_code || 'CNY').trim().toUpperCase() || 'CNY',
+        exchange_rate: Number((detail as { exchange_rate?: number }).exchange_rate ?? 1) || 1,
+        notes: detail.notes,
+        items: items.length
+          ? items.map((it) => ({
+              material_id: it.material_id,
+              material_code: it.material_code || '',
+              material_name: it.material_name || '',
+              material_spec: it.material_spec || '',
+              material_unit: it.material_unit || defaultUnit,
+              notice_quantity: Number(it.notice_quantity) || 0,
+              unit_price: Number(it.unit_price) || 0,
+              sales_order_item_id: it.sales_order_item_id,
+            }))
+          : [defaultNoticeItem],
+      });
+      setEditingId(null);
+      setCreateModalVisible(true);
+    } catch (error: unknown) {
+      messageApi.error(getApiErrorMessage(error, t('app.kuaizhizao.shipmentNotice.loadDetailFailed')));
+    }
+  }, [defaultNoticeItem, defaultUnit, messageApi, selectedNoticesForBatch, t]);
 
   const executeNotify = useCallback(async (
     record: ShipmentNotice,
@@ -1286,6 +1455,8 @@ const ShipmentNoticesPage: React.FC = () => {
         console.warn(t('app.kuaizhizao.shipmentNotice.codeGenerateFailed'), e);
       }
     }
+    const shouldCommit = createCommitAfterSaveRef.current;
+    createCommitAfterSaveRef.current = false;
     try {
       const { customData, standardValues } = extractShipmentNoticeFormValues(values, createFormRef.current);
       const created = await shipmentNoticeApi.create({
@@ -1316,8 +1487,46 @@ const ShipmentNoticesPage: React.FC = () => {
           messageApi.error(t('app.kuaizhizao.quality.common.messages.inspectCustomFieldsSaveFailed'));
         }
       }
-      messageApi.success(t('common.createSuccess'));
+      if (shouldCommit) {
+        if (!Number.isFinite(createdId) || createdId <= 0) {
+          messageApi.error(t('common.operationFailed'));
+          return;
+        }
+        try {
+          await shipmentNoticeApi.commit(createdId);
+        } catch (error: unknown) {
+          setEditingId(createdId);
+          setEditingBusinessStatus('待发货');
+          setEditingReviewStatus('草稿');
+          setPendingEditFormValues({
+            sales_order_id: values.sales_order_id,
+            sales_order_code: values.sales_order_code,
+            customer_id: values.customer_id,
+            customer_name: customerName,
+            customer_contact: values.customer_contact,
+            customer_phone: values.customer_phone,
+            warehouse_id: values.warehouse_id,
+            warehouse_name: values.warehouse_name,
+            planned_ship_date: values.planned_ship_date,
+            shipping_address: values.shipping_address,
+            currency_code: values.currency_code,
+            exchange_rate: values.exchange_rate,
+            notes: values.notes,
+            attachments: normalizeDocumentAttachments(values.attachments),
+            items: validItems,
+          });
+          setCreateModalVisible(false);
+          setEditModalVisible(true);
+          messageApi.error(getApiErrorMessage(error, t('common.operationFailed')));
+          actionRef.current?.reload();
+          return;
+        }
+        messageApi.success(t('app.kuaizhizao.shipmentNotice.committed'));
+      } else {
+        messageApi.success(t('common.createSuccess'));
+      }
       setCreateModalVisible(false);
+      setPendingCreateFormValues(null);
       setEffectiveRuleCode(null);
       resetShipmentNoticeFormFieldValues();
       invalidateMenuBadgeCounts();
@@ -1331,6 +1540,8 @@ const ShipmentNoticesPage: React.FC = () => {
 
   const handleEditSubmit = async (values: any) => {
     if (!editingId) return;
+    const shouldCommit = editCommitAfterSaveRef.current;
+    editCommitAfterSaveRef.current = false;
     const { customData, standardValues } = extractShipmentNoticeFormValues(values, editFormRef.current);
     const cust = customerList.find((c: any) => (c.id ?? c.customer_id) === (standardValues.customer_id ?? values.customer_id));
     try {
@@ -1353,7 +1564,18 @@ const ShipmentNoticesPage: React.FC = () => {
       } catch {
         messageApi.error(t('app.kuaizhizao.quality.common.messages.inspectCustomFieldsSaveFailed'));
       }
-      messageApi.success(t('common.updateSuccess'));
+      if (shouldCommit) {
+        try {
+          await shipmentNoticeApi.commit(editingId);
+        } catch (error: unknown) {
+          messageApi.error(getApiErrorMessage(error, t('common.operationFailed')));
+          actionRef.current?.reload();
+          return;
+        }
+        messageApi.success(t('app.kuaizhizao.shipmentNotice.committed'));
+      } else {
+        messageApi.success(t('common.updateSuccess'));
+      }
       setEditModalVisible(false);
       resetShipmentNoticeFormFieldValues();
       invalidateMenuBadgeCounts();
@@ -1591,68 +1813,16 @@ const ShipmentNoticesPage: React.FC = () => {
                   width: 120,
                   inputSize: 'small',
                 }),
-                {
-                  title: t('common.unit'),
-                  dataIndex: 'material_unit',
-                  width: 80,
-                  render: (_: any, __: any, index: number) => (
-                    <AntForm.Item
-                      noStyle
-                      shouldUpdate={(prev: any, curr: any) =>
-                        prev?.items?.[index]?.material_id !== curr?.items?.[index]?.material_id
-                      }
-                    >
-                      {({ getFieldValue }: any) => {
-                        const materialId = getFieldValue(['items', index, 'material_id']);
-                        if (!createFormRef.current) return null;
-                        return (
-                          <AntForm.Item name={[index, 'material_unit']} style={{ margin: 0 }}>
-                            <DocumentLineUnitSelect
-                              form={createFormRef.current}
-                              listName="items"
-                              rowIndex={index}
-                              fields={{ quantity: 'notice_quantity', unit: 'material_unit' }}
-                              materialId={materialId}
-                              size="small"
-                              noStyle
-                            />
-                          </AntForm.Item>
-                        );
-                      }}
-                    </AntForm.Item>
-                  ),
-                },
-                {
-                  title: t('common.quantity'),
-                  dataIndex: 'notice_quantity',
-                  width: 180,
-                  align: 'right' as const,
-                  render: (_: any, __: any, index: number) => (
-                    <AntForm.Item
-                      noStyle
-                      shouldUpdate={(prev: any, curr: any) =>
-                        prev?.items?.[index]?.material_id !== curr?.items?.[index]?.material_id
-                      }
-                    >
-                      {({ getFieldValue }: any) => {
-                        const materialId = getFieldValue(['items', index, 'material_id']);
-                        if (!createFormRef.current) return null;
-                        return (
-                          <DocumentLineDualQuantityFormCell
-                            form={createFormRef.current}
-                            listName="items"
-                            rowIndex={index}
-                            quantityField="notice_quantity"
-                            unitField="material_unit"
-                            scenario="sale"
-                            quantityPrecision={quantityDecimals}
-                            materialId={materialId}
-                          />
-                        );
-                      }}
-                    </AntForm.Item>
-                  ),
-                },
+                ...buildDocumentLineDualQuantityPairColumns({
+                  t,
+                  getForm: () => createFormRef.current,
+                  quantityField: 'notice_quantity',
+                  unitField: 'material_unit',
+                  scenario: 'sale',
+                  quantityPrecision: quantityDecimals,
+                  width: 168,
+                  columnSpread: { align: 'right' as const },
+                }),
                 {
                   title: (
                     <AntForm.Item
@@ -1870,35 +2040,45 @@ const ShipmentNoticesPage: React.FC = () => {
               onCreate={() => {
                 void handleCreate();
               }}
-              menuItems={buildKuaizhizaoPullCreateMenuItems(t, [
-                {
-                  key: 'pull-from-sales-order',
-                  actionKey: 'shipment_notice.pull_from_sales_order',
-                  onClick: () => {
-                    pullFromSalesOrderQuery.openModal();
+              menuItems={[
+                ...buildKuaizhizaoPullCreateMenuItems(t, [
+                  {
+                    key: 'pull-from-sales-order',
+                    actionKey: 'shipment_notice.pull_from_sales_order',
+                    onClick: () => {
+                      pullFromSalesOrderQuery.openModal();
+                    },
                   },
+                ]),
+                { type: 'divider' as const, key: 'copy-selected-divider' },
+                {
+                  key: 'copy-selected',
+                  label: t('app.kuaizhizao.shipmentNotice.copySelectedCreate'),
+                  disabled: selectedNoticesForBatch.length !== 1,
+                  onClick: () => void handleCopySelectedShipmentNotice(),
                 },
-              ])}
+              ]}
+            />,
+            <UniBatchMenuButton
+              key="shipment-notice-submit"
+              selectedRowKeys={selectedRowKeys}
+              menuItems={shipmentNoticeToolbarAuditMenus.submitItems}
+              buttonText={t('common.submit')}
+            />,
+            <UniBatchMenuButton
+              key="shipment-notice-audit"
+              selectedRowKeys={selectedRowKeys}
+              menuItems={shipmentNoticeToolbarAuditMenus.auditItems}
+              buttonText={t('components.uniAction.audit')}
             />,
           ]}
           enableRowSelection={viewTypeState !== 'detailTable'}
           selectedRowKeys={selectedRowKeys}
           onRowSelectionChange={setSelectedRowKeys}
           showDeleteButton
+          deleteButtonText={t('common.delete')}
           onDelete={handleBatchDelete}
           deleteConfirmTitle={(count) => t('app.kuaizhizao.shipmentNotice.confirmBatchDelete', { count })}
-          toolBarActionsAfterDelete={[
-            <UniAuditBatchMenuButton
-              key="shipment-notice-batch-menu"
-              selectedRowKeys={selectedRowKeys}
-              selectedRecords={selectedNoticesForBatch}
-              auditEnabled={shipmentNoticeAuditEnabled}
-              permGates={shipmentNoticePerms}
-              handlers={shipmentNoticeAuditBatchHandlers}
-              onSuccess={handleShipmentNoticeAuditBatchSuccess}
-              toolBarButtonSize="middle"
-            />,
-          ]}
           toolBarActionsAfterBatch={[
             <UniCapabilityBatchButton
               key="shipment-notice-withdraw"
@@ -2118,15 +2298,18 @@ const ShipmentNoticesPage: React.FC = () => {
               <UniWorkflowActions {...rowActionKind('skip')}
                 record={noticeDetail}
                 entityName={shipmentNoticeEntityName}
+                entityType="shipment_notice"
                 auditNodeKey="shipment_notice"
+                unifiedAudit
                 resourcePrefix={SHIPMENT_NOTICE_RESOURCE}
                 statusField="status"
-                draftStatuses={['草稿', 'draft']}
-                pendingStatuses={['待审核', 'pending_review', 'pending_approval']}
-                approvedStatuses={['待发货', '已通知', '已出库']}
-                rejectedStatuses={['已驳回', 'rejected', 'REJECTED']}
+                reviewStatusField="review_status"
+                draftStatuses={['待发货']}
+                pendingStatuses={['待审核']}
+                approvedStatuses={['审核通过', '已通过', '已审核']}
+                rejectedStatuses={['审核驳回', '已驳回']}
                 onSuccess={async () => {
-    actionRef.current?.reload();
+                  actionRef.current?.reload();
                   invalidateMenuBadgeCounts();
                   setTrackingRefreshKey((k) => k + 1);
                   if (noticeDetail?.id) {
@@ -2287,10 +2470,27 @@ const ShipmentNoticesPage: React.FC = () => {
         title={t('app.kuaizhizao.shipmentNotice.create')}
         open={createModalVisible}
         onClose={() => {
+          createCommitAfterSaveRef.current = false;
+          setPendingCreateFormValues(null);
           setCreateModalVisible(false);
           setEffectiveRuleCode(null);
           resetShipmentNoticeFormFieldValues();
         }}
+        afterOpenChange={(open) => {
+          if (open && pendingCreateFormValues) {
+            createFormRef.current?.setFieldsValue(pendingCreateFormValues);
+          }
+        }}
+        extraFooterAfter={
+          <Button
+            onClick={() => {
+              createCommitAfterSaveRef.current = true;
+              void createFormRef.current?.submit?.();
+            }}
+          >
+            {t('common.submit')}
+          </Button>
+        }
         formRef={createFormRef}
         onFinish={handleCreateSubmit}
         width={MODAL_CONFIG.LARGE_WIDTH}
@@ -2304,9 +2504,23 @@ const ShipmentNoticesPage: React.FC = () => {
         title={t('app.kuaizhizao.shipmentNotice.edit')}
         open={editModalVisible}
         onClose={() => {
+          editCommitAfterSaveRef.current = false;
           setEditModalVisible(false);
           resetShipmentNoticeFormFieldValues();
         }}
+        extraFooterAfter={
+          ['待发货'].includes(editingBusinessStatus.trim())
+          && ['', '草稿', 'draft', 'DRAFT', '已驳回', '审核驳回', 'rejected'].includes(editingReviewStatus.trim()) ? (
+            <Button
+              onClick={() => {
+                editCommitAfterSaveRef.current = true;
+                void editFormRef.current?.submit?.();
+              }}
+            >
+              {t('common.submit')}
+            </Button>
+          ) : null
+        }
         afterOpenChange={(open) => {
           if (open && pendingEditFormValues) {
             editFormRef.current?.setFieldsValue(pendingEditFormValues);

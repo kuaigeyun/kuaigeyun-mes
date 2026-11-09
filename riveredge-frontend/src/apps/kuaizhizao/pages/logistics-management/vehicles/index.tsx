@@ -184,19 +184,6 @@ const VehiclesPage: React.FC = () => {
                 <Button key="edit" {...rowActionKind('update')} onClick={() => openEdit(row)} />,
               );
             }
-            if (perms.canDelete) {
-              nodes.push(
-                <Button
-                  key="delete"
-                  {...rowActionKind('delete')}
-                  onClick={async () => {
-                    await deleteVehicle(row.id);
-                    message.success(t('common.deleteSuccess'));
-    actionRef.current?.reload();
-                  }}
-                />,
-              );
-            }
             return nodes;
           },
         },
@@ -232,6 +219,7 @@ const VehiclesPage: React.FC = () => {
         onCreate={openCreate}
         enableRowSelection={perms.canDelete}
         showDeleteButton={perms.canDelete}
+        deleteButtonText={t('common.delete')}
         onDelete={async (keys) => {
           await Promise.all(keys.map((key) => deleteVehicle(Number(key))));
           message.success(t('common.batchDeleteSuccess', { count: keys.length }));

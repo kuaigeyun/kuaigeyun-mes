@@ -131,6 +131,7 @@ async def list_receipt_notices(
         created_end_date=created_end_date,
         order_by=safe_order_by,
         include_items=include_items,
+        current_user=current_user,
     )
 
 
@@ -256,6 +257,7 @@ async def get_receipt_notice(
         return await receipt_notice_service.get_receipt_notice_by_id(
             tenant_id=tenant_id,
             notice_id=notice_id,
+            viewer_id=current_user.id,
         )
     except NotFoundError as e:
         raise HTTPException(status_code=http_status.HTTP_404_NOT_FOUND, detail=str(e))

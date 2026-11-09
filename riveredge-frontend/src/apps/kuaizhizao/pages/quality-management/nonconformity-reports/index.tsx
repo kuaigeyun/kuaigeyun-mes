@@ -246,23 +246,12 @@ const NonconformityReportsPage: React.FC = () => {
                   {t('app.kuaizhizao.quality.qms.actions.closeNc')}
                 </Button>
               ) : null,
-              canDelete ? (
-                <Button
-                  key="delete"
-                  {...rowActionKind('delete')}
-                  onClick={async () => {
-                    await qualityQmsApi.nonconformityReports.delete(row.id);
-                    messageApi.success(t('common.deleteSuccess'));
-                    actionRef.current?.reload();
-                  }}
-                />
-              ) : null,
             ],
           },
         ],
         GLOBAL_DOC_LIST_FIELD_RANK,
       ),
-    [canClose, canCreateCa, canDelete, canUpdate, messageApi, severityEnum, sourceEnum, statusEnum, t],
+    [canClose, canCreateCa, canUpdate, messageApi, severityEnum, sourceEnum, statusEnum, t],
   );
 
   return (
@@ -290,6 +279,7 @@ const NonconformityReportsPage: React.FC = () => {
           }
           enableRowSelection={canDelete}
           showDeleteButton={canDelete}
+          deleteButtonText={t('common.delete')}
           onTableDataChange={(rows) => {
             tableRowsRef.current = rows;
           }}

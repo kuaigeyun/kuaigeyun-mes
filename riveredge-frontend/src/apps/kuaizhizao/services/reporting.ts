@@ -80,8 +80,11 @@ export interface ReportingRecord {
   work_start_time?: string;
   work_end_time?: string;
   status?: string;
+  review_status?: string;
   reported_at?: string;
   created_at?: string;
+  capabilities?: Record<string, { allowed?: boolean; reason?: string | null }>;
+
   post_action_notices?: Array<{
     level?: 'info' | 'warning' | 'success';
     code?: string;
@@ -181,6 +184,17 @@ export const reportingApi = {
     apiRequest(`/apps/kuaizhizao/reporting/${id}/revoke`, { method: 'POST' }),
   batchRevoke: async (ids: string[]) =>
     apiRequest('/apps/kuaizhizao/reporting/batch-revoke', { method: 'POST', data: { record_ids: ids.map(Number) } }),
+  commit: async (id: number) =>
+    apiRequest(`/core/uni-audit/reporting_record/${id}/submit`, { method: 'POST' }),
+  submitForReview: async (id: number) =>
+    apiRequest(`/core/uni-audit/reporting_record/${id}/submit_review`, { method: 'POST' }),
+  withdrawSubmit: async (id: number) =>
+    apiRequest(`/core/uni-audit/reporting_record/${id}/withdraw`, { method: 'POST' }),
+  revokeApproval: async (id: number) =>
+    apiRequest(`/core/uni-audit/reporting_record/${id}/revoke`, { method: 'POST' }),
+  approveViaAudit: async (id: number) =>
+    apiRequest(`/core/uni-audit/reporting_record/${id}/approve`, { method: 'POST' }),
+
   getStatistics: async (params?: any) =>
     apiRequest<ReportingDetailedStatistics>('/apps/kuaizhizao/reporting/statistics', { method: 'GET', params }),
   recordScrap: async (recordId: string, data: any) =>

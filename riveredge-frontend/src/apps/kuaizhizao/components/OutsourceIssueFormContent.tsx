@@ -29,6 +29,12 @@ import { useNumericPrecisionPlaces } from '../../../hooks/useNumericPrecision';
 import { formatQuantity } from '../../../utils/format';
 import { resolveMaterialScenarioUnit } from '../../../utils/materialScenarioUnit';
 import type { Material } from '../../master-data/types/material';
+import OutboundBatchAllocationField from '../pages/warehouse-management/outbound/OutboundBatchAllocationField';
+import {
+  lineBatchAllocationsFromRow,
+  type OutboundBatchAllocation,
+} from '../pages/warehouse-management/outbound/outboundBatchAllocation';
+import type { InventoryPickOption } from '../pages/warehouse-management/outbound/outboundConfirmInventoryOptions';
 
 export type OutsourceIssueLine = {
   key: number;
@@ -45,6 +51,7 @@ export type OutsourceIssueLine = {
   locationId?: number;
   locationCode?: string;
   batchNumber?: string;
+  batchAllocations?: OutboundBatchAllocation[];
   isManual?: boolean;
 };
 
@@ -77,7 +84,7 @@ interface OutsourceIssueFormContentProps {
   onBatchSetWarehouse?: (warehouseId: number) => void;
   trackingFlags?: WarehouseTrackingFlags;
   lineMaterialMeta?: Record<number, ConfirmPreviewMaterialMeta>;
-  batchOptionsByMaterialId?: Record<number, { label: string; value: string }[]>;
+  batchOptionsByMaterialId?: Record<number, InventoryPickOption[]>;
   batchLoadingMaterialId?: number | null;
   onEnsureBatchOptions?: (materialId: number, warehouseId: number) => void;
 }
@@ -127,6 +134,7 @@ const OutsourceIssueFormContent: React.FC<OutsourceIssueFormContentProps> = ({
           locationId: undefined,
           locationCode: undefined,
           batchNumber: undefined,
+          batchAllocations: [],
         };
       }),
     );
@@ -140,9 +148,17 @@ const OutsourceIssueFormContent: React.FC<OutsourceIssueFormContentProps> = ({
     );
   };
 
-  const updateLineBatch = (materialId: number, batchNumber: string | undefined) => {
+  const updateLineBatchAllocs = (materialId: number, allocs: OutboundBatchAllocation[]) => {
     onLinesChange(
-      lines.map((l) => (l.materialId === materialId ? { ...l, batchNumber } : l)),
+      lines.map((l) =>
+        l.materialId === materialId
+          ? {
+              ...l,
+              batchAllocations: allocs,
+              batchNumber: allocs.length === 1 ? allocs[0].batchNo : undefined,
+            }
+          : l,
+      ),
     );
   };
 
@@ -324,7 +340,7 @@ const OutsourceIssueFormContent: React.FC<OutsourceIssueFormContentProps> = ({
             {
               title: t('app.kuaizhizao.warehouseOutbound.col.batchNo'),
               key: 'batch',
-              width: 140,
+              width: 260,
               render: (_: unknown, r: OutsourceIssueLine) => {
                 const meta = lineMaterialMeta?.[r.materialId];
                 if (!trackingFlags || !isMaterialBatchEntryEnabled(trackingFlags, meta?.batchManaged)) {
@@ -332,24 +348,33 @@ const OutsourceIssueFormContent: React.FC<OutsourceIssueFormContentProps> = ({
                 }
                 const whId = Number(r.warehouseId ?? 0);
                 const opts = batchOptionsByMaterialId?.[r.materialId] ?? [];
+                const qty = Number(r.issueQuantity || 0);
+                const allocs = lineBatchAllocationsFromRow(
+                  {
+                    batch_allocations: r.batchAllocations,
+                    batch_number: r.batchNumber,
+                  },
+                  qty,
+                );
+                const materialLabel = [r.materialCode, r.materialName].filter(Boolean).join(' - ');
                 return (
-                  <Select
-                    size="small"
-                    style={{ width: 128 }}
-                    showSearch
-                    optionFilterProp="label"
-                    loading={batchLoadingMaterialId === r.materialId}
-                    placeholder={t('app.kuaizhizao.warehouseOutbound.field.selectBatch')}
-                    options={opts}
-                    value={r.batchNumber || undefined}
-                    disabled={!(whId > 0)}
-                    onOpenChange={(open) => {
-                      if (open && whId > 0 && onEnsureBatchOptions) {
+                  <span
+                    onClick={() => {
+                      if (whId > 0 && onEnsureBatchOptions && !(opts.length > 0)) {
                         onEnsureBatchOptions(r.materialId, whId);
                       }
                     }}
-                    onChange={(v) => updateLineBatch(r.materialId, v ? String(v) : undefined)}
-                  />
+                  >
+                    <OutboundBatchAllocationField
+                      value={allocs}
+                      onChange={(next) => updateLineBatchAllocs(r.materialId, next)}
+                      options={opts}
+                      totalQuantity={qty}
+                      loading={batchLoadingMaterialId === r.materialId}
+                      disabled={!(whId > 0)}
+                      materialLabel={materialLabel}
+                    />
+                  </span>
                 );
               },
             } as ColumnsType<OutsourceIssueLine>[number],

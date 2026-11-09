@@ -13,6 +13,7 @@ import { CustomFieldFileDetail } from './CustomFieldFileDetail';
 import { normalizeCustomFieldFileUuids } from './customFieldFileUtils';
 import { formatJsonText, isEmptyJsonValue } from './customFieldJsonUtils';
 import { formatAssociatedDetailValue } from './customFieldAssociatedDisplayMode';
+import { EMPTY_VALUE_PLACEHOLDER } from '../../utils/format';
 
 function formatMultiselectDetailValue(value: unknown, options?: { label: string; value: string }[]): string {
   const arr = Array.isArray(value) ? value : value != null && value !== '' ? [value] : [];
@@ -84,7 +85,7 @@ export const CustomFieldsDetailSection: React.FC<CustomFieldsDetailSectionProps>
         }
         if (field.field_type === 'json') {
           if (isEmptyJsonValue(value)) {
-            return <Typography.Text type="secondary">-</Typography.Text>;
+            return <Typography.Text type="secondary">{EMPTY_VALUE_PLACEHOLDER}</Typography.Text>;
           }
           return (
             <Typography.Paragraph
@@ -103,18 +104,18 @@ export const CustomFieldsDetailSection: React.FC<CustomFieldsDetailSectionProps>
         }
         if (field.field_type === 'multiselect') {
           const text = formatMultiselectDetailValue(value, field.config?.options);
-          return text ? text : <Typography.Text type="secondary">-</Typography.Text>;
+          return text ? text : <Typography.Text type="secondary">{EMPTY_VALUE_PLACEHOLDER}</Typography.Text>;
         }
         if (value === null || value === undefined || value === '') {
-          return <Typography.Text type="secondary">-</Typography.Text>;
+          return <Typography.Text type="secondary">{EMPTY_VALUE_PLACEHOLDER}</Typography.Text>;
         }
         if (field.field_type === 'associated_object' || field.field_type === 'associated_attribute') {
           const text = formatAssociatedDetailValue(value);
-          return text ? text : <Typography.Text type="secondary">-</Typography.Text>;
+          return text ? text : <Typography.Text type="secondary">{EMPTY_VALUE_PLACEHOLDER}</Typography.Text>;
         }
         if (typeof value === 'object') {
           const display = value.label ?? value.name ?? value.title ?? value.code ?? (value.id != null ? String(value.id) : null);
-          return display != null ? String(display) : <Typography.Text type="secondary">-</Typography.Text>;
+          return display != null ? String(display) : <Typography.Text type="secondary">{EMPTY_VALUE_PLACEHOLDER}</Typography.Text>;
         }
         return String(value);
       },

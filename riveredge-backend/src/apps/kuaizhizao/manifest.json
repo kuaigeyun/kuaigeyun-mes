@@ -365,16 +365,6 @@
             "permission": "kuaizhizao:purchase-inquiry:read"
           },
           {
-            "title": "app.kuaizhizao.menu.purchase-management.purchase-demand-parties",
-            "path": "/apps/kuaizhizao/purchase-management/purchase-demand-parties",
-            "sort_order": 2.5,
-            "meta": {
-              "node": "purchase_demand_party",
-              "module": "purchase"
-            },
-            "permission": "kuaizhizao:purchase-demand-party:read"
-          },
-          {
             "title": "app.kuaizhizao.menu.purchase-management.purchase-orders",
             "path": "/apps/kuaizhizao/purchase-management/purchase-orders",
             "sort_order": 3,
@@ -438,6 +428,16 @@
             "title": "app.kuaizhizao.menu.purchase-management.purchase-returns",
             "path": "/apps/kuaizhizao/purchase-management/purchase-returns",
             "sort_order": 8,
+            "meta": {
+              "module": "purchase",
+              "node": "purchase_return"
+            },
+            "permission": "kuaizhizao:purchase-return:read"
+          },
+          {
+            "title": "app.kuaizhizao.menu.purchase-management.outbound",
+            "path": "/apps/kuaizhizao/purchase-management/outbound",
+            "sort_order": 8.5,
             "meta": {
               "module": "purchase",
               "node": "purchase_return"
@@ -1277,8 +1277,13 @@
             "title": "app.kuaicaiwu.menu.finance-management.fund-transfers",
             "path": "/apps/kuaizhizao/finance-management/fund-transfers",
             "permission": "kuaicaiwu:fund-transfer:read",
-            "sort_order": 16
+            "sort_order": 16,
+            "meta": {
+              "node": "fund_transfer",
+              "module": "finance"
+            }
           },
+
           {
             "title": "app.kuaicaiwu.menu.finance-management.exchange-rates",
             "path": "/apps/kuaizhizao/finance-management/exchange-rates",
@@ -3428,7 +3433,10 @@
     "kuaizhizao:purchase-arrival-delay:create",
     "kuaizhizao:purchase-arrival-delay:update",
     "kuaizhizao:purchase-arrival-delay:submit",
+    "kuaizhizao:purchase-arrival-delay:approve",
+    "kuaizhizao:purchase-arrival-delay:revoke",
     "kuaizhizao:purchase-arrival-delay:audit",
+    "kuaizhizao:purchase-arrival-delay:reject",
     "kuaizhizao:purchase-arrival-warning:read",
     "kuaizhizao:purchase-inquiry:read",
     "kuaizhizao:purchase-inquiry:create",
@@ -4611,6 +4619,24 @@
       "entity_type": "purchase_return",
       "resource": "kuaizhizao:purchase-return",
       "name": "采购退货审核",
+      "template": "simple",
+      "config_category": "procurement",
+      "config_section": "procurement_order"
+    },
+    {
+      "node_key": "receipt_notice",
+      "entity_type": "receipt_notice",
+      "resource": "kuaizhizao:receipt-notice",
+      "name": "收货通知审核",
+      "template": "simple",
+      "config_category": "procurement",
+      "config_section": "procurement_order"
+    },
+    {
+      "node_key": "purchase_receipt",
+      "entity_type": "purchase_receipt",
+      "resource": "kuaizhizao:inbound",
+      "name": "采购入库审核",
       "template": "simple",
       "config_category": "procurement",
       "config_section": "procurement_order"
@@ -6958,6 +6984,15 @@
             "title": "设备作业",
             "entries": [
               {
+                "key": "today-tasks",
+                "label": "今日待完成",
+                "icon": "calendar",
+                "route": "/equipment/today-tasks",
+                "permission": "kuaizhizao:equipment-fault:read",
+                "solo_row": true,
+                "badge_key": "equipment_today_task"
+              },
+              {
                 "key": "scan",
                 "label": "扫码查设备",
                 "icon": "scan",
@@ -7090,6 +7125,13 @@
                 "route": "/docs/purchase-requisitions",
                 "permission": "kuaizhizao:purchase-requisition:read",
                 "badge_key": "purchase_requisition"
+              },
+              {
+                "key": "other-expense-applications",
+                "label": "其他费用支出申请",
+                "icon": "file",
+                "route": "/docs/other-expense-applications",
+                "permission": "kuaicaiwu:other-expense-application:read"
               },
               {
                 "key": "purchase-arrival-delays",

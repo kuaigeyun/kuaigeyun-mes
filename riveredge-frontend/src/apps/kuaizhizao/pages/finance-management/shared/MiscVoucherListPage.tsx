@@ -29,8 +29,17 @@ import { UniTable } from '../../../../../components/uni-table';
 import { UniTableDetail } from '../../../../../components/uni-table-detail';
 import { UniTableStackedPrimaryCell } from '../../../../../components/uni-table/stackedPrimaryColumn';
 import { ActionConfirmPopconfirm } from '../../../../../components/action-confirm';
-import { UniAuditBatchMenuButton } from '../../../../../components/uni-batch';
+import {
+  UniAuditBatchMenuButton,
+  UniBatchMenuButton,
+  pickCapability,
+  runCapabilityBatchLoop,
+  useAuditBatchRunner,
+  withDocumentSubmitCombinedItem,
+  type UniBatchMenuItem,
+} from '../../../../../components/uni-batch';
 import { UniWorkflowActions } from '../../../../../components/uni-workflow-actions';
+import { isPendingReviewStatus } from '../../../constants/documentStatus';
 import { useResourcePermissions } from '../../../../../hooks/useResourcePermissions';
 import { useAuditRequired } from '../../../../../hooks/useAuditRequired';
 import { formatCurrencyAmount } from '../../../../../utils/format';
@@ -85,6 +94,7 @@ import { createListAuditPhaseColumn } from '../../sales-management/shared/listAu
 import { buildDocumentAuditColumns } from '../../shared/documentAuditColumns';
 import {
   FINANCE_DOC_PINNED_STATUS_FIELD,
+  FINANCE_INVOICE_PINNED_REVIEW_FIELD,
   financeDocCodePartnerSearchColumns,
 } from '../../../utils/financeListCore';
 import {
@@ -118,12 +128,14 @@ type VoucherRow = {
   business_date?: string;
   total_amount?: number;
   status?: string;
+  review_status?: string;
   counterparty_kind?: string;
   counterparty_id?: number | null;
   counterparty_name?: string;
   payment_method?: string;
   notes?: string;
-  capabilities?: Record<string, { allowed: boolean }>;
+  capabilities?: Record<string, { allowed?: boolean; reason?: string }>;
+  audit?: { phase?: string; allowed_actions?: string[]; [key: string]: unknown };
   receivable_id?: number | null;
   receivable_code?: string | null;
   receipt_id?: number | null;
@@ -163,6 +175,10 @@ type MiscVoucherListPageProps = {
     update: (id: number, data: Record<string, unknown>) => Promise<unknown>;
     delete: (id: number) => Promise<unknown>;
     submit: (id: number) => Promise<unknown>;
+    commit?: (id: number) => Promise<unknown>;
+    submitForReview?: (id: number) => Promise<unknown>;
+    withdraw?: (id: number) => Promise<unknown>;
+    revoke?: (id: number) => Promise<unknown>;
     approve: (id: number) => Promise<unknown>;
     reject: (id: number) => Promise<unknown>;
     confirm: (id: number) => Promise<unknown>;
@@ -170,6 +186,10 @@ type MiscVoucherListPageProps = {
     cancel: (id: number) => Promise<unknown>;
   };
 };
+
+function incomeReviewRaw(row: VoucherRow): string {
+  return String(row.review_status || '').trim();
+}
 
 function capAllowed(row: VoucherRow, action: string) {
   return row.capabilities?.[action]?.allowed === true;
@@ -368,6 +388,193 @@ export const MiscVoucherListPage: React.FC<MiscVoucherListPageProps> = ({
       approve: (id: number) => service.approve(id),
     }),
     [service],
+  );
+
+  const handleAuditBatchSuccess = useCallback(() => {
+    setSelectedRowKeys([]);
+    actionRef.current?.reload();
+  }, []);
+
+  const miscAuditEntityName = t(menuTitleKey);
+  const {
+    runAction: runMiscAuditBatch,
+    auditModal: miscIncomeAuditModal,
+  } = useAuditBatchRunner<VoucherRow>({
+    permGates: perms,
+    handlers: {
+      approve: (id: number) => service.approve(id),
+      revoke: (id: number) =>
+        service.revoke ? service.revoke(id) : Promise.reject(new Error('revoke unavailable')),
+      withdraw: (id: number) =>
+        service.withdraw ? service.withdraw(id) : Promise.reject(new Error('withdraw unavailable')),
+    },
+    onBatchComplete: handleAuditBatchSuccess,
+    auditEntity: {
+      entityType: auditEntityType,
+      entityName: miscAuditEntityName,
+    },
+  });
+
+  const incomeSaveSubmitSplit = kind === 'income' || kind === 'expense' || isExpenseApplication;
+
+  const incomeToolbarAuditMenus = useMemo(() => {
+    if (!incomeSaveSubmitSplit) {
+      return { submitItems: [] as UniBatchMenuItem[], auditItems: [] as UniBatchMenuItem[] };
+    }
+    const selected = tableRowsRef.current.filter((row) => selectedRowKeys.includes(row.id));
+    const reviewOf = (row: VoucherRow) => incomeReviewRaw(row);
+    const allowed = (row: VoucherRow, key: string) => pickCapability(row, key)?.allowed === true;
+    const run = (
+      records: VoucherRow[],
+      capabilityKey: string,
+      permAllowed: boolean,
+      onRun: (id: number) => Promise<unknown>,
+      notAllowedMessage?: string,
+    ) =>
+      runCapabilityBatchLoop({
+        keys: records.map((row) => Number(row.id)),
+        records,
+        capabilityKey,
+        permAllowed,
+        notAllowedMessage,
+        onRun,
+        onSuccess: () => {
+          setSelectedRowKeys([]);
+          actionRef.current?.reload();
+        },
+        message: messageApi,
+        t,
+      });
+    const submitRows = selected.filter((row) => allowed(row, 'submit'));
+    const canSubmit = Boolean(perms.canAction?.('submit'));
+    const submitDisabled = !selected.some((row) => allowed(row, 'submit'));
+    const onBatchSuccess = () => {
+      setSelectedRowKeys([]);
+      actionRef.current?.reload();
+    };
+    const commitFn = (id: number) => (service.commit ? service.commit(id) : service.submit(id));
+    const submitReviewFn = (id: number) =>
+      service.submitForReview
+        ? service.submitForReview(id)
+        : Promise.reject(new Error('submitForReview unavailable'));
+    const submitItems: UniBatchMenuItem[] = withDocumentSubmitCombinedItem(
+      [
+        {
+          key: 'submit',
+          label: t('common.submit'),
+          disabled: submitDisabled,
+          onClick: () => run(submitRows, 'submit', canSubmit, commitFn),
+        },
+        {
+          key: 'withdraw-submit',
+          label: t(`${i18nPrefix}.toolbar.withdrawSubmit`),
+          disabled: !selected.some((row) => reviewOf(row) === 'SUBMITTED' && allowed(row, 'withdraw_submit')),
+          onClick: () =>
+            run(
+              selected.filter((row) => reviewOf(row) === 'SUBMITTED' && allowed(row, 'withdraw_submit')),
+              'withdraw_submit',
+              canSubmit,
+              (id) => (service.withdraw ? service.withdraw(id) : Promise.reject(new Error('withdraw unavailable'))),
+            ),
+        },
+        {
+          key: 'submit-review',
+          label: t(`${i18nPrefix}.toolbar.submitReview`),
+          disabled: !selected.some((row) => reviewOf(row) === 'SUBMITTED' && allowed(row, 'submit_review')),
+          onClick: () =>
+            run(
+              selected.filter((row) => reviewOf(row) === 'SUBMITTED' && allowed(row, 'submit_review')),
+              'submit_review',
+              canSubmit,
+              submitReviewFn,
+              t(`${i18nPrefix}.toolbar.submitReviewNotAllowed`),
+            ),
+        },
+      ],
+      {
+        t,
+        message: messageApi,
+        disabled: submitDisabled,
+        commitRecords: submitRows,
+        permAllowed: canSubmit,
+        commit: commitFn,
+        submitReview: submitReviewFn,
+        onSuccess: onBatchSuccess,
+      },
+    );
+    const approveRows = selected.filter(
+      (row) => reviewOf(row) !== 'SUBMITTED' && isPendingReviewStatus(reviewOf(row)) && allowed(row, 'approve'),
+    );
+    const auditItems: UniBatchMenuItem[] = [
+      {
+        key: 'approve',
+        label: t('components.uniAction.audit'),
+        disabled: !selected.some(
+          (row) => reviewOf(row) !== 'SUBMITTED' && isPendingReviewStatus(reviewOf(row)) && allowed(row, 'approve'),
+        ),
+        onClick: () =>
+          void runMiscAuditBatch(
+            'approve',
+            approveRows.map((row) => Number(row.id)),
+            approveRows,
+            auditEnabled,
+          ),
+      },
+      {
+        key: 'withdraw-review',
+        label: t(`${i18nPrefix}.toolbar.withdrawReview`),
+        disabled: !selected.some(
+          (row) =>
+            reviewOf(row) !== 'SUBMITTED' && isPendingReviewStatus(reviewOf(row)) && allowed(row, 'withdraw_submit'),
+        ),
+        onClick: () =>
+          run(
+            selected.filter(
+              (row) =>
+                reviewOf(row) !== 'SUBMITTED'
+                && isPendingReviewStatus(reviewOf(row))
+                && allowed(row, 'withdraw_submit'),
+            ),
+            'withdraw_submit',
+            Boolean(perms.canAction?.('submit')),
+            (id) => (service.withdraw ? service.withdraw(id) : Promise.reject(new Error('withdraw unavailable'))),
+          ),
+      },
+      {
+        key: 'revoke',
+        label: t(`${i18nPrefix}.toolbar.revoke`),
+        disabled: !selected.some((row) => allowed(row, 'revoke_approval')),
+        onClick: () =>
+          run(
+            selected.filter((row) => allowed(row, 'revoke_approval')),
+            'revoke_approval',
+            Boolean(perms.canAction?.('revoke')),
+            (id) => (service.revoke ? service.revoke(id) : Promise.reject(new Error('revoke unavailable'))),
+          ),
+      },
+    ];
+    return { submitItems, auditItems };
+  }, [
+    incomeSaveSubmitSplit,
+    selectedRowKeys,
+    perms,
+    service,
+    messageApi,
+    t,
+    i18nPrefix,
+    runMiscAuditBatch,
+    auditEnabled,
+  ]);
+
+  const incomeReviewStatusEnum = useMemo(
+    () => ({
+      草稿: { text: t('app.kuaicaiwu.financeLifecycle.voucherDraft') },
+      SUBMITTED: { text: t('common.submitted') },
+      待审核: { text: t('app.kuaicaiwu.financeStatus.review.pending') },
+      已审核: { text: t('app.kuaicaiwu.financeStatus.review.approved') },
+      已驳回: { text: t('app.kuaicaiwu.financeStatus.review.rejected') },
+    }),
+    [t],
   );
 
   const miscWorkflowStatuses = useMemo(
@@ -956,11 +1163,6 @@ export const MiscVoucherListPage: React.FC<MiscVoucherListPageProps> = ({
     [detailRow?.id, i18nPrefix, messageApi, service, t],
   );
 
-  const handleAuditBatchSuccess = useCallback(() => {
-    setSelectedRowKeys([]);
-    actionRef.current?.reload();
-  }, []);
-
   const columns: ProColumns<VoucherRow>[] = useMemo(
     () =>
       alignProColumns(
@@ -1060,20 +1262,35 @@ export const MiscVoucherListPage: React.FC<MiscVoucherListPageProps> = ({
           },
           {
             title: t('common.status'),
-            dataIndex: 'status',
+            dataIndex: incomeSaveSubmitSplit ? 'review_status' : 'status',
             hideInTable: true,
             order: 22,
-            valueEnum: miscStatusEnum,
+            valueEnum: incomeSaveSubmitSplit ? incomeReviewStatusEnum : miscStatusEnum,
           },
           ...buildDocumentAuditColumns<VoucherRow>(t),
           ...(miscAuditColumn ? [miscAuditColumn] : []),
           {
             title: t('common.status'),
             key: 'lifecycle',
-            dataIndex: 'status',
+            dataIndex: incomeSaveSubmitSplit ? 'review_status' : 'status',
             fixed: 'right',
             hideInSearch: true,
-            render: (_, r) => renderMiscStatusTag(r.status),
+            render: (_, r) => {
+              if (!incomeSaveSubmitSplit) {
+                return renderMiscStatusTag(r.status);
+              }
+              const review = incomeReviewRaw(r) || '草稿';
+              if (String(r.status || '') === 'Confirmed') {
+                return renderMiscStatusTag('Confirmed');
+              }
+              if (String(r.status || '') === 'Cancelled') {
+                return renderMiscStatusTag('Cancelled');
+              }
+              const label =
+                incomeReviewStatusEnum[review as keyof typeof incomeReviewStatusEnum]?.text
+                ?? review;
+              return renderDocumentStatusTag(label, review);
+            },
           },
           {
             title: t('common.actions'),
@@ -1093,21 +1310,23 @@ export const MiscVoucherListPage: React.FC<MiscVoucherListPageProps> = ({
                   <Button key="edit" {...rowActionKind('update')} onClick={() => void openEdit(row)} />,
                 );
               }
-              nodes.push(
-                <span {...rowActionKind('skip')} key="wf">
-                  <UniWorkflowActions
-                    {...rowActionKind('skip')}
-                    record={row}
-                    entityType={auditEntityType}
-                    auditNodeKey={auditEntityType}
-                    workflowAuditEnabled={auditEnabled}
-                    entityName={t(menuTitleKey)}
-                    statusField="status"
-                    {...miscWorkflowStatuses}
-                    onSuccess={() => reloadAfterWorkflow(row.id)}
-                  />
-                </span>,
-              )
+              if (!incomeSaveSubmitSplit) {
+                nodes.push(
+                  <span {...rowActionKind('skip')} key="wf">
+                    <UniWorkflowActions
+                      {...rowActionKind('skip')}
+                      record={row}
+                      entityType={auditEntityType}
+                      auditNodeKey={auditEntityType}
+                      workflowAuditEnabled={auditEnabled}
+                      entityName={t(menuTitleKey)}
+                      statusField="status"
+                      {...miscWorkflowStatuses}
+                      onSuccess={() => reloadAfterWorkflow(row.id)}
+                    />
+                  </span>,
+                );
+              }
               if (isExpenseApplication && perms.canAction?.('push') && capAllowed(row, 'push_other_expense')) {
                 nodes.push(
                   <Button
@@ -1180,19 +1399,6 @@ export const MiscVoucherListPage: React.FC<MiscVoucherListPageProps> = ({
                   </ActionConfirmPopconfirm>,
                 );
               }
-              if (perms.canDelete && capAllowed(row, 'delete')) {
-                nodes.push(
-                  <ActionConfirmPopconfirm
-                    key="delete"
-                    title={t(`${i18nPrefix}.deleteTitle`)}
-                    description={t(`${i18nPrefix}.deleteDesc`, { code })}
-                    okType="danger"
-                    onConfirm={() => void runAction(t('common.deleteSuccess'), () => service.delete(row.id))}
-                  >
-                    <Button {...rowActionKind('delete')} onClick={(e) => e.stopPropagation()} />
-                  </ActionConfirmPopconfirm>,
-                );
-              }
               return nodes;
             },
           },
@@ -1204,6 +1410,8 @@ export const MiscVoucherListPage: React.FC<MiscVoucherListPageProps> = ({
       auditEntityType,
       codeField,
       i18nPrefix,
+      incomeReviewStatusEnum,
+      incomeSaveSubmitSplit,
       kind,
       menuTitleKey,
       miscAuditColumn,
@@ -1239,7 +1447,9 @@ export const MiscVoucherListPage: React.FC<MiscVoucherListPageProps> = ({
           headerTitle={t(menuTitleKey)}
           rowKey="id"
           columns={columns}
-          pinnedTabsField={FINANCE_DOC_PINNED_STATUS_FIELD}
+          pinnedTabsField={
+            incomeSaveSubmitSplit ? FINANCE_INVOICE_PINNED_REVIEW_FIELD : FINANCE_DOC_PINNED_STATUS_FIELD
+          }
           showAdvancedSearch
           showCreateButton={Boolean(perms.canCreate) && !usePullCreateToolbar}
           createButtonText={createButtonText}
@@ -1248,9 +1458,27 @@ export const MiscVoucherListPage: React.FC<MiscVoucherListPageProps> = ({
           selectedRowKeys={selectedRowKeys}
           onRowSelectionChange={setSelectedRowKeys}
           showDeleteButton={Boolean(perms.canDelete)}
-          deleteButtonText={t('common.batchDelete')}
+          deleteButtonText={t('common.delete')}
           onDelete={handleBatchDelete}
           deleteConfirmTitle={(count) => t(`${i18nPrefix}.confirmBatchDelete`, { count })}
+          toolBarActions={
+            incomeSaveSubmitSplit
+              ? [
+                  <UniBatchMenuButton
+                    key="other-income-submit"
+                    selectedRowKeys={selectedRowKeys}
+                    buttonText={t('common.submit')}
+                    menuItems={incomeToolbarAuditMenus.submitItems}
+                  />,
+                  <UniBatchMenuButton
+                    key="other-income-audit"
+                    selectedRowKeys={selectedRowKeys}
+                    buttonText={t('components.uniAction.audit')}
+                    menuItems={incomeToolbarAuditMenus.auditItems}
+                  />,
+                ]
+              : undefined
+          }
           toolBarActionsBeforeCreate={
             usePullCreateToolbar
               ? [
@@ -1271,27 +1499,39 @@ export const MiscVoucherListPage: React.FC<MiscVoucherListPageProps> = ({
                 ]
               : undefined
           }
-          toolBarActionsAfterDelete={[
-            <UniAuditBatchMenuButton
-              key="misc-voucher-batch-audit"
-              selectedRowKeys={selectedRowKeys}
-              selectedRecords={selectedRowsForBatch}
-              auditEnabled={auditEnabled}
-              permGates={perms}
-              handlers={auditBatchHandlers}
-              onSuccess={handleAuditBatchSuccess}
-              toolBarButtonSize="middle"
-            />,
-          ]}
+          toolBarActionsAfterDelete={
+            incomeSaveSubmitSplit
+              ? undefined
+              : [
+                  <UniAuditBatchMenuButton
+                    key="misc-voucher-batch-audit"
+                    selectedRowKeys={selectedRowKeys}
+                    selectedRecords={selectedRowsForBatch}
+                    auditEnabled={auditEnabled}
+                    permGates={perms}
+                    handlers={auditBatchHandlers}
+                    auditEntity={{
+                      entityType: auditEntityType,
+                      entityName: miscAuditEntityName,
+                    }}
+                    onSuccess={handleAuditBatchSuccess}
+                    toolBarButtonSize="middle"
+                  />,
+                ]
+          }
           onTableDataChange={(rows) => {
             tableRowsRef.current = rows;
           }}
           request={async (params, _sort, _filter, searchFormValues) => {
+            const reviewFilter = pickSearchString(searchFormValues, 'review_status') ?? params.review_status;
+            const statusFilter = pickSearchString(searchFormValues, 'status') ?? params.status;
             const res = await service.list({
               skip: ((params.current ?? 1) - 1) * (params.pageSize ?? 20),
               limit: params.pageSize ?? 20,
               keyword: pickSearchString(searchFormValues, codeField) ?? params.keyword,
-              status: pickSearchString(searchFormValues, 'status') ?? params.status,
+              ...(incomeSaveSubmitSplit
+                ? { review_status: reviewFilter }
+                : { status: statusFilter }),
             });
             return { data: res.items, success: true, total: res.total };
           }}
@@ -2030,6 +2270,8 @@ export const MiscVoucherListPage: React.FC<MiscVoucherListPageProps> = ({
           okText={t('common.confirm')}
         />
       ) : null}
+
+      {incomeSaveSubmitSplit ? miscIncomeAuditModal : null}
     </>
   );
 };

@@ -291,28 +291,15 @@ const ManagementReviewsPage: React.FC = () => {
                   }}
                 />
               ) : null,
-              canDelete ? (
-                <Button
-                  key="delete"
-                  {...rowActionKind('delete')}
-                  onClick={async () => {
-                    await qualityQmsApi.managementReviews.delete(row.id);
-                    messageApi.success(t('common.deleteSuccess'));
-                    actionRef.current?.reload();
-                  }}
-                />
-              ) : null,
             ],
           },
         ],
         SALES_DOC_LIST_FIELD_RANK,
       );
   }, [
-    canDelete,
     canUpdate,
     generateReviewCustomFieldColumns,
     loadReviewFormFieldValues,
-    messageApi,
     reviewListCustomFields,
     statusEnum,
     t,
@@ -345,6 +332,7 @@ const ManagementReviewsPage: React.FC = () => {
           }
           enableRowSelection={canDelete}
           showDeleteButton={canDelete}
+          deleteButtonText={t('common.delete')}
           onDelete={async (keys) => {
             await Promise.all(keys.map((key) => qualityQmsApi.managementReviews.delete(Number(key))));
             messageApi.success(t('common.batchDeleteSuccess', { count: keys.length }));

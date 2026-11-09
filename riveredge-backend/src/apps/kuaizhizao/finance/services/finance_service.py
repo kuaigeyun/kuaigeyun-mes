@@ -337,6 +337,12 @@ class PayableService(AppBaseService[Payable]):
         viewer_id = filters.get("viewer_id")
         return await enrich_items(tenant_id, "payable", rows, viewer_id=viewer_id), total
 
+    @staticmethod
+    def _assert_payable_review_editable(payable: Any) -> None:
+        raw = str(getattr(payable, "review_status", None) or "").strip()
+        if raw not in {"", "草稿", "draft", "驳回", "rejected", "已驳回"}:
+            raise BusinessLogicError("仅草稿或已驳回的应付单可修改或删除")
+
     async def update_payable(self, tenant_id: int, payable_id: int, payable_data: PayableUpdate, updated_by: int) -> PayableResponse:
         """更新应付单（无付款、无退款时可改）"""
         from apps.kuaizhizao.finance.constants.finance_source_types import is_purchase_return_offset_payable
@@ -345,6 +351,7 @@ class PayableService(AppBaseService[Payable]):
             payable = await self.get_payable_by_id(tenant_id, payable_id)
             if is_purchase_return_offset_payable(getattr(payable, "source_type", None)):
                 raise BusinessLogicError("采购退货冲减应付不可修改")
+            self._assert_payable_review_editable(payable)
             if self._money(payable.paid_amount) > Decimal("0.00"):
                 raise BusinessLogicError("已有付款记录的应付单不能修改")
             if self._money(getattr(payable, "refunded_amount", 0) or 0) > Decimal("0.00"):
@@ -514,6 +521,7 @@ class PayableService(AppBaseService[Payable]):
         return result if result is not None else await self.get_payable_by_id(tenant_id, payable_id)
 
     async def submit_payable(self, tenant_id: int, payable_id: int, submitted_by: int) -> PayableResponse:
+        """内部一次性：草稿直接进入审核。页面提交请走 commit_payable。"""
         from apps.kuaizhizao.finance.services.finance_audit_workflow import submit_finance_review
 
         await submit_finance_review(
@@ -526,25 +534,82 @@ class PayableService(AppBaseService[Payable]):
         )
         return await self.get_payable_by_id(tenant_id, payable_id)
 
+    async def commit_payable(self, tenant_id: int, payable_id: int, submitted_by: int) -> PayableResponse:
+        from apps.kuaizhizao.finance.constants.finance_source_types import is_purchase_return_offset_payable
+        from apps.kuaizhizao.finance.services.finance_audit_workflow import _updated_audit_kwargs
+
+        payable = await self.get_payable_by_id(tenant_id, payable_id)
+        if is_purchase_return_offset_payable(getattr(payable, "source_type", None)):
+            raise BusinessLogicError("采购退货冲减应付不走提交")
+        raw = str(payable.review_status or "").strip()
+        if raw == "SUBMITTED":
+            return payable
+        if raw not in {"", "草稿", "draft", "驳回", "rejected", "已驳回"}:
+            raise BusinessLogicError("仅草稿或已驳回可提交")
+        await Payable.filter(tenant_id=tenant_id, id=payable_id).update(
+            review_status="SUBMITTED",
+            **(await _updated_audit_kwargs(submitted_by)),
+        )
+        return await self.get_payable_by_id(tenant_id, payable_id)
+
+    async def submit_payable_for_review(
+        self, tenant_id: int, payable_id: int, submitted_by: int
+    ) -> PayableResponse:
+        from apps.kuaizhizao.finance.constants.finance_source_types import is_purchase_return_offset_payable
+        from apps.kuaizhizao.finance.services.finance_audit_workflow import submit_finance_review
+
+        payable = await self.get_payable_by_id(tenant_id, payable_id)
+        if is_purchase_return_offset_payable(getattr(payable, "source_type", None)):
+            raise BusinessLogicError("采购退货冲减应付不走提交审核")
+        if str(payable.review_status or "").strip() != "SUBMITTED":
+            raise BusinessLogicError("请先提交应付单，再提交审核")
+        await submit_finance_review(
+            model=Payable,
+            tenant_id=tenant_id,
+            doc_id=payable_id,
+            updated_by=submitted_by,
+            doc_label="应付单",
+            node_key="payable",
+            allow_committed=True,
+        )
+        return await self.get_payable_by_id(tenant_id, payable_id)
+
     async def withdraw_payable(self, tenant_id: int, payable_id: int, withdrawn_by: int) -> PayableResponse:
-        from apps.kuaizhizao.finance.services.finance_audit_workflow import withdraw_finance_review
+        from apps.kuaizhizao.finance.services.finance_audit_workflow import (
+            _PENDING_REVIEW,
+            _norm_review,
+            _updated_audit_kwargs,
+        )
         from core.services.approval.approval_instance_service import ApprovalInstanceService
 
-        async with in_transaction():
-            await ApprovalInstanceService.cancel_approval(
-                tenant_id=tenant_id,
-                entity_type="payable",
-                entity_id=payable_id,
-                operator_id=withdrawn_by,
-            )
-            await withdraw_finance_review(
-                model=Payable,
-                tenant_id=tenant_id,
-                doc_id=payable_id,
-                updated_by=withdrawn_by,
-                doc_label="应付单",
+        payable = await self.get_payable_by_id(tenant_id, payable_id)
+        raw = str(payable.review_status or "").strip()
+        if raw == "SUBMITTED":
+            await Payable.filter(tenant_id=tenant_id, id=payable_id).update(
+                review_status="草稿",
+                **(await _updated_audit_kwargs(withdrawn_by)),
             )
             return await self.get_payable_by_id(tenant_id, payable_id)
+        if _norm_review(raw) in _PENDING_REVIEW:
+            async with in_transaction():
+                cancelled = await ApprovalInstanceService.cancel_approval(
+                    tenant_id=tenant_id,
+                    entity_type="payable",
+                    entity_id=payable_id,
+                    operator_id=withdrawn_by,
+                )
+                if cancelled is False:
+                    raise BusinessLogicError("撤回失败：无法取消审批流程，请重试")
+                await Payable.filter(tenant_id=tenant_id, id=payable_id).update(
+                    review_status="SUBMITTED",
+                    reviewer_id=None,
+                    reviewer_name=None,
+                    review_time=None,
+                    review_remarks=None,
+                    **(await _updated_audit_kwargs(withdrawn_by)),
+                )
+            return await self.get_payable_by_id(tenant_id, payable_id)
+        raise BusinessLogicError("仅已提交或待审核可撤回")
 
     async def revoke_payable(self, tenant_id: int, payable_id: int, revoked_by: int) -> PayableResponse:
         from apps.kuaizhizao.finance.services.finance_audit_workflow import revoke_finance_review
@@ -614,7 +679,7 @@ class PayableService(AppBaseService[Payable]):
         }
 
     async def delete_payable(self, tenant_id: int, payable_id: int) -> None:
-        """删除应付单（无付款、无退款时可删，含已审核）"""
+        """删除应付单（仅草稿或已驳回，且无付款、无退款）"""
         from apps.kuaizhizao.finance.constants.finance_source_types import is_purchase_return_offset_payable
 
         payable = await self.get_payable_by_id(tenant_id, payable_id)
@@ -622,6 +687,7 @@ class PayableService(AppBaseService[Payable]):
             raise BusinessLogicError(
                 "采购退货冲减应付不可在此删除；请到采购退货单执行「撤回确认」以还原"
             )
+        self._assert_payable_review_editable(payable)
         if self._money(payable.paid_amount) > Decimal("0.00"):
             raise BusinessLogicError("已有付款记录的应付单不能删除")
         if self._money(getattr(payable, "refunded_amount", 0) or 0) > Decimal("0.00"):
@@ -951,6 +1017,9 @@ class PurchaseInvoiceService(AppBaseService[PurchaseInvoice]):
         status = str(invoice.status or "").strip()
         if status in ("已审核", "已作废", "已红冲"):
             raise BusinessLogicError("已审核、已作废或已红冲的发票不能删除（保留审计轨迹）")
+        review = str(invoice.review_status or "").strip()
+        if review not in {"", "草稿", "draft", "驳回", "rejected", "已驳回"}:
+            raise BusinessLogicError("仅草稿或已驳回的采购发票可删除")
 
         cascade_payable_id: Optional[int] = None
         payable_id = getattr(invoice, "payable_id", None)
@@ -1130,6 +1199,7 @@ class PurchaseInvoiceService(AppBaseService[PurchaseInvoice]):
         return result if result is not None else await self.get_purchase_invoice_by_id(tenant_id, invoice_id)
 
     async def submit_invoice(self, tenant_id: int, invoice_id: int, submitted_by: int) -> PurchaseInvoiceResponse:
+        """内部一次性：草稿直接进入审核。页面提交请走 commit_invoice。"""
         from apps.kuaizhizao.finance.services.finance_audit_workflow import submit_finance_review
 
         await submit_finance_review(
@@ -1142,25 +1212,90 @@ class PurchaseInvoiceService(AppBaseService[PurchaseInvoice]):
         )
         return await self.get_purchase_invoice_by_id(tenant_id, invoice_id)
 
+    async def commit_invoice(self, tenant_id: int, invoice_id: int, submitted_by: int) -> PurchaseInvoiceResponse:
+        from apps.kuaizhizao.finance.services.finance_audit_workflow import _updated_audit_kwargs
+
+        invoice = await self.get_purchase_invoice_by_id(tenant_id, invoice_id)
+        status_text = str(invoice.status or "").strip()
+        if status_text in ("已作废", "已红冲"):
+            raise BusinessLogicError("已作废或已红冲的发票不可提交")
+        if status_text == "已审核":
+            raise BusinessLogicError("已审核发票不可再提交")
+        raw = str(invoice.review_status or "").strip()
+        if raw == "SUBMITTED":
+            return invoice
+        if raw not in {"", "草稿", "draft", "驳回", "rejected", "已驳回"}:
+            raise BusinessLogicError("仅草稿或已驳回的采购发票可提交")
+        await PurchaseInvoice.filter(tenant_id=tenant_id, id=invoice_id).update(
+            review_status="SUBMITTED",
+            status="未审核",
+            **(await _updated_audit_kwargs(submitted_by)),
+        )
+        return await self.get_purchase_invoice_by_id(tenant_id, invoice_id)
+
+    async def submit_invoice_for_review(
+        self, tenant_id: int, invoice_id: int, submitted_by: int
+    ) -> PurchaseInvoiceResponse:
+        from apps.kuaizhizao.finance.services.finance_audit_workflow import submit_finance_review
+
+        invoice = await self.get_purchase_invoice_by_id(tenant_id, invoice_id)
+        status_text = str(invoice.status or "").strip()
+        if status_text in ("已作废", "已红冲"):
+            raise BusinessLogicError("已作废或已红冲的发票不可提交审核")
+        if str(invoice.review_status or "").strip() != "SUBMITTED":
+            raise BusinessLogicError("请先提交采购发票，再提交审核")
+        await submit_finance_review(
+            model=PurchaseInvoice,
+            tenant_id=tenant_id,
+            doc_id=invoice_id,
+            updated_by=submitted_by,
+            doc_label="采购发票",
+            node_key="purchase_invoice",
+            allow_committed=True,
+        )
+        return await self.get_purchase_invoice_by_id(tenant_id, invoice_id)
+
     async def withdraw_invoice(self, tenant_id: int, invoice_id: int, withdrawn_by: int) -> PurchaseInvoiceResponse:
-        from apps.kuaizhizao.finance.services.finance_audit_workflow import withdraw_finance_review
+        from apps.kuaizhizao.finance.services.finance_audit_workflow import (
+            _PENDING_REVIEW,
+            _norm_review,
+            _updated_audit_kwargs,
+        )
         from core.services.approval.approval_instance_service import ApprovalInstanceService
 
-        async with in_transaction():
-            await ApprovalInstanceService.cancel_approval(
-                tenant_id=tenant_id,
-                entity_type="purchase_invoice",
-                entity_id=invoice_id,
-                operator_id=withdrawn_by,
-            )
-            await withdraw_finance_review(
-                model=PurchaseInvoice,
-                tenant_id=tenant_id,
-                doc_id=invoice_id,
-                updated_by=withdrawn_by,
-                doc_label="采购发票",
+        invoice = await self.get_purchase_invoice_by_id(tenant_id, invoice_id)
+        status_text = str(invoice.status or "").strip()
+        if status_text in ("已作废", "已红冲"):
+            raise BusinessLogicError("已作废或已红冲的发票不可撤回")
+        raw = str(invoice.review_status or "").strip()
+        if raw == "SUBMITTED":
+            await PurchaseInvoice.filter(tenant_id=tenant_id, id=invoice_id).update(
+                review_status="草稿",
+                status="未审核",
+                **(await _updated_audit_kwargs(withdrawn_by)),
             )
             return await self.get_purchase_invoice_by_id(tenant_id, invoice_id)
+        if _norm_review(raw) in _PENDING_REVIEW:
+            async with in_transaction():
+                cancelled = await ApprovalInstanceService.cancel_approval(
+                    tenant_id=tenant_id,
+                    entity_type="purchase_invoice",
+                    entity_id=invoice_id,
+                    operator_id=withdrawn_by,
+                )
+                if cancelled is False:
+                    raise BusinessLogicError("撤回失败：无法取消审批流程，请重试")
+                await PurchaseInvoice.filter(tenant_id=tenant_id, id=invoice_id).update(
+                    review_status="SUBMITTED",
+                    status="未审核",
+                    reviewer_id=None,
+                    reviewer_name=None,
+                    review_time=None,
+                    review_remarks=None,
+                    **(await _updated_audit_kwargs(withdrawn_by)),
+                )
+            return await self.get_purchase_invoice_by_id(tenant_id, invoice_id)
+        raise BusinessLogicError("仅已提交或待审核可撤回")
 
     async def revoke_invoice(self, tenant_id: int, invoice_id: int, revoked_by: int) -> PurchaseInvoiceResponse:
         from apps.kuaizhizao.finance.services.finance_audit_workflow import revoke_finance_review
@@ -1515,6 +1650,7 @@ class ReceivableService(AppBaseService[Receivable]):
         return result if result is not None else await self.get_receivable_by_id(tenant_id, receivable_id)
 
     async def submit_receivable(self, tenant_id: int, receivable_id: int, submitted_by: int) -> ReceivableResponse:
+        """内部一次性：草稿直接进入审核。页面提交请走 commit_receivable。"""
         from apps.kuaizhizao.finance.services.finance_audit_workflow import submit_finance_review
 
         await submit_finance_review(
@@ -1527,25 +1663,82 @@ class ReceivableService(AppBaseService[Receivable]):
         )
         return await self.get_receivable_by_id(tenant_id, receivable_id)
 
+    async def commit_receivable(self, tenant_id: int, receivable_id: int, submitted_by: int) -> ReceivableResponse:
+        from apps.kuaizhizao.finance.constants.finance_source_types import is_sales_return_offset_receivable
+        from apps.kuaizhizao.finance.services.finance_audit_workflow import _updated_audit_kwargs
+
+        receivable = await self.get_receivable_by_id(tenant_id, receivable_id)
+        if is_sales_return_offset_receivable(getattr(receivable, "source_type", None)):
+            raise BusinessLogicError("销售退货冲减应收不走提交")
+        raw = str(receivable.review_status or "").strip()
+        if raw == "SUBMITTED":
+            return receivable
+        if raw not in {"", "草稿", "draft", "驳回", "rejected", "已驳回"}:
+            raise BusinessLogicError("仅草稿或已驳回可提交")
+        await Receivable.filter(tenant_id=tenant_id, id=receivable_id).update(
+            review_status="SUBMITTED",
+            **(await _updated_audit_kwargs(submitted_by)),
+        )
+        return await self.get_receivable_by_id(tenant_id, receivable_id)
+
+    async def submit_receivable_for_review(
+        self, tenant_id: int, receivable_id: int, submitted_by: int
+    ) -> ReceivableResponse:
+        from apps.kuaizhizao.finance.constants.finance_source_types import is_sales_return_offset_receivable
+        from apps.kuaizhizao.finance.services.finance_audit_workflow import submit_finance_review
+
+        receivable = await self.get_receivable_by_id(tenant_id, receivable_id)
+        if is_sales_return_offset_receivable(getattr(receivable, "source_type", None)):
+            raise BusinessLogicError("销售退货冲减应收不走提交审核")
+        if str(receivable.review_status or "").strip() != "SUBMITTED":
+            raise BusinessLogicError("请先提交应收单，再提交审核")
+        await submit_finance_review(
+            model=Receivable,
+            tenant_id=tenant_id,
+            doc_id=receivable_id,
+            updated_by=submitted_by,
+            doc_label="应收单",
+            node_key="receivable",
+            allow_committed=True,
+        )
+        return await self.get_receivable_by_id(tenant_id, receivable_id)
+
     async def withdraw_receivable(self, tenant_id: int, receivable_id: int, withdrawn_by: int) -> ReceivableResponse:
-        from apps.kuaizhizao.finance.services.finance_audit_workflow import withdraw_finance_review
+        from apps.kuaizhizao.finance.services.finance_audit_workflow import (
+            _PENDING_REVIEW,
+            _norm_review,
+            _updated_audit_kwargs,
+        )
         from core.services.approval.approval_instance_service import ApprovalInstanceService
 
-        async with in_transaction():
-            await ApprovalInstanceService.cancel_approval(
-                tenant_id=tenant_id,
-                entity_type="receivable",
-                entity_id=receivable_id,
-                operator_id=withdrawn_by,
-            )
-            await withdraw_finance_review(
-                model=Receivable,
-                tenant_id=tenant_id,
-                doc_id=receivable_id,
-                updated_by=withdrawn_by,
-                doc_label="应收单",
+        receivable = await self.get_receivable_by_id(tenant_id, receivable_id)
+        raw = str(receivable.review_status or "").strip()
+        if raw == "SUBMITTED":
+            await Receivable.filter(tenant_id=tenant_id, id=receivable_id).update(
+                review_status="草稿",
+                **(await _updated_audit_kwargs(withdrawn_by)),
             )
             return await self.get_receivable_by_id(tenant_id, receivable_id)
+        if _norm_review(raw) in _PENDING_REVIEW:
+            async with in_transaction():
+                cancelled = await ApprovalInstanceService.cancel_approval(
+                    tenant_id=tenant_id,
+                    entity_type="receivable",
+                    entity_id=receivable_id,
+                    operator_id=withdrawn_by,
+                )
+                if cancelled is False:
+                    raise BusinessLogicError("撤回失败：无法取消审批流程，请重试")
+                await Receivable.filter(tenant_id=tenant_id, id=receivable_id).update(
+                    review_status="SUBMITTED",
+                    reviewer_id=None,
+                    reviewer_name=None,
+                    review_time=None,
+                    review_remarks=None,
+                    **(await _updated_audit_kwargs(withdrawn_by)),
+                )
+            return await self.get_receivable_by_id(tenant_id, receivable_id)
+        raise BusinessLogicError("仅已提交或待审核可撤回")
 
     async def revoke_receivable(self, tenant_id: int, receivable_id: int, revoked_by: int) -> ReceivableResponse:
         from apps.kuaizhizao.finance.services.finance_audit_workflow import revoke_finance_review
@@ -1614,6 +1807,12 @@ class ReceivableService(AppBaseService[Receivable]):
             "remaining_amount": float(totals.get("remaining_amount_sum") or 0),
         }
 
+    @staticmethod
+    def _assert_receivable_review_editable(receivable: Any) -> None:
+        raw = str(getattr(receivable, "review_status", None) or "").strip()
+        if raw not in {"", "草稿", "draft", "驳回", "rejected", "已驳回"}:
+            raise BusinessLogicError("仅草稿或已驳回的应收单可修改或删除")
+
     async def delete_receivable(self, tenant_id: int, receivable_id: int) -> None:
         """删除应收单（无收款、无退款时可删，含已审核）"""
         from apps.kuaizhizao.finance.constants.finance_source_types import is_sales_return_offset_receivable
@@ -1623,6 +1822,7 @@ class ReceivableService(AppBaseService[Receivable]):
             raise BusinessLogicError(
                 "销售退货冲减应收不可在此删除；请到销售退货单执行「撤回确认」以还原"
             )
+        self._assert_receivable_review_editable(receivable)
         if self._money(receivable.received_amount) > Decimal("0.00"):
             raise BusinessLogicError("已有收款记录的应收单不能删除")
         if self._money(getattr(receivable, "refunded_amount", 0) or 0) > Decimal("0.00"):
@@ -1643,6 +1843,7 @@ class ReceivableService(AppBaseService[Receivable]):
             receivable = await self.get_receivable_by_id(tenant_id, receivable_id)
             if is_sales_return_offset_receivable(getattr(receivable, "source_type", None)):
                 raise BusinessLogicError("销售退货冲减应收不可修改")
+            self._assert_receivable_review_editable(receivable)
             if self._money(receivable.received_amount) > Decimal("0.00"):
                 raise BusinessLogicError("已有收款记录的应收单不能修改")
             if self._money(getattr(receivable, "refunded_amount", 0) or 0) > Decimal("0.00"):
@@ -1978,6 +2179,7 @@ class AccountSettlementService(AppBaseService[SettlementRecord]):
             receipt_date=receipt_date,
             payment_method="银行转账",
             status="Confirmed",
+            review_status="已审核",
             notes=f"应收单 {receivable.receivable_code} 历史收款补录",
             created_by=operator_id,
         )

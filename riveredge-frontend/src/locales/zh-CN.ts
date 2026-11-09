@@ -16,12 +16,12 @@ import helpPagesRichZhReportCommon from './help-pages/rich/zh-CN/report-common';
 import helpPagesRichZhModuleCenters from './help-pages/rich/zh-CN/module-centers';
 
 export default {
-  'errors.operationTimeout.title': '这次操作超时',
-  'errors.operationTimeout.content': '处理超过时限，已中断。页面上已填写的内容还在，请再提交一次。',
-  'errors.operationTimeout.ok': '知道了',
-  'errors.serviceUnreachable.title': '服务暂时没有响应',
-  'errors.serviceUnreachable.content': '请稍后再试。页面上已填写的内容还在。',
-  'errors.serviceUnreachable.ok': '知道了',
+  'errors.operationTimeout.title': '操作超时',
+  'errors.operationTimeout.content': '处理已超过时限并已中断。页面已填写内容仍然保留，请重新提交。',
+  'errors.operationTimeout.ok': '确定',
+  'errors.serviceUnreachable.title': '请求未能完成',
+  'errors.serviceUnreachable.content': '当前服务暂不可用，本次操作未能成功。请稍后重试。',
+  'errors.serviceUnreachable.ok': '确定',
 
   // 菜单翻译
   'menu.dashboard': '仪表板',
@@ -2019,11 +2019,11 @@ export default {
   'common.weekdays.thursday': '周四',
   'common.weekdays.friday': '周五',
   'common.weekdays.saturday': '周六',
-  'common.confirmBatchDelete': '确定要批量删除选中的记录吗？',
+  'common.confirmBatchDelete': '确定要删除选中的记录吗？',
   'common.confirmBatchDeleteContent': '将删除 {{count}} 条记录，删除后无法恢复，请谨慎操作。',
   'common.batchDeleteSuccess': '成功删除 {{count}} 条记录',
   'common.batchDeletePartial': '删除失败 {{count}} 条记录{{errors}}',
-  'common.batchDeleteFailed': '批量删除失败',
+  'common.batchDeleteFailed': '删除失败',
   'common.enterField': '请输入{{field}}',
   'common.selectField': '请选择{{field}}',
   'common.noSubject': '(无主题)',
@@ -2064,7 +2064,7 @@ export default {
   'core.extensionHost.supplierAuditPlan.monthTracking': '月份跟踪行',
   'core.extensionHost.supplierAuditPlan.months': '月份',
   'common.remark': '备注',
-  'common.batchDelete': '批量删除',
+  'common.batchDelete': '删除',
   'common.row': '行',
   'common.exportNoData': '暂无数据可导出',
   'common.exportSuccess': '已导出 {{count}} 条记录',
@@ -2078,6 +2078,7 @@ export default {
   'common.shortcutHelpIntro': '使用以下快捷键减少鼠标操作，提高效率。',
   'common.shortcutSearch': '聚焦顶部搜索',
   'common.shortcutNew': '新建（当前页有新建按钮时）',
+  'common.shortcutNewHover': '按 Alt+N 即可新建',
   'common.shortcutSubmit': '提交当前弹窗',
   'common.shortcutHelp': '显示本帮助',
   'common.shortcutHelpHint': '按 ? 或 Esc 关闭',
@@ -2122,6 +2123,13 @@ export default {
   'common.select': '选择',
   'common.import': '导入',
   'common.submit': '提交',
+  'common.submitDocumentAndSubmitReview': '直接提交审核',
+  'common.submitDocumentAndSubmitReviewNotAllowed': '所选单据不可直接提交审核（须为可提交的草稿或已驳回）',
+  'common.submitDocumentAndSubmitReviewSuccess': '已直接提交审核 {{count}} 条',
+  'common.submitDocumentAndSubmitReviewPartial': '操作完成：成功 {{success}} 条，失败 {{failed}} 条',
+  'common.submitDocumentAndSubmitReviewPartialWithReason':
+    '操作完成：成功 {{success}} 条，失败 {{failed}} 条（{{reason}}）',
+  'common.audit': '审核',
   'common.submitted': '已提交',
   'common.approve': '通过',
   'common.reject': '驳回',
@@ -2132,6 +2140,8 @@ export default {
   'common.created': '已创建',
   'common.deleted': '已删除',
   'common.quantity': '数量',
+  'common.primaryQuantity': '主数量',
+  'common.auxQuantity': '副数量',
   'common.unit': '单位',
   'common.materialUnitRole.primary': '主',
   'common.materialUnitRole.aux': '副',
@@ -2158,6 +2168,7 @@ export default {
   'components.uniAction.drawingCheckin': '签入',
   'components.uniAction.drawingUndoCheckout': '撤销签出',
   'components.uniAction.drawingImportStepBom': '导入BOM',
+  'components.uniAction.packingBinding': '装箱绑定',
   'components.uniAction.display': '展示',
   'components.uniAction.create': '新建',
   'components.uniAction.update': '编辑',
@@ -2404,6 +2415,19 @@ export default {
   'components.uniBatch.audit.withdrawNotAllowed': '当前选中单据不可批量撤回提交。',
   'components.uniBatch.audit.approveNotAllowed': '当前选中单据不可批量审核。',
   'components.uniBatch.audit.revokeNotAllowed': '当前选中单据不可批量撤销审核。',
+  'components.uniBatch.audit.approveSelectOne': '请先勾选一张可审核单据，再打开审核弹窗',
+  'components.uniBatch.audit.detail': '审核详情',
+  'components.uniBatch.audit.detailSelectOne': '请先勾选一张单据，再查看审核详情',
+  'components.uniBatch.audit.detailUnavailable': '审核详情未就绪，请刷新页面后重试',
+  'components.uniBatch.audit.approveModalMisconfigured': '审核弹窗未配置单据类型，请联系管理员',
+  'components.uniBatch.audit.approveMustUseModal': '审核须打开审核弹窗，请使用工具栏审核菜单（禁止直调审核接口）',
+  'components.uniBatch.audit.hubActionSuccess': '{{action}}成功',
+  'components.uniBatch.auditHub.approve': '审核',
+  'components.uniBatch.auditHub.reject': '驳回',
+  'components.uniBatch.auditHub.withdraw': '撤回提交',
+  'components.uniBatch.auditHub.recall_own': '撤销审核',
+  'components.uniBatch.auditHub.revoke': '反审核',
+  'components.uniBatch.auditHub.urge': '催办',
   'components.uniBatch.audit.success': '{{action}}成功：{{count}} 条',
   'components.uniBatch.audit.partial': '{{action}}完成：成功 {{success}} 条，失败 {{failed}} 条',
   'components.uniBatch.audit.partialWithReason': '{{action}}完成：成功 {{success}} 条，失败 {{failed}} 条（{{reason}}）',
@@ -4068,6 +4092,11 @@ export default {
   'app.kuaioa.attendanceAnalysis.exportFileName': '考勤分析报表',
   'app.kuaioa.menu.group.payroll': '薪酬管理',
   'app.kuaioa.menu.group.payroll-reports': '薪酬报表',
+'pages.dashboard.updateLog.entries.purchase-flow-price-dual-unit-carry-r01.title':
+    '采购下推价格与双单位确认修复',
+  'pages.dashboard.updateLog.entries.purchase-flow-price-dual-unit-carry-r01.description':
+    '采购入库确认时带上行副数量，台账双单位物料不再误报缺副数量；从采购订单取单的入库行锁定订单单价，避免改数量自动取价冲成 0。',
+
   'pages.dashboard.updateLog.entries.master-partners-pk-seq-r01.title':
     '修复采购申请转采购订单报 Multiple objects returned',
   'pages.dashboard.updateLog.entries.master-partners-pk-seq-r01.description':
@@ -4132,6 +4161,10 @@ export default {
   'pages.dashboard.updateLog.entries.qms-system-document-circulation-tabs-r01.title': '体系文件受控副本分 Tab 登记',
   'pages.dashboard.updateLog.entries.qms-system-document-circulation-tabs-r01.description':
     '发放、回收与宣贯改为独立页签，弹窗标题改为受控副本，未回收份数仅在发放与回收页展示。',
+  'pages.dashboard.updateLog.entries.funide-oa-plm-api-self-mount-client-copy-r01.title':
+    '福尼特OA与通用应用前端隔离',
+  'pages.dashboard.updateLog.entries.funide-oa-plm-api-self-mount-client-copy-r01.description':
+    '研发/办公/主数据接口自挂到 /apps/funide-oa，并复制快研发、轻办公、主数据、快制造前端模块；页面不再 import 通用应用。快制造 API 仍走原前缀以避免与研发工作台路径冲突。',
   'pages.dashboard.updateLog.entries.funide-oa-deliverables-menu-rename-r01.title':
     '电子/结构菜单改为图纸文档',
   'pages.dashboard.updateLog.entries.funide-oa-deliverables-menu-rename-r01.description':
@@ -5317,9 +5350,17 @@ export default {
   'app.kuaicaiwu.menu.finance-management.fund-transfers': '资金调拨',
   'app.kuaicaiwu.menu.finance-management.exchange-rates': '汇率设置',
   'app.kuaicaiwu.fundTransfer.pageTitle': '资金调拨',
+  'app.kuaicaiwu.fundTransfer.entityName': '资金调拨单',
   'app.kuaicaiwu.fundTransfer.createTitle': '新建资金调拨',
+  'app.kuaicaiwu.fundTransfer.copySelectedCreate': '复制选中单据新建',
+  'app.kuaicaiwu.fundTransfer.selectToCopy': '请选中一张资金调拨单',
   'app.kuaicaiwu.fundTransfer.editTitle': '编辑资金调拨',
   'app.kuaicaiwu.fundTransfer.detailTitle': '资金调拨详情',
+  'app.kuaicaiwu.fundTransfer.toolbar.withdrawSubmit': '撤销提交',
+  'app.kuaicaiwu.fundTransfer.toolbar.submitReview': '提交审核',
+  'app.kuaicaiwu.fundTransfer.toolbar.submitReviewNotAllowed': '请先提交，再提交审核',
+  'app.kuaicaiwu.fundTransfer.toolbar.withdrawReview': '撤回审核',
+  'app.kuaicaiwu.fundTransfer.toolbar.revoke': '反审核',
   'app.kuaicaiwu.fundTransfer.col.code': '调拨单号',
   'app.kuaicaiwu.fundTransfer.col.date': '调拨日期',
   'app.kuaicaiwu.fundTransfer.col.transferType': '调拨类型',
@@ -5359,6 +5400,11 @@ export default {
   'app.kuaicaiwu.fundTransfer.batchDeleted': '已删除 {{count}} 条调拨',
   'app.kuaicaiwu.fundTransfer.batchDeleteConfirm': '确定删除选中的 {{count}} 条调拨单？',
   'app.kuaicaiwu.otherIncome.createButton': '新建其他费用收入',
+  'app.kuaicaiwu.otherIncome.toolbar.withdrawSubmit': '撤销提交',
+  'app.kuaicaiwu.otherIncome.toolbar.submitReview': '提交审核',
+  'app.kuaicaiwu.otherIncome.toolbar.submitReviewNotAllowed': '请先提交，再提交审核',
+  'app.kuaicaiwu.otherIncome.toolbar.withdrawReview': '撤回审核',
+  'app.kuaicaiwu.otherIncome.toolbar.revoke': '反审核',
   'app.kuaicaiwu.otherIncome.createTitle': '新建其他费用收入',
   'app.kuaicaiwu.otherIncome.editTitle': '编辑其他费用收入',
   'app.kuaicaiwu.otherIncome.col.code': '单号',
@@ -5423,6 +5469,11 @@ export default {
   'app.kuaicaiwu.otherIncome.voidDesc': '确定作废单号 {{code}} 吗？',
   'app.kuaicaiwu.otherIncome.deleteTitle': '删除其他费用收入',
   'app.kuaicaiwu.otherIncome.deleteDesc': '确定删除单号 {{code}} 吗？此操作不可恢复。',
+  'app.kuaicaiwu.otherExpense.toolbar.withdrawSubmit': '撤销提交',
+  'app.kuaicaiwu.otherExpense.toolbar.submitReview': '提交审核',
+  'app.kuaicaiwu.otherExpense.toolbar.submitReviewNotAllowed': '请先提交，再提交审核',
+  'app.kuaicaiwu.otherExpense.toolbar.withdrawReview': '撤回审核',
+  'app.kuaicaiwu.otherExpense.toolbar.revoke': '反审核',
   'app.kuaicaiwu.otherExpense.createButton': '新建其他费用支出',
   'app.kuaicaiwu.otherExpense.createTitle': '新建其他费用支出',
   'app.kuaicaiwu.otherExpense.editTitle': '编辑其他费用支出',
@@ -8284,6 +8335,7 @@ export default {
   'app.haoligo.horizontalInjectionOutput.moldCode': '模具号',
   'app.haoligo.horizontalInjectionOutput.moldCodeSelectPh': '请搜索并选择模具台账中的模具',
   'app.haoligo.horizontalInjectionOutput.moldCodeRequired': '请选择模具号',
+  'app.haoligo.horizontalInjectionOutput.moldCodeInvalid': '模具号有误',
   'app.haoligo.horizontalInjectionOutput.moldLedgerReadRequired': '无模具台账查看权限，无法选择模具',
   'app.haoligo.horizontalInjectionOutput.printSheetCount': '打印张数',
   'app.haoligo.horizontalInjectionOutput.inputQty': '本批投入总数',
@@ -8343,6 +8395,7 @@ export default {
   'app.haoligo.equipment.documents.acceptance.colCapacityPerHour': '设备产能（个/小时）',
   'app.haoligo.equipment.documents.acceptance.colContractCapacity': '合同约定产能（个/小时）',
   'app.haoligo.equipment.documents.acceptance.colTrialResult': '试产结果',
+  'app.haoligo.equipment.documents.acceptance.colTrialFlowDate': '试流日期',
   'app.haoligo.equipment.documents.acceptance.colAssetCode': '资产编号',
   'app.haoligo.equipment.documents.acceptance.colLinkedEquipment': '已有设备',
   'app.haoligo.equipment.documents.acceptance.sectionCommissioning': '第 {{round}} 轮 - 调试',
@@ -9528,9 +9581,17 @@ export default {
   'app.kuaizhizao.workReporting.colReviewStatus': '审核状态',
   'app.kuaizhizao.workReporting.lifecycleRecorded': '已报工',
   'app.kuaizhizao.workReporting.statusPending': '待审核',
+  'app.kuaizhizao.workReporting.statusDraft': '草稿',
   'app.kuaizhizao.workReporting.statusApproved': '已审核',
   'app.kuaizhizao.workReporting.statusRejected': '已驳回',
+  'app.kuaizhizao.workReporting.copySelectedCreate': '复制选中单据新建',
+  'app.kuaizhizao.workReporting.toolbar.withdrawSubmit': '撤销提交',
+  'app.kuaizhizao.workReporting.toolbar.submitReview': '提交审核',
+  'app.kuaizhizao.workReporting.toolbar.submitReviewNotAllowed': '请先提交报工记录，再提交审核',
+  'app.kuaizhizao.workReporting.toolbar.withdrawReview': '撤回审核',
+  'app.kuaizhizao.workReporting.toolbar.revoke': '反审核',
   'app.kuaizhizao.workReporting.colApprovedAt': '审核时间',
+
   'app.kuaizhizao.workReporting.colApprovedBy': '审核人',
   'app.kuaizhizao.workReporting.colRejectionReason': '驳回原因',
   'app.kuaizhizao.workReporting.formWorkOrder': '工单',
@@ -9792,7 +9853,15 @@ export default {
   'app.kuaizhizao.supplierEval.summaryNoGrade': '暂无等级数据',
   'app.kuaizhizao.reworkOrder.title': '返工单',
   'app.kuaizhizao.reworkOrder.createButton': '新建返工工单',
+  'app.kuaizhizao.reworkOrder.copySelectedCreate': '复制选中单据新建',
+  'app.kuaizhizao.reworkOrder.copyNeedsWorkOrder': '选中返工单未关联原工单，无法复制新建',
+  'app.kuaizhizao.reworkOrder.toolbar.withdrawSubmit': '撤销提交',
+  'app.kuaizhizao.reworkOrder.toolbar.submitReview': '提交审核',
+  'app.kuaizhizao.reworkOrder.toolbar.submitReviewNotAllowed': '请先提交返工单，再提交审核',
+  'app.kuaizhizao.reworkOrder.toolbar.withdrawReview': '撤回审核',
+  'app.kuaizhizao.reworkOrder.toolbar.revoke': '反审核',
   'app.kuaizhizao.reworkOrder.createModalTitle': '新建返工单',
+
   'app.kuaizhizao.reworkOrder.editModalTitle': '编辑返工单',
   'app.kuaizhizao.reworkOrder.detailTitle': '返工单详情',
   'app.kuaizhizao.reworkOrder.reportModalTitle': '返工报工',
@@ -10076,6 +10145,10 @@ export default {
   'app.kuaizhizao.outsourceManagement.settlement.linesRequired': '请至少添加一条结算明细',
   'app.kuaizhizao.outsourceManagement.settlement.selectReceipt': '选择委外收货单',
   'app.kuaizhizao.outsourceManagement.settlement.settleableQty': '可结 {{qty}}',
+  'app.kuaizhizao.outsourceManagement.settlement.confirmBatchDelete': '确定删除选中的 {{count}} 张委外结算单吗？',
+  'app.kuaizhizao.outsourceManagement.settlement.batchDeleteNoneDeletable': '所选结算单均不可删除，仅草稿可删',
+  'app.kuaizhizao.outsourceManagement.settlement.batchDeletePartial': '已跳过不可删除的结算单，仅删除草稿',
+  'app.kuaizhizao.outsourceManagement.settlement.batchDeleteSuccess': '已删除 {{count}} 张委外结算单',
   'app.kuaizhizao.outsourceManagement.settlement.submitSuccess': '已提交审核',
   'app.kuaizhizao.outsourceManagement.settlement.auditSuccess': '审核通过',
   'app.kuaizhizao.outsourceManagement.settlement.rejectTitle': '驳回委外结算单',
@@ -10367,6 +10440,15 @@ export default {
   'app.kuaizhizao.menu.purchase-management.purchase-orders.edit': '编辑采购订单',
   'app.kuaizhizao.menu.purchase-management.payment-applications': '付款申请',
   'app.kuaizhizao.paymentApplication.entityName': '付款申请',
+  'app.kuaizhizao.paymentApplication.committed': '已提交',
+  'app.kuaizhizao.paymentApplication.copySelectedCreate': '复制选中单据新建',
+  'app.kuaizhizao.paymentApplication.selectToCopy': '请选中一张付款申请',
+  'app.kuaizhizao.paymentApplication.toolbar.withdrawSubmit': '撤销提交',
+  'app.kuaizhizao.paymentApplication.toolbar.submitReview': '提交审核',
+  'app.kuaizhizao.paymentApplication.toolbar.submitReviewNotAllowed': '仅已提交的付款申请可提交审核',
+  'app.kuaizhizao.paymentApplication.toolbar.withdrawReview': '撤回审核',
+  'app.kuaizhizao.paymentApplication.toolbar.revoke': '反审核',
+  'app.kuaizhizao.paymentApplication.toolbar.pushNotAllowed': '须已批准且有余额才可下推付款单',
   'app.kuaizhizao.paymentApplication.create': '新建付款申请',
   'app.kuaizhizao.paymentApplication.editTitle': '编辑付款申请',
   'app.kuaizhizao.paymentApplication.confirmBatchDelete': '确定要删除选中的 {{count}} 条付款申请吗？',
@@ -10481,6 +10563,7 @@ export default {
   'app.kuaizhizao.menu.purchase-management.purchase-demand-parties': '询价需方',
   'app.kuaizhizao.menu.purchase-management.receipt-notices': '收货通知单',
   'app.kuaizhizao.menu.purchase-management.purchase-returns': '采购退货单',
+  'app.kuaizhizao.menu.purchase-management.outbound': '采购退货出库',
   'app.kuaizhizao.menu.purchase-management.inbound': '采购入库单',
   'app.kuaizhizao.menu.sales-management': '销售管理',
   'app.kuaizhizao.menu.sales-management.short': '销售',
@@ -10639,6 +10722,16 @@ export default {
   'app.kuaizhizao.salesOrderChange.entityName': '销售变更单',
   'app.kuaizhizao.salesOrderChange.created': '已创建变更单 {{code}}',
   'app.kuaizhizao.salesOrderChange.impactPreviewFailed': '影响预览失败',
+  'app.kuaizhizao.salesOrderChange.create': '新建销售变更单',
+  'app.kuaizhizao.salesOrderChange.committed': '已提交',
+  'app.kuaizhizao.salesOrderChange.copySelectedCreate': '复制选中单据新建',
+  'app.kuaizhizao.salesOrderChange.selectToCopy': '请先选中一条销售变更单再复制新建',
+  'app.kuaizhizao.salesOrderChange.copyFailed': '复制新建失败',
+  'app.kuaizhizao.salesOrderChange.toolbar.withdrawSubmit': '撤销提交',
+  'app.kuaizhizao.salesOrderChange.toolbar.submitReview': '提交审核',
+  'app.kuaizhizao.salesOrderChange.toolbar.submitReviewNotAllowed': '仅已提交的销售变更单可提交审核',
+  'app.kuaizhizao.salesOrderChange.toolbar.withdrawReview': '撤回审核',
+  'app.kuaizhizao.salesOrderChange.toolbar.revoke': '反审核',
   'app.kuaizhizao.salesOrderChange.submitSuccess': '提交成功',
   'app.kuaizhizao.salesOrderChange.savedAndApplied': '变更单已保存并自动生效',
   'app.kuaizhizao.salesOrderChange.confirmDelete': '确认删除？',
@@ -10684,6 +10777,15 @@ export default {
   'app.kuaizhizao.purchaseOrderChange.editTitle': '编辑采购变更单',
   'app.kuaizhizao.purchaseOrderChange.detailTitle': '采购变更单 - {{code}}',
   'app.kuaizhizao.purchaseOrderChange.entityName': '采购变更单',
+  'app.kuaizhizao.purchaseOrderChange.create': '新建采购变更单',
+  'app.kuaizhizao.purchaseOrderChange.committed': '已提交',
+  'app.kuaizhizao.purchaseOrderChange.copySelectedCreate': '复制选中单据新建',
+  'app.kuaizhizao.purchaseOrderChange.selectToCopy': '请选中一张采购变更单',
+  'app.kuaizhizao.purchaseOrderChange.toolbar.withdrawSubmit': '撤销提交',
+  'app.kuaizhizao.purchaseOrderChange.toolbar.submitReview': '提交审核',
+  'app.kuaizhizao.purchaseOrderChange.toolbar.submitReviewNotAllowed': '仅已提交的采购变更单可提交审核',
+  'app.kuaizhizao.purchaseOrderChange.toolbar.withdrawReview': '撤回审核',
+  'app.kuaizhizao.purchaseOrderChange.toolbar.revoke': '反审核',
   'app.kuaizhizao.purchaseOrderChange.created': '已创建变更单 {{code}}',
   'app.kuaizhizao.purchaseOrderChange.impactPreviewFailed': '影响预览失败',
   'app.kuaizhizao.purchaseOrderChange.submitSuccess': '提交成功',
@@ -10751,7 +10853,14 @@ export default {
   'app.kuaizhizao.purchaseArrival.processing.changePending': '待变更确认',
   'app.kuaizhizao.purchaseArrival.processing.approved': '已通过',
   'app.kuaizhizao.purchaseArrival.processing.pendingReview': '审核中',
+  'app.kuaizhizao.purchaseArrival.processing.submitted': '已提交',
   'app.kuaizhizao.purchaseArrival.processing.reported': '已填报',
+  'app.kuaizhizao.purchaseArrival.delaySaved': '延期填报已保存',
+  'app.kuaizhizao.purchaseArrival.toolbar.withdrawSubmit': '撤销提交',
+  'app.kuaizhizao.purchaseArrival.toolbar.submitReview': '提交审核',
+  'app.kuaizhizao.purchaseArrival.toolbar.submitReviewNotAllowed': '请先提交延期填报，再提交审核',
+  'app.kuaizhizao.purchaseArrival.toolbar.withdrawReview': '撤回审核',
+  'app.kuaizhizao.purchaseArrival.toolbar.revoke': '反审核',
   'app.kuaizhizao.purchaseArrival.processing.unprocessed': '未处理',
   'app.kuaizhizao.purchaseArrival.level.overdue': '逾期',
   'app.kuaizhizao.purchaseArrival.level.imminent': '临期',
@@ -10877,6 +10986,14 @@ export default {
   'app.kuaizhizao.purchaseInquiry.vendorsAdded': '已添加 {{count}} 家供应商',
   'app.kuaizhizao.purchaseInquiry.detailTitle': '采购询价单 - {{code}}',
   'app.kuaizhizao.purchaseInquiry.entityName': '采购询价单',
+  'app.kuaizhizao.purchaseInquiry.committed': '已提交',
+  'app.kuaizhizao.purchaseInquiry.copySelectedCreate': '复制选中单据新建',
+  'app.kuaizhizao.purchaseInquiry.selectToCopy': '请选中一张采购询价单',
+  'app.kuaizhizao.purchaseInquiry.toolbar.withdrawSubmit': '撤销提交',
+  'app.kuaizhizao.purchaseInquiry.toolbar.submitReview': '提交审核',
+  'app.kuaizhizao.purchaseInquiry.toolbar.submitReviewNotAllowed': '当前选中单据不可提交审核。',
+  'app.kuaizhizao.purchaseInquiry.toolbar.withdrawReview': '撤回审核',
+  'app.kuaizhizao.purchaseInquiry.toolbar.revoke': '反审核',
   'app.kuaizhizao.purchaseInquiry.submitSuccess': '已提交',
   'app.kuaizhizao.purchaseInquiry.publishInquiry': '发布询价',
   'app.kuaizhizao.purchaseInquiry.publishSuccess': '已发布询价',
@@ -11016,6 +11133,16 @@ export default {
   'app.kuaizhizao.quotation.revokePush': '撤回下推',
   'app.kuaizhizao.quotation.lifecycleDownstreamDeleted': '下推单据已删除',
   'app.kuaizhizao.quotation.createButton': '新建报价单',
+  'app.kuaizhizao.quotation.copySelectedCreate': '复制选中单据新建',
+  'app.kuaizhizao.quotation.selectOneToCopy': '请先选中一条报价单再复制新建',
+  'app.kuaizhizao.quotation.loadQuotationFailed': '加载报价单失败',
+  'app.kuaizhizao.quotation.committed': '报价单已提交',
+  'app.kuaizhizao.quotation.commitFailed': '提交报价单失败',
+  'app.kuaizhizao.quotation.toolbar.withdrawSubmit': '撤销提交',
+  'app.kuaizhizao.quotation.toolbar.submitReview': '提交审核',
+  'app.kuaizhizao.quotation.toolbar.submitReviewNotAllowed': '请先提交报价单，再提交审核',
+  'app.kuaizhizao.quotation.toolbar.withdrawReview': '撤回审核',
+  'app.kuaizhizao.quotation.toolbar.revoke': '反审核',
   'app.kuaizhizao.quotation.confirmBatchDelete': '确定要删除选中的 {{count}} 条报价单吗？',
   'app.kuaizhizao.menu.sales-management.quotations': '报价单',
   'app.kuaizhizao.menu.sales-management.quotations.new': '新建报价单',
@@ -11260,11 +11387,20 @@ export default {
   'app.kuaizhizao.salesContract.importHeaders.deliveryDate': '交货日期',
   'app.kuaizhizao.salesContract.defaultUnit': '件',
   'app.kuaizhizao.salesContract.noOperationRecords': '暂无操作记录',
-  'app.kuaizhizao.salesContract.materialSelectPlaceholder': '请选择产品（支持名称/编号搜索）',
+  'app.kuaizhizao.salesContract.materialSelectPlaceholder': '请选择产品（支持名称、编号、拼音首字母）',
   'app.kuaizhizao.salesContract.exclTotal': '未税总额',
   'app.kuaizhizao.salesContract.inclTotalWithTax': '价税合计(含税)',
   'app.kuaizhizao.salesContract.statusDraft': '草稿',
+  'app.kuaizhizao.salesContract.statusSubmitted': '已提交',
   'app.kuaizhizao.salesContract.statusPending': '待审核',
+  'app.kuaizhizao.salesContract.committed': '已提交',
+  'app.kuaizhizao.salesContract.commitFailed': '提交失败',
+  'app.kuaizhizao.salesContract.copySelectedCreate': '复制选中单据新建',
+  'app.kuaizhizao.salesContract.toolbar.withdrawSubmit': '撤销提交',
+  'app.kuaizhizao.salesContract.toolbar.submitReview': '提交审核',
+  'app.kuaizhizao.salesContract.toolbar.submitReviewNotAllowed': '当前选中单据不可提交审核。',
+  'app.kuaizhizao.salesContract.toolbar.withdrawReview': '撤回审核',
+  'app.kuaizhizao.salesContract.toolbar.revoke': '反审核',
   'app.kuaizhizao.salesContract.statusActive': '已生效',
   'app.kuaizhizao.salesContract.statusExecuting': '执行中',
   'app.kuaizhizao.salesContract.statusCompleted': '已完成',
@@ -11381,7 +11517,7 @@ export default {
   'app.kuaizhizao.quotation.form.codeAutoGenerate': '编号将根据编号规则自动生成，可修改',
   'app.kuaizhizao.quotation.form.codeRequired': '请输入报价单编号',
   'app.kuaizhizao.quotation.form.selectCustomer': '请选择客户',
-  'app.kuaizhizao.quotation.form.selectMaterial': '请选择产品（支持名称/编号搜索）',
+  'app.kuaizhizao.quotation.form.selectMaterial': '请选择产品（支持名称、编号、拼音首字母）',
   'app.kuaizhizao.quotation.form.validUntil': '有效期至',
   'app.kuaizhizao.quotation.form.expectedDeliveryDate': '预计交货日期',
   'app.kuaizhizao.quotation.form.selectShippingMethod': '请选择发货方式',
@@ -13121,6 +13257,15 @@ export default {
   'app.kuaizhizao.salesOrder.itemsRequired': '请至少添加一条订单明细',
   'app.kuaizhizao.salesOrder.saveDraft': '保存为草稿',
   'app.kuaizhizao.salesOrder.savedDraft': '订单已保存为草稿',
+  'app.kuaizhizao.salesOrder.committed': '销售订单已提交',
+  'app.kuaizhizao.salesOrder.copySelectedCreate': '复制选中单据新建',
+  'app.kuaizhizao.salesOrder.selectOneToCopy': '请先选中一条销售订单再复制新建',
+  'app.kuaizhizao.salesOrder.loadOrderFailed': '加载销售订单失败',
+  'app.kuaizhizao.salesOrder.toolbar.withdrawSubmit': '撤销提交',
+  'app.kuaizhizao.salesOrder.toolbar.submitReview': '提交审核',
+  'app.kuaizhizao.salesOrder.toolbar.submitReviewNotAllowed': '请先提交销售订单，再提交审核',
+  'app.kuaizhizao.salesOrder.toolbar.withdrawReview': '撤回审核',
+  'app.kuaizhizao.salesOrder.toolbar.revoke': '反审核',
   'app.kuaizhizao.salesOrder.updated': '销售订单已更新。',
   'app.kuaizhizao.salesOrder.pushTitle': '从销售订单创建需求计算',
   'app.kuaizhizao.salesOrder.pushConfirm': '确定要从该销售订单创建需求计算吗？',
@@ -13159,6 +13304,8 @@ export default {
   'app.kuaizhizao.salesOrder.exclAmount': '未税金额({{currency}})',
   'app.kuaizhizao.salesOrder.taxRate': '税率%',
   'app.kuaizhizao.salesOrder.taxRateBatch': '请输入税率（%），将应用到所有明细：',
+  'app.kuaizhizao.salesOrder.taxRateBatchTitle': '批量设置税率',
+  'app.kuaizhizao.salesOrder.taxRateBatchHint': '输入后将应用到当前所有明细行',
   'app.kuaizhizao.salesOrder.batch': '批量',
   'app.kuaizhizao.salesOrder.taxAmount': '税额({{currency}})',
   'app.kuaizhizao.salesOrder.inclAmount': '价税合计({{currency}})',
@@ -13176,6 +13323,7 @@ export default {
   'app.kuaizhizao.salesOrder.materialPickerSelectedCount': '已选 {{count}} 项',
   'app.kuaizhizao.salesOrder.materialPickerPageTotal': '约 {{total}} 条',
   'app.kuaizhizao.salesOrder.materialPickerMaterial': '品名/品号',
+  'app.kuaizhizao.salesOrder.materialPickerSpecModel': '规格/型号',
   'app.kuaizhizao.salesOrder.materialPickerHasBom': '是否有BOM',
   'app.kuaizhizao.salesOrder.materialPickerHasBomYes': '有',
   'app.kuaizhizao.salesOrder.materialPickerHasBomNo': '无',
@@ -13398,6 +13546,8 @@ export default {
   'app.kuaizhizao.purchaseRequisition.col.sourceType': '来源类型',
   'app.kuaizhizao.purchaseRequisition.col.sourceTypeActiveRequest': '主动申请',
   'app.kuaizhizao.purchaseRequisition.col.requiredDate': '要求到货日期',
+  'app.kuaizhizao.purchaseRequisition.col.applicant': '申请人',
+  'app.kuaizhizao.purchaseRequisition.col.department': '申请部门',
   'app.kuaizhizao.purchaseRequisition.col.itemCount': '明细数',
   'app.kuaizhizao.purchaseRequisition.col.lifecycle': '执行状态',
   'app.kuaizhizao.documentLineAttachments.columnTitle': '行附件',
@@ -13427,7 +13577,15 @@ export default {
   'app.kuaizhizao.purchaseRequisition.confirmDeleteContent': '确定要删除采购申请 {{code}} 吗？',
   'app.kuaizhizao.purchaseRequisition.confirmBatchDelete': '确定要删除选中的 {{count}} 条采购申请吗？',
   'app.kuaizhizao.purchaseRequisition.importNoValidData': '未检测到有效数据（请确保物料编码不为空）',
-  'app.kuaizhizao.purchaseRequisition.onlyDraftEditable': '仅草稿状态的采购申请可编辑',
+  'app.kuaizhizao.purchaseRequisition.onlyDraftEditable': '当前状态不可编辑采购申请',
+  'app.kuaizhizao.purchaseRequisition.committed': '已提交',
+  'app.kuaizhizao.purchaseRequisition.copySelectedCreate': '复制选中单据新建',
+  'app.kuaizhizao.purchaseRequisition.selectToCopy': '请选中一张采购申请',
+  'app.kuaizhizao.purchaseRequisition.toolbar.withdrawSubmit': '撤销提交',
+  'app.kuaizhizao.purchaseRequisition.toolbar.submitReview': '提交审核',
+  'app.kuaizhizao.purchaseRequisition.toolbar.submitReviewNotAllowed': '当前选中单据不可提交审核。',
+  'app.kuaizhizao.purchaseRequisition.toolbar.withdrawReview': '撤回审核',
+  'app.kuaizhizao.purchaseRequisition.toolbar.revoke': '反审核',
   'app.kuaizhizao.purchaseRequisition.loadFailed': '加载采购申请失败',
   'app.kuaizhizao.purchaseRequisition.detailFailed': '获取详情失败',
   'app.kuaizhizao.purchaseRequisition.openFailed': '打开采购申请失败',
@@ -13731,11 +13889,18 @@ export default {
   'app.kuaizhizao.purchaseOrder.lineRequiredDateMissing': '第 {{row}} 行：请选择要求到货日期',
   'app.kuaizhizao.purchaseOrder.updateSuccess': '采购订单更新成功',
   'app.kuaizhizao.purchaseOrder.createSuccess': '采购订单创建成功',
+  'app.kuaizhizao.purchaseOrder.commitSubmitted': '采购订单已提交',
+  'app.kuaizhizao.purchaseOrder.copySelectedCreate': '复制选中单据新建',
+  'app.kuaizhizao.purchaseOrder.toolbar.withdrawSubmit': '撤销提交',
+  'app.kuaizhizao.purchaseOrder.toolbar.submitReview': '提交审核',
+  'app.kuaizhizao.purchaseOrder.toolbar.submitReviewNotAllowed': '当前选中单据不可提交审核。',
+  'app.kuaizhizao.purchaseOrder.toolbar.withdrawReview': '撤回审核',
+  'app.kuaizhizao.purchaseOrder.toolbar.revoke': '反审核',
   'app.kuaizhizao.purchaseOrder.saveSubmitAutoApproved': '采购订单已保存并提交，已自动审核通过',
   'app.kuaizhizao.purchaseOrder.saveSubmitPending': '采购订单已保存并提交审核',
   'app.kuaizhizao.purchaseOrder.createSubmitAutoApproved': '采购订单已创建并提交，已自动审核通过',
   'app.kuaizhizao.purchaseOrder.createSubmitPending': '采购订单已创建并提交审核',
-  'app.kuaizhizao.purchaseOrder.saveSubmitFailed': '保存成功，但提交失败：{{message}}。您可在列表中点击「提交审核」重试。',
+  'app.kuaizhizao.purchaseOrder.saveSubmitFailed': '保存成功，但提交失败：{{message}}。您可在列表中点击「提交」重试。',
   'app.kuaizhizao.purchaseOrder.submitNotDraft': '只能提交草稿状态的订单',
   'app.kuaizhizao.purchaseOrder.saveDraft': '保存为草稿',
   'app.kuaizhizao.purchaseOrder.createAndSubmit': '创建并提交',
@@ -15155,6 +15320,8 @@ export default {
   'app.kuaizhizao.timeconfig.field.maintenance_plan.created_at': '创建时间',
   'app.kuaizhizao.timeconfig.field.maintenance_execution.created_at': '创建时间',
   'app.kuaizhizao.timeconfig.field.equipment_repair.created_at': '创建时间',
+  'app.kuaizhizao.timeconfig.field.equipment_repair.started_at': '维修开始时间',
+  'app.kuaizhizao.timeconfig.field.equipment_repair.completed_at': '完修时间',
   'app.kuaizhizao.timeconfig.field.spare_part_requisition.created_at': '创建时间',
   'app.kuaizhizao.timeconfig.field.bom.approved_at': '审核时间',
   'app.kuaizhizao.timeconfig.field.bom.created_at': '创建时间',
@@ -15876,6 +16043,14 @@ export default {
   'app.kuaizhizao.workOrder.syncField.closeStatus': '结案状态',
   'app.kuaizhizao.workOrder.detailTitle': '工单详情 - {{code}}',
   'app.kuaizhizao.workOrder.entityName': '工单',
+  'app.kuaizhizao.workOrder.committed': '已提交',
+  'app.kuaizhizao.workOrder.copySelectedCreate': '复制选中单据新建',
+  'app.kuaizhizao.workOrder.selectToCopy': '请选中一张工单',
+  'app.kuaizhizao.workOrder.toolbar.withdrawSubmit': '撤销提交',
+  'app.kuaizhizao.workOrder.toolbar.submitReview': '提交审核',
+  'app.kuaizhizao.workOrder.toolbar.submitReviewNotAllowed': '仅已提交的工单可提交审核',
+  'app.kuaizhizao.workOrder.toolbar.withdrawReview': '撤回审核',
+  'app.kuaizhizao.workOrder.toolbar.revoke': '反审核',
   'app.kuaizhizao.workOrder.qrTitle': '工单二维码',
   'app.kuaizhizao.workOrder.priorityHigh': '高',
   'app.kuaizhizao.workOrder.priorityLow': '低',
@@ -17228,6 +17403,8 @@ export default {
   'app.kuaizhizao.equipmentDashboard.shortcut.spareParts': '备品备件',
   'app.kuaizhizao.equipmentDashboard.chart.statusNormal': '正常',
   'app.kuaizhizao.equipmentDashboard.chart.statusFault': '故障/维修',
+  'app.kuaizhizao.equipmentDashboard.todayTasksTitle': '今日待完成任务',
+  'app.kuaizhizao.equipmentDashboard.noTodayTasks': '今日暂无待完成项',
   'app.kuaizhizao.equipmentDashboard.todosTitle': '设备待办',
   'app.kuaizhizao.equipmentDashboard.spotChecksTitle': '待执行点检',
   'app.kuaizhizao.equipmentDashboard.spareLowStockTitle': '备件低库存',
@@ -17425,10 +17602,19 @@ export default {
   'app.kuaizhizao.purchaseReturn.pull.receiptSourceDocPlaceholder': '按采购入库单筛选',
   'app.kuaizhizao.purchaseReturn.pull.receiptDateColumn': '入库日期',
   'app.kuaizhizao.warehouseInbound.action.pushPurchaseReturn': '下推采购退货',
+  'app.kuaizhizao.warehouseInbound.push.noActions': '当前采购入库单无可下推操作',
+  'app.kuaizhizao.warehouseInbound.push.returnNoPermission': '无采购退货新建权限',
+  'app.kuaizhizao.warehouseInbound.push.paymentApplicationNoPermission': '无付款申请新建权限',
   'app.kuaizhizao.warehouseInbound.capability.purchase_receipt.push_purchase_return.not_posted':
     '仅已入库的采购入库单可下推采购退货',
+  'app.kuaizhizao.warehouseInbound.capability.purchase_receipt.push_purchase_return.no_lines':
+    '采购入库单无可退货明细',
   'app.kuaizhizao.warehouseInbound.capability.purchase_receipt.push_purchase_return.no_returnable':
     '该入库单可退数量已全部占用',
+  'app.kuaizhizao.warehouseInbound.capability.purchase_receipt.push_payment_application.not_posted':
+    '仅已过账的采购入库可下推付款申请',
+  'app.kuaizhizao.warehouseInbound.capability.purchase_receipt.push_payment_application.no_open_amount':
+    '该入库应付无可请款余额',
   'app.kuaizhizao.receiptNotice.pull.loadSourceFailed': '加载采购订单失败',
   'app.kuaizhizao.receiptNotice.pull.ok': '创建收货通知单',
   'app.kuaizhizao.receiptNotice.pull.searchPlaceholder': '按物料编码/名称搜索',
@@ -17710,6 +17896,28 @@ export default {
   'app.kuaizhizao.warehouseInbound.title': '入库管理',
   'app.kuaizhizao.warehouseInbound.createPurchaseReceipt': '新建采购入库单',
   'app.kuaizhizao.warehouseInbound.createPurchaseReceiptModal': '新建采购入库单',
+  'app.kuaizhizao.warehouseInbound.purchaseReceiptEntity': '采购入库单',
+  'app.kuaizhizao.warehouseInbound.committed': '已提交',
+  'app.kuaizhizao.warehouseInbound.copySelectedCreate': '复制选中单据新建',
+  'app.kuaizhizao.warehouseInbound.selectToCopy': '请选择一条采购入库单',
+  'app.kuaizhizao.warehouseInbound.toolbar.withdrawSubmit': '撤销提交',
+  'app.kuaizhizao.warehouseInbound.toolbar.submitReview': '提交审核',
+  'app.kuaizhizao.warehouseInbound.toolbar.submitReviewNotAllowed': '所选采购入库单不能提交审核',
+  'app.kuaizhizao.warehouseInbound.toolbar.withdrawReview': '撤回审核',
+  'app.kuaizhizao.warehouseInbound.toolbar.revoke': '反审核',
+  'app.kuaizhizao.warehouseOutbound.toolbar.withdrawSubmit': '撤销提交',
+  'app.kuaizhizao.warehouseOutbound.toolbar.submitReview': '提交审核',
+  'app.kuaizhizao.warehouseOutbound.toolbar.submitReviewNotAllowed': '所选销售出库单不能提交审核',
+  'app.kuaizhizao.warehouseOutbound.toolbar.withdrawReview': '撤回审核',
+  'app.kuaizhizao.warehouseOutbound.toolbar.revoke': '反审核',
+  'app.kuaizhizao.warehouseInbound.capability.purchase_receipt.confirm.not_audited': '采购入库单须审核通过后才能确认入库',
+  'app.kuaizhizao.warehouseInbound.capability.purchase_receipt.submit.not_draft': '仅草稿或已驳回可提交',
+  'app.kuaizhizao.warehouseInbound.capability.purchase_receipt.submit.no_items': '采购入库单无明细，无法提交',
+  'app.kuaizhizao.warehouseInbound.capability.purchase_receipt.submit_review.not_allowed':
+    '请先提交采购入库单，再提交审核',
+  'app.kuaizhizao.warehouseInbound.capability.purchase_receipt.update.submitted': '已提交的采购入库单不可编辑，请先撤销提交',
+  'app.kuaizhizao.warehouseInbound.capability.purchase_receipt.update.not_draft': '当前审核状态不可编辑',
+  'app.kuaizhizao.warehouseInbound.capability.purchase_receipt.delete.submitted': '已提交的采购入库单不可删除，请先撤销提交',
   'app.kuaizhizao.warehouseInbound.createFinishedGoodsReceipt': '新建成品入库单',
   'app.kuaizhizao.warehouseInbound.createFinishedGoodsReceiptModal': '新建成品入库单',
   'app.kuaizhizao.warehouseInbound.editFinishedGoodsReceiptModal': '编辑成品入库单',
@@ -17949,6 +18157,7 @@ export default {
   'app.kuaizhizao.warehouseInbound.field.orderStatus': '订单状态',
   'app.kuaizhizao.warehouseInbound.field.currency': '币种',
   'app.kuaizhizao.warehouseInbound.field.receiptDate': '入库日期',
+  'app.kuaizhizao.warehouseInbound.field.receiptDateRequired': '请选择入库日期',
   'app.kuaizhizao.warehouseInbound.field.documentDate': '制单日期',
   'app.kuaizhizao.warehouseInbound.field.receiver': '入库人',
   'app.kuaizhizao.warehouseInbound.field.defaultWarehouse': '默认入库仓库',
@@ -18005,9 +18214,9 @@ export default {
   'app.kuaizhizao.warehouseInbound.detail.serialCount': '{{count}} 个',
   'app.kuaizhizao.warehouseInbound.detail.externalPushStatus': '外推状态',
   'app.kuaizhizao.warehouseInbound.detail.externalPushNotYet':
-    '尚未外推到金蝶。确认入库后若已绑定自动推送会自动外推；也可在列表点「推送」。',
+    '尚未外推到金蝶。确认入库后若已绑定自动推送会自动外推；也可在列表功能区用「同步」手动推送。',
   'app.kuaizhizao.warehouseInbound.detail.externalPushStatusHint':
-    '已有外推记录时再次点「推送」可确认重新推送（会在金蝶新建单据并记录二次推送）。失败原因会出现在确认入库后的提示或下方操作记录中。',
+    '已有外推记录时，可在列表功能区「同步」中勾选单据再次推送（会在金蝶新建单据并记录二次推送）。失败原因会出现在确认入库后的提示或下方操作记录中。',
   'app.kuaizhizao.warehouseInbound.confirmPreview.titleInbound': '确认入库预览',
   'app.kuaizhizao.warehouseInbound.confirmPreview.titleReturn': '确认退料预览',
   'app.kuaizhizao.warehouseInbound.confirmPreview.description': '请逐行核对入库仓库、库位（可选）、批号与序列号（如物料启用管理）及明细数量后再确认；确认后将按行更新库存。',
@@ -18223,6 +18432,7 @@ export default {
   'app.kuaizhizao.warehouseInbound.entry.productionReturn.loadPickingLinesFailed': '加载领料明细失败',
   'app.kuaizhizao.warehouseInbound.entry.productionReturn.selectPicking': '请选择领料单',
   'app.kuaizhizao.warehouseInbound.entry.productionReturn.selectWarehouse': '请选择退料仓库',
+  'app.kuaizhizao.warehouseInbound.entry.productionReturn.batchWarehouseTitle': '批量设置退料仓库',
   'app.kuaizhizao.warehouseInbound.entry.productionReturn.fillReturnQty': '请至少填写一行退料数量',
   'app.kuaizhizao.warehouseInbound.entry.productionReturn.qtyExceedsPicked': '物料 {{material}} 的退料数量不能超过已领数量 {{max}}',
   'app.kuaizhizao.warehouseInbound.entry.productionReturn.noReturnId': '创建成功但未返回退料单 ID',
@@ -18284,7 +18494,8 @@ export default {
   'app.kuaizhizao.warehouseOtherOutbound.status.posted': '已出库',
   'app.kuaizhizao.warehouseOtherOutbound.status.cancelled': '已取消',
   'app.kuaizhizao.warehouseOtherInbound.action.confirmInbound': '确认入库',
-  'app.kuaizhizao.warehouseOtherInbound.action.withdraw': '撤销',
+  'app.kuaizhizao.warehouseOtherInbound.action.withdrawInbound': '撤回入库',
+  'app.kuaizhizao.warehouseOtherInbound.action.withdraw': '撤回入库',
   'app.kuaizhizao.warehouseOtherInbound.action.addLine': '添加明细',
   'app.kuaizhizao.warehouseOtherInbound.action.saveDraft': '保存草稿',
   'app.kuaizhizao.warehouseOtherInbound.field.inboundCode': '入库单编号',
@@ -19554,7 +19765,7 @@ export default {
   'app.kuaizhizao.inventoryAlert.inheritPreviewSafetyStock': '物料最低库存',
   'app.kuaizhizao.inventoryAlert.inheritPreviewMaxStock': '物料最高库存',
   'app.kuaizhizao.inventoryAlert.inheritPreviewMaterialEmpty': '该物料未配置最低/最高库存，请先在物料主数据维护',
-  'app.kuaizhizao.inventoryAlert.formMaterialMultiPlaceholder': '请选择物料（可多选，支持名称/编号搜索）',
+  'app.kuaizhizao.inventoryAlert.formMaterialMultiPlaceholder': '请选择物料（可多选，支持名称、编号、拼音首字母）',
   'app.kuaizhizao.inventoryAlert.inheritPreviewByMaterials': '已选 {{count}} 个物料，将分别继承各自最低/最高库存',
   'app.kuaizhizao.inventoryAlert.inheritPreviewByGroup': '未选具体物料时，按组内各物料各自的最低/最高库存生效',
   'app.kuaizhizao.inventoryAlert.runCheckButton': '立即检查',
@@ -19819,6 +20030,19 @@ export default {
   'app.kuaizhizao.warehouseOutbound.capability.outbound_hub.confirm.not_pending': '当前状态不可确认出库',
   'app.kuaizhizao.warehouseOutbound.capability.outbound_hub.confirm.pending_audit': '单据待审核，通过后方可确认出库',
   'app.kuaizhizao.warehouseOutbound.capability.outbound_hub.confirm.outsource_issue': '委外发料不支持在此确认',
+  'app.kuaizhizao.warehouseOutbound.capability.sales_delivery.confirm.not_audited':
+    '销售出库单须先提交并审核通过后才能确认出库（执行状态「待出库」不等于已审核）',
+  'app.kuaizhizao.warehouseOutbound.capability.sales_delivery.delete.submitted':
+    '已提交的销售出库单不可删除，请先撤销提交',
+  'app.kuaizhizao.warehouseOutbound.capability.sales_delivery.update.submitted':
+    '已提交的销售出库单不可编辑，请先撤销提交',
+  'app.kuaizhizao.warehouseOutbound.capability.sales_delivery.submit.no_items': '请先维护出库明细后再提交',
+  'app.kuaizhizao.warehouseOutbound.capability.sales_delivery.submit.not_draft': '当前审核状态不可提交',
+  'app.kuaizhizao.warehouseOutbound.capability.sales_delivery.submit_review.not_allowed':
+    '请先提交单据后再提交审核',
+  'app.kuaizhizao.warehouseOutbound.capability.sales_delivery.withdraw_submit.not_pending':
+    '当前状态不可撤销提交或撤回审核',
+  'app.kuaizhizao.warehouseOutbound.capability.sales_delivery.approve.not_pending': '仅待审核单据可审核',
   'app.kuaizhizao.warehouseOutbound.capability.outbound_hub.withdraw.not_posted': '当前状态不可撤回出库',
   'app.kuaizhizao.warehouseOutbound.capability.outbound_hub.withdraw.outsource_issue': '委外发料不支持撤回',
   'app.kuaizhizao.warehouseOutbound.capability.outbound_hub.delete.not_allowed': '当前状态不可删除出库单',
@@ -19872,7 +20096,9 @@ export default {
   'app.kuaizhizao.warehouseOutbound.type.purchaseReturn': '采购退货',
   'app.kuaizhizao.warehouseOutbound.action.confirmOutbound': '确认出库',
   'app.kuaizhizao.warehouseOutbound.action.confirmPicking': '确认领料',
-  'app.kuaizhizao.warehouseOutbound.action.withdraw': '撤回',
+  'app.kuaizhizao.warehouseOutbound.action.withdraw': '撤回出库',
+  'app.kuaizhizao.warehouseOutbound.action.withdrawOutbound': '撤回出库',
+  'app.kuaizhizao.warehouseOutbound.action.withdrawPicking': '撤回领料',
   'app.kuaizhizao.warehouseOutbound.action.savePickingEdit': '保存修改',
   'app.kuaizhizao.warehouseOutbound.action.batchOutbound': '批量出库',
   'app.kuaizhizao.warehouseOutbound.action.generateWave': '生成波次拣货单',
@@ -20449,6 +20675,7 @@ export default {
   'app.kuaizhizao.equipmentFault.form.repairStatus': '维修状态',
   'app.kuaizhizao.equipmentFault.form.selectRepairStatus': '请选择维修状态',
   'app.kuaizhizao.equipmentFault.action.createRepair': '创建维修',
+  'app.kuaizhizao.equipmentFault.action.assignRepair': '指派维修',
   'app.kuaizhizao.equipmentFault.action.createMaintenance': '转保养',
   'app.kuaizhizao.equipmentFault.maintenanceModal': '转保养执行',
   'app.kuaizhizao.equipmentFault.maintenanceCreated': '保养执行已创建',
@@ -20474,6 +20701,9 @@ export default {
   'app.kuaizhizao.equipmentFault.createSuccess': '故障记录创建成功',
   'app.kuaizhizao.equipmentFault.updateSuccess': '故障记录更新成功',
   'app.kuaizhizao.equipmentFault.repairCreated': '维修记录已创建',
+  'app.kuaizhizao.equipmentFault.repairAssigned': '已指派维修',
+  'app.kuaizhizao.equipmentFault.form.repairer': '主维修人',
+  'app.kuaizhizao.equipmentFault.form.selectRepairer': '请选择主维修人',
   'app.kuaizhizao.equipmentFault.repairDescriptionTemplate': '维修故障：{{faultNo}} - {{description}}',
   'app.kuaizhizao.equipmentFault.lifecycle.pending': '待处理',
   'app.kuaizhizao.equipmentFault.lifecycle.processing': '处理中',
@@ -20952,8 +21182,10 @@ export default {
   'app.kuaizhizao.equipmentOps.maintenanceItem.editModal': '编辑保养项',
   'app.kuaizhizao.equipmentOps.maintenanceItem.detailTitle': '保养项详情',
   'app.kuaizhizao.equipmentOps.maintenanceItem.listFailed': '加载保养项失败',
+  'app.kuaizhizao.equipmentOps.maintenanceItem.quickCreate': '快速新建保养项',
+  'app.kuaizhizao.equipmentOps.maintenanceItem.quickCreateTitle': '快速新建保养项',
   'app.kuaizhizao.equipmentOps.maintenanceItem.col.standardHours': '标准工时',
-  'app.kuaizhizao.equipmentOps.maintenanceItem.col.requirement': '要求',
+  'app.kuaizhizao.equipmentOps.maintenanceItem.col.requirement': '方法',
   'app.kuaizhizao.equipmentOps.maintenanceItem.importEmpty': '导入数据为空或格式不正确',
   'app.kuaizhizao.equipmentOps.maintenanceItem.importNoRows': '没有可导入的有效数据（请从第3行填写，编码与名称必填）',
   'app.kuaizhizao.equipmentOps.maintenanceItem.importHeaderMissingName': '导入表头需包含名称列',
@@ -20961,6 +21193,7 @@ export default {
   'app.kuaizhizao.equipmentOps.maintenanceItem.exportFileName': '保养项',
   'app.kuaizhizao.equipmentOps.maintenanceItem.importExample.name': '月度润滑',
   'app.kuaizhizao.equipmentOps.maintenanceItem.importExample.requirement': '清洁并润滑',
+  'app.kuaizhizao.equipmentOps.maintenanceItem.importExample.remark': '注意安全',
   'app.kuaizhizao.equipmentOps.inspectionScheme.title': '点检方案',
   'app.kuaizhizao.equipmentOps.inspectionScheme.create': '新建点检方案',
   'app.kuaizhizao.equipmentOps.inspectionScheme.createModal': '新建点检方案',
@@ -21013,10 +21246,16 @@ export default {
   'app.kuaizhizao.equipmentOps.maintenanceScheme.form.maintenanceTypeRequired': '请选择维护类型',
   'app.kuaizhizao.equipmentOps.maintenanceScheme.form.cycleTypeRequired': '请选择周期类型',
   'app.kuaizhizao.equipmentOps.maintenanceScheme.form.cycleValue': '周期值',
+  'app.kuaizhizao.equipmentOps.maintenanceScheme.form.cycleValueRuntime': '运行时长阈值',
+  'app.kuaizhizao.equipmentOps.maintenanceScheme.form.cycleValueCount': '使用次数阈值',
   'app.kuaizhizao.equipmentOps.maintenanceScheme.form.cycleValueRequired': '请输入周期值',
   'app.kuaizhizao.equipmentOps.maintenanceScheme.form.cycleUnit': '周期单位',
   'app.kuaizhizao.equipmentOps.maintenanceScheme.form.cycleUnitRequired': '请选择周期单位',
   'app.kuaizhizao.equipmentOps.maintenanceScheme.maintenanceType.daily': '日常保养',
+  'app.kuaizhizao.equipmentOps.maintenanceScheme.maintenanceType.monthly': '月度',
+  'app.kuaizhizao.equipmentOps.maintenanceScheme.maintenanceType.quarterly': '季度',
+  'app.kuaizhizao.equipmentOps.maintenanceScheme.maintenanceType.semiAnnual': '半年度',
+  'app.kuaizhizao.equipmentOps.maintenanceScheme.maintenanceType.annual': '年度',
   'app.kuaizhizao.equipmentOps.maintenanceScheme.maintenanceType.minor': '小修',
   'app.kuaizhizao.equipmentOps.maintenanceScheme.maintenanceType.medium': '中修',
   'app.kuaizhizao.equipmentOps.maintenanceScheme.maintenanceType.overhaul': '大修',
@@ -21802,6 +22041,9 @@ export default {
   'app.kuaizhizao.measuringInstrument.detailTabInfo': '器具信息',
   'app.kuaizhizao.measuringInstrument.detailTabCalibrations': '校准记录（{{count}}）',
   'app.kuaizhizao.measuringInstrument.detailTabCalibrationsTitle': '校准记录',
+  'app.kuaizhizao.measuringInstrument.spotCheckBindingHint':
+    '与设备台账共用同一编号与履历。需要日常点检时在此绑定点检方案，再去点检单开单；校准记录仍在本页维护。',
+  'app.kuaizhizao.measuringInstrument.goCreateSpotCheck': '新建点检',
   'app.kuaizhizao.measuringInstrument.addCalibration': '新建校准记录',
   'app.kuaizhizao.measuringInstrument.colCalibrationDate': '校准日期',
   'app.kuaizhizao.measuringInstrument.colCalibrationResult': '校准结果',
@@ -22675,6 +22917,16 @@ export default {
   'app.kuaizhizao.receiptNotice.title': '收货通知单',
   'app.kuaizhizao.receiptNotice.entityName': '收货通知单',
   'app.kuaizhizao.receiptNotice.create': '新建收货通知单',
+  'app.kuaizhizao.receiptNotice.entityName': '收货通知单',
+  'app.kuaizhizao.receiptNotice.committed': '已提交',
+  'app.kuaizhizao.receiptNotice.copySelectedCreate': '复制选中单据新建',
+  'app.kuaizhizao.receiptNotice.selectToCopy': '请选择一条收货通知单',
+  'app.kuaizhizao.receiptNotice.toolbar.withdrawSubmit': '撤销提交',
+  'app.kuaizhizao.receiptNotice.toolbar.submitReview': '提交审核',
+  'app.kuaizhizao.receiptNotice.toolbar.submitReviewNotAllowed': '所选收货通知单不能提交审核',
+  'app.kuaizhizao.receiptNotice.toolbar.withdrawReview': '撤回审核',
+  'app.kuaizhizao.receiptNotice.toolbar.revoke': '反审核',
+  'app.kuaizhizao.receiptNotice.capability.notify.not_audited': '收货通知单须审核通过后才能通知仓库',
   'app.kuaizhizao.receiptNotice.edit': '编辑收货通知单',
   'app.kuaizhizao.receiptNotice.detailTitle': '收货通知单详情{{suffix}}',
   'app.kuaizhizao.receiptNotice.colSupplierNotice': '供应商 / 通知单号',
@@ -22834,6 +23086,7 @@ export default {
   'app.kuaicaiwu.financeLifecycle.redFlushed': '已红冲',
   'app.kuaicaiwu.financeLifecycle.notReviewed': '未审核',
   'app.kuaicaiwu.financeLifecycle.voucherDraft': '草稿',
+  'app.kuaicaiwu.financeLifecycle.voucherAwaitingConfirm': '待确认',
   'app.kuaicaiwu.financeLifecycle.voucherConfirmed': '已确认',
   'app.kuaicaiwu.financeLifecycle.verified': '已认证',
   'app.kuaicaiwu.financeStatus.receivable.unpaid': '未收款',
@@ -22862,6 +23115,19 @@ export default {
   'app.kuaicaiwu.financeUi.paymentMethod.prepaymentOffset': '预付抵扣',
   'app.kuaicaiwu.financeUi.paymentMethod.employeeAdvance': '员工垫付',
   'app.kuaicaiwu.receivable.pageTitle': '应收账款',
+  'app.kuaicaiwu.receivable.copySelectedCreate': '复制选中单据新建',
+  'app.kuaicaiwu.receivable.toolbar.withdrawSubmit': '撤销提交',
+  'app.kuaicaiwu.receivable.toolbar.submitReview': '提交审核',
+  'app.kuaicaiwu.receivable.toolbar.submitReviewNotAllowed': '请先提交，再提交审核',
+  'app.kuaicaiwu.receivable.toolbar.withdrawReview': '撤回审核',
+  'app.kuaicaiwu.receivable.toolbar.revoke': '反审核',
+  'app.kuaicaiwu.receivable.toolbar.submitted': '应收单已提交',
+  'app.kuaicaiwu.payable.toolbar.withdrawSubmit': '撤销提交',
+  'app.kuaicaiwu.payable.toolbar.submitReview': '提交审核',
+  'app.kuaicaiwu.payable.toolbar.submitReviewNotAllowed': '请先提交，再提交审核',
+  'app.kuaicaiwu.payable.toolbar.withdrawReview': '撤回审核',
+  'app.kuaicaiwu.payable.toolbar.revoke': '反审核',
+  'app.kuaicaiwu.payable.toolbar.submitted': '应付单已提交',
   'app.kuaicaiwu.receivable.entityName': '应收单',
   'app.kuaicaiwu.receivable.createTitle': '新建应收单',
   'app.kuaicaiwu.receivable.editTitle': '编辑应收单',
@@ -22996,6 +23262,7 @@ export default {
   'app.kuaicaiwu.payable.pageTitle': '应付账款',
   'app.kuaicaiwu.payable.entityName': '应付单',
   'app.kuaicaiwu.payable.createTitle': '新建应付单',
+  'app.kuaicaiwu.payable.copySelectedCreate': '复制选中单据新建',
   'app.kuaicaiwu.payable.editTitle': '编辑应付单',
   'app.kuaicaiwu.payable.deleteTitle': '删除应付单',
   'app.kuaicaiwu.payable.deleteContent': '确定删除应付单 {{code}}？仅无付款、无退款记录的应付单可删除。',
@@ -23131,6 +23398,15 @@ export default {
   'app.kuaicaiwu.receipt.repairSettleSuccess': '已按关联应收完成核销',
   'app.kuaicaiwu.receipt.repairSettleManualFallback': '该单未关联应收，请手工选择应收',
   'app.kuaicaiwu.receipt.remediationSettleModalTitle': '选手工核销（未关联应收）',
+  'app.kuaicaiwu.receipt.confirmAction': '确认收款',
+  'app.kuaicaiwu.receipt.voidAction': '作废',
+  'app.kuaicaiwu.receipt.copySelectedCreate': '复制选中单据新建',
+  'app.kuaicaiwu.receipt.toolbar.withdrawSubmit': '撤销提交',
+  'app.kuaicaiwu.receipt.toolbar.submitReview': '提交审核',
+  'app.kuaicaiwu.receipt.toolbar.submitReviewNotAllowed': '请先提交，再提交审核',
+  'app.kuaicaiwu.receipt.toolbar.withdrawReview': '撤回审核',
+  'app.kuaicaiwu.receipt.toolbar.revoke': '反审核',
+  'app.kuaicaiwu.receipt.toolbar.submitted': '收款单已提交',
   'app.kuaicaiwu.receipt.confirmTitle': '确认收款单',
   'app.kuaicaiwu.receipt.confirmContent': '确定要确认收款单 {{code}} 吗？确认后将记入资金流水；普通收款将核销关联应收，预收款记入客户预收余额。',
   'app.kuaicaiwu.receipt.voidTitle': '作废收款单',
@@ -23155,6 +23431,16 @@ export default {
   'app.kuaicaiwu.receipt.amountRequired': '收款金额必须大于 0',
   'app.kuaicaiwu.receipt.pullCreateSuccess': '已创建{{target}}（草稿），请确认后正式入账',
   'app.kuaicaiwu.receipt.loadSourceFailed': '加载来源单失败',
+  'app.kuaicaiwu.receiptRefund.confirmAction': '确认退款',
+  'app.kuaicaiwu.receiptRefund.voidAction': '作废',
+  'app.kuaicaiwu.receiptRefund.copySelectedCreate': '复制选中单据新建',
+  'app.kuaicaiwu.receiptRefund.toolbar.withdrawSubmit': '撤销提交',
+  'app.kuaicaiwu.receiptRefund.toolbar.submitReview': '提交审核',
+  'app.kuaicaiwu.receiptRefund.toolbar.submitReviewNotAllowed': '请先提交，再提交审核',
+  'app.kuaicaiwu.receiptRefund.toolbar.withdrawReview': '撤回审核',
+  'app.kuaicaiwu.receiptRefund.toolbar.revoke': '反审核',
+  'app.kuaicaiwu.receiptRefund.toolbar.submitted': '收款退款已提交',
+  'app.kuaicaiwu.receiptRefund.confirmRequiresApproved': '请先提交审核并通过后，再确认退款',
   'app.kuaicaiwu.receiptRefund.createTitle': '新建收款退款',
   'app.kuaicaiwu.receiptRefund.col.code': '退款单号',
   'app.kuaicaiwu.receiptRefund.col.amount': '退款金额',
@@ -23242,6 +23528,7 @@ export default {
   'app.kuaicaiwu.payment.pageTitle': '付款单管理',
   'app.kuaicaiwu.payment.entityName': '付款单',
   'app.kuaicaiwu.payment.createTitle': '新建付款单',
+  'app.kuaicaiwu.payment.copySelectedCreate': '复制选中单据新建',
   'app.kuaicaiwu.payment.pullLines.sectionTitle': '付款明细',
   'app.kuaicaiwu.payment.pullLines.col.sourceType': '来源类型',
   'app.kuaicaiwu.payment.pullLines.col.sourceCode': '来源单号',
@@ -23286,6 +23573,14 @@ export default {
   'app.kuaicaiwu.payment.pullLines.offsetPrepaymentEmptyPullable':
     '当前供应商下没有可抵扣的预付款单。须为已确认、结算类型为预付款且待核销大于 0。已关联采购订单的预付款仍只抵扣同一订单的应付；未关联采购订单的应付可用同供应商预付余额抵扣。',
   'app.kuaicaiwu.payment.writeoffAndConfirm': '核销',
+  'app.kuaicaiwu.payment.confirmAction': '确认付款',
+  'app.kuaicaiwu.payment.confirmRequiresApproved': '请先提交审核并通过后，再确认付款',
+  'app.kuaicaiwu.payment.toolbar.withdrawSubmit': '撤销提交',
+  'app.kuaicaiwu.payment.toolbar.submitReview': '提交审核',
+  'app.kuaicaiwu.payment.toolbar.submitReviewNotAllowed': '请先提交，再提交审核',
+  'app.kuaicaiwu.payment.toolbar.withdrawReview': '撤回审核',
+  'app.kuaicaiwu.payment.toolbar.revoke': '反审核',
+  'app.kuaicaiwu.payment.toolbar.submitted': '付款单已提交',
   'app.kuaicaiwu.payment.writeoffConfirmSuccess': '已保存并完成核销确认',
   'app.kuaicaiwu.payment.writeoffConfirmFailed': '核销确认失败',
   'app.kuaicaiwu.payment.pullLines.singleApplicationOnly': '付款申请须单独加载，请先删除已有明细',
@@ -23344,6 +23639,11 @@ export default {
   'app.kuaicaiwu.payment.unconfirmContent': '确定撤回付款单 {{code}} 的确认吗？将冲回核销与银行流水并回到草稿，修改后可重新确认。',
   'app.kuaicaiwu.payment.unconfirmSuccess': '已撤回确认',
   'app.kuaicaiwu.payment.viewRefunds': '查看退款',
+  'app.kuaicaiwu.payment.batchUnconfirmTitle': '确认批量撤回 {{count}} 条付款单',
+  'app.kuaicaiwu.payment.batchUnconfirmDesc': '仅已确认且可冲回的付款单会撤回确认，不满足条件的记录会跳过。',
+  'app.kuaicaiwu.payment.batchUnconfirmed': '已撤回确认 {{count}} 条付款单',
+  'app.kuaicaiwu.payment.batchUnconfirmNoneEligible': '所选付款单均不可撤回确认',
+  'app.kuaicaiwu.payment.batchUnconfirmFailed': '批量撤回确认失败',
   'app.kuaicaiwu.payment.batchConfirmTitle': '确认批量确认 {{count}} 条付款单',
   'app.kuaicaiwu.payment.batchConfirmDesc': '仅草稿付款单可确认，不满足条件的记录会由后端拒绝。',
   'app.kuaicaiwu.payment.batchVoidTitle': '确认批量作废 {{count}} 条付款单',
@@ -23354,6 +23654,8 @@ export default {
   'app.kuaicaiwu.payment.pullExceedMax': '付款金额不能超过可付款金额 {{max}}',
   'app.kuaicaiwu.payment.pullCreateSuccess': '已创建{{target}}（草稿），请确认后正式入账',
   'app.kuaicaiwu.payment.loadSourceFailed': '加载来源单失败',
+  'app.kuaicaiwu.paymentRefund.createTitle': '新建付款退款',
+  'app.kuaicaiwu.paymentRefund.pageTitle': '付款退款',
   'app.kuaicaiwu.paymentRefund.col.code': '退款单号',
   'app.kuaicaiwu.paymentRefund.col.amount': '退款金额',
   'app.kuaicaiwu.paymentRefund.col.date': '退款日期',
@@ -23377,8 +23679,17 @@ export default {
   'app.kuaicaiwu.paymentRefund.loadDetailFailed': '加载详情失败',
   'app.kuaicaiwu.paymentRefund.confirmTitle': '确认付款退款',
   'app.kuaicaiwu.paymentRefund.confirmContent': '确认后将冲回应付核销并记银行流入。单号：{{code}}',
+  'app.kuaicaiwu.paymentRefund.confirmAction': '确认退款',
+  'app.kuaicaiwu.paymentRefund.confirmRequiresApproved': '请先提交审核并通过后，再确认退款',
   'app.kuaicaiwu.paymentRefund.confirmSuccess': '付款退款已确认',
   'app.kuaicaiwu.paymentRefund.confirmFailed': '确认失败',
+  'app.kuaicaiwu.paymentRefund.toolbar.withdrawSubmit': '撤销提交',
+  'app.kuaicaiwu.paymentRefund.toolbar.submitReview': '提交审核',
+  'app.kuaicaiwu.paymentRefund.toolbar.submitReviewNotAllowed': '请先提交，再提交审核',
+  'app.kuaicaiwu.paymentRefund.toolbar.withdrawReview': '撤回审核',
+  'app.kuaicaiwu.paymentRefund.toolbar.revoke': '反审核',
+  'app.kuaicaiwu.paymentRefund.toolbar.submitted': '付款退款已提交',
+  'app.kuaicaiwu.paymentRefund.voidAction': '作废',
   'app.kuaicaiwu.paymentRefund.unconfirm': '撤回确认',
   'app.kuaicaiwu.paymentRefund.unconfirmTitle': '撤回确认付款退款',
   'app.kuaicaiwu.paymentRefund.unconfirmContent':
@@ -23428,6 +23739,11 @@ export default {
   'app.kuaicaiwu.payment.counterpartyBankAccount': '对方账号',
   'app.kuaicaiwu.payment.outAccountSectionTitle': '出款账户',
   'app.kuaicaiwu.payment.counterpartySectionTitle': '对方账户',
+  'app.kuaicaiwu.payment.counterpartyAccountPick': '收款账户',
+  'app.kuaicaiwu.payment.counterpartyAccountPickPlaceholder': '选择供应商收款账户',
+  'app.kuaicaiwu.payment.counterpartyAccountEmpty': '该供应商未维护收款账户',
+  'app.kuaicaiwu.payment.counterpartyAccountNeedSupplier': '请先选择供应商',
+  'app.kuaicaiwu.payment.counterpartyAccountDefaultMark': '默认',
   'app.kuaicaiwu.payment.outBankAccount': '出账账户',
   'app.kuaicaiwu.payment.bankAccountEmptyHint': '暂无可用账户，请先在银行账户中维护',
   'app.kuaicaiwu.payment.bankAccountCashEmptyHint': '暂无库存现金账户，请先新建账户类型为「库存现金」的账户',
@@ -23496,6 +23812,12 @@ export default {
   'app.kuaicaiwu.salesInvoice.entityName': '销售发票',
   'app.kuaicaiwu.salesInvoice.createTitle': '开具销售发票',
   'app.kuaicaiwu.salesInvoice.createSuccess': '销售发票创建成功',
+  'app.kuaicaiwu.salesInvoice.copySelectedCreate': '复制选中单据新建',
+  'app.kuaicaiwu.salesInvoice.toolbar.withdrawSubmit': '撤销提交',
+  'app.kuaicaiwu.salesInvoice.toolbar.submitReview': '提交审核',
+  'app.kuaicaiwu.salesInvoice.toolbar.submitReviewNotAllowed': '请先提交，再提交审核',
+  'app.kuaicaiwu.salesInvoice.toolbar.withdrawReview': '撤回审核',
+  'app.kuaicaiwu.salesInvoice.toolbar.revoke': '反审核',
   'app.kuaicaiwu.salesInvoice.pullFormTitle': '填写销售发票信息',
   'app.kuaicaiwu.salesInvoice.editNumberTitle': '填写发票号码',
   'app.kuaicaiwu.salesInvoice.editNumberSuccess': '发票号码已保存',
@@ -23611,6 +23933,11 @@ export default {
   'app.kuaicaiwu.salesInvoice.invoiceType.receipt': '收据',
   'app.kuaicaiwu.purchaseInvoice.pageTitle': '采购发票',
   'app.kuaicaiwu.purchaseInvoice.entityName': '采购发票',
+  'app.kuaicaiwu.purchaseInvoice.toolbar.withdrawSubmit': '撤销提交',
+  'app.kuaicaiwu.purchaseInvoice.toolbar.submitReview': '提交审核',
+  'app.kuaicaiwu.purchaseInvoice.toolbar.submitReviewNotAllowed': '请先提交，再提交审核',
+  'app.kuaicaiwu.purchaseInvoice.toolbar.withdrawReview': '撤回审核',
+  'app.kuaicaiwu.purchaseInvoice.toolbar.revoke': '反审核',
   'app.kuaicaiwu.purchaseInvoice.createTitle': '手动登记采购发票',
   'app.kuaicaiwu.purchaseInvoice.editNumberTitle': '填写发票号码',
   'app.kuaicaiwu.purchaseInvoice.editNumberTitleWithCode': '填写发票号码（{{code}}）',
@@ -23632,6 +23959,7 @@ export default {
   'app.kuaicaiwu.purchaseInvoice.col.invoiceAmount': '发票金额',
   'app.kuaicaiwu.purchaseInvoice.col.linkedPayable': '应付单',
   'app.kuaicaiwu.purchaseInvoice.pull.searchPlaceholder': '按单号/供应商搜索',
+  'app.kuaicaiwu.purchaseInvoice.pull.sameSupplierRequired': '多笔一起开票须为同一供应商',
   'app.kuaicaiwu.purchaseInvoice.detailNotFound': '未找到采购发票',
   'app.kuaicaiwu.purchaseInvoice.lifecycleHint': '采购发票未接入单据跟踪中心；与应付单、采购订单的关联以编号跳转业务系统为准。',
   'app.kuaicaiwu.purchaseInvoice.noLines': '暂无票面明细行（单头登记模式）',
@@ -23856,6 +24184,11 @@ export default {
   'app.kuaicaiwu.partnerStatement.entityName': '往来对账单',
   'app.kuaicaiwu.partnerStatement.pageTitle': '往来对账单',
   'app.kuaicaiwu.partnerStatement.createButton': '新建对账单',
+  'app.kuaicaiwu.partnerStatement.toolbar.withdrawSubmit': '撤销提交',
+  'app.kuaicaiwu.partnerStatement.toolbar.submitReview': '提交审核',
+  'app.kuaicaiwu.partnerStatement.toolbar.submitReviewNotAllowed': '请先提交，再提交审核',
+  'app.kuaicaiwu.partnerStatement.toolbar.withdrawReview': '撤回审核',
+  'app.kuaicaiwu.partnerStatement.toolbar.revoke': '反审核',
   'app.kuaicaiwu.partnerStatement.col.customerName': '客户名称',
   'app.kuaicaiwu.partnerStatement.col.supplierName': '供应商名称',
   'app.kuaicaiwu.partnerStatement.batchDeleteCustomerConfirm': '确定删除选中的 {{count}} 条客户对账单吗？仅草稿可删除。',
@@ -26344,6 +26677,10 @@ export default {
   'app.master-data.materials.colMaterialPrimary': '物料名称 / 编号',
   'app.master-data.materials.colProcessRouteSource': '来源 / 工艺路线',
   'app.master-data.materials.specification': '规格',
+  'app.master-data.materials.selectCodeName': '编码：{{code}} - 品名：{{name}}',
+  'app.master-data.materials.selectChosen': '{{name}} - {{code}}',
+  'app.master-data.materials.selectCodeOnly': '编码：{{code}}',
+  'app.master-data.materials.selectNameOnly': '品名：{{name}}',
   'app.master-data.materials.productImage': '附件',
   'app.master-data.materials.image': '附件',
   'app.master-data.materials.openAttachment': '打开附件',
@@ -26590,7 +26927,6 @@ export default {
   'app.master-data.bom.unitRequired': '请选择单位',
   'app.master-data.bom.unitPlaceholder': '请选择单位',
   'app.master-data.bom.selectMaterialFirst': '请先选择物料',
-  'app.master-data.bom.materialAlreadyInList': '该物料已在当前列表中，请勿重复添加',
   'app.master-data.bom.wasteRate': '损耗率（%）',
   'app.master-data.bom.issueMethod': '发料方式',
   'app.master-data.bom.issueMethodTooltip': '事前领料：经线边备料/生产领料发料；倒冲：报工时从线边扣账（需先备料到线边）；不发料：虚拟件等不参与发料',
@@ -27532,7 +27868,7 @@ export default {
   'field.partner.settlementBankAccountPlaceholder': '请输入银行账号',
   'field.partner.settlementBankAccountMaxLength': '银行账号不能超过64个字符',
   'field.partner.settlementAccountDefault': '默认',
-  'field.supplier.paymentAccounts': '付款账户',
+  'field.supplier.paymentAccounts': '收款账户',
   'field.supplier.paymentAccountName': '付款户名',
   'field.supplier.paymentBankName': '付款开户银行',
   'field.supplier.paymentBankAccount': '付款账号',
@@ -33060,8 +33396,6 @@ export default {
   'pages.system.printTemplates.typeExcel': 'Excel',
   'pages.system.printTemplates.typeImage': '图片',
   'pages.system.printTemplates.schema.work_order': '工单',
-  'pages.system.printTemplates.schema.outsource_order': '工序委外',
-  'pages.system.printTemplates.schema.outsource_work_order': '工单委外',
   'pages.system.printTemplates.schema.material': '物料',
   'pages.system.printTemplates.schema.production_picking': '生产领料单',
   'pages.system.printTemplates.schema.production_return': '生产退料单',
@@ -34514,38 +34848,640 @@ export default {
     '出入库未选库位不再硬拦',
   'pages.dashboard.updateLog.entries.warehouse-location-optional-default-r01.description':
     '不合格品自动入库及其他出入库写路径：未选手选库位时默认仓库首个可用库位，仓下无库位则自动整仓；不再因「须选择库位」阻断与金蝶一致的非必填库位流转。手选库位仍校验归属。',
-  'pages.dashboard.updateLog.entries.custom-field-source-fk-manual-r01.title':
-    '关联对象源字段支持手工追加外键名',
-  'pages.dashboard.updateLog.entries.custom-field-source-fk-manual-r01.description':
-    '源字段下拉除自动清单外，可搜索输入表单字段名（如 materialId）追加清单外外键；名称以 Id 结尾或未在标量清单中的系统字段默认按 id 匹配。',
-  'pages.dashboard.updateLog.entries.custom-field-source-fk-r01.title':
-    '关联对象源字段可选主物料等外键',
-  'pages.dashboard.updateLog.entries.custom-field-source-fk-r01.description':
-    '自定义字段「关联对象」的源字段原先不含外键 ID，BOM 等页无法按主物料 XLOOKUP 回填基础单位。现源字段下拉合并系统外键（如 materialId），选外键时默认匹配关联表 id。',
-  'pages.dashboard.updateLog.entries.uni-material-select-single-standard-r01.title':
-    '物料选择统一为远程关键字搜索',
-  'pages.dashboard.updateLog.entries.uni-material-select-single-standard-r01.description':
-    '销售/采购等单据明细本已走 UniMaterialSelect。BOM 主物料与设计器、条码映射、工单/控制塔插单模拟、工程图纸与 SOP 选料等第二套本地或平行搜一并改为同一组件；禁止再预载有限条数后本地过滤，避免编码靠后搜不到。',
-  'pages.dashboard.updateLog.entries.bom-main-material-remote-search-r01.title':
-    '新建 BOM 主物料支持按编码远程搜索',
-  'pages.dashboard.updateLog.entries.bom-main-material-remote-search-r01.description':
-    '自制件数量超过下拉初始批次时，仅本地过滤会找不到靠后编码（如 06.02.227）。现对主物料选择改为关键字远程检索，并按自制件/全部物料范围带服务端过滤。',
-  'pages.dashboard.updateLog.entries.core-apis-pk-uuid-unique-r01.title':
-    '接口管理主键与唯一约束修复',
-  'pages.dashboard.updateLog.entries.core-apis-pk-uuid-unique-r01.description':
-    '接口表曾无主键且自增序列落后，同 id 多行导致编辑报 Multiple objects returned 或误改兄弟接口。已消重撞号、清软删幽灵，补主键与 uuid 唯一，更新改按 uuid，删除拦截覆盖出入库等同步绑定；添加来源按连接器类型与 path 族优选，避免星空/苍穹同后缀误选。',
-  'pages.dashboard.updateLog.entries.material-sync-galaxy-active-filter-r02.title':
-    '星空物料同步「仅有效」不再空拉',
-  'pages.dashboard.updateLog.entries.material-sync-galaxy-active-filter-r02.description':
-    '绑定金蝶星空 ExecuteBillQuery 时，开启「仅有效」曾误按苍穹 status/enable 过滤，星空行被全部丢掉并显示拉取 0 条。现按接口路径分别用星空 FDocumentStatus/FForbidStatus 与苍穹字段判定。',
-  'pages.dashboard.updateLog.entries.material-sync-from-source-timeout-r01.title':
-    '主数据从源同步不再被短时限中断',
-  'pages.dashboard.updateLog.entries.material-sync-from-source-timeout-r01.description':
-    '物料同步会先拉计量单位等前置数据；此前 API 统一 25 秒硬截止，单位同步稍慢即返回超时并弹出「处理超过时限」。现对 sync-from-source 使用更长进程内时限（默认 280 秒，低于网关），物料及同类主数据同步可跑完。',
-  'pages.dashboard.updateLog.entries.purchase-order-line-tax-rate-r01.title':
-    '采购订单支持行级税率',
-  'pages.dashboard.updateLog.entries.purchase-order-line-tax-rate-r01.description':
-    '采购订单明细按行保存税率，头表税额按行汇总，与销售订单口径一致。入库、应付与进项开票按采购行税率取数，多税率不再按头表比例错分。',
+  'pages.dashboard.updateLog.entries.other-expense-application-field-photo-r01.title':
+    '费用申请支持现场拍照开单',
+  'pages.dashboard.updateLog.entries.other-expense-application-field-photo-r01.description':
+    '手机其他费用支出申请按现场取证场景精简：先拍照、填事由与金额即可提交，附件随单上传并在详情可见。',
+  'pages.dashboard.updateLog.entries.other-expense-application-mobile-h5-r01.title':
+    '手机端其他费用支出申请',
+  'pages.dashboard.updateLog.entries.other-expense-application-mobile-h5-r01.description':
+    '制造运营移动端「其他常用」新增其他费用支出申请，支持列表、新建、提交与审核，交互对齐采购申请。',
+  'pages.dashboard.updateLog.entries.purchase-return-outbound-create-toolbar-r01.title':
+    '采购退货出库补齐新建入口',
+  'pages.dashboard.updateLog.entries.purchase-return-outbound-create-toolbar-r01.description':
+    '采购退货出库功能区增加新建采购退货单，并可从采购入库或采购订单取单创建。',
+  'pages.dashboard.updateLog.entries.sales-order-change-custom-fields-ref-r01.title':
+    '销售变更单自定义字段报错修复',
+  'pages.dashboard.updateLog.entries.sales-order-change-custom-fields-ref-r01.description':
+    '销售变更单表单与详情里的自定义字段改回正确变量名，打开页面不再报 salesOrderChangeFormCustomFields is not defined。',
+  'pages.dashboard.updateLog.entries.purchase-return-outbound-menu-r01.title':
+    '采购管理增加采购退货出库',
+  'pages.dashboard.updateLog.entries.purchase-return-outbound-menu-r01.description':
+    '采购管理菜单增加采购退货出库，与销售管理的销售退货入库对称，打开固定为采购退货类型的出库列表。',
+  'pages.dashboard.updateLog.entries.purchase-inquiry-toolbar-delete-demand-party-order-r01.title':
+    '采购询价功能区删除文案与按钮顺序',
+  'pages.dashboard.updateLog.entries.purchase-inquiry-toolbar-delete-demand-party-order-r01.description':
+    '功能区批量删除改为删除，询价需方排在删除按钮之后。',
+  'pages.dashboard.updateLog.entries.purchase-inquiry-demand-party-toolbar-r01.title':
+    '询价需方收进采购询价功能区',
+  'pages.dashboard.updateLog.entries.purchase-inquiry-demand-party-toolbar-r01.description':
+    '采购询价列表功能区增加询价需方按钮，在弹窗里维护需方。侧栏不再单独列出这一项。',
+  'pages.dashboard.updateLog.entries.primary-qty-addon-unit-r01.title':
+    '主数量单位贴在输入框右侧',
+  'pages.dashboard.updateLog.entries.primary-qty-addon-unit-r01.description':
+    '没有副单位时，主数量的单位也贴在数字框右侧，和有主副单位时的主数量同一格式。',
+  'pages.dashboard.updateLog.entries.purchase-requisition-stock-incremental-r01.title':
+    '采购申请加行只查新物料库存',
+  'pages.dashboard.updateLog.entries.purchase-requisition-stock-incremental-r01.description':
+    '明细增加一行时，总库存只查询新出现的物料。已查出的行保持原结果。',
+  'pages.dashboard.updateLog.entries.input-number-edit-hide-precision-padding-r01.title':
+    '编辑数量时不显示精度补零',
+  'pages.dashboard.updateLog.entries.input-number-edit-hide-precision-padding-r01.description':
+    '数量、单价等输入框在编辑时只显示有效数字，0.0000 显示为 0。列表和详情仍按精度显示完整小数。',
+  'pages.dashboard.updateLog.entries.purchase-requisition-line-date-width-r01.title':
+    '采购申请行到货日显示完整日期',
+  'pages.dashboard.updateLog.entries.purchase-requisition-line-date-width-r01.description':
+    '明细行到货日列加宽到与采购订单相同，日期选择框能完整显示年月日。',
+  'pages.dashboard.updateLog.entries.purchase-requisition-list-three-bucket-r01.title':
+    '采购申请列表列宽对齐三桶布局',
+  'pages.dashboard.updateLog.entries.purchase-requisition-list-three-bucket-r01.description':
+    '订单视图明细预览走余量伸缩；明细视图物料叠列为余量列、名称单号定宽，数量日期等为内容定宽。',
+  'pages.dashboard.updateLog.entries.packing-binding-row-action-box-icon-r01.title':
+    '装箱绑定行操作改用盒子图标',
+  'pages.dashboard.updateLog.entries.packing-binding-row-action-box-icon-r01.description':
+    '销售出库与成品入库列表「装箱绑定」不再用播放图标，改为盒子图标，与装箱语义一致。',
+  'pages.dashboard.updateLog.entries.kingdee-warehouse-revoke-module-restore-r01.title':
+    '修复销售出库等撤回金蝶同步报错',
+  'pages.dashboard.updateLog.entries.kingdee-warehouse-revoke-module-restore-r01.description':
+    '恢复误删的仓储/采购入库苍穹撤回服务模块；销售出库、生产领料、其他出入库与采购入库的撤回或删除可再次同步反审核、撤销提交与删除。',
+  'pages.dashboard.updateLog.entries.purchase-receipt-form-sections-attach-r01.title':
+    '采购入库表单增加分组与附件',
+  'pages.dashboard.updateLog.entries.purchase-receipt-form-sections-attach-r01.description':
+    '采购入库新建/编辑对齐采购订单：基本信息、明细信息、附件分区标题；明细区备注后可上传单据附件并随保存读写。',
+  'pages.dashboard.updateLog.entries.purchase-receipt-header-five-col-r01.title':
+    '采购入库表头改为一行五格',
+  'pages.dashboard.updateLog.entries.purchase-receipt-header-five-col-r01.description':
+    '采购入库新建/编辑表头对齐采购订单：一行五个字段均分；上排类型、供应商、采购员、入库日期、送货单号，下排立账策略、付款方式、币种、部门、验收人。',
+  'pages.dashboard.updateLog.entries.purchase-receipt-hide-kingdee-billtype-r01.title':
+    '采购入库表单去掉金蝶单据类型',
+  'pages.dashboard.updateLog.entries.purchase-receipt-hide-kingdee-billtype-r01.description':
+    '新建/编辑采购入库只保留业务「类型」（标准采购/资产采购）；金蝶单据类型编码改由仓储外推配置与接口样例提供，外推不受影响。',
+  'pages.dashboard.updateLog.entries.purchase-receipt-line-tax-rate-r01.title':
+    '采购入库税率改到明细行',
+  'pages.dashboard.updateLog.entries.purchase-receipt-line-tax-rate-r01.description':
+    '采购入库与采购订单对齐：税率、不含税金额、税额在明细行维护并可批量改税率；表头不再录税率，保存后按首行回写头表供外推。',
+  'pages.dashboard.updateLog.entries.purchase-receipt-form-unitab-r01.title':
+    '新建采购入库改为独立页签',
+  'pages.dashboard.updateLog.entries.purchase-receipt-form-unitab-r01.description':
+    '采购入库新建、编辑、复制与取单预填改为 UniTab 独立表单页（与采购订单一致），不再使用弹窗；保存或取消后关闭当前页签回到列表。',
+  'pages.dashboard.updateLog.entries.document-material-detail-align-po-r01.title':
+    '物料明细表对齐采购订单标准',
+  'pages.dashboard.updateLog.entries.document-material-detail-align-po-r01.description':
+    '销售订单/报价单等含价税的物料明细，列序与外观按采购订单统一为税率→不含税金额→税额→价税合计；数量贴单位；赠品、已交未交等单据特有列按业务保留。',
+  'pages.dashboard.updateLog.entries.material-batch-picker-spec-model-r01.title':
+    '选择产品弹窗展示规格与型号',
+  'pages.dashboard.updateLog.entries.material-batch-picker-spec-model-r01.description':
+    '批量选产品列表列改为「规格/型号」，同时显示物料规格与型号，便于区分同名物料。',
+  'pages.dashboard.updateLog.entries.document-dual-quantity-inline-unit-r01.title':
+    '单据明细主副数量统一单位贴主数量',
+  'pages.dashboard.updateLog.entries.document-dual-quantity-inline-unit-r01.description':
+    '采购订单等明细与采购申请一致：去掉独立单位列，主数量右侧显示单位；双数量列默认同一样式。',
+  'pages.dashboard.updateLog.entries.document-tax-rate-batch-popconfirm-r01.title':
+    '单据明细批量税率改为气泡确认输入',
+  'pages.dashboard.updateLog.entries.document-tax-rate-batch-popconfirm-r01.description':
+    '采购订单、销售订单、报价单、销售合同明细表头「批量」税率不再调用浏览器输入框，改为 Popconfirm 内数字输入。',
+  'pages.dashboard.updateLog.entries.purchase-requisition-detail-rank-align-r01.title':
+    '采购申请明细视图列序对齐表格视图',
+  'pages.dashboard.updateLog.entries.purchase-requisition-detail-rank-align-r01.description':
+    '补登记建议单价与行金额段位；明细下推进度改与表格视图同列契约，排在更新时间之前，不再右固定挤到执行状态旁。',
+  'pages.dashboard.updateLog.entries.purchase-requisition-detail-table-parity-r01.title':
+    '采购申请明细表格与表格视图行为对齐',
+  'pages.dashboard.updateLog.entries.purchase-requisition-detail-table-parity-r01.description':
+    '明细表格按一行一物料展示，勾选、下推、提交审核、删除、打印等与表格视图一致，批量操作按申请单去重。',
+  'pages.dashboard.updateLog.entries.list-progress-before-updated-at-r01.title':
+    '列表进度列统一排在更新时间前',
+  'pages.dashboard.updateLog.entries.list-progress-before-updated-at-r01.description':
+    '全局列序将下推/进度类列调整到紧靠「更新时间」之前，避免夹在数量、日期等业务列中间。',
+  'pages.dashboard.updateLog.entries.purchase-requisition-list-applicant-dept-r01.title':
+    '采购申请列表显示申请人与申请部门',
+  'pages.dashboard.updateLog.entries.purchase-requisition-list-applicant-dept-r01.description':
+    '列表增加申请人、申请部门列，便于按申请责任人与部门查阅。',
+  'pages.dashboard.updateLog.entries.purchase-order-line-tax-rate-migration-r01.title':
+    '修复采购申请保存报税率为空列',
+  'pages.dashboard.updateLog.entries.purchase-order-line-tax-rate-migration-r01.description':
+    '采购订单明细税率字段因迁移号冲突未落库，新建采购申请读关联订单行时报 column tax_rate does not exist；已补迁移并升级。',
+  'pages.dashboard.updateLog.entries.error-recovery-copy-formal-r01.title':
+    '服务不可用与超时提示改为正式表述',
+  'pages.dashboard.updateLog.entries.error-recovery-copy-formal-r01.description':
+    '请求失败、操作超时弹窗标题与正文改为书面用语，确认按钮由「知道了」改为「确定」。',
+  'pages.dashboard.updateLog.entries.purchase-requisition-header-layout-r01.title':
+    '采购申请表头一行五字段',
+  'pages.dashboard.updateLog.entries.purchase-requisition-header-layout-r01.description':
+    '基本信息默认一行：编号、申请人、部门、申请日期、要求到货日期；申请名称默认隐藏，需在字段设置中勾选后显示。',
+  'pages.dashboard.updateLog.entries.purchase-requisition-dept-from-applicant-r01.title':
+    '采购申请部门默认带出申请人部门',
+  'pages.dashboard.updateLog.entries.purchase-requisition-dept-from-applicant-r01.description':
+    '新建或更换申请人时，表头部门自动带出该用户所属部门，仍可手工改选。',
+  'pages.dashboard.updateLog.entries.sales-order-change-save-submit-audit-r01.title':
+    '销售变更单保存提交审核拆分',
+  'pages.dashboard.updateLog.entries.sales-order-change-save-submit-audit-r01.description':
+    '销售变更单保存仍是草稿，提交写成已提交，提交审核才进入待审核或免审已审核并生效。影响预览仍在提交前确认。',
+  'pages.dashboard.updateLog.entries.sales-order-save-submit-audit-r01.title':
+    '销售订单保存提交审核拆分',
+  'pages.dashboard.updateLog.entries.sales-order-save-submit-audit-r01.description':
+    '销售订单保存仍是草稿，提交写成已提交，提交审核才进入待审核或免审已确认。信用、毛利、预收与自动下推需求计算仍在提交审核或审核通过路径。',
+  'pages.dashboard.updateLog.entries.sales-forecast-save-submit-audit-r01.title':
+    '销售预测保存提交审核拆分',
+  'pages.dashboard.updateLog.entries.sales-forecast-save-submit-audit-r01.description':
+    '销售预测保存仍是草稿，提交写成已提交，提交审核才进入待审核或免审已确认。下推需求计算不变，须审核通过后才能下推。',
+  'pages.dashboard.updateLog.entries.quotation-save-submit-audit-r01.title':
+    '报价单保存提交审核拆分',
+  'pages.dashboard.updateLog.entries.quotation-save-submit-audit-r01.description':
+    '报价单保存仍是草稿，提交写成已提交，提交审核才进入待审核已发送或免审已发送。客户确认、修订、下推不变，须审核通过后才能客户确认与下推。',
+  'pages.dashboard.updateLog.entries.reporting-rework-save-submit-audit-r01.title':
+    '报工与返工保存提交审核分开',
+  'pages.dashboard.updateLog.entries.reporting-rework-save-submit-audit-r01.description':
+    '报工与返工按采购订单式三态：保存落草稿，提交写已提交，提交审核才进待审核或免审通过；功能区为新建、提交、审核、删除，支持撤销提交、撤回审核、反审核与复制选中新建。会签型返工审核通过后仍保持草稿业务态，下达不变。',
+  'pages.dashboard.updateLog.entries.cosmic-material-org-scope-row-filter-r01.title':
+    '苍穹物料组织范围按行过滤',
+  'pages.dashboard.updateLog.entries.cosmic-material-org-scope-row-filter-r01.description':
+    '物料组织公共信息 batchQuery 的请求体 org_number 在部分环境不生效，同步会把各组织已分配物料并成并集，子公司数量会多于金蝶业务组织列表。现按响应行组织编码再筛；能以信等组织重同步后与界面一致。',
+  'pages.dashboard.updateLog.entries.material-batch-manage-sync-restore-r01.title':
+    '恢复物料批号管理同步',
+  'pages.dashboard.updateLog.entries.material-batch-manage-sync-restore-r01.description':
+    '快连接入站同步误删批号管理服务文件后，会误报「未安装 kuaiconnect」。已恢复服务模块；子模块缺失时改为提示具体加载失败，不再说未安装专业包。',
+  'pages.dashboard.updateLog.entries.production-return-line-warehouse-r01.title':
+    '工单退料明细可选仓库',
+  'pages.dashboard.updateLog.entries.production-return-line-warehouse-r01.description':
+    '从工单创建生产退料时，退料仓库改到明细行（默认带回领料原仓），支持退回不同仓库；表头不再统一强制一仓。',
+  'pages.dashboard.updateLog.entries.sales-delivery-deliverer-pick-r01.title':
+    '销售出库出库人可选',
+  'pages.dashboard.updateLog.entries.sales-delivery-deliverer-pick-r01.description':
+    '销售出库新建/编辑时，登录用户对象引用抖动不再反复重置表单或冲掉已选出库人；默认仅在字段为空时带出当前登录人。',
+  'pages.dashboard.updateLog.entries.gl-balance-sheet-opening-net-r01.title':
+    '科目余额表期初父级轧差',
+  'pages.dashboard.updateLog.entries.gl-balance-sheet-opening-net-r01.description':
+    '科目余额表合并辅助核算与上下级轧卷后，期初与期末统一按净额单边显示；本期/本年发生额仍保持借贷毛额，避免应交税费等父级期初双边虚增、与期末口径不一致。',
+  'pages.dashboard.updateLog.entries.cosmic-measureunits-paging-r01.title':
+    '苍穹单位同步翻页不全',
+  'pages.dashboard.updateLog.entries.cosmic-measureunits-paging-r01.description':
+    '「从物料基础单位」同步不再被物料预置把页码打回第 1 页；末页按苍穹 lastPage/实际 pageSize 判断，可抽全部分页物料上的基础单位。',
+  'pages.dashboard.updateLog.entries.outbound-hub-cf-exec-config-perm-r01.title':
+    '出库页自定义字段与领料策略权限',
+  'pages.dashboard.updateLog.entries.outbound-hub-cf-exec-config-perm-r01.description':
+    '出库 Hub 读取销售发货/生产领料自定义字段时按 outbound/inbound 宿主鉴权；工单执行配置对仓储只读角色开放，避免仅有出库权限时误弹权限不足。',
+  'pages.dashboard.updateLog.entries.reset-data-shortage-delay-exceptions-r01.title':
+    '重置数据清掉缺料延期待办',
+  'pages.dashboard.updateLog.entries.reset-data-shortage-delay-exceptions-r01.description':
+    '应用中心重置「生产执行」时同步物理删除缺料异常、延期异常表；此前只清工单会留下工作台待办事项。',
+  'pages.dashboard.updateLog.entries.cosmic-im-operate-presets-complete-r01.title':
+    '苍穹出入库接口库操作套齐套',
+  'pages.dashboard.updateLog.entries.cosmic-im-operate-presets-complete-r01.description':
+    '采购入库补齐批量提交与审核预置；盘盈/盘亏补齐更新、提交、审核、反审核、撤销提交与删除，形态与销售出库一致。重新加载金蝶AI苍穹常用接口即可安装。',
+  'pages.dashboard.updateLog.entries.outbound-hub-submit-rowkey-r01.title':
+    '销售出库提交识别复合行键',
+  'pages.dashboard.updateLog.entries.outbound-hub-submit-rowkey-r01.description':
+    '出库 Hub 行键为类型加单号，提交/审核批量循环已按真实单据 id 解析，不再误报「当前选中单据不可执行该操作」。',
+  'pages.dashboard.updateLog.entries.audit-branch-not-triggered-r01.title':
+    '条件未走分支显示未触发',
+  'pages.dashboard.updateLog.entries.audit-branch-not-triggered-r01.description':
+    '审批条件选边后，未进入的旁路节点标「未触发」，与尚未轮到的「待到达」、空审批人「已跳过」区分。',
+  'pages.dashboard.updateLog.entries.audit-exec-history-keep-r01.title': '审核执行记录跨轮保留',
+  'pages.dashboard.updateLog.entries.audit-exec-history-keep-r01.description':
+    '撤回提交后重提、反审核重开后，节点执行记录保留历次提交/通过/撤回/撤销等履历；节点状态仍只认当前流程轮次。',
+  'pages.dashboard.updateLog.entries.audit-toolbar-detail-r01.title': '工具栏审核可查看流程详情',
+  'pages.dashboard.updateLog.entries.audit-toolbar-detail-r01.description':
+    '单据列表「审核」下拉新增「审核详情」，勾选一张单据即可打开审核弹窗查看整体流程进度，无需当前轮到自己审核。',
+  'pages.dashboard.updateLog.entries.approval-designer-publish-flush-r01.title':
+    '审批流一次发布即生效',
+  'pages.dashboard.updateLog.entries.approval-designer-publish-flush-r01.description':
+    '设计器「发布流程」会先保存当前画布与节点配置再发布，无需再逐节点保存后单独发布。',
+  'pages.dashboard.updateLog.entries.approval-edit-fields-optional-r01.title':
+    '审核弹窗可填字段改为可选',
+  'pages.dashboard.updateLog.entries.approval-edit-fields-optional-r01.description':
+    '「审核中允许修改单据」表示可直接编辑单据；「审核时可填字段」仅控制审核弹窗内填写，可不选。未选字段时不再强制全开或至少选一项。',
+  'pages.dashboard.updateLog.entries.approval-edit-during-default-on-r01.title':
+    '审批节点默认允许审核中改单',
+  'pages.dashboard.updateLog.entries.approval-edit-during-default-on-r01.description':
+    '审批流设计器新建审批节点默认开启「审核中允许修改单据」；弹窗可填字段默认不勾，可按需选择。',
+  'pages.dashboard.updateLog.entries.toolbar-audit-modal-component-r01.title':
+    '工具栏审核统一打开审核弹窗',
+  'pages.dashboard.updateLog.entries.toolbar-audit-modal-component-r01.description':
+    '列表工具栏「审核」须经统一审核组件打开审核弹窗，禁止直调审核接口跳过弹窗；未接弹窗的调用会明确报错。',
+  'pages.dashboard.updateLog.entries.purchase-invoice-order-multi-select-r01.title':
+    '从采购订单创建采购发票支持同供应商多选',
+  'pages.dashboard.updateLog.entries.purchase-invoice-order-multi-select-r01.description':
+    '取单改为多选勾选，选中一家供应商后其它供应商行不可再选；可一次合并多张同供应商采购订单开票，按订单顺序占用可开票余量。',
+  'pages.dashboard.updateLog.entries.purchase-invoice-receipt-multi-select-r01.title':
+    '从采购入库创建采购发票支持同供应商多选',
+  'pages.dashboard.updateLog.entries.purchase-invoice-receipt-multi-select-r01.description':
+    '取单改为多选勾选，选中一家供应商后其它供应商行不可再选；可一次合并多张同供应商入库单开票。',
+  'pages.dashboard.updateLog.entries.purchase-requisition-partial-convert-remain-r01.title':
+    '采购申请分批转单剩余行可再次取单',
+  'pages.dashboard.updateLog.entries.purchase-requisition-partial-convert-remain-r01.description':
+    '从采购申请创建采购订单时，按本单实际明细与订购数量回写申请行，避免表单删行或改量后误占未转出明细；取单搜索支持申请单号，采购入库取单搜索支持订单号与供应商。',
+  'pages.dashboard.updateLog.entries.purchase-requisition-line-stock-primary-qty-r01.title':
+    '采购申请明细总库存恢复显示',
+  'pages.dashboard.updateLog.entries.purchase-requisition-line-stock-primary-qty-r01.description':
+    '修复双计量改造后采购申请编辑页总库存误显示「各仓无在库结存」：分仓结存改为读取即时库存的主数量字段。',
+  'pages.dashboard.updateLog.entries.kuaizhizao-list-delete-norm-sweep-r01.title':
+    '快制造列表删除规范扫尾',
+  'pages.dashboard.updateLog.entries.kuaizhizao-list-delete-norm-sweep-r01.description':
+    '售后、质量、设备、交付项目及工序委外等列表行删除收口到功能区，删除按钮文案统一为「删除」；详情抽屉与明细视图删除保留；出入库 Hub 仍隐藏行内执行删除。',
+  'pages.dashboard.updateLog.entries.kuaioa-approval-list-batch-enrich-r01.title':
+    '轻办公审批单据列表加载加速',
+  'pages.dashboard.updateLog.entries.kuaioa-approval-list-batch-enrich-r01.description':
+    '请假出差、用章、费用等审批类列表改为一次批量拉取审批实例与待办人，不再对每行调用完整审批状态接口或列表内写回；详情打开仍保留状态补齐与完整审批信息。',
+  'pages.dashboard.updateLog.entries.kuaioa-leave-approval-writeback-repair-r01.title':
+    '请假出差审批状态写回修复',
+  'pages.dashboard.updateLog.entries.kuaioa-leave-approval-writeback-repair-r01.description':
+    '修复审批通过时审核中改扣款留痕失败导致流程已结束、单据仍显示待审的问题；打开详情或再次通过可写回；状态筛选钉明确绑定 status 字段。',
+  'pages.dashboard.updateLog.entries.approval-audit-inline-editable-fields-r01.title':
+    '审批节点可指定审核时填写字段',
+  'pages.dashboard.updateLog.entries.approval-audit-inline-editable-fields-r01.description':
+    '审批流程设计器在开启「审核中允许修改单据」时可勾选节点白名单字段；当前审批人在审核弹窗内填写后点通过，一并写入单据并留痕。请假出差表单仍保留扣款金额，审核节点也可配置审批人填写或调整。',
+  'pages.dashboard.updateLog.entries.holiday-cn-cdn-fastly-r01.title':
+    '法定节假日导入改用可达 CDN',
+  'pages.dashboard.updateLog.entries.holiday-cn-cdn-fastly-r01.description':
+    '导入中国法定节假日优先走 fastly.jsDelivr 拉取 holiday-cn 数据，避免原 jsDelivr/GitHub 地址在国内被重置导致无法获取 2026 年数据。',
+  'pages.dashboard.updateLog.entries.warehouse-management-page-norm-sweep-r01.title':
+    '仓储管理列表规范扫尾',
+  'pages.dashboard.updateLog.entries.warehouse-management-page-norm-sweep-r01.description':
+    '物料中心草稿备料、归还/来料登记、借料、送货单、组装拆装与模板、条码规则、库存预警规则等删除收口到功能区，删除文案统一为「删除」；确认入库/借出/执行等动作仍在操作列；入库出库 Hub 与其它出入库此前已对齐。',
+  'pages.dashboard.updateLog.entries.outsource-management-page-norm-sweep-r01.title':
+    '委外管理列表规范扫尾',
+  'pages.dashboard.updateLog.entries.outsource-management-page-norm-sweep-r01.description':
+    '工单委外、工序委外与委外结算删除收口到功能区，删除按钮文案统一为「删除」；工序委外操作列保留进度与打印，结算保留提交；发料/收货/退料/退货仍复用仓储 Hub。',
+  'pages.dashboard.updateLog.entries.production-execution-page-norm-sweep-r01.title':
+    '生产执行列表规范扫尾',
+  'pages.dashboard.updateLog.entries.production-execution-page-norm-sweep-r01.description':
+    '报工行上审核与删除收口到功能区，保留修正/不良/报废；返工与装箱绑定删除收口到功能区，封箱等执行动作仍在操作列；删除按钮文案统一为「删除」。',
+  'pages.dashboard.updateLog.entries.plan-management-page-norm-sweep-r01.title':
+    '计划管理列表规范扫尾',
+  'pages.dashboard.updateLog.entries.plan-management-page-norm-sweep-r01.description':
+    '需求计划操作列只留详情与编辑，新建下拉补齐复制选中单据新建，删除文案统一；需求计算删除收口到功能区，执行计算仍在操作列。',
+  'pages.dashboard.updateLog.entries.sales-purchase-finance-page-norm-sweep-r01.title':
+    '销售采购财务列表规范扫尾',
+  'pages.dashboard.updateLog.entries.sales-purchase-finance-page-norm-sweep-r01.description':
+    '采购退货确认/撤回收口到功能区；销售订单变更操作列只留详情与编辑；销售退货、应付、付款、资金调拨补齐复制选中单据新建；删除按钮文案统一为「删除」。',
+  'pages.dashboard.updateLog.entries.purchase-receipt-remove-row-external-push-r01.title':
+    '采购入库去掉行内强制推送',
+  'pages.dashboard.updateLog.entries.purchase-receipt-remove-row-external-push-r01.description':
+    '列表与详情不再提供行内「推送/强制重推」；外推统一走功能区同步入口（手动推送目标设置），避免与 SyncPushHub 重复。',
+  'pages.dashboard.updateLog.entries.purchase-receipt-toolbar-push-r01.title':
+    '采购入库下推进功能区',
+  'pages.dashboard.updateLog.entries.purchase-receipt-toolbar-push-r01.description':
+    '采购入库单列表将「下推采购退货」「下推付款申请」从行操作收拢到功能区下推按钮，勾选一张已入库单后使用。',
+  'pages.dashboard.updateLog.entries.payment-application-list-settlement-type-r01.title':
+    '付款申请列表展示结算类型',
+  'pages.dashboard.updateLog.entries.payment-application-list-settlement-type-r01.description':
+    '付款申请列表在申请金额前列出结算类型（普通付款/预付款），与表单、详情口径一致。',
+  'pages.dashboard.updateLog.entries.approval-condition-default-branch-switch-r01.title':
+    '条件分支默认分支开关可正常开启',
+  'pages.dashboard.updateLog.entries.approval-condition-default-branch-switch-r01.description':
+    '修复审批流程设计器条件节点「默认分支」拨不动：改为按列表相对字段注册，开启后可预选且同节点仅一条默认。',
+  'pages.dashboard.updateLog.entries.submit-document-and-review-menu-r01.title':
+    '提交下拉可直接提交审核',
+  'pages.dashboard.updateLog.entries.submit-document-and-review-menu-r01.description':
+    '保存提交拆分页的「提交」下拉统一增加「直接提交审核」：先提交再送审合为一步；合一项由 uni-batch 真源生成，各单据列表只接 commit 与 submitReview。',
+  'pages.dashboard.updateLog.entries.payment-toolbar-confirm-unconfirm-r01.title':
+    '付款单功能区确认与撤回确认',
+  'pages.dashboard.updateLog.entries.payment-toolbar-confirm-unconfirm-r01.description':
+    '付款单列表将「确认付款」「撤回确认」提到功能区成对展示，交互对齐出入库确认/撤回，不必再进批量操作菜单。',
+  'pages.dashboard.updateLog.entries.purchase-receipt-receipt-time-save-r01.title':
+    '采购入库单入库日期可正确保存',
+  'pages.dashboard.updateLog.entries.purchase-receipt-receipt-time-save-r01.description':
+    '修复表单已填入库日期却未落库，导致批号物料确认入库报缺入库日期；确认过账在单据无日期时回落确认时刻。',
+  'pages.dashboard.updateLog.entries.purchase-receipt-submit-rowkey-r01.title':
+    '采购入库列表可正常提交与提交审核',
+  'pages.dashboard.updateLog.entries.purchase-receipt-submit-rowkey-r01.description':
+    '修复勾选后点提交提示「当前选中单据不可执行该操作」：工具区按复合行键解析单据 id；补齐提交审核能力门禁。',
+  'pages.dashboard.updateLog.entries.purchase-receipt-po-aux-qty-push-r01.title':
+    '采购入库下推带入副数量',
+  'pages.dashboard.updateLog.entries.purchase-receipt-po-aux-qty-push-r01.description':
+    '从采购订单创建或下推生成采购入库单时，明细副数量、副单位与行换算率随订单行带入；部分入库按主数量比例缩放副数量。',
+  'pages.dashboard.updateLog.entries.purchase-receipt-po-pull-order-code-desc-r01.title':
+    '从采购订单入库选单按日期与单号倒序',
+  'pages.dashboard.updateLog.entries.purchase-receipt-po-pull-order-code-desc-r01.description':
+    '「从采购订单创建采购入库单」取单默认先按单据日期倒序，同日再按采购订单号倒序，新单在前。',
+  'pages.dashboard.updateLog.entries.finance-voucher-awaiting-confirm-lifecycle-r01.title':
+    '收付款单审核通过后执行状态显示待确认',
+  'pages.dashboard.updateLog.entries.finance-voucher-awaiting-confirm-lifecycle-r01.description':
+    '审核已通过、尚未确认过账时，执行状态由「草稿」改为「待确认」，与工作台待办用语一致；待核销仍指确认后的金额核销。',
+  'pages.dashboard.updateLog.entries.payment-list-audit-phase-column-r01.title':
+    '付款单列表展示审核状态',
+  'pages.dashboard.updateLog.entries.payment-list-audit-phase-column-r01.description':
+    '提交只改审核态、执行状态仍为草稿；列表补「审核状态」列，提交后可见已提交，再提交审核或确认付款。',
+  'pages.dashboard.updateLog.entries.payment-manifest-audit-declare-r01.title':
+    '付款单可提交审核',
+  'pages.dashboard.updateLog.entries.payment-manifest-audit-declare-r01.description':
+    '轻财务 manifest.audit 补登付款单与付款退款实体，统一审核入口不再报「未声明为可审核」。',
+  'pages.dashboard.updateLog.entries.payment-list-row-actions-to-toolbar-r01.title':
+    '付款单列表删除与撤回改走功能区',
+  'pages.dashboard.updateLog.entries.payment-list-row-actions-to-toolbar-r01.description':
+    '操作列不再放确认、撤回确认、作废、删除；勾选后用提交/审核/删除与批量操作处理，行上保留详情、编辑及核销、退款入口。',
+  'pages.dashboard.updateLog.entries.payment-application-status-submitted-i18n-r01.title':
+    '付款申请状态「已提交」不再显示英文',
+  'pages.dashboard.updateLog.entries.payment-application-status-submitted-i18n-r01.description':
+    '列表与详情的状态徽章对 SUBMITTED 等英文码走单据状态标签映射，显示为「已提交」，与已批准、已付款等中文态一致。',
+  'pages.dashboard.updateLog.entries.purchase-order-default-currency-cny-r01.title':
+    '采购订单币种恢复默认人民币',
+  'pages.dashboard.updateLog.entries.purchase-order-default-currency-cny-r01.description':
+    '新建与取单灌表时币种、汇率按站点默认货币（缺省 CNY）写入；供应商未维护默认币种时不再清空为请选择。',
+  'pages.dashboard.updateLog.entries.purchase-tax-rate-default-13-r01.title':
+    '采购行未设税率时默认 13%',
+  'pages.dashboard.updateLog.entries.purchase-tax-rate-default-13-r01.description':
+    '采购订单选料、取单灌表时，价本与物料均无税率（含税率写为 0）会回落为 13%，不再出现税率为空的 0。',
+  'pages.dashboard.updateLog.entries.purchase-requisition-aux-quantity-persist-r01.title':
+    '采购申请副数量可保存',
+  'pages.dashboard.updateLog.entries.purchase-requisition-aux-quantity-persist-r01.description':
+    '新建与编辑采购申请时明细副数量、副单位与行换算率会正确落库，再次打开编辑也会回显。',
+  'pages.dashboard.updateLog.entries.pr-to-po-aux-quantity-handoff-r01.title':
+    '采购申请转订单带入副数量',
+  'pages.dashboard.updateLog.entries.pr-to-po-aux-quantity-handoff-r01.description':
+    '从采购申请创建采购订单时，申请行的副数量、副单位与行换算率会写入订单明细；采购订单保存也会提交副数量，避免表单有值却落库丢失。',
+  'pages.dashboard.updateLog.entries.outbound-batch-auto-allocate-fifo-r01.title':
+    '批号按可用量分摊生效',
+  'pages.dashboard.updateLog.entries.outbound-batch-auto-allocate-fifo-r01.description':
+    '批号选择弹窗点击「按可用量分摊」会按 FIFO 自动勾选足够批号并填入本次发料数量，不再仅在已勾选批号间重算导致无变化。',
+  'pages.dashboard.updateLog.entries.warehouse-batch-allocation-picker-unify-r01.title':
+    '出库批号选择统一为分摊选择器',
+  'pages.dashboard.updateLog.entries.warehouse-batch-allocation-picker-unify-r01.description':
+    '其它出库、借料、销售出库取单、外协发料、组装拆卸、线边备料确认、采购退货取单等批号选择，统一改为与确认出库相同的批号分摊选择器，可多批勾选并按批填写数量。',
+  'pages.dashboard.updateLog.entries.outbound-create-batch-allocation-picker-r01.title':
+    '出库新建批次号改为分摊选择',
+  'pages.dashboard.updateLog.entries.outbound-create-batch-allocation-picker-r01.description':
+    '销售出库、生产领料新建与编辑明细的批次号，与确认出库一致改为批号分摊选择器，可多批勾选并按批填写数量。',
+  'pages.dashboard.updateLog.entries.outbound-edit-reuse-create-modal-r01.title':
+    '出库单编辑与新建同一表单',
+  'pages.dashboard.updateLog.entries.outbound-edit-reuse-create-modal-r01.description':
+    '销售出库、生产领料编辑改为复用新建弹窗，字段与明细交互一致，避免原先精简编辑页与新建割裂；其它出库、借料仍用原编辑弹窗。',
+  'pages.dashboard.updateLog.entries.warehouse-inout-toolbar-confirm-withdraw-r01.title':
+    '出入库确认撤回统一进功能区',
+  'pages.dashboard.updateLog.entries.warehouse-inout-toolbar-confirm-withdraw-r01.description':
+    '出入库列表统一：确认出库/撤回出库、确认入库/撤回入库成对文案，由功能区集中操作；操作列只留详情、编辑及装箱绑定等专属入口。其它出入库同样对齐。',
+  'pages.dashboard.updateLog.entries.sales-delivery-row-withdraw-to-toolbar-r01.title':
+    '销售出库撤回改由功能区操作',
+  'pages.dashboard.updateLog.entries.sales-delivery-row-withdraw-to-toolbar-r01.description':
+    '销售出库专页操作列不再放确认出库、撤回、删除；与采购退货出库一样改由功能区集中操作，操作列只留详情、编辑和装箱绑定。',
+  'pages.dashboard.updateLog.entries.purchase-return-outbound-save-submit-audit-r01.title':
+    '采购退货出库补齐提交审核',
+  'pages.dashboard.updateLog.entries.purchase-return-outbound-save-submit-audit-r01.description':
+    '采购退货出库功能区按销售出库固定页标准补齐提交、审核与删除，详情抽屉可走审核流，确认退货仍须审核通过。',
+  'pages.dashboard.updateLog.entries.list-toolbar-delete-label-r01.title':
+    '列表删除按钮统一为删除',
+  'pages.dashboard.updateLog.entries.list-toolbar-delete-label-r01.description':
+    '列表功能区删除按钮统一显示「删除」，与行操作一致，不再使用「批量删除」。',
+  'pages.dashboard.updateLog.entries.demand-save-submit-audit-r01.title':
+    '需求计划保存提交审核拆分',
+  'pages.dashboard.updateLog.entries.demand-save-submit-audit-r01.description':
+    '需求计划保存仍是草稿，提交写成已提交，提交审核才进入待审核或免审已确认。下推需求计算不改名，须审核通过后才能下推。',
+  'pages.dashboard.updateLog.entries.sales-return-save-submit-audit-r01.title':
+    '销售退货保存提交审核拆分',
+  'pages.dashboard.updateLog.entries.sales-return-save-submit-audit-r01.description':
+    '销售退货保存仍是待退货草稿，提交写成已提交，提交审核才进入待审核或免审已通过。确认退货、撤回已退货不改名，须审核通过后才能确认退货。',
+  'pages.dashboard.updateLog.entries.sales-delivery-save-submit-audit-r01.title':
+    '销售出库保存提交审核拆分',
+  'pages.dashboard.updateLog.entries.sales-delivery-save-submit-audit-r01.description':
+    '销售出库保存仍是待出库草稿，提交写成已提交，提交审核才进入待审核或免审已通过。确认出库不改名，须审核通过后才能确认出库。出库 Hub 其它类型不加这套按钮。',
+  'pages.dashboard.updateLog.entries.shipment-notice-save-submit-audit-r01.title':
+    '发货通知保存提交审核拆分',
+  'pages.dashboard.updateLog.entries.shipment-notice-save-submit-audit-r01.description':
+    '发货通知保存仍是待发货草稿，提交写成已提交，提交审核才进入待审核或免审已审核。通知仓库、撤回通知不改名，须审核通过后才能通知仓库。',
+  'pages.dashboard.updateLog.entries.fund-transfer-save-submit-audit-r01.title':
+    '资金调拨保存提交审核拆分',
+  'pages.dashboard.updateLog.entries.fund-transfer-save-submit-audit-r01.description':
+    '资金调拨保存仍是草稿，提交写成已提交，提交审核才进入待审核或免审已审核。确认调拨、撤回确认、作废不变，须审核通过后才能确认调拨。',
+  'pages.dashboard.updateLog.entries.partner-statement-save-submit-audit-r01.title':
+    '往来对账保存提交审核拆分',
+  'pages.dashboard.updateLog.entries.partner-statement-save-submit-audit-r01.description':
+    '往来对账单保存仍是草稿，提交写成已提交，提交审核才进入待审核或免审已审核。审核通过仍内部确认为 Confirmed，审核立账、发送、异议不变。',
+  'pages.dashboard.updateLog.entries.payment-refund-save-submit-audit-r01.title':
+    '付款退款保存提交审核拆分',
+  'pages.dashboard.updateLog.entries.payment-refund-save-submit-audit-r01.description':
+    '付款退款保存仍是草稿，提交写成已提交，提交审核才进入待审核或免审已审核。确认退款、撤回确认、作废不变，须审核通过后才能确认退款。',
+  'pages.dashboard.updateLog.entries.payment-save-submit-audit-r01.title':
+    '付款单保存提交审核拆分',
+  'pages.dashboard.updateLog.entries.payment-save-submit-audit-r01.description':
+    '付款单保存仍是草稿，提交写成已提交，提交审核才进入待审核或免审已审核。确认付款、撤回确认、核销、退款、作废不变，须审核通过后才能确认付款。',
+  'pages.dashboard.updateLog.entries.notes-payable-save-submit-audit-r01.title':
+    '应付票据保存提交审核拆分',
+  'pages.dashboard.updateLog.entries.notes-payable-save-submit-audit-r01.description':
+    '应付票据保存仍是草稿，提交写成已提交，提交审核才进入待审核或免审已审核。兑付、拒付须审核通过。',
+  'pages.dashboard.updateLog.entries.uni-audit-withdraw-submitted-no-instance-r01.title':
+    '已提交未送审可正常撤销提交',
+  'pages.dashboard.updateLog.entries.uni-audit-withdraw-submitted-no-instance-r01.description':
+    '单据已提交但尚未提交审核时，撤销提交不再误报没有审批流程，可直接回到草稿。',
+  'pages.dashboard.updateLog.entries.other-expense-save-submit-audit-r01.title':
+    '其他费用支出保存提交审核拆分',
+  'pages.dashboard.updateLog.entries.other-expense-save-submit-audit-r01.description':
+    '其他费用支出保存仍是草稿，提交写成已提交，提交审核才进入待审核或免审已审核。确认过账、反确认、作废不变。',
+  'pages.dashboard.updateLog.entries.other-expense-application-save-submit-audit-r01.title':
+    '其他费用支出申请保存提交审核拆分',
+  'pages.dashboard.updateLog.entries.other-expense-application-save-submit-audit-r01.description':
+    '其他费用支出申请保存仍是草稿，提交写成已提交，提交审核才进入待审核或免审已审核。下推其他费用支出不变。',
+  'pages.dashboard.updateLog.entries.purchase-invoice-save-submit-audit-r01.title':
+    '采购发票保存提交审核拆分',
+  'pages.dashboard.updateLog.entries.purchase-invoice-save-submit-audit-r01.description':
+    '采购发票登记仍是草稿，提交写成已提交，提交审核才进入待审核或免审已审核。补发票号、作废、红冲不变。',
+  'pages.dashboard.updateLog.entries.equipment-repair-assign-r01.title':
+    '设备维修支持指派主维修人',
+  'pages.dashboard.updateLog.entries.equipment-repair-assign-r01.description':
+    '报修维修可指派维修并必选主维修人；手机维修台账增加「指派给我」；同一故障已有进行中维修单时须转派勿重复指派。',
+  'pages.dashboard.updateLog.entries.mobile-maintenance-executed-items-r01.title':
+    '手机端保养执行可勾选保养项',
+  'pages.dashboard.updateLog.entries.mobile-maintenance-executed-items-r01.description':
+    '从保养计划或设备进入手机端保养执行时，按所选保养方案加载保养项清单，可勾选完成并可选拍项照片后提交，与电脑端执行一致。',
+  'pages.dashboard.updateLog.entries.equipment-maintenance-cycle-type-first-r01.title':
+    '保养方案先选周期类型并区分设置',
+  'pages.dashboard.updateLog.entries.equipment-maintenance-cycle-type-first-r01.description':
+    '新建编辑保养方案时周期类型排在维护类型之前；按时间仍选日常/月度等日历档，按运行时长与按使用次数分别用小时阈值、次数阈值，不再套用日历维护类型。',
+  'pages.dashboard.updateLog.entries.equipment-maintenance-item-method-remark-r01.title':
+    '保养项支持快速新建并增加备注',
+  'pages.dashboard.updateLog.entries.equipment-maintenance-item-method-remark-r01.description':
+    '保养方案明细可快速新建保养项；保养项「要求」改为「方法」，新增文本备注，方案行与详情同步展示备注。',
+  'pages.dashboard.updateLog.entries.equipment-maintenance-type-period-r01.title':
+    '设备保养方案维护类型改为周期档',
+  'pages.dashboard.updateLog.entries.equipment-maintenance-type-period-r01.description':
+    '保养方案维护类型改为日常保养、月度、季度、半年度、年度；原小修/中修/大修已回填为月度/季度/年度。保养计划快照同步更新。',
+  'pages.dashboard.updateLog.entries.measuring-instrument-spot-check-bind-r01.title':
+    '计量器具支持绑定点检方案',
+  'pages.dashboard.updateLog.entries.measuring-instrument-spot-check-bind-r01.description':
+    '计量器具详情可绑定点检方案并跳转新建点检单；与设备台账共用同一编号，无需在设备管理重复建档。点检下拉中计量器具会标注「计量器具」。',
+  'pages.dashboard.updateLog.entries.mobile-doc-line-detail-fields-r01.title':
+    '手机端单据明细展示更完整',
+  'pages.dashboard.updateLog.entries.mobile-doc-line-detail-fields-r01.description':
+    '审批与采购申请、费用申请等详情的明细行改为分字段展示编码、规格、数量、交期、单价或金额、备注等必要信息，不再只显示名称与一行摘要。',
+  'pages.dashboard.updateLog.entries.payable-save-submit-audit-r01.title':
+    '应付单保存提交审核拆分',
+  'pages.dashboard.updateLog.entries.payable-save-submit-audit-r01.description':
+    '应付单列表按采购订单拆开保存、提交、提交审核；付款状态与合并付款、合并开票不变。采购退货冲减应付不走本套提交。',
+  'pages.dashboard.updateLog.entries.notes-receivable-save-submit-audit-r01.title':
+    '应收票据保存提交审核拆分',
+  'pages.dashboard.updateLog.entries.notes-receivable-save-submit-audit-r01.description':
+    '应收票据列表按采购订单拆开保存、提交、提交审核；背书、贴现、托收须审核通过后执行。应付票据未改。',
+  'pages.dashboard.updateLog.entries.other-income-save-submit-audit-r01.title':
+    '其他费用收入保存、提交与审核分开',
+  'pages.dashboard.updateLog.entries.other-income-save-submit-audit-r01.description':
+    '其他费用收入保存只落草稿，提交写成已提交，提交审核才进入待审核或免审已审核。确认过账仍须审核通过后才收款，反确认、作废不变。',
+  'pages.dashboard.updateLog.entries.sales-invoice-save-submit-audit-r01.title':
+    '销售发票保存、提交与审核分开',
+  'pages.dashboard.updateLog.entries.sales-invoice-save-submit-audit-r01.description':
+    '销售发票开具仍是草稿，提交写成已提交，提交审核才进入待审核或免审已审核。补发票号、作废、红冲不变。',
+  'pages.dashboard.updateLog.entries.receipt-refund-save-submit-audit-r01.title':
+    '收款退款保存、提交与审核分开',
+  'pages.dashboard.updateLog.entries.receipt-refund-save-submit-audit-r01.description':
+    '收款退款创建仍是草稿，提交写成已提交，提交审核才进入待审核或免审已审核。确认退款仍须审核通过后才过账，撤回确认、作废不变。付款退款未改。',
+  'pages.dashboard.updateLog.entries.receipt-save-submit-audit-r01.title':
+    '收款单保存、提交与审核分开',
+  'pages.dashboard.updateLog.entries.receipt-save-submit-audit-r01.description':
+    '收款单保存只落草稿，提交写成已提交，提交审核才进入待审核或免审已审核。确认收款仍须审核通过后才过账，撤回确认、核销、退款不变。',
+  'pages.dashboard.updateLog.entries.receivable-save-submit-audit-r01.title':
+    '应收账款保存、提交与审核分开',
+  'pages.dashboard.updateLog.entries.receivable-save-submit-audit-r01.description':
+    '应收账款保存只落草稿，提交写成已提交，提交审核才进入待审核或免审已审核。收款状态仍按未收款、部分收款、已结清。',
+  'pages.dashboard.updateLog.entries.empty-value-placeholder-dash-r01.title':
+    '空值占位统一为长横线',
+  'pages.dashboard.updateLog.entries.empty-value-placeholder-dash-r01.description':
+    '数量、金额、日期、单位、明细输入框和详情空值都使用同一种长横线。',
+  'pages.dashboard.updateLog.entries.material-select-chosen-name-code-r01.title':
+    '选中物料显示品名和编码',
+  'pages.dashboard.updateLog.entries.material-select-chosen-name-code-r01.description':
+    '物料下拉展开时显示编码和品名前缀。选定后输入框显示品名 - 编码。',
+  'pages.dashboard.updateLog.entries.document-line-attachment-nowrap-r01.title':
+    '行附件上传与物料附件同一行',
+  'pages.dashboard.updateLog.entries.document-line-attachment-nowrap-r01.description':
+    '明细行附件列略加宽，上传和物料附件保持同一行，不再折成两行。',
+  'pages.dashboard.updateLog.entries.purchase-requisition-stock-col-width-r01.title':
+    '采购申请总库存列少折行',
+  'pages.dashboard.updateLog.entries.purchase-requisition-stock-col-width-r01.description':
+    '采购申请明细的总库存列略加宽，各仓无在库结存尽量保持一行。',
+  'pages.dashboard.updateLog.entries.purchase-requisition-empty-dash-r01.title':
+    '采购申请明细空值横线统一',
+  'pages.dashboard.updateLog.entries.purchase-requisition-empty-dash-r01.description':
+    '采购申请明细未填时，总库存与规格、型号使用同一种长横线占位。',
+  'pages.dashboard.updateLog.entries.document-line-attachment-upload-on-row-r01.title':
+    '明细行上保留上传附件',
+  'pages.dashboard.updateLog.entries.document-line-attachment-upload-on-row-r01.description':
+    '请购、采购订单、采购入库、报价、销售订单、销售出库的明细行附件列保留上传按钮，旁边仍可打开物料附件。',
+  'pages.dashboard.updateLog.entries.list-toolbar-switch-align-r01.title':
+    '列表工具栏开关样式统一',
+  'pages.dashboard.updateLog.entries.list-toolbar-switch-align-r01.description':
+    '采购订单、销售订单、工单的高亮逾期，以及入库出库的显示金额，统一为开关在左、文案在右，尺寸和间距一致。',
+  'pages.dashboard.updateLog.entries.material-select-code-name-label-r01.title':
+    '物料下拉显示编码和品名',
+  'pages.dashboard.updateLog.entries.material-select-code-name-label-r01.description':
+    '选物料时，下拉选项和选中结果按「编码：编号 - 品名：名称」完整显示。',
+  'pages.dashboard.updateLog.entries.purchase-requisition-line-control-size-r01.title':
+    '采购申请明细控件统一为标准高度',
+  'pages.dashboard.updateLog.entries.purchase-requisition-line-control-size-r01.description':
+    '新建和编辑采购申请的明细行，物料、规格、型号、单价、供应商、到货日和备注与数量列使用同一标准控件高度，不再混用小尺寸。',
+  'pages.dashboard.updateLog.entries.arrival-warning-no-list-audit-r01.title':
+    '到货预警列表去掉提交和审核',
+  'pages.dashboard.updateLog.entries.arrival-warning-no-list-audit-r01.description':
+    '到货预警是预警列表，功能区只保留未关闭、逾期、临期汇总。延期仍从行上的填报延期进入。',
+  'pages.dashboard.updateLog.entries.demand-party-delete-label-r01.title':
+    '询价需方删除按钮改为删除',
+  'pages.dashboard.updateLog.entries.demand-party-delete-label-r01.description':
+    '询价需方列表功能区的删除按钮文案由批量删除改为删除。',
+  'pages.dashboard.updateLog.entries.arrival-delay-save-submit-audit-r01.title':
+    '到货延期在填报弹窗里保存或送审',
+  'pages.dashboard.updateLog.entries.arrival-delay-save-submit-audit-r01.description':
+    '填报延期弹窗保存仍是草稿，弹窗提交才送审。审核通过后仍生成采购变更单。到货预警列表不放提交和审核。',
+  'pages.dashboard.updateLog.entries.supplier-receipt-accounts-payment-pick-r01.title':
+    '供应商收款账户可多条，付款单可带出',
+  'pages.dashboard.updateLog.entries.supplier-receipt-accounts-payment-pick-r01.description':
+    '供应商基本信息可维护多条收款账户并指定一条默认。付款单选择供应商后，对方账户可从这些账户中选择并带出户名、开户行和账号。已保存的对方账户不会被覆盖。',
+  'pages.dashboard.updateLog.entries.approval-condition-default-branch-mobile-r01.title':
+    '手机审批同步预选默认分支',
+  'pages.dashboard.updateLog.entries.approval-condition-default-branch-mobile-r01.description':
+    '手机审批详情在条件分支配置了默认项时自动选中该分支，选项标为默认，仍可改选后再同意。',
+  'pages.dashboard.updateLog.entries.approval-condition-default-branch-r01.title':
+    '审批条件分支可设默认项',
+  'pages.dashboard.updateLog.entries.approval-condition-default-branch-r01.description':
+    '条件节点的上一节点人员或流程发起人分支可开启一条默认分支。流程走到该节点时自动选中默认项，仍可改选。未开启时不会默认走第一条。',
+  'pages.dashboard.updateLog.entries.payment-application-detail-line-width-r01.title':
+    '付款申请详情明细列宽拉开',
+  'pages.dashboard.updateLog.entries.payment-application-detail-line-width-r01.description':
+    '付款申请详情的来源单号、品名、规格、数量和金额按内容给足列宽，来源单号完整显示。列总宽超出抽屉时明细区横向滚动。',
+  'pages.dashboard.updateLog.entries.server-unavailable-copy-r01.title':
+    '服务不可用提示改为说明这次请求未完成',
+  'pages.dashboard.updateLog.entries.server-unavailable-copy-r01.description':
+    '接口返回暂时不可用时，提示改为「这次请求没有完成」，不再写成服务没有响应，也不再声称页面上已填写的内容还在。',
+  'pages.dashboard.updateLog.entries.document-line-dual-quantity-two-columns-r01.title':
+    '单据明细主数量与副数量分两列',
+  'pages.dashboard.updateLog.entries.document-line-dual-quantity-two-columns-r01.description':
+    '采购、销售、仓储等单据明细的主数量和副数量改为左右两列。没有副单位的物料也显示副数量列，该列不可录入。',
+  'pages.dashboard.updateLog.entries.receipt-notice-save-submit-audit-r01.title':
+    '收货通知单保存、提交与审核分开',
+  'pages.dashboard.updateLog.entries.receipt-notice-save-submit-audit-r01.description':
+    '收货通知单保存仍是待收货，提交写成已提交，提交审核才进入待审核或免审通过。通知仓库仍须审核通过。列表功能区按新建、下推、提交、审核、删除排列，新建下拉可复制选中单据。',
+  'pages.dashboard.updateLog.entries.purchase-receipt-save-submit-audit-r01.title':
+    '采购入库单保存、提交与审核分开',
+  'pages.dashboard.updateLog.entries.purchase-receipt-save-submit-audit-r01.description':
+    '采购入库单保存仍是待入库，提交写成已提交，提交审核才进入待审核或免审通过。确认入库仍须审核通过。列表功能区按新建、提交、审核、删除排列，新建下拉可复制选中单据。',
+  'pages.dashboard.updateLog.entries.dropdown-pinyin-initial-search-r01.title':
+    '下拉搜索支持拼音首字母',
+  'pages.dashboard.updateLog.entries.dropdown-pinyin-initial-search-r01.description':
+    '物料、客户、供应商、仓库、部门、人员等远程下拉可按汉语拼音首字母搜索。例如输入 xb 可找到名称首字母为 xb 的物料，规格和型号同样参与匹配。编码和中文原文搜索保持可用。',
+  'pages.dashboard.updateLog.entries.work-order-save-submit-audit-r01.title':
+    '工单保存、提交与审核分开',
+  'pages.dashboard.updateLog.entries.work-order-save-submit-audit-r01.description':
+    '工单保存仍是草稿，提交写成已提交，提交审核才进入待审核或免审通过。下达仍须审核通过。列表功能区按新建、下推、提交、审核、删除排列，新建下拉可复制选中单据。',
+  'pages.dashboard.updateLog.entries.purchase-return-save-submit-audit-r01.title':
+    '采购退货单保存、提交与审核分开',
+  'pages.dashboard.updateLog.entries.purchase-return-save-submit-audit-r01.description':
+    '采购退货单保存仍是待退货，提交写成已提交，提交审核才进入待审核或免审通过。确认退货仍须审核通过。列表功能区按新建、提交、审核、删除排列，新建下拉可复制选中单据。',
+  'pages.dashboard.updateLog.entries.purchase-order-change-save-submit-audit-r01.title':
+    '采购变更单保存、提交与审核分开',
+  'pages.dashboard.updateLog.entries.purchase-order-change-save-submit-audit-r01.description':
+    '采购变更单保存只落草稿，提交写成已提交，提交审核才进入待审核或免审通过。生效仍按原规则。列表功能区按新建、提交、审核、删除排列，新建下拉可复制选中单据。',
+  'pages.dashboard.updateLog.entries.payment-application-save-submit-audit-r01.title':
+    '付款申请保存、提交与审核分开',
+  'pages.dashboard.updateLog.entries.payment-application-save-submit-audit-r01.description':
+    '付款申请保存只落草稿，提交写成已提交，提交审核才进入待审核或免审通过。下推付款仍须已批准且有余额。列表功能区按新建、下推、提交、审核、删除排列，新建下拉可复制选中单据。',
+  'pages.dashboard.updateLog.entries.purchase-requisition-delete-label-r01.title':
+    '采购申请功能区删除按钮改称删除',
+  'pages.dashboard.updateLog.entries.purchase-requisition-delete-label-r01.description':
+    '采购申请列表功能区的删除按钮由批量删除改为删除。',
+  'pages.dashboard.updateLog.entries.purchase-inquiry-save-submit-audit-r01.title':
+    '采购询价保存、提交与审核分开',
+  'pages.dashboard.updateLog.entries.purchase-inquiry-save-submit-audit-r01.description':
+    '采购询价保存只落草稿，提交写成已提交，提交审核才进入待审核或免审通过。发布、截止和比价仍按原规则。列表功能区按新建、下推、提交、审核、删除排列，新建下拉可复制选中单据。',
+  'pages.dashboard.updateLog.entries.purchase-requisition-save-submit-audit-r01.title':
+    '采购申请保存、提交与审核分开',
+  'pages.dashboard.updateLog.entries.purchase-requisition-save-submit-audit-r01.description':
+    '采购申请保存只落草稿，提交写成已提交，提交审核才进入待审核或免审通过。列表功能区按新建、下推、提交、审核、删除排列，新建下拉可复制选中单据。',
+  'pages.dashboard.updateLog.entries.sales-contract-save-submit-audit-r01.title':
+    '销售合同保存、提交与审核分开',
+  'pages.dashboard.updateLog.entries.sales-contract-save-submit-audit-r01.description':
+    '销售合同保存只落草稿，提交写成已提交，提交审核才进入待审核或免审生效。列表功能区按新建、下推、提交、审核、删除排列，新建下拉可复制选中单据。',
+  'pages.dashboard.updateLog.entries.purchase-order-copy-selected-create-r01.title':
+    '采购订单可复制选中单据新建',
+  'pages.dashboard.updateLog.entries.purchase-order-copy-selected-create-r01.description':
+    '新建下拉底部固定提供复制选中单据新建。选中一张采购订单后，按该单内容打开新草稿，单号重新生成，不带原单的执行进度和来源关联。',
+  'pages.dashboard.updateLog.entries.unitable-false-horizontal-scroll-r01.title':
+    '列表列宽够用时不再出现横向滚动条',
+  'pages.dashboard.updateLog.entries.unitable-false-horizontal-scroll-r01.description':
+    '纵向滚动条按表格实际占位计算。列宽已经放得下时，不再因少算几像素而多出一条横向滚动条。',
+  'pages.dashboard.updateLog.entries.purchase-order-push-beside-create-r01.title':
+    '采购订单下推紧挨新建',
+  'pages.dashboard.updateLog.entries.purchase-order-push-beside-create-r01.description':
+    '采购订单列表功能区把下推放到新建右侧。提交、审核、删除仍跟在后面。',
+  'pages.dashboard.updateLog.entries.purchase-order-new-shortcut-hover-r01.title':
+    '新建按钮的 Alt+N 改为悬停显示',
+  'pages.dashboard.updateLog.entries.purchase-order-new-shortcut-hover-r01.description':
+    '带下拉的新建按钮不再把 Alt+N 写在按钮文字上，鼠标悬停时提示「按 Alt+N 即可新建」。',
+  'pages.dashboard.updateLog.entries.purchase-order-toolbar-audit-r01.title':
+    '采购订单提交审核删除下推改到功能区',
+  'pages.dashboard.updateLog.entries.purchase-order-toolbar-audit-r01.description':
+    '采购订单列表功能区按选中行提供新建、提交、审核、删除、下推。提交含撤销提交和提交审核，审核含撤回审核和反审核。订单视图操作列只保留详情和编辑。',
+  'pages.dashboard.updateLog.entries.purchase-order-save-submit-split-r01.title':
+    '采购订单保存与提交分开',
+  'pages.dashboard.updateLog.entries.purchase-order-save-submit-split-r01.description':
+    '采购订单新建页：保存（Ctrl+S）只写草稿，提交写成已提交且不进入审核。列表与详情在已提交后显示提交审核；撤销提交回到草稿，撤回审核回到已提交，反审核回到草稿。其它单据仍按原流程。',
+  'pages.dashboard.updateLog.entries.warehouse-doc-line-bulk-edit-push-r01.title':
+    '仓储单据编辑与下推改为整批写明细',
+  'pages.dashboard.updateLog.entries.warehouse-doc-line-bulk-edit-push-r01.description':
+    '采购入库、其他入库、销售退货、采购退货、还料、半成品入库的编辑重建，以及工单领料、补料下推、快速领料、批量领料，改为一次读取物料、单位和仓库后再整批写入。确认时拆出的单行，以及成品、半成品快速入库，仍按一行写入。',
+  'pages.dashboard.updateLog.entries.warehouse-doc-line-bulk-save-r01.title':
+    '仓储单据保存改为整批写入明细',
+  'pages.dashboard.updateLog.entries.warehouse-doc-line-bulk-save-r01.description':
+    '采购入库、其他入出库、成品入库、半成品入库、生产领料、生产退料、销售退货、采购退货、借料还料的新建明细改为一次读取物料和单位，再整批写入。行数变多时不再逐行查库。',
+  'pages.dashboard.updateLog.entries.sales-delivery-create-bulk-lines-r01.title':
+    '新建销售出库保存不再逐行查库',
+  'pages.dashboard.updateLog.entries.sales-delivery-create-bulk-lines-r01.description':
+    '新建销售出库单改为一次读取物料和仓储参数，明细整批写入。行数变多时不再把保存拖过处理时限。',
   'pages.dashboard.updateLog.entries.approval-node-overview-edge-order-r01.title':
     '审核节点执行记录按设计连线排序',
   'pages.dashboard.updateLog.entries.approval-node-overview-edge-order-r01.description':
@@ -35742,6 +36678,14 @@ export default {
     '物料默认供应商纳入字段权限',
   'pages.dashboard.updateLog.entries.material-default-supplier-field-perm-r01.description':
     '角色权限「字段权限」可为 master-data:material 配置默认供应商为隐藏或脱敏；物料基本信息与默认值页不再展示，接口读写的 source_config 与 defaults 同步收敛。',
+  'pages.dashboard.updateLog.entries.equipment-today-tasks-and-maint-notify-r01.title':
+    '设备今日待完成与定期保养消息提醒',
+  'pages.dashboard.updateLog.entries.equipment-today-tasks-and-maint-notify-r01.description':
+    '设备中心与手机「今日待完成」聚合点检、保养计划/提醒、指派维修与未关故障；保养提醒任务在到期前/当日推送站内信，负责人与业务配置通知人可接收。',
+  'pages.dashboard.updateLog.entries.equipment-repair-start-end-times-r01.title':
+    '设备维修开始与结束时间全端展示',
+  'pages.dashboard.updateLog.entries.equipment-repair-start-end-times-r01.description':
+    '维修台账列表补列维修开始时间；手机维修详情与列表卡片展示开始维修、结束维修时间，与指派及完修落库字段一致。',
   'pages.dashboard.updateLog.entries.equipment-repair-three-timestamps-r01.title':
     '设备维修记录建单到场完修三时点',
   'pages.dashboard.updateLog.entries.equipment-repair-three-timestamps-r01.description':
@@ -38109,6 +39053,18 @@ export default {
     '高温补贴更名为各项补贴',
   'pages.dashboard.updateLog.entries.haoligo-payroll-heat-subsidy-rename-r01.description':
     '工资基础架构与工资结算中原「高温补贴」列统一改称「各项补贴」；字段与联动逻辑不变。',
+  'pages.dashboard.updateLog.entries.haoligo-equipment-acceptance-history-trial-flow-date-r01.title':
+    '新设备验收单历史轮次显示试流日期',
+  'pages.dashboard.updateLog.entries.haoligo-equipment-acceptance-history-trial-flow-date-r01.description':
+    '历史轮次展示提交车间试产时的试流日期，便于对照各轮试产时间。',
+  'pages.dashboard.updateLog.entries.haoligo-horizontal-injection-output-mold-invalid-badge-r01.title':
+    '卧式注塑机产出单校验模具台账',
+  'pages.dashboard.updateLog.entries.haoligo-horizontal-injection-output-mold-invalid-badge-r01.description':
+    '列表模具号与模具台账比对，台账中查不到时在模具号旁显示「模具号有误」徽章。',
+  'pages.dashboard.updateLog.entries.haoligo-horizontal-injection-output-fuzzy-search-r01.title':
+    '卧式注塑机产出单模糊搜索生效',
+  'pages.dashboard.updateLog.entries.haoligo-horizontal-injection-output-fuzzy-search-r01.description':
+    '列表请求改为从 UniTable 搜索参数读取 keyword，修复模糊搜索未传到后端、结果不收缩的问题。',
   'pages.dashboard.updateLog.entries.haoligo-horizontal-injection-output-material-flex-v9.title':
     '卧式注塑机产出单加宽物料名称列',
   'pages.dashboard.updateLog.entries.haoligo-horizontal-injection-output-material-flex-v9.description':
@@ -45730,9 +46686,7 @@ export default {
   'field.customField.typeAssociatedObjectDesc': '相当于 XLOOKUP：用当前表字段值到关联表匹配，并回填指定列（通常为记录 ID）。',
   'field.customField.sourceField': '源字段',
   'field.customField.sourceFieldPlaceholder': '请选择当前表单的源字段',
-  'field.customField.sourceFieldExtra':
-    '用该字段的值到关联表匹配（XLOOKUP）。可从清单选择，也可搜索输入表单字段名（如 materialId）追加清单外外键。留空则下拉选择关联记录',
-  'field.customField.sourceFieldCustomFkLabel': '自定义源字段',
+  'field.customField.sourceFieldExtra': '用该字段的值到关联表匹配（XLOOKUP）；留空则下拉选择关联记录',
   'field.customField.sourceFieldSystemTag': '系统',
   'field.customField.sourceFieldCustomTag': '自定义',
   'field.customField.matchField': '匹配字段',
@@ -46884,6 +47838,7 @@ export default {
   'pages.approval.submitInitiatorPlaceholder': '选择{{entity}}审批人',
   'pages.approval.submitInitiatorBranchRequired': '请为「{{label}}」选择分支',
   'pages.approval.submitInitiatorBranchPlaceholder': '选择后续分支',
+  'pages.approval.branchDefaultMark': '默认',
   'pages.approval.designer.routeMode': '分支触发方式',
   'pages.approval.designer.routeModeRequired': '请选择分支触发方式',
   'pages.approval.designer.routeModePreviousApprover': '上一节点人员',
@@ -46891,6 +47846,8 @@ export default {
   'pages.approval.designer.routeModeFormula': '按字段公式',
   'pages.approval.designer.branchList': '分支名称',
   'pages.approval.designer.branchNameRequired': '请填写分支名称',
+  'pages.approval.designer.branchDefault': '默认分支',
+  'pages.approval.designer.branchDefaultHint': '开启后，流程走到此节点时自动选中该分支，仍可改选',
   'pages.approval.designer.conditionElseBranch': '其余分支（未命中时走此出边）',
   'pages.approval.designer.fieldRequired': '请选择比较字段',
   'pages.approval.designer.valueRequired': '请填写比较数值',
@@ -46939,6 +47896,11 @@ export default {
   'pages.approval.designer.edgeDeleted': '连线已删除',
   'pages.approval.designer.cannotDeleteStartEnd': '开始节点和结束节点不可删除',
   'pages.approval.designer.allowEditDuringApproval': '审核中允许修改单据',
+  'pages.approval.designer.editableFieldsUseAll': '全部默认可编辑字段',
+  'pages.approval.designer.editableFields': '审核时可填字段',
+  'pages.approval.designer.editableFieldsRequired': '请至少选择一项可填字段，或勾选全部',
+  'pages.approval.designer.editableFieldsModalTip':
+    '仅控制审核弹窗内可填字段，可不选；未选时审批人仍可按「允许修改单据」直接编辑单据',
   'pages.approval.designer.refreshContextOnEdit': '改单后刷新条件上下文',
   'pages.approval.designer.allowTransfer': '允许转交',
   'pages.approval.designer.allowAddSign': '允许加签',
@@ -46962,7 +47924,7 @@ export default {
   'pages.approval.designer.addConditionRule': '添加条件',
   'pages.approval.designer.branchName': '分支名称',
   'pages.approval.designer.publishDraft': '发布流程',
-  'pages.approval.designer.publishSuccess': '流程已发布',
+  'pages.approval.designer.publishSuccess': '流程已保存并发布',
   'pages.approval.designer.publishFailed': '发布失败',
 
   // 系统参数配置翻译
@@ -47383,6 +48345,16 @@ export default {
   'app.kuaizhizao.salesForecast.enterForecastCode': '请输入预测编号',
   'app.kuaizhizao.salesForecast.enterForecastName': '请输入预测名称',
   'app.kuaizhizao.salesForecast.create': '新建销售预测',
+  'app.kuaizhizao.salesForecast.copySelectedCreate': '复制选中单据新建',
+  'app.kuaizhizao.salesForecast.selectOneToCopy': '请先选中一条销售预测再复制新建',
+  'app.kuaizhizao.salesForecast.loadForecastFailed': '加载销售预测失败',
+  'app.kuaizhizao.salesForecast.committed': '销售预测已提交',
+  'app.kuaizhizao.salesForecast.commitFailed': '提交销售预测失败',
+  'app.kuaizhizao.salesForecast.toolbar.withdrawSubmit': '撤销提交',
+  'app.kuaizhizao.salesForecast.toolbar.submitReview': '提交审核',
+  'app.kuaizhizao.salesForecast.toolbar.submitReviewNotAllowed': '请先提交销售预测，再提交审核',
+  'app.kuaizhizao.salesForecast.toolbar.withdrawReview': '撤回审核',
+  'app.kuaizhizao.salesForecast.toolbar.revoke': '反审核',
   'app.kuaizhizao.salesForecast.draftSaved': '草稿已保存',
   'app.kuaizhizao.salesForecast.syncTip': '已自动触发关联需求刷新',
   'app.kuaizhizao.salesForecast.statTodayNew': '今日新增',
@@ -47488,6 +48460,8 @@ export default {
   // Demand Management
   'app.kuaizhizao.demandManagement.title': '需求管理',
   'app.kuaizhizao.demandManagement.createPlan': '新建需求计划',
+  'app.kuaizhizao.demandManagement.copySelectedCreate': '复制选中单据新建',
+  'app.kuaizhizao.demandManagement.selectToCopy': '请选中一张需求计划',
   'app.kuaizhizao.demandManagement.entityName': '需求',
   'app.kuaizhizao.demandManagement.colDemandPrimary': '需求名称 / 编号',
   'app.kuaizhizao.demandManagement.demandCode': '需求编号',
@@ -47529,6 +48503,11 @@ export default {
   'app.kuaizhizao.demandManagement.startDateRequired': '请选择开始日期',
   'app.kuaizhizao.demandManagement.planCreated': '计划创建成功',
   'app.kuaizhizao.demandManagement.submitFailed': '提交失败',
+  'app.kuaizhizao.demandManagement.toolbar.withdrawSubmit': '撤销提交',
+  'app.kuaizhizao.demandManagement.toolbar.submitReview': '提交审核',
+  'app.kuaizhizao.demandManagement.toolbar.submitReviewNotAllowed': '所选需求计划不能提交审核',
+  'app.kuaizhizao.demandManagement.toolbar.withdrawReview': '撤回审核',
+  'app.kuaizhizao.demandManagement.toolbar.revoke': '反审核',
   'app.kuaizhizao.demandManagement.detailFailed': '获取需求详情失败',
   'app.kuaizhizao.demandManagement.updated': '需求更新成功',
   'app.kuaizhizao.demandManagement.recalcHistoryFailed': '获取重算历史失败',
@@ -47606,6 +48585,8 @@ export default {
   'app.kuaizhizao.salesReturn.totalAmount': '总金额',
   'app.kuaizhizao.salesReturn.title': '销售退货',
   'app.kuaizhizao.salesReturn.create': '新建销售退货单',
+  'app.kuaizhizao.salesReturn.copySelectedCreate': '复制选中单据新建',
+  'app.kuaizhizao.salesReturn.selectToCopy': '请选中一张销售退货单',
   'app.kuaizhizao.salesReturn.colCustomerReturnCode': '客户 / 退货单号',
   'app.kuaizhizao.salesReturn.colReturnCode': '退货单编号',
   'app.kuaizhizao.salesReturn.colSalesDeliveryCode': '销售出库单编号',
@@ -47614,6 +48595,7 @@ export default {
   'app.kuaizhizao.salesReturn.colWarehouse': '仓库',
   'app.kuaizhizao.salesReturn.colLifecycle': '执行状态',
   'app.kuaizhizao.salesReturn.confirmReturn': '确认退货',
+  'app.kuaizhizao.salesReturn.withdrawReturn': '撤回退货',
   'app.kuaizhizao.salesReturn.withdrawConfirm': '撤回确认',
   'app.kuaizhizao.salesReturn.batchConfirm': '批量确认退货',
   'app.kuaizhizao.salesReturn.batchWithdraw': '批量撤回确认',
@@ -47637,6 +48619,12 @@ export default {
   'app.kuaizhizao.salesReturn.entityName': '销售退货单',
   'app.kuaizhizao.salesReturn.submitConfirmAudit': '确定要提交此销售退货单吗？提交后将进入审核流程。',
   'app.kuaizhizao.salesReturn.submitConfirmAuto': '确定要提交此销售退货单吗？提交后将自动通过审核。',
+  'app.kuaizhizao.salesReturn.toolbar.withdrawSubmit': '撤销提交',
+  'app.kuaizhizao.salesReturn.toolbar.submitReview': '提交审核',
+  'app.kuaizhizao.salesReturn.toolbar.submitReviewNotAllowed': '所选销售退货单不能提交审核',
+  'app.kuaizhizao.salesReturn.toolbar.withdrawReview': '撤回审核',
+  'app.kuaizhizao.salesReturn.toolbar.revoke': '反审核',
+  'app.kuaizhizao.salesReturn.committed': '已提交',
   'app.kuaizhizao.salesReturn.basicInfo': '基本信息',
   'app.kuaizhizao.salesReturn.itemsInfo': '明细信息',
   'app.kuaizhizao.salesReturn.operationHistory': '操作记录',
@@ -47747,10 +48735,18 @@ export default {
   'app.kuaizhizao.salesReturn.totalQuantity': '总数量',
   'app.kuaizhizao.purchaseReturn.title': '采购退货单',
   'app.kuaizhizao.purchaseReturn.entityName': '采购退货单',
+  'app.kuaizhizao.purchaseReturn.committed': '已提交',
+  'app.kuaizhizao.purchaseReturn.copySelectedCreate': '复制选中单据新建',
+  'app.kuaizhizao.purchaseReturn.selectToCopy': '请选中一张采购退货单',
+  'app.kuaizhizao.purchaseReturn.toolbar.withdrawSubmit': '撤销提交',
+  'app.kuaizhizao.purchaseReturn.toolbar.submitReview': '提交审核',
+  'app.kuaizhizao.purchaseReturn.toolbar.submitReviewNotAllowed': '仅已提交的采购退货单可提交审核',
+  'app.kuaizhizao.purchaseReturn.toolbar.withdrawReview': '撤回审核',
+  'app.kuaizhizao.purchaseReturn.toolbar.revoke': '反审核',
   'app.kuaizhizao.purchaseReturn.submitConfirmAudit': '确定要提交此采购退货单吗？提交后将进入审核流程。',
   'app.kuaizhizao.purchaseReturn.submitConfirmAuto': '确定要提交此采购退货单吗？提交后将自动通过审核。',
   'app.kuaizhizao.purchaseReturn.create': '新建采购退货单',
-  'app.kuaizhizao.purchaseReturn.createTitle': '新增采购退货单',
+  'app.kuaizhizao.purchaseReturn.createTitle': '新建采购退货单',
   'app.kuaizhizao.purchaseReturn.editTitle': '编辑采购退货单',
   'app.kuaizhizao.purchaseReturn.detailTitle': '采购退货单详情{{suffix}}',
   'app.kuaizhizao.purchaseReturn.colSupplierReturnCode': '供应商 / 退货单号',
@@ -47776,6 +48772,7 @@ export default {
   'app.kuaizhizao.purchaseReturn.totalQuantity': '总数量',
   'app.kuaizhizao.purchaseReturn.totalAmount': '总金额',
   'app.kuaizhizao.purchaseReturn.confirmReturn': '确认退货',
+  'app.kuaizhizao.purchaseReturn.withdrawReturn': '撤回退货',
   'app.kuaizhizao.purchaseReturn.withdrawConfirm': '撤回确认',
   'app.kuaizhizao.purchaseReturn.batchConfirm': '批量确认退货',
   'app.kuaizhizao.purchaseReturn.batchWithdraw': '批量撤回确认',
@@ -48553,6 +49550,15 @@ export default {
   'app.kuaicaiwu.notes.batchDeleteConfirm':
     '确定删除选中的 {{count}} 张票据吗？仅持有/已开出且未被后续业务占用的票据可删除，不满足条件的记录会由后端拒绝。',
   'app.kuaicaiwu.notes.create': '新建票据',
+  'app.kuaicaiwu.notes.createReceivable': '新建应收票据',
+  'app.kuaicaiwu.notes.createPayable': '新建应付票据',
+  'app.kuaicaiwu.notes.col.bizStatus': '票据状态',
+  'app.kuaicaiwu.notes.toolbar.withdrawSubmit': '撤销提交',
+  'app.kuaicaiwu.notes.toolbar.submitReview': '提交审核',
+  'app.kuaicaiwu.notes.toolbar.submitReviewNotAllowed': '请先提交，再提交审核',
+  'app.kuaicaiwu.notes.toolbar.withdrawReview': '撤回审核',
+  'app.kuaicaiwu.notes.toolbar.revoke': '反审核',
+  'app.kuaicaiwu.notes.batchDeleteNoneDeletable': '所选票据均不可删除（仅草稿或已驳回可删）',
   'app.kuaicaiwu.notes.edit': '编辑票据',
   'app.kuaicaiwu.notes.field.acceptingBank': '承兑行',
   'app.kuaicaiwu.notes.field.acceptor': '承兑人',
@@ -50106,6 +51112,7 @@ export default {
   'components.themeEditor.tabBg.title': '页签背景',
   'components.uniAudit.colAuditStatus': '审核状态',
   'components.uniAudit.phaseDraft': '草稿',
+  'components.uniAudit.phaseSubmitted': '已提交',
   'components.uniAudit.phasePending': '待审核',
   'components.uniAudit.phasePendingMine': '待我审核',
   'components.uniAudit.youAudited': '您已审核',
@@ -50123,9 +51130,11 @@ export default {
   'components.uniAudit.notNodeAssigneeWithNames':
     '当前节点待办人为：{{names}}，您无权在此节点审核或驳回',
   'components.uniAudit.branchDecisionHint': '请先选择后续走向，再点击审核',
+  'components.uniAudit.branchDecisionDefaultHint': '已按默认分支选中，可改选后再审核',
   'components.uniAudit.branchDecisionRequired': '请先选择「{{label}}」后再审核',
   'components.uniAudit.branchDecisionYes': '是：{{name}}',
   'components.uniAudit.branchDecisionNo': '否：{{name}}',
+  'components.uniAudit.inlineEditableTitle': '审核时填写',
   'components.uniAudit.approveAction': '审核',
   'components.uniAudit.rejectAction': '驳回',
   'components.uniAudit.rejectTargetHint': '请选择驳回落点',

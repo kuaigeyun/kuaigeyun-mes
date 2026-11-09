@@ -74,7 +74,13 @@ import {
   loadBatchOptionsByMaterialId,
   type InventoryPickOption,
 } from './outboundConfirmInventoryOptions';
-import { isValidOutboundBatchAllocations } from './outboundBatchAllocation';
+import OutboundBatchAllocationField from './OutboundBatchAllocationField';
+import {
+  allocateBatchQuantitiesFifo,
+  isValidOutboundBatchAllocations,
+  lineBatchAllocationsFromRow,
+  type OutboundBatchAllocation,
+} from './outboundBatchAllocation';
 import { SerialNumbersImportTrigger } from '../../../../../components/serial-numbers-import';
 import {
   materialSerialApi,
@@ -85,6 +91,7 @@ type SoLineTracking = {
   location_id?: number;
   location_code?: string;
   batch_number?: string;
+  batch_allocations?: OutboundBatchAllocation[];
   serial_numbers?: string[];
 };
 
@@ -225,6 +232,7 @@ const OutboundSalesOrderPullEntryPage: React.FC = () => {
                     location_id: undefined,
                     location_code: undefined,
                     batch_number: undefined,
+                    batch_allocations: [],
                   },
                 }));
                 void ensureBatchOptionsForSoLine(soId, Number(it.material_id ?? 0), whId);
@@ -266,7 +274,7 @@ const OutboundSalesOrderPullEntryPage: React.FC = () => {
       {
         title: t('app.kuaizhizao.warehouseOutbound.col.batchNo'),
         key: 'batch',
-        width: 140,
+        width: 260,
         render: (_: unknown, it: SalesOrderItem) => {
           if (it.id == null) return null;
           const soId = it.id;
@@ -275,29 +283,42 @@ const OutboundSalesOrderPullEntryPage: React.FC = () => {
           const whId = lineWh[soId];
           const opts = batchOptionsBySoItemId[soId] ?? [];
           const tr = lineTracking[soId] ?? {};
+          const qty = Number(quantities[soId] ?? 0);
+          const allocs = lineBatchAllocationsFromRow(
+            {
+              batch_allocations: tr.batch_allocations,
+              batch_number: tr.batch_number,
+            },
+            qty,
+          );
+          const materialLabel = [it.material_code, it.material_name].filter(Boolean).join(' - ');
           return (
-            <Select
-              size="small"
-              style={{ width: 128 }}
-              showSearch
-              optionFilterProp="label"
-              loading={batchLoadingSoItemId === soId}
-              placeholder={t('app.kuaizhizao.warehouseOutbound.field.selectBatch')}
-              options={opts}
-              value={tr.batch_number || undefined}
-              disabled={!(whId > 0)}
-              onOpenChange={(open) => {
-                if (open && whId > 0) {
+            <span
+              onClick={() => {
+                if (whId > 0 && !(opts.length > 0)) {
                   void ensureBatchOptionsForSoLine(soId, Number(it.material_id ?? 0), whId);
                 }
               }}
-              onChange={(v) => {
-                setLineTracking((prev) => ({
-                  ...prev,
-                  [soId]: { ...prev[soId], batch_number: v ? String(v) : undefined },
-                }));
-              }}
-            />
+            >
+              <OutboundBatchAllocationField
+                value={allocs}
+                onChange={(next) => {
+                  setLineTracking((prev) => ({
+                    ...prev,
+                    [soId]: {
+                      ...prev[soId],
+                      batch_allocations: next,
+                      batch_number: next.length === 1 ? next[0].batchNo : undefined,
+                    },
+                  }));
+                }}
+                options={opts}
+                totalQuantity={qty}
+                loading={batchLoadingSoItemId === soId}
+                disabled={!(whId > 0)}
+                materialLabel={materialLabel}
+              />
+            </span>
           );
         },
       },
@@ -565,25 +586,20 @@ const OutboundSalesOrderPullEntryPage: React.FC = () => {
       }
       const meta = lineMaterialMeta[it.id];
       if (isMaterialBatchEntryEnabled(trackingFlags, meta?.batchManaged)) {
-        const batchStr = String(tr.batch_number ?? '').trim();
         const opts = batchOptionsBySoItemId[it.id] ?? [];
-        if (!batchStr) {
+        const allocs = lineBatchAllocationsFromRow(
+          {
+            batch_allocations: tr.batch_allocations,
+            batch_number: tr.batch_number,
+          },
+          qty,
+        );
+        if (!isValidOutboundBatchAllocations(allocs, opts, qty)) {
           messageApi.error(
             t('app.kuaizhizao.warehouseOutbound.confirm.batchAllocationRequired', {
               material: materialLabel,
               qty,
               batches: opts.map((o) => o.value).join('、') || '—',
-            }),
-          );
-          return;
-        }
-        if (opts.length && !isValidOutboundBatchAllocations([{ batchNo: batchStr, quantity: qty }], opts, qty)) {
-          messageApi.error(
-            t('app.kuaizhizao.warehouseOutbound.confirm.batchNotInStock', {
-              material: materialLabel,
-              warehouse:
-                warehouseOptions.find((o) => o.value === wh)?.name ||
-                t('app.kuaizhizao.warehouseOutbound.field.selectWarehouse'),
             }),
           );
           return;
@@ -634,15 +650,30 @@ const OutboundSalesOrderPullEntryPage: React.FC = () => {
           const whName = warehouseOptions.find((o) => o.value === wh)?.name ?? '';
           const tr = lineTracking[soItemId] ?? {};
           const serials = (tr.serial_numbers ?? []).map((s) => String(s).trim()).filter(Boolean);
-          return {
+          const lineQty = Number(deliveryQuantities[soItemId] ?? 0);
+          const allocs = lineBatchAllocationsFromRow(
+            {
+              batch_allocations: tr.batch_allocations,
+              batch_number: tr.batch_number,
+            },
+            lineQty,
+          );
+          const payload: Record<string, unknown> = {
             id: Number(row.id),
             warehouse_id: wh,
             warehouse_name: whName,
             location_id: tr.location_id != null && tr.location_id > 0 ? tr.location_id : undefined,
             location_code: String(tr.location_code ?? '').trim() || undefined,
-            batch_number: String(tr.batch_number ?? '').trim() || undefined,
             serial_numbers: serials.length ? serials : undefined,
           };
+          if (allocs.length) {
+            payload.batch_allocations = allocs.map((a) => ({
+              batch_number: a.batchNo,
+              quantity: a.quantity,
+            }));
+            if (allocs.length === 1) payload.batch_number = allocs[0].batchNo;
+          }
+          return payload;
         })
         .filter(Boolean);
 

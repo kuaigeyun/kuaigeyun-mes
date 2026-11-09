@@ -485,17 +485,6 @@ const BankAccountsPage: React.FC = () => {
               setModalVisible(true);
             }}
           />,
-          <Popconfirm
-            key="del"
-            title={t(`${BA}.confirmDelete`)}
-            onConfirm={async () => {
-              await bankAccountService.delete(record.id);
-              messageApi.success(t('common.deleteSuccess'));
-    actionRef.current?.reload();
-            }}
-          >
-            <Button type="link" size="small" {...rowActionKind('delete')} />
-          </Popconfirm>,
         ];
       },
     },
@@ -653,6 +642,7 @@ const BankAccountsPage: React.FC = () => {
         createButtonText={t(`${BA}.createButton`)}
         onCreate={() => { setEditing(null); setModalVisible(true); }}
         showDeleteButton
+        deleteButtonText={t('common.delete')}
         onDelete={handleBatchDelete}
         deleteConfirmTitle={t('app.kuaicaiwu.common.confirmBatchDelete')}
         deleteConfirmDescription={(count) => t(`${BA}.batchDeleteConfirm`, { count })}

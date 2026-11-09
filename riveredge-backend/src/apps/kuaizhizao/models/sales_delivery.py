@@ -54,7 +54,7 @@ class SalesDelivery(BaseModel):
     reviewer_id = fields.IntField(null=True, description="审核人ID")
     reviewer_name = fields.CharField(max_length=100, null=True, description="审核人姓名")
     review_time = fields.DatetimeField(null=True, description="审核时间")
-    review_status = fields.CharField(max_length=20, default="PENDING", description="审核状态（ReviewStatus.PENDING；兼容待审核）")
+    review_status = fields.CharField(max_length=20, default="草稿", description="审核状态（草稿/SUBMITTED/待审核/已通过；业务态看 status）")
     review_remarks = fields.TextField(null=True, description="审核备注")
 
     # 出库业务态保留中文（待出库/已出库），非 DocumentStatus 草稿域

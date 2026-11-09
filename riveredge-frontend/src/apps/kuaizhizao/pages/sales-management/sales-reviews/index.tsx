@@ -947,20 +947,6 @@ const SalesReviewsPage: React.FC = () => {
                   />,
                 );
               }
-              if (perms.canDelete && canDeleteStatus(record.status)) {
-                parts.push(
-                  <Popconfirm
-                    key="del"
-                    {...rowActionKind('delete')}
-                    title={t('app.kuaizhizao.salesReview.deleteConfirm')}
-                    onConfirm={() => void handleDelete(record)}
-                    okText={t('common.confirm')}
-                    cancelText={t('common.cancel')}
-                  >
-                    <Button type="link" size="small" danger icon={<DeleteOutlined />} />
-                  </Popconfirm>,
-                );
-              }
               return parts;
             },
           },
@@ -1163,6 +1149,7 @@ const SalesReviewsPage: React.FC = () => {
             return items;
           }}
           showDeleteButton={perms.canDelete}
+          deleteButtonText={t('common.delete')}
           onDelete={handleBatchDelete}
           deleteButtonDisabled={!canToolbarBatchDelete}
           deleteConfirmTitle={(count) => t('app.kuaizhizao.salesReview.confirmBatchDelete', { count })}

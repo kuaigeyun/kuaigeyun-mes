@@ -177,6 +177,11 @@ _FIELD_LABELS: Dict[str, str] = {
     "project_code": "项目编码",
     "carrier_name": "承运商",
     "leave_type": "请假类型",
+    "employee_name": "员工",
+    "start_at": "开始时间",
+    "end_at": "结束时间",
+    "deduct_enabled": "是否扣款",
+    "deduct_amount": "扣款金额",
     "start_date": "开始日期",
     "end_date": "结束日期",
     "days": "天数",
@@ -460,18 +465,21 @@ def _line_title(item: Dict[str, Any], index: int) -> str:
         or item.get("product_name")
         or item.get("item_name")
         or item.get("operation_name")
+        or item.get("category_name")
         or item.get("name")
         or item.get("title")
     )
+    if name:
+        return name
     code = _jsonable_scalar(
-        item.get("material_code") or item.get("product_code") or item.get("item_code") or item.get("operation_code")
+        item.get("material_code")
+        or item.get("product_code")
+        or item.get("item_code")
+        or item.get("category_code")
+        or item.get("operation_code")
     )
-    spec = _jsonable_scalar(
-        item.get("material_spec") or item.get("specification") or item.get("spec")
-    )
-    parts = [p for p in (name, code, spec) if p]
-    if parts:
-        return " / ".join(parts)
+    if code:
+        return code
     return f"明细 {index + 1}"
 
 
@@ -497,13 +505,79 @@ def _line_meta(item: Dict[str, Any]) -> Optional[str]:
     delivery = _jsonable_scalar(
         item.get("delivery_date") or item.get("required_date") or item.get("plan_date")
     )
-    notes = _jsonable_scalar(item.get("notes") or item.get("remark"))
+    notes = _jsonable_scalar(item.get("notes") or item.get("remark") or item.get("description"))
     parts: List[str] = []
     if delivery:
         parts.append(f"交期 {delivery}")
     if notes:
         parts.append(notes)
     return "  ".join(parts) or None
+
+
+def _line_fields(item: Dict[str, Any]) -> List[ApprovalDocumentField]:
+    """明细行结构化字段：审批详情手机端优先展示这些必要信息。"""
+    fields: List[ApprovalDocumentField] = []
+
+    def add(key: str, label: str, value: Optional[str]) -> None:
+        text = str(value or "").strip()
+        if not text:
+            return
+        fields.append(ApprovalDocumentField(key=key, label=label, value=text))
+
+    code = _jsonable_scalar(
+        item.get("material_code")
+        or item.get("product_code")
+        or item.get("item_code")
+        or item.get("category_code")
+        or item.get("operation_code")
+    )
+    spec = _jsonable_scalar(
+        item.get("material_spec") or item.get("specification") or item.get("spec")
+    )
+    qty = _jsonable_scalar(
+        item.get("contract_quantity")
+        or item.get("quantity")
+        or item.get("qty")
+        or item.get("plan_qty")
+        or item.get("request_qty")
+    )
+    unit = _jsonable_scalar(item.get("material_unit") or item.get("unit"))
+    price = _jsonable_scalar(
+        item.get("suggested_unit_price")
+        or item.get("unit_price")
+        or item.get("price")
+    )
+    amount = _jsonable_scalar(
+        item.get("total_amount") or item.get("amount") or item.get("line_amount")
+    )
+    delivery = _jsonable_scalar(
+        item.get("delivery_date") or item.get("required_date") or item.get("plan_date")
+    )
+    notes = _jsonable_scalar(
+        item.get("notes") or item.get("remark") or item.get("description")
+    )
+    payee = _jsonable_scalar(item.get("payee_name"))
+    aux_qty = _jsonable_scalar(item.get("aux_quantity"))
+    aux_unit = _jsonable_scalar(item.get("aux_unit"))
+
+    add("code", "编码", code)
+    add("spec", "规格", spec)
+    if qty:
+        add("quantity", "数量", f"{qty}{(' ' + unit) if unit else ''}".strip())
+    elif unit:
+        add("unit", "单位", unit)
+    if aux_qty:
+        add(
+            "aux_quantity",
+            "副数量",
+            f"{aux_qty}{(' ' + aux_unit) if aux_unit else ''}".strip(),
+        )
+    add("unit_price", "单价", price)
+    add("amount", "金额", amount)
+    add("required_date", "交期", delivery)
+    add("notes", "备注", notes)
+    add("payee_name", "收款人", payee)
+    return fields
 
 
 def compose_document_view(
@@ -539,12 +613,15 @@ def compose_document_view(
     lines: List[ApprovalDocumentLine] = []
     for index, item in enumerate(_iter_line_rows(payload)):
         line_id = item.get("id")
+        fields = _line_fields(item)
         lines.append(
             ApprovalDocumentLine(
                 id=str(line_id if line_id is not None else index),
                 title=_line_title(item, index),
-                meta=_line_meta(item),
-                qty_text=_line_qty_text(item),
+                # 有结构化 fields 时不再堆叠 qty/meta，避免与字段重复
+                meta=None if fields else _line_meta(item),
+                qty_text=None if fields else _line_qty_text(item),
+                fields=fields,
             )
         )
     return ApprovalDocumentView(
@@ -661,6 +738,18 @@ async def _load_purchase_return(tenant_id: int, entity_id: int) -> Any:
     from apps.kuaizhizao.services.warehouse_service import PurchaseReturnService
 
     return await PurchaseReturnService().get_purchase_return_by_id(tenant_id, entity_id)
+
+
+async def _load_receipt_notice(tenant_id: int, entity_id: int) -> Any:
+    from apps.kuaizhizao.services.receipt_notice_service import ReceiptNoticeService
+
+    return await ReceiptNoticeService().get_receipt_notice_by_id(tenant_id, entity_id)
+
+
+async def _load_purchase_receipt(tenant_id: int, entity_id: int) -> Any:
+    from apps.kuaizhizao.services.warehouse_service import PurchaseReceiptService
+
+    return await PurchaseReceiptService().get_purchase_receipt_by_id(tenant_id, entity_id)
 
 
 async def _load_sales_contract_change(tenant_id: int, entity_id: int) -> Any:
@@ -1099,6 +1188,8 @@ DOCUMENT_LOADERS: Dict[str, LoaderFn] = {
     "work_order": _load_work_order,
     "sales_return": _load_sales_return,
     "purchase_return": _load_purchase_return,
+    "receipt_notice": _load_receipt_notice,
+    "purchase_receipt": _load_purchase_receipt,
     "sales_contract_change": _load_sales_contract_change,
     "demand": _load_demand,
     "purchase_order": _load_purchase_order,

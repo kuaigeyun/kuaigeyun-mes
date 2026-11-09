@@ -11,7 +11,7 @@ from datetime import datetime
 from typing import Optional, List, Dict, Any
 from decimal import Decimal
 
-from pydantic import BaseModel, Field, ConfigDict, field_validator
+from pydantic import BaseModel, Field, ConfigDict, field_validator, model_validator
 
 from core.schemas.base import UuidStrCoerceMixin
 
@@ -171,7 +171,13 @@ class EquipmentRepairBase(BaseModel):
 
 
 class EquipmentRepairCreate(EquipmentRepairBase):
-    pass
+    repairer_id: int = Field(..., description="主维修人用户ID")
+
+    @model_validator(mode="after")
+    def require_repairer_id(self) -> "EquipmentRepairCreate":
+        if self.repairer_id is None or int(self.repairer_id) <= 0:
+            raise ValueError("指派维修须选择主维修人")
+        return self
 
 
 class EquipmentRepairUpdate(BaseModel):

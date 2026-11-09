@@ -36,6 +36,11 @@ export interface ReceiptVoucher {
   bank_account?: string;
   bank_account_id?: number;
   status: string;
+  review_status?: string;
+  audit?: { phase?: string; allowed_actions?: string[] };
+  source_voucher_id?: number;
+  source_voucher_code?: string;
+  source_vouchers?: { id: number; code?: string }[];
   settlement_type?: string;
   refunded_amount?: number;
   refund_execution_status?: string;
@@ -148,6 +153,21 @@ export const receiptService = {
       method: 'DELETE',
     });
   },
+
+  commitReceipt: (id: number) =>
+    apiRequest<ReceiptVoucher>(`/core/uni-audit/receipt/${id}/submit`, { method: 'POST' }),
+
+  submitReceiptForReview: (id: number) =>
+    apiRequest<ReceiptVoucher>(`/core/uni-audit/receipt/${id}/submit_review`, { method: 'POST' }),
+
+  withdrawReceipt: (id: number) =>
+    apiRequest<ReceiptVoucher>(`/core/uni-audit/receipt/${id}/withdraw`, { method: 'POST' }),
+
+  approveReceipt: (id: number) =>
+    apiRequest<ReceiptVoucher>(`/core/uni-audit/receipt/${id}/approve`, { method: 'POST' }),
+
+  revokeReceipt: (id: number) =>
+    apiRequest<ReceiptVoucher>(`/core/uni-audit/receipt/${id}/revoke`, { method: 'POST' }),
 
   listReceivablePullCandidates: async (params?: FinancePullCandidateListParams) =>
     apiRequest<{ data: ReceiptPullCandidate[]; total: number; success: boolean }>(

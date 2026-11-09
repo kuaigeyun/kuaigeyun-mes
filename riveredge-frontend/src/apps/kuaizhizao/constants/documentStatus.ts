@@ -12,6 +12,7 @@ import { RE_STATUS_BADGE_DRAFT } from '../../../constants/statusBadges';
 /** 单据主状态枚举（fallback，与后端 constants.py 对齐） */
 export const DocumentStatus = {
   DRAFT: 'DRAFT',
+  SUBMITTED: 'SUBMITTED',
   PENDING_REVIEW: 'PENDING_REVIEW',
   AUDITED: 'AUDITED',
   REJECTED: 'REJECTED',
@@ -37,7 +38,7 @@ const ENGLISH_STATUS_ALIASES: Record<string, string> = {
   draft: DocumentStatus.DRAFT,
   pending_review: DocumentStatus.PENDING_REVIEW,
   pending: DocumentStatus.PENDING_REVIEW,
-  submitted: DocumentStatus.PENDING_REVIEW,
+  submitted: DocumentStatus.SUBMITTED,
   audited: DocumentStatus.AUDITED,
   approved: DocumentStatus.AUDITED,
   rejected: DocumentStatus.REJECTED,
@@ -54,6 +55,7 @@ const ENGLISH_STATUS_ALIASES: Record<string, string> = {
 
 const FALLBACK_STATUS_ALIASES: Record<string, string> = {
   草稿: DocumentStatus.DRAFT,
+  已提交: DocumentStatus.SUBMITTED,
   待审核: DocumentStatus.PENDING_REVIEW,
   已审核: DocumentStatus.AUDITED,
   已驳回: DocumentStatus.REJECTED,
@@ -82,6 +84,7 @@ const FALLBACK_REVIEW_ALIASES: Record<string, string> = {
 
 const FALLBACK_STATUS_DISPLAY: Record<string, { text: string; color: string }> = {
   [DocumentStatus.DRAFT]: { text: '草稿', color: RE_STATUS_BADGE_DRAFT },
+  [DocumentStatus.SUBMITTED]: { text: '已提交', color: 'processing' },
   [DocumentStatus.PENDING_REVIEW]: { text: '待审核', color: 'warning' },
   [DocumentStatus.AUDITED]: { text: '已审核', color: 'success' },
   [DocumentStatus.REJECTED]: { text: '已驳回', color: 'error' },
@@ -129,6 +132,12 @@ export function isDraftStatus(status: string | undefined): boolean {
   return normalizeStatus(String(status).trim()) === DocumentStatus.DRAFT;
 }
 
+/** 已提交、尚未进入审核 */
+export function isSubmittedStatus(status: string | undefined): boolean {
+  if (!status) return false;
+  return normalizeStatus(String(status).trim()) === DocumentStatus.SUBMITTED;
+}
+
 /** 判断是否为待审核状态 */
 export function isPendingReviewStatus(status: string | undefined): boolean {
   if (!status) return false;
@@ -165,9 +174,9 @@ export function isStrictlyAuditedStatus(status: string | undefined): boolean {
   return n === DocumentStatus.AUDITED || s === '已审核';
 }
 
-/** 撤回提交：待审核，或免审提交后的已确认/已生效 */
+/** 撤销提交或撤回审核：已提交 / 待审核（已确认走反审核） */
 export function canWithdrawSubmittedOrder(status: string | undefined): boolean {
-  return isPendingReviewStatus(status) || isConfirmedStatus(status);
+  return isSubmittedStatus(status) || isPendingReviewStatus(status);
 }
 
 /** 获取 status 展示文本 */

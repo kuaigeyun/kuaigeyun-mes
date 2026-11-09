@@ -32,6 +32,7 @@ import {
 import { PlusOutlined, PrinterOutlined } from '@ant-design/icons';
 import type { TFunction } from 'i18next';
 import { UniPullCreateToolbar } from '../../../../../components/uni-pull';
+import { buildUniPushMenuItems, buildUniPushToolbarDisabledReason, UniPushToolbarButton } from '../../../../../components/uni-push';
 import { useLinkedDocumentDetail } from '../../../../../components/linked-document-detail';
 import { resolveKuaizhizaoDocumentAction } from '../../../constants/documentActionRegistry';
 import { usePaymentApplicationPullMenus } from './usePaymentApplicationPullMenus';
@@ -48,11 +49,22 @@ import { UniTable } from '../../../../../components/uni-table';
 import {
   ListPageTemplate,
   DetailDrawerTemplate,
+  DetailDrawerLinesScroll,
   FormModalTemplate,
   DRAWER_CONFIG,
   MODAL_CONFIG,
 } from '../../../../../components/layout-templates';
-import { UniAuditBatchMenuButton, UniCapabilityBatchButton } from '../../../../../components/uni-batch';
+import {
+  UniBatchMenuButton,
+  UniCapabilityBatchButton,
+  defaultAuditBatchAllowed,
+  pickCapability,
+  runCapabilityBatchLoop,
+  useAuditBatchRunner,
+  withDocumentSubmitCombinedItem,
+  type AuditBatchAction,
+  type UniBatchMenuItem,
+} from '../../../../../components/uni-batch';
 import { UniWorkflowActions } from '../../../../../components/uni-workflow-actions';
 import { UniTableStackedPrimaryCell } from '../../../../../components/uni-table/stackedPrimaryColumn';
 import DocumentAttachmentsField from '../../../components/DocumentAttachmentsField';
@@ -65,6 +77,8 @@ import {
   openDocumentAttachment,
 } from '../../../utils/documentAttachments';
 import { renderDocumentStatusTag } from '../../../../../utils/documentLifecycleStatusTag';
+import { MarkerTag } from '../../../../../constants/statusBadges';
+import { UNI_TABLE_MARKER_BADGE_COLUMN_DEFAULTS } from '../../../../../utils/uniTableLayoutColumns';
 import { alignProColumns, SALES_DOC_LIST_FIELD_RANK } from '../../sales-management/shared/documentFieldAlignment';
 import { createListAuditPhaseColumn } from '../../sales-management/shared/listAuditPhaseColumn';
 import { buildDocumentAuditColumns } from '../../shared/documentAuditColumns';
@@ -86,6 +100,7 @@ import { ThemedSegmented } from '../../../../../components/themed-segmented';
 import { loadUserFormReferenceOptions } from '../../../../../utils/documentFormReferenceLoad';
 import { useQuery } from '@tanstack/react-query';
 import { useAuditRequired } from '../../../../../hooks/useAuditRequired';
+import { getStatusLabel, isPendingReviewStatus } from '../../../constants/documentStatus';
 import { useResourcePermissions } from '../../../../../hooks/useResourcePermissions';
 import { useKuaizhizaoPrintModal } from '../../../hooks/useKuaizhizaoPrintModal';
 import {
@@ -115,6 +130,9 @@ import {
   updatePaymentApplication,
   deletePaymentApplication,
   submitPaymentApplication,
+  submitPaymentApplicationForReview,
+  withdrawPaymentApplication,
+  revokePaymentApplication,
   approvePaymentApplication,
   pushPaymentApplicationToPayment,
   listPayablesForPaymentApplication,
@@ -124,6 +142,22 @@ import {
 } from '../../../services/payment-application';
 
 const RESOURCE = 'kuaizhizao:payment-application';
+
+/** 详情明细列宽：来源类型最长「其他费用支出」，来源单号按采购单号整段展示 */
+const PAYMENT_APPLICATION_DETAIL_LINE_WIDTH = {
+  sourceType: 128,
+  sourceCode: 200,
+  materialName: 160,
+  materialSpec: 140,
+  quantity: 120,
+  payableCode: 188,
+  requestAmount: 128,
+  paidAmount: 128,
+} as const;
+
+const PAYMENT_APPLICATION_DETAIL_LINES_MIN_WIDTH = Object.values(
+  PAYMENT_APPLICATION_DETAIL_LINE_WIDTH,
+).reduce((sum, width) => sum + width, 0);
 
 const PAYMENT_APP_SOURCE_TYPE_KEYS = [
   'payable',
@@ -389,10 +423,17 @@ const PaymentApplicationsPage: React.FC = () => {
     [selectedRowKeys],
   );
 
+  const selectedApplicationForToolbar = useMemo(() => {
+    if (selectedApplicationsForBatch.length !== 1) return null;
+    return selectedApplicationsForBatch[0] ?? null;
+  }, [selectedApplicationsForBatch]);
+
   const paymentApplicationAuditBatchHandlers = useMemo(
     () => ({
       submit: (id: number) => submitPaymentApplication(id),
       approve: (id: number) => approvePaymentApplication(id, { approved: true }),
+      withdraw: (id: number) => withdrawPaymentApplication(id),
+      revoke: (id: number) => revokePaymentApplication(id),
     }),
     [],
   );
@@ -402,10 +443,117 @@ const PaymentApplicationsPage: React.FC = () => {
     actionRef.current?.reload();
   }, []);
 
+  const {
+    runAction: runPaymentApplicationAuditBatch,
+    auditModal: paymentApplicationAuditModal,
+  } = useAuditBatchRunner<PaymentApplication>({
+    permGates: perms,
+    handlers: paymentApplicationAuditBatchHandlers,
+    onBatchComplete: handlePaymentApplicationAuditBatchSuccess,
+    auditEntity: {
+      entityType: 'payment_application',
+      entityName: t('app.kuaizhizao.paymentApplication.entityName'),
+    },
+  });
+
+  const paymentApplicationToolbarAuditMenus = useMemo(() => {
+    const canPerm = (action: AuditBatchAction) => {
+      const perm = action === 'approve' ? 'audit' : action === 'submit' ? 'submit' : 'revoke';
+      return perms.canAction?.(perm) ?? false;
+    };
+    const item = (
+      key: string,
+      action: AuditBatchAction,
+      label: string,
+      capKey: string,
+      rows: PaymentApplication[],
+    ): UniBatchMenuItem => ({
+      key,
+      label,
+      disabled:
+        selectedApplicationsForBatch.length > 0
+        && !defaultAuditBatchAllowed(rows, canPerm(action), capKey, (row) => row),
+      onClick: (keys) => {
+        const idSet = new Set(rows.map((row) => String(row.id)));
+        return runPaymentApplicationAuditBatch(
+          action,
+          keys.filter((rowKey) => idSet.has(String(rowKey))),
+          rows,
+          auditEnabled,
+        );
+      },
+    });
+    const capOn = (row: PaymentApplication, capKey: string) => pickCapability(row, capKey)?.allowed === true;
+    const submittedRows = selectedApplicationsForBatch.filter(
+      (row) => String(row.status || '').trim() === 'SUBMITTED' && capOn(row, 'withdraw_submit'),
+    );
+    const pendingRows = selectedApplicationsForBatch.filter((row) => {
+      const status = String(row.status || '').trim();
+      return status !== 'SUBMITTED' && isPendingReviewStatus(status) && capOn(row, 'withdraw_submit');
+    });
+    const submitReviewRows = selectedApplicationsForBatch.filter((row) =>
+      (row.audit?.allowed_actions ?? []).includes('submit_review'),
+    );
+    const canSubmitReview = perms.canAction?.('submit') ?? false;
+    const submitRows = selectedApplicationsForBatch.filter((row) => capOn(row, 'submit'));
+    const submitMenuItem = item('submit', 'submit', t('common.submit'), 'submit', submitRows);
+    const submitDisabled = Boolean(submitMenuItem.disabled);
+    return {
+      submit: withDocumentSubmitCombinedItem(
+        [
+          submitMenuItem,
+          item('withdraw-submit', 'withdraw', t('app.kuaizhizao.paymentApplication.toolbar.withdrawSubmit'), 'withdraw_submit', submittedRows),
+          {
+            key: 'submit-review',
+            label: t('app.kuaizhizao.paymentApplication.toolbar.submitReview'),
+            disabled: selectedApplicationsForBatch.length > 0 && !(canSubmitReview && submitReviewRows.length > 0),
+            onClick: (keys: React.Key[]) => runCapabilityBatchLoop({
+              keys,
+              records: submitReviewRows,
+              capabilityKey: 'submit_review',
+              permAllowed: canSubmitReview,
+              notAllowedMessage: t('app.kuaizhizao.paymentApplication.toolbar.submitReviewNotAllowed'),
+              onRun: (id) => submitPaymentApplicationForReview(id),
+              message: messageApi,
+              t,
+              onSuccess: handlePaymentApplicationAuditBatchSuccess,
+            }),
+          },
+        ],
+        {
+          t,
+          message: messageApi,
+          disabled: submitDisabled,
+          commitRecords: submitRows,
+          permAllowed: canSubmitReview,
+          commit: (id) => submitPaymentApplication(id),
+          submitReview: (id) => submitPaymentApplicationForReview(id),
+          onSuccess: handlePaymentApplicationAuditBatchSuccess,
+        },
+      ),
+      audit: [
+        item('approve', 'approve', t('components.uniAction.audit'), 'approve', selectedApplicationsForBatch.filter((row) => capOn(row, 'approve'))),
+        item('withdraw-review', 'withdraw', t('app.kuaizhizao.paymentApplication.toolbar.withdrawReview'), 'withdraw_submit', pendingRows),
+        item('revoke', 'revoke', t('app.kuaizhizao.paymentApplication.toolbar.revoke'), 'revoke_approval', selectedApplicationsForBatch.filter((row) => capOn(row, 'revoke_approval'))),
+      ] satisfies UniBatchMenuItem[],
+    };
+  }, [
+    auditEnabled,
+    handlePaymentApplicationAuditBatchSuccess,
+    messageApi,
+    perms,
+    runPaymentApplicationAuditBatch,
+    selectedApplicationsForBatch,
+    t,
+  ]);
+
   const [detailOpen, setDetailOpen] = useState(false);
   const [detail, setDetail] = useState<PaymentApplication | null>(null);
   const [editOpen, setEditOpen] = useState(false);
   const [editId, setEditId] = useState<number | null>(null);
+  const [editingStatus, setEditingStatus] = useState<string | null>(null);
+  const commitAfterSaveRef = useRef(false);
+  const [paymentFormBusy, setPaymentFormBusy] = useState(false);
   const [pushPaymentOpen, setPushPaymentOpen] = useState(false);
   const [pushPaymentSubmitting, setPushPaymentSubmitting] = useState(false);
   const [bankAccounts, setBankAccounts] = useState<BankAccount[]>([]);
@@ -485,6 +633,7 @@ const PaymentApplicationsPage: React.FC = () => {
       const suppliers = await loadSupplierFormReferenceList(KUAIZHIZAO_DOC_HOST.paymentApplication);
       setSupplierOptions(suppliers.map((s) => ({ id: s.id, name: s.name })));
       setEditId(full.id);
+      setEditingStatus(full.status ?? null);
       const formItems = await buildPaymentApplicationEditFormItems(
         full.applicationKind,
         full.items ?? [],
@@ -588,6 +737,23 @@ const PaymentApplicationsPage: React.FC = () => {
             hideInTable: true,
           },
           {
+            title: t('app.kuaizhizao.paymentApplication.applicationKind'),
+            key: 'finance_payment_settlement_type',
+            dataIndex: 'applicationKind',
+            ...UNI_TABLE_MARKER_BADGE_COLUMN_DEFAULTS,
+            hideInSearch: true,
+            render: (_, r) => {
+              const kind = formApplicationKind(r.applicationKind);
+              return (
+                <MarkerTag color={kind === 'prepayment' ? 'blue' : 'default'}>
+                  {kind === 'prepayment'
+                    ? t('app.kuaizhizao.paymentApplication.applicationKind.prepayment')
+                    : t('app.kuaizhizao.paymentApplication.applicationKind.goods')}
+                </MarkerTag>
+              );
+            },
+          },
+          {
             title: t('app.kuaizhizao.paymentApplication.totalRequestAmount'),
             key: 'total_amount',
             dataIndex: 'totalRequestAmount',
@@ -642,7 +808,10 @@ const PaymentApplicationsPage: React.FC = () => {
             dataIndex: 'status',
             fixed: 'right',
             hideInSearch: true,
-            render: (_, r) => renderDocumentStatusTag(String(r.status ?? ''), String(r.status ?? '')),
+            render: (_, r) => {
+              const raw = String(r.status ?? '');
+              return renderDocumentStatusTag(getStatusLabel(raw), raw);
+            },
           },
           {
             title: t('common.actions'),
@@ -661,41 +830,6 @@ const PaymentApplicationsPage: React.FC = () => {
                   <Button key="edit" {...rowActionKind('update')} onClick={() => void openEdit(row)} />,
                 );
               }
-              if (perms.canDelete && row.capabilities?.delete?.allowed === true) {
-                nodes.push(
-                  <ActionConfirmPopconfirm
-                    key="del"
-                    {...rowActionKind('delete')}
-                    title={t('app.kuaizhizao.paymentApplication.deleteTitle')}
-                    description={t('app.kuaizhizao.paymentApplication.deleteContent', {
-                      code: row.applicationCode,
-                    })}
-                    okType="danger"
-                    onConfirm={() => executeDeleteOne(row)}
-                  >
-                    <Button {...rowActionKind('delete')} onClick={(e) => e.stopPropagation()} />
-                  </ActionConfirmPopconfirm>,
-                );
-              }
-              nodes.push(
-                <span {...rowActionKind('skip')} key="wf">
-                  <UniWorkflowActions
-                    {...rowActionKind('skip')}
-                    record={row}
-                    entityType="payment_application"
-                    entityName={t('app.kuaizhizao.paymentApplication.entityName')}
-                    statusField="status"
-                    reviewStatusField="reviewStatus"
-                    {...paymentApplicationWorkflowStatuses}
-                    onSuccess={() => {
-                      actionRef.current?.reload();
-                      if (detailOpen && detail?.id === row.id) {
-                        void getPaymentApplication(row.id).then(setDetail).catch(() => {});
-                      }
-                    }}
-                  />
-                </span>,
-              );
               return nodes;
             },
           },
@@ -703,14 +837,9 @@ const PaymentApplicationsPage: React.FC = () => {
         SALES_DOC_LIST_FIELD_RANK,
       ),
     [
-      detail?.id,
-      detailOpen,
-      executeDeleteOne,
       openDetail,
       openEdit,
       paymentApplicationAuditColumn,
-      paymentApplicationWorkflowStatuses,
-      perms.canDelete,
       perms.canRead,
       perms.canUpdate,
       t,
@@ -721,6 +850,7 @@ const PaymentApplicationsPage: React.FC = () => {
     const suppliers = await loadSupplierFormReferenceList(KUAIZHIZAO_DOC_HOST.paymentApplication);
     setSupplierOptions(suppliers.map((s) => ({ id: s.id, name: s.name })));
     setEditId(null);
+    setEditingStatus(null);
     setPayableOptions([]);
     setPayableSupplierId(null);
     setEditOpen(true);
@@ -752,6 +882,9 @@ const PaymentApplicationsPage: React.FC = () => {
   };
 
   const handleSave = async (values: Record<string, unknown>) => {
+    const shouldCommit = commitAfterSaveRef.current;
+    commitAfterSaveRef.current = false;
+    const wasEdit = editId != null;
     const supplier = supplierOptions.find((s) => s.id === values.supplierId);
     const items: PaymentApplicationLine[] = normalizeFormListItems<Record<string, unknown>>(
       values.items,
@@ -814,66 +947,196 @@ const PaymentApplicationsPage: React.FC = () => {
               : line.lineKind || 'goods',
       })),
     };
-    if (editId) {
-      await updatePaymentApplication(editId, payload);
-      messageApi.success(t('common.updateSuccess'));
-    } else {
-      await createPaymentApplication(payload);
-      messageApi.success(t('common.createSuccess'));
+    setPaymentFormBusy(true);
+    let savedId = editId;
+    try {
+      if (editId) {
+        await updatePaymentApplication(editId, payload);
+      } else {
+        const created = await createPaymentApplication(payload);
+        savedId = created.id;
+        setEditId(created.id);
+      }
+      if (shouldCommit && savedId != null) {
+        try {
+          await submitPaymentApplication(savedId);
+        } catch (error) {
+          setEditId(savedId);
+          messageApi.error(getApiErrorMessage(error, t('common.saveFailed')));
+          actionRef.current?.reload();
+          return;
+        }
+        messageApi.success(t('app.kuaizhizao.paymentApplication.committed'));
+      } else if (wasEdit) {
+        messageApi.success(t('common.updateSuccess'));
+      } else {
+        messageApi.success(t('common.createSuccess'));
+      }
+      setEditOpen(false);
+      actionRef.current?.reload();
+    } finally {
+      setPaymentFormBusy(false);
     }
-    setEditOpen(false);
-    actionRef.current?.reload();
   };
+
+  const paymentApplicationCanCommit =
+    editId == null
+    || ['', '草稿', 'draft', 'DRAFT', '已驳回', 'REJECTED', 'rejected'].includes(
+      String(editingStatus || '').trim(),
+    );
+
+  const toolbarPushMenuItems = useMemo(
+    () => buildUniPushMenuItems([
+      {
+        key: 'push-payment',
+        label: t('app.kuaizhizao.paymentApplication.pushPayment'),
+        targetDocumentType: 'payment',
+        disabledReason:
+          selectedApplicationForToolbar
+          && (
+            perms.canAction?.('push') !== true
+            || selectedApplicationForToolbar.capabilities?.push_payment?.allowed !== true
+          )
+            ? t('app.kuaizhizao.paymentApplication.toolbar.pushNotAllowed')
+            : undefined,
+        onClick: () => {
+          const row = selectedApplicationForToolbar;
+          if (!row?.id) return;
+          void getPaymentApplication(row.id).then((full) => {
+            setDetail(full);
+            setPushPaymentOpen(true);
+          }).catch((error: unknown) => {
+            messageApi.error(getApiErrorMessage(error, t('common.loadFailed')));
+          });
+        },
+      },
+    ]),
+    [messageApi, perms, selectedApplicationForToolbar, t],
+  );
+
+  const toolbarPushDisabledReason = buildUniPushToolbarDisabledReason(t, {
+    selectedCount: selectedRowKeys.length,
+    hasSelectedRecord: Boolean(selectedApplicationForToolbar),
+  });
+
+  async function handleCopySelectedPaymentApplication() {
+    const row = selectedApplicationForToolbar;
+    if (!row?.id) {
+      messageApi.warning(t('app.kuaizhizao.paymentApplication.selectToCopy'));
+      return;
+    }
+    try {
+      const full = await getPaymentApplication(row.id);
+      const suppliers = await loadSupplierFormReferenceList(KUAIZHIZAO_DOC_HOST.paymentApplication);
+      setSupplierOptions(suppliers.map((s) => ({ id: s.id, name: s.name })));
+      const formItems = (await buildPaymentApplicationEditFormItems(
+        full.applicationKind,
+        full.items ?? [],
+      )).map((line) => ({
+        lineKind: line.lineKind,
+        requestAmount: line.requestAmount,
+        materialName: line.materialName,
+        materialSpec: line.materialSpec,
+        quantity: line.quantity,
+        materialUnit: line.materialUnit,
+      }));
+      setEditId(null);
+      setEditingStatus(null);
+      pendingEditValuesRef.current = {
+        supplierId: full.supplierId,
+        applicationDate: dayjs(),
+        expectedPaymentDate: coerceFormDate(full.expectedPaymentDate),
+        paymentMethod: full.paymentMethod || BANK_TRANSFER_PAYMENT_METHOD,
+        advancePayeeId: full.advancePayeeId,
+        applicationKind: formApplicationKind(full.applicationKind),
+        invoiceStatus: full.invoiceStatus,
+        supplierAccountName: full.supplierAccountName,
+        supplierBankName: full.supplierBankName,
+        supplierBankAccount: full.supplierBankAccount,
+        notes: full.notes,
+        requirePaymentVoucher: Boolean(full.requirePaymentVoucher),
+        attachments: mapAttachmentsToUploadList(
+          full.attachments as Parameters<typeof mapAttachmentsToUploadList>[0],
+        ),
+        headerRequestAmount: full.totalRequestAmount,
+        items: formItems,
+      };
+      setEditOpen(true);
+      if (full.supplierId) {
+        await onSupplierChange(Number(full.supplierId), { silentEmpty: true });
+      }
+    } catch (error) {
+      messageApi.error(getApiErrorMessage(error, t('common.loadFailed')));
+    }
+  }
 
   return (
     <>
+      {paymentApplicationAuditModal}
       <ListPageTemplate>
         <UniTable<PaymentApplication>
           actionRef={actionRef}
           permissionResource={RESOURCE}
-          columnPersistenceId="apps.kuaizhizao.pages.purchase-management.payment-applications-width-v6"
+          columnPersistenceId="apps.kuaizhizao.pages.purchase-management.payment-applications-width-v7"
           headerTitle={t('app.kuaizhizao.menu.purchase-management.payment-applications')}
           rowKey="id"
           columns={columns}
           showCreateButton={false}
-          createButtonText={t('app.kuaizhizao.paymentApplication.create')}
-          onCreate={perms.canCreate ? () => void openCreate() : undefined}
-          headerActions={
-            perms.canCreate ? (
+          toolBarRender={() => [
+            ...(perms.canCreate ? [
               <UniPullCreateToolbar
+                key="create-payment-application-with-pull"
                 compactKey="create-payment-application-with-pull"
                 createIcon={<PlusOutlined />}
                 createLabel={t('app.kuaizhizao.paymentApplication.create')}
                 onCreate={() => void openCreate()}
-                menuItems={pullCreateMenuItems}
-              />
-            ) : undefined
-          }
-          enableRowSelection={
-            perms.canDelete ||
-            Boolean(perms.canAction?.('submit')) ||
-            Boolean(perms.canAction?.('audit')) ||
-            perms.canPrint
-          }
+                menuItems={[
+                  ...pullCreateMenuItems,
+                  { type: 'divider', key: 'copy-selected-divider' },
+                  {
+                    key: 'copy-selected',
+                    label: t('app.kuaizhizao.paymentApplication.copySelectedCreate'),
+                    disabled: !selectedApplicationForToolbar,
+                    onClick: () => void handleCopySelectedPaymentApplication(),
+                  },
+                ]}
+              />,
+            ] : []),
+            <UniPushToolbarButton
+              key={`payment-application-push-${selectedApplicationForToolbar?.id ?? 'none'}`}
+              menuItems={toolbarPushMenuItems}
+              disabled={selectedRowKeys.length !== 1 || !selectedApplicationForToolbar}
+              disabledReason={toolbarPushDisabledReason}
+              sourceDocument={
+                selectedApplicationForToolbar?.id
+                  ? { type: 'payment_application', id: Number(selectedApplicationForToolbar.id) }
+                  : null
+              }
+              pushTargets={{ 'push-payment': 'payment' }}
+            />,
+            <UniBatchMenuButton
+              key="payment-application-submit"
+              selectedRowKeys={selectedRowKeys}
+              menuItems={paymentApplicationToolbarAuditMenus.submit}
+              buttonText={t('common.submit')}
+            />,
+            <UniBatchMenuButton
+              key="payment-application-audit"
+              selectedRowKeys={selectedRowKeys}
+              menuItems={paymentApplicationToolbarAuditMenus.audit}
+              buttonText={t('components.uniAction.audit')}
+            />,
+          ]}
+          enableRowSelection
           selectedRowKeys={selectedRowKeys}
           onRowSelectionChange={setSelectedRowKeys}
           showDeleteButton={perms.canDelete}
+          deleteButtonText={t('common.delete')}
           onDelete={handleBatchDelete}
           deleteConfirmTitle={(count) =>
             t('app.kuaizhizao.paymentApplication.confirmBatchDelete', { count })
           }
-          toolBarActionsAfterDelete={[
-            <UniAuditBatchMenuButton
-              key="payment-application-batch-menu"
-              selectedRowKeys={selectedRowKeys}
-              selectedRecords={selectedApplicationsForBatch}
-              auditEnabled={auditEnabled}
-              permGates={perms}
-              handlers={paymentApplicationAuditBatchHandlers}
-              onSuccess={handlePaymentApplicationAuditBatchSuccess}
-              toolBarButtonSize="middle"
-            />,
-          ]}
+          toolBarActionsAfterDelete={[]}
           rightToolBarActionsBeforeExport={[
             <UniCapabilityBatchButton
               key="payment-application-print"
@@ -990,7 +1253,7 @@ const PaymentApplicationsPage: React.FC = () => {
                 {detail.supplierName}
               </Descriptions.Item>
               <Descriptions.Item label={t('app.kuaizhizao.paymentApplication.status')}>
-                {renderDocumentStatusTag(detail.status, detail.status)}
+                {renderDocumentStatusTag(getStatusLabel(detail.status), detail.status)}
               </Descriptions.Item>
               <Descriptions.Item label={t('app.kuaizhizao.paymentApplication.applicationDate')}>
                 {detail.applicationDate ? formatDateBySiteSetting(detail.applicationDate) : '—'}
@@ -1104,86 +1367,121 @@ const PaymentApplicationsPage: React.FC = () => {
                 </Descriptions.Item>
               </Descriptions>
             ) : null}
-            <Table
-              size="small"
-              pagination={false}
-              rowKey="id"
-              style={{ marginTop: 16 }}
-              dataSource={detail.items}
-              columns={[
-                {
-                  title: t('app.kuaizhizao.paymentApplication.sourceType'),
-                  key: 'sourceType',
-                  width: 120,
-                  render: (_, row) => paymentApplicationSourceTypeLabel(t, row.sourceType),
-                },
-                {
-                  title: t('app.kuaizhizao.paymentApplication.sourceCode'),
-                  key: 'source',
-                  render: (_, row) => {
-                    const st = String(row.sourceType ?? '').trim();
-                    const sid = row.sourceId;
-                    const code = row.sourceCode || row.payableCode;
-                    if (!code && sid == null) return '—';
-                    const docType = resolvePaymentApplicationLinkedDocType(st);
-                    if (sid != null && canOpenLinkedDocumentDetail(docType)) {
-                      return (
-                        <Button
-                          type="link"
-                          size="small"
-                          style={{ padding: 0, height: 'auto' }}
-                          onClick={() =>
-                            linkedDetail?.openLinkedDocumentDetail(docType, Number(sid))
-                          }
-                        >
-                          {code || sid}
-                        </Button>
-                      );
-                    }
-                    return code || String(sid ?? '—');
+            <DetailDrawerLinesScroll style={{ marginTop: 16 }}>
+              <Table
+                size="small"
+                pagination={false}
+                rowKey="id"
+                tableLayout="fixed"
+                style={{ minWidth: PAYMENT_APPLICATION_DETAIL_LINES_MIN_WIDTH }}
+                dataSource={detail.items}
+                columns={[
+                  {
+                    title: t('app.kuaizhizao.paymentApplication.sourceType'),
+                    key: 'sourceType',
+                    width: PAYMENT_APPLICATION_DETAIL_LINE_WIDTH.sourceType,
+                    render: (_, row) => paymentApplicationSourceTypeLabel(t, row.sourceType),
                   },
-                },
-                {
-                  title: t('app.kuaizhizao.paymentApplication.materialName'),
-                  dataIndex: 'materialName',
-                  ellipsis: true,
-                  render: (v) => (v ? String(v) : '—'),
-                },
-                {
-                  title: t('app.kuaizhizao.paymentApplication.materialSpec'),
-                  dataIndex: 'materialSpec',
-                  ellipsis: true,
-                  render: (v) => (v ? String(v) : '—'),
-                },
-                {
-                  title: t('app.kuaizhizao.paymentApplication.quantity'),
-                  key: 'quantity',
-                  width: 100,
-                  render: (_, row) => {
-                    if (row.quantity == null) return '—';
-                    const unit = row.materialUnit ? ` ${row.materialUnit}` : '';
-                    return `${row.quantity}${unit}`;
+                  {
+                    title: t('app.kuaizhizao.paymentApplication.sourceCode'),
+                    key: 'source',
+                    width: PAYMENT_APPLICATION_DETAIL_LINE_WIDTH.sourceCode,
+                    render: (_, row) => {
+                      const st = String(row.sourceType ?? '').trim();
+                      const sid = row.sourceId;
+                      const code = row.sourceCode || row.payableCode;
+                      if (!code && sid == null) return '—';
+                      const docType = resolvePaymentApplicationLinkedDocType(st);
+                      if (sid != null && canOpenLinkedDocumentDetail(docType)) {
+                        return (
+                          <Button
+                            type="link"
+                            size="small"
+                            style={{ padding: 0, height: 'auto', whiteSpace: 'nowrap' }}
+                            onClick={() =>
+                              linkedDetail?.openLinkedDocumentDetail(docType, Number(sid))
+                            }
+                          >
+                            {code || sid}
+                          </Button>
+                        );
+                      }
+                      return code || String(sid ?? '—');
+                    },
                   },
-                },
-                { title: t('app.kuaizhizao.paymentApplication.payableCode'), dataIndex: 'payableCode' },
-                {
-                  title: t('app.kuaizhizao.paymentApplication.requestAmount'),
-                  dataIndex: 'requestAmount',
-                  render: (v) => formatCurrencyAmount(v),
-                },
-                {
-                  title: t('app.kuaizhizao.paymentApplication.paidAmount'),
-                  dataIndex: 'paidAmount',
-                  render: (v) => formatCurrencyAmount(v),
-                },
-              ]}
-            />
+                  {
+                    title: t('app.kuaizhizao.paymentApplication.materialName'),
+                    dataIndex: 'materialName',
+                    width: PAYMENT_APPLICATION_DETAIL_LINE_WIDTH.materialName,
+                    ellipsis: true,
+                    render: (v) => (v ? String(v) : '—'),
+                  },
+                  {
+                    title: t('app.kuaizhizao.paymentApplication.materialSpec'),
+                    dataIndex: 'materialSpec',
+                    width: PAYMENT_APPLICATION_DETAIL_LINE_WIDTH.materialSpec,
+                    ellipsis: true,
+                    render: (v) => (v ? String(v) : '—'),
+                  },
+                  {
+                    title: t('app.kuaizhizao.paymentApplication.quantity'),
+                    key: 'quantity',
+                    width: PAYMENT_APPLICATION_DETAIL_LINE_WIDTH.quantity,
+                    align: 'right',
+                    render: (_, row) => {
+                      if (row.quantity == null) return '—';
+                      const unit = row.materialUnit ? ` ${row.materialUnit}` : '';
+                      return `${row.quantity}${unit}`;
+                    },
+                  },
+                  {
+                    title: t('app.kuaizhizao.paymentApplication.payableCode'),
+                    dataIndex: 'payableCode',
+                    width: PAYMENT_APPLICATION_DETAIL_LINE_WIDTH.payableCode,
+                    ellipsis: true,
+                  },
+                  {
+                    title: t('app.kuaizhizao.paymentApplication.requestAmount'),
+                    dataIndex: 'requestAmount',
+                    width: PAYMENT_APPLICATION_DETAIL_LINE_WIDTH.requestAmount,
+                    align: 'right',
+                    render: (v) => formatCurrencyAmount(v),
+                  },
+                  {
+                    title: t('app.kuaizhizao.paymentApplication.paidAmount'),
+                    dataIndex: 'paidAmount',
+                    width: PAYMENT_APPLICATION_DETAIL_LINE_WIDTH.paidAmount,
+                    align: 'right',
+                    render: (v) => formatCurrencyAmount(v),
+                  },
+                ]}
+              />
+            </DetailDrawerLinesScroll>
           </>
         ) : null}
       </DetailDrawerTemplate>
 
       <FormModalTemplate
         open={editOpen}
+        loading={paymentFormBusy}
+        extraFooterAfter={
+          paymentApplicationCanCommit ? (
+            <Button
+              key="commit-payment-application"
+              loading={paymentFormBusy}
+              onClick={() => {
+                commitAfterSaveRef.current = true;
+                void formRef.current?.validateFields().then((values) => handleSave(values as Record<string, unknown>)).catch((error: unknown) => {
+                  commitAfterSaveRef.current = false;
+                  if (error && typeof error === 'object' && 'errorFields' in (error as object)) return;
+                  messageApi.error(getApiErrorMessage(error, t('common.saveFailed')));
+                });
+              }}
+            >
+              {t('common.submit')}
+            </Button>
+          ) : null
+        }
         onClose={() => setEditOpen(false)}
         title={
           editId

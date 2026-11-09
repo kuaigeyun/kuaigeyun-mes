@@ -169,7 +169,10 @@ const SalesInvoiceDetailPage: React.FC = () => {
     load();
   }, [load]);
 
-  const editable = data && ['未审核', 'DRAFT'].includes(String(data.status || ''));
+  const editable =
+    data
+    && ['未审核', 'DRAFT'].includes(String(data.status || ''))
+    && ['', '草稿', 'draft', '驳回', 'rejected', '已驳回'].includes(String(data.review_status || '').trim());
 
   const save = async () => {
     if (!id || !data) return;
@@ -305,18 +308,18 @@ const SalesInvoiceDetailPage: React.FC = () => {
         render: (v) => (v == null || v === '' ? '—' : moneyCell(v)),
       },
       {
-        title: t(`${P}.line.amountExcl`),
-        dataIndex: 'amount',
-        width: 120,
-        align: 'right',
-        render: (_, r) => moneyCell(r.amount),
-      },
-      {
         title: t('app.kuaicaiwu.invoice.line.taxRate'),
         dataIndex: 'tax_rate',
         width: 72,
         align: 'right',
         render: (_, r) => `${(Number(r.tax_rate) <= 1 ? Number(r.tax_rate) * 100 : Number(r.tax_rate)).toFixed(2)}%`,
+      },
+      {
+        title: t(`${P}.line.amountExcl`),
+        dataIndex: 'amount',
+        width: 120,
+        align: 'right',
+        render: (_, r) => moneyCell(r.amount),
       },
       {
         title: t('app.kuaicaiwu.invoice.line.taxAmount'),
@@ -345,7 +348,9 @@ const SalesInvoiceDetailPage: React.FC = () => {
           {t(`${P}.saveChanges`)}
         </Button>
       ) : null}
-      {data.review_status === '待审核' && ['未审核', 'DRAFT'].includes(String(data.status || '')) && salesInvoicePerms.canAction?.('audit') ? (
+      {data.review_status === '待审核'
+        && ['未审核', 'DRAFT'].includes(String(data.status || ''))
+        && (salesInvoicePerms.canAction?.('approve') || salesInvoicePerms.canAction?.('audit')) ? (
         <Button type="primary" onClick={approve}>
           {t(`${P}.approvePass`)}
         </Button>

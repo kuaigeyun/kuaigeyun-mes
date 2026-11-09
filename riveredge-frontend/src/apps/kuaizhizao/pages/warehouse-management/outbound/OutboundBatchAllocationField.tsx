@@ -7,10 +7,12 @@ import { useTranslation } from 'react-i18next';
 import {
   Button,
   Checkbox,
+  Col,
   Empty,
   Input,
   InputNumber,
   Modal,
+  Row,
   Space,
   Spin,
   Table,
@@ -20,6 +22,7 @@ import {
 import type { InventoryPickOption } from './outboundConfirmInventoryOptions';
 import {
   allocateBatchQuantitiesFifo,
+  pickAndAllocateBatchesFifo,
   sumBatchAllocationQty,
   type OutboundBatchAllocation,
 } from './outboundBatchAllocation';
@@ -111,14 +114,7 @@ const OutboundBatchAllocationField: React.FC<OutboundBatchAllocationFieldProps> 
   };
 
   const redistributeFifo = () => {
-    setDraft((prev) =>
-      allocateBatchQuantitiesFifo(
-        target,
-        prev.map((a) => a.batchNo),
-        options,
-        [],
-      ),
-    );
+    setDraft(pickAndAllocateBatchesFifo(target, options));
   };
 
   const clearDraft = () => setDraft([]);
@@ -173,22 +169,33 @@ const OutboundBatchAllocationField: React.FC<OutboundBatchAllocationFieldProps> 
               qty: formatQuantity(target),
             })}
           </Typography.Text>
-          <Space wrap>
-            <Input
-              allowClear
-              size="small"
-              style={{ width: 220 }}
-              placeholder={t('app.kuaizhizao.warehouseOutbound.confirm.batchPicker.searchPlaceholder')}
-              value={keyword}
-              onChange={(e) => setKeyword(e.target.value)}
-            />
-            <Button size="small" onClick={redistributeFifo} disabled={!selectedNos.length || !(target > 0)}>
-              {t('app.kuaizhizao.warehouseOutbound.confirm.batchPicker.autoAllocate')}
-            </Button>
-            <Button size="small" onClick={clearDraft} disabled={!draft.length}>
-              {t('app.kuaizhizao.warehouseOutbound.confirm.batchPicker.clear')}
-            </Button>
-          </Space>
+          <Row gutter={8}>
+            <Col span={12}>
+              <Input
+                allowClear
+                style={{ width: '100%' }}
+                placeholder={t(
+                  'app.kuaizhizao.warehouseOutbound.confirm.batchPicker.searchPlaceholder',
+                )}
+                value={keyword}
+                onChange={(e) => setKeyword(e.target.value)}
+              />
+            </Col>
+            <Col span={6}>
+              <Button
+                block
+                onClick={redistributeFifo}
+                disabled={!options.length || !(target > 0)}
+              >
+                {t('app.kuaizhizao.warehouseOutbound.confirm.batchPicker.autoAllocate')}
+              </Button>
+            </Col>
+            <Col span={6}>
+              <Button block danger onClick={clearDraft} disabled={!draft.length}>
+                {t('app.kuaizhizao.warehouseOutbound.confirm.batchPicker.clear')}
+              </Button>
+            </Col>
+          </Row>
           <Spin spinning={loading}>
             {!filteredOptions.length ? (
               <Empty

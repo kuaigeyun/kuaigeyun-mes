@@ -207,6 +207,27 @@ export const mesDashboardService = {
     );
   },
 
+  getEquipmentTodayTasks: async (limit = 50) => {
+    return apiRequest<{
+      items: Array<{
+        id: string;
+        kind: string;
+        priority: string;
+        title: string;
+        description?: string | null;
+        link?: string | null;
+        status: string;
+        due_date?: string | null;
+        created_at: string;
+      }>;
+      total: number;
+      task_date?: string;
+    }>('/apps/kuaizhizao/dashboard/equipment-today-tasks', {
+      method: 'GET',
+      params: { limit },
+    });
+  },
+
   getPurchaseTrend: async () => {
     return apiRequest<{ items: { date: string; amount: number; quantity: number }[] }>(
       '/apps/kuaizhizao/dashboard/purchase-trend',

@@ -45,3 +45,24 @@ def merge_api_test_request_overrides(
         call_request_body.update(copy.deepcopy(dict(override_body)))
 
     return call_request_params, call_request_body
+
+
+_PAGING_BODY_KEYS = ("pageNo", "pageSize", "page_no", "page_size")
+
+
+def preserve_request_paging_fields(old_body: Any, new_body: Any) -> Any:
+    """
+    预置升级若整表替换 request_body，须保留本次调用的翻页字段。
+
+    否则同步/接口测试第 2 页起会被打回 pageNo=1（单位同步走物料 batchQuery 时曾中招）。
+    """
+    if not isinstance(new_body, dict):
+        return new_body
+    out = copy.deepcopy(new_body)
+    if not isinstance(old_body, dict):
+        return out
+    for key in _PAGING_BODY_KEYS:
+        value = old_body.get(key)
+        if value not in (None, ""):
+            out[key] = value
+    return out

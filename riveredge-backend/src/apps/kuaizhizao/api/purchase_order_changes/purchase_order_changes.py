@@ -148,7 +148,7 @@ async def submit_change_order(
     tenant_id: int = Depends(get_current_tenant),
     _: None = Depends(require_kuaizhizao_module_access("purchase-order-change")),
 ):
-    return await service.submit(tenant_id, change_id, current_user.id)
+    return await service.commit(tenant_id, change_id, current_user.id)
 
 
 @router.post("/{change_id}/approve", response_model=PurchaseOrderChangeWithItemsResponse)

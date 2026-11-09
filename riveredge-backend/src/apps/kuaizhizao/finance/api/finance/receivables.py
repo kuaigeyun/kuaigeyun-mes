@@ -106,7 +106,9 @@ async def create_receivable(
             create_payload["remaining_amount"] = ar_total
 
         receivable_data = ReceivableCreate.model_validate(create_payload)
-        receivable = await receivable_service.create_receivable(tenant_id, receivable_data, current_user.id)
+        receivable = await receivable_service.create_receivable(
+            tenant_id, receivable_data, current_user.id, submit_review=False,
+        )
 
         if pull_preview and pull_source_type and pull_source_ids:
             code_by_source: dict[int, str] = {}

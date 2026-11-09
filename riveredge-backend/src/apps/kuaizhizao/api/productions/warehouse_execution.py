@@ -5429,6 +5429,7 @@ async def list_purchase_receipts(
         created_end_date=created_end_date,
         updated_start_date=updated_start_date,
         updated_end_date=updated_end_date,
+        current_user=current_user,
     )
     return {"items": items, "total": total, "skip": skip, "limit": limit}
 

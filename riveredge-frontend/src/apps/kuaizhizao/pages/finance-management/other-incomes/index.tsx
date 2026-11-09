@@ -11,7 +11,7 @@ const OtherIncomesPage: React.FC = () => (
     hostResource={KUAIZHIZAO_DOC_HOST.otherIncome}
     menuTitleKey="app.kuaicaiwu.menu.finance-management.other-incomes"
     i18nPrefix="app.kuaicaiwu.otherIncome"
-    columnPersistenceId="apps.kuaizhizao.pages.finance-management.other-incomes.list-v2"
+    columnPersistenceId="apps.kuaizhizao.pages.finance-management.other-incomes.list-v3"
     service={otherIncomeService}
   />
 );

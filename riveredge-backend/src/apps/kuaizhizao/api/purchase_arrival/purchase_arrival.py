@@ -103,7 +103,7 @@ async def submit_delay_report(
     current_user: User = Depends(get_current_user),
     _: None = Depends(require_kuaizhizao_module_access("purchase-arrival-delay")),
 ):
-    return await delay_service.submit(tenant_id, report_id, current_user.id)
+    return await delay_service.commit(tenant_id, report_id, current_user.id)
 
 
 @router.post("/delay-reports/{report_id}/approve", response_model=PurchaseArrivalDelayReportResponse)

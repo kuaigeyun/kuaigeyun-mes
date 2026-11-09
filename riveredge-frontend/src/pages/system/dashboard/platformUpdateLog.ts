@@ -43,7 +43,523 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  * titleKey / descriptionKey 对应 pages.dashboard.updateLog.entries.{id}.*
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
+  id: 'cosmic-material-org-scope-row-filter-r01',
+    date: '2026-11-08',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.cosmic-material-org-scope-row-filter-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.cosmic-material-org-scope-row-filter-r01.description',
+  },
   {
+    id: 'production-return-line-warehouse-r01',
+    date: '2026-11-08',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.production-return-line-warehouse-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.production-return-line-warehouse-r01.description',
+  },
+  {
+    id: 'sales-delivery-deliverer-pick-r01',
+    date: '2026-11-08',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.sales-delivery-deliverer-pick-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.sales-delivery-deliverer-pick-r01.description',
+  },
+  {
+    id: 'gl-balance-sheet-opening-net-r01',
+    date: '2026-11-08',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.gl-balance-sheet-opening-net-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.gl-balance-sheet-opening-net-r01.description',
+  },
+  {
+    id: 'material-batch-manage-sync-restore-r01',
+    date: '2026-11-08',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.material-batch-manage-sync-restore-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.material-batch-manage-sync-restore-r01.description',
+  },
+  {
+    id: 'cosmic-measureunits-paging-r01',
+    date: '2026-11-08',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.cosmic-measureunits-paging-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.cosmic-measureunits-paging-r01.description',
+  },
+  {
+    id: 'outbound-hub-cf-exec-config-perm-r01',
+    date: '2026-11-08',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.outbound-hub-cf-exec-config-perm-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.outbound-hub-cf-exec-config-perm-r01.description',
+  },
+  {
+    id: 'reset-data-shortage-delay-exceptions-r01',
+    date: '2026-11-08',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.reset-data-shortage-delay-exceptions-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.reset-data-shortage-delay-exceptions-r01.description',
+  },
+  {
+    id: 'cosmic-im-operate-presets-complete-r01',
+    date: '2026-11-08',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.cosmic-im-operate-presets-complete-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.cosmic-im-operate-presets-complete-r01.description',
+  },
+  {
+    id: 'outbound-hub-submit-rowkey-r01',
+    date: '2026-11-08',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.outbound-hub-submit-rowkey-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.outbound-hub-submit-rowkey-r01.description',
+  },
+  {
+    id: 'audit-branch-not-triggered-r01',
+    date: '2026-11-08',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.audit-branch-not-triggered-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.audit-branch-not-triggered-r01.description',
+  },
+  {
+    id: 'audit-exec-history-keep-r01',
+    date: '2026-11-08',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.audit-exec-history-keep-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.audit-exec-history-keep-r01.description',
+  },
+  {
+    id: 'audit-toolbar-detail-r01',
+    date: '2026-11-08',
+    type: 'feature',
+    titleKey: 'pages.dashboard.updateLog.entries.audit-toolbar-detail-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.audit-toolbar-detail-r01.description',
+  },
+  {
+    id: 'approval-designer-publish-flush-r01',
+    date: '2026-11-08',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.approval-designer-publish-flush-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.approval-designer-publish-flush-r01.description',
+  },
+  {
+    id: 'approval-edit-fields-optional-r01',
+    date: '2026-11-08',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.approval-edit-fields-optional-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.approval-edit-fields-optional-r01.description',
+  },
+  {
+    id: 'approval-edit-during-default-on-r01',
+    date: '2026-11-08',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.approval-edit-during-default-on-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.approval-edit-during-default-on-r01.description',
+  },
+  {
+    id: 'purchase-flow-price-dual-unit-carry-r01',
+    date: '2026-11-08',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-flow-price-dual-unit-carry-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-flow-price-dual-unit-carry-r01.description',
+  },
+  {
+    id: 'toolbar-audit-modal-component-r01',
+    date: '2026-11-08',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.toolbar-audit-modal-component-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.toolbar-audit-modal-component-r01.description',
+  },
+  {
+    id: 'purchase-invoice-order-multi-select-r01',
+    date: '2026-11-08',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-invoice-order-multi-select-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-invoice-order-multi-select-r01.description',
+  },
+  {
+    id: 'purchase-invoice-receipt-multi-select-r01',
+    date: '2026-11-08',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-invoice-receipt-multi-select-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-invoice-receipt-multi-select-r01.description',
+  },
+  {
+    id: 'purchase-requisition-partial-convert-remain-r01',
+    date: '2026-11-08',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-requisition-partial-convert-remain-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-requisition-partial-convert-remain-r01.description',
+  },
+  {
+    id: 'purchase-requisition-line-stock-primary-qty-r01',
+    date: '2026-11-08',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-requisition-line-stock-primary-qty-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-requisition-line-stock-primary-qty-r01.description',
+  },
+  {
+    id: 'kuaioa-approval-list-batch-enrich-r01',
+    date: '2026-11-08',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.kuaioa-approval-list-batch-enrich-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.kuaioa-approval-list-batch-enrich-r01.description',
+  },
+  {
+    id: 'kuaioa-leave-approval-writeback-repair-r01',
+    date: '2026-11-08',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.kuaioa-leave-approval-writeback-repair-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.kuaioa-leave-approval-writeback-repair-r01.description',
+  },
+  {
+    id: 'approval-audit-inline-editable-fields-r01',
+    date: '2026-11-08',
+    type: 'feature',
+    titleKey: 'pages.dashboard.updateLog.entries.approval-audit-inline-editable-fields-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.approval-audit-inline-editable-fields-r01.description',
+  },
+  {
+    id: 'kuaizhizao-list-delete-norm-sweep-r01',
+    date: '2026-11-08',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.kuaizhizao-list-delete-norm-sweep-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.kuaizhizao-list-delete-norm-sweep-r01.description',
+  },
+  {
+    id: 'holiday-cn-cdn-fastly-r01',
+    date: '2026-11-08',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.holiday-cn-cdn-fastly-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.holiday-cn-cdn-fastly-r01.description',
+  },
+  {
+    id: 'warehouse-management-page-norm-sweep-r01',
+    date: '2026-11-08',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.warehouse-management-page-norm-sweep-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.warehouse-management-page-norm-sweep-r01.description',
+  },
+  {
+    id: 'purchase-receipt-remove-row-external-push-r01',
+    date: '2026-11-08',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-receipt-remove-row-external-push-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-receipt-remove-row-external-push-r01.description',
+  },
+  {
+    id: 'outsource-management-page-norm-sweep-r01',
+    date: '2026-11-08',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.outsource-management-page-norm-sweep-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.outsource-management-page-norm-sweep-r01.description',
+  },
+  {
+    id: 'purchase-receipt-toolbar-push-r01',
+    date: '2026-11-08',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-receipt-toolbar-push-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-receipt-toolbar-push-r01.description',
+  },
+  {
+    id: 'reporting-rework-save-submit-audit-r01',
+    date: '2026-11-08',
+    type: 'feature',
+    titleKey: 'pages.dashboard.updateLog.entries.reporting-rework-save-submit-audit-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.reporting-rework-save-submit-audit-r01.description',
+  },
+  {
+    id: 'production-execution-page-norm-sweep-r01',
+    date: '2026-11-08',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.production-execution-page-norm-sweep-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.production-execution-page-norm-sweep-r01.description',
+  },
+
+  {
+    id: 'plan-management-page-norm-sweep-r01',
+    date: '2026-11-08',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.plan-management-page-norm-sweep-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.plan-management-page-norm-sweep-r01.description',
+  },
+  {
+    id: 'payment-application-list-settlement-type-r01',
+    date: '2026-11-08',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.payment-application-list-settlement-type-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.payment-application-list-settlement-type-r01.description',
+  },
+  {
+    id: 'approval-condition-default-branch-switch-r01',
+    date: '2026-11-08',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.approval-condition-default-branch-switch-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.approval-condition-default-branch-switch-r01.description',
+  },
+  {
+    id: 'submit-document-and-review-menu-r01',
+    date: '2026-11-08',
+    type: 'feature',
+    titleKey: 'pages.dashboard.updateLog.entries.submit-document-and-review-menu-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.submit-document-and-review-menu-r01.description',
+  },
+  {
+    id: 'payment-toolbar-confirm-unconfirm-r01',
+    date: '2026-11-08',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.payment-toolbar-confirm-unconfirm-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.payment-toolbar-confirm-unconfirm-r01.description',
+  },
+  {
+    id: 'purchase-receipt-receipt-time-save-r01',
+    date: '2026-11-08',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-receipt-receipt-time-save-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-receipt-receipt-time-save-r01.description',
+  },
+  {
+    id: 'purchase-receipt-submit-rowkey-r01',
+    date: '2026-11-08',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-receipt-submit-rowkey-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-receipt-submit-rowkey-r01.description',
+  },
+  {
+    id: 'purchase-receipt-po-aux-qty-push-r01',
+    date: '2026-11-08',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-receipt-po-aux-qty-push-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-receipt-po-aux-qty-push-r01.description',
+  },
+  {
+    id: 'purchase-receipt-po-pull-order-code-desc-r01',
+    date: '2026-11-08',
+    type: 'fix',
+    titleKey:
+      'pages.dashboard.updateLog.entries.purchase-receipt-po-pull-order-code-desc-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-receipt-po-pull-order-code-desc-r01.description',
+  },
+  {
+    id: 'finance-voucher-awaiting-confirm-lifecycle-r01',
+    date: '2026-11-08',
+    type: 'improvement',
+    titleKey:
+      'pages.dashboard.updateLog.entries.finance-voucher-awaiting-confirm-lifecycle-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.finance-voucher-awaiting-confirm-lifecycle-r01.description',
+  },
+  {
+    id: 'payment-list-audit-phase-column-r01',
+    date: '2026-11-08',
+    type: 'improvement',
+    titleKey:
+      'pages.dashboard.updateLog.entries.payment-list-audit-phase-column-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.payment-list-audit-phase-column-r01.description',
+  },
+  {
+    id: 'payment-manifest-audit-declare-r01',
+    date: '2026-11-08',
+    type: 'fix',
+    titleKey:
+      'pages.dashboard.updateLog.entries.payment-manifest-audit-declare-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.payment-manifest-audit-declare-r01.description',
+  },
+  {
+    id: 'payment-list-row-actions-to-toolbar-r01',
+    date: '2026-11-08',
+    type: 'improvement',
+    titleKey:
+      'pages.dashboard.updateLog.entries.payment-list-row-actions-to-toolbar-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.payment-list-row-actions-to-toolbar-r01.description',
+  },
+  {
+    id: 'payment-application-status-submitted-i18n-r01',
+    date: '2026-11-08',
+    type: 'fix',
+    titleKey:
+      'pages.dashboard.updateLog.entries.payment-application-status-submitted-i18n-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.payment-application-status-submitted-i18n-r01.description',
+  },
+  {
+    id: 'purchase-order-default-currency-cny-r01',
+    date: '2026-11-08',
+    type: 'fix',
+    titleKey:
+      'pages.dashboard.updateLog.entries.purchase-order-default-currency-cny-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-order-default-currency-cny-r01.description',
+  },
+  {
+    id: 'purchase-tax-rate-default-13-r01',
+    date: '2026-11-08',
+    type: 'fix',
+    titleKey:
+      'pages.dashboard.updateLog.entries.purchase-tax-rate-default-13-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-tax-rate-default-13-r01.description',
+  },
+  {
+    id: 'purchase-requisition-aux-quantity-persist-r01',
+    date: '2026-11-08',
+    type: 'fix',
+    titleKey:
+      'pages.dashboard.updateLog.entries.purchase-requisition-aux-quantity-persist-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-requisition-aux-quantity-persist-r01.description',
+  },
+  {
+    id: 'pr-to-po-aux-quantity-handoff-r01',
+    date: '2026-11-08',
+    type: 'fix',
+    titleKey:
+      'pages.dashboard.updateLog.entries.pr-to-po-aux-quantity-handoff-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.pr-to-po-aux-quantity-handoff-r01.description',
+  },
+  {
+    id: 'sales-purchase-finance-page-norm-sweep-r01',
+    date: '2026-11-08',
+    type: 'improvement',
+    titleKey:
+      'pages.dashboard.updateLog.entries.sales-purchase-finance-page-norm-sweep-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.sales-purchase-finance-page-norm-sweep-r01.description',
+  },
+  {
+    id: 'outbound-batch-auto-allocate-fifo-r01',
+    date: '2026-11-08',
+    type: 'fix',
+    titleKey:
+      'pages.dashboard.updateLog.entries.outbound-batch-auto-allocate-fifo-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.outbound-batch-auto-allocate-fifo-r01.description',
+  },
+  {
+    id: 'warehouse-batch-allocation-picker-unify-r01',
+    date: '2026-11-08',
+    type: 'improvement',
+    titleKey:
+      'pages.dashboard.updateLog.entries.warehouse-batch-allocation-picker-unify-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.warehouse-batch-allocation-picker-unify-r01.description',
+  },
+  {
+    id: 'outbound-create-batch-allocation-picker-r01',
+    date: '2026-11-08',
+    type: 'improvement',
+    titleKey:
+      'pages.dashboard.updateLog.entries.outbound-create-batch-allocation-picker-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.outbound-create-batch-allocation-picker-r01.description',
+  },
+  {
+    id: 'outbound-edit-reuse-create-modal-r01',
+    date: '2026-11-08',
+    type: 'improvement',
+    titleKey:
+      'pages.dashboard.updateLog.entries.outbound-edit-reuse-create-modal-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.outbound-edit-reuse-create-modal-r01.description',
+  },
+  {
+    id: 'warehouse-inout-toolbar-confirm-withdraw-r01',
+    date: '2026-11-08',
+    type: 'improvement',
+    titleKey:
+      'pages.dashboard.updateLog.entries.warehouse-inout-toolbar-confirm-withdraw-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.warehouse-inout-toolbar-confirm-withdraw-r01.description',
+  },
+  {
+    id: 'packing-binding-row-action-box-icon-r01',
+    date: '2026-11-08',
+    type: 'improvement',
+    titleKey:
+      'pages.dashboard.updateLog.entries.packing-binding-row-action-box-icon-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.packing-binding-row-action-box-icon-r01.description',
+  },
+  {
+    id: 'kingdee-warehouse-revoke-module-restore-r01',
+    date: '2026-11-08',
+    type: 'fix',
+    titleKey:
+      'pages.dashboard.updateLog.entries.kingdee-warehouse-revoke-module-restore-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.kingdee-warehouse-revoke-module-restore-r01.description',
+  },
+  {
+    id: 'sales-delivery-row-withdraw-to-toolbar-r01',
+    date: '2026-11-08',
+    type: 'fix',
+    titleKey:
+      'pages.dashboard.updateLog.entries.sales-delivery-row-withdraw-to-toolbar-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.sales-delivery-row-withdraw-to-toolbar-r01.description',
+  },
+  {
+    id: 'purchase-return-outbound-save-submit-audit-r01',
+    date: '2026-11-08',
+    type: 'improvement',
+    titleKey:
+      'pages.dashboard.updateLog.entries.purchase-return-outbound-save-submit-audit-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-return-outbound-save-submit-audit-r01.description',
+  },
+  {
+    id: 'list-toolbar-delete-label-r01',
+    date: '2026-11-07',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.list-toolbar-delete-label-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.list-toolbar-delete-label-r01.description',
+  },
+  {
+    id: 'purchase-receipt-form-sections-attach-r01',
+
+{
     id: 'master-partners-pk-seq-r01',
     date: '2026-11-09',
     type: 'fix',
@@ -54,64 +570,796 @@ export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
     id: 'custom-field-source-fk-manual-r01',
     date: '2026-11-07',
     type: 'improvement',
-    titleKey: 'pages.dashboard.updateLog.entries.custom-field-source-fk-manual-r01.title',
+    titleKey:
+      'pages.dashboard.updateLog.entries.purchase-receipt-form-sections-attach-r01.title',
     descriptionKey:
-      'pages.dashboard.updateLog.entries.custom-field-source-fk-manual-r01.description',
+      'pages.dashboard.updateLog.entries.purchase-receipt-form-sections-attach-r01.description',
   },
   {
-    id: 'custom-field-source-fk-r01',
-    date: '2026-11-07',
-    type: 'fix',
-    titleKey: 'pages.dashboard.updateLog.entries.custom-field-source-fk-r01.title',
-    descriptionKey: 'pages.dashboard.updateLog.entries.custom-field-source-fk-r01.description',
-  },
-  {
-    id: 'uni-material-select-single-standard-r01',
+    id: 'purchase-receipt-header-five-col-r01',
     date: '2026-11-07',
     type: 'improvement',
-    titleKey: 'pages.dashboard.updateLog.entries.uni-material-select-single-standard-r01.title',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-receipt-header-five-col-r01.title',
     descriptionKey:
-      'pages.dashboard.updateLog.entries.uni-material-select-single-standard-r01.description',
+      'pages.dashboard.updateLog.entries.purchase-receipt-header-five-col-r01.description',
   },
   {
-    id: 'bom-main-material-remote-search-r01',
+    id: 'purchase-receipt-hide-kingdee-billtype-r01',
     date: '2026-11-07',
-    type: 'fix',
-    titleKey: 'pages.dashboard.updateLog.entries.bom-main-material-remote-search-r01.title',
+    type: 'improvement',
+    titleKey:
+      'pages.dashboard.updateLog.entries.purchase-receipt-hide-kingdee-billtype-r01.title',
     descriptionKey:
-      'pages.dashboard.updateLog.entries.bom-main-material-remote-search-r01.description',
+      'pages.dashboard.updateLog.entries.purchase-receipt-hide-kingdee-billtype-r01.description',
   },
   {
-    id: 'core-apis-pk-uuid-unique-r01',
+    id: 'purchase-receipt-line-tax-rate-r01',
     date: '2026-11-07',
-    type: 'fix',
-    titleKey: 'pages.dashboard.updateLog.entries.core-apis-pk-uuid-unique-r01.title',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-receipt-line-tax-rate-r01.title',
     descriptionKey:
-      'pages.dashboard.updateLog.entries.core-apis-pk-uuid-unique-r01.description',
+      'pages.dashboard.updateLog.entries.purchase-receipt-line-tax-rate-r01.description',
   },
   {
-    id: 'material-sync-galaxy-active-filter-r02',
+    id: 'purchase-receipt-form-unitab-r01',
     date: '2026-11-07',
-    type: 'fix',
-    titleKey: 'pages.dashboard.updateLog.entries.material-sync-galaxy-active-filter-r02.title',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-receipt-form-unitab-r01.title',
     descriptionKey:
-      'pages.dashboard.updateLog.entries.material-sync-galaxy-active-filter-r02.description',
+      'pages.dashboard.updateLog.entries.purchase-receipt-form-unitab-r01.description',
   },
   {
-    id: 'material-sync-from-source-timeout-r01',
+    id: 'document-material-detail-align-po-r01',
     date: '2026-11-07',
-    type: 'fix',
-    titleKey: 'pages.dashboard.updateLog.entries.material-sync-from-source-timeout-r01.title',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.document-material-detail-align-po-r01.title',
     descriptionKey:
-      'pages.dashboard.updateLog.entries.material-sync-from-source-timeout-r01.description',
+      'pages.dashboard.updateLog.entries.document-material-detail-align-po-r01.description',
   },
   {
-    id: 'purchase-order-line-tax-rate-r01',
+    id: 'material-batch-picker-spec-model-r01',
+    date: '2026-11-07',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.material-batch-picker-spec-model-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.material-batch-picker-spec-model-r01.description',
+  },
+  {
+    id: 'document-dual-quantity-inline-unit-r01',
+    date: '2026-11-07',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.document-dual-quantity-inline-unit-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.document-dual-quantity-inline-unit-r01.description',
+  },
+  {
+    id: 'document-tax-rate-batch-popconfirm-r01',
+    date: '2026-11-07',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.document-tax-rate-batch-popconfirm-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.document-tax-rate-batch-popconfirm-r01.description',
+  },
+  {
+    id: 'purchase-requisition-detail-rank-align-r01',
     date: '2026-11-07',
     type: 'fix',
-    titleKey: 'pages.dashboard.updateLog.entries.purchase-order-line-tax-rate-r01.title',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-requisition-detail-rank-align-r01.title',
     descriptionKey:
-      'pages.dashboard.updateLog.entries.purchase-order-line-tax-rate-r01.description',
+      'pages.dashboard.updateLog.entries.purchase-requisition-detail-rank-align-r01.description',
+  },
+  {
+    id: 'purchase-requisition-list-three-bucket-r01',
+    date: '2026-11-07',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-requisition-list-three-bucket-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-requisition-list-three-bucket-r01.description',
+  },
+  {
+    id: 'purchase-requisition-detail-table-parity-r01',
+    date: '2026-11-07',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-requisition-detail-table-parity-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-requisition-detail-table-parity-r01.description',
+  },
+  {
+    id: 'demand-save-submit-audit-r01',
+    date: '2026-11-07',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.demand-save-submit-audit-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.demand-save-submit-audit-r01.description',
+  },
+  {
+    id: 'sales-return-save-submit-audit-r01',
+    date: '2026-11-07',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.sales-return-save-submit-audit-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.sales-return-save-submit-audit-r01.description',
+  },
+  {
+    id: 'sales-delivery-save-submit-audit-r01',
+    date: '2026-11-07',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.sales-delivery-save-submit-audit-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.sales-delivery-save-submit-audit-r01.description',
+  },
+  {
+    id: 'shipment-notice-save-submit-audit-r01',
+    date: '2026-11-07',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.shipment-notice-save-submit-audit-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.shipment-notice-save-submit-audit-r01.description',
+  },
+  {
+    id: 'sales-order-change-save-submit-audit-r01',
+    date: '2026-11-07',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.sales-order-change-save-submit-audit-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.sales-order-change-save-submit-audit-r01.description',
+  },
+  {
+    id: 'sales-order-save-submit-audit-r01',
+    date: '2026-11-07',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.sales-order-save-submit-audit-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.sales-order-save-submit-audit-r01.description',
+  },
+  {
+    id: 'quotation-save-submit-audit-r01',
+    date: '2026-11-07',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.quotation-save-submit-audit-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.quotation-save-submit-audit-r01.description',
+  },
+  {
+    id: 'list-progress-before-updated-at-r01',
+    date: '2026-11-07',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.list-progress-before-updated-at-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.list-progress-before-updated-at-r01.description',
+  },
+  {
+    id: 'purchase-requisition-list-applicant-dept-r01',
+    date: '2026-11-07',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-requisition-list-applicant-dept-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-requisition-list-applicant-dept-r01.description',
+  },
+  {
+    id: 'purchase-order-line-tax-rate-migration-r01',
+    date: '2026-11-07',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-order-line-tax-rate-migration-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-order-line-tax-rate-migration-r01.description',
+  },
+  {
+    id: 'error-recovery-copy-formal-r01',
+    date: '2026-11-07',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.error-recovery-copy-formal-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.error-recovery-copy-formal-r01.description',
+  },
+  {
+    id: 'purchase-requisition-header-layout-r01',
+    date: '2026-11-07',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-requisition-header-layout-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-requisition-header-layout-r01.description',
+  },
+  {
+    id: 'purchase-requisition-dept-from-applicant-r01',
+    date: '2026-11-07',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-requisition-dept-from-applicant-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-requisition-dept-from-applicant-r01.description',
+  },
+  {
+    id: 'fund-transfer-save-submit-audit-r01',
+    date: '2026-11-07',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.fund-transfer-save-submit-audit-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.fund-transfer-save-submit-audit-r01.description',
+  },
+  {
+    id: 'equipment-today-tasks-and-maint-notify-r01',
+    date: '2026-11-07',
+    type: 'feature',
+    titleKey: 'pages.dashboard.updateLog.entries.equipment-today-tasks-and-maint-notify-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.equipment-today-tasks-and-maint-notify-r01.description',
+  },
+  {
+    id: 'equipment-repair-start-end-times-r01',
+    date: '2026-11-07',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.equipment-repair-start-end-times-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.equipment-repair-start-end-times-r01.description',
+  },
+  {
+    id: 'partner-statement-save-submit-audit-r01',
+    date: '2026-11-07',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.partner-statement-save-submit-audit-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.partner-statement-save-submit-audit-r01.description',
+  },
+  {
+    id: 'payment-refund-save-submit-audit-r01',
+    date: '2026-11-07',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.payment-refund-save-submit-audit-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.payment-refund-save-submit-audit-r01.description',
+  },
+  {
+    id: 'payment-save-submit-audit-r01',
+    date: '2026-11-07',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.payment-save-submit-audit-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.payment-save-submit-audit-r01.description',
+  },
+  {
+    id: 'equipment-repair-assign-r01',
+    date: '2026-11-07',
+    type: 'feature',
+    titleKey: 'pages.dashboard.updateLog.entries.equipment-repair-assign-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.equipment-repair-assign-r01.description',
+  },
+  {
+    id: 'mobile-maintenance-executed-items-r01',
+    date: '2026-11-07',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.mobile-maintenance-executed-items-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.mobile-maintenance-executed-items-r01.description',
+  },
+  {
+    id: 'equipment-maintenance-cycle-type-first-r01',
+    date: '2026-11-07',
+    type: 'improvement',
+    titleKey:
+      'pages.dashboard.updateLog.entries.equipment-maintenance-cycle-type-first-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.equipment-maintenance-cycle-type-first-r01.description',
+  },
+  {
+    id: 'notes-payable-save-submit-audit-r01',
+    date: '2026-11-07',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.notes-payable-save-submit-audit-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.notes-payable-save-submit-audit-r01.description',
+  },
+  {
+    id: 'uni-audit-withdraw-submitted-no-instance-r01',
+    date: '2026-11-07',
+    type: 'fix',
+    titleKey:
+      'pages.dashboard.updateLog.entries.uni-audit-withdraw-submitted-no-instance-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.uni-audit-withdraw-submitted-no-instance-r01.description',
+  },
+  {
+    id: 'other-expense-save-submit-audit-r01',
+    date: '2026-11-07',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.other-expense-save-submit-audit-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.other-expense-save-submit-audit-r01.description',
+  },
+  {
+    id: 'other-expense-application-save-submit-audit-r01',
+    date: '2026-11-07',
+    type: 'improvement',
+    titleKey:
+      'pages.dashboard.updateLog.entries.other-expense-application-save-submit-audit-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.other-expense-application-save-submit-audit-r01.description',
+  },
+  {
+    id: 'purchase-invoice-save-submit-audit-r01',
+    date: '2026-11-07',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-invoice-save-submit-audit-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-invoice-save-submit-audit-r01.description',
+  },
+  {
+    id: 'equipment-maintenance-item-method-remark-r01',
+    date: '2026-11-07',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.equipment-maintenance-item-method-remark-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.equipment-maintenance-item-method-remark-r01.description',
+  },
+  {
+    id: 'equipment-maintenance-type-period-r01',
+    date: '2026-11-07',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.equipment-maintenance-type-period-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.equipment-maintenance-type-period-r01.description',
+  },
+  {
+    id: 'measuring-instrument-spot-check-bind-r01',
+    date: '2026-11-07',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.measuring-instrument-spot-check-bind-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.measuring-instrument-spot-check-bind-r01.description',
+  },
+  {
+    id: 'mobile-doc-line-detail-fields-r01',
+    date: '2026-11-07',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.mobile-doc-line-detail-fields-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.mobile-doc-line-detail-fields-r01.description',
+  },
+  {
+    id: 'payable-save-submit-audit-r01',
+    date: '2026-11-07',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.payable-save-submit-audit-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.payable-save-submit-audit-r01.description',
+  },
+  {
+    id: 'notes-receivable-save-submit-audit-r01',
+    date: '2026-11-07',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.notes-receivable-save-submit-audit-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.notes-receivable-save-submit-audit-r01.description',
+  },
+  {
+    id: 'other-expense-application-field-photo-r01',
+    date: '2026-11-07',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.other-expense-application-field-photo-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.other-expense-application-field-photo-r01.description',
+  },
+  {
+    id: 'other-expense-application-mobile-h5-r01',
+    date: '2026-11-07',
+    type: 'feature',
+    titleKey: 'pages.dashboard.updateLog.entries.other-expense-application-mobile-h5-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.other-expense-application-mobile-h5-r01.description',
+  },
+  {
+    id: 'purchase-return-outbound-create-toolbar-r01',
+    date: '2026-11-07',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-return-outbound-create-toolbar-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-return-outbound-create-toolbar-r01.description',
+  },
+  {
+    id: 'sales-order-change-custom-fields-ref-r01',
+    date: '2026-11-07',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.sales-order-change-custom-fields-ref-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.sales-order-change-custom-fields-ref-r01.description',
+  },
+  {
+    id: 'other-income-save-submit-audit-r01',
+    date: '2026-11-07',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.other-income-save-submit-audit-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.other-income-save-submit-audit-r01.description',
+  },
+  {
+    id: 'sales-invoice-save-submit-audit-r01',
+    date: '2026-11-07',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.sales-invoice-save-submit-audit-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.sales-invoice-save-submit-audit-r01.description',
+  },
+  {
+    id: 'receipt-refund-save-submit-audit-r01',
+    date: '2026-11-07',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.receipt-refund-save-submit-audit-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.receipt-refund-save-submit-audit-r01.description',
+  },
+  {
+    id: 'purchase-return-outbound-menu-r01',
+    date: '2026-11-07',
+    type: 'feature',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-return-outbound-menu-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-return-outbound-menu-r01.description',
+  },
+  {
+    id: 'purchase-inquiry-toolbar-delete-demand-party-order-r01',
+    date: '2026-11-07',
+    type: 'improvement',
+    titleKey:
+      'pages.dashboard.updateLog.entries.purchase-inquiry-toolbar-delete-demand-party-order-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-inquiry-toolbar-delete-demand-party-order-r01.description',
+  },
+  {
+    id: 'receipt-save-submit-audit-r01',
+    date: '2026-11-07',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.receipt-save-submit-audit-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.receipt-save-submit-audit-r01.description',
+  },
+  {
+    id: 'purchase-inquiry-demand-party-toolbar-r01',
+    date: '2026-11-07',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-inquiry-demand-party-toolbar-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-inquiry-demand-party-toolbar-r01.description',
+  },
+  {
+    id: 'primary-qty-addon-unit-r01',
+    date: '2026-11-07',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.primary-qty-addon-unit-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.primary-qty-addon-unit-r01.description',
+  },
+  {
+    id: 'purchase-requisition-stock-incremental-r01',
+    date: '2026-11-07',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-requisition-stock-incremental-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-requisition-stock-incremental-r01.description',
+  },
+  {
+    id: 'input-number-edit-hide-precision-padding-r01',
+    date: '2026-11-07',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.input-number-edit-hide-precision-padding-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.input-number-edit-hide-precision-padding-r01.description',
+  },
+  {
+    id: 'receivable-save-submit-audit-r01',
+    date: '2026-11-07',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.receivable-save-submit-audit-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.receivable-save-submit-audit-r01.description',
+  },
+  {
+    id: 'purchase-requisition-line-date-width-r01',
+    date: '2026-11-07',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-requisition-line-date-width-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-requisition-line-date-width-r01.description',
+  },
+  {
+    id: 'empty-value-placeholder-dash-r01',
+    date: '2026-11-07',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.empty-value-placeholder-dash-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.empty-value-placeholder-dash-r01.description',
+  },
+  {
+    id: 'material-select-chosen-name-code-r01',
+    date: '2026-11-07',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.material-select-chosen-name-code-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.material-select-chosen-name-code-r01.description',
+  },
+  {
+    id: 'document-line-attachment-nowrap-r01',
+    date: '2026-11-07',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.document-line-attachment-nowrap-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.document-line-attachment-nowrap-r01.description',
+  },
+  {
+    id: 'purchase-requisition-stock-col-width-r01',
+    date: '2026-11-07',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-requisition-stock-col-width-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-requisition-stock-col-width-r01.description',
+  },
+  {
+    id: 'purchase-requisition-empty-dash-r01',
+    date: '2026-11-07',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-requisition-empty-dash-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-requisition-empty-dash-r01.description',
+  },
+  {
+    id: 'document-line-attachment-upload-on-row-r01',
+    date: '2026-11-07',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.document-line-attachment-upload-on-row-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.document-line-attachment-upload-on-row-r01.description',
+  },
+  {
+    id: 'list-toolbar-switch-align-r01',
+    date: '2026-11-07',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.list-toolbar-switch-align-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.list-toolbar-switch-align-r01.description',
+  },
+  {
+    id: 'material-select-code-name-label-r01',
+    date: '2026-11-07',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.material-select-code-name-label-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.material-select-code-name-label-r01.description',
+  },
+  {
+    id: 'purchase-requisition-line-control-size-r01',
+    date: '2026-11-07',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-requisition-line-control-size-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-requisition-line-control-size-r01.description',
+  },
+  {
+    id: 'arrival-warning-no-list-audit-r01',
+    date: '2026-11-07',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.arrival-warning-no-list-audit-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.arrival-warning-no-list-audit-r01.description',
+  },
+  {
+    id: 'supplier-receipt-accounts-payment-pick-r01',
+    date: '2026-11-07',
+    type: 'feature',
+    titleKey: 'pages.dashboard.updateLog.entries.supplier-receipt-accounts-payment-pick-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.supplier-receipt-accounts-payment-pick-r01.description',
+  },
+  {
+    id: 'demand-party-delete-label-r01',
+    date: '2026-11-07',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.demand-party-delete-label-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.demand-party-delete-label-r01.description',
+  },
+  {
+    id: 'approval-condition-default-branch-mobile-r01',
+    date: '2026-11-07',
+    type: 'feature',
+    titleKey: 'pages.dashboard.updateLog.entries.approval-condition-default-branch-mobile-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.approval-condition-default-branch-mobile-r01.description',
+  },
+  {
+    id: 'approval-condition-default-branch-r01',
+    date: '2026-11-07',
+    type: 'feature',
+    titleKey: 'pages.dashboard.updateLog.entries.approval-condition-default-branch-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.approval-condition-default-branch-r01.description',
+  },
+  {
+    id: 'arrival-delay-save-submit-audit-r01',
+    date: '2026-11-07',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.arrival-delay-save-submit-audit-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.arrival-delay-save-submit-audit-r01.description',
+  },
+  {
+    id: 'payment-application-detail-line-width-r01',
+    date: '2026-11-07',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.payment-application-detail-line-width-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.payment-application-detail-line-width-r01.description',
+  },
+  {
+    id: 'receipt-notice-save-submit-audit-r01',
+    date: '2026-11-07',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.receipt-notice-save-submit-audit-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.receipt-notice-save-submit-audit-r01.description',
+  },
+  {
+    id: 'server-unavailable-copy-r01',
+    date: '2026-11-07',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.server-unavailable-copy-r01.title',
+    descriptionKey: 'pages.dashboard.updateLog.entries.server-unavailable-copy-r01.description',
+  },
+  {
+    id: 'document-line-dual-quantity-two-columns-r01',
+    date: '2026-11-07',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.document-line-dual-quantity-two-columns-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.document-line-dual-quantity-two-columns-r01.description',
+  },
+  {
+    id: 'purchase-receipt-save-submit-audit-r01',
+    date: '2026-11-07',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-receipt-save-submit-audit-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-receipt-save-submit-audit-r01.description',
+  },
+  {
+    id: 'dropdown-pinyin-initial-search-r01',
+    date: '2026-11-07',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.dropdown-pinyin-initial-search-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.dropdown-pinyin-initial-search-r01.description',
+  },
+  {
+    id: 'work-order-save-submit-audit-r01',
+    date: '2026-11-07',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.work-order-save-submit-audit-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.work-order-save-submit-audit-r01.description',
+  },
+  {
+    id: 'purchase-return-save-submit-audit-r01',
+    date: '2026-11-07',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-return-save-submit-audit-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-return-save-submit-audit-r01.description',
+  },
+  {
+    id: 'purchase-order-change-save-submit-audit-r01',
+    date: '2026-11-07',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-order-change-save-submit-audit-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-order-change-save-submit-audit-r01.description',
+  },
+  {
+    id: 'payment-application-save-submit-audit-r01',
+    date: '2026-11-07',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.payment-application-save-submit-audit-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.payment-application-save-submit-audit-r01.description',
+  },
+  {
+    id: 'purchase-requisition-delete-label-r01',
+    date: '2026-11-07',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-requisition-delete-label-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-requisition-delete-label-r01.description',
+  },
+  {
+    id: 'purchase-inquiry-save-submit-audit-r01',
+    date: '2026-11-07',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-inquiry-save-submit-audit-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-inquiry-save-submit-audit-r01.description',
+  },
+  {
+    id: 'purchase-requisition-save-submit-audit-r01',
+    date: '2026-11-07',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-requisition-save-submit-audit-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-requisition-save-submit-audit-r01.description',
+  },
+  {
+    id: 'sales-contract-save-submit-audit-r01',
+    date: '2026-11-07',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.sales-contract-save-submit-audit-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.sales-contract-save-submit-audit-r01.description',
+  },
+  {
+    id: 'purchase-order-copy-selected-create-r01',
+    date: '2026-11-07',
+    type: 'feature',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-order-copy-selected-create-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-order-copy-selected-create-r01.description',
+  },
+  {
+    id: 'unitable-false-horizontal-scroll-r01',
+    date: '2026-11-07',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.unitable-false-horizontal-scroll-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.unitable-false-horizontal-scroll-r01.description',
+  },
+  {
+    id: 'purchase-order-push-beside-create-r01',
+    date: '2026-11-07',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-order-push-beside-create-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-order-push-beside-create-r01.description',
+  },
+  {
+    id: 'purchase-order-new-shortcut-hover-r01',
+    date: '2026-11-07',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-order-new-shortcut-hover-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-order-new-shortcut-hover-r01.description',
+  },
+  {
+    id: 'purchase-order-toolbar-audit-r01',
+    date: '2026-11-07',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-order-toolbar-audit-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-order-toolbar-audit-r01.description',
+  },
+  {
+    id: 'purchase-order-save-submit-split-r01',
+    date: '2026-11-07',
+    type: 'improvement',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-order-save-submit-split-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-order-save-submit-split-r01.description',
+  },
+  {
+    id: 'warehouse-doc-line-bulk-edit-push-r01',
+    date: '2026-11-07',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.warehouse-doc-line-bulk-edit-push-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.warehouse-doc-line-bulk-edit-push-r01.description',
+  },
+  {
+    id: 'warehouse-doc-line-bulk-save-r01',
+    date: '2026-11-07',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.warehouse-doc-line-bulk-save-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.warehouse-doc-line-bulk-save-r01.description',
+  },
+  {
+    id: 'sales-delivery-create-bulk-lines-r01',
+    date: '2026-11-07',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.sales-delivery-create-bulk-lines-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.sales-delivery-create-bulk-lines-r01.description',
   },
   {
     id: 'approval-node-overview-edge-order-r01',
@@ -381,38 +1629,6 @@ export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
     titleKey: 'pages.dashboard.updateLog.entries.inventory-withdraw-aux-quantity-r01.title',
     descriptionKey:
       'pages.dashboard.updateLog.entries.inventory-withdraw-aux-quantity-r01.description',
-  },
-  {
-    id: 'outsource-print-template-r01',
-    date: '2026-11-05',
-    type: 'feature',
-    titleKey: 'pages.dashboard.updateLog.entries.outsource-print-template-r01.title',
-    descriptionKey:
-      'pages.dashboard.updateLog.entries.outsource-print-template-r01.description',
-  },
-  {
-    id: 'pro-custom-fields-catalog-trim-r01',
-    date: '2026-11-05',
-    type: 'improvement',
-    titleKey: 'pages.dashboard.updateLog.entries.pro-custom-fields-catalog-trim-r01.title',
-    descriptionKey:
-      'pages.dashboard.updateLog.entries.pro-custom-fields-catalog-trim-r01.description',
-  },
-  {
-    id: 'pro-custom-fields-manifest-merge-r01',
-    date: '2026-11-05',
-    type: 'feature',
-    titleKey: 'pages.dashboard.updateLog.entries.pro-custom-fields-manifest-merge-r01.title',
-    descriptionKey:
-      'pages.dashboard.updateLog.entries.pro-custom-fields-manifest-merge-r01.description',
-  },
-  {
-    id: 'custom-fields-module-rollout-r01',
-    date: '2026-11-05',
-    type: 'feature',
-    titleKey: 'pages.dashboard.updateLog.entries.custom-fields-module-rollout-r01.title',
-    descriptionKey:
-      'pages.dashboard.updateLog.entries.custom-fields-module-rollout-r01.description',
   },
   {
     id: 'operation-node-switch-means-allow-jump-r01',

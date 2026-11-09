@@ -11,7 +11,9 @@ export interface SubmitInitiatorBranchHint {
   condition_node_id: string;
   label: string;
   required: boolean;
-  branches: Array<{ index: number; label: string }>;
+  /** 设计器勾选的默认分支下标；未设置时不预选 */
+  default_index?: number | null;
+  branches: Array<{ index: number; label: string; is_default?: boolean }>;
 }
 
 export interface SubmitInitiatorRequirements {

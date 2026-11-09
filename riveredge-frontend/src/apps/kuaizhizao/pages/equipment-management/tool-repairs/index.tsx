@@ -43,7 +43,6 @@ import {
   useEquipmentDetailDrawer,
 } from '../shared/equipmentMasterDataDetail';
 import { buildDocumentListHelpViewConfig, DOCUMENT_LIST_HELP_KEYS } from '../../../../../components/page-help-wiki';
-import { ActionConfirmPopconfirm } from '../../../../../components/action-confirm';
 import {
   clearOpsOpenCreateParams,
   openCreateQuerySignature,
@@ -604,22 +603,6 @@ const ToolRepairsPage: React.FC = () => {
                 {t(`${P}.action.complete`)}
               </Button>
             )}
-            {perms.canDelete && record.status === '草稿' && (
-              <ActionConfirmPopconfirm
-                title={t('common.deleteTitle')}
-                onConfirm={() => record.id && void executeDelete([record.id])}
-              >
-                <Button
-                  {...rowActionKind('delete')}
-                  type="link"
-                  size="small"
-                  danger
-                  onClick={(e) => e.stopPropagation()}
-                >
-                  {t('common.delete')}
-                </Button>
-              </ActionConfirmPopconfirm>
-            )}
           </>
         ),
       },
@@ -660,6 +643,7 @@ const ToolRepairsPage: React.FC = () => {
           createButtonText={withSingleNewShortcutHint(t(`${P}.create`))}
           onCreate={handleCreate}
           showDeleteButton={perms.canDelete}
+          deleteButtonText={t('common.delete')}
           deleteConfirmTitle={t('common.batchDeleteTitle')}
           deleteConfirmDescription={(count) => t('common.batchDeleteContent', { count })}
           onDelete={executeDelete}

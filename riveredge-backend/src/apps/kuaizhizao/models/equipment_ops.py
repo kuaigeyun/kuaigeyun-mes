@@ -151,7 +151,9 @@ class EquipmentMaintenanceItem(BaseModel):
     id = fields.IntField(pk=True)
     code = fields.CharField(max_length=64)
     name = fields.CharField(max_length=200)
-    requirement = fields.TextField(null=True)
+    # 业务展示为「方法」；库字段仍用 requirement（历史契约）
+    requirement = fields.TextField(null=True, description="方法")
+    remark = fields.TextField(null=True, description="备注")
     standard_hours = fields.DecimalField(max_digits=10, decimal_places=2, null=True)
     is_active = fields.BooleanField(default=True)
     deleted_at = fields.DatetimeField(null=True)
@@ -170,7 +172,7 @@ class EquipmentMaintenanceScheme(BaseModel):
     code = fields.CharField(max_length=64)
     name = fields.CharField(max_length=200)
     description = fields.TextField(null=True)
-    # 日常保养 / 小修 / 中修 / 大修
+    # 日常保养 / 月度 / 季度 / 半年度 / 年度
     maintenance_type = fields.CharField(
         max_length=50, null=True, description="维护类型（方案真源）"
     )
@@ -200,7 +202,8 @@ class EquipmentMaintenanceSchemeLine(BaseModel):
     sort_order = fields.IntField(default=0)
     item_code = fields.CharField(max_length=64, null=True)
     item_name = fields.CharField(max_length=200, null=True)
-    requirement = fields.TextField(null=True)
+    requirement = fields.TextField(null=True, description="方法快照")
+    remark = fields.TextField(null=True, description="备注快照")
     standard_hours = fields.DecimalField(max_digits=10, decimal_places=2, null=True)
     deleted_at = fields.DatetimeField(null=True)
 

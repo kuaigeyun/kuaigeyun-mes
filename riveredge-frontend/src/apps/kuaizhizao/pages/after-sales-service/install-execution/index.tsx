@@ -730,22 +730,6 @@ const InstallExecutionPage: React.FC = () => {
                   </ActionConfirmPopconfirm>,
                 );
               }
-              if (caps?.delete?.allowed !== false && perms.canDelete) {
-                parts.push(
-                  <ActionConfirmPopconfirm
-                    title={t('app.kuaizhizao.installExecution.deleteConfirmTitle')}
-                    description={t('app.kuaizhizao.installExecution.deleteConfirmContent', { code: row.job_code })}
-                    okType="danger"
-                    onConfirm={() => executeDelete(row)}
-                  >
-                    <Button
-                      {...rowActionKind('delete')}
-                      key="delete"
-                      onClick={(e) => e.stopPropagation()}
-                    />
-                  </ActionConfirmPopconfirm>,
-                );
-              }
               return parts;
             },
           },
@@ -835,6 +819,7 @@ const InstallExecutionPage: React.FC = () => {
                 ]
           }
           showDeleteButton={perms.canDelete}
+          deleteButtonText={t('common.delete')}
           onDelete={handleBatchDelete}
           deleteConfirmTitle={(count) => t('common.confirmBatchDeleteContent', { count })}
           toolBarActionsAfterDelete={[

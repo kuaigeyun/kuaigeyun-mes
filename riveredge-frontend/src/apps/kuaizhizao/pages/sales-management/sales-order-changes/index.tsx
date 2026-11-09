@@ -13,7 +13,19 @@ import dayjs from 'dayjs';
 import { UniTable } from '../../../../../components/uni-table';
 import { ActionConfirmPopconfirm } from '../../../../../components/action-confirm';
 import { LinkedDocumentCode } from '../../../../../components/linked-document-code';
-import { UniAuditBatchMenuButton, UniCapabilityBatchButton } from '../../../../../components/uni-batch';
+import {
+  UniBatchMenuButton,
+  UniCapabilityBatchButton,
+  defaultAuditBatchAllowed,
+  pickCapability,
+  runCapabilityBatchLoop,
+  useAuditBatchRunner,
+  withDocumentSubmitCombinedItem,
+  type AuditBatchAction,
+  type UniBatchMenuItem,
+} from '../../../../../components/uni-batch';
+import { UniPullCreateToolbar } from '../../../../../components/uni-pull';
+import { isPendingReviewStatus } from '../../../constants/documentStatus';
 import {
   UniPullQueryModal,
   UNI_PULL_QUERY_MAX_FETCH_LIMIT,
@@ -37,7 +49,6 @@ import {
   useSalesOrderChangeCapabilities,
 } from '../../../../../hooks/useDocumentCapabilities';
 import { useNewShortcut } from '../../../../../hooks/useNewShortcut';
-import { NEW_SHORTCUT_HINT } from '../../../../../utils/globalNewShortcut';
 import {
   approveSalesOrderChange,
   createSalesOrderChangeFromOrder,
@@ -45,7 +56,9 @@ import {
   getSalesOrderChange,
   listSalesOrderChanges,
   previewSalesOrderChangeImpact,
+  revokeSalesOrderChange,
   submitSalesOrderChange,
+  submitSalesOrderChangeForReview,
   updateSalesOrderChange,
   withdrawSalesOrderChange,
   type SalesOrderChange,
@@ -117,17 +130,6 @@ type PullSalesOrderCandidate = {
 const isPullSalesOrderSelectable = (record: PullSalesOrderCandidate): boolean =>
   isSourceOrderEligibleForChange(record.status, record.review_status);
 
-const isDraftChangeStatus = (status?: string): boolean => {
-  const normalized = String(status ?? '').trim();
-  return normalized === 'DRAFT' || normalized === '草稿';
-};
-
-const isAppliedChangeStatus = (status?: string): boolean => {
-  const normalized = String(status ?? '').trim();
-  return normalized === 'APPLIED' || normalized === '已生效';
-};
-
-
 const SalesOrderChangesPage: React.FC = () => {
   const { t } = useTranslation();
   const { message } = App.useApp();
@@ -155,7 +157,9 @@ const SalesOrderChangesPage: React.FC = () => {
   const [pendingEditFormValues, setPendingEditFormValues] = useState<Record<string, any> | null>(null);
   const [editItems, setEditItems] = useState<SalesOrderChange['items']>([]);
   const [editingId, setEditingId] = useState<number | null>(null);
+  const [editingStatus, setEditingStatus] = useState<string | null>(null);
   const [creatingSourceOrderId, setCreatingSourceOrderId] = useState<number | null>(null);
+  const commitAfterSaveRef = useRef(false);
   const [changePricing, setChangePricing] = useState<OrderChangeItemsTablePricing | undefined>();
   const [impactOpen, setImpactOpen] = useState(false);
   const [impactLoading, setImpactLoading] = useState(false);
@@ -229,6 +233,7 @@ const SalesOrderChangesPage: React.FC = () => {
   const openEdit = async (record: SalesOrderChange) => {
     const full = await getSalesOrderChange(record.id!);
     setEditingId(full.id!);
+    setEditingStatus(full.status ?? null);
     setCreatingSourceOrderId(null);
     let pricingAsOf = full.created_at ? dayjs(full.created_at) : dayjs();
     if (full.source_order_id != null && Number(full.source_order_id) > 0) {
@@ -284,6 +289,8 @@ const SalesOrderChangesPage: React.FC = () => {
         notes: item.notes,
       })),
     };
+    const shouldCommit = commitAfterSaveRef.current;
+    commitAfterSaveRef.current = false;
     let changeId: number;
     let updateRes: SalesOrderChange;
     if (editingId) {
@@ -300,6 +307,8 @@ const SalesOrderChangesPage: React.FC = () => {
       );
       updateRes = await updateSalesOrderChange(created.id!, payload);
       changeId = created.id!;
+      setEditingId(changeId);
+      setEditingStatus(updateRes.status ?? 'DRAFT');
     }
 
     try {
@@ -308,36 +317,29 @@ const SalesOrderChangesPage: React.FC = () => {
       message.error(t('app.kuaizhizao.quality.common.messages.inspectCustomFieldsSaveFailed'));
     }
 
-    if (isDraftChangeStatus(updateRes.status)) {
-      try {
-        const submitRes = await submitSalesOrderChange(changeId);
-        if (isAppliedChangeStatus(submitRes.status)) {
-          message.success(t('app.kuaizhizao.salesOrderChange.savedAndApplied'));
-        } else {
-          message.success(t('app.kuaizhizao.salesOrderChange.submitSuccess'));
-        }
-      } catch (submitError: any) {
-        message.error(
-          t('app.kuaizhizao.salesOrder.saveSuccessSubmitFailed', {
-            message: submitError?.message ?? t('app.kuaizhizao.salesOrder.unknownError'),
-          }),
-        );
-      }
-    } else if (editingId) {
+    setPendingEditFormValues(null);
+    reloadTable();
+    if (shouldCommit) {
+      setEditOpen(false);
+      setCreatingSourceOrderId(null);
+      resetChangeFormFieldValues();
+      await runSubmitWithPreview(changeId);
+      return;
+    }
+    if (editingId) {
       message.success(t('common.updateSuccess'));
     } else {
       message.success(t('app.kuaizhizao.salesOrderChange.created', { code: updateRes.change_code }));
     }
     setEditOpen(false);
-    setPendingEditFormValues(null);
     setCreatingSourceOrderId(null);
     resetChangeFormFieldValues();
-    reloadTable();
   };
 
   const openCreateFromOrder = async (orderId: number, reason: string) => {
     const order = await getSalesOrder(orderId, true, false, { view: 'options' });
     setEditingId(null);
+    setEditingStatus('DRAFT');
     setCreatingSourceOrderId(orderId);
     setChangePricing({
       side: 'sales',
@@ -510,16 +512,205 @@ const SalesOrderChangesPage: React.FC = () => {
   };
 
   const confirmSubmit = async () => {
-    if (!pendingSubmitId) return;
-    await submitSalesOrderChange(pendingSubmitId);
-    message.success(t('app.kuaizhizao.salesOrderChange.submitSuccess'));
+    const id = pendingSubmitId;
+    if (!id) return;
+    await submitSalesOrderChange(id);
+    message.success(t('app.kuaizhizao.salesOrderChange.committed'));
     setImpactOpen(false);
     setPendingSubmitId(null);
     reloadTable();
-    if (detail?.id === pendingSubmitId) {
-      setDetail(await getSalesOrderChange(pendingSubmitId));
+    if (detail?.id === id) {
+      setDetail(await getSalesOrderChange(id));
     }
   };
+
+  const changeAuditBatchHandlers = useMemo(
+    () => ({
+      submit: submitSalesOrderChange,
+      withdraw: withdrawSalesOrderChange,
+      approve: (id: number) => approveSalesOrderChange(id, true),
+      revoke: (id: number) => revokeSalesOrderChange(id),
+    }),
+    [],
+  );
+
+  const handleChangeAuditBatchSuccess = useCallback(() => {
+    setSelectedRowKeys([]);
+    reloadTable();
+  }, [reloadTable]);
+
+  const {
+    runAction: runSalesOrderChangeAuditBatch,
+    auditModal: salesOrderChangeAuditModal,
+  } = useAuditBatchRunner<SalesOrderChange>({
+    permGates: changePerms,
+    handlers: changeAuditBatchHandlers,
+    onBatchComplete: handleChangeAuditBatchSuccess,
+    auditEntity: {
+      entityType: 'sales_order_change',
+      entityName: t('app.kuaizhizao.salesOrderChange.entityName'),
+    },
+  });
+
+  const selectedChangeForToolbar = useMemo(() => {
+    if (selectedRowKeys.length !== 1) return null;
+    return selectedChangesForBatch[0] ?? null;
+  }, [selectedChangesForBatch, selectedRowKeys.length]);
+
+  const salesOrderChangeToolbarAuditMenus = useMemo(() => {
+    const canPerm = (action: AuditBatchAction) => {
+      const perm = action === 'approve' ? 'audit' : action === 'submit' ? 'submit' : 'revoke';
+      return changePerms.canAction?.(perm) ?? false;
+    };
+    const item = (
+      key: string,
+      action: AuditBatchAction,
+      label: string,
+      capKey: string,
+      rows: SalesOrderChange[],
+    ): UniBatchMenuItem => ({
+      key,
+      label,
+      disabled:
+        selectedChangesForBatch.length > 0
+        && !defaultAuditBatchAllowed(rows, canPerm(action), capKey, (row) => row),
+      onClick: (keys) => {
+        const idSet = new Set(rows.map((row) => String(row.id)));
+        return runSalesOrderChangeAuditBatch(
+          action,
+          keys.filter((rowKey) => idSet.has(String(rowKey))),
+          rows,
+          auditEnabled,
+        );
+      },
+    });
+    const capOn = (row: SalesOrderChange, capKey: string) => pickCapability(row, capKey)?.allowed === true;
+    const submittedRows = selectedChangesForBatch.filter(
+      (row) => String(row.status || '').trim() === 'SUBMITTED' && capOn(row, 'withdraw_submit'),
+    );
+    const pendingRows = selectedChangesForBatch.filter((row) => {
+      const status = String(row.status || '').trim();
+      return status !== 'SUBMITTED' && isPendingReviewStatus(status) && capOn(row, 'withdraw_submit');
+    });
+    const submitReviewRows = selectedChangesForBatch.filter((row) =>
+      (row.audit?.allowed_actions ?? []).includes('submit_review'),
+    );
+    const canSubmitReview = changePerms.canAction?.('submit') ?? false;
+    const submitRows = selectedChangesForBatch.filter((row) => capOn(row, 'submit'));
+    const submitDisabled =
+      selectedChangesForBatch.length > 0 && (!canPerm('submit') || submitRows.length === 0);
+    return {
+      submit: withDocumentSubmitCombinedItem(
+        [
+          {
+            key: 'submit',
+            label: t('common.submit'),
+            disabled: submitDisabled,
+            onClick: (keys: React.Key[]) => {
+              if (keys.length === 1) {
+                void runSubmitWithPreview(Number(keys[0]));
+                return Promise.resolve();
+              }
+              return runSalesOrderChangeAuditBatch('submit', keys, submitRows, auditEnabled);
+            },
+          },
+          item('withdraw-submit', 'withdraw', t('app.kuaizhizao.salesOrderChange.toolbar.withdrawSubmit'), 'withdraw_submit', submittedRows),
+          {
+            key: 'submit-review',
+            label: t('app.kuaizhizao.salesOrderChange.toolbar.submitReview'),
+            disabled: selectedChangesForBatch.length > 0 && !(canSubmitReview && submitReviewRows.length > 0),
+            onClick: (keys: React.Key[]) => runCapabilityBatchLoop({
+              keys,
+              records: submitReviewRows,
+              capabilityKey: 'submit_review',
+              permAllowed: canSubmitReview,
+              notAllowedMessage: t('app.kuaizhizao.salesOrderChange.toolbar.submitReviewNotAllowed'),
+              onRun: (id) => submitSalesOrderChangeForReview(id),
+              message,
+              t,
+              onSuccess: handleChangeAuditBatchSuccess,
+            }),
+          },
+        ],
+        {
+          t,
+          message,
+          disabled: submitDisabled,
+          commitRecords: submitRows,
+          permAllowed: canSubmitReview,
+          commit: (id) => submitSalesOrderChange(id),
+          submitReview: (id) => submitSalesOrderChangeForReview(id),
+          onSuccess: handleChangeAuditBatchSuccess,
+        },
+      ),
+      audit: [
+        item('approve', 'approve', t('components.uniAction.audit'), 'approve', selectedChangesForBatch.filter((row) => capOn(row, 'approve'))),
+        item('withdraw-review', 'withdraw', t('app.kuaizhizao.salesOrderChange.toolbar.withdrawReview'), 'withdraw_submit', pendingRows),
+        item('revoke', 'revoke', t('app.kuaizhizao.salesOrderChange.toolbar.revoke'), 'revoke_approval', selectedChangesForBatch.filter((row) => capOn(row, 'revoke_approval'))),
+      ] satisfies UniBatchMenuItem[],
+    };
+  }, [
+    auditEnabled,
+    changePerms,
+    handleChangeAuditBatchSuccess,
+    message,
+    runSalesOrderChangeAuditBatch,
+    selectedChangesForBatch,
+    t,
+  ]);
+
+  async function handleCopySelectedSalesOrderChange() {
+    const row = selectedChangeForToolbar;
+    if (!row?.id) {
+      message.warning(t('app.kuaizhizao.salesOrderChange.selectToCopy'));
+      return;
+    }
+    try {
+      const full = await getSalesOrderChange(row.id);
+      if (!full.source_order_id) {
+        message.warning(t('app.kuaizhizao.salesOrderChange.selectToCopy'));
+        return;
+      }
+      const created = await createSalesOrderChangeFromOrder(
+        full.source_order_id,
+        full.change_reason || t('app.kuaizhizao.salesOrderChange.defaultReason'),
+      );
+      await updateSalesOrderChange(created.id!, {
+        change_reason: full.change_reason,
+        notes: full.notes,
+        attachments: full.attachments,
+        items: (full.items ?? []).map((item, idx) => ({
+          line_no: item.line_no ?? idx + 1,
+          source_item_id: item.source_item_id,
+          change_type: item.change_type ?? 'QUANTITY',
+          material_id: item.material_id,
+          material_code: item.material_code,
+          material_name: item.material_name,
+          material_spec: item.material_spec,
+          material_unit: item.material_unit,
+          before_quantity: item.before_quantity,
+          after_quantity: item.after_quantity,
+          before_unit_price: item.before_unit_price,
+          after_unit_price: item.after_unit_price,
+          before_delivery_date: item.before_delivery_date,
+          after_delivery_date: item.after_delivery_date,
+          notes: item.notes,
+        })),
+      });
+      await openEdit(created);
+      reloadTable();
+    } catch (error: unknown) {
+      message.error(
+        error instanceof Error
+          ? error.message
+          : t('app.kuaizhizao.salesOrderChange.copyFailed'),
+      );
+    }
+  }
+
+  const salesOrderChangeCanCommit = ['', 'DRAFT', '草稿', 'draft', 'REJECTED', '已驳回', 'rejected'].includes(
+    String(editingStatus ?? '').trim(),
+  );
 
   const orderChangeLifecycleValueEnum = useMemo(
     () => buildOrderChangeLifecycleValueEnum(t),
@@ -749,10 +940,6 @@ const SalesOrderChangesPage: React.FC = () => {
       hideInSearch: true,
       render: (_, record) => {
         const canEdit = record.capabilities?.update?.allowed === true && changePerms.canUpdate;
-        const canDelete = record.capabilities?.delete?.allowed === true && changePerms.canDelete;
-        const canSubmit = record.capabilities?.submit?.allowed === true && (changePerms.canAction?.('submit') ?? false);
-        const canRevoke =
-          record.capabilities?.withdraw_submit?.allowed === true && (changePerms.canAction?.('revoke') ?? false);
         return [
           <Button {...rowActionKind('read')} key="view" onClick={() => openDetail(record)}>
             {t('common.detail')}
@@ -762,41 +949,6 @@ const SalesOrderChangesPage: React.FC = () => {
               {t('common.edit')}
             </Button>
           ) : null,
-          canSubmit ? (
-            <Button {...rowActionKind('submit')} key="submit" onClick={() => runSubmitWithPreview(record.id!)}>
-              {t('components.uniAction.submit')}
-            </Button>
-          ) : null,
-          canRevoke ? (
-            <ActionConfirmPopconfirm
-              key="revoke"
-              title={t('components.uniAction.revoke')}
-              onConfirm={async () => {
-                await withdrawSalesOrderChange(record.id!);
-                message.success(t('common.updateSuccess'));
-                reloadTable();
-              }}
-            >
-              <Button {...rowActionKind('revoke')} onClick={(e) => e.stopPropagation()}>
-                {t('components.uniAction.revoke')}
-              </Button>
-            </ActionConfirmPopconfirm>
-          ) : null,
-          canDelete ? (
-            <ActionConfirmPopconfirm
-              key="del"
-              title={t('app.kuaizhizao.salesOrderChange.confirmDelete')}
-              onConfirm={async () => {
-                await deleteSalesOrderChange(record.id!);
-                message.success(t('app.kuaizhizao.salesOrderChange.deleted'));
-                reloadTable();
-              }}
-            >
-              <Button {...rowActionKind('delete')} onClick={(e) => e.stopPropagation()}>
-                {t('common.delete')}
-              </Button>
-            </ActionConfirmPopconfirm>
-          ) : null,
         ];
       },
     },
@@ -805,10 +957,7 @@ const SalesOrderChangesPage: React.FC = () => {
       t,
       changeCategoryValueEnum,
       changeCustomerSearchOptions,
-      changePerms.canDelete,
       changePerms.canUpdate,
-      changePerms.canAction,
-      message,
       orderChangeAuditColumn,
       orderChangeLifecycleValueEnum,
       renderDeltaAmount,
@@ -858,20 +1007,6 @@ const SalesOrderChangesPage: React.FC = () => {
     reloadTable();
   }, [message, t]);
 
-  const changeAuditBatchHandlers = useMemo(
-    () => ({
-      submit: submitSalesOrderChange,
-      withdraw: withdrawSalesOrderChange,
-      approve: (id: number) => approveSalesOrderChange(id, true),
-    }),
-    [],
-  );
-
-  const handleChangeAuditBatchSuccess = useCallback(() => {
-    setSelectedRowKeys([]);
-    reloadTable();
-  }, [reloadTable]);
-
   const timeconfigBasicItems = useDetailDrawerDescriptionItems(
     detailBasicColumns.filter((col) => {
                   if (col.dataIndex !== 'notes') return true;
@@ -886,6 +1021,8 @@ const SalesOrderChangesPage: React.FC = () => {
     Boolean(detail) && hasDocumentAttachments(salesOrderChangeAttachments);
 
   return (
+    <>
+      {salesOrderChangeAuditModal}
     <ListPageTemplate>
       <UniTable<SalesOrderChange>
         actionRef={actionRef}
@@ -906,30 +1043,45 @@ const SalesOrderChangesPage: React.FC = () => {
         pinnedTabsField={LIST_LIFECYCLE_STAGE_FIELD}
         pinnedTabsValueEnum={orderChangeLifecycleValueEnum}
         toolBarRender={() => [
-          <Button
-            {...rowActionKind('create')}
+          <UniPullCreateToolbar
             key="create-sales-order-change-with-pull"
-            type="primary"
-            icon={<PlusOutlined />}
-            onClick={openCreate}
-          >
-            {pullFromSalesOrderAction.label + NEW_SHORTCUT_HINT}
-          </Button>,
-        ]}
-        showDeleteButton
-        onDelete={handleBatchDelete}
-        deleteConfirmTitle={(count) => t('app.kuaizhizao.salesOrderChange.confirmBatchDelete', { count })}
-        toolBarActionsAfterDelete={[
-          <UniAuditBatchMenuButton
-            key="sales-order-change-batch-menu"
+            compactKey="create-sales-order-change-with-pull"
+            createIcon={<PlusOutlined />}
+            createLabel={t('app.kuaizhizao.salesOrderChange.create')}
+            onCreate={openCreate}
+            menuItems={[
+              {
+                key: 'pull-from-sales-order',
+                label: pullFromSalesOrderAction.label,
+                onClick: openCreate,
+              },
+              { type: 'divider', key: 'copy-selected-divider' },
+              {
+                key: 'copy-selected',
+                label: t('app.kuaizhizao.salesOrderChange.copySelectedCreate'),
+                disabled: !selectedChangeForToolbar,
+                onClick: () => void handleCopySelectedSalesOrderChange(),
+              },
+            ]}
+          />,
+          <UniBatchMenuButton
+            key="sales-order-change-submit"
             selectedRowKeys={selectedRowKeys}
-            selectedRecords={selectedChangesForBatch}
-            auditEnabled={auditEnabled}
-            permGates={changePerms}
-            handlers={changeAuditBatchHandlers}
-            onSuccess={handleChangeAuditBatchSuccess}
+            menuItems={salesOrderChangeToolbarAuditMenus.submit}
+            buttonText={t('common.submit')}
+          />,
+          <UniBatchMenuButton
+            key="sales-order-change-audit"
+            selectedRowKeys={selectedRowKeys}
+            menuItems={salesOrderChangeToolbarAuditMenus.audit}
+            buttonText={t('components.uniAction.audit')}
           />,
         ]}
+        showDeleteButton
+        deleteButtonText={t('common.delete')}
+        onDelete={handleBatchDelete}
+        deleteConfirmTitle={(count) => t('app.kuaizhizao.salesOrderChange.confirmBatchDelete', { count })}
+        toolBarActionsAfterDelete={[]}
         rightToolBarActionsBeforeExport={[
           <UniCapabilityBatchButton
             key="sales-order-change-print"
@@ -1003,6 +1155,20 @@ const SalesOrderChangesPage: React.FC = () => {
       <FormModalTemplate
         title={t('app.kuaizhizao.salesOrderChange.editTitle')}
         open={editOpen}
+        extraFooterAfter={
+          salesOrderChangeCanCommit ? (
+            <Button
+              onClick={() => {
+                commitAfterSaveRef.current = true;
+                void editForm.validateFields().then(() => handleSaveEdit()).catch(() => {
+                  commitAfterSaveRef.current = false;
+                });
+              }}
+            >
+              {t('common.submit')}
+            </Button>
+          ) : null
+        }
         onClose={() => {
           setEditOpen(false);
           setCreatingSourceOrderId(null);
@@ -1067,7 +1233,7 @@ const SalesOrderChangesPage: React.FC = () => {
                 entityName={t('app.kuaizhizao.salesOrderChange.entityName')}
                 statusField="status"
                 reviewStatusField="review_status"
-                draftStatuses={['DRAFT', '草稿']}
+                draftStatuses={['DRAFT', '草稿', 'SUBMITTED']}
                 pendingStatuses={['PENDING_REVIEW', '待审核']}
                 approvedStatuses={['AUDITED', '已审核', 'APPLIED', '已生效']}
                 rejectedStatuses={['REJECTED', '已驳回']}
@@ -1132,6 +1298,7 @@ const SalesOrderChangesPage: React.FC = () => {
       />
       {PrintModal}
     </ListPageTemplate>
+    </>
   );
 };
 

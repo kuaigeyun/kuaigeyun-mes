@@ -7,6 +7,7 @@ from typing import Any, Optional
 
 from infra.exceptions.exceptions import BusinessLogicError
 
+from apps.kuaizhizao.constants import is_submitted_status
 from apps.kuaizhizao.services.document_action_policy.types import (
     ActionCapability,
     CAPABILITY_REASON_MESSAGES,
@@ -26,6 +27,10 @@ _CAPABILITY_CONTEXT_KEYS = frozenset({
     "awaiting_route_decision",
     "verification_passed",
 })
+
+_REVIEW_APPROVED = frozenset({"审核通过", "已通过", "已审核", "approved", "通过", "APPROVED"})
+_REVIEW_REJECTED = frozenset({"审核驳回", "已驳回", "rejected", "REJECTED", "驳回"})
+_REVIEW_PENDING = frozenset({"待审核", "pending_review", "pending_approval", "pending", "PENDING"})
 
 
 def capability_kwargs_from_context(ctx: dict[str, Any]) -> dict[str, Any]:
@@ -48,6 +53,26 @@ def _dec(value: Any) -> Decimal:
         return Decimal("0")
 
 
+def _review_approved(review_status: Any) -> bool:
+    raw = _norm(review_status)
+    return raw in _REVIEW_APPROVED or raw.lower() in _REVIEW_APPROVED
+
+
+def _review_rejected(review_status: Any) -> bool:
+    raw = _norm(review_status)
+    return raw in _REVIEW_REJECTED or raw.lower() in _REVIEW_REJECTED
+
+
+def _review_pending(review_status: Any) -> bool:
+    raw = _norm(review_status)
+    return raw in _REVIEW_PENDING or raw.lower() in _REVIEW_PENDING
+
+
+def _review_editable(review_status: Any) -> bool:
+    raw = _norm(review_status)
+    return raw in {"", "草稿", "draft", "DRAFT"} or _review_rejected(review_status)
+
+
 def derive_rework_order_capabilities(
     record: Any,
     *,
@@ -58,34 +83,84 @@ def derive_rework_order_capabilities(
     verification_passed: bool = False,
 ) -> ReworkOrderCapabilities:
     status = _norm(getattr(record, "status", None))
+    review = getattr(record, "review_status", None)
     routing_mode = _norm(getattr(record, "routing_mode", ROUTING_MODE_DYNAMIC))
     business_type = _norm(getattr(record, "business_type", None)) or "simple_exec"
     verification_required = bool(getattr(record, "verification_required", False))
     is_terminal = status in _TERMINAL
+    is_draft = status == "draft"
+    is_signoff = business_type in ("multi_signoff", "inventory_verify")
+    review_committed = is_submitted_status(review)
+    editable_review = _review_editable(review)
 
-    update_allowed = status == "draft"
-    update_cap = _cap(update_allowed, "rework_order.update.not_draft" if not update_allowed else None)
+    update_allowed = is_draft and not review_committed and editable_review
+    if review_committed:
+        update_reason = "rework_order.update.submitted"
+    elif not update_allowed:
+        update_reason = "rework_order.update.not_draft"
+    else:
+        update_reason = None
+    update_cap = _cap(update_allowed, update_reason)
 
-    delete_allowed = status in ("draft", "cancelled") or (status == "released" and not has_reports)
-    delete_cap = _cap(
-        delete_allowed,
-        "rework_order.delete.not_allowed" if not delete_allowed else None,
-    )
+    delete_allowed = False
+    delete_reason = "rework_order.delete.not_allowed"
+    if review_committed:
+        delete_reason = "rework_order.delete.submitted"
+    elif status in ("draft", "cancelled") or (status == "released" and not has_reports):
+        delete_allowed = True
+        delete_reason = None
+    delete_cap = _cap(delete_allowed, delete_reason)
 
-    # 简化执行：草稿可下达；会签型/库存验证：审核通过后可下达
-    if business_type in ("multi_signoff", "inventory_verify"):
-        release_allowed = status == "approved"
+    if is_signoff:
+        if not is_draft:
+            submit_reason = "rework_order.submit.not_draft"
+        elif not editable_review:
+            submit_reason = "rework_order.submit.not_draft"
+        else:
+            submit_reason = None
+        submit_cap = _cap(submit_reason is None, submit_reason)
+        submit_review_allowed = is_draft and review_committed
+        submit_review_cap = _cap(
+            submit_review_allowed,
+            None if submit_review_allowed else "rework_order.submit_review.not_allowed",
+        )
+        withdraw_submit_allowed = is_draft and (review_committed or _review_pending(review))
+        withdraw_submit_cap = _cap(
+            withdraw_submit_allowed,
+            None if withdraw_submit_allowed else "rework_order.withdraw_submit.not_allowed",
+        )
+        approve_allowed = is_draft and _review_pending(review) and not review_committed
+        approve_cap = _cap(
+            approve_allowed,
+            None if approve_allowed else "rework_order.approve.not_pending",
+        )
+        revoke_allowed = is_draft and _review_approved(review)
+        revoke_cap = _cap(
+            revoke_allowed,
+            None if revoke_allowed else "rework_order.revoke_approval.not_allowed",
+        )
+    else:
+        deny_signoff = _cap(False, "rework_order.submit.not_signoff")
+        submit_cap = deny_signoff
+        submit_review_cap = deny_signoff
+        withdraw_submit_cap = _cap(False, "rework_order.withdraw_submit.not_allowed")
+        approve_cap = _cap(False, "rework_order.approve.not_pending")
+        revoke_cap = _cap(False, "rework_order.revoke_approval.not_allowed")
+
+    # 简化执行：草稿可下达；会签型/库存验证：草稿且审核通过后可下达
+    if is_signoff:
+        release_allowed = is_draft and _review_approved(review)
         release_reason = (
             None
             if release_allowed
             else (
                 "rework_order.release.awaiting_approval"
-                if status in ("draft", "pending")
+                if is_draft
                 else "rework_order.release.not_draft"
             )
         )
     else:
-        release_allowed = status == "draft"
+        release_allowed = is_draft
         release_reason = "rework_order.release.not_draft" if not release_allowed else None
     release_cap = _cap(release_allowed, release_reason)
 
@@ -101,8 +176,6 @@ def derive_rework_order_capabilities(
 
     assign_allowed = status in (
         "draft",
-        "pending",
-        "approved",
         "released",
         "in_progress",
         "on_hold",
@@ -148,7 +221,7 @@ def derive_rework_order_capabilities(
         status == "pending_verification" and not verification_required
     )
     finance_signed = bool(getattr(record, "finance_signed_at", None))
-    if business_type in ("multi_signoff", "inventory_verify"):
+    if is_signoff:
         finance_sign_allowed = base_close_ready and not finance_signed
         finance_sign_cap = _cap(
             finance_sign_allowed,
@@ -201,7 +274,7 @@ def derive_rework_order_capabilities(
 
     cancel_allowed = False
     cancel_reason = "rework_order.cancel.not_allowed"
-    if status == "draft":
+    if status == "draft" and not review_committed and editable_review:
         cancel_allowed = True
         cancel_reason = None
     elif status == "released" and not has_reports:
@@ -221,6 +294,11 @@ def derive_rework_order_capabilities(
     return ReworkOrderCapabilities(
         update=update_cap,
         delete=delete_cap,
+        submit=submit_cap,
+        submit_review=submit_review_cap,
+        withdraw_submit=withdraw_submit_cap,
+        approve=approve_cap,
+        revoke_approval=revoke_cap,
         release=release_cap,
         execute=execute_cap,
         assign=assign_cap,
@@ -243,6 +321,12 @@ def assert_rework_order_capability(record: Any, action: str, caps: Optional[Rewo
     cap_map = {
         "update": resolved.update,
         "delete": resolved.delete,
+        "submit": resolved.submit,
+        "submit_review": resolved.submit_review,
+        "withdraw_submit": resolved.withdraw_submit,
+        "approve": resolved.approve,
+        "reject": resolved.approve,
+        "revoke_approval": resolved.revoke_approval,
         "release": resolved.release,
         "execute": resolved.execute,
         "assign": resolved.assign,

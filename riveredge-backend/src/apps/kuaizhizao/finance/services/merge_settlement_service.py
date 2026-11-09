@@ -182,6 +182,13 @@ class MergeSettlementService:
                     FinanceVoucherPostingService,
                 )
 
+                from apps.kuaizhizao.finance.services.receipt_audit_service import (
+                    ReceiptAuditService,
+                )
+
+                await ReceiptAuditService().submit_receipt(
+                    tenant_id, int(receipt.id), current_user.id
+                )
                 await FinanceVoucherPostingService().post_receipt(
                     tenant_id,
                     int(receipt.id),
@@ -271,6 +278,7 @@ class MergeSettlementService:
                 "bank_account_id": data.bank_account_id,
                 "settlement_type": data.settlement_type or "normal",
                 "status": "Draft",
+                "review_status": "草稿",
                 "notes": merge_notes,
                 "attachments": data.attachments,
             }
@@ -308,7 +316,13 @@ class MergeSettlementService:
                 from apps.kuaizhizao.finance.services.finance_voucher_posting_service import (
                     FinanceVoucherPostingService,
                 )
+                from apps.kuaizhizao.finance.services.payment_audit_service import (
+                    PaymentAuditService,
+                )
 
+                await PaymentAuditService().submit_payment(
+                    tenant_id, int(payment.id), current_user.id
+                )
                 await FinanceVoucherPostingService().post_payment(
                     tenant_id,
                     int(payment.id),

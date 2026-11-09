@@ -282,6 +282,7 @@ const MENU_BADGE_PATH_KEY: Record<string, string> = {
   '/apps/kuaizhizao/purchase-management/purchase-order-changes': 'purchase_order_change',
   '/apps/kuaizhizao/purchase-management/receipt-notices': 'receipt_notice',
   '/apps/kuaizhizao/purchase-management/purchase-returns': 'purchase_return',
+  '/apps/kuaizhizao/purchase-management/outbound': 'purchase_return',
   '/apps/kuaizhizao/purchase-management/logistics-tracking': 'freight_tracking',
   // 生产
   '/apps/kuaizhizao/production-execution/work-orders': 'work_order',

@@ -2101,34 +2101,13 @@ class APIService:
                 call_request_params = fields.get("request_params") or {}
             api_path = call_path
         elif conn_type in ("kingdee_cosmic", "kingdee_xinghan", "kingdee_ai_suite") and (
-            (
-                "query_material" in str(api.code or "")
-                and "group" not in str(api.code or "").lower()
-                and "unit" not in str(api.code or "").lower()
-            )
-            or "/bd_material/batchquery" in call_path.lower().replace("\\", "/")
-        ):
-            from core.services.integration.kingdee_cosmic_api_presets import (
-                kingdee_material_api_upgrade_fields,
-                material_preset_needs_upgrade,
-            )
-
-            if material_preset_needs_upgrade(
-                call_path,
-                call_request_body,
-                call_request_params,
-            ):
-                fields = kingdee_material_api_upgrade_fields()
-                call_path = str(fields["path"] or "").strip() or call_path
-                call_method = fields.get("method") or call_method or "POST"
-                call_request_body = fields.get("request_body") or call_request_body
-                if fields.get("request_params") is not None:
-                    call_request_params = fields.get("request_params") or {}
-            api_path = call_path
-        elif conn_type in ("kingdee_cosmic", "kingdee_xinghan", "kingdee_ai_suite") and (
             "query_measureunits" in str(api.code or "")
             or "bd_measureunits" in call_path.lower().replace("\\", "/")
         ):
+            # 须先于物料 branch：单位同步也走 bd_material/batchQuery，若被物料预置整表替换会把 pageNo 打回 1
+            from core.services.application.api_test_request_merge import (
+                preserve_request_paging_fields,
+            )
             from core.services.integration.kingdee_cosmic_api_presets import (
                 kingdee_measureunits_api_upgrade_fields,
                 measureunits_preset_needs_upgrade,
@@ -2142,7 +2121,45 @@ class APIService:
                 fields = kingdee_measureunits_api_upgrade_fields()
                 call_path = str(fields["path"] or "").strip() or call_path
                 call_method = fields.get("method") or call_method or "POST"
-                call_request_body = fields.get("request_body") or call_request_body
+                call_request_body = preserve_request_paging_fields(
+                    call_request_body,
+                    fields.get("request_body") or call_request_body,
+                )
+                if fields.get("request_params") is not None:
+                    call_request_params = fields.get("request_params") or {}
+            api_path = call_path
+        elif conn_type in ("kingdee_cosmic", "kingdee_xinghan", "kingdee_ai_suite") and (
+            (
+                "query_material" in str(api.code or "")
+                and "group" not in str(api.code or "").lower()
+                and "unit" not in str(api.code or "").lower()
+            )
+            or (
+                "/bd_material/batchquery" in call_path.lower().replace("\\", "/")
+                # 单位同步共用物料 batchQuery 路径，禁止按物料预置整表覆盖（否则翻页失效）
+                and "query_measureunits" not in str(api.code or "").lower()
+            )
+        ):
+            from core.services.application.api_test_request_merge import (
+                preserve_request_paging_fields,
+            )
+            from core.services.integration.kingdee_cosmic_api_presets import (
+                kingdee_material_api_upgrade_fields,
+                material_preset_needs_upgrade,
+            )
+
+            if material_preset_needs_upgrade(
+                call_path,
+                call_request_body,
+                call_request_params,
+            ):
+                fields = kingdee_material_api_upgrade_fields()
+                call_path = str(fields["path"] or "").strip() or call_path
+                call_method = fields.get("method") or call_method or "POST"
+                call_request_body = preserve_request_paging_fields(
+                    call_request_body,
+                    fields.get("request_body") or call_request_body,
+                )
                 if fields.get("request_params") is not None:
                     call_request_params = fields.get("request_params") or {}
             api_path = call_path

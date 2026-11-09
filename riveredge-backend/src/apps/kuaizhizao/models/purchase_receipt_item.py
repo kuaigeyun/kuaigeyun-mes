@@ -44,6 +44,12 @@ class PurchaseReceiptItem(
     receipt_quantity = fields.DecimalField(max_digits=12, decimal_places=4, description="入库数量")
     unit_price = fields.DecimalField(max_digits=12, decimal_places=4, description="单价")
     total_amount = fields.DecimalField(max_digits=14, decimal_places=4, description="金额")
+    tax_rate = fields.DecimalField(
+        max_digits=5,
+        decimal_places=2,
+        null=True,
+        description="行税率（百分比，与采购订单明细一致）",
+    )
 
     # 质量信息
     qualified_quantity = fields.DecimalField(max_digits=12, decimal_places=4, description="合格数量")

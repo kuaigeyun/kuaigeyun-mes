@@ -149,7 +149,7 @@ export interface ApprovalStatusResponse {
     field: string;
     label: string;
     kind?: 'branch_index' | 'boolean';
-    branches?: Array<{ index: number; label: string }>;
+    branches?: Array<{ index: number; label: string; isDefault?: boolean }>;
     trueBranchLabel?: string;
     falseBranchLabel?: string;
     requireExplicit?: boolean;

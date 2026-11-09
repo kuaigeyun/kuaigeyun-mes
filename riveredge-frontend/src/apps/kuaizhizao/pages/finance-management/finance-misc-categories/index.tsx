@@ -110,25 +110,6 @@ const FinanceMiscCategoriesPage: React.FC = () => {
               />,
             );
           }
-          if (perms.canDelete) {
-            actions.push(
-              <Popconfirm
-                key="del"
-                title={t(`${NS}.confirmDelete`)}
-                onConfirm={async () => {
-                  try {
-                    await financeMiscCategoryService.delete(kind, record.id);
-                    messageApi.success(t('common.deleteSuccess'));
-                    actionRef.current?.reload();
-                  } catch (e) {
-                    messageApi.error(getApiErrorMessage(e, t('common.deleteFailed')));
-                  }
-                }}
-              >
-                <Button type="link" size="small" {...rowActionKind('delete')} />
-              </Popconfirm>,
-            );
-          }
           return actions;
         },
       },
@@ -187,6 +168,7 @@ const FinanceMiscCategoriesPage: React.FC = () => {
         createButtonText={t(`${NS}.createButton`)}
         onCreate={openCreate}
         showDeleteButton={perms.canDelete}
+        deleteButtonText={t('common.delete')}
         onDelete={handleBatchDelete}
         deleteConfirmTitle={t('app.kuaicaiwu.common.confirmBatchDelete')}
         deleteConfirmDescription={(count) => t(`${NS}.batchDeleteConfirm`, { count })}

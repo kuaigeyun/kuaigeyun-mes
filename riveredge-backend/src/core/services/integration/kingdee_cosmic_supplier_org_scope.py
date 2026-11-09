@@ -17,7 +17,8 @@ from infra.exceptions.exceptions import ValidationError
 
 SUPPLIERCOMMON_BATCHQUERY_PATH = "kapi/v2/basedata/bd_suppliercommon/batchQuery"
 SUPPLIER_GETSUPPLIER_PATH_SUFFIX = "/bd_supplier/getsupplier"
-SUPPLIER_ORG_SCOPE_SELECT = "masterid.number,enable,status"
+# 须带 org.number：data.org_number 在部分苍穹环境不生效，与物料 common 相同须行级再筛
+SUPPLIER_ORG_SCOPE_SELECT = "masterid.number,enable,status,org.number"
 _BIZ_BD_SUPPLIER_MARKER = "bd_supplier"
 
 
@@ -61,7 +62,7 @@ def filter_cosmic_supplier_rows_by_org_numbers(
     allowed_numbers: FrozenSet[str],
 ) -> List[Dict[str, Any]]:
     if not allowed_numbers:
-        return rows
+        return []
     kept: List[Dict[str, Any]] = []
     for row in rows:
         if not isinstance(row, dict):
@@ -70,6 +71,10 @@ def filter_cosmic_supplier_rows_by_org_numbers(
         if num and num in allowed_numbers:
             kept.append(row)
     return kept
+
+
+def _org_number_from_supplier_common_row(row: Dict[str, Any]) -> str:
+    return str(row.get("org_number") or row.get("org.number") or "").strip()
 
 
 async def fetch_cosmic_supplier_org_allowed_numbers(
@@ -83,6 +88,8 @@ async def fetch_cosmic_supplier_org_allowed_numbers(
     """
     拉取已分配到管理组织 org_number 的供应商编码集合（bd_suppliercommon/batchQuery）。
     集团创建、子公司使用时，bd_supplier/query  alone 会多出行。
+
+    请求体 data.org_number 在部分苍穹环境不生效，须按响应行 org.number 再筛。
     """
     org = str(org_number or "").strip()
     if not org:
@@ -135,26 +142,28 @@ async def fetch_cosmic_supplier_org_allowed_numbers(
             break
         # 末页判定必须用过滤前条数；active 过滤后再比 pageSize 会误判末页
         raw_chunk_len = len(chunk)
+        scoped = [
+            r
+            for r in chunk
+            if isinstance(r, dict) and _org_number_from_supplier_common_row(r) == org
+        ]
         if active_only:
-            chunk = filter_cosmic_material_rows_active(
+            active_rows = filter_cosmic_material_rows_active(
                 [
                     {
                         "number": _supplier_number_from_common_row(r),
                         "enable": r.get("enable"),
                         "status": r.get("status"),
                     }
-                    for r in chunk
-                    if isinstance(r, dict)
+                    for r in scoped
                 ]
             )
-            for row in chunk:
+            for row in active_rows:
                 num = str(row.get("number") or "").strip()
                 if num:
                     allowed.add(num)
         else:
-            for row in chunk:
-                if not isinstance(row, dict):
-                    continue
+            for row in scoped:
                 num = _supplier_number_from_common_row(row)
                 if num:
                     allowed.add(num)

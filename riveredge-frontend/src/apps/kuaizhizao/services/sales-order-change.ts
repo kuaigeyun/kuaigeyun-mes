@@ -130,8 +130,18 @@ export async function deleteSalesOrderChange(id: number): Promise<void> {
   return apiRequest(`/apps/kuaizhizao/sales-order-change-orders/${id}`, { method: 'DELETE' });
 }
 
+/** 提交（草稿/已驳回 → 已提交） */
 export async function submitSalesOrderChange(id: number): Promise<SalesOrderChange> {
   return apiRequest(`/apps/kuaizhizao/sales-order-change-orders/${id}/submit`, { method: 'POST' });
+}
+
+/** 提交审核（已提交 → 待审核，或免审已审核并生效） */
+export async function submitSalesOrderChangeForReview(id: number): Promise<SalesOrderChange> {
+  return apiRequest(`/core/uni-audit/sales_order_change/${id}/submit_review`, { method: 'POST' });
+}
+
+export async function revokeSalesOrderChange(id: number): Promise<SalesOrderChange> {
+  return apiRequest(`/core/uni-audit/sales_order_change/${id}/revoke`, { method: 'POST' });
 }
 
 export async function approveSalesOrderChange(id: number, approved: boolean, reviewRemarks?: string): Promise<SalesOrderChange> {

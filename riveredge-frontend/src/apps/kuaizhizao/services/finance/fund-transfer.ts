@@ -20,12 +20,14 @@ export type FundTransfer = {
   amount: number;
   currency: string;
   status: string;
+  review_status?: string | null;
   notes?: string | null;
   attachments?: unknown;
   created_at?: string;
   updated_at?: string;
   created_by_name?: string | null;
   updated_by_name?: string | null;
+  audit?: Record<string, unknown>;
 };
 
 export type FundTransferListParams = {
@@ -80,4 +82,21 @@ export const fundTransferService = {
   unconfirm: (id: number) => apiRequest<FundTransfer>(`${API}/${id}/unconfirm`, { method: 'POST' }),
 
   cancel: (id: number) => apiRequest<FundTransfer>(`${API}/${id}/cancel`, { method: 'POST' }),
+
+  commitTransfer: (id: number) =>
+    apiRequest<FundTransfer>(`/core/uni-audit/fund_transfer/${id}/submit`, { method: 'POST' }),
+
+  submitTransferForReview: (id: number) =>
+    apiRequest<FundTransfer>(`/core/uni-audit/fund_transfer/${id}/submit_review`, {
+      method: 'POST',
+    }),
+
+  withdrawTransfer: (id: number) =>
+    apiRequest<FundTransfer>(`/core/uni-audit/fund_transfer/${id}/withdraw`, { method: 'POST' }),
+
+  approveTransfer: (id: number) =>
+    apiRequest<FundTransfer>(`/core/uni-audit/fund_transfer/${id}/approve`, { method: 'POST' }),
+
+  revokeTransfer: (id: number) =>
+    apiRequest<FundTransfer>(`/core/uni-audit/fund_transfer/${id}/revoke`, { method: 'POST' }),
 };

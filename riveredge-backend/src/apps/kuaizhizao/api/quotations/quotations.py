@@ -332,15 +332,15 @@ async def withdraw_quotation(
         )
 
 
-@router.post("/{quotation_id}/submit", response_model=QuotationResponse, summary="Submit quotation")
+@router.post("/{quotation_id}/submit", response_model=QuotationResponse, summary="Commit quotation")
 async def submit_quotation(
     quotation_id: int = Path(..., description="报价单ID"),
     current_user: User = Depends(get_current_user),
     tenant_id: int = Depends(get_current_tenant),
 ):
-    """草稿提交为已发送；蓝图无需审核时自动审核通过，否则进入待审核。"""
+    """草稿或已驳回 → 已提交（review_status=SUBMITTED）。页面提交走本接口；提交审核另走 uni-audit。"""
     try:
-        return await quotation_service.submit_quotation(
+        return await quotation_service.commit_quotation(
             tenant_id=tenant_id,
             quotation_id=quotation_id,
             submitted_by=current_user.id,

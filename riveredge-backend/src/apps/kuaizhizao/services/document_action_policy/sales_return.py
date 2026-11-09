@@ -1,4 +1,4 @@
-"""销售退货单业务态 capabilities（唯一真源，与 service 门禁一致）。"""
+"""销售退货单业务态 capabilities（与 purchase_return 对称，含保存/提交/审核拆分）。"""
 
 from __future__ import annotations
 
@@ -6,6 +6,7 @@ from typing import Any, Optional
 
 from infra.exceptions.exceptions import BusinessLogicError
 
+from apps.kuaizhizao.constants import is_submitted_status
 from apps.kuaizhizao.services.document_action_policy.types import (
     ActionCapability,
     CAPABILITY_REASON_MESSAGES,
@@ -54,17 +55,6 @@ def _is_cancelled(status: Any) -> bool:
     return _norm_status(status) in _CANCELLED_STATUSES
 
 
-def _is_review_draft(review_status: Any) -> bool:
-    raw = _norm_status(review_status)
-    return raw in _REVIEW_DRAFT or _norm_review(review_status) in _REVIEW_DRAFT
-
-
-def _is_review_pending(review_status: Any) -> bool:
-    raw = _norm_status(review_status)
-    lowered = _norm_review(review_status)
-    return raw in _REVIEW_PENDING or lowered in _REVIEW_PENDING
-
-
 def _is_review_approved(review_status: Any) -> bool:
     raw = _norm_status(review_status)
     lowered = _norm_review(review_status)
@@ -90,23 +80,30 @@ def derive_sales_return_capabilities(
 ) -> SalesReturnCapabilities:
     status = getattr(return_doc, "status", None)
     review_status = getattr(return_doc, "review_status", None)
+    review_committed = is_submitted_status(review_status)
 
     review_blocks_edit = audit_required and (
         is_effective_review_pending(review_status, review_submitted=review_submitted)
         or _is_review_approved(review_status)
     )
-    update_allowed = _is_editable_business_status(status) and not review_blocks_edit
-    if _is_review_rejected(review_status):
+    update_allowed = (
+        _is_editable_business_status(status) and not review_blocks_edit and not review_committed
+    )
+    if _is_review_rejected(review_status) and not review_committed:
         update_allowed = _is_editable_business_status(status)
     update_cap = _cap(
         update_allowed,
         "sales_return.update.not_editable" if not update_allowed else None,
     )
 
-    delete_allowed = _is_pending(status) and (
-        not audit_required
-        or is_effective_review_draft(review_status, review_submitted=review_submitted)
-        or _is_review_rejected(review_status)
+    delete_allowed = (
+        not review_committed
+        and _is_pending(status)
+        and (
+            not audit_required
+            or is_effective_review_draft(review_status, review_submitted=review_submitted)
+            or _is_review_rejected(review_status)
+        )
     )
     delete_cap = _cap(
         delete_allowed,
@@ -123,17 +120,16 @@ def derive_sales_return_capabilities(
         confirm_reason = "sales_return.confirm.not_pending"
     elif not has_items:
         confirm_reason = "sales_return.confirm.no_items"
-    elif audit_required and not _is_review_approved(review_status):
+    elif not _is_review_approved(review_status):
         confirm_reason = "sales_return.confirm.not_audited"
     else:
         confirm_allowed = True
         confirm_reason = None
     confirm_cap = _cap(confirm_allowed, confirm_reason)
 
-    withdraw_allowed = _is_returned(status)
     withdraw_cap = _cap(
-        withdraw_allowed,
-        "sales_return.withdraw.not_returned" if not withdraw_allowed else None,
+        _is_returned(status),
+        "sales_return.withdraw.not_returned" if not _is_returned(status) else None,
     )
 
     submit_allowed = False
@@ -142,6 +138,8 @@ def derive_sales_return_capabilities(
         submit_reason = "sales_return.submit.not_draft"
     elif not has_items:
         submit_reason = "sales_return.submit.no_items"
+    elif review_committed:
+        submit_reason = "sales_return.submit.not_draft"
     elif is_effective_review_pending(review_status, review_submitted=review_submitted) or _is_review_approved(
         review_status
     ):
@@ -156,15 +154,27 @@ def derive_sales_return_capabilities(
             submit_reason = "sales_return.submit.not_draft"
     submit_cap = _cap(submit_allowed, submit_reason)
 
+    submit_review_allowed = (
+        _is_editable_business_status(status) and has_items and review_committed
+    )
+    submit_review_cap = _cap(
+        submit_review_allowed,
+        None
+        if submit_review_allowed
+        else (
+            "sales_return.submit.no_items"
+            if not has_items
+            else "sales_return.submit_review.not_allowed"
+        ),
+    )
+
+    review_can_withdraw = review_committed or is_effective_review_pending(
+        review_status, review_submitted=review_submitted
+    )
+    withdraw_submit_allowed = _is_editable_business_status(status) and review_can_withdraw
     withdraw_submit_cap = _cap(
-        _is_editable_business_status(status)
-        and is_effective_review_pending(review_status, review_submitted=review_submitted),
-        "sales_return.withdraw_submit.not_pending"
-        if not (
-            _is_editable_business_status(status)
-            and is_effective_review_pending(review_status, review_submitted=review_submitted)
-        )
-        else None,
+        withdraw_submit_allowed,
+        "sales_return.withdraw_submit.not_pending" if not withdraw_submit_allowed else None,
     )
 
     approve_cap = _cap(
@@ -184,15 +194,14 @@ def derive_sales_return_capabilities(
         "sales_return.revoke_approval.not_allowed" if not revoke_allowed else None,
     )
 
-    print_cap = _cap(True)
-
     return SalesReturnCapabilities(
         update=update_cap,
         delete=delete_cap,
         confirm=confirm_cap,
         withdraw=withdraw_cap,
-        print=print_cap,
+        print=_cap(True),
         submit=submit_cap,
+        submit_review=submit_review_cap,
         withdraw_submit=withdraw_submit_cap,
         approve=approve_cap,
         revoke_approval=revoke_cap,
@@ -220,6 +229,7 @@ def assert_sales_return_capability(
         "withdraw": caps.withdraw,
         "print": caps.print,
         "submit": caps.submit,
+        "submit_review": caps.submit_review,
         "withdraw_submit": caps.withdraw_submit,
         "approve": caps.approve,
         "reject": caps.approve,

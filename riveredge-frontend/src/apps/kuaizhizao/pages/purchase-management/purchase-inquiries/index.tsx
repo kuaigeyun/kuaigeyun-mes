@@ -22,8 +22,18 @@ import {
   listPurchaseDemandParties,
   type PurchaseDemandParty,
 } from '../../../services/purchase-demand-party';
+import { PurchaseDemandPartiesPanel } from '../purchase-demand-parties';
 import { UniTable, readPersistedUniTableViewType } from '../../../../../components/uni-table';
-import { UniAuditBatchMenuButton } from '../../../../../components/uni-batch';
+import {
+  UniBatchMenuButton,
+  defaultAuditBatchAllowed,
+  pickCapability,
+  runCapabilityBatchLoop,
+  useAuditBatchRunner,
+  withDocumentSubmitCombinedItem,
+  type AuditBatchAction,
+  type UniBatchMenuItem,
+} from '../../../../../components/uni-batch';
 import {
   UniTableStackedPrimaryCell,
   UNI_TABLE_STACKED_PRIMARY_COLUMN_DEFAULTS,
@@ -78,6 +88,7 @@ import { buildDocumentAuditColumns } from '../../shared/documentAuditColumns';
 import { flattenDocumentDetailRows, resolveDetailTableViewMode } from '../../shared/detailTableFlatRows';
 import { useNumericPrecision } from '../../../../../hooks/useNumericPrecision';
 import { useAuditRequired } from '../../../../../hooks/useAuditRequired';
+import { isPendingReviewStatus } from '../../../constants/documentStatus';
 import { useResourcePermissions } from '../../../../../hooks/useResourcePermissions';
 import { UniMaterialSelect } from '../../../../../components/uni-material-select';
 import {
@@ -92,6 +103,7 @@ import {
   previewPushInquiryToPurchaseOrder,
   publishPurchaseInquiry,
   submitPurchaseInquiry,
+  submitPurchaseInquiryForReview,
   updatePurchaseInquiry,
   upsertSupplierQuote,
   withdrawPurchaseInquirySubmit,
@@ -108,13 +120,6 @@ import {
   hasDocumentAttachments,
 } from '../../../components/DocumentAttachmentsReadonly';
 import { DocumentApprovalRecordsPane } from '../../../components/DocumentApprovalRecordsPane';
-import { useCustomFields } from '../../../../../hooks/useCustomFields';
-import { useCustomFieldsForList } from '../../../../../hooks/useCustomFieldsForList';
-import {
-  CustomFieldsFormSection,
-  CustomFieldsDetailSection,
-  hasCustomFieldsDetailContent,
-} from '../../../../../components/custom-fields';
 import {
   isSystemDocumentAttachment,
   mapAttachmentsToUploadList,
@@ -153,7 +158,6 @@ import {
 type PullPurchaseRequisitionCandidate = PurchaseRequisitionPullLine;
 
 const PURCHASE_INQUIRY_RESOURCE = 'kuaizhizao:purchase-inquiry';
-const PURCHASE_INQUIRY_CUSTOM_FIELD_TABLE = 'apps_kuaizhizao_purchase_inquiries';
 
 type PurchaseInquiryItemRow = PurchaseInquiryItem & {
   _rowKey: string;
@@ -173,7 +177,7 @@ const PURCHASE_INQUIRY_LIST_PERSISTENCE_ID =
 const PurchaseInquiriesPage: React.FC = () => {
   const { t } = useTranslation();
   const { quantity: quantityDecimals, price: priceDecimals } = useNumericPrecision();
-  const { message, modal } = App.useApp();
+  const { message } = App.useApp();
   const navigate = useNavigate();
   const location = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -200,6 +204,7 @@ const PurchaseInquiriesPage: React.FC = () => {
   }, [dataViewMode]);
   const auditEnabled = useAuditRequired('kuaizhizao', 'purchase-inquiry');
   const purchaseInquiryPerms = useResourcePermissions(PURCHASE_INQUIRY_RESOURCE);
+  const demandPartyPerms = useResourcePermissions('kuaizhizao:purchase-demand-party');
   const pullFromRequisitionAction = resolveKuaizhizaoDocumentAction(t, 'purchase_inquiry.pull_from_requisition');
   const pushToPurchaseOrderAction = resolveKuaizhizaoDocumentAction(t, 'purchase_order.pull_from_inquiry');
 
@@ -212,30 +217,9 @@ const PurchaseInquiriesPage: React.FC = () => {
   const [editItems, setEditItems] = useState<PurchaseInquiryItem[]>([]);
   const [editVendors, setEditVendors] = useState<PurchaseInquiryVendor[]>([]);
   const [editingId, setEditingId] = useState<number | null>(null);
-
-  const {
-    customFields: purchaseInquiryFormCustomFields,
-    customFieldValues: purchaseInquiryFormCustomFieldValues,
-    loadFieldValues: loadPurchaseInquiryFormFieldValues,
-    extractFormValues: extractPurchaseInquiryFormValues,
-    saveCustomFieldValues: savePurchaseInquiryCustomFieldValues,
-    resetFieldValues: resetPurchaseInquiryFormFieldValues,
-  } = useCustomFields({
-    tableName: PURCHASE_INQUIRY_CUSTOM_FIELD_TABLE,
-    loadWhenOpen: true,
-    open: editOpen,
-  });
-  const {
-    customFields: purchaseInquiryListCustomFields,
-    generateCustomFieldColumns: generatePurchaseInquiryCustomFieldColumns,
-    enrichRecordsWithCustomFields: enrichPurchaseInquiryRecordsWithCustomFields,
-    customFieldValues: purchaseInquiryDetailCustomFieldValues,
-    loadFieldValuesForDetail: loadPurchaseInquiryFieldValuesForDetail,
-    resetDetailFieldValues: resetPurchaseInquiryDetailFieldValues,
-  } = useCustomFieldsForList<PurchaseInquiry>({
-    tableName: PURCHASE_INQUIRY_CUSTOM_FIELD_TABLE,
-  });
-  const purchaseInquiryCustomFieldColumns = generatePurchaseInquiryCustomFieldColumns();
+  const [editingReviewStatus, setEditingReviewStatus] = useState<string | null>(null);
+  const commitAfterSaveRef = useRef(false);
+  const [inquiryFormBusy, setInquiryFormBusy] = useState(false);
   const [quoteOpen, setQuoteOpen] = useState(false);
   const [quoteForm] = Form.useForm();
   const [pendingQuoteFormValues, setPendingQuoteFormValues] = useState<Record<string, unknown> | null>(null);
@@ -246,6 +230,7 @@ const PurchaseInquiriesPage: React.FC = () => {
   const [awardSelection, setAwardSelection] = useState<Record<number, number>>({});
   const [supplierOptions, setSupplierOptions] = useState<Array<{ id: number; name: string; code?: string }>>([]);
   const [demandPartyOptions, setDemandPartyOptions] = useState<PurchaseDemandParty[]>([]);
+  const [demandPartyOpen, setDemandPartyOpen] = useState(false);
   const [userList, setUserList] = useState<User[]>([]);
   const [usersLoading, setUsersLoading] = useState(false);
   const [selectedRowKeys, setSelectedRowKeys] = useState<React.Key[]>([]);
@@ -292,6 +277,110 @@ const PurchaseInquiriesPage: React.FC = () => {
     actionRef.current?.reload();
   }, []);
 
+  const {
+    runAction: runPurchaseInquiryAuditBatch,
+    auditModal: purchaseInquiryAuditModal,
+  } = useAuditBatchRunner<PurchaseInquiry>({
+    permGates: purchaseInquiryPerms,
+    handlers: purchaseInquiryAuditBatchHandlers,
+    onBatchComplete: handlePurchaseInquiryAuditBatchSuccess,
+    auditEntity: {
+      entityType: 'purchase_inquiry',
+      entityName: t('app.kuaizhizao.purchaseInquiry.entityName'),
+    },
+  });
+
+  const purchaseInquiryToolbarAuditMenus = useMemo(() => {
+    const canPerm = (action: AuditBatchAction) => {
+      const perm = action === 'approve' ? 'audit' : action === 'submit' ? 'submit' : 'revoke';
+      return purchaseInquiryPerms.canAction?.(perm) ?? false;
+    };
+    const item = (
+      key: string,
+      action: AuditBatchAction,
+      label: string,
+      capKey: string,
+      rows: PurchaseInquiry[],
+    ): UniBatchMenuItem => ({
+      key,
+      label,
+      disabled:
+        selectedInquiriesForBatch.length > 0
+        && !defaultAuditBatchAllowed(rows, canPerm(action), capKey, (row) => row),
+      onClick: (keys) => {
+        const idSet = new Set(rows.map((row) => String(row.id)));
+        return runPurchaseInquiryAuditBatch(
+          action,
+          keys.filter((rowKey) => idSet.has(String(rowKey))),
+          rows,
+          auditEnabled,
+        );
+      },
+    });
+    const capOn = (row: PurchaseInquiry, capKey: string) => pickCapability(row, capKey)?.allowed === true;
+    const submittedRows = selectedInquiriesForBatch.filter(
+      (row) => String(row.review_status || '').trim() === 'SUBMITTED' && capOn(row, 'withdraw_submit'),
+    );
+    const pendingRows = selectedInquiriesForBatch.filter((row) => {
+      const review = String(row.review_status || '').trim();
+      return review !== 'SUBMITTED' && isPendingReviewStatus(review) && capOn(row, 'withdraw_submit');
+    });
+    const submitReviewRows = selectedInquiriesForBatch.filter((row) =>
+      (row.audit?.allowed_actions ?? []).includes('submit_review'),
+    );
+    const canSubmitReview = purchaseInquiryPerms.canAction?.('submit') ?? false;
+    const submitRows = selectedInquiriesForBatch.filter((row) => capOn(row, 'submit'));
+    const submitMenuItem = item('submit', 'submit', t('common.submit'), 'submit', submitRows);
+    const submitDisabled = Boolean(submitMenuItem.disabled);
+    return {
+      submit: withDocumentSubmitCombinedItem(
+        [
+          submitMenuItem,
+          item('withdraw-submit', 'withdraw', t('app.kuaizhizao.purchaseInquiry.toolbar.withdrawSubmit'), 'withdraw_submit', submittedRows),
+          {
+            key: 'submit-review',
+            label: t('app.kuaizhizao.purchaseInquiry.toolbar.submitReview'),
+            disabled: selectedInquiriesForBatch.length > 0 && !(canSubmitReview && submitReviewRows.length > 0),
+            onClick: (keys: React.Key[]) => runCapabilityBatchLoop({
+              keys,
+              records: submitReviewRows,
+              capabilityKey: 'submit_review',
+              permAllowed: canSubmitReview,
+              notAllowedMessage: t('app.kuaizhizao.purchaseInquiry.toolbar.submitReviewNotAllowed'),
+              onRun: (id) => submitPurchaseInquiryForReview(id),
+              message,
+              t,
+              onSuccess: handlePurchaseInquiryAuditBatchSuccess,
+            }),
+          },
+        ],
+        {
+          t,
+          message,
+          disabled: submitDisabled,
+          commitRecords: submitRows,
+          permAllowed: canSubmitReview,
+          commit: (id) => submitPurchaseInquiry(id),
+          submitReview: (id) => submitPurchaseInquiryForReview(id),
+          onSuccess: handlePurchaseInquiryAuditBatchSuccess,
+        },
+      ),
+      audit: [
+        item('approve', 'approve', t('components.uniAction.audit'), 'approve', selectedInquiriesForBatch.filter((row) => capOn(row, 'approve'))),
+        item('withdraw-review', 'withdraw', t('app.kuaizhizao.purchaseInquiry.toolbar.withdrawReview'), 'withdraw_submit', pendingRows),
+        item('revoke', 'revoke', t('app.kuaizhizao.purchaseInquiry.toolbar.revoke'), 'revoke_approval', selectedInquiriesForBatch.filter((row) => capOn(row, 'revoke_approval'))),
+      ] satisfies UniBatchMenuItem[],
+    };
+  }, [
+    auditEnabled,
+    handlePurchaseInquiryAuditBatchSuccess,
+    message,
+    purchaseInquiryPerms,
+    runPurchaseInquiryAuditBatch,
+    selectedInquiriesForBatch,
+    t,
+  ]);
+
   const [addVendorModalOpen, setAddVendorModalOpen] = useState(false);
   const [selectedSupplierIdsForAdd, setSelectedSupplierIdsForAdd] = useState<number[]>([]);
 
@@ -325,14 +414,12 @@ const PurchaseInquiriesPage: React.FC = () => {
     const full = await getPurchaseInquiry(record.id!);
     setDetail(full);
     setDetailOpen(true);
-    if (full.id != null) {
-      await loadPurchaseInquiryFieldValuesForDetail(full.id);
-    }
   };
 
   const openEdit = async (record: PurchaseInquiry) => {
     const full = await getPurchaseInquiry(record.id!);
     setEditingId(full.id!);
+    setEditingReviewStatus(full.review_status ?? null);
     setEditItems(full.items ?? []);
     setEditVendors(full.vendors ?? []);
     const taxRatePercent =
@@ -365,32 +452,40 @@ const PurchaseInquiriesPage: React.FC = () => {
   };
 
   const handleSaveEdit = async () => {
-    const values = await editForm.validateFields();
-    const { customData, standardValues } = extractPurchaseInquiryFormValues(values, editForm);
-    const taxRatePercent = Number(standardValues.tax_rate_percent);
+    const shouldCommit = commitAfterSaveRef.current;
+    commitAfterSaveRef.current = false;
+    let values: Awaited<ReturnType<typeof editForm.validateFields>>;
+    try {
+      values = await editForm.validateFields();
+    } catch {
+      return;
+    }
+    setInquiryFormBusy(true);
+    try {
+    const taxRatePercent = Number(values.tax_rate_percent);
     const payload = {
-      inquiry_name: standardValues.inquiry_name,
-      inquiry_date: standardValues.inquiry_date?.format?.('YYYY-MM-DD') ?? standardValues.inquiry_date,
-      quote_deadline: standardValues.quote_deadline?.format?.('YYYY-MM-DD') ?? standardValues.quote_deadline,
-      demand_party_id: standardValues.demand_party_id,
-      demand_party_name: standardValues.demand_party_name,
-      buyer_id: standardValues.buyer_id,
-      buyer_name: standardValues.buyer_name,
-      buyer_phone: standardValues.buyer_phone,
+      inquiry_name: values.inquiry_name,
+      inquiry_date: values.inquiry_date?.format('YYYY-MM-DD'),
+      quote_deadline: values.quote_deadline?.format('YYYY-MM-DD'),
+      demand_party_id: values.demand_party_id,
+      demand_party_name: values.demand_party_name,
+      buyer_id: values.buyer_id,
+      buyer_name: values.buyer_name,
+      buyer_phone: values.buyer_phone,
       ...resolvePurchaseDepartmentPayload(
-        standardValues.department_id,
+        values.department_id,
         resolveDepartmentName,
-        standardValues.department_name,
+        values.department_name,
       ),
-      currency: standardValues.currency || 'CNY',
-      exchange_rate: standardValues.exchange_rate ?? 1,
-      invoice_type: standardValues.invoice_type,
+      currency: values.currency || 'CNY',
+      exchange_rate: values.exchange_rate ?? 1,
+      invoice_type: values.invoice_type,
       tax_rate: Number.isFinite(taxRatePercent) ? taxRatePercent / 100 : 0,
-      payment_method: standardValues.payment_method,
-      payment_terms: standardValues.payment_terms,
-      trade_mode: standardValues.trade_mode,
-      notes: standardValues.notes,
-      attachments: normalizeDocumentAttachments(standardValues.attachments),
+      payment_method: values.payment_method,
+      payment_terms: values.payment_terms,
+      trade_mode: values.trade_mode,
+      notes: values.notes,
+      attachments: normalizeDocumentAttachments(values.attachments),
       items: editItems.map((item) => ({
         material_id: item.material_id!,
         material_code: item.material_code!,
@@ -412,36 +507,48 @@ const PurchaseInquiriesPage: React.FC = () => {
         notes: v.notes,
       })),
     };
-    let inquiryId: number | undefined;
+    let savedId = editingId ?? undefined;
     if (editingId) {
       await updatePurchaseInquiry(editingId, payload);
-      inquiryId = editingId;
-      message.success(t('common.updateSuccess'));
+      if (!shouldCommit) {
+        message.success(t('common.updateSuccess'));
+      }
     } else {
       const flowExtras = documentFlowSubmitExtrasRef.current;
       const createPayload = flowExtras ? { ...payload, ...flowExtras } : payload;
       const doc = await createPurchaseInquiry(createPayload);
+      savedId = doc.id;
       if (flowExtras) {
         documentFlowSubmitExtrasRef.current = null;
       }
-      inquiryId = doc.id;
-      message.success(t('app.kuaizhizao.purchaseInquiry.created', { code: doc.inquiry_code }));
+      if (!shouldCommit) {
+        message.success(t('app.kuaizhizao.purchaseInquiry.created', { code: doc.inquiry_code }));
+      }
     }
-    if (inquiryId != null) {
+    if (shouldCommit && savedId) {
       try {
-        await savePurchaseInquiryCustomFieldValues(inquiryId, customData);
-      } catch {
-        message.error(t('app.kuaizhizao.quality.common.messages.inspectCustomFieldsSaveFailed'));
+        await submitPurchaseInquiry(savedId);
+        message.success(t('app.kuaizhizao.purchaseInquiry.committed'));
+      } catch (submitError: unknown) {
+        setEditingId(savedId);
+        message.error(getApiErrorMessage(submitError, t('common.operationFailed')));
+        actionRef.current?.reload();
+        return;
       }
     }
     setEditOpen(false);
     setPendingEditFormValues(null);
-    resetPurchaseInquiryFormFieldValues();
     actionRef.current?.reload();
+    } catch (error: unknown) {
+      message.error(getApiErrorMessage(error, t('common.saveFailed')));
+    } finally {
+      setInquiryFormBusy(false);
+    }
   };
 
   const handleCreate = () => {
     setEditingId(null);
+    setEditingReviewStatus(null);
     setEditItems([]);
     setEditVendors([]);
     documentFlowSubmitExtrasRef.current = null;
@@ -493,6 +600,7 @@ const PurchaseInquiriesPage: React.FC = () => {
     const items = Array.isArray(draftItems) ? (draftItems as PurchaseInquiryItem[]) : [];
     const vendors = Array.isArray(draftVendors) ? (draftVendors as PurchaseInquiryVendor[]) : [];
     setEditingId(null);
+    setEditingReviewStatus(null);
     setEditItems(items);
     setEditVendors(vendors);
     setPendingEditFormValues({
@@ -770,6 +878,70 @@ const PurchaseInquiriesPage: React.FC = () => {
     return tableRowsRef.current.find((row) => row.id === id) ?? null;
   }, [selectedRowKeys]);
 
+  async function handleCopySelectedPurchaseInquiry() {
+    const record = selectedInquiryForToolbar;
+    if (!record?.id) {
+      message.warning(t('app.kuaizhizao.purchaseInquiry.selectToCopy'));
+      return;
+    }
+    try {
+      const data = await getPurchaseInquiry(record.id);
+      const items = (data.items ?? []).map((item) => {
+        const {
+          id: _id,
+          inquiry_id: _inquiryId,
+          awarded_supplier_id: _awardedSupplierId,
+          awarded_quote_item_id: _awardedQuoteItemId,
+          purchase_order_id: _purchaseOrderId,
+          ...rest
+        } = item;
+        return rest;
+      });
+      const vendors = (data.vendors ?? []).map((vendor) => {
+        const {
+          id: _id,
+          inquiry_id: _inquiryId,
+          status: _status,
+          quoted_at: _quotedAt,
+          ...rest
+        } = vendor;
+        return rest;
+      });
+      const taxRatePercent =
+        data.tax_rate != null && data.tax_rate !== undefined ? Number(data.tax_rate) * 100 : 13;
+      documentFlowSubmitExtrasRef.current = null;
+      setEditingId(null);
+      setEditingReviewStatus(null);
+      setEditItems(items);
+      setEditVendors(vendors);
+      setPendingEditFormValues({
+        inquiry_name: data.inquiry_name,
+        inquiry_date: dayjs(),
+        quote_deadline: data.quote_deadline ? dayjs(data.quote_deadline) : undefined,
+        demand_party_id: data.demand_party_id,
+        demand_party_name: data.demand_party_name,
+        buyer_id: data.buyer_id,
+        buyer_name: data.buyer_name,
+        buyer_phone: data.buyer_phone,
+        department_id: data.department_id ?? undefined,
+        department_name: data.department_name ?? undefined,
+        currency: data.currency || 'CNY',
+        exchange_rate: data.exchange_rate ?? 1,
+        invoice_type: data.invoice_type,
+        tax_rate_percent: taxRatePercent,
+        payment_method: data.payment_method,
+        payment_terms: data.payment_terms,
+        trade_mode: data.trade_mode,
+        notes: data.notes,
+        attachments: mapAttachmentsToUploadList(data.attachments),
+        __inquiry_edit_item: items.map((item) => ({ material_id: item.material_id })),
+      });
+      setEditOpen(true);
+    } catch (error: unknown) {
+      message.error(getApiErrorMessage(error, t('common.loadFailed')));
+    }
+  }
+
   const handleBatchDelete = async (keys: React.Key[]) => {
     if (!keys || keys.length === 0) return;
     let success = 0;
@@ -988,7 +1160,6 @@ const PurchaseInquiriesPage: React.FC = () => {
         <ListUniLifecycleCell lifecycle={getPurchaseInquiryLifecycle(record as Record<string, unknown>)} />
       ),
     },
-    ...purchaseInquiryCustomFieldColumns,
     {
       title: t('common.actions'),
       key: 'option',
@@ -997,7 +1168,6 @@ const PurchaseInquiriesPage: React.FC = () => {
       render: (_, record) => {
         const isDraft = isInquiryDraft(record);
         const canUpdate = record.capabilities?.update?.allowed === true && purchaseInquiryPerms.canUpdate;
-        const canDelete = record.capabilities?.delete?.allowed === true && purchaseInquiryPerms.canDelete;
         const parts: React.ReactNode[] = [
           <Button {...rowActionKind('read')} key="view" onClick={() => openDetail(record)}>
             {t('common.detail')}
@@ -1008,26 +1178,6 @@ const PurchaseInquiriesPage: React.FC = () => {
           parts.push(
             <Button {...rowActionKind('update')} key="edit" disabled={!canUpdate} onClick={() => canUpdate && openEdit(record)}>
               {t('common.edit')}
-            </Button>,
-          );
-          parts.push(
-            <Button
-              {...rowActionKind('delete')}
-              key="del"
-              disabled={!canDelete}
-              onClick={() => {
-                if (!canDelete) return;
-                modal.confirm({
-                  title: t('app.kuaizhizao.purchaseInquiry.confirmDelete'),
-                  onOk: async () => {
-                    await deletePurchaseInquiry(record.id!);
-                    message.success(t('app.kuaizhizao.purchaseInquiry.deleted'));
-    actionRef.current?.reload();
-                  },
-                });
-              }}
-            >
-              {t('common.delete')}
             </Button>,
           );
           parts.push(
@@ -1073,34 +1223,11 @@ const PurchaseInquiriesPage: React.FC = () => {
           );
         }
 
-        parts.push(
-          <UniWorkflowActions
-            {...rowActionKind('skip')}
-            key="workflow-actions"
-            record={record}
-            entityName={t('app.kuaizhizao.purchaseInquiry.entityName')}
-            statusField="status"
-            reviewStatusField="review_status"
-            draftStatuses={['DRAFT', '草稿']}
-            pendingStatuses={['PENDING', 'PENDING_REVIEW', '待审核']}
-            approvedStatuses={['APPROVED', '已通过', '审核通过']}
-            rejectedStatuses={['REJECTED', '已驳回']}
-            onSuccess={() => {
-    actionRef.current?.reload();
-              if (detailOpen && detail?.id === record.id && record.id != null) {
-                void getPurchaseInquiry(record.id)
-                  .then(setDetail)
-                  .catch(() => {});
-              }
-            }}
-          />,
-        );
-
         return parts;
       },
     },
   ], SALES_DOC_LIST_FIELD_RANK),
-    [auditEnabled, detail, detailOpen, message, modal, openCompare, purchaseInquiryAuditColumn, purchaseInquiryCustomFieldColumns, purchaseInquiryLifecycleValueEnum, purchaseInquiryPerms.canDelete, purchaseInquiryPerms.canUpdate, resolveInquiryPushPercent, t],
+    [message, openCompare, purchaseInquiryAuditColumn, purchaseInquiryLifecycleValueEnum, purchaseInquiryPerms.canUpdate, resolveInquiryPushPercent, t],
   );
 
   const detailTableColumns: ProColumns<PurchaseInquiryItemRow>[] = useMemo(
@@ -1222,8 +1349,7 @@ const PurchaseInquiriesPage: React.FC = () => {
         searchFormValues,
       ) as Parameters<typeof listPurchaseInquiries>[0];
       const list = await listPurchaseInquiries(apiParams);
-      const rawInquiries = list.data ?? [];
-      const inquiries = await enrichPurchaseInquiryRecordsWithCustomFields(rawInquiries);
+      const inquiries = list.data ?? [];
       // 行缓存唯一真源：onTableDataChange（prefetch 会走本 request，禁止在此覆盖）
       if (dataViewModeRef.current === 'order') {
         return { data: inquiries, success: true, total: list.total ?? inquiries.length };
@@ -1261,7 +1387,7 @@ const PurchaseInquiriesPage: React.FC = () => {
       }) as PurchaseInquiryItemRow[];
       return { data: flatRows, success: true, total: list.total ?? inquiries.length };
     },
-    [enrichPurchaseInquiryRecordsWithCustomFields],
+    [],
   );
 
   const addEditItem = () => {
@@ -1876,6 +2002,8 @@ const PurchaseInquiriesPage: React.FC = () => {
   const purchaseInquiryAttLabel = t('app.uniDetail.sectionAttachments');
 
   return (
+    <>
+      {purchaseInquiryAuditModal}
     <ListPageTemplate>
       <UniTable<PurchaseInquiry>
         actionRef={actionRef}
@@ -1904,21 +2032,19 @@ const PurchaseInquiriesPage: React.FC = () => {
         enableRowSelection={viewTypeState !== 'detailTable'}
         selectedRowKeys={selectedRowKeys}
         onRowSelectionChange={setSelectedRowKeys}
-        showDeleteButton
+        showDeleteButton={viewTypeState !== 'detailTable'}
         onDelete={handleBatchDelete}
+        deleteButtonText={t('common.delete')}
         deleteConfirmTitle={(count) => t('app.kuaizhizao.purchaseInquiry.confirmBatchDelete', { count })}
-        toolBarActionsAfterDelete={[
-          <UniAuditBatchMenuButton
-            key="purchase-inquiry-batch-menu"
-            selectedRowKeys={selectedRowKeys}
-            selectedRecords={selectedInquiriesForBatch}
-            auditEnabled={auditEnabled}
-            permGates={purchaseInquiryPerms}
-            handlers={purchaseInquiryAuditBatchHandlers}
-            onSuccess={handlePurchaseInquiryAuditBatchSuccess}
-            toolBarButtonSize="middle"
-          />,
-        ]}
+        toolBarActionsAfterDelete={
+          demandPartyPerms.canRead
+            ? [
+                <Button key="purchase-demand-parties" onClick={() => setDemandPartyOpen(true)}>
+                  {t('app.kuaizhizao.menu.purchase-management.purchase-demand-parties')}
+                </Button>,
+              ]
+            : []
+        }
         toolBarRender={() => [
           <UniPullCreateToolbar
             key="create-purchase-inquiry-with-pull"
@@ -1926,56 +2052,107 @@ const PurchaseInquiriesPage: React.FC = () => {
             createIcon={<PlusOutlined />}
             createLabel={t('app.kuaizhizao.purchaseInquiry.createInquiry')}
             onCreate={handleCreate}
-            menuItems={buildKuaizhizaoPullCreateMenuItems(t, [
+            menuItems={[
+              ...buildKuaizhizaoPullCreateMenuItems(t, [
+                {
+                  key: 'pull-from-requisition',
+                  actionKey: 'purchase_inquiry.pull_from_requisition',
+                  onClick: pullFromRequisitionQuery.openModal,
+                },
+              ]),
+              { type: 'divider', key: 'copy-selected-divider' },
               {
-                key: 'pull-from-requisition',
-                actionKey: 'purchase_inquiry.pull_from_requisition',
-                onClick: pullFromRequisitionQuery.openModal,
+                key: 'copy-selected',
+                label: t('app.kuaizhizao.purchaseInquiry.copySelectedCreate'),
+                disabled: !selectedInquiryForToolbar,
+                onClick: () => void handleCopySelectedPurchaseInquiry(),
               },
-            ])}
+            ]}
           />,
-          <UniPushToolbarButton
-            key={`purchase-inquiry-push-${selectedInquiryForToolbar?.id ?? 'none'}`}
-            menuItems={toolbarPushMenuItems}
-            disabled={selectedRowKeys.length !== 1 || !selectedInquiryForToolbar}
-            disabledReason={toolbarPushDisabledReason}
-            sourceDocument={
-              selectedInquiryForToolbar?.id
-                ? { type: 'purchase_inquiry', id: Number(selectedInquiryForToolbar.id) }
-                : null
-            }
-            pushTargets={{ 'push-purchase-order': 'purchase_order' }}
-          />,
+          ...(viewTypeState === 'detailTable' ? [] : [
+            <UniPushToolbarButton
+              key={`purchase-inquiry-push-${selectedInquiryForToolbar?.id ?? 'none'}`}
+              menuItems={toolbarPushMenuItems}
+              disabled={selectedRowKeys.length !== 1 || !selectedInquiryForToolbar}
+              disabledReason={toolbarPushDisabledReason}
+              sourceDocument={
+                selectedInquiryForToolbar?.id
+                  ? { type: 'purchase_inquiry', id: Number(selectedInquiryForToolbar.id) }
+                  : null
+              }
+              pushTargets={{ 'push-purchase-order': 'purchase_order' }}
+            />,
+            <UniBatchMenuButton
+              key="purchase-inquiry-submit"
+              selectedRowKeys={selectedRowKeys}
+              menuItems={purchaseInquiryToolbarAuditMenus.submit}
+              buttonText={t('common.submit')}
+            />,
+            <UniBatchMenuButton
+              key="purchase-inquiry-audit"
+              selectedRowKeys={selectedRowKeys}
+              menuItems={purchaseInquiryToolbarAuditMenus.audit}
+              buttonText={t('components.uniAction.audit')}
+            />,
+          ]),
         ]}
       />
+      <Modal
+        title={t('app.kuaizhizao.menu.purchase-management.purchase-demand-parties')}
+        open={demandPartyOpen}
+        onCancel={() => {
+          setDemandPartyOpen(false);
+          void listPurchaseDemandParties({ is_active: true, limit: 500 })
+            .then((res) => setDemandPartyOptions(res.data ?? []))
+            .catch(() => setDemandPartyOptions([]));
+        }}
+        footer={null}
+        width={MODAL_CONFIG.EXTRA_LARGE_WIDTH}
+        destroyOnHidden
+      >
+        <PurchaseDemandPartiesPanel embedded onChanged={() => {
+          void listPurchaseDemandParties({ is_active: true, limit: 500 })
+            .then((res) => setDemandPartyOptions(res.data ?? []))
+            .catch(() => setDemandPartyOptions([]));
+        }} />
+      </Modal>
 
       <FormModalTemplate
         title={editingId ? t('app.kuaizhizao.purchaseInquiry.editTitle') : t('app.kuaizhizao.purchaseInquiry.createModalTitle')}
         open={editOpen}
-        onClose={() => {
-          setEditOpen(false);
-          resetPurchaseInquiryFormFieldValues();
-        }}
+        onClose={() => setEditOpen(false)}
         afterOpenChange={(open) => {
           if (open) {
             if (pendingEditFormValues) {
               editForm.setFieldsValue(pendingEditFormValues);
             }
-            if (editingId != null) {
-              void loadPurchaseInquiryFormFieldValues(editingId).then((fieldFormValues) => {
-                editForm.setFieldsValue(fieldFormValues);
-              });
-            }
             return;
           }
           editForm.resetFields();
           setPendingEditFormValues(null);
-          resetPurchaseInquiryFormFieldValues();
         }}
         onFinish={handleSaveEdit}
         form={editForm}
         width={MODAL_CONFIG.EXTRA_LARGE_WIDTH}
         grid={false}
+        loading={inquiryFormBusy}
+        extraFooterAfter={
+          editingId == null
+          || ['', 'DRAFT', '草稿', 'REJECTED', '已驳回', 'rejected'].includes(String(editingReviewStatus ?? '').trim())
+            ? (
+              <Button
+                type="primary"
+                loading={inquiryFormBusy}
+                onClick={() => {
+                  commitAfterSaveRef.current = true;
+                  void handleSaveEdit();
+                }}
+              >
+                {t('common.submit')}
+              </Button>
+            )
+            : null
+        }
       >
         <Row gutter={FORM_LAYOUT.GRID_GUTTER}>
           <Col span={8}>
@@ -2191,11 +2368,6 @@ const PurchaseInquiriesPage: React.FC = () => {
         <DetailDrawerSection titleAccent title={t('common.remark')}>
           <ProFormTextArea name="notes" label={false} fieldProps={{ rows: 2 }} />
         </DetailDrawerSection>
-        <CustomFieldsFormSection
-          customFields={purchaseInquiryFormCustomFields}
-          customFieldValues={purchaseInquiryFormCustomFieldValues}
-          gridColumns={2}
-        />
         <DetailDrawerSection titleAccent title={t('app.uniDetail.sectionAttachments')} marginBottom={0}>
           <DocumentAttachmentsField category="purchase_inquiry_attachments" label={false} />
         </DetailDrawerSection>
@@ -2240,10 +2412,7 @@ const PurchaseInquiriesPage: React.FC = () => {
       <DetailDrawerTemplate
         title={t('app.kuaizhizao.purchaseInquiry.detailTitle', { code: detail?.inquiry_code ?? '' })}
         open={detailOpen}
-        onClose={() => {
-          setDetailOpen(false);
-          resetPurchaseInquiryDetailFieldValues();
-        }}
+        onClose={() => setDetailOpen(false)}
         size={DRAWER_CONFIG.HALF_WIDTH}
         extra={
           detail ? (
@@ -2301,24 +2470,11 @@ const PurchaseInquiriesPage: React.FC = () => {
         }
         basic={
           detail ? (
-            <>
-              <Descriptions
-                column={3}
-                size="small"
-                items={timeconfigBasicItems}
-              />
-              {hasCustomFieldsDetailContent(
-                purchaseInquiryListCustomFields,
-                purchaseInquiryDetailCustomFieldValues,
-              ) ? (
-                <div style={{ marginTop: 16 }}>
-                  <CustomFieldsDetailSection
-                    customFields={purchaseInquiryListCustomFields}
-                    customFieldValues={purchaseInquiryDetailCustomFieldValues}
-                  />
-                </div>
-              ) : null}
-            </>
+            <Descriptions
+              column={3}
+              size="small"
+              items={timeconfigBasicItems}
+            />
           ) : undefined
         }
         collaboration={detailCollaboration}
@@ -2649,6 +2805,7 @@ const PurchaseInquiriesPage: React.FC = () => {
         ) : null}
       </Modal>
     </ListPageTemplate>
+    </>
   );
 };
 

@@ -15,6 +15,10 @@ export interface ReceiptNoticeCapabilities {
   notify?: ActionCapability;
   withdraw?: ActionCapability;
   print?: ActionCapability;
+  submit?: ActionCapability;
+  withdraw_submit?: ActionCapability;
+  approve?: ActionCapability;
+  revoke_approval?: ActionCapability;
 }
 
 export interface ReceiptNotice {
@@ -32,6 +36,8 @@ export interface ReceiptNotice {
   warehouse_name?: string;
   planned_receipt_date?: string;
   status?: string;
+  review_status?: string;
+  audit?: { phase?: string; allowed_actions?: string[] };
   notified_at?: string;
   purchase_receipt_id?: number;
   purchase_receipt_code?: string;
@@ -125,4 +131,14 @@ export const receiptNoticeApi = {
     ),
   withdraw: async (id: string) =>
     apiRequest(`/apps/kuaizhizao/receipt-notices/${id}/withdraw`, { method: 'POST' }),
+  commit: async (id: number) =>
+    apiRequest(`/core/uni-audit/receipt_notice/${id}/submit`, { method: 'POST' }),
+  submitForReview: async (id: number) =>
+    apiRequest(`/core/uni-audit/receipt_notice/${id}/submit_review`, { method: 'POST' }),
+  withdrawSubmit: async (id: number) =>
+    apiRequest(`/core/uni-audit/receipt_notice/${id}/withdraw`, { method: 'POST' }),
+  approve: async (id: number) =>
+    apiRequest(`/core/uni-audit/receipt_notice/${id}/approve`, { method: 'POST' }),
+  revokeApproval: async (id: number) =>
+    apiRequest(`/core/uni-audit/receipt_notice/${id}/revoke`, { method: 'POST' }),
 };

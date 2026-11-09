@@ -6,6 +6,7 @@ import {
   formatMaterialUnitOptionLabel,
   useMaterialUnitOptions,
 } from '../../apps/master-data/hooks/useMaterialUnitOptions';
+import { EMPTY_VALUE_PLACEHOLDER } from '../../utils/format';
 
 export interface MaterialUnitSelectProps {
   /** 物料 ID (支持数字 ID 或字符串 UUID) */
@@ -264,7 +265,7 @@ export const MaterialUnitSelect: React.FC<MaterialUnitSelectProps> = ({
   };
 
   if (materialId == null || materialId === '') {
-    return <span style={cellTextStyle}>-</span>;
+    return <span style={cellTextStyle}>{EMPTY_VALUE_PLACEHOLDER}</span>;
   }
 
   const loading = loadingMaterial || (allowCatalogUnits && loadingCatalog);
@@ -276,13 +277,13 @@ export const MaterialUnitSelect: React.FC<MaterialUnitSelectProps> = ({
     if (value != null && value !== '') {
       return <span style={cellTextStyle}>{String(value)}</span>;
     }
-    return <span style={cellTextStyle}>-</span>;
+    return <span style={cellTextStyle}>{EMPTY_VALUE_PLACEHOLDER}</span>;
   }
 
   // 仅物料单位且只有一个、且不允许目录：只读展示
   if (!allowCatalogUnits && selectOptions.length <= 1) {
     const raw = selectValue || material?.baseUnit || '';
-    return <span style={cellTextStyle}>{raw || '-'}</span>;
+    return <span style={cellTextStyle}>{raw || EMPTY_VALUE_PLACEHOLDER}</span>;
   }
 
   return (

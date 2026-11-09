@@ -11,8 +11,13 @@ from apps.kuaizhizao.services.report_service import ReportService
 _IN_STOCK_STATUSES = frozenset({"in_stock", "在库"})
 
 
+def _row_primary_qty(row: Dict[str, Any]) -> float:
+    """即时库存行经 ledger finalize 后只保留 primary_quantity（quantity 已 pop）。"""
+    return float(row.get("primary_quantity") or 0)
+
+
 def _is_countable_row(row: Dict[str, Any]) -> bool:
-    qty = float(row.get("quantity") or 0)
+    qty = _row_primary_qty(row)
     if qty <= 0:
         return False
     status = str(row.get("status") or "").strip()
@@ -57,7 +62,7 @@ class PurchaseRequisitionStockService:
             if mid <= 0:
                 continue
             wh_name = str(row.get("warehouse_name") or "").strip() or "—"
-            bucket[mid][wh_name] += Decimal(str(row.get("quantity") or 0))
+            bucket[mid][wh_name] += Decimal(str(_row_primary_qty(row)))
 
         by_material: Dict[str, List[Dict[str, Any]]] = {}
         for mid in mids:

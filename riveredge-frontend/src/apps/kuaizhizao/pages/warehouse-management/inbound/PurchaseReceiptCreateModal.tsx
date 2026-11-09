@@ -1,25 +1,40 @@
 /**
- * 采购入库空白建单（无来源采购订单/通知/检验）。
- * 表头补齐金蝶外推常用字段：供应商、采购员、验收人、付款方式、税率、币别。
+ * 采购入库新建/编辑独立页（UniTab DocumentFormPageLayout）。
+ * 表头：供应商、采购员、验收人、付款方式、币别等；税率在明细行。
+ * 金蝶 billtype_number 仅走仓储业务配置 / 接口样例，不进本表单。
  * 采购员工号由选人自动写入 buyer_operator_number（隐藏字段），不再单独填写。
  */
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { App, Button, Col, Form as AntForm, Input, InputNumber, Row, Select, Space, Tooltip } from 'antd';
+import { App, Button, Col, Form as AntForm, Input, InputNumber, Row, Select, Space, Spin, Tooltip, Typography } from 'antd';
 import {
+  ProForm,
   ProFormDatePicker,
   ProFormItem,
   ProFormText,
   ProFormTextArea,
   type ProFormInstance,
 } from '@ant-design/pro-components';
-import { PlusOutlined, ThunderboltOutlined } from '@ant-design/icons';
+import { ArrowLeftOutlined, PlusOutlined, ThunderboltOutlined } from '@ant-design/icons';
 import { useTranslation } from 'react-i18next';
+import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import dayjs from 'dayjs';
-import { FormModalTemplate, MODAL_CONFIG } from '../../../../../components/layout-templates';
-import { DictionarySelect } from '../../../../../components/dictionary-select';
+import {
+  DOCUMENT_DETAIL_PAGE_TITLE_STYLE,
+  DetailDrawerSection,
+  DocumentFormPageHeaderActions,
+  DocumentFormPageLayout,
+} from '../../../../../components/layout-templates';
+import { useLeaveFormTab } from '../../../../../components/uni-tabs/navigateClosingTab';
+import { setCustomPageTitle, removeCustomPageTitle } from '../../../../../utils/customPageTitle';
+import { useSubmitShortcut } from '../../../../../hooks/useSubmitShortcut';
+import { purchaseReceiptEditPath, resolveInboundListPath } from './inboundPaths';
 import { UniTableDetail } from '../../../../../components/uni-table-detail';
-import { normalizeDocumentAttachments } from '../../../utils/documentAttachments';
+import DocumentAttachmentsField from '../../../components/DocumentAttachmentsField';
+import {
+  mapAttachmentsToUploadList,
+  normalizeDocumentAttachments,
+} from '../../../utils/documentAttachments';
 import {
   buildDocumentLineAttachmentsFormColumn,
   DOCUMENT_LINE_ATTACHMENT_UPLOAD_CATEGORY,
@@ -31,6 +46,8 @@ import {
   DOCUMENT_DETAIL_TABLE_PROPS,
   DOCUMENT_DETAIL_TEXT_COL,
   DocumentDetailTableStyles,
+  TaxRateBatchColumnTitle,
+  TaxRateDetailCell,
 } from '../../../components/document-detail-table/documentDetailTable';
 import { UniMaterialSelect } from '../../../../../components/uni-material-select';
 import {
@@ -61,9 +78,11 @@ import {
   normalizePurchaseOrderDetail,
 } from './inboundPoReceiptEntryUtils';
 import type { PurchaseReceiptPoComposePayload } from './inboundPullEntryTypes';
-import { DocumentLineUnitSelect } from '../../../../../components/quantity-with-unit';
-import { DocumentLineDualQuantityFormCell } from '../../../../../components/quantity-with-unit/documentLineDualQuantityColumn';
-import { validateDualQuantityBeforeSave } from '../../../../../utils/materialDualQuantity';
+import { buildDocumentLineDualQuantityPairColumns } from '../../../../../components/quantity-with-unit';
+import {
+  documentLineDualQuantityForPush,
+  validateDualQuantityBeforeSave,
+} from '../../../../../utils/materialDualQuantity';
 import {
   fetchMaterialForUnitSelectCache,
   prefetchMaterialsForUnitSelect,
@@ -122,6 +141,7 @@ const PURCHASE_RECEIPT_ORDER_TYPE_FALLBACK: { value: string; labelKey: string }[
 const defaultLineItem = {
   receipt_quantity: 1,
   unit_price: 0,
+  tax_rate: 13,
   warehouse_id: undefined as number | undefined,
   warehouse_name: undefined as string | undefined,
   location_id: undefined as number | undefined,
@@ -274,15 +294,7 @@ function normalizeReceiptPayModeForForm(raw: unknown): string | undefined {
   return s;
 }
 
-export type PurchaseReceiptCreateModalProps = {
-  open: boolean;
-  onClose: () => void;
-  onSuccess?: () => void;
-  /** 有值时用同一套新建表单编辑已有采购入库单 */
-  receiptId?: number | null;
-  /** 采购订单取单后尚未下推：打开新建弹窗预填，保存时才建单 */
-  poCompose?: PurchaseReceiptPoComposePayload | null;
-};
+export type PurchaseReceiptCreateModalProps = Record<string, never>;
 
 function positiveId(value: unknown): number | null {
   const n = Number(value);
@@ -291,6 +303,17 @@ function positiveId(value: unknown): number | null {
 
 function purchaseReceiptFormPriceType(taxRatePercent: number): 'tax_inclusive' | 'tax_exclusive' {
   return taxRatePercent > 0 ? 'tax_inclusive' : 'tax_exclusive';
+}
+
+function resolveReceiptLineTaxPercent(
+  lineTax: unknown,
+  headerTax: unknown,
+  fallback = 13,
+): number {
+  const fromLine = purchaseOrderTaxRateToPercent(lineTax);
+  if (fromLine > 0) return fromLine;
+  const fromHeader = purchaseOrderTaxRateToPercent(headerTax);
+  return fromHeader > 0 ? fromHeader : fallback;
 }
 
 function storedReceiptUnitPriceToForm(
@@ -409,16 +432,40 @@ function UserPickField({
   );
 }
 
-export const PurchaseReceiptCreateModal: React.FC<PurchaseReceiptCreateModalProps> = ({
-  open,
-  onClose,
-  onSuccess,
-  receiptId = null,
-  poCompose = null,
-}) => {
+export const PurchaseReceiptCreateModal: React.FC = () => {
   const { t } = useTranslation();
   const { message: messageApi } = App.useApp();
+  const location = useLocation();
+  const navigate = useNavigate();
+  const params = useParams<{ id?: string }>();
+  const listPath = resolveInboundListPath(location.pathname);
+  const leaveFormPage = useLeaveFormTab(listPath);
+  const isCreatePage = /\/inbound\/new$/.test(location.pathname);
+  const editRouteId = (() => {
+    const fromParams = Number(params.id);
+    if (Number.isFinite(fromParams) && fromParams > 0) return fromParams;
+    const m = location.pathname.match(/\/inbound\/(\d+)\/edit$/);
+    return m ? Number(m[1]) : null;
+  })();
+  const editingId =
+    !isCreatePage && editRouteId != null && Number.isFinite(editRouteId) && editRouteId > 0
+      ? editRouteId
+      : null;
+  const copySourceId = (() => {
+    if (!isCreatePage) return null;
+    const raw = new URLSearchParams(location.search).get('copyFrom');
+    const n = Number(raw);
+    return Number.isFinite(n) && n > 0 ? n : null;
+  })();
+  const poCompose =
+    isCreatePage && location.state && typeof location.state === 'object'
+      ? ((location.state as { purchaseReceiptPoCompose?: PurchaseReceiptPoComposePayload })
+          .purchaseReceiptPoCompose ?? null)
+      : null;
   const formRef = useRef<ProFormInstance>();
+  const commitAfterSaveRef = useRef(false);
+  const [documentStatus, setDocumentStatus] = useState('待入库');
+  const [reviewStatus, setReviewStatus] = useState('草稿');
   const currentUser = useCurrentUser();
   const {
     options: departmentOptions,
@@ -448,9 +495,8 @@ export const PurchaseReceiptCreateModal: React.FC<PurchaseReceiptCreateModalProp
     purchase_order_id: null,
     purchase_order_code: '',
   });
-  const onCloseRef = useRef(onClose);
-  onCloseRef.current = onClose;
-  const editingId = open && receiptId != null && Number(receiptId) > 0 ? Number(receiptId) : null;
+  const leaveFormPageRef = useRef(leaveFormPage);
+  leaveFormPageRef.current = leaveFormPage;
   const { data: businessConfig } = useQuery({
     queryKey: ['businessConfigFinanceRecognition'],
     queryFn: getBusinessConfig,
@@ -491,7 +537,6 @@ export const PurchaseReceiptCreateModal: React.FC<PurchaseReceiptCreateModalProp
       items: [{ ...defaultLineItem }],
       receipt_time: dayjs(),
       pay_mode: undefined,
-      tax_rate: 13,
       price_type: 'tax_inclusive',
       currency: 'CNY',
       buyer_id: defaultPerson.id,
@@ -503,7 +548,7 @@ export const PurchaseReceiptCreateModal: React.FC<PurchaseReceiptCreateModalProp
   }, [defaultPerson, orgPayableDefault]);
 
   useEffect(() => {
-    if (!open || editingId) return;
+    if (editingId) return;
     const rid = formRef.current?.getFieldValue('receiver_id');
     if (rid != null && rid !== '') return;
     if (defaultPerson.id == null && !defaultPerson.name) return;
@@ -511,7 +556,7 @@ export const PurchaseReceiptCreateModal: React.FC<PurchaseReceiptCreateModalProp
       receiver_id: defaultPerson.id,
       receiver_name: defaultPerson.name,
     });
-  }, [open, editingId, defaultPerson]);
+  }, [editingId, defaultPerson]);
 
   const clearLineWarehouseDependents = useCallback((index: number) => {
     formRef.current?.setFieldValue(['items', index, 'location_id'], undefined);
@@ -596,10 +641,6 @@ export const PurchaseReceiptCreateModal: React.FC<PurchaseReceiptCreateModalProp
   );
 
   useEffect(() => {
-    if (!open) {
-      setFormLoading(false);
-      return;
-    }
     let cancelled = false;
     (async () => {
       setUsersLoading(true);
@@ -635,12 +676,23 @@ export const PurchaseReceiptCreateModal: React.FC<PurchaseReceiptCreateModalProp
             purchase_order_code: poCode,
           };
           setLinkedPoId(poCompose.purchaseOrderId);
-          const taxPct = purchaseOrderTaxRateToPercent(orderWithMaterials.tax_rate ?? 13);
+          const headerTaxPct = purchaseOrderTaxRateToPercent(orderWithMaterials.tax_rate ?? 13);
           const formItems = outstanding
             .filter((it) => it.id != null && (poCompose.quantities[it.id] ?? 0) > 0)
             .map((it) => {
               const lineId = it.id!;
               const serialList = poCompose.lineSerials[lineId] ?? [];
+              const lineTaxPct = (() => {
+                const fromLine = purchaseOrderTaxRateToPercent(
+                  (it as { tax_rate?: number }).tax_rate,
+                );
+                return fromLine > 0 ? fromLine : headerTaxPct;
+              })();
+              const pushQty = Number(poCompose.quantities[lineId]) || 0;
+              const dual = documentLineDualQuantityForPush(it as unknown as Record<string, unknown>, {
+                sourcePrimaryQty: Number(it.ordered_quantity) || 0,
+                pushPrimaryQty: pushQty,
+              });
               return {
                 purchase_order_item_id: lineId,
                 material_id: it.material_id,
@@ -648,11 +700,12 @@ export const PurchaseReceiptCreateModal: React.FC<PurchaseReceiptCreateModalProp
                 material_name: String(it.material_name ?? ''),
                 material_spec: it.material_spec != null ? String(it.material_spec) : undefined,
                 material_unit: String(it.material_unit ?? ''),
-                receipt_quantity: Number(poCompose.quantities[lineId]) || 0,
+                receipt_quantity: pushQty,
+                tax_rate: lineTaxPct,
                 unit_price: storedReceiptUnitPriceToForm(
                   Number(it.unit_price) || 0,
-                  Number(poCompose.quantities[lineId]) || 0,
-                  taxPct,
+                  pushQty,
+                  lineTaxPct,
                   priceDecimals,
                 ),
                 warehouse_id: poCompose.lineWh[lineId],
@@ -660,6 +713,9 @@ export const PurchaseReceiptCreateModal: React.FC<PurchaseReceiptCreateModalProp
                 location_id: poCompose.lineLoc[lineId],
                 location_code: poCompose.lineLocCode[lineId] ?? '',
                 batch_number: poCompose.batchNumbers[lineId],
+                aux_quantity: dual.aux_quantity,
+                aux_unit: dual.aux_unit,
+                unit_conversion_rate: dual.unit_conversion_rate,
                 serial_numbers_json: serialList.length ? JSON.stringify(serialList) : '',
                 unqualified_quantity: 0,
                 quality_status: '合格',
@@ -692,10 +748,10 @@ export const PurchaseReceiptCreateModal: React.FC<PurchaseReceiptCreateModalProp
             receipt_time: poCompose.receiptTimeIso ? dayjs(poCompose.receiptTimeIso) : dayjs(),
             delivery_note: poCompose.deliveryNote ?? '',
             pay_mode: poPayMode,
-            tax_rate: taxPct,
-            price_type: purchaseReceiptFormPriceType(taxPct),
+            price_type: purchaseReceiptFormPriceType(headerTaxPct),
             currency: String(orderWithMaterials.currency ?? 'CNY').trim() || 'CNY',
             notes: notesText,
+            attachments: [],
             items: formItems.length ? formItems : [{ ...defaultLineItem }],
           });
           await Promise.all(
@@ -711,7 +767,114 @@ export const PurchaseReceiptCreateModal: React.FC<PurchaseReceiptCreateModalProp
           if (cancelled) return;
           const err = error as { message?: string };
           messageApi.error(err?.message || t('app.kuaizhizao.warehouseInbound.entry.purchase.loadFailed'));
-          onCloseRef.current();
+          leaveFormPageRef.current();
+        } finally {
+          if (!cancelled) setFormLoading(false);
+        }
+      })();
+      return () => {
+        cancelled = true;
+      };
+    }
+
+    if (!editingId && copySourceId) {
+      setFormLoading(true);
+      void (async () => {
+        try {
+          const detail = (await warehouseApi.purchaseReceipt.get(String(copySourceId))) as Record<
+            string,
+            unknown
+          >;
+          if (cancelled) return;
+          sourceLinkRef.current = { purchase_order_id: null, purchase_order_code: '' };
+          setLinkedPoId(null);
+          setDocumentStatus('待入库');
+          setReviewStatus('草稿');
+          const rawItems = Array.isArray(detail.items) ? detail.items : [];
+          const editTaxPct = purchaseOrderTaxRateToPercent(detail.tax_rate ?? 13);
+          const items = rawItems.length
+            ? rawItems.map((row) => {
+                const line = row as Record<string, unknown>;
+                const serials = Array.isArray(line.serial_numbers)
+                  ? line.serial_numbers.map((item) => String(item))
+                  : [];
+                const receiptQty = Number(line.receipt_quantity) || 0;
+                const lineTaxPct = resolveReceiptLineTaxPercent(line.tax_rate, detail.tax_rate);
+                return {
+                  material_id: positiveId(line.material_id) ?? undefined,
+                  material_code: String(line.material_code ?? ''),
+                  material_name: String(line.material_name ?? ''),
+                  material_spec: line.material_spec != null ? String(line.material_spec) : undefined,
+                  material_model: line.material_model != null ? String(line.material_model) : undefined,
+                  material_unit: String(line.material_unit ?? line.unit ?? ''),
+                  receipt_quantity: receiptQty,
+                  tax_rate: lineTaxPct,
+                  unit_price: storedReceiptUnitPriceToForm(
+                    Number(line.unit_price) || 0,
+                    receiptQty,
+                    lineTaxPct,
+                    priceDecimals,
+                  ),
+                  warehouse_id: positiveId(line.warehouse_id) ?? undefined,
+                  warehouse_name: String(line.warehouse_name ?? ''),
+                  location_id: positiveId(line.location_id) ?? undefined,
+                  location_code: line.location_code != null ? String(line.location_code) : '',
+                  batch_number: line.batch_number != null ? String(line.batch_number) : undefined,
+                  aux_quantity: line.aux_quantity != null ? Number(line.aux_quantity) : undefined,
+                  aux_unit: line.aux_unit != null ? String(line.aux_unit) : undefined,
+                  unit_conversion_rate:
+                    line.unit_conversion_rate != null ? Number(line.unit_conversion_rate) : undefined,
+                  serial_numbers_json: serials.length ? JSON.stringify(serials) : '',
+                  unqualified_quantity: Number(line.unqualified_quantity) || 0,
+                  quality_status: String(line.quality_status || '合格'),
+                  line_status: '待入库',
+                  attachments: line.attachments,
+                };
+              })
+            : [{ ...defaultLineItem }];
+          const formPayMode = normalizeReceiptPayModeForForm(detail.pay_mode);
+          setIncludeLegacyCreditOption(formPayMode === 'CREDIT');
+          formRef.current?.setFieldsValue({
+            order_type: String(detail.order_type ?? '标准采购').trim() || '标准采购',
+            supplier_id: positiveId(detail.supplier_id) ?? undefined,
+            supplier_name: String(detail.supplier_name ?? ''),
+            payable_recognition: String(
+              (detail.payable_recognition as string | undefined)
+                ?? (detail.payableRecognition as string | undefined)
+                ?? orgPayableDefault,
+            ),
+            buyer_id: positiveId(detail.buyer_id) ?? undefined,
+            buyer_name: String(detail.buyer_name ?? ''),
+            buyer_operator_number: String(detail.buyer_operator_number ?? ''),
+            department_id: positiveId(detail.department_id) ?? undefined,
+            department_name: String(detail.department_name ?? ''),
+            receiver_id: positiveId(detail.receiver_id) ?? defaultPerson.id,
+            receiver_name: String(detail.receiver_name ?? '').trim() || defaultPerson.name,
+            receipt_time: dayjs(),
+            delivery_note: String(detail.delivery_note ?? ''),
+            pay_mode: formPayMode,
+            price_type: purchaseReceiptFormPriceType(editTaxPct),
+            currency: String(detail.currency ?? 'CNY'),
+            notes: String(detail.notes ?? ''),
+            attachments: mapAttachmentsToUploadList(
+              (detail as { attachments?: Parameters<typeof mapAttachmentsToUploadList>[0] }).attachments,
+            ),
+            items,
+          });
+          await Promise.all(
+            items.map(async (row, index) => {
+              const materialId = Number(row.material_id);
+              if (!(materialId > 0)) return;
+              const material = await fetchMaterialForUnitSelectCache(materialId);
+              if (cancelled || !material) return;
+              await syncLineMaterialTracking(index, material);
+            }),
+          );
+        } catch (error: unknown) {
+          if (cancelled) return;
+          const err = error as { message?: string };
+          messageApi.error(err?.message || t('app.kuaizhizao.warehouseInbound.msg.loadDetailFailed'));
+          leaveFormPageRef.current();
         } finally {
           if (!cancelled) setFormLoading(false);
         }
@@ -724,6 +887,8 @@ export const PurchaseReceiptCreateModal: React.FC<PurchaseReceiptCreateModalProp
     if (!editingId) {
       sourceLinkRef.current = { purchase_order_id: null, purchase_order_code: '' };
       setLinkedPoId(null);
+      setDocumentStatus('待入库');
+      setReviewStatus('草稿');
       resetForm();
       return () => {
         cancelled = true;
@@ -738,6 +903,8 @@ export const PurchaseReceiptCreateModal: React.FC<PurchaseReceiptCreateModalProp
           unknown
         >;
         if (cancelled) return;
+        setDocumentStatus(String(detail.status || '待入库'));
+        setReviewStatus(String(detail.review_status || '草稿'));
         const poId = positiveId(detail.purchase_order_id);
         sourceLinkRef.current = {
           purchase_order_id: poId,
@@ -753,6 +920,7 @@ export const PurchaseReceiptCreateModal: React.FC<PurchaseReceiptCreateModalProp
                 ? line.serial_numbers.map((item) => String(item))
                 : [];
               const receiptQty = Number(line.receipt_quantity) || 0;
+              const lineTaxPct = resolveReceiptLineTaxPercent(line.tax_rate, detail.tax_rate);
               return {
                 material_id: positiveId(line.material_id) ?? undefined,
                 material_code: String(line.material_code ?? ''),
@@ -761,10 +929,11 @@ export const PurchaseReceiptCreateModal: React.FC<PurchaseReceiptCreateModalProp
                 material_model: line.material_model != null ? String(line.material_model) : undefined,
                 material_unit: String(line.material_unit ?? line.unit ?? ''),
                 receipt_quantity: receiptQty,
+                tax_rate: lineTaxPct,
                 unit_price: storedReceiptUnitPriceToForm(
                   Number(line.unit_price) || 0,
                   receiptQty,
-                  editTaxPct,
+                  lineTaxPct,
                   priceDecimals,
                 ),
                 warehouse_id: positiveId(line.warehouse_id) ?? undefined,
@@ -808,11 +977,12 @@ export const PurchaseReceiptCreateModal: React.FC<PurchaseReceiptCreateModalProp
           receipt_time: receiptTimeRaw ? dayjs(String(receiptTimeRaw)) : dayjs(),
           delivery_note: String(detail.delivery_note ?? ''),
           pay_mode: formPayMode,
-          billtype_number: String(detail.billtype_number ?? 'im_PurInBill_STD_BT_S'),
-          tax_rate: detail.tax_rate != null ? Number(detail.tax_rate) : 13,
           price_type: purchaseReceiptFormPriceType(editTaxPct),
           currency: String(detail.currency ?? 'CNY'),
           notes: String(detail.notes ?? ''),
+          attachments: mapAttachmentsToUploadList(
+            (detail as { attachments?: Parameters<typeof mapAttachmentsToUploadList>[0] }).attachments,
+          ),
           items,
         });
         await Promise.all(
@@ -828,7 +998,7 @@ export const PurchaseReceiptCreateModal: React.FC<PurchaseReceiptCreateModalProp
         if (cancelled) return;
         const err = error as { message?: string };
         messageApi.error(err?.message || t('app.kuaizhizao.warehouseInbound.msg.loadDetailFailed'));
-        onCloseRef.current();
+        leaveFormPageRef.current();
       } finally {
         if (!cancelled) setFormLoading(false);
       }
@@ -838,12 +1008,13 @@ export const PurchaseReceiptCreateModal: React.FC<PurchaseReceiptCreateModalProp
       cancelled = true;
     };
   }, [
+    copySourceId,
     defaultPerson,
     editingId,
     messageApi,
-    open,
     orgPayableDefault,
     poCompose,
+    priceDecimals,
     resetForm,
     syncLineMaterialTracking,
     t,
@@ -924,79 +1095,25 @@ export const PurchaseReceiptCreateModal: React.FC<PurchaseReceiptCreateModalProp
         ),
       },
       ...buildDocumentDetailSpecModelFormColumns(t),
-      {
-        title: t('common.unit'),
-        dataIndex: 'material_unit',
-        width: DOCUMENT_DETAIL_COL_WIDTH.unit,
-        ...DOCUMENT_DETAIL_TEXT_COL,
-        render: (_: unknown, __: unknown, index: number) => (
-          <AntForm.Item
-            noStyle
-            shouldUpdate={(prev, curr) =>
-              prev?.items?.[index]?.material_id !== curr?.items?.[index]?.material_id
-            }
-          >
-            {({ getFieldValue }) => {
-              const materialId = getFieldValue(['items', index, 'material_id']);
-              if (!formRef.current) return null;
-              return (
-                <AntForm.Item name={[index, 'material_unit']} style={{ margin: 0 }}>
-                  <DocumentLineUnitSelect
-                    form={formRef.current}
-                    listName="items"
-                    rowIndex={index}
-                    fields={{ quantity: 'receipt_quantity', unit: 'material_unit' }}
-                    materialId={materialId}
-                    size={DOCUMENT_DETAIL_CONTROL_SIZE}
-                    noStyle
-                  />
-                </AntForm.Item>
-              );
-            }}
-          </AntForm.Item>
-        ),
-      },
-      {
-        title: t('common.quantity'),
-        dataIndex: 'receipt_quantity',
-        width: DOCUMENT_DETAIL_COL_WIDTH.quantity + 80,
-        ...DOCUMENT_DETAIL_NUM_COL,
-        render: (_: unknown, __: unknown, index: number) => (
-          <AntForm.Item
-            noStyle
-            shouldUpdate={(prev, curr) =>
-              prev?.items?.[index]?.material_id !== curr?.items?.[index]?.material_id
-            }
-          >
-            {({ getFieldValue }) => {
-              const materialId = getFieldValue(['items', index, 'material_id']);
-              if (!formRef.current) return null;
-              return (
-                <DocumentLineDualQuantityFormCell
-                  form={formRef.current}
-                  listName="items"
-                  rowIndex={index}
-                  quantityField="receipt_quantity"
-                  unitField="material_unit"
-                  scenario="purchase"
-                  quantityPrecision={quantityDecimals}
-                  materialId={materialId}
-                  inlineUnitWithQuantity={false}
-                  onAfterQuantityChange={() => {
-                    const supplierId = Number(formRef.current?.getFieldValue('supplier_id'));
-                    void repriceUnlockedPurchaseDocumentLineIfNeeded(formRef.current, index, {
-                      asOfField: 'receipt_time',
-                      unitPriceField: 'unit_price',
-                      trigger: 'quantity',
-                      supplierId: Number.isFinite(supplierId) && supplierId > 0 ? supplierId : undefined,
-                    });
-                  }}
-                />
-              );
-            }}
-          </AntForm.Item>
-        ),
-      },
+      ...buildDocumentLineDualQuantityPairColumns({
+        t,
+        getForm: () => formRef.current,
+        quantityField: 'receipt_quantity',
+        unitField: 'material_unit',
+        scenario: 'purchase',
+        quantityPrecision: quantityDecimals,
+        width: 168,
+        columnSpread: DOCUMENT_DETAIL_NUM_COL,
+        onAfterQuantityChange: (index) => {
+          const supplierId = Number(formRef.current?.getFieldValue('supplier_id'));
+          void repriceUnlockedPurchaseDocumentLineIfNeeded(formRef.current, index, {
+            asOfField: 'receipt_time',
+            unitPriceField: 'unit_price',
+            trigger: 'quantity',
+            supplierId: Number.isFinite(supplierId) && supplierId > 0 ? supplierId : undefined,
+          });
+        },
+      }),
       {
         title: t('app.kuaizhizao.warehouseInbound.col.warehouse'),
         dataIndex: 'warehouse_id',
@@ -1066,9 +1183,9 @@ export const PurchaseReceiptCreateModal: React.FC<PurchaseReceiptCreateModalProp
         ),
       },
       {
-        title: t('app.kuaizhizao.warehouseInbound.col.lineInclUnitPrice'),
+        title: t('app.kuaizhizao.purchaseOrder.col.taxUnitPrice'),
         dataIndex: 'unit_price',
-        width: DOCUMENT_DETAIL_COL_WIDTH.unitPrice,
+        width: DOCUMENT_DETAIL_COL_WIDTH.unitPrice + 28,
         ...DOCUMENT_DETAIL_NUM_COL,
         render: (_: unknown, __: unknown, index: number) => (
           <AntForm.Item name={[index, 'unit_price']} noStyle>
@@ -1083,30 +1200,87 @@ export const PurchaseReceiptCreateModal: React.FC<PurchaseReceiptCreateModalProp
         ),
       },
       {
-        title: t('app.kuaizhizao.warehouseInbound.col.lineAmountTotal'),
-        width: DOCUMENT_DETAIL_COL_WIDTH.lineAmount,
+        title: (
+          <TaxRateBatchColumnTitle
+            onBatch={(num) => {
+              const items = normalizeFormListItems<Record<string, unknown>>(
+                formRef.current?.getFieldValue('items'),
+              );
+              if (items.length === 0) return;
+              formRef.current?.setFieldsValue({
+                items: items.map((it) => ({ ...it, tax_rate: num })),
+              });
+            }}
+          />
+        ),
+        dataIndex: 'tax_rate',
+        width: DOCUMENT_DETAIL_COL_WIDTH.taxRate,
+        ...DOCUMENT_DETAIL_NUM_COL,
+        onCell: () => ({ className: 'quotation-tax-rate-col' }),
+        render: (_: unknown, __: unknown, index: number) => <TaxRateDetailCell index={index} />,
+      },
+      {
+        title: t('app.kuaizhizao.purchaseOrder.col.exclAmount'),
+        width: DOCUMENT_DETAIL_COL_WIDTH.exclAmount,
         ...DOCUMENT_DETAIL_NUM_COL,
         render: (_: unknown, __: unknown, index: number) => (
-          <AntForm.Item
-            noStyle
-            shouldUpdate={(prev, curr) =>
-              prev?.items !== curr?.items || prev?.tax_rate !== curr?.tax_rate
-            }
-          >
+          <AntForm.Item noStyle shouldUpdate={(prev, curr) => prev?.items !== curr?.items}>
             {({ getFieldValue }) => {
               const row = normalizeFormListItems<Record<string, unknown>>(
                 getFieldValue('items'),
               )[index];
-              const taxPct = purchaseOrderTaxRateToPercent(getFieldValue('tax_rate') ?? 13);
-              const pt = purchaseReceiptFormPriceType(taxPct);
+              const taxPct = purchaseOrderTaxRateToPercent(row?.tax_rate ?? 13);
               const line = calcDocumentLineAmounts(
                 row?.receipt_quantity,
                 row?.unit_price,
                 taxPct,
-                pt,
+                purchaseReceiptFormPriceType(taxPct),
               );
-              const display = pt === 'tax_inclusive' ? line.incl : line.excl;
-              return <span>¥{display.toFixed(amountDecimals)}</span>;
+              return <span>¥{line.excl.toFixed(amountDecimals)}</span>;
+            }}
+          </AntForm.Item>
+        ),
+      },
+      {
+        title: t('app.kuaizhizao.purchaseOrder.col.taxAmount'),
+        width: DOCUMENT_DETAIL_COL_WIDTH.taxAmount,
+        ...DOCUMENT_DETAIL_NUM_COL,
+        render: (_: unknown, __: unknown, index: number) => (
+          <AntForm.Item noStyle shouldUpdate={(prev, curr) => prev?.items !== curr?.items}>
+            {({ getFieldValue }) => {
+              const row = normalizeFormListItems<Record<string, unknown>>(
+                getFieldValue('items'),
+              )[index];
+              const taxPct = purchaseOrderTaxRateToPercent(row?.tax_rate ?? 13);
+              const line = calcDocumentLineAmounts(
+                row?.receipt_quantity,
+                row?.unit_price,
+                taxPct,
+                purchaseReceiptFormPriceType(taxPct),
+              );
+              return <span>¥{line.tax.toFixed(amountDecimals)}</span>;
+            }}
+          </AntForm.Item>
+        ),
+      },
+      {
+        title: t('app.kuaizhizao.purchaseOrder.col.inclTotal'),
+        width: DOCUMENT_DETAIL_COL_WIDTH.lineAmount,
+        ...DOCUMENT_DETAIL_NUM_COL,
+        render: (_: unknown, __: unknown, index: number) => (
+          <AntForm.Item noStyle shouldUpdate={(prev, curr) => prev?.items !== curr?.items}>
+            {({ getFieldValue }) => {
+              const row = normalizeFormListItems<Record<string, unknown>>(
+                getFieldValue('items'),
+              )[index];
+              const taxPct = purchaseOrderTaxRateToPercent(row?.tax_rate ?? 13);
+              const line = calcDocumentLineAmounts(
+                row?.receipt_quantity,
+                row?.unit_price,
+                taxPct,
+                purchaseReceiptFormPriceType(taxPct),
+              );
+              return <span>¥{line.incl.toFixed(amountDecimals)}</span>;
             }}
           </AntForm.Item>
         ),
@@ -1146,6 +1320,10 @@ export const PurchaseReceiptCreateModal: React.FC<PurchaseReceiptCreateModalProp
       messageApi.error(msg);
       throw new Error(msg);
     }
+
+    await prefetchMaterialsForUnitSelect(
+      validItems.map((it) => Number(it.material_id) || 0),
+    );
 
     for (const it of validItems) {
       const materialLabel =
@@ -1229,24 +1407,27 @@ export const PurchaseReceiptCreateModal: React.FC<PurchaseReceiptCreateModalProp
           values.department_name,
         ),
         pay_mode: String(values.pay_mode ?? '').trim() || undefined,
-        billtype_number: String(values.billtype_number ?? '').trim() || undefined,
-        tax_rate: values.tax_rate != null ? Number(values.tax_rate) : 13,
+        tax_rate: (() => {
+          const first = validItems[0];
+          const pct = purchaseOrderTaxRateToPercent(first?.tax_rate ?? 13);
+          return pct > 0 ? pct : 13;
+        })(),
         currency: String(values.currency ?? 'CNY').trim() || 'CNY',
         receiver_id: values.receiver_id != null ? Number(values.receiver_id) : undefined,
         receiver_name: String(values.receiver_name ?? '').trim() || undefined,
         warehouse_id: headerWhId,
         warehouse_name: headerWhName,
-        receipt_time:
-          values.receipt_time && typeof (values.receipt_time as { format?: unknown }).format === 'function'
-            ? toApiBusinessDocumentDateTime(values.receipt_time as dayjs.Dayjs)
-            : undefined,
+        receipt_time: toApiBusinessDocumentDateTime(values.receipt_time),
         delivery_note: String(values.delivery_note ?? '').trim() || undefined,
         notes: String(values.notes ?? '').trim() || undefined,
+        attachments: normalizeDocumentAttachments(
+          values.attachments as Parameters<typeof normalizeDocumentAttachments>[0],
+        ),
         payable_recognition: values.payable_recognition,
         items: validItems.map((it) => {
           const qty = Number(it.receipt_quantity) || 0;
           const price = Number(it.unit_price) || 0;
-          const taxPct = purchaseOrderTaxRateToPercent(values.tax_rate ?? 13);
+          const taxPct = purchaseOrderTaxRateToPercent(it.tax_rate ?? 13);
           const storedLine = purchaseOrderFormLineToStored(
             price,
             qty,
@@ -1272,6 +1453,7 @@ export const PurchaseReceiptCreateModal: React.FC<PurchaseReceiptCreateModalProp
             receipt_quantity: qty,
             unit_price: storedLine.unit_price,
             total_amount: storedLine.excl,
+            tax_rate: taxPct,
             qualified_quantity: Math.max(qty - unqualified, 0),
             unqualified_quantity: unqualified,
             quality_status: String(it.quality_status || '合格'),
@@ -1292,19 +1474,42 @@ export const PurchaseReceiptCreateModal: React.FC<PurchaseReceiptCreateModalProp
           };
         }),
     };
+    const shouldCommit = commitAfterSaveRef.current;
+    commitAfterSaveRef.current = false;
     try {
+      let savedId = editingId;
       if (editingId) {
         await warehouseApi.purchaseReceipt.update(String(editingId), payload);
-        messageApi.success(t('common.updateSuccess'));
+        if (!shouldCommit) messageApi.success(t('common.updateSuccess'));
       } else if (fromPoCompose && poCompose) {
-        await warehouseApi.purchaseReceipt.create({ ...payload, status: '草稿' });
-        messageApi.success(t('common.createSuccess'));
+        const created = (await warehouseApi.purchaseReceipt.create({ ...payload, status: '草稿' })) as {
+          id?: number;
+        };
+        savedId = created?.id ?? null;
+        if (!shouldCommit) messageApi.success(t('common.createSuccess'));
       } else {
-        await warehouseApi.purchaseReceipt.create(payload);
-        messageApi.success(t('common.createSuccess'));
+        const created = (await warehouseApi.purchaseReceipt.create(payload)) as { id?: number };
+        savedId = created?.id ?? null;
+        if (!shouldCommit) messageApi.success(t('common.createSuccess'));
       }
-      onClose();
-      onSuccess?.();
+      if (shouldCommit) {
+        if (savedId == null) {
+          messageApi.error(t('common.operationFailed'));
+          return;
+        }
+        try {
+          await warehouseApi.purchaseReceipt.commit(savedId);
+        } catch (error: unknown) {
+          if (!editingId && savedId != null) {
+            navigate(purchaseReceiptEditPath(savedId, listPath), { replace: true });
+          }
+          const err = error as { message?: string };
+          messageApi.error(err?.message || t('common.operationFailed'));
+          return;
+        }
+        messageApi.success(t('app.kuaizhizao.warehouseInbound.committed'));
+      }
+      leaveFormPage();
     } catch (error: unknown) {
       const err = error as { message?: string };
       if (err?.message !== t('app.kuaizhizao.warehouseInbound.msg.needValidPurchaseLine')) {
@@ -1316,39 +1521,124 @@ export const PurchaseReceiptCreateModal: React.FC<PurchaseReceiptCreateModalProp
     }
   };
 
+  const purchaseReceiptFormCanCommit = (() => {
+    const status = documentStatus.trim();
+    const review = reviewStatus.trim();
+    const editableBusiness = ['', '草稿', 'draft', 'DRAFT', '待入库'].includes(status);
+    const editableReview = ['', '草稿', 'draft', 'DRAFT', '已驳回', '审核驳回', 'rejected'].includes(review);
+    return editableBusiness && editableReview;
+  })();
+
+  const pageTitle = editingId
+    ? t('app.kuaizhizao.warehouseInbound.editPurchaseReceiptModal')
+    : poCompose
+      ? t('app.kuaizhizao.warehouseInbound.composePurchaseReceiptModal')
+      : t('app.kuaizhizao.warehouseInbound.createPurchaseReceiptModal');
+
+  useEffect(() => {
+    const sp = new URLSearchParams(location.search || '');
+    sp.delete('_refresh');
+    const cleanSearch = sp.toString();
+    const tabKey = location.pathname + (cleanSearch ? `?${cleanSearch}` : '');
+    setCustomPageTitle(location.pathname, pageTitle);
+    setCustomPageTitle(tabKey, pageTitle);
+    window.dispatchEvent(
+      new CustomEvent('riveredge:update-tab-title', {
+        detail: { key: tabKey, path: location.pathname, title: pageTitle },
+      }),
+    );
+    return () => {
+      removeCustomPageTitle(location.pathname);
+      removeCustomPageTitle(tabKey);
+    };
+  }, [location.pathname, location.search, pageTitle]);
+
+  const triggerSave = useCallback(() => {
+    commitAfterSaveRef.current = false;
+    void formRef.current?.submit?.();
+  }, []);
+
+  const triggerCommit = useCallback(() => {
+    commitAfterSaveRef.current = true;
+    void formRef.current?.submit?.();
+  }, []);
+
+  useSubmitShortcut(() => {
+    if (purchaseReceiptFormCanCommit) triggerSave();
+  }, true);
+
   return (
-    <FormModalTemplate
-      title={
-        editingId
-          ? t('app.kuaizhizao.warehouseInbound.editPurchaseReceiptModal')
-          : poCompose
-            ? t('app.kuaizhizao.warehouseInbound.composePurchaseReceiptModal')
-            : t('app.kuaizhizao.warehouseInbound.createPurchaseReceiptModal')
+    <DocumentFormPageLayout
+      header={
+        <>
+          <Space align="center" size={8}>
+            <Button
+              type="text"
+              icon={<ArrowLeftOutlined />}
+              aria-label={t('common.back')}
+              onClick={() => {
+                commitAfterSaveRef.current = false;
+                leaveFormPage();
+              }}
+            />
+            <Typography.Title level={4} style={DOCUMENT_DETAIL_PAGE_TITLE_STYLE}>
+              {pageTitle}
+            </Typography.Title>
+          </Space>
+          <DocumentFormPageHeaderActions
+            onCancel={() => {
+              commitAfterSaveRef.current = false;
+              leaveFormPage();
+            }}
+            onSaveDraft={triggerSave}
+            onPrimarySubmit={triggerSave}
+            isCreatePage={isCreatePage}
+            canSubmitAfterSave={purchaseReceiptFormCanCommit}
+            showSaveDraft={purchaseReceiptFormCanCommit}
+            showCommitSubmit={purchaseReceiptFormCanCommit}
+            onCommitSubmit={triggerCommit}
+            primaryLoading={formLoading}
+            saveDraftLoading={formLoading}
+            commitSubmitLoading={formLoading}
+          />
+        </>
       }
-      open={open}
-      onClose={onClose}
-      formRef={formRef}
-      onFinish={handleFinish}
-      isEdit={editingId != null}
-      loading={formLoading}
-      width={MODAL_CONFIG.EXTRA_LARGE_WIDTH}
-      grid={false}
-      initialValues={{
-        order_type: '标准采购',
-        receipt_time: dayjs(),
-        items: [{ ...defaultLineItem }],
-        pay_mode: undefined,
-        billtype_number: 'im_PurInBill_STD_BT_S',
-        tax_rate: 13,
-        currency: 'CNY',
-        buyer_id: defaultPerson.id,
-        buyer_name: defaultPerson.name,
-        receiver_id: defaultPerson.id,
-        receiver_name: defaultPerson.name,
-      }}
     >
-      <Row gutter={16}>
-        <Col span={6}>
+      <Spin spinning={formLoading}>
+        <ProForm
+          key={
+            isCreatePage
+              ? `purchase-receipt-create:${location.search}:${poCompose?.purchaseOrderId ?? ''}`
+              : `purchase-receipt-edit:${editingId ?? ''}`
+          }
+          formRef={formRef}
+          layout="vertical"
+          submitter={false}
+          scrollToFirstError
+          onFinish={handleFinish}
+          onFinishFailed={({ errorFields }) => {
+            const first = errorFields?.[0];
+            const errText = first?.errors?.filter(Boolean)[0];
+            messageApi.error(errText || t('components.layoutTemplates.formModal.checkFormHint'));
+          }}
+          initialValues={{
+            order_type: '标准采购',
+            receipt_time: dayjs(),
+            items: [{ ...defaultLineItem }],
+            pay_mode: undefined,
+            currency: 'CNY',
+            buyer_id: defaultPerson.id,
+            buyer_name: defaultPerson.name,
+            receiver_id: defaultPerson.id,
+            receiver_name: defaultPerson.name,
+          }}
+        >
+      <DetailDrawerSection titleAccent title={t('app.uniDetail.sectionBasic')}>
+        <div className="document-form-untitled-groups">
+          <div className="document-form-untitled-group">
+      {/* 一行 5 格：对齐采购订单；行1 身份/往来/人员/日期，行2 结算/组织/验收 */}
+      <Row gutter={16} wrap={false}>
+        <Col flex="1 1 0" style={{ minWidth: 0 }}>
           <ProFormItem
             name="order_type"
             label={t('app.kuaizhizao.purchaseReceipt.field.orderType')}
@@ -1367,7 +1657,7 @@ export const PurchaseReceiptCreateModal: React.FC<PurchaseReceiptCreateModalProp
             />
           </ProFormItem>
         </Col>
-        <Col span={6}>
+        <Col flex="1 1 0" style={{ minWidth: 0 }}>
           <ProFormItem
             name="supplier_id"
             label={t('app.kuaizhizao.warehouseInbound.field.supplier')}
@@ -1428,17 +1718,7 @@ export const PurchaseReceiptCreateModal: React.FC<PurchaseReceiptCreateModalProp
           </ProFormItem>
           <ProFormText name="supplier_name" hidden />
         </Col>
-        <Col span={6}>
-          <ProFormItem
-            name="payable_recognition"
-            label={t('field.document.ledgerRecognition')}
-            initialValue={orgPayableDefault}
-            rules={[{ required: true, message: t('field.document.ledgerRecognitionRequired') }]}
-          >
-            <UniDropdown options={payableLedgerRecognitionOptions} style={{ width: '100%' }} />
-          </ProFormItem>
-        </Col>
-        <Col span={6}>
+        <Col flex="1 1 0" style={{ minWidth: 0 }}>
           <UserPickField
             name="buyer_id"
             nameField="buyer_name"
@@ -1450,27 +1730,11 @@ export const PurchaseReceiptCreateModal: React.FC<PurchaseReceiptCreateModalProp
           />
           <ProFormText name="buyer_operator_number" hidden />
         </Col>
-        <Col span={6}>
-          <PurchaseDepartmentFormField
-            options={departmentOptions}
-            loading={departmentOptionsLoading}
-          />
-        </Col>
-        <Col span={6}>
-          <UserPickField
-            name="receiver_id"
-            nameField="receiver_name"
-            label={t('app.kuaizhizao.warehouseInbound.field.acceptor')}
-            placeholder={t('app.kuaizhizao.warehouseInbound.field.acceptorPlaceholder')}
-            required
-            userList={users}
-            loading={usersLoading}
-          />
-        </Col>
-        <Col span={6}>
+        <Col flex="1 1 0" style={{ minWidth: 0 }}>
           <ProFormDatePicker
             name="receipt_time"
             label={t('app.kuaizhizao.warehouseInbound.field.receiptDate')}
+            rules={[{ required: true, message: t('app.kuaizhizao.warehouseInbound.field.receiptDateRequired') }]}
             fieldProps={{
               style: { width: '100%' },
               onChange: () => {
@@ -1488,14 +1752,26 @@ export const PurchaseReceiptCreateModal: React.FC<PurchaseReceiptCreateModalProp
             }}
           />
         </Col>
-        <Col span={6}>
+        <Col flex="1 1 0" style={{ minWidth: 0 }}>
           <ProFormText
             name="delivery_note"
             label={t('app.kuaizhizao.warehouseInbound.field.deliveryNote')}
             placeholder={t('app.kuaizhizao.warehouseInbound.field.deliveryNotePlaceholder')}
           />
         </Col>
-        <Col span={6}>
+      </Row>
+      <Row gutter={16} wrap={false}>
+        <Col flex="1 1 0" style={{ minWidth: 0 }}>
+          <ProFormItem
+            name="payable_recognition"
+            label={t('field.document.ledgerRecognition')}
+            initialValue={orgPayableDefault}
+            rules={[{ required: true, message: t('field.document.ledgerRecognitionRequired') }]}
+          >
+            <UniDropdown options={payableLedgerRecognitionOptions} style={{ width: '100%' }} />
+          </ProFormItem>
+        </Col>
+        <Col flex="1 1 0" style={{ minWidth: 0 }}>
           <ProFormItem
             name="pay_mode"
             label={t('app.kuaizhizao.warehouseInbound.field.payMode')}
@@ -1510,28 +1786,7 @@ export const PurchaseReceiptCreateModal: React.FC<PurchaseReceiptCreateModalProp
             />
           </ProFormItem>
         </Col>
-        <Col span={6}>
-          <DictionarySelect
-            dictionaryCode="PURCHASE_RECEIPT_BILL_TYPE"
-            name="billtype_number"
-            label={t('app.kuaizhizao.warehouseInbound.field.billType')}
-            placeholder={t('app.kuaizhizao.warehouseInbound.field.billTypePlaceholder')}
-            formRef={formRef}
-            simpleQuickCreate
-            valueEqualsLabel={false}
-            quickCreatePopoverZIndex={(MODAL_CONFIG.zIndex || 1000) + 20}
-          />
-        </Col>
-        <Col span={6}>
-          <ProFormItem
-            name="tax_rate"
-            label={t('app.kuaizhizao.warehouseInbound.field.taxRate')}
-            rules={[{ required: true, message: t('app.kuaizhizao.warehouseInbound.field.taxRateRequired') }]}
-          >
-            <InputNumber min={0} max={100} precision={2} addonAfter="%" style={{ width: '100%' }} />
-          </ProFormItem>
-        </Col>
-        <Col span={6}>
+        <Col flex="1 1 0" style={{ minWidth: 0 }}>
           <ProFormText
             name="currency"
             label={t('app.kuaizhizao.warehouseInbound.field.currency')}
@@ -1539,45 +1794,72 @@ export const PurchaseReceiptCreateModal: React.FC<PurchaseReceiptCreateModalProp
             rules={[{ required: true, message: t('app.kuaizhizao.warehouseInbound.field.currencyRequired') }]}
           />
         </Col>
-      </Row>
-
-      <DocumentDetailTableStyles />
-      <UniTableDetail
-        name="items"
-        title={t('app.kuaizhizao.warehouseInbound.createLinesTitle')}
-        required
-        requiredMessage={t('app.kuaizhizao.warehouseInbound.msg.needValidPurchaseLine')}
-        headerExtra={(
-          <Space size={8}>
-            <Button
-              type="default"
-              icon={<PlusOutlined />}
-              onClick={() => {
-                const next = [...(formRef.current?.getFieldValue('items') ?? []), { ...defaultLineItem }];
-                formRef.current?.setFieldsValue({ items: next });
-              }}
-            >
-              {t('common.addDetail')}
-            </Button>
-          </Space>
-        )}
-        columns={formItemColumns}
-        disabledAdd
-        initialValue={{ ...defaultLineItem }}
-        tableProps={DOCUMENT_DETAIL_TABLE_PROPS}
-      />
-
-      <Row gutter={16}>
-        <Col span={24}>
-          <ProFormTextArea
-            name="notes"
-            label={t('common.remark')}
-            placeholder={t('app.kuaizhizao.warehouseInbound.field.inboundRemarksPlaceholder')}
-            fieldProps={{ rows: 3 }}
+        <Col flex="1 1 0" style={{ minWidth: 0 }}>
+          <PurchaseDepartmentFormField
+            options={departmentOptions}
+            loading={departmentOptionsLoading}
+          />
+        </Col>
+        <Col flex="1 1 0" style={{ minWidth: 0 }}>
+          <UserPickField
+            name="receiver_id"
+            nameField="receiver_name"
+            label={t('app.kuaizhizao.warehouseInbound.field.acceptor')}
+            placeholder={t('app.kuaizhizao.warehouseInbound.field.acceptorPlaceholder')}
+            required
+            userList={users}
+            loading={usersLoading}
           />
         </Col>
       </Row>
-    </FormModalTemplate>
+          </div>
+        </div>
+      </DetailDrawerSection>
+
+      <DetailDrawerSection titleAccent title={t('app.uniDetail.sectionLines')}>
+        <DocumentDetailTableStyles />
+        <UniTableDetail
+          name="items"
+          title={t('app.kuaizhizao.warehouseInbound.createLinesTitle')}
+          required
+          requiredMessage={t('app.kuaizhizao.warehouseInbound.msg.needValidPurchaseLine')}
+          headerExtra={(
+            <Space size={8}>
+              <Button
+                type="default"
+                icon={<PlusOutlined />}
+                onClick={() => {
+                  const next = [...(formRef.current?.getFieldValue('items') ?? []), { ...defaultLineItem }];
+                  formRef.current?.setFieldsValue({ items: next });
+                }}
+              >
+                {t('common.addDetail')}
+              </Button>
+            </Space>
+          )}
+          columns={formItemColumns}
+          disabledAdd
+          initialValue={{ ...defaultLineItem }}
+          tableProps={DOCUMENT_DETAIL_TABLE_PROPS}
+        />
+
+        <ProFormTextArea
+          name="notes"
+          label={t('common.remark')}
+          placeholder={t('app.kuaizhizao.warehouseInbound.field.inboundRemarksPlaceholder')}
+          fieldProps={{ rows: 3 }}
+        />
+      </DetailDrawerSection>
+
+      <DetailDrawerSection titleAccent title={t('app.uniDetail.sectionAttachments')} marginBottom={0}>
+        <DocumentAttachmentsField
+          category="purchase_receipt_attachments"
+          label={false}
+        />
+      </DetailDrawerSection>
+        </ProForm>
+      </Spin>
+    </DocumentFormPageLayout>
   );
 };
 

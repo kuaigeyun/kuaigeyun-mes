@@ -793,6 +793,16 @@ export const warehouseApi = {
         data: payload,
       }),
     withdraw: async (id: string) => apiRequest(`/apps/kuaizhizao/sales-deliveries/${id}/withdraw`, { method: 'POST' }),
+    commit: async (id: number) =>
+      apiRequest(`/core/uni-audit/sales_delivery/${id}/submit`, { method: 'POST' }),
+    submitForReview: async (id: number) =>
+      apiRequest(`/core/uni-audit/sales_delivery/${id}/submit_review`, { method: 'POST' }),
+    withdrawSubmit: async (id: number) =>
+      apiRequest(`/core/uni-audit/sales_delivery/${id}/withdraw`, { method: 'POST' }),
+    approve: async (id: number) =>
+      apiRequest(`/core/uni-audit/sales_delivery/${id}/approve`, { method: 'POST' }),
+    revokeApproval: async (id: number) =>
+      apiRequest(`/core/uni-audit/sales_delivery/${id}/revoke`, { method: 'POST' }),
     import: async (data: any[][]) => apiRequest('/apps/kuaizhizao/sales-deliveries/import', { method: 'POST', data: { data } }),
     export: async (params?: any) =>
       apiRequest('/apps/kuaizhizao/sales-deliveries/export', { method: 'GET', params, responseType: 'blob' }),
@@ -1246,6 +1256,16 @@ export const warehouseApi = {
       apiRequest(`/apps/kuaizhizao/purchase-receipts/${id}/delete`, { method: 'POST' }),
     get: async (id: string) => apiRequest(`/apps/kuaizhizao/purchase-receipts/${id}`, { method: 'GET' }),
     confirm: async (id: string, data?: any) => apiRequest(`/apps/kuaizhizao/purchase-receipts/${id}/confirm`, { method: 'POST', data }),
+    commit: async (id: number) =>
+      apiRequest(`/core/uni-audit/purchase_receipt/${id}/submit`, { method: 'POST' }),
+    submitForReview: async (id: number) =>
+      apiRequest(`/core/uni-audit/purchase_receipt/${id}/submit_review`, { method: 'POST' }),
+    withdrawSubmit: async (id: number) =>
+      apiRequest(`/core/uni-audit/purchase_receipt/${id}/withdraw`, { method: 'POST' }),
+    approve: async (id: number) =>
+      apiRequest(`/core/uni-audit/purchase_receipt/${id}/approve`, { method: 'POST' }),
+    revokeApproval: async (id: number) =>
+      apiRequest(`/core/uni-audit/purchase_receipt/${id}/revoke`, { method: 'POST' }),
     withdraw: async (id: string) => apiRequest(`/apps/kuaizhizao/purchase-receipts/${id}/withdraw`, { method: 'POST' }),
     getPushBinding: async () =>
       apiRequest<{

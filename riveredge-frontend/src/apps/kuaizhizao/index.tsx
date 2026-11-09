@@ -93,6 +93,7 @@ const PurchaseDemandPartiesPage = lazy(() => import('./pages/purchase-management
 const ReceiptNoticesPage = lazy(() => import('./pages/purchase-management/receipt-notices'));
 const PurchaseReturnsPage = lazy(() => import('./pages/purchase-management/purchase-returns'));
 const PurchaseInboundPage = lazy(() => import('./pages/purchase-management/inbound'));
+const PurchaseOutboundPage = lazy(() => import('./pages/purchase-management/outbound'));
 
 // 销售管理页面
 const SalesDashboardPage = lazy(() => import('./pages/sales-management/dashboard'));
@@ -251,6 +252,9 @@ const EquipmentLineRebindsPage = lazy(() => import('./pages/equipment-management
 const WarehouseDashboard = lazy(() => import('./pages/warehouse-management/dashboard'));
 const InventoryPage = lazy(() => import('./pages/warehouse-management/inventory'));
 const InboundPage = lazy(() => import('./pages/warehouse-management/inbound'));
+const PurchaseReceiptFormPage = lazy(
+  () => import('./pages/warehouse-management/inbound/PurchaseReceiptCreateModal'),
+);
 const InboundPoPullEntryPage = lazy(() => import('./pages/warehouse-management/inbound/InboundPoPullEntryPage'));
 const InboundWorkOrderPullEntryPage = lazy(() => import('./pages/warehouse-management/inbound/InboundWorkOrderPullEntryPage'));
 const InboundSalesReturnPullEntryPage = lazy(() => import('./pages/warehouse-management/inbound/InboundSalesReturnPullEntryPage'));
@@ -464,6 +468,9 @@ const KuaizhizaoApp: React.FC = () => {
       <Route path="purchase-management/purchase-demand-parties" element={withPageSuspense(PurchaseDemandPartiesPage)} />
       <Route path="purchase-management/receipt-notices" element={withPageSuspense(ReceiptNoticesPage)} />
       <Route path="purchase-management/purchase-returns" element={withPageSuspense(PurchaseReturnsPage)} />
+      <Route path="purchase-management/outbound" element={withPageSuspense(PurchaseOutboundPage)} />
+      <Route path="purchase-management/inbound/new" element={withPageSuspense(PurchaseReceiptFormPage)} />
+      <Route path="purchase-management/inbound/:id/edit" element={withPageSuspense(PurchaseReceiptFormPage)} />
       <Route path="purchase-management/inbound" element={withPageSuspense(PurchaseInboundPage)} />
 
       {/* 生产执行路由 */}
@@ -756,6 +763,8 @@ const KuaizhizaoApp: React.FC = () => {
         path="warehouse-management/inbound/entry/receipt-notice/:noticeId"
         element={withPageSuspense(InboundReceiptNoticePullEntryPage)}
       />
+      <Route path="warehouse-management/inbound/new" element={withPageSuspense(PurchaseReceiptFormPage)} />
+      <Route path="warehouse-management/inbound/:id/edit" element={withPageSuspense(PurchaseReceiptFormPage)} />
       <Route path="warehouse-management/inbound" element={withPageSuspense(InboundPage)} />
       <Route path="warehouse-management/other-inbound" element={withPageSuspense(OtherInboundPage)} />
       <Route path="warehouse-management/other-outbound" element={withPageSuspense(OtherOutboundPage)} />

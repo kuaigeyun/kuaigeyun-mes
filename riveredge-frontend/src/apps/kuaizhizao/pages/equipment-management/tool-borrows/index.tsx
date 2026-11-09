@@ -42,7 +42,6 @@ import {
 } from '../shared/equipmentMasterDataDetail';
 import { getAntdModal } from '../../../../../utils/antdAppApis';
 import { buildDocumentListHelpViewConfig, DOCUMENT_LIST_HELP_KEYS } from '../../../../../components/page-help-wiki';
-import { ActionConfirmPopconfirm } from '../../../../../components/action-confirm';
 import {
   clearOpsOpenCreateParams,
   openCreateQuerySignature,
@@ -448,19 +447,6 @@ const ToolBorrowsPage: React.FC = () => {
                 {t(`${P}.action.pushReturn`)}
               </Button>
             )}
-            {perms.canDelete && (
-              <ActionConfirmPopconfirm title={t('common.deleteTitle')} onConfirm={() => record.id && void handleDelete([record.id])}>
-              <Button
-                {...rowActionKind('delete')}
-                type="link"
-                size="small"
-                danger
-                onClick={(e) => e.stopPropagation()}
-              >
-                {t('common.delete')}
-              </Button>
-            </ActionConfirmPopconfirm>
-          )}
           </>
         ),
       },
@@ -501,6 +487,7 @@ const ToolBorrowsPage: React.FC = () => {
           createButtonText={withSingleNewShortcutHint(t(`${P}.create`))}
           onCreate={handleCreate}
           showDeleteButton={perms.canDelete}
+          deleteButtonText={t('common.delete')}
           deleteConfirmTitle={t('common.batchDeleteTitle')}
           deleteConfirmDescription={(count) => t('common.batchDeleteContent', { count: count })}
           

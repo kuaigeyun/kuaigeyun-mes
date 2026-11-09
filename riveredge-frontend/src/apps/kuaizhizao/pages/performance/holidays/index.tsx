@@ -232,17 +232,6 @@ const HolidaysPage: React.FC = () => {
             <Button key="edit" {...rowActionKind('update')} onClick={() => handleEdit(record)} />,
           );
         }
-        if (holidayPerms.canDelete) {
-          parts.push(
-            <Popconfirm
-              key="delete"
-              title={t('app.kuaizhizao.performance.holidays.messages.deleteConfirm')}
-              onConfirm={() => handleDelete(record)}
-            >
-              <Button {...rowActionKind('delete')} />
-            </Popconfirm>,
-          );
-        }
         return parts;
       },
     },
@@ -256,7 +245,7 @@ const HolidaysPage: React.FC = () => {
           headerTitle={t('app.kuaizhizao.performance.holidays.pageTitle')}
           actionRef={actionRef}
           columns={columns}
-          columnPersistenceId="apps.kuaizhizao.pages.performance.holidays.v3"
+          columnPersistenceId="apps.kuaizhizao.pages.performance.holidays.v4"
         viewTypes={['table', 'help']}
           helpViewConfig={buildListPageHelpViewConfig('kuaizhizao.holidays')}
           request={async (params, sort, _filter, searchFormValues, meta?: UniTableRequestMeta) => {
@@ -302,7 +291,7 @@ const HolidaysPage: React.FC = () => {
           showDeleteButton={holidayPerms.canDelete}
           onDelete={handleBatchDelete}
           deleteConfirmTitle={(count) => t('common.confirmBatchDeleteContent', { count })}
-          deleteButtonText={t('common.batchDelete')}
+          deleteButtonText={t('common.delete')}
         />
       </ListPageTemplate>
       <PerformanceConfigDetailDrawer

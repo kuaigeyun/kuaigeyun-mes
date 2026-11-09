@@ -22,6 +22,7 @@ from core.schemas.user import UserCreate, UserUpdate
 from core.services.authorization.permission_version_service import PermissionVersionService
 from core.services.user.user_import_reference_service import UserImportReferenceService
 from core.services.user.user_department_assignment_service import UserDepartmentAssignmentService
+from core.utils.search_utils import is_pinyin_keyword, page_queryset_by_keyword
 from core.services.user.user_import_field_utils import (
     normalize_import_employee_number,
     parse_import_gender,
@@ -321,11 +322,14 @@ class UserService:
         # 构建查询条件
         query = Q(tenant_id=tenant_id, deleted_at__isnull=True)
         
-        # 关键词搜索
-        if keyword:
-            query &= (Q(username__icontains=keyword) | 
-                     Q(email__icontains=keyword) | 
-                     Q(full_name__icontains=keyword))
+        keyword_text = (keyword or "").strip()
+        use_pinyin = is_pinyin_keyword(keyword_text)
+        if keyword_text and not use_pinyin:
+            query &= (
+                Q(username__icontains=keyword_text)
+                | Q(email__icontains=keyword_text)
+                | Q(full_name__icontains=keyword_text)
+            )
         
         # 精确/模糊字段搜索（用于高级搜索）
         if username:
@@ -364,16 +368,24 @@ class UserService:
         if is_tenant_admin is not None:
             query &= Q(is_tenant_admin=is_tenant_admin)
         
-        # 优化分页查询：先查询总数，再查询数据
-        total = await User.filter(query).count()
-        
-        # 限制分页大小，避免过大查询
         if page_size > 1000:
             page_size = 1000
-        
-        # 分页查询（预加载 roles、department、position，与详情接口一致，确保列表和编辑能正确带出）
-        offset = (page - 1) * page_size
-        users = await User.filter(query).order_by("-created_at").offset(offset).limit(page_size).prefetch_related("roles", "department", "position").all()
+
+        user_query = User.filter(query)
+        if use_pinyin:
+            users, total = await page_queryset_by_keyword(
+                user_query,
+                keyword=keyword_text,
+                fields=("username", "email", "full_name"),
+                page=page,
+                page_size=page_size,
+                order_by=("-created_at",),
+                prefetch=("roles", "department", "position"),
+            )
+        else:
+            total = await user_query.count()
+            offset = (page - 1) * page_size
+            users = await user_query.order_by("-created_at").offset(offset).limit(page_size).prefetch_related("roles", "department", "position").all()
 
         # 构建响应数据（遵循自增ID+UUID混合方案，只对外暴露UUID）
         items = []

@@ -30,7 +30,7 @@ const UniAuditInitiatorSubmitModal: React.FC<UniAuditInitiatorSubmitModalProps> 
   onConfirm,
 }) => {
   const { t } = useTranslation();
-  const [form] = Form.useForm<Record<string, number[]>>();
+  const [form] = Form.useForm<Record<string, number | number[]>>();
   const [userOptions, setUserOptions] = useState<{ label: string; value: number }[]>([]);
   const [fetchingUsers, setFetchingUsers] = useState(false);
 
@@ -41,7 +41,16 @@ const UniAuditInitiatorSubmitModal: React.FC<UniAuditInitiatorSubmitModalProps> 
 
   useEffect(() => {
     if (!open) return;
+    const branchInitial: Record<string, number> = {};
+    for (const cond of branchConditions) {
+      if (typeof cond.default_index === 'number') {
+        branchInitial[branchField(cond.condition_node_id)] = cond.default_index;
+      }
+    }
     form.resetFields();
+    if (Object.keys(branchInitial).length) {
+      form.setFieldsValue(branchInitial);
+    }
     let cancelled = false;
     setFetchingUsers(true);
     searchUserDisplay({ page: 1, page_size: 200, is_active: true })
@@ -62,7 +71,7 @@ const UniAuditInitiatorSubmitModal: React.FC<UniAuditInitiatorSubmitModalProps> 
     return () => {
       cancelled = true;
     };
-  }, [open, form]);
+  }, [open, form, branchConditions]);
 
   const branchField = (id: string) => `branch_${id}`;
 
@@ -132,7 +141,9 @@ const UniAuditInitiatorSubmitModal: React.FC<UniAuditInitiatorSubmitModalProps> 
               allowClear={!cond.required}
               placeholder={t('pages.approval.submitInitiatorBranchPlaceholder')}
               options={(cond.branches || []).map((b) => ({
-                label: b.label,
+                label: b.is_default
+                  ? `${b.label}（${t('pages.approval.branchDefaultMark')}）`
+                  : b.label,
                 value: b.index,
               }))}
             />

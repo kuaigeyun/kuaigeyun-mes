@@ -11,7 +11,6 @@ import {
 import { App, Button, Modal, Row, Col, Input } from 'antd';
 import { StatusTag } from '../../../../../constants/statusBadges';
 import { renderDocumentStatusTag } from '../../../../../utils/documentLifecycleStatusTag';
-import { DeleteOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import { EQUIPMENT_DATE_FIELD_PROPS } from '../../../utils/equipmentFormFieldProps';
 import { UniTable } from '../../../../../components/uni-table';
@@ -37,7 +36,6 @@ import {
   normalizeEquipmentListResponse,
   resolveApprovalDocListParams,
 } from '../../../utils/equipmentListCore';
-import { ActionConfirmPopconfirm } from '../../../../../components/action-confirm';
 import { buildDocumentListHelpViewConfig, DOCUMENT_LIST_HELP_KEYS } from '../../../../../components/page-help-wiki';
 
 const P = 'app.kuaizhizao.equipmentOps.scrap';
@@ -359,22 +357,6 @@ const EquipmentScrapPage: React.FC = () => {
               {t(`${P}.action.reject`)}
             </Button>
           ) : null,
-          perms.canDelete && record.status === '草稿' ? (
-            <ActionConfirmPopconfirm
-              title={t('common.deleteTitle')}
-              onConfirm={() => record.id && void executeDelete([record.id])}
-            >
-              <Button
-                key="delete"
-                {...rowActionKind('delete')}
-                danger
-                icon={<DeleteOutlined />}
-                onClick={(e) => e.stopPropagation()}
-              >
-                {t('common.delete')}
-              </Button>
-            </ActionConfirmPopconfirm>
-          ) : null,
         ],
       },
     ], SALES_DOC_LIST_FIELD_RANK),
@@ -421,6 +403,7 @@ const EquipmentScrapPage: React.FC = () => {
           createButtonText={withSingleNewShortcutHint(t(`${P}.create`))}
           onCreate={handleCreate}
           showDeleteButton={perms.canDelete}
+          deleteButtonText={t('common.delete')}
           deleteConfirmTitle={t('common.batchDeleteTitle')}
           deleteConfirmDescription={(count) => t('common.batchDeleteContent', { count })}
           onDelete={executeDelete}

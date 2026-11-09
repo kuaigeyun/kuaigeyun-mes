@@ -396,6 +396,8 @@ class InboundCreatePreviewLine(BaseSchema):
     unit_price: Optional[float] = Field(None, description="单价")
     batch_number: Optional[str] = Field(None, description="原出库/建议退货批号")
     outbound_batch_options: List[str] = Field(default_factory=list, description="可选出库批号")
+    warehouse_id: Optional[int] = Field(None, description="建议仓库ID（如领料行原仓，退料默认可退回该仓）")
+    warehouse_name: Optional[str] = Field(None, max_length=100, description="建议仓库名称")
 
 
 class WorkOrderInboundPreviewResponse(BaseSchema):
@@ -988,7 +990,7 @@ class PurchaseReceiptBase(BaseSchema):
     reviewer_id: Optional[int] = Field(None, description="审核人ID")
     reviewer_name: Optional[str] = Field(None, max_length=100, description="审核人姓名")
     review_time: Optional[datetime] = Field(None, description="审核时间")
-    review_status: str = Field("待审核", max_length=20, description="审核状态")
+    review_status: str = Field("草稿", max_length=20, description="审核状态")
     review_remarks: Optional[str] = Field(None, description="审核备注")
     status: str = Field("待入库", max_length=20, description="入库状态")
     total_quantity: float = Field(0, ge=0, description="总入库数量")
@@ -1018,6 +1020,7 @@ class PurchaseReceiptItemBase(DocumentLineDualQuantitySchemaMixin, BaseSchema):
     receipt_quantity: float = Field(..., gt=0, description="入库数量")
     unit_price: float = Field(..., ge=0, description="单价")
     total_amount: float = Field(..., ge=0, description="金额")
+    tax_rate: Optional[float] = Field(None, ge=0, description="行税率（百分比）")
     qualified_quantity: float = Field(..., ge=0, description="合格数量")
     unqualified_quantity: float = Field(..., ge=0, description="不合格数量")
     quality_status: str = Field("合格", max_length=20, description="质量状态")

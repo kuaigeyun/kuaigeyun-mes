@@ -35,7 +35,14 @@ import {
   UniTableStackedPrimaryCell,
   MaterialStackedCell,
 } from '../../../../../components/uni-table/stackedPrimaryColumn';
-import { UniCapabilityBatchButton, UniAuditBatchMenuButton, createUniAuditBatchHandlers } from '../../../../../components/uni-batch';
+import {
+  UniCapabilityBatchButton,
+  UniBatchMenuButton,
+  pickCapability,
+  runCapabilityBatchLoop,
+  withDocumentSubmitCombinedItem,
+  type UniBatchMenuItem,
+} from '../../../../../components/uni-batch';
 import { buildDocumentListHelpViewConfig, DOCUMENT_LIST_HELP_KEYS } from '../../../../../components/page-help-wiki';
 import { UniPullCreateToolbar } from '../../../../../components/uni-pull';
 import {
@@ -66,6 +73,14 @@ import { ThemedSegmented } from '../../../../../components/themed-segmented';
 import type { Material } from '../../../../master-data/types/material';
 import { warehouseApi } from '../../../services/production';
 import type { SalesReturn, SalesReturnItem, SalesReturnListParams } from '../../../services/sales-return';
+import {
+  approveSalesReturn,
+  commitSalesReturn,
+  revokeSalesReturn,
+  submitSalesReturnForReview,
+  withdrawSalesReturnSubmit,
+} from '../../../services/sales-return';
+import { isPendingReviewStatus } from '../../../constants/documentStatus';
 import {
   KUAIZHIZAO_DOC_HOST,
   loadCustomerFormReferenceList,
@@ -443,11 +458,6 @@ const SalesReturnsPage: React.FC = () => {
     }
   };
 
-  const salesReturnAuditBatchHandlers = useMemo(
-    () => createUniAuditBatchHandlers('sales_return'),
-    [],
-  );
-
   useEffect(() => {
     if (!modalVisible) return;
     let cancelled = false;
@@ -466,6 +476,123 @@ const SalesReturnsPage: React.FC = () => {
         .filter((row): row is SalesReturn => row != null),
     [selectedRowKeys],
   );
+
+  const salesReturnToolbarAuditMenus = useMemo(() => {
+    const reload = () => {
+      setSelectedRowKeys([]);
+      invalidateMenuBadgeCounts();
+      actionRef.current?.reload();
+    };
+    const reviewOf = (row: SalesReturn) => String(row.review_status || '').trim();
+    const allowed = (row: SalesReturn, key: string) => pickCapability(row, key)?.allowed === true;
+    const run = (
+      keys: React.Key[],
+      records: SalesReturn[],
+      capabilityKey: string,
+      permAllowed: boolean,
+      onRun: (id: number) => Promise<unknown>,
+      notAllowedMessage?: string,
+    ) =>
+      runCapabilityBatchLoop({
+        keys,
+        records,
+        capabilityKey,
+        permAllowed,
+        notAllowedMessage,
+        onRun,
+        onSuccess: reload,
+        message: messageApi,
+        t,
+      });
+    const submitRows = selectedReturnsForBatch.filter((row) => allowed(row, 'submit'));
+    const committedRows = selectedReturnsForBatch.filter(
+      (row) => reviewOf(row) === 'SUBMITTED' && allowed(row, 'withdraw_submit'),
+    );
+    const pendingRows = selectedReturnsForBatch.filter((row) => {
+      const review = reviewOf(row);
+      return review !== 'SUBMITTED' && isPendingReviewStatus(review) && allowed(row, 'withdraw_submit');
+    });
+    const reviewRows = selectedReturnsForBatch.filter((row) => allowed(row, 'submit_review'));
+    const approveRows = selectedReturnsForBatch.filter(
+      (row) => reviewOf(row) !== 'SUBMITTED' && isPendingReviewStatus(reviewOf(row)) && allowed(row, 'approve'),
+    );
+    const revokeRows = selectedReturnsForBatch.filter((row) => allowed(row, 'revoke_approval'));
+    const canSubmit = salesReturnPerms.canAction?.('submit') ?? false;
+    const canApprove = salesReturnPerms.canAction?.('approve') ?? false;
+    const canRevoke = salesReturnPerms.canAction?.('revoke') ?? false;
+    const hasSelection = selectedReturnsForBatch.length > 0;
+    const submitDisabled = hasSelection && !(canSubmit && submitRows.length > 0);
+    const submitItems: UniBatchMenuItem[] = withDocumentSubmitCombinedItem(
+      [
+        {
+          key: 'submit',
+          label: t('common.submit'),
+          disabled: submitDisabled,
+          onClick: (keys) => run(keys, submitRows, 'submit', canSubmit, (id) => commitSalesReturn(id)),
+        },
+        {
+          key: 'withdraw-submit',
+          label: t('app.kuaizhizao.salesReturn.toolbar.withdrawSubmit'),
+          disabled: hasSelection && committedRows.length === 0,
+          onClick: (keys) =>
+            run(keys, committedRows, 'withdraw_submit', canSubmit, (id) => withdrawSalesReturnSubmit(id)),
+        },
+        {
+          key: 'submit-review',
+          label: t('app.kuaizhizao.salesReturn.toolbar.submitReview'),
+          disabled: hasSelection && !(canSubmit && reviewRows.length > 0),
+          onClick: (keys) =>
+            run(
+              keys,
+              reviewRows,
+              'submit_review',
+              canSubmit,
+              (id) => submitSalesReturnForReview(id),
+              t('app.kuaizhizao.salesReturn.toolbar.submitReviewNotAllowed'),
+            ),
+        },
+      ],
+      {
+        t,
+        message: messageApi,
+        disabled: submitDisabled,
+        commitRecords: submitRows,
+        permAllowed: canSubmit,
+        commit: (id) => commitSalesReturn(id),
+        submitReview: (id) => submitSalesReturnForReview(id),
+        onSuccess: reload,
+      },
+    );
+    const auditItems: UniBatchMenuItem[] = [
+      {
+        key: 'approve',
+        label: t('common.audit'),
+        disabled: hasSelection && !(canApprove && approveRows.length > 0),
+        onClick: (keys) => run(keys, approveRows, 'approve', canApprove, (id) => approveSalesReturn(id)),
+      },
+      {
+        key: 'withdraw-review',
+        label: t('app.kuaizhizao.salesReturn.toolbar.withdrawReview'),
+        disabled: hasSelection && pendingRows.length === 0,
+        onClick: (keys) =>
+          run(keys, pendingRows, 'withdraw_submit', canApprove, (id) => withdrawSalesReturnSubmit(id)),
+      },
+      {
+        key: 'revoke',
+        label: t('app.kuaizhizao.salesReturn.toolbar.revoke'),
+        disabled: hasSelection && !(canRevoke && revokeRows.length > 0),
+        onClick: (keys) =>
+          run(keys, revokeRows, 'revoke_approval', canRevoke, (id) => revokeSalesReturn(id)),
+      },
+    ];
+    return { submitItems, auditItems };
+  }, [
+    invalidateMenuBadgeCounts,
+    messageApi,
+    salesReturnPerms,
+    selectedReturnsForBatch,
+    t,
+  ]);
   const [materialPickerOpen, setMaterialPickerOpen] = useState(false);
   const [productScope, setProductScope] = useState<'make' | 'all'>('make');
   const materialSourceType = productScope === 'make' ? 'Make' : undefined;
@@ -932,6 +1059,51 @@ const SalesReturnsPage: React.FC = () => {
       items: [{ return_quantity: 1, unit_price: 0 }],
     });
     setModalVisible(true);
+  };
+
+  const handleCopySelectedSalesReturn = async () => {
+    const source = selectedReturnsForBatch.length === 1 ? selectedReturnsForBatch[0] : null;
+    if (source?.id == null) {
+      messageApi.warning(t('app.kuaizhizao.salesReturn.selectToCopy'));
+      return;
+    }
+    try {
+      const detail = (await warehouseApi.salesReturn.get(String(source.id))) as SalesReturnDetail;
+      setEditingId(null);
+      setEditingDetail(null);
+      resetSalesReturnFormFieldValues();
+      updateSelectedWarehouseId(detail.warehouse_id ?? null);
+      setPendingFormValues({
+        customer_id: detail.customer_id,
+        customer_name: detail.customer_name,
+        warehouse_id: detail.warehouse_id,
+        warehouse_name: detail.warehouse_name,
+        return_time: dayjs(),
+        return_reason: detail.return_reason,
+        return_type: detail.return_type,
+        shipping_method: detail.shipping_method,
+        currency_code: String(detail.currency_code || 'CNY').trim().toUpperCase() || 'CNY',
+        exchange_rate: Number(detail.exchange_rate ?? 1) || 1,
+        notes: detail.notes,
+        items: (detail.items || []).map((it) => ({
+          material_id: it.material_id,
+          material_code: it.material_code,
+          material_name: it.material_name,
+          return_quantity: it.return_quantity,
+          unit_price: it.unit_price,
+          batch_number: it.batch_number,
+          location_code: it.location_code,
+          notes: it.notes,
+          material_spec: (it as { material_spec?: string }).material_spec,
+          material_unit:
+            (it as { material_unit?: string }).material_unit ??
+            t('app.kuaizhizao.salesReturn.defaultUnit'),
+        })),
+      });
+      setModalVisible(true);
+    } catch (error: unknown) {
+      messageApi.error(getApiErrorMessage(error, t('common.loadFailed')));
+    }
   };
 
   const isPullLineSelectable = useCallback(
@@ -1912,23 +2084,49 @@ const SalesReturnsPage: React.FC = () => {
           importFieldMap={salesReturnListImportTemplate.importHeaderMap}
           toolBarRender={() => [
             <UniPullCreateToolbar
+              key="create-sales-return-with-pull"
               compactKey="create-sales-return-with-pull"
               createIcon={<PlusOutlined />}
               createLabel={t('app.kuaizhizao.salesReturn.create')}
               onCreate={handleCreate}
-              menuItems={buildKuaizhizaoPullCreateMenuItems(t, [
+              menuItems={[
+                ...buildKuaizhizaoPullCreateMenuItems(t, [
+                  {
+                    key: 'pull-from-sales-delivery',
+                    actionKey: 'sales_return.pull_from_sales_delivery',
+                    onClick: openPullFromSalesDelivery,
+                  },
+                  {
+                    key: 'pull-from-sales-order',
+                    actionKey: 'sales_return.pull_from_sales_order',
+                    onClick: openPullFromSalesOrder,
+                  },
+                ]),
+                { type: 'divider', key: 'copy-selected-divider' },
                 {
-                  key: 'pull-from-sales-delivery',
-                  actionKey: 'sales_return.pull_from_sales_delivery',
-                  onClick: openPullFromSalesDelivery,
+                  key: 'copy-selected',
+                  label: t('app.kuaizhizao.salesReturn.copySelectedCreate'),
+                  disabled: selectedReturnsForBatch.length !== 1,
+                  onClick: () => void handleCopySelectedSalesReturn(),
                 },
-                {
-                  key: 'pull-from-sales-order',
-                  actionKey: 'sales_return.pull_from_sales_order',
-                  onClick: openPullFromSalesOrder,
-                },
-              ])}
+              ]}
             />,
+            ...(viewTypeState === 'detailTable'
+              ? []
+              : [
+                  <UniBatchMenuButton
+                    key="sales-return-submit"
+                    selectedRowKeys={selectedRowKeys}
+                    menuItems={salesReturnToolbarAuditMenus.submitItems}
+                    buttonText={t('common.submit')}
+                  />,
+                  <UniBatchMenuButton
+                    key="sales-return-audit"
+                    selectedRowKeys={selectedRowKeys}
+                    menuItems={salesReturnToolbarAuditMenus.auditItems}
+                    buttonText={t('components.uniAction.audit')}
+                  />,
+                ]),
           ]}
           request={async (params, sort, _filter, searchFormValues, meta?: UniTableRequestMeta) => {
             try {
@@ -2012,23 +2210,10 @@ const SalesReturnsPage: React.FC = () => {
             disabled: !isSalesReturnRowSelectable(record),
           })}
           showDeleteButton={viewTypeState !== 'detailTable'}
+          deleteButtonText={t('common.delete')}
           onDelete={handleDelete}
           deleteConfirmTitle={(count) => t('app.kuaizhizao.salesReturn.confirmBatchDelete', { count })}
-          toolBarActionsAfterDelete={[
-            <UniAuditBatchMenuButton
-              key="sales-return-batch-menu"
-              selectedRowKeys={selectedRowKeys}
-              selectedRecords={selectedReturnsForBatch}
-              auditEnabled={salesReturnAuditEnabled}
-              permGates={salesReturnPerms}
-              handlers={salesReturnAuditBatchHandlers}
-              onSuccess={() => {
-                setSelectedRowKeys([]);
-                void handleSalesReturnAuditSuccess();
-              }}
-              toolBarButtonSize="middle"
-            />,
-          ]}
+          toolBarActionsAfterDelete={[]}
           toolBarActionsAfterBatch={[
             <UniCapabilityBatchButton
               key="sales-return-confirm"

@@ -26,7 +26,16 @@ import {
 import { UniMaterialSelect } from '../../../../../components/uni-material-select';
 import { UniUserSelect } from '../../../../../components/uni-user-select';
 import { UniDropdown } from '../../../../../components/uni-dropdown';
-import { UniPullLoadButton } from '../../../../../components/uni-pull';
+import { UniPullCreateToolbar } from '../../../../../components/uni-pull';
+import {
+  UniBatchMenuButton,
+  pickCapability,
+  runCapabilityBatchLoop,
+  withDocumentSubmitCombinedItem,
+  type UniBatchMenuItem,
+} from '../../../../../components/uni-batch';
+import { isPendingReviewStatus } from '../../../constants/documentStatus';
+import { useResourcePermissions } from '../../../../../hooks/useResourcePermissions';
 import { useCurrentUser } from '../../../../../hooks/useCurrentUser';
 import {
   UniPullQueryModal,
@@ -94,6 +103,7 @@ import { getAntdModal } from '../../../../../utils/antdAppApis';
 import { buildDocumentListHelpViewConfig, DOCUMENT_LIST_HELP_KEYS } from '../../../../../components/page-help-wiki';
 import { getApiErrorMessage } from '../../../../../utils/errorHandler';
 const REWORK_ORDER_CUSTOM_FIELD_TABLE = 'apps_kuaizhizao_rework_orders';
+const REWORK_ORDER_RESOURCE = 'kuaizhizao:rework-order';
 
 interface ReworkOrder {
   id?: number;
@@ -109,6 +119,7 @@ interface ReworkOrder {
   rework_reason?: string;
   rework_type?: string;
   status?: string;
+  review_status?: string;
   routing_mode?: string;
   verification_required?: boolean;
   source_inspection_id?: number;
@@ -209,9 +220,12 @@ const ReworkOrdersPage: React.FC = () => {
   const navigate = useNavigate();
   const { message: messageApi } = App.useApp();
   const actionRef = useRef<ActionType>(null);
+  const tableRowsRef = useRef<ReworkOrder[]>([]);
+  const reworkPerms = useResourcePermissions(REWORK_ORDER_RESOURCE);
   const currentUser = useCurrentUser();
 
   const invalidateMenuBadgeCounts = useInvalidateMenuBadgeCounts();
+
   const [reworkTypeOptions, setReworkTypeOptions] = useState<Array<{ label: string; value: string }>>(() => REWORK_TYPE_FALLBACK(t));
   const [reworkTypeLoading, setReworkTypeLoading] = useState(false);
 
@@ -303,6 +317,131 @@ const ReworkOrdersPage: React.FC = () => {
   const assignWorkersRef = useRef<Array<{ user_id: number; user_name: string }>>([]);
   const createFromWoAssigneesRef = useRef<Array<{ user_id: number; user_name: string }>>([]);
   const [selectedRowKeys, setSelectedRowKeys] = useState<React.Key[]>([]);
+  const selectedReworkOrdersForBatch = useMemo(
+    () =>
+      selectedRowKeys
+        .map((key) => tableRowsRef.current.find((row) => String(row.id) === String(key)))
+        .filter((row): row is ReworkOrder => row != null),
+    [selectedRowKeys],
+  );
+
+  const reworkToolbarAuditMenus = useMemo(() => {
+    const rows = selectedReworkOrdersForBatch;
+    const reload = () => {
+      setSelectedRowKeys([]);
+      invalidateMenuBadgeCounts();
+      actionRef.current?.reload();
+    };
+    const reviewOf = (row: ReworkOrder) => String(row.review_status || '').trim();
+    const statusOf = (row: ReworkOrder) => String(row.status || '').trim();
+    const isDraft = (row: ReworkOrder) => ['draft', '草稿', 'DRAFT'].includes(statusOf(row));
+    const isSignoff = (row: ReworkOrder) =>
+      ['multi_signoff', 'inventory_verify'].includes(String(row.business_type || ''));
+    const allowed = (row: ReworkOrder, key: string) => pickCapability(row, key)?.allowed === true;
+    const run = (
+      keys: React.Key[],
+      records: ReworkOrder[],
+      capabilityKey: string,
+      permAllowed: boolean,
+      onRun: (id: number) => Promise<unknown>,
+      notAllowedMessage?: string,
+    ) =>
+      runCapabilityBatchLoop({
+        keys,
+        records,
+        capabilityKey,
+        permAllowed,
+        notAllowedMessage,
+        onRun,
+        onSuccess: reload,
+        message: messageApi,
+        t,
+      });
+    const submitRows = rows.filter((row) => isSignoff(row) && isDraft(row) && allowed(row, 'submit'));
+    const committedRows = rows.filter(
+      (row) => isDraft(row) && reviewOf(row) === 'SUBMITTED' && allowed(row, 'withdraw_submit'),
+    );
+    const pendingRows = rows.filter((row) => {
+      const review = reviewOf(row);
+      return isDraft(row) && review !== 'SUBMITTED' && isPendingReviewStatus(review) && allowed(row, 'withdraw_submit');
+    });
+    const reviewRows = rows.filter((row) => isDraft(row) && allowed(row, 'submit_review'));
+    const approveRows = rows.filter((row) => {
+      const review = reviewOf(row);
+      return isDraft(row) && review !== 'SUBMITTED' && isPendingReviewStatus(review) && allowed(row, 'approve');
+    });
+    const revokeRows = rows.filter((row) => isDraft(row) && allowed(row, 'revoke_approval'));
+    const canSubmit = reworkPerms.canAction?.('submit') ?? false;
+    const canApprove = reworkPerms.canAction?.('approve') ?? false;
+    const canRevoke = reworkPerms.canAction?.('revoke') ?? false;
+    const hasSelection = rows.length > 0;
+    const submitDisabled = hasSelection && !(canSubmit && submitRows.length > 0);
+    const submitItems: UniBatchMenuItem[] = withDocumentSubmitCombinedItem(
+      [
+        {
+          key: 'submit',
+          label: t('common.submit'),
+          disabled: submitDisabled,
+          onClick: (keys) => run(keys, submitRows, 'submit', canSubmit, (id) => reworkOrderApi.commit(id)),
+        },
+        {
+          key: 'withdraw-submit',
+          label: t('app.kuaizhizao.reworkOrder.toolbar.withdrawSubmit'),
+          disabled: hasSelection && committedRows.length === 0,
+          onClick: (keys) =>
+            run(keys, committedRows, 'withdraw_submit', canSubmit, (id) => reworkOrderApi.withdrawSubmit(id)),
+        },
+        {
+          key: 'submit-review',
+          label: t('app.kuaizhizao.reworkOrder.toolbar.submitReview'),
+          disabled: hasSelection && !(canSubmit && reviewRows.length > 0),
+          onClick: (keys) =>
+            run(
+              keys,
+              reviewRows,
+              'submit_review',
+              canSubmit,
+              (id) => reworkOrderApi.submitForReview(id),
+              t('app.kuaizhizao.reworkOrder.toolbar.submitReviewNotAllowed'),
+            ),
+        },
+      ],
+      {
+        t,
+        message: messageApi,
+        disabled: submitDisabled,
+        commitRecords: submitRows,
+        permAllowed: canSubmit,
+        commit: (id) => reworkOrderApi.commit(id),
+        submitReview: (id) => reworkOrderApi.submitForReview(id),
+        onSuccess: reload,
+      },
+    );
+    const auditItems: UniBatchMenuItem[] = [
+      {
+        key: 'approve',
+        label: t('common.audit'),
+        disabled: hasSelection && !(canApprove && approveRows.length > 0),
+        onClick: (keys) =>
+          run(keys, approveRows, 'approve', canApprove, (id) => reworkOrderApi.approveViaAudit(id)),
+      },
+      {
+        key: 'withdraw-review',
+        label: t('app.kuaizhizao.reworkOrder.toolbar.withdrawReview'),
+        disabled: hasSelection && pendingRows.length === 0,
+        onClick: (keys) =>
+          run(keys, pendingRows, 'withdraw_submit', canApprove, (id) => reworkOrderApi.withdrawSubmit(id)),
+      },
+      {
+        key: 'revoke',
+        label: t('app.kuaizhizao.reworkOrder.toolbar.revoke'),
+        disabled: hasSelection && !(canRevoke && revokeRows.length > 0),
+        onClick: (keys) =>
+          run(keys, revokeRows, 'revoke_approval', canRevoke, (id) => reworkOrderApi.revokeApproval(id)),
+      },
+    ];
+    return { submitItems, auditItems };
+  }, [invalidateMenuBadgeCounts, messageApi, reworkPerms, selectedReworkOrdersForBatch, t]);
 
   const [pullPreviewOpen, setPullPreviewOpen] = useState(false);
   const [pullPreviewLoading, setPullPreviewLoading] = useState(false);
@@ -792,24 +931,6 @@ const ReworkOrdersPage: React.FC = () => {
         <Button key="view" {...rowActionKind('read')} onClick={() => handleDetail(record)}>
           {t('common.detail')}
         </Button>,
-        String(record.status || '') === 'draft' &&
-        ['multi_signoff','inventory_verify'].includes(String(record.business_type || '')) ? (
-          <Button
-            key="submit"
-            {...rowActionKind('submit')}
-            onClick={async () => {
-              try {
-                await reworkOrderApi.submit(String(record.id));
-                messageApi.success(t('app.kuaizhizao.reworkOrder.submitSuccess'));
-                actionRef.current?.reload();
-              } catch (e) {
-                messageApi.error(getApiErrorMessage(e));
-              }
-            }}
-          >
-            {t('app.kuaizhizao.reworkOrder.actionSubmit')}
-          </Button>
-        ) : null,
         reworkCapabilityAllowed(record, 'release') ? (
           <Button
             key="release"
@@ -929,13 +1050,6 @@ const ReworkOrdersPage: React.FC = () => {
           >
             {t('common.edit')}
           </Button>
-        ) : null,
-        reworkCapabilityAllowed(record, 'delete') ? (
-          <ActionConfirmPopconfirm title={t('app.kuaizhizao.reworkOrder.confirmDeleteTitle')} description={t('app.kuaizhizao.reworkOrder.confirmDeleteContent', { code: record.code })} onConfirm={() => executeDelete(record)}>
-              <Button key="delete" {...rowActionKind('delete')} onClick={(e) => e.stopPropagation()}>
-            {t('common.delete')}
-          </Button>
-            </ActionConfirmPopconfirm>
         ) : null,
       ],
     },
@@ -1845,34 +1959,66 @@ const ReworkOrdersPage: React.FC = () => {
         onRowSelectionChange={setSelectedRowKeys}
         showCreateButton={false}
         showDeleteButton={true}
+        deleteButtonText={t('common.delete')}
         onDelete={handleDeleteFromSelection}
         deleteConfirmTitle={(count) => t('app.kuaizhizao.reworkOrder.deleteSelectedConfirm', { count })}
         showAdvancedSearch={true}
         skipFuzzyPinyinClientFilter
         pinnedTabsField="status"
         pinnedTabsValueEnum={reworkOrderLifecycleValueEnum}
-        toolBarActionsAfterCreate={[
-          <UniPullLoadButton
-            key="rework-order-pull-from-inspection"
-            compactKey="rework-order-pull-from-inspection"
-            label={t('app.kuaizhizao.reworkOrder.createButton')}
-            type="primary"
-            variant="solid"
-            icon={<PlusOutlined />}
-            menuItems={buildKuaizhizaoPullCreateMenuItems(t, [
+        onTableDataChange={(rows) => {
+          tableRowsRef.current = rows;
+        }}
+        toolBarRender={() => [
+          <UniPullCreateToolbar
+            key="create-rework-with-pull"
+            compactKey="create-rework-with-pull"
+            createIcon={<PlusOutlined />}
+            createLabel={t('app.kuaizhizao.reworkOrder.createButton')}
+            onCreate={() => pullFromFinishedGoodsQuery.openModal()}
+            menuItems={[
+              ...buildKuaizhizaoPullCreateMenuItems(t, [
+                {
+                  actionKey: 'rework_order.pull_from_work_order',
+                  onClick: () => {
+                    pullFromWorkOrderQuery.openModal();
+                  },
+                },
+                {
+                  actionKey: 'rework_order.pull_from_finished_goods_inspection',
+                  onClick: () => {
+                    pullFromFinishedGoodsQuery.openModal();
+                  },
+                },
+              ]),
+              { type: 'divider', key: 'copy-selected-divider' },
               {
-                actionKey: 'rework_order.pull_from_work_order',
+                key: 'copy-selected',
+                label: t('app.kuaizhizao.reworkOrder.copySelectedCreate'),
+                disabled: selectedReworkOrdersForBatch.length !== 1,
                 onClick: () => {
-                  pullFromWorkOrderQuery.openModal();
+                  const row = selectedReworkOrdersForBatch[0];
+                  const woId = Number(row?.original_work_order_id);
+                  if (!Number.isFinite(woId) || woId <= 0) {
+                    messageApi.warning(t('app.kuaizhizao.reworkOrder.copyNeedsWorkOrder'));
+                    return;
+                  }
+                  void openCreateFromWorkOrderModal(woId);
                 },
               },
-              {
-                actionKey: 'rework_order.pull_from_finished_goods_inspection',
-                onClick: () => {
-                  pullFromFinishedGoodsQuery.openModal();
-                },
-              },
-            ])}
+            ]}
+          />,
+          <UniBatchMenuButton
+            key="rework-submit"
+            selectedRowKeys={selectedRowKeys}
+            menuItems={reworkToolbarAuditMenus.submitItems}
+            buttonText={t('common.submit')}
+          />,
+          <UniBatchMenuButton
+            key="rework-audit"
+            selectedRowKeys={selectedRowKeys}
+            menuItems={reworkToolbarAuditMenus.auditItems}
+            buttonText={t('components.uniAction.audit')}
           />,
         ]}
       />

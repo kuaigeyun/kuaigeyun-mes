@@ -81,18 +81,59 @@ def cosmic_paged_response_is_last_page(
     chunk_len: int,
     page_size: int,
 ) -> bool:
-    """苍穹 v2 分页：优先认 data.lastPage，避免末页仍满 pageSize 时多打无效请求。"""
+    """
+    苍穹 v2 分页是否末页。
+
+    网关常把请求 pageSize=500 实际裁成 100；若用「本页行数 < 请求 pageSize」判断会
+    在第 1 页就误停（单位同步从物料抽基础单位时表现为「不全」）。
+    优先认 data.lastPage；其次用响应里的 pageSize / totalCount。
+    """
     if chunk_len <= 0:
         return True
-    if chunk_len < page_size:
-        return True
-    if not isinstance(response_body, dict):
-        return False
-    data = response_body.get("data")
-    if isinstance(data, dict):
-        if data.get("lastPage") is True or data.get("last_page") is True:
+
+    effective_page_size = int(page_size) if page_size and int(page_size) > 0 else 100
+    meta: Optional[Dict[str, Any]] = None
+    if isinstance(response_body, dict):
+        data = response_body.get("data")
+        if isinstance(data, dict):
+            meta = data
+        else:
+            meta = response_body
+
+    if isinstance(meta, dict):
+        if meta.get("lastPage") is True or meta.get("last_page") is True:
             return True
-    return False
+        if meta.get("lastPage") is False or meta.get("last_page") is False:
+            # 显式未到末页：即使本页短于请求 pageSize 也继续翻
+            return False
+        for key in ("pageSize", "page_size"):
+            raw = meta.get(key)
+            if raw not in (None, ""):
+                try:
+                    size = int(raw)
+                except (TypeError, ValueError):
+                    size = 0
+                if size > 0:
+                    effective_page_size = size
+                    break
+        total_raw = meta.get("totalCount")
+        if total_raw is None:
+            total_raw = meta.get("total")
+        if total_raw is None:
+            total_raw = meta.get("total_count")
+        page_no_raw = meta.get("pageNo")
+        if page_no_raw is None:
+            page_no_raw = meta.get("page_no")
+        try:
+            if total_raw is not None and page_no_raw is not None and effective_page_size > 0:
+                total = int(total_raw)
+                page_no = int(page_no_raw)
+                if total >= 0 and page_no >= 1:
+                    return (page_no * effective_page_size) >= total
+        except (TypeError, ValueError):
+            pass
+
+    return chunk_len < effective_page_size
 
 
 def with_cosmic_page(

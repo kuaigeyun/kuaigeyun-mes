@@ -388,7 +388,7 @@ def get_sales_order_lifecycle(
             "pending_review"
             if _is_rejected(review_status) or _is_pending_review(status)
             else "draft"
-            if _is_draft(status)
+            if _is_draft(status) or status == "SUBMITTED"
             else "audited"
         )
         return _mode_a_pre_effective_lifecycle(

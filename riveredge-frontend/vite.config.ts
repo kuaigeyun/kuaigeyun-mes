@@ -22,6 +22,30 @@ function resolvePkg(name: string): string {
   return normalizePath(resolve(frontendRoot, 'node_modules', name))
 }
 
+const patchedAntdInputNumberPath = normalizePath(
+  resolve(frontendRoot, 'src/components/uni-input-number/patchedAntdInputNumber.tsx'),
+)
+
+/** antd 桶文件用相对路径导出 InputNumber，别名拦不住。开发预构建与正式打包都改到补丁。 */
+function isAntdInputNumberBarrel(importer: string | undefined): boolean {
+  if (!importer) return false
+  const id = importer.replace(/\\/g, '/')
+  return id.endsWith('/antd/es/index.js') || id.endsWith('/antd/lib/index.js')
+}
+
+function patchAntdInputNumberPlugin(): Plugin {
+  return {
+    name: 'patch-antd-input-number',
+    enforce: 'pre',
+    resolveId(source, importer) {
+      if (source === './input-number' && isAntdInputNumberBarrel(importer)) {
+        return patchedAntdInputNumberPath
+      }
+      return null
+    },
+  }
+}
+
 
 /** Safari < 16.4 不支持 (?<!#) 负向回顾；Univer engine-formula 模块初始化时会 new RegExp 抛错。 */
 function fixUniverSafariLookbehindPlugin(): Plugin {
@@ -371,6 +395,7 @@ export default defineConfig({
     } : undefined,
   },
   plugins: [
+    patchAntdInputNumberPlugin(),
     fixUniverSafariLookbehindPlugin(),
     // occt-import-js：Emscripten UMD/CJS。禁止交给 commonjs 插件（会产出裸标识符 occtimportjs; 导致生产 ReferenceError）。
     // 在 pre 阶段整文件包成 ESM：提供 module/exports，再 export default。
@@ -475,7 +500,7 @@ export default defineConfig({
         find: /^@\/(.*)$/,
         replacement: `${srcRootPosix}/$1`,
       },
-      /** 聚焦时不强制 precision，失焦再量化，全站 InputNumber / ProFormDigit 生效 */
+      /** 桶内相对导入由 patchAntdInputNumberPlugin 改写；此处只拦直接 import antd/es/input-number */
       {
         find: '@antd-input-number-internal',
         replacement: resolvePkg('antd/es/input-number/index.js'),
@@ -550,6 +575,17 @@ export default defineConfig({
     force: false,
     esbuildOptions: {
       target: 'es2020',
+      plugins: [
+        {
+          name: 'patch-antd-input-number',
+          setup(build) {
+            build.onResolve({ filter: /^\.\/input-number$/ }, (args) => {
+              if (!isAntdInputNumberBarrel(args.importer)) return undefined
+              return { path: patchedAntdInputNumberPath }
+            })
+          },
+        },
+      ],
     },
   },
   // ⚠️ 优化：适当的日志级别

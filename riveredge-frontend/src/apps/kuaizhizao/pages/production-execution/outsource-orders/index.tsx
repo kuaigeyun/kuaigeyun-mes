@@ -671,16 +671,6 @@ export const OutsourceOrdersTable: React.FC = () => {
         }
   };
 
-  const handleDeleteFromRecord = async (record: OutsourceOrder) => {
-    getAntdModal().confirm({
-      title: t('app.kuaizhizao.outsourceOrder.confirmDeleteTitle'),
-      content: t('app.kuaizhizao.outsourceOrder.confirmDeleteContent', { code: record.code }),
-      okText: t('common.confirm'),
-      cancelText: t('common.cancel'),
-      onOk: () => executeDeleteFromRecord(record),
-    });
-  };
-
   /** 工序委外单须经加载选源创建 */
   const handleCreate = () => {
     pullFromWorkOrderQuery.openModal();
@@ -773,22 +763,6 @@ export const OutsourceOrdersTable: React.FC = () => {
         }}
       >
         {t('common.edit')}
-      </Button>
-    );
-    nodes.push(
-      <Button {...rowActionKind('delete')}
-        key="delete"
-        type="link"
-        size="small"
-        danger
-        icon={<DeleteOutlined />}
-        disabled={!isOutsourceOrderDraftEditable(record.status)}
-        onClick={(e) => {
-          e.stopPropagation();
-          handleDeleteFromRecord(record);
-        }}
-      >
-        {t('common.delete')}
       </Button>
     );
     return nodes;
@@ -1137,6 +1111,7 @@ export const OutsourceOrdersTable: React.FC = () => {
         createButtonText={createButtonLabel}
         onCreate={handleCreate}
         showDeleteButton={true}
+        deleteButtonText={t('common.delete')}
         onDelete={handleDelete}
         deleteConfirmTitle={(count) => t('app.kuaizhizao.outsourceOrder.confirmBatchDelete', { count })}
         showAdvancedSearch={true}

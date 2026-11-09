@@ -263,17 +263,6 @@ const InternalAuditsPage: React.FC = () => {
                   }}
                 />
               ) : null,
-              canDelete ? (
-                <Button
-                  key="delete"
-                  {...rowActionKind('delete')}
-                  onClick={async () => {
-                    await qualityQmsApi.internalAudits.delete(row.id);
-                    messageApi.success(t('common.deleteSuccess'));
-                    actionRef.current?.reload();
-                  }}
-                />
-              ) : null,
             ],
           },
         ],
@@ -281,11 +270,9 @@ const InternalAuditsPage: React.FC = () => {
       );
   }, [
     auditListCustomFields,
-    canDelete,
     canUpdate,
     generateAuditCustomFieldColumns,
     loadAuditFormFieldValues,
-    messageApi,
     standardValueEnum,
     statusEnum,
     t,
@@ -312,6 +299,7 @@ const InternalAuditsPage: React.FC = () => {
           onCreate={openCreate}
           enableRowSelection={canDelete}
           showDeleteButton={canDelete}
+          deleteButtonText={t('common.delete')}
           onTableDataChange={(rows) => {
             tableRowsRef.current = rows;
           }}

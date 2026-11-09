@@ -28,6 +28,10 @@ MATERIAL_INVENTORY_INFO_SYNC_SELECT = (
 )
 
 
+def _org_number_from_inventory_info_row(row: Dict[str, Any]) -> str:
+    return str(row.get("org_number") or row.get("org.number") or "").strip()
+
+
 def _inventory_tracking_flags_from_row(row: Dict[str, Any]) -> Dict[str, Any]:
     """库存信息行：批号/序列号以 enablelot 为准，缺省时读 masterid_enablelot。"""
     enablelot = row.get("enablelot")
@@ -162,6 +166,13 @@ async def fetch_cosmic_material_inventory_tracking_by_number(
                 for row in chunk:
                     if not isinstance(row, dict):
                         continue
+                    # data.org_number 在部分环境不生效；若行上带回了 org 则行级再筛。
+                    # 本环境 batchQuery 常不返回 org 字段（全空），此时不能误滤成 0 条，
+                    # 批号开关随后只落到已按 materialcommon 组织范围筛过的物料行上。
+                    if org and org.upper() != "BU-00000":
+                        row_org = _org_number_from_inventory_info_row(row)
+                        if row_org and row_org != org:
+                            continue
                     if active_only and not is_cosmic_material_row_active(
                         {"enable": row.get("enable"), "status": row.get("status")}
                     ):

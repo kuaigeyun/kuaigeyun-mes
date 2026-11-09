@@ -11,6 +11,16 @@ from apps.kuaizhizao.services.document_action_policy.types import (
     ActionCapability,
 )
 
+_EDITABLE_REVIEW = frozenset({"", "草稿", "draft", "驳回", "rejected", "已驳回"})
+_APPROVED_REVIEW = frozenset({"approved", "已审核", "审核通过", "已通过", "通过"})
+_PENDING_REVIEW = frozenset({
+    "待审核",
+    "pending_review",
+    "PENDING_REVIEW",
+    "pending_approval",
+    "pending",
+})
+
 
 def _cap(allowed: bool, reason: Optional[str] = None) -> ActionCapability:
     return ActionCapability(allowed=allowed, reason=reason if not allowed else None)
@@ -20,19 +30,16 @@ def _status(row: Any) -> str:
     return str(getattr(row, "status", "") or "").strip()
 
 
+def _review(row: Any) -> str:
+    return str(getattr(row, "review_status", "") or "").strip()
+
+
 def _status_key(status: Any) -> str:
-    """与前端 matchesAnyStatus 对齐：忽略大小写与下划线，并兼容中文态。"""
     raw = str(status or "").strip()
     if not raw:
         return ""
     if raw in {"草稿"}:
         return "draft"
-    if raw in {"待审核"}:
-        return "pendingreview"
-    if raw in {"已驳回", "审核驳回", "驳回"}:
-        return "rejected"
-    if raw in {"已审核", "已通过", "审核通过"}:
-        return "approved"
     if raw in {"已确认"}:
         return "confirmed"
     if raw in {"已取消", "已作废"}:
@@ -44,24 +51,26 @@ def is_other_income_draft_status(st: str) -> bool:
     return _status_key(st) == "draft"
 
 
-def is_other_income_pending_status(st: str) -> bool:
-    return _status_key(st) == "pendingreview"
-
-
-def is_other_income_approved_status(st: str) -> bool:
-    return _status_key(st) == "approved"
-
-
 def is_other_income_confirmed_status(st: str) -> bool:
     return _status_key(st) == "confirmed"
 
 
-def is_other_income_rejected_status(st: str) -> bool:
-    return _status_key(st) == "rejected"
-
-
 def is_other_income_cancelled_status(st: str) -> bool:
     return _status_key(st) == "cancelled"
+
+
+def is_other_income_pending_status(st: str) -> bool:
+    """兼容旧调用：业务 status 不再承载待审核。"""
+    return str(st or "").strip() in _PENDING_REVIEW
+
+
+def is_other_income_approved_status(st: str) -> bool:
+    """兼容旧调用：已审核看 review_status。"""
+    return str(st or "").strip() in _APPROVED_REVIEW
+
+
+def is_other_income_rejected_status(st: str) -> bool:
+    return str(st or "").strip() in {"已驳回", "驳回", "rejected", "Rejected"}
 
 
 def derive_other_income_capabilities(
@@ -71,23 +80,25 @@ def derive_other_income_capabilities(
     has_receipt: bool = False,
 ) -> dict[str, ActionCapability]:
     st = _status(row)
+    review = _review(row)
     draft = is_other_income_draft_status(st)
-    pending = is_other_income_pending_status(st)
-    approved = is_other_income_approved_status(st)
     confirmed = is_other_income_confirmed_status(st)
-    rejected = is_other_income_rejected_status(st)
     cancelled = is_other_income_cancelled_status(st)
+    review_editable = review in _EDITABLE_REVIEW
+    review_pending = review in _PENDING_REVIEW
+    review_approved = review in _APPROVED_REVIEW
     kind = str(getattr(row, "counterparty_kind", "") or "").strip().lower()
     needs_customer = kind == "customer"
     bank_ok = bool(getattr(row, "bank_account_id", None))
 
-    update_ok = draft or rejected
-    delete_ok = draft
-    submit_ok = draft or rejected
-    approve_ok = pending
-    reject_ok = pending
+    update_ok = draft and review_editable
+    delete_ok = draft and review_editable
+    submit_ok = draft and review_editable
+    approve_ok = draft and review_pending
+    reject_ok = draft and review_pending
     post_ok = (
-        approved
+        draft
+        and review_approved
         and not confirmed
         and not has_receipt
         and has_receivable
@@ -95,7 +106,7 @@ def derive_other_income_capabilities(
         and needs_customer
     )
     confirm_reason = "other_income.confirm.not_allowed"
-    if approved and not confirmed:
+    if draft and review_approved and not confirmed:
         if not needs_customer:
             confirm_reason = "other_income.confirm.need_customer"
         elif not has_receivable:
@@ -107,7 +118,7 @@ def derive_other_income_capabilities(
     confirm_ok = post_ok
     push_receipt_ok = post_ok
     unconfirm_ok = confirmed
-    cancel_ok = approved or confirmed
+    cancel_ok = (draft and review_approved) or confirmed
 
     return {
         "update": _cap(update_ok, "other_income.update.not_allowed" if not update_ok else None),

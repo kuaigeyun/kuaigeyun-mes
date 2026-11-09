@@ -32,7 +32,7 @@ export function buildDocumentLineAttachmentsFormColumn(
   return {
     title: t('app.kuaizhizao.documentLineAttachments.columnTitle'),
     dataIndex: 'attachments',
-    width: 108,
+    width: 208,
     render: (_: unknown, __: unknown, index: number) => (
       <Form.Item
         noStyle

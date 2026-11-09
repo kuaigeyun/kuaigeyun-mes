@@ -37,7 +37,7 @@ import {
   buildDocumentDetailSpecModelFormColumns,
   withMaterialLineFillMapping,
 } from '../../sales-management/shared/materialLineFormDetail';
-import { PlusOutlined, EditOutlined, DeleteOutlined, DownOutlined, FileTextOutlined, AppstoreAddOutlined, ArrowLeftOutlined, ImportOutlined, PrinterOutlined } from '@ant-design/icons';
+import { PlusOutlined, EditOutlined, DeleteOutlined, AppstoreAddOutlined, ArrowLeftOutlined, ImportOutlined, PrinterOutlined } from '@ant-design/icons';
 import { getDataDictionaryByCode, getDictionaryItemList, type DictionaryItem } from '../../../../../services/dataDictionary';
 import { mapSystemDictionaryItemOptions, resolveSystemDictionaryItemLabel } from '../../../../../utils/systemDictionaryI18n';
 import { getFileDownloadUrl } from '../../../../../services/file';
@@ -52,6 +52,7 @@ import {
 import DocumentAttachmentsField from '../../../components/DocumentAttachmentsField';
 import { LineUnitPriceWithTrendTrigger } from '../../../components/partner-material-price-trend';
 import { UniTable, readPersistedUniTableViewType, type UniTableRequestMeta} from '../../../../../components/uni-table';
+import { UniTableToolbarSwitch } from '../../../../../components/uni-table/UniTableToolbarSwitch';
 import { buildDocumentListHelpViewConfig, DOCUMENT_LIST_HELP_KEYS } from '../../../../../components/page-help-wiki';
 import {
   UniTableStackedPrimaryCell,
@@ -65,15 +66,21 @@ import {
   renderDocumentLineMaterialsPreview,
 } from '../../sales-management/shared/documentLineMaterialsPreview';
 import {
-  UniAuditBatchMenuButton,
+  UniBatchMenuButton,
   UniCapabilityBatchButton,
+  defaultAuditBatchAllowed,
+  pickCapability,
   runCapabilityBatchLoop,
+  useAuditBatchRunner,
+  withDocumentSubmitCombinedItem,
+  type AuditBatchAction,
   type UniBatchMenuItem,
 } from '../../../../../components/uni-batch';
 import { SyncFreshnessBadge } from '../../../../../components/sync-from-source-modal/SyncFreshnessBadge';
 import { SyncPushHubButton } from '../../../../../components/sync-push-hub';
 import { useToolbarSyncPushFlags, TOOLBAR_SYNC_PUSH_FLAGS_QUERY_KEY } from '../../../../../hooks/useToolbarSyncPushFlags';
 import { getBusinessConfig } from '../../../../../services/businessConfig';
+import { useConfigStore } from '../../../../../stores/configStore';
 import { buildPayableLedgerRecognitionOptions } from '../../../../../utils/documentLedgerRecognition';
 import {
   applySupplierFormFields,
@@ -148,8 +155,8 @@ import { UniMaterialSelect } from '../../../../../components/uni-material-select
 import { UniMaterialBatchPicker } from '../../../../../components/uni-material-batch-picker';
 import { UniWarehouseSelect } from '../../../../../components/uni-warehouse-select';
 import { MaterialUnitSelect } from '../../../../../components/material-unit-select';
-import { DocumentLineUnitSelect } from '../../../../../components/quantity-with-unit';
-import { DocumentLineDualQuantityFormCell } from '../../../../../components/quantity-with-unit/documentLineDualQuantityColumn';
+import { buildDocumentLineDualQuantityPairColumns } from '../../../../../components/quantity-with-unit';
+import { pickDocumentLineDualQuantityFields } from '../../../../../utils/materialDualQuantity';
 import { resolveMaterialScenarioUnit } from '../../../../../utils/materialScenarioUnit';
 import type { Material } from '../../../../master-data/types/material';
 import FeeDetailsTable from '../../../../../components/FeeDetailsTable';
@@ -164,10 +171,10 @@ import { coerceFormDate, toApiDateString, formDateRangeFormItemProps } from '../
 import { resolveFormListFieldForSubmit } from '../../../../../utils/formListItems';
 import {
   listPurchaseOrders, getPurchaseOrder, createPurchaseOrder, updatePurchaseOrder,
-  deletePurchaseOrder, approvePurchaseOrder, submitPurchaseOrder,
+  deletePurchaseOrder, approvePurchaseOrder, submitPurchaseOrder, submitPurchaseOrderForReview,
   withdrawPurchaseOrder,
   revokePurchaseOrder,
-  pushPurchaseOrderToReceiptNotice, pushPurchaseOrderToReceiptNoticeFromPreview, pushPurchaseOrderToInvoice, pushPurchaseOrderToPrepayment, pushPurchaseOrderToPurchaseReturn,
+  pushPurchaseOrderToReceiptNotice, pushPurchaseOrderToInvoice, pushPurchaseOrderToPrepayment, pushPurchaseOrderToPurchaseReturn,
   getPurchaseOrderStatistics,
   getPurchaseOrderSyncBinding,
   previewPushToReceiptNotice, previewPushToInvoice, previewPushToPrepayment,
@@ -289,9 +296,6 @@ import { useAuditRequired } from '../../../../../hooks/useAuditRequired';
 import { useDeferAfterPaint } from '../../../../../hooks/useDeferAfterPaint';
 import { useNumericPrecision } from '../../../../../hooks/useNumericPrecision';
 import { useResourcePermissions } from '../../../../../hooks/useResourcePermissions';
-import {
-  purchaseOrderBatchPushReceiptNoticeAllowed,
-} from '../../../../../hooks/useDocumentCapabilities';
 import { useKuaizhizaoPrintModal } from '../../../hooks/useKuaizhizaoPrintModal';
 import { importInChunksViaPerItemCreate } from '../../../../../utils/chunkedBulkImport';
 import { buildKuaizhizaoPullCreateMenuItems, resolveKuaizhizaoDocumentAction } from '../../../constants/documentActionRegistry';
@@ -441,6 +445,9 @@ const defaultOrderItem = {
   material_spec: '',
   unit: '件',
   ordered_quantity: 1,
+  aux_quantity: undefined as number | undefined,
+  aux_unit: undefined as string | undefined,
+  unit_conversion_rate: undefined as number | undefined,
   unit_price: 0,
   tax_rate: DEFAULT_PURCHASE_TAX_RATE_PERCENT,
   required_date: undefined,
@@ -503,6 +510,11 @@ const PurchaseOrdersPage: React.FC = () => {
     () => resolveOrgPayableDefaultFromBusinessConfig(businessConfig),
     [businessConfig],
   );
+  /** 对齐销售订单：站点 default_currency，缺省人民币 CNY */
+  const defaultPurchaseOrderCurrency = useConfigStore((s) => {
+    const c = s.configs.default_currency;
+    return typeof c === 'string' && c.trim() !== '' ? c.trim().toUpperCase() : 'CNY';
+  });
   const purchaseOrderChangePerms = useResourcePermissions('kuaizhizao:purchase-order-change');
   const { token } = theme.useToken();
   const warehouseTrackingFlags = useWarehouseTrackingFlags();
@@ -650,12 +662,12 @@ const PurchaseOrdersPage: React.FC = () => {
 
   const purchaseOrderHighlightOverdueToolbar = useMemo(
     () => (
-      <Space key="highlight-overdue-switch" align="center">
-        <Switch checked={highlightDeliveryOverdue} onChange={setHighlightDeliveryOverdue} />
-        <span className="uni-table-toolbar-plain-label">
-          {t('app.kuaizhizao.purchaseOrder.highlightOverdue')}
-        </span>
-      </Space>
+      <UniTableToolbarSwitch
+        key="highlight-overdue-switch"
+        checked={highlightDeliveryOverdue}
+        onChange={setHighlightDeliveryOverdue}
+        label={t('app.kuaizhizao.purchaseOrder.highlightOverdue')}
+      />
     ),
     [highlightDeliveryOverdue, t],
   );
@@ -676,44 +688,111 @@ const PurchaseOrdersPage: React.FC = () => {
     actionRef.current?.reload();
   }, [invalidateMenuBadgeCounts]);
 
-  const purchaseOrderBatchPushReceiptNoticePermAllowed =
-    purchaseOrderPerms.canAction?.('execute') ?? false;
+  const {
+    runAction: runPurchaseOrderAuditBatch,
+    auditModal: purchaseOrderAuditModal,
+  } = useAuditBatchRunner<PurchaseOrder>({
+    selectedRecords: selectedOrdersForBatch,
+    permGates: purchaseOrderPerms,
+    handlers: purchaseOrderAuditBatchHandlers,
+    onBatchComplete: handlePurchaseOrderAuditBatchSuccess,
+    auditEntity: {
+      entityType: 'purchase_order',
+      entityName: t('app.kuaizhizao.purchaseOrder.entityName'),
+    },
+  });
 
-  const purchaseOrderBatchExtraMenuItems = useMemo<UniBatchMenuItem[]>(
-    () => [
-      {
-        key: 'purchase-order-push-receipt-notice',
-        label: t('app.kuaizhizao.purchaseOrder.batchPushNotice'),
-        icon: <FileTextOutlined />,
-        disabled: !purchaseOrderBatchPushReceiptNoticeAllowed(
-          selectedOrdersForBatch,
-          purchaseOrderBatchPushReceiptNoticePermAllowed,
-        ),
-        onClick: async (keys) => {
-          await runCapabilityBatchLoop({
-            keys,
-            records: selectedOrdersForBatch,
-            capabilityKey: 'push_receipt_notice',
-            permAllowed: purchaseOrderBatchPushReceiptNoticePermAllowed,
-            notAllowedMessage: t('app.kuaizhizao.purchaseOrder.batchPushNoticePartial', {
-              count: 1,
-            }),
-            onRun: (id) => pushPurchaseOrderToReceiptNoticeFromPreview(id),
-            message: messageApi,
-            t,
-            onSuccess: handlePurchaseOrderAuditBatchSuccess,
-          });
-        },
+  const purchaseOrderToolbarAuditMenus = useMemo(() => {
+    const canPerm = (action: AuditBatchAction) => {
+      const perm =
+        action === 'approve' ? 'audit' : action === 'submit' ? 'submit' : 'revoke';
+      return purchaseOrderPerms.canAction?.(perm) ?? false;
+    };
+    const matched = (rows: PurchaseOrder[], action: AuditBatchAction, capKey: string) =>
+      selectedOrdersForBatch.length > 0
+      && !defaultAuditBatchAllowed(rows, canPerm(action), capKey, (row) => row);
+    const item = (
+      key: string,
+      action: AuditBatchAction,
+      label: string,
+      capKey: string,
+      rows: PurchaseOrder[],
+    ): UniBatchMenuItem => ({
+      key,
+      label,
+      disabled: matched(rows, action, capKey),
+      onClick: (keys) => {
+        const idSet = new Set(rows.map((row) => String(row.id)));
+        return runPurchaseOrderAuditBatch(
+          action,
+          keys.filter((rowKey) => idSet.has(String(rowKey))),
+          rows,
+          purchaseOrderAuditEnabled,
+        );
       },
-    ],
-    [
-      handlePurchaseOrderAuditBatchSuccess,
-      messageApi,
-      purchaseOrderBatchPushReceiptNoticePermAllowed,
-      selectedOrdersForBatch,
-      t,
-    ],
-  );
+    });
+    const capOn = (row: PurchaseOrder, capKey: string) => pickCapability(row, capKey)?.allowed === true;
+    const submittedRows = selectedOrdersForBatch.filter(
+      (row) => String(row.status || '').trim() === 'SUBMITTED' && capOn(row, 'withdraw_submit'),
+    );
+    const pendingRows = selectedOrdersForBatch.filter(
+      (row) => isPendingReviewStatus(row.status) && capOn(row, 'withdraw_submit'),
+    );
+    const submitReviewRows = selectedOrdersForBatch.filter((row) =>
+      (row.audit?.allowed_actions ?? []).includes('submit_review'),
+    );
+    const canSubmitReview = purchaseOrderPerms.canAction?.('submit') ?? false;
+    const submitRows = selectedOrdersForBatch.filter((row) => capOn(row, 'submit'));
+    const submitMenuItem = item('submit', 'submit', t('common.submit'), 'submit', submitRows);
+    const submitDisabled = Boolean(submitMenuItem.disabled);
+    return {
+      submit: withDocumentSubmitCombinedItem(
+        [
+          submitMenuItem,
+          item('withdraw-submit', 'withdraw', t('app.kuaizhizao.purchaseOrder.toolbar.withdrawSubmit'), 'withdraw_submit', submittedRows),
+          {
+            key: 'submit-review',
+            label: t('app.kuaizhizao.purchaseOrder.toolbar.submitReview'),
+            disabled: selectedOrdersForBatch.length > 0 && !(canSubmitReview && submitReviewRows.length > 0),
+            onClick: (keys: React.Key[]) => runCapabilityBatchLoop({
+              keys,
+              records: submitReviewRows,
+              capabilityKey: 'submit_review',
+              permAllowed: canSubmitReview,
+              notAllowedMessage: t('app.kuaizhizao.purchaseOrder.toolbar.submitReviewNotAllowed'),
+              onRun: (id) => submitPurchaseOrderForReview(id),
+              message: messageApi,
+              t,
+              onSuccess: handlePurchaseOrderAuditBatchSuccess,
+            }),
+          },
+        ],
+        {
+          t,
+          message: messageApi,
+          disabled: submitDisabled,
+          commitRecords: submitRows,
+          permAllowed: canSubmitReview,
+          commit: (id) => submitPurchaseOrder(id),
+          submitReview: (id) => submitPurchaseOrderForReview(id),
+          onSuccess: handlePurchaseOrderAuditBatchSuccess,
+        },
+      ),
+      audit: [
+        item('approve', 'approve', t('components.uniAction.audit'), 'approve', selectedOrdersForBatch.filter((row) => capOn(row, 'approve'))),
+        item('withdraw-review', 'withdraw', t('app.kuaizhizao.purchaseOrder.toolbar.withdrawReview'), 'withdraw_submit', pendingRows),
+        item('revoke', 'revoke', t('app.kuaizhizao.purchaseOrder.toolbar.revoke'), 'revoke_approval', selectedOrdersForBatch.filter((row) => capOn(row, 'revoke_approval'))),
+      ] satisfies UniBatchMenuItem[],
+    };
+  }, [
+    handlePurchaseOrderAuditBatchSuccess,
+    messageApi,
+    purchaseOrderAuditEnabled,
+    purchaseOrderPerms,
+    runPurchaseOrderAuditBatch,
+    selectedOrdersForBatch,
+    t,
+  ]);
 
   const leavePurchaseOrderFormPage = useLeaveFormTab(PURCHASE_ORDER_LIST_PATH);
   const [materialPickerOpen, setMaterialPickerOpen] = useState(false);
@@ -1280,7 +1359,7 @@ const PurchaseOrdersPage: React.FC = () => {
             </Button>,
           );
         }
-        if (canDelete) {
+        if (viewTypeState === 'detailTable' && canDelete) {
           parts.push(
             <ActionConfirmPopconfirm
               key="del"
@@ -1293,40 +1372,42 @@ const PurchaseOrdersPage: React.FC = () => {
             </ActionConfirmPopconfirm>,
           );
         }
-        parts.push(
-          <UniWorkflowActions {...rowActionKind('skip')}
-            key="wf"
-            record={record}
-            entityName={t('app.kuaizhizao.purchaseOrder.entityName')}
-            entityType="purchase_order"
-            unifiedAudit
-            resourcePrefix="kuaizhizao:purchase-order"
-            statusField="status"
-            reviewStatusField="review_status"
-            draftStatuses={PO_WORKFLOW_DRAFT_STATUSES}
-            pendingStatuses={PO_WORKFLOW_PENDING_STATUSES}
-            approvedStatuses={PO_WORKFLOW_APPROVED_STATUSES}
-            rejectedStatuses={PO_WORKFLOW_REJECTED_STATUSES}
-            submitActionLabel={t('app.kuaizhizao.purchaseOrder.submitForReview')}
-            theme="link"
-            size="small"
-            onSuccess={() => {
-              invalidateStatistics();
-              invalidateMenuBadgeCounts();
-    actionRef.current?.reload();
-              if (detailDrawerVisible && orderDetail?.id === record.id && record.id != null) {
-                void getPurchaseOrder(record.id).then((d) => {
-                  setOrderDetail(d);
-                  setPoTrackingRefreshKey((k) => k + 1);
-                });
-              }
-            }}
-          />
-        );
+        if (viewTypeState === 'detailTable') {
+          parts.push(
+            <UniWorkflowActions {...rowActionKind('skip')}
+              key="wf"
+              record={record}
+              entityName={t('app.kuaizhizao.purchaseOrder.entityName')}
+              entityType="purchase_order"
+              unifiedAudit
+              resourcePrefix="kuaizhizao:purchase-order"
+              statusField="status"
+              reviewStatusField="review_status"
+              draftStatuses={PO_WORKFLOW_DRAFT_STATUSES}
+              pendingStatuses={PO_WORKFLOW_PENDING_STATUSES}
+              approvedStatuses={PO_WORKFLOW_APPROVED_STATUSES}
+              rejectedStatuses={PO_WORKFLOW_REJECTED_STATUSES}
+              submitActionLabel={t('common.submit')}
+              theme="link"
+              size="small"
+              onSuccess={() => {
+                invalidateStatistics();
+                invalidateMenuBadgeCounts();
+                actionRef.current?.reload();
+                if (detailDrawerVisible && orderDetail?.id === record.id && record.id != null) {
+                  void getPurchaseOrder(record.id).then((d) => {
+                    setOrderDetail(d);
+                    setPoTrackingRefreshKey((k) => k + 1);
+                  });
+                }
+              }}
+            />
+          );
+        }
         return parts;
       },
     },
-  ], SALES_DOC_LIST_FIELD_RANK), [t, purchaseOrderAuditEnabled, lifecycleValueEnum, purchaseOrderAuditColumn, purchaseOrderCustomFieldColumns, purchaseOrderPerms, purchaseOrderSupplierSearchOptions, detailDrawerVisible, orderDetail?.id]);
+  ], SALES_DOC_LIST_FIELD_RANK), [t, purchaseOrderAuditEnabled, lifecycleValueEnum, purchaseOrderAuditColumn, purchaseOrderCustomFieldColumns, purchaseOrderPerms, purchaseOrderSupplierSearchOptions, detailDrawerVisible, orderDetail?.id, viewTypeState]);
 
   /** 明细表格列序：GLOBAL_DOC_DETAIL_TABLE_FIELD_RANK（禁止套用 LIST rank） */
   const detailTableColumns: ProColumns<PurchaseOrderItemRow>[] = useMemo(
@@ -2691,6 +2772,19 @@ const PurchaseOrdersPage: React.FC = () => {
         partner_material_name: it.partner_material_name ?? it.partnerMaterialName ?? '',
         unit: it.unit || '件',
         ordered_quantity: Number(it.ordered_quantity ?? it.orderedQuantity) || 0,
+        aux_quantity:
+          it.aux_quantity != null
+            ? Number(it.aux_quantity)
+            : it.auxQuantity != null
+              ? Number(it.auxQuantity)
+              : undefined,
+        aux_unit: it.aux_unit ?? it.auxUnit ?? undefined,
+        unit_conversion_rate:
+          it.unit_conversion_rate != null
+            ? Number(it.unit_conversion_rate)
+            : it.unitConversionRate != null
+              ? Number(it.unitConversionRate)
+              : undefined,
         unit_price: purchaseOrderStoredUnitPriceToForm(
           Number(it.unit_price ?? it.unitPrice) || 0,
           lineTaxPercent,
@@ -2814,11 +2908,24 @@ const PurchaseOrdersPage: React.FC = () => {
             item.partner_material_name ?? item.partnerMaterialName ?? '',
           unit: item.unit || '件',
           ordered_quantity: Number(item.ordered_quantity ?? item.orderedQuantity) || 0,
+          aux_quantity:
+            item.aux_quantity != null
+              ? Number(item.aux_quantity)
+              : item.auxQuantity != null
+                ? Number(item.auxQuantity)
+                : undefined,
+          aux_unit: item.aux_unit ?? item.auxUnit ?? undefined,
+          unit_conversion_rate:
+            item.unit_conversion_rate != null
+              ? Number(item.unit_conversion_rate)
+              : item.unitConversionRate != null
+                ? Number(item.unitConversionRate)
+                : undefined,
           unit_price: Number(item.unit_price ?? item.unitPrice) || 0,
-          tax_rate:
-            item.tax_rate != null
-              ? Number(item.tax_rate)
-              : DEFAULT_PURCHASE_TAX_RATE_PERCENT,
+          tax_rate: (() => {
+            const raw = Number(item.tax_rate ?? item.taxRate);
+            return Number.isFinite(raw) && raw > 0 ? raw : DEFAULT_PURCHASE_TAX_RATE_PERCENT;
+          })(),
           required_date:
             item.required_date != null
               ? coerceFormDate(item.required_date) ?? undefined
@@ -2837,6 +2944,12 @@ const PurchaseOrdersPage: React.FC = () => {
         supplierIdRaw != null && Number.isFinite(Number(supplierIdRaw))
           ? Number(supplierIdRaw)
           : undefined;
+      const currencyRaw = hydrated.currency ?? hydrated.currency_code ?? hydrated.currencyCode;
+      const currency =
+        typeof currencyRaw === 'string' && currencyRaw.trim()
+          ? currencyRaw.trim().toUpperCase()
+          : defaultPurchaseOrderCurrency;
+      const exchangeRateRaw = Number(hydrated.exchange_rate ?? hydrated.exchangeRate);
       return {
         ...hydrated,
         price_type:
@@ -2845,6 +2958,9 @@ const PurchaseOrdersPage: React.FC = () => {
           (hydrated.payable_recognition as string | undefined) ??
           (hydrated.payableRecognition as string | undefined) ??
           orgPayableRecognitionDefault,
+        currency,
+        exchange_rate:
+          Number.isFinite(exchangeRateRaw) && exchangeRateRaw > 0 ? exchangeRateRaw : 1,
         items:
           items.length > 0
             ? items
@@ -2852,6 +2968,15 @@ const PurchaseOrdersPage: React.FC = () => {
         supplier_id: supplierIdNum != null && supplierIdNum > 0 ? supplierIdNum : undefined,
         order_date: coerceFormDate(hydrated.order_date) ?? dayjs(),
         delivery_date: coerceFormDate(hydrated.delivery_date) ?? undefined,
+        ...Object.fromEntries(
+          Object.entries(hydrated).flatMap(([key, value]) => {
+            if (!key.startsWith('custom_') || typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}/.test(value)) {
+              return [];
+            }
+            const coerced = coerceFormDate(value);
+            return coerced ? [[key, coerced]] : [];
+          }),
+        ),
         ...((hydrated.buyer_id == null || hydrated.buyer_id === '') &&
         (hydrated.buyerId == null || hydrated.buyerId === '')
           ? resolveDefaultPurchaseOrderBuyer()
@@ -2863,10 +2988,13 @@ const PurchaseOrdersPage: React.FC = () => {
       items: [{ ...defaultOrderItem, tax_rate: DEFAULT_PURCHASE_TAX_RATE_PERCENT }],
       price_type: DEFAULT_PURCHASE_PRICE_TYPE,
       payable_recognition: orgPayableRecognitionDefault,
+      currency: defaultPurchaseOrderCurrency,
+      exchange_rate: 1,
       order_date: dayjs(),
       ...resolveDefaultPurchaseOrderBuyer(),
     };
   }, [
+    defaultPurchaseOrderCurrency,
     isCreatePage,
     location.pathname,
     location.search,
@@ -3392,6 +3520,134 @@ const PurchaseOrdersPage: React.FC = () => {
     },
   });
 
+  const handleCopySelectedPurchaseOrder = useCallback(async () => {
+    if (requirePurchaseRequisition) {
+      messageApi.warning('当前组织要求先采购申请后下单，请从采购申请加载');
+      pullFromRequisitionQuery.openModal();
+      return;
+    }
+    const orderId = selectedOrderForToolbar?.id;
+    if (orderId == null) return;
+    try {
+      const detail = await getPurchaseOrder(Number(orderId));
+      const customValues = await loadPurchaseOrderFormFieldValues(Number(orderId));
+      const headerTaxRatePercent = purchaseOrderTaxRateToPercent(detail.tax_rate);
+      const priceType: PriceTypeValue = headerTaxRatePercent > 0 ? 'tax_inclusive' : 'tax_exclusive';
+      const plainValue = (value: unknown): unknown => {
+        if (dayjs.isDayjs(value)) return value.format('YYYY-MM-DD HH:mm:ss');
+        if (Array.isArray(value)) return value.map(plainValue);
+        if (value && typeof value === 'object') {
+          const out: Record<string, unknown> = {};
+          for (const [key, nested] of Object.entries(value as Record<string, unknown>)) {
+            out[key] = plainValue(nested);
+          }
+          return out;
+        }
+        return value;
+      };
+      const items = (detail.items || []).map((raw) => {
+        const it = raw as PurchaseOrderItem & {
+          partner_material_code?: string | null;
+          partner_material_name?: string | null;
+          attachments?: Parameters<typeof mapAttachmentsToUploadList>[0];
+        };
+        const qty = Number(it.ordered_quantity) || 0;
+        const dual = it as PurchaseOrderItem & {
+          aux_quantity?: number | null;
+          aux_unit?: string | null;
+          unit_conversion_rate?: number | null;
+        };
+        return {
+          material_id: it.material_id,
+          material_code: it.material_code || '',
+          material_name: it.material_name || '',
+          material_spec: it.material_spec || '',
+          partner_material_code: it.partner_material_code ?? '',
+          partner_material_name: it.partner_material_name ?? '',
+          unit: it.unit || '件',
+          ordered_quantity: qty,
+          aux_quantity: dual.aux_quantity != null ? Number(dual.aux_quantity) : undefined,
+          aux_unit: dual.aux_unit ?? undefined,
+          unit_conversion_rate:
+            dual.unit_conversion_rate != null ? Number(dual.unit_conversion_rate) : undefined,
+          unit_price: purchaseOrderStoredUnitPriceToForm(
+            Number(it.unit_price) || 0,
+            headerTaxRatePercent,
+            priceType,
+            qty,
+            priceDecimals,
+          ),
+          tax_rate: headerTaxRatePercent,
+          required_date: it.required_date || undefined,
+          notes: it.notes ?? '',
+          attachments: mapAttachmentsToUploadList(it.attachments),
+        };
+      });
+      const milestones = (detail.payment_milestones ?? []).map((ms) => ({
+        milestone_name: ms.milestone_name,
+        planned_date: ms.planned_date,
+        planned_amount: ms.planned_amount,
+        planned_ratio: ms.planned_ratio,
+        billing_trigger: ms.billing_trigger || 'milestone',
+        is_prepayment: Boolean(ms.is_prepayment),
+        auto_generate_payable: ms.is_prepayment ? false : Boolean(ms.auto_generate_payable),
+        bank_account_id: ms.is_prepayment ? ms.bank_account_id ?? undefined : undefined,
+        notes: ms.notes,
+      }));
+      const feeDetails = (detail.fee_details ?? []).map((fee: Record<string, unknown>) => ({
+        type: fee.type,
+        amount: fee.amount,
+        bearer: fee.bearer,
+        notes: fee.notes,
+      }));
+      navigate(PURCHASE_ORDER_CREATE_PATH, {
+        state: {
+          documentFlowCreate: {
+            ...(plainValue(customValues) as Record<string, unknown>),
+            supplier_id: detail.supplier_id,
+            supplier_name: detail.supplier_name,
+            supplier_contact: detail.supplier_contact,
+            supplier_phone: detail.supplier_phone,
+            order_date: todaySiteDateString(),
+            delivery_date: detail.delivery_date,
+            order_type: detail.order_type || '标准采购',
+            payable_recognition:
+              detail.payable_recognition ?? orgPayableRecognitionDefault,
+            payment_method_code: detail.payment_method_code ?? undefined,
+            settlement_terms_code: detail.settlement_terms_code ?? undefined,
+            payment_terms_days: detail.payment_terms_days ?? undefined,
+            currency: detail.currency || 'CNY',
+            exchange_rate: detail.exchange_rate ?? 1,
+            price_type: priceType,
+            buyer_id: detail.buyer_id,
+            buyer_name: detail.buyer_name,
+            department_id:
+              (detail as { department_id?: number | null }).department_id ?? undefined,
+            department_name:
+              (detail as { department_name?: string | null }).department_name ?? undefined,
+            notes: detail.notes,
+            attachments: mapAttachmentsToUploadList(detail.attachments),
+            fee_details: feeDetails,
+            payment_milestones: milestones,
+            items,
+          },
+        },
+      });
+    } catch {
+      messageApi.error(t('app.kuaizhizao.purchaseOrder.detailFailed'));
+    }
+  }, [
+    loadPurchaseOrderFormFieldValues,
+    messageApi,
+    navigate,
+    orgPayableRecognitionDefault,
+    priceDecimals,
+    pullFromRequisitionQuery,
+    requirePurchaseRequisition,
+    selectedOrderForToolbar,
+    t,
+  ]);
+
   // 处理表单提交（创建/更新）
   const purchaseOrderStatusAlreadySubmitted = (status: string | undefined) =>
     isPendingReviewStatus(status) || isAuditedStatus(status) || isConfirmedStatus(status);
@@ -3429,21 +3685,8 @@ const PurchaseOrdersPage: React.FC = () => {
     }
     try {
       const afterSubmit = await submitPurchaseOrder(orderId);
-      const st = (afterSubmit as PurchaseOrder | undefined)?.status;
       setCurrentOrder(afterSubmit as PurchaseOrder);
-      if (isAuditedStatus(st)) {
-        messageApi.success(
-          isEditMode
-            ? t('app.kuaizhizao.purchaseOrder.saveSubmitAutoApproved')
-            : t('app.kuaizhizao.purchaseOrder.createSubmitAutoApproved'),
-        );
-      } else {
-        messageApi.success(
-          isEditMode
-            ? t('app.kuaizhizao.purchaseOrder.saveSubmitPending')
-            : t('app.kuaizhizao.purchaseOrder.createSubmitPending'),
-        );
-      }
+      messageApi.success(t('app.kuaizhizao.purchaseOrder.commitSubmitted'));
     } catch (submitErr: unknown) {
       const submitMessage =
         submitErr instanceof Error
@@ -3600,6 +3843,7 @@ const PurchaseOrdersPage: React.FC = () => {
           material_spec: it.material_spec || null,
           ordered_quantity: qty,
           unit: it.unit || '件',
+          ...pickDocumentLineDualQuantityFields(it as Record<string, unknown>),
           unit_price: price,
           total_price: totalPrice,
           tax_rate: taxRate,
@@ -3694,8 +3938,29 @@ const PurchaseOrdersPage: React.FC = () => {
           messageApi.success(t('app.kuaizhizao.purchaseOrder.updateSuccess'));
         }
       } else {
-        const flowExtras = documentFlowSubmitExtrasRef.current;
-        const hadFlowHandoff = Boolean(flowExtras);
+        const flowExtrasRaw = documentFlowSubmitExtrasRef.current;
+        const hadFlowHandoff = Boolean(flowExtrasRaw);
+        // handoff 回写以本单实际明细为准：按 source_id 重建申请行 id / 数量，避免表单删行改量后误占未转出的申请行
+        let flowExtras = flowExtrasRaw;
+        if (
+          flowExtrasRaw &&
+          String(flowExtrasRaw.documentFlowSourceType || '') === 'purchase_requisition_items'
+        ) {
+          const qtyMap: Record<number, number> = {};
+          const sourceIds: number[] = [];
+          for (const it of itemsPayload) {
+            const sid = Number(it.source_id);
+            const qty = Number(it.ordered_quantity) || 0;
+            if (!(sid > 0) || qty <= 0) continue;
+            sourceIds.push(sid);
+            qtyMap[sid] = qty;
+          }
+          flowExtras = {
+            ...flowExtrasRaw,
+            documentFlowRequisitionItemIds: sourceIds,
+            documentFlowItemQuantities: Object.keys(qtyMap).length ? qtyMap : undefined,
+          };
+        }
         const createPayload =
           flowExtras ?
             {
@@ -3882,22 +4147,23 @@ const PurchaseOrdersPage: React.FC = () => {
         },
       ];
 
-  const triggerPurchaseOrderPrimarySubmit = useCallback(async () => {
+  const purchaseOrderCanCommit =
+    isCreatePage || (isEditPage && (isDraftStatus(currentOrder?.status) || isRejectedStatus(currentOrder?.status)));
+
+  const triggerPurchaseOrderCommit = useCallback(async () => {
     if (purchaseOrderFormSubmitLockRef.current) {
       return;
     }
     try {
       await formRef.current?.validateFields();
-      submitAfterSaveRef.current = !!(
-        isCreatePage || (isEditPage && isDraftStatus(currentOrder?.status))
-      );
+      submitAfterSaveRef.current = true;
       formRef.current?.submit();
     } catch (err: any) {
       if (err?.errorFields?.length) {
         messageApi.warning(t('app.kuaizhizao.purchaseOrder.fillRequiredBeforeSubmit'));
       }
     }
-  }, [currentOrder?.status, isCreatePage, isEditPage, messageApi, t]);
+  }, [messageApi, t]);
 
   const handleSaveDraft = useCallback(async () => {
     if (purchaseOrderFormSubmitLockRef.current) {
@@ -3914,7 +4180,7 @@ const PurchaseOrdersPage: React.FC = () => {
     }
   }, [messageApi, t]);
 
-  useSubmitShortcut(() => void triggerPurchaseOrderPrimarySubmit(), isFormPage);
+  useSubmitShortcut(() => void handleSaveDraft(), isFormPage);
 
   const purchaseOrderFormItemContent = (
     <>
@@ -3951,6 +4217,7 @@ const PurchaseOrdersPage: React.FC = () => {
                   users,
                   supplierList: supplierList as unknown as Array<Record<string, unknown>>,
                   orgPayableDefault: resolveOrgPayableDefaultFromBusinessConfig(businessConfig),
+                  defaultCurrency: defaultPurchaseOrderCurrency,
                 });
                 const taxRate = resolveSupplierDefaultTaxRatePercent(
                   s as Record<string, unknown> | null,
@@ -4085,13 +4352,17 @@ const PurchaseOrdersPage: React.FC = () => {
         <Col flex="1 1 0" style={{ minWidth: 0 }}>
           <Row gutter={8} wrap={false}>
             <Col flex="1 1 0" style={{ minWidth: 0 }}>
-              <ProForm.Item name="currency" label={t('app.kuaizhizao.purchaseOrder.form.currency')} initialValue="CNY">
+              <ProForm.Item
+                name="currency"
+                label={t('app.kuaizhizao.purchaseOrder.form.currency')}
+                initialValue={defaultPurchaseOrderCurrency}
+              >
                 <UniDropdown
                   placeholder={t('app.kuaizhizao.purchaseOrder.form.currencyPlaceholder')}
                   options={currencyOptions}
                   loading={currencyLoading}
                   onChange={(value) => {
-                    const code = String(value ?? 'CNY').trim().toUpperCase();
+                    const code = String(value ?? defaultPurchaseOrderCurrency).trim().toUpperCase();
                     if (code === 'CNY') {
                       formRef.current?.setFieldValue('exchange_rate', 1);
                     }
@@ -4102,7 +4373,7 @@ const PurchaseOrdersPage: React.FC = () => {
             <Col flex="1 1 0" style={{ minWidth: 0 }}>
               <ProFormDependency name={['currency']}>
                 {({ currency }) => {
-                  const code = String(currency ?? 'CNY').trim().toUpperCase();
+                  const code = String(currency ?? defaultPurchaseOrderCurrency).trim().toUpperCase();
                   const isBaseCurrency = code === 'CNY';
                   return (
                     <ProFormDigit
@@ -4310,77 +4581,29 @@ const PurchaseOrdersPage: React.FC = () => {
                     ),
                   },
                   ...buildDocumentDetailSpecModelFormColumns(t),
-                  {
-                    title: t('common.unit'),
-                    dataIndex: 'unit',
-                    width: DOCUMENT_DETAIL_COL_WIDTH.unit,
-                    ...DOCUMENT_DETAIL_TEXT_COL,
-                    render: (_: any, __: any, index: number) => (
-                      <AntForm.Item noStyle shouldUpdate={(prev, curr) => prev?.items?.[index]?.material_id !== curr?.items?.[index]?.material_id}>
-                        {({ getFieldValue }) => {
-                          const materialId = getFieldValue(['items', index, 'material_id']);
-                          if (!formRef.current) return null;
-                          return (
-                            <AntForm.Item name={[index, 'unit']} style={{ margin: 0 }}>
-                              <DocumentLineUnitSelect
-                                form={formRef.current}
-                                listName="items"
-                                rowIndex={index}
-                                fields={{ quantity: 'ordered_quantity', unit: 'unit' }}
-                                materialId={materialId}
-                                size={DOCUMENT_DETAIL_CONTROL_SIZE}
-                                noStyle
-                              />
-                            </AntForm.Item>
-                          );
-                        }}
-                      </AntForm.Item>
-                    ),
-                  },
-                  {
-                    title: t('common.quantity'),
-                    dataIndex: 'ordered_quantity',
-                    width: DOCUMENT_DETAIL_COL_WIDTH.quantity + 80,
-                    ...DOCUMENT_DETAIL_NUM_COL,
-                    render: (_: any, __: any, index: number) => (
-                      <AntForm.Item
-                        noStyle
-                        shouldUpdate={(prev, curr) =>
-                          prev?.items?.[index]?.material_id !== curr?.items?.[index]?.material_id
-                        }
-                      >
-                        {({ getFieldValue }) => {
-                          const materialId = getFieldValue(['items', index, 'material_id']);
-                          if (!formRef.current) return null;
-                          return (
-                            <DocumentLineDualQuantityFormCell
-                              form={formRef.current}
-                              listName="items"
-                              rowIndex={index}
-                              quantityField="ordered_quantity"
-                              unitField="unit"
-                              scenario="purchase"
-                              quantityPrecision={quantityDecimals}
-                              materialId={materialId}
-                              onAfterQuantityChange={() => {
-                                void repriceUnlockedPurchaseDocumentLineIfNeeded(formRef.current, index, {
-                                  asOfField: 'order_date',
-                                  trigger: 'quantity',
-                                  fallbackTaxRate: resolveSupplierDefaultTaxRatePercent(
-                                    (supplierList.find(
-                                      (x) =>
-                                        Number(x.id) ===
-                                        Number(formRef.current?.getFieldValue('supplier_id')),
-                                    ) as Record<string, unknown> | undefined) ?? null,
-                                  ),
-                                });
-                              }}
-                            />
-                          );
-                        }}
-                      </AntForm.Item>
-                    ),
-                  },
+                  ...buildDocumentLineDualQuantityPairColumns({
+                    t,
+                    getForm: () => formRef.current,
+                    quantityField: 'ordered_quantity',
+                    unitField: 'unit',
+                    scenario: 'purchase',
+                    quantityPrecision: quantityDecimals,
+                    width: 168,
+                    columnSpread: DOCUMENT_DETAIL_NUM_COL,
+                    onAfterQuantityChange: (index) => {
+                      void repriceUnlockedPurchaseDocumentLineIfNeeded(formRef.current, index, {
+                        asOfField: 'order_date',
+                        trigger: 'quantity',
+                        fallbackTaxRate: resolveSupplierDefaultTaxRatePercent(
+                          (supplierList.find(
+                            (x) =>
+                              Number(x.id) ===
+                              Number(formRef.current?.getFieldValue('supplier_id')),
+                          ) as Record<string, unknown> | undefined) ?? null,
+                        ),
+                      });
+                    },
+                  }),
                   {
                     title: showTaxColumns ? t('app.kuaizhizao.purchaseOrder.col.taxUnitPrice') : t('app.kuaizhizao.purchaseOrder.col.unitPrice'),
                     dataIndex: 'unit_price',
@@ -4428,6 +4651,23 @@ const PurchaseOrdersPage: React.FC = () => {
                   },
                   ...(showTaxColumns
                     ? [
+                        {
+                          title: (
+                            <TaxRateBatchColumnTitle
+                              onBatch={(num) => {
+                                const items = normalizeFormListItems<any>(formRef.current?.getFieldValue('items'));
+                                if (items.length === 0) return;
+                                const next = items.map((it: any) => ({ ...it, tax_rate: num }));
+                                formRef.current?.setFieldsValue({ items: next });
+                              }}
+                            />
+                          ),
+                          dataIndex: 'tax_rate',
+                          width: DOCUMENT_DETAIL_COL_WIDTH.taxRate,
+                          ...DOCUMENT_DETAIL_NUM_COL,
+                          onCell: () => ({ className: 'quotation-tax-rate-col' }),
+                          render: (_: any, __: any, index: number) => <TaxRateDetailCell index={index} />,
+                        },
                         {
                           title: t('app.kuaizhizao.purchaseOrder.col.exclAmount'),
                           width: DOCUMENT_DETAIL_COL_WIDTH.exclAmount,
@@ -4491,29 +4731,6 @@ const PurchaseOrdersPage: React.FC = () => {
                               }}
                             </AntForm.Item>
                           ),
-                        },
-                        {
-                          title: (
-                            <TaxRateBatchColumnTitle
-                              onBatch={() => {
-                                const items = normalizeFormListItems<any>(formRef.current?.getFieldValue('items'));
-                                if (items.length === 0) return;
-                                const rate = prompt(t('app.kuaizhizao.salesOrder.taxRateBatch'), '13');
-                                if (rate != null && rate !== '') {
-                                  const num = Math.round(parseFloat(rate));
-                                  if (!Number.isNaN(num) && num >= 0 && num <= 100) {
-                                    const next = items.map((it: any) => ({ ...it, tax_rate: num }));
-                                    formRef.current?.setFieldsValue({ items: next });
-                                  }
-                                }
-                              }}
-                            />
-                          ),
-                          dataIndex: 'tax_rate',
-                          width: DOCUMENT_DETAIL_COL_WIDTH.taxRate,
-                          ...DOCUMENT_DETAIL_NUM_COL,
-                          onCell: () => ({ className: 'quotation-tax-rate-col' }),
-                          render: (_: any, __: any, index: number) => <TaxRateDetailCell index={index} />,
                         },
                         {
                           title: t('app.kuaizhizao.purchaseOrder.col.taxAmount'),
@@ -4737,8 +4954,7 @@ const PurchaseOrdersPage: React.FC = () => {
   );
 
   if (isFormPage) {
-    const canSubmitAfterSave =
-      isCreatePage || (isEditPage && isDraftStatus(currentOrder?.status));
+    const canSubmitAfterSave = purchaseOrderCanCommit;
     return (
       <>
         <DocumentFormPageLayout
@@ -4761,12 +4977,15 @@ const PurchaseOrdersPage: React.FC = () => {
               <DocumentFormPageHeaderActions
                 onCancel={leavePurchaseOrderFormPage}
                 onSaveDraft={() => void handleSaveDraft()}
-                onPrimarySubmit={() => void triggerPurchaseOrderPrimarySubmit()}
+                onPrimarySubmit={() => void handleSaveDraft()}
                 isCreatePage={isCreatePage}
                 canSubmitAfterSave={canSubmitAfterSave}
                 showSaveDraft={canSubmitAfterSave}
+                showCommitSubmit={canSubmitAfterSave}
+                onCommitSubmit={() => void triggerPurchaseOrderCommit()}
                 primaryLoading={purchaseOrderFormSubmitting}
                 saveDraftLoading={purchaseOrderFormSubmitting}
+                commitSubmitLoading={purchaseOrderFormSubmitting}
               />
               {isCreatePage && kuaiaiAvailable ? (
                 <PurchaseOrderAiCreateTrigger formRef={formRef} />
@@ -4813,6 +5032,7 @@ const PurchaseOrdersPage: React.FC = () => {
 
   return (
     <>
+      {purchaseOrderAuditModal}
       <style>{`
         .purchase-order-row-overdue td.ant-table-cell {
           background: var(--ant-color-warning-bg) !important;
@@ -4873,76 +5093,89 @@ const PurchaseOrdersPage: React.FC = () => {
                   : t('app.kuaizhizao.menu.purchase-management.purchase-orders.new')
               }
               onCreate={handleCreate}
-              menuItems={buildKuaizhizaoPullCreateMenuItems(
-                t,
-                requirePurchaseRequisition
-                  ? [
-                      {
-                        key: 'pull-from-requisition',
-                        actionKey: 'purchase_order.pull_from_requisition',
-                        onClick: pullFromRequisitionQuery.openModal,
-                      },
-                    ]
-                  : [
-                      {
-                        key: 'pull-from-requisition',
-                        actionKey: 'purchase_order.pull_from_requisition',
-                        onClick: pullFromRequisitionQuery.openModal,
-                      },
-                      {
-                        key: 'pull-from-inquiry',
-                        actionKey: 'purchase_order.pull_from_inquiry',
-                        onClick: pullFromInquiryQuery.openModal,
-                      },
-                      {
-                        key: 'pull-from-sales-order',
-                        actionKey: 'purchase_order.pull_from_sales_order',
-                        onClick: pullFromSalesOrderQuery.openModal,
-                      },
-                    ],
-              )}
+              menuItems={[
+                ...buildKuaizhizaoPullCreateMenuItems(
+                  t,
+                  requirePurchaseRequisition
+                    ? [
+                        {
+                          key: 'pull-from-requisition',
+                          actionKey: 'purchase_order.pull_from_requisition',
+                          onClick: pullFromRequisitionQuery.openModal,
+                        },
+                      ]
+                    : [
+                        {
+                          key: 'pull-from-requisition',
+                          actionKey: 'purchase_order.pull_from_requisition',
+                          onClick: pullFromRequisitionQuery.openModal,
+                        },
+                        {
+                          key: 'pull-from-inquiry',
+                          actionKey: 'purchase_order.pull_from_inquiry',
+                          onClick: pullFromInquiryQuery.openModal,
+                        },
+                        {
+                          key: 'pull-from-sales-order',
+                          actionKey: 'purchase_order.pull_from_sales_order',
+                          onClick: pullFromSalesOrderQuery.openModal,
+                        },
+                      ],
+                ),
+                { key: 'copy-selected-divider', type: 'divider' },
+                {
+                  key: 'copy-selected-create',
+                  label: t('app.kuaizhizao.purchaseOrder.copySelectedCreate'),
+                  disabled: !selectedOrderForToolbar,
+                  onClick: () => {
+                    void handleCopySelectedPurchaseOrder();
+                  },
+                },
+              ]}
             />,
-            <UniPushToolbarButton
-              key={`purchase-order-push-${selectedOrderForToolbar?.id ?? 'none'}`}
-              menuItems={toolbarPushMenuItems}
-              disabled={selectedRowKeys.length !== 1 || !selectedOrderForToolbar}
-              disabledReason={purchaseOrderToolbarPushDisabledReason}
-              sourceDocument={
-                selectedOrderForToolbar?.id
-                  ? { type: 'purchase_order', id: Number(selectedOrderForToolbar.id) }
-                  : null
-              }
-              pushTargets={{
-                'receipt-notice': 'receipt_notice',
-                receipt: 'purchase_receipt',
-                invoice: 'purchase_invoice',
-                prepayment: 'payment',
-                'incoming-inspection': 'incoming_inspection',
-                'purchase-return': 'purchase_return',
-                'purchase-order-change': 'purchase_order_change',
-              }}
-            />,
+            ...(viewTypeState === 'detailTable' ? [] : [
+              <UniPushToolbarButton
+                key={`purchase-order-push-${selectedOrderForToolbar?.id ?? 'none'}`}
+                menuItems={toolbarPushMenuItems}
+                disabled={selectedRowKeys.length !== 1 || !selectedOrderForToolbar}
+                disabledReason={purchaseOrderToolbarPushDisabledReason}
+                sourceDocument={
+                  selectedOrderForToolbar?.id
+                    ? { type: 'purchase_order', id: Number(selectedOrderForToolbar.id) }
+                    : null
+                }
+                pushTargets={{
+                  'receipt-notice': 'receipt_notice',
+                  receipt: 'purchase_receipt',
+                  invoice: 'purchase_invoice',
+                  prepayment: 'payment',
+                  'incoming-inspection': 'incoming_inspection',
+                  'purchase-return': 'purchase_return',
+                  'purchase-order-change': 'purchase_order_change',
+                }}
+              />,
+              <UniBatchMenuButton
+                key="purchase-order-submit"
+                selectedRowKeys={selectedRowKeys}
+                menuItems={purchaseOrderToolbarAuditMenus.submit}
+                buttonText={t('common.submit')}
+              />,
+              <UniBatchMenuButton
+                key="purchase-order-audit"
+                selectedRowKeys={selectedRowKeys}
+                menuItems={purchaseOrderToolbarAuditMenus.audit}
+                buttonText={t('components.uniAction.audit')}
+              />,
+            ]),
           ]}
           enableRowSelection={viewTypeState !== 'detailTable'}
           selectedRowKeys={selectedRowKeys}
           onRowSelectionChange={setSelectedRowKeys}
           onTableDataChange={setTableOrders}
           showDeleteButton={viewTypeState !== 'detailTable'}
+          deleteButtonText={t('common.delete')}
           onDelete={handleBatchDelete}
           deleteConfirmTitle={(count) => t('app.kuaizhizao.purchaseOrder.confirmBatchDelete', { count })}
-          toolBarActionsAfterDelete={[
-            <UniAuditBatchMenuButton
-              key="purchase-order-batch-menu"
-              selectedRowKeys={selectedRowKeys}
-              selectedRecords={selectedOrdersForBatch}
-              auditEnabled={purchaseOrderAuditEnabled}
-              permGates={purchaseOrderPerms}
-              handlers={purchaseOrderAuditBatchHandlers}
-              extraMenuItems={purchaseOrderBatchExtraMenuItems}
-              onSuccess={handlePurchaseOrderAuditBatchSuccess}
-              toolBarButtonSize="middle"
-            />,
-          ]}
           rightToolBarActionsBeforeExport={[
             <UniCapabilityBatchButton
               key="purchase-order-print"
@@ -5060,7 +5293,7 @@ const PurchaseOrdersPage: React.FC = () => {
                     pushEnabled={toolbarSyncPush.pushEnabled}
                     historySourceType="purchase_order"
                     historyTargetProfiles={['kingdee_pur_purchaseorder']}
-                    size="middle"
+                    size="medium"
                     wrapButton={(hubButton) => (
                       <SyncFreshnessBadge
                         getBinding={loadPurchaseOrderSyncBinding}
@@ -5899,7 +6132,7 @@ const PurchaseOrdersPage: React.FC = () => {
                       record={orderDetail}
                       entityName={t('app.kuaizhizao.purchaseOrder.entityName')}
                       {...PURCHASE_ORDER_WORKFLOW_PROPS}
-                      submitActionLabel={t('app.kuaizhizao.purchaseOrder.submitForReview')}
+                      submitActionLabel={t('common.submit')}
                       theme="default"
                       onSuccess={() => {
                         invalidateStatistics();

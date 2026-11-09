@@ -1585,20 +1585,12 @@ class SalesOrderService:
         return normalized == DemandStatus.AUDITED.value or raw in LEGACY_AUDITED_VALUES
 
     def _can_withdraw_submitted_order(self, order: SalesOrder) -> bool:
-        """撤回 = 撤销提交：待审核、已生效（与 lifecycle 展示一致）"""
-        if self._is_pending_review_status(order.status) or self._is_confirmed(order.status):
-            return True
-        try:
-            from apps.kuaizhizao.services.document_lifecycle_service import get_sales_order_lifecycle
+        """撤销提交（已提交）或撤回审核（待审核）。已确认走反审核。"""
+        from apps.kuaizhizao.constants import is_submitted_status
 
-            lifecycle = get_sales_order_lifecycle(
-                order,
-                pushed_to_computation=bool(getattr(order, "planning_pushed_to_computation", False)),
-            )
-            stage = str(lifecycle.get("current_stage_name") or "").strip()
-            return stage in ("待审核", "已生效")
-        except Exception:
-            return False
+        return is_submitted_status(str(order.status or "")) or self._is_pending_review_status(
+            order.status
+        )
 
     def _is_pending_review_status(self, status: Optional[str]) -> bool:
         raw = str(status or "").strip()
@@ -3793,18 +3785,92 @@ class SalesOrderService:
             )
         return await self.get_sales_order_by_id(tenant_id, sales_order_id)
 
+    async def commit_sales_order(
+        self,
+        tenant_id: int,
+        sales_order_id: int,
+        submitted_by: int,
+    ) -> SalesOrderResponse:
+        """草稿或已驳回 → 已提交。不启动审批，不跑信用/毛利/下推副作用。"""
+        from apps.kuaizhizao.constants import is_submitted_status
+
+        order = await SalesOrder.get_or_none(
+            tenant_id=tenant_id, id=sales_order_id, deleted_at__isnull=True
+        )
+        if not order:
+            raise NotFoundError(f"销售订单不存在: {sales_order_id}")
+        if is_submitted_status(str(order.status or "")):
+            return await self.get_sales_order_by_id(tenant_id, sales_order_id)
+        await self._assert_sales_order_capability_for_order(tenant_id, order, "submit")
+
+        from apps.common.base_service import AppBaseService
+
+        submitter_name = await AppBaseService().get_user_name(submitted_by)
+        from_state = order.status
+        async with in_transaction():
+            await SalesOrder.filter(tenant_id=tenant_id, id=sales_order_id).update(
+                status=DocumentStatus.SUBMITTED.value,
+                review_status=ReviewStatus.DRAFT.value,
+                reviewer_id=None,
+                reviewer_name=None,
+                review_time=None,
+                review_remarks=None,
+                updated_by=submitted_by,
+            )
+            await self._log_state_transition(
+                tenant_id,
+                sales_order_id,
+                from_state,
+                DocumentStatus.SUBMITTED.value,
+                submitted_by,
+                submitter_name,
+                "提交",
+            )
+        return await self.get_sales_order_by_id(tenant_id, sales_order_id)
+
+    async def submit_sales_order_for_review(
+        self,
+        tenant_id: int,
+        sales_order_id: int,
+        submitted_by: int,
+    ) -> SalesOrderResponse:
+        """已提交 → 待审核，或未开审核时直接已确认（含信用/毛利/副作用）。"""
+        from apps.kuaizhizao.constants import is_submitted_status
+
+        order = await SalesOrder.get_or_none(
+            tenant_id=tenant_id, id=sales_order_id, deleted_at__isnull=True
+        )
+        if not order:
+            raise NotFoundError(f"销售订单不存在: {sales_order_id}")
+        if not is_submitted_status(str(order.status or "")):
+            raise BusinessLogicError("请先提交销售订单，再提交审核")
+        return await self._enter_sales_order_review(tenant_id, order, submitted_by)
+
     async def submit_sales_order(
         self,
         tenant_id: int,
         sales_order_id: int,
         submitted_by: int,
     ) -> SalesOrderResponse:
-        """提交销售订单"""
-        order = await self.get_sales_order_by_id(tenant_id, sales_order_id)
-
-        # 已审核订单无需重复提交，直接返回（避免编辑流程中 update 已自动审核后，前端再调 submit 产生重复日志）
+        """内部一次性提交审核（草稿直进待审核或免审已确认）。页面提交走 commit_sales_order。"""
+        order = await SalesOrder.get_or_none(
+            tenant_id=tenant_id, id=sales_order_id, deleted_at__isnull=True
+        )
+        if not order:
+            raise NotFoundError(f"销售订单不存在: {sales_order_id}")
         if self._is_audited(order.status):
             return await self.get_sales_order_by_id(tenant_id, sales_order_id)
+        await self._assert_sales_order_capability_for_order(tenant_id, order, "submit")
+        return await self._enter_sales_order_review(tenant_id, order, submitted_by)
+
+    async def _enter_sales_order_review(
+        self,
+        tenant_id: int,
+        order: SalesOrder,
+        submitted_by: int,
+    ) -> SalesOrderResponse:
+        """启动审批或免审确认；信用/毛利校验与审核后副作用在此执行。"""
+        sales_order_id = int(order.id)
 
         await self._validate_customer_credit_limit_before_release(
             tenant_id=tenant_id,
@@ -3830,7 +3896,7 @@ class SalesOrderService:
             audit_required = True
             logger.info("销售订单 %s 命中价格偏差审批阈值，强制走审批: %s", sales_order_id, force_reason)
         if not audit_required:
-            logger.info("销售订单 %s 审核流程关闭，提交后直接进入已确认", sales_order_id)
+            logger.info("销售订单 %s 审核流程关闭，提交审核后直接进入已确认", sales_order_id)
             from apps.common.base_service import AppBaseService
             submitter_name = await AppBaseService().get_user_name(submitted_by)
             from_state = order.status
@@ -3846,9 +3912,8 @@ class SalesOrderService:
                 await self._log_state_transition(
                     tenant_id, sales_order_id,
                     from_state, DemandStatus.CONFIRMED,
-                    submitted_by, submitter_name, "提交并自动确认",
+                    submitted_by, submitter_name, "提交审核并自动确认",
                 )
-                # 不再在提交时自动创建 Demand；若历史已有关联需求则对齐生命周期状态。
             await self._align_linked_demand_status_from_order(
                 tenant_id, sales_order_id, submitted_by
             )
@@ -3873,7 +3938,7 @@ class SalesOrderService:
                 except Exception as exc:
                     side_effect_errors.append(f"prepayment_receipt: {exc}")
                     logger.warning(
-                        "销售订单 %s 提交自动确认后预收副作用失败: %s",
+                        "销售订单 %s 提交审核自动确认后预收副作用失败: %s",
                         sales_order_id,
                         exc,
                     )
@@ -3888,11 +3953,10 @@ class SalesOrderService:
                 except Exception as exc:
                     side_effect_errors.append(f"auto_generate_receivables: {exc}")
                     logger.warning(
-                        "销售订单 %s 提交自动确认后应收副作用失败: %s",
+                        "销售订单 %s 提交审核自动确认后应收副作用失败: %s",
                         sales_order_id,
                         exc,
                     )
-            # 与 approve_sales_order 一致：无审核提交=已确认，须走业务自动化下推需求计算
             auto_push_result = await self._try_auto_push_order_to_computation(
                 tenant_id=tenant_id,
                 sales_order_id=sales_order_id,
@@ -3940,9 +4004,8 @@ class SalesOrderService:
                 await self._log_state_transition(
                     tenant_id, sales_order_id,
                     from_state, DemandStatus.PENDING_REVIEW,
-                    submitted_by, submitter_name, "提交",
+                    submitted_by, submitter_name, "提交审核",
                 )
-            # 空审批人 auto_pass 等可能导致提交瞬间流程已通过；须先落待审再走审核通过
             from core.services.approval.audit_flow_guard import approval_instance_finished_on_submit
 
             if approval_instance_finished_on_submit(instance):
@@ -3954,7 +4017,6 @@ class SalesOrderService:
                 )
             return await self.get_sales_order_by_id(tenant_id, sales_order_id)
 
-        # 审核已开启却未建实例 = 配置错误（缺审批流程/未激活），显式报错，不做兜底待审核。
         raise BusinessLogicError(
             "销售订单审核已开启但未找到可用的审批流程，请在配置中心检查 sales_order 审批流程是否已激活"
         )
@@ -5751,7 +5813,9 @@ class SalesOrderService:
         sales_order_id: int,
         withdrawn_by: int,
     ) -> SalesOrderResponse:
-        """撤回已提交的销售订单（待审核/已生效 → 草稿）"""
+        """已提交撤销为草稿；待审核撤回为已提交。"""
+        from apps.kuaizhizao.constants import is_submitted_status
+
         order = await SalesOrder.get_or_none(
             tenant_id=tenant_id, id=sales_order_id, deleted_at__isnull=True
         )
@@ -5760,36 +5824,64 @@ class SalesOrderService:
         await self._assert_sales_order_capability_for_order(tenant_id, order, "withdraw_submit")
 
         prev_status = order.status
-        from core.services.approval.audit_transition import resolve_sales_order_revoke_state
+        from apps.common.base_service import AppBaseService
 
-        draft_state = resolve_sales_order_revoke_state(landing="draft")
-        async with in_transaction():
+        withdrawer_name = await AppBaseService().get_user_name(withdrawn_by)
+
+        if is_submitted_status(str(order.status or "")):
+            async with in_transaction():
+                await SalesOrder.filter(tenant_id=tenant_id, id=sales_order_id).update(
+                    status=DemandStatus.DRAFT.value,
+                    review_status=ReviewStatus.DRAFT.value,
+                    reviewer_id=None,
+                    reviewer_name=None,
+                    review_time=None,
+                    review_remarks=None,
+                    updated_by=withdrawn_by,
+                )
+                await self._log_state_transition(
+                    tenant_id,
+                    sales_order_id,
+                    prev_status,
+                    DemandStatus.DRAFT.value,
+                    withdrawn_by,
+                    withdrawer_name,
+                    "撤销提交",
+                )
+            await self._sync_demand_if_exists(tenant_id, sales_order_id, withdrawn_by)
+            return await self.get_sales_order_by_id(tenant_id, sales_order_id)
+
+        try:
             from core.services.approval.approval_instance_service import ApprovalInstanceService
+
             await ApprovalInstanceService.cancel_approval(
                 tenant_id=tenant_id,
                 entity_type="sales_order",
                 entity_id=sales_order_id,
                 operator_id=withdrawn_by,
             )
+        except Exception as e:
+            logger.exception("取消销售订单审批流程失败 sales_order_id={}: {}", sales_order_id, e)
+            raise BusinessLogicError("撤回失败：无法取消审批流程，请重试") from e
+
+        async with in_transaction():
             await SalesOrder.filter(tenant_id=tenant_id, id=sales_order_id).update(
-                status=draft_state["status"],
-                review_status=draft_state["review_status"],
+                status=DocumentStatus.SUBMITTED.value,
+                review_status=ReviewStatus.DRAFT.value,
                 reviewer_id=None,
                 reviewer_name=None,
                 review_time=None,
                 review_remarks=None,
                 updated_by=withdrawn_by,
             )
-            from apps.common.base_service import AppBaseService
-            withdrawer_name = await AppBaseService().get_user_name(withdrawn_by)
             await self._log_state_transition(
                 tenant_id,
                 sales_order_id,
                 prev_status,
-                draft_state["status"],
+                DocumentStatus.SUBMITTED.value,
                 withdrawn_by,
                 withdrawer_name,
-                "撤回提交",
+                "撤回审核",
             )
         await self._sync_demand_if_exists(tenant_id, sales_order_id, withdrawn_by)
         return await self.get_sales_order_by_id(tenant_id, sales_order_id)
@@ -6063,9 +6155,9 @@ class SalesOrderService:
         sales_order_ids: List[int],
         submitted_by: int,
     ) -> Dict[str, Any]:
-        """批量提交销售订单"""
+        """批量提交销售订单（写成已提交，不启审批）"""
         return await self._bulk_operation_wrapper(
-            tenant_id, sales_order_ids, submitted_by, self.submit_sales_order
+            tenant_id, sales_order_ids, submitted_by, self.commit_sales_order
         )
 
     async def bulk_approve_sales_orders(

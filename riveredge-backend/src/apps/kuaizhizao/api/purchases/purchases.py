@@ -813,11 +813,11 @@ async def submit_purchase_order(
     tenant_id: int = Depends(get_current_tenant)
 ):
     """
-    提交采购订单（非审核，仅改变状态为待审核）
+    提交采购订单：草稿或已驳回变为已提交，不启动审批。
 
     - **order_id**: 采购订单ID
     """
-    return await PurchaseService().submit_purchase_order(
+    return await PurchaseService().commit_purchase_order(
         tenant_id=tenant_id,
         order_id=order_id,
         submitted_by=current_user.id

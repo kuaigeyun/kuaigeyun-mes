@@ -154,6 +154,31 @@ export const partnerStatementService = {
 
   confirm: (id: number) => apiRequest<PartnerStatement>(`${API}/${id}/confirm`, { method: 'POST' }),
 
+  commitStatement: (id: number) =>
+    apiRequest<PartnerStatement>(`/core/uni-audit/partner_statement/${id}/submit`, {
+      method: 'POST',
+    }),
+
+  submitStatementForReview: (id: number) =>
+    apiRequest<PartnerStatement>(`/core/uni-audit/partner_statement/${id}/submit_review`, {
+      method: 'POST',
+    }),
+
+  withdrawStatement: (id: number) =>
+    apiRequest<PartnerStatement>(`/core/uni-audit/partner_statement/${id}/withdraw`, {
+      method: 'POST',
+    }),
+
+  approveStatement: (id: number) =>
+    apiRequest<PartnerStatement>(`/core/uni-audit/partner_statement/${id}/approve`, {
+      method: 'POST',
+    }),
+
+  revokeStatement: (id: number) =>
+    apiRequest<PartnerStatement>(`/core/uni-audit/partner_statement/${id}/revoke`, {
+      method: 'POST',
+    }),
+
   postLedger: (id: number) =>
     apiRequest<PartnerStatement>(`${API}/${id}/post-ledger`, { method: 'POST' }),
 

@@ -95,8 +95,13 @@ def resolve_receipt_line_tax_rate_percent(
     receipt: Any,
     purchase_order_item_id: Optional[int],
     poi_by_id: Mapping[int, Any],
+    receipt_line: Any = None,
 ) -> Decimal:
-    """入库行税率：优先关联采购订单行，否则入库单头。"""
+    """入库行税率：本行 → 关联采购订单行 → 入库单头。"""
+    if receipt_line is not None:
+        own_pct = normalize_po_tax_rate_to_percent(getattr(receipt_line, "tax_rate", None))
+        if own_pct > 0:
+            return own_pct
     header_pct = normalize_po_tax_rate_to_percent(getattr(receipt, "tax_rate", None))
     poi_id = int(purchase_order_item_id or 0)
     if poi_id > 0 and poi_id in poi_by_id:
@@ -134,6 +139,7 @@ def rollup_purchase_receipt_amounts_from_lines(
             receipt=receipt,
             purchase_order_item_id=poi_id,
             poi_by_id=poi_by_id,
+            receipt_line=line,
         )
         _, tax, _ = compute_tax_from_excluding(line_excl, tax_pct)
         excl_sum += line_excl

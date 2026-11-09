@@ -26,7 +26,6 @@ import {
   useDetailDrawerDescriptionItems,
 } from '../../../../../../components/layout-templates';
 import { rowActionKind } from '../../../../../../components/uni-action';
-import { ActionConfirmPopconfirm } from '../../../../../../components/action-confirm';
 import { useResourcePermissions } from '../../../../../../hooks/useResourcePermissions';
 import DocumentAttachmentsField from '../../../../components/DocumentAttachmentsField';
 import LineAttachmentsUpload from '../../../../components/LineAttachmentsUpload';
@@ -132,21 +131,6 @@ const MeasuringInstrumentCalibrationsPage: React.FC = () => {
     });
     setModalVisible(true);
   }, []);
-
-  const handleDelete = useCallback(
-    async (record: CalibrationRecord) => {
-      if (!record.uuid) return;
-      try {
-        await equipmentApi.deleteCalibrationRecord(record.uuid);
-        messageApi.success(t('common.deleteSuccess'));
-        actionRef.current?.reload();
-      } catch (e: unknown) {
-        const err = e as { message?: string };
-        messageApi.error(err?.message || t('common.deleteFailed'));
-      }
-    },
-    [messageApi, t],
-  );
 
   const handleSubmit = async (values: Record<string, unknown>) => {
     try {
@@ -347,28 +331,13 @@ const MeasuringInstrumentCalibrationsPage: React.FC = () => {
                     {t('common.edit')}
                   </Button>
                 ) : null}
-                {perms.canDelete ? (
-                  <ActionConfirmPopconfirm
-                    key="delete"
-                    title={t('common.deleteTitle')}
-                    onConfirm={() => void handleDelete(record)}
-                  >
-                    <Button
-                      {...rowActionKind('delete')}
-                      danger
-                      onClick={(e) => e.stopPropagation()}
-                    >
-                      {t('common.delete')}
-                    </Button>
-                  </ActionConfirmPopconfirm>
-                ) : null}
               </>
             ),
           },
         ],
         SALES_DOC_LIST_FIELD_RANK,
       ),
-    [handleDelete, handleDetail, handleEdit, perms.canDelete, perms.canRead, perms.canUpdate, t],
+    [handleDetail, handleEdit, perms.canRead, perms.canUpdate, t],
   );
 
   const timeconfigBasicItems = useDetailDrawerDescriptionItems(
@@ -387,7 +356,7 @@ const MeasuringInstrumentCalibrationsPage: React.FC = () => {
           columnPersistenceId="apps.kuaizhizao.pages.equipment-management.measuring-instruments.calibrations-v5"
           actionRef={actionRef}
           permissionResource={RESOURCE}
-          enableRowSelection={perms.canExport}
+          enableRowSelection={perms.canExport || perms.canDelete}
           selectedRowKeys={selectedRowKeys}
           onRowSelectionChange={setSelectedRowKeys}
           rowKey="uuid"
@@ -397,6 +366,21 @@ const MeasuringInstrumentCalibrationsPage: React.FC = () => {
           showCreateButton={perms.canCreate}
           createButtonText={withSingleNewShortcutHint(t(`${P}.create`))}
           onCreate={handleCreate}
+          showDeleteButton={perms.canDelete}
+          deleteButtonText={t('common.delete')}
+          onDelete={async (keys) => {
+            try {
+              for (const key of keys) {
+                await equipmentApi.deleteCalibrationRecord(String(key));
+              }
+              messageApi.success(t('common.batchDeleteSuccess', { count: keys.length }));
+              setSelectedRowKeys([]);
+              actionRef.current?.reload();
+            } catch (e: unknown) {
+              const err = e as { message?: string };
+              messageApi.error(err?.message || t('common.deleteFailed'));
+            }
+          }}
           showExportButton={perms.canExport}
           onExport={async (type, keys, pageData) => {
             try {

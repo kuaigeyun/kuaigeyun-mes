@@ -184,6 +184,10 @@ export interface PurchaseOrder {
   /** 单据头附件（上传字段 attachments） */
   attachments?: import('../utils/documentAttachments').DocumentAttachmentFile[];
   capabilities?: PurchaseOrderCapabilities;
+  audit?: {
+    phase?: string;
+    allowed_actions?: string[];
+  };
   prepayment_amount?: number | null;
   prepayment_bank_account_id?: number | null;
   prepayment_unsettled_balance?: number | null;
@@ -212,6 +216,10 @@ export interface PurchaseOrderItem {
   actual_delivery_date?: string;
   source_id?: number;
   notes?: string;
+  /** 副数量（与主数量双计量） */
+  aux_quantity?: number;
+  aux_unit?: string;
+  unit_conversion_rate?: number;
   /** 分摊落地成本 (V2) */
   landing_cost?: number;
   /** 杂费明细 (V2) */
@@ -436,6 +444,13 @@ export async function confirmPurchaseOrder(id: number): Promise<PurchaseOrder> {
  */
 export async function submitPurchaseOrder(id: number): Promise<PurchaseOrder> {
   return apiRequest<PurchaseOrder>(`/apps/kuaizhizao/purchase-orders/${id}/submit`, {
+    method: 'POST',
+  });
+}
+
+/** 已提交 → 待审核或免审确认 */
+export async function submitPurchaseOrderForReview(id: number): Promise<PurchaseOrder> {
+  return apiRequest<PurchaseOrder>(`/core/uni-audit/purchase_order/${id}/submit_review`, {
     method: 'POST',
   });
 }

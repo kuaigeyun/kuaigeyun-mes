@@ -647,11 +647,11 @@ export interface UniTableProps<T extends Record<string, any> = Record<string, an
    */
   toolBarActionsAfterCreate?: ReactNode[]
   /**
-   * **3.1 左侧**追加的功能节点（与新建、`toolBarRender` 注入、批量删除、编辑等同一 `Space`）。
+   * **3.1 左侧**追加的功能节点（与新建、`toolBarRender` 注入、删除、编辑等同一 `Space`）。
    */
   toolBarActions?: ReactNode[]
   /**
-   * **3.1 左侧**，紧接在批量删除（uni-batch 删除预设）之后的节点（如下推后的说明、与删除无关的按钮）。
+   * **3.1 左侧**，紧接在删除（uni-batch 删除预设）之后的节点（如下推后的说明、与删除无关的按钮）。
    */
   toolBarActionsAfterDelete?: ReactNode[]
   /**
@@ -887,19 +887,19 @@ export interface UniTableProps<T extends Record<string, any> = Record<string, an
    */
   onDelete?: (selectedRowKeys: React.Key[]) => void
   /**
-   * 删除按钮文案（默认：'删除'，可设为 '批量删除' 等）
+   * 删除按钮文案（默认「删除」；与操作列一致，禁止「批量删除」）
    */
   deleteButtonText?: string
   /**
-   * 批量删除二次确认标题（与仓库管理页 Popconfirm 模式对齐，不传则用 common.confirmBatchDelete）
+   * 删除二次确认标题（与仓库管理页 Popconfirm 模式对齐，不传则用 common.confirmBatchDelete）
    */
   deleteConfirmTitle?: string | ((count: number) => string)
   /**
-   * 批量删除二次确认描述（不传则用 common.confirmBatchDeleteContent）
+   * 删除二次确认描述（不传则用 common.confirmBatchDeleteContent）
    */
   deleteConfirmDescription?: string | ((count: number) => string)
   /**
-   * 批量删除按钮禁用（如选中行均不可删）；无选中时仍由组件内部 disableWhenEmpty 处理
+   * 删除按钮禁用（如选中行均不可删）；无选中时仍由组件内部 disableWhenEmpty 处理
    */
   deleteButtonDisabled?: boolean
   /**
@@ -2743,7 +2743,7 @@ export function UniTable<T extends Record<string, any> = Record<string, any>>({
       actions.push(...withToolbarItemKeys(toolBarActions, 'uni-tb-actions'))
     }
 
-    // 批量删除（uni-batch 删除预设）
+    // 删除（uni-batch；工具栏文案统一「删除」，禁止「批量删除」）
     if (gatedShowDeleteButton && onDelete) {
       actions.push(
         <UniBatchDeleteButton
@@ -2751,7 +2751,7 @@ export function UniTable<T extends Record<string, any> = Record<string, any>>({
           selectedRowKeys={selectedRowKeys}
           onConfirm={handleBatchDeleteConfirm}
           toolBarButtonSize={toolBarButtonSize}
-          buttonText={deleteButtonText}
+          buttonText={deleteButtonText ?? t('common.delete')}
           confirmTitle={deleteConfirmTitle}
           confirmDescription={deleteConfirmDescription}
           disabled={deleteButtonDisabled}

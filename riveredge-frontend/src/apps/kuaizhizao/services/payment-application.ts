@@ -101,6 +101,24 @@ export async function submitPaymentApplication(id: number) {
   return apiRequest<PaymentApplication>(`${BASE}/${id}/submit`, { method: 'POST' });
 }
 
+export async function submitPaymentApplicationForReview(id: number) {
+  return apiRequest<PaymentApplication>(`/core/uni-audit/payment_application/${id}/submit_review`, {
+    method: 'POST',
+  });
+}
+
+export async function withdrawPaymentApplication(id: number) {
+  return apiRequest<PaymentApplication>(`/core/uni-audit/payment_application/${id}/withdraw`, {
+    method: 'POST',
+  });
+}
+
+export async function revokePaymentApplication(id: number) {
+  return apiRequest<PaymentApplication>(`/core/uni-audit/payment_application/${id}/revoke`, {
+    method: 'POST',
+  });
+}
+
 export async function approvePaymentApplication(
   id: number,
   payload: { approved: boolean; reviewRemarks?: string },

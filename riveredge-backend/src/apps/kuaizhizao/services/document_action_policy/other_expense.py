@@ -1,4 +1,4 @@
-"""其他费用支出 capabilities"""
+"""其他费用支出 capabilities（审核看 review_status；业务 status 仍是 Draft/Confirmed/Cancelled）"""
 
 from __future__ import annotations
 
@@ -11,6 +11,16 @@ from apps.kuaizhizao.services.document_action_policy.types import (
     ActionCapability,
 )
 
+_EDITABLE_REVIEW = frozenset({"", "草稿", "draft", "驳回", "rejected", "已驳回"})
+_APPROVED_REVIEW = frozenset({"approved", "已审核", "审核通过", "已通过", "通过"})
+_PENDING_REVIEW = frozenset({
+    "待审核",
+    "pending_review",
+    "PENDING_REVIEW",
+    "pending_approval",
+    "pending",
+})
+
 
 def _cap(allowed: bool, reason: Optional[str] = None) -> ActionCapability:
     return ActionCapability(allowed=allowed, reason=reason if not allowed else None)
@@ -18,6 +28,10 @@ def _cap(allowed: bool, reason: Optional[str] = None) -> ActionCapability:
 
 def _status(row: Any) -> str:
     return str(getattr(row, "status", "") or "").strip()
+
+
+def _review(row: Any) -> str:
+    return str(getattr(row, "review_status", "") or "").strip()
 
 
 def _status_key(status: Any) -> str:
@@ -45,11 +59,13 @@ def is_other_expense_draft_status(st: str) -> bool:
 
 
 def is_other_expense_pending_status(st: str) -> bool:
-    return _status_key(st) == "pendingreview"
+    """兼容旧调用：业务 status 不再承载待审核。"""
+    return str(st or "").strip() in _PENDING_REVIEW
 
 
 def is_other_expense_approved_status(st: str) -> bool:
-    return _status_key(st) == "approved"
+    """兼容支出申请业务 status=Approved；支出单已审核看 review_status。"""
+    return _status_key(st) == "approved" or str(st or "").strip() in _APPROVED_REVIEW
 
 
 def is_other_expense_confirmed_status(st: str) -> bool:
@@ -57,7 +73,7 @@ def is_other_expense_confirmed_status(st: str) -> bool:
 
 
 def is_other_expense_rejected_status(st: str) -> bool:
-    return _status_key(st) == "rejected"
+    return str(st or "").strip() in {"已驳回", "驳回", "rejected", "Rejected"}
 
 
 def is_other_expense_cancelled_status(st: str) -> bool:
@@ -71,23 +87,29 @@ def derive_other_expense_capabilities(
     has_payment: bool = False,
 ) -> dict[str, ActionCapability]:
     st = _status(row)
+    review = _review(row)
     draft = is_other_expense_draft_status(st)
-    pending = is_other_expense_pending_status(st)
-    approved = is_other_expense_approved_status(st)
     confirmed = is_other_expense_confirmed_status(st)
-    rejected = is_other_expense_rejected_status(st)
     cancelled = is_other_expense_cancelled_status(st)
+    review_editable = review in _EDITABLE_REVIEW
+    review_pending = review in _PENDING_REVIEW
+    review_approved = review in _APPROVED_REVIEW
+    submitted = review == "SUBMITTED"
     kind = str(getattr(row, "counterparty_kind", "") or "").strip().lower()
     needs_supplier = kind == "supplier"
     bank_ok = bool(getattr(row, "bank_account_id", None))
 
-    update_ok = draft or rejected
-    delete_ok = draft
-    submit_ok = draft or rejected
-    approve_ok = pending
-    reject_ok = pending
+    update_ok = draft and review_editable
+    delete_ok = draft and review_editable
+    submit_ok = draft and review_editable
+    submit_review_ok = draft and submitted
+    approve_ok = draft and review_pending
+    reject_ok = draft and review_pending
+    withdraw_ok = draft and (submitted or review_pending)
+    revoke_ok = draft and review_approved and not confirmed and not has_payment
     post_ok = (
-        approved
+        draft
+        and review_approved
         and not confirmed
         and not has_payment
         and has_payable
@@ -95,7 +117,7 @@ def derive_other_expense_capabilities(
         and needs_supplier
     )
     confirm_reason = "other_expense.confirm.not_allowed"
-    if approved and not confirmed:
+    if draft and review_approved and not confirmed:
         if not needs_supplier:
             confirm_reason = "other_expense.confirm.need_supplier"
         elif not has_payable:
@@ -107,14 +129,31 @@ def derive_other_expense_capabilities(
     confirm_ok = post_ok
     push_payment_ok = post_ok
     unconfirm_ok = confirmed
-    cancel_ok = approved or confirmed
+    cancel_ok = (draft and review_approved) or confirmed
+
+    revoke_reason = "other_expense.revoke_approval.not_allowed"
+    if has_payment:
+        revoke_reason = "other_expense.revoke_approval.has_payment"
+    elif confirmed:
+        revoke_reason = "other_expense.revoke_approval.confirmed"
+    elif not review_approved:
+        revoke_reason = "other_expense.revoke_approval.not_allowed"
 
     return {
         "update": _cap(update_ok, "other_expense.update.not_allowed" if not update_ok else None),
         "delete": _cap(delete_ok, "other_expense.delete.not_allowed" if not delete_ok else None),
         "submit": _cap(submit_ok, "other_expense.submit.not_allowed" if not submit_ok else None),
+        "submit_review": _cap(
+            submit_review_ok,
+            "other_expense.submit_review.not_allowed" if not submit_review_ok else None,
+        ),
         "approve": _cap(approve_ok, "other_expense.approve.not_allowed" if not approve_ok else None),
         "reject": _cap(reject_ok, "other_expense.reject.not_allowed" if not reject_ok else None),
+        "withdraw_submit": _cap(
+            withdraw_ok,
+            "other_expense.withdraw.not_allowed" if not withdraw_ok else None,
+        ),
+        "revoke_approval": _cap(revoke_ok, revoke_reason if not revoke_ok else None),
         "confirm": _cap(confirm_ok, confirm_reason if not confirm_ok else None),
         "push_payment": _cap(
             push_payment_ok,

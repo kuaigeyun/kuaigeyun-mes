@@ -13,7 +13,7 @@ from tortoise.transactions import in_transaction
 
 from apps.common.base_service import AppBaseService
 from apps.kuaizhizao.finance.models.payable import Payable
-from apps.kuaizhizao.constants import ReviewStatus, is_draft_status, is_pending_review_status
+from apps.kuaizhizao.constants import DocumentStatus, ReviewStatus, is_submitted_status
 from apps.kuaizhizao.models.payment_application import PaymentApplication, PaymentApplicationLine
 from apps.kuaizhizao.schemas.payment_application import (
     PaymentApplicationCreate,
@@ -449,7 +449,29 @@ class PaymentApplicationService(AppBaseService[PaymentApplication]):
         app.deleted_at = resolve_business_datetime()
         await app.save()
 
-    async def submit_application(
+    async def commit_application(
+        self,
+        tenant_id: int,
+        application_id: int,
+        submitted_by: int,
+    ) -> PaymentApplicationResponse:
+        app = await PaymentApplication.get_or_none(
+            tenant_id=tenant_id, id=application_id, deleted_at__isnull=True
+        )
+        if not app:
+            raise NotFoundError(f"付款申请单不存在: {application_id}")
+        if is_submitted_status(app.status or ""):
+            return await self.get_by_id(tenant_id, application_id)
+        assert_payment_application_capability(app, "submit")
+        user = await self.get_user_info(submitted_by)
+        app.status = DocumentStatus.SUBMITTED.value
+        app.review_status = ReviewStatus.DRAFT.value
+        app.updated_by = submitted_by
+        app.updated_by_name = user["name"]
+        await app.save()
+        return await self.get_by_id(tenant_id, application_id)
+
+    async def submit_application_for_review(
         self,
         tenant_id: int,
         application_id: int,
@@ -463,8 +485,50 @@ class PaymentApplicationService(AppBaseService[PaymentApplication]):
         )
         if not app:
             raise NotFoundError(f"付款申请单不存在: {application_id}")
-        assert_payment_application_capability(app, "submit")
+        if not is_submitted_status(app.status or ""):
+            raise BusinessLogicError("请先提交付款申请，再提交审核")
+        return await self._enter_application_review(
+            tenant_id,
+            app,
+            submitted_by,
+            selected_approver_user_ids=selected_approver_user_ids,
+            selected_approver_by_node=selected_approver_by_node,
+        )
 
+    async def submit_application(
+        self,
+        tenant_id: int,
+        application_id: int,
+        submitted_by: int,
+        *,
+        selected_approver_user_ids: Optional[List[int]] = None,
+        selected_approver_by_node: Optional[Dict[str, List[int]]] = None,
+    ) -> PaymentApplicationResponse:
+        """内部一次进入审核。HTTP 提交与统一审核提交只调用 commit_application。"""
+        app = await PaymentApplication.get_or_none(
+            tenant_id=tenant_id, id=application_id, deleted_at__isnull=True
+        )
+        if not app:
+            raise NotFoundError(f"付款申请单不存在: {application_id}")
+        assert_payment_application_capability(app, "submit")
+        return await self._enter_application_review(
+            tenant_id,
+            app,
+            submitted_by,
+            selected_approver_user_ids=selected_approver_user_ids,
+            selected_approver_by_node=selected_approver_by_node,
+        )
+
+    async def _enter_application_review(
+        self,
+        tenant_id: int,
+        app: PaymentApplication,
+        submitted_by: int,
+        *,
+        selected_approver_user_ids: Optional[List[int]] = None,
+        selected_approver_by_node: Optional[Dict[str, List[int]]] = None,
+    ) -> PaymentApplicationResponse:
+        application_id = int(app.id)
         audit_required = await self.business_config_service.check_audit_required(
             tenant_id, "payment_application"
         )
@@ -519,22 +583,26 @@ class PaymentApplicationService(AppBaseService[PaymentApplication]):
         )
         if not app:
             raise NotFoundError(f"付款申请单不存在: {application_id}")
-        if not is_pending_review_status(app.status or ""):
-            raise BusinessLogicError("payment_application.withdraw.not_allowed")
-        try:
-            from core.services.approval.approval_instance_service import ApprovalInstanceService
-
-            await ApprovalInstanceService.cancel_approval(
-                tenant_id=tenant_id,
-                entity_type="payment_application",
-                entity_id=application_id,
-                operator_id=withdrawn_by,
-            )
-        except Exception as e:
-            logger.warning("取消付款申请审批流程失败或无需取消: {}", e)
+        assert_payment_application_capability(app, "withdraw_submit")
         user = await self.get_user_info(withdrawn_by)
-        app.status = "草稿"
-        app.review_status = ReviewStatus.PENDING.value
+        if is_submitted_status(app.status or ""):
+            app.status = "草稿"
+            app.review_status = ReviewStatus.DRAFT.value
+        else:
+            try:
+                from core.services.approval.approval_instance_service import ApprovalInstanceService
+
+                await ApprovalInstanceService.cancel_approval(
+                    tenant_id=tenant_id,
+                    entity_type="payment_application",
+                    entity_id=application_id,
+                    operator_id=withdrawn_by,
+                )
+            except Exception as e:
+                logger.warning("取消付款申请审批流程失败: {}", e)
+                raise BusinessLogicError("撤回失败：无法取消审批流程，请重试") from e
+            app.status = DocumentStatus.SUBMITTED.value
+            app.review_status = ReviewStatus.DRAFT.value
         app.updated_by = withdrawn_by
         app.updated_by_name = user["name"]
         await app.save()
@@ -679,9 +747,10 @@ class PaymentApplicationService(AppBaseService[PaymentApplication]):
                 raise NotFoundError(f"付款申请单不存在: {application_id}")
             if landing == "pending":
                 row.status = "待审核"
+                row.review_status = ReviewStatus.PENDING.value
             else:
                 row.status = "草稿"
-            row.review_status = ReviewStatus.PENDING.value
+                row.review_status = ReviewStatus.DRAFT.value
             row.reviewer_id = None
             row.reviewer_name = None
             row.review_time = None

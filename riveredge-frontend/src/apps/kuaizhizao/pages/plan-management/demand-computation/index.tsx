@@ -2016,19 +2016,6 @@ const DemandComputationPage: React.FC = () => {
     }
   }
 
-  /**
-   * 处理删除需求计算
-   */
-  const executeDelete = async (record: DemandComputation) => {
-    try {
-          await deleteDemandComputation(record.id!)
-          messageApi.success(t('common.deleteSuccess'))
-          invalidateStatistics(); actionRef.current?.reload()
-        } catch (error: any) {
-          messageApi.error(error?.response?.data?.detail || t('common.deleteFailed'))
-        }
-  };
-
   /** 打开下推面板（可选预设生产/采购路径） */
   const handleOpenPushPanel = useCallback((record: DemandComputation, preset?: PushPanelPreset) => {
     pushPanelPresetRef.current = preset ?? null
@@ -2472,20 +2459,11 @@ const DemandComputationPage: React.FC = () => {
             </Button>
           )
         }
-        if (computationPerms.canDelete) {
-          parts.push(
-            <ActionConfirmPopconfirm title={t('app.kuaizhizao.demandComputation.deleteTitle')} description={t('app.kuaizhizao.demandComputation.deleteConfirm', { code: record.computation_code })} okType="danger" onConfirm={() => executeDelete(record)}>
-              <Button {...rowActionKind('delete')} key="del" onClick={(e) => e.stopPropagation()}>
-              {t('common.delete')}
-            </Button>
-            </ActionConfirmPopconfirm>
-          )
-        }
         return parts
       },
     },
     ], SALES_DOC_LIST_FIELD_RANK),
-    [computationPerms.canDelete, computationPerms.canUpdate, executeDelete, handleDetail, handleExecute, messageApi, demandComputationLifecycleValueEnum, monitorSummaries, monitorSummariesLoading, t],
+    [computationPerms.canUpdate, handleDetail, handleExecute, demandComputationLifecycleValueEnum, monitorSummaries, monitorSummariesLoading, t],
   )
 
   const canUseToolbarPush = selectedComputationForToolbar
@@ -2735,6 +2713,7 @@ const DemandComputationPage: React.FC = () => {
         onRowSelectionChange={handleRowSelectionChange}
         enableRowSelection={true}
         showDeleteButton={computationPerms.canDelete}
+        deleteButtonText={t('common.delete')}
         onDelete={async (keys) => {
           try {
             for (const id of keys) {

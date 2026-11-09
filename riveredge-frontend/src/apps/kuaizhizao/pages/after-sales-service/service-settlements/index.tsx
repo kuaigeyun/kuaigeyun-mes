@@ -4,7 +4,6 @@ import { App, Button, Input, Modal } from 'antd';
 import { CheckOutlined, CloseOutlined, SendOutlined } from '@ant-design/icons';
 import { useTranslation } from 'react-i18next';
 import { rowActionKind } from '../../../../../components/uni-action';
-import { ActionConfirmPopconfirm } from '../../../../../components/action-confirm';
 import { DetailDrawerActions, ListPageTemplate } from '../../../../../components/layout-templates';
 import {
   CustomFieldsDetailSection,
@@ -101,16 +100,6 @@ const ServiceSettlementsPage: React.FC = () => {
     setModalOpen(true);
   };
 
-  const executeconfirmDelete = async (row: ServiceSettlement) => {
-    await serviceSettlementApi.delete(row.id);
-        messageApi.success(t('common.deleteSuccess'));
-        if (detail?.id === row.id) {
-          setDetailOpen(false);
-          setDetail(null);
-        }
-    actionRef.current?.reload();
-  };
-
   const columns: ProColumns<ServiceSettlement>[] = useMemo(
     () =>
       alignProColumns<ServiceSettlement>(
@@ -185,15 +174,6 @@ const ServiceSettlementsPage: React.FC = () => {
                   }}
                 />
               ) : null,
-              perms.canDelete && row.status === '草稿' ? (
-                <ActionConfirmPopconfirm title={t('common.confirmDelete')} onConfirm={() => executeconfirmDelete(row)}>
-              <Button
-                  {...rowActionKind('delete')}
-                  key="delete"
-                  onClick={(e) => e.stopPropagation()}
-                />
-            </ActionConfirmPopconfirm>
-              ) : null,
             ],
           },
         ],
@@ -235,6 +215,7 @@ const ServiceSettlementsPage: React.FC = () => {
         }}
         enableRowSelection={perms.canDelete}
         showDeleteButton={perms.canDelete}
+        deleteButtonText={t('common.delete')}
         onDelete={async (keys) => {
           await Promise.all(keys.map((key) => serviceSettlementApi.delete(Number(key))));
     messageApi.success(t('common.batchDeleteSuccess', { count: keys.length }));

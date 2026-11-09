@@ -75,6 +75,19 @@ async function api(
   return { status: res.status, data };
 }
 
+/** 提交只到已提交；进入待审核或免审确认须再走提交审核。 */
+async function commitThenReviewPurchaseOrder(poId: number) {
+  const sub = await api('POST', `${KZ}/purchase-orders/${poId}/submit`, {});
+  expect(sub.status, `提交PO ${sub.status} ${JSON.stringify(sub.data)}`).toBeLessThan(400);
+  const committed = String(sub.data?.status || '');
+  if (['CONFIRMED', 'AUDITED', '已审核', '已确认', 'PENDING_REVIEW', '待审核'].includes(committed)) {
+    return sub;
+  }
+  const review = await api('POST', `/core/uni-audit/purchase_order/${poId}/submit_review`, {});
+  expect(review.status, `提交审核 ${review.status} ${JSON.stringify(review.data)}`).toBeLessThan(400);
+  return review;
+}
+
 const RUN_ID = `${Date.now().toString(36)}${Math.floor(Math.random() * 1e4).toString(36)}`;
 const today = () => new Date().toISOString().slice(0, 10);
 const plusDays = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10);
@@ -210,8 +223,7 @@ async function createApprovedPo(overrides: Json = {}): Promise<number | null> {
   expect(r.status, `创建PO ${r.status} ${JSON.stringify(r.data)}`).toBeLessThan(400);
   const poId = r.data.id as number;
   created.poIds.push(poId);
-  const sub = await api('POST', `${KZ}/purchase-orders/${poId}/submit`, {});
-  expect(sub.status, `提交PO ${sub.status} ${JSON.stringify(sub.data)}`).toBeLessThan(400);
+  const sub = await commitThenReviewPurchaseOrder(poId);
   const afterSubmit = String(sub.data?.status || '');
   const alreadyApproved = ['CONFIRMED', 'AUDITED', '已审核', '已确认'].includes(afterSubmit);
   if (!alreadyApproved) {

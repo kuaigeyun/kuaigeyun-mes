@@ -250,12 +250,11 @@ async def get_editable_fields(
     entity_type: str = Query(..., description="实体类型"),
     tenant_id: int = Depends(get_current_tenant),
 ):
-    """审核中改单：按 entity_type 返回默认可编辑字段。"""
-    from core.config.audit_editable_fields import editable_fields_for_entity
+    """审核中改单：按 entity_type 返回可编辑字段目录（含 label/type）。"""
+    from core.config.audit_editable_fields import editable_fields_catalog_for_entity
 
     _ = tenant_id
-    spec = editable_fields_for_entity(entity_type)
-    return {"entity_type": entity_type, "fields": spec}
+    return {"entity_type": entity_type, "fields": editable_fields_catalog_for_entity(entity_type)}
 
 
 @router.get("/categories", response_model=ResourceCategoryListResponse)

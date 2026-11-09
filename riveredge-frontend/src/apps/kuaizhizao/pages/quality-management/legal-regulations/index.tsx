@@ -178,23 +178,12 @@ const LegalRegulationsPage: React.FC = () => {
                   }}
                 />
               ) : null,
-              canDelete ? (
-                <Button
-                  key="delete"
-                  {...rowActionKind('delete')}
-                  onClick={async () => {
-                    await qualityQmsApi.legalRegulations.delete(row.id);
-                    messageApi.success(t('common.deleteSuccess'));
-                    actionRef.current?.reload();
-                  }}
-                />
-              ) : null,
             ],
           },
         ],
         GLOBAL_DOC_LIST_FIELD_RANK,
       ),
-    [canDelete, canUpdate, conclusionEnum, messageApi, t],
+    [canUpdate, conclusionEnum, t],
   );
 
   return (
@@ -233,6 +222,7 @@ const LegalRegulationsPage: React.FC = () => {
           ]}
           enableRowSelection={canDelete}
           showDeleteButton={canDelete}
+          deleteButtonText={t('common.delete')}
           onTableDataChange={(rows) => {
             tableRowsRef.current = rows;
           }}

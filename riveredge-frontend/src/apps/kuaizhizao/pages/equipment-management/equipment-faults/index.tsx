@@ -23,7 +23,7 @@ import {
 } from '@ant-design/pro-components';
 import { App, Button, Modal, Row, Col, Descriptions, Typography, Empty, Spin, theme as AntdTheme } from 'antd';
 import { MarkerTag, StatusTag } from '../../../../../constants/statusBadges';
-import { EditOutlined, DeleteOutlined, EyeOutlined } from '@ant-design/icons';
+import { EditOutlined, EyeOutlined } from '@ant-design/icons';
 import DocumentAttachmentsField from '../../../components/DocumentAttachmentsField';
 import LineAttachmentsUpload from '../../../components/LineAttachmentsUpload';
 import { mapAttachmentsToUploadList, normalizeDocumentAttachments } from '../../../utils/documentAttachments';
@@ -59,7 +59,6 @@ import { useNewShortcut } from '../../../../../hooks/useNewShortcut';
 import { withSingleNewShortcutHint } from '../../../../../utils/globalNewShortcut';
 import { useResourcePermissions } from '../../../../../hooks/useResourcePermissions';
 import { ROUTES } from '../../../constants/routes';
-import { ActionConfirmPopconfirm } from '../../../../../components/action-confirm';
 import { UniUserSelect } from '../../../../../components/uni-user-select';
 import { useCurrentUser } from '../../../../../hooks/useCurrentUser';
 import { buildDocumentListHelpViewConfig, DOCUMENT_LIST_HELP_KEYS } from '../../../../../components/page-help-wiki';
@@ -470,9 +469,11 @@ const EquipmentFaultsPage: React.FC = () => {
         repair_type: values.repair_type ?? '现场维修',
         repair_description: values.repair_description ?? '',
         status: values.status ?? '进行中',
+        repairer_id: values.repairer_id,
+        repairer_name: values.repairer_name,
         attachments: normalizeDocumentAttachments(values.attachments),
       });
-      messageApi.success(t(`${P}.repairCreated`));
+      messageApi.success(t(`${P}.repairAssigned`));
       setRepairModalVisible(false);
       setRepairFault(null);
       setRepairFormInitialValues(undefined);
@@ -688,27 +689,6 @@ const EquipmentFaultsPage: React.FC = () => {
         </Button>,
       );
     }
-    if (perms.canDelete) {
-      nodes.push(
-        <ActionConfirmPopconfirm
-          key="del"
-          title={t(`${P}.deleteTitle`)}
-          description={t(`${P}.deleteContent`, { code: record.fault_no })}
-          onConfirm={() => record.uuid && void handleDelete([record.uuid])}
-        >
-          <Button
-            {...rowActionKind('delete')}
-            type="link"
-            size="small"
-            danger
-            icon={<DeleteOutlined />}
-            onClick={(e) => e.stopPropagation()}
-          >
-            {t('common.delete')}
-          </Button>
-        </ActionConfirmPopconfirm>,
-      );
-    }
     if (canStartRepair(record)) {
       nodes.push(
         <Button {...rowActionKind('create')} key="repair" type="link" size="small" onClick={(e) => {
@@ -716,7 +696,7 @@ const EquipmentFaultsPage: React.FC = () => {
           handleCreateRepair(record);
         }}
         >
-          {t(`${P}.action.createRepair`)}
+          {t(`${P}.action.assignRepair`)}
         </Button>
       );
     }
@@ -935,6 +915,7 @@ const EquipmentFaultsPage: React.FC = () => {
             style: { cursor: 'pointer' },
           })}
           showDeleteButton={perms.canDelete}
+          deleteButtonText={t('common.delete')}
           deleteConfirmTitle={t(`${P}.batchDeleteTitle`)}
           deleteConfirmDescription={(count) => t(`${P}.batchDeleteContent`, { count: count })}
           
@@ -1070,7 +1051,7 @@ const EquipmentFaultsPage: React.FC = () => {
 
       {/* 创建维修记录 Modal */}
       <FormModalTemplate
-        title={t(`${P}.repairModal`)}
+        title={t(`${P}.assignRepairModal`)}
         open={repairModalVisible}
         onClose={() => {
           setRepairModalVisible(false);
@@ -1086,6 +1067,24 @@ const EquipmentFaultsPage: React.FC = () => {
         grid={false}
       >
         <Row gutter={16}>
+          <Col span={12}>
+            <UniUserSelect
+              name="repairer_uuid"
+              label={t(`${P}.form.repairer`)}
+              placeholder={t(`${P}.form.selectRepairer`)}
+              required
+              rules={[{ required: true, message: t(`${P}.form.selectRepairer`) }]}
+              onChange={(_value, user) => {
+                const picked = Array.isArray(user) ? user[0] : user;
+                repairFormRef.current?.setFieldsValue({
+                  repairer_id: picked?.id ?? undefined,
+                  repairer_name: picked?.full_name || picked?.username || undefined,
+                });
+              }}
+            />
+            <ProFormText name="repairer_id" hidden rules={[{ required: true }]} />
+            <ProFormText name="repairer_name" hidden />
+          </Col>
           <Col span={12}>
             <ProFormDatePicker
               name="repair_date"
@@ -1233,7 +1232,7 @@ const EquipmentFaultsPage: React.FC = () => {
                   style={{ marginLeft: 8 }}
                   onClick={() => handleCreateRepair(faultDetail)}
                 >
-                  {t(`${P}.action.createRepair`)}
+                  {t(`${P}.action.assignRepair`)}
                 </Button>
               ) : null}
               {canStartMaint(faultDetail) ? (
@@ -1269,6 +1268,14 @@ const EquipmentFaultsPage: React.FC = () => {
                     key: 'repair_no',
                     label: t(`${P_REPAIR}.col.repairNo`),
                     children: linkedRepair.repair_no ?? '-',
+                  },
+                  {
+                    key: 'repairer_name',
+                    label: t(`${P_REPAIR}.col.repairerName`),
+                    children:
+                      linkedRepair.repairer_name != null && linkedRepair.repairer_name !== ''
+                        ? String(linkedRepair.repairer_name)
+                        : '-',
                   },
                   {
                     key: 'task_created_at',

@@ -7,6 +7,7 @@ from typing import Any, Optional
 
 from infra.exceptions.exceptions import BusinessLogicError
 
+from apps.kuaizhizao.constants import is_submitted_status
 from apps.kuaizhizao.services.document_action_policy.types import (
     ActionCapability,
     CAPABILITY_REASON_MESSAGES,
@@ -94,15 +95,24 @@ def derive_work_order_capabilities(
     is_split = status in _SPLIT
     is_terminal = is_cancelled or is_split
 
-    update_allowed = is_draft
+    review_committed = is_submitted_status(getattr(wo, "review_status", None))
+    update_allowed = is_draft and not review_committed
     update_cap = _cap(
         update_allowed,
-        "work_order.update.not_draft" if not update_allowed else None,
+        (
+            "work_order.update.submitted"
+            if review_committed
+            else "work_order.update.not_draft"
+        )
+        if not update_allowed
+        else None,
     )
 
     delete_allowed = False
     delete_reason = "work_order.delete.not_allowed"
-    if is_draft or is_cancelled:
+    if review_committed:
+        delete_reason = "work_order.delete.submitted"
+    elif is_draft or is_cancelled:
         delete_allowed = True
         delete_reason = None
     elif is_released and not actual_start and not has_work:

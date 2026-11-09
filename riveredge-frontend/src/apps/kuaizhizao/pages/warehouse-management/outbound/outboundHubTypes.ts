@@ -83,6 +83,12 @@ export interface OutboundHubOrder {
     print?: { allowed?: boolean; reason?: string };
     delete?: { allowed?: boolean; reason?: string };
     update?: { allowed?: boolean; reason?: string };
+    /** 销售出库保存/提交/审核链 */
+    submit?: { allowed?: boolean; reason?: string };
+    submit_review?: { allowed?: boolean; reason?: string };
+    withdraw_submit?: { allowed?: boolean; reason?: string };
+    approve?: { allowed?: boolean; reason?: string };
+    revoke_approval?: { allowed?: boolean; reason?: string };
     /** 销售出库 → 送货单 */
     push_delivery_notice?: { allowed?: boolean; reason?: string };
   };
@@ -183,7 +189,7 @@ export function isOutboundDeletable(record: OutboundHubOrder): boolean {
 /** 确认出库/领料/借出前可编辑（capabilities.update） */
 const OUTBOUND_EDITABLE_FALLBACK: Partial<Record<OutboundIssueType, Set<string>>> = {
   production_picking: new Set(['草稿', 'draft', '待审核', '待领料', 'pending']),
-  sales_delivery: new Set(['草稿', 'draft', '待审核', '待出库', 'pending']),
+  sales_delivery: new Set(['草稿', 'draft', '待出库', 'pending']),
   other_outbound: new Set(['草稿', 'draft', '待审核', '待出库', 'pending']),
   material_borrow: new Set(['草稿', 'draft', '待审核', '待借出', 'pending']),
 };

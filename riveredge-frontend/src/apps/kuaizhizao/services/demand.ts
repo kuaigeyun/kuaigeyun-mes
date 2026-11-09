@@ -14,10 +14,11 @@ import { apiRequest } from '../../../services/api';
  */
 export enum DemandStatus {
   DRAFT = 'DRAFT',
+  SUBMITTED = 'SUBMITTED',
   PENDING_REVIEW = 'PENDING_REVIEW',
   AUDITED = 'AUDITED',
   REJECTED = 'REJECTED',
-  CONFIRMED = 'CONFIRMED'
+  CONFIRMED = 'CONFIRMED',
 }
 
 export enum ReviewStatus {
@@ -95,6 +96,12 @@ export interface Demand {
   capabilities?: {
     merge_computation?: { allowed: boolean; reason?: string | null };
     delete?: { allowed: boolean; reason?: string | null };
+    update?: { allowed: boolean; reason?: string | null };
+    submit?: { allowed: boolean; reason?: string | null };
+    submit_review?: { allowed: boolean; reason?: string | null };
+    withdraw_submit?: { allowed: boolean; reason?: string | null };
+    approve?: { allowed: boolean; reason?: string | null };
+    revoke_approval?: { allowed: boolean; reason?: string | null };
   };
 }
 
@@ -229,12 +236,34 @@ export async function updateDemand(id: number, data: Partial<Demand>): Promise<D
 }
 
 /**
- * 提交需求
+ * 提交需求（遗留业务路径；列表提交请用 commitDemand）
  */
 export async function submitDemand(id: number): Promise<Demand> {
   return apiRequest<Demand>(`/apps/kuaizhizao/demands/${id}/submit`, {
     method: 'POST',
   });
+}
+
+/** 草稿 → 已提交（不启审批） */
+export function commitDemand(id: number) {
+  return apiRequest(`/core/uni-audit/demand/${id}/submit`, { method: 'POST' });
+}
+
+/** 已提交 → 待审核 / 免审已确认 */
+export function submitDemandForReview(id: number) {
+  return apiRequest(`/core/uni-audit/demand/${id}/submit_review`, { method: 'POST' });
+}
+
+export function withdrawDemandSubmit(id: number) {
+  return apiRequest(`/core/uni-audit/demand/${id}/withdraw`, { method: 'POST' });
+}
+
+export function approveDemandAudit(id: number) {
+  return apiRequest(`/core/uni-audit/demand/${id}/approve`, { method: 'POST' });
+}
+
+export function revokeDemandApproval(id: number) {
+  return apiRequest(`/core/uni-audit/demand/${id}/revoke`, { method: 'POST' });
 }
 
 /**

@@ -66,4 +66,19 @@ export const salesInvoiceService = {
       `/apps/kuaizhizao/sales-invoices/from-receivable/${receivableId}/pull-preview`,
       { method: 'GET' },
     ),
+
+  commitSalesInvoice: (id: number) =>
+    apiRequest<SalesInvoice>(`/core/uni-audit/sales_invoice/${id}/submit`, { method: 'POST' }),
+
+  submitSalesInvoiceForReview: (id: number) =>
+    apiRequest<SalesInvoice>(`/core/uni-audit/sales_invoice/${id}/submit_review`, { method: 'POST' }),
+
+  withdrawSalesInvoice: (id: number) =>
+    apiRequest<SalesInvoice>(`/core/uni-audit/sales_invoice/${id}/withdraw`, { method: 'POST' }),
+
+  approveSalesInvoice: (id: number) =>
+    apiRequest<SalesInvoice>(`/core/uni-audit/sales_invoice/${id}/approve`, { method: 'POST' }),
+
+  revokeSalesInvoice: (id: number) =>
+    apiRequest<SalesInvoice>(`/core/uni-audit/sales_invoice/${id}/revoke`, { method: 'POST' }),
 };

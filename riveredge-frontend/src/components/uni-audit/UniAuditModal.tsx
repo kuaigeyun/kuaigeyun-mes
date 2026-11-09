@@ -53,6 +53,12 @@ import {
 } from '@ant-design/icons';
 
 import { getApprovalStatus, type ApprovalStatusResponse } from '../../services/approvalInstance';
+import { getEditableFields, type EditableFieldOption } from '../../services/approvalProcess';
+import {
+  AuditInlineEditableFields,
+  buildAuditDocumentUpdates,
+  resolveEditableFieldKeys,
+} from './auditInlineEditableFields';
 import { DOCUMENT_STATUS_SEMANTIC_COLOR } from '../../constants/documentStatusColors';
 import { MarkerTag, StatusTag } from '../../constants/statusBadges';
 import { resolveAuditFlowExecutePermission } from '../../utils/auditFlowViewerGate';
@@ -185,6 +191,9 @@ const NODE_STATUS_LABEL: Record<string, { color: string; text: string }> = {
 
   waiting: { color: DOCUMENT_STATUS_SEMANTIC_COLOR.muted, text: '待到达' },
 
+  /** 条件未走分支：从未进入，区别于空审批人「已跳过」、尚未轮到「待到达」 */
+  not_triggered: { color: DOCUMENT_STATUS_SEMANTIC_COLOR.muted, text: '未触发' },
+
   skipped: { color: DOCUMENT_STATUS_SEMANTIC_COLOR.pending, text: '已跳过' },
 
 };
@@ -213,6 +222,11 @@ function resolveNodeExecutionCardStyle(
       return {
         border: `1px solid ${token.colorWarningBorder}`,
         background: token.colorWarningBg,
+      };
+    case 'not_triggered':
+      return {
+        border: `1px solid ${token.colorBorderSecondary}`,
+        background: token.colorFillAlter,
       };
     case 'waiting':
     default:
@@ -430,20 +444,6 @@ function AuditHubDetailPanel({
 
 
   return (
-    <>
-      <style>{`
-        .uni-audit-hub-panel,
-        .uni-audit-hub-scroll {
-          scrollbar-width: none;
-          -ms-overflow-style: none;
-        }
-        .uni-audit-hub-panel::-webkit-scrollbar,
-        .uni-audit-hub-scroll::-webkit-scrollbar {
-          width: 0;
-          height: 0;
-          display: none;
-        }
-      `}</style>
     <Row
       className="uni-audit-hub-panel"
       gutter={16}
@@ -784,8 +784,6 @@ function AuditHubDetailPanel({
       </Col>
 
     </Row>
-    </>
-
   );
 
 }
@@ -848,6 +846,8 @@ export const UniAuditModal: React.FC<UniAuditModalProps> = ({
   const [rejectConfirmOpen, setRejectConfirmOpen] = useState(false);
   /** antd Modal 默认 zoom 动画期间父级有 transform；结束后再挂流程预览 */
   const [flowCanvasReady, setFlowCanvasReady] = useState(false);
+  const [editableCatalog, setEditableCatalog] = useState<EditableFieldOption[]>([]);
+  const [auditFieldValues, setAuditFieldValues] = useState<Record<string, unknown>>({});
 
   useEffect(() => {
     if (!open) setFlowCanvasReady(false);
@@ -1146,6 +1146,39 @@ export const UniAuditModal: React.FC<UniAuditModalProps> = ({
 
   }, [open, entityType, entityId, t]);
 
+  useEffect(() => {
+    if (!open || !entityType || !flowStatus?.can_edit_during_approval) {
+      setEditableCatalog([]);
+      setAuditFieldValues({});
+      return;
+    }
+    let cancelled = false;
+    getEditableFields(entityType)
+      .then((res) => {
+        if (cancelled) return;
+        const catalog = res.fields || [];
+        setEditableCatalog(catalog);
+        const keys = resolveEditableFieldKeys(flowStatus.editable_fields, catalog);
+        const next: Record<string, unknown> = {};
+        keys.forEach((k) => {
+          const meta = catalog.find((c) => c.field === k);
+          if (meta?.type === 'boolean') {
+            next[k] = false;
+          }
+        });
+        setAuditFieldValues(next);
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setEditableCatalog([]);
+          setAuditFieldValues({});
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [open, entityType, flowStatus?.can_edit_during_approval, flowStatus?.editable_fields]);
+
   const nodeDecision = flowStatus?.current_node_decision;
 
   useEffect(() => {
@@ -1183,12 +1216,21 @@ export const UniAuditModal: React.FC<UniAuditModalProps> = ({
   });
 
   const buildApprovePayload = (): Record<string, unknown> | undefined => {
-    if (!nodeDecision?.field || branchDecision === null) return undefined;
-    return {
-      instance_data_patch: {
+    const patch: Record<string, unknown> = {};
+    if (nodeDecision?.field && branchDecision !== null) {
+      patch.instance_data_patch = {
         [nodeDecision.field]: branchDecision,
-      },
-    };
+      };
+    }
+    const docUpdates = buildAuditDocumentUpdates(
+      editableCatalog,
+      flowStatus?.editable_fields,
+      auditFieldValues,
+    );
+    if (docUpdates) {
+      patch.document_updates = docUpdates;
+    }
+    return Object.keys(patch).length ? patch : undefined;
   };
 
   const openRejectConfirm = () => {
@@ -1212,7 +1254,12 @@ export const UniAuditModal: React.FC<UniAuditModalProps> = ({
 
     try {
 
-      const payload = action === 'reject' ? buildRejectPayload() : undefined;
+      const payload =
+        action === 'reject'
+          ? buildRejectPayload()
+          : action === 'approve'
+            ? buildApprovePayload()
+            : undefined;
       await onConfirm(reason.trim() || undefined, payload);
 
     } finally {
@@ -1407,13 +1454,20 @@ export const UniAuditModal: React.FC<UniAuditModalProps> = ({
         </div>
 
         <div
+          className="uni-audit-hub-actions"
           style={{
-            flex: '0 0 auto',
+            // 可填字段/分支决策变高时允许收缩并滚动，避免底栏被定高 body 裁死
+            flex: '0 1 auto',
+            minHeight: 0,
+            maxHeight: 'min(420px, 52%)',
+            overflowY: 'auto',
+            overflowX: 'hidden',
             marginTop: 12,
             paddingTop: 12,
             paddingBottom: 16,
             borderTop: '1px solid rgba(0, 0, 0, 0.06)',
             background: '#fff',
+            WebkitOverflowScrolling: 'touch',
           }}
         >
 
@@ -1433,6 +1487,15 @@ export const UniAuditModal: React.FC<UniAuditModalProps> = ({
 
           ) : null}
 
+          {flowStatus?.can_edit_during_approval && hasVisibleApprove ? (
+            <AuditInlineEditableFields
+              catalog={editableCatalog}
+              editableFields={flowStatus.editable_fields}
+              values={auditFieldValues}
+              onChange={setAuditFieldValues}
+            />
+          ) : null}
+
           {nodeDecision && hasVisibleApprove ? (
             <div
               style={{
@@ -1447,7 +1510,9 @@ export const UniAuditModal: React.FC<UniAuditModalProps> = ({
                 {nodeDecision.label}
               </Text>
               <Text type="secondary" style={{ display: 'block', marginBottom: 8, fontSize: 12 }}>
-                {t('components.uniAudit.branchDecisionHint')}
+                {typeof nodeDecision.defaultValue === 'number'
+                  ? t('components.uniAudit.branchDecisionDefaultHint')
+                  : t('components.uniAudit.branchDecisionHint')}
               </Text>
               <Radio.Group
                 value={branchDecision === null ? undefined : branchDecision}
@@ -1462,7 +1527,9 @@ export const UniAuditModal: React.FC<UniAuditModalProps> = ({
                     ]
                 ).map((b) => (
                   <Radio.Button key={b.index} value={b.index}>
-                    {b.label}
+                    {b.isDefault
+                      ? `${b.label}（${t('pages.approval.branchDefaultMark')}）`
+                      : b.label}
                   </Radio.Button>
                 ))}
               </Radio.Group>
@@ -1686,6 +1753,15 @@ export const UniAuditModal: React.FC<UniAuditModalProps> = ({
           <Typography.Text type="warning">{t('components.uniAudit.noPermission')}</Typography.Text>
 
         )}
+
+        {canExecute && action === 'approve' && flowStatus?.can_edit_during_approval ? (
+          <AuditInlineEditableFields
+            catalog={editableCatalog}
+            editableFields={flowStatus.editable_fields}
+            values={auditFieldValues}
+            onChange={setAuditFieldValues}
+          />
+        ) : null}
 
         {canExecute && action === 'reject' && (
           <>

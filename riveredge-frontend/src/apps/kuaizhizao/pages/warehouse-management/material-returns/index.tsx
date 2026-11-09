@@ -328,17 +328,6 @@ const MaterialReturnsPage: React.FC = () => {
     }
   };
 
-  const executeDelete = async (record: MaterialReturn) => {
-    try {
-          await warehouseApi.materialReturn.delete(record.id!.toString());
-          messageApi.success(t('common.deleteSuccess'));
-          invalidateMenuBadgeCounts();
-    actionRef.current?.reload();
-        } catch (error: any) {
-          messageApi.error(error.message || t('common.deleteFailed'));
-        }
-  };
-
   const listRowsRef = useRef<Map<string, MaterialReturn>>(new Map());
   const [selectedRowKeys, setSelectedRowKeys] = useState<React.Key[]>([]);
   const isMaterialReturnDeletable = (record: MaterialReturn) => record.status === '待归还' && !!record.id;
@@ -764,9 +753,6 @@ const MaterialReturnsPage: React.FC = () => {
                 {t('app.kuaizhizao.warehouseMaterialReturn.action.confirmInbound')}
               </Button>
             </ActionConfirmPopconfirm>,
-              <ActionConfirmPopconfirm title={t('app.kuaizhizao.warehouseMaterialReturn.confirm.deleteTitle')} description={t('app.kuaizhizao.warehouseMaterialReturn.confirm.deleteContent', { code: record.return_code })} onConfirm={() => executeDelete(record)}>
-              <Button {...rowActionKind('delete')} key="delete" onClick={(e) => e.stopPropagation()} />
-            </ActionConfirmPopconfirm>,
             );
           }
           return actions;
@@ -975,7 +961,7 @@ const MaterialReturnsPage: React.FC = () => {
           actionRef={actionRef}
           rowKey="id"
           columns={columns}
-          columnPersistenceId="apps.kuaizhizao.pages.warehouse-management.material-returns-width-v4"
+          columnPersistenceId="apps.kuaizhizao.pages.warehouse-management.material-returns-width-v5"
           showAdvancedSearch
           pinnedTabsField={WAREHOUSE_DOC_PINNED_STATUS_FIELD}
           skipFuzzyPinyinClientFilter
@@ -993,6 +979,7 @@ const MaterialReturnsPage: React.FC = () => {
           selectedRowKeys={selectedRowKeys}
           onRowSelectionChange={setSelectedRowKeys}
           showDeleteButton
+          deleteButtonText={t('common.delete')}
           rowSelectionGetCheckboxProps={(record) => ({
             disabled: !isMaterialReturnDeletable(record) && !isMaterialReturnPrintable(record),
           })}

@@ -495,24 +495,12 @@ const SystemDocumentsPage: React.FC = () => {
                   }}
                 />
               ) : null,
-              canDelete && row.status !== 'effective' ? (
-                <Button
-                  key="delete"
-                  {...rowActionKind('delete')}
-                  onClick={async () => {
-                    await qualityQmsApi.systemDocuments.delete(row.id);
-                    messageApi.success(t('common.deleteSuccess'));
-                    actionRef.current?.reload();
-                  }}
-                />
-              ) : null,
             ],
           },
         ],
         GLOBAL_DOC_LIST_FIELD_RANK,
       );
   }, [
-      canDelete,
       canObsolete,
       canPublish,
       canSubmit,
@@ -597,6 +585,7 @@ const SystemDocumentsPage: React.FC = () => {
           }
           enableRowSelection={canDelete}
           showDeleteButton={canDelete}
+          deleteButtonText={t('common.delete')}
           onTableDataChange={(rows) => {
             tableRowsRef.current = rows;
           }}

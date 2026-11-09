@@ -450,6 +450,8 @@ class EquipmentFaultService:
         if repair and repair.arrival_at:
             raise ValidationError("本故障已完成到场签到")
 
+        if not operator or not operator.id:
+            raise ValidationError("须登录后再到场签到")
         if not repair:
             create_data = EquipmentRepairCreate(
                 equipment_uuid=fault.equipment_uuid,
@@ -457,7 +459,7 @@ class EquipmentFaultService:
                 repair_date=now,
                 repair_type=(data.repair_type or "现场维修").strip() or "现场维修",
                 repair_description=fault.fault_description or "到场签到",
-                repairer_id=operator.id if operator else None,
+                repairer_id=int(operator.id),
                 repairer_name=operator_name or None,
                 status="进行中",
             )
@@ -763,53 +765,19 @@ class EquipmentRepairService:
                 if not equipment_fault:
                     raise ValidationError(f"设备故障记录不存在: {data.equipment_fault_uuid}")
 
-            # 同一故障只保留一张进行中维修单：登记到场已建单后再点「创建维修」时复用并保留到场签到
             if equipment_fault:
                 existing = await _find_open_repair_for_fault(
                     tenant_id,
                     fault_id=equipment_fault.id,
                     fault_uuid=equipment_fault.uuid,
                 )
-                if existing:
-                    payload = data.model_dump(
-                        exclude_none=True,
-                        exclude={"equipment_uuid", "equipment_fault_uuid", "repair_no", "status"},
+                if existing and existing.status == "进行中":
+                    raise ValidationError(
+                        "该故障已有进行中的维修单，请通过转派更换主维修人，勿重复指派"
                     )
-                    for key, value in payload.items():
-                        setattr(existing, key, value)
-                    existing.equipment_id = equipment.id
-                    existing.equipment_uuid = equipment.uuid
-                    existing.equipment_name = equipment.name
-                    existing.equipment_fault_id = equipment_fault.id
-                    existing.equipment_fault_uuid = equipment_fault.uuid
-                    actor = None
-                    if created_by is not None:
-                        actor = await User.filter(id=created_by).first()
-                        apply_update_audit(existing, actor)
-                    await existing.save()
-                    await _bootstrap_repair_participation(
-                        tenant_id,
-                        existing,
-                        user_id=existing.repairer_id or data.repairer_id or created_by,
-                        user_name=existing.repairer_name or data.repairer_name,
-                        actor=actor,
-                    )
-                    await EquipmentRepairService._sync_linked_fault_status(
-                        tenant_id=tenant_id,
-                        equipment_fault=equipment_fault,
-                        repair_status=existing.status,
-                    )
-                    await sync_equipment_status_from_faults(tenant_id, equipment.id)
-                    if data.repair_parts:
-                        await SparePartService().apply_parts_usage(
-                            tenant_id,
-                            data.repair_parts,
-                            rel_type="equipment_repair",
-                            rel_id=existing.id,
-                            operator_id=data.repairer_id or created_by,
-                            operator_name=data.repairer_name,
-                        )
-                    return existing
+
+            _, repairer_name = await _resolve_user_display(tenant_id, int(data.repairer_id))
+            data.repairer_name = repairer_name
             
             # 如果没有提供维修记录编号，自动生成
             if not data.repair_no:
@@ -923,6 +891,7 @@ class EquipmentRepairService:
         repair_end_date: Optional[str] = None,
         created_start_date: Optional[str] = None,
         created_end_date: Optional[str] = None,
+        mine_user_id: Optional[int] = None,
     ) -> tuple[List[EquipmentRepair], int]:
         """
         获取设备维修记录列表
@@ -951,6 +920,23 @@ class EquipmentRepairService:
             query = query.filter(equipment_fault_uuid=equipment_fault_uuid)
         if status:
             query = query.filter(status=status)
+
+        if mine_user_id is not None:
+            participant_repair_ids = await EquipmentRepairParticipant.filter(
+                tenant_id=tenant_id,
+                user_id=mine_user_id,
+                status=_PART_ACTIVE,
+                deleted_at__isnull=True,
+            ).values_list("repair_id", flat=True)
+            participant_ids = list(participant_repair_ids)
+            from tortoise.expressions import Q
+
+            if participant_ids:
+                query = query.filter(
+                    Q(repairer_id=mine_user_id) | Q(id__in=participant_ids)
+                )
+            else:
+                query = query.filter(repairer_id=mine_user_id)
 
         from apps.kuaizhizao.services.equipment_list_core import (
             EQUIPMENT_REPAIR_SORTABLE_FIELDS,

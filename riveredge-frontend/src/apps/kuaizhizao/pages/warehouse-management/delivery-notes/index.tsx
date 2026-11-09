@@ -58,8 +58,7 @@ import { UniMaterialBatchPicker } from '../../../../../components/uni-material-b
 import type { Material } from '../../../../master-data/types/material';
 import { buildKuaizhizaoPullCreateMenuItems, resolveKuaizhizaoDocumentAction } from '../../../constants/documentActionRegistry';
 import DocumentAttachmentsField from '../../../components/DocumentAttachmentsField';
-import { DocumentLineUnitSelect } from '../../../../../components/quantity-with-unit';
-import { DocumentLineDualQuantityFormCell } from '../../../../../components/quantity-with-unit/documentLineDualQuantityColumn';
+import { buildDocumentLineDualQuantityPairColumns } from '../../../../../components/quantity-with-unit';
 import { pickDocumentLineDualQuantityFields } from '../../../../../utils/materialDualQuantity';
 import { resolveMaterialScenarioUnit } from '../../../../../utils/materialScenarioUnit';
 import { mapAttachmentsToUploadList, normalizeDocumentAttachments } from '../../../utils/documentAttachments';
@@ -429,12 +428,7 @@ const DeliveryNotesPage: React.FC = () => {
           <Space>
             <Button {...rowActionKind('read')} onClick={() => handleDetail(record)} />
             {record.status === '待发送' && (
-              <>
-                <Button {...rowActionKind('update')} onClick={() => handleEdit(record)} />
-                <ActionConfirmPopconfirm title={t('app.kuaizhizao.deliveryNote.msg.deleteTitle')} description={t('app.kuaizhizao.deliveryNote.msg.deleteContent', { code: record.notice_code })} onConfirm={() => executeDelete(record)}>
-              <Button {...rowActionKind('delete')} onClick={(e) => e.stopPropagation()} />
-            </ActionConfirmPopconfirm>
-              </>
+              <Button {...rowActionKind('update')} onClick={() => handleEdit(record)} />
             )}
             {moreItems.length > 0 && (
               <Dropdown menu={{ items: moreItems }} trigger={['click']}>
@@ -525,17 +519,6 @@ const DeliveryNotesPage: React.FC = () => {
       content: t('app.kuaizhizao.deliveryNote.msg.sendContent', { code: record.notice_code }),
       onOk: () => executeSend(record),
     });
-  };
-
-  const executeDelete = async (record: DeliveryNotice) => {
-    try {
-          await deliveryNoticeApi.delete(record.id!.toString());
-          messageApi.success(t('common.deleteSuccess'));
-          invalidateMenuBadgeCounts();
-    actionRef.current?.reload();
-        } catch (error: any) {
-          messageApi.error(error.message || t('common.deleteFailed'));
-        }
   };
 
   const handleBatchDelete = async (keys: React.Key[]) => {
@@ -1184,63 +1167,16 @@ const DeliveryNotesPage: React.FC = () => {
                     </AntForm.Item>
                   ),
                 },
-                {
-                  title: t('common.unit'),
-                  dataIndex: 'material_unit',
-                  width: 80,
-                  render: (_: any, __: any, index: number) => (
-                    <AntForm.Item noStyle shouldUpdate={(prev: any, curr: any) => prev?.items?.[index]?.material_id !== curr?.items?.[index]?.material_id}>
-                      {({ getFieldValue }: any) => {
-                        const materialId = getFieldValue(['items', index, 'material_id']);
-                        if (!activeFormRef.current) return null;
-                        return (
-                          <AntForm.Item name={[index, 'material_unit']} style={{ margin: 0 }}>
-                            <DocumentLineUnitSelect
-                              form={activeFormRef.current}
-                              listName="items"
-                              rowIndex={index}
-                              fields={{ quantity: 'notice_quantity', unit: 'material_unit' }}
-                              materialId={materialId}
-                              size="small"
-                              noStyle
-                            />
-                          </AntForm.Item>
-                        );
-                      }}
-                    </AntForm.Item>
-                  ),
-                },
-                {
-                  title: t('common.quantity'),
-                  dataIndex: 'notice_quantity',
-                  width: 180,
-                  align: 'right' as const,
-                  render: (_: any, __: any, index: number) => (
-                    <AntForm.Item
-                      noStyle
-                      shouldUpdate={(prev: any, curr: any) =>
-                        prev?.items?.[index]?.material_id !== curr?.items?.[index]?.material_id
-                      }
-                    >
-                      {({ getFieldValue }: any) => {
-                        const materialId = getFieldValue(['items', index, 'material_id']);
-                        if (!activeFormRef.current) return null;
-                        return (
-                          <DocumentLineDualQuantityFormCell
-                            form={activeFormRef.current}
-                            listName="items"
-                            rowIndex={index}
-                            quantityField="notice_quantity"
-                            unitField="material_unit"
-                            scenario="sale"
-                            quantityPrecision={quantityDecimals}
-                            materialId={materialId}
-                          />
-                        );
-                      }}
-                    </AntForm.Item>
-                  ),
-                },
+                ...buildDocumentLineDualQuantityPairColumns({
+                  t,
+                  getForm: () => activeFormRef.current,
+                  quantityField: 'notice_quantity',
+                  unitField: 'material_unit',
+                  scenario: 'sale',
+                  quantityPrecision: quantityDecimals,
+                  width: 168,
+                  columnSpread: { align: 'right' as const },
+                }),
                 {
                   title: t('app.kuaizhizao.warehouseOutbound.field.unitPrice'),
                   dataIndex: 'unit_price',
@@ -1314,7 +1250,7 @@ const DeliveryNotesPage: React.FC = () => {
       <ListPageTemplate>
         <UniTable
           headerTitle={t('app.kuaizhizao.deliveryNote.title')}
-          columnPersistenceId="apps.kuaizhizao.pages.warehouse-management.delivery-notes-width-v3"
+          columnPersistenceId="apps.kuaizhizao.pages.warehouse-management.delivery-notes-width-v4"
           actionRef={actionRef}
           rowKey="id"
           columns={columns}
@@ -1365,6 +1301,7 @@ const DeliveryNotesPage: React.FC = () => {
           selectedRowKeys={selectedRowKeys}
           onRowSelectionChange={setSelectedRowKeys}
           showDeleteButton
+          deleteButtonText={t('common.delete')}
           onDelete={handleBatchDelete}
           deleteConfirmTitle={(count) => t('app.kuaizhizao.deliveryNote.msg.deleteConfirm', { count })}
           showImportButton={false}

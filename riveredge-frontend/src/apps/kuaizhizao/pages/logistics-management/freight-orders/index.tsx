@@ -586,6 +586,7 @@ const FreightOrdersPage: React.FC = () => {
         onCreate={pullFromSourceQuery.openModal}
         enableRowSelection={perms.canDelete}
         showDeleteButton={perms.canDelete}
+        deleteButtonText={t('common.delete')}
         onDelete={async (keys) => {
           await Promise.all(keys.map((key) => deleteFreightOrder(Number(key))));
     messageApi.success(t('common.batchDeleteSuccess', { count: keys.length }));

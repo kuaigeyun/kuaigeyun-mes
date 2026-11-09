@@ -85,6 +85,12 @@ export async function getConditionFields(entityType: string): Promise<{ fields: 
   return apiRequest(`/core/approval-processes/condition-fields`, { params: { entity_type: entityType } });
 }
 
+export type EditableFieldOption = { field: string; label: string; type: string };
+
+export async function getEditableFields(entityType: string): Promise<{ fields: EditableFieldOption[] }> {
+  return apiRequest(`/core/approval-processes/editable-fields`, { params: { entity_type: entityType } });
+}
+
 /**
  * 更新审批流程
  */

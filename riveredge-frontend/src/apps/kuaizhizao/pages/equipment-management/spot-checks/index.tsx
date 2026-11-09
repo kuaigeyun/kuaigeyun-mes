@@ -22,7 +22,6 @@ import dayjs from 'dayjs';
 import { UniTable } from '../../../../../components/uni-table';
 import { ListPageTemplate, FormModalGridBlock, FormModalTemplate, MODAL_CONFIG } from '../../../../../components/layout-templates';
 import { rowActionKind } from '../../../../../components/uni-action';
-import { ActionConfirmPopconfirm } from '../../../../../components/action-confirm';
 import { useResourcePermissions } from '../../../../../hooks/useResourcePermissions';
 import { useNewShortcut } from '../../../../../hooks/useNewShortcut';
 import { withSingleNewShortcutHint } from '../../../../../utils/globalNewShortcut';
@@ -57,6 +56,7 @@ import {
   buildSpotCheckImportTemplate,
   runSpotCheckExcelImport,
 } from './spotCheckExcelImport';
+import { MEASURING_INSTRUMENT_NATURE } from '../measuring-instruments/measuringInstrumentConstants';
 const P = 'app.kuaizhizao.equipmentOps.spotCheck';
 const RESOURCE = 'kuaizhizao:equipment-spot-check';
 
@@ -129,6 +129,7 @@ const SpotChecksPage: React.FC = () => {
   const createDeepLinkHandledRef = useRef(false);
   const schemeDomain = (searchParams.get('domain') || '').trim().toLowerCase() || undefined;
   const urlSchemeId = Number(searchParams.get('scheme_id') || 0) || undefined;
+  const urlEquipmentId = Number(searchParams.get('equipment_id') || 0) || undefined;
   const formRef = useRef<any>(null);
   const [modalVisible, setModalVisible] = useState(false);
   const [isEdit, setIsEdit] = useState(false);
@@ -206,10 +207,15 @@ const SpotChecksPage: React.FC = () => {
     ]);
     const equipmentItems = eqRes.items ?? [];
     setEquipmentOptions(
-      equipmentItems.map((eq: { id: number; code: string; name: string }) => ({
-        label: `${eq.code} - ${eq.name}`,
-        value: eq.id,
-      })),
+      equipmentItems.map(
+        (eq: { id: number; code: string; name: string; equipment_nature?: string }) => ({
+          label:
+            eq.equipment_nature === MEASURING_INSTRUMENT_NATURE
+              ? `${eq.code} - ${eq.name}（计量器具）`
+              : `${eq.code} - ${eq.name}`,
+          value: eq.id,
+        }),
+      ),
     );
     setEquipmentUuidById(
       Object.fromEntries(
@@ -324,12 +330,33 @@ const SpotChecksPage: React.FC = () => {
     setPreviewLines([]);
     setCaptureMode('A');
     setHeaderAttachments([]);
+    const initialEquipmentId = urlEquipmentId;
     setFormInitialValues({
       check_date: dayjs(),
       ...(urlSchemeId ? { scheme_id: urlSchemeId } : {}),
+      ...(initialEquipmentId ? { equipment_id: initialEquipmentId } : {}),
     });
     setModalVisible(true);
-    void loadOptions();
+    void (async () => {
+      await loadOptions();
+      if (!initialEquipmentId) return;
+      let schemeId = urlSchemeId;
+      if (!schemeId) {
+        try {
+          const bindings = await schemeBindingsApi.list({
+            equipment_id: initialEquipmentId,
+            scheme_type: 'spot_check',
+          });
+          if (bindings.length === 1) {
+            schemeId = bindings[0].scheme_id;
+            formRef.current?.setFieldsValue({ scheme_id: schemeId });
+          }
+        } catch {
+          // 预填方案失败时仍保留设备，由用户手动选择
+        }
+      }
+      void handlePreview(initialEquipmentId, schemeId);
+    })();
   };
   useNewShortcut(handleCreate);
 
@@ -880,18 +907,6 @@ const SpotChecksPage: React.FC = () => {
                   {t(`${P}.action.reject`)}
                 </Button>
               ) : null}
-              {perms.canDelete && editable ? (
-                <ActionConfirmPopconfirm
-                  title={t('common.deleteTitle')}
-                  onConfirm={() => {
-                    if (record.id != null) void handleDelete([record.id]);
-                  }}
-                >
-                  <Button {...rowActionKind('delete')} danger onClick={(e) => e.stopPropagation()}>
-                    {t('common.delete')}
-                  </Button>
-                </ActionConfirmPopconfirm>
-              ) : null}
             </>
           );
         },
@@ -956,6 +971,7 @@ const SpotChecksPage: React.FC = () => {
             }
           }}
           showDeleteButton={perms.canDelete}
+          deleteButtonText={t('common.delete')}
           deleteConfirmTitle={t('common.batchDeleteTitle')}
           deleteConfirmDescription={(count) => t('common.batchDeleteContent', { count: count })}
           

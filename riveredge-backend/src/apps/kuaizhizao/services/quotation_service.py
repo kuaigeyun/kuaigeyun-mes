@@ -33,7 +33,13 @@ from apps.kuaizhizao.schemas.quotation import (
 )
 from apps.kuaizhizao.schemas.sales_order import SalesOrderCreate, SalesOrderItemCreate
 from apps.kuaizhizao.utils.gift_line_helper import validate_gift_line_rules
-from apps.kuaizhizao.constants import DemandStatus, ReviewStatus, LEGACY_PENDING_VALUES
+from apps.kuaizhizao.constants import (
+    DemandStatus,
+    DocumentStatus,
+    ReviewStatus,
+    LEGACY_PENDING_VALUES,
+    is_submitted_status,
+)
 from apps.kuaizhizao.services.document_lifecycle_service import _is_approved
 from apps.kuaizhizao.services.document_action_policy import (
     assert_quotation_capability,
@@ -806,13 +812,77 @@ class QuotationService:
             ).order_by("id")
             return self._quotation_to_response(quotation, items=items)
 
+    async def commit_quotation(
+        self,
+        tenant_id: int,
+        quotation_id: int,
+        submitted_by: int,
+    ) -> QuotationResponse:
+        """草稿或已驳回 → 已提交。业务状态保持草稿，不启动审批、不进入已发送。"""
+        quotation = await Quotation.get_or_none(
+            tenant_id=tenant_id, id=quotation_id, deleted_at__isnull=True
+        )
+        if not quotation:
+            raise NotFoundError(f"报价单不存在: {quotation_id}")
+        if is_submitted_status(str(quotation.review_status or "")):
+            return await self.get_quotation_by_id(
+                tenant_id, quotation_id, include_items=True
+            )
+        await self._assert_quotation_capability(tenant_id, quotation, "submit")
+        from apps.common.base_service import AppBaseService
+
+        op_name = await AppBaseService().get_user_name(submitted_by)
+        patch: Dict[str, Any] = {
+            "review_status": DocumentStatus.SUBMITTED.value,
+            "reviewer_id": None,
+            "reviewer_name": None,
+            "review_time": None,
+            "review_remarks": None,
+            "updated_by": submitted_by,
+        }
+        if quotation.status in ("已拒绝", "rejected"):
+            patch["status"] = "草稿"
+        async with in_transaction():
+            await Quotation.filter(tenant_id=tenant_id, id=quotation_id).update(**patch)
+            await self._log_quotation_state_transition(
+                tenant_id,
+                quotation_id,
+                str(quotation.status or "草稿"),
+                "已提交",
+                submitted_by,
+                op_name,
+                "提交",
+            )
+        return await self.get_quotation_by_id(
+            tenant_id, quotation_id, include_items=True
+        )
+
+    async def submit_quotation_for_review(
+        self,
+        tenant_id: int,
+        quotation_id: int,
+        submitted_by: int,
+    ) -> QuotationResponse:
+        """已提交 → 待审核（已发送），或未开审核时直接已发送+已通过。"""
+        quotation = await Quotation.get_or_none(
+            tenant_id=tenant_id, id=quotation_id, deleted_at__isnull=True
+        )
+        if not quotation:
+            raise NotFoundError(f"报价单不存在: {quotation_id}")
+        if not is_submitted_status(str(quotation.review_status or "")):
+            raise BusinessLogicError("请先提交报价单，再提交审核")
+        await self._submit_quotation_with_audit(tenant_id, quotation_id, submitted_by)
+        return await self.get_quotation_by_id(
+            tenant_id, quotation_id, include_items=True
+        )
+
     async def submit_quotation(
         self,
         tenant_id: int,
         quotation_id: int,
         submitted_by: int,
     ) -> QuotationResponse:
-        """提交报价单（草稿 → 已发送）；是否自动通过审核由业务蓝图 quotation.auditRequired 决定。"""
+        """内部一次性提交审核（草稿直进已发送）。页面提交走 commit_quotation。"""
         quotation = await Quotation.get_or_none(
             tenant_id=tenant_id, id=quotation_id, deleted_at__isnull=True
         )
@@ -830,7 +900,7 @@ class QuotationService:
         quotation_id: int,
         withdrawn_by: int,
     ) -> QuotationResponse:
-        """撤回已提交的报价单：已发送 + 待审核 → 草稿（与销售订单撤回语义一致）"""
+        """已提交撤销为草稿审核态；待审核撤回为已提交。业务状态回草稿。"""
         quotation = await Quotation.get_or_none(
             tenant_id=tenant_id, id=quotation_id, deleted_at__isnull=True
         )
@@ -840,18 +910,46 @@ class QuotationService:
         from apps.common.base_service import AppBaseService
 
         op_name = await AppBaseService().get_user_name(withdrawn_by)
+        if is_submitted_status(str(quotation.review_status or "")):
+            async with in_transaction():
+                await Quotation.filter(tenant_id=tenant_id, id=quotation_id).update(
+                    status="草稿",
+                    review_status="",
+                    reviewer_id=None,
+                    reviewer_name=None,
+                    review_time=None,
+                    review_remarks=None,
+                    updated_by=withdrawn_by,
+                )
+                await self._log_quotation_state_transition(
+                    tenant_id,
+                    quotation_id,
+                    "已提交",
+                    "草稿",
+                    withdrawn_by,
+                    op_name,
+                    "撤销提交",
+                )
+            return await self.get_quotation_by_id(
+                tenant_id, quotation_id, include_items=True
+            )
+
         async with in_transaction():
             from core.services.approval.approval_instance_service import ApprovalInstanceService
 
-            await ApprovalInstanceService.cancel_approval(
-                tenant_id=tenant_id,
-                entity_type="quotation",
-                entity_id=quotation_id,
-                operator_id=withdrawn_by,
-            )
+            try:
+                await ApprovalInstanceService.cancel_approval(
+                    tenant_id=tenant_id,
+                    entity_type="quotation",
+                    entity_id=quotation_id,
+                    operator_id=withdrawn_by,
+                )
+            except Exception as e:
+                logger.exception("取消报价单审批流程失败 quotation_id={}: {}", quotation_id, e)
+                raise BusinessLogicError("撤回失败：无法取消审批流程，请重试") from e
             await Quotation.filter(tenant_id=tenant_id, id=quotation_id).update(
                 status="草稿",
-                review_status="",
+                review_status=DocumentStatus.SUBMITTED.value,
                 reviewer_id=None,
                 reviewer_name=None,
                 review_time=None,
@@ -861,11 +959,11 @@ class QuotationService:
             await self._log_quotation_state_transition(
                 tenant_id,
                 quotation_id,
-                "已发送",
-                "草稿",
+                "待审核",
+                "已提交",
                 withdrawn_by,
                 op_name,
-                "撤回提交",
+                "撤回审核",
             )
         return await self.get_quotation_by_id(
             tenant_id, quotation_id, include_items=True
@@ -1821,13 +1919,12 @@ class QuotationService:
                 user=current_user,
                 resource="kuaizhizao:quotation",
             )
-        rs = (quotation.review_status or "").strip()
-        is_draft = quotation.status == "草稿"
-        is_pending_audit = quotation.status == "已发送" and (
-            rs in LEGACY_PENDING_VALUES or rs == ""
-        )
         await self._assert_quotation_capability(tenant_id, quotation, "update")
-        if not is_draft and not is_pending_audit:
+        is_draft_editable = quotation.status == "草稿" and not is_submitted_status(
+            str(quotation.review_status or "")
+        )
+        is_rejected = quotation.status in ("已拒绝", "rejected")
+        if not is_draft_editable and not is_rejected:
             if approval_edit_context:
                 pass
             else:
@@ -1838,7 +1935,7 @@ class QuotationService:
                 )
                 if not edit_ctx:
                     raise BusinessLogicError(
-                        f"只能更新草稿或待审核中的报价单，当前状态: {quotation.status}"
+                        f"只能更新草稿状态的报价单，当前状态: {quotation.status}"
                     )
 
         if approval_edit_context:

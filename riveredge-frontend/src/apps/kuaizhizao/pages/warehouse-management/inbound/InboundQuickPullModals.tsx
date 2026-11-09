@@ -783,8 +783,7 @@ const InboundQuickPullModals = forwardRef<InboundQuickPullModalsRef, InboundQuic
           width: 150,
           ellipsis: true,
           sorter: (a: PullPurchaseOrderCandidate, b: PullPurchaseOrderCandidate) =>
-            String(b.order_code || '').localeCompare(String(a.order_code || '')),
-          defaultSortOrder: 'descend' as const,
+            String(a.order_code || '').localeCompare(String(b.order_code || '')),
         },
         {
           title: t('app.kuaizhizao.warehouseInbound.col.supplier'),
@@ -796,10 +795,15 @@ const InboundQuickPullModals = forwardRef<InboundQuickPullModalsRef, InboundQuic
           title: t('components.uniPullQuery.documentDateColumn'),
           dataIndex: 'document_date',
           width: 112,
-          sorter: (a: PullPurchaseOrderCandidate, b: PullPurchaseOrderCandidate) =>
-            String(a.document_date || a.order_date || '').localeCompare(
+          // 默认：单据日期倒序优先，同日再按单号倒序
+          sorter: (a: PullPurchaseOrderCandidate, b: PullPurchaseOrderCandidate) => {
+            const dateCmp = String(a.document_date || a.order_date || '').localeCompare(
               String(b.document_date || b.order_date || ''),
-            ),
+            );
+            if (dateCmp !== 0) return dateCmp;
+            return String(a.order_code || '').localeCompare(String(b.order_code || ''));
+          },
+          defaultSortOrder: 'descend' as const,
           render: (_: unknown, record: PullPurchaseOrderCandidate) => {
             const raw = record.document_date || record.order_date;
             return raw ? formatBusinessDateOnly(String(raw)) : '-';

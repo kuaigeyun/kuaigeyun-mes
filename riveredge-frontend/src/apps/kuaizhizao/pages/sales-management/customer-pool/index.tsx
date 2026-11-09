@@ -1396,6 +1396,7 @@ const CustomerPoolPage: React.FC = () => {
             }
           }}
           showDeleteButton={canDeleteCustomer}
+          deleteButtonText={t('common.delete')}
           onDelete={handleBatchDelete}
           deleteConfirmTitle={(count) => t('app.kuaizhizao.customerPool.confirmBatchDeleteCustomers', { count })}
           toolBarActionsAfterDelete={[

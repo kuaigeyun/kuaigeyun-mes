@@ -35,6 +35,7 @@ from apps.master_data.services.master_data_list_core import (
     apply_master_crud_list_filters,
     resolve_master_crud_order_clause,
 )
+from core.utils.search_utils import is_pinyin_keyword, page_queryset_by_keyword
 
 _CUSTOMER_SUPPLIER_KEYWORD_FIELDS = [
     "code",
@@ -620,9 +621,11 @@ class SupplyChainService:
         if salesman_id is not None:
             query = query.filter(salesman_id=salesman_id)
 
+        keyword_text = (keyword or "").strip()
+        use_pinyin = is_pinyin_keyword(keyword_text)
         query, order_expr = apply_master_crud_list_filters(
             query,
-            keyword=keyword,
+            keyword=None if use_pinyin else keyword,
             code=code,
             name=name,
             keyword_fields=_CUSTOMER_SUPPLIER_KEYWORD_FIELDS,
@@ -645,9 +648,18 @@ class SupplyChainService:
                 resource=scope_key,
             )
 
-        total = await query.count()
-
-        customers = await query.offset(skip).limit(limit).order_by(order_expr).all()
+        if use_pinyin:
+            customers, total = await page_queryset_by_keyword(
+                query,
+                keyword=keyword_text,
+                fields=_CUSTOMER_SUPPLIER_KEYWORD_FIELDS,
+                offset=skip,
+                page_size=limit,
+                order_by=(order_expr,),
+            )
+        else:
+            total = await query.count()
+            customers = await query.offset(skip).limit(limit).order_by(order_expr).all()
 
         return [_to_customer_response(c) for c in customers], total
     
@@ -994,9 +1006,11 @@ class SupplyChainService:
         if qualification_status is not None and str(qualification_status).strip():
             query = query.filter(qualification_status=str(qualification_status).strip().lower())
 
+        keyword_text = (keyword or "").strip()
+        use_pinyin = is_pinyin_keyword(keyword_text)
         query, order_expr = apply_master_crud_list_filters(
             query,
-            keyword=keyword,
+            keyword=None if use_pinyin else keyword,
             code=code,
             name=name,
             keyword_fields=_CUSTOMER_SUPPLIER_KEYWORD_FIELDS,
@@ -1017,9 +1031,18 @@ class SupplyChainService:
                 resource=RESOURCE_SUPPLIER,
             )
 
-        total = await query.count()
-
-        suppliers = await query.offset(skip).limit(limit).order_by(order_expr).all()
+        if use_pinyin:
+            suppliers, total = await page_queryset_by_keyword(
+                query,
+                keyword=keyword_text,
+                fields=_CUSTOMER_SUPPLIER_KEYWORD_FIELDS,
+                offset=skip,
+                page_size=limit,
+                order_by=(order_expr,),
+            )
+        else:
+            total = await query.count()
+            suppliers = await query.offset(skip).limit(limit).order_by(order_expr).all()
 
         return [_to_supplier_response(s) for s in suppliers], total
     

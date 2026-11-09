@@ -678,17 +678,6 @@ const CustomerMaterialRegistrationPage: React.FC = () => {
     actionRef.current?.reload();
   };
 
-  const handleDelete = async (record: CustomerMaterialRegistration) => {
-    try {
-      await customerMaterialRegistrationApi.delete(record.id!.toString());
-      messageApi.success(t('common.deleteSuccess'));
-      invalidateMenuBadgeCounts();
-      actionRef.current?.reload();
-    } catch (error: any) {
-      messageApi.error(error?.message || t('common.operationFailed'));
-    }
-  };
-
   const listRowsRef = useRef<Map<string, CustomerMaterialRegistration>>(new Map());
   const isCustomerMaterialDeletable = (record: CustomerMaterialRegistration) =>
     !!record.id && record.capabilities?.delete?.allowed === true;
@@ -871,11 +860,6 @@ const CustomerMaterialRegistrationPage: React.FC = () => {
               <Button {...rowActionKind('revoke')} {...rowActionLabelKeep()}>
                 {t('app.kuaizhizao.customerMaterialRegistration.withdraw')}
               </Button>
-            </Popconfirm>
-          )}
-          {record.capabilities?.delete?.allowed && resourcePerms.canDelete && (
-            <Popconfirm title={t('app.kuaizhizao.customerMaterialRegistration.deleteConfirmOne')} onConfirm={() => handleDelete(record)}>
-              <Button {...rowActionKind('delete')} />
             </Popconfirm>
           )}
         </Space>
@@ -1141,7 +1125,7 @@ const CustomerMaterialRegistrationPage: React.FC = () => {
         actionRef={actionRef}
         rowKey="id"
         columns={columns}
-        columnPersistenceId="apps.kuaizhizao.pages.warehouse-management.customer-material-registration-width-v3"
+        columnPersistenceId="apps.kuaizhizao.pages.warehouse-management.customer-material-registration-width-v4"
         viewTypes={['table', 'help']}
           helpViewConfig={buildListPageHelpViewConfig('kuaizhizao.customerMaterialRegistration')}
         showAdvancedSearch
@@ -1159,6 +1143,7 @@ const CustomerMaterialRegistrationPage: React.FC = () => {
         }}
         enableRowSelection={resourcePerms.canDelete}
         showDeleteButton={resourcePerms.canDelete}
+        deleteButtonText={t('common.delete')}
         rowSelectionGetCheckboxProps={(record) => ({
           disabled: !isCustomerMaterialDeletable(record),
         })}

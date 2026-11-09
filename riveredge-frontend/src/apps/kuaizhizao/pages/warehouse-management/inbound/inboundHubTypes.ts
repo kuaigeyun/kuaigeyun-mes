@@ -102,6 +102,11 @@ export interface InboundHubOrder {
     print?: { allowed?: boolean; reason?: string };
     delete?: { allowed?: boolean; reason?: string };
     update?: { allowed?: boolean; reason?: string };
+    submit?: { allowed?: boolean; reason?: string };
+    submit_review?: { allowed?: boolean; reason?: string };
+    withdraw_submit?: { allowed?: boolean; reason?: string };
+    approve?: { allowed?: boolean; reason?: string };
+    revoke_approval?: { allowed?: boolean; reason?: string };
     push_payment_application?: { allowed?: boolean; reason?: string };
     push_purchase_return?: { allowed?: boolean; reason?: string };
   };

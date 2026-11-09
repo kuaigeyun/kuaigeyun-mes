@@ -41,7 +41,7 @@ import {
 import { UniDropdown } from '../../../../../components/uni-dropdown';
 import { lineLocationSelectionRequired } from '../../../../../components/uni-wh-dropdown';
 import { getDataDictionaryList, getDictionaryItemList } from '../../../../../services/dataDictionary';
-import { CheckCircleOutlined, CloseCircleOutlined, DeleteOutlined, EyeOutlined, PrinterOutlined, RollbackOutlined } from '@ant-design/icons';
+import { CheckCircleOutlined, CloseCircleOutlined, EyeOutlined, PrinterOutlined, RollbackOutlined } from '@ant-design/icons';
 import { UniTable, type UniTableRequestMeta} from '../../../../../components/uni-table';
 import {
   PurchaseInboundLineLocationCell,
@@ -976,17 +976,6 @@ const FinishedGoodsInspectionPage: React.FC = () => {
 
   const inspectionCustomFieldColumns = generateInspectionCustomFieldColumns();
 
-  const executeDeleteRow = useCallback(async (record: FinishedGoodsInspection) => {
-    await qualityApi.finishedGoodsInspection.delete(String(record.id));
-          messageApi.success(t('app.kuaizhizao.quality.common.messages.deleteSuccess', { count: 1 }));
-          if (inspectionDetail?.id === record.id) {
-            setDetailDrawerVisible(false);
-            setInspectionDetail(null);
-          }
-          invalidateStats();
-    actionRef.current?.reload();
-  }, [inspectionDetail?.id, messageApi, t]);
-
   const executeRevokeConduct = useCallback(async (record: FinishedGoodsInspection) => {
     await qualityApi.finishedGoodsInspection.revokeConduct(String(record.id));
           messageApi.success(t('app.kuaizhizao.quality.common.messages.revokeConductSuccess'));
@@ -1123,25 +1112,6 @@ const FinishedGoodsInspectionPage: React.FC = () => {
           onClick={(e) => e.stopPropagation()}
         >
           {t('app.kuaizhizao.quality.common.actions.revokeConduct')}
-        </Button>
-            </ActionConfirmPopconfirm>,
-      );
-    }
-    if (gates.delete.allowed) {
-      nodes.push(
-        <ActionConfirmPopconfirm title={t('app.kuaizhizao.quality.finished.messages.deleteConfirm', { count: 1 })} onConfirm={() => executeDeleteRow(record)}>
-              <Button
-          {...rowActionKind('delete')}
-          key="delete"
-          size="small"
-          type="link"
-          danger
-          icon={<DeleteOutlined />}
-          disabled={gates.delete.disabled}
-          title={gates.delete.title}
-          onClick={(e) => e.stopPropagation()}
-        >
-          {t('common.delete')}
         </Button>
             </ActionConfirmPopconfirm>,
       );
@@ -1352,6 +1322,7 @@ const FinishedGoodsInspectionPage: React.FC = () => {
         showExportButton={true}
         onExport={handleExport}
         showDeleteButton={true}
+        deleteButtonText={t('common.delete')}
         onDelete={async () => {
           try {
             const deletable = filterDeletableQualityInspectionRecords(selectedRecordsForBatch);
@@ -1388,6 +1359,10 @@ const FinishedGoodsInspectionPage: React.FC = () => {
             auditEnabled={finishedAuditEnabled}
             permGates={finishedPerms}
             handlers={finishedAuditBatchHandlers}
+            auditEntity={{
+              entityType: 'finished_goods_inspection',
+              entityName: t('app.kuaizhizao.menu.quality-management.finished-goods-inspection'),
+            }}
             onSuccess={() => {
               setSelectedRowKeys([]);
               invalidateStats();

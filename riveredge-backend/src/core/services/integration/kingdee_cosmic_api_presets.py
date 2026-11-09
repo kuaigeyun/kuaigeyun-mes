@@ -53,6 +53,8 @@ IM_PURINBILL_ADD2_PRESET_CODE_SUFFIX = "add2_im_purinbill"
 IM_PURINBILL_ACCEPTOR_FIELD = "fd81_yanshou"
 IM_PURINBILL_BATCH_UPDATE_PATH = f"kapi/v2/im/{BIZ_IM_PURINBILL}/batchUpdate"
 IM_PURINBILL_BATCH_UPDATE_PRESET_CODE_SUFFIX = "batch_update_im_purinbill"
+IM_PURINBILL_BATCH_SUBMIT_PATH = f"kapi/v2/im/{BIZ_IM_PURINBILL}/batchSubmit"
+IM_PURINBILL_BATCH_AUDIT_PATH = f"kapi/v2/im/{BIZ_IM_PURINBILL}/batchAudit"
 IM_PURINBILL_BATCH_UNAUDIT_PATH = f"kapi/v2/im/{BIZ_IM_PURINBILL}/batchUnaudit"
 IM_PURINBILL_BATCH_UNSUBMIT_PATH = f"kapi/v2/im/{BIZ_IM_PURINBILL}/batchUnsubmit"
 IM_PURINBILL_BATCH_DELETE_PATH = f"kapi/v2/im/{BIZ_IM_PURINBILL}/batchDelete"
@@ -120,15 +122,25 @@ IM_OTHERINBILL_FINISHED_GOODS_BATCH_UPDATE_PRESET_CODE_SUFFIX = (
 # 库存管理：盘盈单批量新增（出站）
 BIZ_IM_SURPLUSBILL = "im_surplusbill"
 IM_SURPLUSBILL_BATCH_ADD_PATH = f"kapi/v2/im/{BIZ_IM_SURPLUSBILL}/batchAdd"
+IM_SURPLUSBILL_BATCH_UPDATE_PATH = f"kapi/v2/im/{BIZ_IM_SURPLUSBILL}/batchUpdate"
 IM_SURPLUSBILL_BATCH_SUBMIT_PATH = f"kapi/v2/im/{BIZ_IM_SURPLUSBILL}/batchSubmit"
 IM_SURPLUSBILL_BATCH_AUDIT_PATH = f"kapi/v2/im/{BIZ_IM_SURPLUSBILL}/batchAudit"
+IM_SURPLUSBILL_BATCH_UNAUDIT_PATH = f"kapi/v2/im/{BIZ_IM_SURPLUSBILL}/batchUnaudit"
+IM_SURPLUSBILL_BATCH_UNSUBMIT_PATH = f"kapi/v2/im/{BIZ_IM_SURPLUSBILL}/batchUnsubmit"
+IM_SURPLUSBILL_BATCH_DELETE_PATH = f"kapi/v2/im/{BIZ_IM_SURPLUSBILL}/batchDelete"
 IM_SURPLUSBILL_BATCH_ADD_PRESET_CODE_SUFFIX = "batch_add_im_surplusbill"
+IM_SURPLUSBILL_BATCH_UPDATE_PRESET_CODE_SUFFIX = "batch_update_im_surplusbill"
 # 库存管理：盘亏单批量新增（出站）
 BIZ_IM_DEFICITBILL = "im_deficitbill"
 IM_DEFICITBILL_BATCH_ADD_PATH = f"kapi/v2/im/{BIZ_IM_DEFICITBILL}/batchAdd"
+IM_DEFICITBILL_BATCH_UPDATE_PATH = f"kapi/v2/im/{BIZ_IM_DEFICITBILL}/batchUpdate"
 IM_DEFICITBILL_BATCH_SUBMIT_PATH = f"kapi/v2/im/{BIZ_IM_DEFICITBILL}/batchSubmit"
 IM_DEFICITBILL_BATCH_AUDIT_PATH = f"kapi/v2/im/{BIZ_IM_DEFICITBILL}/batchAudit"
+IM_DEFICITBILL_BATCH_UNAUDIT_PATH = f"kapi/v2/im/{BIZ_IM_DEFICITBILL}/batchUnaudit"
+IM_DEFICITBILL_BATCH_UNSUBMIT_PATH = f"kapi/v2/im/{BIZ_IM_DEFICITBILL}/batchUnsubmit"
+IM_DEFICITBILL_BATCH_DELETE_PATH = f"kapi/v2/im/{BIZ_IM_DEFICITBILL}/batchDelete"
 IM_DEFICITBILL_BATCH_ADD_PRESET_CODE_SUFFIX = "batch_add_im_deficitbill"
+IM_DEFICITBILL_BATCH_UPDATE_PRESET_CODE_SUFFIX = "batch_update_im_deficitbill"
 # 库存管理：库存余额 / 即时库存查询（入站）
 # 库存余额真源：开放平台 API 编码 getInventoryAvbQty（库存查询接口API）
 IM_GET_INVENTORY_AVB_QTY_PATH = "kapi/v2/im/getInventoryAvbQty"
@@ -187,7 +199,9 @@ KINGDEE_COSMIC_OUTBOUND_PRESET_CODE_SUFFIXES = frozenset(
         IM_OTHERINBILL_FINISHED_GOODS_BATCH_ADD_PRESET_CODE_SUFFIX,
         IM_OTHERINBILL_FINISHED_GOODS_BATCH_UPDATE_PRESET_CODE_SUFFIX,
         IM_SURPLUSBILL_BATCH_ADD_PRESET_CODE_SUFFIX,
+        IM_SURPLUSBILL_BATCH_UPDATE_PRESET_CODE_SUFFIX,
         IM_DEFICITBILL_BATCH_ADD_PRESET_CODE_SUFFIX,
+        IM_DEFICITBILL_BATCH_UPDATE_PRESET_CODE_SUFFIX,
     }
 )
 # 历史双预置遗留 code，加载常用接口时会合并为与物料一致的 batchQuery
@@ -1126,8 +1140,8 @@ def build_measureunits_batch_query_preset() -> KingdeeCosmicApiPreset:
         "request_body": {
             "data": {},
             "pageNo": 1,
-            # 按物料翻页抽单位；单页太小且物料单位单一时，测试去重后会误以为「只有一个单位」
-            "pageSize": 500,
+            # 苍穹 basedata batchQuery 网关常把更大 pageSize 裁成 100；按 100 请求并认 lastPage 翻页
+            "pageSize": 100,
             "select": UNIT_SYNC_MATERIAL_SELECT,
         },
     }
@@ -1452,6 +1466,40 @@ def build_im_purinbill_add2_preset() -> KingdeeCosmicApiPreset:
         "sync_direction": "push",
         "request_body": build_im_purinbill_add2_sample_body(),
         "outbound_field_mappings": default_purchase_receipt_outbound_mappings(),
+    }
+
+
+def build_im_purinbill_batch_submit_preset() -> KingdeeCosmicApiPreset:
+    return {
+        "code_suffix": "batch_submit_im_purinbill",
+        "name": "苍穹采购入库单批量提交",
+        "description": (
+            f"库存管理采购入库单批量提交（开放平台 API 编码 batchSubmit）。"
+            f"请求地址 /v2/im/{BIZ_IM_PURINBILL}/batchSubmit。"
+            "请求体 data 为 Map，含 id、ids、billno（与 add/add2 返回内码/单号一致）；"
+            "快格云外推保存成功后自动调用，再 batchAudit。"
+            "返回 data.failCount / successCount 非 0 时视为失败。"
+        ),
+        "path": IM_PURINBILL_BATCH_SUBMIT_PATH,
+        "method": "POST",
+        "sync_direction": "push",
+        "request_body": _build_im_batch_operate_sample_body(billno="LOCAL-PR-BILLNO"),
+    }
+
+
+def build_im_purinbill_batch_audit_preset() -> KingdeeCosmicApiPreset:
+    return {
+        "code_suffix": "batch_audit_im_purinbill",
+        "name": "苍穹采购入库单批量审核",
+        "description": (
+            f"库存管理采购入库单批量审核（开放平台 API 编码 batchAudit）。"
+            f"请求地址 /v2/im/{BIZ_IM_PURINBILL}/batchAudit。"
+            "请求体 data 为 Map，含 id、ids、billno（与 batchSubmit 相同形态）。"
+        ),
+        "path": IM_PURINBILL_BATCH_AUDIT_PATH,
+        "method": "POST",
+        "sync_direction": "push",
+        "request_body": _build_im_batch_operate_sample_body(billno="LOCAL-PR-BILLNO"),
     }
 
 
@@ -2353,6 +2401,95 @@ def build_im_surplusbill_batch_add_preset() -> KingdeeCosmicApiPreset:
     }
 
 
+def build_im_surplusbill_batch_update_preset() -> KingdeeCosmicApiPreset:
+    return {
+        "code_suffix": IM_SURPLUSBILL_BATCH_UPDATE_PRESET_CODE_SUFFIX,
+        "name": "苍穹盘盈单批量更新",
+        "description": (
+            f"库存管理盘盈单批量更新（开放平台 API 编码 batchUpdate）。"
+            f"请求地址 /v2/im/{BIZ_IM_SURPLUSBILL}/batchUpdate。"
+            "请求体 data 为单据数组；头必填 id（候选键），字段口径与 batchAdd 一致；"
+            "分录须带 billentry.id。金蝶已存在同 billno 时改绑本接口，勿再 batchAdd。"
+        ),
+        "path": IM_SURPLUSBILL_BATCH_UPDATE_PATH,
+        "method": "POST",
+        "sync_direction": "push",
+        "request_body": _im_batch_update_sample_from_add_body(
+            build_im_surplusbill_batch_add_sample_body()
+        ),
+    }
+
+
+def build_im_surplusbill_batch_submit_preset() -> KingdeeCosmicApiPreset:
+    return _build_im_batch_operate_preset(
+        code_suffix="batch_submit_im_surplusbill",
+        name="苍穹盘盈单批量提交",
+        description=(
+            f"库存管理盘盈单批量提交（开放平台 API 编码 batchSubmit）。"
+            f"请求地址 /v2/im/{BIZ_IM_SURPLUSBILL}/batchSubmit。"
+            "请求体 data 为 Map，含 id/ids/billno；外推 batchAdd 成功后自动调用，再 batchAudit。"
+        ),
+        path=IM_SURPLUSBILL_BATCH_SUBMIT_PATH,
+        billno="LOCAL-ST-SURPLUS-BILLNO",
+    )
+
+
+def build_im_surplusbill_batch_audit_preset() -> KingdeeCosmicApiPreset:
+    return _build_im_batch_operate_preset(
+        code_suffix="batch_audit_im_surplusbill",
+        name="苍穹盘盈单批量审核",
+        description=(
+            f"库存管理盘盈单批量审核（开放平台 API 编码 batchAudit）。"
+            f"请求地址 /v2/im/{BIZ_IM_SURPLUSBILL}/batchAudit。"
+            "请求体 data 为 Map，含 id/ids/billno。"
+        ),
+        path=IM_SURPLUSBILL_BATCH_AUDIT_PATH,
+        billno="LOCAL-ST-SURPLUS-BILLNO",
+    )
+
+
+def build_im_surplusbill_batch_unaudit_preset() -> KingdeeCosmicApiPreset:
+    return _build_im_batch_operate_preset(
+        code_suffix="batch_unaudit_im_surplusbill",
+        name="苍穹盘盈单批量反审核",
+        description=(
+            f"库存管理盘盈单批量反审核（开放平台 API 编码 batchUnaudit）。"
+            f"请求地址 /v2/im/{BIZ_IM_SURPLUSBILL}/batchUnaudit。"
+            "请求体 data 为 Map，含 id/ids/billno。"
+        ),
+        path=IM_SURPLUSBILL_BATCH_UNAUDIT_PATH,
+        billno="LOCAL-ST-SURPLUS-BILLNO",
+    )
+
+
+def build_im_surplusbill_batch_unsubmit_preset() -> KingdeeCosmicApiPreset:
+    return _build_im_batch_operate_preset(
+        code_suffix="batch_unsubmit_im_surplusbill",
+        name="苍穹盘盈单批量撤销提交",
+        description=(
+            f"库存管理盘盈单批量撤销提交（开放平台 API 编码 batchUnsubmit）。"
+            f"请求地址 /v2/im/{BIZ_IM_SURPLUSBILL}/batchUnsubmit。"
+            "请求体 data 为 Map，含 id/ids/billno。"
+        ),
+        path=IM_SURPLUSBILL_BATCH_UNSUBMIT_PATH,
+        billno="LOCAL-ST-SURPLUS-BILLNO",
+    )
+
+
+def build_im_surplusbill_batch_delete_preset() -> KingdeeCosmicApiPreset:
+    return _build_im_batch_operate_preset(
+        code_suffix="batch_delete_im_surplusbill",
+        name="苍穹盘盈单批量删除",
+        description=(
+            f"库存管理盘盈单批量删除（开放平台 API 编码 batchDelete）。"
+            f"请求地址 /v2/im/{BIZ_IM_SURPLUSBILL}/batchDelete。"
+            "请求体 data 为 Map，含 id/ids/billno。"
+        ),
+        path=IM_SURPLUSBILL_BATCH_DELETE_PATH,
+        billno="LOCAL-ST-SURPLUS-BILLNO",
+    )
+
+
 def build_im_deficitbill_batch_add_sample_body() -> Dict[str, Any]:
     """
     盘亏单批量新增最小可编辑样例（开放平台 im_deficitbill/batchAdd）。
@@ -2412,6 +2549,95 @@ def build_im_deficitbill_batch_add_preset() -> KingdeeCosmicApiPreset:
     }
 
 
+def build_im_deficitbill_batch_update_preset() -> KingdeeCosmicApiPreset:
+    return {
+        "code_suffix": IM_DEFICITBILL_BATCH_UPDATE_PRESET_CODE_SUFFIX,
+        "name": "苍穹盘亏单批量更新",
+        "description": (
+            f"库存管理盘亏单批量更新（开放平台 API 编码 batchUpdate）。"
+            f"请求地址 /v2/im/{BIZ_IM_DEFICITBILL}/batchUpdate。"
+            "请求体 data 为单据数组；头必填 id（候选键），字段口径与 batchAdd 一致；"
+            "分录须带 billentry.id。金蝶已存在同 billno 时改绑本接口，勿再 batchAdd。"
+        ),
+        "path": IM_DEFICITBILL_BATCH_UPDATE_PATH,
+        "method": "POST",
+        "sync_direction": "push",
+        "request_body": _im_batch_update_sample_from_add_body(
+            build_im_deficitbill_batch_add_sample_body()
+        ),
+    }
+
+
+def build_im_deficitbill_batch_submit_preset() -> KingdeeCosmicApiPreset:
+    return _build_im_batch_operate_preset(
+        code_suffix="batch_submit_im_deficitbill",
+        name="苍穹盘亏单批量提交",
+        description=(
+            f"库存管理盘亏单批量提交（开放平台 API 编码 batchSubmit）。"
+            f"请求地址 /v2/im/{BIZ_IM_DEFICITBILL}/batchSubmit。"
+            "请求体 data 为 Map，含 id/ids/billno；外推 batchAdd 成功后自动调用，再 batchAudit。"
+        ),
+        path=IM_DEFICITBILL_BATCH_SUBMIT_PATH,
+        billno="LOCAL-ST-DEFICIT-BILLNO",
+    )
+
+
+def build_im_deficitbill_batch_audit_preset() -> KingdeeCosmicApiPreset:
+    return _build_im_batch_operate_preset(
+        code_suffix="batch_audit_im_deficitbill",
+        name="苍穹盘亏单批量审核",
+        description=(
+            f"库存管理盘亏单批量审核（开放平台 API 编码 batchAudit）。"
+            f"请求地址 /v2/im/{BIZ_IM_DEFICITBILL}/batchAudit。"
+            "请求体 data 为 Map，含 id/ids/billno。"
+        ),
+        path=IM_DEFICITBILL_BATCH_AUDIT_PATH,
+        billno="LOCAL-ST-DEFICIT-BILLNO",
+    )
+
+
+def build_im_deficitbill_batch_unaudit_preset() -> KingdeeCosmicApiPreset:
+    return _build_im_batch_operate_preset(
+        code_suffix="batch_unaudit_im_deficitbill",
+        name="苍穹盘亏单批量反审核",
+        description=(
+            f"库存管理盘亏单批量反审核（开放平台 API 编码 batchUnaudit）。"
+            f"请求地址 /v2/im/{BIZ_IM_DEFICITBILL}/batchUnaudit。"
+            "请求体 data 为 Map，含 id/ids/billno。"
+        ),
+        path=IM_DEFICITBILL_BATCH_UNAUDIT_PATH,
+        billno="LOCAL-ST-DEFICIT-BILLNO",
+    )
+
+
+def build_im_deficitbill_batch_unsubmit_preset() -> KingdeeCosmicApiPreset:
+    return _build_im_batch_operate_preset(
+        code_suffix="batch_unsubmit_im_deficitbill",
+        name="苍穹盘亏单批量撤销提交",
+        description=(
+            f"库存管理盘亏单批量撤销提交（开放平台 API 编码 batchUnsubmit）。"
+            f"请求地址 /v2/im/{BIZ_IM_DEFICITBILL}/batchUnsubmit。"
+            "请求体 data 为 Map，含 id/ids/billno。"
+        ),
+        path=IM_DEFICITBILL_BATCH_UNSUBMIT_PATH,
+        billno="LOCAL-ST-DEFICIT-BILLNO",
+    )
+
+
+def build_im_deficitbill_batch_delete_preset() -> KingdeeCosmicApiPreset:
+    return _build_im_batch_operate_preset(
+        code_suffix="batch_delete_im_deficitbill",
+        name="苍穹盘亏单批量删除",
+        description=(
+            f"库存管理盘亏单批量删除（开放平台 API 编码 batchDelete）。"
+            f"请求地址 /v2/im/{BIZ_IM_DEFICITBILL}/batchDelete。"
+            "请求体 data 为 Map，含 id/ids/billno。"
+        ),
+        path=IM_DEFICITBILL_BATCH_DELETE_PATH,
+        billno="LOCAL-ST-DEFICIT-BILLNO",
+    )
+
+
 def list_kingdee_cosmic_api_presets() -> List[KingdeeCosmicApiPreset]:
     """
     入站：主数据、采购订单、库存余额查询；出站：采购入库 / 销售出库 / 其他出库 / 盘盈盘亏写入（可扩展）。
@@ -2451,6 +2677,8 @@ def list_kingdee_cosmic_api_presets() -> List[KingdeeCosmicApiPreset]:
         build_im_purinbill_add_preset(),
         build_im_purinbill_add2_preset(),
         build_im_purinbill_batch_update_preset(),
+        build_im_purinbill_batch_submit_preset(),
+        build_im_purinbill_batch_audit_preset(),
         build_im_purinbill_batch_unaudit_preset(),
         build_im_purinbill_batch_unsubmit_preset(),
         build_im_purinbill_batch_delete_preset(),
@@ -2488,5 +2716,17 @@ def list_kingdee_cosmic_api_presets() -> List[KingdeeCosmicApiPreset]:
         build_im_otherinbill_finished_goods_batch_unsubmit_preset(),
         build_im_otherinbill_finished_goods_batch_delete_preset(),
         build_im_surplusbill_batch_add_preset(),
+        build_im_surplusbill_batch_update_preset(),
+        build_im_surplusbill_batch_submit_preset(),
+        build_im_surplusbill_batch_audit_preset(),
+        build_im_surplusbill_batch_unaudit_preset(),
+        build_im_surplusbill_batch_unsubmit_preset(),
+        build_im_surplusbill_batch_delete_preset(),
         build_im_deficitbill_batch_add_preset(),
+        build_im_deficitbill_batch_update_preset(),
+        build_im_deficitbill_batch_submit_preset(),
+        build_im_deficitbill_batch_audit_preset(),
+        build_im_deficitbill_batch_unaudit_preset(),
+        build_im_deficitbill_batch_unsubmit_preset(),
+        build_im_deficitbill_batch_delete_preset(),
     ]
