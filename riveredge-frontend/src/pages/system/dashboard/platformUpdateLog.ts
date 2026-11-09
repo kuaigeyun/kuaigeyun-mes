@@ -44,6 +44,50 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'approval-hierarchy-document-owner-r01',
+    date: '2026-11-10',
+    type: 'fix',
+    titleKey:
+      'pages.dashboard.updateLog.entries.approval-hierarchy-document-owner-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.approval-hierarchy-document-owner-r01.description',
+  },
+  {
+    id: 'uni-wh-location-whole-stock-r01',
+    date: '2026-11-10',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.uni-wh-location-whole-stock-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.uni-wh-location-whole-stock-r01.description',
+  },
+  {
+    id: 'other-outbound-location-stock-dropdown-r01',
+    date: '2026-11-10',
+    type: 'improvement',
+    titleKey:
+      'pages.dashboard.updateLog.entries.other-outbound-location-stock-dropdown-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.other-outbound-location-stock-dropdown-r01.description',
+  },
+  {
+    id: 'other-inout-optional-price-no-autofill-r01',
+    date: '2026-11-10',
+    type: 'improvement',
+    titleKey:
+      'pages.dashboard.updateLog.entries.other-inout-optional-price-no-autofill-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.other-inout-optional-price-no-autofill-r01.description',
+  },
+  {
+    id: 'document-push-sync-run-log-all-actions-r01',
+    date: '2026-11-09',
+    type: 'improvement',
+    titleKey:
+      'pages.dashboard.updateLog.entries.document-push-sync-run-log-all-actions-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.document-push-sync-run-log-all-actions-r01.description',
+  },
+  {
     id: 'document-push-outbound-bind-confirm-label-r01',
     date: '2026-11-09',
     type: 'fix',

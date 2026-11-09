@@ -476,7 +476,8 @@ export const OtherInboundEditModal: React.FC<OtherInboundEditModalProps> = ({
           },
         ],
         t,
-        true,
+        // 其他入库：保留可编辑单价，不自动展示金额列、不叠只读单价列
+        false,
         -3,
       ),
         trackingFlags,

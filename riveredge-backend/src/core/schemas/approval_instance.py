@@ -127,6 +127,10 @@ class ApprovalDocumentView(BaseModel):
     status: Optional[str] = Field(None, description="单据业务状态")
     header: List[ApprovalDocumentField] = Field(default_factory=list, description="抬头字段")
     lines: List[ApprovalDocumentLine] = Field(default_factory=list, description="明细行")
+    attachments: List[Dict[str, Any]] = Field(
+        default_factory=list,
+        description="单据附件（现场照片等；不进 header 文本字段）",
+    )
 
 
 class ApprovalInstanceResponse(ApprovalInstanceBase):

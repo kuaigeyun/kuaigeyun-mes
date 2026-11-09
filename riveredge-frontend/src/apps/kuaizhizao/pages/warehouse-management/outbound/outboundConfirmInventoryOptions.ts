@@ -272,6 +272,44 @@ export type LocationStockMaps = {
   byCode: Record<string, number>;
 };
 
+/** 主数据「整仓」库位（ensure_whole_warehouse_location 写入的名称/编码后缀） */
+export function isWholeWarehouseLocationOption(label: string, code: string): boolean {
+  const n = String(label || '').trim();
+  const c = String(code || '').trim();
+  if (n === '整仓' || c === '整仓') return true;
+  if (c.endsWith('-整仓') || n.endsWith('整仓')) return true;
+  return false;
+}
+
+/**
+ * 库位下拉展示用库存：先按 id/编码命中；
+ * 无库位维度的在库量（byCode['']）归到「整仓」或仓下唯一库位，避免仓列有库存、整仓却显示无库存。
+ */
+export function resolveLocationOptionStockQty(
+  maps: LocationStockMaps,
+  loc: { value: number; code: string; label: string },
+  allOptionsCount: number,
+): number {
+  const qtyFromId = Number(maps.byId[loc.value] ?? 0);
+  const code = String(loc.code || '').trim();
+  const label = String(loc.label || '').trim();
+  const qtyFromCode = Number(maps.byCode[code] ?? 0);
+  let qty = qtyFromId > 0 ? qtyFromId : qtyFromCode;
+  if (qty > 0) return qty;
+
+  if (isWholeWarehouseLocationOption(label, code)) {
+    const byShortName = Number(maps.byCode['整仓'] ?? 0);
+    if (byShortName > 0) return byShortName;
+  }
+
+  const unlocated = Number(maps.byCode[''] ?? 0);
+  if (!(unlocated > 0)) return 0;
+  if (isWholeWarehouseLocationOption(label, code) || allOptionsCount === 1) {
+    return unlocated;
+  }
+  return 0;
+}
+
 /**
  * 按物料 × 仓库 × 库位汇总可出库库存（自购在库）。
  * 用于库位下拉展示「库位（库存 n）」；无库位维度的行计入空码键 ''。

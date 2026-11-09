@@ -1586,10 +1586,11 @@ class OtherInboundItemBase(DocumentLineDualQuantitySchemaMixin, BaseSchema):
 
 
 class OtherInboundItemCreate(OtherInboundItemBase):
-    """其他入库单明细创建 schema（编码/名称/金额可由服务端按 material_id 补全）"""
+    """其他入库单明细创建 schema（编码/名称可由服务端按 material_id 补全；单价选填不自动带价）"""
     material_code: Optional[str] = Field(None, max_length=50, description="物料编码")
     material_name: Optional[str] = Field(None, max_length=200, description="物料名称")
     total_amount: Optional[float] = Field(None, ge=0, description="金额")
+    unit_price: Optional[float] = Field(None, ge=0, description="单价（选填）")
 
 
 class OtherInboundItemUpdate(OtherInboundItemBase):
@@ -1675,6 +1676,7 @@ class OtherOutboundItemEditLine(DocumentLineDualQuantitySchemaMixin, BaseSchema)
     """其他出库单明细编辑行（确认出库前）"""
     id: int = Field(..., description="明细ID")
     outbound_quantity: Optional[float] = Field(None, gt=0, description="出库数量")
+    unit_price: Optional[float] = Field(None, ge=0, description="单价（选填，不自动带价）")
     location_id: Optional[int] = Field(None, description="库位ID")
     location_code: Optional[str] = Field(None, max_length=50, description="库位编码")
     batch_number: Optional[str] = Field(None, max_length=50, description="批次号（单批时使用；多批请用 batch_allocations）")
@@ -1750,9 +1752,10 @@ class OtherOutboundItemBase(DocumentLineDualQuantitySchemaMixin, BaseSchema):
 
 
 class OtherOutboundItemCreate(OtherOutboundItemBase):
-    """其他出库单明细创建 schema（编码/名称/金额可由服务端按 material_id 补全）"""
+    """其他出库单明细创建 schema（编码/名称可由服务端按 material_id 补全；单价选填不自动带价）"""
     material_code: Optional[str] = Field(None, max_length=50, description="物料编码")
     material_name: Optional[str] = Field(None, max_length=200, description="物料名称")
+    unit_price: Optional[float] = Field(None, ge=0, description="单价（选填）")
     total_amount: Optional[float] = Field(None, ge=0, description="金额")
     warehouse_id: int = Field(..., description="行出库仓库ID")
     warehouse_name: Optional[str] = Field(None, max_length=100, description="行出库仓库名称")

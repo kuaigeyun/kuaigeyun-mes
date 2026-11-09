@@ -6,6 +6,7 @@ P2：支持 target_profiles 多目标 fan-out；target_profile=* 读业务配置
 
 from __future__ import annotations
 
+import re
 from datetime import datetime
 from typing import Any, Dict, List, Optional
 
@@ -71,6 +72,24 @@ class DocumentPushProfileOut(BaseModel):
     target_profile: str
 
 
+def _document_push_action_from_summary(
+    error_summary: Optional[str],
+    *,
+    entity_type: str,
+    mode: str,
+) -> Optional[str]:
+    """从摘要解析 action=…；完整外推无 action 时回落 push。"""
+    text = str(error_summary or "")
+    matched = re.search(r"(?:^|[\s;])action=([a-z_]+)\b", text)
+    if matched:
+        return matched.group(1)
+    et = str(entity_type or "").strip()
+    md = str(mode or "").strip()
+    if et == "document_push" or md == "push":
+        return "push"
+    return None
+
+
 class DocumentPushRunHistoryItem(BaseSchema):
     """同步/外推运行历史（core_sync_run_logs，只读）。"""
 
@@ -93,6 +112,8 @@ class DocumentPushRunHistoryItem(BaseSchema):
     connector_type: Optional[str] = None
     target_profile: Optional[str] = None
     trigger_kind: str = "manual"
+    # 外推动作：push / submit_audit / withdraw / unsubmit / delete
+    action: Optional[str] = None
 
 
 class DocumentPushRunHistoryListResponse(BaseSchema):
@@ -198,6 +219,11 @@ async def list_document_push_run_history(
                 connector_type=row.get("connector_type"),
                 target_profile=row.get("target_profile"),
                 trigger_kind=str(row.get("trigger_kind") or "manual"),
+                action=_document_push_action_from_summary(
+                    row.get("error_summary"),
+                    entity_type=str(row.get("entity_type") or ""),
+                    mode=str(row.get("mode") or ""),
+                ),
             )
             for row in rows
         ],

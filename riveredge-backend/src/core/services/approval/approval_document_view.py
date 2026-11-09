@@ -580,6 +580,22 @@ def _line_fields(item: Dict[str, Any]) -> List[ApprovalDocumentField]:
     return fields
 
 
+def _extract_attachments(payload: Dict[str, Any]) -> List[Dict[str, Any]]:
+    """单据附件列表（照片等）；保持结构化，不进抬头文本。"""
+    raw = payload.get("attachments")
+    if not isinstance(raw, list):
+        return []
+    out: List[Dict[str, Any]] = []
+    for item in raw:
+        if isinstance(item, dict):
+            out.append(item)
+        elif hasattr(item, "model_dump"):
+            dumped = item.model_dump(mode="python")
+            if isinstance(dumped, dict):
+                out.append(dumped)
+    return out
+
+
 def compose_document_view(
     *,
     entity_type: str,
@@ -631,6 +647,7 @@ def compose_document_view(
         status=_pick_status(payload),
         header=header,
         lines=lines,
+        attachments=_extract_attachments(payload),
     )
 
 

@@ -10,6 +10,7 @@ import { formatQuantity } from '../../utils/format';
 import { fetchStorageLocationsForWarehouse } from '../../apps/kuaizhizao/pages/warehouse-management/inbound/inboundPoReceiptEntryUtils';
 import {
   loadAvailableQtyByMaterialLocation,
+  resolveLocationOptionStockQty,
   type LocationStockMaps,
 } from '../../apps/kuaizhizao/pages/warehouse-management/outbound/outboundConfirmInventoryOptions';
 import type {
@@ -116,10 +117,14 @@ export const UniWhLocationDropdown: React.FC<UniWhLocationDropdownProps> = ({
   const options: UniWhLocationOption[] = useMemo(() => {
     const showQty = stockEnabled && stockStatus === 'ready';
     const enriched = baseOptions.map((row) => {
-      const qtyFromId = Number(stockMaps.byId[row.value] ?? 0);
-      const qtyFromCode = Number(stockMaps.byCode[String(row.code || '').trim()] ?? 0);
-      const qty = qtyFromId > 0 ? qtyFromId : qtyFromCode;
       const base = String(row.label || row.code || row.value).trim();
+      const qty = showQty
+        ? resolveLocationOptionStockQty(
+            stockMaps,
+            { value: row.value, code: row.code, label: base },
+            baseOptions.length,
+          )
+        : 0;
       const labelText = showQty
         ? qty > 0
           ? t('components.uniWhDropdown.locationWithStock', {

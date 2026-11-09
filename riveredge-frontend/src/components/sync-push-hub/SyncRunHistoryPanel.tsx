@@ -35,6 +35,16 @@ function statusMarkerColor(status: string): 'success' | 'warning' | 'error' | 'd
   return 'default';
 }
 
+function resolveHistoryAction(record: DocumentPushRunHistoryItem): string {
+  const raw = String(record.action || '').trim();
+  if (raw) return raw;
+  const summary = String(record.error_summary || '');
+  const matched = summary.match(/(?:^|[\s;])action=([a-z_]+)\b/);
+  if (matched?.[1]) return matched[1];
+  if (record.entity_type === 'document_push' || record.mode === 'push') return 'push';
+  return '';
+}
+
 export const SyncRunHistoryPanel: React.FC<SyncRunHistoryPanelProps> = ({
   active,
   sourceType,
@@ -119,6 +129,19 @@ export const SyncRunHistoryPanel: React.FC<SyncRunHistoryPanelProps> = ({
           if (value === 'scheduled') return t('components.syncPushHub.historyTriggerScheduled');
           if (value === 'trigger') return t('components.syncPushHub.historyTriggerChain');
           return t('components.syncPushHub.historyTriggerManual');
+        },
+      },
+      {
+        title: t('components.syncPushHub.historyColAction'),
+        key: 'action',
+        width: 110,
+        ellipsis: true,
+        render: (_: unknown, record: DocumentPushRunHistoryItem) => {
+          const action = resolveHistoryAction(record);
+          if (!action) return '-';
+          const key = `components.syncPushHub.historyAction.${action}`;
+          const label = t(key);
+          return label === key ? action : label;
         },
       },
       {

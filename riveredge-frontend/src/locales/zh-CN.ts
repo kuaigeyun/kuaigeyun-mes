@@ -2649,6 +2649,12 @@ export default {
   'components.syncPushHub.historyTriggerManual': '手动',
   'components.syncPushHub.historyTriggerChain': '触发',
   'components.syncPushHub.historyTriggerScheduled': '定时',
+  'components.syncPushHub.historyColAction': '触发动作',
+  'components.syncPushHub.historyAction.push': '外推保存',
+  'components.syncPushHub.historyAction.submit_audit': '补提交审核',
+  'components.syncPushHub.historyAction.withdraw': '反审核',
+  'components.syncPushHub.historyAction.unsubmit': '撤销提交',
+  'components.syncPushHub.historyAction.delete': '删除',
   'components.syncPushHub.historyModePush': '推送',
   'components.syncPushHub.historyModeIncremental': '增量',
   'components.syncPushHub.historyModeFull': '全量',
@@ -4129,7 +4135,27 @@ export default {
   'app.kuaioa.attendanceAnalysis.exportFileName': '考勤分析报表',
   'app.kuaioa.menu.group.payroll': '薪酬管理',
   'app.kuaioa.menu.group.payroll-reports': '薪酬报表',
-'pages.dashboard.updateLog.entries.document-push-outbound-bind-confirm-label-r01.title':
+'pages.dashboard.updateLog.entries.approval-hierarchy-document-owner-r01.title':
+    '撤回代提后仍按制单人部门领导审核',
+  'pages.dashboard.updateLog.entries.approval-hierarchy-document-owner-r01.description':
+    '直接上级、多级上级、制单人部门类审批节点改为按单据制单人解析组织关系。他人撤回后重新提交审核时，不再误按点击提交人的直属领导走流程。',
+'pages.dashboard.updateLog.entries.uni-wh-location-whole-stock-r01.title':
+    '整仓库位下拉不再误显示无库存',
+  'pages.dashboard.updateLog.entries.uni-wh-location-whole-stock-r01.description':
+    '仓内存货未带库位维度时，库位下拉把这部分可出库量归到「整仓」或仓下唯一库位，与当前库存列一致，避免整仓显示无库存。',
+'pages.dashboard.updateLog.entries.other-outbound-location-stock-dropdown-r01.title':
+    '其他出库库位下拉显示库存数',
+  'pages.dashboard.updateLog.entries.other-outbound-location-stock-dropdown-r01.description':
+    '新建其他出库明细选库位时，与仓库下拉一致展示各库位可出库库存（有货优先排序），不再只显示库位名称。',
+'pages.dashboard.updateLog.entries.other-inout-optional-price-no-autofill-r01.title':
+    '其他出入库单价选填且不再自动带价',
+  'pages.dashboard.updateLog.entries.other-inout-optional-price-no-autofill-r01.description':
+    '其他出库确认不再按库存成本回写明细单价与金额；详情与编辑不再突出金额列。其他出库/其他入库新建编辑仍保留单价字段，可不填，选料时不自动带采购价或成本。',
+'pages.dashboard.updateLog.entries.document-push-sync-run-log-all-actions-r01.title':
+    '同步记录覆盖确认出库撤回等全部外推动作',
+  'pages.dashboard.updateLog.entries.document-push-sync-run-log-all-actions-r01.description':
+    '数据互通同步记录原先只记完整外推保存。确认出库触发的补提交审核、撤回出库的反审核/撤销提交/删除，以及采购入库同类动作，现都会写入同步记录，摘要带 action。开放平台未发布 batchUnsubmit 导致的 HTTP 404（撤回链本就跳过）不写入同步记录，避免每次撤回必红。',
+  'pages.dashboard.updateLog.entries.document-push-outbound-bind-confirm-label-r01.title':
     '出库外推绑定行为不再误显示确认入库',
   'pages.dashboard.updateLog.entries.document-push-outbound-bind-confirm-label-r01.description':
     '数据互通出站列表在多接口行模式下，销售出库/其他出库/领料的 confirm 绑定行为按单据方向显示确认出库或确认领料，不再回落通用「确认入库」文案。',

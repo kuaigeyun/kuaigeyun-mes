@@ -444,6 +444,9 @@ class KingdeeProductionPickingPushService:
             form_id=str(config.get("form_id") or DEFAULT_FORM_ID).strip() or DEFAULT_FORM_ID,
             bill_id=bill_id,
             bill_no=bill_no,
+            source_type=SOURCE_TYPE,
+            source_id=int(getattr(relation, "source_id", 0) or 0),
+            target_profile=TARGET_PROFILE,
         )
 
     async def _push_now(

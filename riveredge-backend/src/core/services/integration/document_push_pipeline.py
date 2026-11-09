@@ -343,8 +343,9 @@ class DocumentPushPipeline:
         success: bool,
         error: Optional[str] = None,
         bill_no: str = "",
+        action: Optional[str] = None,
     ) -> None:
-        """正式推送写 core_sync_run_logs（entity_type=document_push）；失败不影响主流程。"""
+        """外推/补提交审核/撤回 operate 写 core_sync_run_logs；失败不影响主流程。"""
         from core.models.sync_run_log import SyncRunLog
         from core.services.data.sync_trigger_kind import current_sync_trigger_kind
         from core.utils.timezone_utils import resolve_business_datetime
@@ -357,8 +358,10 @@ class DocumentPushPipeline:
             except Exception:
                 duration_ms = 0
         category = category_for_connector_type(connector_type)
+        action_label = str(action or "").strip()
         summary = (
             f"{source_type}/{source_id} → {target_profile} ({connector_type}/{category})"
+            + (f" action={action_label}" if action_label else "")
             + (f" bill_no={bill_no}" if bill_no else "")
         )
         if error:
@@ -545,37 +548,79 @@ class DocumentPushPipeline:
         form_id: str,
         bill_id: int = 0,
         bill_no: str = "",
+        source_type: Optional[str] = None,
+        source_id: int = 0,
+        target_profile: Optional[str] = None,
     ) -> Dict[str, Any]:
         """已保存过的苍穹 im 单：仅 batchSubmit / batchAudit（补提交流程）。"""
-        adapter = self._resolve_adapter(connector_type)
-        save_api_uuid = str(config.get("save_api_uuid") or "").strip()
-        connection = await self._resolve_connection(
-            tenant_id,
-            connector_type=connector_type,
-            config=config,
-        )
-        operate_connection = await self._resolve_operate_connection(
-            tenant_id,
-            save_api_uuid=save_api_uuid,
-            fallback=connection,
-        )
-        timeout = max(1.0, min(float(config.get("timeout") or 30.0), 120.0))
-        workflow_message, _, _ = await self._run_submit_audit_workflow(
-            tenant_id=tenant_id,
-            adapter=adapter,
-            connection=operate_connection,
-            connector_type=connector_type,
-            config=config,
-            form_id=form_id,
-            bill_id=int(bill_id or 0),
-            bill_no=str(bill_no or "").strip(),
-            timeout=timeout,
-        )
-        if not workflow_message:
-            raise BusinessLogicError(
-                "未执行金蝶提交/审核（请确认 submit_after_save / audit_after_save 与 submit_path / audit_path）"
+        from core.utils.timezone_utils import resolve_business_datetime
+
+        started_at = resolve_business_datetime()
+        profile = str(target_profile or "").strip()
+        st = str(source_type or "").strip()
+        sid = int(source_id or 0)
+        try:
+            adapter = self._resolve_adapter(connector_type)
+            save_api_uuid = str(config.get("save_api_uuid") or "").strip()
+            connection = await self._resolve_connection(
+                tenant_id,
+                connector_type=connector_type,
+                config=config,
             )
-        return {"success": True, "message": workflow_message, "bill_id": bill_id, "bill_no": bill_no}
+            operate_connection = await self._resolve_operate_connection(
+                tenant_id,
+                save_api_uuid=save_api_uuid,
+                fallback=connection,
+            )
+            timeout = max(1.0, min(float(config.get("timeout") or 30.0), 120.0))
+            workflow_message, _, _ = await self._run_submit_audit_workflow(
+                tenant_id=tenant_id,
+                adapter=adapter,
+                connection=operate_connection,
+                connector_type=connector_type,
+                config=config,
+                form_id=form_id,
+                bill_id=int(bill_id or 0),
+                bill_no=str(bill_no or "").strip(),
+                timeout=timeout,
+            )
+            if not workflow_message:
+                raise BusinessLogicError(
+                    "未执行金蝶提交/审核（请确认 submit_after_save / audit_after_save 与 submit_path / audit_path）"
+                )
+            if st and sid > 0 and profile:
+                await self._record_push_run_log(
+                    tenant_id=tenant_id,
+                    source_type=st,
+                    source_id=sid,
+                    target_profile=profile,
+                    connector_type=connector_type,
+                    started_at=started_at,
+                    success=True,
+                    bill_no=str(bill_no or "").strip(),
+                    action="submit_audit",
+                )
+            return {
+                "success": True,
+                "message": workflow_message,
+                "bill_id": bill_id,
+                "bill_no": bill_no,
+            }
+        except Exception as exc:
+            if st and sid > 0 and profile:
+                await self._record_push_run_log(
+                    tenant_id=tenant_id,
+                    source_type=st,
+                    source_id=sid,
+                    target_profile=profile,
+                    connector_type=connector_type,
+                    started_at=started_at,
+                    success=False,
+                    error=str(exc),
+                    bill_no=str(bill_no or "").strip(),
+                    action="submit_audit",
+                )
+            raise
 
     async def cosmic_im_operate_only(
         self,
@@ -590,70 +635,115 @@ class DocumentPushPipeline:
         operate_api_uuid: Optional[str] = None,
         anchor_save_api_uuid: Optional[str] = None,
         operate_slot: Optional[str] = None,
+        source_type: Optional[str] = None,
+        source_id: int = 0,
+        target_profile: Optional[str] = None,
     ) -> Dict[str, Any]:
         """苍穹 im 单：单步 batchUnaudit / batchUnsubmit / batchDelete 等 operate。"""
-        adapter = self._resolve_adapter(connector_type)
-        operate_path = str(path or "").strip()
-        if not operate_path:
-            raise BusinessLogicError("金蝶苍穹 operate 缺少 path")
-        connection = await self._resolve_connection(
-            tenant_id,
-            connector_type=connector_type,
-            config=config,
-        )
-        save_uuid = str(
-            anchor_save_api_uuid or config.get("save_api_uuid") or ""
-        ).strip()
-        operate_connection = await self._resolve_operate_connection(
-            tenant_id,
-            save_api_uuid=save_uuid,
-            fallback=connection,
-        )
-        timeout = max(1.0, min(float(config.get("timeout") or 30.0), 120.0))
-        target_id = int(bill_id or 0)
-        billno = str(bill_no or "").strip()
-        if (
-            str(connector_type or "").strip() == "kingdee_cosmic"
-            and target_id <= 0
-            and not billno
-        ):
-            raise BusinessLogicError("金蝶苍穹未返回单据内码或单号，无法执行 operate")
-        if (
-            str(connector_type or "").strip() == "kingdee_cosmic"
-            and target_id <= 0
-            and billno
-        ):
-            from core.services.integration.kingdee_cosmic_push_adapter import (
-                resolve_kingdee_cosmic_bill_id_by_billno,
-            )
+        from core.utils.timezone_utils import resolve_business_datetime
 
-            resolved = await resolve_kingdee_cosmic_bill_id_by_billno(
-                operate_connection,
+        started_at = resolve_business_datetime()
+        profile = str(target_profile or "").strip()
+        st = str(source_type or "").strip()
+        sid = int(source_id or 0)
+        action = str(operate_slot or "operate").strip() or "operate"
+        try:
+            adapter = self._resolve_adapter(connector_type)
+            operate_path = str(path or "").strip()
+            if not operate_path:
+                raise BusinessLogicError("金蝶苍穹 operate 缺少 path")
+            connection = await self._resolve_connection(
+                tenant_id,
+                connector_type=connector_type,
+                config=config,
+            )
+            save_uuid = str(
+                anchor_save_api_uuid or config.get("save_api_uuid") or ""
+            ).strip()
+            operate_connection = await self._resolve_operate_connection(
+                tenant_id,
+                save_api_uuid=save_uuid,
+                fallback=connection,
+            )
+            timeout = max(1.0, min(float(config.get("timeout") or 30.0), 120.0))
+            target_id = int(bill_id or 0)
+            billno = str(bill_no or "").strip()
+            if (
+                str(connector_type or "").strip() == "kingdee_cosmic"
+                and target_id <= 0
+                and not billno
+            ):
+                raise BusinessLogicError("金蝶苍穹未返回单据内码或单号，无法执行 operate")
+            if (
+                str(connector_type or "").strip() == "kingdee_cosmic"
+                and target_id <= 0
+                and billno
+            ):
+                from core.services.integration.kingdee_cosmic_push_adapter import (
+                    resolve_kingdee_cosmic_bill_id_by_billno,
+                )
+
+                resolved = await resolve_kingdee_cosmic_bill_id_by_billno(
+                    operate_connection,
+                    form_id=form_id,
+                    bill_no=billno,
+                    timeout=timeout,
+                )
+                if resolved > 0:
+                    target_id = resolved
+            _, message = await self._submit_or_audit(
+                tenant_id=tenant_id,
+                adapter=adapter,
+                connection=operate_connection,
+                path=operate_path,
                 form_id=form_id,
+                bill_id=target_id,
                 bill_no=billno,
                 timeout=timeout,
+                config=config,
+                operate_api_uuid=operate_api_uuid,
+                operate_slot=operate_slot,
             )
-            if resolved > 0:
-                target_id = resolved
-        _, message = await self._submit_or_audit(
-            tenant_id=tenant_id,
-            adapter=adapter,
-            connection=operate_connection,
-            path=operate_path,
-            form_id=form_id,
-            bill_id=target_id,
-            bill_no=billno,
-            timeout=timeout,
-            config=config,
-            operate_api_uuid=operate_api_uuid,
-            operate_slot=operate_slot,
-        )
-        return {
-            "success": True,
-            "message": message or "成功",
-            "bill_id": target_id,
-            "bill_no": billno,
-        }
+            if st and sid > 0 and profile:
+                await self._record_push_run_log(
+                    tenant_id=tenant_id,
+                    source_type=st,
+                    source_id=sid,
+                    target_profile=profile,
+                    connector_type=connector_type,
+                    started_at=started_at,
+                    success=True,
+                    bill_no=billno,
+                    action=action,
+                )
+            return {
+                "success": True,
+                "message": message or "成功",
+                "bill_id": target_id,
+                "bill_no": billno,
+            }
+        except Exception as exc:
+            # 与仓储撤回链一致：开放平台未发布 batchUnsubmit 时 HTTP 404 会跳过继续本地撤回，
+            # 同步记录再记失败只会刷屏，无参考价值。
+            from core.services.integration.kingdee_cosmic_response_status import (
+                is_cosmic_batch_unsubmit_http_404,
+            )
+
+            skip_sync_log = action == "unsubmit" and is_cosmic_batch_unsubmit_http_404(exc)
+            if st and sid > 0 and profile and not skip_sync_log:
+                await self._record_push_run_log(
+                    tenant_id=tenant_id,
+                    source_type=st,
+                    source_id=sid,
+                    target_profile=profile,
+                    connector_type=connector_type,
+                    started_at=started_at,
+                    success=False,
+                    error=str(exc),
+                    bill_no=str(bill_no or "").strip(),
+                    action=action,
+                )
+            raise
 
     async def _resolve_connection(
         self,

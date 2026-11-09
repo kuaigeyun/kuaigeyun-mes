@@ -215,58 +215,63 @@ async def maybe_silent_push_after_audit(
         return
 
     from apps.common.document_push_gate import document_push_service
+    from core.services.data.sync_trigger_kind import (
+        SYNC_TRIGGER_KIND_TRIGGER,
+        sync_run_trigger_kind,
+    )
 
     svc = document_push_service()
     failures: List[str] = []
-    for target in targets:
-        profile = str(target.get("target_profile") or "").strip()
-        if not profile:
-            continue
-        if target.get("push_enabled") is False:
-            continue
-        mode = str(target.get("push_mode") or "auto").strip()
-        if mode == "manual":
-            continue
-        owned = target.get("trigger_actions")
-        # 目标/行级都未勾选绑定按钮时：自动推送仍响应本次业务动作（避免「自动推送」形同虚设）
-        if isinstance(owned, list) and owned:
-            owned_actions = [
-                str(item).strip().lower() for item in owned if str(item or "").strip()
-            ]
-            if act not in owned_actions:
+    with sync_run_trigger_kind(SYNC_TRIGGER_KIND_TRIGGER):
+        for target in targets:
+            profile = str(target.get("target_profile") or "").strip()
+            if not profile:
                 continue
-        elif triggers and act not in triggers:
-            continue
-        try:
-            result = await svc.push(
-                tenant_id=tenant_id,
-                acting_user_id=int(user_id),
-                source_type=source_type,
-                source_id=int(entity_id),
-                targets=[target],
-                dry_run=False,
-            )
-            failure = _push_failure_text(result)
-            if failure:
+            if target.get("push_enabled") is False:
+                continue
+            mode = str(target.get("push_mode") or "auto").strip()
+            if mode == "manual":
+                continue
+            owned = target.get("trigger_actions")
+            # 目标/行级都未勾选绑定按钮时：自动推送仍响应本次业务动作（避免「自动推送」形同虚设）
+            if isinstance(owned, list) and owned:
+                owned_actions = [
+                    str(item).strip().lower() for item in owned if str(item or "").strip()
+                ]
+                if act not in owned_actions:
+                    continue
+            elif triggers and act not in triggers:
+                continue
+            try:
+                result = await svc.push(
+                    tenant_id=tenant_id,
+                    acting_user_id=int(user_id),
+                    source_type=source_type,
+                    source_id=int(entity_id),
+                    targets=[target],
+                    dry_run=False,
+                )
+                failure = _push_failure_text(result)
+                if failure:
+                    logger.warning(
+                        "无感外推失败 tenant_id={} entity_type={} entity_id={} profile={} err={}",
+                        tenant_id,
+                        entity_type,
+                        entity_id,
+                        profile,
+                        failure,
+                    )
+                    failures.append(failure)
+            except Exception as exc:
                 logger.warning(
                     "无感外推失败 tenant_id={} entity_type={} entity_id={} profile={} err={}",
                     tenant_id,
                     entity_type,
                     entity_id,
                     profile,
-                    failure,
+                    exc,
                 )
-                failures.append(failure)
-        except Exception as exc:
-            logger.warning(
-                "无感外推失败 tenant_id={} entity_type={} entity_id={} profile={} err={}",
-                tenant_id,
-                entity_type,
-                entity_id,
-                profile,
-                exc,
-            )
-            failures.append(str(exc))
+                failures.append(str(exc))
     if not failures:
         return None
     return "；".join(failures)

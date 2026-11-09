@@ -187,6 +187,7 @@ async def _operate_chain(
     bill_id: int,
     bill_no: str,
     slots: List[str],
+    source_id: int = 0,
 ) -> None:
     pipeline = DocumentPushPipeline()
     anchor = str(config.get("save_api_uuid") or "").strip() or None
@@ -207,6 +208,9 @@ async def _operate_chain(
                 operate_api_uuid=api_uuid,
                 anchor_save_api_uuid=anchor,
                 operate_slot=slot,
+                source_type="purchase_receipt",
+                source_id=int(source_id or 0),
+                target_profile=TARGET_TYPE,
             )
         except BusinessLogicError as exc:
             wrapped = f"金蝶采购入库{label}失败：{exc}"
@@ -265,16 +269,23 @@ async def sync_purchase_receipt_kingdee_after_withdraw(
     blocks_local = read_kingdee_push_workflow_bool(
         config, "remote_withdraw_blocks_local", default=False
     )
+    from core.services.data.sync_trigger_kind import (
+        SYNC_TRIGGER_KIND_TRIGGER,
+        sync_run_trigger_kind,
+    )
+
     try:
-        await _operate_chain(
-            tenant_id=tenant_id,
-            config=config,
-            action_apis=action_apis,
-            form_id=form_id,
-            bill_id=bill_id,
-            bill_no=bill_no,
-            slots=withdraw_slots,
-        )
+        with sync_run_trigger_kind(SYNC_TRIGGER_KIND_TRIGGER):
+            await _operate_chain(
+                tenant_id=tenant_id,
+                config=config,
+                action_apis=action_apis,
+                form_id=form_id,
+                bill_id=bill_id,
+                bill_no=bill_no,
+                slots=withdraw_slots,
+                source_id=receipt_id,
+            )
     except Exception as exc:
         detail = str(exc).strip() or "金蝶苍穹撤回同步失败"
         logger.warning(
@@ -304,16 +315,23 @@ async def sync_purchase_receipt_kingdee_after_delete(
     bill_id = int(relation.target_id or 0)
     bill_no = str(relation.target_code or "").strip()
     form_id = str(config.get("form_id") or DEFAULT_FORM_ID).strip() or DEFAULT_FORM_ID
+    from core.services.data.sync_trigger_kind import (
+        SYNC_TRIGGER_KIND_TRIGGER,
+        sync_run_trigger_kind,
+    )
+
     try:
-        await _operate_chain(
-            tenant_id=tenant_id,
-            config=config,
-            action_apis=action_apis,
-            form_id=form_id,
-            bill_id=bill_id,
-            bill_no=bill_no,
-            slots=["withdraw", "unsubmit", "delete"],
-        )
+        with sync_run_trigger_kind(SYNC_TRIGGER_KIND_TRIGGER):
+            await _operate_chain(
+                tenant_id=tenant_id,
+                config=config,
+                action_apis=action_apis,
+                form_id=form_id,
+                bill_id=bill_id,
+                bill_no=bill_no,
+                slots=["withdraw", "unsubmit", "delete"],
+                source_id=receipt_id,
+            )
     except Exception as exc:
         logger.warning(
             "采购入库删除同步苍穹失败 tenant_id={} receipt_id={} err={}",

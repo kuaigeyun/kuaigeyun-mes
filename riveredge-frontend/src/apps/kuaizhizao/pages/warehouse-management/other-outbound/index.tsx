@@ -279,7 +279,8 @@ function OtherOutboundCreateLocationCell({
             warehouseId={warehouseId > 0 ? warehouseId : undefined}
             materialId={materialId > 0 ? materialId : undefined}
             hostResource={OTHER_OUTBOUND_HOST_RESOURCE}
-            showStock={false}
+            showStock={materialId > 0}
+            sortByStock={materialId > 0}
             allowClear={false}
             size={DOCUMENT_DETAIL_CONTROL_SIZE}
             getPopupContainer={getPopupContainerInModal}
@@ -593,7 +594,8 @@ const OtherOutboundPage: React.FC = () => {
     batch_rule_id: undefined as string | undefined,
     default_batch_rule_id: undefined as string | undefined,
     outbound_quantity: 1,
-    unit_price: 0,
+    // 单价选填，不自动带物料采购价/成本
+    unit_price: undefined as number | undefined,
   };
   const [reasonTypeLoading, setReasonTypeLoading] = useState(false);
 
@@ -1791,8 +1793,6 @@ const OtherOutboundPage: React.FC = () => {
                   },
                   { title: t('app.kuaizhizao.warehouseOutbound.col.location'), dataIndex: 'location_code', width: 100 },
                   { title: t('app.kuaizhizao.warehouseOutbound.col.deliveryQty'), dataIndex: 'outbound_quantity', width: 100, align: 'right' },
-                  { title: t('app.kuaizhizao.warehouseOutbound.field.unitPrice'), dataIndex: 'unit_price', width: 100, align: 'right' },
-                  { title: t('app.kuaizhizao.warehouseOutbound.field.amount'), dataIndex: 'total_amount', width: 100, align: 'right' },
                   { title: t('app.kuaizhizao.warehouseOutbound.col.batchNo'), dataIndex: 'batch_number', width: 100 },
                   { title: t('common.remark'), dataIndex: 'notes' },
                 ]}

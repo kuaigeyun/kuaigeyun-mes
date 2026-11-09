@@ -379,15 +379,13 @@ class InventoryCostService:
         tenant_id: int,
         outbound_items: List[Any],
     ) -> None:
-        """其他出库确认：按移动平均写入明细 unit_price（均价不变）。"""
-        for line in outbound_items:
-            qty = self._decimal(line.outbound_quantity)
-            if qty <= 0:
-                continue
-            unit_cost = await self.resolve_outbound_unit_cost(tenant_id, int(line.material_id))
-            line.unit_price = unit_cost
-            line.total_amount = (qty * unit_cost).quantize(Decimal("0.01"))
-            await line.save(update_fields=["unit_price", "total_amount", "updated_at"])
+        """其他出库确认：不回写单据单价/金额。
+
+        其他出库单价为选填，禁止按移动平均/采购价自动灌入明细；
+        用户已填的 unit_price / total_amount 原样保留。
+        """
+        _ = (tenant_id, outbound_items)
+        return
 
     async def compute_work_order_unit_cost(self, tenant_id: int, work_order_id: int) -> Decimal:
         """基于最新工单成本核算或领料实际成本估算单位成本。"""

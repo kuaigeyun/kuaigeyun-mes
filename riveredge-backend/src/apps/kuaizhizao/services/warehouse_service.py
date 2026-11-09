@@ -19612,7 +19612,7 @@ class OtherInboundService(AppBaseService[OtherInbound]):
             oi_line_rows: List[OtherInboundItem] = []
             for item_data in items:
                 qty = Decimal(str(item_data.inbound_quantity))
-                price = Decimal(str(item_data.unit_price))
+                price = Decimal(str(item_data.unit_price or 0))
                 amt = qty * price
                 item_dict = item_data.model_dump(exclude_unset=True, exclude={"inbound_quantity", "unit_price", "total_amount"})
                 material = material_by_id.get(int(item_data.material_id))
@@ -20427,7 +20427,7 @@ class OtherOutboundService(AppBaseService[OtherOutbound]):
                     scene="其他出库",
                     material_label=material_label,
                 )
-                price = Decimal(str(item_data.unit_price))
+                price = Decimal(str(item_data.unit_price or 0))
                 amt = qty * price
                 oo_line_rows.append(
                     OtherOutboundItem(
@@ -20644,10 +20644,18 @@ class OtherOutboundService(AppBaseService[OtherOutbound]):
                         if qty <= 0:
                             raise ValidationError(f"物料 {item.material_code} 出库数量须大于 0")
                         item_updates["outbound_quantity"] = qty
-                        unit_price = Decimal(str(item.unit_price or 0))
-                        item_updates["total_amount"] = qty * unit_price
 
                     line_fields = getattr(line, "model_fields_set", set()) or set()
+                    if "unit_price" in line_fields and line.unit_price is not None:
+                        unit_price = Decimal(str(line.unit_price))
+                        if unit_price < 0:
+                            raise ValidationError(f"物料 {item.material_code} 单价不能为负")
+                        item_updates["unit_price"] = unit_price
+                    else:
+                        unit_price = Decimal(str(item_updates.get("unit_price", item.unit_price or 0)))
+                    effective_qty = Decimal(str(item_updates.get("outbound_quantity", qty)))
+                    item_updates["total_amount"] = effective_qty * unit_price
+
                     if "location_id" in line_fields:
                         if line.location_id is None or int(line.location_id) <= 0:
                             item_updates["location_id"] = None

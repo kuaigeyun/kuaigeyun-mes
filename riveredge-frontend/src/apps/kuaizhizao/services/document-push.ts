@@ -200,6 +200,8 @@ export interface DocumentPushRunHistoryItem {
   connector_type?: string | null;
   target_profile?: string | null;
   trigger_kind?: string;
+  /** 外推动作：push / submit_audit / withdraw / unsubmit / delete */
+  action?: string | null;
 }
 
 export interface DocumentPushRunHistoryListResponse {

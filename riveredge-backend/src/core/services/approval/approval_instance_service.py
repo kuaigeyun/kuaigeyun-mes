@@ -449,6 +449,15 @@ class ApprovalInstanceService:
         ctx = await build_audit_context(tenant_id, entity_type, entity_id)
         if ctx:
             data.data.update(ctx)
+        # 组织审批（直接上级/多级上级/提交人部门）锚定制单人，不跟点击提交人。
+        # 撤回后他人代提时，仍按单据 created_by 解析部门负责人。
+        owner_id = await ApprovalInstanceService._lookup_document_created_by(
+            tenant_id, entity_type, entity_id
+        )
+        if owner_id:
+            data.data["document_owner_id"] = int(owner_id)
+            if "created_by" not in data.data:
+                data.data["created_by"] = int(owner_id)
         return await ApprovalInstanceService.create_approval_instance(
             tenant_id=tenant_id,
             user_id=user_id,
@@ -3423,13 +3432,105 @@ class ApprovalInstanceService:
         return await ApprovalInstanceService._filter_active_user_ids(tenant_id, manager_ids)
 
     @staticmethod
+    async def _lookup_document_created_by(
+        tenant_id: int,
+        entity_type: str,
+        entity_id: int,
+    ) -> Optional[int]:
+        """
+        读取业务单据制单人（created_by；无则 applicant_id）。
+        供组织审批锚点；找不到返回 None，由调用方回落点击提交人。
+        """
+        et = str(entity_type or "").strip()
+        try:
+            eid = int(entity_id)
+        except (TypeError, ValueError):
+            return None
+        if not et or eid <= 0:
+            return None
+        try:
+            from core.services.approval.approval_document_view import (
+                DOCUMENT_LOADERS,
+                _to_plain,
+            )
+
+            loader = DOCUMENT_LOADERS.get(et)
+            if not loader:
+                return None
+            obj = await loader(tenant_id, eid)
+            plain = _to_plain(obj)
+        except Exception as exc:
+            logger.warning(
+                "读取单据制单人失败 entity_type={} entity_id={}: {}",
+                et,
+                eid,
+                exc,
+            )
+            return None
+        if not isinstance(plain, dict):
+            return None
+        for key in ("created_by", "applicant_id"):
+            raw = plain.get(key)
+            try:
+                uid = int(raw)
+            except (TypeError, ValueError):
+                continue
+            if uid > 0:
+                return uid
+        return None
+
+    @staticmethod
+    async def _ensure_document_owner_user_id(instance: ApprovalInstance) -> int:
+        """
+        组织审批锚点用户：优先 instance.data.document_owner_id / created_by，
+        再查单据制单人，最后才回落 instance.submitter_id（点击提交人）。
+        """
+        data = instance.data if isinstance(instance.data, dict) else {}
+        for key in ("document_owner_id", "created_by"):
+            raw = data.get(key)
+            try:
+                uid = int(raw)
+            except (TypeError, ValueError):
+                continue
+            if uid > 0:
+                return uid
+
+        entity_type = str(data.get("entity_type") or "").strip()
+        entity_id_raw = data.get("entity_id")
+        try:
+            entity_id = int(entity_id_raw) if entity_id_raw is not None else 0
+        except (TypeError, ValueError):
+            entity_id = 0
+        if entity_type and entity_id > 0:
+            owner = await ApprovalInstanceService._lookup_document_created_by(
+                int(instance.tenant_id), entity_type, entity_id
+            )
+            if owner:
+                new_data = dict(data)
+                new_data["document_owner_id"] = int(owner)
+                if "created_by" not in new_data:
+                    new_data["created_by"] = int(owner)
+                instance.data = new_data
+                try:
+                    await instance.save(update_fields=["data", "updated_at"])
+                except Exception as exc:
+                    logger.warning(
+                        "回写 document_owner_id 失败 instance={}: {}",
+                        getattr(instance, "id", None),
+                        exc,
+                    )
+                return int(owner)
+
+        return int(instance.submitter_id)
+
+    @staticmethod
     async def _resolve_submitter_department_manager_ids(
         tenant_id: int,
         submitter_id: int,
         *,
         walk_parent: bool = True,
     ) -> List[int]:
-        """发起人所属部门负责人；无负责人时可沿父部门向上查找。"""
+        """组织锚点用户所属部门负责人；无负责人时可沿父部门向上查找。"""
         submitter = await User.filter(
             id=submitter_id,
             tenant_id=tenant_id,
@@ -4052,7 +4153,7 @@ class ApprovalInstanceService:
         level: int,
     ) -> List[int]:
         """
-        沿发起人部门向上，按出现顺序取第 level 个有效部门负责人（level=1 为链上第一个负责人）。
+        沿组织锚点用户部门向上，按出现顺序取第 level 个有效部门负责人（level=1 为链上第一个负责人）。
         """
         if level < 1:
             return []
@@ -4093,6 +4194,8 @@ class ApprovalInstanceService:
         multi_level_manager（沿部门树第 N 级负责人；不足 N 级返回空列表由创建任务侧跳过）、
         initiator_select / form / form_select / selected（发起时勾选快照）。
         找不到有效审批人时抛 ValidationError（multi_level_manager 不足级数除外），禁止回落到提交人。
+        manager / multi_level_manager / department(submitter 范围) 以制单人（document_owner）为组织锚点，
+        不以点击提交人 submitter_id 为准（代提/撤回重提场景）。
         """
         node_data = node.get("data", {})
         node_id = str(node.get("id") or "")
@@ -4114,7 +4217,10 @@ class ApprovalInstanceService:
             approver_ids_raw = [node_data["approver_id"]]
 
         tenant_id = instance.tenant_id
-        submitter_id = instance.submitter_id
+        # 组织锚点 = 制单人；通知/履历里的 submitter_id 仍是点击提交人
+        hierarchy_subject_id = await ApprovalInstanceService._ensure_document_owner_user_id(
+            instance
+        )
         instance_data = instance.data if isinstance(instance.data, dict) else {}
 
         async def _from_selected_snapshot() -> List[int]:
@@ -4212,12 +4318,12 @@ class ApprovalInstanceService:
                         "审批节点指定部门未配置可用负责人，无法提交审核"
                     )
                 managers = await ApprovalInstanceService._resolve_submitter_department_manager_ids(
-                    tenant_id, submitter_id, walk_parent=True
+                    tenant_id, hierarchy_subject_id, walk_parent=True
                 )
                 if managers:
                     return managers
                 raise ValidationError(
-                    "提交人部门未配置可用负责人，无法提交审核"
+                    "制单人部门未配置可用负责人，无法提交审核"
                 )
             except ValidationError:
                 raise
@@ -4228,12 +4334,12 @@ class ApprovalInstanceService:
         if approver_type == "manager":
             try:
                 managers = await ApprovalInstanceService._resolve_submitter_department_manager_ids(
-                    tenant_id, submitter_id, walk_parent=False
+                    tenant_id, hierarchy_subject_id, walk_parent=False
                 )
                 if managers:
                     return managers
                 raise ValidationError(
-                    "提交人直属部门未配置可用负责人，无法提交审核"
+                    "制单人直属部门未配置可用负责人，无法提交审核"
                 )
             except ValidationError:
                 raise
@@ -4253,7 +4359,7 @@ class ApprovalInstanceService:
                 if level < 2:
                     raise ValidationError("multi_level_manager 的 managerLevel 须 ≥ 2")
                 managers = await ApprovalInstanceService._resolve_submitter_department_manager_at_level(
-                    tenant_id, submitter_id, level
+                    tenant_id, hierarchy_subject_id, level
                 )
                 # 有第 N 级负责人则返回；不足 N 级返回空，由创建任务侧按 auto_pass 跳过
                 return managers

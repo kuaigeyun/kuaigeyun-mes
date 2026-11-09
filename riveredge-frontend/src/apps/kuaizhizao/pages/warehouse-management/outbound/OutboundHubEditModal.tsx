@@ -73,6 +73,7 @@ type OutboundLineItem = {
   delivery_quantity?: number;
   outbound_quantity?: number;
   borrow_quantity?: number;
+  unit_price?: number;
   warehouse_id?: number;
   warehouse_name?: string;
   location_id?: number;
@@ -116,6 +117,7 @@ export const OutboundHubEditModal: React.FC<OutboundHubEditModalProps> = ({
   const { t } = useTranslation();
   const trackingFlags = useWarehouseTrackingFlags();
   const quantityDecimals = useNumericPrecisionPlaces('quantity');
+  const priceDecimals = useNumericPrecisionPlaces('price');
   const { message: messageApi } = App.useApp();
   const operatorHook = useOutboundOperatorSelect();
   const [loading, setLoading] = useState(false);
@@ -143,6 +145,10 @@ export const OutboundHubEditModal: React.FC<OutboundHubEditModalProps> = ({
     Record<number, OutboundBatchAllocation[]>
   >({});
   const [editableDeliverySerials, setEditableDeliverySerials] = useState<Record<number, string[]>>({});
+  /** 其他出库选填单价（不自动带价） */
+  const [editableOtherOutboundUnitPrices, setEditableOtherOutboundUnitPrices] = useState<
+    Record<number, number | undefined>
+  >({});
   const [editableDeliveryNotes, setEditableDeliveryNotes] = useState('');
   const [editableDeliveryTime, setEditableDeliveryTime] = useState<Dayjs | null>(null);
 
@@ -193,6 +199,7 @@ export const OutboundHubEditModal: React.FC<OutboundHubEditModalProps> = ({
     setEditableDeliveryLocations({});
     setEditableDeliveryBatchAllocs({});
     setEditableDeliverySerials({});
+    setEditableOtherOutboundUnitPrices({});
     setEditableDeliveryNotes('');
     setEditableDeliveryTime(null);
     setDeliveryWarehouseOptions([]);
@@ -344,6 +351,7 @@ export const OutboundHubEditModal: React.FC<OutboundHubEditModalProps> = ({
     const locations: Record<number, { id?: number; code?: string }> = {};
     const batchAllocs: Record<number, OutboundBatchAllocation[]> = {};
     const serials: Record<number, string[]> = {};
+    const unitPrices: Record<number, number | undefined> = {};
     const headerWhId = Number(detailData.warehouse_id ?? 0);
     const headerWhName = String(detailData.warehouse_name ?? '');
     (detailData.items || []).forEach((it) => {
@@ -364,12 +372,15 @@ export const OutboundHubEditModal: React.FC<OutboundHubEditModalProps> = ({
       const coerced = coerceBatchAllocationsDraft(it.batch_number, qty);
       if (coerced?.length) batchAllocs[rid] = coerced;
       serials[rid] = parseOutboundLineSerialNumbers(it.serial_numbers);
+      const rawPrice = Number(it.unit_price);
+      unitPrices[rid] = Number.isFinite(rawPrice) && rawPrice > 0 ? rawPrice : undefined;
     });
     setEditableDeliveryQuantities(quantities);
     setEditableDeliveryWarehouses(warehouses);
     setEditableDeliveryLocations(locations);
     setEditableDeliveryBatchAllocs(batchAllocs);
     setEditableDeliverySerials(serials);
+    setEditableOtherOutboundUnitPrices(unitPrices);
     setEditableDeliveryNotes(String(detailData.notes ?? ''));
   }, []);
 
@@ -950,9 +961,15 @@ export const OutboundHubEditModal: React.FC<OutboundHubEditModalProps> = ({
           }
           const loc = editableDeliveryLocations[rid];
           const allocs = editableDeliveryBatchAllocs[rid] ?? [];
+          const rawPrice = editableOtherOutboundUnitPrices[rid];
+          const unitPrice =
+            rawPrice != null && Number.isFinite(Number(rawPrice)) && Number(rawPrice) >= 0
+              ? Number(rawPrice)
+              : 0;
           const payload: Record<string, unknown> = {
             id: rid,
             outbound_quantity: qty,
+            unit_price: unitPrice,
             location_id: loc?.id != null && loc.id > 0 ? loc.id : undefined,
             location_code: loc?.code?.trim() || undefined,
           };
@@ -1287,6 +1304,36 @@ export const OutboundHubEditModal: React.FC<OutboundHubEditModalProps> = ({
               );
             },
           },
+          ...(isOtherOutbound
+            ? [
+                {
+                  title: t('app.kuaizhizao.warehouseOutbound.field.unitPrice'),
+                  dataIndex: 'unit_price',
+                  width: 120,
+                  align: 'right' as const,
+                  render: (_: unknown, row: OutboundLineItem) => {
+                    if (row.id == null) return formatQuantity(row.unit_price);
+                    const rid = Number(row.id);
+                    return (
+                      <InputNumber
+                        min={0}
+                        precision={priceDecimals}
+                        value={editableOtherOutboundUnitPrices[rid]}
+                        onChange={(v) =>
+                          setEditableOtherOutboundUnitPrices((prev) => ({
+                            ...prev,
+                            [rid]: v == null ? undefined : Number(v),
+                          }))
+                        }
+                        placeholder="0"
+                        style={{ width: 100 }}
+                        size="small"
+                      />
+                    );
+                  },
+                },
+              ]
+            : []),
           { title: t('common.unit'), dataIndex: 'material_unit', width: 60 },
           {
             title: t('app.kuaizhizao.warehouseOutbound.col.warehouseName'),
@@ -1451,7 +1498,8 @@ export const OutboundHubEditModal: React.FC<OutboundHubEditModalProps> = ({
           },
         ],
         t,
-        true,
+        // 其他出库不体现金额列；销售出库仍可按开关展示（编辑态固定展示金额）
+        isDelivery,
       ),
       trackingFlags,
       ),
@@ -1459,11 +1507,15 @@ export const OutboundHubEditModal: React.FC<OutboundHubEditModalProps> = ({
       t,
       trackingFlags,
       quantityDecimals,
+      priceDecimals,
+      isDelivery,
+      isOtherOutbound,
       editableDeliveryQuantities,
       editableDeliveryWarehouses,
       editableDeliveryLocations,
       editableDeliveryBatchAllocs,
       editableDeliverySerials,
+      editableOtherOutboundUnitPrices,
       deliveryMaterialMeta,
       deliveryWarehouseOptions,
       locOptionsByWarehouse,

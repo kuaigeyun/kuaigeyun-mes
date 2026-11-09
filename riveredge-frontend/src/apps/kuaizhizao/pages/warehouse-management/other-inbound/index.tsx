@@ -171,7 +171,8 @@ const defaultInboundItem = {
   material_name: '',
   material_unit: '',
   inbound_quantity: 1,
-  unit_price: 0,
+  // 单价选填，不自动带物料采购价/成本
+  unit_price: undefined as number | undefined,
   material_uuid: undefined,
   batch_managed: false,
   serial_managed: false,
@@ -896,8 +897,16 @@ const OtherInboundPage: React.FC = () => {
       },
       { title: t('app.kuaizhizao.warehouseOtherInbound.col.location'), dataIndex: 'location_code', width: 100, ellipsis: true },
       { title: t('app.kuaizhizao.warehouseOtherInbound.col.inboundQty'), dataIndex: 'inbound_quantity', width: 100, align: 'right' as const },
-      { title: t('app.kuaizhizao.warehouseOtherInbound.col.unitPrice'), dataIndex: 'unit_price', width: 100, align: 'right' as const },
-      { title: t('app.kuaizhizao.warehouseOtherInbound.col.amount'), dataIndex: 'total_amount', width: 100, align: 'right' as const },
+      {
+        title: t('app.kuaizhizao.warehouseOtherInbound.col.unitPrice'),
+        dataIndex: 'unit_price',
+        width: 100,
+        align: 'right' as const,
+        render: (v: unknown) => {
+          const n = Number(v);
+          return Number.isFinite(n) && n > 0 ? String(v) : '—';
+        },
+      },
       { title: t('app.kuaizhizao.warehouseOtherInbound.col.batchNo'), dataIndex: 'batch_number', width: 120, ellipsis: true },
       {
         title: t('app.kuaizhizao.warehouseOtherInbound.col.serialNo'),
