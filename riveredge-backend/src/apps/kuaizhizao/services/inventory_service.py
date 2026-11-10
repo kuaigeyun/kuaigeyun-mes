@@ -456,6 +456,7 @@ class InventoryService:
         location_id: Optional[int] = None,
         location_code: Optional[str] = None,
         quality_status: str = QUALIFIED,
+        aux_quantity_delta: Optional[Decimal] = None,
     ) -> None:
         """
         主仓批次数量增加（按 warehouse_id 拆分）。包含软删行：若唯一键已存在但 deleted_at 有值，
@@ -527,6 +528,7 @@ class InventoryService:
                 ledger_production_date=ledger_production_date,
                 ledger_expiry_date=ledger_expiry_date,
             )
+            InventoryService._apply_manual_aux_delta(batch, material, aux_quantity_delta)
             InventoryService._sync_batch_ledger_quantities(batch, material)
             await batch.save()
             return
@@ -543,7 +545,14 @@ class InventoryService:
             production_date=create_production_date,
             explicit_expiry=explicit_create_expiry,
         )
-        create_aux = ledger_aux_quantity_from_base(material, base_q) if material else base_q
+        from apps.kuaizhizao.utils.ledger_dual_quantity_utils import (
+            material_ledger_uses_manual_aux_quantity,
+        )
+
+        if material and material_ledger_uses_manual_aux_quantity(material):
+            create_aux = Decimal(str(aux_quantity_delta or 0))
+        else:
+            create_aux = ledger_aux_quantity_from_base(material, base_q) if material else base_q
         create_stub = type("BatchQtyStub", (), {})()
         create_stub.quantity = quantity
         create_stub.base_quantity = base_q
@@ -618,6 +627,7 @@ class InventoryService:
                 ledger_production_date=ledger_production_date,
                 ledger_expiry_date=ledger_expiry_date,
             )
+            InventoryService._apply_manual_aux_delta(batch, material, aux_quantity_delta)
             InventoryService._sync_batch_ledger_quantities(batch, material)
             await batch.save()
 
@@ -641,9 +651,48 @@ class InventoryService:
         sync_material_batch_ledger_quantities(batch, material)
 
     @staticmethod
-    def _apply_material_batch_aux_deduct(batch, material, base_deduct: Decimal) -> None:
-        """扣减后统一走三量校正（禁止仅冲 aux 导致单计量漂移）。"""
+    def _apply_manual_aux_delta(
+        batch,
+        material,
+        aux_quantity_delta: Optional[Decimal],
+    ) -> None:
+        from apps.kuaizhizao.utils.ledger_dual_quantity_utils import (
+            material_ledger_uses_manual_aux_quantity,
+        )
+
+        if (
+            aux_quantity_delta is None
+            or material is None
+            or not material_ledger_uses_manual_aux_quantity(material)
+        ):
+            return
+        delta = Decimal(str(aux_quantity_delta))
+        if delta == 0:
+            return
+        batch.aux_quantity = (batch.aux_quantity or Decimal(0)) + delta
+
+    @staticmethod
+    def _apply_material_batch_aux_deduct(
+        batch,
+        material,
+        base_deduct: Decimal,
+        *,
+        aux_quantity_delta: Optional[Decimal] = None,
+    ) -> None:
+        """扣减后统一走三量校正；无固定换算时可选冲减手录副数量。"""
         del base_deduct
+        from apps.kuaizhizao.utils.ledger_dual_quantity_utils import (
+            material_ledger_uses_manual_aux_quantity,
+        )
+
+        if (
+            aux_quantity_delta is not None
+            and material is not None
+            and material_ledger_uses_manual_aux_quantity(material)
+        ):
+            delta = Decimal(str(aux_quantity_delta))
+            if delta != 0:
+                batch.aux_quantity = (batch.aux_quantity or Decimal(0)) - delta
         InventoryService._sync_batch_ledger_quantities(batch, material)
 
     @staticmethod
@@ -756,6 +805,7 @@ class InventoryService:
         location_id: Optional[int] = None,
         location_code: Optional[str] = None,
         quality_status: str = QUALIFIED,
+        aux_quantity_delta: Optional[Decimal] = None,
     ) -> bool:
         """
         增加库存（不开启独立事务）。
@@ -897,6 +947,7 @@ class InventoryService:
                     location_id=location_id,
                     location_code=location_code,
                     quality_status=quality_status,
+                    aux_quantity_delta=aux_quantity_delta,
                 )
                 qty_after = qty_before + quantity
                 base_qty_after = base_qty_before + base_qty_post
@@ -1087,6 +1138,7 @@ class InventoryService:
         location_id: Optional[int] = None,
         location_code: Optional[str] = None,
         quality_status: str = QUALIFIED,
+        aux_quantity_delta: Optional[Decimal] = None,
     ) -> bool:
         """
         增加库存（独立事务包装）。
@@ -1121,6 +1173,7 @@ class InventoryService:
             location_id=location_id,
             location_code=location_code,
             quality_status=quality_status,
+            aux_quantity_delta=aux_quantity_delta,
         )
 
     @staticmethod
@@ -1180,6 +1233,7 @@ class InventoryService:
         remark: Optional[str] = None,
         idempotency_key: Optional[str] = None,
         stock_quality_status: str = QUALIFIED,
+        aux_quantity_delta: Optional[Decimal] = None,
     ) -> bool:
         """
         扣减库存（不开启独立事务）。见 `_increase_stock_no_atomic` 说明。
@@ -1457,7 +1511,10 @@ class InventoryService:
                         batch.quantity = next_qty
                         batch.base_quantity = next_base_qty
                         InventoryService._apply_material_batch_aux_deduct(
-                            batch, material, base_qty_post
+                            batch,
+                            material,
+                            base_qty_post,
+                            aux_quantity_delta=aux_quantity_delta,
                         )
                         InventoryService._sync_material_batch_status_after_qty_change(batch)
                         await batch.save()
@@ -1899,6 +1956,7 @@ class InventoryService:
         remark: Optional[str] = None,
         idempotency_key: Optional[str] = None,
         stock_quality_status: str = QUALIFIED,
+        aux_quantity_delta: Optional[Decimal] = None,
     ) -> bool:
         """
         扣减库存（独立事务包装）。
@@ -1910,6 +1968,7 @@ class InventoryService:
             material_id=material_id,
             quantity=quantity,
             base_quantity=base_quantity,
+            aux_quantity_delta=aux_quantity_delta,
             warehouse_id=warehouse_id,
             batch_no=batch_no,
             serial_nos=serial_nos,

@@ -33,6 +33,31 @@ def _material_label(material: Any) -> str:
     ).strip()
 
 
+def resolve_material_display_auxiliary_unit(material: Any) -> Optional[str]:
+    """即时库存等展示：物料配置的第一个辅助单位（含无固定换算）。"""
+    if material is None:
+        return None
+    units_cfg = _parse_material_units_cfg(getattr(material, "units", None))
+    if not units_cfg:
+        return None
+    rows = units_cfg.get("units") or []
+    if not isinstance(rows, list):
+        return None
+    base_unit = str(getattr(material, "base_unit", None) or "").strip()
+    primary = resolve_material_inventory_unit(material) or base_unit
+    primary_key = primary.casefold()
+    for row in rows:
+        if not isinstance(row, dict):
+            continue
+        name = str(row.get("unit") or "").strip()
+        if not name:
+            continue
+        if primary_key and name.casefold() == primary_key:
+            continue
+        return name
+    return None
+
+
 def resolve_ledger_auxiliary_unit(material: Any) -> Optional[str]:
     """台账副单位：物料 units 列表中第一个固定换算辅助单位。"""
     if material is None:
@@ -57,6 +82,14 @@ def resolve_ledger_auxiliary_unit(material: Any) -> Optional[str]:
 def material_ledger_is_dual_unit(material: Any) -> bool:
     """台账双单位：存在固定辅助单位。"""
     return resolve_ledger_auxiliary_unit(material) is not None
+
+
+def material_ledger_uses_manual_aux_quantity(material: Any) -> bool:
+    """无固定换算辅助单位：批号 aux 由单据手填独立累计，不与主数量镜像。"""
+    return (
+        resolve_material_display_auxiliary_unit(material) is not None
+        and not material_ledger_is_dual_unit(material)
+    )
 
 
 def resolve_ledger_units(material: Any) -> Tuple[str, str]:
@@ -104,11 +137,24 @@ def sync_material_batch_ledger_quantities(batch: Any, material: Any) -> None:
     写库前校正 material_batch 的 quantity / base_quantity / aux_quantity。
 
     单计量：三字段强制与库存量一致，禁止孤立 aux 漂移。
+    无固定换算辅助：主/基本量对齐，aux_quantity 保持业务累计值。
     双计量：aux 由 base_quantity 换算。
     """
     qty = _decimal(getattr(batch, "quantity", None))
     if material is None or not material_ledger_is_dual_unit(material):
         batch.quantity = qty
+        base_q = _decimal(getattr(batch, "base_quantity", None))
+        if base_q == 0 and qty != 0:
+            batch.base_quantity = qty
+        elif base_q == 0:
+            batch.base_quantity = qty
+        else:
+            batch.base_quantity = base_q
+        if material is not None and material_ledger_uses_manual_aux_quantity(material):
+            aux = _decimal(getattr(batch, "aux_quantity", None))
+            if aux < 0:
+                batch.aux_quantity = Decimal("0")
+            return
         batch.base_quantity = qty
         batch.aux_quantity = qty
         return
@@ -147,6 +193,13 @@ def resolve_stored_ledger_quantities(
     双计量：优先 aux_quantity；缺省时按基本量换算；明显偏离基本量时按基本量重算展示。
     """
     primary = _decimal(primary_quantity)
+    if material is not None and material_ledger_uses_manual_aux_quantity(material):
+        if aux_quantity_raw is None:
+            return primary, Decimal("0")
+        aux = _decimal(aux_quantity_raw)
+        if aux < 0:
+            return primary, Decimal("0")
+        return primary, aux
     if not material_ledger_is_dual_unit(material):
         return primary, primary
 
@@ -184,6 +237,10 @@ def _resolve_aux_quantity_for_sync(
     base_quantity: Decimal,
     aux_quantity_raw: Any,
 ) -> Decimal:
+    if material_ledger_uses_manual_aux_quantity(material):
+        if aux_quantity_raw is not None:
+            return _decimal(aux_quantity_raw)
+        return Decimal("0")
     aux_unit = resolve_ledger_auxiliary_unit(material)
     if aux_unit is None:
         return base_quantity
@@ -349,12 +406,13 @@ def apply_ledger_fields_to_inventory_row(
     mat = material
     if mat is None and material_unit:
         primary_unit = str(material_unit)
-        secondary_unit = primary_unit
     else:
-        primary_unit, secondary_unit = resolve_ledger_units(mat)
+        primary_unit, _ = resolve_ledger_units(mat)
 
     is_dual = material_ledger_is_dual_unit(mat) if mat is not None else False
+    display_aux = resolve_material_display_auxiliary_unit(mat) if mat is not None else None
     row["ledger_is_dual_unit"] = is_dual
+    row["ledger_has_auxiliary_unit"] = display_aux is not None
 
     primary_d, secondary_d = resolve_stored_ledger_quantities(
         mat,
@@ -364,9 +422,20 @@ def apply_ledger_fields_to_inventory_row(
     )
     row["primary_unit"] = primary_unit or None
     row["primary_quantity"] = float(primary_d)
-    if is_dual:
-        row["secondary_unit"] = secondary_unit or None
-        row["secondary_quantity"] = float(secondary_d)
+    if display_aux:
+        row["secondary_unit"] = display_aux
+        if is_dual:
+            row["secondary_quantity"] = float(secondary_d)
+        elif mat is not None and material_ledger_uses_manual_aux_quantity(mat):
+            if aux_raw is not None:
+                aux_f = _decimal(aux_raw)
+                row["secondary_quantity"] = (
+                    None if aux_f == primary_d else float(aux_f)
+                )
+            else:
+                row["secondary_quantity"] = None
+        else:
+            row["secondary_quantity"] = None
     else:
         row["secondary_unit"] = None
         row["secondary_quantity"] = None

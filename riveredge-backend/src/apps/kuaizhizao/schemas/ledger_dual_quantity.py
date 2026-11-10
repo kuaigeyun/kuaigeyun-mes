@@ -17,7 +17,9 @@ class LedgerDualQuantityReadMixin(BaseSchema):
     """即时库存/余额等读模型。"""
 
     primary_unit: Optional[str] = Field(None, description="主单位（原库存单位）")
-    secondary_unit: Optional[str] = Field(None, description="副单位（第一个固定辅助单位）")
+    secondary_unit: Optional[str] = Field(
+        None, description="副单位（物料配置的第一个辅助单位；无固定换算时仅回显名称）"
+    )
     primary_quantity: float = Field(0, description="主数量（库存单位量）")
     secondary_quantity: float = Field(0, description="副数量（辅助单位量）")
 

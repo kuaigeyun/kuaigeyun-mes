@@ -413,7 +413,18 @@ def _convert_line_to_posting_quantities(
         )
         from apps.kuaizhizao.utils.inventory_posting_utils import InventoryPostingQuantities
 
-        return InventoryPostingQuantities(inventory_quantity=inv_q, base_quantity=base_q)
+        from apps.kuaizhizao.utils.ledger_dual_quantity_utils import (
+            material_ledger_uses_manual_aux_quantity,
+        )
+
+        ledger_aux = None
+        if material and material_ledger_uses_manual_aux_quantity(material) and secondary_raw is not None:
+            ledger_aux = Decimal(str(secondary_raw))
+        return InventoryPostingQuantities(
+            inventory_quantity=inv_q,
+            base_quantity=base_q,
+            ledger_aux_quantity=ledger_aux,
+        )
 
     if item is not None:
         if material_unit is None:
@@ -429,6 +440,21 @@ def _convert_line_to_posting_quantities(
         aux_quantity=aux_quantity,
         unit_conversion_rate=unit_conversion_rate,
     )
+
+
+def _inventory_posting_call_kwargs(posting) -> Dict[str, Any]:
+    """过账数量 + 无固定换算手录副数量增量。"""
+    from apps.kuaizhizao.utils.inventory_posting_utils import InventoryPostingQuantities
+
+    if not isinstance(posting, InventoryPostingQuantities):
+        raise TypeError("expected InventoryPostingQuantities")
+    kw: Dict[str, Any] = {
+        "quantity": posting.inventory_quantity,
+        "base_quantity": posting.base_quantity,
+    }
+    if posting.ledger_aux_quantity is not None:
+        kw["aux_quantity_delta"] = posting.ledger_aux_quantity
+    return kw
 
 
 async def _load_materials_by_ids(
@@ -3651,8 +3677,7 @@ class ProductionPickingService(AppBaseService[ProductionPicking]):
                     await InventoryService._decrease_stock_no_atomic(
                         tenant_id=tenant_id,
                         material_id=item.material_id,
-                        quantity=posting.inventory_quantity,
-                        base_quantity=posting.base_quantity,
+                        **_inventory_posting_call_kwargs(posting),
                         warehouse_id=wh_id,
                         batch_no=item.batch_number or None,
                         serial_nos=item_serial_nos or None,
@@ -5702,8 +5727,7 @@ class ProductionReturnService(AppBaseService[ProductionReturn]):
                     await InventoryService._increase_stock_no_atomic(
                         tenant_id=tenant_id,
                         material_id=item.material_id,
-                        quantity=posting.inventory_quantity,
-                        base_quantity=posting.base_quantity,
+                        **_inventory_posting_call_kwargs(posting),
                         warehouse_id=wh_id,
                         batch_no=item.batch_number or None,
                         **InventoryService.location_kwargs_from_line_item(item),
@@ -5760,8 +5784,7 @@ class ProductionReturnService(AppBaseService[ProductionReturn]):
                     await InventoryService._decrease_stock_no_atomic(
                         tenant_id=tenant_id,
                         material_id=item.material_id,
-                        quantity=posting.inventory_quantity,
-                        base_quantity=posting.base_quantity,
+                        **_inventory_posting_call_kwargs(posting),
                         warehouse_id=wh_id,
                         batch_no=getattr(item, "batch_number", None) or None,
                         source_type="production_return_revoke",
@@ -6728,8 +6751,7 @@ class FinishedGoodsReceiptService(AppBaseService[FinishedGoodsReceipt]):
                     await InventoryService._increase_stock_no_atomic(
                         tenant_id=tenant_id,
                         material_id=item.material_id,
-                        quantity=posting.inventory_quantity,
-                        base_quantity=posting.base_quantity,
+                        **_inventory_posting_call_kwargs(posting),
                         warehouse_id=wh_id,
                         batch_no=item.batch_number or None,
                         **InventoryService.location_kwargs_from_line_item(item),
@@ -6842,8 +6864,7 @@ class FinishedGoodsReceiptService(AppBaseService[FinishedGoodsReceipt]):
                     await InventoryService._decrease_stock_no_atomic(
                         tenant_id=tenant_id,
                         material_id=item.material_id,
-                        quantity=posting.inventory_quantity,
-                        base_quantity=posting.base_quantity,
+                        **_inventory_posting_call_kwargs(posting),
                         warehouse_id=wh_id,
                         batch_no=item.batch_number or None,
                         source_type="finished_goods_receipt_revoke",
@@ -9200,8 +9221,7 @@ class SalesDeliveryService(AppBaseService[SalesDelivery]):
                 await InventoryService.increase_stock(
                     tenant_id=tenant_id,
                     material_id=item.material_id,
-                    quantity=posting.inventory_quantity,
-                    base_quantity=posting.base_quantity,
+                    **_inventory_posting_call_kwargs(posting),
                     warehouse_id=delivery.warehouse_id,
                     batch_no=item.batch_number or None,
                     serial_nos=serial_nos or None,
@@ -10833,8 +10853,7 @@ class SalesDeliveryService(AppBaseService[SalesDelivery]):
                     await InventoryService._decrease_stock_no_atomic(
                         tenant_id=tenant_id,
                         material_id=item.material_id,
-                        quantity=posting.inventory_quantity,
-                        base_quantity=posting.base_quantity,
+                        **_inventory_posting_call_kwargs(posting),
                         warehouse_id=wh_id,
                         batch_no=item.batch_number or None,
                         serial_nos=item_serial_nos or None,
@@ -13795,8 +13814,7 @@ class PurchaseReceiptService(AppBaseService[PurchaseReceipt]):
                     await InventoryService._increase_stock_no_atomic(
                         tenant_id=tenant_id,
                         material_id=item.material_id,
-                        quantity=posting.inventory_quantity,
-                        base_quantity=posting.base_quantity,
+                        **_inventory_posting_call_kwargs(posting),
                         warehouse_id=line_wh,
                         batch_no=item.batch_number or None,
                         **InventoryService.location_kwargs_from_line_item(item),
@@ -13937,8 +13955,7 @@ class PurchaseReceiptService(AppBaseService[PurchaseReceipt]):
                     await InventoryService._decrease_stock_no_atomic(
                         tenant_id=tenant_id,
                         material_id=item.material_id,
-                        quantity=posting.inventory_quantity,
-                        base_quantity=posting.base_quantity,
+                        **_inventory_posting_call_kwargs(posting),
                         warehouse_id=line_wh,
                         batch_no=item.batch_number or None,
                         serial_nos=serial_nos or None,
@@ -19939,8 +19956,7 @@ class OtherInboundService(AppBaseService[OtherInbound]):
                 await InventoryService._decrease_stock_no_atomic(
                     tenant_id=tenant_id,
                     material_id=item.material_id,
-                    quantity=posting.inventory_quantity,
-                    base_quantity=posting.base_quantity,
+                    **_inventory_posting_call_kwargs(posting),
                     warehouse_id=wh_id,
                     batch_no=item.batch_number or None,
                     source_type="other_inbound_delete_cleanup",
@@ -20128,8 +20144,7 @@ class OtherInboundService(AppBaseService[OtherInbound]):
                     await InventoryService._increase_stock_no_atomic(
                         tenant_id=tenant_id,
                         material_id=item.material_id,
-                        quantity=posting.inventory_quantity,
-                        base_quantity=posting.base_quantity,
+                        **_inventory_posting_call_kwargs(posting),
                         warehouse_id=wh_id,
                         batch_no=item.batch_number or None,
                         **InventoryService.location_kwargs_from_line_item(item),
@@ -20244,8 +20259,7 @@ class OtherInboundService(AppBaseService[OtherInbound]):
                     await InventoryService._decrease_stock_no_atomic(
                         tenant_id=tenant_id,
                         material_id=item.material_id,
-                        quantity=posting.inventory_quantity,
-                        base_quantity=posting.base_quantity,
+                        **_inventory_posting_call_kwargs(posting),
                         warehouse_id=wh_id,
                         batch_no=item.batch_number or None,
                         source_type="other_inbound_revoke",
@@ -20943,8 +20957,7 @@ class OtherOutboundService(AppBaseService[OtherOutbound]):
                     await InventoryService._decrease_stock_no_atomic(
                         tenant_id=tenant_id,
                         material_id=item.material_id,
-                        quantity=posting.inventory_quantity,
-                        base_quantity=posting.base_quantity,
+                        **_inventory_posting_call_kwargs(posting),
                         warehouse_id=line_wh,
                         batch_no=item.batch_number or None,
                         source_type="other_outbound",
@@ -21065,8 +21078,7 @@ class OtherOutboundService(AppBaseService[OtherOutbound]):
                     await InventoryService.increase_stock(
                         tenant_id=tenant_id,
                         material_id=item.material_id,
-                        quantity=posting.inventory_quantity,
-                        base_quantity=posting.base_quantity,
+                        **_inventory_posting_call_kwargs(posting),
                         warehouse_id=line_wh,
                         batch_no=item.batch_number or None,
                         source_type="other_outbound_revoke",
@@ -21674,8 +21686,7 @@ class MaterialBorrowService(AppBaseService[MaterialBorrow]):
                     await InventoryService._decrease_stock_no_atomic(
                         tenant_id=tenant_id,
                         material_id=item.material_id,
-                        quantity=posting.inventory_quantity,
-                        base_quantity=posting.base_quantity,
+                        **_inventory_posting_call_kwargs(posting),
                         warehouse_id=wh_id,
                         batch_no=item.batch_number or None,
                         source_type="material_borrow",
@@ -21739,8 +21750,7 @@ class MaterialBorrowService(AppBaseService[MaterialBorrow]):
                     await InventoryService.increase_stock(
                         tenant_id=tenant_id,
                         material_id=item.material_id,
-                        quantity=posting.inventory_quantity,
-                        base_quantity=posting.base_quantity,
+                        **_inventory_posting_call_kwargs(posting),
                         warehouse_id=wh_id,
                         batch_no=item.batch_number or None,
                         source_type="material_borrow_withdraw",
@@ -22239,8 +22249,7 @@ class MaterialReturnService(AppBaseService[MaterialReturn]):
                     await InventoryService._increase_stock_no_atomic(
                         tenant_id=tenant_id,
                         material_id=item.material_id,
-                        quantity=posting.inventory_quantity,
-                        base_quantity=posting.base_quantity,
+                        **_inventory_posting_call_kwargs(posting),
                         warehouse_id=wh_id,
                         batch_no=item.batch_number or None,
                         **InventoryService.location_kwargs_from_line_item(item),

@@ -4148,6 +4148,14 @@ export default {
   '采购入库详情明细价税列',
 'pages.dashboard.updateLog.entries.purchase-receipt-detail-line-finance-r01.description':
   '采购入库详情抽屉明细表展示入库数量、含税单价、税率、未税金额、税额与价税合计，与头表汇总口径一致，不依赖列表「显示金额」开关。',
+'pages.dashboard.updateLog.entries.inventory-floating-aux-ledger-r01.title':
+  '无固定换算副数量纳入即时库存累计',
+'pages.dashboard.updateLog.entries.inventory-floating-aux-ledger-r01.description':
+  '物料为无固定换算辅助单位时，入库手填件数写入批号 aux 并随出入库增减；即时库存展示副单位与累计件数，主单位 kg 仍为库存过账真源。',
+'pages.dashboard.updateLog.entries.inventory-floating-aux-unit-label-r01.title':
+  '即时库存展示无固定换算副单位',
+'pages.dashboard.updateLog.entries.inventory-floating-aux-unit-label-r01.description':
+  '物料辅助单位为无固定换算时，即时库存列表仍显示副单位名称；未录入副数量时副数量留空，有录入则展示。',
 'pages.dashboard.updateLog.entries.inbound-po-pull-display-perm-r01.title':
   '采购入库取采购订单支持仅回显权限',
 'pages.dashboard.updateLog.entries.inbound-po-pull-display-perm-r01.description':
@@ -19691,6 +19699,10 @@ export default {
     '采购订单预付改为人为下推出单',
   'pages.dashboard.updateLog.entries.purchase-order-prepayment-manual-only-r01.description':
     '付款计划中的预付金额仅作计划与取数；审核确认采购订单不再自动生成预付款单，须从订单下推预付或经付款申请再下推付款。',
+  'pages.dashboard.updateLog.entries.purchase-order-detail-incl-unit-r01.title':
+    '采购订单详情含税单价尾差修复',
+  'pages.dashboard.updateLog.entries.purchase-order-detail-incl-unit-r01.description':
+    '详情抽屉明细含税单价改为与编辑表单相同的行级价税拆分反推，禁止用价税合计除以数量，避免 2.0001、14.9996 等展示尾差。',
   'pages.dashboard.updateLog.entries.purchase-order-tax-inclusive-unit-roundtrip-r01.title':
     '采购订单含税单价编辑后价差修复',
   'pages.dashboard.updateLog.entries.purchase-order-tax-inclusive-unit-roundtrip-r01.description':

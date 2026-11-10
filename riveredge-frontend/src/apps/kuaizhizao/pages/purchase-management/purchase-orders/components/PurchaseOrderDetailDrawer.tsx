@@ -54,43 +54,17 @@ import { useKuaizhizaoPrintModal } from '../../../../hooks/useKuaizhizaoPrintMod
 import { DocumentStatus, ReviewStatusEnum } from '../../../../constants/documentStatus';
 import type { CustomField } from '../../../../../../services/customField';
 import type { AuditPhaseRecord } from '../../../../../../components/uni-audit/AuditPhaseBadge';
-import { calcDocumentLineAmounts } from '../../../../utils/documentLineAmounts';
 import {
-  purchaseOrderTaxRateToPercent,
+  calcPurchaseOrderDetailLineAmounts,
+  purchaseOrderDetailUnitPriceIncl,
   resolvePurchaseOrderDisplayAmount,
+  resolvePurchaseOrderLineTaxPercent,
 } from '../../shared/purchaseOrderAmounts';
+import { normalizePurchasePriceType } from '../../shared/purchasePriceType';
 
 const PURCHASE_ORDER_RESOURCE = 'kuaizhizao:purchase-order';
 const PLACEHOLDER: PurchaseOrder = { id: 0 };
 const DETAIL_ITEMS_MIN_WIDTH = 1200;
-
-function resolvePurchaseOrderLineTaxPercent(
-  item: Pick<PurchaseOrderItem, 'tax_rate'>,
-  headerTaxRate: unknown,
-): number {
-  const lineRaw = Number(item.tax_rate);
-  if (Number.isFinite(lineRaw) && lineRaw > 0) {
-    return purchaseOrderTaxRateToPercent(lineRaw);
-  }
-  return purchaseOrderTaxRateToPercent(headerTaxRate);
-}
-
-function resolvePurchaseOrderLineInclAmounts(
-  item: Pick<PurchaseOrderItem, 'ordered_quantity' | 'unit_price' | 'total_price' | 'tax_rate'>,
-  headerTaxRate: unknown,
-): { unitIncl: number; totalIncl: number } {
-  const taxRatePercent = resolvePurchaseOrderLineTaxPercent(item, headerTaxRate);
-  const qty = Number(item.ordered_quantity) || 0;
-  const unitExcl = Number(item.unit_price) || 0;
-  const line = calcDocumentLineAmounts(qty, unitExcl, taxRatePercent, 'tax_exclusive');
-  const storedTotal = Number(item.total_price);
-  const totalIncl =
-    Number.isFinite(storedTotal) && (taxRatePercent > 0 || storedTotal > 0)
-      ? calcDocumentLineAmounts(1, storedTotal, taxRatePercent, 'tax_exclusive').incl
-      : line.incl;
-  const unitIncl = qty > 0 ? totalIncl / qty : calcDocumentLineAmounts(1, unitExcl, taxRatePercent, 'tax_exclusive').incl;
-  return { unitIncl, totalIncl };
-}
 
 export const PURCHASE_ORDER_WORKFLOW_PROPS = {
   entityType: 'purchase_order' as const,
@@ -579,7 +553,11 @@ export const PurchaseOrderDetailDrawer: React.FC<PurchaseOrderDetailDrawerProps>
                   width: 100,
                   align: 'right',
                   render: (_text: number, row: PurchaseOrderItem) => {
-                    const { unitIncl } = resolvePurchaseOrderLineInclAmounts(row, effective.tax_rate);
+                    const unitIncl = purchaseOrderDetailUnitPriceIncl(
+                      row,
+                      effective.tax_rate,
+                      normalizePurchasePriceType(effective.price_type),
+                    );
                     return (
                       <span style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'flex-end', gap: 4 }}>
                         {formatCurrencyPrice(unitIncl)}
@@ -607,14 +585,8 @@ export const PurchaseOrderDetailDrawer: React.FC<PurchaseOrderDetailDrawerProps>
                   width: 120,
                   align: 'right',
                   render: (_: unknown, row: PurchaseOrderItem) => {
-                    const taxPct = resolvePurchaseOrderLineTaxPercent(row, effective.tax_rate);
-                    const line = calcDocumentLineAmounts(
-                      row.ordered_quantity,
-                      row.unit_price,
-                      taxPct,
-                      'tax_exclusive',
-                    );
-                    return formatCurrencyAmount(line.excl);
+                    const { excl } = calcPurchaseOrderDetailLineAmounts(row, effective.tax_rate);
+                    return formatCurrencyAmount(excl);
                   },
                 },
                 {
@@ -623,14 +595,8 @@ export const PurchaseOrderDetailDrawer: React.FC<PurchaseOrderDetailDrawerProps>
                   width: 112,
                   align: 'right',
                   render: (_: unknown, row: PurchaseOrderItem) => {
-                    const taxPct = resolvePurchaseOrderLineTaxPercent(row, effective.tax_rate);
-                    const line = calcDocumentLineAmounts(
-                      row.ordered_quantity,
-                      row.unit_price,
-                      taxPct,
-                      'tax_exclusive',
-                    );
-                    return formatCurrencyAmount(line.tax);
+                    const { tax } = calcPurchaseOrderDetailLineAmounts(row, effective.tax_rate);
+                    return formatCurrencyAmount(tax);
                   },
                 },
                 {
@@ -639,8 +605,8 @@ export const PurchaseOrderDetailDrawer: React.FC<PurchaseOrderDetailDrawerProps>
                   width: 120,
                   align: 'right',
                   render: (_text: number, row: PurchaseOrderItem) => {
-                    const { totalIncl } = resolvePurchaseOrderLineInclAmounts(row, effective.tax_rate);
-                    return formatCurrencyAmount(totalIncl);
+                    const { incl } = calcPurchaseOrderDetailLineAmounts(row, effective.tax_rate);
+                    return formatCurrencyAmount(incl);
                   },
                 },
                 {

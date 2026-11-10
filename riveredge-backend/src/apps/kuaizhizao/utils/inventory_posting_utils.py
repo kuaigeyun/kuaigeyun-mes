@@ -27,6 +27,7 @@ def _decimal(value: Any) -> Decimal:
 class InventoryPostingQuantities:
     inventory_quantity: Decimal
     base_quantity: Decimal
+    ledger_aux_quantity: Optional[Decimal] = None
 
 
 def resolve_material_inventory_unit_field(material: Any) -> str:
@@ -55,9 +56,18 @@ def convert_line_to_posting_quantities(
         inv_qty = base_qty
     else:
         inv_qty = convert_from_base_quantity(material, base_qty, to_unit=inv_unit)
+    ledger_aux = None
+    from apps.kuaizhizao.utils.ledger_dual_quantity_utils import (
+        material_ledger_uses_manual_aux_quantity,
+    )
+
+    if material is not None and material_ledger_uses_manual_aux_quantity(material):
+        if aux_quantity is not None:
+            ledger_aux = _decimal(aux_quantity)
     return InventoryPostingQuantities(
         inventory_quantity=inv_qty,
         base_quantity=base_qty,
+        ledger_aux_quantity=ledger_aux,
     )
 
 

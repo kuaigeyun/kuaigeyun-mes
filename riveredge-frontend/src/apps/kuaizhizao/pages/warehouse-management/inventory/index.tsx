@@ -50,6 +50,7 @@ interface InventoryItem {
   secondary_unit?: string | null;
   primary_quantity: number;
   ledger_is_dual_unit?: boolean;
+  ledger_has_auxiliary_unit?: boolean;
   secondary_quantity?: number | null;
   in_transit_quantity?: number;
   in_transit_breakdown?: InTransitBreakdown | null;
@@ -84,8 +85,8 @@ function inventoryRowShowsLedgerSecondary(row: InventoryItem): boolean {
   if (row.ledger_is_dual_unit === true) {
     return true;
   }
-  if (row.ledger_is_dual_unit === false) {
-    return false;
+  if (row.ledger_has_auxiliary_unit === true) {
+    return true;
   }
   const primary = (row.primary_unit ?? row.material_unit ?? '').trim();
   const secondary = (row.secondary_unit ?? '').trim();
@@ -468,7 +469,13 @@ const InventoryPage: React.FC = () => {
               if (!inventoryRowShowsLedgerSecondary(record)) {
                 return <span>—</span>;
               }
-              const qty = Number(record.secondary_quantity ?? 0);
+              if (
+                record.secondary_quantity === null ||
+                record.secondary_quantity === undefined
+              ) {
+                return <span>—</span>;
+              }
+              const qty = Number(record.secondary_quantity);
               return (
                 <span style={{ color: qty <= 0 ? '#ff4d4f' : undefined }}>
                   {formatQuantity(qty)}

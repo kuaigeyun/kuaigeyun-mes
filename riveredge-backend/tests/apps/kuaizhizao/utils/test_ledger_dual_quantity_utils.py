@@ -4,9 +4,12 @@ from types import SimpleNamespace
 import pytest
 
 from apps.kuaizhizao.utils.ledger_dual_quantity_utils import (
+    apply_ledger_fields_to_inventory_row,
     material_ledger_is_dual_unit,
+    material_ledger_uses_manual_aux_quantity,
     resolve_confirmation_ledger_pair,
     resolve_ledger_auxiliary_unit,
+    resolve_material_display_auxiliary_unit,
     resolve_stored_ledger_quantities,
     resolve_sync_ledger_quantities,
     sync_material_batch_ledger_quantities,
@@ -111,6 +114,60 @@ def test_stored_dual_unit_reconcile_negative_aux_from_base():
 def test_material_ledger_is_dual_unit_by_aux_not_inv_base_diff():
     assert not material_ledger_is_dual_unit(_mat(base="A", inv="BOX"))
     assert material_ledger_is_dual_unit(_mat(base="PCS", inv="BOX", units=_fixed_aux_units("BOX")))
+
+
+def _floating_aux_units(aux="件"):
+    return {
+        "units": [
+            {"unit": aux, "conversionType": "floating"},
+        ],
+        "scenarios": {},
+    }
+
+
+def test_resolve_material_display_auxiliary_unit_includes_floating():
+    m = _mat(base="KG", inv="KG", units=_floating_aux_units("件"))
+    assert resolve_material_display_auxiliary_unit(m) == "件"
+    assert resolve_ledger_auxiliary_unit(m) is None
+    assert not material_ledger_is_dual_unit(m)
+
+
+def test_apply_ledger_row_floating_aux_shows_unit_without_quantity():
+    m = _mat(base="KG", inv="KG", units=_floating_aux_units("件"))
+    out = apply_ledger_fields_to_inventory_row(
+        {"quantity": 24, "aux_quantity": 24},
+        m,
+    )
+    assert out["secondary_unit"] == "件"
+    assert out["ledger_has_auxiliary_unit"] is True
+    assert out["ledger_is_dual_unit"] is False
+    assert out["secondary_quantity"] is None
+
+
+def test_apply_ledger_row_floating_aux_shows_recorded_aux_qty():
+    m = _mat(base="KG", inv="KG", units=_floating_aux_units("件"))
+    out = apply_ledger_fields_to_inventory_row(
+        {"quantity": 24, "aux_quantity": 5},
+        m,
+    )
+    assert out["secondary_unit"] == "件"
+    assert out["secondary_quantity"] == 5.0
+
+
+def test_manual_aux_sync_preserves_batch_aux_quantity():
+    m = _mat(base="KG", inv="KG", units=_floating_aux_units("件"))
+    assert material_ledger_uses_manual_aux_quantity(m)
+    batch = SimpleNamespace(quantity=24, base_quantity=24, aux_quantity=5)
+    sync_material_batch_ledger_quantities(batch, m)
+    assert batch.aux_quantity == Decimal("5")
+    assert batch.quantity == Decimal("24")
+
+
+def test_stored_manual_aux_reads_batch_aux():
+    m = _mat(base="KG", inv="KG", units=_floating_aux_units("件"))
+    p, s = resolve_stored_ledger_quantities(m, primary_quantity=24, aux_quantity_raw=5)
+    assert p == Decimal("24")
+    assert s == Decimal("5")
 
 
 def test_resolve_ledger_auxiliary_unit_skips_floating():

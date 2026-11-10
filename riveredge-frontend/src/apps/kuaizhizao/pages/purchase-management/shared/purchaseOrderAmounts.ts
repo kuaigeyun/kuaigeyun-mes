@@ -32,6 +32,64 @@ export function resolvePurchaseReceiptLineTaxPercent(
   return purchaseOrderTaxRateToPercent(headerTax);
 }
 
+/** 采购订单行税率：行优先，否则头表（百分比） */
+export function resolvePurchaseOrderLineTaxPercent(
+  item: { tax_rate?: number | null },
+  headerTaxRate?: unknown,
+): number {
+  const lineRaw = Number(item.tax_rate);
+  if (Number.isFinite(lineRaw) && lineRaw > 0) {
+    return purchaseOrderTaxRateToPercent(lineRaw);
+  }
+  return purchaseOrderTaxRateToPercent(headerTaxRate);
+}
+
+/** 详情/只读：行未税、税额、价税（库内 unit_price / total_price 为未税） */
+export function calcPurchaseOrderDetailLineAmounts(
+  row: {
+    ordered_quantity?: number | null;
+    unit_price?: number | null;
+    total_price?: number | null;
+    tax_rate?: number | null;
+  },
+  headerTaxRate?: unknown,
+): { excl: number; tax: number; incl: number; taxPct: number } {
+  const taxPct = resolvePurchaseOrderLineTaxPercent(row, headerTaxRate);
+  const storedExcl = Number(row.total_price);
+  if (Number.isFinite(storedExcl) && storedExcl > 0) {
+    const split = calcDocumentLineAmountsFromExclTotal(storedExcl, taxPct);
+    return { excl: storedExcl, tax: split.tax, incl: split.incl, taxPct };
+  }
+  const qty = Number(row.ordered_quantity) || 0;
+  const unit = Number(row.unit_price) || 0;
+  const line = calcDocumentLineAmounts(qty, unit, taxPct, 'tax_exclusive');
+  return { excl: line.excl, tax: line.tax, incl: line.incl, taxPct };
+}
+
+/** 详情展示用含税单价（库内未税单价反推，与编辑表单一致） */
+export function purchaseOrderDetailUnitPriceIncl(
+  row: {
+    unit_price?: number | null;
+    ordered_quantity?: number | null;
+    tax_rate?: number | null;
+  },
+  headerTaxRate?: unknown,
+  priceType: 'tax_inclusive' | 'tax_exclusive' = 'tax_inclusive',
+  priceDecimals?: number,
+): number {
+  const unitExcl = Number(row.unit_price) || 0;
+  if (!(unitExcl > 0)) return 0;
+  const qty = Number(row.ordered_quantity) || 0;
+  const taxPct = resolvePurchaseOrderLineTaxPercent(row, headerTaxRate);
+  return purchaseOrderStoredUnitPriceToForm(
+    unitExcl,
+    taxPct,
+    priceType,
+    qty > 0 ? qty : 1,
+    priceDecimals,
+  );
+}
+
 /** 详情/只读：行未税、税额、价税（与后端行 total_amount + 行税率一致） */
 export function calcPurchaseReceiptDetailLineAmounts(
   row: {

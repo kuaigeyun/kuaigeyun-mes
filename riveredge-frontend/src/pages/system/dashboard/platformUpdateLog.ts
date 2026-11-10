@@ -44,6 +44,30 @@ export const PLATFORM_UPDATE_TYPE_ORDER: PlatformUpdateType[] = [
  */
 export const PLATFORM_UPDATE_LOG_GENERAL: PlatformUpdateLogEntry[] = [
   {
+    id: 'purchase-order-detail-incl-unit-r01',
+    date: '2026-11-10',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.purchase-order-detail-incl-unit-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.purchase-order-detail-incl-unit-r01.description',
+  },
+  {
+    id: 'inventory-floating-aux-ledger-r01',
+    date: '2026-11-10',
+    type: 'feature',
+    titleKey: 'pages.dashboard.updateLog.entries.inventory-floating-aux-ledger-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.inventory-floating-aux-ledger-r01.description',
+  },
+  {
+    id: 'inventory-floating-aux-unit-label-r01',
+    date: '2026-11-10',
+    type: 'fix',
+    titleKey: 'pages.dashboard.updateLog.entries.inventory-floating-aux-unit-label-r01.title',
+    descriptionKey:
+      'pages.dashboard.updateLog.entries.inventory-floating-aux-unit-label-r01.description',
+  },
+  {
     id: 'inbound-po-pull-display-perm-r01',
     date: '2026-11-10',
     type: 'fix',
