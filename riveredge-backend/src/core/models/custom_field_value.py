@@ -198,16 +198,24 @@ class CustomFieldValue(BaseModel):
         elif field_type == "number" or field_type == "formula":
             self.value_number = _to_custom_field_decimal(value)
         elif field_type == "associated_object":
-            # XLOOKUP/下拉：id 等数值进 value_number；单位文案等展示结果进 value_text。
-            # displayMode=number 时强制数值；display/input 只读展示不得因文案落库失败。
+            # select/radio：关联记录 id 一律 value_number（含字符串 "42"）。
+            # display/input：文案进 value_text；可解析纯数字仍进 number。
+            # displayMode=number：强制数值。
             if display_mode == "number":
                 self.value_number = _to_custom_field_decimal(value)
-            elif isinstance(value, bool):
-                raise ValueError(f"自定义数值字段值无效: {value!r}")
-            elif isinstance(value, (int, float, Decimal)):
-                self.value_number = _to_custom_field_decimal(value)
+            elif display_mode in ("display", "input"):
+                if isinstance(value, bool):
+                    raise ValueError(f"自定义数值字段值无效: {value!r}")
+                if isinstance(value, (int, float, Decimal)):
+                    self.value_number = _to_custom_field_decimal(value)
+                else:
+                    text = str(value).strip()
+                    try:
+                        self.value_number = _to_custom_field_decimal(text)
+                    except ValueError:
+                        self.value_text = str(value)
             else:
-                self.value_text = str(value)
+                self.value_number = _to_custom_field_decimal(value)
         elif field_type == "associated_attribute":
             if isinstance(value, (int, float, Decimal)) and not isinstance(value, bool):
                 self.value_number = _to_custom_field_decimal(value)

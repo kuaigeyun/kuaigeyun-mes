@@ -4220,6 +4220,10 @@ export default {
   '入站同步支持允许时段',
 'pages.dashboard.updateLog.entries.sync-inbound-schedule-window-r01.description':
   '数据互通入站方向在定时增量与定时全量下可设置允许同步时段，按站点时区在窗外跳过定时任务，手动确认同步不受影响。',
+  'pages.dashboard.updateLog.entries.custom-field-associated-id-text-r01.title':
+    '修复关联对象下拉把字符串 id 误存文本',
+  'pages.dashboard.updateLog.entries.custom-field-associated-id-text-r01.description':
+    '关联对象 select/radio 提交的字符串 id 统一写入数值列；只读展示文案仍进文本列。导入按码查物料失败会打出告警，关联只读 lookup 失败不再未处理拒绝。',
   'pages.dashboard.updateLog.entries.document-import-export-material-text-r01.title':
     '单据导入导出统一保全物料编码与文本',
   'pages.dashboard.updateLog.entries.document-import-export-material-text-r01.description':
